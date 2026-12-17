@@ -6,9 +6,8 @@ import { Empty } from '@tuturuuu/ui/empty';
 import { useDebounce } from '@tuturuuu/ui/hooks/use-debounce';
 import { Input } from '@tuturuuu/ui/input';
 import { Tabs, TabsList, TabsTrigger } from '@tuturuuu/ui/tabs';
-import { cn } from '@tuturuuu/utils/format';
 import { useFormatter, useTranslations } from 'next-intl';
-import { type ReactNode, useState } from 'react';
+import { useState } from 'react';
 import type { WorkspaceItemAdapter } from './adapters';
 import {
   useShareWorkspaceItem,
@@ -18,19 +17,15 @@ import { WorkspaceItemList } from './workspace-item-list';
 
 /**
  * One tab per app, a search and the app's items from the meeting's
- * workspace. Choosing an item shares it with the room. `toolbar` renders
- * beside the search for the selected app, and `children` below it. Apps in
- * `unavailable` have no tab; one line under the tabs names them.
+ * workspace. Choosing an item shares it with the room. Apps in `unavailable`
+ * have no tab; one line under the tabs names them.
  */
 export function WorkspaceItemBrowser({
   meetingId,
   adapters,
   unavailable = [],
   initialApp,
-  fillHeight = false,
   onShared,
-  toolbar,
-  children,
 }: {
   meetingId: string;
   /** The apps the meeting's workspace offers, in tab order. */
@@ -38,11 +33,7 @@ export function WorkspaceItemBrowser({
   /** Registered apps switched off for the meeting's workspace. */
   unavailable?: readonly WorkspaceItemAdapter[];
   initialApp?: string;
-  /** Fill the parent flex column height instead of capping the list at `max-h-80`. */
-  fillHeight?: boolean;
   onShared?: () => void;
-  toolbar?: (adapter: WorkspaceItemAdapter) => ReactNode;
-  children?: (adapter: WorkspaceItemAdapter) => ReactNode;
 }) {
   const t = useTranslations('meet.call.workspace_items');
   const format = useFormatter();
@@ -56,9 +47,8 @@ export function WorkspaceItemBrowser({
     return <Empty compact announce title={t('errors.unavailable')} />;
 
   return (
-    <div className={cn('flex min-h-0 flex-col gap-3', fillHeight && 'flex-1')}>
+    <div className="flex flex-col gap-3">
       <Tabs
-        className="shrink-0"
         value={adapter.app}
         onValueChange={(next) => {
           setApp(next);
@@ -66,7 +56,7 @@ export function WorkspaceItemBrowser({
           share.reset();
         }}
       >
-        <TabsList>
+        <TabsList className="max-w-full justify-start overflow-x-auto">
           {adapters.map((entry) => (
             <TabsTrigger key={entry.app} value={entry.app}>
               <entry.icon className="size-4" />
@@ -76,7 +66,7 @@ export function WorkspaceItemBrowser({
         </TabsList>
       </Tabs>
       {unavailable.length > 0 && (
-        <p className="shrink-0 text-muted-foreground text-sm">
+        <p className="text-muted-foreground text-sm">
           {t('errors.unavailable_apps', {
             apps: format.list(
               unavailable.map((entry) => t(`apps.${entry.labelKey}`)),
@@ -85,44 +75,30 @@ export function WorkspaceItemBrowser({
           })}
         </p>
       )}
-      <div className="flex shrink-0 items-center gap-2">
-        <div className="min-w-0 flex-1">
-          <Input
-            aria-label={t('search_label')}
-            startAdornment={<Search />}
-            placeholder={t(`search_placeholder.${adapter.labelKey}`)}
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-          />
-        </div>
-        {toolbar?.(adapter)}
-      </div>
-      {children?.(adapter)}
+      <Input
+        aria-label={t('search_label')}
+        startAdornment={<Search />}
+        placeholder={t(`search_placeholder.${adapter.labelKey}`)}
+        value={search}
+        onChange={(event) => setSearch(event.target.value)}
+      />
       {share.isError && (
-        <Alert variant="destructive" className="shrink-0">
+        <Alert variant="destructive">
           <AlertDescription>
             {t(`errors.${workspaceItemFailure(share.error)}`)}
           </AlertDescription>
         </Alert>
       )}
-      <div
-        className={
-          fillHeight
-            ? 'min-h-0 flex-1 overflow-y-auto'
-            : 'max-h-80 min-h-32 overflow-y-auto'
+      <WorkspaceItemList
+        key={adapter.app}
+        adapter={adapter}
+        meetingId={meetingId}
+        q={q}
+        busy={share.isPending}
+        onPick={(choice, wsId) =>
+          share.mutate({ adapter, choice, wsId }, { onSuccess: onShared })
         }
-      >
-        <WorkspaceItemList
-          key={adapter.app}
-          adapter={adapter}
-          meetingId={meetingId}
-          q={q}
-          busy={share.isPending}
-          onPick={(choice, wsId) =>
-            share.mutate({ adapter, choice, wsId }, { onSuccess: onShared })
-          }
-        />
-      </div>
+      />
     </div>
   );
 }

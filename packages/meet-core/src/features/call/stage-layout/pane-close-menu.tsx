@@ -10,13 +10,16 @@ import {
 } from '@tuturuuu/ui/dropdown-menu';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 /**
- * The pane's close control. With others in the room it asks: close for me,
- * close for everyone, or (while a poll or attempt runs) stop it and close
- * for everyone. Alone, it closes for everyone at once, stopping what runs
- * first, because there is nobody else to ask about.
+ * The pane's close control, the last one in its header. With others in the
+ * room and a close for everyone on offer, it asks: close for me, close for
+ * everyone, or (while a poll or attempt runs) stop it and close for
+ * everyone. The choice acts at once, with no second confirmation. Alone, it
+ * closes for everyone at once, stopping what runs first; without a close for
+ * everyone, it closes for this person. Without `onClose` (while following)
+ * the menu offers only the closes for everyone.
  */
 export function PaneCloseMenu({
   title,
@@ -29,7 +32,7 @@ export function PaneCloseMenu({
   title: string;
   /** Nobody else is in the room. */
   solo?: boolean;
-  onClose: () => void;
+  onClose?: () => void;
   /**
    * Hosts and co-hosts only: closes this activity for everyone in the room. It may
    * settle false when the room declines, for example during its cooldown.
@@ -42,11 +45,23 @@ export function PaneCloseMenu({
 }) {
   const t = useTranslations('meet.call.stage_layout');
   const [open, setOpen] = useState(false);
+  // The activity whose close the room has yet to answer: a second tap on it
+  // sends nothing, while another tab in the pane can still be closed.
+  const closing = useRef<string | null>(null);
   const closeForEveryone = async () => {
-    if ((await onCloseForEveryone?.()) === false)
-      toast.error(t('close_failed', { title }));
+    if (closing.current === title) return;
+    closing.current = title;
+    try {
+      if ((await onCloseForEveryone?.()) === false)
+        toast.error(t('close_failed', { title }));
+    } finally {
+      if (closing.current === title) closing.current = null;
+    }
   };
   const label = t('close', { title });
+  const direct = solo || !onCloseForEveryone;
+  // One tap closes only this person's view, so the tooltip says whose.
+  const tooltip = onCloseForEveryone ? label : t('close_for_me');
   const trigger = (
     <Button
       type="button"
@@ -55,14 +70,14 @@ export function PaneCloseMenu({
       shape="pill"
       className="size-8 shrink-0 pointer-coarse:size-11"
       aria-label={label}
-      title={label}
+      title={tooltip}
       disabled={stopping}
       onClick={
-        solo
+        direct
           ? () => {
-              if (onStopAndClose) onStopAndClose();
-              else if (onCloseForEveryone) void closeForEveryone();
-              else onClose();
+              if (solo && onStopAndClose) onStopAndClose();
+              else if (solo && onCloseForEveryone) void closeForEveryone();
+              else onClose?.();
             }
           : undefined
       }
@@ -74,7 +89,7 @@ export function PaneCloseMenu({
       )}
     </Button>
   );
-  if (solo) return trigger;
+  if (direct) return trigger;
   return (
     <DropdownMenu
       open={open && !stopping}
@@ -82,28 +97,28 @@ export function PaneCloseMenu({
     >
       <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-56">
-        <DropdownMenuItem
-          onSelect={() => {
-            setOpen(false);
-            onClose();
-          }}
-        >
-          <X aria-hidden="true" />
-          {t('close_for_me')}
-        </DropdownMenuItem>
-        {onCloseForEveryone && (
+        {onClose && (
           <DropdownMenuItem
-            variant="destructive"
             onSelect={() => {
               setOpen(false);
-              void closeForEveryone();
+              onClose();
             }}
           >
-            <Users aria-hidden="true" />
-            {t('close_for_everyone')}
+            <X aria-hidden="true" />
+            {t('close_for_me')}
           </DropdownMenuItem>
         )}
-        {onCloseForEveryone && onStopAndClose && (
+        <DropdownMenuItem
+          variant="destructive"
+          onSelect={() => {
+            setOpen(false);
+            void closeForEveryone();
+          }}
+        >
+          <Users aria-hidden="true" />
+          {t('close_for_everyone')}
+        </DropdownMenuItem>
+        {onStopAndClose && (
           <DropdownMenuItem
             variant="destructive"
             onSelect={() => {

@@ -497,6 +497,9 @@ export function useRoomMira(meetingId: string, accountId?: string) {
     available: query.data?.available === true,
     availabilityRefusal:
       query.data?.available === false ? query.data.refusal : undefined,
+    /** The Meet AI switch keeps Mira off in every meeting. */
+    switchedOff:
+      query.data?.available === false && query.data.off === 'deployment',
     data,
     /**
      * Preset for a confirm box: unticked while the participant's own last

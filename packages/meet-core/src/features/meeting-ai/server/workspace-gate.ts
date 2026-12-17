@@ -14,8 +14,9 @@ export {
 
 /**
  * The raw Worker env binding, never ambient process.env, or undefined when no
- * Cloudflare context exists. Only adapters that own a non-Worker fallback (the
- * apps/web legacy gate) use this; Meet code uses meetAiGateEnv().
+ * Cloudflare context exists. For adapters that own a non-Worker fallback (the
+ * apps/web legacy gate) and for reads that report a switch without deciding
+ * access; anything that opens Meet AI uses meetAiGateEnv().
  */
 export async function meetAiWorkerEnv(): Promise<MeetAiGateEnv> {
   try {

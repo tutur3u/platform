@@ -5439,11 +5439,6 @@
         "bring_everyone": "Đưa mọi người đến đây",
         "button": "Hoạt động",
         "button_open": "Hoạt động, {count} đang mở",
-        "cancel": "Hủy",
-        "close_confirm_body": "Mọi người sẽ quay lại cuộc gọi sau 10 giây.",
-        "close_confirm_title": "Đóng {name} cho mọi người?",
-        "close_failed": "Không đóng được {name} cho mọi người",
-        "close_for_everyone": "Đóng cho mọi người",
         "closed_toast": "{name} đã đóng {activity} cho mọi người",
         "descriptions": {
           "board": "Cùng vẽ trên Bảng trắng Tuturuuu và giữ lại sau cuộc họp",
@@ -5496,7 +5491,6 @@
           "whiteboard": "Bảng trắng",
           "whiteboard_description": "Cùng vẽ trên Bảng trắng Tuturuuu"
         },
-        "more_named": "Thêm tùy chọn cho {name}",
         "open": "Mở",
         "open_count": "{count} đang mở",
         "open_named": "Mở {name}",
@@ -6381,8 +6375,6 @@
         "title": "Không gian làm việc",
         "close_panel": "Đóng bảng Không gian làm việc",
         "close": "Đóng",
-        "picker_title": "Chia sẻ từ không gian làm việc",
-        "picker_description": "Chọn một mục để chia sẻ với phòng.",
         "search_label": "Tìm mục",
         "search_placeholder": {
           "docs": "Tìm tài liệu",
@@ -6775,7 +6767,8 @@
         "label": "Phụ đề trực tiếp",
         "speaker_mira": "Mira",
         "speaker_you": "Bạn"
-      }
+      },
+      "off_for_meet": "Mira hiện đang tắt trên Meet."
     },
     "loading": {
       "hint": "Sẵn sàng cho cuộc trò chuyện tiếp theo.",

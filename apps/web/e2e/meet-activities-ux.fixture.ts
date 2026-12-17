@@ -128,7 +128,7 @@ test('every activity pane shows one consistent set of window controls', async ({
   }
 });
 
-test('closing an activity opens a menu; members see only "Close for me" and no native dialog', async ({
+test('members close an activity from its X in one tap, with no menu or native dialog', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -140,15 +140,7 @@ test('closing an activity opens a menu; members see only "Close for me" and no n
 
   const qaPane = page.locator(QA_PANE);
   await qaPane.getByRole('button', { name: 'Close Q&A' }).click();
-  await expect(
-    page.getByRole('menuitem', { name: 'Close for me', exact: true })
-  ).toBeVisible();
-  await expect(
-    page.getByRole('menuitem', { name: 'Close for everyone', exact: true })
-  ).toHaveCount(0);
-  await page
-    .getByRole('menuitem', { name: 'Close for me', exact: true })
-    .click();
+  await expect(page.getByRole('menuitem')).toHaveCount(0);
   await expect(qaPane).toHaveCount(0);
   expect(nativeDialog).toBe(false);
 });

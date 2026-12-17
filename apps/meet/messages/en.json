@@ -4632,11 +4632,6 @@
         "bring_everyone": "Bring everyone here",
         "button": "Activities",
         "button_open": "Activities, {count} open",
-        "cancel": "Cancel",
-        "close_confirm_body": "Everyone goes back to the call in 10 seconds.",
-        "close_confirm_title": "Close {name} for everyone?",
-        "close_failed": "Couldn't close {name} for everyone",
-        "close_for_everyone": "Close for everyone",
         "closed_toast": "{name} closed {activity} for everyone",
         "descriptions": {
           "board": "Draw together on a Tuturuuu Whiteboard that stays saved",
@@ -4690,7 +4685,6 @@
           "whiteboard": "Whiteboard",
           "whiteboard_description": "Draw together on a Tuturuuu Whiteboard"
         },
-        "more_named": "More options for {name}",
         "open": "Open",
         "open_count": "{count} open",
         "open_named": "Open {name}",
@@ -5766,8 +5760,7 @@
           "shareToggle": "Share my notes and tutor chat with my Private Mira",
           "stopSharing": "Stop sharing",
           "suggestCode": "Suggest code · a person accepts",
-          "title": "Mira can",
-          "unavailable": "Unavailable"
+          "title": "Mira can"
         },
         "roomTab": "Meeting Room",
         "surfaces": {
@@ -7173,8 +7166,6 @@
         "no_matches": "No items match your search",
         "nothing_shared": "No item shared",
         "open": "Open",
-        "picker_description": "Choose an item to share with the room.",
-        "picker_title": "Share from your workspace",
         "retry": "Try again",
         "search_label": "Search items",
         "search_placeholder": {
@@ -7592,6 +7583,7 @@
       "mic_included": "Microphone sending to Mira",
       "mira_deafened": "Mira audio off",
       "mute_to_mira": "Mute to Mira",
+      "off_for_meet": "Mira is turned off for Meet right now.",
       "only_you": "Only you",
       "open_private": "Open private assistant",
       "participant": "Mira meeting participant",

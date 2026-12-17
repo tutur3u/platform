@@ -1,5 +1,9 @@
 // @vitest-environment jsdom
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import {
+  focusManager,
+  QueryClient,
+  QueryClientProvider,
+} from '@tanstack/react-query';
 import {
   cleanup,
   fireEvent,
@@ -326,17 +330,99 @@ it('never renders create cards or tabs while availability probes are still pendi
   expect(screen.queryByRole('button', { name: 'New sheet' })).toBeNull();
 });
 
-it('lets the launcher Open existing list fill the panel height without a mid-height max-h-80 clip', async () => {
+it('scrolls the whole launcher as one area, with its end padding inside', async () => {
   api.listMeetActivityInstances.mockResolvedValue(listed(true));
   api.listMeetWorkspaceItems.mockResolvedValue({
     wsId,
     rows: [{ itemId: taskId, title: 'Ship v1' }],
   });
   const { container } = renderPanel({ runs: true });
-  expect(await screen.findByText('Ship v1')).toBeTruthy();
-  expect(container.querySelector('.max-h-80')).toBeNull();
-  const scrollContainer = container.querySelector('.overflow-y-auto');
-  expect(scrollContainer?.className).toContain('flex-1');
+  const item = await screen.findByText('Ship v1');
+  // A nested scroller, or a child that shrinks, would squeeze the list to
+  // nothing on a phone, where the create cards alone can fill the pane.
+  const scrollers = container.querySelectorAll('[class*="overflow-y-auto"]');
+  // The app tabs scroll on their own instead of widening a narrow pane.
+  expect(screen.getByRole('tablist').className).toContain('overflow-x-auto');
+  expect(scrollers).toHaveLength(1);
+  expect(scrollers[0]?.className).not.toContain('overflow-hidden');
+  const content = item.closest('[data-activity-flush]');
+  expect(content?.parentElement).toBe(scrollers[0]);
+  expect(content?.className).toMatch(/(^| )shrink-0( |$)/);
+  expect(content?.className).toMatch(/(^| )p-4( |$)/);
+  expect(
+    content?.contains(screen.getByRole('button', { name: 'New doc' }))
+  ).toBe(true);
+});
+
+it('takes a runner back to the launcher to pick again, with no dialog', async () => {
+  api.listMeetActivityInstances.mockResolvedValue(
+    listed(true, instance(fullCard))
+  );
+  api.listMeetWorkspaceItems.mockResolvedValue({
+    wsId,
+    rows: [{ itemId: taskId, title: 'Ship v1', subtitle: 'Launch board' }],
+  });
+  api.updateMeetActivityInstances.mockResolvedValue({
+    instance: instance(fullCard),
+  });
+  renderPanel({ runs: true });
+  const switchLabel = enMessages.meet.call.workspace_items.actions.switch;
+  const openTitle = enMessages.meet.call.workspace_items.launcher.open_title;
+  const toggle = await screen.findByRole('button', { name: switchLabel });
+  expect(toggle.getAttribute('aria-pressed')).toBe('false');
+  toggle.focus();
+  fireEvent.click(toggle);
+  expect(await screen.findByText(openTitle)).toBeTruthy();
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(
+    screen
+      .getByRole('button', { name: switchLabel })
+      .getAttribute('aria-pressed')
+  ).toBe('true');
+  // The same button, so a keyboard user keeps their place.
+  expect(document.activeElement).toBe(toggle);
+  // Pressing it again goes back to the shared item unchanged.
+  fireEvent.click(screen.getByRole('button', { name: switchLabel }));
+  expect(await screen.findByRole('link', { name: 'Open' })).toBeTruthy();
+  expect(screen.queryByText(openTitle)).toBeNull();
+  // Picking an item shares it and leaves the launcher.
+  fireEvent.click(screen.getByRole('button', { name: switchLabel }));
+  fireEvent.mouseDown(await screen.findByRole('tab', { name: 'Tasks' }));
+  fireEvent.click(await screen.findByRole('button', { name: /Ship v1/ }));
+  await waitFor(() =>
+    expect(api.updateMeetActivityInstances).toHaveBeenCalled()
+  );
+  await waitFor(() => expect(screen.queryByText(openTitle)).toBeNull());
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+it('shows a runner who is re-picking the new card when someone else shares an item', async () => {
+  api.listMeetActivityInstances.mockResolvedValue(
+    listed(true, instance(fullCard))
+  );
+  api.listMeetWorkspaceItems.mockResolvedValue({ wsId, rows: [] });
+  renderPanel({ runs: true });
+  const switchLabel = enMessages.meet.call.workspace_items.actions.switch;
+  const openTitle = enMessages.meet.call.workspace_items.launcher.open_title;
+  fireEvent.click(await screen.findByRole('button', { name: switchLabel }));
+  expect(await screen.findByText(openTitle)).toBeTruthy();
+  api.listMeetActivityInstances.mockResolvedValue(
+    listed(true, {
+      ...instance({ ...fullCard, title: 'Roadmap' }),
+      id: 'i2',
+      title: 'Roadmap',
+    })
+  );
+  focusManager.setFocused(false);
+  focusManager.setFocused(true);
+  await waitFor(() => expect(screen.queryByText(openTitle)).toBeNull());
+  expect((await screen.findAllByText('Roadmap')).length).toBeGreaterThan(0);
+  expect(
+    screen
+      .getByRole('button', { name: switchLabel })
+      .getAttribute('aria-pressed')
+  ).toBe('false');
+  focusManager.setFocused(undefined);
 });
 
 it('hides the external Open in Slides link when the card has no standalone href', async () => {

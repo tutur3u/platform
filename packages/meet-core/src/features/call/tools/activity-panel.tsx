@@ -14,9 +14,9 @@ export type { ActivityState };
 /**
  * The scrolling body every activity shares: 16px padding, 12px between
  * blocks, and a container for container-query layouts. A child marked
- * `data-activity-flush` (a document editor) drops the padding and runs edge
- * to edge. A state other than ready shows the standard loading, empty or
- * error body instead.
+ * `data-activity-flush` (a document editor), or one in a shown `contents`
+ * wrapper, drops the padding and runs edge to edge. A state other than ready
+ * shows the standard loading, empty or error body instead.
  */
 export function ActivityBody({
   title,
@@ -42,7 +42,7 @@ export function ActivityBody({
     <div
       aria-busy={busy || undefined}
       className={cn(
-        '@container flex min-h-0 flex-1 flex-col gap-3 p-4 has-[>[data-activity-flush]]:gap-0 has-[>[data-activity-flush]]:p-0',
+        '@container flex min-h-0 flex-1 flex-col gap-3 p-4 has-[>[data-activity-flush],>.contents>[data-activity-flush]]:gap-0 has-[>[data-activity-flush],>.contents>[data-activity-flush]]:p-0',
         fixed ? 'overflow-hidden' : 'overflow-y-auto'
       )}
     >

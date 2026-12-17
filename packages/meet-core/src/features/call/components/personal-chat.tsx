@@ -34,7 +34,8 @@ import {
   type Turn,
 } from './personal-chat-messages';
 import {
-  PersonalChatPrivacyRow,
+  AssistantInfo,
+  PersonalChatShareRow,
   PersonalChatToolbar,
 } from './personal-chat-toolbar';
 import { roomMiraConsentKey } from './room-mira-key';
@@ -80,6 +81,11 @@ export function PersonalChat({
     ...permissions,
     enabled: permissions?.enabled ?? privatePolicy?.capabilities,
   };
+  // The Meet AI switch keeps Mira off everywhere: nothing here can work.
+  const switchedOff =
+    (privatePolicy?.available === false &&
+      privatePolicy.unavailableReason === 'deployment') ||
+    (roomConsent?.available === false && roomConsent.off === 'deployment');
   const [history, setHistory] = useState<Turn[]>([]);
   const [draft, setDraft] = useState('');
   useMiraDraftRequest('private', setDraft);
@@ -348,18 +354,18 @@ export function PersonalChat({
     if (freshRequestId) retry.current = null;
     if (ask.variables) ask.mutate(ask.variables);
   };
+  // A session still running keeps its Pause and Stop until it ends.
+  if (v2 && switchedOff && !live)
+    return (
+      <div className="flex flex-1 flex-col items-center justify-center gap-3 px-3 py-8">
+        <p role="status" className="text-center text-muted-foreground text-sm">
+          {liveT('off_for_meet')}
+        </p>
+        <PersonalChatShareRow share={privateShare} />
+      </div>
+    );
   return (
     <>
-      {v2 && (
-        <PersonalChatPrivacyRow
-          summary={liveT('private_notice_summary')}
-          permissions={{
-            ...capabilityRules,
-            fixedRules: !permissions?.onToggle,
-            privateShare,
-          }}
-        />
-      )}
       {!v2 && (
         <PersonalChatToolbar
           voice={canTalk}
@@ -393,7 +399,21 @@ export function PersonalChat({
           awaitingConfirmation
         }
         blockedDraft={blockedDraft || (!liveReady && coolingDown)}
+        leading={
+          v2 ? (
+            <AssistantInfo
+              align="start"
+              summary={liveT('private_notice_summary')}
+              permissions={{
+                ...capabilityRules,
+                fixedRules: !permissions?.onToggle,
+                privateShare,
+              }}
+            />
+          ) : undefined
+        }
       >
+        {v2 && <PersonalChatShareRow share={privateShare} />}
         {refusal && (
           <MeetAiRefusalState
             key={`${prepare.submittedAt}:${ask.submittedAt}`}

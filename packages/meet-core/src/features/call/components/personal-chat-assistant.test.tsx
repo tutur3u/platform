@@ -36,6 +36,7 @@ vi.mock('./chat-message-body', () => ({
   ChatMessageBody: ({ body }: { body: string }) => <p>{body}</p>,
 }));
 
+import { readPrivateMiraPolicy } from '@tuturuuu/internal-api';
 import { PersonalChat } from './personal-chat';
 
 const assistant = messages.meet.call.miraEverywhere.tutor.assistant;
@@ -108,11 +109,18 @@ it('opens on a calm empty state with one Talk action and no capability card', ()
   expect(screen.queryByText(adults.notice)).toBeNull();
 });
 
-it('keeps the capabilities, privacy paragraph and 18+ line behind the info button', () => {
+it('keeps the capabilities, privacy paragraph and 18+ line behind the info button', async () => {
+  vi.mocked(readPrivateMiraPolicy).mockResolvedValue({
+    accountId: 'actor',
+    version: 'v',
+    choice: null,
+    available: true,
+    capabilities: { draft: true, editDocs: true, suggestCode: false },
+  });
   show();
   expect(screen.queryByText(permissions.title)).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: assistant.info }));
-  expect(screen.getByText(permissions.title)).toBeTruthy();
+  expect(await screen.findByText(permissions.title)).toBeTruthy();
   expect(screen.getByText(permissions.host)).toBeTruthy();
   for (const label of [
     permissions.draft,

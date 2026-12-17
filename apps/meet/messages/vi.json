@@ -4632,11 +4632,6 @@
         "bring_everyone": "Đưa mọi người đến đây",
         "button": "Hoạt động",
         "button_open": "Hoạt động, {count} đang mở",
-        "cancel": "Hủy",
-        "close_confirm_body": "Mọi người sẽ quay lại cuộc gọi sau 10 giây.",
-        "close_confirm_title": "Đóng {name} cho mọi người?",
-        "close_failed": "Không đóng được {name} cho mọi người",
-        "close_for_everyone": "Đóng cho mọi người",
         "closed_toast": "{name} đã đóng {activity} cho mọi người",
         "descriptions": {
           "board": "Cùng vẽ trên Bảng trắng Tuturuuu và giữ lại sau cuộc họp",
@@ -4690,7 +4685,6 @@
           "whiteboard": "Bảng trắng",
           "whiteboard_description": "Cùng vẽ trên Bảng trắng Tuturuuu"
         },
-        "more_named": "Thêm tùy chọn cho {name}",
         "open": "Mở",
         "open_count": "{count} đang mở",
         "open_named": "Mở {name}",
@@ -5766,8 +5760,7 @@
           "shareToggle": "Chia sẻ ghi chú và cuộc trò chuyện với gia sư của tôi cho Mira riêng tư của tôi",
           "stopSharing": "Ngừng chia sẻ",
           "suggestCode": "Đề xuất mã · cần người xác nhận",
-          "title": "Mira có thể",
-          "unavailable": "Không khả dụng"
+          "title": "Mira có thể"
         },
         "roomTab": "Phòng họp",
         "surfaces": {
@@ -7173,8 +7166,6 @@
         "no_matches": "Không có mục nào khớp với tìm kiếm",
         "nothing_shared": "Chưa chia sẻ mục nào",
         "open": "Mở",
-        "picker_description": "Chọn một mục để chia sẻ với phòng.",
-        "picker_title": "Chia sẻ từ không gian làm việc",
         "retry": "Thử lại",
         "search_label": "Tìm mục",
         "search_placeholder": {
@@ -7592,6 +7583,7 @@
       "mic_included": "Micrô đang gửi đến Mira",
       "mira_deafened": "Âm thanh Mira đã tắt",
       "mute_to_mira": "Tắt micrô với Mira",
+      "off_for_meet": "Mira hiện đang tắt trên Meet.",
       "only_you": "Chỉ bạn",
       "open_private": "Mở trợ lý riêng",
       "participant": "Mira trong cuộc họp",

@@ -42,7 +42,13 @@ export function usePrivateMiraShare(
   const data = policy.data;
   const ownPolicy =
     accountId && data?.accountId === accountId ? data : undefined;
-  const share = shareActive ? ownPolicy?.privateShare : undefined;
+  // Sharing is offered only while Private Mira can run; a share already on
+  // stays revocable.
+  const share =
+    shareActive &&
+    (ownPolicy?.available !== false || ownPolicy.privateShare?.enabled)
+      ? ownPolicy?.privateShare
+      : undefined;
   const privateShare: PrivateMiraShareControl | undefined = share && {
     enabled: share.enabled,
     pending: update.isPending,

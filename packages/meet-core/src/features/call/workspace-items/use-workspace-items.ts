@@ -42,6 +42,19 @@ export function workspaceItemFailure(error: unknown): WorkspaceItemFailure {
   return 'failed';
 }
 
+/**
+ * Whether a failed read says nothing about the item: no answer at all, a timeout,
+ * a rate limit or a server error. Any other answer (signed out, refused, gone or
+ * switched off) is the server's word on what this viewer may see.
+ */
+function isTransientFailure(error: unknown) {
+  if (workspaceItemFailure(error) === 'unavailable') return false;
+  const { status } = (error ?? {}) as { status?: number };
+  return (
+    status === undefined || status === 408 || status === 429 || status >= 500
+  );
+}
+
 const instancesKey = (meetingId: string) => [
   'meet-workspace-item-instances',
   meetingId,
@@ -66,7 +79,9 @@ const retryUnlessRefused = (count: number, error: unknown) => {
 /**
  * The room's shared item as this viewer may see it. Cards are resolved per
  * viewer on every read, so the cache stays short and refetches on focus: a
- * viewer who loses access sees the generic card on the next read.
+ * viewer who loses access sees the generic card on the next read. A refusal is
+ * kept as the latest answer, so it stands through later transient errors until
+ * a read succeeds; a transient error alone keeps what is open.
  */
 export function useSharedWorkspaceItem(meetingId: string, enabled: boolean) {
   const query = useQuery({
@@ -76,10 +91,20 @@ export function useSharedWorkspaceItem(meetingId: string, enabled: boolean) {
     gcTime: 0,
     refetchInterval: 15_000,
     refetchOnWindowFocus: 'always',
-    queryFn: () =>
-      listMeetActivityInstances(meetingId, WORKSPACE_ITEM_ACTIVITY_KIND),
+    queryFn: async () => {
+      try {
+        const list = await listMeetActivityInstances(
+          meetingId,
+          WORKSPACE_ITEM_ACTIVITY_KIND
+        );
+        return { list, refusal: null };
+      } catch (error) {
+        if (isTransientFailure(error)) throw error;
+        return { list: null, refusal: workspaceItemFailure(error) };
+      }
+    },
   });
-  const list = query.data;
+  const list = query.data?.list;
   const instances = (list?.instances ?? []) as WorkspaceItemInstance[];
   const active = list?.activeInstanceId
     ? (instances.find((item) => item.id === list.activeInstanceId) ?? null)
@@ -88,7 +113,11 @@ export function useSharedWorkspaceItem(meetingId: string, enabled: boolean) {
     query,
     active,
     canManage: list?.canManage === true,
-    failure: query.isError ? workspaceItemFailure(query.error) : null,
+    failure: query.data
+      ? query.data.refusal
+      : query.isError
+        ? workspaceItemFailure(query.error)
+        : null,
   };
 }
 
@@ -121,9 +150,9 @@ export function useShareWorkspaceItem(meetingId: string) {
 }
 
 /**
- * The apps the picker offers: each app's first page is asked for once, and an
- * app the route answers with `workspace_item_unavailable` (switched off for
- * the meeting's workspace) moves to `unavailable` so the picker can say why
+ * The apps the launcher offers: each app's first page is asked for once, and
+ * an app the route answers with `workspace_item_unavailable` (switched off for
+ * the meeting's workspace) moves to `unavailable` so the launcher can say why
  * its tab is missing. While probes are still pending, `pending` is true and
  * `available` stays empty so unavailable create actions and tabs never flash
  * and disappear.

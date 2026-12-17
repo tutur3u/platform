@@ -86,9 +86,13 @@ export function WorkspaceItemStage({
   }
 
   const failure = query.isError ? workspaceItemFailure(query.error) : null;
-  // Lost access closes the editor; other failed background reads keep it.
+  // Lost access closes the editor until a read succeeds again, whatever else
+  // fails in between; other failed background reads keep it.
+  const [refused, setRefused] = useState(false);
+  if (failure === 'forbidden' && !refused) setRefused(true);
+  if (query.isSuccess && refused) setRefused(false);
   const view: StageView =
-    failure === 'forbidden'
+    failure === 'forbidden' || refused
       ? { kind: 'forbidden' }
       : pinned && latest && !reloading
         ? { kind: 'ready', mounted: pinned.content, latest }

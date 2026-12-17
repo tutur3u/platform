@@ -15,7 +15,10 @@ import {
 import { getTranslations } from 'next-intl/server';
 import { connection } from 'next/server';
 import { z } from 'zod';
-import { meetAiGateEnv } from '../../../../../features/meeting-ai/server/workspace-gate';
+import {
+  meetAiGateEnv,
+  meetAiWorkerEnv,
+} from '../../../../../features/meeting-ai/server/workspace-gate';
 import { MEETING_APP } from '../../../../../runtime';
 import { miraConfirmationLocale } from '../../../../../features/live-assistant/account-confirmation';
 import { hashMiraNotice } from '../../../../../features/live-assistant/mira-notice-hash';
@@ -208,7 +211,7 @@ export async function GET(
           isGuest(access) ? undefined : { refuseDisabled: true }
         ))
       )
-        return { available: false };
+        return { available: false, ...(await meetAiSwitchedOff()) };
     } catch (error) {
       if (
         !(error instanceof MeetCallAccessError) ||
@@ -254,6 +257,19 @@ export async function GET(
       };
     }
   });
+}
+
+/**
+ * Names the Meet AI switch when it keeps Mira off everywhere, so the room
+ * says so instead of showing a control that cannot turn on. A missing Worker
+ * context names nothing.
+ */
+async function meetAiSwitchedOff(): Promise<{ off?: 'deployment' }> {
+  const env = await meetAiWorkerEnv();
+  const disabled = env ? Reflect.get(env, 'MEET_AI_DISABLED') : undefined;
+  return env && disabled !== 'false' && disabled !== '0'
+    ? { off: 'deployment' }
+    : {};
 }
 
 async function requireAttendeeLimitsEnabled() {

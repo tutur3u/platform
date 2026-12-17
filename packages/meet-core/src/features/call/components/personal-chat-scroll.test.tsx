@@ -43,7 +43,8 @@ vi.mock('./chat-message-body', () => ({
 // The toolbar's capability details are covered by their own tests.
 vi.mock('./personal-chat-toolbar', () => ({
   PersonalChatToolbar: () => null,
-  PersonalChatPrivacyRow: () => null,
+  PersonalChatShareRow: () => null,
+  AssistantInfo: () => null,
 }));
 
 import { PersonalChat } from './personal-chat';

@@ -5,11 +5,13 @@ import { AiCosts } from '../../src/features/call/components/ai-costs';
 import { CloudflareCosts } from '../../src/features/call/components/cloudflare-costs';
 import { ConnectionPanel } from '../../src/features/call/components/connection-panel';
 import { MeetSettingsStack } from '../../src/features/call/components/meet-settings-card';
-import { PersonalChatPrivacyRow } from '../../src/features/call/components/personal-chat-toolbar';
+import { PersonalChatComposer } from '../../src/features/call/components/personal-chat-composer';
+import { AssistantInfo } from '../../src/features/call/components/personal-chat-toolbar';
 import { RoomMediaHealth } from '../../src/features/call/components/room-media-health';
 
 // Renders the meeting's connection and cost reports and the Private Assistant
-// notice with fixed data. `settings.html` shows the settings dialog itself.
+// composer with its info control, with fixed data. `settings.html` shows the
+// settings dialog itself.
 const MEETING = 'fixture-settings';
 
 const peer = (roundTripMs: number | null, packets: number) => ({
@@ -117,9 +119,20 @@ export function SettingsScene({ page }: { page: string }) {
       <div className="flex h-screen justify-end bg-background">
         <aside className="flex w-[420px] flex-col border-s">
           <div className="border-b px-4 py-3 font-medium text-sm">Chat</div>
-          <PersonalChatPrivacyRow
-            summary={liveT('private_notice_summary')}
-            permissions={{ fixedRules: true }}
+          <div className="flex-1" />
+          <PersonalChatComposer
+            draft=""
+            onDraft={() => {}}
+            onSubmit={() => {}}
+            locked={false}
+            blockedDraft={false}
+            leading={
+              <AssistantInfo
+                align="start"
+                summary={liveT('private_notice_summary')}
+                permissions={{ fixedRules: true }}
+              />
+            }
           />
         </aside>
       </div>

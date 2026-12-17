@@ -10,22 +10,23 @@ type Icon = ComponentType<{ className?: string }>;
 /**
  * One bento tile in the bar's More menu: an icon chip over a short label,
  * filling its grid cell. Tiles are plain buttons and labels because their
- * shape is not a Button variant. Tiles that are on take the primary tint.
+ * shape is not a Button variant. Tiles use the row radius, nested inside the
+ * popover's, and tiles that are on take the primary tint.
  */
 const tileClass =
-  'group/tile relative flex h-full min-h-20 w-full flex-col items-start justify-between gap-2 rounded-2xl border border-border/60 bg-muted/50 p-2.5 text-left text-foreground outline-none transition duration-150 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring motion-safe:hover:-translate-y-px motion-safe:active:translate-y-0 motion-reduce:transition-none';
+  'group/tile relative flex h-full min-h-20 w-full flex-col items-start justify-between gap-2 rounded-lg border border-border/60 bg-muted/50 p-2.5 text-left text-foreground outline-none transition-colors duration-150 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none';
 const tileOnClass =
   'border-primary/30 bg-primary/10 hover:bg-primary/15 [&_[data-slot=tile-chip]]:bg-primary [&_[data-slot=tile-chip]]:text-primary-foreground';
 const tileLockedClass =
-  'cursor-not-allowed text-muted-foreground hover:bg-muted/50 motion-safe:hover:translate-y-0';
+  'cursor-not-allowed text-muted-foreground hover:bg-muted/50';
 const tileAttentionClass =
-  'border-transparent bg-dynamic-orange/20 text-dynamic-orange ring-2 ring-dynamic-orange/60 hover:bg-dynamic-orange/30';
+  'border-transparent bg-warning/15 text-warning ring-2 ring-warning/60 hover:bg-warning/25';
 
 function TileChip({ children }: { children: ReactNode }) {
   return (
     <span
       data-slot="tile-chip"
-      className="grid size-8 shrink-0 place-items-center rounded-xl bg-background text-foreground shadow-xs transition-colors duration-150 motion-reduce:transition-none"
+      className="grid size-8 shrink-0 place-items-center rounded-md bg-background text-foreground shadow-elevation-1 transition-colors duration-150 motion-reduce:transition-none"
     >
       {children}
     </span>
@@ -49,7 +50,10 @@ function TileText({
         {label}
       </span>
       {line ? (
-        <span id={lineId} className="truncate text-muted-foreground text-xs">
+        <span
+          id={lineId}
+          className="line-clamp-2 text-muted-foreground text-xs"
+        >
           {line}
         </span>
       ) : null}

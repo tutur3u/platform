@@ -410,6 +410,27 @@ it('groups More into meeting, recording, room guidance, layout, and settings', (
   ).toBeTruthy();
 });
 
+it('lays More out as a wide menu of three-across tiles with row corners', () => {
+  renderDock({ openTranscript: vi.fn() });
+  openMore();
+  const popover = screen.getByRole('dialog', { name: call.more_actions });
+  expect(popover.className).toContain('w-96');
+  expect(popover.className).not.toContain('w-80');
+  const grid = menu()
+    .getByRole('group', { name: call.more_groups.recording })
+    .querySelector('.grid');
+  // Three tiles and two gaps fit inside the border, the padding and a classic
+  // 17px scrollbar, which shows once the menu is tall enough to scroll.
+  const tileRem = Number(
+    /minmax\(([\d.]+)rem/.exec(grid?.className ?? '')?.[1]
+  );
+  expect(3 * tileRem * 16 + 2 * 6).toBeLessThanOrEqual(384 - 2 - 20 - 17);
+  const tile = menu().getByRole('button', { name: call.start_recording });
+  expect(tile.className).toContain('rounded-lg');
+  expect(tile.className).not.toMatch(/rounded-(xl|2xl|3xl)/);
+  expect(tile.className).not.toContain('translate-y');
+});
+
 it('leaves attendees only the groups they can use', () => {
   renderDock({
     canManage: false,

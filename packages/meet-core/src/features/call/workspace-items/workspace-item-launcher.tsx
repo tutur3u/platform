@@ -14,17 +14,20 @@ import { WorkspaceItemBrowser } from './workspace-item-browser';
 import { WorkspaceItemCreateForm } from './workspace-item-create-form';
 
 /**
- * What a runner sees on the stage before anything is shared: one card per
- * app to create a new Doc, Slide deck or Sheet, and the workspace's existing
- * items to open in one click. Creating or opening an item shares it with the
- * room, and the stage switches to it.
+ * What a runner sees on the stage before anything is shared, and again when
+ * they switch to another item: one card per app to create a new Doc, Slide deck
+ * or Sheet, and the workspace's existing items to open in one click. Creating
+ * or opening an item shares it with the room, and the stage switches to it.
  */
 export function WorkspaceItemLauncher({
   meetingId,
   adapters: registered = workspaceItemAdapters,
+  onShared,
 }: {
   meetingId: string;
   adapters?: readonly WorkspaceItemAdapter[];
+  /** Runs once a created or chosen item is shared with the room. */
+  onShared?: () => void;
 }) {
   const t = useTranslations('meet.call.workspace_items');
   const id = useId();
@@ -46,7 +49,8 @@ export function WorkspaceItemLauncher({
       <div
         role="status"
         aria-busy
-        className="mx-auto flex min-h-0 w-full max-w-2xl flex-1 flex-col gap-6 py-2"
+        data-activity-flush=""
+        className="mx-auto flex w-full max-w-2xl shrink-0 flex-col gap-6 p-4"
       >
         <span className="sr-only">{t('loading')}</span>
         <div className="grid grid-cols-1 gap-2 @md:grid-cols-3">
@@ -63,12 +67,18 @@ export function WorkspaceItemLauncher({
     );
   }
 
+  // One scroll area, the pane's own body, holds everything here at its natural
+  // height. On a short pane nothing is squeezed away, and the padding scrolls
+  // with the content, so the last item always clears the edge.
   return (
-    <div className="mx-auto flex min-h-0 w-full max-w-2xl flex-1 flex-col gap-6 py-2">
+    <div
+      data-activity-flush=""
+      className="mx-auto flex w-full max-w-2xl shrink-0 flex-col gap-6 p-4"
+    >
       {creatable.length > 0 && (
         <section
           aria-labelledby={`${id}-create`}
-          className="flex shrink-0 flex-col gap-3"
+          className="flex flex-col gap-3"
         >
           <h3 id={`${id}-create`} className="font-semibold text-sm">
             {t('launcher.create_title')}
@@ -109,17 +119,17 @@ export function WorkspaceItemLauncher({
               key={current}
               meetingId={meetingId}
               app={current}
-              onCreated={() => setCreating(null)}
+              onCreated={() => {
+                setCreating(null);
+                onShared?.();
+              }}
               onCancel={() => setCreating(null)}
             />
           )}
         </section>
       )}
-      <section
-        aria-labelledby={`${id}-open`}
-        className="flex min-h-0 flex-1 flex-col gap-3"
-      >
-        <h3 id={`${id}-open`} className="shrink-0 font-semibold text-sm">
+      <section aria-labelledby={`${id}-open`} className="flex flex-col gap-3">
+        <h3 id={`${id}-open`} className="font-semibold text-sm">
           {t('launcher.open_title')}
         </h3>
         <WorkspaceItemBrowser
@@ -127,7 +137,7 @@ export function WorkspaceItemLauncher({
           adapters={adapters}
           unavailable={unavailable}
           initialApp={registered[0]?.app}
-          fillHeight
+          onShared={onShared}
         />
       </section>
     </div>

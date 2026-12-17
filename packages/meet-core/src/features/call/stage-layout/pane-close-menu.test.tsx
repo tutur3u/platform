@@ -9,6 +9,7 @@ import {
 import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, expect, it, vi } from 'vitest';
 import messages from '../../../../../../apps/meet/messages/en.json';
+import vietnamese from '../../../../../../apps/meet/messages/vi.json';
 import { PaneCloseMenu } from './pane-close-menu';
 
 const toastError = vi.hoisted(() => vi.fn());
@@ -124,4 +125,52 @@ it('closes just for this person when alone without host controls', () => {
   const { onClose } = renderMenu({ solo: true, onCloseForEveryone: undefined });
   fireEvent.click(closeButton());
   expect(onClose).toHaveBeenCalledOnce();
+});
+
+it.each([
+  ['en', messages, 'Close Polls', 'Close for me'],
+  ['vi', vietnamese, 'Đóng Polls', 'Đóng cho tôi'],
+] as const)(
+  'says in the tooltip that one tap closes only for this person (%s)',
+  (locale, bundle, name, tooltip) => {
+    const onClose = vi.fn();
+    render(
+      <NextIntlClientProvider locale={locale} messages={bundle}>
+        <PaneCloseMenu title="Polls" onClose={onClose} />
+      </NextIntlClientProvider>
+    );
+    const button = screen.getByRole('button', { name });
+    expect(button.getAttribute('title')).toBe(tooltip);
+    fireEvent.click(button);
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('menu')).toBeNull();
+  }
+);
+
+it('keeps the plain close tooltip where a close for everyone is on offer', () => {
+  renderMenu({});
+  expect(closeButton().getAttribute('title')).toBe('Close Polls');
+});
+
+it('sends one close for everyone when the X is tapped twice', async () => {
+  let settle: (closed: boolean) => void = () => undefined;
+  const onCloseForEveryone = vi.fn(
+    () =>
+      new Promise<boolean>((resolve) => {
+        settle = resolve;
+      })
+  );
+  const { rerender } = renderMenu({ solo: true, onCloseForEveryone });
+  fireEvent.click(closeButton());
+  fireEvent.click(closeButton());
+  expect(onCloseForEveryone).toHaveBeenCalledOnce();
+  // Once the room has answered, the X works again.
+  await act(async () => settle(false));
+  fireEvent.click(closeButton());
+  expect(onCloseForEveryone).toHaveBeenCalledTimes(2);
+
+  // Another activity in the same pane closes while the first still waits.
+  rerender({ solo: true, onCloseForEveryone, title: 'Quiz' });
+  fireEvent.click(screen.getByRole('button', { name: 'Close Quiz' }));
+  expect(onCloseForEveryone).toHaveBeenCalledTimes(3);
 });

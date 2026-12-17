@@ -2,16 +2,15 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { InternalApiError } from '@tuturuuu/internal-api';
-import { Dialog } from '@tuturuuu/ui/dialog';
 import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import enMessages from '../../../../../../apps/meet/messages/en.json';
 import viMessages from '../../../../../../apps/meet/messages/vi.json';
 import { workspaceItemAdapters } from './adapters';
-import { WorkspaceItemPicker } from './workspace-item-picker';
+import { WorkspaceItemLauncher } from './workspace-item-launcher';
 
-// These cases cover the picker while Docs is held; the Docs tab itself is
-// covered by workspace-item-picker-docs.test.tsx.
+// These cases cover the launcher while Docs is held; the Docs tab itself is
+// covered by workspace-item-launcher-docs.test.tsx.
 vi.mock('./constants', () => ({ WORKSPACE_ITEM_DOCS_ENABLED: false }));
 const listMeetWorkspaceItems = vi.hoisted(() => vi.fn());
 vi.mock('@tuturuuu/internal-api/meet-call', async (importOriginal) => ({
@@ -34,7 +33,7 @@ function answer(off: readonly string[]) {
   );
 }
 
-function renderPicker(locale: 'en' | 'vi' = 'en') {
+function renderLauncher(locale: 'en' | 'vi' = 'en') {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
@@ -47,9 +46,7 @@ function renderPicker(locale: 'en' | 'vi' = 'en') {
           throw error;
         }}
       >
-        <Dialog open>
-          <WorkspaceItemPicker meetingId="m1" onShared={() => undefined} />
-        </Dialog>
+        <WorkspaceItemLauncher meetingId="m1" />
       </NextIntlClientProvider>
     </QueryClientProvider>
   );
@@ -63,7 +60,7 @@ afterEach(cleanup);
 
 it('offers every app the route serves and no Docs tab while Docs is held', async () => {
   answer([]);
-  renderPicker();
+  renderLauncher();
   await waitFor(() =>
     expect(listMeetWorkspaceItems).toHaveBeenCalledTimes(
       workspaceItemAdapters.length + 1
@@ -78,7 +75,7 @@ it('offers every app the route serves and no Docs tab while Docs is held', async
 
 it('hides the tabs of apps the route answers as unavailable', async () => {
   answer(['sheets', 'slides']);
-  renderPicker();
+  renderLauncher();
   await waitFor(() => expect(tabs()).toEqual(['Tasks', 'Calendar']));
   expect(
     screen.getByText('Sharing from Sheets and Slides is not available yet')
@@ -93,7 +90,7 @@ it('hides the tabs of apps the route answers as unavailable', async () => {
 
 it('names the unavailable apps in Vietnamese', async () => {
   answer(['sheets', 'slides']);
-  renderPicker('vi');
+  renderLauncher('vi');
   expect(
     await screen.findByText('Chưa thể chia sẻ từ Bảng tính và Trình chiếu')
   ).toBeTruthy();
@@ -110,7 +107,7 @@ it('keeps the tab of an app whose request fails with a bare 503', async () => {
       };
     }
   );
-  renderPicker();
+  renderLauncher();
   await waitFor(() =>
     expect(listMeetWorkspaceItems).toHaveBeenCalledTimes(
       workspaceItemAdapters.length + 1
@@ -119,9 +116,9 @@ it('keeps the tab of an app whose request fails with a bare 503', async () => {
   expect(tabs()).toEqual(['Sheets', 'Slides', 'Tasks', 'Calendar']);
 });
 
-it('names one reason instead of a blank picker when no app is available', async () => {
+it('names one reason instead of a blank launcher when no app is available', async () => {
   answer(['sheets', 'slides', 'tasks', 'calendar']);
-  renderPicker();
+  renderLauncher();
   expect(
     await screen.findByText('Sharing from this app is not available yet')
   ).toBeTruthy();
@@ -143,7 +140,7 @@ it('waits for availability probes before rendering tabs so unavailable apps neve
       return { wsId, rows: [{ itemId: `${app}-1`, title: `${app} item` }] };
     }
   );
-  renderPicker();
+  renderLauncher();
   expect(tabs()).toEqual([]);
   expect(screen.queryByRole('button', { name: /New / })).toBeNull();
   expect(screen.getByRole('status')).toBeTruthy();

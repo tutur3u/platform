@@ -22,7 +22,7 @@ export function RoomMiraStatusRow({
   host,
 }: {
   on: boolean;
-  /** Who turned room Mira on; absent while it is off. */
+  /** Who turned room Mira on, or that Mira is off for Meet altogether. */
   label?: string;
   badge?: string;
   host?: { disabled: boolean; onChange: (on: boolean) => void };

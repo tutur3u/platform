@@ -15,7 +15,8 @@ import { CALL_SOUND_PREFS_KEY } from '../hooks/use-call-sound-prefs';
 import { largeRoomLabels } from '../lib/large-room-labels';
 import { DeviceSettings } from './device-settings';
 import { EventModeSetting } from './event-mode-setting';
-import { PersonalChatPrivacyRow } from './personal-chat-toolbar';
+import { PersonalChatComposer } from './personal-chat-composer';
+import { AssistantInfo } from './personal-chat-toolbar';
 import { RoomMediaHealth } from './room-media-health';
 
 vi.mock('@tuturuuu/ui/sonner', () => ({
@@ -160,11 +161,30 @@ it('keeps room media health collapsed behind a one-line summary', async () => {
   expect(screen.getByText('90 ms')).toBeTruthy();
 });
 
-it('insets the private assistant notice with its info control', () => {
-  const view = wrap(
-    <PersonalChatPrivacyRow summary="Private notice" permissions={{}} />
+it('puts the private assistant info control at the bottom left, outside the field', () => {
+  wrap(
+    <PersonalChatComposer
+      draft=""
+      onDraft={vi.fn()}
+      onSubmit={vi.fn()}
+      locked={false}
+      blockedDraft={false}
+      leading={<AssistantInfo align="start" summary="Private notice" />}
+    />
   );
-  const notice = screen.getByText('Private notice');
-  expect(view.container.firstElementChild?.className).toContain('px-3');
-  expect(notice.parentElement?.querySelector('button')).toBeTruthy();
+  expect(screen.queryByText('Private notice')).toBeNull();
+  const info = screen.getByRole('button', {
+    name: call.miraEverywhere.tutor.assistant.info,
+  });
+  const field = screen.getByRole('textbox');
+  expect(info.compareDocumentPosition(field)).toBe(
+    Node.DOCUMENT_POSITION_FOLLOWING
+  );
+  expect(info.closest('.rounded-3xl')).toBeNull();
+  fireEvent.click(info);
+  expect(screen.getByText('Private notice')).toBeTruthy();
+  // The notice does not stand in for what happens to the microphone and chat.
+  expect(
+    screen.getByText(messages.meet.live.private_mic_hint, { exact: false })
+  ).toBeTruthy();
 });

@@ -45,25 +45,32 @@ export function MiraPermissionsCard({
     }
   }
 
+  // A capability the server did not report is left out, not shown as a row
+  // that can never change.
+  const known = capabilities.filter(
+    (capability) => enabled?.[capability] !== undefined
+  );
   return (
     <section
       aria-label={t('title')}
       className={cn('rounded-xl border p-3', className)}
     >
-      <header className="mb-2 flex items-baseline gap-2">
-        <h3 className="font-medium text-sm">{t('title')}</h3>
-        {!fixedRules && (
-          <span className="ms-auto text-muted-foreground text-xs">
-            {t('host')}
-          </span>
-        )}
-      </header>
+      {known.length > 0 && (
+        <header className="mb-2 flex items-baseline gap-2">
+          <h3 className="font-medium text-sm">{t('title')}</h3>
+          {!fixedRules && (
+            <span className="ms-auto text-muted-foreground text-xs">
+              {t('host')}
+            </span>
+          )}
+        </header>
+      )}
       <ul className="space-y-2 text-xs">
-        {capabilities.map((capability) => {
-          const allowed = enabled?.[capability];
+        {known.map((capability) => {
+          const allowed = enabled?.[capability] === true;
           return (
             <li key={capability} className="flex min-w-0 items-center gap-2">
-              {allowed !== true ? (
+              {!allowed ? (
                 <Ban
                   aria-hidden
                   className="size-3.5 shrink-0 text-muted-foreground"
@@ -71,16 +78,13 @@ export function MiraPermissionsCard({
               ) : capability === 'suggestCode' ? (
                 <TriangleAlert
                   aria-hidden
-                  className="size-3.5 shrink-0 text-dynamic-orange"
+                  className="size-3.5 shrink-0 text-warning"
                 />
               ) : (
-                <Check
-                  aria-hidden
-                  className="size-3.5 shrink-0 text-dynamic-green"
-                />
+                <Check aria-hidden className="size-3.5 shrink-0 text-success" />
               )}
               <span className="flex-1">{t(capability)}</span>
-              {onToggle && allowed !== undefined ? (
+              {onToggle ? (
                 <Switch
                   aria-label={t(capability)}
                   checked={allowed}
@@ -92,13 +96,7 @@ export function MiraPermissionsCard({
                 />
               ) : (
                 <span className="text-muted-foreground">
-                  {t(
-                    allowed === true
-                      ? 'available'
-                      : allowed === false
-                        ? 'disabled'
-                        : 'unavailable'
-                  )}
+                  {t(allowed ? 'available' : 'disabled')}
                 </span>
               )}
             </li>

@@ -120,7 +120,9 @@ export function RoomMiraPopover({
   if (!active && !data?.canAccept && !session) return null;
   const label = active
     ? t('status_by', { name: active.acceptorName })
-    : undefined;
+    : mira.switchedOff
+      ? live('off_for_meet')
+      : undefined;
   const personalStatus = data?.pausing
     ? 'pausing'
     : busy
@@ -140,7 +142,13 @@ export function RoomMiraPopover({
         }
         title={live('title')}
         label={live('title')}
-        description={active ? `${label}. ${t('room_notice')}` : undefined}
+        description={
+          active
+            ? `${label}. ${t('room_notice')}`
+            : mira.switchedOff
+              ? label
+              : undefined
+        }
         open={open}
         onOpenChange={setOpen}
         triggerRef={trigger}
@@ -191,7 +199,7 @@ export function RoomMiraPopover({
           </label>
         )}
         {active && <MiraRoomVoiceSection />}
-        {session && (
+        {session && !mira.switchedOff && (
           <MiraPrivateEntry
             session={session}
             compact

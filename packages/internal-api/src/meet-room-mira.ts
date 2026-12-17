@@ -12,6 +12,8 @@ export type RoomMiraConsent =
   | {
       available: false;
       refusal?: Extract<MeetAiRefusal, { code: 'room_mira_disabled' }>;
+      /** The Meet AI switch keeps Mira off in every meeting. */
+      off?: 'deployment';
       /**
        * Before admission: room Mira is available here and this is the
        * workspace default for the join box.

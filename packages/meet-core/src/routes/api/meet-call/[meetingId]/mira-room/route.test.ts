@@ -165,6 +165,22 @@ it('hides Mira without touching the room when it is unavailable', async () => {
   expect(f.room).not.toHaveBeenCalled();
 });
 
+it.each([
+  [{ MEET_AI_DISABLED: 'true' }, { available: false, off: 'deployment' }],
+  [{}, { available: false, off: 'deployment' }],
+  [{ MEET_AI_DISABLED: 'false' }, { available: false }],
+  [{ MEET_AI_DISABLED: '0' }, { available: false }],
+])(
+  'names the Meet AI switch only while it keeps Mira off (%o)',
+  async (env, expected) => {
+    f.available.mockResolvedValue(false);
+    f.cf.mockResolvedValue({ env });
+    const response = await GET(new Request('https://meet.test/x'), params);
+    expect(await response.json()).toEqual(expected);
+    expect(f.room).not.toHaveBeenCalled();
+  }
+);
+
 it('reads the caller view with the workspace box default, guests included', async () => {
   f.boxDefault.mockResolvedValue(false);
   const response = await GET(new Request('https://meet.test/x'), params);

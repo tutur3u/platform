@@ -34,12 +34,17 @@ function VoiceSettings({ locked }: { locked: boolean }) {
   );
 }
 
-function AssistantInfo({
+export function AssistantInfo({
   permissions,
+  summary,
+  align = 'end',
   className,
   onOpenChange,
 }: {
   permissions?: MiraPermissionsProps;
+  /** What Private Mira reads, above the microphone and memory rules. */
+  summary?: string;
+  align?: 'start' | 'end';
   className?: string;
   onOpenChange?: (open: boolean) => void;
 }) {
@@ -63,9 +68,10 @@ function AssistantInfo({
         </Button>
       </PopoverTrigger>
       <PopoverContent
-        align="end"
+        align={align}
         className="max-h-[70dvh] w-80 space-y-3 overflow-y-auto text-sm"
       >
+        {summary && <p className="text-pretty">{summary}</p>}
         <p className="text-pretty">
           {t('private_mic_hint')} {tm('privacyDetail')}
         </p>
@@ -117,32 +123,12 @@ export function PersonalChatToolbar({
   );
 }
 
-/**
- * The redesigned panel's privacy line: what Mira may do, and a chip with a
- * one-tap revoke while this person shares notes with their Private Mira.
- */
-export function PersonalChatPrivacyRow({
-  summary,
-  permissions,
+/** While this person shares notes with their Private Mira: a one-tap revoke. */
+export function PersonalChatShareRow({
+  share,
 }: {
-  summary: string;
-  permissions: MiraPermissionsProps;
+  share?: MiraPermissionsProps['privateShare'];
 }) {
-  return (
-    <div className="shrink-0 space-y-2 px-3 pt-2">
-      <div className="flex items-start gap-2 rounded-lg border bg-muted/40 py-1 ps-3 pe-1">
-        <LockKeyhole
-          aria-hidden
-          className="mt-2 size-3.5 shrink-0 text-muted-foreground"
-        />
-        <p className="flex-1 py-1.5 text-pretty text-muted-foreground text-xs leading-relaxed">
-          {summary}
-        </p>
-        <AssistantInfo permissions={permissions} className="size-7" />
-      </div>
-      {permissions.privateShare?.enabled && (
-        <MiraPrivateShareChip share={permissions.privateShare} />
-      )}
-    </div>
-  );
+  if (!share?.enabled) return null;
+  return <MiraPrivateShareChip share={share} />;
 }

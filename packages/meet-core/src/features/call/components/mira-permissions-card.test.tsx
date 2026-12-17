@@ -8,23 +8,56 @@ import { MiraPermissionsCard } from './mira-permissions-card';
 const labels = messages.meet.call.miraEverywhere.permissions;
 afterEach(cleanup);
 
-it('lists the boundaries and leaves unavailable capabilities read-only', () => {
+it('leaves out capabilities the server did not report and keeps private data blocked', () => {
   render(
     <NextIntlClientProvider locale="en" messages={messages}>
       <MiraPermissionsCard />
     </NextIntlClientProvider>
   );
+  for (const label of [labels.readPrivate, labels.blocked])
+    expect(screen.getByText(label)).toBeTruthy();
   for (const label of [
+    labels.title,
     labels.draft,
     labels.editDocs,
     labels.suggestCode,
-    labels.readPrivate,
-    labels.blocked,
-  ]) {
-    expect(screen.getByText(label)).toBeTruthy();
-  }
-  expect(screen.getAllByText(labels.unavailable)).toHaveLength(3);
+    'Unavailable',
+  ])
+    expect(screen.queryByText(label)).toBeNull();
   expect(screen.queryByRole('switch')).toBeNull();
+});
+
+it('shows reported capabilities read-only without a host callback', () => {
+  render(
+    <NextIntlClientProvider locale="en" messages={messages}>
+      <MiraPermissionsCard
+        enabled={{ draft: true, editDocs: false, suggestCode: false }}
+      />
+    </NextIntlClientProvider>
+  );
+  expect(screen.getByText(labels.title)).toBeTruthy();
+  expect(screen.getAllByText(labels.disabled)).toHaveLength(2);
+  expect(screen.getAllByText(labels.available)).toHaveLength(1);
+  expect(screen.queryByRole('switch')).toBeNull();
+});
+
+it('leaves out a single capability missing from a partial report', () => {
+  render(
+    <NextIntlClientProvider locale="en" messages={messages}>
+      <MiraPermissionsCard
+        enabled={
+          { draft: true } as unknown as Parameters<
+            typeof MiraPermissionsCard
+          >[0]['enabled']
+        }
+        onToggle={vi.fn()}
+      />
+    </NextIntlClientProvider>
+  );
+  expect(screen.getByText(labels.draft)).toBeTruthy();
+  expect(screen.queryByText(labels.editDocs)).toBeNull();
+  expect(screen.queryByText(labels.suggestCode)).toBeNull();
+  expect(screen.getAllByRole('switch')).toHaveLength(1);
 });
 
 it('asks the host callback to toggle only a public capability and leaves a failed setting intact', async () => {
@@ -58,5 +91,5 @@ it('labels each permitted activity as available', () => {
     </NextIntlClientProvider>
   );
   expect(screen.getAllByText(labels.available)).toHaveLength(3);
-  expect(screen.queryByText(labels.unavailable)).toBeNull();
+  expect(screen.queryByText('Unavailable')).toBeNull();
 });

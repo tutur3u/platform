@@ -1731,21 +1731,32 @@ The **Workspace** activity shares one item from the meeting's workspace with the
 room: a sheet, a slide deck, a task, a calendar event or the workspace agenda.
 Hosts, co-hosts and
 anyone else who runs the room's activities open it from the Activities menu
-(group **Create**) and choose the item in a picker with one tab per app and a
-localized search. The picker lists only the meeting's workspace, through the
-Meet route `GET /api/meet-call/{meetingId}/workspace-items`, and shares the
-chosen item with the instances route (`link`, then `switch`). The picker asks
+(group **Create**) and choose the item in the activity's launcher, with one tab
+per app and a localized search. Whoever runs the activity re-picks from the
+same launcher: the pane's switch button returns to it in place, with no
+dialog, and pressing it again goes back to the shared item. While the launcher
+shows, the open Doc, Sheet or Slide deck stays mounted behind it, so unsaved
+edits are still there on return. Sharing a different item, by anyone, ends the
+re-pick and shows that item; unsaved Sheet or Slide edits to the one it
+replaces are not carried over. A background refresh that fails for a passing
+reason (network, rate limit or server error) keeps the open item and its edits;
+a refusal, a sign-out or a missing meeting replaces it, and it stays away until
+a read succeeds. The launcher lists only the meeting's workspace,
+through the Meet route `GET /api/meet-call/{meetingId}/workspace-items`, and
+shares the chosen item with the instances route (`link`, then `switch`). The
+launcher asks
 each app for its first page when it opens, shows a loading skeleton while
 availability probes settle (so unavailable create actions and tabs never flash
 and disappear), and hides the tab of any app the route answers with
-`workspace_item_unavailable` (Docs while held, or an app whose read failed). Inside the stage launcher, the Open existing list fills the
-activity panel height and scrolls inside it rather than clipping mid-panel. One
-line under the tabs names the hidden apps ("Sharing from Docs,
-Sheets and Slides is not available yet", localized), in the picker and in the
-stage launcher alike. When no app is left it shows that one reason instead of
-an empty picker. Covered by `workspace-item-picker.test.tsx` and
-`workspace-item-panel.test.tsx`. A tab with nothing to
-list names one reason: not allowed, rate limited, or no matches.
+`workspace_item_unavailable` (Docs while held, or an app whose read failed). The whole launcher is one scroll area at its natural
+height, with its bottom space as padding inside the scrolled content, so the
+last row clears the edge and stays reachable on short panes and phones. One line under the tabs names
+the hidden apps ("Sharing from Docs, Sheets and Slides is not available yet",
+localized). When no app is left it shows that one reason instead of an empty
+launcher. Covered by `workspace-item-launcher-availability.test.tsx`,
+`workspace-item-launcher-docs.test.tsx`, `workspace-item-panel.test.tsx` and
+`workspace-item-repick.test.tsx`. A tab with nothing to list names one reason:
+not allowed, rate limited, or no matches.
 
 - Each viewer renders only the card the server resolved for them. A full card
   shows the title, the app and the kind, and **Open** opens the item in its own
@@ -1756,7 +1767,7 @@ list names one reason: not allowed, rate limited, or no matches.
 - Nothing from the item is embedded: no iframe and no item content. Access is
   decided by the owning app when the item opens.
 - Only people who run activities, and whom the server also lets manage the
-  instances, see the picker and the **Switch item** and **Stop sharing**
+  instances, see the launcher and the **Switch item** and **Stop sharing**
   controls. Participants see the card alone.
 - The card list refetches every 15 seconds and on focus with no long-lived
   cache, so a viewer who loses access sees the generic card on the next read.
@@ -1767,7 +1778,7 @@ list names one reason: not allowed, rate limited, or no matches.
 - Docs is held while `WORKSPACE_ITEM_DOCS_ENABLED` in
   `workspace-items/constants.ts` is `false`. Docs autosave keeps the last
   write, so two people editing one shared document lose edits. The registry
-  then leaves Docs out of the picker, and the server refuses Docs with the same
+  then leaves Docs out of the launcher, and the server refuses Docs with the same
   constant. Flipping it is a one-line change shipped with a normal Meet
   release.
 - No card, label or description claims co-editing or live collaboration. The
@@ -1778,8 +1789,9 @@ Apps plug in through one adapter file each under
 in `workspaceItemAdapters`. The client shapes live in `workspace-items/types.ts`.
 Regression coverage: `adapters.test.ts`, `adapters-docs-enabled.test.ts`,
 `workspace-item-card.test.tsx`, `workspace-item-panel.test.tsx`,
-`workspace-item-picker.test.tsx` and `workspace-item-picker-docs.test.tsx` in
-that folder, and `use-meet-tools.test.tsx` for the registry order and the
+`workspace-item-repick.test.tsx`, `workspace-item-launcher-availability.test.tsx`,
+`workspace-item-launcher-docs.test.tsx` and `meet-doc-save-indicator.test.tsx`
+in that folder, and `use-meet-tools.test.tsx` for the registry order and the
 co-host tool list.
 
 ## Viewer admission for large classes
@@ -3350,7 +3362,7 @@ enforces its own access. Sharing grants nobody anything.
   Calendar event title is never shown. Losing access, or deleting the item,
   shows the generic card on the next read. At most 10 cards are resolved per
   read (the active one first); the rest are generic.
-- **Picker.** `GET /api/meet-call/{meetingId}/workspace-items?app=&kind=&q=&cursor=`
+- **Launcher lists.** `GET /api/meet-call/{meetingId}/workspace-items?app=&kind=&q=&cursor=`
   lists up to 50 items per page from the meeting's workspace for people who
   can run activities and pass the owning app's check. It answers
   `{ wsId, rows, nextCursor? }`, refuses with the same
@@ -3868,7 +3880,7 @@ Summon and the join behavior stay as described above.
   the Activities button, and the dialog says "Only hosts can start
   activities in this room" ("Chỉ chủ phòng mới có thể bắt đầu hoạt động trong
   phòng này"); the line is not shown while anything is startable. Both
-  follow the Workspace picker's Docs 503 copy: one short reason, no action.
+  follow the Workspace launcher's Docs 503 copy: one short reason, no action.
   Parley rooms never show the hosts-only line. Coverage:
   `activities-menu-held.test.tsx`.
 - **Pacing.** Starting summons the room, so one person's starts and invites
@@ -3884,14 +3896,19 @@ Summon and the join behavior stay as described above.
   started it, with Join and Not now. Not now only dismisses; the entry stays in Live in
   this call. Joining a room opens nothing on its own: the room's invite for
   the newest live entry does.
-- **In the activity.** A live activity's header shows Live and "N of M
-  here". Whoever may run it (a host, a co-host or its signed-in starter) also
-  gets **Send invite again** and **Close for everyone**, which asks for
-  confirmation; the starter returns to the call once it closes. Hosts and
-  co-hosts also get **Stop and close for everyone** in the same menu while a
-  poll or attempt runs, which ends it and then closes the activity. Back to
-  call closes it for this person only. A live pane has no window close
-  control, so it never shows a second close.
+- **In the activity.** Decision (17 December 2026): a live activity's header
+  shows no Live badge or head count and asks for no confirmation. Whoever may
+  run it (a host, a co-host or its signed-in starter) gets **Send invite
+  again** as an icon button. The pane's X is always the last header control.
+  For everyone else it closes the activity for that person in one tap; for
+  whoever may run it, it opens **Close for me** and **Close for everyone**,
+  plus **Stop and close for everyone** for hosts and co-hosts while a poll or
+  attempt runs, which ends it and then closes the activity. Close for everyone
+  acts at once; the starter leaves the pane only once the room accepts the
+  close and stays put when it is refused. While following someone, whoever
+  may run it keeps the X, offering only the closes for everyone. Covered by
+  `stage-layout/pane-chrome-live.test.tsx` and
+  `stage-layout/live-activity-header.test.tsx`.
 - **Close.** People inside see who closed it with **Return now**, and return
   to the call after 10 seconds, unless the activity goes live again first.
 - **Settings.** Hosts and co-hosts get the Just for me switch
@@ -3907,10 +3924,12 @@ for everyone, and the unchanged panel without the feature),
 ungranted and granted participants joining, reopening and starting in a
 default hosts-only room, with the guest whiteboard switch off and on),
 `live-activity-launch.test.tsx` (classroom entries offer no start or grant),
-`live-activity-header.test.tsx` and `live-activity-header-stop.test.tsx` (a
-starter's close returns them to the call; a host's stop ends a running poll
-before it closes),
-`pane-chrome-live.test.tsx` (one close and one Back to call),
+`live-activity-header.test.tsx` (no Live badge or head count; Send invite
+again only for whoever runs it), `pane-chrome-live.test.tsx` (the X last with
+no More or Back, Close for everyone with no confirmation, a starter's close
+returning them to the call only once the room accepts it, a host's stop
+ending a running poll before it closes, the X kept for whoever runs it while
+following, and the one-tap close when alone),
 `activity-grant-popover.test.tsx`, `use-live-activities.test.tsx`,
 `live-activity-inbox.test.tsx` and `use-navigation-inbox-live.test.tsx` (the
 10 s return, Return now and a restart within it), `meet-settings-dialog.test.tsx` and
@@ -3962,9 +3981,12 @@ media, or tool access.
   tab and Alt with Left or Right reorders it. F6 and Shift+F6 move focus
   between panes. Closing an activity removes its tab, and its pane when it was
   the last one.
-- **Closing for everyone.** A pane's close control asks **Close for me** or,
-  for hosts and co-hosts, **Close for everyone**. While Polls has an open
-  poll, Quiz Arena a question taking answers, or Assessment an open attempt,
+- **Closing for everyone.** A pane's X is its last header control. Without a
+  close for everyone on offer it closes the activity for that person in one
+  tap, with no menu, and its tooltip reads **Close for me** ("Đóng cho tôi");
+  its accessible name still names the activity. Hosts and co-hosts get a menu:
+  **Close for me** or **Close for everyone**, which acts with no confirmation
+  dialog. While Polls has an open poll, Quiz Arena a question taking answers, or Assessment an open attempt,
   it also offers **Stop and close for everyone**: it closes the poll, reveals
   the question or closes answers, then closes the activity for the room.
   Revealing the final question ends the game; the final wager offers no stop.
@@ -3981,10 +4003,11 @@ media, or tool access.
   settles, and closes with the room as it is when it ends; a notice says so
   when the room declines the close, for example during the close cooldown. A
   stop that settles after the person has left the call closes nothing. With
-  nobody else in the call, the close control asks nothing, even during the
-  cooldown: it stops what runs and closes for everyone at once, or just
-  closes for a participant without host controls.
-  Covered by `pane-close-menu.test.tsx`, `activity-stop.test.tsx`,
+  nobody else in the call, the X asks nothing either, even during the
+  cooldown: it stops what runs and closes for everyone at once.
+  Covered by `pane-close-menu.test.tsx`, `pane-chrome-live.test.tsx`,
+  `stage-layout-view.test.tsx`, `apps/web/e2e/meet-activities-ux.fixture.ts`,
+  `activity-stop.test.tsx`,
   `close-answers.test.ts`, `use-quiz-arena-stop.test.ts`,
   `room-quiz-arena-epoch.test.ts`, `stage-follow.test.tsx`,
   `activity-placement-setting.test.tsx` and `polls-tool-panel.test.tsx`.
@@ -4135,6 +4158,17 @@ protected-tenant controls apply to both Workers. A `contained` release sets
 requires the provider and protected-workspace secrets. An operator can also
 exclude a workspace through `MEET_AI_DISABLED_WORKSPACE_IDS`. Both Workers
 must be from the qualified release for in-call notes sharing.
+
+While `MEET_AI_DISABLED` keeps Mira off, the room Mira read
+(`GET /api/meet-call/{meetingId}/mira-room`) answers
+`{ available: false, off: 'deployment' }` and the private policy answers
+`unavailableReason: 'deployment'`. Decision (17 December 2026): the call then
+says one line, "Mira is turned off for Meet right now", in the Mira popover and
+in place of the private assistant's composer. It shows no permission rows, no
+private-share switch, no Open private assistant entry and no error toast. A
+private share that is already on keeps its chip so it can still be stopped. A
+private session that is still running keeps its controls until it ends.
+Covered by `mira-meet-off.test.tsx` and `mira-room/route.test.ts`.
 
 Regression coverage exercises the [transcription and notes entry points](https://github.com/tutur3u/platform/blob/main/packages/meet-core/src/features/meeting-ai/server/chunks-gate.test.ts),
 [workspace authority](https://github.com/tutur3u/platform/blob/main/packages/meet-core/src/features/live-assistant/server/demo-authority.test.ts),
@@ -5202,8 +5236,9 @@ existing call.
   estimate and Mira spend; **AI usage** follows.
 - **Joining** shows event mode to staff hosts in the call, as its own row with a
   short description; when active it shows the end time and a confirmed Turn off.
-- The Private Assistant notice in the chat panel is inset to the panel gutter
-  with its info control inside the notice.
+- The private assistant shows no notice box. Its info control sits at the
+  bottom left, beside the composer, and its permissions list only the
+  capabilities the server reported, read-only unless the host can change them.
 
 Regression coverage: `settings-ds-polish.test.tsx` and
 `connection/connection-quality.test.ts` in `packages/meet-core`.

@@ -109,9 +109,31 @@ export function PaneChrome({
   const t = useTranslations('meet.call.stage_layout');
   const active = meta(pane.active);
   const stopControl = useActivityStopControl(pane.active, active.title);
-  // A live activity's header closes it with a confirmation and a Back to
-  // call, so the window's own close control would repeat both.
-  const liveHeader = !!useLiveActivities()?.entryOf(pane.active);
+  // A live activity closes from the same X as any other: for this person,
+  // or for everyone when this person runs it. While following, only whoever
+  // runs it keeps the X, and it offers only the closes for everyone.
+  const live = useLiveActivities();
+  const liveEntry = live?.entryOf(pane.active);
+  const runsLive = !!liveEntry && !!live?.canRun(liveEntry);
+  const closeForEveryone = liveEntry
+    ? runsLive
+      ? onCloseForEveryone
+        ? () => onCloseForEveryone(pane.active)
+        : () =>
+            live!.closeLiveActivity(pane.active).then(
+              () => {
+                if (!locked) onClose(pane.active);
+                return true;
+              },
+              () => false
+            )
+      : undefined
+    : onCloseForEveryone && viewOfActivity(pane.active)
+      ? () => onCloseForEveryone(pane.active)
+      : undefined;
+  const stoppable =
+    !!onCloseForEveryone &&
+    (liveEntry ? runsLive : !!viewOfActivity(pane.active));
   const shownTitle = (id: string) => headerTitles[id] ?? meta(id).title;
   const slotRef = useCallback(
     (element: HTMLElement | null) => onSlot(pane.id, element),
@@ -265,17 +287,12 @@ export function PaneChrome({
           className="flex min-w-0 flex-1 items-center justify-end gap-2 overflow-hidden"
         />
         {headerExtra}
-        <LiveActivityHeader
-          activityId={pane.active}
-          title={active.title}
-          onBack={() => onClose(pane.active)}
-          onCloseForEveryone={onCloseForEveryone}
-        />
+        <LiveActivityHeader activityId={pane.active} title={active.title} />
         <ActivityPresenceRow activityId={pane.active} people={presence} />
         <PaneWindowActions
           title={active.title}
           canMaximize={canMaximize}
-          canClose={!locked && !liveHeader}
+          canClose={!locked || runsLive}
           maximized={maximized}
           fullscreen={fullscreen}
           onToggleFullscreen={
@@ -284,16 +301,12 @@ export function PaneChrome({
               : undefined
           }
           onToggleMaximize={() => onToggleMaximize(pane.id)}
-          onClose={() => onClose(pane.active)}
-          onCloseForEveryone={
-            onCloseForEveryone && viewOfActivity(pane.active)
-              ? () => onCloseForEveryone(pane.active)
-              : undefined
-          }
+          onClose={locked ? undefined : () => onClose(pane.active)}
+          onCloseForEveryone={closeForEveryone}
           onMinimize={onMinimize}
           solo={solo}
           onStopAndClose={
-            !onCloseForEveryone || !viewOfActivity(pane.active)
+            !stoppable
               ? undefined
               : solo
                 ? stopControl.closeAlone

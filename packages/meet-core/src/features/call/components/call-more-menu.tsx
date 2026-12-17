@@ -30,11 +30,12 @@ import {
 import { moveMenuFocus } from './menu-focus';
 
 /**
- * The bento grid: tiles fill as many ~5.5rem columns as fit, so two tiles
- * share a row evenly and a lone tile spans it. `wide` cells take two columns.
+ * The bento grid: tiles fill as many ~6.75rem columns as fit (three across the
+ * menu), so two tiles share a row evenly and a lone tile spans it. `wide`
+ * cells take two columns.
  */
 const bentoGridClass =
-  'grid grid-cols-[repeat(auto-fit,minmax(5.5rem,1fr))] gap-1.5';
+  'grid grid-cols-[repeat(auto-fit,minmax(6.75rem,1fr))] gap-1.5';
 const wideTileClass = 'col-span-2';
 
 /** A labelled bento group of More tiles. */
@@ -204,7 +205,7 @@ export function CallMoreMenu({
       </Tooltip>
       <PopoverContent
         aria-label={t('more_actions')}
-        className="flex max-h-[min(36rem,75dvh)] w-80 max-w-[calc(100vw-1rem)] flex-col gap-3 overflow-y-auto p-2.5"
+        className="flex max-h-[min(36rem,75dvh)] w-96 max-w-[calc(100vw-1rem)] flex-col gap-3 overflow-y-auto p-2.5"
         side="top"
         sideOffset={8}
         onKeyDown={moveTileFocus}
@@ -267,7 +268,7 @@ export function CallMoreMenu({
           {phone.reactions && (
             <div
               className={cn(
-                'min-w-0 rounded-2xl border border-border/60 bg-muted/50 p-1.5',
+                'min-w-0 rounded-lg border border-border/60 bg-muted/50 p-1.5',
                 !phoneLayout && 'lg:hidden'
               )}
             >

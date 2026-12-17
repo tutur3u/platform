@@ -337,17 +337,11 @@ it('stacks extra activities as tabs and switches by keyboard', () => {
   ]);
 });
 
-it('closes one activity from its pane header menu', () => {
+it('closes one activity from its pane X in one tap when only you can close it', () => {
   view();
   open('a', 'b');
-  fireEvent.keyDown(screen.getByRole('button', { name: 'Close a' }), {
-    key: 'Enter',
-  });
-  expect(screen.getByRole('menuitem', { name: 'Close for me' })).toBeTruthy();
-  expect(
-    screen.queryByRole('menuitem', { name: 'Close for everyone' })
-  ).toBeNull();
-  fireEvent.click(screen.getByRole('menuitem', { name: 'Close for me' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Close a' }));
+  expect(screen.queryByRole('menuitem')).toBeNull();
   expect(controller.openIds).toEqual(['b']);
 });
 

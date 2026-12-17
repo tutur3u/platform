@@ -1,6 +1,7 @@
 'use client';
 
 import type { MeetEmbeddedWorkspaceItemContent } from '@tuturuuu/internal-api/meet-call';
+import { CloudCheck, Loader2 } from '@tuturuuu/icons';
 import { Button } from '@tuturuuu/ui/button';
 import { RichTextEditor } from '@tuturuuu/ui/text-editor/editor';
 import {
@@ -9,6 +10,8 @@ import {
 } from '@tuturuuu/ui/text-editor/toolbar-labels';
 import { useTranslations } from 'next-intl';
 import { type KeyboardEvent, useMemo, useRef } from 'react';
+import { PaneHeaderExtras } from '../stage-layout/activity-shell';
+import { useActivityPane } from '../stage-layout/activity-pane-context';
 import { useMeetTool } from '../tools/context';
 import {
   type MeetDocContent,
@@ -187,11 +190,7 @@ function DocSaveStatus({
     case 'pending':
     case 'saving':
     case 'saved':
-      return (
-        <p role="status" className="self-end text-muted-foreground text-xs">
-          {state.kind === 'saved' ? t('saved') : t('saving')}
-        </p>
-      );
+      return <DocSaveIndicator saved={state.kind === 'saved'} />;
     case 'error':
       return (
         <div
@@ -210,4 +209,35 @@ function DocSaveStatus({
         </div>
       );
   }
+}
+
+/**
+ * Saving and Saved as one icon: in the pane's header row beside the other
+ * actions, or on its own line outside a pane. The words stay for screen
+ * readers and the tooltip.
+ */
+function DocSaveIndicator({ saved }: { saved: boolean }) {
+  const t = useTranslations('meet.call.workspace_items.stage');
+  const pane = useActivityPane();
+  const label = saved ? t('saved') : t('saving');
+  const indicator = (
+    <span
+      role="status"
+      title={label}
+      data-slot="doc-save-indicator"
+      className="inline-grid size-8 shrink-0 place-items-center text-muted-foreground"
+    >
+      {saved ? (
+        <CloudCheck aria-hidden="true" className="size-4" />
+      ) : (
+        <Loader2
+          aria-hidden="true"
+          className="size-4 animate-spin motion-reduce:animate-none"
+        />
+      )}
+      <span className="sr-only">{label}</span>
+    </span>
+  );
+  if (pane?.headerSlot) return <PaneHeaderExtras status={indicator} />;
+  return <div className="self-end">{indicator}</div>;
 }

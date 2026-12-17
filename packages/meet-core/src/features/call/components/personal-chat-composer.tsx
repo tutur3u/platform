@@ -5,7 +5,10 @@ import { Textarea } from '@tuturuuu/ui/textarea';
 import { useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
 
-/** [mic] [Ask privately…] [send], with notices and live status stacked above. */
+/**
+ * [leading] ([mic] [Ask privately…] [send]), with notices and live status
+ * stacked above. `leading` sits at the bottom-left, outside the field.
+ */
 export function PersonalChatComposer({
   draft,
   onDraft,
@@ -13,6 +16,7 @@ export function PersonalChatComposer({
   onTalk,
   locked,
   blockedDraft,
+  leading,
   children,
 }: {
   draft: string;
@@ -22,6 +26,7 @@ export function PersonalChatComposer({
   onTalk?: () => void;
   locked: boolean;
   blockedDraft: boolean;
+  leading?: ReactNode;
   children?: ReactNode;
 }) {
   const t = useTranslations('meet.call');
@@ -37,53 +42,60 @@ export function PersonalChatComposer({
       }}
     >
       {children}
-      <div className="flex items-end gap-1 rounded-3xl border bg-background p-1.5 transition-colors focus-within:border-ring motion-reduce:transition-none">
-        {onTalk && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="size-9 shrink-0 rounded-full pointer-coarse:size-11 text-muted-foreground"
-            aria-label={ta('talk')}
-            disabled={locked}
-            onClick={onTalk}
-          >
-            <Mic aria-hidden className="size-4" />
-          </Button>
+      <div className="flex items-end gap-1.5">
+        {leading && (
+          <div className="flex h-12 shrink-0 items-center pointer-coarse:h-14">
+            {leading}
+          </div>
         )}
-        <Textarea
-          value={draft}
-          rows={1}
-          onChange={(event) => onDraft(event.target.value)}
-          onKeyDown={(event) => {
-            if (
-              event.key !== 'Enter' ||
-              event.shiftKey ||
-              event.nativeEvent.isComposing
-            )
-              return;
-            event.preventDefault();
-            if (locked || blockedDraft) return;
-            event.currentTarget.form?.requestSubmit();
-          }}
-          maxLength={2000}
-          // Read-only, not disabled, while Mira works: a disabled field drops
-          // focus, and the composer keeps it across sends.
-          readOnly={locked}
-          aria-busy={locked || undefined}
-          aria-label={t('personal_chat')}
-          placeholder={ta('placeholder')}
-          className="max-h-[calc(5lh+1rem)] min-h-9 flex-1 resize-none border-0 bg-transparent px-2 py-2 text-sm shadow-none focus-visible:ring-0 [field-sizing:content]"
-        />
-        <Button
-          type="submit"
-          size="icon"
-          className="size-9 shrink-0 rounded-full pointer-coarse:size-11"
-          aria-label={t('send')}
-          disabled={!draft.trim() || locked || blockedDraft}
-        >
-          <ArrowUp aria-hidden className="size-4" />
-        </Button>
+        <div className="flex min-w-0 flex-1 items-end gap-1 rounded-3xl border bg-background p-1.5 transition-colors focus-within:border-ring motion-reduce:transition-none">
+          {onTalk && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="size-9 shrink-0 rounded-full pointer-coarse:size-11 text-muted-foreground"
+              aria-label={ta('talk')}
+              disabled={locked}
+              onClick={onTalk}
+            >
+              <Mic aria-hidden className="size-4" />
+            </Button>
+          )}
+          <Textarea
+            value={draft}
+            rows={1}
+            onChange={(event) => onDraft(event.target.value)}
+            onKeyDown={(event) => {
+              if (
+                event.key !== 'Enter' ||
+                event.shiftKey ||
+                event.nativeEvent.isComposing
+              )
+                return;
+              event.preventDefault();
+              if (locked || blockedDraft) return;
+              event.currentTarget.form?.requestSubmit();
+            }}
+            maxLength={2000}
+            // Read-only, not disabled, while Mira works: a disabled field drops
+            // focus, and the composer keeps it across sends.
+            readOnly={locked}
+            aria-busy={locked || undefined}
+            aria-label={t('personal_chat')}
+            placeholder={ta('placeholder')}
+            className="max-h-[calc(5lh+1rem)] min-h-9 flex-1 resize-none border-0 bg-transparent px-2 py-2 text-sm shadow-none focus-visible:ring-0 [field-sizing:content]"
+          />
+          <Button
+            type="submit"
+            size="icon"
+            className="size-9 shrink-0 rounded-full pointer-coarse:size-11"
+            aria-label={t('send')}
+            disabled={!draft.trim() || locked || blockedDraft}
+          >
+            <ArrowUp aria-hidden className="size-4" />
+          </Button>
+        </div>
       </div>
     </form>
   );

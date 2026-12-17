@@ -257,7 +257,8 @@ export function PaneWindowActions({
   stopping?: boolean;
   maximized: boolean;
   onToggleMaximize: () => void;
-  onClose: () => void;
+  /** Absent while following: only a close for everyone is offered then. */
+  onClose?: () => void;
   /** Hosts and co-hosts only: closes this activity for everyone in the room. */
   onCloseForEveryone?: () => void | Promise<boolean>;
   canMaximize?: boolean;

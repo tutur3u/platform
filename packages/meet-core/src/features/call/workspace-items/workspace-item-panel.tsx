@@ -8,7 +8,11 @@ import {
 } from '@tuturuuu/icons';
 import { Dialog } from '@tuturuuu/ui/dialog';
 import { useTranslations } from 'next-intl';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
+import {
+  ActivityPaneContext,
+  useActivityPane,
+} from '../stage-layout/activity-pane-context';
 import { usePaneHeaderTitle } from '../stage-layout/activity-shell';
 import { ActivityPanel, type ActivityState } from '../tools/activity-panel';
 import { useMeetTool } from '../tools/context';
@@ -26,7 +30,6 @@ import {
   WorkspaceItemCard,
 } from './workspace-item-card';
 import { WorkspaceItemLauncher } from './workspace-item-launcher';
-import { WorkspaceItemPicker } from './workspace-item-picker';
 import { WorkspaceItemShareDialog } from './workspace-item-share-dialog';
 import { WorkspaceItemStage } from './workspace-item-stage';
 
@@ -51,8 +54,10 @@ function PaneTitle({ title }: { title: string }) {
  * The Workspace activity. A Doc, Slide deck or Sheet the viewer may open is
  * edited right on the stage; Tasks and Calendar items show as a card that
  * opens in their app. Before anything is shared, people who run the room's
- * activities get the launcher. A viewer without access sees nothing about
- * the item and can ask the room for it.
+ * activities get the launcher, and Switch brings them back to it to pick
+ * again while the open editor stays mounted behind it, so unsaved edits are
+ * still there on return. A viewer without access sees nothing about the item
+ * and can ask the room for it.
  */
 export function WorkspaceItemPanel({
   meetingId = 'meeting',
@@ -63,10 +68,20 @@ export function WorkspaceItemPanel({
     useMeetTool();
   const signedIn = !requiresAccount;
   const shared = useSharedWorkspaceItem(meetingId, enabled && signedIn);
-  const [picking, setPicking] = useState(false);
+  const activeId = shared.active?.id ?? null;
+  // Re-picking belongs to the item it started from: a different item shared
+  // by anyone ends it and shows that item, even if the first one comes back.
+  const [pickingFor, setPickingFor] = useState<string | null>(null);
+  if (pickingFor !== null && pickingFor !== activeId) setPickingFor(null);
+  const setPicking = (next: boolean) => setPickingFor(next ? activeId : null);
   const [sharing, setSharing] = useState(false);
   const runner =
     signedIn && (canManage || canRunActivities === true) && shared.canManage;
+  const picking =
+    runner &&
+    activeId !== null &&
+    pickingFor === activeId &&
+    shared.failure !== 'forbidden';
   const close = () => onClose?.();
 
   const card = shared.active?.card;
@@ -92,7 +107,17 @@ export function WorkspaceItemPanel({
   );
   const loaded = embedded ? content.data : undefined;
   const full =
-    view.kind === 'embedded' || view.kind === 'card' ? view.card : null;
+    !picking && (view.kind === 'embedded' || view.kind === 'card')
+      ? view.card
+      : null;
+  const switchAction = runner && shared.active && (
+    <ToolIconAction
+      icon={ArrowLeftRight}
+      label={t('actions.switch')}
+      aria-pressed={picking}
+      onClick={() => setPicking(!picking)}
+    />
+  );
   const href = full ? safeWorkspaceItemHref(full.href) : null;
 
   const state: ActivityState = !signedIn
@@ -113,18 +138,21 @@ export function WorkspaceItemPanel({
           ? { kind: 'empty', title: t('nothing_shared') }
           : { kind: 'ready' };
 
+  // Switch keeps its place in both states, so pressing it keeps its focus.
   const actions =
-    state.kind === 'ready' && full ? (
+    state.kind === 'ready' && (full || picking) ? (
       <>
-        {loaded && (loaded.access.canManage || loaded.app === 'docs') && (
-          <ToolAction
-            icon={Share2}
-            variant="ghost"
-            label={t('actions.share')}
-            onClick={() => setSharing(true)}
-          />
-        )}
-        {href && (
+        {full &&
+          loaded &&
+          (loaded.access.canManage || loaded.app === 'docs') && (
+            <ToolAction
+              icon={Share2}
+              variant="ghost"
+              label={t('actions.share')}
+              onClick={() => setSharing(true)}
+            />
+          )}
+        {full && href && (
           <a
             href={href}
             target="_blank"
@@ -136,13 +164,7 @@ export function WorkspaceItemPanel({
             <ExternalLink aria-hidden className="size-4" />
           </a>
         )}
-        {runner && (
-          <ToolIconAction
-            icon={ArrowLeftRight}
-            label={t('actions.switch')}
-            onClick={() => setPicking(true)}
-          />
-        )}
+        {switchAction}
       </>
     ) : undefined;
 
@@ -153,37 +175,46 @@ export function WorkspaceItemPanel({
         title={full && state.kind === 'ready' ? full.title : t('title')}
         icon={FolderOpen}
         status={
-          loaded && !loaded.access.canEdit ? t('stage.view_only') : undefined
+          !picking && loaded && !loaded.access.canEdit
+            ? t('stage.view_only')
+            : undefined
         }
         actions={actions}
         closeLabel={t('close_panel')}
         onClose={close}
         state={state}
-        fixedBody={view.kind === 'embedded' || view.kind === 'launcher'}
+        fixedBody={embedded !== null && !picking}
       >
-        <PanelBody
-          view={view}
-          meetingId={meetingId}
-          content={content}
-          checking={shared.query.isFetching}
-          onCheckAccess={() => void shared.query.refetch()}
-          controls={
-            runner
-              ? { onSwitch: () => setPicking(true), onClose: close }
-              : undefined
-          }
-        />
-      </ActivityPanel>
-      {runner && (
-        <Dialog open={picking} onOpenChange={setPicking}>
-          {picking && (
-            <WorkspaceItemPicker
+        {picking && (
+          <WorkspaceItemLauncher
+            meetingId={meetingId}
+            onShared={() => setPicking(false)}
+          />
+        )}
+        {view.kind === 'embedded' ? (
+          <KeptStage hidden={picking}>
+            <WorkspaceItemStage
+              key={view.instanceId}
               meetingId={meetingId}
-              onShared={() => setPicking(false)}
+              query={content}
             />
-          )}
-        </Dialog>
-      )}
+          </KeptStage>
+        ) : (
+          !picking && (
+            <PanelBody
+              view={view}
+              meetingId={meetingId}
+              checking={shared.query.isFetching}
+              onCheckAccess={() => void shared.query.refetch()}
+              controls={
+                runner
+                  ? { onSwitch: () => setPicking(true), onClose: close }
+                  : undefined
+              }
+            />
+          )
+        )}
+      </ActivityPanel>
       {embedded && (
         <Dialog open={sharing} onOpenChange={setSharing}>
           {sharing && (
@@ -199,17 +230,39 @@ export function WorkspaceItemPanel({
   );
 }
 
+/**
+ * Keeps the open editor mounted while the launcher covers it, the way a
+ * hidden tab does: its edits survive, and it stops drawing and takes its
+ * controls out of the pane header.
+ */
+function KeptStage({
+  hidden,
+  children,
+}: {
+  hidden: boolean;
+  children: ReactNode;
+}) {
+  const pane = useActivityPane();
+  return (
+    <ActivityPaneContext.Provider
+      value={pane && hidden ? { ...pane, active: false, visible: false } : pane}
+    >
+      <div hidden={hidden} className={hidden ? undefined : 'contents'}>
+        {children}
+      </div>
+    </ActivityPaneContext.Provider>
+  );
+}
+
 function PanelBody({
   view,
   meetingId,
-  content,
   checking,
   onCheckAccess,
   controls,
 }: {
-  view: PanelView;
+  view: Exclude<PanelView, { kind: 'embedded' }>;
   meetingId: string;
-  content: ReturnType<typeof useWorkspaceItemContent>;
   checking: boolean;
   onCheckAccess: () => void;
   controls?: { onSwitch: () => void; onClose: () => void };
@@ -229,14 +282,6 @@ function PanelBody({
       return <WorkspaceItemLauncher meetingId={meetingId} />;
     case 'nothing':
       return null;
-    case 'embedded':
-      return (
-        <WorkspaceItemStage
-          key={view.instanceId}
-          meetingId={meetingId}
-          query={content}
-        />
-      );
     case 'card':
       return <WorkspaceItemCard card={view.card} controls={controls} />;
   }

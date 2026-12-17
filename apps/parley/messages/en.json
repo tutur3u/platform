@@ -5439,11 +5439,6 @@
         "bring_everyone": "Bring everyone here",
         "button": "Activities",
         "button_open": "Activities, {count} open",
-        "cancel": "Cancel",
-        "close_confirm_body": "Everyone goes back to the call in 10 seconds.",
-        "close_confirm_title": "Close {name} for everyone?",
-        "close_failed": "Couldn't close {name} for everyone",
-        "close_for_everyone": "Close for everyone",
         "closed_toast": "{name} closed {activity} for everyone",
         "descriptions": {
           "board": "Draw together on a Tuturuuu Whiteboard that stays saved",
@@ -5496,7 +5491,6 @@
           "whiteboard": "Whiteboard",
           "whiteboard_description": "Draw together on a Tuturuuu Whiteboard"
         },
-        "more_named": "More options for {name}",
         "open": "Open",
         "open_count": "{count} open",
         "open_named": "Open {name}",
@@ -6381,8 +6375,6 @@
         "title": "Workspace",
         "close_panel": "Close Workspace panel",
         "close": "Close",
-        "picker_title": "Share from your workspace",
-        "picker_description": "Choose an item to share with the room.",
         "search_label": "Search items",
         "search_placeholder": {
           "docs": "Search documents",
@@ -6775,7 +6767,8 @@
         "label": "Live captions",
         "speaker_mira": "Mira",
         "speaker_you": "You"
-      }
+      },
+      "off_for_meet": "Mira is turned off for Meet right now."
     },
     "loading": {
       "hint": "Your next conversation starts here.",
