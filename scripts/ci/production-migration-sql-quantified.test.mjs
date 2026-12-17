@@ -24,6 +24,10 @@ for (const sql of [
   "CREATE FUNCTION public.f(p int[]) RETURNS void LANGUAGE plpgsql AS $$ BEGIN DELETE FROM public.users WHERE id <> ALL (g.p); END $$;\nALTER FUNCTION public.f(int[]) RENAME TO g;\nSELECT public.g('{}'::int[]);",
   'CREATE FUNCTION public.f(p int[]) RETURNS void LANGUAGE plpgsql AS $$ BEGIN DELETE FROM public.users WHERE NOT (id = ANY (g.p)); END $$;',
   'DELETE FROM public.users u WHERE u.id <> ALL (users.ids);',
+  'DELETE FROM public.users WHERE EXISTS (SELECT 1 FROM (SELECT ARRAY(SELECT u FROM public.e) AS arr) s WHERE users.id <> ALL (arr));',
+  'DELETE FROM public.users USING public.holder WHERE NOT (users.id = ANY (arr));',
+  'DELETE FROM public.users WHERE id <> ALL (public.from_e());',
+  'DELETE FROM public.users WHERE id <> ALL ((holder).arr);',
 ]) {
   test(`an array a query computes, which may be empty, refuses: ${sql}`, () => {
     assert.ok(kinds(sql).includes('delete-all'), kinds(sql).join(' | '));
@@ -39,6 +43,7 @@ for (const sql of [
   "DELETE FROM public.users WHERE id = ANY (COALESCE((SELECT array_agg(u) FROM public.e), '{}'));",
   'DELETE FROM public.users WHERE NOT (id <> ALL (ARRAY(SELECT o.user_id FROM public.orders o WHERE o.user_id = users.id)));',
   'DELETE FROM public.users u WHERE u.id <> ALL (u.ids);',
+  'DELETE FROM public.users WHERE id <> ALL (ARRAY[1, 2]::int[]);',
   'CREATE FUNCTION public.f(p int[]) RETURNS void LANGUAGE plpgsql AS $$ BEGIN DELETE FROM public.users WHERE id = ANY (g.p); END $$;',
 ]) {
   test(`an array the tested value decides admits: ${sql}`, () => {

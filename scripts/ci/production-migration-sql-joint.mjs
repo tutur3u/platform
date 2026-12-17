@@ -118,7 +118,9 @@ function madeTypes(type, body) {
   if (range) made.push([range.schemaname, range.relname].filter(Boolean));
   JSON.stringify(body, (key, value) => {
     if (key === 'DefElem' && MADE_OPTIONS.has(value.defname))
-      made.push(objectName(value.arg));
+      made.push(
+        value.arg?.String ? [value.arg.String.sval] : objectName(value.arg)
+      );
     return value;
   });
   return made;
@@ -143,7 +145,7 @@ const ROUTINE_KINDS = ['OBJECT_FUNCTION', 'OBJECT_PROCEDURE', 'OBJECT_ROUTINE'];
 // replaced in place. An unqualified CREATE lands in pg_temp when the current
 // role cannot use the schemas a search_path lists before it, so a type made
 // under a built-in type's name counts, as does a multirange type or
-// sequence an option names; in a routine body (`deferred`), whose SET
+// sequence an option names (or one whose name it cannot read); in a routine body (`deferred`), whose SET
 // clause may list pg_catalog first, any unqualified routine, type or
 // relation made counts.
 export function reshapingStatement(type, body, deferred = false) {
@@ -158,8 +160,9 @@ export function reshapingStatement(type, body, deferred = false) {
   }
   if (type === 'ViewStmt' && body.replace === true) return true;
   if (
-    madeTypes(type, body).some((made) =>
-      made.length === 1 ? deferred || systemName(made) : systemName(made)
+    madeTypes(type, body).some(
+      (made) =>
+        made.length === 0 || (made.length === 1 && deferred) || systemName(made)
     )
   )
     return true;
@@ -235,9 +238,10 @@ const CASCADING_DELETE =
 // after another pending file must be plain (see plainDelete), from a table
 // no other such file names, read no column or field named like a routine
 // or column one makes or renames, and run after no file that changes how
-// its constants and operators read (see reshapes in the classifier), nor
-// after or within a statement of its own file that does, which may read
-// what the other files write.
+// its constants and operators read (see reshapes in the classifier). It
+// must also be a statement of its own, after none in its file but other
+// DELETEs: any other may read what the other files write and then change
+// the table, its columns, routines or how constants read.
 export function jointFindings(inspections) {
   const all = (field) => new Set(inspections.flatMap((item) => item[field]));
   const cascades = inspections.some(({ cascades }) => cascades.length > 0);
@@ -246,7 +250,7 @@ export function jointFindings(inspections) {
   const created = all('relations');
   const routines = new Set([...renamed, ...all('routines')]);
   const lower = (list) => list.map((name) => name?.toLowerCase());
-  return inspections.map(({ deletes, reshapes }, i) => {
+  return inspections.map(({ deletes }, i) => {
     const found = [];
     const add = (kind, line) => found.push({ kind, line });
     for (const item of deletes) {
@@ -286,6 +290,11 @@ export function jointFindings(inspections) {
           'delete-all (DELETE beside other pending migrations reads more than its columns and constants)',
           line
         );
+      else if (!item.alone)
+        add(
+          'delete-all (DELETE beside other pending migrations runs after other statements of its file)',
+          line
+        );
       else if (names.has(relation?.toLowerCase()))
         add(
           'delete-all (DELETE from a relation another pending migration names)',
@@ -302,7 +311,6 @@ export function jointFindings(inspections) {
           line
         );
       else if (
-        reshapes.some((at) => at <= line) ||
         others.some(
           (other) =>
             other.reshapes.length > 0 ||

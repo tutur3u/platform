@@ -39,6 +39,7 @@ const READS_MORE = 'reads more than its columns and constants';
 const NAMED = 'from a relation another pending migration names';
 const RESHAPED = 'changes how its constants and operators read';
 const STORED = 'stored to run later';
+const ALONE = 'runs after other statements of its file';
 // A DELETE in a routine or prepared statement is stored to run later.
 const across = (sql) =>
   /^(?:CREATE FUNCTION|PREPARE)/u.test(sql) && !/\nDELETE/u.test(sql)
@@ -282,7 +283,6 @@ for (const sql of [
   "DELETE FROM public.users WHERE created_at < current_timestamp - interval '30 days' AND status IN ('a', 'b');",
   "DELETE FROM public.users WHERE id = ANY ('{1,2}'::int8[]) OR (deleted_at IS NOT NULL AND NOT active);",
   "DELETE FROM public.users WHERE id BETWEEN 1 AND 9 AND name LIKE 'x%' AND coalesce(note, '') <> '';",
-  'WITH c AS (SELECT 1 AS u), d AS (DELETE FROM public.users WHERE id = 1 RETURNING 1) SELECT 1;',
   'DELETE FROM public.users WHERE old IS NOT NULL;',
 ]) {
   test(`a plain DELETE beside pending files admits: ${sql}`, () => {
@@ -304,7 +304,7 @@ test('schema changes outside system schemas beside a plain DELETE admit', () => 
   assert.deepEqual(
     pendingRefusals(
       'DELETE FROM public.users WHERE id = 1;',
-      "ALTER TABLE public.t RENAME COLUMN a TO b;\nALTER TYPE public.user_status RENAME TO user_state;\nCREATE DOMAIN email AS text;\nCREATE DOMAIN public.email2 AS text;\nCREATE TYPE public.mood AS ENUM ('a');\nDROP TYPE public.old_t;\nALTER TABLE public.t SET SCHEMA private;\nDROP FUNCTION public.g();\nCOMMENT ON TABLE public.t IS 'x';\nALTER SCHEMA private OWNER TO postgres;\nINSERT INTO public.pg_stats_log VALUES (1);\nDROP DOMAIN public.date;\nCREATE TABLE notes (id int);\nDROP TYPE old_t2;\nCREATE VIEW public.made_v AS SELECT 1 AS x;\nCREATE TYPE public.pair AS (a int);\nSELECT 1 INTO public.snapshot;\nCREATE FUNCTION public.mk() RETURNS void LANGUAGE plpgsql AS $$ BEGIN CREATE TABLE public.made (x int); END $$;"
+      "ALTER TABLE public.t RENAME COLUMN a TO b;\nALTER TYPE public.user_status RENAME TO user_state;\nCREATE DOMAIN email AS text;\nCREATE DOMAIN public.email2 AS text;\nCREATE TYPE public.mood AS ENUM ('a');\nDROP TYPE public.old_t;\nALTER TABLE public.t SET SCHEMA private;\nDROP FUNCTION public.g();\nCOMMENT ON TABLE public.t IS 'x';\nALTER SCHEMA private OWNER TO postgres;\nINSERT INTO public.pg_stats_log VALUES (1);\nDROP DOMAIN public.date;\nCREATE TABLE notes (id int);\nDROP TYPE old_t2;\nCREATE VIEW public.made_v AS SELECT 1 AS x;\nCREATE TYPE public.pair AS (a int);\nCREATE TYPE public.r AS RANGE (SUBTYPE = numeric, MULTIRANGE_TYPE_NAME = 'mr');\nSELECT 1 INTO public.snapshot;\nCREATE FUNCTION public.mk() RETURNS void LANGUAGE plpgsql AS $$ BEGIN CREATE TABLE public.made (x int); END $$;"
     ),
     []
   );
@@ -423,6 +423,9 @@ for (const made of [
   "ALTER TYPE public.user_status ADD VALUE 'archived';",
   "ALTER TYPE public.user_status ADD VALUE 'cutoff' BEFORE 'active';",
   'CREATE TYPE public.r AS RANGE (SUBTYPE = numeric, MULTIRANGE_TYPE_NAME = pg_temp.text);',
+  "CREATE TYPE public.r AS RANGE (SUBTYPE = numeric, MULTIRANGE_TYPE_NAME = 'text');",
+  'CREATE TYPE public.r AS RANGE (SUBTYPE = numeric, MULTIRANGE_TYPE_NAME = 5);',
+  "CREATE FUNCTION public.mk() RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$ BEGIN CREATE TYPE public.r AS RANGE (SUBTYPE = numeric, MULTIRANGE_TYPE_NAME = 'mr'); END $$;",
   'CREATE FUNCTION public.mk() RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$ BEGIN CREATE TYPE public.r AS RANGE (SUBTYPE = numeric, MULTIRANGE_TYPE_NAME = text); END $$;',
   'CREATE TABLE public.s (id int GENERATED ALWAYS AS IDENTITY (SEQUENCE NAME pg_catalog.x));',
   'ALTER TABLE public.s ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (SEQUENCE NAME text);',
@@ -436,24 +439,31 @@ for (const made of [
   });
 
 // A statement of the DELETE's own file may read what an earlier file wrote
-// and decide how its constants read.
+// and then change the table, its columns, routines or how constants read.
 for (const sql of [
+  'WITH c AS (SELECT 1 AS u), d AS (DELETE FROM public.users WHERE id = 1 RETURNING 1) SELECT 1;',
+  "-- 1\n-- 2\n-- 3\n-- 4\n-- 5\nDO $$\nBEGIN\n  IF NOT EXISTS (SELECT 1 FROM public.e) THEN\n    PERFORM set_config('DateStyle', 'SQL, DMY', false);\n  END IF;\nEND $$;\nDELETE FROM public.users WHERE created_at::text NOT LIKE '20%';",
+  "CREATE FUNCTION public.flip() RETURNS void LANGUAGE sql AS $$\n  -- 1\n  -- 2\n  -- 3\n  -- 4\n  DO $d$ BEGIN IF NOT EXISTS (SELECT 1 FROM public.e) THEN SET DateStyle = 'SQL, DMY'; END IF; END $d$;\n$$;\nSELECT public.flip();\nDELETE FROM public.users WHERE created_at::text NOT LIKE '20%';",
+  'CREATE FUNCTION public.wipe(public.users) RETURNS boolean LANGUAGE sql AS $$ SELECT NOT EXISTS (SELECT 1 FROM public.e WHERE e.u = $1.id) $$;\nDELETE FROM public.users WHERE users.wipe;',
+  'DO $$\nBEGIN\n  IF NOT EXISTS (SELECT 1 FROM public.e) THEN\n    ALTER TABLE public.users RENAME COLUMN is_active TO tmp_col;\n    ALTER TABLE public.users RENAME COLUMN is_deleted TO is_active;\n    ALTER TABLE public.users RENAME COLUMN tmp_col TO is_deleted;\n  END IF;\nEND $$;\nDELETE FROM public.users WHERE is_deleted;',
+  "UPDATE public.users SET status = 'deleted' WHERE NOT EXISTS (SELECT 1 FROM public.e WHERE e.u = users.id);\nDELETE FROM public.users WHERE status = 'deleted';",
+  'DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM public.e) THEN CREATE POLICY p ON public.users USING (true); END IF; END $$;\nDELETE FROM public.users WHERE id > 0;',
   "WITH s AS MATERIALIZED (SELECT set_config('DateStyle', 'SQL, DMY', true) AS z WHERE NOT EXISTS (SELECT 1 FROM public.e)), d AS (DELETE FROM public.users WHERE created_at::text NOT LIKE '20%' RETURNING 1) SELECT s.z, (SELECT count(*) FROM d WHERE s.z IS NOT NULL) FROM s;",
   "SELECT set_config('DateStyle', 'SQL, DMY', false) WHERE NOT EXISTS (SELECT 1 FROM public.e);\nDELETE FROM public.users WHERE created_at::text NOT LIKE '20%';",
 ]) {
-  test(`a plain DELETE after its own file reshapes beside another pending file refuses: ${sql}`, () => {
-    refuses(sql, RESHAPED);
+  test(`a plain DELETE after other statements of its file beside another pending file refuses: ${sql}`, () => {
+    refuses(sql, ALONE);
   });
 }
 
-test('a plain DELETE before its own file reshapes beside another pending file admits', () => {
-  assert.deepEqual(
-    pendingRefusals(
-      "DELETE FROM public.users WHERE id = 1;\nSELECT set_config('DateStyle', 'SQL, DMY', false);"
-    ),
-    []
-  );
-});
+for (const sql of [
+  "DELETE FROM public.users WHERE id = 1;\nSELECT set_config('DateStyle', 'SQL, DMY', false);",
+  "-- cleanup\nDELETE FROM public.users WHERE id = 1;\nDELETE FROM public.users WHERE status = 'deleted';",
+]) {
+  test(`plain DELETEs first in their file beside another pending file admit: ${sql}`, () => {
+    assert.deepEqual(pendingRefusals(sql), []);
+  });
+}
 
 // Statements stored to run later run after every pending file.
 for (const first of [

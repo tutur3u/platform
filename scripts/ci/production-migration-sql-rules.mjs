@@ -303,8 +303,10 @@ function plainValues(select, scope) {
 
 // Whether one of `checks` passes, keeping the unseen relations (see
 // deleteFilter) of the passing check with the fewest: the others need not
-// decide the condition.
+// decide the condition. Within a branching expression (`scope.branching`),
+// whose value may come from any part, it keeps those of every check.
 function anyOf(scope, checks) {
+  if (scope.branching) return checks.map((check) => check()).some(Boolean);
   let best;
   for (const check of checks) {
     const saved = scope.unseen;
@@ -404,9 +406,10 @@ function reads(node, scope, outer = true, polarity = SAME) {
   // ALL. Every row satisfies ALL over an empty array, so under ALL, or ANY
   // where the condition holds when it is false, an array a query computes, or
   // EXECUTE ... USING, a routine's caller or a variable's initializer binds
-  // to a parameter or variable, decides whatever the tested value reads. A
-  // qualified name other than the table's may name a routine's parameter or
-  // variable under a name the routine takes later.
+  // to a parameter or variable, decides whatever the tested value reads: so
+  // there the array holds only constants and the table's own columns (a
+  // qualified name other than the table's may name a routine's parameter
+  // under a name the routine takes later).
   const quantified = node.A_Expr?.kind;
   if (quantified === 'AEXPR_OP_ANY' || quantified === 'AEXPR_OP_ALL') {
     const { lexpr, rexpr } = node.A_Expr;
@@ -419,13 +422,7 @@ function reads(node, scope, outer = true, polarity = SAME) {
         next,
         tested
       );
-    if (
-      next !== SAME &&
-      (/"(?:SubLink|SelectStmt|ParamRef)"/u.test(JSON.stringify(rexpr)) ||
-        variableRefs(rexpr, scope.variables).length > 0 ||
-        qualifiedRefs(rexpr).some((fields) => !scope.own({ fields, outer })))
-    )
-      return false;
+    if (next !== SAME && !constantArray(rexpr, scope, outer)) return false;
   }
   const link = node.SubLink;
   if (link) {
@@ -446,6 +443,12 @@ function reads(node, scope, outer = true, polarity = SAME) {
   // A query outside a SubLink, such as that of JSON_ARRAY(SELECT ...).
   if (node.SelectStmt)
     return readsQuery(node.SelectStmt, scope, UNKNOWN, [values]);
+  if (BRANCHING.some((key) => node[key]) && !scope.branching) {
+    scope.branching = true;
+    const found = anyOf(scope, each(Object.values(node), UNKNOWN));
+    scope.branching = false;
+    return found;
+  }
   return anyOf(scope, each(Object.values(node), UNKNOWN));
 }
 
@@ -528,16 +531,34 @@ function variableRefs(node, variables = new Set()) {
   return found;
 }
 
-// The field lists of the column references in `node` with a qualifier.
-function qualifiedRefs(node) {
-  const found = [];
+// Node kinds an array of constants may hold (see constantArray).
+const ARRAY_NODES = new Set([
+  'A_ArrayExpr',
+  'A_Const',
+  'ColumnRef',
+  'Integer',
+  'String',
+  'TypeCast',
+]);
+
+// True when array expression `node` holds only constants, casts, array
+// constructors and columns of the table (see scope.own).
+function constantArray(node, scope, outer) {
+  let constant = true;
   JSON.stringify(node ?? null, (key, value) => {
-    if (key === 'ColumnRef' && (value.fields ?? []).length > 1)
-      found.push(exact(value.fields));
+    if (/^[A-Z]/u.test(key) && !ARRAY_NODES.has(key)) constant = false;
+    if (
+      key === 'ColumnRef' &&
+      !scope.own({ fields: exact(value.fields), outer })
+    )
+      constant = false;
     return value;
   });
-  return found;
+  return constant;
 }
+
+// Expressions whose value may come from a part that reads no column.
+const BRANCHING = ['CaseExpr', 'CoalesceExpr', 'MinMaxExpr'];
 
 // True when which rows DELETE statement `body` deletes follows only from
 // its table's columns and constants of built-in types, compared with

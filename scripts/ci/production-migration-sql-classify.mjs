@@ -114,12 +114,11 @@ class Classifier {
   // Routine and block names that qualify parameters and variables in the
   // body being read.
   variables = new Set();
-  // DELETE statements ({ line, table, relation, unseen, calls, plain,
-  // attributes, deferred }; see deleteFilter), lines of
-  // ALTER TABLE statements that add a cascading foreign key (see
-  // addsCascadingKey), new names of renamed routines, names of views made or
-  // relations renamed, names of every relation made or renamed (CTEs and
-  // transition tables too), and names of routines made.
+  // DELETE statements ({ line, table, relation, deferred, alone, ... }; see
+  // deleteFilter), lines of ALTER TABLE statements that add a cascading
+  // foreign key (see addsCascadingKey), new names of renamed routines, names
+  // of views made or relations renamed, names of every relation made or
+  // renamed (CTEs and transition tables too), and names of routines made.
   deletes = [];
   cascades = [];
   renames = [];
@@ -132,7 +131,8 @@ class Classifier {
   names = [];
   fields = [];
   reshapes = [];
-  // Set while reading a routine body, which runs when called.
+  // Set while reading a routine body, which runs when called. `top` is the
+  // statement read, and `follows` is set after one other than a DELETE.
   deferred = false;
 
   // What inspectMigrationSql returns.
@@ -275,6 +275,7 @@ class Classifier {
           table: deleteName(body),
           relation: body.relation?.relname,
           deferred: this.deferred,
+          alone: !this.follows && this.top?.DeleteStmt === body,
           ...reads,
         });
         if (!filters) this.add('delete-all', ctx.line);
@@ -668,7 +669,9 @@ export function inspectMigrationSql(source) {
     identifiers(tree, classifier.names, classifier.fields);
     for (const raw of stmts) {
       sent.push(raw.stmt);
+      classifier.top = raw.stmt;
       classifier.walk(raw.stmt, { text: piece.text, line, depth: 0, base: 0 });
+      classifier.follows ||= !raw.stmt.DeleteStmt;
     }
   }
   const read = (whole.stmts ?? []).map((raw) => raw.stmt);
