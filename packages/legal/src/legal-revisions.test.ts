@@ -268,7 +268,7 @@ describe('effective legal publications', () => {
         expect(getLegalRevision(kind, locale, '2026-09-13-draft')).toEqual(
           reviseLegalDocument(LEGAL_DOCUMENTS[locale][kind])
         );
-        const proposed = getProposedLegalDocument(kind, locale);
+        const proposed = getLegalRevision(kind, locale);
         expect(proposed.version).toBe('2026-11-02');
         expect(proposed.reviewRequired).toBe(true);
         expect(

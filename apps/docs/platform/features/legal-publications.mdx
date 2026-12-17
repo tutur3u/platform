@@ -51,6 +51,11 @@ missing summaries render no placeholder. Proposed/not-yet-in-effect status and
 draft-revision footers remain. Stored in-force text and footers retain their exact values. Proposal routes retain
 noindex. This PR changes neither effective agreements nor acceptance records.
 
+The proposal was drafted before later publications. `getProposedLegalDocument` keeps
+the in-force text of every section published or edited after the baseline, even where
+the proposal also edits that section. The comparison shows only the proposal's changes
+to the other sections (`packages/legal/src/proposed.test.ts`).
+
 All source sections have stable IDs; the pure package diff matches those IDs and
 retains exact sentences and whitespace. Redlines use strike-through removals,
 underlined additions and localized screen-reader labels. Print uses expanded
