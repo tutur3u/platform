@@ -21,8 +21,7 @@ import { SharedAudioControl } from './shared-audio-control';
 type Media = 'microphone' | 'camera' | 'screen';
 
 /**
- * Builds the room controls that came from the call header, for one place in
- * the call bar (`slot`; see `CallHeaderActions`).
+ * Builds the room controls for one place in the call bar (`slot`; see `CallHeaderActions`).
  */
 export function CallHeaderControls({
   slot,

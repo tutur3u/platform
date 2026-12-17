@@ -45,7 +45,7 @@ export function MeetAiStatus({
   const face: ReactNode = (
     <>
       <MiraAvatar size={16} />
-      <span className="max-lg:sr-only">{t('on')}</span>
+      <span className="max-xl:sr-only">{t('on')}</span>
     </>
   );
   if (openMiraControl)

@@ -3,6 +3,7 @@ import { useTranslations } from 'next-intl';
 import { type ReactNode, type RefObject, useSyncExternalStore } from 'react';
 import { CallBarItem } from './call-bar-item';
 import { useCallShortLinks } from './call-short-link-context';
+import { useShowsShortLinkRow } from './call-short-link-menu-item';
 
 /** Where one part of the room controls renders; see `CallHeaderActions`. */
 export type CallHeaderSlot = 'status' | 'bar' | 'device' | 'menu';
@@ -15,7 +16,7 @@ const barMoreTrigger: RefObject<HTMLElement | null> = {
   },
 };
 
-const WIDE_BAR_QUERY = '(min-width: 1024px)';
+const WIDE_BAR_QUERY = '(min-width: 1280px)';
 const subscribeWideBar = (onChange: () => void) => {
   const query = window.matchMedia?.(WIDE_BAR_QUERY);
   query?.addEventListener('change', onChange);
@@ -24,7 +25,7 @@ const subscribeWideBar = (onChange: () => void) => {
 const readWideBar = () => window.matchMedia?.(WIDE_BAR_QUERY).matches ?? false;
 
 /**
- * True from `lg` up, where the call bar has room for Attendance, Audio and
+ * True from `xl` up, where the call bar has room for Attendance, Audio and
  * Invite; below it they move into More. One query decides both places, so
  * each control mounts exactly once.
  */
@@ -33,16 +34,22 @@ export function useWideCallBar() {
 }
 
 /**
- * A More row that holds a room control below `lg`: the control itself, then
+ * A More row that holds a room control below `xl`: the control itself, then
  * its name. The whole row is the target: a press on the name opens the
  * control. Presses inside the control's own popover reach this handler
  * through the React tree and must not toggle it again.
  */
-function RoomMenuRow({ label, children }: { label: string; children: ReactNode }) {
+function RoomMenuRow({
+  label,
+  children,
+}: {
+  label: string;
+  children: ReactNode;
+}) {
   return (
     // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
     <div
-      className="col-span-full flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-1 hover:bg-accent [&_button]:shrink-0"
+      className="col-span-full flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-1 not-has-[button]:hidden hover:bg-accent [&_button]:shrink-0"
       data-slot="call-room-menu-row"
       onClick={(event) => {
         const target = event.target as HTMLElement;
@@ -58,11 +65,10 @@ function RoomMenuRow({ label, children }: { label: string; children: ReactNode }
 }
 
 /**
- * The room controls that lived in the call header, split across the call
- * bar. `status` holds the transcript notice for the status cluster, plus the
+ * The room controls, split across the call bar. `status` holds the transcript notice for the status cluster, plus the
  * dialogs that must stay mounted (settings and the private assistant). `bar`
  * holds the Mira control at every width, and Attendance, Audio and Invite
- * from `lg` up. Below `lg`, `device` puts Audio beside the camera (the phone
+ * from `xl` up. Below `xl`, `device` puts Audio beside the camera (the phone
  * bar's speaker control) and `menu` holds Attendance and Invite as More rows.
  * Each slot renders in one place, so nothing mounts twice.
  */
@@ -97,8 +103,10 @@ export function CallHeaderActions({
   const t = useTranslations('meet.call');
   const wide = useWideCallBar();
   // With call short links, Share's dialog opens from its context: More's
-  // short link row opens it, so below `lg` the dialog stays mounted hidden.
+  // short link row opens it, so below `xl` the dialog stays mounted hidden.
+  // Where that row is not shown, Invite keeps a row of its own.
   const shortLinks = useCallShortLinks();
+  const shortLinkRow = useShowsShortLinkRow() && !!shortLinks;
   if (slot === 'status')
     return (
       <>
@@ -120,7 +128,8 @@ export function CallHeaderActions({
     if (wide) return null;
     return rooms
       .filter(
-        (item) => item.key !== 'audio' && !(item.key === 'share' && shortLinks)
+        (item) =>
+          item.key !== 'audio' && !(item.key === 'share' && shortLinkRow)
       )
       .map((item) => (
         <RoomMenuRow key={item.key} label={item.label}>
@@ -137,7 +146,7 @@ export function CallHeaderActions({
               {item.node}
             </CallBarItem>
           ))
-        : shortLinks && share && <div className="hidden">{share}</div>}
+        : shortLinkRow && share && <div className="hidden">{share}</div>}
     </>
   );
 }
