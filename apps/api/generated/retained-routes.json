@@ -7904,7 +7904,7 @@
     "sideEffects": "unknown",
     "shadow": "never",
     "source": "apps/web/src/app/api/workspaces/[wsId]/route.ts",
-    "sourceSha256": "7c9f5e9e57d917cd8a543cec082d9b72929447942c73115981bca1e39c4b504c",
+    "sourceSha256": "dcaf75d51af2c4762b1e536092628e499c9827bcefaba719ddc1173e7a8df6ec",
     "runtime": "retained-next",
     "policy": "retained-next-proxy",
     "reason": "Unflipped; preserve existing Next handler and proxy guards"

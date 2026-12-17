@@ -253,7 +253,7 @@ Regression coverage: `apps/database/supabase/tests/member-default-admin-least-pr
 
 ### Ownership and personal status
 
-`workspaces.creator_id` and `workspaces.personal` are protected columns. Settings managers (including `admin`) keep table-level `UPDATE` for ordinary settings such as name, handle and avatar, but a `BEFORE UPDATE` trigger applies these rules:
+`workspaces.creator_id` and `workspaces.personal` are protected columns. Settings managers (including `admin`) keep table-level `UPDATE` for ordinary settings such as name, handle and avatar. A new or changed handle must meet the format and reserved list in [workspace handles](/platform/architecture/routing#workspace-handles). A `BEFORE UPDATE` trigger applies these rules:
 
 - `creator_id` never changes for `anon` or `authenticated` statements, including upserts. Ownership moves only through `public.transfer_workspace_ownership(ws_id, new_owner_id)`: the caller must be the current creator, the new owner must already be a `MEMBER` (not a `GUEST`), personal, root and deleted workspaces cannot be transferred, and the function is not executable by `service_role` (it has no end user to authorize).
 - Other roles may change `creator_id` only in these cases: the transaction has no end-user identity (migrations, cron and admin SQL, or `service_role`); `transfer_workspace_ownership()` set its transaction-local flag for that workspace id; or the change is the `workspaces_creator_id_fkey` `ON UPDATE CASCADE` follow-up of a `users.id` change. A `SECURITY DEFINER` function running under a user JWT is rejected unless it is the transfer function, so a future helper cannot reintroduce an ownership claim path.

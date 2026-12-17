@@ -113,20 +113,6 @@ export function createSatelliteWorkspaceRouteHandlers(
         );
       }
 
-      // A settings form can echo the current handle during a name edit.
-      const mediaHandle = handle === 'media';
-      if (
-        handle !== undefined &&
-        (handle.length > MAX_ID_LENGTH ||
-          !WORKSPACE_HANDLE_PATTERN.test(handle) ||
-          (!mediaHandle && isReservedWorkspaceHandle(handle)))
-      ) {
-        return NextResponse.json(
-          { message: 'Invalid or reserved workspace handle' },
-          { status: 400 }
-        );
-      }
-
       const sbAdmin = await createAdminClient({ noCookie: true });
       const { data: workspace, error: workspaceError } = await sbAdmin
         .from('workspaces')
@@ -141,7 +127,17 @@ export function createSatelliteWorkspaceRouteHandlers(
         );
       }
 
-      if (mediaHandle && workspace.handle?.toLowerCase() !== 'media') {
+      // A settings form echoes the stored handle during a name edit. That
+      // handle is kept as is, even when it predates the format or the reserved
+      // list, so only a changed handle is validated and written.
+      const nextHandle =
+        handle === workspace.handle?.toLowerCase() ? undefined : handle;
+      if (
+        nextHandle !== undefined &&
+        (nextHandle.length > MAX_ID_LENGTH ||
+          !WORKSPACE_HANDLE_PATTERN.test(nextHandle) ||
+          isReservedWorkspaceHandle(nextHandle))
+      ) {
         return NextResponse.json(
           { message: 'Invalid or reserved workspace handle' },
           { status: 400 }
@@ -151,9 +147,9 @@ export function createSatelliteWorkspaceRouteHandlers(
       const { data, error } = await sbAdmin
         .from('workspaces')
         .update({
-          ...(workspace.personal || handle === undefined || mediaHandle
+          ...(workspace.personal || nextHandle === undefined
             ? {}
-            : { handle }),
+            : { handle: nextHandle }),
           name,
         })
         .eq('id', authorization.permissions.wsId)

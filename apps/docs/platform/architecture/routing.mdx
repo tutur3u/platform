@@ -97,15 +97,34 @@ That means the proxy may receive a UUID but still redirect the browser onto a sl
 - users do not need to memorize internal UUIDs for personal/internal workspaces
 - page code can still resolve those slugs back to real UUIDs with shared helpers
 
-### Workspace handles and public media
+### Workspace handles
 
-Web and satellite apps reserve `media` for public assets. When a workspace chooses a new handle,
-`PUT /api/workspaces/[wsId]` rejects `media` but allows names such as `media-team`.
-An existing workspace with that handle can still change its display name or
-choose another handle. Once released, `media` cannot be claimed again.
-The tests in `apps/web/src/app/api/workspaces/[wsId]/route.test.ts`
-and `packages/satellite/src/routes/workspace-settings.test.ts`
-cover these cases.
+A workspace handle is the first path segment of its URL on tuturuuu.com, so it
+may not take a segment that Tuturuuu itself serves. `RESERVED_WORKSPACE_HANDLES`
+in `packages/utils/src/workspace-handle.ts` lists those segments: the locales
+(`en`, `vi`), `api` and `auth`, the other top-level Web routes and public
+folders (`media`, `static`, `monitoring`, `serwist` and similar), and every app
+that is or will be mounted at `tuturuuu.com/<app>`. Add a segment there when a
+new top-level route or mount ships.
+
+- Scope: every write that sets or changes `workspaces.handle`, from
+  `PUT /api/workspaces/[wsId]`, the satellite settings route, or any direct
+  database write.
+- Format: lowercase letters, digits, `-` and `_`, 1 to 64 characters, starting
+  and ending with a letter or digit. Neighbouring names such as `media-team` are
+  allowed.
+- Existing handles: a handle that predates the format or the list is kept. A
+  settings form that sends back the stored handle during a name edit does not
+  rewrite or re-check it; the workspace can still choose another valid handle.
+  Once released, a reserved handle cannot be claimed again.
+- Database: the `guard_workspace_handle` trigger on `public.workspaces` applies
+  the same format and list (error code `22023`) on insert and whenever the
+  handle changes. `packages/utils/src/workspace-handle-sql.test.ts` keeps the
+  SQL list and pattern equal to the TypeScript ones.
+
+Coverage: `apps/database/supabase/tests/workspace-handle-guard.sql`,
+`apps/web/src/app/api/workspaces/[wsId]/route.test.ts` and
+`packages/satellite/src/routes/workspace-settings.test.ts`.
 
 ## Default Workspace Redirect
 

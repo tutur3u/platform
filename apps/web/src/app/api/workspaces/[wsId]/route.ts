@@ -6,7 +6,10 @@ import {
   getPermissions,
   normalizeWorkspaceId,
 } from '@tuturuuu/utils/workspace-helper';
-import { isReservedWorkspaceHandle } from '@tuturuuu/utils/workspace-handle';
+import {
+  isReservedWorkspaceHandle,
+  WORKSPACE_HANDLE_REGEX,
+} from '@tuturuuu/utils/workspace-handle';
 import { connection, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { createLegacyHeadHandler } from '@/legacy-api-routes/head';
@@ -17,13 +20,7 @@ import { readWorkspaceForUser } from '@/lib/current-user/workspace';
 import { deleteWorkspaceForActor } from '@/lib/workspaces/workspace-deletion';
 
 const UpdateWorkspaceSchema = z.object({
-  handle: z
-    .string()
-    .trim()
-    .min(1)
-    .max(MAX_ID_LENGTH)
-    .regex(/^[a-z0-9](?:[a-z0-9_-]{0,62}[a-z0-9])?$/)
-    .optional(),
+  handle: z.string().trim().min(1).max(MAX_ID_LENGTH).optional(),
   name: z.string().min(1).max(MAX_WORKSPACE_NAME_LENGTH),
 });
 
@@ -83,17 +80,21 @@ export const PUT = withSessionAuth<{ wsId: string }>(
 
       const body = await request.json();
       const parsedBody = UpdateWorkspaceSchema.parse(body);
-      const nextHandle = parsedBody.handle?.toLowerCase();
-
-      // Preserve existing media workspaces without writing the reserved handle
-      // back if a concurrent edit has already released it.
-      const keepMediaHandle =
-        nextHandle === 'media' && workspace.handle?.toLowerCase() === 'media';
-      if (
-        nextHandle &&
-        !keepMediaHandle &&
-        (nextHandle === 'media' || isReservedWorkspaceHandle(nextHandle))
-      ) {
+      // A settings form echoes the stored handle during a name edit. That
+      // handle is kept as is, even when it predates the format or the reserved
+      // list, so only a changed handle is validated and written.
+      const requestedHandle = parsedBody.handle?.toLowerCase();
+      const nextHandle =
+        requestedHandle === workspace.handle?.toLowerCase()
+          ? undefined
+          : requestedHandle;
+      if (nextHandle && !WORKSPACE_HANDLE_REGEX.test(nextHandle)) {
+        return NextResponse.json(
+          { message: 'Invalid workspace handle' },
+          { status: 400 }
+        );
+      }
+      if (nextHandle && isReservedWorkspaceHandle(nextHandle)) {
         return NextResponse.json(
           { message: 'Workspace handle is reserved' },
           { status: 400 }
@@ -103,7 +104,7 @@ export const PUT = withSessionAuth<{ wsId: string }>(
       const { data, error } = await supabase
         .from('workspaces')
         .update({
-          ...(nextHandle && !keepMediaHandle ? { handle: nextHandle } : {}),
+          ...(nextHandle ? { handle: nextHandle } : {}),
           name: parsedBody.name,
         })
         .select('id')

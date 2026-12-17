@@ -18,8 +18,11 @@ export const workspaceHandleSchema = z
  * Web serves workspaces at tuturuuu.com/<handle>, so a workspace named after a
  * mounted app would be shadowed by that app.
  *
- * Existing workspaces are not validated against this list on read; only new
- * handle writes are refused.
+ * Existing workspaces are not validated against this list on read, and a
+ * handle written back unchanged is kept; only a new or changed handle is
+ * refused. The database enforces the same list and format
+ * on handle changes (`private.guard_workspace_handle`), kept in step by
+ * workspace-handle-sql.test.ts.
  */
 export const RESERVED_WORKSPACE_HANDLES: readonly string[] = [
   // Reserved workspace routes.
@@ -32,6 +35,63 @@ export const RESERVED_WORKSPACE_HANDLES: readonly string[] = [
   // Wiki's public reader and share entry own the locale-free paths.
   'p',
   's',
+  // Paths that serve framework and public files.
+  'media',
+  'monitoring',
+  'serwist',
+  'static',
+  // Locales, APIs and the other top-level routes and public folders of Web.
+  'about',
+  'acceptable-use',
+  'account',
+  'add-account',
+  'api',
+  'auth',
+  'blog',
+  'branding',
+  'careers',
+  'changelog',
+  'cite',
+  'community-guidelines',
+  'contact',
+  'contact-link',
+  'contributors',
+  'dashboard',
+  'documents',
+  'download',
+  'en',
+  'facebook-mockup',
+  'games',
+  'invite',
+  'legal',
+  'logout',
+  'meet-together',
+  'models',
+  'native-integrity',
+  'partners',
+  'pitch',
+  'portfolio',
+  'pricing',
+  'privacy',
+  'qr-generator',
+  'screenshots',
+  'security',
+  'settings',
+  'share',
+  'shared',
+  'signup',
+  'socials',
+  'solutions',
+  'sso',
+  'terms',
+  'u',
+  'ui',
+  'users',
+  'verify-token',
+  'vi',
+  'visualizations',
+  'women-in-tech',
+  'workshops',
   // Apps mounted, or planned to mount, at tuturuuu.com/<path>.
   'admin',
   'ai',
@@ -56,6 +116,7 @@ export const RESERVED_WORKSPACE_HANDLES: readonly string[] = [
   'lettin',
   'lms',
   'mail',
+  'mastermind',
   'meet',
   'mind',
   'nova',
@@ -65,8 +126,8 @@ export const RESERVED_WORKSPACE_HANDLES: readonly string[] = [
   'products',
   'research',
   'rewise',
-  'sheets',
   'roadmap',
+  'sheets',
   'shortener',
   'slides',
   'store',

@@ -114,26 +114,6 @@ describe('satellite workspace settings route handlers', () => {
     expect(createAdminClient).not.toHaveBeenCalled();
   });
 
-  it.each(['meet', 'calendar', 'ai'])(
-    'reserves the %s marketing and app handle',
-    async (handle) => {
-      const response = await createSatelliteWorkspaceRouteHandlers(
-        'calendar'
-      ).PUT(
-        new Request('https://calendar.test/api/workspaces/workspace-one', {
-          body: JSON.stringify({ handle, name: 'Workspace' }),
-          method: 'PUT',
-        }),
-        context
-      );
-      expect(response.status).toBe(400);
-      await expect(response.json()).resolves.toEqual({
-        message: 'Invalid or reserved workspace handle',
-      });
-      expect(createAdminClient).not.toHaveBeenCalled();
-    }
-  );
-
   async function putHandle(handle: string, current: string | null = null) {
     const workspaceSingle = vi.fn().mockResolvedValue({
       data: { personal: false, handle: current },
@@ -167,6 +147,18 @@ describe('satellite workspace settings route handlers', () => {
     return { response, update, updateEq };
   }
 
+  it.each(['meet', 'calendar', 'ai', 'api', 'en', 'pricing'])(
+    'reserves the %s marketing and app handle',
+    async (handle) => {
+      const { response, update } = await putHandle(handle, 'current');
+      expect(response.status).toBe(400);
+      await expect(response.json()).resolves.toEqual({
+        message: 'Invalid or reserved workspace handle',
+      });
+      expect(update).not.toHaveBeenCalled();
+    }
+  );
+
   it.each(['media', 'MEDIA', ' Media '])(
     'rejects a new %s handle without updating the workspace',
     async (handle) => {
@@ -176,11 +168,19 @@ describe('satellite workspace settings route handlers', () => {
     }
   );
 
-  it('keeps an existing media handle without writing it back', async () => {
-    const { response, update } = await putHandle('media', 'media');
-    expect(response.status).toBe(200);
-    expect(update).toHaveBeenCalledWith({ name: 'Next name' });
-  });
+  it.each([
+    ['media', 'media'],
+    ['static', 'static'],
+    ['api', 'API'],
+    ['Legacy.Handle', 'legacy.handle'],
+  ])(
+    'keeps the stored %s handle without writing it back',
+    async (current, submitted) => {
+      const { response, update } = await putHandle(submitted, current);
+      expect(response.status).toBe(200);
+      expect(update).toHaveBeenCalledWith({ name: 'Next name' });
+    }
+  );
 
   it('allows a media workspace to choose another handle', async () => {
     const { response, update } = await putHandle('media-team', 'media');
