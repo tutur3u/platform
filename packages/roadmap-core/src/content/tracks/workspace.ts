@@ -192,8 +192,20 @@ export const workspaceTrack: Track = {
           titleVi:
             'Cập nhật Điều khoản và Chính sách quyền riêng tư, kèm thông báo đồng ý và sử dụng AI',
           prs: [],
-          commits: ['4aa96ed3648e6cc1b5e8dc034a00ad6fe828d498'],
-          app: 'web',
+          commits: [
+            '4aa96ed3648e6cc1b5e8dc034a00ad6fe828d498',
+            '77bf91901ec9bd5faf84c44ae41adb37fcb450c9',
+            'c5c041b100f04feb855eb236ff90d06e3aec6352',
+            '1903aa0625fb3989c3b7c008fa1e82634682858c',
+            'd58b290afd85abaeb6c8c30c23ea55be968f218f',
+            'cee2fcb2e798d2634c004c7e6306a29fb329e382',
+            '86aa33123e319cca5ade49d4479bf423fa9837f6',
+          ],
+          // The gateway serves /terms, /privacy and /legal/* from Marketing
+          // to signed-out visitors, and from Web to signed-in ones.
+          app: 'marketing',
+          alsoIn: ['web'],
+          partial: true,
           fallback: 'in_progress',
         },
       ],
