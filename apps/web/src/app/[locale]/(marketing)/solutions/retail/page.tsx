@@ -12,7 +12,6 @@ import {
   QrCode,
   Receipt,
   Settings,
-  ShoppingBag,
   ShoppingCart,
   Store,
   Tag,
@@ -173,20 +172,6 @@ export default function RetailPage() {
         </div>
       </motion.div> */}
 
-      {/* Trust Indicators */}
-      <section className="mb-24">
-        <SolutionCard className="border-primary bg-primary/5 p-8">
-          <div className="mx-auto flex max-w-4xl flex-col items-center gap-4 text-center">
-            <ShoppingBag className="h-12 w-12 text-primary" />
-            <h2 className="font-bold text-2xl">Trusted by Leading Retailers</h2>
-            <p className="text-muted-foreground">
-              Join thousands of retailers who have transformed their operations
-              with our platform.
-            </p>
-          </div>
-        </SolutionCard>
-      </section>
-
       {/* Features Grid */}
       <motion.section variants={itemVariants} className="mb-24">
         <h2 className="mb-12 text-center font-bold text-3xl">
@@ -315,13 +300,9 @@ export default function RetailPage() {
       {/* CTA Section */}
       <motion.section variants={itemVariants} className="mt-24 text-center">
         <SolutionCard className="border-primary bg-primary/5 p-12">
-          <h2 className="mb-4 font-bold text-3xl">
+          <h2 className="mb-8 font-bold text-3xl">
             Ready to Transform Your Retail Business?
           </h2>
-          <p className="mx-auto mb-8 max-w-2xl text-muted-foreground">
-            Join leading retailers using our platform to optimize operations and
-            drive growth.
-          </p>
           <div className="flex justify-center gap-4">
             <SolutionLinkButton href="/contact">Get Started</SolutionLinkButton>
             <SolutionLinkButton href="/pricing" variant="outline">
