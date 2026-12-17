@@ -130,11 +130,10 @@ the permission, before any upstream read.
   rollback replaced is "rolled back"; a rollback target is the newest earlier
   success in the lane that serves something else.
 - **GitHub Actions.** Read only when `DEPLOYMENTS_GITHUB_READ_TOKEN` or
-  `GITHUB_TOKEN` is set; without a token the Worker makes no GitHub reads and
-  reports GitHub as not configured. Commit messages then come from the
-  coordinator's commit index; until a SHA is indexed its row shows "Commit
-  metadata pending". With a token: commit facts per SHA (cached per isolate,
-  at most 30 new lookups a snapshot) and the latest runs of publish workflows
+  `GITHUB_TOKEN` is set. Without a token the deployments feed skips GitHub
+  reads and reports GitHub as unconfigured. With a token the feed looks up
+  the newest 400 distinct missing commit SHAs (cached per isolate, at most
+  30 new lookups per snapshot) and the latest runs of publish workflows
   that the coordinator catalog binds to exactly one project. A run the
   coordinator already recorded lends that record its trigger and start times
   instead of being listed twice. Gates are read on demand when a row opens.

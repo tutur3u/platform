@@ -25,6 +25,17 @@ export const EMPTY_TIMELINE_FILTERS: TimelineFilters = {
   author: null,
 };
 
+// The two views share filters but only the feed persists its page in the URL.
+export const timelineFilterUpdate = (patch: Partial<TimelineFilters>) => ({
+  cursor: null,
+  ...('q' in patch ? { q: patch.q || null } : {}),
+  ...('app' in patch ? { app: patch.app ?? null } : {}),
+  ...('author' in patch ? { author: patch.author ?? null } : {}),
+  ...('status' in patch
+    ? { status: patch.status?.length ? patch.status : null }
+    : {}),
+});
+
 export const hasTimelineFilters = (filters: TimelineFilters) =>
   filters.q.trim() !== '' ||
   filters.app !== null ||

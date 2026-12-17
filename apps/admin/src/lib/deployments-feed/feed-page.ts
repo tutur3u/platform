@@ -6,6 +6,7 @@ import {
   FEED_RANGES,
   feedFacets,
   filterRows,
+  hasActiveDeployments,
   isEnvironment,
   isStatus,
 } from './feed-filters';
@@ -75,6 +76,7 @@ export function feedPage(
     ...feed,
     rows,
     total: feed.rows.length,
+    hasActiveDeployments: hasActiveDeployments(feed.rows, now),
     matched: matched.length,
     offset,
     previousCursor: previousAnchor

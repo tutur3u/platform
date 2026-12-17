@@ -6,6 +6,7 @@ import type {
 import {
   type FeedFilters,
   filterRows,
+  hasActiveDeployments,
 } from '@/lib/deployments-feed/feed-filters';
 export * from '@/lib/deployments-feed/feed-filters';
 // One state per mutually exclusive view of the feed query. A refetch that
@@ -86,23 +87,11 @@ export function formatDuration(ms: number | null) {
 
 export const shortSha = (sha: string | null) => sha?.slice(0, 7) ?? null;
 
-/** Rows newer than this that are not confirmed live are still settling. */
-export const SETTLING_MS = 30 * 60_000;
 export const LIVE_POLL_MS = 5_000;
 export const IDLE_POLL_MS = 30_000;
 /** A snapshot older than three missed polls at the active rate is stale. */
 export const staleAfterMs = (polling: boolean) =>
   3 * (polling ? LIVE_POLL_MS : IDLE_POLL_MS);
-
-/** Queued or building: shows a live counter from its trigger. */
-export const isInFlight = (row: DeploymentRow) =>
-  row.status === 'queued' || row.status === 'building';
-
-/** Deployed but not yet read back serving 100% of traffic. */
-export const isSettling = (row: DeploymentRow, now: number) =>
-  ((row.status === 'ready' && row.confirmedLiveAt === null) ||
-    row.status === 'staged') &&
-  now - row.createdAt <= SETTLING_MS;
 
 /** Poll fast while anything is in flight or settling, slowly otherwise. */
 export function feedRefetchInterval(
@@ -110,7 +99,7 @@ export function feedRefetchInterval(
   now: number
 ) {
   if (!feed) return IDLE_POLL_MS;
-  return feed.rows.some((row) => isInFlight(row) || isSettling(row, now))
+  return (feed.hasActiveDeployments ?? hasActiveDeployments(feed.rows, now))
     ? LIVE_POLL_MS
     : IDLE_POLL_MS;
 }

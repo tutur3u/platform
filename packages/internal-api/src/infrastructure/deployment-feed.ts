@@ -130,11 +130,13 @@ export interface DeploymentFeed {
    * publish run covers: the coordinator's ingestion gap.
    */
   unrecorded: number;
-  /** Rows with a known SHA whose commit message is not available yet. */
+  /** Distinct SHAs still awaiting an eligible commit lookup. */
   commitsPending: number;
   /** The last read failure per source, e.g. `deployments:http_403:10000`. */
   sourceErrors: Partial<Record<DeploymentSource, string>>;
   rows: DeploymentRow[];
+  /** Activity across the snapshot, including rows outside this page and filter. */
+  hasActiveDeployments?: boolean;
   total?: number;
   matched?: number;
   facets?: { apps: string[]; authors: string[] };

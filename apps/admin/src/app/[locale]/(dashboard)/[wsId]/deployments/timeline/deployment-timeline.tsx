@@ -25,6 +25,7 @@ import {
   TIMELINE_PAGE_SIZE,
   canAutoLoad,
   type TimelineFilters,
+  timelineFilterUpdate,
   timelineRefetchInterval,
   timelineView,
 } from './timeline-model';
@@ -39,6 +40,7 @@ const filterParsers = {
     parseAsStringLiteral(TIMELINE_STATUS_FILTERS)
   ).withDefault([]),
   author: parseAsString,
+  cursor: parseAsString,
 };
 
 function TimelineSkeleton({ srLabel }: { srLabel: string }) {
@@ -79,7 +81,8 @@ export function DeploymentTimeline() {
     shallow: true,
     throttleMs: 300,
   });
-  const filters: TimelineFilters = { ...EMPTY_TIMELINE_FILTERS, ...params };
+  const { q, app, status, author } = params;
+  const filters: TimelineFilters = { q, app, status, author };
   const [toggled, setToggled] = useState<Record<string, boolean>>({});
   const query = useInfiniteQuery({
     queryKey: ['infrastructure', 'deployment-timeline', filters],
@@ -103,14 +106,7 @@ export function DeploymentTimeline() {
   const view = timelineView(query, filters);
 
   const onChange = (patch: Partial<TimelineFilters>) =>
-    void setParams({
-      ...('q' in patch ? { q: patch.q || null } : {}),
-      ...('app' in patch ? { app: patch.app ?? null } : {}),
-      ...('author' in patch ? { author: patch.author ?? null } : {}),
-      ...('status' in patch
-        ? { status: patch.status?.length ? patch.status : null }
-        : {}),
-    });
+    void setParams(timelineFilterUpdate(patch));
 
   const canLoadMore = view.kind === 'ready' && view.hasMore;
   const autoLoad = canAutoLoad(view);

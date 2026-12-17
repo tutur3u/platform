@@ -413,3 +413,19 @@ it('returns stable previous and next cursors with filters and tied timestamps', 
   p.set('cursor', third.previousCursor!);
   expect(feedPage(data, p, NOW).rows).toEqual(second.rows);
 });
+
+it('survives invalid or stale cursors and a removed page boundary', async () => {
+  const { feedPage } = await import('./feed-page');
+  const rows = ['a', 'b', 'c', 'd'].map((id) => row({ id }));
+  const params = new URLSearchParams('limit=2');
+  const first = feedPage(feed(rows), params, NOW);
+  for (const cursor of ['?', 'a'.repeat(1025), btoa('[]')]) {
+    params.set('cursor', cursor);
+    expect(feedPage(feed(rows), params, NOW).rows).toEqual(first.rows);
+  }
+  params.set('cursor', first.nextCursor!);
+  expect(
+    feedPage(feed(rows.filter((r) => r.id !== 'b')), params, NOW).rows
+  ).toEqual(rows.slice(2));
+  expect(feedPage(feed(rows.slice(0, 2)), params, NOW).offset).toBe(0);
+});

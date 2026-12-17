@@ -203,3 +203,17 @@ describe('older hours', () => {
     expect(canAutoLoad(view)).toBe(false);
   });
 });
+
+it('returns to the newest feed page after a timeline filter change', async () => {
+  const { timelineFilterUpdate } = await import('./timeline-model');
+  const old = { cursor: 'older-page', limit: '25', q: 'new', app: null };
+  const next = { ...old, ...timelineFilterUpdate({ app: 'admin' }) };
+  expect(next).toEqual({ cursor: null, limit: '25', q: 'new', app: 'admin' });
+  expect(timelineFilterUpdate(EMPTY_TIMELINE_FILTERS)).toMatchObject({
+    cursor: null,
+    q: null,
+    app: null,
+    author: null,
+    status: null,
+  });
+});

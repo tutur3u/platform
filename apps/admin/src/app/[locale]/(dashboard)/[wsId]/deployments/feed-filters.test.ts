@@ -216,6 +216,17 @@ describe('feedRefetchInterval', () => {
     rows,
   });
 
+  it('keeps polling when filters hide an in-flight deployment', async () => {
+    const { feedPage } = await import('@/lib/deployments-feed/feed-page');
+    const all = feedOf([
+      row({ status: 'building' }),
+      row({ id: 'other', status: 'error' }),
+    ]);
+    const page = feedPage(all, new URLSearchParams('status=error'), NOW);
+    expect(page.rows.map((r) => r.id)).toEqual(['other']);
+    expect(feedRefetchInterval(page, NOW)).toBe(LIVE_POLL_MS);
+  });
+
   it('polls every 5 s while a deployment is in flight or awaiting its readback', () => {
     expect(
       feedRefetchInterval(feedOf([row({ status: 'building' })]), NOW)

@@ -316,6 +316,22 @@ describe('buildDeploymentFeed', () => {
     commit.mockClear();
     await buildDeploymentFeed(d);
     expect(commit).toHaveBeenCalledTimes(50 - MAX_COMMIT_LOOKUPS);
+
+    // A retained history larger than the cache must still stop making reads.
+    records.push(
+      ...Array.from({ length: 1100 }, (_, i) => record(i + 51, 'web'))
+    );
+    d.commitCache.clear();
+    commit.mockClear();
+    for (let i = 0; i < 15; i++) await buildDeploymentFeed(d);
+    expect(commit).toHaveBeenCalledTimes(400);
+    expect(commit).toHaveBeenCalledWith(record(1150, 'web').sha);
+    expect(commit).not.toHaveBeenCalledWith(record(1, 'web').sha);
+    commit.mockClear();
+    const warm = await buildDeploymentFeed(d);
+    expect(warm.rows.length).toBeGreaterThan(1000);
+    expect(warm.commitsPending).toBe(0);
+    expect(commit).not.toHaveBeenCalled();
   });
 });
 

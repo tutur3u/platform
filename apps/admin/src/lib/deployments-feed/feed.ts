@@ -30,6 +30,8 @@ import {
 export const MAX_RUN_WORKFLOWS = 16;
 export const RUNS_PER_WORKFLOW = 10;
 export const MAX_COMMIT_LOOKUPS = 30;
+// Keep optional GitHub enrichment smaller than its cache even for deep pages.
+const MAX_ENRICHED_SHAS = 400;
 const MAX_CACHED_COMMITS = 1000;
 const CONCURRENCY = 6;
 /** Cloudflare reads in flight at once; cached Workers resolve immediately. */
@@ -237,7 +239,7 @@ async function readCommits(
         row.sha && !row.commitMessage && !external.has(row.app) ? [row.sha] : []
       )
     ),
-  ];
+  ].slice(0, MAX_ENRICHED_SHAS);
   const missing = wanted
     .filter((sha) => !cache.has(sha))
     .slice(0, MAX_COMMIT_LOOKUPS);
@@ -309,7 +311,7 @@ export async function buildDeploymentFeed(
       cloudflare.state === 'unconfigured'
         ? 0
         : countUnrecorded(rows, deps.now()),
-    commitsPending: rows.filter((row) => row.sha && !row.commitMessage).length,
+    commitsPending: commits.pending,
     rows,
   };
 }
