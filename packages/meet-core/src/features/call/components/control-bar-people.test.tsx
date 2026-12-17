@@ -61,7 +61,7 @@ const lead = () =>
   screen.getByRole('group', { name: messages.meet.call.control_bar })
     .firstElementChild as HTMLElement;
 
-it('puts people just left of chat at the trailing end, never by the clocks', () => {
+it('puts people just left of chat in the centre row, never by the clocks or Leave', () => {
   render(bar(null));
   const people = screen.getAllByRole('button', { name: PEOPLE });
   expect(people).toHaveLength(1);
@@ -70,10 +70,12 @@ it('puts people just left of chat at the trailing end, never by the clocks', () 
   expect(
     people[0]!.compareDocumentPosition(chat!) & Node.DOCUMENT_POSITION_FOLLOWING
   ).toBeTruthy();
-  // Both sit in the bar's trailing group, people first.
-  const trailing = lead().parentElement!.lastElementChild!;
-  expect(trailing.contains(people[0]!)).toBe(true);
-  expect(trailing.contains(chat!)).toBe(true);
+  // Both sit in the bar's centre group, people first; Leave stands apart.
+  const centre = lead().nextElementSibling!;
+  expect(centre.contains(people[0]!)).toBe(true);
+  expect(centre.contains(chat!)).toBe(true);
+  const leave = screen.getByRole('button', { name: messages.meet.call.leave });
+  expect(centre.contains(leave)).toBe(false);
 });
 
 it('returns focus to the people control when its panel closes', () => {
