@@ -138,6 +138,10 @@ export function PaneChrome({
     !!onCloseForEveryone &&
     (liveEntry ? runsLive : !!viewOfActivity(pane.active));
   const shownTitle = (id: string) => headerTitles[id] ?? meta(id).title;
+  // The name of what is open gives way before the status and actions, so a
+  // narrow pane never cuts those off. An activity's own name keeps its room.
+  const titleYields =
+    !!headerTitles[pane.active] && (!!onSwitcher || pane.tabs.length < 2);
   const slotRef = useCallback(
     (element: HTMLElement | null) => onSlot(pane.id, element),
     [onSlot, pane.id]
@@ -224,7 +228,10 @@ export function PaneChrome({
             type="button"
             variant="ghost"
             size="sm"
-            className="h-8 min-w-0 gap-2 rounded-full px-2 font-semibold"
+            className={cn(
+              'h-8 min-w-0 gap-2 rounded-full px-2 font-semibold',
+              titleYields && 'min-w-14 shrink-[999]'
+            )}
             aria-haspopup="dialog"
             onClick={onSwitcher}
           >
@@ -278,7 +285,10 @@ export function PaneChrome({
               <active.icon className="size-4" />
             </span>
             <h2
-              className="min-w-0 truncate font-semibold text-sm"
+              className={cn(
+                'min-w-0 truncate font-semibold text-sm',
+                titleYields && 'shrink-[999]'
+              )}
               title={shownTitle(pane.active)}
             >
               {shownTitle(pane.active)}
@@ -287,7 +297,10 @@ export function PaneChrome({
         )}
         <div
           ref={slotRef}
-          className="flex min-w-0 flex-1 items-center justify-end gap-2 overflow-hidden"
+          className={cn(
+            'flex min-w-0 items-center justify-end gap-2 overflow-hidden',
+            titleYields ? 'flex-auto' : 'flex-1'
+          )}
         />
         {headerExtra}
         <LiveActivityHeader activityId={pane.active} title={active.title} />

@@ -17,6 +17,7 @@ export function ToolAction({
   icon: Icon,
   label,
   busy,
+  iconInNarrowPane = false,
   variant = 'outline',
   className,
   ...props
@@ -24,13 +25,21 @@ export function ToolAction({
   icon: Icon;
   label: string;
   busy?: boolean;
+  /** In a narrow pane's header, shows only the icon; the label stays its name. */
+  iconInNarrowPane?: boolean;
 }) {
   return (
     <Button
       type="button"
       size="sm"
       variant={variant}
-      className={cn(toolActionClass, className)}
+      className={cn(
+        toolActionClass,
+        iconInNarrowPane &&
+          '@max-md:w-8 @max-md:shrink-0 @max-md:has-[>svg]:px-0 @max-md:pointer-coarse:w-11',
+        className
+      )}
+      title={iconInNarrowPane ? label : undefined}
       aria-busy={busy || undefined}
       {...props}
       disabled={props.disabled || busy}
@@ -40,7 +49,11 @@ export function ToolAction({
       ) : (
         <Icon className="size-4" />
       )}
-      {label}
+      {iconInNarrowPane ? (
+        <span className="@max-md:sr-only">{label}</span>
+      ) : (
+        label
+      )}
     </Button>
   );
 }

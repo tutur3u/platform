@@ -3220,6 +3220,11 @@ In-call chrome (decision 17 December 2026, Meet and Parley on the web):
 - Activity pane window controls (full screen, maximize, minimize, close) and
   the workspace item's Share action are ghost buttons: no border or fill until
   hovered.
+- The name of what a pane has open, such as a Doc, shortens before the pane's
+  status and actions do, so a phone shows Share, the save icon and the X whole.
+  In a narrow pane Share is its icon alone. Covered by
+  `stage-layout/pane-chrome-title.test.tsx` and `tools/tool-ui.test.tsx`.
+- The More menu keeps 8px clear of the screen's edges on a phone.
 - An open workspace document runs edge to edge in its pane, toolbar included.
 - Full-size stage tiles stretch between 4:3 and 21:9 (phones: around 3:4) so
   the stage's spare space is shared and the insets around the grid match on

@@ -148,6 +148,7 @@ export function WorkspaceItemPanel({
             <ToolAction
               icon={Share2}
               variant="ghost"
+              iconInNarrowPane
               label={t('actions.share')}
               onClick={() => setSharing(true)}
             />

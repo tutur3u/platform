@@ -208,6 +208,7 @@ export function CallMoreMenu({
         className="flex max-h-[min(36rem,75dvh)] w-96 max-w-[calc(100vw-1rem)] flex-col gap-3 overflow-y-auto p-2.5"
         side="top"
         sideOffset={8}
+        collisionPadding={8}
         onKeyDown={moveTileFocus}
         onCloseAutoFocus={(event) => {
           // A tile that opened another popover, such as Audio, keeps focus there.
