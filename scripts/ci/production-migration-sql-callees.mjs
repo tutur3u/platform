@@ -41,9 +41,15 @@ const RENAMED = new RegExp(
 // their names in as it runs. Such a file may redefine each routine that a string
 // in it names, with or without argument types: 'public.f(uuid)' or
 // proname = 'f'.
-const REBUILDS = /\b(?:pg_get_functiondef|prosrc)\b/iu;
+const REBUILDS =
+  /\b(?:pg_get_functiondef|pg_get_function_sqlbody|prosqlbody|prosrc|routine_definition)\b/iu;
 const RUNS_TEXT = /\bexecute\b(?!\s+(?:on|function|procedure)\b)/iu;
 const FILLED_IN = /[%'|$]/u;
+const STRING_END = /'|\$\w*\$/u;
+// Between the parts of a string: 'a' || 'b', or 'a' and 'b' on two lines.
+const JOINED = /'(?:\s*\|\|\s*|\s*\n\s*)'/gu;
+// SQL that may hold code in a string: EXECUTE or a pg_cron command.
+const RUNS_STRING = /\b(?:execute|cron)\b/iu;
 const NAMED = new RegExp(
   String.raw`(?:'|\$\w*\$)\s*(?:${NAME}\.)?("[^"]+"|[\p{L}_][\p{L}\p{N}_]*)\s*(?:\([^()']*\)?\s*)?(?=['$])`,
   'gu'
@@ -74,8 +80,10 @@ const trusted = new Set(TRUSTED_ROUTINES.map((item) => item.sha256));
 
 // What file `file` holds of routines, by lowercased name: `made`, the text of
 // each statement that defines one, and `counts`, how many definitions and
-// renames its text holds, also in code strings and comments, and `rebuilt`,
-// the names such a file may redefine (see REBUILDS), and `filled`.
+// renames it holds, also in code strings and comments, and `rebuilt`, the
+// names such a file may redefine (see REBUILDS), and `filled`. The text finds
+// those in strings built as they run, and the parser those that an escape or
+// a literal in parts spells.
 const routinesOf = new WeakMap();
 function routines(file) {
   if (routinesOf.has(file)) return routinesOf.get(file);
@@ -90,12 +98,28 @@ function routines(file) {
     const name = names(body.funcname).at(-1);
     made.set(name, [...(made.get(name) ?? []), text]);
   }
+  const count = (name) => counts.set(name, (counts.get(name) ?? 0) + 1);
+  const source = file.source.replaceAll(JOINED, '');
   for (const text of [DEFINITION, RENAMED])
-    for (const [, name] of file.source.matchAll(text)) {
+    for (const [, name] of source.matchAll(text)) {
       const key = name.replaceAll('"', '').toLowerCase();
-      counts.set(key, (counts.get(key) ?? 0) + 1);
-      if (FILLED_IN.test(key)) filled = true;
+      count(key);
+      if (!FILLED_IN.test(key)) continue;
+      filled = true;
+      // The name may end where the string that holds it does.
+      const [start] = key.split(STRING_END);
+      if (start && start !== key) count(start);
     }
+  if (RUNS_STRING.test(file.source)) {
+    const { defined, renames } = readable(() =>
+      inspectMigrationSql(file.source)
+    ) ?? { defined: [], renames: [] };
+    const parsed = Map.groupBy([...defined, ...renames], (name) =>
+      name.toLowerCase()
+    );
+    for (const [name, { length }] of parsed)
+      counts.set(name, Math.max(length, counts.get(name) ?? 0));
+  }
   const rebuilt = new Set();
   if ((filled || REBUILDS.test(file.source)) && RUNS_TEXT.test(file.source))
     for (const [, name] of file.source.matchAll(NAMED))

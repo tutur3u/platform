@@ -155,6 +155,10 @@ for (const [name, sql] of [
     "DO $o$ DECLARE b text; BEGIN SELECT prosrc INTO b FROM pg_proc WHERE prosrc LIKE '%1%' AND 'f' = proname; EXECUTE b; END $o$;",
   ],
   [
+    'its body in information_schema',
+    "DO $o$ DECLARE b text; BEGIN SELECT routine_definition INTO b FROM information_schema.routines WHERE routine_name = 'f'; EXECUTE b; END $o$;",
+  ],
+  [
     'a CREATE with the name filled in',
     fill('CREATE FUNCTION %s() RETURNS void', "'public.f'"),
   ],
@@ -179,6 +183,55 @@ for (const [name, sql] of [
         classify(applied, 'SELECT public.f();').refusals,
         at([unread('public.f', applied.indexOf(sql))])
       );
+  });
+
+const run = (code) => `DO $o$ BEGIN EXECUTE ${code}; END $o$;`;
+for (const [name, sql] of [
+  ['in a string', run("'ALTER FUNCTION public.g() RENAME TO f'")],
+  [
+    'in a dollar-quoted string',
+    run('$q$ALTER ROUTINE public.g() RENAME TO f$q$'),
+  ],
+  [
+    'in a string a computed one follows',
+    run("'ALTER FUNCTION public.g() RENAME TO f' || now()"),
+  ],
+  [
+    'in a pg_cron command',
+    "SELECT cron.schedule('j', '* * * * *', E'ALTER FUNCTION public.g()\\nRENAME TO f');",
+  ],
+  [
+    'in a computed string, after a definition it reads',
+    `${define('public.f', SAFE)} ${run("'CREATE OR REPLACE FUNCTION public.f() RETURNS void' || body")}`,
+  ],
+  [
+    'by a schema move in a string',
+    run("'ALTER FUNCTION a.f() SET SCHEMA public'"),
+  ],
+  [
+    'in a string with an escape',
+    run(
+      "E'CREATE FUNCTION\\npublic.f() RETURNS void LANGUAGE sql AS ''DELETE FROM public.users'''"
+    ),
+  ],
+  [
+    'in a string in two parts',
+    run(
+      "'CREATE OR REPLACE ' || 'FUNCTION public.f() RETURNS void LANGUAGE sql AS ''DELETE FROM public.users'''"
+    ),
+  ],
+])
+  test(`a run of a name that applied SQL gives a routine ${name} refuses`, () => {
+    assert.deepEqual(
+      classify([define('public.f', SAFE), sql], 'SELECT public.f();').refusals,
+      at([unread('public.f', 1)])
+    );
+    const other = sql.replace(/\bf\b/gu, 'h');
+    assert.deepEqual(
+      classify([define('public.f', SAFE), other], 'SELECT public.f();')
+        .refusals,
+      []
+    );
   });
 
 for (const [name, sql] of [
