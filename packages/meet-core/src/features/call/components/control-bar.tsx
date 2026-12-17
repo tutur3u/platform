@@ -17,7 +17,13 @@ import { Button } from '@tuturuuu/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@tuturuuu/ui/tooltip';
 import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
-import { type ReactNode, type Ref, useRef, useSyncExternalStore } from 'react';
+import {
+  type CSSProperties,
+  type ReactNode,
+  type Ref,
+  useRef,
+  useSyncExternalStore,
+} from 'react';
 import { createPortal } from 'react-dom';
 import { usePanelFocusReturn } from '../hooks/use-panel-focus-return';
 import { useLargeRoomLabels } from '../lib/large-room-labels';
@@ -378,8 +384,9 @@ export function ControlBar({
   };
 
   // Below `md` the call takes its phone shape: the status, Mira, People and
-  // Chat move to the slim header, and the bottom bar keeps five evenly spaced
-  // controls (Mic, Camera, Audio, More, Leave). Everything else is in More.
+  // Chat move to the slim header, and the bottom bar keeps five controls (Mic,
+  // Camera, Audio, More, Leave) together in the middle, one equal gap
+  // apart. Everything else is in More.
   const owners = (
     <>
       {status &&
@@ -411,16 +418,18 @@ export function ControlBar({
           className="border-t bg-background/95 backdrop-blur"
           data-slot="call-control-frame"
         >
-          {/* Below 20 root ems the padding, gaps and Leave's margin halve,
-              so Mic, More and Leave still fit with large text on a 320 px
-              screen. At normal text size that only happens under 320 px. */}
+          {/* The gap is 8 px, and shrinks evenly to 4 px before a control
+              has to move into More. Below 20 root ems the padding shrinks
+              too, so Mic, More and Leave fit a 320 px screen with large text. */}
           <div
             role="group"
             aria-label={t('control_bar')}
             className={cn(
-              'flex flex-nowrap items-center justify-between py-2',
-              tightPhoneRow ? 'gap-1 px-1.5' : 'gap-2 px-3'
+              'flex flex-nowrap items-center justify-center py-2',
+              'gap-x-[clamp(4px,calc((100%-var(--bar-controls)*2.75rem)/(var(--bar-controls)-1)),8px)]',
+              tightPhoneRow ? 'px-1' : 'px-3'
             )}
+            style={{ '--bar-controls': phoneRoom } as CSSProperties}
             data-slot="call-control-bar"
             data-layout="phone"
             ref={phoneRow}
@@ -480,12 +489,7 @@ export function ControlBar({
                 {...moreProps}
               />
             </div>
-            {/* Leave stands apart from More, so nobody leaves by accident. */}
-            <div
-              className={tightPhoneRow ? 'ms-1.5' : 'ms-3'}
-              data-slot="call-phone-leave"
-              ref={phoneLeave}
-            >
+            <div data-slot="call-phone-leave" ref={phoneLeave}>
               {leave}
             </div>
             {/* Activities opens from More; its menu stays mounted for that. */}
@@ -519,7 +523,10 @@ export function ControlBar({
               {leading}
             </div>
           )}
-          <div className="flex shrink-0 items-start gap-1 sm:gap-1.5">
+          <div
+            className="flex shrink-0 items-start gap-1 sm:gap-1.5"
+            data-slot="call-bar-controls"
+          >
             {!presenceOnly && (
               <>
                 <CallBarItem label={t('bar.mic')}>{mic}</CallBarItem>
@@ -582,7 +589,10 @@ export function ControlBar({
             </CallBarItem>
           </div>
           {/* Leave stands apart from More, so nobody leaves by accident. */}
-          <div className="ms-2 flex shrink-0 items-start justify-end sm:ms-0 sm:flex-1">
+          <div
+            className="ms-2 flex shrink-0 items-start justify-end sm:ms-0 sm:flex-1"
+            data-slot="call-bar-leave"
+          >
             <CallBarItem label={t('bar.leave')}>{leave}</CallBarItem>
           </div>
         </div>

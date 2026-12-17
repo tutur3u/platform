@@ -39,8 +39,12 @@ export function GuestAdmissionStage({
   const [editing, setEditing] = useState(false);
   const canEdit = phase === 'confirm' || phase === 'waiting';
   return (
-    <main className="grid min-h-dvh place-items-center bg-background p-4">
-      <section className="w-full max-w-sm space-y-4 rounded-2xl border bg-card p-5 sm:p-6">
+    // On a phone this fills the screen, with Join at its bottom edge.
+    <main
+      className="flex min-h-dvh bg-background sm:grid sm:place-items-center"
+      data-slot="guest-admission-page"
+    >
+      <section className="flex w-full flex-col gap-4 p-4 pb-3 sm:m-4 sm:max-w-sm sm:rounded-2xl sm:border sm:bg-card sm:p-6">
         <div className="flex items-start justify-between gap-2">
           <h1 className="flex min-h-9 items-center gap-2 font-semibold text-lg">
             {phase !== 'confirm' && (
@@ -92,7 +96,7 @@ export function GuestAdmissionStage({
             ))}
             <Button
               type="button"
-              className="w-full"
+              className="w-full pointer-coarse:h-11 max-sm:sticky max-sm:bottom-[max(0.75rem,env(safe-area-inset-bottom))] max-sm:mt-auto"
               disabled={joinDisabled}
               onClick={onJoin}
             >
@@ -103,7 +107,12 @@ export function GuestAdmissionStage({
         {phase === 'waiting' && (
           <>
             {verification}
-            <Button type="button" variant="outline" onClick={onLeave}>
+            <Button
+              type="button"
+              variant="outline"
+              className="self-start pointer-coarse:h-11"
+              onClick={onLeave}
+            >
               {t('back')}
             </Button>
           </>

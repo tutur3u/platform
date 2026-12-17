@@ -11,6 +11,7 @@ export default defineConfig({
     'meet-activities-scenario.fixture.ts',
     'meet-presence-activities.fixture.ts',
     'meet-private-apps.fixture.ts',
+    'meet-phone-layout.fixture.ts',
     'meet-ux-polish.fixture.ts',
     'meet-polls-wide.fixture.ts',
     'meet-activities-wide.fixture.ts',

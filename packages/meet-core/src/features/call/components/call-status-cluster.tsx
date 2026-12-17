@@ -44,7 +44,7 @@ export function CallStatusCluster({
         'flex min-w-0 items-center gap-1.5 sm:gap-2',
         // In the bar the pinned statuses take their own width first, and
         // only past the controls' room is anything clipped, recording last.
-        phone ? 'flex-1' : 'flex-auto overflow-x-clip'
+        phone ? 'flex-[1_1_7rem]' : 'flex-auto overflow-x-clip'
       )}
       data-slot="call-status-cluster"
       role="group"

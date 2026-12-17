@@ -17,7 +17,7 @@ const PHONE_BAR_QUERY = '(max-width: 767px)';
 // zoom grows the root em, so the phone layout reaches wider windows too.
 const WIDE_BAR_EMS = 48;
 // Below 20 root ems (320 px at normal text size) the phone row tightens its
-// gaps and padding, so Mic, More and Leave fit with large text.
+// padding, so Mic, More and Leave fit with large text.
 const TIGHT_BAR_EMS = 20;
 const rootEm = () =>
   Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
@@ -49,7 +49,7 @@ export function usePhoneCallBar() {
 }
 
 /**
- * True below 20 root ems, where the phone row tightens its spacing. At normal
+ * True below 20 root ems, where the phone row tightens its padding. At normal
  * text size that is only under 320 px.
  */
 export function useTightPhoneBar() {
@@ -88,7 +88,10 @@ export function CallPhoneHeaderSlot() {
       className="shrink-0 border-b has-[>div:empty]:hidden"
       data-slot="call-phone-header"
     >
-      <div className="flex items-center gap-2 px-2 py-1.5" ref={slot.set} />
+      <div
+        className="flex flex-wrap items-center gap-x-2 gap-y-1 px-2 py-1.5"
+        ref={slot.set}
+      />
     </header>
   );
 }
@@ -102,8 +105,9 @@ export function usePhoneCallHeader() {
 
 /**
  * Renders the phone header's content into its slot: the status cluster (with
- * the title) on the leading side and one pill of controls on the trailing
- * side.
+ * the title) on the leading side and the controls on the trailing side. With
+ * large text the controls stop growing before they outgrow the screen, and
+ * move below the title when both no longer fit on one line.
  */
 export function CallPhoneHeaderContent({
   status,
@@ -118,7 +122,7 @@ export function CallPhoneHeaderContent({
     <InPhoneHeader.Provider value>
       {status}
       <div
-        className="flex shrink-0 items-center gap-1 rounded-full border border-border bg-card p-0.5"
+        className="ms-auto flex shrink-0 items-center gap-2"
         data-slot="call-phone-header-controls"
       >
         {controls}

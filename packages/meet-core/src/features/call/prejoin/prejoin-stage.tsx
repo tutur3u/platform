@@ -53,8 +53,12 @@ function JoinButton({ phase }: { phase: PrejoinPhase }) {
 /**
  * The single pre-join layout: preview on the left, meeting details and the
  * Join action on the right. Connecting, waiting and error are the same
- * layout with a different Join button; on a phone Join sticks to the bottom
- * without ever sitting above the fields, which scroll clear of it.
+ * layout with a different Join button. Below `lg` Join stays at the bottom
+ * edge of the screen and the preview takes the height the details leave;
+ * longer content scrolls clear of Join. The form spans the whole layout,
+ * because a sticky Join can only reach as far as the form does. On a phone
+ * held sideways the preview sits beside the details and fills the height
+ * between the top row and Join, so its own buttons stay clear of Join.
  */
 export function PrejoinStage({
   title,
@@ -105,7 +109,10 @@ export function PrejoinStage({
     else if (phase.kind === 'error') onSubmit();
   };
   return (
-    <main className="flex min-h-dvh flex-col bg-background">
+    <main
+      className="flex min-h-dvh flex-col bg-background"
+      data-slot="prejoin-page"
+    >
       <div className="flex items-center justify-between gap-2 px-2 pt-3 lg:px-6">
         {back && (
           <Button
@@ -125,8 +132,13 @@ export function PrejoinStage({
           preview={capture.handedOff ? undefined : capture}
         />
       </div>
-      <div className="mx-auto grid w-full max-w-5xl flex-1 content-center gap-6 px-4 py-6 lg:grid-cols-[minmax(0,1.3fr)_minmax(20rem,1fr)] lg:items-center lg:gap-10 lg:px-8 lg:py-10">
+      <form
+        aria-labelledby="prejoin-title"
+        className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-4 px-4 pt-3 sm:max-lg:[@media(max-height:32rem)]:grid sm:max-lg:[@media(max-height:32rem)]:grid-cols-2 sm:max-lg:[@media(max-height:32rem)]:grid-rows-[1fr_auto] lg:grid lg:grid-cols-[minmax(0,1.3fr)_minmax(20rem,1fr)] lg:content-center lg:gap-x-10 lg:px-8 lg:py-10"
+        onSubmit={submit}
+      >
         <PrejoinPreview
+          className="max-lg:flex max-lg:grow max-lg:flex-col sm:max-lg:[@media(max-height:32rem)]:h-[calc(100dvh-9.75rem)] sm:max-lg:[@media(max-height:32rem)]:min-h-36 lg:row-span-2 lg:self-center"
           avatarUrl={avatarUrl}
           capture={capture}
           name={name}
@@ -134,11 +146,7 @@ export function PrejoinStage({
           presenceOnly={presenceOnly}
           viewer={viewer}
         />
-        <form
-          aria-labelledby="prejoin-title"
-          className="flex min-w-0 flex-col gap-4"
-          onSubmit={submit}
-        >
+        <div className="flex min-w-0 flex-col gap-4 lg:self-end">
           {titleEditor ?? (
             <h1
               className="text-balance font-semibold text-xl tracking-tight"
@@ -161,11 +169,11 @@ export function PrejoinStage({
           )}
           {fields && <div className="scroll-mb-28 space-y-4">{fields}</div>}
           {secondary && <div className="space-y-2">{secondary}</div>}
-          <div className="sticky bottom-0 z-10 -mx-4 border-t bg-background/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur supports-backdrop-filter:bg-background/80 lg:static lg:mx-0 lg:border-t-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none">
-            <JoinButton phase={phase} />
-          </div>
-        </form>
-      </div>
+        </div>
+        <div className="sticky bottom-0 z-10 -mx-4 border-t bg-background/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur supports-backdrop-filter:bg-background/80 sm:max-lg:[@media(max-height:32rem)]:col-span-2 lg:static lg:mx-0 lg:self-start lg:border-t-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none">
+          <JoinButton phase={phase} />
+        </div>
+      </form>
     </main>
   );
 }

@@ -158,10 +158,11 @@ it('gives phones five controls in the bar and moves status, People and Chat to t
     '[data-slot="call-phone-header-controls"]'
   ) as HTMLElement;
   expect(within(pill).getByRole('button', { name: call.chat })).toBeTruthy();
-  // Leave keeps a gap from More so nobody leaves by accident.
+  // The controls sit together, with the row's one gap before Leave too.
+  expect(bar.className).toContain('justify-center');
   const leave = within(bar).getByRole('button', { name: call.leave });
   expect(leave.parentElement?.dataset.slot).toBe('call-phone-leave');
-  expect(leave.parentElement?.className).toContain('ms-');
+  expect(leave.parentElement?.className).not.toMatch(/\bm[sx]?-/);
 });
 
 it('puts Raise hand in the audio slot on phones without an audio control', () => {
@@ -253,8 +254,8 @@ it('keeps People and Chat reachable from More on phones, for stage fullscreen', 
 });
 
 /**
- * Lays the phone row out as `width` px with 88 px controls (200% text), a
- * 16 px gap and 24 px before Leave, so the gap and margin decide the count.
+ * Lays the phone row out as `width` px with 88 px controls (200% text).
+ * The gap shrinks to 4 px before a control has to move into More.
  */
 function phoneRow(width: number | (() => number)) {
   const spies = [
@@ -278,10 +279,8 @@ function phoneRow(width: number | (() => number)) {
       const node = element as HTMLElement;
       const overrides: Record<string, string> =
         node.dataset.layout === 'phone'
-          ? { paddingLeft: '0', paddingRight: '0', columnGap: '16px' }
-          : node.dataset.slot === 'call-phone-leave'
-            ? { marginInlineStart: '24px' }
-            : {};
+          ? { paddingLeft: '0', paddingRight: '0' }
+          : {};
       if (Object.keys(overrides).length === 0) return real;
       return new Proxy(real, {
         get: (target, key) => {
@@ -308,8 +307,8 @@ const shownInBar = () =>
 
 it('moves Camera into More first when the phone row fits four controls', () => {
   viewport(true);
-  // Four need 4 x 88 + 3 x 16 + 24 = 424 px; five need 528.
-  const restore = phoneRow(430);
+  // Four need 4 x 88 + 3 x 4 = 364 px; five need 456.
+  const restore = phoneRow(455);
   try {
     show({ deviceControls: <button type="button">Audio</button> });
     expect(shownInBar()).toEqual([
@@ -335,8 +334,8 @@ it('moves Camera into More first when the phone row fits four controls', () => {
 
 it('keeps Mic, More and Leave and opens Audio from More when the row fits three', () => {
   viewport(true);
-  // 200% text on a 390 px phone: three need 3 x 88 + 2 x 16 + 24 = 320 px,
-  // four need 424, and without the gap and margin four would fit in 360.
+  // 200% text on a 390 px phone: three need 3 x 88 + 2 x 4 = 272 px,
+  // four need 364, and without the gaps four would fit in 360.
   const restore = phoneRow(360);
   try {
     const openAudio = vi.fn();
@@ -536,17 +535,11 @@ it('tightens the phone row below 20 root ems and keeps it at normal text from 32
   layoutWidth(320);
   show();
   const row = controlBar();
-  const leaveSlot = () =>
-    within(controlBar()).getByRole('button', { name: call.leave })
-      .parentElement as HTMLElement;
-  expect(row.className).toContain('gap-2');
   expect(row.className).toContain('px-3');
-  expect(leaveSlot().className).toBe('ms-3');
   cleanup();
   // 320 px at 200% text is 10 root ems.
   document.documentElement.style.fontSize = '32px';
   show();
-  expect(controlBar().className).toContain('gap-1');
-  expect(controlBar().className).toContain('px-1.5');
-  expect(leaveSlot().className).toBe('ms-1.5');
+  expect(controlBar().className).toContain('px-1');
+  expect(controlBar().className).not.toContain('px-3');
 });

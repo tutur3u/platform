@@ -69,7 +69,8 @@ export function PrejoinPreview({
       aria-label={t('prejoin.preview')}
       className={cn('min-w-0 space-y-2', className)}
     >
-      <div className="relative aspect-video w-full overflow-hidden rounded-xl bg-muted ring-1 ring-border">
+      {/* 16:9 is the smallest shape below `lg`; spare height makes it taller. */}
+      <div className="relative aspect-video w-full overflow-hidden rounded-xl bg-muted ring-1 ring-border max-lg:shrink-0 max-lg:grow sm:max-lg:[@media(max-height:32rem)]:aspect-auto sm:max-lg:[@media(max-height:32rem)]:min-h-0 sm:max-lg:[@media(max-height:32rem)]:flex-1">
         {previewStream ? (
           <video
             autoPlay
@@ -80,8 +81,8 @@ export function PrejoinPreview({
           />
         ) : (
           <div className="grid size-full place-items-center px-4 pb-12 text-center text-muted-foreground text-sm">
-            <div className="grid justify-items-center gap-3">
-              <Avatar className="size-16 sm:size-20">
+            <div className="grid justify-items-center gap-3 sm:max-lg:[@media(max-height:32rem)]:gap-1">
+              <Avatar className="size-16 sm:size-20 sm:max-lg:[@media(max-height:32rem)]:size-11">
                 <AvatarImage alt="" src={avatarUrl} />
                 <AvatarFallback className="bg-background font-medium text-xl">
                   {initial}

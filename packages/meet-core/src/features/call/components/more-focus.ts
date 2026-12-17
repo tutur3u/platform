@@ -4,7 +4,7 @@
  * opens from More while its trigger is hidden or wrapped out of sight.
  */
 export function focusAfterClose(trigger: HTMLElement | null) {
-  if (trigger && shown(trigger)) return trigger;
+  if (trigger && isShown(trigger)) return trigger;
   // A close that lands after the page is gone has nowhere else to go.
   const page = trigger?.ownerDocument ?? globalThis.document;
   return (
@@ -13,7 +13,7 @@ export function focusAfterClose(trigger: HTMLElement | null) {
 }
 
 /** Laid out, visible and not inert, so focus can land on it. */
-function shown(element: HTMLElement) {
+export function isShown(element: HTMLElement) {
   if (!element.getClientRects().length || element.closest('[inert]'))
     return false;
   return typeof element.checkVisibility === 'function'

@@ -8,6 +8,8 @@ import { createRoot } from 'react-dom/client';
 import enMessages from '../../../../apps/meet/messages/en.json';
 import viMessages from '../../../../apps/meet/messages/vi.json';
 import '../../../../packages/ui/src/globals.css';
+import '../../src/features/call/components/meet-phone.css';
+import { GuestConfirmScene, PhoneCallScene, PrejoinScene } from './phone-scene';
 import {
   SETTINGS_SCENE_ACCOUNT_ID,
   SettingsDialogScene,
@@ -16,7 +18,9 @@ import {
 // Meet settings on their own, without the call fixture's editor:
 // /settings.html?scene=call&role=participant&theme=light&locale=vi
 // `scene` is workspace (the default), meeting, waiting or call; `role` is host
-// or participant. Add settingsDialog=open&settingsTab=<page> to open a page.
+// or participant. The phone layout has scenes of its own (`phone-scene.tsx`):
+// phone-call (`unread`), prejoin (`phase`, `guest`, `long`) and guest-confirm.
+// Add settingsDialog=open&settingsTab=<page> to open a page.
 const params = new URLSearchParams(location.search);
 document.documentElement.classList.toggle(
   'dark',
@@ -24,6 +28,27 @@ document.documentElement.classList.toggle(
 );
 const locale = params.get('locale') === 'vi' ? 'vi' : 'en';
 document.documentElement.lang = locale;
+
+function Scene() {
+  const scene = params.get('scene');
+  if (scene === 'phone-call')
+    return <PhoneCallScene unread={Number(params.get('unread') ?? 0)} />;
+  if (scene === 'prejoin')
+    return (
+      <PrejoinScene
+        guest={params.get('guest') === '1'}
+        long={params.get('long') === '1'}
+        phase={params.get('phase')}
+      />
+    );
+  if (scene === 'guest-confirm') return <GuestConfirmScene />;
+  return (
+    <SettingsDialogScene
+      role={params.get('role') === 'participant' ? 'participant' : 'host'}
+      scene={scene}
+    />
+  );
+}
 
 createRoot(document.getElementById('root')!).render(
   <QueryClientProvider client={new QueryClient()}>
@@ -35,12 +60,7 @@ createRoot(document.getElementById('root')!).render(
       <NuqsAdapter>
         <TooltipProvider>
           <WorkspaceVisibilityProvider actorId={SETTINGS_SCENE_ACCOUNT_ID}>
-            <SettingsDialogScene
-              role={
-                params.get('role') === 'participant' ? 'participant' : 'host'
-              }
-              scene={params.get('scene')}
-            />
+            <Scene />
           </WorkspaceVisibilityProvider>
           <Toaster />
         </TooltipProvider>

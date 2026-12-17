@@ -72,6 +72,71 @@
   padding-top: env(safe-area-inset-top, 0px);
 }
 
+/*
+  The pages before the call do the same. Join's own bar clears the bottom
+  edge on the pre-join page, so its background reaches the screen's edge.
+*/
+[data-slot="prejoin-page"],
+[data-slot="guest-admission-page"] {
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+[data-slot="guest-admission-page"] {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/*
+  The phone header's controls grow with the text, then stop at a share of the
+  screen's width, so three of them always fit on one line.
+*/
+[data-slot="call-phone-header-controls"] {
+  & button {
+    width: auto;
+    min-width: clamp(44px, 2.75rem, 14vw);
+    height: clamp(44px, 2.75rem, 14vw);
+  }
+
+  & button > svg {
+    width: clamp(20px, 1.25rem, 6.5vw);
+    height: clamp(20px, 1.25rem, 6.5vw);
+  }
+
+  & [data-slot="call-count-badge"] {
+    min-width: clamp(20px, 1.25rem, 6.5vw);
+    height: clamp(20px, 1.25rem, 6.5vw);
+    font-size: clamp(12px, 0.75rem, 4vw);
+  }
+}
+
+/*
+  A phone held sideways can be wide enough for the wide bar. Its controls,
+  Leave included, then sit together in the middle with the portrait bar's
+  8 px gap. The last column balances the status on the other side.
+*/
+@media (min-width: 48rem) and (max-width: 63.99rem) and (max-height: 32rem) and (pointer: coarse) {
+  [data-slot="call-control-bar"]:not([data-layout]) {
+    display: grid;
+    grid-template-columns: minmax(min-content, 1fr) auto auto minmax(0, 1fr);
+    gap: 8px;
+    padding-inline: 8px;
+  }
+
+  [data-slot="call-bar-controls"] {
+    grid-column: 2;
+    gap: 8px;
+  }
+
+  [data-slot="call-bar-leave"] {
+    grid-column: 3;
+  }
+
+  [data-slot="call-bar-divider"] {
+    display: none;
+  }
+}
+
 /* People and Chat live in the phone header, which stage fullscreen hides. */
 [data-slot="call-more-fullscreen-only"] {
   display: none;

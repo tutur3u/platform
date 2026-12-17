@@ -2,15 +2,18 @@
 
 import { type RefObject, useLayoutEffect, useRef, useState } from 'react';
 
+/** The row's gap shrinks to this, in px, before a control moves into More. */
+const MIN_GAP = 4;
+
 /**
  * How many round controls the phone bar's row can hold, at most `most`.
  *
  * Large text, page zoom and the side safe areas all shrink the room for the
  * row's fixed-size controls, so the row measures itself: one control's width
- * (Leave's), the gap and the space before Leave, against the width inside its
- * padding. The caller moves its least needed controls into More until
- * the rest fit, so Leave is never pushed off screen. Before the first
- * measurement, and where nothing has a size, every control fits.
+ * (Leave's) and the smallest gap, against the width inside its padding. The
+ * caller moves its least needed controls into More until the rest fit, so
+ * Leave is never pushed off screen. Before the first measurement, and where
+ * nothing has a size, every control fits.
  */
 export function usePhoneBarRoom(
   row: RefObject<HTMLElement | null>,
@@ -34,13 +37,8 @@ export function usePhoneBarRoom(
         Number.parseFloat(style.paddingRight || '0');
       const control = leaveNode.getBoundingClientRect().width;
       if (width <= 0 || control <= 0) return setRoom(most);
-      const gap = Number.parseFloat(style.columnGap || '0') || 0;
-      const apart =
-        Number.parseFloat(
-          getComputedStyle(leaveNode).marginInlineStart || '0'
-        ) || 0;
       let fits = most;
-      while (fits > 3 && fits * control + (fits - 1) * gap + apart > width)
+      while (fits > 3 && fits * control + (fits - 1) * MIN_GAP > width)
         fits -= 1;
       const focused = document.activeElement;
       focusedAtMeasure.current =

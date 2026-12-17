@@ -52,6 +52,7 @@ export function CallBarDivider() {
   return (
     <div
       aria-hidden="true"
+      data-slot="call-bar-divider"
       className="hidden h-6 w-px shrink-0 self-center bg-border sm:block 2xl:mb-4"
     />
   );

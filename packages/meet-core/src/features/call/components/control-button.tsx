@@ -50,6 +50,7 @@ export function CountBadge({
         'grid h-5 min-w-5 place-items-center rounded-full bg-primary px-1 font-medium text-primary-foreground text-xs',
         inline ? 'ml-auto shrink-0' : 'absolute -top-0.5 -right-0.5'
       )}
+      data-slot="call-count-badge"
     >
       {count > 9 ? '9+' : count}
     </span>

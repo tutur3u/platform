@@ -52,7 +52,7 @@ function MenuGroup({
       role="group"
       aria-labelledby={id}
       data-menu-group=""
-      className="flex flex-col gap-1"
+      className="flex flex-col gap-1 has-[>div:empty]:hidden"
     >
       <ControlMenuLabel id={id}>{label}</ControlMenuLabel>
       <div className={bentoGridClass}>{children}</div>
@@ -205,7 +205,11 @@ export function CallMoreMenu({
       </Tooltip>
       <PopoverContent
         aria-label={t('more_actions')}
-        className="flex max-h-[min(36rem,75dvh)] w-96 max-w-[calc(100vw-1rem)] flex-col gap-3 overflow-y-auto p-2.5"
+        className={cn(
+          'flex max-h-[min(36rem,75dvh)] max-w-[calc(100vw-1rem)] flex-col gap-3 overflow-y-auto overscroll-contain p-2.5',
+          // The phone layout gives More the screen's width.
+          phoneLayout ? 'w-screen' : 'w-96'
+        )}
         side="top"
         sideOffset={8}
         collisionPadding={8}

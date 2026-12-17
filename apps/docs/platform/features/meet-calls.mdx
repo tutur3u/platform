@@ -1140,6 +1140,16 @@ The guest join regression tests cover both choices in the V2 layout.
 | Device permission pending at admission | The relevant microphone or camera choice and one Join button. The guest can finish the browser permission request or join with that device off. The verified fields stay in the summary unless the guest opens Edit. |
 | Denied | “The host didn’t let you in.” |
 
+Below 1024 px the Join button stays at the bottom edge of the visible page,
+above the home indicator, in every state (ready, connecting, waiting, error),
+and the camera preview takes the height that is left. Longer content scrolls
+clear of Join. On a phone held sideways (at least 640 px wide and at most 32rem
+high) the preview sits beside the details, so Join and the preview's buttons
+show without scrolling. An admitted guest's **Join** also sits at the bottom
+edge on phones. Wider screens center the preview beside the details with Join
+below them. Coverage: `apps/web/e2e/meet-phone-layout.fixture.ts`, which also
+checks the in-call bar, header and More menu from 320 px.
+
 The line under the meeting title lists who is already in the call (“No one else
 is here yet” or avatars with a count). A signed-in member's stage opens no room
 session until **Join now**, so before Join that line is an empty row of the same
@@ -1166,7 +1176,7 @@ follower keeps mirroring the leader's layout and the lock on local rearranging.
 
 | Surface | Phone behavior |
 | --- | --- |
-| Header | Below 768 px a slim header holds the meeting title, the status items (recording dot, Mira on, transcript notice, connection, clocks) and one pill with the Mira control, People and Chat. The status items and room controls render once and move between the header and the bar, so rotating a phone keeps consent prompts, settings and live sessions open. |
+| Header | Below 768 px a slim header holds the meeting title, the status items (recording dot, Mira on, transcript notice, connection, clocks) and the Mira control, People and Chat as three separate 44 px buttons, 8 px apart, with no outline around the group. Large text stops growing these buttons at 14% of the screen's width and moves them below the title when both no longer fit on one line, so the header never scrolls sideways. The status items and room controls render once and move between the header and the bar, so rotating a phone keeps consent prompts, settings and live sessions open. |
 | Tile size menu | Hidden; phones use the automatic fit only. |
 | Tiles | Up to four people fill a portrait 2×2 grid. More people show the active or most recent remote speaker large with a swipeable strip of everyone else; the paging limit is unchanged. A tile narrower than 12rem drops its receive-status pills so the name and the identity badge fit. |
 | Tile actions | The mute-for-me, pin and focus buttons appear after a tap, hide again after five seconds, stay reachable by keyboard focus, and have 44 px targets. The same applies on any screen without hover, such as a phone turned landscape or a tablet. They call the existing handlers, so they work while a follower is locked and never go through the layout reducer. |
@@ -1174,7 +1184,7 @@ follower keeps mirroring the leader's layout and the lock on local rearranging.
 | Opening another activity | The stage shows one activity pane, so a further activity opens beside the others without the "Only this / Alongside" dialog; the phone shows the newest. A remembered choice from the Activities overview or settings still applies, and a host's launch never closes the room's other activities unless that choice is "Only this". |
 | Toasts | Stack above the control bar and the home indicator. Close and action buttons take taps across 44 px. In Meet and Parley, the close buttons and the notification region are named in the page language. |
 | Touch targets | On coarse pointers, the lobby Join and Back, the device choice, Share, the title editor, the chat composer buttons and tabs, activity Open buttons with their Follow & Summon menu and the placement choices are 44 px. Each target sizes itself, because a container's padding or border would otherwise shrink it. |
-| Bottom bar | Below 48 root ems (768 px at normal text size, wider with large text or zoom) five 44 px controls: Mic, Camera, Audio (Raise hand in rooms without one), More and Leave, with Leave set apart from More and safe-area padding on every edge. Everything else opens from More. When large text, zoom or side insets leave no room for all five, Camera moves into More as a tile first, then Audio: it stays mounted under More, so its popover (playback volume and audio protection) opens from More's Audio tile or by itself, anchored to More. A paused microphone or other audio warning shows on the Audio tile's label and as a dot on More, and closing the Audio popover returns focus to More. Mic, More and Leave always stay, and a control that moves while focused hands focus to More. Covered by `control-bar-layout.test.tsx`. |
+| Bottom bar | Below 48 root ems (768 px at normal text size, wider with large text or zoom) five 44 px controls: Mic, Camera, Audio (Raise hand in rooms without one), More and Leave, together in the middle of the bar with one equal 8 px gap, Leave included, and safe-area padding on every edge. When they do not fit, the gap shrinks evenly to 4 px first. Everything else opens from More. When large text, zoom or side insets leave no room for all five, Camera moves into More as a tile first, then Audio: it stays mounted under More, so its popover (playback volume and audio protection) opens from More's Audio tile or by itself, anchored to More. A paused microphone or other audio warning shows on the Audio tile's label and as a dot on More, and closing the Audio popover returns focus to More. Mic, More and Leave always stay, and a control that moves while focused hands focus to More. Covered by `control-bar-layout.test.tsx`. |
 
 The More menu is a popover above the bottom bar in this first version; a bottom sheet with
 full list rows is a later refinement. The portrait grid and the filmstrip apply to
@@ -1899,7 +1909,12 @@ speech. A raised hand retains its badge while its holder speaks. The stage test
 Picking a reaction sends it and closes the reactions popover (or the More menu
 on phones). Beside the six built-in reactions, **More emoji** opens a searchable
 emoji picker, loaded on demand with bundled English and Vietnamese emoji data
-(no CDN fetch). The last three custom emoji are remembered in this browser's
+(no CDN fetch). On phones and touch screens the reactions stay on one row; with a mouse from
+768 px up they wrap onto a second line. A row that does
+not fit scrolls sideways: the side with more fades and one reaction is cut in
+half at the edge, **More emoji** keeps its place beside the row, and focus
+brings a reaction fully into view. Covered by `call-reactions-fit.test.tsx` and
+`apps/web/e2e/meet-phone-layout.fixture.ts`. The last three custom emoji are remembered in this browser's
 local storage, and a read or write failure only drops the list. Custom
 reactions travel as `reaction.emoji.send` and broadcast as `reaction.emoji`,
 sharing the built-in reactions' one-per-second limit
@@ -3187,7 +3202,9 @@ Every in-call control sits in one bottom row; the call has no top bar
   **Raise hand**, People, Chat, the live activity, **Activities**, the Mira
   control, Attendance, Invite and More. A muted microphone or a camera that is
   off shows a slashed icon on a filled tint and is marked pressed.
-- **Leave**, set apart at the trailing edge.
+- **Leave**, set apart at the trailing edge. On a touch screen at most 32rem high
+  and under 1024 px wide (a phone held sideways) Leave sits with the other
+  controls instead, and all of them are 8 px apart in the middle of the bar.
 
 As the bar narrows, captions under the controls show only from 1536 px;
 Attendance, Audio and Invite move into More below 1280 px (Audio sits beside
@@ -3211,8 +3228,9 @@ In-call chrome (decision 17 December 2026, Meet and Parley on the web):
 - The Mira control is a round button with Mira's mark; while room Mira is on
   it takes the primary tint and a status dot, and while it is off it shows no
   dot.
-- More is a grid of tiles grouped as Meeting (Meeting info, Full screen where
-  the browser allows it), Recording & transcript, Mira, Room
+- More is a grid of tiles grouped as Meeting (Meeting info, only while the bar
+  does not show that button itself, and Full screen where the browser allows
+  it), Recording & transcript, Mira, Room
   guidance, Layout & effects, and Settings. Tiles that are on use the primary
   tint; tiles that open a dialog or panel show a chevron.
 - Participant tiles carry no activity-name chip; the activity pane already
@@ -3232,7 +3250,8 @@ In-call chrome (decision 17 December 2026, Meet and Parley on the web):
   buttons are 36px wide instead of 44px. Covered by
   `stage-layout/pane-chrome-title.test.tsx`,
   `stage-layout/phone-switcher.test.tsx` and `tools/tool-ui.test.tsx`.
-- The More menu keeps 8px clear of the screen's edges on a phone.
+- In the phone layout the More menu is as wide as the screen, 8px clear of each
+  edge, and scrolls to its last item.
 - An open workspace document runs edge to edge in its pane, toolbar included.
 - Full-size stage tiles stretch between 4:3 and 21:9 (phones: around 3:4) so
   the stage's spare space is shared and the insets around the grid match on

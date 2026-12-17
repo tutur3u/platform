@@ -4,7 +4,11 @@ import { Info, Maximize, Minimize } from '@tuturuuu/icons';
 import { useTranslations } from 'next-intl';
 import { useSyncExternalStore } from 'react';
 import { ControlButton } from './control-button';
-import { requestMeetingInfo } from './meeting-info-request';
+import {
+  readMeetingInfoInBar,
+  requestMeetingInfo,
+  subscribeMeetingInfoInBar,
+} from './meeting-info-request';
 
 const subscribeFullscreen = (change: () => void) => {
   document.addEventListener('fullscreenchange', change);
@@ -15,8 +19,9 @@ const fullscreenSupported = () =>
   typeof document !== 'undefined' && !!document.fullscreenEnabled;
 
 /**
- * More tiles about the meeting itself: its info and full screen for the
- * whole call. Sharing stays in Room guidance (the short link tile).
+ * More tiles about the meeting itself: its info, where the bar has no room
+ * for that button, and full screen for the whole call. Sharing stays in Room
+ * guidance (the short link tile).
  */
 export function CallMoreMeetingTiles() {
   const t = useTranslations('meet.call');
@@ -30,14 +35,21 @@ export function CallMoreMeetingTiles() {
     fullscreenSupported,
     () => false
   );
+  const infoInBar = useSyncExternalStore(
+    subscribeMeetingInfoInBar,
+    readMeetingInfoInBar,
+    () => false
+  );
   return (
     <>
-      <ControlButton
-        icon={Info}
-        label={t('meeting_info.button')}
-        opens="dialog"
-        onClick={requestMeetingInfo}
-      />
+      {!infoInBar && (
+        <ControlButton
+          icon={Info}
+          label={t('meeting_info.button')}
+          opens="dialog"
+          onClick={requestMeetingInfo}
+        />
+      )}
       {canFullscreen && (
         <ControlButton
           active={fullscreen}

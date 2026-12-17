@@ -197,11 +197,11 @@ it('puts Back at the top left, before the layout and never beside Join', () => {
   expect(screen.queryByText(call.leave)).toBeNull();
 });
 
-it('centres the block vertically without a fixed height', () => {
+it('centres the block on a wide screen without a fixed height', () => {
   show({ kind: 'ready', label: call.join_now });
   const main = screen.getByRole('main');
   expect(main.className).toContain('min-h-dvh');
-  expect(main.lastElementChild?.className).toContain('content-center');
+  expect(main.lastElementChild?.className).toContain('lg:content-center');
   expect(main.innerHTML).not.toMatch(/\bh-\[?\d+(vh|dvh)/);
 });
 
