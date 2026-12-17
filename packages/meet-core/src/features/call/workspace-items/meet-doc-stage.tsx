@@ -10,7 +10,10 @@ import {
 } from '@tuturuuu/ui/text-editor/toolbar-labels';
 import { useTranslations } from 'next-intl';
 import { type KeyboardEvent, useMemo, useRef } from 'react';
-import { PaneHeaderExtras } from '../stage-layout/activity-shell';
+import {
+  PaneHeaderExtras,
+  usePaneUnsaved,
+} from '../stage-layout/activity-shell';
 import { useActivityPane } from '../stage-layout/activity-pane-context';
 import { useMeetTool } from '../tools/context';
 import {
@@ -86,6 +89,18 @@ export function MeetDocStage({
     baseUpdatedAt: content.document.updatedAt,
     enabled: !realtime && canEdit,
   });
+  // A draft still waiting is sent on the way out, and a live room takes edits as
+  // they are made. A refused draft, one that failed to save, or edits made while
+  // the live room is out of reach may be lost.
+  const roomLost =
+    canEdit &&
+    room?.unsent === true &&
+    (room.status === 'offline' || room.status === 'unavailable');
+  usePaneUnsaved(
+    roomLost ||
+      autosave.state.kind === 'conflict' ||
+      autosave.state.kind === 'error'
+  );
   const roomUser = room?.user;
   const collaborationUser = useMemo(
     () =>

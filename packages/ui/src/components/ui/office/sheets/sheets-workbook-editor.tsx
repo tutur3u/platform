@@ -3,6 +3,7 @@
 import { AxisModel } from '@tuturuuu/office-sheets-core/grid';
 import { cn } from '@tuturuuu/utils/format';
 import { useId, useMemo, useRef } from 'react';
+import { useUnsavedChange } from '../hooks/use-unsaved-change';
 import { SheetCellEditor } from './sheet-cell-editor';
 import { SheetFormulaBar } from './sheet-formula-bar';
 import { SheetGrid } from './sheet-grid';
@@ -29,6 +30,7 @@ export function SheetsWorkbookEditor(props: SheetsWorkbookEditorProps) {
     evaluate,
     saveAdapter,
     readOnly = false,
+    onUnsavedChange,
     createSheetId = () => crypto.randomUUID(),
     newSheetBounds,
     fileTransfer,
@@ -52,6 +54,7 @@ export function SheetsWorkbookEditor(props: SheetsWorkbookEditorProps) {
     readOnly ? undefined : saveAdapter,
     editing !== null
   );
+  useUnsavedChange(saving.unsaved, onUnsavedChange);
   const save = () => {
     if (saving.save && saving.state.status !== 'saving') {
       void saving.save(book.finishEdit());

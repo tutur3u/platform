@@ -23,6 +23,8 @@ type SaveRequest = 'idle' | 'saving' | 'saved' | 'error';
 
 export interface SlidesSaveController {
   status: SlidesSaveStatus;
+  /** The source holds edits a save has not confirmed; false without an adapter. */
+  unsaved: boolean;
   /** Saves the given source; ignored while a save runs or without an adapter. */
   save: (source: string) => Promise<void>;
 }
@@ -59,7 +61,10 @@ export function useSlidesSave(
     [adapter]
   );
 
-  return { status: deriveStatus(), save };
+  const unsaved =
+    adapter !== undefined && (request === 'saving' || source !== savedSource);
+
+  return { status: deriveStatus(), unsaved, save };
 
   function deriveStatus(): SlidesSaveStatus {
     if (!adapter) return { kind: 'unavailable' };

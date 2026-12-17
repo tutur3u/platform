@@ -15,6 +15,7 @@ import type { SheetsWorkbook } from '@tuturuuu/ui/office/sheets/workbook-model';
 import type { SheetsSaveAdapter } from '@tuturuuu/ui/office/sheets/workbook-types';
 import { OfficeUnsupportedContent } from '@tuturuuu/ui/office/workspace/office-editor-notices';
 import { useMemo, useState } from 'react';
+import { usePaneUnsaved } from '../stage-layout/activity-shell';
 import { useOfficeStageSave } from './use-office-stage-save';
 import { WorkspaceItemStageNotice } from './workspace-item-stage-notice';
 
@@ -95,7 +96,8 @@ function SheetsStageEditor({
 }) {
   const labels = useSheetsWorkbookLabels();
   const [workbook, setWorkbook] = useState(initial);
-  const [saved, setSaved] = useState(initial);
+  const [dirty, setDirty] = useState(false);
+  usePaneUnsaved(dirty);
   const evaluate = useSheetFormulas(workbook.sheets);
   const { save, conflict, newer } = useOfficeStageSave({
     meetingId,
@@ -108,7 +110,6 @@ function SheetsStageEditor({
       save && {
         save: async (snapshot, { signal }) => {
           await save(serializeSheetContent(snapshot), signal);
-          setSaved(snapshot);
         },
       },
     [save]
@@ -117,7 +118,7 @@ function SheetsStageEditor({
   const notice = conflict
     ? ({ kind: 'conflict' } as const)
     : newer
-      ? ({ kind: 'newer', dirty: workbook !== saved } as const)
+      ? ({ kind: 'newer', dirty } as const)
       : ({ kind: 'none' } as const);
 
   return (
@@ -130,6 +131,7 @@ function SheetsStageEditor({
         labels={labels}
         saveAdapter={saveAdapter}
         readOnly={!content.access.canEdit}
+        onUnsavedChange={setDirty}
         className="min-h-0 flex-1"
       />
     </div>

@@ -80,6 +80,8 @@ export type SheetsWorkbookEditorProps = SheetsWorkbookSource & {
   /** Enables the save control and Ctrl/Cmd+S. */
   readonly saveAdapter?: SheetsSaveAdapter;
   readonly readOnly?: boolean;
+  /** Called with whether the workbook holds edits that are not saved. */
+  readonly onUnsavedChange?: (unsaved: boolean) => void;
   readonly createSheetId?: () => string;
   readonly newSheetBounds?: SheetsWorksheetBounds;
   readonly defaultColumnWidth?: number;

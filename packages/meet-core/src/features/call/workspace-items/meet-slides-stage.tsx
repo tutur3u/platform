@@ -11,6 +11,7 @@ import {
 import { SlidesWorkspace } from '@tuturuuu/ui/office/slides/slides-workspace';
 import { OfficeUnsupportedContent } from '@tuturuuu/ui/office/workspace/office-editor-notices';
 import { useMemo, useState } from 'react';
+import { usePaneUnsaved } from '../stage-layout/activity-shell';
 import { useOfficeStageSave } from './use-office-stage-save';
 import { WorkspaceItemStageNotice } from './workspace-item-stage-notice';
 
@@ -40,6 +41,7 @@ export function MeetSlidesStage({
 }) {
   const labels = useSlidesWorkspaceLabels();
   const [dirty, setDirty] = useState(false);
+  usePaneUnsaved(dirty);
   const source = useMemo(() => {
     const item = content.item;
     const supported = hasEditorSchema(
@@ -63,7 +65,6 @@ export function MeetSlidesStage({
       save && {
         save: async (markdown: string) => {
           await save(serializeSlidesContent(markdown));
-          setDirty(false);
         },
       },
     [save]
@@ -78,17 +79,14 @@ export function MeetSlidesStage({
       : ({ kind: 'none' } as const);
 
   return (
-    <div
-      className="flex min-h-0 flex-1 flex-col gap-3"
-      // Any edit inside the deck counts as unsaved until the next save.
-      onInput={() => setDirty(true)}
-    >
+    <div className="flex min-h-0 flex-1 flex-col gap-3">
       <WorkspaceItemStageNotice notice={notice} onReload={onReload} />
       <SlidesWorkspace
         initialSource={source}
         saveAdapter={saveAdapter}
         labels={labels}
         readOnly={!content.access.canEdit}
+        onUnsavedChange={setDirty}
         className="min-h-0 flex-1"
       />
     </div>

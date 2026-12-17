@@ -22,6 +22,10 @@ vi.mock('@tuturuuu/internal-api/meet-call', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   saveMeetWorkspaceItemContent: save,
 }));
+const docsRoom = vi.hoisted(() => ({ current: null as object | null }));
+vi.mock('./use-meet-docs-room', () => ({
+  useMeetDocsRoom: () => docsRoom.current,
+}));
 vi.mock('@tuturuuu/ui/text-editor/editor', () => ({
   RichTextEditor: ({ onChange }: { onChange?: (next: object) => void }) => (
     <button
@@ -56,7 +60,7 @@ const content: ComponentProps<typeof MeetDocStage>['content'] = {
   },
 };
 
-function mount(pane: ActivityPaneValue | null) {
+function mount(pane: ActivityPaneValue | null, shown = content) {
   render(
     <NextIntlClientProvider locale="en" messages={messages}>
       <MeetToolProvider
@@ -65,8 +69,8 @@ function mount(pane: ActivityPaneValue | null) {
         <ActivityPaneContext.Provider value={pane}>
           <MeetDocStage
             meetingId="m1"
-            content={content}
-            latest={content}
+            content={shown}
+            latest={shown}
             onReload={() => undefined}
           />
         </ActivityPaneContext.Provider>
@@ -84,6 +88,19 @@ const status = (label: string) =>
   );
 
 let slot: HTMLElement;
+const pane = (setUnsaved?: (unsaved: boolean) => void): ActivityPaneValue => ({
+  activityId: 'tool:workspace-item',
+  title: 'Workspace',
+  active: true,
+  visible: true,
+  sizeClass: 'wide',
+  short: false,
+  maximized: false,
+  headerSlot: slot,
+  setUnsaved,
+  toggleMaximize: () => undefined,
+  close: () => undefined,
+});
 beforeEach(() => {
   slot = document.body.appendChild(document.createElement('div'));
   save
@@ -92,22 +109,12 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  docsRoom.current = null;
   slot.remove();
 });
 
 it('shows saving and saved as one named icon in the pane header', async () => {
-  mount({
-    activityId: 'tool:workspace-item',
-    title: 'Workspace',
-    active: true,
-    visible: true,
-    sizeClass: 'wide',
-    short: false,
-    maximized: false,
-    headerSlot: slot,
-    toggleMaximize: () => undefined,
-    close: () => undefined,
-  });
+  mount(pane());
   expect(within(slot).queryByRole('status')).toBeNull();
   type();
   expect(slot.contains(await status(t.saving))).toBe(true);
@@ -127,3 +134,47 @@ it('keeps the indicator beside the document outside a pane', async () => {
   const saved = await status(t.saved);
   expect(saved.closest('[data-activity-flush]')).toBeTruthy();
 });
+
+it('tells the pane about edits only once a save has failed', async () => {
+  const setUnsaved = vi.fn();
+  save.mockRejectedValueOnce(new Error('offline'));
+  mount(pane(setUnsaved));
+  type();
+  // A draft still waiting is saved on the way out, so it needs no warning.
+  expect(setUnsaved).not.toHaveBeenCalled();
+  fireEvent.click(
+    await screen.findByRole('button', { name: t.retry_save }, { timeout: 3000 })
+  );
+  expect(setUnsaved).toHaveBeenLastCalledWith(false);
+  expect(setUnsaved).toHaveBeenCalledWith(true);
+});
+
+it.each([
+  // Sent as soon as the room takes them, so no warning.
+  ['sending', true, true, false],
+  ['offline', true, true, true],
+  ['unavailable', true, true, true],
+  ['offline', false, true, false],
+  // A viewer has no edits of their own to lose.
+  ['offline', true, false, false],
+])(
+  'a live Doc that is %s (unsent: %s, can edit: %s) has edits to lose: %s',
+  (status, unsent, canEdit, unsaved) => {
+    docsRoom.current = {
+      provider: { doc: {} },
+      user: { id: 'self', color: 'var(--primary)' },
+      loaded: true,
+      status,
+      unsent,
+    };
+    const setUnsaved = vi.fn();
+    mount(pane(setUnsaved), {
+      ...content,
+      realtime: true,
+      access: { ...content.access, canEdit },
+    });
+    expect(setUnsaved.mock.calls.some(([value]) => value === true)).toBe(
+      unsaved
+    );
+  }
+);

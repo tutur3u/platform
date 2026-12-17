@@ -149,6 +149,16 @@ export function StageLayoutView({
       ),
     []
   );
+  const [unsaved, setUnsaved] = useState<Readonly<Record<string, boolean>>>({});
+  const onUnsaved = useCallback(
+    (activityId: string, next: boolean) =>
+      setUnsaved((current) =>
+        !!current[activityId] === next
+          ? current
+          : { ...current, [activityId]: next }
+      ),
+    []
+  );
   const onSlot = useCallback(
     (paneId: string, element: HTMLElement | null) =>
       setSlots((current) =>
@@ -312,6 +322,7 @@ export function StageLayoutView({
               pane={pane}
               meta={meta}
               headerTitles={headerTitles}
+              unsaved={unsaved[pane.active]}
               style={rectStyle(rectOf(pane.id), gutter)}
               focused={paneCount > 1 && pane.id === layout.focusedPaneId}
               current={pane.id === layout.focusedPaneId}
@@ -428,6 +439,7 @@ export function StageLayoutView({
                   onToggleMaximize={() => toggleMaximize(pane.id)}
                   onClose={() => controller.close(activity.id)}
                   onHeaderTitle={onHeaderTitle}
+                  onUnsaved={onUnsaved}
                   onFocus={
                     pane.id === layout.focusedPaneId
                       ? undefined

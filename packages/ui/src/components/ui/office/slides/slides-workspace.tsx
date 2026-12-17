@@ -3,6 +3,7 @@
 import { parseMarkdownDeck } from '@tuturuuu/office-slides-core/markdown';
 import { cn } from '@tuturuuu/utils/format';
 import { type KeyboardEvent, useMemo, useState } from 'react';
+import { useUnsavedChange } from '../hooks/use-unsaved-change';
 import { clampIndex, SlidesEditor } from './slides-editor';
 import { renderSlidesMarkdown } from './slides-markdown-renderer';
 import { SlidesPresentation } from './slides-presentation';
@@ -22,6 +23,8 @@ export interface SlidesWorkspaceProps {
   renderSlide?: SlidesSlideRenderer;
   labels: SlidesWorkspaceLabels;
   readOnly?: boolean;
+  /** Called with whether the deck holds edits that are not saved. */
+  onUnsavedChange?: (unsaved: boolean) => void;
   className?: string;
 }
 
@@ -37,6 +40,7 @@ export function SlidesWorkspace({
   renderSlide = renderSlidesMarkdown,
   labels,
   readOnly,
+  onUnsavedChange,
   className,
 }: SlidesWorkspaceProps) {
   const [source, setSource] = useState(initialSource);
@@ -44,11 +48,12 @@ export function SlidesWorkspace({
   const [mode, setMode] = useState<WorkspaceMode>('edit');
   const slides = useMemo(() => parseMarkdownDeck(source), [source]);
   const timer = useSlidesPresenterTimer();
-  const { status, save } = useSlidesSave(
+  const { status, unsaved, save } = useSlidesSave(
     source,
     initialSource,
     readOnly ? undefined : saveAdapter
   );
+  useUnsavedChange(unsaved, onUnsavedChange);
   const index = clampIndex(selectedIndex, slides.length);
 
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {

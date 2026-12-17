@@ -36,6 +36,7 @@ export function ActivityLayer({
   onToggleMaximize,
   onClose,
   onHeaderTitle,
+  onUnsaved,
   onFocus,
   children,
 }: {
@@ -53,6 +54,8 @@ export function ActivityLayer({
   onClose: () => void;
   /** Stable; see `ActivityPaneValue.setHeaderTitle`. */
   onHeaderTitle: (activityId: string, title: string | null) => void;
+  /** Stable; see `ActivityPaneValue.setUnsaved`. */
+  onUnsaved: (activityId: string, unsaved: boolean) => void;
   /**
    * Makes this activity's pane the focused one. Read in the capture phase, so
    * the first press both focuses the pane and reaches its target.
@@ -68,6 +71,10 @@ export function ActivityLayer({
     (next: string | null) => onHeaderTitle(activityId, next),
     [onHeaderTitle, activityId]
   );
+  const setUnsaved = useCallback(
+    (unsaved: boolean) => onUnsaved(activityId, unsaved),
+    [onUnsaved, activityId]
+  );
   const value = useMemo<ActivityPaneValue>(
     () => ({
       activityId,
@@ -79,6 +86,7 @@ export function ActivityLayer({
       maximized,
       headerSlot: slot,
       setHeaderTitle,
+      setUnsaved,
       toggleMaximize: onToggleMaximize,
       close: onClose,
     }),
@@ -92,6 +100,7 @@ export function ActivityLayer({
       maximized,
       slot,
       setHeaderTitle,
+      setUnsaved,
       onToggleMaximize,
       onClose,
     ]

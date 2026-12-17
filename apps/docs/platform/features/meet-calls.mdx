@@ -1790,8 +1790,8 @@ in `workspaceItemAdapters`. The client shapes live in `workspace-items/types.ts`
 Regression coverage: `adapters.test.ts`, `adapters-docs-enabled.test.ts`,
 `workspace-item-card.test.tsx`, `workspace-item-panel.test.tsx`,
 `workspace-item-repick.test.tsx`, `workspace-item-launcher-availability.test.tsx`,
-`workspace-item-launcher-docs.test.tsx` and `meet-doc-save-indicator.test.tsx`
-in that folder, and `use-meet-tools.test.tsx` for the registry order and the
+`workspace-item-launcher-docs.test.tsx`, `workspace-item-unsaved-close.test.tsx`
+and `meet-doc-save-indicator.test.tsx` in that folder, and `use-meet-tools.test.tsx` for the registry order and the
 co-host tool list.
 
 ## Viewer admission for large classes
@@ -3986,7 +3986,22 @@ media, or tool access.
   tap, with no menu, and its tooltip reads **Close for me** ("Đóng cho tôi");
   its accessible name still names the activity. Hosts and co-hosts get a menu:
   **Close for me** or **Close for everyone**, which acts with no confirmation
-  dialog. While Polls has an open poll, Quiz Arena a question taking answers, or Assessment an open attempt,
+  dialog.
+
+  The one exception is work this person would lose: while their open Sheet or
+  Slide deck holds edits that are not saved, their Doc draft was refused or
+  failed to save, or a live Doc has edits its room has not received because it is
+  offline or unavailable, any of these closes asks once, with **Keep editing**
+  and **Close without saving**. Looking at another tab of a Sheet is not an edit.
+  A Doc draft still waiting to autosave is sent on the way out and asks nothing;
+  typing from the last half second before the close is not part of that draft.
+  The question covers only the edits of the person closing, not those of others
+  when an activity closes for everyone. A question asked while nobody else is in
+  the call goes away when someone joins, because that close can be for everyone.
+  Text typed into other activities and not sent, such as Assessment questions
+  still being written, is not covered: closing drops it without asking.
+
+  While Polls has an open poll, Quiz Arena a question taking answers, or Assessment an open attempt,
   it also offers **Stop and close for everyone**: it closes the poll, reveals
   the question or closes answers, then closes the activity for the room.
   Revealing the final question ends the game; the final wager offers no stop.
@@ -4003,10 +4018,12 @@ media, or tool access.
   settles, and closes with the room as it is when it ends; a notice says so
   when the room declines the close, for example during the close cooldown. A
   stop that settles after the person has left the call closes nothing. With
-  nobody else in the call, the X asks nothing either, even during the
-  cooldown: it stops what runs and closes for everyone at once.
+  nobody else in the call and nothing unsaved, the X asks nothing either, even
+  during the cooldown: it stops what runs and closes for everyone at once.
   Covered by `pane-close-menu.test.tsx`, `pane-chrome-live.test.tsx`,
-  `stage-layout-view.test.tsx`, `apps/web/e2e/meet-activities-ux.fixture.ts`,
+  `stage-layout-view.test.tsx`, `workspace-item-unsaved-close.test.tsx`,
+  `meet-doc-save-indicator.test.tsx`,
+  `apps/web/e2e/meet-activities-ux.fixture.ts`,
   `activity-stop.test.tsx`,
   `close-answers.test.ts`, `use-quiz-arena-stop.test.ts`,
   `room-quiz-arena-epoch.test.ts`, `stage-follow.test.tsx`,

@@ -21,6 +21,8 @@ export interface ActivityPaneValue {
   headerSlot: HTMLElement | null;
   /** Names what is open, such as a board, in the pane's title row. */
   setHeaderTitle?: (title: string | null) => void;
+  /** Tells the pane whether closing this activity would lose edits. */
+  setUnsaved?: (unsaved: boolean) => void;
   toggleMaximize: () => void;
   close: () => void;
 }

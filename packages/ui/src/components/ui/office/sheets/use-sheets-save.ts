@@ -12,6 +12,11 @@ type Phase =
 
 export interface SheetsSaveController {
   readonly state: SheetsSaveState;
+  /**
+   * Sheet contents differ from the last accepted snapshot. The open tab is part
+   * of the snapshot too, but looking at another tab is no edit to lose.
+   */
+  readonly unsaved: boolean;
   /** Absent when no adapter is configured, so no save control is offered. */
   readonly save: ((snapshot: SheetsWorkbook) => Promise<void>) | undefined;
 }
@@ -64,5 +69,7 @@ export function useSheetsSave(
       }
     : undefined;
 
-  return { state, save };
+  const unsaved = workbook.sheets !== baseline.sheets || hasPendingEdit;
+
+  return { state, unsaved, save };
 }

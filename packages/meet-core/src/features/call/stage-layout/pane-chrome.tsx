@@ -43,6 +43,7 @@ export function PaneChrome({
   pane,
   meta,
   headerTitles = {},
+  unsaved = false,
   style,
   focused,
   current,
@@ -74,6 +75,8 @@ export function PaneChrome({
   meta: (id: string) => ActivityMeta;
   /** What an activity has open, shown as its title; see `usePaneHeaderTitle`. */
   headerTitles?: Readonly<Record<string, string | null>>;
+  /** The active activity holds edits of this person's that are not saved. */
+  unsaved?: boolean;
   style: CSSProperties;
   /** Drawn with the focus ring: the focused pane among several. */
   focused: boolean;
@@ -313,6 +316,8 @@ export function PaneChrome({
                 : stopControl.stopAndClose
           }
           stopping={stopControl.stopping}
+          unsaved={unsaved}
+          openTitle={shownTitle(pane.active)}
         />
       </header>
     </section>

@@ -105,6 +105,19 @@ export function usePaneHeaderTitle(title: string) {
   }, [setHeaderTitle, title]);
 }
 
+/**
+ * While `unsaved`, the pane's close control asks before it closes this
+ * activity. Cleared when the editor goes away.
+ */
+export function usePaneUnsaved(unsaved: boolean) {
+  const setUnsaved = useActivityPane()?.setUnsaved;
+  useEffect(() => {
+    if (!setUnsaved || !unsaved) return;
+    setUnsaved(true);
+    return () => setUnsaved(false);
+  }, [setUnsaved, unsaved]);
+}
+
 /** The loading, empty and error body of an activity. Ready renders nothing. */
 export function ActivityStateView({
   state,
@@ -247,8 +260,14 @@ export function PaneWindowActions({
   solo,
   onStopAndClose,
   stopping,
+  unsaved,
+  openTitle,
 }: {
   title: string;
+  /** This person's edits here are not saved: closing asks first. */
+  unsaved?: boolean;
+  /** What the activity has open, named by that question. */
+  openTitle?: string;
   /** Nobody else is in the room, so closing needs no choice. */
   solo?: boolean;
   /** "Stop and close for everyone", while the activity runs something. */
@@ -335,6 +354,8 @@ export function PaneWindowActions({
           onCloseForEveryone={onCloseForEveryone}
           onStopAndClose={onStopAndClose}
           stopping={stopping}
+          unsaved={unsaved}
+          openTitle={openTitle}
         />
       )}
     </div>

@@ -287,11 +287,13 @@ describe('SlidesWorkspace presenter flow and save lifecycle', () => {
             resolveSecondSave = resolve;
           })
       );
+    const onUnsavedChange = vi.fn();
 
     render(
       <SlidesWorkspace
         initialSource="# Initial"
         saveAdapter={{ save }}
+        onUnsavedChange={onUnsavedChange}
         renderSlide={simpleRenderer}
         labels={workspaceLabels}
       />
@@ -300,8 +302,10 @@ describe('SlidesWorkspace presenter flow and save lifecycle', () => {
     const textarea = screen.getByRole('textbox', { name: 'Deck source' });
     const saveButton = screen.getByRole('button', { name: 'Save' });
     expect(saveButton).toBeDisabled();
+    expect(onUnsavedChange).toHaveBeenLastCalledWith(false);
 
     fireEvent.change(textarea, { target: { value: '# Stale edit' } });
+    expect(onUnsavedChange).toHaveBeenLastCalledWith(true);
     expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
     expect(saveButton).toBeEnabled();
 
@@ -326,6 +330,13 @@ describe('SlidesWorkspace presenter flow and save lifecycle', () => {
     await waitFor(() => {
       expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
     });
+    expect(onUnsavedChange).toHaveBeenLastCalledWith(true);
+
+    save.mockResolvedValueOnce();
+    fireEvent.click(saveButton);
+    await waitFor(() =>
+      expect(onUnsavedChange).toHaveBeenLastCalledWith(false)
+    );
   });
 
   it('strips raw HTML and switches link interactivity by slide surface', () => {

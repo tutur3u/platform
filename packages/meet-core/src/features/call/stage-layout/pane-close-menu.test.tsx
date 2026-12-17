@@ -5,6 +5,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
 } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -173,4 +174,65 @@ it('sends one close for everyone when the X is tapped twice', async () => {
   rerender({ solo: true, onCloseForEveryone, title: 'Quiz' });
   fireEvent.click(screen.getByRole('button', { name: 'Close Quiz' }));
   expect(onCloseForEveryone).toHaveBeenCalledTimes(3);
+});
+
+it.each([
+  ['Close for me', 'onClose'],
+  ['Close for everyone', 'onCloseForEveryone'],
+  ['Stop and close for everyone', 'onStopAndClose'],
+] as const)('asks before %s drops unsaved edits', (choice, handler) => {
+  const onStopAndClose = vi.fn();
+  const menu = renderMenu({
+    unsaved: true,
+    openTitle: 'Budget',
+    onStopAndClose,
+  });
+  const called = { ...menu, onStopAndClose }[handler];
+  openMenu();
+  fireEvent.click(screen.getByRole('menuitem', { name: choice }));
+  const dialog = screen.getByRole('alertdialog', {
+    name: 'Close without saving?',
+  });
+  expect(dialog.textContent).toContain('Budget');
+  expect(called).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Close without saving' }));
+  expect(called).toHaveBeenCalledOnce();
+  expect(screen.queryByRole('alertdialog')).toBeNull();
+});
+
+it('asks before someone alone closes unsaved edits', async () => {
+  const onStopAndClose = vi.fn();
+  renderMenu({ solo: true, unsaved: true, onStopAndClose });
+  fireEvent.click(closeButton());
+  expect(onStopAndClose).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+  expect(onStopAndClose).not.toHaveBeenCalled();
+  expect(screen.queryByRole('alertdialog')).toBeNull();
+  await waitFor(() => expect(document.activeElement).toBe(closeButton()));
+});
+
+it('drops the question of someone alone when another person joins', () => {
+  const onStopAndClose = vi.fn();
+  const { rerender } = renderMenu({
+    solo: true,
+    unsaved: true,
+    onStopAndClose,
+  });
+  fireEvent.click(closeButton());
+  expect(screen.getByRole('alertdialog')).toBeTruthy();
+  rerender({ solo: false, unsaved: true, onStopAndClose });
+  expect(screen.queryByRole('alertdialog')).toBeNull();
+  expect(onStopAndClose).not.toHaveBeenCalled();
+});
+
+it('drops the question when the edits are saved while it is open', () => {
+  const { onClose, rerender } = renderMenu({
+    onCloseForEveryone: undefined,
+    unsaved: true,
+  });
+  fireEvent.click(closeButton());
+  expect(screen.getByRole('alertdialog')).toBeTruthy();
+  rerender({ onCloseForEveryone: undefined, unsaved: false });
+  expect(screen.queryByRole('alertdialog')).toBeNull();
+  expect(onClose).not.toHaveBeenCalled();
 });
