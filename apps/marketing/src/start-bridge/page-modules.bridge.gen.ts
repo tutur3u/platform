@@ -77,6 +77,14 @@ export const pageModules = {
       () => import('../app/[locale]/(marketing)/contributors/layout'),
     ],
   },
+  'src/app/[locale]/(marketing)/legal/ai-notice/page.tsx': {
+    page: () => import('../app/[locale]/(marketing)/legal/ai-notice/page'),
+    layouts: [
+      () => import('../app/[locale]/layout'),
+      () => import('../app/[locale]/(marketing)/layout'),
+      () => import('../app/[locale]/(marketing)/legal/ai-notice/layout'),
+    ],
+  },
   'src/app/[locale]/(marketing)/legal/changes/full/page.tsx': {
     page: () => import('../app/[locale]/(marketing)/legal/changes/full/page'),
     layouts: [
@@ -93,12 +101,28 @@ export const pageModules = {
       () => import('../app/[locale]/(marketing)/legal/changes/layout'),
     ],
   },
+  'src/app/[locale]/(marketing)/legal/children/page.tsx': {
+    page: () => import('../app/[locale]/(marketing)/legal/children/page'),
+    layouts: [
+      () => import('../app/[locale]/layout'),
+      () => import('../app/[locale]/(marketing)/layout'),
+      () => import('../app/[locale]/(marketing)/legal/children/layout'),
+    ],
+  },
   'src/app/[locale]/(marketing)/legal/dpa/page.tsx': {
     page: () => import('../app/[locale]/(marketing)/legal/dpa/page'),
     layouts: [
       () => import('../app/[locale]/layout'),
       () => import('../app/[locale]/(marketing)/layout'),
       () => import('../app/[locale]/(marketing)/legal/dpa/layout'),
+    ],
+  },
+  'src/app/[locale]/(marketing)/legal/personal-data-consent/page.tsx': {
+    page: () => import('../app/[locale]/(marketing)/legal/personal-data-consent/page'),
+    layouts: [
+      () => import('../app/[locale]/layout'),
+      () => import('../app/[locale]/(marketing)/layout'),
+      () => import('../app/[locale]/(marketing)/legal/personal-data-consent/layout'),
     ],
   },
   'src/app/[locale]/(marketing)/legal/sla/page.tsx': {

@@ -4699,13 +4699,25 @@
       "description": "Kết nối công việc, lịch, tài liệu và công cụ kinh doanh trong một không gian làm việc mã nguồn mở. Lập kế hoạch và cộng tác với trợ lý AI Mira.",
       "title": "Không gian làm việc tất cả trong một cho đội nhóm"
     },
+    "legal_ai_notice": {
+      "description": "Cách Tuturuuu sử dụng trí tuệ nhân tạo, nhà cung cấp xử lý yêu cầu AI và lựa chọn của bạn.",
+      "title": "Thông báo về sử dụng AI"
+    },
     "legal_changes": {
       "description": "Dự kiến — chưa có hiệu lực",
       "title": "Thay đổi sắp tới"
     },
+    "legal_children_notice": {
+      "description": "Quy định độ tuổi, sự đồng ý của người giám hộ và biện pháp bảo vệ người trẻ trên Tuturuuu.",
+      "title": "Thông báo dành cho trẻ em và cha mẹ, người giám hộ"
+    },
     "legal_dpa": {
       "description": "Đọc phụ lục xử lý dữ liệu Tuturuuu và các trách nhiệm áp dụng khi xử lý dữ liệu cá nhân.",
       "title": "Phụ lục xử lý dữ liệu"
+    },
+    "legal_personal_data_consent": {
+      "description": "Nội dung bạn đồng ý khi tạo tài khoản Tuturuuu theo từng mục đích, và cách rút lại sự đồng ý.",
+      "title": "Văn bản đồng ý xử lý dữ liệu cá nhân"
     },
     "legal_sla": {
       "description": "Xem thỏa thuận mức độ dịch vụ Tuturuuu về tính sẵn sàng, hỗ trợ và các cam kết áp dụng.",

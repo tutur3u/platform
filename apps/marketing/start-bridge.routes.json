@@ -17,6 +17,9 @@
   "ignored": {},
   "runtime": {
     "/legal/dpa": 200,
+    "/legal/personal-data-consent": 200,
+    "/legal/ai-notice": 200,
+    "/legal/children": 200,
     "/about": 200,
     "/pricing": {
       "redirect": "/"

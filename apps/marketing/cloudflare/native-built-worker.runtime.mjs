@@ -89,6 +89,9 @@ const PUBLIC_FILES = [
 // From start-bridge.routes.json `runtime`: a status, or a redirect prefix.
 const EXPECTED = {
   '/legal/dpa': 200,
+  '/legal/personal-data-consent': 200,
+  '/legal/ai-notice': 200,
+  '/legal/children': 200,
   '/about': 200,
   '/pricing': { redirect: '/' },
   '/contact': 200,

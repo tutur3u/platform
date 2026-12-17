@@ -1,4 +1,9 @@
-import { getLegalDocument, type LegalLocale } from '@tuturuuu/legal';
+import {
+  CONSENT_DOCUMENT_PATHS,
+  getConsentDocument,
+  getLegalDocument,
+  type LegalLocale,
+} from '@tuturuuu/legal';
 import { changeCopy } from './change-copy';
 export function LegalHubNav({
   locale,
@@ -31,6 +36,16 @@ export function LegalHubNav({
           </a>
         );
       })}
+      {(['personal-data-consent', 'ai-notice', 'children-notice'] as const).map(
+        (kind) => {
+          const document = getConsentDocument(kind, locale);
+          return (
+            <a key={kind} href={`${prefix}${CONSENT_DOCUMENT_PATHS[kind]}`}>
+              {document.title} {document.highlightedWord}
+            </a>
+          );
+        }
+      )}
       <a href={`${prefix}/legal/changes`} aria-current="page">
         {changeCopy[locale].changes}
         {proposed && <span className="proposed-dot" aria-hidden="true" />}
