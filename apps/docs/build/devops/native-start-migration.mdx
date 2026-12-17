@@ -361,7 +361,10 @@ Where wired, use the 30–60 minute post-deploy watch with automatic rollback.
   coordinator's `database` production lease. Old app code must keep working
   against the new schema, because apps and the migration ship from the same
   main commit in either order. Destructive or edited migrations refuse and need
-  a reviewed manual path with a verified backup.
+  a reviewed manual path with a verified backup. SQL the scanner cannot read,
+  such as a `DO` block, refuses unless the guard's `REVIEWED_EXCEPTIONS` names
+  that file's exact path and blob sha256 after an independent SQL review; any
+  byte change sends the file back through the scanner.
 - Preserve the central-session and actor boundaries. Keep Cloudflare work,
   retries and spend bounded.
 

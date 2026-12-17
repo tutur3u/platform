@@ -6,6 +6,7 @@
 // scanner cannot read and destructive statements refuse, so they go through a
 // reviewed manual path with a verified backup.
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { appendFileSync } from 'node:fs';
 
 export const MIGRATIONS_DIR = 'apps/database/supabase/migrations';
@@ -13,6 +14,24 @@ const MIGRATION_FILE =
   /^apps\/database\/supabase\/migrations\/\d{14}_[a-z0-9_]+\.sql$/;
 const SHA = /^[0-9a-f]{40}$/;
 const REGULAR_FILE_MODE = '100644';
+
+// Added migrations the scanner refuses but an independent SQL review admitted,
+// each as one exact path and the sha256 of its exact git blob bytes. Any other
+// path, and any byte change to a listed file, is scanned as usual.
+export const REVIEWED_EXCEPTIONS = Object.freeze([
+  Object.freeze({
+    // A DO block seeding the shared mailboxes; staging has applied it.
+    path: 'apps/database/supabase/migrations/20261217033100_seed_shared_mailboxes.sql',
+    sha256: '83cda705fccb98abd2d51128d800ff5d1bca015214f4ba61f07fcac7a6e3ebab',
+  }),
+]);
+
+const isReviewedException = (path, bytes) => {
+  const sha256 = createHash('sha256').update(bytes).digest('hex');
+  return REVIEWED_EXCEPTIONS.some(
+    (entry) => entry.path === path && entry.sha256 === sha256
+  );
+};
 
 const IDENT_CHAR = /[A-Za-z0-9_$\u0080-￿]/;
 const DOLLAR_TAG = /\$(?:[A-Za-z_\u0080-￿][A-Za-z0-9_\u0080-￿]*)?\$/y;
@@ -280,10 +299,12 @@ export function findDestructive(source, firstLine = 1, nested = false) {
 }
 
 // entries: [{ status, mode, path }] from `git diff --raw`.
-// readFile(path) returns the target content of an added file.
+// readFile(path) returns the target content of an added file, as a Buffer of
+// its blob bytes or as a string.
 export function classifyPending(entries, readFile) {
   const refusals = [];
   const pending = [];
+  const reviewed = [];
   for (const { status, mode, path } of entries) {
     if (status !== 'A') {
       refusals.push(
@@ -299,16 +320,24 @@ export function classifyPending(entries, readFile) {
       refusals.push(`${path}: not a timestamped migration SQL file`);
       continue;
     }
+    const content = readFile(path);
+    const bytes = Buffer.isBuffer(content)
+      ? content
+      : Buffer.from(content, 'utf8');
+    pending.push(path);
+    if (isReviewedException(path, bytes)) {
+      reviewed.push(path);
+      continue;
+    }
     try {
-      for (const { kind, line } of findDestructive(readFile(path)))
+      for (const { kind, line } of findDestructive(bytes.toString('utf8')))
         refusals.push(`${path}:${line}: ${kind}`);
     } catch (error) {
       if (!(error instanceof SqlScanError)) throw error;
       refusals.push(`${path}: ${error.message}`);
     }
-    pending.push(path);
   }
-  return { pending: pending.sort(), refusals };
+  return { pending: pending.sort(), refusals, reviewed: reviewed.sort() };
 }
 
 // Parses `git diff --raw -z --no-renames`: ":<old> <new> <oldsha> <newsha> <S>\0<path>\0".
@@ -334,11 +363,9 @@ function main() {
   const { BASE_SHA: base, TARGET_SHA: target } = process.env;
   if (!SHA.test(base ?? '') || !SHA.test(target ?? ''))
     throw new Error('BASE_SHA and TARGET_SHA must be full commit SHAs');
-  const git = (args) =>
-    execFileSync('git', args, {
-      encoding: 'utf8',
-      maxBuffer: 64 * 1024 * 1024,
-    });
+  const gitBytes = (args) =>
+    execFileSync('git', args, { maxBuffer: 64 * 1024 * 1024 });
+  const git = (args) => gitBytes(args).toString('utf8');
   git(['merge-base', '--is-ancestor', base, target]);
   const entries = parseRaw(
     git([
@@ -354,12 +381,16 @@ function main() {
       MIGRATIONS_DIR,
     ])
   );
-  const { pending, refusals } = classifyPending(entries, (path) =>
-    git(['show', `${target}:${path}`])
+  // Blob bytes, so a reviewed exception matches the file exactly as committed.
+  const { pending, refusals, reviewed } = classifyPending(entries, (path) =>
+    gitBytes(['cat-file', 'blob', `${target}:${path}`])
   );
   const summary = [
     `Pending production migration SQL ${base.slice(0, 12)}..${target.slice(0, 12)}: ${pending.length}`,
-    ...pending.map((path) => `- ${path}`),
+    ...pending.map(
+      (path) =>
+        `- ${path}${reviewed.includes(path) ? ' (reviewed exception, not scanned)' : ''}`
+    ),
   ];
   console.log(summary.join('\n'));
   if (process.env.GITHUB_STEP_SUMMARY)
