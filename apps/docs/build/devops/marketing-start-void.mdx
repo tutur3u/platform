@@ -176,6 +176,11 @@ The entry counts only while that version is live and before `until`, which can b
 at most 48 hours ahead. Remove it with the next change. If a script must stop
 being served, also purge its `/assets/` address from the edge cache.
 
+**Bad release.** Roll back to the earlier version first, then release the fix. The
+70 minutes then count from the release of the version that is live again. The fix
+needs the build of that version, kept as described above. A quick second release
+without the rollback is refused until the 70 minutes have passed.
+
 A rollback is not covered. The earlier version does not have the files of the
 version it replaces, so a page saved from that version can ask for missing
 scripts for up to 65 minutes. The 70 minutes count from the release that
