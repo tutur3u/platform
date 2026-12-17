@@ -536,9 +536,7 @@
       "createdAt": null,
       "apps": ["web"],
       "appsComplete": false,
-      "sources": [
-        "packages/utils/src/feature-flags/data.ts"
-      ],
+      "sources": ["packages/utils/src/feature-flags/data.ts"],
       "defaults": {
         "development": false,
         "staging": false,
@@ -627,9 +625,7 @@
       "createdAt": "2026-11-29",
       "apps": ["web"],
       "appsComplete": true,
-      "sources": [
-        "packages/utils/src/feature-flags/data.ts"
-      ],
+      "sources": ["packages/utils/src/feature-flags/data.ts"],
       "defaults": {
         "development": false,
         "staging": false,
