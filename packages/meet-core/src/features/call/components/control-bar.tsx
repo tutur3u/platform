@@ -407,6 +407,7 @@ export function ControlBar({
                 shareScreen: presenceOnly ? undefined : shareScreen,
                 chat,
                 hand: deviceControls ? hand : undefined,
+                people: peopleMenu,
                 activities: activitiesMenuTile,
                 reactions: reactionsMenu ?? reactions,
               }}

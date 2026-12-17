@@ -90,6 +90,8 @@ describe('Meet en/vi message parity', () => {
   it('translates Meet messages instead of copying English', () => {
     const allowed = new Set([
       'meet.call.activity_instances.numbered_title',
+      'meet.call.bar.camera',
+      'meet.call.bar.mira',
       'meet.call.device_camera',
       'meet.call.guest_join.verification_disabled_scope_product',
       'meet.call.live_activities.parley.controllers.ai',

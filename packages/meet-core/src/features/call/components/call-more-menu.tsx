@@ -215,11 +215,21 @@ export function CallMoreMenu({
               <div className={below('lg:hidden')}>{phone.activities}</div>
             )}
             {/* The phone layout keeps People and Chat in its header. */}
-            {phone.people && !phoneLayout && (
-              <div className="contents min-[430px]:hidden">{phone.people}</div>
-            )}
-            {!phoneLayout && (
-              <div className="contents sm:hidden">{phone.chat}</div>
+            {phoneLayout ? (
+              // Stage fullscreen hides the phone header that holds them.
+              <div data-slot="call-more-fullscreen-only">
+                {phone.people}
+                {phone.chat}
+              </div>
+            ) : (
+              <>
+                {phone.people && (
+                  <div className="contents min-[430px]:hidden">
+                    {phone.people}
+                  </div>
+                )}
+                <div className="contents sm:hidden">{phone.chat}</div>
+              </>
             )}
             {phone.hand && (
               <div className={below('lg:hidden')}>{phone.hand}</div>

@@ -219,3 +219,17 @@ it('keeps the status and room controls mounted when the layout crosses 768 px', 
   ).toBeTruthy();
   expect(mounts).toEqual({ status: 1, room: 1 });
 });
+
+it('keeps People and Chat reachable from More on phones, for stage fullscreen', () => {
+  viewport(true);
+  show();
+  fireEvent.click(
+    within(controlBar()).getByRole('button', { name: call.more_actions })
+  );
+  const slot = document.querySelector(
+    '[data-slot="call-more-fullscreen-only"]'
+  ) as HTMLElement;
+  // Shown only under html[data-stage-fullscreen] (meet-phone.css).
+  expect(slot).toBeTruthy();
+  expect(within(slot).getAllByRole('button').length).toBeGreaterThanOrEqual(2);
+});

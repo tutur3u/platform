@@ -71,3 +71,12 @@
   padding-right: env(safe-area-inset-right, 0px);
   padding-top: env(safe-area-inset-top, 0px);
 }
+
+/* People and Chat live in the phone header, which stage fullscreen hides. */
+[data-slot="call-more-fullscreen-only"] {
+  display: none;
+}
+
+html[data-stage-fullscreen] [data-slot="call-more-fullscreen-only"] {
+  display: contents;
+}

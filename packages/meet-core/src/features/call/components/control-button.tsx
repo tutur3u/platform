@@ -152,7 +152,7 @@ export function ControlButton({
         opens={opens}
         badge={badge ? <CountBadge count={badge} /> : null}
         busy={busy}
-        active={active || off}
+        active={off ?? active}
         attention={attention}
         locked={locked}
         onActivate={() => {
