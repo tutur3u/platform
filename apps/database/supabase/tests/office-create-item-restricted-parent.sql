@@ -59,7 +59,7 @@ $$;
 
 -- Function contract ----------------------------------------------------------
 select is(
-  (select array[pg_get_userbyid(proowner), prosecdef::text, array_to_string(proconfig, ',')]
+  (select array[pg_get_userbyid(proowner)::text, prosecdef::text, array_to_string(proconfig, ',')]
    from pg_proc
    where oid = 'private.office_create_item(uuid,text,uuid,text,jsonb,integer,text,uuid)'::regprocedure),
   array['postgres', 'false', 'search_path=""'],
