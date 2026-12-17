@@ -10,7 +10,7 @@ vi.mock('@tuturuuu/start-bridge/start/server-entry', () => ({
   createBridgeStartHandler: () => ({ fetch: suppliers.start }),
 }));
 vi.mock('@tanstack/react-start/server-only', () => ({}));
-vi.mock('../proxy', () => ({ proxy: suppliers.proxy }));
+vi.mock('../proxy', () => ({ config: {}, proxy: suppliers.proxy }));
 // These cases cover root-host serving, which the staging and development
 // artifacts (no apex mount) still use. The production subdomain's redirect
 // is covered unmocked in root-cutover.test.ts.

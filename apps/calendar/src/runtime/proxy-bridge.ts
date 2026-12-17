@@ -5,6 +5,7 @@ import {
   dispatchThroughProxy,
   type NextProxy,
 } from '@tuturuuu/start-bridge/proxy-bridge';
+import { createProxyMatcher } from '@tuturuuu/start-bridge/proxy-matcher';
 import {
   bridgeRequest,
   maybeBridgeRequest,
@@ -15,9 +16,14 @@ import {
   type CalendarRequestContext,
   withCalendarRequest,
 } from './request-context';
+import { config as proxyConfig } from '../proxy';
 import { requestInit } from './request-init';
 
-export const proxyMatches = defaultProxyMatches;
+/** The proxy's own `config.matcher`, evaluated like Next. */
+export const proxyMatches = createProxyMatcher(
+  proxyConfig.matcher,
+  defaultProxyMatches
+);
 
 export function dispatchThroughCalendarProxy({
   request,

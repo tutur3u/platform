@@ -471,7 +471,6 @@ export const config = {
      * - robots.txt (SEO)
      * - sitemap.xml (SEO)
      * - site.webmanifest (SEO)
-     * - monitoring (analytics)
      * Excludes files with the following extensions for static assets:
      * - svg
      * - png
@@ -482,9 +481,10 @@ export const config = {
      * - webp
      */
 
-    // Asset extensions skip the proxy only at the root and inside public
-    // asset folders, so protected routes can never bypass it via a suffix.
-    '/((?!(?:_next/static|_next/image|monitoring)(?:/|$)|(?:favicon\\.ico|robots\\.txt|sitemap\\.xml|site\\.webmanifest)$|offline\\.(?:html|css|js)$|serwist/sw\\.js(?:\\.map)?$|(?:media)/.+\\.(?:svg|png|jpg|jpeg|pdf|gif|webp)$|[^/]+\\.(?:svg|png|jpg|jpeg|pdf|gif|webp)$).*)',
+    // Asset extensions skip the proxy only at the root and inside the public
+    // media folders the app ships (runtime/proxy-matcher.test.ts keeps the
+    // list in step with `public/media`).
+    '/((?!(?:_next/static|_next/image)(?:/|$)|(?:favicon\\.ico|robots\\.txt|sitemap\\.xml|site\\.webmanifest)$|offline\\.(?:html|css|js)$|serwist/sw\\.js(?:\\.map)?$|media/(?:(?:background|logos|logos/nova|logos/upskii|marketing/education|official-logos|sounds)/)?[^/]+\\.(?:svg|png|jpg|jpeg|pdf|gif|webp)$|[^/]+\\.(?:svg|png|jpg|jpeg|pdf|gif|webp)$).*)',
   ],
 };
 

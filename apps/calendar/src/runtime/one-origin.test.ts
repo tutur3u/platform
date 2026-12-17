@@ -11,7 +11,7 @@ vi.mock('@tuturuuu/start-bridge/start/server-entry', () => ({
   createBridgeStartHandler: () => ({ fetch: suppliers.start }),
 }));
 vi.mock('@tanstack/react-start/server-only', () => ({}));
-vi.mock('../proxy', () => ({ proxy: suppliers.proxy }));
+vi.mock('../proxy', () => ({ config: {}, proxy: suppliers.proxy }));
 
 import { handleCalendarRequest } from './handler';
 import { LEGACY_SERVICE_WORKER_SOURCE } from './legacy-host';

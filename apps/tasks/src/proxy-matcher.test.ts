@@ -29,7 +29,6 @@ describe('tasks proxy matcher', () => {
       '/offline.html',
       '/serwist/sw.js',
       '/serwist/sw.js.map',
-      '/monitoring',
       '/apple-touch-icon.png',
       '/media/logos/tuturuuu.png',
     ]) {
@@ -45,6 +44,7 @@ describe('tasks proxy matcher', () => {
       '/personal/report.pdf',
       '/api/v1/workspaces/personal/file.png',
       '/_nextfoo',
+      '/monitoring',
       '/monitoring-workspace/tasks',
     ]) {
       expect(matcher.test(pathname), pathname).toBe(true);

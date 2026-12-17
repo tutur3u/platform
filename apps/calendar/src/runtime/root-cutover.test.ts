@@ -13,7 +13,7 @@ vi.mock('@tuturuuu/start-bridge/start/server-entry', () => ({
   createBridgeStartHandler: () => ({ fetch: suppliers.start }),
 }));
 vi.mock('@tanstack/react-start/server-only', () => ({}));
-vi.mock('../proxy', () => ({ proxy: suppliers.proxy }));
+vi.mock('../proxy', () => ({ config: {}, proxy: suppliers.proxy }));
 vi.mock('../app/api/cron/calendar/provider-sync/route', () => ({
   GET: () => new Response('provider-sync'),
 }));

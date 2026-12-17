@@ -1,7 +1,9 @@
 import { createFunctionProxy } from '@tuturuuu/start-bridge/function-proxy';
+import { defaultProxyMatches } from '@tuturuuu/start-bridge/proxy-bridge';
+import { createProxyMatcher } from '@tuturuuu/start-bridge/proxy-matcher';
 import { createBridgeHandler } from '@tuturuuu/start-bridge/start/handler';
 import { createBridgeStartHandler } from '@tuturuuu/start-bridge/start/server-entry';
-import { proxy } from '../proxy';
+import { config as proxyConfig, proxy } from '../proxy';
 import { endpoints } from './api-registry.bridge.gen';
 import { TASKS_CENTRAL_FIRST_API_PATTERNS } from './app-base';
 import { tasksDocumentPolicy } from './document-policy';
@@ -17,6 +19,12 @@ export type { TasksExecutionContext, TasksWorkerEnv } from './worker-request';
 
 const start = createBridgeStartHandler();
 
+/** The proxy's own `config.matcher`, evaluated like Next. */
+export const tasksProxyMatches = createProxyMatcher(
+  proxyConfig.matcher,
+  defaultProxyMatches
+);
+
 export const handleTasksRequest = createTasksRequestHandler((mounts) =>
   createBridgeHandler<TasksWorkerEnv, TasksExecutionContext>({
     mounts,
@@ -28,6 +36,7 @@ export const handleTasksRequest = createTasksRequestHandler((mounts) =>
     start: { fetch: withTasksDocumentUrl(start.fetch) },
     serverFnBase: '/_serverFn',
     proxy,
+    matches: tasksProxyMatches,
     endpoints,
     centralFirst: TASKS_CENTRAL_FIRST_API_PATTERNS,
     functionBase: '/_serverFn',
