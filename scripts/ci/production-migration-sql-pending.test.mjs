@@ -39,9 +39,11 @@ const pendingRefusals = (deletion, made = MADE) => {
 const READS_MORE = 'reads more than its columns and constants';
 const NAMED = 'from a relation another pending migration names';
 const RESHAPED = 'changes how its constants and operators read';
-const STORED = 'stored to run later';
 const ALONE = 'runs after other statements of its file';
-// A DELETE in a routine or prepared statement is stored to run later.
+const BESIDE = 'beside other pending migrations';
+// A DELETE in a routine or prepared statement is stored to run later: one
+// that no pending file runs is read as it is in a file of its own.
+const STORED = null;
 const across = (sql) =>
   /^(?:CREATE FUNCTION|PREPARE)/u.test(sql) && !/\nDELETE/u.test(sql)
     ? STORED
@@ -49,10 +51,16 @@ const across = (sql) =>
 
 const refuses = (sql, what, made = MADE) => {
   const refusals = pendingRefusals(sql, made);
-  assert.ok(
-    refusals.some((line) => line.includes(what)),
-    refusals.join('\n')
-  );
+  if (what === STORED)
+    assert.ok(
+      !refusals.some((line) => line.includes(BESIDE)),
+      refusals.join('\n')
+    );
+  else
+    assert.ok(
+      refusals.some((line) => line.includes(what)),
+      refusals.join('\n')
+    );
 };
 
 for (const sql of [
@@ -226,7 +234,7 @@ for (const sql of [
   'DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM public.e) THEN DELETE FROM public.users WHERE id > 0; END IF; END $$;',
   "CREATE FUNCTION public.tr() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN DELETE FROM public.users WHERE id > 0 AND TG_TABLE_NAME = 'prod_events'; RETURN OLD; END $$;",
 ])
-  test(`a DELETE reading a parameter or variable, or in PL/pgSQL, beside another pending file refuses: ${sql}`, () => {
+  test(`a DELETE reading a parameter or variable, or in PL/pgSQL, beside another pending file refuses unless stored and not run: ${sql}`, () => {
     refuses(
       sql,
       across(sql),
@@ -234,8 +242,8 @@ for (const sql of [
     );
   });
 
-// A DELETE stored to run later runs whenever its caller, whose conditions
-// any pending file may decide, runs it.
+// A DELETE stored to run later that no pending file runs is read as it is
+// in a file of its own.
 for (const sql of [
   'CREATE FUNCTION public.rm() RETURNS void LANGUAGE sql AS $$ DELETE FROM public.users WHERE id = 1 $$;',
   'CREATE FUNCTION public.rm3() RETURNS void LANGUAGE sql BEGIN ATOMIC DELETE FROM public.users WHERE id = 1; END;',
@@ -243,9 +251,43 @@ for (const sql of [
   "SELECT cron.schedule('wipe', '* * * * *', 'DELETE FROM public.users WHERE id > 0') WHERE NOT EXISTS (SELECT 1 FROM public.e);",
   "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM public.e) THEN DECLARE r record := ROW(cron.schedule('wipe', '* * * * *', 'DELETE FROM public.users WHERE id > 0')); BEGIN END; END IF; END $$;",
 ])
-  test(`a DELETE stored to run later beside another pending file refuses: ${sql}`, () => {
-    refuses(sql, STORED);
+  test(`a DELETE stored to run later that no pending file runs admits: ${sql}`, () => {
+    assert.deepEqual(pendingRefusals(sql), []);
   });
+
+// One that a pending file runs is read as a DELETE that runs at once.
+for (const [sql, run] of [
+  [
+    'CREATE FUNCTION public.rm(p int) RETURNS void LANGUAGE sql AS $$ DELETE FROM public.users WHERE id = p $$;',
+    'SELECT public.rm(1);',
+  ],
+  [
+    'CREATE FUNCTION public.rm2() RETURNS void LANGUAGE plpgsql AS $$ BEGIN DELETE FROM public.users WHERE id = 1; END $$;',
+    'SELECT public.rm2();',
+  ],
+  [
+    'PREPARE rm(int) AS DELETE FROM public.users WHERE id = $1;',
+    'EXECUTE rm(1);',
+  ],
+  [
+    'CREATE FUNCTION public.tr() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN DELETE FROM public.users WHERE id > 0 AND OLD IS DISTINCT FROM NEW; RETURN NEW; END $$;',
+    'CREATE TRIGGER t AFTER UPDATE ON public.trig_src FOR EACH ROW EXECUTE FUNCTION public.tr();\nUPDATE public.trig_src SET x = 1;',
+  ],
+])
+  test(`a stored DELETE that another pending file runs refuses: ${sql}`, () => {
+    refuses(sql, BESIDE, `${MADE}\n${run}`);
+  });
+
+test('a trigger DELETE beside a pending write of another table admits', () => {
+  const refusals = pendingRefusals(
+    'CREATE FUNCTION public.tr() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN DELETE FROM public.users WHERE id = OLD.id; RETURN OLD; END $$;\nCREATE TRIGGER t AFTER DELETE ON public.trig_src FOR EACH ROW EXECUTE FUNCTION public.tr();',
+    `${MADE}\nUPDATE public.other_t SET x = 1 WHERE id = 2;`
+  );
+  assert.ok(
+    !refusals.some((line) => line.includes(BESIDE)),
+    refusals.join('\n')
+  );
+});
 
 test('a DELETE from a table not named with its schema beside another pending file refuses', () => {
   refuses(
@@ -490,8 +532,7 @@ for (const sql of [
 
 // Statements stored to run later run after every pending file.
 for (const first of [
-  'PREPARE prune AS DELETE FROM public.users USING public.users AS p WHERE users.id <> p.id AND p.id = -1;',
-  'PREPARE prune AS DELETE FROM public.trig_log WHERE id = 1;',
+  'CREATE FUNCTION public.prune() RETURNS void LANGUAGE sql AS $$ DELETE FROM public.users WHERE id <> ALL (public.from_e()) $$;',
   "SELECT cron.schedule('prune', '* * * * *', $$DELETE FROM public.users WHERE id <> ALL (public.from_e())$$);",
 ])
   test(`a stored DELETE before another pending file refuses: ${first}`, () => {
@@ -531,11 +572,15 @@ test('only earlier files decide a DELETE that runs at once; any decide one in a 
     'DELETE FROM public.users WHERE id IN (SELECT o.user_id FROM public.orders o WHERE o.user_id = users.id)';
   assert.deepEqual(refusals(`${query};`), []);
   assert.deepEqual(refusals(`DO $$ BEGIN ${query}; END $$;`), []);
-  const routine = refusals(
-    `CREATE FUNCTION public.later() RETURNS void LANGUAGE sql AS $$ ${query} $$;`
+  const routine = `CREATE FUNCTION public.later() RETURNS void LANGUAGE sql AS $$ ${query} $$;`;
+  assert.deepEqual(refusals(routine), []);
+  const run = refusals(`${routine}\nSELECT public.later();`);
+  assert.ok(
+    run.some((line) =>
+      /_first\.sql:1: .*beside other pending migrations reads more/u.test(line)
+    ),
+    run.join('\n')
   );
-  assert.equal(routine.length, 1);
-  assert.match(routine[0], /_first\.sql:1: .*stored to run later/u);
 });
 
 // A relation the same file makes is read as the guard reads a constant.

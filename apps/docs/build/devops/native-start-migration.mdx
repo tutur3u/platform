@@ -390,10 +390,10 @@ Where wired, use the 30–60 minute post-deploy watch with automatic rollback.
   a temporary object or otherwise changes how constants and operators read,
   `DELETE` whose statement
   selects a field named like a routine a pending migration makes (`users.f`
-  calls `f(users)`), `DELETE` stored in a routine, prepared statement or
-  `pg_cron` job beside another pending migration file (its caller's
-  conditions decide when it runs), `DELETE` that runs after another pending
-  migration file unless it names its table with the schema, sits in no
+  calls `f(users)`), `DELETE` that runs after another pending
+  migration file (one in a routine or prepared statement counts when a
+  pending file runs it, a trigger routine's only by a write of its table,
+  and is otherwise read as in a file of its own) unless it names its table with the schema, sits in no
   PL/pgSQL `DO` block, has no `WITH` clause and returns only columns, its
   condition compares only its own columns with
   constants (no parameters or variables), its table is not named in that

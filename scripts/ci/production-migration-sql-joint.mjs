@@ -332,9 +332,11 @@ const CASCADING_DELETE =
 // the DELETE shows: rows, sequences, settings, comments, types, collations
 // and large objects it writes, and routines and inheritance it changes. A
 // DELETE stored to run later (in a routine, prepared statement or pg_cron
-// job) runs whenever a caller, whose conditions any pending file may decide,
-// runs it, so it refuses beside any other pending file. A DELETE that runs
-// after another pending file must be plain (see plainDelete), from a table
+// job) that no pending file runs is read as it is in a file of its own: it
+// runs after every pending file has applied, as one a single file stores
+// does. A DELETE that runs after another pending file, or a stored one that
+// a pending file runs (a trigger's only by a write of its table), must be
+// plain (see plainDelete), from a table
 // no other such file names, read no column or field one renames, and run
 // after no file that changes how its constants and operators read (see
 // reshapes in the classifier). It must also be a statement of its own,
@@ -385,16 +387,12 @@ export function jointFindings(inspections, earlier) {
         for (const { kind } of readFindings(item, pending)) add(kind, line);
       const others = inspections.filter((_, j) => j < i || (deferred && j > i));
       if (others.length === 0) continue;
+      if (deferred && !looping.has(item.routine?.toLowerCase())) continue;
       const theirs = (fields) =>
         new Set(others.flatMap((other) => fields.flatMap((f) => other[f])));
       const names = new Set(lower([...theirs(['names'])]));
       const fields = theirs(['fields']);
-      if (deferred)
-        add(
-          'delete-all (DELETE stored to run later beside other pending migrations)',
-          line
-        );
-      else if (!item.plain)
+      if (!item.plain)
         add(
           'delete-all (DELETE beside other pending migrations reads more than its columns and constants)',
           line

@@ -54,9 +54,11 @@ function holds(tree, kinds) {
   return found;
 }
 
+// True when PL/pgSQL expression `expr` reads rows: it holds a subquery, or,
+// as `array_agg(id) FROM users` does, a FROM clause of its own.
 const holdsQuery = (expr) =>
   Boolean(expr) &&
-  holds(treeOf(`SELECT ${expr.PLpgSQL_expr.query}`), ['SubLink']);
+  holds(treeOf(`SELECT ${expr.PLpgSQL_expr.query}`), ['SubLink', 'fromClause']);
 
 // The names that hold a row of loop `node` of kind `kind` in its body: its
 // variable or list of variables (a field's by its record), their aliases

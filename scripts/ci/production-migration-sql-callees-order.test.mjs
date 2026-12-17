@@ -272,8 +272,7 @@ for (const [order, files, unread] of ORDERS)
       return verdict([...before, ...applied], pending);
     };
     test(`a routine ${order}, run by ${route}`, () => {
-      // A DELETE stored beside another pending file refuses in any case.
-      const expected = order === EARLIER ? 'refused' : stopped(route);
+      const expected = stopped(route);
       assert.equal(check(LOOP), expected);
       assert.equal(check(WIPE), expected);
       assert.equal(check(SAFE), unread ? stopped(route) : 'passed');

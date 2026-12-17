@@ -133,6 +133,22 @@ for (const [name, kind, sql] of [
     ),
   ],
   [
+    'an array an expression with a FROM clause computes',
+    DeleteStmt,
+    block(
+      'v int;',
+      `FOREACH v IN ARRAY array_agg(id) FROM public.users LOOP ${DELETE} v; END LOOP;`
+    ),
+  ],
+  [
+    'an upper bound an expression with a FROM clause computes',
+    DeleteStmt,
+    block(
+      'n int;',
+      `FOR i IN 1..max(id) FROM public.users LOOP ${DELETE} i; END LOOP;`
+    ),
+  ],
+  [
     'an upper bound a query computes',
     DeleteStmt,
     block(
