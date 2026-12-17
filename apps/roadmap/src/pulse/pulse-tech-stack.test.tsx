@@ -355,6 +355,88 @@ describe('PulseTechStack', () => {
     expect(html).toContain('Unreachable');
   });
 
+  it('renders mixed Web families with oldest SHA, lagging family names, and never Up to date with main', () => {
+    const checkedAt = new Date(NOW - 5 * 60_000).toISOString();
+    const runtime: StackObservation = {
+      schema: 1,
+      checkedAt,
+      mode: 'probed',
+      source: 'runtime',
+      main: { sha: MAIN_SHA, at: new Date(NOW).toISOString() },
+      apps: [
+        {
+          id: 'web',
+          platform: 'workers',
+          commit: OLD_SHA,
+          commitAt: new Date(NOW - 3 * 3_600_000).toISOString(),
+          builtAt: null,
+          behindBy: 12,
+          endpoint: 'target',
+          gatewayFamily: 'mixed',
+          families: [
+            ...[
+              'api-core',
+              'api-ops',
+              'dashboard',
+              'dashboard-apps',
+              'web-rest',
+            ].map((family) => ({
+              family,
+              commit: MAIN_SHA,
+              commitAt: new Date(NOW).toISOString(),
+              builtAt: null,
+              behindBy: 0,
+            })),
+            {
+              family: 'public-auth',
+              commit: OLD_SHA,
+              commitAt: new Date(NOW - 3 * 3_600_000).toISOString(),
+              builtAt: null,
+              behindBy: 12,
+            },
+          ],
+        },
+      ],
+    };
+    const webApp: AppTechStack = {
+      id: 'web',
+      status: 'candidate',
+      current: {
+        framework: 'next',
+        bundler: 'next',
+        hosting: 'openNext',
+        deployCli: null,
+        url: 'https://tuturuuu.com',
+      },
+      targetUrl: 'https://tuturuuu.com',
+    };
+    const htmlEn = renderToStaticMarkup(
+      <PulseTechStack
+        lang="en"
+        apps={[webApp]}
+        buildStack={null}
+        runtimeStack={runtime}
+        now={NOW}
+      />
+    );
+    const htmlVi = renderToStaticMarkup(
+      <PulseTechStack
+        lang="vi"
+        apps={[webApp]}
+        buildStack={null}
+        runtimeStack={runtime}
+        now={NOW}
+      />
+    );
+    expect(htmlEn).toContain(OLD_SHA.slice(0, 7));
+    expect(htmlEn).toContain('Mixed families');
+    expect(htmlEn).toContain(`Behind: public-auth (${OLD_SHA.slice(0, 7)})`);
+    expect(htmlEn).not.toContain('Up to date with main');
+    expect(htmlVi).toContain('Phiên bản không đồng nhất');
+    expect(htmlVi).toContain(`Chậm hơn: public-auth (${OLD_SHA.slice(0, 7)})`);
+    expect(htmlVi).not.toContain('Đã cập nhật theo main');
+  });
+
   it('keeps EN and VI techStack message keys identical', () => {
     expect(keys(enMessages.techStack)).toEqual(keys(viMessages.techStack));
   });

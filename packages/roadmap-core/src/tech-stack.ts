@@ -29,6 +29,24 @@ export type LiveServingPlatform = 'workers' | 'vercel' | 'unreachable';
 
 export type StackAppEndpoint = 'target' | 'origin' | 'self' | 'none';
 
+export type StackWebFamilyLive = {
+  family: string;
+  commit: string | null;
+  commitAt: string | null;
+  builtAt: string | null;
+  behindBy: number | null;
+};
+
+/** Enabled Web gateway families that must all verify before Web counts as current. */
+export const EXPECTED_WEB_FAMILIES = [
+  'api-core',
+  'api-ops',
+  'public-auth',
+  'dashboard',
+  'dashboard-apps',
+  'web-rest',
+] as const;
+
 export type StackAppLive = {
   id: string;
   platform: LiveServingPlatform;
@@ -45,6 +63,8 @@ export type StackAppLive = {
   targetStatus?: number | null;
   /** Gateway family header (`x-gateway-family`) identifying OpenNext web families. */
   gatewayFamily?: string | null;
+  /** Per-family live commits for multi-family Web gateway rollouts. */
+  families?: StackWebFamilyLive[];
 };
 
 export type StackObservation = {
@@ -157,6 +177,43 @@ export function parseStackObservation(value: unknown): StackObservation {
         /^[a-z0-9-]{1,48}$/.test(entry.gatewayFamily)
           ? entry.gatewayFamily
           : null;
+      let families: StackWebFamilyLive[] | undefined;
+      if (Array.isArray(entry.families)) {
+        const parsedFamilies: StackWebFamilyLive[] = [];
+        const seenFamilies = new Set<string>();
+        for (const rawFam of entry.families.slice(0, 16)) {
+          if (!rawFam || typeof rawFam !== 'object') continue;
+          const fam = rawFam as Partial<StackWebFamilyLive>;
+          if (
+            typeof fam.family !== 'string' ||
+            !/^[a-z0-9-]{1,48}$/.test(fam.family) ||
+            seenFamilies.has(fam.family)
+          )
+            continue;
+          seenFamilies.add(fam.family);
+          const famCommit =
+            typeof fam.commit === 'string' && SHA.test(fam.commit)
+              ? fam.commit
+              : null;
+          const famCommitAt = famCommit ? validIso(fam.commitAt) : null;
+          const famBuiltAt = validIso(fam.builtAt);
+          const famBehindBy =
+            famCommit &&
+            typeof fam.behindBy === 'number' &&
+            Number.isInteger(fam.behindBy) &&
+            fam.behindBy >= 0
+              ? fam.behindBy
+              : null;
+          parsedFamilies.push({
+            family: fam.family,
+            commit: famCommit,
+            commitAt: famCommitAt,
+            builtAt: famBuiltAt,
+            behindBy: famBehindBy,
+          });
+        }
+        if (parsedFamilies.length > 0) families = parsedFamilies;
+      }
       apps.push({
         id: entry.id,
         platform: entry.platform as LiveServingPlatform,
@@ -167,6 +224,7 @@ export function parseStackObservation(value: unknown): StackObservation {
         endpoint,
         ...(targetStatus !== null ? { targetStatus } : {}),
         ...(gatewayFamily !== null ? { gatewayFamily } : {}),
+        ...(families ? { families } : {}),
       });
     }
   }
@@ -237,6 +295,100 @@ export function selectStackObservation(
     : { kind: 'stale', observation: chosen, ageMs };
 }
 
+export type WebFamiliesSummary = {
+  oldest: StackWebFamilyLive | null;
+  newest: StackWebFamilyLive | null;
+  mixed: boolean;
+  lagging: StackWebFamilyLive[];
+};
+
+/**
+ * Order two verified Web family observations oldest-first (negative when `a`
+ * lags further behind `main` than `b`). Any commit differing from `mainSha` is
+ * strictly older than `mainSha`; unknown timestamps sort older than known ones
+ * so an unindexed lagging family is never masked by a newer family.
+ */
+export function compareWebFamilyOldness(
+  a: StackWebFamilyLive,
+  b: StackWebFamilyLive,
+  mainSha: string | null
+): number {
+  if (mainSha) {
+    const aIsMain = a.commit === mainSha;
+    const bIsMain = b.commit === mainSha;
+    if (aIsMain !== bIsMain) return aIsMain ? 1 : -1;
+  }
+  if (a.behindBy !== null && b.behindBy !== null && a.behindBy !== b.behindBy) {
+    return b.behindBy - a.behindBy;
+  }
+  if (a.behindBy !== null && b.behindBy === null && a.behindBy === 0) return 1;
+  if (b.behindBy !== null && a.behindBy === null && b.behindBy === 0) return -1;
+  const aAt = a.commitAt ?? a.builtAt;
+  const bAt = b.commitAt ?? b.builtAt;
+  const aMs = aAt ? Date.parse(aAt) : Number.NaN;
+  const bMs = bAt ? Date.parse(bAt) : Number.NaN;
+  if (Number.isFinite(aMs) && Number.isFinite(bMs) && aMs !== bMs) {
+    return aMs - bMs;
+  }
+  if (!Number.isFinite(aMs) && Number.isFinite(bMs)) return -1;
+  if (Number.isFinite(aMs) && !Number.isFinite(bMs)) return 1;
+  return (a.commit ?? '').localeCompare(b.commit ?? '');
+}
+
+/**
+ * Summarize multi-family Web probe results into the oldest verified family,
+ * newest verified family, whether families are mixed/incomplete, and the list
+ * of lagging or unverified families. When `requiredFamilies` is provided, any
+ * missing expected family is treated as unverified so incomplete family lists
+ * never report as fully current.
+ */
+export function summarizeWebFamilies(
+  families: readonly StackWebFamilyLive[],
+  mainSha: string | null,
+  requiredFamilies?: readonly string[]
+): WebFamiliesSummary {
+  const byName = new Map(families.map((fam) => [fam.family, fam]));
+  const normalized: StackWebFamilyLive[] = requiredFamilies
+    ? [
+        ...requiredFamilies.map(
+          (family) =>
+            byName.get(family) ?? {
+              family,
+              commit: null,
+              commitAt: null,
+              builtAt: null,
+              behindBy: null,
+            }
+        ),
+        ...families.filter((fam) => !requiredFamilies.includes(fam.family)),
+      ]
+    : [...families];
+  const verified = normalized.filter((f) => f.commit !== null);
+  const unverified = normalized.filter((f) => f.commit === null);
+  if (verified.length === 0) {
+    return {
+      oldest: null,
+      newest: null,
+      mixed: false,
+      lagging: unverified,
+    };
+  }
+  const ordered = [...verified].sort((a, b) =>
+    compareWebFamilyOldness(a, b, mainSha)
+  );
+  const oldest = ordered[0] ?? null;
+  const newest = ordered[ordered.length - 1] ?? null;
+  const distinctCommits = new Set(verified.map((f) => f.commit));
+  const mixed = distinctCommits.size > 1 || unverified.length > 0;
+  const lagging = mixed
+    ? normalized.filter(
+        (f) =>
+          f.commit === null || (newest?.commit && f.commit !== newest.commit)
+      )
+    : [];
+  return { oldest, newest, mixed, lagging };
+}
+
 export type StackDisagreementKind =
   | 'config_cutover_live_vercel'
   | 'config_cutover_target_broken'
@@ -256,6 +408,9 @@ export type AppLiveState =
       endpoint: StackAppEndpoint;
       targetStatus: number | null;
       gatewayFamily: string | null;
+      families: StackWebFamilyLive[];
+      laggingFamilies: StackWebFamilyLive[];
+      mixedFamilies: boolean;
     }
   | {
       kind: 'unreachable';
@@ -311,16 +466,53 @@ export function assessAppStack(
     disagreements.push('config_worker_live_vercel');
   }
   const main = state.observation.main;
-  let behindBy = entry.behindBy;
+  const isMultiFamilyWeb =
+    app.id === 'web' || (entry.families?.length ?? 0) > 0;
+  const rawFamilies = entry.families ?? [];
+  const familySummary = isMultiFamilyWeb
+    ? summarizeWebFamilies(
+        rawFamilies,
+        main?.sha ?? null,
+        app.id === 'web' ? EXPECTED_WEB_FAMILIES : undefined
+      )
+    : null;
+  const hasCompleteWebFamilies =
+    !isMultiFamilyWeb ||
+    (familySummary !== null &&
+      familySummary.oldest !== null &&
+      !familySummary.mixed &&
+      familySummary.lagging.length === 0);
+  // For multi-family Web, never fall back to a top-level aggregate commit when
+  // families are present and all unverified, or when expected families are missing.
+  const effectiveCommit = isMultiFamilyWeb
+    ? (familySummary?.oldest?.commit ??
+      (rawFamilies.length === 0 ? entry.commit : null))
+    : entry.commit;
+  const effectiveCommitAt = isMultiFamilyWeb
+    ? (familySummary?.oldest?.commitAt ??
+      (rawFamilies.length === 0 ? entry.commitAt : null))
+    : entry.commitAt;
+  const effectiveBuiltAt = isMultiFamilyWeb
+    ? (familySummary?.oldest?.builtAt ??
+      (rawFamilies.length === 0 ? entry.builtAt : null))
+    : entry.builtAt;
+  const mixedFamilies =
+    (familySummary?.mixed ?? false) ||
+    (isMultiFamilyWeb && !hasCompleteWebFamilies && effectiveCommit !== null);
+  const laggingFamilies = familySummary?.lagging ?? [];
+  let behindBy = isMultiFamilyWeb
+    ? (familySummary?.oldest?.behindBy ??
+      (rawFamilies.length === 0 ? entry.behindBy : null))
+    : entry.behindBy;
   let lagMs: number | null = null;
-  let behindMain = false;
+  let behindMain = mixedFamilies || !hasCompleteWebFamilies;
   let staleOver24h = false;
-  if (entry.commit && main) {
-    if (entry.commit === main.sha) {
-      behindBy = 0;
-      lagMs = 0;
+  if (effectiveCommit && main) {
+    if (effectiveCommit === main.sha) {
+      behindBy = !hasCompleteWebFamilies ? null : 0;
+      lagMs = !hasCompleteWebFamilies ? null : 0;
     } else {
-      const referenceAt = entry.commitAt ?? entry.builtAt;
+      const referenceAt = effectiveCommitAt ?? effectiveBuiltAt;
       const rawLag = referenceAt
         ? Date.parse(main.at) - Date.parse(referenceAt)
         : null;
@@ -331,17 +523,21 @@ export function assessAppStack(
       // If referenceAt is newer than a stale fallback main.at and behindBy is
       // unknown, avoid falsely claiming the app lags main.
       behindMain =
+        !hasCompleteWebFamilies ||
         (behindBy !== null && behindBy > 0) ||
         (rawLag === null ? true : rawLag > 0);
       if (staleOver24h) disagreements.push('commit_lag_over_24h');
     }
+  }
+  if (!hasCompleteWebFamilies && behindBy === 0) {
+    behindBy = null;
   }
   return {
     app,
     live: {
       kind: 'live_verified',
       platform: entry.platform,
-      commit: entry.commit,
+      commit: effectiveCommit,
       behindBy,
       lagMs,
       behindMain,
@@ -349,6 +545,9 @@ export function assessAppStack(
       endpoint: entry.endpoint,
       targetStatus: entry.targetStatus ?? null,
       gatewayFamily: entry.gatewayFamily ?? null,
+      families: rawFamilies,
+      laggingFamilies,
+      mixedFamilies,
     },
     disagreements,
   };

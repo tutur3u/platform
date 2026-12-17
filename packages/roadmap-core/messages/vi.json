@@ -13,6 +13,8 @@
       "config_cutover_unreachable": "Bất đồng: cấu hình đã chuyển đổi, không truy cập được",
       "config_worker_live_vercel": "Bất đồng: cấu hình Worker, thực tế là Vercel"
     },
+    "familiesBehind": "Chậm hơn: {families}",
+    "familyUnverified": "{family} (chưa xác minh)",
     "filterAll": "Tất cả ứng dụng",
     "filterLabel": "Hiển thị",
     "filterMigrating": "Đang chuyển đổi",
@@ -26,6 +28,7 @@
       "workers": "Worker"
     },
     "liveVerified": "Đã xác minh trực tiếp",
+    "mixedFamilies": "Phiên bản không đồng nhất",
     "nextBundler": "Công cụ đóng gói Next.js",
     "notVerified": "Chưa xác minh trực tiếp · Chỉ từ cấu hình",
     "observationStale": "Dữ liệu đã cũ · Chưa xác minh",

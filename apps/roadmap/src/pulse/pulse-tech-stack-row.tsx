@@ -143,6 +143,11 @@ export function PulseTechStackRow({
                 {livePlatformLabel(live, copy)}
                 {live.endpoint === 'origin' ? ` (${copy.subdomainOnly})` : ''}
               </Badge>
+              {live.mixedFamilies && (
+                <Badge variant="warning" size="sm">
+                  {copy.mixedFamilies}
+                </Badge>
+              )}
               {servedByLabel && (
                 <Badge variant="outline" size="sm">
                   {servedByLabel}
@@ -184,9 +189,10 @@ export function PulseTechStackRow({
             ) : (
               <span>{copy.commitUnverified}</span>
             )}
-            {live.commit && !live.behindMain && live.behindBy === 0 && (
-              <span>· {copy.upToDate}</span>
-            )}
+            {live.commit &&
+              !live.behindMain &&
+              !live.mixedFamilies &&
+              live.behindBy === 0 && <span>· {copy.upToDate}</span>}
             {live.behindBy !== null && live.behindBy > 0 && (
               <span>
                 ·{' '}
@@ -200,6 +206,20 @@ export function PulseTechStackRow({
                 ·{' '}
                 {fill(copy.behindDuration, {
                   age: formatDuration(live.lagMs, t, lang),
+                })}
+              </span>
+            )}
+            {live.mixedFamilies && live.laggingFamilies.length > 0 && (
+              <span>
+                ·{' '}
+                {fill(copy.familiesBehind, {
+                  families: live.laggingFamilies
+                    .map((fam) =>
+                      fam.commit
+                        ? `${fam.family} (${fam.commit.slice(0, 7)})`
+                        : fill(copy.familyUnverified, { family: fam.family })
+                    )
+                    .join(', '),
                 })}
               </span>
             )}

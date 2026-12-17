@@ -473,4 +473,207 @@ describe('live stack observation and assessment', () => {
       expect(recentRow.live.staleOver24h).toBe(false);
     }
   });
+
+  it('assesses mixed Web families from the oldest commit, flags >24h lag, and preserves families through parseStackObservation', () => {
+    const webApp: AppTechStack = {
+      id: 'web',
+      status: 'candidate',
+      current: {
+        framework: 'next',
+        bundler: 'next',
+        hosting: 'openNext',
+        deployCli: null,
+        url: 'https://tuturuuu.com',
+      },
+      targetUrl: 'https://tuturuuu.com',
+    };
+    const oldAt = new Date(NOW - STALE_COMMIT_LAG_MS - 60_000).toISOString();
+    const raw = obs({
+      apps: [
+        {
+          id: 'web',
+          platform: 'workers',
+          commit: SHA_MAIN,
+          commitAt: new Date(NOW).toISOString(),
+          builtAt: null,
+          behindBy: 0,
+          endpoint: 'target',
+          gatewayFamily: 'mixed',
+          families: [
+            {
+              family: 'api-core',
+              commit: SHA_MAIN,
+              commitAt: new Date(NOW).toISOString(),
+              builtAt: null,
+              behindBy: 0,
+            },
+            {
+              family: 'public-auth',
+              commit: SHA_OLD,
+              commitAt: oldAt,
+              builtAt: null,
+              behindBy: 18,
+            },
+          ],
+        },
+      ],
+    });
+    const parsed = parseStackObservation(raw);
+    expect(parsed.apps[0]?.families).toHaveLength(2);
+    const state = selectStackObservation(null, parsed, NOW);
+    const row = assessAppStack(webApp, state);
+    expect(row.disagreements).toContain('commit_lag_over_24h');
+    expect(row.live).toMatchObject({
+      kind: 'live_verified',
+      commit: SHA_OLD,
+      behindBy: 18,
+      behindMain: true,
+      staleOver24h: true,
+      mixedFamilies: true,
+    });
+    if (row.live.kind === 'live_verified') {
+      expect(row.live.laggingFamilies.map((f) => f.family)).toEqual([
+        'api-ops',
+        'public-auth',
+        'dashboard',
+        'dashboard-apps',
+        'web-rest',
+      ]);
+    }
+  });
+
+  it('never reports Web as up to date when expected families are missing, all null, or legacy-only', () => {
+    const webApp: AppTechStack = {
+      id: 'web',
+      status: 'candidate',
+      current: {
+        framework: 'next',
+        bundler: 'next',
+        hosting: 'openNext',
+        deployCli: null,
+        url: 'https://tuturuuu.com',
+      },
+      targetUrl: 'https://tuturuuu.com',
+    };
+    const nowIso = new Date(NOW).toISOString();
+
+    // 1. Only 5 of 6 expected families current (public-auth missing).
+    const fiveOnly = assessAppStack(
+      webApp,
+      selectStackObservation(
+        null,
+        obs({
+          apps: [
+            {
+              id: 'web',
+              platform: 'workers',
+              commit: SHA_MAIN,
+              commitAt: nowIso,
+              builtAt: null,
+              behindBy: 0,
+              endpoint: 'target',
+              gatewayFamily: 'api-core',
+              families: [
+                'api-core',
+                'api-ops',
+                'dashboard',
+                'dashboard-apps',
+                'web-rest',
+              ].map((family) => ({
+                family,
+                commit: SHA_MAIN,
+                commitAt: nowIso,
+                builtAt: null,
+                behindBy: 0,
+              })),
+            },
+          ],
+        }),
+        NOW
+      )
+    );
+    expect(fiveOnly.live).toMatchObject({
+      kind: 'live_verified',
+      behindMain: true,
+      behindBy: null,
+      mixedFamilies: true,
+    });
+    if (fiveOnly.live.kind === 'live_verified') {
+      expect(fiveOnly.live.laggingFamilies.map((f) => f.family)).toEqual([
+        'public-auth',
+      ]);
+    }
+
+    // 2. All 6 families unverified (commit: null) must not fall back to entry.commit.
+    const allNull = assessAppStack(
+      webApp,
+      selectStackObservation(
+        null,
+        obs({
+          apps: [
+            {
+              id: 'web',
+              platform: 'workers',
+              commit: SHA_MAIN,
+              commitAt: nowIso,
+              builtAt: null,
+              behindBy: 0,
+              endpoint: 'target',
+              gatewayFamily: 'api-core',
+              families: [
+                'api-core',
+                'api-ops',
+                'public-auth',
+                'dashboard',
+                'dashboard-apps',
+                'web-rest',
+              ].map((family) => ({
+                family,
+                commit: null,
+                commitAt: null,
+                builtAt: null,
+                behindBy: null,
+              })),
+            },
+          ],
+        }),
+        NOW
+      )
+    );
+    expect(allNull.live).toMatchObject({
+      kind: 'live_verified',
+      commit: null,
+      behindMain: true,
+      behindBy: null,
+    });
+
+    // 3. Legacy snapshot with no families array must not claim Web is up to date.
+    const legacy = assessAppStack(
+      webApp,
+      selectStackObservation(
+        null,
+        obs({
+          apps: [
+            {
+              id: 'web',
+              platform: 'workers',
+              commit: SHA_MAIN,
+              commitAt: nowIso,
+              builtAt: null,
+              behindBy: 0,
+              endpoint: 'target',
+              gatewayFamily: 'api-core',
+            },
+          ],
+        }),
+        NOW
+      )
+    );
+    expect(legacy.live).toMatchObject({
+      kind: 'live_verified',
+      behindMain: true,
+      behindBy: null,
+      mixedFamilies: true,
+    });
+  });
 });

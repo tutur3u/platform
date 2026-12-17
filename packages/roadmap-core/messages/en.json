@@ -13,6 +13,8 @@
       "config_cutover_unreachable": "Disagreement: config cut over, live unreachable",
       "config_worker_live_vercel": "Disagreement: config Worker, live Vercel"
     },
+    "familiesBehind": "Behind: {families}",
+    "familyUnverified": "{family} (unverified)",
     "filterAll": "All apps",
     "filterLabel": "Show",
     "filterMigrating": "Migrating",
@@ -26,6 +28,7 @@
       "workers": "Worker"
     },
     "liveVerified": "Live verified",
+    "mixedFamilies": "Mixed families",
     "nextBundler": "Next.js bundler",
     "notVerified": "Not verified yet · Config only",
     "observationStale": "Observation stale · Not verified",

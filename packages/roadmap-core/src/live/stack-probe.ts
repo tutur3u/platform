@@ -13,20 +13,71 @@
  * - Never self-fetches the roadmap Worker from inside the Worker.
  */
 import { SHARED_APP_ORIGIN } from '../../../utils/src/app-mounts.ts';
-import type {
-  AppTechStack,
-  LiveServingPlatform,
-  StackAppLive,
-  StackObservation,
+import {
+  type AppTechStack,
+  EXPECTED_WEB_FAMILIES,
+  type LiveServingPlatform,
+  type StackAppLive,
+  type StackObservation,
+  type StackWebFamilyLive,
+  summarizeWebFamilies,
 } from '../tech-stack.ts';
 import { type ProbeFetch, readBounded } from './host-probe.ts';
 import {
   classifyStackBuildInfo,
+  classifyWebFamilyProbe,
   type SingleProbeClassification,
   validIso,
 } from './stack-probe-classify.ts';
 
-export { classifyStackBuildInfo, type SingleProbeClassification };
+export {
+  classifyStackBuildInfo,
+  classifyWebFamilyProbe,
+  type SingleProbeClassification,
+};
+
+export type WebFamilyProbe = {
+  readonly family: string;
+  readonly url: string;
+  readonly method: 'GET' | 'HEAD';
+};
+
+/**
+ * Fixed allowlist of one low-cost, side-effect-free public route per enabled
+ * Web gateway family so `/roadmap#stack` never reports Web from `api-core` alone.
+ */
+export const WEB_FAMILY_PROBES: readonly WebFamilyProbe[] = [
+  {
+    family: 'api-core',
+    url: `${SHARED_APP_ORIGIN}/api/build-info`,
+    method: 'GET',
+  },
+  {
+    family: 'api-ops',
+    url: `${SHARED_APP_ORIGIN}/api/v1/infrastructure`,
+    method: 'HEAD',
+  },
+  {
+    family: 'public-auth',
+    url: `${SHARED_APP_ORIGIN}/login`,
+    method: 'HEAD',
+  },
+  {
+    family: 'dashboard',
+    url: `${SHARED_APP_ORIGIN}/mira/api/build-info`,
+    method: 'GET',
+  },
+  {
+    family: 'dashboard-apps',
+    url: `${SHARED_APP_ORIGIN}/en/personal/tasks`,
+    method: 'HEAD',
+  },
+  {
+    family: 'web-rest',
+    url: `${SHARED_APP_ORIGIN}/en/cite`,
+    method: 'HEAD',
+  },
+] as const;
 
 /** A Worker's fetch sends no User-Agent, and Web's API answers 400 without one. */
 const STACK_PROBE_USER_AGENT = 'tuturuuu-roadmap/1.0';
@@ -107,20 +158,23 @@ type RawProbeResult = {
 async function fetchRawProbe(
   fetcher: ProbeFetch,
   url: string,
-  timeoutMs: number
+  timeoutMs: number,
+  explicitMethod?: 'GET' | 'HEAD'
 ): Promise<RawProbeResult | null> {
-  const isApexRoot = url === `${SHARED_APP_ORIGIN}/`;
+  const method =
+    explicitMethod ?? (url === `${SHARED_APP_ORIGIN}/` ? 'HEAD' : 'GET');
+  const isHead = method === 'HEAD';
   try {
     const response = await fetcher(url, {
-      method: isApexRoot ? 'HEAD' : 'GET',
+      method,
       redirect: 'manual',
       headers: {
         'user-agent': STACK_PROBE_USER_AGENT,
-        ...(isApexRoot ? {} : { accept: 'application/json' }),
+        ...(isHead ? {} : { accept: 'application/json' }),
       },
       signal: AbortSignal.timeout(timeoutMs),
     });
-    const body = isApexRoot ? '' : await readBounded(response).catch(() => '');
+    const body = isHead ? '' : await readBounded(response).catch(() => '');
     return {
       status: response.status,
       headers: response.headers,
@@ -235,18 +289,53 @@ export async function probeStack(
   const rawCache = new Map<string, Promise<RawProbeResult | null>>();
   let budgetUsed = 0;
 
+  // Enforce the shared concurrency limit per individual HTTP request so
+  // multi-family Web probes never exceed `concurrency` simultaneous fetches.
+  const maxActiveRequests = Math.max(1, concurrency);
+  let activeRequests = 0;
+  const requestWaiters: (() => void)[] = [];
+  const runLimited = async <T>(fn: () => Promise<T>): Promise<T> => {
+    if (activeRequests >= maxActiveRequests) {
+      await new Promise<void>((resolve) => {
+        requestWaiters.push(resolve);
+      });
+    } else {
+      activeRequests += 1;
+    }
+    try {
+      return await fn();
+    } finally {
+      const next = requestWaiters.shift();
+      if (next) next();
+      else activeRequests -= 1;
+    }
+  };
+
+  const fetchRawBounded = async (
+    url: string,
+    explicitMethod?: 'GET' | 'HEAD'
+  ): Promise<{ reached: boolean; raw: RawProbeResult | null }> => {
+    const method =
+      explicitMethod ?? (url === `${SHARED_APP_ORIGIN}/` ? 'HEAD' : 'GET');
+    const cacheKey = `${method}:${url}`;
+    let pending = rawCache.get(cacheKey);
+    if (!pending) {
+      if (budgetUsed >= maxUrls) return { reached: false, raw: null };
+      budgetUsed += 1;
+      pending = runLimited(() =>
+        fetchRawProbe(fetcher, url, timeoutMs, method)
+      );
+      rawCache.set(cacheKey, pending);
+    }
+    return { reached: true, raw: await pending };
+  };
+
   const fetchBounded = async (
     url: string,
     appId: string
   ): Promise<SingleProbeClassification | null> => {
-    let pending = rawCache.get(url);
-    if (!pending) {
-      if (budgetUsed >= maxUrls) return null;
-      budgetUsed += 1;
-      pending = fetchRawProbe(fetcher, url, timeoutMs);
-      rawCache.set(url, pending);
-    }
-    const raw = await pending;
+    const { reached, raw } = await fetchRawBounded(url);
+    if (!reached) return null;
     if (!raw) {
       return {
         platform: 'unreachable',
@@ -285,6 +374,67 @@ export async function probeStack(
             builtAt: validIso(selfBuiltAt),
             behindBy: null,
             endpoint: 'self',
+          };
+          continue;
+        }
+        if (target.id === 'web') {
+          const familyResults = await Promise.all(
+            WEB_FAMILY_PROBES.map(async (probe) => {
+              const { reached, raw } = await fetchRawBounded(
+                probe.url,
+                probe.method
+              );
+              if (!reached || !raw) {
+                return {
+                  family: probe.family,
+                  classification: {
+                    platform: 'unreachable' as const,
+                    commit: null,
+                    builtAt: null,
+                    status: null,
+                    gatewayFamily: null,
+                  },
+                };
+              }
+              return {
+                family: probe.family,
+                classification: classifyWebFamilyProbe(
+                  raw.status,
+                  raw.headers,
+                  raw.body,
+                  probe.family
+                ),
+              };
+            })
+          );
+          const anyWorkers = familyResults.some(
+            (r) => r.classification.platform === 'workers'
+          );
+          const anyVercel = familyResults.some(
+            (r) => r.classification.platform === 'vercel'
+          );
+          const platform: LiveServingPlatform = anyWorkers
+            ? 'workers'
+            : anyVercel
+              ? 'vercel'
+              : 'unreachable';
+          const families: StackWebFamilyLive[] = familyResults.map((r) => ({
+            family: r.family,
+            commit: r.classification.commit,
+            commitAt: null,
+            builtAt: r.classification.builtAt,
+            behindBy: null,
+          }));
+          results[idx] = {
+            id: target.id,
+            platform,
+            commit: null,
+            commitAt: null,
+            builtAt: null,
+            behindBy: null,
+            endpoint: platform === 'unreachable' ? 'none' : 'target',
+            ...(platform === 'workers' ? { gatewayFamily: 'api-core' } : {}),
+            families,
           };
           continue;
         }
@@ -355,12 +505,15 @@ export async function probeStack(
     distances.set(main.sha, { commitAt: main.at, behindBy: 0 });
   }
   if (resolveCommit) {
+    const allShas: string[] = [];
+    for (const item of results) {
+      if (item.commit) allShas.push(item.commit);
+      for (const fam of item.families ?? []) {
+        if (fam.commit) allShas.push(fam.commit);
+      }
+    }
     const unresolved = [
-      ...new Set(
-        results
-          .map((item) => item.commit)
-          .filter((sha): sha is string => Boolean(sha && !distances.has(sha)))
-      ),
+      ...new Set(allShas.filter((sha) => !distances.has(sha))),
     ];
     for (const sha of unresolved) {
       const resolved = await resolveCommit(sha).catch(() => null);
@@ -369,6 +522,35 @@ export async function probeStack(
   }
 
   for (const item of results) {
+    if (item.families && item.families.length > 0) {
+      for (const fam of item.families) {
+        if (!fam.commit) continue;
+        const distance = distances.get(fam.commit);
+        if (distance) {
+          fam.commitAt = distance.commitAt;
+          fam.behindBy = distance.behindBy;
+        }
+      }
+      const summary = summarizeWebFamilies(
+        item.families,
+        main?.sha ?? null,
+        item.id === 'web' ? EXPECTED_WEB_FAMILIES : undefined
+      );
+      item.commit = summary.oldest?.commit ?? null;
+      item.commitAt = summary.oldest?.commitAt ?? null;
+      item.builtAt = summary.oldest?.builtAt ?? null;
+      item.behindBy =
+        summary.mixed &&
+        (summary.oldest?.behindBy === 0 || summary.oldest?.commit === main?.sha)
+          ? null
+          : (summary.oldest?.behindBy ?? null);
+      if (item.platform === 'workers') {
+        item.gatewayFamily = summary.mixed
+          ? 'mixed'
+          : (summary.oldest?.family ?? 'api-core');
+      }
+      continue;
+    }
     if (!item.commit) continue;
     const distance = distances.get(item.commit);
     if (distance) {

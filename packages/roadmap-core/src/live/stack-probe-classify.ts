@@ -215,3 +215,79 @@ export function classifyStackBuildInfo(
   }
   return unreachable(status);
 }
+
+/**
+ * Classify one Web gateway family probe response (`x-gateway-family` +
+ * `x-tuturuuu-build`, plus optional `/api/build-info` JSON body). Fails closed
+ * when the gateway family header disagrees with `expectedFamily` or when
+ * header and body commits conflict.
+ */
+export function classifyWebFamilyProbe(
+  status: number,
+  headers: Headers,
+  body: string,
+  expectedFamily: string
+): SingleProbeClassification {
+  const hasVercel = Boolean(headers.get('x-vercel-id')?.trim());
+  if (hasVercel) {
+    return {
+      platform: 'vercel',
+      commit: null,
+      builtAt: null,
+      status,
+      gatewayFamily: null,
+    };
+  }
+  const isCloudflare =
+    (headers.get('server') ?? '').trim().toLowerCase() === 'cloudflare';
+  const rawFamily = headers.get('x-gateway-family')?.trim() ?? '';
+  if (
+    !isCloudflare ||
+    !GATEWAY_FAMILY.test(rawFamily) ||
+    rawFamily !== expectedFamily ||
+    status < 200 ||
+    status >= 500
+  ) {
+    return unreachable(status);
+  }
+  const rawHeaderCommit = headers.get('x-tuturuuu-build')?.trim() ?? '';
+  const headerCommit = SHA.test(rawHeaderCommit) ? rawHeaderCommit : null;
+
+  const isJson = (headers.get('content-type') ?? '')
+    .toLowerCase()
+    .includes('json');
+  let jsonCommit: string | null = null;
+  let builtAt: string | null = null;
+  if (status === 200 && isJson && body.length > 0) {
+    try {
+      const parsed = JSON.parse(body) as Record<string, unknown> | null;
+      if (parsed && typeof parsed === 'object') {
+        const appName =
+          typeof parsed.appName === 'string' ? parsed.appName.trim() : '';
+        if (appName && !matchesExpectedApp(appName, 'web')) {
+          return unreachable(status);
+        }
+        const rawCommit = parsed.commitHash ?? parsed.commit;
+        if (typeof rawCommit === 'string' && SHA.test(rawCommit)) {
+          jsonCommit = rawCommit;
+        }
+        builtAt = validIso(parsed.builtAt);
+      }
+    } catch {
+      jsonCommit = null;
+      builtAt = null;
+    }
+  }
+
+  const commit =
+    headerCommit && jsonCommit && headerCommit !== jsonCommit
+      ? null
+      : (headerCommit ?? jsonCommit);
+  return {
+    platform: 'workers',
+    commit,
+    builtAt,
+    status,
+    gatewayFamily: expectedFamily,
+  };
+}

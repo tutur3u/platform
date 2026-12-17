@@ -7,6 +7,7 @@ import {
   resetStackCanaryMemo,
   STACK_CANARY_URL,
   stackCanaryResponse,
+  WEB_FAMILY_PROBES,
 } from './stack-probe.ts';
 
 const NOW = Date.parse('2026-12-16T07:00:00.000Z');
@@ -256,6 +257,9 @@ describe('stack prober classification and cost fence', () => {
   });
 
   it("reads Web's commit, which Web's API gives only to a named client", async () => {
+    const familyByUrl = new Map(
+      WEB_FAMILY_PROBES.map((p) => [p.url, p.family])
+    );
     const result = await probeStack(
       [
         {
@@ -272,23 +276,38 @@ describe('stack prober classification and cost fence', () => {
         },
       ],
       {
-        fetcher: (async (_url: string, init?: RequestInit) =>
-          new Headers(init?.headers).get('user-agent')
-            ? new Response(
-                JSON.stringify({ appName: 'web', commitHash: SHA_LIVE }),
-                {
-                  status: 200,
-                  headers: {
-                    ...json,
-                    server: 'cloudflare',
-                    'x-gateway-family': 'api-core',
-                  },
-                }
-              )
-            : new Response(JSON.stringify({ error: 'Bad Request' }), {
-                status: 400,
-                headers: { ...json, server: 'cloudflare' },
-              })) as typeof fetch,
+        fetcher: (async (url: string, init?: RequestInit) => {
+          const family = familyByUrl.get(url) ?? 'api-core';
+          if (!new Headers(init?.headers).get('user-agent')) {
+            return new Response(JSON.stringify({ error: 'Bad Request' }), {
+              status: 400,
+              headers: { ...json, server: 'cloudflare' },
+            });
+          }
+          if (url.endsWith('/api/build-info')) {
+            return new Response(
+              JSON.stringify({ appName: 'web', commitHash: SHA_LIVE }),
+              {
+                status: 200,
+                headers: {
+                  ...json,
+                  server: 'cloudflare',
+                  'x-gateway-family': family,
+                  'x-tuturuuu-build': SHA_LIVE,
+                },
+              }
+            );
+          }
+          return new Response(null, {
+            status:
+              family === 'api-ops' ? 404 : family === 'public-auth' ? 200 : 307,
+            headers: {
+              server: 'cloudflare',
+              'x-gateway-family': family,
+              'x-tuturuuu-build': SHA_LIVE,
+            },
+          });
+        }) as typeof fetch,
         now: NOW,
         source: 'runtime',
         main: null,
@@ -302,6 +321,8 @@ describe('stack prober classification and cost fence', () => {
         endpoint: 'target',
       },
     ]);
+    expect(result.apps[0]?.gatewayFamily).not.toBe('mixed');
+    expect(result.apps[0]?.families).toHaveLength(6);
   });
 
   it('enforces one request per URL, hard URL cap, manual redirects, no retries, and no self-fetch', async () => {
