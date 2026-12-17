@@ -84,6 +84,8 @@ export function readPlpgsql(c, routineText, source, line, depth) {
   });
 }
 
+const OPENS = new Set(['PLpgSQL_stmt_open', 'PLpgSQL_stmt_forc']);
+
 // `routine` holds the body's first line (`base`), its nesting `depth`, the
 // routine's datums and the targets of its aliases. `loop` holds the names
 // that carry a row of the query loops around `node` (see loopNames).
@@ -97,7 +99,9 @@ function plWalk(c, node, line, routine, loop = new Set(), kind = '') {
   const here = typeof node.lineno === 'number' ? base + node.lineno - 1 : line;
   const read = (expr, dynamic, params) => {
     const sql = plExpr(c, expr, here, depth, dynamic);
-    if (sql === undefined) return;
+    if (sql !== undefined) change(sql, params);
+  };
+  const change = (sql, params) => {
     for (const found of loopChanges(sql, loop, c.variables, params))
       c.loops.push({
         kind: found,
@@ -106,6 +110,12 @@ function plWalk(c, node, line, routine, loop = new Set(), kind = '') {
         routine: c.routine,
       });
   };
+  // A cursor's query reads the loop's row where it opens, not where the
+  // declaration, which the walk classifies, stands.
+  if (OPENS.has(kind)) {
+    const query = datums[node.curvar]?.PLpgSQL_var?.cursor_explicit_expr;
+    if (query) change(query.PLpgSQL_expr.query);
+  }
   for (const [key, value] of Object.entries(node)) {
     if (key === 'PLpgSQL_expr') read(value, false);
     else if (key === DYNAMIC_SQL[kind] && value?.PLpgSQL_expr)

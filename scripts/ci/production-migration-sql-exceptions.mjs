@@ -11,8 +11,9 @@
 // adds extends a DELETE, and a new definition replaces a routine. So a change
 // to any of them voids the entry, also a new one, and the file needs another
 // review. An entry is added in the same pull request as the migration, and may
-// go once production has applied it. It does not admit a file that runs a
-// routine this one defines. A file the guard cannot read, or one edited,
+// go once production has applied it. It does not admit a later file that
+// calls a routine this one defines, but one that fires a rule, default, view
+// or prepared statement of this file has no refusal of its own. A file the guard cannot read, or one edited,
 // deleted or renamed, has no exception.
 export const REVIEWED_EXCEPTIONS = Object.freeze([]);
 

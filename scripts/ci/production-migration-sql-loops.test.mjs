@@ -220,6 +220,22 @@ for (const [name, kind, sql] of [
     assert.deepEqual(kinds(sql), [kind]);
   });
 
+for (const run of ['OPEN c; CLOSE c;', 'FOR y IN c LOOP NULL; END LOOP;'])
+  test(`a cursor declared in a loop refuses when it runs: ${run}`, () => {
+    const cursor = (query) =>
+      block(
+        'r record;',
+        `FOR r IN ${ROWS} LOOP DECLARE c CURSOR FOR ${query}; BEGIN ${run} END; END LOOP;`
+      );
+    assert.deepEqual(kinds(cursor(`${DELETE} r.id RETURNING id`)), [
+      DeleteStmt,
+    ]);
+    assert.deepEqual(
+      kinds(cursor('SELECT id FROM public.users WHERE id = r.id')),
+      []
+    );
+  });
+
 test('the finding is on the line of the statement, for each kind', () => {
   assert.deepEqual(
     classifyMigrationSql(

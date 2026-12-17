@@ -151,6 +151,10 @@ for (const [name, sql] of [
     "DO $o$ DECLARE b text; BEGIN SELECT prosrc INTO b FROM pg_proc WHERE proname = 'f'; EXECUTE b; END $o$;",
   ],
   [
+    'a name right after another string',
+    "DO $o$ DECLARE b text; BEGIN SELECT prosrc INTO b FROM pg_proc WHERE prosrc LIKE '%1%' AND 'f' = proname; EXECUTE b; END $o$;",
+  ],
+  [
     'a CREATE with the name filled in',
     fill('CREATE FUNCTION %s() RETURNS void', "'public.f'"),
   ],

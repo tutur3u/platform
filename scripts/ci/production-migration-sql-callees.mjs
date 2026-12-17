@@ -45,7 +45,7 @@ const REBUILDS = /\b(?:pg_get_functiondef|prosrc)\b/iu;
 const RUNS_TEXT = /\bexecute\b(?!\s+(?:on|function|procedure)\b)/iu;
 const FILLED_IN = /[%'|$]/u;
 const NAMED = new RegExp(
-  String.raw`(?:'|\$\w*\$)\s*(?:${NAME}\.)?("[^"]+"|[\p{L}_][\p{L}\p{N}_]*)\s*(?:\([^()']*\)?\s*)?['$]`,
+  String.raw`(?:'|\$\w*\$)\s*(?:${NAME}\.)?("[^"]+"|[\p{L}_][\p{L}\p{N}_]*)\s*(?:\([^()']*\)?\s*)?(?=['$])`,
   'gu'
 );
 

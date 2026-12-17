@@ -220,8 +220,10 @@ Record both results in the cutover report after promotion.
   while they write another (a write of a view, a partition or a referenced
   table may fire it), or by a trigger already in place when a pending
   migration defines the trigger routine. A routine that is only stored passes,
-  until a later migration runs it. The guard refuses a `ROLLBACK`, which
-  undoes what it reads as done.
+  until a later migration runs it. The guard refuses a `ROLLBACK`
+  statement, which undoes what it reads as done, but not one in a PL/pgSQL
+  body. It also does not say when a trigger already in place reaches a routine
+  the pending files redefine through another routine.
 
   Each refusal names the file and line, the routine, the migration that
   defines it and the reason, and the log prints the exception entry each
