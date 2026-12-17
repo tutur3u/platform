@@ -49,11 +49,17 @@ export function resolveWorldsConsolidationOrigin(): string | null {
   );
 }
 
+/**
+ * Base of every Worlds URL. Production always uses the shared origin:
+ * `worlds.tuturuuu.com` is reserved for published worlds and serves no app.
+ * The paths answer only once Worlds is mounted there, so callers check the
+ * mount before they offer a link.
+ */
 export function getWorldsAppOrigin(): string {
   return (
     resolveWorldsConsolidationOrigin() ??
     (process.env.NODE_ENV === 'production'
-      ? 'https://worlds.tuturuuu.com'
+      ? apexWorldsBase
       : joinAppUrl(
           getLocalInternalAppUrl('platform', 'http://localhost:7803'),
           worldsBasePath

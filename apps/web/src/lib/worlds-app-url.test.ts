@@ -45,7 +45,7 @@ describe('worlds-app-url', () => {
 
   it('keeps consolidation closed when only general Worlds fallbacks are available', () => {
     expect(resolveWorldsConsolidationOrigin()).toBeNull();
-    expect(getWorldsAppOrigin()).toBe('https://worlds.tuturuuu.com');
+    expect(getWorldsAppOrigin()).toBe('https://tuturuuu.com/worlds');
 
     vi.stubEnv('NODE_ENV', 'development');
     expect(resolveWorldsConsolidationOrigin()).toBeNull();

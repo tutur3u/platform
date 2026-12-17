@@ -25,9 +25,10 @@ function translator(namespace: string) {
     );
 }
 
+const page = vi.hoisted(() => ({ locale: 'en' }));
 vi.mock('next-intl', () => ({ useTranslations: translator }));
 vi.mock('next-intl/server', () => ({
-  getLocale: async () => 'en',
+  getLocale: async () => page.locale,
   getTranslations: async (namespace: string) => translator(namespace),
 }));
 
@@ -42,7 +43,10 @@ function useProductionMounts(mounts: string) {
   vi.stubEnv('NEXT_PUBLIC_WORLDS_APP_URL', '');
 }
 
-beforeEach(() => useProductionMounts(''));
+beforeEach(() => {
+  page.locale = 'en';
+  useProductionMounts('');
+});
 afterEach(() => vi.unstubAllEnvs());
 
 describe('Worlds marketing page', () => {
@@ -61,22 +65,26 @@ describe('Worlds marketing page', () => {
     expect(html).toContain(lookup('worlds_marketing.studio.boundary'));
   });
 
-  it('links only the hall viewer root while Worlds is not mounted', async () => {
+  it('offers no link while Worlds is not mounted', async () => {
     const html = await renderPage();
-    expect(html).toContain('href="https://worlds.tuturuuu.com/?lang=en"');
-    expect(html).not.toMatch(/href="[^"]*\/(mind|labs|studio)[?"]/u);
+    expect(html).not.toContain('href=');
+    expect(html).not.toContain(lookup('worlds_marketing.explore.open'));
   });
 
-  it('links every section on the shared origin once Worlds is mounted', async () => {
-    useProductionMounts('worlds');
-    const html = await renderPage();
-    for (const path of ['explore', 'mind', 'labs', 'studio']) {
-      expect(html).toContain(
-        `href="https://tuturuuu.com/worlds/${path}?lang=en"`
-      );
+  it.each(['en', 'vi'])(
+    'links every %s section on the shared origin once Worlds is mounted',
+    async (locale) => {
+      page.locale = locale;
+      useProductionMounts('worlds');
+      const html = await renderPage();
+      for (const path of ['explore', 'mind', 'labs', 'studio']) {
+        expect(html).toContain(
+          `href="https://tuturuuu.com/worlds/${path}?lang=${locale}"`
+        );
+      }
+      expect(html).not.toContain('worlds.tuturuuu.com/?');
     }
-    expect(html).not.toContain('worlds.tuturuuu.com/?');
-  });
+  );
 });
 
 describe('Worlds hall schematic', () => {

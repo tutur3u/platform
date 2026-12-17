@@ -6,7 +6,7 @@ import {
 } from '@/lib/worlds-app-url';
 
 export type WorldsPillarLinks = {
-  explore: string;
+  explore: string | null;
   mind: string | null;
   labs: string | null;
   studio: string | null;
@@ -19,21 +19,12 @@ function withLanguage(url: string, locale: string): string {
 }
 
 /**
- * Entry links for each Worlds section.
- *
- * Until Worlds mounts at `tuturuuu.com/worlds`, its subdomain serves only the
- * hall viewer at its root, so Explore links there and the other sections have
- * no link to offer.
+ * Entry links for each Worlds section. No host serves the app until Worlds
+ * mounts at `tuturuuu.com/worlds`, so every section goes without a link.
  */
 export function getWorldsPillarLinks(locale: string): WorldsPillarLinks {
-  if (!isAppMounted('worlds')) {
-    return {
-      explore: withLanguage(getWorldsAppOrigin(), locale),
-      mind: null,
-      labs: null,
-      studio: null,
-    };
-  }
+  if (!isAppMounted('worlds'))
+    return { explore: null, mind: null, labs: null, studio: null };
 
   const origin = getWorldsAppOrigin();
   return {

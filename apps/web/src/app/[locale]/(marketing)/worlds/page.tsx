@@ -28,12 +28,14 @@ export default async function WorldsPage() {
         <p className="mt-3 max-w-xl text-pretty text-muted-foreground">
           {t('description')}
         </p>
-        <Button asChild size="lg" className="mt-6">
-          <a href={links.explore}>
-            {t('explore.open')}
-            <ArrowUpRight aria-hidden="true" />
-          </a>
-        </Button>
+        {links.explore ? (
+          <Button asChild size="lg" className="mt-6">
+            <a href={links.explore}>
+              {t('explore.open')}
+              <ArrowUpRight aria-hidden="true" />
+            </a>
+          </Button>
+        ) : null}
         <WorldsCapabilityGrid links={links} />
       </div>
     </main>
