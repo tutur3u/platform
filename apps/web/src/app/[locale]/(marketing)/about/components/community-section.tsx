@@ -6,7 +6,6 @@ import {
   Settings,
   Shield,
   TrendingUp,
-  Trophy,
 } from '@tuturuuu/icons/lucide-static';
 import { cn } from '@tuturuuu/utils/format';
 import type { ComponentType } from 'react';
@@ -20,10 +19,7 @@ const stats: Array<{
   key: string;
   icon: ComponentType<{ className?: string }>;
   text: string;
-}> = [
-  { key: 'contributions', icon: GitBranch, text: 'text-dynamic-green' },
-  { key: 'milestones', icon: Trophy, text: 'text-dynamic-yellow' },
-];
+}> = [{ key: 'contributions', icon: GitBranch, text: 'text-dynamic-green' }];
 
 const values: Array<{
   key: string;
@@ -48,10 +44,7 @@ export function CommunitySection() {
       index="08"
       title={`${t('community.title.part1')} ${t('community.title.highlight')}`}
     >
-      <RevealGroup
-        className="grid grid-cols-1 divide-y divide-foreground/[0.08] border-foreground/[0.08] border-y md:grid-cols-2 md:divide-x md:divide-y-0"
-        stagger={0.08}
-      >
+      <RevealGroup className="border-foreground/[0.08] border-y" stagger={0.08}>
         {stats.map((stat) => (
           <RevealItem key={stat.key}>
             <div className="group h-full px-6 py-8 transition-colors duration-500 hover:bg-foreground/[0.02]">

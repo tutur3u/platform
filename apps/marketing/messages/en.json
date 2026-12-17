@@ -34,11 +34,6 @@
           "title": "Vietnam-Rooted"
         }
       },
-      "milestones": {
-        "description": "Features and integrations shipped",
-        "title": "Innovation Milestones",
-        "value": "50+"
-      },
       "title": {
         "highlight": "Global Community",
         "part1": "Building a"
@@ -219,17 +214,14 @@
       "badge": "The Great Betrayal of Modern Work",
       "cognitive": {
         "description": "Context-switching slashes productive output and fuels burnout",
-        "stat": "40% reduction",
         "title": "Cognitive Cost"
       },
       "financial": {
-        "description": "Lost to \"work about work\"—a trillion-dollar drag on global productivity",
-        "stat": "21 hours/week",
+        "description": "Time lost to \"work about work\"",
         "title": "Financial Cost"
       },
       "innovation": {
         "description": "The next breakthrough suffocated by inboxes, meetings, and spreadsheets",
-        "stat": "Immeasurable",
         "title": "Innovation Cost"
       },
       "title": {
@@ -4245,20 +4237,6 @@
         }
       },
       "eyebrow": "The problem",
-      "stats": {
-        "apps": {
-          "label": "apps used daily",
-          "value": "12+"
-        },
-        "context": {
-          "label": "context lost",
-          "value": "47%"
-        },
-        "hours": {
-          "label": "wasted per day",
-          "value": "3 hrs"
-        }
-      },
       "subtitle": "Every tool wants to be your home base, and none of them talk to each other. So you become the integration layer: copying between apps, re-explaining the same context, checking four places to answer one question.",
       "symptoms": {
         "duplicated": {

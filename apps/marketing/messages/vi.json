@@ -34,11 +34,6 @@
           "title": "Gốc Rễ Việt Nam"
         }
       },
-      "milestones": {
-        "description": "Tính năng và tích hợp đã ra mắt",
-        "title": "Cột Mốc Đổi Mới",
-        "value": "50+"
-      },
       "title": {
         "highlight": "Toàn Cầu",
         "part1": "Xây Dựng Cộng Đồng"
@@ -219,17 +214,14 @@
       "badge": "Sự Phản Bội Lớn Của Công Việc Hiện Đại",
       "cognitive": {
         "description": "Chuyển đổi ngữ cảnh làm giảm năng suất và gây kiệt sức",
-        "stat": "Giảm 40%",
         "title": "Chi Phí Nhận Thức"
       },
       "financial": {
-        "description": "Lãng phí vào \"công việc quản lý công việc\"—gánh nặng hàng nghìn tỷ đô la cho năng suất toàn cầu",
-        "stat": "21 giờ/tuần",
+        "description": "Thời gian lãng phí vào \"công việc quản lý công việc\"",
         "title": "Chi Phí Tài Chính"
       },
       "innovation": {
         "description": "Những đột phá tiếp theo bị ngộp thở bởi hộp thư, cuộc họp và bảng tính",
-        "stat": "Không Thể Đo Lường",
         "title": "Chi Phí Đổi Mới"
       },
       "title": {
@@ -4245,20 +4237,6 @@
         }
       },
       "eyebrow": "Vấn đề",
-      "stats": {
-        "apps": {
-          "label": "app mỗi ngày",
-          "value": "12+"
-        },
-        "context": {
-          "label": "mất ngữ cảnh",
-          "value": "47%"
-        },
-        "hours": {
-          "label": "lãng phí mỗi ngày",
-          "value": "3 giờ"
-        }
-      },
       "subtitle": "Mỗi công cụ đều muốn làm trung tâm, và chẳng công cụ nào nói chuyện với nhau. Thế là bạn thành lớp tích hợp: sao chép giữa các app, giải thích lại cùng một ngữ cảnh, mở bốn nơi để trả lời một câu hỏi.",
       "symptoms": {
         "duplicated": {

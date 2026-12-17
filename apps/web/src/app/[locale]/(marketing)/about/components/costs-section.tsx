@@ -1,7 +1,6 @@
 import { Brain, FileText, Lightbulb } from '@tuturuuu/icons/lucide-static';
 import { cn } from '@tuturuuu/utils/format';
 import type { ComponentType } from 'react';
-import { CountUp } from '@/components/landing/shared/count-up';
 import { RevealGroup, RevealItem } from '@/components/landing/shared/reveal';
 import { SectionShell } from '@/components/landing/shared/section-shell';
 import { useAboutTranslations } from './use-about-translations';
@@ -33,7 +32,7 @@ const costs: Array<{
   },
 ];
 
-/** What the current way of working costs, in the three units it is paid in. */
+/** What the current way of working costs. */
 export function CostsSection() {
   const t = useAboutTranslations();
 
@@ -64,15 +63,7 @@ export function CostsSection() {
                   cost.text
                 )}
               />
-              <div
-                className={cn(
-                  'mt-6 font-display font-semibold text-3xl tabular-nums tracking-[-0.03em]',
-                  cost.text
-                )}
-              >
-                <CountUp value={t(`problem.${cost.key}.stat`)} />
-              </div>
-              <h3 className="mt-3 font-display font-semibold text-base tracking-[-0.01em]">
+              <h3 className="mt-6 font-display font-semibold text-base tracking-[-0.01em]">
                 {t(`problem.${cost.key}.title`)}
               </h3>
               <p className="mt-1.5 text-foreground/45 text-sm leading-relaxed">

@@ -29,7 +29,6 @@ export { PricingToggle } from './pricing/pricing-toggle';
 // Problem Section
 export { DayStrip } from './problem/day-strip';
 export { ProblemSection } from './problem/problem-section';
-export { type Stat, StatRail } from './problem/stat-rail';
 export {
   DuplicateFigure,
   GlueFigure,
