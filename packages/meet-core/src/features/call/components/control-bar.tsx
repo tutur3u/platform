@@ -31,6 +31,7 @@ import {
   MovableMount,
   useMovableNode,
   usePhoneCallHeader,
+  useTightPhoneBar,
 } from './call-phone-header';
 import { ControlButton, CountBadge, controlPillClass } from './control-button';
 import { usePhoneBarRoom } from './use-phone-bar-room';
@@ -258,6 +259,7 @@ export function ControlBar({
   );
   const activitiesRequest = useActivitiesRequest();
   const phoneHeader = usePhoneCallHeader();
+  const tightPhoneRow = useTightPhoneBar();
   // When large text, zoom or the side safe areas leave the phone row no room
   // for all five, Camera moves into More, then Audio.
   const phoneRow = useRef<HTMLDivElement>(null);
@@ -409,10 +411,16 @@ export function ControlBar({
           className="border-t bg-background/95 backdrop-blur"
           data-slot="call-control-frame"
         >
+          {/* Below 20 root ems the padding, gaps and Leave's margin halve,
+              so Mic, More and Leave still fit with large text on a 320 px
+              screen. At normal text size that only happens under 320 px. */}
           <div
             role="group"
             aria-label={t('control_bar')}
-            className="flex flex-nowrap items-center justify-between gap-2 px-3 py-2"
+            className={cn(
+              'flex flex-nowrap items-center justify-between py-2',
+              tightPhoneRow ? 'gap-1 px-1.5' : 'gap-2 px-3'
+            )}
             data-slot="call-control-bar"
             data-layout="phone"
             ref={phoneRow}
@@ -443,9 +451,7 @@ export function ControlBar({
               </div>
               <CallMoreMenu
                 phoneLayout
-                attention={
-                  thirdInMore && audioAttention ? 'md:hidden' : undefined
-                }
+                attention={thirdInMore && audioAttention ? '' : undefined}
                 phone={{
                   camera: cameraInMore ? camera : undefined,
                   audio:
@@ -475,7 +481,11 @@ export function ControlBar({
               />
             </div>
             {/* Leave stands apart from More, so nobody leaves by accident. */}
-            <div className="ms-3" ref={phoneLeave}>
+            <div
+              className={tightPhoneRow ? 'ms-1.5' : 'ms-3'}
+              data-slot="call-phone-leave"
+              ref={phoneLeave}
+            >
               {leave}
             </div>
             {/* Activities opens from More; its menu stays mounted for that. */}

@@ -113,7 +113,7 @@ export function CallMoreMenu({
   /**
    * Classes for a dot on the trigger while something only More shows needs
    * attention, such as unread chat on a phone; they hide it where the bar
-   * shows that control itself. Absent, no dot.
+   * shows that control itself. Empty, the dot always shows; absent, no dot.
    */
   attention?: string;
   /** Room controls the bar holds from `xl` up: Attendance, Audio, Invite. */
@@ -181,10 +181,13 @@ export function CallMoreMenu({
               {liveActivity && (
                 <span
                   aria-hidden="true"
-                  className="absolute top-1 right-1 size-2 rounded-full bg-primary lg:hidden"
+                  className={cn(
+                    'absolute top-1 right-1 size-2 rounded-full bg-primary',
+                    !phoneLayout && 'lg:hidden'
+                  )}
                 />
               )}
-              {attention && (
+              {attention !== undefined && (
                 <span
                   aria-hidden="true"
                   className={cn(
@@ -218,8 +221,11 @@ export function CallMoreMenu({
         <ControlMenuScope tiles onClose={() => setOpen(false)}>
           {/* Bar controls this width hides, then live shortcuts, as tiles. */}
           <div
-            // From `lg` up only live shortcuts can land here.
-            className={cn(bentoGridClass, !liveMenu && 'lg:hidden')}
+            // From `lg` up the wide bar lands only live shortcuts here.
+            className={cn(
+              bentoGridClass,
+              !phoneLayout && !liveMenu && 'lg:hidden'
+            )}
           >
             {phone.camera}
             {phone.audio}

@@ -69,7 +69,23 @@ const controlBar = () => screen.getByRole('group', { name: call.control_bar });
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  document.documentElement.style.fontSize = '';
+  Reflect.deleteProperty(document.documentElement, 'clientWidth');
 });
+
+/** Sets the layout viewport's width, which jsdom reports as 0. */
+function layoutWidth(px: number) {
+  Object.defineProperty(document.documentElement, 'clientWidth', {
+    configurable: true,
+    value: px,
+  });
+}
+
+/** A 1024 px window (jsdom's) whose root font size large text or zoom sets. */
+function wideWindowAt(rootFontSize: string) {
+  viewport(false);
+  document.documentElement.style.fontSize = rootFontSize;
+}
 
 it('marks a muted mic and a camera that is off by shape and pressed state, not colour alone', () => {
   viewport(false);
@@ -144,7 +160,8 @@ it('gives phones five controls in the bar and moves status, People and Chat to t
   expect(within(pill).getByRole('button', { name: call.chat })).toBeTruthy();
   // Leave keeps a gap from More so nobody leaves by accident.
   const leave = within(bar).getByRole('button', { name: call.leave });
-  expect(leave.parentElement?.className).toContain('ms-3');
+  expect(leave.parentElement?.dataset.slot).toBe('call-phone-leave');
+  expect(leave.parentElement?.className).toContain('ms-');
 });
 
 it('puts Raise hand in the audio slot on phones without an audio control', () => {
@@ -262,7 +279,7 @@ function phoneRow(width: number | (() => number)) {
       const overrides: Record<string, string> =
         node.dataset.layout === 'phone'
           ? { paddingLeft: '0', paddingRight: '0', columnGap: '16px' }
-          : node.className === 'ms-3'
+          : node.dataset.slot === 'call-phone-leave'
             ? { marginInlineStart: '24px' }
             : {};
       if (Object.keys(overrides).length === 0) return real;
@@ -462,4 +479,74 @@ it('shows Audio wanting attention on its More tile and on More', () => {
   } finally {
     restore();
   }
+});
+
+it('uses the phone layout on a 1024 px window with 200% text, and the wide bar at normal size', () => {
+  // 1024 px is 32 root ems at 200% text, under the wide bar's 48.
+  wideWindowAt('32px');
+  show();
+  expect(controlBar().getAttribute('data-layout')).toBe('phone');
+  const header = document.querySelector(
+    '[data-slot="call-phone-header"]'
+  ) as HTMLElement;
+  expect(within(header).getByText('status cluster')).toBeTruthy();
+  cleanup();
+  wideWindowAt('16px');
+  show();
+  expect(controlBar().getAttribute('data-layout')).toBeNull();
+});
+
+it('keeps More tiles and the Audio dot showing in the phone layout from 1024 px up', () => {
+  wideWindowAt('32px');
+  const restore = phoneRow(360);
+  try {
+    show({
+      deviceControls: <button type="button">Audio</button>,
+      audioAttention: 'Microphone paused',
+    });
+    const dot = document.querySelector(
+      '[data-slot="call-more-attention"]'
+    ) as HTMLElement;
+    expect(dot.className).not.toMatch(/(md|lg):hidden/);
+    fireEvent.click(
+      within(controlBar()).getByRole('button', { name: call.more_actions })
+    );
+    const menu = screen.getByRole('dialog', { name: call.more_actions });
+    const camera = within(menu).getByRole('button', { name: call.camera_off });
+    for (let node = camera.parentElement; node && node !== menu;) {
+      expect(node.className).not.toContain('lg:hidden');
+      node = node.parentElement;
+    }
+  } finally {
+    restore();
+  }
+});
+
+it('keeps the wide bar when pinch zoom narrows the visual viewport', () => {
+  // A 1024 px layout viewport zoomed in: some browsers shrink innerWidth.
+  wideWindowAt('16px');
+  layoutWidth(1024);
+  vi.stubGlobal('innerWidth', 700);
+  show();
+  expect(controlBar().getAttribute('data-layout')).toBeNull();
+});
+
+it('tightens the phone row below 20 root ems and keeps it at normal text from 320 px', () => {
+  viewport(true);
+  layoutWidth(320);
+  show();
+  const row = controlBar();
+  const leaveSlot = () =>
+    within(controlBar()).getByRole('button', { name: call.leave })
+      .parentElement as HTMLElement;
+  expect(row.className).toContain('gap-2');
+  expect(row.className).toContain('px-3');
+  expect(leaveSlot().className).toBe('ms-3');
+  cleanup();
+  // 320 px at 200% text is 10 root ems.
+  document.documentElement.style.fontSize = '32px';
+  show();
+  expect(controlBar().className).toContain('gap-1');
+  expect(controlBar().className).toContain('px-1.5');
+  expect(leaveSlot().className).toBe('ms-1.5');
 });

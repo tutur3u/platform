@@ -1174,7 +1174,7 @@ follower keeps mirroring the leader's layout and the lock on local rearranging.
 | Opening another activity | The stage shows one activity pane, so a further activity opens beside the others without the "Only this / Alongside" dialog; the phone shows the newest. A remembered choice from the Activities overview or settings still applies, and a host's launch never closes the room's other activities unless that choice is "Only this". |
 | Toasts | Stack above the control bar and the home indicator. Close and action buttons take taps across 44 px. In Meet and Parley, the close buttons and the notification region are named in the page language. |
 | Touch targets | On coarse pointers, the lobby Join and Back, the device choice, Share, the title editor, the chat composer buttons and tabs, activity Open buttons with their Follow & Summon menu and the placement choices are 44 px. Each target sizes itself, because a container's padding or border would otherwise shrink it. |
-| Bottom bar | Below 768 px five 44 px controls: Mic, Camera, Audio (Raise hand in rooms without one), More and Leave, with Leave set apart from More and safe-area padding on every edge. Everything else opens from More. When large text, zoom or side insets leave no room for all five, Camera moves into More as a tile first, then Audio: it stays mounted under More, so its popover (playback volume and audio protection) opens from More's Audio tile or by itself, anchored to More. A paused microphone or other audio warning shows on the Audio tile's label and as a dot on More, and closing the Audio popover returns focus to More. Mic, More and Leave always stay, and a control that moves while focused hands focus to More. Covered by `control-bar-layout.test.tsx`. |
+| Bottom bar | Below 48 root ems (768 px at normal text size, wider with large text or zoom) five 44 px controls: Mic, Camera, Audio (Raise hand in rooms without one), More and Leave, with Leave set apart from More and safe-area padding on every edge. Everything else opens from More. When large text, zoom or side insets leave no room for all five, Camera moves into More as a tile first, then Audio: it stays mounted under More, so its popover (playback volume and audio protection) opens from More's Audio tile or by itself, anchored to More. A paused microphone or other audio warning shows on the Audio tile's label and as a dot on More, and closing the Audio popover returns focus to More. Mic, More and Leave always stay, and a control that moves while focused hands focus to More. Covered by `control-bar-layout.test.tsx`. |
 
 The More menu is a popover above the bottom bar in this first version; a bottom sheet with
 full list rows is a later refinement. The portrait grid and the filmstrip apply to
@@ -3180,8 +3180,13 @@ Every in-call control sits in one bottom row; the call has no top bar
 As the bar narrows, captions under the controls show only from 1536 px;
 Attendance, Audio and Invite move into More below 1280 px (Audio sits beside
 the camera instead); Reactions, Raise hand, the live activity and Activities
-move into More below 1024 px. Mic, Camera and Leave never leave the bar. Below
-768 px the call takes its phone layout (see the phone in-room layout above).
+move into More below 1024 px. Mic, Camera and Leave stay in the wide bar.
+Below 48 root ems the call takes its phone layout (see the phone in-room
+layout above): 768 px at normal text size, and wider windows when large text
+or zoom grows the text, so More and Leave never leave the screen. The width
+is the layout viewport's, so pinch zoom never switches the layout, and in the
+phone layout Attendance, Audio and Invite keep their phone places at every
+width. Below 20 root ems the phone row halves its gaps and padding.
 The consent prompts, the recording indicator and the transcript notice stay
 in the bar or the phone header at every width, never only inside More
 (`control-bar-layout.test.tsx`, `call-header.test.tsx`,

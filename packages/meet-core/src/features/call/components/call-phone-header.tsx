@@ -13,20 +13,47 @@ import {
 import { createPortal } from 'react-dom';
 
 const PHONE_BAR_QUERY = '(max-width: 767px)';
-const subscribePhoneBar = (onChange: () => void) => {
+// The wide bar needs 48 root ems: 768 px at normal text size. Large text or
+// zoom grows the root em, so the phone layout reaches wider windows too.
+const WIDE_BAR_EMS = 48;
+// Below 20 root ems (320 px at normal text size) the phone row tightens its
+// gaps and padding, so Mic, More and Leave fit with large text.
+const TIGHT_BAR_EMS = 20;
+const rootEm = () =>
+  Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+// The layout viewport, as width media queries see it. Pinch zoom shrinks
+// `innerWidth` in some browsers but leaves this width alone.
+const layoutWidth = () =>
+  document.documentElement.clientWidth || window.innerWidth;
+const subscribeWidth = (onChange: () => void) => {
   const query = window.matchMedia?.(PHONE_BAR_QUERY);
   query?.addEventListener('change', onChange);
-  return () => query?.removeEventListener('change', onChange);
+  window.addEventListener('resize', onChange);
+  return () => {
+    query?.removeEventListener('change', onChange);
+    window.removeEventListener('resize', onChange);
+  };
 };
 const readPhoneBar = () =>
-  window.matchMedia?.(PHONE_BAR_QUERY).matches ?? false;
+  (window.matchMedia?.(PHONE_BAR_QUERY).matches ?? false) ||
+  layoutWidth() / rootEm() < WIDE_BAR_EMS;
+const readTightBar = () => layoutWidth() / rootEm() < TIGHT_BAR_EMS;
 
 /**
- * True below `md`, where the call uses its phone layout: five controls in the
- * bottom bar and a slim header for the title, status and Chat and People.
+ * True where the call uses its phone layout: below 48 root ems (`md` at
+ * normal text size). Five controls sit in the bottom bar and a slim header
+ * holds the title, status and Chat and People.
  */
 export function usePhoneCallBar() {
-  return useSyncExternalStore(subscribePhoneBar, readPhoneBar, () => false);
+  return useSyncExternalStore(subscribeWidth, readPhoneBar, () => false);
+}
+
+/**
+ * True below 20 root ems, where the phone row tightens its spacing. At normal
+ * text size that is only under 320 px.
+ */
+export function useTightPhoneBar() {
+  return useSyncExternalStore(subscribeWidth, readTightBar, () => false);
 }
 
 type Slot = {
@@ -51,14 +78,14 @@ export function CallPhoneHeaderProvider({ children }: { children: ReactNode }) {
 
 /**
  * The phone header's place at the top of the call frame. It is empty, and
- * takes no room, until the call bar fills it below `md`.
+ * takes no room, until the call bar fills it in the phone layout.
  */
 export function CallPhoneHeaderSlot() {
   const slot = useContext(PhoneHeaderSlot);
   if (!slot) return null;
   return (
     <header
-      className="shrink-0 border-b has-[>div:empty]:hidden md:hidden"
+      className="shrink-0 border-b has-[>div:empty]:hidden"
       data-slot="call-phone-header"
     >
       <div className="flex items-center gap-2 px-2 py-1.5" ref={slot.set} />

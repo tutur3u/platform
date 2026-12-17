@@ -126,6 +126,7 @@ const everyControl: Partial<Props> = {
 afterEach(() => {
   cleanup();
   viewport.wide = false;
+  document.documentElement.style.fontSize = '';
 });
 
 it('keeps the transcript notice and the mounted dialogs in the status slot only', () => {
@@ -182,6 +183,19 @@ it('below xl keeps Mira in the bar, Audio beside the camera, and the rest in Mor
   expect(menu.queryByRole('button', { name: 'audio' })).toBeNull();
   for (const name of ['Mira', 'audio', 'attendance', 'Share'])
     expect(screen.getAllByRole('button', { name })).toHaveLength(1);
+});
+
+it('keeps the phone places from xl up when large text takes the phone layout', () => {
+  viewport.wide = true;
+  // A 1024 px window at 200% text is 32 root ems, under the wide bar's 48.
+  document.documentElement.style.fontSize = '32px';
+  show(everyControl);
+  expect(region('bar').getByRole('button', { name: 'Mira' })).toBeTruthy();
+  expect(region('bar').queryByRole('button', { name: 'audio' })).toBeNull();
+  expect(region('device').getByRole('button', { name: 'audio' })).toBeTruthy();
+  const menu = region('menu');
+  expect(menu.getByRole('button', { name: 'attendance' })).toBeTruthy();
+  expect(menu.getByRole('button', { name: 'Share' })).toBeTruthy();
 });
 
 it('omits rows for controls a presence-only room does not have', () => {

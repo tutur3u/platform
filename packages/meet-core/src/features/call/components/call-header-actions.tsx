@@ -2,6 +2,7 @@
 import { useTranslations } from 'next-intl';
 import { type ReactNode, type RefObject, useSyncExternalStore } from 'react';
 import { CallBarItem } from './call-bar-item';
+import { usePhoneCallBar } from './call-phone-header';
 import { useCallShortLinks } from './call-short-link-context';
 import { useShowsShortLinkRow } from './call-short-link-menu-item';
 
@@ -101,7 +102,10 @@ export function CallHeaderActions({
   share: ReactNode;
 }) {
   const t = useTranslations('meet.call');
-  const wide = useWideCallBar();
+  // The phone layout keeps its own places for these at every width, so a
+  // wide window with large text still puts Audio in the phone row.
+  const phone = usePhoneCallBar();
+  const wide = useWideCallBar() && !phone;
   // With call short links, Share's dialog opens from its context: More's
   // short link row opens it, so below `xl` the dialog stays mounted hidden.
   // Where that row is not shown, Invite keeps a row of its own.
