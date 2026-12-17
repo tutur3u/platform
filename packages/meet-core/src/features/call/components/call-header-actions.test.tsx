@@ -6,6 +6,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { DialogContent, DialogTitle } from '@tuturuuu/ui/dialog';
@@ -23,11 +24,21 @@ import { createPortal } from 'react-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 import messages from '../../../../../../apps/meet/messages/en.json';
 
-const phone = vi.hoisted(() => ({ on: false, narrow: false }));
-vi.mock('../phone/use-phone-chrome', () => ({
-  usePhoneChrome: () => phone.on,
-  useNarrowPhoneViewport: () => phone.narrow,
-}));
+const viewport = vi.hoisted(() => ({ wide: false }));
+
+/** `useWideCallBar` reads `(min-width: 1024px)`; jsdom has no matchMedia. */
+function stubWide() {
+  window.matchMedia = ((query: string) => ({
+    matches: query.includes('1024px') ? viewport.wide : false,
+    media: query,
+    onchange: null,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    addListener: () => {},
+    removeListener: () => {},
+    dispatchEvent: () => false,
+  })) as unknown as typeof window.matchMedia;
+}
 
 /** The real focus return and open state around a stand-in for the pages. */
 vi.mock('../../meet-settings/meet-settings-dialog', () => ({
@@ -72,113 +83,150 @@ function Page({ children }: { children: ReactNode }) {
 
 type Props = ComponentProps<typeof CallHeaderActions>;
 
+/** Renders every slot, each in its own region, the way the call bar places them. */
 function show(props: Partial<Props> = {}) {
+  stubWide();
+  const base: Omit<Props, 'slot'> = {
+    notice: null,
+    settings: (fallback) => (
+      <MeetSettingsMount place="call" fallback={fallback} />
+    ),
+    share: null,
+    ...props,
+  };
   render(
     <Page>
-      <CallHeaderActions
-        clock={null}
-        notice={null}
-        settings={(fallback) => (
-          <MeetSettingsMount place="call" fallback={fallback} />
-        )}
-        share={null}
-        {...props}
-      />
+      <section aria-label="status">
+        <CallHeaderActions slot="status" {...base} />
+      </section>
+      <section aria-label="device">
+        <CallHeaderActions slot="device" {...base} />
+      </section>
+      <section aria-label="bar">
+        <CallHeaderActions slot="bar" {...base} />
+      </section>
+      <section aria-label="menu">
+        <CallHeaderActions slot="menu" {...base} />
+      </section>
     </Page>
   );
 }
 
+const region = (name: string) =>
+  within(screen.getByRole('region', { name }));
+
 const everyControl: Partial<Props> = {
-  clock: <span data-testid="clock">12:00</span>,
-  mira: <button type="button">Mira</button>,
+  mira: <span>private assistant</span>,
+  roomMira: <button type="button">Mira</button>,
   notice: <span>notice</span>,
   share: <button type="button">Share</button>,
   audio: <button type="button">audio</button>,
+  attendance: <button type="button">attendance</button>,
 };
 
 afterEach(() => {
   cleanup();
-  phone.on = false;
-  phone.narrow = false;
+  viewport.wide = false;
 });
 
-it('keeps every control in the original order off a phone, with settings left to the call bar', () => {
+it('keeps the transcript notice and the mounted dialogs in the status slot only', () => {
+  viewport.wide = true;
   show(everyControl);
+  const status = region('status');
+  expect(status.getByText('notice')).toBeTruthy();
+  expect(status.getByText('private assistant')).toBeTruthy();
+  for (const name of ['Mira', 'Share', 'audio', 'attendance'])
+    expect(status.queryByRole('button', { name })).toBeNull();
+  // The settings dialog has no trigger of its own; the bar's More opens it.
   expect(
     screen.queryByRole('button', { name: call.settings_title })
   ).toBeNull();
-  const order = [
-    screen.getByText('notice'),
-    screen.getByRole('button', { name: 'Mira' }),
-    screen.getByRole('button', { name: 'audio' }),
-    screen.getByTestId('clock'),
-    screen.getByRole('button', { name: 'Share' }),
-  ];
+});
+
+it('puts Mira, Attendance, Audio and Invite in the bar from lg up, each once and captioned', () => {
+  viewport.wide = true;
+  show(everyControl);
+  const bar = region('bar');
+  const order = ['Mira', 'attendance', 'audio', 'Share'].map((name) =>
+    bar.getByRole('button', { name })
+  );
   order.slice(1).forEach((control, index) => {
     const before = order[index] as HTMLElement;
     expect(
       before.compareDocumentPosition(control) & Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy();
   });
-  expect(screen.queryByRole('button', { name: call.more_actions })).toBeNull();
+  const captions = [...bar.getAllByText(/./, { selector: 'span[aria-hidden]' })]
+    .map((node) => node.textContent);
+  expect(captions).toEqual([
+    call.bar.mira,
+    call.bar.attendance,
+    call.bar.audio,
+    call.bar.invite,
+  ]);
+  expect(region('device').queryByRole('button')).toBeNull();
+  expect(region('menu').queryByRole('button')).toBeNull();
+  expect(screen.getAllByRole('button', { name: 'audio' })).toHaveLength(1);
 });
 
-it('keeps the timer, Mira and Share on a phone and moves the rest into More', () => {
-  phone.on = true;
+it('below lg keeps Mira in the bar, Audio beside the camera, and the rest in More', () => {
   show(everyControl);
-  expect(screen.getByTestId('clock')).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Mira' })).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Share' })).toBeTruthy();
-  // Capture and consent stay mounted in the bar.
-  expect(screen.getByText('notice')).toBeTruthy();
-  expect(screen.queryByText('audio')).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: call.more_actions }));
-  for (const name of ['audio', call.settings_title])
-    expect(screen.getByRole('button', { name })).toBeTruthy();
-  expect(screen.getByText(call.audio_control)).toBeTruthy();
-  expect(screen.getByText(call.settings_title)).toBeTruthy();
-});
-
-it('moves Share into More on ultra-narrow viewports (320px) so the bar never overflows', () => {
-  phone.on = true;
-  phone.narrow = true;
-  show(everyControl);
-  expect(screen.queryByRole('button', { name: 'Share' })).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: call.more_actions }));
-  const shareButton = screen.getByRole('button', { name: 'Share' });
-  expect(shareButton).toBeTruthy();
-  expect(shareButton.closest('li')?.textContent).toContain(call.share.button);
+  expect(region('bar').getByRole('button', { name: 'Mira' })).toBeTruthy();
+  expect(region('bar').queryByRole('button', { name: 'audio' })).toBeNull();
+  expect(region('device').getByRole('button', { name: 'audio' })).toBeTruthy();
+  const menu = region('menu');
+  expect(menu.getByRole('button', { name: 'attendance' })).toBeTruthy();
+  expect(menu.getByRole('button', { name: 'Share' })).toBeTruthy();
+  expect(menu.getByText(call.bar.attendance)).toBeTruthy();
+  expect(menu.getByText(call.bar.invite)).toBeTruthy();
+  expect(menu.queryByRole('button', { name: 'audio' })).toBeNull();
+  for (const name of ['Mira', 'audio', 'attendance', 'Share'])
+    expect(screen.getAllByRole('button', { name })).toHaveLength(1);
 });
 
 it('omits rows for controls a presence-only room does not have', () => {
-  phone.on = true;
   show();
-  fireEvent.click(screen.getByRole('button', { name: call.more_actions }));
-  expect(
-    screen.getByRole('button', { name: call.settings_title })
-  ).toBeTruthy();
-  expect(screen.queryByText(call.audio_control)).toBeNull();
+  expect(region('menu').queryByRole('button')).toBeNull();
+  expect(region('device').queryByRole('button')).toBeNull();
+  expect(region('bar').queryByRole('button')).toBeNull();
 });
 
 it('makes each More row a 44 px target that a label tap activates', () => {
-  phone.on = true;
   const toggled = vi.fn();
   show({
-    audio: (
+    attendance: (
       <button onClick={toggled} type="button">
-        volume
+        roll call
       </button>
     ),
   });
-  fireEvent.click(screen.getByRole('button', { name: call.more_actions }));
-  const row = screen.getByText(call.audio_control).closest('li') as HTMLElement;
+  const label = region('menu').getByText(call.bar.attendance);
+  const row = label.closest('[data-slot="call-room-menu-row"]') as HTMLElement;
   expect(row.className).toContain('min-h-11');
-  expect(row.className).toContain('[&_button]:size-11');
-  fireEvent.click(screen.getByText(call.audio_control));
+  fireEvent.click(label);
   expect(toggled).toHaveBeenCalledTimes(1);
   // A tap on the control itself is not doubled by the row.
-  fireEvent.click(screen.getByRole('button', { name: 'volume' }));
+  fireEvent.click(screen.getByRole('button', { name: 'roll call' }));
   expect(toggled).toHaveBeenCalledTimes(2);
+});
+
+it("ignores clicks inside a More control's own portaled popover", () => {
+  const toggled = vi.fn();
+  show({
+    attendance: (
+      <>
+        <button onClick={toggled} type="button">
+          attendance
+        </button>
+        {createPortal(
+          <div data-testid="roster">roster</div>,
+          document.body
+        )}
+      </>
+    ),
+  });
+  fireEvent.click(screen.getByTestId('roster'));
+  expect(toggled).not.toHaveBeenCalled();
 });
 
 const dialogName = { name: 'Meeting settings' };
@@ -202,63 +250,14 @@ const closeSettings = async () => {
   );
 };
 
-it('opens linked settings off a phone, where the header has no settings control', async () => {
-  show({ mira: <OpenFromElsewhere /> });
+it('opens linked settings from a control in the bar', async () => {
+  show({ roomMira: <OpenFromElsewhere /> });
   const link = screen.getByRole('button', { name: 'Mira settings' });
   link.focus();
   fireEvent.click(link);
   expect(await screen.findByText('room_mira')).toBeTruthy();
   await closeSettings();
   await waitFor(() => expect(document.activeElement).toBe(link));
-});
-
-it('opens linked settings on a phone while More is closed', async () => {
-  phone.on = true;
-  show({ mira: <OpenFromElsewhere /> });
-  expect(screen.queryByRole('dialog')).toBeNull();
-  const link = screen.getByRole('button', { name: 'Mira settings' });
-  link.focus();
-  fireEvent.click(link);
-  expect(await screen.findByText('room_mira')).toBeTruthy();
-  await closeSettings();
-  await waitFor(() => expect(document.activeElement).toBe(link));
-});
-
-it('returns focus to a control on screen after settings open from More', async () => {
-  phone.on = true;
-  show();
-  const more = screen.getByRole('button', { name: call.more_actions });
-  fireEvent.click(more);
-  fireEvent.click(screen.getByText(call.settings_title));
-  await closeSettings();
-  await waitFor(() => {
-    const active = document.activeElement as HTMLElement;
-    expect(
-      active === more ||
-        active.getAttribute('aria-label') === call.settings_title
-    ).toBe(true);
-  });
-});
-
-it("ignores clicks inside a More control's own portaled popover", () => {
-  phone.on = true;
-  const toggled = vi.fn();
-  show({
-    audio: (
-      <>
-        <button onClick={toggled} type="button">
-          audio
-        </button>
-        {createPortal(
-          <div data-testid="volume-slider">slider</div>,
-          document.body
-        )}
-      </>
-    ),
-  });
-  fireEvent.click(screen.getByRole('button', { name: call.more_actions }));
-  fireEvent.click(screen.getByTestId('volume-slider'));
-  expect(toggled).not.toHaveBeenCalled();
 });
 
 /** The Mira popover's settings link, which closes the popover as it opens. */
@@ -286,8 +285,7 @@ function MiraPopover() {
 }
 
 it('returns focus to the Mira button after settings open from its closing popover', async () => {
-  phone.on = true;
-  show({ mira: <MiraPopover /> });
+  show({ roomMira: <MiraPopover /> });
   const mira = screen.getByRole('button', { name: 'Mira' });
   fireEvent.click(mira);
   fireEvent.click(await screen.findByRole('button', { name: 'Mira settings' }));
@@ -305,35 +303,28 @@ function CodeOpener() {
   return null;
 }
 
-it.each([
-  ["the call bar's More", false, 'Bar more'],
-  ["the header's More", true, call.more_actions],
-])(
-  'falls back to %s, not an earlier control or the page, when settings open without an opener',
-  async (_name, onPhone, fallback) => {
-    phone.on = onPhone;
-    show({
-      mira: (
-        <>
-          <OpenFromElsewhere />
-          <CodeOpener />
-          <button type="button" data-call-more-trigger="">
-            Bar more
-          </button>
-        </>
-      ),
-    });
-    // An unrelated control had focus earlier, then lost it.
-    const earlier = screen.getByRole('button', { name: 'Mira settings' });
-    earlier.focus();
-    earlier.blur();
-    expect(document.activeElement).toBe(document.body);
-    act(() => fromCode.open?.('room_mira'));
-    await closeSettings();
-    await waitFor(() =>
-      expect(document.activeElement).toBe(
-        screen.getByRole('button', { name: fallback })
-      )
-    );
-  }
-);
+it('falls back to the call bar\'s More, not an earlier control or the page, when settings open without an opener', async () => {
+  show({
+    roomMira: (
+      <>
+        <OpenFromElsewhere />
+        <CodeOpener />
+        <button type="button" data-call-more-trigger="">
+          Bar more
+        </button>
+      </>
+    ),
+  });
+  // An unrelated control had focus earlier, then lost it.
+  const earlier = screen.getByRole('button', { name: 'Mira settings' });
+  earlier.focus();
+  earlier.blur();
+  expect(document.activeElement).toBe(document.body);
+  act(() => fromCode.open?.('room_mira'));
+  await closeSettings();
+  await waitFor(() =>
+    expect(document.activeElement).toBe(
+      screen.getByRole('button', { name: 'Bar more' })
+    )
+  );
+});

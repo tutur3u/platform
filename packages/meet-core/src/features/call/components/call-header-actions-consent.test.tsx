@@ -17,16 +17,11 @@ vi.mock('@tuturuuu/internal-api', () => ({
 vi.mock('../../meeting-ai/use-self-speaker-capture', () => ({
   useSelfSpeakerCapture: f.capture,
 }));
-vi.mock('../phone/use-phone-chrome', () => ({
-  usePhoneChrome: () => true,
-  useNarrowPhoneViewport: () => false,
-}));
 
 import { TranscriptControls } from '../../meeting-ai/transcript-controls';
 import { CallHeaderActions } from './call-header-actions';
 
 const ai = messages.meet.ai;
-const call = messages.meet.call;
 
 function show() {
   const stream = { id: 'local' } as unknown as MediaStream;
@@ -38,7 +33,7 @@ function show() {
     >
       <NextIntlClientProvider locale="en" messages={messages}>
         <CallHeaderActions
-          clock={null}
+          slot="status"
           notice={
             <TranscriptControls
               guest={false}
@@ -78,11 +73,10 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-it('keeps per-speaker capture running and the consent prompt open with More closed', async () => {
+it('keeps per-speaker capture running and the consent prompt open in the status cluster', async () => {
   const stream = show();
   expect(f.capture).toHaveBeenCalledWith(
     expect.objectContaining({ stream, connected: true, inCall: true })
   );
   expect(await screen.findByText(ai.consent_body)).toBeTruthy();
-  expect(screen.getByRole('button', { name: call.more_actions })).toBeTruthy();
 });
