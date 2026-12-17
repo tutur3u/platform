@@ -17,11 +17,14 @@ export function usePromptedStage({
   accountId,
   meetingId,
   canBroadcast,
+  summonsOnLaunch,
 }: {
   stage: StageLayoutController;
   accountId: string;
   meetingId: string;
   canBroadcast: boolean;
+  /** Whether a host's open of this activity summons everyone; default yes. */
+  summonsOnLaunch?: (activityId: string) => boolean;
 }) {
   const summonRef = useRef<
     ((view: MeetRoomView, placement: ActivityOpenPlacement) => void) | null
@@ -34,6 +37,7 @@ export function usePromptedStage({
     meetingId,
     canBroadcast,
     onHostLaunch: (activityId, placement) => {
+      if (summonsOnLaunch && !summonsOnLaunch(activityId)) return;
       const view = viewOfActivity(activityId);
       if (view) summonRef.current?.(view, placement);
     },
@@ -81,7 +85,10 @@ export function usePromptedStage({
   const dialog = (
     <ActivityOpenPlacementDialog
       pending={prompt.pending}
-      canBroadcast={prompt.canBroadcast}
+      canBroadcast={
+        prompt.canBroadcast &&
+        !(prompt.pending && summonsOnLaunch?.(prompt.pending.id) === false)
+      }
       onConfirm={prompt.confirmPrompt}
       onCancel={prompt.cancelPrompt}
     />

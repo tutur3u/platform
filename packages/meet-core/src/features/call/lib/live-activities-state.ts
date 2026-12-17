@@ -158,6 +158,18 @@ export function isLiveActivityId(activityId: string) {
 }
 
 /**
+ * Whether a host opening `activityId` also summons everyone to it. A room with
+ * live activities invites instead (Start for everyone), so opening an activity
+ * that room can list moves nobody; other activities and rooms keep the Summon.
+ */
+export function hostLaunchSummons(
+  state: LiveActivitiesView,
+  activityId: string
+) {
+  return !(liveActivitiesEnabled(state) && isLiveActivityId(activityId));
+}
+
+/**
  * The live entries this person may join whatever the room's tool visibility:
  * everything the room lists, except the Tuturuuu Whiteboard for anyone the
  * server holds to the guest whiteboard switch (an anonymous guest or a

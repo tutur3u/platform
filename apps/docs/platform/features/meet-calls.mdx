@@ -3714,6 +3714,13 @@ activity, through a multi-select with an All option.
   board rules and people who join later, may open the activity, go back to the
   call and reopen it while it is live. A late joiner receives the live list
   and an invite to the newest live activity.
+- **A host's own open moves nobody.** In a room with live activities, a host
+  or co-host opening any activity the room can list (a registered tool,
+  `board`, `document` or `programming`), including the open that follows
+  Start for everyone, sends no Summon, and the placement dialog offers no
+  "Apply this layout for everyone" choice. Follow & Summon still moves people
+  on purpose. Rooms without live activities keep the host-launch Summon
+  (`hostLaunchSummons`, `use-prompted-stage.test.tsx`).
 - **One end.** Only Close for everyone ends a live activity. It leaves the
   list, everyone receives the new list, and the people inside receive today's
   `activity.close` navigation. The list survives its starter leaving and is
