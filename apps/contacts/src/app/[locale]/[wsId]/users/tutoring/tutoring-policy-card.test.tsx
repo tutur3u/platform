@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TutoringPolicyCard } from './tutoring-policy-card';
 
 const GROUP = '11111111-1111-4111-8111-111111111111';
+const ARCHIVED = '33333333-3333-4333-8333-333333333333';
 const state = vi.hoisted(() => ({ mutate: vi.fn(), invalidate: vi.fn() }));
 vi.mock('@tanstack/react-query', () => ({
   useQueryClient: () => ({ invalidateQueries: state.invalidate }),
@@ -135,5 +136,44 @@ describe('tutoring section settings', () => {
     );
     expect(screen.getByText('Class A')).toBeInTheDocument();
     expect(screen.getByText('Shift 2')).toBeInTheDocument();
+  });
+  it('names archived needs-tutoring groups in the summary and warns', () => {
+    render(
+      <TutoringPolicyCard
+        archivedGroups={[{ id: ARCHIVED, name: 'Old support' }] as never}
+        canConfigure={false}
+        groups={[{ id: GROUP, name: 'Class A' }] as never}
+        policy={{
+          ...EASY_CENTER_TUTORING_POLICY,
+          supportGroupIds: [GROUP, ARCHIVED],
+        }}
+        wsId="workspace"
+      />
+    );
+    expect(
+      screen.getByText(
+        'policy_support_groups: Class A, Old support (policy_support_group_archived)'
+      )
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('policy_support_groups_archived_warning')
+    ).toHaveAttribute('role', 'alert');
+  });
+  it('lists a group that is both active and archived once, without warning', () => {
+    render(
+      <TutoringPolicyCard
+        archivedGroups={[{ id: GROUP, name: 'Class A' }] as never}
+        canConfigure={false}
+        groups={[{ id: GROUP, name: 'Class A' }] as never}
+        policy={{ ...EASY_CENTER_TUTORING_POLICY, supportGroupIds: [GROUP] }}
+        wsId="workspace"
+      />
+    );
+    expect(
+      screen.getByText('policy_support_groups: Class A')
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText('policy_support_groups_archived_warning')
+    ).not.toBeInTheDocument();
   });
 });
