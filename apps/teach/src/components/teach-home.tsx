@@ -12,7 +12,11 @@ import {
   TeachWorkLoop,
 } from './teach-home-sections';
 
-gsap.registerPlugin(useGSAP, ScrollTrigger);
+// Registering starts GSAP's ticker. Workers refuse a timer outside a request,
+// so doing it on the server would fail the server render.
+if (typeof window !== 'undefined') {
+  gsap.registerPlugin(useGSAP, ScrollTrigger);
+}
 
 export function TeachHome({ dashboardHref }: { dashboardHref: string }) {
   const rootRef = useRef<HTMLElement>(null);

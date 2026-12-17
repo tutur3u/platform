@@ -16,7 +16,11 @@ import { useTranslations } from 'next-intl';
 import { withLearnerStudent } from './learner-navigation';
 import { type ReactNode, type RefObject, useRef } from 'react';
 
-gsap.registerPlugin(useGSAP, ScrollTrigger);
+// Registering starts GSAP's ticker. Workers refuse a timer outside a request,
+// so doing it on the server would fail the server render.
+if (typeof window !== 'undefined') {
+  gsap.registerPlugin(useGSAP, ScrollTrigger);
+}
 
 export type IconComponent = LucideIcon;
 
