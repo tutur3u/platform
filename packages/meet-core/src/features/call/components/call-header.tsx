@@ -57,7 +57,7 @@ export function CallHeader({
           or connection lost. These never give up their room. */}
       <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
         <MeetingStatus recording={state.recording.state === 'recording'} />
-        <MeetAiStatus className="max-sm:hidden" meetingId={meetingId} />
+        <MeetAiStatus meetingId={meetingId} />
         {status}
         <CallTopBarConnection status={connection} onRetry={onRetry} />
       </div>

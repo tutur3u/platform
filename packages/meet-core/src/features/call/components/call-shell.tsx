@@ -451,8 +451,6 @@ function CallShellContent({
       miraVoiceEnd={state.miraVoiceEnd}
     >
       {state.eventRejoinRequired && <EventGuestRejoinNotice />}
-        }
-      />
       {canManage && (
         <CallWaitingBanner
           waiting={state.waiting.length}
@@ -609,7 +607,11 @@ function CallShellContent({
           />
         }
         roomControls={<CallHeaderControls slot="bar" {...headerControls} />}
-        deviceControls={<CallHeaderControls slot="device" {...headerControls} />}
+        deviceControls={
+          presenceOnly ? undefined : (
+            <CallHeaderControls slot="device" {...headerControls} />
+          )
+        }
         roomMenu={<CallHeaderControls slot="menu" {...headerControls} />}
         meetingId={meetingId}
         room={room}

@@ -1166,7 +1166,7 @@ follower keeps mirroring the leader's layout and the lock on local rearranging.
 
 | Surface | Phone behavior |
 | --- | --- |
-| Top bar | One row: the title truncates first, then the timers, the Mira control and Share, and **More**. The **Audio** control and meeting settings move into More as labelled rows. The settings dialog stays mounted outside More, so links into settings open it while More is closed; closing it returns focus to the control that opened it, or to the button of the popover that held it, else to More. Clicks inside a row's own popover (such as the volume sliders) never toggle that row. The Mira control shows its mark and status dot without the word, and while an hour or more remains the countdown shows its ring without the time, so the title keeps its room; both keep their full accessible names. Wide screens keep the original order. |
+| Header | Below 768 px a slim header holds the meeting title, the status items (recording dot, Mira on, transcript notice, connection, clocks) and one pill with the Mira control, People and Chat. The status items and room controls render once and move between the header and the bar, so rotating a phone keeps consent prompts, settings and live sessions open. |
 | Tile size menu | Hidden; phones use the automatic fit only. |
 | Tiles | Up to four people fill a portrait 2×2 grid. More people show the active or most recent remote speaker large with a swipeable strip of everyone else; the paging limit is unchanged. A tile narrower than 12rem drops its receive-status pills so the name and the identity badge fit. |
 | Tile actions | The mute-for-me, pin and focus buttons appear after a tap, hide again after five seconds, stay reachable by keyboard focus, and have 44 px targets. The same applies on any screen without hover, such as a phone turned landscape or a tablet. They call the existing handlers, so they work while a follower is locked and never go through the layout reducer. |
@@ -1174,9 +1174,9 @@ follower keeps mirroring the leader's layout and the lock on local rearranging.
 | Opening another activity | The stage shows one activity pane, so a further activity opens beside the others without the "Only this / Alongside" dialog; the phone shows the newest. A remembered choice from the Activities overview or settings still applies, and a host's launch never closes the room's other activities unless that choice is "Only this". |
 | Toasts | Stack above the control bar and the home indicator. Close and action buttons take taps across 44 px. In Meet and Parley, the close buttons and the notification region are named in the page language. |
 | Touch targets | On coarse pointers, the lobby Join and Back, the device choice, Share, the title editor, the chat composer buttons and tabs, activity Open buttons with their Follow & Summon menu and the placement choices are 44 px. Each target sizes itself, because a container's padding or border would otherwise shrink it. |
-| Bottom bar | Unchanged: seven 44 px controls (mic, camera, activities, more, leave, chat, people) with safe-area bottom padding. |
+| Bottom bar | Below 768 px five 44 px controls: Mic, Camera, Audio (Raise hand in rooms without one), More and Leave, with Leave set apart from More and safe-area padding on every edge. Everything else opens from More. |
 
-The More menu is a popover under the top bar in this first version; a bottom sheet with
+The More menu is a popover above the bottom bar in this first version; a bottom sheet with
 full list rows is a later refinement. The portrait grid and the filmstrip apply to
 non-spotlight stages only. The earlier `MeetPhoneCallLayout` mockup component is not a production path.
 
@@ -1930,14 +1930,14 @@ people-count row above it, so the stage starts right under the header (USER
 feedback, 2 Dec 2026; `components/call-stage.test.tsx`). The people column
 beside a share carries the same count and **Hide people** control as the column
 beside open activities; hiding it gives the share the full stage and a
-**Show people** button in the call header (or above the stage when the header
+**Show people** button in the call bar (or above the stage when the bar's
 slot is unavailable) brings it back. The column starts shown, each viewer's
 choice lasts while that share stays on stage, and a new share starts shown
 again. While the column is hidden, that viewer stops receiving those people's
 camera video and keeps hearing their audio through the call's audio pipeline,
 whose **Play meeting audio** button covers playback the browser blocks. Hide and Show each
 move focus to the control that replaces them, once, so a later remount leaves
-focus alone. While the stage is fullscreen, which hides the call header, Show
+focus alone. While the stage is fullscreen, which hides the call bar, Show
 stays beside the stage. The people button in the dock stays available
 (`components/call-stage-share-rail.test.tsx`). Mira's
 stage tile collapses its labelled actions to icon buttons with tooltips, wraps
@@ -3159,21 +3159,41 @@ signed-token realtime/SFU integration check against the canonical endpoint.
 Scope: the in-call bottom bar in Meet on the web. Parley keeps its existing
 activity availability.
 
-The bottom bar has three groups. The center holds the call's root actions:
-microphone, camera and screen sharing (media rooms only), **Reactions**,
-**Raise hand**, **Activities**, More and Leave. Chat and the people count sit at
-the bottom right; the people count opens the participant list. The left edge
-names the surface the viewer has open, such as Co-Programming or a live
-document. On phones the bar keeps Reactions, Activities, More, Leave, Chat and
-the people count. The recording indicator stays visible in the call header.
+Every in-call control sits in one bottom row; the call has no top bar
+(decision 17 December 2026, Meet and Parley on the web). From the leading edge:
+
+- **Status cluster.** Recording, the **Mira on** badge, the live transcript
+  notice and connection recovery always keep their room. The clocks, meeting
+  info, presence-only mode and the **Encrypted in transit** shield follow, and
+  give up their room first, shield first. An item that no longer fits is
+  hidden and inert, so focus skips it. Each item shows only while its state
+  holds. The **Mira on** badge appears only while a host has turned room Mira
+  on and it is not pausing, or Mira's voice is in the call; it names who
+  turned it on and opens the Mira control. The shield says media and chat are
+  encrypted in transit and are not end-to-end encrypted.
+- **Controls.** Microphone, camera, Audio, screen sharing, **Reactions**,
+  **Raise hand**, People, Chat, the live activity, **Activities**, the Mira
+  control, Attendance, Invite and More. A muted microphone or a camera that is
+  off shows a slashed icon on a filled tint and is marked pressed.
+- **Leave**, set apart at the trailing edge.
+
+As the bar narrows, captions under the controls show only from 1536 px;
+Attendance, Audio and Invite move into More below 1280 px (Audio sits beside
+the camera instead); Reactions, Raise hand, the live activity and Activities
+move into More below 1024 px. Mic, Camera and Leave never leave the bar. Below
+768 px the call takes its phone layout (see the phone in-room layout above).
+The consent prompts, the recording indicator and the transcript notice stay
+in the bar or the phone header at every width, never only inside More
+(`control-bar-layout.test.tsx`, `call-header.test.tsx`,
+`call-header-actions.test.tsx`, `meet-ai-status.test.tsx`).
 
 In-call chrome (decision 17 December 2026, Meet and Parley on the web):
 
-- The top bar has no meeting settings button at any width; **Settings** opens
-  from the bottom bar's More menu, and the dialog stays mounted so links such
+- **Settings** opens from the bottom bar's More menu, and the dialog stays mounted so links such
   as **Mira settings** still open it.
-- The Mira control shows the word "Mira" beside its mark from `sm` up and the
-  mark alone on phones.
+- The Mira control is a round button with Mira's mark; while room Mira is on
+  it takes the primary tint and a status dot, and while it is off it shows no
+  dot.
 - More is a grid of tiles grouped as Meeting (Meeting info, Full screen where
   the browser allows it), Recording & transcript, Mira, Room
   guidance, Layout & effects, and Settings. Tiles that are on use the primary
@@ -4423,7 +4443,7 @@ workspace membership, meeting ownership, and same-origin mutation requests.
 
 The host opens **Transcript & notes** and starts the live transcript. Starting
 records the host's own Allow. Every other participant sees a **Transcribing**
-indicator in the call header that opens the consent notice on its own until they
+indicator in the call bar's status cluster that opens the consent notice on its own until they
 choose **Allow** or **Decline**. Until everyone present allows it, the panel shows
 **Paused until everyone allows it** with the number still waiting and declined.
 Audio captured before everyone allowed, including any window that began before
@@ -5640,7 +5660,7 @@ admission and other call alerts remain active.
 
 Desktop chat, participants, and transcript panels have a draggable separator.
 Focus the separator and use left/right arrows to adjust it with a keyboard.
-The meeting settings button is last in the call header. Returning from the
+Meeting settings open from the call bar's More menu. Returning from the
 post-call screen invalidates cached meeting lists and room state before
 navigation, including personal-workspace aliases, so newly created meetings
 are fetched.

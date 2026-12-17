@@ -26,10 +26,10 @@ import messages from '../../../../../../apps/meet/messages/en.json';
 
 const viewport = vi.hoisted(() => ({ wide: false }));
 
-/** `useWideCallBar` reads `(min-width: 1024px)`; jsdom has no matchMedia. */
+/** `useWideCallBar` reads `(min-width: 1280px)`; jsdom has no matchMedia. */
 function stubWide() {
   window.matchMedia = ((query: string) => ({
-    matches: query.includes('1024px') ? viewport.wide : false,
+    matches: query.includes('1280px') ? viewport.wide : false,
     media: query,
     onchange: null,
     addEventListener: () => {},
@@ -112,8 +112,7 @@ function show(props: Partial<Props> = {}) {
   );
 }
 
-const region = (name: string) =>
-  within(screen.getByRole('region', { name }));
+const region = (name: string) => within(screen.getByRole('region', { name }));
 
 const everyControl: Partial<Props> = {
   mira: <span>private assistant</span>,
@@ -143,7 +142,7 @@ it('keeps the transcript notice and the mounted dialogs in the status slot only'
   ).toBeNull();
 });
 
-it('puts Mira, Attendance, Audio and Invite in the bar from lg up, each once and captioned', () => {
+it('puts Mira, Attendance, Audio and Invite in the bar from xl up, each once and captioned', () => {
   viewport.wide = true;
   show(everyControl);
   const bar = region('bar');
@@ -156,8 +155,9 @@ it('puts Mira, Attendance, Audio and Invite in the bar from lg up, each once and
       before.compareDocumentPosition(control) & Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy();
   });
-  const captions = [...bar.getAllByText(/./, { selector: 'span[aria-hidden]' })]
-    .map((node) => node.textContent);
+  const captions = [
+    ...bar.getAllByText(/./, { selector: 'span[aria-hidden]' }),
+  ].map((node) => node.textContent);
   expect(captions).toEqual([
     call.bar.mira,
     call.bar.attendance,
@@ -169,7 +169,7 @@ it('puts Mira, Attendance, Audio and Invite in the bar from lg up, each once and
   expect(screen.getAllByRole('button', { name: 'audio' })).toHaveLength(1);
 });
 
-it('below lg keeps Mira in the bar, Audio beside the camera, and the rest in More', () => {
+it('below xl keeps Mira in the bar, Audio beside the camera, and the rest in More', () => {
   show(everyControl);
   expect(region('bar').getByRole('button', { name: 'Mira' })).toBeTruthy();
   expect(region('bar').queryByRole('button', { name: 'audio' })).toBeNull();
@@ -218,10 +218,7 @@ it("ignores clicks inside a More control's own portaled popover", () => {
         <button onClick={toggled} type="button">
           attendance
         </button>
-        {createPortal(
-          <div data-testid="roster">roster</div>,
-          document.body
-        )}
+        {createPortal(<div data-testid="roster">roster</div>, document.body)}
       </>
     ),
   });
@@ -303,7 +300,7 @@ function CodeOpener() {
   return null;
 }
 
-it('falls back to the call bar\'s More, not an earlier control or the page, when settings open without an opener', async () => {
+it("falls back to the call bar's More, not an earlier control or the page, when settings open without an opener", async () => {
   show({
     roomMira: (
       <>

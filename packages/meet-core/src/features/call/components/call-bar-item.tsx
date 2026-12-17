@@ -5,7 +5,7 @@ import type { MouseEvent, ReactNode } from 'react';
 
 /**
  * One control of the call bar with its short caption underneath, the way the
- * bar reads from `xl` up. Below `xl` the caption hides and the control keeps
+ * bar reads from `2xl` up. Below `2xl` the caption hides and the control keeps
  * its accessible name and tooltip. The caption is a visual echo of that name,
  * so screen readers skip it; a pointer press on it activates the control.
  */
@@ -29,7 +29,8 @@ export function CallBarItem({
     // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
     <div
       className={cn(
-        'flex shrink-0 flex-col items-center gap-1 xl:min-w-14',
+        // A control that renders nothing takes no slot and no caption.
+        'flex shrink-0 flex-col items-center gap-1 not-has-[button]:hidden 2xl:min-w-14',
         className
       )}
       data-slot="call-bar-item"
@@ -38,7 +39,7 @@ export function CallBarItem({
       {children}
       <span
         aria-hidden="true"
-        className="hidden max-w-18 cursor-default select-none truncate text-center text-muted-foreground text-xs leading-none xl:block"
+        className="hidden max-w-18 cursor-default select-none truncate text-center text-muted-foreground text-xs leading-none 2xl:block"
       >
         {label}
       </span>
@@ -51,7 +52,7 @@ export function CallBarDivider() {
   return (
     <div
       aria-hidden="true"
-      className="hidden h-6 w-px shrink-0 self-center bg-border sm:block xl:mb-4"
+      className="hidden h-6 w-px shrink-0 self-center bg-border sm:block 2xl:mb-4"
     />
   );
 }

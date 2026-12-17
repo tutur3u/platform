@@ -4,7 +4,9 @@ import {
   createContext,
   type ReactNode,
   useContext,
+  useLayoutEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
 } from 'react';
@@ -27,7 +29,10 @@ export function usePhoneCallBar() {
   return useSyncExternalStore(subscribePhoneBar, readPhoneBar, () => false);
 }
 
-type Slot = { node: HTMLElement | null; set: (node: HTMLElement | null) => void };
+type Slot = {
+  node: HTMLElement | null;
+  set: (node: HTMLElement | null) => void;
+};
 
 const PhoneHeaderSlot = createContext<Slot | null>(null);
 /** True inside the phone header, so the status cluster shows the title. */
@@ -38,7 +43,9 @@ export function CallPhoneHeaderProvider({ children }: { children: ReactNode }) {
   const [node, set] = useState<HTMLElement | null>(null);
   const value = useMemo(() => ({ node, set }), [node]);
   return (
-    <PhoneHeaderSlot.Provider value={value}>{children}</PhoneHeaderSlot.Provider>
+    <PhoneHeaderSlot.Provider value={value}>
+      {children}
+    </PhoneHeaderSlot.Provider>
   );
 }
 
@@ -96,4 +103,47 @@ export function CallPhoneHeaderContent({
 /** True inside the phone header. */
 export function useInPhoneHeader() {
   return useContext(InPhoneHeader);
+}
+
+/** Tells the status cluster whether it sits in the phone header. */
+export function InPhoneHeaderScope({
+  value,
+  children,
+}: {
+  value: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <InPhoneHeader.Provider value={value}>{children}</InPhoneHeader.Provider>
+  );
+}
+
+/**
+ * A detached node to portal into, which `MovableMount` places in the page.
+ * Its React subtree stays mounted while the node moves between the call bar
+ * and the phone header, so dialogs, consent prompts and live sessions inside
+ * keep their state when the layout changes.
+ */
+export function useMovableNode() {
+  const [node, setNode] = useState<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    const element = document.createElement('div');
+    element.className = 'contents';
+    setNode(element);
+  }, []);
+  return node;
+}
+
+/** Where a `useMovableNode` node sits in the current layout. */
+export function MovableMount({ node }: { node: HTMLElement | null }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const host = ref.current;
+    if (!host || !node) return;
+    host.appendChild(node);
+    return () => {
+      if (node.parentNode === host) host.removeChild(node);
+    };
+  }, [node]);
+  return <div className="contents" ref={ref} />;
 }

@@ -177,7 +177,7 @@ export function CallMoreMenu({
               {liveActivity && (
                 <span
                   aria-hidden="true"
-                  className="absolute top-1 right-1 size-2 rounded-full bg-primary sm:hidden"
+                  className="absolute top-1 right-1 size-2 rounded-full bg-primary lg:hidden"
                 />
               )}
               {attention && (
@@ -205,16 +205,14 @@ export function CallMoreMenu({
         <ControlMenuScope tiles onClose={() => setOpen(false)}>
           {/* Bar controls this width hides, then live shortcuts, as tiles. */}
           <div
-            // From `md` up only live shortcuts can land here.
-            className={cn(bentoGridClass, !liveMenu && 'md:hidden')}
+            // From `lg` up only live shortcuts can land here.
+            className={cn(bentoGridClass, !liveMenu && 'lg:hidden')}
           >
             {phone.shareScreen && (
               <div className={below('sm:hidden')}>{phone.shareScreen}</div>
             )}
             {phone.activities && (
-              <div className={below('min-[380px]:hidden')}>
-                {phone.activities}
-              </div>
+              <div className={below('lg:hidden')}>{phone.activities}</div>
             )}
             {/* The phone layout keeps People and Chat in its header. */}
             {phone.people && !phoneLayout && (
@@ -223,21 +221,23 @@ export function CallMoreMenu({
             {!phoneLayout && (
               <div className="contents sm:hidden">{phone.chat}</div>
             )}
-            {phone.hand && <div className={below('md:hidden')}>{phone.hand}</div>}
+            {phone.hand && (
+              <div className={below('lg:hidden')}>{phone.hand}</div>
+            )}
             {liveMenu ? (
               <div className="contents">{liveMenu}</div>
             ) : (
               liveActivity && (
-                <div className={below('sm:hidden')}>{liveActivity}</div>
+                <div className={below('lg:hidden')}>{liveActivity}</div>
               )
             )}
-            {toolsMenu && <div className={below('sm:hidden')}>{toolsMenu}</div>}
+            {toolsMenu && <div className={below('lg:hidden')}>{toolsMenu}</div>}
           </div>
           {phone.reactions && (
             <div
               className={cn(
                 'min-w-0 rounded-2xl border border-border/60 bg-muted/50 p-1.5',
-                !phoneLayout && 'sm:hidden'
+                !phoneLayout && 'lg:hidden'
               )}
             >
               {phone.reactions}

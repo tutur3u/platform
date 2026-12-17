@@ -49,7 +49,10 @@ export function CallStatusCluster({
     >
       <h1
         className={
-          phone ? 'min-w-0 shrink truncate font-medium text-sm' : 'sr-only'
+          // On phones the title shares its room with the clocks.
+          phone
+            ? 'min-w-0 flex-1 basis-0 truncate font-medium text-sm'
+            : 'sr-only'
         }
       >
         {title}
@@ -105,7 +108,7 @@ export function CallStatusOptional({ children }: { children: ReactNode }) {
   }, []);
   return (
     <div
-      className="flex h-9 min-w-0 flex-1 flex-wrap content-start items-center gap-1.5 overflow-hidden pointer-coarse:h-11 sm:gap-2"
+      className="flex h-11 min-w-0 flex-1 flex-wrap content-start items-center gap-1.5 overflow-hidden sm:gap-2"
       data-slot="call-status-optional"
       ref={ref}
     >
@@ -134,7 +137,11 @@ export function CallSecurityStatus({
         <PopoverTrigger asChild>
           <button
             aria-label={t('security.label')}
-            className={cn(statusPillClass, 'px-0 text-muted-foreground', className)}
+            className={cn(
+              statusPillClass,
+              'px-0 text-muted-foreground',
+              className
+            )}
             data-slot="call-security-status"
             type="button"
           >

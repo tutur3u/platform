@@ -65,9 +65,9 @@ it('keeps recording, the Mira badge and the transcript notice out of the group t
     expect(item).toBeTruthy();
     expect(optional().contains(item)).toBe(false);
   }
-  // On phones only the dot shows; its name stays for screen readers.
+  // Narrow bars show only the dot; its name stays for screen readers.
   expect(rec?.textContent).toBe(call.recording);
-  expect(rec?.querySelector('.max-sm\\:sr-only')?.textContent).toBe(
+  expect(rec?.querySelector('.max-lg\\:sr-only')?.textContent).toBe(
     call.recording
   );
 });
@@ -116,7 +116,8 @@ it('makes optional items that wrap to the clipped row inert, so focus skips them
     .spyOn(Element.prototype, 'getBoundingClientRect')
     .mockImplementation(function (this: Element) {
       // The shield no longer fits and drops to the second row.
-      const top = this.getAttribute('data-slot') === 'call-security-status' ? 42 : 0;
+      const top =
+        this.getAttribute('data-slot') === 'call-security-status' ? 42 : 0;
       return { top, height: 36 } as DOMRect;
     });
   try {

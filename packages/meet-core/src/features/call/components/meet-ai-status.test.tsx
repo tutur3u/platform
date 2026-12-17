@@ -86,8 +86,6 @@ it("shows while only Mira's voice is in the call, and says when it is paused", a
   state.voice = { muted: true };
   show();
   fireEvent.click(screen.getByRole('button', { name: ai.on }));
-  expect((await screen.findByRole('status')).textContent).toBe(
-    ai.voice_paused
-  );
+  expect((await screen.findByRole('status')).textContent).toBe(ai.voice_paused);
   expect(screen.queryByText(ai.can_heading)).toBeNull();
 });

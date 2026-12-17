@@ -1,8 +1,15 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import { NextIntlClientProvider } from 'next-intl';
-import type { ComponentProps } from 'react';
+import { type ComponentProps, useEffect, useState } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import messages from '../../../../../../apps/meet/messages/en.json';
 import {
@@ -135,10 +142,74 @@ it('gives phones five controls in the bar and moves status, People and Chat to t
 
 it('puts Raise hand in the audio slot on phones without an audio control', () => {
   viewport(true);
-  show();
+  // Presence-only rooms have no mic, camera or audio control.
+  show({ presenceOnly: true });
   const names = within(controlBar())
     .getAllByRole('button')
     .map((button) => button.getAttribute('aria-label'));
-  expect(names[2]).toBe(call.raise_hand);
-  expect(names).toHaveLength(5);
+  expect(names).toEqual([call.raise_hand, call.more_actions, call.leave]);
+});
+
+it('keeps the Activities menu mounted on phones, so More can open it', () => {
+  viewport(true);
+  show({ activities: <button type="button">Activities hub</button> });
+  const hub = screen.getByRole('button', {
+    name: 'Activities hub',
+    hidden: true,
+  });
+  expect(hub.closest('.hidden')).toBeTruthy();
+});
+
+it('keeps the status and room controls mounted when the layout crosses 768 px', () => {
+  const listeners = new Set<() => void>();
+  let phone = true;
+  vi.stubGlobal(
+    'matchMedia',
+    vi.fn((query: string) => ({
+      get matches() {
+        return query.includes('max-width: 767px') ? phone : !phone;
+      },
+      addEventListener: (_: string, listener: () => void) =>
+        listeners.add(listener),
+      removeEventListener: (_: string, listener: () => void) =>
+        listeners.delete(listener),
+    }))
+  );
+  const mounts = { status: 0, room: 0 };
+  function Stateful({ name }: { name: 'status' | 'room' }) {
+    const [count, setCount] = useState(0);
+    useEffect(() => {
+      mounts[name] += 1;
+    }, [name]);
+    return (
+      <button type="button" onClick={() => setCount(count + 1)}>
+        {name} {count}
+      </button>
+    );
+  }
+  show({
+    status: <Stateful name="status" />,
+    roomControls: <Stateful name="room" />,
+  });
+  const header = () =>
+    document.querySelector('[data-slot="call-phone-header"]') as HTMLElement;
+  fireEvent.click(within(header()).getByRole('button', { name: 'status 0' }));
+  fireEvent.click(within(header()).getByRole('button', { name: 'room 0' }));
+  act(() => {
+    phone = false;
+    for (const listener of listeners) listener();
+  });
+  const bar = controlBar();
+  expect(bar.getAttribute('data-layout')).toBeNull();
+  expect(within(bar).getByRole('button', { name: 'status 1' })).toBeTruthy();
+  expect(within(bar).getByRole('button', { name: 'room 1' })).toBeTruthy();
+  expect(header().querySelector('button')).toBeNull();
+  act(() => {
+    phone = true;
+    for (const listener of listeners) listener();
+  });
+  expect(
+    within(header()).getByRole('button', { name: 'status 1' })
+  ).toBeTruthy();
+  expect(mounts).toEqual({ status: 1, room: 1 });
 });
