@@ -1,4 +1,9 @@
-import { cloneElement, type ReactElement, type ReactNode } from 'react';
+import {
+  cloneElement,
+  Fragment,
+  type ReactElement,
+  type ReactNode,
+} from 'react';
 import { runtimeAppBase } from '../core/app-url';
 import { type BridgePage, matchPage } from '../core/pages';
 import type { RouteParams } from '../core/route-match';
@@ -78,19 +83,28 @@ function isElement(
 
 const FRAGMENT = Symbol.for('react.fragment');
 
-/** Top-level nodes with fragments (any depth) expanded in order. */
+/** Top-level nodes with unkeyed fragments (any depth) expanded in order. */
 export function flattenFragments(node: ReactNode): ReactNode[] {
   if (Array.isArray(node)) return node.flatMap(flattenFragments);
   if (
     typeof node === 'object' &&
     node !== null &&
     'type' in node &&
-    (node as { type: unknown }).type === FRAGMENT
+    (node as { type: unknown }).type === FRAGMENT &&
+    (node as { key?: unknown }).key == null
   )
     return flattenFragments(
       (node as { props: { children?: ReactNode } }).props.children
     );
   return node === null || node === undefined || node === false ? [] : [node];
+}
+
+/** Stable React key for a matched page and its route params (excluding query). */
+export function bridgePageKey(pattern: string, params: RouteParams): string {
+  const sortedParams = Object.keys(params)
+    .sort()
+    .map((name) => [name, params[name]] as const);
+  return JSON.stringify([pattern, sortedParams]);
 }
 
 const CLIENT_REFERENCE = Symbol.for('react.client.reference');
@@ -255,10 +269,17 @@ export async function resolveBridgePage<Page extends BridgePage>(
     resolveMetadata(chain, props),
     resolveViewport(chain, props.params),
   ]);
-  let element: ReactNode = await renderPageNode(page.default, {
-    params: props.params,
-    searchParams: props.searchParams,
-  });
+  // Key the page subtree on its matched pattern and route params so navigating
+  // between catch-all pages remounts the page while keeping outer layouts and
+  // same-path query updates mounted.
+  let element: ReactNode = (
+    <Fragment key={bridgePageKey(match.page.pattern, params)}>
+      {await renderPageNode(page.default, {
+        params: props.params,
+        searchParams: props.searchParams,
+      })}
+    </Fragment>
+  );
   for (const layout of layouts.slice(1).reverse())
     element = await renderPageNode(layout.default, {
       params: props.params,

@@ -12,6 +12,7 @@ import { withBridgeRequest } from '../server/request-context';
 import { currentPageParams } from './page-params';
 import {
   type BridgePageModules,
+  bridgePageKey,
   expandServerElements,
   flattenFragments,
   resolveBridgePage,
@@ -26,15 +27,33 @@ describe('page rendering helpers', () => {
     });
   });
 
-  it('flattens nested fragments and drops empty nodes', () => {
+  it('flattens unkeyed nested fragments, drops empty nodes, and preserves keyed fragments', () => {
     const inner = createElement(Fragment, null, <em key="e" />, false);
+    const keyed = createElement(Fragment, { key: 'page-key' }, <b />);
     const nodes = flattenFragments(
-      createElement(Fragment, null, <span key="s" />, null, inner)
+      createElement(Fragment, null, <span key="s" />, null, inner, keyed)
     );
-    expect(nodes.map((node) => (node as { type: string }).type)).toEqual([
+    expect(nodes.map((node) => (node as { type: unknown }).type)).toEqual([
       'span',
       'em',
+      Fragment,
     ]);
+    expect((nodes[2] as { key: unknown }).key).toBe('page-key');
+  });
+
+  it('builds deterministic collision-free page keys from matched pattern and sorted params', () => {
+    expect(bridgePageKey('/notes/[id]', { b: '2', a: '1' })).toBe(
+      bridgePageKey('/notes/[id]', { a: '1', b: '2' })
+    );
+    expect(bridgePageKey('/users', { locale: 'en' })).not.toBe(
+      bridgePageKey('/users/whitelist', { locale: 'en' })
+    );
+    expect(bridgePageKey('/users', { locale: 'en' })).not.toBe(
+      bridgePageKey('/users', { locale: 'vi' })
+    );
+    expect(bridgePageKey('/docs/[...slug]', { slug: ['a/b'] })).not.toBe(
+      bridgePageKey('/docs/[...slug]', { slug: ['a', 'b'] })
+    );
   });
 
   it('expands server components but never client references', async () => {
