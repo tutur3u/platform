@@ -23,17 +23,24 @@ accepts up to 5 MiB of serialized UTF-8 JSON per item.
 
 Items start with workspace visibility. Workspace document managers can create
 items at the root. An editor or admin of a folder can create items inside it.
-The creator becomes item admin when they manage the destination (an admin of
-the parent folder, or a member with `manage_documents`) and item editor
-otherwise. Only a creator who manages the destination can create an item with
-Authenticated or Public visibility. The database re-checks all of these rules
-under row locks, counting only folder roles in the same workspace, so a
-concurrent role or membership change cannot leave a new item or admin role
-behind. Moving into a folder also requires edit access to the destination.
+The creator becomes item admin when they manage the destination (an admin of the
+parent folder, or a member with `manage_documents` when the parent is not
+restricted) and item editor otherwise. Only a creator who manages the
+destination can create an item with Authenticated or Public visibility. The
+database re-checks all of these rules under row locks, counting only folder
+roles in the same workspace, so a concurrent role or membership change cannot
+leave a new item or admin role behind. Moving into a folder also requires edit
+access to the destination.
 Moving to the root requires `manage_documents`. Folders and their children have
 independent access rules. A parent must be an active folder in the same workspace. A root has
 depth zero, and no item may have more than 16 ancestors. Archive or move live
 children before archiving their folder.
+
+`node apps/database/scripts/verify-office-create-item.mjs`, run from the
+repository root, applies the creation rules to an owned disposable local
+Supabase stack. It prints the function contract before and after, runs the
+Office database tests, and races a create against its folder turning restricted
+on two connections.
 
 | Visibility | Who can read |
 | --- | --- |

@@ -43,6 +43,7 @@ const RUN_COMMAND_IMPORTERS = [
   'verify-fee-lock-database-contract.mjs',
   'verify-ieeai-free-invite.mjs',
   'verify-inventory-offline-contract.mjs',
+  'verify-office-create-item.mjs',
   'verify-periodic-report-delivery-contract.mjs',
   'verify-programming-database-contract.mjs',
   'verify-public-schema-catalog.mjs',
