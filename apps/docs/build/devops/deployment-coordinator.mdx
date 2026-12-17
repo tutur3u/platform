@@ -511,6 +511,12 @@ The client therefore sends the job's own `GITHUB_TOKEN` in the
   anonymously. A contract test refuses any other job that requests the check
   with a write scope besides `id-token`.
 
+Tasks and Mastermind releases can therefore still be refused at random with
+`GITHUB_API_403`. When "Register with the deployment coordinator" fails that
+way, wait, then rerun only the failed job, once. If it is refused again, or any
+other step failed, stop and tell the release authority. Never blank
+`observed_current_sha` to get past the check.
+
 The client comes from the release commit. A commit without this client sends no
 token, and either side still refuses when the other is older. Roll back the
 coordinator by restoring its prior Worker version; no stored data changes shape.
