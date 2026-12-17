@@ -257,11 +257,18 @@ export function DeploymentTimeline() {
                   onClick={() => void fetchNextPage()}
                   disabled={view.loadingMore}
                 >
-                  {view.loadingMore
-                    ? t('history.loading_more')
-                    : view.loadMoreFailed
-                      ? t('retry')
-                      : t('history.load_more')}
+                  {view.loadingMore ? (
+                    <>
+                      <span className="sr-only">
+                        {t('history.loading_more')}
+                      </span>
+                      <Skeleton className="h-4 w-24" />
+                    </>
+                  ) : view.loadMoreFailed ? (
+                    t('retry')
+                  ) : (
+                    t('history.load_more')
+                  )}
                 </Button>
               </li>
             ) : (
