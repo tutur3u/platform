@@ -10,9 +10,9 @@ import { createContext, useContext, useLayoutEffect, useState } from 'react';
  */
 export const SIDEBAR_OVERLAY_HANDOFF_MS = 400;
 
-export const SidebarOverlayContext = createContext<(() => () => void) | null>(
-  null
-);
+export const SidebarOverlayContext = createContext<
+  (() => (delayMs?: number) => void) | null
+>(null);
 
 export function useSidebarOverlayOpenChange({
   open,
@@ -32,7 +32,7 @@ export function useSidebarOverlayOpenChange({
     const release = registerOverlay?.();
     if (!release) return;
     return () => {
-      setTimeout(release, SIDEBAR_OVERLAY_HANDOFF_MS);
+      release(SIDEBAR_OVERLAY_HANDOFF_MS);
     };
   }, [isOpen, registerOverlay]);
 

@@ -103,11 +103,30 @@ export function useSidebarOverlayClose({
   const ignoreTriggerFocus = useRef(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const delayRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const mountedRef = useRef(true);
+  const releaseTimers = useRef(new Set<ReturnType<typeof setTimeout>>());
   const isPinned = enabled && (externalOverlayOpen || openOverlays > 0);
 
   const registerOverlay = useCallback(() => {
     setOpenOverlays((count) => count + 1);
-    return () => setOpenOverlays((count) => count - 1);
+    let released = false;
+    return (delayMs = 0) => {
+      if (released) return;
+      released = true;
+      const decrement = () => {
+        setOpenOverlays((count) => Math.max(0, count - 1));
+      };
+      if (!mountedRef.current || delayMs <= 0) {
+        decrement();
+        return;
+      }
+      const timer = setTimeout(() => {
+        releaseTimers.current.delete(timer);
+        if (!mountedRef.current) return;
+        decrement();
+      }, delayMs);
+      releaseTimers.current.add(timer);
+    };
   }, []);
 
   const clearTimer = useCallback(() => {
@@ -128,11 +147,13 @@ export function useSidebarOverlayClose({
     clearTimer();
     clearDelay();
     pendingLeave.current = false;
+    if (!mountedRef.current) return;
     setIsClosing(false);
     onMouseLeave?.();
   });
 
   const conceal = useEffectEvent(() => {
+    if (!mountedRef.current) return;
     const active = document.activeElement;
     if (revealTrigger && panel?.contains(active)) {
       const trigger = panel.querySelector<HTMLElement>(
@@ -264,6 +285,23 @@ export function useSidebarOverlayClose({
     if (panel.contains(target) || target.closest(PORTAL_SELECTOR)) return;
     dismiss(false);
   });
+
+  useLayoutEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      clearTimer();
+      clearDelay();
+      const pendingReleases = releaseTimers.current.size;
+      for (const timer of releaseTimers.current) {
+        clearTimeout(timer);
+      }
+      releaseTimers.current.clear();
+      if (pendingReleases > 0) {
+        setOpenOverlays((count) => Math.max(0, count - pendingReleases));
+      }
+    };
+  }, [clearDelay, clearTimer]);
 
   useLayoutEffect(() => {
     if (isPinned) {

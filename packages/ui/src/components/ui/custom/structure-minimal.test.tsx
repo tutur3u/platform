@@ -7,12 +7,17 @@ import {
   screen,
 } from '@testing-library/react';
 import { useSettingsDialogFocusReturn } from '../../../hooks/use-settings-dialog-focus-return';
-import { useState } from 'react';
+import { StrictMode, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Dialog } from '../dialog';
 import { FOCUS_MODALITY_ATTRIBUTE } from './focus-modality';
-import { SIDEBAR_OVERLAY_HANDOFF_MS } from './sidebar-overlay-context';
+import {
+  SIDEBAR_OVERLAY_HANDOFF_MS,
+  SidebarOverlayContext,
+  useSidebarOverlayOpenChange,
+} from './sidebar-overlay-context';
 import { Structure } from './structure';
+import { useSidebarOverlayClose } from './use-sidebar-overlay-close';
 
 const stubMatchMedia = (reducedMotion = false) =>
   vi.stubGlobal(
@@ -354,5 +359,128 @@ describe('Structure in minimal mode', () => {
     fireEvent.click(trigger());
     expect(isOpen()).toBe(true);
     expect(trigger()).toHaveAccessibleName('Close sidebar');
+  });
+
+  it('cancels overlay handoff timers on unmount so no setState touches window after jsdom teardown', () => {
+    function OverlayConsumer({ open }: { open: boolean }) {
+      useSidebarOverlayOpenChange({ open });
+      return null;
+    }
+    function OverlayHost({ open }: { open: boolean }) {
+      const overlay = useSidebarOverlayClose({
+        enabled: true,
+        isCollapsed: false,
+        externalOverlayOpen: false,
+      });
+      return (
+        <SidebarOverlayContext value={overlay.registerOverlay}>
+          <OverlayConsumer open={open} />
+        </SidebarOverlayContext>
+      );
+    }
+
+    const runWithDeletedWindow = (fn: () => void) => {
+      const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'window');
+      Reflect.deleteProperty(globalThis, 'window');
+      try {
+        fn();
+      } finally {
+        if (descriptor) {
+          Object.defineProperty(globalThis, 'window', descriptor);
+        }
+      }
+    };
+
+    // Case 1: unmount while overlay is still open (matches structure-minimal cleanup order).
+    const openCase = render(<OverlayHost open />);
+    openCase.unmount();
+    expect(vi.getTimerCount()).toBe(0);
+    runWithDeletedWindow(() => {
+      expect(() => {
+        vi.advanceTimersByTime(SIDEBAR_OVERLAY_HANDOFF_MS * 2);
+      }).not.toThrow();
+    });
+
+    // Case 2: overlay closes (scheduling the 400ms handoff), then host unmounts before it fires.
+    const closingCase = render(<OverlayHost open />);
+    closingCase.rerender(<OverlayHost open={false} />);
+    expect(vi.getTimerCount()).toBe(1);
+    closingCase.unmount();
+    expect(vi.getTimerCount()).toBe(0);
+    runWithDeletedWindow(() => {
+      expect(() => {
+        vi.advanceTimersByTime(SIDEBAR_OVERLAY_HANDOFF_MS * 2);
+      }).not.toThrow();
+    });
+  });
+
+  it('unpins cleanly after an overlay mounted open at StrictMode mount closes', () => {
+    const onLeave = vi.fn();
+    function OverlayConsumer({ open }: { open: boolean }) {
+      useSidebarOverlayOpenChange({ open });
+      return null;
+    }
+    function StrictOverlayHost({ open }: { open: boolean }) {
+      const overlay = useSidebarOverlayClose({
+        enabled: true,
+        isCollapsed: false,
+        externalOverlayOpen: false,
+        onMouseLeave: onLeave,
+      });
+      return (
+        <SidebarOverlayContext value={overlay.registerOverlay}>
+          <div
+            data-closing={String(overlay.isClosing)}
+            ref={overlay.panelRef}
+          />
+          <OverlayConsumer open={open} />
+        </SidebarOverlayContext>
+      );
+    }
+
+    const { rerender, container } = render(
+      <StrictMode>
+        <StrictOverlayHost open />
+      </StrictMode>
+    );
+    const panel = container.firstElementChild as HTMLElement;
+    fireEvent.mouseEnter(panel);
+    fireEvent.mouseLeave(panel);
+    // Still pinned while the overlay is open.
+    advance(SIDEBAR_OVERLAY_HANDOFF_MS * 2);
+    expect(onLeave).not.toHaveBeenCalled();
+
+    // Closing the overlay must release the pin after the handoff grace.
+    rerender(
+      <StrictMode>
+        <StrictOverlayHost open={false} />
+      </StrictMode>
+    );
+    advance(SIDEBAR_OVERLAY_HANDOFF_MS);
+    advance(300);
+    expect(onLeave).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not throw after MinimalShell unmounts with an open dialog and window is torn down', () => {
+    const { rerender, unmount } = render(<MinimalShell />);
+    focusByKeyboard(trigger());
+    rerender(<MinimalShell dialogOpen />);
+
+    unmount();
+    // Flush any 0ms Radix focus-scope cleanup while the DOM still exists so
+    // only the 400ms sidebar overlay handoff window is tested after teardown.
+    vi.advanceTimersByTime(0);
+
+    const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'window');
+    Reflect.deleteProperty(globalThis, 'window');
+    try {
+      expect(() => {
+        vi.advanceTimersByTime(SIDEBAR_OVERLAY_HANDOFF_MS * 2);
+      }).not.toThrow();
+    } finally {
+      if (descriptor) {
+        Object.defineProperty(globalThis, 'window', descriptor);
+      }
+    }
   });
 });
