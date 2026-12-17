@@ -2,7 +2,10 @@ import { describe, expect, it, vi } from 'vitest';
 
 // The catalog rules are tested with no platform held; the hold itself is
 // covered in desktop-download-holds.test.ts.
-vi.mock('./desktop-download-holds', () => ({
+vi.mock('@tuturuuu/utils/desktop-download-holds', async (original) => ({
+  ...(await original<
+    typeof import('@tuturuuu/utils/desktop-download-holds')
+  >()),
   installedMacosMarker: () => null,
   isDesktopPlatformHeld: () => false,
   isWithheldDesktopDownload: () => false,

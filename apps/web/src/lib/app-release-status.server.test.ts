@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
 vi.mock('next/cache', () => ({ cacheLife: vi.fn() }));
 
+import published from '../../../../scripts/app-version/fixtures/desktop-release-1000041.json';
 import { resolveBetaReleaseStatuses } from './app-release-status.server';
 
 const RELEASES = 'https://github.com/tutur3u/platform/releases/download';
@@ -101,6 +102,38 @@ describe('beta status resolution', () => {
     expect(definitive).toBe(true);
     expect(statuses.ios?.build).toBe(1000004);
     expect(calls.some((url) => url.includes('/releases?'))).toBe(false);
+  });
+
+  it('takes no macOS proof from an immutable desktop record', async () => {
+    const tag = published.tag_name;
+    const document = {
+      ...doc('desktop', 'github-release', 1000041),
+      version: '0.27.59',
+      desktopRelease: published,
+      desktopReleases: [],
+    };
+    const shard = 'app-release-status-desktop-2000';
+    stubFetch({
+      [`${API}/git/matching-refs/tags/app-release-status-`]: [
+        { ref: `refs/tags/${shard}` },
+      ],
+      [`${API}/releases/tags/${shard}`]: {
+        tag_name: shard,
+        assets: [{ name: 'desktop-1000041.json', state: 'uploaded' }],
+      },
+      [`${RELEASES}/${shard}/desktop-1000041.json`]: document,
+    });
+    const { desktop } = (await resolveBetaReleaseStatuses()).statuses;
+    expect(desktop).toMatchObject({
+      build: 1000041,
+      desktopComplete: false,
+      macos: { state: 'unknown' },
+    });
+    expect(desktop?.desktopRelease).toBeUndefined();
+
+    stubFetch({ [`${RELEASES}/app-release-status/desktop.json`]: document });
+    const pointer = (await resolveBetaReleaseStatuses()).statuses.desktop;
+    expect(pointer?.macos).toMatchObject({ state: 'offered', tag });
   });
 
   it('reports unavailable only after a completed lookup finds nothing', async () => {

@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
 vi.mock('next/cache', () => ({ cacheLife: vi.fn() }));
 
+import { parseReleaseStatus } from './app-release-status';
 import {
   installedMacosMarker,
   isDesktopPlatformHeld,
@@ -15,72 +16,27 @@ import {
 } from './desktop-download-holds';
 import {
   DESKTOP_PACKAGES,
-  type DesktopPlatform,
   findDesktopRelease,
   parseDesktopRelease,
 } from './desktop-downloads';
 import { getDesktopRelease } from './desktop-downloads.server';
 import { parseDesktopReleaseAssets } from './desktop-release-assets';
 import { readCachedDesktopRelease } from './desktop-release-cache.server';
-
-const BROKEN = 'desktop-v0.27.58-1000040';
-const OLDER = 'desktop-v0.27.58-1000036';
-const NEWER = 'desktop-v0.27.59-1000041';
-const base = 'https://github.com/tutur3u/platform/releases';
-const api = 'https://api.github.com/repos/tutur3u/platform/releases';
-const ALL = ['macos', 'windows', 'linux'] as const;
-
-const DMG = 'c'.repeat(64);
-const marker = (tag: string, sha256 = DMG) =>
-  `<!-- tuturuuu-desktop-macos-installed ${JSON.stringify({ tag, sha256 })} -->`;
-
-function release(
-  tag: string,
-  platforms: readonly DesktopPlatform[] = ALL,
-  body?: string
-) {
-  return {
-    tag_name: tag,
-    ...(body === undefined ? {} : { body }),
-    draft: false,
-    prerelease: true,
-    html_url: `${base}/tag/${tag}`,
-    assets: platforms.map((platform) => {
-      const { name }: { name: string } = DESKTOP_PACKAGES[platform];
-      return {
-        name,
-        state: 'uploaded',
-        size: 12345,
-        digest: `sha256:${platform === 'macos' ? DMG : 'a'.repeat(64)}`,
-        browser_download_url: `${base}/download/${tag}/${name}`,
-      };
-    }),
-  };
-}
-
-const platforms = (value: { downloads: { platform: string }[] } | null) =>
-  value?.downloads.map((download) => download.platform).sort();
-
-function stubEdgeCache() {
-  const cache = {
-    match: vi.fn(async (): Promise<Response | undefined> => undefined),
-    put: vi.fn(async () => undefined),
-    delete: vi.fn(async () => true),
-  };
-  vi.stubGlobal('caches', { open: vi.fn(async () => cache) });
-  return cache;
-}
-
-function stubFetch(responses: Record<string, unknown>) {
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(async (url: string) =>
-      responses[url] === undefined
-        ? new Response(null, { status: 503 })
-        : Response.json(responses[url])
-    )
-  );
-}
+import {
+  BROKEN,
+  OLDER,
+  NEWER,
+  base,
+  api,
+  ALL,
+  DMG,
+  marker,
+  release,
+  platforms,
+  stubEdgeCache,
+  stubStoredCache,
+  stubFetch,
+} from './desktop-release-test-fixtures';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -283,6 +239,39 @@ describe('macOS direct download hold', () => {
     ]);
   });
 
+  it('needs no REST request while the newest macOS-only release is unproven', async () => {
+    stubEdgeCache();
+    const fetch = vi.fn(
+      async (_url: string) =>
+        new Response(
+          `<feed><entry><link rel="alternate" href="${base}/tag/${NEWER}"/></entry></feed>`
+        )
+    );
+    vi.stubGlobal('fetch', fetch);
+    const status = parseReleaseStatus('desktop', {
+      schema: 1,
+      platform: 'desktop',
+      channel: 'beta',
+      store: 'github-release',
+      version: '0.27.59',
+      build: 1000041,
+      desktopRelease: release(NEWER, ['macos']),
+      desktopReleases: [release(BROKEN, ['windows', 'linux'])],
+    });
+    expect(status?.macos).toEqual({ state: 'withheld', reason: 'unproven' });
+    expect(
+      platforms(
+        await getDesktopRelease(
+          '0.27.59',
+          1000041,
+          status?.desktopRelease,
+          status?.desktopComplete
+        )
+      )
+    ).toEqual(['linux', 'windows']);
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([`${base}.atom`]);
+  });
+
   it('serves a marked newer macOS package from the catalog', async () => {
     stubEdgeCache();
     stubFetch({
@@ -347,5 +336,19 @@ describe('macOS direct download hold', () => {
     expect(
       platforms((await readCachedDesktopRelease())?.release ?? null)
     ).toEqual(['linux', 'macos', 'windows']);
+  });
+
+  it('holds ambiguous proof read from the REST catalog', async () => {
+    stubStoredCache();
+    stubFetch({
+      [`${api}?per_page=100`]: [
+        release(NEWER, ALL, `${marker(NEWER)}\n${marker(NEWER)} trailing`),
+      ],
+    });
+    expect(platforms(await getDesktopRelease())).toEqual(['linux', 'windows']);
+    expect(platforms((await readCachedDesktopRelease())!.release)).toEqual([
+      'linux',
+      'windows',
+    ]);
   });
 });

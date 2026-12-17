@@ -4,7 +4,6 @@ import type {
   BetaReleaseStatus,
   BetaReleaseStatuses,
 } from '@/lib/app-release-status';
-import { isDesktopPlatformHeld } from '@/lib/desktop-download-holds';
 import { DESKTOP_PACKAGES, type DesktopRelease } from '@/lib/desktop-downloads';
 import {
   type DownloadPlatform,
@@ -140,6 +139,14 @@ export async function buildDownloadContent(
     external: false,
   };
 
+  // Why a desktop platform has no package, or null when none was published.
+  const missingReason = (platform: 'macos' | 'windows' | 'linux') => {
+    const status = betaStatus.desktop;
+    if (platform === 'macos' && status?.macos?.state === 'withheld')
+      return status.macos.reason === 'withdrawn' ? 'paused' : 'unproven';
+    return platform !== 'macos' && status?.desktopComplete ? null : 'unknown';
+  };
+
   const desktopOption = (
     platform: 'macos' | 'windows' | 'linux'
   ): DownloadOption => {
@@ -147,9 +154,10 @@ export async function buildDownloadContent(
       (item) => item.platform === platform
     );
     const name = t(`${platform}.name`);
-    // A held platform without a verified package says so and points to the
-    // web app instead of implying a download is coming or available.
-    if (!download && isDesktopPlatformHeld(platform))
+    // Without a package, say only what is known, and point to the web app
+    // instead of implying a download is coming or available.
+    const missing = download ? null : missingReason(platform);
+    if (missing)
       return {
         platform,
         name,
@@ -158,9 +166,9 @@ export async function buildDownloadContent(
         requirements: t(`${platform}.requirements`, {
           version: DESKTOP_PACKAGES[platform].minimumOs,
         }),
-        meta: [t('download_paused')],
+        meta: [t(`download_${missing}`)],
         action: openInBrowser,
-        note: t('download_paused_note', { platform: name }),
+        note: t(`download_${missing}_note`, { platform: name }),
       };
     return {
       platform,

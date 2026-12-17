@@ -1,3 +1,4 @@
+import type { MacosDownloadAvailability } from '@tuturuuu/utils/desktop-availability';
 import { describe, expect, it, vi } from 'vitest';
 import { DESKTOP_PACKAGES, parseDesktopRelease } from '@/lib/desktop-downloads';
 import en from '../../../../../messages/en.json';
@@ -22,6 +23,17 @@ const mobile = {
   android: { store: null, betaUrl: null },
 };
 const status = { ios: null, android: null, desktop: null };
+const listed = (macos: MacosDownloadAvailability) => ({
+  ...status,
+  desktop: {
+    version: '0.27.58',
+    build: 1000040,
+    note: null,
+    desktopComplete: true,
+    macos,
+  },
+});
+const unproven = listed({ state: 'withheld', reason: 'unproven' });
 
 describe('desktop beta platform cards', () => {
   it('shows the exact published package and no CTA for a missing platform', async () => {
@@ -50,7 +62,7 @@ describe('desktop beta platform cards', () => {
     const { labels, options } = await buildDownloadContent(
       release,
       mobile,
-      status
+      unproven
     );
 
     expect(options.windows).toMatchObject({
@@ -96,7 +108,7 @@ describe('desktop beta platform cards', () => {
       })),
     });
 
-    const { options } = await buildDownloadContent(release, mobile, status);
+    const { options } = await buildDownloadContent(release, mobile, unproven);
 
     expect(options.macos).toEqual({
       platform: 'macos',
@@ -104,9 +116,9 @@ describe('desktop beta platform cards', () => {
       title: 'Tuturuuu for macOS',
       beta: false,
       requirements: 'macOS 13.5 or later · Apple silicon and Intel',
-      meta: ['Download paused'],
+      meta: ['Not available right now'],
       action: options.web.action,
-      note: 'The macOS app has an install problem, so its download is paused. Use Tuturuuu in your browser in the meantime.',
+      note: 'We only offer macOS builds that pass an install check, and none is available right now. Use Tuturuuu in your browser in the meantime.',
     });
     expect(options.macos.action).toEqual({
       href: '/login',
@@ -122,6 +134,34 @@ describe('desktop beta platform cards', () => {
           href: `${base}/download/${tag}/${DESKTOP_PACKAGES[platform].name}`,
         },
         meta: ['Version 0.27.58 (build 1000040)', '1 MB'],
+      });
+  });
+
+  it('claims an install problem only for a withdrawn macOS release', async () => {
+    const card = async (value: Parameters<typeof buildDownloadContent>[2]) =>
+      (await buildDownloadContent(null, mobile, value)).options;
+    const withdrawn = await card(
+      listed({ state: 'withheld', reason: 'withdrawn' })
+    );
+    expect(withdrawn.macos.meta).toEqual(['Download paused']);
+    expect(withdrawn.macos.note).toContain('has an install problem');
+
+    for (const options of [await card(unproven), await card(status)])
+      expect(options.macos.note).not.toContain('problem');
+  });
+
+  it('says the release data is unreadable instead of promising a download', async () => {
+    const { options } = await buildDownloadContent(null, mobile, status);
+    for (const [platform, name] of [
+      ['macos', 'macOS'],
+      ['windows', 'Windows'],
+      ['linux', 'Linux'],
+    ] as const)
+      expect(options[platform]).toMatchObject({
+        beta: false,
+        meta: ['Release info unavailable'],
+        action: options.web.action,
+        note: `We couldn't load the latest ${name} release. Try again in a few minutes, or use Tuturuuu in your browser.`,
       });
   });
 

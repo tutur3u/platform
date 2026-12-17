@@ -7658,6 +7658,10 @@
     "download_for": "Download beta for {platform}",
     "download_paused": "Download paused",
     "download_paused_note": "The {platform} app has an install problem, so its download is paused. Use Tuturuuu in your browser in the meantime.",
+    "download_unknown": "Release info unavailable",
+    "download_unknown_note": "We couldn't load the latest {platform} release. Try again in a few minutes, or use Tuturuuu in your browser.",
+    "download_unproven": "Not available right now",
+    "download_unproven_note": "We only offer {platform} builds that pass an install check, and none is available right now. Use Tuturuuu in your browser in the meantime.",
     "get_app": "Get the app",
     "invite_only": "Invitation only",
     "ios": {

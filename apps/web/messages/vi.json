@@ -7658,6 +7658,10 @@
     "download_for": "Tải bản beta cho {platform}",
     "download_paused": "Tạm dừng tải xuống",
     "download_paused_note": "Ứng dụng {platform} đang gặp lỗi cài đặt nên tạm dừng tải xuống. Trong thời gian này, hãy dùng Tuturuuu trên trình duyệt.",
+    "download_unknown": "Chưa có thông tin phát hành",
+    "download_unknown_note": "Không thể tải thông tin bản {platform} mới nhất. Hãy thử lại sau vài phút hoặc dùng Tuturuuu trên trình duyệt.",
+    "download_unproven": "Hiện chưa có bản tải xuống",
+    "download_unproven_note": "Chúng tôi chỉ cung cấp bản {platform} đã qua kiểm tra cài đặt và hiện chưa có bản nào. Trong thời gian này, hãy dùng Tuturuuu trên trình duyệt.",
     "get_app": "Tải ứng dụng",
     "invite_only": "Chỉ dành cho người được mời",
     "ios": {

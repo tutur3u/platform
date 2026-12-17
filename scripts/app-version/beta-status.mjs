@@ -8,8 +8,8 @@
 import { pathToFileURL } from 'node:url';
 import { github } from './allocate.mjs';
 import {
-  addsDesktopManifestAssets,
-  readDesktopManifest,
+  readDesktopDownloads,
+  updatesDesktopManifest,
 } from './desktop-manifest.mjs';
 import { parseVersion } from './ledger.mjs';
 
@@ -215,7 +215,11 @@ export async function publishStatus({ request, token, document, fetchImpl }) {
   // pointer; never let this older run install a lower build.
   const floor =
     (await highestRecord(request, document.platform, fetchImpl)) ?? document;
-  const target = floor.build > document.build ? floor : document;
+  const target = floor.build > document.build ? { ...floor } : document;
+  // A record keeps its first snapshot, so a pointer restored from one takes
+  // its desktop packages from the releases as they are now.
+  if (target !== document && target.platform === 'desktop')
+    Object.assign(target, await readDesktopDownloads(request, target));
 
   const status = await ensureRelease(
     request,
@@ -232,7 +236,7 @@ export async function publishStatus({ request, token, document, fetchImpl }) {
     if (
       !shouldReplace(current, target) ||
       (current.build === target.build &&
-        !addsDesktopManifestAssets(current, target))
+        !(await updatesDesktopManifest(request, current, target)))
     ) {
       console.log(
         `${name} already reports build ${current.build}; keeping it.`
@@ -273,7 +277,7 @@ if (
     });
     const request = (path, options) => github(path, { ...options, token });
     if (platform === 'desktop')
-      document.desktopRelease = await readDesktopManifest(request, document);
+      Object.assign(document, await readDesktopDownloads(request, document));
     await publishStatus({
       request,
       token,

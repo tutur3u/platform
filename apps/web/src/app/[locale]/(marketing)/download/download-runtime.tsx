@@ -28,7 +28,9 @@ export async function DownloadRuntime() {
   const desktop = await getDesktopRelease(
     betaStatus.desktop?.version,
     betaStatus.desktop?.build,
-    betaStatus.desktop?.desktopRelease
+    betaStatus.desktop?.desktopRelease,
+    betaStatus.desktop?.desktopComplete,
+    betaStatus.desktop?.macosListed
   );
   const userAgent = requestHeaders.get('user-agent');
   const { labels, options } = await buildDownloadContent(

@@ -1,8 +1,10 @@
 import {
-  DESKTOP_REPOSITORY,
-  type DesktopRelease,
-  parseDesktopRelease,
-} from './desktop-downloads';
+  type MacosDownloadAvailability,
+  readDesktopStatus,
+} from '@tuturuuu/utils/desktop-availability';
+import { readReleaseStatusHeader } from '@tuturuuu/utils/release-status-header';
+import { isDesktopPlatformHeld } from './desktop-download-holds';
+import { DESKTOP_REPOSITORY, type DesktopRelease } from './desktop-downloads';
 
 // Beta release facts the store pipeline publishes after each store verifies a
 // build. `<platform>.json` on the `app-release-status` release points at the
@@ -28,6 +30,13 @@ export type BetaReleaseStatus = {
   // Short pipeline note from the label, such as "android fix".
   note: string | null;
   desktopRelease?: DesktopRelease;
+  // Desktop only: the status lists every platform's newest package, so a
+  // missing platform is known to have none.
+  desktopComplete?: boolean;
+  // Desktop only: whether the macOS installer is offered, or why not.
+  macos?: MacosDownloadAvailability;
+  // Desktop only: the status names macOS packages and holds their notes.
+  macosListed?: boolean;
 };
 
 export type BetaReleaseStatuses = Record<
@@ -39,7 +48,6 @@ export function releaseStatusUrl(platform: ReleaseStatusPlatform) {
   return `${RELEASES}/download/${STATUS_TAG}/${platform}.json`;
 }
 
-const SEMVER = /^\d+\.\d+\.\d+$/;
 const NOTE = /^[\w .,/-]{1,60}$/u;
 
 // The page shows the authoritative version and build fields. The label adds
@@ -59,29 +67,50 @@ export function parseReleaseStatus(
   platform: ReleaseStatusPlatform,
   value: unknown
 ): BetaReleaseStatus | null {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-  const status = value as Record<string, unknown>;
-  if (
-    status.schema !== 1 ||
-    status.platform !== platform ||
-    status.channel !== 'beta' ||
-    status.store !== STORES[platform] ||
-    typeof status.version !== 'string' ||
-    !SEMVER.test(status.version) ||
-    typeof status.build !== 'number' ||
-    !Number.isSafeInteger(status.build) ||
-    status.build <= 0
-  )
-    return null;
-  const desktopRelease =
-    platform === 'desktop' ? parseDesktopRelease(status.desktopRelease) : null;
+  const header = readReleaseStatusHeader(value, platform, STORES[platform]);
+  if (!header) return null;
+  const { version, build, status } = header;
+  const desktop = platform === 'desktop' ? readDesktopStatus(status) : null;
   return {
-    version: status.version,
-    build: status.build,
-    note: labelNote(status.label, status.version, status.build),
-    ...(desktopRelease?.tag === `desktop-v${status.version}-${status.build}`
-      ? { desktopRelease }
+    version,
+    build,
+    note: labelNote(status.label, version, build),
+    ...(desktop?.release ? { desktopRelease: desktop.release } : {}),
+    ...(desktop
+      ? {
+          desktopComplete: desktop.complete,
+          macos: desktop.macos,
+          macosListed: desktop.macosListed,
+        }
       : {}),
+  };
+}
+
+// A per-build record keeps the notes and packages of its first snapshot, so it
+// cannot show that a macOS package is still proven or that its list is still
+// current. The page then reads both from GitHub instead.
+export function asRecordedStatus(status: BetaReleaseStatus): BetaReleaseStatus {
+  const { desktopRelease, ...rest } = status;
+  if (!rest.macos) return status;
+  const downloads =
+    desktopRelease?.downloads.filter(
+      ({ platform }) => !isDesktopPlatformHeld(platform)
+    ) ?? [];
+  const [newest] = downloads;
+  return {
+    ...rest,
+    ...(newest
+      ? {
+          desktopRelease: {
+            tag: newest.tag,
+            url: newest.releaseUrl,
+            downloads,
+          },
+        }
+      : {}),
+    desktopComplete: false,
+    macos: { state: 'unknown' },
+    macosListed: false,
   };
 }
 

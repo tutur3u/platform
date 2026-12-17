@@ -572,3 +572,27 @@ jobs:
           APP_BUILD: ${{ needs.release-status.outputs.build }}
           APP_LABEL: ${{ needs.release-status.outputs.label }}
         run: node scripts/app-version/beta-status.mjs desktop github-release
+
+  verify-download-page:
+    # Separate from the status report, so a page that does not offer the
+    # published build fails the run without touching the release or its status.
+    name: Verify the download page offers this build
+    needs: [release-status, macos-smoke, publish, report-beta-status]
+    if: (needs.publish.outputs.published == 'true' && needs.report-beta-status.result == 'success' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: scripts/app-version
+      - name: Check the English and Vietnamese download pages
+        env:
+          APP_VERSION: ${{ needs.release-status.outputs.version }}
+          APP_BUILD: ${{ needs.release-status.outputs.build }}
+          # The disk image this run launched and published, not the status.
+          MACOS_SHA256: ${{ needs.macos-smoke.outputs.sha256 }}
+        run: node scripts/app-version/verify-download-page.mjs

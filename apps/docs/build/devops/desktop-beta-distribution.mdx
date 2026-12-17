@@ -245,13 +245,84 @@ record. The Web Worker reads the public GitHub download URL for that status.
 Keep the manifest in the companion release, since desktop app updaters
 require the installer prerelease to contain only known installer files.
 
-The companion manifest supplies exact package metadata. Web also checks the
-public GitHub release feed so a lagging pointer cannot hide a newer package.
-Web checks up to three listed desktop tags to fill missing platforms and
-recognize same-build top-ups while the pointer is being replaced. The immutable
-per-build status record retains the first verified snapshot. If the feed or
-asset listings cannot resolve the newer release or every platform, Web checks
-the REST catalog once.
+The companion manifest supplies exact package metadata:
+
+- `desktopRelease` describes the release the status reports. Its `body` keeps
+  only the note lines the site reads: the unsigned-Windows line and the
+  `tuturuuu-desktop-macos-installed` marker. The marker is kept only when it is
+  the only one in the notes and is exactly the line the publisher writes for this
+  tag and this disk image's SHA-256. The page applies the same rule to notes it reads from GitHub itself.
+- A package that does not verify is left out and never hides its siblings. A
+  release that holds any file other than the three known packages is rejected by
+  the publisher, and by the page when it reads the pointer or the REST catalog.
+- `desktopReleases` lists the earlier releases that still hold the newest valid
+  package of a platform the current release lacks. A macOS package counts only
+  with its marker. A platform without a valid package is left out and never
+  hides the others. Releases before 0.27.27 carry CI run IDs instead of builds
+  and are never listed.
+
+With both fields readable, the page needs no GitHub REST request, so GitHub's
+anonymous request limit cannot hide a listed platform. The list also speaks for
+every release up to the reported one: a package it leaves out is not restored
+from the REST catalog or the edge cache. Web still checks the public release
+feed, and asks for a newer release's packages, including from the REST catalog,
+only when the feed names one. Without a readable `desktopReleases` list, the
+page uses the REST catalog to fill missing platforms.
+
+The publisher reads every page of the release list, because GitHub does not
+list releases by build: about 20 requests per 2,000 releases, and at most 100.
+A report reads the list once for its records and once for its manifest, and a
+late report that restores a newer build reads it a third time.
+
+The immutable per-build record retains the first verified snapshot, including
+notes that may have been corrected since. When only a record can be read, the
+site takes no macOS proof and no full list from it, and reads both from GitHub.
+While a readable status names macOS packages, none saved in the edge cache is
+restored up to the reported tag. The pointer
+can be corrected for the same version, build and source: the publisher reads the
+manifest again from the releases and replaces the pointer when its notes or
+earlier releases differ. A correction is refused, with the package named in the
+log, when it would change a published package, drop one from the reported
+release, or offer an older package or none for a platform. The one exception is
+a macOS package of an earlier release whose published notes no longer prove that
+same disk image. A release or package that cannot be read proves nothing, so it
+stays listed. To correct the live pointer without a new build, run this
+from `main` with the release's own values:
+
+```sh
+GITHUB_TOKEN="$(gh auth token)" GITHUB_SHA=<release source SHA> \
+  APP_VERSION=<X.Y.Z> APP_BUILD=<build> APP_LABEL="<X.Y.Z> (build <build>)" \
+  node scripts/app-version/beta-status.mjs desktop github-release
+```
+
+In a desktop run, the `Verify the download page offers this build` job then
+reads the English and Vietnamese pages up to 25 times, 30 seconds apart, within
+the job's 25-minute limit. It fails the run when either page does not link the
+disk image that run tested and published, or the newest package the status lists
+for another platform. Only usable links count. The disk image's SHA-256 comes from the installed-launch
+test, so a status that lost the package or its marker fails too. A platform that
+the status does not list is not checked. When a valid newer status has replaced
+this build, that build's own run checks the page. The job never changes the
+release or its status. After a manual correction, run
+`verify-download-page.mjs` with `APP_VERSION`, `APP_BUILD` and `MACOS_SHA256`.
+
+### Reading macOS availability from another app
+
+`getMacosDownloadAvailability(document)` in `@tuturuuu/utils/desktop-availability`
+is the shared answer to whether the macOS installer is offered. Pass it the JSON
+from `DESKTOP_STATUS_URL`, or `null` when that could not be read:
+
+| Result | Meaning | Download page |
+| --- | --- | --- |
+| `offered` | A proven package, with its tag, URL and SHA-256 | Download button |
+| `withheld`, `withdrawn` | The tag is in `MACOS_HELD_TAGS` | **Download paused**, with the install problem named |
+| `withheld`, `unproven` | No published build has launch proof | **Not available right now** |
+| `unknown` | The status is unreadable or lists only some releases | What GitHub's own notes prove, else **Release info unavailable** |
+
+The helper reads only this document. The page also looks for a release newer
+than the status, so it can offer a newer build shortly before the status does.
+Withdrawing the status pointer changes every reader at its next refresh. A tag
+added to `MACOS_HELD_TAGS` reaches each app with that app's next deployment.
 
 For older status records without manifests, the site reads up to 100 recent
 GitHub releases and uses the newest valid desktop package per platform. If the
@@ -272,12 +343,15 @@ entry, so verify all published platform links on `/download` after deployment.
 
 The site validates the repository, tag, filenames, uploaded state, positive
 sizes, and GitHub SHA-256 digests. It offers a download only when GitHub returns
-a matching asset. Platforms without one show **Coming soon**, with the web app
-available as an alternative. Results refresh after five minutes. When
+a matching asset. Windows and Linux show **Coming soon** only when a complete
+status lists no package for them. When the release data cannot be read, every
+missing platform says so and links to the web app. Results refresh after five minutes. When
 withdrawing a release, also withdraw its published status pointer and
 per-build record, then verify the download page after cache expiry and confirm
 the old asset URL stops serving the file. Publisher checks are covered by
-`scripts/app-version/desktop-manifest.test.mjs`. Download parsing and cache
+`scripts/app-version/desktop-manifest.test.mjs`, and the publisher's output is
+read back through the page's own rules by
+`apps/web/src/lib/desktop-manifest-contract.test.ts`. Download parsing and cache
 recovery are covered by the Web desktop download tests.
 
 ## Verification

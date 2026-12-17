@@ -2,7 +2,10 @@ import { describe, expect, it, vi } from 'vitest';
 
 // The catalog rules are tested with no platform held; the hold itself is
 // covered in desktop-download-holds.test.ts.
-vi.mock('./desktop-download-holds', () => ({
+vi.mock('@tuturuuu/utils/desktop-download-holds', async (original) => ({
+  ...(await original<
+    typeof import('@tuturuuu/utils/desktop-download-holds')
+  >()),
   installedMacosMarker: () => null,
   isDesktopPlatformHeld: () => false,
   isWithheldDesktopDownload: () => false,
@@ -92,15 +95,24 @@ describe('public desktop downloads', () => {
     expect(combined?.downloads).toHaveLength(3);
     expect(combined?.downloads[0]?.platform).toBe('linux');
   });
-  it('rejects empty, draft, duplicate and unverified assets', () => {
+  it('rejects drafts and empty releases', () => {
     expect(parseDesktopRelease({ ...release(), draft: true })).toBeNull();
     expect(parseDesktopRelease({ ...release(), assets: [] })).toBeNull();
-    expect(
-      parseDesktopRelease({
-        ...release(),
-        assets: [...release().assets, release().assets[0]],
-      })
-    ).toBeNull();
+  });
+  const offered = (value: unknown) =>
+    parseDesktopRelease(value)?.downloads.map(({ platform }) => platform);
+  it('leaves out only the package that does not verify', () => {
+    const { assets } = release();
+    for (const extra of [assets[0], { ...assets[0], digest: null }])
+      expect(offered({ ...release(), assets: [...assets, extra] })).toEqual([
+        'macos',
+        'linux',
+      ]);
+    // A file the release workflow never publishes rejects the whole release.
+    for (const foreign of [{ ...assets[0], name: 'notes.txt' }, null])
+      expect(
+        offered({ ...release(), assets: [...assets, foreign] })
+      ).toBeUndefined();
     for (const change of [
       { digest: null },
       { state: 'new' },
@@ -109,7 +121,10 @@ describe('public desktop downloads', () => {
     ]) {
       const input = release();
       Object.assign(input.assets[0]!, change);
-      expect(parseDesktopRelease(input)).toBeNull();
+      expect(offered(input)).toEqual(['macos', 'linux']);
+      expect(
+        parseDesktopRelease({ ...input, assets: [input.assets[0]] })
+      ).toBeNull();
     }
   });
   it('rejects external, credential-bearing, traversal, and unrelated release links', () => {
@@ -120,7 +135,8 @@ describe('public desktop downloads', () => {
     ]) {
       const input = release();
       input.assets[0]!.browser_download_url = url;
-      expect(parseDesktopRelease(input)).toBeNull();
+      expect(offered(input)).toEqual(['macos', 'linux']);
+      expect(JSON.stringify(parseDesktopRelease(input))).not.toContain(url);
     }
     expect(
       parseDesktopRelease({ ...release(), html_url: 'https://evil.test' })

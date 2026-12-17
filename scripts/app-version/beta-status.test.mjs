@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import {
   recordShardOf,
@@ -244,4 +245,104 @@ test('reads record shard numbers without building a pattern from the platform', 
   assert.equal(recordShardOf(undefined, 'ios'), null);
   assert.throws(() => recordShardOf('app-release-status-.*-1', '.*'));
   assert.throws(() => recordShardOf('x', 'windows'));
+});
+
+test('a corrected desktop pointer replaces a wrong one, and a stale record never does', async (t) => {
+  const { publishStatus } = await import('./beta-status.mjs');
+  const published = JSON.parse(
+    readFileSync(
+      new URL('./fixtures/desktop-release-1000041.json', import.meta.url),
+      'utf8'
+    )
+  );
+  const document = {
+    ...base,
+    platform: 'desktop',
+    store: 'github-release',
+    version: '0.27.59',
+    build: 1000041,
+    sha: published.target_commitish,
+  };
+  const bare = { ...published, body: '' };
+  delete bare.target_commitish;
+  const marker = (value) =>
+    value.desktopRelease.body.includes('macos-installed');
+
+  // Runs one status report against a record whose snapshot lacks the marker.
+  const report = async (pointer, next) => {
+    const record = { ...document, desktopRelease: bare };
+    const files = { ptr: pointer, record };
+    const uploads = [];
+    const shard = {
+      id: 1,
+      tag_name: 'app-release-status-desktop-2000',
+      assets: [
+        {
+          id: 2,
+          name: 'desktop-1000041.json',
+          state: 'uploaded',
+          browser_download_url: 'https://dl/record',
+        },
+        {
+          id: 3,
+          name: `desktop-${next.build}.json`,
+          state: 'uploaded',
+          browser_download_url: 'https://dl/record',
+        },
+      ],
+    };
+    const request = async (path) => {
+      if (path.endsWith(`/tags/${published.tag_name}`)) return published;
+      if (path.endsWith('/tags/app-release-status'))
+        return {
+          id: 4,
+          assets: pointer
+            ? [
+                {
+                  id: 5,
+                  name: 'desktop.json',
+                  state: 'uploaded',
+                  browser_download_url: 'https://dl/ptr',
+                },
+              ]
+            : [],
+        };
+      if (path.includes('/tags/')) return shard;
+      if (path.includes('/releases?')) return [shard];
+      return null;
+    };
+    t.mock.method(globalThis, 'fetch', async (url, options) => {
+      if (options.method === 'POST') {
+        uploads.push(JSON.parse(options.body));
+        return new Response('{}', { status: 201 });
+      }
+      return Response.json(files[String(url).split('/').at(-1)]);
+    });
+    const result = await publishStatus({ request, token: 't', document: next });
+    return { result, uploads };
+  };
+
+  const fresh = {
+    ...document,
+    ...(await (
+      await import('./desktop-manifest.mjs')
+    ).readDesktopDownloads(
+      async (path) => (path.includes('/tags/') ? published : []),
+      document
+    )),
+  };
+  const wrong = { ...document, desktopRelease: bare };
+  const corrected = await report(wrong, fresh);
+  assert.equal(corrected.result, 'published');
+  assert.equal(marker(corrected.uploads[0]), true);
+
+  // Reporting the same facts again changes nothing.
+  assert.equal((await report(fresh, fresh)).result, 'kept');
+
+  // An older run finishing late finds the record of build 1000041.
+  const late = { ...wrong, version: '0.27.58', build: 1000040 };
+  assert.equal((await report(fresh, late)).result, 'kept');
+  const restored = await report(null, late);
+  assert.equal(restored.uploads[0].build, 1000041);
+  assert.equal(marker(restored.uploads[0]), true);
 });

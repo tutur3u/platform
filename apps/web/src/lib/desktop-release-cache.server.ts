@@ -7,10 +7,13 @@ import {
   DESKTOP_TAG_PATTERN,
   type DesktopRelease,
 } from './desktop-downloads';
-import { DESKTOP_RELEASES_WEB } from './desktop-release-assets';
+import {
+  compareDesktopReleaseTags,
+  DESKTOP_RELEASES_WEB,
+} from './desktop-release-assets';
 
 const CACHE_NAME = 'tuturuuu-desktop-beta';
-const CACHE_KEY = 'https://tuturuuu.com/.well-known/desktop-beta-cache-v1';
+const CACHE_KEY = 'https://tuturuuu.com/.well-known/desktop-beta-cache-v2';
 const TTL_SECONDS = 3600;
 const tag = z.string().regex(DESKTOP_TAG_PATTERN);
 const entry = z.object({
@@ -82,13 +85,25 @@ export async function readCachedDesktopRelease(): Promise<{
   }
 }
 
-export async function cacheDesktopRelease(release: DesktopRelease) {
+// An entry combined with an earlier one keeps that one's expiry. Its tag is the
+// newest among its packages, which reading it back requires.
+export async function cacheDesktopRelease(
+  release: DesktopRelease,
+  expiresAt = Date.now() + TTL_SECONDS * 1000
+) {
   try {
+    const tag = release.downloads
+      .map((download) => download.tag)
+      .sort(compareDesktopReleaseTags)
+      .at(-1);
     const cache = await globalThis.caches?.open(CACHE_NAME);
     await cache?.put(
       CACHE_KEY,
       Response.json(
-        { savedAt: Date.now(), release },
+        {
+          savedAt: expiresAt - TTL_SECONDS * 1000,
+          release: { ...release, tag },
+        },
         {
           headers: { 'Cache-Control': `public, max-age=${TTL_SECONDS}` },
         }

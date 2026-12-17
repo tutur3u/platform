@@ -4,11 +4,13 @@ vi.mock('server-only', () => ({}));
 vi.mock('next/cache', () => ({ cacheLife: vi.fn() }));
 // The catalog rules are tested with no platform held; the hold itself is
 // covered in desktop-download-holds.test.ts.
-vi.mock('./desktop-download-holds', () => ({
+vi.mock('@tuturuuu/utils/desktop-download-holds', async (original) => ({
+  ...(await original<
+    typeof import('@tuturuuu/utils/desktop-download-holds')
+  >()),
   installedMacosMarker: () => null,
   isDesktopPlatformHeld: () => false,
   isWithheldDesktopDownload: () => false,
-  ledgerBuild: () => null,
   withholdDesktopDownloads: <T>(release: T) => release,
 }));
 
@@ -116,7 +118,12 @@ describe('GitHub desktop release lookup', () => {
       tag,
       tag,
     ]);
-    expect(fetch).toHaveBeenCalledExactlyOnceWith(
+    // The listing shows that the release the catalog names still exists.
+    expect(fetch.mock.calls.map(([called]) => called)).toEqual([
+      url,
+      `${base}/expanded_assets/${tag}`,
+    ]);
+    expect(fetch).toHaveBeenCalledWith(
       url,
       expect.objectContaining({
         headers: {
@@ -146,7 +153,11 @@ describe('GitHub desktop release lookup', () => {
       ['macos', tag],
       ['linux', previousTag],
     ]);
-    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      `${api}?per_page=100`,
+      `${base}/expanded_assets/${tag}`,
+      `${base}/expanded_assets/${previousTag}`,
+    ]);
     expect(cacheLife).toHaveBeenCalledWith(
       expect.objectContaining({ revalidate: 300 })
     );
@@ -227,7 +238,10 @@ describe('GitHub desktop release lookup', () => {
       tag,
       tag,
     ]);
-    expect(fetch.mock.calls.map(([url]) => url)).toEqual([`${base}.atom`]);
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      `${base}/expanded_assets/${tag}`,
+      `${base}.atom`,
+    ]);
   });
 
   it('discovers 0.27.29 when the manifest pointer still says 0.27.28', async () => {
@@ -254,6 +268,7 @@ describe('GitHub desktop release lookup', () => {
       )?.downloads.map((item) => item.tag)
     ).toEqual([tag, tag, tag]);
     expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      `${base}/expanded_assets/${previousTag}`,
       `${base}.atom`,
       `${base}/expanded_assets/${tag}`,
     ]);
@@ -292,9 +307,71 @@ describe('GitHub desktop release lookup', () => {
       ['linux', previousTag, null],
     ]);
     expect(fetch.mock.calls.map(([url]) => url)).toEqual([
-      `${base}.atom`,
       `${base}/expanded_assets/${tag}`,
+      `${base}.atom`,
       `${base}/expanded_assets/${previousTag}`,
+    ]);
+  });
+
+  it('needs no REST request when the pointer lists every platform', async () => {
+    // The public feed can hold no desktop release at all.
+    for (const feed of [releaseFeed('app-b1000042'), undefined]) {
+      const fetch = stubFetch(feed ? { [`${base}.atom`]: feed } : {});
+      const status = parseReleaseStatus('desktop', {
+        schema: 1,
+        platform: 'desktop',
+        channel: 'beta',
+        store: 'github-release',
+        version: '0.27.29',
+        build: 1000002,
+        desktopRelease: release(tag, ['macos']),
+        // No Linux package was ever published here.
+        desktopReleases: [release(previousTag, ['windows'])],
+      });
+      const result = await getDesktopRelease(
+        '0.27.29',
+        1000002,
+        status?.desktopRelease,
+        status?.desktopComplete
+      );
+      expect(
+        result?.downloads.map((item) => [item.platform, item.tag])
+      ).toEqual([
+        ['macos', tag],
+        ['windows', previousTag],
+      ]);
+      expect(fetch.mock.calls.map(([url]) => url)).toEqual([`${base}.atom`]);
+    }
+  });
+
+  it('still looks past a complete pointer for a newer release', async () => {
+    const newer = 'desktop-v0.27.30-1000003';
+    const fetch = stubFetch({
+      [`${base}.atom`]: releaseFeed(newer, tag),
+      [`${base}/expanded_assets/${newer}`]: assetsListing(newer, ['windows']),
+    });
+    const status = parseReleaseStatus('desktop', {
+      schema: 1,
+      platform: 'desktop',
+      channel: 'beta',
+      store: 'github-release',
+      version: '0.27.29',
+      build: 1000002,
+      desktopRelease: release(tag, ['macos', 'windows']),
+      desktopReleases: [],
+    });
+    const result = await getDesktopRelease(
+      '0.27.29',
+      1000002,
+      status?.desktopRelease,
+      status?.desktopComplete
+    );
+    expect(
+      result?.downloads.find((item) => item.platform === 'windows')?.tag
+    ).toBe(newer);
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      `${base}.atom`,
+      `${base}/expanded_assets/${newer}`,
     ]);
   });
 
@@ -322,6 +399,35 @@ describe('GitHub desktop release lookup', () => {
 
     now.mockReturnValue(50_000 + 3_600_000);
     expect(await getDesktopRelease()).toBeNull();
+  });
+
+  it('restores nothing when a readable catalog adds no package', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const cache = stubEdgeCache();
+    stubFetch({ [`${api}?per_page=100`]: [release(previousTag, ['linux'])] });
+    expect((await getDesktopRelease())?.downloads).toHaveLength(1);
+    const partial = parseReleaseStatus('desktop', {
+      schema: 1,
+      platform: 'desktop',
+      channel: 'beta',
+      store: 'github-release',
+      version: '0.27.29',
+      build: 1000002,
+      desktopRelease: release(tag, ['windows']),
+    });
+    const read = () =>
+      getDesktopRelease('0.27.29', 1000002, partial?.desktopRelease);
+    stubFetch({ [`${base}.atom`]: releaseFeed(tag) });
+    expect((await read())?.downloads).toHaveLength(2);
+    expect(cache.put).toHaveBeenCalledTimes(2);
+    stubFetch({
+      [`${base}.atom`]: releaseFeed(tag),
+      [`${api}?per_page=100`]: [],
+    });
+    expect((await read())?.downloads.map((item) => item.platform)).toEqual([
+      'windows',
+    ]);
+    expect(cache.put).toHaveBeenCalledTimes(3);
   });
 
   it('clears a cached release when its public tag is confirmed missing', async () => {

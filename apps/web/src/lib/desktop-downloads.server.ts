@@ -5,6 +5,7 @@ import { withholdDesktopDownloads } from './desktop-download-holds';
 import {
   DESKTOP_PLATFORMS,
   DESKTOP_REPOSITORY,
+  type DesktopDownload,
   type DesktopRelease,
   findDesktopRelease,
 } from './desktop-downloads';
@@ -118,33 +119,124 @@ async function readPublicReleaseFeed(): Promise<string[]> {
   }
 }
 
-async function refreshDesktopManifest(manifest: DesktopRelease) {
-  let release = manifest;
-  const tags = await readPublicReleaseFeed();
+// Whether a release can add a package. `listedThrough` is the status tag when
+// its manifest lists every platform: it already speaks for every release up to
+// that tag, so one it leaves out must not come back from another source.
+const canAdd = (tag: unknown, listedThrough: string | null) =>
+  !listedThrough ||
+  (typeof tag === 'string' &&
+    compareDesktopReleaseTags(tag, listedThrough) > 0);
+
+const merge = (first: DesktopRelease | null, second: DesktopRelease | null) =>
+  first ? mergeDesktopReleases(first, second) : second;
+
+type Listings = ReturnType<typeof releaseListings>;
+
+// The public asset listings read during one lookup, each at most once. A 404
+// is the only proof that GitHub deleted a release: the REST catalog, the edge
+// cache and per-build records can all still name it.
+function releaseListings() {
+  const reads = new Map<string, ReturnType<typeof readPublicReleaseAssets>>();
+  const missing = new Set<string>();
+  const read = (tag: string, signal?: AbortSignal) => {
+    const known = reads.get(tag);
+    if (known) return known;
+    const listing = readPublicReleaseAssets(tag, signal).then((result) => {
+      if (result.missing) missing.add(tag);
+      return result;
+    });
+    reads.set(tag, listing);
+    return listing;
+  };
+  // Drops the packages of deleted releases.
+  const existing = async (downloads: DesktopDownload[]) => {
+    const tags = [...new Set(downloads.map(({ tag }) => tag))];
+    await Promise.all(tags.map((tag) => read(tag)));
+    return downloads.filter(({ tag }) => !missing.has(tag));
+  };
+  return { read, existing, missing };
+}
+
+function withDownloads(
+  release: DesktopRelease | null,
+  downloads: DesktopDownload[]
+): DesktopRelease | null {
+  if (!release || downloads.length === release.downloads.length) return release;
+  const newest = [...downloads]
+    .sort((first, second) => compareDesktopReleaseTags(first.tag, second.tag))
+    .at(-1);
+  return newest ? { tag: newest.tag, url: newest.releaseUrl, downloads } : null;
+}
+
+// The catalog's packages from releases that still exist. Dropping a deleted
+// release can reveal an older one, so the result is checked again.
+async function findExistingRelease(
+  catalog: unknown,
+  listings: Listings,
+  listedThrough: string | null = null
+): Promise<DesktopRelease | null> {
+  if (!Array.isArray(catalog)) return null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const recent = findDesktopRelease(
+      catalog.filter(
+        (item) =>
+          canAdd(item?.tag_name, listedThrough) &&
+          !listings.missing.has(item?.tag_name)
+      )
+    );
+    if (!recent) return null;
+    const downloads = await listings.existing(recent.downloads);
+    if (downloads.length === recent.downloads.length) return recent;
+    if (attempt === 2) return withDownloads(recent, downloads);
+  }
+  return null;
+}
+
+async function refreshDesktopManifest(
+  manifest: DesktopRelease | null,
+  listedThrough: string | null,
+  listings: Listings
+): Promise<{ release: DesktopRelease | null; degraded: boolean }> {
+  // A complete status speaks for its own packages. Any other list can predate
+  // the deletion of a release it names.
+  let release =
+    manifest && !listedThrough
+      ? withDownloads(manifest, await listings.existing(manifest.downloads))
+      : manifest;
+  const tags = (await readPublicReleaseFeed()).filter((tag) =>
+    canAdd(tag, listedThrough)
+  );
   const signal = AbortSignal.timeout(2000);
   for (const tag of tags.slice(0, 3)) {
     if (signal.aborted) break;
     if (
-      release.downloads.length === DESKTOP_PLATFORMS.length &&
+      release?.downloads.length === DESKTOP_PLATFORMS.length &&
       release.downloads.every(
         (download) => compareDesktopReleaseTags(download.tag, tag) >= 0
       )
     )
       break;
-    const listing = await readPublicReleaseAssets(tag, signal);
-    release = mergeDesktopReleases(release, listing.release);
+    release = merge(release, (await listings.read(tag, signal)).release);
   }
-  // The public feed is short and can be crowded out by non-desktop releases.
   const newest = tags[0];
+  const current =
+    !newest ||
+    (release !== null && compareDesktopReleaseTags(newest, release.tag) <= 0);
+  // The REST API allows few anonymous requests per address, and Workers share
+  // addresses, so a complete manifest is used without it.
+  if (listedThrough && current) return { release, degraded: false };
+  // The public feed is short and can be crowded out by non-desktop releases.
   if (
     !newest ||
-    compareDesktopReleaseTags(newest, release.tag) > 0 ||
-    release.downloads.length !== DESKTOP_PLATFORMS.length
+    !current ||
+    release?.downloads.length !== DESKTOP_PLATFORMS.length
   ) {
-    const recent = findDesktopRelease(await readReleaseCatalog());
+    const catalog = await readReleaseCatalog();
+    const recent = await findExistingRelease(catalog, listings, listedThrough);
     return {
-      release: mergeDesktopReleases(release, recent),
-      degraded: !recent,
+      release: merge(release, recent),
+      // A readable catalog that adds nothing is an answer, not an outage.
+      degraded: !Array.isArray(catalog),
     };
   }
   return { release, degraded: false };
@@ -153,44 +245,81 @@ async function refreshDesktopManifest(manifest: DesktopRelease) {
 type DesktopReleaseLookup = {
   release: DesktopRelease | null;
   expiresAt?: number;
-  fresh?: DesktopRelease;
+  fresh?: DesktopRelease | null;
 };
 
+const samePackages = (first: DesktopRelease, second: DesktopRelease) =>
+  first.downloads.length === second.downloads.length &&
+  first.downloads.every((item) =>
+    second.downloads.some(
+      ({ url, sha256 }) => url === item.url && sha256 === item.sha256
+    )
+  );
+
+// Saves what the page offers. During an outage, packages saved earlier fill
+// the gaps, except those that may no longer be offered. The combined result is
+// saved until the earlier expiry, so a longer outage offers the same packages
+// and never extends one.
 async function keepDesktopRelease(
-  fresh: DesktopRelease,
-  degraded: boolean
+  fresh: DesktopRelease | null,
+  degraded: boolean,
+  listings: Listings,
+  mayRestore: (download: DesktopDownload) => boolean
 ): Promise<DesktopReleaseLookup> {
-  if (degraded) {
-    const cached = await readCachedDesktopRelease();
-    if (cached) {
-      const release = mergeDesktopReleases(fresh, cached.release);
-      if (
-        release.downloads.some((item) =>
-          cached.release.downloads.includes(item)
-        )
-      )
-        return { release, expiresAt: cached.expiresAt, fresh };
+  const cached = degraded ? await readCachedDesktopRelease() : null;
+  if (cached) {
+    const { expiresAt } = cached;
+    const saved = await listings.existing(
+      cached.release.downloads.filter(mayRestore)
+    );
+    const release = saved.length
+      ? merge(fresh, { ...cached.release, downloads: saved })
+      : fresh;
+    if (release?.downloads.some((item) => saved.includes(item))) {
+      if (!samePackages(release, cached.release))
+        await cacheDesktopRelease(release, expiresAt);
+      return { release, expiresAt, fresh };
     }
   }
-  await cacheDesktopRelease(fresh);
+  if (fresh) await cacheDesktopRelease(fresh);
+  // Nothing is offered, so an entry saved earlier must not outlive it.
+  else await clearCachedDesktopRelease();
   return { release: fresh };
 }
 
 async function lookupDesktopRelease(
   version?: string,
   build?: number,
-  manifest?: DesktopRelease
+  manifest?: DesktopRelease,
+  complete = false,
+  macosListed = false
 ): Promise<DesktopReleaseLookup> {
   'use cache';
   // Partial releases and upstream failures both retain the five-minute cadence.
   cacheLife({ stale: 300, revalidate: 300, expire: 3600 });
-  if (manifest) {
-    const { release, degraded } = await refreshDesktopManifest(manifest);
-    return keepDesktopRelease(release, degraded);
+  const statusTag = version && build ? `desktop-v${version}-${build}` : null;
+  const listedThrough = complete ? statusTag : null;
+  // A saved package carries the proof it was saved with. The notes in the
+  // status are newer, so they alone decide about macOS up to its tag.
+  const mayRestore = ({ platform, tag }: DesktopDownload) =>
+    canAdd(tag, listedThrough) &&
+    !(
+      macosListed &&
+      platform === 'macos' &&
+      statusTag &&
+      compareDesktopReleaseTags(tag, statusTag) <= 0
+    );
+  const listings = releaseListings();
+  if (manifest || listedThrough) {
+    const { release, degraded } = await refreshDesktopManifest(
+      manifest ?? null,
+      listedThrough,
+      listings
+    );
+    return keepDesktopRelease(release, degraded, listings, mayRestore);
   }
   const catalog = await readReleaseCatalog();
-  const recent = findDesktopRelease(catalog);
-  let release = recent;
+  const recent = await findExistingRelease(catalog, listings);
   // Older status records have no manifest. Try the REST catalog, then fill
   // any gaps from the exact build's public asset listing.
   const tag =
@@ -202,8 +331,8 @@ async function lookupDesktopRelease(
     build > 0
       ? `desktop-v${version}-${build}`
       : null;
-  const publicListing = tag ? await readPublicReleaseAssets(tag) : null;
-  const published = publicListing?.release;
+  const published = tag ? (await listings.read(tag)).release : null;
+  let release = recent;
   if (published) {
     release = recent
       ? {
@@ -212,7 +341,7 @@ async function lookupDesktopRelease(
             ...recent.downloads,
             ...published.downloads.filter(
               (item) =>
-                !recent.downloads.some(
+                !recent?.downloads.some(
                   (asset) => asset.platform === item.platform
                 )
             ),
@@ -220,29 +349,28 @@ async function lookupDesktopRelease(
         }
       : published;
   }
-  if (release) return keepDesktopRelease(release, !Array.isArray(catalog));
-  // A healthy but empty catalog or an explicit missing tag is authoritative.
-  const cached = await readCachedDesktopRelease();
-  if (
-    Array.isArray(catalog) ||
-    (publicListing?.missing &&
-      cached?.release.downloads.some((item) => item.tag === tag))
-  ) {
-    await clearCachedDesktopRelease();
-    return { release: null };
-  }
-  return cached ?? { release: null };
+  // A readable catalog is an answer, even when it holds no package.
+  return keepDesktopRelease(
+    release,
+    !Array.isArray(catalog),
+    listings,
+    mayRestore
+  );
 }
 
 export async function getDesktopRelease(
   version?: string,
   build?: number,
-  manifest?: DesktopRelease
+  manifest?: DesktopRelease,
+  complete = false,
+  macosListed = false
 ): Promise<DesktopRelease | null> {
   const { release, expiresAt, fresh } = await lookupDesktopRelease(
     version,
     build,
-    manifest
+    manifest,
+    complete,
+    macosListed
   );
   // Next can cache the result of a failed lookup beyond the edge entry's TTL.
   // Withheld packages are removed last as well, covering every source.

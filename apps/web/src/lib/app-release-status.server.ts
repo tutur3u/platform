@@ -1,6 +1,7 @@
 import 'server-only';
 import { cacheLife } from 'next/cache';
 import {
+  asRecordedStatus,
   type BetaReleaseStatus,
   type BetaReleaseStatuses,
   parseReleaseStatus,
@@ -58,7 +59,7 @@ async function readHighestRecord(
     const status = parseReleaseStatus(platform, document.value);
     if (status?.build !== record.build)
       throw new TransientStatusError(record.url);
-    return status;
+    return asRecordedStatus(status);
   }
   return null;
 }
