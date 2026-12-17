@@ -28,7 +28,8 @@ export function createProxyMatcher(
       const conditional =
         typeof entry !== 'string' &&
         (entry.has !== undefined || entry.missing !== undefined);
-      return { regexp: pathToRegexp(source), conditional };
+      // Next keeps only the pattern source, so matching is case-sensitive.
+      return { regexp: new RegExp(pathToRegexp(source).source), conditional };
     }
   );
   return (pathname) =>

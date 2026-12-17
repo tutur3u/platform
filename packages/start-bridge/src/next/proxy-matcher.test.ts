@@ -28,4 +28,20 @@ describe('createProxyMatcher', () => {
       true
     );
   });
+
+  it('matches paths case-sensitively, as Next does', () => {
+    const matches = createProxyMatcher(
+      ['/((?!_next/static|media/[^/]+\\.png$|[^/]+\\.png$).*)'],
+      () => false
+    );
+    expect(matches('/media/x.png')).toBe(false);
+    expect(matches('/x.png')).toBe(false);
+    expect(matches('/MEDIA/x.png')).toBe(true);
+    expect(matches('/media/x.PNG')).toBe(true);
+    expect(matches('/X.PNG')).toBe(true);
+    expect(matches('/_NEXT/STATIC/a.js')).toBe(true);
+    expect(
+      createProxyMatcher({ source: '/api/:path*' }, () => false)('/API/x')
+    ).toBe(false);
+  });
 });
