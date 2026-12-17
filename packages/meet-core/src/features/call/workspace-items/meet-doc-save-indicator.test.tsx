@@ -88,6 +88,13 @@ const status = (label: string) =>
     { timeout: 3000 }
   );
 
+// The warning follows the indicator in a passive effect, which can run after
+// the indicator's text is already in the DOM.
+const settled = (setUnsaved: ReturnType<typeof vi.fn>, unsaved: boolean) =>
+  waitFor(() => expect(setUnsaved).toHaveBeenLastCalledWith(unsaved), {
+    timeout: 3000,
+  });
+
 let slot: HTMLElement;
 const pane = (setUnsaved?: (unsaved: boolean) => void): ActivityPaneValue => ({
   activityId: 'tool:workspace-item',
@@ -157,7 +164,7 @@ it('warns from a failed save until one succeeds, also while typing on', async ()
   await waitFor(() => expect(save).toHaveBeenCalledTimes(1), { timeout: 3000 });
   settle(true);
   await retry();
-  expect(setUnsaved).toHaveBeenLastCalledWith(true);
+  await settled(setUnsaved, true);
   // Typing on, and the save it starts, store nothing yet.
   type();
   await status(t.saving);
@@ -168,7 +175,9 @@ it('warns from a failed save until one succeeds, also while typing on', async ()
   expect(setUnsaved).toHaveBeenLastCalledWith(true);
   settle(false);
   await status(t.saved);
-  expect(setUnsaved).toHaveBeenLastCalledWith(false);
+  await settled(setUnsaved, false);
+  // Raised once at the first failure and cleared only by the success.
+  expect(setUnsaved.mock.calls).toEqual([[true], [false]]);
 });
 
 it.each([
