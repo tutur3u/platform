@@ -4,17 +4,18 @@
 
 // Pending migration files a reviewer who did not write them has read and
 // admitted: { path, sha256, context, refusals, reason }. `sha256` is of the
-// file's bytes, `context` of the path and bytes of every migration that
-// applies before it, and `refusals` are the exact refusals the reviewer found
+// file's bytes, `context` of the path and bytes of every other migration,
+// applied or pending, and `refusals` are the exact refusals the reviewer found
 // safe, for `reason`. The guard prints all but `reason` when it refuses the
-// file. What a migration does depends on those before it: a foreign key one
-// adds extends a DELETE, and a new definition replaces a routine. So a change
-// to any of them voids the entry, also a new one, and the file needs another
-// review. An entry is added in the same pull request as the migration, and may
-// go once production has applied it. It does not admit a later file that
-// calls a routine this one defines, but one that fires a rule, default, view
-// or prepared statement of this file has no refusal of its own. A file the guard cannot read, or one edited,
-// deleted or renamed, has no exception.
+// file. What a migration does depends on the others: a foreign key one adds
+// extends a DELETE, a new definition replaces a routine, and a later INSERT
+// fires a rule or default this one stores. So any change to them voids the
+// entry, also a new one, and the file needs another review, together with
+// every other pending file. An entry is added in the same pull request as the
+// migration, and may go once production has applied it. It does not admit the
+// refusals of other files, such as one that calls a routine this one defines.
+// A file the guard cannot read, or one edited, deleted or renamed, has no
+// exception.
 export const REVIEWED_EXCEPTIONS = Object.freeze([]);
 
 // Definitions of applied routines that pending migrations may run although

@@ -92,16 +92,16 @@ export function classifyPending(
   const read = slots
     .filter((slot) => !Array.isArray(slot))
     .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
-  // The sha256 of the migrations that apply before the file of `slot`: those
-  // already applied, and the pending ones before it.
+  // The sha256 of every other migration than the file of `slot`, applied or
+  // pending.
   const contextOf = (slot) => {
-    const before = [
+    const others = [
       ...(earlier.files?.() ?? []),
-      ...read.slice(0, read.indexOf(slot)),
+      ...read.filter((item) => item !== slot),
     ]
       .map(({ path, source, sha256 = hash(source) }) => `${path} ${sha256}\n`)
       .sort();
-    return hash(before.join(''));
+    return hash(others.join(''));
   };
   const inspections = read.map((slot) => slot.inspection);
   const joint = pendingFindings(inspections, earlier);
@@ -194,7 +194,7 @@ export function report(range, { pending, refusals, notices, reviewable }) {
     );
     if (reviewable.length > 0)
       log.push(
-        'If a reviewer who did not write a migration reads it and finds each refusal below safe, admit those with this entry and a `reason` in REVIEWED_EXCEPTIONS (scripts/ci/production-migration-sql-exceptions.mjs). It admits no other refusal, and any change to the file or to the migrations that apply before it voids it:',
+        'If a reviewer who did not write a migration reads it and finds each refusal below safe, admit those with this entry and a `reason` in REVIEWED_EXCEPTIONS (scripts/ci/production-migration-sql-exceptions.mjs). It admits no other refusal, and any change to the file or to another migration, applied or pending, voids it:',
         ...reviewable.map((entry) => JSON.stringify(entry))
       );
   } else if (pending.length > 0) {

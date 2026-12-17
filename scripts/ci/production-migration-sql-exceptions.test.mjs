@@ -143,38 +143,54 @@ for (const [name, text, change, applied = [PURGE]] of [
     assert.ok(check([SET, text], [...applied, change]).length > 0, 'applied');
   });
 
-test('an exception holds once the files before it apply, and with later files', () => {
+test('an exception holds once the pending files it was reviewed with apply', () => {
   const entry = entryFor([SET, DROP]);
-  const path = entry.path;
-  const run = (paths, applied) =>
+  const run = (applied) =>
     classifyPending(
-      paths.map((item) => ({ status: 'A', mode: '100644', path: item })),
-      (item) => ({ [at(0)]: SET, [path]: DROP })[item] ?? 'SELECT 1;',
+      [{ status: 'A', mode: '100644', path: entry.path }],
+      () => DROP,
       earlierRoutines(() => applied),
       [entry]
     ).refusals;
-  assert.deepEqual(run([path], [{ path: at(0), source: SET }]), []);
-  assert.deepEqual(run([at(0), path, at(2)], []), []);
+  assert.deepEqual(run([{ path: at(0), source: SET }]), []);
+  assert.equal(run([]).length, 1);
 });
 
-test('an exception does not admit a name a later file gives a routine', () => {
-  const entry = entryFor([
+for (const [name, text, later] of [
+  [
+    'fires a rule it stores',
+    'CREATE TABLE public.q (id uuid); CREATE RULE r AS ON INSERT TO public.q DO ALSO DELETE FROM public.items WHERE id = NEW.id;',
+    'INSERT INTO public.q SELECT id FROM public.items;',
+  ],
+  [
+    'fires a default it stores',
+    'ALTER TABLE public.log ALTER COLUMN q SET DEFAULT public.f();',
+    'INSERT INTO public.log DEFAULT VALUES;',
+  ],
+  [
+    'reads a view it makes',
+    'CREATE VIEW public.v AS SELECT public.f();',
+    'SELECT * FROM public.v;',
+  ],
+  [
+    'executes a statement it prepares',
+    "PREPARE p(uuid[]) AS DELETE FROM public.users WHERE id = ANY($1); EXECUTE p('{}');",
+    'EXECUTE p(ARRAY(SELECT id FROM public.users));',
+  ],
+  [
+    'gives a routine it runs another definition',
     'ALTER FUNCTION public.g() RENAME TO f; SELECT public.f();',
-  ]);
-  const { refusals } = classify(
-    [
-      'ALTER FUNCTION public.g() RENAME TO f; SELECT public.f();',
-      'ALTER FUNCTION public.h() RENAME TO f;',
-    ],
-    [entry]
-  );
-  assert.ok(
-    refusals.includes(
-      `${at(0)}:1: runs public.f, a name pending 20270101000000_f.sql and 20270101000001_f.sql gives a routine`
-    ),
-    refusals.join('\n')
-  );
-});
+    'ALTER FUNCTION public.h() RENAME TO f;',
+  ],
+])
+  test(`an exception is void beside a later file that ${name}`, () => {
+    const entry = entryFor([text], [PURGE]);
+    assert.deepEqual(classify([text], [entry], [PURGE]).refusals, []);
+    const { refusals, notices } = classify([text, later], [entry], [PURGE]);
+    const own = refusals.filter((item) => item.startsWith(entry.path));
+    assert.ok(own.length >= entry.refusals.length, refusals.join('\n'));
+    assert.ok(!notices.join().includes('admitted'));
+  });
 
 test('an exception admits a file that runs a routine it defines', () => {
   const sql = [`${define('TRUNCATE public.a')} ${CALL}`];
@@ -182,14 +198,15 @@ test('an exception admits a file that runs a routine it defines', () => {
 });
 
 test('an exception for one file leaves the refusals of the others it causes', () => {
-  const stored = define('TRUNCATE public.a');
-  const { refusals } = classify(
-    [
-      stored,
-      'DO $$ BEGIN PERFORM public.f(); END $$; DELETE FROM public.b WHERE id = 1;',
-    ],
-    [entryFor([stored])]
-  );
+  const files = [
+    define('TRUNCATE public.a'),
+    'DO $$ BEGIN PERFORM public.f(); END $$; DELETE FROM public.b WHERE id = 1;',
+  ];
+  const [first] = classify(files).reviewable;
+  const entry = { ...first, reason: 'read' };
+  assert.equal(entry.path, at(0));
+  const { refusals } = classify(files, [entry]);
+  assert.ok(!refusals.join().includes(at(0)));
   assert.ok(
     refusals.includes(
       `${at(1)}:1: runs public.f, which pending 20270101000000_f.sql defines with: truncate`

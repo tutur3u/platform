@@ -484,11 +484,13 @@ Where wired, use the 30–60 minute post-deploy watch with automatic rollback.
   [`production-migration-sql-exceptions.mjs`](https://github.com/tutur3u/platform/blob/main/scripts/ci/production-migration-sql-exceptions.mjs).
   The guard then prints those refusals of that exact file as notices. Any
   other refusal still stops it. An edit to the file voids the entry, and so
-  does any change to the migrations that apply before it, also a new one,
-  since a foreign key or a routine one adds can change what the file deletes:
-  review the file again then, and record the new entry. `TRUSTED_ROUTINES` in
-  the same file admits runs of `audit.enable_tracking` and
-  `audit.disable_tracking` by the sha256 of each definition, so a new
+  does any change to another migration, applied or pending, also a new one. A
+  foreign key or routine another file adds can change what this one deletes,
+  and a later file can fire a rule this one stores. Review the file again
+  then, together with every other pending file, and record the new entry. To
+  keep an entry valid, release its migration before others join it.
+  `TRUSTED_ROUTINES` in the same file admits runs of `audit.enable_tracking`
+  and `audit.disable_tracking` by the sha256 of each definition, so a new
   definition needs a review and an entry.
 
   The guard does not read what triggers, defaults, policies and views already
