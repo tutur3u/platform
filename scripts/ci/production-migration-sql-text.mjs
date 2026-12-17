@@ -363,7 +363,8 @@ function declarations(body, tokens) {
         )
       )
         return null;
-      found.push({ name, line, type: null, initializer: null, alias });
+      const target = alias ? identifier(tokens[j + 2]) : undefined;
+      found.push({ name, line, type: null, initializer: null, alias, target });
       continue;
     }
     const first = j;
@@ -448,9 +449,10 @@ export function retypeAsRecord(body, message) {
 // What the parser leaves out of a parsed PL/pgSQL routine `func`, read from
 // the DECLARE sections of its `body`: ALIAS declarations, which make no
 // datum, and the initializers of variables declared `record`, which the
-// parser drops. Returns { aliases, records } or, when the declarations cannot
+// parser drops. Returns { aliases, records, targets } or, when the declarations cannot
 // be read, the reason. `aliases` names every declaration when one is an ALIAS;
-// `records` holds the `record` declarations as [{ name, line, initializer }].
+// `records` holds the `record` declarations as [{ name, line, initializer }],
+// and `targets` each ALIAS of a name as [name, target].
 //
 // The text reader is checked against the parse. Each block has one BEGIN, and
 // PL/pgSQL takes no other: a `begin` token that opens no block is a name in
@@ -514,7 +516,8 @@ export function plDeclarations(body, func) {
   if (queries.some((query) => codeWordCount(query, 'declare') > 0))
     return 'declaration';
   const aliased = codeWordCount(body, 'alias') > 0;
-  if (!aliased && records.length === 0) return { aliases: [], records: [] };
+  if (!aliased && records.length === 0)
+    return { aliases: [], records: [], targets: [] };
   const tokens = scan(body).filter((token) => !isComment(token));
   // PostgreSQL's scanner must read the keywords the counts above read.
   const count = (word) =>
@@ -540,6 +543,9 @@ export function plDeclarations(body, func) {
     return 'record declaration';
   return {
     aliases: aliased ? found.map(({ name }) => name) : [],
+    targets: found
+      .filter(({ target }) => target !== undefined)
+      .map(({ name, target }) => [name, target]),
     records: declared.map(({ name, line, initializer }) => ({
       name,
       line,

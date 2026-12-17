@@ -82,5 +82,6 @@ test('the value variable of a simple CASE matches no declaration', () => {
   assert.deepEqual(plDeclarations(body, func(datums, [])), {
     aliases: ['k', 'a'],
     records: [],
+    targets: [['a', 'k']],
   });
 });

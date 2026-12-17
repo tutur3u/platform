@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import {
   classifyPending,
   decodeMigration,
   findDestructive,
-  MIGRATIONS_DIR,
+  LIMITS,
+  parseBatch,
   parseRaw,
-  REVIEWED_EXCEPTIONS,
+  report,
   SqlScanError,
 } from './production-migration-sql-guard.mjs';
 
@@ -458,262 +458,74 @@ for (const sql of [
   });
 }
 
-const seedName = '20261217033100_seed_shared_mailboxes.sql';
-const seedPath = `${MIGRATIONS_DIR}/${seedName}`;
-const seedBytes = readFileSync(new URL(`../../${seedPath}`, import.meta.url));
-const classifyOne = (name, content) =>
-  classifyPending([added(name)], (path) => {
-    assert.equal(path, `${dir}/${name}`);
-    return content;
+test('the shared mailbox seed, a DO block that only inserts, is read and admitted', () => {
+  const name = '20261217033100_seed_shared_mailboxes.sql';
+  const read = (path) =>
+    readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
+  const { pending, refusals } = classifyPending([added(name)], read);
+  assert.deepEqual(pending, [`${dir}/${name}`]);
+  assert.deepEqual(refusals, []);
+  const drop = (path) => `${read(path)}\nDROP TABLE public.mail_mailboxes;`;
+  assert.match(
+    classifyPending([added(name)], drop).refusals.join(),
+    /: drop-table$/u
+  );
+});
+
+// The stated example must stay one the guard admits: an example it refuses
+// would tell readers nothing about what a pass leaves out.
+const example = LIMITS.filter((line) => line.startsWith('  '));
+test('the example of the known limits is admitted, and the docs state it', () => {
+  assert.deepEqual(findDestructive(example.join('\n')), []);
+  for (const page of ['native-start-migration', 'start-migration-program']) {
+    const text = readFileSync(
+      new URL(`../../apps/docs/build/devops/${page}.mdx`, import.meta.url),
+      'utf8'
+    );
+    assert.ok(text.includes(example.join('\n')), page);
+    assert.match(text, /A pass is not proof that a migration is safe/u, page);
+  }
+});
+
+const result = { pending: ['a.sql'], refusals: [], notices: [] };
+test('a pass prints the known limits, in the log and the summary', () => {
+  const { log, summary } = report('a..b', result);
+  assert.deepEqual(log, [
+    'Pending production migration SQL a..b: 1',
+    '- a.sql',
+    ...LIMITS,
+  ]);
+  for (const line of LIMITS) assert.ok(summary.includes(line), line);
+});
+
+test('a refusal or an empty range prints no limits', () => {
+  const refused = report('a..b', { ...result, refusals: ['a.sql:1: x%y'] });
+  assert.ok(refused.log.includes('::error::a.sql:1: x%25y'));
+  assert.match(refused.log.at(-1), /^::error::Automatic production/u);
+  const empty = report('a..b', { ...result, pending: [] });
+  for (const { log, summary } of [refused, empty])
+    assert.ok(!`${log}${summary}`.includes(LIMITS[0]));
+});
+
+test('a notice is printed and does not refuse', () => {
+  const { log, summary } = report('a..b', {
+    ...result,
+    notices: ['a.sql:1: n'],
   });
-
-const officeName = '20261217130000_office_create_item_restricted_parent.sql';
-const officePath = `${MIGRATIONS_DIR}/${officeName}`;
-const officeBytes = readFileSync(
-  new URL(`../../${officePath}`, import.meta.url)
-);
-
-test('the reviewed exceptions list exactly two pinned migrations', () => {
-  assert.deepEqual(REVIEWED_EXCEPTIONS, [
-    {
-      path: seedPath,
-      sha256:
-        '83cda705fccb98abd2d51128d800ff5d1bca015214f4ba61f07fcac7a6e3ebab',
-    },
-    {
-      path: officePath,
-      sha256:
-        '49863e1dfce0e5125adb490e9276636d5811c8c989e9a40281a64618773543d5',
-    },
-  ]);
-  assert.ok(Object.isFrozen(REVIEWED_EXCEPTIONS));
-  for (const entry of REVIEWED_EXCEPTIONS) assert.ok(Object.isFrozen(entry));
-  // The office pin is the committed blob: 5590 bytes, git blob a8cf81aa95ad.
-  assert.equal(officeBytes.length, 5590);
-  assert.equal(
-    createHash('sha1')
-      .update(`blob ${officeBytes.length}\0`)
-      .update(officeBytes)
-      .digest('hex'),
-    'a8cf81aa95ad19782553cf1087e85d2f30c765b1'
-  );
-  // The pin is the committed blob: 13118 bytes, git blob cdabce9be4e6.
-  assert.equal(seedBytes.length, 13118);
-  assert.equal(
-    createHash('sha1')
-      .update(`blob ${seedBytes.length}\0`)
-      .update(seedBytes)
-      .digest('hex'),
-    'cdabce9be4e604b7a9e54aea6a3a7d5961ced628'
-  );
+  assert.ok(log.includes('::notice::a.sql:1: n'));
+  assert.ok(summary.includes('- Note: a.sql:1: n'));
+  assert.ok(log.includes(LIMITS[0]));
 });
 
-test('the scanner alone refuses the excepted migration', () => {
+test('batched blobs are split by their byte sizes', () => {
+  const id = 'a'.repeat(40);
+  const bytes = Buffer.from(`${id} blob 5\né\n\nx\n${id} blob 0\n\n`, 'utf8');
+  assert.deepEqual(parseBatch(bytes, ['a', 'b']), [
+    { path: 'a', source: 'é\n\nx' },
+    { path: 'b', source: '' },
+  ]);
   assert.throws(
-    () => findDestructive(seedBytes.toString('utf8')),
-    /DO block is not supported/u
+    () => parseBatch(Buffer.from('main:c missing\n'), ['c']),
+    /malformed-cat-file-batch/u
   );
-});
-
-test('the exact reviewed path and bytes are admitted without a scan', () => {
-  for (const content of [seedBytes, seedBytes.toString('utf8')]) {
-    const result = classifyOne(seedName, content);
-    assert.deepEqual(result.refusals, []);
-    assert.deepEqual(result.pending, [seedPath]);
-    assert.deepEqual(result.reviewed, [seedPath]);
-  }
-  // Other pending files are still scanned alongside it.
-  const result = classifyPending(
-    [added(seedName), added('20261217040000_drop.sql')],
-    (path) => (path === seedPath ? seedBytes : 'drop table public.t;')
-  );
-  assert.deepEqual(result.reviewed, [seedPath]);
-  assert.deepEqual(result.refusals, [
-    `${dir}/20261217040000_drop.sql:1: drop-table`,
-  ]);
-});
-
-test('any byte change to the reviewed migration refuses', () => {
-  // Each change keeps the SQL's meaning, so only the exception differs.
-  const flip = (index) => {
-    const changed = Buffer.from(seedBytes);
-    changed[index] ^= 0x01;
-    return changed;
-  };
-  const variants = [
-    flip(10), // a letter in the first comment
-    flip(seedBytes.indexOf("'Marketing'") + 1), // M becomes L in a literal
-    flip(seedBytes.length - 1), // the final newline becomes a vertical tab
-    seedBytes.subarray(0, -1),
-    Buffer.concat([seedBytes, Buffer.from('\n')]),
-    Buffer.from(seedBytes.toString('utf8').replaceAll('\n', '\r\n')),
-    Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), seedBytes]),
-  ];
-  for (const [i, content] of variants.entries()) {
-    assert.notDeepEqual(content, seedBytes, `variant ${i}`);
-    const result = classifyOne(seedName, content);
-    assert.deepEqual(result.reviewed, [], `variant ${i}`);
-    assert.deepEqual(
-      result.refusals,
-      [`${seedPath}: DO block is not supported`],
-      `variant ${i}`
-    );
-  }
-});
-
-test('the reviewed bytes at any other path are scanned and refused', () => {
-  for (const name of [
-    '20261217033101_seed_shared_mailboxes.sql',
-    '20261217033100_seed_shared_mailboxes_v2.sql',
-    '20261217033100_seed_shared_mailbox.sql',
-    '30261217033100_seed_shared_mailboxes.sql',
-  ]) {
-    const result = classifyOne(name, seedBytes);
-    assert.deepEqual(result.reviewed, [], name);
-    assert.deepEqual(
-      result.refusals,
-      [`${dir}/${name}: DO block is not supported`],
-      name
-    );
-  }
-  // Paths that only resemble it are refused before they are read, so they
-  // never reach the exception.
-  for (const path of [
-    `./${seedPath}`,
-    `${seedPath.toUpperCase()}`,
-    `apps/database/supabase/migrations/../migrations/${seedName}`,
-    `other/${seedPath}`,
-    seedName,
-  ]) {
-    const result = classifyPending(
-      [{ status: 'A', mode: '100644', path }],
-      () => assert.fail(`${path} is never read`)
-    );
-    assert.deepEqual(result.reviewed, [], path);
-    assert.deepEqual(result.pending, [], path);
-    assert.deepEqual(
-      result.refusals,
-      [`${path}: not a timestamped migration SQL file`],
-      path
-    );
-  }
-});
-
-test('the reviewed path with other content is scanned and refused', () => {
-  for (const [sql, refusal] of [
-    ['do $$ begin perform 1; end $$;', 'DO block is not supported'],
-    ['drop table public.mail_mailboxes;', '1: drop-table'],
-    ['', null],
-  ]) {
-    const result = classifyOne(seedName, sql);
-    assert.deepEqual(result.reviewed, []);
-    assert.deepEqual(
-      result.refusals,
-      refusal === null
-        ? []
-        : [`${seedPath}${refusal.startsWith('1:') ? ':' : ': '}${refusal}`]
-    );
-  }
-});
-
-test('another migration with a DO block still refuses', () => {
-  const result = classifyOne(
-    '20261217050000_other.sql',
-    'do $$ begin insert into public.t values (1); end $$;'
-  );
-  assert.deepEqual(result.reviewed, []);
-  assert.deepEqual(result.refusals, [
-    `${dir}/20261217050000_other.sql: DO block is not supported`,
-  ]);
-});
-
-test('a reviewed migration that is edited, renamed or not a regular file refuses', () => {
-  for (const [status, mode] of [
-    ['M', '100644'],
-    ['D', '000000'],
-    ['A', '100755'],
-    ['A', '120000'],
-  ]) {
-    const result = classifyPending(
-      [{ status, mode, path: seedPath }],
-      () => seedBytes
-    );
-    assert.deepEqual(result.reviewed, [], `${status} ${mode}`);
-    assert.deepEqual(result.pending, [], `${status} ${mode}`);
-    assert.equal(result.refusals.length, 1, `${status} ${mode}`);
-  }
-});
-
-test('the office migration is refused by the scanner only for its DO block', () => {
-  const sql = officeBytes.toString('utf8');
-  assert.throws(() => findDestructive(sql), /DO block is not supported/u);
-  const start = sql.indexOf('\ndo $$\n');
-  const end = sql.indexOf('end;\n$$;\n', start);
-  assert.ok(start > 0 && end > start);
-  const withoutDo =
-    sql.slice(0, start + 1) + sql.slice(end + 'end;\n$$;\n'.length);
-  assert.deepEqual(findDestructive(withoutDo), []);
-});
-
-test('each reviewed path admits only its own exact bytes', () => {
-  const office = classifyOne(officeName, officeBytes);
-  assert.deepEqual(office.refusals, []);
-  assert.deepEqual(office.reviewed, [officePath]);
-  // Both reviewed files together are admitted; an unlisted DO block beside
-  // them is still scanned and refused.
-  const both = classifyPending(
-    [added(seedName), added(officeName), added('20261217140000_other.sql')],
-    (path) =>
-      path === seedPath
-        ? seedBytes
-        : path === officePath
-          ? officeBytes
-          : 'do $$ begin perform 1; end $$;'
-  );
-  assert.deepEqual(both.reviewed, [seedPath, officePath]);
-  assert.deepEqual(both.refusals, [
-    `${dir}/20261217140000_other.sql: DO block is not supported`,
-  ]);
-  // Swapped bytes match neither entry.
-  for (const [name, path, content] of [
-    [officeName, officePath, seedBytes],
-    [seedName, seedPath, officeBytes],
-  ]) {
-    const result = classifyOne(name, content);
-    assert.deepEqual(result.reviewed, [], name);
-    assert.deepEqual(result.refusals, [`${path}: DO block is not supported`]);
-  }
-});
-
-test('any byte change to the office migration or another path refuses', () => {
-  const flip = (index) => {
-    const changed = Buffer.from(officeBytes);
-    changed[index] ^= 0x01;
-    return changed;
-  };
-  for (const [i, content] of [
-    flip(10),
-    flip(officeBytes.indexOf('v_count') + 1),
-    flip(officeBytes.length - 1),
-    officeBytes.subarray(0, -1),
-    Buffer.concat([officeBytes, Buffer.from('\n')]),
-  ].entries()) {
-    const result = classifyOne(officeName, content);
-    assert.deepEqual(result.reviewed, [], `variant ${i}`);
-    assert.deepEqual(
-      result.refusals,
-      [`${officePath}: DO block is not supported`],
-      `variant ${i}`
-    );
-  }
-  for (const name of [
-    '20261217130001_office_create_item_restricted_parent.sql',
-    '20261217130000_office_create_item_restricted_parent_v2.sql',
-  ]) {
-    const result = classifyOne(name, officeBytes);
-    assert.deepEqual(result.reviewed, [], name);
-    assert.deepEqual(result.refusals, [
-      `${dir}/${name}: DO block is not supported`,
-    ]);
-  }
 });

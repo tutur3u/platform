@@ -520,10 +520,7 @@ test('an ALIAS declaration reads only as `name ALIAS FOR variable;`', () => {
   });
   assert.deepEqual(
     plDeclarations('DECLARE n ALIAS FOR $1; BEGIN END', func()),
-    {
-      aliases: ['n'],
-      records: [],
-    }
+    { aliases: ['n'], records: [], targets: [] }
   );
   for (const body of [
     'DECLARE n ALIAS x $1; BEGIN END',
@@ -601,7 +598,7 @@ test('declared-by-statement datums match no declaration', () => {
       'DECLARE i int; a ALIAS FOR i; BEGIN END',
       func([loopVar, loopVar], loop)
     ),
-    { aliases: ['i', 'a'], records: [] }
+    { aliases: ['i', 'a'], records: [], targets: [['a', 'i']] }
   );
   assert.equal(
     plDeclarations(
@@ -636,7 +633,11 @@ test('declared-by-statement datums match no declaration', () => {
       'DECLARE sqlstate record; BEGIN END',
       func([{ PLpgSQL_rec: { refname: 'sqlstate', lineno: 1, isconst: true } }])
     ),
-    { aliases: [], records: [{ name: 'sqlstate', line: 1, initializer: null }] }
+    {
+      aliases: [],
+      records: [{ name: 'sqlstate', line: 1, initializer: null }],
+      targets: [],
+    }
   );
   assert.equal(
     plDeclarations(
@@ -670,10 +671,7 @@ test('an ALIAS name is not a keyword SQL reserves anywhere', () => {
   );
   assert.deepEqual(
     plDeclarations('DECLARE escape ALIAS FOR x; BEGIN END', func),
-    {
-      aliases: ['escape'],
-      records: [],
-    }
+    { aliases: ['escape'], records: [], targets: [['escape', 'x']] }
   );
 });
 

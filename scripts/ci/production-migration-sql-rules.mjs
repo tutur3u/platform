@@ -608,3 +608,14 @@ export function addsCascadingKey(cmds) {
   });
   return found;
 }
+
+// The lowercased name and schema of the routine CREATE FUNCTION or PROCEDURE
+// statement `body` makes.
+export function madeRoutine(body) {
+  const [name, schema = 'public'] = names(body.funcname).reverse();
+  return { name, schema };
+}
+
+// The lowercased schema and name of RangeVar `range`, as one name.
+export const tableOf = (range) =>
+  `${range?.schemaname ?? 'public'}.${range?.relname}`.toLowerCase();

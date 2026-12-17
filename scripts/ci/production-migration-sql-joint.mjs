@@ -239,7 +239,50 @@ export const INSPECTION = [
   'hooks',
   'roles',
   'added',
+  'loops',
+  'callees',
+  'defined',
+  'writes',
+  'fires',
 ];
+
+// The lowercased names of the routines and prepared statements that run as
+// the migrations `inspections` read apply. One a pending migration makes
+// runs when one calls or executes it, or writes rows while it may run as a
+// trigger, or calls a routine whose body does either. Any write may run any
+// trigger routine, unless `attached` is set: then only a write of a table runs
+// those of the triggers the migrations make on it.
+export function calledRoutines(inspections, attached = false) {
+  const lowered = (field) =>
+    new Set(
+      inspections.flatMap((item) =>
+        item[field].map((name) => name?.toLowerCase())
+      )
+    );
+  const called = lowered('calls');
+  const edges = inspections.flatMap((item) => item.edges);
+  const writes = [...lowered('runs')];
+  const written = (table) =>
+    inspections.some((item) =>
+      item.writes.some(
+        (write) =>
+          write.table === table &&
+          (!write.deferred || called.has(write.routine?.toLowerCase()))
+      )
+    );
+  for (let grew = true; grew;) {
+    const size = called.size;
+    if (attached) {
+      for (const { table, routine } of inspections.flatMap((i) => i.fires))
+        if (written(table)) called.add(routine);
+    } else if (writes.some((name) => name === '' || called.has(name)))
+      for (const name of lowered('triggers')) called.add(name);
+    for (const [from, to] of edges)
+      if (called.has(from?.toLowerCase())) called.add(to?.toLowerCase());
+    grew = called.size > size;
+  }
+  return called;
+}
 
 const CASCADING_DELETE =
   'delete-cascade (DELETE where a cascading foreign key is added to a table)';
@@ -258,7 +301,9 @@ const CASCADING_DELETE =
 // runs as a trigger while writing rows, or reaches through other routine
 // bodies) refuses when its statement reaches what they make (see
 // readFindings). A field a DELETE's statement selects calls a routine of
-// that name taking the row, which any pending migration may make. Names
+// that name taking the row, which any pending migration may make. A DELETE or
+// UPDATE of the rows a loop query returns refuses when it runs as the
+// migrations apply, as a trigger only by a write of the trigger's table. Names
 // compare lowercased.
 //
 // What another pending file does can decide a DELETE in ways no name in
@@ -291,27 +336,17 @@ export function jointFindings(inspections) {
     roles: all('roles').size > 0,
     added: lowered('added'),
   };
-  // A routine or prepared statement a pending migration makes runs its
-  // DELETEs at once when one calls or executes it, or writes rows while it
-  // may run as a trigger, or calls a routine whose body does either.
-  const called = lowered('calls');
-  const edges = inspections.flatMap((item) => item.edges);
-  const writes = [...lowered('runs')];
-  for (let grew = true; grew;) {
-    const size = called.size;
-    if (writes.some((name) => name === '' || called.has(name)))
-      for (const name of lowered('triggers')) called.add(name);
-    for (const [from, to] of edges)
-      if (called.has(from?.toLowerCase())) called.add(to?.toLowerCase());
-    grew = called.size > size;
-  }
+  const called = calledRoutines(inspections);
+  const looping = calledRoutines(inspections, true);
   const lower = (list) => list.map((name) => name?.toLowerCase());
-  return inspections.map(({ deletes }, i) => {
+  return inspections.map(({ deletes, loops }, i) => {
     const found = [];
     const add = (kind, line) => {
       if (!found.some((item) => item.kind === kind && item.line === line))
         found.push({ kind, line });
     };
+    for (const { kind, line, deferred, routine } of loops)
+      if (!deferred || looping.has(routine?.toLowerCase())) add(kind, line);
     for (const item of deletes) {
       const { line, table, relation, unseen, deferred } = item;
       const runs = !deferred || called.has(item.routine?.toLowerCase());

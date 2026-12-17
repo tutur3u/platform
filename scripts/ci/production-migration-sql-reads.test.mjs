@@ -123,7 +123,35 @@ for (const [what, sql] of [
     RELATION,
     "CREATE SEQUENCE public.counter;\nDELETE FROM public.users WHERE CASE WHEN currval('public.counter') IS NULL THEN true ELSE id = 1 END;",
   ],
+  // By a lookup routine or an OID type alone.
+  [
+    LOOKUP,
+    'DELETE FROM public.users WHERE id = 1 AND pg_relation_size(16384) = 0;',
+  ],
+  [
+    LOOKUP,
+    "DELETE FROM public.users WHERE id = 1 AND 'public.x'::regclass IS NOT NULL;",
+  ],
+  // A routine whose name keeps its case.
+  [
+    ROUTINE,
+    'CREATE FUNCTION public."Victim"(int) RETURNS boolean LANGUAGE sql AS $$ SELECT true $$;\nDELETE FROM public.users WHERE id > 0 AND public."Victim"(id);',
+  ],
+  // A trigger that another DELETE fires.
+  [
+    RELATION,
+    `${E}\nCREATE FUNCTION public.prune() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN ${WIPE}; RETURN NULL; END $$;\nDELETE FROM public.log WHERE id = 1;`,
+  ],
+  // An identity sequence that may be in another schema than its table.
+  [
+    RELATION,
+    'CREATE TABLE private.t (id int GENERATED ALWAYS AS IDENTITY (SEQUENCE NAME private.users));\nDELETE FROM public.users WHERE id IN (SELECT u.id FROM public.users u WHERE NOT EXISTS (SELECT 1 FROM private.users p WHERE p.last_value = u.id));',
+  ],
   // Policies (beside a role change), triggers and defaults the file adds.
+  [
+    CHANGED,
+    'ALTER TABLE public.orders ENABLE ROW LEVEL SECURITY;\nALTER ROLE r NOBYPASSRLS;\nDELETE FROM public.users WHERE id NOT IN (SELECT o.user_id FROM public.orders o);',
+  ],
   [
     CHANGED,
     `${E}\nCREATE ROLE r;\nCREATE POLICY p ON public.orders FOR SELECT TO r USING (EXISTS (SELECT 1 FROM public.e));\nSET LOCAL ROLE r;\nDELETE FROM public.users WHERE id NOT IN (SELECT o.user_id FROM public.orders o);`,
@@ -143,6 +171,11 @@ for (const [what, sql] of [
   [
     ADDED,
     'ALTER TABLE public.users ADD COLUMN z int;\nDELETE FROM public.users USING (SELECT id FROM public.users WHERE z IS NULL) s WHERE users.id = s.id;',
+  ],
+  // A setting changed in the DELETE's own statement, after it in the text.
+  [
+    RESHAPED,
+    "WITH d AS (DELETE FROM public.users WHERE created_at::text NOT LIKE '20%' RETURNING 1) SELECT set_config('DateStyle', 'SQL, DMY', true) FROM d;",
   ],
   // Settings and temporary objects before the DELETE in its file.
   [
@@ -177,6 +210,15 @@ for (const sql of [
   'ALTER TABLE public.orders ENABLE ROW LEVEL SECURITY;\nCREATE POLICY p ON public.orders FOR SELECT USING (false);\nDELETE FROM public.users WHERE id NOT IN (SELECT o.user_id FROM public.orders o);',
   'CREATE TRIGGER keep BEFORE DELETE ON public.users FOR EACH ROW EXECUTE FUNCTION public.keep();\nDELETE FROM public.users u USING public.users v WHERE u.k = v.k AND u.id < v.id;',
   'ALTER TABLE public.users ADD COLUMN z int;\nDELETE FROM public.users WHERE id = 1;',
+  'ALTER TABLE public.users ADD COLUMN z int;\nDELETE FROM public.users u USING public.users v WHERE u.k = v.k AND u.id < v.id;',
+  // A column added to a table the file makes, whose rows it wrote.
+  'CREATE TABLE public.t (id int);\nALTER TABLE public.t ADD COLUMN z int;\nDELETE FROM public.t WHERE z = 1;',
+  // A default, which changes no row a plain read returns.
+  'ALTER TABLE public.orders ALTER COLUMN gone SET DEFAULT true;\nDELETE FROM public.users WHERE id NOT IN (SELECT o.user_id FROM public.orders o);',
+  // A transition table, which only its trigger's routine reads.
+  'CREATE TRIGGER tr AFTER DELETE ON public.log REFERENCING OLD TABLE AS gone FOR EACH STATEMENT EXECUTE FUNCTION public.keep();\nDELETE FROM public.users USING public.gone WHERE users.id = gone.id;',
+  // A trigger routine, beside a write in a routine nothing calls.
+  `${E}\nCREATE FUNCTION public.prune() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN ${WIPE}; RETURN NULL; END $$;\nCREATE FUNCTION public.a() RETURNS void LANGUAGE sql AS $$ INSERT INTO public.log SELECT 1 $$;`,
 ])
   test(`a DELETE that nothing pending reaches admits: ${sql}`, () => {
     assert.deepEqual(classifyMigrationSql(sql), []);

@@ -3,6 +3,7 @@
 // expression a body runs, constant EXECUTE strings among them, is read as
 // the classifier reads a file's statements.
 import { parsePlpgsql, SqlParseError } from './pg-parser.mjs';
+import { loopChanges, loopNames } from './production-migration-sql-loops.mjs';
 import {
   DYNAMIC_SQL,
   TRIGGER_VARIABLES,
@@ -65,7 +66,7 @@ export function readPlpgsql(c, routineText, source, line, depth) {
   }
   if (typeof declared === 'string')
     return c.add(`unreadable-body (${declared})`, line);
-  const { aliases, records } = declared;
+  const { aliases, records, targets } = declared;
   // Block labels and variables (NEW, OLD and TG_ too) qualify values.
   const labels = [];
   JSON.stringify(functions[0], (field, value) => {
@@ -77,36 +78,61 @@ export function readPlpgsql(c, routineText, source, line, depth) {
     for (const { initializer, line: at } of records)
       if (initializer !== null)
         c.sqlText(`SELECT ${initializer}`, line + at - 1, depth);
-    plWalk(c, functions[0], line, line, depth);
+    const datums = functions[0].PLpgSQL_function?.datums ?? [];
+    const routine = { base: line, depth, datums, targets };
+    plWalk(c, functions[0], line, routine);
   });
 }
 
-// `dynamicField` names the field of `node` that holds a query run as text.
-function plWalk(c, node, line, base, depth, dynamicField) {
+// `routine` holds the body's first line (`base`), its nesting `depth`, the
+// routine's datums and the targets of its aliases. `loop` holds the names
+// that carry a row of the query loops around `node` (see loopNames).
+function plWalk(c, node, line, routine, loop = new Set(), kind = '') {
   if (Array.isArray(node)) {
-    for (const item of node) plWalk(c, item, line, base, depth);
+    for (const item of node) plWalk(c, item, line, routine, loop);
     return;
   }
   if (node === null || typeof node !== 'object') return;
+  const { base, depth, datums, targets } = routine;
   const here = typeof node.lineno === 'number' ? base + node.lineno - 1 : line;
+  const read = (expr, dynamic, params) => {
+    const sql = plExpr(c, expr, here, depth, dynamic);
+    if (sql === undefined) return;
+    for (const found of loopChanges(sql, loop, c.variables, params))
+      c.loops.push({
+        kind: found,
+        line: here,
+        deferred: c.deferred,
+        routine: c.routine,
+      });
+  };
   for (const [key, value] of Object.entries(node)) {
-    if (key === 'PLpgSQL_expr') plExpr(c, value, here, depth, false);
-    else if (key === dynamicField && value?.PLpgSQL_expr)
-      plExpr(c, value.PLpgSQL_expr, here, depth, true);
-    else plWalk(c, value, here, base, depth, DYNAMIC_SQL[key]);
+    if (key === 'PLpgSQL_expr') read(value, false);
+    else if (key === DYNAMIC_SQL[kind] && value?.PLpgSQL_expr)
+      read(value.PLpgSQL_expr, true, node.params);
+    else {
+      const own = key === 'body' ? loopNames(kind, node, datums, targets) : [];
+      const inner = own.length > 0 ? new Set([...loop, ...own]) : loop;
+      plWalk(c, value, here, routine, inner, key);
+    }
   }
 }
 
+// Classifies the SQL a PLpgSQL_expr runs and returns it, or undefined when
+// it cannot be read.
 function plExpr(c, { query, parseMode }, line, depth, dynamic) {
-  if (parseMode === 0 && !dynamic) return c.sqlText(query, line, depth);
-  let expression = query;
+  const read = (sql, at = depth) => {
+    c.sqlText(sql, line, at);
+    return sql;
+  };
+  if (parseMode === 0 && !dynamic) return read(query);
   if (parseMode >= 3) {
     const select = assignmentAsSelect(query);
-    if (select) return c.sqlText(select, line, depth);
+    if (select) return read(select);
     return c.add(`unreadable-body (assignment ${query.slice(0, 40)})`, line);
   }
-  const select = `SELECT ${expression}`;
-  if (!dynamic) return c.sqlText(select, line, depth);
+  const select = `SELECT ${query}`;
+  if (!dynamic) return read(select);
   let tree;
   try {
     tree = readSql(select);
@@ -120,5 +146,5 @@ function plExpr(c, { query, parseMode }, line, depth, dynamic) {
     return c.add('unknown (EXECUTE of a computed string)', line);
   if (!quotedSafely(sql, select, constant(target)?.location))
     return c.add(ESCAPED_CODE, line);
-  c.sqlText(sql, line, depth + 1);
+  return read(sql, depth + 1);
 }

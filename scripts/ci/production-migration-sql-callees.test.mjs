@@ -1,0 +1,182 @@
+// Routines pending migrations call but do not define, read from the
+// migrations already applied, for the production migration guard.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { earlierRoutines } from './production-migration-sql-callees.mjs';
+import {
+  classifyPending,
+  MIGRATIONS_DIR,
+} from './production-migration-sql-guard.mjs';
+
+const LOOP =
+  'DECLARE r record; BEGIN FOR r IN SELECT id FROM public.users LOOP';
+const body = (inner) =>
+  `LANGUAGE plpgsql AS $$ ${LOOP} ${inner} END LOOP; END $$;`;
+const WIPE = body('DELETE FROM public.users WHERE id = r.id;');
+const SAFE = 'LANGUAGE sql AS $$ SELECT 1 $$;';
+const define = (name, rest = WIPE, args = '') =>
+  `CREATE OR REPLACE FUNCTION ${name}(${args}) RETURNS void ${rest}`;
+
+// `applied` and `sql` are the files applied and pending, in order.
+function classify(applied, ...sql) {
+  let loads = 0;
+  const earlier = earlierRoutines(() => {
+    loads += 1;
+    return applied.map((source, i) => ({
+      path: `${MIGRATIONS_DIR}/2025010100000${i}_a.sql`,
+      source,
+    }));
+  });
+  const files = new Map(
+    sql.map((text, i) => [`${MIGRATIONS_DIR}/2026010100000${i}_b.sql`, text])
+  );
+  const { refusals, notices } = classifyPending(
+    [...files.keys()].map((path) => ({ status: 'A', mode: '100644', path })),
+    (path) => files.get(path),
+    earlier
+  );
+  const short = (list) => list.map((item) => item.split('/').at(-1));
+  return { refusals: short(refusals), notices: short(notices), loads };
+}
+const FOUND =
+  'loop-delete (DELETE of the rows a loop query returns) in public.f, defined in 20250101000000_a.sql';
+
+for (const [name, applied, ...sql] of [
+  ['a SELECT', [define('public.f')], 'SELECT public.f();'],
+  [
+    'a DO block',
+    [define('public.f')],
+    'DO $$ BEGIN PERFORM public.f(); END $$;',
+  ],
+  ['CALL', [`CREATE PROCEDURE public.f() ${WIPE}`], 'CALL public.f();'],
+  ['a quoted name', [define('"public"."f"')], 'SELECT public.f();'],
+  [
+    'a comment in the definition',
+    [define('/* (a) */ public -- b\n . f')],
+    'SELECT public.f();',
+  ],
+  [
+    'a later file that defines it safely under other types',
+    [define('public.f'), define('public.f', SAFE, 'a int')],
+    'SELECT public.f();',
+  ],
+  [
+    'a later file that defines its name in another schema',
+    [define('public.f'), define('private.f', SAFE)],
+    'SELECT public.f();',
+  ],
+  [
+    'a pending routine of that name in another schema',
+    [define('public.f')],
+    `${define('private.f', SAFE)}\nSELECT public.f();`,
+  ],
+  [
+    'a pending routine the file calls',
+    [define('public.f')],
+    `${define('public.g', 'LANGUAGE sql AS $$ SELECT public.f() $$;')} SELECT public.g();`,
+  ],
+])
+  test(`a call of an applied routine that loops refuses: ${name}`, () => {
+    assert.deepEqual(classify(applied, ...sql), {
+      refusals: [`20260101000000_b.sql:1: ${FOUND}`].map((text) =>
+        name === 'a pending routine of that name in another schema'
+          ? text.replace(':1:', ':2:')
+          : text
+      ),
+      notices: [],
+      loads: 1,
+    });
+  });
+
+test('an unqualified call is looked up in every schema', () => {
+  assert.deepEqual(classify([define('private.f')], 'SELECT f();').refusals, [
+    `20260101000000_b.sql:1: ${FOUND.replace('public.f', 'f')}`,
+  ]);
+});
+
+test('a routine moved to another schema is found by its name', () => {
+  const applied = [
+    define('public.f'),
+    'ALTER FUNCTION public.f() SET SCHEMA private;',
+  ];
+  assert.equal(classify(applied, 'SELECT private.f();').refusals.length, 1);
+});
+
+test('a routine that an applied routine calls is read, also in a cycle', () => {
+  const applied = [
+    `${define('public.f', body('UPDATE public.users SET x = 1 WHERE id = r.id; PERFORM public.g();'))}`,
+    define('public.g', 'LANGUAGE sql AS $$ SELECT public.f() $$;'),
+  ];
+  assert.deepEqual(classify(applied, 'SELECT public.g();').refusals, [
+    '20260101000000_b.sql:1: loop-update (UPDATE of the rows a loop query returns) in public.f, defined in 20250101000000_a.sql',
+  ]);
+});
+
+test('a pending routine that only an applied one calls is read', () => {
+  const applied = [
+    define('public.g', 'LANGUAGE sql AS $$ SELECT public.f() $$;'),
+  ];
+  assert.deepEqual(
+    classify(applied, `${define('public.f')} SELECT public.g();`).refusals,
+    [
+      '20260101000000_b.sql:1: loop-delete (DELETE of the rows a loop query returns) in public.f',
+    ]
+  );
+});
+
+for (const [name, applied, sql] of [
+  [
+    'the latest definition has no loop',
+    [define('public.f'), define('public.f', SAFE)],
+    'SELECT public.f();',
+  ],
+  [
+    'the pending files replace it',
+    [define('public.f')],
+    `${define('public.f', SAFE)} SELECT public.f();`,
+  ],
+  [
+    'only a stored routine calls it',
+    [define('public.f')],
+    define('public.g', 'LANGUAGE sql AS $$ SELECT public.f() $$;'),
+  ],
+])
+  test(`a call admits when ${name}`, () => {
+    assert.deepEqual(classify(applied, sql).refusals, []);
+  });
+
+test('a pending loop that runs has one finding', () => {
+  assert.deepEqual(
+    classify([], `${define('public.f')}\nSELECT public.f();`).refusals,
+    [
+      '20260101000000_b.sql:1: loop-delete (DELETE of the rows a loop query returns)',
+    ]
+  );
+});
+
+test('a routine no migration defines, or one it cannot read, is a notice', () => {
+  const label = 'whose body the guard did not find in a migration';
+  assert.deepEqual(classify([], 'SELECT public.f();\nSELECT public.f();'), {
+    refusals: [],
+    notices: [`20260101000000_b.sql:1: calls public.f, ${label}`],
+    loads: 1,
+  });
+  const unread = `CREATE FUNCTION public.f() RETURNS void LANGUAGE plpython3u AS $$ x $$;`;
+  assert.equal(classify([unread], 'SELECT public.f();').notices.length, 1);
+  // Through a routine it found, and not for built-in or unqualified names.
+  const through = define(
+    'public.g',
+    'LANGUAGE sql AS $$ SELECT private.h() $$;'
+  );
+  assert.deepEqual(classify([through], 'SELECT public.g();').notices, [
+    `20260101000000_b.sql:1: calls private.h, ${label}`,
+  ]);
+  assert.deepEqual(
+    classify([], 'SELECT pg_catalog.now(), auth.uid(), now();').notices,
+    []
+  );
+});
+
+test('the applied migrations are read only for a call', () => {
+  assert.equal(classify([], 'CREATE TABLE public.t (id int);').loads, 0);
+});
