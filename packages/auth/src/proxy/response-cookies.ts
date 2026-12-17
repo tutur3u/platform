@@ -1,5 +1,6 @@
 import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
+import { shouldPreserveSupabaseAuthCookie } from '../app-session';
 
 export function getSetCookieHeaders(headers: Headers) {
   const setCookies =
@@ -39,9 +40,16 @@ function parseCookieHeader(cookieHeader: string | null) {
   return cookies;
 }
 
+/**
+ * Applies `Set-Cookie` headers to a request `Cookie` header. A request cookie
+ * does not say which domain it came from, so `isSharedCookie` names the cookies
+ * the browser holds for the shared domain: a host-only deletion, which cannot
+ * reach them, leaves their value in place.
+ */
 export function updateCookieHeaderFromSetCookies(
   cookieHeader: string | null,
-  setCookieHeaders: string[]
+  setCookieHeaders: string[],
+  isSharedCookie: (name: string) => boolean = () => false
 ) {
   const cookies = parseCookieHeader(cookieHeader);
 
@@ -61,7 +69,10 @@ export function updateCookieHeaderFromSetCookies(
       : null;
 
     if (maxAge === 0 || rawValueParts.length === 0) {
-      cookies.delete(rawName);
+      const hostOnly = !attributes.some((attribute) =>
+        /^\s*domain=\s*\S/iu.test(attribute)
+      );
+      if (!hostOnly || !isSharedCookie(rawName)) cookies.delete(rawName);
       continue;
     }
 
@@ -103,7 +114,8 @@ export function getRequestHeadersWithResponseCookies(
 
   const nextCookieHeader = updateCookieHeaderFromSetCookies(
     headers.get('cookie'),
-    setCookieHeaders
+    setCookieHeaders,
+    (name) => shouldPreserveSupabaseAuthCookie(req, name)
   );
 
   if (nextCookieHeader) {

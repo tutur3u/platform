@@ -1,3 +1,4 @@
+import { setResponseCookies } from './response-cookies';
 import {
   type CookieOptionsLike,
   getTuturuuuSharedCookieOptions,
@@ -31,6 +32,7 @@ type LocaleCookie = CookieOptionsLike & {
 };
 
 type ResponseWithCookies = {
+  headers: Headers;
   cookies: {
     get(name: string): LocaleCookie | undefined;
     set(cookie: LocaleCookie): unknown;
@@ -100,8 +102,9 @@ export function secureLocaleCookie<TResponse>(
     };
   }
 
-  response.cookies.set({ ...rest, ...scope, name: cookieName, value });
-  return response;
+  return setResponseCookies(response, [
+    { ...rest, ...scope, name: cookieName, value },
+  ]);
 }
 
 /**

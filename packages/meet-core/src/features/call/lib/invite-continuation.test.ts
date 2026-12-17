@@ -49,6 +49,29 @@ it('remembers an invite across login and consumes it once', () => {
   ).toBe(0);
 });
 
+it('keeps a renewed session that another response handed over', () => {
+  const session = 'sb-project-auth-token=renewed; Domain=.example.test; Path=/';
+  const response = NextResponse.next();
+  response.headers.append('set-cookie', session);
+
+  rememberMeetInvite(
+    new NextRequest(`https://meet.tuturuuu.com${invite}`),
+    response
+  );
+  expect(response.headers.getSetCookie()).toEqual([
+    session,
+    expect.stringMatching(new RegExp(`^${MEET_INVITE_COOKIE}=mn0`, 'u')),
+  ]);
+
+  clearMeetInvite(response);
+  expect(response.headers.getSetCookie()).toEqual([
+    session,
+    expect.stringMatching(
+      new RegExp(`^${MEET_INVITE_COOKIE}=;.*Max-Age=0`, 'u')
+    ),
+  ]);
+});
+
 it.each(['', '/en', '/vi'])(
   'round trips a compact host-only invite for %s',
   (locale) => {

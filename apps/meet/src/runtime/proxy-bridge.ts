@@ -1,6 +1,9 @@
 import {
   forwardedRequestInit,
+  keepCookieWritesPrivate,
+  keepResponseCookiesPrivate,
   toNextRequest,
+  withoutMiddlewareHeaders,
 } from '@tuturuuu/start-bridge/proxy-bridge';
 import type { NextRequest } from 'next/dist/server/web/spec-extension/request';
 import type { NextResponse } from 'next/dist/server/web/spec-extension/response';
@@ -61,9 +64,9 @@ export async function dispatchThroughMeetProxy({
         !middleware.headers.has('x-middleware-next') &&
         !middleware.headers.has('x-middleware-rewrite')
       ) {
-        if (middleware.status >= 400) return middleware;
-        appendCookies(responseHeaders, middleware.headers);
-        return middleware;
+        if (middleware.status < 400)
+          appendCookies(responseHeaders, middleware.headers);
+        return keepResponseCookiesPrivate(withoutMiddlewareHeaders(middleware));
       }
 
       const forwarded = new Headers(initial.headers);
@@ -104,7 +107,10 @@ export async function dispatchThroughMeetProxy({
         },
         () => dispatch(next)
       );
+      // Middleware cookies come before the route's own, so a route that signs out
+      // or switches account wins over a session renewed on the same request.
       const merged = new Headers(result.headers);
+      merged.delete('set-cookie');
       if (middleware) {
         for (const [name, value] of middleware.headers) {
           if (name !== 'set-cookie' && !name.startsWith('x-middleware-'))
@@ -112,9 +118,11 @@ export async function dispatchThroughMeetProxy({
         }
         appendCookies(middleware.headers, merged);
       }
+      appendCookies(result.headers, merged);
       for (const [name, value] of responseHeaders)
         if (name !== 'set-cookie') merged.set(name, value);
       appendCookies(responseHeaders, merged);
+      keepCookieWritesPrivate(merged);
       const response = new Response(result.body, result);
       for (const name of [...response.headers.keys()])
         response.headers.delete(name);

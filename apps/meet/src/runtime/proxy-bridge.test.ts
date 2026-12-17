@@ -75,6 +75,98 @@ describe('Meet request bridge', () => {
     expect(response.headers.getSetCookie().join('\n')).toContain('HttpOnly');
   });
 
+  it.each([
+    [307, 'session', 'private, no-store'],
+    [403, 'session', 'private, no-store'],
+    [307, 'NEXT_LOCALE', 'public, max-age=60'],
+  ])(
+    'caches a terminal %i that writes %s as %s',
+    async (status, cookie, expected) => {
+      const response = await dispatchThroughMeetProxy({
+        request: new Request('https://meet.tuturuuu.com/vi/login'),
+        waitUntil,
+        proxy: async () => {
+          const result = new NextResponse(null, {
+            status,
+            headers: {
+              'cache-control': 'public, max-age=60',
+              'cdn-cache-control': 'max-age=60',
+            },
+          });
+          result.cookies.set(cookie, 'value', { path: '/' });
+          return result;
+        },
+        dispatch: async () => {
+          throw new Error('A terminal response must stop dispatch');
+        },
+      });
+      expect(response.status).toBe(status);
+      expect(response.headers.get('cache-control')).toBe(expected);
+      expect(response.headers.has('cdn-cache-control')).toBe(
+        cookie === 'NEXT_LOCALE'
+      );
+      expect(response.headers.getSetCookie()).toEqual([
+        `${cookie}=value; Path=/`,
+      ]);
+      expect(response.headers.has('x-middleware-set-cookie')).toBe(false);
+    }
+  );
+
+  it('lets an account switch replace a session the middleware renewed', async () => {
+    const response = await dispatchThroughMeetProxy({
+      request: new Request('https://meet.tuturuuu.com/api/v1/auth/switch', {
+        method: 'POST',
+      }),
+      waitUntil,
+      proxy: async () => {
+        const result = NextResponse.next();
+        result.cookies.set('session', 'account-a-renewed', { path: '/' });
+        return result;
+      },
+      dispatch: async () => {
+        const result = NextResponse.json({ success: true });
+        result.cookies.set('session', 'account-b', { path: '/' });
+        return result;
+      },
+    });
+    expect(response.headers.getSetCookie()).toEqual([
+      'session=account-a-renewed; Path=/',
+      'session=account-b; Path=/',
+    ]);
+  });
+
+  it.each([
+    ['public, max-age=0, s-maxage=30', 'session', 'private, no-store'],
+    [null, 'session', 'private, no-store'],
+    ['private, max-age=60', 'session', 'private, no-store'],
+    ['no-store', 'session', 'private, no-store'],
+    ['public, s-maxage=30', 'NEXT_LOCALE', 'public, s-maxage=30'],
+  ])(
+    'caches %s with a %s cookie as %s',
+    async (routePolicy, name, expected) => {
+      const response = await dispatchThroughMeetProxy({
+        request: new Request('https://meet.tuturuuu.com/api/v1/public/pricing'),
+        waitUntil,
+        proxy: async () => {
+          const result = NextResponse.next();
+          result.cookies.set(name, 'value', { path: '/' });
+          return result;
+        },
+        dispatch: async () =>
+          new Response('{}', {
+            headers: {
+              'cdn-cache-control': 'public, max-age=30',
+              ...(routePolicy && { 'cache-control': routePolicy }),
+            },
+          }),
+      });
+      expect(response.headers.get('cache-control')).toBe(expected);
+      expect(response.headers.has('cdn-cache-control')).toBe(
+        name === 'NEXT_LOCALE'
+      );
+    }
+  );
+
   it('forwards middleware refreshed identity headers and locale rewrites', async () => {
     const response = await dispatchThroughMeetProxy({
       request: new Request(

@@ -25,6 +25,7 @@ import {
 } from '@tuturuuu/utils/api-proxy-guard';
 import { ROOT_WORKSPACE_ID } from '@tuturuuu/utils/constants';
 import { getAllowedFirstPartyCorsOrigin } from '@tuturuuu/utils/first-party-cors';
+import { setResponseCookies } from '@tuturuuu/utils/response-cookies';
 import { isPersonalWorkspace } from '@tuturuuu/utils/workspace-helper';
 import Negotiator from 'negotiator';
 import type { NextRequest } from 'next/server';
@@ -337,11 +338,14 @@ async function handleProxy(req: NextRequest): Promise<NextResponse> {
     const inboxRedirect = NextResponse.redirect(redirectUrl);
     propagateAuthCookies(authRes, inboxRedirect);
     if (loginSegmentIndex === 1)
-      inboxRedirect.cookies.set(
-        LOCALE_COOKIE_NAME,
-        pathSegments[0] ?? defaultLocale,
-        { path: '/', sameSite: 'lax' }
-      );
+      setResponseCookies(inboxRedirect, [
+        {
+          name: LOCALE_COOKIE_NAME,
+          path: '/',
+          sameSite: 'lax',
+          value: pathSegments[0] ?? defaultLocale,
+        },
+      ]);
     return inboxRedirect;
   }
 

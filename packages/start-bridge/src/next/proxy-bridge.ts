@@ -130,13 +130,48 @@ async function fetchExternalRewrite(destination: URL, init: RequestInit) {
   });
 }
 
+const SHARED_CACHE_HEADERS = [
+  'cdn-cache-control',
+  'cloudflare-cdn-cache-control',
+  'surrogate-control',
+];
+
+/**
+ * Keeps a response that writes a visitor's cookies out of every cache,
+ * whatever caching the route asked for. The locale cookie alone is the same for
+ * every visitor of a page, so it does not count.
+ */
+export function keepCookieWritesPrivate(headers: Headers) {
+  const writesVisitorCookie = headers
+    .getSetCookie()
+    .some((cookie) => cookie.split('=')[0]?.trim() !== 'NEXT_LOCALE');
+  if (!writesVisitorCookie) return;
+  for (const name of SHARED_CACHE_HEADERS) headers.delete(name);
+  headers.set('cache-control', 'private, no-store');
+}
+
+/** `keepCookieWritesPrivate` for a whole response, immutable headers included. */
+export function keepResponseCookiesPrivate<T extends Response>(response: T): T {
+  if (response.headers.getSetCookie().length === 0) return response;
+  try {
+    keepCookieWritesPrivate(response.headers);
+    return response;
+  } catch {
+    const copy = new Response(response.body, response);
+    keepCookieWritesPrivate(copy.headers);
+    return copy as T;
+  }
+}
+
 /**
  * Runs a Next middleware (`proxy.ts`) in front of a Start request with Next's
  * protocol: terminal responses short-circuit, `x-middleware-next` continues,
  * `x-middleware-rewrite` re-targets (same origin only), and
  * `x-middleware-override-headers` replaces the forwarded request headers.
  * Cookies written by middleware and by app code during dispatch are all
- * returned; middleware response headers override the dispatched ones.
+ * returned in the order they were written, as in Next, so a route that signs
+ * the user out clears a session the middleware renewed on the same request.
+ * Other middleware response headers override the dispatched ones.
  */
 export async function dispatchThroughProxy({
   request,
@@ -177,10 +212,9 @@ export async function dispatchThroughProxy({
         !middleware.headers.has('x-middleware-next') &&
         !middleware.headers.has('x-middleware-rewrite')
       ) {
-        if (middleware.status >= 400)
-          return withoutMiddlewareHeaders(middleware);
-        appendCookies(responseHeaders, middleware.headers);
-        return withoutMiddlewareHeaders(middleware);
+        if (middleware.status < 400)
+          appendCookies(responseHeaders, middleware.headers);
+        return keepResponseCookiesPrivate(withoutMiddlewareHeaders(middleware));
       }
 
       const forwarded = new Headers(initial.headers);
@@ -222,6 +256,7 @@ export async function dispatchThroughProxy({
         );
       }
       const merged = new Headers(result.headers);
+      merged.delete('set-cookie');
       if (middleware) {
         for (const [name, value] of middleware.headers) {
           if (name !== 'set-cookie' && !name.startsWith('x-middleware-'))
@@ -229,9 +264,11 @@ export async function dispatchThroughProxy({
         }
         appendCookies(middleware.headers, merged);
       }
+      appendCookies(result.headers, merged);
       for (const [name, value] of responseHeaders)
         if (name !== 'set-cookie') merged.set(name, value);
       appendCookies(responseHeaders, merged);
+      keepCookieWritesPrivate(merged);
       const response = new Response(result.body, result);
       for (const name of [...response.headers.keys()])
         response.headers.delete(name);

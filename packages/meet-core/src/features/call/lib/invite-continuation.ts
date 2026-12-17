@@ -1,3 +1,4 @@
+import { setResponseCookies } from '@tuturuuu/utils/response-cookies';
 import type { NextRequest, NextResponse } from 'next/server';
 import { decodeRoomCode } from './room-code';
 
@@ -31,13 +32,17 @@ export function rememberMeetInvite(req: NextRequest, response: NextResponse) {
     `${req.nextUrl.pathname}${req.nextUrl.search}`
   );
   if (invite)
-    response.cookies.set(MEET_INVITE_COOKIE, compactMeetInvite(invite), {
-      httpOnly: true,
-      secure: req.nextUrl.protocol === 'https:',
-      sameSite: 'lax',
-      path: req.nextUrl.basePath || '/',
-      maxAge: 30 * 60,
-    });
+    setResponseCookies(response, [
+      {
+        name: MEET_INVITE_COOKIE,
+        value: compactMeetInvite(invite),
+        httpOnly: true,
+        secure: req.nextUrl.protocol === 'https:',
+        sameSite: 'lax',
+        path: req.nextUrl.basePath || '/',
+        maxAge: 30 * 60,
+      },
+    ]);
   return response;
 }
 
@@ -52,12 +57,15 @@ export function pendingMeetInvite(req: NextRequest) {
 }
 
 export function clearMeetInvite(response: NextResponse, basePath = '') {
-  response.cookies.set(MEET_INVITE_COOKIE, '', {
-    httpOnly: true,
-    sameSite: 'lax',
-    secure: Boolean(basePath),
-    path: basePath || '/',
-    maxAge: 0,
-  });
-  return response;
+  return setResponseCookies(response, [
+    {
+      name: MEET_INVITE_COOKIE,
+      value: '',
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: Boolean(basePath),
+      path: basePath || '/',
+      maxAge: 0,
+    },
+  ]);
 }

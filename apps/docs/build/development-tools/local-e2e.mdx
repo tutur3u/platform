@@ -335,9 +335,10 @@ emitted Worker in workerd. Three details make the handshake work:
   Worker cannot verify the app-session cookie web issues.
 - Supabase cookies are only trusted on `*.tuturuuu.com` and
   `*.tuturuuu.localhost` hosts. On plain `localhost` the web session cookie is
-  host-only and reaches every port, and `/verify-token` then clears it with
-  `response.cookies.set`, which rebuilds the `Set-Cookie` header and drops the
-  app-session cookies that were appended a moment earlier. Sign in on web,
+  host-only and reaches every port, and `/verify-token` then clears it, which
+  also signs the browser out of web. Proxies write cookies beside copied ones
+  with `setResponseCookies` from `@tuturuuu/utils/response-cookies`, because a
+  bare `response.cookies.set` drops appended `Set-Cookie` headers. Sign in on web,
   capture the `/verify-token?token=…` URL web redirects to, clear the `sb-*`
   cookies from the browser context, and only then open that URL on the
   satellite origin.

@@ -1,5 +1,6 @@
 import type { SupabaseUser } from '@tuturuuu/supabase/next/user';
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
+import { setResponseCookies } from '@tuturuuu/utils/response-cookies';
 import {
   getTuturuuuSharedCookieDomains,
   resolveTrustedForwardedHostname,
@@ -108,22 +109,19 @@ export function setWebAppSessionRefreshCookie(
 }
 
 export function clearAppSessionCookie(response: NextResponse) {
-  response.cookies.set(APP_SESSION_COOKIE_NAME, '', {
+  const options = {
     ...getAppSessionCookieOptions({ expires: new Date(0) }),
     maxAge: 0,
-  });
-  response.cookies.set(WEB_APP_SESSION_COOKIE_NAME, '', {
-    ...getAppSessionCookieOptions({ expires: new Date(0) }),
-    maxAge: 0,
-  });
-  response.cookies.set(APP_SESSION_REFRESH_COOKIE_NAME, '', {
-    ...getAppSessionCookieOptions({ expires: new Date(0) }),
-    maxAge: 0,
-  });
-  response.cookies.set(WEB_APP_SESSION_REFRESH_COOKIE_NAME, '', {
-    ...getAppSessionCookieOptions({ expires: new Date(0) }),
-    maxAge: 0,
-  });
+  };
+  setResponseCookies(
+    response,
+    [
+      APP_SESSION_COOKIE_NAME,
+      WEB_APP_SESSION_COOKIE_NAME,
+      APP_SESSION_REFRESH_COOKIE_NAME,
+      WEB_APP_SESSION_REFRESH_COOKIE_NAME,
+    ].map((name) => ({ ...options, name, value: '' }))
+  );
 }
 
 export function clearAppSessionAndReturn(response: NextResponse) {
@@ -358,7 +356,8 @@ function isSupabaseAuthCookieChunkForStorageKey(
   return /^\d+$/u.test(cookieName.slice(storageKey.length + 1));
 }
 
-function shouldPreserveSupabaseAuthCookie(
+/** Whether `cookieName` is this project's session on a shared-domain host. */
+export function shouldPreserveSupabaseAuthCookie(
   request: RequestLike,
   cookieName: string
 ) {
@@ -412,22 +411,22 @@ export function clearSupabaseAuthCookies(
   request: RequestLike,
   response: NextResponse
 ) {
-  for (const name of getRequestCookieNames(request)) {
-    if (
-      !isSupabaseAuthCookieName(name) ||
-      shouldPreserveSupabaseAuthCookie(request, name)
-    ) {
-      continue;
-    }
+  const stale = getRequestCookieNames(request).filter(
+    (name) =>
+      isSupabaseAuthCookieName(name) &&
+      !shouldPreserveSupabaseAuthCookie(request, name)
+  );
 
-    response.cookies.set(name, '', {
+  return setResponseCookies(
+    response,
+    stale.map((name) => ({
       expires: new Date(0),
       maxAge: 0,
+      name,
       path: '/',
-    });
-  }
-
-  return response;
+      value: '',
+    }))
+  );
 }
 
 export function hasSupportedSupabaseAuthCookie(request: RequestLike) {

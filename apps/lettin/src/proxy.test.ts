@@ -20,6 +20,8 @@ vi.mock('@tuturuuu/auth/app-session', () => ({
   getAppSessionClaimsFromRequest: mocks.stale,
   hasSupportedSupabaseAuthCookie: mocks.supabaseSession,
   hasWebAppSessionTokenFromRequest: mocks.webSession,
+  // Web owns the shared session cookie on this origin.
+  shouldPreserveSupabaseAuthCookie: () => true,
 }));
 vi.mock('@tuturuuu/auth/proxy', async () => ({
   ...(await vi.importActual('../../../packages/auth/src/proxy/redirect-path')),

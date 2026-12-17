@@ -75,6 +75,98 @@ describe('proxy bridge (ported from Meet)', () => {
     expect(response.headers.getSetCookie().join('\n')).toContain('HttpOnly');
   });
 
+  it.each([
+    [307, 'session', 'private, no-store'],
+    [403, 'session', 'private, no-store'],
+    [307, 'NEXT_LOCALE', 'public, max-age=60'],
+  ])(
+    'caches a terminal %i that writes %s as %s',
+    async (status, cookie, expected) => {
+      const response = await dispatchThroughProxy({
+        request: new Request('https://docs.tuturuuu.com/vi/login'),
+        waitUntil,
+        proxy: async () => {
+          const result = new NextResponse(null, {
+            status,
+            headers: {
+              'cache-control': 'public, max-age=60',
+              'cdn-cache-control': 'max-age=60',
+            },
+          });
+          result.cookies.set(cookie, 'value', { path: '/' });
+          return result;
+        },
+        dispatch: async () => {
+          throw new Error('A terminal response must stop dispatch');
+        },
+      });
+      expect(response.status).toBe(status);
+      expect(response.headers.get('cache-control')).toBe(expected);
+      expect(response.headers.has('cdn-cache-control')).toBe(
+        cookie === 'NEXT_LOCALE'
+      );
+      expect(response.headers.getSetCookie()).toEqual([
+        `${cookie}=value; Path=/`,
+      ]);
+      expect(response.headers.has('x-middleware-set-cookie')).toBe(false);
+    }
+  );
+
+  it('lets a sign-out route clear a session the middleware renewed', async () => {
+    const response = await dispatchThroughProxy({
+      request: new Request('https://docs.tuturuuu.com/api/auth/logout', {
+        method: 'POST',
+      }),
+      waitUntil,
+      proxy: async () => {
+        const result = NextResponse.next();
+        result.cookies.set('session', 'renewed', { path: '/' });
+        return result;
+      },
+      dispatch: async () => {
+        const result = NextResponse.json({ success: true });
+        result.cookies.set('session', '', { maxAge: 0, path: '/' });
+        return result;
+      },
+    });
+    expect(response.headers.getSetCookie()).toEqual([
+      'session=renewed; Path=/',
+      'session=; Path=/; Max-Age=0',
+    ]);
+  });
+
+  it.each([
+    ['public, max-age=0, s-maxage=30', 'session', 'private, no-store'],
+    [null, 'session', 'private, no-store'],
+    ['private, max-age=60', 'session', 'private, no-store'],
+    ['no-store', 'session', 'private, no-store'],
+    ['public, s-maxage=30', 'NEXT_LOCALE', 'public, s-maxage=30'],
+  ])(
+    'caches %s with a %s cookie as %s',
+    async (routePolicy, name, expected) => {
+      const response = await dispatchThroughProxy({
+        request: new Request('https://mail.tuturuuu.com/api/v1/public/pricing'),
+        waitUntil,
+        proxy: async () => {
+          const result = NextResponse.next();
+          result.cookies.set(name, 'value', { path: '/' });
+          return result;
+        },
+        dispatch: async () =>
+          new Response('{}', {
+            headers: {
+              'cdn-cache-control': 'public, max-age=30',
+              ...(routePolicy && { 'cache-control': routePolicy }),
+            },
+          }),
+      });
+      expect(response.headers.get('cache-control')).toBe(expected);
+      expect(response.headers.has('cdn-cache-control')).toBe(
+        name === 'NEXT_LOCALE'
+      );
+    }
+  );
+
   it('forwards middleware refreshed identity headers and locale rewrites', async () => {
     const response = await dispatchThroughProxy({
       request: new Request(

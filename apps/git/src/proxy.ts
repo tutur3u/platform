@@ -18,6 +18,7 @@ import {
 } from '@tuturuuu/auth/proxy';
 import { withAppBase } from '@tuturuuu/start-bridge/app-url';
 import { guardApiProxyRequest } from '@tuturuuu/utils/api-proxy-guard';
+import { setResponseCookies } from '@tuturuuu/utils/response-cookies';
 import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
 import createIntlMiddleware from 'next-intl/middleware';
@@ -236,6 +237,7 @@ export const config = {
 export async function proxy(request: NextRequest) {
   const response = await localeProxy(request);
   const cookie = response.cookies.get(LOCALE_COOKIE_NAME);
-  if (cookie) response.cookies.set({ ...cookie, domain: undefined });
-  return response;
+  return cookie
+    ? setResponseCookies(response, [{ ...cookie, domain: undefined }])
+    : response;
 }
