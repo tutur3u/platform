@@ -860,7 +860,6 @@ async function webProxy(req: NextRequest): Promise<NextResponse> {
   // Handle authentication and MFA with the centralized middleware
   const authRes = await authProxy(req);
 
-  // If the auth middleware returned a redirect response, return it
   if (authRes.headers.has('Location')) {
     return authRes;
   }
@@ -991,7 +990,6 @@ async function webProxy(req: NextRequest): Promise<NextResponse> {
             `/${newPathSegments.join('/')}`,
             req.nextUrl
           );
-          // Preserve query parameters
           redirectUrl.search = req.nextUrl.search;
 
           const personalRedirect = NextResponse.redirect(redirectUrl);
@@ -1152,10 +1150,12 @@ const handleReservedRootRoute = (req: NextRequest): NextResponse | null => {
 export const proxy = withWebProxyGuards(webProxy);
 export const config = {
   matcher: [
-    // Keep `/roadmap` explicit so mounted worker assets still reach proxy;
-    // exclude static framework, metadata and public asset paths.
+    // `/roadmap` reaches the proxy for mounted assets; see proxy-matcher.test.
     '/roadmap',
     '/roadmap/:path*',
-    '/((?!(?:_next/static|_next/image|serwist|monitoring|\\.well-known)(?:/|$)|(?:favicon\\.ico|robots\\.txt|sitemap\\.xml|site\\.webmanifest|manifest\\.webmanifest|sw\\.js(?:\\.map)?)$|(?:media|screenshots)/.+\\.(?:svg|png|jpg|jpeg|mp3|wav|ogg|m4a|pdf|gif|webp|woff|woff2|ico|avif)$|[^/]+\\.(?:svg|png|jpg|jpeg|mp3|wav|ogg|m4a|pdf|gif|webp|woff|woff2|ico|avif)$).*)',
+    '/((?!(?:_next/static|\\.well-known)(?:/|$)|_next/image$|serwist/sw\\.js(?:\\.map)?$|(?:favicon\\.ico|robots\\.txt|sitemap\\.xml|site\\.webmanifest|manifest\\.webmanifest|sw\\.js(?:\\.map)?)$|(?:media/(?:(?:apps/tutrack/bank|apps/tutrack/mobile|background|branding|facebook-reactions|field-guide|integrations|logos|logos/nova|logos/upskii|marketing/education|marketing/events/women-in-tech|partners|privacy|sounds|story)/)?|screenshots/)?[^/]+\\.(?:svg|png|jpg|jpeg|mp3|wav|ogg|m4a|pdf|gif|webp|woff|woff2|ico|avif)$).*)',
+    { source: '/(.+\\.\\w+)', has: [{ type: 'header', key: 'content-type' }] },
+    { source: '/(.+\\.\\w+)', has: [{ type: 'header', key: 'next-action' }] },
+    { source: '/(.+\\.\\w+)', has: [{ type: 'header', key: 'x-rsc-action' }] },
   ],
 };

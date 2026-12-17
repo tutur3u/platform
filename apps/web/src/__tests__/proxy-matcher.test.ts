@@ -30,7 +30,7 @@ describe('web proxy matcher', () => {
       '/sw.js',
       '/sw.js.map',
       '/serwist/sw.js',
-      '/monitoring',
+      '/serwist/sw.js.map',
       '/.well-known/assetlinks.json',
       '/cover.png',
       '/logo.svg',
@@ -40,7 +40,8 @@ describe('web proxy matcher', () => {
       '/media/field-guide/vietnamese.58a2faf88435.woff2',
       '/media/field-guide/nunitolatin.3bfcede0ac30.woff2',
       '/media/field-guide/nunitovi.992f55caad78.woff2',
-      '/screenshots/dashboard/tasks.png',
+      '/screenshots/desktop.jpg',
+      '/media/github-mark.png',
     ]) {
       expect(matcher.test(path), path).toBe(false);
     }
@@ -49,7 +50,7 @@ describe('web proxy matcher', () => {
   it.each(['woff', 'woff2', 'ico', 'avif'])(
     'skips .%s files only at the root and under public asset directories',
     (extension) => {
-      for (const prefix of ['', '/media/brand', '/screenshots/dashboard']) {
+      for (const prefix of ['', '/media', '/media/branding', '/screenshots']) {
         const path = `${prefix}/sample.${extension}`;
         expect(matcher.test(path), path).toBe(false);
       }
@@ -69,6 +70,26 @@ describe('web proxy matcher', () => {
       }
     }
   );
+
+  it('covers every public media directory', () => {
+    const root = path.join(
+      path.dirname(fileURLToPath(import.meta.url)),
+      '../../public/media'
+    );
+    const directories = fs
+      .readdirSync(root, { recursive: true, withFileTypes: true })
+      .filter((entry) => entry.isFile() && entry.parentPath !== root)
+      .map((entry) => path.relative(root, entry.parentPath))
+      .filter((directory, index, all) => all.indexOf(directory) === index)
+      .sort();
+
+    expect(
+      matcherLiteral
+        ?.match(/media\/\(\?:\(\?:([^)]+)\)/)?.[1]
+        ?.split('|')
+        .sort()
+    ).toEqual(directories);
+  });
 
   it('never lets an asset-like suffix skip protected or API paths', () => {
     for (const path of [
