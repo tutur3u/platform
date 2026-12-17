@@ -17,6 +17,7 @@ import {
   requireMobilePrivacyReleaseDate,
   upcomingMobilePrivacyRevision,
 } from './revisions';
+import { PROVIDER_STATEMENTS_LEGAL_DATE } from './provider-statements-revision-2026-12-17';
 import { SUBPROCESSORS } from './subprocessors';
 
 describe('2026-11-26 mobile privacy alignment and subprocessor reconciliation', () => {
@@ -154,8 +155,8 @@ describe('2026-11-26 mobile privacy alignment and subprocessor reconciliation', 
 
     for (const locale of ['en', 'vi'] as const) {
       const doc = getLegalDocument('subprocessors', locale);
-      expect(doc.effectiveDate).toBe(MOBILE_PRIVACY_LEGAL_DATE);
-      expect(doc.version).toBe(MOBILE_PRIVACY_LEGAL_DATE);
+      expect(doc.effectiveDate).toBe(PROVIDER_STATEMENTS_LEGAL_DATE);
+      expect(doc.version).toBe(PROVIDER_STATEMENTS_LEGAL_DATE);
       const overview = doc.sections.find(
         (section) => section.id === 'subprocessors-section-1'
       );

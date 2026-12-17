@@ -337,7 +337,7 @@ describe('upcoming legal changes', () => {
             : kind === 'privacy' || kind === 'terms'
               ? CONSENT_DOCUMENTS_DATE
               : kind === 'subprocessors'
-                ? '2026-11-26'
+                ? '2026-12-17'
                 : '2026-08-15';
         expect(page.querySelector('time')?.dateTime).toBe(effectiveDate);
       }

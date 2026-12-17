@@ -13,6 +13,11 @@ import { proposeMailGoogleLegalPublication } from './mail-google-revision-2026-1
 import { proposeMeetAiLegalPublication } from './meet-ai-revision-2026-11-12';
 import { proposeMobilePrivacyLegalPublication } from './mobile-privacy-revision-2026-11-26';
 import { getProposedLegalDocument } from './proposed';
+import {
+  applyProviderStatementEdits,
+  PROVIDER_STATEMENT_EDITS,
+  PROVIDER_STATEMENTS_LEGAL_DATE,
+} from './provider-statements-revision-2026-12-17';
 import { getLegalRevision, upcomingMobilePrivacyRevision } from './revisions';
 
 // Recovered from c967e8d2db75fc65159c7dcb31ed1b27673ae924, before c0ce0bb108b.
@@ -59,16 +64,16 @@ const hashes = {
 } as const;
 const meetPublicationHashes = {
   en: {
-    privacy: 'fba752c684f57b34afc3cb0f4bb34f3fe93bc6e523c4a44aff5833df221390be',
+    privacy: '0c9990d55575ce2c32003628c45ee55592b56f7f53b28113cd26161e9b1729f8',
     terms: '317efc555cd07ae8e91734f7e9e742936d8edba76a0be907ea59b2aaf2eefd9a',
     subprocessors:
-      '2d0e2b2edc81b146e2f936094cb4b736d8eec24cbcaf8695d17ed64387ab7277',
+      '0fccb24cf93507f03286243650f18d14215cd6933317a4a0e92575d6f05a3969',
   },
   vi: {
-    privacy: 'd03df80cc34514bd345ba49b8ed8fde8908f2bec1e5670489ce5f279552eb005',
+    privacy: 'e2805df259ad76ae3b5eba7e0c585b2d4e085f8d59bd6b4391b85b268c161a46',
     terms: 'cdce0124ded808ba66339a31bcc73abb72fa864df600bdcee832496da5873218',
     subprocessors:
-      'b8ace31386edeb5bc6a41d3dcdcfc77f8ef65f27595bf32df2e51925f7320073',
+      '7ea883a045d26ac3e3b9867e206b6da853f3f3bad8e18279569866e9e2bd68bf',
   },
 } as const;
 const consentGatePublicationHashes = {
@@ -80,6 +85,10 @@ const consentGatePublicationHashes = {
     privacy: '92866b504f6b0a16379a8807889080f060b31024e75a54fe2332e5bc4802a4d1',
     terms: '3c0bbb9bee209e2cac613a689a5df999c9d2b7bb10f743d90b9f44638739a601',
   },
+} as const;
+const mobileSubprocessorsPublicationHashes = {
+  en: '2d0e2b2edc81b146e2f936094cb4b736d8eec24cbcaf8695d17ed64387ab7277',
+  vi: 'b8ace31386edeb5bc6a41d3dcdcfc77f8ef65f27595bf32df2e51925f7320073',
 } as const;
 describe('effective legal publications', () => {
   for (const locale of ['en', 'vi'] as const) {
@@ -113,7 +122,9 @@ describe('effective legal publications', () => {
         const baseline = LEGAL_DOCUMENTS[locale][kind];
         const document = getLegalDocument(kind, locale);
         const date =
-          kind === 'subprocessors' ? '2026-11-26' : CONSENT_DOCUMENTS_DATE;
+          kind === 'subprocessors'
+            ? PROVIDER_STATEMENTS_LEGAL_DATE
+            : CONSENT_DOCUMENTS_DATE;
         expect(document.effectiveDate).toBe(date);
         expect(document.publishedDate).toBe(date);
         expect(document.version).toBe(
@@ -122,9 +133,14 @@ describe('effective legal publications', () => {
         expect(document.reviewRequired).toBe(true);
         expect(document.footer).toBe(baseline.footer);
         expect(document.summaryRows).toEqual(
-          kind === 'privacy'
-            ? baseline.summaryRows.filter((row) => row.topic !== 'AI')
-            : baseline.summaryRows
+          baseline.summaryRows.filter(
+            (row) =>
+              !(kind === 'privacy' && row.topic === 'AI') &&
+              !(
+                kind === 'subprocessors' &&
+                ['Conditional use', 'Có điều kiện'].includes(row.topic)
+              )
+          )
         );
         expect(
           document.sections
@@ -190,6 +206,50 @@ describe('effective legal publications', () => {
           locale,
           version: CONSENT_GATE_REVISION_DATE,
         });
+      });
+    }
+    it(`${locale}/subprocessors keeps the superseded 2026-11-26 publication reproducible and archived`, () => {
+      const document = proposeMobilePrivacyLegalPublication(
+        proposeMailGoogleLegalPublication(
+          proposeMeetAiLegalPublication(LEGAL_DOCUMENTS[locale].subprocessors)
+        )
+      );
+      const text = JSON.stringify({
+        effectiveDate: document.effectiveDate,
+        sections: document.sections.map(({ content, title }) => ({
+          content,
+          title,
+        })),
+        summaryRows: document.summaryRows,
+      });
+      expect(createHash('sha256').update(text).digest('hex')).toBe(
+        mobileSubprocessorsPublicationHashes[locale]
+      );
+      expect(ARCHIVED_LEGAL_VERSIONS).toContainEqual({
+        effectiveDate: '2026-11-26',
+        kind: 'subprocessors',
+        locale,
+        version: '2026-11-26',
+      });
+    });
+    for (const kind of ['privacy', 'subprocessors'] as const) {
+      it(`${locale}/${kind} current and upcoming documents carry every provider statement edit`, () => {
+        for (const [oldText] of PROVIDER_STATEMENT_EDITS[kind][locale]) {
+          const has = (document: { sections: { content: string }[] }) =>
+            document.sections.some(({ content }) => content.includes(oldText));
+          expect(has(LEGAL_DOCUMENTS[locale][kind]), oldText).toBe(true);
+          expect(has(getLegalDocument(kind, locale)), oldText).toBe(false);
+          expect(has(getProposedLegalDocument(kind, locale)), oldText).toBe(
+            false
+          );
+        }
+        expect(() =>
+          applyProviderStatementEdits(
+            getLegalDocument(kind, locale).sections,
+            kind,
+            locale
+          )
+        ).toThrow(`Missing ${kind} text`);
       });
     }
     it(`${locale} unrelated canonical publications retain identity`, () => {

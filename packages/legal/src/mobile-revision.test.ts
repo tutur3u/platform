@@ -5,6 +5,7 @@ import septemberHashes from './fixtures/september-draft-hashes.json';
 import { mobileRevisionCopy } from './mobile-revision-copy';
 import { getLegalNotice, legalNotice } from './notice';
 import { getProposedLegalDocument } from './proposed';
+import { applyProviderStatementEdits } from './provider-statements-revision-2026-12-17';
 import { legalRevisionChangesCopy } from './revision-changes';
 import { getLegalRevision, upcomingLegalRevision } from './revisions';
 
@@ -27,12 +28,14 @@ describe('pinned November proposal', () => {
           createHash('sha256').update(JSON.stringify(old)).digest('hex')
         ).toBe(septemberHashes[locale][kind]);
       });
-      it(`${locale}/${kind} pins November without replacing existing clauses`, () => {
+      it(`${locale}/${kind} pins November with only the provider statement edits`, () => {
         const old = getLegalRevision(kind, locale, '2026-09-13-draft');
         const next = getLegalRevision(kind, locale);
         expect(next).toMatchObject(upcomingLegalRevision);
         expect(next.sections.slice(0, old.sections.length)).toEqual(
-          old.sections
+          kind === 'privacy' || kind === 'subprocessors'
+            ? applyProviderStatementEdits(old.sections, kind, locale)
+            : old.sections
         );
         expect(next.summaryRows).toEqual(old.summaryRows);
         expect(next.footer).toBe(old.footer);

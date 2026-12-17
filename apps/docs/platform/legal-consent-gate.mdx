@@ -60,6 +60,7 @@ All five documents are bilingual (EN/VI), carry a version and effective date, an
 
 - The 2026-12-17 revision (`packages/legal/src/consent/revision-2026-12-17.ts`) adds the minimum age, electronic acceptance and the Vietnam legal-basis and transfer section to the Terms and Privacy Policy.
 - The `2026-12-17.2` revision (`packages/legal/src/consent/revision-current-practice.ts` and the three consent documents) describes only the controls people have while `LEGAL_CONSENT_GATE` is off: no age check, no per-purpose consent screen, no Consents page and no "Improving AI" choice. Before the flag goes on, publish another dated revision that describes the gate, because the gate's purpose texts link to these pages.
+- The Subprocessor Registry has its own 2026-12-17 revision (`packages/legal/src/provider-statements-revision-2026-12-17.ts`). It lists the exact edits to the registry and the Privacy Policy; the Upcoming changes pages apply the same edits to the proposed versions.
 - Superseded Terms and Privacy Policy versions stay reproducible from the earlier dated revisions and are listed in `packages/legal/src/archive.ts`.
 - `LEGAL_CONSENT_BUNDLE_VERSION` names the whole set. `LEGAL_CONSENT_MATERIAL_VERSION` changes only for a material change, and only a material change asks existing users to consent again.
 
@@ -90,7 +91,7 @@ A licensed Vietnamese lawyer should confirm these items before final publication
 1. The wording of all five documents in Vietnamese, including the consumer-favourable language clause and the "material change" re-acceptance promise.
 2. Whether marking `core_service` as consent is right, or whether it should rest on performing the agreement (Law 91/2025 Art. 19.1) with notice only.
 3. The age policy, including whether the Cybersecurity Law 116/2025 Art. 16.2 rule (a parent registers an under-16's account for value-added cyberspace services) applies to Tuturuuu.
-4. Transfer and processing impact assessments (Law 91/2025 Arts. 20–21, Decree 356). Nothing in the repo shows a filing. Confirm whether the small-enterprise relief (Law Art. 38, Decree 356 Art. 41) also covers the transfer assessment; read literally, it does not.
+4. Transfer and processing impact assessments (Law 91/2025 Arts. 20–21, Decree 356). Confirm whether the small-enterprise relief (Law Art. 38, Decree 356 Art. 41) also covers the transfer assessment; read literally, it does not.
 5. Whether Decree 356 Arts. 21–27 (licensing of personal-data processing services, including AI processing for others) apply.
 6. Whether Decree 333/2026 Art. 19 requires storing users' personal information, account and login-IP records in Vietnam, and whether a copy may stay abroad.
 7. Whether usage analytics counts as sensitive data under Decree 356 Art. 4.1(l).

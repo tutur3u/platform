@@ -1,3 +1,4 @@
+import { applyProviderStatementEdits } from '../provider-statements-revision-2026-12-17';
 import type { LegalDocument, LegalLocale } from '../types';
 import { CONSENT_DOCUMENTS_DATE, CONSENT_DOCUMENTS_VERSION } from './dates';
 
@@ -53,48 +54,19 @@ Bạn chấp nhận Điều khoản này khi bạn tiếp tục từ trang đăn
   },
 };
 
-/** Privacy Policy sentences outside that section, as exact replacements. */
-const privacySentenceEdits: Record<
-  LegalLocale,
-  readonly (readonly [oldText: string, newText: string])[]
-> = {
-  en: [
-    [
-      'AI request metadata is retained for **365 days by default**. Prompt, output, tool-argument and tool-result capture is **off by default**; when a workspace explicitly enables it, captured AI content is retained for **30 days by default**. Workspace controls or enterprise terms may shorten or extend applicable periods. ',
-      '',
-    ],
-    [
-      ' Where required, Tuturuuu uses recognized transfer mechanisms and supplementary safeguards.',
-      '',
-    ],
-    [
-      'Tuturuuu does **not** use customer prompts, outputs, files or evaluation datasets for general-purpose model training by default. Applicable no-training or data-control settings are propagated to supported providers.',
-      'Tuturuuu does **not** use customer prompts, outputs, files or evaluation datasets for general-purpose model training by default.',
-    ],
-  ],
-  vi: [
-    [
-      '\n\nSiêu dữ liệu yêu cầu AI mặc định lưu **365 ngày**. Việc ghi lại lời nhắc, đầu ra, tham số và kết quả công cụ **mặc định tắt**; nếu được bật rõ ràng, nội dung AI mặc định lưu **30 ngày**. Cấu hình không gian làm việc hoặc thỏa thuận doanh nghiệp có thể điều chỉnh thời hạn.',
-      '',
-    ],
-    [
-      'Người từ 13 đến dưới 16 tuổi cần sự đồng ý',
-      'Người từ đủ 13 đến dưới 16 tuổi cần sự đồng ý',
-    ],
-    [
-      ' Khi cần, chúng tôi dùng cơ chế chuyển dữ liệu được công nhận và biện pháp bổ sung.',
-      '',
-    ],
-    [
-      'Tuturuuu **không** dùng lời nhắc, đầu ra, tệp hoặc bộ dữ liệu đánh giá của khách hàng để huấn luyện mô hình đa mục đích theo mặc định. Các tùy chọn không huấn luyện và kiểm soát dữ liệu được chuyển tới nhà cung cấp có hỗ trợ.',
-      'Tuturuuu **không** dùng lời nhắc, đầu ra, tệp hoặc bộ dữ liệu đánh giá của khách hàng để huấn luyện mô hình đa mục đích theo mặc định.',
-    ],
-  ],
-};
+const vietnameseAgeEdit = [
+  'Người từ 13 đến dưới 16 tuổi cần sự đồng ý',
+  'Người từ đủ 13 đến dưới 16 tuổi cần sự đồng ý',
+] as const;
 
 function applyPrivacySentenceEdits(document: LegalDocument): LegalDocument {
-  let { sections } = document;
-  for (const [oldText, newText] of privacySentenceEdits[document.locale]) {
+  let sections = applyProviderStatementEdits(
+    document.sections,
+    'privacy',
+    document.locale
+  );
+  if (document.locale === 'vi') {
+    const [oldText, newText] = vietnameseAgeEdit;
     if (!sections.some((section) => section.content.includes(oldText)))
       throw new Error(`Missing privacy text: ${oldText}`);
     sections = sections.map((section) => ({

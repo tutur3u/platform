@@ -38,6 +38,18 @@ export const ARCHIVED_LEGAL_VERSIONS: readonly ArchivedLegalVersion[] = [
     version: '2026-11-26',
   },
   {
+    effectiveDate: '2026-11-26',
+    kind: 'subprocessors',
+    locale: 'en',
+    version: '2026-11-26',
+  },
+  {
+    effectiveDate: '2026-11-26',
+    kind: 'subprocessors',
+    locale: 'vi',
+    version: '2026-11-26',
+  },
+  {
     effectiveDate: '2026-11-12',
     kind: 'terms',
     locale: 'en',

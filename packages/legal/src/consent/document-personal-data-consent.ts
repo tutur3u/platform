@@ -52,7 +52,7 @@ To open an account you agree to the Terms of Service and the Privacy Policy. You
       icon: 'globe',
       tone: 'cyan',
       title: 'Processors and transfers outside Vietnam',
-      content: `Tuturuuu uses processors to host and deliver the service, including Supabase (database and sign-in), Cloudflare (network and application hosting), email delivery providers and, when you pay, payment providers. AI providers receive content when an AI feature processes it. On mobile and in connected apps, supported AI features ask for your permission first. The current list, with purposes and data categories, is the [Subprocessor Registry](/legal/subprocessors).
+      content: `Tuturuuu uses processors to host and deliver the service, including Supabase (database and sign-in), Cloudflare (network and application hosting), email delivery providers and, when you pay, payment providers. AI providers receive content when an AI feature processes it. On mobile and in connected apps, supported AI features ask for your permission first. The current list is the [Subprocessor Registry](/legal/subprocessors).
 
 Some processors operate outside Vietnam, including in the United States. The registry gives only general region information. Using them is a cross-border transfer of personal data. Tuturuuu uses encryption in transit.`,
     },
@@ -61,7 +61,7 @@ Some processors operate outside Vietnam, including in the United States. The reg
       icon: 'clock',
       tone: 'amber',
       title: 'How long we keep data',
-      content: `Account data is kept while your account is active. Content follows your workspace settings. Security logs are kept for security and legal purposes; automatic deletion is not yet in place for all of them. Billing records are kept for statutory accounting periods. When you delete your account, your account is removed. Some related data, such as content in shared workspaces, copies held by providers and backups, may remain. Write to privacy@tuturuuu.com to ask about it.
+      content: `Account data is kept while your account is active. Security logs are kept for security and legal purposes; automatic deletion is not yet in place for all of them. Billing records are kept for statutory accounting periods. When you delete your account, your account is removed. Some related data, such as content in shared workspaces, copies held by providers and backups, may remain. Write to privacy@tuturuuu.com to ask about it.
 
 When a signed-in user makes a choice about AI data sharing, Tuturuuu records that choice with the account.`,
     },
@@ -157,7 +157,7 @@ Tuturuuu không yêu cầu dữ liệu cá nhân nhạy cảm khi đăng ký. N�
       icon: 'globe',
       tone: 'cyan',
       title: 'Bên xử lý và chuyển dữ liệu ra nước ngoài',
-      content: `Tuturuuu sử dụng các bên xử lý để lưu trữ và cung cấp dịch vụ, gồm Supabase (cơ sở dữ liệu và đăng nhập), Cloudflare (mạng và lưu trữ ứng dụng), nhà cung cấp gửi email và, khi bạn thanh toán, nhà cung cấp thanh toán. Nhà cung cấp AI nhận nội dung khi một tính năng AI xử lý nội dung đó. Trên ứng dụng di động và ứng dụng đã kết nối, các tính năng AI được hỗ trợ sẽ xin phép bạn trước. Danh sách hiện hành, kèm mục đích và loại dữ liệu, có tại [Danh mục bên xử lý phụ](/vi/legal/subprocessors).
+      content: `Tuturuuu sử dụng các bên xử lý để lưu trữ và cung cấp dịch vụ, gồm Supabase (cơ sở dữ liệu và đăng nhập), Cloudflare (mạng và lưu trữ ứng dụng), nhà cung cấp gửi email và, khi bạn thanh toán, nhà cung cấp thanh toán. Nhà cung cấp AI nhận nội dung khi một tính năng AI xử lý nội dung đó. Trên ứng dụng di động và ứng dụng đã kết nối, các tính năng AI được hỗ trợ sẽ xin phép bạn trước. Danh sách hiện hành có tại [Danh mục bên xử lý phụ](/vi/legal/subprocessors).
 
 Một số bên xử lý hoạt động ngoài Việt Nam, bao gồm tại Hoa Kỳ. Danh mục chỉ nêu khái quát thông tin về khu vực. Việc sử dụng các bên này là chuyển dữ liệu cá nhân ra nước ngoài. Tuturuuu sử dụng mã hóa khi truyền dữ liệu.`,
     },
@@ -166,7 +166,7 @@ Một số bên xử lý hoạt động ngoài Việt Nam, bao gồm tại Hoa K
       icon: 'clock',
       tone: 'amber',
       title: 'Thời gian lưu trữ',
-      content: `Dữ liệu tài khoản được lưu trong thời gian tài khoản còn hoạt động. Nội dung được lưu theo thiết lập của không gian làm việc. Nhật ký bảo mật được lưu cho mục đích bảo mật và pháp lý; hiện chưa phải mọi nhật ký đều được tự động xóa. Hồ sơ thanh toán được lưu theo thời hạn kế toán luật định. Khi bạn xóa tài khoản, tài khoản của bạn được gỡ bỏ. Một số dữ liệu liên quan, như nội dung trong không gian làm việc dùng chung, bản sao tại nhà cung cấp và bản sao lưu, có thể vẫn còn. Hãy gửi thư tới privacy@tuturuuu.com để hỏi thêm về việc này.
+      content: `Dữ liệu tài khoản được lưu trong thời gian tài khoản còn hoạt động. Nhật ký bảo mật được lưu cho mục đích bảo mật và pháp lý; hiện chưa phải mọi nhật ký đều được tự động xóa. Hồ sơ thanh toán được lưu theo thời hạn kế toán luật định. Khi bạn xóa tài khoản, tài khoản của bạn được gỡ bỏ. Một số dữ liệu liên quan, như nội dung trong không gian làm việc dùng chung, bản sao tại nhà cung cấp và bản sao lưu, có thể vẫn còn. Hãy gửi thư tới privacy@tuturuuu.com để hỏi thêm về việc này.
 
 Khi bạn đã đăng nhập và đưa ra lựa chọn về chia sẻ dữ liệu AI, Tuturuuu ghi nhận lựa chọn đó gắn với tài khoản của bạn.`,
     },

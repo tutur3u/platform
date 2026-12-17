@@ -157,8 +157,7 @@ describe('consent documents', () => {
   it('describes only controls that exist while the consent gate is off', () => {
     // The consent screen, the Consents page, the age check and the
     // "Improving AI" choice are not live, so no published page may rely on them.
-    // The website analytics button is behind NEXT_PUBLIC_COOKIE_CONSENT_BANNER,
-    // AI retention only counts rows, and Teach can save an AI-suggested grade.
+    // The website analytics button is behind NEXT_PUBLIC_COOKIE_CONSENT_BANNER.
     const unavailable =
       /Settings › Privacy › Consents|Cài đặt › Quyền riêng tư › Đồng ý|Agree and continue|Đồng ý và tiếp tục|Improving AI|Cải thiện AI|age band|nhóm tuổi|impact assessment|đánh giá tác động|transfer mechanism|cơ chế chuyển dữ liệu|no-training|không huấn luyện và|\*\*Privacy settings\*\*|\*\*Cài đặt quyền riêng tư\*\*|AI alone|chỉ dựa vào AI|days by default|mặc định lưu/iu;
     for (const locale of ['en', 'vi'] as const) {

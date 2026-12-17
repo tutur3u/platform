@@ -7,7 +7,7 @@ audience: developers
 
 ## Decision
 
-The privacy policy states that AI request metadata is deleted after **365 days**
+AI request metadata has a retention window of **365 days**
 by default (workspace policies may set 30–2555 days). Captured prompt and
 output content carries its own `expires_at` (content retention, default 30
 days) and is deleted once that passes. The Cron Control job

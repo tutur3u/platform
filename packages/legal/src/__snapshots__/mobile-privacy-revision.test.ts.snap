@@ -31,7 +31,7 @@ Purposes include providing and securing the Services, authenticating users, comp
       "tone": "blue",
     },
     {
-      "content": "Customer content is retained while the workspace or account is active and as configured by the customer. Deleted service data may persist in encrypted backups for a limited rotation period. Security and abuse logs are retained according to risk and operational need. Billing and tax records may be retained for statutory periods. Legal holds override ordinary deletion.
+      "content": "Customer content is retained while the workspace or account is active. Deleted service data may persist in encrypted backups for a limited rotation period. Security and abuse logs are retained according to risk and operational need. Billing and tax records may be retained for statutory periods. Legal holds override ordinary deletion.
 
 Aggregated or de-identified statistics may be retained where they no longer identify a person.",
       "icon": "clock",
@@ -42,7 +42,7 @@ Aggregated or de-identified statistics may be retained where they no longer iden
     {
       "content": "Tuturuuu uses access controls, encryption in transit, secret hashing, audit trails, tenant isolation, least-privilege operations, monitoring, incident response and secure development practices. No system is perfectly secure.
 
-Data may be processed in countries where Tuturuuu or subprocessors operate. The maintained [Subprocessor Registry](/legal/subprocessors) lists purpose, data categories, regions and privacy information.",
+Data may be processed in countries where Tuturuuu or subprocessors operate. See the [Subprocessor Registry](/legal/subprocessors).",
       "icon": "lock",
       "id": "privacy-section-4",
       "title": "Security, transfers, and subprocessors",
@@ -169,7 +169,7 @@ Mục đích gồm cung cấp và bảo vệ Dịch vụ, xác thực, xử lý 
       "tone": "blue",
     },
     {
-      "content": "Nội dung khách hàng được lưu khi tài khoản hoặc không gian làm việc còn hoạt động và theo cấu hình của khách hàng. Dữ liệu đã xóa có thể còn trong bản sao lưu mã hóa trong chu kỳ giới hạn. Nhật ký bảo mật được lưu theo rủi ro vận hành; chứng từ thanh toán và thuế theo thời hạn luật định; yêu cầu bảo toàn pháp lý được ưu tiên.",
+      "content": "Nội dung khách hàng được lưu khi tài khoản hoặc không gian làm việc còn hoạt động. Dữ liệu đã xóa có thể còn trong bản sao lưu mã hóa trong chu kỳ giới hạn. Nhật ký bảo mật được lưu theo rủi ro vận hành; chứng từ thanh toán và thuế theo thời hạn luật định; yêu cầu bảo toàn pháp lý được ưu tiên.",
       "icon": "clock",
       "id": "privacy-section-3",
       "title": "Lưu giữ, xóa và xuất dữ liệu",
@@ -178,7 +178,7 @@ Mục đích gồm cung cấp và bảo vệ Dịch vụ, xác thực, xử lý 
     {
       "content": "Tuturuuu áp dụng kiểm soát truy cập, mã hóa khi truyền, băm bí mật, nhật ký kiểm toán, cô lập tenant, nguyên tắc tối thiểu quyền, giám sát, ứng phó sự cố và phát triển an toàn. Không hệ thống nào an toàn tuyệt đối.
 
-Dữ liệu có thể được xử lý tại quốc gia nơi Tuturuuu hoặc bên xử lý phụ hoạt động. [Danh mục bên xử lý phụ](/legal/subprocessors) duy trì mục đích, loại dữ liệu, khu vực và thông tin quyền riêng tư.",
+Dữ liệu có thể được xử lý tại quốc gia nơi Tuturuuu hoặc bên xử lý phụ hoạt động. Xem [Danh mục bên xử lý phụ](/legal/subprocessors).",
       "icon": "lock",
       "id": "privacy-section-4",
       "title": "Bảo mật, chuyển dữ liệu và bên xử lý phụ",
