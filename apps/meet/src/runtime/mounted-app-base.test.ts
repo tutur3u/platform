@@ -8,7 +8,7 @@ const ports = vi.hoisted(() => ({
 vi.mock('@tuturuuu/start-bridge/start/server-entry', () => ({
   createBridgeStartHandler: () => ({ fetch: ports.start }),
 }));
-vi.mock('../proxy', () => ({ proxy: ports.proxy }));
+vi.mock('../proxy', () => ({ config: {}, proxy: ports.proxy }));
 vi.mock('./api-registry', () => ({
   dispatchMeetEndpoint: async () => undefined,
 }));

@@ -1,13 +1,16 @@
 import { refuseMachineRedirect } from '@tuturuuu/start-bridge/app-redirect';
 import {
+  defaultProxyMatches,
   forwardedRequestInit,
   keepCookieWritesPrivate,
   keepResponseCookiesPrivate,
   toNextRequest,
   withoutMiddlewareHeaders,
 } from '@tuturuuu/start-bridge/proxy-bridge';
+import { createProxyMatcher } from '@tuturuuu/start-bridge/proxy-matcher';
 import type { NextRequest } from 'next/dist/server/web/spec-extension/request';
 import type { NextResponse } from 'next/dist/server/web/spec-extension/response';
+import { config as proxyConfig } from '../proxy';
 import { type MeetRequestContext, withMeetRequest } from './request-context';
 
 type Proxy = (request: NextRequest) => Promise<NextResponse>;
@@ -17,13 +20,11 @@ function appendCookies(from: Headers, to: Headers) {
   for (const value of from.getSetCookie()) to.append('set-cookie', value);
 }
 
-export function proxyMatches(pathname: string) {
-  return (
-    !/^\/(?:_next\/(?:static|image)|favicon\.ico|robots\.txt|sitemap\.xml|site\.webmanifest|monitoring)/u.test(
-      pathname
-    ) && !/\.(?:svg|png|jpg|jpeg|pdf|gif|webp)$/u.test(pathname)
-  );
-}
+/** The proxy's own `config.matcher`, evaluated like Next. */
+export const proxyMatches = createProxyMatcher(
+  proxyConfig.matcher,
+  defaultProxyMatches
+);
 
 export async function dispatchThroughMeetProxy({
   request,

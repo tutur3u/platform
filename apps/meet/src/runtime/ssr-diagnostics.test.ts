@@ -29,7 +29,7 @@ vi.mock('@tuturuuu/start-bridge/start/server-entry', () => ({
   createBridgeStartHandler: () => ({ fetch: ports.start }),
 }));
 vi.mock('./proxy-bridge', () => ({ dispatchThroughMeetProxy: ports.proxy }));
-vi.mock('../proxy', () => ({ proxy: ports.unusedProxy }));
+vi.mock('../proxy', () => ({ config: {}, proxy: ports.unusedProxy }));
 vi.mock('./native-function-proxy', () => ({
   nativeFunctionProxy: ports.unusedNative,
 }));
