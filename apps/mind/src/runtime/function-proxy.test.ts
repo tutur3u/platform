@@ -2,12 +2,16 @@ import { NextRequest, NextResponse } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
+  sharedOptions: [] as unknown[],
   shared: vi.fn(),
   refresh: vi.fn(),
   reject: vi.fn(),
 }));
 vi.mock('../../../../packages/start-bridge/src/next/function-proxy', () => ({
-  createFunctionProxy: () => mocks.shared,
+  createFunctionProxy: (options: unknown) => {
+    mocks.sharedOptions.push(options);
+    return mocks.shared;
+  },
 }));
 vi.mock('@tuturuuu/auth/proxy', () => ({
   refreshAppSessionForRequest: mocks.refresh,
@@ -85,6 +89,14 @@ describe('Mind mounted server-function authority', () => {
       expect(mocks.shared).toHaveBeenCalledExactlyOnceWith(req);
     }
   );
+  it('tells the shared proxy the mount resolves its own session', () => {
+    mocks.sharedOptions.length = 0;
+    createFunctionProxy({ targetApp: 'mind' });
+    expect(mocks.sharedOptions).toEqual([
+      expect.objectContaining({ mountedSession: 'caller' }),
+    ]);
+  });
+
   it('keeps admitted coordination bearers on their existing endpoint verification path', async () => {
     const req = new NextRequest('https://tuturuuu.com/mind/_serverFn/id', {
       nextConfig: { basePath: '/mind' },

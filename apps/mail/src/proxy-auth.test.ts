@@ -472,7 +472,11 @@ describe('mounted Mail shared-session boundary', () => {
         )
     ).toEqual([]);
   });
-  it('guards mounted functions without refreshing or clearing the shared session', async () => {
+  it('guards mounted functions with the shared session and no satellite cookie', async () => {
+    mocks.refreshAppSessionForRequest.mockResolvedValue({
+      ok: true,
+      response: NextResponse.next(),
+    });
     const { nativeFunctionProxy } =
       await import('./runtime/native-function-proxy');
     const request = new NextRequest('https://tuturuuu.com/mail/_fn/fixture', {
@@ -491,7 +495,10 @@ describe('mounted Mail shared-session boundary', () => {
     expect(mocks.guardApiProxyRequest).toHaveBeenCalledWith(expect.anything(), {
       prefixBase: 'proxy:mail:functions',
     });
-    expect(mocks.refreshAppSessionForRequest).not.toHaveBeenCalled();
+    expect(mocks.refreshAppSessionForRequest).toHaveBeenCalledWith(
+      expect.anything(),
+      { sessionMode: 'supabase-only', targetApp: 'mail' }
+    );
     expect(mocks.clearSupabaseAuthCookies).not.toHaveBeenCalled();
     expect(response.headers.getSetCookie()).toEqual([]);
   });

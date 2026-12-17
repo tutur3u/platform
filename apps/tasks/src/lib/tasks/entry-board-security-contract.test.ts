@@ -32,6 +32,7 @@ const mocks = vi.hoisted(() => {
     readEdgeAbuseProtectionControls: vi.fn(),
     resolveAuthenticatedSessionUser: vi.fn(),
     resolveMountedTasksSession: vi.fn(),
+    updateSession: vi.fn(),
     verifyWorkspaceMembershipType: vi.fn(),
   };
 });
@@ -39,6 +40,20 @@ const mocks = vi.hoisted(() => {
 vi.mock('@tuturuuu/supabase/next/server', () => ({
   createAdminClient: (...args: unknown[]) => mocks.createAdminClient(...args),
 }));
+
+// The provider session behind the mounted server-function proxy. A test that
+// needs a signed-in shared session sets it; otherwise the real reader runs.
+vi.mock('@tuturuuu/supabase/next/proxy', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('@tuturuuu/supabase/next/proxy')>();
+  return {
+    ...actual,
+    updateSession: (...args: Parameters<typeof actual.updateSession>) =>
+      mocks.updateSession.getMockImplementation()
+        ? mocks.updateSession(...args)
+        : actual.updateSession(...args),
+  };
+});
 
 vi.mock('@tuturuuu/utils/workspace-helper', () => ({
   getPermissions: (...args: unknown[]) => mocks.getPermissions(...args),
@@ -195,6 +210,7 @@ describe('entry board security contracts', () => {
     mocks.enforceRequiredMfaRequest.mockImplementation(
       realMfa.enforceRequiredMfaRequest
     );
+    mocks.updateSession.mockReset();
     vi.stubEnv('NODE_ENV', 'production');
     // Every variable the session-cookie lookup and the guard backends read is
     // pinned, so the result does not depend on the runner's environment.
@@ -479,7 +495,17 @@ describe('entry board security contracts', () => {
       // recording client allows exactly one credential read per request path.
       expectOnlyCredentialReads(1);
 
-      // 2. Start server-function navigation is refused the same way.
+      // 2. Start server-function navigation is refused the same way: the
+      //    provider accepts the shared session, and the same assurance layer
+      //    then cannot verify the credential.
+      mocks.updateSession.mockResolvedValue({
+        res: NextResponse.next(),
+        claims: {
+          sub: USER.id,
+          aal: 'aal1',
+          exp: Math.floor(Date.now() / 1000) + 3600,
+        },
+      });
       const functionProxy = createFunctionProxy({ targetApp: 'tasks' });
       const serverFnRequest = new NextRequest(
         'https://tuturuuu.com/tasks/_serverFn?payload=entry',
@@ -550,13 +576,14 @@ describe('entry board security contracts', () => {
     expect(db.boards).toHaveLength(0);
 
     // 2. Client navigation via Start server function (/_serverFn) also runs
-    //    through createFunctionProxy -> real guardApiProxyRequest and is blocked.
+    //    through createFunctionProxy -> real guardApiProxyRequest and is
+    //    blocked; a signed-out call from the address reaches the guard directly.
     const functionProxy = createFunctionProxy({ targetApp: 'tasks' });
     const serverFnRequest = new NextRequest(
       'https://tuturuuu.com/tasks/_serverFn?payload=entry',
       {
         method: 'GET',
-        headers: blockedHeaders,
+        headers: { 'cf-connecting-ip': '203.0.113.42' },
         nextConfig: { basePath: '/tasks' },
       }
     );

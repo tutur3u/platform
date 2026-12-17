@@ -2,11 +2,15 @@ import { NextRequest, NextResponse } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
+  sharedOptions: [] as unknown[],
   shared: vi.fn(),
   refresh: vi.fn(),
 }));
 vi.mock('../../../../packages/start-bridge/src/next/function-proxy', () => ({
-  createFunctionProxy: () => mocks.shared,
+  createFunctionProxy: (options: unknown) => {
+    mocks.sharedOptions.push(options);
+    return mocks.shared;
+  },
 }));
 vi.mock('@tuturuuu/auth/proxy', () => ({
   refreshAppSessionForRequest: mocks.refresh,
@@ -41,6 +45,14 @@ describe('Admin mounted server-function authority', () => {
       ok: true,
       response: NextResponse.next(),
     });
+  });
+
+  it('tells the shared proxy the mount resolves its own session', () => {
+    mocks.sharedOptions.length = 0;
+    proxy();
+    expect(mocks.sharedOptions).toEqual([
+      expect.objectContaining({ mountedSession: 'caller' }),
+    ]);
   });
 
   it('resolves the provider-only session before dispatching an Admin action', async () => {

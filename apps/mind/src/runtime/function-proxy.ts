@@ -21,7 +21,11 @@ type FunctionRequest = Parameters<
 export function createFunctionProxy(
   options: Parameters<typeof createSharedFunctionProxy>[0]
 ) {
-  const rootProxy = createSharedFunctionProxy(options);
+  // The mounted path below resolves the session before the shared proxy runs.
+  const rootProxy = createSharedFunctionProxy({
+    ...options,
+    mountedSession: 'caller',
+  });
   // The shared proxy clears unsupported provider cookies on its refusals; on
   // the apex those belong to Web, so the mount drops each deletion of a key
   // the response does not rewrite.

@@ -22,15 +22,18 @@ type FunctionRequest = Parameters<
 const ADMIN_BASE_PATH = getAppBasePath('infra');
 
 /**
- * Server functions under the Admin apex mount. The shared proxy skips session
- * checks for mounted requests, so the mount resolves the provider-only
- * session (including MFA and assurance) before any Admin action runs, and
- * never expires the central Web cookies on a refusal.
+ * Server functions under the Admin apex mount. Every mounted call needs the
+ * provider-only session (including MFA and assurance), resolved here before
+ * any Admin action runs, and a refusal never expires the central Web cookies.
  */
 export function createFunctionProxy(
   options: Parameters<typeof createSharedFunctionProxy>[0]
 ) {
-  const rootProxy = createSharedFunctionProxy(options);
+  // The mounted path below resolves the session before the shared proxy runs.
+  const rootProxy = createSharedFunctionProxy({
+    ...options,
+    mountedSession: 'caller',
+  });
   const mountedRootProxy = async (request: FunctionRequest) =>
     withoutExpiringCookies(await rootProxy(request));
 
