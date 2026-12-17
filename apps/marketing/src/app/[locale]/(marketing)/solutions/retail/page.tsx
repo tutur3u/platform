@@ -110,11 +110,6 @@ export default function RetailPage() {
       answer:
         'Absolutely! Our platform is scalable and offers plans suitable for businesses of all sizes.',
     },
-    {
-      question: 'How secure are the transactions?',
-      answer:
-        'We use bank-grade encryption and comply with PCI DSS standards to ensure secure transactions.',
-    },
   ];
 
   const containerVariants = {

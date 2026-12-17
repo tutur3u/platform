@@ -196,7 +196,7 @@
         "title": "Open Source"
       },
       "security": {
-        "description": "Bank-grade encryption, granular permissions, and comprehensive audit logs keep your data safe.",
+        "description": "Granular permissions and audit logs.",
         "feature1": "Row-level security",
         "feature2": "RBAC",
         "feature3": "Audit trails",

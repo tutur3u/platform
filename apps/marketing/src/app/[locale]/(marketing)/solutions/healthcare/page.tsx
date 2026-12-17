@@ -91,11 +91,6 @@ export default function HealthcarePage() {
 
   const enhancedFaqs = [
     {
-      question: 'Is the system HIPAA compliant?',
-      answer:
-        'Yes, our healthcare management system is fully HIPAA compliant with advanced security features to protect patient data.',
-    },
-    {
       question: 'Can it integrate with existing medical systems?',
       answer:
         'Yes, we offer integration with major EMR systems, lab systems, and healthcare networks.',
@@ -104,11 +99,6 @@ export default function HealthcarePage() {
       question: 'What support do you provide?',
       answer:
         'We provide 24/7 technical support, comprehensive training, and dedicated account management.',
-    },
-    {
-      question: 'How do you handle patient data security?',
-      answer:
-        'We implement bank-grade encryption, regular security audits, and strict access controls.',
     },
     {
       question: 'Can patients access their records?',
@@ -152,8 +142,8 @@ export default function HealthcarePage() {
           </SolutionGradientHeadline>
         </h1>
         <p className="mx-auto max-w-2xl text-lg text-muted-foreground">
-          Streamline patient care, improve efficiency, and ensure compliance
-          with our comprehensive healthcare management platform.
+          Streamline patient care and improve efficiency with our comprehensive
+          healthcare management platform.
         </p>
         <div className="mt-8 flex justify-center gap-4">
           <SolutionLinkButton href="/contact">Get Started</SolutionLinkButton>
