@@ -13,6 +13,9 @@ const {
   assertReleaseTipKeeperCannotPublish,
 } = require('./release-tip-keeper-policy');
 const {
+  assertMobileStoreReleaseTriggerCannotPublish,
+} = require('./mobile-store-release-trigger-policy');
+const {
   readAllWorkflows,
   workflowsDir,
 } = require('./workflow-yaml-test-helper');
@@ -128,6 +131,18 @@ test('no workflow_run consumer can be chained from a merge group run', () => {
       }
       if (file === 'release-tip-keeper.yaml' && names.has(name)) {
         assertReleaseTipKeeperCannotPublish(
+          workflow,
+          fs.readFileSync(
+            path.join(__dirname, '../../.github/workflows', file),
+            'utf8'
+          )
+        );
+        continue;
+      }
+      if (file === 'mobile-store-release-trigger.yaml' && names.has(name)) {
+        // The trigger job runs only for green main push completions, which a
+        // merge group run never is.
+        assertMobileStoreReleaseTriggerCannotPublish(
           workflow,
           fs.readFileSync(
             path.join(__dirname, '../../.github/workflows', file),

@@ -20,9 +20,7 @@ const {
   workflows,
 } = require('./protected-workflow-concurrency-helpers');
 const exemptions = require('./main-supersession-exemptions.json');
-const {
-  assertReleaseTipKeeperCannotPublish,
-} = require('./release-tip-keeper-policy');
+const { listenerPolicies } = require('./workflow-run-listener-policies');
 
 const workflowRoot = path.resolve(__dirname, '../../.github/workflows');
 const protectedCallers = {
@@ -642,8 +640,9 @@ test('main supersession lists no workflow with a publication path', () => {
         assert.match(driverSrc, /environment:\s*release-tagger/, other);
         continue;
       }
-      if (other === 'release-tip-keeper.yaml' && listens) {
-        assertReleaseTipKeeperCannotPublish(
+      const policy = listens && listenerPolicies[other];
+      if (policy) {
+        policy(
           workflow,
           fs.readFileSync(path.join(workflowRoot, other), 'utf8')
         );

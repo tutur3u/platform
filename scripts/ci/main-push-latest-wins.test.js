@@ -29,6 +29,9 @@ const exemptions = require('./main-supersession-exemptions.json');
 const {
   assertReleaseTipKeeperCannotPublish,
 } = require('./release-tip-keeper-policy');
+const {
+  assertMobileStoreReleaseTriggerCannotPublish,
+} = require('./mobile-store-release-trigger-policy');
 
 // Jobs that run from a main push by design. Staging uploads go through
 // wave1-native-publish.yaml, whose own lock serializes without cancelling.
@@ -249,6 +252,16 @@ test('no workflow_run consumer of a gated workflow can publish', () => {
     if (!listened.some((name) => names.has(name))) continue;
     if (file === 'release-tip-keeper.yaml') {
       assertReleaseTipKeeperCannotPublish(
+        workflow,
+        fs.readFileSync(
+          path.join(__dirname, '../../.github/workflows', file),
+          'utf8'
+        )
+      );
+      continue;
+    }
+    if (file === 'mobile-store-release-trigger.yaml') {
+      assertMobileStoreReleaseTriggerCannotPublish(
         workflow,
         fs.readFileSync(
           path.join(__dirname, '../../.github/workflows', file),

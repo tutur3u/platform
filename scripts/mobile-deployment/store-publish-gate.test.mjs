@@ -108,7 +108,7 @@ async function recordedFrom(zip) {
       throw new Error('must not fall back');
     },
     request: async (path) => {
-      if (path.endsWith('/runs?per_page=30'))
+      if (path.endsWith('/runs?per_page=100&page=1'))
         return { workflow_runs: [{ id: 1 }] };
       if (path.endsWith('/artifacts?per_page=100'))
         return { artifacts: [{ id: 2, name: UPLOADED_TREE_ARTIFACT }] };
@@ -223,7 +223,7 @@ test('the last uploaded artifact wins over an older successful job', async () =>
   const requests = [];
   const request = async (path) => {
     requests.push(path);
-    if (path.endsWith('/runs?per_page=30')) {
+    if (path.endsWith('/runs?per_page=100&page=1')) {
       return {
         workflow_runs: [
           {
@@ -262,7 +262,7 @@ test('the last uploaded artifact wins over an older successful job', async () =>
 
 test('without an artifact, the newest fully delivered attempt is the baseline', async () => {
   const request = async (path) => {
-    if (path.endsWith('/runs?per_page=30')) {
+    if (path.endsWith('/runs?per_page=100&page=1')) {
       return {
         workflow_runs: [
           { id: 3, head_sha: '3'.repeat(40) },
@@ -315,7 +315,7 @@ test('a newer partial attempt blocks skipping even after a revert', async () => 
   // Tree A reached both stores (run 1), then tree B reached TestFlight only
   // (run 2). Production reverts to A: the stores now differ, so A publishes.
   const request = async (path) => {
-    if (path.endsWith('/runs?per_page=30'))
+    if (path.endsWith('/runs?per_page=100&page=1'))
       return {
         workflow_runs: [
           { id: 2, head_sha: '2'.repeat(40) },
@@ -367,7 +367,7 @@ test('a historical Mac job counts only when its acceptance step succeeded', asyn
       readTree: () => same,
       macEnabled: true,
       request: async (path) => {
-        if (path.endsWith('/runs?per_page=30'))
+        if (path.endsWith('/runs?per_page=100&page=1'))
           return { workflow_runs: [{ id: 8, head_sha: '8'.repeat(40) }] };
         if (path.endsWith('/jobs?filter=all&per_page=100&page=1'))
           return { jobs: [...BOTH_STORES.jobs, job] };
@@ -530,7 +530,7 @@ test('a run where only one store succeeded never sets the baseline', async () =>
     ],
   };
   const request = async (path) => {
-    if (path.endsWith('/runs?per_page=30'))
+    if (path.endsWith('/runs?per_page=100&page=1'))
       return { workflow_runs: [{ id: 3, head_sha: '3'.repeat(40) }] };
     // An artifact written by the older either-store rule.
     if (path.endsWith('/artifacts?per_page=100'))
@@ -559,7 +559,7 @@ test('a run where only one store succeeded never sets the baseline', async () =>
 
 test('an enabled Mac App Store must also accept the tree', async () => {
   const request = async (path) => {
-    if (path.endsWith('/runs?per_page=30'))
+    if (path.endsWith('/runs?per_page=100&page=1'))
       return { workflow_runs: [{ id: 4, head_sha: '4'.repeat(40) }] };
     if (path.endsWith('/artifacts?per_page=100'))
       return { artifacts: [{ id: 6, name: UPLOADED_TREE_ARTIFACT }] };
@@ -590,7 +590,7 @@ test('a rerun cannot hide an earlier partial delivery', async () => {
   // Run 2 attempt 1: TestFlight took tree B, Play failed. Attempt 2 (rerun all)
   // failed preflight, so both store jobs were skipped. Run 1 delivered A.
   const request = async (path) => {
-    if (path.endsWith('/runs?per_page=30'))
+    if (path.endsWith('/runs?per_page=100&page=1'))
       return {
         workflow_runs: [
           { id: 2, head_sha: '2'.repeat(40) },
@@ -644,7 +644,7 @@ test('store jobs on a later jobs page still count', async () => {
     conclusion: 'success',
   }));
   const request = async (path) => {
-    if (path.endsWith('/runs?per_page=30'))
+    if (path.endsWith('/runs?per_page=100&page=1'))
       return {
         workflow_runs: [
           { id: 2, head_sha: '2'.repeat(40) },

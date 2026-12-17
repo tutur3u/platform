@@ -4,6 +4,7 @@ import { pathToFileURL } from 'node:url';
 import {
   assertGitHubAncestor,
   githubApi,
+  latestRun,
   readObservedMainHeads,
   requireAppReleaseCi,
   requireMainDispatchPin,
@@ -14,6 +15,48 @@ import {
 const REPOSITORY = 'tutur3u/platform';
 const SHA = /^[a-f0-9]{40}$/u;
 const APP_DIR = /^apps\/[a-z0-9-]+$/u;
+
+const RELEASE_GATES = [
+  ['security-checks.yaml', 'Security Checks'],
+  ['type-check.yaml', 'TypeScript Type Check'],
+  ['oxc-check.yaml', 'Oxc Check'],
+  ['turbo-unit-tests.yaml', 'Test'],
+];
+
+/** Names the release gates whose latest main push run at source has not completed. */
+export function runningReleaseGates(source, gh = githubApi) {
+  return RELEASE_GATES.filter(([workflow]) => {
+    const run = latestRun(
+      gh([
+        'api',
+        `repos/${REPOSITORY}/actions/workflows/${workflow}/runs?head_sha=${source}&per_page=100`,
+      ]),
+      source
+    );
+    return run !== undefined && run.status !== 'completed';
+  }).map(([, name]) => name);
+}
+
+// A dispatch can start before the push gates of its commit finish. Admission
+// still refuses it; the refusal names the gates that are running so the
+// operator dispatches again after they pass instead of treating it as a defect.
+function requireReleaseCiOrReportRunning({ appDir, source, gh, git }) {
+  try {
+    return requireAppReleaseCi({ appDir, source, gh, git });
+  } catch (error) {
+    let running = [];
+    try {
+      running = runningReleaseGates(source, gh);
+    } catch {
+      throw error;
+    }
+    if (running.length === 0) throw error;
+    throw new Error(
+      `Release CI is still running at ${source}: ${running.join(', ')}. Dispatch again after it passes. (${error.message})`,
+      { cause: error }
+    );
+  }
+}
 
 const repositoryGit = (args) =>
   execFileSync('git', args, {
@@ -85,7 +128,7 @@ export function admitWorkflowRelease({
   writeMainHeadOutput(mainHead, env.GITHUB_OUTPUT);
   const evidence = pinOnly
     ? null
-    : requireAppReleaseCi({ appDir, source, gh, git });
+    : requireReleaseCiOrReportRunning({ appDir, source, gh, git });
   return { appDir, source, mainHead, evidence };
 }
 

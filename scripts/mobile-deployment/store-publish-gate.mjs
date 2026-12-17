@@ -15,7 +15,26 @@ export const UPLOAD_JOB_NAMES = [
 ];
 
 const workflowRunsPath =
-  '/repos/REPO/actions/workflows/mobile-deploy-stores.yaml/runs?per_page=30';
+  '/repos/REPO/actions/workflows/mobile-deploy-stores.yaml/runs?per_page=100&page=';
+// Review retries never reach a store job, so they are passed over without
+// reading their jobs. Reading stops after this many pages; an upload older
+// than that yields no baseline, so the next release publishes and records one.
+const MAX_RUN_PAGES = 20;
+const NON_UPLOAD_TITLES = new Set([
+  'Mobile Store Deployment (retry_ios_review)',
+  'Mobile Store Deployment (release_ios_internal)',
+]);
+
+async function* storeRuns(repo, token, request) {
+  for (let page = 1; page <= MAX_RUN_PAGES; page++) {
+    const listed = (
+      await request(`${workflowRunsPath.replace('REPO', repo)}${page}`, token)
+    ).workflow_runs;
+    if (!Array.isArray(listed)) throw new Error('workflow runs are unreadable');
+    yield* listed;
+    if (listed.length < 100) return;
+  }
+}
 
 export function decideStorePublish({ currentTree, recordedTree, force }) {
   if (!/^[a-f0-9]{40}$/u.test(currentTree ?? '')) {
@@ -262,10 +281,8 @@ export async function loadRecordedTree({
   if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/u.test(repo)) {
     throw new Error('repository is malformed');
   }
-  const listed = await request(workflowRunsPath.replace('REPO', repo), token);
-  for (const run of listed.workflow_runs ?? []) {
-    if (run.display_title === 'Mobile Store Deployment (release_ios_internal)')
-      continue;
+  for await (const run of storeRuns(repo, token, request)) {
+    if (NON_UPLOAD_TITLES.has(run.display_title)) continue;
     // Every attempt (a rerun's latest view can hide an earlier partial
     // delivery), across every page: reruns can push store jobs past page 1.
     const jobs = [];
@@ -313,7 +330,7 @@ export function gateOutput({ publish, tree }) {
   return `publish=${publish ? 'true' : 'false'}\ntree=${tree}\n`;
 }
 
-async function githubRequest(path, token, { zip = false } = {}) {
+export async function githubRequest(path, token, { zip = false } = {}) {
   const response = await fetch(`https://api.github.com${path}`, {
     headers: {
       Accept: 'application/vnd.github+json',

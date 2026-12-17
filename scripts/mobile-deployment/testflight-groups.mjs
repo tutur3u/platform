@@ -120,16 +120,20 @@ export function selectBetaGroups(
   );
   const names = configuredGroups.trim();
   if (names && names !== 'all') {
-    for (const name of names
+    // Errors name the variable entry, never the configured group value.
+    for (const [index, name] of names
       .split(',')
       .map((value) => value.trim())
-      .filter(Boolean)) {
+      .filter(Boolean)
+      .entries()) {
       if (
         !groups.some((group) =>
           [group.id, group.attributes?.name].includes(name)
         )
       )
-        throw new Error(`Unknown TestFlight beta group: ${name}`);
+        throw new Error(
+          `Unknown TestFlight beta group (TESTFLIGHT_BETA_GROUPS entry ${index + 1})`
+        );
     }
   }
   const internalSelection =
@@ -142,13 +146,15 @@ export function selectBetaGroups(
               [group.id, group.attributes?.name].includes(name.trim())
             )
         );
-  for (const name of externalNames) {
+  for (const [index, name] of externalNames.entries()) {
     if (
       !external.some((group) =>
         [group.id, group.attributes?.name].includes(name)
       )
     ) {
-      throw new Error(`Unknown external TestFlight beta group: ${name}`);
+      throw new Error(
+        `Unknown external TestFlight beta group (TESTFLIGHT_EXTERNAL_BETA_GROUPS entry ${index + 1})`
+      );
     }
   }
   return [

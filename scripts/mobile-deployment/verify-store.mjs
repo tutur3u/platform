@@ -120,6 +120,47 @@ async function assignedBetaGroupIds(apple, buildId) {
   return new Set(relationships.map((group) => group.id));
 }
 
+// Logs name the group kind only; group ids and names stay out of CI output.
+function betaGroupKind(group) {
+  if (group.attributes?.isInternalGroup === true) return 'Internal';
+  if (group.attributes?.isInternalGroup === false) return 'External';
+  return 'Unclassified';
+}
+
+// App Store Connect attaches every processed build to an internal group that
+// receives all builds, and refuses a manual add that races that attachment
+// with 409 or 422. A refused add counts once a re-read shows the group
+// attached; anything else fails with the group kind.
+export async function assignBetaGroup(
+  apple,
+  buildId,
+  group,
+  { attempts = 6, sleep = () => delay(10_000) } = {}
+) {
+  const kind = betaGroupKind(group);
+  try {
+    await apple(`/v1/builds/${buildId}/relationships/betaGroups`, {
+      method: 'POST',
+      body: JSON.stringify({ data: [{ type: 'betaGroups', id: group.id }] }),
+    });
+    return;
+  } catch (error) {
+    const message = `TestFlight ${kind} group assignment failed: ${error.message}`;
+    if (error.status !== 409 && error.status !== 422) throw new Error(message);
+    for (let attempt = 1; attempt <= attempts; attempt += 1) {
+      if (attempt > 1) await sleep();
+      const assigned = await assignedBetaGroupIds(apple, buildId);
+      if (assigned.has(group.id)) {
+        console.log(
+          `TestFlight ${kind} group was already attached by App Store Connect.`
+        );
+        return;
+      }
+    }
+    throw new Error(message);
+  }
+}
+
 export async function distributeTestFlightBuild(apple, appId, buildId, config) {
   if (config.enabled === 'false') {
     console.log('Automatic TestFlight group distribution is disabled.');
@@ -140,15 +181,13 @@ export async function distributeTestFlightBuild(apple, appId, buildId, config) {
   const assignedIds = await assignedBetaGroupIds(apple, buildId);
   for (const group of selected) {
     if (assignedIds.has(group.id)) continue;
-    await apple(`/v1/builds/${buildId}/relationships/betaGroups`, {
-      method: 'POST',
-      body: JSON.stringify({ data: [{ type: 'betaGroups', id: group.id }] }),
-    });
+    await assignBetaGroup(apple, buildId, group);
   }
   const verifiedIds = await assignedBetaGroupIds(apple, buildId);
-  if (selected.some((group) => !verifiedIds.has(group.id))) {
+  const missing = selected.filter((group) => !verifiedIds.has(group.id));
+  if (missing.length > 0) {
     throw new Error(
-      'TestFlight group assignment was not confirmed by App Store Connect'
+      `TestFlight ${[...new Set(missing.map(betaGroupKind))].join(' and ')} group assignment was not confirmed by App Store Connect`
     );
   }
   let notesReady = true;
@@ -183,7 +222,7 @@ export async function distributeTestFlightBuild(apple, appId, buildId, config) {
     }
   }
   console.log(
-    `Verified TestFlight build ${buildId} in ${selected.length} beta group(s): ${selected.map((group) => group.attributes?.name ?? group.id).join(', ')}.`
+    `Verified TestFlight build ${buildId} in ${selected.length} beta group(s): ${selected.map(betaGroupKind).join(', ')}.`
   );
   return selected;
 }

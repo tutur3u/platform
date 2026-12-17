@@ -131,8 +131,10 @@ jobs:
       actions: write
       contents: write
     name: Allocate shared app version
-    needs: [check-ci, mobile-store-publish-gate]
-    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && (inputs.mode == 'release' || inputs.mode == 'release_ios_internal') && needs.check-ci.outputs.should_run == 'true' && needs.mobile-store-publish-gate.outputs.publish == 'true'
+    # Allocation can dispatch a release of the main head, so a refused run
+    # never reaches it.
+    needs: [check-ci, release-admission, mobile-store-publish-gate]
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && (inputs.mode == 'release' || inputs.mode == 'release_ios_internal') && needs.check-ci.outputs.should_run == 'true' && needs.release-admission.result == 'success' && needs.mobile-store-publish-gate.outputs.publish == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:

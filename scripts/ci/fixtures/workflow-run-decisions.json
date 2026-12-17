@@ -95,6 +95,7 @@
   "mobile-deploy-stores.yaml": ["always"],
   "mobile-e2e-framework-report-only.yaml": ["path-filters"],
   "mobile-golden-refresh.yaml": ["always"],
+  "mobile-store-release-trigger.yaml": ["always"],
   "mobile-testflight-review-queue.yaml": ["always"],
   "mobile.yaml": ["path-filters"],
   "native-start-app.yaml": ["always"],

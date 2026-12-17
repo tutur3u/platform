@@ -119,6 +119,7 @@ test('every workflow_run consumer is gated by the canonical trust step', () => {
   assert.deepEqual(consumerFiles.sort(), [
     'discord-modal-deploy.yml',
     'main-follow-driver.yaml',
+    'mobile-store-release-trigger.yaml',
     'planner-held-app-alert.yaml',
     'release-please-transient-retry.yaml',
     'release-tip-keeper.yaml',

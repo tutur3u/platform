@@ -9,6 +9,13 @@ permissions:
   contents: read
   deployments: read
 
+# Overlapping invocations read the run listing one at a time, so two of them
+# never both see nothing in flight.
+concurrency:
+  group: mobile-testflight-review-queue
+  cancel-in-progress: false
+  queue: max
+
 jobs:
   check-ci:
     # External review retries exist only for opted-in external groups; without
@@ -31,6 +38,7 @@ jobs:
     needs: [check-ci]
     if: needs.check-ci.outputs.should_run == 'true' && vars.TESTFLIGHT_EXTERNAL_BETA_GROUPS != ''
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       # The store workflow runs from main, the same commit this schedule runs.
       - name: Dispatch review retry on main
@@ -42,4 +50,27 @@ jobs:
             echo "No external TestFlight groups are opted in; skipping dispatch."
             exit 0
           fi
+          # One retry at a time, and none beside a release: a release run
+          # submits its own build for review. One listing is one snapshot, so
+          # a run changing status while it is read is still counted. The
+          # store workflow serializes every run, so a run this check misses
+          # only queues behind the one in flight.
+          runs='repos/tutur3u/platform/actions/workflows/mobile-deploy-stores.yaml/runs?event=workflow_dispatch&branch=main&per_page=100'
+          in_flight="$(gh api "$runs" --jq '[.workflow_runs[] | select(.status != "completed" and .event == "workflow_dispatch" and (.display_title == "Mobile Store Deployment (retry_ios_review)" or .display_title == "Mobile Store Deployment (release)" or .display_title == "Mobile Store Deployment (release_ios_internal)"))] | length')"
+          if [ "$in_flight" != 0 ]; then
+            echo "A mobile store retry or release is in flight; skipping this retry."
+            exit 0
+          fi
+          newest_retry='[.workflow_runs[] | select(.event == "workflow_dispatch" and .display_title == "Mobile Store Deployment (retry_ios_review)") | .id] | max // 0'
+          before="$(gh api "$runs" --jq "$newest_retry")"
           gh api -X POST repos/tutur3u/platform/actions/workflows/mobile-deploy-stores.yaml/dispatches -f ref=main -f 'inputs[mode]=retry_ios_review'
+          # Hold this invocation's concurrency slot until the new retry is
+          # listed, so the next invocation sees it.
+          for _ in $(seq 1 24); do
+            if [ "$(gh api "$runs" --jq "$newest_retry")" -gt "$before" ]; then
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "The dispatched review retry is not listed yet." >&2
+          exit 1

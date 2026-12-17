@@ -468,6 +468,89 @@ existing iOS build without uploading a release. Both modes require enabled CI;
 publication additionally requires successful credential preflight. Other refs
 are excluded before credential jobs start. Vault OIDC validation requires a
 `workflow_dispatch` on `main`.
+
+`mobile-store-release-trigger.yaml` starts releases without an operator. When
+Security Checks, TypeScript Type Check, Oxc Check or Test finishes green on a
+`main` push, the trigger dispatches `mode=release` if all of these hold:
+
+- The commit is still the `main` tip.
+- No ordinary release run for the commit is open, and none was admitted and
+  then failed. A run that its own admission refused started nothing and does not
+  count. While a running release shows no outcome of its admission, the trigger
+  waits for that outcome.
+- The `apps/mobile` tree differs from the last fully uploaded tree, or a release
+  of another commit is open and may still replace that tree. In the second case
+  the new run queues behind the open one and decides when its turn comes.
+- The publisher's own admission (`requireAppReleaseCi`) accepts the commit.
+
+When the uploaded tree is unchanged or admission refuses, the trigger checks
+everything once more a minute later, because GitHub can list evidence late.
+
+The trigger reads these answers from GitHub each time and records nothing
+itself. A commit gets one ordinary store upload: the store workflow runs one at
+a time and checks the uploaded tree again, the version ledger gives a commit one
+ordinary build number, and each store job skips a build its store already has.
+Google Play discards an edit that fails before its commit, so when a person
+reruns that job, it sends the bundle again for the same build. Releases of
+different commits may queue behind each other, and each one that has something to
+upload waits for its own `mobile-store-beta` approval.
+
+Before approving a waiting store release, check that its SHA is still on `main`,
+has not been reverted, and is not older than the last upload. Reject the
+deployment if any of these fails.
+
+Each skip logs its reason. The trigger never cancels a run, never forces a
+publish and reads no store credential. It retries failed reads. An answer counts
+as unreadable when it lacks the expected data, lists fewer entries than its own
+total, shows unfinished jobs in a finished run, or shows success without any
+jobs or steps. All waiting and retrying
+shares one 15-minute limit. If GitHub still does not answer, the limit runs out,
+the dispatch fails, or the dispatched run is never listed or is cancelled, the
+run goes red and prints the command to start the release by hand. Check for a
+queued or running release first:
+
+```bash
+gh workflow run mobile-deploy-stores.yaml --repo tutur3u/platform --ref main -f mode=release
+```
+
+Nothing wakes the trigger between gate completions, so a commit whose last
+completion failed this way waits for that command or the next push. The same
+holds for a release run that was admitted and then failed or was rejected: it
+goes red, and no later gate completion restarts it. An internal-only
+release (`release_ios_internal`) keeps its own build number and does not count
+as the ordinary release of its commit.
+
+The Test workflow ignores pushes that only change `apps/mobile`, and admission
+needs a Test run. Such a commit is skipped as `not-admitted`, and its changes
+ship with the next `main` push that runs Test.
+
+Every store mode, review retries included, shares one serialized concurrency
+group, so a retry and a release never submit the same build together. A refused
+admission also stops version allocation, which can otherwise dispatch a release
+of the `main` head. The publish decision passes over review retries and reads up
+to 2,000 store runs for the last upload. An older upload counts as none, so the
+next release publishes and records a new baseline.
+Regression coverage:
+`scripts/mobile-deployment/store-release-trigger.test.mjs`,
+`scripts/mobile-deployment/store-release-trigger-reads.test.mjs`,
+`scripts/mobile-deployment/store-publish-gate-history.test.mjs` and
+`scripts/ci/mobile-store-release-trigger-workflow.test.js`.
+
+A manual dispatch can start before the push gates of its SHA finish. Admission
+still refuses it, and the refusal starts with `Release CI is still running at
+<sha>` and names the running gates. Dispatch again after they pass; the refused
+run wrote nothing. Regression coverage:
+`scripts/ci/workflow-release-admission-running.test.mjs`.
+
+TestFlight distribution adds each selected beta group the build lacks. App
+Store Connect attaches a processed build to an internal group that receives
+every build, and refuses a manual add that races it with `409` or `422`. The
+verifier then re-reads the build's groups for up to a minute and continues when
+the group is attached. Any other failure names the group kind (`Internal` or
+`External`). The verified summary lists group kinds, and an unknown configured
+group is reported by its variable entry number, so logs carry no group ids or
+names from the verifier. Regression coverage:
+`scripts/mobile-deployment/verify-store-group-assignment.test.mjs`.
 For an approved iOS-only internal beta, dispatch on `main` with
 `mode=release_ios_internal` and `expected_sha` set to the approved full
 `main` commit and `internal_group` to the approved exact group name.
@@ -709,7 +792,12 @@ GitHub issues. Regression coverage: `scripts/mobile-deployment/store-receipt.tes
 
 The TestFlight review queue skips all of its jobs, including the CI check, while
 `TESTFLIGHT_EXTERNAL_BETA_GROUPS` is empty. Its dispatch step checks the value
-again before calling the API.
+again before calling the API. It also skips while a review retry or a release
+run is not completed, read from one run listing, so at most one retry waits
+for the reviewer and no retry races a release's own review submission. Its
+invocations share one concurrency group, and each holds it after its dispatch
+until the new retry is listed (up to two minutes), so the next invocation sees
+it.
 
 ### Human-only release steps
 
