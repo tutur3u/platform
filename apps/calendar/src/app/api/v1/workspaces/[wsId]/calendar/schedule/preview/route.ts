@@ -50,7 +50,8 @@ export async function POST(
 
     const sbAdmin = await createAdminClient();
 
-    // Get authenticated user
+    // Under app-session admission auth.supabase is a service-role client:
+    // access is decided by the user.id checks below, not by RLS.
     const auth = await resolveSessionAuthContext(request, {
       allowAppSessionAuth: true,
     });

@@ -41,7 +41,11 @@ export async function GET(request: Request, { params }: Params) {
   if (!z.guid().safeParse(eventId).success) return invalid('Invalid event ID');
   try {
     const [{ settings, guests, links, native }, policy] = await Promise.all([
-      getEventInvitation(access.sbAdmin, { wsId: access.wsId, eventId }),
+      getEventInvitation(access.sbAdmin, {
+        wsId: access.wsId,
+        eventId,
+        viewerUserId: access.userId,
+      }),
       loadGuestEmailPolicy(access.sbAdmin, access.wsId, access.userId),
     ]);
     const viewer = { userId: access.userId, ...policy };

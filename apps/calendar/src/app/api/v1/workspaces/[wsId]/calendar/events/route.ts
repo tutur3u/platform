@@ -33,6 +33,7 @@ import {
 } from '@/lib/calendar/google-color-operations/route-handlers';
 import { refreshOwnedGoogleSourceColor } from '@/lib/calendar/google-source-color-refresh';
 import { getProviderSyncFields } from '@/lib/calendar/provider-sync-fields';
+import { accessibleTaskIds } from '@/lib/calendar/schedule-source-access';
 import { createProviderEvent } from '@/lib/calendar/provider-writes';
 import {
   type ResolvedCalendarSource,
@@ -211,6 +212,15 @@ export async function POST(request: Request, { params }: Params) {
   try {
     const body = await request.json();
     const event = CreateEventSchema.parse(body);
+    // The event row is written with the service role, so the linked task must
+    // be one the caller may read; an unknown id gets the same answer.
+    if (
+      event.task_id &&
+      !(
+        await accessibleTaskIds({ sbAdmin, userId, wsId }, [event.task_id])
+      ).has(event.task_id)
+    )
+      return NextResponse.json({ error: 'Task not found' }, { status: 404 });
     if (event.providerColor && !googleColorOperationModeEnabled())
       return unsupportedProviderSaga();
     if (event.providerColor && body.color !== undefined)

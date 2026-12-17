@@ -9,12 +9,14 @@ vi.mock('./context', async (load) => ({
   ensureInvitationSettings: vi.fn(async () => ({ meet_meeting_id: null })),
 }));
 
+import { fakeSupabase } from '@/lib/calendar/test-fixtures/fake-supabase';
 import type { CalendarEventRow } from './context';
 import { linkEventMeeting, loadEventLinks, meetingUrlFor } from './meet-link';
 
 const WS = '00000000-0000-4000-8000-0000000000aa';
 const EVENT = '00000000-0000-4000-8000-0000000000bb';
 const MEETING = '5e5217de-1f38-4a1e-9b6d-3c2f8a7e1d40';
+const VIEWER = '00000000-0000-4000-8000-0000000000cc';
 const STORED = {
   id: EVENT,
   ws_id: WS,
@@ -82,6 +84,7 @@ describe('one Meet link per meeting event', () => {
         scheduling_metadata: { type: 'tuturuuu_meeting', meeting_id: MEETING },
       } as CalendarEventRow,
       meetMeetingId: null,
+      viewerUserId: VIEWER,
     });
     expectRoomUrl(links.meeting?.url);
   });
@@ -94,6 +97,7 @@ describe('one Meet link per meeting event', () => {
         scheduling_metadata: { type: 'tuturuuu_meeting', meeting_id: 'x' },
       } as CalendarEventRow,
       meetMeetingId: null,
+      viewerUserId: VIEWER,
     });
     expect(links.meeting).toBeNull();
   });
@@ -117,5 +121,81 @@ describe('one Meet link per meeting event', () => {
     expectRoomUrl(settings.conference_url);
     expectRoomUrl(event.scheduling_metadata.meeting_url);
     expect(JSON.stringify(writes)).not.toMatch(LEGACY);
+  });
+});
+
+describe('task link shown with an event', () => {
+  const OTHER_WS = '00000000-0000-4000-8000-0000000000a2';
+  const FOREIGN_WS = '00000000-0000-4000-8000-0000000000a3';
+  const ALLOWED_TASK = '00000000-0000-4000-8000-0000000000c2';
+  const FOREIGN_TASK = '00000000-0000-4000-8000-0000000000c3';
+
+  function viewerDb() {
+    const workspace = (id: string) => ({
+      id,
+      personal: false,
+      creator_id: null,
+    });
+    return fakeSupabase({
+      workspaces: [WS, OTHER_WS, FOREIGN_WS].map(workspace),
+      workspace_members: [
+        { ws_id: WS, user_id: VIEWER },
+        { ws_id: OTHER_WS, user_id: VIEWER },
+      ],
+      tasks: [
+        { id: ALLOWED_TASK, name: 'Allowed', ws_id: OTHER_WS },
+        { id: FOREIGN_TASK, name: 'Foreign', ws_id: FOREIGN_WS },
+      ],
+      task_calendar_events: [{ event_id: EVENT, task_id: FOREIGN_TASK }],
+    });
+  }
+
+  it('hides a stored link to a task of a workspace the viewer is not in', async () => {
+    const links = await loadEventLinks(viewerDb().client as never, {
+      wsId: WS,
+      event: STORED,
+      meetMeetingId: null,
+      viewerUserId: VIEWER,
+    });
+    expect(links.task).toBeNull();
+  });
+
+  it('shows a task of another workspace the viewer is in', async () => {
+    const links = await loadEventLinks(viewerDb().client as never, {
+      wsId: WS,
+      event: { ...STORED, task_id: ALLOWED_TASK } as CalendarEventRow,
+      meetMeetingId: null,
+      viewerUserId: VIEWER,
+    });
+    expect(links.task).toEqual({ id: ALLOWED_TASK, name: 'Allowed' });
+  });
+
+  it('shows no task when the access lookup fails', async () => {
+    const db = viewerDb();
+    const client = {
+      ...db.client,
+      from: (table: string) =>
+        table === 'workspace_members'
+          ? {
+              select: () => ({
+                eq: () => ({
+                  eq: () => ({
+                    maybeSingle: async () => ({
+                      data: null,
+                      error: new Error('lookup failed'),
+                    }),
+                  }),
+                }),
+              }),
+            }
+          : db.client.from(table),
+    };
+    const links = await loadEventLinks(client as never, {
+      wsId: WS,
+      event: { ...STORED, task_id: ALLOWED_TASK } as CalendarEventRow,
+      meetMeetingId: null,
+      viewerUserId: VIEWER,
+    });
+    expect(links.task).toBeNull();
   });
 });

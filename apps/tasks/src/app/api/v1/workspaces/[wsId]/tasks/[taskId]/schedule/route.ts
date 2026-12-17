@@ -1,6 +1,7 @@
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import type { TaskWithScheduling } from '@tuturuuu/types';
 import { verifyWorkspaceMembershipType } from '@tuturuuu/utils/workspace-helper';
+import { canReadWorkspaceTasks } from '@tuturuuu/utils/workspace-task-read-access';
 import { type NextRequest, NextResponse } from 'next/server';
 import { validate } from 'uuid';
 import { withSessionAuth } from '@/lib/api-auth';
@@ -24,8 +25,40 @@ type TaskCalendarEventRow = {
     start_at: string;
     end_at: string;
     color: string;
+    ws_id: string;
   };
 };
+
+/**
+ * Link rows whose event the viewer may see. A link row carries no workspace
+ * and can point at an event of any workspace, so an event is shown only when
+ * it sits in the requested workspace, the task's own workspace, or another
+ * workspace whose tasks the viewer can read. A failed lookup hides the event.
+ */
+async function keepVisibleLinks(
+  sbAdmin: any,
+  userId: string,
+  verifiedWsIds: readonly string[],
+  links: TaskCalendarEventRow[]
+) {
+  const answers = new Map<string, Promise<boolean>>(
+    verifiedWsIds.map((id) => [id, Promise.resolve(true)])
+  );
+  const visible: TaskCalendarEventRow[] = [];
+  for (const link of links) {
+    const eventWsId = link.workspace_calendar_events?.ws_id;
+    if (!eventWsId) continue;
+    let answer = answers.get(eventWsId);
+    if (!answer) {
+      answer = canReadWorkspaceTasks(sbAdmin, userId, eventWsId).catch(
+        () => false
+      );
+      answers.set(eventWsId, answer);
+    }
+    if (await answer) visible.push(link);
+  }
+  return visible;
+}
 
 async function hasWorkspaceAccess(supabase: any, wsId: string, userId: string) {
   const member = await verifyWorkspaceMembershipType({
@@ -303,7 +336,8 @@ export const GET = withSessionAuth<ScheduleParams>(
             title,
             start_at,
             end_at,
-            color
+            color,
+            ws_id
           )
         `
           )
@@ -315,7 +349,12 @@ export const GET = withSessionAuth<ScheduleParams>(
           .eq('ws_id', wsId),
       ]);
 
-      const typedEvents = (taskEvents as TaskCalendarEventRow[] | null) ?? [];
+      const typedEvents = await keepVisibleLinks(
+        sbAdmin,
+        user.id,
+        [wsId, taskWorkspaceId],
+        (taskEvents as TaskCalendarEventRow[] | null) ?? []
+      );
 
       // Calculate real duration based on event times to ensure accuracy
       const eventsWithRealDuration = typedEvents.map((te) => {

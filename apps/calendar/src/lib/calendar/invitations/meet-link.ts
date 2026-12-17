@@ -1,6 +1,7 @@
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import type { Json } from '@tuturuuu/types';
 import { meetRoomUrl } from '@tuturuuu/utils/meet-room-code';
+import { canReadWorkspaceTasks } from '@tuturuuu/utils/workspace-task-read-access';
 import {
   assertNativeInvitationEvent,
   type CalendarEventRow,
@@ -157,10 +158,60 @@ export async function unlinkEventMeeting(
   }
 }
 
+/**
+ * The linked task when the viewer may read it, otherwise null.
+ *
+ * The link row is stored without a workspace check, so the task is shown only
+ * when the viewer can read the tasks of its own workspace, which may differ
+ * from the event's. A failed lookup shows no task.
+ */
+async function loadVisibleTask(
+  sbAdmin: TypedSupabaseClient,
+  event: CalendarEventRow,
+  viewerUserId: string
+) {
+  try {
+    let taskId = event.task_id;
+    if (!taskId) {
+      const { data, error } = await sbAdmin
+        .from('task_calendar_events')
+        .select('task_id')
+        .eq('event_id', event.id)
+        .limit(1)
+        .maybeSingle();
+      if (error) return null;
+      taskId = data?.task_id ?? null;
+    }
+    if (!taskId) return null;
+    const { data: row, error } = await sbAdmin
+      .from('tasks')
+      .select('id, name, task_lists!inner(workspace_boards!inner(ws_id))')
+      .eq('id', taskId)
+      .maybeSingle();
+    const data = row as unknown as {
+      id: string;
+      name: string;
+      task_lists?: { workspace_boards?: { ws_id?: string | null } | null };
+    } | null;
+    const taskWsId = data?.task_lists?.workspace_boards?.ws_id;
+    if (error || !data || !taskWsId) return null;
+    return (await canReadWorkspaceTasks(sbAdmin, viewerUserId, taskWsId))
+      ? { id: data.id, name: data.name }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Task, meeting and conferencing links shown with an event. */
 export async function loadEventLinks(
   sbAdmin: TypedSupabaseClient,
-  input: { wsId: string; event: CalendarEventRow; meetMeetingId: string | null }
+  input: {
+    wsId: string;
+    event: CalendarEventRow;
+    meetMeetingId: string | null;
+    viewerUserId: string;
+  }
 ) {
   const metadata = schedulingMetadata(input.event);
   const meetingId =
@@ -170,25 +221,7 @@ export async function loadEventLinks(
       ? metadata.meeting_id
       : null);
 
-  let taskId = input.event.task_id;
-  if (!taskId) {
-    const { data } = await sbAdmin
-      .from('task_calendar_events')
-      .select('task_id')
-      .eq('event_id', input.event.id)
-      .limit(1)
-      .maybeSingle();
-    taskId = data?.task_id ?? null;
-  }
-  let task: { id: string; name: string } | null = null;
-  if (taskId) {
-    const { data } = await sbAdmin
-      .from('tasks')
-      .select('id, name')
-      .eq('id', taskId)
-      .maybeSingle();
-    task = data ? { id: data.id, name: data.name } : null;
-  }
+  const task = await loadVisibleTask(sbAdmin, input.event, input.viewerUserId);
 
   // Metadata is free-form JSON, so a malformed meeting id shows no link.
   let url: string | null = null;

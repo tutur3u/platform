@@ -114,7 +114,7 @@ async function loadNativeEvent(
 
 export async function getEventInvitation(
   sbAdmin: TypedSupabaseClient,
-  input: { wsId: string; eventId: string }
+  input: { wsId: string; eventId: string; viewerUserId: string }
 ) {
   const event = await loadInvitationEvent(sbAdmin, input.wsId, input.eventId);
   const [{ data: settings, error }, guests] = await Promise.all([
@@ -131,6 +131,7 @@ export async function getEventInvitation(
     wsId: input.wsId,
     event,
     meetMeetingId: settings?.meet_meeting_id ?? null,
+    viewerUserId: input.viewerUserId,
   });
   return {
     settings,
