@@ -19,6 +19,16 @@ export const meetDecemberMilestone: Milestone = {
       titleVi:
         'Một thanh điều khiển ở cuối màn hình, trạng thái Mira rõ ràng hơn',
       prs: [],
+      commits: [
+        'ffbc815b1e4b13ceed902f6b347e04afde245591',
+        'ddb1ae3b9c3ca63d212ba58cd8be4cb6e30ffff3',
+        'c6748355211a9cdef7985b4243f9e69244ae9fc3',
+        'ca81d9bb2a3878e54884b74adbbc3d0b73ab9341',
+        '49bc37503eb3cc392494dcebf373a9d447597ca9',
+        'aa5cd1c10b359131536125365a5f15e37151768c',
+        'd5865085422f64ff20bab53d76753efa0e6726e1',
+        '3bb99c6c246fb901a37f5fff11a327db979f43b6',
+      ],
       app: 'meet',
       fallback: 'in_progress',
     },

@@ -200,12 +200,13 @@ export const workspaceTrack: Track = {
             'd58b290afd85abaeb6c8c30c23ea55be968f218f',
             'cee2fcb2e798d2634c004c7e6306a29fb329e382',
             '86aa33123e319cca5ade49d4479bf423fa9837f6',
+            'bbddc619e3f21dc8d71ab8dcadba9a9dd6e334e9',
+            'df89ffd55c856137a7cac68724a584ff42115f58',
           ],
           // The gateway serves /terms, /privacy and /legal/* from Marketing
           // to signed-out visitors, and from Web to signed-in ones.
           app: 'marketing',
           alsoIn: ['web'],
-          partial: true,
           fallback: 'in_progress',
         },
       ],

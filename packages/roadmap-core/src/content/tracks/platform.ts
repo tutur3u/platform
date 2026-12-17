@@ -38,6 +38,11 @@ export const platformTrack: Track = {
           title: 'A release timeline with pages for older releases',
           titleVi: 'Dòng thời gian phát hành, phân trang cho các bản cũ',
           prs: [],
+          commits: [
+            '74279e08d983bf3d003fd6644cfb749a5aa34424',
+            '4fd1c1203bb2118eb95de28457c7489279b21e51',
+            '03870203221fc268ef683973d8293ed21e0ea1d6',
+          ],
           app: 'admin',
           fallback: 'in_progress',
           access: 'selected',
