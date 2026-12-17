@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/ui/ui.dart';
 import 'package:mobile/features/mail/data/mail_repository.dart';
+import 'package:mobile/features/mail/view/mail_action_bar.dart';
 import 'package:mobile/features/mail/view/mail_reader.dart';
 import 'package:mocktail/mocktail.dart';
 
@@ -114,24 +115,24 @@ void main() {
         thread: false,
       ),
     ).called(1);
-    // The standalone More menu shares the read-state fence with the dock.
-    await tester.tap(find.byTooltip('Show menu'));
+    // The floating bar shares the read-state fence with the dock.
+    MailBarButton read() => tester.widget<MailBarButton>(
+      find.byKey(const ValueKey('mail-reader-read')),
+    );
+    expect(read().label, 'Mark as read');
+    expect(read().onPressed, isNull);
+    await tester.tap(find.byTooltip('More options'));
     await tester.pumpAndSettle();
     final sheet = tester.widget<AppActionSheet<String>>(
       find.byType(AppActionSheet<String>),
     );
     expect(sheet.title, 'Read state');
-    final read = sheet.actions.singleWhere(
-      (action) => action.value == 'mark-read',
-    );
-    expect(read.label, 'Mark as read');
-    expect(read.enabled, isFalse);
     final labels = [for (final action in sheet.actions) action.label];
     expect(labels, isNot(contains('Move to Inbox now')));
     expect(labels, isNot(contains('Move to inbox')));
     expect(labels, isNot(contains('Reply')));
-    // Delete is the sheet's last entry.
-    expect(labels.last, 'Delete');
+    expect(labels, isNot(contains('Mark as read')));
+    expect(labels, isNot(contains('Delete')));
     await tester.tap(find.byTooltip('Close'));
     await tester.pumpAndSettle();
     verifyNever(
@@ -145,16 +146,8 @@ void main() {
     );
     pending.complete();
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Show menu'));
-    await tester.pumpAndSettle();
-    final settled = tester.widget<AppActionSheet<String>>(
-      find.byType(AppActionSheet<String>),
-    );
-    final unread = settled.actions.singleWhere(
-      (action) => action.value == 'mark-read',
-    );
-    expect(unread.label, 'Mark unread');
-    expect(unread.enabled, isTrue);
+    expect(read().label, 'Mark unread');
+    expect(read().onPressed, isNotNull);
   });
   for (final oldCompletesFirst in [true, false]) {
     testWidgets(

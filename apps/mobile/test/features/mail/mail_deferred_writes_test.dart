@@ -66,8 +66,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('First'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Remove star'));
-    await tester.pumpAndSettle();
+    await f.runFromMore(tester, actions, 'star');
 
     await f.deleteFromReader(tester, actions);
     await tester.tap(find.text('Undo'));
@@ -423,6 +422,49 @@ void main() {
     verifyNever(f.trashFirst);
     expect(tester.takeException(), isNull);
   });
+
+  for (final (folder, action, command) in [
+    ('Archive', 'trash', 'Delete'),
+    ('Starred', 'trash', 'Delete'),
+    ('Starred', 'archive', 'Archive'),
+  ]) {
+    testWidgets('$command in the $folder reader waits for its Undo too', (
+      tester,
+    ) async {
+      // A short landscape window keeps the split pane and the folder picker.
+      tester.view.physicalSize = const Size(800, 580);
+      f.starred.add('First');
+      await f.mount(tester);
+      await tester.tap(find.byTooltip('Inbox').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(folder).last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('First'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(MailReader),
+          matching: find.byTooltip(command),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(find.text('First'), findsWidgets);
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pumpAndSettle();
+      verifyNever(
+        () => f.repository.changeState(
+          'ws',
+          'box',
+          'First',
+          action,
+          thread: true,
+        ),
+      );
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   for (final meanwhile in ['nothing', 'another opened', 'folder changed']) {
     testWidgets('reopening a conversation waits for its held Archive to land '

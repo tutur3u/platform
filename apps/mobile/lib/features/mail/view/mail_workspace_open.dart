@@ -301,6 +301,7 @@ extension _MailWorkspaceOpen on _MailWorkspaceState {
       onClose: pane ? _closeSelection : null,
       onActionClose: (action) => _continueReading(selection, action),
       adaptiveActions: true,
+      covered: pane && _childRouteOpen,
       pushRoute: pane ? _pushChild : null,
       // Bodies shown from memory or the encrypted snapshot are revalidated
       // once on open; the reader also revalidates a snapshot it hydrates.
@@ -349,79 +350,78 @@ extension _MailWorkspaceOpen on _MailWorkspaceState {
         });
         _saveView();
       },
-      onDeferCloseAction: selection.folder == 'inbox'
-          ? (
-              action,
-              id, {
-              required starred,
-              required unread,
-              required lastMessageAt,
-            }) {
-              if (!mounted || box != _mailboxId) return false;
-              // Undo returns the row the visible list shows at this point,
-              // with the reader's star and read state. The list can differ
-              // from the one the conversation was opened in, and the row is
-              // absent when the open or a change in the reader took it out
-              // of the visible filter.
-              final index = _items.indexWhere((row) => row['id'] == id);
-              var shown = [if (index >= 0) _items[index]];
-              // The reader's own load is what the user saw; a reader opened
-              // from a notification has no list row to fall back on.
-              final heldActivity =
-                  lastMessageAt ??
-                  (shown.firstOrNull ?? selection.item)['lastMessageAt'];
-              for (final state in [
-                if (starred) 'star' else 'unstar',
-                if (unread) 'mark_unread' else 'mark_read',
-              ]) {
-                shown = optimisticMailItems(
-                  shown,
-                  {id},
-                  action: state,
-                  folder: _folder,
-                  query: _query,
-                );
-              }
-              _pendingReaderIds.remove(id);
-              _pendingDeferredIds[id] = (mailbox: box, action: action);
-              ++_generation;
-              _updateState(() {
-                _loading = false;
-                _items = optimisticMailItems(
-                  _items,
-                  {id},
-                  action: action,
-                  folder: _folder,
-                  query: _query,
-                );
-              });
-              _saveView();
-              _presentOrQueueFeedback(
-                _PendingMailFeedback(
-                  message: action == 'archive'
-                      ? context.l10n.mailFeedbackArchived
-                      : context.l10n.mailFeedbackTrashed,
-                  box: box,
-                  folder: _folder,
-                  listKey: _visibleListKey,
-                  id: id,
-                  threads: selection.thread,
-                  inverse: 'restore',
-                  deferredItem: shown.firstOrNull,
-                  deferredIndex: index >= 0 ? index : 0,
-                  heldActivity: heldActivity,
-                  commit: () => _repository.changeState(
-                    widget.workspaceId,
-                    box,
-                    id,
-                    action,
-                    thread: selection.thread,
-                  ),
-                ),
+      onDeferCloseAction:
+          (
+            action,
+            id, {
+            required starred,
+            required unread,
+            required lastMessageAt,
+          }) {
+            if (!mounted || box != _mailboxId) return false;
+            // Undo returns the row the visible list shows at this point,
+            // with the reader's star and read state. The list can differ
+            // from the one the conversation was opened in, and the row is
+            // absent when the open or a change in the reader took it out
+            // of the visible filter.
+            final index = _items.indexWhere((row) => row['id'] == id);
+            var shown = [if (index >= 0) _items[index]];
+            // The reader's own load is what the user saw; a reader opened
+            // from a notification has no list row to fall back on.
+            final heldActivity =
+                lastMessageAt ??
+                (shown.firstOrNull ?? selection.item)['lastMessageAt'];
+            for (final state in [
+              if (starred) 'star' else 'unstar',
+              if (unread) 'mark_unread' else 'mark_read',
+            ]) {
+              shown = optimisticMailItems(
+                shown,
+                {id},
+                action: state,
+                folder: _folder,
+                query: _query,
               );
-              return true;
             }
-          : null,
+            _pendingReaderIds.remove(id);
+            _pendingDeferredIds[id] = (mailbox: box, action: action);
+            ++_generation;
+            _updateState(() {
+              _loading = false;
+              _items = optimisticMailItems(
+                _items,
+                {id},
+                action: action,
+                folder: _folder,
+                query: _query,
+              );
+            });
+            _saveView();
+            _presentOrQueueFeedback(
+              _PendingMailFeedback(
+                message: action == 'archive'
+                    ? context.l10n.mailFeedbackArchived
+                    : context.l10n.mailFeedbackTrashed,
+                box: box,
+                folder: _folder,
+                listKey: _visibleListKey,
+                id: id,
+                threads: selection.thread,
+                inverse: 'restore',
+                deferredItem: shown.firstOrNull,
+                deferredIndex: index >= 0 ? index : 0,
+                heldActivity: heldActivity,
+                commit: () => _repository.changeState(
+                  widget.workspaceId,
+                  box,
+                  id,
+                  action,
+                  thread: selection.thread,
+                ),
+              ),
+            );
+            return true;
+          },
       onActionSettled: ({required action, required id, required success}) {
         _pendingReaderIds.remove(id);
         if (!mounted || box != _mailboxId) return;

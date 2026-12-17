@@ -8871,6 +8871,7 @@
   "mailNoAttachments": "No attachments",
   "mailMember": "Member",
   "mailReceived": "Received",
+  "mailReplyToMessage": "Reply to this message",
   "mailReplyTo": "Reply-to",
   "mailMessageId": "Message ID",
   "mailInReplyTo": "In-reply-to",

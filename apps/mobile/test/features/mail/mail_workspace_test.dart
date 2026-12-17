@@ -346,10 +346,10 @@ void main() {
     await tester.tap(find.text('First'));
     await tester.pumpAndSettle();
     expect(find.byType(MailReader), findsOneWidget);
-    // The reader's one action bar replaces the inbox dock; no circle.
+    // The reader's one action bar replaces the inbox dock, Archive filled.
     final group = actions.state.actionGroupForLocation(Routes.mail)!;
     expect(group.actions, isNotEmpty);
-    expect(group.primary, isNull);
+    expect(group.primary?.id, 'archive');
     expect(
       actions.state.resolveForLocation(Routes.mail).map((action) => action.id),
       isNot(contains('mail-search')),

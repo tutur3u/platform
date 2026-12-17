@@ -1,114 +1,166 @@
 import 'package:mobile/features/mail/view/mail_primary_action_preference.dart';
 
-/// Reply entries on the reader's action bar.
-enum MailDockReply { reply, replyAll, forward }
+/// Everything the reader can do with the open conversation. State decides
+/// which half of a pair is offered: a starred message offers [unstar].
+enum MailReaderCommand {
+  reply('reply'),
+  replyAll('reply-all'),
+  forward('forward'),
+  archive('archive'),
+  restore('archive'),
+  trash('trash'),
+  markRead('read'),
+  markUnread('read'),
+  star('star'),
+  unstar('star'),
+  snooze('snooze'),
+  unsnooze('snooze'),
+  mute('mute'),
+  unmute('mute'),
+  labels('labels'),
+  move('move'),
+  appearance('appearance'),
+  images('images'),
+  share('share');
 
-/// The one-tap command beside the title: the user's default email action.
-enum MailQuickAction { archive, restore, trash, markRead, markUnread }
+  const MailReaderCommand(this.id);
 
-/// Entries of the More sheet (and of a read-only mailbox's bar).
-enum MailDockMore {
-  markRead,
-  markUnread,
-  snooze,
-  unsnooze,
-  mute,
-  unmute,
-  labels,
-  archive,
-  restore,
-  move,
-  appearance,
-  images,
-  share,
-  trash,
+  /// Stable across a pair's states, so a control keeps its place and identity
+  /// when the state flips.
+  final String id;
 }
 
-/// Reader actions for the reply bar, quick action and More sheet.
-/// Read-only mailboxes promote their most common commands into the dock.
+/// Where each command of the open conversation lives.
 ///
-/// A command appears in exactly one place.
+/// The reader has one action area, a floating bar at the bottom: the shell's
+/// dock on phones, Mail's own bar elsewhere. [primary] is its filled button,
+/// [bar] its plain buttons and [more] the sections of its More sheet. A
+/// command appears in exactly one of them.
 class MailReaderDockPlan {
   const MailReaderDockPlan({
-    required this.replies,
+    required this.primary,
     required this.bar,
-    required this.quick,
     required this.more,
   });
 
+  /// [slots] is the number of plain buttons the bar has room for. Commands
+  /// take them by how often they are used and the rest move to More.
   factory MailReaderDockPlan.build({
     required bool canSend,
-    required MailPrimaryAction primary,
+    required MailPrimaryAction preference,
     required bool quarantined,
     required bool inTrash,
     required bool canRestore,
     required bool unread,
+    bool starred = false,
     bool snoozed = false,
     bool thread = false,
     bool muted = false,
+    int slots = phoneSlots,
   }) {
-    MailQuickAction? archiveOrRestore() => quarantined
+    final archive = quarantined
         ? null
         : canRestore
-        ? MailQuickAction.restore
-        : MailQuickAction.archive;
-    final quick = switch (primary) {
-      MailPrimaryAction.trash when !quarantined && !inTrash =>
-        MailQuickAction.trash,
-      MailPrimaryAction.markUnread =>
-        unread ? MailQuickAction.markRead : MailQuickAction.markUnread,
-      // Delete is unavailable here (Trash, quarantine): fall back.
-      MailPrimaryAction.archive ||
-      MailPrimaryAction.trash => archiveOrRestore(),
+        ? MailReaderCommand.restore
+        : MailReaderCommand.archive;
+    final trash = quarantined || inTrash ? null : MailReaderCommand.trash;
+    final read = unread
+        ? MailReaderCommand.markRead
+        : MailReaderCommand.markUnread;
+    final star = starred ? MailReaderCommand.unstar : MailReaderCommand.star;
+    final primary = switch (preference) {
+      MailPrimaryAction.markUnread => read,
+      // Delete is unavailable in Trash and quarantine, where Archive or
+      // Restore takes its place.
+      MailPrimaryAction.trash => trash ?? archive,
+      MailPrimaryAction.archive => archive,
     };
-    final quickRead =
-        quick == MailQuickAction.markRead ||
-        quick == MailQuickAction.markUnread;
-    final quickArchive =
-        quick == MailQuickAction.archive || quick == MailQuickAction.restore;
-    final message = [
-      if (!quickRead)
-        if (unread) MailDockMore.markRead else MailDockMore.markUnread,
-      if (snoozed) MailDockMore.unsnooze else MailDockMore.snooze,
-      if (thread)
-        if (muted) MailDockMore.unmute else MailDockMore.mute,
-      MailDockMore.labels,
-      if (!quarantined && !quickArchive)
-        if (canRestore) MailDockMore.restore else MailDockMore.archive,
-      if (!quarantined) MailDockMore.move,
+
+    final ranked = [
+      if (canSend) MailReaderCommand.reply,
+      if (archive != null && archive != primary) archive,
+      if (trash != null && trash != primary) trash,
+      if (canSend) ...const [
+        MailReaderCommand.replyAll,
+        MailReaderCommand.forward,
+      ],
+      if (read != primary) read,
+      star,
+      MailReaderCommand.labels,
     ];
-    // A mailbox that cannot send has no replies, so its most common
-    // commands take the bar instead of hiding behind More.
-    final bar = canSend ? const <MailDockMore>[] : message.take(2).toList();
+    final onBar = ranked.take(slots).toSet();
+
+    List<MailReaderCommand> rest(List<MailReaderCommand?> commands) => [
+      for (final command in commands)
+        if (command != null && command != primary && !onBar.contains(command))
+          command,
+    ];
     return MailReaderDockPlan(
-      replies: canSend
-          ? const [
-              MailDockReply.reply,
-              MailDockReply.replyAll,
-              MailDockReply.forward,
-            ]
-          : const [],
-      bar: bar,
-      quick: quick,
+      primary: primary,
+      bar: [
+        for (final command in _barOrder)
+          if (onBar.contains(command)) command,
+      ],
       more: [
-        message.skip(bar.length).toList(),
-        const [
-          MailDockMore.appearance,
-          MailDockMore.images,
-          MailDockMore.share,
-        ],
-        if (!quarantined && !inTrash && quick != MailQuickAction.trash)
-          const [MailDockMore.trash],
+        for (final section in [
+          rest([
+            if (canSend) ...const [
+              MailReaderCommand.reply,
+              MailReaderCommand.replyAll,
+              MailReaderCommand.forward,
+            ],
+          ]),
+          rest([
+            star,
+            read,
+            if (snoozed)
+              MailReaderCommand.unsnooze
+            else
+              MailReaderCommand.snooze,
+            if (thread)
+              if (muted) MailReaderCommand.unmute else MailReaderCommand.mute,
+            MailReaderCommand.labels,
+            archive,
+            if (!quarantined) MailReaderCommand.move,
+          ]),
+          rest(const [
+            MailReaderCommand.appearance,
+            MailReaderCommand.images,
+            MailReaderCommand.share,
+          ]),
+          rest([trash]),
+        ])
+          if (section.isNotEmpty) section,
       ],
     );
   }
 
-  final List<MailDockReply> replies;
+  /// The phone dock: two commands between Back and the filled button, with
+  /// More as the third slot.
+  static const int phoneSlots = 2;
 
-  /// More entries promoted onto the bar when there are no replies.
-  final List<MailDockMore> bar;
-  final MailQuickAction? quick;
+  /// Slots from which every ranked command is on the bar.
+  static const int maxSlots = 7;
 
-  /// More sheet sections in order: message, view, then Delete.
-  final List<List<MailDockMore>> more;
+  static const List<MailReaderCommand> _barOrder = [
+    MailReaderCommand.reply,
+    MailReaderCommand.replyAll,
+    MailReaderCommand.forward,
+    MailReaderCommand.markRead,
+    MailReaderCommand.markUnread,
+    MailReaderCommand.star,
+    MailReaderCommand.unstar,
+    MailReaderCommand.labels,
+    MailReaderCommand.archive,
+    MailReaderCommand.restore,
+    MailReaderCommand.trash,
+  ];
+
+  /// The filled button: the user's default email action, Archive unless they
+  /// chose another. Null when the message allows none.
+  final MailReaderCommand? primary;
+  final List<MailReaderCommand> bar;
+
+  /// More sheet sections: replies, the message's state, its display, Delete.
+  final List<List<MailReaderCommand>> more;
 }

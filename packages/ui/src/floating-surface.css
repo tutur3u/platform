@@ -114,6 +114,15 @@
   pointer-events: auto;
 }
 
+/*
+  A page with its own bar along the bottom edge marks it with
+  data-toasts-above, and toasts stack above the bar instead of over it.
+*/
+:root:has([data-toasts-above])
+  [data-sonner-toaster][data-sonner-theme][data-y-position="bottom"] {
+  bottom: calc(max(1rem, env(safe-area-inset-bottom)) + 4.25rem);
+}
+
 :root
   [data-sonner-toaster][data-sonner-theme]
   [data-sonner-toast][data-styled="true"] {

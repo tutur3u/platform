@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:mobile/core/layout/page_insets.dart';
+import 'package:mobile/core/theme/appearance/appearance_scope.dart';
 import 'package:mobile/core/ui/tokens/app_tokens.dart';
 import 'package:mobile/features/shell/view/shell_chrome_style.dart';
 
@@ -50,26 +51,65 @@ class ShellDockSurface extends StatelessWidget {
 /// Fades content into the page behind the dock: transparent at the top,
 /// 55% of [color] from [ShellDockMetrics.dockFadeHeight] down.
 class ShellDockFade extends StatelessWidget {
-  const ShellDockFade({required this.color, super.key});
-  final Color color;
+  const ShellDockFade({required Color this.color, super.key});
+
+  /// For text that scrolls behind a bar of commands: a taller fade that ends
+  /// in the solid page, so no text shows between or below the buttons. Taps
+  /// where the text is mostly hidden go nowhere, so a near miss never opens a
+  /// link the reader cannot see; drags still scroll the page.
+  const ShellDockFade.clearText({super.key}) : color = null;
+
+  /// Null in [ShellDockFade.clearText], which takes the page's own colour.
+  final Color? color;
+
+  /// How far a [ShellDockFade.clearText] reaches above the bar.
+  static const double textFadeHeight = 24;
+
+  /// What the shell paints behind a routed page. Over an ambient background,
+  /// which no single colour matches, the shell's page colour stands in.
+  static Color _pageColor(BuildContext context) =>
+      AppearanceScope.hasAmbientBackground(context)
+      ? ShellChromeStyle.of(context).page
+      : AppTokens.of(context).colorScheme.background;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       final height = constraints.maxHeight;
-      final stop = height <= 0
-          ? 0.0
-          : (ShellDockMetrics.dockFadeHeight / height).clamp(0.0, 1.0);
-      final veil = color.withValues(alpha: 0.55);
-      return DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [color.withValues(alpha: 0), veil, veil],
-            stops: [0, stop, 1],
+      final fade = color == null
+          ? textFadeHeight
+          : ShellDockMetrics.dockFadeHeight;
+      final stop = height <= 0 ? 0.0 : (fade / height).clamp(0.0, 1.0);
+      final page = color ?? _pageColor(context);
+      final veil = page.withValues(alpha: color == null ? 1 : 0.55);
+      final gradient = IgnorePointer(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [page.withValues(alpha: 0), veil, veil],
+              stops: [0, stop, 1],
+            ),
           ),
         ),
+      );
+      if (color != null) return gradient;
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          gradient,
+          Padding(
+            padding: const EdgeInsets.only(top: textFadeHeight / 2),
+            child: GestureDetector(
+              // Translucent, so the page below still competes for a drag.
+              behavior: HitTestBehavior.translucent,
+              excludeFromSemantics: true,
+              onTap: () {},
+              onLongPress: () {},
+            ),
+          ),
+        ],
       );
     },
   );

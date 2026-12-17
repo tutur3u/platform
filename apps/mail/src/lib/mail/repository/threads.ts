@@ -407,9 +407,13 @@ export async function updateMailThreadState({
   const thread = await loadThread(access.admin, mailboxId, threadId);
   if (!thread) return null;
 
-  const messages = await loadThreadActionRows(access, ctx, mailboxId, [
-    threadId,
-  ]);
+  const messages = await loadThreadActionRows(
+    access,
+    ctx,
+    mailboxId,
+    [threadId],
+    payload.heldForMs
+  );
 
   if (isThreadPreferenceAction(payload.action)) {
     if (!messages.length) return null;

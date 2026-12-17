@@ -4,150 +4,174 @@ import 'package:mobile/features/mail/view/mail_reader_dock_plan.dart';
 
 MailReaderDockPlan _plan({
   bool canSend = true,
-  MailPrimaryAction primary = MailPrimaryAction.archive,
+  MailPrimaryAction preference = MailPrimaryAction.archive,
   bool quarantined = false,
   bool inTrash = false,
   bool canRestore = false,
   bool unread = false,
+  bool starred = false,
   bool snoozed = false,
   bool thread = false,
   bool muted = false,
+  int slots = MailReaderDockPlan.phoneSlots,
 }) => MailReaderDockPlan.build(
   canSend: canSend,
-  primary: primary,
+  preference: preference,
   quarantined: quarantined,
   inTrash: inTrash,
   canRestore: canRestore,
   unread: unread,
+  starred: starred,
   snoozed: snoozed,
   thread: thread,
   muted: muted,
+  slots: slots,
 );
 
-List<MailDockMore> _all(MailReaderDockPlan plan) => [
+List<MailReaderCommand> _all(MailReaderDockPlan plan) => [
+  ?plan.primary,
   ...plan.bar,
   ...plan.more.expand((section) => section),
 ];
 
 void main() {
-  test('the default plan: replies on the bar, Archive on the navbar and '
-      'Delete alone at the end of More', () {
-    final plan = _plan();
-    expect(plan.replies, [
-      MailDockReply.reply,
-      MailDockReply.replyAll,
-      MailDockReply.forward,
-    ]);
-    expect(plan.bar, isEmpty);
-    expect(plan.quick, MailQuickAction.archive);
+  test('a phone shows Archive filled, then Reply, Delete and More', () {
+    final plan = _plan(thread: true);
+    expect(plan.primary, MailReaderCommand.archive);
+    expect(plan.bar, [MailReaderCommand.reply, MailReaderCommand.trash]);
     expect(plan.more, [
+      [MailReaderCommand.replyAll, MailReaderCommand.forward],
       [
-        MailDockMore.markUnread,
-        MailDockMore.snooze,
-        MailDockMore.labels,
-        MailDockMore.move,
+        MailReaderCommand.star,
+        MailReaderCommand.markUnread,
+        MailReaderCommand.snooze,
+        MailReaderCommand.mute,
+        MailReaderCommand.labels,
+        MailReaderCommand.move,
       ],
-      [MailDockMore.appearance, MailDockMore.images, MailDockMore.share],
-      [MailDockMore.trash],
+      [
+        MailReaderCommand.appearance,
+        MailReaderCommand.images,
+        MailReaderCommand.share,
+      ],
     ]);
   });
 
-  test('every command appears in exactly one place', () {
-    for (final primary in MailPrimaryAction.values) {
-      for (final canRestore in [false, true]) {
-        final plan = _plan(primary: primary, canRestore: canRestore);
-        final entries = _all(plan);
-        expect(entries.toSet().length, entries.length);
-        if (plan.quick == MailQuickAction.archive ||
-            plan.quick == MailQuickAction.restore) {
-          expect(entries, isNot(contains(MailDockMore.archive)));
-          expect(entries, isNot(contains(MailDockMore.restore)));
-        }
-        if (plan.quick == MailQuickAction.trash) {
-          expect(entries, isNot(contains(MailDockMore.trash)));
+  test('a roomy bar holds every frequent command', () {
+    final plan = _plan(slots: MailReaderDockPlan.maxSlots);
+    expect(plan.primary, MailReaderCommand.archive);
+    expect(plan.bar, [
+      MailReaderCommand.reply,
+      MailReaderCommand.replyAll,
+      MailReaderCommand.forward,
+      MailReaderCommand.markUnread,
+      MailReaderCommand.star,
+      MailReaderCommand.labels,
+      MailReaderCommand.trash,
+    ]);
+    expect(plan.more.first, [MailReaderCommand.snooze, MailReaderCommand.move]);
+  });
+
+  test('every command has exactly one home in every state and width', () {
+    const bools = [false, true];
+    for (final preference in MailPrimaryAction.values) {
+      for (var slots = 0; slots <= MailReaderDockPlan.maxSlots + 1; slots++) {
+        for (final canSend in bools) {
+          for (final canRestore in bools) {
+            for (final unread in bools) {
+              final plan = _plan(
+                preference: preference,
+                slots: slots,
+                canSend: canSend,
+                canRestore: canRestore,
+                unread: unread,
+                thread: true,
+              );
+              final ids = [for (final command in _all(plan)) command.id];
+              expect(ids.toSet(), hasLength(ids.length), reason: '$ids');
+              expect(
+                ids,
+                containsAll([
+                  if (canSend) ...['reply', 'reply-all', 'forward'],
+                  'archive',
+                  'trash',
+                  'read',
+                  'star',
+                  'labels',
+                  'snooze',
+                  'mute',
+                  'move',
+                  'appearance',
+                  'images',
+                  'share',
+                ]),
+              );
+            }
+          }
         }
       }
     }
   });
 
-  test('Archive is the default navbar action while Reply stays on the bar', () {
-    expect(MailPrimaryAction.values, const [
-      MailPrimaryAction.archive,
-      MailPrimaryAction.trash,
-      MailPrimaryAction.markUnread,
-    ]);
-    final plan = _plan();
-    expect(plan.quick, MailQuickAction.archive);
-    expect(plan.replies.first, MailDockReply.reply);
-  });
-
-  test('a default of Delete puts Delete on the navbar and Archive in More', () {
-    final plan = _plan(primary: MailPrimaryAction.trash);
-    expect(plan.quick, MailQuickAction.trash);
-    expect(plan.more.first, contains(MailDockMore.archive));
-    expect(plan.more.length, 2);
+  test('a default of Delete fills Delete and keeps Archive on the bar', () {
+    final plan = _plan(preference: MailPrimaryAction.trash);
+    expect(plan.primary, MailReaderCommand.trash);
+    expect(plan.bar, [MailReaderCommand.reply, MailReaderCommand.archive]);
   });
 
   test('a default of Mark unread follows the read state', () {
     expect(
-      _plan(primary: MailPrimaryAction.markUnread).quick,
-      MailQuickAction.markUnread,
+      _plan(preference: MailPrimaryAction.markUnread).primary,
+      MailReaderCommand.markUnread,
     );
     expect(
-      _plan(primary: MailPrimaryAction.markUnread, unread: true).quick,
-      MailQuickAction.markRead,
-    );
-    expect(
-      _all(_plan(primary: MailPrimaryAction.markUnread)),
-      isNot(contains(MailDockMore.markUnread)),
+      _plan(preference: MailPrimaryAction.markUnread, unread: true).primary,
+      MailReaderCommand.markRead,
     );
   });
 
-  test('archived and trashed mail restores from the navbar', () {
-    expect(_plan(canRestore: true).quick, MailQuickAction.restore);
+  test('archived and trashed mail restores from the filled button', () {
+    expect(_plan(canRestore: true).primary, MailReaderCommand.restore);
     final trash = _plan(canRestore: true, inTrash: true);
-    expect(trash.quick, MailQuickAction.restore);
-    expect(_all(trash), isNot(contains(MailDockMore.trash)));
+    expect(trash.primary, MailReaderCommand.restore);
+    expect(_all(trash), isNot(contains(MailReaderCommand.trash)));
     expect(
       _plan(
-        primary: MailPrimaryAction.trash,
+        preference: MailPrimaryAction.trash,
         inTrash: true,
         canRestore: true,
-      ).quick,
-      MailQuickAction.restore,
+      ).primary,
+      MailReaderCommand.restore,
     );
   });
 
   test('quarantined mail offers no Archive, Move or Delete', () {
     final plan = _plan(quarantined: true);
-    expect(plan.quick, isNull);
-    expect(
-      _all(plan),
-      isNot(
-        anyOf(
-          contains(MailDockMore.archive),
-          contains(MailDockMore.move),
-          contains(MailDockMore.trash),
-        ),
-      ),
-    );
+    expect(plan.primary, isNull);
+    for (final command in const [
+      MailReaderCommand.archive,
+      MailReaderCommand.restore,
+      MailReaderCommand.move,
+      MailReaderCommand.trash,
+    ]) {
+      expect(_all(plan), isNot(contains(command)));
+    }
   });
 
-  test('state-dependent entries follow the message', () {
-    expect(_all(_plan(unread: true)), contains(MailDockMore.markRead));
-    expect(_all(_plan(snoozed: true)), contains(MailDockMore.unsnooze));
-    expect(_all(_plan()), isNot(contains(MailDockMore.mute)));
-    expect(_all(_plan(thread: true)), contains(MailDockMore.mute));
+  test('state-dependent commands follow the message', () {
+    expect(_all(_plan(unread: true)), contains(MailReaderCommand.markRead));
+    expect(_all(_plan(starred: true)), contains(MailReaderCommand.unstar));
+    expect(_all(_plan(snoozed: true)), contains(MailReaderCommand.unsnooze));
+    expect(_all(_plan()), isNot(contains(MailReaderCommand.mute)));
     expect(
       _all(_plan(thread: true, muted: true)),
-      contains(MailDockMore.unmute),
+      contains(MailReaderCommand.unmute),
     );
   });
 
-  test('a mailbox that cannot send puts its common commands on the bar', () {
+  test('a mailbox that cannot send fills the bar with its own commands', () {
     final plan = _plan(canSend: false);
-    expect(plan.replies, isEmpty);
-    expect(plan.bar, [MailDockMore.markUnread, MailDockMore.snooze]);
-    expect(plan.more.first, isNot(contains(MailDockMore.markUnread)));
+    expect(plan.bar, [MailReaderCommand.markUnread, MailReaderCommand.trash]);
+    expect(_all(plan), isNot(contains(MailReaderCommand.reply)));
   });
 }

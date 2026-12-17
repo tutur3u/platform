@@ -35,7 +35,7 @@ Future<void> _pump(
               recipients: 'to me +2',
               snippet: snippet,
               onToggleDetails: onToggleDetails ?? () {},
-              onMore: () {},
+              onReply: () {},
             ),
           ],
         ),
@@ -73,7 +73,7 @@ void main() {
       lessThanOrEqualTo(tester.getRect(date).left),
     );
     expect(find.byTooltip('Reply'), findsNothing);
-    expect(find.byTooltip('Message actions'), findsOneWidget);
+    expect(find.byTooltip('Reply to this message'), findsOneWidget);
 
     final recipients = find.byKey(const ValueKey('mail-recipients-toggle'));
     expect(find.text('to me +2'), findsOneWidget);
@@ -119,7 +119,7 @@ void main() {
               recipients: 'to me +2',
               onTap: () => folded++,
               onToggleDetails: () => toggled++,
-              onMore: () {},
+              onReply: () {},
             ),
           ),
         );

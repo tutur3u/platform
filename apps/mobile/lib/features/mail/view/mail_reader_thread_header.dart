@@ -1,25 +1,25 @@
 part of 'mail_reader.dart';
 
-/// Heading width from which the action group sits beside the subject.
-const double _mailHeaderInlineActionsMinWidth = 480;
-
-/// The conversation's heading as on web Mail: a large subject, a message
-/// count pill with the labels, a muted group of conversation actions, and
-/// the Conversation / Attachments tabs when files are attached.
 extension _MailReaderThreadHeader on _MailReaderState {
+  /// The folder's own label is left out: the navbar, or the list beside the
+  /// reader, already names it.
+  List<Map<String, dynamic>> get _headerLabels => [
+    for (final label in visibleMailLabels(
+      mailRows(_messageStateMetadata?['labels'] ?? widget.summary?['labels']),
+      widget.sourceFolder ?? 'inbox',
+    ))
+      if (label['name'] is String) label,
+  ];
+
+  /// The conversation's heading: the subject, then one line of facts that are
+  /// not obvious from the page (a count above one, labels, attached files).
   Widget _threadHeader(String subject) {
     final l10n = context.l10n;
     final theme = Theme.of(context);
     final tokens = AppTokens.of(context);
     final colors = tokens.colorScheme;
-    final muted = theme.textTheme.bodySmall?.copyWith(
-      color: colors.mutedForeground,
-    );
-    final labels = mailRows(
-      _messageStateMetadata?['labels'] ?? widget.summary?['labels'],
-    );
     final meta = <Widget>[
-      if (widget.thread && _messages.isNotEmpty)
+      if (widget.thread && _messages.length > 1)
         DecoratedBox(
           key: const ValueKey('mail-thread-count'),
           decoration: BoxDecoration(
@@ -38,205 +38,74 @@ extension _MailReaderThreadHeader on _MailReaderState {
             ),
           ),
         ),
-      for (final label in labels)
-        if (label['name'] case final String name)
-          AppBadge.outline(child: Text(name)),
+      for (final label in _headerLabels)
+        AppBadge.outline(child: Text(label['name'] as String)),
+      if (_detail != null && _attachments.isNotEmpty) _attachmentsToggle(),
       if (_peopleFailed)
         TextButton.icon(
           key: const ValueKey('mail-people-retry'),
           style: TextButton.styleFrom(
             visualDensity: VisualDensity.compact,
             foregroundColor: colors.mutedForeground,
-            textStyle: muted,
+            textStyle: theme.textTheme.bodySmall?.copyWith(
+              color: colors.mutedForeground,
+            ),
           ),
           onPressed: _peopleLoading ? null : _resolvePeople,
           icon: const Icon(Icons.refresh, size: 16),
           label: Text(l10n.mailProfilesRetry),
         ),
     ];
-    final heading = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Semantics(
-          header: true,
-          child: Text(
-            subject,
-            key: const ValueKey('mail-reader-subject'),
-            style: theme.textTheme.titleLarge?.copyWith(
-              fontSize: 20,
-              height: 1.3,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ),
-        if (meta.isNotEmpty) ...[
-          const SizedBox(height: AppSpacing.sm),
-          Wrap(
-            spacing: AppSpacing.sm,
-            runSpacing: AppSpacing.sm,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: meta,
-          ),
-        ],
-      ],
-    );
-    final actions = _detail == null ? null : _headerActions();
-    final tabs = _detail != null && _attachments.isNotEmpty;
     return Padding(
       key: _headingKey,
-      padding: const EdgeInsets.only(bottom: AppSpacing.md),
+      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          LayoutBuilder(
-            builder: (context, constraints) {
-              if (actions == null) return heading;
-              final inline =
-                  constraints.maxWidth >=
-                  MediaQuery.textScalerOf(
-                    context,
-                  ).scale(_mailHeaderInlineActionsMinWidth);
-              if (inline) {
-                return Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(child: heading),
-                    const SizedBox(width: AppSpacing.sm),
-                    actions,
-                  ],
-                );
-              }
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  heading,
-                  const SizedBox(height: AppSpacing.md),
-                  actions,
-                ],
-              );
-            },
+          Semantics(
+            header: true,
+            child: Text(
+              subject,
+              key: const ValueKey('mail-reader-subject'),
+              style: theme.textTheme.titleLarge?.copyWith(
+                fontSize: 20,
+                height: 1.3,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
           ),
-          if (tabs) ...[const SizedBox(height: AppSpacing.md), _readerTabs()],
+          if (meta.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.xs),
+            Wrap(
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.xs,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: meta,
+            ),
+          ],
         ],
       ),
     );
   }
 
-  /// Labels, read state, star, archive and delete in one rounded muted
-  /// group; each runs the same mutation as the dock and More sheet. The
-  /// command that is already the default action stays only there.
-  Widget _headerActions() {
+  /// Swaps the messages for the conversation's files and back.
+  Widget _attachmentsToggle() {
     final l10n = context.l10n;
-    final colors = AppTokens.of(context).colorScheme;
-    final ready = !_busy && _detail != null;
-    final inTrash = widget.sourceFolder == 'trash';
-    final plan = _dockPlan();
-    final quick = plan.quick;
-    // A command shows in one place: skip the read toggle when it is the
-    // default action or already on a non-sending mailbox's action bar.
-    final quickRead =
-        quick == MailQuickAction.markRead ||
-        quick == MailQuickAction.markUnread ||
-        plan.bar.contains(MailDockMore.markRead) ||
-        plan.bar.contains(MailDockMore.markUnread);
-    final quickArchive =
-        quick == MailQuickAction.archive || quick == MailQuickAction.restore;
-    Widget button({
-      required String id,
-      required IconData icon,
-      required String tooltip,
-      required Future<void> Function()? run,
-      Color? color,
-    }) => AppIconButton(
-      key: ValueKey('mail-reader-$id'),
-      tooltip: tooltip,
-      shape: AppButtonShape.circle,
+    return AppButton(
+      key: const ValueKey('mail-reader-attachments'),
+      variant: AppButtonVariant.outline,
       size: AppButtonSize.small,
-      density: AppButtonDensity.iconDense,
-      onPressed: run == null ? null : () => unawaited(run()),
-      icon: Icon(icon, color: color),
-    );
-    return Semantics(
-      container: true,
-      label: l10n.mailThreadActions,
-      child: DecoratedBox(
-        key: const ValueKey('mail-reader-actions'),
-        decoration: BoxDecoration(
-          color: colors.muted.withValues(alpha: 0.6),
-          borderRadius: BorderRadius.circular(999),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.xs),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            spacing: 2,
-            children: [
-              button(
-                id: 'labels',
-                icon: Icons.label_outline,
-                tooltip: l10n.mailLabels,
-                run: ready ? _readerLabels : null,
-              ),
-              if (!quickRead)
-                button(
-                  id: 'read',
-                  icon: _mailMessageActionIcon(
-                    _unread ? 'mark_read' : 'mark_unread',
-                  ),
-                  tooltip: _unread ? l10n.mailMarkRead : l10n.mailMarkUnread,
-                  run: ready && !_readPending ? _toggleRead : null,
-                ),
-              button(
-                id: 'star',
-                icon: _starred ? Icons.star_rounded : Icons.star_border_rounded,
-                tooltip: _starred ? l10n.mailUnstar : l10n.mailStar,
-                color: _starred ? colors.warning : null,
-                run: _busy ? null : _toggleStar,
-              ),
-              if (!_quarantined && !quickArchive)
-                button(
-                  id: 'archive',
-                  icon: _canRestore
-                      ? Icons.inbox_outlined
-                      : Icons.archive_outlined,
-                  tooltip: _canRestore ? l10n.mailRestore : l10n.mailArchive,
-                  run: ready ? _archiveOrRestore : null,
-                ),
-              if (!_quarantined && !inTrash && quick != MailQuickAction.trash)
-                button(
-                  id: 'trash',
-                  icon: _mailMessageActionIcon('trash'),
-                  tooltip: l10n.commonDelete,
-                  run: ready ? _trashMessage : null,
-                ),
-            ],
-          ),
-        ),
+      onPressed: () => _updateState(() => _attachmentsTab = !_attachmentsTab),
+      leading: Icon(
+        _attachmentsTab ? Icons.forum_outlined : Icons.attach_file,
+        size: 16,
       ),
-    );
-  }
-
-  Widget _readerTabs() {
-    final l10n = context.l10n;
-    return Align(
-      alignment: AlignmentDirectional.centerStart,
-      child: ConstrainedBox(
-        key: const ValueKey('mail-reader-tabs'),
-        constraints: BoxConstraints(
-          maxWidth: MediaQuery.textScalerOf(context).scale(360),
-        ),
-        child: AppSegmentedControl<bool>(
-          segments: [
-            AppSegment(value: false, label: l10n.mailConversation),
-            AppSegment(
-              value: true,
-              icon: Icons.attach_file,
-              label: l10n.mailAttachmentsTab(_attachments.length),
-            ),
-          ],
-          selected: _attachmentsTab,
-          onChanged: (value) => _updateState(() => _attachmentsTab = value),
-        ),
+      child: Text(
+        _attachmentsTab
+            ? l10n.mailConversation
+            : l10n.mailAttachmentsTab(_attachments.length),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
       ),
     );
   }

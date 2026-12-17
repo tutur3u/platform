@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/ui/ui.dart';
 import 'package:mobile/features/mail/data/mail_repository.dart';
+import 'package:mobile/features/mail/view/mail_action_bar.dart';
 import 'package:mobile/features/mail/view/mail_primary_action_preference.dart';
 import 'package:mobile/features/mail/view/mail_reader.dart';
 import 'package:mobile/features/shell/cubit/shell_title_override_cubit.dart';
@@ -67,12 +68,10 @@ void main() {
       final chrome = tester.widget<ShellChromeActions>(
         find.byType(ShellChromeActions),
       );
-      // One bar beside Back; the default action sits on the navbar.
-      expect(chrome.actionGroup!.primary, isNull);
-      final quick = chrome.actions
-          .where((action) => action.id == 'mail-reader-quick')
-          .firstOrNull;
-      expect(quick?.tooltip, expected);
+      // The default action fills the dock; the navbar holds no commands.
+      expect(chrome.actions, isEmpty);
+      final quick = chrome.actionGroup!.primary;
+      expect(quick?.label, expected);
       if (folder != 'inbox' && !quarantined) {
         quick!.onPressed!();
         await tester.pumpAndSettle();
@@ -135,16 +134,16 @@ void main() {
         find.byTooltip(folder == 'archive' ? 'Move to inbox' : 'Archive'),
         findsOneWidget,
       );
-      // Delete sits once, in the conversation header's action group.
+      // Delete sits once, on the bar.
       expect(find.byTooltip('Delete'), findsOneWidget);
-      await tester.tap(find.byTooltip('Show menu'));
+      await tester.tap(find.byTooltip('More options'));
       await tester.pumpAndSettle();
       final sheet = tester.widget<AppActionSheet<String>>(
         find.byType(AppActionSheet<String>),
       );
       final values = sheet.actions.map((action) => action.value).toList();
-      expect(values, containsAll(['move', 'trash']));
-      expect(values.last, 'trash');
+      expect(values, contains('move'));
+      expect(values, isNot(contains('trash')));
       expect(tester.takeException(), isNull);
     });
   }
@@ -198,17 +197,31 @@ void main() {
                 RepaintBoundary(key: DesignRenderApp.boundaryKey, child: app),
           );
           await tester.pumpAndSettle();
-          await tester.tap(find.byTooltip('Show menu'));
+          await tester.tap(find.byTooltip('More options'));
           await tester.pumpAndSettle();
           final sheet = tester.widget<AppActionSheet<String>>(
             find.byType(AppActionSheet<String>),
           );
           expect(sheet.title, 'helppp');
           final values = sheet.actions.map((action) => action.value).toList();
-          final labels = sheet.actions.map((action) => action.label).toSet();
+          final onBar = [
+            for (final button in tester.widgetList<MailBarButton>(
+              find.byType(MailBarButton),
+            ))
+              if (button.key case ValueKey<String>(:final value))
+                value.replaceFirst('mail-reader-', ''),
+          ];
+          final labels = {
+            ...sheet.actions.map((action) => action.label),
+            ...tester
+                .widgetList<MailBarButton>(find.byType(MailBarButton))
+                .map((button) => button.label),
+          };
           expect(
             labels,
             containsAll([
+              'Reply',
+              'Forward',
               if (reversed) 'Move to Inbox now' else 'Snooze',
               if (reversed) 'Unmute thread' else 'Mute thread',
               'Mark unread',
@@ -217,25 +230,18 @@ void main() {
               'Share',
             ]),
           );
-          // The navbar owns Archive or Restore, so the sheet never repeats it.
-          expect(values, isNot(contains('archive')));
-          // Without a dock the menu carries Reply all and Forward; Reply sits
-          // beside the default action.
-          expect(values.take(2), ['reply_all', 'forward']);
+          // The bar and its sheet never hold the same command.
+          expect(onBar.toSet().intersection(values.toSet()), isEmpty);
+          expect(onBar, contains('reply'));
           if (quarantined) {
             expect(values, isNot(contains('move')));
-            expect(values, isNot(contains('trash')));
           } else {
             expect(values, contains('move'));
           }
-          if (status == 'trash') {
-            expect(values, isNot(contains('trash')));
-          } else if (!quarantined) {
-            expect(values.last, 'trash');
-            expect(sheet.actions.last.label, 'Delete');
-            expect(sheet.actions.last.destructive, isTrue);
-          }
-          expect(find.text('Show menu'), findsNothing);
+          expect(
+            find.byKey(const ValueKey('mail-reader-trash')),
+            status == 'trash' || quarantined ? findsNothing : findsOneWidget,
+          );
           expect(tester.takeException(), isNull);
           await DesignRender.capture(
             tester,

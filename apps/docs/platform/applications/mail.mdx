@@ -1,6 +1,6 @@
 ---
 title: Tuturuuu Mail
-updatedAt: '2026-12-12'
+updatedAt: '2026-12-17'
 description: Multi-mailbox client with permanent SES and Cloudflare transports.
 audience: users
 ---
@@ -107,53 +107,43 @@ localized empty state. Narrower bodies keep the pushed reader. The open
 conversation survives rotation and window resizing, moving between the pane and
 the pushed reader. Notification deep links open in the pane on wide layouts. On
 wide layouts, the first Back (dock, rail or system) and Escape close the pane;
-the next Back leaves Mail. The pane's action bar holds Reply, Reply all and
-Forward, then the default action, More and Close; the shell navbar and dock keep the inbox title,
-filters and actions. As on web Mail, the list takes 38% of the split by
-default; a drag handle between the panes keeps the list between 28% and 48%
+the next Back leaves Mail. The pane has its own floating action bar, which adds
+Close (see [Open message layout](#open-message-layout)); the shell navbar keeps the inbox title,
+filters and actions. A phone on its side also shows the two panes: its bar sits
+inside the message pane with icons only, and the shell's dock gives way to it until
+the message closes. As on web Mail, the list takes 38% of the split by default; a drag handle between the panes keeps the list between 28% and 48%
 and the reader at 45% or more. The chosen split is stored on the device with
 the other Mail settings. On desktop the handle also takes focus: arrow keys
 step it (Shift for larger steps), Home and End jump to the limits, and a double
 click restores the default. Assistive technologies see it as an adjustable
 slider. Coverage: `mail_pane_split_test.dart`.
 
-The mobile reader follows web Mail's thread layout. The subject is the
-content's first, large semibold heading and wraps instead of truncating. Below
-it a pill shows the conversation's message count, followed by the labels as
-small badges and a failed-lookup retry. A rounded muted group of icon buttons
-holds Labels, the read state, Star, Archive (Restore in Archive and Trash) and
-Delete, each with a tooltip; it sits beside the subject when there is room and
-below it otherwise, and it leaves out whichever command is the default action
-so no command appears twice on screen. Conversations with attachments show
-Conversation and Attachments (N) tabs; the Attachments tab lays the files out
-in one, two or three columns as the reader widens. Each message is a rounded
-card with a token ring, and the open card is slightly raised. Only the newest
-message is open by default; a folded card shows a two-line snippet and opens
-on tap. The card header shows the avatar, name, "to me" or "to Name +N" (the
-first To recipient, or the first Cc or Bcc recipient when there is no To,
-counting the rest as "+N"), the message's labels and the date. A wide card
-shows the full date in mono at the end; a narrow one keeps the relative time
-("4h ago", then the date, with the full date as its tooltip) beside the name.
-Tapping the recipients toggle expands the From, To, Cc and date inline. The
-card's menu offers Reply, Reply all and Forward for that message. On phones the
-navbar names the folder until the subject heading scrolls away, then shows the
-subject. On tablets and desktops the bottom bar leads with Reply, Reply all and
-Forward, labelled pills from 600dp and icon-only below, then the default
-action, More and Close. Coverage: `mail_reader_parity_test.dart`.
+The mobile reader follows the [open message layout](#open-message-layout). The
+subject is the content's first heading and wraps instead of truncating. Below it
+sit the message count, the labels, the files chip and a failed-lookup retry, each
+only when it applies. The files chip swaps the messages for a grid of one, two or
+three columns and back. From 600dp each message is a rounded card, and the open
+card is slightly raised; narrower readers separate messages with a hairline. Only
+the newest message is open by default; a folded one shows a two-line snippet and
+opens on tap. The message header shows the avatar, name, "to me" or "to Name +N"
+(the first To recipient, or the first Cc or Bcc recipient when there is no To,
+counting the rest as "+N"), labels the conversation's header does not already
+show, and the date. A wide card shows the full date at the end; a narrow one
+keeps the relative time ("4h ago", then the date, with the full date as its
+tooltip) beside the name. Tapping the recipients toggle expands the From, To, Cc
+and date inline. On phones the navbar names the folder until the subject heading
+scrolls away, then shows the subject. Coverage: `mail_reader_parity_test.dart`.
 
-On phones the reader registers one action bar beside the shell's Back: Reply,
-Reply all and Forward. A mailbox that cannot send shows its read-state and
-Snooze commands there instead. There is no separate floating circle. The user's
-default email action sits on the top navbar, one tap away: Archive by default,
-Restore in Archive and Trash, and Delete or Mark unread when chosen (retired
-`reply` preferences migrate to Archive on load). More holds
-every other command in three sections. The first holds the read state, Snooze,
-Mute (conversations), Labels, Archive (when it is not the default action) and
-Move. The second holds the message appearance, remote images and Share (which
-includes the sender's address only when their profile affirms it is visible;
-hidden, unknown and unresolved senders are named without it). Delete
-comes last on its own, styled destructive. Delete and Archive close the reader at
-once; in Inbox their writes wait through the Undo window so Undo cancels them
+On phones the shell's dock is the action bar: Back, Reply, Delete, More and the
+filled default action. The navbar holds no message commands. A mailbox that cannot
+send shows its read state in Reply's place. Retired `reply` preferences migrate
+to Archive on load. More lists the rest in sections: the remaining replies; Star,
+the read state, Snooze, Mute (conversations), Labels, Archive (when it is not the
+default action) and Move; then the message appearance, remote images and Share
+(which includes the sender's address only when their profile affirms it is
+visible; hidden, unknown and unresolved senders are named without it). When
+Delete is not on the bar it comes last, styled destructive. Delete and Archive close the reader at
+once; in every folder their writes wait through the Undo window so Undo cancels them
 without altering older archived or trashed messages in the conversation.
 Feedback that becomes ready while a reader, the composer or Mail settings covers
 the list is shown when the originating list returns; opening one of those while
@@ -182,9 +172,7 @@ waiting on a reload, and a write still on its way for another mailbox never
 holds back the visible mailbox's reload. A held write is dropped, never sent, once mailbox access is lost or
 the signed-in account differs from the one that asked; the same check guards a
 selection action or Mark all as read after its wait.
-Coverage: `mail_deferred_writes_test.dart`. Standalone and
-split-pane readers show the default action beside an overflow menu that lists
-the same entries. Quarantined messages offer neither Archive, Move nor Delete.
+Coverage: `mail_deferred_writes_test.dart`. Quarantined messages offer neither Archive, Move nor Delete.
 HTML mail follows the app's dark theme unless the
 user picked Original or Light. Profile lookups never block reading: a failed
 lookup retries once after two seconds, and only a second failure shows an inline
@@ -288,6 +276,60 @@ Regression coverage: `mail_master_detail_test.dart`,
 `mail_preview_revalidation_test.dart`,
 `mail_rendered_documents_test.dart` and `mail_workspace_test.dart` in
 `apps/mobile/test/features/mail`, and `core/layout/master_detail_test.dart`.
+
+## Open message layout
+
+Scope: the open message or conversation in web Mail and in Flutter Mail on
+phones, tablets and desktops.
+
+- **One action area.** A floating bar at the bottom holds every command for the
+  open message. A command appears once, on the bar or under More, never in the
+  header or the message too. The one exception is an older message opened inside
+  a conversation in Flutter Mail: it has its own reply menu, because the bar
+  answers the newest message.
+- **The default action is the filled button**, in thumb reach. It is Archive
+  unless the user picked Delete or Mark unread in the Flutter app's settings;
+  Archive and Trash offer Restore there, and a web draft offers Edit draft.
+- **Space decides what stays on the bar.** Reply comes first, then Delete, then
+  Reply all, Forward, the read state, Star and Labels. What does not fit moves to
+  More. A phone shows Back, Reply, Delete, More and Archive. Archive and Reply
+  show their words when every button fits. Tooltips name each button and, where
+  shortcuts are on, its key.
+- **The message uses the whole height and width.** It scrolls behind the bar and
+  fades out just above it, so no text shows between the buttons. A tap that just
+  misses the bar opens nothing in the hidden text, while a swipe or the wheel
+  still scrolls there. The end padding
+  clears the bar, the fade and the device's safe area, and text stays clear of
+  the notch on a phone lying on its side. Phones show messages edge to edge;
+  wider readers centre a column (840dp in Flutter, 56rem on web).
+- **The header is compact.** It shows the subject, the message count above one,
+  labels other than the open folder's, and one chip for the files: on web when
+  the conversation has several messages, in Flutter whenever there are files. It
+  scrolls away, and the subject then takes one line at the top.
+- **Archive, Delete and Restore behave alike.** They all open the next
+  conversation or return to the list, following the one Reading setting, in every
+  folder. Archive and Delete do nothing to mail that is already where they would
+  move it.
+- **Archive and Delete wait for an Undo before they are saved**, 5 seconds on web
+  and 3 in Flutter. Undo therefore leaves every message's archived, trashed and
+  read state as it was. Moving on saves at once: the next Archive or Delete,
+  another folder or mailbox, opening the conversation again, refreshing or
+  changing labels, closing or hiding the tab, or sending the app to the
+  background. The web request outlives the page and says how long it waited, so
+  the server leaves a reply that arrived in that time in the Inbox. Offline, the
+  web puts the row back and says the change failed. The Undo notice sits above the bar, never over it. On web a bulk action
+  is saved immediately and has no Undo.
+- **Email bodies fit the reader.** Fixed desktop widths shrink to the pane and
+  never outgrow the sender's design. Tables keep whole words, thumbnails keep
+  their size, long URLs wrap, and a table that still cannot fit scrolls sideways,
+  with a shaded right edge until its last column shows. Flutter Mail zooms with a pinch. Fitting only sizes and wraps: the sanitizer,
+  remote-image choice, CSP and link handling decide what may load or open.
+
+Coverage: `mail_message_view_layout_test.dart`, `mail_reader_dock_plan_test.dart`,
+`mail_html_document_test.dart`, `mail_html_zoom_test.dart`,
+`mail-thread-bar-plan.test.ts`, `mail-thread-action-bar.test.ts`,
+`mail-thread-bar-panels.test.ts`, `mail-thread-undo.test.ts` and
+`mail-message-fit.test.ts`.
 
 ## Read state and archive actions
 
@@ -503,9 +545,10 @@ deadline timing, upstream cancellation and the membership boundary.
 ## Reading and attachment previews
 
 Settings → Reading stores the archive navigation and email appearance preferences
-in the current browser. Archiving an open inbox conversation selects the next
-visible conversation by default, falling back to the previous one at the end of
-the loaded list. Users can choose to return to the list instead. Bulk archive
+in the current browser. Archiving, deleting or restoring an open conversation
+selects the next visible conversation by default, falling back to the previous one at the end of
+the loaded list. Users can choose to return to the list instead. The confirmation
+of an archive or a delete offers Undo. Bulk archive
 skips all selected conversations when choosing the next message. Loaded unread
 conversations are marked read even when opened through restored URLs or archive
 navigation. Read updates wait for pending archive/trash operations to settle.
@@ -520,7 +563,7 @@ Email frames remain hidden until the saved appearance is restored and contrast
 adjustments finish. Dark mode matches neutral paper surfaces to the reader's
 background, including black and gray panels and neutral gradients, and softens
 bright neutral borders while preserving colored panels and images. Compact
-App theme/Dark/Original icon controls live on the floating action toolbar with tooltips.
+App theme/Dark/Original choices live under More on the floating action bar.
 New browsers follow the selected app theme; saved explicit choices remain unchanged.
 Original mode retains sender backgrounds and images, while unreadable text is corrected
 to at least 4.5:1 contrast on resolved solid backgrounds, including calendar invitations.
@@ -559,7 +602,7 @@ preview is requested. Preview access uses the same mailbox and message
 authorization as downloads and preserves byte-range support.
 HTML, SVG, and other unsupported types remain downloads. Responses are private,
 uncached, MIME-sniffing-disabled, and sandboxed. The reader exposes previews from
-both the conversation and Attachments tab, with a separate download action.
+both the message and the conversation's files view, with a separate download action.
 Downloads save only successful responses with an attachment disposition.
 Text previews use the internal API client, render escaped text in the reader theme, and
 fall back to download on authorization failures or files larger than 1 MiB.
@@ -1513,7 +1556,7 @@ inbound delivery job. Configuration is stored in mailbox metadata; this feature
 requires no schema migration.
 
 The reader defaults to dark appearance, with original newsletter colors available
-from the floating toolbar or Reading settings. Stylesheets are retained only inside a sandboxed iframe with
+from More on the floating bar or Reading settings. Stylesheets are retained only inside a sandboxed iframe with
 scripts, forms, remote stylesheets/fonts and network APIs blocked by CSP. The
 iframe grants same-origin access to the parent solely for height measurement and
 protected inline images; it never grants script execution. External links open
@@ -2164,8 +2207,8 @@ and validates that the prepared multipart body fits below the shared request cap
 ### Mobile message reader
 
 The Flutter reader uses the shell title and floating-dock Back control. Its
-Conversation tab retains message ordering and authenticated inline-image handling;
-the Attachments tab lists authorized files with image thumbnails and type icons.
+conversation retains message ordering and authenticated inline-image handling;
+the files chip lists authorized files with image thumbnails and type icons.
 Image previews open above the shell with zoom controls. Scroll content consumes
 the shell bottom inset so the dock leaves the final controls accessible.
 
@@ -2186,8 +2229,7 @@ does not carry the current user's archive/trash state. Messages and threads that
 quarantined do not offer Restore, Archive or Trash: those mutations do not remove quarantine.
 Mixed threads keep organization actions for their legitimate messages. Removing
 a quarantined message from Spam requires a separate supported not-spam action.
-On phones, the reader places Reply, Reply all and Forward in a separate
-strip above the shell dock when the mailbox permits sending. The phone inbox
+On phones the reader's commands take over the shell dock. The phone inbox
 offers Compose in its shell header. When a wide layout also has room for the
 folder pane, Mail displays it beside the inbox and reader. Other widths keep
 the shell folder navigation. The Mail shell, reader dock and desktop workspace

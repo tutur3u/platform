@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mobile/core/ui/ui.dart';
 import 'package:mobile/features/mail/data/mail_repository.dart';
+import 'package:mobile/features/mail/view/mail_action_bar.dart';
 import 'package:mobile/features/mail/view/mail_message_content.dart';
 import 'package:mobile/features/mail/view/mail_primary_action_preference.dart';
 import 'package:mobile/features/mail/view/mail_reader.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../helpers/design_render_harness.dart';
 import '../../helpers/helpers.dart';
 
 class _Repository extends Mock implements MailRepository {}
@@ -85,6 +88,9 @@ Future<void> _pump(
 }
 
 void main() {
+  // Bar labels depend on real glyph widths.
+  setUpAll(DesignRender.loadFonts);
+
   testWidgets('only the newest message opens; folded cards show two lines', (
     tester,
   ) async {
@@ -108,15 +114,14 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('tabs appear only when the conversation has attachments', (
+  testWidgets('files are offered only when the conversation has some', (
     tester,
   ) async {
     await _pump(tester);
     expect(find.text('Conversation'), findsNothing);
-    expect(find.byKey(const ValueKey('mail-reader-tabs')), findsNothing);
+    expect(find.byKey(const ValueKey('mail-reader-attachments')), findsNothing);
 
     await _pump(tester, detail: _thread(attachments: true));
-    expect(find.text('Conversation'), findsOneWidget);
     expect(find.text('Attachments (3)'), findsOneWidget);
     await tester.tap(find.text('Attachments (3)'));
     await tester.pumpAndSettle();
@@ -139,9 +144,7 @@ void main() {
     expect(mailAttachmentGridColumns(700), 3);
   });
 
-  testWidgets('a wide Attachments tab lays files out in three columns', (
-    tester,
-  ) async {
+  testWidgets('a wide reader lays files out in three columns', (tester) async {
     await _pump(
       tester,
       detail: _thread(attachments: true),
@@ -159,15 +162,25 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('a mailbox that cannot send keeps read state off the header', (
-    tester,
-  ) async {
+  testWidgets('a mailbox that cannot send offers no replies', (tester) async {
     await _pump(tester, repository: _Repository());
-    expect(find.byKey(const ValueKey('mail-reader-actions')), findsOneWidget);
-    expect(find.byKey(const ValueKey('mail-reader-read')), findsNothing);
+    expect(find.byKey(const ValueKey('mail-reader-archive')), findsOneWidget);
+    expect(find.byKey(const ValueKey('mail-reader-read')), findsOneWidget);
+    expect(find.byKey(const ValueKey('mail-reader-reply')), findsNothing);
   });
 
-  testWidgets('header actions run the reader mutations', (tester) async {
+  testWidgets('an older message has its own reply; the newest uses the bar', (
+    tester,
+  ) async {
+    await _pump(tester, canSend: true);
+    expect(find.byKey(const ValueKey('mail-message-reply')), findsNothing);
+    await tester.tap(find.text('Snippet of first'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('mail-message-reply')), findsOneWidget);
+    expect(find.byTooltip('Reply to this message'), findsOneWidget);
+  });
+
+  testWidgets('bar actions run the reader mutations', (tester) async {
     final repository = _Repository();
     when(
       () => repository.changeState(
@@ -178,12 +191,12 @@ void main() {
         thread: any(named: 'thread'),
       ),
     ).thenAnswer((_) async {});
-    await _pump(tester, repository: repository, canSend: true);
-    final group = find.byKey(const ValueKey('mail-reader-actions'));
-    expect(group, findsOneWidget);
-    // Archive is the default action, so the group leaves it to the bar.
-    expect(find.byKey(const ValueKey('mail-reader-archive')), findsNothing);
-
+    await _pump(
+      tester,
+      repository: repository,
+      canSend: true,
+      surface: const Size(1200, 900),
+    );
     await tester.tap(find.byKey(const ValueKey('mail-reader-star')));
     await tester.pumpAndSettle();
     verify(
@@ -211,9 +224,7 @@ void main() {
     ).called(1);
   });
 
-  testWidgets('header archive and labels use the existing writes', (
-    tester,
-  ) async {
+  testWidgets('bar archive and labels use the existing writes', (tester) async {
     final repository = _Repository();
     when(
       () => repository.changeState(
@@ -245,9 +256,15 @@ void main() {
       tester,
       repository: repository,
       primary: MailPrimaryAction.markUnread,
+      surface: const Size(1200, 900),
     );
-    // Mark unread is the default action here, so the group offers Archive.
-    expect(find.byKey(const ValueKey('mail-reader-read')), findsNothing);
+    // Mark unread fills the bar here; Archive stays beside it.
+    expect(
+      tester
+          .widget<MailBarButton>(find.byKey(const ValueKey('mail-reader-read')))
+          .variant,
+      AppButtonVariant.primary,
+    );
 
     await tester.tap(find.byKey(const ValueKey('mail-reader-labels')));
     await tester.pumpAndSettle();
@@ -277,9 +294,24 @@ void main() {
     ).called(1);
   });
 
-  for (final (width, labelled) in [(520.0, false), (900.0, true)]) {
-    testWidgets('the reply bar ${labelled ? 'labels' : 'collapses'} its '
-        'commands at ${width.toInt()}dp', (tester) async {
+  for (final (width, labelled, inBar) in [
+    (340.0, false, {'archive', 'reply', 'reply-all', 'trash'}),
+    (
+      900.0,
+      true,
+      {
+        'archive',
+        'reply',
+        'reply-all',
+        'forward',
+        'read',
+        'star',
+        'labels',
+        'trash',
+      },
+    ),
+  ]) {
+    testWidgets('a ${width.toInt()}dp bar shows what fits', (tester) async {
       await _pump(
         tester,
         canSend: true,
@@ -287,19 +319,26 @@ void main() {
         width: width,
         surface: const Size(1200, 900),
       );
-      for (final label in ['Reply', 'Reply all', 'Forward']) {
-        expect(find.byTooltip(label), findsWidgets);
+      for (final id in [
+        'archive',
+        'reply',
+        'reply-all',
+        'forward',
+        'read',
+        'star',
+        'labels',
+        'trash',
+      ]) {
+        expect(
+          find.byKey(ValueKey('mail-reader-$id')),
+          inBar.contains(id) ? findsOneWidget : findsNothing,
+          reason: id,
+        );
+      }
+      for (final label in ['Archive', 'Reply']) {
         expect(
           find.descendant(
-            of: find.byKey(
-              ValueKey(
-                'mail-bar-${switch (label) {
-                  'Reply' => 'reply',
-                  'Reply all' => 'replyAll',
-                  _ => 'forward',
-                }}',
-              ),
-            ),
+            of: find.byKey(ValueKey('mail-reader-${label.toLowerCase()}')),
             matching: find.text(label),
           ),
           labelled ? findsOneWidget : findsNothing,

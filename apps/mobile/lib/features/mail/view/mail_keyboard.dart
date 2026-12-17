@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:mobile/core/input/desktop_shortcut_platform.dart';
 import 'package:mobile/core/ui/ui.dart';
+import 'package:mobile/features/mail/view/mail_reader_dock_plan.dart';
 import 'package:mobile/l10n/l10n.dart';
 
 enum MailKeyboardCommand {
@@ -66,6 +68,21 @@ MailKeyboardCommand? mailKeyboardCommand(
     _ => null,
   };
 }
+
+/// The key that runs [command], for its tooltip on platforms that bind it.
+String? mailReaderShortcut(MailReaderCommand command) =>
+    !supportsDesktopShortcuts()
+    ? null
+    : switch (command) {
+        MailReaderCommand.archive => 'E',
+        MailReaderCommand.trash => '#',
+        MailReaderCommand.reply => 'R',
+        MailReaderCommand.replyAll => 'A',
+        MailReaderCommand.forward => 'F',
+        MailReaderCommand.markUnread => 'U',
+        MailReaderCommand.star || MailReaderCommand.unstar => 'S',
+        _ => null,
+      };
 
 Future<void> showMailKeyboardHelp(BuildContext context) => showAppSheet<void>(
   context: context,

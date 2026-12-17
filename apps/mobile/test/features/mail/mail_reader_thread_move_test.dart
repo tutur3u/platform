@@ -82,7 +82,7 @@ void main() {
   }
 
   Future<void> moveToReceipts(WidgetTester tester) async {
-    await tester.tap(find.byTooltip('Show menu'));
+    await tester.tap(find.byTooltip('More options'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Move'));
     await tester.pumpAndSettle();

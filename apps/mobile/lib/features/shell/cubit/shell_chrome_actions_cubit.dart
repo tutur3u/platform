@@ -143,6 +143,18 @@ class ShellChromeActionsState extends Equatable {
     return owner != null && !ownerUsesDock(owner);
   }
 
+  /// Whether a page shows its own bar in place of the dock at [location].
+  ///
+  /// An open overlay that places its own action in the dock takes it back.
+  bool hidesDockForLocation(String location) {
+    final modalOwner = topmostModalOwner;
+    if (modalOwner != null && ownerUsesDock(modalOwner)) return false;
+    return registrations.values.any(
+      (registration) =>
+          registration.hidesDock && registration.locations.contains(location),
+    );
+  }
+
   /// The dock action group shown at [location], if any.
   ///
   /// The latest registration for the location wins. An open overlay that
@@ -244,12 +256,16 @@ class ShellChromeActionRegistration extends Equatable {
     required this.actions,
     this.immersive = false,
     this.modal = false,
+    this.hidesDock = false,
     this.onBack,
     this.onResetSection,
     this.actionGroup,
   });
 
   final bool immersive;
+
+  /// Removes the dock and its clearance while the page shows its own bar.
+  final bool hidesDock;
 
   /// Replaces the dock's navigation pill and page action at [locations];
   /// see [ShellChromeActionsState.actionGroupForLocation].
@@ -271,6 +287,7 @@ class ShellChromeActionRegistration extends Equatable {
     actions,
     immersive,
     modal,
+    hidesDock,
     onBack,
     onResetSection,
     actionGroup,
@@ -293,6 +310,7 @@ class ShellChromeActionsCubit extends Cubit<ShellChromeActionsState> {
     required List<ShellActionSpec> actions,
     bool immersive = false,
     bool modal = false,
+    bool hidesDock = false,
     Future<void> Function()? onBack,
     VoidCallback? onResetSection,
     ShellDockActionGroup? actionGroup,
@@ -302,6 +320,7 @@ class ShellChromeActionsCubit extends Cubit<ShellChromeActionsState> {
       ownerId: ownerId,
       immersive: immersive,
       modal: modal,
+      hidesDock: hidesDock,
       locations: Set<String>.from(locations),
       actions: List<ShellActionSpec>.from(actions),
       onBack: onBack,

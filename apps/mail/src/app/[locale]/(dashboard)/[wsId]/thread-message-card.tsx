@@ -1,6 +1,6 @@
 'use client';
 
-import type { MailMessageDetail } from '@tuturuuu/internal-api';
+import type { MailLabel, MailMessageDetail } from '@tuturuuu/internal-api';
 import {
   AccordionContent,
   AccordionItem,
@@ -37,10 +37,13 @@ function formatDate(value: string | null, locale: string, timeZone?: string) {
 export function ThreadMessageCard({
   message,
   folder,
+  shownLabels = [],
   workspaceId,
 }: {
   message: MailMessageDetail;
   folder?: MailFolder;
+  /** Labels the conversation's heading already names. */
+  shownLabels?: MailLabel[];
   workspaceId?: string;
 }) {
   const t = useTranslations('mail');
@@ -50,13 +53,16 @@ export function ThreadMessageCard({
   const [detailsOpen, setDetailsOpen] = useState(false);
   const detailsId = useId();
   const detailsToggle = useRef<HTMLButtonElement>(null);
+  const labels = visibleMailLabels(message.labels, folder).filter(
+    (label) => !shownLabels.some((shown) => shown.id === label.id)
+  );
 
   return (
     <AccordionItem
-      className="group/message min-w-0 max-w-full overflow-hidden rounded-2xl border-0 bg-background ring-1 ring-border/60 transition-shadow data-[state=open]:shadow-elevation-1"
+      className="group/message min-w-0 max-w-full overflow-hidden border-0 bg-background transition-shadow md:rounded-2xl md:ring-1 md:ring-border/60 md:data-[state=open]:shadow-elevation-1"
       value={message.id}
     >
-      <div className="px-4 py-3 md:px-5 md:py-4">
+      <div className="border-t px-4 py-3 md:border-t-0 md:px-5 md:py-4">
         <div className="flex min-w-0 items-center gap-2">
           <MessageHeaderPeople
             message={message}
@@ -72,9 +78,7 @@ export function ThreadMessageCard({
                 {t('catch_all')}
               </Badge>
             ) : null}
-            <MailLabelBadges
-              labels={visibleMailLabels(message.labels, folder)}
-            />
+            <MailLabelBadges labels={labels} />
           </div>
           <time
             dateTime={deliveredAt ?? undefined}

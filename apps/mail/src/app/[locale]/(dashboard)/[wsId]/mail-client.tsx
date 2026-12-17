@@ -39,7 +39,6 @@ import type { MailFolder } from './mail-folders';
 import { getMailFolderHref } from './mail-folders';
 import { MailIconButton } from './mail-icon-button';
 import { MailKeyboardHelp } from './mail-keyboard-help';
-import { MailLabelMenu } from './mail-label-menu';
 import { MailListHeader } from './mail-list-header';
 import {
   getCurrentMailPaneLayout,
@@ -51,6 +50,7 @@ import { MailQuickFilters } from './mail-quick-filters';
 import { isMailReadTimeout } from './mail-read-query';
 import { createMailReplyActions } from './mail-reply-actions';
 import { mailThreadDetailQuery } from './mail-thread-detail-query';
+import { saveHeldMailAction } from './mail-undo-window';
 import { useMailboxSelection } from './mailbox-selection';
 import { MeetMailHandoffPreview } from './meet-mail-handoff-preview';
 import { ThreadDetail } from './thread-detail';
@@ -166,6 +166,7 @@ export function MailAppClient({ folder, workspaceId }: MailAppClientProps) {
     threadsQuery.data?.pages.flatMap((page) => page.threads) ?? [];
 
   const invalidateMailbox = async () => {
+    saveHeldMailAction();
     await Promise.all([
       queryClient.invalidateQueries({
         queryKey: ['mail', workspaceId, activeMailboxId],
@@ -551,16 +552,7 @@ export function MailAppClient({ folder, workspaceId }: MailAppClientProps) {
         folder={folder}
         actionPending={actionPending || deleteDraftMutation.isPending}
         isDraft={folder === 'drafts'}
-        labelActions={
-          activeMailboxId && threadId ? (
-            <MailLabelMenu
-              mailboxId={activeMailboxId}
-              onChanged={invalidateMailbox}
-              threadIds={[threadId]}
-              workspaceId={workspaceId}
-            />
-          ) : null
-        }
+        onOrganized={invalidateMailbox}
         error={detailQuery.isError}
         onRetry={() => void detailQuery.refetch()}
         loading={detailQuery.isLoading}
@@ -574,6 +566,7 @@ export function MailAppClient({ folder, workspaceId }: MailAppClientProps) {
           mutateThread(unread ? 'mark_read' : 'mark_unread');
         }}
         onArchive={() => mutateThread('archive')}
+        onRestore={() => mutateThread('restore')}
         onBack={() => setThreadId(null)}
         onEditDraft={(message) => {
           void openCompose(toComposeInitialDraft(message));

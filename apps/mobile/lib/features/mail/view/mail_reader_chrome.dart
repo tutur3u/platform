@@ -15,8 +15,8 @@ IconData _mailMessageActionIcon(String action) => switch (action) {
   _ => Icons.more_horiz,
 };
 
-/// A More entry as the shell sheet, a pane menu and the bar render it.
-typedef _MailMoreEntry = ({
+/// A command as the dock, the floating bar and the More sheet render it.
+typedef _MailCommandEntry = ({
   String id,
   IconData icon,
   String label,
@@ -122,7 +122,7 @@ extension _MailReaderChrome on _MailReaderState {
     };
   }
 
-  Widget _readerChrome(String subject, {required bool wideActions}) => Stack(
+  Widget _readerChrome(String subject, {required bool dock}) => Stack(
     children: [
       ShellTitleOverride(
         ownerId: 'mail-reader',
@@ -133,8 +133,7 @@ extension _MailReaderChrome on _MailReaderState {
       ShellChromeActions(
         ownerId: 'mail-reader',
         locations: const {Routes.mail},
-        actions: wideActions ? const [] : _navbarActions(),
-        actionGroup: wideActions ? null : _dockGroup(),
+        actionGroup: dock ? _dockGroup() : null,
         // The reader sits in Mail's own navigator at the Mail location, so
         // the dock's Back closes it back to the list instead of leaving Mail.
         // While the reader animates out, Back does nothing; the registration
@@ -152,166 +151,164 @@ extension _MailReaderChrome on _MailReaderState {
     ],
   );
 
-  MailReaderDockPlan _dockPlan() => MailReaderDockPlan.build(
-    canSend: widget.canSend,
-    primary: MailPrimaryActionPreference.instance.value,
-    quarantined: _quarantined,
-    inTrash: widget.sourceFolder == 'trash',
-    canRestore: _canRestore,
-    unread: _unread,
-    snoozed: _messageSnoozed,
-    thread: widget.thread,
-    muted: _muted,
-  );
+  MailReaderDockPlan _dockPlan({int slots = MailReaderDockPlan.phoneSlots}) =>
+      MailReaderDockPlan.build(
+        canSend: widget.canSend,
+        preference: MailPrimaryActionPreference.instance.value,
+        quarantined: _quarantined,
+        inTrash: widget.sourceFolder == 'trash',
+        canRestore: _canRestore,
+        unread: _unread,
+        starred: _starred,
+        snoozed: _messageSnoozed,
+        thread: widget.thread,
+        muted: _muted,
+        slots: slots,
+      );
 
-  ({IconData icon, String label, Future<void> Function() run})? _quick() {
-    final l10n = context.l10n;
-    return switch (_dockPlan().quick) {
-      null => null,
-      MailQuickAction.archive => (
-        icon: Icons.archive_outlined,
-        label: l10n.mailArchive,
-        run: _archiveOrRestore,
-      ),
-      MailQuickAction.restore => (
-        icon: Icons.inbox_outlined,
-        label: l10n.mailRestore,
-        run: _archiveOrRestore,
-      ),
-      MailQuickAction.trash => (
-        icon: Icons.delete_outline,
-        label: l10n.commonDelete,
-        run: _trashMessage,
-      ),
-      MailQuickAction.markRead => (
-        icon: Icons.mark_email_read_outlined,
-        label: l10n.mailMarkRead,
-        run: _quickToggleRead,
-      ),
-      MailQuickAction.markUnread => (
-        icon: Icons.mark_email_unread_outlined,
-        label: l10n.mailMarkUnread,
-        run: _quickToggleRead,
-      ),
-    };
-  }
-
-  /// The default action, one tap away beside the title.
-  List<ShellActionSpec> _navbarActions() {
-    final quick = _quick();
-    final ready = !_busy && _detail != null && !_readPending;
-    return [
-      if (quick != null)
-        ShellActionSpec(
-          id: 'mail-reader-quick',
-          icon: quick.icon,
-          tooltip: quick.label,
-          enabled: ready,
-          callbackToken: (quick.label, ready),
-          onPressed: quick.run,
-        ),
-    ];
-  }
-
-  _MailMoreEntry _moreEntry(MailDockMore kind) {
+  _MailCommandEntry _commandEntry(
+    MailReaderCommand command, {
+    bool primary = false,
+  }) {
     final l10n = context.l10n;
     final ready = !_busy && _detail != null;
-    _MailMoreEntry entry(
-      String id,
-      IconData icon,
-      String label,
-      Future<void> Function() run, {
-      bool enabled = true,
-      bool destructive = false,
-    }) => (
-      id: id,
-      icon: icon,
-      label: label,
-      enabled: enabled,
-      destructive: destructive,
-      run: run,
-    );
-    return switch (kind) {
-      MailDockMore.markRead || MailDockMore.markUnread => entry(
-        'mark-read',
-        _mailMessageActionIcon(_unread ? 'mark_read' : 'mark_unread'),
-        _unread ? l10n.mailMarkRead : l10n.mailMarkUnread,
-        _toggleRead,
-        enabled: ready && !_readPending,
+    final (icon, label, run, enabled) = switch (command) {
+      MailReaderCommand.reply => (
+        Icons.reply_outlined,
+        l10n.mailReply,
+        _replyLast,
+        ready && _messages.isNotEmpty,
       ),
-      MailDockMore.snooze || MailDockMore.unsnooze => entry(
-        'snooze',
-        _mailMessageActionIcon(_messageSnoozed ? 'unsnooze' : 'snooze'),
-        _messageSnoozed ? l10n.mailUnsnooze : l10n.mailSnooze,
-        _toggleSnooze,
-        enabled: ready,
+      MailReaderCommand.replyAll => (
+        Icons.reply_all_outlined,
+        l10n.mailReplyAll,
+        _replyAllLast,
+        ready && _messages.isNotEmpty,
       ),
-      MailDockMore.mute || MailDockMore.unmute => entry(
-        'mute',
-        _mailMessageActionIcon(_muted ? 'unmute' : 'mute'),
-        _muted ? l10n.mailUnmute : l10n.mailMute,
-        _toggleMute,
-        enabled: ready,
+      MailReaderCommand.forward => (
+        Icons.forward_outlined,
+        l10n.mailForward,
+        _forwardLast,
+        ready && _messages.isNotEmpty,
       ),
-      MailDockMore.labels => entry(
-        'labels',
-        Icons.label_outline,
-        l10n.mailLabels,
-        _readerLabels,
-        enabled: ready,
-      ),
-      MailDockMore.archive || MailDockMore.restore => entry(
-        'archive',
-        _canRestore ? Icons.inbox_outlined : Icons.archive_outlined,
-        _canRestore ? l10n.mailRestore : l10n.mailArchive,
+      MailReaderCommand.archive => (
+        Icons.archive_outlined,
+        l10n.mailArchive,
         _archiveOrRestore,
-        enabled: ready,
+        ready && !_readPending,
       ),
-      MailDockMore.move => entry(
-        'move',
-        Icons.drive_file_move_outlined,
-        l10n.mailMove,
-        _moveMessage,
-        enabled: ready,
+      MailReaderCommand.restore => (
+        Icons.inbox_outlined,
+        l10n.mailRestore,
+        _archiveOrRestore,
+        ready && !_readPending,
       ),
-      MailDockMore.appearance => entry(
-        'appearance',
-        Icons.contrast_rounded,
-        l10n.mailMessageAppearance,
-        _chooseAppearanceAsync,
-      ),
-      MailDockMore.images => entry(
-        'images',
-        _showImages ? Icons.image_outlined : Icons.image_not_supported_outlined,
-        _showImages ? l10n.mailHideImages : l10n.mailLoadImages,
-        _toggleImagesAsync,
-      ),
-      MailDockMore.share => entry(
-        'share',
-        Icons.ios_share_outlined,
-        l10n.commonShare,
-        _shareMessage,
-        enabled: _detail != null,
-      ),
-      MailDockMore.trash => entry(
-        'trash',
+      MailReaderCommand.trash => (
         _mailMessageActionIcon('trash'),
         l10n.commonDelete,
         _trashMessage,
-        enabled: ready,
-        destructive: true,
+        ready && !_readPending,
+      ),
+      MailReaderCommand.markRead => (
+        _mailMessageActionIcon('mark_read'),
+        l10n.mailMarkRead,
+        primary ? _quickToggleRead : _toggleRead,
+        ready && !_readPending,
+      ),
+      MailReaderCommand.markUnread => (
+        _mailMessageActionIcon('mark_unread'),
+        l10n.mailMarkUnread,
+        primary ? _quickToggleRead : _toggleRead,
+        ready && !_readPending,
+      ),
+      MailReaderCommand.star => (
+        Icons.star_border_rounded,
+        l10n.mailStar,
+        _toggleStar,
+        ready,
+      ),
+      MailReaderCommand.unstar => (
+        Icons.star_rounded,
+        l10n.mailUnstar,
+        _toggleStar,
+        ready,
+      ),
+      MailReaderCommand.snooze => (
+        _mailMessageActionIcon('snooze'),
+        l10n.mailSnooze,
+        _toggleSnooze,
+        ready,
+      ),
+      MailReaderCommand.unsnooze => (
+        _mailMessageActionIcon('unsnooze'),
+        l10n.mailUnsnooze,
+        _toggleSnooze,
+        ready,
+      ),
+      MailReaderCommand.mute => (
+        _mailMessageActionIcon('mute'),
+        l10n.mailMute,
+        _toggleMute,
+        ready,
+      ),
+      MailReaderCommand.unmute => (
+        _mailMessageActionIcon('unmute'),
+        l10n.mailUnmute,
+        _toggleMute,
+        ready,
+      ),
+      MailReaderCommand.labels => (
+        Icons.label_outline,
+        l10n.mailLabels,
+        _readerLabels,
+        ready,
+      ),
+      MailReaderCommand.move => (
+        Icons.drive_file_move_outlined,
+        l10n.mailMove,
+        _moveMessage,
+        ready,
+      ),
+      MailReaderCommand.appearance => (
+        Icons.contrast_rounded,
+        l10n.mailMessageAppearance,
+        _chooseAppearanceAsync,
+        true,
+      ),
+      MailReaderCommand.images => (
+        _showImages ? Icons.image_outlined : Icons.image_not_supported_outlined,
+        _showImages ? l10n.mailHideImages : l10n.mailLoadImages,
+        _toggleImagesAsync,
+        true,
+      ),
+      MailReaderCommand.share => (
+        Icons.ios_share_outlined,
+        l10n.commonShare,
+        _shareMessage,
+        _detail != null,
       ),
     };
+    return (
+      id: command.id,
+      icon: icon,
+      label: label,
+      enabled: enabled,
+      destructive: command == MailReaderCommand.trash,
+      run: run,
+    );
   }
 
-  /// Replies (or a read-only mailbox's common commands) fill the bar beside
-  /// Back; More holds everything else, with Delete last.
+  /// The phone's one action area: Back, the plan's bar with More, and the
+  /// default action (Archive) as the filled circle.
   ShellDockActionGroup _dockGroup() {
     final plan = _dockPlan();
     final appearance = MailAppearancePreference.instance.value;
 
-    ShellDockGroupAction action(MailDockMore kind) {
-      final entry = _moreEntry(kind);
+    ShellDockGroupAction action(
+      MailReaderCommand command, {
+      bool primary = false,
+    }) {
+      final entry = _commandEntry(command, primary: primary);
       return ShellDockGroupAction(
         id: entry.id,
         icon: entry.icon,
@@ -322,9 +319,10 @@ extension _MailReaderChrome on _MailReaderState {
       );
     }
 
-    ShellDockMoreItem more(MailDockMore kind) => kind == MailDockMore.appearance
+    ShellDockMoreItem more(MailReaderCommand command) =>
+        command == MailReaderCommand.appearance
         ? ShellDockChoice(
-            id: 'appearance',
+            id: command.id,
             icon: Icons.contrast_rounded,
             label: context.l10n.mailMessageAppearance,
             options: [
@@ -334,13 +332,17 @@ extension _MailReaderChrome on _MailReaderState {
             selectedId: appearance?.name ?? 'auto',
             onSelected: _setAppearance,
           )
-        : action(kind);
+        : action(command);
 
     return ShellDockActionGroup(
-      actions: [for (final kind in plan.bar) action(kind)],
+      primary: switch (plan.primary) {
+        null => null,
+        final command => action(command, primary: true),
+      },
+      actions: [for (final command in plan.bar) action(command)],
       more: [
         for (final section in plan.more)
-          [for (final kind in section) more(kind)],
+          [for (final command in section) more(command)],
       ],
     );
   }
@@ -364,44 +366,12 @@ extension _MailReaderChrome on _MailReaderState {
     if (value != null) await preference.selectMode(value);
   }
 
-  /// The More sheet for split panes and standalone readers, which have no
-  /// shell dock: replies first, then the same entries as the dock's More.
-  Future<void> _chooseAction({
-    bool includeReply = false,
-    bool includeReplies = true,
-  }) async {
+  /// The floating bar's More sheet: what [plan] left off the bar.
+  Future<void> _chooseAction(MailReaderDockPlan plan) async {
     if (_busy || _detail == null) return;
-    final plan = _dockPlan();
-    final entries = <_MailMoreEntry>[
-      if (includeReply && plan.replies.contains(MailDockReply.reply))
-        (
-          id: 'reply',
-          icon: Icons.reply_outlined,
-          label: context.l10n.mailReply,
-          enabled: _messages.isNotEmpty,
-          destructive: false,
-          run: _replyLast,
-        ),
-      if (includeReplies && plan.replies.contains(MailDockReply.replyAll))
-        (
-          id: 'reply_all',
-          icon: Icons.reply_all_outlined,
-          label: context.l10n.mailReplyAll,
-          enabled: true,
-          destructive: false,
-          run: _replyAllLast,
-        ),
-      if (includeReplies && plan.replies.contains(MailDockReply.forward))
-        (
-          id: 'forward',
-          icon: Icons.forward_outlined,
-          label: context.l10n.mailForward,
-          enabled: true,
-          destructive: false,
-          run: _forwardLast,
-        ),
-      for (final kind in [...plan.bar, ...plan.more.expand((s) => s)])
-        _moreEntry(kind),
+    final entries = [
+      for (final section in plan.more)
+        for (final command in section) _commandEntry(command),
     ];
     final value = await showAppActionSheet<String>(
       context: context,

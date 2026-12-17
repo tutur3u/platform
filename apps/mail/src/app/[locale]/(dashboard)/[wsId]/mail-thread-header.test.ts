@@ -1,44 +1,38 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import type { MailLabel } from '@tuturuuu/internal-api';
 import { createElement } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { MailThreadHeader } from './mail-thread-header';
 
-vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key }));
+vi.mock('next-intl', () => ({
+  useTranslations: () => (key: string, values?: { count?: number }) =>
+    values?.count === undefined ? key : `${key}:${values.count}`,
+}));
 afterEach(cleanup);
-function header(unread = false) {
-  const onRead = vi.fn();
+
+it('shows only the subject for one plain message', () => {
+  const { container } = render(
+    createElement(MailThreadHeader, { messageCount: 1, subject: 'Hello' })
+  );
+  expect(screen.getByRole('heading', { name: 'Hello' })).toBeTruthy();
+  expect(container.textContent).toBe('Hello');
+  expect(screen.queryByRole('button')).toBeNull();
+});
+
+it('adds the count, labels and files a conversation has', () => {
+  const onToggleAttachments = vi.fn();
   render(
     createElement(MailThreadHeader, {
-      subject: 'Mail',
-      messageCount: 1,
-      starred: false,
-      unread,
-      onRead,
-      actionPending: false,
-      isDraft: false,
-      onStar: vi.fn(),
-      onArchive: vi.fn(),
-      onTrash: vi.fn(),
+      attachmentCount: 3,
+      labels: [{ id: 'a', kind: 'custom', name: 'Finance' } as MailLabel],
+      messageCount: 4,
+      onToggleAttachments,
+      subject: 'Hello',
     })
   );
-  return onRead;
-}
-it('provides a compact unread action for a viewed thread', () => {
-  const onRead = header();
-  fireEvent.click(screen.getByRole('button', { name: 'mark_unread' }));
-  expect(onRead).toHaveBeenCalledOnce();
+  expect(screen.getByText('message_count:4')).toBeTruthy();
+  expect(screen.getByText('Finance')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'attachments (3)' }));
+  expect(onToggleAttachments).toHaveBeenCalledOnce();
 });
-it('offers mark read on an unread thread', () => {
-  const onRead = header(true);
-  fireEvent.click(screen.getByRole('button', { name: 'mark_read' }));
-  expect(onRead).toHaveBeenCalledOnce();
-});
-it.each(['mark_unread', 'star', 'archive', 'trash'])(
-  'shows a keyboard-accessible tooltip for %s',
-  async (name) => {
-    header();
-    fireEvent.focus(screen.getByRole('button', { name }));
-    expect((await screen.findByRole('tooltip')).textContent).toBe(name);
-  }
-);

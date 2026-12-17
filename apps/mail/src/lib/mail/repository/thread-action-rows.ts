@@ -7,9 +7,11 @@ export async function loadThreadActionRows(
   access: { admin: AnyRecord; mailbox: { groupPolicy?: unknown } },
   ctx: MailRouteContext,
   mailboxId: string,
-  threadIds: string[]
+  threadIds: string[],
+  /** Leaves out messages younger than this, which the reader had not seen. */
+  heldForMs = 0
 ): Promise<AnyRecord[]> {
-  const before = new Date().toISOString();
+  const before = new Date(Date.now() - heldForMs).toISOString();
   const rows: AnyRecord[] = [];
   let cursor: string | undefined;
   for (;;) {

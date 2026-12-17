@@ -1,6 +1,7 @@
 'use client';
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { saveHeldMailAction } from './mail-undo-window';
 
 interface RefetchableQuery {
   isFetching: boolean;
@@ -28,6 +29,7 @@ export function useMailRefresh({
   const mutation = useMutation({
     mutationKey: ['mail', workspaceId, 'refresh'],
     mutationFn: async () => {
+      saveHeldMailAction();
       await Promise.all([
         mailboxId ? threadsQuery.refetch({ throwOnError: true }) : null,
         bootstrapQuery.refetch({ throwOnError: true }),

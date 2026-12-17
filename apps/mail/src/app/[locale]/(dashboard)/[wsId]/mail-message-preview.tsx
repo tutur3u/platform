@@ -11,6 +11,7 @@ import {
   useSyncExternalStore,
 } from 'react';
 import { buildMailInlineImages } from '@/lib/mail/inline-images';
+import { fitMailDocument, watchMailOverflow } from './mail-message-fit';
 import { buildMailMessagePreviewDocument } from './mail-message-preview-utils';
 import {
   resolveMailPreviewAppearance,
@@ -66,6 +67,7 @@ export function MailMessagePreview({
     observer.current?.disconnect();
     const body = frame.current?.contentDocument?.body;
     if (!hydrated || !body?.hasAttribute('data-mail-preview')) return;
+    fitMailDocument(body.ownerDocument);
     collapseMailQuotedHistory(body.ownerDocument, t('quoted_text'));
     applyMailPreviewContrast(
       body.ownerDocument,
@@ -73,9 +75,13 @@ export function MailMessagePreview({
       mode
     );
     setReadyDocument(previewDocument);
-    observer.current = new ResizeObserver(resize);
+    observer.current = new ResizeObserver(() => {
+      resize();
+      watchMailOverflow(body.ownerDocument);
+    });
     observer.current.observe(body);
     resize();
+    watchMailOverflow(body.ownerDocument);
   }, [hydrated, mode, previewDocument, resize, t]);
 
   useEffect(() => {

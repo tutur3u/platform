@@ -18,6 +18,7 @@ import {
   updateMailCatchAllConfiguration,
   updateMailMailboxSettings,
   updateMailMessageState,
+  updateMailThreadState,
   upsertMailDomain,
 } from './mail';
 
@@ -30,6 +31,28 @@ function jsonResponse(payload: unknown) {
 }
 
 describe('mail internal API helpers', () => {
+  it('lets a thread change outlive the page that sent it', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({}));
+    await updateMailThreadState(
+      'ws',
+      'box',
+      'thread',
+      { action: 'archive', heldForMs: 5000 },
+      {
+        baseUrl: 'https://mail.example.com',
+        fetch: fetchMock as unknown as typeof fetch,
+      }
+    );
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://mail.example.com/api/v1/workspaces/ws/mail/mailboxes/box/threads/thread',
+      expect.objectContaining({
+        body: JSON.stringify({ action: 'archive', heldForMs: 5000 }),
+        keepalive: true,
+        method: 'PATCH',
+      })
+    );
+  });
+
   it('defaults mail helpers to the configured mail app origin outside apps/mail', async () => {
     const fetchMock = vi
       .fn()

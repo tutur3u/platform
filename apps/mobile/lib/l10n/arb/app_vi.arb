@@ -8011,6 +8011,7 @@
   "mailNoAttachments": "Không có tệp đính kèm",
   "mailMember": "Thành viên",
   "mailReceived": "Đã nhận",
+  "mailReplyToMessage": "Trả lời thư này",
   "mailReplyTo": "Trả lời đến",
   "mailMessageId": "Mã thư",
   "mailInReplyTo": "Trả lời cho",

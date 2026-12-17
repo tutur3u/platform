@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   upsert: vi.fn(),
   messages: vi.fn(),
   table: vi.fn(),
+  before: vi.fn(),
 }));
 vi.mock('./bootstrap', () => ({ requireMailboxAccess: mocks.access }));
 vi.mock('./organization', () => ({ bulkUpdateMail: mocks.bulk }));
@@ -52,7 +53,10 @@ beforeEach(() => {
       select: vi.fn().mockReturnThis(),
       eq: vi.fn().mockReturnThis(),
       in: vi.fn().mockReturnThis(),
-      lte: vi.fn().mockReturnThis(),
+      lte: (_key: string, value: string) => {
+        mocks.before(value);
+        return messageQuery;
+      },
       order: vi.fn().mockReturnThis(),
       limit: (value: number) => {
         size = value;
@@ -98,6 +102,17 @@ it('archives every message in a long thread and marks each read', async () => {
       archived_at: expect.any(String),
       read_at: row.archived_at,
     });
+});
+it('leaves alone a message that arrived while the action waited for an Undo', async () => {
+  vi.useFakeTimers({ now: new Date('2026-12-17T09:00:10.000Z') });
+  await updateMailThreadState({
+    ctx,
+    mailboxId: 'mailbox',
+    threadId: 'thread',
+    payload: { action: 'archive', heldForMs: 6000 },
+  });
+  vi.useRealTimers();
+  expect(mocks.before.mock.calls[0]).toEqual(['2026-12-17T09:00:04.000Z']);
 });
 it('bulk updates do not silently drop messages beyond the former 500-message limit', async () => {
   const result = await bulkUpdateMailThreads({

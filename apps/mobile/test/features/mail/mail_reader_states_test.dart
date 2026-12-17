@@ -144,10 +144,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('3 messages'), findsOneWidget);
     expect(find.text('Finance'), findsOneWidget);
-    // Attachments add Conversation and Attachments tabs; Snooze stays in
-    // More.
+    // One chip opens the files and, from there, returns to the messages;
+    // Snooze stays in More.
     expect(find.text('Attachments (1)'), findsOneWidget);
-    expect(find.text('Conversation'), findsOneWidget);
+    expect(find.text('Conversation'), findsNothing);
     expect(find.byTooltip('Snooze'), findsNothing);
     // The subject is the page heading, with the labels beside it.
     expect(find.byKey(const ValueKey('mail-reader-subject')), findsOneWidget);
@@ -165,6 +165,7 @@ void main() {
     await tester.tap(find.textContaining('Attachments ('));
     await tester.pumpAndSettle();
     expect(find.text('plan.pdf'), findsOneWidget);
+    expect(find.text('Conversation'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

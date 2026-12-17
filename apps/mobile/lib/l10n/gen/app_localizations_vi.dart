@@ -18117,6 +18117,9 @@ class AppLocalizationsVi extends AppLocalizations {
   String get mailReceived => 'Đã nhận';
 
   @override
+  String get mailReplyToMessage => 'Trả lời thư này';
+
+  @override
   String get mailReplyTo => 'Trả lời đến';
 
   @override

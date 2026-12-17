@@ -1,12 +1,14 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:mobile/core/input/desktop_shortcut_platform.dart';
 import 'package:mobile/core/layout/layout.dart';
 import 'package:mobile/core/responsive/adaptive_sheet.dart';
+import 'package:mobile/core/responsive/breakpoints.dart';
 import 'package:mobile/core/router/routes.dart';
-import 'package:mobile/core/ui/kit/kit.dart';
 import 'package:mobile/core/ui/ui.dart';
 import 'package:mobile/data/sources/api_client.dart';
 import 'package:mobile/features/mail/data/mail_people_resolver.dart';
@@ -28,6 +30,7 @@ import 'package:mobile/features/mail/view/mail_reader_dock_plan.dart';
 import 'package:mobile/features/mail/view/mail_reader_header.dart';
 import 'package:mobile/features/mail/view/mail_reader_identity.dart';
 import 'package:mobile/features/mail/view/mail_rendered_documents.dart';
+import 'package:mobile/features/mail/view/mail_row_parts.dart';
 import 'package:mobile/features/mail/view/mail_skeletons.dart';
 import 'package:mobile/features/mail/view/mail_swipe_preferences.dart';
 import 'package:mobile/features/shell/cubit/shell_chrome_actions_cubit.dart';
@@ -61,6 +64,7 @@ class MailReader extends StatefulWidget {
     this.onClose,
     this.onActionClose,
     this.adaptiveActions = false,
+    this.covered = false,
     this.pushRoute,
     this.renderedDocuments,
     this.refreshOnOpen = false,
@@ -77,6 +81,10 @@ class MailReader extends StatefulWidget {
     super.key,
   });
   final MailRepository repository;
+
+  /// Another page, such as Mail settings, covers this pane. It needs the
+  /// shell's dock, which the pane's own bar otherwise replaces.
+  final bool covered;
   final String workspaceId;
   final String mailboxId;
   final String fromAddress;
@@ -144,6 +152,10 @@ class MailReader extends StatefulWidget {
   @override
   State<MailReader> createState() => _MailReaderState();
 }
+
+/// Widest a message column grows: room for designed mail, which is usually 600
+/// to 680 wide, and a comfortable line for prose.
+const double _readingWidth = 840;
 
 class _MailReaderState extends State<MailReader> {
   late final _peopleResolver = MailPeopleResolver();
@@ -441,16 +453,18 @@ class _MailReaderState extends State<MailReader> {
         ? ''
         : l10n.mailNoSubject;
     final pane = AppMasterDetail.inDetailPaneOf(context);
-    final wideActions = widget.adaptiveActions && usesMailActionBar(context);
     final sharedShell = lookupShellTitleOverrideCubit(context) != null;
+    final wide = usesMailActionBar(context);
+    // Beside the list the reader has its own bar, so the commands stay with
+    // the message. A phone on its side would show the shell's dock across
+    // both panes; that dock gives way to the bar.
+    final dock = sharedShell && !pane && !(widget.adaptiveActions && wide);
+    final replacesDock = sharedShell && pane && !wide;
     // Capture the shell inset before Scaffold adjusts its body's MediaQuery.
-    final readerBottomClearance = AppPageInsets.contentBottomClearance(context);
+    final shellClearance = AppPageInsets.contentBottomClearance(context);
 
-    final phoneReply =
-        sharedShell && !pane && !wideActions && _dockPlan().replies.isNotEmpty;
+    final side = _sideInsets(context, pane: pane);
 
-    // A pane header (split layouts) or the shell owns the message controls.
-    final headerControls = sharedShell || pane;
     final attachments = _attachmentsTab && _attachments.isNotEmpty;
     final messages = _messages;
     final count = _detail == null
@@ -462,86 +476,112 @@ class _MailReaderState extends State<MailReader> {
       fit: StackFit.expand,
       children: [
         if (sharedShell && !pane && !_childRouteOpen)
-          _readerChrome(title, wideActions: wideActions),
+          _readerChrome(title, dock: dock),
+        if (replacesDock && !_childRouteOpen && !widget.covered)
+          const ShellChromeActions(
+            ownerId: 'mail-reader-bar',
+            locations: {Routes.mail},
+            hidesDock: true,
+          ),
         Scaffold(
           backgroundColor: sharedShell
               ? Colors.transparent
               : AppTokens.of(context).colorScheme.background,
-          appBar: sharedShell || pane
+          appBar: sharedShell || pane ? null : _fallbackAppBar(title),
+          // Messages fill the height and scroll behind the floating bar; the
+          // list's own end padding keeps the last line clear of it.
+          extendBody: true,
+          bottomNavigationBar: dock
               ? null
-              : _fallbackAppBar(title, wideActions: wideActions),
-          body: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (pane && !wideActions) _paneHeader(),
-              Expanded(
-                child: LayoutBuilder(
-                  builder: (context, constraints) =>
-                      NotificationListener<ScrollMetricsNotification>(
-                        onNotification: _onScrollMetrics,
-                        child: NotificationListener<ScrollNotification>(
-                          onNotification: _onScroll,
-                          child: ListView.builder(
-                            padding: _readerInsets(
-                              constraints.maxWidth,
-                              bottom: wideActions || phoneReply
-                                  ? 0
-                                  : readerBottomClearance,
-                              wide: wideActions,
-                            ),
-                            itemCount: count,
-                            itemBuilder: (context, index) {
-                              if (index == 0) return _threadHeader(title);
-                              if (_detail == null) return _summaryPreview();
-                              if (attachments) return _attachmentGrid();
-                              return _messageCard(
-                                messages[index - 1],
-                                headerControls,
-                              );
-                            },
-                          ),
-                        ),
+              : Padding(
+                  padding: EdgeInsets.only(left: side.left, right: side.right),
+                  child: _readerActionBar(
+                    // The compact bar tucks into the home indicator's area.
+                    bottomClearance: wide ? shellClearance : shellClearance / 2,
+                    closable: pane,
+                    compact: pane && !wide,
+                  ),
+                ),
+          body: LayoutBuilder(
+            builder: (context, constraints) {
+              final width = constraints.maxWidth;
+              final flat = width < Breakpoints.mediumMin;
+              final insets = _readerInsets(
+                width,
+                side: side,
+                bottom: dock
+                    ? shellClearance
+                    : MediaQuery.paddingOf(context).bottom,
+              );
+              Widget inset(Widget child) => flat
+                  ? Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.lg,
                       ),
-                ),
-              ),
-              if (wideActions)
-                _wideReaderActions(bottomClearance: readerBottomClearance)
-              else if (phoneReply)
-                _readerActionBar(
-                  bottomClearance: readerBottomClearance,
-                  labelled: false,
-                  repliesOnly: true,
-                ),
-            ],
+                      child: child,
+                    )
+                  : child;
+              return Stack(
+                fit: StackFit.expand,
+                children: [
+                  NotificationListener<ScrollMetricsNotification>(
+                    onNotification: _onScrollMetrics,
+                    child: NotificationListener<ScrollNotification>(
+                      onNotification: _onScroll,
+                      child: ListView.builder(
+                        padding: insets,
+                        itemCount: count,
+                        itemBuilder: (context, index) {
+                          if (index == 0) return inset(_threadHeader(title));
+                          if (_detail == null) return inset(_summaryPreview());
+                          if (attachments) return inset(_attachmentGrid());
+                          return _messageCard(messages[index - 1], flat: flat);
+                        },
+                      ),
+                    ),
+                  ),
+                  if (pane && wide && _subjectInTitle && title.isNotEmpty)
+                    Align(
+                      alignment: Alignment.topCenter,
+                      child: _paneSubject(title),
+                    ),
+                ],
+              );
+            },
           ),
         ),
       ],
     );
   }
 
+  /// Narrow readers hand the full width to the messages, which pad their own
+  /// text. Wide ones centre a column of readable line length.
   EdgeInsets _readerInsets(
     double width, {
+    required EdgeInsets side,
     required double bottom,
-    required bool wide,
   }) {
-    // Wide readers fill the pane edge to edge, as web Mail's thread view
-    // (`p-2 md:p-3`); phones keep the reading measure.
-    if (wide) {
-      return EdgeInsets.fromLTRB(
-        AppSpacing.md,
-        AppSpacing.sm,
-        AppSpacing.md,
-        bottom + AppLayout.scrollEndGap,
-      );
+    final end = bottom + AppLayout.scrollEndGap;
+    if (width < Breakpoints.mediumMin) {
+      return side.copyWith(top: AppSpacing.sm, bottom: end);
     }
-    final insets = AppPageInsets.of(
-      context,
-      width: width,
-      kind: AppPageKind.reading,
+    final margin = math.max(AppSpacing.md, (width - _readingWidth) / 2);
+    return EdgeInsets.fromLTRB(
+      math.max(margin, side.left + AppSpacing.md),
+      AppSpacing.sm,
+      math.max(margin, side.right + AppSpacing.md),
+      end,
     );
-    return insets.copyWith(
-      top: AppSpacing.sm,
-      bottom: bottom + AppLayout.scrollEndGap,
+  }
+
+  /// The notch or camera side of a phone held sideways. The list beside a
+  /// pane already covers the leading edge.
+  static EdgeInsets _sideInsets(BuildContext context, {required bool pane}) {
+    final safe = MediaQuery.paddingOf(context);
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    return EdgeInsets.only(
+      left: pane && !rtl ? 0 : safe.left,
+      right: pane && rtl ? 0 : safe.right,
     );
   }
 

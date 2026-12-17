@@ -73,6 +73,7 @@ extension PumpApp on WidgetTester {
     GoRouter router, {
     Widget Function(Widget app)? wrap,
     Brightness? brightness,
+    Locale? locale,
   }) {
     final app = shad.ShadcnApp.router(
       debugShowCheckedModeBanner: false,
@@ -83,6 +84,7 @@ extension PumpApp on WidgetTester {
         ...AppLocalizations.localizationsDelegates,
         AppShadcnLocalizationsDelegate(),
       ],
+      locale: locale,
       supportedLocales: AppLocalizations.supportedLocales,
       routerConfig: router,
       builder: ShadcnMaterialBridge.appBuilder,

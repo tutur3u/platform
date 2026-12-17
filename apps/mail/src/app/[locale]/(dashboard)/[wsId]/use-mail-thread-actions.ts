@@ -13,7 +13,7 @@ import {
 } from '@tuturuuu/internal-api';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   reconcileMailWhenIdle,
   waitForMailBackgroundReads,
@@ -34,11 +34,39 @@ import {
   type MailThreadRevision,
   threadRevision,
 } from './mail-thread-revision';
+import {
+  holdMailAction,
+  isMailActionHeld,
+  MailActionUndone,
+  saveHeldMailAction,
+  watchPageLeave,
+} from './mail-undo-window';
 
 export { updateThreadPages } from './mail-thread-optimistic';
 
 type ThreadAction = Parameters<typeof updateMailThreadState>[3]['action'];
 type BulkAction = 'archive' | 'mark_read' | 'trash';
+
+/** Actions that take an open conversation out of its folder. */
+const LEAVES_FOLDER = new Set<ThreadAction>(['archive', 'restore', 'trash']);
+
+/**
+ * Archive and Delete wait for an Undo before they are written. Undo then has
+ * nothing to reverse, so every message keeps the archived, trashed and read
+ * state it had.
+ */
+const HOLDS = new Set<ThreadAction>(['archive', 'trash']);
+
+/** How long the action waited, within the day the server accepts. */
+const heldForMs = (since: number) =>
+  Math.min(Math.max(0, Date.now() - since), 86_400_000);
+
+/** A conversation already in Archive or Trash has nowhere to move. */
+function movesNothing(action: ThreadAction, folder: MailFolder) {
+  if (action === 'trash') return folder === 'trash';
+  return action === 'archive' && (folder === 'archive' || folder === 'trash');
+}
+
 export type MailSyncState = 'idle' | 'syncing' | 'synced' | 'failed';
 
 export function useMailThreadActions({
@@ -120,7 +148,12 @@ export function useMailThreadActions({
         );
     }
   };
-  const actionsPending = pendingActions.length > 0;
+  const [heldThreadId, setHeldThreadId] = useState<string | null>(null);
+  // An action that only waits for an Undo does not block the list's controls.
+  const actionsPending = pendingActions.some(
+    (variables) =>
+      heldThreadId === null || variables.targetThreadId !== heldThreadId
+  );
   const actionPending = pendingActions.some(
     (variables) =>
       Object.keys(variables).length === 0 ||
@@ -130,6 +163,15 @@ export function useMailThreadActions({
   );
   const selectedThreadIdRef = useRef(threadId);
   selectedThreadIdRef.current = threadId;
+  // Moving on saves the held action: another folder or mailbox, leaving Mail,
+  // or opening the same conversation again.
+  useEffect(
+    () => () => saveHeldMailAction(),
+    [workspaceId, activeMailboxId, folder]
+  );
+  useEffect(() => {
+    if (isMailActionHeld(threadId)) saveHeldMailAction();
+  }, [threadId]);
 
   const snapshot = (ids: Set<string>, action: ThreadAction) =>
     snapshotMailThreads({
@@ -172,6 +214,9 @@ export function useMailThreadActions({
 
   const stateMutation = useMutation({
     mutationKey: [...actionKey, 'state'],
+    // Offline, the action fails and the row returns. A paused one would offer
+    // its Undo much later, or be lost with the tab.
+    networkMode: 'always',
     mutationFn: async ({
       action,
       targetThreadId,
@@ -184,32 +229,56 @@ export function useMailThreadActions({
       targetWorkspaceId: string;
       threadRevisions: Record<string, MailThreadRevision>;
     }) => {
-      await waitForMailBackgroundReads(
-        queryClient,
-        targetWorkspaceId,
-        mailboxId,
-        [targetThreadId]
-      );
+      let leaving = false;
+      let heldSince: number | undefined;
+      if (HOLDS.has(action)) {
+        setHeldThreadId(targetThreadId);
+        const { outcome, since } = await holdMailAction({
+          message: t(
+            action === 'trash' ? 'moved_to_trash' : 'conversation_archived'
+          ),
+          threadId: targetThreadId,
+          undoLabel: t('undo'),
+        });
+        setHeldThreadId((held) => (held === targetThreadId ? null : held));
+        if (outcome === 'undo') throw new MailActionUndone();
+        setSyncState({ mailboxId, targetWorkspaceId }, 'syncing');
+        leaving = outcome === 'leave';
+        heldSince = since;
+      }
+      // Earlier automatic reads go first, unless the page closes meanwhile.
+      if (!leaving) {
+        const page = watchPageLeave();
+        await Promise.race([
+          waitForMailBackgroundReads(
+            queryClient,
+            targetWorkspaceId,
+            mailboxId,
+            [targetThreadId]
+          ),
+          page.left,
+        ]).finally(page.stop);
+      }
       return updateMailThreadState(
         targetWorkspaceId,
         mailboxId,
         targetThreadId,
-        { action }
+        heldSince === undefined
+          ? { action }
+          : { action, heldForMs: heldForMs(heldSince) }
       );
     },
     onMutate: async (variables) => {
       const { action, targetThreadId } = variables;
       beginOperation();
-      setSyncState(variables, 'syncing');
+      if (!HOLDS.has(action)) setSyncState(variables, 'syncing');
       const context = await snapshot(new Set([targetThreadId]), action);
       let navigatedTo: string | null | undefined;
       if (
         selectedThreadIdRef.current === targetThreadId &&
-        (action === 'archive' || action === 'trash')
+        LEAVES_FOLDER.has(action)
       ) {
         navigatedTo =
-          action === 'archive' &&
-          folder === 'inbox' &&
           getMailArchiveBehavior() === 'next'
             ? nextMailThreadId(
                 threads,
@@ -224,12 +293,13 @@ export function useMailThreadActions({
     },
     onError: (error, variables, context) => {
       restore(context?.snapshot);
+      if (error instanceof MailActionUndone) return;
       if (
         context?.snapshot?.mailboxId === activeMailboxId &&
         context.snapshot.workspaceId === workspaceId &&
         context.navigatedTo !== undefined &&
         selectedThreadIdRef.current === context.navigatedTo &&
-        (variables.action === 'archive' || variables.action === 'trash')
+        LEAVES_FOLDER.has(variables.action)
       ) {
         reopenThread(variables.targetThreadId);
       }
@@ -294,8 +364,6 @@ export function useMailThreadActions({
         (action === 'archive' || action === 'trash')
       ) {
         navigatedTo =
-          action === 'archive' &&
-          folder === 'inbox' &&
           getMailArchiveBehavior() === 'next'
             ? nextMailThreadId(threads, previousThreadId, ids)
             : null;
@@ -355,6 +423,7 @@ export function useMailThreadActions({
       ...bulkMutation,
       mutate: (action: BulkAction) => {
         if (!activeMailboxId) return;
+        saveHeldMailAction();
         const threadIds = [...selectedThreads].filter(
           (id) => !inFlight.current.has(id)
         );
@@ -372,6 +441,7 @@ export function useMailThreadActions({
     mutateThread: (action: ThreadAction, targetThreadId = threadId) => {
       if (!activeMailboxId) return;
       if (!targetThreadId || inFlight.current.has(targetThreadId)) return;
+      if (movesNothing(action, folder)) return;
       inFlight.current.add(targetThreadId);
       stateMutation.mutate({
         action,

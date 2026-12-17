@@ -467,7 +467,7 @@
     "add_label_name": "Add {name}",
     "add_to_blacklist": "Add to blacklist",
     "advanced_search": "Advanced search",
-    "after_archive": "After archiving an inbox conversation",
+    "after_archive": "After archiving or deleting a conversation",
     "after_archive_placeholder": "Choose what opens next",
     "ai_compose_description": "Create or revise content using mailbox instructions and the current conversation.",
     "ai_compose_instructions_placeholder": "Describe what the message should accomplish, key facts, and preferred tone.",
@@ -1112,7 +1112,10 @@
     "warning_empty_subject": "The subject is empty.",
     "warning_missing_attachment": "The message mentions an attachment, but no file is attached.",
     "write_message": "Write your message…",
-    "write_with_ai": "Write with AI"
+    "write_with_ai": "Write with AI",
+    "conversation_archived": "Conversation archived",
+    "moved_to_trash": "Moved to Trash",
+    "more_actions": "More actions"
   },
   "mobile_dock": {
     "apps": "Apps",

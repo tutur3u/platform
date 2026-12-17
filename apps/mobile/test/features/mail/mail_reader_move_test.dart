@@ -103,7 +103,7 @@ void main() {
     );
     await tester.tap(find.text('Open message'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Show menu'));
+    await tester.tap(find.byTooltip('More options'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Move'));
     await tester.pumpAndSettle();
@@ -241,7 +241,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Show menu'));
+    await tester.tap(find.byTooltip('More options'));
     await tester.pumpAndSettle();
     expect(find.text('Move'), findsNothing);
   });

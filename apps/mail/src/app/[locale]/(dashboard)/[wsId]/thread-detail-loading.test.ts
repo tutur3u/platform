@@ -42,7 +42,6 @@ describe('reader actions while loading the next body', () => {
       name: 'archive',
     }) as HTMLButtonElement;
     expect(archive.disabled).toBe(false);
-    expect(screen.getByRole('button', { name: 'unstar' })).toBeTruthy();
     fireEvent.click(archive);
     expect(onArchive).toHaveBeenCalledOnce();
     fireEvent.click(screen.getByRole('button', { name: 'back_to_messages' }));
@@ -108,3 +107,71 @@ it.each([
     ).toBe(false);
   }
 );
+
+it('keeps near misses beside the bar off the message, without blocking its scroll', () => {
+  render(
+    createElement(ThreadDetail, {
+      thread: {
+        thread: { id: 'thread', subject: 'Report' },
+        messages: [],
+      } as unknown as MailThreadDetail,
+      loading: false,
+      isDraft: false,
+      actionPending: false,
+      onArchive: vi.fn(),
+      onBack: vi.fn(),
+      onForward: vi.fn(),
+      onReply: vi.fn(),
+      onReplyAll: vi.fn(),
+      onStar: vi.fn(),
+      onTrash: vi.fn(),
+    })
+  );
+  const guard = document.querySelector('[data-mail-bar-guard]')!;
+  // Wheel and touch chain to the scroller only from inside it.
+  expect(guard.parentElement!.hasAttribute('data-mail-thread-scroll')).toBe(
+    true
+  );
+  expect(guard.parentElement!.lastElementChild).toBe(guard);
+  expect(guard.getAttribute('aria-hidden')).toBe('true');
+  expect(guard.className).toContain('sticky');
+  expect(guard.firstElementChild!.className).not.toContain('pointer-events');
+});
+
+it("names the newest message's labels in the heading", () => {
+  const label = (id: string, name: string) => ({ id, kind: 'custom', name });
+  const message = (id: string, labels: object[]) => ({
+    attachments: [],
+    direction: 'inbound',
+    fromAddress: `${id}@example.com`,
+    id,
+    labels,
+    recipients: [],
+    status: 'received',
+  });
+  render(
+    createElement(ThreadDetail, {
+      thread: {
+        thread: { id: 'thread', subject: 'Report' },
+        messages: [
+          message('older', [label('travel', 'Travel')]),
+          message('newest', [label('finance', 'Finance')]),
+        ],
+      } as unknown as MailThreadDetail,
+      loading: false,
+      isDraft: false,
+      actionPending: false,
+      onArchive: vi.fn(),
+      onBack: vi.fn(),
+      onForward: vi.fn(),
+      onReply: vi.fn(),
+      onReplyAll: vi.fn(),
+      onStar: vi.fn(),
+      onTrash: vi.fn(),
+    })
+  );
+  const heading = screen.getByRole('heading', { name: 'Report' });
+  const shown = heading.closest('header')!.textContent;
+  expect(shown).toContain('Finance');
+  expect(shown).not.toContain('Travel');
+});

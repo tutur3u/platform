@@ -18340,6 +18340,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mailReceived => 'Received';
 
   @override
+  String get mailReplyToMessage => 'Reply to this message';
+
+  @override
   String get mailReplyTo => 'Reply-to';
 
   @override

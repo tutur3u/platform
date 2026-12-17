@@ -1,117 +1,124 @@
 part of 'mail_reader.dart';
 
-/// In a split layout the shell navbar and dock stay with the inbox, so the
-/// detail pane carries a compact toolbar: the default action, Reply, More
-/// and Close. The subject is the content's own heading.
+/// Layout width of one icon button in the bar, with the gap after it.
+const double _barSlotWidth = kAppMinTapTarget + 4;
+
+/// The reader's one action area outside the phone dock: a floating bar with
+/// the default action filled, then the plan's commands by available width,
+/// More and, in a split pane, Close.
 extension _MailReaderPaneHeader on _MailReaderState {
-  Widget _wideReaderActions({required double bottomClearance}) => LayoutBuilder(
+  Widget _readerActionBar({
+    required double bottomClearance,
+    required bool closable,
+    required bool compact,
+  }) => LayoutBuilder(
     builder: (context, constraints) {
-      final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
-      return _readerActionBar(
+      final l10n = context.l10n;
+      final room = MailActionBar.innerWidth(constraints.maxWidth);
+      // The filled button, More and Close always show.
+      final fixed = closable ? 3 : 2;
+      final slots = ((room / _barSlotWidth).floor() - fixed).clamp(
+        1,
+        MailReaderDockPlan.maxSlots,
+      );
+      final plan = _dockPlan(slots: slots);
+      final primary = plan.primary;
+      // Words go to the two commands used most, once every icon fits. A
+      // [compact] bar, for a phone on its side, shows icons only.
+      final named = [
+        ?primary,
+        if (plan.bar.contains(MailReaderCommand.reply)) MailReaderCommand.reply,
+      ];
+      // A named button is measured by its word instead of an icon slot.
+      final icons =
+          fixed + plan.bar.length - (primary == null ? 1 : 0) - named.length;
+      final labelled =
+          !compact &&
+          room >=
+              icons * _barSlotWidth +
+                  named.fold<double>(
+                    0,
+                    (sum, command) =>
+                        sum +
+                        MailBarButton.labelExtent(
+                          context,
+                          _commandEntry(command).label,
+                        ),
+                  );
+      final ready = !_busy && _detail != null;
+
+      Widget button(MailReaderCommand command, {bool filled = false}) {
+        final entry = _commandEntry(command, primary: filled);
+        return MailBarButton(
+          key: ValueKey('mail-reader-${entry.id}'),
+          icon: entry.icon,
+          iconColor: command == MailReaderCommand.unstar
+              ? AppTokens.of(context).colorScheme.warning
+              : null,
+          label: entry.label,
+          shortcut: mailReaderShortcut(command),
+          showLabel: labelled && named.contains(command),
+          variant: filled
+              ? AppButtonVariant.primary
+              : command == MailReaderCommand.reply
+              ? AppButtonVariant.secondary
+              : AppButtonVariant.ghost,
+          onPressed: entry.enabled ? () => unawaited(entry.run()) : null,
+        );
+      }
+
+      return MailActionBar(
+        surfaceKey: const ValueKey('mail-reader-bar'),
+        label: l10n.mailMessageActions,
         bottomClearance: bottomClearance,
-        labelled: constraints.maxWidth >= mailBarLabelMinWidth * scale,
+        fadesContent: true,
+        children: [
+          if (primary != null) button(primary, filled: true),
+          for (final command in plan.bar) button(command),
+          MailBarButton(
+            key: const ValueKey('mail-reader-more'),
+            icon: Icons.more_horiz,
+            label: l10n.commonMoreOptions,
+            showLabel: false,
+            onPressed: ready ? () => unawaited(_chooseAction(plan)) : null,
+          ),
+          if (closable)
+            MailBarButton(
+              key: const ValueKey('mail-reader-close'),
+              icon: Icons.close,
+              label: MaterialLocalizations.of(context).closeButtonTooltip,
+              shortcut: supportsDesktopShortcuts() ? 'Esc' : null,
+              showLabel: false,
+              onPressed: _close,
+            ),
+        ],
       );
     },
   );
 
-  /// Reply, Reply all and Forward lead as on web Mail, labelled from
-  /// [mailBarLabelMinWidth] and icon-only below it; the default action,
-  /// More and Close follow as icons.
-  Widget _readerActionBar({
-    required double bottomClearance,
-    required bool labelled,
-    bool repliesOnly = false,
-  }) {
-    final l10n = context.l10n;
-    final ready = !_busy && _detail != null;
-    final quick = repliesOnly ? null : _quick();
-    final canReply = ready && _messages.isNotEmpty;
-    final replies = _dockPlan().replies;
-    return MailActionBar(
-      label: l10n.mailMessageActions,
-      bottomClearance: bottomClearance,
-      children: [
-        for (final kind in replies)
-          MailBarButton(
-            key: ValueKey('mail-bar-${kind.name}'),
-            icon: switch (kind) {
-              MailDockReply.reply => Icons.reply_outlined,
-              MailDockReply.replyAll => Icons.reply_all_outlined,
-              MailDockReply.forward => Icons.forward_outlined,
-            },
-            label: switch (kind) {
-              MailDockReply.reply => l10n.mailReply,
-              MailDockReply.replyAll => l10n.mailReplyAll,
-              MailDockReply.forward => l10n.mailForward,
-            },
-            showLabel: labelled || (repliesOnly && kind == MailDockReply.reply),
-            emphasized: kind == MailDockReply.reply,
-            onPressed: canReply
-                ? switch (kind) {
-                    MailDockReply.reply => _replyLast,
-                    MailDockReply.replyAll => _replyAllLast,
-                    MailDockReply.forward => _forwardLast,
-                  }
-                : null,
+  /// The subject once its heading has scrolled away, for a split pane whose
+  /// navbar belongs to the inbox.
+  Widget _paneSubject(String subject) {
+    final tokens = AppTokens.of(context);
+    return ExcludeSemantics(
+      child: DecoratedBox(
+        key: const ValueKey('mail-pane-subject'),
+        decoration: BoxDecoration(
+          color: tokens.colorScheme.background,
+          border: Border(bottom: BorderSide(color: tokens.colorScheme.border)),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.lg,
+            vertical: AppSpacing.sm,
           ),
-        if (quick != null)
-          MailBarButton(
-            key: const ValueKey('mail-reader-quick'),
-            icon: quick.icon,
-            label: quick.label,
-            showLabel: false,
-            onPressed: ready && !_readPending ? quick.run : null,
+          child: Text(
+            subject,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.titleSmall,
           ),
-        if (!repliesOnly)
-          MailBarButton(
-            icon: Icons.more_horiz,
-            label: l10n.commonMoreOptions,
-            showLabel: false,
-            onPressed: ready
-                ? () => _chooseAction(includeReplies: false)
-                : null,
-          ),
-        if (!repliesOnly)
-          IconButton(
-            tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
-            onPressed: _close,
-            icon: const Icon(Icons.close),
-          ),
-      ],
-    );
-  }
-
-  Widget _paneHeader() {
-    final l10n = context.l10n;
-    final idle = !_busy && _detail != null;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.md,
-        AppSpacing.xs,
-        AppSpacing.sm,
-        0,
-      ),
-      child: Row(
-        children: [
-          ?_quickButton(),
-          if (widget.canSend)
-            IconButton(
-              tooltip: l10n.mailReply,
-              onPressed: idle && _messages.isNotEmpty ? _replyLast : null,
-              icon: const Icon(Icons.reply_outlined),
-            ),
-          const Spacer(),
-          IconButton(
-            tooltip: MaterialLocalizations.of(context).showMenuTooltip,
-            onPressed: idle ? _chooseAction : null,
-            icon: const Icon(Icons.more_horiz),
-          ),
-          IconButton(
-            tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
-            onPressed: _close,
-            icon: const Icon(Icons.close),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -138,7 +145,10 @@ bool handleMailReaderCommand(
     MailKeyboardCommand.reply when canReply => reader._replyLast,
     MailKeyboardCommand.replyAll when canReply => reader._replyAllLast,
     MailKeyboardCommand.forward when canReply => reader._forwardLast,
-    MailKeyboardCommand.archive when !reader._quarantined =>
+    MailKeyboardCommand.archive
+        when !reader._quarantined &&
+            reader.widget.sourceFolder != 'archive' &&
+            reader.widget.sourceFolder != 'trash' =>
       () => reader._action('archive', close: true),
     MailKeyboardCommand.trash
         when !reader._quarantined && reader.widget.sourceFolder != 'trash' =>

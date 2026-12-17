@@ -29,6 +29,7 @@ class ShellChromeActions extends StatefulWidget {
     required this.locations,
     this.actions = const [],
     this.immersive = false,
+    this.hidesDock = false,
     this.onBack,
     this.onResetSection,
     this.actionGroup,
@@ -36,6 +37,9 @@ class ShellChromeActions extends StatefulWidget {
   });
 
   final bool immersive;
+
+  /// Removes the dock while the page shows its own bar of commands.
+  final bool hidesDock;
 
   /// Replaces the dock's navigation pill and page action while this widget
   /// is mounted; the previous dock returns when it is disposed.
@@ -74,6 +78,7 @@ class _ShellChromeActionsState extends State<ShellChromeActions> {
         oldWidget.onBack != widget.onBack ||
         oldWidget.onResetSection != widget.onResetSection ||
         oldWidget.immersive != widget.immersive ||
+        oldWidget.hidesDock != widget.hidesDock ||
         oldWidget.actionGroup != widget.actionGroup ||
         !listEquals(oldWidget.actions, widget.actions)) {
       _syncRegistration();
@@ -85,6 +90,7 @@ class _ShellChromeActionsState extends State<ShellChromeActions> {
       registrationId: _registrationId,
       ownerId: widget.ownerId,
       immersive: widget.immersive,
+      hidesDock: widget.hidesDock,
       locations: widget.locations,
       actions: widget.actions,
       onBack: widget.onBack,

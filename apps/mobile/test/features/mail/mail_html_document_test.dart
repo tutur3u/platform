@@ -81,12 +81,50 @@ void main() {
     );
     expect(document, contains('#mail-content>table{margin-inline:auto}'));
     expect(document, contains('#mail-content>div{margin-inline:auto}'));
-    expect(document, contains('#mail-content table{max-width:100%!important}'));
     expect(parsed.querySelector('table')?.attributes['width'], isNull);
     expect(
       parsed.querySelector('table')?.classes,
       contains('mail-fluid-table'),
     );
+  });
+
+  test('hints at columns past the edge with styles alone', () {
+    for (final (appearance, page) in [
+      (MailMessageAppearance.original, '#fff'),
+      (MailMessageAppearance.dark, '#121212'),
+    ]) {
+      final document = buildMailHtmlDocument(
+        '<table><tr><td>Wide</td></tr></table>',
+        loadImages: false,
+        appearance: appearance,
+      );
+      expect(
+        document,
+        contains('linear-gradient(to left,$page 50%,transparent) right'),
+        reason: 'the cover matches the page it hides the shade with',
+      );
+      expect(document, contains("script-src 'none'"));
+      expect(document, isNot(contains('<script')));
+      expect(document, isNot(contains('url(')));
+    }
+  });
+
+  test('keeps the width cap a sender set, on every screen', () {
+    final document = buildMailHtmlDocument(
+      '<table width="100%" style="max-width:37.5em"><td>Hi</td></table>',
+      loadImages: true,
+    );
+    final table = parse(document).querySelector('table')!;
+    expect(table.attributes['style'], 'max-width:37.5em');
+    // No rule may cap a table that brings its own cap.
+    for (final rule in RegExp(
+      r'([^{}]*)\{[^{}]*max-width:100%!important',
+    ).allMatches(document)) {
+      expect(
+        rule.group(1),
+        anyOf(contains(':not([style*="max-width" i])'), contains('.mail-')),
+      );
+    }
   });
 
   test('keeps brand images and fixed-width copy within the phone viewport', () {
@@ -289,5 +327,20 @@ style="background:linear-gradient(white,white)!important;color:white!important">
     expect(document, contains('loading="lazy"'));
     // Known dimensions still reserve the image's box before it loads.
     expect(document, contains('aspect-ratio:40.0 / 20.0'));
+  });
+
+  test('a size too long for a number leaves the message readable', () {
+    final size = '9' * 400;
+    for (final html in [
+      '<table width="$size"><tr><td>Readable</td></tr></table>',
+      '<div style="width:${size}px">Readable</div>',
+      '<table style="max-width:${size}px"><tr><td>Readable</td></tr></table>',
+      '<p>Readable</p><img src="https://example.com/a.png" width="$size">',
+      '<img src="https://example.com/a.png" style="width:${size}px">Readable',
+    ]) {
+      final document = buildMailHtmlDocument(html, loadImages: true);
+      expect(parse(document).body!.text, contains('Readable'));
+      expect(document, isNot(contains('Infinity')));
+    }
   });
 }

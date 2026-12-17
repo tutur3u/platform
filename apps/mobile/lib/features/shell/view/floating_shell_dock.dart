@@ -375,9 +375,16 @@ class _FloatingShellDockState extends State<FloatingShellDock> {
         _hidden && !widget.keepNavigationVisible && !editing;
     // An open sheet or dialog takes the dock's room; the dock returns as soon
     // as the overlay starts closing (its registration retires on pop).
-    final dockHidden = navigationHidden || (chrome?.modalHidesDock ?? false);
+    final commands = chrome?.actionGroupForLocation(widget.location) != null;
+    final ownBar = chrome?.hidesDockForLocation(widget.location) ?? false;
+    final dockHidden =
+        navigationHidden || ownBar || (chrome?.modalHidesDock ?? false);
+    final fadeHidden =
+        dockHidden ||
+        (widget.keyboardVisible && !widget.composerVisible && !editorAction);
     final reserveClearance =
         widget.reserveNavigationClearance &&
+        !ownBar &&
         (!widget.hideIdleNavigation || _dockHasContent(context)) &&
         !(widget.reclaimNavigationClearanceWhenHidden &&
             (navigationHidden || widget.keyboardVisible));
@@ -453,23 +460,22 @@ class _FloatingShellDockState extends State<FloatingShellDock> {
               bottom: 0,
               // From the pill's vertical centre to the screen's bottom edge:
               // the veil covers content passing under the dock and below it,
-              // never the content above the pill.
+              // never the content above the pill, except behind commands.
               height:
                   ShellDockMetrics.bottomOffset(media.padding.bottom) +
-                  ShellDockMetrics.height / 2 +
+                  (commands
+                      ? ShellDockMetrics.height + ShellDockFade.textFadeHeight
+                      : ShellDockMetrics.height / 2) +
                   widget.navigationBottomOffset,
               child: IgnorePointer(
+                ignoring: fadeHidden,
                 child: AnimatedOpacity(
                   key: const ValueKey('shell-dock-fade'),
                   duration: style.motion(context, style.base),
-                  opacity:
-                      dockHidden ||
-                          (widget.keyboardVisible &&
-                              !widget.composerVisible &&
-                              !editorAction)
-                      ? 0
-                      : 1,
-                  child: ShellDockFade(color: style.page),
+                  opacity: fadeHidden ? 0 : 1,
+                  child: commands
+                      ? const ShellDockFade.clearText()
+                      : ShellDockFade(color: style.page),
                 ),
               ),
             ),

@@ -16,6 +16,11 @@ const mocks = vi.hoisted(() => ({
     setQueryData: vi.fn(),
   },
 }));
+// These cover the request itself; mail-thread-undo.test.ts covers the wait.
+vi.mock('./mail-undo-window', async (original) => ({
+  ...(await original<typeof import('./mail-undo-window')>()),
+  holdMailAction: async () => ({ outcome: 'save' }),
+}));
 vi.mock('@tanstack/react-query', () => ({
   useMutationState: () => [],
   useQueryClient: () => mocks.client,
@@ -26,6 +31,7 @@ vi.mock('@tanstack/react-query', () => ({
   },
 }));
 vi.mock('react', () => ({
+  useEffect: () => {},
   useRef: (value: unknown) =>
     value instanceof Set || value instanceof Map
       ? { current: value }
@@ -33,7 +39,9 @@ vi.mock('react', () => ({
   useState: () => ['idle', vi.fn()],
 }));
 vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key }));
-vi.mock('@tuturuuu/ui/sonner', () => ({ toast: { error: vi.fn() } }));
+vi.mock('@tuturuuu/ui/sonner', () => ({
+  toast: { error: vi.fn(), success: vi.fn() },
+}));
 
 import { useMailThreadActions } from './use-mail-thread-actions';
 

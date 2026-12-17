@@ -50,8 +50,12 @@ export const updateMailMailboxSettingsSchema = z.object({
   signatureText: z.string().max(50_000).nullable().optional(),
 });
 
+/** The longest an action may say it waited for an Undo: one day. */
+const MAIL_MAX_HELD_MS = 86_400_000;
+
 export const updateMailStatePayloadSchema = z
   .object({
+    heldForMs: z.number().int().min(0).max(MAIL_MAX_HELD_MS).optional(),
     snoozedUntil: z.iso.datetime().optional(),
     action: z.enum([
       'archive',

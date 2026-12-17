@@ -60,7 +60,13 @@ describe('newsletter fidelity', () => {
     expect(document).toContain('display:none;max-height:0;overflow:hidden');
     expect(document).toContain('max-width:37.5em');
     expect(document).toContain('height="48"');
-    expect(document).not.toContain('height:auto!important');
-    expect(document).not.toContain('max-width:100%!important');
+    // Only the phone rules may override a sender's sizes.
+    const wideStyles = document.replace(
+      /@media\(max-width:600px\)\{.*\}\}/,
+      ''
+    );
+    expect(wideStyles).not.toBe(document);
+    expect(wideStyles).not.toContain('height:auto!important');
+    expect(wideStyles).not.toContain('max-width:100%!important');
   });
 });

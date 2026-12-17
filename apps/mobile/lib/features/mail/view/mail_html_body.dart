@@ -8,6 +8,7 @@ import 'package:mobile/core/router/mobile_link_launcher.dart';
 import 'package:mobile/features/mail/view/mail_appearance_control.dart';
 import 'package:mobile/features/mail/view/mail_document_request.dart';
 import 'package:mobile/features/mail/view/mail_html_document.dart';
+import 'package:mobile/features/mail/view/mail_html_zoom.dart';
 import 'package:mobile/features/mail/view/mail_image_preference.dart';
 import 'package:mobile/features/mail/view/mail_inline_images.dart';
 import 'package:mobile/features/mail/view/mail_rendered_documents.dart';
@@ -52,7 +53,11 @@ class MailHtmlBody extends StatefulWidget {
 class _MailHtmlBodyState extends State<MailHtmlBody> {
   bool _images = MailImagePreference.instance.value;
   bool _failed = false;
+
+  /// The email's height at its normal size; the box is [_zoom] times taller.
   double _height = 320;
+  double _zoom = 1;
+  Timer? _zoomSettle;
   int _generation = 0;
   String? _document;
   MailMessageAppearance? _appearance;
@@ -99,6 +104,7 @@ class _MailHtmlBodyState extends State<MailHtmlBody> {
 
   @override
   void dispose() {
+    _zoomSettle?.cancel();
     MailAppearancePreference.instance.removeListener(_appearanceChanged);
     MailImagePreference.instance.removeListener(_imagePreferenceChanged);
     super.dispose();
@@ -124,6 +130,8 @@ class _MailHtmlBodyState extends State<MailHtmlBody> {
   Future<void> _prepare() async {
     final generation = ++_generation;
     _measured = false;
+    _zoomSettle?.cancel();
+    _zoom = 1;
     _controller = null;
     _webView = null;
     _document = null;
@@ -169,6 +177,9 @@ class _MailHtmlBodyState extends State<MailHtmlBody> {
         !widget.embedded ||
         !height.isFinite ||
         height <= 0 ||
+        // A zoomed email reports its zoomed size.
+        _zoom > 1 ||
+        (_zoomSettle?.isActive ?? false) ||
         generation != _generation) {
       return;
     }
@@ -182,6 +193,74 @@ class _MailHtmlBodyState extends State<MailHtmlBody> {
       widget.renderedDocuments?.storeHeight(request, _layoutWidth, next);
     }
     if ((next - _height).abs() > 1) setState(() => _height = next);
+  }
+
+  /// Zooming repeats quickly while the fingers move. The box follows once it
+  /// stops, so the native view is not resized under an active gesture.
+  void _zoomChanged(InAppWebViewController controller, int generation) {
+    if (!mounted || !widget.embedded || generation != _generation) return;
+    _zoomSettle?.cancel();
+    _zoomSettle = Timer(
+      const Duration(milliseconds: 180),
+      () => unawaited(_settleZoom(controller, generation)),
+    );
+  }
+
+  Future<void> _settleZoom(
+    InAppWebViewController controller,
+    int generation,
+  ) async {
+    final double scale;
+    final double offset;
+    double? content;
+    try {
+      scale = await controller.getZoomScale() ?? 1;
+      offset = (await controller.getScrollY() ?? 0).toDouble();
+      // WebKit reports the zoomed content size, which also corrects a size
+      // reported just before the zoom began.
+      if (defaultTargetPlatform == TargetPlatform.iOS) {
+        content = (await controller.getContentHeight())?.toDouble();
+      }
+    } on Object {
+      return;
+    }
+    if (!mounted || generation != _generation) return;
+    final next = scale.isFinite && scale > 1.01 ? scale : 1.0;
+    final previous = _zoom;
+    if (next == previous && offset <= 0) return;
+    final position = Scrollable.maybeOf(context)?.position;
+    final box = context.findRenderObject() as RenderBox?;
+    final viewport =
+        Scrollable.maybeOf(context)?.context.findRenderObject() as RenderBox?;
+    final visibleTop = box == null || viewport == null
+        ? 0.0
+        : -box.localToGlobal(Offset.zero, ancestor: viewport).dy;
+    final delta = mailZoomScrollDelta(
+      from: previous,
+      to: next,
+      nativeOffset: offset,
+      visibleTop: visibleTop,
+    );
+    setState(() {
+      _zoom = next;
+      if (content != null && content > 0) {
+        _height = (content / next).clamp(80.0, 30000.0);
+        final request = _request;
+        if (request != null && _layoutWidth > 0) {
+          widget.renderedDocuments?.storeHeight(request, _layoutWidth, _height);
+        }
+      }
+    });
+    if (delta == 0 || position == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !position.hasPixels) return;
+      position.jumpTo(
+        (position.pixels + delta).clamp(
+          position.minScrollExtent,
+          position.maxScrollExtent,
+        ),
+      );
+    });
   }
 
   Future<void> _measure(
@@ -250,6 +329,7 @@ class _MailHtmlBodyState extends State<MailHtmlBody> {
               Factory<HorizontalDragGestureRecognizer>(
                 HorizontalDragGestureRecognizer.new,
               ),
+              Factory<MailPinchRecognizer>(MailPinchRecognizer.new),
             },
             onWebViewCreated: (controller) => _controller = controller,
             initialSettings: InAppWebViewSettings(
@@ -266,6 +346,8 @@ class _MailHtmlBodyState extends State<MailHtmlBody> {
             ),
             onContentSizeChanged: (_, previous, next) =>
                 _resize(next.height, generation),
+            onZoomScaleChanged: (controller, _, _) =>
+                _zoomChanged(controller, generation),
             onLoadStop: (controller, _) => _measure(controller, generation),
             shouldOverrideUrlLoading: (_, action) async {
               final uri = action.request.url;
@@ -315,7 +397,7 @@ class _MailHtmlBodyState extends State<MailHtmlBody> {
             ],
           ),
         if (widget.embedded)
-          SizedBox(height: _height, child: content)
+          SizedBox(height: _height * _zoom, child: content)
         else
           Expanded(child: content),
       ],

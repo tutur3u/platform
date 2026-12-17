@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:mobile/core/cache/cache_context.dart';
+import 'package:mobile/core/layout/layout.dart';
 import 'package:mobile/features/mail/data/mail_repository.dart';
 import 'package:mobile/features/mail/view/mail_attachment_preview.dart';
 import 'package:mobile/features/mail/view/mail_document_request.dart';
@@ -165,7 +166,10 @@ class _MailMessageContentState extends State<MailMessageContent> {
         widget.message['snippet'] as String? ??
         '';
     final body = _html.isEmpty
-        ? SelectableText(text)
+        ? Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+            child: SelectableText(text),
+          )
         : MailHtmlBody(
             html: _html,
             inlineImages: _images,
@@ -180,15 +184,18 @@ class _MailMessageContentState extends State<MailMessageContent> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (widget.message['direction'] == 'inbound')
-          MailInvitationCard(
-            key: ValueKey(
-              '${widget.workspaceId}:${widget.mailboxId}:'
-              '${widget.message['id']}',
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+            child: MailInvitationCard(
+              key: ValueKey(
+                '${widget.workspaceId}:${widget.mailboxId}:'
+                '${widget.message['id']}',
+              ),
+              repository: widget.repository,
+              workspaceId: widget.workspaceId,
+              mailboxId: widget.mailboxId,
+              messageId: widget.message['id'] as String,
             ),
-            repository: widget.repository,
-            workspaceId: widget.workspaceId,
-            mailboxId: widget.mailboxId,
-            messageId: widget.message['id'] as String,
           ),
         body,
       ],

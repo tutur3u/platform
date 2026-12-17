@@ -47,6 +47,12 @@ describe('floating surface radius', () => {
     }
   });
 
+  it('stacks toasts above a bar that marks itself', () => {
+    expect(css.replace(/\s+/g, ' ')).toContain(
+      ':root:has([data-toasts-above]) [data-sonner-toaster][data-sonner-theme][data-y-position="bottom"] { bottom: calc(max(1rem, env(safe-area-inset-bottom)) + 4.25rem);'
+    );
+  });
+
   afterEach(() => {
     vi.unstubAllGlobals();
   });

@@ -173,6 +173,8 @@ export async function updateMailThreadState(
       cache: 'no-store',
       credentials: 'include',
       headers: jsonHeaders(),
+      // The change is saved even when the page closes right after it.
+      keepalive: true,
       method: 'PATCH',
     }
   );

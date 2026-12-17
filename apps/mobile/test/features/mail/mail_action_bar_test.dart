@@ -65,4 +65,59 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('a near miss beside the bar opens nothing behind it', (
+    tester,
+  ) async {
+    setMailSurface(tester, const Size(1024, 768));
+    var opened = 0;
+    final scroll = ScrollController();
+    addTearDown(scroll.dispose);
+    await tester.pumpApp(
+      Stack(
+        children: [
+          ListView(
+            controller: scroll,
+            children: [
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => opened++,
+                child: const SizedBox(height: 3000),
+              ),
+            ],
+          ),
+          const Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: MailActionBar(
+              label: 'Actions',
+              fadesContent: true,
+              surfaceKey: ValueKey('surface'),
+              children: [Text('Archive')],
+            ),
+          ),
+        ],
+      ),
+    );
+    await tester.pumpAndSettle();
+    final bar = tester.getRect(find.byKey(const ValueKey('surface')));
+    final misses = [
+      Offset(bar.left - 40, bar.center.dy),
+      Offset(bar.center.dx, bar.top - 6),
+      Offset(bar.center.dx, bar.bottom + 6),
+    ];
+    for (final miss in misses) {
+      await tester.tapAt(miss);
+      await tester.longPressAt(miss);
+      await tester.pumpAndSettle();
+    }
+    expect(opened, 0);
+
+    await tester.tapAt(Offset(bar.center.dx, bar.top - 40));
+    expect(opened, 1);
+    await tester.dragFrom(misses.first, const Offset(0, -200));
+    await tester.pumpAndSettle();
+    expect(scroll.offset, greaterThan(100));
+  });
 }

@@ -17,11 +17,18 @@ const mocks = vi.hoisted(() => ({
   bulk: vi.fn(),
   error: vi.fn(),
 }));
+// These cover the request itself; mail-thread-undo.test.ts covers the wait.
+vi.mock('./mail-undo-window', async (original) => ({
+  ...(await original<typeof import('./mail-undo-window')>()),
+  holdMailAction: async () => ({ outcome: 'save' }),
+}));
 vi.mock('@tuturuuu/internal-api', () => ({
   updateMailThreadState: mocks.update,
   bulkUpdateMailThreads: mocks.bulk,
 }));
-vi.mock('@tuturuuu/ui/sonner', () => ({ toast: { error: mocks.error } }));
+vi.mock('@tuturuuu/ui/sonner', () => ({
+  toast: { error: mocks.error, success: vi.fn() },
+}));
 vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key }));
 
 import { useMailThreadActions } from './use-mail-thread-actions';

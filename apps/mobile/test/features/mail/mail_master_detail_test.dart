@@ -89,8 +89,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    // The pane toolbar holds the only Reply beside the default action;
-    // Delete sits once, in the conversation header's action group.
+    // The floating bar is the pane's one action area.
     expect(find.byTooltip('Reply'), findsOneWidget);
     expect(find.byTooltip('Archive'), findsOneWidget);
     expect(find.byTooltip('Delete'), findsOneWidget);

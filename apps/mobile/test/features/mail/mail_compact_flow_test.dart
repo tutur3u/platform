@@ -163,7 +163,7 @@ void main() {
     return (actions, titles);
   }
 
-  testWidgets('Delete from More defers its write so Undo cancels cleanly', (
+  testWidgets('Delete in the reader defers its write so Undo cancels cleanly', (
     tester,
   ) async {
     when(
@@ -175,8 +175,7 @@ void main() {
     expect(find.byType(MailReader), findsOneWidget);
 
     final group = actions.state.actionGroupForLocation(Routes.mail)!;
-    final delete = group.more.last.single as ShellDockGroupAction;
-    expect(delete.id, 'trash');
+    final delete = group.actions.singleWhere((item) => item.id == 'trash');
     delete.onPressed!();
     await tester.pumpAndSettle();
 
@@ -198,7 +197,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Delete from More commits once the Undo window closes', (
+  testWidgets('Delete in the reader commits once the Undo window closes', (
     tester,
   ) async {
     when(
@@ -209,7 +208,7 @@ void main() {
     await tester.pumpAndSettle();
 
     final group = actions.state.actionGroupForLocation(Routes.mail)!;
-    final delete = group.more.last.single as ShellDockGroupAction;
+    final delete = group.actions.singleWhere((item) => item.id == 'trash');
     delete.onPressed!();
     await tester.pumpAndSettle();
     verifyNever(
@@ -422,7 +421,11 @@ void main() {
     expect(titles.state.resolveForLocation(Routes.mail), 'First');
 
     // Collapse the long message so Flutter clamps scroll metrics back to 0.
-    await tester.tap(find.text('latest@example.test'));
+    final header = find.text('latest@example.test');
+    await tester.ensureVisible(header);
+    await tester.pumpAndSettle();
+    expect(titles.state.resolveForLocation(Routes.mail), 'First');
+    await tester.tap(header);
     await tester.pumpAndSettle();
     expect(titles.state.resolveForLocation(Routes.mail), 'Inbox');
   });

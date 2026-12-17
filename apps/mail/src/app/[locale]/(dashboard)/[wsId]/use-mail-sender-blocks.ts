@@ -11,6 +11,7 @@ import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
 import type { SenderBlockRule } from '@/lib/mail/sender-blocks/match';
 import { senderBlockTarget } from './mail-sender-block-model';
+import { saveHeldMailAction } from './mail-undo-window';
 import { useMailBootstrap } from './use-mail-bootstrap';
 
 export function mailSenderBlocksQueryKey(wsId: string, mailboxId: string) {
@@ -58,7 +59,11 @@ export function useMailSenderBlockMutations(wsId: string, mailboxId: string) {
       }),
     ]);
 
+  // The reload that follows would bring back a row still waiting for Undo.
+  const onMutate = () => saveHeldMailAction();
+
   const add = useMutation({
+    onMutate,
     mutationFn: (
       rule: SenderBlockRule
     ): Promise<{ block: MailSenderBlock; moved: number }> =>
@@ -71,6 +76,7 @@ export function useMailSenderBlockMutations(wsId: string, mailboxId: string) {
   });
 
   const remove = useMutation({
+    onMutate,
     mutationFn: ({
       block,
       restoreToInbox,

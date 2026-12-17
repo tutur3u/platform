@@ -271,6 +271,11 @@ export interface MailMutationResponse {
 }
 
 export interface UpdateMailMessageStatePayload {
+  /**
+   * How long the client kept a conversation action back for an Undo. Messages
+   * that arrived in that time are left alone.
+   */
+  heldForMs?: number;
   snoozedUntil?: string;
   action:
     | 'archive'

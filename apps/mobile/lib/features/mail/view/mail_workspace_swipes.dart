@@ -373,10 +373,8 @@ extension _MailWorkspaceSwipes on _MailWorkspaceState {
           sideInset,
           0,
           sideInset,
-          lookupShellTitleOverrideCubit(context) != null &&
-                  MediaQuery.sizeOf(context).width < 600
-              ? 96
-              : 16,
+          // Above the shell's dock, or the bar that takes its place.
+          lookupShellTitleOverrideCubit(context) != null ? 96 : 16,
         ),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
         content: Text(feedback.message),

@@ -33799,6 +33799,12 @@ abstract class AppLocalizations {
   /// **'Received'**
   String get mailReceived;
 
+  /// No description provided for @mailReplyToMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Reply to this message'**
+  String get mailReplyToMessage;
+
   /// No description provided for @mailReplyTo.
   ///
   /// In en, this message translates to:

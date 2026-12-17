@@ -8,6 +8,7 @@ import 'package:mobile/features/shell/view/shell_chrome_actions.dart';
 import 'package:mobile/features/shell/view/shell_dock_action_group_bar.dart';
 import 'package:mobile/features/shell/view/shell_dock_more_sheet.dart';
 import 'package:mobile/features/shell/view/shell_dock_slot.dart';
+import 'package:mobile/features/shell/view/shell_dock_surface.dart';
 
 import '../../../helpers/pump_app.dart';
 
@@ -364,6 +365,108 @@ void main() {
     expect(find.byKey(_primaryKey('compose')), findsOneWidget);
   });
 
+  testWidgets('a page with its own bar takes the dock and its clearance', (
+    tester,
+  ) async {
+    final chrome = ShellChromeActionsCubit();
+    addTearDown(chrome.close);
+    double? clearance;
+    Widget page({required bool ownBar}) => Builder(
+      builder: (context) {
+        clearance = MediaQuery.paddingOf(context).bottom;
+        return Stack(
+          children: [
+            if (ownBar)
+              const ShellChromeActions(
+                ownerId: _owner,
+                locations: {_location},
+                hidesDock: true,
+              ),
+          ],
+        );
+      },
+    );
+    double opacity() =>
+        tester.widget<AnimatedOpacity>(find.byKey(_opacity)).opacity;
+
+    await _pump(tester, chrome, page(ownBar: false));
+    await tester.pumpAndSettle();
+    expect(opacity(), 1);
+    expect(clearance, 68);
+
+    await _pump(tester, chrome, page(ownBar: true));
+    await tester.pumpAndSettle();
+    expect(opacity(), 0);
+    expect(find.text('Navigation').hitTestable(), findsNothing);
+    expect(clearance, 0);
+
+    await _pump(tester, chrome, page(ownBar: false));
+    await tester.pumpAndSettle();
+    expect(opacity(), 1);
+    expect(clearance, 68);
+  });
+
+  test('a sheet that uses the dock takes it back from a page with a bar', () {
+    ShellChromeActionsState state({required bool inDock}) =>
+        ShellChromeActionsState(
+          registrations: {
+            _owner: const ShellChromeActionRegistration(
+              ownerId: _owner,
+              locations: {_location},
+              actions: [],
+              hidesDock: true,
+            ),
+            'sheet': ShellChromeActionRegistration(
+              ownerId: 'sheet',
+              locations: const {},
+              modal: true,
+              actions: [
+                ShellActionSpec(
+                  id: 'search',
+                  icon: Icons.search,
+                  tooltip: 'Search',
+                  inDock: inDock,
+                  onPressed: () {},
+                ),
+              ],
+            ),
+          },
+        );
+    expect(state(inDock: true).hidesDockForLocation(_location), isFalse);
+    expect(state(inDock: false).hidesDockForLocation(_location), isTrue);
+  });
+
+  testWidgets('only commands get the fade that ends in the solid page', (
+    tester,
+  ) async {
+    final chrome = ShellChromeActionsCubit();
+    addTearDown(chrome.close);
+    ShellDockFade fade() => tester.widget(find.byType(ShellDockFade));
+
+    await _pump(tester, chrome, const SizedBox.shrink());
+    expect(fade().color, isNotNull);
+
+    await _pump(
+      tester,
+      chrome,
+      ShellChromeActions(
+        ownerId: _owner,
+        locations: const {_location},
+        actionGroup: _readerGroup([]),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(fade().color, isNull);
+    expect(
+      tester.getRect(find.byType(ShellDockFade)).top,
+      lessThanOrEqualTo(
+        tester.getRect(find.byType(ShellDockSurface)).top -
+            ShellDockFade.textFadeHeight +
+            1,
+      ),
+    );
+  });
+
   testWidgets('narrow widths fold extra pill actions into More', (
     tester,
   ) async {
@@ -448,5 +551,49 @@ void main() {
     expect(find.byKey(_primaryKey('Archive')), findsOneWidget);
     expect(find.byKey(_primaryKey('Save')), findsNothing);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a near miss beside the commands opens nothing behind them', (
+    tester,
+  ) async {
+    var opened = 0;
+    final scroll = ScrollController();
+    addTearDown(scroll.dispose);
+    final page = ListView(
+      controller: scroll,
+      children: [
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => opened++,
+          child: const SizedBox(height: 3000),
+        ),
+      ],
+    );
+    await _pump(
+      tester,
+      chrome,
+      Stack(children: [page, _ownerPage(_readerGroup(log))]),
+    );
+    final bar = tester.getRect(find.byType(ShellDockSurface));
+    final misses = [
+      Offset(bar.left - 4, bar.center.dy),
+      Offset(bar.center.dx, bar.top - 6),
+      Offset(bar.center.dx, bar.bottom + 6),
+    ];
+    for (final miss in misses) {
+      await tester.tapAt(miss);
+      await tester.longPressAt(miss);
+      await tester.pumpAndSettle();
+    }
+    expect(opened, 0);
+
+    // Text above the fade still opens, and a drag from the fade scrolls.
+    await tester.tapAt(
+      Offset(bar.center.dx, bar.top - ShellDockFade.textFadeHeight - 4),
+    );
+    expect(opened, 1);
+    await tester.dragFrom(misses[1], const Offset(0, -200));
+    await tester.pumpAndSettle();
+    expect(scroll.offset, greaterThan(100));
   });
 }

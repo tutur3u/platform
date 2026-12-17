@@ -16,6 +16,10 @@ export function useMailThreads(scope: MailThreadQueryScope) {
     enabled: Boolean(mailboxId),
     refetchInterval: ({ state }) =>
       !isMailboxForbidden(state.error) &&
+      // A refetch would bring back a row whose action is still being saved.
+      !queryClient.isMutating({
+        mutationKey: ['mail', scope.workspaceId, mailboxId, 'actions'],
+      }) &&
       (folder === 'inbox' || folder === 'snoozed')
         ? 60_000
         : false,

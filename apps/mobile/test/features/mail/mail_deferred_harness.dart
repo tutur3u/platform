@@ -236,12 +236,27 @@ class MailDeferredFixture {
     return actions;
   }
 
+  /// Runs the command [id] that the open reader keeps in its More sheet.
+  Future<void> runFromMore(
+    WidgetTester tester,
+    ShellChromeActionsCubit actions,
+    String id,
+  ) async {
+    final group = actions.state.actionGroupForLocation(Routes.mail)!;
+    group.more
+        .expand((section) => section)
+        .whereType<ShellDockGroupAction>()
+        .singleWhere((action) => action.id == id)
+        .onPressed!();
+    await tester.pumpAndSettle();
+  }
+
   Future<void> deleteFromReader(
     WidgetTester tester,
     ShellChromeActionsCubit actions,
   ) async {
     final group = actions.state.actionGroupForLocation(Routes.mail)!;
-    (group.more.last.single as ShellDockGroupAction).onPressed!();
+    group.actions.singleWhere((action) => action.id == 'trash').onPressed!();
     await tester.pumpAndSettle();
     expect(find.byType(MailReader), findsNothing);
   }

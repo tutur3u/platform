@@ -6,7 +6,7 @@ import 'package:mobile/l10n/l10n.dart';
 
 /// One row per message card: avatar, sender and below it either the
 /// recipients toggle ("to me ▾") or, for a folded message, a two-line
-/// snippet. Labels, the date, the message menu and the fold chevron follow.
+/// snippet. Labels, the date, its reply menu and the fold chevron follow.
 /// A wide card shows the full date in mono at the end; a narrow one keeps
 /// the relative time beside the sender.
 class MailMessageHeader extends StatelessWidget {
@@ -21,7 +21,7 @@ class MailMessageHeader extends StatelessWidget {
     this.detailsOpen = false,
     this.onTap,
     this.onToggleDetails,
-    this.onMore,
+    this.onReply,
     super.key,
   });
 
@@ -45,7 +45,7 @@ class MailMessageHeader extends StatelessWidget {
   final VoidCallback? onToggleDetails;
 
   /// Reply, Reply all and Forward for this one message.
-  final VoidCallback? onMore;
+  final VoidCallback? onReply;
 
   /// Card width from which the date moves to its own mono column.
   static const double wideDateMinWidth = 480;
@@ -205,12 +205,13 @@ class MailMessageHeader extends StatelessWidget {
             ),
           ),
         ],
-        if (onMore != null)
+        if (onReply != null)
           AppIconButton(
-            tooltip: l10n.mailMessageActions,
+            key: const ValueKey('mail-message-reply'),
+            tooltip: l10n.mailReplyToMessage,
             size: AppButtonSize.small,
-            onPressed: onMore,
-            icon: const Icon(Icons.more_horiz),
+            onPressed: onReply,
+            icon: const Icon(Icons.reply_outlined),
           ),
         if (this.onTap != null)
           ExcludeSemantics(

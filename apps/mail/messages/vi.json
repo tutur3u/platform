@@ -467,7 +467,7 @@
     "add_label_name": "Thêm {name}",
     "add_to_blacklist": "Thêm vào danh sách chặn",
     "advanced_search": "Tìm kiếm nâng cao",
-    "after_archive": "Sau khi lưu trữ cuộc hội thoại trong hộp thư đến",
+    "after_archive": "Sau khi lưu trữ hoặc xóa cuộc hội thoại",
     "after_archive_placeholder": "Chọn mục mở tiếp theo",
     "ai_compose_description": "Tạo hoặc chỉnh sửa nội dung dựa trên hướng dẫn của hộp thư và cuộc hội thoại hiện tại.",
     "ai_compose_instructions_placeholder": "Mô tả mục tiêu của thư, các thông tin chính và giọng điệu mong muốn.",
@@ -1112,7 +1112,10 @@
     "warning_empty_subject": "Tiêu đề đang để trống.",
     "warning_missing_attachment": "Nội dung có nhắc đến tệp đính kèm nhưng chưa có tệp nào được thêm.",
     "write_message": "Viết nội dung thư…",
-    "write_with_ai": "Viết bằng AI"
+    "write_with_ai": "Viết bằng AI",
+    "conversation_archived": "Đã lưu trữ cuộc hội thoại",
+    "moved_to_trash": "Đã chuyển vào Thùng rác",
+    "more_actions": "Thêm thao tác"
   },
   "mobile_dock": {
     "apps": "Ứng dụng",

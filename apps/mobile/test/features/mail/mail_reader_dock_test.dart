@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/features/mail/data/mail_repository.dart';
+import 'package:mobile/features/mail/view/mail_action_bar.dart';
 import 'package:mobile/features/mail/view/mail_appearance_control.dart';
 import 'package:mobile/features/mail/view/mail_html_document.dart';
 import 'package:mobile/features/mail/view/mail_primary_action_preference.dart';
@@ -66,47 +67,41 @@ Future<ShellDockActionGroup> _pumpDock(
       .actionGroup!;
 }
 
-/// The reader's top navbar actions.
-List<ShellActionSpec> _navbar(WidgetTester tester) =>
-    tester.widget<ShellChromeActions>(find.byType(ShellChromeActions)).actions;
-
 List<String> _ids(Iterable<dynamic> items) => [
   for (final item in items) (item as ShellDockMoreItem).id,
 ];
 
 void main() {
-  testWidgets('replies sit above the shell dock and More stays in it', (
+  testWidgets('the dock is the only action area, with Archive filled', (
     tester,
   ) async {
     final group = await _pumpDock(tester);
 
-    expect(group.actions, isEmpty);
-    for (final id in ['reply', 'replyAll', 'forward']) {
-      expect(find.byKey(ValueKey('mail-bar-$id')), findsOneWidget);
-    }
-    // No separate floating circle beside the bar.
-    expect(group.primary, isNull);
+    expect(group.primary?.label, 'Archive');
+    expect(_ids(group.actions), ['reply', 'trash']);
     expect(
       [for (final section in group.more) _ids(section)],
       [
-        ['mark-read', 'snooze', 'labels', 'move'],
+        ['reply-all', 'forward'],
+        ['star', 'read', 'snooze', 'labels', 'move'],
         ['appearance', 'images', 'share'],
-        ['trash'],
       ],
     );
-    final delete = group.more.last.single as ShellDockGroupAction;
-    expect(delete.label, 'Delete');
-    expect(delete.destructive, isTrue);
-    final navbar = _navbar(tester);
-    expect([for (final action in navbar) action.id], ['mail-reader-quick']);
-    expect(navbar.single.tooltip, 'Archive');
+    expect(group.actions.last.label, 'Delete');
+    expect(
+      tester
+          .widget<ShellChromeActions>(find.byType(ShellChromeActions))
+          .actions,
+      isEmpty,
+    );
+    expect(find.byType(MailActionBar), findsNothing);
   });
 
   testWidgets('a mailbox that cannot send keeps its common commands on the '
       'bar', (tester) async {
     final group = await _pumpDock(tester, canSend: false);
 
-    expect(_ids(group.actions), ['mark-read', 'snooze']);
+    expect(_ids(group.actions), ['read', 'trash']);
     expect(group.more, isNotEmpty);
   });
 
@@ -122,28 +117,17 @@ void main() {
     expect(prefs.getString(MailPrimaryActionPreference.storageKey), 'archive');
   });
 
-  testWidgets('Archive on the navbar stays excluded from More', (tester) async {
-    final group = await _pumpDock(tester);
-
-    expect(group.primary, isNull);
-    expect(group.actions, isEmpty);
-    expect(_navbar(tester).single.tooltip, 'Archive');
-    expect([
-      for (final section in group.more) ..._ids(section),
-    ], isNot(contains('archive')));
-  });
-
   testWidgets('sheet labels follow message state', (tester) async {
     final group = await _pumpDock(tester, detail: _detail(unread: true));
 
-    final read = group.more.first.singleWhere((item) => item.id == 'mark-read');
+    final read = group.more[1].singleWhere((item) => item.id == 'read');
     expect(read.label, 'Mark as read');
   });
 
-  testWidgets('archived mail offers Restore on the navbar', (tester) async {
-    await _pumpDock(tester, sourceFolder: 'archive');
+  testWidgets('archived mail fills the dock with Restore', (tester) async {
+    final group = await _pumpDock(tester, sourceFolder: 'archive');
 
-    expect(_navbar(tester).single.tooltip, 'Move to inbox');
+    expect(group.primary?.label, 'Move to inbox');
   });
 
   testWidgets('the appearance row selects and applies a message theme', (
@@ -151,7 +135,7 @@ void main() {
   ) async {
     final group = await _pumpDock(tester);
     final appearance =
-        group.more[1].singleWhere((item) => item.id == 'appearance')
+        group.more[2].singleWhere((item) => item.id == 'appearance')
             as ShellDockChoice;
     final previous = MailAppearancePreference.instance.value;
     addTearDown(() => MailAppearancePreference.instance.value = previous);
@@ -170,23 +154,16 @@ void main() {
         tester
                 .widget<ShellChromeActions>(find.byType(ShellChromeActions))
                 .actionGroup!
-                .more[1]
+                .more[2]
                 .singleWhere((item) => item.id == 'appearance')
             as ShellDockChoice;
     expect(updated.selectedId, 'dark');
   });
 
-  testWidgets('the inline reply row is gone', (tester) async {
-    await _pumpDock(tester);
-
-    expect(find.widgetWithText(TextButton, 'Reply all'), findsNothing);
-    expect(find.widgetWithText(TextButton, 'Forward'), findsNothing);
-  });
-
   testWidgets('Move in More lists the mailbox folders', (tester) async {
     final group = await _pumpDock(tester);
 
-    (group.more.first.singleWhere((item) => item.id == 'move')
+    (group.more[1].singleWhere((item) => item.id == 'move')
             as ShellDockGroupAction)
         .onPressed!();
     await tester.pumpAndSettle();
@@ -207,14 +184,14 @@ void main() {
       ),
     ).thenAnswer((_) async {});
     var closed = false;
-    await _pumpDock(
+    final group = await _pumpDock(
       tester,
       primary: MailPrimaryAction.markUnread,
       repository: repository,
       onClose: () => closed = true,
     );
-    final quick = _navbar(tester).single;
-    expect(quick.tooltip, 'Mark unread');
+    final quick = group.primary!;
+    expect(quick.label, 'Mark unread');
 
     quick.onPressed!();
     await tester.pumpAndSettle();

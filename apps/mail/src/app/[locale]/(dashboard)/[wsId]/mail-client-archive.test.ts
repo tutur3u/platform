@@ -32,6 +32,11 @@ const api = vi.hoisted(() => ({
   bootstrap: vi.fn(),
   organization: vi.fn(),
 }));
+// These cover the request itself; mail-thread-undo.test.ts covers the wait.
+vi.mock('./mail-undo-window', async (original) => ({
+  ...(await original<typeof import('./mail-undo-window')>()),
+  holdMailAction: async () => ({ outcome: 'save' }),
+}));
 vi.mock('@tuturuuu/internal-api', () => ({
   listMailThreads: api.list,
   updateMailThreadState: api.update,

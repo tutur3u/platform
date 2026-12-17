@@ -1,42 +1,13 @@
 part of 'mail_reader.dart';
 
 extension _MailReaderBody on _MailReaderState {
-  /// The default action as an icon button, for readers without a shell
-  /// navbar (split panes and standalone readers).
-  Widget? _quickButton() {
-    final quick = _quick();
-    if (quick == null) return null;
-    final ready = !_busy && _detail != null && !_readPending;
-    return IconButton(
-      key: const ValueKey('mail-reader-quick'),
-      tooltip: quick.label,
-      onPressed: ready ? () => unawaited(quick.run()) : null,
-      icon: Icon(quick.icon),
-    );
-  }
-
-  /// Standalone readers (outside the shared shell) keep a plain app bar.
-  PreferredSizeWidget _fallbackAppBar(
-    String subject, {
-    required bool wideActions,
-  }) {
-    final idle = !_busy && _detail != null;
-    return AppBar(
-      backgroundColor: AppTokens.of(context).colorScheme.background,
-      surfaceTintColor: Colors.transparent,
-      title: Text(_navbarTitle(subject)),
-      actions: [
-        if (!wideActions) ...[
-          ?_quickButton(),
-          IconButton(
-            tooltip: MaterialLocalizations.of(context).showMenuTooltip,
-            onPressed: idle ? _chooseAction : null,
-            icon: const Icon(Icons.more_horiz),
-          ),
-        ],
-      ],
-    );
-  }
+  /// Standalone readers (outside the shared shell) keep a plain app bar for
+  /// Back and the title; their commands are in the floating bar.
+  PreferredSizeWidget _fallbackAppBar(String subject) => AppBar(
+    backgroundColor: AppTokens.of(context).colorScheme.background,
+    surfaceTintColor: Colors.transparent,
+    title: Text(_navbarTitle(subject)),
+  );
 
   /// The opening frame while the body hydrates: the inbox row's sender and
   /// snippet when known, then placeholders in the shape of the message.
@@ -187,42 +158,59 @@ extension _MailReaderBody on _MailReaderState {
     );
   }
 
-  Widget _messageCard(Map<String, dynamic> message, bool headerControls) {
+  /// One message. A [flat] message runs edge to edge with a hairline above
+  /// it; a wide reader shows rounded cards. Either way its body reaches the
+  /// sides, so designed mail gets the full width.
+  Widget _messageCard(Map<String, dynamic> message, {required bool flat}) {
     final tokens = AppTokens.of(context);
     final id = message['id'] as String;
     final expanded = _messageExpanded(message);
     final detailsOpen = expanded && _detailsOpen.contains(id);
     final foldable = widget.thread && _messages.length > 1;
-    final canReply = widget.canSend && expanded && !_busy;
+    // The bar answers the newest message; an older one needs its own way in.
+    final canReply =
+        widget.canSend &&
+        expanded &&
+        !_busy &&
+        foldable &&
+        id != _messages.last['id'];
     final colors = tokens.colorScheme;
+    final shown = {for (final label in _headerLabels) label['name']};
     final labels = [
-      for (final label in mailRows(message['labels']))
-        if (label['name'] case final String name) name,
+      for (final label in visibleMailLabels(
+        mailRows(message['labels']),
+        widget.sourceFolder ?? 'inbox',
+      ))
+        if (label['name'] case final String name when !shown.contains(name))
+          name,
     ];
-    // Rounded cards with a token ring, as web Mail's accordion; the open one
-    // is raised slightly above its folded neighbours.
+    final hairline = colors.border.withValues(alpha: 0.6);
     return AnimatedContainer(
       key: ValueKey('mail-message-$id'),
       duration: const Duration(milliseconds: 180),
       curve: Curves.easeOutCubic,
-      margin: const EdgeInsets.only(bottom: AppSpacing.sm),
-      decoration: BoxDecoration(
-        color: colors.card,
-        borderRadius: BorderRadius.circular(tokens.radiusXl + 4),
-        border: Border.all(color: colors.border.withValues(alpha: 0.6)),
-        boxShadow: expanded ? tokens.depth.raised : AppElevation.none,
+      clipBehavior: flat ? Clip.none : Clip.antiAlias,
+      margin: flat ? null : const EdgeInsets.only(bottom: AppSpacing.sm),
+      decoration: flat
+          ? BoxDecoration(
+              border: Border(top: BorderSide(color: hairline)),
+            )
+          : BoxDecoration(
+              color: colors.card,
+              borderRadius: BorderRadius.circular(tokens.radiusXl + 4),
+              border: Border.all(color: hairline),
+              boxShadow: expanded ? tokens.depth.raised : AppElevation.none,
+            ),
+      padding: EdgeInsets.only(
+        top: AppSpacing.sm,
+        bottom: expanded ? AppSpacing.md : AppSpacing.sm,
       ),
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(
-          AppSpacing.md,
-          AppSpacing.sm,
-          AppSpacing.md,
-          expanded ? AppSpacing.md : AppSpacing.sm,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            MailMessageHeader(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+            child: MailMessageHeader(
               address: message['fromAddress'] as String? ?? '',
               name: message['fromName'] as String?,
               profile: _person(message['fromAddress'] as String?),
@@ -239,61 +227,62 @@ extension _MailReaderBody on _MailReaderState {
                       if (!_detailsOpen.remove(id)) _detailsOpen.add(id);
                     })
                   : null,
-              onMore: canReply ? () => unawaited(_messageMenu(message)) : null,
+              onReply: canReply ? () => unawaited(_messageMenu(message)) : null,
             ),
-            AnimatedSize(
-              duration: const Duration(milliseconds: 180),
-              curve: Curves.easeOutCubic,
-              alignment: AlignmentDirectional.topStart,
-              child: !expanded
-                  ? const SizedBox(width: double.infinity)
-                  : Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        if (detailsOpen)
-                          Container(
-                            key: ValueKey('mail-details-$id'),
-                            margin: const EdgeInsets.only(top: AppSpacing.sm),
-                            padding: const EdgeInsets.fromLTRB(
-                              AppSpacing.md,
-                              AppSpacing.md,
-                              AppSpacing.md,
-                              0,
-                            ),
-                            decoration: BoxDecoration(
-                              border: Border.all(
-                                color: tokens.colorScheme.border,
-                              ),
-                              borderRadius: tokens.borderRadiusMd,
-                            ),
-                            child: MailMessageDetails(
-                              message: message,
-                              people: _people,
-                            ),
+          ),
+          AnimatedSize(
+            duration: const Duration(milliseconds: 180),
+            curve: Curves.easeOutCubic,
+            alignment: AlignmentDirectional.topStart,
+            child: !expanded
+                ? const SizedBox(width: double.infinity)
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (detailsOpen)
+                        Container(
+                          key: ValueKey('mail-details-$id'),
+                          margin: const EdgeInsets.fromLTRB(
+                            AppSpacing.lg,
+                            AppSpacing.sm,
+                            AppSpacing.lg,
+                            0,
                           ),
-                        const SizedBox(height: AppSpacing.md),
-                        MailMessageContent(
-                          key: ValueKey(id),
-                          repository: widget.repository,
-                          workspaceId: widget.workspaceId,
-                          mailboxId: widget.mailboxId,
-                          message: message,
-                          threadId: _id,
-                          showControls: !headerControls,
-                          renderedDocuments: widget.renderedDocuments,
-                          imagesVisible:
-                              headerControls || widget.notificationEntry
-                              ? _showImages
-                              : null,
-                          onImagesChanged: widget.notificationEntry
-                              ? (_) => _toggleReaderImages()
-                              : null,
+                          padding: const EdgeInsets.fromLTRB(
+                            AppSpacing.md,
+                            AppSpacing.md,
+                            AppSpacing.md,
+                            0,
+                          ),
+                          decoration: BoxDecoration(
+                            border: Border.all(color: colors.border),
+                            borderRadius: tokens.borderRadiusMd,
+                          ),
+                          child: MailMessageDetails(
+                            message: message,
+                            people: _people,
+                          ),
                         ),
-                      ],
-                    ),
-            ),
-          ],
-        ),
+                      const SizedBox(height: AppSpacing.sm),
+                      MailMessageContent(
+                        key: ValueKey(id),
+                        repository: widget.repository,
+                        workspaceId: widget.workspaceId,
+                        mailboxId: widget.mailboxId,
+                        message: message,
+                        threadId: _id,
+                        // The action bar's More holds these controls.
+                        showControls: false,
+                        renderedDocuments: widget.renderedDocuments,
+                        imagesVisible: _showImages,
+                        onImagesChanged: widget.notificationEntry
+                            ? (_) => _toggleReaderImages()
+                            : null,
+                      ),
+                    ],
+                  ),
+          ),
+        ],
       ),
     );
   }

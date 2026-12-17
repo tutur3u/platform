@@ -4,11 +4,17 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Clock, VolumeX } from '@tuturuuu/icons';
 import { bulkUpdateMailThreads } from '@tuturuuu/internal-api';
 import { Button } from '@tuturuuu/ui/button';
-import { Popover, PopoverContent, PopoverTrigger } from '@tuturuuu/ui/popover';
+import {
+  Popover,
+  PopoverAnchor,
+  PopoverContent,
+  PopoverTrigger,
+} from '@tuturuuu/ui/popover';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { MailIconButton } from './mail-icon-button';
+import { type MailMenuPlacement, returnMenuFocus } from './mail-menu-placement';
 
 type Preference = 'snooze' | 'unsnooze' | 'mute' | 'unmute';
 export function MailThreadPreferenceMenu({
@@ -16,15 +22,20 @@ export function MailThreadPreferenceMenu({
   workspaceId,
   threadIds,
   onChanged,
+  placement,
 }: {
   mailboxId: string;
   workspaceId: string;
   threadIds: string[];
   onChanged: () => Promise<unknown>;
+  /** Opened from a menu instead of its own button. */
+  placement?: MailMenuPlacement;
 }) {
   const t = useTranslations('mail');
   const queryClient = useQueryClient();
-  const [open, setOpen] = useState(false);
+  const [ownOpen, setOwnOpen] = useState(false);
+  const open = placement?.open ?? ownOpen;
+  const setOpen = placement?.onOpenChange ?? setOwnOpen;
   const [customTime, setCustomTime] = useState('');
   const mutation = useMutation({
     mutationFn: ({
@@ -93,15 +104,23 @@ export function MailThreadPreferenceMenu({
   const parsedTime = new Date(customTime).getTime();
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <MailIconButton
-          aria-label={t('thread_preferences')}
-          disabled={mutation.isPending}
-        >
-          <Clock className="size-4" />
-        </MailIconButton>
-      </PopoverTrigger>
-      <PopoverContent className="w-72 space-y-2" align="end">
+      {placement ? (
+        <PopoverAnchor className="pointer-events-none absolute inset-0" />
+      ) : (
+        <PopoverTrigger asChild>
+          <MailIconButton
+            aria-label={t('thread_preferences')}
+            disabled={mutation.isPending}
+          >
+            <Clock className="size-4" />
+          </MailIconButton>
+        </PopoverTrigger>
+      )}
+      <PopoverContent
+        className="w-72 space-y-2"
+        align="end"
+        onCloseAutoFocus={returnMenuFocus(placement)}
+      >
         <p className="font-medium text-sm">{t('snooze')}</p>
         <p className="text-muted-foreground text-xs">
           {t('thread_preferences_hint')}

@@ -4,6 +4,7 @@ import { useTranslations } from 'next-intl';
 import type { MailFolder } from './mail-folders';
 import { MailIconButton } from './mail-icon-button';
 import { MailLabelMenu } from './mail-label-menu';
+import { MailThreadPreferenceMenu } from './mail-thread-preference-menu';
 export function MailBulkToolbar({
   folder,
   threadIds,
@@ -48,12 +49,20 @@ export function MailBulkToolbar({
         <Archive className="size-4" />
       </MailIconButton>
       {mailboxId ? (
-        <MailLabelMenu
-          mailboxId={mailboxId}
-          onChanged={onChanged}
-          threadIds={threadIds}
-          workspaceId={workspaceId}
-        />
+        <>
+          <MailThreadPreferenceMenu
+            mailboxId={mailboxId}
+            onChanged={onChanged}
+            threadIds={threadIds}
+            workspaceId={workspaceId}
+          />
+          <MailLabelMenu
+            mailboxId={mailboxId}
+            onChanged={onChanged}
+            threadIds={threadIds}
+            workspaceId={workspaceId}
+          />
+        </>
       ) : null}
       <MailIconButton
         aria-label={t('trash')}
