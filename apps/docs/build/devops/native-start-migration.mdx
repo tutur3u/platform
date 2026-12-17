@@ -366,12 +366,17 @@ Where wired, use the 30–60 minute post-deploy watch with automatic rollback.
   a relation it makes, `DELETE` that runs after another pending migration
   file (or sits in a routine, prepared statement or `pg_cron` job beside
   one) unless its condition compares only its own columns with constants,
-  parameters or variables, its table is not named in that file, and that
-  file changes no setting outside a short allowlist (a `search_path` counts
-  when it can put `pg_temp` or another schema ahead of `pg_catalog`, or send
-  an unqualified `CREATE` into either), makes no temporary object, writes
-  no system catalog, installs no extension, changes no composite type,
-  enum label or text search configuration and alters no built-in routine,
+  parameters or variables, its table is not named in that file, no field it
+  selects is a column that file renames, and that file runs only statement
+  kinds on an allowlist (no extensions, operators, casts, rules or text
+  search objects), changes no setting outside a short allowlist (a
+  `search_path` counts when it can put `pg_temp` or another schema ahead of
+  `pg_catalog`, or send an unqualified `CREATE` into either), makes no
+  temporary object, writes no system catalog (also through a view or an
+  unqualified `pg_` name), renames or drops no schema, makes, renames,
+  drops or moves nothing in `pg_catalog` or `pg_temp`, renames no built-in
+  type, changes no composite type or enum label and alters no built-in
+  routine,
   column type changes, `CASCADE` drops of any kind,
   changes to `cron` job tables, extensions outside its allowlist, calls of
   functions that run SQL text or delete large objects, roles named like a

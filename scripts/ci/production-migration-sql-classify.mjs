@@ -53,6 +53,7 @@ import {
 } from './production-migration-sql-rules.mjs';
 import {
   identifiers,
+  INSPECTION,
   jointFindings,
   reshapingSetting,
   reshapingStatement,
@@ -124,21 +125,18 @@ class Classifier {
   views = [];
   relations = [];
   routines = [];
-  // Every name the file uses, and lines of statements that change how
-  // constants and operators read (see reshapingSetting).
+  // Every name the file uses, old and new names of renamed columns (see
+  // identifiers), and lines of statements that change how constants and
+  // operators read (see reshapingSetting).
   names = [];
+  fields = [];
   reshapes = [];
   // Set while reading a routine body, which runs when called.
   deferred = false;
 
   // What inspectMigrationSql returns.
   inspection() {
-    const { findings, deletes, cascades, renames, views } = this;
-    const { relations, routines, names, reshapes } = this;
-    return {
-      ...{ findings, deletes, cascades, renames, views },
-      ...{ relations, routines, names, reshapes },
-    };
+    return Object.fromEntries(INSPECTION.map((key) => [key, this[key]]));
   }
 
   // Runs `read` with `names` added to the variable qualifiers, in a routine
@@ -174,7 +172,7 @@ class Classifier {
       if (!(error instanceof SqlScanError)) throw error;
       return this.add(`unreadable-body (${error.message})`, line);
     }
-    identifiers(tree, this.names);
+    identifiers(tree, this.names, this.fields);
     for (const raw of tree.stmts ?? []) {
       const start = charOffset(text, raw.stmt_location ?? 0);
       const first = start + leadingTrivia(text.slice(start));
@@ -248,9 +246,8 @@ class Classifier {
 
   relation(range, ctx) {
     const name = range?.relname?.toLowerCase();
-    if (temporary(range, ctx.stmt === 'SelectStmt'))
-      this.reshapes.push(ctx.line);
     const read = ctx.stmt === 'SelectStmt' && !ctx.view;
+    if (temporary(range, read)) this.reshapes.push(ctx.line);
     // Writing pg_settings sets a setting, as set_config does.
     if (name === 'pg_settings' && !read)
       this.add('unknown (pg_settings outside a read)', ctx.line);
@@ -667,7 +664,7 @@ export function inspectMigrationSql(source) {
       throw new SqlScanError(
         `the Supabase CLI sends ${stmts.length} statements from line ${line} as one query`
       );
-    identifiers(tree, classifier.names);
+    identifiers(tree, classifier.names, classifier.fields);
     for (const raw of stmts) {
       sent.push(raw.stmt);
       classifier.walk(raw.stmt, { text: piece.text, line, depth: 0, base: 0 });

@@ -1,15 +1,29 @@
 // Rules of the migration SQL classifier (production-migration-sql-classify.mjs)
 // that read several pending migration files together: what one file does
 // that can change which rows a DELETE in another deletes.
-import { SAFE_SETTINGS } from './production-migration-sql-policy.mjs';
+import {
+  PLAIN_TYPES,
+  REGULAR_OBJECTS,
+  REGULAR_RELATIONS,
+  REGULAR_STATEMENTS,
+  SAFE_SETTINGS,
+} from './production-migration-sql-policy.mjs';
 import { exact, SEQUENCE_NAME } from './production-migration-sql-rules.mjs';
 
 // Every identifier in parse tree `tree`, added to `found`: names of
-// relations, columns, routines, types, operators and other objects.
-export function identifiers(tree, found = []) {
+// relations, columns, routines, types, operators and other objects. The old
+// and new names of renamed columns, which change what a field selection such
+// as `row.field` reads, are also added to `fields` (a renamed composite type
+// attribute counts as a reshape, see reshapingStatement).
+export function identifiers(tree, found = [], fields = []) {
   JSON.stringify(tree, (key, value) => {
     if (key === 'String') found.push(value?.sval);
     if (typeof value?.relname === 'string') found.push(value.relname);
+    if (key === 'RenameStmt') {
+      const named = [value.subname, value.newname].filter(Boolean);
+      found.push(...named);
+      if (value.renameType === 'OBJECT_COLUMN') fields.push(...named);
+    }
     return value;
   });
   return found;
@@ -54,15 +68,43 @@ const routineName = (list) => {
   return { name, schema };
 };
 
+// pg_catalog, whose names PostgreSQL finds before any other schema's, and
+// the temporary schemas, whose types it finds before pg_catalog's.
+const SYSTEM_SCHEMA = /^pg_(?:catalog$|temp)/u;
+
+// The name list of an object that RENAME, DROP or SET SCHEMA names.
+const objectName = (item) =>
+  exact(
+    item?.List?.items ?? item?.TypeName?.names ?? item?.ObjectWithArgs?.objname
+  );
+
+// True when name list `names` names an object in a system schema, or may
+// name a built-in type a DELETE condition casts to.
+const systemName = (names) =>
+  names.slice(0, -1).some((name) => SYSTEM_SCHEMA.test(name)) ||
+  (names.length === 1 && PLAIN_TYPES.has(names[0]));
+
+// Type names that CREATE TYPE, CREATE DOMAIN and their kind make.
+const MADE_TYPES = {
+  CreateDomainStmt: 'domainname',
+  CreateEnumStmt: 'typeName',
+  CreateRangeStmt: 'typeName',
+};
+
 // True when statement `body` of kind `type` can change how a later DELETE
-// condition reads its table without naming it: an extension adds functions,
-// operators, casts and settings; a renamed enum label changes what stored
-// values equal; a changed composite type changes stored values and typed
-// columns; a text search configuration or dictionary decides `@@`; and a
-// built-in routine, which an unqualified ALTER FUNCTION may name, backs
-// built-in operators. In a routine body (`deferred`), whose SET clause may
-// list pg_catalog first, an unqualified CREATE FUNCTION may land there.
+// condition reads its table without naming it. Only the kinds in
+// REGULAR_STATEMENTS cannot: extensions, operators, casts, collations, text
+// search objects (which decide `@@`), rules and event triggers can. Of
+// those kinds, a renamed enum label changes what stored values equal; a
+// changed composite type changes stored values and typed columns; a schema
+// renamed or dropped can leave a search_path whose first schema is pg_temp;
+// a built-in routine, which an unqualified ALTER FUNCTION may name, backs
+// built-in operators; and an object made, renamed, dropped or moved in a
+// system schema, or a built-in type renamed, changes what names read. In a
+// routine body (`deferred`), whose SET clause may list pg_catalog first, an
+// unqualified CREATE FUNCTION, TYPE or DOMAIN may land there.
 export function reshapingStatement(type, body, deferred = false) {
+  if (!REGULAR_STATEMENTS.has(type)) return true;
   if (type === 'CreateFunctionStmt') {
     const { schema } = routineName(body.funcname);
     return schema === 'pg_catalog' || (deferred && schema === undefined);
@@ -71,23 +113,55 @@ export function reshapingStatement(type, body, deferred = false) {
     const { schema } = routineName(body.func?.objname);
     return schema === undefined || schema === 'pg_catalog';
   }
+  if (MADE_TYPES[type]) {
+    const names = exact(body[MADE_TYPES[type]]);
+    return names.length === 1 ? deferred : systemName(names);
+  }
+  if (['AlterObjectSchemaStmt', 'DropStmt', 'RenameStmt'].includes(type)) {
+    const kind = body.renameType ?? body.removeType ?? body.objectType;
+    return (
+      !REGULAR_OBJECTS.has(kind) ||
+      SYSTEM_SCHEMA.test(body.newschema ?? '') ||
+      [body.object, ...(body.objects ?? [])].some((item) =>
+        systemName(objectName(item))
+      )
+    );
+  }
   return (
-    type === 'CreateExtensionStmt' ||
-    type === 'AlterTSConfigurationStmt' ||
-    type === 'AlterTSDictionaryStmt' ||
-    (type === 'AlterTableStmt' && body.objtype === 'OBJECT_TYPE') ||
-    (type === 'AlterEnumStmt' && body.oldVal !== undefined) ||
-    (type === 'RenameStmt' && body.renameType === 'OBJECT_ATTRIBUTE')
+    (type === 'AlterTableStmt' && !REGULAR_RELATIONS.has(body.objtype)) ||
+    (type === 'AlterEnumStmt' && body.oldVal !== undefined)
   );
 }
 
 // True when RangeVar `range`, used other than by a plain read (`read`), can
 // change how built-in names read: a temporary relation, whose row type
-// PostgreSQL finds before pg_catalog's types, or a system catalog.
-export const temporary = (range, read) =>
-  range?.relpersistence === 't' ||
-  /^pg_temp/iu.test(range?.schemaname ?? '') ||
-  (!read && range?.schemaname?.toLowerCase() === 'pg_catalog');
+// PostgreSQL finds before pg_catalog's types, or a system catalog, which an
+// unqualified pg_ name also finds.
+export function temporary(range, read) {
+  const schema = range?.schemaname?.toLowerCase();
+  const catalog =
+    schema === 'pg_catalog' ||
+    (schema === undefined && /^pg_/iu.test(range?.relname ?? ''));
+  return (
+    range?.relpersistence === 't' ||
+    /^pg_temp/u.test(schema ?? '') ||
+    (!read && catalog)
+  );
+}
+
+// What inspectMigrationSql returns for each file (see the classifier).
+export const INSPECTION = [
+  'findings',
+  'deletes',
+  'cascades',
+  'renames',
+  'views',
+  'relations',
+  'routines',
+  'names',
+  'fields',
+  'reshapes',
+];
 
 const CASCADING_DELETE =
   'delete-cascade (DELETE where a cascading foreign key is added to a table)';
@@ -107,7 +181,7 @@ const CASCADING_DELETE =
 // DELETE that runs after another pending file, or in a routine body that
 // may run after any of them, must therefore be plain (see plainDelete),
 // from a table no other such file names, with no field it selects named
-// like a routine one changes, and after no file that changes how its
+// like a routine, column or attribute one makes or renames, and after no file that changes how its
 // constants and operators read (see reshapes in the classifier).
 export function jointFindings(inspections) {
   const all = (field) => new Set(inspections.flatMap((item) => item[field]));
@@ -146,6 +220,7 @@ export function jointFindings(inspections) {
         new Set(others.flatMap((other) => fields.flatMap((f) => other[f])));
       const names = new Set(lower([...theirs(['names'])]));
       const changed = theirs(['routines', 'renames']);
+      const fields = theirs(['fields']);
       if (!item.plain)
         add(
           'delete-all (DELETE beside other pending migrations reads more than its columns and constants)',
@@ -159,6 +234,11 @@ export function jointFindings(inspections) {
       else if (item.attributes.some((name) => changed.has(name)))
         add(
           'delete-all (DELETE filtered by a routine a pending migration makes)',
+          line
+        );
+      else if (item.attributes.some((name) => fields.has(name)))
+        add(
+          'delete-all (DELETE selects a field a pending migration renames)',
           line
         );
       else if (

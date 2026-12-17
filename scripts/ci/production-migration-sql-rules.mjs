@@ -495,8 +495,9 @@ export function deleteFilter(body, variables = new Set()) {
 // True when which rows DELETE statement `body` deletes follows only from
 // its table's columns, constants of built-in types, parameters and
 // variables, compared with built-in operators: no USING list, and a
-// condition without calls, subqueries, collations, field selection or
-// operators named with a schema. Such a condition cannot read a CTE, and the
+// condition without calls, subqueries, collations or operators named with a
+// schema. Fields it selects are read across pending files as `attributes`
+// (see deleteFilter). Such a condition cannot read a CTE, and the
 // DELETE does not see rows its CTEs write. Rows a statement in another
 // pending file writes or reads cannot decide it (see jointFindings).
 export function plainDelete(body) {

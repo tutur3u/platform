@@ -242,11 +242,45 @@ test('a search_path with pg_catalog first or unlisted beside a plain DELETE admi
   assert.deepEqual(
     pendingRefusals(
       'DELETE FROM public.users WHERE id = 1;',
-      "CREATE FUNCTION public.g() RETURNS int LANGUAGE sql SET search_path = '' AS $$ SELECT 1 $$;\nALTER FUNCTION public.g() SET search_path = public, pg_temp;\nSET search_path = public, extensions;\nCREATE FUNCTION public.h() RETURNS int LANGUAGE sql SET search_path = pg_catalog, pg_temp AS $$ SELECT 1 $$;\nALTER FUNCTION public.h() SET search_path = private, public, pg_temp;\nUPDATE public.t SET x = 1 WHERE id = 2;\nCREATE VIEW public.rels AS SELECT relname FROM pg_catalog.pg_class;\nSELECT 1 FROM pg_catalog.pg_class;\nSET statement_timeout = 0;\nSET enable_seqscan = off;\nSELECT set_config('search_path', '', false);\nALTER TYPE public.user_status ADD VALUE 'archived';"
+      "CREATE FUNCTION public.g() RETURNS int LANGUAGE sql SET search_path = '' AS $$ SELECT 1 $$;\nALTER FUNCTION public.g() SET search_path = public, pg_temp;\nSET search_path = public, extensions;\nCREATE FUNCTION public.h() RETURNS int LANGUAGE sql SET search_path = pg_catalog, pg_temp AS $$ SELECT 1 $$;\nALTER FUNCTION public.h() SET search_path = private, public, pg_temp;\nUPDATE public.t SET x = 1 WHERE id = 2;\nSELECT 1 FROM pg_catalog.pg_class;\nSET statement_timeout = 0;\nSET enable_seqscan = off;\nSELECT set_config('search_path', '', false);\nALTER TYPE public.user_status ADD VALUE 'archived';"
     ),
     []
   );
 });
+
+test('schema changes outside system schemas beside a plain DELETE admit', () => {
+  assert.deepEqual(
+    pendingRefusals(
+      'DELETE FROM public.users WHERE id = 1;',
+      "ALTER TABLE public.t RENAME COLUMN a TO b;\nALTER TYPE public.user_status RENAME TO user_state;\nCREATE DOMAIN email AS text;\nCREATE DOMAIN public.email2 AS text;\nCREATE TYPE public.mood AS ENUM ('a');\nDROP TYPE public.old_t;\nALTER TABLE public.t SET SCHEMA private;\nDROP FUNCTION public.g();\nCOMMENT ON TABLE public.t IS 'x';\nALTER SCHEMA private OWNER TO postgres;\nINSERT INTO public.pg_stats_log VALUES (1);\nDROP DOMAIN public.date;"
+    ),
+    []
+  );
+});
+
+// A renamed column or attribute changes what a field selection reads, also
+// through a composite column or a routine's row variable.
+for (const [made, sql] of [
+  [
+    'ALTER TABLE public.user_meta RENAME COLUMN is_active TO tmp_col;\nALTER TABLE public.user_meta RENAME COLUMN is_deleted TO is_active;\nALTER TABLE public.user_meta RENAME COLUMN tmp_col TO is_deleted;',
+    'DELETE FROM public.users WHERE id > 0 AND users.meta.is_deleted;',
+  ],
+  [
+    'ALTER VIEW public.meta_v RENAME COLUMN is_deleted TO gone;',
+    'DELETE FROM public.users WHERE meta.is_deleted;',
+  ],
+  [
+    'ALTER TABLE public.trig_src RENAME COLUMN keep TO drop_me;',
+    'CREATE FUNCTION public.tr() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN DELETE FROM public.users WHERE id = OLD.id AND OLD.drop_me; RETURN OLD; END $$;',
+  ],
+  [
+    'DO $$ BEGIN ALTER TABLE public.user_meta RENAME COLUMN is_deleted TO gone; END $$;',
+    'DELETE FROM public.users WHERE meta.is_deleted;',
+  ],
+])
+  test(`a plain DELETE selecting a field another pending file renames refuses: ${made}`, () => {
+    refuses(sql, 'DELETE selects a field a pending migration renames', made);
+  });
 
 // Settings, temporary objects, extensions and type renames that change how
 // a later plain DELETE condition reads, without naming its table.
@@ -289,6 +323,28 @@ for (const made of [
   'CREATE FUNCTION pg_catalog.f() RETURNS int LANGUAGE sql AS $$ SELECT 1 $$;',
   "UPDATE pg_catalog.pg_operator SET oprcode = 'texteq' WHERE false;",
   "CREATE FUNCTION public.mk() RETURNS void LANGUAGE plpgsql SET search_path = pg_catalog AS $$ BEGIN CREATE FUNCTION texteq2() RETURNS int LANGUAGE sql AS 'SELECT 1'; END $$;",
+  'ALTER SCHEMA public RENAME TO public_hidden;\nSET search_path = public, pg_temp;\nCREATE DOMAIN text AS pg_catalog.varchar(1);\nALTER SCHEMA public_hidden RENAME TO public;\nSET search_path = public;',
+  'ALTER SCHEMA public RENAME TO public_hidden;\nCREATE FUNCTION public_hidden.mk() RETURNS void LANGUAGE plpgsql SET search_path = public, pg_temp AS $$ BEGIN CREATE DOMAIN text AS pg_catalog.varchar(1); END $$;\nSELECT public_hidden.mk();\nALTER SCHEMA public_hidden RENAME TO public;',
+  'DROP SCHEMA scratch;',
+  "UPDATE pg_operator SET oprcode = 'public.always_true(int4,int4)'::regprocedure WHERE oprname = '=';",
+  "CREATE VIEW public.ops AS SELECT * FROM pg_catalog.pg_operator;\nUPDATE public.ops SET oprcode = 'public.always_true(int4,int4)'::regprocedure WHERE oprname = '=';",
+  'CREATE VIEW public.casts AS SELECT * FROM pg_cast;',
+  'ALTER TEXT SEARCH CONFIGURATION pg_catalog.english RENAME TO english_old;\nCREATE TEXT SEARCH CONFIGURATION pg_catalog.english (PARSER = pg_catalog.default);',
+  'CREATE FUNCTION public.mk() RETURNS void LANGUAGE plpgsql SET search_path = pg_catalog AS $$ BEGIN CREATE TEXT SEARCH CONFIGURATION english (PARSER = pg_catalog.default); END $$;',
+  'ALTER TYPE pg_catalog.text RENAME TO text_old;\nCREATE DOMAIN pg_catalog.text AS pg_catalog.varchar(1);',
+  'ALTER TYPE text RENAME TO text_old;',
+  'ALTER DOMAIN public.d SET SCHEMA pg_catalog;',
+  'ALTER DOMAIN public.d SET SCHEMA pg_temp;',
+  'DROP TYPE pg_catalog.mood;',
+  'ALTER FUNCTION pg_catalog.lower(text) RENAME TO lower2;',
+  "CREATE TYPE pg_catalog.mood AS ENUM ('a');",
+  'CREATE FUNCTION public.mk() RETURNS void LANGUAGE plpgsql SET search_path = pg_catalog AS $$ BEGIN CREATE DOMAIN int9 AS int4; END $$;',
+  "CREATE FUNCTION public.mk() RETURNS void LANGUAGE plpgsql SET search_path = pg_catalog AS $$ BEGIN CREATE TYPE int9 AS ENUM ('a'); END $$;",
+  'CREATE OPERATOR public.= (LEFTARG = int4, RIGHTARG = numeric, FUNCTION = public.always_true);',
+  'CREATE CAST (int4 AS public.flag) WITH FUNCTION public.to_flag(int4);',
+  'CREATE RULE r AS ON INSERT TO public.t DO INSTEAD NOTHING;',
+  'DROP EXTENSION citext;',
+  'ALTER ROLE postgres RENAME TO evil;',
 ])
   test(`a plain DELETE beside a pending file that reshapes it refuses: ${made}`, () => {
     refuses(
