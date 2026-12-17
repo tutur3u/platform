@@ -124,8 +124,9 @@ Record both results in the cutover report after promotion.
   pending migration adds a cascading foreign key or attaches a partition,
   `DELETE` from a table whose name a pending migration gives a routine,
   `DELETE` through a view a pending migration makes or renames, `DELETE`
-  stored to run later whose condition depends on a relation a pending
-  migration makes being empty, `DELETE` that runs as the pending migrations
+  stored to run later whose own condition tests that a relation a pending
+  migration makes is empty (`NOT EXISTS`, `NOT IN` or a count of it; one
+  nested in a subquery of the condition is not caught), `DELETE` that runs as the pending migrations
   apply (at once, or in a routine or prepared statement one of them calls,
   executes, runs as a trigger while writing rows, or reaches through other
   routine bodies) whose statement reads a relation a pending migration makes
@@ -141,10 +142,10 @@ Record both results in the cutover report after promotion.
   a temporary object or otherwise changes how constants and operators read,
   `DELETE` whose statement
   selects a field named like a routine a pending migration makes (`users.f`
-  calls `f(users)`), `DELETE` stored in a routine, prepared statement or
-  `pg_cron` job beside another pending migration file (its caller's
-  conditions decide when it runs), `DELETE` that runs after another pending
-  migration file unless it names its table with the schema, sits in no
+  calls `f(users)`), `DELETE` that runs after another pending
+  migration file (one in a routine or prepared statement counts when a
+  pending file runs it, a trigger routine's only by a write of its table,
+  and is otherwise read as in a file of its own) unless it names its table with the schema, sits in no
   PL/pgSQL `DO` block, has no `WITH` clause and returns only columns, its
   condition compares only its own columns with
   constants (no parameters or variables), its table is not named in that

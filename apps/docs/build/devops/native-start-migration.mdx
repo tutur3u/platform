@@ -373,8 +373,9 @@ Where wired, use the 30–60 minute post-deploy watch with automatic rollback.
   pending migration adds a cascading foreign key or attaches a partition,
   `DELETE` from a table whose name a pending migration gives a routine,
   `DELETE` through a view a pending migration makes or renames, `DELETE`
-  stored to run later whose condition depends on a relation a pending
-  migration makes being empty, `DELETE` that runs as the pending migrations
+  stored to run later whose own condition tests that a relation a pending
+  migration makes is empty (`NOT EXISTS`, `NOT IN` or a count of it; one
+  nested in a subquery of the condition is not caught), `DELETE` that runs as the pending migrations
   apply (at once, or in a routine or prepared statement one of them calls,
   executes, runs as a trigger while writing rows, or reaches through other
   routine bodies) whose statement reads a relation a pending migration makes
