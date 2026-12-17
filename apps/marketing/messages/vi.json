@@ -2942,13 +2942,9 @@
   },
   "contact": {
     "banner": {
-      "description": "Đội ngũ của chúng tôi cam kết cung cấp hỗ trợ xuất sắc và giúp bạn tận dụng tối đa Tuturuuu.",
+      "description": "Hãy gửi cho chúng tôi câu hỏi, ý tưởng hoặc vấn đề của bạn.",
       "eyebrow": "Hỗ trợ",
-      "features": {
-        "dedicated": "Đội Ngũ Tận Tâm",
-        "expert": "Hỗ Trợ Chuyên Nghiệp"
-      },
-      "title": "Chúng Tôi Luôn Sẵn Sàng Hỗ Trợ"
+      "title": "Chúng Tôi Sẵn Lòng Hỗ Trợ"
     },
     "form": {
       "authRequired": {
@@ -3018,7 +3014,7 @@
     },
     "hero": {
       "badge": "Kết Nối Cùng Chúng Tôi",
-      "description": "Dù bạn muốn đổi mới, hợp tác, yêu cầu truy cập beta các tính năng thử nghiệm, hay đơn giản là tìm hiểu thêm về nền tảng của chúng tôi, chúng tôi luôn sẵn sàng hỗ trợ.",
+      "description": "Dù bạn muốn đổi mới, hợp tác, yêu cầu truy cập beta các tính năng thử nghiệm, hay đơn giản là tìm hiểu thêm về nền tảng của chúng tôi, chúng tôi sẵn lòng hỗ trợ.",
       "title": {
         "highlight": "Tương Lai",
         "part1": "Cùng Xây Dựng"
@@ -3029,15 +3025,7 @@
         "description": "Yêu cầu truy cập sớm các tính năng thử nghiệm",
         "title": "Truy Cập Beta"
       },
-      "premium": {
-        "description": "Quan tâm tận tình đến nhu cầu của bạn",
-        "title": "Dịch Vụ Cao Cấp"
-      },
-      "technical": {
-        "description": "Hỗ trợ chuyên nghiệp từ đội ngũ kỹ sư",
-        "title": "Chuyên Môn Kỹ Thuật"
-      },
-      "title": "Tại Sao Chọn Chúng Tôi"
+      "title": "Truy cập sớm"
     },
     "methods": {
       "email": {

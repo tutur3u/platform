@@ -1,11 +1,9 @@
 import {
   ArrowUpRight,
-  Brain,
   Check,
   Github,
   Mail,
   Rocket,
-  Star,
   Zap,
 } from '@tuturuuu/icons/lucide';
 import Link from 'next/link';
@@ -27,18 +25,6 @@ export function ContactAside() {
   const t = useTranslations('contact');
 
   const highlights = [
-    {
-      icon: Brain,
-      accent: 'cyan',
-      title: t('highlights.technical.title'),
-      description: t('highlights.technical.description'),
-    },
-    {
-      icon: Star,
-      accent: 'yellow',
-      title: t('highlights.premium.title'),
-      description: t('highlights.premium.description'),
-    },
     {
       icon: Zap,
       accent: 'pink',

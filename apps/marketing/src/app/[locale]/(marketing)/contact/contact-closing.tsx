@@ -1,4 +1,3 @@
-import { Brain, Star } from '@tuturuuu/icons/lucide';
 import { useTranslations } from 'next-intl';
 import { Grain, GridSubstrate } from '@/components/landing/shared/atmosphere';
 import { Reveal } from '@/components/landing/shared/reveal';
@@ -10,19 +9,6 @@ import { SectionEyebrow } from '@/components/landing/shared/section-shell';
  */
 export function ContactClosing() {
   const t = useTranslations('contact');
-
-  const facts = [
-    {
-      icon: Brain,
-      label: t('banner.features.expert'),
-      tone: 'text-dynamic-blue',
-    },
-    {
-      icon: Star,
-      label: t('banner.features.dedicated'),
-      tone: 'text-dynamic-yellow',
-    },
-  ];
 
   return (
     <section className="relative px-4 pt-4 pb-28 sm:px-6 sm:pb-36 lg:px-8 lg:pb-44">
@@ -52,20 +38,6 @@ export function ContactClosing() {
               <p className="mx-auto mt-5 max-w-lg text-balance text-foreground/55 leading-relaxed">
                 {t('banner.description')}
               </p>
-
-              <div className="mx-auto mt-12 grid max-w-2xl grid-cols-1 divide-y divide-foreground/[0.08] border-foreground/[0.08] border-y sm:grid-cols-2 sm:divide-x sm:divide-y-0">
-                {facts.map((fact) => (
-                  <div
-                    className="flex items-center justify-center gap-2 px-3 py-4"
-                    key={fact.label}
-                  >
-                    <fact.icon className={`h-3.5 w-3.5 ${fact.tone}`} />
-                    <span className="font-mono-ui text-[0.65rem] text-foreground/45 uppercase tabular-nums tracking-[0.14em]">
-                      {fact.label}
-                    </span>
-                  </div>
-                ))}
-              </div>
             </div>
           </div>
         </Reveal>

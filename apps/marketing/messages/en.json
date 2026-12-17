@@ -2942,12 +2942,8 @@
   },
   "contact": {
     "banner": {
-      "description": "Our team is committed to providing exceptional support and helping you get the most out of Tuturuuu.",
+      "description": "Send us your question, idea or problem.",
       "eyebrow": "Support",
-      "features": {
-        "dedicated": "Dedicated Team",
-        "expert": "Expert Support"
-      },
       "title": "We're Here to Help"
     },
     "form": {
@@ -3029,15 +3025,7 @@
         "description": "Request early access to experimental features",
         "title": "Beta Access"
       },
-      "premium": {
-        "description": "Dedicated attention to your needs",
-        "title": "Premium Service"
-      },
-      "technical": {
-        "description": "Expert support from our engineering team",
-        "title": "Technical Excellence"
-      },
-      "title": "Why Choose Us"
+      "title": "Early access"
     },
     "methods": {
       "email": {
