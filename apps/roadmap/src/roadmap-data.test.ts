@@ -31,6 +31,10 @@ import '@tuturuuu/roadmap-core/glance.test.ts';
 import '@tuturuuu/roadmap-core/content/store-releases.test.ts';
 import '@tuturuuu/roadmap-core/content/feature-previews.test.ts';
 import '@tuturuuu/roadmap-core/live/evidence.test.ts';
+import '@tuturuuu/roadmap-core/live/delivery.test.ts';
+import '@tuturuuu/roadmap-core/insights/commits.test.ts';
+import '@tuturuuu/roadmap-core/insights/commit-pulse.test.ts';
+import '@tuturuuu/roadmap-core/masonry.test.ts';
 import {
   comingSoon,
   visibleComingSoon,

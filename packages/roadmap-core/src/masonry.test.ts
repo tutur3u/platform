@@ -184,11 +184,13 @@ describe('masonry: no script layout', () => {
    * Size observers that never touch card layout, with how many each file
    * may create. tracks: docks the filter bar when its hidden tab panel
    * appears. timeline: centres the selected period chip once its panel
-   * shows. Any other observer is treated as measuring cards.
+   * shows. ds/lazy-chart: draws a chart only while its panel has a size.
+   * Any other observer is treated as measuring cards.
    */
   const LAYOUT_FREE_OBSERVERS: Record<string, number> = {
     'components/tracks.tsx': 1,
     'components/timeline.tsx': 1,
+    'components/ds/lazy-chart.tsx': 1,
   };
   const root = new URL('./', import.meta.url).pathname;
   const observers = (source: string) =>

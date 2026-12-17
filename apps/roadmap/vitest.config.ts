@@ -1,8 +1,9 @@
 import { defineConfig } from 'vitest/config';
 
-// Pulse and Day plan tests. The package test script runs these after
-// `node --test`. Node test files are not included. The Day plan journey
-// sets its own jsdom environment.
+// The roadmap's Vitest files, from this app and @tuturuuu/roadmap-core. The
+// package test script runs them after `node --test`, which names the Node test
+// files; scripts/test-ownership.test.mjs checks both lists. The Day plan
+// journey sets its own jsdom environment.
 export default defineConfig({
   test: {
     environment: 'node',
@@ -17,6 +18,9 @@ export default defineConfig({
       'src/stack-delivery.test.ts',
       'src/stack-refresh.test.ts',
       'src/worker.test.ts',
+      '../../packages/roadmap-core/src/tech-stack.test.ts',
+      '../../packages/roadmap-core/src/live/stack-probe.test.ts',
+      '../../packages/roadmap-core/src/live/stack-probe-web-families.test.ts',
     ],
   },
 });
