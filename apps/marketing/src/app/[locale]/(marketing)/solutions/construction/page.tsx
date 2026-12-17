@@ -12,7 +12,6 @@ import {
   LineChart,
   MessageSquare,
   Settings,
-  Shield,
   Star,
   Truck,
   Users,
@@ -43,11 +42,6 @@ export default function ConstructionPage() {
       title: 'Resource Planning',
       description: 'Efficient allocation of equipment and personnel.',
       icon: <Wrench className="h-6 w-6" />,
-    },
-    {
-      title: 'Safety Compliance',
-      description: 'Ensure workplace safety and regulatory compliance.',
-      icon: <Shield className="h-6 w-6" />,
     },
     {
       title: 'Document Management',
@@ -109,11 +103,6 @@ export default function ConstructionPage() {
       question: 'Is it suitable for different types of construction?',
       answer:
         'Yes, our platform is customizable for residential, commercial, industrial, and infrastructure projects.',
-    },
-    {
-      question: 'How do you ensure data security?',
-      answer:
-        'We implement industry-leading security measures and regular backups to protect your project data.',
     },
   ];
 
@@ -188,6 +177,7 @@ export default function ConstructionPage() {
           {features.map((feature) => (
             <motion.div
               key={feature.title}
+              className="md:last:col-span-2"
               variants={itemVariants}
               whileHover={{ scale: 1.05 }}
               whileTap={{ scale: 0.95 }}
@@ -307,14 +297,6 @@ export default function ConstructionPage() {
                   </div>
                   <div className="text-muted-foreground text-sm">
                     Cost Reduction
-                  </div>
-                </div>
-                <div>
-                  <div className="mb-2 font-bold text-3xl text-primary">
-                    99%
-                  </div>
-                  <div className="text-muted-foreground text-sm">
-                    Safety Compliance
                   </div>
                 </div>
               </div>

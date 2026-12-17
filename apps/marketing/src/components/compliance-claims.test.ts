@@ -18,7 +18,7 @@ const sources = [
 ];
 
 const claims =
-  /\bHIPAA\b|\bPCI[ -]?DSS\b|\bFERPA\b|\bGDPR\b|\bSOC ?2\b|\bISO[ /]?(?:IEC )?27001\b|bank-grade|cấp ngân hàng|security audits|privacy regulations/iu;
+  /\bHIPAA\b|\bPCI[ -]?DSS\b|\bFERPA\b|\bGDPR\b|\bSOC ?2\b|\bISO[ /]?(?:IEC )?27001\b|bank-grade|cấp ngân hàng|security audits|industry-leading security|privacy regulations|(?:regulatory|safety) compliance/iu;
 
 describe('compliance claims', () => {
   it.each(sources)('%s makes no certification or compliance claim', (file) => {
