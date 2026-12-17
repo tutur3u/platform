@@ -519,12 +519,25 @@ test('only earlier files decide a DELETE that runs at once; any decide one in a 
 });
 
 // A relation the same file makes is read as the guard reads a constant.
+// A DELETE that runs at once reads a relation the same file makes as it is
+// then, which may be empty.
 for (const sql of [
   'DELETE FROM public.users WHERE id IN (SELECT u FROM public.e);',
   'DELETE FROM public.users WHERE id = 1 AND NOT EXISTS (SELECT 1 FROM public.e WHERE e.u = users.id);',
+]) {
+  test(`a DELETE reading a relation the same file makes refuses: ${sql}`, () => {
+    assert.ok(
+      classifyMigrationSql(`${MADE}\n${sql}`).some(({ kind }) =>
+        kind.includes('relation a pending migration makes')
+      )
+    );
+  });
+}
+
+for (const sql of [
   'WITH r AS (SELECT n.k, row_number() OVER () AS rn FROM public.n), u AS (UPDATE public.e SET u = r.k FROM r WHERE e.u = r.k RETURNING 1) DELETE FROM public.n USING r WHERE n.k = r.k AND r.rn > 1;',
 ]) {
-  test(`a relation the same file makes admits: ${sql}`, () => {
+  test(`a DELETE from a relation the same file makes admits: ${sql}`, () => {
     assert.deepEqual(classifyMigrationSql(`${MADE}\n${sql}`), []);
   });
 }

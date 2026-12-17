@@ -160,6 +160,15 @@ export function lexicalCheck(text) {
     );
 }
 
+// Strips positions so trees parsed from different offsets compare equal.
+export function shape(node) {
+  return JSON.stringify(node, (key, value) =>
+    key === 'location' || key === 'stmt_location' || key === 'stmt_len'
+      ? undefined
+      : value
+  );
+}
+
 export function readSql(text) {
   lexicalCheck(text);
   try {

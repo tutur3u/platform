@@ -182,12 +182,6 @@ export function settingFinding(name, value) {
 const SAME = 1;
 const OPPOSITE = -1;
 const UNKNOWN = 0;
-const BOOLEAN_TESTS = {
-  IS_FALSE: OPPOSITE,
-  IS_NOT_FALSE: SAME,
-  IS_NOT_TRUE: OPPOSITE,
-  IS_TRUE: SAME,
-};
 
 // The join conditions that decide which rows FROM items `items` yield, or
 // null when those rows also depend on something else: a FROM item other
@@ -398,13 +392,10 @@ function reads(node, scope, outer = true, polarity = SAME) {
   if (boolop === 'AND_EXPR')
     return polarity === SAME ? anyOf(scope, each(args)) : allOf(each(args));
   if (node.TypeCast) return reads(node.TypeCast.arg, scope, outer, polarity);
+  // IS [NOT] TRUE and IS [NOT] FALSE turn a null part into a truth, which
+  // IS NOT, or NOT around the test, makes the condition's.
   if (node.BooleanTest)
-    return reads(
-      node.BooleanTest.arg,
-      scope,
-      outer,
-      polarity * (BOOLEAN_TESTS[node.BooleanTest.booltesttype] ?? UNKNOWN)
-    );
+    return reads(node.BooleanTest.arg, scope, outer, UNKNOWN);
   const values = (select) => reads(select.targetList, scope, false, UNKNOWN);
   // `x op ANY (ARRAY(query))` holds as `x op ANY (query)`, and likewise
   // ALL. Every row satisfies ALL over an empty array, so under ALL, or ANY
@@ -496,17 +487,19 @@ export const deleteName = (body) =>
 //
 // `unseen` lists the relations a query reads where the condition holds when
 // that query returns no rows: an empty one there matches every row.
-// `attributes` lists the fields it selects, which may call routines of a row
-// (see jointFindings); `plain` and `columns` are read across pending files
-// (see plainDelete).
-export function deleteFilter(body, variables = new Set()) {
+// `attributes` lists the fields the DELETE or the statement holding it
+// (`top`) selects, which may call routines of a row, and `relations` the
+// relations either reads (see jointFindings); `plain` and `columns` are read
+// across pending files (see plainDelete).
+export function deleteFilter(body, variables = new Set(), top = body) {
   const where = body.whereClause;
   const unseen = [];
   const plain = plainDelete(body, variables);
   const across = {
     plain,
-    attributes: attributes(where),
+    attributes: attributes([body, top]),
     columns: columns(where),
+    relations: statementRelations([body, top]),
   };
   if (where?.A_Const?.boolval && !where.A_Const.boolval.boolval)
     return { filters: true, unseen, ...across };
@@ -521,6 +514,21 @@ export function deleteFilter(body, variables = new Set()) {
     (fields.length === 1 && outer && !using && !variables.has(fields[0]));
   const filters = reads(where, { own, unseen, variables });
   return { filters, unseen, ...across };
+}
+
+// The relations `node` reads, other than CTEs it defines: rows a pending
+// migration writes there, or none, may decide what a DELETE removes.
+function statementRelations(node) {
+  const ctes = new Set();
+  const ranges = [];
+  JSON.stringify(node, (key, value) => {
+    if (key === 'CommonTableExpr') ctes.add(value.ctename);
+    if (key === 'RangeVar') ranges.push(value);
+    return value;
+  });
+  return ranges
+    .filter(({ schemaname, relname }) => schemaname || !ctes.has(relname))
+    .map(({ relname }) => relname);
 }
 
 // Column references in `node` that start with a name in `variables`: a

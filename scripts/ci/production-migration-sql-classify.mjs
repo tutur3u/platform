@@ -32,6 +32,7 @@ import {
   plDeclarations,
   readSql,
   retypeAsRecord,
+  shape,
   SqlScanError,
   stringAt,
   withBody,
@@ -269,7 +270,11 @@ class Classifier {
         this.add('truncate', ctx.line);
         return;
       case 'DeleteStmt': {
-        const { filters, ...reads } = deleteFilter(body, this.variables);
+        const { filters, ...reads } = deleteFilter(
+          body,
+          this.variables,
+          this.top
+        );
         this.deletes.push({
           line: ctx.line,
           table: deleteName(body),
@@ -626,15 +631,6 @@ class Classifier {
 }
 
 const MAX_RETYPES = 32;
-
-// Strips positions so trees parsed from different offsets compare equal.
-function shape(node) {
-  return JSON.stringify(node, (key, value) =>
-    key === 'location' || key === 'stmt_location' || key === 'stmt_len'
-      ? undefined
-      : value
-  );
-}
 
 /**
  * Reads one migration file: { findings, deletes, cascades, renames, views,

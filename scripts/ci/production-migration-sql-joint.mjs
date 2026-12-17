@@ -227,7 +227,10 @@ const CASCADING_DELETE =
 // that name in its body from the table into a qualifier of its parameters.
 // A view or renamed relation can turn a DELETE from it into one of every row
 // of a table, and a relation made by a pending migration holds rows the
-// guard cannot see, such as none, which a DELETE condition can test. A field
+// guard cannot see, such as none, which a DELETE condition can test: one
+// that runs at once refuses when its statement reads such a relation other
+// than its table, and one stored to run later when its condition depends on
+// one being empty (see deleteFilter). A field
 // a DELETE condition selects calls a routine of that name taking the row,
 // which any pending migration may make.
 //
@@ -270,7 +273,11 @@ export function jointFindings(inspections) {
           'delete-all (DELETE filtered by a routine a pending migration makes)',
           line
         );
-      if (unseen.some((name) => created.has(name) || SEQUENCE_NAME.test(name)))
+      if (
+        unseen.some((name) => created.has(name) || SEQUENCE_NAME.test(name)) ||
+        (!deferred &&
+          item.relations.some((name) => name !== relation && created.has(name)))
+      )
         add(
           'delete-all (DELETE filtered by a relation a pending migration makes)',
           line
