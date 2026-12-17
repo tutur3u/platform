@@ -67,6 +67,7 @@ export function LegalPageLayout({ config }: { config: LegalPageConfig }) {
               <TableOfContents
                 effectiveDate={config.effectiveDate}
                 items={tableOfContents}
+                locale={config.locale}
               />
             </div>
           </aside>

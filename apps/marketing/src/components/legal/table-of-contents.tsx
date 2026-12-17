@@ -1,4 +1,5 @@
 import { Clock } from '@tuturuuu/icons/lucide';
+import type { LegalPageConfig } from './legal-types';
 
 interface TocItem {
   id: string;
@@ -9,6 +10,7 @@ interface TocItem {
 interface TableOfContentsProps {
   items: TocItem[];
   effectiveDate: string;
+  locale?: LegalPageConfig['locale'];
 }
 
 /**
@@ -20,6 +22,7 @@ interface TableOfContentsProps {
 export function TableOfContents({
   items,
   effectiveDate,
+  locale,
 }: TableOfContentsProps) {
   return (
     <nav className="relative overflow-hidden rounded-2xl border border-foreground/[0.08] bg-foreground/[0.015] p-5">
@@ -29,18 +32,22 @@ export function TableOfContents({
       />
 
       <h2 className="font-mono-ui text-[0.62rem] text-foreground/40 uppercase tracking-[0.2em]">
-        Contents
+        {locale === 'vi' ? 'Mục lục' : 'Contents'}
       </h2>
 
       <p className="mt-2 flex items-center gap-1.5 text-[0.7rem] text-foreground/35">
         <Clock className="h-3 w-3" />
         <span>
-          Updated{' '}
-          {new Date(effectiveDate).toLocaleDateString('en-US', {
-            year: 'numeric',
-            month: 'long',
-            day: 'numeric',
-          })}
+          {locale === 'vi' ? 'Cập nhật' : 'Updated'}{' '}
+          {new Date(effectiveDate).toLocaleDateString(
+            locale === 'vi' ? 'vi-VN' : 'en-US',
+            {
+              year: 'numeric',
+              month: 'long',
+              day: 'numeric',
+              timeZone: 'UTC',
+            }
+          )}
         </span>
       </p>
 

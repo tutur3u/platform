@@ -45,6 +45,19 @@ describe('production legal notices', () => {
               : 'Gửi câu hỏi hoặc yêu cầu về quyền dữ liệu đến privacy@tuturuuu.com.'
           );
         expect(getLegalDocument(kind, locale).footer).toBe(stored);
+        const [year, month, day] = getLegalDocument(kind, locale)
+          .effectiveDate.split('-')
+          .map(Number) as [number, number, number];
+        const monthName = new Intl.DateTimeFormat('en-US', {
+          month: 'long',
+          timeZone: 'UTC',
+        }).format(Date.UTC(year, month - 1, day));
+        // The contents list shows the date in the page language.
+        expect(page.querySelector('aside nav')?.textContent).toContain(
+          locale === 'vi'
+            ? `Cập nhật ${day} tháng ${month}, ${year}`
+            : `Updated ${monthName} ${day}, ${year}`
+        );
       });
     }
   }
