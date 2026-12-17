@@ -59,6 +59,8 @@ All five documents are bilingual (EN/VI), carry a version and effective date, an
 | Children and Guardian Notice | `/legal/children` | `packages/legal/src/consent/document-children-notice.ts` |
 
 - The 2026-12-17 revision (`packages/legal/src/consent/revision-2026-12-17.ts`) adds the minimum age, electronic acceptance and the Vietnam legal-basis and transfer section to the Terms and Privacy Policy.
+- The `2026-12-17.2` revision (`packages/legal/src/consent/revision-current-practice.ts` and the three consent documents) describes only the controls people have while `LEGAL_CONSENT_GATE` is off: no age check, no per-purpose consent screen, no Consents page and no "Improving AI" choice. Before the flag goes on, publish another dated revision that describes the gate, because the gate's purpose texts link to these pages.
+- Superseded Terms and Privacy Policy versions stay reproducible from the earlier dated revisions and are listed in `packages/legal/src/archive.ts`.
 - `LEGAL_CONSENT_BUNDLE_VERSION` names the whole set. `LEGAL_CONSENT_MATERIAL_VERSION` changes only for a material change, and only a material change asks existing users to consent again.
 
 ## Legal basis by processing purpose

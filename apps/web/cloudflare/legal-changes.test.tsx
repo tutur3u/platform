@@ -2,6 +2,7 @@
 
 import { createMemoryHistory } from '@tanstack/react-router';
 import {
+  CONSENT_DOCUMENTS_DATE,
   getLegalDocument,
   getProposedLegalDocument,
   legalChangesCopy,
@@ -334,7 +335,7 @@ describe('upcoming legal changes', () => {
           kind === 'acceptable-use' || kind === 'community-guidelines'
             ? '2026-02-06'
             : kind === 'privacy' || kind === 'terms'
-              ? '2026-12-17'
+              ? CONSENT_DOCUMENTS_DATE
               : kind === 'subprocessors'
                 ? '2026-11-26'
                 : '2026-08-15';

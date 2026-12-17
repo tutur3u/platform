@@ -6,7 +6,7 @@ import {
   completedYears,
   minimumAgeForBand,
 } from './age';
-import { CONSENT_DOCUMENTS_DATE } from './dates';
+import { CONSENT_DOCUMENTS_VERSION } from './dates';
 import { AI_NOTICE_DOCUMENTS } from './document-ai-notice';
 import { CHILDREN_NOTICE_DOCUMENTS } from './document-children-notice';
 import { PERSONAL_DATA_CONSENT_DOCUMENTS } from './document-personal-data-consent';
@@ -22,7 +22,7 @@ import type {
  * Version of the whole consent bundle that a record captures. Any wording or
  * document change bumps it.
  */
-export const LEGAL_CONSENT_BUNDLE_VERSION = CONSENT_DOCUMENTS_DATE;
+export const LEGAL_CONSENT_BUNDLE_VERSION = CONSENT_DOCUMENTS_VERSION;
 
 /**
  * Version class that decides re-consent. Bump it only for a material change
@@ -55,22 +55,22 @@ export function getConsentDocument(
 
 /** Documents a consent record pins, with the version each one had. */
 export const CONSENT_BUNDLE_DOCUMENTS: readonly ConsentDocumentLink[] = [
-  { kind: 'terms', path: '/terms', version: CONSENT_DOCUMENTS_DATE },
-  { kind: 'privacy', path: '/privacy', version: CONSENT_DOCUMENTS_DATE },
+  { kind: 'terms', path: '/terms', version: CONSENT_DOCUMENTS_VERSION },
+  { kind: 'privacy', path: '/privacy', version: CONSENT_DOCUMENTS_VERSION },
   {
     kind: 'personal-data-consent',
     path: CONSENT_DOCUMENT_PATHS['personal-data-consent'],
-    version: CONSENT_DOCUMENTS_DATE,
+    version: CONSENT_DOCUMENTS_VERSION,
   },
   {
     kind: 'ai-notice',
     path: CONSENT_DOCUMENT_PATHS['ai-notice'],
-    version: CONSENT_DOCUMENTS_DATE,
+    version: CONSENT_DOCUMENTS_VERSION,
   },
   {
     kind: 'children-notice',
     path: CONSENT_DOCUMENT_PATHS['children-notice'],
-    version: CONSENT_DOCUMENTS_DATE,
+    version: CONSENT_DOCUMENTS_VERSION,
   },
 ];
 

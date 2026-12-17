@@ -1,7 +1,17 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
+import { ARCHIVED_LEGAL_VERSIONS } from './archive';
 import { reviseLegalDocument } from './commercial-revisions';
+import {
+  CONSENT_DOCUMENTS_DATE,
+  CONSENT_DOCUMENTS_VERSION,
+  CONSENT_GATE_REVISION_DATE,
+} from './consent/dates';
+import { proposeConsentLegalPublication } from './consent/revision-2026-12-17';
 import { getLegalDocument, LEGAL_DOCUMENTS } from './documents';
+import { proposeMailGoogleLegalPublication } from './mail-google-revision-2026-11-21';
+import { proposeMeetAiLegalPublication } from './meet-ai-revision-2026-11-12';
+import { proposeMobilePrivacyLegalPublication } from './mobile-privacy-revision-2026-11-26';
 import { getProposedLegalDocument } from './proposed';
 import { getLegalRevision, upcomingMobilePrivacyRevision } from './revisions';
 
@@ -49,16 +59,26 @@ const hashes = {
 } as const;
 const meetPublicationHashes = {
   en: {
-    privacy: 'a17664d3f851069f8036b0997d8f3d7f4c84267e0adb04a3fb5ec5ce2c9f0cae',
-    terms: '0c615b7bda4d616615a75c3860257293d671917c6e717d6031a2176d0cfbead7',
+    privacy: 'fba752c684f57b34afc3cb0f4bb34f3fe93bc6e523c4a44aff5833df221390be',
+    terms: '317efc555cd07ae8e91734f7e9e742936d8edba76a0be907ea59b2aaf2eefd9a',
     subprocessors:
       '2d0e2b2edc81b146e2f936094cb4b736d8eec24cbcaf8695d17ed64387ab7277',
   },
   vi: {
-    privacy: '92866b504f6b0a16379a8807889080f060b31024e75a54fe2332e5bc4802a4d1',
-    terms: '3c0bbb9bee209e2cac613a689a5df999c9d2b7bb10f743d90b9f44638739a601',
+    privacy: 'd03df80cc34514bd345ba49b8ed8fde8908f2bec1e5670489ce5f279552eb005',
+    terms: 'cdce0124ded808ba66339a31bcc73abb72fa864df600bdcee832496da5873218',
     subprocessors:
       'b8ace31386edeb5bc6a41d3dcdcfc77f8ef65f27595bf32df2e51925f7320073',
+  },
+} as const;
+const consentGatePublicationHashes = {
+  en: {
+    privacy: 'a17664d3f851069f8036b0997d8f3d7f4c84267e0adb04a3fb5ec5ce2c9f0cae',
+    terms: '0c615b7bda4d616615a75c3860257293d671917c6e717d6031a2176d0cfbead7',
+  },
+  vi: {
+    privacy: '92866b504f6b0a16379a8807889080f060b31024e75a54fe2332e5bc4802a4d1',
+    terms: '3c0bbb9bee209e2cac613a689a5df999c9d2b7bb10f743d90b9f44638739a601',
   },
 } as const;
 describe('effective legal publications', () => {
@@ -92,13 +112,20 @@ describe('effective legal publications', () => {
       it(`${locale}/${kind} consumes the proposed dated canonical publications`, () => {
         const baseline = LEGAL_DOCUMENTS[locale][kind];
         const document = getLegalDocument(kind, locale);
-        const date = kind === 'subprocessors' ? '2026-11-26' : '2026-12-17';
+        const date =
+          kind === 'subprocessors' ? '2026-11-26' : CONSENT_DOCUMENTS_DATE;
         expect(document.effectiveDate).toBe(date);
         expect(document.publishedDate).toBe(date);
-        expect(document.version).toBe(date);
+        expect(document.version).toBe(
+          kind === 'subprocessors' ? date : CONSENT_DOCUMENTS_VERSION
+        );
         expect(document.reviewRequired).toBe(true);
         expect(document.footer).toBe(baseline.footer);
-        expect(document.summaryRows).toEqual(baseline.summaryRows);
+        expect(document.summaryRows).toEqual(
+          kind === 'privacy'
+            ? baseline.summaryRows.filter((row) => row.topic !== 'AI')
+            : baseline.summaryRows
+        );
         expect(
           document.sections
             .slice(0, baseline.sections.length)
@@ -135,6 +162,34 @@ describe('effective legal publications', () => {
         expect(createHash('sha256').update(text).digest('hex')).toBe(
           meetPublicationHashes[locale][kind]
         );
+      });
+    }
+    for (const kind of ['privacy', 'terms'] as const) {
+      it(`${locale}/${kind} keeps the superseded 2026-12-17 publication reproducible and archived`, () => {
+        const document = proposeConsentLegalPublication(
+          proposeMobilePrivacyLegalPublication(
+            proposeMailGoogleLegalPublication(
+              proposeMeetAiLegalPublication(LEGAL_DOCUMENTS[locale][kind])
+            )
+          )
+        );
+        const text = JSON.stringify({
+          effectiveDate: document.effectiveDate,
+          sections: document.sections.map(({ content, title }) => ({
+            content,
+            title,
+          })),
+          summaryRows: document.summaryRows,
+        });
+        expect(createHash('sha256').update(text).digest('hex')).toBe(
+          consentGatePublicationHashes[locale][kind]
+        );
+        expect(ARCHIVED_LEGAL_VERSIONS).toContainEqual({
+          effectiveDate: CONSENT_GATE_REVISION_DATE,
+          kind,
+          locale,
+          version: CONSENT_GATE_REVISION_DATE,
+        });
       });
     }
     it(`${locale} unrelated canonical publications retain identity`, () => {

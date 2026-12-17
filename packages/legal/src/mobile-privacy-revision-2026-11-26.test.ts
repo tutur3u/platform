@@ -1,4 +1,7 @@
-import { CONSENT_DOCUMENTS_DATE } from './consent/dates';
+import {
+  CONSENT_DOCUMENTS_DATE,
+  CONSENT_DOCUMENTS_VERSION,
+} from './consent/dates';
 import { describe, expect, it } from 'vitest';
 import { ARCHIVED_LEGAL_VERSIONS } from './archive';
 import { getLegalDocument, LEGAL_DOCUMENTS } from './documents';
@@ -67,11 +70,10 @@ describe('2026-11-26 mobile privacy alignment and subprocessor reconciliation', 
     '%s privacy policy publishes the PR #7305 mobile Firebase copy and first-party device identifier disclosure',
     (locale) => {
       const privacy = getLegalDocument('privacy', locale);
-      // The 2026-12-17 consent revision is the newest dated publication and
-      // keeps this revision's mobile section.
+      // The newest dated publication keeps this revision's mobile section.
       expect(privacy.effectiveDate).toBe(CONSENT_DOCUMENTS_DATE);
       expect(privacy.publishedDate).toBe(CONSENT_DOCUMENTS_DATE);
-      expect(privacy.version).toBe(CONSENT_DOCUMENTS_DATE);
+      expect(privacy.version).toBe(CONSENT_DOCUMENTS_VERSION);
       const mobile = privacy.sections.find(
         (section) => section.id === 'privacy-mobile'
       );

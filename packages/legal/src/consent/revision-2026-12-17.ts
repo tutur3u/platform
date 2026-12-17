@@ -1,10 +1,10 @@
 import type { LegalDocument, LegalLocale, LegalSection } from '../types';
-import { CONSENT_DOCUMENTS_DATE } from './dates';
+import { CONSENT_GATE_REVISION_DATE } from './dates';
 
 export const CONSENT_REVISION_HISTORY_ENTRY = {
-  effectiveDate: CONSENT_DOCUMENTS_DATE,
-  publishedDate: CONSENT_DOCUMENTS_DATE,
-  version: CONSENT_DOCUMENTS_DATE,
+  effectiveDate: CONSENT_GATE_REVISION_DATE,
+  publishedDate: CONSENT_GATE_REVISION_DATE,
+  version: CONSENT_GATE_REVISION_DATE,
   kinds: ['privacy', 'terms'] as const,
   summary: {
     en: 'Added the minimum age (16 for self sign-up, guardian consent for 13–15, organisation-managed accounts under 13), per-purpose consent with optional purposes unticked, electronic acceptance and consent records, and the Vietnam legal bases and cross-border transfer disclosures under Law No. 91/2025/QH15 and Decree 356/2025/ND-CP. Published the Personal Data Processing Consent, AI Use Notice and Children and Guardian Notice.',
@@ -132,9 +132,9 @@ export function proposeConsentLegalPublication(
   if (document.kind !== 'privacy' && document.kind !== 'terms') return document;
   return {
     ...reviseConsentLegalDocument(document),
-    effectiveDate: CONSENT_DOCUMENTS_DATE,
-    publishedDate: CONSENT_DOCUMENTS_DATE,
-    version: CONSENT_DOCUMENTS_DATE,
+    effectiveDate: CONSENT_GATE_REVISION_DATE,
+    publishedDate: CONSENT_GATE_REVISION_DATE,
+    version: CONSENT_GATE_REVISION_DATE,
     reviewRequired: true,
   };
 }
