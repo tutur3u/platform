@@ -45,7 +45,7 @@ const en: LegalDocument = {
       icon: 'users',
       tone: 'rose',
       title: 'Young people',
-      content: `AI features follow the same age rules as the rest of Tuturuuu (see the [Children and Guardian Notice](/legal/children)). Tuturuuu does not check age before AI features run.`,
+      content: 'Tuturuuu does not check age before AI features run.',
     },
   ],
   summaryDescription:
@@ -107,7 +107,8 @@ const vi: LegalDocument = {
       icon: 'users',
       tone: 'rose',
       title: 'Người chưa thành niên',
-      content: `Tính năng AI tuân theo cùng quy định về độ tuổi như toàn bộ Tuturuuu (xem [Thông báo dành cho trẻ em và cha mẹ, người giám hộ](/vi/legal/children)). Tuturuuu hiện chưa kiểm tra độ tuổi trước khi tính năng AI hoạt động.`,
+      content:
+        'Tuturuuu hiện chưa kiểm tra độ tuổi trước khi tính năng AI hoạt động.',
     },
   ],
   summaryDescription:
