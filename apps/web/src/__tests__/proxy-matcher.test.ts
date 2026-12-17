@@ -36,14 +36,48 @@ describe('web proxy matcher', () => {
       '/logo.svg',
       '/media/background/wallpaper.jpg',
       '/media/sounds/notify.mp3',
+      '/media/field-guide/latin.8a5b5841729c.woff2',
+      '/media/field-guide/vietnamese.58a2faf88435.woff2',
+      '/media/field-guide/nunitolatin.3bfcede0ac30.woff2',
+      '/media/field-guide/nunitovi.992f55caad78.woff2',
       '/screenshots/dashboard/tasks.png',
     ]) {
       expect(matcher.test(path), path).toBe(false);
     }
   });
 
+  it.each(['woff', 'woff2', 'ico', 'avif'])(
+    'skips .%s files only at the root and under public asset directories',
+    (extension) => {
+      for (const prefix of ['', '/media/brand', '/screenshots/dashboard']) {
+        const path = `${prefix}/sample.${extension}`;
+        expect(matcher.test(path), path).toBe(false);
+      }
+
+      for (const path of [
+        `/api/x.${extension}`,
+        `/en/dashboard.${extension}`,
+        `/vi/media/logo.${extension}`,
+        `/auth/callback.${extension}`,
+        `/personal/media/logo.${extension}`,
+        `/00000000-0000-4000-8000-000000000001/media/logo.${extension}`,
+        `/media-team/logo.${extension}`,
+        `/media/logo.${extension}/edit`,
+        `/media/logo.${extension}.html`,
+      ]) {
+        expect(matcher.test(path), path).toBe(true);
+      }
+    }
+  );
+
   it('never lets an asset-like suffix skip protected or API paths', () => {
     for (const path of [
+      '/home/new',
+      '/login',
+      '/vi/login',
+      '/media',
+      '/media/settings',
+      '/screenshots/index.html',
       '/vi/personal/tasks/stage-smoke-probe.png',
       '/personal/tasks/probe.webp',
       '/en/internal/settings/report.pdf',

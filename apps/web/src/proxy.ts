@@ -1156,6 +1156,6 @@ export const config = {
     // exclude static framework, metadata and public asset paths.
     '/roadmap',
     '/roadmap/:path*',
-    '/((?!(?:_next/static|_next/image|serwist|monitoring|\\.well-known)(?:/|$)|(?:favicon\\.ico|robots\\.txt|sitemap\\.xml|site\\.webmanifest|manifest\\.webmanifest|sw\\.js(?:\\.map)?)$|(?:media|screenshots)/.+\\.(?:svg|png|jpg|jpeg|mp3|wav|ogg|m4a|pdf|gif|webp)$|[^/]+\\.(?:svg|png|jpg|jpeg|mp3|wav|ogg|m4a|pdf|gif|webp)$).*)',
+    '/((?!(?:_next/static|_next/image|serwist|monitoring|\\.well-known)(?:/|$)|(?:favicon\\.ico|robots\\.txt|sitemap\\.xml|site\\.webmanifest|manifest\\.webmanifest|sw\\.js(?:\\.map)?)$|(?:media|screenshots)/.+\\.(?:svg|png|jpg|jpeg|mp3|wav|ogg|m4a|pdf|gif|webp|woff|woff2|ico|avif)$|[^/]+\\.(?:svg|png|jpg|jpeg|mp3|wav|ogg|m4a|pdf|gif|webp|woff|woff2|ico|avif)$).*)',
   ],
 };
