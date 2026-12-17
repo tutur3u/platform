@@ -341,7 +341,7 @@ export function PaneWindowActions({
           size="icon"
           variant="ghost"
           shape="pill"
-          className={cn(paneActionClass, minimizeElsewhere && '@max-sm:hidden')}
+          className={cn(paneActionClass, minimizeElsewhere && '@max-md:hidden')}
           aria-label={t('minimize_activities')}
           title={t('minimize_activities')}
           onClick={onMinimize}

@@ -36,7 +36,7 @@ export function ToolAction({
       className={cn(
         toolActionClass,
         iconInNarrowPane &&
-          '@max-md:w-8 @max-md:shrink-0 @max-md:has-[>svg]:px-0 @max-md:pointer-coarse:w-11',
+          '@max-lg:w-8 @max-lg:shrink-0 @max-lg:has-[>svg]:px-0 @max-lg:pointer-coarse:w-11',
         className
       )}
       title={iconInNarrowPane ? label : undefined}
@@ -50,7 +50,7 @@ export function ToolAction({
         <Icon className="size-4" />
       )}
       {iconInNarrowPane ? (
-        <span className="@max-md:sr-only">{label}</span>
+        <span className="@max-lg:sr-only">{label}</span>
       ) : (
         label
       )}

@@ -3223,10 +3223,12 @@ In-call chrome (decision 17 December 2026, Meet and Parley on the web):
 - In a pane that has something open, such as a Doc, Share, open in app, switch
   item, the save icon, Send invite again, Minimize and the X show whole on
   phones from 320px wide. Its name shortens first, and hides from sight, not
-  from screen readers, once under 3rem is left for it. In a pane under 28rem
-  the avatars of who is here and the activity's icon hide, and Share is its
-  icon alone. Minimize moves to the activity switcher's sheet while several
-  activities are open and the pane is under 24rem; under 20rem the touch
+  from screen readers, once too little is left for it: under 3rem, or under
+  1.5rem on the button that switches activities. In a pane under 42rem the
+  avatars of who is here hide. Under 32rem Share is its icon alone, and the
+  activity's icon hides unless it is on the button that switches activities.
+  Minimize moves to the activity switcher's sheet while several activities are
+  open and the pane is under 28rem. On phones narrower than 360px the touch
   buttons are 36px wide instead of 44px. Covered by
   `stage-layout/pane-chrome-title.test.tsx`,
   `stage-layout/phone-switcher.test.tsx` and `tools/tool-ui.test.tsx`.

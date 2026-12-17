@@ -12,17 +12,17 @@ it('shrinks to its icon in a narrow pane and keeps its name and a tooltip', () =
   expect(button.title).toBe('Share');
   expect([...button.classList]).toEqual(
     expect.arrayContaining([
-      '@max-md:w-8',
+      '@max-lg:w-8',
       // Outranks the sm size's `has-[>svg]:px-2.5`; a bare px-0 would not.
-      '@max-md:has-[>svg]:px-0',
+      '@max-lg:has-[>svg]:px-0',
     ])
   );
-  expect([...screen.getByText('Share').classList]).toEqual(['@max-md:sr-only']);
+  expect([...screen.getByText('Share').classList]).toEqual(['@max-lg:sr-only']);
 });
 
 it('keeps its label everywhere else', () => {
   render(<ToolAction icon={Share2} label="Share" />);
   const button = screen.getByRole('button', { name: 'Share' });
   expect(button.title).toBe('');
-  expect(button.className).not.toContain('@max-md');
+  expect(button.className).not.toContain('@max-lg');
 });

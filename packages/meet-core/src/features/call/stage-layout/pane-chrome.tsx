@@ -141,7 +141,8 @@ export function PaneChrome({
   // The name of what is open gives way before the status and actions, so a
   // narrow pane never cuts those off. An activity's own name keeps its room.
   // In a narrow pane the avatars and the icon go first, and Minimize moves to
-  // the switcher's sheet; under 320px touch buttons are narrower too.
+  // the switcher's sheet; on the smallest phones touch buttons narrow too.
+  // Each limit leaves room for a full avatar row and every action beside it.
   const titleYields =
     !!headerTitles[pane.active] && (!!onSwitcher || pane.tabs.length < 2);
   const slotRef = useCallback(
@@ -206,7 +207,7 @@ export function PaneChrome({
         className={cn(
           'flex shrink-0 items-center gap-2 border-b px-2',
           titleYields &&
-            '@max-md:gap-1 @max-xs:pointer-coarse:[&_:is(a,button):not([aria-haspopup=dialog])]:w-9',
+            '@max-lg:gap-1 @max-[21.375rem]:pointer-coarse:[&_:is(a,button):not([aria-haspopup=dialog])]:w-9',
           focused && 'bg-primary/10'
         )}
         style={{ height: PANE_HEADER_HEIGHT - 1 }}
@@ -236,13 +237,21 @@ export function PaneChrome({
             className={cn(
               'h-8 min-w-0 px-2 font-semibold',
               titleYields &&
-                'min-w-14 shrink-[999] @max-md:min-w-12 @max-md:gap-1 @max-md:px-1'
+                'min-w-14 shrink-[999] @max-lg:min-w-12 @max-lg:gap-1 @max-lg:px-1'
             )}
             aria-haspopup="dialog"
             onClick={onSwitcher}
           >
             <active.icon aria-hidden="true" className="size-4 shrink-0" />
-            <span className="truncate">{shownTitle(pane.active)}</span>
+            {titleYields ? (
+              <span className="flex h-5 min-w-0 flex-wrap overflow-hidden before:h-5 before:w-0">
+                <span className="min-w-0 grow basis-6 truncate before:block before:h-0 before:w-6">
+                  {shownTitle(pane.active)}
+                </span>
+              </span>
+            ) : (
+              <span className="truncate">{shownTitle(pane.active)}</span>
+            )}
             <ChevronDown aria-hidden="true" className="size-4 shrink-0" />
           </Button>
         ) : pane.tabs.length > 1 ? (
@@ -286,17 +295,20 @@ export function PaneChrome({
               className={cn(
                 'grid size-7 shrink-0 place-items-center rounded-lg',
                 activityTone(pane.active),
-                titleYields && '@max-md:hidden'
+                titleYields && '@max-lg:hidden'
               )}
             >
               <active.icon className="size-4" />
             </span>
             {titleYields ? (
-              // With under 3rem left the name wraps to a second line, which is
+              // With too little room the name wraps to a second line, which is
               // clipped: no cut-off letters, and screen readers still get it.
-              <div className="flex h-5 min-w-0 shrink-[999] flex-wrap overflow-hidden before:w-px">
+              // The box's ::before holds that first line and takes no width. The
+              // name's own ::before keeps it as wide as its basis, so a short
+              // name asks for the room it needs to stay on the first line.
+              <div className="flex h-5 min-w-0 shrink-[999] flex-wrap overflow-hidden before:h-5 before:w-0">
                 <h2
-                  className="min-w-0 grow basis-12 truncate font-semibold text-sm"
+                  className="min-w-0 grow basis-12 truncate font-semibold text-sm before:block before:h-0 before:w-12"
                   title={shownTitle(pane.active)}
                 >
                   {shownTitle(pane.active)}
@@ -316,7 +328,7 @@ export function PaneChrome({
           ref={slotRef}
           className={cn(
             'flex min-w-0 items-center justify-end gap-2 overflow-hidden',
-            titleYields ? 'flex-auto @max-md:gap-1' : 'flex-1'
+            titleYields ? 'flex-auto @max-lg:gap-1' : 'flex-1'
           )}
         />
         {headerExtra}
@@ -324,7 +336,7 @@ export function PaneChrome({
         <ActivityPresenceRow
           activityId={pane.active}
           people={presence}
-          className={titleYields ? '@max-md:hidden' : undefined}
+          className={titleYields ? '@max-2xl:hidden' : undefined}
         />
         <PaneWindowActions
           title={active.title}

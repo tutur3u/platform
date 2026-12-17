@@ -75,22 +75,40 @@ it("lets the name of what is open give way before the activity's actions", () =>
   expect(slot).not.toContain('flex-1');
 });
 
+it('asks for enough room to show a short name', () => {
+  // Narrower than its basis, the name would wrap out of sight at every width.
+  mount({ opened: 'Doc' });
+  const heading = screen.getByRole('heading', { name: 'Doc' });
+  expect([...heading.classList]).toEqual(
+    expect.arrayContaining(['basis-12', 'before:block', 'before:w-12'])
+  );
+  // What holds the first line takes none of that room.
+  expect([...heading.parentElement!.classList]).toContain('before:w-0');
+  cleanup();
+  mount({ opened: 'Doc', switcher: true });
+  const name = screen.getByText('Doc');
+  expect([...name.classList]).toEqual(
+    expect.arrayContaining(['basis-6', 'before:block', 'before:w-6'])
+  );
+  expect([...name.parentElement!.classList]).toContain('before:w-0');
+});
+
 it('drops the avatars before any action in a narrow pane', () => {
   expect(mount({ opened: 'Weekly catch-up' }).avatars).toContain(
-    '@max-md:hidden'
+    '@max-2xl:hidden'
   );
   cleanup();
-  expect(mount({}).avatars).not.toContain('@max-md:hidden');
+  expect(mount({}).avatars).not.toContain('@max-2xl:hidden');
 });
 
 it('leaves Minimize to the switcher only where the switcher offers it', () => {
   const opened = 'Weekly catch-up';
   expect(
     mount({ opened, minimize: true, switcher: true }).minimize?.className
-  ).toContain('@max-sm:hidden');
+  ).toContain('@max-md:hidden');
   cleanup();
   expect(mount({ opened, minimize: true }).minimize?.className).not.toContain(
-    '@max-sm:hidden'
+    '@max-md:hidden'
   );
 });
 
