@@ -119,7 +119,7 @@ export function getLegalRevision(
           provider.dataCategories.join('; '),
           provider.regions.join('; '),
           `[Firebase](${provider.privacyUrl})`,
-          upcomingLegalRevision.effectiveDate,
+          provider.changedAt,
         ].join('\n\n'),
         icon: 'server' as const,
         tone: 'blue' as const,

@@ -91,30 +91,22 @@ their strings as props instead of importing the message bundles.
 
 ### Pinned November mobile proposal
 
-Two unpublished proposals share one mobile privacy section, including the Firebase
-installation identifier disclosure. `upcomingMobilePrivacyRevision` identifies
-`2026-11-02-mobile` (A): the current in-force privacy document plus only
-`privacy-mobile`, without the September privacy changes. Its effective date D is
-null until the fixed mobile build ships. `upcomingLegalRevision` identifies
-`2026-11-02` (B): the September draft plus that same mobile section and processor
-rows, effective `2026-12-02`; B supersedes A.
-
-The changes pages show the two entries with the approved bilingual section F copy.
-A's added section and summary do not claim Google has joined the processor list;
-the existing in-force privacy text remains intact. Full proposals show A's privacy
-text separately from B. The notice remains unpublished. Publishing the notice
-requires a real pinned mobile release date; missing, placeholder and invalid dates
-fail before rendering, so published pages cannot show a pending date.
+The mobile privacy section and the Google Firebase processor rows are in force
+since 26 November 2026 (`mobile-privacy-revision-2026-11-26.ts`), so the changes
+pages do not list them as upcoming. `upcomingMobilePrivacyRevision` identifies
+`2026-11-02-mobile` (A) and returns the in-force privacy document.
+`upcomingLegalRevision` identifies `2026-11-02` (B), the unpublished commercial
+proposal: the September draft plus the same mobile section and processor rows,
+with their in-force date. Remove an entry from the changes pages when it takes effect.
 
 The September `2026-09-13-draft` revision and all in-force documents remain unchanged.
 No DPA annex sentence is added. Analytics and crash reporting require Allow
 everywhere; push requires sign-in and push enabled independently of analytics.
 
-`packages/legal/src/mobile-privacy-revision.test.ts` snapshots A, checks exact
-in-force-plus-mobile composition, identical A/B mobile text and publication guards.
-`mobile-revision.test.ts` pins the September and B revisions and checks the bilingual
-B/C and F copy. Candidate legal-changes tests verify both entries, full text and
-pending-date exclusion on publication.
+`packages/legal/src/mobile-privacy-revision.test.ts` snapshots A and checks its
+composition and the publication guards. `mobile-revision.test.ts` pins the September
+and B revisions and the bilingual B/C copy. Candidate legal-changes tests check that
+no in-force change appears as upcoming.
 
 ## Policy-change notice email
 

@@ -9,7 +9,6 @@ import {
   applyProviderStatementEdits,
   FIREBASE_PERIOD_EDITS,
 } from './provider-statements-revision-2026-12-17';
-import { legalRevisionChangesCopy } from './revision-changes';
 import { getLegalRevision, upcomingLegalRevision } from './revisions';
 
 const kinds = [
@@ -55,23 +54,6 @@ describe('pinned November proposal', () => {
           expect(next.sections).toEqual(old.sections);
       });
     }
-    it(`${locale} includes the approved section F summary verbatim`, () => {
-      const fixture = readFileSync(
-        new URL('./fixtures/mobile-7294.md', import.meta.url),
-        'utf8'
-      );
-      const bullets = fixture
-        .split('## F.')[1]!
-        .split(`\n${locale.toUpperCase()}\n`)[1]!
-        .split('\n')
-        .filter((line) => line.startsWith('- '))
-        .slice(0, 2);
-      expect(bullets).toHaveLength(2);
-      expect(bullets).toEqual([
-        `- ${legalRevisionChangesCopy[locale].mobile}`,
-        `- ${legalRevisionChangesCopy[locale].processors}`,
-      ]);
-    });
     it(`${locale} includes the exact B/C copy and processor fields`, () => {
       const fixture = readFileSync(
         new URL('./fixtures/mobile-7294.md', import.meta.url),
@@ -104,7 +86,7 @@ describe('pinned November proposal', () => {
         expect(provider.privacyUrl).toBe(
           'https://firebase.google.com/support/privacy'
         );
-        expect(provider.changedAt).toBe('2026-12-02');
+        expect(provider.changedAt).toBe('2026-11-26');
         const row = processors.sections.find(
           (section) => section.id === `subprocessors-mobile-${index + 1}`
         );

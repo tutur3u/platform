@@ -7,9 +7,7 @@ import {
   getProposedLegalDocument,
   legalChangesCopy,
   stripInternalReviewSentences,
-  legalRevisionChangesCopy,
   upcomingLegalRevision,
-  upcomingMobilePrivacyRevision,
 } from '@tuturuuu/legal';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
@@ -55,83 +53,22 @@ describe('upcoming legal changes', () => {
   });
 
   for (const locale of ['en', 'vi'] as const) {
-    it(`${locale} separates A and B with exact F copy and release timing`, () => {
+    it(`${locale} lists no change that is already in effect`, () => {
       for (const full of [false, true]) {
         const page = new DOMParser().parseFromString(
           renderToStaticMarkup(<LegalChanges locale={locale} full={full} />),
           'text/html'
         );
-        const a = page.querySelector(
-          `[data-legal-revision="${upcomingMobilePrivacyRevision.version}"]`
+        expect(page.querySelector('[data-legal-revision]')).toBeNull();
+        expect(page.querySelector('#mobile-privacy')).toBeNull();
+        for (const index of [1, 2])
+          expect(
+            page.querySelector(`[id="subprocessors-mobile-${index}"]`)
+          ).toBeNull();
+        expect(page.body.textContent).not.toMatch(
+          /2026-12-02|2 December 2026|2 tháng 12 năm 2026/u
         );
-        const b = page.querySelector(
-          `[data-legal-revision="${upcomingLegalRevision.version}"]`
-        );
-        expect(a?.textContent).toContain(
-          legalRevisionChangesCopy[locale].mobile
-        );
-        expect(a?.textContent).not.toContain(
-          legalRevisionChangesCopy[locale].pendingDate
-        );
-        expect(a?.querySelector('time')?.dateTime).toBe(
-          upcomingMobilePrivacyRevision.effectiveDate
-        );
-        expect(b?.textContent).toContain(
-          legalRevisionChangesCopy[locale].processors
-        );
-        expect(b?.querySelector('time')?.dateTime).toBe(
-          upcomingLegalRevision.effectiveDate
-        );
-        if (full) {
-          const document = getProposedLegalDocument(
-            'privacy',
-            locale,
-            upcomingMobilePrivacyRevision.version
-          );
-          const article = a?.querySelector('article');
-          expect(article?.querySelectorAll('section')).toHaveLength(
-            document.sections.length
-          );
-          expect(article?.outerHTML).toMatchSnapshot();
-          for (const section of document.sections)
-            expect(article?.textContent).toContain(section.title);
-        }
       }
-    });
-    it(`${locale} never renders a pending mobile date on a published changes page`, () => {
-      const config = {
-        published: true as const,
-        noticeDate: 'NOTICE-DATE',
-        laterDate: upcomingLegalRevision.effectiveDate,
-        archiveLinks: { [locale]: 'ARCHIVE' },
-      };
-      expect(() =>
-        renderToStaticMarkup(
-          <LegalChanges locale={locale} noticeConfig={config} />
-        )
-      ).toThrow('requires a pinned release date');
-      const page = new DOMParser().parseFromString(
-        renderToStaticMarkup(
-          <LegalChanges
-            locale={locale}
-            noticeConfig={{
-              ...config,
-              mobilePrivacyEffectiveDate: '2026-11-05',
-            }}
-          />
-        ),
-        'text/html'
-      );
-      expect(page.body.textContent).not.toContain(
-        legalRevisionChangesCopy[locale].pendingDate
-      );
-      expect(
-        page
-          .querySelector(
-            `[data-legal-revision="${upcomingMobilePrivacyRevision.version}"] time`
-          )
-          ?.getAttribute('datetime')
-      ).toBe('2026-11-05');
     });
     it(`${locale} proposals have no effective date and cannot be indexed`, async () => {
       for (const full of [false, true]) {

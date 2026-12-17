@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { getLegalDocument } from './documents';
 import { getLegalNotice } from './notice';
-import { legalRevisionChangesCopy } from './revision-changes';
 import {
   getLegalRevision,
   upcomingLegalRevision,
@@ -49,11 +48,8 @@ describe('mobile privacy release separate from the commercial proposal', () => {
           : 'gồm mã định danh bản cài đặt Firebase'
       );
       // Existing in-force transfer/registry text is retained verbatim.
-      // The new section and A summary make no processor-list claim.
+      // The new section makes no processor-list claim.
       expect(liveSection?.content).not.toMatch(
-        /processor|registry|danh sách|bên xử lý/iu
-      );
-      expect(legalRevisionChangesCopy[locale].mobile).not.toMatch(
         /processor|registry|danh sách|bên xử lý/iu
       );
       expect(
@@ -63,8 +59,8 @@ describe('mobile privacy release separate from the commercial proposal', () => {
           )
           .map((item) => item.content)
       ).toEqual([
-        expect.stringContaining(upcomingLegalRevision.effectiveDate),
-        expect.stringContaining(upcomingLegalRevision.effectiveDate),
+        expect.stringContaining(upcomingMobilePrivacyRevision.effectiveDate),
+        expect.stringContaining(upcomingMobilePrivacyRevision.effectiveDate),
       ]);
     });
   }

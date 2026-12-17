@@ -2821,9 +2821,6 @@
     "apps/marketing/src/components/legal/legal-hub-nav.tsx": {
       "shadcn/no-unknown-classes": 2
     },
-    "apps/marketing/src/components/legal/legal-revision-entries.tsx": {
-      "shadcn/no-unknown-classes": 1
-    },
     "apps/marketing/src/components/legal/legal-section-card.tsx": {
       "shadcn/no-arbitrary-values": 6
     },
@@ -5453,9 +5450,6 @@
     },
     "apps/web/src/components/legal/legal-hub-nav.tsx": {
       "shadcn/no-unknown-classes": 2
-    },
-    "apps/web/src/components/legal/legal-revision-entries.tsx": {
-      "shadcn/no-unknown-classes": 1
     },
     "apps/web/src/components/legal/legal-section-card.tsx": {
       "shadcn/no-arbitrary-values": 6,
