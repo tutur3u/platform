@@ -233,3 +233,30 @@ Longest queues (p90): Workspace Cloudflare Source / check-ci / Check CI Config 3
 Failed then passed on a later attempt: none. Treat these as flake candidates until the failed assertion is confirmed.
 
 No failed-then-passed job, so no flake fix. Infrastructure Cloudflare Source was red on four consecutive main SHAs at 'Reject unregistered App Router routes and pages': the admin credits page (780bc2b2d8) landed without regenerating the start-bridge page registry. fix(admin): register the credits page in the bridge page registry (2f733a87ec) adds the one generated entry; the codegen check moves from stale to current, and root-script and Oxc fleet shards plus 15 codegen tests pass. App build and Worker runtime contracts are left to hosted CI, so this does not prove the workflow green. Local changed checks did not stop the stale registry from landing; run the codegen check after adding a page. Rewise Cloudflare Source runtime contracts also stay red: the root now redirects to /mira while the contract still expects /login. That belongs to the Rewise rename owner and was not changed. Rollback condition: the credits page is removed or deliberately excluded from the admin Worker, in which case regenerate the registry.
+
+## 2026-12-17 | Daily CI sample
+
+Window 2026-12-16T00:36 to 2026-12-17T00:36 UTC, main branch: 1000 workflow runs (600 success, 161 skipped, 99 cancelled, 48 failure, 43 queued, 36 pending, 13 in_progress). Job timing covers 120 sampled runs; execution uses successful jobs only.
+
+| Slowest workflows (wall) | p50 / p90 (n) |
+| --- | ---: |
+| Apps Cloudflare Source | 36.5 min / 47.7 min (5) |
+| mobile | 36.2 min / 36.2 min (1) |
+| Test | 32.8 min / 47.1 min (17) |
+| Slides Cloudflare Source | 31.8 min / 44.0 min (5) |
+| Learn Cloudflare Source | 31.8 min / 44.6 min (7) |
+| Rewise Cloudflare Source | 30.9 min / 56.3 min (8) |
+
+| Slowest jobs (execution) | p50 / p90 (n) | queue p90 |
+| --- | ---: | ---: |
+| Test / Unit test shard (1) | 14.6 min / 14.6 min (1) | 3.9 min |
+| Meet Cloudflare / validate | 14.6 min / 15.5 min (3) | 70 s |
+| Test / Unit test shard (2) | 12.4 min / 14.3 min (2) | 7.0 min |
+| Mail Calendar Tasks builds / calendar-native | 10.8 min / 10.8 min (1) | 4.0 min |
+| TypeScript Type Check / Type Check | 9.6 min / 10.8 min (6) | 66 s |
+| Test / Unit test shard (0) | 8.9 min / 9.4 min (2) | 4.6 min |
+
+Longest queues (p90): Supabase Production Migration / Migrate production database 77.5 min; mobile / check-ci / Check CI Config 22.1 min; Worlds Cloudflare / check-ci / Check CI Config 21.4 min; Mail Calendar Tasks builds / check-ci / Check CI Config 21.1 min.
+Failed then passed on a later attempt: none. Treat these as flake candidates until the failed assertion is confirmed.
+
+No change this run; what was checked. The one failed-then-passed job, Serving Workers Production plan (run 49912060388), failed with an admission refusal ("Security Checks must pass on the source SHA" from requireAppReleaseCi) because Security Checks had not finished on that SHA, then passed on attempt 2 once it had. That is the release gate working, not a flaky test, so there is no assertion to fix and no quarantine. The longest queues are again Check CI Config jobs (p90 21 to 28 min), but a sample of 5 shows the job itself runs 11 to 14 s: the wait is hosted-runner saturation, not the job. One main push (6c1fe7cf58, whose head commit touched only docs-app files; the push may have carried more commits) started about 70 workflows, most of them Cloudflare Source and database-contract workflows, so demand per push rather than job length plausibly drives the queue (not isolated here). Per-SHA Test and Oxc concurrency has an active owner and was left alone. The slowest executing job, Mail Calendar Tasks builds / calendar-native, runs its four test and check steps in series for 645 to 726 s (Web tests 251 to 283 s, shared Tasks tests 116 to 120 s, native check 148 to 168 s); splitting it would add roughly 1 min of checkout and Bun setup per piece and more runner demand while the pool is saturated, so it was not split. Next look: per-workflow path-filter hit rate per push, and a matched-source before/after once the per-SHA concurrency change lands. Rollback condition: none, measurement only.
