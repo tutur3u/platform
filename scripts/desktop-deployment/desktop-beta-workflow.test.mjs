@@ -115,7 +115,11 @@ test('macOS beta validates production Dart defines before compiling', () => {
   );
 });
 
-test('build jobs hold no credential and upload only unsigned packages', () => {
+test('build jobs hold no credential, restore no cache and upload only unsigned packages', () => {
+  assert.match(
+    build,
+    /setup-flutter-with-cache\n {8}with:\n(?: {10}.+\n)* {10}cache: "false"\n/
+  );
   assert.doesNotMatch(
     build,
     /secrets\.|environment:|id-token|deployments:|: write|github\.token/
@@ -517,8 +521,7 @@ test('the account that started the run decides its platforms', () => {
     assert.deepEqual(platformsStartedBy(actor), ['macos']);
   for (const actor of [undefined, ''])
     assert.throws(() => platformsStartedBy(actor), /unknown/);
-  // Only github.actor keeps the first starter when someone reruns the run. No
-  // input or repository setting takes part.
+  // Only github.actor keeps the first starter on a rerun; no input or setting.
   const qualify = workflow
     .split('\n  qualify:\n')[1]
     .split('\n  windows-dry-run:\n')[0];

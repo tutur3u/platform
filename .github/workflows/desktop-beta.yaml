@@ -205,8 +205,7 @@ jobs:
         run: |
           node scripts/desktop-deployment/write-ci-config.mjs
           node -e 'const fs = require("node:fs"); const { RUNNER_TEMP, GITHUB_OUTPUT } = process.env; fs.appendFileSync(GITHUB_OUTPUT, `public_config=${JSON.stringify(JSON.parse(fs.readFileSync(`${RUNNER_TEMP}/desktop-public.json`, "utf8")))}\n`)'
-      # Desktop and mobile read one ledger, so a main commit gets the same
-      # X.Y.Z and build number on every platform.
+      # One ledger for desktop and mobile: a commit gets one X.Y.Z and build number.
       - name: Allocate shared app version
         id: version
         env:
