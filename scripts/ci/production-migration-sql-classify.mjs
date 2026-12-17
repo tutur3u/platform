@@ -116,14 +116,16 @@ class Classifier {
   roles = [];
   // Changes of the rows a loop query returns ({ kind, line, deferred,
   // routine }; see loopChanges), routines called by name ({ name, schema,
-  // line, deferred, routine }), routines made ({ name, schema }), tables
-  // written ({ table, deferred, routine }) and the routines triggers made on
-  // a table run ({ table, routine }).
+  // line, at, deferred, routine }), routines made ({ name, schema, key, at }),
+  // tables written ({ table, line, at, deferred, routine }), the routines
+  // triggers made on a table run ({ table, routine, schema, at }). `at`
+  // counts the statements of the file.
   loops = [];
   callees = [];
   defined = [];
   writes = [];
   fires = [];
+  at = 0;
   // Set while reading a routine body, which runs when called. `top` is the
   // file statement read, and `follows` is set after one other than a
   // DELETE. `block` collects what the statement parsed reads (see
@@ -154,11 +156,11 @@ class Classifier {
     }
   }
 
-  // A statement that writes rows of RangeVar `range` (see `runs`).
-  write(range) {
-    const { deferred, routine } = this;
-    this.writes.push({ table: tableOf(range), deferred, routine });
-    if (!this.deferred) this.runs.push('');
+  // A statement on `line` that writes rows of RangeVar `range` (see `runs`).
+  write(range, line) {
+    const { at, deferred, routine } = this;
+    this.writes.push({ table: tableOf(range), line, at, deferred, routine });
+    if (!deferred) this.runs.push('');
     else if (this.routine) this.runs.push(this.routine);
   }
 
@@ -334,7 +336,7 @@ class Classifier {
           reshaped: this.reshaped,
           ...reads,
         });
-        this.write(body.relation);
+        this.write(body.relation, ctx.line);
         if (!filters) this.add('delete-all', ctx.line);
         return;
       }
@@ -373,7 +375,7 @@ class Classifier {
         return;
       case 'InsertStmt':
       case 'UpdateStmt':
-        this.write(body.relation);
+        this.write(body.relation, ctx.line);
         return;
       case 'ViewStmt':
         this.views.push(body.view?.relname);
@@ -398,6 +400,8 @@ class Classifier {
         this.fires.push({
           table: tableOf(body.relation),
           routine: names(body.funcname).at(-1),
+          schema: names(body.funcname).at(-2),
+          at: this.at,
         });
         // A transition table holds the rows the triggering statement changed.
         for (const { TriggerTransition: item } of body.transitionRels ?? [])
@@ -490,7 +494,7 @@ class Classifier {
         return false;
       case 'CreateFunctionStmt':
         this.routines.push(body.funcname?.at(-1)?.String?.sval);
-        this.defined.push(madeRoutine(body));
+        this.defined.push(madeRoutine(body, this.top, this.at));
         // A trigger, made or not, may run a trigger routine.
         if (/^(?:event_)?trigger$/u.test(names(body.returnType?.names).at(-1)))
           this.triggers.push(body.funcname?.at(-1)?.String?.sval);
@@ -516,8 +520,9 @@ class Classifier {
   funcCall(call, ctx) {
     const [name, schema] = names(call.funcname).reverse();
     this.call(name);
-    const { deferred, routine } = this;
-    this.callees.push({ name, schema, line: ctx.line, deferred, routine });
+    const { at, deferred, routine } = this;
+    const { line } = ctx;
+    this.callees.push({ name, schema, line, at, deferred, routine });
     const args = (call.args ?? []).map((arg) => arg.NamedArgExpr ?? { arg });
     if (name === 'set_config') {
       const setting = stringConst(args[0]?.arg)?.toLowerCase();
@@ -659,7 +664,7 @@ export function inspectMigrationSql(source) {
       );
     identifiers(tree, classifier.names, classifier.fields);
     for (const raw of stmts) {
-      sent.push(raw.stmt);
+      classifier.at = sent.push(raw.stmt);
       classifier.top = raw.stmt;
       classifier.block = newBlock();
       classifier.read(raw.stmt);

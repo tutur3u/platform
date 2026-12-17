@@ -38,6 +38,11 @@ function classify(applied, ...sql) {
   const short = (list) => list.map((item) => item.split('/').at(-1));
   return { refusals: short(refusals), notices: short(notices), loads };
 }
+// A trigger routine that loops, and a pending trigger on public.log.
+const FIRED = define('public.f').replace('void', 'trigger');
+const TRIGGER =
+  'CREATE TRIGGER t BEFORE UPDATE ON public.log FOR EACH ROW EXECUTE FUNCTION public.f();';
+const WRITE = 'UPDATE public.log SET x = 1 WHERE id = 5;';
 const FOUND =
   'loop-delete (DELETE of the rows a loop query returns) in public.f, defined in 20250101000000_a.sql';
 
@@ -79,6 +84,38 @@ for (const [name, applied, ...sql] of [
     'a pending trigger routine that a pending write runs',
     [define('public.f')],
     'CREATE FUNCTION public.g() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM public.f(); RETURN NULL; END $$; CREATE TRIGGER t AFTER INSERT ON public.log EXECUTE FUNCTION public.g(); INSERT INTO public.log VALUES (1);',
+  ],
+  [
+    'the file replaces it after the call',
+    [define('public.f')],
+    `SELECT public.f(); ${define('public.f', SAFE)}`,
+  ],
+  [
+    'a later file replaces it',
+    [define('public.f')],
+    'SELECT public.f();',
+    define('public.f', SAFE),
+  ],
+  [
+    'the file defines its name for other types before the call',
+    [define('public.f')],
+    `${define('public.f', SAFE, 'n int')} SELECT public.f();`,
+  ],
+  [
+    'a DO block may replace it',
+    [define('public.f')],
+    `DO $o$ BEGIN IF random() > 1 THEN ${define('public.f', SAFE)} END IF; END $o$; SELECT public.f();`,
+  ],
+  ['a pending trigger that a write fires', [FIRED], `${TRIGGER} ${WRITE}`],
+  [
+    'a pending trigger that a routine the file calls fires',
+    [FIRED],
+    `${define('public.g', `LANGUAGE sql AS $$ ${WRITE} $$;`)} ${TRIGGER} SELECT public.g();`,
+  ],
+  [
+    'a pending trigger that an applied routine fires',
+    [FIRED, define('public.g', `LANGUAGE sql AS $$ ${WRITE} $$;`)],
+    `${TRIGGER} SELECT public.g();`,
   ],
 ])
   test(`a call of an applied routine that loops refuses: ${name}`, () => {
@@ -141,6 +178,22 @@ for (const [name, applied, sql] of [
     `${define('public.f', SAFE)} SELECT public.f();`,
   ],
   [
+    'the pending files replace one of its signatures and it has no other',
+    [define('public.f', WIPE, 'a int')],
+    `${define('public.f', SAFE, 'b integer, OUT c text')} SELECT public.f(1);`,
+  ],
+  [
+    'a pending trigger runs it but nothing writes its table',
+    [FIRED],
+    `${TRIGGER} UPDATE public.other SET x = 1 WHERE id = 5;`,
+  ],
+  ['the write comes before the trigger', [FIRED], `${WRITE} ${TRIGGER}`],
+  [
+    'the pending files replace what their trigger runs',
+    [FIRED],
+    `${define('public.f', SAFE).replace('void', 'trigger')} ${TRIGGER} ${WRITE}`,
+  ],
+  [
     'only a stored routine calls it',
     [define('public.f')],
     define('public.g', 'LANGUAGE sql AS $$ SELECT public.f() $$;'),
@@ -183,6 +236,34 @@ test('a routine no migration defines, or one it cannot read, is a notice', () =>
   ]);
   assert.deepEqual(
     classify([], 'SELECT pg_catalog.now(), auth.uid(), now();').notices,
+    []
+  );
+});
+
+test('a pending trigger that a later file fires refuses at the write', () => {
+  assert.deepEqual(classify([FIRED], TRIGGER, WRITE).refusals, [
+    `20260101000001_b.sql:1: ${FOUND}`,
+  ]);
+});
+
+test('a call before the routine is defined is a notice', () => {
+  assert.equal(
+    classify([], `SELECT public.f(); ${define('public.f', SAFE)}`).notices
+      .length,
+    1
+  );
+  assert.deepEqual(
+    classify([], `${define('public.f', SAFE)} SELECT public.f();`).notices,
+    []
+  );
+  // PostgreSQL looks a routine's calls up when it runs.
+  const caller = define(
+    'public.g',
+    'LANGUAGE plpgsql AS $$ BEGIN PERFORM public.f(); END $$;'
+  );
+  assert.deepEqual(
+    classify([], `${caller} ${define('public.f', SAFE)} SELECT public.g();`)
+      .notices,
     []
   );
 });

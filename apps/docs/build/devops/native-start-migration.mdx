@@ -362,9 +362,9 @@ Where wired, use the 30–60 minute post-deploy watch with automatic rollback.
   `DELETE` or `UPDATE` that reads the variable of a PL/pgSQL loop over a query
   (also its alias or cursor, or as an `EXECUTE ... USING` value) and runs as
   the pending migrations apply: at once, or in a routine they call, whose body
-  it takes from the latest earlier migration that defines it when no pending
-  one does, or in a trigger routine when they make the trigger and write its
-  table,
+  it takes from the latest earlier migration that defines it unless a pending
+  one has replaced that signature before the call, or in a trigger routine when
+  they make the trigger and write its table,
   `DELETE` without a filter on the table's own columns (a parameter or
   variable, `FOUND` and the trigger variables included, is no column; an
   `ALL` or negated `ANY` filters only over an array of constants and the
@@ -454,8 +454,9 @@ Where wired, use the 30–60 minute post-deploy watch with automatic rollback.
   A routine that deletes by a parameter, called once for each such row, and a
   trigger that deletes by `NEW` or `OLD` pass for the same reason. A routine
   with such a loop that is only stored also passes, until a later migration
-  calls it. The guard prints a notice for a routine named with its schema whose
-  body it finds in no migration. It prints none for one named without a schema,
+  calls it, and so does a pg_cron command with one, which `pg_cron` later runs
+  on its schedule. The guard prints a notice for a routine named with its schema
+  whose body it finds in no migration. It prints none for one named without a schema,
   or in a schema PostgreSQL or Supabase provides (such as `pg_catalog`, `auth`
   or `storage`), and does not read what triggers already in place run. In a called
   routine of an earlier migration it looks for such a loop only, not for a

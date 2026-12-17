@@ -609,11 +609,20 @@ export function addsCascadingKey(cmds) {
   return found;
 }
 
-// The lowercased name and schema of the routine CREATE FUNCTION or PROCEDURE
-// statement `body` makes.
-export function madeRoutine(body) {
+// The routine CREATE FUNCTION or PROCEDURE statement `body` makes: its
+// lowercased name and schema, a `key` of its schema and input types, and the
+// file statement `at` that makes it for certain: none in another than `top`.
+export function madeRoutine(body, top, at) {
   const [name, schema = 'public'] = names(body.funcname).reverse();
-  return { name, schema };
+  const types = (body.parameters ?? [])
+    .map((item) => item.FunctionParameter)
+    .filter(
+      ({ mode }) => !['FUNC_PARAM_OUT', 'FUNC_PARAM_TABLE'].includes(mode)
+    )
+    .map(({ argType }) => [names(argType?.names).at(-1), argType?.arrayBounds]);
+  const sure = top?.CreateFunctionStmt === body;
+  const key = JSON.stringify([schema, types]);
+  return { name, schema, key, at: sure ? at : Infinity };
 }
 
 // The lowercased schema and name of RangeVar `range`, as one name.

@@ -1,15 +1,16 @@
-// Routines that pending migration SQL calls as it applies but does not
-// define, for the production migration guard. Such a routine may hold a loop
-// over a query whose rows it changes (see production-migration-sql-loops.mjs),
-// which its call runs at once. Its body is read from the latest earlier
-// migration file that defines it.
+// Routines that pending migration SQL runs as it applies, by a call or by a
+// trigger it makes, from a definition the pending files do not hold, for the
+// production migration guard. Such a routine may hold a loop over a query
+// whose rows it changes (see production-migration-sql-loops.mjs), which then
+// runs at once. Its body is read from the latest earlier migration file that
+// defines it.
 //
 // What a routine altered outside the migrations, or by a statement other
 // than CREATE FUNCTION or PROCEDURE, now holds is not known, nor are routines
 // that a trigger already in place or a field selection (`row.f`) runs.
 import { inspectMigrationSql } from './production-migration-sql-classify.mjs';
 import { calledRoutines } from './production-migration-sql-joint.mjs';
-import { names } from './production-migration-sql-rules.mjs';
+import { madeRoutine } from './production-migration-sql-rules.mjs';
 import { readSql, SqlScanError } from './production-migration-sql-text.mjs';
 import { splitLikeSupabase } from './supabase-sql-split.mjs';
 
@@ -61,22 +62,13 @@ function definitionsIn(file, name) {
     if (!text.toLowerCase().includes(name)) continue;
     const tree = readable(() => readSql(text));
     const body = tree?.stmts?.[0]?.stmt.CreateFunctionStmt;
-    const [own, schema = 'public'] = names(body?.funcname).reverse();
-    if (own !== name) continue;
-    const types = (body.parameters ?? [])
-      .map((item) => item.FunctionParameter)
-      .filter(
-        (item) => !['FUNC_PARAM_OUT', 'FUNC_PARAM_TABLE'].includes(item.mode)
-      )
-      .map(({ argType }) => [
-        names(argType?.names).at(-1),
-        argType?.arrayBounds,
-      ]);
+    const made = body && madeRoutine(body);
+    if (made?.name !== name) continue;
     const inspection = readable(() => inspectMigrationSql(text));
     const unread = inspection?.findings.some(({ kind }) => UNREAD.test(kind));
     found.push({
-      schema,
-      key: JSON.stringify([schema, types]),
+      schema: made.schema,
+      key: made.key,
       file: file.path,
       inspection: unread ? null : inspection,
     });
@@ -104,40 +96,63 @@ export function earlierRoutines(load) {
 }
 
 /**
- * What the routines that pending migrations call as they apply do, for each
+ * What the routines that pending migrations run as they apply do, for each
  * of `inspections` (see inspectMigrationSql): { findings, notices }, lists of
- * [{ kind, line }] on the line of the call. A finding is a routine found by
- * `earlier` (see earlierRoutines), or one it calls in turn, that changes the
- * rows a loop query returns. A notice is a routine named with a schema that
- * no migration defines in a form the guard reads, once for each file; one
+ * [{ kind, line }] on the line of the call, or of the write that fires a
+ * trigger the pending files make. A finding is a routine found by `earlier`
+ * (see earlierRoutines), or one it calls in turn, that changes the rows a
+ * loop query returns. A notice is a routine named with a schema that no
+ * migration defines in a form the guard reads, once for each file; one
  * without a schema, or in a PROVIDED schema, has none.
  */
 export function calleeFindings(inspections, earlier) {
   const called = calledRoutines(inspections, true);
-  const pending = inspections.flatMap(({ defined }) => defined);
+  // Each record's place in the order the pending files apply.
+  const placed = (field) =>
+    inspections.flatMap((item, file) =>
+      item[field].map((record) => ({ ...record, file }))
+    );
+  const before = (a, b) =>
+    a.file < b.file || (a.file === b.file && a.at < b.at);
+  const pending = placed('defined');
+  const fires = placed('fires');
   const within = (name) => (item) => item.routine?.toLowerCase() === name;
-  // The bodies a call of `schema`.`name` may run: the pending definition,
-  // which replaces an earlier one, else the earlier ones, in its schema when
-  // any is (a routine moved to it since is found by name alone).
-  const bodies = ({ name, schema }) => {
+  // The bodies a call of `schema`.`name` at `root` may run: the pending
+  // definitions, and each earlier one that no pending definition of its
+  // signature has replaced by then, in its schema when any is (a routine
+  // moved to it since is found by name alone).
+  const bodies = ({ name, schema }, root) => {
     const here = pending.filter(
       (item) => item.name === name && (!schema || item.schema === schema)
     );
-    if (here.length > 0)
-      return inspections.map((inspection) => ({ inspection, file: null }));
     const all = earlier(name);
     const exact = all.filter((item) => item.schema === schema);
-    return exact.length > 0 ? exact : all;
+    const known = exact.length > 0 || (schema && here.length > 0) ? exact : all;
+    const replaced = new Set(
+      here.filter((item) => before(item, root)).map(({ key }) => key)
+    );
+    return {
+      found: [
+        ...(here.length > 0 ? inspections : []).map((inspection) => ({
+          inspection,
+        })),
+        ...known.filter(({ key }) => !replaced.has(key)),
+      ],
+      // A call in a routine may come after a definition further down.
+      missing:
+        known.length === 0 &&
+        (here.length === 0 || (!root.deferred && replaced.size === 0)),
+    };
   };
-  const visit = (call, seen, loops, unknown) => {
+  const visit = (call, root, seen, loops, unknown) => {
     const label = [call.schema, call.name].filter(Boolean).join('.');
     if (seen.has(label)) return;
     seen.add(label);
-    const found = bodies(call);
+    const { found, missing } = bodies(call, root);
     if (
       call.schema &&
       !PROVIDED.test(call.schema) &&
-      (found.length === 0 || found.some(({ inspection }) => !inspection))
+      (missing || found.some(({ inspection }) => !inspection))
     )
       unknown.add(label);
     for (const { inspection, file } of found) {
@@ -148,18 +163,36 @@ export function calleeFindings(inspections, earlier) {
         for (const { kind } of inspection.loops.filter(within(call.name)))
           loops.add(`${kind} in ${label}${where}`);
       for (const next of inspection.callees.filter(within(call.name)))
-        visit(next, seen, loops, unknown);
+        visit(next, root, seen, loops, unknown);
+      for (const { table } of inspection.writes.filter(within(call.name)))
+        for (const next of triggered(table, root))
+          visit(next, root, seen, loops, unknown);
     }
   };
-  return inspections.map(({ callees }) => {
+  // The routines that the triggers pending files make on `table` by `root`
+  // run. A write in a routine may run at any time after the routine is made.
+  const triggered = (table, root) =>
+    fires
+      .filter((fire) => fire.table === table)
+      .filter((fire) => root.deferred || !before(root, fire))
+      .map(({ routine, schema }) => ({ name: routine, schema }));
+  return inspections.map(({ callees, writes }, file) => {
     const findings = [];
     const notices = [];
-    for (const call of callees) {
-      const { line, deferred, routine } = call;
-      if (deferred && !called.has(routine?.toLowerCase())) continue;
+    const runs = ({ deferred, routine }) =>
+      !deferred || called.has(routine?.toLowerCase());
+    const roots = [
+      ...callees.filter(runs).map((call) => [call, { ...call, file }]),
+      ...writes.filter(runs).flatMap((write) => {
+        const root = { ...write, file };
+        return triggered(write.table, root).map((call) => [call, root]);
+      }),
+    ];
+    for (const [call, root] of roots) {
+      const { line } = root;
       const loops = new Set();
       const unknown = new Set();
-      visit(call, new Set(), loops, unknown);
+      visit(call, root, new Set(), loops, unknown);
       for (const kind of loops) findings.push({ kind, line });
       for (const label of unknown) {
         const kind = `calls ${label}, whose body the guard did not find in a migration`;
