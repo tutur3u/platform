@@ -4708,7 +4708,7 @@
       "title": "Thay đổi sắp tới"
     },
     "legal_children_notice": {
-      "description": "Quy định độ tuổi, sự đồng ý của người giám hộ và biện pháp bảo vệ người trẻ trên Tuturuuu.",
+      "description": "Quy định độ tuổi đối với người trẻ trên Tuturuuu.",
       "title": "Thông báo dành cho trẻ em và cha mẹ, người giám hộ"
     },
     "legal_dpa": {
@@ -4716,7 +4716,7 @@
       "title": "Phụ lục xử lý dữ liệu"
     },
     "legal_personal_data_consent": {
-      "description": "Nội dung bạn đồng ý khi tạo tài khoản Tuturuuu theo từng mục đích, và cách rút lại sự đồng ý.",
+      "description": "Cách Tuturuuu xử lý dữ liệu tài khoản, theo từng mục đích.",
       "title": "Văn bản đồng ý xử lý dữ liệu cá nhân"
     },
     "legal_sla": {
