@@ -12,6 +12,20 @@ import { NewMeetingSplitButton } from './new-meeting-split-button';
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
 }));
+const mocks = vi.hoisted(() => ({
+  create: vi.fn(),
+  toast: vi.fn(),
+  ApiError: class InternalApiError extends Error {
+    constructor(readonly status: number) {
+      super(`HTTP ${status}`);
+    }
+  },
+}));
+vi.mock('@tuturuuu/internal-api', () => ({
+  createWorkspaceMeeting: mocks.create,
+  InternalApiError: mocks.ApiError,
+}));
+vi.mock('@tuturuuu/ui/sonner', () => ({ toast: { error: mocks.toast } }));
 
 const NEW_MEETING = messages.meet.meetings.create;
 const NEW_MEETING_ENDED = messages.meet.call.new_meeting;
@@ -111,4 +125,31 @@ it('serves the ended-screen New meeting busy, then enables it once hydrated', ()
   const live = button(container, NEW_MEETING_ENDED);
   expect(live.disabled).toBe(false);
   expect(live.getAttribute('aria-busy')).toBe('false');
+});
+
+it.each([
+  [
+    'a lost session asks to sign in again',
+    () => new mocks.ApiError(401),
+    messages.meet.collaboration.unavailable_sign_in,
+  ],
+  [
+    'any other failure asks to try again',
+    () => new Error('offline'),
+    messages.meet.meetings.create_failed,
+  ],
+])('on a failed create, %s', async (_name, error, message) => {
+  mocks.create.mockRejectedValueOnce(error());
+  const element = (
+    <Intl>
+      <NewMeetingButton wsId="ws" />
+    </Intl>
+  );
+  const container = serve(element);
+  hydrate(container, element);
+  await act(async () => {
+    fireEvent.click(button(container, NEW_MEETING_ENDED));
+  });
+  expect(mocks.toast).toHaveBeenCalledWith(message);
+  expect(button(container, NEW_MEETING_ENDED).disabled).toBe(false);
 });

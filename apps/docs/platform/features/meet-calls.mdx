@@ -878,7 +878,12 @@ restarting. A failed create, room load or device check drops an early Join, so
 joining after a retry takes a new press. A failed create, a room that fails to
 load, or a device session that cannot connect keeps the stage and shows an
 inline error with **Try again**; a missing room and sign-in, access or removal
-outcomes keep their own screens. **Back** (or Escape on the Meetings page)
+outcomes keep their own screens. A create refused because the session has
+expired offers **Sign in and return** instead, since retrying cannot succeed;
+it returns to the Meetings page after sign-in. The classic **New meeting**
+button shows the same sign-in message in its failure toast (regression:
+`optimistic-meeting-signed-out.test.tsx`, `meeting-entry-instant.test.tsx`,
+`new-meeting-hydration.test.tsx`). **Back** (or Escape on the Meetings page)
 returns to the Meetings page with focus on **New meeting**, even once the
 address shows the room; browser navigation away from the Meetings page or from
 the room's loading screen ends the attempt, so a later visit to the room never

@@ -1,6 +1,9 @@
 'use client';
 
-import { createWorkspaceMeeting } from '@tuturuuu/internal-api';
+import {
+  createWorkspaceMeeting,
+  InternalApiError,
+} from '@tuturuuu/internal-api';
 import { usePathname, useRouter } from 'next/navigation';
 import { useLocale, useMessages } from 'next-intl';
 import { useEffect, useRef, useState } from 'react';
@@ -93,10 +96,13 @@ export function useInstantMeeting({
       // Started in this browser, so it stays here; on a phone, the room's
       // offer to open the app would cover the stage.
       router.push(`/r/${code}?native=0`);
-    } catch {
+    } catch (error) {
       // A Join pressed before the failure does not carry over to a retry.
       optimisticMeetings.update(attempt, {
-        status: { kind: 'failed' },
+        status: {
+          kind: 'failed',
+          signedOut: error instanceof InternalApiError && error.status === 401,
+        },
         joinRequested: false,
       });
     }

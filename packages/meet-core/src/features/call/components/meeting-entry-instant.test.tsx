@@ -31,6 +31,11 @@ const mocks = vi.hoisted(() => {
 vi.mock('@tuturuuu/internal-api', () => ({
   createWorkspaceMeeting: mocks.create,
   renameMeetCall: mocks.rename,
+  InternalApiError: class InternalApiError extends Error {
+    constructor(readonly status: number) {
+      super(`HTTP ${status}`);
+    }
+  },
 }));
 vi.mock('next/navigation', () => ({
   usePathname: () => mocks.pathname,
@@ -147,6 +152,27 @@ it('shows an inline error with retry when creation fails', async () => {
   fireEvent.click(screen.getByRole('button', { name: call.join_retry }));
   expect(mocks.create).toHaveBeenCalledTimes(2);
   expect(screen.queryByText(m.create_failed)).toBeNull();
+});
+
+it('offers sign-in instead of a retry when the session has expired', async () => {
+  const { InternalApiError } = await import('@tuturuuu/internal-api');
+  show();
+  fireEvent.click(screen.getByRole('button', { name: m.create }));
+  await act(async () => {
+    mocks
+      .settle()
+      .reject(
+        new (InternalApiError as never as new (status: number) => Error)(401)
+      );
+  });
+  expect(
+    screen.getByText(messages.meet.collaboration.unavailable_sign_in)
+  ).toBeTruthy();
+  fireEvent.click(
+    screen.getByRole('button', { name: call.startup_sign_in_action })
+  );
+  expect(mocks.create).toHaveBeenCalledTimes(1);
+  expect(mocks.push).toHaveBeenCalledWith('/login?next=%2Fws%2Fmeetings');
 });
 
 it('returns to the Meetings page on Back and ignores the late reply', async () => {

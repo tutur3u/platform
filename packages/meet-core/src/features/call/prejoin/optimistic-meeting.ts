@@ -33,7 +33,8 @@ export type OptimisticMeeting = {
   status:
     | { kind: 'creating' }
     | { kind: 'created'; meetingId: string; code: string }
-    | { kind: 'failed' };
+    /** `signedOut`: the create was refused for a missing or expired session. */
+    | { kind: 'failed'; signedOut?: boolean };
   /** Join was pressed before the room could take it; the room joins once ready. */
   joinRequested: boolean;
   media?: PrejoinStartingMedia;

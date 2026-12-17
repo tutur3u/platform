@@ -1,6 +1,9 @@
 'use client';
 import { Loader2, Plus } from '@tuturuuu/icons';
-import { createWorkspaceMeeting } from '@tuturuuu/internal-api';
+import {
+  createWorkspaceMeeting,
+  InternalApiError,
+} from '@tuturuuu/internal-api';
 import { Button, type ButtonProps } from '@tuturuuu/ui/button';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useRouter } from 'next/navigation';
@@ -48,8 +51,14 @@ export function NewMeetingButton({
         time: new Date().toISOString(),
       });
       router.push(`/r/${encodeRoomCode(response.meeting.id)}`);
-    } catch {
-      toast.error(t('meetings.create_failed'));
+    } catch (error) {
+      toast.error(
+        t(
+          error instanceof InternalApiError && error.status === 401
+            ? 'collaboration.unavailable_sign_in'
+            : 'meetings.create_failed'
+        )
+      );
       setBusy(false);
     }
   };

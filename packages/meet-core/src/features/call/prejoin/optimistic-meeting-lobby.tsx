@@ -1,6 +1,7 @@
 'use client';
 
 import { Dialog, DialogContent, DialogTitle } from '@tuturuuu/ui/dialog';
+import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import {
@@ -43,6 +44,8 @@ export function OptimisticMeetingLobby({
 }) {
   const t = useTranslations('meet.call');
   const meetingsT = useTranslations('meet.meetings');
+  const sessionT = useTranslations('meet.collaboration');
+  const router = useRouter();
   const { attempt } = entry;
   const title = useMeetingTitle(entry.title);
   useMeetingTitleFailure(entry.title);
@@ -99,21 +102,33 @@ export function OptimisticMeetingLobby({
     onBack();
   };
   const failed = entry.status.kind === 'failed';
-  const phase: PrejoinPhase = failed
+  // Retrying cannot fix an expired session; signing in again can.
+  const signedOut = entry.status.kind === 'failed' && !!entry.status.signedOut;
+  const signIn = () => {
+    back();
+    router.push(`/login?next=${encodeURIComponent(entry.leaveHref)}`);
+  };
+  const phase: PrejoinPhase = signedOut
     ? {
         kind: 'error',
-        label: t('join_retry'),
-        message: meetingsT('create_failed'),
+        label: t('startup_sign_in_action'),
+        message: sessionT('unavailable_sign_in'),
       }
-    : roomError
+    : failed
       ? {
           kind: 'error',
           label: t('join_retry'),
-          message: t('startup_unavailable'),
+          message: meetingsT('create_failed'),
         }
-      : entry.joinRequested
-        ? { kind: 'connecting', label: t('join_now') }
-        : { kind: 'ready', label: t('join_now') };
+      : roomError
+        ? {
+            kind: 'error',
+            label: t('join_retry'),
+            message: t('startup_unavailable'),
+          }
+        : entry.joinRequested
+          ? { kind: 'connecting', label: t('join_now') }
+          : { kind: 'ready', label: t('join_now') };
 
   const stage = (
     <PrejoinStage
@@ -128,11 +143,13 @@ export function OptimisticMeetingLobby({
       }
       name={entry.displayName}
       onSubmit={() =>
-        failed
-          ? onRetry()
-          : roomError
-            ? roomError.onRetry()
-            : optimisticMeetings.update(attempt, { joinRequested: true })
+        signedOut
+          ? signIn()
+          : failed
+            ? onRetry()
+            : roomError
+              ? roomError.onRetry()
+              : optimisticMeetings.update(attempt, { joinRequested: true })
       }
       phase={phase}
       summary={failed || roomError ? undefined : <PrejoinParticipantsPending />}
