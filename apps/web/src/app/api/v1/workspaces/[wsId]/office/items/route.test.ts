@@ -371,6 +371,37 @@ describe('workspace Office routes', () => {
     );
   });
 
+  it('creates in a restricted folder only through the folder role, even for document managers', async () => {
+    member(true, true);
+    const create = (visibility: 'workspace' | 'public' | 'authenticated') =>
+      createItem(
+        call('POST', '', {
+          kind: 'doc',
+          title: item.title,
+          parent_id: folder,
+          visibility,
+        }),
+        context()
+      );
+    expect((await create('workspace')).status).toBe(404);
+    roles.set(folder, 'viewer');
+    expect((await create('workspace')).status).toBe(403);
+    roles.set(folder, 'editor');
+    expect((await create('public')).status).toBe(403);
+    expect((await create('authenticated')).status).toBe(403);
+    expect(rpc).not.toHaveBeenCalled();
+
+    rpc.mockReturnValue({ single: async () => ({ data: item, error: null }) });
+    expect((await create('workspace')).status).toBe(201);
+    expect(rpc).toHaveBeenCalledExactlyOnceWith(
+      'office_create_item',
+      expect.objectContaining({
+        p_parent_id: folder,
+        p_visibility: 'workspace',
+      })
+    );
+  });
+
   it('returns 403 when the database refuses the creator after a concurrent change', async () => {
     roles.set(folder, 'admin');
     rpc.mockReturnValue({
