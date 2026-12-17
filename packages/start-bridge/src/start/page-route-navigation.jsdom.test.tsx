@@ -9,7 +9,7 @@ import {
 } from '@tanstack/react-router';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { createElement, type ReactNode, Suspense } from 'react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createBridgePageRoute } from './page-route';
 import { pendingLazyChunks, settleServerContent } from './settle-content';
 
@@ -271,4 +271,116 @@ describe('bridge page navigation', () => {
     expect(screen.queryByText('First page')).toBeNull();
     expect(screen.getByTestId('sidebar')).toBe(sidebar);
   });
+});
+
+describe('a client navigation that the function proxy refuses', () => {
+  const firstPage = {
+    pattern: '/[page]',
+    head: { meta: [], links: [] },
+    html: {},
+    body: {},
+    content: renderable(<p>First page</p>),
+  };
+
+  /** Opens `/a`, then moves to `/b?tab=1`, which answers with `refusal`. */
+  async function open(refusal: unknown) {
+    const documentLoad = vi.fn();
+    const root = createRootRoute({ component: Outlet });
+    const page = createRoute({
+      getParentRoute: () => root,
+      path: '$',
+      ...createBridgePageRoute({
+        load: async (href) =>
+          (href.startsWith('/b') ? refusal : firstPage) as typeof firstPage,
+      }),
+    });
+    const router = createRouter({
+      routeTree: root.addChildren([page]),
+      history: createMemoryHistory({ initialEntries: ['/a'] }),
+    });
+    const navigate = router.navigate;
+    router.navigate = (async (options) => {
+      if (!options.reloadDocument) return navigate(options);
+      documentLoad(options.href);
+    }) as typeof navigate;
+    const destination = {
+      to: '/$',
+      params: { _splat: 'b' },
+      search: { tab: 1 },
+    } as never;
+
+    render(<RouterProvider router={router} />);
+    expect(await screen.findByText('First page')).toBeTruthy();
+    return { destination, documentLoad, router };
+  }
+
+  afterEach(() => vi.unstubAllEnvs());
+
+  it.each([
+    ['', '/b?tab=1'],
+    ['/store', '/store/b?tab=1'],
+  ])(
+    'loads the address as a document when the session ended (base %j)',
+    async (base, address) => {
+      vi.stubEnv('VITE_TUTURUUU_BASE_PATH', base);
+      const { destination, documentLoad, router } = await open({
+        error: 'Unauthorized',
+      });
+      await act(async () => {
+        void router.navigate(destination);
+        await vi.waitFor(() => expect(documentLoad).toHaveBeenCalled());
+      });
+      expect(documentLoad).toHaveBeenCalledOnce();
+      expect(documentLoad).toHaveBeenCalledWith(address);
+      expect(screen.queryByText(/refused/u)).toBeNull();
+    }
+  );
+
+  it.each([
+    ['/.//other.example/x', '//other.example/x'],
+    ['//other.example/x', undefined],
+    ['/\\\\other.example/x', undefined],
+    ['https://other.example/x', undefined],
+  ])('never loads another site for %j', async (href, path) => {
+    const { loader } = createBridgePageRoute({
+      load: async () => ({ error: 'Unauthorized' }) as never,
+    });
+    const error = await loader({ location: { href } } as never).catch(
+      (thrown: unknown) => thrown
+    );
+    const target = (error as { options?: { href?: string } }).options?.href;
+    if (target) expect(new URL(target).origin).toBe(window.location.origin);
+    else expect(error).toEqual(new Error('The page request was refused'));
+    if (path) expect(target).toBe(`${window.location.origin}${path}`);
+  });
+
+  it('does not leave the page when only a preload is refused', async () => {
+    const { destination, documentLoad, router } = await open({
+      error: 'Unauthorized',
+    });
+    await act(async () => {
+      await router.preloadRoute(destination).catch(() => undefined);
+    });
+    expect(documentLoad).not.toHaveBeenCalled();
+    expect(screen.getByText('First page')).toBeTruthy();
+  });
+
+  it.each([
+    { code: 'MFA_REQUIRED', error: 'MFA verification required' },
+    { code: 'AUTH_UNAVAILABLE', error: 'Unable to verify account security' },
+    { error: 'Too Many Requests' },
+  ])(
+    'shows the error page and stays in the app for $error',
+    async (refusal) => {
+      const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const { destination, documentLoad, router } = await open(refusal);
+      await act(async () => {
+        await router.navigate(destination);
+      });
+      expect(documentLoad).not.toHaveBeenCalled();
+      expect(screen.queryByText('First page')).toBeNull();
+      expect(document.body.textContent).toMatch(/500|wrong/iu);
+      log.mockRestore();
+    }
+  );
 });

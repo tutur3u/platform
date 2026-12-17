@@ -1,11 +1,13 @@
 import {
   HeadContent,
   notFound,
+  redirect,
   Scripts,
   useLoaderData,
   useMatches,
 } from '@tanstack/react-router';
 import { type ReactNode, useEffect } from 'react';
+import { withAppBase } from '../core/app-url';
 import { appBaseHeadScript, trustedTypesHeadScript } from './base-path';
 import type { BridgeHead } from './metadata';
 import {
@@ -41,6 +43,29 @@ export interface BridgePageData {
 export interface BridgePageRouteOptions {
   /** Loads the page for an app-relative href; `null` means not found. */
   load: (href: string) => Promise<BridgePageData | null>;
+}
+
+/**
+ * A client navigation reaches the function proxy first, and Start hands its
+ * JSON refusal to the loader as if it were the page. An ended session loads
+ * the same address as a document, so the app's own proxy decides: a protected
+ * page goes to sign-in and a public page opens signed out. Any other refusal
+ * (verification needed, service unavailable) shows the error page, because a
+ * document load would only print the same JSON. The full address is checked and
+ * passed on, because a path that starts with `//` names another host.
+ */
+function refuseNonPage(data: unknown, href: string): never {
+  const refusal = data as { code?: unknown; error?: unknown } | undefined;
+  if (
+    typeof document !== 'undefined' &&
+    refusal?.error === 'Unauthorized' &&
+    !refusal.code
+  ) {
+    const target = new URL(withAppBase(href), window.location.origin);
+    if (target.origin === window.location.origin)
+      throw redirect({ href: target.href, reloadDocument: true });
+  }
+  throw new Error('The page request was refused');
 }
 
 export function createBridgePageRoute(options: BridgePageRouteOptions) {
@@ -85,6 +110,7 @@ export function createBridgePageRoute(options: BridgePageRouteOptions) {
         });
       }
       if (!data) throw notFound();
+      if (!isPageData(data)) refuseNonPage(data, location.href);
       const page: BridgePageData = {
         ...(data as BridgePageData),
         pathname: location.pathname,
