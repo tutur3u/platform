@@ -22,6 +22,21 @@ export function run(command, args, options = {}) {
 }
 
 const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'));
+const BUILD_COMMIT_VAR = 'PLATFORM_BUILD_COMMIT_HASH';
+
+/**
+ * The cf output flags for a Worker whose emitted config binds its build
+ * commit as a text var. The var changes with every publish, so it is passed
+ * as an override that the strict binding check lets differ from the serving
+ * version; the publisher still checks the uploaded value against this SHA.
+ * An emitted commit other than the publish SHA is refused.
+ */
+export function buildCommitVarFlags(emittedConfig, sha) {
+  const commit = emittedConfig.vars?.[BUILD_COMMIT_VAR];
+  if (commit !== sha)
+    throw new Error(`the emitted ${BUILD_COMMIT_VAR} is not the publish SHA`);
+  return ['--var', `${BUILD_COMMIT_VAR}=${sha}`];
+}
 
 /**
  * Restore and verify the sealed archive, then emit cf Build Output from its
@@ -109,6 +124,7 @@ export function restore(
     '--sha',
     sha,
     '--stamp-build',
+    ...(app === 'playground' ? buildCommitVarFlags(emittedConfig, sha) : []),
   ]);
   writeFileSync(path.join(outDir, SCHEDULES), `${JSON.stringify({ crons })}\n`);
 }

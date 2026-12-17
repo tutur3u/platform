@@ -58,10 +58,13 @@ import {
   buildIdentityProblem,
   publicationRun,
 } from './serving-workers-identity.mjs';
+import { playgroundStage } from './playground-stage.mjs';
 import { stampValue } from './serving-worker-stamp.mjs';
 import { runGroup } from './serving-workers-process.mjs';
 import { restore, SCHEDULES } from './serving-workers-restore.mjs';
 import {
+  sameVersions,
+  sourceDecision,
   handUploadedBaselineAccepted,
   handUploadedSupersede,
   unreadableBaseline,
@@ -79,6 +82,8 @@ export {
   buildCommit,
   buildIdentityProblem,
   compareProbe,
+  sameVersions,
+  sourceDecision,
   handUploadedBaselineAccepted,
   htmlAssets,
   restore,
@@ -109,35 +114,6 @@ export function admission(app, env, hold, mode = 'publish') {
     return 'stopped: Cloudflare deploy credentials are not configured';
   if (hold) return `stopped: ${app} ${hold}`;
   return undefined;
-}
-
-/** Skip when live already serves the source; refuse anything but a fast-forward. */
-export function sourceDecision(live, sha, isAncestor, supersede = '') {
-  if (!SHA.test(live ?? ''))
-    return { action: 'refuse', reason: 'live build identity unreadable' };
-  if (live === sha)
-    return { action: 'skip', reason: 'live already serves the source' };
-  if (!isAncestor(live, sha)) {
-    // An ACKed catch-up names the exact off-branch build it replaces; a live
-    // build that already contains the source is never replaced.
-    if (supersede && supersede === live && !isAncestor(sha, live))
-      return { action: 'publish', superseded: live };
-    return {
-      action: 'refuse',
-      reason: `live ${live} is not an ancestor of ${sha}`,
-    };
-  }
-  return { action: 'publish' };
-}
-
-export function sameVersions(actual, expected) {
-  const shape = (list) =>
-    JSON.stringify(
-      [...list]
-        .map(({ version_id, percentage }) => [version_id, percentage])
-        .sort()
-    );
-  return shape(actual) === shape(expected);
 }
 
 const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'));
@@ -223,8 +199,25 @@ export async function publish(
       observed = read;
     },
   });
+  const stageChecks =
+    app === 'playground'
+      ? playgroundStage({
+          env,
+          sha,
+          config,
+          guardPublisherWrites,
+          fetchImpl,
+          record,
+        })
+      : null;
   const get = (url, override = null, limits) =>
-    probe(url, override, fetchImpl, sleep, limits);
+    probe(
+      url,
+      stageChecks?.override(override) ?? override,
+      fetchImpl,
+      sleep,
+      limits
+    );
   // The publisher runs in its own process group under a cap, and each cf
   // call inside it under a shorter one, so no write it started can land
   // after it was stopped (serving-workers-process.mjs).
@@ -313,7 +306,9 @@ export async function publish(
     serving = before.versions[0].version_id;
     receipt.rollbackVersion = serving;
     // A gated app publishes only while its mount answers as this app.
+    await stageChecks?.before(serving);
     const liveInfo = await get(`${primary}/api/build-info`);
+    await stageChecks?.preimage(liveInfo);
     const mountHeld = liveMountHeld(app, liveInfo, config);
     if (mountHeld) throw new Error(mountHeld);
     const live = buildCommit(liveInfo.body);
@@ -477,7 +472,7 @@ export async function publish(
         stamp: stampValue(config.worker, version),
         servingStamp: stampValue(config.worker, serving),
         override: `${config.worker}="${version}"`,
-        get,
+        get: stageChecks?.smokeGet(get, version) ?? get,
         sleep,
         sealed,
         limits: stageWindow,
@@ -503,6 +498,7 @@ export async function publish(
       });
       if (failures.length)
         throw new Error(`smoke failed: ${failures.join('; ')}`);
+      await stageChecks?.qa(version, stageWindow);
     } catch (error) {
       smokeError = error;
     }
@@ -546,13 +542,22 @@ export async function publish(
         await withRetry(
           async () => {
             const info = await get(`${primary}/api/build-info`);
+            stageChecks?.candidate(info, version);
             if (info.status !== 200 || buildCommit(info.body) !== sha)
               throw new Error(
                 'Public origin does not serve the assigned build'
               );
           },
-          { attempts: 12, delayMs: 5000, linear: true, sleep }
+          // One fewer retry pays for the three five-second normal controls
+          // outside the stage window within the existing publication floor.
+          {
+            attempts: stageChecks ? 11 : 12,
+            delayMs: 5000,
+            linear: true,
+            sleep,
+          }
         );
+        await stageChecks?.post();
       } catch (error) {
         let failure = error;
         if (pending('assign'))

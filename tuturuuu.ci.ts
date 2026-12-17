@@ -374,6 +374,14 @@ export const productionPublicationPolicy = {
       'External native Start apex-mounted upload with smoke and pinned rollback',
     surfaces: ['frontend'],
   },
+  // Publishes only once the gateway serves /playground: until then the
+  // satellite publisher has no verification origin and refuses.
+  playground: {
+    state: 'admitted',
+    reason:
+      'Playground native Start apex-mounted upload with smoke and pinned rollback',
+    surfaces: ['frontend'],
+  },
   slides: {
     state: 'admitted',
     reason:
@@ -578,6 +586,12 @@ export const productionPublicationExemptions = {
     reason: 'Hosted manual publisher; automatic promotion remains held',
     owner: 'vhpx',
     approvedOn: '2026-11-25',
+    source: 'none',
+  },
+  playground: {
+    reason: 'Hosted manual publisher; automatic promotion remains held',
+    owner: 'vhpx',
+    approvedOn: '2026-12-17',
     source: 'none',
   },
   finance: {

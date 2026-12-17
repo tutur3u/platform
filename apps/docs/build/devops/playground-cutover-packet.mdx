@@ -1,7 +1,7 @@
 ---
 title: "Playground cutover packet"
 description: "Worker identity, bindings, build, acceptance, rollback and smoke checks for publishing the native Playground Worker."
-updatedAt: "2026-11-09"
+updatedAt: "2026-12-17"
 audience: developers
 ---
 
@@ -39,6 +39,48 @@ CI=true CI_SOURCE_SHA=<sha> bun run --cwd apps/playground test:runtime
 `playground-cloudflare.yaml` runs the same steps and seals the output with
 `scripts/ci/playground-native-artifact.py` in its `cutover-artifact` job. Run the
 build on a CI or remote runner, not a developer machine.
+
+## Staged gateway publication
+
+Use the manual `satellite-workers-production.yaml` release on `main` with
+`app=playground` and the exact approved `source_sha`. The production artifact
+is `playground-native-<sha>-production` from the `production-artifact` job.
+Its emitted `PLATFORM_BUILD_COMMIT_HASH` must match that SHA. The publisher
+allows this binding to advance under strict binding verification for Playground
+only. Automatic publication, `all`, preview URLs and workers.dev stay disabled.
+
+1. Require the production coordinator's Playground rule, the committed mount
+   and the approved gateway batch staged at 0%. Keep gateway traffic unchanged.
+   Verify the single serving frontend version against the pin in
+   `scripts/ci/playground-stage.mjs`. Stop on a mismatch.
+2. Under a one-use release approval, set protected environment variables
+   `PLAYGROUND_GATEWAY_VERSION`, `PLAYGROUND_BASELINE_VERSION` and
+   `PLAYGROUND_SOURCE_SHA` in `satellite-playground-production`. Supply
+   `PLAYGROUND_QA_NONSTAFF_COOKIE` and `PLAYGROUND_QA_STAFF_COOKIE` only to
+   the Playground publish step using that environment's secrets. Use distinct
+   dedicated QA users with a 24-hour maximum lifetime. Never print session
+   values. The publisher removes both from the environment before lease, Git
+   and upload subprocesses run.
+3. Check the gateway override alone against the pinned frontend stamp and
+   build commit on `/playground/api/build-info`. Compare normal requests without
+   overrides before and after that read, during staging and after assignment.
+4. Stage the frontend at 0%. Both version overrides must reach the stamped
+   candidate with its exact commit and a successful build-info response.
+   Inside the stage deadline require stamped root responses with `no-store`
+   for anonymous (401), non-staff (403) and staff (200 HTML) requests. Denials
+   must carry `noindex`. Any failure blocks assignment.
+5. Restore the serving-only deployment before assigning the verified frontend.
+   Check the assigned stamp and SHA using only the gateway override. On failure
+   roll back the owned assignment. If recovery is uncertain, stop and reconcile
+   the provider deployment before proceeding. Keep gateway promotion separate
+   until the publication receipt and normal controls have been verified.
+6. Remove the secrets and QA users immediately after the single run or at
+   expiry, whichever comes first. Verify absence and clear the one-use pins.
+   A later release needs a reviewed replacement for the baseline gate.
+
+Regression coverage lives in `scripts/ci/playground-stage.test.mjs`,
+`scripts/ci/satellite-workers-playground.test.mjs` and
+`scripts/ci/serving-workers-restore.test.mjs`.
 
 ## Acceptance covered by `test:runtime`
 

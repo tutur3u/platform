@@ -40,6 +40,7 @@ const protectedSurfaces = {
   wiki: ['frontend'],
   'docs-app': ['frontend'],
   external: ['frontend'],
+  playground: ['frontend'],
   slides: ['frontend'],
   sheets: ['frontend'],
   marketing: ['frontend'],

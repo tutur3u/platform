@@ -14,6 +14,7 @@ on:
             inventory,
             marketing,
             pay,
+            playground,
             rewise,
             sheets,
             shortener,
@@ -183,6 +184,15 @@ jobs:
       contents: read
       actions: read
 
+  build-playground:
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.apps), 'playground')
+    uses: ./.github/workflows/playground-cloudflare.yaml
+    permissions:
+      contents: read
+      actions: read
+      deployments: read
+
   build-forms:
     needs: plan
     if: contains(fromJSON(needs.plan.outputs.apps), 'forms')
@@ -286,6 +296,7 @@ jobs:
         build-inventory,
         build-marketing,
         build-pay,
+        build-playground,
         build-rewise,
         build-sheets,
         build-shortener,
@@ -374,6 +385,11 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           SATELLITE_PROBE_ORIGIN: ${{ vars.SATELLITE_PROBE_ORIGIN }}
           SATELLITE_WORKERS_DEV_SUBDOMAIN: ${{ vars.SATELLITE_WORKERS_DEV_SUBDOMAIN }}
+          PLAYGROUND_QA_STAFF_COOKIE: ${{ matrix.app == 'playground' && secrets.PLAYGROUND_QA_STAFF_COOKIE || '' }}
+          PLAYGROUND_QA_NONSTAFF_COOKIE: ${{ matrix.app == 'playground' && secrets.PLAYGROUND_QA_NONSTAFF_COOKIE || '' }}
+          PLAYGROUND_GATEWAY_VERSION: ${{ matrix.app == 'playground' && vars.PLAYGROUND_GATEWAY_VERSION || '' }}
+          PLAYGROUND_BASELINE_VERSION: ${{ matrix.app == 'playground' && vars.PLAYGROUND_BASELINE_VERSION || '' }}
+          PLAYGROUND_SOURCE_SHA: ${{ matrix.app == 'playground' && vars.PLAYGROUND_SOURCE_SHA || '' }}
           SATELLITE_TOKEN_SCOPE: ${{ vars.SATELLITE_TOKEN_SCOPE }}
           SERVING_WORKERS_PUBLICATION: ${{ vars.SATELLITE_PUBLICATION }}
           DEPLOY_COORDINATOR_MODE: enforce

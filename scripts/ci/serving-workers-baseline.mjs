@@ -78,3 +78,32 @@ export function handUploadedSupersede(baseline, live, serving, mode) {
     return '';
   return handUploadedBaselineAccepted(baseline, live, serving) ? live : '';
 }
+
+/** Skip when live already serves the source; refuse anything but a fast-forward. */
+export function sourceDecision(live, sha, isAncestor, supersede = '') {
+  if (!SHA.test(live ?? ''))
+    return { action: 'refuse', reason: 'live build identity unreadable' };
+  if (live === sha)
+    return { action: 'skip', reason: 'live already serves the source' };
+  if (!isAncestor(live, sha)) {
+    // An ACKed catch-up names the exact off-branch build it replaces; a live
+    // build that already contains the source is never replaced.
+    if (supersede && supersede === live && !isAncestor(sha, live))
+      return { action: 'publish', superseded: live };
+    return {
+      action: 'refuse',
+      reason: `live ${live} is not an ancestor of ${sha}`,
+    };
+  }
+  return { action: 'publish' };
+}
+
+export function sameVersions(actual, expected) {
+  const shape = (list) =>
+    JSON.stringify(
+      [...list]
+        .map(({ version_id, percentage }) => [version_id, percentage])
+        .sort()
+    );
+  return shape(actual) === shape(expected);
+}

@@ -134,6 +134,12 @@ export const PRODUCTION_FLEET = {
     null,
     'external-cloudflare.yaml'
   ),
+  // Its build identity is probed once the gateway mounts /playground.
+  playground: special(
+    'satellite-workers-production.yaml manual dispatch',
+    null,
+    'playground-cloudflare.yaml'
+  ),
   slides: special(
     'satellite-workers-production.yaml manual dispatch',
     site('tuturuuu.com/slides'),
@@ -210,7 +216,6 @@ export const PRODUCTION_FLEET = {
     'consolidated into Worlds (/worlds/labs); no coordination slot',
     'Worlds owner'
   ),
-  playground: manual('S6', S6),
   'abuse-guard': manual('S6', S6),
   'mastermind-store': manual('S6', S6),
   'chat-realtime': manual('S6', S6),

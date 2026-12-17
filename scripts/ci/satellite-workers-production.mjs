@@ -97,6 +97,16 @@ const apps = {
       },
     },
   ],
+  playground: [
+    'playground-native',
+    'native.tar.gz',
+    false,
+    {
+      artifactSuffix: '-production',
+      apexBase: '/playground',
+      expectedProbes: { '': { status: 401 } },
+    },
+  ],
   rewise: [
     'rewise-cutover-production',
     'rewise-cutover.tar.gz',
@@ -230,6 +240,7 @@ function resolveSatelliteOrigins(app, worker, apexBase, { env, mountedBases }) {
   if (bases.includes(apexBase)) {
     return [`https://tuturuuu.com${apexBase}`];
   }
+  if (app === 'playground') return [];
   const probeOrigin = env?.SATELLITE_PROBE_ORIGIN?.trim();
   if (probeOrigin) {
     return [validateWorkersDevProbeOrigin(probeOrigin, worker)];
@@ -252,6 +263,8 @@ function resolveSatelliteOrigins(app, worker, apexBase, { env, mountedBases }) {
  * coordinator claim; an app=all round leaves it out.
  */
 export function publishableSatellites(selected, app, options = {}) {
+  if (app === 'all')
+    selected = selected.filter((name) => name !== 'playground');
   const unverifiable = selected.filter(
     (name) => satelliteConfig(name, options).origins.length === 0
   );
@@ -305,6 +318,12 @@ export function satelliteConfig(app, options = {}) {
 export function admittedSource(env) {
   assert.equal(env.GITHUB_EVENT_NAME, 'workflow_dispatch');
   const independent = env.INDEPENDENT_RELEASE === 'true';
+  if (env.APP === 'playground') {
+    assert.ok(
+      independent && env.GITHUB_REF === 'refs/heads/main',
+      'Playground requires a main release dispatch'
+    );
+  }
   const tag = independent ? parseReleaseTagRef(env.GITHUB_REF) : null;
   if (independent) {
     assert.ok(
