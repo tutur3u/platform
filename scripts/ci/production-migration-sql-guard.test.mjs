@@ -8,6 +8,7 @@ import {
   TRUSTED_ROUTINES,
 } from './production-migration-sql-exceptions.mjs';
 import {
+  appliedMigration,
   classifyPending,
   decodeMigration,
   findDestructive,
@@ -543,6 +544,16 @@ test('a notice is printed and does not refuse', () => {
   assert.ok(log.includes('::notice::a.sql:1: n'));
   assert.ok(summary.includes('- Note: a.sql:1: n'));
   assert.ok(log.includes(LIMITS[0]));
+});
+
+test('applied migrations are read whatever their name', () => {
+  for (const name of [
+    '20230428053924_add_supa_audit_v0.3.1.sql',
+    '20230923142854_recreate-user-handle-field.sql',
+  ])
+    assert.ok(appliedMigration(`${dir}/${name}`), name);
+  assert.ok(!appliedMigration(`${dir}/README.md`));
+  assert.ok(!appliedMigration(''));
 });
 
 test('batched blobs are split by their byte sizes', () => {

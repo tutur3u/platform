@@ -89,6 +89,12 @@ for (const [name, applied, sql, label] of [
     'f',
   ],
   [
+    'a field selection in a BEGIN ATOMIC body the file calls',
+    [define('public.f', WIPE, 'u public.users')],
+    'CREATE FUNCTION public.g() RETURNS void LANGUAGE sql BEGIN ATOMIC SELECT u.f FROM public.users u; END; SELECT public.g();',
+    'f',
+  ],
+  [
     'a policy',
     [define('public.f')],
     'CREATE POLICY p ON public.t USING (public.f());',
@@ -200,6 +206,20 @@ test('a routine only a filled-in CREATE makes refuses, also in a provided schema
     at([unread('auth.wipe')])
   );
 });
+
+const FILL = fill('CREATE FUNCTION auth.%I() RETURNS void', "'wipe'");
+for (const [name, applied, sql] of [
+  [
+    'a provided routine, in a file that only rebuilds others',
+    `${patch("'public.g()'::regprocedure")} SELECT 'email';`,
+    'SELECT auth.email();',
+  ],
+  ['a column', `${FILL} SELECT 'id';`, 'SELECT u.id FROM public.users u;'],
+  ['a built-in routine', `${FILL} SELECT 'now';`, 'SELECT pg_catalog.now();'],
+])
+  test(`a string in applied SQL does not refuse the name of ${name}`, () => {
+    assert.deepEqual(classify([applied], sql).refusals, []);
+  });
 
 test('applied SQL that rebuilds routines does not make built-in names known', () => {
   const sql = patch("'now()'::regprocedure");

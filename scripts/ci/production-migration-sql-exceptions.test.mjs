@@ -74,6 +74,17 @@ for (const [name, change, text = DROP] of [
     assert.deepEqual(notices, []);
   });
 
+test('the entry printed for a file holds the refusals it already admits', () => {
+  const sql = ['DROP TABLE public.a; TRUNCATE public.b;'];
+  const entry = entryFor(sql);
+  assert.equal(entry.refusals.length, 2);
+  const partly = { ...entry, refusals: entry.refusals.slice(1) };
+  assert.deepEqual(
+    classify(sql, [partly]).reviewable.map(({ refusals }) => refusals),
+    [entry.refusals]
+  );
+});
+
 test('an exception does not admit a file the guard cannot read', () => {
   const text = 'DROP TABL public.b;';
   const { refusals, reviewable } = classify(
@@ -231,4 +242,12 @@ test('a trigger routine that a trigger in place may run is a notice', () => {
     `${at(0)}:1: defines a trigger routine, which a trigger in place may run: runs f, which pending 20270101000000_f.sql defines with: a DELETE`,
   ]);
   assert.deepEqual(classify([make]).notices, []);
+  // A pending trigger that runs it has a notice of its own.
+  const trigger =
+    'CREATE TRIGGER t AFTER INSERT ON public.log EXECUTE FUNCTION public.f();';
+  const made = classify([
+    `${make} ${trigger} UPDATE public.users SET x = 1 WHERE id > 0;`,
+  ]).notices;
+  assert.equal(made.length, 1);
+  assert.match(made[0], /makes a trigger on public\.log/u);
 });

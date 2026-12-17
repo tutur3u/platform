@@ -220,6 +220,9 @@ export function parseBatch(bytes, paths) {
   });
 }
 
+// Applied migrations are read whatever their name: some predate the pattern.
+export const appliedMigration = (path) => path.endsWith('.sql');
+
 function main() {
   const { BASE_SHA: base, TARGET_SHA: target } = process.env;
   if (!SHA.test(base ?? '') || !SHA.test(target ?? ''))
@@ -255,7 +258,7 @@ function main() {
       MIGRATIONS_DIR,
     ])
       .split('\0')
-      .filter((path) => path.endsWith('.sql'))
+      .filter(appliedMigration)
       .sort();
     const wanted = paths.map((path) => `${base}:${path}\n`).join('');
     return parseBatch(gitBytes(['cat-file', '--batch'], wanted), paths);
