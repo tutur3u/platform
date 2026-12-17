@@ -237,7 +237,7 @@ describe('server-side main reachability and release-tag verification', () => {
             fetcher,
             now: () => now,
           })
-        ).toEqual({ ok: false, reason: 'GITHUB_API_REDIRECT' });
+        ).toMatchObject({ ok: false, reason: 'GITHUB_API_REDIRECT' });
       }
       expect(calls).toBe(2);
     }

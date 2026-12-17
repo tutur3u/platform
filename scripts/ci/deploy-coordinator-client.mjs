@@ -21,6 +21,12 @@ import {
   buildCasProof,
   createQualifiedAncestry,
 } from './deploy-coordinator-cas.mjs';
+import {
+  ancestryHeaders,
+  createAncestryRetry,
+  isAncestryUnconfirmed,
+  oneLine,
+} from './deploy-coordinator-ancestry.mjs';
 import { coordinatorRequest } from './deploy-coordinator-request.mjs';
 import {
   checkRequestBody,
@@ -155,6 +161,7 @@ export function createClient({
       {
         ...init,
         headers: {
+          ...init.headers,
           Authorization: `Bearer ${token}`,
           ...(init.body && { 'Content-Type': 'application/json' }),
         },
@@ -182,15 +189,16 @@ export function createClient({
     );
   }
 
-  const post = (path, body) =>
-    ciRequest(path, { method: 'POST', body: JSON.stringify(body) });
+  const post = (path, body, headers) =>
+    ciRequest(path, { method: 'POST', body: JSON.stringify(body), headers });
   const casProof = () =>
     buildCasProof({
       env,
       config,
       readReady: () => ciRequest('/ready', { method: 'GET' }),
     });
-  return { config, post, proof, casProof, log };
+  const ancestry = (cas) => ancestryHeaders({ env, config, cas });
+  return { config, post, proof, casProof, ancestry, log };
 }
 
 const describe = (response) =>
@@ -239,7 +247,13 @@ export async function begin(
     body.sha = config.sha;
     body.lane = config.lane;
   }
-  const created = await post('/deployments', body);
+  const deadline = now() + config.maxWaitMs;
+  const headers = client.ancestry?.(cas);
+  const confirmed = createAncestryRetry({ now, sleep, log });
+  const created = await confirmed(
+    () => post('/deployments', body, headers),
+    deadline
+  );
   if (!created.ok || typeof created.body?.deployment?.id !== 'string')
     return proceed(`registration failed (${describe(created)})`);
   const deployment = created.body.deployment;
@@ -268,7 +282,6 @@ export async function begin(
     return proceed(reason, id);
   };
 
-  const deadline = now() + config.maxWaitMs;
   let backoffSeconds = LIMITS.minPollSeconds;
   let sawBusy = false;
   const block = async (reason) => {
@@ -288,11 +301,15 @@ export async function begin(
         return uncoordinated(error.message);
       }
     }
-    const claimed = await post(`/deployments/${id}/claim`, {
+    const claim = {
       workerId: config.workerId,
       ...(proof && { proof }),
       ...cas,
-    });
+    };
+    const claimed = await confirmed(
+      () => post(`/deployments/${id}/claim`, claim, headers),
+      deadline
+    );
     if (!claimed.ok || !isClaimDecision(claimed.body?.decision)) {
       if (
         enforce &&
@@ -302,7 +319,9 @@ export async function begin(
         return block(
           claimed.body?.error === 'STALE_GRANT'
             ? 'STALE_LIVE_SHA'
-            : 'NOT_DESCENDANT'
+            : isAncestryUnconfirmed(claimed)
+              ? 'ANCESTRY_UNCONFIRMED'
+              : 'NOT_DESCENDANT'
         );
       }
       if (sawBusy) return block('QUEUE_CLAIM_UNAVAILABLE');
@@ -669,11 +688,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     ) {
       if (phase === 'begin' && process.env.GITHUB_OUTPUT)
         appendFileSync(process.env.GITHUB_OUTPUT, 'publish=false\n');
-      console.error(error.message);
+      console.error(oneLine(error.message));
       process.exitCode = 1;
       return;
     }
-    console.log(`Deploy coordinator client error: ${error?.message ?? error}`);
+    console.log(oneLine(`Deploy coordinator client error: ${error?.message}`));
     if (process.argv[2] === 'begin' && process.env.GITHUB_OUTPUT)
       appendFileSync(process.env.GITHUB_OUTPUT, 'publish=true\n');
   });

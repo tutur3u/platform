@@ -7,6 +7,7 @@ import {
   enforceCasAncestry,
   enforceMainReachability,
   enforceReleaseTagClaim,
+  withAncestryToken,
 } from './release-admission-guards';
 import { utcDay } from './core';
 import type { CallContext, Operation } from './environment-service';
@@ -72,6 +73,7 @@ export type RouterEnv = {
   verifyMainReachability?: (args: {
     claims: GithubClaims;
   }) => Promise<MainReachabilityResult>;
+  ancestryToken?: string;
   verifyCasAncestry?: (args: {
     baseSha: string;
     headSha: string;
@@ -176,7 +178,11 @@ export async function handle(request: Request, env: RouterEnv) {
       });
     if (rest[0] !== 'deployments') return NOT_FOUND();
     if (rest.length === 1 && method === 'POST')
-      return await createDeployment(request, env, target);
+      return await createDeployment(
+        request,
+        withAncestryToken(request, env, target),
+        target
+      );
     const id = rest[1];
     if (!id || !/^[0-9a-f-]{36}$/.test(id)) return NOT_FOUND();
     if (rest.length === 2 && method === 'GET')
@@ -501,7 +507,12 @@ async function ciAction(
   } else if (action === 'claim') {
     const cas =
       target.environment === 'production' ? v.casProof(body) : undefined;
-    const casDenied = await enforceCasAncestry(env, target, claims.sha, cas);
+    const casDenied = await enforceCasAncestry(
+      withAncestryToken(request, env, target),
+      target,
+      claims.sha,
+      cas
+    );
     if (casDenied) return casDenied;
     operation = {
       op: 'claim',

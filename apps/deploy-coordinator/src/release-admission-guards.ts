@@ -3,7 +3,7 @@ import {
   verifyCommitDescendsFrom,
   verifyProductionMainReachability,
 } from './github-reachability';
-import { error } from './http-shared';
+import { error, json } from './http-shared';
 import {
   findMainFollowTarget,
   MAIN_FOLLOW_TARGETS,
@@ -15,6 +15,34 @@ import type {
 import type { GithubClaims } from './oidc';
 import type { EnvironmentName, ProjectEntry } from './projects';
 import type { CasProof, Result } from './types';
+import { InvalidInput } from './validate';
+
+// The release job's own short-lived token, sent only so GitHub answers the
+// ancestry question at an authenticated rate limit. The header name carries
+// "token" so Cloudflare's request logs redact its value.
+export const ANCESTRY_TOKEN_HEADER = 'x-github-read-token';
+const ANCESTRY_TOKEN = /^[A-Za-z0-9._-]{20,4096}$/u;
+// Their release jobs hold a token with deployments: write, which must not
+// leave the job for a read.
+const ANONYMOUS_ANCESTRY_PROJECTS = new Set(['tasks', 'mastermind']);
+
+export function withAncestryToken<E extends AdmissionEnv>(
+  request: Request,
+  env: E,
+  target: AdmissionTarget
+): E {
+  const token = request.headers.get(ANCESTRY_TOKEN_HEADER);
+  if (
+    token === null ||
+    target.environment !== 'production' ||
+    target.project.externalRepository ||
+    ANONYMOUS_ANCESTRY_PROJECTS.has(target.project.id)
+  )
+    return env;
+  if (!ANCESTRY_TOKEN.test(token))
+    throw new InvalidInput(`Invalid ${ANCESTRY_TOKEN_HEADER}`);
+  return { ...env, ancestryToken: token };
+}
 
 export type AdmissionTarget = {
   project: ProjectEntry;
@@ -24,6 +52,8 @@ export type AdmissionTarget = {
 export type AdmissionEnv = {
   mainFollowEnabled?: boolean;
   now: () => number;
+  // Request-scoped. Used for the one GitHub compare call and nothing else.
+  ancestryToken?: string;
   mainFollowCall?: (operation: MainFollowOperation) => Promise<Result<unknown>>;
   verifyMainReachability?: (args: {
     claims: GithubClaims;
@@ -151,10 +181,36 @@ export async function enforceCasAncestry(
   const verifier =
     env.verifyCasAncestry ??
     (({ baseSha, headSha }) =>
-      verifyCommitDescendsFrom({ baseSha, headSha, now: env.now }));
+      verifyCommitDescendsFrom({
+        baseSha,
+        headSha,
+        now: env.now,
+        token: env.ancestryToken,
+      }));
   const checked = await verifier({
     baseSha: cas.observedCurrentSha,
     headSha: candidateSha,
   });
-  return checked.ok ? null : error(403, 'NOT_DESCENDANT', checked.reason);
+  if (checked.ok) return null;
+  if (!checked.github) return error(403, 'NOT_DESCENDANT', checked.reason);
+  // GitHub gave no usable answer, so ancestry is unknown. The release is still
+  // refused. The code and status match a non-descendant so a client that does
+  // not know `ancestry` closes its queued record exactly as it does for one.
+  const { github, reason, retryAfterSeconds } = checked;
+  console.warn('Release ancestry unconfirmed', {
+    project: target.project.id,
+    reason,
+    retryAfterSeconds,
+    ...github,
+  });
+  return json(
+    {
+      error: 'NOT_DESCENDANT',
+      message: reason,
+      ancestry: 'unconfirmed',
+      github,
+      ...(retryAfterSeconds !== undefined && { retryAfterSeconds }),
+    },
+    403
+  );
 }

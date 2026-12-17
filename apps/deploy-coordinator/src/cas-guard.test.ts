@@ -442,6 +442,6 @@ describe('HTTP /ready + server-side CAS ancestry verification', () => {
       headSha: S3,
       fetcher: async () => new Response('', { status: 500 }),
     });
-    expect(apiErr).toEqual({ ok: false, reason: 'GITHUB_API_500' });
+    expect(apiErr).toMatchObject({ ok: false, reason: 'GITHUB_API_500' });
   });
 });

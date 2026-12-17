@@ -476,6 +476,45 @@ A skip writes a warning and a
 step-summary line, and the Supabase job fails instead, so a USER-OK migration
 dispatch that applied nothing never looks green.
 
+### Ancestry check
+
+A production dispatch that fills in `observed_current_sha` sends a
+compare-and-set with its registration and its claim. Before either is
+recorded, the coordinator asks GitHub whether the release commit descends from
+that SHA. A blank field sends no compare-and-set and skips this check.
+
+| GitHub's answer | Coordinator's reply | Effect |
+| --------------- | ------------------- | ------ |
+| The commit descends from the live SHA | Registration or claim continues | Cached for five minutes per isolate |
+| It does not | `403 NOT_DESCENDANT` | Refused, never retried |
+| No usable answer (limit, outage, refused token) | `403 NOT_DESCENDANT` marked `ancestry: "unconfirmed"`, with GitHub's status and rate-limit numbers, plus `retryAfterSeconds` when waiting can help | Refused unless a later try confirms it |
+
+The client waits for the time GitHub names. Registration and claims share one
+budget: the third unconfirmed answer refuses, and unconfirmed answers may take
+15 minutes in total, requests included, inside the lane wait limit. If GitHub
+resets later than that, the job refuses at once and prints the reset time.
+These refusals stop a publish in `enforce`. `observe` records the answer and
+publishes, as it does for every other coordinator refusal.
+A refused registration leaves no deployment record and runs before any upload,
+so rerunning the failed job cannot publish twice.
+
+GitHub allows few anonymous requests per address, and Workers share addresses.
+The client therefore sends the job's own `GITHUB_TOKEN` in the
+`X-GitHub-Read-Token` header:
+
+- only to `https://deploy.tuturuuu.com`, and only when this check runs;
+- the coordinator uses it for that one compare request to `api.github.com`,
+  refuses redirects, and never stores, logs or returns it. Cloudflare's request
+  logs redact headers whose name contains `token`;
+- Tasks and Mastermind send none, because their publish jobs hold
+  `deployments: write`. The coordinator ignores the header for them and asks
+  anonymously. A contract test refuses any other job that requests the check
+  with a write scope besides `id-token`.
+
+The client comes from the release commit. A commit without this client sends no
+token, and either side still refuses when the other is older. Roll back the
+coordinator by restoring its prior Worker version; no stored data changes shape.
+
 ### Production publish coverage
 
 | Path | Reports | Notes |

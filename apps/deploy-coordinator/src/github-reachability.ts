@@ -13,9 +13,26 @@ export function resetReachabilityCacheForTests(): void {
   verifiedCache.clear();
 }
 
+// What GitHub answered when it could not be asked. Never holds a credential.
+export type GithubFailure = {
+  status: number | null;
+  authenticated: boolean;
+  limit: number | null;
+  remaining: number | null;
+  resetAt: string | null;
+  retryAfter: number | null;
+};
+
+// `github` is present only when GitHub gave no usable answer, so the question
+// stays open. A refusal without it is GitHub's own answer.
 export type MainReachabilityResult =
   | { ok: true }
-  | { ok: false; reason: string };
+  | {
+      ok: false;
+      reason: string;
+      github?: GithubFailure;
+      retryAfterSeconds?: number;
+    };
 
 export type VerifyMainReachabilityOptions = {
   claims: GithubClaims;
@@ -24,13 +41,75 @@ export type VerifyMainReachabilityOptions = {
   now?: () => number;
 };
 
+const MAX_RETRY_AFTER_SECONDS = 3_600;
+const UNSPECIFIED_LIMIT_SECONDS = 60;
+const TRANSIENT_SECONDS = 5;
+
+function headerCount(response: Response, name: string): number | null {
+  const value = response.headers.get(name);
+  return value !== null && /^\d{1,12}$/u.test(value) ? Number(value) : null;
+}
+
+// A limited caller must wait out both retry-after and the reset of an exhausted
+// limit, or one minute when GitHub names neither. A refused credential, a
+// missing commit and a redirect do not improve with time.
+function describeFailure(
+  response: Response | null,
+  reason: string,
+  token: string | undefined,
+  nowMs: number
+): Exclude<MainReachabilityResult, { ok: true }> {
+  const reset = response ? headerCount(response, 'x-ratelimit-reset') : null;
+  const github: GithubFailure = {
+    status: response?.status ?? null,
+    authenticated: token !== undefined,
+    limit: response ? headerCount(response, 'x-ratelimit-limit') : null,
+    remaining: response ? headerCount(response, 'x-ratelimit-remaining') : null,
+    resetAt:
+      reset !== null && reset < 8_640_000_000_000
+        ? new Date(reset * 1000).toISOString()
+        : null,
+    retryAfter: response ? headerCount(response, 'retry-after') : null,
+  };
+  let seconds: number | null = null;
+  if (github.status === 403 || github.status === 429) {
+    const untilReset =
+      github.remaining === 0 && reset !== null
+        ? reset - Math.floor(nowMs / 1000) + 1
+        : null;
+    seconds =
+      github.retryAfter === null && untilReset === null
+        ? UNSPECIFIED_LIMIT_SECONDS
+        : Math.max(github.retryAfter ?? 0, untilReset ?? 0);
+  } else if (
+    reason === 'GITHUB_API_ERROR' ||
+    (github.status !== null && github.status >= 500)
+  )
+    seconds = github.retryAfter ?? TRANSIENT_SECONDS;
+  return {
+    ok: false,
+    reason,
+    github,
+    ...(seconds !== null && {
+      retryAfterSeconds: Math.min(
+        MAX_RETRY_AFTER_SECONDS,
+        Math.max(1, seconds)
+      ),
+    }),
+  };
+}
+
 async function githubJson(
   path: string,
   fetcher: typeof fetch,
-  token?: string
+  token?: string,
+  now: () => number = Date.now
 ): Promise<
-  { ok: true; data: Record<string, unknown> } | { ok: false; reason: string }
+  | { ok: true; data: Record<string, unknown> }
+  | Exclude<MainReachabilityResult, { ok: true }>
 > {
+  const failed = (response: Response | null, reason: string) =>
+    describeFailure(response, reason, token, now());
   try {
     const headers: Record<string, string> = {
       Accept: 'application/vnd.github+json',
@@ -42,16 +121,15 @@ async function githubJson(
       `https://api.github.com/repos/${REPOSITORY}/${path}`,
       { headers, signal: AbortSignal.timeout(8_000) }
     );
-    if (!response) return { ok: false, reason: 'GITHUB_API_REDIRECT' };
-    if (!response.ok)
-      return { ok: false, reason: `GITHUB_API_${response.status}` };
+    if (!response) return failed(null, 'GITHUB_API_REDIRECT');
+    if (!response.ok) return failed(response, `GITHUB_API_${response.status}`);
     const data = await response.json();
     if (!data || typeof data !== 'object' || Array.isArray(data)) {
-      return { ok: false, reason: 'GITHUB_API_MALFORMED' };
+      return failed(response, 'GITHUB_API_MALFORMED');
     }
     return { ok: true, data: data as Record<string, unknown> };
   } catch {
-    return { ok: false, reason: 'GITHUB_API_ERROR' };
+    return failed(null, 'GITHUB_API_ERROR');
   }
 }
 
@@ -208,7 +286,8 @@ export async function verifyCommitDescendsFrom({
   const compare = await githubJson(
     `compare/${baseSha}...${headSha}?per_page=1&page=2`,
     fetcher,
-    token
+    token,
+    now
   );
   if (!compare.ok) return compare;
   if (
