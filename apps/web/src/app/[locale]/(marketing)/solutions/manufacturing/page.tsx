@@ -93,11 +93,6 @@ export default function ManufacturingPage() {
         'Yes, our system supports integration with most modern manufacturing equipment and legacy systems.',
     },
     {
-      question: 'What kind of support do you provide?',
-      answer:
-        'We offer technical support, on-site training, and dedicated implementation specialists.',
-    },
-    {
       question: 'Can it scale with our business?',
       answer:
         'Yes, our platform is designed to scale seamlessly as your manufacturing operations grow.',

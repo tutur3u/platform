@@ -99,11 +99,6 @@ export default function RestaurantsPage() {
         'Yes, our system is designed to handle multiple locations with centralized management and reporting capabilities.',
     },
     {
-      question: 'What kind of support do you provide?',
-      answer:
-        'Technical support, regular system updates, and dedicated account management for enterprise clients.',
-    },
-    {
       question: 'Can I integrate with my existing systems?',
       answer:
         'Yes, we offer integration with popular accounting, delivery, and payment processing systems.',

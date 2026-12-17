@@ -93,11 +93,6 @@ export default function HospitalityPage() {
         'Yes, we offer integration with major PMS systems, booking engines, and channel managers.',
     },
     {
-      question: 'What kind of support do you provide?',
-      answer:
-        'We provide technical support, comprehensive training, and dedicated account management.',
-    },
-    {
       question: 'Is it suitable for different property types?',
       answer:
         'Yes, our platform is customizable for hotels, resorts, boutique properties, and vacation rentals.',

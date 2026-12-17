@@ -88,11 +88,6 @@ export default function ConstructionPage() {
         'Yes, our platform is designed to manage multiple projects simultaneously with comprehensive tracking and reporting.',
     },
     {
-      question: 'What kind of support do you provide?',
-      answer:
-        'We offer technical support, on-site training, and dedicated project implementation specialists.',
-    },
-    {
       question: 'Is it suitable for different types of construction?',
       answer:
         'Yes, our platform is customizable for residential, commercial, industrial, and infrastructure projects.',

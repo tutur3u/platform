@@ -94,11 +94,6 @@ export default function EducationPage() {
         'Yes, our platform integrates with most Student Information Systems (SIS) and other educational tools.',
     },
     {
-      question: 'What kind of support do you provide?',
-      answer:
-        'We offer comprehensive support including technical assistance, training sessions, and dedicated account managers.',
-    },
-    {
       question: 'Is it suitable for different education levels?',
       answer:
         'Yes, our platform is customizable for K-12, higher education, and professional training programs.',
