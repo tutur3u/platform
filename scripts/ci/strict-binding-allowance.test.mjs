@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { isDeepStrictEqual } from 'node:util';
 import {
   allowedNewBinding,
   STRICT_NEW_BINDINGS,
@@ -99,6 +100,13 @@ test('the allowance lists exactly the reviewed bindings', () => {
     },
     'tuturuuu-inventory': {
       TUTURUUU_SERVICE_NAME: { type: 'plain_text', text: 'tuturuuu-inventory' },
+    },
+    'tuturuuu-pay': {
+      ABUSE_GUARD: {
+        type: 'service',
+        service: 'tuturuuu-abuse-guard',
+        entrypoint: 'AbuseGuardEntrypoint',
+      },
     },
     'tuturuuu-workspace': {
       INTERNAL_WEB_API_ORIGIN: { type: 'plain_text', text: WEB },
@@ -301,6 +309,212 @@ test('Inventory admits only its production service name', () => {
       allowedNewBinding(worker, text('TUTURUUU_SERVICE_NAME', INVENTORY)),
       false
     );
+});
+
+test('a strict Pay publish adds its exact abuse guard and nothing else', () => {
+  const PAY = 'tuturuuu-pay';
+  const guard = (overrides = {}) => ({
+    name: 'ABUSE_GUARD',
+    type: 'service',
+    service: 'tuturuuu-abuse-guard',
+    entrypoint: 'AbuseGuardEntrypoint',
+    ...overrides,
+  });
+  for (const environment of ['production', null, undefined]) {
+    const binding = guard({ environment });
+    assert.equal(allowedNewBinding(PAY, binding), true, environment);
+    assert.deepEqual(strictCheck([binding], { worker: PAY }), []);
+  }
+  // The emitted configuration agrees with every upload here, so only the
+  // reviewed entry refuses it.
+  const refused = (binding, worker = PAY) => {
+    const label = `${worker} ${JSON.stringify(binding)}`;
+    assert.equal(allowedNewBinding(worker, binding), false, label);
+    assert.deepEqual(
+      strictCheck([binding], { worker }),
+      [`${binding.name}: absent from the serving version`],
+      label
+    );
+  };
+  for (const overrides of [
+    { name: 'GUARD' },
+    { name: 'ABUSE_GUARD_FAMILIES' },
+    { service: 'tuturuuu-web' },
+    { service: 'tuturuuu-abuse-guard-staging' },
+    { entrypoint: undefined },
+    { entrypoint: null },
+    { entrypoint: '' },
+    { entrypoint: 'Admin' },
+    { environment: '' },
+    { environment: 'staging' },
+    { environment: 'preview' },
+    { cross_account_grant: 'grant' },
+    // Only null and a missing field read as unset.
+    { cross_account_grant: '' },
+    { cross_account_grant: false },
+    { cross_account_grant: 0 },
+    { props: {} },
+  ])
+    refused(guard(overrides));
+  refused({ name: 'ABUSE_GUARD', type: 'plain_text', text: 'proxy' });
+  refused({ name: 'ABUSE_GUARD_FAMILIES', type: 'plain_text', text: 'proxy' });
+  for (const worker of [
+    'tuturuuu-pay-staging',
+    'tuturuuu-pay-vite-staging',
+    'tuturuuu-inventory',
+    'pay',
+  ])
+    refused(guard(), worker);
+  assert.deepEqual(
+    strictCheck(
+      [
+        guard(),
+        { name: 'ABUSE_GUARD_FAMILIES', type: 'plain_text', text: 'proxy' },
+      ],
+      { worker: PAY }
+    ),
+    ['ABUSE_GUARD_FAMILIES: absent from the serving version']
+  );
+});
+
+const PAY = 'tuturuuu-pay';
+const PAY_GUARD = {
+  name: 'ABUSE_GUARD',
+  type: 'service',
+  service: 'tuturuuu-abuse-guard',
+  entrypoint: 'AbuseGuardEntrypoint',
+};
+/** The Pay guard and every single-field change of it. */
+const payGuards = () => {
+  const { service, entrypoint } = PAY_GUARD;
+  const changes = [
+    ...['images', 'plain_text', ['service'], null, undefined].map((type) => ({
+      type,
+    })),
+    ...['tuturuuu-web', '', [service], null, undefined].map((value) => ({
+      service: value,
+    })),
+    ...['Admin', '', [entrypoint], null, undefined].map((value) => ({
+      entrypoint: value,
+    })),
+    ...['cross_account_grant', 'props', 'some_future_field'].flatMap((field) =>
+      ['grant', '', false, 0, {}, { limit: 1 }, null].map((value) => ({
+        [field]: value,
+      }))
+    ),
+  ];
+  return [PAY_GUARD, ...changes.map((change) => ({ ...PAY_GUARD, ...change }))];
+};
+// cf reads an unset field back as null or omits it.
+const stated = (binding) =>
+  Object.fromEntries(
+    Object.entries(binding).filter(([, value]) => value != null)
+  );
+
+test('only the exact Pay guard, as plain text values, is an allowed addition', () => {
+  for (const binding of payGuards())
+    assert.equal(
+      allowedNewBinding(PAY, binding),
+      isDeepStrictEqual(stated(binding), PAY_GUARD),
+      JSON.stringify(binding)
+    );
+  // Names every object inherits are not entries.
+  const inherited = ['toString', 'constructor', '__proto__'];
+  const none = ['', null, undefined, ...inherited];
+  for (const name of [['ABUSE_GUARD'], 'abuse_guard', ...none]) {
+    assert.equal(allowedNewBinding(PAY, { ...PAY_GUARD, name }), false);
+    assert.equal(allowedNewBinding(PAY, { name }), false);
+  }
+  for (const worker of [[PAY], 'Tuturuuu-pay', ...none]) {
+    assert.equal(allowedNewBinding(worker, PAY_GUARD), false);
+    for (const name of inherited)
+      assert.equal(allowedNewBinding(worker, { name }), false);
+    assert.deepEqual(strictCheck([PAY_GUARD], { worker }), [
+      'ABUSE_GUARD: absent from the serving version',
+    ]);
+  }
+  for (const environment of [
+    ...['production', null, undefined],
+    ...['', ' production', 'Production', 'staging', ['production'], [], {}],
+    ...[0, false, true],
+  ]) {
+    const added = { ...PAY_GUARD, environment };
+    const allowed = environment == null || environment === 'production';
+    const label = JSON.stringify(environment);
+    assert.equal(allowedNewBinding(PAY, added), allowed, label);
+    assert.deepEqual(
+      strictCheck([added], { worker: PAY }),
+      allowed ? [] : ['ABUSE_GUARD: absent from the serving version'],
+      label
+    );
+  }
+  for (const binding of [null, undefined, {}])
+    assert.equal(allowedNewBinding(PAY, binding), false);
+});
+
+test('a strict Pay upload is the emitted guard, and new or unchanged', () => {
+  const service = (worker, exportName) => ({
+    type: 'worker',
+    worker,
+    exportName,
+  });
+  const emissions = [
+    undefined,
+    service(PAY_GUARD.service, PAY_GUARD.entrypoint),
+    service('tuturuuu-web', PAY_GUARD.entrypoint),
+    service(undefined, PAY_GUARD.entrypoint),
+    service(null, PAY_GUARD.entrypoint),
+    service('', PAY_GUARD.entrypoint),
+    service(PAY_GUARD.service, 'Admin'),
+    service(PAY_GUARD.service, undefined),
+    service(PAY_GUARD.service, null),
+    service(PAY_GUARD.service, [PAY_GUARD.entrypoint]),
+    service([PAY_GUARD.service], PAY_GUARD.entrypoint),
+    service(PAY_GUARD.service, ''),
+    { type: 'images' },
+    { type: 'text', value: 'proxy' },
+    { type: 'unsupported' },
+    {},
+  ];
+  // What the build emitted, restated here independently of the publisher.
+  const emits = (emitted, uploaded) => {
+    if (!emitted || !uploaded) return !emitted && !uploaded;
+    const same = (a, b) => (a ?? null) === (b ?? null);
+    if (emitted.type === 'images') return uploaded.type === 'images';
+    if (emitted.type === 'text')
+      return uploaded.type === 'plain_text' && uploaded.text === emitted.value;
+    return (
+      emitted.type === 'worker' &&
+      uploaded.type === 'service' &&
+      same(uploaded.service, emitted.worker) &&
+      same(uploaded.entrypoint, emitted.exportName)
+    );
+  };
+  const read = (binding) => JSON.parse(JSON.stringify(binding));
+  const bindings = [undefined, ...payGuards()];
+  let accepted = 0;
+  for (const serving of bindings)
+    for (const uploaded of bindings)
+      for (const emitted of emissions) {
+        const problems = verifyVersion({
+          workerConfig: { env: emitted ? { ABUSE_GUARD: emitted } : {} },
+          receipt: { worker: PAY, migrationTag: null, varOverrides: [] },
+          uploaded: { bindings: uploaded ? [uploaded] : [] },
+          live: { bindings: serving ? [serving] : [] },
+          strict: true,
+        });
+        const continues = serving
+          ? uploaded && isDeepStrictEqual(read(serving), read(uploaded))
+          : !uploaded || isDeepStrictEqual(stated(uploaded), PAY_GUARD);
+        const expected = Boolean(continues) && emits(emitted, uploaded);
+        assert.equal(
+          problems.length === 0,
+          expected,
+          JSON.stringify({ serving, uploaded, emitted, problems })
+        );
+        accepted += Number(expected);
+      }
+  assert.ok(accepted > 1);
 });
 
 test('every allowance entry is frozen, so a runtime edit cannot widen it', () => {

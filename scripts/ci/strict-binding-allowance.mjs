@@ -81,6 +81,16 @@ export const STRICT_NEW_BINDINGS = Object.freeze({
       text: 'tuturuuu-inventory',
     }),
   }),
+  // The abuse guard the native build binds after the serving build; it stays
+  // inert while the build sets no ABUSE_GUARD_FAMILIES (apps/pay/
+  // void.config.ts).
+  'tuturuuu-pay': Object.freeze({
+    ABUSE_GUARD: Object.freeze({
+      type: 'service',
+      service: 'tuturuuu-abuse-guard',
+      entrypoint: 'AbuseGuardEntrypoint',
+    }),
+  }),
   // The canonical Web origin the workspace build binds as plain text, absent
   // from the hand-uploaded serving version (apps/workspace/cloudflare/
   // deployment-profile.mjs).
