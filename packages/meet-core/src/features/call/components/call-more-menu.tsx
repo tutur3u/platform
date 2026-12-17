@@ -116,7 +116,7 @@ export function CallMoreMenu({
    * shows that control itself. Absent, no dot.
    */
   attention?: string;
-  /** Room controls the bar holds from `lg` up: Attendance, Audio, Invite. */
+  /** Room controls the bar holds from `xl` up: Attendance, Audio, Invite. */
   room?: ReactNode;
   /** Root-bar controls repeated here below the width that shows them. */
   phone: {

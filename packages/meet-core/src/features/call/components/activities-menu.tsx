@@ -31,6 +31,7 @@ import {
   type ActivityPresencePerson,
 } from '../stage-layout/activity-presence';
 import { useActivitiesRequest } from '../stage-layout/activities-request';
+import { focusAfterClose } from './more-focus';
 import { findMeetTool, type MeetToolDefinition } from '../tools/registry';
 import { ActivitiesDialog } from './activities-dialog';
 import { mergeActivityTiles } from './activities-merge';
@@ -125,11 +126,13 @@ export function ActivitiesMenu({
   const afterClose = useRef<(() => void) | undefined>(undefined);
   const onCloseAutoFocus = (event: Event) => {
     const next = afterClose.current;
-    if (!next) return;
     afterClose.current = undefined;
+    // Below `lg` the trigger is hidden and the dialog opens from More.
+    const target = focusAfterClose(trigger.current);
+    if (!next && target === trigger.current) return;
     event.preventDefault();
-    trigger.current?.focus();
-    next();
+    target?.focus();
+    next?.();
   };
   // The stage can ask for the dialog (its phone switcher lists "Open another
   // activity"); a new request opens it.
@@ -309,8 +312,9 @@ export function ActivitiesMenu({
               aria-label={label}
               className={cn(
                 controlPillClass,
-                // A round control; the call bar's caption names it.
-                'w-11 px-0',
+                // A round control; the call bar's caption names it. It grows
+                // to hold the avatars of people in an activity.
+                dockPresence.length > 0 ? 'min-w-11 gap-1.5 px-2' : 'w-11 px-0',
                 openCount > 0 && 'border-success/50 bg-success/10'
               )}
               type="button"

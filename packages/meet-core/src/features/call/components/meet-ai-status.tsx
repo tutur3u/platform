@@ -80,7 +80,7 @@ export function MeetAiStatus({
       </MeetingActionHint>
       <PopoverContent
         align="start"
-        className="w-[min(22rem,calc(100vw-1.5rem))] space-y-3 text-sm"
+        className="w-[min(22rem,calc(100vw-1.5rem))] space-y-3"
         collisionPadding={12}
         side="top"
       >

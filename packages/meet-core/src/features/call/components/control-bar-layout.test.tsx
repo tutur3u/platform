@@ -77,8 +77,11 @@ it('marks a muted mic and a camera that is off by shape and pressed state, not c
   const camera = screen.getByRole('button', { name: call.camera_on });
   for (const control of [mic, camera]) {
     expect(control.getAttribute('aria-pressed')).toBe('true');
-    expect(control.className).toContain('bg-destructive/15');
-    expect(control.className).toContain('border-destructive/40');
+    // Filled, and the slashed icon in destructive.
+    expect(control.className).toContain('bg-foreground/15');
+    expect(control.querySelector('svg')?.getAttribute('class')).toContain(
+      'text-destructive'
+    );
   }
   // The slashed icons replace the plain ones.
   expect(mic.querySelector('svg')?.getAttribute('class')).toMatch(/mic-off/);
@@ -93,7 +96,10 @@ it('leaves a live mic and camera plain and unpressed', () => {
   for (const name of [call.mute, call.camera_off]) {
     const control = screen.getByRole('button', { name });
     expect(control.getAttribute('aria-pressed')).toBe('false');
-    expect(control.className).not.toContain('bg-destructive/15');
+    expect(control.className).not.toContain('bg-foreground/15');
+    expect(control.querySelector('svg')?.getAttribute('class')).not.toContain(
+      'text-destructive'
+    );
   }
 });
 

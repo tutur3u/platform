@@ -53,7 +53,7 @@ export function CallTopBarConnection({
         type="button"
       >
         <RefreshCw aria-hidden="true" className={topBarIconClass} />
-        <span className="max-[379px]:sr-only">{t('connection_refresh')}</span>
+        <span className="max-2xl:sr-only">{t('connection_refresh')}</span>
       </button>
     </MeetingActionHint>
   );

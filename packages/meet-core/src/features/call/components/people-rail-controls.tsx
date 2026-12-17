@@ -155,7 +155,7 @@ export function PeopleRailRestoreButton({
         onClick={onShow}
       >
         <UsersRound aria-hidden="true" className={topBarIconClass} />
-        {label}
+        <span className="max-2xl:sr-only">{label}</span>
       </button>
     </MeetingActionHint>
   );

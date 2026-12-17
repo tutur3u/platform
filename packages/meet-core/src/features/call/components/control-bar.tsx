@@ -131,13 +131,13 @@ export function ControlBar({
   roomMenu,
   peopleRail,
 }: {
-  /** Controls beside the camera, such as Audio below `lg`. */
+  /** Controls beside the camera, such as Audio below `xl`. */
   deviceControls?: ReactNode;
   /** The leading status cluster; without it the bar shows `leading`. */
   status?: ReactNode;
-  /** Room controls for the bar: the Mira control, and more from `lg` up. */
+  /** Room controls for the bar: the Mira control, and more from `xl` up. */
   roomControls?: ReactNode;
-  /** The room controls More holds below `lg`. */
+  /** The room controls More holds below `xl`. */
   roomMenu?: ReactNode;
   /** The slot the collapsed people rail's restore pill moves into. */
   peopleRail?: ReactNode;
@@ -207,6 +207,7 @@ export function ControlBar({
   // bar and the phone header, so a rotation or resize keeps their state.
   const statusNode = useMovableNode();
   const roomNode = useMovableNode();
+  const hubNode = useMovableNode();
   const peopleOpen = activePanel === 'participants';
   const peopleButton = useRef<HTMLButtonElement>(null);
   usePanelFocusReturn(peopleOpen, true, peopleButton, peopleButton);
@@ -368,6 +369,7 @@ export function ControlBar({
           statusNode
         )}
       {roomControls && roomNode && createPortal(roomControls, roomNode)}
+      {hub && hubNode && createPortal(hub, hubNode)}
     </>
   );
 
@@ -385,31 +387,37 @@ export function ControlBar({
             </>
           }
         />
-        <div
-          role="group"
-          aria-label={t('control_bar')}
-          className="flex flex-nowrap items-center justify-between gap-2 border-t bg-background/95 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] ps-[max(0.75rem,env(safe-area-inset-left))] pe-[max(0.75rem,env(safe-area-inset-right))] backdrop-blur"
-          data-slot="call-control-bar"
-          data-layout="phone"
-        >
-          {!presenceOnly && mic}
-          {!presenceOnly && camera}
-          {deviceControls ?? hand}
-          <CallMoreMenu
-            phoneLayout
-            phone={{
-              shareScreen: presenceOnly ? undefined : shareScreen,
-              chat,
-              hand: deviceControls ? hand : undefined,
-              activities: activitiesMenuTile,
-              reactions: reactionsMenu ?? reactions,
-            }}
-            {...moreProps}
-          />
-          {/* Leave stands apart from More, so nobody leaves by accident. */}
-          <div className="ms-3">{leave}</div>
-          {/* Activities opens from More; its menu stays mounted for that. */}
-          {hub && <div className="hidden">{hub}</div>}
+        <div className="border-t bg-background/95 safe-x safe-bottom backdrop-blur">
+          <div
+            role="group"
+            aria-label={t('control_bar')}
+            className="flex flex-nowrap items-center justify-between gap-2 px-3 py-2"
+            data-slot="call-control-bar"
+            data-layout="phone"
+          >
+            {!presenceOnly && mic}
+            {!presenceOnly && camera}
+            {deviceControls ?? hand}
+            <CallMoreMenu
+              phoneLayout
+              phone={{
+                shareScreen: presenceOnly ? undefined : shareScreen,
+                chat,
+                hand: deviceControls ? hand : undefined,
+                activities: activitiesMenuTile,
+                reactions: reactionsMenu ?? reactions,
+              }}
+              {...moreProps}
+            />
+            {/* Leave stands apart from More, so nobody leaves by accident. */}
+            <div className="ms-3">{leave}</div>
+            {/* Activities opens from More; its menu stays mounted for that. */}
+            {hub && (
+              <div className="hidden">
+                <MovableMount node={hubNode} />
+              </div>
+            )}
+          </div>
         </div>
       </>
     );
@@ -417,81 +425,86 @@ export function ControlBar({
   return (
     <>
       {owners}
-      <div
-        role="group"
-        aria-label={t('control_bar')}
-        className="flex flex-nowrap items-center gap-1.5 border-t bg-background/95 px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] ps-[max(0.5rem,env(safe-area-inset-left))] pe-[max(0.5rem,env(safe-area-inset-right))] backdrop-blur sm:gap-2 sm:px-4"
-        data-slot="call-control-bar"
-      >
-        {status ? (
-          <MovableMount node={statusNode} />
-        ) : (
-          <div className="hidden min-w-0 flex-1 items-center gap-3 text-muted-foreground text-sm lg:flex">
-            {leading}
-          </div>
-        )}
-        <div className="flex shrink-0 items-start gap-1 sm:gap-1.5">
-          {!presenceOnly && (
-            <>
-              <CallBarItem label={t('bar.mic')}>{mic}</CallBarItem>
-              <CallBarItem label={t('bar.camera')}>{camera}</CallBarItem>
-              {deviceControls}
-              <CallBarItem className="max-sm:hidden" label={t('bar.share')}>
-                {shareScreen}
+      <div className="border-t bg-background/95 safe-x safe-bottom backdrop-blur">
+        <div
+          role="group"
+          aria-label={t('control_bar')}
+          className="flex flex-nowrap items-center gap-1.5 px-2 py-2 sm:gap-2 sm:px-4"
+          data-slot="call-control-bar"
+        >
+          {status ? (
+            <MovableMount node={statusNode} />
+          ) : (
+            <div className="hidden min-w-0 flex-1 items-center gap-3 text-muted-foreground text-sm lg:flex">
+              {leading}
+            </div>
+          )}
+          <div className="flex shrink-0 items-start gap-1 sm:gap-1.5">
+            {!presenceOnly && (
+              <>
+                <CallBarItem label={t('bar.mic')}>{mic}</CallBarItem>
+                <CallBarItem label={t('bar.camera')}>{camera}</CallBarItem>
+                {deviceControls}
+                <CallBarItem className="max-sm:hidden" label={t('bar.share')}>
+                  {shareScreen}
+                </CallBarItem>
+              </>
+            )}
+            <CallBarDivider />
+            {reactions && (
+              <CallBarItem
+                className={presenceOnly ? undefined : 'max-lg:hidden'}
+                label={t('bar.react')}
+              >
+                {reactions}
               </CallBarItem>
-            </>
-          )}
-          <CallBarDivider />
-          {reactions && (
-            <CallBarItem
-              className={presenceOnly ? undefined : 'max-lg:hidden'}
-              label={t('bar.react')}
-            >
-              {reactions}
+            )}
+            <CallBarItem className="max-lg:hidden" label={t('bar.raise')}>
+              {hand}
             </CallBarItem>
-          )}
-          <CallBarItem className="max-lg:hidden" label={t('bar.raise')}>
-            {hand}
-          </CallBarItem>
-          {peopleRail}
-          <CallBarItem className="max-[429px]:hidden" label={t('bar.people')}>
-            {people}
-          </CallBarItem>
-          <CallBarItem className="max-sm:hidden" label={t('bar.chat')}>
-            {chat}
-          </CallBarItem>
-          <CallBarDivider />
-          {liveActivity && (
-            <CallBarItem className="max-lg:hidden" label={t('bar.live')}>
-              {liveActivity}
+            {peopleRail}
+            <CallBarItem className="max-[429px]:hidden" label={t('bar.people')}>
+              {people}
             </CallBarItem>
-          )}
-          {hub && (
-            // Below `lg` Activities opens from More; the menu stays mounted so
-            // its dialog can open from there.
-            <CallBarItem className="max-lg:hidden" label={t('bar.activities')}>
-              {hub}
+            <CallBarItem className="max-sm:hidden" label={t('bar.chat')}>
+              {chat}
             </CallBarItem>
-          )}
-          {roomControls && <MovableMount node={roomNode} />}
-          <CallBarItem label={t('bar.more')}>
-            <CallMoreMenu
-              attention={moreAttention}
-              phone={{
-                shareScreen: presenceOnly ? undefined : shareScreen,
-                chat,
-                hand,
-                people: peopleMenu,
-                activities: activitiesMenuTile,
-                reactions: presenceOnly ? undefined : reactionsMenu,
-              }}
-              {...moreProps}
-            />
-          </CallBarItem>
-        </div>
-        {/* Leave stands apart from More, so nobody leaves by accident. */}
-        <div className="ms-2 flex shrink-0 items-start justify-end sm:ms-0 sm:flex-1">
-          <CallBarItem label={t('bar.leave')}>{leave}</CallBarItem>
+            <CallBarDivider />
+            {liveActivity && (
+              <CallBarItem className="max-lg:hidden" label={t('bar.live')}>
+                {liveActivity}
+              </CallBarItem>
+            )}
+            {hub && (
+              // Below `lg` Activities opens from More; the menu stays mounted so
+              // its dialog can open from there.
+              <CallBarItem
+                className="max-lg:hidden"
+                label={t('bar.activities')}
+              >
+                <MovableMount node={hubNode} />
+              </CallBarItem>
+            )}
+            {roomControls && <MovableMount node={roomNode} />}
+            <CallBarItem label={t('bar.more')}>
+              <CallMoreMenu
+                attention={moreAttention}
+                phone={{
+                  shareScreen: presenceOnly ? undefined : shareScreen,
+                  chat,
+                  hand,
+                  people: peopleMenu,
+                  activities: activitiesMenuTile,
+                  reactions: presenceOnly ? undefined : reactionsMenu,
+                }}
+                {...moreProps}
+              />
+            </CallBarItem>
+          </div>
+          {/* Leave stands apart from More, so nobody leaves by accident. */}
+          <div className="ms-2 flex shrink-0 items-start justify-end sm:ms-0 sm:flex-1">
+            <CallBarItem label={t('bar.leave')}>{leave}</CallBarItem>
+          </div>
         </div>
       </div>
     </>

@@ -35,7 +35,7 @@ import { Label } from '@tuturuuu/ui/label';
 import { Separator } from '@tuturuuu/ui/separator';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
-import { type ReactNode, useId, useState } from 'react';
+import { type ReactNode, useId, useRef, useState } from 'react';
 import {
   isStoredDefaultMeetingName,
   MEETING_NAME_MAX_LENGTH,
@@ -45,6 +45,7 @@ import { usePhoneViewport } from '../phone/use-phone-chrome';
 import { useCallShortLinks } from './call-short-link-context';
 import { MeetingActionHint } from './meeting-action-hint';
 import { useMeetingInfoRequest } from './meeting-info-request';
+import { returnFocusToVisible } from './more-focus';
 import { topBarButtonClass, topBarIconClass } from './top-bar-button';
 
 type TitleEditState = { kind: 'viewing' } | { kind: 'editing'; draft: string };
@@ -88,6 +89,7 @@ export function MeetingInfoButton({
   const t = useTranslations('meet.call');
   const phone = usePhoneViewport();
   const inputId = useId();
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const shortLinks = useCallShortLinks();
 
   const [open, setOpen] = useState(false);
@@ -367,11 +369,15 @@ export function MeetingInfoButton({
     </div>
   );
 
+  // Opened from More, the dialog returns focus there when this is hidden.
+  const restoreFocus = (event: Event) =>
+    returnFocusToVisible(event, triggerRef.current);
   const triggerButton = (
     <button
       aria-label={t('meeting_info.button')}
       className={topBarButtonClass}
       data-slot="meeting-info-trigger"
+      ref={triggerRef}
       type="button"
     >
       <Info aria-hidden="true" className={topBarIconClass} />
@@ -385,6 +391,7 @@ export function MeetingInfoButton({
           <DrawerTrigger asChild>{triggerButton}</DrawerTrigger>
         </MeetingActionHint>
         <DrawerContent
+          onCloseAutoFocus={restoreFocus}
           onEscapeKeyDown={(event) => {
             if (editState.kind === 'editing') {
               event.preventDefault();
@@ -411,6 +418,7 @@ export function MeetingInfoButton({
       </MeetingActionHint>
       <LocalizedDialogContent
         className="min-w-0 sm:max-w-md [&>*]:min-w-0"
+        onCloseAutoFocus={restoreFocus}
         onEscapeKeyDown={(event) => {
           if (editState.kind === 'editing') {
             event.preventDefault();
