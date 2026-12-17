@@ -13,10 +13,12 @@ function mount({
   opened = null,
   tabs = ['tool:workspace-item'],
   switcher = false,
+  minimize = false,
 }: {
   opened?: string | null;
   tabs?: string[];
   switcher?: boolean;
+  minimize?: boolean;
 }) {
   const onSlot = vi.fn();
   render(
@@ -45,15 +47,23 @@ function mount({
         onToggleMaximize={noop}
         onClose={noop}
         onSwitcher={switcher ? noop : undefined}
+        onMinimize={minimize ? noop : undefined}
+        presence={[{ userId: 'u1', displayName: 'An' }]}
       />
     </NextIntlClientProvider>
   );
   const slot: HTMLElement = onSlot.mock.calls[0]![1];
   return {
     slot: [...slot.classList],
-    title: (role: 'heading' | 'button', name: string) => [
-      ...screen.getByRole(role, { name }).classList,
-    ],
+    /** What shrinks in the header row: the title, or the box that clips it. */
+    title: (role: 'heading' | 'button', name: string) => {
+      let element: Element = screen.getByRole(role, { name });
+      while (element.parentElement!.tagName !== 'HEADER')
+        element = element.parentElement!;
+      return [...element.classList];
+    },
+    avatars: [...screen.getByRole('list').classList],
+    minimize: screen.queryByRole('button', { name: 'Minimize activities' }),
   };
 }
 
@@ -65,14 +75,22 @@ it("lets the name of what is open give way before the activity's actions", () =>
   expect(slot).not.toContain('flex-1');
 });
 
-it('leaves that name to screen readers in the narrowest pane', () => {
-  const name = 'Weekly catch-up';
-  expect(mount({ opened: name }).title('heading', name)).toContain(
-    '@max-xs:sr-only'
+it('drops the avatars before any action in a narrow pane', () => {
+  expect(mount({ opened: 'Weekly catch-up' }).avatars).toContain(
+    '@max-md:hidden'
   );
   cleanup();
-  expect(mount({}).title('heading', 'Workspace')).not.toContain(
-    '@max-xs:sr-only'
+  expect(mount({}).avatars).not.toContain('@max-md:hidden');
+});
+
+it('leaves Minimize to the switcher only where the switcher offers it', () => {
+  const opened = 'Weekly catch-up';
+  expect(
+    mount({ opened, minimize: true, switcher: true }).minimize?.className
+  ).toContain('@max-sm:hidden');
+  cleanup();
+  expect(mount({ opened, minimize: true }).minimize?.className).not.toContain(
+    '@max-sm:hidden'
   );
 });
 

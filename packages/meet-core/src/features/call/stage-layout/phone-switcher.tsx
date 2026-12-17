@@ -1,6 +1,6 @@
 'use client';
 
-import { Plus } from '@tuturuuu/icons';
+import { Minus, Plus } from '@tuturuuu/icons';
 import { Button } from '@tuturuuu/ui/button';
 import {
   Sheet,
@@ -26,6 +26,7 @@ export function PhoneSwitcher({
   currentId,
   onSelect,
   onBrowse,
+  onMinimize,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -34,12 +35,14 @@ export function PhoneSwitcher({
   onSelect: (id: string) => void;
   /** Opens the Activities dialog to add another activity. */
   onBrowse?: () => void;
+  /** Hides the activities and brings the people back. */
+  onMinimize?: () => void;
 }) {
   const t = useTranslations('meet.call.stage_layout');
-  const handoff = useRef(false);
-  // A handoff that never completed must not open the dialog on a later close.
+  const handoff = useRef<(() => void) | null>(null);
+  // A handoff that never completed must not run on a later close.
   useEffect(() => {
-    if (open) handoff.current = false;
+    if (open) handoff.current = null;
   }, [open]);
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -48,14 +51,15 @@ export function PhoneSwitcher({
         className="gap-2 rounded-t-3xl px-4 pb-8"
         aria-describedby={undefined}
         onCloseAutoFocus={(event) => {
-          // Open the next dialog only once this sheet is gone, so two modals
-          // never overlap and the page can be pressed again afterwards.
-          if (!handoff.current) return;
-          handoff.current = false;
+          // Act only once this sheet is gone, so two modals never overlap and
+          // the page can be pressed again afterwards.
+          const next = handoff.current;
+          if (!next) return;
+          handoff.current = null;
           event.preventDefault();
           if (document.body.style.pointerEvents === 'none')
             document.body.style.pointerEvents = '';
-          requestAnimationFrame(() => onBrowse?.());
+          requestAnimationFrame(next);
         }}
       >
         <SheetHeader className="p-0 pt-2">
@@ -111,12 +115,26 @@ export function PhoneSwitcher({
             variant="outline"
             className="mt-2 h-11 gap-2 rounded-full"
             onClick={() => {
-              handoff.current = true;
+              handoff.current = onBrowse;
               onOpenChange(false);
             }}
           >
             <Plus aria-hidden="true" className="size-4" />
             {t('open_another')}
+          </Button>
+        )}
+        {onMinimize && (
+          <Button
+            type="button"
+            variant="ghost"
+            className="h-11 gap-2 rounded-full"
+            onClick={() => {
+              handoff.current = onMinimize;
+              onOpenChange(false);
+            }}
+          >
+            <Minus aria-hidden="true" className="size-4" />
+            {t('minimize_activities')}
           </Button>
         )}
       </SheetContent>

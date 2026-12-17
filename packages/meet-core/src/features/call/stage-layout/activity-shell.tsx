@@ -257,6 +257,7 @@ export function PaneWindowActions({
   fullscreen = false,
   onToggleFullscreen,
   onMinimize,
+  minimizeElsewhere = false,
   solo,
   onStopAndClose,
   stopping,
@@ -287,6 +288,8 @@ export function PaneWindowActions({
   /** Absent where fullscreen is unavailable: phones, following, or a browser without it. */
   onToggleFullscreen?: () => void;
   onMinimize?: () => void;
+  /** A phone's activity switcher offers Minimize, so a narrow pane drops it. */
+  minimizeElsewhere?: boolean;
 }) {
   const t = useTranslations('meet.call.stage_layout');
   // Corner brackets: the pane fills the stage. Activities with their own full
@@ -338,7 +341,7 @@ export function PaneWindowActions({
           size="icon"
           variant="ghost"
           shape="pill"
-          className={paneActionClass}
+          className={cn(paneActionClass, minimizeElsewhere && '@max-sm:hidden')}
           aria-label={t('minimize_activities')}
           title={t('minimize_activities')}
           onClick={onMinimize}

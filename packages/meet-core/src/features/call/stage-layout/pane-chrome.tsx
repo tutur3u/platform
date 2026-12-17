@@ -140,6 +140,8 @@ export function PaneChrome({
   const shownTitle = (id: string) => headerTitles[id] ?? meta(id).title;
   // The name of what is open gives way before the status and actions, so a
   // narrow pane never cuts those off. An activity's own name keeps its room.
+  // In a narrow pane the avatars and the icon go first, and Minimize moves to
+  // the switcher's sheet; under 320px touch buttons are narrower too.
   const titleYields =
     !!headerTitles[pane.active] && (!!onSwitcher || pane.tabs.length < 2);
   const slotRef = useCallback(
@@ -203,6 +205,8 @@ export function PaneChrome({
       <header
         className={cn(
           'flex shrink-0 items-center gap-2 border-b px-2',
+          titleYields &&
+            '@max-md:gap-1 @max-xs:pointer-coarse:[&_:is(a,button):not([aria-haspopup=dialog])]:w-9',
           focused && 'bg-primary/10'
         )}
         style={{ height: PANE_HEADER_HEIGHT - 1 }}
@@ -230,7 +234,8 @@ export function PaneChrome({
             size="sm"
             className={cn(
               'h-8 min-w-0 gap-2 rounded-full px-2 font-semibold',
-              titleYields && 'min-w-14 shrink-[999]'
+              titleYields &&
+                'min-w-14 shrink-[999] @max-md:min-w-12 @max-md:gap-1 @max-md:px-1'
             )}
             aria-haspopup="dialog"
             onClick={onSwitcher}
@@ -279,33 +284,47 @@ export function PaneChrome({
               aria-hidden="true"
               className={cn(
                 'grid size-7 shrink-0 place-items-center rounded-lg',
-                activityTone(pane.active)
+                activityTone(pane.active),
+                titleYields && '@max-md:hidden'
               )}
             >
               <active.icon className="size-4" />
             </span>
-            <h2
-              className={cn(
-                'min-w-0 truncate font-semibold text-sm',
-                // Below 320px nothing readable is left of it beside the actions.
-                titleYields && 'shrink-[999] @max-xs:sr-only'
-              )}
-              title={shownTitle(pane.active)}
-            >
-              {shownTitle(pane.active)}
-            </h2>
+            {titleYields ? (
+              // With under 3rem left the name wraps to a second line, which is
+              // clipped: no cut-off letters, and screen readers still get it.
+              <div className="flex h-5 min-w-0 shrink-[999] flex-wrap overflow-hidden before:w-px">
+                <h2
+                  className="min-w-0 grow basis-12 truncate font-semibold text-sm"
+                  title={shownTitle(pane.active)}
+                >
+                  {shownTitle(pane.active)}
+                </h2>
+              </div>
+            ) : (
+              <h2
+                className="min-w-0 truncate font-semibold text-sm"
+                title={shownTitle(pane.active)}
+              >
+                {shownTitle(pane.active)}
+              </h2>
+            )}
           </>
         )}
         <div
           ref={slotRef}
           className={cn(
             'flex min-w-0 items-center justify-end gap-2 overflow-hidden',
-            titleYields ? 'flex-auto' : 'flex-1'
+            titleYields ? 'flex-auto @max-md:gap-1' : 'flex-1'
           )}
         />
         {headerExtra}
         <LiveActivityHeader activityId={pane.active} title={active.title} />
-        <ActivityPresenceRow activityId={pane.active} people={presence} />
+        <ActivityPresenceRow
+          activityId={pane.active}
+          people={presence}
+          className={titleYields ? '@max-md:hidden' : undefined}
+        />
         <PaneWindowActions
           title={active.title}
           canMaximize={canMaximize}
@@ -321,6 +340,7 @@ export function PaneChrome({
           onClose={locked ? undefined : () => onClose(pane.active)}
           onCloseForEveryone={closeForEveryone}
           onMinimize={onMinimize}
+          minimizeElsewhere={titleYields && !!onSwitcher}
           solo={solo}
           onStopAndClose={
             !stoppable

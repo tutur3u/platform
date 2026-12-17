@@ -31,10 +31,12 @@ export function ActivityPresenceRow({
   activityId,
   people,
   compact = false,
+  className,
 }: {
   activityId: string;
   people: readonly ActivityPresencePerson[];
   compact?: boolean;
+  className?: string;
 }) {
   const t = useTranslations('meet.call.stage_layout');
   const label = usePresenceLabel();
@@ -49,7 +51,8 @@ export function ActivityPresenceRow({
       // line box or font size can shift an avatar off the shared centre line.
       className={cn(
         'flex shrink-0 items-center -space-x-1.5',
-        compact ? 'h-5' : 'h-6'
+        compact ? 'h-5' : 'h-6',
+        className
       )}
     >
       {visible.map((person) => (

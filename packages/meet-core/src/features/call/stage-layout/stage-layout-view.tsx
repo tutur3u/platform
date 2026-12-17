@@ -602,6 +602,14 @@ export function StageLayoutView({
           onBrowse={
             activitiesRequest?.available ? activitiesRequest.request : undefined
           }
+          onMinimize={
+            presentation &&
+            (() => {
+              // The sheet took focus from the stage; the chip gets it next.
+              activityFocus.current = containerRef.current;
+              presentation.minimize();
+            })
+          }
         />
       )}
     </div>
