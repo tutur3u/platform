@@ -72,6 +72,15 @@ export const STRICT_NEW_BINDINGS = Object.freeze({
       text: 'proxy',
     }),
   }),
+  // The service identity the native build sets after the hand-uploaded
+  // serving build (scripts/ci/inventory-native-artifact.py, production
+  // profile).
+  'tuturuuu-inventory': Object.freeze({
+    TUTURUUU_SERVICE_NAME: Object.freeze({
+      type: 'plain_text',
+      text: 'tuturuuu-inventory',
+    }),
+  }),
   // The canonical Web origin the workspace build binds as plain text, absent
   // from the hand-uploaded serving version (apps/workspace/cloudflare/
   // deployment-profile.mjs).

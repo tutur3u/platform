@@ -97,6 +97,9 @@ test('the allowance lists exactly the reviewed bindings', () => {
       },
       ABUSE_GUARD_FAMILIES: { type: 'plain_text', text: 'proxy' },
     },
+    'tuturuuu-inventory': {
+      TUTURUUU_SERVICE_NAME: { type: 'plain_text', text: 'tuturuuu-inventory' },
+    },
     'tuturuuu-workspace': {
       INTERNAL_WEB_API_ORIGIN: { type: 'plain_text', text: WEB },
     },
@@ -265,6 +268,47 @@ test('Rewise admits only its service name and BYOK off', () => {
       allowedNewBinding(worker, text('AI_BYOK_ENABLED', 'false')),
       false
     );
+});
+
+test('Inventory admits only its production service name', () => {
+  const INVENTORY = 'tuturuuu-inventory';
+  const text = (name, value) => ({ name, type: 'plain_text', text: value });
+  assert.equal(
+    allowedNewBinding(INVENTORY, text('TUTURUUU_SERVICE_NAME', INVENTORY)),
+    true
+  );
+  for (const binding of [
+    text('TUTURUUU_SERVICE_NAME', 'tuturuuu-inventory-vite-staging'),
+    text('TUTURUUU_SERVICE_NAME', 'tuturuuu-pay'),
+    text('TUTURUUU_SERVICE_NAME', ''),
+    text('TUTURUUU_NOINDEX', '0'),
+    text('ABUSE_GUARD_FAMILIES', 'proxy,ratelimit,integrity'),
+    { name: 'TUTURUUU_SERVICE_NAME', type: 'secret_text' },
+    { ...text('TUTURUUU_SERVICE_NAME', INVENTORY), environment: 'staging' },
+  ])
+    assert.equal(
+      allowedNewBinding(INVENTORY, binding),
+      false,
+      JSON.stringify(binding)
+    );
+  for (const worker of [
+    'tuturuuu-pay',
+    'tuturuuu-web',
+    'inventory',
+    'tuturuuu-inventory-vite-staging',
+  ])
+    assert.equal(
+      allowedNewBinding(worker, text('TUTURUUU_SERVICE_NAME', INVENTORY)),
+      false
+    );
+});
+
+test('every allowance entry is frozen, so a runtime edit cannot widen it', () => {
+  for (const [worker, bindings] of Object.entries(STRICT_NEW_BINDINGS)) {
+    assert.ok(Object.isFrozen(bindings), worker);
+    for (const [name, shape] of Object.entries(bindings))
+      assert.ok(Object.isFrozen(shape), `${worker} ${name}`);
+  }
 });
 
 test('Storefront admits only its two public URLs, exactly', () => {
