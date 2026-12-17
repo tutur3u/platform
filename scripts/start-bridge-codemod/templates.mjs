@@ -285,6 +285,16 @@ export default defineBridgeAppConfig({
 
 /** Paths the central Web API owns ahead of the app's routes. */
 export function centralFirstModule({ app, workspaceApiCentralFirst }) {
+  if (app === 'infrastructure') {
+    // The employee collection would otherwise match the local [userId] route.
+    return `${header(app)}import { TUTURUUU_WEB_WORKSPACE_API_RESERVED_PATHS } from '@tuturuuu/utils/web-workspace-api-paths';
+
+export const centralFirst = [
+  ...TUTURUUU_WEB_WORKSPACE_API_RESERVED_PATHS,
+  '/api/v1/infrastructure/internal-accounts/employees/:path*',
+] as const;
+`;
+  }
   return workspaceApiCentralFirst
     ? `${header(app)}// next.config rewrites these to Web \`beforeFiles\`; the bridge does too.
 export { TUTURUUU_WEB_WORKSPACE_API_RESERVED_PATHS as centralFirst } from '@tuturuuu/utils/web-workspace-api-paths';
