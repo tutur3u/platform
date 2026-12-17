@@ -100,7 +100,7 @@ describe('deployments page access', () => {
   });
 
   it('answers not found to a non-admin before reading any release data', async () => {
-    await expect(Page()).rejects.toThrow('NEXT_NOT_FOUND');
+    await expect(Page()).rejects.toMatchObject({ message: 'NEXT_NOT_FOUND' });
     expect(mocks.notFound).toHaveBeenCalledOnce();
     expect(mocks.candidates).not.toHaveBeenCalled();
     expect(mocks.pins).not.toHaveBeenCalled();

@@ -176,7 +176,9 @@ describe('getDeploymentFeed per-actor snapshot cache', () => {
   });
 
   it('rejects a blank actor instead of writing an unkeyed snapshot', async () => {
-    await expect(getDeploymentFeed('   ')).rejects.toThrow(/actor/i);
+    await expect(getDeploymentFeed('   ')).rejects.toMatchObject({
+      message: 'Deployment feed requires a non-empty actor',
+    });
     expect(mocks.coordinatorCalls).toEqual([]);
   });
 });
