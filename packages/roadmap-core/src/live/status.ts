@@ -35,6 +35,12 @@ export type Deliverable = {
   app: string | null;
   /** More apps that must contain it too, for work shipped across several. */
   alsoIn?: string[];
+  /**
+   * The gateway family that serves the item, when Web serves it from one
+   * alone: cited commits are then looked up in that family's version, not in
+   * all six. Set it only for addresses the gateway gives to that family.
+   */
+  webFamily?: 'public-auth';
   /** Shown only while no PR evidence exists. Never `live`: that needs proof. */
   fallback: 'planned' | 'in_progress';
   /**
@@ -141,6 +147,8 @@ export function indexLiveData(
     // A compare read after the probe may have seen a later release or a
     // rollback, so the app must satisfy both versions until the next probe.
     // One build stamps both reads with one time, so a tie counts as later.
+    // The compare reads Web's api-core family, so it says nothing about
+    // `publicAuth`, which stays as probed.
     if (
       compared &&
       !observed.commits.includes(compared) &&
@@ -184,9 +192,19 @@ export function deployIncludes(
   return Date.parse(host.commitAt) >= Date.parse(mergedAt);
 }
 
-/** Whether every version `app` serves contains `commits`; null if unknown. */
-function appContains(index: LiveIndex, app: string, commits: string[]) {
-  const versions = index.serving.get(app)?.commits ?? [];
+/** The versions of `app` that must contain the item; empty if unknown. */
+function servingVersions(
+  index: LiveIndex,
+  app: string,
+  webFamily: Deliverable['webFamily']
+) {
+  const serving = index.serving.get(app);
+  if (app !== 'web' || !webFamily) return serving?.commits ?? [];
+  return serving?.publicAuth ? [serving.publicAuth] : [];
+}
+
+/** Whether every one of `versions` contains `commits`; null if unknown. */
+function allContain(index: LiveIndex, versions: string[], commits: string[]) {
   const missing = versions.map((sha) => index.behind.get(sha));
   if (!missing.length || missing.includes(undefined)) return null;
   return missing.every((set) => commits.every((sha) => !set?.has(sha)));
@@ -220,7 +238,7 @@ function deployed(
   index: LiveIndex,
   mergedAt: string | null
 ): boolean | null {
-  const { app, alsoIn = [], requires, commits = [] } = deliverable;
+  const { app, alsoIn = [], requires, commits = [], webFamily } = deliverable;
   // A merged pull request with no deploy target has nothing left to ship. A
   // commit must name the app that serves it.
   if (!app) return commits.length ? null : true;
@@ -235,7 +253,9 @@ function deployed(
       return serving.platform === 'workers';
     }
     const prs = mergedAt ? deployIncludes(serving, mergedAt) : true;
-    const cited = commits.length ? appContains(index, name, commits) : true;
+    const cited = commits.length
+      ? allContain(index, servingVersions(index, name, webFamily), commits)
+      : true;
     if (prs === false || cited === false) return false;
     if (prs && cited) return true;
     return checkedByHand(index, name, deliverable) ? true : null;

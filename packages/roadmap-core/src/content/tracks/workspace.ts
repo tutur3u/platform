@@ -204,9 +204,11 @@ export const workspaceTrack: Track = {
             'df89ffd55c856137a7cac68724a584ff42115f58',
           ],
           // The gateway serves /terms, /privacy and /legal/* from Marketing
-          // to signed-out visitors, and from Web to signed-in ones.
+          // to signed-out visitors, and from Web's public-auth family to
+          // signed-in ones.
           app: 'marketing',
           alsoIn: ['web'],
+          webFamily: 'public-auth',
           fallback: 'in_progress',
         },
       ],

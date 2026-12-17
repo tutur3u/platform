@@ -35,6 +35,8 @@ export type Serving = {
   platform: HostFact['platform'];
   /** Every commit the app serves; Web serves one per gateway family. */
   commits: string[];
+  /** What Web's public-auth family serves, null while it is unread. */
+  publicAuth?: string | null;
   /** The oldest of their times on main, null while one is unknown. */
   commitAt: string | null;
   /** The app answers at its tuturuuu.com path. */
@@ -177,6 +179,11 @@ export function servingIndex(
       if (!index.has(app.id))
         index.set(app.id, {
           ...serve(app),
+          ...(app.id === 'web' && {
+            publicAuth:
+              app.families?.find(({ family }) => family === 'public-auth')
+                ?.commit ?? null,
+          }),
           checkedAt: stack.checkedAt as string,
           platform: app.platform === 'unreachable' ? 'unknown' : app.platform,
           atPath: app.platform !== 'unreachable' && app.endpoint === 'target',

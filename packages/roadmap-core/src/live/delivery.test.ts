@@ -436,3 +436,113 @@ describe('delivery: work that is still landing', () => {
     assert.equal(noteKind(item(), state), 'awaitingDeploy');
   });
 });
+
+describe('delivery: work one Web family serves', () => {
+  // public-auth runs LIVE; the other families run OTHER, which lacks the work.
+  const status = (
+    overrides: Partial<Deliverable>,
+    publicAuth: string | null = LIVE,
+    behind: Delivery['behind'] = { [LIVE]: [], [OTHER]: [CITED] }
+  ) =>
+    deriveDeliverable(
+      item({ app: 'web', webFamily: 'public-auth', ...overrides }),
+      index(
+        [
+          stack([
+            app(),
+            app({
+              id: 'web',
+              commit: OTHER,
+              families: EXPECTED_WEB_FAMILIES.map((family) => ({
+                family,
+                commit: family === 'public-auth' ? publicAuth : OTHER,
+                commitAt: null,
+                builtAt: null,
+                behindBy: null,
+              })),
+            }),
+          ]),
+        ],
+        behind
+      )
+    );
+
+  it('is Live once that family contains it, whatever the others serve', () => {
+    assert.equal(status({}).status, 'live');
+    assert.equal(status({ app: 'sheets', alsoIn: ['web'] }).status, 'live');
+    // Without the name, the oldest family decides.
+    assert.equal(
+      status({ webFamily: undefined }).status,
+      'waiting_for_prod_sync'
+    );
+  });
+
+  it('waits while that family lacks it, even when the others have it', () => {
+    const state = status({}, LIVE, { [LIVE]: [CITED], [OTHER]: [] });
+    assert.equal(state.status, 'waiting_for_prod_sync');
+    assert.equal(state.unverifiedDeploy, false);
+  });
+
+  it('never claims a family nobody read or a version nobody checked', () => {
+    for (const state of [
+      status({}, null, { [OTHER]: [] }),
+      status({}, LIVE, { [OTHER]: [] }),
+    ]) {
+      assert.equal(state.status, 'waiting_for_prod_sync');
+      assert.equal(state.unverifiedDeploy, true);
+    }
+  });
+
+  it('takes nothing from the build’s own read of api-core', () => {
+    const facts: LiveData = {
+      ...data,
+      hosts: [
+        {
+          app: 'web',
+          platform: 'workers',
+          commit: LIVE,
+          commitAt: data.generatedAt,
+          behindBy: 0,
+        },
+      ],
+    };
+    const state = (stacks: StackObservation[], behind: Delivery['behind']) =>
+      deriveDeliverable(
+        item({ app: 'web', webFamily: 'public-auth' }),
+        indexLiveData(facts, [{ sha: CITED, at: AT }], {
+          stacks,
+          deliveries: [{ head: HEAD, behind }],
+        })
+      );
+    // api-core contains the work, but nobody read public-auth.
+    assert.equal(state([], { [LIVE]: [] }).unverifiedDeploy, true);
+    // A later read of api-core does not hide what public-auth serves.
+    const probed = stack([
+      app({
+        id: 'web',
+        commit: OTHER,
+        families: EXPECTED_WEB_FAMILIES.map((family) => ({
+          family,
+          commit: OTHER,
+          commitAt: null,
+          builtAt: null,
+          behindBy: null,
+        })),
+      }),
+    ]);
+    assert.equal(
+      state([probed], { [LIVE]: [CITED], [OTHER]: [] }).status,
+      'live'
+    );
+  });
+
+  it('changes nothing for the other apps an item names', () => {
+    assert.equal(
+      status({ app: 'sheets', alsoIn: ['web'] }, OTHER, {
+        [LIVE]: [CITED],
+        [OTHER]: [],
+      }).status,
+      'waiting_for_prod_sync'
+    );
+  });
+});
