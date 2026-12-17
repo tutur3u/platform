@@ -2,6 +2,7 @@
 import tailwindcss from '@tailwindcss/vite';
 import { tanstackStart } from '@tanstack/react-start/plugin/vite';
 import { startBridgePreset } from '@tuturuuu/start-bridge/vite';
+import { awsSdkWorkerEntriesPlugin } from '@tuturuuu/start-bridge/vite/aws-worker-entries';
 import {
   startBridgeNodeBuiltinsPlugin,
   startBridgeRscPlugin,
@@ -55,6 +56,8 @@ export default defineConfig(({ command }) => ({
     // SSR bundles CommonJS too (postcss via sanitize-html requires 'path'):
     // the same Node built-in conversion the rsc environment always gets.
     startBridgeNodeBuiltinsPlugin(),
+    // SES and S3 clients throw while being constructed in the Worker without it.
+    awsSdkWorkerEntriesPlugin(),
     voidPlugin(),
     tanstackStart(bridge.tanstackStart),
     rsc(),
