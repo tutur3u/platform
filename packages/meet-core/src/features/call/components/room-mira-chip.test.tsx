@@ -5,7 +5,7 @@ import { RoomMiraChip } from './room-mira-chip';
 
 afterEach(cleanup);
 
-it('uses the unified 44px round top-bar button with the status dot inside', () => {
+it('uses the 44px round bar button and shows no live dot while Mira is off', () => {
   render(
     <RoomMiraChip state="off" title="Mira is off for this meeting">
       <p>details</p>
@@ -16,20 +16,23 @@ it('uses the unified 44px round top-bar button with the status dot inside', () =
   });
   expect(chip.className).toContain('size-11');
   expect(chip.className).toContain('rounded-full');
+  expect(chip.className).not.toContain('bg-primary');
   const dot = chip.querySelector('[data-state="off"]');
-  expect(dot).toBeTruthy();
+  expect(dot?.className).toContain('hidden');
 });
 
-it('shows its label from sm up and stays icon-only on phones', () => {
+it('tints the button and shows the live dot only while Mira is on', () => {
   render(
     <RoomMiraChip state="on" title="Mira" label="Mira">
       <p>details</p>
     </RoomMiraChip>
   );
   const chip = screen.getByRole('button', { name: 'Mira' });
-  expect(chip.className).toContain('h-11');
-  expect(chip.className).toContain('max-sm:px-0');
-  const label = chip.querySelector('.max-sm\\:sr-only');
-  expect(label?.textContent).toBe('Mira');
-  expect(chip.querySelector('[data-state="on"]')).toBeTruthy();
+  expect(chip.className).toContain('size-11');
+  expect(chip.className).toContain('bg-primary');
+  const dot = chip.querySelector('[data-state="on"]');
+  expect(dot).toBeTruthy();
+  expect(dot?.className).not.toContain('hidden');
+  // The caption under the bar names the control; the button draws no label.
+  expect(chip.textContent).toBe('');
 });
