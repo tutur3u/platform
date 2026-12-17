@@ -208,22 +208,22 @@ Record both results in the cutover report after promotion.
   loop query returns or anything else it refuses in a pending migration, such
   as `TRUNCATE` or an `EXECUTE` of a computed string; when one is made in a
   `DO` block or a string, or by a rename, or cannot be read; when an applied
-  file rebuilds routines from their stored text (such as `pg_get_functiondef`
-  or `prosrc`) or fills their names in, and a string in it is its name, with
-  or without argument types; and when no migration defines a routine named
-  with a schema, other than one PostgreSQL or Supabase provides (such as
-  `pg_catalog`, `auth` or `storage`). Only pending migrations can refuse. It
-  prints a notice, and does not refuse, for a name without a schema that no
-  migration defines and that is not on its list of built-in routines, for a
-  routine that a `pg_cron` command runs, which happens later on its schedule,
-  and for one that runs by a trigger a pending migration makes on a table they
-  do not write by name while they write another (a write of a view, a
-  partition or a referenced table may fire it), or by a trigger already in
-  place when a pending migration defines the trigger routine. A routine that
-  is only stored passes, until a later migration runs it. The guard refuses a
-  `ROLLBACK` statement, which undoes what it reads as done, but not one in a
-  PL/pgSQL body. It also does not say when a trigger already in place reaches
-  a routine the pending files redefine through another routine.
+  file creates, renames or rebuilds routines in SQL text it builds as it runs,
+  and a string in it is its name, with or without argument types; and when no
+  migration defines a routine named with a schema, other than one PostgreSQL
+  or Supabase provides (such as `pg_catalog`, `auth` or `storage`). Only
+  pending migrations can refuse. It prints a notice, and does not refuse, for
+  a name without a schema that no migration defines and that is not on its
+  list of built-in routines, for a `DELETE` in a `pg_cron` command or a
+  routine one runs, which happens later on its schedule, and for one that runs
+  by a trigger a pending migration makes on a table they do not write by name
+  while they write another (a write of a view, a partition or a referenced
+  table may fire it), or by a trigger already in place when a pending
+  migration defines the trigger routine. A routine that is only stored passes,
+  until a later migration runs it. The guard refuses a `ROLLBACK` statement,
+  which undoes what it reads as done, but not one in a PL/pgSQL body. It also
+  does not say when a trigger already in place reaches a routine the pending
+  files redefine through another routine.
 
   Each refusal names the file and line, the routine, the migration that
   defines it and the reason, and the log prints the exception entry each
@@ -247,18 +247,19 @@ Record both results in the cutover report after promotion.
   The guard does not read what triggers, defaults, policies and views already
   in place run when a migration writes or reads a table. Nor does it know a
   routine that was altered outside the migrations, or that an applied one
-  rewrote without naming it, such as every routine that mentions a table. It
-  also does not detect a condition that names a column but matches every row,
-  a loop without a query that deletes every row in batches or one by one, a
-  `DELETE` that depends on values the same file wrote to an existing table,
-  the effect of triggers, event triggers (which DDL fires), policies, views,
-  operators, casts and routines that already exist, an `UPDATE` outside such a
-  loop that overwrites every row, or an `INSERT ... ON CONFLICT DO UPDATE`
-  that does, in a loop or not. - **Session and spend.** Preserve the
-  central-session and satellite actor invariants. Keep Cloudflare work,
-  retries and spend bounded. - **Gateway changes.** Apply and smoke one
-  authorized mount at a time. Prepare an instant rollback to the captured
-  version and routing before each change.
+  rewrote without naming it, such as every routine that mentions a table, or
+  with a helper that another migration defines. It also does not detect a
+  condition that names a column but matches every row, a loop without a query
+  that deletes every row in batches or one by one, a `DELETE` that depends on
+  values the same file wrote to an existing table, the effect of triggers,
+  event triggers (which DDL fires), policies, views, operators, casts and
+  routines that already exist, an `UPDATE` outside such a loop that overwrites
+  every row, or an `INSERT ... ON CONFLICT DO UPDATE` that does, in a loop or
+  not.
+- **Session and spend.** Preserve the central-session and satellite actor
+  invariants. Keep Cloudflare work, retries and spend bounded.
+- **Gateway changes.** Apply and smoke one authorized mount at a time. Prepare
+  an instant rollback to the captured version and routing before each change.
 
 ### Regression coverage
 

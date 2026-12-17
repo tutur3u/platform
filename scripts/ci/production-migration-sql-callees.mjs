@@ -37,22 +37,37 @@ const RENAMED = new RegExp(
   'gisu'
 );
 
-// SQL that rebuilds routines from the text the database holds, or that fills
-// their names in as it runs. Such a file may redefine each routine that a string
-// in it names, with or without argument types: 'public.f(uuid)' or
-// proname = 'f'.
-const REBUILDS =
-  /\b(?:pg_get_functiondef|pg_get_function_sqlbody|prosqlbody|prosrc|routine_definition)\b/iu;
+// SQL that may redefine routines in text it builds as it runs: a statement that
+// runs text, creates, renames or rebuilds, and mentions routines. Each routine
+// that a string in its file names is then one it may redefine, with or
+// without argument types: 'public.f(uuid)' or proname = 'f'.
+const CHANGES =
+  /\b(?:create|rename|pg_get_functiondef|pg_get_function_sqlbody|prosqlbody|prosrc|routine_definition)\b/iu;
+const ROUTINE =
+  /\b(?:functions?|procedures?|routines?|pg_proc|pg_get_functiondef|pg_get_function_sqlbody|prosqlbody|prosrc|routine_definition)\b/iu;
 const RUNS_TEXT = /\bexecute\b(?!\s+(?:on|function|procedure)\b)/iu;
-const FILLED_IN = /[%'|$]/u;
+const COMMENT_LINE = /^[ \t]*--.*$/gmu;
+const OWN_NAME = new RegExp(
+  String.raw`^(?:${SPACE})*create${SPACE}+(?:or${SPACE}+replace${SPACE}+)?(?:function|procedure)\b`,
+  'isu'
+);
 const STRING_END = /'|\$\w*\$/u;
 // Between the parts of a string: 'a' || 'b', or 'a' and 'b' on two lines.
 const JOINED = /'(?:\s*\|\|\s*|\s*\n\s*)'/gu;
-// SQL that may hold code in a string: EXECUTE or a pg_cron command.
-const RUNS_STRING = /\b(?:execute|cron)\b/iu;
+// SQL that may hold code in a string, EXECUTE or a pg_cron command, or a name
+// spelled with escapes.
+const RUNS_STRING = /\b(?:execute|cron)\b|\bu&"/iu;
+// A string that is a routine's name, with or without its arguments and
+// RETURNS, as the end of a CREATE holds, or a name after RENAME TO.
 const NAMED = new RegExp(
-  String.raw`(?:'|\$\w*\$)\s*(?:${NAME}\.)?("[^"]+"|[\p{L}_][\p{L}\p{N}_]*)\s*(?:\([^()']*\)?\s*)?(?=['$])`,
-  'gu'
+  String.raw`(?:(?:'|\$\w*\$)\s*|\brename\s+to\s+)(?:${NAME}\.)?("[^"]+"|[\p{L}_][\p{L}\p{N}_]*)\s*(?:\([^()']*(?:\)(?:\s*returns\b)?)?\s*)?(?=['$]|(?<=\breturns\s*))`,
+  'giu'
+);
+// A name after FUNCTION in a statement that is not read as one here, such as
+// CREATE %s FUNCTION f, other than in GRANT ... ON, ALTER, DROP or a trigger.
+const AFTER_KIND = new RegExp(
+  String.raw`(?<!\b(?:on|drop|alter|replace|create|execute)\s+)\b(?:function|procedure|routine)\s+(?:${NAME}\.)?("[^"]+"|[\p{L}_][\p{L}\p{N}_]*)\s*\(`,
+  'giu'
 );
 
 const readable = (read) => {
@@ -63,6 +78,10 @@ const readable = (read) => {
     return null;
   }
 };
+
+// What Supabase provides in its auth schema, which migrations cannot redefine
+// there. Strings often hold these words.
+const AUTH_ROUTINES = new Set(['email', 'jwt', 'role', 'uid']);
 
 const DELETE = 'a DELETE';
 const RUN_DELETE =
@@ -81,7 +100,7 @@ const trusted = new Set(TRUSTED_ROUTINES.map((item) => item.sha256));
 // What file `file` holds of routines, by lowercased name: `made`, the text of
 // each statement that defines one, and `counts`, how many definitions and
 // renames it holds, also in code strings and comments, and `rebuilt`, the
-// names such a file may redefine (see REBUILDS), and `filled`. The text finds
+// names it may redefine in text it builds (see CHANGES). The text finds
 // those in strings built as they run, and the parser those that an escape or
 // a literal in parts spells.
 const routinesOf = new WeakMap();
@@ -89,8 +108,15 @@ function routines(file) {
   if (routinesOf.has(file)) return routinesOf.get(file);
   const made = new Map();
   const counts = new Map();
-  let filled = false;
-  for (const { text } of readable(() => splitLikeSupabase(file.source)) ?? []) {
+  // Set when a statement may redefine routines in text it builds.
+  let builds = false;
+  const rebuilds = (text) => {
+    const code = text.replaceAll(COMMENT_LINE, '');
+    return [RUNS_TEXT, CHANGES, ROUTINE].every((part) => part.test(code));
+  };
+  for (const { text } of splitLikeSupabase(file.source)) {
+    // A CREATE FUNCTION names itself before its body.
+    builds ||= rebuilds(text.replace(OWN_NAME, ''));
     if (!/\b(?:function|procedure)\b/iu.test(text)) continue;
     const body = readable(() => readSql(text))?.stmts?.[0]?.stmt
       .CreateFunctionStmt;
@@ -104,8 +130,6 @@ function routines(file) {
     for (const [, name] of source.matchAll(text)) {
       const key = name.replaceAll('"', '').toLowerCase();
       count(key);
-      if (!FILLED_IN.test(key)) continue;
-      filled = true;
       // The name may end where the string that holds it does.
       const [start] = key.split(STRING_END);
       if (start && start !== key) count(start);
@@ -121,10 +145,11 @@ function routines(file) {
       counts.set(name, Math.max(length, counts.get(name) ?? 0));
   }
   const rebuilt = new Set();
-  if ((filled || REBUILDS.test(file.source)) && RUNS_TEXT.test(file.source))
-    for (const [, name] of file.source.matchAll(NAMED))
-      rebuilt.add(name.replaceAll('"', '').toLowerCase());
-  routinesOf.set(file, { made, counts, rebuilt, filled });
+  if (builds)
+    for (const text of [NAMED, AFTER_KIND])
+      for (const [, name] of file.source.matchAll(text))
+        rebuilt.add(name.replaceAll('"', '').toLowerCase());
+  routinesOf.set(file, { made, counts, rebuilt });
   return routinesOf.get(file);
 }
 
@@ -133,9 +158,8 @@ function routines(file) {
 // [{ file, inspection, trusted }] (see TRUSTED_ROUTINES), where `inspection`
 // is null when the body cannot be read, and one such for each file that makes
 // one where the guard does not read it, such as in a DO block, or gives a
-// routine that name. A name that only a string gives counts when the file
-// makes routines with their names filled in (`filled`) and the call has a
-// `schema`: others are mostly columns. `files` on the result returns what
+// routine that name. A name that only a string gives (`rebuilt`) counts when the
+// call has a `schema`: others are mostly columns. `files` on the result returns what
 // `load` does, once.
 export function earlierRoutines(load) {
   let files;
@@ -145,10 +169,13 @@ export function earlierRoutines(load) {
     const key = `${schema ? '.' : ''}${name}`;
     if (cache.has(key)) return cache.get(key);
     const known = all().some((file) => {
-      const { counts, rebuilt, filled } = routines(file);
+      const { counts, rebuilt } = routines(file);
       return (
         counts.has(name) ||
-        (schema && filled && rebuilt.has(name) && !BUILT_IN_ROUTINES.has(name))
+        (schema &&
+          rebuilt.has(name) &&
+          !BUILT_IN_ROUTINES.has(name) &&
+          !AUTH_ROUTINES.has(name))
       );
     });
     const found = (known ? files : []).flatMap((file) => {
@@ -308,7 +335,10 @@ export function calleeFindings(inspections, earlier, reviewed = []) {
         );
     }
     const schedules = (kind) => `schedules with pg_cron: ${kind}`;
-    for (const { kind, line } of loops.filter(scheduled))
+    for (const { kind, line } of [
+      ...loops,
+      ...deletes.map((item) => ({ ...item, kind: DELETE })),
+    ].filter(scheduled))
       add(notices, schedules(kind), line);
     for (const [call, from] of [
       ...callees.filter(runs).map((record) => [record, record]),

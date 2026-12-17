@@ -163,7 +163,7 @@ export function parseRaw(raw) {
 
 // Printed when the guard admits pending SQL.
 export const LIMITS = [
-  'A pass is not proof that these migrations are safe. The guard refuses the destructive SQL it recognises. It does not follow a value through a variable, a SELECT INTO, a routine parameter or what a routine returns, and it does not read what triggers, defaults, policies and views already in place run. It admits a DELETE, or a loop that changes the rows a query returns, in a routine that is only stored, and, with a notice, in one that a pg_cron command later runs on its schedule. It does not detect a condition that matches every row, a loop without a query that deletes every row in batches or one by one, or an UPDATE or upsert that overwrites every row outside such a loop. It admits this block, which deletes every row of public.users:',
+  'A pass is not proof that these migrations are safe. The guard refuses the destructive SQL it recognises. It does not follow a value through a variable, a SELECT INTO, a routine parameter or what a routine returns, and it does not read what triggers, defaults, policies and views already in place run. It admits a DELETE, or a loop that changes the rows a query returns, in a routine that is only stored, and, with a notice, in a pg_cron command or a routine it later runs on its schedule. It does not detect a condition that matches every row, a loop without a query that deletes every row in batches or one by one, or an UPDATE or upsert that overwrites every row outside such a loop. It admits this block, which deletes every row of public.users:',
   '  CREATE TABLE public.e (u int);',
   '  DO $$ DECLARE r record; v int; BEGIN',
   '    FOR r IN SELECT id FROM public.users EXCEPT SELECT u FROM public.e LOOP',
