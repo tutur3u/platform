@@ -93,11 +93,6 @@ export default function RealEstatePage() {
 
   const enhancedFaqs = [
     {
-      question: 'How quickly can I get started?',
-      answer:
-        'You can start using our platform immediately after signing up. Our onboarding team will help you import your data and set up your account within 24-48 hours.',
-    },
-    {
       question: 'Can I manage multiple properties?',
       answer:
         "Yes, our system is designed to handle multiple properties with ease, whether you're managing residential, commercial, or mixed portfolios.",

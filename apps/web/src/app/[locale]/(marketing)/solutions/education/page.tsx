@@ -91,11 +91,6 @@ export default function EducationPage() {
 
   const enhancedFaqs = [
     {
-      question: 'How quickly can we implement the system?',
-      answer:
-        'Implementation typically takes 2-4 weeks, including setup, training, and data migration.',
-    },
-    {
       question: 'Can it integrate with existing school systems?',
       answer:
         'Yes, our platform integrates with most Student Information Systems (SIS) and other educational tools.',

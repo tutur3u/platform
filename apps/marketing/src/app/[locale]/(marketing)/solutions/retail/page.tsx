@@ -91,11 +91,6 @@ export default function RetailPage() {
 
   const enhancedFaqs = [
     {
-      question: 'How quickly can we get started?',
-      answer:
-        'You can start using our retail management system within 24 hours. Our team will help with setup and training.',
-    },
-    {
       question: 'Can it integrate with my existing hardware?',
       answer:
         'Yes, our system is compatible with most POS hardware, barcode scanners, and receipt printers.',

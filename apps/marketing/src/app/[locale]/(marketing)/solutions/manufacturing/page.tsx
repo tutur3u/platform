@@ -90,11 +90,6 @@ export default function ManufacturingPage() {
 
   const enhancedFaqs = [
     {
-      question: 'How quickly can we implement the system?',
-      answer:
-        'Implementation typically takes 4-6 weeks, including setup, training, and integration with existing systems.',
-    },
-    {
       question: 'Can it integrate with our existing machinery?',
       answer:
         'Yes, our system supports integration with most modern manufacturing equipment and legacy systems.',

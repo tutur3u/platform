@@ -90,11 +90,6 @@ export default function HospitalityPage() {
 
   const enhancedFaqs = [
     {
-      question: 'How quickly can we implement the system?',
-      answer:
-        'Implementation typically takes 2-3 weeks, including staff training and data migration.',
-    },
-    {
       question: 'Can it integrate with existing hotel systems?',
       answer:
         'Yes, we offer integration with major PMS systems, booking engines, and channel managers.',

@@ -96,11 +96,6 @@ export default function RestaurantsPage() {
 
   const enhancedFaqs = [
     {
-      question: 'How quickly can I get started with the system?',
-      answer:
-        'Our restaurant management system can be set up within 24-48 hours. We provide comprehensive training and support to ensure a smooth transition.',
-    },
-    {
       question: 'Is the system suitable for multiple locations?',
       answer:
         'Yes, our system is designed to handle multiple locations with centralized management and reporting capabilities.',

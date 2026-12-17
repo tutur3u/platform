@@ -85,11 +85,6 @@ export default function ConstructionPage() {
 
   const enhancedFaqs = [
     {
-      question: 'How quickly can we implement the system?',
-      answer:
-        'Implementation typically takes 2-3 weeks, including staff training and data migration.',
-    },
-    {
       question: 'Can it handle multiple construction projects?',
       answer:
         'Yes, our platform is designed to manage multiple projects simultaneously with comprehensive tracking and reporting.',
