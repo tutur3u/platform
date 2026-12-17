@@ -65,7 +65,8 @@
     "./proxy-matcher": "./src/next/proxy-matcher.ts",
     "./start/metadata": "./src/start/metadata.ts",
     "./start/server-actions": "./src/start/server-actions.ts",
-    "./startup": "./src/server/startup.ts"
+    "./startup": "./src/server/startup.ts",
+    "./testing/app-redirects": "./src/next/app-redirect-fixture.ts"
   },
   "bin": {
     "start-bridge-routes": "./src/codegen/cli.ts"

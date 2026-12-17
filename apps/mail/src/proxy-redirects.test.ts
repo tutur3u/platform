@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { createBridgeHandler } from '@tuturuuu/start-bridge/start/handler';
+import { defineAppRedirectTests } from '@tuturuuu/start-bridge/testing/app-redirects';
 import { vi } from 'vitest';
-import { defineAppRedirectTests } from '../../../packages/start-bridge/src/next/app-redirect-fixture';
 
 vi.mock('next-intl/middleware', async () => {
   const { NextResponse } = await import('next/server');
