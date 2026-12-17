@@ -79,7 +79,11 @@ import {
   scenarioRoomModelFields,
   scenarioRoomUnavailableModel,
 } from './scenario-room-model.server';
-import { recordMeetPhase, timeMeetPhase } from './ssr-timing';
+import {
+  meetProfileTiming,
+  recordMeetPhase,
+  timeMeetPhase,
+} from './ssr-timing';
 
 async function roomModel(
   code: string,
@@ -264,7 +268,7 @@ async function workspaceModel(id: string) {
         );
   const userPromise = timeMeetPhase(
     'profile',
-    readSatelliteCurrentUser('meet').catch(() => ({
+    readSatelliteCurrentUser('meet', meetProfileTiming).catch(() => ({
       user: null,
       profileRead: false,
     }))
@@ -479,9 +483,11 @@ async function loadResolvedPageModel(url: URL) {
   }
   const badgeIdentity =
     actor && isExactTuturuuuDotComEmail(actor.email)
-      ? await getVerifiedAuthUser(
-          await createAdminClient({ noCookie: true }),
-          actor.id
+      ? await timeMeetPhase(
+          'badge',
+          createAdminClient({ noCookie: true }).then((admin) =>
+            getVerifiedAuthUser(admin, actor.id)
+          )
         )
       : null;
   const params: Record<string, string> = { locale };
@@ -518,7 +524,10 @@ async function loadResolvedPageModel(url: URL) {
   if (segments[0] === 'r' && segments[1] && segments.length === 2)
     return {
       ...common,
-      ...(await roomModel(segments[1], locale, url, common.showVersionBadge)),
+      ...(await timeMeetPhase(
+        'room',
+        roomModel(segments[1], locale, url, common.showVersionBadge)
+      )),
     };
   if (segments[0] === 'e' && segments[1] && segments.length === 2)
     return { ...common, ...(await eventRoomModel(segments[1], locale)) };

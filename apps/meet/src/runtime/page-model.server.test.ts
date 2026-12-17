@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   legacyPlans: vi.fn(),
   currentUser: vi.fn(),
   profileRead: { value: true },
+  profileTiming: vi.fn(),
   invitation: vi.fn(),
   workspaceContext: vi.fn(),
   isParleySession: vi.fn(),
@@ -64,10 +65,13 @@ vi.mock('@tuturuuu/meet-core/features/call/lib/meeting-duration', () => ({
 vi.mock('@tuturuuu/satellite/auth', () => ({
   getSatelliteAppSessionUser: mocks.sessionUser,
   getSatelliteCurrentUser: mocks.currentUser,
-  readSatelliteCurrentUser: async (app: string) => ({
-    user: await mocks.currentUser(app),
-    profileRead: mocks.profileRead.value,
-  }),
+  readSatelliteCurrentUser: async (app: string, timing?: unknown) => {
+    mocks.profileTiming(timing);
+    return {
+      user: await mocks.currentUser(app),
+      profileRead: mocks.profileRead.value,
+    };
+  },
 }));
 vi.mock('@tuturuuu/satellite/workspace-invitation', () => ({
   getPendingWorkspaceInvitation: mocks.invitation,
@@ -129,6 +133,7 @@ vi.mock('./request-context', () => ({
 import { invalidateMeetGuestHostCache } from '@tuturuuu/utils/meet-guest-host-cache';
 import { meetingPageFixture } from './page-model-test-fixtures';
 import { loadPageModel } from './page-model.server';
+import { meetProfileTiming } from './ssr-timing';
 
 const { code, meetingId, meetingRow } = meetingPageFixture;
 const { guestHostPolicy, guestPolicy, hostPolicy } = meetingPageFixture;
@@ -504,6 +509,8 @@ describe('workspace pages', () => {
     expect(model).toMatchObject({ kind: 'meetings' });
     expect(mocks.workspaceContext).toHaveBeenCalledWith('personal');
     expect(mocks.currentUser).toHaveBeenCalledWith('meet');
+    // The profile read reports its session and API phases to Server-Timing.
+    expect(mocks.profileTiming).toHaveBeenCalledWith(meetProfileTiming);
     expect(mocks.invitation).not.toHaveBeenCalled();
   });
 

@@ -1,3 +1,4 @@
+import type { SignedInLoaderTiming } from '@tuturuuu/utils/signed-in-loader-timing';
 import { meetRequest } from './request-context';
 
 /** Closed label set; nothing else can reach the response header. */
@@ -6,7 +7,11 @@ export const SERVER_TIMING_LABELS = [
   'invitation',
   'context',
   'profile',
+  'profile-session',
+  'profile-fetch',
   'hosting',
+  'badge',
+  'room',
   'total',
 ] as const;
 export type ServerTimingLabel = (typeof SERVER_TIMING_LABELS)[number];
@@ -56,6 +61,20 @@ export async function timeMeetPhase<T>(
     recordMeetPhase(label, performance.now() - startedAt);
   }
 }
+
+/**
+ * Splits the central profile read into the session check and the call to
+ * the profile API. Other phases the shared reader reports are not recorded.
+ */
+export const meetProfileTiming: SignedInLoaderTiming = {
+  measure(phase, work) {
+    const settled = Promise.resolve().then(() => work());
+    return phase === 'profile-session' || phase === 'profile-fetch'
+      ? timeMeetPhase(phase, settled)
+      : settled;
+  },
+  async appendToResponse() {},
+};
 
 /**
  * Appends Server-Timing to a signed-in HTML 200 only: the actor phase is

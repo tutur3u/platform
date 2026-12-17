@@ -22,6 +22,7 @@ vi.mock('@tuturuuu/utils/next-config', () => ({
 import { markSignedInDocument } from './document-cache';
 import { handleMeetRequest } from './handler';
 import {
+  meetProfileTiming,
   recordMeetPhase,
   SERVER_TIMING_LABELS,
   type ServerTimingLabel,
@@ -42,14 +43,8 @@ function serve(respond: () => Response) {
   );
 }
 function signedIn(response: Response) {
-  for (const label of [
-    'actor',
-    'invitation',
-    'context',
-    'profile',
-    'hosting',
-  ] as const)
-    recordMeetPhase(label, 12.34);
+  for (const label of SERVER_TIMING_LABELS)
+    if (label !== 'total') recordMeetPhase(label, 12.34);
   return response;
 }
 
@@ -142,6 +137,34 @@ describe('Server-Timing on signed-in documents', () => {
     expect(value).not.toContain('user-email');
     for (const label of ['context', 'profile', 'hosting'])
       expect(value).not.toContain(`${label};`);
+  });
+
+  it('splits the profile read into its session check and API call', async () => {
+    const results: unknown[] = [];
+    ports.start.mockImplementation(async () => {
+      recordMeetPhase('actor', 1);
+      results.push(
+        await meetProfileTiming.measure('profile-session', async () => 'user'),
+        await meetProfileTiming.measure('profile-fetch', async () => 'body'),
+        await meetProfileTiming.measure('profile-api', async () => 'profile'),
+        await meetProfileTiming
+          .measure('profile-fetch', async () => {
+            throw new Error('offline');
+          })
+          .catch((error: Error) => error.message)
+      );
+      return new Response('x', { headers: html });
+    });
+    const timed = await handleMeetRequest(
+      new Request('https://meet.tuturuuu.com/personal/meetings'),
+      {} as never,
+      ctx
+    );
+    const value = timed.headers.get('server-timing') ?? '';
+    expect(results).toEqual(['user', 'body', 'profile', 'offline']);
+    expect(value).toMatch(pattern);
+    expect(value).toContain('profile-session;dur=');
+    expect(value).toContain('profile-fetch;dur=');
   });
 });
 
