@@ -232,8 +232,9 @@ export function PaneChrome({
             type="button"
             variant="ghost"
             size="sm"
+            shape="pill"
             className={cn(
-              'h-8 min-w-0 gap-2 rounded-full px-2 font-semibold',
+              'h-8 min-w-0 px-2 font-semibold',
               titleYields &&
                 'min-w-14 shrink-[999] @max-md:min-w-12 @max-md:gap-1 @max-md:px-1'
             )}

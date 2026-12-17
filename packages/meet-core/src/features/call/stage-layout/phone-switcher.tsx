@@ -113,7 +113,8 @@ export function PhoneSwitcher({
           <Button
             type="button"
             variant="outline"
-            className="mt-2 h-11 gap-2 rounded-full"
+            shape="pill"
+            className="mt-2 h-11"
             onClick={() => {
               handoff.current = onBrowse;
               onOpenChange(false);
@@ -127,7 +128,8 @@ export function PhoneSwitcher({
           <Button
             type="button"
             variant="ghost"
-            className="h-11 gap-2 rounded-full"
+            shape="pill"
+            className="h-11"
             onClick={() => {
               handoff.current = onMinimize;
               onOpenChange(false);

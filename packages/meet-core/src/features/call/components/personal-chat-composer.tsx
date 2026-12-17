@@ -52,9 +52,10 @@ export function PersonalChatComposer({
           {onTalk && (
             <Button
               type="button"
-              variant="ghost"
+              variant="muted"
               size="icon"
-              className="size-9 shrink-0 rounded-full pointer-coarse:size-11 text-muted-foreground"
+              shape="pill"
+              className="size-9 shrink-0 pointer-coarse:size-11"
               aria-label={ta('talk')}
               disabled={locked}
               onClick={onTalk}
@@ -89,7 +90,8 @@ export function PersonalChatComposer({
           <Button
             type="submit"
             size="icon"
-            className="size-9 shrink-0 rounded-full pointer-coarse:size-11"
+            shape="pill"
+            className="size-9 shrink-0 pointer-coarse:size-11"
             aria-label={t('send')}
             disabled={!draft.trim() || locked || blockedDraft}
           >
