@@ -3,8 +3,8 @@
     "shadcn/no-arbitrary-values": 3056,
     "shadcn/no-inline-styles": 2422,
     "shadcn/no-raw-colors": 2652,
-    "shadcn/no-restyle": 18214,
-    "shadcn/no-unknown-classes": 1277,
+    "shadcn/no-restyle": 18206,
+    "shadcn/no-unknown-classes": 1275,
     "shadcn/require-static-classes": 414
   },
   "files": {

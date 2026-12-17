@@ -297,6 +297,14 @@ const redirects = [
     location: toolsAppRandomRedirectLocation,
   },
   {
+    path: `/${DEFAULT_LOCALE}/solutions/healthcare`,
+    location: '/solutions/healthcare',
+  },
+  {
+    path: `/${DEFAULT_LOCALE}/solutions/pharmacies`,
+    location: '/solutions/pharmacies',
+  },
+  {
     path: '/pricing',
     location: '/?hash-nav=1#pricing',
   },
