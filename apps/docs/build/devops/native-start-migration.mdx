@@ -359,21 +359,24 @@ Where wired, use the 30–60 minute post-deploy watch with automatic rollback.
   additive, including routine bodies, `DO` blocks and constant dynamic SQL
   ([pending SQL guard](https://github.com/tutur3u/platform/blob/main/scripts/ci/production-migration-sql-guard.mjs)).
   It refuses dropped tables, schemas, columns and extensions, `TRUNCATE`,
-  `DELETE` without a filter on the table's own columns, `DELETE` while any
+  `DELETE` without a filter on the table's own columns (an `ALL` or negated
+  `ANY` over an array a query, parameter or variable supplies does not
+  filter), `DELETE` while any
   pending migration adds a cascading foreign key or attaches a partition,
   `DELETE` from a table whose name a pending migration gives a routine,
   `DELETE` through a view a pending migration makes or renames, or decided by
   a relation it makes, `DELETE` that runs after another pending migration
   file (or sits in a routine, prepared statement or `pg_cron` job beside
   one) unless it names its table with the schema, its condition compares
-  only its own columns with constants, parameters or variables, its table is
-  not named in that file, no field it
+  only its own columns with constants, parameters or variables (never a
+  whole record such as a trigger's `OLD`), its table is not named in that
+  file, no field it
   selects is a column that file renames, and that file runs only statement
   kinds on an allowlist (no extensions, operators, casts, rules or text
   search objects), changes no setting outside a short allowlist (a
-  `search_path` counts when it can put `pg_temp` or another schema ahead of
-  `pg_catalog`, or send an unqualified `CREATE` into either, and `SET ROLE`
-  counts), makes no temporary object, writes no system catalog (also
+  `search_path` counts when it lists `pg_temp` outside a routine's own `SET`
+  clause, or can put another schema ahead of `pg_catalog` or send an
+  unqualified `CREATE` into it, and `SET ROLE` counts), makes no temporary object, writes no system catalog (also
   through a view or an unqualified `pg_` name), renames or drops no schema,
   makes, renames, drops or moves nothing in `pg_catalog` or `pg_temp`, makes
   or renames no type under a built-in type's name, makes no unqualified

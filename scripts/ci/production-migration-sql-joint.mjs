@@ -35,9 +35,11 @@ export function identifiers(tree, found = [], fields = []) {
 // unless a search_path names them, and an unqualified CREATE lands in the
 // first schema it lists that exists. A harmless search_path lists only
 // plain lowercase names (a quoted one keeps its case and may hold commas or
-// spaces), pg_temp only last after public or pg_catalog, and pg_catalog
-// only first in a routine's own SET clause (`clause`). A setting name the
-// guard cannot read refuses on its own.
+// spaces), and pg_temp only last after public or pg_catalog and pg_catalog
+// only first, both in a routine's own SET clause (`clause`) only: an
+// unqualified CREATE lands in pg_temp when the role cannot use the schemas
+// listed before it, and a routine body's unqualified CREATE counts anyway.
+// A setting name the guard cannot read refuses on its own.
 export function reshapingSetting(name, value, clause = false) {
   if (name !== 'search_path')
     return !SAFE_SETTINGS.has(name) && !/^enable_/u.test(name);
@@ -57,7 +59,8 @@ export function reshapingSetting(name, value, clause = false) {
     catalog > 0 ||
     (catalog === 0 && !clause) ||
     (temp !== -1 &&
-      (temp !== schemas.length - 1 ||
+      (!clause ||
+        temp !== schemas.length - 1 ||
         !before.some((schema) => ['pg_catalog', 'public'].includes(schema))))
   );
 }
@@ -84,6 +87,10 @@ const systemName = (names) =>
   names.slice(0, -1).some((name) => SYSTEM_SCHEMA.test(name)) ||
   (names.length === 1 && PLAIN_TYPES.has(names[0]));
 
+// The first branch of set operation `select`, which holds its INTO.
+const firstBranch = (select) =>
+  select.larg ? firstBranch(select.larg) : select;
+
 // The name list of a type that statement `body` of kind `type` makes: CREATE
 // TYPE and DOMAIN, and the relations, each with a row type, that CREATE
 // TABLE, VIEW, SEQUENCE and TABLE AS and SELECT INTO make.
@@ -99,7 +106,7 @@ function madeType(type, body) {
     CreateSeqStmt: body.sequence,
     CreateStmt: body.relation,
     CreateTableAsStmt: body.into?.rel,
-    SelectStmt: body.intoClause?.rel,
+    SelectStmt: firstBranch(body).intoClause?.rel,
     ViewStmt: body.view,
   }[type];
   return range && [range.schemaname, range.relname].filter(Boolean);
@@ -144,6 +151,7 @@ export function reshapingStatement(type, body, deferred = false) {
       !REGULAR_OBJECTS.has(kind) ||
       SYSTEM_SCHEMA.test(body.newschema ?? '') ||
       named.some(systemName) ||
+      PLAIN_TYPES.has(body.newname) ||
       (ROUTINE_KINDS.includes(kind) && named.some((name) => name.length === 1))
     );
   }

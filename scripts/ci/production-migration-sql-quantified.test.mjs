@@ -15,6 +15,10 @@ for (const sql of [
   "DELETE FROM public.users WHERE (id <> ALL (COALESCE((SELECT array_agg(1) WHERE false), '{}'))) = true;",
   'DELETE FROM public.users WHERE id::text <> ALL (ARRAY[JSON_ARRAY(SELECT 1 WHERE false)::text]);',
   "DO $$ BEGIN EXECUTE 'DELETE FROM public.users WHERE id <> ALL ($1)' USING ARRAY(SELECT 1 WHERE false); END $$;",
+  'CREATE FUNCTION public.rm(p int[]) RETURNS void LANGUAGE sql AS $$ DELETE FROM public.users WHERE id <> ALL (p) $$;',
+  'CREATE FUNCTION public.rm(p int[]) RETURNS void LANGUAGE sql AS $$ DELETE FROM public.users WHERE id <> ALL (rm.p) $$;',
+  'CREATE FUNCTION public.rm(p int[]) RETURNS void LANGUAGE sql AS $$ DELETE FROM public.users WHERE NOT (id = ANY (p)) $$;',
+  'DO $$ DECLARE v int[] := public.get_e(); BEGIN DELETE FROM public.users WHERE id <> ALL (v); END $$;',
 ]) {
   test(`an array a query computes, which may be empty, refuses: ${sql}`, () => {
     assert.ok(kinds(sql).includes('delete-all'), kinds(sql).join(' | '));
@@ -25,6 +29,7 @@ for (const sql of [
   'DELETE FROM public.users WHERE id = ANY (ARRAY(SELECT o.user_id FROM public.orders o WHERE o.user_id = users.id AND o.x));',
   "DELETE FROM public.users WHERE id = ANY ('{1,2}'::int[]);",
   "DELETE FROM public.users WHERE id <> ALL ('{1,2}'::int[]);",
+  'CREATE FUNCTION public.rm(p int[]) RETURNS void LANGUAGE sql AS $$ DELETE FROM public.users WHERE id = ANY (p) $$;',
   'DELETE FROM public.users WHERE id = ANY ((SELECT array_agg(u) FROM public.e));',
   "DELETE FROM public.users WHERE id = ANY (COALESCE((SELECT array_agg(u) FROM public.e), '{}'));",
   'DELETE FROM public.users WHERE NOT (id <> ALL (ARRAY(SELECT o.user_id FROM public.orders o WHERE o.user_id = users.id)));',

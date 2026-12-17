@@ -198,6 +198,22 @@ for (const [made, sql] of [
     refuses(sql, NAMED, made);
   });
 
+for (const sql of [
+  'CREATE FUNCTION public.tr() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN DELETE FROM public.users WHERE id > 0 AND NOT (OLD IS NOT NULL); RETURN OLD; END $$;',
+  "CREATE FUNCTION public.tr() RETURNS trigger LANGUAGE plpgsql AS $$ DECLARE r record; BEGIN DELETE FROM public.users WHERE r::text = '(1)'; RETURN OLD; END $$;",
+  'CREATE FUNCTION public.tr() RETURNS trigger LANGUAGE plpgsql AS $$ DECLARE r record; BEGIN DELETE FROM public.users WHERE ROW(id, r) = ROW(1, NULL); RETURN OLD; END $$;',
+  'CREATE FUNCTION public.tr() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN DELETE FROM public.users WHERE id > 0 AND OLD = NEW; RETURN OLD; END $$;',
+  'CREATE FUNCTION public.tr() RETURNS trigger LANGUAGE plpgsql AS $$ DECLARE r record; BEGIN DELETE FROM public.users WHERE r IS NULL; RETURN OLD; END $$;',
+  'CREATE FUNCTION public.tr() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN DELETE FROM public.users WHERE id > 0 AND OLD.* = NEW.*; RETURN OLD; END $$;',
+])
+  test(`a DELETE reading a whole record variable beside another pending file refuses: ${sql}`, () => {
+    refuses(
+      sql,
+      READS_MORE,
+      'ALTER TABLE public.trig_src ADD COLUMN extra int;'
+    );
+  });
+
 test('a DELETE from a table not named with its schema beside another pending file refuses', () => {
   refuses(
     'DELETE FROM users WHERE id = 1;',
@@ -240,6 +256,8 @@ for (const sql of [
   'WITH c AS (SELECT 1 AS u), d AS (DELETE FROM public.users WHERE id = 1 RETURNING 1) SELECT 1;',
   'CREATE FUNCTION public.rm(p int) RETURNS void LANGUAGE sql AS $$ DELETE FROM public.users WHERE id = p $$;',
   'CREATE FUNCTION public.rm2(p int) RETURNS void LANGUAGE plpgsql AS $$ BEGIN DELETE FROM public.users WHERE id = p; END $$;',
+  'CREATE FUNCTION public.rm3(p int) RETURNS void LANGUAGE sql AS $$ DELETE FROM public.users WHERE id = (p + 1)::int8 $$;',
+  'DELETE FROM public.users WHERE old IS NOT NULL;',
 ]) {
   test(`a plain DELETE beside pending files admits: ${sql}`, () => {
     assert.deepEqual(pendingRefusals(sql), []);
@@ -366,6 +384,14 @@ for (const made of [
   'CREATE FUNCTION public.mk() RETURNS void LANGUAGE plpgsql SET search_path = pg_catalog AS $$ BEGIN CREATE SEQUENCE int12; END $$;',
   'CREATE FUNCTION public.mk() RETURNS void LANGUAGE plpgsql SET search_path = pg_catalog AS $$ BEGIN CREATE TABLE int13 AS SELECT 1; END $$;',
   'CREATE FUNCTION public.mk() RETURNS void LANGUAGE sql SET search_path = pg_catalog AS $$ SELECT 1 INTO int14 $$;',
+  'REVOKE USAGE ON SCHEMA public FROM CURRENT_USER, PUBLIC;\nSET search_path = public, pg_temp;\nCREATE DOMAIN d_trunc AS pg_catalog.varchar(1);\nALTER DOMAIN d_trunc RENAME TO text;\nGRANT USAGE ON SCHEMA public TO CURRENT_USER, PUBLIC;\nSET search_path = public;',
+  "SELECT set_config('search_path', 'public, pg_temp', false);",
+  'ALTER DOMAIN public.d_trunc RENAME TO text;',
+  'ALTER TABLE public.t_tmp RENAME TO numeric;',
+  'SET search_path = public, pg_temp;',
+  'SELECT 1 INTO pg_catalog.foo UNION SELECT 2;',
+  'CREATE FUNCTION public.mk() RETURNS void LANGUAGE sql SET search_path = pg_catalog AS $$ SELECT 1 INTO int14 UNION SELECT 2 $$;',
+  'SELECT 1 INTO text EXCEPT SELECT 2;',
 ])
   test(`a plain DELETE beside a pending file that reshapes it refuses: ${made}`, () => {
     refuses(

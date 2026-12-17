@@ -389,8 +389,9 @@ function reads(node, scope, outer = true, polarity = SAME) {
   const values = (select) => reads(select.targetList, scope, false, UNKNOWN);
   // `x op ANY (ARRAY(query))` holds as `x op ANY (query)`, and likewise
   // ALL. Every row satisfies ALL over an empty array, so under ALL, or ANY
-  // where the condition holds when it is false, an array a query computes or
-  // EXECUTE ... USING binds to $n decides whatever the tested value reads.
+  // where the condition holds when it is false, an array a query computes, or
+  // EXECUTE ... USING, a routine's caller or a variable's initializer binds
+  // to a parameter or variable, decides whatever the tested value reads.
   const quantified = node.A_Expr?.kind;
   if (quantified === 'AEXPR_OP_ANY' || quantified === 'AEXPR_OP_ALL') {
     const { lexpr, rexpr } = node.A_Expr;
@@ -405,7 +406,8 @@ function reads(node, scope, outer = true, polarity = SAME) {
       );
     if (
       next !== SAME &&
-      /"(?:SubLink|SelectStmt|ParamRef)"/u.test(JSON.stringify(rexpr))
+      (/"(?:SubLink|SelectStmt|ParamRef)"/u.test(JSON.stringify(rexpr)) ||
+        variableRefs(rexpr, scope.variables).length > 0)
     )
       return false;
   }
@@ -476,7 +478,8 @@ export function deleteFilter(body, variables = new Set()) {
   const where = body.whereClause;
   const unseen = [];
   const calls = [];
-  const across = { plain: plainDelete(body), attributes: attributes(where) };
+  const plain = plainDelete(body, variables);
+  const across = { plain, attributes: attributes(where) };
   if (where?.A_Const?.boolval && !where.A_Const.boolval.boolval)
     return { filters: true, unseen, calls, ...across };
   if (!where) return { filters: false, unseen, calls, ...across };
@@ -488,24 +491,61 @@ export function deleteFilter(body, variables = new Set()) {
   const own = ({ fields, outer }) =>
     (fields.length === 2 && fields[0] === table && (outer || !shadowed)) ||
     (fields.length === 1 && outer && !using);
-  const filters = reads(where, { own, unseen, calls });
+  const filters = reads(where, { own, unseen, calls, variables });
   return { filters, unseen, calls, ...across };
 }
+
+// Column references in `node` that start with a name in `variables`: a
+// routine parameter, PL/pgSQL variable or qualifier. Only the node itself
+// when `direct`.
+function variableRefs(node, variables = new Set(), direct = false) {
+  const found = [];
+  const check = (ref) => {
+    const first = ref?.fields?.[0]?.String?.sval;
+    if (first !== undefined && variables.has(first)) found.push(ref);
+  };
+  if (direct) check(node?.ColumnRef);
+  else
+    JSON.stringify(node ?? null, (key, value) => {
+      if (key === 'ColumnRef') check(value);
+      return value;
+    });
+  return found;
+}
+
+// True when column reference `ref` reads a whole record variable, such as a
+// trigger's OLD or NEW row or `rec.*`, whose fields a column added to its
+// table changes.
+const wholeRecord = (ref, variables) => {
+  const [first, second] = ref.fields ?? [];
+  const name = first?.String?.sval;
+  return (
+    variables.has(name) &&
+    (second?.A_Star !== undefined ||
+      (ref.fields.length === 1 && ['new', 'old'].includes(name)))
+  );
+};
 
 // True when which rows DELETE statement `body` deletes follows only from
 // its table's columns, constants of built-in types, parameters and
 // variables, compared with built-in operators: a table named with its
-// schema, which no search_path redirects, no USING list, and a
+// schema, which no search_path redirects, no USING list, no whole record
+// variable read, cast, tested for NULL or put in a row, and a
 // condition without calls, subqueries, collations or operators named with a
 // schema. Fields it selects are read across pending files as `attributes`
 // (see deleteFilter). Such a condition cannot read a CTE, and the
 // DELETE does not see rows its CTEs write. Rows a statement in another
 // pending file writes or reads cannot decide it (see jointFindings).
-export function plainDelete(body) {
+export function plainDelete(body, variables = new Set()) {
   if ((body.usingClause ?? []).length > 0) return false;
   if (body.relation?.schemaname === undefined) return false;
   let plain = true;
+  const bare = (node) => variableRefs(node, variables, true).length > 0;
   JSON.stringify(body.whereClause, (key, value) => {
+    if (key === 'NullTest' && bare(value.arg)) plain = false;
+    if (key === 'TypeCast' && bare(value.arg)) plain = false;
+    if (key === 'RowExpr' && (value.args ?? []).some(bare)) plain = false;
+    if (key === 'ColumnRef' && wholeRecord(value, variables)) plain = false;
     if (/^[A-Z]/u.test(key) && !PLAIN_NODES.has(key)) plain = false;
     if (key === 'A_Expr' && (value.name ?? []).length !== 1) plain = false;
     if (key === 'SQLValueFunction' && !PLAIN_CLOCKS.has(value.op))
