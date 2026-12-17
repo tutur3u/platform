@@ -283,11 +283,9 @@ const limited = (select) =>
 
 // True when every value query `select` computes or groups by is a column or
 // a constant: a set-returning call there can return no rows whatever its
-// conditions read. Functions of a row that look like columns (see
-// attributes) are checked against routines pending migrations make.
-function plainValues(select, scope) {
+// conditions read.
+function plainValues(select) {
   const clauses = [...valueClauses(select), select.groupClause];
-  scope.calls.push(...attributes(clauses));
   const plain = (node) => {
     while (node?.TypeCast) node = node.TypeCast.arg;
     return Boolean(node?.ColumnRef || node?.A_Const);
@@ -303,8 +301,9 @@ function plainValues(select, scope) {
 
 // Whether one of `checks` passes, keeping the unseen relations (see
 // deleteFilter) of the passing check with the fewest: the others need not
-// decide the condition. Within a branching expression (`scope.branching`),
-// whose value may come from any part, it keeps those of every check.
+// decide the condition. Within an expression other than AND, OR and NOT
+// (`scope.branching`), whose value may come from any part, it keeps those
+// of every check.
 function anyOf(scope, checks) {
   if (scope.branching) return checks.map((check) => check()).some(Boolean);
   let best;
@@ -349,6 +348,11 @@ function readsQuery(select, scope, polarity, extra = []) {
       )
     );
   }
+  // The relations its values read decide what it returns.
+  JSON.stringify([select.targetList, select.valuesLists], (key, value) => {
+    if (key === 'RangeVar') scope.unseen.push(value.relname);
+    return value;
+  });
   // Where how the condition follows the rows is unknown, a query that may
   // return a grand total row decides it whatever its conditions read.
   if (polarity === UNKNOWN && totals(select)) return false;
@@ -370,7 +374,7 @@ function readsQuery(select, scope, polarity, extra = []) {
     ...extra.map((part) => () => part(select)),
   ];
   if (!strict) return anyOf(scope, parts);
-  const known = joins && !limited(select) && plainValues(select, scope);
+  const known = joins && !limited(select) && plainValues(select);
   return Boolean(known) && parts.length > 0 && allOf(parts);
 }
 
@@ -443,13 +447,13 @@ function reads(node, scope, outer = true, polarity = SAME) {
   // A query outside a SubLink, such as that of JSON_ARRAY(SELECT ...).
   if (node.SelectStmt)
     return readsQuery(node.SelectStmt, scope, UNKNOWN, [values]);
-  if (BRANCHING.some((key) => node[key]) && !scope.branching) {
-    scope.branching = true;
-    const found = anyOf(scope, each(Object.values(node), UNKNOWN));
-    scope.branching = false;
-    return found;
-  }
-  return anyOf(scope, each(Object.values(node), UNKNOWN));
+  // Any operand of another expression, such as a comparison, IN list,
+  // CASE or COALESCE, may decide its value, so the relations of each count.
+  if (scope.branching) return anyOf(scope, each(Object.values(node), UNKNOWN));
+  scope.branching = true;
+  const found = anyOf(scope, each(Object.values(node), UNKNOWN));
+  scope.branching = false;
+  return found;
 }
 
 // FROM items whose range name PostgreSQL derives from their content.
@@ -491,13 +495,13 @@ export const deleteName = (body) =>
 
 //
 // `unseen` lists the relations a query reads where the condition holds when
-// that query returns no rows: an empty one there matches every row. `calls`
-// lists the names such a query may call as functions of a row. `plain` and
-// `attributes` are read across pending files (see plainDelete).
+// that query returns no rows: an empty one there matches every row.
+// `attributes` lists the fields it selects, which may call routines of a row
+// (see jointFindings); `plain` and `columns` are read across pending files
+// (see plainDelete).
 export function deleteFilter(body, variables = new Set()) {
   const where = body.whereClause;
   const unseen = [];
-  const calls = [];
   const plain = plainDelete(body, variables);
   const across = {
     plain,
@@ -505,18 +509,18 @@ export function deleteFilter(body, variables = new Set()) {
     columns: columns(where),
   };
   if (where?.A_Const?.boolval && !where.A_Const.boolval.boolval)
-    return { filters: true, unseen, calls, ...across };
-  if (!where) return { filters: false, unseen, calls, ...across };
+    return { filters: true, unseen, ...across };
+  if (!where) return { filters: false, unseen, ...across };
   const table = deleteName(body);
-  if (variables.has(table)) return { filters: false, unseen, calls, ...across };
+  if (variables.has(table)) return { filters: false, unseen, ...across };
   const ranges = rangeNames(where);
   const shadowed = ranges.has(table) || ranges.has('*');
   const using = (body.usingClause ?? []).length > 0;
   const own = ({ fields, outer }) =>
     (fields.length === 2 && fields[0] === table && (outer || !shadowed)) ||
     (fields.length === 1 && outer && !using && !variables.has(fields[0]));
-  const filters = reads(where, { own, unseen, calls, variables });
-  return { filters, unseen, calls, ...across };
+  const filters = reads(where, { own, unseen, variables });
+  return { filters, unseen, ...across };
 }
 
 // Column references in `node` that start with a name in `variables`: a
@@ -557,22 +561,24 @@ function constantArray(node, scope, outer) {
   return constant;
 }
 
-// Expressions whose value may come from a part that reads no column.
-const BRANCHING = ['CaseExpr', 'CoalesceExpr', 'MinMaxExpr'];
-
 // True when which rows DELETE statement `body` deletes follows only from
 // its table's columns and constants of built-in types, compared with
 // built-in operators: a table named with its schema, which no search_path
 // redirects; outside PL/pgSQL (see `variables`, the qualifiers in scope);
-// no USING list; and a condition without parameters or variables (whose
-// values a caller or a record's columns decide), calls, subqueries,
-// collations or operators named with a schema. The columns and fields it
-// reads are read across pending files as `columns` and `attributes` (see
-// deleteFilter). Such a condition cannot read a CTE, and the
-// DELETE does not see rows its CTEs write. Rows a statement in another
-// pending file writes or reads cannot decide it (see jointFindings).
+// no USING list or WITH clause, whose statements run however many rows it
+// deletes; a RETURNING list of columns only, which may otherwise run
+// anything once for each row; and a condition without parameters or
+// variables (whose values a caller or a record's columns decide), calls,
+// subqueries, collations or operators named with a schema. The columns and
+// fields it reads are read across pending files as `columns` and
+// `attributes` (see deleteFilter). Rows a statement in another pending file
+// writes or reads cannot decide it (see jointFindings).
 export function plainDelete(body, variables = new Set()) {
-  if ((body.usingClause ?? []).length > 0) return false;
+  if ((body.usingClause ?? []).length > 0 || body.withClause) return false;
+  if (
+    (body.returningList ?? []).some((item) => !item.ResTarget?.val?.ColumnRef)
+  )
+    return false;
   if (body.relation?.schemaname === undefined) return false;
   // PL/pgSQL declares FOUND in every body, where control flow the guard
   // does not read decides whether a DELETE runs.

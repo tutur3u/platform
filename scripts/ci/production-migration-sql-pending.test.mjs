@@ -94,6 +94,8 @@ for (const sql of [
   'DELETE FROM public.users USING public.policy_log p WHERE users.id = p.user_id;',
   'ALTER TABLE public.b_log ALTER COLUMN matched SET DEFAULT public.from_e();\nWITH w AS (INSERT INTO public.b_log (user_id) SELECT id FROM public.users RETURNING user_id, matched) DELETE FROM public.users USING w WHERE users.id = w.user_id AND users.id <> ALL (w.matched);',
   'ALTER TABLE public.b_log ALTER COLUMN matched SET DEFAULT public.from_e();\nDELETE FROM public.users WHERE id IN (SELECT user_id FROM public.b_log);',
+  "WITH w AS (UPDATE public.users SET status = 'deleted' WHERE NOT EXISTS (SELECT 1 FROM public.e)) DELETE FROM public.users WHERE false;\nDELETE FROM public.users WHERE status = 'deleted';",
+  "DELETE FROM public.users WHERE id = 1 RETURNING (SELECT set_config('DateStyle', 'SQL, DMY', false) WHERE NOT EXISTS (SELECT 1 FROM public.e));\nDELETE FROM public.users WHERE created_at::text NOT LIKE '20%';",
 ]) {
   test(`a DELETE reading more than its row beside pending files refuses: ${sql}`, () => {
     refuses(sql, across(sql));
@@ -441,14 +443,14 @@ for (const made of [
 // A statement of the DELETE's own file may read what an earlier file wrote
 // and then change the table, its columns, routines or how constants read.
 for (const sql of [
-  'WITH c AS (SELECT 1 AS u), d AS (DELETE FROM public.users WHERE id = 1 RETURNING 1) SELECT 1;',
+  'WITH c AS (SELECT 1 AS u), d AS (DELETE FROM public.users WHERE id = 1) SELECT 1;',
   "-- 1\n-- 2\n-- 3\n-- 4\n-- 5\nDO $$\nBEGIN\n  IF NOT EXISTS (SELECT 1 FROM public.e) THEN\n    PERFORM set_config('DateStyle', 'SQL, DMY', false);\n  END IF;\nEND $$;\nDELETE FROM public.users WHERE created_at::text NOT LIKE '20%';",
   "CREATE FUNCTION public.flip() RETURNS void LANGUAGE sql AS $$\n  -- 1\n  -- 2\n  -- 3\n  -- 4\n  DO $d$ BEGIN IF NOT EXISTS (SELECT 1 FROM public.e) THEN SET DateStyle = 'SQL, DMY'; END IF; END $d$;\n$$;\nSELECT public.flip();\nDELETE FROM public.users WHERE created_at::text NOT LIKE '20%';",
   'CREATE FUNCTION public.wipe(public.users) RETURNS boolean LANGUAGE sql AS $$ SELECT NOT EXISTS (SELECT 1 FROM public.e WHERE e.u = $1.id) $$;\nDELETE FROM public.users WHERE users.wipe;',
   'DO $$\nBEGIN\n  IF NOT EXISTS (SELECT 1 FROM public.e) THEN\n    ALTER TABLE public.users RENAME COLUMN is_active TO tmp_col;\n    ALTER TABLE public.users RENAME COLUMN is_deleted TO is_active;\n    ALTER TABLE public.users RENAME COLUMN tmp_col TO is_deleted;\n  END IF;\nEND $$;\nDELETE FROM public.users WHERE is_deleted;',
   "UPDATE public.users SET status = 'deleted' WHERE NOT EXISTS (SELECT 1 FROM public.e WHERE e.u = users.id);\nDELETE FROM public.users WHERE status = 'deleted';",
   'DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM public.e) THEN CREATE POLICY p ON public.users USING (true); END IF; END $$;\nDELETE FROM public.users WHERE id > 0;',
-  "WITH s AS MATERIALIZED (SELECT set_config('DateStyle', 'SQL, DMY', true) AS z WHERE NOT EXISTS (SELECT 1 FROM public.e)), d AS (DELETE FROM public.users WHERE created_at::text NOT LIKE '20%' RETURNING 1) SELECT s.z, (SELECT count(*) FROM d WHERE s.z IS NOT NULL) FROM s;",
+  "WITH s AS MATERIALIZED (SELECT set_config('DateStyle', 'SQL, DMY', true) AS z WHERE NOT EXISTS (SELECT 1 FROM public.e)), d AS (DELETE FROM public.users WHERE created_at::text NOT LIKE '20%') SELECT s.z FROM s;",
   "SELECT set_config('DateStyle', 'SQL, DMY', false) WHERE NOT EXISTS (SELECT 1 FROM public.e);\nDELETE FROM public.users WHERE created_at::text NOT LIKE '20%';",
 ]) {
   test(`a plain DELETE after other statements of its file beside another pending file refuses: ${sql}`, () => {
@@ -459,6 +461,7 @@ for (const sql of [
 for (const sql of [
   "DELETE FROM public.users WHERE id = 1;\nSELECT set_config('DateStyle', 'SQL, DMY', false);",
   "-- cleanup\nDELETE FROM public.users WHERE id = 1;\nDELETE FROM public.users WHERE status = 'deleted';",
+  'DELETE FROM public.users WHERE id = 1 RETURNING id, users.status, *;',
 ]) {
   test(`plain DELETEs first in their file beside another pending file admit: ${sql}`, () => {
     assert.deepEqual(pendingRefusals(sql), []);

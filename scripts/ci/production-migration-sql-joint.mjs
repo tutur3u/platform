@@ -227,7 +227,9 @@ const CASCADING_DELETE =
 // that name in its body from the table into a qualifier of its parameters.
 // A view or renamed relation can turn a DELETE from it into one of every row
 // of a table, and a relation made by a pending migration holds rows the
-// guard cannot see, such as none, which a DELETE condition can test.
+// guard cannot see, such as none, which a DELETE condition can test. A field
+// a DELETE condition selects calls a routine of that name taking the row,
+// which any pending migration may make.
 //
 // What another pending file does can decide a DELETE in ways no name in
 // the DELETE shows: rows, sequences, settings, comments, types, collations
@@ -236,12 +238,12 @@ const CASCADING_DELETE =
 // job) runs whenever a caller, whose conditions any pending file may decide,
 // runs it, so it refuses beside any other pending file. A DELETE that runs
 // after another pending file must be plain (see plainDelete), from a table
-// no other such file names, read no column or field named like a routine
-// or column one makes or renames, and run after no file that changes how
-// its constants and operators read (see reshapes in the classifier). It
-// must also be a statement of its own, after none in its file but other
-// DELETEs: any other may read what the other files write and then change
-// the table, its columns, routines or how constants read.
+// no other such file names, read no column or field one renames, and run
+// after no file that changes how its constants and operators read (see
+// reshapes in the classifier). It must also be a statement of its own,
+// after none in its file but other DELETEs: any other may read what the
+// other files write and then change the table, its columns, routines or
+// how constants read.
 export function jointFindings(inspections) {
   const all = (field) => new Set(inspections.flatMap((item) => item[field]));
   const cascades = inspections.some(({ cascades }) => cascades.length > 0);
@@ -254,7 +256,7 @@ export function jointFindings(inspections) {
     const found = [];
     const add = (kind, line) => found.push({ kind, line });
     for (const item of deletes) {
-      const { line, table, relation, unseen, calls, deferred } = item;
+      const { line, table, relation, unseen, deferred } = item;
       if (cascades) add(CASCADING_DELETE, line);
       if (renamed.has(table))
         add('delete-all (routine renamed to the table)', line);
@@ -263,7 +265,7 @@ export function jointFindings(inspections) {
           'delete-all (DELETE through a view a pending migration makes)',
           line
         );
-      if (calls.some((name) => routines.has(name)))
+      if (item.attributes.some((name) => routines.has(name)))
         add(
           'delete-all (DELETE filtered by a routine a pending migration makes)',
           line
@@ -278,7 +280,6 @@ export function jointFindings(inspections) {
       const theirs = (fields) =>
         new Set(others.flatMap((other) => fields.flatMap((f) => other[f])));
       const names = new Set(lower([...theirs(['names'])]));
-      const changed = theirs(['routines', 'renames']);
       const fields = theirs(['fields']);
       if (deferred)
         add(
@@ -298,11 +299,6 @@ export function jointFindings(inspections) {
       else if (names.has(relation?.toLowerCase()))
         add(
           'delete-all (DELETE from a relation another pending migration names)',
-          line
-        );
-      else if (item.attributes.some((name) => changed.has(name)))
-        add(
-          'delete-all (DELETE filtered by a routine a pending migration makes)',
           line
         );
       else if (item.columns.some((name) => fields.has(name)))

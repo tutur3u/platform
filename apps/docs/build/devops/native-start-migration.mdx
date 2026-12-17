@@ -362,17 +362,19 @@ Where wired, use the 30–60 minute post-deploy watch with automatic rollback.
   `DELETE` without a filter on the table's own columns (a parameter or
   variable, `FOUND` and the trigger variables included, is no column; an
   `ALL` or negated `ANY` filters only over an array of constants and the
-  table's own columns; and a relation any branch of `CASE`, `COALESCE`,
-  `GREATEST` or `LEAST` reads counts as deciding the rows), `DELETE`
-  while any
+  table's own columns; and a relation that any operand of an expression
+  other than `AND`, `OR` and `NOT`, or any value a subquery returns, reads
+  counts as deciding the rows), `DELETE` while any
   pending migration adds a cascading foreign key or attaches a partition,
   `DELETE` from a table whose name a pending migration gives a routine,
   `DELETE` through a view a pending migration makes or renames, or decided by
-  a relation it makes, `DELETE` stored in a routine, prepared statement or
+  a relation it makes or a routine it makes that a field selection such as
+  `users.f` calls, `DELETE` stored in a routine, prepared statement or
   `pg_cron` job beside another pending migration file (its caller's
   conditions decide when it runs), `DELETE` that runs after another pending
   migration file unless it names its table with the schema, sits in no
-  PL/pgSQL `DO` block, its condition compares only its own columns with
+  PL/pgSQL `DO` block, has no `WITH` clause and returns only columns, its
+  condition compares only its own columns with
   constants (no parameters or variables), its table is not named in that
   file, no column or field it reads is one that file renames, it is a
   statement of its own that follows nothing in its file but other `DELETE`s,
