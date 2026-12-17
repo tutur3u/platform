@@ -17,7 +17,12 @@ import { splitLikeSupabase } from './supabase-sql-split.mjs';
 const SPACE = String.raw`(?:\s|--[^\n]*\n|/\*.*?\*/)`;
 const NAME = String.raw`(?:"[^"]+"|[^\s".(;]+)`;
 const DEFINITION = new RegExp(
-  String.raw`\b(?:function|procedure)${SPACE}+(?:${NAME}${SPACE}*\.${SPACE}*)?(${NAME})`,
+  String.raw`\b(create${SPACE}+(?:or${SPACE}+replace${SPACE}+)?)?(?:function|procedure)${SPACE}+(?:${NAME}${SPACE}*\.${SPACE}*)?(${NAME})`,
+  'gisu'
+);
+// A rename, after which another routine answers to the name.
+const RENAMED = new RegExp(
+  String.raw`\balter${SPACE}+(?:function|procedure|routine)\b[^;]*?\brename${SPACE}+to${SPACE}+(${NAME})`,
   'gisu'
 );
 // A body the classifier could not read, or of another language.
@@ -37,21 +42,28 @@ const readable = (read) => {
   }
 };
 
-// Whether `file` may define a routine of lowercased name `name`, read from
-// its text: definitionsIn decides by parsing.
+// How many CREATE statements, or renames, for a routine of lowercased name `name` the text
+// of `file` holds, also in code strings and comments, or undefined when it
+// names no such routine: definitionsIn decides by parsing.
 const named = new WeakMap();
-function mayDefine(file, name) {
-  if (!named.has(file))
-    named.set(
-      file,
-      new Set(
-        [...file.source.matchAll(DEFINITION)].map(([, found]) =>
-          found.replaceAll('"', '').toLowerCase()
-        )
-      )
-    );
-  return named.get(file).has(name);
+function creates(file, name) {
+  if (!named.has(file)) {
+    const counts = new Map();
+    for (const [, create, found] of [
+      ...file.source.matchAll(DEFINITION),
+      ...[...file.source.matchAll(RENAMED)].map(([, to]) => ['', true, to]),
+    ]) {
+      const key = found.replaceAll('"', '').toLowerCase();
+      counts.set(key, (counts.get(key) ?? 0) + (create ? 1 : 0));
+    }
+    named.set(file, counts);
+  }
+  return named.get(file).get(name);
 }
+
+// The key of a definition the guard finds in a file's text but cannot read,
+// such as one a DO block makes: its schema and types are not known.
+const UNKNOWN = '?';
 
 // The definitions of routines named `name` in `file`, in order:
 // [{ schema, key, file, inspection }], where `key` names the schema and the
@@ -78,7 +90,8 @@ function definitionsIn(file, name) {
 
 // Looks routines up in the migration files `load` returns, as
 // [{ path, source }] in the order they applied: for a lowercased name, the
-// latest definition of each signature.
+// latest definition of each signature, and one with a null inspection when the
+// latest file to create it holds one the guard cannot read.
 export function earlierRoutines(load) {
   let files;
   const cache = new Map();
@@ -86,10 +99,19 @@ export function earlierRoutines(load) {
     if (cache.has(name)) return cache.get(name);
     files ??= load();
     const latest = new Map();
-    for (const file of files)
-      if (mayDefine(file, name))
-        for (const item of definitionsIn(file, name))
-          latest.set(item.key, item);
+    for (const file of files) {
+      const count = creates(file, name);
+      if (count === undefined) continue;
+      const found = definitionsIn(file, name);
+      for (const item of found) latest.set(item.key, item);
+      if (count > found.length)
+        latest.set(UNKNOWN, {
+          key: UNKNOWN,
+          file: file.path,
+          inspection: null,
+        });
+      else if (found.length > 0) latest.delete(UNKNOWN);
+    }
     cache.set(name, [...latest.values()]);
     return cache.get(name);
   };
@@ -101,9 +123,10 @@ export function earlierRoutines(load) {
  * [{ kind, line }] on the line of the call, or of the write that fires a
  * trigger the pending files make. A finding is a routine found by `earlier`
  * (see earlierRoutines), or one it calls in turn, that changes the rows a
- * loop query returns. A notice is a routine named with a schema that no
- * migration defines in a form the guard reads, once for each file; one
- * without a schema, or in a PROVIDED schema, has none.
+ * loop query returns. A notice, once for each file, is a routine whose
+ * latest definition the guard cannot read or a pending file renames, one
+ * named with a schema (but a PROVIDED one) that no migration defines, or
+ * such a change that a pg_cron command makes: it runs later, on its schedule.
  */
 export function calleeFindings(inspections, earlier) {
   const called = calledRoutines(inspections, true);
@@ -113,9 +136,12 @@ export function calleeFindings(inspections, earlier) {
       item[field].map((record) => ({ ...record, file }))
     );
   const before = (a, b) =>
-    a.file < b.file || (a.file === b.file && a.at < b.at);
+    a.at < Infinity && (a.file < b.file || (a.file === b.file && a.at < b.at));
   const pending = placed('defined');
   const fires = placed('fires');
+  const renamed = new Set(
+    inspections.flatMap(({ renames }) => renames.map((to) => to.toLowerCase()))
+  );
   const within = (name) => (item) => item.routine?.toLowerCase() === name;
   // The bodies a call of `schema`.`name` at `root` may run: the pending
   // definitions, and each earlier one that no pending definition of its
@@ -127,10 +153,15 @@ export function calleeFindings(inspections, earlier) {
     );
     const all = earlier(name);
     const exact = all.filter((item) => item.schema === schema);
-    const known = exact.length > 0 || (schema && here.length > 0) ? exact : all;
+    const unread = all.filter(({ key }) => key === UNKNOWN);
+    const known =
+      exact.length > 0 || (schema && here.length > 0)
+        ? [...exact, ...unread]
+        : all;
     const replaced = new Set(
       here.filter((item) => before(item, root)).map(({ key }) => key)
     );
+    if (replaced.size > 0) replaced.add(UNKNOWN);
     return {
       found: [
         ...(here.length > 0 ? inspections : []).map((inspection) => ({
@@ -142,18 +173,17 @@ export function calleeFindings(inspections, earlier) {
       missing:
         known.length === 0 &&
         (here.length === 0 || (!root.deferred && replaced.size === 0)),
+      unsure:
+        renamed.has(name) ||
+        known.some(({ key, inspection }) => !inspection && !replaced.has(key)),
     };
   };
   const visit = (call, root, seen, loops, unknown) => {
     const label = [call.schema, call.name].filter(Boolean).join('.');
     if (seen.has(label)) return;
     seen.add(label);
-    const { found, missing } = bodies(call, root);
-    if (
-      call.schema &&
-      !PROVIDED.test(call.schema) &&
-      (missing || found.some(({ inspection }) => !inspection))
-    )
+    const { found, missing, unsure } = bodies(call, root);
+    if (unsure || (missing && call.schema && !PROVIDED.test(call.schema)))
       unknown.add(label);
     for (const { inspection, file } of found) {
       if (!inspection) continue;
@@ -176,29 +206,46 @@ export function calleeFindings(inspections, earlier) {
       .filter((fire) => fire.table === table)
       .filter((fire) => root.deferred || !before(root, fire))
       .map(({ routine, schema }) => ({ name: routine, schema }));
-  return inspections.map(({ callees, writes }, file) => {
+  return inspections.map(({ callees, loops: own, writes }, file) => {
     const findings = [];
     const notices = [];
-    const runs = ({ deferred, routine }) =>
-      !deferred || called.has(routine?.toLowerCase());
+    const notice = (kind, line) => {
+      if (!notices.some((item) => item.kind === kind))
+        notices.push({ kind, line });
+    };
+    // A pg_cron command, which no routine holds, runs from the end of its file.
+    const scheduled = ({ deferred, routine }) => deferred && !routine;
+    const place = (record) =>
+      scheduled(record)
+        ? { ...record, file, at: Infinity }
+        : { ...record, file };
+    const runs = (record) =>
+      !record.deferred ||
+      scheduled(record) ||
+      called.has(record.routine.toLowerCase());
     const roots = [
-      ...callees.filter(runs).map((call) => [call, { ...call, file }]),
+      ...callees.filter(runs).map((call) => [call, place(call)]),
       ...writes.filter(runs).flatMap((write) => {
-        const root = { ...write, file };
+        const root = place(write);
         return triggered(write.table, root).map((call) => [call, root]);
       }),
     ];
+    const schedules = (kind) => `schedules with pg_cron a ${kind}`;
+    for (const { kind, line } of own.filter(scheduled))
+      notice(schedules(kind), line);
     for (const [call, root] of roots) {
       const { line } = root;
       const loops = new Set();
       const unknown = new Set();
       visit(call, root, new Set(), loops, unknown);
-      for (const kind of loops) findings.push({ kind, line });
-      for (const label of unknown) {
-        const kind = `calls ${label}, whose body the guard did not find in a migration`;
-        if (!notices.some((notice) => notice.kind === kind))
-          notices.push({ kind, line });
-      }
+      for (const kind of loops)
+        if (scheduled(root)) notice(schedules(kind), line);
+        else findings.push({ kind, line });
+      for (const label of unknown)
+        notice(
+          `calls ${label}, whose body the guard did not find in a migration`,
+          line
+        );
     }
     const once = new Map(findings.map((item) => [JSON.stringify(item), item]));
     return { findings: [...once.values()], notices };

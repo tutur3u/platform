@@ -240,6 +240,20 @@ test('a routine no migration defines, or one it cannot read, is a notice', () =>
   );
 });
 
+test('a newest definition the guard cannot read is a notice', () => {
+  const inDo = `DO $o$ BEGIN EXECUTE '${define('public.f', SAFE)}'; END $o$;`;
+  const notices = (...applied) =>
+    classify(applied, 'SELECT public.f();').notices.length;
+  assert.equal(notices(define('public.f', SAFE), inDo), 1);
+  assert.equal(notices(inDo), 1);
+  assert.equal(notices(inDo, define('public.f', SAFE)), 0);
+  assert.equal(
+    classify([inDo], `${define('public.f', SAFE)} SELECT public.f();`).notices
+      .length,
+    0
+  );
+});
+
 test('a pending trigger that a later file fires refuses at the write', () => {
   assert.deepEqual(classify([FIRED], TRIGGER, WRITE).refusals, [
     `20260101000001_b.sql:1: ${FOUND}`,

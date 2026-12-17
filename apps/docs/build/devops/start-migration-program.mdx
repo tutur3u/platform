@@ -205,9 +205,10 @@ Record both results in the cutover report after promotion.
   A routine that deletes by a parameter, called once for each such row, and a
   trigger that deletes by `NEW` or `OLD` pass for the same reason. A routine
   with such a loop that is only stored also passes, until a later migration
-  calls it, and so does a pg_cron command with one, which `pg_cron` later runs
-  on its schedule. The guard prints a notice for a routine named with its schema
-  whose body it finds in no migration. It prints none for one named without a schema,
+  calls it. A pg_cron command that runs one, which `pg_cron` later does on its
+  schedule, passes with a notice. The guard also prints a notice for a routine
+  named with its schema whose body it finds in no migration, and for one that a
+  pending file renames or whose latest definition it cannot read. It prints none for one named without a schema,
   or in a schema PostgreSQL or Supabase provides (such as `pg_catalog`, `auth`
   or `storage`), and does not read what triggers already in place run. In a called
   routine of an earlier migration it looks for such a loop only, not for a
@@ -215,7 +216,8 @@ Record both results in the cutover report after promotion.
   also does not detect a condition that names a column but matches every row, a
   `DELETE` that depends on values the same file wrote to an existing table,
   the effect of triggers, policies, views, operators and routines that already
-  exist, or an `UPDATE` outside such a loop that overwrites every row.
+  exist, an `UPDATE` outside such a loop that overwrites every row, or an
+  `INSERT ... ON CONFLICT DO UPDATE` that does, in a loop or not.
 - **Session and spend.** Preserve the central-session and satellite actor
   invariants. Keep Cloudflare work, retries and spend bounded.
 - **Gateway changes.** Apply and smoke one authorized mount at a time. Prepare
