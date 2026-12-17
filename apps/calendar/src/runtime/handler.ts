@@ -1,5 +1,6 @@
 import { retarget } from '@tuturuuu/start-bridge/base-path';
 import { createNonce } from '@tuturuuu/start-bridge/csp';
+import { classifyFunctionPathForBases } from '@tuturuuu/start-bridge/function-path';
 import { APP_BASE_HEADER } from '@tuturuuu/start-bridge/mounts';
 import { withBridgeRequest } from '@tuturuuu/start-bridge/request-context';
 import { matchRoute } from '@tuturuuu/start-bridge/route-match';
@@ -112,6 +113,14 @@ async function dispatchCalendarRequest(
   if (!base || appPath == null)
     return new Response('Not Found', { status: 404 });
   let path = appPath;
+  // Server functions are reached only by their canonical path, and always
+  // through the function proxy.
+  const functionPath = classifyFunctionPathForBases(path, [
+    CALENDAR_FUNCTION_BASE,
+    CALENDAR_LEGACY_FUNCTION_BASE,
+  ]);
+  if (functionPath === 'noncanonical')
+    return new Response('Not Found', { status: 404 });
   const denied = await denyWithoutStagingAccess(request, env);
   if (denied) return denied;
   if (!base.isRoot) {
@@ -205,11 +214,8 @@ async function dispatchCalendarRequest(
       async () =>
         dispatchThroughCalendarProxy({
           request,
-          proxy:
-            path === CALENDAR_FUNCTION_BASE ||
-            path.startsWith(`${CALENDAR_FUNCTION_BASE}/`)
-              ? nativeFunctionProxy
-              : proxy,
+          alwaysProxy: functionPath === 'function',
+          proxy: functionPath === 'function' ? nativeFunctionProxy : proxy,
           waitUntil: (work) => ctx.waitUntil(work),
           cloudflare: { env, ctx },
           telemetry:

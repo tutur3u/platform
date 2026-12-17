@@ -21,6 +21,7 @@ export const proxyMatches = defaultProxyMatches;
 
 export function dispatchThroughCalendarProxy({
   request,
+  alwaysProxy = false,
   proxy,
   dispatch,
   waitUntil,
@@ -28,6 +29,8 @@ export function dispatchThroughCalendarProxy({
   telemetry,
 }: {
   request: Request;
+  /** Run `proxy` for every request; server functions set it. */
+  alwaysProxy?: boolean;
   proxy: NextProxy;
   dispatch: BridgeDispatch;
   waitUntil: (work: Promise<unknown>) => void;
@@ -54,7 +57,7 @@ export function dispatchThroughCalendarProxy({
     nonce: maybeBridgeRequest()?.nonce,
     waitUntil,
     cloudflare,
-    matches: proxyMatches,
+    matches: alwaysProxy ? () => true : proxyMatches,
     basePath: runtimeAppBase(),
     requestInit,
     rewriteOrigins: [resolveTuturuuuWebAppUrl()],
