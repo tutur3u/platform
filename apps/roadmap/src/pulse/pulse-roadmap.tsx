@@ -3,10 +3,8 @@ import { deliveryFacts } from '@tuturuuu/roadmap-core/live/build-evidence.ts';
 import en from '@tuturuuu/roadmap-core/messages/en.json';
 import vi from '@tuturuuu/roadmap-core/messages/vi.json';
 import { RoadmapPage } from '@tuturuuu/roadmap-core/pages/roadmap.tsx';
-import {
-  BUILD_TECH_STACK,
-  parseStackObservation,
-} from '@tuturuuu/roadmap-core/tech-stack.ts';
+import { BUILD_TECH_STACK } from '@tuturuuu/roadmap-core/build-tech-stack.ts';
+import { parseStackObservation } from '@tuturuuu/roadmap-core/tech-stack.ts';
 import { useMemo } from 'react';
 import type { loadActivity } from '../activity-loader';
 import { ProductHeatmap, ReleaseTrain } from './pulse-activity';

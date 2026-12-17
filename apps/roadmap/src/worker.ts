@@ -30,8 +30,8 @@ import {
   roadmapBoundary,
   selectedBasepath,
 } from '@tuturuuu/roadmap-core/request-boundary.ts';
+import { BUILD_STACK_LIVE } from '@tuturuuu/roadmap-core/build-tech-stack.ts';
 import {
-  BUILD_STACK_LIVE,
   parseStackObservation,
   selectStackObservation,
   type StackObservation,

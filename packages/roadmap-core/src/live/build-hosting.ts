@@ -1,3 +1,4 @@
+/// <reference path="../env.d.ts" />
 import { type HostingSnapshot, parseHostingSnapshot } from './hosting.ts';
 
 /**

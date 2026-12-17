@@ -8,10 +8,10 @@ import type { Lang } from '@tuturuuu/roadmap-core/components/shared.tsx';
 import { APP_NAMES } from '@tuturuuu/roadmap-core/live/host-probe.ts';
 import en from '@tuturuuu/roadmap-core/messages/en.json';
 import vi from '@tuturuuu/roadmap-core/messages/vi.json';
+import { BUILD_STACK_LIVE } from '@tuturuuu/roadmap-core/build-tech-stack.ts';
 import {
   type AppTechStack,
   assessAppStack,
-  BUILD_STACK_LIVE,
   selectStackObservation,
   type StackObservation,
   summarizeAssessedStack,

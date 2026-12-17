@@ -1,5 +1,5 @@
+import { BUILD_STACK_LIVE } from '@tuturuuu/roadmap-core/build-tech-stack.ts';
 import {
-  BUILD_STACK_LIVE,
   selectStackObservation,
   type StackObservation,
 } from '@tuturuuu/roadmap-core/tech-stack.ts';

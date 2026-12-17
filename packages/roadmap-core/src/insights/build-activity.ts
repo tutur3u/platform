@@ -1,3 +1,4 @@
+/// <reference path="../env.d.ts" />
 import { type ActivitySnapshot, parseActivity } from './activity.ts';
 
 /**

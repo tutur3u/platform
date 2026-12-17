@@ -5,10 +5,8 @@ import {
 } from '@tuturuuu/roadmap-core/live/build-evidence.ts';
 import type { Delivery } from '@tuturuuu/roadmap-core/live/delivery.ts';
 import { localDay } from '@tuturuuu/roadmap-core/live/feed.ts';
-import {
-  BUILD_STACK_LIVE,
-  type StackObservation,
-} from '@tuturuuu/roadmap-core/tech-stack.ts';
+import { BUILD_STACK_LIVE } from '@tuturuuu/roadmap-core/build-tech-stack.ts';
+import type { StackObservation } from '@tuturuuu/roadmap-core/tech-stack.ts';
 import { reserveRefresh, type Attempt } from './activity-fence';
 import { ledgerMain, readLedger, windowStart } from './activity-ledger';
 import {

@@ -1,4 +1,6 @@
-import { BUILD_STACK_LIVE, type StackObservation } from '../tech-stack.ts';
+/// <reference path="../env.d.ts" />
+import { BUILD_STACK_LIVE } from '../build-tech-stack.ts';
+import type { StackObservation } from '../tech-stack.ts';
 import { type Delivery, parseDelivery } from './delivery.ts';
 import { type CommitEvidence, parseEvidence } from './evidence.ts';
 import type { DeliveryFacts } from './status.ts';

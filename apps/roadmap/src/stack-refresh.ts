@@ -1,8 +1,10 @@
 import {
   BUILD_STACK_LIVE,
   BUILD_TECH_STACK,
-  type AppTechStack,
-  type StackObservation,
+} from '@tuturuuu/roadmap-core/build-tech-stack.ts';
+import type {
+  AppTechStack,
+  StackObservation,
 } from '@tuturuuu/roadmap-core/tech-stack.ts';
 import type { ProbeFetch } from '@tuturuuu/roadmap-core/live/host-probe.ts';
 import {

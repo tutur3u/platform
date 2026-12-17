@@ -1,3 +1,4 @@
+/// <reference path="../env.d.ts" />
 import { Moon, Sun } from '@tuturuuu/icons';
 import type { ComponentProps } from 'react';
 import logo from '../assets/tuturuuu-logo.png?no-inline';

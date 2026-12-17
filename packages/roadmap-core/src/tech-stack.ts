@@ -590,10 +590,3 @@ export function summarizeAssessedStack(
   }
   return summary;
 }
-
-export const BUILD_TECH_STACK: readonly AppTechStack[] =
-  typeof __ROADMAP_TECH_STACK__ === 'undefined' ? [] : __ROADMAP_TECH_STACK__;
-
-export const BUILD_STACK_LIVE: StackObservation = parseStackObservation(
-  typeof __ROADMAP_STACK_LIVE__ === 'undefined' ? null : __ROADMAP_STACK_LIVE__
-);

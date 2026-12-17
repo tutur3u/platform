@@ -1,3 +1,4 @@
+/// <reference path="../env.d.ts" />
 import { useNavigate } from '@tanstack/react-router';
 import {
   createTranslator,
