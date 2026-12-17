@@ -490,7 +490,7 @@ jobs:
   deploy:
     name: Migrate production database
     timeout-minutes: 85
-    runs-on: [self-hosted, tuturuuu-protected]
+    runs-on: ubuntu-latest
     # Writes only from a main workflow_run on a staging-verified main commit.
     # The environment reviewer approves each run; the coordinator fences it.
     environment: supabase-production-migrations
@@ -779,7 +779,7 @@ jobs:
     # read the same project binding as the apply job. Records no migration marker.
     if: ${{ github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.list_only == true }}
     timeout-minutes: 15
-    runs-on: [self-hosted, tuturuuu-protected]
+    runs-on: ubuntu-latest
     environment: supabase-production-migrations
     permissions:
       contents: read

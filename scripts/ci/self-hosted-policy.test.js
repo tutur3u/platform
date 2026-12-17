@@ -64,14 +64,22 @@ for (const event of [
   });
 }
 
-test('the mixed-trigger Supabase workflow rejects a protected job without its dispatch gate', async () => {
+test('production migrations and version listing require hosted Ubuntu', async () => {
   const file = 'supabase-production.yaml';
   const workflow = structuredClone(workflows[file]);
+  assert.equal(
+    workflow.jobs.deploy.if,
+    "github.repository == 'tutur3u/platform' && ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/production' && inputs.list_only != true) || (github.event_name == 'workflow_run' && github.ref == 'refs/heads/main')) && needs.evaluate-prerequisites.outputs.trusted_trigger == 'true' && needs.evaluate-prerequisites.outputs.should_deploy == 'true'"
+  );
+  assert.equal(
+    workflow.jobs['list-versions'].if,
+    "${{ github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.list_only == true }}"
+  );
   for (const id of ['deploy', 'list-versions']) {
-    workflow.jobs[id].if = workflow.jobs[id].if.replace(
-      "github.event_name == 'workflow_dispatch' && ",
-      ''
-    );
+    const job = workflow.jobs[id];
+    assert.equal(job['runs-on'], 'ubuntu-latest');
+    assert.equal(job.environment, 'supabase-production-migrations');
+    job['runs-on'] = ['self-hosted', 'tuturuuu-protected'];
   }
   assert.deepEqual(await lintSelfHostedWorkflows({ [file]: workflow }), [
     `${file}:deploy: runs-on must select a GitHub-hosted runner`,
@@ -175,11 +183,6 @@ test('only the reviewed deploy and migration jobs target the protected runner', 
     ['supabase-family-key.yaml:manage', 'supabase-family-key'],
     [
       'supabase-production-migration-only.yaml:migrate',
-      'supabase-production-migrations',
-    ],
-    ['supabase-production.yaml:deploy', 'supabase-production-migrations'],
-    [
-      'supabase-production.yaml:list-versions',
       'supabase-production-migrations',
     ],
     ['supabase-service-key.yaml:manage', 'supabase-family-key'],

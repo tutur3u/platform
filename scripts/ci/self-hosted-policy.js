@@ -30,14 +30,6 @@ const protectedProductionJobs = new Map([
     `${repository} && ${dispatch} && ${mainRef}`,
   ],
   [
-    'supabase-production.yaml:deploy',
-    `${repository} && ((${dispatch} && ${productionRef} && inputs.list_only != true) || (github.event_name == 'workflow_run' && ${mainRef})) && needs.evaluate-prerequisites.outputs.trusted_trigger == 'true' && needs.evaluate-prerequisites.outputs.should_deploy == 'true'`,
-  ],
-  [
-    'supabase-production.yaml:list-versions',
-    `${repository} && ${dispatch} && ${mainRef} && inputs.list_only == true`,
-  ],
-  [
     'workspace-review-plan-grant-production.yaml:grant',
     `${repository} && ${dispatch} && github.ref_protected && ${mainRef}`,
   ],
@@ -55,15 +47,7 @@ function isProtectedProductionJob(file, id, workflow, job) {
   ) {
     return false;
   }
-  // Only the hosted prerequisite evaluator uses the workflow_run trigger.
-  const events = Object.keys(workflow.on);
-  if (
-    events.some(
-      (event) =>
-        event !== 'workflow_dispatch' &&
-        !(file === 'supabase-production.yaml' && event === 'workflow_run')
-    )
-  )
+  if (Object.keys(workflow.on).some((event) => event !== 'workflow_dispatch'))
     return false;
 
   if (typeof job.if !== 'string') return false;
