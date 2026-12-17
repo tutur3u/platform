@@ -53,8 +53,7 @@ const controls: Array<{
   {
     icon: Fingerprint,
     title: 'Data privacy',
-    description:
-      'Strict privacy controls, built to comply with global privacy regulations and standards.',
+    description: 'Privacy controls for your personal and workspace data.',
     accent: 'cyan',
   },
   {
@@ -67,15 +66,14 @@ const controls: Array<{
   {
     icon: Server,
     title: 'Infrastructure security',
-    description:
-      'Cloud infrastructure with layered protection and redundancy at each tier.',
+    description: 'Cloud infrastructure with layered protection.',
     accent: 'pink',
   },
   {
     icon: Eye,
-    title: 'Monitoring and logging',
+    title: 'Security logging',
     description:
-      'Continuous security monitoring, with system activity logged for review.',
+      'Security events, such as failed sign-in attempts, are logged for review.',
     accent: 'yellow',
   },
   {

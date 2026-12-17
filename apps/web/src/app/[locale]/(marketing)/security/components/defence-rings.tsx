@@ -11,7 +11,7 @@ import { cn } from '@tuturuuu/utils/format';
 const layers = [
   {
     label: 'Infrastructure',
-    detail: 'Isolated, redundant',
+    detail: 'Layered protection',
     ring: 'border-dynamic-blue/25',
     glow: 'bg-dynamic-blue/[0.04]',
     text: 'text-dynamic-blue/70',
