@@ -90,6 +90,19 @@ it('lends rows to partial scans only until the complete snapshot ages out', asyn
   // scan, a partial scan shows only what it read.
   vi.advanceTimersByTime(241_000);
   const later = await getDeploymentFeed('viewer-a');
-  expect(later.rows.map((r) => r.id)).toEqual(['new-3', 'both']);
+  expect(later.rows.map((r) => r.id)).toEqual(['both', 'new-3']);
   expect(later.sources.cloudflare).toBe('partial');
+});
+
+it('keeps the short cache while scans stay partial, so polls do not rescan', async () => {
+  mocks.next = (build) =>
+    feed([row(`scan-${build}`, build)], build === 1 ? 'ok' : 'partial');
+  await getDeploymentFeed('viewer-a');
+  vi.advanceTimersByTime(10_000);
+  await getDeploymentFeed('viewer-a');
+  expect(mocks.builds).toBe(2);
+  vi.advanceTimersByTime(1_000);
+  await getDeploymentFeed('viewer-a');
+  await getDeploymentFeed('viewer-a');
+  expect(mocks.builds).toBe(2);
 });

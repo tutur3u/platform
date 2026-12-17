@@ -106,6 +106,35 @@ it('keeps rows a partly read provider missed, while every row it did read wins',
   expect(result.refreshFailed).toBeUndefined();
 });
 
+it('never borrows a row the new scan merged into another, or GitHub run rows', () => {
+  const run = {
+    ...sourced('gh:7', 5, 'github', 'building'),
+    app: 'web',
+    runId: 7,
+    versionId: null,
+  } as DeploymentRow;
+  const worker = {
+    ...sourced('cf:v1', 4, 'cloudflare'),
+    app: 'web',
+    runId: null,
+    versionId: 'v1',
+  } as DeploymentRow;
+  const recorded = {
+    ...sourced('co:1', 5, 'coordinator'),
+    app: 'web',
+    runId: 7,
+    versionId: 'v1',
+  } as DeploymentRow;
+  const next = snapshot([recorded]);
+  next.sources.github = 'partial';
+  next.sources.cloudflare = 'partial';
+  expect(retainFuller(snapshot([run, worker]), next).rows).toEqual([recorded]);
+  // GitHub partial alone lends nothing: failed commit lookups lose no rows.
+  const enrichOnly = snapshot([recorded]);
+  enrichOnly.sources.github = 'partial';
+  expect(retainFuller(snapshot([run]), enrichOnly)).toBe(enrichOnly);
+});
+
 it('uses a complete scan as is and passes a first partial scan through', () => {
   const saved = snapshot([sourced('cf:a', 1, 'cloudflare')]);
   const complete = snapshot([sourced('cf:b', 2, 'cloudflare')]);

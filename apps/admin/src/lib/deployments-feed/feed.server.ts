@@ -48,7 +48,15 @@ const GITHUB_BACKOFF_MS = 60_000;
 const MAX_FAILED_COMMITS = 500;
 
 let cacheEpoch = 0;
-const snapshotCache = new Map<string, { at: number; feed: DeploymentFeed }>();
+/**
+ * `at` is when the scan finished. `lendFrom` is when the last complete scan
+ * finished; rows a partial scan missed may be borrowed only within five
+ * minutes of it.
+ */
+const snapshotCache = new Map<
+  string,
+  { at: number; lendFrom: number | null; feed: DeploymentFeed }
+>();
 const inflight = new Map<string, Promise<DeploymentFeed>>();
 const commitCache = new Map<string, CommitFacts>();
 const gatesCache = new Map<number, { at: number; gates: DeploymentRunGates }>();
@@ -206,6 +214,10 @@ export async function getDeploymentFeed(
   const timings = providerTimings(options.budgetMs);
   const previous =
     cached && now - cached.at < PREVIEW_TTL_MS ? cached : undefined;
+  const lender =
+    previous?.lendFrom != null && now - previous.lendFrom < PREVIEW_TTL_MS
+      ? previous
+      : undefined;
   const request = buildDeploymentFeed({
     progress: options.progress,
     coordinator: coordinatorConfig
@@ -229,20 +241,17 @@ export async function getDeploymentFeed(
     now: Date.now,
   })
     .then((result) => {
-      const feed = retainFuller(previous?.feed, result);
+      const feed = retainFuller(lender?.feed, result);
       timings.record(feed);
       if (epoch === cacheEpoch) {
         const finishedAt = Date.now();
-        // A degraded scan that borrowed rows keeps the age of the snapshot it
-        // borrowed from, so borrowed rows expire with it.
-        const at =
-          previous && feed !== result && isDegraded(result)
-            ? previous.at
-            : finishedAt;
+        const lendFrom = !isDegraded(result)
+          ? finishedAt
+          : (lender?.lendFrom ?? null);
         rememberHotApps(feed, finishedAt);
         pruneExpiredSnapshots(finishedAt);
         snapshotCache.delete(actorKey);
-        snapshotCache.set(actorKey, { at, feed });
+        snapshotCache.set(actorKey, { at: finishedAt, lendFrom, feed });
         while (snapshotCache.size > MAX_CACHED_ACTORS) {
           const oldest = snapshotCache.keys().next().value;
           if (oldest === undefined) break;
