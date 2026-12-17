@@ -6,15 +6,25 @@ import 'package:mobile/features/desktop_update/desktop_release.dart';
 /// Device-local policy and one-shot handoff record. Never trust local state
 /// for a download URL, package path or expected checksum.
 class DesktopUpdateLedger {
-  DesktopUpdateLedger(this.directory, {this.legacyPending});
+  DesktopUpdateLedger(
+    this.directory, {
+    this.legacyPending,
+    this.autoInstall = true,
+  }) : _automatic = autoInstall;
 
   final Directory directory;
   final String? legacyPending;
+
+  /// Whether this platform may install without a fresh user choice. When
+  /// false, [automatic] stays off whatever an older build stored.
+  final bool autoInstall;
   // POSIX file locks are process-wide. A remounted gate can overlap the
   // previous controller while a cancelled request is unwinding.
   static final _writers = <String>{};
   bool downloads = true;
-  bool automatic = true;
+  bool _automatic;
+  bool get automatic => _automatic;
+  set automatic(bool value) => _automatic = autoInstall && value;
   String? pending;
   String? digest;
   final skipped = <String>{};
@@ -47,7 +57,8 @@ class DesktopUpdateLedger {
     if (!_file.existsSync()) {
       downloads = true;
       automatic = true;
-      pending = legacyPending;
+      // A legacy schedule does not record that the user chose it.
+      pending = autoInstall ? legacyPending : null;
       digest = null;
       skipped.clear();
       return;
@@ -55,8 +66,12 @@ class DesktopUpdateLedger {
     final data = jsonDecode(await _file.readAsString()) as Map<String, dynamic>;
     downloads = data['downloads'] as bool;
     automatic = data['automatic'] as bool;
-    pending = data['pending'] as String?;
-    digest = data['digest'] as String?;
+    // A schedule stored with automatic installation on may be unattended.
+    // Where automatic installation is off, only a schedule the user makes
+    // under that policy hands off at startup.
+    final unattended = !autoInstall && data['automatic'] == true;
+    pending = unattended ? null : data['pending'] as String?;
+    digest = unattended ? null : data['digest'] as String?;
     skipped
       ..clear()
       ..addAll((data['skipped'] as List<dynamic>).cast<String>());

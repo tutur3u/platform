@@ -81,7 +81,7 @@ void main() {
   });
 
   DesktopUpdateController launch({
-    String platform = 'linux',
+    String platform = 'windows',
     String version = '1.0.0',
     String? legacy,
     bool Function()? takeInstallFailure,
@@ -255,7 +255,7 @@ void main() {
     expect(installer.attempts, [tag]);
   });
 
-  for (final platform in desktopAssets.keys) {
+  for (final platform in desktopAssets.keys.where((key) => key != 'linux')) {
     test(
       '$platform verifies, queues, hands off once and survives rollback',
       () async {
@@ -278,6 +278,63 @@ void main() {
         await rollback.check();
         expect(rollback.scheduled, isTrue);
         expect(downloads, 2);
+      },
+    );
+  }
+
+  test('Linux installs only a release the user schedules', () async {
+    await File('${directory.path}/policy.json').writeAsString(
+      jsonEncode({
+        'downloads': true,
+        'automatic': true,
+        'pending': null,
+        'digest': null,
+        'skipped': <String>[],
+      }),
+    );
+    final first = launch(platform: 'linux');
+    await first.check();
+    expect(first.autoInstall, isFalse);
+    expect(first.automatic, isFalse);
+    expect(first.ready?.tag, tag);
+    expect(first.scheduled, isFalse);
+    await first.configure(automatic: true);
+    expect(first.automatic, isFalse);
+    expect(first.scheduled, isFalse);
+    final relaunch = launch(platform: 'linux');
+    await relaunch.check();
+    expect(relaunch.automatic, isFalse);
+    expect(installer.attempts, isEmpty);
+    await relaunch.toggleSchedule();
+    expect(relaunch.scheduled, isTrue);
+    await launch(platform: 'linux').check();
+    expect(installer.attempts, [tag]);
+  });
+
+  for (final legacy in [false, true]) {
+    test(
+      legacy
+          ? 'Linux ignores a legacy startup schedule'
+          : 'Linux drops a schedule stored with automatic install on',
+      () async {
+        final release = DesktopRelease.parse(fixture(tag: tag), 'linux')!;
+        if (!legacy) {
+          await File('${directory.path}/policy.json').writeAsString(
+            jsonEncode({
+              'downloads': true,
+              'automatic': true,
+              'pending': tag,
+              'digest': release.digest,
+              'skipped': <String>[],
+            }),
+          );
+        }
+        final first = launch(platform: 'linux', legacy: legacy ? tag : null);
+        await first.check();
+        expect(first.scheduled, isFalse);
+        expect(installer.attempts, isEmpty);
+        await launch(platform: 'linux', legacy: legacy ? tag : null).check();
+        expect(installer.attempts, isEmpty);
       },
     );
   }
@@ -453,7 +510,7 @@ void main() {
 
   test('unsigned Windows never exposes schedule or in-app execution', () async {
     installer.trusted = false;
-    final windows = launch(platform: 'windows');
+    final windows = launch();
     await windows.check();
     expect(windows.status, DesktopUpdateStatus.manual);
     expect(windows.ready, isNull);
@@ -464,7 +521,7 @@ void main() {
     expect(windows.showBanner, isTrue);
     await windows.toggleSchedule();
     await windows.install();
-    await launch(platform: 'windows').check();
+    await launch().check();
     expect(installer.attempts, isEmpty);
   });
 
@@ -473,7 +530,7 @@ void main() {
     () async {
       final first = launch();
       await first.repository.download(
-        DesktopRelease.parse(fixture(tag: tag), 'linux')!,
+        DesktopRelease.parse(fixture(tag: tag), 'windows')!,
       );
       await launch(legacy: tag).check();
       expect(installer.attempts, [tag]);
@@ -588,6 +645,20 @@ void main() {
     await tester.pump();
     expect(find.text('Download updates automatically'), findsOneWidget);
     expect(find.text('Install automatically at startup'), findsOneWidget);
+    expect(find.text('Check and download updates'), findsOneWidget);
+  });
+
+  testWidgets('Linux preferences leave out automatic install', (tester) async {
+    final controller = launch(platform: 'linux', startup: false);
+    await tester.pumpApp(
+      DesktopUpdateScope(
+        notifier: controller,
+        child: const DesktopUpdateSettings(),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('Download updates automatically'), findsOneWidget);
+    expect(find.text('Install automatically at startup'), findsNothing);
     expect(find.text('Check and download updates'), findsOneWidget);
   });
 }

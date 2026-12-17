@@ -11,6 +11,9 @@ class DesktopUpdateSettings extends StatelessWidget {
   static bool available(BuildContext context) =>
       DesktopUpdateScope.of(context) != null;
 
+  static bool autoInstall(BuildContext context) =>
+      DesktopUpdateScope.of(context)?.autoInstall ?? false;
+
   @override
   Widget build(BuildContext context) {
     final update = DesktopUpdateScope.of(context)!;
@@ -47,23 +50,24 @@ class DesktopUpdateSettings extends StatelessWidget {
                 : (value) => update.configure(downloads: value),
           ),
         ),
-        SettingsTile(
-          grouped: true,
-          icon: LucideIcons.monitorDown,
-          title: l10n.desktopUpdateAutoInstall,
-          subtitle: update.platform == 'windows'
-              ? l10n.desktopUpdateUnsigned
-              : l10n.desktopUpdatePermission,
-          wrapSupportingText: true,
-          showChevron: false,
-          trailing: AppSwitch(
-            value: update.automatic,
-            semanticLabel: l10n.desktopUpdateAutoInstall,
-            onChanged: update.busy || !update.downloads
-                ? null
-                : (value) => update.configure(automatic: value),
+        if (update.autoInstall)
+          SettingsTile(
+            grouped: true,
+            icon: LucideIcons.monitorDown,
+            title: l10n.desktopUpdateAutoInstall,
+            subtitle: update.platform == 'windows'
+                ? l10n.desktopUpdateUnsigned
+                : l10n.desktopUpdatePermission,
+            wrapSupportingText: true,
+            showChevron: false,
+            trailing: AppSwitch(
+              value: update.automatic,
+              semanticLabel: l10n.desktopUpdateAutoInstall,
+              onChanged: update.busy || !update.downloads
+                  ? null
+                  : (value) => update.configure(automatic: value),
+            ),
           ),
-        ),
         SettingsTile(
           grouped: true,
           icon: LucideIcons.refreshCw,

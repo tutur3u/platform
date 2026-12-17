@@ -319,9 +319,10 @@ desktop updater. Successive betas differ by version (see
 [Versions and release notes](#versions-and-release-notes)); the updater compares
 versions, and the run ID only orders legacy run-suffixed tags.
 
-On direct macOS, Linux and Windows betas, **Settings → Desktop
-updates** enables automatic downloads and installation at the next startup by
-default. These choices belong to this device. Turning off downloads also turns
+On direct macOS and Windows betas, **Settings → Desktop updates** enables
+automatic downloads and installation at the next startup by default. Linux
+betas download automatically but install only an update the user chooses (see
+[Linux update trust](#linux-update-trust)). These choices belong to this device. Turning off downloads also turns
 off automatic installation and cancels queued work. **Check and download
 updates** still works on demand. With downloads on and automatic installation
 off, choose **Install and restart** or schedule a single update.
@@ -416,6 +417,12 @@ staging directory, rechecks its digest and package identity there, and installs 
 with apt so dependencies are resolved. It never installs the user-writable cache
 path directly. macOS and the Windows in-app updater additionally require OS
 publisher signatures. Unsigned Windows betas require manual installer updates.
+
+Because the Linux helper has no pinned publisher key, Linux betas never install
+without a fresh choice. The automatic installation setting is hidden on Linux,
+and a stored automatic choice from an earlier build reads as off. **Install and
+restart** and a single scheduled update still work, each behind Polkit consent.
+`desktop_update_controller_test.dart` covers this rule.
 
 ### Verify downloaded desktop packages
 

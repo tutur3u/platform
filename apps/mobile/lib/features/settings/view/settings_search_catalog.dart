@@ -196,7 +196,11 @@ List<SettingsSearchEntry> buildSettingsSearchEntries(
         general,
         Routes.settingsPreferences,
         focusGroup: 'desktop-updates',
-        terms: [l10n.desktopUpdateAutoDownload, l10n.desktopUpdateAutoInstall],
+        terms: [
+          l10n.desktopUpdateAutoDownload,
+          if (DesktopUpdateSettings.autoInstall(context))
+            l10n.desktopUpdateAutoInstall,
+        ],
       ),
     route(
       'offline',

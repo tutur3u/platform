@@ -642,8 +642,9 @@ installer shows **Coming soon**, and the web app remains available. The download
 states are covered by `build-download-options.test.ts` in the Web download route.
 
 Direct desktop betas default to automatic downloads and installation at the
-next signed-in startup. **Settings → Desktop updates** controls
-both choices on this device. Guest and offline sessions skip background update
+next signed-in startup. Linux betas install only an update the user chooses,
+because their packaged helper has no pinned publisher key.
+**Settings → Desktop updates** controls these choices on this device. Guest and offline sessions skip background update
 requests. Updates never restart an open workspace automatically. A startup
 install waits for another launch if edits are pending or replay is active.
 **Install and restart** is unavailable until pushed editors close and queued

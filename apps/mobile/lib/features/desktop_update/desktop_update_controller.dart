@@ -38,6 +38,7 @@ class DesktopUpdateController extends ChangeNotifier {
        _ledger = DesktopUpdateLedger(
          repository.directory,
          legacyPending: legacyPending,
+         autoInstall: const {'macos', 'windows'}.contains(platform),
        );
 
   final DesktopUpdateRepository repository;
@@ -61,6 +62,12 @@ class DesktopUpdateController extends ChangeNotifier {
   bool get busy => _busy;
   bool get downloads => _ledger.downloads;
   bool get automatic => _ledger.automatic;
+
+  /// Only platforms whose installer checks an OS publisher signature install
+  /// automatically. The Linux helper rechecks only the release digest, with
+  /// no pinned signing key, so Linux installs run only when the user chooses
+  /// one.
+  bool get autoInstall => _ledger.autoInstall;
   bool get startup => _startup;
   bool get canInstall =>
       !_closed &&
