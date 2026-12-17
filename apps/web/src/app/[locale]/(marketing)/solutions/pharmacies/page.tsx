@@ -1,21 +1,6 @@
 'use client';
 
-import {
-  Activity,
-  BarChart3,
-  Bot,
-  Box,
-  Calendar,
-  ClipboardList,
-  Database,
-  HeartPulse,
-  MessageSquare,
-  Pill,
-  Receipt,
-  ShieldCheck,
-  Smartphone,
-  Stethoscope,
-} from '@tuturuuu/icons/lucide';
+import { BarChart3, Box, Calendar, ShieldCheck } from '@tuturuuu/icons/lucide';
 import {
   Accordion,
   AccordionContent,
@@ -34,77 +19,30 @@ export default function PharmaciesPage() {
   const features = [
     {
       title: 'Inventory Management',
-      description:
-        'Real-time tracking of medications and supplies with automated reordering.',
+      description: 'Track products and stock levels.',
       icon: <Box className="h-6 w-6" />,
     },
     {
-      title: 'Prescription Processing',
-      description:
-        'Streamlined prescription handling with digital verification.',
-      icon: <ClipboardList className="h-6 w-6" />,
-    },
-    {
-      title: 'Patient Records',
-      description: 'Secure electronic health records and medication history.',
-      icon: <Database className="h-6 w-6" />,
-    },
-    {
-      title: 'Insurance Claims',
-      description: 'Automated insurance processing and claims management.',
-      icon: <Receipt className="h-6 w-6" />,
-    },
-    {
-      title: 'Clinical Services',
-      description: 'Support for vaccination programs and health screenings.',
-      icon: <Stethoscope className="h-6 w-6" />,
+      title: 'Scheduling',
+      description: 'Shared calendars for your team.',
+      icon: <Calendar className="h-6 w-6" />,
     },
     {
       title: 'Analytics Dashboard',
-      description: 'Comprehensive reporting and business intelligence tools.',
+      description: 'Reports on your finances and stock.',
       icon: <BarChart3 className="h-6 w-6" />,
     },
   ];
 
-  const benefits = [
-    {
-      title: 'Mobile App Integration',
-      description: 'Allow patients to manage prescriptions from their phones.',
-      icon: <Smartphone className="h-6 w-6" />,
-    },
-    {
-      title: 'Patient Communication',
-      description: 'Automated refill reminders and health notifications.',
-      icon: <MessageSquare className="h-6 w-6" />,
-    },
-    {
-      title: 'AI-Powered Insights',
-      description:
-        'Smart analytics for better patient care and business growth.',
-      icon: <Bot className="h-6 w-6" />,
-    },
-  ];
-
   const enhancedFaqs = [
-    {
-      question: 'Can it integrate with existing healthcare systems?',
-      answer:
-        'Yes, we offer integration with major EMR systems, insurance providers, and healthcare networks.',
-    },
     {
       question: 'What training and support do you provide?',
       answer:
         'We provide technical support and comprehensive training for all staff members.',
     },
     {
-      question: 'How do you handle system updates?',
-      answer:
-        'Regular updates are automatically deployed with zero downtime, ensuring you always have the latest features and security patches.',
-    },
-    {
       question: 'Can it handle multiple locations?',
-      answer:
-        'Yes, our system is designed to manage multiple pharmacy locations with centralized control and reporting.',
+      answer: 'Yes, you can track stock in more than one warehouse.',
     },
   ];
 
@@ -135,7 +73,7 @@ export default function PharmaciesPage() {
       {/* Hero Section */}
       <motion.div variants={itemVariants} className="mb-8 text-center">
         <SolutionBadge className="mb-4">
-          Pharmacy Management Solutions
+          Workspace for Pharmacy Operations
         </SolutionBadge>
         <h1 className="mb-4 text-balance text-center font-bold text-2xl tracking-tight md:text-4xl lg:text-6xl">
           <SolutionGradientHeadline>
@@ -143,8 +81,8 @@ export default function PharmaciesPage() {
           </SolutionGradientHeadline>
         </h1>
         <p className="mx-auto max-w-2xl text-lg text-muted-foreground">
-          Streamline your pharmacy operations and enhance patient care with our
-          comprehensive management system.
+          Coordinate your team's tasks, schedules, inventory and everyday
+          operations.
         </p>
         <div className="mt-8 flex justify-center gap-4">
           <SolutionLinkButton href="/contact">Get Started</SolutionLinkButton>
@@ -194,7 +132,7 @@ export default function PharmaciesPage() {
       {/* Features Grid */}
       <motion.section variants={itemVariants} className="mb-24">
         <h2 className="mb-12 text-center font-bold text-3xl">
-          Comprehensive Pharmacy Management
+          What You Can Use
         </h2>
         <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
           {features.map((feature) => (
@@ -213,79 +151,6 @@ export default function PharmaciesPage() {
               </SolutionCard>
             </motion.div>
           ))}
-        </div>
-      </motion.section>
-
-      {/* Benefits Bento Grid */}
-      <motion.section variants={itemVariants} className="mb-24">
-        <h2 className="mb-12 text-center font-bold text-3xl">Key Benefits</h2>
-        <div className="grid gap-4 md:grid-cols-4 md:grid-rows-2">
-          <SolutionCard className="bg-primary/5 md:col-span-2 md:row-span-2">
-            <div className="flex h-full flex-col p-6">
-              <Pill className="mb-4 h-8 w-8 text-primary" />
-              <h3 className="mb-2 font-bold text-xl">Enhanced Patient Care</h3>
-              <p className="text-muted-foreground">
-                Improve patient outcomes with advanced medication management and
-                clinical decision support.
-              </p>
-              <div className="mt-4 grow rounded-lg bg-background/50 p-4">
-                <div className="space-y-2">
-                  <div className="h-2 w-3/4 rounded bg-primary/20" />
-                  <div className="h-2 w-1/2 rounded bg-primary/20" />
-                  <div className="h-2 w-2/3 rounded bg-primary/20" />
-                </div>
-              </div>
-            </div>
-          </SolutionCard>
-
-          {benefits.map((benefit) => (
-            <SolutionCard
-              key={benefit.title}
-              className="group overflow-hidden md:last:col-span-2"
-            >
-              <motion.div
-                className="flex h-full flex-col p-6"
-                whileHover={{ y: -5 }}
-              >
-                {benefit.icon}
-                <h3 className="mb-2 font-bold">{benefit.title}</h3>
-                <p className="text-muted-foreground text-sm">
-                  {benefit.description}
-                </p>
-                <div className="mt-4 h-1 w-0 bg-primary/10 transition-all group-hover:w-full" />
-              </motion.div>
-            </SolutionCard>
-          ))}
-        </div>
-      </motion.section>
-
-      {/* Clinical Services */}
-      <motion.section variants={itemVariants} className="mb-24">
-        <h2 className="mb-12 text-center font-bold text-3xl">
-          Clinical Services Support
-        </h2>
-        <div className="grid gap-6 md:grid-cols-3">
-          <SolutionCard className="p-6 text-center">
-            <HeartPulse className="mx-auto mb-4 h-8 w-8 text-primary" />
-            <h3 className="mb-2 font-bold">Health Monitoring</h3>
-            <p className="text-muted-foreground text-sm">
-              Track patient vitals and health metrics
-            </p>
-          </SolutionCard>
-          <SolutionCard className="p-6 text-center">
-            <Calendar className="mx-auto mb-4 h-8 w-8 text-primary" />
-            <h3 className="mb-2 font-bold">Appointment Scheduling</h3>
-            <p className="text-muted-foreground text-sm">
-              Manage vaccinations and consultations
-            </p>
-          </SolutionCard>
-          <SolutionCard className="p-6 text-center">
-            <Activity className="mx-auto mb-4 h-8 w-8 text-primary" />
-            <h3 className="mb-2 font-bold">Health Analytics</h3>
-            <p className="text-muted-foreground text-sm">
-              Monitor patient health trends
-            </p>
-          </SolutionCard>
         </div>
       </motion.section>
 
@@ -328,8 +193,7 @@ export default function PharmaciesPage() {
             Ready to Transform Your Pharmacy?
           </h2>
           <p className="mx-auto mb-8 max-w-2xl text-muted-foreground">
-            Join leading pharmacies using our platform to enhance patient care
-            and streamline operations.
+            Join leading pharmacies using our platform.
           </p>
           <div className="flex justify-center gap-4">
             <SolutionLinkButton href="/contact">Get Started</SolutionLinkButton>

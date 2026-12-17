@@ -1,21 +1,11 @@
 'use client';
 
 import {
-  Activity,
   BarChart3,
-  Bell,
-  Bot,
-  Brain,
   Calendar,
-  ClipboardList,
   FileText,
-  HeartPulse,
-  MessageSquare,
-  Pill,
   Shield,
   Star,
-  Stethoscope,
-  Users,
 } from '@tuturuuu/icons/lucide';
 import {
   Accordion,
@@ -34,75 +24,27 @@ import {
 export default function HealthcarePage() {
   const features = [
     {
-      title: 'Patient Management',
-      description: 'Comprehensive patient records and appointment scheduling.',
-      icon: <Users className="h-6 w-6" />,
-    },
-    {
-      title: 'Clinical Records',
-      description: 'Secure electronic health records and medical history.',
-      icon: <ClipboardList className="h-6 w-6" />,
-    },
-    {
-      title: 'Appointment System',
-      description: 'Smart scheduling and patient reminders.',
+      title: 'Scheduling',
+      description: 'Shared calendars for your team.',
       icon: <Calendar className="h-6 w-6" />,
     },
     {
-      title: 'Prescription Management',
-      description: 'Digital prescriptions and medication tracking.',
-      icon: <Pill className="h-6 w-6" />,
-    },
-    {
       title: 'Analytics Dashboard',
-      description: 'Insights into practice performance and patient care.',
+      description: 'Reports on your finances and stock.',
       icon: <BarChart3 className="h-6 w-6" />,
     },
     {
-      title: 'Medical Billing',
-      description: 'Streamlined insurance claims and payment processing.',
+      title: 'Invoicing',
+      description: 'Create and track invoices.',
       icon: <FileText className="h-6 w-6" />,
-    },
-  ];
-
-  const benefits = [
-    {
-      title: 'AI Diagnostics',
-      description: 'Advanced diagnostic support tools.',
-      icon: <Brain className="h-6 w-6" />,
-    },
-    {
-      title: 'Virtual Care',
-      description: 'Telemedicine and remote consultations.',
-      icon: <Stethoscope className="h-6 w-6" />,
-    },
-    {
-      title: 'Patient Portal',
-      description: 'Self-service portal for patients.',
-      icon: <MessageSquare className="h-6 w-6" />,
-    },
-    {
-      title: 'Smart Alerts',
-      description: 'Critical updates and notifications.',
-      icon: <Bell className="h-6 w-6" />,
     },
   ];
 
   const enhancedFaqs = [
     {
-      question: 'Can it integrate with existing medical systems?',
-      answer:
-        'Yes, we offer integration with major EMR systems, lab systems, and healthcare networks.',
-    },
-    {
       question: 'What support do you provide?',
       answer:
         'We provide technical support, comprehensive training, and dedicated account management.',
-    },
-    {
-      question: 'Can patients access their records?',
-      answer:
-        'Yes, patients get secure access to their medical records, appointments, and test results through our patient portal.',
     },
   ];
 
@@ -133,7 +75,7 @@ export default function HealthcarePage() {
       {/* Hero Section */}
       <motion.div variants={itemVariants} className="mb-8 text-center">
         <SolutionBadge className="mb-4">
-          Healthcare Management Solutions
+          Workspace for Healthcare Operations
         </SolutionBadge>
         <h1 className="mb-4 text-balance text-center font-bold text-2xl tracking-tight md:text-4xl lg:text-6xl">
           <SolutionGradientHeadline>
@@ -141,8 +83,8 @@ export default function HealthcarePage() {
           </SolutionGradientHeadline>
         </h1>
         <p className="mx-auto max-w-2xl text-lg text-muted-foreground">
-          Streamline patient care and improve efficiency with our comprehensive
-          healthcare management platform.
+          Coordinate your team's tasks, schedules, inventory and everyday
+          operations.
         </p>
         <div className="mt-8 flex justify-center gap-4">
           <SolutionLinkButton href="/contact">Get Started</SolutionLinkButton>
@@ -192,7 +134,7 @@ export default function HealthcarePage() {
       {/* Features Grid */}
       <motion.section variants={itemVariants} className="mb-24">
         <h2 className="mb-12 text-center font-bold text-3xl">
-          Comprehensive Healthcare Management
+          What You Can Use
         </h2>
         <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
           {features.map((feature) => (
@@ -211,67 +153,6 @@ export default function HealthcarePage() {
               </SolutionCard>
             </motion.div>
           ))}
-        </div>
-      </motion.section>
-
-      {/* Benefits Bento Grid */}
-      <motion.section variants={itemVariants} className="mb-24">
-        <h2 className="mb-12 text-center font-bold text-3xl">Key Benefits</h2>
-        <div className="grid gap-4 md:grid-cols-4 md:grid-rows-2">
-          <SolutionCard className="bg-primary/5 md:col-span-2 md:row-span-2">
-            <div className="flex h-full flex-col p-6">
-              <HeartPulse className="mb-4 h-8 w-8 text-primary" />
-              <h3 className="mb-2 font-bold text-xl">Enhanced Patient Care</h3>
-              <p className="text-muted-foreground">
-                Improve patient outcomes with advanced healthcare management
-                tools and streamlined workflows.
-              </p>
-              <div className="mt-4 grow rounded-lg bg-background/50 p-4">
-                <div className="space-y-2">
-                  <div className="h-2 w-3/4 rounded bg-primary/20" />
-                  <div className="h-2 w-1/2 rounded bg-primary/20" />
-                  <div className="h-2 w-2/3 rounded bg-primary/20" />
-                </div>
-              </div>
-            </div>
-          </SolutionCard>
-
-          {benefits.map((benefit) => (
-            <SolutionCard key={benefit.title} className="group overflow-hidden">
-              <motion.div
-                className="flex h-full flex-col p-6"
-                whileHover={{ y: -5 }}
-              >
-                {benefit.icon}
-                <h3 className="mb-2 font-bold">{benefit.title}</h3>
-                <p className="text-muted-foreground text-sm">
-                  {benefit.description}
-                </p>
-                <div className="mt-4 h-1 w-0 bg-primary/10 transition-all group-hover:w-full" />
-              </motion.div>
-            </SolutionCard>
-          ))}
-        </div>
-      </motion.section>
-
-      {/* Core Features */}
-      <motion.section variants={itemVariants} className="mb-24">
-        <h2 className="mb-12 text-center font-bold text-3xl">Core Features</h2>
-        <div className="grid gap-6 md:grid-cols-2">
-          <SolutionCard className="p-6 text-center">
-            <Activity className="mx-auto mb-4 h-8 w-8 text-primary" />
-            <h3 className="mb-2 font-bold">Health Monitoring</h3>
-            <p className="text-muted-foreground text-sm">
-              Real-time patient vitals tracking
-            </p>
-          </SolutionCard>
-          <SolutionCard className="p-6 text-center">
-            <Bot className="mx-auto mb-4 h-8 w-8 text-primary" />
-            <h3 className="mb-2 font-bold">AI Assistance</h3>
-            <p className="text-muted-foreground text-sm">
-              Smart diagnostic support
-            </p>
-          </SolutionCard>
         </div>
       </motion.section>
 
@@ -329,31 +210,14 @@ export default function HealthcarePage() {
         <h2 className="mb-12 text-center font-bold text-3xl">
           Frequently Asked Questions
         </h2>
-        <div className="grid gap-6 md:grid-cols-2">
-          <Accordion type="single" className="grid h-fit gap-4" collapsible>
-            {enhancedFaqs
-              .slice(0, Math.ceil(enhancedFaqs.length / 2))
-              .map((faq, index) => (
-                <AccordionItem key={`faq-${index + 1}`} value={`item-${index}`}>
-                  <AccordionTrigger>{faq.question}</AccordionTrigger>
-                  <AccordionContent>{faq.answer}</AccordionContent>
-                </AccordionItem>
-              ))}
-          </Accordion>
-          <Accordion type="single" className="grid h-fit gap-4" collapsible>
-            {enhancedFaqs
-              .slice(Math.ceil(enhancedFaqs.length / 2))
-              .map((faq, index) => (
-                <AccordionItem
-                  key={`faq-2-${index + 1}`}
-                  value={`item-${index + Math.ceil(enhancedFaqs.length / 2)}`}
-                >
-                  <AccordionTrigger>{faq.question}</AccordionTrigger>
-                  <AccordionContent>{faq.answer}</AccordionContent>
-                </AccordionItem>
-              ))}
-          </Accordion>
-        </div>
+        <Accordion type="single" className="grid h-fit gap-4" collapsible>
+          {enhancedFaqs.map((faq, index) => (
+            <AccordionItem key={`faq-${index + 1}`} value={`item-${index}`}>
+              <AccordionTrigger>{faq.question}</AccordionTrigger>
+              <AccordionContent>{faq.answer}</AccordionContent>
+            </AccordionItem>
+          ))}
+        </Accordion>
       </motion.section>
 
       {/* CTA Section */}
@@ -363,8 +227,7 @@ export default function HealthcarePage() {
             Ready to Transform Your Healthcare Practice?
           </h2>
           <p className="mx-auto mb-8 max-w-2xl text-muted-foreground">
-            Join leading healthcare providers using our platform to enhance
-            patient care and streamline operations.
+            Join leading healthcare providers using our platform.
           </p>
           <div className="flex justify-center gap-4">
             <SolutionLinkButton href="/contact">Get Started</SolutionLinkButton>
