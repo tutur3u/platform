@@ -1,6 +1,7 @@
 'use client';
 
 import { useMutation, useQuery } from '@tanstack/react-query';
+import { signOutBrowserSession } from '@tuturuuu/internal-api/auth';
 import { createClient } from '@tuturuuu/supabase/next/client';
 import { Button } from '@tuturuuu/ui/button';
 import { LoadingIndicator } from '@tuturuuu/ui/custom/loading-indicator';
@@ -79,28 +80,37 @@ export function RequiredMfaEnrollment({
     },
   });
   const signInAgain = async () => {
-    await client.auth.signOut({ scope: 'local' });
+    await signOutBrowserSession(client.auth);
     window.location.assign('/login');
   };
-  const signOut = async () => {
-    await client.auth.signOut();
-    window.location.assign('/login');
-  };
+  const signOut = useMutation({
+    mutationFn: async () => {
+      const { error } = await signOutBrowserSession(client.auth, {
+        everywhere: true,
+      });
+      if (error) throw error;
+    },
+    onSuccess: () => window.location.assign('/login'),
+  });
+  if (signOut.isError)
+    return (
+      <SignInAgainCard
+        action={t('required_mfa_sign_in_again')}
+        description={t('required_mfa_sign_out_incomplete_description')}
+        onSignIn={() => window.location.assign('/login')}
+        testId="required-mfa-sign-out-incomplete"
+        title={t('required_mfa_sign_out_incomplete_title')}
+      />
+    );
   if (factors.data?.primaryRequired)
     return (
-      <AuthStateCard
+      <SignInAgainCard
+        action={t('required_mfa_sign_in_again')}
         description={t('required_mfa_recovery_description')}
-        illustration={<ConfirmIdentityIllustration />}
+        onSignIn={() => void signInAgain()}
         testId="required-mfa-sign-in-again"
         title={t('required_mfa_recovery_title')}
-      >
-        <Button
-          className="h-12 w-full font-bold"
-          onClick={() => void signInAgain()}
-        >
-          {t('required_mfa_sign_in_again')}
-        </Button>
-      </AuthStateCard>
+      />
     );
   if (factors.data?.factors.length) return children;
   if (factors.isPending)
@@ -194,9 +204,40 @@ export function RequiredMfaEnrollment({
           {t('required_mfa_start')}
         </Button>
       )}
-      <AuthTextButton className="self-center" onClick={() => void signOut()}>
+      <AuthTextButton
+        className="self-center"
+        disabled={signOut.isPending}
+        onClick={() => signOut.mutate()}
+      >
         {t('required_mfa_sign_out')}
       </AuthTextButton>
+    </AuthStateCard>
+  );
+}
+
+function SignInAgainCard({
+  action,
+  description,
+  onSignIn,
+  testId,
+  title,
+}: {
+  action: string;
+  description: string;
+  onSignIn: () => void;
+  testId: string;
+  title: string;
+}) {
+  return (
+    <AuthStateCard
+      description={description}
+      illustration={<ConfirmIdentityIllustration />}
+      testId={testId}
+      title={title}
+    >
+      <Button className="h-12 w-full font-bold" onClick={onSignIn}>
+        {action}
+      </Button>
     </AuthStateCard>
   );
 }

@@ -2,7 +2,9 @@ import { type Identity, RoomError } from '@tuturuuu/multiplayer';
 import { authenticate, sessionCookie, sign } from './auth';
 import type { Env } from './env';
 
-const centralCookie = /^sb-[a-z0-9-]+-auth-token(?:\.\d+)?=/;
+// Web also needs the list of sessions that ended in this browser.
+const centralCookie =
+  /^(?:sb-[a-z0-9-]+-auth-token(?:\.\d+)?|tuturuuu_ended_sessions)=/;
 const renewalWindow = 5 * 60_000;
 type AccountSession = Identity & { profileHydrated?: boolean };
 

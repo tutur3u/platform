@@ -79,6 +79,20 @@ it('sends only session cookies to Web and redirects to the canonical dashboard',
   expect(response?.headers.get('cache-control')).toContain('no-store');
 });
 
+it('tells Web which sessions ended in this browser', async () => {
+  const fetch = vi.fn().mockResolvedValue(Response.json({ wsId }));
+  vi.stubGlobal('fetch', fetch);
+  const ended = 'tuturuuu_ended_sessions=list';
+  await handleWorldsDashboard(request(ended + '; theme=dark; ' + cookie));
+  expect(fetch).toHaveBeenCalledWith(
+    origin + '/api/v1/workspaces/personal/worlds/dashboard',
+    expect.objectContaining({ headers: { cookie: cookie + '; ' + ended } })
+  );
+  // The list alone is no session.
+  expect((await handleWorldsDashboard(request(ended)))?.status).toBe(403);
+  expect(fetch).toHaveBeenCalledOnce();
+});
+
 it('fails closed on denial, upstream redirects, invalid results and outages', async () => {
   const fetch = vi
     .fn()

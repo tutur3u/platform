@@ -8,13 +8,23 @@ import {
   requestCarriesAppSessionCredential,
 } from '../app-session-credentials';
 import { resolveTrustedForwardedHost } from '../forwarded-host';
-import { sanitizeSupabaseAuthCookies } from './auth-cookie-sanitizer';
+import {
+  getSupabaseAuthCookieSession,
+  sanitizeSupabaseAuthCookies,
+} from './auth-cookie-sanitizer';
 import {
   checkEnvVariables,
   getSupabaseAuthCookieUrls,
   getSupabaseCookieOptions,
   type SupabaseCookie,
 } from './common';
+import {
+  ENDED_SESSIONS_COOKIE_NAME,
+  endedSessionsCookieOptions,
+  readEndedSessions,
+  recordEndedSessions,
+  updateEndedSessions,
+} from './ended-sessions';
 import { checkSecretEnvVariables } from '#secret-env';
 import {
   wrapDirectClientForProxyOnlyTables,
@@ -197,7 +207,7 @@ async function createGenericClient<T = Database>(
   const sessionHeaders = isAdmin
     ? undefined
     : sessionUserAgentHeaders(incomingHeaders);
-  return createServerClient<T>(url, key, {
+  const client = createServerClient<T>(url, key, {
     ...(sessionHeaders ? { global: { headers: sessionHeaders } } : {}),
     cookieOptions,
     cookies: cookieStore
@@ -210,6 +220,31 @@ async function createGenericClient<T = Database>(
           setAll(_: SupabaseCookie[]) {},
         },
   });
+  if (cookieStore)
+    recordEndedSessions(client.auth, {
+      currentSession: () =>
+        getSupabaseAuthCookieSession(
+          cookieStore.getAll(),
+          getSupabaseAuthCookieUrls(url)
+        ),
+      update: (change) => {
+        const value = updateEndedSessions(
+          readEndedSessions(cookieStore.getAll()),
+          change
+        );
+        if (value === null) return;
+        try {
+          cookieStore.set(
+            ENDED_SESSIONS_COOKIE_NAME,
+            value,
+            endedSessionsCookieOptions(cookieOptions)
+          );
+        } catch {
+          // Server Components cannot write cookies; they do not sign out.
+        }
+      },
+    });
+  return client;
 }
 
 function createRequestAdminProxyClient<T = Database>(): SupabaseClient<T> {

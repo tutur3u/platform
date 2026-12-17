@@ -1,5 +1,6 @@
 'use client';
 
+import { signOutBrowserSession } from '@tuturuuu/internal-api/auth';
 import {
   pollWorkspaceNoteTransfer,
   recoverWorkspaceNoteKey,
@@ -30,7 +31,7 @@ export async function recoverNoteKeyWithPasskey(wsId: string, noteId: string) {
       }
     }
     if (!restoredOwner) {
-      await authClient.auth.signOut({ scope: 'local' });
+      await signOutBrowserSession(authClient.auth);
     }
     throw new Error('Passkey account mismatch');
   }

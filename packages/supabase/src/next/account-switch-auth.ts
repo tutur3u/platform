@@ -7,6 +7,7 @@ import { createClient } from '@supabase/supabase-js';
 import type { Session } from '@supabase/supabase-js';
 import { z } from 'zod';
 import {
+  getSupabaseAuthCookieSession,
   isSupabaseAuthCookieNameForUrls,
   sanitizeSupabaseAuthCookies,
 } from './auth-cookie-sanitizer';
@@ -16,6 +17,13 @@ import {
   getSupabaseCookieOptions,
   type SupabaseCookie,
 } from './common';
+import {
+  ENDED_SESSIONS_COOKIE_NAME,
+  endedSessionsCookieOptions,
+  readAccessTokenSession,
+  readEndedSessions,
+  updateEndedSessions,
+} from './ended-sessions';
 import { sessionUserAgentHeaders } from './session-user-agent';
 
 const outgoingSchema = z.object({
@@ -129,6 +137,19 @@ export async function createAccountSwitchAuth(
         throw new Error('Session unavailable');
       for (const { name, value, options } of pending)
         cookieStore.set(name, value, options);
+      const endedSessions = updateEndedSessions(readEndedSessions(initial), {
+        active: readAccessTokenSession(data.session.access_token),
+        ended: getSupabaseAuthCookieSession(
+          initial,
+          getSupabaseAuthCookieUrls(url)
+        ),
+      });
+      if (endedSessions !== null)
+        cookieStore.set(
+          ENDED_SESSIONS_COOKIE_NAME,
+          endedSessions,
+          endedSessionsCookieOptions(cookieOptions)
+        );
     },
   };
 }
@@ -138,7 +159,20 @@ export async function clearAccountSwitchSession(request: Request) {
   const store = await cookies();
   const { url } = checkEnvVariables({ useSecretKey: false });
   const options = getSupabaseCookieOptions(url, request.url);
-  for (const cookie of store.getAll()) {
+  const initial = store.getAll();
+  const endedSessions = updateEndedSessions(readEndedSessions(initial), {
+    ended: getSupabaseAuthCookieSession(
+      initial,
+      getSupabaseAuthCookieUrls(url)
+    ),
+  });
+  if (endedSessions !== null)
+    store.set(
+      ENDED_SESSIONS_COOKIE_NAME,
+      endedSessions,
+      endedSessionsCookieOptions(options)
+    );
+  for (const cookie of initial) {
     if (
       !isSupabaseAuthCookieNameForUrls(
         cookie.name,

@@ -20,3 +20,37 @@ export function logoutSatelliteAppWithInternalApi(
 ) {
   return logoutBrowserSessionWithInternalApi(options);
 }
+
+type BrowserAuth = {
+  signOut: (options: {
+    scope: 'local' | 'others';
+  }) => Promise<{ error: unknown }>;
+};
+
+/**
+ * Signs this browser out from a page that holds a Supabase browser client.
+ *
+ * The server goes first. Only it can record the session as ended, which keeps
+ * a renewed session cookie that arrives late from signing the user back in.
+ * The page then clears its own client, also when an earlier step failed. The
+ * result carries the first failure, so a sign-out that did not reach every
+ * device or the server never reads as complete.
+ */
+export async function signOutBrowserSession(
+  auth: BrowserAuth,
+  { everywhere = false }: { everywhere?: boolean } = {}
+) {
+  const errors: unknown[] = [];
+  const attempt = async (step: () => Promise<{ error?: unknown } | object>) => {
+    try {
+      const result = await step();
+      if ('error' in result && result.error) errors.push(result.error);
+    } catch (error) {
+      errors.push(error);
+    }
+  };
+  if (everywhere) await attempt(() => auth.signOut({ scope: 'others' }));
+  await attempt(() => logoutBrowserSessionWithInternalApi());
+  await attempt(() => auth.signOut({ scope: 'local' }));
+  return { error: errors[0] ?? null };
+}

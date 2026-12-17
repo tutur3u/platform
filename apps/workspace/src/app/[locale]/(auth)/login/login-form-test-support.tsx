@@ -70,6 +70,9 @@ vi.mock('@tuturuuu/ui/input-otp', () => ({
 }));
 
 vi.mock('@tuturuuu/internal-api/auth', () => ({
+  signOutBrowserSession: (auth: {
+    signOut: (options: { scope: 'local' }) => Promise<unknown>;
+  }) => auth.signOut({ scope: 'local' }),
   createCrossAppReturnUrlWithInternalApi: (
     ...args: Parameters<typeof mocks.createCrossAppReturnUrlWithInternalApi>
   ) => mocks.createCrossAppReturnUrlWithInternalApi(...args),

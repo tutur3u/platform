@@ -13,7 +13,7 @@ const request = (path: string, origin = env.APP_ORIGIN) =>
       Origin: origin,
       'Content-Type': 'application/json',
       Cookie:
-        'colab_session=private; sb-project-auth-token.0=central; unrelated=ignored',
+        'colab_session=private; sb-project-auth-token.0=central; tuturuuu_ended_sessions=list; unrelated=ignored',
     },
     body: '{}',
   });
@@ -31,7 +31,9 @@ describe('first-party support bridge', () => {
     expect(response?.headers.get('cache-control')).toBe('no-store');
     const [url, init] = fetcher.mock.calls[0]!;
     expect(String(url)).toBe('https://tuturuuu.com/api/reports');
-    expect(init.headers.get('cookie')).toBe('sb-project-auth-token.0=central');
+    expect(init.headers.get('cookie')).toBe(
+      'sb-project-auth-token.0=central; tuturuuu_ended_sessions=list'
+    );
     expect(await platformProxy(request('/api/admin'), env)).toBeNull();
     expect(fetcher).toHaveBeenCalledTimes(1);
   });

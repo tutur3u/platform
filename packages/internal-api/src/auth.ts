@@ -546,6 +546,7 @@ export async function logoutAllWebAccountsWithInternalApi(
 export {
   logoutBrowserSessionWithInternalApi,
   logoutSatelliteAppWithInternalApi,
+  signOutBrowserSession,
 } from './auth-logout';
 
 export async function createQrLoginChallengeWithInternalApi(

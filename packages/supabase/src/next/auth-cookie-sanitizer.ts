@@ -1,4 +1,9 @@
 import { getSupabaseAuthStorageKey } from './common';
+import {
+  isEndedSession,
+  readCookieValueSession,
+  readEndedSessions,
+} from './ended-sessions';
 
 type CookieLike = {
   name: string;
@@ -218,7 +223,13 @@ function getValidAuthCookieGroup(
       !malformedChunkLayout &&
       !isMalformedSupabaseCookieValue(combinedValue));
 
-  if (!isValid) {
+  // A session that ended in this browser must not return with a late cookie.
+  const hasEnded = isEndedSession(
+    readEndedSessions(cookies),
+    readCookieValueSession(combinedValue)
+  );
+
+  if (!isValid || hasEnded) {
     clearAuthCookies(authCookies, clearCookie);
     return null;
   }
@@ -420,6 +431,23 @@ export function sanitizeSupabaseAuthCookies(
   clearAuthCookies(selectedGroup.normalizedCookies, clearCookie);
 
   return nonAuthCookies.concat(mirroredCookies);
+}
+
+/** The session these cookies carry, or `null`. */
+export function getSupabaseAuthCookieSession(
+  cookies: CookieLike[],
+  url: string | string[]
+) {
+  for (const storageKey of getSupabaseAuthStorageKeys(url)) {
+    const session = readCookieValueSession(
+      combineAuthCookieChunks(
+        getAuthCookiesForStorageKey(cookies, storageKey),
+        storageKey
+      )
+    );
+    if (session) return session;
+  }
+  return null;
 }
 
 export function isSupabaseAuthCookieNameForUrls(

@@ -1,6 +1,7 @@
 'use client';
 
 import { useMutation } from '@tanstack/react-query';
+import { signOutBrowserSession } from '@tuturuuu/internal-api/auth';
 import { createClient } from '@tuturuuu/supabase/next/client';
 import { Button } from '@tuturuuu/ui/button';
 import { Input } from '@tuturuuu/ui/input';
@@ -72,7 +73,7 @@ export function Reauthenticate({ loginPath }: { loginPath: string }) {
       <Button
         variant="outline"
         onClick={async () => {
-          await client.auth.signOut({ scope: 'local' });
+          await signOutBrowserSession(client.auth);
           window.location.assign(loginPath);
         }}
       >

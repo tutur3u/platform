@@ -46,12 +46,16 @@ async function authorize(request: Request, wsId: string) {
     )
     .join('; ');
   if (!cookie) return forbidden();
+  // Web refuses a session that already ended in this browser.
+  const ended = /(?:^|;\s*)(tuturuuu_ended_sessions=[^;]*)/u.exec(
+    request.headers.get('cookie') ?? ''
+  )?.[1];
 
   try {
     const response = await fetch(
       `${WORLDS_APEX_ORIGIN}/api/v1/workspaces/${wsId}/worlds/dashboard`,
       {
-        headers: { cookie },
+        headers: { cookie: ended ? `${cookie}; ${ended}` : cookie },
         redirect: 'manual',
         cache: 'no-store',
         signal: AbortSignal.timeout(5000),

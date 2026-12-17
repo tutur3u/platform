@@ -9,8 +9,9 @@ import { withHeaders } from './response-headers';
  * central Web app set with `Path=/`. Isolation narrows that to what the app
  * actually needs, and keeps the app from writing anything outside its base:
  *
- * - Request: only the app's own cookies, the read-only logout-fence marker
- *   and the Supabase session reach app code. The Supabase session is reduced
+ * - Request: only the app's own cookies, the read-only logout-fence marker,
+ *   the read-only list of ended sessions and the Supabase session reach app
+ *   code. The Supabase session is reduced
  *   to an access-token-only session (no refresh or provider tokens), so a
  *   mounted app can verify the user but can never rotate, extend or clear the
  *   central session through app code. Central logout alone receives the original
@@ -18,7 +19,7 @@ import { withHeaders } from './response-headers';
  *   apps' cookies, PKCE verifiers, analytics) is removed.
  * - Response: every `Set-Cookie` for a name the app does not own is dropped
  *   (writes and deletions alike), except explicitly admitted central logout
- *   deletions. Owned cookies are rewritten host-only
+ *   deletions and the list of ended sessions that Web writes with them. Owned cookies are rewritten host-only
  *   (`Domain` removed), `Path=<base>` and `Secure`, so they can never shadow
  *   or clobber a central `Path=/` cookie.
  * - Upstreams: a request forwarded to any origin other than the central Web
@@ -47,6 +48,13 @@ const LOCALE_COOKIE_NAME = 'NEXT_LOCALE';
 /** Read-only marker set by an app-only logout; it can only deny access. */
 export const LOGOUT_FENCE_COOKIE_NAME = '__Host-tuturuuu_app_signed_out';
 
+/**
+ * Web's list of sessions that ended in this browser
+ * (`packages/supabase/src/next/ended-sessions.ts`). Like the fence it can only
+ * deny access. A mounted app reads it and never writes it.
+ */
+export const ENDED_SESSIONS_COOKIE_NAME = 'tuturuuu_ended_sessions';
+
 const SUPABASE_AUTH_COOKIE =
   /^(?<key>(?:__(?:Secure|Host)-)?sb-[A-Za-z0-9-]+-auth-token)(?:\.(?<chunk>\d+))?$/u;
 const BASE64_PREFIX = 'base64-';
@@ -66,6 +74,7 @@ export function assertMountIsolationConfig(config: MountIsolationConfig) {
     if (
       SUPABASE_AUTH_COOKIE.test(name) ||
       name === LOGOUT_FENCE_COOKIE_NAME ||
+      name === ENDED_SESSIONS_COOKIE_NAME ||
       isMountedForbiddenCookieName(name) ||
       /^(?:__(?:Secure|Host)-)?(?:tuturuuu_web_account_device|ttr_mfa_mobile_approval)(?:\.\d+)?$/u.test(
         name
@@ -233,7 +242,12 @@ export function isolateMountedCookieHeader(
   const owned = new Set(config.ownedCookies);
   const { others, sessions } = splitSessionCookies(header);
   const kept = others
-    .filter(({ name }) => owned.has(name) || name === LOGOUT_FENCE_COOKIE_NAME)
+    .filter(
+      ({ name }) =>
+        owned.has(name) ||
+        name === LOGOUT_FENCE_COOKIE_NAME ||
+        name === ENDED_SESSIONS_COOKIE_NAME
+    )
     .map(({ name, value }) => `${name}=${value}`);
   kept.push(...reducedSessionCookies(sessions));
   return kept.length ? kept.join('; ') : null;
@@ -268,6 +282,7 @@ export function reduceMountedSessionRequest(request: Request): Request {
 function isSessionWrite(value: string, centralLogout: boolean) {
   const name = cookieName(value);
   if (name === FIRST_PARTY_SESSION_COOKIE) return true;
+  if (name === ENDED_SESSIONS_COOKIE_NAME) return !centralLogout;
   if (!SUPABASE_AUTH_COOKIE.test(name)) return false;
   const [pair, ...attributes] = value.split(';');
   const deletion =
@@ -277,9 +292,9 @@ function isSessionWrite(value: string, centralLogout: boolean) {
 }
 
 /**
- * Drops every Supabase session and first-party session `Set-Cookie` a
- * mounted app sends, writes and deletions alike, except the central logout's
- * Supabase deletions, and any `Clear-Site-Data` (it clears cookies for the
+ * Drops every Supabase session, first-party session and ended-sessions
+ * `Set-Cookie` a mounted app sends, writes and deletions alike, except the
+ * central logout's Supabase deletions and list of ended sessions, and any `Clear-Site-Data` (it clears cookies for the
  * whole site). The session belongs to Web; a mounted app never writes it.
  * WebSocket upgrades are covered too.
  */
@@ -360,10 +375,11 @@ export function scopeMountedResponseCookies(
       pair?.trim() === `${name}=` &&
       attributes.some((attribute) => /^max-age=0$/iu.test(attribute.trim()));
     return centralLogout &&
-      deletion &&
-      (SUPABASE_AUTH_COOKIE.test(name) ||
-        name === LOGOUT_FENCE_COOKIE_NAME ||
-        name === 'ttr_mfa_mobile_approval')
+      (name === ENDED_SESSIONS_COOKIE_NAME ||
+        (deletion &&
+          (SUPABASE_AUTH_COOKIE.test(name) ||
+            name === LOGOUT_FENCE_COOKIE_NAME ||
+            name === 'ttr_mfa_mobile_approval')))
       ? [value]
       : [];
   });

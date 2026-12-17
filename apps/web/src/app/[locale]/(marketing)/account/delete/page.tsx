@@ -17,6 +17,7 @@ import {
   InternalApiError,
   isAccountDeletionLastManagerError,
 } from '@tuturuuu/internal-api';
+import { signOutBrowserSession } from '@tuturuuu/internal-api/auth';
 import { createClient } from '@tuturuuu/supabase/next/client';
 import { Button } from '@tuturuuu/ui/button';
 import { LoadingIndicator } from '@tuturuuu/ui/custom/loading-indicator';
@@ -75,7 +76,7 @@ export default function DeleteAccountPage() {
       deleteCurrentUserAccount({ email: confirmEmail }),
     onSuccess: async () => {
       toast.success(t('delete-account-success'));
-      await supabase.auth.signOut({ scope: 'local' });
+      await signOutBrowserSession(supabase.auth);
       router.push('/login');
       router.refresh();
     },

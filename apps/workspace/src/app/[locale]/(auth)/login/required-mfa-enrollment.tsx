@@ -1,6 +1,7 @@
 'use client';
 
 import { useMutation, useQuery } from '@tanstack/react-query';
+import { signOutBrowserSession } from '@tuturuuu/internal-api/auth';
 import { createClient } from '@tuturuuu/supabase/next/client';
 import { Button } from '@tuturuuu/ui/button';
 import { Input } from '@tuturuuu/ui/input';
@@ -72,6 +73,27 @@ export function RequiredMfaEnrollment({
       await onVerified();
     },
   });
+  const signOut = useMutation({
+    mutationFn: async () => {
+      const { error } = await signOutBrowserSession(client.auth, {
+        everywhere: true,
+      });
+      if (error) throw error;
+    },
+    onSuccess: () => window.location.assign('/login'),
+  });
+  if (signOut.isError)
+    return (
+      <section className="space-y-5 rounded-3xl border bg-background p-6">
+        <h2 className="font-semibold text-2xl">
+          {t('required_mfa_sign_out_incomplete_title')}
+        </h2>
+        <p>{t('required_mfa_sign_out_incomplete_description')}</p>
+        <Button onClick={() => window.location.assign('/login')}>
+          {t('required_mfa_sign_in_again')}
+        </Button>
+      </section>
+    );
   if (factors.data?.primaryRequired)
     return (
       <section className="space-y-5 rounded-3xl border bg-background p-6">
@@ -81,7 +103,7 @@ export function RequiredMfaEnrollment({
         <p>{t('required_mfa_recovery_description')}</p>
         <Button
           onClick={async () => {
-            await client.auth.signOut({ scope: 'local' });
+            await signOutBrowserSession(client.auth);
             window.location.assign('/login');
           }}
         >
@@ -155,10 +177,8 @@ export function RequiredMfaEnrollment({
       )}
       <Button
         variant="ghost"
-        onClick={async () => {
-          await client.auth.signOut();
-          window.location.assign('/login');
-        }}
+        disabled={signOut.isPending}
+        onClick={() => signOut.mutate()}
       >
         {t('required_mfa_sign_out')}
       </Button>

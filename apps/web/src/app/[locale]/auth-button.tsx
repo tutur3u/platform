@@ -1,5 +1,6 @@
 'use client';
 
+import { signOutBrowserSession } from '@tuturuuu/internal-api/auth';
 import { createClient } from '@tuturuuu/supabase/next/client';
 import type { SupabaseUser } from '@tuturuuu/supabase/next/user';
 import { Button } from '@tuturuuu/ui/button';
@@ -19,9 +20,7 @@ export function AuthButton({
   const supabase = createClient();
 
   const signOut = async () => {
-    await supabase.auth.signOut({
-      scope: 'local',
-    });
+    await signOutBrowserSession(supabase.auth);
 
     return redirect('/login');
   };

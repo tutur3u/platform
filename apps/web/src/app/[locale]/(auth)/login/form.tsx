@@ -14,6 +14,7 @@ import {
   pollMfaMobileApprovalChallengeWithInternalApi,
   sendOtpWithInternalApi,
   verifyOtpWithInternalApi,
+  signOutBrowserSession,
 } from '@tuturuuu/internal-api/auth';
 import { createAuthClient } from '@tuturuuu/supabase/next/auth-browser';
 import type { SupabaseUser } from '@tuturuuu/supabase/next/user';
@@ -812,7 +813,6 @@ export default function LoginForm({
       setConfirmingReturn(false);
     }
   }, [markReturnUrlValidationFailure, processNextUrl, searchParams, t, selfId]);
-
   const switchToStoredAccount = useCallback(
     async (accountId: string) => {
       setSwitchingAccountId(accountId);
@@ -839,7 +839,7 @@ export default function LoginForm({
   const handleUseAnotherAccount = useCallback(async () => {
     confirmedReturnRef.current = null;
     setLoading(true);
-    await supabase.auth.signOut({ scope: 'local' });
+    await signOutBrowserSession(supabase.auth);
     setUser(null);
     setRequiresMFA(false);
     setRedirectingAfterAuthState(false);

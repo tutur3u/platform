@@ -11694,6 +11694,8 @@
     "required_mfa_secret_label": "Nhập khóa thiết lập này vào ứng dụng xác thực. Không chia sẻ khóa này.",
     "required_mfa_sign_in_again": "Đăng nhập lại",
     "required_mfa_sign_out": "Đăng xuất",
+    "required_mfa_sign_out_incomplete_description": "Các thiết bị khác có thể vẫn đang đăng nhập. Hãy đăng nhập lại rồi đăng xuất thêm lần nữa.",
+    "required_mfa_sign_out_incomplete_title": "Chưa đăng xuất xong",
     "required_mfa_start": "Thiết lập ứng dụng xác thực",
     "required_mfa_step": "Bước {current}/{total}",
     "required_mfa_turn_on": "Bật và tiếp tục",

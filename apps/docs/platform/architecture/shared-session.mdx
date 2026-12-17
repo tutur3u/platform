@@ -45,6 +45,7 @@ English and Vietnamese.
 | Logout asks before changing sessions; app-only is the primary satellite choice, and central logout ends the current account in this browser | Explicit choice | See Logout confirmation and app scope below |
 | **Log out everywhere** ends every session of the account on every device | Explicit second action | Planned |
 | Logout preserves other saved accounts and does not purge every site cookie with `Clear-Site-Data` | Current-account scope | See Logout confirmation and app scope below |
+| A renewed session cookie that arrives after a logout or an account switch does not bring the ended session back | Always, in every app that reads the list | Enforced, see [Sessions that ended in this browser](#sessions-that-ended-in-this-browser) |
 | Logout never clears local app data (`"storage"` is not sent), so unsent drafts survive | Always | Planned |
 | Logout and a password change revoke outstanding cross-app handoff tokens | Always | Enforced |
 | After logout, another app on a subdomain stops accepting the session within 15 minutes | 15 min bound | Planned (app access-token lifetime 8 h to 15 min) |
@@ -156,12 +157,12 @@ Web Locks serializes participating tabs on the same origin; a metadata-only
 local-storage intent token suppresses superseded callbacks across those tabs.
 Browsers without Web Locks retain per-document serialization only.
 
-**GAP-01 partial: cross-origin Set-Cookie ordering OPEN.** Satellite direct
-requests, response-cookie delivery and competing session refresh writers are
-outside this switch-only guarantee. A database commit and a stale callback check
-cannot order browser cookie application. Canonical coordination and cookie
-finalization remain a proposal; this change does not establish full session
-ordering or exactly-once provider effects.
+**GAP-01 partial: cross-origin Set-Cookie ordering OPEN.** A database commit and
+a stale callback check cannot order browser cookie application, so a late answer
+can still overwrite the cookie of the new account. The list below keeps the old
+account from being used: the browser is then signed out instead of signed in as
+the new account. Canonical coordination and cookie finalization remain a
+proposal; the switch does not establish exactly-once provider effects.
 
 Regression coverage: `switch-intent.test.ts` covers latest-intent admission,
 asynchronous callback fencing and transport failure without replay.
@@ -172,6 +173,41 @@ version advancement and actual response Set-Cookie absence on failed CAS.
 `account-switch-auth.test.ts` covers pure expired-cookie reads, bounded refresh,
 and buffered installation. These fixtures do not establish deployed provider behavior.
 
+## Sessions that ended in this browser
+
+Any app can renew the shared session cookie, and its answer can reach the
+browser after the user signed out or switched account. No server can withdraw
+that cookie, so the readers refuse it. `tuturuuu_ended_sessions` lists the ids of
+the sessions that ended in this browser (`packages/supabase/src/next/ended-sessions.ts`).
+
+| Rule | Behavior |
+| --- | --- |
+| Cookie | `HttpOnly; Secure; SameSite=Lax`, with the domain and path of the session cookie and a 400-day lifetime. It holds session ids and times, which are not credentials |
+| Writers | The server client's `signOut` (local or everywhere, also when the provider answers with an error), the account switch, and the fail-closed cleanup after a failed switch. Signing out only other devices and changing a password keep this browser's session, so they write nothing |
+| Readers | `sanitizeSupabaseAuthCookies`, which every server client and app proxy passes the session cookie through. It compares the id inside the access token and clears the cookie when that session ended. `updateSession` checks the verified claims again |
+| Renewal and new sign-in | A renewal keeps the session id. A new sign-in has a new one, and switching back removes the id |
+| Full list | 20 entries. The sign-in time of the oldest one becomes a cutoff: that session and every session that started earlier count as ended. A full list signs out more, never less. A new sign-in starts later, so it works at once. The time comes from the token (`amr`), which the auth server sets and a renewal keeps |
+| Missing or damaged list | Ends no session. One unreadable part, or a time more than ten seconds in the future, makes the whole list count as missing. The signature, expiry and provider checks apply as always |
+| App on `tuturuuu.com/<app>` | Reads the list and never writes it. The sign-out that the app forwards to Web returns Web's new list |
+| Revocation | Unchanged. Sign-out still revokes the session at the provider |
+
+Page script cannot write the list. A page that holds a Supabase browser client
+signs out with `signOutBrowserSession` from `@tuturuuu/internal-api/auth`, which
+calls the server first. Its result carries the first failed step, also when only
+the sign-out of the other devices failed. A service that forwards only the session cookie to Web
+must forward the list with it, as Colab and Worlds do.
+`scripts/browser-sign-out.test.js` fails when a page or package calls
+`auth.signOut` directly.
+
+An app released before the list existed accepts a late cookie until its next
+release. It cannot remove the list, so current apps keep refusing that session.
+Release Web before the apps that depend on the list, because only Web writes it.
+
+Regression coverage: `late-session-cookie.test.ts` runs one browser cookie jar
+through late answers, sign-out, switches, several tabs and an older app;
+`ended-sessions.test.ts` covers the list format and its limit;
+`mounted-ended-session.test.ts` in `packages/start-bridge` signs out and receives
+a late answer through the complete handler of a mounted app.
 
 ## Mounted satellite session readers
 

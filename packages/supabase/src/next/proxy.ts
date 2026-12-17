@@ -7,6 +7,7 @@ import {
   getMalformedSupabaseAuthCookieNames,
   getNonCanonicalSupabaseAuthCookieNames,
   getSupabaseAuthCookieNames,
+  isSupabaseAuthCookieNameForUrls,
   sanitizeSupabaseAuthCookies,
 } from './auth-cookie-sanitizer';
 import {
@@ -16,6 +17,11 @@ import {
   getSupabaseAuthCookieUrls,
   getSupabaseCookieOptions,
 } from './common';
+import {
+  isEndedSession,
+  readEndedSessions,
+  toSessionIdentity,
+} from './ended-sessions';
 import { sessionUserAgentHeaders } from './session-user-agent';
 import type { SupabaseJwtPayload } from './user';
 
@@ -141,6 +147,31 @@ export async function updateSession(request: NextRequest): Promise<{
     // issues with users being randomly logged out.
 
     const { data } = await supabase.auth.getClaims();
+    let claims = data?.claims || null;
+
+    // The sanitizer already drops an ended session by the id inside its token.
+    // Check the verified claims too, so the decision rests on the signature.
+    if (
+      isEndedSession(
+        readEndedSessions(request.cookies.getAll()),
+        toSessionIdentity(claims)
+      )
+    ) {
+      claims = null;
+      const names = request.cookies
+        .getAll()
+        .map(({ name }) => name)
+        .filter((name) =>
+          isSupabaseAuthCookieNameForUrls(name, authCookieUrls)
+        );
+      for (const name of names) request.cookies.set(name, '');
+      supabaseResponse = NextResponse.next({ request });
+      for (const name of names)
+        supabaseResponse.cookies.set(name, '', {
+          ...mirrorCookieOptions,
+          maxAge: 0,
+        });
+    }
 
     getHostOnlyCookieClearHeadersForNames(
       possibleHostOnlyAuthCookieNames,
@@ -170,7 +201,7 @@ export async function updateSession(request: NextRequest): Promise<{
 
     return {
       res: supabaseResponse,
-      claims: data?.claims || null,
+      claims,
     };
   } catch (error) {
     console.error('Error updating session:', error);

@@ -10481,6 +10481,8 @@
     "required_mfa_secret_label": "Enter this setup key in your authenticator app. Keep it private.",
     "required_mfa_sign_in_again": "Sign in again",
     "required_mfa_sign_out": "Sign out",
+    "required_mfa_sign_out_incomplete_description": "Other devices may still be signed in. Sign in again, then sign out once more.",
+    "required_mfa_sign_out_incomplete_title": "Sign-out didn't finish",
     "required_mfa_start": "Set up authenticator",
     "required_mfa_verify": "Verify and continue",
     "resend": "Resend code",

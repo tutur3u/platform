@@ -10,6 +10,10 @@ const mocks = vi.hoisted(() => ({
   verify: vi.fn(),
   getUser: vi.fn(),
   getClaims: vi.fn(),
+  signOut: vi.fn(),
+}));
+vi.mock('@tuturuuu/internal-api/auth', () => ({
+  signOutBrowserSession: mocks.signOut,
 }));
 vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key }));
 vi.mock('@tuturuuu/supabase/next/client', () => ({
@@ -115,6 +119,26 @@ it('routes reset sessions through primary sign-in before enrollment', async () =
   renderEnrollment();
   expect(
     await screen.findByRole('button', { name: 'required_mfa_sign_in_again' })
+  ).toBeTruthy();
+  expect(
+    screen.queryByRole('button', { name: 'required_mfa_start' })
+  ).toBeNull();
+});
+
+it('tells the visitor when signing out everywhere did not finish', async () => {
+  mocks.signOut.mockResolvedValue({ error: new Error('offline') });
+  renderEnrollment();
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'required_mfa_sign_out' })
+  );
+  expect(
+    await screen.findByText('required_mfa_sign_out_incomplete_title')
+  ).toBeTruthy();
+  expect(mocks.signOut).toHaveBeenCalledWith(expect.anything(), {
+    everywhere: true,
+  });
+  expect(
+    screen.getByRole('button', { name: 'required_mfa_sign_in_again' })
   ).toBeTruthy();
   expect(
     screen.queryByRole('button', { name: 'required_mfa_start' })
