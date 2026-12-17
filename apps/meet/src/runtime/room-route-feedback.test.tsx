@@ -21,11 +21,15 @@ const route = vi.hoisted(() => ({
 vi.mock('@tanstack/react-router', async (original) => ({
   ...(await original<typeof import('@tanstack/react-router')>()),
   useLocation: () => route.pathname,
+  useNavigate: () => route.navigate,
   useRouter: () => ({
     invalidate: route.invalidate,
     navigate: route.navigate,
   }),
 }));
+// The Meet build resolves next/navigation to its TanStack bridge, so shared
+// prejoin components rendered by the route shell use the same router here.
+vi.mock('next/navigation', () => import('./next-navigation'));
 vi.mock('@tuturuuu/start-bridge/app-url', async (original) => ({
   ...(await original<typeof import('@tuturuuu/start-bridge/app-url')>()),
   withAppBase: (path: string) => `${route.base}${path}`,
