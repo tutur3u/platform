@@ -30,6 +30,7 @@ import {
   type AppMountConfig,
   resolveAppBase,
 } from '../core/mounts';
+import { classifyFunctionPathForBases } from '../core/function-path';
 import { fromNextSourcePattern, matchRoute } from '../core/route-match';
 import {
   publishWebApiOriginPolicy,
@@ -241,6 +242,14 @@ export function createBridgeHandler<
     }
     const appPath = base.strip(url.pathname);
     if (appPath === null) return new Response('Not Found', { status: 404 });
+    // Server functions are reached only by their canonical path.
+    if (
+      classifyFunctionPathForBases(appPath, [
+        options.functionBase,
+        options.serverFnBase,
+      ]) === 'noncanonical'
+    )
+      return new Response('Not Found', { status: 404 });
     if (options.csp && appPath === CSP_REPORT_PATH)
       return collectDocumentSecurityReport(incoming);
     // The mount header is bridge-owned: never trust a client-sent copy.
