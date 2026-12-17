@@ -24,6 +24,12 @@
     "/pricing": {
       "redirect": "/"
     },
+    "/solutions/healthcare": {
+      "redirect": "/products"
+    },
+    "/solutions/pharmacies": {
+      "redirect": "/products"
+    },
     "/contact": 200,
     "/": 200,
     "/contributors": 200,

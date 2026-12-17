@@ -12200,10 +12200,6 @@
       "description": "Organize education team tasks, schedules, documents, and learning operations in one connected workspace with Tuturuuu.",
       "title": "Workspace for Education Teams"
     },
-    "solutions_healthcare": {
-      "description": "Explore Tuturuuu for coordinating healthcare team tasks, schedules, inventory, and everyday operations.",
-      "title": "Workspace for Healthcare Operations"
-    },
     "solutions_hospitality": {
       "description": "Connect hospitality team tasks, schedules, stock, and operational records in a shared Tuturuuu workspace.",
       "title": "Workspace for Hospitality Teams"
@@ -12211,10 +12207,6 @@
     "solutions_manufacturing": {
       "description": "Coordinate manufacturing team tasks, inventory, schedules, and documents with connected Tuturuuu business tools.",
       "title": "Workspace for Manufacturing Operations"
-    },
-    "solutions_pharmacies": {
-      "description": "Explore a connected workspace for pharmacy team coordination, inventory, schedules, and business operations with Tuturuuu.",
-      "title": "Workspace for Pharmacy Operations"
     },
     "solutions_realestate": {
       "description": "Keep real estate contacts, team tasks, schedules, and documents together in a connected Tuturuuu workspace.",

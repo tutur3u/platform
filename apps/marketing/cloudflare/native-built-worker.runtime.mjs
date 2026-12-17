@@ -94,6 +94,8 @@ const EXPECTED = {
   '/legal/children': 200,
   '/about': 200,
   '/pricing': { redirect: '/' },
+  '/solutions/healthcare': { redirect: '/products' },
+  '/solutions/pharmacies': { redirect: '/products' },
   '/contact': 200,
   '/': 200,
   '/contributors': 200,

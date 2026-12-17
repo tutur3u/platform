@@ -4749,10 +4749,6 @@
       "description": "Quản lý công việc, lịch trình, tài liệu và hoạt động đào tạo của đội ngũ giáo dục trong một không gian làm việc Tuturuuu kết nối.",
       "title": "Không gian làm việc cho đội ngũ giáo dục"
     },
-    "solutions_healthcare": {
-      "description": "Khám phá Tuturuuu để phối hợp công việc, lịch trình, tồn kho và hoạt động vận hành hằng ngày của đội ngũ y tế.",
-      "title": "Không gian làm việc cho vận hành y tế"
-    },
     "solutions_hospitality": {
       "description": "Kết nối công việc, lịch trình, tồn kho và hồ sơ vận hành của đội ngũ dịch vụ lưu trú trong không gian làm việc Tuturuuu dùng chung.",
       "title": "Không gian làm việc cho đội ngũ dịch vụ lưu trú"
@@ -4760,10 +4756,6 @@
     "solutions_manufacturing": {
       "description": "Phối hợp công việc, tồn kho, lịch trình và tài liệu của đội ngũ sản xuất với các công cụ kinh doanh Tuturuuu kết nối.",
       "title": "Không gian làm việc cho vận hành sản xuất"
-    },
-    "solutions_pharmacies": {
-      "description": "Khám phá không gian làm việc kết nối để phối hợp đội ngũ, quản lý tồn kho, lịch trình và hoạt động kinh doanh nhà thuốc với Tuturuuu.",
-      "title": "Không gian làm việc cho vận hành nhà thuốc"
     },
     "solutions_realestate": {
       "description": "Kết nối danh bạ, công việc nhóm, lịch trình và tài liệu bất động sản trong một không gian làm việc Tuturuuu.",

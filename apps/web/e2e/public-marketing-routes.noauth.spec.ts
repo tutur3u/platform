@@ -157,10 +157,6 @@ const staticMarketingRoutes = [
     heading: 'Transform Your Educational Institution',
   },
   {
-    path: `/${DEFAULT_LOCALE}/solutions/healthcare`,
-    heading: 'Transform Your Healthcare Practice',
-  },
-  {
     path: `/${DEFAULT_LOCALE}/solutions/construction`,
     heading: 'Transform Your Construction Business',
   },
@@ -171,10 +167,6 @@ const staticMarketingRoutes = [
   {
     path: `/${DEFAULT_LOCALE}/solutions/manufacturing`,
     heading: 'Transform Your Manufacturing Operations',
-  },
-  {
-    path: `/${DEFAULT_LOCALE}/solutions/pharmacies`,
-    heading: 'Modern Solutions for Modern Pharmacies',
   },
   {
     path: `/${DEFAULT_LOCALE}/solutions/realestate`,
@@ -307,6 +299,14 @@ const redirects = [
   {
     path: '/pricing',
     location: '/?hash-nav=1#pricing',
+  },
+  {
+    path: '/solutions/healthcare',
+    location: '/products',
+  },
+  {
+    path: '/solutions/pharmacies',
+    location: '/products',
   },
   {
     path: '/products/meet-together',

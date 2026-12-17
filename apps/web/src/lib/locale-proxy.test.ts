@@ -50,6 +50,20 @@ describe('public marketing locale URLs', () => {
       ).toBe('vi');
     }
   );
+  it.each(['/vi/solutions/healthcare', '/vi/solutions/pharmacies'])(
+    'keeps the prefix of redirect-only %s for a visitor without a Vietnamese preference',
+    (pathname) => {
+      const response = handleLocale({
+        req: new NextRequest(`https://tuturuuu.com${pathname}`, {
+          headers: { 'accept-language': 'en' },
+        }),
+      });
+      expect(response.headers.get('location')).toBeNull();
+      expect(
+        response.headers.get('x-middleware-request-x-next-intl-locale')
+      ).toBe('vi');
+    }
+  );
   it('keeps unprefixed marketing URLs English despite a Vietnamese preference', () => {
     const response = handleLocale({
       req: new NextRequest('https://tuturuuu.com/products/tasks', {

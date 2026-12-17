@@ -380,7 +380,6 @@ export const pageModules = {
     layouts: [
       () => import('../app/[locale]/layout'),
       () => import('../app/[locale]/(marketing)/layout'),
-      () => import('../app/[locale]/(marketing)/solutions/healthcare/layout'),
     ],
   },
   'src/app/[locale]/(marketing)/solutions/hospitality/page.tsx': {
@@ -404,7 +403,6 @@ export const pageModules = {
     layouts: [
       () => import('../app/[locale]/layout'),
       () => import('../app/[locale]/(marketing)/layout'),
-      () => import('../app/[locale]/(marketing)/solutions/pharmacies/layout'),
     ],
   },
   'src/app/[locale]/(marketing)/solutions/realestate/page.tsx': {

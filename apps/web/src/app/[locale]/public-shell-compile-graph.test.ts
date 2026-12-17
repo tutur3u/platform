@@ -197,9 +197,6 @@ const meetCreatePlanDialogSource = source(
 const educationSolutionPageSource = source(
   'src/app/[locale]/(marketing)/solutions/education/page.tsx'
 );
-const healthcareSolutionPageSource = source(
-  'src/app/[locale]/(marketing)/solutions/healthcare/page.tsx'
-);
 const retailSolutionPageSource = source(
   'src/app/[locale]/(marketing)/solutions/retail/page.tsx'
 );
@@ -214,9 +211,6 @@ const constructionSolutionPageSource = source(
 );
 const manufacturingSolutionPageSource = source(
   'src/app/[locale]/(marketing)/solutions/manufacturing/page.tsx'
-);
-const pharmaciesSolutionPageSource = source(
-  'src/app/[locale]/(marketing)/solutions/pharmacies/page.tsx'
 );
 const realEstateSolutionPageSource = source(
   'src/app/[locale]/(marketing)/solutions/realestate/page.tsx'
@@ -798,13 +792,11 @@ describe('public shell compile graph', () => {
   it('keeps migrated solution pages off heavy public primitives', () => {
     for (const sourceText of [
       educationSolutionPageSource,
-      healthcareSolutionPageSource,
       retailSolutionPageSource,
       restaurantsSolutionPageSource,
       hospitalitySolutionPageSource,
       constructionSolutionPageSource,
       manufacturingSolutionPageSource,
-      pharmaciesSolutionPageSource,
       realEstateSolutionPageSource,
     ] as const) {
       expect(staticImportModules(sourceText)).not.toContain('@tuturuuu/icons');

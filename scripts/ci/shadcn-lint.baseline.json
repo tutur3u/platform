@@ -2648,16 +2648,10 @@
     "apps/marketing/src/app/[locale]/(marketing)/solutions/education/page.tsx": {
       "shadcn/no-restyle": 2
     },
-    "apps/marketing/src/app/[locale]/(marketing)/solutions/healthcare/page.tsx": {
-      "shadcn/no-restyle": 2
-    },
     "apps/marketing/src/app/[locale]/(marketing)/solutions/hospitality/page.tsx": {
       "shadcn/no-restyle": 2
     },
     "apps/marketing/src/app/[locale]/(marketing)/solutions/manufacturing/page.tsx": {
-      "shadcn/no-restyle": 2
-    },
-    "apps/marketing/src/app/[locale]/(marketing)/solutions/pharmacies/page.tsx": {
       "shadcn/no-restyle": 2
     },
     "apps/marketing/src/app/[locale]/(marketing)/solutions/realestate/page.tsx": {
@@ -5009,16 +5003,10 @@
     "apps/web/src/app/[locale]/(marketing)/solutions/education/page.tsx": {
       "shadcn/no-restyle": 2
     },
-    "apps/web/src/app/[locale]/(marketing)/solutions/healthcare/page.tsx": {
-      "shadcn/no-restyle": 2
-    },
     "apps/web/src/app/[locale]/(marketing)/solutions/hospitality/page.tsx": {
       "shadcn/no-restyle": 2
     },
     "apps/web/src/app/[locale]/(marketing)/solutions/manufacturing/page.tsx": {
-      "shadcn/no-restyle": 2
-    },
-    "apps/web/src/app/[locale]/(marketing)/solutions/pharmacies/page.tsx": {
       "shadcn/no-restyle": 2
     },
     "apps/web/src/app/[locale]/(marketing)/solutions/realestate/page.tsx": {
