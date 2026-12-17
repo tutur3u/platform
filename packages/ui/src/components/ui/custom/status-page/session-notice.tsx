@@ -1,5 +1,7 @@
+import { X } from '@tuturuuu/icons';
+import { Alert, AlertDescription, AlertTitle } from '@tuturuuu/ui/alert';
+import { Button } from '@tuturuuu/ui/button';
 import { resolveStatusPageLocale, STATUS_PAGE_COPY } from './copy';
-import { SESSION_NOTICE_CSS, SESSION_NOTICE_STYLE_ID } from './styles';
 
 export interface SessionNoticeProps {
   /** `en`/`vi`, a locale tag or a document `lang`. */
@@ -10,9 +12,8 @@ export interface SessionNoticeProps {
 
 /**
  * Shown over the page on screen when its sign-in session ended. The page
- * stays, with anything typed in it; nothing here reloads by itself. Styled by
- * its own stylesheet (light, dark from `.dark` or the system), like the
- * status page, so it needs no app CSS.
+ * stays, with anything typed in it; nothing here reloads by itself. Uses the
+ * app's theme (light and dark) through the shared Alert and Button.
  */
 export function SessionNotice({
   locale,
@@ -22,25 +23,30 @@ export function SessionNotice({
   const copy = STATUS_PAGE_COPY[resolveStatusPageLocale(locale)];
   const text = copy['session-expired'];
   return (
-    <div role="alert" data-session-notice="" className="ttr-sn">
-      <style href={SESSION_NOTICE_STYLE_ID} precedence="default">
-        {SESSION_NOTICE_CSS}
-      </style>
-      <div className="ttr-sn__text">
-        <strong>{text.title}</strong>
-        <p>{text.description}</p>
-      </div>
-      <button type="button" className="ttr-sn__primary" onClick={onSignIn}>
-        {copy.signInAgain}
-      </button>
-      <button
-        type="button"
-        className="ttr-sn__close"
-        aria-label={copy.dismiss}
-        onClick={onDismiss}
-      >
-        ×
-      </button>
+    <div
+      data-session-notice=""
+      className="fixed inset-x-4 top-4 z-[2147483000] mx-auto max-w-lg rounded-lg shadow-lg"
+    >
+      <Alert>
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="min-w-0 flex-[1_1_16rem]">
+            <AlertTitle>{text.title}</AlertTitle>
+            <AlertDescription>{text.description}</AlertDescription>
+          </div>
+          <Button type="button" size="sm" onClick={onSignIn}>
+            {copy.signInAgain}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label={copy.dismiss}
+            onClick={onDismiss}
+          >
+            <X />
+          </Button>
+        </div>
+      </Alert>
     </div>
   );
 }

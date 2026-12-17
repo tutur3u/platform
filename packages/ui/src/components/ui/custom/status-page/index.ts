@@ -12,9 +12,4 @@ export {
   type StatusPageProps,
   TUTURUUU_HOME_URL,
 } from './status-page';
-export {
-  SESSION_NOTICE_CSS,
-  SESSION_NOTICE_STYLE_ID,
-  STATUS_PAGE_CSS,
-  STATUS_PAGE_STYLE_ID,
-} from './styles';
+export { STATUS_PAGE_CSS, STATUS_PAGE_STYLE_ID } from './styles';
