@@ -43,6 +43,17 @@ const admission = ${JSON.stringify(admission)};
 const marker = ${JSON.stringify(marker)};
 const load = () => require(${JSON.stringify(source)}).withAdmission;
 const bounded = () => { let attempts = 0; return () => ++attempts > 6; };
+// Wall-clock cancel for waiters that must outlast another waiter's work.
+// performance.now() stays monotonic when a test replaces Date.now.
+const patient = (ms = 4000) => { const end = performance.now() + ms; return () => performance.now() > end; };
+// A stalled handshake fails by name instead of letting the event loop drain.
+const within = (promise, label, ms = 4000) => {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error('Timed out waiting for ' + label)), ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+};
 function beforeRemoval(callback) {
   // Reproduce against both in-place deletion and atomic directory retirement.
   for (const name of ['rm', 'rename']) {
@@ -54,10 +65,14 @@ function beforeRemoval(callback) {
     };
   }
 }
+// Keep the loop alive so an unresolved await cannot exit 0 without 'completed'.
+const keepAlive = setInterval(() => {}, 1000);
 (async () => {
 ${script}
 console.log('completed');
-})().catch((error) => { console.error(error); process.exit(1); });`,
+})()
+  .catch((error) => { console.error(error); process.exit(1); })
+  .finally(() => clearInterval(keepAlive));`,
     ],
     { encoding: 'utf8', timeout: 10000 }
   );
@@ -154,7 +169,7 @@ let entered = 0;
 let replacementPublished = false;
 const waitingBehindReplacement = Promise.withResolvers();
 const wait = () => {
-  const cancelled = bounded();
+  const cancelled = patient();
   return withAdmission(home, async () => {
     if (++entered === 1) {
       firstEntered.resolve();
@@ -167,19 +182,19 @@ const wait = () => {
   }, 'setup');
 };
 const waiters = [wait(), wait()];
-assert.equal(await Promise.race([loser.promise, ...waiters]), 'EEXIST');
-await ready.promise;
+assert.equal(await within(Promise.race([loser.promise, ...waiters]), 'the losing claim'), 'EEXIST');
+await within(ready.promise, 'the first removal');
 assert.equal(removals, 1);
 resume.resolve();
-await firstEntered.promise;
+await within(firstEntered.promise, 'the first waiter to enter');
 const replacement = fs.readFileSync(admission + '/owner.json', 'utf8');
 assert.notEqual(JSON.parse(replacement).token, 'dead-preparation');
 replacementPublished = true;
-await waitingBehindReplacement.promise;
+await within(waitingBehindReplacement.promise, 'the loser to poll behind the replacement');
 assert.equal(fs.readFileSync(admission + '/owner.json', 'utf8'), replacement);
 assert.equal(entered, 1);
 finishFirst.resolve();
-assert.deepEqual(await Promise.all(waiters), ['admitted', 'admitted']);
+assert.deepEqual(await within(Promise.all(waiters), 'both waiters'), ['admitted', 'admitted']);
 assert.equal(fs.existsSync(admission), false);
 `
   );
@@ -243,7 +258,7 @@ beforeRemoval(async () => {
 });
 const withAdmission = load();
 const first = withAdmission(home, async () => 'first', bounded(), 'setup');
-await ready.promise;
+await within(ready.promise, 'the reclaim to reach removal');
 const now = Date.now;
 try {
   Date.now = () => now() + 365 * 86400 * 1000;
