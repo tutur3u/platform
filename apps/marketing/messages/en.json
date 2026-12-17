@@ -2954,8 +2954,7 @@
       "eyebrow": "Support",
       "features": {
         "dedicated": "Dedicated Team",
-        "expert": "Expert Support",
-        "response": "24h Response Time"
+        "expert": "Expert Support"
       },
       "title": "We're Here to Help"
     },
@@ -3057,11 +3056,6 @@
       "github": {
         "description": "Explore our open source projects",
         "title": "GitHub"
-      },
-      "response": {
-        "description": "Quick and helpful responses",
-        "title": "Response Time",
-        "value": "Within 24 Hours"
       },
       "subtitle": "Choose your preferred way to reach us",
       "title": "Get in Touch"

@@ -1,4 +1,4 @@
-import { Brain, Clock, Star } from '@tuturuuu/icons/lucide';
+import { Brain, Star } from '@tuturuuu/icons/lucide';
 import { useTranslations } from 'next-intl';
 import { Grain, GridSubstrate } from '@/components/landing/shared/atmosphere';
 import { Reveal } from '@/components/landing/shared/reveal';
@@ -12,11 +12,6 @@ export function ContactClosing() {
   const t = useTranslations('contact');
 
   const facts = [
-    {
-      icon: Clock,
-      label: t('banner.features.response'),
-      tone: 'text-dynamic-green',
-    },
     {
       icon: Brain,
       label: t('banner.features.expert'),
@@ -58,7 +53,7 @@ export function ContactClosing() {
                 {t('banner.description')}
               </p>
 
-              <div className="mx-auto mt-12 grid max-w-2xl grid-cols-1 divide-y divide-foreground/[0.08] border-foreground/[0.08] border-y sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+              <div className="mx-auto mt-12 grid max-w-2xl grid-cols-1 divide-y divide-foreground/[0.08] border-foreground/[0.08] border-y sm:grid-cols-2 sm:divide-x sm:divide-y-0">
                 {facts.map((fact) => (
                   <div
                     className="flex items-center justify-center gap-2 px-3 py-4"

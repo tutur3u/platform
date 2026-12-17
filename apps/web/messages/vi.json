@@ -6348,8 +6348,7 @@
       "eyebrow": "Hỗ trợ",
       "features": {
         "dedicated": "Đội Ngũ Tận Tâm",
-        "expert": "Hỗ Trợ Chuyên Nghiệp",
-        "response": "Phản Hồi Trong 24h"
+        "expert": "Hỗ Trợ Chuyên Nghiệp"
       },
       "title": "Chúng Tôi Luôn Sẵn Sàng Hỗ Trợ"
     },
@@ -6451,11 +6450,6 @@
       "github": {
         "description": "Khám phá các dự án mã nguồn mở",
         "title": "GitHub"
-      },
-      "response": {
-        "description": "Phản hồi nhanh và hữu ích",
-        "title": "Thời Gian Phản Hồi",
-        "value": "Trong Vòng 24 Giờ"
       },
       "subtitle": "Chọn cách thức liên hệ bạn ưa thích",
       "title": "Liên Hệ"

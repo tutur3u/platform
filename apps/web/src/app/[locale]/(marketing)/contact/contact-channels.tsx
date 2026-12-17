@@ -1,4 +1,4 @@
-import { Clock, Github, Mail } from '@tuturuuu/icons/lucide';
+import { Github, Mail } from '@tuturuuu/icons/lucide';
 import { useTranslations } from 'next-intl';
 import { RevealGroup, RevealItem } from '@/components/landing/shared/reveal';
 import { SectionShell } from '@/components/landing/shared/section-shell';
@@ -35,15 +35,6 @@ export function ContactChannels() {
       href: `https://github.com/${GITHUB_OWNER}`,
       external: true,
     },
-    {
-      icon: Clock,
-      accent: 'orange',
-      title: t('methods.response.title'),
-      value: t('methods.response.value'),
-      description: t('methods.response.description'),
-      href: undefined,
-      external: false,
-    },
   ] as const;
 
   return (
@@ -54,7 +45,7 @@ export function ContactChannels() {
       subtitle={t('methods.subtitle')}
       title={t('methods.title')}
     >
-      <RevealGroup className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <RevealGroup className="grid gap-3 sm:grid-cols-2">
         {channels.map((channel) => (
           <RevealItem key={channel.title}>
             <SurfaceCard
