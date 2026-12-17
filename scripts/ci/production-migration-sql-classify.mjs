@@ -132,6 +132,7 @@ class Classifier {
   names = [];
   fields = [];
   reshapes = [];
+  calls = []; // Routines the file calls as it runs.
   // Set while reading a routine body, which runs when called. `top` is the
   // statement read, and `follows` is set after one other than a DELETE.
   deferred = false;
@@ -425,6 +426,7 @@ class Classifier {
 
   funcCall(call, ctx) {
     const [name, schema] = names(call.funcname).reverse();
+    if (!this.deferred) this.calls.push(name);
     const args = (call.args ?? []).map((arg) => arg.NamedArgExpr ?? { arg });
     if (name === 'set_config') {
       const setting = stringConst(args[0]?.arg)?.toLowerCase();

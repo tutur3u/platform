@@ -89,11 +89,30 @@ test('a branch reading only columns and constants admits', () => {
   );
 });
 
-test('a stored DELETE reading a relation its file makes admits', () => {
-  assert.deepEqual(
-    kinds(
-      'CREATE TABLE public.e (u int);\nCREATE FUNCTION public.prune() RETURNS void LANGUAGE sql AS $$ DELETE FROM public.users WHERE id IN (SELECT u FROM public.e) $$;'
-    ),
-    []
-  );
-});
+// A routine stored with a DELETE runs when called: later, when relations its
+// file makes hold their rows, unless a pending migration calls it.
+const PRUNE =
+  'CREATE TABLE public.e (u int);\nCREATE FUNCTION public.prune() RETURNS void LANGUAGE sql AS $$ DELETE FROM public.users WHERE id IN (SELECT u.id FROM public.users u WHERE NOT EXISTS (SELECT 1 FROM public.e WHERE e.u = u.id)) $$;';
+
+for (const call of [
+  'SELECT public.prune();',
+  'DO $$ BEGIN PERFORM public.prune(); END $$;',
+  'CALL public.prune();',
+]) {
+  test(`a stored DELETE reading a relation its file makes refuses when called: ${call}`, () => {
+    assert.ok(
+      kinds(`${PRUNE}\n${call}`).some((kind) => kind.startsWith('delete-all')),
+      kinds(`${PRUNE}\n${call}`).join(' | ')
+    );
+  });
+}
+
+for (const sql of [
+  PRUNE,
+  `${PRUNE}\nCREATE FUNCTION public.run() RETURNS void LANGUAGE sql AS $$ SELECT public.prune() $$;`,
+  `${PRUNE}\nSELECT public.backfill_users();`,
+]) {
+  test(`a stored DELETE reading a relation its file makes admits: ${sql}`, () => {
+    assert.deepEqual(kinds(sql), []);
+  });
+}

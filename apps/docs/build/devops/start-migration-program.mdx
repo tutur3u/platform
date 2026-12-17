@@ -123,7 +123,9 @@ Record both results in the cutover report after promotion.
   `DELETE` through a view a pending migration makes or renames, `DELETE`
   that runs at once in a statement that reads a relation a pending migration
   makes (other than its own table), `DELETE` stored to run later whose
-  condition depends on such a relation being empty, `DELETE` whose statement
+  condition depends on such a relation being empty (or that reads one at
+  all, when a pending migration calls a routine one makes), `DELETE` whose
+  statement
   selects a field named like a routine a pending migration makes (`users.f`
   calls `f(users)`), `DELETE` stored in a routine, prepared statement or
   `pg_cron` job beside another pending migration file (its caller's

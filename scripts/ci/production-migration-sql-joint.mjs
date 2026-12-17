@@ -215,6 +215,7 @@ export const INSPECTION = [
   'names',
   'fields',
   'reshapes',
+  'calls',
 ];
 
 const CASCADING_DELETE =
@@ -254,6 +255,8 @@ export function jointFindings(inspections) {
   const views = all('views');
   const created = all('relations');
   const routines = new Set([...renamed, ...all('routines')]);
+  // A routine a pending migration makes and calls runs its DELETEs at once.
+  const called = [...all('calls')].some((name) => routines.has(name));
   const lower = (list) => list.map((name) => name?.toLowerCase());
   return inspections.map(({ deletes }, i) => {
     const found = [];
@@ -275,7 +278,7 @@ export function jointFindings(inspections) {
         );
       if (
         unseen.some((name) => created.has(name) || SEQUENCE_NAME.test(name)) ||
-        (!deferred &&
+        ((!deferred || called) &&
           item.relations.some((name) => name !== relation && created.has(name)))
       )
         add(
