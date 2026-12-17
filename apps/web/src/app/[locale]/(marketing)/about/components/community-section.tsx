@@ -7,7 +7,6 @@ import {
   Shield,
   TrendingUp,
   Trophy,
-  Users,
 } from '@tuturuuu/icons/lucide-static';
 import { cn } from '@tuturuuu/utils/format';
 import type { ComponentType } from 'react';
@@ -16,13 +15,12 @@ import { RevealGroup, RevealItem } from '@/components/landing/shared/reveal';
 import { SectionShell } from '@/components/landing/shared/section-shell';
 import { useAboutTranslations } from './use-about-translations';
 
-/** Static triples — Tailwind cannot resolve a class built at runtime. */
+/** Static classes — Tailwind cannot resolve a class built at runtime. */
 const stats: Array<{
   key: string;
   icon: ComponentType<{ className?: string }>;
   text: string;
 }> = [
-  { key: 'openSource', icon: Users, text: 'text-dynamic-blue' },
   { key: 'contributions', icon: GitBranch, text: 'text-dynamic-green' },
   { key: 'milestones', icon: Trophy, text: 'text-dynamic-yellow' },
 ];
@@ -48,11 +46,10 @@ export function CommunitySection() {
       bloom="green"
       eyebrow={t('sections.community.eyebrow')}
       index="08"
-      subtitle={t('community.subtitle')}
       title={`${t('community.title.part1')} ${t('community.title.highlight')}`}
     >
       <RevealGroup
-        className="grid grid-cols-1 divide-y divide-foreground/[0.08] border-foreground/[0.08] border-y md:grid-cols-3 md:divide-x md:divide-y-0"
+        className="grid grid-cols-1 divide-y divide-foreground/[0.08] border-foreground/[0.08] border-y md:grid-cols-2 md:divide-x md:divide-y-0"
         stagger={0.08}
       >
         {stats.map((stat) => (
