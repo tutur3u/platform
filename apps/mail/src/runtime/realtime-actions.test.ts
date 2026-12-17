@@ -12,8 +12,8 @@ vi.mock('@tuturuuu/satellite/auth', () => ({
 vi.mock('@tuturuuu/utils/workspace-helper', () => ({
   getWorkspace: mocks.workspace,
 }));
-vi.mock('@tuturuuu/supabase/next/realtime-log-actions', () => ({
-  addRealtimeLog: mocks.add,
+vi.mock('@tuturuuu/supabase/next/realtime-log-recorder', () => ({
+  recordRealtimeLog: mocks.add,
 }));
 
 import { submitRealtimeLog } from './realtime-actions.server';
@@ -25,7 +25,7 @@ beforeEach(() => {
     id: 'canonical-workspace',
     joined: true,
   });
-  mocks.add.mockResolvedValue(undefined);
+  mocks.add.mockReturnValue(true);
 });
 describe('native shared realtime action ownership', () => {
   it('rejects unsigned and forged actor calls before supplier loading', async () => {
@@ -55,16 +55,17 @@ describe('native shared realtime action ownership', () => {
       'event',
       { cursor: 'original' },
     ]);
-    expect(mocks.add).toHaveBeenCalledExactlyOnceWith(
-      'canonical-workspace',
-      'actor',
-      'warn',
-      'event',
-      { cursor: 'original' }
-    );
+    expect(mocks.add).toHaveBeenCalledExactlyOnceWith({
+      wsId: 'canonical-workspace',
+      userId: 'actor',
+      kind: 'warn',
+      message: 'event',
+    });
   });
   it('does not replay a failed supplier', async () => {
-    mocks.add.mockRejectedValueOnce(new Error('unconfirmed log write'));
+    mocks.add.mockImplementationOnce(() => {
+      throw new Error('unconfirmed log write');
+    });
     await expect(
       submitRealtimeLog(['tenant', 'actor', 'warn', 'event'])
     ).rejects.toThrow('unconfirmed log write');

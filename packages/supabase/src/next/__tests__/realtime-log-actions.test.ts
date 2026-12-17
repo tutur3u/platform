@@ -1,166 +1,159 @@
-import {
-  afterEach,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  type Mock,
-  vi,
-} from 'vitest';
+import { beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 
-// Mock the aggregator module
-vi.mock('../realtime-log-aggregator', () => ({
-  getLogAggregator: vi.fn(),
+const WS = '2f0c6f3e-8a4b-4c1d-9e2f-3a4b5c6d7e8f';
+const USER = '607b78bc-0dca-4ba5-a34a-6bf4665913b2';
+
+const mocks = vi.hoisted(() => ({
+  createClient: vi.fn(),
+  resolveAuthenticatedSessionUser: vi.fn(),
+  recordRealtimeLog: vi.fn(),
 }));
 
-import { addRealtimeLog, flushRealtimeLogs } from '../realtime-log-actions';
-import { getLogAggregator } from '../realtime-log-aggregator';
+vi.mock('../server', () => ({ createClient: mocks.createClient }));
+vi.mock('../auth-session-user', () => ({
+  resolveAuthenticatedSessionUser: mocks.resolveAuthenticatedSessionUser,
+}));
+vi.mock('../realtime-log-recorder', () => ({
+  recordRealtimeLog: mocks.recordRealtimeLog,
+}));
 
-describe('Realtime Log Actions', () => {
-  let mockAggregator: {
-    add: Mock;
-    flush: Mock;
-  };
-  let consoleSpy: { error: Mock };
+import { addRealtimeLog } from '../realtime-log-actions';
 
+type Filters = Array<[string, unknown]>;
+
+function sessionClient(rows: {
+  member?: { ws_id: string } | null;
+  workspace?: { id: string } | null;
+}) {
+  const calls: Array<{ table: string; filters: Filters }> = [];
+  const from = vi.fn((table: string) => {
+    const filters: Filters = [];
+    calls.push({ table, filters });
+    const builder = {
+      select: () => builder,
+      eq: (column: string, value: unknown) => {
+        filters.push([column, value]);
+        return builder;
+      },
+      maybeSingle: async () => ({
+        data:
+          table === 'workspace_members'
+            ? (rows.member ?? null)
+            : (rows.workspace ?? null),
+        error: null,
+      }),
+    };
+    return builder;
+  });
+  return { client: { from }, calls };
+}
+
+function signIn(rows: Parameters<typeof sessionClient>[0]) {
+  const session = sessionClient(rows);
+  mocks.createClient.mockResolvedValue(session.client);
+  mocks.resolveAuthenticatedSessionUser.mockResolvedValue({
+    user: { id: USER },
+    authError: null,
+  });
+  return session;
+}
+
+describe('addRealtimeLog', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-
-    mockAggregator = {
-      add: vi.fn(),
-      flush: vi.fn().mockResolvedValue(undefined),
-    };
-
-    (getLogAggregator as Mock).mockReturnValue(mockAggregator);
-
-    consoleSpy = {
-      error: vi.spyOn(console, 'error').mockImplementation(() => {}),
-    };
+    vi.spyOn(console, 'error').mockImplementation(() => {});
   });
 
-  afterEach(() => {
-    consoleSpy.error.mockRestore();
-  });
+  it('records for the session user in a workspace they belong to', async () => {
+    const { calls } = signIn({ member: { ws_id: WS } });
 
-  describe('addRealtimeLog', () => {
-    it('should add a log entry with all required fields', async () => {
-      await addRealtimeLog('ws-123', 'user-456', 'info', 'Test message');
-
-      expect(getLogAggregator).toHaveBeenCalled();
-      expect(mockAggregator.add).toHaveBeenCalledWith(
-        expect.objectContaining({
-          wsId: 'ws-123',
-          userId: 'user-456',
-          kind: 'info',
-          message: 'Test message',
-          timestamp: expect.any(Date),
-        })
-      );
+    await addRealtimeLog(WS, USER, 'info', 'realtime:board-1 joined', {
+      ignored: true,
     });
 
-    it('should add a log entry with optional data', async () => {
-      const customData = { key: 'value', count: 42 };
-
-      await addRealtimeLog(
-        'ws-123',
-        'user-456',
-        'debug',
-        'Debug message',
-        customData
-      );
-
-      expect(mockAggregator.add).toHaveBeenCalledWith(
-        expect.objectContaining({
-          wsId: 'ws-123',
-          userId: 'user-456',
-          kind: 'debug',
-          message: 'Debug message',
-          data: customData,
-        })
-      );
+    expect(calls[0]).toEqual({
+      table: 'workspace_members',
+      filters: [
+        ['ws_id', WS],
+        ['user_id', USER],
+      ],
     });
-
-    it('should handle null userId', async () => {
-      await addRealtimeLog('ws-123', null, 'info', 'Anonymous log');
-
-      expect(mockAggregator.add).toHaveBeenCalledWith(
-        expect.objectContaining({
-          wsId: 'ws-123',
-          userId: null,
-          kind: 'info',
-          message: 'Anonymous log',
-        })
-      );
-    });
-
-    it('should not throw when aggregator.add fails', async () => {
-      mockAggregator.add.mockImplementation(() => {
-        throw new Error('Buffer full');
-      });
-
-      // Should not throw
-      await expect(
-        addRealtimeLog('ws-123', 'user-456', 'error', 'Error message')
-      ).resolves.not.toThrow();
-
-      // Should log the error
-      expect(consoleSpy.error).toHaveBeenCalledWith(
-        '[RealtimeLogAggregator] Failed to add log:',
-        expect.any(Error)
-      );
-    });
-
-    it('should include current timestamp', async () => {
-      const beforeTime = new Date();
-
-      await addRealtimeLog('ws-123', 'user-456', 'info', 'Test');
-
-      const afterTime = new Date();
-
-      const addCall = mockAggregator.add.mock.calls[0][0];
-      expect(addCall.timestamp.getTime()).toBeGreaterThanOrEqual(
-        beforeTime.getTime()
-      );
-      expect(addCall.timestamp.getTime()).toBeLessThanOrEqual(
-        afterTime.getTime()
-      );
-    });
-
-    it('should handle different log kinds', async () => {
-      const kinds = ['info', 'warn', 'error', 'debug', 'trace'];
-
-      for (const kind of kinds) {
-        await addRealtimeLog('ws-123', 'user-456', kind, `${kind} message`);
-      }
-
-      expect(mockAggregator.add).toHaveBeenCalledTimes(kinds.length);
+    expect(mocks.recordRealtimeLog).toHaveBeenCalledWith({
+      wsId: WS,
+      userId: USER,
+      kind: 'info',
+      message: 'realtime:board-1 joined',
     });
   });
 
-  describe('flushRealtimeLogs', () => {
-    it('should call aggregator.flush', async () => {
-      await flushRealtimeLogs();
+  it('records the session user when the caller passes no user', async () => {
+    signIn({ member: { ws_id: WS } });
 
-      expect(getLogAggregator).toHaveBeenCalled();
-      expect(mockAggregator.flush).toHaveBeenCalled();
-    });
+    await addRealtimeLog(WS, null, 'warn', 'reconnecting');
 
-    it('should await flush completion', async () => {
-      let flushCompleted = false;
-      mockAggregator.flush.mockImplementation(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 10));
-        flushCompleted = true;
-      });
+    expect(mocks.recordRealtimeLog).toHaveBeenCalledWith(
+      expect.objectContaining({ wsId: WS, userId: USER })
+    );
+  });
 
-      await flushRealtimeLogs();
+  it('resolves a workspace handle to its ID', async () => {
+    const { calls } = signIn({ workspace: { id: WS } });
 
-      expect(flushCompleted).toBe(true);
-    });
+    await addRealtimeLog('Team-One', USER, 'info', 'subscribed');
 
-    it('should propagate flush errors', async () => {
-      mockAggregator.flush.mockRejectedValue(new Error('Flush failed'));
+    expect(calls[0]?.table).toBe('workspaces');
+    expect(calls[0]?.filters).toEqual(
+      expect.arrayContaining([
+        ['workspace_members.user_id', USER],
+        ['handle', 'team-one'],
+      ])
+    );
+    expect(mocks.recordRealtimeLog).toHaveBeenCalledWith(
+      expect.objectContaining({ wsId: WS })
+    );
+  });
 
-      await expect(flushRealtimeLogs()).rejects.toThrow('Flush failed');
-    });
+  it('resolves the personal workspace for the session user', async () => {
+    const { calls } = signIn({ workspace: { id: WS } });
+
+    await addRealtimeLog('personal', USER, 'info', 'subscribed');
+
+    expect(calls[0]?.filters).toEqual(
+      expect.arrayContaining([
+        ['workspace_members.user_id', USER],
+        ['personal', true],
+      ])
+    );
+    expect(mocks.recordRealtimeLog).toHaveBeenCalledWith(
+      expect.objectContaining({ wsId: WS })
+    );
+  });
+
+  it('resolves the internal alias to the root workspace', async () => {
+    const root = '00000000-0000-0000-0000-000000000000';
+    const { calls } = signIn({ member: { ws_id: root } });
+
+    await addRealtimeLog('internal', USER, 'info', 'subscribed');
+
+    expect(calls[0]?.filters).toEqual([
+      ['ws_id', root],
+      ['user_id', USER],
+    ]);
+    expect(mocks.recordRealtimeLog).toHaveBeenCalledWith(
+      expect.objectContaining({ wsId: root })
+    );
+  });
+
+  it('does not throw when the session lookup fails', async () => {
+    mocks.createClient.mockRejectedValue(new Error('cookies unavailable'));
+
+    await expect(
+      addRealtimeLog(WS, USER, 'error', 'failed')
+    ).resolves.toBeUndefined();
+    expect(mocks.recordRealtimeLog).not.toHaveBeenCalled();
+    expect(console.error as Mock).toHaveBeenCalledWith(
+      '[RealtimeLogAggregator] Failed to add log:',
+      expect.any(Error)
+    );
   });
 });

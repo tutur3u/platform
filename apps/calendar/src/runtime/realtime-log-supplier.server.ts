@@ -14,13 +14,12 @@ export async function recordAuthorizedRealtimeLog(data: {
     throw new Error('Unauthorized');
   const workspace = await getWorkspace(data.wsId, { useAdmin: true, user });
   if (!workspace?.joined) throw new Error('Unauthorized');
-  const { addRealtimeLog } =
-    await import('../../../../packages/supabase/src/next/realtime-log-actions');
-  return addRealtimeLog(
-    workspace.id,
-    user.id,
-    data.kind,
-    data.message,
-    data.data
-  );
+  const { recordRealtimeLog } =
+    await import('../../../../packages/supabase/src/next/realtime-log-recorder');
+  recordRealtimeLog({
+    wsId: workspace.id,
+    userId: user.id,
+    kind: data.kind,
+    message: data.message,
+  });
 }

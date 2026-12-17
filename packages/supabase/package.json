@@ -143,6 +143,11 @@
       "types": "./dist/next/realtime-log-actions.d.ts",
       "bun": "./src/next/realtime-log-actions.ts",
       "default": "./dist/next/realtime-log-actions.js"
+    },
+    "./next/realtime-log-recorder": {
+      "types": "./dist/next/realtime-log-recorder.d.ts",
+      "bun": "./src/next/realtime-log-recorder.ts",
+      "default": "./dist/next/realtime-log-recorder.js"
     }
   },
   "publishConfig": {

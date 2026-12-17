@@ -1,7 +1,7 @@
 import '@tanstack/react-start/server-only';
 import { getSatelliteAppSessionUser } from '@tuturuuu/satellite/auth';
 import { getWorkspace } from '@tuturuuu/utils/workspace-helper';
-export async function submitRealtimeLog([wsId, userId, kind, message, data]: [
+export async function submitRealtimeLog([wsId, userId, kind, message]: [
   string,
   string | null,
   string,
@@ -13,7 +13,7 @@ export async function submitRealtimeLog([wsId, userId, kind, message, data]: [
     throw new Error('Unauthorized');
   const workspace = await getWorkspace(wsId, { user, useAdmin: true });
   if (!workspace?.joined) throw new Error('Forbidden');
-  const { addRealtimeLog } =
-    await import('@tuturuuu/supabase/next/realtime-log-actions');
-  await addRealtimeLog(workspace.id, user.id, kind, message, data);
+  const { recordRealtimeLog } =
+    await import('@tuturuuu/supabase/next/realtime-log-recorder');
+  recordRealtimeLog({ wsId: workspace.id, userId: user.id, kind, message });
 }
