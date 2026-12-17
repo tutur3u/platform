@@ -115,7 +115,7 @@ test('keeps the installed-launch marker of the exact published disk image', asyn
     [`${markerLine}\r${markerLine} trailing`, tag, digest],
     [markerLine.replace(/"([a-f0-9]{64})"/u, '["$1"]'), tag, digest],
     [markerLine.replace(/"[a-f0-9]{64}"/u, '{"toString":null}'), tag, digest],
-    [markerLine.replace('{', `{"tag":"${tag}",`), tag, digest],
+    [markerLine.replace('{"tag":', `{"tag":"${tag}","tag":`), tag, digest],
     [markerLine.replace(',', `,"sha256":"${'b'.repeat(64)}",`), tag, digest],
     [markerLine.replace(',', ', '), tag, digest],
   ])

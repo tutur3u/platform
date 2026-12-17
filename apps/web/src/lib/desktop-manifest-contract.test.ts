@@ -119,7 +119,10 @@ describe('published desktop status', () => {
       'two disk images in one marker',
       MARKER.replace(',', `,"sha256":"${'b'.repeat(64)}",`),
     ],
-    ['two tags in one marker', MARKER.replace('{', '{"tag":"other",')],
+    [
+      'two tags in one marker',
+      MARKER.replace('{"tag":', '{"tag":"other","tag":'),
+    ],
     ['a listed disk image', MARKER.replace(`"${DMG}"`, `["${DMG}"]`)],
     ['no readable disk image', MARKER.replace(`"${DMG}"`, '{"toString":null}')],
   ])('holds macOS with %s and keeps the others', async (_, body) => {
