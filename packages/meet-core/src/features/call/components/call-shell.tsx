@@ -27,6 +27,7 @@ import {
   selectOthers,
   selectSelf,
 } from '../lib/call-state';
+import { hostLaunchSummons } from '../lib/live-activities-state';
 import { useCallActivities } from './call-activities';
 import { CallShellEnded } from './call-shell-ended';
 import { useRoomTools } from './call-room-tools';
@@ -292,6 +293,7 @@ function CallShellContent({
     accountId,
     meetingId,
     canBroadcast: canManage && others.length > 0,
+    summonsOnLaunch: (activityId) => hostLaunchSummons(state, activityId),
   });
   const { presentation, activityRail, showActivities, revealActivity } =
     useCallActivityPresentation(room, stage, prompted.prompt.requestOpen);
