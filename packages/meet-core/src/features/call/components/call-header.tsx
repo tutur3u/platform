@@ -7,6 +7,7 @@ import type { MeetSignalingStatus } from '../lib/signaling';
 import {
   CallSecurityStatus,
   CallStatusCluster,
+  CallStatusOptional,
   statusIconClass,
   statusPillClass,
 } from './call-status-cluster';
@@ -61,11 +62,9 @@ export function CallHeader({
         <CallTopBarConnection status={connection} onRetry={onRetry} />
       </div>
       {/* The rest wraps out of sight when room runs out, last item first:
-          the shield, then meeting info, presence-only and the clocks. */}
-      <div
-        className="flex h-9 min-w-0 flex-1 flex-wrap content-start items-center gap-1.5 overflow-hidden pointer-coarse:h-11 sm:gap-2"
-        data-slot="call-status-optional"
-      >
+          the shield, then meeting info, presence-only and the clocks.
+          Wrapped items turn inert, so focus skips them. */}
+      <CallStatusOptional>
         <CallTimers align="start" meetingId={meetingId} state={state} />
         {presenceOnly && (
           <output
@@ -93,7 +92,7 @@ export function CallHeader({
           className="max-sm:hidden"
           connected={connection === 'open'}
         />
-      </div>
+      </CallStatusOptional>
     </CallStatusCluster>
   );
 }

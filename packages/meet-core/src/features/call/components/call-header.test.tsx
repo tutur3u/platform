@@ -96,3 +96,43 @@ it('shows no recording mark when nothing is recorded and no shield before the ca
   // The title stays the cluster's heading for screen readers.
   expect(screen.getByRole('heading', { name: 'QA standup' })).toBeTruthy();
 });
+
+it('makes optional items that wrap to the clipped row inert, so focus skips them', () => {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    }
+  );
+  const isGroup = (node: Element) =>
+    node.getAttribute('data-slot') === 'call-status-optional';
+  const height = vi
+    .spyOn(Element.prototype, 'clientHeight', 'get')
+    .mockImplementation(function (this: Element) {
+      return isGroup(this) ? 36 : 0;
+    });
+  const box = vi
+    .spyOn(Element.prototype, 'getBoundingClientRect')
+    .mockImplementation(function (this: Element) {
+      // The shield no longer fits and drops to the second row.
+      const top = this.getAttribute('data-slot') === 'call-security-status' ? 42 : 0;
+      return { top, height: 36 } as DOMRect;
+    });
+  try {
+    show();
+    const shield = screen.getByRole('button', {
+      name: call.security.label,
+      hidden: true,
+    });
+    expect(shield.hasAttribute('inert')).toBe(true);
+    expect(screen.getByTestId('timers').hasAttribute('inert')).toBe(false);
+    expect(
+      screen.getByRole('button', { name: 'Meeting info' }).closest('[inert]')
+    ).toBeNull();
+  } finally {
+    height.mockRestore();
+    box.mockRestore();
+    vi.unstubAllGlobals();
+  }
+});
