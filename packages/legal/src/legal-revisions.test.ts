@@ -65,13 +65,13 @@ const hashes = {
 } as const;
 const meetPublicationHashes = {
   en: {
-    privacy: '85b8269c65248b2d6ddc9a31cb8dd39527bc1625f0fd757dcc9713825f61b2f0',
+    privacy: 'd8be12d51f5074e5dd9e52661614d22eb53dc6c8f2ffedad8f4eb8dc47e251a9',
     terms: '317efc555cd07ae8e91734f7e9e742936d8edba76a0be907ea59b2aaf2eefd9a',
     subprocessors:
       '9d8685471be36497bbef964c05a970eed285cce879b5af20d07357754ff118f6',
   },
   vi: {
-    privacy: 'adfc75aabd85946310bec18d8a25a31ee1329dec9e52152b8ba2245fc4b120a7',
+    privacy: 'e374bb978de3bbb8108394be4ad51d110de524c7dd3202204b47f119994162b1',
     terms: 'cdce0124ded808ba66339a31bcc73abb72fa864df600bdcee832496da5873218',
     subprocessors:
       '69dc25b9e5b28184eeccff8cfba41c3ffec9c4d4d6e38782de3a03b2e8f00771',

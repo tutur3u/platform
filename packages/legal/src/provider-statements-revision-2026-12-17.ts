@@ -27,6 +27,7 @@ export const PROVIDER_STATEMENT_EDITS: Record<
         '',
       ],
       [' and as configured by the customer', ''],
+      [' for a limited rotation period', ''],
       [
         'The maintained [Subprocessor Registry](/legal/subprocessors) lists purpose, data categories, regions and privacy information.',
         'See the [Subprocessor Registry](/legal/subprocessors).',
@@ -46,6 +47,7 @@ export const PROVIDER_STATEMENT_EDITS: Record<
         '',
       ],
       [' và theo cấu hình của khách hàng', ''],
+      [' trong chu kỳ giới hạn', ''],
       [
         '[Danh mục bên xử lý phụ](/legal/subprocessors) duy trì mục đích, loại dữ liệu, khu vực và thông tin quyền riêng tư.',
         'Xem [Danh mục bên xử lý phụ](/legal/subprocessors).',

@@ -31,7 +31,7 @@ Purposes include providing and securing the Services, authenticating users, comp
       "tone": "blue",
     },
     {
-      "content": "Customer content is retained while the workspace or account is active. Deleted service data may persist in encrypted backups for a limited rotation period. Security and abuse logs are retained according to risk and operational need. Billing and tax records may be retained for statutory periods. Legal holds override ordinary deletion.
+      "content": "Customer content is retained while the workspace or account is active. Deleted service data may persist in encrypted backups. Security and abuse logs are retained according to risk and operational need. Billing and tax records may be retained for statutory periods. Legal holds override ordinary deletion.
 
 Aggregated or de-identified statistics may be retained where they no longer identify a person.",
       "icon": "clock",
@@ -169,7 +169,7 @@ Mục đích gồm cung cấp và bảo vệ Dịch vụ, xác thực, xử lý 
       "tone": "blue",
     },
     {
-      "content": "Nội dung khách hàng được lưu khi tài khoản hoặc không gian làm việc còn hoạt động. Dữ liệu đã xóa có thể còn trong bản sao lưu mã hóa trong chu kỳ giới hạn. Nhật ký bảo mật được lưu theo rủi ro vận hành; chứng từ thanh toán và thuế theo thời hạn luật định; yêu cầu bảo toàn pháp lý được ưu tiên.",
+      "content": "Nội dung khách hàng được lưu khi tài khoản hoặc không gian làm việc còn hoạt động. Dữ liệu đã xóa có thể còn trong bản sao lưu mã hóa. Nhật ký bảo mật được lưu theo rủi ro vận hành; chứng từ thanh toán và thuế theo thời hạn luật định; yêu cầu bảo toàn pháp lý được ưu tiên.",
       "icon": "clock",
       "id": "privacy-section-3",
       "title": "Lưu giữ, xóa và xuất dữ liệu",
