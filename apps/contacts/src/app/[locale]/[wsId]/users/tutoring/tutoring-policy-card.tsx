@@ -30,6 +30,8 @@ import { TutoringTutorGroups } from './tutoring-tutor-groups';
 import { TutoringWeakRules } from './tutoring-weak-rules';
 
 interface Props {
+  /** Archived groups, offered only as needs-tutoring groups. */
+  archivedGroups?: UserGroup[];
   canConfigure: boolean;
   groups: UserGroup[];
   policy: TutoringPolicy;
@@ -47,6 +49,7 @@ const NUMERIC_FIELDS = [
 ] as const;
 
 export function TutoringPolicyCard({
+  archivedGroups,
   canConfigure,
   groups,
   policy,
@@ -114,6 +117,7 @@ export function TutoringPolicyCard({
     setDraft((current) => ({ ...current, ...next, preset: 'custom' }));
 
   const sectionProps = {
+    archivedGroups,
     canConfigure,
     changed,
     editing,
@@ -287,6 +291,7 @@ export function TutoringPolicyCard({
           policy={draft}
         />
         <TutoringSupportGroups
+          archivedGroups={archivedGroups}
           canConfigure={canConfigure}
           groups={groups}
           onChange={edit}

@@ -38,10 +38,12 @@ const NUMERIC = [
 ] as const;
 
 function PolicySummary({
+  archivedGroups = [],
   id,
   policy,
   groups,
 }: {
+  archivedGroups?: UserGroup[];
   id: PolicySectionId;
   policy: TutoringPolicy;
   groups: UserGroup[];
@@ -135,14 +137,30 @@ function PolicySummary({
           {t('policy_support_groups')}:{' '}
           {policy.supportGroupIds.length
             ? policy.supportGroupIds
-                .map(
-                  (groupId) =>
-                    groups.find((group) => group.id === groupId)?.name ||
-                    groupId
-                )
+                .map((groupId) => {
+                  const active = groups.find((group) => group.id === groupId);
+                  if (active) return active.name || groupId;
+                  const archived = archivedGroups.find(
+                    (group) => group.id === groupId
+                  );
+                  return archived
+                    ? `${archived.name || groupId} (${t('policy_support_group_archived')})`
+                    : groupId;
+                })
                 .join(', ')
             : t('policy_no_support_groups')}
         </p>
+        {policy.supportGroupIds.some((groupId) =>
+          archivedGroups.some(
+            (group) =>
+              group.id === groupId &&
+              !groups.some((active) => active.id === groupId)
+          )
+        ) ? (
+          <p className="text-dynamic-orange text-sm" role="alert">
+            {t('policy_support_groups_archived_warning')}
+          </p>
+        ) : null}
       </div>
     );
   if (id === 'groupShifts')
@@ -219,8 +237,10 @@ export function TutoringPolicySection({
   onSave,
   policy,
   groups,
+  archivedGroups,
   children,
 }: {
+  archivedGroups?: UserGroup[];
   id: PolicySectionId;
   editing: PolicySectionId | null;
   canConfigure: boolean;
@@ -257,7 +277,12 @@ export function TutoringPolicySection({
               </Button>
             ) : null}
           </div>
-          <PolicySummary groups={groups} id={id} policy={policy} />
+          <PolicySummary
+            archivedGroups={archivedGroups}
+            groups={groups}
+            id={id}
+            policy={policy}
+          />
         </>
       ) : (
         <>

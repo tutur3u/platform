@@ -6,6 +6,8 @@ import { Combobox } from '@tuturuuu/ui/custom/combobox';
 import { useTranslations } from 'next-intl';
 
 interface Props {
+  /** Archived groups; offered so a centre can pick its legacy group. */
+  archivedGroups?: UserGroup[];
   canConfigure: boolean;
   groups: UserGroup[];
   onChange: (next: Partial<TutoringPolicy>) => void;
@@ -13,6 +15,7 @@ interface Props {
 }
 
 export function TutoringSupportGroups({
+  archivedGroups = [],
   canConfigure,
   groups,
   onChange,
@@ -20,16 +23,26 @@ export function TutoringSupportGroups({
 }: Props) {
   const t = useTranslations('ws-tutoring');
   const known = new Set(groups.map((group) => group.id));
+  const archived = archivedGroups.filter((group) => !known.has(group.id));
+  const archivedIds = new Set(archived.map((group) => group.id));
   // A deleted group stays listed by id so it can still be removed.
   const options = [
     ...groups.map((group) => ({
       label: group.name || group.id,
       value: group.id,
     })),
+    ...archived.map((group) => ({
+      label: `${group.name || group.id} (${t('policy_support_group_archived')})`,
+      value: group.id,
+    })),
     ...policy.supportGroupIds
-      .filter((id) => !known.has(id))
+      .filter((id) => !known.has(id) && !archivedIds.has(id))
       .map((id) => ({ label: id, value: id })),
   ];
+  // The queue skips archived groups, so picking one alone lists nobody.
+  const selectsArchived = policy.supportGroupIds.some((id) =>
+    archivedIds.has(id)
+  );
 
   return (
     <section className="space-y-2">
@@ -50,6 +63,11 @@ export function TutoringSupportGroups({
         searchPlaceholder={t('search_groups')}
         selected={policy.supportGroupIds}
       />
+      {selectsArchived ? (
+        <p className="text-dynamic-orange text-sm" role="alert">
+          {t('policy_support_groups_archived_warning')}
+        </p>
+      ) : null}
     </section>
   );
 }

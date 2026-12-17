@@ -51,6 +51,7 @@ import { TutoringPayroll } from './tutoring-payroll';
 import { TutoringPolicyCard } from './tutoring-policy-card';
 import { TutoringQueueCard } from './tutoring-queue-card';
 import { TutoringSessionsCard } from './tutoring-sessions-card';
+import { supportGroupHint } from './tutoring-support-group-hint';
 import { DEFAULT_FORM, type TutoringFormValues } from './tutoring-types';
 import { useTutoringCreate } from './use-tutoring-create';
 import { oldestMissedDate, useTutoringHandoff } from './use-tutoring-handoff';
@@ -247,6 +248,21 @@ export function TutoringClient({ wsId, canManage, canConfigure }: Props) {
     queryFn: () => listAllWorkspaceUserGroups(wsId, { status: 'active' }),
     staleTime: 5 * 60_000,
   });
+
+  // Archived groups are offered only as needs-tutoring groups in Settings.
+  const archivedGroupsQuery = useQuery({
+    enabled: tab === 'policy',
+    queryKey: ['tutoring-groups', wsId, 'archived'],
+    queryFn: () => listAllWorkspaceUserGroups(wsId, { status: 'archived' }),
+    staleTime: 5 * 60_000,
+  });
+  // Explains an empty needs-tutoring setup once policy and groups are known.
+  const queueSupportHint = supportGroupHint(
+    policy.supportGroupIds,
+    policyQuery.isSuccess && groupsQuery.isSuccess
+      ? groupsQuery.data.map((group) => group.id)
+      : null
+  );
 
   // Tag exclusion rules read class tags; load them only when such a rule
   // exists, so the class picker and queue filter match what the server refuses.
@@ -607,6 +623,7 @@ export function TutoringClient({ wsId, canManage, canConfigure }: Props) {
             groupTags={groupTags}
             pagination={{ page: queuePage, pageSize: queuePageSize }}
             policy={policy}
+            supportGroupHint={queueSupportHint}
             wsId={wsId}
           />
         </TabsContent>
@@ -632,6 +649,7 @@ export function TutoringClient({ wsId, canManage, canConfigure }: Props) {
             </div>
           ) : (
             <TutoringPolicyCard
+              archivedGroups={archivedGroupsQuery.data ?? []}
               canConfigure={canConfigure}
               groups={groupsQuery.data ?? []}
               policy={policy}

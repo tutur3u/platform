@@ -31,6 +31,7 @@ import {
 import { tutoringQueueFilterGroups } from './tutoring-filters';
 import { WorkspacePersonPicker } from './tutoring-people-picker';
 import { TutoringQueueContent } from './tutoring-queue-content';
+import type { SupportGroupHint } from './tutoring-support-group-hint';
 
 interface TutoringQueueFilters {
   groupId: string;
@@ -60,6 +61,8 @@ interface Props {
   pagination: { page: number; pageSize: number };
   policy: TutoringPolicy;
   schedulingKey: string | null;
+  /** Why needs-tutoring group members may be missing; null hides the note. */
+  supportGroupHint?: SupportGroupHint;
   wsId: string;
 }
 
@@ -97,6 +100,7 @@ export function TutoringQueueCard({
   pagination,
   policy,
   schedulingKey,
+  supportGroupHint = null,
   wsId,
 }: Props) {
   const t = useTranslations('ws-tutoring');
@@ -312,6 +316,15 @@ export function TutoringQueueCard({
           <p className="text-muted-foreground text-sm">
             {t('queue_description')}
           </p>
+          {supportGroupHint ? (
+            <p className="text-muted-foreground text-xs" role="note">
+              {t(
+                supportGroupHint === 'none'
+                  ? 'queue_support_groups_unset'
+                  : 'queue_support_groups_inactive'
+              )}
+            </p>
+          ) : null}
           {queueQuery.isFetching && !queueQuery.isLoading ? (
             <p
               className="flex items-center gap-1 text-muted-foreground text-xs"
