@@ -4,6 +4,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
@@ -135,18 +136,39 @@ it('keeps the indicator beside the document outside a pane', async () => {
   expect(saved.closest('[data-activity-flush]')).toBeTruthy();
 });
 
-it('tells the pane about edits only once a save has failed', async () => {
+it('warns from a failed save until one succeeds, also while typing on', async () => {
   const setUnsaved = vi.fn();
-  save.mockRejectedValueOnce(new Error('offline'));
+  let settle: (failed: boolean) => void = () => undefined;
+  save.mockImplementation(
+    () =>
+      new Promise((resolve, reject) => {
+        settle = (failed) =>
+          failed
+            ? reject(new Error('offline'))
+            : resolve({ status: 'saved', updatedAt: '2026-12-17T00:01:00Z' });
+      })
+  );
+  const retry = () =>
+    screen.findByRole('button', { name: t.retry_save }, { timeout: 3000 });
   mount(pane(setUnsaved));
   type();
   // A draft still waiting is saved on the way out, so it needs no warning.
   expect(setUnsaved).not.toHaveBeenCalled();
-  fireEvent.click(
-    await screen.findByRole('button', { name: t.retry_save }, { timeout: 3000 })
-  );
+  await waitFor(() => expect(save).toHaveBeenCalledTimes(1), { timeout: 3000 });
+  settle(true);
+  await retry();
+  expect(setUnsaved).toHaveBeenLastCalledWith(true);
+  // Typing on, and the save it starts, store nothing yet.
+  type();
+  await status(t.saving);
+  await waitFor(() => expect(save).toHaveBeenCalledTimes(2), { timeout: 3000 });
+  expect(setUnsaved).toHaveBeenLastCalledWith(true);
+  settle(true);
+  fireEvent.click(await retry());
+  expect(setUnsaved).toHaveBeenLastCalledWith(true);
+  settle(false);
+  await status(t.saved);
   expect(setUnsaved).toHaveBeenLastCalledWith(false);
-  expect(setUnsaved).toHaveBeenCalledWith(true);
 });
 
 it.each([

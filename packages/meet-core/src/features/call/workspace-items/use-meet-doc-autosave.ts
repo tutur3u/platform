@@ -48,6 +48,9 @@ export function useMeetDocAutosave({
   const running = useRef(false);
   const halted = useRef(false);
   const [state, setState] = useState<MeetDocSaveState>({ kind: 'idle' });
+  // The last save failed: true until one succeeds, so typing on or retrying
+  // does not hide that the edits are not stored yet.
+  const [failing, setFailing] = useState(false);
   const [savedAt, setSavedAt] = useState(baseUpdatedAt);
 
   const write = useCallback(
@@ -77,6 +80,7 @@ export function useMeetDocAutosave({
         case 'saved':
           base.current = result.updatedAt ?? base.current;
           setSavedAt(base.current);
+          setFailing(false);
           break;
         case 'conflict':
           halted.current = true;
@@ -87,6 +91,7 @@ export function useMeetDocAutosave({
       failed = true;
       pending.current ??= next;
       setState({ kind: 'error' });
+      setFailing(true);
     } finally {
       running.current = false;
     }
@@ -116,5 +121,5 @@ export function useMeetDocAutosave({
     [write]
   );
 
-  return { state, savedAt, change, flush };
+  return { state, failing, savedAt, change, flush };
 }

@@ -90,16 +90,14 @@ export function MeetDocStage({
     enabled: !realtime && canEdit,
   });
   // A draft still waiting is sent on the way out, and a live room takes edits as
-  // they are made. A refused draft, one that failed to save, or edits made while
-  // the live room is out of reach may be lost.
+  // they are made. A refused draft, edits since a save failed, or edits made
+  // while the live room is out of reach may be lost.
   const roomLost =
     canEdit &&
     room?.unsent === true &&
     (room.status === 'offline' || room.status === 'unavailable');
   usePaneUnsaved(
-    roomLost ||
-      autosave.state.kind === 'conflict' ||
-      autosave.state.kind === 'error'
+    roomLost || autosave.state.kind === 'conflict' || autosave.failing
   );
   const roomUser = room?.user;
   const collaborationUser = useMemo(
