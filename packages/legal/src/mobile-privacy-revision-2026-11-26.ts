@@ -64,7 +64,8 @@ const mobileDeviceIdentifierParagraph: Record<LegalLocale, string> = {
   vi: '**Mã định danh thiết bị cho xác thực và bảo mật.** Khi bạn đăng nhập, phê duyệt xác thực đa yếu tố hoặc đăng nhập bằng mã QR, hoặc đăng ký thiết bị nhận thông báo đẩy, ứng dụng di động gửi mã định danh thiết bị bên thứ nhất (như identifierForVendor trên iOS hoặc Android ID trên Android) đến máy chủ Tuturuuu, gắn với tài khoản của bạn để bảo mật xác thực, chống lạm dụng và đăng ký thiết bị nhận thông báo đẩy.',
 };
 
-function buildLiveMobileSection(locale: LegalLocale): LegalSection {
+/** The in-force mobile section, before the later provider statement edits. */
+export function buildLiveMobileSection(locale: LegalLocale): LegalSection {
   return {
     id: 'privacy-mobile',
     title: locale === 'vi' ? 'Ứng dụng di động' : 'Mobile app',

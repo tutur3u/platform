@@ -73,7 +73,7 @@ describe('pinned November proposal', () => {
       expect(
         privacy.sections.find((section) => section.id === 'privacy-mobile')
           ?.content
-      ).toBe(sourceParagraphs.join('\n\n').replace(period, shorter));
+      ).toContain(sourceParagraphs.join('\n\n').replace(period, shorter));
       expect(copy.processors).toHaveLength(2);
       for (const [index, provider] of copy.processors.entries()) {
         expect(fixture).toContain(

@@ -27,7 +27,7 @@ describe('mobile privacy release separate from the commercial proposal', () => {
       );
       expect(section).toBeDefined();
       expect(liveSection).toBeDefined();
-      expect(liveSection?.content).toContain(section?.content ?? '');
+      expect(section).toEqual(liveSection);
       expect(a).toEqual({
         ...current,
         ...upcomingMobilePrivacyRevision,

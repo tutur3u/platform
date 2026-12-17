@@ -1,9 +1,10 @@
 import { reviseLegalDocument } from './commercial-revisions';
 import { getCommunityPolicy } from './community-policies';
 import { getLegalDocument, LEGAL_DOCUMENTS } from './documents';
+import { buildLiveMobileSection } from './mobile-privacy-revision-2026-11-26';
 import { mobileRevisionCopy } from './mobile-revision-copy';
 import { applyPublishedProviderEdits } from './provider-statements-revision-2026-12-17';
-import type { ConsentNoticeKind, LegalDocument, LegalSection } from './types';
+import type { ConsentNoticeKind, LegalDocument } from './types';
 
 /** Kinds with commercial or mobile revisions; consent notices are versioned separately. */
 export type RevisableLegalKind = Exclude<
@@ -48,16 +49,6 @@ export function requireMobilePrivacyReleaseDate(
   return date;
 }
 
-function mobileSection(locale: LegalDocument['locale']): LegalSection {
-  return {
-    id: 'privacy-mobile',
-    title: locale === 'vi' ? 'Ứng dụng di động' : 'Mobile app',
-    content: mobileRevisionCopy[locale].paragraphs.join('\n\n'),
-    icon: 'bell',
-    tone: 'blue',
-  };
-}
-
 export type ProposedLegalVersion =
   | CommercialProposedVersion
   | typeof upcomingMobilePrivacyRevision.version;
@@ -94,7 +85,7 @@ export function getLegalRevision(
       ...upcomingMobilePrivacyRevision,
       sections: hasMobileSection
         ? current.sections
-        : [...current.sections, mobileSection(current.locale)],
+        : [...current.sections, buildLiveMobileSection(current.locale)],
     };
   }
   const draft =
@@ -107,7 +98,7 @@ export function getLegalRevision(
   const copy = mobileRevisionCopy[draft.locale];
   const sections = [...draft.sections];
   if (kind === 'privacy') {
-    sections.push(mobileSection(draft.locale));
+    sections.push(buildLiveMobileSection(draft.locale));
   }
   if (kind === 'subprocessors') {
     sections.push(
