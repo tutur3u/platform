@@ -149,7 +149,6 @@ export const SAFE_SETTINGS = new Set([
   'max_parallel_maintenance_workers',
   'max_parallel_workers_per_gather',
   'plan_cache_mode',
-  'role',
   'row_security',
   'session characteristics',
   'statement_timeout',

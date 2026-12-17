@@ -84,12 +84,29 @@ const systemName = (names) =>
   names.slice(0, -1).some((name) => SYSTEM_SCHEMA.test(name)) ||
   (names.length === 1 && PLAIN_TYPES.has(names[0]));
 
-// Type names that CREATE TYPE, CREATE DOMAIN and their kind make.
-const MADE_TYPES = {
-  CreateDomainStmt: 'domainname',
-  CreateEnumStmt: 'typeName',
-  CreateRangeStmt: 'typeName',
-};
+// The name list of a type that statement `body` of kind `type` makes: CREATE
+// TYPE and DOMAIN, and the relations, each with a row type, that CREATE
+// TABLE, VIEW, SEQUENCE and TABLE AS and SELECT INTO make.
+function madeType(type, body) {
+  const list = {
+    CreateDomainStmt: body.domainname,
+    CreateEnumStmt: body.typeName,
+    CreateRangeStmt: body.typeName,
+  }[type];
+  if (list) return exact(list);
+  const range = {
+    CompositeTypeStmt: body.typevar,
+    CreateSeqStmt: body.sequence,
+    CreateStmt: body.relation,
+    CreateTableAsStmt: body.into?.rel,
+    SelectStmt: body.intoClause?.rel,
+    ViewStmt: body.view,
+  }[type];
+  return range && [range.schemaname, range.relname].filter(Boolean);
+}
+
+// Routine kinds, whose unqualified names may name built-in routines.
+const ROUTINE_KINDS = ['OBJECT_FUNCTION', 'OBJECT_PROCEDURE', 'OBJECT_ROUTINE'];
 
 // True when statement `body` of kind `type` can change how a later DELETE
 // condition reads its table without naming it. Only the kinds in
@@ -100,9 +117,13 @@ const MADE_TYPES = {
 // renamed or dropped can leave a search_path whose first schema is pg_temp;
 // a built-in routine, which an unqualified ALTER FUNCTION may name, backs
 // built-in operators; and an object made, renamed, dropped or moved in a
-// system schema, or a built-in type renamed, changes what names read. In a
-// routine body (`deferred`), whose SET clause may list pg_catalog first, an
-// unqualified CREATE FUNCTION, TYPE or DOMAIN may land there.
+// system schema, or a built-in type renamed, changes what names read. A
+// built-in routine an unqualified name moves or renames can then be
+// replaced in place. An unqualified CREATE lands in pg_temp when the current
+// role cannot use the schemas a search_path lists before it, so a type made
+// under a built-in type's name counts; in a routine body (`deferred`), whose
+// SET clause may list pg_catalog first, any unqualified routine, type or
+// relation made counts.
 export function reshapingStatement(type, body, deferred = false) {
   if (!REGULAR_STATEMENTS.has(type)) return true;
   if (type === 'CreateFunctionStmt') {
@@ -113,18 +134,17 @@ export function reshapingStatement(type, body, deferred = false) {
     const { schema } = routineName(body.func?.objname);
     return schema === undefined || schema === 'pg_catalog';
   }
-  if (MADE_TYPES[type]) {
-    const names = exact(body[MADE_TYPES[type]]);
-    return names.length === 1 ? deferred : systemName(names);
-  }
+  const made = madeType(type, body);
+  if (made)
+    return made.length === 1 ? deferred || systemName(made) : systemName(made);
   if (['AlterObjectSchemaStmt', 'DropStmt', 'RenameStmt'].includes(type)) {
     const kind = body.renameType ?? body.removeType ?? body.objectType;
+    const named = [body.object, ...(body.objects ?? [])].map(objectName);
     return (
       !REGULAR_OBJECTS.has(kind) ||
       SYSTEM_SCHEMA.test(body.newschema ?? '') ||
-      [body.object, ...(body.objects ?? [])].some((item) =>
-        systemName(objectName(item))
-      )
+      named.some(systemName) ||
+      (ROUTINE_KINDS.includes(kind) && named.some((name) => name.length === 1))
     );
   }
   return (

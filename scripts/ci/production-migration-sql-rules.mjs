@@ -494,7 +494,8 @@ export function deleteFilter(body, variables = new Set()) {
 
 // True when which rows DELETE statement `body` deletes follows only from
 // its table's columns, constants of built-in types, parameters and
-// variables, compared with built-in operators: no USING list, and a
+// variables, compared with built-in operators: a table named with its
+// schema, which no search_path redirects, no USING list, and a
 // condition without calls, subqueries, collations or operators named with a
 // schema. Fields it selects are read across pending files as `attributes`
 // (see deleteFilter). Such a condition cannot read a CTE, and the
@@ -502,6 +503,7 @@ export function deleteFilter(body, variables = new Set()) {
 // pending file writes or reads cannot decide it (see jointFindings).
 export function plainDelete(body) {
   if ((body.usingClause ?? []).length > 0) return false;
+  if (body.relation?.schemaname === undefined) return false;
   let plain = true;
   JSON.stringify(body.whereClause, (key, value) => {
     if (/^[A-Z]/u.test(key) && !PLAIN_NODES.has(key)) plain = false;

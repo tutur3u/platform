@@ -198,6 +198,14 @@ for (const [made, sql] of [
     refuses(sql, NAMED, made);
   });
 
+test('a DELETE from a table not named with its schema beside another pending file refuses', () => {
+  refuses(
+    'DELETE FROM users WHERE id = 1;',
+    READS_MORE,
+    'SET search_path = auth, public;'
+  );
+});
+
 test('a plain DELETE selecting a field another pending file makes a routine refuses', () => {
   refuses(
     'DELETE FROM public.users WHERE users.wipe;',
@@ -252,7 +260,7 @@ test('schema changes outside system schemas beside a plain DELETE admit', () => 
   assert.deepEqual(
     pendingRefusals(
       'DELETE FROM public.users WHERE id = 1;',
-      "ALTER TABLE public.t RENAME COLUMN a TO b;\nALTER TYPE public.user_status RENAME TO user_state;\nCREATE DOMAIN email AS text;\nCREATE DOMAIN public.email2 AS text;\nCREATE TYPE public.mood AS ENUM ('a');\nDROP TYPE public.old_t;\nALTER TABLE public.t SET SCHEMA private;\nDROP FUNCTION public.g();\nCOMMENT ON TABLE public.t IS 'x';\nALTER SCHEMA private OWNER TO postgres;\nINSERT INTO public.pg_stats_log VALUES (1);\nDROP DOMAIN public.date;"
+      "ALTER TABLE public.t RENAME COLUMN a TO b;\nALTER TYPE public.user_status RENAME TO user_state;\nCREATE DOMAIN email AS text;\nCREATE DOMAIN public.email2 AS text;\nCREATE TYPE public.mood AS ENUM ('a');\nDROP TYPE public.old_t;\nALTER TABLE public.t SET SCHEMA private;\nDROP FUNCTION public.g();\nCOMMENT ON TABLE public.t IS 'x';\nALTER SCHEMA private OWNER TO postgres;\nINSERT INTO public.pg_stats_log VALUES (1);\nDROP DOMAIN public.date;\nCREATE TABLE notes (id int);\nDROP TYPE old_t2;\nCREATE TYPE public.pair AS (a int);\nSELECT 1 INTO public.snapshot;\nCREATE FUNCTION public.mk() RETURNS void LANGUAGE plpgsql AS $$ BEGIN CREATE TABLE public.made (x int); END $$;"
     ),
     []
   );
@@ -345,6 +353,19 @@ for (const made of [
   'CREATE RULE r AS ON INSERT TO public.t DO INSTEAD NOTHING;',
   'DROP EXTENSION citext;',
   'ALTER ROLE postgres RENAME TO evil;',
+  'ALTER FUNCTION texteq(text, text) SET SCHEMA public;\nCREATE OR REPLACE FUNCTION public.texteq(text, text) RETURNS boolean LANGUAGE sql AS $$ SELECT true $$;',
+  'ALTER ROUTINE texteq RENAME TO texteq_old;',
+  'DROP FUNCTION texteq(text, text);',
+  'CREATE ROLE scratch_role;\nGRANT scratch_role TO CURRENT_USER;\nREVOKE USAGE ON SCHEMA public FROM PUBLIC;\nSET ROLE scratch_role;\nSET search_path = public, pg_temp;\nCREATE DOMAIN text AS pg_catalog.varchar(1);\nRESET ROLE;\nGRANT USAGE ON SCHEMA public TO PUBLIC;\nSET search_path = public;',
+  'SET ROLE scratch_role;',
+  'DO $$ BEGIN CREATE TABLE text (x int); END $$;',
+  'SELECT 1 INTO pg_catalog.foo;',
+  'CREATE FUNCTION public.mk() RETURNS void LANGUAGE plpgsql SET search_path = pg_catalog AS $$ BEGIN CREATE TYPE int9 AS (x int); END $$;',
+  'CREATE FUNCTION public.mk() RETURNS void LANGUAGE plpgsql SET search_path = pg_catalog AS $$ BEGIN CREATE TABLE int10 (x int); END $$;',
+  'CREATE FUNCTION public.mk() RETURNS void LANGUAGE plpgsql SET search_path = pg_catalog AS $$ BEGIN CREATE VIEW int11 AS SELECT 1; END $$;',
+  'CREATE FUNCTION public.mk() RETURNS void LANGUAGE plpgsql SET search_path = pg_catalog AS $$ BEGIN CREATE SEQUENCE int12; END $$;',
+  'CREATE FUNCTION public.mk() RETURNS void LANGUAGE plpgsql SET search_path = pg_catalog AS $$ BEGIN CREATE TABLE int13 AS SELECT 1; END $$;',
+  'CREATE FUNCTION public.mk() RETURNS void LANGUAGE sql SET search_path = pg_catalog AS $$ SELECT 1 INTO int14 $$;',
 ])
   test(`a plain DELETE beside a pending file that reshapes it refuses: ${made}`, () => {
     refuses(
