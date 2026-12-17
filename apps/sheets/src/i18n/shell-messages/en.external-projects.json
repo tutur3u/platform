@@ -1,0 +1,18 @@
+{
+  "settings": {
+    "members_title": "Team access",
+    "members_description": "Invite teammates, remove access, and manage editing rights without leaving CMS.",
+    "bound_project_label": "Connected site",
+    "access_levels_label": "access levels",
+    "assign_role_placeholder": "Assign role",
+    "clear_filters_action": "Clear filters",
+    "filter_by_access_level": "Filter by access level",
+    "filter_by_permission": "Filter by editing right",
+    "no_additional_roles": "No additional roles",
+    "no_roles_label": "No access level",
+    "protected_member_label": "Protected member",
+    "remove_access_action": "Remove access",
+    "roles_empty_description": "Create an access level when a teammate needs a custom editing or publishing scope.",
+    "roles_empty_title": "No access levels yet"
+  }
+}

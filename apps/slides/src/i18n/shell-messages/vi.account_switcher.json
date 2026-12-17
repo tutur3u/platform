@@ -1,0 +1,10 @@
+{
+  "switch_account_error": "Không thể chuyển tài khoản. Vui lòng thử lại.",
+  "please_wait": "Vui lòng đợi...",
+  "manage_accounts": "Quản lý tài khoản",
+  "switch_account": "Chuyển tài khoản",
+  "accounts": "Tài khoản",
+  "unknown_user": "Người dùng không xác định",
+  "current_account": "Tài khoản hiện tại",
+  "remove_account": "Xóa tài khoản"
+}

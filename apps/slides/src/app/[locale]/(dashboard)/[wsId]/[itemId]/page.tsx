@@ -36,7 +36,7 @@ export default async function SlidesItemPage({ params }: Props) {
   const href = slidesHref(ws);
 
   return (
-    <div className="flex min-h-dvh flex-col px-4 py-4 md:px-6">
+    <div className="flex min-h-full flex-col">
       <OfficeItemHeader
         title={item.title}
         readOnly={readOnly}

@@ -8,7 +8,10 @@ import {
 } from '@tuturuuu/auth/proxy';
 import { clearSupabaseAuthCookies } from '@tuturuuu/auth/app-session';
 import { withCanonicalLocaleCookie } from '@tuturuuu/auth/locale-cookie';
-import { permanentLocaleRedirect } from '@tuturuuu/satellite/locale-redirect';
+import {
+  officePageRedirect,
+  permanentLocaleRedirect,
+} from '@tuturuuu/satellite/locale-redirect';
 import { guardApiProxyRequest } from '@tuturuuu/utils/api-proxy-guard';
 import { type NextRequest, NextResponse } from 'next/server';
 import createIntlMiddleware from 'next-intl/middleware';
@@ -73,13 +76,22 @@ async function handleProxy(request: NextRequest) {
     if (verified) return verified;
   }
 
+  const localized = mounted ? localize(request) : undefined;
+  if (localized) {
+    const redirect = officePageRedirect(request, localized);
+    if (redirect) return redirect;
+  }
+
   const authorized = mounted
     ? await mountedAuth.auth(request)
     : await authorize(request);
   if (authorized.status >= 400 || authorized.headers.has('Location'))
     return authorized;
 
-  const response = permanentLocaleRedirect(request, localize(request));
+  const response = permanentLocaleRedirect(
+    request,
+    localized ?? localize(request)
+  );
   propagateAuthCookies(authorized, response);
   return response;
 }

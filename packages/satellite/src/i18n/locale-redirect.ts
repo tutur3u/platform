@@ -57,3 +57,33 @@ export function permanentLocaleRedirect<T extends Response>(
   headers.set('cache-control', 'private, no-store');
   return new NextResponse(null, { status: 308, headers });
 }
+
+/** Canonicalize mounted Office page visits before login captures the return URL. */
+export function officePageRedirect(
+  request: LocaleRequest & { method: string },
+  localized: Response
+) {
+  if (request.method !== 'GET' && request.method !== 'HEAD') return;
+  const current = request.nextUrl;
+  if (/^\/(?:en\/|vi\/)?(?:api|verify-token)(?:\/|$)/u.test(current.pathname))
+    return;
+
+  const redirect = permanentLocaleRedirect(request, localized);
+  // Only use a Location validated by permanentLocaleRedirect. A rewrite
+  // describes the internal locale route, never the browser destination.
+  if (redirect === localized && localized.headers.has('location')) return;
+  const tracked = current.searchParams
+    .getAll('source')
+    .includes('sidebar-apps');
+  if (redirect === localized && !tracked) return;
+
+  const location =
+    redirect === localized ? current.href : redirect.headers.get('location');
+  if (!location) return;
+  const target = new URL(location);
+  if (tracked) target.searchParams.delete('source', 'sidebar-apps');
+  const headers = new Headers({ 'cache-control': 'private, no-store' });
+  for (const cookie of localized.headers.getSetCookie())
+    headers.append('set-cookie', cookie);
+  return NextResponse.redirect(target, { status: 308, headers });
+}

@@ -37,6 +37,7 @@
     "./system-language-wrapper": "./src/components/system-language-wrapper.tsx",
     "./system-language-dropdown-item": "./src/components/system-language-dropdown-item.tsx",
     "./theme-dropdown-items": "./src/components/theme-dropdown-items.tsx",
+    "./office-workspace-layout": "./src/layouts/office-workspace-layout.tsx",
     "./auth-layout": "./src/layouts/auth-layout.tsx",
     "./verify-token-page": "./src/pages/verify-token-page.tsx",
     "./version-badge": "./src/components/version-badge-gate.tsx",

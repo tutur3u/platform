@@ -39,7 +39,7 @@ export default async function SheetsItemPage({ params }: Props) {
   const readOnly = !access.canEdit || !isSavableRevision(item.revision);
 
   return (
-    <div className="flex min-h-dvh flex-col px-4 py-4 md:px-6">
+    <div className="flex min-h-full flex-col">
       <OfficeItemHeader title={item.title} readOnly={readOnly} />
       {workbook === null ? (
         <OfficeUnsupportedContent />

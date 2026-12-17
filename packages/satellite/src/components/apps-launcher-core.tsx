@@ -6,6 +6,7 @@ import {
   DialogDescription,
   DialogTitle,
 } from '@tuturuuu/ui/dialog';
+import { isAppMounted } from '@tuturuuu/utils/app-mounts';
 import type {
   LaunchableApp,
   LaunchableWorkspace,
@@ -109,6 +110,12 @@ export function AppsLauncherCoreDialog({
   function resolveUrl(app: LaunchableApp) {
     const currentOrigin =
       typeof window === 'undefined' ? undefined : window.location.origin;
+    const officeMount = app.slug === 'documents' ? 'docs-app' : app.slug;
+    const cleanOfficeLaunch =
+      (officeMount === 'docs-app' ||
+        officeMount === 'slides' ||
+        officeMount === 'sheets') &&
+      isAppMounted(officeMount);
     const searchParams = { source: 'sidebar-apps' };
 
     if (currentOrigin === 'https://tuturuuu.com') {
@@ -133,7 +140,7 @@ export function AppsLauncherCoreDialog({
     return resolveLaunchableAppUrl({
       app,
       currentOrigin,
-      searchParams,
+      searchParams: cleanOfficeLaunch ? undefined : searchParams,
       workspace: currentWorkspace,
     });
   }

@@ -41,7 +41,7 @@ export default async function SheetsHomePage({ params, searchParams }: Props) {
   const { canCreate, items, nextCursor } = result;
   const href = sheetsHref(ws);
   return (
-    <div className="mx-auto w-full max-w-5xl px-4 py-6 md:px-8">
+    <div className="mx-auto w-full max-w-5xl">
       <OfficeItemList
         kind="sheet"
         items={items}

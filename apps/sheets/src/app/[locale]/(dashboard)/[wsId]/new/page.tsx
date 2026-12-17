@@ -21,7 +21,7 @@ export default async function NewSheetsPage({
   ]);
   if (!canCreate) notFound();
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-4 py-6 md:px-8">
+    <div className="mx-auto flex w-full max-w-5xl flex-col gap-4">
       <h1 className="font-semibold text-2xl">{t('new')}</h1>
       <OfficeNewItemForm
         wsId={wsId}

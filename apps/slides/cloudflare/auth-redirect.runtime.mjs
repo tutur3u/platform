@@ -14,14 +14,36 @@ test(
       for (const path of [
         '/',
         '/vi/acme/00000000-0000-4000-8000-000000000001/present?slide=2&ref=a%20b&ref=c',
+        '/en/internal?source=sidebar-apps',
         '/acme.corp',
         '/en/acme.corp/new',
         '/__native-smoke-missing__',
       ]) {
-        const response = await call(
+        let response = await call(
           path === '/' && base ? base : `${base}${path}`,
           host
         );
+        let returnPath = path;
+        if (base && /^\/(en|vi)(?:\/|$)/u.test(path)) {
+          assert.equal(response.status, 308, path);
+          assert.match(
+            response.headers.get('cache-control'),
+            /private, no-store/u
+          );
+          const canonical = new URL(path.slice(3) || '/', 'https://' + host);
+          if (canonical.searchParams.has('source'))
+            canonical.searchParams.delete('source', 'sidebar-apps');
+          returnPath = canonical.pathname + canonical.search;
+          const location = new URL(response.headers.get('location'));
+          assert.equal(location.origin, canonical.origin);
+          assert.equal(
+            location.pathname.replace(/\/$/u, ''),
+            (base + canonical.pathname).replace(/\/$/u, '')
+          );
+          assert.equal(location.search, canonical.search);
+          await response.text();
+          response = await call(location.pathname + location.search, host);
+        }
         assert.equal(response.status, 307, `${host}${base}${path}`);
         assert.match(response.headers.get('cache-control'), /no-store/u);
         const login = new URL(response.headers.get('location'));
@@ -30,7 +52,7 @@ test(
         const callback = new URL(login.searchParams.get('returnUrl'));
         assert.equal(callback.hostname, host);
         assert.equal(callback.pathname, `${base}/verify-token`);
-        assert.equal(callback.searchParams.get('nextUrl'), path);
+        assert.equal(callback.searchParams.get('nextUrl'), returnPath);
         if (base) assert.deepEqual(response.headers.getSetCookie(), []);
         await response.text();
       }

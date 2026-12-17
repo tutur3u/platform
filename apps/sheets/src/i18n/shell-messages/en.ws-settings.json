@@ -1,0 +1,11 @@
+{
+  "name_update_error": "Failed to update workspace name",
+  "name_updated": "Workspace name updated",
+  "name": "Workspace Name",
+  "name_placeholder": "Enter workspace name",
+  "handle": "Workspace Slug",
+  "handle_placeholder": "acme-team",
+  "id": "Workspace ID",
+  "copy_id": "Copy ID",
+  "save_changes": "Save changes"
+}

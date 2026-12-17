@@ -1,0 +1,12 @@
+{
+  "edit_profile": "Chỉnh sửa hồ sơ",
+  "load_failed": "Không thể tải hồ sơ của bạn. Vui lòng thử lại sau.",
+  "no_username": "Chọn tên người dùng trong Hồ sơ để có liên kết hồ sơ công khai.",
+  "copyFailed": "Không thể sao chép liên kết. Chọn liên kết bên dưới để sao chép thủ công.",
+  "copyLink": "Sao chép liên kết hồ sơ công khai",
+  "linkCopied": "Đã sao chép liên kết công khai.",
+  "manualCopyLink": "Liên kết hồ sơ công khai",
+  "title": "Hồ sơ Tuturuuu",
+  "tab_description": "Xem hồ sơ của bạn như người khác thấy và chia sẻ liên kết.",
+  "tab_label": "Hồ sơ công khai"
+}

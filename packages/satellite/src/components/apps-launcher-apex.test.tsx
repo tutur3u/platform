@@ -68,9 +68,9 @@ it('uses native apex document links for mounted office, wiki, tasks, and finance
   });
 
   for (const [name, path] of [
-    ['Documents', '/docs/team-workspace?source=sidebar-apps'],
-    ['Slides', '/slides/team-workspace?source=sidebar-apps'],
-    ['Sheets', '/sheets/team-workspace?source=sidebar-apps'],
+    ['Documents', '/docs/team-workspace'],
+    ['Slides', '/slides/team-workspace'],
+    ['Sheets', '/sheets/team-workspace'],
     ['Tuturuuu Wiki', '/wiki/team-workspace?source=sidebar-apps'],
     ['Tasks', '/tasks/team-workspace/tasks?source=sidebar-apps'],
     ['Finance', '/finance/team-workspace?source=sidebar-apps'],
@@ -80,6 +80,30 @@ it('uses native apex document links for mounted office, wiki, tasks, and finance
     expect(option.hasAttribute('data-router-link')).toBe(false);
   }
 });
+
+it.each([
+  ['00000000-0000-0000-0000-000000000000', false, 'internal'],
+  ['personal-id', true, 'personal'],
+] as const)(
+  'opens Office at the canonical workspace slug %s',
+  (id, personal, slug) => {
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv(
+      'NEXT_PUBLIC_TUTURUUU_ACTIVE_APP_MOUNTS',
+      'docs-app,slides,sheets'
+    );
+    renderAppsLauncherDialog({ workspace: { id, name: 'Office', personal } });
+    for (const [name, app] of [
+      ['Documents', 'docs'],
+      ['Slides', 'slides'],
+      ['Sheets', 'sheets'],
+    ]) {
+      expect(screen.getByRole('option', { name }).getAttribute('href')).toBe(
+        `https://tuturuuu.com/${app}/${slug}`
+      );
+    }
+  }
+);
 
 it('falls back to legacy web workspace paths for unmounted office and wiki apps', () => {
   vi.stubEnv('NODE_ENV', 'production');

@@ -15,18 +15,21 @@ export const pageModules = {
     page: () => import('../app/[locale]/(dashboard)/[wsId]/[itemId]/page'),
     layouts: [
       () => import('../app/[locale]/layout'),
+      () => import('../app/[locale]/(dashboard)/[wsId]/layout'),
     ],
   },
   'src/app/[locale]/(dashboard)/[wsId]/new/page.tsx': {
     page: () => import('../app/[locale]/(dashboard)/[wsId]/new/page'),
     layouts: [
       () => import('../app/[locale]/layout'),
+      () => import('../app/[locale]/(dashboard)/[wsId]/layout'),
     ],
   },
   'src/app/[locale]/(dashboard)/[wsId]/page.tsx': {
     page: () => import('../app/[locale]/(dashboard)/[wsId]/page'),
     layouts: [
       () => import('../app/[locale]/layout'),
+      () => import('../app/[locale]/(dashboard)/[wsId]/layout'),
     ],
   },
   'src/app/[locale]/page.tsx': {

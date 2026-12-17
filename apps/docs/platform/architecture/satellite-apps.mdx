@@ -8,13 +8,22 @@ audience: developers
 Tuturuuu Wiki is the workspace knowledge base. Its satellite pages mount at
 `/wiki/{locale?}/{wsId}` and use the Web Wiki API. The public share entry,
 reader and token exchange stay in Web. Docs (`apps/docs-app`) mounts at
-`/docs/{locale?}/{wsId}` and uses the Web documents API; the public document
+`/docs/{wsId}` and uses the Web documents API; the public document
 reader stays in Web. See [Tuturuuu Wiki](/platform/features/wiki).
 
-Slides and Sheets use the same template at `/slides/{locale?}/{wsId}` and
-`/sheets/{locale?}/{wsId}`. They read the Web Office API, which confines a
+Slides and Sheets use the same template at `/slides/{wsId}` and
+`/sheets/{wsId}`. They read the Web Office API, which confines a
 `slides` or `sheets` app session to its own item kind. Their editors are shared
 with Web from `packages/ui/src/components/ui/office`.
+
+The app switcher opens each mounted Office app at its workspace address,
+including `internal` and `personal`. Legacy English and Vietnamese paths
+redirect permanently to that address. The locale cookie and browser language
+select the UI language. The redirect removes `source=sidebar-apps` and keeps
+functional parameters such as a list cursor or presentation slide number.
+Workspace pages include the satellite sidebar, workspace selector and account
+menu. Slide presentations use the full screen. The launcher, Office redirect
+and Office structure tests in `packages/satellite` cover these behaviors.
 
 ## What a satellite is
 
