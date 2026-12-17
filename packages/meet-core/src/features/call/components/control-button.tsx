@@ -185,13 +185,10 @@ export function ControlButton({
           !row &&
           'border-transparent bg-destructive text-destructive-foreground hover:bg-destructive/90',
         // Google Meet's convention: a lit control means the device is OFF.
+        // A switched-off device also gets its slashed icon in destructive.
         !danger &&
-          active &&
+          (active || off) &&
           'border-transparent bg-foreground/15 hover:bg-foreground/20',
-        !danger &&
-          off &&
-          !row &&
-          'border-destructive/40 bg-destructive/15 text-destructive hover:bg-destructive/25 hover:text-destructive',
         attention &&
           'border-transparent bg-dynamic-orange/20 text-dynamic-orange ring-2 ring-dynamic-orange/60 hover:bg-dynamic-orange/30'
       )}
@@ -207,7 +204,9 @@ export function ControlButton({
       {busy ? (
         <Loader2 className="size-5 shrink-0 animate-spin motion-reduce:animate-none" />
       ) : (
-        <Icon className="size-5 shrink-0" />
+        <Icon
+          className={cn('size-5 shrink-0', off && !row && 'text-destructive')}
+        />
       )}
       {row ? (
         <span className="grid min-w-0 flex-1 leading-snug">

@@ -77,13 +77,13 @@ export function CallControlDock({
   deviceControls,
   roomMenu,
 }: {
-  /** Controls beside the camera, such as Audio below `lg`. */
+  /** Controls beside the camera, such as Audio below `xl`. */
   deviceControls?: ReactNode;
   /** The bar's leading status cluster (`CallHeader`). */
   status?: ReactNode;
   /** Room controls for the bar, such as the Mira control. */
   roomControls?: ReactNode;
-  /** The room controls More holds below `lg`. */
+  /** The room controls More holds below `xl`. */
   roomMenu?: ReactNode;
   meetingId: string;
   room: MeetRoomController;

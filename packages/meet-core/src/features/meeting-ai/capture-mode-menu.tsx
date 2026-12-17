@@ -34,7 +34,7 @@ export function CaptureModeMenu({
           aria-label={t('self_mode_title')}
         >
           <Settings2 aria-hidden className="size-4" />
-          <span className="max-sm:sr-only">{label}</span>
+          <span className="max-2xl:sr-only">{label}</span>
         </Button>
       </PopoverTrigger>
       <PopoverContent

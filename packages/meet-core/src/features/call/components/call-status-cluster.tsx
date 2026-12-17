@@ -41,17 +41,19 @@ export function CallStatusCluster({
     <div
       aria-label={t('bar.status')}
       className={cn(
-        'flex items-center gap-1.5 sm:gap-2',
-        phone ? 'min-w-0 flex-1' : 'flex-1'
+        'flex min-w-0 flex-1 items-center gap-1.5 sm:gap-2',
+        // In the bar the cluster gives way before the controls: anything
+        // past its edge is clipped sideways, and recording comes first.
+        !phone && 'overflow-x-clip'
       )}
       data-slot="call-status-cluster"
       role="group"
     >
       <h1
         className={
-          // On phones the title shares its room with the clocks.
+          // On phones the title takes the room the status leaves.
           phone
-            ? 'min-w-0 flex-1 basis-0 truncate font-medium text-sm'
+            ? 'min-w-16 flex-1 basis-0 truncate font-medium text-sm'
             : 'sr-only'
         }
       >
@@ -73,22 +75,31 @@ function statusItems(group: HTMLElement) {
 
 /**
  * The status items that give up their room first. The group is one row tall
- * and wraps: an item that no longer fits drops to a clipped second row, and
- * it turns inert there, so keyboard focus and screen readers skip what
- * nobody can see. Recording, Mira and the transcript notice never go here.
+ * and wraps, and in the bar it adds nothing to the row's minimum width. An
+ * item that no longer fits, by wrapping to the clipped second row or running
+ * past the group's edge, is hidden and inert, so keyboard focus and screen
+ * readers skip what nobody can see. Recording, Mira and the transcript notice
+ * never go here.
  */
 export function CallStatusOptional({ children }: { children: ReactNode }) {
+  const phone = useInPhoneHeader();
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const group = ref.current;
     if (!group || typeof ResizeObserver === 'undefined') return;
     const update = () => {
-      const rowEnd = group.getBoundingClientRect().top + group.clientHeight;
+      const area = group.getBoundingClientRect();
+      const rowEnd = area.top + group.clientHeight;
       for (const item of statusItems(group)) {
         const box = item.getBoundingClientRect();
         // Items that are not drawn (display: none) have no box to clip.
-        const wrapped = box.height > 0 && box.top >= rowEnd - 1;
-        item.toggleAttribute('inert', wrapped);
+        const clipped =
+          box.height > 0 &&
+          (box.top >= rowEnd - 1 ||
+            box.right > area.right + 1 ||
+            box.left < area.left - 1);
+        item.toggleAttribute('inert', clipped);
+        item.toggleAttribute('data-status-clipped', clipped);
       }
     };
     const sizes = new ResizeObserver(update);
@@ -108,7 +119,10 @@ export function CallStatusOptional({ children }: { children: ReactNode }) {
   }, []);
   return (
     <div
-      className="flex h-11 min-w-0 flex-1 flex-wrap content-start items-center gap-1.5 overflow-hidden sm:gap-2"
+      className={cn(
+        'flex h-11 min-w-0 flex-wrap content-start items-center gap-1.5 overflow-hidden sm:gap-2 [&_[data-status-clipped]]:invisible',
+        phone ? 'flex-initial' : 'w-0 flex-1'
+      )}
       data-slot="call-status-optional"
       ref={ref}
     >
@@ -151,7 +165,7 @@ export function CallSecurityStatus({
       </MeetingActionHint>
       <PopoverContent
         align="start"
-        className="w-[min(20rem,calc(100vw-1.5rem))] space-y-1.5 text-sm"
+        className="w-[min(20rem,calc(100vw-1.5rem))] space-y-1.5"
         collisionPadding={12}
         side="top"
       >

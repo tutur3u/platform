@@ -58,10 +58,11 @@ export function CallPhoneHeaderSlot() {
   if (!slot) return null;
   return (
     <header
-      ref={slot.set}
-      className="flex shrink-0 items-center gap-2 border-b px-[max(0.5rem,env(safe-area-inset-left))] pt-[max(0.375rem,env(safe-area-inset-top))] pb-1.5 empty:hidden md:hidden"
+      className="shrink-0 border-b safe-x safe-top has-[>div:empty]:hidden md:hidden"
       data-slot="call-phone-header"
-    />
+    >
+      <div className="flex items-center gap-2 px-2 py-1.5" ref={slot.set} />
+    </header>
   );
 }
 

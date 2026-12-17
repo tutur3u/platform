@@ -124,7 +124,7 @@ export function TranscriptConsentNotice({
                 : 'bg-dynamic-yellow'
             }`}
           />
-          <span className="max-sm:sr-only">
+          <span className="max-xl:sr-only">
             {live ? t('indicator_live') : t('indicator_paused')}
           </span>
         </Button>
