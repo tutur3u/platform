@@ -109,7 +109,7 @@ export function parseRaw(raw) {
 
 // Printed when the guard admits pending SQL.
 export const LIMITS = [
-  'A pass is not proof that these migrations are safe. The guard refuses the destructive SQL it recognises. It does not follow a value through a variable or a routine parameter, and it admits a routine that is only stored. It admits this block, which deletes every row of public.users:',
+  'A pass is not proof that these migrations are safe. The guard refuses the destructive SQL it recognises. It does not follow a value through a variable, a SELECT INTO or a routine parameter, and it admits a loop that changes the rows a query returns in a routine that is only stored. It admits this block, which deletes every row of public.users:',
   '  CREATE TABLE public.e (u int);',
   '  DO $$ DECLARE r record; v int; BEGIN',
   '    FOR r IN SELECT id FROM public.users EXCEPT SELECT u FROM public.e LOOP',

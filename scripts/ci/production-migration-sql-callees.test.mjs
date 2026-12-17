@@ -75,6 +75,11 @@ for (const [name, applied, ...sql] of [
     [define('public.f')],
     `${define('public.g', 'LANGUAGE sql AS $$ SELECT public.f() $$;')} SELECT public.g();`,
   ],
+  [
+    'a pending trigger routine that a pending write runs',
+    [define('public.f')],
+    'CREATE FUNCTION public.g() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM public.f(); RETURN NULL; END $$; CREATE TRIGGER t AFTER INSERT ON public.log EXECUTE FUNCTION public.g(); INSERT INTO public.log VALUES (1);',
+  ],
 ])
   test(`a call of an applied routine that loops refuses: ${name}`, () => {
     assert.deepEqual(classify(applied, ...sql), {
@@ -139,6 +144,11 @@ for (const [name, applied, sql] of [
     'only a stored routine calls it',
     [define('public.f')],
     define('public.g', 'LANGUAGE sql AS $$ SELECT public.f() $$;'),
+  ],
+  [
+    'only a routine of that name in another schema loops',
+    [define('private.f'), define('public.f', SAFE)],
+    'SELECT public.f();',
   ],
 ])
   test(`a call admits when ${name}`, () => {

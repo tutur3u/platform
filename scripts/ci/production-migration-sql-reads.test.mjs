@@ -177,6 +177,10 @@ for (const [what, sql] of [
     RESHAPED,
     "WITH d AS (DELETE FROM public.users WHERE created_at::text NOT LIKE '20%' RETURNING 1) SELECT set_config('DateStyle', 'SQL, DMY', true) FROM d;",
   ],
+  [
+    RESHAPED,
+    "WITH d AS (DELETE FROM public.users WHERE created_at::text NOT LIKE '20%' RETURNING 1), s AS (SELECT set_config('DateStyle', 'SQL, DMY', true)) SELECT * FROM d, s;",
+  ],
   // Settings and temporary objects before the DELETE in its file.
   [
     RESHAPED,

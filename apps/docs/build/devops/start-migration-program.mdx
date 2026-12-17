@@ -188,7 +188,7 @@ Record both results in the cutover report after promotion.
 
   A pass is not proof that a migration is safe. Review what each migration
   deletes and updates as well. The guard does not follow a value through a
-  variable or a routine parameter. It refuses a `DELETE` or `UPDATE` that
+  variable, a `SELECT INTO` or a routine parameter. It refuses a `DELETE` or `UPDATE` that
   reads the variable of a loop over a query as the migrations apply, but admits
   this block, which
   copies the same value to another variable and deletes every row of
@@ -206,8 +206,9 @@ Record both results in the cutover report after promotion.
   trigger that deletes by `NEW` or `OLD` pass for the same reason. A routine
   with such a loop that is only stored also passes, until a later migration
   calls it. The guard prints a notice for a routine named with its schema whose
-  body it finds in no migration; it prints none for one named without a
-  schema, and does not read what triggers already in place run. In a called
+  body it finds in no migration. It prints none for one named without a schema,
+  or in a schema PostgreSQL or Supabase provides (such as `pg_catalog`, `auth`
+  or `storage`), and does not read what triggers already in place run. In a called
   routine of an earlier migration it looks for such a loop only, not for a
   `TRUNCATE` or another `DELETE`. The guard
   also does not detect a condition that names a column but matches every row, a

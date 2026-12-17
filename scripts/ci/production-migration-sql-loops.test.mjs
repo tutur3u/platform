@@ -275,6 +275,13 @@ for (const [name, sql] of [
     ),
   ],
   [
+    "the loop's own query, which reads the variable before the loop sets it",
+    block(
+      'v int := 1;',
+      'FOR v IN UPDATE public.t SET x = 1 WHERE id = v RETURNING id LOOP NULL; END LOOP;'
+    ),
+  ],
+  [
     'a change after the loop',
     block(
       'r record;',
