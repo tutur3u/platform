@@ -368,9 +368,11 @@ Where wired, use the 30–60 minute post-deploy watch with automatic rollback.
   one) unless its condition compares only its own columns with constants,
   parameters or variables, its table is not named in that file, and that
   file changes no setting outside a short allowlist (a `search_path` counts
-  only when it lists `pg_catalog` after another schema), makes no temporary
-  object, installs no extension and renames no enum label or type
-  attribute, column type changes, `CASCADE` drops of any kind,
+  when it can put `pg_temp` or another schema ahead of `pg_catalog`, or send
+  an unqualified `CREATE` into either), makes no temporary object, writes
+  no system catalog, installs no extension, changes no composite type,
+  enum label or text search configuration and alters no built-in routine,
+  column type changes, `CASCADE` drops of any kind,
   changes to `cron` job tables, extensions outside its allowlist, calls of
   functions that run SQL text or delete large objects, roles named like a
   schema of SQL runners, renames or moves of SQL-running functions and

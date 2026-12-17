@@ -41,26 +41,30 @@ import {
   deleteFilter,
   madeSequences,
   deleteName,
-  identifiers,
   isSqlRunner,
-  jointFindings,
   movesRunner,
   names,
   optionReader,
   relationRename,
-  reshapingSetting,
-  reshapingStatement,
   routineRename,
   settingFinding,
   soleTarget,
   stringConst,
-  temporary,
 } from './production-migration-sql-rules.mjs';
+import {
+  identifiers,
+  jointFindings,
+  reshapingSetting,
+  reshapingStatement,
+  temporary,
+} from './production-migration-sql-joint.mjs';
 import { splitLikeSupabase } from './supabase-sql-split.mjs';
 
 export { SqlScanError };
 
 const MAX_DEPTH = 8;
+// Statements whose SET clause is a routine's own.
+const ROUTINE_STATEMENTS = new Set(['AlterFunctionStmt', 'CreateFunctionStmt']);
 
 // Code taken from a string: with a backslash, its value depends on
 // standard_conforming_strings unless it was dollar-quoted. `location` is the
@@ -202,7 +206,8 @@ class Classifier {
         const view = ctx.view || key === 'ViewStmt';
         inner = { ...ctx, stmt: key, outer: ctx.stmt, view };
         this.relations.push(...madeSequences(key, value));
-        if (reshapingStatement(key, value)) this.reshapes.push(ctx.line);
+        if (reshapingStatement(key, value, this.deferred))
+          this.reshapes.push(ctx.line);
         if (this.rule(key, value, inner) === false) continue;
       } else if (key === 'FuncCall' || key === 'funccall') {
         // CALL carries an untagged FuncCall.
@@ -243,7 +248,8 @@ class Classifier {
 
   relation(range, ctx) {
     const name = range?.relname?.toLowerCase();
-    if (temporary(range)) this.reshapes.push(ctx.line);
+    if (temporary(range, ctx.stmt === 'SelectStmt'))
+      this.reshapes.push(ctx.line);
     const read = ctx.stmt === 'SelectStmt' && !ctx.view;
     // Writing pg_settings sets a setting, as set_config does.
     if (name === 'pg_settings' && !read)
@@ -337,8 +343,12 @@ class Classifier {
         if (body.kind === 'VAR_SET_CURRENT') value = undefined;
         else if (body.kind === 'VAR_SET_VALUE')
           value = values.includes(undefined) ? undefined : values.join(',');
-        // A routine's own SET clause holds in the routines it calls too.
-        if (reshapingSetting(name, value)) this.reshapes.push(ctx.line);
+        // A routine's own SET clause holds in the routines it calls too. An
+        // argument with a comma or space is a quoted name.
+        const plain = values.every((item) => !/[,\s]/u.test(item ?? ','));
+        const clause = ROUTINE_STATEMENTS.has(ctx.outer) && !ctx.atomic;
+        if (reshapingSetting(name, plain ? value : undefined, clause))
+          this.reshapes.push(ctx.line);
         return this.addSetting(name, value, ctx.line);
       }
       case 'RenameStmt':

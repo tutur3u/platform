@@ -242,7 +242,7 @@ test('a search_path with pg_catalog first or unlisted beside a plain DELETE admi
   assert.deepEqual(
     pendingRefusals(
       'DELETE FROM public.users WHERE id = 1;',
-      "CREATE FUNCTION public.g() RETURNS int LANGUAGE sql SET search_path = '' AS $$ SELECT 1 $$;\nALTER FUNCTION public.g() SET search_path = public, pg_temp;\nSET search_path = pg_catalog, public;\nSET statement_timeout = 0;\nSET enable_seqscan = off;\nSELECT set_config('search_path', '', false);\nALTER TYPE public.user_status ADD VALUE 'archived';"
+      "CREATE FUNCTION public.g() RETURNS int LANGUAGE sql SET search_path = '' AS $$ SELECT 1 $$;\nALTER FUNCTION public.g() SET search_path = public, pg_temp;\nSET search_path = public, extensions;\nCREATE FUNCTION public.h() RETURNS int LANGUAGE sql SET search_path = pg_catalog, pg_temp AS $$ SELECT 1 $$;\nALTER FUNCTION public.h() SET search_path = private, public, pg_temp;\nUPDATE public.t SET x = 1 WHERE id = 2;\nCREATE VIEW public.rels AS SELECT relname FROM pg_catalog.pg_class;\nSELECT 1 FROM pg_catalog.pg_class;\nSET statement_timeout = 0;\nSET enable_seqscan = off;\nSELECT set_config('search_path', '', false);\nALTER TYPE public.user_status ADD VALUE 'archived';"
     ),
     []
   );
@@ -265,6 +265,30 @@ for (const made of [
   "SET session_replication_role = 'replica';",
   "ALTER TYPE public.user_status RENAME VALUE 'active' TO 'deleted';",
   'ALTER TYPE public.user_meta RENAME ATTRIBUTE is_active TO is_deleted;',
+  'SET search_path = pg_temp;\nCREATE DOMAIN text AS pg_catalog.varchar(1);\nSET search_path = public;',
+  "SELECT set_config('search_path', 'pg_temp', false);",
+  "SET SCHEMA 'pg_temp';",
+  'SET search_path = nonexistent, pg_temp;',
+  'SET search_path = pg_temp, public;',
+  'SET search_path = public, pg_temp, s;',
+  'SET search_path = "s,t";',
+  "SELECT set_config('search_path', '\"S\"', false);",
+  'CREATE FUNCTION public.cfg2() RETURNS void LANGUAGE sql BEGIN ATOMIC SET search_path = pg_catalog, public; END;',
+  'SET search_path = pg_temp_3, public;',
+  'SET search_path = pg_catalog, public;',
+  'SET search_path = "PG_CATALOG", s, pg_catalog;',
+  'SET search_path = "pg_catalog,x", s, pg_catalog;',
+  'SET search_path = "pg_catalog ", s, pg_catalog;',
+  "SELECT set_config('search_path', '\"PG_CATALOG\", s, pg_catalog', false);",
+  'CREATE FUNCTION public.f() RETURNS int LANGUAGE sql SET search_path = public, pg_catalog AS $$ SELECT 1 $$;',
+  'ALTER TYPE public.user_meta ADD ATTRIBUTE extra text;',
+  'ALTER TEXT SEARCH CONFIGURATION pg_catalog.english DROP MAPPING FOR asciiword;',
+  'ALTER TEXT SEARCH DICTIONARY english_stem (StopWords = english);',
+  'ALTER FUNCTION texteq(text, text) STRICT;',
+  'ALTER FUNCTION pg_catalog.texteq(text, text) STRICT;',
+  'CREATE FUNCTION pg_catalog.f() RETURNS int LANGUAGE sql AS $$ SELECT 1 $$;',
+  "UPDATE pg_catalog.pg_operator SET oprcode = 'texteq' WHERE false;",
+  "CREATE FUNCTION public.mk() RETURNS void LANGUAGE plpgsql SET search_path = pg_catalog AS $$ BEGIN CREATE FUNCTION texteq2() RETURNS int LANGUAGE sql AS 'SELECT 1'; END $$;",
 ])
   test(`a plain DELETE beside a pending file that reshapes it refuses: ${made}`, () => {
     refuses(

@@ -7,7 +7,6 @@ import {
   PLAIN_CLOCKS,
   PLAIN_NODES,
   PLAIN_TYPES,
-  SAFE_SETTINGS,
   RUNNER_SCHEMAS,
   SQL_RUNNER_SCHEMAS,
   SQL_RUNNERS,
@@ -15,7 +14,8 @@ import {
 
 // Identifiers as PostgreSQL folded them, and lowercased for matching names
 // the guard refuses whatever their case.
-const exact = (list) => (list ?? []).map((item) => item.String?.sval ?? '');
+export const exact = (list) =>
+  (list ?? []).map((item) => item.String?.sval ?? '');
 export const names = (list) => exact(list).map((name) => name.toLowerCase());
 
 // A constant, also under a cast to pg_catalog.text. A cast to another type
@@ -492,42 +492,6 @@ export function deleteFilter(body, variables = new Set()) {
   return { filters, unseen, calls, ...across };
 }
 
-// Every identifier in parse tree `tree`, added to `found`: names of
-// relations, columns, routines, types, operators and other objects.
-export function identifiers(tree, found = []) {
-  JSON.stringify(tree, (key, value) => {
-    if (key === 'String') found.push(value?.sval);
-    if (typeof value?.relname === 'string') found.push(value.relname);
-    return value;
-  });
-  return found;
-}
-
-// True when setting `name` (lowercased) to `value` (see settingFinding) can
-// change how a later DELETE condition reads constants, operators and types.
-// PostgreSQL searches pg_catalog first unless a search_path lists it after
-// another schema. A setting name the guard cannot read refuses on its own.
-export function reshapingSetting(name, value) {
-  if (name !== 'search_path')
-    return !SAFE_SETTINGS.has(name) && !/^enable_/u.test(name);
-  if (value === null) return false;
-  return value === undefined || pathSchemas(value).indexOf('pg_catalog') > 0;
-}
-
-// True when statement `body` of kind `type` can change how a later DELETE
-// condition reads its table without naming it: an extension adds functions,
-// operators, casts and settings, a renamed enum label changes what stored
-// values equal, and a renamed composite attribute renames typed columns.
-export const reshapingStatement = (type, body) =>
-  type === 'CreateExtensionStmt' ||
-  (type === 'AlterEnumStmt' && body.oldVal !== undefined) ||
-  (type === 'RenameStmt' && body.renameType === 'OBJECT_ATTRIBUTE');
-
-// True when RangeVar `range` names a temporary relation, whose row type
-// PostgreSQL finds before pg_catalog's types.
-export const temporary = (range) =>
-  range?.relpersistence === 't' || /^pg_temp/iu.test(range?.schemaname ?? '');
-
 // True when which rows DELETE statement `body` deletes follows only from
 // its table's columns, constants of built-in types, parameters and
 // variables, compared with built-in operators: no USING list, and a
@@ -573,92 +537,4 @@ export function addsCascadingKey(cmds) {
     return value;
   });
   return found;
-}
-
-const CASCADING_DELETE =
-  'delete-cascade (DELETE where a cascading foreign key is added to a table)';
-
-// Findings that the statements of several migration files make together,
-// as lists for each of `inspections` (see inspectMigrationSql), in the order
-// they apply. A foreign key added in one file turns a DELETE in any of them
-// into deletes of other tables; a routine renamed to a table's name turns
-// that name in its body from the table into a qualifier of its parameters.
-// A view or renamed relation can turn a DELETE from it into one of every row
-// of a table, and a relation made by a pending migration holds rows the
-// guard cannot see, such as none, which a DELETE condition can test.
-//
-// What another pending file does can decide a DELETE in ways no name in
-// the DELETE shows: rows, sequences, settings, comments, types, collations
-// and large objects it writes, and routines and inheritance it changes. A
-// DELETE that runs after another pending file, or in a routine body that
-// may run after any of them, must therefore be plain (see plainDelete),
-// from a table no other such file names, with no field it selects named
-// like a routine one changes, and after no file that changes how its
-// constants and operators read (see reshapes in the classifier).
-export function jointFindings(inspections) {
-  const all = (field) => new Set(inspections.flatMap((item) => item[field]));
-  const cascades = inspections.some(({ cascades }) => cascades.length > 0);
-  const renamed = all('renames');
-  const views = all('views');
-  const created = all('relations');
-  const routines = new Set([...renamed, ...all('routines')]);
-  const lower = (list) => list.map((name) => name?.toLowerCase());
-  return inspections.map(({ deletes }, i) => {
-    const found = [];
-    const add = (kind, line) => found.push({ kind, line });
-    for (const item of deletes) {
-      const { line, table, relation, unseen, calls, deferred } = item;
-      if (cascades) add(CASCADING_DELETE, line);
-      if (renamed.has(table))
-        add('delete-all (routine renamed to the table)', line);
-      if (views.has(relation))
-        add(
-          'delete-all (DELETE through a view a pending migration makes)',
-          line
-        );
-      if (calls.some((name) => routines.has(name)))
-        add(
-          'delete-all (DELETE filtered by a routine a pending migration makes)',
-          line
-        );
-      if (unseen.some((name) => created.has(name) || SEQUENCE_NAME.test(name)))
-        add(
-          'delete-all (DELETE filtered by a relation a pending migration makes)',
-          line
-        );
-      const others = inspections.filter((_, j) => j < i || (deferred && j > i));
-      if (others.length === 0) continue;
-      const theirs = (fields) =>
-        new Set(others.flatMap((other) => fields.flatMap((f) => other[f])));
-      const names = new Set(lower([...theirs(['names'])]));
-      const changed = theirs(['routines', 'renames']);
-      if (!item.plain)
-        add(
-          'delete-all (DELETE beside other pending migrations reads more than its columns and constants)',
-          line
-        );
-      else if (names.has(relation?.toLowerCase()))
-        add(
-          'delete-all (DELETE from a relation another pending migration names)',
-          line
-        );
-      else if (item.attributes.some((name) => changed.has(name)))
-        add(
-          'delete-all (DELETE filtered by a routine a pending migration makes)',
-          line
-        );
-      else if (
-        others.some(
-          (other) =>
-            other.reshapes.length > 0 ||
-            other.names.some((name) => /^pg_temp/iu.test(name ?? ''))
-        )
-      )
-        add(
-          'delete-all (DELETE after a pending migration changes how its constants and operators read)',
-          line
-        );
-    }
-    return found;
-  });
 }
