@@ -1,5 +1,6 @@
 import {
   canonicalDeploymentId,
+  sameSplit,
   UUID_PATTERN,
 } from './wave1-production-deployments.mjs';
 import assert from 'node:assert/strict';
@@ -283,6 +284,64 @@ export function resolvedUploadedNotServingIds({
   return ids;
 }
 
+/**
+ * Match the exact hosted version a reviewed staged-never-served record pins:
+ * its id, number, source and digest annotations, for the same app and Worker.
+ * No publication receipt exists for a version staged outside the workflow, so
+ * the deployment history is the proof: one pinned deployment named it at 0%
+ * beside the serving version at 100%, no other deployment has ever named it,
+ * and that same serving version alone is active now.
+ */
+export function matchesStagedNeverServedVersion(
+  resolution,
+  { repository, app, worker, version, deployments }
+) {
+  const id = canonicalDeploymentId(version?.id);
+  const history = Array.isArray(deployments) ? deployments : [];
+  const serving = { version_id: resolution.servingVersionId, percentage: 100 };
+  const staging = history.filter(
+    (deployment) =>
+      canonicalDeploymentId(deployment?.id) ===
+      canonicalDeploymentId(resolution.stagingDeploymentId)
+  );
+  return (
+    resolution.outcome === 'staged-never-served' &&
+    repository === resolution.repository &&
+    app === resolution.app &&
+    worker === resolution.worker &&
+    UUID_PATTERN.test(resolution.versionId ?? '') &&
+    id === canonicalDeploymentId(resolution.versionId) &&
+    version.number === resolution.versionNumber &&
+    Number.isSafeInteger(version.number) &&
+    version.annotations?.['workers/message'] === resolution.sha &&
+    version.annotations?.['workers/tag'] === resolution.digest &&
+    sameSplit(history[0]?.versions, [serving]) &&
+    staging.length === 1 &&
+    sameSplit(staging[0]?.versions, [
+      serving,
+      { version_id: id, percentage: 0 },
+    ]) &&
+    history.every(
+      (deployment) =>
+        staging.includes(deployment) ||
+        (Array.isArray(deployment?.versions) &&
+          deployment.versions.every(
+            (entry) => canonicalDeploymentId(entry?.version_id) !== id
+          ))
+    )
+  );
+}
+
+/** Canonical ids of hosted versions any reviewed inactive-version record pins. */
+export function resolvedInactiveVersionIds(context) {
+  const ids = resolvedUploadedNotServingIds(context);
+  for (const resolution of resolutions)
+    for (const version of context.versions)
+      if (matchesStagedNeverServedVersion(resolution, { ...context, version }))
+        ids.add(canonicalDeploymentId(version.id));
+  return ids;
+}
+
 /** Reviewed append-only resolutions apply to one immutable receipt, never a run range. */
 export function isResolvedFailedNoWrite(context) {
   return resolutions.some(
@@ -299,9 +358,10 @@ export function isResolvedFailedNoWrite(context) {
  * whose name differs from the one recorded in the resolution. Only the bypass
  * predicate above is pinned to the recorded Worker. This check stays required
  * for every split-baseline record, so a hosted version blocks admission even
- * when both baselines match. Uploaded-not-serving records are exempt: their
- * reviewed version is expected to stay hosted, and only its exact pinned
- * version is admitted (see matchesUploadedNotServingVersion).
+ * when both baselines match. Uploaded-not-serving and staged-never-served
+ * records are exempt: their reviewed version is expected to stay hosted, and
+ * only its exact pinned version is admitted (see
+ * matchesUploadedNotServingVersion and matchesStagedNeverServedVersion).
  */
 export function assertResolvedVersionsAbsent({ app, versions }) {
   for (const resolution of resolutions) {

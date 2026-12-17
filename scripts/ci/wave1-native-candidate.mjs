@@ -14,7 +14,7 @@ import {
   UUID_PATTERN,
 } from './wave1-production-deployments.mjs';
 import { assertNeverStagedEvidence } from './wave1-never-staged.mjs';
-import { resolvedUploadedNotServingIds } from './wave1-native-production-resolution.mjs';
+import { resolvedInactiveVersionIds } from './wave1-native-production-resolution.mjs';
 import {
   fingerprintPattern,
   isMinimizedReceipt,
@@ -592,9 +592,9 @@ export function assertInactiveCandidatesSafe({
     });
   }
 
-  // A reviewed upload that never served stays inactive by design. Only its
+  // A reviewed version that never served stays inactive by design. Only its
   // exact pinned version is exempt, and never as a match for this source.
-  const pinnedOrphans = resolvedUploadedNotServingIds({
+  const pinnedOrphans = resolvedInactiveVersionIds({
     repository,
     app,
     worker,

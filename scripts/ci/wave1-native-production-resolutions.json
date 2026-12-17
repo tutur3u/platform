@@ -140,5 +140,25 @@
       "Desk-acknowledged read-only provider read ACK-READ2 (cf-read-49732032565, 2026-12-16 13:16 ICT): no version annotated with this SHA or digest; the highest version is #21 c6c3fd78 from run 49722631984; deployment 63ab6cfd still serves 07a6dca1 at 100%",
       "The digest is the run's own receipt digest and was not re-derived off-pipeline; the SHA annotation is the load-bearing absence check, and assertResolvedVersionsAbsent now refuses any hosted version carrying this SHA or digest, so 1d516f52 is retired as a publish source"
     ]
+  },
+  {
+    "repository": "tutur3u/platform",
+    "app": "calendar",
+    "worker": "tuturuuu-calendar",
+    "sha": "564aa9eb8d509b635a7c717cf125b4b0c29aaa7d",
+    "digest": "ca5a49506aacaf801c690b6ef8bc9bd44993f28e12bee7e34433b133e578f97e",
+    "versionId": "faa51409-59d8-43b3-9b28-158cdf770184",
+    "versionNumber": 55,
+    "stagingDeploymentId": "bbde130f-c9b9-4ce6-8ceb-cce031b479b5",
+    "servingVersionId": "258d8dfd-1520-47dd-bbe3-529dc18dca19",
+    "outcome": "staged-never-served",
+    "authority": "The upload and 0% staging were approved on 11 December 2026 for staging only (IRI-737); the version was never approved to serve. Release authority approval of the change that adds this record covers only its exemption as an inactive version",
+    "evidence": [
+      "Deployment bbde130f-c9b9-4ce6-8ceb-cce031b479b5 staged version faa51409-59d8-43b3-9b28-158cdf770184 (number 55) by hand at 0% on 11 December 2026, 09:35:47 ICT, beside version 258d8dfd-1520-47dd-bbe3-529dc18dca19 (number 54) at 100%; no workflow run uploaded it, so no publication receipt exists",
+      "A later deployment, eb2c4f77, serves only version 258d8dfd-1520-47dd-bbe3-529dc18dca19 at 100%, so no deployment has ever assigned version 55 traffic",
+      "Read-only provider read 2026-12-17T19:37:56Z (02:37:56 ICT on 18 December): version faa51409-59d8-43b3-9b28-158cdf770184, number 55, carries workers/message 564aa9eb8d509b635a7c717cf125b4b0c29aaa7d and workers/tag ca5a49506aacaf801c690b6ef8bc9bd44993f28e12bee7e34433b133e578f97e; bbde130f-c9b9-4ce6-8ceb-cce031b479b5 is the only deployment that names it; deployment eb2c4f77-4855-4c45-ac44-95aa6c9f51b5 serves version 258d8dfd-1520-47dd-bbe3-529dc18dca19 at 100%",
+      "The uploaded-not-serving outcome cannot cover this version because it requires that no deployment has ever named it",
+      "The version is expected to stay hosted, so assertResolvedVersionsAbsent does not apply; preflight admits only this exact version as an inactive newer version while version 54 alone serves"
+    ]
   }
 ]

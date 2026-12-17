@@ -131,6 +131,12 @@ artifact and receipt fixtures independent, and run the 46-mutant harness
 `wave1-native-production.mjs` call-site guards:
 `node scripts/ci/wave1-native-resolution-mutations.mjs --out <file>`)
 when changing resolution matching or preflight/upload guards.
+A version staged by hand has no receipt, so a `staged-never-served` record proves
+it from deployment history instead: the exact version, one pinned deployment that
+named it at 0%, and the pinned serving version alone at 100% now. It exempts that
+version from the newer-inactive check only, never as a match for the source being
+released. Run `node scripts/ci/wave1-native-staged-never-served-mutations.mjs`
+when changing that matcher.
 Upload diagnostics retain only allowlisted process/code fields and bounded,
 sanitized provider messages or one ERROR headline. Never retain raw child output
 or error causes, and never infer write failure from a diagnostic alone. See the
