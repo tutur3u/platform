@@ -112,7 +112,6 @@ export function PricingSection() {
         t('tiers.pro.features.2'),
         t('tiers.pro.features.3'),
         t('tiers.pro.features.4'),
-        t('tiers.pro.features.5'),
       ],
       color: 'purple' as const,
     },

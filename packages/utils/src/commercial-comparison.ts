@@ -136,7 +136,7 @@ const advanced: ComparisonFeature[] = [
     app: 'platform',
     category: 'operations',
     detail: 'support',
-    values: ['excluded', 'excluded', 'included', 'contract'],
+    values: ['excluded', 'excluded', 'excluded', 'contract'],
   },
   {
     id: 'customIntegrations',
