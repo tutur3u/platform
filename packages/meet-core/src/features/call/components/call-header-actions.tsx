@@ -1,21 +1,13 @@
 'use client';
-import { Ellipsis, Settings2, Share2 } from '@tuturuuu/icons';
-import { Button } from '@tuturuuu/ui/button';
-import { Popover, PopoverContent, PopoverTrigger } from '@tuturuuu/ui/popover';
 import { useTranslations } from 'next-intl';
-import { type ReactNode, type RefObject, useRef } from 'react';
-import { useOpenMeetSettings } from '../../meet-settings/open-settings';
-import {
-  useNarrowPhoneViewport,
-  usePhoneChrome,
-} from '../phone/use-phone-chrome';
+import { type ReactNode, type RefObject, useSyncExternalStore } from 'react';
+import { CallBarItem } from './call-bar-item';
 import { useCallShortLinks } from './call-short-link-context';
-import { MeetingActionHint } from './meeting-action-hint';
-import { topBarButtonClass, topBarIconClass } from './top-bar-button';
 
-type Slot = { label?: string; node: ReactNode };
+/** Where one part of the room controls renders; see `CallHeaderActions`. */
+export type CallHeaderSlot = 'status' | 'bar' | 'device' | 'menu';
 
-/** The call bar's More button, on screen at every width of the wide header. */
+/** The call bar's More button, which takes focus when a closed dialog's opener is gone. */
 const barMoreTrigger: RefObject<HTMLElement | null> = {
   get current() {
     if (typeof document === 'undefined') return null;
@@ -23,148 +15,129 @@ const barMoreTrigger: RefObject<HTMLElement | null> = {
   },
 };
 
+const WIDE_BAR_QUERY = '(min-width: 1024px)';
+const subscribeWideBar = (onChange: () => void) => {
+  const query = window.matchMedia?.(WIDE_BAR_QUERY);
+  query?.addEventListener('change', onChange);
+  return () => query?.removeEventListener('change', onChange);
+};
+const readWideBar = () => window.matchMedia?.(WIDE_BAR_QUERY).matches ?? false;
+
 /**
- * The call header's controls. Wide screens, and phones without the redesigned
- * flow, get them in the original order; settings open from the call bar's More
- * menu there. On a phone with the redesigned flow the top bar keeps the timers,
- * the Mira control and Share, and everything else moves into one More menu, so
- * the header stays a single row.
+ * True from `lg` up, where the call bar has room for Attendance, Audio and
+ * Invite; below it they move into More. One query decides both places, so
+ * each control mounts exactly once.
+ */
+export function useWideCallBar() {
+  return useSyncExternalStore(subscribeWideBar, readWideBar, () => true);
+}
+
+/**
+ * A More row that holds a room control below `lg`: the control itself, then
+ * its name. The whole row is the target: a press on the name opens the
+ * control. Presses inside the control's own popover reach this handler
+ * through the React tree and must not toggle it again.
+ */
+function RoomMenuRow({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
+    <div
+      className="col-span-full flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-1 hover:bg-accent [&_button]:shrink-0"
+      data-slot="call-room-menu-row"
+      onClick={(event) => {
+        const target = event.target as HTMLElement;
+        if (!event.currentTarget.contains(target)) return;
+        if (target.closest('button')) return;
+        event.currentTarget.querySelector('button')?.click();
+      }}
+    >
+      {children}
+      <span className="min-w-0 flex-1 truncate text-sm">{label}</span>
+    </div>
+  );
+}
+
+/**
+ * The room controls that lived in the call header, split across the call
+ * bar. `status` holds the transcript notice for the status cluster, plus the
+ * dialogs that must stay mounted (settings and the private assistant). `bar`
+ * holds the Mira control at every width, and Attendance, Audio and Invite
+ * from `lg` up. Below `lg`, `device` puts Audio beside the camera (the phone
+ * bar's speaker control) and `menu` holds Attendance and Invite as More rows.
+ * Each slot renders in one place, so nothing mounts twice.
  */
 export function CallHeaderActions({
+  slot,
   notice,
   mira,
+  roomMira,
   audio,
+  attendance,
   settings,
-  clock,
   share,
 }: {
+  slot: CallHeaderSlot;
   notice: ReactNode;
+  /** The private assistant's dialog; it has no trigger of its own here. */
   mira?: ReactNode;
+  /** The room Mira control, which consent prompts open from. */
+  roomMira?: ReactNode;
   /** Playback volume and audio protection, in one button. */
   audio?: ReactNode;
+  /** Attendance, for hosts and co-hosts who keep it. */
+  attendance?: ReactNode;
   /**
    * The settings dialog, given the control that takes focus when the one that
-   * opened it is gone. It stays mounted outside More, so links elsewhere in
-   * the call open it while More is closed.
+   * opened it is gone. It stays mounted, so links elsewhere in the call open
+   * it while More is closed.
    */
   settings: (fallback: RefObject<HTMLElement | null>) => ReactNode;
-  clock: ReactNode;
   share: ReactNode;
 }) {
   const t = useTranslations('meet.call');
-  const phone = usePhoneChrome();
-  const narrowPhone = useNarrowPhoneViewport();
-  const openSettings = useOpenMeetSettings();
-  const moreTrigger = useRef<HTMLButtonElement>(null);
-  const dialog = settings(phone ? moreTrigger : barMoreTrigger);
-  // With call short links, Share's dialog opens from its context, so on narrow
-  // phones the dialog stays mounted and the bar's More can open it too.
+  const wide = useWideCallBar();
+  // With call short links, Share's dialog opens from its context: More's
+  // short link row opens it, so below `lg` the dialog stays mounted hidden.
   const shortLinks = useCallShortLinks();
-  if (!phone)
+  if (slot === 'status')
     return (
       <>
-        {dialog}
-        {notice}
+        {settings(barMoreTrigger)}
         {mira}
-        {audio}
-        {clock}
-        {share}
+        {notice}
       </>
     );
-  // Only settings live in More on regular phones (390px+); on ultra-narrow
-  // viewports (320px), Share also moves into More so the single row never
-  // overflows even when the <1h countdown pill expands.
-  const rows: Slot[] = [
-    ...(narrowPhone
-      ? [
-          {
-            label: t('share.button'),
-            node: shortLinks ? (
-              <Button
-                aria-label={t('share.button')}
-                size="icon"
-                type="button"
-                variant="ghost"
-                shape="pill"
-                onClick={() => shortLinks.setShareOpen(true)}
-              >
-                <Share2 aria-hidden="true" className="size-4" />
-              </Button>
-            ) : (
-              share
-            ),
-          },
-        ]
-      : []),
-    { label: t('audio_control'), node: audio },
-    {
-      label: t('settings_title'),
-      node: openSettings ? (
-        <Button
-          aria-label={t('settings_title')}
-          size="icon"
-          type="button"
-          variant="ghost"
-          shape="pill"
-          onClick={() => openSettings()}
-        >
-          <Settings2 aria-hidden="true" className="size-4" />
-        </Button>
-      ) : null,
-    },
-  ];
+  if (slot === 'device')
+    return !wide && audio ? (
+      <CallBarItem label={t('bar.audio')}>{audio}</CallBarItem>
+    ) : null;
+  const rooms = [
+    { key: 'attendance', label: t('bar.attendance'), node: attendance },
+    { key: 'audio', label: t('bar.audio'), node: audio },
+    { key: 'share', label: t('bar.invite'), node: share },
+  ].filter((item) => !!item.node);
+  if (slot === 'menu') {
+    if (wide) return null;
+    return rooms
+      .filter(
+        (item) => item.key !== 'audio' && !(item.key === 'share' && shortLinks)
+      )
+      .map((item) => (
+        <RoomMenuRow key={item.key} label={item.label}>
+          {item.node}
+        </RoomMenuRow>
+      ));
+  }
   return (
     <>
-      {dialog}
-      {clock}
-      {notice}
-      {mira}
-      {narrowPhone
-        ? shortLinks && <div className="hidden">{share}</div>
-        : share}
-      <Popover>
-        <MeetingActionHint label={t('more_actions')}>
-          <PopoverTrigger asChild>
-            <button
-              ref={moreTrigger}
-              aria-label={t('more_actions')}
-              className={topBarButtonClass}
-              data-slot="header-more-trigger"
-              type="button"
-            >
-              <Ellipsis aria-hidden="true" className={topBarIconClass} />
-            </button>
-          </PopoverTrigger>
-        </MeetingActionHint>
-        <PopoverContent align="end" className="w-72 p-2">
-          <ul className="grid gap-1">
-            {rows
-              .filter((row) => !!row.node)
-              .map((row, index) => (
-                <li
-                  className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl px-1 hover:bg-accent [&_button]:size-11 [&_button]:shrink-0"
-                  key={row.label ?? index}
-                  onClick={(event) => {
-                    // The whole row is the target: a tap on the label opens the
-                    // control. Clicks inside the control's own popover reach this
-                    // handler through the React tree and must not toggle it again.
-                    const target = event.target as HTMLElement;
-                    if (!event.currentTarget.contains(target)) return;
-                    if (target.closest('button')) return;
-                    event.currentTarget.querySelector('button')?.click();
-                  }}
-                >
-                  {row.node}
-                  {row.label && (
-                    <span className="min-w-0 flex-1 truncate text-sm">
-                      {row.label}
-                    </span>
-                  )}
-                </li>
-              ))}
-          </ul>
-        </PopoverContent>
-      </Popover>
+      {roomMira && <CallBarItem label={t('bar.mira')}>{roomMira}</CallBarItem>}
+      {wide
+        ? rooms.map((item) => (
+            <CallBarItem key={item.key} label={item.label}>
+              {item.node}
+            </CallBarItem>
+          ))
+        : shortLinks && share && <div className="hidden">{share}</div>}
     </>
   );
 }

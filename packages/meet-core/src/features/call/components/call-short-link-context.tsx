@@ -15,6 +15,10 @@ import {
   type MiraRoomVoiceEndNotice,
   type MiraRoomVoiceSnapshot,
 } from '../hooks/use-mira-room-voice';
+import {
+  CallPhoneHeaderProvider,
+  CallPhoneHeaderSlot,
+} from './call-phone-header';
 import { PeopleRailHeaderSlotProvider } from './people-rail-controls';
 
 function useShortLinks(wsId: string, meetingId: string, accountId: string) {
@@ -122,9 +126,12 @@ export function CallShareFrame({
 }) {
   const inner = (
     <PeopleRailHeaderSlotProvider>
-      <div className="flex h-dvh flex-col bg-background [html[data-stage-fullscreen]_&>header]:hidden">
-        {children}
-      </div>
+      <CallPhoneHeaderProvider>
+        <div className="flex h-dvh flex-col bg-background [html[data-stage-fullscreen]_&>header]:hidden">
+          <CallPhoneHeaderSlot />
+          {children}
+        </div>
+      </CallPhoneHeaderProvider>
     </PeopleRailHeaderSlotProvider>
   );
   const frame =

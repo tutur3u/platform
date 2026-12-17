@@ -103,6 +103,7 @@ export function ControlMenuLabel({
 
 export function ControlButton({
   active,
+  off,
   danger,
   attention,
   icon: Icon,
@@ -116,6 +117,12 @@ export function ControlButton({
   locked,
 }: {
   active?: boolean;
+  /**
+   * A device that is switched off, such as a muted microphone: the slashed
+   * icon on a filled destructive tint, so the state reads by shape and fill,
+   * not by colour alone. It also sets `aria-pressed`.
+   */
+  off?: boolean;
   busy?: boolean;
   locked?: boolean;
   badge?: number;
@@ -145,7 +152,7 @@ export function ControlButton({
         opens={opens}
         badge={badge ? <CountBadge count={badge} /> : null}
         busy={busy}
-        active={active}
+        active={active || off}
         attention={attention}
         locked={locked}
         onActivate={() => {
@@ -169,7 +176,7 @@ export function ControlButton({
       aria-disabled={rowLocked || undefined}
       aria-haspopup={row && opens === 'dialog' ? 'dialog' : undefined}
       disabled={busy || (locked && !row)}
-      aria-pressed={active}
+      aria-pressed={off ?? active}
       className={cn(
         row ? controlRowClass : controlButtonClass,
         rowLocked &&
@@ -181,6 +188,10 @@ export function ControlButton({
         !danger &&
           active &&
           'border-transparent bg-foreground/15 hover:bg-foreground/20',
+        !danger &&
+          off &&
+          !row &&
+          'border-destructive/40 bg-destructive/15 text-destructive hover:bg-destructive/25 hover:text-destructive',
         attention &&
           'border-transparent bg-dynamic-orange/20 text-dynamic-orange ring-2 ring-dynamic-orange/60 hover:bg-dynamic-orange/30'
       )}

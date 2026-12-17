@@ -219,11 +219,11 @@ export function ShareMeetingButton({
         <LocalizedDialogContent
           className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg [&>*]:min-w-0"
           onCloseAutoFocus={(event) => {
-            // On narrow phones the trigger is hidden (Share lives in the
-            // header More), so focus goes to that More button instead.
+            // Below `lg` the trigger is hidden (Share opens from the call
+            // bar's More), so focus goes to that More button instead.
             if (trigger.current?.getClientRects().length) return;
             const more = document.querySelector<HTMLElement>(
-              '[data-slot="header-more-trigger"]'
+              '[data-call-more-trigger]'
             );
             if (!more) return;
             event.preventDefault();

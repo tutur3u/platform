@@ -159,10 +159,15 @@ export function MeetingStatus({ recording }: { recording: boolean }) {
       {recording && (
         <output
           aria-live="polite"
-          className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full border border-destructive/30 bg-destructive/10 px-3 text-destructive text-xs shadow-elevation-1"
+          className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-destructive/30 bg-destructive/10 px-2.5 font-medium text-destructive text-xs"
+          data-slot="call-recording-status"
         >
-          <Circle className="size-2 fill-current motion-safe:animate-pulse" />
-          <span className="max-[379px]:sr-only">{t('recording')}</span>
+          <Circle
+            aria-hidden="true"
+            className="size-2 fill-current motion-safe:animate-pulse"
+          />
+          {/* Phones show the dot alone; the word stays for screen readers. */}
+          <span className="max-sm:sr-only">{t('recording')}</span>
         </output>
       )}
     </>

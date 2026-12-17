@@ -30,13 +30,14 @@ import type { CallLayout } from './call-stage';
 import { type CallPanel, ControlBar, ControlButton } from './control-bar';
 import type { FollowSummonNavigation } from './follow-summon-panel';
 import { JoinQrDialog } from './join-qr-dialog';
+import { PeopleRailHeaderSlot } from './people-rail-controls';
 import { useRoomNavigationControls } from './room-navigation-controls';
 
 type Device = 'microphone' | 'camera' | 'screen';
 type Toggle = { active: boolean; toggle: () => void };
 
 /**
- * The call's root bar with everything it opens: reactions, Activities (with
+ * The call's one bar with everything it opens: the status cluster, reactions, Activities (with
  * the room timer and Room activities pages), the More menu with Transcript,
  * Follow & Summon, layout and Settings, and the dialogs those rows launch.
  */
@@ -71,7 +72,19 @@ export function CallControlDock({
   placementPreference,
   openTranscript,
   dockPresence,
+  status,
+  roomControls,
+  deviceControls,
+  roomMenu,
 }: {
+  /** Controls beside the camera, such as Audio below `lg`. */
+  deviceControls?: ReactNode;
+  /** The bar's leading status cluster (`CallHeader`). */
+  status?: ReactNode;
+  /** Room controls for the bar, such as the Mira control. */
+  roomControls?: ReactNode;
+  /** The room controls More holds below `lg`. */
+  roomMenu?: ReactNode;
   meetingId: string;
   room: MeetRoomController;
   canManage: boolean;
@@ -197,6 +210,11 @@ export function CallControlDock({
         leading={
           <CallTimers align="start" meetingId={meetingId} state={state} />
         }
+        status={status}
+        roomControls={roomControls}
+        deviceControls={deviceControls}
+        roomMenu={roomMenu}
+        peopleRail={<PeopleRailHeaderSlot />}
         liveActivity={activities.liveControl}
         // Without tool access, More is the only place that lists every live
         // poll and Quiz Arena shortcut; the bar shows just one of them. The

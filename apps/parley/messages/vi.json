@@ -4408,6 +4408,16 @@
     "call": {
       "actions_prompt": "Liệt kê công việc cần làm, người phụ trách và hạn chót được nhắc đến trong cuộc họp.",
       "admit": "Cho vào",
+      "ai_status": {
+        "can_captions": "Hiển thị phụ đề trực tiếp",
+        "can_chat": "Trả lời câu hỏi trong phần trò chuyện khi có người hỏi",
+        "can_heading": "Trong cuộc gọi này, Mira có thể:",
+        "can_notes": "Ghi chú cuộc họp",
+        "on": "Mira đang bật",
+        "on_by": "Mira đang bật, do {name} bật",
+        "voice_on": "Mira đã tham gia cuộc gọi và có thể nói.",
+        "voice_paused": "Giọng nói của Mira đang tạm dừng."
+      },
       "approved_empty": "Chưa có người tham dự tin cậy.",
       "approved_people": "Người tham dự tin cậy",
       "approved_people_hint": "Những người này có thể tham gia lại mà không cần xin duyệt.",
@@ -4492,6 +4502,24 @@
       "bandwidth_hint": "Video thích ứng với mạng. Giọng nói được ưu tiên và tạm dừng gửi khi bạn ở một mình.",
       "bandwidth_quality": "Chất lượng cao hơn",
       "bandwidth_saver": "Tiết kiệm dữ liệu",
+      "bar": {
+        "activities": "Hoạt động",
+        "attendance": "Điểm danh",
+        "audio": "Âm thanh",
+        "camera": "Camera",
+        "chat": "Trò chuyện",
+        "invite": "Mời",
+        "leave": "Rời",
+        "live": "Trực tiếp",
+        "mic": "Micrô",
+        "mira": "Mira",
+        "more": "Thêm",
+        "people": "Mọi người",
+        "raise": "Giơ tay",
+        "react": "Cảm xúc",
+        "share": "Chia sẻ",
+        "status": "Trạng thái cuộc gọi"
+      },
       "class_timer_everyone_off": "Phòng này không có hẹn giờ chung cho mọi người.",
       "class_timer_everyone_role": "Chỉ người chủ trì và đồng chủ trì mới đặt được hẹn giờ cho mọi người.",
       "class_timer_mode": "Ai thấy hẹn giờ này",
@@ -4536,6 +4564,11 @@
       "reaction_more": "Thêm biểu tượng cảm xúc",
       "reaction_no_match": "Không tìm thấy biểu tượng cảm xúc",
       "reaction_search": "Tìm biểu tượng cảm xúc",
+      "security": {
+        "body": "Âm thanh, video và tin nhắn được mã hóa khi truyền giữa thiết bị của bạn và máy chủ của Tuturuuu. Cuộc gọi này không được mã hóa đầu cuối.",
+        "label": "Mã hóa khi truyền",
+        "title": "Mã hóa khi truyền"
+      },
       "thumbnail_mode": "Chế độ ảnh thu nhỏ",
       "room_media_health": "Tình trạng media của phòng",
       "room_media_health_unavailable": "Hiện chưa xem được tình trạng media.",

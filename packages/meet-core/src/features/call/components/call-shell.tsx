@@ -1,6 +1,5 @@
 'use client';
 import { useQuery } from '@tanstack/react-query';
-import { privateMiraUsers } from '@tuturuuu/meet-core/features/live-assistant/room-audio';
 import { meetingAudioSources } from '@tuturuuu/meet-core/features/meeting-ai/audio-sources';
 import { useMeetingAi } from '@tuturuuu/meet-core/features/meeting-ai/use-meeting-ai';
 import { MEETING_APP } from '@tuturuuu/meet-core/runtime';
@@ -421,6 +420,29 @@ function CallShellContent({
       />
     );
   const shareFrame = { wsId, meetingId, accountId, canReadWorkspace };
+  const headerControls = {
+    drainSelf,
+    accountId,
+    ai,
+    busyDevices: mediaActions.busyDevices,
+    canManage,
+    canReadWorkspace,
+    guest: requiresAccount,
+    meetingId,
+    meetingName,
+    onLeave: leaveNow,
+    onOutput: setOutputDeviceId,
+    outputDeviceId,
+    participants,
+    playbackTrial: playbackTrial.eligible ? playbackTrial : undefined,
+    presenceOnly,
+    room,
+    runMediaAction: mediaActions.runMediaAction,
+    sharedAudio,
+    state,
+    telemetry: telemetry.data,
+    wsId,
+  };
   const hasMira = Boolean(state.liveAssistant || state.miraVoice);
   return (
     <CallShareFrame
@@ -429,42 +451,6 @@ function CallShellContent({
       miraVoiceEnd={state.miraVoiceEnd}
     >
       {state.eventRejoinRequired && <EventGuestRejoinNotice />}
-      <CallHeader
-        meetingId={meetingId}
-        accountId={accountId}
-        title={room.state.title ?? meetingName}
-        canManage={state.classRole !== 'participant'}
-        renameRestricted={!canReadWorkspace && state.classRole === 'cohost'}
-        onRenamed={room.renameMeeting}
-        solo={participants.length === 1 && !hasMira}
-        state={state}
-        connection={room.connectionStatus}
-        onRetry={retryConnection}
-        privateMiraUsers={privateMiraUsers(room.state.participants)}
-        actions={
-          <CallHeaderControls
-            drainSelf={drainSelf}
-            accountId={accountId}
-            ai={ai}
-            busyDevices={mediaActions.busyDevices}
-            canManage={canManage}
-            canReadWorkspace={canReadWorkspace}
-            guest={requiresAccount}
-            meetingId={meetingId}
-            meetingName={meetingName}
-            onLeave={leaveNow}
-            onOutput={setOutputDeviceId}
-            outputDeviceId={outputDeviceId}
-            participants={participants}
-            playbackTrial={playbackTrial.eligible ? playbackTrial : undefined}
-            presenceOnly={presenceOnly}
-            room={room}
-            runMediaAction={mediaActions.runMediaAction}
-            sharedAudio={sharedAudio}
-            state={state}
-            telemetry={telemetry.data}
-            wsId={wsId}
-          />
         }
       />
       {canManage && (
@@ -608,6 +594,23 @@ function CallShellContent({
         )}
       </div>
       <CallControlDock
+        status={
+          <CallHeader
+            meetingId={meetingId}
+            title={room.state.title ?? meetingName}
+            canManage={state.classRole !== 'participant'}
+            renameRestricted={!canReadWorkspace && state.classRole === 'cohost'}
+            onRenamed={room.renameMeeting}
+            solo={participants.length === 1 && !hasMira}
+            state={state}
+            connection={room.connectionStatus}
+            onRetry={retryConnection}
+            status={<CallHeaderControls slot="status" {...headerControls} />}
+          />
+        }
+        roomControls={<CallHeaderControls slot="bar" {...headerControls} />}
+        deviceControls={<CallHeaderControls slot="device" {...headerControls} />}
+        roomMenu={<CallHeaderControls slot="menu" {...headerControls} />}
         meetingId={meetingId}
         room={room}
         dockPresence={dockPresence}
