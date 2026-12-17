@@ -16,7 +16,7 @@ import { workspaceLandingPath } from './workspace-select';
 const WS = '00000000-0000-4000-8000-000000000001';
 
 function isActive(
-  link: Awaited<ReturnType<typeof getNavigationLinks>>[0],
+  link: Awaited<ReturnType<typeof getNavigationLinks>>[number] | undefined,
   path: string
 ) {
   return [link?.href, ...(link?.aliases ?? [])].some(
