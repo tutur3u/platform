@@ -175,19 +175,20 @@ await metadata, and the last read error of a source (for example
 `deployments:http_403:10000` or `scripts:timeout`).
 
 After a fresh permission check, the unfiltered first page can show up to 12
-rows from the viewer's own snapshot for up to five minutes. On a cold Worker
-it waits at most 800 ms for the first real results. The same scan continues
-under the Worker's `waitUntil` binding with a 22-second provider budget.
-Updates replace the preview with the full page. Filtered and cursor requests
-always use server paging. Release candidates and pins load on the root-only
-lanes tab.
+rows from the viewer's own snapshot while it is under five minutes old. On a
+cold Worker it waits at most 800 ms for the first real provider rows. The same
+scan continues under the Worker's `waitUntil` binding with a 22-second provider
+budget; API refreshes keep only the per-read timeouts. The full page replaces
+the preview when it arrives. Filtered and cursor requests always use server
+paging. Release candidates and pins load on the root-only lanes tab.
 
-A partial refresh identifies the affected providers. A smaller partial result
-keeps the fuller saved rows, their age and cursors. A failed refresh shows a
-warning until a successful scan replaces it. The private feed response carries
-`Server-Timing` only after the Deployments permission check. Each entry gives
-the provider and request duration in milliseconds. Parallel reads overlap.
-The header is bounded to 6 KB and omits URLs, actors and error text.
+When a provider is read only partly, every row the scan did read wins, and the
+rows that provider missed are kept from the viewer's last complete snapshot
+until that snapshot is five minutes old. The page names the partial providers.
+A failed refresh keeps the last rows and says so. The private feed response
+carries `Server-Timing` only after the Deployments permission check: provider
+and request duration in milliseconds, bounded to 6 KB, without URLs, actors or
+error text. Parallel reads overlap.
 
 Complete API results stay fresh per authenticated viewer in an isolate for 4 seconds, and
 concurrent loads by the same viewer share one build. Provider reads are shared

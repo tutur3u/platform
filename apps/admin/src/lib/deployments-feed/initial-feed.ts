@@ -10,7 +10,6 @@ const WAIT_MS = 800;
 export const SCAN_BUDGET_MS = 22_000;
 const MAX_TIMING_HEADER = 6000;
 
-export { retainFuller } from './snapshot';
 export type FeedProgress = (
   source: 'coordinator' | 'cloudflare',
   rows: DeploymentRow[]
@@ -83,12 +82,14 @@ export function feedTiming(feed: DeploymentFeed) {
 
 /**
  * Measures upstream response latency only: provider name and milliseconds,
- * never a URL, identifier, actor or error text. Every read of one scan shares
- * a single deadline so a slow provider cannot extend the request.
+ * never a URL, identifier, actor or error text. With a finite budget, every
+ * read of one scan shares a single deadline.
  */
-export function providerTimings() {
-  const until = Date.now() + SCAN_BUDGET_MS;
-  const deadline = AbortSignal.timeout(SCAN_BUDGET_MS);
+export function providerTimings(budgetMs = Number.POSITIVE_INFINITY) {
+  const until = Date.now() + budgetMs;
+  const deadline = Number.isFinite(budgetMs)
+    ? AbortSignal.timeout(budgetMs)
+    : undefined;
   const values: string[] = [];
   let length = 0;
   async function measure<T>(provider: Provider, read: () => Promise<T>): Promise<T> {
@@ -112,11 +113,12 @@ export function providerTimings() {
     },
     fetcher: (provider: Provider) =>
       ((input: RequestInfo | URL, init?: RequestInit) => {
-        if (deadline.aborted || Date.now() >= until)
+        if (deadline?.aborted || Date.now() >= until)
           return Promise.reject(new Error('Deployment scan expired'));
-        const signal = init?.signal
-          ? AbortSignal.any([deadline, init.signal])
-          : deadline;
+        const signal =
+          deadline && init?.signal
+            ? AbortSignal.any([deadline, init.signal])
+            : (deadline ?? init?.signal);
         return measure(provider, () => fetch(input, { ...init, signal }));
       }) as typeof fetch,
   };

@@ -1,6 +1,7 @@
 import {afterEach,expect,it,vi} from 'vitest';
 import type {DeploymentFeed,DeploymentRow} from '@tuturuuu/internal-api/infrastructure';
-import {type FeedProgress, initialFeed, providerTimings, retainFuller} from './initial-feed';
+import { type FeedProgress, initialFeed, providerTimings } from './initial-feed';
+import { retainFuller } from './snapshot';
 
 afterEach(()=>vi.useRealTimers());
 
@@ -51,28 +52,44 @@ it('retains only provider names and elapsed milliseconds even when reads fail',a
  expect(timing.header()).toBe('cloudflare;dur=25');
 });
 
-it('retains rows and original age when a smaller partial result would silently shrink paging',()=>{
- const saved=snapshot([row('one',1),row('two',2)]);
- saved.generatedAt='2026-12-16T10:00:00Z';
- const partial=snapshot([row('three',3)]);
- partial.sources.cloudflare='partial';
- const result=retainFuller(saved,partial);
- expect(result.rows).toEqual(saved.rows);
- expect(result.generatedAt).toBe(saved.generatedAt);
- expect(result.sources.cloudflare).toBe('partial');
- expect(result.refreshFailed).toBe(true);
- expect(retainFuller(result,snapshot([row('three',3)])).rows).toEqual(partial.rows);
+const sourced = (
+  id: string,
+  createdAt: number,
+  source: DeploymentRow['source'],
+  status = 'ready'
+) => ({ id, createdAt, source, status }) as DeploymentRow;
+
+it('keeps rows a partly read provider missed, while every row it did read wins', () => {
+  const saved = snapshot([
+    sourced('cf:a', 3, 'cloudflare', 'building'),
+    sourced('cf:b', 2, 'cloudflare'),
+    sourced('co:c', 1, 'coordinator'),
+  ]);
+  const next = snapshot([
+    sourced('cf:a', 3, 'cloudflare', 'ready'),
+    sourced('co:d', 4, 'coordinator'),
+  ]);
+  next.sources.cloudflare = 'partial';
+  const result = retainFuller(saved, next);
+  expect(result.rows.map((row) => [row.id, row.status])).toEqual([
+    ['co:d', 'ready'],
+    ['cf:a', 'ready'],
+    ['cf:b', 'ready'],
+  ]);
+  // A complete provider's missing row really is gone.
+  expect(result.rows.some((row) => row.id === 'co:c')).toBe(false);
+  expect(result.generatedAt).toBe(next.generatedAt);
+  expect(result.sources.cloudflare).toBe('partial');
+  expect(result.refreshFailed).toBeUndefined();
 });
 
-it('keeps a failed scan from replacing the last successful list or an equal page with a smaller total',()=>{
- const saved={...snapshot([row('one',1)]),total:899};
- const failed={...snapshot([row('two',2)]),total:503};
- failed.sources.coordinator='unavailable';
- const result=retainFuller(saved,failed);
- expect(result.total).toBe(899);
- expect(result.rows).toEqual(saved.rows);
- expect(result.sources.coordinator).toBe('unavailable');
- expect(retainFuller(undefined,failed)).toBe(failed);
+it('uses a complete scan as is and passes a first partial scan through', () => {
+  const saved = snapshot([sourced('cf:a', 1, 'cloudflare')]);
+  const complete = snapshot([sourced('cf:b', 2, 'cloudflare')]);
+  expect(retainFuller(saved, complete)).toBe(complete);
+  const partial = snapshot([]);
+  partial.sources.coordinator = 'unavailable';
+  expect(retainFuller(undefined, partial)).toBe(partial);
 });
 
 it('bounds five paired cold and warm previews while slow readers finish only once',async()=>{
@@ -89,7 +106,8 @@ it('bounds five paired cold and warm previews while slow readers finish only onc
    let cold:DeploymentFeed|undefined;
    const work=initialFeed(undefined,load,promise=>deferred.push(promise)).then(result=>{cold=result;});
    await vi.advanceTimersByTimeAsync(delay);
-   expect(cold?.rows).toEqual(rows);
+   // Preview rows pass through the feed merge, which adds empty receipts.
+   expect(cold?.rows.map(r=>r.id)).toEqual(rows.map(r=>r.id));
    await work;
    expect(deferred).toHaveLength(1);
    await vi.advanceTimersByTimeAsync(15_000);
@@ -102,7 +120,7 @@ it('bounds five paired cold and warm previews while slow readers finish only onc
 
 it('prevents late provider requests after the scan budget expires', async()=>{
  vi.useFakeTimers();
- const timing=providerTimings();
+ const timing=providerTimings(22_000);
  const mock=vi.fn();
  vi.stubGlobal('fetch',mock);
  try{
@@ -110,4 +128,18 @@ it('prevents late provider requests after the scan budget expires', async()=>{
    await expect(timing.fetcher('coordinator')('https://example.invalid')).rejects.toMatchObject({message:'Deployment scan expired'});
    expect(mock).not.toHaveBeenCalled();
  }finally{vi.unstubAllGlobals();}
+});
+
+it('leaves an API refresh without a scan deadline', async () => {
+  vi.useFakeTimers();
+  const timing = providerTimings();
+  const mock = vi.fn(async () => new Response('{}'));
+  vi.stubGlobal('fetch', mock);
+  try {
+    await vi.advanceTimersByTimeAsync(60_000);
+    await timing.fetcher('github')('https://example.invalid');
+    expect(mock).toHaveBeenCalledOnce();
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

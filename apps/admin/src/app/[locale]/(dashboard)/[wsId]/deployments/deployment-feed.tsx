@@ -31,7 +31,6 @@ import {
 } from './feed-filters';
 import { FeedPagination, PAGE_SIZES } from './feed-pagination';
 import { FeedRow } from './feed-row';
-import {retainFuller} from '@/lib/deployments-feed/snapshot';
 import { FeedFreshness } from './feed-timing';
 import { FeedToolbar } from './feed-toolbar';
 
@@ -126,8 +125,8 @@ export function DeploymentFeed({initial,viewer}: {initial?:Feed;viewer:string}) 
       params.limit,
       params.cursor,
     ],
-    queryFn: async ({client,queryKey}):Promise<Feed> =>
-      retainFuller(client.getQueryData<Feed>(queryKey),await getDeploymentFeed(undefined, {
+    queryFn: () =>
+      getDeploymentFeed(undefined, {
         limit: params.limit,
         ...(params.cursor && { cursor: params.cursor }),
         ...(filters.app && { app: filters.app }),
@@ -136,7 +135,7 @@ export function DeploymentFeed({initial,viewer}: {initial?:Feed;viewer:string}) 
         q: filters.q.trim(),
         status: filters.statuses.join(','),
         range: filters.range,
-      })),
+      }),
     placeholderData: (previous) => previous,
     retry: false,
     staleTime: LIVE_POLL_MS,

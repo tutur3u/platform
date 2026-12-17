@@ -1,6 +1,12 @@
 import 'server-only';
 import {maybeBridgeRequest} from '@tuturuuu/start-bridge/request-context/reader';
-import { initialFeed, retainFuller, providerTimings, type FeedProgress } from './initial-feed';
+import {
+  type FeedProgress,
+  initialFeed,
+  providerTimings,
+  SCAN_BUDGET_MS,
+} from './initial-feed';
+import { isDegraded, retainFuller } from './snapshot';
 import type {
   DeploymentFeed,
   DeploymentRunGates,
@@ -170,7 +176,8 @@ const feedGitHub = (timings:ReturnType<typeof providerTimings>) => {
  * Concurrent loads by the same viewer share one in-flight build.
  */
 export async function getDeploymentFeed(
-  actor: string, progress?: FeedProgress
+  actor: string,
+  options: { progress?: FeedProgress; budgetMs?: number } = {}
 ): Promise<DeploymentFeed> {
   const actorKey = actor.trim();
   if (!actorKey) {
@@ -185,7 +192,7 @@ export async function getDeploymentFeed(
       snapshotCache.set(actorKey, cached);
       return cached.feed;
     }
-    if(now-cached.at>=PREVIEW_TTL_MS) snapshotCache.delete(actorKey);
+    if (now - cached.at >= PREVIEW_TTL_MS) snapshotCache.delete(actorKey);
   }
 
   const pending = inflight.get(actorKey);
@@ -194,16 +201,27 @@ export async function getDeploymentFeed(
   const coordinatorConfig = readCoordinatorConfig();
   const cloudflareConfig = readCloudflareConfig();
   const epoch = cacheEpoch;
-  const timings=providerTimings();
+  // Only the page's background scan is bounded; an API refresh has a client
+  // waiting for it and keeps the per-read timeouts.
+  const timings = providerTimings(options.budgetMs);
+  const previous =
+    cached && now - cached.at < PREVIEW_TTL_MS ? cached : undefined;
   const request = buildDeploymentFeed({
-    progress,
+    progress: options.progress,
     coordinator: coordinatorConfig
-      ? createCoordinatorClient(coordinatorConfig, actorKey, timings.fetcher('coordinator'))
+      ? createCoordinatorClient(
+          coordinatorConfig,
+          actorKey,
+          timings.fetcher('coordinator')
+        )
       : null,
     github: feedGitHub(timings),
     cloudflare: cloudflareConfig
       ? cloudflareCache.wrap(
-          createCloudflareReader(cloudflareConfig,timings.fetcher('cloudflare')),
+          createCloudflareReader(
+            cloudflareConfig,
+            timings.fetcher('cloudflare')
+          ),
           hotScript
         )
       : null,
@@ -211,14 +229,20 @@ export async function getDeploymentFeed(
     now: Date.now,
   })
     .then((result) => {
-      const feed=retainFuller(cached && now-cached.at<PREVIEW_TTL_MS ?cached.feed:undefined,result);
+      const feed = retainFuller(previous?.feed, result);
       timings.record(feed);
       if (epoch === cacheEpoch) {
         const finishedAt = Date.now();
+        // A degraded scan that borrowed rows keeps the age of the snapshot it
+        // borrowed from, so borrowed rows expire with it.
+        const at =
+          previous && feed !== result && isDegraded(result)
+            ? previous.at
+            : finishedAt;
         rememberHotApps(feed, finishedAt);
         pruneExpiredSnapshots(finishedAt);
         snapshotCache.delete(actorKey);
-        snapshotCache.set(actorKey, { at: finishedAt, feed });
+        snapshotCache.set(actorKey, { at, feed });
         while (snapshotCache.size > MAX_CACHED_ACTORS) {
           const oldest = snapshotCache.keys().next().value;
           if (oldest === undefined) break;
@@ -227,9 +251,9 @@ export async function getDeploymentFeed(
       }
       return feed;
     })
-    .catch((error:unknown)=>{
-      if(!cached?.feed.rows.length || now-cached.at>=PREVIEW_TTL_MS) throw error;
-      const feed={...cached.feed,refreshFailed:true};
+    .catch((error: unknown) => {
+      if (!previous?.feed.rows.length) throw error;
+      const feed = { ...previous.feed, refreshFailed: true };
       timings.record(feed);
       return feed;
     })
@@ -243,16 +267,24 @@ export async function getDeploymentFeed(
 }
 
 
-/** Called only after section authorization. Reuse the viewer's completed
- * snapshot, or show the first lane results while the full read finishes. */
+/**
+ * Call only after section authorization. Reuses the viewer's own snapshot, or
+ * shows the first provider rows while the same bounded scan finishes.
+ */
 export async function getInitialFeed(actor: string) {
   const key = actor.trim();
-  if(!key) return undefined;
-  const cached=snapshotCache.get(key);
-  const previous=cached && Date.now()-cached.at<PREVIEW_TTL_MS ? cached.feed:undefined;
-  const waitUntil=maybeBridgeRequest()?.waitUntil;
-  if(!waitUntil && !previous?.rows.length) return undefined;
-  return initialFeed(previous,progress=>getDeploymentFeed(key,progress),work=>waitUntil?.(work)).catch(()=>undefined);
+  if (!key) return undefined;
+  const cached = snapshotCache.get(key);
+  const previous =
+    cached && Date.now() - cached.at < PREVIEW_TTL_MS ? cached.feed : undefined;
+  const waitUntil = maybeBridgeRequest()?.waitUntil;
+  if (!waitUntil && !previous?.rows.length) return undefined;
+  return initialFeed(
+    previous,
+    (progress) =>
+      getDeploymentFeed(key, { progress, budgetMs: SCAN_BUDGET_MS }),
+    (work) => waitUntil?.(work)
+  ).catch(() => undefined);
 }
 
 export async function getDeploymentRunGates(
