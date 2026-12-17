@@ -16,7 +16,10 @@ import {
   resolveWorkspaceId,
   toWorkspaceSlug,
 } from '@tuturuuu/utils/constants';
-import { workspaceHandleSchema } from '@tuturuuu/utils/workspace-handle';
+import {
+  isWorkspaceRouteSlug,
+  workspaceHandleSchema,
+} from '@tuturuuu/utils/workspace-handle';
 import { WORKSPACE_LIMIT_ERROR_CODE } from '@tuturuuu/utils/workspace-limits';
 import { usePathname, useRouter } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
@@ -210,8 +213,13 @@ export function WorkspaceSelect({
     enabled: Boolean(wsId && actorId) && afterFirstPaint,
     onAccepted: (invitation) => {
       setOpen(false);
-      const slug = invitation.workspace.handle || invitation.workspace.id;
-      router.push(getWorkspaceLandingPath(slug));
+      router.push(
+        getWorkspaceLandingPath(
+          toWorkspaceSlug(invitation.workspace.id, {
+            personal: invitation.workspace.personal,
+          })
+        )
+      );
       router.refresh();
     },
     onDeclined: () => router.refresh(),
@@ -248,7 +256,11 @@ export function WorkspaceSelect({
     },
   });
 
-  function getWorkspaceLandingPath(nextSlug: string) {
+  function getWorkspaceLandingPath(requestedSlug: string) {
+    // Only an ID or a well-formed handle becomes a path segment.
+    const nextSlug =
+      [requestedSlug, wsId].find(isWorkspaceRouteSlug) ??
+      PERSONAL_WORKSPACE_SLUG;
     if (resolveNextPathname) {
       return resolveNextPathname({
         currentPathname: pathname || `/${wsId}`,

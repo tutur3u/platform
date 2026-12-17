@@ -1,6 +1,7 @@
 import { getVerifiedAuthEmail } from '@tuturuuu/supabase/next/user';
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import type { Database } from '@tuturuuu/types/db';
+import { toValidWorkspaceHandle } from '@tuturuuu/utils/workspace-handle';
 import {
   isWorkspaceUuidLiteral,
   normalizeWorkspaceId,
@@ -71,7 +72,7 @@ function toWorkspaceSummary(
 ): WorkspaceInvitationWorkspace {
   return {
     avatar_url: workspace.avatar_url,
-    handle: workspace.handle,
+    handle: toValidWorkspaceHandle(workspace.handle),
     id: workspace.id,
     logo_url: workspace.logo_url,
     name: workspace.name,
