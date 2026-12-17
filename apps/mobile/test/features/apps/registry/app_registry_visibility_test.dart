@@ -68,7 +68,10 @@ void main() {
       whenListen(
         workspace,
         const Stream<WorkspaceState>.empty(),
-        initialState: WorkspaceState(hiddenModuleIds: hidden),
+        initialState: WorkspaceState(
+          currentWorkspace: const Workspace(id: 'team-1'),
+          hiddenModuleIds: hidden,
+        ),
       );
       addTearDown(workspace.close);
       late bool visible;

@@ -42,6 +42,55 @@ void main() {
     });
   });
 
+  group('resolveModuleVisibilityRedirect', () {
+    WorkspaceState flags(WorkspaceStatus status, List<String> hidden) =>
+        WorkspaceState(
+          status: WorkspaceStatus.loaded,
+          currentWorkspace: const Workspace(id: 'team-1'),
+          hiddenModuleIds: hidden,
+          moduleVisibilityStatus: status,
+        );
+
+    test('holds module links until the flags load', () {
+      for (final status in [WorkspaceStatus.loading, WorkspaceStatus.error]) {
+        for (final location in [Routes.documents, Routes.notes]) {
+          expect(
+            resolveModuleVisibilityRedirect(
+              location,
+              flags(status, ['documents', 'notes']),
+            ),
+            isNull,
+            reason: '$status $location',
+          );
+        }
+      }
+    });
+
+    test('applies loaded flags', () {
+      expect(
+        resolveModuleVisibilityRedirect(
+          Routes.documentDetailPath('doc-1'),
+          flags(WorkspaceStatus.loaded, ['documents']),
+        ),
+        Routes.notes,
+      );
+      expect(
+        resolveModuleVisibilityRedirect(
+          Routes.notes,
+          flags(WorkspaceStatus.loaded, ['documents', 'notes']),
+        ),
+        Routes.apps,
+      );
+      expect(
+        resolveModuleVisibilityRedirect(
+          Routes.documents,
+          flags(WorkspaceStatus.loaded, const []),
+        ),
+        isNull,
+      );
+    });
+  });
+
   group('shouldRedirectDisabledHabitsRoutes', () {
     test('returns true for habits route when habits are disabled', () {
       const state = HabitsAccessState(

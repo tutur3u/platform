@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:mobile/core/router/routes.dart';
 import 'package:mobile/core/ui/ui.dart';
 import 'package:mobile/data/models/office/office_item.dart';
+import 'package:mobile/features/apps/app_launch_guard.dart';
 import 'package:mobile/features/apps/models/app_module.dart';
 import 'package:mobile/features/office/view/office_items_page.dart';
 import 'package:mobile/features/workspace/cubit/workspace_cubit.dart';
@@ -55,11 +56,10 @@ Widget _sheetsPage(BuildContext context) =>
 /// Workspaces can hide a module like any other app; whether the Office kind
 /// is enabled is answered by the API when the list opens.
 bool _visible(BuildContext context, String id, {required bool listen}) {
-  bool hidden(WorkspaceCubit? cubit) =>
-      cubit?.state.hiddenModuleIds.contains(id) ?? false;
-  return !(listen
-      ? context.select<WorkspaceCubit?, bool>(hidden)
-      : hidden(context.read<WorkspaceCubit?>()));
+  bool shows(WorkspaceCubit? cubit) => workspaceShowsModule(cubit, id);
+  return listen
+      ? context.select<WorkspaceCubit?, bool>(shows)
+      : shows(context.read<WorkspaceCubit?>());
 }
 
 bool _slidesVisible(BuildContext context, {bool listen = true}) =>

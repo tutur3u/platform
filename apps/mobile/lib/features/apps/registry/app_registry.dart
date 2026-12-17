@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:mobile/core/router/office_routes.dart';
 import 'package:mobile/core/router/routes.dart';
 import 'package:mobile/core/ui/icons/app_icons.dart';
+import 'package:mobile/features/apps/app_launch_guard.dart';
 import 'package:mobile/features/apps/models/app_module.dart';
 import 'package:mobile/features/calendar/view/calendar_page.dart';
 import 'package:mobile/features/chat/view/chat_page.dart';
@@ -455,7 +456,7 @@ class AppRegistry {
     bool allowed<T>(bool Function(T) project) =>
         listen ? context.select<T, bool>(project) : project(context.read<T>());
     if (!allowed<WorkspaceCubit?>(
-      (cubit) => !(cubit?.state.hiddenModuleIds.contains(moduleId) ?? false),
+      (cubit) => workspaceShowsModule(cubit, moduleId),
     )) {
       return false;
     }

@@ -19,6 +19,12 @@ AppLaunchScope appLaunchScopeOf(BuildContext context) {
   );
 }
 
+/// Whether the workspace in scope lets [moduleId] show. Module flags fail
+/// closed until they load for the current workspace. A tree without a
+/// workspace scope has no flags to apply.
+bool workspaceShowsModule(WorkspaceCubit? workspace, String moduleId) =>
+    workspace == null || workspace.state.canLaunchModule(moduleId);
+
 /// Whether [module] may open from a launcher built for [scope]. A sign-out,
 /// workspace switch or permission change can land before the launcher's
 /// next build, so the tap re-checks what the build showed.

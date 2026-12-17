@@ -78,6 +78,7 @@ import 'package:mobile/features/workspace/view/workspace_select_page.dart';
 
 export 'package:mobile/core/router/app_router_access_redirects.dart'
     show
+        resolveModuleVisibilityRedirect,
         shouldRedirectDisabledEducationRoutes,
         shouldRedirectDisabledHabitsRoutes,
         shouldRedirectDisabledLumenRoutes,
@@ -311,11 +312,11 @@ GoRouter createAppRouter(
         return Routes.workspaceSelect;
       }
 
-      final documentsRedirect = Routes.documentsViewRedirect(
+      final moduleRedirect = resolveModuleVisibilityRedirect(
         state.matchedLocation,
-        wsState.hiddenModuleIds,
+        wsState,
       );
-      if (documentsRedirect != null) return documentsRedirect;
+      if (moduleRedirect != null) return moduleRedirect;
 
       // Personal workspace cannot access timer requests page.
       if (shouldRedirectPersonalTimerRequests(state.matchedLocation, wsState)) {

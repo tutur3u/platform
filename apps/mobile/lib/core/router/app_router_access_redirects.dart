@@ -13,6 +13,19 @@ bool shouldRedirectPersonalTimerRequests(
     matchedLocation == Routes.timerRequests &&
     (workspaceState.currentWorkspace?.personal ?? false);
 
+/// Applies the workspace's module flags only once they load for the current
+/// workspace. Until then the route holds, so a list that has not resolved
+/// never decides where a module link goes.
+String? resolveModuleVisibilityRedirect(
+  String matchedLocation,
+  WorkspaceState workspaceState,
+) => workspaceState.moduleVisibilityResolved
+    ? Routes.documentsViewRedirect(
+        matchedLocation,
+        workspaceState.hiddenModuleIds,
+      )
+    : null;
+
 bool shouldRedirectDisabledHabitsRoutes(
   String matchedLocation,
   HabitsAccessState habitsAccessState,

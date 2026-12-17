@@ -641,6 +641,14 @@ Supported secrets:
   views. Mobile shows the Documents launcher destination when either view is
   available.
 
+Mobile treats every module that a flag can hide as hidden until the flags
+load for the current workspace, and while a flag read fails. The Apps hub,
+command palette and launch guard leave those modules out until the read
+succeeds. Router redirects apply the flags only after they load, so a module
+deep link holds rather than redirecting on a list that has not resolved.
+`apps_hub_module_visibility_test.dart` and `app_router_redirect_test.dart`
+cover this rule.
+
 Keep these flags as display controls. API routes that expose protected module
 data must still perform their own workspace membership and permission checks.
 
