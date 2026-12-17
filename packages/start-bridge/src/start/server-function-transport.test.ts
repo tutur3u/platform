@@ -211,11 +211,15 @@ describe('installed server-function transport through existing admission', () =>
       expect(capture.headers.get('cookie')).toBe('fixture_session=valid');
       expect(capture.body).toContain('Tiếng Việt');
       expect(capture.body).toContain('%2Fa');
-      if (!base && 'response' in result)
+      if ('response' in result)
         expect(result.response.headers.getSetCookie()).toContain(
           'fixture_session=refreshed; Path=/; HttpOnly'
         );
-      if (base) expect(auth.refresh).not.toHaveBeenCalled();
+      if (base)
+        expect(auth.refresh).toHaveBeenCalledExactlyOnceWith(
+          expect.anything(),
+          { sessionMode: 'supabase-only', targetApp: 'learn' }
+        );
     }
   );
 
