@@ -1,5 +1,5 @@
 import 'server-only';
-import {maybeBridgeRequest} from '@tuturuuu/start-bridge/request-context/reader';
+import { maybeBridgeRequest } from '@tuturuuu/start-bridge/request-context/reader';
 import {
   type FeedProgress,
   initialFeed,
@@ -106,7 +106,7 @@ const github = (timings = providerTimings()) => {
 };
 
 /** The feed's GitHub reader, with publish runs shared across viewers. */
-const feedGitHub = (timings:ReturnType<typeof providerTimings>) => {
+const feedGitHub = (timings: ReturnType<typeof providerTimings>) => {
   const reader = github(timings);
   if (!reader) return null;
   return {
@@ -265,7 +265,6 @@ export async function getDeploymentFeed(
   inflight.set(actorKey, request);
   return request;
 }
-
 
 /**
  * Call only after section authorization. Reuses the viewer's own snapshot, or

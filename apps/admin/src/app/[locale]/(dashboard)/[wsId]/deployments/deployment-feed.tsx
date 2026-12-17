@@ -99,7 +99,13 @@ function SourceHealth({ feed }: { feed: Feed }) {
   );
 }
 
-export function DeploymentFeed({initial,viewer}: {initial?:Feed;viewer:string}) {
+export function DeploymentFeed({
+  initial,
+  viewer,
+}: {
+  initial?: Feed;
+  viewer: string;
+}) {
   const t = useTranslations('deployments.feed');
   const now = useNow({ updateInterval: 60_000 }).getTime();
   const [params, setParams] = useQueryStates(filterParsers, {
@@ -120,7 +126,8 @@ export function DeploymentFeed({initial,viewer}: {initial?:Feed;viewer:string}) 
   const query = useQuery({
     queryKey: [
       'infrastructure',
-      'deployment-feed', viewer,
+      'deployment-feed',
+      viewer,
       filters,
       params.limit,
       params.cursor,
@@ -142,9 +149,24 @@ export function DeploymentFeed({initial,viewer}: {initial?:Feed;viewer:string}) 
     refetchInterval: (current) =>
       feedRefetchInterval(current.state.data, Date.now()),
   });
-  const denied = query.error && 'status' in query.error && [401,403,404].includes(Number(query.error.status));
-  const preview = !denied && !query.data && !params.cursor && params.limit==='50' && !params.q && !params.app && !params.env && !params.author && !params.status.length && params.range==='all' ? initial : undefined;
-  const data = denied ? undefined : query.data ?? preview;
+  const denied =
+    query.error &&
+    'status' in query.error &&
+    [401, 403, 404].includes(Number(query.error.status));
+  const preview =
+    !denied &&
+    !query.data &&
+    !params.cursor &&
+    params.limit === '50' &&
+    !params.q &&
+    !params.app &&
+    !params.env &&
+    !params.author &&
+    !params.status.length &&
+    params.range === 'all'
+      ? initial
+      : undefined;
+  const data = denied ? undefined : (query.data ?? preview);
   const view = feedView(
     {
       data,
@@ -259,7 +281,11 @@ export function DeploymentFeed({initial,viewer}: {initial?:Feed;viewer:string}) 
           className="space-y-4"
         >
           {toolbar}
-          <FeedFreshness feed={view.feed} preview={Boolean(preview)} failed={query.isError} />
+          <FeedFreshness
+            feed={view.feed}
+            preview={Boolean(preview)}
+            failed={query.isError}
+          />
           <FadeIn>
             <ul
               aria-label={t('list_label')}
@@ -280,17 +306,19 @@ export function DeploymentFeed({initial,viewer}: {initial?:Feed;viewer:string}) 
               ))}
             </ul>
           </FadeIn>
-          {!preview && <FeedPagination
-            feed={view.feed}
-            size={params.limit}
-            disabled={query.isPlaceholderData}
-            onPage={(cursor, limit) => {
-              setExpanded(null);
-              void setParams({ cursor, limit }, { history: 'push' });
-              listStart.current?.scrollIntoView({ block: 'start' });
-              listStart.current?.focus({ preventScroll: true });
-            }}
-          />}
+          {!preview && (
+            <FeedPagination
+              feed={view.feed}
+              size={params.limit}
+              disabled={query.isPlaceholderData}
+              onPage={(cursor, limit) => {
+                setExpanded(null);
+                void setParams({ cursor, limit }, { history: 'push' });
+                listStart.current?.scrollIntoView({ block: 'start' });
+                listStart.current?.focus({ preventScroll: true });
+              }}
+            />
+          )}
           {!preview && <SourceHealth feed={view.feed} />}
         </div>
       );

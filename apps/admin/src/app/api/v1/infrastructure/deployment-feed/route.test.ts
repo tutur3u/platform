@@ -14,7 +14,9 @@ const mocks = vi.hoisted(() => ({
   sessionUser: vi.fn(),
 }));
 
-vi.mock('@/lib/deployments-feed/initial-feed',()=>({feedTiming:()=> 'coordinator;dur=25, cloudflare;dur=42'}));
+vi.mock('@/lib/deployments-feed/initial-feed', () => ({
+  feedTiming: () => 'coordinator;dur=25, cloudflare;dur=42',
+}));
 vi.mock('server-only', () => ({}));
 vi.mock('@tuturuuu/satellite/auth', () => ({
   getSatelliteAppSessionUser: () => mocks.sessionUser(),
@@ -99,9 +101,11 @@ describe('deployment feed routes', () => {
       user: { id: 'auditor-1', email: 'auditor@example.com' },
     });
     mocks.grants.mockResolvedValue([grant(['deployments'])]);
-    const response=await GET(feedRequest());
+    const response = await GET(feedRequest());
     expect(response.status).toBe(200);
-    expect(response.headers.get('Server-Timing')).toBe('coordinator;dur=25, cloudflare;dur=42');
+    expect(response.headers.get('Server-Timing')).toBe(
+      'coordinator;dur=25, cloudflare;dur=42'
+    );
     expect(mocks.feed).toHaveBeenCalledWith('auditor-1');
     expect((await gatesRequest('123')).status).toBe(200);
     expect(mocks.grants).toHaveBeenCalledWith('auditor-1');
@@ -110,7 +114,7 @@ describe('deployment feed routes', () => {
   it('refuses a grantee whose grants exclude deployments', async () => {
     mocks.granted = new Set();
     mocks.grants.mockResolvedValue([grant(['billing', 'changelog'])]);
-    const response=await GET(feedRequest());
+    const response = await GET(feedRequest());
     expect(response.status).toBe(403);
     expect(response.headers.get('Server-Timing')).toBeNull();
     expect((await gatesRequest('123')).status).toBe(403);
@@ -120,7 +124,7 @@ describe('deployment feed routes', () => {
 
   it('answers 401 to a signed-out request without reading any source', async () => {
     mocks.resolveActor.mockResolvedValue(null);
-    const response=await GET(feedRequest());
+    const response = await GET(feedRequest());
     expect(response.status).toBe(401);
     expect(response.headers.get('Server-Timing')).toBeNull();
     expect((await gatesRequest('123')).status).toBe(401);
@@ -130,7 +134,7 @@ describe('deployment feed routes', () => {
 
   it('answers 403 to a signed-in non-admin without reading any source', async () => {
     mocks.granted = new Set();
-    const response=await GET(feedRequest());
+    const response = await GET(feedRequest());
     expect(response.status).toBe(403);
     expect(response.headers.get('Server-Timing')).toBeNull();
     expect((await gatesRequest('123')).status).toBe(403);
@@ -140,7 +144,7 @@ describe('deployment feed routes', () => {
 
   it('answers 403 when the user has no root workspace membership', async () => {
     mocks.getPermissions.mockResolvedValue(null);
-    const response=await GET(feedRequest());
+    const response = await GET(feedRequest());
     expect(response.status).toBe(403);
     expect(response.headers.get('Server-Timing')).toBeNull();
     expect(mocks.feed).not.toHaveBeenCalled();

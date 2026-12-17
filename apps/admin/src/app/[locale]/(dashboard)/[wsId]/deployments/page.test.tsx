@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   permissions: new Set<string>(),
   candidates: vi.fn(),
-  initial:vi.fn(),
+  initial: vi.fn(),
   grants: vi.fn(),
   pins: vi.fn(),
   notFound: vi.fn(() => {
@@ -18,7 +18,9 @@ vi.mock('next/server', async (importOriginal) => ({
   ...(await importOriginal<typeof import('next/server')>()),
   connection: vi.fn(),
 }));
-vi.mock('@/lib/deployments-feed/feed.server',()=>({getInitialFeed:mocks.initial}));
+vi.mock('@/lib/deployments-feed/feed.server', () => ({
+  getInitialFeed: mocks.initial,
+}));
 vi.mock('server-only', () => ({}));
 vi.mock('@tuturuuu/satellite/auth', () => ({
   getSatelliteAppSessionUser: async () => ({ id: 'auditor-1' }),

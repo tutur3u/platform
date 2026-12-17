@@ -55,7 +55,10 @@ export interface FeedCloudflare {
 
 export interface FeedDependencies {
   /** Receives each provider's raw rows as they arrive, before the merge. */
-  progress?: (source: 'coordinator' | 'cloudflare', rows: DeploymentRow[]) => void;
+  progress?: (
+    source: 'coordinator' | 'cloudflare',
+    rows: DeploymentRow[]
+  ) => void;
   coordinator: FeedCoordinator | null;
   /** Null when no GitHub token is configured: the Worker makes no GitHub reads. */
   github: Pick<GitHubReader, 'commit' | 'workflowRuns'> | null;
@@ -126,7 +129,10 @@ export function runWorkflows(projects: readonly DeployProject[]) {
     .slice(0, MAX_RUN_WORKFLOWS);
 }
 
-async function readCoordinator(coordinator: FeedCoordinator | null, progress?: FeedDependencies['progress']) {
+async function readCoordinator(
+  coordinator: FeedCoordinator | null,
+  progress?: FeedDependencies['progress']
+) {
   if (!coordinator)
     return {
       state: 'unconfigured' as const,
@@ -155,7 +161,7 @@ async function readCoordinator(coordinator: FeedCoordinator | null, progress?: F
       return [];
     }
     ok++;
-    const rows=result.state.lanes.flatMap((lane) =>
+    const rows = result.state.lanes.flatMap((lane) =>
       coordinatorRows({ ...target, lane })
     );
     progress?.('coordinator', rows);
@@ -190,7 +196,10 @@ async function readRuns(
   return { ok, failed, rows: rows.flat() };
 }
 
-async function readCloudflare(cloudflare: FeedCloudflare | null, progress?: FeedDependencies['progress']) {
+async function readCloudflare(
+  cloudflare: FeedCloudflare | null,
+  progress?: FeedDependencies['progress']
+) {
   if (!cloudflare)
     return {
       state: 'unconfigured' as const,
@@ -218,15 +227,17 @@ async function readCloudflare(cloudflare: FeedCloudflare | null, progress?: Feed
         return [];
       }
       ok++;
-      const versions = cloudflare.versions ? await cloudflare.versions(script).catch(()=>null):[];
-      if(versions===null) failed++;
-      const rows=cloudflareRows(deployments,versions??[]);
+      const versions = cloudflare.versions
+        ? await cloudflare.versions(script).catch(() => null)
+        : [];
+      if (versions === null) failed++;
+      const rows = cloudflareRows(deployments, versions ?? []);
       progress?.('cloudflare', rows);
       return rows;
     }
   );
   return {
-    state: summarize(ok, failed+(cloudflare.errors?.().length??0)),
+    state: summarize(ok, failed + (cloudflare.errors?.().length ?? 0)),
     rows: rows.flat(),
     errors: cloudflare.errors?.() ?? [],
   };
@@ -277,7 +288,7 @@ export async function buildDeploymentFeed(
 ): Promise<DeploymentFeed> {
   const [coordinator, cloudflare] = await Promise.all([
     readCoordinator(deps.coordinator, deps.progress),
-    readCloudflare(deps.cloudflare,deps.progress),
+    readCloudflare(deps.cloudflare, deps.progress),
   ]);
   const runs = await readRuns(deps.github, coordinator.projects);
   const merged = mergeFeedRows({

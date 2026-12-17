@@ -1,6 +1,6 @@
 'use client';
 
-import type {DeploymentFeed as Feed} from '@tuturuuu/internal-api/infrastructure';
+import type { DeploymentFeed as Feed } from '@tuturuuu/internal-api/infrastructure';
 import { Skeleton } from '@tuturuuu/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@tuturuuu/ui/tabs';
 import { useTranslations } from 'next-intl';
@@ -19,11 +19,13 @@ export type DeploymentView = (typeof DEPLOYMENT_VIEWS)[number];
  */
 export function DeploymentsTabs({
   canViewLanes,
-  initial, viewer,
+  initial,
+  viewer,
   lanes,
 }: {
   canViewLanes: boolean;
-  initial?: Feed; viewer:string;
+  initial?: Feed;
+  viewer: string;
   lanes: ReactNode;
 }) {
   const t = useTranslations('deployments.tabs');

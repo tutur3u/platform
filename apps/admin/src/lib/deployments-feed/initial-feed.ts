@@ -32,7 +32,10 @@ export async function initialFeed(
   defer: (work: Promise<unknown>) => void
 ): Promise<DeploymentFeed | undefined> {
   if (cached?.rows.length) return preview(cached);
-  const arrived = { coordinator: [] as DeploymentRow[], cloudflare: [] as DeploymentRow[] };
+  const arrived = {
+    coordinator: [] as DeploymentRow[],
+    cloudflare: [] as DeploymentRow[],
+  };
   let waiting = true;
   let enough!: () => void;
   const ready = new Promise<void>((resolve) => {
@@ -46,7 +49,10 @@ export async function initialFeed(
     const work = load((source, rows) => {
       if (!waiting || !rows.length) return;
       arrived[source].push(...rows);
-      if (arrived.coordinator.length + arrived.cloudflare.length >= PREVIEW_ROWS)
+      if (
+        arrived.coordinator.length + arrived.cloudflare.length >=
+        PREVIEW_ROWS
+      )
         enough();
     }).catch(() => undefined);
     const result = await Promise.race([work, ready, timeout]);
@@ -61,7 +67,11 @@ export async function initialFeed(
     return {
       generatedAt: new Date().toISOString(),
       rows,
-      sources: { coordinator: 'partial', cloudflare: 'partial', github: 'partial' },
+      sources: {
+        coordinator: 'partial',
+        cloudflare: 'partial',
+        github: 'partial',
+      },
       unrecorded: 0,
       commitsPending: 0,
       sourceErrors: {},
@@ -92,7 +102,10 @@ export function providerTimings(budgetMs = Number.POSITIVE_INFINITY) {
     : undefined;
   const values: string[] = [];
   let length = 0;
-  async function measure<T>(provider: Provider, read: () => Promise<T>): Promise<T> {
+  async function measure<T>(
+    provider: Provider,
+    read: () => Promise<T>
+  ): Promise<T> {
     const start = Date.now();
     try {
       return await read();
