@@ -24,6 +24,12 @@ export const REVIEWED_EXCEPTIONS = Object.freeze([
     path: 'apps/database/supabase/migrations/20261217033100_seed_shared_mailboxes.sql',
     sha256: '83cda705fccb98abd2d51128d800ff5d1bca015214f4ba61f07fcac7a6e3ebab',
   }),
+  Object.freeze({
+    // A read-only DO block that raises one count as a notice; staging has
+    // applied it.
+    path: 'apps/database/supabase/migrations/20261217130000_office_create_item_restricted_parent.sql',
+    sha256: '49863e1dfce0e5125adb490e9276636d5811c8c989e9a40281a64618773543d5',
+  }),
 ]);
 
 const isReviewedException = (path, bytes) => {

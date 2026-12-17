@@ -448,16 +448,36 @@ const classifyOne = (name, content) =>
     return content;
   });
 
-test('the reviewed exceptions list exactly one pinned migration', () => {
+const officeName = '20261217130000_office_create_item_restricted_parent.sql';
+const officePath = `${MIGRATIONS_DIR}/${officeName}`;
+const officeBytes = readFileSync(
+  new URL(`../../${officePath}`, import.meta.url)
+);
+
+test('the reviewed exceptions list exactly two pinned migrations', () => {
   assert.deepEqual(REVIEWED_EXCEPTIONS, [
     {
       path: seedPath,
       sha256:
         '83cda705fccb98abd2d51128d800ff5d1bca015214f4ba61f07fcac7a6e3ebab',
     },
+    {
+      path: officePath,
+      sha256:
+        '49863e1dfce0e5125adb490e9276636d5811c8c989e9a40281a64618773543d5',
+    },
   ]);
   assert.ok(Object.isFrozen(REVIEWED_EXCEPTIONS));
-  assert.ok(Object.isFrozen(REVIEWED_EXCEPTIONS[0]));
+  for (const entry of REVIEWED_EXCEPTIONS) assert.ok(Object.isFrozen(entry));
+  // The office pin is the committed blob: 5590 bytes, git blob a8cf81aa95ad.
+  assert.equal(officeBytes.length, 5590);
+  assert.equal(
+    createHash('sha1')
+      .update(`blob ${officeBytes.length}\0`)
+      .update(officeBytes)
+      .digest('hex'),
+    'a8cf81aa95ad19782553cf1087e85d2f30c765b1'
+  );
   // The pin is the committed blob: 13118 bytes, git blob cdabce9be4e6.
   assert.equal(seedBytes.length, 13118);
   assert.equal(
@@ -602,5 +622,79 @@ test('a reviewed migration that is edited, renamed or not a regular file refuses
     assert.deepEqual(result.reviewed, [], `${status} ${mode}`);
     assert.deepEqual(result.pending, [], `${status} ${mode}`);
     assert.equal(result.refusals.length, 1, `${status} ${mode}`);
+  }
+});
+
+test('the office migration is refused by the scanner only for its DO block', () => {
+  const sql = officeBytes.toString('utf8');
+  assert.throws(() => findDestructive(sql), /DO block is not supported/u);
+  const start = sql.indexOf('\ndo $$\n');
+  const end = sql.indexOf('end;\n$$;\n', start);
+  assert.ok(start > 0 && end > start);
+  const withoutDo =
+    sql.slice(0, start + 1) + sql.slice(end + 'end;\n$$;\n'.length);
+  assert.deepEqual(findDestructive(withoutDo), []);
+});
+
+test('each reviewed path admits only its own exact bytes', () => {
+  const office = classifyOne(officeName, officeBytes);
+  assert.deepEqual(office.refusals, []);
+  assert.deepEqual(office.reviewed, [officePath]);
+  // Both reviewed files together are admitted; an unlisted DO block beside
+  // them is still scanned and refused.
+  const both = classifyPending(
+    [added(seedName), added(officeName), added('20261217140000_other.sql')],
+    (path) =>
+      path === seedPath
+        ? seedBytes
+        : path === officePath
+          ? officeBytes
+          : 'do $$ begin perform 1; end $$;'
+  );
+  assert.deepEqual(both.reviewed, [seedPath, officePath]);
+  assert.deepEqual(both.refusals, [
+    `${dir}/20261217140000_other.sql: DO block is not supported`,
+  ]);
+  // Swapped bytes match neither entry.
+  for (const [name, path, content] of [
+    [officeName, officePath, seedBytes],
+    [seedName, seedPath, officeBytes],
+  ]) {
+    const result = classifyOne(name, content);
+    assert.deepEqual(result.reviewed, [], name);
+    assert.deepEqual(result.refusals, [`${path}: DO block is not supported`]);
+  }
+});
+
+test('any byte change to the office migration or another path refuses', () => {
+  const flip = (index) => {
+    const changed = Buffer.from(officeBytes);
+    changed[index] ^= 0x01;
+    return changed;
+  };
+  for (const [i, content] of [
+    flip(10),
+    flip(officeBytes.indexOf('v_count') + 1),
+    flip(officeBytes.length - 1),
+    officeBytes.subarray(0, -1),
+    Buffer.concat([officeBytes, Buffer.from('\n')]),
+  ].entries()) {
+    const result = classifyOne(officeName, content);
+    assert.deepEqual(result.reviewed, [], `variant ${i}`);
+    assert.deepEqual(
+      result.refusals,
+      [`${officePath}: DO block is not supported`],
+      `variant ${i}`
+    );
+  }
+  for (const name of [
+    '20261217130001_office_create_item_restricted_parent.sql',
+    '20261217130000_office_create_item_restricted_parent_v2.sql',
+  ]) {
+    const result = classifyOne(name, officeBytes);
+    assert.deepEqual(result.reviewed, [], name);
+    assert.deepEqual(result.refusals, [
+      `${dir}/${name}: DO block is not supported`,
+    ]);
   }
 });
