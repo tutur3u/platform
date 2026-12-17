@@ -65,6 +65,17 @@ it("lets the name of what is open give way before the activity's actions", () =>
   expect(slot).not.toContain('flex-1');
 });
 
+it('leaves that name to screen readers in the narrowest pane', () => {
+  const name = 'Weekly catch-up';
+  expect(mount({ opened: name }).title('heading', name)).toContain(
+    '@max-xs:sr-only'
+  );
+  cleanup();
+  expect(mount({}).title('heading', 'Workspace')).not.toContain(
+    '@max-xs:sr-only'
+  );
+});
+
 it('does the same for the phone title that switches activities', () => {
   const { slot, title } = mount({ opened: 'Weekly catch-up', switcher: true });
   expect(title('button', 'Weekly catch-up')).toContain('shrink-[999]');

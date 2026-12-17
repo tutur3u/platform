@@ -210,7 +210,8 @@ export function MeetLivePanel({
         {v2 ? (
           <div
             data-slot="private-mira-chat"
-            className="flex min-h-0 flex-1 flex-col"
+            // The chat pads itself, so it lines up with the dialog's title.
+            className="-mx-3 flex min-h-0 flex-1 flex-col"
           >
             {open && (
               <PersonalChat

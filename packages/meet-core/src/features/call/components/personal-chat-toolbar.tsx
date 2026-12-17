@@ -69,7 +69,8 @@ export function AssistantInfo({
       </PopoverTrigger>
       <PopoverContent
         align={align}
-        className="max-h-[70dvh] w-80 space-y-3 overflow-y-auto text-sm"
+        collisionPadding={8}
+        className="max-h-[70dvh] w-80 max-w-[calc(100vw-1rem)] space-y-3 overflow-y-auto text-sm"
       >
         {summary && <p className="text-pretty">{summary}</p>}
         <p className="text-pretty">

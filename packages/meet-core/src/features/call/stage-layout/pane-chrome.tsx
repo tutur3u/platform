@@ -287,7 +287,8 @@ export function PaneChrome({
             <h2
               className={cn(
                 'min-w-0 truncate font-semibold text-sm',
-                titleYields && 'shrink-[999]'
+                // Below 320px nothing readable is left of it beside the actions.
+                titleYields && 'shrink-[999] @max-xs:sr-only'
               )}
               title={shownTitle(pane.active)}
             >

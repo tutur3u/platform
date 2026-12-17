@@ -84,7 +84,7 @@ export function PersonalChatComposer({
             aria-busy={locked || undefined}
             aria-label={t('personal_chat')}
             placeholder={ta('placeholder')}
-            className="max-h-[calc(5lh+1rem)] min-h-9 flex-1 resize-none border-0 bg-transparent px-2 py-2 text-sm pointer-coarse:max-h-[calc(5lh+1.5rem)] pointer-coarse:min-h-11 pointer-coarse:py-3 shadow-none focus-visible:ring-0 [field-sizing:content]"
+            className="max-h-[calc(5lh+1rem)] min-h-9 flex-1 resize-none border-0 bg-transparent px-2 py-2 text-sm pointer-coarse:max-h-[calc(5lh+1.5rem)] pointer-coarse:min-h-11 pointer-coarse:py-3 shadow-none placeholder:truncate placeholder-shown:overflow-hidden placeholder-shown:text-ellipsis focus-visible:ring-0 [field-sizing:content]"
           />
           <Button
             type="submit"
