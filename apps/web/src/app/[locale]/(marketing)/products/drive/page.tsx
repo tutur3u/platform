@@ -2,7 +2,6 @@ import {
   FileSearch,
   FolderTree,
   HardDrive,
-  History,
   Lock,
   Share2,
   Smartphone,
@@ -23,13 +22,11 @@ const config: ProductPageConfig = {
     { key: 'sharing', icon: Share2 },
     { key: 'search', icon: FileSearch },
     { key: 'organization', icon: FolderTree },
-    { key: 'versions', icon: History },
     { key: 'devices', icon: Smartphone },
   ],
   useCases: [
     { key: 'team', itemCount: 4 },
-    { key: 'delivery', itemCount: 4 },
-    { key: 'records', itemCount: 4 },
+    { key: 'delivery', itemCount: 2 },
   ],
 };
 

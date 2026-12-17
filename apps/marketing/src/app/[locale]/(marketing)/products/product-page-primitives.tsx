@@ -177,7 +177,12 @@ export function ProductPage({ config }: { config: ProductPageConfig }) {
         subtitle={t('useCases.subtitle')}
         title={t('useCases.title')}
       >
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div
+          className={cn(
+            'grid gap-3 sm:grid-cols-2',
+            config.useCases.length > 2 && 'lg:grid-cols-3'
+          )}
+        >
           {config.useCases.map((useCase) => (
             <div
               className="rounded-2xl border border-foreground/[0.08] bg-foreground/[0.015] p-6"

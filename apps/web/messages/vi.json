@@ -16263,7 +16263,7 @@
     },
     "drive": {
       "closing": {
-        "description": "Đặt kho lưu trữ cạnh công việc, thư và tài liệu tham chiếu tới nó, và thôi trả tiền cho một ổ đĩa chẳng biết gì về công việc của bạn.",
+        "description": "Đặt kho lưu trữ cạnh công việc và tài liệu dùng đến nó, và thôi trả tiền cho một ổ đĩa chẳng biết gì về công việc của bạn.",
         "title": "Chuyển tệp của bạn vào đây"
       },
       "cta": {
@@ -16280,27 +16280,23 @@
         },
         "eyebrow": "Bạn nhận được gì",
         "organization": {
-          "description": "Sắp xếp thư mục theo cách đội bạn làm việc và gắn nhãn để cùng một tài liệu có thể thuộc về nhiều nơi.",
-          "title": "Thư mục, cộng thêm nhãn bạn quen dùng"
+          "description": "Sắp xếp thư mục lồng nhau theo cách đội bạn làm việc.",
+          "title": "Thư mục theo cách bạn làm việc"
         },
         "search": {
-          "description": "Lọc theo tên, định dạng, người sở hữu và ngày, để một tệp từ ba tháng trước chỉ tốn một lần tìm thay vì mười lần bấm.",
-          "title": "Tìm mà không phải mở từng thư mục"
+          "description": "Tìm theo tên trong một thư mục, lọc theo loại tệp và sắp xếp theo ngày hoặc dung lượng.",
+          "title": "Tìm, lọc và sắp xếp"
         },
         "sharing": {
-          "description": "Chia sẻ một tệp hay một thư mục cho người bạn chọn hoặc qua đường link, và thu hồi quyền bất cứ lúc nào.",
+          "description": "Gửi đường link tải xuống có hiệu lực trong thời gian giới hạn.",
           "title": "Gửi một đường link, không phải tệp đính kèm"
         },
         "storage": {
-          "description": "Chỉ những người bạn cấp quyền mới mở được.",
+          "description": "Chỉ thành viên có quyền truy cập Drive trong không gian làm việc mới mở được, trừ khi bạn gửi liên kết tải xuống có thời hạn.",
           "title": "Tệp mặc định là riêng tư"
         },
-        "subtitle": "Tải lên, tìm, chia sẻ và quay lui, mà không cần khai quật thư mục.",
-        "title": "Kho lưu trữ biết điều",
-        "versions": {
-          "description": "Thay thế một tệp không xoá mất bản trước. Các phiên bản cũ vẫn còn, nên ghi đè không còn là một buổi chiều mất trắng.",
-          "title": "Mỗi lần tải lên đều giữ bản cũ"
-        }
+        "subtitle": "Tải lên, tìm và chia sẻ, mà không cần khai quật thư mục.",
+        "title": "Kho lưu trữ biết điều"
       },
       "seo": {
         "description": "Lưu trữ, sắp xếp và chia sẻ tệp an toàn với Tuturuuu Drive.",
@@ -16311,29 +16307,18 @@
         "delivery": {
           "items": [
             "Một đường link thay cho tệp đính kèm bị chặn",
-            "Quyền truy cập có thể thu hồi sau khi bàn giao",
-            "Tệp lớn mà không cần nghi thức nén",
-            "Ghi nhận rõ ràng đã gửi gì và gửi khi nào"
+            "Tệp lớn mà không cần nghi thức nén"
           ],
           "title": "Gửi kết quả cho khách hàng"
         },
         "eyebrow": "Dùng vào việc gì",
-        "records": {
-          "items": [
-            "Lịch sử phiên bản cho mọi thứ được sửa nhiều lần",
-            "Bản gốc nằm cạnh bản hiện tại",
-            "Khôi phục tệp bị ai đó thay nhầm",
-            "Một kho lưu trữ gọn gàng thay cho thư mục trên màn hình một người"
-          ],
-          "title": "Hồ sơ phải giữ lại"
-        },
-        "subtitle": "Ba việc kho lưu trữ phải làm được trước khi ai đó tin tưởng nó.",
+        "subtitle": "Hai việc kho lưu trữ phải làm được trước khi ai đó tin tưởng nó.",
         "team": {
           "items": [
             "Một nơi cho những tài nguyên ai cũng dùng lại",
             "Thư mục gói gọn theo dự án hoặc khách hàng",
             "Quyền truy cập gắn với không gian làm việc, không gắn với hộp thư một người",
-            "Người mới thấy được cả lịch sử, không phải thư mục trống"
+            "Người mới thấy được các tệp đã có, không phải thư mục trống"
           ],
           "title": "Tệp dùng chung của đội"
         },

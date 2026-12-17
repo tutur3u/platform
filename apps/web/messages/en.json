@@ -16256,7 +16256,7 @@
     },
     "drive": {
       "closing": {
-        "description": "Put storage next to the tasks, mail and documents that reference it, and stop paying for a drive that knows nothing about your work.",
+        "description": "Put storage next to the tasks and documents that use it, and stop paying for a drive that knows nothing about your work.",
         "title": "Move your files in"
       },
       "cta": {
@@ -16273,27 +16273,23 @@
         },
         "eyebrow": "What you get",
         "organization": {
-          "description": "Nest folders the way your team works and tag files so the same document can belong to more than one place.",
-          "title": "Folders, plus the labels you think in"
+          "description": "Nest folders the way your team works.",
+          "title": "Folders that match your work"
         },
         "search": {
-          "description": "Filter by name, type, owner and date, so a file from three months ago takes one search instead of ten clicks.",
-          "title": "Find it without opening folders"
+          "description": "Search a folder by name, filter by file type, and sort by date or size.",
+          "title": "Search, filter and sort"
         },
         "sharing": {
-          "description": "Share a file or a folder with chosen people or a link, and take the access back whenever you want.",
+          "description": "Send a download link that works for a limited time.",
           "title": "Send a link, not an attachment"
         },
         "storage": {
-          "description": "Reachable only by the people you have given access to.",
+          "description": "Only workspace members with Drive access can open them, unless you send a download link, which works for a limited time.",
           "title": "Files kept private by default"
         },
-        "subtitle": "Upload, find, share and roll back, without a folder archaeology expedition.",
-        "title": "Storage that behaves",
-        "versions": {
-          "description": "Replacing a file does not erase it. Earlier versions stay available, so an overwrite is not a lost afternoon.",
-          "title": "Every upload keeps the last one"
-        }
+        "subtitle": "Upload, find and share, without a folder archaeology expedition.",
+        "title": "Storage that behaves"
       },
       "seo": {
         "description": "Store, organize, and securely share files with Tuturuuu Drive.",
@@ -16304,29 +16300,18 @@
         "delivery": {
           "items": [
             "A link instead of an attachment that bounces",
-            "Access you can revoke after the handover",
-            "Large files without the compression ritual",
-            "A clear record of what was sent and when"
+            "Large files without the compression ritual"
           ],
           "title": "Sending work to clients"
         },
         "eyebrow": "Where it fits",
-        "records": {
-          "items": [
-            "Version history for anything that gets revised",
-            "Originals preserved alongside the current file",
-            "Restore a file someone replaced by mistake",
-            "A tidy archive instead of a folder on one desktop"
-          ],
-          "title": "Records you have to keep"
-        },
-        "subtitle": "Three jobs storage has to do before anyone trusts it.",
+        "subtitle": "Two jobs storage has to do before anyone trusts it.",
         "team": {
           "items": [
             "One place for the assets everyone reuses",
             "Folders scoped to a project or a client",
             "Access that follows the workspace, not one person's inbox",
-            "New members see the history, not an empty folder"
+            "New members see the files already there, not an empty folder"
           ],
           "title": "Shared team files"
         },
