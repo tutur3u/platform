@@ -81,14 +81,62 @@ export const PROVIDER_STATEMENT_EDITS: Record<
   },
 };
 
-/** Applies those edits. Throws when a source sentence is missing, so an edit cannot be skipped silently. */
+/**
+ * Edits to the mobile sections, which the baseline documents do not have.
+ * Crashlytics keeps crash reports longer than two months, so neither document
+ * states one period for both Firebase services.
+ */
+export const FIREBASE_PERIOD_EDITS: typeof PROVIDER_STATEMENT_EDITS = {
+  privacy: {
+    en: [
+      [
+        'Google keeps this data for at most two months at the user level; we have turned off',
+        'We have turned off',
+      ],
+    ],
+    vi: [
+      [
+        'Google giữ dữ liệu này tối đa hai tháng ở cấp người dùng; chúng tôi đã tắt',
+        'Chúng tôi đã tắt',
+      ],
+    ],
+  },
+  subprocessors: {
+    en: [[' Retention at the provider: up to 2 months at user level.', '']],
+    vi: [
+      [' Thời gian lưu tại nhà cung cấp: tối đa 2 tháng ở cấp người dùng.', ''],
+    ],
+  },
+};
+
+/** Applies the baseline edits. Throws when a source sentence is missing, so an edit cannot be skipped silently. */
 export function applyProviderStatementEdits(
   sections: readonly LegalSection[],
   kind: EditedKind,
   locale: LegalLocale
 ): LegalSection[] {
+  return applyEdits(sections, kind, PROVIDER_STATEMENT_EDITS[kind][locale]);
+}
+
+/** Applies the baseline and mobile-section edits to a document that has both. */
+export function applyPublishedProviderEdits(
+  sections: readonly LegalSection[],
+  kind: EditedKind,
+  locale: LegalLocale
+): LegalSection[] {
+  return applyEdits(sections, kind, [
+    ...PROVIDER_STATEMENT_EDITS[kind][locale],
+    ...FIREBASE_PERIOD_EDITS[kind][locale],
+  ]);
+}
+
+function applyEdits(
+  sections: readonly LegalSection[],
+  kind: EditedKind,
+  edits: readonly (readonly [oldText: string, newText: string])[]
+): LegalSection[] {
   let edited = [...sections];
-  for (const [oldText, newText] of PROVIDER_STATEMENT_EDITS[kind][locale]) {
+  for (const [oldText, newText] of edits) {
     if (!edited.some((section) => section.content.includes(oldText)))
       throw new Error(`Missing ${kind} text: ${oldText}`);
     edited = edited.map((section) => ({
@@ -106,7 +154,7 @@ export function proposeProviderStatementsLegalPublication(
   if (document.kind !== 'subprocessors') return document;
   return {
     ...document,
-    sections: applyProviderStatementEdits(
+    sections: applyPublishedProviderEdits(
       document.sections,
       'subprocessors',
       document.locale

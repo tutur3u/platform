@@ -5,7 +5,10 @@ import septemberHashes from './fixtures/september-draft-hashes.json';
 import { mobileRevisionCopy } from './mobile-revision-copy';
 import { getLegalNotice, legalNotice } from './notice';
 import { getProposedLegalDocument } from './proposed';
-import { applyProviderStatementEdits } from './provider-statements-revision-2026-12-17';
+import {
+  applyProviderStatementEdits,
+  FIREBASE_PERIOD_EDITS,
+} from './provider-statements-revision-2026-12-17';
 import { legalRevisionChangesCopy } from './revision-changes';
 import { getLegalRevision, upcomingLegalRevision } from './revisions';
 
@@ -83,10 +86,12 @@ describe('pinned November proposal', () => {
         .filter((line) => line.startsWith('**'))
         .slice(0, 2);
       expect(copy.paragraphs).toEqual(sourceParagraphs);
+      const [period, shorter] = FIREBASE_PERIOD_EDITS.privacy[locale][0]!;
+      const [processorPeriod] = FIREBASE_PERIOD_EDITS.subprocessors[locale][0]!;
       expect(
         privacy.sections.find((section) => section.id === 'privacy-mobile')
           ?.content
-      ).toBe(sourceParagraphs.join('\n\n'));
+      ).toBe(sourceParagraphs.join('\n\n').replace(period, shorter));
       expect(copy.processors).toHaveLength(2);
       for (const [index, provider] of copy.processors.entries()) {
         expect(fixture).toContain(
@@ -111,7 +116,7 @@ describe('pinned November proposal', () => {
           provider.privacyUrl,
           provider.changedAt,
         ])
-          expect(row?.content).toContain(field);
+          expect(row?.content).toContain(field.replace(processorPeriod, ''));
       }
       expect(JSON.stringify(privacy)).not.toMatch(
         /default.on|outside.*EEA|mặc định bật|ngoài.*EEA/iu

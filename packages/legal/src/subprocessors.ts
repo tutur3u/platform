@@ -79,7 +79,7 @@ export const SUBPROCESSORS: readonly Subprocessor[] = [
     changedAt: '2026-11-26',
     dataCategories: [
       'app and device identifiers (including Firebase installation identifier)',
-      'usage events, crash reports, and diagnostics when analytics is allowed (up to 2 months user-level retention)',
+      'usage events, crash reports, and diagnostics when analytics is allowed',
       'push notification token and delivered notification payload when push is enabled',
     ],
     name: 'Firebase (Google)',

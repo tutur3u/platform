@@ -2,7 +2,7 @@ import { reviseLegalDocument } from './commercial-revisions';
 import { getCommunityPolicy } from './community-policies';
 import { getLegalDocument, LEGAL_DOCUMENTS } from './documents';
 import { mobileRevisionCopy } from './mobile-revision-copy';
-import { applyProviderStatementEdits } from './provider-statements-revision-2026-12-17';
+import { applyPublishedProviderEdits } from './provider-statements-revision-2026-12-17';
 import type { ConsentNoticeKind, LegalDocument, LegalSection } from './types';
 
 /** Kinds with commercial or mobile revisions; consent notices are versioned separately. */
@@ -131,7 +131,7 @@ export function getLegalRevision(
     ...upcomingLegalRevision,
     sections:
       kind === 'privacy' || kind === 'subprocessors'
-        ? applyProviderStatementEdits(sections, kind, draft.locale)
+        ? applyPublishedProviderEdits(sections, kind, draft.locale)
         : sections,
   };
 }

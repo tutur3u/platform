@@ -15,6 +15,7 @@ import { proposeMobilePrivacyLegalPublication } from './mobile-privacy-revision-
 import { getProposedLegalDocument } from './proposed';
 import {
   applyProviderStatementEdits,
+  FIREBASE_PERIOD_EDITS,
   PROVIDER_STATEMENT_EDITS,
   PROVIDER_STATEMENTS_LEGAL_DATE,
 } from './provider-statements-revision-2026-12-17';
@@ -64,16 +65,16 @@ const hashes = {
 } as const;
 const meetPublicationHashes = {
   en: {
-    privacy: '0c9990d55575ce2c32003628c45ee55592b56f7f53b28113cd26161e9b1729f8',
+    privacy: '85b8269c65248b2d6ddc9a31cb8dd39527bc1625f0fd757dcc9713825f61b2f0',
     terms: '317efc555cd07ae8e91734f7e9e742936d8edba76a0be907ea59b2aaf2eefd9a',
     subprocessors:
-      '0fccb24cf93507f03286243650f18d14215cd6933317a4a0e92575d6f05a3969',
+      '9d8685471be36497bbef964c05a970eed285cce879b5af20d07357754ff118f6',
   },
   vi: {
-    privacy: 'e2805df259ad76ae3b5eba7e0c585b2d4e085f8d59bd6b4391b85b268c161a46',
+    privacy: 'adfc75aabd85946310bec18d8a25a31ee1329dec9e52152b8ba2245fc4b120a7',
     terms: 'cdce0124ded808ba66339a31bcc73abb72fa864df600bdcee832496da5873218',
     subprocessors:
-      '7ea883a045d26ac3e3b9867e206b6da853f3f3bad8e18279569866e9e2bd68bf',
+      '69dc25b9e5b28184eeccff8cfba41c3ffec9c4d4d6e38782de3a03b2e8f00771',
   },
 } as const;
 const consentGatePublicationHashes = {
@@ -250,6 +251,12 @@ describe('effective legal publications', () => {
             locale
           )
         ).toThrow(`Missing ${kind} text`);
+        for (const [period] of FIREBASE_PERIOD_EDITS[kind][locale])
+          for (const document of [
+            getLegalDocument(kind, locale),
+            getProposedLegalDocument(kind, locale),
+          ])
+            expect(JSON.stringify(document), period).not.toContain(period);
       });
     }
     it(`${locale} unrelated canonical publications retain identity`, () => {

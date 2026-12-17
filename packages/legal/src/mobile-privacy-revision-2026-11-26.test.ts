@@ -17,7 +17,10 @@ import {
   requireMobilePrivacyReleaseDate,
   upcomingMobilePrivacyRevision,
 } from './revisions';
-import { PROVIDER_STATEMENTS_LEGAL_DATE } from './provider-statements-revision-2026-12-17';
+import {
+  FIREBASE_PERIOD_EDITS,
+  PROVIDER_STATEMENTS_LEGAL_DATE,
+} from './provider-statements-revision-2026-12-17';
 import { SUBPROCESSORS } from './subprocessors';
 
 describe('2026-11-26 mobile privacy alignment and subprocessor reconciliation', () => {
@@ -79,8 +82,9 @@ describe('2026-11-26 mobile privacy alignment and subprocessor reconciliation', 
         (section) => section.id === 'privacy-mobile'
       );
       expect(mobile).toBeDefined();
+      const [period, shorter] = FIREBASE_PERIOD_EDITS.privacy[locale][0]!;
       for (const paragraph of mobileRevisionCopy[locale].paragraphs) {
-        expect(mobile?.content).toContain(paragraph);
+        expect(mobile?.content).toContain(paragraph.replace(period, shorter));
       }
       expect(mobile?.content).toContain('identifierForVendor');
       expect(mobile?.content).toContain('Android ID');

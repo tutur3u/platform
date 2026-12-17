@@ -1,4 +1,4 @@
-import { applyProviderStatementEdits } from '../provider-statements-revision-2026-12-17';
+import { applyPublishedProviderEdits } from '../provider-statements-revision-2026-12-17';
 import type { LegalDocument, LegalLocale } from '../types';
 import { CONSENT_DOCUMENTS_DATE, CONSENT_DOCUMENTS_VERSION } from './dates';
 
@@ -60,7 +60,7 @@ const vietnameseAgeEdit = [
 ] as const;
 
 function applyPrivacySentenceEdits(document: LegalDocument): LegalDocument {
-  let sections = applyProviderStatementEdits(
+  let sections = applyPublishedProviderEdits(
     document.sections,
     'privacy',
     document.locale
