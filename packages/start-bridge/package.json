@@ -6,6 +6,7 @@
   "type": "module",
   "exports": {
     "./route-match": "./src/core/route-match.ts",
+    "./function-path": "./src/core/function-path.ts",
     "./base-path": "./src/core/base-path.ts",
     "./mounts": "./src/core/mounts.ts",
     "./apex-stopgap": "./src/core/apex-stopgap.ts",
