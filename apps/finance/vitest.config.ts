@@ -5,10 +5,11 @@ import { configDefaults, defineConfig } from 'vitest/config';
 export default defineConfig({
   plugins: [react()],
   test: {
-    // node:test file; the `test` script runs it with node --test.
+    // node:test files; the `test` script runs them with node --test.
     exclude: [
       ...configDefaults.exclude,
       'cloudflare/native-signed-ssr-fixture.test.mjs',
+      'src/start-bridge/finance-mounts.test.mjs',
     ],
     server: {
       deps: {
