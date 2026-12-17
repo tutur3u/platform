@@ -360,37 +360,18 @@ describe('Office API auth, permissions, scoping, and flags across every route', 
   );
 
   it.each([
-    ['sheet', sheetId, 'slides', slidesId, 'ENABLE_SLIDES'],
-    ['slides', slidesId, 'sheet', sheetId, 'ENABLE_SHEETS'],
+    ['sheet', sheetId],
+    ['slides', slidesId],
   ] as const)(
-    'denies disabled %s routes with 403 kind_disabled while keeping %s enabled',
-    async (disabledKind, disabledId, enabledKind, enabledId, enabledFlag) => {
+    'serves %s routes to a manager in a workspace with no Office flags',
+    async (kind, itemId) => {
       setMember(true, true);
-      mocks.getFlag.mockImplementation(
-        async (_ws: string, flag: string) => flag === enabledFlag
-      );
-
-      const listRes = await listItems(
-        req('GET', `/items?kind=${disabledKind}`),
-        wsCtx(wsId)
-      );
-      expect(listRes.status).toBe(200);
-      expect(await listRes.json()).toEqual({ items: [], next_cursor: null });
-      expect(mocks.rpc).not.toHaveBeenCalled();
-
-      for (const route of allRoutes(disabledKind).filter(
-        (r) => r.name !== 'GET /items'
-      )) {
-        const res = await route.run(disabledId);
-        expect(res.status, `disabled ${disabledKind} ${route.name}`).toBe(403);
-        expect(await res.json()).toMatchObject({ code: 'kind_disabled' });
+      for (const route of allRoutes(kind)) {
+        const res = await route.run(itemId);
+        expect(res.status, `${kind} ${route.name}`).not.toBe(403);
+        expect(res.status, `${kind} ${route.name}`).not.toBe(404);
       }
-
-      expect(
-        (await getItem(req('GET', `/items/${enabledId}`), itemCtx(enabledId)))
-          .status,
-        `enabled ${enabledKind} GET`
-      ).toBe(200);
+      expect(mocks.getFlag).not.toHaveBeenCalled();
     }
   );
 });

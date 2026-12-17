@@ -20,8 +20,6 @@ const q = vi.hoisted(() => ({
   isWorkspaceMember: vi.fn(),
   hasWorkspacePermission: vi.fn(),
   canReadTasks: vi.fn(),
-  officeKindEnabled: vi.fn(),
-  standaloneOfficeKindEnabled: vi.fn(),
   readDocuments: vi.fn(),
   readOfficeItems: vi.fn(),
   readOfficeRoles: vi.fn(),
@@ -237,8 +235,6 @@ beforeEach(() => {
   q.isWorkspaceMember.mockReset().mockResolvedValue(true);
   q.hasWorkspacePermission.mockReset().mockResolvedValue(true);
   q.canReadTasks.mockReset().mockResolvedValue(true);
-  q.officeKindEnabled.mockReset().mockResolvedValue(true);
-  q.standaloneOfficeKindEnabled.mockReset().mockResolvedValue(true);
   q.readDocuments.mockReset().mockResolvedValue([]);
   q.readOfficeItems.mockReset().mockResolvedValue([]);
   q.readOfficeRoles.mockReset().mockResolvedValue(new Map());

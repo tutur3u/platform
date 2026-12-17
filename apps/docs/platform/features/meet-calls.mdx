@@ -1738,9 +1738,7 @@ chosen item with the instances route (`link`, then `switch`). The picker asks
 each app for its first page when it opens, shows a loading skeleton while
 availability probes settle (so unavailable create actions and tabs never flash
 and disappear), and hides the tab of any app the route answers with
-`workspace_item_unavailable` (Sheets or Slides switched off for the workspace
-via an explicit `ENABLE_SHEETS='false'` or `ENABLE_SLIDES='false'` kill switch,
-or Docs when held). Inside the stage launcher, the Open existing list fills the
+`workspace_item_unavailable` (Docs while held, or an app whose read failed). Inside the stage launcher, the Open existing list fills the
 activity panel height and scrolls inside it rather than clipping mid-panel. One
 line under the tabs names the hidden apps ("Sharing from Docs,
 Sheets and Slides is not available yet", localized), in the picker and in the
@@ -3306,11 +3304,9 @@ enforces its own access. Sharing grants nobody anything.
 - **Sharing.** `link` on `/api/meet-call/{meetingId}/activity-instances` only.
   The client may name the item `<app>:<itemId>` and send a Calendar event's
   `date`; the server stores neither. The server checks, with the owning app's rule, that the sharer can open the
-  item: Docs need membership and `manage_documents`; Sheets and Slides default
-  to enabled inside Meet for all workspaces (only an explicit
-  `ENABLE_SHEETS='false'` / `ENABLE_SLIDES='false'` workspace secret turns them
-  off, read via `readWorkspaceSecretValues` on `createAdminClient({ noCookie: true })`)
-  and follow the Office read rule; Tasks
+  item: Docs need membership and `manage_documents`; Sheets and Slides are on
+  in every workspace, with no workspace flag, and follow the Office read rule
+  (see [Office items availability](/platform/features/office-items#availability)); Tasks
   use `canReadWorkspaceTasks` plus the task's board workspace; Calendar needs
   membership, then `manage_calendar`. A personal workspace admits only its
   owner. A missing, forbidden, malformed or other-workspace item, or a sharer
@@ -3320,13 +3316,10 @@ enforces its own access. Sharing grants nobody anything.
   the same rules, and nothing is cached. Someone who can open the item gets
   `card: { access: 'full', app, itemKind, title, href }`, with `href` built on
   the server from one route table
-  (`packages/meet-core/src/features/call/lib/workspace-item-routes.ts`). For
-  Sheets and Slides in workspaces where the standalone `ENABLE_SHEETS` /
-  `ENABLE_SLIDES` secret is not explicitly `'true'`, `href` is omitted (`''`)
-  so the item stays in-meeting only and external "Open in …" / copy-link
-  controls are hidden instead of linking to a 404 standalone page. Covered by
-  `queries.test.ts`, `access.test.ts`, `create.test.ts`, `present.test.ts` and
-  `workspace-item-panel.test.tsx`.
+  (`packages/meet-core/src/features/call/lib/workspace-item-routes.ts`). Sheets
+  and Slides cards always link to the standalone editor, which is on in every
+  workspace. Covered by `access.test.ts`, `create.test.ts`, `present.test.ts`
+  and `workspace-item-panel.test.tsx`.
   Everyone else gets `card: { access: 'generic' }`, and the instance's title,
   metadata and resource id are redacted for every viewer. An encrypted
   Calendar event title is never shown. Losing access, or deleting the item,

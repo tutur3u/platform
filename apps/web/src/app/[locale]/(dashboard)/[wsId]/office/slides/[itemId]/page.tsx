@@ -12,10 +12,7 @@ import {
   isSavableRevision,
   parseSlidesContent,
 } from '@tuturuuu/ui/office/lib/office-content';
-import {
-  loadOfficeKindItem,
-  requireOfficeKind,
-} from '../../_lib/office-server';
+import { loadOfficeKindItem } from '../../_lib/office-server';
 
 interface Props {
   params: Promise<{ wsId: string; itemId: string }>;
@@ -27,7 +24,6 @@ export default async function OfficeSlidesItemPage({ params }: Props) {
   return (
     <WorkspaceWrapper<{ wsId: string; itemId: string }> params={params}>
       {async ({ wsId, itemId }) => {
-        await requireOfficeKind(wsId, 'slides');
         const [{ item, access }, t] = await Promise.all([
           loadOfficeKindItem(wsId, 'slides', itemId),
           getTranslations('office-workspace.presenter_route'),

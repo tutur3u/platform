@@ -95,7 +95,7 @@ const ctx = (id: string) => ({ params: Promise.resolve({ wsId, id }) });
 beforeEach(() => {
   vi.resetAllMocks();
   store.reset();
-  mocks.getFlag.mockResolvedValue(true);
+  mocks.getFlag.mockResolvedValue(false);
   mocks.user.mockImplementation(
     async ({ anonymous }: { anonymous: boolean }) => ({
       user: anonymous ? null : { id: writerA },

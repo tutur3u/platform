@@ -55,10 +55,6 @@ async function importCsv(page: Page, name: string, buffer: Buffer) {
   ).toBeHidden();
 }
 
-test.beforeEach(async ({ office }) => {
-  await office.enable('sheets');
-});
-
 test('resolves a circular formula and reloads saved values and formulas', async ({
   page,
   office,

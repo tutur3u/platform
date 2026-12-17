@@ -52,7 +52,6 @@ describe('Office assist authorization', () => {
 
   it.each([
     { canEdit: false, flag: true, workspace: wsId, status: 403 },
-    { canEdit: true, flag: false, workspace: wsId, status: 403 },
     { canEdit: true, flag: true, workspace: otherWs, status: 404 },
   ])('denies before provider admission ($status)', async (test) => {
     slides();

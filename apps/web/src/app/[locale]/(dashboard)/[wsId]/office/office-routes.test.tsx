@@ -226,60 +226,14 @@ const slidesItem = (overrides?: Record<string, unknown>) =>
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.connection.mockResolvedValue(undefined);
-  mocks.getFeatureFlag.mockResolvedValue(true);
+  // A fresh workspace sets no Office flags; the pages must not depend on one.
+  mocks.getFeatureFlag.mockResolvedValue(false);
   mocks.listItems.mockResolvedValue({ items: [], next_cursor: null });
   mocks.getItem.mockResolvedValue(sheetItem());
 });
 
-describe('flag-gated /office/sheets and /office/slides dashboard routes', () => {
-  it.each([
-    [
-      'sheet',
-      'ENABLE_SHEETS',
-      'ENABLE_SLIDES',
-      () => [
-        () => renderAsync(OfficeSheetsPage(listProps())),
-        () => renderAsync(OfficeNewSheetsPage(wsParams())),
-        () => renderAsync(OfficeSheetsItemPage(itemParams(sheetId))),
-      ],
-    ],
-    [
-      'slides',
-      'ENABLE_SLIDES',
-      'ENABLE_SHEETS',
-      () => [
-        () => renderAsync(OfficeSlidesPage(listProps())),
-        () => renderAsync(OfficeNewSlidesPage(wsParams())),
-        () => renderAsync(OfficeSlidesItemPage(itemParams(slidesId))),
-        () => renderAsync(OfficeSlidesPresentPage(presentProps(slidesId))),
-      ],
-    ],
-  ] as const)(
-    'calls notFound on all %s routes when %s is off without fetching data',
-    async (_kind, offFlag, onFlag, buildRoutes) => {
-      mocks.getFeatureFlag.mockImplementation(
-        async (_ws: string, flag: string) => flag === onFlag
-      );
-      const routes = buildRoutes();
-      for (const render of routes) {
-        await expect(render()).rejects.toThrow('NEXT_NOT_FOUND');
-      }
-      expect(mocks.notFound).toHaveBeenCalledTimes(routes.length);
-      expect(mocks.getFeatureFlag).toHaveBeenCalledWith(wsId, offFlag);
-      expect(mocks.listItems).not.toHaveBeenCalled();
-      expect(mocks.getItem).not.toHaveBeenCalled();
-    }
-  );
-
-  it('propagates flag lookup errors rather than failing open', async () => {
-    mocks.getFeatureFlag.mockRejectedValueOnce(new Error('flag service down'));
-    await expect(renderAsync(OfficeSheetsPage(listProps()))).rejects.toThrow(
-      'flag service down'
-    );
-    expect(mocks.listItems).not.toHaveBeenCalled();
-  });
-
-  it('renders /office/sheets list, new, and item editor routes when ENABLE_SHEETS is on', async () => {
+describe('/office/sheets and /office/slides dashboard routes', () => {
+  it('renders /office/sheets list, new, and item editor routes in a workspace with no Office flags', async () => {
     mocks.listItems.mockResolvedValueOnce({
       items: [sheetItem().item, slidesItem().item],
       next_cursor: cursorId,
@@ -321,7 +275,7 @@ describe('flag-gated /office/sheets and /office/slides dashboard routes', () => 
     expect(unsupportedHtml).not.toContain('data-testid="sheets-editor"');
   });
 
-  it('renders /office/slides list, new, editor, and presenter routes when ENABLE_SLIDES is on', async () => {
+  it('renders /office/slides list, new, editor, and presenter routes in a workspace with no Office flags', async () => {
     mocks.listItems.mockResolvedValueOnce({
       items: [slidesItem().item],
       next_cursor: null,

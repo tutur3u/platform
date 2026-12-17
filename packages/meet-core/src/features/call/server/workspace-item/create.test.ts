@@ -9,8 +9,6 @@ const q = vi.hoisted(() => ({
   readWorkspace: vi.fn(),
   isWorkspaceMember: vi.fn(),
   hasWorkspacePermission: vi.fn(),
-  officeKindEnabled: vi.fn(),
-  standaloneOfficeKindEnabled: vi.fn(),
 }));
 const iq = vi.hoisted(() => ({
   createDocument: vi.fn(),
@@ -76,8 +74,6 @@ beforeEach(() => {
     .mockResolvedValue({ personal: false, creatorId: 'owner-1' });
   q.isWorkspaceMember.mockReset().mockResolvedValue(true);
   q.hasWorkspacePermission.mockReset().mockResolvedValue(true);
-  q.officeKindEnabled.mockReset().mockResolvedValue(true);
-  q.standaloneOfficeKindEnabled.mockReset().mockResolvedValue(true);
   iq.createDocument
     .mockReset()
     .mockResolvedValue({ id: createdId, title: 'Design Spec' });
@@ -235,22 +231,7 @@ describe('createWorkspaceItem', () => {
     expect(iq.createOfficeItem).not.toHaveBeenCalled();
   });
 
-  it('answers 503 unavailable when the office kind flag is off or Docs is held', async () => {
-    q.officeKindEnabled.mockResolvedValue(false);
-    await expect(
-      createWorkspaceItem({
-        actorId: 'host-1',
-        meetingWsId: wsId,
-        canManage: true,
-        input: { app: 'sheets', title: 'Sheet' },
-        store: fx.store,
-        activate: fx.activate,
-      })
-    ).rejects.toMatchObject({
-      status: 503,
-      code: 'workspace_item_unavailable',
-    });
-
+  it('answers 503 unavailable when Docs is held', async () => {
     fx.docsEnabled = false;
     const error = await createWorkspaceItem({
       actorId: 'host-1',
@@ -267,23 +248,27 @@ describe('createWorkspaceItem', () => {
     });
   });
 
-  it('keeps newly created slides/sheets in-meeting only (empty href) when standalone flag is off', async () => {
-    q.officeKindEnabled.mockResolvedValue(true);
-    q.standaloneOfficeKindEnabled.mockResolvedValue(false);
-    const { instance } = await createWorkspaceItem({
-      actorId: 'host-1',
-      meetingWsId: wsId,
-      canManage: true,
-      input: { app: 'slides', title: 'Q4 Deck' },
-      store: fx.store,
-      activate: fx.activate,
-    });
-    expect(instance.card).toEqual({
-      access: 'full',
-      app: 'slides',
-      itemKind: 'deck',
-      title: 'Q4 Deck',
-      href: '',
-    });
-  });
+  it.each([
+    ['slides', 'deck'],
+    ['sheets', 'sheet'],
+  ] as const)(
+    'links a new %s item to its standalone app in a workspace with no Office flags',
+    async (app, itemKind) => {
+      const { instance } = await createWorkspaceItem({
+        actorId: 'host-1',
+        meetingWsId: wsId,
+        canManage: true,
+        input: { app, title: 'Q4 Deck' },
+        store: fx.store,
+        activate: fx.activate,
+      });
+      expect(instance.card).toMatchObject({
+        access: 'full',
+        app,
+        itemKind,
+        title: 'Q4 Deck',
+        href: expect.stringMatching(/^https:\/\//),
+      });
+    }
+  );
 });

@@ -83,6 +83,20 @@ describe('workspace app access endpoint', () => {
     expect(data.available).not.toContain('chat');
   });
 
+  it('lists Slides and Sheets for a workspace with no Office flags', async () => {
+    mocks.getPermissions.mockResolvedValue({
+      wsId: 'canonical-workspace-id',
+      containsPermission: () => false,
+    });
+    const response = await GET(request, {
+      params: Promise.resolve({ wsId: 'personal' }),
+    });
+    expect(response.status).toBe(200);
+    expect((await response.json()).available).toEqual(
+      expect.arrayContaining(['slides', 'sheets'])
+    );
+  });
+
   it('withholds availability if feature flags could not be loaded', async () => {
     mocks.getPermissions.mockResolvedValue({ wsId: 'canonical-workspace-id' });
     mocks.getSecrets.mockResolvedValue(null);

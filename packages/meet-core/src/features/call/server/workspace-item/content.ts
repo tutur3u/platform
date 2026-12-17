@@ -224,9 +224,6 @@ export async function readWorkspaceItemContent(input: {
   }
 
   const kind = OFFICE_KIND[ref.app];
-  if (!(await q.officeKindEnabled(ref.wsId, kind))) {
-    throw workspaceItemUnavailable();
-  }
   const member = await q.isWorkspaceMember(ref.wsId, input.viewerId);
   const canManageDocuments =
     member &&
@@ -335,9 +332,6 @@ export async function saveWorkspaceItemContent(input: {
   }
 
   const kind = OFFICE_KIND[input.save.app];
-  if (!(await q.officeKindEnabled(ref.wsId, kind))) {
-    throw workspaceItemUnavailable();
-  }
   const member = await q.isWorkspaceMember(ref.wsId, input.actorId);
   const canManageDocuments =
     member &&

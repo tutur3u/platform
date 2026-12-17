@@ -1334,10 +1334,6 @@ To enable AI features for a workspace, ensure the appropriate flags are set in t
 -- Enable AI chat features for a workspace
 INSERT INTO public.workspace_secrets (ws_id, name, value)
 VALUES ('your-workspace-id', 'ENABLE_CHAT', 'true');
-
--- Enable AI document features for a workspace
-INSERT INTO public.workspace_secrets (ws_id, name, value)
-VALUES ('your-workspace-id', 'ENABLE_DOCS', 'true');
 ```
 
 ### Testing AI Features Locally

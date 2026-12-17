@@ -262,12 +262,6 @@ export const KNOWN_SECRETS: SecretDefinition[] = [
     defaultValue: 'false',
   },
   {
-    name: 'ENABLE_DOCS',
-    description: 'Enables documentation features.',
-    type: 'boolean',
-    defaultValue: 'false',
-  },
-  {
     name: 'ENABLE_CHAT',
     description: 'Enables chat features.',
     type: 'boolean',

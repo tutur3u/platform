@@ -5,7 +5,6 @@ const q = vi.hoisted(() => ({
   readWorkspace: vi.fn(),
   isWorkspaceMember: vi.fn(),
   hasWorkspacePermission: vi.fn(),
-  officeKindEnabled: vi.fn(),
   readOfficeRoles: vi.fn(),
 }));
 const iq = vi.hoisted(() => ({
@@ -58,7 +57,6 @@ beforeEach(() => {
     .mockResolvedValue({ personal: false, creatorId: 'owner-1' });
   q.isWorkspaceMember.mockReset().mockResolvedValue(true);
   q.hasWorkspacePermission.mockReset().mockResolvedValue(true);
-  q.officeKindEnabled.mockReset().mockResolvedValue(true);
   q.readOfficeRoles.mockReset().mockResolvedValue(new Map());
   iq.readDocumentDetail.mockReset().mockResolvedValue({
     id: itemId,

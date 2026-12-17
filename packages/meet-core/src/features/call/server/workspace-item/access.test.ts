@@ -5,8 +5,6 @@ const q = vi.hoisted(() => ({
   isWorkspaceMember: vi.fn(),
   hasWorkspacePermission: vi.fn(),
   canReadTasks: vi.fn(),
-  officeKindEnabled: vi.fn(),
-  standaloneOfficeKindEnabled: vi.fn(),
   readDocuments: vi.fn(),
   readOfficeItems: vi.fn(),
   readOfficeRoles: vi.fn(),
@@ -44,8 +42,6 @@ beforeEach(() => {
       return true;
     });
   q.canReadTasks.mockReset().mockResolvedValue(true);
-  q.officeKindEnabled.mockReset().mockResolvedValue(true);
-  q.standaloneOfficeKindEnabled.mockReset().mockResolvedValue(true);
   q.readDocuments
     .mockReset()
     .mockResolvedValue([{ id: itemId, title: 'Plan' }]);
@@ -137,11 +133,6 @@ describe('resolveWorkspaceItems', () => {
     expect(
       await resolveWorkspaceItems(userId, [ref('sheets', 'sheet')])
     ).toEqual([{ title: 'Secret', personal: false }]);
-    q.officeKindEnabled.mockResolvedValue(false);
-    expect(
-      await resolveWorkspaceItems(userId, [ref('slides', 'deck')])
-    ).toEqual([null]);
-    expect(q.officeKindEnabled).toHaveBeenLastCalledWith(wsId, 'slides');
   });
 
   it("a document manager does not open another person's restricted item", async () => {
@@ -270,14 +261,15 @@ describe('resolveWorkspaceItems', () => {
     ).rejects.toThrow('down');
   });
 
-  it('marks externalHrefEnabled false for sheets/slides when the standalone flag is off', async () => {
-    q.officeKindEnabled.mockResolvedValue(true);
-    q.standaloneOfficeKindEnabled.mockResolvedValue(false);
-    expect(
-      await resolveWorkspaceItems(userId, [ref('slides', 'deck')])
-    ).toEqual([
-      { title: 'Budget', personal: false, externalHrefEnabled: false },
-    ]);
-    expect(q.standaloneOfficeKindEnabled).toHaveBeenCalledWith(wsId, 'slides');
-  });
+  it.each([
+    ['slides', 'deck'],
+    ['sheets', 'sheet'],
+  ] as const)(
+    'resolves %s with its standalone link in a workspace with no Office flags',
+    async (app, kind) => {
+      expect(await resolveWorkspaceItems(userId, [ref(app, kind)])).toEqual([
+        { title: 'Budget', personal: false },
+      ]);
+    }
+  );
 });

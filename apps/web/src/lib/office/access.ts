@@ -2,33 +2,20 @@ import 'server-only';
 
 import { timingSafeEqual } from 'node:crypto';
 import type { OfficeKind, OfficeRole } from '@tuturuuu/internal-api/office';
-import { getFeatureFlag } from '@tuturuuu/utils/feature-flags/core';
 import { resolveOfficeAccess } from '@tuturuuu/wiki-core/source';
 import type { WikiWorkspaceViewer } from '@/lib/wiki/access';
 import { OFFICE_ITEM_METADATA, type OfficeItemRow, officeDb } from './db';
 
-const flags = {
-  folder: 'ENABLE_DOCS',
-  doc: 'ENABLE_DOCS',
-  slides: 'ENABLE_SLIDES',
-  sheet: 'ENABLE_SHEETS',
-} as const;
-
-export function officeKindEnabled(wsId: string, kind: OfficeKind) {
-  return getFeatureFlag(wsId, flags[kind]);
-}
-
-export async function enabledOfficeKinds(wsId: string, kind?: OfficeKind) {
-  const candidates = kind ? [kind] : (Object.keys(flags) as OfficeKind[]);
-  const enabled = new Map(
-    await Promise.all(
-      [...new Set(candidates.map((candidate) => flags[candidate]))].map(
-        async (flag) => [flag, await getFeatureFlag(wsId, flag)] as const
-      )
-    )
-  );
-  return candidates.filter((candidate) => enabled.get(flags[candidate]));
-}
+/**
+ * Office kinds served in every workspace. No workspace flag gates them; each
+ * item's visibility, membership and share token decide who may read it.
+ */
+export const OFFICE_KINDS = [
+  'folder',
+  'doc',
+  'slides',
+  'sheet',
+] as const satisfies readonly OfficeKind[];
 
 export const officeShareTokenPattern = /^[A-Za-z0-9_-]{43}$/;
 

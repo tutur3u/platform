@@ -69,30 +69,24 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 describe('Office editor app admission', () => {
-  it('admits a member while the kind flag is on', async () => {
-    member(true, true);
-    const response = await GET(contextCall('slides'), context());
-    expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({
-      ws_id: wsId,
-      kind: 'slides',
-      can_create: true,
-    });
-    expect(getFlag).toHaveBeenCalledWith(wsId, 'ENABLE_SLIDES');
-  });
+  it.each(['slides', 'sheet'] as const)(
+    'admits a member to %s in a workspace with no Office flags',
+    async (kind) => {
+      member(true, true);
+      const response = await GET(contextCall(kind), context());
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({
+        ws_id: wsId,
+        kind,
+        can_create: true,
+      });
+      expect(getFlag).not.toHaveBeenCalled();
+    }
+  );
 
-  it('hides the workspace from a non-member before reading the flag', async () => {
+  it('hides the workspace from a non-member', async () => {
     const response = await GET(contextCall('sheet'), context());
     expect(response.status).toBe(404);
-    expect(getFlag).not.toHaveBeenCalled();
-  });
-
-  it('renders 404 when the kind flag is off', async () => {
-    member(true);
-    getFlag.mockResolvedValue(false);
-    const response = await GET(contextCall('sheet'), context());
-    expect(response.status).toBe(404);
-    expect(getFlag).toHaveBeenCalledWith(wsId, 'ENABLE_SHEETS');
   });
 
   it.each(['doc', 'folder', '', 'SLIDES'])(

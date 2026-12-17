@@ -9,10 +9,10 @@ import type { SheetsWorkbook, SheetsWorksheet } from '../sheets/workbook-model';
 
 export { createWorksheet } from '../sheets/workbook-model';
 
-/** Editable Office kinds served by these routes, with their gating flag. */
+/** Editable Office kinds served by these routes, with their content schema. */
 export const OFFICE_EDITOR_KINDS = {
-  slides: { flag: 'ENABLE_SLIDES', schema: 'slides', schemaVersion: 1 },
-  sheet: { flag: 'ENABLE_SHEETS', schema: 'sheet', schemaVersion: 1 },
+  slides: { schema: 'slides', schemaVersion: 1 },
+  sheet: { schema: 'sheet', schemaVersion: 1 },
 } as const;
 
 export type OfficeEditorKind = keyof typeof OFFICE_EDITOR_KINDS;

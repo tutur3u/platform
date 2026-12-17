@@ -9,18 +9,14 @@ export function getDisabledWorkspaceApps({
   canUseMail,
   hasPermission,
   isAiEnabled,
-  isSheetsEnabled,
   isShortenerEnabled,
-  isSlidesEnabled,
   isWikiEnabled,
 }: {
   aiOnly: boolean;
   canUseMail: boolean;
   hasPermission: (permission: PermissionId) => boolean;
   isAiEnabled: boolean;
-  isSheetsEnabled: boolean;
   isShortenerEnabled: boolean;
-  isSlidesEnabled: boolean;
   isWikiEnabled: boolean;
 }): ReadonlySet<LaunchableAppSlug> {
   const disabled = new Set<LaunchableAppSlug>();
@@ -55,8 +51,11 @@ export function getDisabledWorkspaceApps({
   if (!isAiEnabled || !hasPermission('ai_lab')) disabled.add('ai');
   if (!isShortenerEnabled) disabled.add('shortener');
   if (aiOnly || !isWikiEnabled) disabled.add('wiki');
-  if (aiOnly || !isSlidesEnabled) disabled.add('slides');
-  if (aiOnly || !isSheetsEnabled) disabled.add('sheets');
+  // Slides and Sheets are on in every workspace; only AI-only mode hides them.
+  if (aiOnly) {
+    disabled.add('slides');
+    disabled.add('sheets');
+  }
   return disabled;
 }
 

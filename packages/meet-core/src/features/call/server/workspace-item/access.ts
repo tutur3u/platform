@@ -15,8 +15,8 @@ import * as q from './queries';
  * app's own read rule (no Meet-specific grant):
  *
  *   docs      active MEMBER + manage_documents (workspace-wide, no item ACL)
- *   sheets    ENABLE_SHEETS + office resolveOfficeAccess(...).canRead
- *   slides    ENABLE_SLIDES + office resolveOfficeAccess(...).canRead
+ *   sheets    office resolveOfficeAccess(...).canRead
+ *   slides    office resolveOfficeAccess(...).canRead
  *   tasks     canReadWorkspaceTasks + the task's board is in the workspace
  *   calendar  active MEMBER, then has_workspace_permission manage_calendar
  *
@@ -30,8 +30,6 @@ import * as q from './queries';
 export interface ResolvedWorkspaceItem {
   title: string | null;
   personal: boolean;
-  /** False when the owning standalone app would 404 for this workspace. */
-  externalHrefEnabled?: boolean;
 }
 
 type Resolution = ResolvedWorkspaceItem | null;
@@ -79,10 +77,7 @@ async function resolveGroup(
   wsId: string,
   app: WorkspaceItemApp,
   refs: WorkspaceItemRef[]
-): Promise<{
-  titles: Map<string, string | null>;
-  externalHrefEnabled?: boolean;
-}> {
+): Promise<{ titles: Map<string, string | null> }> {
   const titles = new Map<string, string | null>();
   const ids = [...new Set(refs.map((ref) => ref.itemId))];
 
@@ -97,8 +92,6 @@ async function resolveGroup(
 
   if (app === 'sheets' || app === 'slides') {
     const kind = OFFICE_KIND[app];
-    if (!(await q.officeKindEnabled(wsId, kind))) return { titles };
-    const standaloneEnabled = await q.standaloneOfficeKindEnabled(wsId, kind);
     const member = await q.isWorkspaceMember(wsId, userId);
     const canManageDocuments =
       member &&
@@ -117,10 +110,7 @@ async function resolveGroup(
       });
       if (access.canRead) titles.set(item.id, item.title ?? '');
     }
-    return {
-      titles,
-      ...(standaloneEnabled ? {} : { externalHrefEnabled: false }),
-    };
+    return { titles };
   }
 
   if (app === 'tasks') {
@@ -165,7 +155,7 @@ export async function resolveWorkspaceItems(
   >();
   const resolvedGroups = new Map<
     string,
-    { titles: Map<string, string | null>; externalHrefEnabled?: boolean }
+    { titles: Map<string, string | null> }
   >();
   for (const [key, group] of groups) {
     const { wsId, app } = group[0] as WorkspaceItemRef;
@@ -183,9 +173,6 @@ export async function resolveWorkspaceItems(
     results[index] = {
       title: title === null ? null : title.trim().slice(0, 120),
       personal: workspaces.get(ref.wsId)?.personal === true,
-      ...(group.externalHrefEnabled === false
-        ? { externalHrefEnabled: false }
-        : {}),
     };
   });
   return results;

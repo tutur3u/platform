@@ -531,14 +531,13 @@
       "family": "workspace-secret",
       "kind": "workspace-gate",
       "scope": "workspace",
-      "description": "Enables documentation features.",
+      "description": "Retired: Office folders and docs are on in every workspace; no code reads this key.",
       "owner": null,
       "createdAt": null,
       "apps": ["web"],
       "appsComplete": false,
       "sources": [
-        "packages/utils/src/feature-flags/data.ts",
-        "apps/web/src/app/[locale]/(dashboard)/[wsId]/(workspace-settings)/secrets/constants.ts"
+        "packages/utils/src/feature-flags/data.ts"
       ],
       "defaults": {
         "development": false,
@@ -623,14 +622,13 @@
       "family": "workspace-secret",
       "kind": "workspace-gate",
       "scope": "workspace",
-      "description": "Enables workspace spreadsheets.",
+      "description": "Retired: Sheets is on in every workspace; no code reads this key.",
       "owner": "office",
       "createdAt": "2026-11-29",
       "apps": ["web"],
       "appsComplete": true,
       "sources": [
-        "packages/utils/src/feature-flags/data.ts",
-        "apps/web/src/lib/office/access.ts"
+        "packages/utils/src/feature-flags/data.ts"
       ],
       "defaults": {
         "development": false,
@@ -664,7 +662,7 @@
       "family": "workspace-secret",
       "kind": "workspace-gate",
       "scope": "workspace",
-      "description": null,
+      "description": "Retired: Slides is on in every workspace; no code reads this key.",
       "owner": null,
       "createdAt": null,
       "apps": [],

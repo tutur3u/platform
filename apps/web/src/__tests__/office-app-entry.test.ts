@@ -1,9 +1,8 @@
 import { ROOT_WORKSPACE_ID } from '@tuturuuu/utils/constants';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import en from '../../messages/en.json';
 import vi_ from '../../messages/vi.json';
 import {
-  OFFICE_APP_FLAGS,
   officeAppLoginTarget,
   officeAppWorkspacePath,
   resolveOfficeAppEntry,
@@ -12,10 +11,6 @@ import {
 const personal = { id: 'personal-id', name: 'Ada', personal: true };
 const team = { id: 'team-id', name: 'Product Team', personal: false };
 const other = { id: 'other-id', name: 'Archive', personal: false };
-
-function flags(enabled: string[]) {
-  return vi.fn(async (wsId: string) => enabled.includes(wsId));
-}
 
 describe.each(['slides', 'sheets'] as const)('%s app entry', (app) => {
   it('returns signed-out visitors to the same app after login', () => {
@@ -40,114 +35,53 @@ describe.each(['slides', 'sheets'] as const)('%s app entry', (app) => {
     );
   });
 
-  it('checks the same workspace flag as the Office pages', () => {
-    expect(OFFICE_APP_FLAGS[app]).toBe(
-      app === 'slides' ? 'ENABLE_SLIDES' : 'ENABLE_SHEETS'
-    );
-  });
-
   describe.each([
     ['en', ''],
     ['vi', '/vi'],
   ] as const)('%s', (locale, prefix) => {
-    it('opens the default workspace when it has the app', async () => {
-      const isEnabled = flags([personal.id, team.id]);
-      await expect(
+    it('opens the default workspace', async () => {
+      expect(
         resolveOfficeAppEntry({
           app,
           locale,
           defaultWorkspace: personal,
           workspaces: [personal, team],
-          isEnabled,
         })
-      ).resolves.toEqual({
+      ).toEqual({
         kind: 'open',
         href: `${prefix}/personal/office/${app}`,
       });
-      expect(isEnabled).toHaveBeenCalledTimes(1);
     });
 
-    it('offers another member team when the personal default is off', async () => {
-      const isEnabled = flags([team.id]);
-      await expect(
-        resolveOfficeAppEntry({
-          app,
-          locale,
-          defaultWorkspace: personal,
-          workspaces: [other, personal, team],
-          isEnabled,
-        })
-      ).resolves.toEqual({
-        kind: 'select',
-        workspaces: [
-          {
-            id: team.id,
-            name: team.name,
-            personal: false,
-            href: `${prefix}/team-id/office/${app}`,
-          },
-        ],
-      });
-      expect(isEnabled.mock.calls.map(([id]) => id).sort()).toEqual(
-        [other.id, personal.id, team.id].sort()
-      );
-    });
-
-    it('lists only enabled workspaces, personal first, then by name', async () => {
+    it('lists every member workspace without a default, personal first, then by name', () => {
       const zeta = { id: 'zeta-id', name: 'Zeta', personal: false };
-      const result = await resolveOfficeAppEntry({
+      const result = resolveOfficeAppEntry({
         app,
         locale,
-        defaultWorkspace: other,
-        workspaces: [zeta, team, personal, other],
-        isEnabled: flags([zeta.id, team.id, personal.id]),
+        defaultWorkspace: null,
+        workspaces: [zeta, team, personal, other, team],
       });
       expect(
         result.kind === 'select' && result.workspaces.map((w) => w.href)
       ).toEqual([
         `${prefix}/personal/office/${app}`,
+        `${prefix}/other-id/office/${app}`,
         `${prefix}/team-id/office/${app}`,
         `${prefix}/zeta-id/office/${app}`,
       ]);
     });
 
-    it('reports unavailable when no workspace is eligible', async () => {
-      for (const workspaces of [[personal, team], [], null]) {
-        await expect(
+    it('reports unavailable when the member has no workspace', () => {
+      for (const workspaces of [[], null, undefined]) {
+        expect(
           resolveOfficeAppEntry({
             app,
             locale,
-            defaultWorkspace: personal,
+            defaultWorkspace: null,
             workspaces,
-            isEnabled: flags([]),
           })
-        ).resolves.toEqual({ kind: 'unavailable' });
+        ).toEqual({ kind: 'unavailable' });
       }
-      await expect(
-        resolveOfficeAppEntry({
-          app,
-          locale,
-          defaultWorkspace: null,
-          workspaces: null,
-          isEnabled: flags([]),
-        })
-      ).resolves.toEqual({ kind: 'unavailable' });
-    });
-
-    it('treats a failed flag lookup as disabled', async () => {
-      const isEnabled = vi.fn(async (wsId: string) => {
-        if (wsId === personal.id) throw new Error('lookup failed');
-        return false;
-      });
-      await expect(
-        resolveOfficeAppEntry({
-          app,
-          locale,
-          defaultWorkspace: personal,
-          workspaces: [personal, team],
-          isEnabled,
-        })
-      ).resolves.toEqual({ kind: 'unavailable' });
     });
   });
 });

@@ -5,7 +5,6 @@ const q = vi.hoisted(() => ({
   isWorkspaceMember: vi.fn(),
   hasWorkspacePermission: vi.fn(),
   canReadTasks: vi.fn(),
-  officeKindEnabled: vi.fn(),
 }));
 const list = vi.hoisted(() => ({
   listDocuments: vi.fn(),
@@ -99,7 +98,6 @@ beforeEach(() => {
   q.isWorkspaceMember.mockReset().mockResolvedValue(true);
   q.hasWorkspacePermission.mockReset().mockResolvedValue(true);
   q.canReadTasks.mockReset().mockResolvedValue(true);
-  q.officeKindEnabled.mockReset().mockResolvedValue(true);
   list.listDocuments
     .mockReset()
     .mockResolvedValue([{ itemId: 'd1', title: ' Plan ' }]);
@@ -243,14 +241,7 @@ describe('workspace item picker', () => {
     ]);
   });
 
-  it('a disabled office kind or a failed read is unavailable (503)', async () => {
-    q.officeKindEnabled.mockResolvedValue(false);
-    expect(await errorOf(run({ app: 'slides' }))).toMatchObject({
-      status: 503,
-      code: 'workspace_item_unavailable',
-    });
-    expect(q.officeKindEnabled).toHaveBeenCalledWith(wsId, 'slides');
-    q.officeKindEnabled.mockResolvedValue(true);
+  it('a failed read is unavailable (503)', async () => {
     list.listDocuments.mockRejectedValue(new Error('db down'));
     expect(await errorOf(run({ app: 'docs' }))).toMatchObject({
       status: 503,

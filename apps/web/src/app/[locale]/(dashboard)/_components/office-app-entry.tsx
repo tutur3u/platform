@@ -6,7 +6,6 @@ import {
   User,
 } from '@tuturuuu/icons';
 import { Empty } from '@tuturuuu/ui/empty';
-import { getFeatureFlag } from '@tuturuuu/utils/feature-flags/core';
 import {
   getCurrentUser,
   getUserDefaultWorkspace,
@@ -17,7 +16,6 @@ import { redirect } from 'next/navigation';
 import { connection } from 'next/server';
 import { getTranslations } from 'next-intl/server';
 import {
-  OFFICE_APP_FLAGS,
   type OfficeApp,
   officeAppLoginTarget,
   resolveOfficeAppEntry,
@@ -27,7 +25,7 @@ const ICONS = { slides: Presentation, sheets: FileSpreadsheet } as const;
 
 // Until each satellite is mounted, use Web's workspace editor. Only the
 // member's own workspaces are considered; the destination still checks
-// membership and its workspace feature flag before reading any files.
+// membership before reading any files.
 export async function OfficeAppEntry({
   app,
   params,
@@ -44,12 +42,11 @@ export async function OfficeAppEntry({
     getUserDefaultWorkspace(),
     getWorkspaces(),
   ]);
-  const entry = await resolveOfficeAppEntry({
+  const entry = resolveOfficeAppEntry({
     app,
     locale,
     defaultWorkspace,
     workspaces,
-    isEnabled: (wsId) => getFeatureFlag(wsId, OFFICE_APP_FLAGS[app]),
   });
   if (entry.kind === 'open') redirect(entry.href);
 

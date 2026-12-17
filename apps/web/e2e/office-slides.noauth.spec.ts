@@ -22,7 +22,6 @@ test('saves Markdown, navigates a saved presentation, and restores an earlier re
   office,
   page,
 }) => {
-  await office.enable('slides');
   const id = await createOfficeItem(page, office, 'slides', 'Launch deck');
   const apiPath = officeItemApiPath(office.workspaceId, id);
   const source = [

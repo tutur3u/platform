@@ -14,9 +14,7 @@ function available(
       canUseMail: false,
       hasPermission: (permission) => grants.includes(permission),
       isAiEnabled: false,
-      isSheetsEnabled: false,
       isShortenerEnabled: false,
-      isSlidesEnabled: false,
       isWikiEnabled: false,
       ...policy,
     },
@@ -31,9 +29,7 @@ describe('workspace app availability', () => {
         canUseMail: true,
         hasPermission: () => true,
         isAiEnabled: true,
-        isSheetsEnabled: true,
         isShortenerEnabled: true,
-        isSlidesEnabled: true,
         isWikiEnabled: true,
       })
     ).toEqual(LAUNCHABLE_APPS.map(({ slug }) => slug));
@@ -53,9 +49,7 @@ describe('workspace app availability', () => {
       'forms',
       'inventory',
       'mail',
-      'sheets',
       'shortener',
-      'slides',
       'tasks',
       'wiki',
     ]) {
@@ -74,6 +68,10 @@ describe('workspace app availability', () => {
     expect(result).not.toContain('chat');
   });
 
+  it('offers Slides and Sheets to every member without a workspace flag', () => {
+    expect(available([])).toEqual(expect.arrayContaining(['sheets', 'slides']));
+  });
+
   it('keeps AI-only mode in force for actors who otherwise have access', () => {
     const result = available([], { aiOnly: true, hasPermission: () => true });
     for (const slug of [
@@ -81,6 +79,8 @@ describe('workspace app availability', () => {
       'documents',
       'finance',
       'inventory',
+      'sheets',
+      'slides',
       'tasks',
       'track',
     ]) {

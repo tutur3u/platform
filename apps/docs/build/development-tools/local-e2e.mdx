@@ -270,8 +270,8 @@ ttr resources run -- node node_modules/@playwright/test/cli.js test \
 ```
 
 Add `--repeat-each=2` to check fixture isolation and repeatability. The suites
-create their own users and workspaces, exercise the disabled and enabled feature
-flags, and check real saved revisions. Slides history restore uses the Office
+create their own users and workspaces, set no Office flags (the shipped
+default), check that a non-member gets 404, and check real saved revisions. Slides history restore uses the Office
 API with the signed-in browser's session.
 
 ## Gotchas

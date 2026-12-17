@@ -11,10 +11,7 @@ import {
   isSavableRevision,
   parseSheetContent,
 } from '@tuturuuu/ui/office/lib/office-content';
-import {
-  loadOfficeKindItem,
-  requireOfficeKind,
-} from '../../_lib/office-server';
+import { loadOfficeKindItem } from '../../_lib/office-server';
 
 interface Props {
   params: Promise<{ wsId: string; itemId: string }>;
@@ -26,7 +23,6 @@ export default async function OfficeSheetsItemPage({ params }: Props) {
   return (
     <WorkspaceWrapper<{ wsId: string; itemId: string }> params={params}>
       {async ({ wsId, itemId }) => {
-        await requireOfficeKind(wsId, 'sheet');
         const [{ item, access }, t] = await Promise.all([
           loadOfficeKindItem(wsId, 'sheet', itemId),
           getTranslations('office-workspace.sheets_editor'),

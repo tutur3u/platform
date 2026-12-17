@@ -60,7 +60,6 @@
     "invalid_member": "This account could not be added.",
     "invalid_request": "The Office request is invalid.",
     "invalid_share_link": "Set visibility to public to turn on a share link.",
-    "kind_disabled": "This Office item type is disabled in the workspace.",
     "not_found": "Office item not found.",
     "payload_too_large": "The Office request exceeds the size limit.",
     "request_failed": "The Office request failed.",

@@ -13485,7 +13485,6 @@
     "invalid_member": "Không thể thêm tài khoản này.",
     "invalid_request": "Yêu cầu Office không hợp lệ.",
     "invalid_share_link": "Đặt chế độ hiển thị thành công khai để bật liên kết chia sẻ.",
-    "kind_disabled": "Loại mục Office này chưa được bật trong không gian làm việc.",
     "not_found": "Không tìm thấy mục Office.",
     "payload_too_large": "Yêu cầu Office vượt quá giới hạn dung lượng.",
     "request_failed": "Yêu cầu Office không thành công.",

@@ -6,13 +6,12 @@ import type {
   OfficeItemUpdate,
   OfficeKind,
 } from '@tuturuuu/internal-api/office';
-import { enabledOfficeKinds, serializeOfficeItem } from './access';
+import { OFFICE_KINDS, serializeOfficeItem } from './access';
 import { officeDb } from './db';
 import {
   type OfficeItemRequest,
   requireOfficeAppKind,
   requireOfficeDestination,
-  requireOfficeFlag,
   requireOfficeParent,
   type SignedOfficeRequest,
 } from './http';
@@ -44,8 +43,7 @@ export async function listOfficeItems(
   requireOfficeAppKind(context, kind ?? undefined);
   if (parent && parent !== 'root') await requireOfficeParent(context, parent);
 
-  const kinds = await enabledOfficeKinds(context.wsId, kind);
-  if (kinds.length === 0) return officeJson({ items: [], next_cursor: null });
+  const kinds = kind ? [kind] : [...OFFICE_KINDS];
   const db = await officeDb();
   const { data, error } = await db.rpc('office_list_items', {
     p_ws_id: context.wsId,
@@ -80,7 +78,6 @@ export async function createOfficeItem(
   ) {
     throw new OfficeHttpError('forbidden');
   }
-  await requireOfficeFlag(context, input.kind);
   checkOfficeContentSize(input.content ?? null);
   const db = await officeDb();
   const { data, error } = await db

@@ -99,18 +99,10 @@ export async function createWorkspaceItem(
     }
 
     let created: { id: string; title: string };
-    let externalHrefEnabled = true;
     if (input.app === 'docs') {
       created = await iq.createDocument(meetingWsId, actorId, input.title);
     } else {
       const kind = OFFICE_KIND_FOR[input.app];
-      if (!(await q.officeKindEnabled(meetingWsId, kind))) {
-        throw workspaceItemUnavailable();
-      }
-      externalHrefEnabled = await q.standaloneOfficeKindEnabled(
-        meetingWsId,
-        kind
-      );
       // Personal workspaces stay owner-only even when visibility is omitted.
       const visibility = workspace.personal
         ? 'restricted'
@@ -149,7 +141,6 @@ export async function createWorkspaceItem(
               .trim()
               .slice(0, WORKSPACE_ITEM_TITLE_MAX_LENGTH),
             personal: workspace.personal,
-            ...(externalHrefEnabled ? {} : { externalHrefEnabled: false }),
           },
         ],
       ]),

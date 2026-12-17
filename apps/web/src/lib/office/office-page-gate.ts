@@ -1,7 +1,6 @@
 import { propagateAuthCookies } from '@tuturuuu/auth/proxy';
 import { resolveAuthenticatedSessionUser } from '@tuturuuu/supabase/next/auth-session-user';
 import { createClient } from '@tuturuuu/supabase/next/server';
-import { getFeatureFlag } from '@tuturuuu/utils/feature-flags/core';
 import {
   normalizeWorkspaceId,
   verifyWorkspaceMembershipType,
@@ -27,7 +26,7 @@ export async function guardOfficePage(
 
   const match = route.exec(request.nextUrl.pathname);
   if (!match) return response;
-  const [, locale, slug, editor] = match;
+  const [, locale, slug] = match;
   if (!slug || slug === 'api') return response;
 
   const supabase = await createClient(request);
@@ -47,8 +46,7 @@ export async function guardOfficePage(
       userId: user.id,
       wsId,
     });
-    const flag = editor === 'sheets' ? 'ENABLE_SHEETS' : 'ENABLE_SLIDES';
-    if (membership.ok && (await getFeatureFlag(wsId, flag))) return response;
+    if (membership.ok) return response;
   }
 
   const { officePageNotFound } = await import('./office-page-not-found');

@@ -9,7 +9,6 @@ const OFFICE_API_CODES = [
   'invalid_member',
   'invalid_request',
   'invalid_share_link',
-  'kind_disabled',
   'not_found',
   'payload_too_large',
   'request_failed',

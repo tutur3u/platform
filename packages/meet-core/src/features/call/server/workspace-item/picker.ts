@@ -72,10 +72,7 @@ async function gate(
 ): Promise<Gate> {
   if (app === 'tasks')
     return (await q.canReadTasks(wsId, userId)) ? 'ok' : 'refuse';
-  if (app === 'sheets' || app === 'slides') {
-    const kind = app === 'sheets' ? 'sheet' : 'slides';
-    return (await q.officeKindEnabled(wsId, kind)) ? 'ok' : 'unavailable';
-  }
+  if (app === 'sheets' || app === 'slides') return 'ok';
   if (!(await q.isWorkspaceMember(wsId, userId))) return 'refuse';
   const permission = app === 'docs' ? 'manage_documents' : 'manage_calendar';
   return (await q.hasWorkspacePermission(wsId, userId, permission))

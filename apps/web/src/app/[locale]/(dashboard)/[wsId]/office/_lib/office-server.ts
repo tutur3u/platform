@@ -10,31 +10,15 @@ import {
   type OfficeItemSummary,
   workspaceOffice,
 } from '@tuturuuu/internal-api/office';
-import { getFeatureFlag } from '@tuturuuu/utils/feature-flags/core';
 import { headers } from 'next/headers';
 import { notFound } from 'next/navigation';
-import { connection } from 'next/server';
-import {
-  OFFICE_EDITOR_KINDS,
-  type OfficeEditorKind,
-} from '@tuturuuu/ui/office/lib/office-content';
+import type { OfficeEditorKind } from '@tuturuuu/ui/office/lib/office-content';
 
 const ITEM_ID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** Statuses the Office API uses for missing, hidden or disabled items. */
+/** Statuses the Office API uses for missing or hidden items. */
 const HIDDEN_STATUSES = new Set([400, 401, 403, 404]);
-
-/**
- * Renders the route only while the kind's workspace flag is on. A failed
- * flag lookup throws, so the route never renders without a positive answer.
- */
-export async function requireOfficeKind(wsId: string, kind: OfficeEditorKind) {
-  await connection();
-  if (!(await getFeatureFlag(wsId, OFFICE_EDITOR_KINDS[kind].flag))) {
-    notFound();
-  }
-}
 
 async function officeClient(wsId: string) {
   return workspaceOffice(wsId, withForwardedInternalApiAuth(await headers()));

@@ -149,7 +149,8 @@ beforeEach(() => {
   }));
   currentSuspension.mockResolvedValue(false);
   member(false);
-  getFlag.mockResolvedValue(true);
+  // A fresh workspace sets no Office flags; Office must not depend on one.
+  getFlag.mockResolvedValue(false);
   adminSchema.mockReturnValue({ rpc, from });
   from.mockImplementation((table: string) => {
     const filters: Record<string, unknown> = {};

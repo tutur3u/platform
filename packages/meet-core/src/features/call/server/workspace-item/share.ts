@@ -102,9 +102,6 @@ export async function readWorkspaceItemSharing(input: {
   }
 
   const kind = OFFICE_KIND[ref.app];
-  if (!(await q.officeKindEnabled(ref.wsId, kind))) {
-    throw workspaceItemUnavailable();
-  }
   const member = await q.isWorkspaceMember(ref.wsId, input.actorId);
   const canManageDocuments =
     member &&
@@ -174,9 +171,6 @@ export async function updateWorkspaceItemSharing(input: {
   if (!workspace || workspace.personal) throw workspaceItemRefusal();
 
   const kind = OFFICE_KIND[ref.app];
-  if (!(await q.officeKindEnabled(ref.wsId, kind))) {
-    throw workspaceItemUnavailable();
-  }
   const member = await q.isWorkspaceMember(ref.wsId, input.actorId);
   const canManageDocuments =
     member &&

@@ -7,17 +7,34 @@ Office items are workspace-scoped folders, documents, presentations and
 spreadsheets. The Office API lives in Web. Docs, Slides and Sheets consumers
 use `@tuturuuu/internal-api/office` with the owning workspace ID.
 
-| Kind | Content schema | Workspace flag |
-| --- | --- | --- |
-| `folder` | None | `ENABLE_DOCS` |
-| `doc` | `doc` | `ENABLE_DOCS` |
-| `slides` | `slides` | `ENABLE_SLIDES` |
-| `sheet` | `sheet` | `ENABLE_SHEETS` |
+| Kind | Content schema |
+| --- | --- |
+| `folder` | None |
+| `doc` | `doc` |
+| `slides` | `slides` |
+| `sheet` | `sheet` |
 
-The flags default to off. Lists include enabled kinds, and direct requests for a
-disabled kind return 404 to callers outside the workspace. Consumers render an
-item using its bare schema ID and positive integer schema version. The API
-accepts up to 5 MiB of serialized UTF-8 JSON per item.
+Consumers render an item using its bare schema ID and positive integer schema
+version. The API accepts up to 5 MiB of serialized UTF-8 JSON per item.
+
+## Availability
+
+Docs, Slides and Sheets are on in every workspace. No workspace flag gates them,
+and there is no global switch. The `ENABLE_DOCS`, `ENABLE_SLIDES` and
+`ENABLE_SHEETS` workspace secrets are retired: existing rows stay in the
+database, but no code reads them, so a row set to `false` turns nothing off.
+
+| Rule | Scope and default | Surfaces | Regression |
+| --- | --- | --- | --- |
+| Default | Every workspace, including personal and newly created ones, gets all four kinds. Lists include every kind the caller asked for. | Web Office API, Web Office pages, Slides, Sheets, Docs | `apps/web/src/app/api/v1/workspaces/[wsId]/office/items/route.test.ts`, `apps/web/src/app/api/v1/workspaces/[wsId]/office/office-routes-auth.test.ts`, `apps/web/src/lib/office/office-page-gate.test.ts` |
+| Item access | Being on in a workspace opens no item. Each read still follows the item's visibility, explicit item roles, workspace membership and share token, so an item the viewer cannot read stays 404. | Web Office API, Meet | `apps/web/src/app/api/v1/workspaces/[wsId]/office/items/route.test.ts`, `packages/meet-core/src/features/call/server/workspace-item/access.test.ts` |
+| App launcher | The launcher and `GET /api/v1/workspaces/{wsId}/app-access` list Slides and Sheets for every member. | Web, satellites | `apps/web/src/lib/workspace-app-access.test.ts`, `apps/web/src/app/api/v1/workspaces/[wsId]/app-access/route.test.ts` |
+| Entry | `/slides` and `/sheets` open the member's default workspace. Without one, they list the member's workspaces. They show the unavailable state only when the member has no workspace. | Web | `apps/web/src/__tests__/office-app-entry.test.ts`, `apps/web/src/__tests__/office-app-entry-page.test.tsx` |
+| Meet | Meet uses the same rule. Sheets and Slides can be picked, shared and opened in every meeting workspace, and each card links to its standalone editor. | Meet | `packages/meet-core/src/features/call/server/workspace-item/create.test.ts`, `packages/meet-core/src/features/call/server/workspace-item/picker.test.ts` |
+| Exception | AI-only workspaces hide Slides and Sheets from the launcher, as they hide every non-AI app. | Web | `apps/web/src/lib/workspace-app-access.test.ts` |
+
+The Office Playwright journeys (`apps/web/e2e/office-*.noauth.spec.ts`) run
+against a workspace that sets no flags.
 
 ## Organization and sharing
 
@@ -111,11 +128,11 @@ no data of their own. Every page reads the Web Office API.
 | Rule | Scope and default | Surfaces | Regression |
 | --- | --- | --- | --- |
 | Routes | `/{app}/{locale?}/{wsId}` lists, `/new` creates and `/{itemId}` edits. Slides adds `/{itemId}/present`, which opens `?slide=N` (1-based, default 1). | Slides, Sheets | `apps/slides/src/app/[locale]/(dashboard)/[wsId]/[itemId]/present/page.test.tsx`, `apps/gateway/src/office-mount.test.ts` |
-| Admission | `GET /api/v1/workspaces/{wsId}/office/context?kind=slides\|sheet` admits workspace members while the kind's flag is on. A missing session, non-member, disabled flag or other kind renders 404 before data loads. | Slides, Sheets, Web | `apps/web/src/app/api/v1/workspaces/[wsId]/office/context/route.test.ts`, `apps/{slides,sheets}/src/lib/office-api.test.ts` |
+| Admission | `GET /api/v1/workspaces/{wsId}/office/context?kind=slides\|sheet` admits workspace members. A missing session, non-member or other kind renders 404 before data loads. | Slides, Sheets, Web | `apps/web/src/app/api/v1/workspaces/[wsId]/office/context/route.test.ts`, `apps/{slides,sheets}/src/lib/office-api.test.ts` |
 | Creating | The new-item route renders only for workspace document managers. The Office API enforces folder edit rights. | Slides, Sheets | `apps/{slides,sheets}/src/lib/office-api.test.ts` |
 | App sessions | A `slides` or `sheets` app session uses its verified actor for membership and reaches only items of its own kind. A Supabase bearer or supported Supabase cookie takes precedence over an app cookie. An explicit app bearer is checked on its own. A failed suspension lookup stops access. App-session mutations share a limit of 120 per minute per actor, with GET and HEAD exempt. | Web Office API | `apps/web/src/app/api/v1/workspaces/[wsId]/office/context/route.test.ts` |
 | Legacy URLs | While an app's mount is active, `GET` and `HEAD` on `/{locale?}/{wsId}/office/{slides,sheets}/**` answer 308 to the mount, keeping the tail and full query. The Web editors stay as the rollback target until the mount is admitted. `/{wsId}/slides` is a separate product and is unaffected. | Web | `apps/web/src/lib/office-legacy-redirect.test.ts` |
-| Navigation | The Platform app launcher lists Slides and Sheets under **Office** when the workspace flag is on and the workspace is not AI-only, and opens each mount once it is active. | Web, satellites | `apps/web/src/lib/workspace-app-access.test.ts`, `packages/satellite/src/components/apps-launcher-apex.test.tsx` |
+| Navigation | The Platform app launcher lists Slides and Sheets under **Office** in every workspace that is not AI-only, and opens each mount once it is active. | Web, satellites | `apps/web/src/lib/workspace-app-access.test.ts`, `packages/satellite/src/components/apps-launcher-apex.test.tsx` |
 
 The shared editors, presenter and labels live in
 `packages/ui/src/components/ui/office`, so Web and both apps render the same

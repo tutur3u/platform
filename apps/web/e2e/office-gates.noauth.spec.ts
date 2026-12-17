@@ -10,16 +10,13 @@ async function expectNotFound(page: Page, path: string) {
 }
 
 for (const editor of ['sheets', 'slides'] as const) {
-  test(`${editor} returns 404 with its flag off and denies a signed-in non-member`, async ({
+  test(`${editor} opens in a workspace with no Office flags and denies a signed-in non-member`, async ({
     baseURL,
     browser,
     office,
     page,
   }) => {
     const path = office.editorPath(editor);
-    await expectNotFound(page, path);
-
-    await office.enable(editor);
     const title = `Members-only ${editor} file`;
     const id = await createOfficeItem(page, office, editor, title);
 

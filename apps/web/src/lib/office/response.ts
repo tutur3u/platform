@@ -3,7 +3,6 @@ import { getTranslations } from 'next-intl/server';
 const statuses = {
   unauthorized: 401,
   forbidden: 403,
-  kind_disabled: 403,
   not_found: 404,
   invalid_request: 400,
   payload_too_large: 413,

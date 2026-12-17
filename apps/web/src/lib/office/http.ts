@@ -19,11 +19,7 @@ import {
   loadWikiWorkspaceViewer,
   type WikiWorkspaceViewer,
 } from '@/lib/wiki/access';
-import {
-  loadOfficeItem,
-  officeKindEnabled,
-  officeShareTokenPattern,
-} from './access';
+import { loadOfficeItem, officeShareTokenPattern } from './access';
 import type { OfficeItemMetadata } from './db';
 import { idInput } from './input';
 import { notFound, officeError, OfficeHttpError } from './response';
@@ -57,15 +53,6 @@ export function requireOfficeActor(
   return { ...context, actorId: context.viewer.userId };
 }
 
-export async function requireOfficeFlag(
-  context: OfficeRequest,
-  kind: OfficeKind
-) {
-  if (await officeKindEnabled(context.wsId, kind)) return;
-  if (!context.viewer.workspaceMember) notFound();
-  throw new OfficeHttpError('kind_disabled');
-}
-
 /** An app session only lists, creates and opens items of its own kind. */
 export function requireOfficeAppKind(
   context: OfficeRequest,
@@ -89,7 +76,6 @@ async function loadReadableItem(
   );
   if (!result) notFound();
   requireOfficeAppKind(context, result.item.kind);
-  await requireOfficeFlag(context, result.item.kind);
   return result;
 }
 

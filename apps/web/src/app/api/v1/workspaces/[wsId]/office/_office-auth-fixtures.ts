@@ -192,7 +192,8 @@ beforeEach(() => {
     })
   );
   mocks.normalizeWs.mockImplementation(async (workspace: string) => workspace);
-  mocks.getFlag.mockResolvedValue(true);
+  // A fresh workspace sets no Office flags; Office must not depend on one.
+  mocks.getFlag.mockResolvedValue(false);
   setMember(false, false);
   mocks.consent.mockResolvedValue(null);
   mocks.generate.mockResolvedValue(Response.json({ applied: false }));

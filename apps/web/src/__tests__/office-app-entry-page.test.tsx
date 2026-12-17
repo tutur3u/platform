@@ -127,9 +127,6 @@ beforeEach(() => {
 });
 
 describe.each(['slides', 'sheets'] as const)('%s entry page', (app) => {
-  const flag = app === 'slides' ? 'ENABLE_SLIDES' : 'ENABLE_SHEETS';
-  const otherFlag = app === 'slides' ? 'ENABLE_SHEETS' : 'ENABLE_SLIDES';
-
   describe.each([
     ['en', ''],
     ['vi', '/vi'],
@@ -143,52 +140,37 @@ describe.each(['slides', 'sheets'] as const)('%s entry page', (app) => {
       expect(await enter(app)).toEqual({
         redirect: `/login?nextUrl=${encodeURIComponent(`${prefix}/${app}`)}`,
       });
-      expect(getFeatureFlag).not.toHaveBeenCalled();
     });
 
-    it('opens the default workspace when it has the app', async () => {
-      state.flags = { [personal.id]: [flag], [team.id]: [flag] };
+    it('opens the default workspace without any Office flag', async () => {
       expect(await enter(app)).toEqual({
         redirect: `${prefix}/personal/office/${app}`,
       });
+      expect(getFeatureFlag).not.toHaveBeenCalled();
     });
 
-    it('offers the enabled team when the personal default is off', async () => {
-      state.flags = { [team.id]: [flag], [archive.id]: [otherFlag] };
+    it('offers every member workspace when there is no default', async () => {
+      state.defaultWorkspace = null;
       const { html, redirect } = await enter(app);
       expect(redirect).toBeUndefined();
       expect(html).toContain(`${COPY[locale].choose} ${COPY[locale][app]}`);
+      expect(html).toContain(`href="${prefix}/personal/office/${app}"`);
       expect(html).toContain(`href="${prefix}/team-id/office/${app}"`);
-      expect(html).toContain('Product Team');
-      expect(html).not.toContain('Archive');
-      expect(html).not.toContain('/personal/office');
-      expect(html?.match(/<a /g)).toHaveLength(1);
-      expect(
-        getFeatureFlag.mock.calls.every(([, checked]) => checked === flag)
-      ).toBe(true);
-      expect(
-        [...new Set(getFeatureFlag.mock.calls.map(([id]) => id))].sort()
-      ).toEqual([archive.id, personal.id, team.id].sort());
+      expect(html).toContain(`href="${prefix}/archive-id/office/${app}"`);
+      expect(html?.match(/<a /g)).toHaveLength(3);
+      expect(getFeatureFlag).not.toHaveBeenCalled();
     });
 
-    it('shows a localized unavailable state when no workspace qualifies', async () => {
-      state.flags = { [personal.id]: [otherFlag], [team.id]: [otherFlag] };
-      const { html, redirect } = await enter(app);
-      expect(redirect).toBeUndefined();
-      expect(html).toContain(COPY[locale][app]);
-      expect(html).toContain(COPY[locale].unavailable);
-      expect(html).not.toContain('<a ');
-      expect(html).not.toContain('Product Team');
-    });
-
-    it('shows the unavailable state when the workspace list fails', async () => {
-      state.workspaces = null;
-      state.flags = { [team.id]: [flag] };
-      const { html } = await enter(app);
-      expect(html).toContain(COPY[locale].unavailable);
-      expect(getFeatureFlag.mock.calls.map(([id]) => id)).toEqual([
-        personal.id,
-      ]);
+    it('shows a localized unavailable state when the member has no workspace', async () => {
+      state.defaultWorkspace = null;
+      for (const workspaces of [[], null]) {
+        state.workspaces = workspaces;
+        const { html, redirect } = await enter(app);
+        expect(redirect).toBeUndefined();
+        expect(html).toContain(COPY[locale][app]);
+        expect(html).toContain(COPY[locale].unavailable);
+        expect(html).not.toContain('<a ');
+      }
     });
   });
 });

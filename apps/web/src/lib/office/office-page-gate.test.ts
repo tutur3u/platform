@@ -36,12 +36,11 @@ describe('Office page proxy gate', () => {
     vi.mocked(normalizeWorkspaceId).mockResolvedValue('workspace');
   });
 
-  it('returns a localized, non-cacheable 404 for disabled Sheets', async () => {
+  it('returns a localized, non-cacheable 404 to a nonmember opening Sheets', async () => {
     vi.mocked(verifyWorkspaceMembershipType).mockResolvedValue({
-      ok: true,
-      membershipType: 'MEMBER',
+      ok: false,
+      error: 'membership_missing',
     });
-    vi.mocked(getFeatureFlag).mockResolvedValue(false);
     const next = NextResponse.next();
     next.cookies.set('session', 'refreshed');
 
@@ -78,20 +77,23 @@ describe('Office page proxy gate', () => {
     expect(getFeatureFlag).not.toHaveBeenCalled();
   });
 
-  it('passes enabled Slides through for workspace members', async () => {
-    vi.mocked(verifyWorkspaceMembershipType).mockResolvedValue({
-      ok: true,
-      membershipType: 'MEMBER',
-    });
-    vi.mocked(getFeatureFlag).mockResolvedValue(true);
-    const next = NextResponse.next();
+  it.each(['slides', 'sheets'])(
+    'passes %s through for members of a workspace with no Office flags',
+    async (editor) => {
+      vi.mocked(verifyWorkspaceMembershipType).mockResolvedValue({
+        ok: true,
+        membershipType: 'MEMBER',
+      });
+      vi.mocked(getFeatureFlag).mockResolvedValue(false);
+      const next = NextResponse.next();
 
-    const response = await guardOfficePage(
-      new NextRequest('https://example.test/en/workspace/office/slides'),
-      next
-    );
+      const response = await guardOfficePage(
+        new NextRequest(`https://example.test/en/workspace/office/${editor}`),
+        next
+      );
 
-    expect(response).toBe(next);
-    expect(getFeatureFlag).toHaveBeenCalledWith('workspace', 'ENABLE_SLIDES');
-  });
+      expect(response).toBe(next);
+      expect(getFeatureFlag).not.toHaveBeenCalled();
+    }
+  );
 });

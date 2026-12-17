@@ -12,14 +12,13 @@ import { postRestRow, serviceHeaders, SUPABASE_URL } from './supabase-rest';
 export type OfficeEditor = 'sheets' | 'slides';
 
 const editors = {
-  sheets: { create: 'New workbook', flag: 'ENABLE_SHEETS', title: 'Sheets' },
-  slides: { create: 'New deck', flag: 'ENABLE_SLIDES', title: 'Slides' },
+  sheets: { create: 'New workbook', title: 'Sheets' },
+  slides: { create: 'New deck', title: 'Slides' },
 } as const;
 
 interface OfficeFixture {
   workspaceId: string;
   signIn: (context: BrowserContext) => Promise<string>;
-  enable: (editor: OfficeEditor) => Promise<void>;
   editorPath: (editor: OfficeEditor) => string;
 }
 
@@ -75,17 +74,6 @@ export const test = base.extend<{ office: OfficeFixture }>({
       await use({
         workspaceId,
         signIn,
-        enable: async (editor) => {
-          await postRestRow({
-            request,
-            table: 'workspace_secrets',
-            data: {
-              ws_id: workspaceId,
-              name: editors[editor].flag,
-              value: 'true',
-            },
-          });
-        },
         editorPath: (editor) => `/${workspaceId}/office/${editor}`,
       });
     } finally {

@@ -75,20 +75,25 @@ describe('workspace Office routes', () => {
     expect(rpc).not.toHaveBeenCalled();
   });
 
-  it('keeps a disabled kind opaque to invited outsiders', async () => {
+  it('serves an invited outsider a sheet in a workspace with no Office flags', async () => {
     rows.set(id, { ...item, kind: 'sheet' });
     roles.set(id, 'admin');
-    getFlag.mockResolvedValue(false);
+    const response = await getItem(call('GET'), context());
+    expect(response.status).toBe(200);
+    expect(getFlag).not.toHaveBeenCalled();
+  });
+
+  it('keeps an unreadable item refused in a workspace with no Office flags', async () => {
+    rows.set(id, { ...item, kind: 'slides', visibility: 'restricted' });
     const response = await getItem(call('GET'), context());
     expect(response.status).toBe(404);
     expect(await response.json()).toEqual({
       code: 'not_found',
       message: 'not_found',
     });
-    expect(getFlag).toHaveBeenCalledExactlyOnceWith(wsId, 'ENABLE_SHEETS');
   });
 
-  it('permits a public token to read an enabled item without returning that token', async () => {
+  it('permits a public token to read an item without returning that token', async () => {
     user.mockResolvedValue({ user: null, authError: null });
     rows.set(id, {
       ...item,
@@ -105,7 +110,7 @@ describe('workspace Office routes', () => {
     expect(body.item).toMatchObject({ id, has_share_link: true });
     expect(body.item).not.toHaveProperty('share_token');
     expect(body.access.canEdit).toBe(false);
-    expect(getFlag).toHaveBeenCalledExactlyOnceWith(wsId, 'ENABLE_SLIDES');
+    expect(getFlag).not.toHaveBeenCalled();
     const wrongToken = await getItem(
       call('GET', `/${id}`, undefined, 's'.repeat(43)),
       context()
@@ -141,31 +146,6 @@ describe('workspace Office routes', () => {
     });
     expect(staleLink.headers.get('Cache-Control')).toBe('private, no-store');
     expect(await staleLink.json()).toEqual({
-      code: 'not_found',
-      message: 'not_found',
-    });
-  });
-
-  it('returns an opaque 404 for a valid Slides share link when only Slides is disabled', async () => {
-    rows.set(id, {
-      ...item,
-      kind: 'slides',
-      visibility: 'public',
-      share_token: token,
-    });
-    user.mockResolvedValue({ user: null, authError: null });
-    getFlag.mockImplementation(
-      async (_workspace, flag) => flag !== 'ENABLE_SLIDES'
-    );
-
-    const response = await getItem(
-      call('GET', `/${id}`, undefined, token),
-      context()
-    );
-
-    expect(response.status).toBe(404);
-    expect(getFlag).toHaveBeenCalledExactlyOnceWith(wsId, 'ENABLE_SLIDES');
-    expect(await response.json()).toEqual({
       code: 'not_found',
       message: 'not_found',
     });
@@ -260,7 +240,7 @@ describe('workspace Office routes', () => {
     expect(update).not.toHaveBeenCalled();
   });
 
-  it('uses the authenticated viewer and kind gate when listing without revealing titles', async () => {
+  it('uses the authenticated viewer and requested kind when listing without revealing titles', async () => {
     rpc.mockResolvedValue({ data: [], error: null });
     const response = await listItems(
       call('GET', '?kind=doc&parent=root&q=Private'),
@@ -279,6 +259,18 @@ describe('workspace Office routes', () => {
       p_query: 'Private',
       p_cursor: null,
     });
+  });
+
+  it('lists every Office kind in a workspace with no Office flags', async () => {
+    member(true);
+    rpc.mockResolvedValue({ data: [], error: null });
+    const response = await listItems(call('GET'), context());
+    expect(response.status).toBe(200);
+    expect(rpc).toHaveBeenCalledExactlyOnceWith(
+      'office_list_items',
+      expect.objectContaining({ p_kinds: ['folder', 'doc', 'slides', 'sheet'] })
+    );
+    expect(getFlag).not.toHaveBeenCalled();
   });
 
   it('creates a typed item through the atomic create operation', async () => {

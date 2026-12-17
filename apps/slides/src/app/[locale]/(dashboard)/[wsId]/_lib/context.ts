@@ -30,8 +30,8 @@ async function readOffice<T>(read: () => Promise<T>) {
 }
 
 /**
- * Admits the session to a workspace's decks. Web checks membership and the
- * `ENABLE_SLIDES` flag; any refusal renders 404 before data is read.
+ * Admits the session to a workspace's decks. Web checks membership; a
+ * refusal renders 404 before data is read.
  */
 export const loadSlidesWorkspace = cache(async (ws: string) => {
   await requireSlidesSession();
