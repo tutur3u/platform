@@ -2,26 +2,75 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { evaluateExpression } from '../ci/github-expression-test-helper.js';
-import { directMacosPlatforms } from './platforms.mjs';
+import { parsePlatforms, platformsStartedBy } from './platforms.mjs';
 
 const workflow = await readFile(
   new URL('../../.github/workflows/desktop-beta.yaml', import.meta.url),
   'utf8'
 );
-const build = workflow.split('\n  build:\n')[1].split('\n  macos-smoke:\n')[0];
+const packaging = await readFile(
+  new URL('./package-ci.mjs', import.meta.url),
+  'utf8'
+);
+const build = workflow.split('\n  build:\n')[1].split('\n  sign-macos:\n')[0];
+const sign = workflow
+  .split('\n  sign-macos:\n')[1]
+  .split('\n  macos-smoke:\n')[0];
+const discard = workflow
+  .split('\n  discard-staged:\n')[1]
+  .split('\n  report-beta-status:\n')[0];
+const smoke = workflow
+  .split('\n  macos-smoke:\n')[1]
+  .split('\n  approval-summary:\n')[0];
+const summary = workflow
+  .split('\n  approval-summary:\n')[1]
+  .split('\n  publish:\n')[0];
 const publish = workflow.split('\n  publish:\n')[1];
 const dryRun = workflow
   .split('\n  windows-dry-run:\n')[1]
   .split('\n  release-status:\n')[0];
-function step(name) {
+function step(name, job = build) {
   const marker = `      - name: ${name}\n`;
-  const start = build.indexOf(marker);
+  const start = job.indexOf(marker);
   assert(start >= 0, `Missing required step: ${name}`);
-  const next = build.indexOf('\n      - ', start + marker.length);
-  return build.slice(start, next < 0 ? undefined : next);
+  const next = job.indexOf('\n      - ', start + marker.length);
+  return job.slice(start, next < 0 ? undefined : next);
+}
+// One dispatch of the approved commit in which every platform passed.
+const passed = () => ({
+  inputs: { dry_run: false },
+  github: {
+    ref: 'refs/heads/main',
+    event_name: 'workflow_dispatch',
+    event: {},
+  },
+  needs: {
+    qualify: { result: 'success' },
+    'release-status': {
+      result: 'success',
+      outputs: { enabled: 'true', superseded: 'false' },
+    },
+    build: {
+      result: 'success',
+      outputs: {
+        macos_bundle_sha256: 'a',
+        windows_sha256: 'b',
+        linux_sha256: 'c',
+      },
+    },
+    'sign-macos': { result: 'success', outputs: { release_id: '159' } },
+    'macos-smoke': { result: 'success', outputs: { sha256: 'd' } },
+    'approval-summary': { result: 'success' },
+  },
+});
+const condition = (job) => job.match(/^ {4}if: (.+)$/m)[1];
+function admits(job, change = () => {}) {
+  const context = passed();
+  change(context);
+  return evaluateExpression(condition(job), context);
 }
 
-test('Windows compilation uses only public inputs before selecting signing credentials', () => {
+test('compilation uses only public inputs', () => {
   const windows = step('Build Windows beta');
   assert.match(
     windows,
@@ -32,23 +81,10 @@ test('Windows compilation uses only public inputs before selecting signing crede
     /--dart-define-from-file="\$env:RUNNER_TEMP\/desktop-public\.json"/
   );
   assert.doesNotMatch(windows, /secrets\.|SIGNING|VAULT|certificate/i);
-  assert(
-    build.indexOf('Build Windows beta') <
-      build.indexOf('Select Windows signing mode')
-  );
-  assert(
-    build.indexOf('Select Windows signing mode') <
-      build.indexOf('Package Windows beta')
-  );
   assert.match(
     step('Install Flutter dependencies'),
     /flutter pub get --enforce-lockfile/
   );
-  assert.match(
-    step('Select Windows signing mode'),
-    /WINDOWS_PFX_PRESENT: \$\{\{ secrets.WINDOWS_SIGNING_CERTIFICATE_PFX_B64 != '' \}\}/
-  );
-  assert.match(step('Select Windows signing mode'), /windows-signing\.mjs/);
 });
 
 test('installed Linux smoke provisions Secret Service before testing the GUI', () => {
@@ -79,26 +115,208 @@ test('macOS beta validates production Dart defines before compiling', () => {
   );
 });
 
-test('macOS keeps strict signing admission and Windows retains separate direct and vault steps', () => {
-  const early = step('Require desktop signing configuration');
-  assert.match(early, /if: matrix.platform != 'windows'/);
-  assert.match(early, /if \[ "\$SIGNING_READY" != true \]; then/);
-  assert.match(early, /exit 1/);
-  assert.match(
-    step('Sign Windows beta with Infrastructure vault'),
-    /steps.windows-signing.outputs.mode == 'vault'/
+test('build jobs hold no credential and upload only unsigned packages', () => {
+  assert.doesNotMatch(
+    build,
+    /secrets\.|environment:|id-token|deployments:|: write|github\.token/
   );
   assert.match(
-    step('Sign Windows beta with Infrastructure vault'),
-    /secrets.DESKTOP_WINDOWS_VAULT_CI_TOKEN/
+    build,
+    /DESKTOP_PUBLIC_CONFIG: \$\{\{ needs.release-status.outputs.public_config \}\}/
   );
-  assert.match(
-    step('Package Windows beta'),
-    /vars.DESKTOP_SIGNING_SOURCE != 'vault'/
-  );
-  assert.match(step('Package Windows beta'), /package-ci\.mjs/);
-  assert.match(step('Sign and notarize macOS beta'), /package-ci\.mjs/);
+  assert.match(step('Pack the unsigned macOS app'), /DESKTOP_STAGE: bundle\n/);
+  // A signed package in an artifact is public before anyone approves it.
+  const guard = build.indexOf('unsigned-package.mjs');
+  assert.ok(guard > build.indexOf('smoke-windows.ps1'));
+  assert.ok(guard < build.indexOf('- name: Upload the unsigned package'));
+  assert.match(step('Upload the unsigned macOS app'), /\/desktop-unsigned\/\*/);
+  for (const job of [sign, discard, publish])
+    assert.doesNotMatch(job, /upload-artifact/);
+  const digests = build.indexOf('- name: Report the finished package');
+  assert.ok(digests > build.lastIndexOf('upload-artifact'));
   assert.doesNotMatch(workflow, /continue-on-error:/);
+});
+
+test('a failed test or a crossed digest cannot reach publication', () => {
+  // One failing platform must not cancel the others.
+  assert.match(build, /\n {4}strategy:\n {6}fail-fast: false\n/);
+  // Exact commands: an added fallback would hide a failed test.
+  const smokes = workflow
+    .split('\n')
+    .filter((line) => /desktop-deployment\/smoke-/.test(line));
+  assert.equal(smokes.length, 4);
+  for (const line of smokes) assert.match(line, /smoke-\w+\.(?:ps1|mjs)$/);
+  // A skipped test must not count as passed, and neither may a failed one.
+  for (const [name, platform] of [
+    ['Smoke installed Windows beta', 'windows'],
+    ['Validate installed Linux launch and URI activation', 'linux'],
+  ])
+    assert.equal(
+      step(name).split('\n')[1],
+      `        if: matrix.platform == '${platform}'`
+    );
+  assert.doesNotMatch(step('Report the finished package'), /\bif:/);
+  assert.equal(build.match(/always\(\)|failure\(\)|cancelled\(\)/g).length, 1);
+  assert.match(step('Remove public build input'), /if: always\(\)/);
+  // Cancelling a run stops signing, testing and publishing.
+  for (const job of [sign, smoke, summary, publish])
+    assert.match(condition(job), /^\((?:always\(\) && )?!cancelled\(\) && /);
+  for (const platform of ['Windows', 'Linux'])
+    assert.ok(
+      step(`Download the tested ${platform} package`, publish).includes(
+        `name: desktop-beta-${platform.toLowerCase()}\n`
+      )
+    );
+  // Anyone signed in to GitHub can download these until they expire.
+  for (const days of workflow.match(/retention-days: \d+/g))
+    assert.equal(days, 'retention-days: 7');
+  assert.equal(
+    workflow.match(/retention-days:/g).length,
+    workflow.match(/upload-artifact@/g).length
+  );
+  // No checkout leaves the job token on disk.
+  assert.equal(
+    workflow.match(/uses: actions\/checkout@/g).length,
+    workflow.match(/persist-credentials: false\n/g).length
+  );
+  assert.match(
+    step('Smoke installed Windows beta'),
+    /\n {8}run: pwsh -NoProfile -File scripts\/desktop-deployment\/smoke-windows\.ps1(?:\n *#.*)*$/
+  );
+  assert.match(
+    step('Validate installed Linux launch and URI activation'),
+    /\n {8}run: \|\n(?: {10}[^\n|;&]+\n)+ {10}bash [^\n|;&]+ xvfb-run -a node scripts\/desktop-deployment\/smoke-linux\.mjs(?:\n *#.*)*$/
+  );
+  const lines = (job) => job.split('\n').map((line) => line.trim());
+  for (const [job, expected] of [
+    [
+      build,
+      [
+        'macos_bundle_sha256: ${{ steps.ready.outputs.macos }}',
+        'windows_sha256: ${{ steps.ready.outputs.windows }}',
+        'linux_sha256: ${{ steps.ready.outputs.linux }}',
+        'PLATFORM: ${{ matrix.platform }}',
+        'SHA256: ${{ steps.package.outputs.sha256 || steps.macos-bundle.outputs.sha256 }}',
+        'run: echo "$PLATFORM=$SHA256" >> "$GITHUB_OUTPUT"',
+        'id: ready',
+        'id: package',
+        'id: macos-bundle',
+      ],
+    ],
+    [
+      sign,
+      [
+        'release_id: ${{ steps.stage.outputs.release_id }}',
+        'sha256: ${{ steps.stage.outputs.sha256 }}',
+        'id: stage',
+      ],
+    ],
+    [
+      summary,
+      [
+        'TESTED_WINDOWS_SHA256: ${{ needs.build.outputs.windows_sha256 }}',
+        'TESTED_MACOS_SHA256: ${{ needs.macos-smoke.outputs.sha256 }}',
+        'TESTED_LINUX_SHA256: ${{ needs.build.outputs.linux_sha256 }}',
+        'DESKTOP_BETA_PLATFORMS: ${{ needs.release-status.outputs.platforms }}',
+      ],
+    ],
+    [
+      publish,
+      [
+        'TESTED_WINDOWS_SHA256: ${{ needs.build.outputs.windows_sha256 }}',
+        'TESTED_MACOS_SHA256: ${{ needs.macos-smoke.outputs.sha256 }}',
+        'TESTED_LINUX_SHA256: ${{ needs.build.outputs.linux_sha256 }}',
+        'packages: ${{ steps.publication.outputs.packages }}',
+        'PUBLISHED_PACKAGES: ${{ needs.publish.outputs.packages }}',
+      ],
+    ],
+  ])
+    for (const line of expected)
+      assert.equal(lines(job).filter((item) => item === line).length, 1, line);
+  // Each half of the Mac packaging audits the app it handles.
+  const [bundle, signing] = packaging.split("DESKTOP_STAGE === 'sign'");
+  assert.ok(
+    bundle.lastIndexOf('auditBundle(') <
+      bundle.indexOf('await packMacosBundle(')
+  );
+  assert.ok(bundle.lastIndexOf('auditBundle(') > bundle.indexOf("'bundle'"));
+  assert.match(
+    signing,
+    /unpackMacosBundle\([^]*?\);\n {2}await auditBundle\(bundle\);\n {2}await withMacosSigning\(/
+  );
+});
+
+test('only the signing step receives signing credentials, after a fresh evidence check', () => {
+  assert.match(sign, /environment: desktop-beta\n/);
+  assert.match(sign, /permissions:\n {6}actions: read\n {6}contents: write\n/);
+  // No dependency install runs next to the credentials.
+  assert.doesNotMatch(sign, /bun |npm |flutter|setup-flutter|id-token/);
+  const signer = step('Sign and notarize macOS beta', sign);
+  const admission = step('Require protected direct macOS provisioning', sign);
+  assert.doesNotMatch(
+    sign.replace(signer, '').replace(admission, ''),
+    /secrets\./
+  );
+  // The admission step learns only whether each credential exists.
+  assert.doesNotMatch(
+    admission.replace(/secrets\.\w+ != ''/g, ''),
+    /secrets\./
+  );
+  assert.doesNotMatch(workflow.replace(sign, ''), /secrets\.(?!GITHUB_TOKEN)/);
+  assert.match(
+    signer,
+    /DESKTOP_BUNDLE_SHA256: \$\{\{ needs.build.outputs.macos_bundle_sha256 \}\}/
+  );
+  const order = [
+    'recheck-beta-release',
+    'download-artifact@',
+    'Sign and notarize macOS beta',
+    'staged-release.mjs stage',
+  ].map((marker) => sign.indexOf(marker));
+  assert.ok(order.every((at, i) => at >= 0 && (!i || at > order[i - 1])));
+});
+
+test('another platform failure neither blocks nor skips the Mac package', () => {
+  assert.equal(admits(sign), true);
+  assert.equal(
+    admits(sign, ({ needs }) => (needs.build.result = 'failure')),
+    true
+  );
+  for (const change of [
+    ({ needs }) => (needs.build.outputs.macos_bundle_sha256 = ''),
+    ({ needs }) => (needs.qualify.result = 'failure'),
+    ({ needs }) => (needs['release-status'].outputs.superseded = 'true'),
+    ({ needs }) => (needs['release-status'].outputs.enabled = 'false'),
+    ({ github }) => (github.ref = 'refs/heads/other'),
+    ({ github }) => (github.event_name = 'pull_request'),
+    ({ inputs }) => (inputs.dry_run = true),
+  ])
+    assert.equal(admits(sign, change), false);
+});
+
+test('every ending of a run deletes its private draft', () => {
+  assert.match(discard, /needs: \[sign-macos, macos-smoke, publish\]/);
+  assert.match(condition(discard), /^\(always\(\) && /);
+  for (const result of ['success', 'failure', 'cancelled', 'skipped'])
+    assert.equal(
+      admits(discard, ({ needs }) => (needs.publish = { result })),
+      true
+    );
+  // A signing job that stopped while uploading reports no draft.
+  for (const result of ['failure', 'cancelled'])
+    assert.equal(
+      admits(discard, ({ needs }) => {
+        needs['sign-macos'] = { result, outputs: {} };
+      }),
+      true
+    );
+  assert.equal(
+    admits(discard, ({ needs }) => {
+      needs['sign-macos'] = { result: 'skipped', outputs: {} };
+    }),
+    false
+  );
+  assert.match(discard, /staged-release\.mjs discard/);
 });
 
 test('dry run is manual, Windows-only, unsigned, read-only and cannot enter publication', () => {
@@ -133,11 +351,7 @@ test('public releases keep selected-platform matrix, checked receipts and proven
     build,
     /matrix: \$\{\{ fromJSON\(needs.release-status.outputs.matrix\) \}\}/
   );
-  assert.match(
-    workflow,
-    /DESKTOP_BETA_PLATFORMS: \$\{\{ vars.DESKTOP_BETA_PLATFORMS \}\}/
-  );
-  const upload = step('Upload isolated beta package');
+  const upload = step('Upload the unsigned package');
   assert.match(upload, /name: desktop-beta-\$\{\{ matrix.platform \}\}/);
   assert.match(upload, /if-no-files-found: error/);
   assert.match(upload, /retention-days: 7/);
@@ -146,63 +360,70 @@ test('public releases keep selected-platform matrix, checked receipts and proven
   assert.match(publish, /actions\/attest-build-provenance@/);
 });
 
-test('macOS must build successfully before verified publication', () => {
+test('each platform publishes on its own proof and none holds the others back', () => {
   assert.match(
     publish,
-    /needs: \[build, macos-smoke, release-status, qualify\]/
+    /needs: \[build, sign-macos, macos-smoke, approval-summary, release-status, qualify\]/
   );
-  const expression = publish.match(/^ {4}if: (.+)$/m)[1];
-  const events = [
-    { eventName: 'push', labels: [], admitted: false },
-    { eventName: 'workflow_dispatch', labels: [], admitted: true },
-    { eventName: 'pull_request', labels: [], admitted: false },
-    { eventName: 'pull_request', labels: ['unrelated'], admitted: false },
-    { eventName: 'pull_request', labels: ['ready-for-ci'], admitted: false },
-    {
-      eventName: 'pull_request',
-      labels: ['unrelated', 'ready-for-ci'],
-      admitted: false,
+  assert.equal(admits(publish), true);
+  assert.equal(admits(summary), true);
+  assert.doesNotMatch(summary, /environment:|: write|secrets\./);
+  // The approver sees the summary for exactly the runs that can publish.
+  assert.equal(
+    condition(publish).replace(
+      "needs.approval-summary.result == 'success' && ",
+      ''
+    ),
+    condition(summary)
+  );
+  // One failed leg fails the whole matrix job; the others still publish.
+  for (const platform of ['windows', 'linux'])
+    assert.equal(
+      admits(publish, ({ needs }) => {
+        needs.build.result = 'failure';
+        needs.build.outputs = { [`${platform}_sha256`]: 'b' };
+        needs['sign-macos'] = { result: 'skipped', outputs: {} };
+        needs['macos-smoke'] = { result: 'skipped', outputs: {} };
+      }),
+      true
+    );
+  assert.equal(
+    admits(publish, ({ needs }) => (needs.build.outputs = {})),
+    true
+  );
+  for (const change of [
+    ({ needs }) => {
+      needs.build.outputs = { macos_bundle_sha256: 'a' };
+      needs['macos-smoke'] = { result: 'failure', outputs: {} };
     },
-  ];
-  for (const result of ['success', 'failure', 'skipped', 'cancelled']) {
-    for (const dependency of ['build', 'macos-smoke']) {
-      for (const { eventName, labels, admitted } of events) {
-        const allowed = evaluateExpression(expression, {
-          inputs: { dry_run: false },
-          needs: {
-            qualify: { result: 'success' },
-            build: { result: 'success' },
-            'macos-smoke': { result: 'success' },
-            [dependency]: { result },
-            'release-status': {
-              outputs: {
-                enabled: 'true',
-                superseded: 'false',
-                platforms: 'macos',
-              },
-            },
-          },
-          github: {
-            ref: 'refs/heads/main',
-            event_name: eventName,
-            event:
-              eventName === 'pull_request'
-                ? { pull_request: { labels: labels.map((name) => ({ name })) } }
-                : {},
-          },
-        });
-        assert.equal(
-          allowed,
-          admitted && result === 'success',
-          `${eventName}, labels=${labels.join(',')}, ${dependency}=${result}`
-        );
-      }
-    }
-  }
+    ({ needs }) => (needs.qualify.result = 'failure'),
+    ({ needs }) => (needs['approval-summary'].result = 'failure'),
+    ({ needs }) => (needs['release-status'].result = 'failure'),
+    ({ needs }) => (needs['release-status'].outputs.superseded = 'true'),
+    ({ github }) => (github.event_name = 'push'),
+    ({ inputs }) => (inputs.dry_run = true),
+    ...[[], ['unrelated'], ['ready-for-ci']].map((labels) => ({ github }) => {
+      github.event_name = 'pull_request';
+      github.event = {
+        pull_request: { labels: labels.map((name) => ({ name })) },
+      };
+    }),
+  ])
+    assert.equal(admits(publish, change), false);
+  // Each package downloads only when its own tests reported a digest.
+  for (const [label, output] of [
+    ['tested Windows', 'build.outputs.windows_sha256'],
+    ['tested Linux', 'build.outputs.linux_sha256'],
+    ['staged macOS', 'macos-smoke.outputs.sha256'],
+  ])
+    assert.ok(
+      step(`Download the ${label} package`, publish).includes(
+        `if: needs.${output} != ''\n`
+      )
+    );
   const names = [
     'Select successful verified platforms',
     'Verify publication prerequisites',
-    'Require the smoke-tested disk image',
     'Attest beta packages',
     'Verify signed beta provenance',
     'Publish immutable beta release',
@@ -214,9 +435,6 @@ test('macOS must build successfully before verified publication', () => {
     positions.every(
       (position, i) => position >= 0 && (!i || position > positions[i - 1])
     )
-  );
-  assert.ok(
-    publish.includes('artifact-ids: ${{ needs.build.outputs.artifact_id }}')
   );
   assert.doesNotMatch(publish, /pattern: desktop-beta-/);
   assert.doesNotMatch(publish, /continue-on-error:/);
@@ -286,27 +504,43 @@ test('derived DESKTOP_VERSION reaches all three platform builds and publication'
   assert.match(publish, /run: node scripts\/desktop-deployment\/publish\.mjs/);
 });
 
-test('a main dispatch can only narrow the desktop allowlist to macOS', () => {
-  for (const value of [undefined, 'macos', 'linux,macos,windows'])
-    assert.deepEqual(directMacosPlatforms(value), ['macos']);
-  for (const value of [
-    'windows',
-    'linux,windows',
-    'macos,macos',
-    'macos,other',
-  ])
-    assert.throws(() => directMacosPlatforms(value));
-  assert.match(workflow, /platforms\.mjs --macos-only/);
+test('the account that started the run decides its platforms', () => {
+  assert.deepEqual(parsePlatforms('macos,windows'), ['macos', 'windows']);
+  for (const value of ['macos,macos', 'macos,other'])
+    assert.throws(() => parsePlatforms(value));
+  assert.match(
+    workflow,
+    /run: node scripts\/desktop-deployment\/platforms\.mjs\n/
+  );
+  assert.deepEqual(platformsStartedBy('vhpx'), ['windows', 'macos', 'linux']);
+  for (const actor of ['github-actions[bot]', 'VHPX', 'vhpx2', 'someone'])
+    assert.deepEqual(platformsStartedBy(actor), ['macos']);
+  for (const actor of [undefined, ''])
+    assert.throws(() => platformsStartedBy(actor), /unknown/);
+  // Only github.actor keeps the first starter when someone reruns the run. No
+  // input or repository setting takes part.
+  const qualify = workflow
+    .split('\n  qualify:\n')[1]
+    .split('\n  windows-dry-run:\n')[0];
+  assert.match(
+    qualify,
+    /STARTED_BY: \$\{\{ github\.actor \}\}\n {8}run: node scripts\/desktop-deployment\/platforms\.mjs\n/
+  );
+  assert.doesNotMatch(
+    workflow,
+    /\{\{[^}]*triggering_actor|vars\.DESKTOP_BETA_PLATFORMS/
+  );
   assert.doesNotMatch(workflow, /^  push:/m);
   assert.equal(workflow.includes('refs/heads/production'), false);
 });
 
-test('direct profile admission precedes allocation and signing with no vault fallback', () => {
+test('direct profile admission precedes signing with no vault fallback', () => {
   const status = workflow
     .split('\n  release-status:\n')[1]
     .split('\n  build:\n')[0];
   assert.match(status, /environment: desktop-beta/);
-  assert.ok(status.indexOf('PROFILE_READY:') < status.indexOf('allocate.mjs'));
+  assert.doesNotMatch(status, /secrets\./);
+  assert.ok(sign.indexOf('PROFILE_READY:') < sign.indexOf('package-ci.mjs'));
   const profile = 'MACOS_DEVELOPER_ID_PROFILE_B64';
   const secrets = {
     [profile]: 'fixture',
@@ -319,10 +553,8 @@ test('direct profile admission precedes allocation and signing with no vault fal
   };
   const vars = { APPLE_TEAM_ID: 'fixture', MACOS_SIGNING_IDENTITY: 'fixture' };
   const context = { vars, secrets, matrix: { platform: 'macos' } };
-  for (const block of [status, step('Require desktop signing configuration')]) {
-    const expression = block.match(
-      /(?:PROFILE|SIGNING)_READY: \$\{\{ (.+) \}\}/
-    )[1];
+  {
+    const expression = sign.match(/PROFILE_READY: \$\{\{ (.+) \}\}/)[1];
     assert.equal(evaluateExpression(expression, context), true);
     assert.equal(
       evaluateExpression(expression, {
@@ -358,7 +590,7 @@ test('direct profile admission precedes allocation and signing with no vault fal
         false
       );
   }
-  const signer = step('Sign and notarize macOS beta');
+  const signer = step('Sign and notarize macOS beta', sign);
   assert.match(
     signer,
     /MACOS_DEVELOPER_ID_PROFILE_B64: \$\{\{ secrets.MACOS_DEVELOPER_ID_PROFILE_B64 \}\}/
@@ -371,22 +603,19 @@ test('direct profile admission precedes allocation and signing with no vault fal
 });
 
 test('protected jobs recheck exact evidence and only a successful publication updates the ledger', () => {
-  for (const job of [build, publish]) {
-    assert.match(job, /environment: desktop-beta/);
+  for (const [job, checks] of [
+    [build, 1],
+    [sign, 1],
+    [publish, 2],
+  ]) {
     assert.match(job, /ref: \$\{\{ github.sha \}\}/);
     assert.equal(
       job.match(/uses: \.\/.github\/actions\/recheck-beta-release/g)?.length,
-      2
+      checks
     );
   }
-  assert.ok(
-    build.lastIndexOf('recheck-beta-release') <
-      build.indexOf('Sign and notarize macOS beta')
-  );
-  assert.ok(
-    build.lastIndexOf('recheck-beta-release') >
-      build.indexOf('flutter build macos')
-  );
+  for (const job of [sign, publish])
+    assert.match(job, /environment: desktop-beta/);
   const publication = publish
     .split('id: publication\n')[1]
     .split('\n      - ')[0];

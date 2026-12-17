@@ -63,7 +63,8 @@ export async function smokeMacos({ env, platform, getuid, geteuid }, run) {
       Number.isSafeInteger(uid) &&
       uid > 0 &&
       uid === geteuid?.() &&
-      /^[1-9]\d*$/u.test(env.MACOS_ARTIFACT_ID) &&
+      /^[1-9]\d*$/u.test(env.STAGED_RELEASE_ID) &&
+      /^[a-f0-9]{64}$/u.test(env.STAGED_SHA256) &&
       /^[1-9]\d*$/u.test(env.BUILD_ATTEMPT) &&
       /^[1-9]\d*$/u.test(env.GITHUB_RUN_ATTEMPT) &&
       Number(env.BUILD_ATTEMPT) <= Number(env.GITHUB_RUN_ATTEMPT) &&
@@ -90,6 +91,7 @@ export async function smokeMacos({ env, platform, getuid, geteuid }, run) {
     return asset.sha256;
   };
   const sha256 = await receipt();
+  requireCheck(sha256 === env.STAGED_SHA256);
   const original = await treeHash(directory);
   const signature = (file) =>
     run('/usr/bin/codesign', [
@@ -234,7 +236,7 @@ if (
     await appendFile(process.env.GITHUB_OUTPUT, `sha256=${sha256}\n`);
     const e = process.env;
     console.log(
-      `Verified two installed macOS launches for ${e.GITHUB_SHA} run ${e.GITHUB_RUN_ID} build attempt ${e.BUILD_ATTEMPT} smoke attempt ${e.GITHUB_RUN_ATTEMPT} artifact ${e.MACOS_ARTIFACT_ID} version ${e.DESKTOP_VERSION}+${e.DESKTOP_BUILD} SHA-256 ${sha256}`
+      `Verified two installed macOS launches for ${e.GITHUB_SHA} run ${e.GITHUB_RUN_ID} build attempt ${e.BUILD_ATTEMPT} smoke attempt ${e.GITHUB_RUN_ATTEMPT} staged release ${e.STAGED_RELEASE_ID} version ${e.DESKTOP_VERSION}+${e.DESKTOP_BUILD} SHA-256 ${sha256}`
     );
   } catch {
     console.error('Installed macOS smoke failed. Publication blocked.');

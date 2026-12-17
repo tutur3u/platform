@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assertDesktopLease, runCommand } from './command.mjs';
 import { readDraftRelease, verifyDraftRelease } from './draft-release.mjs';
-import { DESKTOP_PLATFORMS } from './platforms.mjs';
+import { DESKTOP_PLATFORMS, parsePlatforms } from './platforms.mjs';
 import { changesSince, renderDesktopReleaseNotes } from './release-notes.mjs';
 import {
   desktopBuildVersion,
@@ -12,6 +12,7 @@ import {
   listDesktopReleases,
 } from './release-version.mjs';
 import { topUpRelease } from './release-topup.mjs';
+import { requireTested, testedDigests } from './select-publication.mjs';
 import { verifyPublication } from './verify-publication.mjs';
 
 if (
@@ -32,9 +33,9 @@ const files = await verifyPublication(
   process.env.GITHUB_RUN_ID,
   process.env.DESKTOP_BETA_PLATFORMS
 );
-const mac = files.find((file) => file.name === DESKTOP_PLATFORMS.macos.name);
-if (mac && mac.sha256 !== process.env.TESTED_SHA256)
-  throw new Error('Mac disk image does not match the installed smoke test');
+requireTested(files, testedDigests(process.env));
+// What the run was asked for, so the notes can name a platform it left out.
+const requested = parsePlatforms(process.env.DESKTOP_REQUESTED_PLATFORMS ?? '');
 if (!process.env.DESKTOP_VERSION)
   throw new Error('Desktop release version must come from the build job');
 const pubspec = await readFile('apps/mobile/pubspec.yaml', 'utf8');
@@ -61,10 +62,9 @@ const sized = await Promise.all(
 const notes = join(process.env.RUNNER_TEMP, 'desktop-release-notes.md');
 const changes = changesSince(previous?.source, process.env.GITHUB_SHA);
 // Renders the notes for exactly the packages listed, so a release never shows
-// a package without its checksum and verification warnings.
-// `published` carries digest and size for packages already on the release, so
-// the notes always describe the bytes users actually download.
-const writeNotes = (names, published = {}) => {
+// a package without its checksum and verification warnings. Each one carries
+// the result of the run that tested its published bytes.
+const writeNotes = (packages) => {
   writeFileSync(
     notes,
     renderDesktopReleaseNotes({
@@ -72,20 +72,13 @@ const writeNotes = (names, published = {}) => {
       build: process.env.DESKTOP_BUILD,
       source: process.env.GITHUB_SHA,
       run: process.env.GITHUB_RUN_ID,
-      files: sized
-        .filter((file) => names.includes(file.name))
-        .map((file) => {
-          const kept = published[file.name];
-          if (!kept) return file;
-          // This run verified other bytes. The kept package's signature was
-          // checked only by the run that published it, so make no claim.
-          return kept.sha256 === file.sha256
-            ? { ...file, ...kept }
-            : { ...file, ...kept, verification: 'published-unverified' };
-        }),
+      files: packages,
+      requested,
       changes,
-      // Equal to TESTED_SHA256: checked above before anything is published.
-      macosInstalledSha256: mac?.sha256,
+      // Checked above, or recorded by the run that launched and published it.
+      macosInstalledSha256: packages.find(
+        ({ name }) => name === DESKTOP_PLATFORMS.macos.name
+      )?.sha256,
       previous: previous && {
         ...previous,
         // Legacy tags carry a GitHub run ID, far above any ledger build.
@@ -95,7 +88,7 @@ const writeNotes = (names, published = {}) => {
   );
   return notes;
 };
-writeNotes(sized.map((file) => file.name));
+writeNotes(sized);
 // Desktop runs are serialized, but a failed-job rerun of an older commit can
 // arrive after a newer desktop build shipped. Refuse before creating anything
 // and again right before anything becomes public.
@@ -138,20 +131,31 @@ const assertLedgerCurrent = () => {
     { stdio: 'inherit' }
   );
 };
+// The page check compares these digests with what visitors are offered.
+async function reportPackages(packages) {
+  if (!process.env.GITHUB_OUTPUT) return;
+  const list = Object.entries(DESKTOP_PLATFORMS).flatMap(
+    ([platform, { name }]) =>
+      packages
+        .filter((item) => item.name === name)
+        .map(({ sha256 }) => `${platform}:${sha256}`)
+  );
+  await appendFile(process.env.GITHUB_OUTPUT, `packages=${list.join(',')}\n`);
+}
 if (existing) {
   assertNoNewerDesktopBuild();
   assertLedgerCurrent();
-  const added = topUpRelease({
+  const { added, packages } = topUpRelease({
     tag,
     source: process.env.GITHUB_SHA,
-    files,
+    files: sized,
     directory,
     writeNotes,
   });
   console.log(
     `Desktop release ${tag}: added ${added.length ? added.join(', ') : 'no missing assets'}.`
   );
-  process.exitCode = 0;
+  await reportPackages(packages);
 } else {
   // Publish as a draft first. No partially uploaded release appears on /download.
   // No --clobber: immutable release tags cannot silently replace an installed build.
@@ -200,4 +204,5 @@ if (existing) {
     '--prerelease',
     '--latest=false',
   ]);
+  await reportPackages(files);
 }

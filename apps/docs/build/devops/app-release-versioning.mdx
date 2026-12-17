@@ -170,13 +170,12 @@ run that finishes late can never move testers back:
   outranked.
 - **Desktop**: a rerun reuses the commit's tag. When the first attempt
   published a verified subset, the rerun adds only the missing platform assets
-  and never replaces a published one; a digest mismatch fails the run. The rerun
-  must carry verified packages for every platform already on the release, since
-  the refreshed notes list them all. A rebuilt package can differ byte for byte
-  (a signed installer is re-timestamped). The published asset then stays as it
-  is, and the notes describe it with its published digest and size. Its
-  signature was checked only by the run that published it, so the notes make
-  no signing claim for it and ask users to verify it. Notes describing a new package go out
+  and never replaces a published one. A rebuilt package can differ byte for byte
+  (a signed package is re-timestamped). The published asset then stays as it is,
+  and the refreshed notes keep the record of the run that tested it. Without a
+  record that matches the published bytes, the rerun must build every published
+  platform, a different Mac package fails the run, and the notes make no signing
+  claim for the others and ask users to verify them. Notes describing a new package go out
   before the package does. After a failed upload, the notes are rewritten to
   list exactly the packages GitHub accepted. Publication also refuses when a
   newer desktop ledger build has already shipped. A draft or another commit holding the tag

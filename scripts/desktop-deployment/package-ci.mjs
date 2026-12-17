@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
+  appendFile,
   copyFile,
   mkdir,
   readFile,
@@ -9,6 +10,7 @@ import {
 } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { auditBundle } from './audit-bundle.mjs';
+import { packMacosBundle, unpackMacosBundle } from './macos-bundle.mjs';
 import { packageWindows } from './package-windows.mjs';
 import { desktopBuildVersion } from './release-version.mjs';
 import { withMacosSigning } from './sign-macos.mjs';
@@ -77,7 +79,9 @@ if (platform === 'linux') {
     env: process.env,
   });
   await receipt('Tuturuuu-windows-x64-setup.exe', verification);
-} else if (platform === 'macos') {
+} else if (platform === 'macos' && process.env.DESKTOP_STAGE === 'bundle') {
+  // Compilation runs third-party build code, so this half never sees signing
+  // credentials. The signing job accepts only the archive with this digest.
   const bundle = resolve(
     'apps/mobile/build/macos/Build/Products/Release-production/Tuturuuu.app'
   );
@@ -99,6 +103,18 @@ if (platform === 'linux') {
   );
   if (!architectures.includes('arm64') || !architectures.includes('x86_64'))
     throw new Error('macOS beta must be universal');
+  const sha256 = await packMacosBundle(
+    bundle,
+    join(runnerTemp, 'desktop-unsigned')
+  );
+  await appendFile(process.env.GITHUB_OUTPUT, `sha256=${sha256}\n`);
+} else if (platform === 'macos' && process.env.DESKTOP_STAGE === 'sign') {
+  const bundle = await unpackMacosBundle(
+    join(runnerTemp, 'desktop-unsigned'),
+    join(runnerTemp, 'desktop-bundle'),
+    process.env.DESKTOP_BUNDLE_SHA256
+  );
+  await auditBundle(bundle);
   await withMacosSigning(async ({ signApp, notarize }) => {
     await signApp(bundle);
     const stage = join(runnerTemp, 'desktop-dmg');
@@ -128,5 +144,5 @@ if (platform === 'linux') {
     );
   });
 } else {
-  throw new Error('Unsupported desktop platform');
+  throw new Error('Unsupported desktop platform or stage');
 }

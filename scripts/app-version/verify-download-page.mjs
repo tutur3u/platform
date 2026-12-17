@@ -1,8 +1,9 @@
 #!/usr/bin/env node
-// Fails when the public download page does not offer the disk image this run
-// tested and published, or the newest package of another platform, so a proven
+// Fails when the public download page does not offer every package on the
+// release this run published, or the newest package of another platform, so a proven
 // installer can never stay hidden behind a green run.
-//   node verify-download-page.mjs   (env: APP_VERSION, APP_BUILD, MACOS_SHA256)
+//   node verify-download-page.mjs   (env: APP_VERSION, APP_BUILD,
+//   PUBLISHED_PACKAGES=<platform>:<sha256>[,…])
 import { setTimeout as sleep } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import {
@@ -12,7 +13,11 @@ import {
 } from './desktop-manifest.mjs';
 
 const DOWNLOADS = 'https://github.com/tutur3u/platform/releases/download';
-const MACOS_PACKAGE = 'Tuturuuu-macos-universal.dmg';
+const PACKAGES = {
+  windows: 'Tuturuuu-windows-x64-setup.exe',
+  macos: 'Tuturuuu-macos-universal.dmg',
+  linux: 'Tuturuuu-linux-x64.deb',
+};
 const STATUS_URL = `${DOWNLOADS}/app-release-status/desktop.json`;
 const PAGES = [
   'https://tuturuuu.com/download',
@@ -33,12 +38,13 @@ async function get(url, fetchImpl) {
 }
 
 /**
- * The download links the page must offer: the disk image this run tested and
+ * The download links the page must offer: the packages on the release this run
  * published, plus the newest package the status lists for every other
- * platform. The disk image comes from the run's own evidence, so a status that
- * lost it fails. Returns null when a valid newer status owns the page.
+ * platform. `packages` maps each published platform to its SHA-256 from the
+ * run's own evidence, so a status that lost one fails. Returns null when a
+ * valid newer status owns the page.
  */
-export function expectedLinks(status, { version, build, sha256 }) {
+export function expectedLinks(status, { version, build, packages }) {
   const current = status?.desktopRelease;
   const earlier = status?.desktopReleases ?? [];
   if (
@@ -66,20 +72,26 @@ export function expectedLinks(status, { version, build, sha256 }) {
       `Desktop status reports build ${status.build}, not ${build}`
     );
   const tag = current.tag_name;
-  const image = `${DOWNLOADS}/${tag}/${MACOS_PACKAGE}`;
-  const digest = `sha256:${sha256}`;
-  const listed = current.assets.filter(({ name }) => name === MACOS_PACKAGE);
-  if (
-    listed.length !== 1 ||
-    listed[0].digest !== digest ||
-    listed[0].browser_download_url !== image
-  )
-    throw new Error('Desktop status does not list the published disk image');
-  if (!provenMacosMarker(current.body, tag, digest))
-    throw new Error(
-      'Desktop status carries no installed-launch proof for the macOS package'
-    );
-  const links = new Map([[MACOS_PACKAGE, image]]);
+  const links = new Map();
+  for (const [platform, sha256] of Object.entries(packages)) {
+    const name = PACKAGES[platform];
+    const url = `${DOWNLOADS}/${tag}/${name}`;
+    const digest = `sha256:${sha256}`;
+    const listed = current.assets.filter((asset) => asset.name === name);
+    if (
+      listed.length !== 1 ||
+      listed[0].digest !== digest ||
+      listed[0].browser_download_url !== url
+    )
+      throw new Error(
+        `Desktop status does not list the published ${platform} package`
+      );
+    if (platform === 'macos' && !provenMacosMarker(current.body, tag, digest))
+      throw new Error(
+        'Desktop status carries no installed-launch proof for the macOS package'
+      );
+    links.set(name, url);
+  }
   const newestFirst = [current, ...earlier].sort(
     (a, b) => ledgerBuildOf(b.tag_name) - ledgerBuildOf(a.tag_name)
   );
@@ -162,10 +174,23 @@ export function linkTargets(html) {
   return targets;
 }
 
+/** The digest of each package on the release, as the publish job read it. */
+export function publishedPackages(value) {
+  const packages = {};
+  for (const item of (value ?? '').split(',')) {
+    const [, platform, sha256] =
+      /^(windows|macos|linux):([a-f0-9]{64})$/u.exec(item) ?? [];
+    if (!platform || Object.hasOwn(packages, platform))
+      throw new Error('PUBLISHED_PACKAGES must list the published digests');
+    packages[platform] = sha256;
+  }
+  return packages;
+}
+
 export async function verifyDownloadPage({
   version,
   build,
-  sha256,
+  packages,
   fetchImpl = fetch,
   wait = sleep,
   attempts = ATTEMPTS,
@@ -175,7 +200,7 @@ export async function verifyDownloadPage({
     if (attempt > 1) await wait(INTERVAL_MS);
     try {
       const status = await (await get(STATUS_URL, fetchImpl)).json();
-      const links = expectedLinks(status, { version, build, sha256 });
+      const links = expectedLinks(status, { version, build, packages });
       if (!links) return 'superseded';
       const missing = [];
       for (const page of PAGES) {
@@ -201,14 +226,10 @@ if (
   try {
     const version = process.env.APP_VERSION;
     const build = Number(process.env.APP_BUILD);
-    const sha256 = process.env.MACOS_SHA256 ?? '';
-    if (
-      !/^\d+\.\d+\.\d+$/u.test(version ?? '') ||
-      !(build > 0) ||
-      !/^[a-f0-9]{64}$/u.test(sha256)
-    )
-      throw new Error('APP_VERSION, APP_BUILD and MACOS_SHA256 are required');
-    const result = await verifyDownloadPage({ version, build, sha256 });
+    const packages = publishedPackages(process.env.PUBLISHED_PACKAGES);
+    if (!/^\d+\.\d+\.\d+$/u.test(version ?? '') || !(build > 0))
+      throw new Error('APP_VERSION and APP_BUILD are required');
+    const result = await verifyDownloadPage({ version, build, packages });
     console.log(
       result === 'offered'
         ? `The download page offers desktop build ${build}.`

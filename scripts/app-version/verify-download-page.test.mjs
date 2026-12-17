@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { linkTargets, verifyDownloadPage } from './verify-download-page.mjs';
+import {
+  linkTargets,
+  publishedPackages,
+  verifyDownloadPage,
+} from './verify-download-page.mjs';
 
 const published = JSON.parse(
   readFileSync(
@@ -46,7 +50,15 @@ const link = (url) => `<a class="x" href="${url}" download="">Download</a>`;
 const offering = link(dmg) + link(windowsAsset.browser_download_url);
 const paused = `<p>Paused</p>${link(windowsAsset.browser_download_url)}`;
 
-function run(t, { document = status, en = offering, vi = offering } = {}) {
+function run(
+  t,
+  {
+    document = status,
+    en = offering,
+    vi = offering,
+    packages = { macos: digest.slice(7) },
+  } = {}
+) {
   t.mock.method(console, 'log', () => {});
   let checks = 0;
   const pick = (value) => (Array.isArray(value) ? value[checks - 1] : value);
@@ -59,7 +71,7 @@ function run(t, { document = status, en = offering, vi = offering } = {}) {
   };
   return verifyDownloadPage({
     ...release,
-    sha256: digest.slice(7),
+    packages,
     fetchImpl,
     wait: async () => {},
     attempts: 2,
@@ -129,7 +141,7 @@ test('fails when the status lost the disk image or its proof', async (t) => {
   ])
     await assert.rejects(
       run(t, { document: withRelease({ assets }) }),
-      /does not list the published disk image/
+      /does not list the published macos package/
     );
 });
 
@@ -167,4 +179,55 @@ test('fails when the status never moved or cannot be read', async (t) => {
     await assert.rejects(run(t, { document }), /unreadable/);
   // A valid newer status owns the page; its own run checks it.
   assert.equal(await run(t, { document: at(1000043), en: '' }), 'superseded');
+});
+
+test('every package of one release must be listed with its tested digest', async (t) => {
+  const tag = published.tag_name;
+  const [asset] = manifest(tag, WINDOWS).assets;
+  const document = {
+    ...status,
+    desktopRelease: { ...published, assets: [...published.assets, asset] },
+  };
+  const packages = { macos: digest.slice(7), windows: 'b'.repeat(64) };
+  const en = link(dmg) + link(asset.browser_download_url);
+  assert.equal(await run(t, { document, packages, en, vi: en }), 'offered');
+  await assert.rejects(
+    run(t, { document, packages, en: link(dmg), vi: en }),
+    /windows-x64-setup\.exe/
+  );
+  await assert.rejects(
+    run(t, { document, packages: { ...packages, windows: 'c'.repeat(64) } }),
+    /does not list the published windows package/
+  );
+  // Without a Mac package the release carries no launch proof.
+  assert.equal(
+    await run(t, {
+      document: {
+        ...status,
+        desktopRelease: { ...published, body: '', assets: [asset] },
+      },
+      packages: { windows: 'b'.repeat(64) },
+      en,
+      vi: en,
+    }),
+    'offered'
+  );
+});
+
+test('published packages need one digest per platform', () => {
+  const sha256 = 'a'.repeat(64);
+  assert.deepEqual(publishedPackages(`macos:${sha256},linux:${sha256}`), {
+    macos: sha256,
+    linux: sha256,
+  });
+  for (const value of [
+    undefined,
+    '',
+    'macos',
+    'macos:',
+    `macos:${sha256},`,
+    `other:${sha256}`,
+    `macos:${sha256},macos:${sha256}`,
+  ])
+    assert.throws(() => publishedPackages(value));
 });

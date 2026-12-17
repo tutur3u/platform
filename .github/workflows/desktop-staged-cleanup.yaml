@@ -1,0 +1,37 @@
+name: Desktop Staged Package Cleanup
+
+# A desktop release deletes its own private draft when it ends. This removes a
+# draft whose run ended without doing so, and any draft after seven days, because
+# an approval can wait for 30 days.
+on:
+  schedule:
+    - cron: "41 19 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-staged-cleanup
+  cancel-in-progress: false
+
+jobs:
+  expire:
+    name: Delete unneeded staged packages
+    if: github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: Delete private drafts of ended runs or older than seven days
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/desktop-deployment/staged-release.mjs expire

@@ -1,7 +1,7 @@
 ---
 title: "Desktop Beta Distribution"
 description: "Build, verify, and publish Windows, macOS, and Linux beta packages without exposing signing credentials."
-updatedAt: "2026-10-29"
+updatedAt: "2026-12-18"
 audience: developers
 ---
 
@@ -36,31 +36,42 @@ platform rules and available and missing card states are covered by
 
 ## Release workflow
 
-Direct macOS distribution requires a reviewed dispatch of
+Direct distribution requires a reviewed dispatch of
 `.github/workflows/desktop-beta.yaml` on `main`. Pushes cannot publish.
 Keep `DESKTOP_BETA_ENABLED` off until the release owner confirms all inputs
 and an active deployment coordinator with the desktop main-dispatch rule.
-The repository allowlist `DESKTOP_BETA_PLATFORMS` must include `macos`.
-Even if it lists other platforms, this release builds only the Mac package.
-The default `dry_run=true` still runs unsigned Windows verification only.
+The account that started the run decides what it builds. A run started by the
+release owner builds macOS, Windows and Linux. Any other starter, such as an
+automatic start, builds only macOS. A rerun keeps the first starter, and no input
+or repository setting changes the choice. All packages come from the same commit,
+version and build number. Each platform publishes on its own proof. One that fails its
+build or its installed test keeps its last release and does not hold back the
+others. The release notes name it. If the staged Mac package cannot be read at
+publication, nothing publishes; rerun all jobs.
+The default `dry_run=true` runs unsigned Windows verification only.
 
 1. Confirm the `desktop-beta` environment requires reviewers and admits only
    `main`. Set `DESKTOP_SIGNING_SOURCE` to `environment` or leave it unset.
    The desktop vault contract does not supply a Developer ID profile.
-2. Hold the reviewed main tip through publication. Verify the latest successful
+2. Dispatch at the reviewed main tip. Verify the latest successful
    attempts of all eight required workflows at that exact SHA on main, including
-   path-filtered checks. The release gate records the attempt IDs. A changed
-   tip, a new attempt or missing evidence blocks publication.
+   path-filtered checks. The release gate records the attempt IDs. Main may move
+   forward after the dispatch. A rewritten main, a new attempt of a required
+   workflow at that SHA or missing evidence blocks publication.
 3. With `DESKTOP_BETA_ENABLED=true`, supply the full lowercase main SHA as
    `expected_sha` and set `dry_run=false`. Review the evidence before approving
-   allocation and the protected build. Confirm the shared ledger's version
+   allocation and Mac signing. Compilation needs no approval and holds no
+   credential. Confirm the shared ledger's version
    and build are current. A superseded run stops without dispatching another.
-4. Before approving publication, verify the exact signed artifact from the run.
-   On a Mac, install it in Applications, launch it, complete the OAuth return,
+4. Before approving publication, read the summary on the run page. It lists the
+   commit, the tested SHA-256 of each file, whether it is signed, and any platform
+   left out. Windows packages are not signed. Then verify the exact signed package from the run's
+   private draft release, `desktop-staged-<run>-<attempt>`. Only people with write
+   access to the repository can see it. On a Mac, install it in Applications, launch it, complete the OAuth return,
    quit and reopen to verify session persistence, and check an upgrade over
    the previous beta. Record the SHA, run, build and DMG digest.
 5. Confirm the coordinator granted publication, the immutable prerelease contains
-   the verified DMG, and the desktop channel record and download link agree.
+   every package the run tested, and the desktop channel record and download link agree.
    Reconcile a failed or interrupted attempt before dispatching again.
 
 Build inputs contain only allowlisted public URLs, publishable Supabase keys,
@@ -71,20 +82,61 @@ rejects unknown fields and elevated JWTs without logging their values.
 The macOS beta build also requires a public `TURNSTILE_SITE_KEY` and an HTTPS
 `TURNSTILE_BASE_URL` in `DESKTOP_PUBLIC_CONFIG` for production password sign-in.
 
-Signing credentials are available only to their OS-specific packaging step,
-after Flutter compilation. They are never passed into Turbo, Flutter, a source
-archive, or an artifact path.
+### Where signing happens
 
-Windows builds select unsigned packaging only when both direct-signing secrets
-are absent. Configuring just one secret fails the job. Configured signing failures
-never retry as unsigned. An explicit vault source requires its Windows token;
-missing or rejected vault credentials cannot fall back to unsigned packaging.
+Compilation runs third-party build code, so the build jobs have no protected
+environment, no secret and a read-only token. The Mac build job uploads the
+unsigned app as one archive and reports its SHA-256. The separate `sign-macos`
+job checks the release evidence again, accepts only that archive, and passes the
+signing credentials to one step. It installs no dependency.
+
+The repository is public, and any signed-in GitHub user can download the
+artifacts of a public repository. A signed package therefore never becomes an
+Actions artifact before approval:
+
+- `unsigned-package.mjs` refuses to upload a package that carries a publisher
+  signature.
+- The signed disk image travels in a private draft release. `staged-release.mjs`
+  creates the draft empty, confirms that it is private, then uploads. The later
+  jobs read it by release ID and compare its SHA-256.
+- `discard-staged` deletes every draft of the run when it ends, whether it
+  published, failed, was rejected or was cancelled, even while signing. If that
+  job itself cannot run, the daily `desktop-staged-cleanup.yaml` deletes the
+  draft of an ended run. It also deletes every draft seven days after it was
+  staged, so a run that is approved later cannot publish the Mac package.
+
+### Rerunning a partial release
+
+Use **Re-run all jobs**, whatever failed. The staged Mac package is deleted when a
+run ends, so **Re-run failed jobs** cannot repeat a failed Mac test or a failed
+publication. The Mac package is signed again and needs its approvals again.
+
+A rerun never replaces a published package, even when it built or signed that
+platform again. It adds only what is missing. The release notes carry one
+machine-readable record of each package: its SHA-256 and the check it passed.
+The rerun keeps that record, with its warnings and the Mac launch marker, as
+long as it matches the published bytes. Without a matching record, the rerun
+must rebuild every published platform, and a different Mac package stops it.
+
+Reading or creating a draft release needs `contents: write`. GitHub has no
+narrower permission, so the signing and Mac test jobs hold a token that could
+technically publish a release. Both run only repository scripts. The Mac test gives
+the token to its download step, not to the app it starts, but the token stays valid
+in the same runner until the job ends. GitHub's Mac runners
+allow administrator commands without a password, so hostile code in the app could
+look for it. The signing job also gives the token to its evidence check, which runs
+before the unsigned app is downloaded.
+
+Windows packages from this workflow are unsigned. `windows-signing.mjs` and
+`package-vault-ci.mjs` keep the signing contract for a later signing job, which
+must stage its signed installer the same way.
+
 A fresh GitHub-hosted Mac verifies the signed and notarized disk image, installs
 it in the runner user’s `~/Applications` folder and requires a visible window on
-two regular-user launches. A failed or skipped check blocks publication. Both
-jobs download the same artifact ID. A different disk image digest blocks the
-release, including on a rerun that would keep an existing asset. Verify sign-in
-and upgrades separately.
+two regular-user launches. Windows and Linux install and start their packages in
+their build jobs. Each test reports the SHA-256 of the file it tested. The
+publisher refuses a package without a reported digest, or with a different one.
+Verify sign-in and upgrades separately.
 
 The installed Linux smoke test starts a disposable D-Bus session and an
 unlocked GNOME keyring. It checks that Secret Service can store, read and clear
@@ -115,17 +167,19 @@ Options checked on 2026-10-22:
   MFA, and assigned author/reviewer/approver roles. Approval and signing credentials
   are not available, so this is not an immediately usable signing option.
 
-To enable the retained direct Authenticode path later, add both
+The release workflow builds Windows without credentials. Signing it needs a
+separate signing job like `sign-macos`, which stages the signed installer in a
+private draft. For a direct Authenticode certificate, that job needs both
 `WINDOWS_SIGNING_CERTIFICATE_PFX_B64` and `WINDOWS_SIGNING_CERTIFICATE_PASSWORD`
-to the protected `desktop-beta` environment and leave `DESKTOP_SIGNING_SOURCE`
-unset or set to `environment`. Both the app binaries and completed installer
-are signed, timestamped, and verified. The PFX path requires a trusted certificate
-with a private key usable by the existing Windows signer. Hardware-backed or
+from the protected `desktop-beta` environment. `package-windows.mjs`
+signs, timestamps and verifies both the app binaries and the completed installer. The PFX
+path requires a trusted certificate with a private key usable by the existing Windows signer. Hardware-backed or
 cloud-only CA keys need a compatible signing integration; buying an OV/EV
 certificate alone does not make it usable as a PFX.
 
-For the existing Infrastructure vault path, set `DESKTOP_SIGNING_SOURCE=vault`
-and provide `DESKTOP_WINDOWS_VAULT_CI_TOKEN` after approving the matching Windows
+For the existing Infrastructure vault path, that job runs `package-vault-ci.mjs`
+with `DESKTOP_SIGNING_SOURCE=vault` and needs `DESKTOP_WINDOWS_VAULT_CI_TOKEN`
+after approving the matching Windows
 signing material in the vault. SignPath or Azure integration requires a separate
 reviewed change after provisioning; their credentials are not PFX replacements.
 
@@ -194,15 +248,15 @@ The profile must authorize the production application identifier and its
 Keychain group. The signer embeds the profile and checks the signed group
 before notarization. Keep App Store profiles and development identities separate.
 
-The direct Mac job uses only the previously approved protected environment.
-It checks all signing inputs before version allocation and again before building.
+The signing job uses only the approved protected environment. It checks that
+all signing inputs exist before it opens the unsigned app.
 A vault selection stops the job. Keep the separate Windows vault path isolated.
 Never substitute mobile signing materials or switch sources after a denial.
 
 ## Packages and trust
 
 - Windows: per-user Inno Setup x64 installer, unsigned by default when no signing
-  credentials are configured. Configured signing produces timestamped Authenticode signatures.
+  credentials are configured. The release workflow passes none.
   The installer registers and removes the browser-login callback protocol.
 - macOS: universal Apple silicon/Intel DMG. The app and image are Developer ID
   signed, notarized, stapled, and assessed. Temporary keychain/P12/API-key files
@@ -298,13 +352,14 @@ GITHUB_TOKEN="$(gh auth token)" GITHUB_SHA=<release source SHA> \
 In a desktop run, the `Verify the download page offers this build` job then
 reads the English and Vietnamese pages up to 25 times, 30 seconds apart, within
 the job's 25-minute limit. It fails the run when either page does not link the
-disk image that run tested and published, or the newest package the status lists
-for another platform. Only usable links count. The disk image's SHA-256 comes from the installed-launch
-test, so a status that lost the package or its marker fails too. A platform that
+packages on the release that run published, or the newest package the status lists
+for another platform. Only usable links count. Each SHA-256 comes from the publisher's own readback of the
+release, so a status that lost a package or the Mac launch marker fails too. A platform that
 the status does not list is not checked. When a valid newer status has replaced
 this build, that build's own run checks the page. The job never changes the
 release or its status. After a manual correction, run
-`verify-download-page.mjs` with `APP_VERSION`, `APP_BUILD` and `MACOS_SHA256`.
+`verify-download-page.mjs` with `APP_VERSION`, `APP_BUILD` and
+`PUBLISHED_PACKAGES`, for example `macos:<sha256>,windows:<sha256>`.
 
 ### Reading macOS availability from another app
 
@@ -530,10 +585,11 @@ The unsigned beta exception above applies until a supported signer is provisione
 
 ## Failed platform builds
 
-A failed or cancelled macOS build blocks publication. The package must
-match the approved platform, source, run and SHA-256 receipt. Missing or
-invalid packages, stale ledger entries and failed provenance checks block
-publication.
+A platform whose build, signing or installed test failed is left out, and the
+others publish. With no tested package, nothing publishes. Each package must
+match the approved platform, source, run and SHA-256 receipt. Invalid or extra
+packages, stale ledger entries and failed provenance checks block the whole
+publication, and so does cancelling the run.
 
 macOS signing failures report only a fixed stage name, such as certificate import,
 artifact signing, notarization, or Gatekeeper assessment. Private command arguments,
@@ -773,7 +829,9 @@ remain the storage and signature boundaries.
 
 ### Infrastructure vault runner opt-in
 
-Desktop beta signing uses the existing environment secrets by default. An operator
+The desktop beta workflow signs the Mac package with the environment secrets and
+does not call the vault. A vault selection stops the Mac signing job. The rest of
+this section describes the runner contract for a later signing job. An operator
 can explicitly select `DESKTOP_SIGNING_SOURCE=vault` as a repository variable and
 configure separate `DESKTOP_WINDOWS_VAULT_CI_TOKEN` and
 `DESKTOP_MACOS_VAULT_CI_TOKEN` environment secrets. This selects the protected

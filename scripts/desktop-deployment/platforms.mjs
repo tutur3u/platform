@@ -7,6 +7,12 @@ export const DESKTOP_PLATFORMS = {
   linux: { runner: 'ubuntu-24.04', name: 'Tuturuuu-linux-x64.deb' },
 };
 
+export const PLATFORM_NAMES = {
+  windows: 'Windows',
+  macos: 'macOS',
+  linux: 'Linux',
+};
+
 export function parsePlatforms(value = 'windows,macos,linux') {
   const platforms = value.split(',');
   if (
@@ -21,22 +27,19 @@ export function parsePlatforms(value = 'windows,macos,linux') {
   return platforms;
 }
 
-// The main dispatch is approved only for direct macOS distribution. Keep
-// the configured allowlist authoritative even when it excludes the Mac.
-export function directMacosPlatforms(value) {
-  if (!parsePlatforms(value).includes('macos'))
-    throw new Error('macOS is excluded by DESKTOP_BETA_PLATFORMS');
-  return ['macos'];
+// A person's release covers every platform. Anything else, such as an automatic
+// start, releases only the signed macOS app.
+const RELEASE_OWNER = 'vhpx';
+export function platformsStartedBy(actor) {
+  if (!actor) throw new Error('The account that started the run is unknown');
+  return actor === RELEASE_OWNER ? Object.keys(DESKTOP_PLATFORMS) : ['macos'];
 }
 
 if (
   process.argv[1] &&
   import.meta.url === pathToFileURL(process.argv[1]).href
 ) {
-  const selected = process.env.DESKTOP_BETA_PLATFORMS || undefined;
-  const platforms = process.argv.includes('--macos-only')
-    ? directMacosPlatforms(selected)
-    : parsePlatforms(selected);
+  const platforms = platformsStartedBy(process.env.STARTED_BY);
   const matrix = {
     include: platforms.map((platform) => ({
       platform,

@@ -46,6 +46,7 @@ async function runPublication(
     tested = sha256,
     evidence = 'c'.repeat(64),
     moved = false,
+    requested,
     ref = 'refs/heads/main',
     event = 'workflow_dispatch',
   } = {}
@@ -171,7 +172,7 @@ console.error('gh: Not Found (HTTP 404)'); process.exit(1);
           DESKTOP_COMMAND_STUB_ROOT: temp,
           RUNNER_TEMP: temp,
           EXPECTED_SHA: expected,
-          TESTED_SHA256: tested,
+          [`TESTED_${platform.toUpperCase()}_SHA256`]: tested,
           BETA_EVIDENCE: evidence,
           GITHUB_EVENT_NAME: event,
           GITHUB_REF: ref,
@@ -184,6 +185,7 @@ console.error('gh: Not Found (HTTP 404)'); process.exit(1);
           DC_PROJECT: 'wrong',
           DC_ENVIRONMENT: 'staging',
           DESKTOP_BETA_PLATFORMS: platform,
+          DESKTOP_REQUESTED_PLATFORMS: requested ?? platform,
           DESKTOP_VERSION: desktopVersion,
           DESKTOP_BUILD: desktopBuild,
           TEST_FIXTURE: join(temp, 'fixture.json'),
@@ -392,7 +394,7 @@ test('missing or mismatched Mac launch proof stops before any release operation'
   for (const tested of ['', '0'.repeat(64)]) {
     const { result, calls, output, state } = await publishMac({ tested });
     assert.notEqual(result.status, 0);
-    assert.match(result.stderr, /installed smoke test/);
+    assert.match(result.stderr, /differs from the tested one/);
     assert.deepEqual(calls, []);
     assert.equal(output, '');
     assert.equal(state, 'absent');
@@ -409,7 +411,8 @@ test('Mac-only draft publishes only the verified universal disk image', async ()
   assert.ok(calls.at(-3).includes('--recheck'));
   assert.deepEqual(calls.at(-2), lease);
   assert.equal(state, 'public');
-  assert.equal(output, '');
+  // The page check expects exactly the bytes this run made public.
+  assert.equal(output, `packages=macos:${sha256}\n`);
   assert.match(notes, /\| macOS \| \[Tuturuuu-macos-universal\.dmg\]/);
   assert.match(notes, /Developer ID signed, notarized, and stapled/);
   assert.match(notes, new RegExp(sha256));
@@ -430,6 +433,41 @@ test('Mac-only draft publishes only the verified universal disk image', async ()
   );
   assert.notEqual(other.result.status, 0);
   assert.ok(!other.calls.some((args) => args.includes('--draft=false')));
+});
+
+test('a rerun reports the published bytes, not the ones it rebuilt', async () => {
+  const digest = '7'.repeat(64);
+  const record = JSON.stringify({
+    tag,
+    packages: [{ name, sha256: digest, verification: 'deb-package-verified' }],
+  });
+  const { result, calls, notes, output } = await runPublication(
+    {
+      draft: false,
+      body: `<!-- tuturuuu-desktop-packages ${record} -->`,
+      assets: [
+        { name, state: 'uploaded', digest: `sha256:${digest}`, size: 10 },
+      ],
+    },
+    undefined,
+    'linux',
+    'deb-package-verified',
+    { releases: [`${tag}\t${source}\tfalse`, ...history] }
+  );
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(output, `packages=linux:${digest}\n`);
+  assert.ok(notes.includes(digest) && !notes.includes(sha256));
+  assert.doesNotMatch(notes, /not re-verified/);
+  assert.ok(!calls.some((args) => ['create', 'upload'].includes(args[1])));
+});
+
+test('the notes name a platform whose test failed', async () => {
+  const { result, notes } = await publishMac({ requested: 'windows,macos' });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(notes, /- Not included in this release: Windows\. /);
+  const unknown = await publishMac({ requested: '' });
+  assert.notEqual(unknown.result.status, 0);
+  assert.equal(unknown.state, 'absent');
 });
 
 test('a refused lease before Mac upload leaves no release to clean up', async () => {

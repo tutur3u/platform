@@ -329,37 +329,9 @@ test('invalid bundle never creates private directory or launches signing', async
   );
   assert.equal(touched, false);
 });
-test('only the Windows step can reference Infrastructure vault signing', () => {
+test('the public beta workflow never reaches Infrastructure vault signing', () => {
   const workflow = readFileSync('.github/workflows/desktop-beta.yaml', 'utf8');
-  const windows = workflow.indexOf(
-    'Sign Windows beta with Infrastructure vault'
-  );
-  const end = workflow.indexOf('Package Windows beta', windows);
-  assert(windows > workflow.indexOf('Build Windows beta'));
-  assert(end > windows);
-  const step = workflow.slice(windows, end);
-  assert.match(
-    step,
-    /matrix.platform == 'windows' && vars.DESKTOP_SIGNING_SOURCE == 'vault'/
-  );
-  assert.match(step, /secrets.DESKTOP_WINDOWS_VAULT_CI_TOKEN/);
-  assert.match(step, /package-vault-ci\.mjs/);
-  assert.doesNotMatch(workflow.replace(step, ''), /package-vault-ci\.mjs/);
-  assert.doesNotMatch(workflow, /DESKTOP_MACOS_VAULT_CI_TOKEN/);
-  assert.match(
-    workflow,
-    /matrix.platform == 'windows' && vars.DESKTOP_SIGNING_SOURCE != 'vault'/
-  );
-  const linux = workflow.slice(
-    workflow.indexOf('Audit and package beta'),
-    windows
-  );
-  assert(!linux.includes('package-vault-ci.mjs'));
-  assert(!linux.includes('VAULT_CI_TOKEN'));
-  assert.match(
-    workflow,
-    /permissions:\n {6}actions: read\n {6}contents: read\n {6}deployments: read\n {6}id-token: write/
-  );
+  assert.doesNotMatch(workflow, /package-vault-ci\.mjs|VAULT_CI_TOKEN/);
 });
 
 for (const result of ['success', 'failed', 'cancelled', 'spawn-error'])

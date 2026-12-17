@@ -1,13 +1,12 @@
 import normalizer from '../ci/normalize-release-notes.js';
 import { runCommand } from './command.mjs';
-import { DESKTOP_PLATFORMS } from './platforms.mjs';
+import { DESKTOP_PLATFORMS, PLATFORM_NAMES } from './platforms.mjs';
 import { desktopReleaseTag } from './release-version.mjs';
 
 const repository = 'tutur3u/platform';
 const github = `https://github.com/${repository}`;
 const maxEntries = 12;
 // Matches the platform names on tuturuuu.com/download.
-const PLATFORM_NAMES = { windows: 'Windows', macos: 'macOS', linux: 'Linux' };
 const CHECKSUM_COMMANDS = {
   windows: (name) => `Get-FileHash .\\${name} -Algorithm SHA256`,
   macos: (name) => `shasum -a 256 ${name}`,
@@ -90,10 +89,14 @@ function bullets(entries, empty, more) {
   return shown.join('\n');
 }
 
-function knownIssues(files, previous) {
+function knownIssues(files, previous, missing) {
   const issues = [
     'This is an early-access beta, so some features may not be production-ready yet.',
   ];
+  if (missing.length)
+    issues.push(
+      `Not included in this release: ${missing.map((platform) => PLATFORM_NAMES[platform]).join(', ')}. Its build or installed test did not pass, so its latest earlier release stays available.`
+    );
   if (files.some(({ verification }) => verification === 'unsigned-windows'))
     issues.push(
       'Windows packages are UNSIGNED for now. SmartScreen may show "Windows protected your PC" or "Unknown publisher". After verifying the SHA-256 checksum below, choose More info, then Run anyway if you trust this release and Windows offers that option. Organization policy or Smart App Control may block unsigned apps; use the web app instead of disabling security protections. Unsigned beta updates require manually installing a verified package; the in-app updater requires publisher signatures.'
@@ -134,13 +137,59 @@ function trust({ name, verification }) {
   return 'Linux packages are unsigned Debian archives with CI installation and launch checks. Provenance signing authenticates the package bytes and build identity; it is separate from an embedded Debian publisher signature.';
 }
 
+const PACKAGES_MARKER =
+  /^<!-- tuturuuu-desktop-packages (\{"tag":"[^"\\]+","packages":\[.*\]\}) -->$/u;
+const VERIFICATIONS = {
+  windows: ['unsigned-windows', 'authenticode-timestamped'],
+  macos: ['developer-id-notarized-stapled'],
+  linux: ['deb-package-verified'],
+};
+
+/**
+ * What the runs behind a release recorded about the packages they tested, so
+ * a later attempt can describe a package it did not build. Unreadable or
+ * foreign records count as no record.
+ */
+export function recordedPackages(body, tag) {
+  const records = new Map();
+  const lines = (typeof body === 'string' ? body : '')
+    .split(/\r?\n/u)
+    .filter((line) => line.includes('tuturuuu-desktop-packages'));
+  if (lines.length !== 1) return records;
+  let record;
+  try {
+    record = JSON.parse(PACKAGES_MARKER.exec(lines[0])?.[1] ?? 'null');
+  } catch {
+    return records;
+  }
+  // A repeated key can replace the list that the pattern matched.
+  if (record?.tag !== tag || !Array.isArray(record.packages)) return records;
+  for (const item of record.packages) {
+    const platform = Object.keys(DESKTOP_PLATFORMS).find(
+      (key) => DESKTOP_PLATFORMS[key].name === item?.name
+    );
+    if (
+      platform &&
+      /^[a-f0-9]{64}$/u.test(item.sha256 ?? '') &&
+      VERIFICATIONS[platform].includes(item.verification)
+    )
+      records.set(item.name, {
+        name: item.name,
+        sha256: item.sha256,
+        verification: item.verification,
+      });
+  }
+  return records;
+}
+
 /**
  * files: [{ name, sha256, size, verification }]
  * changes: { highlights, fixes } or null when history is unavailable.
+ * requested: the platforms the run was asked for; absent ones are named.
  * previous: { tag, source, legacy } of the last published desktop beta.
- * macosInstalledSha256: the disk image SHA-256 this run's installed smoke
- * test launched. The download page offers a macOS package only when this
- * marker names its exact bytes.
+ * macosInstalledSha256: the disk image SHA-256 that an installed smoke test
+ * launched, in this run or the one that published it. The download page offers
+ * a macOS package only when this marker names its exact bytes.
  */
 export function renderDesktopReleaseNotes({
   version,
@@ -148,6 +197,7 @@ export function renderDesktopReleaseNotes({
   source,
   run,
   files,
+  requested = [],
   changes,
   previous,
   macosInstalledSha256,
@@ -160,6 +210,9 @@ export function renderDesktopReleaseNotes({
     .filter(Boolean);
   if (ordered.length !== files.length || !ordered.length)
     throw new Error('Release notes need one package per platform');
+  const missing = requested.filter(
+    (platform) => !files.some(({ name }) => platformOf(name) === platform)
+  );
   const platforms = ordered.map(({ name }) => PLATFORM_NAMES[platformOf(name)]);
   const list =
     platforms.length > 1
@@ -172,9 +225,13 @@ export function renderDesktopReleaseNotes({
   const unavailable =
     'Changes since the previous desktop beta are listed in the build details below.';
   const metadata = JSON.stringify({ version, tag, source, run });
+  const recorded = ordered
+    .filter(({ verification }) => verification !== 'published-unverified')
+    .map(({ name, sha256, verification }) => ({ name, sha256, verification }));
+  const packages = `<!-- tuturuuu-desktop-packages ${JSON.stringify({ tag, packages: recorded })} -->`;
   const mac = ordered.find(({ name }) => platformOf(name) === 'macos');
-  // Only bytes this run verified and launched after installation get the
-  // marker; a package kept from an earlier build never does.
+  // Only bytes that were verified and launched after installation get the
+  // marker; a package without that record never does.
   const installed =
     mac &&
     /^[a-f0-9]{64}$/u.test(macosInstalledSha256 ?? '') &&
@@ -195,7 +252,7 @@ ${changes ? bullets(changes.fixes, 'No fixes in this build.', more) : `- ${unava
 
 ## Known issues
 
-${knownIssues(ordered, previous)
+${knownIssues(ordered, previous, missing)
   .map((issue) => `- ${issue}`)
   .join('\n')}
 
@@ -239,6 +296,7 @@ gh attestation verify <downloaded-package> --repo ${repository} --signer-workflo
 
 </details>
 
+${packages}
 <!-- tuturuuu-desktop-release ${metadata} -->${installed}
 `;
 }

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { renderDesktopReleaseNotes } from './release-notes.mjs';
 import { planTopUp, topUpRelease } from './release-topup.mjs';
 
 const source = 'a'.repeat(40);
@@ -144,7 +145,7 @@ test('top-up uploads without clobber and verifies the final asset set', () => {
         writeNotes: (names) => `/tmp/n-${names.length}`,
       },
       execute
-    ),
+    ).added,
     [files[1].name]
   );
   const upload = calls.find((args) => args[1] === 'upload');
@@ -332,8 +333,8 @@ test('notes go public before the package and match what GitHub accepted', () => 
           source,
           files,
           directory: '/d',
-          writeNotes: (names) => {
-            written.push(names);
+          writeNotes: (packages) => {
+            written.push(packages.map(({ name }) => name));
             return `/n-${written.length}`;
           },
         },
@@ -348,7 +349,15 @@ test('notes go public before the package and match what GitHub accepted', () => 
 });
 
 test('notes describe the published bytes of kept packages', () => {
-  const rebuilt = [{ ...files[0], sha256: '9'.repeat(64) }, files[1]];
+  // The rebuilt package passed its test; the published bytes have no record.
+  const rebuilt = [
+    {
+      ...files[0],
+      sha256: '9'.repeat(64),
+      verification: 'deb-package-verified',
+    },
+    files[1],
+  ];
   let release = published;
   const execute = (_command, args) => {
     if (args[0] === 'release' && args[1] === 'view')
@@ -376,21 +385,25 @@ test('notes describe the published bytes of kept packages', () => {
       source,
       files: rebuilt,
       directory: '/d',
-      writeNotes: (names, facts) => {
-        seen.push({ names, facts });
+      writeNotes: (packages) => {
+        seen.push(packages);
         return '/n';
       },
     },
     execute
   );
-  assert.deepEqual(seen[0].facts[files[0].name], {
-    sha256: files[0].sha256,
-    size: 10,
-  });
+  assert.deepEqual(
+    seen[0].find(({ name }) => name === files[0].name),
+    {
+      name: files[0].name,
+      sha256: files[0].sha256,
+      size: 10,
+      verification: 'published-unverified',
+    }
+  );
 });
 
-test('a kept package with different rebuilt bytes is never described as signed', async () => {
-  const { renderDesktopReleaseNotes } = await import('./release-notes.mjs');
+test('a kept package with different rebuilt bytes is never described as signed', () => {
   const notes = renderDesktopReleaseNotes({
     version: '0.27.27',
     build: '1000000',
@@ -411,4 +424,145 @@ test('a kept package with different rebuilt bytes is never described as signed',
   assert.match(notes, /not re-verified/);
   assert.doesNotMatch(notes, /All packages have cryptographically signed/);
   assert.match(notes, /provenance was not re-verified/);
+});
+
+const WINDOWS = 'Tuturuuu-windows-x64-setup.exe';
+const MACOS = 'Tuturuuu-macos-universal.dmg';
+const LINUX = 'Tuturuuu-linux-x64.deb';
+const built = (name, digit) => ({
+  name,
+  sha256: digit.repeat(64),
+  size: 20,
+  verification: {
+    [WINDOWS]: 'unsigned-windows',
+    [MACOS]: 'developer-id-notarized-stapled',
+    [LINUX]: 'deb-package-verified',
+  }[name],
+});
+const render = (packages) =>
+  renderDesktopReleaseNotes({
+    version: '0.27.27',
+    build: '1000000',
+    source,
+    run: '123',
+    files: packages,
+    changes: null,
+    previous: null,
+    macosInstalledSha256: packages.find(({ name }) => name === MACOS)?.sha256,
+  });
+// A release as GitHub returns it, with the notes its own run wrote.
+function hub(packages, body = render(packages)) {
+  const asset = ({ name, sha256, size }) => ({
+    name,
+    size,
+    state: 'uploaded',
+    digest: `sha256:${sha256}`,
+  });
+  const state = { ...published, body, assets: packages.map(asset) };
+  return {
+    state,
+    run: (files) =>
+      topUpRelease(
+        {
+          tag,
+          source,
+          files,
+          directory: '/d',
+          writeNotes: (list) => {
+            state.next = render(list);
+            return '/n';
+          },
+        },
+        (_tool, args) => {
+          if (args[1] === 'view') return JSON.stringify({ databaseId: 7 });
+          if (args[0] === 'api') return JSON.stringify(state);
+          if (args[1] === 'edit') state.body = state.next;
+          if (args[1] === 'upload')
+            for (const path of args.slice(5))
+              state.assets.push(
+                asset(files.find(({ name }) => path === `/d/${name}`))
+              );
+          return '';
+        }
+      ),
+  };
+}
+
+test('a full rerun keeps the published packages and their own record', () => {
+  const release = hub([built(WINDOWS, '1'), built(LINUX, '2')]);
+  const { added, packages } = release.run([
+    built(WINDOWS, '7'),
+    built(MACOS, '3'),
+    built(LINUX, '8'),
+  ]);
+  assert.deepEqual(added, [MACOS]);
+  // The page check reads these: the public bytes, never the rebuilt ones.
+  assert.deepEqual(
+    packages.map(({ name, sha256 }) => [name, sha256[0]]),
+    [
+      [WINDOWS, '1'],
+      [MACOS, '3'],
+      [LINUX, '2'],
+    ]
+  );
+  assert.match(release.state.body, /Windows packages are UNSIGNED/);
+  assert.doesNotMatch(release.state.body, /not re-verified/);
+});
+
+for (const [name, mac] of [
+  ['a newly signed Mac build', [built(MACOS, '9')]],
+  ['a failed Mac retry', []],
+])
+  test(`${name} never blocks a late Windows package`, () => {
+    const release = hub([built(MACOS, '3'), built(LINUX, '2')]);
+    const { added } = release.run([built(WINDOWS, '1'), ...mac]);
+    assert.deepEqual(added, [WINDOWS]);
+    const marker = `<!-- tuturuuu-desktop-macos-installed ${JSON.stringify({ tag, sha256: '3'.repeat(64) })} -->`;
+    assert.ok(release.state.body.split('\n').includes(marker));
+    // A third attempt still finds every record.
+    assert.deepEqual(release.run([]).added, []);
+    assert.doesNotMatch(release.state.body, /not re-verified/);
+  });
+
+test('a record counts only for this tag and the exact published bytes', () => {
+  const packages = [built(MACOS, '3'), built(LINUX, '2')];
+  const notes = render(packages);
+  const line = notes
+    .split('\n')
+    .find((item) => item.includes('tuturuuu-desktop-packages'));
+  for (const body of [
+    undefined,
+    '',
+    notes.replaceAll('3'.repeat(64), '4'.repeat(64)),
+    notes.replace(line, line.replace(tag, 'desktop-v0.27.27-1000001')),
+    notes.replace(line, `${line}\n${line}`),
+    notes.replace(line, line.replace('developer-id-notarized-stapled', 'x')),
+    notes.replace(line, line.replace('[{', '[{{')),
+    notes.replace(
+      line,
+      line.replace('"packages":[', '"packages":[],"packages":5,"x":[')
+    ),
+    notes.replace(line, line.replace(/\]\} -->$/, '],"packages":[]} -->')),
+  ]) {
+    const release = hub(packages, body ?? null);
+    assert.throws(() => release.run([built(WINDOWS, '1')]), /missing verified/);
+    assert.throws(
+      () =>
+        release.run([
+          built(WINDOWS, '1'),
+          built(MACOS, '9'),
+          built(LINUX, '2'),
+        ]),
+      /differs from the smoke test/
+    );
+  }
+});
+
+test('an uploaded package that GitHub stored differently fails the run', () => {
+  const release = hub([built(LINUX, '2')]);
+  const files = [built(LINUX, '2'), built(WINDOWS, '1')];
+  const push = release.state.assets.push.bind(release.state.assets);
+  release.state.assets.push = (asset) =>
+    push({ ...asset, digest: `sha256:${'6'.repeat(64)}` });
+  assert.throws(() => release.run(files), /still missing verified assets/);
 });

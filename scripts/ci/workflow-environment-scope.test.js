@@ -23,7 +23,6 @@ function environmentName(job) {
 // to switches that are deliberately repository-level.
 const REPOSITORY_LEVEL = new Set([
   'DESKTOP_BETA_ENABLED', // desktop-beta.yaml release-status
-  'DESKTOP_BETA_PLATFORMS', // desktop-beta.yaml release-status
   'UPSKII_PRODUCTION_E2E_ENABLED', // upskii-production-e2e.yaml gate
 ]);
 

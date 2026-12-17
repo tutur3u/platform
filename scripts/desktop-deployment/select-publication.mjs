@@ -4,11 +4,35 @@ import { pathToFileURL } from 'node:url';
 import { DESKTOP_PLATFORMS, parsePlatforms } from './platforms.mjs';
 import { verifyPublication } from './verify-publication.mjs';
 
+const DIGEST = /^[a-f0-9]{64}$/u;
+
+/** The digests the jobs that installed and started each package reported. */
+export function testedDigests(env) {
+  return {
+    windows: env.TESTED_WINDOWS_SHA256,
+    macos: env.TESTED_MACOS_SHA256,
+    linux: env.TESTED_LINUX_SHA256,
+  };
+}
+
+/** Refuses a package that is not the exact file its job tested. */
+export function requireTested(files, tested) {
+  for (const [platform, { name }] of Object.entries(DESKTOP_PLATFORMS)) {
+    const file = files.find((item) => item.name === name);
+    if (
+      file &&
+      (!DIGEST.test(tested[platform] ?? '') || file.sha256 !== tested[platform])
+    )
+      throw new Error(`The ${platform} package differs from the tested one`);
+  }
+}
+
 export async function selectVerifiedPlatforms(
   directory,
   source,
   run,
-  selected
+  selected,
+  tested
 ) {
   const approved = parsePlatforms(selected);
   const files = await readdir(directory);
@@ -27,7 +51,13 @@ export async function selectVerifiedPlatforms(
     throw new Error('No verified desktop platform is available');
   // All present files must pass the existing exact receipt/source/hash gate.
   // A missing or invalid receipt never turns into a silently skipped platform.
-  await verifyPublication(directory, source, run, available.join(','));
+  const verified = await verifyPublication(
+    directory,
+    source,
+    run,
+    available.join(',')
+  );
+  requireTested(verified, tested);
   return available;
 }
 if (
@@ -38,11 +68,12 @@ if (
     join(process.env.RUNNER_TEMP, 'desktop-artifacts'),
     process.env.GITHUB_SHA,
     process.env.GITHUB_RUN_ID,
-    process.env.DESKTOP_BETA_PLATFORMS
+    process.env.DESKTOP_BETA_PLATFORMS,
+    testedDigests(process.env)
   );
   await appendFile(
     process.env.GITHUB_ENV,
-    `DESKTOP_BETA_PLATFORMS=${available.join(',')}\n`
+    `DESKTOP_REQUESTED_PLATFORMS=${process.env.DESKTOP_BETA_PLATFORMS}\nDESKTOP_BETA_PLATFORMS=${available.join(',')}\n`
   );
   await appendFile(
     process.env.GITHUB_STEP_SUMMARY,

@@ -657,7 +657,7 @@ and `desktop_update_controller_test.dart` for scheduling and retry behavior.
 The 2026-10-22 policy permits unsigned Windows
 direct-download installers when both signing secrets are absent. The download
 page and release notes disclose SmartScreen warnings and checksum verification.
-Configured signing failures block the Windows package. macOS still requires
+The release workflow builds Windows without signing credentials. macOS still requires
 Developer ID signing and notarization; the Microsoft Store channel is separate.
 Windows in-app updates retain their publisher-signature checks, so unsigned
 betas use manual verified-installer updates. Packaging and receipt regressions

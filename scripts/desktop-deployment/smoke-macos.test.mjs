@@ -18,73 +18,75 @@ const workflow = readFileSync(
   new URL('../../.github/workflows/desktop-beta.yaml', import.meta.url),
   'utf8'
 );
-const job = workflow.split('\n  macos-smoke:\n')[1].split('\n  publish:\n')[0];
+const job = workflow
+  .split('\n  macos-smoke:\n')[1]
+  .split('\n  approval-summary:\n')[0];
 const publish = workflow
   .split('\n  publish:\n')[1]
   .split('\n  report-beta-status:\n')[0];
 
-test('fresh Mac consumes only the current run package, with no signing or release permissions', () => {
-  assert.match(job, /needs: \[build, release-status, qualify\]/u);
+test('fresh Mac starts only the staged package and never holds a credential', () => {
+  assert.match(job, /needs: \[sign-macos, release-status, qualify\]/u);
   assert.match(job, /runs-on: macos-latest\n/u);
-  assert.match(
-    job,
-    /permissions:\n {6}actions: read\n {6}contents: read\n {4}outputs:/u
-  );
+  assert.match(job, /permissions:\n {6}contents: write\n {4}outputs:/u);
   assert.doesNotMatch(
     job,
-    /secrets\.|github\.token|environment:|write|id-token|run-id:|repository:|github-token:|continue-on-error|uses: \.\//u
+    /secrets\.|environment:|id-token|upload-artifact|download-artifact|continue-on-error|uses: \.\//u
   );
   assert.match(
     job,
     /ref: \$\{\{ github\.sha \}\}\n +persist-credentials: false/u
   );
+  const [settings, ...steps] = job.split('\n      - ');
+  // A variable of the job or the workflow would reach the started app.
+  assert.doesNotMatch(workflow.split('\njobs:\n')[0], /\nenv:/u);
+  assert.doesNotMatch(settings, /\n {4}env:|github\.token/u);
+  const download = steps.find((step) => step.includes('staged-release.mjs'));
+  const launch = steps.find((step) => step.includes('smoke-macos.mjs'));
+  // Only the download step sees the token, so the started app never does.
+  assert.deepEqual(
+    steps.filter((step) => step.includes('github.token')),
+    [download]
+  );
+  for (const step of [download, launch])
+    for (const line of [
+      'STAGED_RELEASE_ID: ${{ needs.sign-macos.outputs.release_id }}',
+      'STAGED_SHA256: ${{ needs.sign-macos.outputs.sha256 }}',
+    ])
+      assert.ok(step.includes(line), line);
   assert.ok(
-    workflow.includes(
-      'artifact_id: ${{ steps.package-upload.outputs.artifact-id }}'
+    launch.includes(
+      'BUILD_ATTEMPT: ${{ needs.sign-macos.outputs.build_attempt }}'
     )
-  );
-  assert.ok(workflow.includes('build_attempt: ${{ github.run_attempt }}'));
-  assert.ok(
-    job.includes('artifact-ids: ${{ needs.build.outputs.artifact_id }}')
-  );
-  assert.ok(job.includes('merge-multiple: true'));
-  assert.ok(
-    job.includes('MACOS_ARTIFACT_ID: ${{ needs.build.outputs.artifact_id }}')
-  );
-  assert.ok(
-    job.includes('BUILD_ATTEMPT: ${{ needs.build.outputs.build_attempt }}')
   );
   assert.deepEqual(
     [...job.matchAll(/^ +- uses: actions\/(.+?)@[a-f0-9]{40} /gmu)].map(
       (m) => m[1]
     ),
-    ['checkout', 'setup-node', 'download-artifact']
+    ['checkout', 'setup-node']
   );
   assert.deepEqual(
     [...job.matchAll(/^ +run: (.+)$/gmu)].map((m) => m[1]),
-    ['node scripts/desktop-deployment/smoke-macos.mjs']
+    [
+      'node scripts/desktop-deployment/staged-release.mjs fetch',
+      'node scripts/desktop-deployment/smoke-macos.mjs',
+    ]
   );
   assert.ok(job.includes('sha256: ${{ steps.smoke.outputs.sha256 }}'));
-  for (const step of [
-    'Require the smoke-tested disk image',
-    'Publish immutable beta release',
-  ]) {
-    const block = publish.split(`- name: ${step}\n`)[1].split('- name:')[0];
-    assert.ok(
-      block.includes('TESTED_SHA256: ${{ needs.macos-smoke.outputs.sha256 }}')
-    );
-  }
-  assert.ok(publish.includes('[[ "$TESTED_SHA256" =~ ^[a-f0-9]{64}$ ]]'));
-  assert.ok(publish.includes('test "${actual%% *}" = "$TESTED_SHA256"'));
+  assert.ok(
+    publish.includes(
+      'TESTED_MACOS_SHA256: ${{ needs.macos-smoke.outputs.sha256 }}'
+    )
+  );
 });
 
-test('launch requires exact manual Mac build and qualification success outside dry runs', () => {
+test('launch requires an exact manual signed build and qualification success outside dry runs', () => {
   const expression = job.match(/^ {4}if: (.+)$/mu)[1];
   const valid = {
     inputs: { dry_run: false },
     github: { event_name: 'workflow_dispatch', ref: 'refs/heads/main' },
     needs: {
-      build: { result: 'success', outputs: { artifact_id: '159' } },
+      'sign-macos': { result: 'success', outputs: { release_id: '159' } },
       qualify: { result: 'success' },
       'release-status': {
         result: 'success',
@@ -97,11 +99,10 @@ test('launch requires exact manual Mac build and qualification success outside d
     ['github.event_name', 'pull_request'],
     ['github.ref', 'refs/heads/other'],
     ['inputs.dry_run', true],
-    ['needs.build.outputs.artifact_id', ''],
-    ['needs.release-status.outputs.platforms', 'linux,macos'],
+    ['needs.sign-macos.outputs.release_id', ''],
     ['needs.release-status.outputs.enabled', 'false'],
     ['needs.release-status.outputs.superseded', 'true'],
-    ...['build', 'qualify', 'release-status'].flatMap((id) =>
+    ...['sign-macos', 'qualify', 'release-status'].flatMap((id) =>
       ['failure', 'skipped', 'cancelled'].map((result) => [
         `needs.${id}.result`,
         result,
@@ -135,7 +136,8 @@ function fixture(t, fault) {
     GITHUB_RUN_ID: '408',
     GITHUB_RUN_ATTEMPT: '2',
     BUILD_ATTEMPT: '1',
-    MACOS_ARTIFACT_ID: '159',
+    STAGED_RELEASE_ID: '159',
+    STAGED_SHA256: sha256,
     GITHUB_ACTIONS: 'true',
     RUNNER_ENVIRONMENT: 'github-hosted',
     GITHUB_JOB: 'macos-smoke',
@@ -252,8 +254,10 @@ test('root or changed effective user cannot start any native smoke step', async 
 });
 
 for (const [field, value] of [
-  ['MACOS_ARTIFACT_ID', ''],
-  ['MACOS_ARTIFACT_ID', '1,2'],
+  ['STAGED_RELEASE_ID', ''],
+  ['STAGED_RELEASE_ID', '1,2'],
+  ['STAGED_SHA256', ''],
+  ['STAGED_SHA256', 'b'.repeat(64)],
   ['BUILD_ATTEMPT', '3'],
   ['GITHUB_RUN_ATTEMPT', '0'],
   ['RUNNER_ENVIRONMENT', 'self-hosted'],
