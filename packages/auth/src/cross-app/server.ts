@@ -85,6 +85,11 @@ type CreatePostOptions = {
   resolveCliSessionPolicy?: () => Promise<CliSessionPolicy> | CliSessionPolicy;
   sessionKind?: CrossAppSessionKind;
   verificationBaseUrl?: string;
+  /**
+   * Treats a redirect from the central verifier as a refusal. A followed 307 or
+   * 308 repeats the one-time token or refresh token at the new address.
+   */
+  refuseVerifierRedirects?: boolean;
 };
 
 function jsonNoStore(body: unknown, init?: ResponseInit) {
@@ -170,10 +175,12 @@ export async function validateCrossAppTokenWithClient({
 
 async function validateCrossAppTokenWithCentralVerifier({
   baseUrl,
+  refuseRedirects,
   targetApp,
   token,
 }: {
   baseUrl: string;
+  refuseRedirects?: boolean;
   targetApp: AppName;
   token: string;
 }): Promise<CrossAppTokenValidation | null> {
@@ -189,6 +196,7 @@ async function validateCrossAppTokenWithCentralVerifier({
       'User-Agent': 'Tuturuuu-Cross-App/1.0',
     },
     method: 'POST',
+    ...(refuseRedirects && { redirect: 'manual' as const }),
   });
 
   if (!response.ok) {
@@ -246,9 +254,11 @@ async function validateCrossAppTokenWithCentralVerifier({
 async function refreshAppSessionWithCentralVerifier({
   baseUrl,
   refreshToken,
+  refuseRedirects,
   targetApp,
 }: {
   baseUrl: string;
+  refuseRedirects?: boolean;
   refreshToken?: string | null;
   targetApp: AppName;
 }): Promise<RefreshValidation> {
@@ -261,6 +271,7 @@ async function refreshAppSessionWithCentralVerifier({
       'User-Agent': 'Tuturuuu-Cross-App/1.0',
     },
     method: 'POST',
+    ...(refuseRedirects && { redirect: 'manual' as const }),
   });
 
   if (response.status === 503) return { kind: 'unavailable' };
@@ -476,6 +487,7 @@ export function createRefreshPOST(
     const result = await refreshAppSessionWithCentralVerifier({
       baseUrl: options.verificationBaseUrl,
       refreshToken,
+      refuseRedirects: options.refuseVerifierRedirects,
       targetApp: appName,
     });
 
@@ -548,6 +560,7 @@ export function createPOST(appName: AppName, options: CreatePostOptions = {}) {
       const validation = options.verificationBaseUrl
         ? await validateCrossAppTokenWithCentralVerifier({
             baseUrl: options.verificationBaseUrl,
+            refuseRedirects: options.refuseVerifierRedirects,
             targetApp: appName,
             token,
           })

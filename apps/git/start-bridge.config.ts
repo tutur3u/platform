@@ -9,9 +9,12 @@ import {
   defineBridgeAppConfig,
   withDocumentSecurity,
 } from '@tuturuuu/start-bridge/start/app-config';
+import { CENTRAL_WEB_ORIGIN } from './src/constants/central-web-origin.mjs';
 
 export default defineBridgeAppConfig(
   withDocumentSecurity('git', {
+    webApiOrigin: () => CENTRAL_WEB_ORIGIN,
+    refuseWebApiRedirects: true,
     mounts: {
       rootHosts: ['git.tuturuuu.com'],
       mountHosts:

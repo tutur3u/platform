@@ -8,6 +8,7 @@ import test from 'node:test';
 import { readNativeRuntimeConfig } from '../../../scripts/ci/apps-native-runtime-pointer.mjs';
 import { startNativeAbuseGuard } from '../../../scripts/ci/fixtures/native-abuse-guard.mjs';
 import { createLoopbackTlsFixture } from '../../../scripts/ci/fixtures/native-loopback-tls.mjs';
+import { checkApiOrigin } from './api-origin-check.mjs';
 import { assertRenderedAssets } from '../../../scripts/start-bridge-codemod/html-asset-acceptance.mjs';
 
 const app = 'git';
@@ -57,7 +58,7 @@ function fixtureEgress(request) {
 
 test(
   'anonymous root and closed public ingress on the emitted Worker',
-  { timeout: 120000 },
+  { timeout: 180000 },
   async (t) => {
     assert.equal(process.env.CI, 'true', 'Run in owning CI after build');
     const { configPath, config } = readNativeRuntimeConfig(resolve('.'));
@@ -228,6 +229,11 @@ test(
           /<loc>https:\/\/git\.tuturuuu\.com\/tutur3u\/platform<\/loc>/u
         );
       }
+    );
+
+    await t.test(
+      'signed-in API calls reach the reviewed central origin and no other',
+      (t) => checkApiOrigin(t, sdk)
     );
 
     if (!production) {

@@ -14,6 +14,7 @@ import {
   permanentOneOriginMode,
   type OneOriginMode,
 } from '@tuturuuu/utils/one-origin-routing';
+import { CENTRAL_WEB_ORIGIN } from '../src/constants/central-web-origin.mjs';
 import { defaultLocale, supportedLocales } from '../src/i18n/routing';
 import {
   type EdgePageCacheStore,
@@ -32,7 +33,6 @@ export interface GitEnvironment {
   SUPABASE_SECRET_KEY?: string;
   ENCRYPTION_MASTER_KEY?: string;
   TUTURUUU_APP_COORDINATION_SECRET?: string;
-  INTERNAL_WEB_API_ORIGIN?: string;
   TUTURUUU_NOINDEX?: string;
   TTR_ONE_ORIGIN_GIT?: string;
   TTR_ONE_ORIGIN_GIT_REDIRECT_STATUS?: string;
@@ -86,8 +86,9 @@ const handler = () =>
       functionProxy: createFunctionProxy({ targetApp: 'git' }),
       publicAssets,
       assets: (env) => env.ASSETS,
-      centralApiOrigin: (env) =>
-        env.INTERNAL_WEB_API_ORIGIN ?? 'https://tuturuuu.com',
+      centralApiOrigin: () => CENTRAL_WEB_ORIGIN,
+      webApiOrigin: appConfig.webApiOrigin,
+      refuseWebApiRedirects: appConfig.refuseWebApiRedirects,
     })
   );
 

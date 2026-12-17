@@ -14,7 +14,12 @@ The sealed Cloudflare artifact supports an operator-managed release.
 - Entry: `apps/git/cloudflare/worker.ts`; Wrangler config is emitted by `void` into `dist`.
 - Hosts: `git.tuturuuu.com` at the root and, in the production profile, `tuturuuu.com/git`. The default staging profile serves the subdomain root. Both profiles reject unknown hosts.
 - Binding: `ASSETS` (static output, `run_worker_first`).
-- Variables (names): `TUTURUUU_NOINDEX`, optional `INTERNAL_WEB_API_ORIGIN` (default `https://tuturuuu.com`).
+- Variables (names): `TUTURUUU_NOINDEX`.
+- Central Web origin: fixed to `https://tuturuuu.com` in
+  `apps/git/src/constants/central-web-origin.mjs`, because `/api/*` calls carry the visitor's session.
+  The Worker ignores an `INTERNAL_WEB_API_ORIGIN`, `WEB_APP_URL` or `NEXT_PUBLIC_WEB_APP_URL`
+  binding. The token routes and signed-in server calls refuse a redirect from Web.
+  `cloudflare/api-origin-check.mjs` proves the origin on the emitted Worker.
 - Secrets (names, set in the Worker, never in the repo): `NEXT_PUBLIC_SUPABASE_URL`,
   `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `ENCRYPTION_MASTER_KEY`,
   `TUTURUUU_APP_COORDINATION_SECRET`. Compare with the Vercel project environment list

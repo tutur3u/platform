@@ -3,4 +3,5 @@ import { WEB_APP_URL } from '@/constants/common';
 
 export const POST = createPOST('git', {
   verificationBaseUrl: WEB_APP_URL,
+  refuseVerifierRedirects: true,
 });

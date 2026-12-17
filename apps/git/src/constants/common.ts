@@ -1,5 +1,6 @@
 import { resolveInternalAppUrl } from '@tuturuuu/utils/app-url';
 import { getLocalInternalAppUrl } from '@tuturuuu/utils/internal-domains';
+import { CENTRAL_WEB_ORIGIN } from './central-web-origin.mjs';
 
 export const LOCALE_COOKIE_NAME = 'NEXT_LOCALE';
 export const PORT = process.env.PORT || 7830;
@@ -9,11 +10,6 @@ const DEFAULT_GIT_APP_URL =
   process.env.NODE_ENV === 'production'
     ? 'https://git.tuturuuu.com'
     : getLocalInternalAppUrl('git', `http://localhost:${PORT}`);
-
-const DEFAULT_WEB_APP_URL =
-  process.env.NODE_ENV === 'production'
-    ? 'https://tuturuuu.com'
-    : getLocalInternalAppUrl('platform', `http://localhost:${CENTRAL_PORT}`);
 
 export const BASE_URL = resolveInternalAppUrl({
   appName: 'git',
@@ -26,15 +22,23 @@ export const BASE_URL = resolveInternalAppUrl({
   fallback: DEFAULT_GIT_APP_URL,
 });
 
-export const WEB_APP_URL = resolveInternalAppUrl({
-  appName: 'platform',
-  candidates: [
-    process.env.NEXT_PUBLIC_WEB_APP_URL,
-    process.env.WEB_APP_URL,
-    process.env.NEXT_PUBLIC_APP_URL,
-  ],
-  fallback: DEFAULT_WEB_APP_URL,
-});
+// Sign-in, sign-out and token checks send credentials here, so a production
+// build takes the reviewed origin and reads no setting for it.
+export const WEB_APP_URL =
+  process.env.NODE_ENV === 'production'
+    ? CENTRAL_WEB_ORIGIN
+    : resolveInternalAppUrl({
+        appName: 'platform',
+        candidates: [
+          process.env.NEXT_PUBLIC_WEB_APP_URL,
+          process.env.WEB_APP_URL,
+          process.env.NEXT_PUBLIC_APP_URL,
+        ],
+        fallback: getLocalInternalAppUrl(
+          'platform',
+          `http://localhost:${CENTRAL_PORT}`
+        ),
+      });
 
 export const GITHUB_API_VERSION = '2022-11-28';
 export const BOOTSTRAP_REPOSITORY = {

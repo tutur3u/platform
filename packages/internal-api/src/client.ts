@@ -11,6 +11,7 @@ import {
   withAppApiBaseUrl,
 } from './internal-api-url';
 import {
+  fetchWithCredentials,
   getValidatedInternalWebApiOrigin,
   resolveConfiguredOrigin,
 } from './origin-policy';
@@ -557,7 +558,7 @@ export function createInternalApiClient(
       );
       const headers = mergeHeaders(options.defaultHeaders, requestHeaders);
       return recordWorkspaceFailure(
-        await fetchImpl(url, { ...requestInit, headers }),
+        await fetchWithCredentials(fetchImpl, url, { ...requestInit, headers }),
         url
       );
     },
@@ -680,10 +681,7 @@ export function withForwardedInternalApiAuth(
       headers.set('authorization', authorizationHeader);
     }
 
-    return baseFetch(input, {
-      ...init,
-      headers,
-    });
+    return fetchWithCredentials(baseFetch, input, { ...init, headers });
   };
 
   return {

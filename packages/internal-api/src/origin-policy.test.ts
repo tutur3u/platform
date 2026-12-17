@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   createInternalApiClient,
   getConfiguredInternalApiBaseUrl,
+  withForwardedInternalApiAuth,
 } from './client';
 
 const key = Symbol.for('tuturuuu.internalApi.webApiOriginPolicy');
@@ -12,6 +13,48 @@ afterEach(() => {
   if (previous === undefined) delete anchor[key];
   else anchor[key] = previous;
   vi.unstubAllEnvs();
+});
+
+describe('a redirect that answers a credentialed call', () => {
+  const refuse = Symbol.for('tuturuuu.internalApi.refuseWebApiRedirects');
+  const call = async (status: number) => {
+    const fetch = vi.fn<typeof globalThis.fetch>(
+      async () => new Response(status < 300 ? '{"ok":true}' : null, { status })
+    );
+    const client = createInternalApiClient(
+      withForwardedInternalApiAuth(new Headers({ cookie: 'session=fixture' }), {
+        baseUrl: 'https://tuturuuu.com',
+        fetch,
+      })
+    );
+    const response = await client.fetch('/api/v1/probe');
+    return { init: fetch.mock.calls[0]?.[1], response };
+  };
+  afterEach(() => {
+    delete anchor[refuse];
+  });
+
+  it.each([301, 302, 303, 307, 308])(
+    'is an error in an app that refuses it (%i)',
+    async (status) => {
+      anchor[refuse] = true;
+      const { init, response } = await call(status);
+      expect(init?.redirect).toBe('manual');
+      expect(response.status).toBe(502);
+    }
+  );
+
+  it('leaves a normal answer alone', async () => {
+    anchor[refuse] = true;
+    const { response } = await call(200);
+    expect(await response.json()).toEqual({ ok: true });
+  });
+
+  it('keeps the default handling in every other app', async () => {
+    const { init, response } = await call(307);
+    expect(init && 'redirect' in init).toBe(false);
+    expect(response.status).toBe(307);
+  });
 });
 
 describe('credentialed Web origin reads', () => {

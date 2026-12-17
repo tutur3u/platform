@@ -26,7 +26,7 @@ const REVIEWED_PUBLIC_ROUTES = {
     digest: 'ba5102fd875bae15c290d3b2a756063940ca14f81e102b33e1fada8fc05a0d43',
     also: {
       'packages/auth/src/cross-app/server.ts':
-        '29c169090bc0a3dda440ff73fa28f1fed77bb2c25fdc5d5f0ab253f55a95055d',
+        '34ba16ed51665d9d4cb8d24cc6a5fd098eff21d4a1294322e33d403f42e18d51',
     },
     reason: 'Sign-in exchange authenticated by the refresh token it renews.',
     returns: 'A renewed app session for the token owner.',
@@ -35,7 +35,7 @@ const REVIEWED_PUBLIC_ROUTES = {
     digest: '786c3cdd4e14edab873042c50edd94c80fe16ed323020c56e3b869d4673f0419',
     also: {
       'packages/auth/src/cross-app/server.ts':
-        '29c169090bc0a3dda440ff73fa28f1fed77bb2c25fdc5d5f0ab253f55a95055d',
+        '34ba16ed51665d9d4cb8d24cc6a5fd098eff21d4a1294322e33d403f42e18d51',
     },
     reason: 'Sign-in exchange authenticated by a single-use cross-app token.',
     returns: 'An app session for the token owner.',
@@ -84,7 +84,7 @@ const REVIEWED_PUBLIC_ROUTES = {
     digest: '2adf886cd412aa8995c6faa0ebc2c01bda7178b4eeae08a8ae580cea1f03069d',
     also: {
       'packages/auth/src/cross-app/server.ts':
-        '29c169090bc0a3dda440ff73fa28f1fed77bb2c25fdc5d5f0ab253f55a95055d',
+        '34ba16ed51665d9d4cb8d24cc6a5fd098eff21d4a1294322e33d403f42e18d51',
     },
     reason: 'Sign-in exchange authenticated by the refresh token it renews.',
     returns: 'A renewed app session for the token owner.',
@@ -93,7 +93,7 @@ const REVIEWED_PUBLIC_ROUTES = {
     digest: '011b54bedb046a6e39c61c3c32e29ced933b9dcd7848a0c74942109217689615',
     also: {
       'packages/auth/src/cross-app/server.ts':
-        '29c169090bc0a3dda440ff73fa28f1fed77bb2c25fdc5d5f0ab253f55a95055d',
+        '34ba16ed51665d9d4cb8d24cc6a5fd098eff21d4a1294322e33d403f42e18d51',
     },
     reason: 'Sign-in exchange authenticated by a single-use cross-app token.',
     returns: 'An app session for the token owner.',
@@ -111,7 +111,7 @@ const REVIEWED_PUBLIC_ROUTES = {
     digest: 'ef8ed4ecc798b3a084424a244f4295473509bf76e3367ef21d85f6a80482466e',
     also: {
       'packages/auth/src/cross-app/server.ts':
-        '29c169090bc0a3dda440ff73fa28f1fed77bb2c25fdc5d5f0ab253f55a95055d',
+        '34ba16ed51665d9d4cb8d24cc6a5fd098eff21d4a1294322e33d403f42e18d51',
     },
     reason: 'Sign-in exchange authenticated by the refresh token it renews.',
     returns: 'A renewed app session for the token owner.',
@@ -120,7 +120,7 @@ const REVIEWED_PUBLIC_ROUTES = {
     digest: '370a8440f757e6db33a9ea72a49707e61839ab4a332d7bb02ecc28882d3d295f',
     also: {
       'packages/auth/src/cross-app/server.ts':
-        '29c169090bc0a3dda440ff73fa28f1fed77bb2c25fdc5d5f0ab253f55a95055d',
+        '34ba16ed51665d9d4cb8d24cc6a5fd098eff21d4a1294322e33d403f42e18d51',
     },
     reason: 'Sign-in exchange authenticated by a single-use cross-app token.',
     returns: 'An app session for the token owner.',
@@ -264,7 +264,7 @@ const REVIEWED_PUBLIC_ROUTES = {
     digest: 'd3820c288840c03eaf81c0bb72569c84b71414027ba9cdcbf14e2018753b8f39',
     also: {
       'packages/auth/src/cross-app/server.ts':
-        '29c169090bc0a3dda440ff73fa28f1fed77bb2c25fdc5d5f0ab253f55a95055d',
+        '34ba16ed51665d9d4cb8d24cc6a5fd098eff21d4a1294322e33d403f42e18d51',
     },
     reason: 'CLI sign-in authenticated by a single-use cross-app token.',
     returns: 'A CLI session for the token owner.',
@@ -280,7 +280,7 @@ const REVIEWED_PUBLIC_ROUTES = {
     digest: '239c7c083d0e7838187de264552cfd37b28fedb42979230f83f47fa8900754dc',
     also: {
       'packages/auth/src/cross-app/server.ts':
-        '29c169090bc0a3dda440ff73fa28f1fed77bb2c25fdc5d5f0ab253f55a95055d',
+        '34ba16ed51665d9d4cb8d24cc6a5fd098eff21d4a1294322e33d403f42e18d51',
     },
     reason: 'Sign-in exchange authenticated by the refresh token it renews.',
     returns: 'A renewed app session for the token owner.',
@@ -289,7 +289,7 @@ const REVIEWED_PUBLIC_ROUTES = {
     digest: '55e5dc5833107d9298bab8eb2ba590aa5d11b57bcfd9e453eac85c11a72c2a04',
     also: {
       'packages/auth/src/cross-app/server.ts':
-        '29c169090bc0a3dda440ff73fa28f1fed77bb2c25fdc5d5f0ab253f55a95055d',
+        '34ba16ed51665d9d4cb8d24cc6a5fd098eff21d4a1294322e33d403f42e18d51',
     },
     reason: 'Sign-in exchange authenticated by a single-use cross-app token.',
     returns: 'An app session for the token owner.',

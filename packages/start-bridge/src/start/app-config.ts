@@ -41,6 +41,8 @@ export interface BridgeAppConfig<Env = unknown> {
    * Apps without this hook retain their configured-origin behavior.
    */
   webApiOrigin?: (env: Env) => string;
+  /** See `createBridgeHandler` `refuseWebApiRedirects`. */
+  refuseWebApiRedirects?: boolean;
   /**
    * Origin for one unowned `/api/*` request (`createBridgeHandler`
    * `apiOrigin`); `undefined` keeps the central Web API. Forwarding keeps the

@@ -31,7 +31,10 @@ import {
   resolveAppBase,
 } from '../core/mounts';
 import { fromNextSourcePattern, matchRoute } from '../core/route-match';
-import { publishWebApiOriginPolicy } from '../core/web-api-origin-policy';
+import {
+  publishWebApiOriginPolicy,
+  publishWebApiRedirectPolicy,
+} from '../core/web-api-origin-policy';
 import {
   type BridgeDispatch,
   defaultProxyMatches,
@@ -88,6 +91,11 @@ export interface BridgeHandlerOptions<Env, Ctx> {
   centralApiOrigin: (env: Env) => string;
   /** Validates every request and credentialed Web origin read; throws on refusal. */
   webApiOrigin?: (env: Env) => string;
+  /**
+   * Treats a redirect answer to a credentialed internal-api server call as an
+   * error, so the caller's session never reaches another address.
+   */
+  refuseWebApiRedirects?: boolean;
   /**
    * Paths the central Web API owns ahead of the app's own routes (Next
    * `beforeFiles` rewrites). Accepts Next sources (`/api/v1/:wsId/x`) or
@@ -162,6 +170,7 @@ export function createBridgeHandler<
     const resolve = options.webApiOrigin;
     publishWebApiOriginPolicy((env) => resolve(env as Env));
   }
+  publishWebApiRedirectPolicy(options.refuseWebApiRedirects === true);
   const publicAssets = options.publicAssets ?? new Set<string>();
   const isFramable = createFramablePathMatcher(options.framablePaths);
   const inBase = (path: string, prefix: string) =>

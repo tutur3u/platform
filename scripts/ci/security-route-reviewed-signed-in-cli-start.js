@@ -23,7 +23,7 @@ module.exports = {
       'packages/auth/src/cross-app/generate-server.ts':
         'c0629f800b4171e99e3b238e14d16e0eaa43727adcb48e349a8c95090793166b',
       'packages/auth/src/cross-app/server.ts':
-        '29c169090bc0a3dda440ff73fa28f1fed77bb2c25fdc5d5f0ab253f55a95055d',
+        '34ba16ed51665d9d4cb8d24cc6a5fd098eff21d4a1294322e33d403f42e18d51',
       'packages/supabase/src/next/auth-session-user.ts':
         'f032d69bd3949b56f7a1199e5fd7aba9ef60cb190caa808862ac81d3e8f6b13a',
       'packages/supabase/src/next/server.ts':
