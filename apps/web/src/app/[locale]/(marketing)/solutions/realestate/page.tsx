@@ -97,6 +97,10 @@ export default function RealEstatePage() {
         "Yes, our system is designed to handle multiple properties with ease, whether you're managing residential, commercial, or mixed portfolios.",
     },
     {
+      question: 'What kind of support do you provide?',
+      answer: 'We offer dedicated support for enterprise clients.',
+    },
+    {
       question: 'Is the system mobile-friendly?',
       answer:
         'Yes, our platform is fully responsive and comes with native mobile apps for iOS and Android.',

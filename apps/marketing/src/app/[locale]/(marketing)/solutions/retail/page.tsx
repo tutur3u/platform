@@ -94,6 +94,10 @@ export default function RetailPage() {
         'Yes, our system is compatible with most POS hardware, barcode scanners, and receipt printers.',
     },
     {
+      question: 'What kind of support do you provide?',
+      answer: 'We offer dedicated support for enterprise clients.',
+    },
+    {
       question: 'Is it suitable for small businesses?',
       answer:
         'Absolutely! Our platform is scalable and offers plans suitable for businesses of all sizes.',
