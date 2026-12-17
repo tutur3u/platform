@@ -84,6 +84,7 @@ export const WEB_ACTIVATION_APPS = Object.freeze([
   'drive',
   'forms',
   'git',
+  'inventory',
   'storefront',
   'track',
   'wiki',

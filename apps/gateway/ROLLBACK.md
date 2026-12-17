@@ -148,3 +148,12 @@ selective rollback. Remove `/track` and `/track/*` with `MOUNT_TRACK`, and keep
 the removed mount. Remove the mount before any `tuturuuu-track` Worker
 rollback. `track.tuturuuu.com` keeps serving the Worker in root mode either
 way.
+
+## Inventory
+
+Capture the prior version at the Inventory publish. Set `app=inventory` for
+the selective rollback. Remove `/inventory` and `/inventory/*` with
+`MOUNT_INVENTORY`, and keep `scripts/web-mount-activations/inventory.txt` at
+`pending` so Web never links to the removed mount. Remove the mount before any
+`tuturuuu-inventory` Worker rollback. `inventory.tuturuuu.com` keeps serving
+the Worker in root mode either way.

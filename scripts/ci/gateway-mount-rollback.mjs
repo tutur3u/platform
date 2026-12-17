@@ -20,6 +20,7 @@ const WAVE_MOUNTS = new Set([
   'external',
   'forms',
   'git',
+  'inventory',
   'playground',
   'storefront',
   'track',

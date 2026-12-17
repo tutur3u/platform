@@ -14,6 +14,7 @@ export const APP_WORKERS: Readonly<Record<string, string>> = Object.freeze({
   drive: 'tuturuuu-drive',
   forms: 'tuturuuu-forms',
   git: 'tuturuuu-git',
+  inventory: 'tuturuuu-inventory',
   storefront: 'tuturuuu-storefront',
   track: 'tuturuuu-track',
   wiki: 'tuturuuu-wiki',
