@@ -75,13 +75,13 @@ const trusted = new Set(TRUSTED_ROUTINES.map((item) => item.sha256));
 // What file `file` holds of routines, by lowercased name: `made`, the text of
 // each statement that defines one, and `counts`, how many definitions and
 // renames its text holds, also in code strings and comments, and `rebuilt`,
-// the names such a file may redefine (see REBUILDS).
+// the names such a file may redefine (see REBUILDS), and `filled`.
 const routinesOf = new WeakMap();
 function routines(file) {
   if (routinesOf.has(file)) return routinesOf.get(file);
   const made = new Map();
   const counts = new Map();
-  let rebuilds = REBUILDS.test(file.source);
+  let filled = false;
   for (const { text } of readable(() => splitLikeSupabase(file.source)) ?? []) {
     if (!/\b(?:function|procedure)\b/iu.test(text)) continue;
     const body = readable(() => readSql(text))?.stmts?.[0]?.stmt
@@ -94,13 +94,13 @@ function routines(file) {
     for (const [, name] of file.source.matchAll(text)) {
       const key = name.replaceAll('"', '').toLowerCase();
       counts.set(key, (counts.get(key) ?? 0) + 1);
-      if (FILLED_IN.test(key)) rebuilds = true;
+      if (FILLED_IN.test(key)) filled = true;
     }
   const rebuilt = new Set();
-  if (rebuilds && RUNS_TEXT.test(file.source))
+  if ((filled || REBUILDS.test(file.source)) && RUNS_TEXT.test(file.source))
     for (const [, name] of file.source.matchAll(NAMED))
       rebuilt.add(name.replaceAll('"', '').toLowerCase());
-  routinesOf.set(file, { made, counts, rebuilt });
+  routinesOf.set(file, { made, counts, rebuilt, filled });
   return routinesOf.get(file);
 }
 
@@ -109,28 +109,39 @@ function routines(file) {
 // [{ file, inspection, trusted }] (see TRUSTED_ROUTINES), where `inspection`
 // is null when the body cannot be read, and one such for each file that makes
 // one where the guard does not read it, such as in a DO block, or gives a
-// routine that name.
+// routine that name. A name that only a string gives counts when the file
+// makes routines with their names filled in (`filled`) and the call has a
+// `schema`: others are mostly columns. `files` on the result returns what
+// `load` does, once.
 export function earlierRoutines(load) {
   let files;
+  const all = () => (files ??= load());
   const cache = new Map();
-  return (name) => {
-    if (cache.has(name)) return cache.get(name);
-    files ??= load();
-    const known = files.some((file) => routines(file).counts.has(name));
-    const all = (known ? files : []).flatMap((file) => {
+  const find = (name, schema) => {
+    const key = `${schema ? '.' : ''}${name}`;
+    if (cache.has(key)) return cache.get(key);
+    const known = all().some((file) => {
+      const { counts, rebuilt, filled } = routines(file);
+      return (
+        counts.has(name) ||
+        (schema && filled && rebuilt.has(name) && !BUILT_IN_ROUTINES.has(name))
+      );
+    });
+    const found = (known ? files : []).flatMap((file) => {
       const { made, counts, rebuilt } = routines(file);
-      const found = (made.get(name) ?? []).map((text) => ({
+      const read = (made.get(name) ?? []).map((text) => ({
         file: file.path,
         trusted: trusted.has(sha256(text.trim())),
         inspection: readable(() => inspectMigrationSql(text)),
       }));
-      if ((counts.get(name) ?? 0) > found.length || rebuilt.has(name))
-        found.push({ file: file.path, inspection: null });
-      return found;
+      if ((counts.get(name) ?? 0) > read.length || rebuilt.has(name))
+        read.push({ file: file.path, inspection: null });
+      return read;
     });
-    cache.set(name, all);
-    return all;
+    cache.set(key, found);
+    return found;
   };
+  return Object.assign(find, { files: all });
 }
 
 /**
@@ -143,17 +154,20 @@ export function earlierRoutines(load) {
  * definition. A pending routine has the findings of its own file, unless
  * that file is in `reviewed`: then its callers in others have them.
  *
- * Notices are such a routine that a pg_cron command runs, on its schedule, or
+ * Notices are such a routine that a pg_cron command runs, on its schedule;
  * that runs by a trigger the pending files make on a table they do not write
- * by name while they write another (a write of a view, partition or referenced table may fire
- * it), and one named without a schema that has no definition and is not known
- * to be built in.
+ * by name while they write another (a write of a view, partition or
+ * referenced table may fire it); or that is a trigger routine a trigger in
+ * place may run. So is one named without a schema that has no definition and
+ * is not known to be built in.
  */
 export function calleeFindings(inspections, earlier, reviewed = []) {
   const called = calledRoutines(inspections, earlier, true);
-  const renamed = new Set(
-    inspections.flatMap(({ renames }) => renames.map((to) => to.toLowerCase()))
-  );
+  // The pending files that give a routine each name.
+  const renamed = new Map();
+  for (const { file, renames } of inspections)
+    for (const to of renames.map((name) => name.toLowerCase()))
+      renamed.set(to, [...(renamed.get(to) ?? []), file]);
   const made = new Set(inspections.flatMap(({ defined }) => defined));
   // A pg_cron command, which no routine holds.
   const scheduled = ({ deferred, routine }) => deferred && !routine;
@@ -181,9 +195,11 @@ export function calleeFindings(inspections, earlier, reviewed = []) {
     const label = [schema, name].filter(Boolean).join('.');
     if (seen.has(label)) return;
     seen.add(label);
-    const applied = earlier(name);
+    const applied = earlier(name, schema);
     if (renamed.has(name))
-      found.add(`runs ${label}, a name a pending migration gives a routine`);
+      found.add(
+        `runs ${label}, a name pending ${renamed.get(name).join(' and ')} gives a routine`
+      );
     if (applied.length === 0 && !made.has(name) && !renamed.has(name)) {
       const missing = `runs ${label}, which no migration defines`;
       if (field || BUILT_IN_ROUTINES.has(name)) return;
@@ -221,7 +237,7 @@ export function calleeFindings(inspections, earlier, reviewed = []) {
           deletes: inside(item.deletes),
         }))
           found.add(
-            `runs ${label}, which a pending migration defines with: ${kind}`
+            `runs ${label}, which pending ${item.file} defines with: ${kind}`
           );
       for (const next of inside(item.callees)) visit(next, root);
       for (const { table } of inside(item.writes))
@@ -252,6 +268,21 @@ export function calleeFindings(inspections, earlier, reviewed = []) {
       if (writing && !called.has(name))
         for (const kind of trace({ name, schema }).found)
           add(notices, `makes a trigger on ${table} that ${kind}`, line);
+    // Trigger routines the file defines, which a trigger in place may run.
+    for (const name of writing ? item.triggers : []) {
+      const key = name.toLowerCase();
+      if (called.has(key) || fires.some(({ routine }) => routine === key))
+        continue;
+      const { line } = [...deletes, ...loops, ...item.findings].find(
+        within(key)
+      ) ?? { line: 1 };
+      for (const kind of trace({ name: key }).found)
+        add(
+          notices,
+          `defines a trigger routine, which a trigger in place may run: ${kind}`,
+          line
+        );
+    }
     const schedules = (kind) => `schedules with pg_cron: ${kind}`;
     for (const { kind, line } of loops.filter(scheduled))
       add(notices, schedules(kind), line);

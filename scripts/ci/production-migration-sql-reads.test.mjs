@@ -227,3 +227,15 @@ for (const sql of [
   test(`a DELETE that nothing pending reaches admits: ${sql}`, () => {
     assert.deepEqual(classifyMigrationSql(sql), []);
   });
+
+test('a DELETE that names a routine a pending migration renames refuses', () => {
+  const kinds = classifyMigrationSql(
+    "DELETE FROM public.a WHERE b = any_call('f'); ALTER FUNCTION public.g() RENAME TO f;"
+  ).map(({ kind }) => kind);
+  assert.ok(
+    kinds.includes(
+      'delete-all (DELETE filtered by a routine a pending migration makes)'
+    ),
+    kinds.join()
+  );
+});

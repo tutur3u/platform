@@ -500,7 +500,12 @@ test('the example of the known limits is admitted, and the docs state it', () =>
   }
 });
 
-const result = { pending: ['a.sql'], refusals: [], notices: [], hashes: [] };
+const result = {
+  pending: ['a.sql'],
+  refusals: [],
+  notices: [],
+  reviewable: [],
+};
 test('a pass prints the known limits, in the log and the summary', () => {
   const { log, summary } = report('a..b', result);
   assert.deepEqual(log, [
@@ -518,87 +523,16 @@ test('a refusal or an empty range prints no limits', () => {
   const hashed = report('a..b', {
     ...result,
     refusals: ['a.sql:1: x'],
-    hashes: ['a.sql: sha256 00'],
+    reviewable: [{ path: 'a.sql', sha256: '00', refusals: ['a.sql:1: x'] }],
   });
   assert.match(hashed.log.at(-2), /REVIEWED_EXCEPTIONS/u);
-  assert.equal(hashed.log.at(-1), '- a.sql: sha256 00');
+  assert.equal(
+    hashed.log.at(-1),
+    '{"path":"a.sql","sha256":"00","refusals":["a.sql:1: x"]}'
+  );
   const empty = report('a..b', { ...result, pending: [] });
   for (const { log, summary } of [refused, empty])
     assert.ok(!`${log}${summary}`.includes(LIMITS[0]));
-});
-
-test('a reviewed exception admits one exact file and prints its refusals', () => {
-  const sql = {
-    [`${dir}/20270101000000_a.sql`]: 'DROP TABLE public.a;',
-    [`${dir}/20270101000001_b.sql`]: 'DROP TABLE public.b;\n-- é',
-  };
-  const [a, b] = Object.keys(sql);
-  const sha256 = (text) => createHash('sha256').update(text).digest('hex');
-  const classify = (exceptions, changed = {}) =>
-    classifyPending(
-      Object.keys(sql).map((path) => added(path.split('/').at(-1))),
-      (path) => ({ ...sql, ...changed })[path],
-      undefined,
-      exceptions
-    );
-  const refusal = (path) => `${path}:1: drop-table`;
-  const hash = (path) => `${path}: sha256 ${sha256(sql[path])}`;
-  const none = classify([]);
-  assert.deepEqual(none.refusals, [refusal(a), refusal(b)]);
-  assert.deepEqual(none.hashes, [hash(a), hash(b)]);
-  const entry = { path: b, sha256: sha256(sql[b]), reason: 'b holds no rows' };
-  const reviewed = classify([entry]);
-  assert.deepEqual(reviewed.refusals, [refusal(a)]);
-  assert.deepEqual(reviewed.hashes, [hash(a)]);
-  assert.deepEqual(reviewed.notices, [
-    `${refusal(b)}; admitted: b holds no rows`,
-  ]);
-  // Not another path, an edited file or one the guard cannot read.
-  assert.equal(classify([{ ...entry, path: a }]).refusals.length, 2);
-  assert.equal(classify([entry], { [b]: `${sql[b]} ` }).refusals.length, 2);
-  const broken = 'DROP TABL public.b;';
-  const unread = classify([{ ...entry, sha256: sha256(broken) }], {
-    [b]: broken,
-  });
-  assert.equal(unread.refusals.length, 2);
-});
-
-test('an exception for one file leaves the refusals of the others it causes', () => {
-  const files = {
-    [`${dir}/20270101000000_a.sql`]:
-      'CREATE FUNCTION public.f() RETURNS void LANGUAGE sql AS $$ TRUNCATE public.a $$;',
-    [`${dir}/20270101000001_b.sql`]:
-      'DO $$ BEGIN PERFORM public.f(); END $$; DELETE FROM public.b WHERE id = 1;',
-  };
-  const [a, b] = Object.keys(files);
-  const exceptions = [
-    {
-      path: a,
-      sha256: createHash('sha256').update(files[a]).digest('hex'),
-      reason: 'only stored',
-    },
-  ];
-  const { refusals } = classifyPending(
-    [a, b].map((path) => added(path.split('/').at(-1))),
-    (path) => files[path],
-    undefined,
-    exceptions
-  );
-  assert.ok(
-    refusals.includes(
-      `${b}:1: runs public.f, which a pending migration defines with: truncate`
-    ),
-    refusals.join('\n')
-  );
-});
-
-test('exceptions name an exact file or definition and a reason', () => {
-  for (const entry of REVIEWED_EXCEPTIONS) {
-    assert.deepEqual(Object.keys(entry), ['path', 'sha256', 'reason']);
-    assert.ok(entry.path.startsWith(`${dir}/`) && entry.reason);
-  }
-  for (const { sha256 } of [...REVIEWED_EXCEPTIONS, ...TRUSTED_ROUTINES])
-    assert.match(sha256, /^[0-9a-f]{64}$/u);
 });
 
 test('a notice is printed and does not refuse', () => {

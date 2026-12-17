@@ -42,14 +42,16 @@ export function decodeMigration(bytes) {
   }
 }
 
+const hash = (text) => createHash('sha256').update(text).digest('hex');
+
 // entries: [{ status, mode, path }] from `git diff --raw`.
 // readFile(path) returns the target content of an added file. The pending
 // files are classified together: a statement in one can change what a
 // statement in another does. earlier(name) returns the definitions of a
 // routine in the migrations already applied (see earlierRoutines). `notices`
 // names what a reviewer should read, which does not refuse: also each refusal
-// that `exceptions` (see REVIEWED_EXCEPTIONS) admits. `hashes` names the
-// sha256 of each refused file that an exception could name.
+// that `exceptions` (see REVIEWED_EXCEPTIONS) admits. `reviewable` holds, for
+// each refused file, the { path, sha256, context, refusals } of one.
 export function classifyPending(
   entries,
   readFile,
@@ -76,8 +78,10 @@ export function classifyPending(
     }
     try {
       const source = readFile(path);
-      const sha256 = createHash('sha256').update(source).digest('hex');
-      slots.push({ path, sha256, inspection: inspectMigrationSql(source) });
+      const sha256 = hash(source);
+      const inspection = inspectMigrationSql(source);
+      inspection.file = path.split('/').at(-1);
+      slots.push({ path, sha256, inspection });
     } catch (error) {
       if (!(error instanceof SqlScanError)) throw error;
       slots.push([`${path}: ${error.message}`]);
@@ -88,11 +92,25 @@ export function classifyPending(
   const read = slots
     .filter((slot) => !Array.isArray(slot))
     .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  // The sha256 of the migrations that apply before the file of `slot`: those
+  // already applied, and the pending ones before it.
+  const contextOf = (slot) => {
+    const before = [
+      ...(earlier.files?.() ?? []),
+      ...read.slice(0, read.indexOf(slot)),
+    ]
+      .map(({ path, source, sha256 = hash(source) }) => `${path} ${sha256}\n`)
+      .sort();
+    return hash(before.join(''));
+  };
   const inspections = read.map((slot) => slot.inspection);
-  const own = pendingFindings(inspections, earlier);
+  const joint = pendingFindings(inspections, earlier);
   const exception = (slot) =>
     exceptions.find(
-      ({ path, sha256 }) => path === slot.path && sha256 === slot.sha256
+      ({ path, sha256, context }) =>
+        path === slot.path &&
+        sha256 === slot.sha256 &&
+        context === contextOf(slot)
     );
   const reviewed = read.filter(exception).map((slot) => slot.inspection);
   const callees = calleeFindings(inspections, earlier, reviewed);
@@ -100,32 +118,31 @@ export function classifyPending(
     list.map(({ kind, line }) => `${slot.path}:${line}: ${kind}`);
   const refusals = [];
   const notices = [];
-  const hashes = [];
+  const reviewable = [];
   for (const slot of slots) {
     if (Array.isArray(slot)) {
       refusals.push(...slot);
       continue;
     }
     const i = read.indexOf(slot);
-    const found = told(slot, [...own[i], ...callees[i].findings]);
+    const found = told(slot, [...joint[i], ...callees[i].findings]);
     const entry = exception(slot);
-    // What the file holds read alone, which the review admitted.
-    const admitted = entry
-      ? told(slot, [
-          ...pendingFindings([slot.inspection], earlier)[0],
-          ...calleeFindings([slot.inspection], earlier)[0].findings,
-        ])
-      : [];
-    const refused = found.filter((text) => !admitted.includes(text));
+    const admits = (text) => Boolean(entry?.refusals.includes(text));
+    const refused = found.filter((text) => !admits(text));
     refusals.push(...refused);
-    if (refused.length > 0) hashes.push(`${slot.path}: sha256 ${slot.sha256}`);
-    if (entry)
-      notices.push(
-        ...admitted.map((text) => `${text}; admitted: ${entry.reason}`)
-      );
+    const { path, sha256 } = slot;
+    if (refused.length > 0)
+      reviewable.push({
+        path,
+        sha256,
+        context: contextOf(slot),
+        refusals: found,
+      });
+    for (const text of found.filter(admits))
+      notices.push(`${text}; admitted: ${entry.reason}`);
     notices.push(...told(slot, callees[i].notices));
   }
-  return { pending: pending.sort(), refusals, notices, hashes };
+  return { pending: pending.sort(), refusals, notices, reviewable };
 }
 
 // Parses `git diff --raw -z --no-renames`: ":<old> <new> <oldsha> <newsha> <S>\0<path>\0".
@@ -146,7 +163,7 @@ export function parseRaw(raw) {
 
 // Printed when the guard admits pending SQL.
 export const LIMITS = [
-  'A pass is not proof that these migrations are safe. The guard refuses the destructive SQL it recognises. It does not follow a value through a variable, a SELECT INTO or a routine parameter, and it does not read what triggers, defaults, policies and views already in place run. It admits a DELETE, or a loop that changes the rows a query returns, in a routine that is only stored, and, with a notice, in one that a pg_cron command later runs on its schedule. It does not detect a condition that matches every row, or an UPDATE or upsert that overwrites every row outside such a loop. It admits this block, which deletes every row of public.users:',
+  'A pass is not proof that these migrations are safe. The guard refuses the destructive SQL it recognises. It does not follow a value through a variable, a SELECT INTO, a routine parameter or what a routine returns, and it does not read what triggers, defaults, policies and views already in place run. It admits a DELETE, or a loop that changes the rows a query returns, in a routine that is only stored, and, with a notice, in one that a pg_cron command later runs on its schedule. It does not detect a condition that matches every row, or an UPDATE or upsert that overwrites every row outside such a loop. It admits this block, which deletes every row of public.users:',
   '  CREATE TABLE public.e (u int);',
   '  DO $$ DECLARE r record; v int; BEGIN',
   '    FOR r IN SELECT id FROM public.users EXCEPT SELECT u FROM public.e LOOP',
@@ -160,7 +177,7 @@ const annotation = (text) =>
 
 // What the guard prints for a range named `range` and adds to the job
 // summary, as lines, given what classifyPending returned for it.
-export function report(range, { pending, refusals, notices, hashes }) {
+export function report(range, { pending, refusals, notices, reviewable }) {
   const listed = [
     `Pending production migration SQL ${range}: ${pending.length}`,
     ...pending.map((path) => `- ${path}`),
@@ -175,10 +192,10 @@ export function report(range, { pending, refusals, notices, hashes }) {
     log.push(
       '::error::Automatic production migration refused. Apply destructive or edited migrations only through a reviewed manual path with a verified backup.'
     );
-    if (hashes.length > 0)
+    if (reviewable.length > 0)
       log.push(
-        'If a reviewer who did not write a migration reads it and finds it safe, admit that exact file with an entry { path, sha256, reason } in REVIEWED_EXCEPTIONS (scripts/ci/production-migration-sql-exceptions.mjs). Any edit to the file voids the entry:',
-        ...hashes.map((text) => `- ${text}`)
+        'If a reviewer who did not write a migration reads it and finds each refusal below safe, admit those with this entry and a `reason` in REVIEWED_EXCEPTIONS (scripts/ci/production-migration-sql-exceptions.mjs). It admits no other refusal, and any change to the file or to the migrations that apply before it voids it:',
+        ...reviewable.map((entry) => JSON.stringify(entry))
       );
   } else if (pending.length > 0) {
     const [lead, ...rest] = LIMITS;

@@ -185,11 +185,10 @@ Record both results in the cutover report after promotion.
 
   A pass is not proof that a migration is safe. Review what each migration
   deletes and updates as well. The guard does not follow a value through a
-  variable, a `SELECT INTO` or a routine parameter. It refuses a `DELETE` or `UPDATE` that
-  reads the variable of a loop over a query as the migrations apply, but admits
-  this block, which
-  copies the same value to another variable and deletes every row of
-  `public.users`:
+  variable, a `SELECT INTO`, a routine parameter or what a routine returns. It
+  refuses a `DELETE` or `UPDATE` that reads the variable of a loop over a query
+  as the migrations apply, but admits this block, which copies the same value
+  to another variable and deletes every row of `public.users`:
 
   ```sql
   CREATE TABLE public.e (u int);
@@ -210,32 +209,36 @@ Record both results in the cutover report after promotion.
   as `TRUNCATE` or an `EXECUTE` of a computed string; when one is made in a
   `DO` block or by a rename, or cannot be read; when an applied file rebuilds
   routines from their stored text (`pg_get_functiondef` or `prosrc`) or fills
-  their names in, and a string in it names this one; and when no migration
-  defines a routine named with a schema, other than one PostgreSQL or Supabase
-  provides (such as `pg_catalog`, `auth` or `storage`). Only pending
-  migrations can refuse. It prints a notice, and does not refuse, for a name
-  without a schema that no migration defines and that is not on its list of
-  built-in routines, for a routine that a `pg_cron` command runs, which
-  happens later on its schedule, and for one that runs by a trigger a pending
-  migration makes on a table they do not write by name while they write
-  another (a write of a view, a partition or a referenced table may fire it).
-  A routine that is only stored passes, until a later migration runs it. The
-  guard refuses a `ROLLBACK`, which undoes what it reads as done.
+  their names in, and a string in it is its name, with or without argument
+  types; and when no migration defines a routine named with a schema, other
+  than one PostgreSQL or Supabase provides (such as `pg_catalog`, `auth` or
+  `storage`). Only pending migrations can refuse. It prints a notice, and does
+  not refuse, for a name without a schema that no migration defines and that
+  is not on its list of built-in routines, for a routine that a `pg_cron`
+  command runs, which happens later on its schedule, and for one that runs by
+  a trigger a pending migration makes on a table they do not write by name
+  while they write another (a write of a view, a partition or a referenced
+  table may fire it), or by a trigger already in place when a pending
+  migration defines the trigger routine. A routine that is only stored passes,
+  until a later migration runs it. The guard refuses a `ROLLBACK`, which
+  undoes what it reads as done.
 
   Each refusal names the file and line, the routine, the migration that
-  defines it and the reason, and the log gives the sha256 of each refused
-  file. Rewrite the migration when you can, such as by running the statement
-  itself instead of a routine. When the statement is right as it is, a
-  reviewer who did not write the migration reads it, and the pull request that
-  adds the migration also adds `{ path, sha256, reason }` to
-  `REVIEWED_EXCEPTIONS` in
+  defines it and the reason, and the log prints the exception entry each
+  refused file would need. Rewrite the migration when you can, such as by
+  running the statement itself instead of a routine. When the statement is
+  right as it is, a reviewer who did not write the migration reads it, and the
+  pull request that adds the migration also adds that entry, `{ path, sha256,
+  context, refusals }` with a `reason`, to `REVIEWED_EXCEPTIONS` in
   [`production-migration-sql-exceptions.mjs`](https://github.com/tutur3u/platform/blob/main/scripts/ci/production-migration-sql-exceptions.mjs).
-  The guard then prints what it refuses in that exact file, read alone, as
-  notices. What another pending file adds still refuses, so release that one
-  first. Any edit to the file voids the entry. `TRUSTED_ROUTINES` in the same
-  file admits runs of `audit.enable_tracking` and `audit.disable_tracking` by
-  the sha256 of each definition, so a new definition needs a review and an
-  entry.
+  The guard then prints those refusals of that exact file as notices. Any
+  other refusal still stops it. An edit to the file voids the entry, and so
+  does any change to the migrations that apply before it, also a new one,
+  since a foreign key or a routine one adds can change what the file deletes:
+  review the file again then, and record the new entry. `TRUSTED_ROUTINES` in
+  the same file admits runs of `audit.enable_tracking` and
+  `audit.disable_tracking` by the sha256 of each definition, so a new
+  definition needs a review and an entry.
 
   The guard does not read what triggers, defaults, policies and views already
   in place run when a migration writes or reads a table. Nor does it know a

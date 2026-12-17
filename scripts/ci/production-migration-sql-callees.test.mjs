@@ -193,6 +193,14 @@ for (const [name, sql] of [
     );
   });
 
+test('a routine only a filled-in CREATE makes refuses, also in a provided schema', () => {
+  const sql = fill('CREATE FUNCTION auth.%I() RETURNS void', "'wipe'");
+  assert.deepEqual(
+    classify([sql], 'SELECT auth.wipe();').refusals,
+    at([unread('auth.wipe')])
+  );
+});
+
 test('applied SQL that rebuilds routines does not make built-in names known', () => {
   const sql = patch("'now()'::regprocedure");
   assert.deepEqual(classify([sql], 'SELECT now();'), {
@@ -201,6 +209,31 @@ test('applied SQL that rebuilds routines does not make built-in names known', ()
     loads: 1,
   });
 });
+
+for (const [name, applied, sql] of [
+  [
+    'calls an applied one that deletes',
+    [define('public.f')],
+    define('public.g', 'LANGUAGE sql AS $$ SELECT public.f() $$;'),
+  ],
+  [
+    'writes a table whose pending trigger deletes',
+    [FIRED],
+    `${define('public.g', `LANGUAGE sql AS $$ ${WRITE} $$;`)} ${TRIGGER}`,
+  ],
+])
+  test(`a pg_cron command is a notice when its pending routine ${name}`, () => {
+    const job = "SELECT cron.schedule('j', '* * * * *', 'SELECT public.g()');";
+    const { refusals, notices } = classify(applied, `${sql} ${job}`);
+    assert.deepEqual(refusals, []);
+    const [deletes] = at([from('a DELETE')]);
+    assert.ok(
+      notices.includes(
+        deletes.replace(': runs', ': schedules with pg_cron: runs')
+      ),
+      notices.join('\n')
+    );
+  });
 
 test('a routine that an applied routine calls is read, also in a cycle', () => {
   const applied = [
@@ -399,7 +432,7 @@ test('a name a pending file gives a routine refuses when it runs', () => {
       [define('public.k', SAFE)],
       'ALTER FUNCTION public.k() RENAME TO f; SELECT public.f();'
     ).refusals,
-    at(['runs public.f, a name a pending migration gives a routine'])
+    at(['runs public.f, a name pending 20260101000000_b.sql gives a routine'])
   );
 });
 

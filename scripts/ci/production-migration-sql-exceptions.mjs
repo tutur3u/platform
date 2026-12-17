@@ -3,14 +3,17 @@
 // changes.
 
 // Pending migration files a reviewer who did not write them has read and
-// admitted: { path, sha256, reason }, where `sha256` is of the file's bytes
-// (the guard prints it when it refuses the file) and `reason` says why what
-// the guard refuses is safe. An entry is added in the same pull request as
-// the migration, and may go once production has applied it. It admits what
-// the guard refuses in the file read alone: what another pending file adds to
-// that still refuses, as does a file that runs a routine this one defines. A
-// file the guard cannot read, or one edited, deleted or renamed, has no
-// exception.
+// admitted: { path, sha256, context, refusals, reason }. `sha256` is of the
+// file's bytes, `context` of the path and bytes of every migration that
+// applies before it, and `refusals` are the exact refusals the reviewer found
+// safe, for `reason`. The guard prints all but `reason` when it refuses the
+// file. What a migration does depends on those before it: a foreign key one
+// adds extends a DELETE, and a new definition replaces a routine. So a change
+// to any of them voids the entry, also a new one, and the file needs another
+// review. An entry is added in the same pull request as the migration, and may
+// go once production has applied it. It does not admit a file that runs a
+// routine this one defines. A file the guard cannot read, or one edited,
+// deleted or renamed, has no exception.
 export const REVIEWED_EXCEPTIONS = Object.freeze([]);
 
 // Definitions of applied routines that pending migrations may run although
@@ -23,6 +26,16 @@ export const REVIEWED_EXCEPTIONS = Object.freeze([]);
 // no rows.
 export const TRUSTED_ROUTINES = Object.freeze(
   [
+    {
+      routine: 'audit.disable_tracking',
+      sha256:
+        '974d63520b842084d550cd72ed3033913aaabb82d476dd2e369a0dd3076a3ff2',
+    },
+    {
+      routine: 'audit.enable_tracking',
+      sha256:
+        'f33efd89a344a72f25d04c55bf7b81fbacff9e5ce5d176f6f8e2dcb594ee8480',
+    },
     {
       routine: 'audit.disable_tracking',
       sha256:
