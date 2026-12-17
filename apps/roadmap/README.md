@@ -199,7 +199,9 @@ that landed without a pull request (`commits`), and the app whose production
 deploy must contain them. Work behind a flag that is off by default, or
 gated to staff or a pilot allowlist, is marked `access: 'selected'`: it stays
 In progress, with a note that it is deployed but not open to every workspace,
-until the mark is removed; mobile work counts once
+until the mark is removed; work whose last commits are not on main yet is marked
+`partial: true` and stays Finished, not released yet until the rest is cited;
+mobile work counts once
 a distributed store build contains it, and a title names the platform when
 only one build does. Every track and milestone summary has a Vietnamese
 version (`summaryVi`), checked by a test; titles use `titleVi` where one is
@@ -211,6 +213,7 @@ by hand; `packages/roadmap-core/src/live/status.ts` derives it from evidence:
 | Live | Every cited PR merged (one that closed unmerged or could not be read keeps the curated fallback) and the app's deployed commit is at or after the last merge on main. Mobile needs the latest `mobile-v*` release tag to contain the merge. Items with no deploy target are live once merged. |
 | Finished, not released yet | Merged; production does not contain it yet, or the deploy cannot be verified publicly. |
 | Manual check | For an app whose version the page cannot read. See [Manual checks](#manual-checks). |
+| Serving app | `app` is the app that answers the item's address, which is not always the one its commits touch: the gateway serves `/terms`, `/privacy` and `/legal` from Marketing. Open the page before citing it. |
 | Commit evidence | A deliverable may cite full commit SHAs instead of PRs. The build (`scripts/commit-log.mjs` `readCitedCommits`, written to `.generated/evidence.json`) proves each one is on main, and records under `delivery.behind` which cited commits every version now in production lacks, by git ancestry rather than date. The item is Live once each app in `app` and `alsoIn` serves a version that contains every cited commit, and Finished, not released yet until then. For versions released after the build, the Worker's hourly refresh answers the same question from its stored 30-day ledger (`src/stack-delivery.ts`), without a GitHub call of its own. Only the newest probe counts: a version nobody checked, or an app it could not read, is never Live and reads as rolling out, unless a [manual check](#manual-checks) covers it. A cited commit the build did not find keeps the curated fallback. |
 | Moves | `requires: 'workers'` and `requires: 'path'` are Live only while the public probe shows the app served from Workers, or answering at its tuturuuu.com path. The probe is the proof: the gateway makes the move, so the app's own version may not contain the cited commit. Web counts as moved to Workers once every gateway family reports its build. |
 | Waiting for merge | Every unmerged PR is open, not draft and approved. |

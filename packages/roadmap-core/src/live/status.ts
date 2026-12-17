@@ -45,6 +45,11 @@ export type Deliverable = {
   requires?: 'workers' | 'path';
   /** Not switched on for every workspace: never live, and the row says so. */
   access?: 'selected';
+  /**
+   * Part of the work is not on main yet: a release of the cited commits alone
+   * is never live. Cite the rest and drop the mark once it lands.
+   */
+  partial?: true;
 };
 
 export type Milestone = {
@@ -287,7 +292,8 @@ export function deriveDeliverable(
     ...(mergedAt ? [mergedAt] : []),
     ...commits.map((commit) => commit.at),
   ]) as string;
-  const included = deployed(deliverable, index, mergedAt);
+  const delivered = deployed(deliverable, index, mergedAt);
+  const included = deliverable.partial && delivered ? false : delivered;
   if (included && deliverable.access === 'selected')
     return { ...fallback, status: 'in_progress', openedAt: shippedAt };
   return {

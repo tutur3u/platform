@@ -426,3 +426,13 @@ describe('delivery: walking the ledger', () => {
       assert.equal(parseDelivery(broken, head, cited), null);
   });
 });
+
+describe('delivery: work that is still landing', () => {
+  it('waits while part of the work is not on main yet', () => {
+    const released = index([stack([app()])]);
+    assert.equal(deriveDeliverable(item(), released).status, 'live');
+    const state = deriveDeliverable(item({ partial: true }), released);
+    assert.equal(state.status, 'waiting_for_prod_sync');
+    assert.equal(noteKind(item(), state), 'awaitingDeploy');
+  });
+});
