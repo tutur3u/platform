@@ -102,10 +102,16 @@ async function startWorker(t, secrets) {
   await worker.ready;
   await recordNativeWorker(worker, app);
   const target = await worker.url;
-  return (path, host = ROOT_HOST) =>
+  return (path, host = ROOT_HOST, method = 'GET') =>
     new Promise((resolve, reject) => {
       httpRequest(
-        { host: target.hostname, port: target.port, path, headers: { host } },
+        {
+          host: target.hostname,
+          port: target.port,
+          path,
+          method,
+          headers: { host },
+        },
         (response) => {
           response.resume();
           response.on('end', () =>
@@ -150,6 +156,16 @@ test(
         assert.equal(response.location, location, path);
         assert.equal(response.cacheControl, 'private, no-store', path);
         assert.deepEqual(response.setCookie, [], path);
+      }
+      const head = await call('/boards?a=1', ROOT_HOST, 'HEAD');
+      assert.equal(head.status, 307);
+      assert.equal(head.location, 'https://tuturuuu.com/mind/boards?a=1');
+      for (const method of ['POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']) {
+        const denied = await call('/api/boards', ROOT_HOST, method);
+        assert.equal(denied.status, 405, method);
+        assert.equal(denied.location, '');
+        assert.equal(denied.cacheControl, 'private, no-store');
+        assert.deepEqual(denied.setCookie, []);
       }
       // The apex mount itself answers a signed-out visitor with its login.
       const mounted = await call('/mind', APEX);

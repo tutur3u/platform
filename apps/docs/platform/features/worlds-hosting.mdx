@@ -48,10 +48,19 @@ dot. Reject invalid names, ports in the hostname input, and wildcard claims.
    `WORLDS_CONSOLIDATION_ENABLED=true`, remove `/worlds` from
    `PENDING_WEB_MOUNTS`, and add `mind,hive` to `SUBDOMAIN_REDIRECT_APPS`.
 
-Mind and Hive have no Workers of their own: `tuturuuu-mind` and `tuturuuu-hive`
-are not published, and Worlds serves both sections from Web data through
-`@tuturuuu/internal-api`. The redirect Worker therefore runs `mind` and `hive`
-without `APP_MIND` or `APP_HIVE` bindings.
+The Worlds sections remain independent of the proposed Hive and Mind mounts.
+Under IRIS-HM-1 the legacy hosts keep their Worlds destinations until both
+apps rejoin rotation, every serving version proves the verifier floor and
+accepts current and next tokens with the same accept-only slot, and staging
+and signed-in QA pass. Both apps also stay held until a fenced Mind login
+finishes within one explicit confirmation or ends signed out. Web owns fence
+clearing and session writes. See `apps/mind/src/proxy-mounted-mfa.test.ts`
+for the satellite side. The route-free builds do not enable any binding.
+A separately approved gateway change may then mount the exact `/mind` and
+`/hive` paths and their descendants. Redirect only GET and HEAD to the
+matching apex path, preserving suffix and query. Use 307 for the canary and
+301 after QA. Keep the existing Worlds sections and aliases. See
+`apps/mind/src/runtime/legacy-host.test.ts` and `apps/hive/cloudflare/apex-mount.test.mjs`.
 
 Before the mount is live or while its binding is absent, Web handles ordinary
 `/worlds` requests. A bound Worlds Worker owns its responses, including 404s.
@@ -62,7 +71,7 @@ for the intended workspaces once the mount is live and the Worlds shell has
 consolidation enabled. Until then, dashboard Mind and Hive links retain their
 satellite destinations by default.
 
-After activation, Mind page navigations move to `/worlds/mind` and Hive page
+Under the Worlds consolidation rule, Mind page navigations move to `/worlds/mind` and Hive page
 navigations move to `/worlds/labs` with a `301` and `Cache-Control: no-store`.
 Deep links retain their query strings and drop the leading `/en`. With no
 legacy binding, other methods and machine paths on those hosts get a no-store
@@ -76,7 +85,7 @@ Each layer has a one-step rollback.
 | Layer | Rollback |
 | --- | --- |
 | Apex mount | Remove `/worlds,/worlds/*` from `GATEWAY_MOUNTED_PATHS` or restore the captured gateway Worker version. |
-| Legacy redirects | Remove `mind,hive` from `SUBDOMAIN_REDIRECT_APPS` to return all requests to `APP_MIND` and `APP_HIVE`. |
+| Legacy redirects | Restore the captured redirect Worker and hostname attachments. Keep the standalone Workers unrouted until all prerequisites pass. |
 | Worlds consolidation | Set `WORLDS_CONSOLIDATION_ENABLED=false`. |
 
 The [Gateway runbook](/build/devops/gateway-worker#worlds-mount-and-legacy-redirects)

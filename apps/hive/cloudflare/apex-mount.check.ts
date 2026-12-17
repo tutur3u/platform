@@ -117,7 +117,22 @@ check('the app-owned config is what the generated worker spreads', () => {
     /node --test cloudflare\/deployment-profile\.test\.mjs cloudflare\/apex-mount\.test\.mjs/
   );
   assert.match(workflow, /NEXT_PUBLIC_APP_URL=https:\/\/hive\.tuturuuu\.com/);
-  assert.match(workflow, /NEXT_PUBLIC_APP_URL: https:\/\/hive\.tuturuuu\.com/);
+  const production = workflow.split('  hive-cutover-artifact:')[1] ?? '';
+  assert.match(
+    production,
+    /NEXT_PUBLIC_APP_URL: https:\/\/tuturuuu\.com\/hive/
+  );
+  assert.match(production, /github.ref == 'refs\/heads\/main'/);
+  assert.match(
+    production,
+    /NEXT_PUBLIC_SUPABASE_URL: \$\{\{ vars\.PRODUCTION_SUPABASE_URL \}\}/
+  );
+  assert.match(
+    production,
+    /NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: \$\{\{ vars\.PRODUCTION_SUPABASE_PUBLISHABLE_KEY \}\}/
+  );
+  assert.match(production, /hive-native-artifact\.py restore/);
+  assert.match(production, /hive-native-artifact\.py verify/);
 });
 
 check('the mount is isolated and owns only NEXT_LOCALE (D360 R3/R4)', () => {

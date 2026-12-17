@@ -69,6 +69,32 @@ const named = (worker) =>
 const read = (path) => readFileSync(join(repoRoot, path), 'utf8');
 const workflow = (app) => `.github/workflows/${app}-cloudflare.yaml`;
 
+// Hive validates its restored artifact offline. Exempt exactly one complete
+// line in that workflow. Keep scanning every other command and credential.
+const HIVE_DRY_RUN = `          bun x --no-install ${LEGACY} deploy --dry-run --config "$EMITTED_CONFIG" --outdir "$RUNNER_TEMP/hive-restored-dry-run"`;
+function publicationSource(file, text) {
+  if (file !== workflow('hive')) return text;
+  const lines = text.split('\n');
+  const index = lines.indexOf(HIVE_DRY_RUN);
+  if (index >= 0) lines.splice(index, 1);
+  return lines.join('\n');
+}
+
+test('only one exact offline Hive validation command is exempt', () => {
+  const scan = (text) => publicationSource(workflow('hive'), text);
+  assert.doesNotMatch(scan(HIVE_DRY_RUN), PUBLISH);
+  assert.match(publicationSource(workflow('mind'), HIVE_DRY_RUN), PUBLISH);
+  for (const command of [
+    HIVE_DRY_RUN.replace(' --dry-run', ''),
+    HIVE_DRY_RUN.replace('--dry-run', '--dry-run=false'),
+    `${HIVE_DRY_RUN} --env production`,
+    `${HIVE_DRY_RUN}\n${HIVE_DRY_RUN}`,
+    `${HIVE_DRY_RUN}\ncf deploy --prebuilt`,
+    `CLOUDFLARE_API_TOKEN: x\n${HIVE_DRY_RUN}`,
+  ])
+    assert.match(scan(command), PUBLISH);
+});
+
 /** Every Worker a gateway or redirect config binds, in either activation. */
 function servedWorkers() {
   const served = new Set(Object.values(APEX_MIGRATION).flatMap(Object.values));
@@ -178,7 +204,11 @@ test('its configs set no route, expose no URL and publish nothing', () => {
       const text = read(file);
       assert.doesNotMatch(text, ROUTE_KEY, `${file} routes ${worker}`);
       assert.doesNotMatch(text, EXPOSED_ON, `${file} exposes ${worker}`);
-      assert.doesNotMatch(text, PUBLISH, `${file} publishes ${worker}`);
+      assert.doesNotMatch(
+        publicationSource(file, text),
+        PUBLISH,
+        `${file} publishes ${worker}`
+      );
     }
     // Omitting the keys enables workers.dev, so each config turns both off.
     for (const file of [

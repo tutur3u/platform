@@ -174,6 +174,7 @@ const EXTRA_PROTECTED_INPUTS = {
     'scripts/turbo-platform.js',
   ],
   'finance-cloudflare.yaml': ['scripts/ci/finance-cutover-*'],
+  'hive-cloudflare.yaml': ['scripts/ci/strip-server-source-maps.sh'],
   'mastermind-cloudflare.yaml': [
     'apps/web/src/lib/mastermind/fleet/**',
     ...PUBLICATION_INPUTS,

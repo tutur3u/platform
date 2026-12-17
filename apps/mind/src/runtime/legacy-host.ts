@@ -1,6 +1,6 @@
 /**
  * The production legacy host: `mind.tuturuuu.com` only moves visitors to the
- * apex mount. Every method gets a path-preserving 307 to
+ * apex mount. GET and HEAD receive a path-preserving 307 to
  * `https://tuturuuu.com/mind<path><query>` before any auth, locale or app
  * handling. The target origin and base are fixed constants, never read from
  * the request, so no Host, forwarded header, path or query can change them.
@@ -57,11 +57,13 @@ export function legacyHostResponse(
   const url = new URL(request.url);
   if (url.hostname.toLowerCase() !== LEGACY_HOST) return null;
   const method = request.method.toUpperCase();
-  if (
-    url.pathname === BUILD_INFO_PATH &&
-    (method === 'GET' || method === 'HEAD')
-  )
-    return null;
+  // A 307 preserves the request body. Keep writes off the shared origin.
+  if (method !== 'GET' && method !== 'HEAD')
+    return new Response(null, {
+      status: 405,
+      headers: { Allow: 'GET, HEAD', 'Cache-Control': PRIVATE_NO_STORE },
+    });
+  if (url.pathname === BUILD_INFO_PATH) return null;
 
   const target = new URL(MOUNT_ORIGIN);
   target.pathname = mountPathname(url.pathname);

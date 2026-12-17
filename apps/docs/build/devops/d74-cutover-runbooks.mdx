@@ -287,13 +287,10 @@ Each sealed artifact carries only its own environment's root host. `scripts/ci/m
 | Item | Value |
 | --- | --- |
 | Worker | `tuturuuu-mind` |
-| Hosts | mind.tuturuuu.com |
-| Artifact | mind-cloudflare.yaml (`mind-cutover-<sha>`) |
-| Vercel rollback pin | dpl_9H1vKG4Pkup7TeBhY5umdpvg7pqn |
-| Packet | `mind-start-void` |
-| Smoke | `node scripts/cutover-smoke.mjs mind https://mind.tuturuuu.com` |
-| Coordination secret | `TUTURUUU_APP_COORDINATION_SECRET` = exactly Web's signer value (the `SUPABASE_SECRET_KEY` value), plus the same `SUPABASE_SECRET_KEY`; never leave it unset |
 | Abuse guard | Service binding `ABUSE_GUARD` → `tuturuuu-abuse-guard`, secret `ABUSE_GUARD_KEY_PEPPER`, and text variable `ABUSE_GUARD_FAMILIES=proxy`; `ABUSE_GUARD_TIMEOUT_MS` is optional. Upstash is not required. |
+| Qualification | `mind-cloudflare.yaml` builds `mind-cutover-production-<sha>` without routes |
+| Hold | IRIS-HM-1 requires both apps in rotation, proven verifier floors and current/next acceptance, staging and signed-in QA before `/mind` |
+| Packet | [Mind readiness](/build/devops/mind-start-void) |
 
 ## Not cut over tonight
 
@@ -302,18 +299,16 @@ Each sealed artifact carries only its own environment's root host. `scripts/ci/m
 - parley: already on Cloudflare (OpenNext).
 - contacts: stays on Vercel (a client uses it daily); its conversion needs its own rehearsed rollback.
 - mastermind: held by the wave-2 security hold.
-- learn, chat, infrastructure, mind, hive: sources merged; packets exist but production artifact jobs and Vercel pins are still to capture.
+- learn, chat, infrastructure: sources merged; packets exist but production artifact jobs and Vercel pins are still to capture.
 
 ## Hive
 
 | Item | Value |
 | --- | --- |
 | Worker | `tuturuuu-hive` |
-| Hosts | hive.tuturuuu.com |
-| Artifact | hive-cloudflare.yaml, job hive-cutover-artifact |
-| Vercel rollback pin | none: no Vercel project, Cloudflare only |
-| Smoke | `node scripts/cutover-smoke.mjs hive https://hive.tuturuuu.com` |
-| Coordination secret | `TUTURUUU_APP_COORDINATION_SECRET` = exactly Web's signer value (the `SUPABASE_SECRET_KEY` value), plus the same `SUPABASE_SECRET_KEY`; never leave it unset |
+| Qualification | `hive-cloudflare.yaml` builds `hive-cutover-<sha>` without routes |
+| Hold | IRIS-HM-1 requires both apps in rotation, proven verifier floors and current/next acceptance, staging and signed-in QA before `/hive` |
+| Packet | [Hive readiness](/build/devops/hive-start-void) |
 
 ## cms
 

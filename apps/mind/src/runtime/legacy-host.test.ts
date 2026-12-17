@@ -74,7 +74,7 @@ describe('production legacy host', () => {
     expectInsideMount(response);
   });
 
-  it.each(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'])(
+  it.each(['GET', 'HEAD'])(
     'answers %s with a 307 that keeps the method',
     (method) => {
       expectMounted(
@@ -87,11 +87,27 @@ describe('production legacy host', () => {
   it('keeps serving the build identity to GET and HEAD only', () => {
     expect(redirect(`${LEGACY}/api/build-info`)).toBeNull();
     expect(redirect(`${LEGACY}/api/build-info`, { method: 'HEAD' })).toBeNull();
-    expectMounted(
-      redirect(`${LEGACY}/api/build-info`, { method: 'POST' }),
-      'https://tuturuuu.com/mind/api/build-info'
-    );
   });
+
+  it.each(['POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'])(
+    'never forwards %s across hosts',
+    (method) => {
+      for (const path of ['/api/build-info', '/boards?a=1', '/api/boards']) {
+        const response = redirect(`${LEGACY}${path}`, { method });
+        expect(response?.status).toBe(405);
+        expect(response?.headers.get('allow')).toBe('GET, HEAD');
+        expect(response?.headers.has('location')).toBe(false);
+        expect(response?.headers.get('cache-control')).toBe(
+          'private, no-store'
+        );
+        expect(response?.headers.getSetCookie()).toEqual([]);
+        expect(redirect(`${LEGACY}${path}`, { method }, STAGING)).toBeNull();
+        expect(
+          redirect('https://tuturuuu.com/mind' + path, { method })
+        ).toBeNull();
+      }
+    }
+  );
 
   it('matches the legacy host case-insensitively and ignores its port', () => {
     expectMounted(

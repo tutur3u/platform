@@ -233,10 +233,10 @@
       "uses": 2,
       "gap": "void-wave1-publication",
       "admitted": {
-        "decision": "https://github.com/tutur3u/platform/pull/7999",
-        "reason": "REV-7999: cutover workflow sets WRANGLER_SEND_METRICS false and names the emitted Wrangler config. It does not invoke wrangler. The void-wave1 publication gap and its removal condition remain."
+        "decision": "https://github.com/tutur3u/platform/commit/68f6d4df2a9049121d420940bb902d38347be409",
+        "reason": "Hive follows the native Start validation template for a credential-free deploy dry run on restored output with telemetry disabled. Remove the adapter when cf validates the same emitted configuration."
       },
-      "digest": "1beb88e2772be3324b55b9f33dcfe4b0c818fa7898de666878c61b1d0080214f"
+      "digest": "a1f2f8a1ae3c4c9295c983d5954f307f1b0baf77fe8be045dd30af26d412f71c"
     },
     ".github/workflows/infrastructure-cloudflare.yaml": {
       "lines": 6,

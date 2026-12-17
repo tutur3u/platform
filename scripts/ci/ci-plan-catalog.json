@@ -456,6 +456,7 @@
     "scripts/ci/production-publication-policy.ts",
     "scripts/ci/resolve-changed-files-core.ts",
     "scripts/ci/resolve-changed-files.ts",
+    "scripts/ci/strip-server-source-maps.sh",
     "scripts/ci/workflow-config-core.ts",
     "scripts/ci/workspace-dependency-closure.ts",
     "scripts/start-bridge-codemod/runtime-outcome.mjs",
