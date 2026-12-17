@@ -36,7 +36,7 @@ type ConnectedView =
 /**
  * Accounts tab: the mailboxes Mail can switch between, and the Gmail or
  * Outlook accounts connected to this person. Choosing which one is open
- * happens in the sidebar picker.
+ * happens in the user menu's mailbox switcher.
  */
 export function MailAccountsSettings({
   onOpenMailboxSettings,

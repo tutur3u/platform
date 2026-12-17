@@ -1,6 +1,13 @@
-import { createElement, type ReactNode } from 'react';
+import { withNuqsTestingAdapter } from 'nuqs/adapters/testing';
+import { createElement, type ReactElement, type ReactNode } from 'react';
 import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+function renderView(view: ReactElement) {
+  return renderToString(
+    createElement(withNuqsTestingAdapter({ searchParams: {} }), null, view)
+  );
+}
 
 const mocks = vi.hoisted(() => {
   const urls: string[] = [];
@@ -61,6 +68,21 @@ vi.mock('../components/mail-actor-provider', () => ({
 }));
 vi.mock('../app/[locale]/(dashboard)/[wsId]/mail-workspace', () => ({
   MailWorkspace: () => null,
+}));
+// The real Structure provides the mailbox selection that the account menu reads.
+vi.mock('../app/[locale]/(dashboard)/[wsId]/mailbox-selection', () => ({
+  useMailboxSelection: () => ({
+    activeMailbox: undefined,
+    activeMailboxId: undefined,
+    bootstrapQuery: { data: undefined, isLoading: true },
+    mailboxes: [],
+  }),
+}));
+vi.mock('../app/[locale]/(dashboard)/[wsId]/connected-mail-accounts', () => ({
+  useConnectedMailAccounts: () => ({ query: { data: undefined } }),
+}));
+vi.mock('../app/[locale]/(dashboard)/[wsId]/use-mail-select-source', () => ({
+  useMailSelectSource: () => vi.fn(),
 }));
 vi.mock('../app/[locale]/(dashboard)/[wsId]/structure', () => ({
   Structure: ({
@@ -136,7 +158,7 @@ describe('server-resolved public notification configuration', () => {
       const transferred = JSON.parse(serialized);
       vi.stubEnv('TTR_URL', 'https://different-browser-value.example.test');
       vi.stubEnv('CENTRAL_PORT', '9977');
-      const output = renderToString(
+      const output = renderView(
         createElement(MailWorkspaceView, {
           workspace: transferred,
           locale: 'en',
@@ -161,7 +183,7 @@ it('renders the persisted sidebar width in the first HTML', async () => {
   if (workspace.kind !== 'workspace')
     throw new Error('Expected authorized workspace');
 
-  const html = renderToString(
+  const html = renderView(
     createElement(MailWorkspaceView, { workspace, locale: 'en' })
   );
   expect(html).toContain('style="width:22rem"');

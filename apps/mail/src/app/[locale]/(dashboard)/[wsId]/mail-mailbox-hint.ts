@@ -3,10 +3,9 @@
 import { useSyncExternalStore } from 'react';
 
 /**
- * The default mailbox is only known after bootstrap. Remembering the last
- * resolved default per account and workspace lets the thread list start in
- * parallel with bootstrap on the next visit without bleeding across accounts;
- * the server still authorizes every mailbox ID.
+ * The last open mailbox, per account and workspace. It reopens on the next
+ * visit, and lets the thread list start in parallel with bootstrap without
+ * bleeding across accounts; the server still authorizes every mailbox ID.
  */
 const keyFor = (workspaceId: string, actorId?: string | null) =>
   actorId
@@ -45,7 +44,10 @@ export function useMailboxHint(workspaceId: string, actorId?: string | null) {
   );
 }
 
-/** Before bootstrap, trust the URL or hint; afterwards, only known mailboxes. */
+/**
+ * Before bootstrap, trust the URL or hint; afterwards, only known mailboxes,
+ * preferring the URL, then the last open mailbox, then the first one.
+ */
 export function resolveActiveMailboxId({
   hint,
   mailboxes,
@@ -57,7 +59,10 @@ export function resolveActiveMailboxId({
 }) {
   if (!mailboxes) return requested ?? hint ?? null;
   return (
-    (mailboxes.find((mailbox) => mailbox.id === requested) ?? mailboxes[0])
-      ?.id ?? null
+    (
+      mailboxes.find((mailbox) => mailbox.id === requested) ??
+      mailboxes.find((mailbox) => mailbox.id === hint) ??
+      mailboxes[0]
+    )?.id ?? null
   );
 }

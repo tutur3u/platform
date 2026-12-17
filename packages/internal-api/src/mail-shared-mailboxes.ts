@@ -4,7 +4,11 @@ import {
   withMailApiBaseUrl,
 } from './client';
 import { jsonHeaders, mailboxPath, workspaceMailPath } from './mail-paths';
-import type { CreateSharedMailboxPayload, MailMailbox } from './mail-types';
+import type {
+  CreateSharedMailboxPayload,
+  MailMailbox,
+  MailMailboxMemberCandidate,
+} from './mail-types';
 
 export async function createSharedMailbox(
   workspaceId: string,
@@ -40,4 +44,19 @@ export async function deleteSharedMailbox(
     credentials: 'include',
     method: 'DELETE',
   });
+}
+
+/** People eligible to join a shared mailbox; only its owners may list them. */
+export async function listMailMailboxMemberCandidates(
+  workspaceId: string,
+  mailboxId: string,
+  query: string,
+  options?: InternalApiClientOptions
+) {
+  const client = getInternalApiClient(withMailApiBaseUrl(options));
+  const search = query.trim() ? `?q=${encodeURIComponent(query.trim())}` : '';
+  return client.json<{ candidates: MailMailboxMemberCandidate[] }>(
+    mailboxPath(workspaceId, mailboxId, `/members/candidates${search}`),
+    { cache: 'no-store', credentials: 'include' }
+  );
 }

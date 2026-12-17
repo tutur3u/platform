@@ -50,6 +50,7 @@ export { getMailBootstrap, getMailUnreadCounts } from './mail-bootstrap';
 export * from './mail-invitation';
 export * from './mail-sender-blocks';
 export * from './mail-shared-mailboxes';
+export * from './mail-spam';
 export { bulkUpdateMailThreads, markMailFolderRead } from './mail-read';
 export { getMailMessageSource, getMailSourceHeaders } from './mail-source';
 export * from './mail-types';

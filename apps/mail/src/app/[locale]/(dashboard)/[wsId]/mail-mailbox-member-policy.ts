@@ -38,6 +38,11 @@ export function canManageMembers(mailbox: MemberPolicyMailbox) {
   return MANAGER_ROLES.has(mailbox.role);
 }
 
+/** Only an owner of a shared mailbox may look people up to add them. */
+export function canSearchCandidates(mailbox: MemberPolicyMailbox) {
+  return mailbox.type === 'shared' && mailbox.role === 'owner';
+}
+
 /** Roles the current actor may grant, most privileged first. */
 export function assignableRoles(
   mailbox: MemberPolicyMailbox

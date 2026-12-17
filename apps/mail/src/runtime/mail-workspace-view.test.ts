@@ -52,6 +52,21 @@ vi.mock('@tuturuuu/satellite/auth', () => ({
 vi.mock('@tuturuuu/utils/workspace-helper', () => ({
   getWorkspace: observed.identity,
 }));
+// The real Structure provides the mailbox selection that the account menu reads.
+vi.mock('../app/[locale]/(dashboard)/[wsId]/mailbox-selection', () => ({
+  useMailboxSelection: () => ({
+    activeMailbox: undefined,
+    activeMailboxId: undefined,
+    bootstrapQuery: { data: undefined, isLoading: true },
+    mailboxes: [],
+  }),
+}));
+vi.mock('../app/[locale]/(dashboard)/[wsId]/connected-mail-accounts', () => ({
+  useConnectedMailAccounts: () => ({ query: { data: undefined } }),
+}));
+vi.mock('../app/[locale]/(dashboard)/[wsId]/use-mail-select-source', () => ({
+  useMailSelectSource: () => vi.fn(),
+}));
 vi.mock('../app/[locale]/(dashboard)/[wsId]/structure', () => ({
   Structure: (props: {
     children?: ReactNode;

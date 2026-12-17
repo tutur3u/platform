@@ -136,6 +136,83 @@ describe('Cloudflare Email Routing Worker', () => {
     );
   });
 
+  it.each([
+    ['pass', true],
+    ['fail', false],
+  ])('sends the sender authentication for dmarc=%s', async (dmarc, aligned) => {
+    const raw = [
+      `Authentication-Results: mx.cloudflare.net; dmarc=${dmarc} header.from=example.com`,
+      'Authentication-Results: mx.cloudflare.net; dmarc=pass header.from=example.com',
+      rawEmail,
+    ].join('\r\n');
+    const payloads: Record<string, unknown>[] = [];
+    await worker.email(
+      { ...createMessage(), raw: stream(raw) },
+      {
+        ...createEnv(),
+        MAIL_INGEST: {
+          fetch: async (request: Request) => {
+            payloads.push((await request.json()) as Record<string, unknown>);
+            return Response.json({
+              accepted: true,
+              canonicalDomain: 'tuturuuu.com',
+            });
+          },
+        },
+      }
+    );
+    expect(payloads.map(({ type }) => type)).toEqual([
+      'domain_check',
+      'ingest',
+    ]);
+    expect(payloads[1]).toMatchObject({
+      senderAuth: { dmarc, fromAligned: aligned },
+    });
+  });
+
+  it.each([
+    ['unclosed tags', '<'],
+    ['unclosed anchors', '<a '],
+    ['blank lines', '\r\n'],
+  ])('stores and submits a crafted message of %s', async (_label, unit) => {
+    const raw = [
+      `From: "${'a@'.repeat(5000)}" <sender@example.com>`,
+      'To: person@example.com',
+      'Subject: Crafted',
+      'MIME-Version: 1.0',
+      'Content-Type: text/html; charset=utf-8',
+      '',
+      `<p>start</p>${unit.repeat(Math.ceil(1_000_000 / unit.length))}end`,
+    ].join('\r\n');
+    const order: string[] = [];
+    const env = createEnv();
+    const put = env.MAIL_R2_BUCKET.put.getMockImplementation();
+    env.MAIL_R2_BUCKET.put.mockImplementation(async (key, value) => {
+      order.push(key.endsWith('/raw.eml') ? 'stored' : 'body');
+      return put!(key, value);
+    });
+    const message = { ...createMessage(), raw: stream(raw) };
+    const started = performance.now();
+    await worker.email(message, {
+      ...env,
+      MAIL_INGEST: {
+        fetch: async (request: Request) => {
+          const { type } = (await request.json()) as { type: string };
+          order.push(type);
+          return Response.json({
+            accepted: true,
+            canonicalDomain: 'tuturuuu.com',
+          });
+        },
+      },
+    });
+    expect(performance.now() - started).toBeLessThan(3000);
+    expect(message.setReject).not.toHaveBeenCalled();
+    // The original is stored before anything reads the body.
+    expect(order.slice(0, 2)).toEqual(['domain_check', 'stored']);
+    expect(order.at(-1)).toBe('ingest');
+  });
+
   it('treats an ingest redirect as a permanent failure without following it', async () => {
     const ingest = vi.fn(
       async () =>

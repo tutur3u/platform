@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 import {
   buildSupabaseBrowserCookies,
   cookiesToHeader,
@@ -16,6 +16,13 @@ const ACCOUNT_B = {
   email: 'user1@tuturuuu.com',
   password: 'password123',
 } as const;
+
+/** The page holds a phone and a desktop layout, and CSS hides one of them. */
+async function expectAddressShown(page: Page, address: string) {
+  await expect(
+    page.getByText(address).filter({ visible: true }).first()
+  ).toBeVisible({ timeout: 20_000 });
+}
 
 test.describe('Mail account switch recovery', () => {
   const env = assertSafeMailE2EEnvironment();
@@ -64,9 +71,7 @@ test.describe('Mail account switch recovery', () => {
       await page.goto(`${env.mailUrl}/personal/inbox?mailbox=${mailboxA}`, {
         waitUntil: 'domcontentloaded',
       });
-      await expect(page.getByText(ACCOUNT_A.email).first()).toBeVisible({
-        timeout: 20_000,
-      });
+      await expectAddressShown(page, ACCOUNT_A.email);
 
       const hintKeyA = `tuturuuu-mail-default-mailbox:${sessionA.user.id}:personal`;
       await expect
@@ -102,9 +107,7 @@ test.describe('Mail account switch recovery', () => {
       await expect(page).toHaveURL(new RegExp(`mailbox=${mailboxB}`), {
         timeout: 20_000,
       });
-      await expect(page.getByText(ACCOUNT_B.email).first()).toBeVisible({
-        timeout: 20_000,
-      });
+      await expectAddressShown(page, ACCOUNT_B.email);
       await expect(page.getByText('No mailboxes available')).toHaveCount(0);
     } finally {
       await context.close();
@@ -163,9 +166,7 @@ test.describe('Mail account switch recovery', () => {
         timeout: 20_000,
       });
       await expect(page.getByText('Something went wrong')).toHaveCount(0);
-      await expect(page.getByText(ACCOUNT_B.email).first()).toBeVisible({
-        timeout: 20_000,
-      });
+      await expectAddressShown(page, ACCOUNT_B.email);
 
       // Prove mailboxA exists and is accessible to Account A before asserting B is refused.
       const ownerOrgRes = await fetch(

@@ -20,6 +20,7 @@ export type MailKeyboardCommand =
   | 'select_all'
   | 'archive'
   | 'trash'
+  | 'report_spam'
   | 'star'
   | 'read'
   | 'unread'
@@ -50,6 +51,7 @@ export function mailKeyboardCommand(
           x: 'select_all',
           r: 'refresh',
           '#': 'trash',
+          '!': 'report_spam',
         } as Partial<Record<string, MailKeyboardCommand>>
       )[event.key.toLowerCase()] ?? null
     );
@@ -68,6 +70,7 @@ export function mailKeyboardCommand(
         x: 'select',
         e: 'archive',
         '#': 'trash',
+        '!': 'report_spam',
         s: 'star',
         r: 'reply',
         a: 'reply_all',

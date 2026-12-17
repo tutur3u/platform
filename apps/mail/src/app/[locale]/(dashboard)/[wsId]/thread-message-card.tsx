@@ -18,6 +18,7 @@ import { MailLabelBadges } from './mail-label-badges';
 import { MailMessagePreview } from './mail-message-preview';
 import { MailMessageSourceMenu } from './mail-message-source-menu';
 import { MailPlainTextBody } from './mail-plain-text-body';
+import { MailSpamBanner } from './mail-spam-banner';
 import { mailSnippetText } from './mail-snippet-text';
 import { visibleMailLabels } from './mail-visible-labels';
 import { MessageDetailsPanel } from './message-details-panel';
@@ -116,6 +117,9 @@ export function ThreadMessageCard({
         ) : null}
       </div>
       <AccordionContent className="p-0 pb-0">
+        {workspaceId ? (
+          <MailSpamBanner message={message} workspaceId={workspaceId} />
+        ) : null}
         {workspaceId && message.direction === 'inbound' ? (
           <MailInvitationCard
             key={`${workspaceId}:${message.mailboxId}:${message.id}`}

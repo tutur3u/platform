@@ -2,7 +2,6 @@ import { getSatelliteAppSessionUser } from '@tuturuuu/satellite/auth';
 import NavbarActions from '@tuturuuu/satellite/navbar-actions';
 import NotificationPopover from '@tuturuuu/satellite/notification-popover';
 import { SidebarProvider } from '@tuturuuu/satellite/sidebar-context';
-import { UserNav } from '@tuturuuu/satellite/user-nav';
 import {
   getPendingWorkspaceInvitation,
   SatelliteWorkspaceInvitationCard,
@@ -26,6 +25,7 @@ import { type ReactNode, Suspense } from 'react';
 import { MailActorProvider } from '@/components/mail-actor-provider';
 import { DEFAULT_MAIL_FOLDER, getMailFolderHref } from './mail-folders';
 import { MailSourceProvider } from './mail-source';
+import { MailUserNavServer } from './mail-user-nav-server';
 import { MailWorkspace } from './mail-workspace';
 import { getNavigationLinks } from './navigation';
 import { Structure } from './structure';
@@ -128,7 +128,7 @@ export default async function Layout({ children, params }: LayoutProps) {
                   <div className="h-10 w-10 animate-pulse rounded-lg bg-foreground/5" />
                 }
               >
-                <UserNav hideMetadata />
+                <MailUserNavServer workspaceId={workspaceSlug} />
               </Suspense>
             }
             workspace={workspace}

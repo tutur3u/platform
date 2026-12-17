@@ -1,5 +1,4 @@
 import { SidebarProvider } from '@tuturuuu/satellite/sidebar-context';
-import UserNavClient from '@tuturuuu/satellite/user-nav-client';
 import { RealtimeLogProvider } from '@tuturuuu/supabase/next/realtime-log-provider';
 import { useTranslations } from 'next-intl';
 import { useSyncExternalStore } from 'react';
@@ -9,6 +8,7 @@ import {
   mailFolderIcons,
 } from '../app/[locale]/(dashboard)/[wsId]/mail-folders';
 import { MailSourceProvider } from '../app/[locale]/(dashboard)/[wsId]/mail-source';
+import { MailUserNav } from '../app/[locale]/(dashboard)/[wsId]/mail-user-nav';
 import { MailWorkspace } from '../app/[locale]/(dashboard)/[wsId]/mail-workspace';
 import { Structure } from '../app/[locale]/(dashboard)/[wsId]/structure';
 import { MailActorProvider } from '../components/mail-actor-provider';
@@ -42,7 +42,7 @@ export function MailWorkspaceView({
   const hydrated = useHydrated();
   const { actorId, profile, workspaceSlug, wsId } = model;
   const userPopover = (
-    <UserNavClient user={profile} locale={locale} hideMetadata />
+    <MailUserNav locale={locale} user={profile} workspaceId={workspaceSlug} />
   );
   const notificationPopover = (
     <NotificationPopover
@@ -74,7 +74,12 @@ export function MailWorkspaceView({
             actions={
               <div className="flex w-full items-center gap-1">
                 <div className="min-w-0 flex-1">
-                  <UserNavClient user={profile} locale={locale} />
+                  <MailUserNav
+                    hideMetadata={false}
+                    locale={locale}
+                    user={profile}
+                    workspaceId={workspaceSlug}
+                  />
                 </div>
                 {notificationPopover}
               </div>

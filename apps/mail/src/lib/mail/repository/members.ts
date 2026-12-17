@@ -1,5 +1,6 @@
 import type { UpsertMailMailboxMemberPayload } from '@tuturuuu/internal-api';
 import { resolveUserFullName } from '@tuturuuu/utils/name-helper';
+import { isMissingSchemaError } from '../schema-compat';
 import type { MailMailboxMember, MailRouteContext } from '../types';
 import { requireMailboxAccess } from './bootstrap';
 import { type AnyRecord, privateTable } from './shared';
@@ -294,4 +295,51 @@ export async function removeMailboxMember({
     auditId: String(result.auditId ?? ''),
     ok: true,
   };
+}
+
+export type MailboxMemberCandidate = {
+  avatarUrl: string | null;
+  email: string;
+  fullName: string | null;
+  userId: string;
+};
+
+/**
+ * People who can be added to a shared mailbox: root workspace members eligible
+ * to read mail on its domain who are not members yet. Only the mailbox's owners
+ * may list them; the database repeats that check for the actor.
+ */
+export async function listMailboxMemberCandidates({
+  ctx,
+  limit = 20,
+  mailboxId,
+  query,
+}: {
+  ctx: MailRouteContext;
+  limit?: number;
+  mailboxId: string;
+  query?: string | null;
+}): Promise<MailboxMemberCandidate[] | null> {
+  const access = await requireMailboxAccess(ctx, mailboxId, ['owner']);
+  if (!access || access.mailbox.type !== 'shared') return null;
+
+  const { data, error } = await (access.admin as AnyRecord)
+    .schema('private')
+    .rpc('list_mailbox_member_candidates', {
+      p_actor_id: ctx.user.id,
+      p_limit: limit,
+      p_mailbox_id: mailboxId,
+      p_query: query?.trim().slice(0, 120) || null,
+    });
+  if (error) {
+    if (isMissingSchemaError(error)) return [];
+    throw new Error(`Failed to list member candidates: ${error.message}`);
+  }
+
+  return ((data ?? []) as AnyRecord[]).map((row) => ({
+    avatarUrl: row.avatar_url ? String(row.avatar_url) : null,
+    email: String(row.email),
+    fullName: row.display_name ? String(row.display_name) : null,
+    userId: String(row.user_id),
+  }));
 }

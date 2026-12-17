@@ -1,4 +1,5 @@
 import PostalMime, { type Address, type Attachment } from 'postal-mime';
+import { inboundSenderAuth } from './sender-auth';
 
 const MAX_INBOUND_BYTES = 25 * 1024 * 1024;
 
@@ -429,6 +430,7 @@ export default {
         ? 'spam_or_virus_signal'
         : null,
       rawObject,
+      senderAuth: inboundSenderAuth(parsed),
       type: 'ingest',
     });
   },

@@ -1,7 +1,11 @@
 // @vitest-environment jsdom
 import { cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { rememberDefaultMailbox, useMailboxHint } from './mail-mailbox-hint';
+import {
+  rememberDefaultMailbox,
+  resolveActiveMailboxId,
+  useMailboxHint,
+} from './mail-mailbox-hint';
 
 describe('mail-mailbox-hint', () => {
   beforeEach(() => {
@@ -34,5 +38,29 @@ describe('mail-mailbox-hint', () => {
     expect(
       renderHook(() => useMailboxHint('personal', 'actor-b')).result.current
     ).toBe('mailbox-b');
+  });
+
+  it('reopens the last mailbox unless the URL names another known one', () => {
+    const mailboxes = [{ id: 'personal' }, { id: 'marketing' }];
+    expect(
+      resolveActiveMailboxId({ hint: 'marketing', mailboxes, requested: null })
+    ).toBe('marketing');
+    expect(
+      resolveActiveMailboxId({
+        hint: 'marketing',
+        mailboxes,
+        requested: 'personal',
+      })
+    ).toBe('personal');
+    expect(
+      resolveActiveMailboxId({ hint: 'revoked', mailboxes, requested: null })
+    ).toBe('personal');
+    expect(
+      resolveActiveMailboxId({
+        hint: 'marketing',
+        mailboxes: undefined,
+        requested: null,
+      })
+    ).toBe('marketing');
   });
 });

@@ -68,6 +68,19 @@ interface UserNavClientProps extends SettingsDialogProps {
   ttrUrl?: string;
   /** Let an app-level host own settings URL state, shortcuts, and rendering. */
   externalSettingsHost?: boolean;
+  /**
+   * Replaces the signed-in user's name, email and avatar on the trigger and
+   * menu header, e.g. with the identity an app is currently acting as.
+   */
+  identity?: {
+    avatarUrl?: string | null;
+    email?: string | null;
+    name: string;
+  };
+  /** App content shown at the top of the menu, before the shared items. */
+  menuHeader?: ReactNode;
+  /** Extra classes for the menu panel. */
+  menuClassName?: string;
 }
 
 const defaultCentralUrl =
@@ -187,6 +200,9 @@ export default function UserNavClient({
   sidebarSettingsTab,
   canManageVersionBadge,
   externalSettingsHost = false,
+  identity,
+  menuHeader,
+  menuClassName,
 }: UserNavClientProps) {
   const t = useTranslations();
   const router = useRouter();
@@ -239,7 +255,7 @@ export default function UserNavClient({
   const centralUrl = ttrUrl ?? defaultCentralUrl;
   const publicProfileUrl = getPublicProfileUrl(user?.handle, centralUrl);
   const secondaryLabel = resolveUserNavSecondaryLabel({
-    email: user?.email,
+    email: identity ? identity.email : user?.email,
     workspaceName: workspaceSelector?.workspace.name,
     workspacePersonal: workspaceSelector?.workspace.personal ?? undefined,
     workspaceSelectorVisible: workspaceSelector?.visible ?? true,
@@ -276,14 +292,21 @@ export default function UserNavClient({
       )}
 
       <SatelliteUserMenu
-        name={user?.display_name || user?.handle || t('common.unnamed')}
-        email={user?.email}
-        avatarUrl={user?.avatar_url}
+        name={
+          identity?.name ||
+          user?.display_name ||
+          user?.handle ||
+          t('common.unnamed')
+        }
+        email={identity ? identity.email : user?.email}
+        avatarUrl={identity ? identity.avatarUrl : user?.avatar_url}
+        contentClassName={menuClassName}
         secondaryLabel={secondaryLabel}
         hideMetadata={hideMetadata}
         triggerRef={menuTrigger}
         online={Boolean(user)}
       >
+        {menuHeader}
         <SatelliteUserMenuItems
           t={t}
           sidebar={sidebar}

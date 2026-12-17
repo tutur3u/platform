@@ -1,9 +1,10 @@
 import { type NextRequest, NextResponse } from 'next/server';
+import { z } from 'zod';
 import { removeMailboxMember } from '@/lib/mail/repository';
 import { withMailContext } from '@/lib/mail/route-utils';
 
-const UUID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+// Seeded accounts have ids without a UUID version, as Postgres allows.
+const idsSchema = z.object({ mailboxId: z.guid(), userId: z.guid() });
 
 type RouteParams = {
   mailboxId: string;
@@ -16,7 +17,7 @@ export async function DELETE(
   { params }: { params: Promise<RouteParams> }
 ) {
   const { mailboxId, userId, wsId } = await params;
-  if (!UUID_PATTERN.test(mailboxId) || !UUID_PATTERN.test(userId)) {
+  if (!idsSchema.safeParse({ mailboxId, userId }).success) {
     return NextResponse.json(
       { code: 'invalid_input', error: 'Invalid mailbox or user identifier' },
       { status: 400 }

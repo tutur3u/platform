@@ -28,29 +28,31 @@ import * as route21 from '../app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailbo
 import * as route22 from '../app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/labels/[labelId]/route';
 import * as route23 from '../app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/labels/route';
 import * as route24 from '../app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/members/[userId]/route';
-import * as route25 from '../app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/members/route';
-import * as route26 from '../app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/messages/[messageId]/attachments/[attachmentId]/route';
-import * as route27 from '../app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/messages/[messageId]/blacklist/route';
-import * as route28 from '../app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/messages/[messageId]/calendar-link/preview/route';
-import * as route29 from '../app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/messages/[messageId]/calendar-link/route';
-import * as route30 from '../app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/messages/[messageId]/invitation/route';
-import * as route31 from '../app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/messages/[messageId]/route';
-import * as route32 from '../app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/messages/[messageId]/source/route';
-import * as route33 from '../app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/messages/[messageId]/state/route';
-import * as route34 from '../app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/messages/bulk/route';
-import * as route35 from '../app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/messages/route';
-import * as route36 from '../app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/organization/route';
-import * as route37 from '../app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/read-all/route';
-import * as route38 from '../app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/route';
-import * as route39 from '../app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/sender-blocks/[blockId]/route';
-import * as route40 from '../app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/sender-blocks/route';
-import * as route41 from '../app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/settings/route';
-import * as route42 from '../app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/threads/[threadId]/route';
-import * as route43 from '../app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/threads/bulk/route';
-import * as route44 from '../app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/threads/route';
-import * as route45 from '../app/api/v1/workspaces/[wsId]/mail/mailboxes/route';
-import * as route46 from '../app/api/v1/workspaces/[wsId]/mail/route';
-import * as route47 from '../app/api/v1/workspaces/[wsId]/mail/send/route';
+import * as route25 from '../app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/members/candidates/route';
+import * as route26 from '../app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/members/route';
+import * as route27 from '../app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/messages/[messageId]/attachments/[attachmentId]/route';
+import * as route28 from '../app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/messages/[messageId]/blacklist/route';
+import * as route29 from '../app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/messages/[messageId]/calendar-link/preview/route';
+import * as route30 from '../app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/messages/[messageId]/calendar-link/route';
+import * as route31 from '../app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/messages/[messageId]/invitation/route';
+import * as route32 from '../app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/messages/[messageId]/route';
+import * as route33 from '../app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/messages/[messageId]/source/route';
+import * as route34 from '../app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/messages/[messageId]/spam/route';
+import * as route35 from '../app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/messages/[messageId]/state/route';
+import * as route36 from '../app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/messages/bulk/route';
+import * as route37 from '../app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/messages/route';
+import * as route38 from '../app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/organization/route';
+import * as route39 from '../app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/read-all/route';
+import * as route40 from '../app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/route';
+import * as route41 from '../app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/sender-blocks/[blockId]/route';
+import * as route42 from '../app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/sender-blocks/route';
+import * as route43 from '../app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/settings/route';
+import * as route44 from '../app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/threads/[threadId]/route';
+import * as route45 from '../app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/threads/bulk/route';
+import * as route46 from '../app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/threads/route';
+import * as route47 from '../app/api/v1/workspaces/[wsId]/mail/mailboxes/route';
+import * as route48 from '../app/api/v1/workspaces/[wsId]/mail/route';
+import * as route49 from '../app/api/v1/workspaces/[wsId]/mail/send/route';
 
 export const endpoints: readonly BridgeEndpoint[] = sortEndpoints([
   { pattern: "/api/ai/email-draft", module: route0 },
@@ -78,27 +80,29 @@ export const endpoints: readonly BridgeEndpoint[] = sortEndpoints([
   { pattern: "/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/labels/[labelId]", module: route22 },
   { pattern: "/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/labels", module: route23 },
   { pattern: "/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/members/[userId]", module: route24 },
-  { pattern: "/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/members", module: route25 },
-  { pattern: "/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/messages/[messageId]/attachments/[attachmentId]", module: route26 },
-  { pattern: "/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/messages/[messageId]/blacklist", module: route27 },
-  { pattern: "/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/messages/[messageId]/calendar-link/preview", module: route28 },
-  { pattern: "/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/messages/[messageId]/calendar-link", module: route29 },
-  { pattern: "/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/messages/[messageId]/invitation", module: route30 },
-  { pattern: "/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/messages/[messageId]", module: route31 },
-  { pattern: "/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/messages/[messageId]/source", module: route32 },
-  { pattern: "/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/messages/[messageId]/state", module: route33 },
-  { pattern: "/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/messages/bulk", module: route34 },
-  { pattern: "/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/messages", module: route35 },
-  { pattern: "/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/organization", module: route36 },
-  { pattern: "/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/read-all", module: route37 },
-  { pattern: "/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]", module: route38 },
-  { pattern: "/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/sender-blocks/[blockId]", module: route39 },
-  { pattern: "/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/sender-blocks", module: route40 },
-  { pattern: "/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/settings", module: route41 },
-  { pattern: "/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/threads/[threadId]", module: route42 },
-  { pattern: "/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/threads/bulk", module: route43 },
-  { pattern: "/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/threads", module: route44 },
-  { pattern: "/api/v1/workspaces/[wsId]/mail/mailboxes", module: route45 },
-  { pattern: "/api/v1/workspaces/[wsId]/mail", module: route46 },
-  { pattern: "/api/v1/workspaces/[wsId]/mail/send", module: route47 },
+  { pattern: "/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/members/candidates", module: route25 },
+  { pattern: "/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/members", module: route26 },
+  { pattern: "/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/messages/[messageId]/attachments/[attachmentId]", module: route27 },
+  { pattern: "/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/messages/[messageId]/blacklist", module: route28 },
+  { pattern: "/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/messages/[messageId]/calendar-link/preview", module: route29 },
+  { pattern: "/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/messages/[messageId]/calendar-link", module: route30 },
+  { pattern: "/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/messages/[messageId]/invitation", module: route31 },
+  { pattern: "/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/messages/[messageId]", module: route32 },
+  { pattern: "/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/messages/[messageId]/source", module: route33 },
+  { pattern: "/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/messages/[messageId]/spam", module: route34 },
+  { pattern: "/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/messages/[messageId]/state", module: route35 },
+  { pattern: "/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/messages/bulk", module: route36 },
+  { pattern: "/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/messages", module: route37 },
+  { pattern: "/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/organization", module: route38 },
+  { pattern: "/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/read-all", module: route39 },
+  { pattern: "/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]", module: route40 },
+  { pattern: "/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/sender-blocks/[blockId]", module: route41 },
+  { pattern: "/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/sender-blocks", module: route42 },
+  { pattern: "/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/settings", module: route43 },
+  { pattern: "/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/threads/[threadId]", module: route44 },
+  { pattern: "/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/threads/bulk", module: route45 },
+  { pattern: "/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/threads", module: route46 },
+  { pattern: "/api/v1/workspaces/[wsId]/mail/mailboxes", module: route47 },
+  { pattern: "/api/v1/workspaces/[wsId]/mail", module: route48 },
+  { pattern: "/api/v1/workspaces/[wsId]/mail/send", module: route49 },
 ]);

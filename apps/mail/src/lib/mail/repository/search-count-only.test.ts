@@ -355,7 +355,7 @@ describe('queryMailMessageRows countOnly path', () => {
     ]);
   });
 
-  it('preserves quarantined status matching in trash folder under countOnly local filtering', async () => {
+  it('counts only trashed mail in Trash under countOnly local filtering', async () => {
     const messages = Array.from({ length: 300 }, (_, i) =>
       makeMessage(i, { status: i < 4 ? 'quarantined' : 'received' })
     );
@@ -391,10 +391,73 @@ describe('queryMailMessageRows countOnly path', () => {
       userId: 'user-1',
     });
 
-    // 4 unread quarantined + 10 unread trashed = 14
-    expect(result).toEqual({ rows: [], total: 14 });
+    // 10 unread trashed; the 4 quarantined messages are in Spam.
+    expect(result).toEqual({ rows: [], total: 10 });
     expect(fixture.messageSelects[0]?.columns).toBe('id,status,thread_id');
     expect(fixture.messageSelects[0]?.ranged).toBe(true);
+  });
+
+  it('lists reported mail in Spam and leaves it out of Inbox and its count', async () => {
+    const fixture = createMailAdminFixture({
+      messages: [makeMessage(0), makeMessage(1, { status: 'quarantined' })],
+    });
+    for (const [folder, id] of [
+      ['inbox', 'msg-0'],
+      ['spam', 'msg-1'],
+    ] as const) {
+      const query = {
+        admin: fixture.admin,
+        mailboxId: 'mailbox-1',
+        params: { folder },
+        userId: 'user-1',
+      };
+      for (const threadScan of [false, true]) {
+        const { rows } = await queryMailMessageRows({ ...query, threadScan });
+        expect(rows.map((row) => row.id)).toEqual([id]);
+      }
+      expect(
+        (await queryMailMessageRows({ ...query, countOnly: true })).total
+      ).toBe(1);
+    }
+  });
+
+  it('keeps Spam and Trash apart through delete and restore', async () => {
+    const state = (trashed: boolean): StateFixture => ({
+      archived_at: null,
+      mailbox_id: 'mailbox-1',
+      message_id: 'spam',
+      read_at: null,
+      starred_at: null,
+      trashed_at: trashed ? '2026-01-02T00:00:00.000Z' : null,
+      user_id: 'user-1',
+    });
+    const messages = [
+      makeMessage(0, { id: 'mail' }),
+      makeMessage(1, { id: 'spam', status: 'quarantined' }),
+    ];
+    const restored = { inbox: ['mail'], spam: ['spam'], trash: [] };
+    for (const [states, expected] of [
+      [[], restored],
+      [[state(true)], { inbox: ['mail'], spam: [], trash: ['spam'] }],
+      [[state(false)], restored],
+    ] as const) {
+      const fixture = createMailAdminFixture({ messages, states: [...states] });
+      for (const folder of ['inbox', 'spam', 'trash'] as const) {
+        const query = {
+          admin: fixture.admin,
+          mailboxId: 'mailbox-1',
+          params: { folder },
+          userId: 'user-1',
+        };
+        for (const threadScan of [false, true]) {
+          const { rows } = await queryMailMessageRows({ ...query, threadScan });
+          expect(rows.map((row) => row.id)).toEqual(expected[folder]);
+        }
+        expect(
+          (await queryMailMessageRows({ ...query, countOnly: true })).total
+        ).toBe(expected[folder].length);
+      }
+    }
   });
 
   it('surfaces PostgREST failures on both countOnly paths', async () => {

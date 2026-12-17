@@ -2,6 +2,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { z } from 'zod';
 import { deliverGroupMessage } from '../groups/delivery';
+import { optionalSenderAuthField } from '../spam/sender-auth-schema';
 import { createInboundMessage, resolveInboundMailbox } from './ingest';
 import type { AnyRecord, ParsedEmail } from './types';
 
@@ -83,6 +84,7 @@ const ingestSchema = z.object({
     .optional(),
   quarantineReason: z.string().max(255).nullable().optional(),
   rawObject: storedObjectSchema,
+  senderAuth: optionalSenderAuthField,
   type: z.literal('ingest'),
 });
 
@@ -397,6 +399,7 @@ export async function handleCloudflareInboundEvent(
       provider: 'cloudflare',
       providerMessageId: event.deliveryId,
       rawMessageId: rawMessage.id,
+      senderAuth: event.senderAuth,
       delivery: {
         catchAllLabel: resolvedMailbox.catchAllLabel ?? null,
         envelopeFrom: event.envelope.from,
@@ -434,6 +437,7 @@ export async function handleCloudflareInboundEvent(
     provider: 'cloudflare',
     providerMessageId: event.deliveryId,
     rawMessageId: rawMessage.id,
+    senderAuth: event.senderAuth,
   });
 
   const relatedObjects = await Promise.all(
@@ -451,6 +455,7 @@ export async function handleCloudflareInboundEvent(
   );
 
   const allowAutoDraft =
+    !message.spamDiverted &&
     resolvedMailbox.mailbox.auto_draft_enabled &&
     (resolvedMailbox.route === 'exact' ||
       ingestRoute.ingressDomain.catch_all_auto_draft_enabled);

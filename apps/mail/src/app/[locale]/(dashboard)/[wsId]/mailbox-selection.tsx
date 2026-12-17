@@ -70,10 +70,12 @@ function useMailboxSelectionState(workspaceId: string) {
   )?.id;
 
   const hasDiscovery = Boolean(discovered);
+  const rememberedMailboxId =
+    source === 'managed' ? (activeMailboxId ?? defaultMailboxId) : undefined;
   useEffect(() => {
-    if (hasDiscovery)
-      rememberDefaultMailbox(workspaceId, defaultMailboxId, actorId);
-  }, [actorId, hasDiscovery, defaultMailboxId, workspaceId]);
+    if (hasDiscovery && rememberedMailboxId)
+      rememberDefaultMailbox(workspaceId, rememberedMailboxId, actorId);
+  }, [actorId, hasDiscovery, rememberedMailboxId, workspaceId]);
 
   const selectMailbox = useCallback(
     (mailbox: string | null) =>

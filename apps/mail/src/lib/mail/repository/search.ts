@@ -272,7 +272,11 @@ export async function queryMailMessageRows({
   if (params.folder === 'archive' || parsed.states.includes('archived')) {
     requiredStateSets.push(archivedIds);
   }
-  if (parsed.states.includes('trash')) requiredStateSets.push(trashedIds);
+  // Trash is this reader's own state. Spam is a message status with its own
+  // folder, so spam shows in Trash only after this reader trashes it.
+  if (params.folder === 'trash' || parsed.states.includes('trash')) {
+    requiredStateSets.push(trashedIds);
+  }
   if (parsed.states.includes('read')) requiredStateSets.push(readIds);
   for (const ids of requiredStateSets)
     includedIds = intersectIds(includedIds, ids);
@@ -325,10 +329,6 @@ export async function queryMailMessageRows({
       query = query.eq('direction', 'outbound').neq('status', 'draft');
     } else if (params.folder === 'spam') {
       query = query.eq('status', 'quarantined');
-    } else if (params.folder === 'trash' && !needsLocalFiltering) {
-      query = trashedIds.length
-        ? query.or(`status.eq.quarantined,id.in.(${trashedIds.join(',')})`)
-        : query.eq('status', 'quarantined');
     } else if (params.folder === 'inbox' || !params.folder || blockedFolder) {
       query = query
         .eq('direction', 'inbound')
@@ -366,16 +366,12 @@ export async function queryMailMessageRows({
 
   const start = threadScan ? 0 : (page - 1) * pageSize;
   if (needsLocalFiltering) {
-    const trashedIdSet = new Set(trashedIds);
     const includeRow = (row: AnyRecord) => {
       const id = row.id as string;
       if (!threadIsVisible(threadPreferences.get(row.thread_id), params.folder))
         return false;
       if (includedIds && !includedIds.has(id)) return false;
       if (excludedIds.has(id)) return false;
-      if (params.folder === 'trash') {
-        return row.status === 'quarantined' || trashedIdSet.has(id);
-      }
       return true;
     };
     if (countOnly) {

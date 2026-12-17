@@ -4,6 +4,7 @@ import {
   mailDraftPayloadSchema,
   sendMailPayloadSchema,
   suggestMailLabelsSchema,
+  upsertMailboxMemberPayloadSchema,
 } from './schemas';
 
 describe('mail composition schemas', () => {
@@ -60,6 +61,29 @@ describe('mail composition schemas', () => {
     ).toBe(false);
     expect(
       suggestMailLabelsSchema.safeParse({ action: 'classify' }).success
+    ).toBe(false);
+  });
+});
+
+describe('mailbox member payload', () => {
+  const parse = (target: Record<string, string>) =>
+    upsertMailboxMemberPayloadSchema.safeParse({ role: 'viewer', ...target })
+      .success;
+
+  it('takes one target, by any account id the database can hold', () => {
+    expect(parse({ userId: '6c9b30b1-770d-4196-921b-ad21e25f9864' })).toBe(
+      true
+    );
+    expect(parse({ userId: '00000000-0000-0000-0000-000000000002' })).toBe(
+      true
+    );
+    expect(parse({ userId: 'not-an-id' })).toBe(false);
+    expect(parse({})).toBe(false);
+    expect(
+      parse({
+        email: 'member@example.com',
+        userId: '6c9b30b1-770d-4196-921b-ad21e25f9864',
+      })
     ).toBe(false);
   });
 });

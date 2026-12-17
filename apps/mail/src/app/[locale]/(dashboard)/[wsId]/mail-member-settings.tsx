@@ -31,12 +31,14 @@ import {
   assignableRoles,
   canEditMember,
   canManageMembers,
+  canSearchCandidates,
   defaultMemberRole,
   memberErrorCode,
   removalGuard,
   roleChangeGuard,
   usesSharedRoleLabels,
 } from './mail-mailbox-member-policy';
+import { MailMemberPicker, type MailMemberTarget } from './mail-member-picker';
 import { MailMemberRemoveDialog, MailMemberRow } from './mail-member-row';
 import { MailSharedMailboxDangerZone } from './mail-shared-mailbox-danger-zone';
 
@@ -46,7 +48,7 @@ export type MailMemberSettingsMailbox = Pick<
 >;
 
 type MemberChange =
-  | { kind: 'add'; email: string; role: MailMailboxRole }
+  | { kind: 'add'; role: MailMailboxRole; target: MailMemberTarget }
   | { kind: 'role'; role: MailMailboxRole; userId: string }
   | { kind: 'remove'; userId: string };
 
@@ -65,9 +67,10 @@ export function MailMemberSettings({
   const tm = useTranslations('mail.mailbox_members');
   const client = useQueryClient();
   const canManage = canManageMembers(mailbox);
+  const canSearch = canSearchCandidates(mailbox);
   const roles = assignableRoles(mailbox);
   const sharedLabels = usesSharedRoleLabels(mailbox);
-  const [email, setEmail] = useState('');
+  const [target, setTarget] = useState<MailMemberTarget | null>(null);
   const [role, setRole] = useState<MailMailboxRole>(() =>
     defaultMemberRole(mailbox)
   );
@@ -79,10 +82,13 @@ export function MailMemberSettings({
       if (change.kind === 'remove')
         await removeMailMailboxMember(workspaceId, mailbox.id, change.userId);
       else if (change.kind === 'add')
-        await upsertMailMailboxMember(workspaceId, mailbox.id, {
-          email: change.email,
-          role: change.role,
-        });
+        await upsertMailMailboxMember(
+          workspaceId,
+          mailbox.id,
+          change.target.userId
+            ? { role: change.role, userId: change.target.userId }
+            : { email: change.target.email, role: change.role }
+        );
       else
         await upsertMailMailboxMember(workspaceId, mailbox.id, {
           role: change.role,
@@ -90,7 +96,7 @@ export function MailMemberSettings({
         });
     },
     onSuccess: async (_result, change) => {
-      if (change.kind === 'add') setEmail('');
+      if (change.kind === 'add') setTarget(null);
       if (change.kind === 'remove') setRemoving(null);
       toast.success(
         change.kind === 'add'
@@ -124,24 +130,42 @@ export function MailMemberSettings({
           <form
             onSubmit={(event) => {
               event.preventDefault();
-              const value = email.trim();
-              if (value) save.mutate({ email: value, kind: 'add', role });
+              if (target) save.mutate({ kind: 'add', role, target });
             }}
           >
             <SettingItemTab
               controlWidth="xl"
               title={
-                <Label htmlFor="member-email">{t('group_member_email')}</Label>
+                <Label htmlFor="member-target">
+                  {canSearch ? tm('picker_label') : t('group_member_email')}
+                </Label>
               }
             >
-              <Input
-                id="member-email"
-                onChange={(event) => setEmail(event.target.value)}
-                placeholder={t('group_member_email_placeholder')}
-                required
-                type="email"
-                value={email}
-              />
+              {canSearch ? (
+                <MailMemberPicker
+                  disabled={save.isPending}
+                  id="member-target"
+                  mailboxId={mailbox.id}
+                  onChange={(next) => {
+                    save.reset();
+                    setTarget(next);
+                  }}
+                  value={target}
+                  workspaceId={workspaceId}
+                />
+              ) : (
+                <Input
+                  id="member-target"
+                  onChange={(event) => {
+                    const email = event.target.value.trim();
+                    setTarget(email ? { email, label: email } : null);
+                  }}
+                  placeholder={t('group_member_email_placeholder')}
+                  required
+                  type="email"
+                  value={target?.email ?? ''}
+                />
+              )}
             </SettingItemTab>
             <SettingItemTab controlWidth="xl" title={t('group_member_role')}>
               <Select
@@ -163,7 +187,7 @@ export function MailMemberSettings({
               </Select>
             </SettingItemTab>
             <SettingsSectionFooter>
-              <Button disabled={save.isPending || !email.trim()} type="submit">
+              <Button disabled={save.isPending || !target} type="submit">
                 {save.isPending && save.variables?.kind === 'add' ? (
                   <Loader2 className="size-4 animate-spin" />
                 ) : null}

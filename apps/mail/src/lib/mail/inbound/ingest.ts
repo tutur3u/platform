@@ -8,10 +8,15 @@ import { deliverGroupMessage } from '../groups/delivery';
 import { createSnippet, sanitizeMailHtml, stripHtml } from '../html';
 import { safeErrorFields, safeLogUuid } from '../log-safety';
 import { isSenderBlocked } from '../sender-blocks/store';
+import { evaluateInboundSpam } from '../spam/ingest';
+import { divertsToSpam, type SpamDecision } from '../spam/policy';
+import { recordSpamDecision, wasDivertedToSpam } from '../spam/store';
+import type { SpamAuthSummary } from '../spam/types';
 import { createLegacyS3Client } from '../storage';
 import { normalizeAddress, parseRawEmail } from './parser';
 import { resolveInboundMailbox } from './resolve-mailbox';
 import type { CatchAllLabel } from './routing';
+import { resolveInboundThread } from './thread-resolution';
 import type { AnyRecord, ParsedEmail, SesNotification } from './types';
 
 function privateTable(client: AnyRecord, table: string) {
@@ -75,76 +80,6 @@ async function ensureLabel(
   return data;
 }
 
-function normalizedSubject(subject: string) {
-  return subject
-    .replace(/^(re|fw|fwd):\s*/giu, '')
-    .trim()
-    .toLowerCase();
-}
-
-async function resolveInboundThread(
-  admin: AnyRecord,
-  mailboxId: string,
-  parsed: ParsedEmail
-) {
-  const authoritativeIds = [
-    parsed.inReplyTo,
-    ...parsed.references.slice().reverse(),
-  ].filter((value): value is string => Boolean(value));
-
-  if (authoritativeIds.length > 0) {
-    const { data: parent, error } = await privateTable(admin, 'mail_messages')
-      .select('thread_id')
-      .eq('mailbox_id', mailboxId)
-      .in('internet_message_id', authoritativeIds)
-      .not('thread_id', 'is', null)
-      .limit(1)
-      .maybeSingle();
-    if (error) throw error;
-    if (parent?.thread_id) {
-      const { data: thread, error: threadError } = await privateTable(
-        admin,
-        'mail_threads'
-      )
-        .select('*')
-        .eq('id', parent.thread_id)
-        .eq('mailbox_id', mailboxId)
-        .single();
-      if (threadError) throw threadError;
-      return thread;
-    }
-  }
-
-  const isReplySubject = /^(re|fw|fwd):\s*/iu.test(parsed.subject);
-  if (authoritativeIds.length === 0 && isReplySubject) {
-    const cutoff = new Date(
-      Date.now() - 30 * 24 * 60 * 60 * 1000
-    ).toISOString();
-    const { data: fallback, error } = await privateTable(admin, 'mail_threads')
-      .select('*')
-      .eq('mailbox_id', mailboxId)
-      .eq('normalized_subject', normalizedSubject(parsed.subject))
-      .gte('last_message_at', cutoff)
-      .order('last_message_at', { ascending: false })
-      .limit(1)
-      .maybeSingle();
-    if (error) throw error;
-    if (fallback) return fallback;
-  }
-
-  const { data: created, error } = await privateTable(admin, 'mail_threads')
-    .insert({
-      last_message_at: new Date().toISOString(),
-      mailbox_id: mailboxId,
-      normalized_subject: normalizedSubject(parsed.subject),
-      subject: parsed.subject,
-    })
-    .select('*')
-    .single();
-  if (error) throw error;
-  return created;
-}
-
 async function persistInboundMessage({
   admin,
   delivery,
@@ -153,6 +88,7 @@ async function persistInboundMessage({
   provider,
   providerMessageId,
   rawMessageId,
+  senderAuth,
 }: {
   admin: AnyRecord;
   delivery?: {
@@ -168,7 +104,13 @@ async function persistInboundMessage({
   provider: 'cloudflare' | 'ses';
   providerMessageId: string;
   rawMessageId: string;
-}) {
+  /** Sender authentication read by the Email Routing Worker, when known. */
+  senderAuth?: SpamAuthSummary | null;
+}): Promise<{
+  message: AnyRecord;
+  senderBlocked: boolean;
+  spamDiverted: boolean;
+}> {
   const { data: existingMessage, error: existingMessageError } =
     await privateTable(admin, 'mail_messages')
       .select('*')
@@ -178,7 +120,11 @@ async function persistInboundMessage({
       .maybeSingle();
   if (existingMessageError) throw existingMessageError;
   if (existingMessage)
-    return { message: existingMessage, senderBlocked: false };
+    return {
+      message: existingMessage,
+      senderBlocked: false,
+      spamDiverted: await wasDivertedToSpam(admin, existingMessage.id),
+    };
 
   if (parsed.internetMessageId) {
     const {
@@ -204,7 +150,13 @@ async function persistInboundMessage({
         );
         if (error) throw error;
       }
-      return { message: existingInternetMessage, senderBlocked: false };
+      return {
+        message: existingInternetMessage,
+        senderBlocked: false,
+        spamDiverted:
+          existingInternetMessage.direction === 'inbound' &&
+          (await wasDivertedToSpam(admin, existingInternetMessage.id)),
+      };
     }
   }
 
@@ -218,7 +170,22 @@ async function persistInboundMessage({
     : null;
   const bodyText =
     parsed.bodyText ?? (sanitizedHtml ? stripHtml(sanitizedHtml) : null);
-  const thread = await resolveInboundThread(admin, mailbox.id, parsed);
+  const { repliedMessageIds, thread } = await resolveInboundThread(
+    admin,
+    mailbox.id,
+    parsed
+  );
+  // Blocked mail never reaches the spam policy; it keeps its Blocked label.
+  const spamDecision: SpamDecision | null = senderBlocked
+    ? null
+    : await evaluateInboundSpam({
+        admin,
+        mailbox,
+        parsed,
+        repliedMessageIds,
+        senderAuth,
+      });
+  const spamDiverted = divertsToSpam(spamDecision);
 
   const { data: message, error: messageError } = await privateTable(
     admin,
@@ -252,7 +219,8 @@ async function persistInboundMessage({
       references_headers: parsed.references,
       sanitized_html: sanitizedHtml,
       snippet: createSnippet({ html: sanitizedHtml, text: bodyText }),
-      status: 'received',
+      // Enforced spam takes the status that Inbox leaves out and Spam lists.
+      status: spamDiverted ? 'quarantined' : 'received',
       subject: parsed.subject,
       thread_id: thread.id,
     })
@@ -260,6 +228,13 @@ async function persistInboundMessage({
     .single();
 
   if (messageError) throw messageError;
+  if (spamDecision) {
+    await recordSpamDecision(
+      admin,
+      { mailboxId: mailbox.id, messageId: message.id },
+      spamDecision
+    );
+  }
 
   const recipientRows = [
     ...(parsed.from
@@ -305,12 +280,12 @@ async function persistInboundMessage({
     );
   }
 
-  // Blocked senders land in Blocked; the incoming-mail push only fires for
-  // the inbox label.
+  // Blocked senders land in Blocked and enforced spam in Spam; the
+  // incoming-mail push only fires for the inbox label.
   const inboxLabel = await ensureLabel(
     admin,
     mailbox.id,
-    senderBlocked ? 'blocked' : 'inbox'
+    senderBlocked ? 'blocked' : spamDiverted ? 'spam' : 'inbox'
   );
   await privateTable(admin, 'mail_message_labels').upsert(
     {
@@ -320,7 +295,7 @@ async function persistInboundMessage({
     { onConflict: 'message_id,label_id' }
   );
 
-  if (!senderBlocked && delivery?.catchAllLabel) {
+  if (!senderBlocked && !spamDiverted && delivery?.catchAllLabel) {
     const tagLabel = await ensureLabel(
       admin,
       mailbox.id,
@@ -347,21 +322,24 @@ async function persistInboundMessage({
     })
     .eq('id', thread.id);
 
-  return { message, senderBlocked };
+  return { message, senderBlocked, spamDiverted };
 }
 
 export async function createInboundMessage(
   args: Parameters<typeof persistInboundMessage>[0]
 ) {
-  const { message, senderBlocked } = await persistInboundMessage(args);
-  // Blocked mail is kept but never forwarded or auto-labelled.
+  const { message, senderBlocked, spamDiverted } =
+    await persistInboundMessage(args);
+  // Blocked mail and enforced spam are kept but never forwarded or
+  // auto-labelled; callers also skip auto-drafting a reply to spam.
+  if (spamDiverted) return { ...message, spamDiverted: true };
   if (senderBlocked) return message;
   const target = await resolveForwardingMailbox(args.admin, args.mailbox);
   if (target) {
     // One internal hop only. Retain the source copy and original headers/body/
     // attachments. Never invoke target forwarding or send an SMTP message.
     const forwarded = await persistInboundMessage({ ...args, mailbox: target });
-    if (!forwarded.senderBlocked) {
+    if (!forwarded.senderBlocked && !forwarded.spamDiverted) {
       await autoLabelMessage(args.admin, target, forwarded.message);
     }
   }
@@ -569,6 +547,7 @@ export async function ingestSesNotification(notification: SesNotification) {
       rawMessageId: rawMessage.id,
     });
     const allowAutoDraft =
+      !message.spamDiverted &&
       match.mailbox.auto_draft_enabled &&
       (match.route === 'exact' || match.catchAllAutoDraftEnabled);
     if (allowAutoDraft) {

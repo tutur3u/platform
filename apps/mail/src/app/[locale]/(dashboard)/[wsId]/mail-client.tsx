@@ -4,7 +4,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Info, Keyboard, Loader2, Search } from '@tuturuuu/icons';
 import {
   deleteMailDraft,
-  type MailThreadSummary,
   type SendMailMessagePayload,
   sendMailMessage,
 } from '@tuturuuu/internal-api';
@@ -57,6 +56,8 @@ import { ThreadDetail } from './thread-detail';
 import { useMailKeyboard } from './use-mail-keyboard';
 import { useMailRefresh } from './use-mail-refresh';
 import { useMailThreadActions } from './use-mail-thread-actions';
+import { canReportMailSpam } from './use-mail-spam-feedback';
+import { useMailThreadPrefetch } from './use-mail-thread-prefetch';
 import { useMailThreads } from './use-mail-threads';
 import { useMailViewedThreadRead } from './use-mail-viewed-thread-read';
 
@@ -286,20 +287,14 @@ export function MailAppClient({ folder, workspaceId }: MailAppClientProps) {
       if (openingComposer.current === opening) openingComposer.current = null;
     }
   };
-  const openThread = (thread: MailThreadSummary): void => {
-    void setThreadId(thread.id);
-  };
-  const prefetchThread = (nextThreadId: string) => {
-    if (!activeMailboxId) return;
-    void queryClient.prefetchQuery(
-      mailThreadDetailQuery(
-        queryClient,
-        workspaceId,
-        activeMailboxId,
-        nextThreadId
-      )
-    );
-  };
+  const { prefetchThread, selectThread } = useMailThreadPrefetch({
+    workspaceId,
+    mailboxId: activeMailboxId,
+    scope: selectionScope,
+    threads,
+    threadId,
+    setThreadId,
+  });
   const { handleReply, handleReplyAll, handleForward } = createMailReplyActions(
     t,
     mailboxes,
@@ -315,9 +310,7 @@ export function MailAppClient({ folder, workspaceId }: MailAppClientProps) {
     composerOpen: composerVisible,
     selected: selectedThreads,
     setSelected: setSelectedThreads,
-    openThread: (id) => {
-      void setThreadId(id);
-    },
+    openThread: (id) => (id ? selectThread(id) : void setThreadId(null)),
     compose: () => {
       void openCompose(null);
     },
@@ -501,7 +494,7 @@ export function MailAppClient({ folder, workspaceId }: MailAppClientProps) {
               folder={folder}
               threadId={threadId}
               selectedThreads={selectedThreads}
-              onOpen={openThread}
+              onOpen={(thread) => selectThread(thread.id)}
               onPrefetch={prefetchThread}
               onSelect={(id, selected) =>
                 setSelectedThreads((current) => {
@@ -641,6 +634,7 @@ export function MailAppClient({ folder, workspaceId }: MailAppClientProps) {
           </ResizablePanelGroup>
         </div>
         <MailKeyboardHelp
+          canReportSpam={canReportMailSpam(activeMailbox?.role)}
           open={keyboard.helpOpen}
           onOpenChange={keyboard.setHelpOpen}
         />

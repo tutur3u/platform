@@ -14,6 +14,7 @@ import { MailLabelBadges } from './mail-label-badges';
 import { MailParticipantAvatar } from './mail-participant-avatar';
 import { MailPersonName } from './mail-person-name';
 import { mailSnippetText } from './mail-snippet-text';
+import { MAIL_PREFETCH_LIMITS } from './mail-thread-prefetch';
 import {
   formatMailThreadDate,
   formatMailThreadDateTitle,
@@ -54,7 +55,10 @@ export function MailThreadRow({
   };
   const schedulePrefetch = () => {
     cancelPrefetch();
-    prefetchTimer.current = setTimeout(onPrefetch, 180);
+    prefetchTimer.current = setTimeout(
+      onPrefetch,
+      MAIL_PREFETCH_LIMITS.hoverDelayMs
+    );
   };
   useEffect(
     () => () => {

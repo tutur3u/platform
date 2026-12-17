@@ -15,30 +15,23 @@ import { cn } from '@tuturuuu/utils/format';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { parseAsString, parseAsStringLiteral, useQueryState } from 'nuqs';
+import { parseAsStringLiteral, useQueryState } from 'nuqs';
 import { type ReactNode, useEffect, useRef } from 'react';
 import { useConnectedMailAccounts } from './connected-mail-accounts';
 import { connectedMailFolderQuery } from './connected-mail-folder-query';
-import { MailAccountPicker } from './mail-account-picker';
 import { MailCreateSharedMailboxDialog } from './mail-create-shared-mailbox-dialog';
 import { isMailFolder } from './mail-folders';
 import { MailSettingsDialog } from './mail-settings-dialog';
+import { useMailSource } from './mail-source';
 import {
-  MailSidebarMailboxes,
-  type MailSidebarMailboxesState,
-} from './mail-sidebar-mailboxes';
-import { useConnectedByDefault, useMailSource } from './mail-source';
-import {
-  applyMailSelection,
   getSourceFolderHref,
   isConnectedMailFolder,
-  mailHistoryHref,
   type MailSelection,
   resolveConnectedAccountId,
-  resolveSelectionPathname,
 } from './mail-source-selection';
 import { prefetchMailThreadPage } from './mail-thread-page-query';
 import { useMailboxSelection } from './mailbox-selection';
+import { useMailSelectSource } from './use-mail-select-source';
 
 export function MailSidebarPanel({
   closeOnMobile,
@@ -57,15 +50,10 @@ export function MailSidebarPanel({
   const queryClient = useQueryClient();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const {
-    activeMailbox,
-    activeMailboxId,
-    bootstrapQuery,
-    mailboxes,
-    organizationQuery,
-  } = useMailboxSelection();
+  const { activeMailbox, activeMailboxId, organizationQuery } =
+    useMailboxSelection();
   const { source, accountId: requestedAccountId } = useMailSource();
-  const connectedByDefault = useConnectedByDefault();
+  const selectMailSource = useMailSelectSource();
   const {
     actorId,
     cacheScope,
@@ -80,12 +68,6 @@ export function MailSidebarPanel({
     requestedAccountId
   );
   const managed = source === 'managed';
-  const mailboxSection: MailSidebarMailboxesState = {
-    activeMailboxId: managed ? activeMailboxId : null,
-    canCreate: bootstrapQuery.data?.canCreateSharedMailbox === true,
-    loading: bootstrapQuery.isLoading,
-    mailboxes,
-  };
   useEffect(
     () => () => clearTimeout(prefetchTimer.current),
     [activeAccountId, activeMailboxId, actorId, source, workspaceId]
@@ -93,14 +75,6 @@ export function MailSidebarPanel({
   const [mailSettings, setMailSettings] = useQueryState(
     'mailSettings',
     parseAsStringLiteral(['open']).withOptions({
-      history: 'replace',
-      shallow: true,
-      scroll: false,
-    })
-  );
-  const [, setMailSettingsTab] = useQueryState(
-    'mailSettingsTab',
-    parseAsString.withOptions({
       history: 'replace',
       shallow: true,
       scroll: false,
@@ -128,30 +102,11 @@ export function MailSidebarPanel({
   ).filter((label) => label.kind === 'custom');
 
   const selectSource = (selection: MailSelection) => {
-    const params = applyMailSelection(
-      searchParams.toString(),
-      selection,
-      connectedByDefault
-    );
-    const nextPath = resolveSelectionPathname(pathname, selection);
-    window.history.replaceState(
-      null,
-      '',
-      mailHistoryHref(nextPath, params.toString())
-    );
-    closeOnMobile?.();
-  };
-  const manageAccounts = () => {
-    void setMailSettingsTab('source');
-    setSettingsOpen(true);
+    selectMailSource(selection);
     closeOnMobile?.();
   };
   const selectMailbox = (mailboxId: string) =>
     selectSource({ kind: 'managed', mailboxId });
-  const openCreateShared = () => {
-    void setCreateShared('open');
-    closeOnMobile?.();
-  };
   const compose = () => {
     onCompose();
     closeOnMobile?.();
@@ -242,15 +197,8 @@ export function MailSidebarPanel({
               <PenLine className="size-4" />
             </Button>
           </IconTooltip>
-          <div aria-hidden className="h-14" />
         </div>
         <div className="scrollbar-none min-h-0 flex-1 overflow-y-auto">
-          <MailSidebarMailboxes
-            collapsed
-            onCreate={openCreateShared}
-            onSelect={selectMailbox}
-            state={mailboxSection}
-          />
           <div aria-hidden className="h-8" />
           <div className="space-y-0.5">
             {visibleFolderLinks.map((link) => {
@@ -313,30 +261,12 @@ export function MailSidebarPanel({
         >
           <PenLine className="size-4" /> {t('compose')}
         </Button>
-        <MailAccountPicker
-          onManage={manageAccounts}
-          onSelect={selectSource}
-          state={{
-            accountId: activeAccountId,
-            accounts: connectedAccounts,
-            loading: bootstrapQuery.isLoading || accountsQuery.isLoading,
-            mailboxId: activeMailboxId,
-            mailboxes,
-            source,
-          }}
-        />
       </div>
       <Accordion
         className="scrollbar-none min-h-0 flex-1 overflow-y-auto px-2"
         defaultValue={['folders']}
         type="multiple"
       >
-        <MailSidebarMailboxes
-          collapsed={false}
-          onCreate={openCreateShared}
-          onSelect={selectMailbox}
-          state={mailboxSection}
-        />
         <AccordionItem className="border-0" value="folders">
           <AccordionTrigger className="h-8 items-center px-2 py-0 font-medium text-muted-foreground text-xs">
             {t('folders')}

@@ -858,8 +858,9 @@ Routing activity log.
 **Cost envelope.** Logging is billed per invocation, and invocations equal
 Email Routing delivery attempts:
 
-- The Worker writes no `console` output. Each attempt produces one
-  invocation log. An uncaught exception is recorded on that invocation.
+- The Worker writes at most one `console` line per attempt, only when the sender
+  authentication cannot be read, with no sender or content.
+  Each attempt produces one invocation log. An uncaught exception is recorded on that invocation.
 - Within one invocation, the ingest call is tried up to three times on `429`
   or `5xx`. These are subrequests of the same invocation, not separate
   invocations.
@@ -924,6 +925,79 @@ The current decision keeps logging on in production, so `main` carries
 that reason the check does not deploy a committed `false`. That path is an
 ordinary config change plus a manual deploy, and its effect is visible in the
 same settings readback.
+
+### Inbound spam filtering
+
+Mail does not detect spam automatically: no model scores a message for spam.
+People report it, and the Mail Worker keeps each mailbox's rules for reported
+senders. For every new inbound message it checks those rules and stores the result, one row
+per message, in `private.mail_spam_decisions`. Nothing is ever deleted.
+
+Mail that a sender block matches goes to Blocked before any spam rule. The rest
+is settled by the first match:
+
+1. A sender on `tuturuuu.com` or the mailbox's own domain with aligned
+   authentication goes to Inbox.
+2. The mailbox's own rule for the sender, set by **Report spam** or **Not
+   spam**.
+3. A reply that references mail this mailbox sent to that sender.
+4. A sender this mailbox wrote to in its last 200 sent messages. Drafts and
+   failed sends do not count.
+5. Everything else goes to Inbox, as does mail whose lookup failed.
+
+Anyone can write a trusted address into From. The Email Routing Worker therefore
+reads the authentication header that Cloudflare writes and sends the result with
+the ingest event. Rules 3 and 4, and a **Not spam** rule, apply only when DMARC,
+or an aligned DKIM or SPF pass, authenticates the From domain. A DMARC failure is
+final. An authentication header that is ambiguous, or repeats the DMARC or SPF
+result, counts as unauthenticated, because it repeats text the sender chose. An
+SPF result for the HELO name is ignored.
+
+**Report spam** and **Not spam** move the whole conversation, up to 5,000
+messages, for every member of the mailbox. Only a mailbox owner or admin can use
+them, and a `spam_feedback` row in `private.mail_events` names the person. The
+action also saves the mailbox's rule for that sender, when the message's From
+domain was authenticated at delivery. Mail delivered before filtering has no
+such record and saves no rule.
+
+The `quarantined` message status decides the folder: Spam lists it, and Inbox and
+its unread count leave it out. Imported Gmail spam has the same status. Report
+spam sets it on every received message of the conversation, and Not spam sets
+`received` again. The system Spam and Inbox labels follow the status. A Spam
+label added by hand does not move mail, so labels on older mail change nothing.
+The new label is added before the status changes and the old label is removed
+last, so every message stays in one of the two folders and a retry completes an
+interrupted move.
+
+Trash lists only mail the reader trashed. It is each reader's own state, while
+the spam status belongs to the mailbox. Deleting a message in Spam moves it to
+that reader's Trash, and restoring it returns it to Spam. Nothing empties Trash
+or Spam: the app deletes no stored message except a discarded draft
+(`no-message-purge.test.ts`).
+
+`SPAM_FILTER_MODE` in `spam/policy.ts` is `shadow`: the result is recorded while
+delivery stays unchanged, so new mail from a reported sender still arrives in
+Inbox. The confirmation after **Report spam** says so; change that text together
+with the mode. `enforce` delivers it to the Spam folder and skips its notification,
+forwarding, auto-labels and auto-drafts. Change the mode together with
+`SPAM_POLICY_VERSION`.
+
+Before `enforce`:
+
+- Confirm on delivered messages that Cloudflare always writes the topmost
+  authentication header as `mx.cloudflare.net`; the parser trusts no other.
+- Confirm that it keeps the quotes around a quoted sender address inside a
+  comment. Without them, sender text could add a DKIM result.
+
+The score columns of `private.mail_spam_decisions`, the table
+`private.mail_spam_classifier_usage` and the function
+`private.claim_mail_spam_classifier_call` are reserved for an automatic
+classifier. Nothing writes or calls them, and only the service role can reach
+them.
+
+Coverage: `spam/*.test.ts`, `inbound/ingest-spam.test.ts`,
+`email-worker/index.test.ts`, and `mail-spam-filter.sql` and
+`mail-spam-claim-concurrency.sql` in `apps/database/supabase/tests`.
 
 ## Cloudflare onboarding
 
@@ -1456,9 +1530,8 @@ warms the first unfiltered list page in the same browser query cache the folder
 reads. Managed lists replay overlapping message actions before caching a page. An
 unused failed warm-up is discarded so opening the folder can retry.
 Connected lists scope the cache to the workspace, signed-in actor and account.
-The sidebar reserves the same vertical slots for Compose, the account picker
-and the folder rows in the rail and expanded panel, including during account
-discovery. Coverage lives in `mail-folder-cache.test.ts`,
+The sidebar reserves the same vertical slots for Compose and the folder rows in
+the rail and expanded panel, including during account discovery. Coverage lives in `mail-folder-cache.test.ts`,
 `mail-source-selection.test.ts` and `mail-thread-page-query.test.ts`.
 
 The thread list does not wait for bootstrap when the mailbox is already known:
@@ -1472,6 +1545,23 @@ Bootstrap is read-only in the common case. It reads the personal mailbox,
 memberships and display name in one parallel stage, and writes only to repair a
 stale identity, a missing owner membership, or missing or renamed system labels.
 `bootstrap-personal.test.ts` and `use-mail-bootstrap.test.ts` cover these rules.
+
+### Instant thread switching
+
+Managed mailboxes prefetch thread details into the reader's query cache, so
+opening a prefetched thread renders in the same commit with no skeleton. In idle
+time the list warms the open thread's neighbors and the first 8 unread rows;
+hover (after 100 ms), keyboard focus and pointer press warm that row first.
+Prefetch is bounded: 2 requests in flight, no refetch within 60 s, at most 24
+prefetched details kept and a 5-minute cache lifetime. It stops on a hidden tab,
+Save-Data or 2g, drops queued work when the mailbox, folder or search changes,
+and pauses for 60 s after a 429 or 503. Prefetch only stores JSON: it never
+marks mail read (only the open reader does) and never renders bodies, so remote
+images and tracking pixels load only when a message is shown. Connected Gmail
+and Outlook accounts are not prefetched, since each fetch spends the user's
+provider quota. The `mail:thread-switch` performance measure records selection
+to content commit. Coverage: `mail-thread-prefetch.test.ts` and
+`mail-thread-switch.test.ts`.
 
 ## Distribution groups
 
@@ -1573,9 +1663,14 @@ attachment names from widening the application viewport.
 The reader preserves hidden newsletter preheaders and isolated inline CSS. Dark
 appearance adapts neutral surfaces and borders while preserving branded colors. Message content uses the full pane
 width; reply actions float over the bottom edge with reserved scroll space so the
-last line remains reachable. The collapsed sidebar contains folder actions only.
-Expanded navigation groups shared mailboxes by repeated address prefixes (for
-example GCP), while personal mailboxes remain directly accessible.
+last line remains reachable. The sidebar contains folder actions only. The mailbox switcher lives in the
+user menu at the bottom of the sidebar: it lists the personal mailbox first, then
+every shared mailbox and connected account the user can open, each with its
+unread count. The footer shows the open mailbox's identity (a shared mailbox
+shows its display name and address) and Compose defaults to that mailbox as
+From. The last managed mailbox is remembered per user and reopens when no
+`mailbox` deep link is present; a deep link always wins. Coverage:
+`mail-user-nav.test.ts` and `mail-mailbox-hint.test.ts`.
 
 ### Keyboard navigation
 
@@ -2528,6 +2623,16 @@ gated `supabase-production.yaml` workflow.
 Shared mailboxes (`private.mail_mailboxes.type = 'shared'`) are first-class
 mailboxes on `@tuturuuu.com` alongside personal inboxes.
 
+- **Adding members**: The **Members** tab lets an owner or admin of the mailbox
+  add an exact address. Root administrators who are not members have no power
+  over its membership. An owner of a shared mailbox also gets a people picker:
+  full root workspace members, not guests, who are eligible for the mailbox's
+  domain and not yet members (`GET .../mailboxes/:mailboxId/members/candidates?q=`, served by
+  `private.list_mailbox_member_candidates`, which repeats the owner check). On
+  `tuturuuu.com` only verified staff are eligible. Until that function exists
+  in the database the picker offers no people and still accepts an address.
+  Coverage: `member-limits.test.ts` and
+  `apps/database/supabase/tests/mail-shared-mailbox-members.sql`.
 - **Lifecycle and roles**: Verified root workspace administrators can create
   shared `@tuturuuu.com` mailboxes (excluding employee-reserved addresses and
   addresses owned by existing confirmed Tuturuuu accounts) via

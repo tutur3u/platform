@@ -19,14 +19,16 @@ import {
 } from '@tuturuuu/ui/alert-dialog';
 import { FloatingBar } from '@tuturuuu/ui/floating-bar';
 import { useTranslations } from 'next-intl';
-import { type ReactNode, useCallback, useState } from 'react';
+import { useCallback, useLayoutEffect, useState } from 'react';
 import { MailAttachmentCard } from './mail-attachment-card';
 import { MailBlockedSenderBanner } from './mail-blocked-sender-banner';
 import { MailContentState } from './mail-content-state';
 import type { MailFolder } from './mail-folders';
 import { MailIconButton } from './mail-icon-button';
+import { MailReportSpamButton } from './mail-report-spam-button';
 import { MailThreadActionBar } from './mail-thread-action-bar';
 import { MailThreadHeader } from './mail-thread-header';
+import { markMailThreadContentCommitted } from './mail-thread-switch-timing';
 import { visibleMailLabels } from './mail-visible-labels';
 import { ThreadMessageCard } from './thread-message-card';
 
@@ -49,7 +51,6 @@ export function ThreadDetail({
   onStar,
   onRead,
   onTrash,
-  spamAction,
   thread,
   summary,
 }: {
@@ -73,7 +74,6 @@ export function ThreadDetail({
   onStar: () => void;
   onRead?: () => void;
   onTrash: () => void;
-  spamAction?: ReactNode;
   thread: MailThreadDetail | null;
   summary?: MailThreadSummary | null;
 }) {
@@ -94,6 +94,10 @@ export function ThreadDetail({
       setSubjectHidden(false);
     };
   }, []);
+  const contentId = thread?.thread.id;
+  useLayoutEffect(() => {
+    if (contentId) markMailThreadContentCommitted();
+  }, [contentId]);
 
   const draft = thread?.messages.findLast(
     (message) => message.status === 'draft'
@@ -139,7 +143,16 @@ export function ThreadDetail({
             }
           : undefined
       }
-      spamAction={spamAction}
+      spamAction={
+        workspaceId && thread && !isDraft ? (
+          <MailReportSpamButton
+            disabled={actionPending}
+            messages={thread.messages}
+            threadId={thread.thread.id}
+            workspaceId={workspaceId}
+          />
+        ) : null
+      }
       starred={newest?.starred ?? summary?.starred ?? false}
       unread={Boolean(
         thread?.thread.unreadCount ||

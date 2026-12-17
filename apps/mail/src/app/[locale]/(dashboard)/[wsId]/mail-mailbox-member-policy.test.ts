@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   assignableRoles,
   canEditMember,
+  canSearchCandidates,
   defaultMemberRole,
   memberErrorCode,
   type MemberPolicyMailbox,
@@ -25,6 +26,19 @@ describe('shared mailbox member policy', () => {
     expect(
       defaultMemberRole({ groupPolicy: null, role: 'owner', type: 'personal' })
     ).toBe('viewer');
+  });
+
+  it('offers people search only to shared mailbox owners', () => {
+    expect(canSearchCandidates(shared('owner'))).toBe(true);
+    for (const role of ['admin', 'sender', 'viewer'] as const)
+      expect(canSearchCandidates(shared(role))).toBe(false);
+    expect(
+      canSearchCandidates({
+        groupPolicy: null,
+        role: 'owner',
+        type: 'personal',
+      })
+    ).toBe(false);
   });
 
   it('lets only owners grant or edit the owner role', () => {

@@ -14,6 +14,9 @@ export function mailThreadDetailQuery(
   return queryOptions({
     queryKey: ['mail', workspaceId, mailboxId, 'thread', threadId],
     staleTime: 30_000,
+    // Details hold full message bodies, so unused ones leave memory sooner
+    // than the satellite default.
+    gcTime: 5 * 60_000,
     queryFn: async () => {
       const cache = client.getMutationCache();
       const startedAfter = cache.getAll().at(-1)?.mutationId ?? 0;

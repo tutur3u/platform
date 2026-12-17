@@ -178,6 +178,13 @@ export const fixtures = [
     zeroMethods: [],
   },
   {
+    pattern:
+      '/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/members/candidates',
+    methods: ['GET'],
+    params: ['wsId', 'mailboxId'],
+    zeroMethods: [],
+  },
+  {
     pattern: '/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/members',
     methods: ['GET', 'POST'],
     params: ['wsId', 'mailboxId'],
@@ -222,6 +229,13 @@ export const fixtures = [
     pattern:
       '/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/messages/[messageId]',
     methods: ['GET'],
+    params: ['wsId', 'mailboxId', 'messageId'],
+    zeroMethods: [],
+  },
+  {
+    pattern:
+      '/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/messages/[messageId]/spam',
+    methods: ['POST'],
     params: ['wsId', 'mailboxId', 'messageId'],
     zeroMethods: [],
   },

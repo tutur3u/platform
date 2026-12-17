@@ -21,6 +21,7 @@ import {
 } from './mail-keyboard-commands';
 import { subscribeMailKeyboard } from './mail-keyboard-events';
 import { useMailKeyboardPreference } from './mail-keyboard-preference';
+import { MAIL_REPORT_SPAM_EVENT } from './use-mail-spam-feedback';
 
 type Action =
   | 'archive'
@@ -256,6 +257,18 @@ export function useMailKeyboard(options: MailKeyboardOptions) {
         if (current.id !== options.threadId) return;
         event.preventDefault();
         options.reply(command as 'reply' | 'reply_all' | 'forward');
+        return;
+      }
+      if (command === 'report_spam') {
+        if (current.id !== options.threadId || options.folder === 'drafts')
+          return;
+        event.preventDefault();
+        window.dispatchEvent(
+          new CustomEvent(MAIL_REPORT_SPAM_EVENT, {
+            cancelable: true,
+            detail: { threadId: current.id },
+          })
+        );
         return;
       }
       if (options.folder === 'drafts') {

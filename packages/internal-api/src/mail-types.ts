@@ -203,6 +203,13 @@ export interface MailThreadDetail {
   thread: MailThread;
 }
 
+export interface MailMailboxMemberCandidate {
+  avatarUrl: string | null;
+  email: string;
+  fullName: string | null;
+  userId: string;
+}
+
 export interface MailBootstrapResponse {
   canCreateSharedMailbox?: boolean;
   labels: MailLabel[];

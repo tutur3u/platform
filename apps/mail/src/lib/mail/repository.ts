@@ -12,6 +12,7 @@ export {
   updateMailDraft,
 } from './repository/drafts';
 export {
+  listMailboxMemberCandidates,
   listMailboxMembers,
   removeMailboxMember,
   upsertMailboxMember,

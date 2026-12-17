@@ -257,6 +257,15 @@ vi.mock(
     })
 );
 vi.mock(
+  '../app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/members/candidates/route',
+  () =>
+    mocks.module({
+      GET: mocks.make(
+        '/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/members/candidates GET'
+      ),
+    })
+);
+vi.mock(
   '../app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/members/route',
   () =>
     mocks.module({
@@ -331,6 +340,15 @@ vi.mock(
     mocks.module({
       GET: mocks.make(
         '/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/messages/[messageId] GET'
+      ),
+    })
+);
+vi.mock(
+  '../app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/messages/[messageId]/spam/route',
+  () =>
+    mocks.module({
+      POST: mocks.make(
+        '/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/messages/[messageId]/spam POST'
       ),
     })
 );
@@ -458,11 +476,11 @@ beforeEach(() => {
 import { fixtures } from './api-registry-fixtures';
 
 describe('Mail API registrations', () => {
-  it('keeps all 48 filesystem endpoints distinct from method helpers', () => {
-    expect(mailEndpoints).toHaveLength(48);
+  it('keeps all 50 filesystem endpoints distinct from method helpers', () => {
+    expect(mailEndpoints).toHaveLength(50);
     expect(
       new Set(mailEndpoints.map((endpoint) => endpoint.pattern)).size
-    ).toBe(48);
+    ).toBe(50);
   });
   for (const fixture of fixtures)
     for (const method of fixture.methods)

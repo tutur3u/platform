@@ -34,9 +34,11 @@ export function MailKeyboardSetting() {
 }
 
 export function MailKeyboardHelp({
+  canReportSpam,
   open,
   onOpenChange,
 }: {
+  canReportSpam: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
@@ -61,6 +63,7 @@ export function MailKeyboardHelp({
         ['Shift + X', 'select_loaded'],
         ['e', 'archive'],
         ['#', 'trash'],
+        ['!', 'spam_filter.report_spam'],
         ['s', 'star'],
         ['Shift + I', 'mark_read'],
         ['Shift + U', 'mark_unread'],
@@ -107,19 +110,21 @@ export function MailKeyboardHelp({
             <section key={title}>
               <h3 className="mb-2 font-semibold text-sm">{t(title)}</h3>
               <dl className="space-y-2">
-                {entries.map(([keys, label]) => (
-                  <div
-                    key={keys}
-                    className="flex items-start justify-between gap-3 text-sm"
-                  >
-                    <dt>{t(label)}</dt>
-                    <dd className="shrink-0">
-                      <kbd className="rounded border border-dynamic bg-muted px-1.5 py-0.5 font-mono text-xs">
-                        {keys}
-                      </kbd>
-                    </dd>
-                  </div>
-                ))}
+                {entries
+                  .filter(([keys]) => keys !== '!' || canReportSpam)
+                  .map(([keys, label]) => (
+                    <div
+                      key={keys}
+                      className="flex items-start justify-between gap-3 text-sm"
+                    >
+                      <dt>{t(label)}</dt>
+                      <dd className="shrink-0">
+                        <kbd className="rounded border border-dynamic bg-muted px-1.5 py-0.5 font-mono text-xs">
+                          {keys}
+                        </kbd>
+                      </dd>
+                    </div>
+                  ))}
               </dl>
             </section>
           ))}

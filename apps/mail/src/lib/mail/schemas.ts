@@ -92,7 +92,8 @@ export const createSharedMailboxPayloadSchema = z.object({
 export const upsertMailboxMemberPayloadSchema = z
   .object({
     role: z.enum(['owner', 'admin', 'sender', 'viewer']),
-    userId: z.string().uuid().optional(),
+    // Seeded accounts have ids without a UUID version, as Postgres allows.
+    userId: z.guid().optional(),
     email: emailAddressSchema.optional(),
   })
   .refine((value) => Boolean(value.userId) !== Boolean(value.email), {

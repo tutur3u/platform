@@ -29,6 +29,7 @@ export function SatelliteUserMenu({
   triggerRef,
   presence,
   onNameClick,
+  contentClassName,
   children,
 }: {
   name: string;
@@ -44,6 +45,8 @@ export function SatelliteUserMenu({
   presence?: ReactNode;
   /** Makes the name in the menu header a button, e.g. to open the profile. */
   onNameClick?: () => void;
+  /** Extra classes for the menu panel, e.g. a wider app-specific switcher. */
+  contentClassName?: string;
   children: ReactNode;
 }) {
   // In the expanded sidebar footer the name and email return beside the avatar.
@@ -110,7 +113,7 @@ export function SatelliteUserMenu({
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent
-        className="w-56"
+        className={cn('w-56', contentClassName)}
         side="right"
         align="end"
         forceMount
