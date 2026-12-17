@@ -88,6 +88,8 @@ async function loadWorkerNow(app, result) {
     let target;
     if (specifier === '@tuturuuu/start-bridge/response-policy')
       target = 'packages/start-bridge/src/core/response-policy.ts';
+    else if (specifier === '@tuturuuu/start-bridge/app-redirect')
+      target = 'packages/start-bridge/src/core/app-redirect.ts';
     else if (specifier === '@tuturuuu/start-bridge/base-path')
       target = 'packages/start-bridge/src/core/base-path.ts';
     else if (specifier === '@tuturuuu/start-bridge/mounts')

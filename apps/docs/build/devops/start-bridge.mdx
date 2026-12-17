@@ -109,6 +109,37 @@ response gets a fresh nonce in its `Content-Security-Policy`, which the router
 and the head script repeat. On the apex the handler sits behind the one-origin
 gate (`decideOneOriginRequest`, #6746).
 
+### Redirects an app proxy may answer with
+
+A redirect from `proxy.ts` (sign-in, canonical locale) only suits a document
+that a person opens with GET or HEAD. A program calling an API cannot follow a
+redirect to a login page, and a 307 sends a form body to another address. The
+bridge applies one rule to every app's `proxy.ts` answer:
+
+| Request | Answer instead of the redirect |
+| --- | --- |
+| `/api`, `/_serverFn`, `/_next`, `/.well-known`, `/assets` or `/monitoring`, any method | 401 |
+| The same paths under a locale, such as `/en/api/build-info` | 404 |
+| A write to a localized page | 405 with `Allow: GET, HEAD` |
+| Any other write that the proxy would send to sign-in | 401 |
+
+A 303 answer to a write stays, because it opens the page that follows the write.
+Cookies that the proxy set stay on the answer. A token handoff under a locale
+(`/en/verify-token`) continues on the same request, so its one-use token never
+passes through another redirect. A handoff is always a page load; a write to
+`/verify-token` gets 401. Redirects from a route handler or a page are
+not changed.
+
+The rule is `refuseMachineRedirect` in `core/app-redirect.ts`. Every Start app
+runs its own `proxy.ts` through it in `src/proxy-redirects.test.ts`; a new app
+adds that file with `defineAppRedirectTests`. Meet's bridge and
+the Apps Worker, which has no `proxy.ts` step, use the same function.
+
+A page change inside an app calls a server function instead of loading a
+document. When the session has ended, that call answers 401 and the bridge loads
+the address as a document, so `proxy.ts` decides between sign-in and a public
+page.
+
 ### Worker failure logs
 
 The shared request handler and final HSTS wrapper return a generic 500 for

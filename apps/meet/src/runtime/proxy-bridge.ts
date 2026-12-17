@@ -1,3 +1,4 @@
+import { refuseMachineRedirect } from '@tuturuuu/start-bridge/app-redirect';
 import {
   forwardedRequestInit,
   keepCookieWritesPrivate,
@@ -64,9 +65,16 @@ export async function dispatchThroughMeetProxy({
         !middleware.headers.has('x-middleware-next') &&
         !middleware.headers.has('x-middleware-rewrite')
       ) {
-        if (middleware.status < 400)
-          appendCookies(responseHeaders, middleware.headers);
-        return keepResponseCookiesPrivate(withoutMiddlewareHeaders(middleware));
+        if (middleware.status >= 400)
+          return keepResponseCookiesPrivate(
+            withoutMiddlewareHeaders(middleware)
+          );
+        appendCookies(responseHeaders, middleware.headers);
+        return keepResponseCookiesPrivate(
+          withoutMiddlewareHeaders(
+            refuseMachineRedirect(initial, initial.nextUrl.pathname, middleware)
+          )
+        );
       }
 
       const forwarded = new Headers(initial.headers);

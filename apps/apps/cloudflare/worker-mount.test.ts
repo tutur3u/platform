@@ -51,6 +51,17 @@ describe('Apps apex mount', () => {
     );
   });
 
+  it.each(['https://apps.tuturuuu.com', 'https://tuturuuu.com/apps'])(
+    'never redirects a program that calls %s under a locale',
+    async (at) => {
+      for (const path of ['/en/api/build-info', '/vi/_serverFn/page']) {
+        const response = await appsRequest(new Request(`${at}${path}`), env);
+        expect(response.status).toBe(404);
+        expect(response.headers.get('location')).toBeNull();
+      }
+    }
+  );
+
   it('launches an app through the existing destination registry', async () => {
     const response = await appsRequest(
       new Request('https://tuturuuu.com/apps/pay/a%2Fb?tag=1&tag=2'),

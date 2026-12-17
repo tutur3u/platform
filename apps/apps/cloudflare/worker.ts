@@ -1,3 +1,4 @@
+import { refuseMachineRedirect } from '@tuturuuu/start-bridge/app-redirect';
 import {
   createNonce,
   defaultContentSecurityPolicy,
@@ -150,7 +151,8 @@ async function serveApps(request: Request, env: AppsEnvironment) {
           });
         }
         const canonical = canonicalLocaleRedirect(routed, base.basePath);
-        if (canonical) response = canonical;
+        if (canonical)
+          response = refuseMachineRedirect(routed, url.pathname, canonical);
         else {
           const destination = gatewayDestination(url);
           response =

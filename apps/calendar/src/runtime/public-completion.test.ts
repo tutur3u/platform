@@ -301,7 +301,8 @@ describe('real production Calendar completion proxy and locale contract', () => 
     const { response, render } = await dispatch(
       new Request(`${origin}/verify-token`, { method: 'POST' })
     );
-    expect(response.status).toBe(307);
+    expect(response.status).toBe(401);
+    expect(response.headers.has('location')).toBe(false);
     expect(render).not.toHaveBeenCalled();
     expect(outbound).not.toHaveBeenCalled();
   });

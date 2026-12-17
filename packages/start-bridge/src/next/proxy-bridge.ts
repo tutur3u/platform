@@ -1,3 +1,7 @@
+import {
+  localizedTokenHandoff,
+  refuseMachineRedirect,
+} from '../core/app-redirect';
 import { NextRequest } from 'next/dist/server/web/spec-extension/request';
 import type { NextResponse } from 'next/dist/server/web/spec-extension/response';
 import {
@@ -130,6 +134,7 @@ async function fetchExternalRewrite(destination: URL, init: RequestInit) {
   });
 }
 
+const LOCALE_COOKIE = 'NEXT_LOCALE';
 const SHARED_CACHE_HEADERS = [
   'cdn-cache-control',
   'cloudflare-cdn-cache-control',
@@ -144,7 +149,7 @@ const SHARED_CACHE_HEADERS = [
 export function keepCookieWritesPrivate(headers: Headers) {
   const writesVisitorCookie = headers
     .getSetCookie()
-    .some((cookie) => cookie.split('=')[0]?.trim() !== 'NEXT_LOCALE');
+    .some((cookie) => cookie.split('=')[0]?.trim() !== LOCALE_COOKIE);
   if (!writesVisitorCookie) return;
   for (const name of SHARED_CACHE_HEADERS) headers.delete(name);
   headers.set('cache-control', 'private, no-store');
@@ -173,20 +178,23 @@ export function keepResponseCookiesPrivate<T extends Response>(response: T): T {
  * the user out clears a session the middleware renewed on the same request.
  * Other middleware response headers override the dispatched ones.
  */
-export async function dispatchThroughProxy({
-  request,
-  proxy,
-  dispatch,
-  waitUntil,
-  cloudflare,
-  observeNavigation,
-  locals = new Map(),
-  matches = defaultProxyMatches,
-  basePath = '',
-  requestInit = forwardedRequestInit,
-  rewriteOrigins = [],
-  nonce,
-}: ProxyBridgeOptions) {
+export async function dispatchThroughProxy(
+  options: ProxyBridgeOptions
+): Promise<Response> {
+  const {
+    request,
+    proxy,
+    dispatch,
+    waitUntil,
+    cloudflare,
+    observeNavigation,
+    locals = new Map(),
+    matches = defaultProxyMatches,
+    basePath = '',
+    requestInit = forwardedRequestInit,
+    rewriteOrigins = [],
+    nonce,
+  } = options;
   const allowedOrigins = new Set(
     rewriteOrigins.map((origin) => new URL(origin).origin)
   );
@@ -212,9 +220,34 @@ export async function dispatchThroughProxy({
         !middleware.headers.has('x-middleware-next') &&
         !middleware.headers.has('x-middleware-rewrite')
       ) {
-        if (middleware.status < 400)
-          appendCookies(responseHeaders, middleware.headers);
-        return keepResponseCookiesPrivate(withoutMiddlewareHeaders(middleware));
+        if (middleware.status >= 400)
+          return keepResponseCookiesPrivate(
+            withoutMiddlewareHeaders(middleware)
+          );
+        const { pathname } = initial.nextUrl;
+        const handoff = localizedTokenHandoff(initial, pathname, middleware);
+        if (handoff) {
+          const next = new NextRequest(handoff, { headers: request.headers });
+          const locale = middleware.cookies.get(LOCALE_COOKIE)?.value;
+          if (locale) next.cookies.set(LOCALE_COOKIE, locale);
+          const result = await dispatchThroughProxy({
+            ...options,
+            request: next,
+          });
+          const headers = new Headers(middleware.headers);
+          appendCookies(responseHeaders, headers);
+          appendCookies(result.headers, headers);
+          const response = new Response(result.body, result);
+          response.headers.delete('set-cookie');
+          appendCookies(headers, response.headers);
+          return keepResponseCookiesPrivate(response);
+        }
+        appendCookies(responseHeaders, middleware.headers);
+        return keepResponseCookiesPrivate(
+          withoutMiddlewareHeaders(
+            refuseMachineRedirect(initial, pathname, middleware)
+          )
+        );
       }
 
       const forwarded = new Headers(initial.headers);

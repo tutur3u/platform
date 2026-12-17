@@ -167,6 +167,117 @@ describe('proxy bridge (ported from Meet)', () => {
     }
   );
 
+  it.each([
+    ['GET', '/vi/api/build-info', 404],
+    ['POST', '/vi/demo', 405],
+    ['GET', '/vi/demo', 307],
+  ])(
+    'answers %s %s with %i when the proxy redirects',
+    async (method, path, status) => {
+      const response = await dispatchThroughProxy({
+        request: new Request(`https://tuturuuu.com/store${path}`, { method }),
+        basePath: '/store',
+        waitUntil,
+        proxy: async (incoming) => {
+          const target = new URL(incoming.url);
+          target.pathname = target.pathname.replace('/vi/', '/');
+          const result = NextResponse.redirect(target);
+          result.cookies.set('NEXT_LOCALE', 'vi', { path: '/' });
+          return result;
+        },
+        dispatch: async () => {
+          throw new Error('A proxy redirect must not reach the app');
+        },
+      });
+      expect(response.status).toBe(status);
+      expect(response.headers.has('location')).toBe(status === 307);
+      expect(response.headers.getSetCookie()).toEqual([
+        'NEXT_LOCALE=vi; Path=/',
+      ]);
+    }
+  );
+
+  it.each([
+    '/vi/api/v1/private',
+    '/vi//api/v1/private',
+    '/vi/%61pi/v1/private',
+    '/vi/%2561pi/v1/private',
+    '/vi%2Fapi/v1/private',
+    '/VI/API/v1/private',
+    '/vi/./api/v1/private',
+    '/vi/%2e%2e/api/v1/private',
+    '/vi/verify-token/../api/v1/private',
+    '/vi/api/verify-token',
+    '/vi/verify-token%2F..%2Fapi',
+    '/vi/vi/vi/verify-token',
+    '//evil.test/vi/verify-token',
+  ])('never lets %s past a proxy that redirects it', async (path) => {
+    const seen: string[] = [];
+    const response = await dispatchThroughProxy({
+      request: new Request(`https://store.tuturuuu.com${path}?token=once`),
+      waitUntil,
+      proxy: async (incoming) => {
+        seen.push(incoming.nextUrl.pathname);
+        const target = new URL(incoming.url);
+        target.pathname = target.pathname.startsWith('/vi/')
+          ? target.pathname.slice(3)
+          : '/login';
+        return NextResponse.redirect(target);
+      },
+      dispatch: async () => {
+        throw new Error('A redirected request must not reach the app');
+      },
+    });
+    expect(response.status).not.toBe(200);
+    expect(new Set(seen).size).toBe(seen.length);
+    const location = response.headers.get('location');
+    if (location)
+      expect(new URL(location).origin).toBe('https://store.tuturuuu.com');
+  });
+
+  it('runs a localized token handoff on the first request', async () => {
+    const seen: string[] = [];
+    const response = await dispatchThroughProxy({
+      request: new Request(
+        'https://store.tuturuuu.com/vi/verify-token?token=once',
+        { headers: { cookie: 'NEXT_LOCALE=en; cart=1' } }
+      ),
+      waitUntil,
+      proxy: async (incoming) => {
+        seen.push(
+          `${incoming.nextUrl.pathname}${incoming.nextUrl.search} ${incoming.headers.get('cookie')}`
+        );
+        const target = new URL(incoming.url);
+        if (target.pathname.startsWith('/vi/')) {
+          (await cookies()).set('session', 'renewed', { path: '/' });
+          target.pathname = '/verify-token';
+          const result = NextResponse.redirect(target);
+          result.cookies.set('NEXT_LOCALE', 'vi', { path: '/' });
+          return result;
+        }
+        const result = NextResponse.redirect(new URL('/demo', target));
+        result.cookies.set('session', 'minted', { path: '/' });
+        return result;
+      },
+      dispatch: async () => {
+        throw new Error('A finished handoff must not reach the app');
+      },
+    });
+    expect(seen).toEqual([
+      '/vi/verify-token?token=once NEXT_LOCALE=en; cart=1',
+      '/verify-token?token=once NEXT_LOCALE=vi; cart=1',
+    ]);
+    expect(response.status).toBe(307);
+    expect(response.headers.get('location')).toBe(
+      'https://store.tuturuuu.com/demo'
+    );
+    expect(response.headers.getSetCookie()).toEqual([
+      'NEXT_LOCALE=vi; Path=/',
+      'session=renewed; Path=/',
+      'session=minted; Path=/',
+    ]);
+  });
+
   it('forwards middleware refreshed identity headers and locale rewrites', async () => {
     const response = await dispatchThroughProxy({
       request: new Request(

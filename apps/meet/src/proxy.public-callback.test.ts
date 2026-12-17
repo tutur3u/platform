@@ -71,6 +71,7 @@ for (const path of [
     expect(fetch).not.toHaveBeenCalled();
   });
 
+// The proxy alone. The Worker refuses this redirect: see proxy-redirects.test.ts.
 for (const method of ['POST', 'PUT'])
   it(`tokenless ${method} keeps the shared verifier redirect contract`, async () => {
     const response = await proxy(

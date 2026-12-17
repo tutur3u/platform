@@ -9,6 +9,7 @@
     "./base-path": "./src/core/base-path.ts",
     "./mounts": "./src/core/mounts.ts",
     "./apex-stopgap": "./src/core/apex-stopgap.ts",
+    "./app-redirect": "./src/core/app-redirect.ts",
     "./mount-isolation": "./src/core/mount-isolation.ts",
     "./start/csrf-admission": "./src/start/csrf-admission.ts",
     "./start/mounted-session-guard": "./src/start/mounted-session-guard.ts",
