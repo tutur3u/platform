@@ -30,7 +30,7 @@ Tuturuuu does not yet ask for this consent purpose by purpose. Reading this page
 - **Date of birth:** we do not ask for it when you sign up. If a birthday is added to a profile, that date is stored.
 - **Technical and security data:** sign-in records, IP address, device and browser information, and security events.
 - **Content you create or upload:** tasks, documents, messages, files, calendar entries, meeting content and AI requests, processed to provide the features you use.
-- **Payment data,** only when you buy something. Card details are handled by the payment provider, not stored by Tuturuuu.
+- **Payment data,** when you buy something, and bank transfer records, when a workspace connects SePay. Card details are handled by the payment provider, not stored by Tuturuuu.
 
 Tuturuuu does not ask for sensitive personal data at sign-up. If you choose to put sensitive data (for example health information) into your content, it is processed only to provide the feature you use.`,
     },
@@ -41,7 +41,7 @@ Tuturuuu does not ask for sensitive personal data at sign-up. If you choose to p
       title: 'Purposes and whether each is required',
       content: `1. **Terms and legal obligations (required).** Account security records, tax and accounting records, and responses to lawful requests from competent authorities.
 2. **Core service (required).** Creating and securing your account, workspaces and sync, notifications, customer support, fraud and abuse prevention, and transfer to the listed infrastructure processors.
-3. **AI features (optional).** Sending content to AI providers so that Mira and other AI features can work. In a web browser, this happens without a separate permission. See the [AI Use Notice](/legal/ai-notice).
+3. **AI features (optional).** Sending content to AI providers so that Mira and other AI features can work. In a web browser, this happens without a separate permission. Sorting of bank transfers has no switch of its own: it runs while a workspace is connected to SePay. See the [AI Use Notice](/legal/ai-notice).
 4. **Product email (optional).** Product news, tips and offers.
 5. **Usage analytics (optional).** Analytics beyond what is strictly necessary to run the service.
 
@@ -135,7 +135,7 @@ Tuturuuu hiện chưa xin sự đồng ý của bạn theo từng mục đích. 
 - **Ngày sinh:** chúng tôi không hỏi ngày sinh khi bạn đăng ký. Nếu ngày sinh được thêm vào hồ sơ, ngày đó sẽ được lưu.
 - **Dữ liệu kỹ thuật và bảo mật:** lịch sử đăng nhập, địa chỉ IP, thông tin thiết bị và trình duyệt, sự kiện bảo mật.
 - **Nội dung bạn tạo hoặc tải lên:** công việc, tài liệu, tin nhắn, tệp, lịch, nội dung cuộc họp và yêu cầu AI, được xử lý để cung cấp tính năng bạn sử dụng.
-- **Dữ liệu thanh toán,** chỉ khi bạn mua hàng. Thông tin thẻ do nhà cung cấp thanh toán xử lý, Tuturuuu không lưu trữ.
+- **Dữ liệu thanh toán,** khi bạn mua hàng, và thông tin giao dịch chuyển khoản, khi không gian làm việc kết nối SePay. Thông tin thẻ do nhà cung cấp thanh toán xử lý, Tuturuuu không lưu trữ.
 
 Tuturuuu không yêu cầu dữ liệu cá nhân nhạy cảm khi đăng ký. Nếu bạn tự đưa dữ liệu nhạy cảm (ví dụ thông tin sức khỏe) vào nội dung của mình, dữ liệu đó chỉ được xử lý để cung cấp tính năng bạn sử dụng.`,
     },
@@ -146,7 +146,7 @@ Tuturuuu không yêu cầu dữ liệu cá nhân nhạy cảm khi đăng ký. N�
       title: 'Mục đích xử lý và tính bắt buộc',
       content: `1. **Điều khoản và nghĩa vụ pháp lý (bắt buộc).** Nhật ký bảo mật tài khoản, hồ sơ thuế và kế toán, phản hồi yêu cầu hợp pháp của cơ quan nhà nước có thẩm quyền.
 2. **Dịch vụ cốt lõi (bắt buộc).** Tạo và bảo vệ tài khoản, không gian làm việc và đồng bộ, thông báo, hỗ trợ khách hàng, phòng chống gian lận và lạm dụng, và chuyển dữ liệu tới các bên xử lý hạ tầng được liệt kê.
-3. **Tính năng AI (không bắt buộc).** Gửi nội dung tới nhà cung cấp AI để Mira và các tính năng AI khác hoạt động. Trên trình duyệt web, việc này diễn ra mà không có bước xin phép riêng. Xem [Thông báo về sử dụng AI](/vi/legal/ai-notice).
+3. **Tính năng AI (không bắt buộc).** Gửi nội dung tới nhà cung cấp AI để Mira và các tính năng AI khác hoạt động. Trên trình duyệt web, việc này diễn ra mà không có bước xin phép riêng. Việc phân loại giao dịch chuyển khoản không có nút bật tắt riêng: tính năng này chạy khi không gian làm việc đang kết nối SePay. Xem [Thông báo về sử dụng AI](/vi/legal/ai-notice).
 4. **Email sản phẩm (không bắt buộc).** Tin tức sản phẩm, mẹo sử dụng và ưu đãi.
 5. **Phân tích sử dụng (không bắt buộc).** Phân tích ngoài mức tối thiểu cần thiết để vận hành dịch vụ.
 

@@ -17,14 +17,14 @@ const en: LegalDocument = {
       icon: 'code',
       tone: 'cyan',
       title: 'When you are interacting with AI',
-      content: `Mira and other Tuturuuu assistants are artificial intelligence systems, not people. Features that generate text, summaries, transcripts, images or audio with AI are identified as AI in the product. This notice is given under Vietnam's Law on Artificial Intelligence No. 134/2025/QH15 and the EU AI Act where they apply.`,
+      content: `Mira and other Tuturuuu assistants are artificial intelligence systems, not people. This notice is given under Vietnam's Law on Artificial Intelligence No. 134/2025/QH15 and the EU AI Act where they apply.`,
     },
     {
       id: 'ai-choice',
       icon: 'shield',
       tone: 'purple',
       title: 'When AI features ask for permission',
-      content: `On mobile and in connected apps, supported AI features ask for your permission before they send your content. You can turn that permission off at any time under **Settings › Mira** on the web or in the mobile app's settings. In a signed-in web browser, AI features do not ask first: content is sent to an AI provider when you use an AI feature, and some features, such as task search, use AI in the background.`,
+      content: `On mobile and in connected apps, supported AI features ask for your permission before they send your content. You can turn that permission off at any time under **Settings › Mira** on the web or in the mobile app's settings. In a signed-in web browser, AI features do not ask first: content is sent to an AI provider when you use an AI feature, and some features, such as task search, use AI in the background. Some AI features also run automatically, without asking for that permission: mail labels when they are turned on for a mailbox, sorting of bank transfers when a workspace connects SePay, and scheduled reports when a workspace sets them to use AI. The content they send can include information about people who do not use Tuturuuu.`,
     },
     {
       id: 'ai-providers',
@@ -53,7 +53,8 @@ const en: LegalDocument = {
   summaryRows: [
     {
       topic: 'Choice',
-      summary: 'Mobile and connected apps ask first; web browsers do not.',
+      summary:
+        'On mobile and in connected apps, supported AI features ask first; web browsers and automatic mail labels do not.',
     },
     {
       topic: 'Providers',
@@ -79,14 +80,14 @@ const vi: LegalDocument = {
       icon: 'code',
       tone: 'cyan',
       title: 'Khi bạn tương tác với AI',
-      content: `Mira và các trợ lý khác của Tuturuuu là hệ thống trí tuệ nhân tạo, không phải con người. Tính năng tạo văn bản, bản tóm tắt, bản ghi lời, hình ảnh hoặc âm thanh bằng AI được nhận diện là AI trong sản phẩm. Thông báo này được đưa ra theo Luật Trí tuệ nhân tạo số 134/2025/QH15 của Việt Nam và Đạo luật AI của EU khi áp dụng.`,
+      content: `Mira và các trợ lý khác của Tuturuuu là hệ thống trí tuệ nhân tạo, không phải con người. Thông báo này được đưa ra theo Luật Trí tuệ nhân tạo số 134/2025/QH15 của Việt Nam và Đạo luật AI của EU khi áp dụng.`,
     },
     {
       id: 'ai-choice',
       icon: 'shield',
       tone: 'purple',
       title: 'Khi nào tính năng AI xin phép bạn',
-      content: `Trên ứng dụng di động và ứng dụng đã kết nối, các tính năng AI được hỗ trợ sẽ xin phép bạn trước khi gửi nội dung. Bạn có thể tắt lựa chọn cho phép này bất cứ lúc nào tại **Cài đặt › Mira** trên web hoặc trong phần cài đặt của ứng dụng di động. Khi bạn đã đăng nhập trên trình duyệt web, tính năng AI không xin phép trước: nội dung được gửi tới nhà cung cấp AI khi bạn dùng một tính năng AI, và một số tính năng, như tìm kiếm trong danh sách công việc, chạy AI ở chế độ nền.`,
+      content: `Trên ứng dụng di động và ứng dụng đã kết nối, các tính năng AI được hỗ trợ sẽ xin phép bạn trước khi gửi nội dung. Bạn có thể tắt lựa chọn cho phép này bất cứ lúc nào tại **Cài đặt › Mira** trên web hoặc trong phần cài đặt của ứng dụng di động. Khi bạn đã đăng nhập trên trình duyệt web, tính năng AI không xin phép trước: nội dung được gửi tới nhà cung cấp AI khi bạn dùng một tính năng AI, và một số tính năng, như tìm kiếm trong danh sách công việc, chạy AI ở chế độ nền. Một số tính năng AI cũng tự động chạy mà không xin phép như trên: gắn nhãn thư khi được bật cho hộp thư, phân loại giao dịch chuyển khoản khi không gian làm việc kết nối SePay, và báo cáo định kỳ khi không gian làm việc chọn tạo báo cáo bằng AI. Nội dung được gửi có thể bao gồm thông tin về những người không sử dụng Tuturuuu.`,
     },
     {
       id: 'ai-providers',
@@ -117,7 +118,7 @@ const vi: LegalDocument = {
     {
       topic: 'Lựa chọn',
       summary:
-        'Ứng dụng di động và ứng dụng đã kết nối xin phép trước; trình duyệt web thì không.',
+        'Trên ứng dụng di động và ứng dụng đã kết nối, các tính năng AI được hỗ trợ xin phép trước; trình duyệt web và tính năng tự động gắn nhãn thư thì không.',
     },
     {
       topic: 'Nhà cung cấp',
