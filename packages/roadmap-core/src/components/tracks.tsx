@@ -35,8 +35,9 @@ export function itemNote(
 ): ReactNode {
   const { state } = item;
   const kind = noteKind(item, state);
-  if (!kind || !state.shippedAt) return null;
-  const date = formatDate(state.shippedAt, lang);
+  const at = state.openedAt ?? state.shippedAt;
+  if (!kind || !at) return null;
+  const date = formatDate(at, lang);
   if (kind === 'live') return `${t.status.live} · ${date}`;
   if (kind === 'awaitingDeploy')
     return `${t.item.awaitingDeploy} ${APP_NAMES[item.app ?? ''] ?? item.app} · ${date}`;

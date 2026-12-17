@@ -92,9 +92,11 @@ export const chatTrack: Track = {
         {
           id: 'chat-edge-cutover',
           title: 'Switch Chat over to the new runtime',
-          prs: [7613, 7616],
+          prs: [],
+          commits: ['43101d944d0f361818082c10544206b5d5079bee'],
           app: 'chat',
           fallback: 'in_progress',
+          requires: 'workers',
         },
       ],
     },

@@ -197,8 +197,9 @@ deliverables. Each deliverable lists the public PRs in tutur3u/platform that
 deliver it, or the full SHAs of the commits on main that deliver it for work
 that landed without a pull request (`commits`), and the app whose production
 deploy must contain them. Work behind a flag that is off by default, or
-gated to staff or a pilot allowlist, cites no evidence and keeps
-`fallback: 'in_progress'` until users can reach it; mobile work counts once
+gated to staff or a pilot allowlist, is marked `access: 'selected'`: it stays
+In progress, with a note that it is deployed but not open to every workspace,
+until the mark is removed; mobile work counts once
 a distributed store build contains it, and a title names the platform when
 only one build does. Every track and milestone summary has a Vietnamese
 version (`summaryVi`), checked by a test; titles use `titleVi` where one is
@@ -207,9 +208,10 @@ by hand; `packages/roadmap-core/src/live/status.ts` derives it from evidence:
 
 | Status | Rule |
 | --- | --- |
-| Live | Every PR merged and the app's deployed commit is at or after the last merge on main. Hosting moves (`requires: 'workers'`) need the app's probe to answer from Workers. Mobile needs the latest `mobile-v*` release tag to contain the merge. Items with no deploy target are live once merged. |
+| Live | Every cited PR merged (one that closed unmerged or could not be read keeps the curated fallback) and the app's deployed commit is at or after the last merge on main. Mobile needs the latest `mobile-v*` release tag to contain the merge. Items with no deploy target are live once merged. |
 | Waiting for prod sync | Merged; production does not contain it yet, or the deploy cannot be verified publicly. |
-| Commit evidence | A deliverable that cites commits reads as Waiting for prod sync with the note that its deploy can't be verified publicly, once the build (`scripts/commit-log.mjs` `readCitedCommits`, written to `.generated/evidence.json` and embedded only when it was read from the build's own source commit) found every cited commit on main (on the checkout's history and on `origin/main`; a checkout without that ref gives no evidence). A commit proves the merge, never a deploy: no public probe ties a commit to what each service serves, so a commit-cited deliverable is never Live and its note, in Tracks and in the timeline, never promises an app release or names a host. A cited commit the build did not find keeps the curated fallback. |
+| Commit evidence | A deliverable may cite full commit SHAs instead of PRs. The build (`scripts/commit-log.mjs` `readCitedCommits`, written to `.generated/evidence.json`) proves each one is on main, and records under `delivery.behind` which cited commits every version now in production lacks, by git ancestry rather than date. The item is Live once each app in `app` and `alsoIn` serves a version that contains every cited commit, and Waiting for prod sync until then. For versions released after the build, the Worker's hourly refresh answers the same question from its stored 30-day ledger (`src/stack-delivery.ts`), without a GitHub call of its own. Only the newest probe counts: a version nobody checked, or an app it could not read, is never Live and reads as rolling out. A cited commit the build did not find keeps the curated fallback. |
+| Moves | `requires: 'workers'` and `requires: 'path'` are Live only while the public probe shows the app served from Workers, or answering at its tuturuuu.com path. The probe is the proof: the gateway makes the move, so the app's own version may not contain the cited commit. Web counts as moved to Workers once every gateway family reports its build. |
 | Waiting for merge | Every unmerged PR is open, not draft and approved. |
 | In progress | Any other open PR, or curated `fallback: 'in_progress'` with no PR. |
 | Planned | No public evidence. No claims. |

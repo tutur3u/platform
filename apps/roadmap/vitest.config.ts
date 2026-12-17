@@ -14,6 +14,7 @@ export default defineConfig({
       'src/activity-object.test.ts',
       'src/day-plan-model.test.ts',
       'src/day-plan-read.test.ts',
+      'src/stack-delivery.test.ts',
       'src/stack-refresh.test.ts',
       'src/worker.test.ts',
     ],

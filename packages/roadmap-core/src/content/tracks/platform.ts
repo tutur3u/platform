@@ -9,6 +9,55 @@ export const platformTrack: Track = {
     'Chuyển mọi ứng dụng web Tuturuuu từ Vercel sang Cloudflare Workers trên TanStack Start, Vite+ và Void.',
   milestones: [
     {
+      id: 'admin-dec-2026',
+      title: 'Admin and releases',
+      titleVi: 'Quản trị và phát hành',
+      deliverables: [
+        {
+          id: 'admin-revamp',
+          title: 'A redesigned admin app for the Tuturuuu team',
+          titleVi: 'Ứng dụng quản trị thiết kế lại cho đội ngũ Tuturuuu',
+          prs: [],
+          app: 'admin',
+          fallback: 'in_progress',
+          access: 'selected',
+        },
+        {
+          id: 'admin-deployments',
+          title: 'Every release in one list, with status and duration',
+          titleVi:
+            'Mọi bản phát hành trong một danh sách, kèm trạng thái và thời lượng',
+          prs: [],
+          commits: ['7254b8d502c2bdb026623537a12508eb5595a23a'],
+          app: 'admin',
+          fallback: 'in_progress',
+          access: 'selected',
+        },
+        {
+          id: 'admin-deployments-timeline',
+          title: 'A release timeline with pages for older releases',
+          titleVi: 'Dòng thời gian phát hành, phân trang cho các bản cũ',
+          prs: [],
+          app: 'admin',
+          fallback: 'in_progress',
+          access: 'selected',
+        },
+        {
+          id: 'admin-scoped-access',
+          title: 'Admin access limited to the sections each person needs',
+          titleVi: 'Quyền quản trị giới hạn theo từng khu vực được giao',
+          prs: [],
+          commits: [
+            '3d8d16aadced2b22a1183be657a696a60144f08d',
+            '3941d608edec7bd170c9282d507c8bdd09b571f9',
+          ],
+          app: 'admin',
+          fallback: 'in_progress',
+          access: 'selected',
+        },
+      ],
+    },
+    {
       id: 'platform-up-next',
       title: 'Up next: one stack and one address',
       titleVi: 'Sắp tới: một nền tảng, một địa chỉ',
@@ -78,6 +127,7 @@ export const platformTrack: Track = {
           ],
           app: 'tasks',
           fallback: 'planned',
+          requires: 'path',
         },
         {
           id: 'mira-apex',
@@ -96,6 +146,7 @@ export const platformTrack: Track = {
           commits: ['7141ae55a4492d9099165107901322c533948ba7'],
           app: 'ai',
           fallback: 'in_progress',
+          requires: 'path',
         },
         {
           id: 'chat-apex',
@@ -105,6 +156,7 @@ export const platformTrack: Track = {
           commits: ['43101d944d0f361818082c10544206b5d5079bee'],
           app: 'chat',
           fallback: 'in_progress',
+          requires: 'path',
         },
         {
           id: 'drive-apex',
@@ -114,6 +166,7 @@ export const platformTrack: Track = {
           commits: ['adb4051509bd803b599527ed1516b02d4852c475'],
           app: 'drive',
           fallback: 'in_progress',
+          requires: 'path',
         },
         {
           id: 'forms-apex',
@@ -123,6 +176,7 @@ export const platformTrack: Track = {
           commits: ['48d8238eaa8a16cbbfede4c10e1c0f0d7199f830'],
           app: 'forms',
           fallback: 'in_progress',
+          requires: 'path',
         },
         {
           id: 'cms-apex',
@@ -132,6 +186,7 @@ export const platformTrack: Track = {
           commits: ['4dee6e0bfc881f583009d88cb8856c8eed8be75c'],
           app: 'cms',
           fallback: 'in_progress',
+          requires: 'path',
         },
         {
           id: 'git-apex',
@@ -141,6 +196,7 @@ export const platformTrack: Track = {
           commits: ['8c3634647ebaf1d0fb543c0d3ed2f19f2289dbbc'],
           app: 'git',
           fallback: 'in_progress',
+          requires: 'path',
         },
       ],
     },
@@ -161,7 +217,7 @@ export const platformTrack: Track = {
             '22f46bbf34ca6bbb59c272f78e4cb4f8d895c024',
             'ca0ed08e15dd53463d083114e74d1c21e1d1aa60',
           ],
-          app: null,
+          app: 'web',
           fallback: 'planned',
         },
         {
@@ -189,6 +245,7 @@ export const platformTrack: Track = {
           ],
           app: 'mail',
           fallback: 'planned',
+          requires: 'path',
         },
         {
           id: 'calendar-apex',
@@ -201,6 +258,7 @@ export const platformTrack: Track = {
           ],
           app: 'calendar',
           fallback: 'planned',
+          requires: 'path',
         },
         {
           id: 'meet-apex',
@@ -213,6 +271,7 @@ export const platformTrack: Track = {
           ],
           app: 'meet',
           fallback: 'planned',
+          requires: 'path',
         },
         {
           id: 'contacts-apex',
@@ -225,6 +284,7 @@ export const platformTrack: Track = {
           ],
           app: 'contacts',
           fallback: 'planned',
+          requires: 'path',
         },
         {
           id: 'learn-apex',
@@ -234,6 +294,7 @@ export const platformTrack: Track = {
           commits: ['4412c622a02694082e87e58339905814c627c900'],
           app: 'learn',
           fallback: 'planned',
+          requires: 'path',
         },
         {
           id: 'nova-apex',
@@ -243,6 +304,7 @@ export const platformTrack: Track = {
           commits: ['4412c622a02694082e87e58339905814c627c900'],
           app: 'nova',
           fallback: 'planned',
+          requires: 'path',
         },
         {
           id: 'finance-apex',
@@ -252,6 +314,7 @@ export const platformTrack: Track = {
           commits: ['ea9746abc243ed2c08d0a176b536c8bca2b3c44a'],
           app: 'finance',
           fallback: 'in_progress',
+          requires: 'path',
         },
       ],
     },
@@ -491,10 +554,13 @@ export const platformTrack: Track = {
         },
         {
           id: 'workspace-app',
-          title: 'Signed-in workspace split into its own app',
-          prs: [7944, 7972],
+          title:
+            'The signed-in workspace as its own app at tuturuuu.com/workspaces',
+          titleVi:
+            'Không gian làm việc thành ứng dụng riêng tại tuturuuu.com/workspaces',
+          prs: [],
           app: 'workspace',
-          fallback: 'planned',
+          fallback: 'in_progress',
         },
         {
           id: 'products-pages',
@@ -504,19 +570,14 @@ export const platformTrack: Track = {
           fallback: 'in_progress',
         },
         {
-          id: 'font-subsetting',
-          title: 'Lighter fonts on public pages',
-          prs: [7288],
-          app: 'web',
-          fallback: 'in_progress',
-        },
-        {
           id: 'web-cutover',
           title: 'tuturuuu.com fully on Cloudflare Workers',
           titleVi: 'tuturuuu.com chạy hoàn toàn trên Cloudflare Workers',
           prs: [],
+          commits: ['ca0ed08e15dd53463d083114e74d1c21e1d1aa60'],
           app: 'web',
           fallback: 'in_progress',
+          requires: 'workers',
         },
       ],
     },

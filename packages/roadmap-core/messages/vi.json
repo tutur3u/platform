@@ -386,7 +386,9 @@
   "item": {
     "merged": "Đã gộp",
     "awaitingDeploy": "Đã gộp; chờ triển khai lên",
-    "unverified": "Đã gộp; chưa thể xác minh triển khai công khai",
+    "unverified": "Đang triển khai",
+    "selected": "Đã triển khai; chưa mở cho mọi không gian làm việc",
+    "notAtPath": "Đã gộp; chưa có tại đường dẫn tuturuuu.com",
     "notOnWorkers": "Đã gộp; ứng dụng chưa chạy trên Workers",
     "nextRelease": "Đã gộp; có trong bản phát hành ứng dụng tới"
   },
@@ -431,7 +433,7 @@
   "method": {
     "title": "Cách tính trạng thái",
     "live": "Mọi pull request đã gộp và bản chính thức được triển khai sau thời điểm gộp.",
-    "waiting_for_prod_sync": "Đã gộp vào main; bản chính thức chưa có hoặc chưa xác minh được.",
+    "waiting_for_prod_sync": "Đã hoàn thành và đang triển khai lên bản chính thức.",
     "waiting_for_merge": "Pull request đang mở, sẵn sàng và đã được duyệt.",
     "in_progress": "Có pull request đang mở, hoặc việc đã bắt đầu nhưng chưa có PR công khai.",
     "planned": "Có trong kế hoạch. Không khẳng định gì khi chưa có bằng chứng công khai.",

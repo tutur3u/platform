@@ -13,6 +13,15 @@ export const desktopTrack: Track = {
       title: 'Windows and release notes',
       deliverables: [
         {
+          id: 'desktop-mac-early-access',
+          title: 'Early access to the Mac app',
+          titleVi: 'Dùng thử sớm ứng dụng cho máy Mac',
+          prs: [],
+          commits: ['6927d57534ff50986ac9335f669ad68a54e09c0b'],
+          app: 'web',
+          fallback: 'in_progress',
+        },
+        {
           id: 'desktop-windows-installers',
           title: 'Windows beta installers',
           prs: [6394],

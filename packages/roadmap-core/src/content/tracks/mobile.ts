@@ -9,6 +9,43 @@ export const mobileTrack: Track = {
     'Ứng dụng Tuturuuu bắt kịp bản web: Mail, Chat, Tasks, Calendar và Mira; ứng dụng Apple Watch sắp ra mắt.',
   milestones: [
     {
+      id: 'mobile-dec-2026',
+      title: 'December on mobile',
+      titleVi: 'Tháng 12 trên di động',
+      deliverables: [
+        {
+          id: 'mobile-office',
+          title: 'Slides and Sheets on mobile',
+          titleVi: 'Slides và Sheets trên di động',
+          prs: [],
+          commits: ['38a85ed8b79ed4050a10664172dd1311c34885f9'],
+          app: 'mobile',
+          fallback: 'in_progress',
+        },
+        {
+          id: 'mobile-web-navigation',
+          title: 'Tablet and desktop navigation that matches the web',
+          titleVi: 'Điều hướng trên máy tính bảng và máy tính giống bản web',
+          prs: [],
+          commits: [
+            '4c9dc6b65ce3c87a60d1b431849a2c97aac6c771',
+            'dc26e76dfcefc7b8b804c3348460e8a3f822f175',
+          ],
+          app: 'mobile',
+          fallback: 'in_progress',
+        },
+        {
+          id: 'mobile-home-rebuild',
+          title: 'A rebuilt Home, sized like the web',
+          titleVi: 'Trang chủ làm lại, kích thước đồng bộ với bản web',
+          prs: [],
+          commits: ['5d44dee88a12bd2973c1cddf817f6c7d85a3ff93'],
+          app: 'mobile',
+          fallback: 'in_progress',
+        },
+      ],
+    },
+    {
       id: 'mobile-web-parity',
       title: 'The app catches up with the web',
       titleVi: 'Ứng dụng bắt kịp phiên bản web',
@@ -19,6 +56,10 @@ export const mobileTrack: Track = {
           titleVi:
             'Ứng dụng đồng hành trên Apple Watch, có tiện ích trên mặt đồng hồ',
           prs: [],
+          commits: [
+            '246904172b0f5ca14c9a0eb3f9b1ecab05cd0ec9',
+            '9bfa399c695f6598bd86c0ff6886de34d23bd46f',
+          ],
           app: 'mobile',
           fallback: 'in_progress',
         },
@@ -149,11 +190,9 @@ export const mobileTrack: Track = {
           fallback: 'planned',
         },
         {
-          id: 'build-0-27-34',
-          title:
-            'Version 0.27.34 (build 1000007) in TestFlight and Google Play internal testing',
-          titleVi:
-            'Phiên bản 0.27.34 (bản dựng 1000007) trên TestFlight và thử nghiệm nội bộ Google Play',
+          id: 'mobile-internal-build',
+          title: 'The December build in Google Play internal testing',
+          titleVi: 'Bản dựng tháng 12 trong thử nghiệm nội bộ Google Play',
           prs: [],
           app: 'mobile',
           fallback: 'in_progress',
@@ -244,9 +283,9 @@ export const mobileTrack: Track = {
         {
           id: 'offline-conflicts',
           title: 'Offline edits keep a local copy if they conflict',
-          prs: [7451],
+          prs: [],
           app: 'mobile',
-          fallback: 'in_progress',
+          fallback: 'planned',
         },
       ],
     },

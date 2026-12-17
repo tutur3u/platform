@@ -196,6 +196,28 @@ test('readCitedCommits keeps only cited commits on the head history', (t) => {
   );
 });
 
+test('readCitedCommits says which cited commits a served version lacks', (t) => {
+  const { cwd, git, commit } = repo();
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const first = commit('a', 'a.txt', '2026-11-15T10:00:00+07:00');
+  git('branch', 'early');
+  const second = commit('b', 'b.txt', '2026-11-16T10:00:00+07:00');
+  // Newer by date than every cited commit, on a history without `second`.
+  git('checkout', '-q', 'early');
+  const late = commit('c', 'c.txt', '2026-11-20T10:00:00+07:00');
+  git('checkout', '-q', 'main');
+  const found = readCitedCommits({
+    cwd,
+    cited: [first, second],
+    served: [second, first, late, late, 'f'.repeat(40), 'abc1234'],
+    mainRef: 'refs/heads/main',
+  });
+  assert.deepEqual(found.delivery, {
+    head: second,
+    behind: { [second]: [], [first]: [second], [late]: [second] },
+  });
+});
+
 test('broken variant: a pull request build does not count its own commits', (t) => {
   const { cwd, git, commit } = repo();
   t.after(() => rmSync(cwd, { recursive: true, force: true }));

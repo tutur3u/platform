@@ -130,11 +130,14 @@ export function readCommits({
  * build's checkout also contains the request's own commits), with its
  * committer time. `head` is the commit the history was read from. Cited
  * commits not found are left out (no evidence), and a checkout without the
- * main branch ref gives none at all.
+ * main branch ref gives none at all. `served` lists the commits production
+ * runs; `delivery` says which cited commits each one lacks, by ancestry. One
+ * this checkout does not have is left out.
  */
 export function readCitedCommits({
   cwd,
   cited,
+  served = [],
   head = 'HEAD',
   // The full ref name; it is resolved exactly, so no tag or branch with a
   // similar name can stand in for the main branch.
@@ -162,18 +165,33 @@ export function readCitedCommits({
       )
   );
   const source = git(['rev-parse', `${head}^{commit}`], cwd).trim();
-  if (!onMain.length) return { head: source, commits: [] };
+  if (!onMain.length)
+    return {
+      head: source,
+      commits: [],
+      delivery: { head: source, behind: {} },
+    };
   const times = new Map(
     git(['show', '-s', `--format=%H${FIELD}%cI`, ...onMain], cwd)
       .split('\n')
       .filter(Boolean)
       .map((line) => line.split(FIELD))
   );
-  return {
-    head: source,
-    commits: onMain.flatMap((sha) => {
-      const at = times.get(sha);
-      return at ? [{ sha, at }] : [];
-    }),
-  };
+  const commits = onMain.flatMap((sha) => {
+    const at = times.get(sha);
+    return at ? [{ sha, at }] : [];
+  });
+  const behind = Object.fromEntries(
+    [...new Set(served)]
+      .filter((live) => SHA.test(live) && exists(live, cwd))
+      .map((live) => {
+        // One history read per version instead of one per pair.
+        const reached = new Set(git(['rev-list', live], cwd).split('\n'));
+        return [
+          live,
+          commits.map(({ sha }) => sha).filter((sha) => !reached.has(sha)),
+        ];
+      })
+  );
+  return { head: source, commits, delivery: { head: source, behind } };
 }

@@ -1,5 +1,5 @@
 import { tracks as contentTracks } from './content/tracks.ts';
-import { BUILD_EVIDENCE } from './live/build-evidence.ts';
+import { BUILD_DELIVERY, BUILD_EVIDENCE } from './live/build-evidence.ts';
 import type { CommitEvidence } from './live/evidence.ts';
 import { localDay, shippedFeed } from './live/feed.ts';
 import { APP_NAMES } from './live/host-probe.ts';
@@ -8,6 +8,7 @@ import type { LiveData } from './live/model.ts';
 import {
   countStatuses,
   deriveTracks,
+  type DeliveryFacts,
   indexLiveData,
   type Status,
   type Track,
@@ -37,9 +38,11 @@ export function buildView(
    */
   hosting: HostingSnapshot | null = null,
   /** Cited commits this build found on main (live/evidence.ts). */
-  evidence: readonly CommitEvidence[] = BUILD_EVIDENCE
+  evidence: readonly CommitEvidence[] = BUILD_EVIDENCE,
+  /** What production serves; the build's own observation by default. */
+  delivery: DeliveryFacts = BUILD_DELIVERY
 ) {
-  const index = indexLiveData(data, evidence);
+  const index = indexLiveData(data, evidence, delivery);
   const derived = deriveTracks(tracks, index);
   const items = derived.flatMap((track) =>
     track.milestones.flatMap((milestone) =>

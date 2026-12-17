@@ -9,6 +9,33 @@ export const contactsTrack: Track = {
     'Người dùng, nhóm, điểm danh và báo cáo cho không gian làm việc quản lý lớp học và đội nhóm.',
   milestones: [
     {
+      id: 'contacts-tutoring',
+      title: 'Tutoring groups',
+      titleVi: 'Nhóm phụ đạo',
+      deliverables: [
+        {
+          id: 'tutoring-learner-groups',
+          title:
+            'See why a learner is missing from tutoring, and choose archived groups',
+          titleVi:
+            'Biết vì sao học viên không có trong danh sách phụ đạo, và chọn được nhóm đã lưu trữ',
+          prs: [],
+          commits: ['893053660a8ea02de5b6b03d320d8f36f02af8b1'],
+          app: 'contacts',
+          fallback: 'in_progress',
+        },
+        {
+          id: 'tutoring-preferences',
+          title: 'Tutoring campus and available days for each learner',
+          titleVi: 'Cơ sở và ngày có thể học phụ đạo của từng học viên',
+          prs: [],
+          commits: ['97998398ebed60c467327ce1bc096d7e894eb52a'],
+          app: 'contacts',
+          fallback: 'in_progress',
+        },
+      ],
+    },
+    {
       id: 'contacts-reports',
       title: 'Reports that send themselves',
       deliverables: [

@@ -50,6 +50,7 @@ import {
 } from '@tuturuuu/roadmap-core/history/classify.ts';
 import { localDay } from '@tuturuuu/roadmap-core/live/feed.ts';
 import { commitWindow } from '@tuturuuu/roadmap-core/insights/commits.ts';
+import { servedCommits } from '@tuturuuu/roadmap-core/live/delivery.ts';
 import { citedCommits } from '@tuturuuu/roadmap-core/live/evidence.ts';
 import { fetchEdufestBugs } from '@tuturuuu/roadmap-core/live/edufest-bugs.ts';
 import { readCitedCommits, readCommits } from './commit-log.mjs';
@@ -193,10 +194,11 @@ const evidenceTarget = join(
 
 /**
  * The commits curated deliverables cite, as this checkout's history shows
- * them on main (src/live/evidence.ts). Null offline or without full history:
- * those items keep their fallback status.
+ * them on main (src/live/evidence.ts), and which of them each version the
+ * stack probes and the mobile release tag name lacks. Null offline or without
+ * full history: those items keep their fallback status.
  */
-function writeEvidence() {
+function writeEvidence(stack) {
   let snapshot = null;
   if (process.env.ROADMAP_OFFLINE !== '1') {
     try {
@@ -206,6 +208,12 @@ function writeEvidence() {
         ...readCitedCommits({
           cwd: join(root, '../..'),
           cited: citedCommits(tracks),
+          served: [
+            ...servedCommits(stack),
+            ...(previous()?.hosts ?? [])
+              .filter((host) => host.app === 'mobile' && host.commit)
+              .map((host) => host.commit),
+          ],
         }),
       };
     } catch (error) {
@@ -388,13 +396,14 @@ async function writeStackLive() {
         .join(', ') || 'none'
     }`
   );
+  return snapshot;
 }
 
 async function main() {
   await writeHosting();
-  await writeStackLive();
-  writeEvidence();
+  const stack = await writeStackLive();
   if (process.env.ROADMAP_OFFLINE === '1') {
+    writeEvidence(stack);
     writeActivity();
     await writeEdufestBugs();
     log('ROADMAP_OFFLINE=1: keeping committed data');
@@ -403,6 +412,8 @@ async function main() {
   try {
     await refreshLiveData();
   } finally {
+    // After the refresh, so the mobile release it read is the one checked.
+    writeEvidence(stack);
     writeActivity();
     await writeEdufestBugs();
   }

@@ -54,6 +54,7 @@ describe('commit evidence: reading the build snapshot', () => {
     checkedAt: CHECKED,
     head: HEAD,
     commits: [commit(SHA_A)],
+    delivery: { head: HEAD, behind: { [SHA_B]: [SHA_A] } },
   };
 
   it('accepts a well-formed snapshot written for this build', () => {
@@ -68,6 +69,11 @@ describe('commit evidence: reading the build snapshot', () => {
     ['another schema', { ...snapshot, schema: 2 }],
     ['an unknown field', { ...snapshot, note: 'x' }],
     ['a missing head', { ...snapshot, head: undefined }],
+    ['no delivery', { ...snapshot, delivery: null }],
+    [
+      'the delivery of another build',
+      { ...snapshot, delivery: { head: SHA_B, behind: {} } },
+    ],
     ['a short sha', { ...snapshot, commits: [commit('abc1234')] }],
     [
       'extra fields',
@@ -113,9 +119,9 @@ describe('commit evidence: status', () => {
     assert.equal(state.shippedAt, '2026-11-21T10:00:00.000Z');
   });
 
-  it('broken variant: a commit is never proof of a deploy', () => {
-    // Not for an item with no deploy target, a hosting move on Workers or a
-    // host whose deployed commit is newer than the cited one.
+  it('broken variant: a commit alone is never proof of a deploy', () => {
+    // Not for an item with no deploy target, or a host whose deployed commit
+    // is newer than the cited one but was never checked for it.
     const hosts = [
       {
         app: 'web',
@@ -126,11 +132,7 @@ describe('commit evidence: status', () => {
       },
     ];
     const index = indexLiveData(data({ hosts }), [commit(SHA_A)]);
-    for (const overrides of [
-      {},
-      { app: null },
-      { requires: 'workers' as const },
-    ]) {
+    for (const overrides of [{}, { app: null }]) {
       const state = deriveDeliverable(item(overrides), index);
       assert.equal(state.status, 'waiting_for_prod_sync');
       assert.equal(state.unverifiedDeploy, true);
@@ -148,31 +150,20 @@ describe('commit evidence: status', () => {
     );
   });
 
-  it('never promises an app release or names a host', () => {
+  it('names the reason a merged item waits', () => {
     const state = deriveDeliverable(
-      item({ app: 'mobile' }),
+      item(),
       indexLiveData(data(), [commit(SHA_A)])
     );
-    for (const overrides of [
-      { app: 'mobile' },
-      { requires: 'workers' as const },
-      { app: null },
-    ])
-      assert.equal(noteKind(item(overrides), state), 'unverified');
-    // Broken variant: a row with no cited commit keeps the rules it had.
-    const merged = { ...state, unverifiedDeploy: false };
+    const known = { ...state, unverifiedDeploy: false };
+    assert.equal(noteKind(item(), state), 'unverified');
+    assert.equal(noteKind(item(), known), 'awaitingDeploy');
+    assert.equal(noteKind(item({ app: 'mobile' }), state), 'nextRelease');
     assert.equal(
-      noteKind(item({ commits: undefined, app: 'mobile' }), merged),
-      'nextRelease'
-    );
-    assert.equal(
-      noteKind(item({ commits: undefined, requires: 'workers' }), merged),
+      noteKind(item({ requires: 'workers' }), known),
       'notOnWorkers'
     );
-    assert.equal(
-      noteKind(item({ commits: undefined }), merged),
-      'awaitingDeploy'
-    );
+    assert.equal(noteKind(item({ requires: 'path' }), known), 'notAtPath');
     assert.equal(noteKind(item(), { ...state, shippedAt: null }), null);
   });
 
@@ -230,7 +221,11 @@ describe('commit evidence: curated citations', () => {
     assert.deepEqual([...citedCommits(fixture)].sort(), [SHA_A, SHA_B]);
   });
 
-  it('cites full commit SHAs only', () => {
+  it('cites full commit SHAs, each with an app that serves it', () => {
     for (const sha of citedCommits(tracks)) assert.match(sha, /^[a-f0-9]{40}$/);
+    for (const track of tracks)
+      for (const milestone of track.milestones)
+        for (const entry of milestone.deliverables)
+          if (entry.commits?.length) assert.ok(entry.app, entry.id);
   });
 });

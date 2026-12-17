@@ -237,9 +237,9 @@ export const securityTrack: Track = {
         {
           id: 'workspace-ai-policy',
           title: 'Workspace AI policies apply to every provider',
-          prs: [7525],
+          prs: [],
           app: 'ai',
-          fallback: 'in_progress',
+          fallback: 'planned',
         },
       ],
     },

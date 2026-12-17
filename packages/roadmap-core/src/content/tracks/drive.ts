@@ -60,6 +60,7 @@ export const driveTrack: Track = {
           prs: [7474],
           app: 'mobile',
           fallback: 'in_progress',
+          access: 'selected',
         },
       ],
     },

@@ -30,6 +30,7 @@ import type { CommitWindow } from '../insights/commits';
 import { CommitSummary } from '../components/insights/commit-summary';
 import { pagePath, ROUTE_PATHS } from '../seo';
 import { BUILD_HOSTING } from '../live/build-hosting';
+import type { DeliveryFacts } from '../live/status';
 import { buildView, type RoadmapView } from '../view-model';
 import { BUILD_ACTIVITY } from '../insights/build-activity';
 import { buildInsights } from '../insights/model';
@@ -59,9 +60,12 @@ export function RoadmapPage({
   renderHeader,
   activityExtras,
   stackLead,
+  delivery,
 }: {
   lang: Lang;
   observation?: { live?: LiveData; commits?: CommitWindow } | null;
+  /** What production serves, when read later than this build. */
+  delivery?: DeliveryFacts;
   /** Replaces the default hero above the tabs. */
   renderHeader?: (view: RoadmapView) => ReactNode;
   /** Charts shown in the Activity tab between the pulse and the updates. */
@@ -111,6 +115,7 @@ export function RoadmapPage({
         renderHeader={renderHeader}
         activityExtras={activityExtras}
         stackLead={stackLead}
+        delivery={delivery}
       />
     </RoadmapFrame>
   );
@@ -188,6 +193,7 @@ const RoadmapMain = memo(function RoadmapMain({
   renderHeader,
   activityExtras,
   stackLead,
+  delivery,
 }: {
   t: typeof en;
   lang: Lang;
@@ -198,10 +204,11 @@ const RoadmapMain = memo(function RoadmapMain({
   renderHeader?: (view: RoadmapView) => ReactNode;
   activityExtras?: (view: RoadmapView) => ReactNode;
   stackLead?: ReactNode;
+  delivery?: DeliveryFacts;
 }) {
   const view = useMemo(
-    () => buildView(data, now, undefined, BUILD_HOSTING),
-    [data, now]
+    () => buildView(data, now, undefined, BUILD_HOSTING, undefined, delivery),
+    [data, now, delivery]
   );
   const lazy = useLazyHistory();
   const insights = useMemo(

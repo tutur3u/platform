@@ -19,8 +19,10 @@ export const upskiiTrack: Track = {
           titleVi:
             'Bài học và bài kiểm tra trực tiếp của Upskii ngay trong cuộc gọi Meet',
           prs: [],
+          commits: ['0a9ae7a8e6facb95c13182c2766a06d75544957f'],
           app: 'meet',
           fallback: 'in_progress',
+          access: 'selected',
         },
         {
           id: 'upskii-one-step-link',
@@ -28,8 +30,10 @@ export const upskiiTrack: Track = {
           titleVi:
             'Liên kết tài khoản và cho phép vào lớp trực tuyến trong một bước',
           prs: [],
+          commits: ['483143c9d381a524819b4c5f76287839770f0815'],
           app: 'web',
           fallback: 'in_progress',
+          access: 'selected',
         },
       ],
     },
@@ -43,8 +47,10 @@ export const upskiiTrack: Track = {
           title: 'Link your Upskii and Tuturuuu accounts',
           titleVi: 'Liên kết tài khoản Upskii với tài khoản Tuturuuu',
           prs: [],
-          app: null,
+          commits: ['a2cef7e72d1672dd164e2d358020271d6d2a4158'],
+          app: 'web',
           fallback: 'in_progress',
+          access: 'selected',
         },
         {
           id: 'upskii-integration-card',

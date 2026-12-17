@@ -261,7 +261,7 @@ export const USE_CASES: readonly UseCase[] = [
     ['teacher', 'admin'],
     'meet-classroom-integrity'
   ),
-  uc('ai-policy', 'govern', 'mira', ['admin'], 'mira-workspace-policy'),
+  uc('ai-policy', 'govern', 'mira', ['admin'], 'workspace-ai-policy'),
   uc('ai-log', 'govern', 'ai-studio', ['admin'], 'ai-executions-log'),
   uc('byo-key', 'govern', 'ai-studio', ['admin', 'teacher'], 'ai-own-api-key'),
   uc(

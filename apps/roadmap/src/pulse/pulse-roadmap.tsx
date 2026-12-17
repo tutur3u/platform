@@ -1,4 +1,5 @@
 import type { Lang } from '@tuturuuu/roadmap-core/components/shared.tsx';
+import { deliveryFacts } from '@tuturuuu/roadmap-core/live/build-evidence.ts';
 import en from '@tuturuuu/roadmap-core/messages/en.json';
 import vi from '@tuturuuu/roadmap-core/messages/vi.json';
 import { RoadmapPage } from '@tuturuuu/roadmap-core/pages/roadmap.tsx';
@@ -6,6 +7,7 @@ import {
   BUILD_TECH_STACK,
   parseStackObservation,
 } from '@tuturuuu/roadmap-core/tech-stack.ts';
+import { useMemo } from 'react';
 import type { loadActivity } from '../activity-loader';
 import { ProductHeatmap, ReleaseTrain } from './pulse-activity';
 import { buildPulseFallback } from './pulse-data';
@@ -35,14 +37,22 @@ export function PulseRoadmap({
     scheduled && (!fallback || scheduled.generatedAt >= fallback.generatedAt)
   );
   const snapshot = sampled ? (scheduled ?? fallback) : fallback;
-  const runtimeStack = observation?.stack
-    ? parseStackObservation(observation.stack)
-    : null;
+  const runtimeStack = useMemo(
+    () =>
+      observation?.stack ? parseStackObservation(observation.stack) : null,
+    [observation?.stack]
+  );
+  const delivery = useMemo(
+    () =>
+      deliveryFacts({ stack: runtimeStack, delivery: observation?.delivery }),
+    [runtimeStack, observation?.delivery]
+  );
   const production = productionVersion(runtimeStack, now);
   return (
     <RoadmapPage
       lang={lang}
       observation={observation}
+      delivery={delivery}
       renderHeader={(view) => (
         <PulseSummary
           t={t}

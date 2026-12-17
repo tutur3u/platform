@@ -1,4 +1,9 @@
 import { DurableObject } from 'cloudflare:workers';
+import {
+  BUILD_EVIDENCE,
+  BUILD_EVIDENCE_DELIVERY,
+} from '@tuturuuu/roadmap-core/live/build-evidence.ts';
+import type { Delivery } from '@tuturuuu/roadmap-core/live/delivery.ts';
 import { localDay } from '@tuturuuu/roadmap-core/live/feed.ts';
 import {
   BUILD_STACK_LIVE,
@@ -12,6 +17,7 @@ import {
   type RoadmapObservation,
 } from './activity-refresh';
 import { ROADMAP_DAYS } from './roadmap-snapshot';
+import { stackDelivery } from './stack-delivery';
 import { newestMain, observeStackLive } from './stack-refresh';
 
 export interface RoadmapEnv {
@@ -21,18 +27,21 @@ export interface RoadmapEnv {
 
 export type StoredRoadmapObservation = Partial<RoadmapObservation> & {
   stack?: StackObservation | null;
+  delivery?: Delivery | null;
 };
 
 export class RoadmapActivity extends DurableObject<RoadmapEnv> {
   async readSnapshot(): Promise<string | null> {
-    const [snapshot, stack] = await Promise.all([
+    const [snapshot, stack, delivery] = await Promise.all([
       this.read(),
       this.readStoredStack(),
+      this.ctx.storage.get<Delivery>('delivery'),
     ]);
     if (!snapshot && !stack) return null;
     return JSON.stringify({
       ...(snapshot ?? {}),
       stack: stack ?? null,
+      delivery: delivery ?? null,
     });
   }
 
@@ -119,12 +128,24 @@ export class RoadmapActivity extends DurableObject<RoadmapEnv> {
       );
       return null;
     });
+    const delivery =
+      stack &&
+      stackDelivery(
+        storage,
+        stack,
+        now,
+        BUILD_EVIDENCE_DELIVERY,
+        BUILD_EVIDENCE.map((commit) => commit.sha)
+      );
     this.ctx.storage.transactionSync(() => {
       // A delayed attempt cannot replace a newer observation.
       if (!owns()) return;
       // A walk with pages left made progress; the snapshot waits for its end.
       if (snapshot) storage.put('snapshot', snapshot);
-      if (stack) storage.put('stack', stack);
+      if (stack) {
+        storage.put('stack', stack);
+        storage.put('delivery', delivery);
+      }
       storage.put('attempt', {
         slot,
         failures: deferred ? attempt.failures - 1 : 0,

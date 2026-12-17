@@ -1,4 +1,5 @@
 import type { Track } from '../../live/status.ts';
+import { meetDecemberMilestone } from './meet-december.ts';
 import { meetRecapSchedulingMilestone } from './meet-recap-scheduling.ts';
 
 export const meetTrack: Track = {
@@ -9,6 +10,7 @@ export const meetTrack: Track = {
   summaryVi:
     'Cuộc gọi có Mira trong phòng, hoạt động trực tiếp, lớp học, bản chép lời và ghi chú; phòng sự kiện sắp ra mắt.',
   milestones: [
+    meetDecemberMilestone,
     meetRecapSchedulingMilestone,
     {
       id: 'meet-mira-attendee',
@@ -99,8 +101,10 @@ export const meetTrack: Track = {
           titleVi:
             'AI cuộc họp dùng khóa nhà cung cấp AI riêng của không gian làm việc',
           prs: [],
-          app: null,
+          commits: ['76d34f7e3fa34b486bf9c1c7ca09416258c70a26'],
+          app: 'meet',
           fallback: 'in_progress',
+          access: 'selected',
         },
       ],
     },
@@ -116,8 +120,10 @@ export const meetTrack: Track = {
           titleVi:
             'Phòng sự kiện có trang tham gia công khai, mã QR và sức chứa riêng',
           prs: [],
+          commits: ['93b478387df16f0d442d2cb1a239bdf2c0f18f89'],
           app: 'meet',
           fallback: 'in_progress',
+          access: 'selected',
         },
         {
           id: 'meet-question-bank',
@@ -146,6 +152,7 @@ export const meetTrack: Track = {
           title: 'Join QR code under More',
           titleVi: 'Mã QR tham gia nằm trong mục Thêm',
           prs: [],
+          commits: ['0b1c2d0cd9956f262aecfed79c3598f999156bfb'],
           app: 'meet',
           fallback: 'in_progress',
         },
@@ -225,16 +232,24 @@ export const meetTrack: Track = {
           title: 'Parley role-play scenarios as a Meet activity',
           titleVi: 'Kịch bản nhập vai Parley thành một hoạt động trong Meet',
           prs: [],
-          app: null,
+          commits: [
+            'f5b3efe8630ff29f65807ebc49a68e8cbbaffabd',
+            '5fa75dcbe88b6659e8d32f725c06ae15f57d02f0',
+            '443c454554b21921b55582833c3ec8d172c947d4',
+          ],
+          app: 'meet',
           fallback: 'in_progress',
+          access: 'selected',
         },
         {
           id: 'meet-same-room-audio',
           title: 'Clear audio when several people join from the same room',
           titleVi: 'Âm thanh rõ khi nhiều người tham gia từ cùng một phòng',
           prs: [],
-          app: null,
+          commits: ['6b243849a907f0e53d8ea849d127d51ef7a0b36f'],
+          app: 'meet',
           fallback: 'in_progress',
+          access: 'selected',
         },
       ],
     },
@@ -322,16 +337,16 @@ export const meetTrack: Track = {
         {
           id: 'meet-auto-notes',
           title: 'Auto-generated notes when a meeting ends',
-          prs: [7285],
+          prs: [],
           app: 'meet',
-          fallback: 'in_progress',
+          fallback: 'planned',
         },
         {
           id: 'meet-erase',
           title: 'Erase meeting transcripts on request',
-          prs: [7522, 7523],
+          prs: [],
           app: 'meet',
-          fallback: 'in_progress',
+          fallback: 'planned',
         },
         {
           id: 'meet-action-items-roundtrip',
@@ -399,8 +414,10 @@ export const meetTrack: Track = {
           titleVi:
             'Bản ghi theo từng người nói, từ micro của mỗi người tham gia',
           prs: [],
+          commits: ['436d9c82b5831fb72bccc3c8797fb480702d59f9'],
           app: 'meet',
           fallback: 'in_progress',
+          access: 'selected',
         },
       ],
     },

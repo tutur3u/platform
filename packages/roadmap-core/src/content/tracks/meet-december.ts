@@ -1,0 +1,121 @@
+import type { Milestone } from '../../live/status.ts';
+
+export const meetDecemberMilestone: Milestone = {
+  id: 'meet-dec-2026',
+  title: 'New in calls this month',
+  titleVi: 'Mới trong cuộc gọi tháng này',
+  deliverables: [
+    {
+      id: 'meet-free-tier',
+      title: 'A free plan for meetings, with an upgrade to Tuturuuu One',
+      titleVi: 'Gói họp miễn phí, có thể nâng cấp lên Tuturuuu One',
+      prs: [],
+      app: 'meet',
+      fallback: 'in_progress',
+    },
+    {
+      id: 'meet-control-bar',
+      title: 'One control bar at the bottom, with a clearer Mira status',
+      titleVi:
+        'Một thanh điều khiển ở cuối màn hình, trạng thái Mira rõ ràng hơn',
+      prs: [],
+      app: 'meet',
+      fallback: 'in_progress',
+    },
+    {
+      id: 'meet-faster-join',
+      title: 'Faster joining and a smoother call',
+      titleVi: 'Vào cuộc gọi nhanh hơn và mượt hơn',
+      prs: [],
+      app: 'meet',
+      fallback: 'in_progress',
+    },
+    {
+      id: 'meet-call-redesign',
+      title: 'A calmer call screen, with one settings dialog everywhere',
+      titleVi:
+        'Màn hình cuộc gọi gọn hơn, một hộp cài đặt dùng chung ở mọi nơi',
+      prs: [],
+      commits: [
+        '256a4b01d6dc2bf17b53c5e6c5f3503fbd755768',
+        'bbe011a06dd8ba4c7f938fcdffa09c935f8b2603',
+        '3a5594eeb4da1a606bb92bcc982e2e11c64d2cf1',
+      ],
+      app: 'meet',
+      fallback: 'in_progress',
+    },
+    {
+      id: 'meet-settings-before-joining',
+      title: 'Change a meeting’s settings without joining it',
+      titleVi: 'Đổi cài đặt cuộc họp mà không cần tham gia',
+      prs: [],
+      commits: ['fbcaa61e0d89bedccf8188fd97dfcbab1d00b044'],
+      app: 'meet',
+      fallback: 'in_progress',
+    },
+    {
+      id: 'meet-cohost-controls',
+      title: 'Co-hosts can manage more of the meeting',
+      titleVi: 'Đồng chủ phòng có thêm quyền quản lý cuộc họp',
+      prs: [],
+      commits: ['66d2a90878e568d428915829d384bd37196a8471'],
+      app: 'meet',
+      alsoIn: ['meet-realtime'],
+      fallback: 'in_progress',
+    },
+    {
+      id: 'meet-share-workspace-items',
+      title: 'Share tasks and calendar events into a call',
+      titleVi: 'Chia sẻ công việc và sự kiện lịch vào cuộc gọi',
+      prs: [],
+      commits: [
+        'de15e691c8b0787b675f5b297f9cd6d46595a75b',
+        'ad0faa55b3d3c76987192d53539e8f706919a4b9',
+      ],
+      app: 'meet',
+      fallback: 'in_progress',
+    },
+    {
+      id: 'meet-live-activities-everyone',
+      title: 'Start an activity for everyone in the call at once',
+      titleVi: 'Bắt đầu hoạt động cho tất cả mọi người trong cuộc gọi',
+      prs: [],
+      commits: [
+        '59873d4028c098f9f89a3a167da157b43f160ee5',
+        'dec25fd4601ab37371185631e5fcb00e3d952169',
+      ],
+      app: 'meet',
+      fallback: 'in_progress',
+      access: 'selected',
+    },
+    {
+      id: 'meet-office-stage',
+      title: 'Open Docs, Slides and Sheets on the call stage',
+      titleVi: 'Mở Docs, Slides và Sheets ngay trên sân khấu cuộc gọi',
+      prs: [],
+      commits: ['5bfaef20a1bf217ddc5c3959972f775a05587ec5'],
+      app: 'meet',
+      fallback: 'in_progress',
+      access: 'selected',
+    },
+    {
+      id: 'meet-insights',
+      title:
+        'Meeting insights for hosts: attendance, activities and AI credits',
+      titleVi:
+        'Thống kê cuộc họp cho chủ phòng: người tham dự, hoạt động và tín dụng AI',
+      prs: [],
+      commits: ['d8cda4d46fc2de3fb92fe18a93d30aaaab2530a9'],
+      app: 'meet',
+      fallback: 'in_progress',
+    },
+    {
+      id: 'parley-into-meet',
+      title: 'Parley moves into Meet and its separate app closes',
+      titleVi: 'Parley chuyển vào Meet và ứng dụng riêng ngừng hoạt động',
+      prs: [],
+      app: 'meet',
+      fallback: 'in_progress',
+    },
+  ],
+};

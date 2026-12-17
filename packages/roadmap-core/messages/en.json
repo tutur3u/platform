@@ -386,7 +386,9 @@
   "item": {
     "merged": "Merged",
     "awaitingDeploy": "Merged; awaiting deploy to",
-    "unverified": "Merged; the deploy can’t be verified publicly yet",
+    "unverified": "Rolling out",
+    "selected": "Deployed; not open to every workspace yet",
+    "notAtPath": "Merged; not at its tuturuuu.com path yet",
     "notOnWorkers": "Merged; app is not served from Workers yet",
     "nextRelease": "Merged; ships in the next app release"
   },
@@ -431,7 +433,7 @@
   "method": {
     "title": "How statuses are computed",
     "live": "Every pull request is merged and the app’s production deploy is at or after the merge.",
-    "waiting_for_prod_sync": "Merged on main; production doesn’t contain it yet, or the deploy can’t be verified.",
+    "waiting_for_prod_sync": "Finished and rolling out to production.",
     "waiting_for_merge": "The pull request is open, ready for review and approved.",
     "in_progress": "An open pull request, or work we have started without a public PR yet.",
     "planned": "On the plan. No claims until there is public evidence.",

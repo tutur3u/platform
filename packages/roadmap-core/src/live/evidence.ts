@@ -5,11 +5,11 @@
  * (scripts/commit-log.mjs) and records, for each cited commit it finds on
  * main, when it landed. Nothing else about a commit leaves the build.
  *
- * A cited commit proves the work is merged, never that it is deployed: no
- * public probe ties a commit to what each service serves, so a commit-cited
- * deliverable reads as merged with an unverified deploy and is never live
- * (status.ts). Pure and portable.
+ * A cited commit proves the work is merged. Whether it is deployed comes from
+ * `delivery`: the cited commits each observed production version lacks
+ * (delivery.ts). Pure and portable.
  */
+import { type Delivery, parseDelivery } from './delivery.ts';
 import { SNAPSHOT_MAX_AGE_MS } from './hosting.ts';
 import { isoTime } from './model.ts';
 import type { Track } from './status.ts';
@@ -26,6 +26,8 @@ export type EvidenceSnapshot = {
   /** The checkout's HEAD the history was read from. */
   head: string;
   commits: CommitEvidence[];
+  /** Which of them each production version this build observed lacks. */
+  delivery: Delivery;
 };
 
 const SHA = /^[a-f0-9]{40}$/;
@@ -58,7 +60,10 @@ export function parseEvidence(
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   const raw = value as Record<string, unknown>;
   try {
-    if (Object.keys(raw).sort().join(',') !== 'checkedAt,commits,head,schema')
+    if (
+      Object.keys(raw).sort().join(',') !==
+      'checkedAt,commits,delivery,head,schema'
+    )
       return null;
     if (raw.schema !== 1 || !Array.isArray(raw.commits)) return null;
     if (raw.commits.length > MAX_COMMITS) return null;
@@ -81,9 +86,11 @@ export function parseEvidence(
         throw new Error('future');
       return { sha: commit.sha, at };
     });
-    if (new Set(commits.map((commit) => commit.sha)).size !== commits.length)
-      return null;
-    return { schema: 1, checkedAt, head: raw.head, commits };
+    const shas = new Set(commits.map((commit) => commit.sha));
+    if (shas.size !== commits.length) return null;
+    const delivery = parseDelivery(raw.delivery, raw.head, shas);
+    if (!delivery) return null;
+    return { schema: 1, checkedAt, head: raw.head, commits, delivery };
   } catch {
     return null;
   }

@@ -9,6 +9,47 @@ export const mailTrack: Track = {
     'Hộp thư gọn gàng cho email công việc và cá nhân, tích hợp sẵn lời mời lịch.',
   milestones: [
     {
+      id: 'mail-dec-2026',
+      title: 'Mail for teams',
+      titleVi: 'Thư cho nhóm',
+      deliverables: [
+        {
+          id: 'mail-shared-mailboxes',
+          title: 'Shared mailboxes for a team, with their own members',
+          titleVi: 'Hộp thư dùng chung cho nhóm, có thành viên riêng',
+          prs: [],
+          app: 'mail',
+          fallback: 'in_progress',
+        },
+        {
+          id: 'mail-one-switcher',
+          title: 'One switcher for all your mailboxes',
+          titleVi: 'Một bộ chọn cho mọi hộp thư của bạn',
+          prs: [],
+          app: 'mail',
+          fallback: 'in_progress',
+        },
+        {
+          id: 'mail-message-view',
+          title:
+            'A redesigned message view: full-height reading and one action bar',
+          titleVi:
+            'Giao diện đọc thư mới: đọc toàn chiều cao, một thanh thao tác ở cuối',
+          prs: [],
+          app: 'mail',
+          fallback: 'in_progress',
+        },
+        {
+          id: 'mail-spam-filter',
+          title: 'A spam filter for incoming mail',
+          titleVi: 'Bộ lọc thư rác cho thư đến',
+          prs: [],
+          app: 'mail',
+          fallback: 'in_progress',
+        },
+      ],
+    },
+    {
       id: 'mail-personal',
       title: 'Personal email accounts',
       deliverables: [
@@ -83,9 +124,9 @@ export const mailTrack: Track = {
         {
           id: 'mail-send-drafts',
           title: 'Failed sends return to Drafts with a clear error',
-          prs: [8012],
+          prs: [],
           app: 'mail',
-          fallback: 'in_progress',
+          fallback: 'planned',
         },
       ],
     },

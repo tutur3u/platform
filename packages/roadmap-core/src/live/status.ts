@@ -1,3 +1,10 @@
+import type { StackObservation } from '../tech-stack.ts';
+import {
+  type Delivery,
+  oldest,
+  type Serving,
+  servingIndex,
+} from './delivery.ts';
 import type { CommitEvidence } from './evidence.ts';
 import type { HostFact, LiveData, PrFact } from './model.ts';
 
@@ -20,15 +27,23 @@ export type Deliverable = {
   /**
    * Full SHAs of commits on main that deliver it, for work that landed
    * without a pull request. They prove the merge once the build found every
-   * one on main, never a deploy.
+   * one on main, and the deploy once the app's live version contains them.
    */
   commits?: string[];
   /** Deployed surface whose production build must contain the merge. */
   app: string | null;
+  /** More apps that must contain it too, for work shipped across several. */
+  alsoIn?: string[];
   /** Shown only while no PR evidence exists. Never `live`: that needs proof. */
   fallback: 'planned' | 'in_progress';
-  /** A hosting move: live only while the app's public probe answers from Workers. */
-  requires?: 'workers';
+  /**
+   * A move, live only while the app's public probe shows it: served from
+   * Workers, or answering at its tuturuuu.com path. The probe is the proof:
+   * the gateway makes the move, so the app's own version may not contain it.
+   */
+  requires?: 'workers' | 'path';
+  /** Not switched on for every workspace: never live, and the row says so. */
+  access?: 'selected';
 };
 
 export type Milestone = {
@@ -55,39 +70,138 @@ export type DeliverableState = {
   shippedAt: string | null;
   /** Merged, but the deploy cannot be observed publicly. */
   unverifiedDeploy: boolean;
+  /** Latest merge time of deployed work not every workspace can open. */
+  openedAt?: string;
   prs: PrFact[];
+};
+
+/** What production serves, and which cited commits each version lacks. */
+export type DeliveryFacts = {
+  stacks?: readonly (StackObservation | null)[];
+  deliveries?: readonly (Delivery | null)[];
 };
 
 export function indexLiveData(
   data: LiveData,
-  evidence: readonly CommitEvidence[] = []
+  evidence: readonly CommitEvidence[] = [],
+  { stacks = [], deliveries = [] }: DeliveryFacts = {}
 ) {
+  const behind = new Map(
+    deliveries.flatMap((delivery) =>
+      Object.entries(delivery?.behind ?? {}).map(
+        ([sha, commits]) => [sha, new Set(commits)] as const
+      )
+    )
+  );
+  const serving = new Map<string, Serving>(
+    data.hosts.map((host) => [
+      host.app,
+      {
+        platform: host.platform,
+        commits: host.commit ? [host.commit] : [],
+        commitAt: host.commitAt,
+        atPath: false,
+        checkedAt: data.generatedAt,
+      },
+    ])
+  );
+  // The stack probes cover every app and read dates from git, so they win
+  // over the GitHub compares, which a rate limit can leave without a date.
+  for (const [app, observed] of servingIndex(stacks)) {
+    const host = serving.get(app);
+    const [compared] = host?.commits ?? [];
+    // A compare read after the probe may have seen a later release or a
+    // rollback, so the app must satisfy both versions until the next probe.
+    // One build stamps both reads with one time, so a tie counts as later.
+    if (
+      compared &&
+      !observed.commits.includes(compared) &&
+      Date.parse(data.generatedAt) >= Date.parse(observed.checkedAt)
+    ) {
+      const dates = [observed.commitAt, host?.commitAt ?? null];
+      serving.set(app, {
+        ...observed,
+        commits: observed.commits.length ? [...observed.commits, compared] : [],
+        commitAt: oldest(dates),
+      });
+      continue;
+    }
+    // A date belongs to one commit: the compare's holds only for its own.
+    const same =
+      observed.commits.length === 1 && host?.commits[0] === observed.commits[0];
+    serving.set(app, {
+      ...observed,
+      commitAt: observed.commitAt ?? (same ? (host?.commitAt ?? null) : null),
+    });
+  }
   return {
     prs: new Map(data.prs.map((pr) => [pr.number, pr])),
-    hosts: new Map(data.hosts.map((host) => [host.app, host])),
+    serving,
     commits: new Map(evidence.map((commit) => [commit.sha, commit])),
+    behind,
   };
 }
 export type LiveIndex = ReturnType<typeof indexLiveData>;
 
-export function deployIncludes(host: HostFact | undefined, mergedAt: string) {
-  if (!host?.commit || !host.commitAt) return null;
+export function deployIncludes(
+  host: Pick<HostFact, 'commitAt'> | undefined,
+  mergedAt: string
+) {
+  if (!host?.commitAt) return null;
   return Date.parse(host.commitAt) >= Date.parse(mergedAt);
+}
+
+/** Whether every version `app` serves contains `commits`; null if unknown. */
+function appContains(index: LiveIndex, app: string, commits: string[]) {
+  const versions = index.serving.get(app)?.commits ?? [];
+  const missing = versions.map((sha) => index.behind.get(sha));
+  if (!missing.length || missing.includes(undefined)) return null;
+  return missing.every((set) => commits.every((sha) => !set?.has(sha)));
+}
+
+/** Whether production has the merged work; null while nothing can tell. */
+function deployed(
+  deliverable: Deliverable,
+  index: LiveIndex,
+  mergedAt: string | null
+): boolean | null {
+  const { app, alsoIn = [], requires, commits = [] } = deliverable;
+  // A merged pull request with no deploy target has nothing left to ship. A
+  // commit must name the app that serves it.
+  if (!app) return commits.length ? null : true;
+  const answers = [app, ...alsoIn].map((name) => {
+    const serving = index.serving.get(name);
+    if (requires) {
+      if (!serving || serving.platform === 'unknown') return null;
+      if (requires === 'path') return serving.atPath;
+      // Web names Workers once one gateway family answers from there; the
+      // move is done when every family reports its build.
+      if (name === 'web' && !serving.commits.length) return null;
+      return serving.platform === 'workers';
+    }
+    const prs = mergedAt ? deployIncludes(serving, mergedAt) : true;
+    const cited = commits.length ? appContains(index, name, commits) : true;
+    if (prs === false || cited === false) return false;
+    return prs && cited;
+  });
+  if (answers.includes(false)) return false;
+  return answers.includes(null) ? null : true;
 }
 
 /**
  * Status comes only from evidence:
- * - live: every PR merged and the app's deployed commit is at or after the
- *   last merge on main (or nothing needs deploying);
+ * - live: everything merged and production has it. A pull request is in an
+ *   app whose deployed commit is at or after the merge; a cited commit is in
+ *   one whose deployed commit contains it (live/delivery.ts);
  * - waiting_for_prod_sync: merged, deploy not observed yet;
  * - waiting_for_merge: every unmerged PR is open, ready and approved;
- * - in_progress: any other open PR;
+ * - in_progress: any other open PR, or deployed work that not every
+ *   workspace can open;
  * - otherwise the curated fallback (planned or in progress), never live.
  *
- * Cited commits count as merged work once the build found every one on
- * main; a cited commit it did not find is missing evidence and the item
- * keeps its fallback. A commit proves the merge, never a deploy, so a
- * commit-cited item waits with an unverified deploy and is never live.
+ * A cited commit the build did not find on main, or a cited pull request that
+ * closed unmerged or could not be read, is missing evidence and the item keeps
+ * its fallback.
  */
 export function deriveDeliverable(
   deliverable: Deliverable,
@@ -96,7 +210,6 @@ export function deriveDeliverable(
   const prs = deliverable.prs
     .map((number) => index.prs.get(number))
     .filter((pr): pr is PrFact => Boolean(pr));
-  const relevant = prs.filter((pr) => pr.state !== 'closed');
   const cited = deliverable.commits ?? [];
   const commits = cited
     .map((sha) => index.commits.get(sha))
@@ -107,46 +220,24 @@ export function deriveDeliverable(
     unverifiedDeploy: false,
     prs,
   };
-  const open = relevant.filter((pr) => pr.state === 'open');
+  const open = prs.filter((pr) => pr.state === 'open');
   if (open.length) {
     const ready = open.every((pr) => !pr.draft && pr.approved);
-    return {
-      status: ready ? 'waiting_for_merge' : 'in_progress',
-      shippedAt: null,
-      unverifiedDeploy: false,
-      prs,
-    };
+    return { ...fallback, status: ready ? 'waiting_for_merge' : 'in_progress' };
   }
-  // A cited commit the build did not find on main is missing evidence.
+  const merged = prs.filter((pr) => pr.state === 'merged');
+  if (merged.length < deliverable.prs.length) return fallback;
   if (commits.length < cited.length) return fallback;
-  if (!relevant.length && !commits.length) return fallback;
-  const shippedAt = [
-    ...relevant.map((pr) => pr.mergedAt as string),
+  if (!merged.length && !commits.length) return fallback;
+  const latest = (times: string[]) => times.sort().at(-1) ?? null;
+  const mergedAt = latest(merged.map((pr) => pr.mergedAt as string));
+  const shippedAt = latest([
+    ...(mergedAt ? [mergedAt] : []),
     ...commits.map((commit) => commit.at),
-  ]
-    .sort()
-    .at(-1) as string;
-  // No public probe ties a commit to what a service serves.
-  if (commits.length)
-    return {
-      status: 'waiting_for_prod_sync',
-      shippedAt,
-      unverifiedDeploy: true,
-      prs,
-    };
-  if (!deliverable.app)
-    return { status: 'live', shippedAt, unverifiedDeploy: false, prs };
-  const host = index.hosts.get(deliverable.app);
-  if (deliverable.requires === 'workers') {
-    const onWorkers = host?.platform === 'workers';
-    return {
-      status: onWorkers ? 'live' : 'waiting_for_prod_sync',
-      shippedAt,
-      unverifiedDeploy: !host || host.platform === 'unknown',
-      prs,
-    };
-  }
-  const included = deployIncludes(host, shippedAt);
+  ]) as string;
+  const included = deployed(deliverable, index, mergedAt);
+  if (included && deliverable.access === 'selected')
+    return { ...fallback, status: 'in_progress', openedAt: shippedAt };
   return {
     status: included ? 'live' : 'waiting_for_prod_sync',
     shippedAt,
@@ -157,26 +248,28 @@ export function deriveDeliverable(
 
 export type NoteKind =
   | 'live'
+  | 'selected'
   | 'unverified'
   | 'nextRelease'
   | 'notOnWorkers'
+  | 'notAtPath'
   | 'awaitingDeploy';
 
-/**
- * Which note a merged deliverable shows under its title; null before any
- * merge. A commit-cited row proves the merge only, so it never promises an
- * app release or names a host: it reads as not verifiable.
- */
+/** Which note a merged deliverable shows; null before any merge. */
 export function noteKind(
-  deliverable: Pick<Deliverable, 'app' | 'requires' | 'commits'>,
-  state: Pick<DeliverableState, 'status' | 'shippedAt' | 'unverifiedDeploy'>
+  deliverable: Pick<Deliverable, 'app' | 'requires'>,
+  state: Pick<
+    DeliverableState,
+    'status' | 'shippedAt' | 'unverifiedDeploy' | 'openedAt'
+  >
 ): NoteKind | null {
+  if (state.openedAt) return 'selected';
   if (!state.shippedAt) return null;
   if (state.status === 'live') return 'live';
-  if (deliverable.commits?.length) return 'unverified';
   if (deliverable.app === 'mobile') return 'nextRelease';
-  if (deliverable.requires === 'workers') return 'notOnWorkers';
   if (state.unverifiedDeploy) return 'unverified';
+  if (deliverable.requires === 'workers') return 'notOnWorkers';
+  if (deliverable.requires === 'path') return 'notAtPath';
   return 'awaitingDeploy';
 }
 

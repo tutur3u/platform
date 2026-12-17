@@ -9,6 +9,40 @@ export const tasksTrack: Track = {
     'Lập kế hoạch theo sprint, giữ bảng công việc dễ đọc và ghi chú ngay cạnh công việc.',
   milestones: [
     {
+      id: 'tasks-dec-2026',
+      title: 'Faster everyday tasks',
+      titleVi: 'Công việc hằng ngày nhanh hơn',
+      deliverables: [
+        {
+          id: 'tasks-instant-create',
+          title: 'Create a task instantly while it saves in the background',
+          titleVi: 'Tạo công việc tức thì, lưu trong nền',
+          prs: [],
+          commits: ['5167cb1670853609bbedbc05934e8eacdbf733b8'],
+          app: 'tasks',
+          fallback: 'in_progress',
+        },
+        {
+          id: 'tasks-open-in-place',
+          title: 'Open a task in place, without leaving the board',
+          titleVi: 'Mở công việc tại chỗ, không rời khỏi bảng',
+          prs: [],
+          commits: ['a8c1341ef6c4cbd82591e7fc10045debae1a291c'],
+          app: 'tasks',
+          fallback: 'in_progress',
+        },
+        {
+          id: 'tasks-list-picker',
+          title: 'One picker to choose a board and list',
+          titleVi: 'Một bộ chọn chung cho bảng và danh sách',
+          prs: [],
+          commits: ['d89fa01e7cd031b6d4e58fd954cd4ddb957acadd'],
+          app: 'tasks',
+          fallback: 'in_progress',
+        },
+      ],
+    },
+    {
       id: 'tasks-collaboration',
       title: 'Comments, links and imports',
       titleVi: 'Bình luận, liên kết và nhập dữ liệu',
@@ -106,9 +140,9 @@ export const tasksTrack: Track = {
         {
           id: 'sprint-permissions',
           title: 'Separate permissions for creating and deleting sprints',
-          prs: [7777],
+          prs: [],
           app: 'tasks',
-          fallback: 'in_progress',
+          fallback: 'planned',
         },
       ],
     },

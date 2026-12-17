@@ -7,6 +7,39 @@ export const workspaceTrack: Track = {
   summaryVi: 'Tài khoản, không gian làm việc, cài đặt và website tuturuuu.com.',
   milestones: [
     {
+      id: 'workspace-dec-2026',
+      title: 'Website and sharing',
+      titleVi: 'Trang web và chia sẻ',
+      deliverables: [
+        {
+          id: 'website-home-tour',
+          title: 'A new home page with an interactive tour',
+          titleVi: 'Trang chủ mới với phần tham quan tương tác',
+          prs: [],
+          app: 'web',
+          fallback: 'in_progress',
+        },
+        {
+          id: 'account-consent',
+          title: 'Consent and age choices when you create an account',
+          titleVi:
+            'Xác nhận độ tuổi và lựa chọn nội dung đồng ý khi tạo tài khoản',
+          prs: [],
+          app: 'web',
+          fallback: 'in_progress',
+        },
+        {
+          id: 'website-socials',
+          title: 'All our official links at tuturuuu.com/socials',
+          titleVi: 'Mọi liên kết chính thức tại tuturuuu.com/socials',
+          prs: [],
+          commits: ['baff6da7c6e420a85df886ac9873da84e9365d15'],
+          app: 'web',
+          fallback: 'in_progress',
+        },
+      ],
+    },
+    {
       id: 'sorbet-rollout',
       title: 'Sorbet design rollout',
       titleVi: 'Triển khai thiết kế Sorbet',
@@ -135,11 +168,13 @@ export const workspaceTrack: Track = {
           prs: [7895, 7918],
           app: 'web',
           fallback: 'in_progress',
+          access: 'selected',
         },
         {
           id: 'website-design-page',
           title: 'Public design system page at tuturuuu.com/design',
-          prs: [7876],
+          prs: [],
+          commits: ['2b67946508706eecdc627b11ddc758b9d1e5e030'],
           app: 'web',
           fallback: 'in_progress',
         },
@@ -151,9 +186,13 @@ export const workspaceTrack: Track = {
           fallback: 'in_progress',
         },
         {
-          id: 'legal-nov-2026',
-          title: 'Updated Terms, Privacy Policy and data processing terms',
-          prs: [7582],
+          id: 'legal-dec-2026',
+          title:
+            'Updated Terms and Privacy Policy, with consent and AI use notices',
+          titleVi:
+            'Cập nhật Điều khoản và Chính sách quyền riêng tư, kèm thông báo đồng ý và sử dụng AI',
+          prs: [],
+          commits: ['4aa96ed3648e6cc1b5e8dc034a00ad6fe828d498'],
           app: 'web',
           fallback: 'in_progress',
         },
