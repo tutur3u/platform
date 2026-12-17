@@ -5,9 +5,15 @@ import {
   useLoaderData,
   useMatches,
 } from '@tanstack/react-router';
-import type { ReactNode } from 'react';
+import { type ReactNode, useEffect } from 'react';
 import { appBaseHeadScript, trustedTypesHeadScript } from './base-path';
 import type { BridgeHead } from './metadata';
+import {
+  announceSessionExpired,
+  BridgeSessionExpiredError,
+  isSessionExpiredPayload,
+} from './session-expired';
+import { BridgeSessionNotice } from './session-notice';
 import { settleServerContent } from './settle-content';
 import {
   type BridgeStatusOptions,
@@ -28,6 +34,8 @@ export interface BridgePageData {
   body: Record<string, string | number | boolean>;
   /** The RSC renderable returned by `renderServerComponent`. */
   content: unknown;
+  /** The router pathname this data was loaded for (set by the loader). */
+  pathname?: string;
 }
 
 export interface BridgePageRouteOptions {
@@ -35,29 +43,58 @@ export interface BridgePageRouteOptions {
   load: (href: string) => Promise<BridgePageData | null>;
 }
 
-function BridgePageView() {
-  const data = useLoaderData({ strict: false }) as BridgePageData | undefined;
-  return <>{data?.content as ReactNode}</>;
-}
-
 export function createBridgePageRoute(options: BridgePageRouteOptions) {
   const { BridgeError } = createBridgeStatusComponents();
+  // The page this browser tab shows, so a revalidation that meets an ended
+  // session can keep it on screen. Recorded once the page is committed (an
+  // effect), so a server-rendered or preloaded page counts too (the client
+  // loader never ran for those) and an abandoned render never does. Effects
+  // never run on the server, where route options are shared by every request.
+  let shown: { pathname: string; data: BridgePageData } | null = null;
+  function BridgePageView() {
+    const data = useLoaderData({ strict: false }) as BridgePageData | undefined;
+    useEffect(() => {
+      if (data?.pathname !== undefined)
+        shown = { pathname: data.pathname, data };
+    }, [data]);
+    return <>{data?.content as ReactNode}</>;
+  }
   return {
     loader: async ({
       location,
       abortController,
+      cause,
     }: {
-      location: { href: string };
+      location: { href: string; pathname: string };
       abortController?: AbortController;
+      cause?: 'enter' | 'stay' | 'preload';
     }) => {
-      const data = await options.load(location.href);
+      const data: unknown = await options.load(location.href);
+      if (isSessionExpiredPayload(data)) {
+        // The page on screen (a refresh, or only its search params changed,
+        // as forms that mirror fields into the URL do): keep it, and
+        // everything typed in it. Never reload it by itself.
+        if (cause !== 'preload' && shown?.pathname === location.pathname) {
+          announceSessionExpired();
+          return shown.data;
+        }
+        // A different page being entered holds nothing typed yet: reload it
+        // once through sign-in (e.g. the invoice page right after a save).
+        throw new BridgeSessionExpiredError({
+          autoReload: cause !== 'preload',
+        });
+      }
       if (!data) throw notFound();
+      const page: BridgePageData = {
+        ...(data as BridgePageData),
+        pathname: location.pathname,
+      };
       // The next tree replaces the mounted one in a synchronous render; let
       // its pending chunks arrive first so mounted layouts never fall back.
-      await settleServerContent(data.content, {
+      await settleServerContent(page.content, {
         signal: abortController?.signal,
       });
-      return data;
+      return page;
     },
     head: ({ loaderData }: { loaderData?: BridgePageData }) =>
       loaderData ? loaderData.head : {},
@@ -84,6 +121,7 @@ export function BridgeDocument({ children }: { children: ReactNode }) {
         suppressHydrationWarning
       >
         {children}
+        <BridgeSessionNotice />
         <Scripts />
       </body>
     </html>

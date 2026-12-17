@@ -1,5 +1,5 @@
 export type StatusPageLocale = 'en' | 'vi';
-export type StatusPageVariant = 'not-found' | 'error';
+export type StatusPageVariant = 'not-found' | 'error' | 'session-expired';
 
 interface VariantCopy {
   code: string;
@@ -11,7 +11,12 @@ interface VariantCopy {
 export interface StatusPageCopy {
   'not-found': VariantCopy;
   error: VariantCopy;
+  /** The sign-in session ended; the page reloads through sign-in. */
+  'session-expired': VariantCopy;
   retry: string;
+  signInAgain: string;
+  /** Closes a notice. */
+  dismiss: string;
   back: string;
   openApp: string;
   appHome: string;
@@ -42,7 +47,16 @@ export const STATUS_PAGE_COPY: Record<StatusPageLocale, StatusPageCopy> = {
         'Your work is safe. Try again, or head back to a page that works.',
       documentTitle: 'Something went wrong · Tuturuuu',
     },
+    'session-expired': {
+      code: '',
+      title: 'Your sign-in session has ended',
+      description:
+        'Anything you already saved is kept. Sign in again to continue where you left off.',
+      documentTitle: 'Session ended · Tuturuuu',
+    },
     retry: 'Try again',
+    signInAgain: 'Sign in again',
+    dismiss: 'Dismiss',
     back: 'Go back',
     openApp: 'Open {app}',
     appHome: 'App home',
@@ -71,7 +85,16 @@ export const STATUS_PAGE_COPY: Record<StatusPageLocale, StatusPageCopy> = {
         'Dữ liệu của bạn vẫn an toàn. Hãy thử lại hoặc quay về một trang đang hoạt động.',
       documentTitle: 'Đã có lỗi xảy ra · Tuturuuu',
     },
+    'session-expired': {
+      code: '',
+      title: 'Phiên đăng nhập đã kết thúc',
+      description:
+        'Những gì bạn đã lưu vẫn được giữ nguyên. Hãy đăng nhập lại để tiếp tục.',
+      documentTitle: 'Phiên đăng nhập đã kết thúc · Tuturuuu',
+    },
     retry: 'Thử lại',
+    signInAgain: 'Đăng nhập lại',
+    dismiss: 'Đóng',
     back: 'Quay lại',
     openApp: 'Mở {app}',
     appHome: 'Trang ứng dụng',

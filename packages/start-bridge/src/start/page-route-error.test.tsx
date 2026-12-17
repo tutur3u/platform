@@ -49,6 +49,44 @@ describe('bridge page loader errors during SSR', () => {
     expect(html).not.toContain('&lt;!doctype');
   });
 
+  it.each([
+    { path: '/personal/timer', signIn: 'Sign in again' },
+    { path: '/vi/personal/timer', signIn: 'Đăng nhập lại' },
+  ])(
+    'shows the session-ended page, not the 500 page, for $path',
+    async ({ path, signIn }) => {
+      // What the bridge fetch makes of a proxy 401 (see session-expired.ts).
+      const sessionEnded = {
+        error: 'Unauthorized',
+        __tuturuuuSessionExpired: true,
+      };
+      const root = createRootRoute({
+        ...createBridgeRootRoute({ appName: 'Finance' }),
+        component: Outlet,
+      });
+      const page = createRoute({
+        getParentRoute: () => root,
+        path: '$',
+        ...createBridgePageRoute({
+          load: async () => sessionEnded as never,
+        }),
+      });
+      const router = createRouter({
+        routeTree: root.addChildren([page]),
+        history: createMemoryHistory({ initialEntries: [path] }),
+        isServer: true,
+      });
+
+      await router.load();
+      const html = renderToString(<RouterProvider router={router} />);
+
+      expect(html).toContain('data-status-page="session-expired"');
+      expect(html).toContain(signIn);
+      expect(html).not.toContain('data-status-page="error"');
+      expect(html).not.toContain('>500<');
+    }
+  );
+
   it('renders a full-bleed 404 shell without default body margin', async () => {
     const root = createRootRoute({
       ...createBridgeRootRoute({ appName: 'Infrastructure' }),

@@ -13,6 +13,22 @@ const DARK = `--ttr-sp-bg:${DARK_BG};--ttr-sp-surface:hsl(0 0% 3.9%);--ttr-sp-fg
 
 export const STATUS_PAGE_STYLE_ID = 'tuturuuu-status-page';
 
+/** The session-ended notice over a page that stays on screen. */
+export const SESSION_NOTICE_STYLE_ID = 'tuturuuu-session-notice';
+
+export const SESSION_NOTICE_CSS = [
+  `.ttr-sn{${LIGHT}box-sizing:border-box;position:fixed;inset-inline:1rem;top:1rem;z-index:2147483000;display:flex;flex-wrap:wrap;align-items:center;gap:.75rem;max-width:32rem;margin:0 auto;padding:.875rem 1rem;border:1px solid var(--ttr-sp-border);border-radius:.75rem;background:var(--ttr-sp-surface);color:var(--ttr-sp-fg);box-shadow:0 8px 24px rgb(0 0 0/.18);font:.875rem/1.45 var(--font-sans,ui-sans-serif,system-ui,-apple-system,sans-serif);text-align:left}`,
+  `@media (prefers-color-scheme:dark){.ttr-sn:not(.light *){${DARK}}}`,
+  `.dark .ttr-sn{${DARK}}`,
+  `.ttr-sn__text{flex:1 1 16rem}`,
+  `.ttr-sn__text p{margin:0;color:var(--ttr-sp-muted)}`,
+  `.ttr-sn button{font:inherit;cursor:pointer}`,
+  `.ttr-sn__primary{padding:.45rem .9rem;border:1px solid var(--ttr-sp-fg);border-radius:.5rem;background:var(--ttr-sp-fg);color:var(--ttr-sp-surface);font-weight:550}`,
+  `.ttr-sn__primary:hover{opacity:.9}`,
+  `.ttr-sn__close{padding:.25rem .5rem;border:0;border-radius:.5rem;background:transparent;color:inherit}`,
+  `.ttr-sn :focus-visible{outline:2px solid var(--ttr-sp-ring);outline-offset:2px}`,
+].join('\n');
+
 export const STATUS_PAGE_CSS = [
   `html:has(.ttr-sp[data-chrome=page]),body:has(.ttr-sp[data-chrome=page]){margin:0;padding:0;background:${LIGHT_BG}}`,
   `@media (prefers-color-scheme:dark){html:not(.light):has(.ttr-sp[data-chrome=page]),html:not(.light) body:has(.ttr-sp[data-chrome=page]){background:${DARK_BG}}}`,

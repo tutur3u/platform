@@ -6,6 +6,11 @@ import {
 export class InternalApiError extends Error {
   workspaceRequest?: { baseUrl: string; workspaceId: string };
   meetAiRefusal?: MeetAiRefusal;
+  /**
+   * `X-Tuturuuu-Guard-Reason` of a proxy/guard refusal: set only when the
+   * request was refused in front of the route handler, which never ran.
+   */
+  guardReason?: string;
 
   constructor(
     message: string,
@@ -133,6 +138,8 @@ export async function parseInternalApiError(response: Response) {
     (refusal.code === code || (code && !isPublicMeetAiRefusalCode(code)))
   )
     error.meetAiRefusal = refusal;
+  const guardReason = response.headers?.get?.('x-tuturuuu-guard-reason');
+  if (guardReason) error.guardReason = guardReason;
   const workspaceRequest = workspaceRequests.get(response);
   if (workspaceRequest) error.workspaceRequest = workspaceRequest;
   return error;

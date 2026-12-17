@@ -5,6 +5,10 @@ import {
   SPECULATION_SCRIPT_ATTRIBUTE,
   speculationRulesEnabled,
 } from '../core/speculation-rules';
+import {
+  isProxySessionRejection,
+  markProxySessionRejection,
+} from './session-expired';
 
 export {
   appPath,
@@ -56,16 +60,7 @@ export function speculationRulesHeadScripts(nonce = requestNonce()) {
   ];
 }
 
-/**
- * `createStart({ serverFns: { fetch } })`: sends compiled server-function
- * URLs (`/_serverFn/...`) through the mounted base in the browser.
- */
-// Cast, not annotated: runtimes that add members to `fetch` (Bun's
-// `preconnect`) would otherwise reject a plain function.
-export const bridgeServerFnFetch = ((
-  input: RequestInfo | URL,
-  init?: RequestInit
-) => {
+function sendServerFn(input: RequestInfo | URL, init?: RequestInit) {
   if (typeof input === 'string') return fetch(withAppBase(input), init);
   if (input instanceof URL) {
     const url = new URL(input);
@@ -73,6 +68,28 @@ export const bridgeServerFnFetch = ((
     return fetch(url, init);
   }
   return fetch(input, init);
+}
+
+/**
+ * `createStart({ serverFns: { fetch } })`: sends compiled server-function
+ * URLs (`/_serverFn/...`) through the mounted base in the browser.
+ *
+ * A 401 the app proxy writes in front of a server function (the sign-in
+ * session ended) is not a Start response: Start hands its JSON body to the
+ * caller as the result. In the browser that body is marked (see
+ * session-expired.ts) so the page loader can tell a session end from page
+ * data instead of rendering the 500 status page.
+ */
+// Cast, not annotated: runtimes that add members to `fetch` (Bun's
+// `preconnect`) would otherwise reject a plain function.
+export const bridgeServerFnFetch = (async (
+  input: RequestInfo | URL,
+  init?: RequestInit
+) => {
+  const response = await sendServerFn(input, init);
+  if (typeof window !== 'undefined' && isProxySessionRejection(response))
+    return markProxySessionRejection(response);
+  return response;
 }) as typeof fetch;
 
 /**

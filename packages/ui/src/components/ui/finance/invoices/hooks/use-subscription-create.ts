@@ -12,6 +12,10 @@ import {
   createSubscriptionInvoiceWithInternalApi,
 } from '../internal-api';
 import { formatInvoiceRecalculationDescription } from '../invoice-visibility-format';
+import {
+  classifyInvoiceCreateFailure,
+  openSignInTab,
+} from '../components/invoice-session';
 import { invalidateInvoiceMutationQueries } from '../query-invalidation';
 import type { getSubscriptionBlockReason } from '../subscription-admission';
 
@@ -193,14 +197,29 @@ export function useSubscriptionCreate({
         );
       }
     } catch (error) {
-      if (active(intent))
+      const failure = classifyInvoiceCreateFailure(error);
+      if (active(intent) && failure === 'session')
+        // Refused before saving; the form keeps everything typed.
+        toast(t('ws-invoices.create_session_expired'), {
+          action: {
+            label: t('ws-invoices.sign_in_again'),
+            onClick: openSignInTab,
+          },
+        });
+      else if (active(intent) && failure === 'unknown')
+        // It may have been saved: never invite a plain retry.
+        toast(t('ws-invoices.create_outcome_unknown'));
+      else if (active(intent))
+        // Fee-lock refusals can be written after the insert, so never
+        // invite a plain retry.
         toast(
           t('ws-invoices.error_creating_subscription_invoice', {
             error:
               error instanceof Error
                 ? error.message
                 : t('ws-invoices.failed_to_create_subscription_invoice'),
-          })
+          }),
+          { description: t('ws-invoices.create_check_list_first') }
         );
     } finally {
       // A newer draft may expire effects, but only this still-owned pending write

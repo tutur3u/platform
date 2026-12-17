@@ -25,6 +25,7 @@ import { InvoiceCheckoutSummary } from './components/invoice-checkout-summary';
 import { InvoiceContentEditor } from './components/invoice-content-editor';
 import { InvoiceCustomerSelectCard } from './components/invoice-customer-select-card';
 import { InvoiceDataState } from './components/invoice-data-state';
+import { InvoiceSessionBanner, liveError } from './components/invoice-session';
 import { InvoicePaymentSettings } from './components/invoice-payment-settings';
 import {
   InvoiceProductsPermissionWarning,
@@ -824,42 +825,41 @@ export function SubscriptionInvoice({
       },
     });
 
+  const dataErrors = [
+    usersError,
+    selectedUserId ? userGroupsError : null,
+    hasSelectedGroups && canReadGroupLinkedProducts ? groupProductsError : null,
+    selectedUserId && hasSelectedGroups
+      ? subscriptionInvoiceContextError
+      : null,
+    canReadInvoiceProducts && hasSelectedGroups ? productsError : null,
+  ];
+  const retryAll = () => {
+    void refetchUsers();
+    if (selectedUserId) void refetchUserGroups();
+    if (selectedUserId && hasSelectedGroups) void refetchSubscriptionContext();
+    if (hasSelectedGroups && canReadGroupLinkedProducts)
+      void refetchGroupProducts();
+    if (canReadInvoiceProducts && hasSelectedGroups) void refetchProducts();
+  };
+
   if (
     isLoadingData ||
-    usersError ||
-    (selectedUserId && userGroupsError) ||
-    (hasSelectedGroups &&
-      canReadGroupLinkedProducts &&
-      groupProductsError &&
-      !isPermissionRequestError(groupProductsError)) ||
-    (selectedUserId &&
-      hasSelectedGroups &&
-      subscriptionInvoiceContextError &&
-      !isPermissionRequestError(subscriptionInvoiceContextError)) ||
-    (canReadInvoiceProducts &&
-      hasSelectedGroups &&
-      productsError &&
-      !isPermissionRequestError(productsError))
+    dataErrors
+      .map(liveError)
+      .some((e, i) => e && (i < 2 || !isPermissionRequestError(e)))
   ) {
     return (
       <InvoiceDataState
         loading={isLoadingData || isLoadingSubscriptionData}
-        onRetry={() => {
-          void refetchUsers();
-          if (selectedUserId) void refetchUserGroups();
-          if (selectedUserId && hasSelectedGroups)
-            void refetchSubscriptionContext();
-          if (hasSelectedGroups && canReadGroupLinkedProducts)
-            void refetchGroupProducts();
-          if (canReadInvoiceProducts && hasSelectedGroups)
-            void refetchProducts();
-        }}
+        onRetry={retryAll}
       />
     );
   }
 
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+      <InvoiceSessionBanner errors={dataErrors} onRetry={retryAll} />
       <div className="space-y-6">
         <InvoiceCustomerSelectCard
           title={t('invoice-data-table.customer')}

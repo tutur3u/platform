@@ -9,7 +9,13 @@ import {
   StatusPage,
   type StatusPageProps,
 } from '@tuturuuu/ui/custom/status-page';
+import { useEffect } from 'react';
 import { runtimeAppBase, withAppBase } from '../core/app-url';
+import {
+  isBridgeSessionExpiredError,
+  reloadForSignIn,
+  reloadForSignInOnce,
+} from './session-expired';
 
 /** App identity for the shared not-found and error pages. */
 export interface BridgeStatusOptions {
@@ -59,6 +65,22 @@ export function createBridgeStatusComponents(
   function BridgeError({ error, reset }: ErrorComponentProps) {
     const router = useRouter();
     const props = useStatusProps(options);
+    const sessionExpired = isBridgeSessionExpiredError(error);
+    // Only a page being entered reloads by itself: nothing on it was typed
+    // yet. A revalidation of the page on screen never does (see page-route).
+    const autoReload =
+      sessionExpired && (error as { autoReload?: unknown }).autoReload === true;
+    useEffect(() => {
+      if (autoReload) reloadForSignInOnce();
+    }, [autoReload]);
+    if (sessionExpired)
+      return (
+        <StatusPage
+          {...props}
+          onRetry={reloadForSignIn}
+          variant="session-expired"
+        />
+      );
     if (import.meta.env?.SSR)
       console.error('Page render failed', safeErrorFields(error));
     return (

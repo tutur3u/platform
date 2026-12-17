@@ -150,3 +150,27 @@ describe('envelope error codes', () => {
     expect(flat).toMatchObject({ message: 'Nope', code: undefined });
   });
 });
+
+describe('guard refusal provenance', () => {
+  it('records the guard reason only when the proxy wrote one', async () => {
+    const { parseInternalApiError } = await import('./internal-api-error');
+    const proxy = await parseInternalApiError(
+      Response.json(
+        { error: 'Unauthorized' },
+        {
+          status: 401,
+          headers: { 'X-Tuturuuu-Guard-Reason': 'app-session-unauthenticated' },
+        }
+      )
+    );
+    expect(proxy).toMatchObject({
+      status: 401,
+      guardReason: 'app-session-unauthenticated',
+    });
+    const handler = await parseInternalApiError(
+      Response.json({ message: 'Unauthorized' }, { status: 401 })
+    );
+    expect(handler.status).toBe(401);
+    expect(handler.guardReason).toBeUndefined();
+  });
+});

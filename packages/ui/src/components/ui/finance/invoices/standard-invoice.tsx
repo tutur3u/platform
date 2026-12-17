@@ -24,6 +24,11 @@ import { InvoiceCheckoutSummary } from './components/invoice-checkout-summary';
 import { InvoiceContentEditor } from './components/invoice-content-editor';
 import { InvoiceCustomerSelectCard } from './components/invoice-customer-select-card';
 import { InvoiceDataState } from './components/invoice-data-state';
+import {
+  InvoiceSessionBanner,
+  liveError,
+  notifyInvoiceCreateFailure,
+} from './components/invoice-session';
 import { InvoicePaymentSettings } from './components/invoice-payment-settings';
 import {
   InvoiceProductsPermissionWarning,
@@ -429,6 +434,7 @@ export function StandardInvoice({
         setCustomerSearch('');
       }
     } catch (error) {
+      if (notifyInvoiceCreateFailure(error, t)) return;
       // Show error message
       const rawMessage = error instanceof Error ? error.message : '';
       const friendlyMessage = rawMessage
@@ -439,7 +445,8 @@ export function StandardInvoice({
       toast(
         t('ws-invoices.error_creating_invoice', {
           error: friendlyMessage,
-        })
+        }),
+        { description: t('ws-invoices.create_check_list_first') }
       );
 
       // You might want to show an error toast here
@@ -449,30 +456,31 @@ export function StandardInvoice({
     }
   };
 
+  const dataErrors = [
+    usersError,
+    canReadInvoiceProducts ? productsError : null,
+    userGroupsError,
+  ];
+  const [usersErr, productsErr, groupsErr] = dataErrors.map(liveError);
+  const retryAll = () =>
+    void Promise.all([
+      refetchUsers(),
+      ...(canReadInvoiceProducts ? [refetchProducts()] : []),
+      ...(selectedUserId ? [refetchUserGroups()] : []),
+    ]);
+
   if (
     isLoadingData ||
-    usersError ||
-    (canReadInvoiceProducts &&
-      productsError &&
-      !isPermissionRequestError(productsError)) ||
-    userGroupsError
+    usersErr ||
+    (productsErr && !isPermissionRequestError(productsErr)) ||
+    groupsErr
   ) {
-    return (
-      <InvoiceDataState
-        loading={isLoadingData}
-        onRetry={() =>
-          void Promise.all([
-            refetchUsers(),
-            ...(canReadInvoiceProducts ? [refetchProducts()] : []),
-            ...(selectedUserId ? [refetchUserGroups()] : []),
-          ])
-        }
-      />
-    );
+    return <InvoiceDataState loading={isLoadingData} onRetry={retryAll} />;
   }
 
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+      <InvoiceSessionBanner errors={dataErrors} onRetry={retryAll} />
       {/* Left Column - Customer and Products */}
       <div className="space-y-6">
         {/* Customer Selection */}

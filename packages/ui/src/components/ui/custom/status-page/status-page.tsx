@@ -121,9 +121,11 @@ export function StatusPage({
   );
   const message: ReactNode = (
     <div className="ttr-sp__panel">
-      <p aria-hidden="true" className="ttr-sp__code">
-        {text.code}
-      </p>
+      {text.code ? (
+        <p aria-hidden="true" className="ttr-sp__code">
+          {text.code}
+        </p>
+      ) : null}
       <h1 className="ttr-sp__title" id={titleId}>
         {text.title}
       </h1>
@@ -133,6 +135,11 @@ export function StatusPage({
           <StatusRetryButton onRetry={onRetry}>
             <RetryIcon />
             {copy.retry}
+          </StatusRetryButton>
+        ) : null}
+        {variant === 'session-expired' && onRetry ? (
+          <StatusRetryButton onRetry={onRetry}>
+            {copy.signInAgain}
           </StatusRetryButton>
         ) : null}
         {backNavigation === 'history' ? (

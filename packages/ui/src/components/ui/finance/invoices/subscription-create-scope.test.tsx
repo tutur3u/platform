@@ -400,19 +400,123 @@ describe('actual invoice create completion lifetime', () => {
       })
     );
   });
-  it('current-scope failure remains visible and permits retry', async () => {
+  it('current-scope refusal remains visible and says to check the list first', async () => {
+    // Fee-lock refusals (400/409) can be written after the insert, so a
+    // refusal never invites a plain retry.
     testState.createInvoice.mockRejectedValueOnce(
-      new Error('Synthetic failure')
+      Object.assign(new Error('Synthetic refusal'), { status: 400 })
     );
     mount();
     await start();
     await waitFor(() =>
       expect(testState.toast).toHaveBeenCalledWith(
-        'ws-invoices.error_creating_subscription_invoice'
+        'ws-invoices.error_creating_subscription_invoice',
+        { description: 'ws-invoices.create_check_list_first' }
       )
     );
     await ready();
     expect(testState.push).not.toHaveBeenCalled();
+  });
+  it("a handler's own 401 may have saved, so it never says 'not saved'", async () => {
+    testState.createInvoice.mockRejectedValueOnce(
+      Object.assign(new Error('Unauthorized'), { status: 401 })
+    );
+    mount();
+    await start();
+    await waitFor(() =>
+      expect(testState.toast).toHaveBeenCalledWith(
+        'ws-invoices.create_outcome_unknown'
+      )
+    );
+    expect(testState.toast).not.toHaveBeenCalledWith(
+      'ws-invoices.create_session_expired',
+      expect.anything()
+    );
+    expect(testState.push).not.toHaveBeenCalled();
+  });
+  it('a save whose answer is lost never invites a plain retry', async () => {
+    // The server may have saved it: the request left, no answer came back.
+    testState.createInvoice.mockRejectedValueOnce(
+      new TypeError('Failed to fetch')
+    );
+    mount();
+    await start();
+    await waitFor(() =>
+      expect(testState.toast).toHaveBeenCalledWith(
+        'ws-invoices.create_outcome_unknown'
+      )
+    );
+    expect(testState.toast).not.toHaveBeenCalledWith(
+      'ws-invoices.error_creating_subscription_invoice'
+    );
+    for (const status of [500, 502, 504]) {
+      testState.toast.mockClear();
+      testState.createInvoice.mockRejectedValueOnce(
+        Object.assign(new Error('Synthetic upstream'), { status })
+      );
+      fireEvent.click(
+        screen.getByRole('button', {
+          name: 'ws-invoices.create_subscription_invoice',
+        })
+      );
+      await waitFor(() =>
+        expect(testState.toast).toHaveBeenCalledWith(
+          'ws-invoices.create_outcome_unknown'
+        )
+      );
+    }
+    expect(testState.push).not.toHaveBeenCalled();
+  });
+  it('a 401 before the save keeps the form as typed and offers sign-in', async () => {
+    testState.createInvoice.mockRejectedValueOnce(
+      Object.assign(new Error('Unauthorized'), {
+        status: 401,
+        guardReason: 'app-session-unauthenticated',
+      })
+    );
+    mount();
+    await ready();
+    fireEvent.change(screen.getByLabelText('Synthetic draft content'), {
+      target: { value: 'Typed, not saved' },
+    });
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'ws-invoices.create_subscription_invoice',
+      })
+    );
+    await waitFor(() =>
+      expect(testState.toast).toHaveBeenCalledWith(
+        'ws-invoices.create_session_expired',
+        expect.objectContaining({
+          action: expect.objectContaining({
+            label: 'ws-invoices.sign_in_again',
+          }),
+        })
+      )
+    );
+    await ready();
+    expect(screen.getByLabelText('Synthetic draft content')).toHaveValue(
+      'Typed, not saved'
+    );
+    expect(testState.push).not.toHaveBeenCalled();
+  });
+  it('a 401 on its data keeps the form and shows the session notice', async () => {
+    testState.userGroupsError = Object.assign(new Error('Unauthorized'), {
+      status: 401,
+    });
+    mount();
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'ws-invoices.session_expired'
+    );
+    expect(screen.queryByText('ws-invoices.load_failed')).toBeNull();
+    expect(
+      screen.getByRole('button', { name: 'ws-invoices.sign_in_again' })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', {
+        name: 'ws-invoices.create_subscription_invoice',
+      })
+    ).toBeInTheDocument();
   });
   for (const boundary of [
     'actor ABA',
