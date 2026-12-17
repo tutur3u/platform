@@ -486,6 +486,16 @@ test('the shared mailbox seed, a DO block that only inserts, is read and admitte
   );
 });
 
+test('the office_create_item migration, whose DO block only counts, is read and admitted', () => {
+  const name = '20261217130000_office_create_item_restricted_parent.sql';
+  const { pending, refusals, notices } = classifyPending(
+    [added(name)],
+    (path) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8')
+  );
+  assert.deepEqual(pending, [`${dir}/${name}`]);
+  assert.deepEqual([...refusals, ...notices], []);
+});
+
 // The stated example must stay one the guard admits: an example it refuses
 // would tell readers nothing about what a pass leaves out.
 const example = LIMITS.filter((line) => line.startsWith('  '));
