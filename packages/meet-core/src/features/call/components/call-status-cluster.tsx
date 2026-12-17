@@ -4,7 +4,7 @@ import { ShieldCheck } from '@tuturuuu/icons';
 import { Popover, PopoverContent, PopoverTrigger } from '@tuturuuu/ui/popover';
 import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
-import type { ReactNode } from 'react';
+import { type ReactNode, useLayoutEffect, useRef } from 'react';
 import { useInPhoneHeader } from './call-phone-header';
 import { MeetingActionHint } from './meeting-action-hint';
 
@@ -54,6 +54,61 @@ export function CallStatusCluster({
       >
         {title}
       </h1>
+      {children}
+    </div>
+  );
+}
+
+/** The items of a status group, looking through `display: contents` wrappers. */
+function statusItems(group: HTMLElement) {
+  return Array.from(group.children).flatMap((child) =>
+    getComputedStyle(child).display === 'contents'
+      ? Array.from(child.children)
+      : [child]
+  ) as HTMLElement[];
+}
+
+/**
+ * The status items that give up their room first. The group is one row tall
+ * and wraps: an item that no longer fits drops to a clipped second row, and
+ * it turns inert there, so keyboard focus and screen readers skip what
+ * nobody can see. Recording, Mira and the transcript notice never go here.
+ */
+export function CallStatusOptional({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const group = ref.current;
+    if (!group || typeof ResizeObserver === 'undefined') return;
+    const update = () => {
+      const rowEnd = group.getBoundingClientRect().top + group.clientHeight;
+      for (const item of statusItems(group)) {
+        const box = item.getBoundingClientRect();
+        // Items that are not drawn (display: none) have no box to clip.
+        const wrapped = box.height > 0 && box.top >= rowEnd - 1;
+        item.toggleAttribute('inert', wrapped);
+      }
+    };
+    const sizes = new ResizeObserver(update);
+    const watch = () => {
+      sizes.disconnect();
+      sizes.observe(group);
+      for (const item of statusItems(group)) sizes.observe(item);
+      update();
+    };
+    const items = new MutationObserver(watch);
+    items.observe(group, { childList: true, subtree: true });
+    watch();
+    return () => {
+      items.disconnect();
+      sizes.disconnect();
+    };
+  }, []);
+  return (
+    <div
+      className="flex h-9 min-w-0 flex-1 flex-wrap content-start items-center gap-1.5 overflow-hidden pointer-coarse:h-11 sm:gap-2"
+      data-slot="call-status-optional"
+      ref={ref}
+    >
       {children}
     </div>
   );
