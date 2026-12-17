@@ -21,6 +21,9 @@ for (const sql of [
   'DO $$ DECLARE v int[] := public.get_e(); BEGIN DELETE FROM public.users WHERE id <> ALL (v); END $$;',
   "CREATE FUNCTION public.tr() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN DELETE FROM public.users WHERE id::text <> ALL (COALESCE(TG_ARGV, '{}')); RETURN OLD; END $$;",
   "CREATE FUNCTION public.tr() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN DELETE FROM public.users WHERE NOT (id::text = ANY (COALESCE(TG_ARGV, '{}'))); RETURN OLD; END $$;",
+  "CREATE FUNCTION public.f(p int[]) RETURNS void LANGUAGE plpgsql AS $$ BEGIN DELETE FROM public.users WHERE id <> ALL (g.p); END $$;\nALTER FUNCTION public.f(int[]) RENAME TO g;\nSELECT public.g('{}'::int[]);",
+  'CREATE FUNCTION public.f(p int[]) RETURNS void LANGUAGE plpgsql AS $$ BEGIN DELETE FROM public.users WHERE NOT (id = ANY (g.p)); END $$;',
+  'DELETE FROM public.users u WHERE u.id <> ALL (users.ids);',
 ]) {
   test(`an array a query computes, which may be empty, refuses: ${sql}`, () => {
     assert.ok(kinds(sql).includes('delete-all'), kinds(sql).join(' | '));
@@ -35,6 +38,8 @@ for (const sql of [
   'DELETE FROM public.users WHERE id = ANY ((SELECT array_agg(u) FROM public.e));',
   "DELETE FROM public.users WHERE id = ANY (COALESCE((SELECT array_agg(u) FROM public.e), '{}'));",
   'DELETE FROM public.users WHERE NOT (id <> ALL (ARRAY(SELECT o.user_id FROM public.orders o WHERE o.user_id = users.id)));',
+  'DELETE FROM public.users u WHERE u.id <> ALL (u.ids);',
+  'CREATE FUNCTION public.f(p int[]) RETURNS void LANGUAGE plpgsql AS $$ BEGIN DELETE FROM public.users WHERE id = ANY (g.p); END $$;',
 ]) {
   test(`an array the tested value decides admits: ${sql}`, () => {
     assert.deepEqual(kinds(sql), []);

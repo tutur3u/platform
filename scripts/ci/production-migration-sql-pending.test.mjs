@@ -294,7 +294,7 @@ test('a search_path with pg_catalog first or unlisted beside a plain DELETE admi
   assert.deepEqual(
     pendingRefusals(
       'DELETE FROM public.users WHERE id = 1;',
-      "CREATE FUNCTION public.g() RETURNS int LANGUAGE sql SET search_path = '' AS $$ SELECT 1 $$;\nALTER FUNCTION public.g() SET search_path = public, pg_temp;\nSET search_path = public, extensions;\nCREATE FUNCTION public.h() RETURNS int LANGUAGE sql SET search_path = pg_catalog, pg_temp AS $$ SELECT 1 $$;\nALTER FUNCTION public.h() SET search_path = private, public, pg_temp;\nUPDATE public.t SET x = 1 WHERE id = 2;\nSELECT 1 FROM pg_catalog.pg_class;\nSET statement_timeout = 0;\nSET enable_seqscan = off;\nSELECT set_config('search_path', '', false);\nALTER TYPE public.user_status ADD VALUE 'archived';"
+      "CREATE FUNCTION public.g() RETURNS int LANGUAGE sql SET search_path = '' AS $$ SELECT 1 $$;\nALTER FUNCTION public.g() SET search_path = public, pg_temp;\nSET search_path = public, extensions;\nCREATE FUNCTION public.h() RETURNS int LANGUAGE sql SET search_path = pg_catalog, pg_temp AS $$ SELECT 1 $$;\nALTER FUNCTION public.h() SET search_path = private, public, pg_temp;\nUPDATE public.t SET x = 1 WHERE id = 2;\nSELECT 1 FROM pg_catalog.pg_class;\nSET statement_timeout = 0;\nSET enable_seqscan = off;\nSELECT set_config('search_path', '', false);"
     ),
     []
   );
@@ -420,6 +420,12 @@ for (const made of [
   'SELECT 1 INTO pg_catalog.foo UNION SELECT 2;',
   'CREATE FUNCTION public.mk() RETURNS void LANGUAGE sql SET search_path = pg_catalog AS $$ SELECT 1 INTO int14 UNION SELECT 2 $$;',
   'SELECT 1 INTO text EXCEPT SELECT 2;',
+  "ALTER TYPE public.user_status ADD VALUE 'archived';",
+  "ALTER TYPE public.user_status ADD VALUE 'cutoff' BEFORE 'active';",
+  'CREATE TYPE public.r AS RANGE (SUBTYPE = numeric, MULTIRANGE_TYPE_NAME = pg_temp.text);',
+  'CREATE FUNCTION public.mk() RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$ BEGIN CREATE TYPE public.r AS RANGE (SUBTYPE = numeric, MULTIRANGE_TYPE_NAME = text); END $$;',
+  'CREATE TABLE public.s (id int GENERATED ALWAYS AS IDENTITY (SEQUENCE NAME pg_catalog.x));',
+  'ALTER TABLE public.s ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (SEQUENCE NAME text);',
 ])
   test(`a plain DELETE beside a pending file that reshapes it refuses: ${made}`, () => {
     refuses(
@@ -428,6 +434,26 @@ for (const made of [
       made
     );
   });
+
+// A statement of the DELETE's own file may read what an earlier file wrote
+// and decide how its constants read.
+for (const sql of [
+  "WITH s AS MATERIALIZED (SELECT set_config('DateStyle', 'SQL, DMY', true) AS z WHERE NOT EXISTS (SELECT 1 FROM public.e)), d AS (DELETE FROM public.users WHERE created_at::text NOT LIKE '20%' RETURNING 1) SELECT s.z, (SELECT count(*) FROM d WHERE s.z IS NOT NULL) FROM s;",
+  "SELECT set_config('DateStyle', 'SQL, DMY', false) WHERE NOT EXISTS (SELECT 1 FROM public.e);\nDELETE FROM public.users WHERE created_at::text NOT LIKE '20%';",
+]) {
+  test(`a plain DELETE after its own file reshapes beside another pending file refuses: ${sql}`, () => {
+    refuses(sql, RESHAPED);
+  });
+}
+
+test('a plain DELETE before its own file reshapes beside another pending file admits', () => {
+  assert.deepEqual(
+    pendingRefusals(
+      "DELETE FROM public.users WHERE id = 1;\nSELECT set_config('DateStyle', 'SQL, DMY', false);"
+    ),
+    []
+  );
+});
 
 // Statements stored to run later run after every pending file.
 for (const first of [

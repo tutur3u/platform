@@ -91,16 +91,22 @@ const systemName = (names) =>
 const firstBranch = (select) =>
   select.larg ? firstBranch(select.larg) : select;
 
-// The name list of a type that statement `body` of kind `type` makes: CREATE
-// TYPE and DOMAIN, and the relations, each with a row type, that CREATE
-// TABLE, VIEW, SEQUENCE and TABLE AS and SELECT INTO make.
-function madeType(type, body) {
+// Options that name a type or relation a statement makes besides its own: a
+// range type's multirange type, and an identity or serial column's sequence.
+const MADE_OPTIONS = new Set(['multirange_type_name', 'sequence_name']);
+
+// The name lists of the types that statement `body` of kind `type` makes:
+// CREATE TYPE and DOMAIN, the relations, each with a row type, that CREATE
+// TABLE, VIEW, SEQUENCE and TABLE AS and SELECT INTO make, and the types and
+// sequences MADE_OPTIONS name.
+function madeTypes(type, body) {
+  const made = [];
   const list = {
     CreateDomainStmt: body.domainname,
     CreateEnumStmt: body.typeName,
     CreateRangeStmt: body.typeName,
   }[type];
-  if (list) return exact(list);
+  if (list) made.push(exact(list));
   const range = {
     CompositeTypeStmt: body.typevar,
     CreateSeqStmt: body.sequence,
@@ -109,7 +115,13 @@ function madeType(type, body) {
     SelectStmt: firstBranch(body).intoClause?.rel,
     ViewStmt: body.view,
   }[type];
-  return range && [range.schemaname, range.relname].filter(Boolean);
+  if (range) made.push([range.schemaname, range.relname].filter(Boolean));
+  JSON.stringify(body, (key, value) => {
+    if (key === 'DefElem' && MADE_OPTIONS.has(value.defname))
+      made.push(objectName(value.arg));
+    return value;
+  });
+  return made;
 }
 
 // Routine kinds, whose unqualified names may name built-in routines.
@@ -119,7 +131,8 @@ const ROUTINE_KINDS = ['OBJECT_FUNCTION', 'OBJECT_PROCEDURE', 'OBJECT_ROUTINE'];
 // condition reads its table without naming it. Only the kinds in
 // REGULAR_STATEMENTS cannot: extensions, operators, casts, collations, text
 // search objects (which decide `@@`), rules and event triggers can. Of
-// those kinds, a renamed enum label changes what stored values equal; a
+// those kinds, an enum label added or renamed changes what stored values
+// equal and how they order against a label a condition names; a
 // changed composite type, or a column added to a table or view (whose row
 // type a column may hold), changes stored values and typed columns; a schema
 // renamed or dropped can leave a search_path whose first schema is pg_temp;
@@ -129,8 +142,9 @@ const ROUTINE_KINDS = ['OBJECT_FUNCTION', 'OBJECT_PROCEDURE', 'OBJECT_ROUTINE'];
 // built-in routine an unqualified name moves or renames can then be
 // replaced in place. An unqualified CREATE lands in pg_temp when the current
 // role cannot use the schemas a search_path lists before it, so a type made
-// under a built-in type's name counts; in a routine body (`deferred`), whose
-// SET clause may list pg_catalog first, any unqualified routine, type or
+// under a built-in type's name counts, as does a multirange type or
+// sequence an option names; in a routine body (`deferred`), whose SET
+// clause may list pg_catalog first, any unqualified routine, type or
 // relation made counts.
 export function reshapingStatement(type, body, deferred = false) {
   if (!REGULAR_STATEMENTS.has(type)) return true;
@@ -143,9 +157,12 @@ export function reshapingStatement(type, body, deferred = false) {
     return schema === undefined || schema === 'pg_catalog';
   }
   if (type === 'ViewStmt' && body.replace === true) return true;
-  const made = madeType(type, body);
-  if (made)
-    return made.length === 1 ? deferred || systemName(made) : systemName(made);
+  if (
+    madeTypes(type, body).some((made) =>
+      made.length === 1 ? deferred || systemName(made) : systemName(made)
+    )
+  )
+    return true;
   if (['AlterObjectSchemaStmt', 'DropStmt', 'RenameStmt'].includes(type)) {
     const kind = body.renameType ?? body.removeType ?? body.objectType;
     const named = [body.object, ...(body.objects ?? [])].map(objectName);
@@ -163,7 +180,7 @@ export function reshapingStatement(type, body, deferred = false) {
       (body.cmds ?? []).some(
         (cmd) => cmd.AlterTableCmd?.subtype === 'AT_AddColumn'
       )) ||
-    (type === 'AlterEnumStmt' && body.oldVal !== undefined)
+    type === 'AlterEnumStmt'
   );
 }
 
@@ -218,7 +235,9 @@ const CASCADING_DELETE =
 // after another pending file must be plain (see plainDelete), from a table
 // no other such file names, read no column or field named like a routine
 // or column one makes or renames, and run after no file that changes how
-// its constants and operators read (see reshapes in the classifier).
+// its constants and operators read (see reshapes in the classifier), nor
+// after or within a statement of its own file that does, which may read
+// what the other files write.
 export function jointFindings(inspections) {
   const all = (field) => new Set(inspections.flatMap((item) => item[field]));
   const cascades = inspections.some(({ cascades }) => cascades.length > 0);
@@ -227,7 +246,7 @@ export function jointFindings(inspections) {
   const created = all('relations');
   const routines = new Set([...renamed, ...all('routines')]);
   const lower = (list) => list.map((name) => name?.toLowerCase());
-  return inspections.map(({ deletes }, i) => {
+  return inspections.map(({ deletes, reshapes }, i) => {
     const found = [];
     const add = (kind, line) => found.push({ kind, line });
     for (const item of deletes) {
@@ -283,6 +302,7 @@ export function jointFindings(inspections) {
           line
         );
       else if (
+        reshapes.some((at) => at <= line) ||
         others.some(
           (other) =>
             other.reshapes.length > 0 ||

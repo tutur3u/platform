@@ -404,7 +404,9 @@ function reads(node, scope, outer = true, polarity = SAME) {
   // ALL. Every row satisfies ALL over an empty array, so under ALL, or ANY
   // where the condition holds when it is false, an array a query computes, or
   // EXECUTE ... USING, a routine's caller or a variable's initializer binds
-  // to a parameter or variable, decides whatever the tested value reads.
+  // to a parameter or variable, decides whatever the tested value reads. A
+  // qualified name other than the table's may name a routine's parameter or
+  // variable under a name the routine takes later.
   const quantified = node.A_Expr?.kind;
   if (quantified === 'AEXPR_OP_ANY' || quantified === 'AEXPR_OP_ALL') {
     const { lexpr, rexpr } = node.A_Expr;
@@ -420,7 +422,8 @@ function reads(node, scope, outer = true, polarity = SAME) {
     if (
       next !== SAME &&
       (/"(?:SubLink|SelectStmt|ParamRef)"/u.test(JSON.stringify(rexpr)) ||
-        variableRefs(rexpr, scope.variables).length > 0)
+        variableRefs(rexpr, scope.variables).length > 0 ||
+        qualifiedRefs(rexpr).some((fields) => !scope.own({ fields, outer })))
     )
       return false;
   }
@@ -474,7 +477,8 @@ function rangeNames(node, found = new Set()) {
 // from (see reads), or the condition is the literal false. A branch that reads none keeps every row or none,
 // and DELETE then empties the table as TRUNCATE does. Outside subqueries a
 // column counts when qualified by the table's name, or unqualified when no
-// USING list brings other columns into scope. Inside one it counts when
+// USING list brings other columns into scope and no parameter or variable
+// (FOUND and the trigger variables among them) has its name. Inside one it counts when
 // qualified by the table's name and no range in the condition reuses that
 // name. Names compare as PostgreSQL folded them. In a routine, `variables`
 // holds the routine, parameter, variable, alias and block names that can
@@ -507,7 +511,7 @@ export function deleteFilter(body, variables = new Set()) {
   const using = (body.usingClause ?? []).length > 0;
   const own = ({ fields, outer }) =>
     (fields.length === 2 && fields[0] === table && (outer || !shadowed)) ||
-    (fields.length === 1 && outer && !using);
+    (fields.length === 1 && outer && !using && !variables.has(fields[0]));
   const filters = reads(where, { own, unseen, calls, variables });
   return { filters, unseen, calls, ...across };
 }
@@ -519,6 +523,17 @@ function variableRefs(node, variables = new Set()) {
   JSON.stringify(node ?? null, (key, value) => {
     const first = value?.fields?.[0]?.String?.sval;
     if (key === 'ColumnRef' && variables.has(first)) found.push(value);
+    return value;
+  });
+  return found;
+}
+
+// The field lists of the column references in `node` with a qualifier.
+function qualifiedRefs(node) {
+  const found = [];
+  JSON.stringify(node ?? null, (key, value) => {
+    if (key === 'ColumnRef' && (value.fields ?? []).length > 1)
+      found.push(exact(value.fields));
     return value;
   });
   return found;

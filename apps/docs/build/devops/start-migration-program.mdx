@@ -110,9 +110,11 @@ Record both results in the cutover report after promotion.
   additive, including routine bodies, `DO` blocks and constant dynamic SQL
   ([pending SQL guard](https://github.com/tutur3u/platform/blob/main/scripts/ci/production-migration-sql-guard.mjs)).
   It refuses dropped tables, schemas, columns and extensions, `TRUNCATE`,
-  `DELETE` without a filter on the table's own columns (an `ALL` or negated
-  `ANY` over an array a query, parameter or variable supplies does not
-  filter), `DELETE` while any
+  `DELETE` without a filter on the table's own columns (a parameter or
+  variable, `FOUND` and the trigger variables included, is no column, and an
+  `ALL` or negated `ANY` over an array a query, parameter, variable or
+  qualified name other than the table's supplies does not filter), `DELETE`
+  while any
   pending migration adds a cascading foreign key or attaches a partition,
   `DELETE` from a table whose name a pending migration gives a routine,
   `DELETE` through a view a pending migration makes or renames, or decided by
@@ -122,7 +124,8 @@ Record both results in the cutover report after promotion.
   migration file unless it names its table with the schema, sits in no
   PL/pgSQL `DO` block, its condition compares only its own columns with
   constants (no parameters or variables), its table is not named in that
-  file, no column or field it reads is one that file renames, and that file
+  file, no column or field it reads is one that file renames, no statement of
+  its own file at or before it reshapes as below, and that file
   runs only statement kinds on an allowlist (no extensions, operators, casts, rules or text
   search objects), changes no setting outside a short allowlist (a
   `search_path` counts when it lists `pg_temp` outside a routine's own `SET`
@@ -130,9 +133,10 @@ Record both results in the cutover report after promotion.
   unqualified `CREATE` into it, and `SET ROLE` counts), makes no temporary object, writes no system catalog (also
   through a view or an unqualified `pg_` name), renames or drops no schema,
   makes, renames, drops or moves nothing in `pg_catalog` or `pg_temp`, makes
-  or renames no type under a built-in type's name, makes no unqualified
-  routine, type or relation inside a routine body, changes no composite
-  type or enum label, adds no column and replaces no view (a column may hold
+  or renames no type under a built-in type's name (also a multirange type or
+  identity sequence an option names), makes no unqualified routine, type or
+  relation inside a routine body, changes no composite type, adds or renames
+  no enum label, adds no column and replaces no view (a column may hold
   a table's or view's row type), and alters, renames, drops or moves no routine by an
   unqualified name,
   column type changes, `CASCADE` drops of any kind,
