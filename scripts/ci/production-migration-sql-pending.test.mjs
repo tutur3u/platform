@@ -8,6 +8,7 @@ import { classifyPending } from './production-migration-sql-guard.mjs';
 const MADE = `CREATE TABLE public.e (u int PRIMARY KEY);
 CREATE TABLE private.accounts (u int);
 CREATE TABLE public.n (k int);
+CREATE FUNCTION public.is_e_empty() RETURNS boolean LANGUAGE sql AS $$ SELECT NOT EXISTS (SELECT FROM public.e) $$;
 CREATE FUNCTION public.from_e() RETURNS int[] LANGUAGE sql AS $$ SELECT ARRAY(SELECT u FROM public.e) $$;
 CREATE FUNCTION public.empty_srf(pg_catalog.pg_class) RETURNS SETOF int LANGUAGE sql AS $$ SELECT 1 WHERE false $$;
 ALTER FUNCTION public.old_f() RENAME TO renamed_f;

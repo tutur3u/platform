@@ -112,11 +112,8 @@ Record both results in the cutover report after promotion.
   It refuses dropped tables, schemas, columns and extensions, `TRUNCATE`,
   `DELETE` or `UPDATE` that reads the variable of a PL/pgSQL loop over a query
   (also its alias or cursor, or as an `EXECUTE ... USING` value) and runs as
-  the pending migrations apply: at once, or in a routine they call, whose body
-  it takes from the latest earlier migration that defines it unless a pending
-  one has replaced that signature before the call, or in a trigger routine when
-  they make the trigger and write its table,
-  `DELETE` without a filter on the table's own columns (a parameter or
+  the pending migrations apply, a run of any routine it cannot prove safe (see
+  below), `DELETE` without a filter on the table's own columns (a parameter or
   variable, `FOUND` and the trigger variables included, is no column; an
   `ALL` or negated `ANY` filters only over an array of constants and the
   table's own columns; `IS [NOT] TRUE` and `IS [NOT] FALSE`, which turn a
@@ -202,23 +199,50 @@ Record both results in the cutover report after promotion.
     END LOOP; END $$;
   ```
 
-  A routine that deletes by a parameter, called once for each such row, and a
-  trigger that deletes by `NEW` or `OLD` pass for the same reason. A routine
-  with such a loop that is only stored also passes, until a later migration
-  calls it. A pg_cron command that runs one, which `pg_cron` later does on its
-  schedule, passes with a notice. The guard also prints a notice for a routine
-  named with its schema whose body it finds in no migration, for one that a
-  migration renames, moves to another schema or makes in a `DO` block, where it
-  cannot tell which body runs, and for a called routine of an earlier migration
-  that holds SQL the guard refuses in a pending one, such as `TRUNCATE`, a
-  `DELETE` without a filter or a computed `EXECUTE`, or a `DELETE` that reads
-  what a pending migration makes. It refuses a `ROLLBACK`, which undoes what it
-  reads as done. It prints none for a
-  routine named without a schema that it does not find, or in a schema
-  PostgreSQL or Supabase provides (such as `pg_catalog`, `auth` or `storage`),
-  and does not read what triggers already in place run. The guard
-  also does not detect a condition that names a column but matches every row, a
-  `DELETE` that depends on values the same file wrote to an existing table,
+  A routine runs as the migrations apply when one calls it (also in a `DO`
+  block, a prepared statement it executes, a default or a policy), when one
+  makes a trigger and writes its table, or when another routine that runs does
+  either. Which definition runs depends on the order of the files, argument
+  types, the `search_path` and renames, so the guard reads every definition of
+  that name in all migrations, pending or applied, for any types and in any
+  schema. It refuses when one of them holds a `DELETE`, a change of the rows a
+  loop query returns or anything else it refuses in a pending migration, such
+  as `TRUNCATE` or an `EXECUTE` of a computed string; when one is made in a
+  `DO` block or by a rename, or cannot be read; when an applied file rebuilds
+  routines from their stored text (`pg_get_functiondef` or `prosrc`) or fills
+  their names in, and a string in it names this one; and when no migration
+  defines a routine named with a schema, other than one PostgreSQL or Supabase
+  provides (such as `pg_catalog`, `auth` or `storage`). Only pending
+  migrations can refuse. It prints a notice, and does not refuse, for a name
+  without a schema that no migration defines and that is not on its list of
+  built-in routines, for a routine that a `pg_cron` command runs, which
+  happens later on its schedule, and for one that runs by a trigger a pending
+  migration makes on a table they do not write by name while they write
+  another (a write of a view, a partition or a referenced table may fire it).
+  A routine that is only stored passes, until a later migration runs it. The
+  guard refuses a `ROLLBACK`, which undoes what it reads as done.
+
+  Each refusal names the file and line, the routine, the migration that
+  defines it and the reason, and the log gives the sha256 of each refused
+  file. Rewrite the migration when you can, such as by running the statement
+  itself instead of a routine. When the statement is right as it is, a
+  reviewer who did not write the migration reads it, and the pull request that
+  adds the migration also adds `{ path, sha256, reason }` to
+  `REVIEWED_EXCEPTIONS` in
+  [`production-migration-sql-exceptions.mjs`](https://github.com/tutur3u/platform/blob/main/scripts/ci/production-migration-sql-exceptions.mjs).
+  The guard then prints what it refuses in that exact file, read alone, as
+  notices. What another pending file adds still refuses, so release that one
+  first. Any edit to the file voids the entry. `TRUSTED_ROUTINES` in the same
+  file admits runs of `audit.enable_tracking` and `audit.disable_tracking` by
+  the sha256 of each definition, so a new definition needs a review and an
+  entry.
+
+  The guard does not read what triggers, defaults, policies and views already
+  in place run when a migration writes or reads a table. Nor does it know a
+  routine that was altered outside the migrations, or that an applied one
+  rewrote without naming it, such as every routine that mentions a table. It
+  also does not detect a condition that names a column but matches every row,
+  a `DELETE` that depends on values the same file wrote to an existing table,
   the effect of triggers, policies, views, operators and routines that already
   exist, an `UPDATE` outside such a loop that overwrites every row, or an
   `INSERT ... ON CONFLICT DO UPDATE` that does, in a loop or not.

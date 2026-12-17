@@ -21,6 +21,7 @@ import {
   INERT_ALTER_TABLE,
   LEXER_SETTINGS,
   POLICY_ALTER_TABLE,
+  ROUTINE_STATEMENTS,
   ROW_ALTER_TABLE,
 } from './production-migration-sql-policy.mjs';
 import {
@@ -42,7 +43,6 @@ import {
   madeSequences,
   deleteName,
   isSqlRunner,
-  madeRoutine,
   movesRunner,
   names,
   optionReader,
@@ -53,6 +53,7 @@ import {
   tableOf,
 } from './production-migration-sql-rules.mjs';
 import {
+  firstBranch,
   identifiers,
   INSPECTION,
   jointFindings,
@@ -70,8 +71,6 @@ import { splitLikeSupabase } from './supabase-sql-split.mjs';
 export { SqlScanError };
 
 const MAX_DEPTH = 8;
-// Statements whose SET clause is a routine's own.
-const ROUTINE_STATEMENTS = new Set(['AlterFunctionStmt', 'CreateFunctionStmt']);
 
 class Classifier {
   findings = [];
@@ -115,17 +114,15 @@ class Classifier {
   added = [];
   roles = [];
   // Changes of the rows a loop query returns ({ kind, line, deferred,
-  // routine }; see loopChanges), routines called by name ({ name, schema,
-  // line, at, deferred, routine }), routines made ({ name, schema, key, at }),
-  // tables written ({ table, line, at, deferred, routine }), the routines
-  // triggers made on a table run ({ table, routine, schema, at }). `at`
-  // counts the statements of the file.
+  // routine }; see loopChanges), routines called ({ name, schema, line,
+  // deferred, routine }, with `field` set for a field selection), names of
+  // routines made, tables written ({ table, line, deferred, routine }), and
+  // triggers made ({ table, routine, schema, line }).
   loops = [];
   callees = [];
   defined = [];
   writes = [];
   fires = [];
-  at = 0;
   // Set while reading a routine body, which runs when called. `top` is the file
   // statement read, `follows` is set after one but a DELETE, `block` collects
   // what the statement parsed reads (see readsInto), and `reshaped` is set
@@ -157,8 +154,8 @@ class Classifier {
 
   // A statement on `line` that writes rows of RangeVar `range` (see `runs`).
   write(range, line) {
-    const { at, deferred, routine } = this;
-    this.writes.push({ table: tableOf(range), line, at, deferred, routine });
+    const { deferred, routine } = this;
+    this.writes.push({ table: tableOf(range), line, deferred, routine });
     if (!deferred) this.runs.push('');
     else if (this.routine) this.runs.push(this.routine);
   }
@@ -171,11 +168,11 @@ class Classifier {
   }
 
   add(kind, line) {
-    this.findings.push({ kind, line });
+    this.findings.push({ kind, line, routine: this.routine });
   }
 
-  // A statement on `line` that changes how constants and operators read in
-  // later files, and in its own file when `local` (see reshapingStatement).
+  // A statement on `line` that changes how later files read constants, and
+  // its own file when `local` (see reshapingStatement).
   reshape(line, local = true) {
     this.reshapes.push(line);
     if (local) this.block.reshaped = this.reshaped = true;
@@ -199,10 +196,18 @@ class Classifier {
   // What parsed statement `stmt` reads (see readsInto). The fields it
   // selects call routines of a row (see call); a BEGIN ATOMIC routine body
   // is read as the body of its routine (see routineBody).
-  read(stmt) {
+  read(stmt, line) {
     readsInto(stmt, this.block);
     if (!stmt.CreateFunctionStmt)
-      for (const name of attributes(stmt)) this.call(name);
+      for (const name of attributes(stmt)) this.field(name, line);
+  }
+
+  // A field selection, which may call routine `field` on a row (see read).
+  field(field, line) {
+    this.call(field);
+    const { deferred, routine } = this;
+    const name = field.toLowerCase();
+    this.callees.push({ name, field: true, line, deferred, routine });
   }
 
   // Setting `name` to `value` (see settingFinding).
@@ -212,7 +217,7 @@ class Classifier {
     if (kind) this.add(kind, line);
   }
 
-  // Classifies the statements of `text`, whose first line is `line`.
+  // Classifies the statements of `text`, which starts on `line`.
   sqlText(text, line, depth) {
     if (depth > MAX_DEPTH) return this.add('unknown (nesting)', line);
     let tree;
@@ -226,15 +231,16 @@ class Classifier {
     const saved = this.block;
     for (const raw of tree.stmts ?? []) {
       this.block = newBlock();
-      this.read(raw.stmt);
       const start = charOffset(text, raw.stmt_location ?? 0);
       const first = start + leadingTrivia(text.slice(start));
+      const at = line + lineOf(text, first) - 1;
+      this.read(raw.stmt, at);
       const end = raw.stmt_len
         ? charOffset(text, (raw.stmt_location ?? 0) + raw.stmt_len)
         : text.length;
       this.walk(raw.stmt, {
         text: text.slice(start, end),
-        line: line + lineOf(text, first) - 1,
+        line: at,
         depth,
         base: raw.stmt_location ?? 0,
       });
@@ -387,11 +393,9 @@ class Classifier {
         this.make(body.into?.rel);
         return;
       case 'SelectStmt': {
-        // SELECT ... INTO makes a table, also from the first branch of a set
-        // operation.
-        let first = body;
-        while (first.larg) first = first.larg;
-        if (first.intoClause) this.make(first.intoClause.rel);
+        // SELECT ... INTO makes a table.
+        const { intoClause } = firstBranch(body);
+        if (intoClause) this.make(intoClause.rel);
         return;
       }
       case 'CreateTrigStmt':
@@ -400,7 +404,7 @@ class Classifier {
           table: tableOf(body.relation),
           routine: names(body.funcname).at(-1),
           schema: names(body.funcname).at(-2),
-          at: this.at,
+          line: ctx.line,
         });
         // A transition table holds the rows the triggering statement changed.
         for (const { TriggerTransition: item } of body.transitionRels ?? [])
@@ -493,7 +497,7 @@ class Classifier {
         return false;
       case 'CreateFunctionStmt':
         this.routines.push(body.funcname?.at(-1)?.String?.sval);
-        this.defined.push(madeRoutine(body, this.top, this.at));
+        this.defined.push(names(body.funcname).at(-1));
         // A trigger, made or not, may run a trigger routine.
         if (/^(?:event_)?trigger$/u.test(names(body.returnType?.names).at(-1)))
           this.triggers.push(body.funcname?.at(-1)?.String?.sval);
@@ -521,9 +525,9 @@ class Classifier {
   funcCall(call, ctx) {
     const [name, schema] = names(call.funcname).reverse();
     this.call(name);
-    const { at, deferred, routine } = this;
+    const { deferred, routine } = this;
     const { line } = ctx;
-    this.callees.push({ name, schema, line, at, deferred, routine });
+    this.callees.push({ name, schema, line, deferred, routine });
     const args = (call.args ?? []).map((arg) => arg.NamedArgExpr ?? { arg });
     if (name === 'set_config') {
       const setting = stringConst(args[0]?.arg)?.toLowerCase();
@@ -601,7 +605,7 @@ class Classifier {
 
   routineBody(body, ctx, option) {
     if (body.sql_body) {
-      for (const name of attributes(body.sql_body)) this.call(name);
+      for (const name of attributes(body.sql_body)) this.field(name, ctx.line);
       for (const [key, value] of Object.entries(body))
         this.walk(value, key === 'sql_body' ? { ...ctx, atomic: true } : ctx);
       return false;
@@ -634,20 +638,17 @@ class Classifier {
 }
 
 /**
- * Reads one migration file: { findings, deletes, cascades, renames, views,
- * relations, routines }, where
- * findings are [{ kind, line }] for each statement in `source` that is
- * destructive or of a kind the guard does not admit, and the rest feed
- * jointFindings. Throws SqlScanError when the SQL cannot be read as
- * PostgreSQL and the Supabase CLI would read it.
+ * Reads one migration file: the lists INSPECTION names, where findings are
+ * [{ kind, line, routine }] for each statement in `source` that is
+ * destructive or of a kind the guard does not admit. Throws SqlScanError when
+ * the SQL cannot be read as PostgreSQL and the Supabase CLI would read it.
  */
 export function inspectMigrationSql(source) {
   if (!source.trim()) return new Classifier().inspection();
   const whole = readSql(source);
-  const pieces = splitLikeSupabase(source);
   const classifier = new Classifier();
   const sent = [];
-  for (const piece of pieces) {
+  for (const piece of splitLikeSupabase(source)) {
     const line = lineOf(source, piece.offset + leadingTrivia(piece.text));
     let tree;
     try {
@@ -665,16 +666,15 @@ export function inspectMigrationSql(source) {
       );
     identifiers(tree, classifier.names, classifier.fields);
     for (const raw of stmts) {
-      classifier.at = sent.push(raw.stmt);
+      sent.push(raw.stmt);
       classifier.top = raw.stmt;
       classifier.block = newBlock();
-      classifier.read(raw.stmt);
+      classifier.read(raw.stmt, line);
       classifier.walk(raw.stmt, { text: piece.text, line, depth: 0, base: 0 });
       classifier.follows ||= !raw.stmt.DeleteStmt;
     }
   }
-  const read = (whole.stmts ?? []).map((raw) => raw.stmt);
-  if (shape(sent) !== shape(read))
+  if (shape(sent) !== shape((whole.stmts ?? []).map((raw) => raw.stmt)))
     throw new SqlScanError(
       'the Supabase CLI splits this file into statements other than those PostgreSQL reads'
     );
@@ -682,12 +682,13 @@ export function inspectMigrationSql(source) {
 }
 
 /**
- * The findings of pending migrations read together: for each of
- * `inspections` (see inspectMigrationSql), its own and joint findings.
+ * For each of `inspections`, read together: its own and joint findings.
  */
 export const pendingFindings = (inspections, earlier = () => []) =>
   jointFindings(inspections, earlier).map((joint, i) =>
-    [...inspections[i].findings, ...joint].sort((a, b) => a.line - b.line)
+    [...inspections[i].findings, ...joint]
+      .map(({ kind, line }) => ({ kind, line }))
+      .sort((a, b) => a.line - b.line)
   );
 
 /**

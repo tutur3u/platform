@@ -1,7 +1,7 @@
-// Which definition of a routine runs: every way a pending migration reaches
-// one, against every order in which the files define it. PostgreSQL runs the
-// definition that exists at the time of the call, so the production migration
-// guard must refuse or print a notice when a definition with a loop may run.
+// Which definition of a routine runs depends on the order files apply in, its
+// types, its schema and renames. The production migration guard reads every
+// definition of the name instead, so each way a pending migration reaches a
+// routine must refuse under each order in which the files define it.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { earlierRoutines } from './production-migration-sql-callees.mjs';
@@ -14,6 +14,7 @@ const define = (name, body, args = '') =>
   `CREATE OR REPLACE FUNCTION ${name}(${args}) RETURNS void ${body}`;
 const LOOP =
   'LANGUAGE plpgsql AS $$ DECLARE r record; BEGIN FOR r IN SELECT id FROM public.users LOOP DELETE FROM public.users WHERE id = r.id; END LOOP; END $$;';
+const WIPE = 'LANGUAGE sql AS $$ DELETE FROM public.users WHERE id = 5 $$;';
 const SAFE = 'LANGUAGE sql AS $$ SELECT 1 $$;';
 const calls = (name) => `LANGUAGE sql AS $$ SELECT ${name}() $$;`;
 const trigger = (name) =>
@@ -21,7 +22,6 @@ const trigger = (name) =>
 const INSERT = 'INSERT INTO public.log VALUES (1);';
 const cron = (command) =>
   `SELECT cron.schedule('j', '* * * * *', '${command}');`;
-const OLD = define('public.f', LOOP);
 const NEW = define('public.f', SAFE);
 const PERFORM = 'DO $o$ BEGIN PERFORM public.f(); END $o$;';
 
@@ -74,138 +74,173 @@ const ROUTES = [
     cron('DO $o$ BEGIN PERFORM public.f(); END $o$'),
   ],
 ];
-const inCron = (route) => route.includes('pg_cron');
 const RENAMES =
   'ALTER FUNCTION public.f() RENAME TO z; ALTER FUNCTION public.k() RENAME TO f;';
+const EARLIER = 'in an earlier pending file';
+const OTHER_TYPES = define('public.f', SAFE, 'n int');
 
-// [order, verdict, (make, run) => [applied files, pending files]]. A pg_cron
-// command is a notice wherever a call refuses.
+// [order, (body, make, run) => [applied files, pending files], unread]: one
+// definition has `body`, and the others are safe. The guard cannot read an
+// `unread` one, so it refuses whatever the body holds.
 const ORDERS = [
-  ['only applied', 'refused', (make, run) => [[OLD], [make + run]]],
+  [
+    'only applied',
+    (body, make, run) => [[define('public.f', body)], [make + run]],
+  ],
+  [
+    'only pending',
+    (body, make, run) => [[], [define('public.f', body) + make + run]],
+  ],
+  [EARLIER, (body, make, run) => [[], [define('public.f', body), make + run]]],
+  [
+    'replaced by an earlier pending file',
+    (body, make, run) => [[define('public.f', body)], [NEW, make + run]],
+  ],
+  [
+    'replaced first',
+    (body, make, run) => [[define('public.f', body)], [NEW + make + run]],
+  ],
+  [
+    'replaced later in the file',
+    (body, make, run) => [[define('public.f', body)], [make + run + NEW]],
+  ],
   [
     'replaced by the next file',
-    'refused',
-    (make, run) => [[OLD], [make || 'SELECT 1;', run, NEW]],
+    (body, make, run) => [[define('public.f', body)], [make + run, NEW]],
+  ],
+  [
+    'replaced in an applied file',
+    (body, make, run) => [[define('public.f', body), NEW], [make + run]],
+  ],
+  [
+    'that replaced a safe one',
+    (body, make, run) => [[NEW, define('public.f', body)], [make + run]],
   ],
   [
     'beside a pending one for other types',
-    'refused',
-    (make, run) => [[OLD], [define('public.f', SAFE, 'n int') + make + run]],
+    (body, make, run) => [
+      [define('public.f', body)],
+      [OTHER_TYPES + make + run],
+    ],
   ],
   [
     'beside a pending one in another schema',
-    'refused',
-    (make, run) => [[OLD], [define('private.f', SAFE) + make + run]],
+    (body, make, run) => [
+      [define('public.f', body)],
+      [define('private.f', SAFE) + make + run],
+    ],
+  ],
+  [
+    'beside a pending one whose schema the search_path decides',
+    (body, make, run) => [
+      [define('public.f', body)],
+      [`SET search_path = private, public; ${define('f', SAFE)} ${make}${run}`],
+    ],
   ],
   [
     'beside a newer applied one for other types',
-    'refused',
-    (make, run) => [[OLD, define('public.f', SAFE, 'n int')], [make + run]],
-  ],
-  [
-    'replaced in a DO block that may not do so',
-    'refused',
-    (make, run) => [
-      [OLD],
-      [`DO $q$ BEGIN IF false THEN ${NEW} END IF; END $q$; ${make}${run}`],
+    (body, make, run) => [
+      [define('public.f', body), OTHER_TYPES],
+      [make + run],
     ],
   ],
   [
-    'replaced in a DO block of an earlier pending file that may not do so',
-    'refused',
-    (make, run) => [
-      [OLD],
-      [`DO $q$ BEGIN IF false THEN ${NEW} END IF; END $q$;`, make + run],
+    'for other types than a newer applied one',
+    (body, make, run) => [
+      [define('public.f', body, 'n int'), NEW],
+      [make + run],
     ],
   ],
   [
-    'under a name a pending file gives it',
-    'notice',
-    (make, run) => [[NEW, define('public.k', LOOP)], [RENAMES + make + run]],
-  ],
-  [
-    'under a name an applied file gave it',
-    'notice',
-    (make, run) => [[NEW, define('public.k', LOOP), RENAMES], [make + run]],
-  ],
-  ...[
-    ['renamed', [define('public.k', LOOP), RENAMES.split('; ')[1]]],
-    ['made in a DO block', [`DO $q$ BEGIN EXECUTE '${OLD}'; END $q$;`]],
-    [
-      'moved',
+    'of a procedure told apart by an OUT parameter',
+    (body, make, run) => [
       [
-        define('private.f', LOOP),
+        `CREATE PROCEDURE public.f(OUT a int) ${body}`,
+        `CREATE PROCEDURE public.f() ${SAFE}`,
+      ],
+      [make + run],
+    ],
+  ],
+  [
+    'in another schema only',
+    (body, make, run) => [[define('private.f', body)], [NEW + make + run]],
+  ],
+  [
+    'in a schema an applied file renames',
+    (body, make, run) => [
+      [
+        define('old.f', body),
+        NEW,
+        'ALTER SCHEMA public RENAME TO z; ALTER SCHEMA old RENAME TO public;',
+      ],
+      [make + run],
+    ],
+  ],
+  [
+    'moved to the schema',
+    (body, make, run) => [
+      [
+        define('private.f', body),
         'ALTER FUNCTION private.f() SET SCHEMA public;',
       ],
+      [make + run],
     ],
-  ].flatMap(([how, applied]) => [
-    [
-      `${how} by an applied file, beside a newer one for other types`,
-      'notice',
-      (make, run) => [
-        [...applied, define('public.f', SAFE, 'n int')],
-        [make + run],
-      ],
-    ],
-    [
-      `${how} by an applied file, beside an older one for other types`,
-      'notice',
-      (make, run) => [
-        [define('public.f', SAFE, 'n int'), ...applied],
-        [make + run],
-      ],
-    ],
-    [
-      `${how} by an applied file, beside a pending one for other types`,
-      'notice',
-      (make, run) => [
-        applied,
-        [define('public.f', SAFE, 'n int') + make + run],
-      ],
-    ],
-    [
-      `${how} by an applied file, beside a pending one in another schema`,
-      'notice',
-      (make, run) => [applied, [define('private.f', SAFE) + make + run]],
-    ],
-  ]),
+  ],
   [
-    'moved by an applied file that wraps it',
-    'notice',
-    (make, run) => [
+    'moved and wrapped',
+    (body, make, run) => [
       [
-        OLD,
+        define('public.f', body),
         `ALTER FUNCTION public.f() SET SCHEMA private; ${define('public.f', calls('private.f'))}`,
       ],
       [make + run],
     ],
   ],
   [
-    'beside a pending one whose schema the search_path decides',
-    'refused',
-    (make, run) => [
-      [OLD],
-      [`SET search_path = private, public; ${define('f', SAFE)} ${make}${run}`],
+    'replaced in a pending DO block',
+    (body, make, run) => [
+      [define('public.f', body)],
+      [`DO $q$ BEGIN IF false THEN ${NEW} END IF; END $q$; ${make}${run}`],
     ],
+  ],
+  [
+    'made in a pending DO block',
+    (body, make, run) => [
+      [NEW],
+      [`DO $q$ BEGIN ${define('public.f', body)} END $q$; ${make}${run}`],
+    ],
+  ],
+  [
+    'under a name a pending file gives it',
+    (body, make, run) => [
+      [NEW, define('public.k', body)],
+      [RENAMES + make + run],
+    ],
+    true,
+  ],
+  [
+    'under a name an applied file gave it',
+    (body, make, run) => [
+      [NEW, define('public.k', body), RENAMES],
+      [make + run],
+    ],
+    true,
+  ],
+  [
+    'under a name an applied file gave it, then replaced for other types',
+    (body, make, run) => [
+      [define('public.k', body), RENAMES.split('; ')[1], OTHER_TYPES],
+      [make + run],
+    ],
+    true,
   ],
   [
     'made by an applied DO block',
-    'notice',
-    (make, run) => [
-      [NEW, `DO $q$ BEGIN EXECUTE '${OLD}'; END $q$;`],
+    (body, make, run) => [
+      [`DO $q$ BEGIN EXECUTE '${define('public.f', body)}'; END $q$;`, NEW],
       [make + run],
     ],
-  ],
-  [
-    'replaced by an earlier pending file',
-    'passed',
-    (make, run) => [[OLD], [NEW, make + run]],
-  ],
-  ['replaced first', 'passed', (make, run) => [[OLD], [NEW + make + run]]],
-  [
-    'replaced in an applied file',
-    'passed',
-    (make, run) => [[OLD, NEW], [make + run]],
+    true,
   ],
 ];
 
@@ -223,31 +258,27 @@ function verdict(applied, sql) {
     (path) => files.get(path),
     earlierRoutines(() => paths(2025, applied))
   );
-  if (refusals.some((text) => text.includes('loop-delete'))) return 'refused';
-  assert.deepEqual(refusals, []);
+  if (refusals.length > 0) return 'refused';
   return notices.length > 0 ? 'notice' : 'passed';
 }
 
-for (const [order, expected, files] of ORDERS)
-  for (const [route, before, make, run] of ROUTES)
-    test(`a looping routine ${order}, run by ${route}: ${expected}`, () => {
-      const [applied, pending] = files(make, run);
-      const found = verdict([...before, ...applied], pending);
-      // A moved routine may be found by its name, and then refuses.
-      if (order.startsWith('moved')) assert.notEqual(found, 'passed');
-      else if (inCron(route) && expected === 'refused')
-        assert.equal(found, 'notice');
-      else assert.equal(found, expected);
-    });
+// A pg_cron command is a notice wherever a call refuses.
+const stopped = (route) => (route.includes('pg_cron') ? 'notice' : 'refused');
 
-for (const [route, before, make, run] of ROUTES)
-  test(`a looping routine replaced later in its file, run by ${route}`, () => {
-    // pg_cron sees the file's last definition.
-    assert.equal(
-      verdict([...before, OLD], [make + run + NEW]),
-      inCron(route) ? 'passed' : 'refused'
-    );
-  });
+for (const [order, files, unread] of ORDERS)
+  for (const [route, before, make, run] of ROUTES) {
+    const check = (body) => {
+      const [applied, pending] = files(body, make, run);
+      return verdict([...before, ...applied], pending);
+    };
+    test(`a routine ${order}, run by ${route}`, () => {
+      // A DELETE stored beside another pending file refuses in any case.
+      const expected = order === EARLIER ? 'refused' : stopped(route);
+      assert.equal(check(LOOP), expected);
+      assert.equal(check(WIPE), expected);
+      assert.equal(check(SAFE), unread ? stopped(route) : 'passed');
+    });
+  }
 
 test('a loop in a pg_cron command is a notice', () => {
   const command = cron(

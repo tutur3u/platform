@@ -478,3 +478,70 @@ export const REGULAR_RELATIONS = new Set([
   'OBJECT_TABLE',
   'OBJECT_VIEW',
 ]);
+
+// Statements whose SET clause is a routine's own.
+export const ROUTINE_STATEMENTS = new Set([
+  'AlterFunctionStmt',
+  'CreateFunctionStmt',
+]);
+
+// Schemas whose routines PostgreSQL or Supabase installs, which no migration
+// need define.
+export const PROVIDED_SCHEMAS = new Set([
+  'pg_catalog',
+  'information_schema',
+  'audit',
+  'auth',
+  'cron',
+  'extensions',
+  'net',
+  'realtime',
+  'storage',
+  'vault',
+]);
+
+// Built-in and extension routines that migrations call without a schema. The
+// guard prints a notice for a call of any other name no migration defines.
+export const BUILT_IN_ROUTINES = new Set(
+  `
+  abs acldefault aclexplode age array_agg array_append array_cat
+  array_length array_lower array_ndims array_position array_remove
+  array_replace array_to_string array_upper ascii avg bit_and bit_or
+  bool_and bool_or btrim cardinality ceil char_length chr clock_timestamp
+  col_description concat_ws convert_to count crypt current_database
+  current_setting currval date date_part date_trunc decode dense_rank digest
+  encode enum_range family first_value floor format format_type
+  gen_random_bytes gen_random_uuid gen_salt generate_series
+  has_any_column_privilege has_column_privilege has_function_privilege
+  has_schema_privilege has_table_privilege hashtext hashtextextended hmac
+  inet_client_addr initcap isfinite json_agg json_build_array
+  json_build_object jsonb_agg jsonb_array_elements jsonb_array_elements_text
+  jsonb_array_length jsonb_build_array jsonb_build_object jsonb_each
+  jsonb_each_text jsonb_insert jsonb_object_agg jsonb_object_keys
+  jsonb_path_query_array jsonb_populate_record jsonb_pretty jsonb_set
+  jsonb_strip_nulls jsonb_to_recordset jsonb_typeof justify_interval lag
+  last_value lead left length lower lpad ltrim make_date make_interval
+  make_timestamptz masklen max md5 min mod mode nextval now ntile
+  num_nonnulls num_nulls obj_description octet_length percentile_cont
+  percentile_disc pg_advisory_lock pg_advisory_unlock pg_advisory_xact_lock
+  pg_advisory_xact_lock_shared pg_column_size pg_current_xact_id
+  pg_function_is_visible pg_get_constraintdef pg_get_expr
+  pg_get_function_identity_arguments pg_get_functiondef pg_get_indexdef
+  pg_get_triggerdef pg_get_userbyid pg_get_viewdef pg_has_role
+  pg_input_is_valid pg_notify pg_relation_size pg_sleep pg_table_is_visible
+  pg_table_size pg_total_relation_size pg_trigger_depth
+  pg_try_advisory_xact_lock pg_typeof phraseto_tsquery plainto_tsquery power
+  quote_ident quote_literal quote_nullable random rank regexp_matches
+  regexp_replace regexp_split_to_array regexp_split_to_table repeat replace
+  reverse right round row_number row_to_json rpad rtrim set_config setval
+  setweight sha256 sign similarity split_part sqrt starts_with
+  statement_timestamp stddev string_agg string_to_array strpos substr
+  substring sum timezone to_char to_date to_jsonb to_number to_regclass
+  to_regnamespace to_regprocedure to_regrole to_timestamp to_tsquery
+  to_tsvector trunc ts_rank tstzrange txid_current unaccent unnest upper
+  uuid_generate_v4 variance version websearch_to_tsquery width_bucket
+  word_similarity
+`
+    .trim()
+    .split(/\s+/u)
+);

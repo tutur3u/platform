@@ -111,7 +111,10 @@ function plWalk(c, node, line, routine, loop = new Set(), kind = '') {
     else if (key === DYNAMIC_SQL[kind] && value?.PLpgSQL_expr)
       read(value.PLpgSQL_expr, true, node.params);
     else {
-      const own = key === 'body' ? loopNames(kind, node, datums, targets) : [];
+      const own =
+        key === 'body'
+          ? loopNames(kind, node, datums, targets, loop, c.variables)
+          : [];
       const inner = own.length > 0 ? new Set([...loop, ...own]) : loop;
       plWalk(c, value, here, routine, inner, key);
     }

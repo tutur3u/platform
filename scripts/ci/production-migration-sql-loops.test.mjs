@@ -85,6 +85,22 @@ for (const [name, kind, sql] of [
     ),
   ],
   [
+    'an array in the row of a loop around it',
+    DeleteStmt,
+    block(
+      'r record; v int;',
+      `FOR r IN SELECT ids FROM public.g LOOP FOREACH v IN ARRAY r.ids LOOP ${DELETE} v; END LOOP; END LOOP;`
+    ),
+  ],
+  [
+    'a range in the row of a loop around it',
+    DeleteStmt,
+    block(
+      'r record;',
+      `FOR r IN SELECT lo, hi FROM public.g LOOP FOR i IN r.lo..r.hi LOOP ${DELETE} i; END LOOP; END LOOP;`
+    ),
+  ],
+  [
     'a constant EXECUTE query',
     DeleteStmt,
     block(

@@ -1,6 +1,7 @@
 // Applied migrations that hold a PL/pgSQL loop changing the rows its query
 // returns, for the production migration guard: those that ran one as they
-// applied, and those that only stored one in a routine.
+// applied, and those that only stored one in a routine. Also those that ran
+// a routine the guard cannot prove safe. Each is read as if it were pending.
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -37,7 +38,6 @@ const STORED = [
   '20260729012450_inventory_finance_reconciliation',
   '20260911100000_periodic_report_approval_delivery',
   '20260923100000_mail_received_push',
-  '20260923110000_mail_thread_snooze_mute',
   '20260930181900_inventory_priced_edit_transactions',
   '20261003101500_inventory_merge_historical_restore',
   '20261004171701_personal_banner_lifecycle',
@@ -67,6 +67,20 @@ const STORED = [
   '20261211000100_email_blacklist_appeals',
 ];
 
+// Role, membership and Office role cleanups through a routine each file makes,
+// a policy that calls a routine only a later file makes, and constraints that
+// call one earlier files make in a way the guard cannot read.
+const UNPROVEN = [
+  ['20250518033608_add_role_migration_cleanup', /: stored-delete \(/u],
+  ['20260923110000_mail_thread_snooze_mute', /, which no migration defines$/u],
+  [
+    '20261121134400_task_fleet_strict_field_constraints',
+    /: runs public\.strict_\w+_limit, which .* in a way the guard cannot read$/u,
+  ],
+  ['20261204020543_personal_workspace_access_boundary', /: stored-delete \(/u],
+  ['20261217030000_office_item_roles_follow_membership', /: stored-delete \(/u],
+];
+
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const paths = readdirSync(`${root}${MIGRATIONS_DIR}`)
   .filter((name) => name.endsWith('.sql'))
@@ -90,6 +104,13 @@ for (const name of RAN)
     const refusals = classify(name);
     assert.ok(refusals.length > 0);
     for (const refusal of refusals) assert.match(refusal, /: loop-update \(/u);
+  });
+
+for (const [name, expected] of UNPROVEN)
+  test(`a migration that ran a routine not proven safe refuses: ${name}`, () => {
+    const refusals = classify(name);
+    assert.ok(refusals.length > 0);
+    for (const refusal of refusals) assert.match(refusal, expected);
   });
 
 for (const name of STORED)

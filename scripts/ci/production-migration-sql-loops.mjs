@@ -25,7 +25,7 @@ export const LOOP_CHANGE = {
 };
 
 // Loops over a query's rows. The others loop over a query when the array or
-// a bound they compute holds one.
+// a bound they compute holds one, or reads the row of a loop around them.
 const QUERY_LOOPS = new Set([
   'PLpgSQL_stmt_dynfors',
   'PLpgSQL_stmt_forc',
@@ -61,13 +61,16 @@ const holdsQuery = (expr) =>
 // The names that hold a row of loop `node` of kind `kind` in its body: its
 // variable or list of variables (a field's by its record), their aliases
 // ([name, target] pairs) and its cursor, which WHERE CURRENT OF reads. Empty
-// when the loop is over no query. `datums` are the routine's.
-export function loopNames(kind, node, datums, aliases) {
+// when the loop is over no query. `datums` are the routine's; `outer` and
+// `qualifiers` are for readsLoop, of the loops around this one.
+export function loopNames(kind, node, datums, aliases, outer, qualifiers) {
   if (
     !QUERY_LOOPS.has(kind) &&
     !(
       VALUE_LOOPS.has(kind) &&
-      [node.expr, node.lower, node.upper, node.step].some(holdsQuery)
+      [node.expr, node.lower, node.upper, node.step].some(
+        (expr) => holdsQuery(expr) || readsRow(expr, outer, qualifiers)
+      )
     )
   )
     return [];
@@ -105,14 +108,16 @@ function readsLoop(tree, loop, qualifiers) {
   return found;
 }
 
+const readsRow = (expr, loop, qualifiers) =>
+  Boolean(expr) &&
+  readsLoop(treeOf(`SELECT ${expr.PLpgSQL_expr.query}`), loop, qualifiers);
+
 // The kinds of finding for SQL text `sql`, run in the body of loops whose
 // names are `loop`: for each DELETE or UPDATE in a statement that reads one,
 // or any when an expression in `params` (EXECUTE ... USING) does.
 export function loopChanges(sql, loop, qualifiers, params = []) {
   if (loop.size === 0) return [];
-  const bound = params.some(({ PLpgSQL_expr: expr }) =>
-    readsLoop(treeOf(`SELECT ${expr.query}`), loop, qualifiers)
-  );
+  const bound = params.some((expr) => readsRow(expr, loop, qualifiers));
   const kinds = new Set();
   for (const { stmt } of treeOf(sql)?.stmts ?? [])
     if (bound || readsLoop(stmt, loop, qualifiers))

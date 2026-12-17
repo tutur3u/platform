@@ -88,7 +88,7 @@ const systemName = (names) =>
   (names.length === 1 && PLAIN_TYPES.has(names[0]));
 
 // The first branch of set operation `select`, which holds its INTO.
-const firstBranch = (select) =>
+export const firstBranch = (select) =>
   select.larg ? firstBranch(select.larg) : select;
 
 // Options that name a type or relation a statement makes besides its own: a
