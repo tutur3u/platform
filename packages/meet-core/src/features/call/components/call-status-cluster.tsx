@@ -41,10 +41,10 @@ export function CallStatusCluster({
     <div
       aria-label={t('bar.status')}
       className={cn(
-        'flex min-w-0 flex-1 items-center gap-1.5 sm:gap-2',
-        // In the bar the cluster gives way before the controls: anything
-        // past its edge is clipped sideways, and recording comes first.
-        !phone && 'overflow-x-clip'
+        'flex min-w-0 items-center gap-1.5 sm:gap-2',
+        // In the bar the pinned statuses take their own width first, and
+        // only past the controls' room is anything clipped, recording last.
+        phone ? 'flex-1' : 'flex-auto overflow-x-clip'
       )}
       data-slot="call-status-cluster"
       role="group"
@@ -53,7 +53,7 @@ export function CallStatusCluster({
         className={
           // On phones the title takes the room the status leaves.
           phone
-            ? 'min-w-16 flex-1 basis-0 truncate font-medium text-sm'
+            ? 'min-w-0 flex-1 basis-0 truncate font-medium text-sm'
             : 'sr-only'
         }
       >

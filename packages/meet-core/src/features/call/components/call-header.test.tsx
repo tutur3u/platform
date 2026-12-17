@@ -67,7 +67,7 @@ it('keeps recording, the Mira badge and the transcript notice out of the group t
   }
   // Narrow bars show only the dot; its name stays for screen readers.
   expect(rec?.textContent).toBe(call.recording);
-  expect(rec?.querySelector('.max-lg\\:sr-only')?.textContent).toBe(
+  expect(rec?.querySelector('.max-xl\\:sr-only')?.textContent).toBe(
     call.recording
   );
 });

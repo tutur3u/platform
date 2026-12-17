@@ -167,7 +167,7 @@ export function MeetingStatus({ recording }: { recording: boolean }) {
             className="size-2 fill-current motion-safe:animate-pulse"
           />
           {/* Narrow bars show the dot alone; the word stays for screen readers. */}
-          <span className="max-lg:sr-only">{t('recording')}</span>
+          <span className="max-xl:sr-only">{t('recording')}</span>
         </output>
       )}
     </>

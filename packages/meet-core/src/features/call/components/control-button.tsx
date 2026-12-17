@@ -118,9 +118,9 @@ export function ControlButton({
 }: {
   active?: boolean;
   /**
-   * A device that is switched off, such as a muted microphone: the slashed
-   * icon on a filled destructive tint, so the state reads by shape and fill,
-   * not by colour alone. It also sets `aria-pressed`.
+   * A device that is switched off, such as a muted microphone: the filled
+   * "lit" control with its slashed icon in destructive, so the state reads by
+   * shape and fill, not by colour alone. It also sets `aria-pressed`.
    */
   off?: boolean;
   busy?: boolean;

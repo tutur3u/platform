@@ -6,7 +6,9 @@
 export function focusAfterClose(trigger: HTMLElement | null) {
   if (trigger?.getClientRects().length && !trigger.closest('[inert]'))
     return trigger;
-  return document.querySelector<HTMLElement>('[data-call-more-trigger]');
+  return (
+    document.querySelector<HTMLElement>('[data-call-more-trigger]') ?? trigger
+  );
 }
 
 /** A dialog's `onCloseAutoFocus` that falls back to More; see `focusAfterClose`. */

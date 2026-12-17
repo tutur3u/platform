@@ -387,7 +387,10 @@ export function ControlBar({
             </>
           }
         />
-        <div className="border-t bg-background/95 safe-x safe-bottom backdrop-blur">
+        <div
+          className="border-t bg-background/95 backdrop-blur"
+          data-slot="call-control-frame"
+        >
           <div
             role="group"
             aria-label={t('control_bar')}
@@ -425,7 +428,10 @@ export function ControlBar({
   return (
     <>
       {owners}
-      <div className="border-t bg-background/95 safe-x safe-bottom backdrop-blur">
+      <div
+        className="border-t bg-background/95 backdrop-blur"
+        data-slot="call-control-frame"
+      >
         <div
           role="group"
           aria-label={t('control_bar')}
