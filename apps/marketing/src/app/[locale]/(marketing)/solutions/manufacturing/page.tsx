@@ -102,7 +102,7 @@ export default function ManufacturingPage() {
     {
       question: 'What kind of support do you provide?',
       answer:
-        'We offer 24/7 technical support, on-site training, and dedicated implementation specialists.',
+        'We offer technical support, on-site training, and dedicated implementation specialists.',
     },
     {
       question: 'Can it scale with our business?',

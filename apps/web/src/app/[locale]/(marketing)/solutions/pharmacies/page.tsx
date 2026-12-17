@@ -94,7 +94,7 @@ export default function PharmaciesPage() {
     {
       question: 'What training and support do you provide?',
       answer:
-        'We provide comprehensive training for all staff members and 24/7 technical support.',
+        'We provide technical support and comprehensive training for all staff members.',
     },
     {
       question: 'How do you handle system updates?',

@@ -200,7 +200,7 @@
         "feature1": "Row-level security",
         "feature2": "RBAC",
         "feature3": "Audit trails",
-        "title": "Enterprise Security"
+        "title": "Security"
       },
       "subtitle": "A comprehensive suite of tools to manage every aspect of your work and life",
       "title": {
@@ -1980,7 +1980,7 @@
       "workforce": "Workforce administration",
       "workspace-domains_0": "Workspace custom domains edge",
       "workspaces": "Workspaces created per account",
-      "workspace-secrets_0": "Encrypted workspace secrets service",
+      "workspace-secrets_0": "Workspace secrets service",
       "worlds_0": "World editor and viewer"
     },
     "included": "Included",
@@ -3070,11 +3070,6 @@
         "value": "Within 24 Hours"
       },
       "subtitle": "Choose your preferred way to reach us",
-      "support": {
-        "description": "We're here to help, anytime",
-        "title": "Global Support",
-        "value": "24/7 Availability"
-      },
       "title": "Get in Touch"
     },
     "quickLinks": {
@@ -3627,7 +3622,6 @@
       "title": "Bring your team’s work together",
       "trust": {
         "openSource": "Open Source & Transparent",
-        "security": "Enterprise-Grade Security",
         "selfHost": "Self-Hostable"
       }
     },
@@ -5299,7 +5293,7 @@
           "title": "Send a link, not an attachment"
         },
         "storage": {
-          "description": "Everything is encrypted at rest and reachable only by the people you have given access to.",
+          "description": "Reachable only by the people you have given access to.",
           "title": "Files kept private by default"
         },
         "subtitle": "Upload, find, share and roll back, without a folder archaeology expedition.",

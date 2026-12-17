@@ -105,7 +105,7 @@ export default function RealEstatePage() {
     {
       question: 'What kind of support do you provide?',
       answer:
-        'We offer 24/7 customer support, regular training sessions, and a dedicated account manager for enterprise clients.',
+        'We offer customer support, regular training sessions, and a dedicated account manager for enterprise clients.',
     },
     {
       question: 'Is the system mobile-friendly?',

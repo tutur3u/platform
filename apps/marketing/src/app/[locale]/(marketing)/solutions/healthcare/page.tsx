@@ -8,7 +8,6 @@ import {
   Brain,
   Calendar,
   ClipboardList,
-  Clock,
   FileText,
   HeartPulse,
   MessageSquare,
@@ -98,7 +97,7 @@ export default function HealthcarePage() {
     {
       question: 'What support do you provide?',
       answer:
-        'We provide 24/7 technical support, comprehensive training, and dedicated account management.',
+        'We provide technical support, comprehensive training, and dedicated account management.',
     },
     {
       question: 'Can patients access their records?',
@@ -258,7 +257,7 @@ export default function HealthcarePage() {
       {/* Core Features */}
       <motion.section variants={itemVariants} className="mb-24">
         <h2 className="mb-12 text-center font-bold text-3xl">Core Features</h2>
-        <div className="grid gap-6 md:grid-cols-3">
+        <div className="grid gap-6 md:grid-cols-2">
           <SolutionCard className="p-6 text-center">
             <Activity className="mx-auto mb-4 h-8 w-8 text-primary" />
             <h3 className="mb-2 font-bold">Health Monitoring</h3>
@@ -271,13 +270,6 @@ export default function HealthcarePage() {
             <h3 className="mb-2 font-bold">AI Assistance</h3>
             <p className="text-muted-foreground text-sm">
               Smart diagnostic support
-            </p>
-          </SolutionCard>
-          <SolutionCard className="p-6 text-center">
-            <Clock className="mx-auto mb-4 h-8 w-8 text-primary" />
-            <h3 className="mb-2 font-bold">24/7 Access</h3>
-            <p className="text-muted-foreground text-sm">
-              Always available patient care
             </p>
           </SolutionCard>
         </div>

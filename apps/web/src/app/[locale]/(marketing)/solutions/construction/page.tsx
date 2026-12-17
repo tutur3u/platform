@@ -97,7 +97,7 @@ export default function ConstructionPage() {
     {
       question: 'What kind of support do you provide?',
       answer:
-        'We offer 24/7 technical support, on-site training, and dedicated project implementation specialists.',
+        'We offer technical support, on-site training, and dedicated project implementation specialists.',
     },
     {
       question: 'Is it suitable for different types of construction?',

@@ -103,7 +103,7 @@ export default function RetailPage() {
     {
       question: 'What kind of support do you provide?',
       answer:
-        'We offer 24/7 technical support, on-site training, and dedicated account managers for enterprise clients.',
+        'We offer technical support, on-site training, and dedicated account managers for enterprise clients.',
     },
     {
       question: 'Is it suitable for small businesses?',

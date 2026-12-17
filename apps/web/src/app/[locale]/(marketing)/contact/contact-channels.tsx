@@ -1,4 +1,4 @@
-import { Clock, Github, Globe, Mail } from '@tuturuuu/icons/lucide';
+import { Clock, Github, Mail } from '@tuturuuu/icons/lucide';
 import { useTranslations } from 'next-intl';
 import { RevealGroup, RevealItem } from '@/components/landing/shared/reveal';
 import { SectionShell } from '@/components/landing/shared/section-shell';
@@ -6,7 +6,7 @@ import { SurfaceCard } from '@/components/landing/shared/surface-card';
 import { GITHUB_OWNER } from '@/constants/common';
 
 /**
- * The four ways in.
+ * The ways in.
  *
  * Cards that have an `href` become the link themselves, so the whole surface is
  * the target rather than a small anchor buried inside it. Accents are written
@@ -36,15 +36,6 @@ export function ContactChannels() {
       external: true,
     },
     {
-      icon: Globe,
-      accent: 'green',
-      title: t('methods.support.title'),
-      value: t('methods.support.value'),
-      description: t('methods.support.description'),
-      href: undefined,
-      external: false,
-    },
-    {
       icon: Clock,
       accent: 'orange',
       title: t('methods.response.title'),
@@ -63,7 +54,7 @@ export function ContactChannels() {
       subtitle={t('methods.subtitle')}
       title={t('methods.title')}
     >
-      <RevealGroup className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <RevealGroup className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {channels.map((channel) => (
           <RevealItem key={channel.title}>
             <SurfaceCard

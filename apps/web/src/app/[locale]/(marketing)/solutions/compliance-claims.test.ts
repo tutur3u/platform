@@ -10,7 +10,7 @@ const sources = readdirSync(solutions, { withFileTypes: true })
   .map((entry) => join(solutions, entry.name, 'page.tsx'));
 
 const claims =
-  /\bHIPAA\b|\bPCI[ -]?DSS\b|\bFERPA\b|\bGDPR\b|\bSOC ?2\b|\bISO[ /]?(?:IEC )?27001\b|bank-grade|cấp ngân hàng|security audits|industry-leading security|privacy regulations|(?:regulatory|safety) compliance/iu;
+  /\bHIPAA\b|\bPCI[ -]?DSS\b|\bFERPA\b|\bGDPR\b|\bSOC ?2\b|\bISO[ /]?(?:IEC )?27001\b|bank-grade|cấp ngân hàng|security audits|industry-leading security|privacy regulations|(?:regulatory|safety) compliance|enterprise-grade|24\/7 (?:technical|customer) support/iu;
 
 describe('compliance claims', () => {
   it.each(sources)('%s makes no certification or compliance claim', (file) => {

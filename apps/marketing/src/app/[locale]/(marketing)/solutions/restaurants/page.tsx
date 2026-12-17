@@ -108,7 +108,7 @@ export default function RestaurantsPage() {
     {
       question: 'What kind of support do you provide?',
       answer:
-        '24/7 technical support, regular system updates, and dedicated account management for enterprise clients.',
+        'Technical support, regular system updates, and dedicated account management for enterprise clients.',
     },
     {
       question: 'Can I integrate with my existing systems?',

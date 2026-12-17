@@ -200,7 +200,7 @@
         "feature1": "Bảo mật cấp hàng",
         "feature2": "RBAC",
         "feature3": "Nhật ký kiểm toán",
-        "title": "Bảo Mật Doanh Nghiệp"
+        "title": "Bảo mật"
       },
       "subtitle": "Một bộ công cụ toàn diện để quản lý mọi khía cạnh công việc và cuộc sống của bạn",
       "title": {
@@ -6464,11 +6464,6 @@
         "value": "Trong Vòng 24 Giờ"
       },
       "subtitle": "Chọn cách thức liên hệ bạn ưa thích",
-      "support": {
-        "description": "Luôn sẵn sàng hỗ trợ bạn",
-        "title": "Hỗ Trợ Toàn Cầu",
-        "value": "Có Mặt 24/7"
-      },
       "title": "Liên Hệ"
     },
     "quickLinks": {
@@ -10654,7 +10649,6 @@
       "title": "Kết nối công việc của cả đội nhóm",
       "trust": {
         "openSource": "Mã nguồn mở & minh bạch",
-        "security": "Bảo mật cấp doanh nghiệp",
         "selfHost": "Tự host được luôn"
       }
     },
@@ -16298,7 +16292,7 @@
           "title": "Gửi một đường link, không phải tệp đính kèm"
         },
         "storage": {
-          "description": "Mọi thứ được mã hoá khi lưu và chỉ những người bạn cấp quyền mới mở được.",
+          "description": "Chỉ những người bạn cấp quyền mới mở được.",
           "title": "Tệp mặc định là riêng tư"
         },
         "subtitle": "Tải lên, tìm, chia sẻ và quay lui, mà không cần khai quật thư mục.",

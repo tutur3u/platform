@@ -6,7 +6,6 @@ import {
   Bell,
   Building,
   Calendar,
-  Clock,
   Coffee,
   DollarSign,
   Gift,
@@ -103,7 +102,7 @@ export default function HospitalityPage() {
     {
       question: 'What kind of support do you provide?',
       answer:
-        'We provide 24/7 technical support, comprehensive training, and dedicated account management.',
+        'We provide technical support, comprehensive training, and dedicated account management.',
     },
     {
       question: 'Is it suitable for different property types?',
@@ -244,19 +243,12 @@ export default function HospitalityPage() {
       {/* Core Features */}
       <motion.section variants={itemVariants} className="mb-24">
         <h2 className="mb-12 text-center font-bold text-3xl">Core Features</h2>
-        <div className="grid gap-6 md:grid-cols-3">
+        <div className="grid gap-6 md:grid-cols-2">
           <SolutionCard className="p-6 text-center">
             <Users className="mx-auto mb-4 h-8 w-8 text-primary" />
             <h3 className="mb-2 font-bold">Guest Management</h3>
             <p className="text-muted-foreground text-sm">
               Comprehensive guest profiles
-            </p>
-          </SolutionCard>
-          <SolutionCard className="p-6 text-center">
-            <Clock className="mx-auto mb-4 h-8 w-8 text-primary" />
-            <h3 className="mb-2 font-bold">24/7 Operations</h3>
-            <p className="text-muted-foreground text-sm">
-              Round-the-clock service support
             </p>
           </SolutionCard>
           <SolutionCard className="p-6 text-center">

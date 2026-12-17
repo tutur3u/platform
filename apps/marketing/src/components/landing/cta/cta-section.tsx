@@ -3,7 +3,6 @@
 import {
   ArrowRight,
   Globe,
-  Lock,
   MessageSquare,
   Shield,
 } from '@tuturuuu/icons/lucide';
@@ -17,7 +16,6 @@ export function CTASection() {
 
   const trustItems = [
     { icon: Shield, label: t('trust.openSource'), tone: 'text-dynamic-green' },
-    { icon: Lock, label: t('trust.security'), tone: 'text-dynamic-blue' },
     { icon: Globe, label: t('trust.selfHost'), tone: 'text-dynamic-purple' },
   ];
 
