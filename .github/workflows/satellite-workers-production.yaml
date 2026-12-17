@@ -319,6 +319,7 @@ jobs:
       cancel-in-progress: false
       queue: max
     permissions:
+      actions: read
       contents: read
       id-token: write
     env:
@@ -362,6 +363,16 @@ jobs:
           NEXT_PUBLIC_SUPABASE_URL: ${{ vars.PRODUCTION_SUPABASE_URL }}
           NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.PRODUCTION_SUPABASE_PUBLISHABLE_KEY }}
         run: node scripts/ci/satellite-workers-production.mjs restore
+      - name: Keep the Marketing build for the next release
+        # The next release carries this build's scripts and styles
+        # (marketing-previous-assets.mjs); build artifacts expire after 7 days.
+        if: matrix.app == 'marketing'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: satellite-marketing-build-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/satellite-artifact/native.tar.gz
+          retention-days: 90
+          if-no-files-found: error
       - name: Acquire the durable publication lease
         id: coordinator
         uses: ./.github/actions/deploy-coordinator

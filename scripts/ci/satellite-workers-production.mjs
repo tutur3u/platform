@@ -16,6 +16,7 @@ import {
   requireAppReleaseCi,
   writeObservedMainHead,
 } from './independent-release-ci.mjs';
+import { prepareUpload } from './marketing-previous-assets.mjs';
 import { executeGatedPublisher } from './satellite-upload-gate.mjs';
 import { publicationRun } from './serving-workers-identity.mjs';
 import { publish, restore } from './serving-workers.mjs';
@@ -87,6 +88,7 @@ const apps = {
     {
       artifactSuffix: '-production',
       origins: ['https://marketing.tuturuuu.com'],
+      keepsPreviousAssets: true,
       probes: [''],
       handUploadedBaseline: {
         // Pinned by version only: build-info answers from web and reports
@@ -291,6 +293,7 @@ export function satelliteConfig(app, options = {}) {
   return {
     worker,
     archive,
+    ...(meta.keepsPreviousAssets ? { keepsPreviousAssets: true } : {}),
     artifact: (sha) => `${artifactPrefix}-${sha}${artifactSuffix}`,
     origins:
       meta.origins ??
@@ -585,6 +588,7 @@ async function main(mode, env) {
   );
   assertOutputIdentity(artifactSha, config, sha);
   const digest = await archiveDigest(join(artifactDir, config.archive));
+  const receiptPath = join(env.RUNNER_TEMP, `${app}-serving-publication.json`);
   const { productionPublicationHold } =
     await import('./production-publication-policy.ts');
   await publish(app, sha, outDir, {
@@ -597,6 +601,13 @@ async function main(mode, env) {
       args,
       { before, serving, record, fence: check, verifyDeployment }
     ) => {
+      await prepareUpload(config, {
+        outDir,
+        receiptPath,
+        serving,
+        env,
+        record,
+      });
       const stdout = await executeGatedPublisher(
         process.execPath,
         ['scripts/ci/void-cf-publisher.mjs', ...args],
@@ -622,7 +633,7 @@ async function main(mode, env) {
       return JSON.parse(stdout.trim().split('\n').at(-1));
     },
     guardPublisherWrites: true,
-    receiptPath: join(env.RUNNER_TEMP, `${app}-serving-publication.json`),
+    receiptPath,
     artifact: { name: config.artifact(sha), sha256: digest },
     run: publicationRun(env),
     isAncestor: gitAncestor,

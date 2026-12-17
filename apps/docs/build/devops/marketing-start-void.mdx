@@ -1,7 +1,7 @@
 ---
 title: "Marketing on Start + Void"
 description: "Native Marketing runtime, emitted-Worker qualification, route ownership, main-dispatch publication, and Cloudflare Worker rollback."
-updatedAt: "2026-12-16"
+updatedAt: "2026-12-17"
 audience: developers
 ---
 
@@ -134,6 +134,52 @@ Production releases publish from `main` via `satellite-workers-production.yaml`
 verification, and a recorded prior Cloudflare Worker version ID for one-step
 rollback. Purge `/`, `/vi`, and public marketing paths from edge cache after a
 release when headers or assets change.
+
+### Time between releases
+
+Leave at least 70 minutes between two Marketing releases. The publisher refuses
+an earlier one and prints the time from which it can start.
+
+The gateway can answer with a saved Marketing page for up to 65 minutes
+(`FRESH_SECONDS` plus `STALE_SECONDS` in `apps/gateway/src/cache-rules.ts`), and
+a Worker version serves only its own hashed files. Each release therefore also
+carries the scripts and styles of the version it replaces, and only of that
+one. `scripts/ci/marketing-previous-assets.mjs` adds them before the upload:
+
+- It finds the publication receipt that names the version Cloudflare serves and
+  the commit its build-info reports, and takes the build from that run. The
+  archive must match the hash in the receipt, and each file the hash recorded
+  when the archive was built.
+- It adds only `.js` and `.css` files from `/assets/` that the new build does not
+  have. If both builds have a file with the same name and different content, the
+  release stops.
+- The smoke test still compares new pages with the new build's own files.
+- The receipt of the new release lists the result as `previous-assets`, and
+  `void-cf-receipt.json` lists every added file with its hash.
+
+The publish job keeps the released build for 90 days as
+`satellite-marketing-build-<sha>-<run>-<attempt>`. A live version whose publish
+job kept no such copy is covered only by the build artifact, which expires after
+7 days. If the live build is missing or cannot be verified, the release stops
+before anything is uploaded. Do not re-run all jobs of a Marketing release that
+succeeded; dispatch a new release instead, so its receipt stays available.
+
+**Urgent release.** Add the live Cloudflare version ID with `until` and `reason` to
+`WITHOUT_PREVIOUS_ASSETS` in that script, in the same reviewed change as the fix.
+The release then carries no earlier files and does not wait 70 minutes. Use it
+when a fix cannot wait, when the live build is no longer available, or when a
+script of the live build must stop being served; a normal release would serve
+that script for one more release. Saved pages can show an error for up to 65
+minutes afterwards.
+
+The entry counts only while that version is live and before `until`, which can be
+at most 48 hours ahead. Remove it with the next change. If a script must stop
+being served, also purge its `/assets/` address from the edge cache.
+
+A rollback is not covered. The earlier version does not have the files of the
+version it replaces, so a page saved from that version can ask for missing
+scripts for up to 65 minutes. The 70 minutes count from the release that
+published the version now live, so a rollback does not delay the next release.
 
 ## Build and local verification
 
