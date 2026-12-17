@@ -10,7 +10,7 @@ import {
   defineBridgeAppConfig,
 } from '@tuturuuu/start-bridge/start/app-config';
 
-/** Web origin used when `INTERNAL_WEB_API_ORIGIN` is unset. */
+/** Required production Web origin and staging fallback. */
 export const DEFAULT_WEB_API_ORIGIN = 'https://tuturuuu.com';
 
 /**
@@ -50,7 +50,8 @@ function allowedWebApiHosts(env: WorkspaceApiEnv) {
 /**
  * The one Web origin every Worker read of `INTERNAL_WEB_API_ORIGIN` resolves
  * through: the `/api/*` forward, the proxy rewrite allowlist and the startup
- * gate in `cloudflare/worker.ts`. Unset keeps the production Web origin; a
+ * gate in `cloudflare/worker.ts`. Production pins the exact Web origin.
+ * Outside production, unset keeps the production Web origin and a
  * set value must be exactly an `https` origin (no credentials, port, path,
  * query, fragment or surrounding text) on an allowed Web host. Anything else,
  * including a blank value, throws, so the request fails closed with the
@@ -58,6 +59,10 @@ function allowedWebApiHosts(env: WorkspaceApiEnv) {
  * API guard.
  */
 export function resolveWebApiOrigin(env: WorkspaceApiEnv): string {
+  // The native profile is compiled into the Worker. Runtime bindings cannot
+  // expand the production allowlist, even for credentialed SSR/RSC reads.
+  if (import.meta.env?.VITE_WORKSPACE_NATIVE_PROFILE === 'production')
+    return DEFAULT_WEB_API_ORIGIN;
   const configured = env.INTERNAL_WEB_API_ORIGIN;
   if (configured === undefined) return DEFAULT_WEB_API_ORIGIN;
   let url: URL;

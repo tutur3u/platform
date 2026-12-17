@@ -8,7 +8,7 @@ import {
   bridgeErrorResponse,
   createBridgeHandler,
 } from '@tuturuuu/start-bridge/start/handler';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import config, {
   DEFAULT_WEB_API_ORIGIN,
   resolveWebApiOrigin,
@@ -16,6 +16,11 @@ import config, {
   WEB_API_HOSTS,
   type WorkspaceApiEnv,
 } from './start-bridge.config';
+
+// The production qualification job also runs the staging policy cases.
+beforeEach(() => {
+  vi.stubEnv('VITE_WORKSPACE_NATIVE_PROFILE', 'staging');
+});
 
 describe('resolveWebApiOrigin', () => {
   it('keeps the production Web origin when INTERNAL_WEB_API_ORIGIN is unset', () => {
@@ -170,7 +175,14 @@ describe('web API origin on the Worker', () => {
     expect(workerConfig.cloudflare?.name).toBe('tuturuuu-workspace');
 
     const { handler, fetcher } = handlerFor();
-    const env = { ...workerConfig.cloudflare?.vars, ASSETS: assets };
+    expect(workerConfig.cloudflare?.vars).not.toHaveProperty(
+      'INTERNAL_WEB_API_ORIGIN'
+    );
+    const env = {
+      ...workerConfig.cloudflare?.vars,
+      ASSETS: assets,
+      INTERNAL_WEB_API_ORIGIN: 'https://tuturuuu.com',
+    };
 
     const page = await handler(request('/login'), env, worker);
     expect(page.status).toBe(200);
@@ -179,7 +191,35 @@ describe('web API origin on the Worker', () => {
     const api = await handler(request('/api/v1/mobile/version'), env, worker);
     expect(api.status).toBe(200);
     expect(await api.text()).toBe('upstream');
-    expect(fetcher).toHaveBeenCalledOnce();
+    expect(fetcher.mock.calls.map(([call]) => (call as Request).url)).toEqual([
+      'https://tuturuuu.com/api/v1/mobile/version',
+    ]);
+  });
+
+  it.each([
+    undefined,
+    '',
+    'https://web.tutur3u.com',
+    'https://web-api.tuturuuu.com',
+    'https://web.fixture.example',
+    'https://tuturuuu.com/',
+    'https://tuturuuu.com:443',
+    'https://untrusted.example',
+  ])('pins production Web even with origin %j', async (origin) => {
+    vi.stubEnv('VITE_WORKSPACE_NATIVE_PROFILE', 'production');
+    vi.stubEnv('INTERNAL_WEB_API_ORIGIN', origin);
+    vi.stubEnv('TUTURUUU_WEB_API_HOSTS', 'web.fixture.example');
+    const { handler, fetcher } = handlerFor();
+    const env = {
+      ASSETS: assets,
+      INTERNAL_WEB_API_ORIGIN: origin,
+      TUTURUUU_WEB_API_HOSTS: 'web.fixture.example',
+    };
+    await handler(request('/api/v1/mobile/version'), env, worker);
+    expect(fetcher.mock.calls.map(([call]) => (call as Request).url)).toEqual([
+      'https://tuturuuu.com/api/v1/mobile/version',
+    ]);
+    expect(getConfiguredInternalApiBaseUrl()).toBe('https://tuturuuu.com');
   });
 
   it('forwards /api to the canonical Web origin when unset', async () => {
@@ -195,6 +235,15 @@ describe('web API origin on the Worker', () => {
     expect(fetcher.mock.calls.map(([call]) => (call as Request).url)).toEqual([
       'https://tuturuuu.com/api/v1/mobile/version',
     ]);
+  });
+
+  it('keeps the staging allowlist when the profile is unset', () => {
+    vi.stubEnv('VITE_WORKSPACE_NATIVE_PROFILE', undefined);
+    const origin = 'https://web.tutur3u.com';
+    const env = { INTERNAL_WEB_API_ORIGIN: origin };
+    expect(resolveWebApiOrigin(env)).toBe(origin);
+    const bad = { INTERNAL_WEB_API_ORIGIN: 'https://outside.invalid' };
+    expect(() => resolveWebApiOrigin(bad)).toThrow(/INTERNAL_WEB_API_ORIGIN/u);
   });
 
   it('forwards /api to an allowlisted staging Web origin', async () => {

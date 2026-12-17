@@ -36,7 +36,6 @@ def load():
         "name": WORKER,
         "vars": (
             {
-                "INTERNAL_WEB_API_ORIGIN": "https://tuturuuu.com",
                 "NEXT_PUBLIC_APP_URL": "https://workspace.tuturuuu.com",
                 "NEXT_PUBLIC_WEB_APP_URL": "https://tuturuuu.com",
                 "TUTURUUU_NOINDEX": "1",

@@ -108,9 +108,6 @@ test('the allowance lists exactly the reviewed bindings', () => {
         entrypoint: 'AbuseGuardEntrypoint',
       },
     },
-    'tuturuuu-workspace': {
-      INTERNAL_WEB_API_ORIGIN: { type: 'plain_text', text: WEB },
-    },
   });
   assert.ok(Object.isFrozen(STRICT_NEW_BINDINGS));
   assert.ok(Object.isFrozen(STRICT_NEW_BINDINGS[ROADMAP]));
@@ -555,12 +552,15 @@ test('Storefront admits only its two public URLs, exactly', () => {
     );
 });
 
-test('Workspace admits only its plain-text canonical Web origin, exactly', () => {
+test('Workspace has no plain origin binding allowance', () => {
   const WORKSPACE = 'tuturuuu-workspace';
   const text = (name, value) => ({ name, type: 'plain_text', text: value });
-  assert.equal(
-    allowedNewBinding(WORKSPACE, text('INTERNAL_WEB_API_ORIGIN', WEB)),
-    true
+  assert.deepEqual(
+    strictCheck([text('INTERNAL_WEB_API_ORIGIN', WEB)], { worker: WORKSPACE }),
+    [
+      'INTERNAL_WEB_API_ORIGIN: expected one inherited Workspace secret',
+      'INTERNAL_WEB_API_ORIGIN: absent from the serving version',
+    ]
   );
   for (const binding of [
     text('INTERNAL_WEB_API_ORIGIN', 'https://tuturuuu.com/'),
@@ -577,4 +577,47 @@ test('Workspace admits only its plain-text canonical Web origin, exactly', () =>
       false,
       worker
     );
+});
+
+test('strict Workspace uploads require only the exact inherited secret', () => {
+  const worker = 'tuturuuu-workspace';
+  const name = 'INTERNAL_WEB_API_ORIGIN';
+  const secret = { name, type: 'secret_text' };
+  const check = (bindings, options = {}) =>
+    verifyVersion({
+      workerConfig: { env: {} },
+      receipt: { worker, varOverrides: [] },
+      live: { bindings: [] },
+      uploaded: { bindings },
+      strict: true,
+      ...options,
+    });
+  assert.deepEqual(check([], { strict: false }), []);
+  assert.deepEqual(check([{ ...secret, environment: 'production' }]), []);
+  for (const live of [{ bindings: [] }, { bindings: [secret] }]) {
+    assert.deepEqual(check([secret], { live }), []);
+    assert.deepEqual(check([{ ...secret, environment: null }], { live }), []);
+    for (const bindings of [
+      [],
+      [secret, secret],
+      [{ name, type: 'plain_text', text: WEB }],
+      [{ ...secret, environment: 'staging' }],
+      [{ ...secret, environment: '' }],
+    ])
+      assert.ok(
+        check(bindings, { live }).includes(
+          `${name}: expected one inherited Workspace secret`
+        )
+      );
+  }
+  const other = { ...secret, name: 'OTHER' };
+  assert.ok(check([secret, other]).length);
+  assert.ok(check([secret], { live: { bindings: [other] } }).length);
+  for (const receipt of [
+    { worker: 'workspace', varOverrides: [] },
+    { worker, varOverrides: [name] },
+  ])
+    assert.ok(check([secret], { receipt }).length);
+  const workerConfig = { env: { [name]: { type: 'secret' } } };
+  assert.ok(check([secret], { workerConfig }).length);
 });

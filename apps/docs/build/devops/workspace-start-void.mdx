@@ -85,11 +85,11 @@ in `cloudflare/worker.ts`) and a gate at the top of the Worker's `fetch`.
 The `webApiOrigin` bridge hook publishes that resolver across the SSR and RSC
 module graphs. Shared credentialed callers use
 `getValidatedInternalWebApiOrigin` from `@tuturuuu/internal-api/client` before
-normalization, fallback or forwarding. The resolver reads the current environment
-on each call; it does not cache a validated binding. An unset binding returns the
-policy's production default instead of falling back to another configured URL.
-`start-bridge.config.test.ts` covers rejected server bindings with zero outbound
-fetches even when the Worker binding is allowed.
+normalization, fallback or forwarding. The production build pins every call to
+`https://tuturuuu.com` independently of the inherited secret and host allowlist.
+The emitted Worker test supplies a staging origin and checks that a forwarded
+request reaches only the production Web origin in the intercepted transport.
+Other profiles validate the binding on each call as follows.
 
 - `INTERNAL_WEB_API_ORIGIN` unset forwards to `https://tuturuuu.com`.
 - A set value must be exactly an `https` origin, optionally with one trailing
@@ -110,10 +110,23 @@ from a request. Set it only on a deployment whose Web origin is not in the
 built-in list, such as a staging Web Worker, and review the value like any other
 binding. The origin is also a binding, so a `localhost` or `http` target is
 refused: run local development against an `https` Web host and list it. The
-runtime suite binds `https://central.invalid` and lists `central.invalid` in
+staging runtime suite binds `https://central.invalid` and lists `central.invalid` in
 `TUTURUUU_WEB_API_HOSTS`, so the Worker serves while its outbound service denies
 every request. `start-bridge.config.test.ts` covers the refusals, including the
 no-forward and generic `500` outcome.
+
+### Public links, login and indexing
+
+The production job supplies `NEXT_PUBLIC_APP_URL` with the apex mount for
+client code. The emitted Worker binds the subdomain as its public app URL.
+In-app home redirects use the current request origin and its mount base.
+The sign-in destination uses `NEXT_PUBLIC_WEB_APP_URL` (the apex in both
+profiles), and mounted login returns through the mount's verification route.
+The Worker response policy reads `TUTURUUU_NOINDEX=1` from the request
+environment even when the build job sets it to `0`. Workspace has no public
+SEO paths. Keep authenticated surfaces out of search. See
+`production-url-policy.test.ts`, `workspace-mounted-auth.test.ts` and the
+emitted Worker response probes.
 
 ## CSRF mode and origins
 
@@ -184,7 +197,7 @@ it with `bunx vitest run` from `apps/workspace`.
 other host gets the bridge's `404`. Both deployment profiles emit
 `workers_dev: false` and `preview_urls: false`, and neither declares `routes`.
 `VITE_WORKSPACE_NATIVE_PROFILE=production` selects the name `tuturuuu-workspace`
-and `TUTURUUU_NOINDEX=0`; an unset profile keeps
+and `TUTURUUU_NOINDEX=1`. An unset profile keeps
 the staging Worker name and `TUTURUUU_NOINDEX=1`. GitHub Actions publishes the
 Worker from `main` through `satellite-workers-production.yaml` using the `cf` CLI
 (`scripts/ci/void-cf-publisher.mjs`).
@@ -230,14 +243,13 @@ build time:
 | `NEXT_PUBLIC_APP_URL` | client `define` | `https://tuturuuu.com/workspace` |
 | `NEXT_PUBLIC_WEB_APP_URL` | client `define` | `https://tuturuuu.com` |
 
-`void.config.ts` emits the Worker var `TUTURUUU_NOINDEX` (`0` on the production
-profile, `1` on staging). The `ASSETS` binding is part of the emitted config.
+`void.config.ts` emits the Worker var `TUTURUUU_NOINDEX` (`1` in both profiles). The `ASSETS` binding is part of the emitted config.
 
 `start-bridge.config.ts` reads these from the Worker environment at request time:
 
 | Name | Production |
 | --- | --- |
-| `INTERNAL_WEB_API_ORIGIN` | unset. The forward target stays `https://tuturuuu.com`. |
+| `INTERNAL_WEB_API_ORIGIN` | Inherit the existing Worker secret. Omit it from production artifact vars and keep strict verification enabled. |
 | `TUTURUUU_WEB_API_HOSTS` | unset. Extra Web hosts are refused. |
 
 Runtime secrets, set on the Worker and never inlined by Vite:
@@ -309,7 +321,8 @@ prefix `/workspace` as well.
 on `tuturuuu.com`. Workspace owns the public build stamp at `/api/build-info`
 and the recovery confirmation handler at `/auth/recovery/confirm`. Web
 serves the remaining `/api/*` paths. Probe `/api/build-info` on the legacy host
-and `/workspace/api/build-info` through the apex. Both return the Workspace
+and, once routed, `/workspace/api/build-info` through the apex. The sealed Worker
+test probes both hosts even before the gateway mount. Both return the Workspace
 commit SHA with `Cache-Control: no-store`.
 
 ### Patterns that stay on Web
@@ -337,10 +350,10 @@ Leave every `tuturuuu.com` path on Web. Attach one host,
 patterns at its root and does not split apex paths. Uncarved suffixes on that
 host answer `404`; the same paths on `tuturuuu.com` stay on Web.
 
-1. Dispatch `workspace-cloudflare.yaml` on `main` only after that commit contains `#7981` (`b84abea571`) and its required workflows are green. The job `workspace-cutover-artifact` uploads `workspace-cutover-<sha>`. It does not deploy.
+1. Dispatch `workspace-cloudflare.yaml` on `main` only after that commit contains `#7981` (`b84abea571`) and its required workflows are green. The `production-artifact` job seals `workspace-native-<sha>-production` for the satellite publisher. The dispatch-only `workspace-cutover-<sha>` is a separate qualification artifact.
 2. Confirm the sealed config name is `tuturuuu-workspace`, `workers_dev` is false, and `routes` is absent.
-3. On the production Worker, leave `INTERNAL_WEB_API_ORIGIN` and `TUTURUUU_WEB_API_HOSTS` unset. Set `TUTURUUU_APP_COORDINATION_SECRET` to exactly Web's signer value and set the same `SUPABASE_SECRET_KEY`. Leave Web's `TTR_CSRF_MODE` off `enforce` until Web is deployed with `apps/web/src/lib/security/csrf.ts`.
-4. Deploy the artifact with no route: `bunx wrangler deploy --config /tmp/workspace-cutover/dist/server/wrangler.json --name tuturuuu-workspace`.
+3. On the production Worker, preserve the inherited `INTERNAL_WEB_API_ORIGIN` secret and leave `TUTURUUU_WEB_API_HOSTS` unset. Set `TUTURUUU_APP_COORDINATION_SECRET` to exactly Web's signer value and set the same `SUPABASE_SECRET_KEY`. Leave Web's `TTR_CSRF_MODE` off `enforce` until Web is deployed with `apps/web/src/lib/security/csrf.ts`.
+4. Use the strict satellite publisher for the sealed production artifact. It verifies bindings, stages at 0%, checks the subdomain build stamp and page probes, then promotes in the same job. A direct deploy bypasses those checks.
 5. Attach only `workspace.tuturuuu.com`.
 
 Smoke that host before calling the flip done:
@@ -399,8 +412,14 @@ Before any cutover or promotion, record:
    `workspace-native-<sha>-production` artifact.
 2. The captured serving `tuturuuu-workspace` deployment ID, version ID, and
    `workspace.tuturuuu.com` hostname attachment.
-3. The secret and variable names in Required Worker environment, with
-   `INTERNAL_WEB_API_ORIGIN` and `TUTURUUU_WEB_API_HOSTS` unset.
+3. Compare serving and latest binding inventories by name and type before
+   upload. The latest version must carry `INTERNAL_WEB_API_ORIGIN` as
+   `secret_text`; it may be absent on the first serving baseline. The sealed
+   artifact supplies both public URL variables even if latest lacks them.
+   Leave `TUTURUUU_WEB_API_HOSTS` unset. The strict publisher requires exactly
+   one inherited origin secret on the upload and preserves serving bindings.
+   The production bundle pins Web independently of its value. Verify the
+   subdomain build stamp and, once the gateway mount is active, the apex stamp.
 4. Signed-in QA verification on `https://tuturuuu.com/workspace` with a `ttr`
    QA account before moving `workspace.tuturuuu.com` from a `307` canary to
    `301` (GET/HEAD navigations only, path and query preserved, machine paths

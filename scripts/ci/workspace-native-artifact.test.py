@@ -72,7 +72,6 @@ class WorkspaceArtifactTest(unittest.TestCase):
         self.assertEqual(
             payload["identity"]["vars"],
             {
-                "INTERNAL_WEB_API_ORIGIN": "https://tuturuuu.com",
                 "NEXT_PUBLIC_APP_URL": "https://workspace.tuturuuu.com",
                 "NEXT_PUBLIC_WEB_APP_URL": "https://tuturuuu.com",
                 "TUTURUUU_NOINDEX": "1",
@@ -177,7 +176,7 @@ class WorkspaceArtifactTest(unittest.TestCase):
         self.assertIs(emitted["workers_dev"], False)
         self.assertNotIn("routes", emitted)
 
-    def test_missing_normalized_field_and_routes_are_refused(self):
+    def test_missing_normalized_field_origin_override_and_routes_are_refused(self):
         app, config = self.fixture("production")
         runner = Path(tempfile.mkdtemp(prefix="workspace-runner-"))
         self.addCleanup(lambda: __import__("shutil").rmtree(runner, ignore_errors=True))
@@ -188,12 +187,16 @@ class WorkspaceArtifactTest(unittest.TestCase):
             failed = self.run_cli("production", app, runner, "config", str(app))
             self.assertNotEqual(failed.returncode, 0)
             self.assertIn("missing normalized output field", failed.stderr)
-        routed = dict(config)
-        routed["routes"] = []
-        (app / "dist/native/wrangler.json").write_text(json.dumps(routed))
-        failed = self.run_cli("production", app, runner, "config", str(app))
-        self.assertNotEqual(failed.returncode, 0)
-        self.assertIn("unreviewed emitted config field", failed.stderr)
+        shadowed = {**config["vars"], "INTERNAL_WEB_API_ORIGIN": "https://tuturuuu.com"}
+        for change, reason in (
+            ({"vars": shadowed}, "emitted source/normalizer contract drift: vars"),
+            ({"routes": []}, "unreviewed emitted config field"),
+        ):
+            routed = {**config, **change}
+            (app / "dist/native/wrangler.json").write_text(json.dumps(routed))
+            failed = self.run_cli("production", app, runner, "config", str(app))
+            self.assertNotEqual(failed.returncode, 0)
+            self.assertIn(reason, failed.stderr)
 
 
 if __name__ == "__main__":

@@ -137,10 +137,7 @@ test(
     assert.equal(config.routes, undefined);
     assert.equal(config.vars?.TUTURUUU_NOINDEX, '1');
     if (production) {
-      assert.equal(
-        config.vars?.INTERNAL_WEB_API_ORIGIN,
-        'https://tuturuuu.com'
-      );
+      assert.ok(!Object.hasOwn(config.vars, 'INTERNAL_WEB_API_ORIGIN'));
       assert.equal(
         config.vars?.NEXT_PUBLIC_APP_URL,
         'https://workspace.tuturuuu.com'
@@ -166,15 +163,18 @@ test(
       sendMetrics: false,
       bindings: {
         INTERNAL_WEB_API_ORIGIN: {
-          type: 'plain_text',
-          value: 'https://central.invalid',
+          type: 'secret_text',
+          // A valid staging origin must never select production's upstream.
+          value: production
+            ? 'https://web.tutur3u.com'
+            : 'https://central.invalid',
         },
-        // The Worker refuses an origin outside the Web allowlist; the
-        // outbound service still denies every request to it.
-        TUTURUUU_WEB_API_HOSTS: {
-          type: 'plain_text',
-          value: 'central.invalid',
-        },
+        ...(!production && {
+          TUTURUUU_WEB_API_HOSTS: {
+            type: 'plain_text',
+            value: 'central.invalid',
+          },
+        }),
       },
       build: { bundle: false, processEntrypoint: false },
       dev: {
@@ -335,10 +335,16 @@ test(
     await t.test(
       'build-info identifies the exact Worker at both origins',
       async () => {
-        const probes = [[ROOT_HOST, '/api/build-info']];
-        if (MOUNTED) probes.push([APEX, mountedPath(BASE, '/api/build-info')]);
-        for (const [host, path] of probes) {
+        assert.equal(ROOT_HOST, 'workspace.tuturuuu.com');
+        assert.ok(MOUNTED, 'Workspace must serve its apex mount');
+        assert.equal(BASE, '/workspace');
+        for (const [host, path] of [
+          [ROOT_HOST, '/api/build-info'],
+          [APEX, mountedPath(BASE, '/api/build-info')],
+        ]) {
+          const before = egress.length;
           const response = await call(path, host);
+          assert.equal(egress.length, before, `${host}${path}: egress`);
           assert.equal(response.status, 200, `${host}${path}`);
           assert.match(response.headers['cache-control'], /\bno-store\b/u);
           const { appName, commitHash } = JSON.parse(response.body);
@@ -347,6 +353,14 @@ test(
         }
       }
     );
+
+    if (production) {
+      await t.test('production pins the Web origin', async () => {
+        const before = egress.length;
+        await call('/api/v1/mobile/version', ROOT_HOST);
+        assert.deepEqual(egress.slice(before), ['https://tuturuuu.com']);
+      });
+    }
 
     await t.test('an unknown path is not a server error', async () => {
       const response = await get('/__native-smoke-missing__');
@@ -402,7 +416,11 @@ test(
             /\bno-store\b/u,
             `${where}: Cache-Control no-store`
           );
-          assert.ok(headers['x-robots-tag'], `${where}: X-Robots-Tag`);
+          assert.match(
+            headers['x-robots-tag'] ?? '',
+            /\bnoindex\b/iu,
+            `${where}: X-Robots-Tag`
+          );
           assert.equal(
             headers['x-frame-options'],
             'DENY',

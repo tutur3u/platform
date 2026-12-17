@@ -290,7 +290,7 @@ function bindingMatches(name, expected, actual) {
  * shape, nothing extra appeared, Durable Object namespaces and the migration
  * tag are the serving version's, and `strict` additionally requires the
  * serving version's bindings except the declared variable overrides, and
- * admits as new only the exact bindings in `STRICT_NEW_BINDINGS`.
+ * admits only reviewed additions, inherited secrets and the version stamp.
  */
 export function verifyVersion({
   workerConfig,
@@ -304,6 +304,22 @@ export function verifyVersion({
   // Versions inherit secrets from the latest version, which can be newer
   // than the serving one; callers name those secrets, and each must arrive.
   const latestSecrets = new Set(inheritedSecrets);
+  // Workspace inherits this secret from the latest version, which can differ
+  // from serving. Require exactly one production secret and no emitted override.
+  if (strict && receipt.worker === 'tuturuuu-workspace') {
+    const name = 'INTERNAL_WEB_API_ORIGIN';
+    const matches = uploaded.bindings.filter((b) => b.name === name);
+    const [binding] = matches;
+    if (
+      Object.hasOwn(workerConfig.env, name) ||
+      receipt.varOverrides.includes(name) ||
+      matches.length !== 1 ||
+      binding.type !== 'secret_text' ||
+      (binding.environment != null && binding.environment !== 'production')
+    )
+      problems.push(`${name}: expected one inherited Workspace secret`);
+    else latestSecrets.add(name);
+  }
   for (const name of latestSecrets)
     if (
       !Object.hasOwn(workerConfig.env, name) &&

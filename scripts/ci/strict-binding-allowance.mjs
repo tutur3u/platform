@@ -91,15 +91,6 @@ export const STRICT_NEW_BINDINGS = Object.freeze({
       entrypoint: 'AbuseGuardEntrypoint',
     }),
   }),
-  // The canonical Web origin the workspace build binds as plain text, absent
-  // from the hand-uploaded serving version (apps/workspace/cloudflare/
-  // deployment-profile.mjs).
-  'tuturuuu-workspace': Object.freeze({
-    INTERNAL_WEB_API_ORIGIN: Object.freeze({
-      type: 'plain_text',
-      text: 'https://tuturuuu.com',
-    }),
-  }),
 });
 
 /**

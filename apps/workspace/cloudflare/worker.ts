@@ -75,9 +75,8 @@ export default {
     async (request: Request, env: WorkspaceEnvironment, ctx: WorkerContext) => {
       let response: Response;
       try {
-        // Refuse every request before any app code runs when the Web API origin
-        // binding is set to anything but an allowlisted https origin: server
-        // code reads the same variable for credentialed internal API calls.
+        // Resolve the production pin or validate the staging origin before
+        // any app code can make credentialed internal API calls.
         resolveWebApiOrigin(env);
         response = await (await handler)(request, env, ctx);
       } catch (error) {
