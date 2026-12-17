@@ -3,3 +3,5 @@
 certificates
 .open-next/
 .wrangler/
+.void/
+.void-*.jsonc

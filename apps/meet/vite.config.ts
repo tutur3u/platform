@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import tailwindcss from '@tailwindcss/vite';
 import { tanstackStart } from '@tanstack/react-start/plugin/vite';
 import { startBridgePreset } from '@tuturuuu/start-bridge/vite';
+import { awsSdkWorkerEntriesPlugin } from '@tuturuuu/start-bridge/vite/aws-worker-entries';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite-plus';
 import { voidPlugin } from 'void';
@@ -23,6 +24,8 @@ const bridge = startBridgePreset({
 export default defineConfig(({ command }) => ({
   experimental: bridge.experimental,
   plugins: [
+    // The S3 client throws while being constructed in the Worker without it.
+    awsSdkWorkerEntriesPlugin(),
     voidPlugin(),
     tanstackStart({
       serverFns: { base: MEET_FUNCTION_BASE },
