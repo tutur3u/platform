@@ -485,9 +485,11 @@ async function loadResolvedPageModel(url: URL) {
     actor && isExactTuturuuuDotComEmail(actor.email)
       ? await timeMeetPhase(
           'badge',
-          createAdminClient({ noCookie: true }).then((admin) =>
-            getVerifiedAuthUser(admin, actor.id)
-          )
+          (async () =>
+            getVerifiedAuthUser(
+              await createAdminClient({ noCookie: true }),
+              actor.id
+            ))()
         )
       : null;
   const params: Record<string, string> = { locale };
