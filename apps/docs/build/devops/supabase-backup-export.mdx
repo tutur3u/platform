@@ -1,7 +1,7 @@
 ---
 title: 'Supabase backup export'
 description: 'Gated, read-only export of a Supabase project into the bucket-locked R2 backup bucket, with snapshot-consistent row counts and a restore parity check.'
-updatedAt: '2026-11-23'
+updatedAt: '2026-12-17'
 audience: developers
 ---
 
@@ -17,6 +17,10 @@ themselves; catalog reads and exports run only through this reviewed job.
 | --- | --- | --- |
 | `catalog` | Table sizes, index counts, write counters (`pg_stat_user_tables`), exact row counts, and `storage.objects` totals per bucket | `counts.csv`, `sizes.csv`, `storage-stats.csv` and `storage-excluded.csv`, all encrypted, plus `manifest.json` |
 | `export` | Everything in `catalog`, plus `pg_dump`, the role list and every storage object | The catalog files, plus `database.dump`, `roles.sql`, `storage.tar`, the parity reports and the restore logs, all encrypted, plus `manifest.json` |
+
+Production accepts `catalog` only. `export` writes the database dump to the
+runner's disk before encrypting it, so it runs for staging only, and a
+production dispatch with `mode: export` skips the job.
 
 Every file except `manifest.json` is encrypted to the `age` public keys in
 `BACKUP_AGE_RECIPIENTS`. At least two keys are required: the owner's and an
@@ -207,7 +211,7 @@ up to 90 days. That is the documented backup exception to account erasure.
 ## Running it
 
 1. Dispatch **Supabase Backup Export** from `main` with `target` and `mode`.
-   Run staging before production.
+   Run staging before production. Production takes `catalog` only.
 2. Approve the environment deployment.
 3. Record the R2 prefix and the manifest's sha256 from the job summary.
 4. To restore, download the prefix, check every file against the manifest, then

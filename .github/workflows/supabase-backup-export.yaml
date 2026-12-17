@@ -79,7 +79,7 @@ jobs:
 
   export-production:
     name: ${{ inputs.mode }} production
-    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.target == 'production' }}
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.target == 'production' && inputs.mode == 'catalog' }}
     runs-on: ubuntu-latest
     timeout-minutes: 240
     # Reviewer- and main-gated; holds the pooler host, CA, age recipients,

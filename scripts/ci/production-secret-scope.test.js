@@ -103,6 +103,14 @@ for (const [secret, allowed] of Object.entries(ALLOWED_ENVIRONMENTS)) {
   });
 }
 
+// An export writes an unencrypted dump to the runner's disk.
+test('the production backup job runs in catalog mode only', () => {
+  assert.equal(
+    workflows['supabase-backup-export.yaml'].jobs['export-production'].if,
+    "${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.target == 'production' && inputs.mode == 'catalog' }}"
+  );
+});
+
 test("a backup job may not read the other target's secrets", () => {
   const crossed = {
     'fixture.yaml': {
