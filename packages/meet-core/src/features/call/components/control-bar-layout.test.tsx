@@ -8,6 +8,7 @@ import {
   within,
 } from '@testing-library/react';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
+import { Popover, PopoverContent, PopoverTrigger } from '@tuturuuu/ui/popover';
 import { NextIntlClientProvider } from 'next-intl';
 import { type ComponentProps, useEffect, useState } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -232,4 +233,233 @@ it('keeps People and Chat reachable from More on phones, for stage fullscreen', 
   // Shown only under html[data-stage-fullscreen] (meet-phone.css).
   expect(slot).toBeTruthy();
   expect(within(slot).getAllByRole('button').length).toBeGreaterThanOrEqual(2);
+});
+
+/**
+ * Lays the phone row out as `width` px with 88 px controls (200% text), a
+ * 16 px gap and 24 px before Leave, so the gap and margin decide the count.
+ */
+function phoneRow(width: number | (() => number)) {
+  const spies = [
+    vi
+      .spyOn(HTMLElement.prototype, 'clientWidth', 'get')
+      .mockImplementation(function (this: HTMLElement) {
+        if (this.dataset.layout !== 'phone') return 0;
+        return typeof width === 'number' ? width : width();
+      }),
+    vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        const leave = this.querySelector(`[aria-label="${call.leave}"]`);
+        return { width: leave ? 88 : 0 } as DOMRect;
+      }),
+  ];
+  const style = window.getComputedStyle;
+  spies.push(
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((element) => {
+      const real = style(element);
+      const node = element as HTMLElement;
+      const overrides: Record<string, string> =
+        node.dataset.layout === 'phone'
+          ? { paddingLeft: '0', paddingRight: '0', columnGap: '16px' }
+          : node.className === 'ms-3'
+            ? { marginInlineStart: '24px' }
+            : {};
+      if (Object.keys(overrides).length === 0) return real;
+      return new Proxy(real, {
+        get: (target, key) => {
+          if (typeof key === 'string' && key in overrides)
+            return overrides[key];
+          const value = Reflect.get(target, key, target);
+          return typeof value === 'function' ? value.bind(target) : value;
+        },
+      });
+    })
+  );
+  return () => {
+    for (const spy of spies) spy.mockRestore();
+  };
+}
+
+const shownInBar = () =>
+  within(controlBar())
+    .getAllByRole('button')
+    .filter(
+      (button) => !button.closest('.hidden') && !button.closest('.invisible')
+    )
+    .map((button) => button.getAttribute('aria-label') ?? button.textContent);
+
+it('moves Camera into More first when the phone row fits four controls', () => {
+  viewport(true);
+  // Four need 4 x 88 + 3 x 16 + 24 = 424 px; five need 528.
+  const restore = phoneRow(430);
+  try {
+    show({ deviceControls: <button type="button">Audio</button> });
+    expect(shownInBar()).toEqual([
+      call.mute,
+      'Audio',
+      call.more_actions,
+      call.leave,
+    ]);
+    fireEvent.click(
+      within(controlBar()).getByRole('button', { name: call.more_actions })
+    );
+    const menu = screen.getByRole('dialog', { name: call.more_actions });
+    expect(
+      within(menu).getByRole('button', { name: call.camera_off })
+    ).toBeTruthy();
+    expect(
+      within(menu).queryByRole('button', { name: call.bar.audio })
+    ).toBeNull();
+  } finally {
+    restore();
+  }
+});
+
+it('keeps Mic, More and Leave and opens Audio from More when the row fits three', () => {
+  viewport(true);
+  // 200% text on a 390 px phone: three need 3 x 88 + 2 x 16 + 24 = 320 px,
+  // four need 424, and without the gap and margin four would fit in 360.
+  const restore = phoneRow(360);
+  try {
+    const openAudio = vi.fn();
+    show({
+      deviceControls: (
+        <button type="button" onClick={openAudio}>
+          Audio
+        </button>
+      ),
+    });
+    expect(shownInBar()).toEqual([call.mute, call.more_actions, call.leave]);
+    fireEvent.click(
+      within(controlBar()).getByRole('button', { name: call.more_actions })
+    );
+    const menu = screen.getByRole('dialog', { name: call.more_actions });
+    expect(
+      within(menu).getByRole('button', { name: call.camera_off })
+    ).toBeTruthy();
+    expect(
+      within(menu).getByRole('button', { name: call.raise_hand })
+    ).toBeTruthy();
+    // Audio stays mounted under More, and its tile opens it.
+    fireEvent.click(within(menu).getByRole('button', { name: call.bar.audio }));
+    expect(openAudio).toHaveBeenCalledTimes(1);
+  } finally {
+    restore();
+  }
+});
+
+it('leaves presence-only rooms their three controls in a narrow row', () => {
+  viewport(true);
+  const restore = phoneRow(300);
+  try {
+    show({ presenceOnly: true });
+    expect(shownInBar()).toEqual([
+      call.raise_hand,
+      call.more_actions,
+      call.leave,
+    ]);
+  } finally {
+    restore();
+  }
+});
+
+it('hands focus to More when the focused Camera moves into it', () => {
+  viewport(true);
+  const measures: (() => void)[] = [];
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(callback: () => void) {
+        measures.push(callback);
+      }
+      observe() {}
+      disconnect() {}
+    }
+  );
+  let width = 530;
+  const restore = phoneRow(() => width);
+  try {
+    show({ deviceControls: <button type="button">Audio</button> });
+    const camera = within(controlBar()).getByRole('button', {
+      name: call.camera_off,
+    });
+    camera.focus();
+    // The text grows: the row now fits four, so Camera moves into More.
+    width = 430;
+    act(() => {
+      for (const measure of measures) measure();
+    });
+    expect(camera.closest('.hidden')).toBeTruthy();
+    expect(document.activeElement?.getAttribute('aria-label')).toBe(
+      call.more_actions
+    );
+  } finally {
+    restore();
+  }
+});
+
+/** Audio as the call has it: a popover whose trigger the row may hide. */
+function AudioPopover() {
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <button type="button">Audio</button>
+      </PopoverTrigger>
+      <PopoverContent aria-label="Audio panel">
+        <button type="button">Leave group</button>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+it('opens Audio from More and keeps it open once More has closed', async () => {
+  viewport(true);
+  const restore = phoneRow(360);
+  try {
+    show({ deviceControls: <AudioPopover /> });
+    const more = within(controlBar()).getByRole('button', {
+      name: call.more_actions,
+    });
+    fireEvent.click(more);
+    const menu = screen.getByRole('dialog', { name: call.more_actions });
+    fireEvent.click(within(menu).getByRole('button', { name: call.bar.audio }));
+    // More's close-focus runs on a timer; it must not take focus back.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(screen.getByRole('dialog', { name: 'Audio panel' })).toBeTruthy();
+    expect(
+      screen.queryByRole('dialog', { name: call.more_actions })
+    ).toBeNull();
+  } finally {
+    restore();
+  }
+});
+
+it('shows Audio wanting attention on its More tile and on More', () => {
+  viewport(true);
+  const restore = phoneRow(360);
+  try {
+    show({
+      deviceControls: <button type="button">Audio</button>,
+      audioAttention: 'Microphone paused',
+    });
+    const more = within(controlBar()).getByRole('button', {
+      name: call.more_actions,
+    });
+    expect(
+      more.parentElement?.querySelector('[data-slot="call-more-attention"]') ??
+        document.querySelector('[data-slot="call-more-attention"]')
+    ).toBeTruthy();
+    fireEvent.click(more);
+    const menu = screen.getByRole('dialog', { name: call.more_actions });
+    expect(
+      within(menu).getByRole('button', {
+        name: `${call.audio_control}: Microphone paused`,
+      })
+    ).toBeTruthy();
+  } finally {
+    restore();
+  }
 });

@@ -4,11 +4,21 @@
  * opens from More while its trigger is hidden or wrapped out of sight.
  */
 export function focusAfterClose(trigger: HTMLElement | null) {
-  if (trigger?.getClientRects().length && !trigger.closest('[inert]'))
-    return trigger;
+  if (trigger && shown(trigger)) return trigger;
+  // A close that lands after the page is gone has nowhere else to go.
+  const page = trigger?.ownerDocument ?? globalThis.document;
   return (
-    document.querySelector<HTMLElement>('[data-call-more-trigger]') ?? trigger
+    page?.querySelector<HTMLElement>('[data-call-more-trigger]') ?? trigger
   );
+}
+
+/** Laid out, visible and not inert, so focus can land on it. */
+function shown(element: HTMLElement) {
+  if (!element.getClientRects().length || element.closest('[inert]'))
+    return false;
+  return typeof element.checkVisibility === 'function'
+    ? element.checkVisibility({ visibilityProperty: true })
+    : true;
 }
 
 /** A dialog's `onCloseAutoFocus` that falls back to More; see `focusAfterClose`. */

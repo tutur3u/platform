@@ -28,6 +28,7 @@ import { CallReactionsMenu, ReactionPicker } from './call-reactions';
 import type { useRoomTools } from './call-room-tools';
 import type { CallLayout } from './call-stage';
 import { type CallPanel, ControlBar, ControlButton } from './control-bar';
+import { sharedAudioIndicator } from './shared-audio-indicator';
 import type { FollowSummonNavigation } from './follow-summon-panel';
 import { JoinQrDialog } from './join-qr-dialog';
 import { PeopleRailHeaderSlot } from './people-rail-controls';
@@ -130,6 +131,9 @@ export function CallControlDock({
   dockPresence?: readonly ActivityPresencePerson[];
 }) {
   const t = useTranslations('meet.call');
+  const groupT = useTranslations('meet.call.same_room_audio');
+  // What Audio's button says, for More when a phone row has no room for it.
+  const audioState = sharedAudioIndicator(sharedAudio, t, groupT);
   const { state } = room;
   const presenceOnly = state.settings.transport === 'presence';
   // The redesigned room (MEET_UX_V2) moves people left and adds Join QR to More.
@@ -213,6 +217,7 @@ export function CallControlDock({
         status={status}
         roomControls={roomControls}
         deviceControls={deviceControls}
+        audioAttention={audioState.attention ? audioState.label : undefined}
         roomMenu={roomMenu}
         peopleRail={<PeopleRailHeaderSlot />}
         liveActivity={activities.liveControl}

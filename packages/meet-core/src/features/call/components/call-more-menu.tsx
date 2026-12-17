@@ -120,6 +120,10 @@ export function CallMoreMenu({
   room?: ReactNode;
   /** Root-bar controls repeated here below the width that shows them. */
   phone: {
+    /** Camera, when the phone row has no room for it. */
+    camera?: ReactNode;
+    /** Opens Audio, when the phone row has no room for it. */
+    audio?: ReactNode;
     shareScreen?: ReactNode;
     chat: ReactNode;
     hand?: ReactNode;
@@ -201,6 +205,15 @@ export function CallMoreMenu({
         side="top"
         sideOffset={8}
         onKeyDown={moveTileFocus}
+        onCloseAutoFocus={(event) => {
+          // A tile that opened another popover, such as Audio, keeps focus there.
+          if (
+            document.activeElement?.closest(
+              '[data-radix-popper-content-wrapper]'
+            )
+          )
+            event.preventDefault();
+        }}
       >
         <ControlMenuScope tiles onClose={() => setOpen(false)}>
           {/* Bar controls this width hides, then live shortcuts, as tiles. */}
@@ -208,6 +221,8 @@ export function CallMoreMenu({
             // From `lg` up only live shortcuts can land here.
             className={cn(bentoGridClass, !liveMenu && 'lg:hidden')}
           >
+            {phone.camera}
+            {phone.audio}
             {phone.shareScreen && (
               <div className={below('sm:hidden')}>{phone.shareScreen}</div>
             )}

@@ -11,6 +11,7 @@ import {
   Users,
   Video,
   VideoOff,
+  Volume2,
 } from '@tuturuuu/icons';
 import { Button } from '@tuturuuu/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@tuturuuu/ui/tooltip';
@@ -32,6 +33,7 @@ import {
   usePhoneCallHeader,
 } from './call-phone-header';
 import { ControlButton, CountBadge, controlPillClass } from './control-button';
+import { usePhoneBarRoom } from './use-phone-bar-room';
 
 export {
   ControlButton,
@@ -128,11 +130,14 @@ export function ControlBar({
   status,
   roomControls,
   deviceControls,
+  audioAttention,
   roomMenu,
   peopleRail,
 }: {
   /** Controls beside the camera, such as Audio below `xl`. */
   deviceControls?: ReactNode;
+  /** What Audio's button says while it wants attention, such as a paused mic. */
+  audioAttention?: string;
   /** The leading status cluster; without it the bar shows `leading`. */
   status?: ReactNode;
   /** Room controls for the bar: the Mira control, and more from `xl` up. */
@@ -253,6 +258,19 @@ export function ControlBar({
   );
   const activitiesRequest = useActivitiesRequest();
   const phoneHeader = usePhoneCallHeader();
+  // When large text, zoom or the side safe areas leave the phone row no room
+  // for all five, Camera moves into More, then Audio.
+  const phoneRow = useRef<HTMLDivElement>(null);
+  const phoneLeave = useRef<HTMLDivElement>(null);
+  const phoneRoom = usePhoneBarRoom(
+    phoneRow,
+    phoneLeave,
+    presenceOnly ? 3 : 5,
+    !!phoneHeader
+  );
+  const cameraInMore = !presenceOnly && phoneRoom < 5;
+  const thirdInMore = !presenceOnly && phoneRoom < 4;
+  const phoneAudio = useRef<HTMLDivElement>(null);
   // People and Activities have no room on the narrowest phones; More lists
   // them there. The Activities dialog belongs to the bar's menu, so the tile
   // asks it to open.
@@ -397,24 +415,69 @@ export function ControlBar({
             className="flex flex-nowrap items-center justify-between gap-2 px-3 py-2"
             data-slot="call-control-bar"
             data-layout="phone"
+            ref={phoneRow}
           >
             {!presenceOnly && mic}
-            {!presenceOnly && camera}
-            {deviceControls ?? hand}
-            <CallMoreMenu
-              phoneLayout
-              phone={{
-                shareScreen: presenceOnly ? undefined : shareScreen,
-                chat,
-                hand: deviceControls ? hand : undefined,
-                people: peopleMenu,
-                activities: activitiesMenuTile,
-                reactions: reactionsMenu ?? reactions,
-              }}
-              {...moreProps}
-            />
+            {!presenceOnly && (
+              <div
+                className={cameraInMore ? 'hidden' : 'contents'}
+                data-phone-moved={cameraInMore || undefined}
+              >
+                {camera}
+              </div>
+            )}
+            {/* Out of room, Audio stays mounted and laid out, unseen, under
+                More: its popover, which audio protection can open by itself,
+                then opens from More, and More's Audio tile opens it. */}
+            <div className={thirdInMore ? 'relative' : 'contents'}>
+              <div
+                className={
+                  thirdInMore
+                    ? 'invisible absolute inset-0 overflow-hidden'
+                    : 'contents'
+                }
+                data-phone-moved={thirdInMore || undefined}
+                ref={phoneAudio}
+              >
+                {deviceControls ?? hand}
+              </div>
+              <CallMoreMenu
+                phoneLayout
+                attention={
+                  thirdInMore && audioAttention ? 'md:hidden' : undefined
+                }
+                phone={{
+                  camera: cameraInMore ? camera : undefined,
+                  audio:
+                    thirdInMore && deviceControls ? (
+                      <ControlButton
+                        attention={!!audioAttention}
+                        icon={Volume2}
+                        label={
+                          audioAttention
+                            ? `${t('audio_control')}: ${audioAttention}`
+                            : t('bar.audio')
+                        }
+                        opens="dialog"
+                        onClick={() =>
+                          phoneAudio.current?.querySelector('button')?.click()
+                        }
+                      />
+                    ) : undefined,
+                  shareScreen: presenceOnly ? undefined : shareScreen,
+                  chat,
+                  hand: deviceControls || thirdInMore ? hand : undefined,
+                  people: peopleMenu,
+                  activities: activitiesMenuTile,
+                  reactions: reactionsMenu ?? reactions,
+                }}
+                {...moreProps}
+              />
+            </div>
             {/* Leave stands apart from More, so nobody leaves by accident. */}
-            <div className="ms-3">{leave}</div>
+            <div className="ms-3" ref={phoneLeave}>
+              {leave}
+            </div>
             {/* Activities opens from More; its menu stays mounted for that. */}
             {hub && (
               <div className="hidden">

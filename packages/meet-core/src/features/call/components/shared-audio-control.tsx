@@ -8,6 +8,7 @@ import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
 import { Fragment, type ReactNode, useRef, useState } from 'react';
 import type { useSharedRoomAudio } from '../hooks/use-shared-room-audio';
+import { returnFocusToVisible } from './more-focus';
 import { sharedAudioIndicator } from './shared-audio-indicator';
 import { SharedAudioPanel } from './shared-audio-panel';
 import { topBarButtonClass, topBarIconClass } from './top-bar-button';
@@ -50,6 +51,7 @@ export function SharedAudioControl({
   const t = useTranslations('meet.call');
   const groupT = useTranslations('meet.call.same_room_audio');
   const previousFocus = useRef<Element | null>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const indicator = sharedAudioIndicator(audio, t, groupT);
   const Icon = indicator.icon;
   const protection = (
@@ -101,6 +103,7 @@ export function SharedAudioControl({
               }
               className={cn(topBarButtonClass, toneClass[indicator.tone])}
               data-slot="shared-audio-trigger"
+              ref={triggerRef}
             >
               <Icon className={topBarIconClass} aria-hidden="true" />
               {indicator.attention && (
@@ -128,7 +131,9 @@ export function SharedAudioControl({
             audio.automaticSuggestion &&
             document.activeElement === previousFocus.current
           )
-            event.preventDefault();
+            return event.preventDefault();
+          // On a phone out of room the trigger sits unseen under More.
+          returnFocusToVisible(event, triggerRef.current);
         }}
       >
         {/* Keyed so a reorder on the next open keeps each section's state,
