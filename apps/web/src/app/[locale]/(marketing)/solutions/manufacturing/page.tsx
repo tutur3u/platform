@@ -105,11 +105,6 @@ export default function ManufacturingPage() {
         'We offer 24/7 technical support, on-site training, and dedicated implementation specialists.',
     },
     {
-      question: 'How do you handle data security?',
-      answer:
-        'We implement industry-leading security measures, including encryption and regular security audits.',
-    },
-    {
       question: 'Can it scale with our business?',
       answer:
         'Yes, our platform is designed to scale seamlessly as your manufacturing operations grow.',

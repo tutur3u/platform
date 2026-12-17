@@ -12,11 +12,9 @@ import {
   MessageSquare,
   Pill,
   Receipt,
-  Shield,
   ShieldCheck,
   Smartphone,
   Stethoscope,
-  Users,
 } from '@tuturuuu/icons/lucide';
 import {
   Accordion,
@@ -75,11 +73,6 @@ export default function PharmaciesPage() {
       icon: <Smartphone className="h-6 w-6" />,
     },
     {
-      title: 'Automated Compliance',
-      description: 'Stay compliant with regulatory requirements automatically.',
-      icon: <Shield className="h-6 w-6" />,
-    },
-    {
       title: 'Patient Communication',
       description: 'Automated refill reminders and health notifications.',
       icon: <MessageSquare className="h-6 w-6" />,
@@ -93,11 +86,6 @@ export default function PharmaciesPage() {
   ];
 
   const enhancedFaqs = [
-    {
-      question: 'Is the system HIPAA compliant?',
-      answer:
-        'Yes, our pharmacy management system is fully HIPAA compliant and includes all necessary security features to protect patient data.',
-    },
     {
       question: 'Can it integrate with existing healthcare systems?',
       answer:
@@ -155,8 +143,8 @@ export default function PharmaciesPage() {
           </SolutionGradientHeadline>
         </h1>
         <p className="mx-auto max-w-2xl text-lg text-muted-foreground">
-          Streamline your pharmacy operations, enhance patient care, and ensure
-          compliance with our comprehensive management system.
+          Streamline your pharmacy operations and enhance patient care with our
+          comprehensive management system.
         </p>
         <div className="mt-8 flex justify-center gap-4">
           <SolutionLinkButton href="/contact">Get Started</SolutionLinkButton>
@@ -251,7 +239,10 @@ export default function PharmaciesPage() {
           </SolutionCard>
 
           {benefits.map((benefit) => (
-            <SolutionCard key={benefit.title} className="group overflow-hidden">
+            <SolutionCard
+              key={benefit.title}
+              className="group overflow-hidden md:last:col-span-2"
+            >
               <motion.div
                 className="flex h-full flex-col p-6"
                 whileHover={{ y: -5 }}
@@ -296,55 +287,6 @@ export default function PharmaciesPage() {
             </p>
           </SolutionCard>
         </div>
-      </motion.section>
-
-      {/* Success Story */}
-      <motion.section variants={itemVariants} className="mb-24">
-        <SolutionCard className="overflow-hidden">
-          <div className="grid md:grid-cols-2">
-            <div className="p-8">
-              <Users className="mb-4 h-8 w-8 text-primary" />
-              <h2 className="mb-4 font-bold text-2xl">Success Story</h2>
-              <p className="mb-4 text-muted-foreground">
-                "The system has revolutionized how we operate. We've seen
-                significant improvements in efficiency and patient satisfaction,
-                while ensuring perfect compliance with regulations."
-              </p>
-              <p className="font-semibold">- Dr. Sarah Johnson</p>
-              <p className="text-muted-foreground text-sm">
-                Chief Pharmacist, HealthCare Pharmacy
-              </p>
-            </div>
-            <div className="flex items-center justify-center bg-primary/5 p-8">
-              <div className="grid gap-4 text-center">
-                <div>
-                  <div className="mb-2 font-bold text-3xl text-primary">
-                    40%
-                  </div>
-                  <div className="text-muted-foreground text-sm">
-                    Time Saved
-                  </div>
-                </div>
-                <div>
-                  <div className="mb-2 font-bold text-3xl text-primary">
-                    99.9%
-                  </div>
-                  <div className="text-muted-foreground text-sm">
-                    Accuracy Rate
-                  </div>
-                </div>
-                <div>
-                  <div className="mb-2 font-bold text-3xl text-primary">
-                    50%
-                  </div>
-                  <div className="text-muted-foreground text-sm">
-                    Reduced Errors
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </SolutionCard>
       </motion.section>
 
       {/* FAQ Section */}

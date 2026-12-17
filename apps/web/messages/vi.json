@@ -196,7 +196,7 @@
         "title": "Mã Nguồn Mở"
       },
       "security": {
-        "description": "Mã hóa cấp ngân hàng, phân quyền chi tiết và nhật ký kiểm toán toàn diện bảo vệ dữ liệu của bạn.",
+        "description": "Phân quyền chi tiết và nhật ký kiểm toán.",
         "feature1": "Bảo mật cấp hàng",
         "feature2": "RBAC",
         "feature3": "Nhật ký kiểm toán",
