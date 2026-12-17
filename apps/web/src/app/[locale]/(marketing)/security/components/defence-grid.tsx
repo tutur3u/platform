@@ -31,9 +31,9 @@ const controls: Array<{
 }> = [
   {
     icon: Shield,
-    title: 'End-to-end encryption',
+    title: 'Encryption in transit and at rest',
     description:
-      'Sensitive data is encrypted in transit and at rest using industry-standard protocols.',
+      'Sensitive data is encrypted using industry-standard protocols.',
     accent: 'blue',
   },
   {
@@ -47,7 +47,7 @@ const controls: Array<{
     icon: UserCheck,
     title: 'Access control',
     description:
-      'Role-based access control and multi-factor authentication on every entry point.',
+      'Role-based access control, with multi-factor authentication available for your account.',
     accent: 'purple',
   },
   {
