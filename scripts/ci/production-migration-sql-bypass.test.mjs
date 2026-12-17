@@ -627,7 +627,7 @@ test('a routine renamed in one pending file refuses a DELETE it qualifies in ano
   });
   assert.deepEqual(refusals, [
     `${migration('20990101000000_wipe')}:1: delete-all (routine renamed to the table)`,
-    `${migration('20990101000000_wipe')}:1: delete-all (DELETE from a relation another pending migration names)`,
+    `${migration('20990101000000_wipe')}:1: delete-all (DELETE stored to run later beside other pending migrations)`,
   ]);
 });
 

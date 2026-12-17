@@ -120,7 +120,8 @@ const ROUTINE_KINDS = ['OBJECT_FUNCTION', 'OBJECT_PROCEDURE', 'OBJECT_ROUTINE'];
 // REGULAR_STATEMENTS cannot: extensions, operators, casts, collations, text
 // search objects (which decide `@@`), rules and event triggers can. Of
 // those kinds, a renamed enum label changes what stored values equal; a
-// changed composite type changes stored values and typed columns; a schema
+// changed composite type, or a column added to a table or view (whose row
+// type a column may hold), changes stored values and typed columns; a schema
 // renamed or dropped can leave a search_path whose first schema is pg_temp;
 // a built-in routine, which an unqualified ALTER FUNCTION may name, backs
 // built-in operators; and an object made, renamed, dropped or moved in a
@@ -141,6 +142,7 @@ export function reshapingStatement(type, body, deferred = false) {
     const { schema } = routineName(body.func?.objname);
     return schema === undefined || schema === 'pg_catalog';
   }
+  if (type === 'ViewStmt' && body.replace === true) return true;
   const made = madeType(type, body);
   if (made)
     return made.length === 1 ? deferred || systemName(made) : systemName(made);
@@ -157,6 +159,10 @@ export function reshapingStatement(type, body, deferred = false) {
   }
   return (
     (type === 'AlterTableStmt' && !REGULAR_RELATIONS.has(body.objtype)) ||
+    (type === 'AlterTableStmt' &&
+      (body.cmds ?? []).some(
+        (cmd) => cmd.AlterTableCmd?.subtype === 'AT_AddColumn'
+      )) ||
     (type === 'AlterEnumStmt' && body.oldVal !== undefined)
   );
 }
@@ -206,11 +212,13 @@ const CASCADING_DELETE =
 // What another pending file does can decide a DELETE in ways no name in
 // the DELETE shows: rows, sequences, settings, comments, types, collations
 // and large objects it writes, and routines and inheritance it changes. A
-// DELETE that runs after another pending file, or in a routine body that
-// may run after any of them, must therefore be plain (see plainDelete),
-// from a table no other such file names, with no field it selects named
-// like a routine, column or attribute one makes or renames, and after no file that changes how its
-// constants and operators read (see reshapes in the classifier).
+// DELETE stored to run later (in a routine, prepared statement or pg_cron
+// job) runs whenever a caller, whose conditions any pending file may decide,
+// runs it, so it refuses beside any other pending file. A DELETE that runs
+// after another pending file must be plain (see plainDelete), from a table
+// no other such file names, read no column or field named like a routine
+// or column one makes or renames, and run after no file that changes how
+// its constants and operators read (see reshapes in the classifier).
 export function jointFindings(inspections) {
   const all = (field) => new Set(inspections.flatMap((item) => item[field]));
   const cascades = inspections.some(({ cascades }) => cascades.length > 0);
@@ -249,7 +257,12 @@ export function jointFindings(inspections) {
       const names = new Set(lower([...theirs(['names'])]));
       const changed = theirs(['routines', 'renames']);
       const fields = theirs(['fields']);
-      if (!item.plain)
+      if (deferred)
+        add(
+          'delete-all (DELETE stored to run later beside other pending migrations)',
+          line
+        );
+      else if (!item.plain)
         add(
           'delete-all (DELETE beside other pending migrations reads more than its columns and constants)',
           line

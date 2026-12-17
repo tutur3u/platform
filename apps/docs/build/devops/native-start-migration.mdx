@@ -365,13 +365,14 @@ Where wired, use the 30–60 minute post-deploy watch with automatic rollback.
   pending migration adds a cascading foreign key or attaches a partition,
   `DELETE` from a table whose name a pending migration gives a routine,
   `DELETE` through a view a pending migration makes or renames, or decided by
-  a relation it makes, `DELETE` that runs after another pending migration
-  file (or sits in a routine, prepared statement or `pg_cron` job beside
-  one) unless it names its table with the schema, sits in no PL/pgSQL body
-  (`DO` block or routine), its condition compares only its own columns with
+  a relation it makes, `DELETE` stored in a routine, prepared statement or
+  `pg_cron` job beside another pending migration file (its caller's
+  conditions decide when it runs), `DELETE` that runs after another pending
+  migration file unless it names its table with the schema, sits in no
+  PL/pgSQL `DO` block, its condition compares only its own columns with
   constants (no parameters or variables), its table is not named in that
-  file, no column or field it reads is one that file renames, and that file runs only statement
-  kinds on an allowlist (no extensions, operators, casts, rules or text
+  file, no column or field it reads is one that file renames, and that file
+  runs only statement kinds on an allowlist (no extensions, operators, casts, rules or text
   search objects), changes no setting outside a short allowlist (a
   `search_path` counts when it lists `pg_temp` outside a routine's own `SET`
   clause, or can put another schema ahead of `pg_catalog` or send an
@@ -380,7 +381,8 @@ Where wired, use the 30–60 minute post-deploy watch with automatic rollback.
   makes, renames, drops or moves nothing in `pg_catalog` or `pg_temp`, makes
   or renames no type under a built-in type's name, makes no unqualified
   routine, type or relation inside a routine body, changes no composite
-  type or enum label, and alters, renames, drops or moves no routine by an
+  type or enum label, adds no column and replaces no view (a column may hold
+  a table's or view's row type), and alters, renames, drops or moves no routine by an
   unqualified name,
   column type changes, `CASCADE` drops of any kind,
   changes to `cron` job tables, extensions outside its allowlist, calls of

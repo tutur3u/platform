@@ -40,7 +40,7 @@ test('additive migrations are admitted and listed in order', () => {
   const files = {
     [`${dir}/20261216000100_b.sql`]: 'create table public.b (id int);',
     [`${dir}/20261216000000_a.sql`]:
-      'create or replace function f() returns void language sql as $$ update t set x = 1; delete from public.t where false $$;',
+      'create or replace function f() returns void language sql as $$ update t set x = 1 $$;',
   };
   const result = classifyPending(
     [added('20261216000100_b.sql'), added('20261216000000_a.sql')],

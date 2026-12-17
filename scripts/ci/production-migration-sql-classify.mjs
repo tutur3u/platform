@@ -562,9 +562,6 @@ class Classifier {
     if (typeof declared === 'string')
       return this.add(`unreadable-body (${declared})`, line);
     const { aliases, records } = declared;
-    for (const { initializer, line: at } of records)
-      if (initializer !== null)
-        this.sqlText(`SELECT ${initializer}`, line + at - 1, depth);
     // Block labels and variables (NEW, OLD and TG_ too) qualify values.
     const labels = [];
     JSON.stringify(functions[0], (field, value) => {
@@ -572,9 +569,12 @@ class Classifier {
         labels.push(value);
       return value;
     });
-    this.withVariables([...labels, ...aliases, ...TRIGGER_VARIABLES], () =>
-      this.plWalk(functions[0], line, line, depth)
-    );
+    this.withVariables([...labels, ...aliases, ...TRIGGER_VARIABLES], () => {
+      for (const { initializer, line: at } of records)
+        if (initializer !== null)
+          this.sqlText(`SELECT ${initializer}`, line + at - 1, depth);
+      this.plWalk(functions[0], line, line, depth);
+    });
   }
 
   // `dynamicField` names the field of `node` that holds a query run as text.
