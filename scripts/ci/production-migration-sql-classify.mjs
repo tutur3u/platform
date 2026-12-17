@@ -8,7 +8,6 @@
 // Statements are read in every place SQL can run from a migration: the file's
 // statements as the Supabase CLI sends them, DO blocks, SQL and PL/pgSQL
 // routine bodies, constant EXECUTE strings and pg_cron job commands.
-import { parsePlpgsql, parseSql, SqlParseError } from './pg-parser.mjs';
 import {
   ADMITTED,
   ADMITTED_ALTER_TABLE,
@@ -19,26 +18,25 @@ import {
   DROP_ANY,
   DROP_DESTRUCTIVE,
   DROP_RESTRICT_ONLY,
-  DYNAMIC_SQL,
+  INERT_ALTER_TABLE,
   LEXER_SETTINGS,
-  TRIGGER_VARIABLES,
+  POLICY_ALTER_TABLE,
+  ROW_ALTER_TABLE,
 } from './production-migration-sql-policy.mjs';
 import {
   charOffset,
   dollarQuote,
   leadingTrivia,
-  lexicalCheck,
   lineOf,
-  plDeclarations,
+  quotedSafely,
   readSql,
-  retypeAsRecord,
   shape,
   SqlScanError,
-  stringAt,
   withBody,
 } from './production-migration-sql-text.mjs';
 import {
   addsCascadingKey,
+  attributes,
   constant,
   deleteFilter,
   madeSequences,
@@ -50,7 +48,6 @@ import {
   relationRename,
   routineRename,
   settingFinding,
-  soleTarget,
   stringConst,
 } from './production-migration-sql-rules.mjs';
 import {
@@ -61,6 +58,11 @@ import {
   reshapingStatement,
   temporary,
 } from './production-migration-sql-joint.mjs';
+import { newBlock, readsInto } from './production-migration-sql-reads.mjs';
+import {
+  ESCAPED_CODE,
+  readPlpgsql,
+} from './production-migration-sql-plpgsql.mjs';
 import { splitLikeSupabase } from './supabase-sql-split.mjs';
 
 export { SqlScanError };
@@ -69,62 +71,24 @@ const MAX_DEPTH = 8;
 // Statements whose SET clause is a routine's own.
 const ROUTINE_STATEMENTS = new Set(['AlterFunctionStmt', 'CreateFunctionStmt']);
 
-// Code taken from a string: with a backslash, its value depends on
-// standard_conforming_strings unless it was dollar-quoted. `location` is the
-// string's UTF-8 byte offset in `text` (its AS keyword when `afterAs`).
-function quotedSafely(value, text, location, afterAs = false) {
-  if (!value.includes('\\')) return true;
-  if (!Number.isInteger(location) || location < 0) return false;
-  const found = stringAt(text, location, afterAs);
-  return found?.dollar === true && found.value === value;
-}
-
-// PL/pgSQL reads an assignment as `target := query`, where the query may
-// carry FROM and other clauses. With one `:=` or `=` replaced by a comma the
-// text is a SELECT list that the parser lexes as PL/pgSQL does, so all of it
-// is classified: the first operator after which the text parses with a
-// variable reference first is the split. Returns that SELECT, or null.
-function assignmentAsSelect(query) {
-  for (let i = query.indexOf('='); i !== -1; i = query.indexOf('=', i + 1)) {
-    const at = query[i - 1] === ':' ? i - 1 : i;
-    const select = `SELECT ${query.slice(0, at)} , ${query.slice(i + 1)}`;
-    let tree;
-    try {
-      tree = readSql(select);
-    } catch (error) {
-      if (error instanceof SqlScanError) continue;
-      throw error;
-    }
-    const stmts = tree.stmts ?? [];
-    const targets = stmts.length === 1 && stmts[0].stmt.SelectStmt?.targetList;
-    const first = targets?.[0]?.ResTarget;
-    if (
-      targets.length >= 2 &&
-      first.name === undefined &&
-      (first.val?.A_Indirection?.arg ?? first.val)?.ColumnRef
-    )
-      return select;
-  }
-  return null;
-}
-
-const ESCAPED_CODE = 'unknown (code with a backslash must be dollar-quoted)';
-
 class Classifier {
   findings = [];
   // Routine and block names that qualify parameters and variables in the
   // body being read.
   variables = new Set();
-  // DELETE statements ({ line, table, relation, deferred, alone, ... }; see
-  // deleteFilter), lines of ALTER TABLE statements that add a cascading
-  // foreign key (see addsCascadingKey), new names of renamed routines, names
-  // of views made or relations renamed, names of every relation made or
-  // renamed (CTEs and transition tables too), and names of routines made.
+  // DELETE statements ({ line, table, relation, deferred, alone, block, ...
+  // }; see deleteFilter), lines of ALTER TABLE statements that add a
+  // cascading foreign key (see addsCascadingKey), new names of renamed
+  // routines, names of views made or relations renamed, names of relations
+  // made or renamed (with their schemas in `places`), names of CTEs and
+  // transition tables, and names of routines and prepared statements made.
   deletes = [];
   cascades = [];
   renames = [];
   views = [];
   relations = [];
+  places = [];
+  ctes = [];
   routines = [];
   // Every name the file uses, old and new names of renamed columns (see
   // identifiers), and lines of statements that change how constants and
@@ -132,10 +96,31 @@ class Classifier {
   names = [];
   fields = [];
   reshapes = [];
-  calls = []; // Routines the file calls as it runs.
+  // Routines and prepared statements the file calls as it runs, those a
+  // routine body calls ([caller, callee]), routines a trigger may run, and
+  // statements that write rows and so may fire triggers ('' for one that
+  // runs at once, else the routine whose body holds it).
+  calls = [];
+  edges = [];
+  triggers = [];
+  runs = [];
+  // Changes to tables ({ kind, table }: 'policy' for its policies or the
+  // roles they hold for, 'read' for the rows a read returns, 'write' for
+  // what a write returns or runs), the columns the file adds
+  // (table.column), and lines of statements that change the role queries
+  // run as, or a table's owner, whom its policies skip.
+  hooks = [];
+  added = [];
+  roles = [];
   // Set while reading a routine body, which runs when called. `top` is the
-  // statement read, and `follows` is set after one other than a DELETE.
+  // file statement read, and `follows` is set after one other than a
+  // DELETE. `block` collects what the statement parsed reads (see
+  // readsInto), and `reshaped` is set once one changes how constants and
+  // operators read.
   deferred = false;
+  routine = null;
+  block = newBlock();
+  reshaped = false;
 
   // What inspectMigrationSql returns.
   inspection() {
@@ -143,24 +128,71 @@ class Classifier {
   }
 
   // Runs `read` with `names` added to the variable qualifiers, in a routine
-  // body when `deferred`.
-  withVariables(names, read, deferred = this.deferred) {
-    const saved = [this.variables, this.deferred];
+  // body when `deferred`; `routine` names the routine or prepared statement
+  // whose body it is (null for a pg_cron command).
+  withVariables(names, read, deferred = this.deferred, routine = this.routine) {
+    const saved = [this.variables, this.deferred, this.routine];
     this.variables = new Set([...saved[0], ...names]);
     this.deferred = deferred;
+    this.routine = routine;
     try {
       return read();
     } finally {
-      [this.variables, this.deferred] = saved;
+      [this.variables, this.deferred, this.routine] = saved;
     }
+  }
+
+  // A statement that writes rows (see `runs`).
+  write() {
+    if (!this.deferred) this.runs.push('');
+    else if (this.routine) this.runs.push(this.routine);
+  }
+
+  // A call of routine or prepared statement `name`: one the file makes
+  // runs at once, or when the routine whose body calls it runs.
+  call(name) {
+    if (this.deferred) this.edges.push([this.routine, name]);
+    else this.calls.push(name);
   }
 
   add(kind, line) {
     this.findings.push({ kind, line });
   }
 
+  // A statement on `line` that changes how constants and operators read in
+  // later files, and in its own file when `local` (see reshapingStatement).
+  reshape(line, local = true) {
+    this.reshapes.push(line);
+    if (local) this.block.reshaped = this.reshaped = true;
+  }
+
+  // A change of kind `kind` to RangeVar `range` (see `hooks`).
+  hook(kind, range) {
+    this.hooks.push({ kind, table: range?.relname?.toLowerCase() });
+  }
+
+  // Relation `range` made, or named `name`.
+  make(range, name = range?.relname) {
+    this.relations.push(name);
+    const schema = range ? (range.schemaname ?? '') : '?';
+    this.places.push({
+      schema: schema.toLowerCase(),
+      name: name?.toLowerCase(),
+    });
+  }
+
+  // What parsed statement `stmt` reads (see readsInto). The fields it
+  // selects call routines of a row (see call); a BEGIN ATOMIC routine body
+  // is read as the body of its routine (see routineBody).
+  read(stmt) {
+    readsInto(stmt, this.block);
+    if (!stmt.CreateFunctionStmt)
+      for (const name of attributes(stmt)) this.call(name);
+  }
+
   // Setting `name` to `value` (see settingFinding).
   addSetting(name, value, line) {
+    if (['role', 'session_authorization'].includes(name)) this.roles.push(line);
     const kind = settingFinding(name, value);
     if (kind) this.add(kind, line);
   }
@@ -176,7 +208,10 @@ class Classifier {
       return this.add(`unreadable-body (${error.message})`, line);
     }
     identifiers(tree, this.names, this.fields);
+    const saved = this.block;
     for (const raw of tree.stmts ?? []) {
+      this.block = newBlock();
+      this.read(raw.stmt);
       const start = charOffset(text, raw.stmt_location ?? 0);
       const first = start + leadingTrivia(text.slice(start));
       const end = raw.stmt_len
@@ -189,6 +224,7 @@ class Classifier {
         base: raw.stmt_location ?? 0,
       });
     }
+    this.block = saved;
   }
 
   // `ctx.text` is the statement, starting at UTF-8 byte `ctx.base` of the
@@ -206,9 +242,9 @@ class Classifier {
       if (/^[A-Z]\w*Stmt$/u.test(key) && value && typeof value === 'object') {
         const view = ctx.view || key === 'ViewStmt';
         inner = { ...ctx, stmt: key, outer: ctx.stmt, view };
-        this.relations.push(...madeSequences(key, value));
-        if (reshapingStatement(key, value, this.deferred))
-          this.reshapes.push(ctx.line);
+        for (const name of madeSequences(key, value)) this.make(null, name);
+        const reshape = reshapingStatement(key, value, this.deferred);
+        if (reshape) this.reshape(ctx.line, reshape === 'local');
         if (this.rule(key, value, inner) === false) continue;
       } else if (key === 'FuncCall' || key === 'funccall') {
         // CALL carries an untagged FuncCall.
@@ -225,7 +261,7 @@ class Classifier {
         // A RoleSpec, tagged or held in a typed field such as `newowner`.
         this.role(value.rolename, ctx);
       } else if (key === 'CommonTableExpr') {
-        this.relations.push(value?.ctename);
+        this.ctes.push(value?.ctename);
       } else if (typeof value?.relname === 'string') {
         // A RangeVar, tagged or held in a typed field such as `relation`,
         // `table`, `view` or `rel`.
@@ -250,7 +286,7 @@ class Classifier {
   relation(range, ctx) {
     const name = range?.relname?.toLowerCase();
     const read = ctx.stmt === 'SelectStmt' && !ctx.view;
-    if (temporary(range, read)) this.reshapes.push(ctx.line);
+    if (temporary(range, read)) this.reshape(ctx.line);
     // Writing pg_settings sets a setting, as set_config does.
     if (name === 'pg_settings' && !read)
       this.add('unknown (pg_settings outside a read)', ctx.line);
@@ -271,19 +307,20 @@ class Classifier {
         this.add('truncate', ctx.line);
         return;
       case 'DeleteStmt': {
-        const { filters, ...reads } = deleteFilter(
-          body,
-          this.variables,
-          this.top
-        );
+        const { filters, ...reads } = deleteFilter(body, this.variables);
         this.deletes.push({
           line: ctx.line,
           table: deleteName(body),
           relation: body.relation?.relname,
+          schema: body.relation?.schemaname,
           deferred: this.deferred,
+          routine: this.routine,
           alone: !this.follows && this.top?.DeleteStmt === body,
+          block: this.block,
+          reshaped: this.reshaped,
           ...reads,
         });
+        this.write();
         if (!filters) this.add('delete-all', ctx.line);
         return;
       }
@@ -294,6 +331,19 @@ class Classifier {
         // turns any DELETE of that parent into a change of this table.
         if (addsCascadingKey(body.cmds)) this.cascades.push(ctx.line);
         for (const { AlterTableCmd: cmd } of body.cmds ?? []) {
+          const action = cmd?.subtype;
+          if (['AT_ChangeOwner', 'AT_ForceRowSecurity'].includes(action))
+            this.roles.push(ctx.line);
+          if (POLICY_ALTER_TABLE.has(action))
+            this.hook('policy', body.relation);
+          else if (ROW_ALTER_TABLE.has(action))
+            this.hook('read', body.relation);
+          else if (!INERT_ALTER_TABLE.has(action))
+            this.hook('write', body.relation);
+          if (cmd?.subtype === 'AT_AddColumn')
+            this.added.push(
+              `${body.relation?.relname}.${cmd.def?.ColumnDef?.colname}`
+            );
           // CASCADE also drops dependent views, and columns of their type.
           if (cmd?.behavior === 'DROP_CASCADE')
             this.add(`drop-cascade (ALTER TABLE ${cmd.subtype})`, ctx.line);
@@ -309,30 +359,39 @@ class Classifier {
         return;
       case 'InsertStmt':
       case 'UpdateStmt':
+        this.write();
         return;
       case 'ViewStmt':
         this.views.push(body.view?.relname);
-        this.relations.push(body.view?.relname);
+        this.make(body.view);
         return;
       case 'CreateStmt':
-        this.relations.push(body.relation?.relname);
+        this.make(body.relation);
         return;
       case 'CreateTableAsStmt':
-        this.relations.push(body.into?.rel?.relname);
+        this.make(body.into?.rel);
         return;
       case 'SelectStmt': {
         // SELECT ... INTO makes a table, also from the first branch of a set
         // operation.
         let first = body;
         while (first.larg) first = first.larg;
-        if (first.intoClause)
-          this.relations.push(first.intoClause.rel?.relname);
+        if (first.intoClause) this.make(first.intoClause.rel);
         return;
       }
       case 'CreateTrigStmt':
+        this.hook('write', body.relation);
         // A transition table holds the rows the triggering statement changed.
         for (const { TriggerTransition: item } of body.transitionRels ?? [])
-          this.relations.push(item?.name);
+          this.ctes.push(item?.name);
+        return;
+      case 'CreatePolicyStmt':
+      case 'AlterPolicyStmt':
+        this.hook('policy', body.table);
+        return;
+      case 'AlterOwnerStmt':
+      case 'AlterRoleStmt':
+        this.roles.push(ctx.line);
         return;
       case 'CreateRoleStmt':
         return this.role(body.role, ctx);
@@ -353,7 +412,7 @@ class Classifier {
         const plain = values.every((item) => !/[,\s]/u.test(item ?? ','));
         const clause = ROUTINE_STATEMENTS.has(ctx.outer) && !ctx.atomic;
         if (reshapingSetting(name, plain ? value : undefined, clause))
-          this.reshapes.push(ctx.line);
+          this.reshape(ctx.line);
         return this.addSetting(name, value, ctx.line);
       }
       case 'RenameStmt':
@@ -362,7 +421,7 @@ class Classifier {
           this.renames.push(routineRename(body));
         if (relationRename(body) !== undefined) {
           this.views.push(relationRename(body));
-          this.relations.push(relationRename(body));
+          this.make(body.relation, relationRename(body));
         }
         if (body.renameType === 'OBJECT_ROLE') this.role(body.newname, ctx);
         if (movesRunner(body))
@@ -370,8 +429,17 @@ class Classifier {
         return;
       case 'PrepareStmt':
         // EXECUTE runs the statement later, possibly after other files.
-        this.withVariables([], () => this.walk(body.query, ctx), true);
+        this.routines.push(body.name);
+        this.withVariables(
+          [],
+          () => this.walk(body.query, ctx),
+          true,
+          body.name
+        );
         return false;
+      case 'ExecuteStmt':
+        this.call(body.name);
+        return;
       case 'CreateExtensionStmt': {
         const cascade = (body.options ?? []).some(
           (option) => option.DefElem?.defname === 'cascade'
@@ -405,7 +473,10 @@ class Classifier {
         return false;
       case 'CreateFunctionStmt':
         this.routines.push(body.funcname?.at(-1)?.String?.sval);
-        return this.routine(body, ctx);
+        // A trigger, made or not, may run a trigger routine.
+        if (/^(?:event_)?trigger$/u.test(names(body.returnType?.names).at(-1)))
+          this.triggers.push(body.funcname?.at(-1)?.String?.sval);
+        return this.routineOf(body, ctx);
       case 'AlterFunctionStmt':
         this.routines.push(body.func?.objname?.at(-1)?.String?.sval);
         return;
@@ -426,7 +497,7 @@ class Classifier {
 
   funcCall(call, ctx) {
     const [name, schema] = names(call.funcname).reverse();
-    if (!this.deferred) this.calls.push(name);
+    this.call(name);
     const args = (call.args ?? []).map((arg) => arg.NamedArgExpr ?? { arg });
     if (name === 'set_config') {
       const setting = stringConst(args[0]?.arg)?.toLowerCase();
@@ -434,7 +505,7 @@ class Classifier {
       if (setting === undefined || LEXER_SETTINGS.has(setting))
         this.add('unknown (set_config needs a plain setting name)', ctx.line);
       else this.addSetting(setting, value, ctx.line);
-      if (reshapingSetting(setting, value)) this.reshapes.push(ctx.line);
+      if (reshapingSetting(setting, value)) this.reshape(ctx.line);
     } else if (isSqlRunner(name, schema)) {
       this.add(`unknown (${name} runs SQL text)`, ctx.line);
     } else if (DATA_REMOVERS.has(name)) {
@@ -458,7 +529,8 @@ class Classifier {
         this.withVariables(
           [],
           () => this.sqlText(sql, ctx.line, ctx.depth + 1),
-          true
+          true,
+          null
         );
     }
   }
@@ -473,7 +545,8 @@ class Classifier {
     const location = option('as').location - ctx.base;
     if (!quotedSafely(source, ctx.text, location))
       return this.add(ESCAPED_CODE, ctx.line);
-    this.plpgsql(
+    readPlpgsql(
+      this,
       (text) =>
         `CREATE FUNCTION pg_temp.guard_do() RETURNS void LANGUAGE plpgsql AS ${dollarQuote(text)}`,
       source,
@@ -482,7 +555,7 @@ class Classifier {
     );
   }
 
-  routine(body, ctx) {
+  routineOf(body, ctx) {
     if (ctx.atomic)
       return this.add('unknown (routine inside a BEGIN ATOMIC body)', ctx.line);
     const option = optionReader(body.options);
@@ -495,12 +568,14 @@ class Classifier {
     return this.withVariables(
       qualifiers,
       () => this.routineBody(body, ctx, option),
-      true
+      true,
+      body.funcname?.at(-1)?.String?.sval
     );
   }
 
   routineBody(body, ctx, option) {
     if (body.sql_body) {
+      for (const name of attributes(body.sql_body)) this.call(name);
       for (const [key, value] of Object.entries(body))
         this.walk(value, key === 'sql_body' ? { ...ctx, atomic: true } : ctx);
       return false;
@@ -516,7 +591,8 @@ class Classifier {
     const line = this.bodyLine(ctx, source);
     if (language === 'sql') this.sqlText(source, line, ctx.depth + 1);
     else
-      this.plpgsql(
+      readPlpgsql(
+        this,
         (text) => withBody(ctx.text, location, source, text),
         source,
         line,
@@ -529,110 +605,7 @@ class Classifier {
     const index = source ? ctx.text.indexOf(source) : -1;
     return index === -1 ? ctx.line : ctx.line + lineOf(ctx.text, index) - 1;
   }
-
-  // Compiles the PL/pgSQL body `source` inside the routine text that
-  // `routineText` builds around a body.
-  plpgsql(routineText, source, line, depth) {
-    let body = source;
-    let tree;
-    try {
-      lexicalCheck(source);
-      for (let attempt = 0; !tree; attempt += 1) {
-        const text = routineText(body);
-        if (text === null)
-          return this.add('unreadable-body (routine body not found)', line);
-        try {
-          tree = parsePlpgsql(text);
-        } catch (error) {
-          if (!(error instanceof SqlParseError)) throw error;
-          const next =
-            attempt < MAX_RETYPES && retypeAsRecord(body, error.message);
-          if (!next)
-            return this.add(`unreadable-body (${error.message})`, line);
-          body = next;
-        }
-      }
-    } catch (error) {
-      if (!(error instanceof SqlScanError)) throw error;
-      return this.add(`unreadable-body (${error.message})`, line);
-    }
-    const functions = tree.plpgsql_funcs ?? [];
-    if (functions.length !== 1)
-      return this.add('unreadable-body (no PL/pgSQL routine)', line);
-    // ALIAS declarations and record initializers are read from the text.
-    let declared;
-    try {
-      declared = plDeclarations(body, functions[0]);
-    } catch (error) {
-      if (!(error instanceof SqlScanError)) throw error;
-      declared = error.message;
-    }
-    if (typeof declared === 'string')
-      return this.add(`unreadable-body (${declared})`, line);
-    const { aliases, records } = declared;
-    // Block labels and variables (NEW, OLD and TG_ too) qualify values.
-    const labels = [];
-    JSON.stringify(functions[0], (field, value) => {
-      if (['label', 'refname'].includes(field) && typeof value === 'string')
-        labels.push(value);
-      return value;
-    });
-    this.withVariables([...labels, ...aliases, ...TRIGGER_VARIABLES], () => {
-      for (const { initializer, line: at } of records)
-        if (initializer !== null)
-          this.sqlText(`SELECT ${initializer}`, line + at - 1, depth);
-      this.plWalk(functions[0], line, line, depth);
-    });
-  }
-
-  // `dynamicField` names the field of `node` that holds a query run as text.
-  plWalk(node, line, base, depth, dynamicField) {
-    if (Array.isArray(node)) {
-      for (const item of node) this.plWalk(item, line, base, depth);
-      return;
-    }
-    if (node === null || typeof node !== 'object') return;
-    const here =
-      typeof node.lineno === 'number' ? base + node.lineno - 1 : line;
-    for (const [key, value] of Object.entries(node)) {
-      if (key === 'PLpgSQL_expr') this.plExpr(value, here, depth, false);
-      else if (key === dynamicField && value?.PLpgSQL_expr)
-        this.plExpr(value.PLpgSQL_expr, here, depth, true);
-      else this.plWalk(value, here, base, depth, DYNAMIC_SQL[key]);
-    }
-  }
-
-  plExpr({ query, parseMode }, line, depth, dynamic) {
-    if (parseMode === 0 && !dynamic) return this.sqlText(query, line, depth);
-    let expression = query;
-    if (parseMode >= 3) {
-      const select = assignmentAsSelect(query);
-      if (select) return this.sqlText(select, line, depth);
-      return this.add(
-        `unreadable-body (assignment ${query.slice(0, 40)})`,
-        line
-      );
-    }
-    const select = `SELECT ${expression}`;
-    if (!dynamic) return this.sqlText(select, line, depth);
-    let tree;
-    try {
-      tree = readSql(select);
-    } catch (error) {
-      if (!(error instanceof SqlScanError)) throw error;
-      return this.add(`unreadable-body (${error.message})`, line);
-    }
-    const target = soleTarget(tree);
-    const sql = stringConst(target);
-    if (sql === undefined)
-      return this.add('unknown (EXECUTE of a computed string)', line);
-    if (!quotedSafely(sql, select, constant(target)?.location))
-      return this.add(ESCAPED_CODE, line);
-    this.sqlText(sql, line, depth + 1);
-  }
 }
-
-const MAX_RETYPES = 32;
 
 /**
  * Reads one migration file: { findings, deletes, cascades, renames, views,
@@ -668,6 +641,8 @@ export function inspectMigrationSql(source) {
     for (const raw of stmts) {
       sent.push(raw.stmt);
       classifier.top = raw.stmt;
+      classifier.block = newBlock();
+      classifier.read(raw.stmt);
       classifier.walk(raw.stmt, { text: piece.text, line, depth: 0, base: 0 });
       classifier.follows ||= !raw.stmt.DeleteStmt;
     }

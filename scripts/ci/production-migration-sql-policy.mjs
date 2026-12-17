@@ -100,6 +100,37 @@ export const ADMITTED_ALTER_TABLE = new Set([
   'AT_ValidateConstraint',
 ]);
 
+// Admitted ALTER TABLE actions that change no policy, trigger, default,
+// column or owner a query of the table runs: any other one changes which
+// rows a query that reads the table sees, or what it computes.
+export const INERT_ALTER_TABLE = new Set([
+  'AT_AddConstraint',
+  'AT_AlterConstraint',
+  'AT_DropConstraint',
+  'AT_DropNotNull',
+  'AT_ReplicaIdentity',
+  'AT_ResetRelOptions',
+  'AT_SetNotNull',
+  'AT_SetOptions',
+  'AT_SetRelOptions',
+  'AT_SetStatistics',
+  'AT_SetStorage',
+  'AT_ValidateConstraint',
+]);
+
+// What other admitted ALTER TABLE actions change for a query of the table
+// (see readFindings in production-migration-sql-reads.mjs): its policies
+// or the roles they hold for, the rows a read returns, and (any other
+// action) what a write returns or runs.
+export const POLICY_ALTER_TABLE = new Set([
+  'AT_ChangeOwner',
+  'AT_DisableRowSecurity',
+  'AT_EnableRowSecurity',
+  'AT_ForceRowSecurity',
+  'AT_NoForceRowSecurity',
+]);
+export const ROW_ALTER_TABLE = new Set(['AT_AddColumn', 'AT_AttachPartition']);
+
 // DROP kinds that remove no stored data, dropped with RESTRICT: CASCADE also
 // drops what depends on them, such as views and the columns typed with a
 // routine's, type's or view's row type.

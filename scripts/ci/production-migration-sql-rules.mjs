@@ -211,8 +211,6 @@ function joinConditions(items, strict, found = []) {
 const holds = (node, kind) =>
   JSON.stringify(node ?? null).includes(`"${kind}"`);
 
-// Names that values in `node` may call as functions of a row: PostgreSQL
-// reads c.f and (c).f as f(c) when c has no column f.
 // The names every column reference in `node` ends with: a column of the
 // DELETE's table, or of a parent whose renamed column its partitions and
 // children take.
@@ -226,7 +224,9 @@ function columns(node) {
   return found;
 }
 
-function attributes(node) {
+// Names that values in `node` may call as functions of a row: PostgreSQL
+// reads c.f and (c).f as f(c) when c has no column f.
+export function attributes(node) {
   const found = [];
   JSON.stringify(node ?? null, (key, value) => {
     const last = key === 'ColumnRef' ? value.fields?.at(-1)?.String : null;
@@ -487,20 +487,13 @@ export const deleteName = (body) =>
 //
 // `unseen` lists the relations a query reads where the condition holds when
 // that query returns no rows: an empty one there matches every row.
-// `attributes` lists the fields the DELETE or the statement holding it
-// (`top`) selects, which may call routines of a row, and `relations` the
-// relations either reads (see jointFindings); `plain` and `columns` are read
-// across pending files (see plainDelete).
-export function deleteFilter(body, variables = new Set(), top = body) {
+// `plain` and `columns` are read across pending files (see plainDelete and
+// jointFindings).
+export function deleteFilter(body, variables = new Set()) {
   const where = body.whereClause;
   const unseen = [];
   const plain = plainDelete(body, variables);
-  const across = {
-    plain,
-    attributes: attributes([body, top]),
-    columns: columns(where),
-    relations: statementRelations([body, top]),
-  };
+  const across = { plain, columns: columns(where) };
   if (where?.A_Const?.boolval && !where.A_Const.boolval.boolval)
     return { filters: true, unseen, ...across };
   if (!where) return { filters: false, unseen, ...across };
@@ -514,21 +507,6 @@ export function deleteFilter(body, variables = new Set(), top = body) {
     (fields.length === 1 && outer && !using && !variables.has(fields[0]));
   const filters = reads(where, { own, unseen, variables });
   return { filters, unseen, ...across };
-}
-
-// The relations `node` reads, other than CTEs it defines: rows a pending
-// migration writes there, or none, may decide what a DELETE removes.
-function statementRelations(node) {
-  const ctes = new Set();
-  const ranges = [];
-  JSON.stringify(node, (key, value) => {
-    if (key === 'CommonTableExpr') ctes.add(value.ctename);
-    if (key === 'RangeVar') ranges.push(value);
-    return value;
-  });
-  return ranges
-    .filter(({ schemaname, relname }) => schemaname || !ctes.has(relname))
-    .map(({ relname }) => relname);
 }
 
 // Column references in `node` that start with a name in `variables`: a
@@ -577,9 +555,10 @@ function constantArray(node, scope, outer) {
 // deletes; a RETURNING list of columns only, which may otherwise run
 // anything once for each row; and a condition without parameters or
 // variables (whose values a caller or a record's columns decide), calls,
-// subqueries, collations or operators named with a schema. The columns and
-// fields it reads are read across pending files as `columns` and
-// `attributes` (see deleteFilter). Rows a statement in another pending file
+// subqueries, collations or operators named with a schema. The columns it
+// reads are read across pending files as `columns` (see deleteFilter), and
+// the fields its statement selects as its block's `attributes` (see
+// readsInto). Rows a statement in another pending file
 // writes or reads cannot decide it (see jointFindings).
 export function plainDelete(body, variables = new Set()) {
   if ((body.usingClause ?? []).length > 0 || body.withClause) return false;

@@ -547,3 +547,42 @@ export function plDeclarations(body, func) {
     })),
   };
 }
+
+// Code taken from a string: with a backslash, its value depends on
+// standard_conforming_strings unless it was dollar-quoted. `location` is the
+// string's UTF-8 byte offset in `text` (its AS keyword when `afterAs`).
+export function quotedSafely(value, text, location, afterAs = false) {
+  if (!value.includes('\\')) return true;
+  if (!Number.isInteger(location) || location < 0) return false;
+  const found = stringAt(text, location, afterAs);
+  return found?.dollar === true && found.value === value;
+}
+
+// PL/pgSQL reads an assignment as `target := query`, where the query may
+// carry FROM and other clauses. With one `:=` or `=` replaced by a comma the
+// text is a SELECT list that the parser lexes as PL/pgSQL does, so all of it
+// is classified: the first operator after which the text parses with a
+// variable reference first is the split. Returns that SELECT, or null.
+export function assignmentAsSelect(query) {
+  for (let i = query.indexOf('='); i !== -1; i = query.indexOf('=', i + 1)) {
+    const at = query[i - 1] === ':' ? i - 1 : i;
+    const select = `SELECT ${query.slice(0, at)} , ${query.slice(i + 1)}`;
+    let tree;
+    try {
+      tree = readSql(select);
+    } catch (error) {
+      if (error instanceof SqlScanError) continue;
+      throw error;
+    }
+    const stmts = tree.stmts ?? [];
+    const targets = stmts.length === 1 && stmts[0].stmt.SelectStmt?.targetList;
+    const first = targets?.[0]?.ResTarget;
+    if (
+      targets.length >= 2 &&
+      first.name === undefined &&
+      (first.val?.A_Indirection?.arg ?? first.val)?.ColumnRef
+    )
+      return select;
+  }
+  return null;
+}

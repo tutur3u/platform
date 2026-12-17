@@ -8,6 +8,7 @@ import {
   REGULAR_STATEMENTS,
   SAFE_SETTINGS,
 } from './production-migration-sql-policy.mjs';
+import { readFindings } from './production-migration-sql-reads.mjs';
 import { exact, SEQUENCE_NAME } from './production-migration-sql-rules.mjs';
 
 // Every identifier in parse tree `tree`, added to `found`: names of
@@ -31,20 +32,21 @@ export function identifiers(tree, found = [], fields = []) {
 
 // True when setting `name` (lowercased) to `value` (see settingFinding) can
 // change how a later DELETE condition reads constants, operators and types.
-// PostgreSQL searches pg_catalog first, and pg_temp before it for types,
-// unless a search_path names them, and an unqualified CREATE lands in the
-// first schema it lists that exists. A harmless search_path lists only
-// plain lowercase names (a quoted one keeps its case and may hold commas or
-// spaces), and pg_temp only last after public or pg_catalog and pg_catalog
-// only first, both in a routine's own SET clause (`clause`) only: an
-// unqualified CREATE lands in pg_temp when the role cannot use the schemas
-// listed before it, and a routine body's unqualified CREATE counts anyway.
-// A setting name the guard cannot read refuses on its own.
+// Any search_path but a routine's own SET clause (`clause`) can: one that
+// leaves out a schema, such as the one an extension's operators live in,
+// can turn a comparison of its type into one of text. PostgreSQL searches
+// pg_catalog first, and pg_temp before it for types, unless a search_path
+// names them, and an unqualified CREATE lands in the first schema it lists
+// that exists. A harmless SET clause lists only plain lowercase names (a
+// quoted one keeps its case and may hold commas or spaces), pg_catalog only
+// first, and pg_temp only last after public or pg_catalog: an unqualified
+// CREATE lands in pg_temp when the role cannot use the schemas listed
+// before it. A setting name the guard cannot read refuses on its own.
 export function reshapingSetting(name, value, clause = false) {
   if (name !== 'search_path')
     return !SAFE_SETTINGS.has(name) && !/^enable_/u.test(name);
   if (value === null) return false;
-  if (value === undefined) return true;
+  if (value === undefined || !clause) return true;
   const schemas = value.split(',').map((part) => part.trim());
   const catalog = schemas.indexOf('pg_catalog');
   const temp = schemas.indexOf('pg_temp');
@@ -57,10 +59,8 @@ export function reshapingSetting(name, value, clause = false) {
   return (
     !plain ||
     catalog > 0 ||
-    (catalog === 0 && !clause) ||
     (temp !== -1 &&
-      (!clause ||
-        temp !== schemas.length - 1 ||
+      (temp !== schemas.length - 1 ||
         !before.some((schema) => ['pg_catalog', 'public'].includes(schema))))
   );
 }
@@ -129,61 +129,76 @@ function madeTypes(type, body) {
 // Routine kinds, whose unqualified names may name built-in routines.
 const ROUTINE_KINDS = ['OBJECT_FUNCTION', 'OBJECT_PROCEDURE', 'OBJECT_ROUTINE'];
 
-// True when statement `body` of kind `type` can change how a later DELETE
-// condition reads its table without naming it. Only the kinds in
-// REGULAR_STATEMENTS cannot: extensions, operators, casts, collations, text
-// search objects (which decide `@@`), rules and event triggers can. Of
-// those kinds, an enum label added or renamed changes what stored values
-// equal and how they order against a label a condition names; a
-// changed composite type, or a column added to a table or view (whose row
-// type a column may hold), changes stored values and typed columns; a schema
-// renamed or dropped can leave a search_path whose first schema is pg_temp;
-// a built-in routine, which an unqualified ALTER FUNCTION may name, backs
+// Whether statement `body` of kind `type` can change how a DELETE condition
+// reads its table without naming it: 'local' when it can for a DELETE after
+// it in its own file too, 'joint' when only for one in a later file (whose
+// author cannot see it), else false. Only the kinds in REGULAR_STATEMENTS
+// cannot: extensions, operators, casts, collations, text search objects
+// (which decide `@@`), rules and event triggers can. Of those kinds, a
+// built-in routine, which an unqualified ALTER FUNCTION may name, backs
 // built-in operators; and an object made, renamed, dropped or moved in a
 // system schema, or a built-in type renamed, changes what names read. A
 // built-in routine an unqualified name moves or renames can then be
 // replaced in place. An unqualified CREATE lands in pg_temp when the current
 // role cannot use the schemas a search_path lists before it, so a type made
 // under a built-in type's name counts, as does a multirange type or
-// sequence an option names (or one whose name it cannot read); in a routine body (`deferred`), whose SET
-// clause may list pg_catalog first, any unqualified routine, type or
-// relation made counts.
+// sequence an option names (or one whose name it cannot read); in a routine
+// body (`deferred`), whose SET clause may list pg_catalog first, any
+// unqualified routine, type or relation made counts.
+//
+// For a later file: an enum label added or renamed changes what stored
+// values equal and how they order against a label a condition names; a
+// changed composite type, or a column added to a table or view (whose row
+// type a column may hold), changes stored values and typed columns; a
+// schema renamed or dropped can leave a search_path whose first schema is
+// pg_temp; and a routine or trigger replaced, altered or given another
+// owner changes the operators, casts, policies and triggers it backs, which
+// find it by OID, without naming them.
 export function reshapingStatement(type, body, deferred = false) {
-  if (!REGULAR_STATEMENTS.has(type)) return true;
+  if (!REGULAR_STATEMENTS.has(type)) return 'local';
   if (type === 'CreateFunctionStmt') {
     const { schema } = routineName(body.funcname);
-    return schema === 'pg_catalog' || (deferred && schema === undefined);
+    if (schema === 'pg_catalog' || (deferred && schema === undefined))
+      return 'local';
+    return body.replace === true && 'joint';
   }
   if (type === 'AlterFunctionStmt') {
     const { schema } = routineName(body.func?.objname);
-    return schema === undefined || schema === 'pg_catalog';
+    return schema === undefined || schema === 'pg_catalog' ? 'local' : 'joint';
   }
-  if (type === 'ViewStmt' && body.replace === true) return true;
+  if (
+    (type === 'AlterOwnerStmt' && ROUTINE_KINDS.includes(body.objectType)) ||
+    (['CreateTrigStmt', 'ViewStmt'].includes(type) && body.replace === true)
+  )
+    return 'joint';
   if (
     madeTypes(type, body).some(
       (made) =>
         made.length === 0 || (made.length === 1 && deferred) || systemName(made)
     )
   )
-    return true;
+    return 'local';
   if (['AlterObjectSchemaStmt', 'DropStmt', 'RenameStmt'].includes(type)) {
     const kind = body.renameType ?? body.removeType ?? body.objectType;
     const named = [body.object, ...(body.objects ?? [])].map(objectName);
-    return (
-      !REGULAR_OBJECTS.has(kind) ||
+    if (
       SYSTEM_SCHEMA.test(body.newschema ?? '') ||
       named.some(systemName) ||
       PLAIN_TYPES.has(body.newname) ||
       (ROUTINE_KINDS.includes(kind) && named.some((name) => name.length === 1))
-    );
+    )
+      return 'local';
+    return !REGULAR_OBJECTS.has(kind) && 'joint';
   }
+  if (type === 'AlterTableStmt' && !REGULAR_RELATIONS.has(body.objtype))
+    return 'local';
   return (
-    (type === 'AlterTableStmt' && !REGULAR_RELATIONS.has(body.objtype)) ||
-    (type === 'AlterTableStmt' &&
+    ((type === 'AlterTableStmt' &&
       (body.cmds ?? []).some(
         (cmd) => cmd.AlterTableCmd?.subtype === 'AT_AddColumn'
       )) ||
-    type === 'AlterEnumStmt'
+      type === 'AlterEnumStmt') &&
+    'joint'
   );
 }
 
@@ -216,6 +231,14 @@ export const INSPECTION = [
   'fields',
   'reshapes',
   'calls',
+  'edges',
+  'places',
+  'ctes',
+  'triggers',
+  'runs',
+  'hooks',
+  'roles',
+  'added',
 ];
 
 const CASCADING_DELETE =
@@ -229,11 +252,14 @@ const CASCADING_DELETE =
 // A view or renamed relation can turn a DELETE from it into one of every row
 // of a table, and a relation made by a pending migration holds rows the
 // guard cannot see, such as none, which a DELETE condition can test: one
-// that runs at once refuses when its statement reads such a relation other
-// than its table, and one stored to run later when its condition depends on
-// one being empty (see deleteFilter). A field
-// a DELETE condition selects calls a routine of that name taking the row,
-// which any pending migration may make.
+// stored to run later refuses when its condition depends on one being
+// empty (see deleteFilter), and one that runs as the migrations apply (at
+// once, or in a routine or prepared statement one of them calls, executes,
+// runs as a trigger while writing rows, or reaches through other routine
+// bodies) refuses when its statement reaches what they make (see
+// readFindings). A field a DELETE's statement selects calls a routine of
+// that name taking the row, which any pending migration may make. Names
+// compare lowercased.
 //
 // What another pending file does can decide a DELETE in ways no name in
 // the DELETE shows: rows, sequences, settings, comments, types, collations
@@ -250,19 +276,45 @@ const CASCADING_DELETE =
 // how constants read.
 export function jointFindings(inspections) {
   const all = (field) => new Set(inspections.flatMap((item) => item[field]));
+  const lowered = (field) =>
+    new Set([...all(field)].map((name) => name?.toLowerCase()));
   const cascades = inspections.some(({ cascades }) => cascades.length > 0);
   const renamed = all('renames');
   const views = all('views');
-  const created = all('relations');
-  const routines = new Set([...renamed, ...all('routines')]);
-  // A routine a pending migration makes and calls runs its DELETEs at once.
-  const called = [...all('calls')].some((name) => routines.has(name));
+  const created = new Set([...all('relations'), ...all('ctes')]);
+  const routines = new Set([...lowered('renames'), ...lowered('routines')]);
+  const pending = {
+    made: lowered('relations'),
+    places: inspections.flatMap((item) => item.places),
+    routines,
+    hooks: [...all('hooks')],
+    roles: all('roles').size > 0,
+    added: lowered('added'),
+  };
+  // A routine or prepared statement a pending migration makes runs its
+  // DELETEs at once when one calls or executes it, or writes rows while it
+  // may run as a trigger, or calls a routine whose body does either.
+  const called = lowered('calls');
+  const edges = inspections.flatMap((item) => item.edges);
+  const writes = [...lowered('runs')];
+  for (let grew = true; grew;) {
+    const size = called.size;
+    if (writes.some((name) => name === '' || called.has(name)))
+      for (const name of lowered('triggers')) called.add(name);
+    for (const [from, to] of edges)
+      if (called.has(from?.toLowerCase())) called.add(to?.toLowerCase());
+    grew = called.size > size;
+  }
   const lower = (list) => list.map((name) => name?.toLowerCase());
   return inspections.map(({ deletes }, i) => {
     const found = [];
-    const add = (kind, line) => found.push({ kind, line });
+    const add = (kind, line) => {
+      if (!found.some((item) => item.kind === kind && item.line === line))
+        found.push({ kind, line });
+    };
     for (const item of deletes) {
       const { line, table, relation, unseen, deferred } = item;
+      const runs = !deferred || called.has(item.routine?.toLowerCase());
       if (cascades) add(CASCADING_DELETE, line);
       if (renamed.has(table))
         add('delete-all (routine renamed to the table)', line);
@@ -271,20 +323,18 @@ export function jointFindings(inspections) {
           'delete-all (DELETE through a view a pending migration makes)',
           line
         );
-      if (item.attributes.some((name) => routines.has(name)))
+      if (item.block.attributes.some((name) => routines.has(name)))
         add(
           'delete-all (DELETE filtered by a routine a pending migration makes)',
           line
         );
-      if (
-        unseen.some((name) => created.has(name) || SEQUENCE_NAME.test(name)) ||
-        ((!deferred || called) &&
-          item.relations.some((name) => name !== relation && created.has(name)))
-      )
+      if (unseen.some((name) => created.has(name) || SEQUENCE_NAME.test(name)))
         add(
           'delete-all (DELETE filtered by a relation a pending migration makes)',
           line
         );
+      if (runs)
+        for (const { kind } of readFindings(item, pending)) add(kind, line);
       const others = inspections.filter((_, j) => j < i || (deferred && j > i));
       if (others.length === 0) continue;
       const theirs = (fields) =>

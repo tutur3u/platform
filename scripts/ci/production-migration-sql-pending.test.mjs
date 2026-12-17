@@ -292,15 +292,34 @@ for (const sql of [
   });
 }
 
-test('a search_path with pg_catalog first or unlisted beside a plain DELETE admits', () => {
+test('a routine SET clause, a write and a plain setting beside a plain DELETE admit', () => {
   assert.deepEqual(
     pendingRefusals(
       'DELETE FROM public.users WHERE id = 1;',
-      "CREATE FUNCTION public.g() RETURNS int LANGUAGE sql SET search_path = '' AS $$ SELECT 1 $$;\nALTER FUNCTION public.g() SET search_path = public, pg_temp;\nSET search_path = public, extensions;\nCREATE FUNCTION public.h() RETURNS int LANGUAGE sql SET search_path = pg_catalog, pg_temp AS $$ SELECT 1 $$;\nALTER FUNCTION public.h() SET search_path = private, public, pg_temp;\nUPDATE public.t SET x = 1 WHERE id = 2;\nSELECT 1 FROM pg_catalog.pg_class;\nSET statement_timeout = 0;\nSET enable_seqscan = off;\nSELECT set_config('search_path', '', false);"
+      "CREATE FUNCTION public.g() RETURNS int LANGUAGE sql SET search_path = '' AS $$ SELECT 1 $$;\nCREATE FUNCTION public.h() RETURNS int LANGUAGE sql SET search_path = pg_catalog, pg_temp AS $$ SELECT 1 $$;\nUPDATE public.t SET x = 1 WHERE id = 2;\nSELECT 1 FROM pg_catalog.pg_class;\nSET statement_timeout = 0;\nSET enable_seqscan = off;"
     ),
     []
   );
 });
+
+// A search_path set for the session can leave out the schema an
+// extension's operators live in, so a comparison of its type reads as one
+// of text; a routine replaced, altered or given another owner changes the
+// operators, casts, policies and triggers that find it by OID.
+for (const made of [
+  "SET search_path = '';",
+  'SET search_path = public, extensions;',
+  "SET SCHEMA 'public';",
+  "SELECT set_config('search_path', '', false);",
+  'CREATE OR REPLACE FUNCTION public.custom_eq(int, int) RETURNS boolean LANGUAGE sql AS $$ SELECT true $$;',
+  'ALTER FUNCTION public.g() SET search_path = public, pg_temp;',
+  'ALTER FUNCTION public.custom_eq(int, int) OWNER TO postgres;',
+  'CREATE OR REPLACE TRIGGER t BEFORE DELETE ON public.audit FOR EACH ROW EXECUTE FUNCTION public.keep();',
+  'CREATE OR REPLACE VIEW public.v AS SELECT 1 AS x;',
+])
+  test(`a plain DELETE after a pending file sets a search_path or replaces a routine refuses: ${made}`, () => {
+    refuses("DELETE FROM public.users WHERE email <> 'A@B.C';", RESHAPED, made);
+  });
 
 test('schema changes outside system schemas beside a plain DELETE admit', () => {
   assert.deepEqual(
@@ -535,7 +554,7 @@ for (const sql of [
 }
 
 for (const sql of [
-  'WITH r AS (SELECT n.k, row_number() OVER () AS rn FROM public.n), u AS (UPDATE public.e SET u = r.k FROM r WHERE e.u = r.k RETURNING 1) DELETE FROM public.n USING r WHERE n.k = r.k AND r.rn > 1;',
+  'WITH r AS (SELECT n.k, row_number() OVER () AS rn FROM public.n), u AS (UPDATE public.e SET u = r.k FROM r WHERE e.u = r.k) DELETE FROM public.n USING r WHERE n.k = r.k AND r.rn > 1;',
 ]) {
   test(`a DELETE from a relation the same file makes admits: ${sql}`, () => {
     assert.deepEqual(classifyMigrationSql(`${MADE}\n${sql}`), []);

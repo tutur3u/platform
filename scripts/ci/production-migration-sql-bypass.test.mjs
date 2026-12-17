@@ -670,6 +670,7 @@ test('a routine made in one pending file refuses a DELETE that calls it as a col
     }),
     [
       `${migration('20990101000001_delete')}:1: delete-all (DELETE filtered by a routine a pending migration makes)`,
+      `${migration('20990101000001_delete')}:1: delete-all (DELETE reads a system catalog or looks objects up)`,
       `${migration('20990101000001_delete')}:1: delete-all (DELETE beside other pending migrations reads more than its columns and constants)`,
     ]
   );

@@ -370,11 +370,22 @@ Where wired, use the 30–60 minute post-deploy watch with automatic rollback.
   pending migration adds a cascading foreign key or attaches a partition,
   `DELETE` from a table whose name a pending migration gives a routine,
   `DELETE` through a view a pending migration makes or renames, `DELETE`
-  that runs at once in a statement that reads a relation a pending migration
-  makes (other than its own table), `DELETE` stored to run later whose
-  condition depends on such a relation being empty (or that reads one at
-  all, when a pending migration calls a routine one makes), `DELETE` whose
-  statement
+  stored to run later whose condition depends on a relation a pending
+  migration makes being empty, `DELETE` that runs as the pending migrations
+  apply (at once, or in a routine or prepared statement one of them calls,
+  executes, runs as a trigger while writing rows, or reaches through other
+  routine bodies) whose statement reads a relation a pending migration makes
+  other than its own table (also as a CTE of that name, the target of a
+  write whose `RETURNING` rows it reads, or a string naming it), calls a
+  routine a pending migration makes, reads a table whose columns or rows a
+  pending migration changes (or whose triggers or defaults change, when it
+  reads rows a write of that table returns, or whose policies change beside
+  a role or owner change), reads a system catalog or looks an object up by
+  name or OID (`regclass` casts, `pg_relation_size`, `table_to_xml`,
+  sequence values), reads a column a pending migration adds to its table,
+  or runs in or after a statement of its file that changes a setting, makes
+  a temporary object or otherwise changes how constants and operators read,
+  `DELETE` whose statement
   selects a field named like a routine a pending migration makes (`users.f`
   calls `f(users)`), `DELETE` stored in a routine, prepared statement or
   `pg_cron` job beside another pending migration file (its caller's
@@ -387,18 +398,20 @@ Where wired, use the 30–60 minute post-deploy watch with automatic rollback.
   statement of its own that follows nothing in its file but other `DELETE`s,
   and that file
   runs only statement kinds on an allowlist (no extensions, operators, casts, rules or text
-  search objects), changes no setting outside a short allowlist (a
-  `search_path` counts when it lists `pg_temp` outside a routine's own `SET`
-  clause, or can put another schema ahead of `pg_catalog` or send an
-  unqualified `CREATE` into it, and `SET ROLE` counts), makes no temporary object, writes no system catalog (also
+  search objects), changes no setting outside a short allowlist (any
+  `search_path` outside a routine's own `SET` clause counts, as does one
+  there that can put another schema ahead of `pg_catalog` or send an
+  unqualified `CREATE` into `pg_temp`, and `SET ROLE` counts), makes no temporary object, writes no system catalog (also
   through a view or an unqualified `pg_` name), renames or drops no schema,
   makes, renames, drops or moves nothing in `pg_catalog` or `pg_temp`, makes
   or renames no type under a built-in type's name (also a multirange type or
   identity sequence an option names, quoted or not), makes no unqualified routine, type or
   relation inside a routine body, changes no composite type, adds or renames
   no enum label, adds no column and replaces no view (a column may hold
-  a table's or view's row type), and alters, renames, drops or moves no routine by an
-  unqualified name,
+  a table's or view's row type), replaces, alters or gives another owner to
+  no routine and replaces no trigger (operators, casts, policies and
+  triggers find a routine by OID), and renames, drops or moves no routine by
+  an unqualified name,
   column type changes, `CASCADE` drops of any kind,
   changes to `cron` job tables, extensions outside its allowlist, calls of
   functions that run SQL text or delete large objects, roles named like a
