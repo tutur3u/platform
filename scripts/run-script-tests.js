@@ -20,6 +20,7 @@ const TIMING_SENSITIVE_TESTS = new Set([
   'scripts/e2e-owned-process-group.test.js',
   'scripts/ci/normalize-release-notes.test.js',
   'scripts/ci/production-publication-policy.test.js',
+  'scripts/ci/serving-workers-recovery.test.mjs',
   'scripts/ci/sdk-dev-pack-process.test.js',
   'scripts/sdk-rollout-descriptor.test.js',
   'scripts/sdk-rollout-race.test.js',
