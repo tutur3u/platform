@@ -54,6 +54,7 @@ export interface FeedCloudflare {
 }
 
 export interface FeedDependencies {
+  progress?: (rows:DeploymentRow[])=>void;
   coordinator: FeedCoordinator | null;
   /** Null when no GitHub token is configured: the Worker makes no GitHub reads. */
   github: Pick<GitHubReader, 'commit' | 'workflowRuns'> | null;
@@ -124,7 +125,7 @@ export function runWorkflows(projects: readonly DeployProject[]) {
     .slice(0, MAX_RUN_WORKFLOWS);
 }
 
-async function readCoordinator(coordinator: FeedCoordinator | null) {
+async function readCoordinator(coordinator: FeedCoordinator | null, progress?: FeedDependencies['progress']) {
   if (!coordinator)
     return {
       state: 'unconfigured' as const,
@@ -153,9 +154,11 @@ async function readCoordinator(coordinator: FeedCoordinator | null) {
       return [];
     }
     ok++;
-    return result.state.lanes.flatMap((lane) =>
+    const rows=result.state.lanes.flatMap((lane) =>
       coordinatorRows({ ...target, lane })
     );
+    progress?.(rows);
+    return rows;
   });
   return {
     state: targets.length === 0 ? ('ok' as const) : summarize(ok, failed),
@@ -186,7 +189,7 @@ async function readRuns(
   return { ok, failed, rows: rows.flat() };
 }
 
-async function readCloudflare(cloudflare: FeedCloudflare | null) {
+async function readCloudflare(cloudflare: FeedCloudflare | null, progress?: FeedDependencies['progress']) {
   if (!cloudflare)
     return {
       state: 'unconfigured' as const,
@@ -214,13 +217,15 @@ async function readCloudflare(cloudflare: FeedCloudflare | null) {
         return [];
       }
       ok++;
-      const versions =
-        (await cloudflare.versions?.(script).catch(() => null)) ?? [];
-      return cloudflareRows(deployments, versions);
+      const versions = cloudflare.versions ? await cloudflare.versions(script).catch(()=>null):[];
+      if(versions===null) failed++;
+      const rows=cloudflareRows(deployments,versions??[]);
+      progress?.(rows);
+      return rows;
     }
   );
   return {
-    state: scripts.length === 0 ? ('ok' as const) : summarize(ok, failed),
+    state: summarize(ok, failed+(cloudflare.errors?.().length??0)),
     rows: rows.flat(),
     errors: cloudflare.errors?.() ?? [],
   };
@@ -270,8 +275,8 @@ export async function buildDeploymentFeed(
   deps: FeedDependencies
 ): Promise<DeploymentFeed> {
   const [coordinator, cloudflare] = await Promise.all([
-    readCoordinator(deps.coordinator),
-    readCloudflare(deps.cloudflare),
+    readCoordinator(deps.coordinator, deps.progress),
+    readCloudflare(deps.cloudflare,deps.progress),
   ]);
   const runs = await readRuns(deps.github, coordinator.projects);
   const merged = mergeFeedRows({

@@ -25300,6 +25300,9 @@
       "freshness": {
         "updated": "Cập nhật {age} trước",
         "unknown_age": "Không rõ thời điểm cập nhật",
+        "updating": "Đang cập nhật các lần triển khai…",
+        "failed": "Cập nhật không thành công. Đang hiển thị dữ liệu đã lưu.",
+        "partial": "Kết quả chưa đầy đủ, đang cập nhật · {sources}",
         "polling_live": "Làm mới mỗi 5 giây",
         "polling_idle": "Làm mới mỗi 30 giây",
         "stale": "Dữ liệu đã cũ",

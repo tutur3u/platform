@@ -25300,6 +25300,9 @@
       "freshness": {
         "updated": "Updated {age} ago",
         "unknown_age": "Update time unknown",
+        "updating": "Updating deployments…",
+        "failed": "Refresh failed. Showing saved deployments.",
+        "partial": "Partial results, still updating · {sources}",
         "polling_live": "Refreshing every 5 s",
         "polling_idle": "Refreshing every 30 s",
         "stale": "Data is stale",

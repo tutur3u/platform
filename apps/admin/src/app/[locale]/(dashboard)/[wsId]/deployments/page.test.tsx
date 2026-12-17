@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   permissions: new Set<string>(),
   candidates: vi.fn(),
+  initial:vi.fn(),
   grants: vi.fn(),
   pins: vi.fn(),
   notFound: vi.fn(() => {
@@ -17,6 +18,7 @@ vi.mock('next/server', async (importOriginal) => ({
   ...(await importOriginal<typeof import('next/server')>()),
   connection: vi.fn(),
 }));
+vi.mock('@/lib/deployments-feed/feed.server',()=>({getInitialFeed:mocks.initial}));
 vi.mock('server-only', () => ({}));
 vi.mock('@tuturuuu/satellite/auth', () => ({
   getSatelliteAppSessionUser: async () => ({ id: 'auditor-1' }),
@@ -65,7 +67,11 @@ import Page from './page';
 const renderPage = async (searchParams = '') =>
   render(
     <NuqsTestingAdapter searchParams={searchParams}>
-      {await Page()}
+      {await Page({
+        searchParams: Promise.resolve(
+          Object.fromEntries(new URLSearchParams(searchParams))
+        ),
+      })}
     </NuqsTestingAdapter>
   );
 
@@ -93,6 +99,7 @@ describe('deployments page access', () => {
     await renderPage();
     expect(screen.getByTestId('feed')).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'tabs.timeline' })).toBeVisible();
+    expect(mocks.initial).toHaveBeenCalledWith('auditor-1');
     expect(screen.queryByRole('tab', { name: 'tabs.lanes' })).toBeNull();
     expect(screen.queryByTestId('lanes')).toBeNull();
     expect(mocks.candidates).not.toHaveBeenCalled();
@@ -102,6 +109,7 @@ describe('deployments page access', () => {
   it('answers not found to a non-admin before reading any release data', async () => {
     await expect(Page()).rejects.toMatchObject({ message: 'NEXT_NOT_FOUND' });
     expect(mocks.notFound).toHaveBeenCalledOnce();
+    expect(mocks.initial).not.toHaveBeenCalled();
     expect(mocks.candidates).not.toHaveBeenCalled();
     expect(mocks.pins).not.toHaveBeenCalled();
   });
@@ -118,17 +126,23 @@ describe('deployments page access', () => {
     );
     expect(screen.getByTestId('feed')).toBeInTheDocument();
     expect(mocks.notFound).not.toHaveBeenCalled();
+    expect(mocks.initial).toHaveBeenCalledWith('staff');
+    expect(mocks.candidates).not.toHaveBeenCalled();
+    expect(mocks.pins).not.toHaveBeenCalled();
   });
 
   it('opens the timeline from its link for grantees and viewers', async () => {
     mocks.permissions = new Set(['view_infrastructure']);
     await renderPage('?view=timeline');
+    expect(mocks.initial).not.toHaveBeenCalled();
     expect(screen.getByRole('tab', { name: 'tabs.timeline' })).toHaveAttribute(
       'aria-selected',
       'true'
     );
     expect(screen.getByTestId('timeline')).toBeInTheDocument();
     expect(screen.queryByTestId('feed')).toBeNull();
+    expect(mocks.candidates).not.toHaveBeenCalled();
+    expect(mocks.pins).not.toHaveBeenCalled();
   });
 
   it('keeps a grantee off the lanes view even from its link', async () => {
@@ -153,7 +167,7 @@ describe('deployments page access', () => {
       'view_infrastructure',
       'manage_workspace_roles',
     ]);
-    await renderPage();
+    await renderPage('?view=lanes');
     expect(screen.getByRole('tab', { name: 'tabs.lanes' })).toBeVisible();
     expect(mocks.pins).toHaveBeenCalledWith(
       expect.objectContaining({ actor: 'staff', operator: true })

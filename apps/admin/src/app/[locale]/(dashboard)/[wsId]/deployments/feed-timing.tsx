@@ -81,7 +81,7 @@ export function FeedTiming({ row }: { row: DeploymentRow }) {
  * provider deployments the coordinator never recorded, commits still waiting
  * for metadata, and the last source read error.
  */
-export function FeedFreshness({ feed }: { feed: DeploymentFeed }) {
+export function FeedFreshness({ feed,preview=false,failed=false }: { feed: DeploymentFeed; preview?:boolean;failed?:boolean }) {
   const t = useTranslations('deployments.feed.freshness');
   const now = useNow({ updateInterval: 1000 }).getTime();
   // The same clock and rule as the query's refetch interval.
@@ -90,7 +90,11 @@ export function FeedFreshness({ feed }: { feed: DeploymentFeed }) {
   const age = Number.isNaN(generatedAt) ? null : Math.max(0, now - generatedAt);
   const stale = age === null || age > staleAfterMs(polling);
   const errors = Object.entries(feed.sourceErrors ?? {});
+  const names=useTranslations('deployments.feed.sources');
+  const incomplete=Object.entries(feed.sources).filter(([,state])=>state==='partial'||state==='unavailable').map(([provider])=>names(provider as keyof DeploymentFeed['sources']));
   const notes = [
+    failed||feed.refreshFailed ? t('failed') : null,
+    !preview && incomplete.length?t('partial',{sources:incomplete.join(', ')}):null,
     stale ? t('stale') : null,
     feed.unrecorded > 0 ? t('unrecorded', { count: feed.unrecorded }) : null,
     feed.commitsPending > 0
@@ -119,7 +123,7 @@ export function FeedFreshness({ feed }: { feed: DeploymentFeed }) {
             ? t('unknown_age')
             : t('updated', { age: formatDuration(age) ?? '0s' })}
         </span>
-        <span>{t(polling ? 'polling_live' : 'polling_idle')}</span>
+        <span>{preview ? (failed?null:t('updating')) :t(polling ? 'polling_live' : 'polling_idle')}</span>
       </span>
       {notes.map((note) => (
         <span key={note} className="text-warning">

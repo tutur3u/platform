@@ -1,4 +1,5 @@
-import { getTranslations } from 'next-intl/server';
+import { getInitialFeed } from '@/lib/deployments-feed/feed.server';
+import {getTranslations} from 'next-intl/server';
 import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
 import { authorizeAdminSection } from '@/lib/admin-access/gate';
@@ -9,7 +10,9 @@ import { DeploymentsClient } from './deployments-client';
 import { DeploymentsTabs } from './deployments-tabs';
 import { ReleaseCandidatesPanel } from './release-candidates-panel';
 
-export default async function DeploymentsPage() {
+export default async function DeploymentsPage({
+  searchParams,
+}: { searchParams?: Promise<Record<string,string|string[]|undefined>> } = {}) {
   await connection();
   const access = await authorizeAdminSection({
     mode: 'read',
@@ -17,43 +20,41 @@ export default async function DeploymentsPage() {
     section: 'deployments',
   });
   if (!access.ok) notFound();
-  if (access.via === 'grant') {
-    // Grantees read the feed and the timeline; lanes and pins stay root.
-    const t = await getTranslations('deployments');
-    return (
-      <div className="space-y-6">
-        <h1 className="font-semibold text-2xl tracking-tight">{t('title')}</h1>
-        <DeploymentsTabs />
-      </div>
-    );
-  }
-  const viewer = access.root;
-  // Actions need the root-workspace operator permission; the API routes
-  // enforce it, and the page hides controls a viewer cannot use. The feed and
-  // timeline tabs are read-only for everyone.
-  const operator = await authorizeInfrastructureAdminRequest(
-    'manage_workspace_roles'
-  );
-  const [t, { available, candidates }] = await Promise.all([
+  // The viewer pays for candidate, fence and pin reads only on the lanes tab.
+  const canViewLanes = access.via === 'root';
+  const params=await searchParams;
+  const view=params?.view;
+  const selected = Array.isArray(view) ? view[0] : view;
+  const defaultFeed=(!selected||selected==='all') && !Object.keys(params??{}).some(key=>key!=='view');
+  const [t, lanes, initial] = await Promise.all([
     getTranslations('deployments'),
+    access.via === 'root' && selected === 'lanes'
+      ? releaseLanes(access.root.user.id)
+      : null,
+    defaultFeed?getInitialFeed(access.via==='root'?access.root.user.id:access.userId):undefined,
+  ]);
+  return (
+    <div className="space-y-6">
+      <h1 className="font-semibold text-2xl tracking-tight">{t('title')}</h1>
+      <DeploymentsTabs canViewLanes={canViewLanes} lanes={lanes} initial={initial} viewer={access.via==='root'?access.root.user.id:access.userId} />
+    </div>
+  );
+}
+
+async function releaseLanes(actor: string) {
+  const [operator, { available, candidates }] = await Promise.all([
+    authorizeInfrastructureAdminRequest('manage_workspace_roles'),
     getReleaseCandidates(),
   ]);
   const pins = await getReleasePinBundles({
-    actor: viewer.user.id,
+    actor,
     candidates,
     operator: operator.ok,
   });
   return (
-    <div className="space-y-6">
-      <h1 className="font-semibold text-2xl tracking-tight">{t('title')}</h1>
-      <DeploymentsTabs
-        lanes={
-          <div className="space-y-8">
-            <DeploymentsClient canOperate={operator.ok} />
-            <ReleaseCandidatesPanel available={available} {...pins} />
-          </div>
-        }
-      />
+    <div className="space-y-8">
+      <DeploymentsClient canOperate={operator.ok} />
+      <ReleaseCandidatesPanel available={available} {...pins} />
     </div>
   );
 }

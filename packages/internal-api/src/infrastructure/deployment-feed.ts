@@ -137,6 +137,8 @@ export interface DeploymentFeed {
   rows: DeploymentRow[];
   /** Activity across the snapshot, including rows outside this page and filter. */
   hasActiveDeployments?: boolean;
+  /** The visible rows predate the last unsuccessful refresh. */
+  refreshFailed?: boolean;
   total?: number;
   matched?: number;
   facets?: { apps: string[]; authors: string[] };

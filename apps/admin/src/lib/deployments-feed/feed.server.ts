@@ -1,4 +1,6 @@
 import 'server-only';
+import {maybeBridgeRequest} from '@tuturuuu/start-bridge/request-context/reader';
+import { initialFeed, retainFuller, providerTimings, type FeedProgress } from './initial-feed';
 import type {
   DeploymentFeed,
   DeploymentRunGates,
@@ -20,6 +22,8 @@ import type { CommitFacts } from './model';
  * reads behind it are cached and budgeted per Worker (cloudflare-cache.ts).
  */
 const SNAPSHOT_TTL_MS = 4_000;
+// An older snapshot can seed the page but never satisfies an API refresh.
+const PREVIEW_TTL_MS = 300_000;
 /** Rows newer than this that are not confirmed live keep their Worker hot. */
 const HOT_ROW_MS = 30 * 60_000;
 const MAX_CACHED_ACTORS = 32;
@@ -74,7 +78,7 @@ const hotScript = (script: string) => {
 
 function pruneExpiredSnapshots(now: number) {
   for (const [key, entry] of snapshotCache) {
-    if (now - entry.at >= SNAPSHOT_TTL_MS) {
+    if (now - entry.at >= PREVIEW_TTL_MS) {
       snapshotCache.delete(key);
     }
   }
@@ -88,16 +92,16 @@ const githubToken = () =>
   process.env.GITHUB_TOKEN?.trim() ||
   null;
 
-const github = () => {
+const github = (timings = providerTimings()) => {
   const token = githubToken();
   return token
-    ? createGitHubReader({ fetcher: (url, init) => fetch(url, init), token })
+    ? createGitHubReader({ fetcher: timings.fetcher('github'), token })
     : null;
 };
 
 /** The feed's GitHub reader, with publish runs shared across viewers. */
-const feedGitHub = () => {
-  const reader = github();
+const feedGitHub = (timings:ReturnType<typeof providerTimings>) => {
+  const reader = github(timings);
   if (!reader) return null;
   return {
     commit(sha: string) {
@@ -166,7 +170,7 @@ const feedGitHub = () => {
  * Concurrent loads by the same viewer share one in-flight build.
  */
 export async function getDeploymentFeed(
-  actor: string
+  actor: string, progress?: FeedProgress
 ): Promise<DeploymentFeed> {
   const actorKey = actor.trim();
   if (!actorKey) {
@@ -181,7 +185,7 @@ export async function getDeploymentFeed(
       snapshotCache.set(actorKey, cached);
       return cached.feed;
     }
-    snapshotCache.delete(actorKey);
+    if(now-cached.at>=PREVIEW_TTL_MS) snapshotCache.delete(actorKey);
   }
 
   const pending = inflight.get(actorKey);
@@ -190,23 +194,25 @@ export async function getDeploymentFeed(
   const coordinatorConfig = readCoordinatorConfig();
   const cloudflareConfig = readCloudflareConfig();
   const epoch = cacheEpoch;
+  const timings=providerTimings();
   const request = buildDeploymentFeed({
+    progress,
     coordinator: coordinatorConfig
-      ? createCoordinatorClient(coordinatorConfig, actorKey)
+      ? createCoordinatorClient(coordinatorConfig, actorKey, timings.fetcher('coordinator'))
       : null,
-    github: feedGitHub(),
+    github: feedGitHub(timings),
     cloudflare: cloudflareConfig
       ? cloudflareCache.wrap(
-          createCloudflareReader(cloudflareConfig, (url, init) =>
-            fetch(url, init)
-          ),
+          createCloudflareReader(cloudflareConfig,timings.fetcher('cloudflare')),
           hotScript
         )
       : null,
     commitCache,
     now: Date.now,
   })
-    .then((feed) => {
+    .then((result) => {
+      const feed=retainFuller(cached && now-cached.at<PREVIEW_TTL_MS ?cached.feed:undefined,result);
+      timings.record(feed);
       if (epoch === cacheEpoch) {
         const finishedAt = Date.now();
         rememberHotApps(feed, finishedAt);
@@ -221,6 +227,12 @@ export async function getDeploymentFeed(
       }
       return feed;
     })
+    .catch((error:unknown)=>{
+      if(!cached?.feed.rows.length || now-cached.at>=PREVIEW_TTL_MS) throw error;
+      const feed={...cached.feed,refreshFailed:true};
+      timings.record(feed);
+      return feed;
+    })
     .finally(() => {
       if (inflight.get(actorKey) === request) {
         inflight.delete(actorKey);
@@ -228,6 +240,19 @@ export async function getDeploymentFeed(
     });
   inflight.set(actorKey, request);
   return request;
+}
+
+
+/** Called only after section authorization. Reuse the viewer's completed
+ * snapshot, or show the first lane results while the full read finishes. */
+export async function getInitialFeed(actor: string) {
+  const key = actor.trim();
+  if(!key) return undefined;
+  const cached=snapshotCache.get(key);
+  const previous=cached && Date.now()-cached.at<PREVIEW_TTL_MS ? cached.feed:undefined;
+  const waitUntil=maybeBridgeRequest()?.waitUntil;
+  if(!waitUntil && !previous?.rows.length) return undefined;
+  return initialFeed(previous,progress=>getDeploymentFeed(key,progress),work=>waitUntil?.(work)).catch(()=>undefined);
 }
 
 export async function getDeploymentRunGates(

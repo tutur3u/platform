@@ -31,6 +31,7 @@ import {
 } from './feed-filters';
 import { FeedPagination, PAGE_SIZES } from './feed-pagination';
 import { FeedRow } from './feed-row';
+import {retainFuller} from '@/lib/deployments-feed/snapshot';
 import { FeedFreshness } from './feed-timing';
 import { FeedToolbar } from './feed-toolbar';
 
@@ -99,7 +100,7 @@ function SourceHealth({ feed }: { feed: Feed }) {
   );
 }
 
-export function DeploymentFeed() {
+export function DeploymentFeed({initial,viewer}: {initial?:Feed;viewer:string}) {
   const t = useTranslations('deployments.feed');
   const now = useNow({ updateInterval: 60_000 }).getTime();
   const [params, setParams] = useQueryStates(filterParsers, {
@@ -120,13 +121,13 @@ export function DeploymentFeed() {
   const query = useQuery({
     queryKey: [
       'infrastructure',
-      'deployment-feed',
+      'deployment-feed', viewer,
       filters,
       params.limit,
       params.cursor,
     ],
-    queryFn: () =>
-      getDeploymentFeed(undefined, {
+    queryFn: async ({client,queryKey}):Promise<Feed> =>
+      retainFuller(client.getQueryData<Feed>(queryKey),await getDeploymentFeed(undefined, {
         limit: params.limit,
         ...(params.cursor && { cursor: params.cursor }),
         ...(filters.app && { app: filters.app }),
@@ -135,14 +136,16 @@ export function DeploymentFeed() {
         q: filters.q.trim(),
         status: filters.statuses.join(','),
         range: filters.range,
-      }),
+      })),
     placeholderData: (previous) => previous,
     retry: false,
     staleTime: LIVE_POLL_MS,
     refetchInterval: (current) =>
       feedRefetchInterval(current.state.data, Date.now()),
   });
-  const data = query.data;
+  const denied = query.error && 'status' in query.error && [401,403,404].includes(Number(query.error.status));
+  const preview = !denied && !query.data && !params.cursor && params.limit==='50' && !params.q && !params.app && !params.env && !params.author && !params.status.length && params.range==='all' ? initial : undefined;
+  const data = denied ? undefined : query.data ?? preview;
   const view = feedView(
     {
       data,
@@ -257,7 +260,7 @@ export function DeploymentFeed() {
           className="space-y-4"
         >
           {toolbar}
-          <FeedFreshness feed={view.feed} />
+          <FeedFreshness feed={view.feed} preview={Boolean(preview)} failed={query.isError} />
           <FadeIn>
             <ul
               aria-label={t('list_label')}
@@ -278,7 +281,7 @@ export function DeploymentFeed() {
               ))}
             </ul>
           </FadeIn>
-          <FeedPagination
+          {!preview && <FeedPagination
             feed={view.feed}
             size={params.limit}
             disabled={query.isPlaceholderData}
@@ -288,8 +291,8 @@ export function DeploymentFeed() {
               listStart.current?.scrollIntoView({ block: 'start' });
               listStart.current?.focus({ preventScroll: true });
             }}
-          />
-          <SourceHealth feed={view.feed} />
+          />}
+          {!preview && <SourceHealth feed={view.feed} />}
         </div>
       );
     default: {
