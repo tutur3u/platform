@@ -9,7 +9,6 @@ import {
   Coffee,
   DollarSign,
   Gift,
-  HeartHandshake,
   Hotel,
   Key,
   MessageSquare,
@@ -254,55 +253,6 @@ export default function HospitalityPage() {
             </p>
           </SolutionCard>
         </div>
-      </motion.section>
-
-      {/* Success Story */}
-      <motion.section variants={itemVariants} className="mb-24">
-        <SolutionCard className="overflow-hidden">
-          <div className="grid md:grid-cols-2">
-            <div className="p-8">
-              <HeartHandshake className="mb-4 h-8 w-8 text-primary" />
-              <h2 className="mb-4 font-bold text-2xl">Success Story</h2>
-              <p className="mb-4 text-muted-foreground">
-                "This platform has revolutionized how we manage our properties.
-                Guest satisfaction has soared, and our operations are more
-                efficient than ever."
-              </p>
-              <p className="font-semibold">- Sarah Thompson</p>
-              <p className="text-muted-foreground text-sm">
-                General Manager, Luxury Hotels Group
-              </p>
-            </div>
-            <div className="flex items-center justify-center bg-primary/5 p-8">
-              <div className="grid gap-4 text-center">
-                <div>
-                  <div className="mb-2 font-bold text-3xl text-primary">
-                    40%
-                  </div>
-                  <div className="text-muted-foreground text-sm">
-                    Increased Efficiency
-                  </div>
-                </div>
-                <div>
-                  <div className="mb-2 font-bold text-3xl text-primary">
-                    95%
-                  </div>
-                  <div className="text-muted-foreground text-sm">
-                    Guest Satisfaction
-                  </div>
-                </div>
-                <div>
-                  <div className="mb-2 font-bold text-3xl text-primary">
-                    30%
-                  </div>
-                  <div className="text-muted-foreground text-sm">
-                    Revenue Growth
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </SolutionCard>
       </motion.section>
 
       {/* FAQ Section */}

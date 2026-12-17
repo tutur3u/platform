@@ -14,7 +14,6 @@ import {
   MessageSquare,
   Monitor,
   Settings,
-  Star,
   Users,
   Video,
 } from '@tuturuuu/icons/lucide';
@@ -283,55 +282,6 @@ export default function EducationPage() {
             </p>
           </SolutionCard>
         </div>
-      </motion.section>
-
-      {/* Success Story */}
-      <motion.section variants={itemVariants} className="mb-24">
-        <SolutionCard className="overflow-hidden">
-          <div className="grid md:grid-cols-2">
-            <div className="p-8">
-              <Star className="mb-4 h-8 w-8 text-primary" />
-              <h2 className="mb-4 font-bold text-2xl">Success Story</h2>
-              <p className="mb-4 text-muted-foreground">
-                "This platform has revolutionized how we deliver education.
-                We've seen remarkable improvements in student engagement,
-                performance, and overall learning outcomes."
-              </p>
-              <p className="font-semibold">- Dr. Michael Chen</p>
-              <p className="text-muted-foreground text-sm">
-                Dean of Academic Affairs, International University
-              </p>
-            </div>
-            <div className="flex items-center justify-center bg-primary/5 p-8">
-              <div className="grid gap-4 text-center">
-                <div>
-                  <div className="mb-2 font-bold text-3xl text-primary">
-                    40%
-                  </div>
-                  <div className="text-muted-foreground text-sm">
-                    Improved Engagement
-                  </div>
-                </div>
-                <div>
-                  <div className="mb-2 font-bold text-3xl text-primary">
-                    50%
-                  </div>
-                  <div className="text-muted-foreground text-sm">
-                    Time Saved
-                  </div>
-                </div>
-                <div>
-                  <div className="mb-2 font-bold text-3xl text-primary">
-                    95%
-                  </div>
-                  <div className="text-muted-foreground text-sm">
-                    Student Satisfaction
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </SolutionCard>
       </motion.section>
 
       {/* FAQ Section */}
