@@ -53,7 +53,8 @@ export function CallTopBarConnection({
         type="button"
       >
         <RefreshCw aria-hidden="true" className={topBarIconClass} />
-        <span className="max-2xl:sr-only">{t('connection_refresh')}</span>
+        {/* The tooltip and name carry the word; the bar keeps its room. */}
+        <span className="sr-only">{t('connection_refresh')}</span>
       </button>
     </MeetingActionHint>
   );
