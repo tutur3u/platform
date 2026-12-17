@@ -539,7 +539,7 @@ class Classifier {
     } else if (isSqlRunner(name, schema)) {
       this.add(`unknown (${name} runs SQL text)`, ctx.line);
     } else if (DATA_REMOVERS.has(name)) {
-      this.add(`unknown (${name} changes stored data)`, ctx.line);
+      this.add(`unknown (${name} ${DATA_REMOVERS.get(name)})`, ctx.line);
     } else if (
       Object.hasOwn(CRON_COMMAND, name) &&
       (schema === undefined || schema === 'cron')

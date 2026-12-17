@@ -277,13 +277,15 @@ export const SQL_RUNNER_SCHEMAS = new Set([
   'pgtle',
 ]);
 
-// Functions that delete or overwrite stored large-object data.
-export const DATA_REMOVERS = new Set([
-  'lo_put',
-  'lo_truncate',
-  'lo_truncate64',
-  'lo_unlink',
-  'lowrite',
+// Functions that delete or overwrite stored large-object data, or drop a
+// replication slot, which cannot be undone, and what each does.
+export const DATA_REMOVERS = new Map([
+  ['lo_put', 'changes stored data'],
+  ['lo_truncate', 'changes stored data'],
+  ['lo_truncate64', 'changes stored data'],
+  ['lo_unlink', 'changes stored data'],
+  ['lowrite', 'changes stored data'],
+  ['pg_drop_replication_slot', 'drops a replication slot'],
 ]);
 // pg_cron functions and the position of their command argument.
 export const CRON_COMMAND = {

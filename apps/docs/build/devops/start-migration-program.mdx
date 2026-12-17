@@ -169,7 +169,9 @@ Record both results in the cutover report after promotion.
   an unqualified name,
   column type changes, `CASCADE` drops of any kind,
   changes to `cron` job tables, extensions outside its allowlist, calls of
-  functions that run SQL text or delete large objects, roles named like a
+  functions that run SQL text, delete large objects or drop a replication
+  slot, `session_replication_role` set to anything but `origin` (it switches
+  off triggers and foreign keys), roles named like a
   schema of SQL runners, renames or moves of SQL-running functions and
   schemas, statements outside its allowlist, PL/pgSQL bodies whose `DECLARE`
   sections it cannot match to the parser's blocks and variables, `EXECUTE` of

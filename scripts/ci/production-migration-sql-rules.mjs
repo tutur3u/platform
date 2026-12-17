@@ -166,6 +166,10 @@ export function settingFinding(name, value) {
   // standard_conforming_strings off would read a backslash as escape.
   if ([name, value].some((text) => text?.includes('\\')))
     return 'unknown (setting value with a backslash)';
+  // Any value but the default switches off triggers and foreign keys.
+  if (name === 'session_replication_role' && value !== null)
+    if (value?.toLowerCase() !== 'origin')
+      return 'unknown (session_replication_role switches off triggers)';
   // A default search_path is one the guard cannot read.
   if (name === 'search_path' && (value === null || runnerPath(value)))
     return 'unknown (search_path names a runner schema)';

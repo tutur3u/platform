@@ -256,3 +256,50 @@ for (const sql of ['select 1;\0drop table t;', `${BOM}select 1;`]) {
     assert.throws(() => classifyMigrationSql(sql), SqlScanError);
   });
 }
+
+// Changes a person must look at: one that switches off triggers and foreign
+// keys, and one that cannot be undone.
+for (const [sql, kind] of [
+  [
+    'SET session_replication_role = replica;',
+    'unknown (session_replication_role switches off triggers)',
+  ],
+  [
+    "DO $$ BEGIN SET LOCAL session_replication_role = 'replica'; END $$;",
+    'unknown (session_replication_role switches off triggers)',
+  ],
+  [
+    "SELECT set_config('session_replication_role', 'replica', true);",
+    'unknown (session_replication_role switches off triggers)',
+  ],
+  [
+    'ALTER ROLE postgres SET session_replication_role = replica;',
+    'unknown (session_replication_role switches off triggers)',
+  ],
+  [
+    "SELECT pg_catalog.pg_drop_replication_slot('slot');",
+    'unknown (pg_drop_replication_slot drops a replication slot)',
+  ],
+  [
+    "DO $$ BEGIN PERFORM pg_drop_replication_slot('slot'); END $$;",
+    'unknown (pg_drop_replication_slot drops a replication slot)',
+  ],
+])
+  test(`a change a person must review refuses: ${sql}`, () => {
+    assert.ok(
+      classifyMigrationSql(sql).some((finding) => finding.kind === kind),
+      JSON.stringify(classifyMigrationSql(sql))
+    );
+  });
+
+for (const sql of [
+  'SET session_replication_role = origin;',
+  'RESET session_replication_role;',
+  'SET session_replication_role TO DEFAULT;',
+])
+  test(`restoring session_replication_role admits: ${sql}`, () => {
+    assert.deepEqual(
+      classifyMigrationSql(sql).filter((finding) => !finding.notice),
+      []
+    );
+  });
