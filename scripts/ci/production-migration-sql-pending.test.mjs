@@ -205,8 +205,19 @@ for (const sql of [
   'CREATE FUNCTION public.tr() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN DELETE FROM public.users WHERE id > 0 AND OLD = NEW; RETURN OLD; END $$;',
   'CREATE FUNCTION public.tr() RETURNS trigger LANGUAGE plpgsql AS $$ DECLARE r record; BEGIN DELETE FROM public.users WHERE r IS NULL; RETURN OLD; END $$;',
   'CREATE FUNCTION public.tr() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN DELETE FROM public.users WHERE id > 0 AND OLD.* = NEW.*; RETURN OLD; END $$;',
+  'CREATE FUNCTION public.rm(public.trig_src) RETURNS void LANGUAGE sql AS $$ DELETE FROM public.users WHERE id > 0 AND NOT ($1 IS NOT NULL) $$;',
+  "CREATE FUNCTION public.tr() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN EXECUTE 'DELETE FROM public.users WHERE id > 0 AND NOT ($1 IS NOT NULL)' USING OLD; RETURN OLD; END $$;",
+  'CREATE FUNCTION public.tr() RETURNS trigger LANGUAGE plpgsql AS $$ DECLARE orig ALIAS FOR OLD; curr ALIAS FOR NEW; BEGIN DELETE FROM public.users WHERE id > 0 AND orig IS DISTINCT FROM curr; RETURN NEW; END $$;',
+  'CREATE FUNCTION public.tr() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN DELETE FROM public.users WHERE id > 0 AND tr.old IS DISTINCT FROM tr.new; RETURN NEW; END $$;',
+  "CREATE FUNCTION public.rm(r public.trig_src) RETURNS void LANGUAGE sql AS $$ DELETE FROM public.users WHERE id > 0 AND (CASE WHEN true THEN r END)::text <> '(1)' $$;",
+  'CREATE FUNCTION public.rm(p int) RETURNS void LANGUAGE sql AS $$ DELETE FROM public.users WHERE id = p $$;',
+  'PREPARE rm(int) AS DELETE FROM public.users WHERE id = $1;',
+  'CREATE FUNCTION public.tr() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NOT (OLD IS NOT NULL) THEN DELETE FROM public.users WHERE id = 1; END IF; RETURN OLD; END $$;',
+  'CREATE FUNCTION public.rm2() RETURNS void LANGUAGE plpgsql AS $$ BEGIN DELETE FROM public.users WHERE id = 1; END $$;',
+  'DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM public.e) THEN DELETE FROM public.users WHERE id > 0; END IF; END $$;',
+  "CREATE FUNCTION public.tr() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN DELETE FROM public.users WHERE id > 0 AND TG_TABLE_NAME = 'prod_events'; RETURN OLD; END $$;",
 ])
-  test(`a DELETE reading a whole record variable beside another pending file refuses: ${sql}`, () => {
+  test(`a DELETE reading a parameter or variable, or in PL/pgSQL, beside another pending file refuses: ${sql}`, () => {
     refuses(
       sql,
       READS_MORE,
@@ -254,9 +265,9 @@ for (const sql of [
   "DELETE FROM public.users WHERE id = ANY ('{1,2}'::int8[]) OR (deleted_at IS NOT NULL AND NOT active);",
   "DELETE FROM public.users WHERE id BETWEEN 1 AND 9 AND name LIKE 'x%' AND coalesce(note, '') <> '';",
   'WITH c AS (SELECT 1 AS u), d AS (DELETE FROM public.users WHERE id = 1 RETURNING 1) SELECT 1;',
-  'CREATE FUNCTION public.rm(p int) RETURNS void LANGUAGE sql AS $$ DELETE FROM public.users WHERE id = p $$;',
-  'CREATE FUNCTION public.rm2(p int) RETURNS void LANGUAGE plpgsql AS $$ BEGIN DELETE FROM public.users WHERE id = p; END $$;',
-  'CREATE FUNCTION public.rm3(p int) RETURNS void LANGUAGE sql AS $$ DELETE FROM public.users WHERE id = (p + 1)::int8 $$;',
+  'CREATE FUNCTION public.rm() RETURNS void LANGUAGE sql AS $$ DELETE FROM public.users WHERE id = 1 $$;',
+  'CREATE FUNCTION public.rm3() RETURNS void LANGUAGE sql BEGIN ATOMIC DELETE FROM public.users WHERE id = 1; END;',
+  'PREPARE rm4 AS DELETE FROM public.users WHERE id = 1;',
   'DELETE FROM public.users WHERE old IS NOT NULL;',
 ]) {
   test(`a plain DELETE beside pending files admits: ${sql}`, () => {
@@ -296,8 +307,8 @@ for (const [made, sql] of [
     'DELETE FROM public.users WHERE meta.is_deleted;',
   ],
   [
-    'ALTER TABLE public.trig_src RENAME COLUMN keep TO drop_me;',
-    'CREATE FUNCTION public.tr() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN DELETE FROM public.users WHERE id = OLD.id AND OLD.drop_me; RETURN OLD; END $$;',
+    'ALTER TABLE public.all_users RENAME COLUMN is_active TO tmp_col;\nALTER TABLE public.all_users RENAME COLUMN is_deleted TO is_active;\nALTER TABLE public.all_users RENAME COLUMN tmp_col TO is_deleted;',
+    'DELETE FROM public.users WHERE is_deleted;',
   ],
   [
     'DO $$ BEGIN ALTER TABLE public.user_meta RENAME COLUMN is_deleted TO gone; END $$;',

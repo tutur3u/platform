@@ -264,7 +264,7 @@ export function jointFindings(inspections) {
           'delete-all (DELETE filtered by a routine a pending migration makes)',
           line
         );
-      else if (item.attributes.some((name) => fields.has(name)))
+      else if (item.columns.some((name) => fields.has(name)))
         add(
           'delete-all (DELETE selects a field a pending migration renames)',
           line

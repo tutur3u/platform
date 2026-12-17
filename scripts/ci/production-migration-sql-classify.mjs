@@ -21,6 +21,7 @@ import {
   DROP_RESTRICT_ONLY,
   DYNAMIC_SQL,
   LEXER_SETTINGS,
+  TRIGGER_VARIABLES,
 } from './production-migration-sql-policy.mjs';
 import {
   charOffset,
@@ -564,14 +565,14 @@ class Classifier {
     for (const { initializer, line: at } of records)
       if (initializer !== null)
         this.sqlText(`SELECT ${initializer}`, line + at - 1, depth);
-    // Block labels and variables (NEW and OLD too) qualify values.
+    // Block labels and variables (NEW, OLD and TG_ too) qualify values.
     const labels = [];
     JSON.stringify(functions[0], (field, value) => {
       if (['label', 'refname'].includes(field) && typeof value === 'string')
         labels.push(value);
       return value;
     });
-    this.withVariables([...labels, ...aliases], () =>
+    this.withVariables([...labels, ...aliases, ...TRIGGER_VARIABLES], () =>
       this.plWalk(functions[0], line, line, depth)
     );
   }

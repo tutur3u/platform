@@ -19,6 +19,8 @@ for (const sql of [
   'CREATE FUNCTION public.rm(p int[]) RETURNS void LANGUAGE sql AS $$ DELETE FROM public.users WHERE id <> ALL (rm.p) $$;',
   'CREATE FUNCTION public.rm(p int[]) RETURNS void LANGUAGE sql AS $$ DELETE FROM public.users WHERE NOT (id = ANY (p)) $$;',
   'DO $$ DECLARE v int[] := public.get_e(); BEGIN DELETE FROM public.users WHERE id <> ALL (v); END $$;',
+  "CREATE FUNCTION public.tr() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN DELETE FROM public.users WHERE id::text <> ALL (COALESCE(TG_ARGV, '{}')); RETURN OLD; END $$;",
+  "CREATE FUNCTION public.tr() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN DELETE FROM public.users WHERE NOT (id::text = ANY (COALESCE(TG_ARGV, '{}'))); RETURN OLD; END $$;",
 ]) {
   test(`an array a query computes, which may be empty, refuses: ${sql}`, () => {
     assert.ok(kinds(sql).includes('delete-all'), kinds(sql).join(' | '));

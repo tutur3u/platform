@@ -367,11 +367,10 @@ Where wired, use the 30–60 minute post-deploy watch with automatic rollback.
   `DELETE` through a view a pending migration makes or renames, or decided by
   a relation it makes, `DELETE` that runs after another pending migration
   file (or sits in a routine, prepared statement or `pg_cron` job beside
-  one) unless it names its table with the schema, its condition compares
-  only its own columns with constants, parameters or variables (never a
-  whole record such as a trigger's `OLD`), its table is not named in that
-  file, no field it
-  selects is a column that file renames, and that file runs only statement
+  one) unless it names its table with the schema, sits in no PL/pgSQL body
+  (`DO` block or routine), its condition compares only its own columns with
+  constants (no parameters or variables), its table is not named in that
+  file, no column or field it reads is one that file renames, and that file runs only statement
   kinds on an allowlist (no extensions, operators, casts, rules or text
   search objects), changes no setting outside a short allowlist (a
   `search_path` counts when it lists `pg_temp` outside a routine's own `SET`

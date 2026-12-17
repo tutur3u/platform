@@ -219,6 +219,19 @@ const holds = (node, kind) =>
 
 // Names that values in `node` may call as functions of a row: PostgreSQL
 // reads c.f and (c).f as f(c) when c has no column f.
+// The names every column reference in `node` ends with: a column of the
+// DELETE's table, or of a parent whose renamed column its partitions and
+// children take.
+function columns(node) {
+  const found = [];
+  JSON.stringify(node ?? null, (key, value) => {
+    const last = key === 'ColumnRef' ? value.fields?.at(-1)?.String : null;
+    if (last) found.push(last.sval);
+    return value;
+  });
+  return found;
+}
+
 function attributes(node) {
   const found = [];
   JSON.stringify(node ?? null, (key, value) => {
@@ -479,7 +492,11 @@ export function deleteFilter(body, variables = new Set()) {
   const unseen = [];
   const calls = [];
   const plain = plainDelete(body, variables);
-  const across = { plain, attributes: attributes(where) };
+  const across = {
+    plain,
+    attributes: attributes(where),
+    columns: columns(where),
+  };
   if (where?.A_Const?.boolval && !where.A_Const.boolval.boolval)
     return { filters: true, unseen, calls, ...across };
   if (!where) return { filters: false, unseen, calls, ...across };
@@ -496,56 +513,37 @@ export function deleteFilter(body, variables = new Set()) {
 }
 
 // Column references in `node` that start with a name in `variables`: a
-// routine parameter, PL/pgSQL variable or qualifier. Only the node itself
-// when `direct`.
-function variableRefs(node, variables = new Set(), direct = false) {
+// routine parameter, PL/pgSQL variable or qualifier.
+function variableRefs(node, variables = new Set()) {
   const found = [];
-  const check = (ref) => {
-    const first = ref?.fields?.[0]?.String?.sval;
-    if (first !== undefined && variables.has(first)) found.push(ref);
-  };
-  if (direct) check(node?.ColumnRef);
-  else
-    JSON.stringify(node ?? null, (key, value) => {
-      if (key === 'ColumnRef') check(value);
-      return value;
-    });
+  JSON.stringify(node ?? null, (key, value) => {
+    const first = value?.fields?.[0]?.String?.sval;
+    if (key === 'ColumnRef' && variables.has(first)) found.push(value);
+    return value;
+  });
   return found;
 }
 
-// True when column reference `ref` reads a whole record variable, such as a
-// trigger's OLD or NEW row or `rec.*`, whose fields a column added to its
-// table changes.
-const wholeRecord = (ref, variables) => {
-  const [first, second] = ref.fields ?? [];
-  const name = first?.String?.sval;
-  return (
-    variables.has(name) &&
-    (second?.A_Star !== undefined ||
-      (ref.fields.length === 1 && ['new', 'old'].includes(name)))
-  );
-};
-
 // True when which rows DELETE statement `body` deletes follows only from
-// its table's columns, constants of built-in types, parameters and
-// variables, compared with built-in operators: a table named with its
-// schema, which no search_path redirects, no USING list, no whole record
-// variable read, cast, tested for NULL or put in a row, and a
-// condition without calls, subqueries, collations or operators named with a
-// schema. Fields it selects are read across pending files as `attributes`
-// (see deleteFilter). Such a condition cannot read a CTE, and the
+// its table's columns and constants of built-in types, compared with
+// built-in operators: a table named with its schema, which no search_path
+// redirects; outside PL/pgSQL (see `variables`, the qualifiers in scope);
+// no USING list; and a condition without parameters or variables (whose
+// values a caller or a record's columns decide), calls, subqueries,
+// collations or operators named with a schema. The columns and fields it
+// reads are read across pending files as `columns` and `attributes` (see
+// deleteFilter). Such a condition cannot read a CTE, and the
 // DELETE does not see rows its CTEs write. Rows a statement in another
 // pending file writes or reads cannot decide it (see jointFindings).
 export function plainDelete(body, variables = new Set()) {
   if ((body.usingClause ?? []).length > 0) return false;
   if (body.relation?.schemaname === undefined) return false;
+  // PL/pgSQL declares FOUND in every body, where control flow the guard
+  // does not read decides whether a DELETE runs.
+  if (variables.has('found')) return false;
+  if (variableRefs(body.whereClause, variables).length > 0) return false;
   let plain = true;
-  const bare = (node) => variableRefs(node, variables, true).length > 0;
   JSON.stringify(body.whereClause, (key, value) => {
-    if (key === 'NullTest' && bare(value.arg)) plain = false;
-    if (key === 'TypeCast' && bare(value.arg)) plain = false;
-    if (key === 'RowExpr' && (value.args ?? []).some(bare)) plain = false;
-    if (key === 'ColumnRef' && wholeRecord(value, variables)) plain = false;
     if (/^[A-Z]/u.test(key) && !PLAIN_NODES.has(key)) plain = false;
     if (key === 'A_Expr' && (value.name ?? []).length !== 1) plain = false;
     if (key === 'SQLValueFunction' && !PLAIN_CLOCKS.has(value.op))

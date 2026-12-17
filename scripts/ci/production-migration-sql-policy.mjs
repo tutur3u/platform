@@ -288,7 +288,6 @@ export const PLAIN_NODES = new Set([
   'List',
   'MinMaxExpr',
   'NullTest',
-  'ParamRef',
   'RowExpr',
   'SQLValueFunction',
   'String',
@@ -330,6 +329,23 @@ export const PLAIN_CLOCKS = new Set([
   'SVFOP_LOCALTIMESTAMP',
   'SVFOP_LOCALTIMESTAMP_N',
 ]);
+
+// Variables PL/pgSQL declares in trigger and event trigger routines, besides
+// FOUND, NEW and OLD, which its parser lists.
+export const TRIGGER_VARIABLES = [
+  'tg_argv',
+  'tg_event',
+  'tg_level',
+  'tg_name',
+  'tg_nargs',
+  'tg_op',
+  'tg_relid',
+  'tg_relname',
+  'tg_table_name',
+  'tg_table_schema',
+  'tg_tag',
+  'tg_when',
+];
 
 // Statement kinds another pending migration may run beside a DELETE without
 // counting as changing how the DELETE's constants and operators read (see
