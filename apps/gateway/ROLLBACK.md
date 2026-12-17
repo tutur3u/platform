@@ -139,3 +139,12 @@ Remove the mount before any `tuturuuu-external` Worker rollback. External is
 sessionless: it has no Web activation record and no legacy-host redirect, so
 skip the passthrough and `pending` steps above; `gateway-web-removal.mjs`
 accepts it through `SESSIONLESS_MOUNTS`.
+
+## Track
+
+Capture the prior version at the Track publish. Set `app=track` for the
+selective rollback. Remove `/track` and `/track/*` with `MOUNT_TRACK`, and keep
+`scripts/web-mount-activations/track.txt` at `pending` so Web never links to
+the removed mount. Remove the mount before any `tuturuuu-track` Worker
+rollback. `track.tuturuuu.com` keeps serving the Worker in root mode either
+way.

@@ -39,7 +39,7 @@
     // Each mount owns its bare path and optional subtree through its
     // MOUNT_<SEGMENT> service. Wave 4 mounts stay pending in Web until an
     // exact serving readback and signed-in acceptance. See ROLLBACK.md.
-    "GATEWAY_MOUNTED_PATHS": "/learn,/nova,/nova/*,/roadmap,/tools,/tools/*,/teach,/teach/*,/lms,/lms/*,/admin,/admin/*,/meet,/meet/*,/mail,/mail/*,/contacts,/contacts/*,/calendar,/calendar/*,/apps,/apps/*,/finance,/finance/*,/tasks,/tasks/*,/drive,/drive/*,/chat,/chat/*,/cms,/cms/*,/forms,/forms/*,/git,/git/*,/ai,/ai/*,/docs,/docs/*,/sheets,/sheets/*,/slides,/slides/*,/wiki,/wiki/*,/external,/external/*",
+    "GATEWAY_MOUNTED_PATHS": "/learn,/nova,/nova/*,/roadmap,/tools,/tools/*,/teach,/teach/*,/lms,/lms/*,/admin,/admin/*,/meet,/meet/*,/mail,/mail/*,/contacts,/contacts/*,/calendar,/calendar/*,/apps,/apps/*,/finance,/finance/*,/tasks,/tasks/*,/drive,/drive/*,/chat,/chat/*,/cms,/cms/*,/forms,/forms/*,/git,/git/*,/ai,/ai/*,/docs,/docs/*,/sheets,/sheets/*,/slides,/slides/*,/wiki,/wiki/*,/external,/external/*,/track,/track/*",
     // Research routing switch: a /research mount reaches tuturuuu-research
     // only when this reads "true". See apps/docs/build/devops/research-cutover.mdx.
     "RESEARCH_ROUTING_ENABLED": "false",
@@ -85,6 +85,7 @@
     { "binding": "MOUNT_SLIDES", "service": "tuturuuu-slides" },
     { "binding": "MOUNT_WIKI", "service": "tuturuuu-wiki" },
     { "binding": "MOUNT_EXTERNAL", "service": "tuturuuu-external" },
+    { "binding": "MOUNT_TRACK", "service": "tuturuuu-track" },
     // Exact build-info routes for apps without a mount: only GET and HEAD
     // /worlds/api/build-info reach tuturuuu-worlds, with no credentials;
     // every other /worlds path stays on Web.

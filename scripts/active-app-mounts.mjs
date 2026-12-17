@@ -85,6 +85,7 @@ export const WEB_ACTIVATION_APPS = Object.freeze([
   'forms',
   'git',
   'storefront',
+  'track',
   'wiki',
 ]);
 

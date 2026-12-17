@@ -1014,10 +1014,10 @@
       "uses": 1,
       "gap": "pending-migration",
       "admitted": {
-        "decision": "https://github.com/tutur3u/platform/commit/eeddb99e08bbd33829a008c65563a18d4952a4f6",
-        "reason": "Mount /external and its subtree on tuturuuu-gateway through MOUNT_EXTERNAL."
+        "decision": "IRIS-GATEWAY-MOUNT-ADMISSION-20261128/track",
+        "reason": "Mount /track and its subtree on tuturuuu-gateway through MOUNT_TRACK."
       },
-      "digest": "cba038d77a39da5232942489d90a907351054315da8c6a222ad0245c374384cc"
+      "digest": "17991b957cb4b0bc2d032527993155ac742076d113804c070054829fc181a06a"
     },
     "apps/gateway/wrangler.subdomain-redirect.jsonc": {
       "lines": 1,
