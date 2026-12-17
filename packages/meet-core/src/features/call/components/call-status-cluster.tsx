@@ -1,0 +1,103 @@
+'use client';
+
+import { ShieldCheck } from '@tuturuuu/icons';
+import { Popover, PopoverContent, PopoverTrigger } from '@tuturuuu/ui/popover';
+import { cn } from '@tuturuuu/utils/format';
+import { useTranslations } from 'next-intl';
+import type { ReactNode } from 'react';
+import { useInPhoneHeader } from './call-phone-header';
+import { MeetingActionHint } from './meeting-action-hint';
+
+/**
+ * One shape for every item of the call bar's status cluster: a quiet 36px
+ * pill that grows to the 44px touch target on coarse pointers. Status items
+ * read as state, so they sit lighter than the round controls beside them.
+ */
+export const statusPillClass =
+  'relative inline-flex h-9 min-w-9 shrink-0 items-center justify-center gap-1.5 rounded-full border border-border bg-card px-2.5 font-medium text-foreground text-xs tabular-nums transition-colors duration-150 pointer-coarse:h-11 pointer-coarse:min-w-11 hover:bg-accent data-[state=open]:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none';
+
+/** Icon size inside a status pill. */
+export const statusIconClass = 'size-4 shrink-0';
+
+/**
+ * The call bar's leading status cluster: meeting info, connection security,
+ * recording, AI and the clocks. Every item renders only while its state is
+ * true, so an idle call shows almost nothing here. Recording, Mira and the
+ * transcript keep their room; the optional items give theirs up first.
+ */
+export function CallStatusCluster({
+  title,
+  children,
+}: {
+  /** The meeting title, as the page's one heading for screen readers. */
+  title: string;
+  children: ReactNode;
+}) {
+  const t = useTranslations('meet.call');
+  // The phone header shows the title beside the status; the bar keeps it for
+  // screen readers only.
+  const phone = useInPhoneHeader();
+  return (
+    <div
+      aria-label={t('bar.status')}
+      className={cn(
+        'flex items-center gap-1.5 sm:gap-2',
+        phone ? 'min-w-0 flex-1' : 'flex-1'
+      )}
+      data-slot="call-status-cluster"
+      role="group"
+    >
+      <h1
+        className={
+          phone ? 'min-w-0 shrink truncate font-medium text-sm' : 'sr-only'
+        }
+      >
+        {title}
+      </h1>
+      {children}
+    </div>
+  );
+}
+
+/**
+ * Connection security, shown only while the call is connected. Meet media
+ * and chat travel over encrypted connections (WebRTC DTLS-SRTP and TLS);
+ * they are not end-to-end encrypted, and the popover says so plainly.
+ */
+export function CallSecurityStatus({
+  connected,
+  className,
+}: {
+  connected: boolean;
+  className?: string;
+}) {
+  const t = useTranslations('meet.call');
+  if (!connected) return null;
+  return (
+    <Popover>
+      <MeetingActionHint label={t('security.label')}>
+        <PopoverTrigger asChild>
+          <button
+            aria-label={t('security.label')}
+            className={cn(statusPillClass, 'px-0 text-muted-foreground', className)}
+            data-slot="call-security-status"
+            type="button"
+          >
+            <ShieldCheck aria-hidden="true" className={statusIconClass} />
+          </button>
+        </PopoverTrigger>
+      </MeetingActionHint>
+      <PopoverContent
+        align="start"
+        className="w-[min(20rem,calc(100vw-1.5rem))] space-y-1.5 text-sm"
+        collisionPadding={12}
+        side="top"
+      >
+        <p className="font-medium">{t('security.title')}</p>
+        <p className="text-pretty text-muted-foreground">
+          {t('security.body')}
+        </p>
+      </PopoverContent>
+    </Popover>
+  );
+}

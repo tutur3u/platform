@@ -2,6 +2,7 @@
 
 import {
   Hand,
+  LayoutGrid,
   MessageSquare,
   Mic,
   MicOff,
@@ -19,7 +20,13 @@ import { type ReactNode, type Ref, useRef, useSyncExternalStore } from 'react';
 import { usePanelFocusReturn } from '../hooks/use-panel-focus-return';
 import { useLargeRoomLabels } from '../lib/large-room-labels';
 import { readRoomControls, subscribeRoomControls } from '../lib/room-actions';
+import { useActivitiesRequest } from '../stage-layout/activities-request';
+import { CallBarDivider, CallBarItem } from './call-bar-item';
 import { CallMoreMenu } from './call-more-menu';
+import {
+  CallPhoneHeaderContent,
+  usePhoneCallHeader,
+} from './call-phone-header';
 import { ControlButton, CountBadge, controlPillClass } from './control-button';
 
 export {
@@ -114,7 +121,22 @@ export function ControlBar({
   presenceOnly = false,
   onPresenceChange,
   onOpenSettings,
+  status,
+  roomControls,
+  deviceControls,
+  roomMenu,
+  peopleRail,
 }: {
+  /** Controls beside the camera, such as Audio below `lg`. */
+  deviceControls?: ReactNode;
+  /** The leading status cluster; without it the bar shows `leading`. */
+  status?: ReactNode;
+  /** Room controls for the bar: the Mira control, and more from `lg` up. */
+  roomControls?: ReactNode;
+  /** The room controls More holds below `lg`. */
+  roomMenu?: ReactNode;
+  /** The slot the collapsed people rail's restore pill moves into. */
+  peopleRail?: ReactNode;
   activePanel: CallPanel;
   /** Legacy tools hub trigger, used when no `activities` control is given. */
   tools?: ReactNode;
@@ -136,7 +158,7 @@ export function ControlBar({
   onOpenTranscript?: () => void;
   /** Opens the meeting settings from the More menu. */
   onOpenSettings?: () => void;
-  /** Items at the bar's leading edge from `lg` up, such as the clocks. */
+  /** Items at the bar's leading edge from `lg` up when no `status` is given. */
   leading?: ReactNode;
   mediaLocks?: { audio: boolean; video: boolean; screen: boolean };
   liveActivity?: ReactNode;
@@ -219,6 +241,30 @@ export function ControlBar({
       onClick={() => onTogglePanel(activePanel === 'chat' ? null : 'chat')}
     />
   );
+  const activitiesRequest = useActivitiesRequest();
+  const phoneHeader = usePhoneCallHeader();
+  // People and Activities have no room on the narrowest phones; More lists
+  // them there. The Activities dialog belongs to the bar's menu, so the tile
+  // asks it to open.
+  const peopleMenu = (
+    <ControlButton
+      active={peopleOpen}
+      badge={waitingCount}
+      icon={Users}
+      label={t('participants', { count: participantCount })}
+      opens="panel"
+      onClick={() => onTogglePanel(peopleOpen ? null : 'participants')}
+    />
+  );
+  const activitiesMenuTile =
+    activities && activitiesRequest?.available ? (
+      <ControlButton
+        icon={LayoutGrid}
+        label={t('bar.activities')}
+        opens="dialog"
+        onClick={activitiesRequest.request}
+      />
+    ) : undefined;
   const hand = (
     <ControlButton
       active={handRaised}
@@ -229,112 +275,193 @@ export function ControlBar({
     />
   );
 
+  const mic = (
+    <ControlButton
+      off={!micOn}
+      busy={busyDevices?.microphone}
+      icon={micOn ? Mic : MicOff}
+      locked={locked?.audio}
+      note={exemptNote('audio')}
+      label={
+        locked?.audio
+          ? viewer
+            ? t('viewer_mic_unavailable')
+            : labels('mic_locked_hint')
+          : micOn
+            ? t('mute')
+            : t('unmute')
+      }
+      onClick={onToggleMic}
+    />
+  );
+  const camera = (
+    <ControlButton
+      off={!cameraOn}
+      busy={busyDevices?.camera}
+      icon={cameraOn ? Video : VideoOff}
+      locked={locked?.video}
+      note={exemptNote('video')}
+      label={
+        locked?.video
+          ? viewer
+            ? t('viewer_camera_unavailable')
+            : labels('camera_locked_hint')
+          : cameraOn
+            ? t('camera_off')
+            : t('camera_on')
+      }
+      onClick={onToggleCamera}
+    />
+  );
+  const leave = (
+    <ControlButton danger icon={PhoneOff} label={t('leave')} onClick={onLeave} />
+  );
+  // Something hidden in More needs attention: unread chat below `sm`, people
+  // waiting to be let in below the width that shows People.
+  const moreAttention =
+    unreadChat > 0
+      ? 'sm:hidden'
+      : waitingCount > 0
+        ? 'min-[430px]:hidden'
+        : undefined;
+  const moreProps = {
+    room: roomMenu,
+    liveActivity,
+    liveMenu,
+    toolsMenu: activities ? undefined : toolsMenu,
+    recording: onToggleRecording
+      ? { on: recordingOn, busy: recordingBusy, toggle: onToggleRecording }
+      : undefined,
+    onOpenTranscript,
+    guidance: navigation,
+    share,
+    appearance: presenceOnly ? undefined : appearance,
+    onOpenSettings,
+    presence: onPresenceChange
+      ? { on: presenceOnly, onChange: onPresenceChange }
+      : undefined,
+  };
+
+  // Below `md` the call takes its phone shape: the status, Mira, People and
+  // Chat move to the slim header, and the bottom bar keeps five evenly spaced
+  // controls (Mic, Camera, Audio, More, Leave). Everything else is in More.
+  if (phoneHeader)
+    return (
+      <>
+        <CallPhoneHeaderContent
+          status={status}
+          controls={
+            <>
+              {roomControls}
+              {people}
+              {chat}
+            </>
+          }
+        />
+        <div
+          role="group"
+          aria-label={t('control_bar')}
+          className="flex flex-nowrap items-center justify-between gap-2 border-t bg-background/95 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] ps-[max(0.75rem,env(safe-area-inset-left))] pe-[max(0.75rem,env(safe-area-inset-right))] backdrop-blur"
+          data-slot="call-control-bar"
+          data-layout="phone"
+        >
+          {!presenceOnly && mic}
+          {!presenceOnly && camera}
+          {deviceControls ?? hand}
+          <CallMoreMenu
+            phoneLayout
+            phone={{
+              shareScreen: presenceOnly ? undefined : shareScreen,
+              chat,
+              hand: deviceControls ? hand : undefined,
+              activities: activitiesMenuTile,
+              reactions: reactionsMenu ?? reactions,
+            }}
+            {...moreProps}
+          />
+          {/* Leave stands apart from More, so nobody leaves by accident. */}
+          <div className="ms-3">{leave}</div>
+        </div>
+      </>
+    );
+
   return (
     <div
       role="group"
       aria-label={t('control_bar')}
-      className="flex flex-nowrap items-center gap-1 border-t bg-background/95 px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] backdrop-blur sm:gap-2 sm:px-4"
+      className="flex flex-nowrap items-center gap-1.5 border-t bg-background/95 px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] ps-[max(0.5rem,env(safe-area-inset-left))] pe-[max(0.5rem,env(safe-area-inset-right))] backdrop-blur sm:gap-2 sm:px-4"
+      data-slot="call-control-bar"
     >
-      <div className="hidden min-w-0 flex-1 items-center gap-3 text-muted-foreground text-sm lg:flex">
-        {leading}
-      </div>
-      <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+      {status ?? (
+        <div className="hidden min-w-0 flex-1 items-center gap-3 text-muted-foreground text-sm lg:flex">
+          {leading}
+        </div>
+      )}
+      <div className="flex shrink-0 items-start gap-1 sm:gap-1.5">
         {!presenceOnly && (
           <>
-            <ControlButton
-              active={!micOn}
-              busy={busyDevices?.microphone}
-              icon={micOn ? Mic : MicOff}
-              locked={locked?.audio}
-              note={exemptNote('audio')}
-              label={
-                locked?.audio
-                  ? viewer
-                    ? t('viewer_mic_unavailable')
-                    : labels('mic_locked_hint')
-                  : micOn
-                    ? t('mute')
-                    : t('unmute')
-              }
-              onClick={onToggleMic}
-            />
-            <ControlButton
-              active={!cameraOn}
-              busy={busyDevices?.camera}
-              icon={cameraOn ? Video : VideoOff}
-              locked={locked?.video}
-              note={exemptNote('video')}
-              label={
-                locked?.video
-                  ? viewer
-                    ? t('viewer_camera_unavailable')
-                    : labels('camera_locked_hint')
-                  : cameraOn
-                    ? t('camera_off')
-                    : t('camera_on')
-              }
-              onClick={onToggleCamera}
-            />
-            <div className="hidden sm:block">{shareScreen}</div>
+            <CallBarItem label={t('bar.mic')}>{mic}</CallBarItem>
+            <CallBarItem label={t('bar.camera')}>{camera}</CallBarItem>
+            {deviceControls}
+            <CallBarItem className="max-sm:hidden" label={t('bar.share')}>
+              {shareScreen}
+            </CallBarItem>
           </>
         )}
+        <CallBarDivider />
         {reactions && (
-          <div className={presenceOnly ? undefined : 'hidden sm:block'}>
+          <CallBarItem
+            className={presenceOnly ? undefined : 'max-sm:hidden'}
+            label={t('bar.react')}
+          >
             {reactions}
-          </div>
+          </CallBarItem>
         )}
-        <div className="hidden md:block">{hand}</div>
-        {liveActivity && <div className="hidden sm:block">{liveActivity}</div>}
+        <CallBarItem className="max-md:hidden" label={t('bar.raise')}>
+          {hand}
+        </CallBarItem>
+        {peopleRail}
+        <CallBarItem className="max-[429px]:hidden" label={t('bar.people')}>
+          {people}
+        </CallBarItem>
+        <CallBarItem className="max-sm:hidden" label={t('bar.chat')}>
+          {chat}
+        </CallBarItem>
+        <CallBarDivider />
+        {liveActivity && (
+          <CallBarItem className="max-sm:hidden" label={t('bar.live')}>
+            {liveActivity}
+          </CallBarItem>
+        )}
         {hub && (
-          <div className={activities ? undefined : 'hidden sm:block'}>
+          // The narrowest phones open Activities from More; the menu stays
+          // mounted so its dialog can open from there.
+          <CallBarItem
+            className={activities ? 'max-[379px]:hidden' : 'max-sm:hidden'}
+            label={t('bar.activities')}
+          >
             {hub}
-          </div>
+          </CallBarItem>
         )}
-        <CallMoreMenu
-          phone={{
-            shareScreen: presenceOnly ? undefined : shareScreen,
-            chat,
-            hand,
-            reactions: presenceOnly ? undefined : reactionsMenu,
-          }}
-          liveActivity={liveActivity}
-          liveMenu={liveMenu}
-          toolsMenu={activities ? undefined : toolsMenu}
-          recording={
-            onToggleRecording
-              ? {
-                  on: recordingOn,
-                  busy: recordingBusy,
-                  toggle: onToggleRecording,
-                }
-              : undefined
-          }
-          onOpenTranscript={onOpenTranscript}
-          guidance={navigation}
-          share={share}
-          appearance={presenceOnly ? undefined : appearance}
-          onOpenSettings={onOpenSettings}
-          presence={
-            onPresenceChange
-              ? { on: presenceOnly, onChange: onPresenceChange }
-              : undefined
-          }
-        />
-        <div
-          aria-hidden="true"
-          className="hidden h-6 w-px bg-border sm:block"
-        />
-        <ControlButton
-          danger
-          icon={PhoneOff}
-          label={t('leave')}
-          onClick={onLeave}
-        />
+        {roomControls}
+        <CallBarItem label={t('bar.more')}>
+          <CallMoreMenu
+            attention={moreAttention}
+            phone={{
+              shareScreen: presenceOnly ? undefined : shareScreen,
+              chat,
+              hand,
+              people: peopleMenu,
+              activities: activitiesMenuTile,
+              reactions: presenceOnly ? undefined : reactionsMenu,
+            }}
+            {...moreProps}
+          />
+        </CallBarItem>
       </div>
-      <div className="flex shrink-0 flex-1 items-center justify-end gap-1 sm:gap-2">
-        {people}
-        {/* The narrowest phones reach chat through More, so nothing overlaps. */}
-        <div className="hidden min-[360px]:block">{chat}</div>
+      {/* Leave stands apart from More, so nobody leaves by accident. */}
+      <div className="ms-2 flex shrink-0 items-start justify-end sm:ms-0 sm:flex-1">
+        <CallBarItem label={t('bar.leave')}>{leave}</CallBarItem>
       </div>
     </div>
   );

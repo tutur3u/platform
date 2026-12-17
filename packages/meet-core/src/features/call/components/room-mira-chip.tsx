@@ -5,29 +5,29 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@tuturuuu/ui/tooltip';
 import { cn } from '@tuturuuu/utils/format';
 import { type ReactNode, type Ref, useId } from 'react';
 import { MiraAvatar } from './mira-profile';
-import { topBarButtonClass, topBarPillClass } from './top-bar-button';
+import { topBarButtonClass } from './top-bar-button';
 
 export type RoomMiraChipState = 'choose' | 'on' | 'off' | 'pausing' | 'host';
 
+// Off reads calm: no dot at all, so nothing suggests Mira is listening.
 const dots: Record<RoomMiraChipState, string> = {
   on: 'bg-dynamic-green',
   choose: 'bg-dynamic-orange',
   pausing: 'bg-dynamic-orange motion-safe:animate-pulse',
-  off: 'bg-muted-foreground/50',
-  host: 'bg-muted-foreground/50',
+  off: 'hidden',
+  host: 'hidden',
 };
 
 /**
- * The one Mira control in the call header: the unified top-bar primitive with
- * the Mira mark and a status dot on it (green on, amber while a choice is
- * pending, muted off). With a `label`, the control is a pill that shows the
- * label from `sm` up and stays icon-only on phones. `title` is the full
- * accessible name, desktop tooltip, and popover label.
+ * The one Mira control in the call bar: the round 44px primitive with the
+ * Mira mark. On, it takes a primary tint and a green dot; amber while a
+ * choice is pending; off, it stays plain with no dot. The bar's caption
+ * names it, so `label` is not drawn. `title` is the full accessible name,
+ * desktop tooltip, and popover label.
  */
 export function RoomMiraChip({
   state,
   title,
-  label,
   description,
   open,
   onOpenChange,
@@ -37,7 +37,7 @@ export function RoomMiraChip({
 }: {
   state: RoomMiraChipState;
   title: string;
-  /** Visible text beside the mark from `sm` up. */
+  /** Short name; the call bar draws it as the caption under the control. */
   label?: string;
   /** What the dot means for this person, read after the name. */
   description?: string;
@@ -60,9 +60,11 @@ export function RoomMiraChip({
               type="button"
               aria-label={title}
               aria-describedby={description ? descriptionId : undefined}
-              className={
-                label ? cn(topBarPillClass, 'max-sm:px-0') : topBarButtonClass
-              }
+              className={cn(
+                topBarButtonClass,
+                state === 'on' &&
+                  'border-primary/30 bg-primary/10 hover:bg-primary/15 data-[state=open]:bg-primary/15'
+              )}
               data-slot="room-mira-chip"
             >
               <span className="relative inline-flex">
@@ -76,14 +78,6 @@ export function RoomMiraChip({
                   )}
                 />
               </span>
-              {label && (
-                <span
-                  aria-hidden="true"
-                  className="font-medium text-sm max-sm:sr-only"
-                >
-                  {label}
-                </span>
-              )}
               {description && (
                 <span id={descriptionId} className="sr-only">
                   {description}

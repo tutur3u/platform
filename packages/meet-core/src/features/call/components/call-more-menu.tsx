@@ -90,6 +90,9 @@ function moveTileFocus(event: KeyboardEvent<HTMLElement>) {
  * switches.
  */
 export function CallMoreMenu({
+  phoneLayout = false,
+  attention,
+  room,
   phone,
   liveActivity,
   liveMenu,
@@ -102,11 +105,28 @@ export function CallMoreMenu({
   onOpenSettings,
   presence,
 }: {
+  /**
+   * The bar is in its phone layout (below `md`), which shows only five
+   * controls: every phone fallback shows here whatever the width.
+   */
+  phoneLayout?: boolean;
+  /**
+   * Classes for a dot on the trigger while something only More shows needs
+   * attention, such as unread chat on a phone; they hide it where the bar
+   * shows that control itself. Absent, no dot.
+   */
+  attention?: string;
+  /** Room controls the bar holds from `lg` up: Attendance, Audio, Invite. */
+  room?: ReactNode;
   /** Root-bar controls repeated here below the width that shows them. */
   phone: {
     shareScreen?: ReactNode;
     chat: ReactNode;
-    hand: ReactNode;
+    hand?: ReactNode;
+    /** People, below the 430px the bar needs to show it. */
+    people?: ReactNode;
+    /** Activities, below the 380px the bar needs to show it. */
+    activities?: ReactNode;
     reactions?: ReactNode;
   };
   liveActivity?: ReactNode;
@@ -134,6 +154,10 @@ export function CallMoreMenu({
   const [open, setOpen] = useState(false);
   const shortLink = useShowsShortLinkRow();
   const mira = useCallMoreMiraRows();
+  // A phone fallback hides where the bar shows its control, except in the
+  // phone layout, where the bar shows none of them.
+  const below = (hidden: string) =>
+    phoneLayout ? 'contents' : `contents ${hidden}`;
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <Tooltip>
@@ -156,6 +180,16 @@ export function CallMoreMenu({
                   className="absolute top-1 right-1 size-2 rounded-full bg-primary sm:hidden"
                 />
               )}
+              {attention && (
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    'absolute top-0.5 right-0.5 size-2.5 rounded-full bg-primary ring-2 ring-background',
+                    attention
+                  )}
+                  data-slot="call-more-attention"
+                />
+              )}
             </Button>
           </PopoverTrigger>
         </TooltipTrigger>
@@ -175,26 +209,43 @@ export function CallMoreMenu({
             className={cn(bentoGridClass, !liveMenu && 'md:hidden')}
           >
             {phone.shareScreen && (
-              <div className="contents sm:hidden">{phone.shareScreen}</div>
+              <div className={below('sm:hidden')}>{phone.shareScreen}</div>
             )}
-            <div className="contents min-[360px]:hidden">{phone.chat}</div>
-            <div className="contents md:hidden">{phone.hand}</div>
+            {phone.activities && (
+              <div className={below('min-[380px]:hidden')}>
+                {phone.activities}
+              </div>
+            )}
+            {/* The phone layout keeps People and Chat in its header. */}
+            {phone.people && !phoneLayout && (
+              <div className="contents min-[430px]:hidden">{phone.people}</div>
+            )}
+            {!phoneLayout && (
+              <div className="contents sm:hidden">{phone.chat}</div>
+            )}
+            {phone.hand && <div className={below('md:hidden')}>{phone.hand}</div>}
             {liveMenu ? (
               <div className="contents">{liveMenu}</div>
             ) : (
               liveActivity && (
-                <div className="contents sm:hidden">{liveActivity}</div>
+                <div className={below('sm:hidden')}>{liveActivity}</div>
               )
             )}
-            {toolsMenu && <div className="contents sm:hidden">{toolsMenu}</div>}
+            {toolsMenu && <div className={below('sm:hidden')}>{toolsMenu}</div>}
           </div>
           {phone.reactions && (
-            <div className="min-w-0 rounded-2xl border border-border/60 bg-muted/50 p-1.5 sm:hidden">
+            <div
+              className={cn(
+                'min-w-0 rounded-2xl border border-border/60 bg-muted/50 p-1.5',
+                !phoneLayout && 'sm:hidden'
+              )}
+            >
               {phone.reactions}
             </div>
           )}
           <MenuGroup label={t('more_groups.meeting')}>
             <CallMoreMeetingTiles />
+            {room}
           </MenuGroup>
           {(recording || onOpenTranscript) && (
             <MenuGroup label={t('more_groups.recording')}>

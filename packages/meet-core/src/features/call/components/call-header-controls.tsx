@@ -10,16 +10,22 @@ import { MeetSettingsMount } from '../../meet-settings/settings-mount';
 import type { MeetSettingsCall } from '../../meet-settings/surface';
 import type { PlaybackTrial } from '../same-room-audio/use-playback-trial';
 import { useActivityPlacementPreference } from '../stage-layout/use-activity-placement-preference';
-import { CallClock } from './call-clock';
-import { CallHeaderActions } from './call-header-actions';
+import { privateMiraUsers } from '../../live-assistant/room-audio';
+import { CallAttendance } from './call-clock';
+import { CallHeaderActions, type CallHeaderSlot } from './call-header-actions';
+import { RoomMiraNotice } from './room-mira-notice';
 import { PlaybackVolumeSection } from './playback-volume';
 import { ShareMeetingButton } from './share-meeting';
 import { SharedAudioControl } from './shared-audio-control';
 
 type Media = 'microphone' | 'camera' | 'screen';
 
-/** Builds the call header's controls from the shell's room state. */
+/**
+ * Builds the room controls that came from the call header, for one place in
+ * the call bar (`slot`; see `CallHeaderActions`).
+ */
 export function CallHeaderControls({
+  slot,
   accountId,
   ai,
   busyDevices,
@@ -42,6 +48,7 @@ export function CallHeaderControls({
   telemetry,
   wsId,
 }: {
+  slot: CallHeaderSlot;
   accountId: string;
   ai: MeetSettingsCall['ai'];
   busyDevices: { microphone?: boolean };
@@ -68,8 +75,22 @@ export function CallHeaderControls({
   wsId: string;
 }) {
   const placement = useActivityPlacementPreference(accountId, meetingId);
+  const miraAcceptanceEventId = state.chat.findLast(
+    ({ notice }) => notice?.kind === 'mira.on' || notice?.kind === 'mira.off'
+  )?.id;
   return (
     <CallHeaderActions
+      slot={slot}
+      roomMira={
+        // The one Mira control; it names who turned Mira on for the whole call.
+        <RoomMiraNotice
+          meetingId={meetingId}
+          accountId={accountId}
+          privateUsers={privateMiraUsers(room.state.participants)}
+          acceptanceEventId={miraAcceptanceEventId}
+        />
+      }
+      attendance={<CallAttendance meetingId={meetingId} state={state} />}
       notice={
         <SelfCaptureLeaveContext.Provider value={drainSelf ?? null}>
           <TranscriptControls
@@ -132,7 +153,6 @@ export function CallHeaderControls({
           fallback={fallback}
         />
       )}
-      clock={<CallClock meetingId={meetingId} state={state} />}
       share={
         <ShareMeetingButton
           mail={{

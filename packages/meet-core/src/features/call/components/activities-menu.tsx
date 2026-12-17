@@ -309,24 +309,21 @@ export function ActivitiesMenu({
               aria-label={label}
               className={cn(
                 controlPillClass,
-                'w-11 px-0 md:w-auto md:px-4',
+                // A round control; the call bar's caption names it.
+                'w-11 px-0',
                 openCount > 0 && 'border-success/50 bg-success/10'
               )}
               type="button"
               variant="ghost"
             >
               <LayoutGrid className="size-5" />
-              <span className="hidden md:inline">{t('button')}</span>
               <ActivityDockPresence people={dockPresence} />
               {openCount > 0 && (
                 <span
                   aria-hidden="true"
-                  className="absolute -top-0.5 -right-0.5 grid min-w-4 place-items-center rounded-full bg-success px-1 font-medium text-[0.6rem] text-background md:static md:min-w-0 md:px-2 md:py-0.5 md:text-xs"
+                  className="absolute -top-0.5 -right-0.5 grid min-w-4 place-items-center rounded-full bg-success px-1 font-medium text-[0.6rem] text-background"
                 >
-                  <span className="md:hidden">{openCount}</span>
-                  <span className="hidden md:inline">
-                    {t('open_count', { count: openCount })}
-                  </span>
+                  {openCount}
                 </span>
               )}
             </Button>
