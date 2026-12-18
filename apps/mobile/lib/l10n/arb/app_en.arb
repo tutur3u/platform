@@ -4510,6 +4510,7 @@
     }
   },
   "meetTimePlanUpgradeHint": "Upgrade your plan for longer meetings and AI features.",
+  "meetTimePlanUpgradeHintApple": "Longer meetings and AI features aren't included with your current access.",
   "meetTimeRemaining": "Meeting time remaining",
   "meetTimeRemainingHours": "{hours}h {minutes}m left",
   "@meetTimeRemainingHours": {

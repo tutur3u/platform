@@ -4247,6 +4247,9 @@ Solo mode is likewise listed in Meeting info rather than as a top-bar
 indicator. Coverage for the web dialog details: `room-countdown.test.tsx`
 (`RoomTimeDetails`).
 Time limits and plan entitlements remain enforced exclusively server-side.
+Flutter Apple store builds (iOS, iPadOS and macOS) carry no upgrade prompts:
+the Free hint there says longer meetings and AI features aren't included with the
+current access, chosen through `isAppleStorePlatform` (`meetPlanHintText`).
 Coverage:
 `packages/meet-core/src/features/call/lib/room-countdown-policy.test.ts`,
 `packages/meet-core/src/features/call/components/room-countdown.test.tsx`,

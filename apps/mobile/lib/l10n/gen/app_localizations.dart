@@ -15829,6 +15829,12 @@ abstract class AppLocalizations {
   /// **'Upgrade your plan for longer meetings and AI features.'**
   String get meetTimePlanUpgradeHint;
 
+  /// No description provided for @meetTimePlanUpgradeHintApple.
+  ///
+  /// In en, this message translates to:
+  /// **'Longer meetings and AI features aren\'t included with your current access.'**
+  String get meetTimePlanUpgradeHintApple;
+
   /// No description provided for @meetTimeRemaining.
   ///
   /// In en, this message translates to:

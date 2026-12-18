@@ -1,6 +1,9 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
+import 'package:mobile/core/platform/apple_store_policy.dart';
 import 'package:mobile/data/models/workspace.dart';
+import 'package:mobile/l10n/gen/app_localizations.dart';
 
 /// Remaining time below this threshold reveals the in-meeting countdown timer.
 const Duration meetRoomTimerRevealThreshold = Duration(hours: 1);
@@ -168,3 +171,10 @@ String? formatMeetRemainingTime(DateTime? deadline, {DateTime? now}) {
 /// Upgrade hint is shown only for the Free tier inside the info popover.
 bool shouldShowMeetUpgradeHint(String? tier) =>
     tier != null && normalizeWorkspaceTier(tier) == workspaceTierFree;
+
+/// Plan hint copy. Apple store builds ship without upgrade prompts, so they
+/// state the current access instead of suggesting an upgrade.
+String meetPlanHintText(AppLocalizations l10n, {TargetPlatform? platform}) =>
+    isAppleStorePlatform(platform)
+    ? l10n.meetTimePlanUpgradeHintApple
+    : l10n.meetTimePlanUpgradeHint;

@@ -4136,6 +4136,7 @@
     }
   },
   "meetTimePlanUpgradeHint": "Nâng cấp gói để họp lâu hơn và dùng tính năng AI.",
+  "meetTimePlanUpgradeHintApple": "Quyền truy cập hiện tại chưa bao gồm thời lượng họp dài hơn và tính năng AI.",
   "meetTimeRemaining": "Thời gian họp còn lại",
   "meetTimeRemainingHours": "Còn {hours} giờ {minutes} phút",
   "@meetTimeRemainingHours": {

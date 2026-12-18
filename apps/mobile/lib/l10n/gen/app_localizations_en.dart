@@ -8427,6 +8427,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get meetTimePlanUpgradeHint => 'Upgrade your plan for longer meetings and AI features.';
 
   @override
+  String get meetTimePlanUpgradeHintApple => 'Longer meetings and AI features aren\'t included with your current access.';
+
+  @override
   String get meetTimeRemaining => 'Meeting time remaining';
 
   @override

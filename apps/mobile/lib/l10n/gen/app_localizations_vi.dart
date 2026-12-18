@@ -8335,6 +8335,9 @@ class AppLocalizationsVi extends AppLocalizations {
   String get meetTimePlanUpgradeHint => 'Nâng cấp gói để họp lâu hơn và dùng tính năng AI.';
 
   @override
+  String get meetTimePlanUpgradeHintApple => 'Quyền truy cập hiện tại chưa bao gồm thời lượng họp dài hơn và tính năng AI.';
+
+  @override
   String get meetTimeRemaining => 'Thời gian họp còn lại';
 
   @override

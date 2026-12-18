@@ -243,7 +243,7 @@ class MeetRoomTimerPopoverCard extends StatelessWidget {
                     const SizedBox(width: 6),
                     Expanded(
                       child: Text(
-                        l10n.meetTimePlanUpgradeHint,
+                        meetPlanHintText(l10n),
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: colors.onSurfaceVariant,
                           height: 1.35,

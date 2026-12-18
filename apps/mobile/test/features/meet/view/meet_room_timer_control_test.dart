@@ -10,6 +10,7 @@ import 'package:mobile/features/meet/data/meet_call_controller.dart';
 import 'package:mobile/features/meet/view/meet_room_content_header.dart';
 import 'package:mobile/features/meet/view/meet_room_timer_control.dart';
 import 'package:mobile/features/meet/view/meet_time_format.dart';
+import 'package:mobile/l10n/gen/app_localizations.dart';
 
 import '../../../helpers/design_render_harness.dart';
 import '../../../helpers/pump_app.dart';
@@ -145,6 +146,20 @@ void main() {
       expect(shouldShowMeetUpgradeHint('PRO'), isFalse);
       expect(shouldShowMeetUpgradeHint('ENTERPRISE'), isFalse);
     });
+
+    test('plan hint never suggests an upgrade on Apple store platforms', () {
+      final l10n = lookupAppLocalizations(const Locale('en'));
+      for (final platform in [TargetPlatform.iOS, TargetPlatform.macOS]) {
+        expect(
+          meetPlanHintText(l10n, platform: platform),
+          l10n.meetTimePlanUpgradeHintApple,
+        );
+      }
+      expect(
+        meetPlanHintText(l10n, platform: TargetPlatform.android),
+        l10n.meetTimePlanUpgradeHint,
+      );
+    });
   });
 
   group('MeetRoomTimerControl widget', () {
@@ -185,6 +200,10 @@ void main() {
         expect(find.text('FREE'), findsOneWidget);
         expect(find.text('2 hours'), findsOneWidget);
         expect(find.byKey(MeetRoomTimerControl.upgradeHintKey), findsOneWidget);
+        expect(
+          find.text('Upgrade your plan for longer meetings and AI features.'),
+          findsOneWidget,
+        );
 
         // Escape dismisses the popover cleanly.
         await tester.sendKeyEvent(LogicalKeyboardKey.escape);
@@ -192,6 +211,44 @@ void main() {
         expect(find.byKey(MeetRoomTimerControl.popoverKey), findsNothing);
       },
     );
+
+    testWidgets('states the current access instead of an upgrade on iOS', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        sorbetTestApp(
+          sorbet: const SorbetTheme(),
+          home: Scaffold(
+            body: Align(
+              alignment: Alignment.topRight,
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: MeetRoomTimerControl(
+                  expiresAt: fixedNow.add(const Duration(hours: 1)),
+                  maxRoomDurationSeconds: 7200,
+                  workspaceTier: 'FREE',
+                  workspaceName: 'Acme',
+                  now: fixedNow,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(MeetRoomTimerControl.triggerKey));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(MeetRoomTimerControl.upgradeHintKey), findsOneWidget);
+      expect(
+        find.text(
+          "Longer meetings and AI features aren't included with your "
+          'current access.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Upgrade'), findsNothing);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
     testWidgets(
       'shows 59:59 countdown when below 1 hour and omits upgrade hint on PRO',
