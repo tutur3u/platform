@@ -150,7 +150,8 @@ describe('ListJoin', () => {
       to: gapFrom + listItem.child(2).nodeSize,
     });
 
-    const parent = editor.getJSON().content?.[0]?.content?.[0];
+    const doc: JSONContent = editor.getJSON();
+    const parent = doc.content?.[0]?.content?.[0];
     expect(parent?.content?.map((node) => node.type)).toEqual([
       'paragraph',
       'bulletList',

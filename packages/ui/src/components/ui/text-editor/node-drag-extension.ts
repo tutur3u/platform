@@ -2,7 +2,8 @@ import type { Command } from '@tiptap/core';
 import { Extension } from '@tiptap/core';
 import type { Node as ProseMirrorNode, Schema } from '@tiptap/pm/model';
 import { Fragment, type ResolvedPos } from '@tiptap/pm/model';
-import type { DropZone } from './draggable-node-container';
+
+export type DropZone = 'before' | 'nested' | 'after';
 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {

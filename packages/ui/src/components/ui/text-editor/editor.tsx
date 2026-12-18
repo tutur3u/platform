@@ -16,6 +16,7 @@ import {
   CitationLayer,
   CitationToolbarButton,
 } from './citation/citation-layer';
+import { BlockDragHandle } from './block-drag-handle';
 import { getRichTextEditorClasses } from './editor-classes';
 import { getEditorExtensions } from './extensions';
 import { handleListIndentation, handlePlainEnterFallback } from './keyboard';
@@ -657,6 +658,7 @@ export function RichTextEditor({
         )}
         {!readOnly && slashCommands && editor && <SlashMenu editor={editor} />}
         {!readOnly && editor && <TableBubbleMenu editor={editor} />}
+        {!readOnly && editor && <BlockDragHandle editor={editor} />}
         <TableContextMenu editor={editor} enabled={!readOnly}>
           <EditorContent
             editor={editor}

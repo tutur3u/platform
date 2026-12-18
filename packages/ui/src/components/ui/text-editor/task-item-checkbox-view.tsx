@@ -1,11 +1,10 @@
 'use client';
 
 import type { NodeViewProps } from '@tiptap/react';
-import { NodeViewContent } from '@tiptap/react';
+import { NodeViewContent, NodeViewWrapper } from '@tiptap/react';
 import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
-import { DraggableNodeContainer } from './draggable-node-container';
 import {
   areAllMentionedTasksCompleted,
   extractTaskMentionIds,
@@ -243,8 +242,8 @@ export function TaskItemCheckboxContent({
 
 export function TaskItemCheckboxView(props: NodeViewProps) {
   return (
-    <DraggableNodeContainer {...props} as="li" className="flex items-center">
+    <NodeViewWrapper as="li" className="relative flex items-center">
       <TaskItemCheckboxContent {...props} />
-    </DraggableNodeContainer>
+    </NodeViewWrapper>
   );
 }

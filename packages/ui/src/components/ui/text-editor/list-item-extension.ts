@@ -1,13 +1,7 @@
 import { ListItem } from '@tiptap/extension-list';
-import { ReactNodeViewRenderer } from '@tiptap/react';
-import { ListItemView } from './list-item-view';
 
 /**
- * Pure list-item extension.
- * Intentionally excludes all drag behavior and drag commands.
+ * List item rendered as a plain `<li>`, so the browser draws its marker. The
+ * editor's block drag handle moves list items.
  */
-export const ListItemBase = ListItem.extend({
-  addNodeView() {
-    return ReactNodeViewRenderer(ListItemView);
-  },
-});
+export const ListItemBase = ListItem;
