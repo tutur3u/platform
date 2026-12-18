@@ -34,6 +34,7 @@ import {
 import { ThemeAwareHighlight } from './highlight-extension';
 import { CustomImage } from './image-extension';
 import { ListConverter } from './list-converter-extension';
+import { ListJoin } from './list-join-extension';
 import { ListItemBase } from './list-item-extension';
 import { MarkdownPaste } from './markdown-paste-extension';
 import { Mention, type TaskMentionNodeViewRenderer } from './mention-extension';
@@ -226,6 +227,7 @@ export function getEditorExtensions({
     TaskItemCheckbox,
     TaskList,
     ListConverter,
+    ListJoin,
     NodeDrag,
     Table.configure({
       resizable: !readOnly,
