@@ -49,10 +49,10 @@ export function financeInvoicesDisabledResponse() {
 
 /**
  * `POST /finance/invoices` is the shared sale endpoint: Inventory web and
- * mobile record their sales through it with any session type, and the handler
- * requires Inventory sale permission. Those sales belong to Inventory, so the
- * Finance Invoices switch does not apply to that one handler. Every other
- * invoice handler, and every other method, is gated.
+ * mobile record their sales through it with any session type. The handler
+ * accepts create_inventory_sales or create_invoices, so Finance invoice
+ * creation through this API also stays open while the module is off. Every
+ * other invoice handler, and every other method, is gated.
  */
 function isSharedSaleCreate(request: Request) {
   if (request.method !== 'POST') return false;

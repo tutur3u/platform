@@ -98,16 +98,20 @@ While the module is off:
   the workspace API-key path of `/count` checks the flag itself. The fee-lock
   handlers check it in `fee-locks/access.ts` after their own `ENABLE_FEE_LOCK`
   check, and `filter-users?type=invoice_creators` checks it after
-  `view_invoices`. A failed flag lookup counts as off. A member without the
-  route's own permission also gets the `404` while the module is off.
+  `view_invoices`. A failed flag lookup counts as off. On the
+  `/finance/invoices/**` handlers a member without the route's own permission
+  also gets the `404` while the module is off; the fee-lock and
+  invoice-creator checks answer `403` for a missing permission first.
 - Existing invoices are kept and reappear when the module is turned on.
 
 Intentional exceptions:
 
 - `POST /finance/invoices` (exactly that path and method) is not gated. It is
   the shared sale endpoint: Inventory web and mobile record their sales through
-  it, with an Inventory app session or a plain Supabase session, and the handler
-  requires Inventory sale permission. Those sales belong to Inventory, so
+  it, with an Inventory app session or a plain Supabase session. The handler
+  accepts `create_inventory_sales` or `create_invoices`, so a member with
+  Finance `create_invoices` can still create an invoice through this API while
+  the module is off; the invoice is kept and shows once the module is on.
   Inventory keeps working in every workspace. No session type is exempt on any
   other invoice handler.
 - The Finance overview still returns its invoice count.
