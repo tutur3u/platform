@@ -5,6 +5,9 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const {
+  assertNoMicrophoneForegroundService,
+} = require('./mobile-android-manifest-guard.js');
+const {
   assertSecureDartDefines,
 } = require('./mobile-validate-dart-defines.js');
 
@@ -178,6 +181,14 @@ function main(argv = process.argv.slice(2)) {
     { cwd: MOBILE_ROOT }
   );
   assertSignedBundle();
+  const manifests = assertNoMicrophoneForegroundService({
+    intermediatesDir: path.join(MOBILE_ROOT, 'build/app/intermediates'),
+    variant: 'productionRelease',
+    aabPath: AAB_PATH,
+  });
+  console.log(
+    `Verified no microphone foreground service in ${manifests.length} merged manifests and the bundle.`
+  );
   console.log(`Verified signed Android App Bundle: ${AAB_PATH}`);
 }
 

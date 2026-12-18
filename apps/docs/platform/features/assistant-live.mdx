@@ -61,6 +61,10 @@ Device verification still covers speaker, headset and Bluetooth routes and echo 
 Regression coverage includes `assistant_live_dock_lifecycle_test.dart`, `assistant_live_calling_view_test.dart`, `assistant_live_recorder_test.dart`,
 `assistant_live_recorder_lifecycle_test.dart`, `assistant_live_disconnect_audio_test.dart` and `assistant_live_microphone_restart_test.dart`.
 
+Android screen sharing runs a screen-capture-only foreground service (`mediaProjection`). The app declares no microphone foreground service and no `FOREGROUND_SERVICE_MICROPHONE` permission: the Live microphone runs only while the app is in the foreground, and Live disconnects when the app is paused, so muting never changes the screen-share service.
+A microphone foreground service would need a background microphone use declared in Google Play.
+`scripts/mobile-android-manifest-guard.test.js` checks the app manifests and native sources, the production Android build checks its merged manifests and bundle, and `assistant_live_screen_test.dart` covers muting during an Android share.
+
 The Chat composer replaces the text field with recording controls during
 voice capture. Cancel discards the recording and restores the text draft.
 An untouched actor/workspace scope with no envelope, legacy selection/context,

@@ -29,8 +29,6 @@ class _Screen extends AssistantLiveScreenService {
   );
   int stops = 0;
   bool microphoneRequired = false;
-  bool startedWithMicrophone = false;
-  final microphoneUpdates = <bool>[];
   bool allowed = true;
   Completer<bool>? consent;
   @override
@@ -44,16 +42,9 @@ class _Screen extends AssistantLiveScreenService {
     required String notificationTitle,
     required String stopLabel,
     required String stopMessage,
-    bool microphoneActive = false,
   }) async {
-    startedWithMicrophone = microphoneActive;
     final pending = consent;
     return pending == null ? allowed : await pending.future;
-  }
-
-  @override
-  Future<void> setMicrophoneActive({required bool active}) async {
-    microphoneUpdates.add(active);
   }
 
   @override
@@ -181,19 +172,15 @@ void main() {
       expect(cubit.state.isMicrophoneActive, isFalse);
     },
   );
-  test(
-    'Android mute updates foreground voice state without stopping screen',
-    () async {
-      cubit.microphone(active: true);
-      await _start(cubit);
-      expect(screen.startedWithMicrophone, isTrue);
-      screen.controller.add({'type': 'started'});
-      await cubit.toggleMicrophone();
-      expect(cubit.state.isScreenSharing, isTrue);
-      expect(screen.microphoneUpdates, [false]);
-      expect(screen.stops, 0);
-    },
-  );
+  test('Android mute keeps the screen-only share running', () async {
+    cubit.microphone(active: true);
+    await _start(cubit);
+    screen.controller.add({'type': 'started'});
+    await cubit.toggleMicrophone();
+    expect(cubit.state.isScreenSharing, isTrue);
+    expect(cubit.state.isMicrophoneActive, isFalse);
+    expect(screen.stops, 0);
+  });
   test(
     'late camera permission cannot replace an active screen share',
     () async {

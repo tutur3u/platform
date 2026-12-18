@@ -23,24 +23,14 @@ class AssistantLiveScreenService {
     required String notificationTitle,
     required String stopLabel,
     required String stopMessage,
-    bool microphoneActive = false,
   }) async =>
       isSupported &&
       (await _methods.invokeMethod<bool>('start', {
             'notificationTitle': notificationTitle,
             'stopLabel': stopLabel,
             'stopMessage': stopMessage,
-            'microphoneActive': microphoneActive,
           }) ??
           false);
-
-  Future<void> setMicrophoneActive({required bool active}) async {
-    if (Platform.isAndroid) {
-      await _methods.invokeMethod<void>('setMicrophoneActive', {
-        'active': active,
-      });
-    }
-  }
 
   Future<void> stop() async {
     if (isSupported) await _methods.invokeMethod<void>('stop');

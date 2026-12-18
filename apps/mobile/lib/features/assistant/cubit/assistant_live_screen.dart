@@ -82,21 +82,11 @@ extension AssistantLiveScreenControls on AssistantLiveCubit {
         notificationTitle: notificationTitle,
         stopLabel: stopLabel,
         stopMessage: stopMessage,
-        microphoneActive: state.isMicrophoneActive,
       );
       if (version != _screenVersion) return;
       if (!allowed || _isClosing || isClosed || request != _requestVersion) {
         await stopScreenSharing();
       }
-    } on Exception {
-      await stopScreenSharing(error: 'capture_unavailable');
-    }
-  }
-
-  Future<void> _syncScreenMicrophone(bool active) async {
-    if (!state.isScreenSharing && !state.isScreenSharingPending) return;
-    try {
-      await _screenService.setMicrophoneActive(active: active);
     } on Exception {
       await stopScreenSharing(error: 'capture_unavailable');
     }

@@ -32,7 +32,6 @@ extension AssistantLiveMicrophoneControls on AssistantLiveCubit {
       _startingMicrophone = false;
       _startupAudio.clear();
       await _stopRecorderSafely();
-      await _syncScreenMicrophone(false);
       _socket.endAudioStream();
       if (!isClosed) {
         _emitMicrophoneState(
@@ -91,7 +90,6 @@ extension AssistantLiveMicrophoneControls on AssistantLiveCubit {
         return;
       }
       _emitMicrophoneState(state.copyWith(isMicrophoneActive: true));
-      await _syncScreenMicrophone(true);
       if (state.isBusy) {
         await _waitForReady();
       } else if (state.status != AssistantLiveConnectionStatus.connected) {

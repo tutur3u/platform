@@ -27,7 +27,6 @@ class LiveScreenCapturePlugin : FlutterPlugin, ActivityAware,
     private var awaitingConsent = false
     private var title = ""
     private var stopLabel = ""
-    private var microphoneActive = false
     private val requestCode = 8617
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
@@ -52,7 +51,6 @@ class LiveScreenCapturePlugin : FlutterPlugin, ActivityAware,
                     result.error("capture_invalid", "Missing capture labels", null)
                     return
                 }
-                microphoneActive = call.argument<Boolean>("microphoneActive") == true
                 pending = result
                 awaitingConsent = true
                 try {
@@ -64,16 +62,6 @@ class LiveScreenCapturePlugin : FlutterPlugin, ActivityAware,
                 } catch (_: Exception) {
                     pending = null; awaitingConsent = false
                     result.error("capture_unavailable", "Screen capture could not start", null)
-                }
-            }
-            "setMicrophoneActive" -> {
-                microphoneActive = call.argument<Boolean>("active") == true
-                try {
-                    LiveScreenCaptureService.updateMicrophone(microphoneActive)
-                    result.success(null)
-                } catch (_: Exception) {
-                    stop()
-                    result.error("capture_unavailable", "Background microphone unavailable", null)
                 }
             }
             "stop" -> { stop(); result.success(null) }
@@ -97,7 +85,6 @@ class LiveScreenCapturePlugin : FlutterPlugin, ActivityAware,
         val intent = Intent(context, LiveScreenCaptureService::class.java)
             .putExtra("projectionData", data).putExtra("resultCode", resultCode)
             .putExtra("title", title).putExtra("stopLabel", stopLabel)
-            .putExtra("microphoneActive", microphoneActive)
         try {
             if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent)
             else context.startService(intent)

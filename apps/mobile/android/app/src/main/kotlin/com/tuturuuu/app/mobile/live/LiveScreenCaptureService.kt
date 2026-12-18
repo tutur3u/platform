@@ -1,7 +1,5 @@
 package com.tuturuuu.app.mobile.live
 
-import android.Manifest
-import android.content.pm.PackageManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -31,13 +29,10 @@ class LiveScreenCaptureService : Service() {
         @Volatile var active = false
             private set
         @Volatile var listener: ((Map<String, Any>) -> Unit)? = null
-        private var instance: LiveScreenCaptureService? = null
-        fun updateMicrophone(enabled: Boolean) { instance?.updateForeground(enabled) }
         private const val channelId = "live-screen-sharing"
         private const val notificationId = 8617
         private const val stopAction = "com.tuturuuu.live.STOP_SCREEN"
     }
-    private var foregroundNotification: Notification? = null
     private var projection: MediaProjection? = null
     private var display: VirtualDisplay? = null
     private var reader: ImageReader? = null
@@ -46,7 +41,6 @@ class LiveScreenCaptureService : Service() {
     private var lastFrame = 0L
     @Volatile private var stopping = false
 
-    override fun onCreate() { super.onCreate(); instance = this }
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -66,8 +60,11 @@ class LiveScreenCaptureService : Service() {
             val notification = builder.setContentTitle(title).setSmallIcon(android.R.drawable.ic_menu_view)
                 .setOngoing(true).setCategory(Notification.CATEGORY_SERVICE)
                 .addAction(Notification.Action.Builder(null, stopLabel, stop).build()).build()
-            foregroundNotification = notification
-            updateForeground(intent?.getBooleanExtra("microphoneActive", false) == true)
+            // Screen capture only: Live uses the microphone while the app is in the
+            // foreground, so this service never claims the microphone type.
+            if (Build.VERSION.SDK_INT >= 29) {
+                startForeground(notificationId, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+            } else startForeground(notificationId, notification)
             check(listener != null) { "No screen capture listener" }
             @Suppress("DEPRECATION")
             val data = intent?.getParcelableExtra<Intent>("projectionData") ?: error("No consent")
@@ -97,18 +94,6 @@ class LiveScreenCaptureService : Service() {
             stopSelf()
         }
         return START_NOT_STICKY
-    }
-
-    private fun updateForeground(microphoneActive: Boolean) {
-        val notification = foregroundNotification ?: return
-        if (Build.VERSION.SDK_INT >= 29) {
-            var types = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
-            if (microphoneActive && Build.VERSION.SDK_INT >= 30 &&
-                checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
-            }
-            startForeground(notificationId, notification, types)
-        } else startForeground(notificationId, notification)
     }
 
     private fun configureSurface(width: Int, height: Int) {
@@ -162,8 +147,6 @@ class LiveScreenCaptureService : Service() {
     override fun onDestroy() {
         stopping = true
         active = false
-        if (instance === this) instance = null
-        foregroundNotification = null
         // Release on the frame queue so an in-flight image is never closed underneath encoding.
         val cleanup = Runnable {
             display?.release(); display = null
