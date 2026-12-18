@@ -214,7 +214,7 @@ test('keeps gateway and legacy redirect routing at the baseline while off', () =
   const redirect = readRedirectConfig(false);
   assert.equal(
     gateway.vars.GATEWAY_MOUNTED_PATHS,
-    '/learn,/nova,/nova/*,/roadmap,/tools,/tools/*,/teach,/teach/*,/lms,/lms/*,/admin,/admin/*,/meet,/meet/*,/mail,/mail/*,/contacts,/contacts/*,/calendar,/calendar/*,/apps,/apps/*,/finance,/finance/*,/tasks,/tasks/*,/drive,/drive/*,/chat,/chat/*,/cms,/cms/*,/forms,/forms/*,/git,/git/*,/ai,/ai/*,/docs,/docs/*,/sheets,/sheets/*,/slides,/slides/*,/wiki,/wiki/*,/external,/external/*,/track,/track/*'
+    '/learn,/nova,/nova/*,/roadmap,/tools,/tools/*,/teach,/teach/*,/lms,/lms/*,/admin,/admin/*,/meet,/meet/*,/mail,/mail/*,/contacts,/contacts/*,/calendar,/calendar/*,/apps,/apps/*,/finance,/finance/*,/tasks,/tasks/*,/drive,/drive/*,/chat,/chat/*,/cms,/cms/*,/forms,/forms/*,/git,/git/*,/ai,/ai/*,/docs,/docs/*,/sheets,/sheets/*,/slides,/slides/*,/wiki,/wiki/*,/external,/external/*,/track,/track/*,/whiteboards,/whiteboards/*'
   );
   assert.deepEqual(
     redirect.vars.SUBDOMAIN_REDIRECT_APPS.split(',').slice(0, 7),

@@ -33,6 +33,20 @@ const BUILD_INFO_ROUTES = JSON.parse(
   readFileSync(join(GATEWAY_DIR, 'src/build-info-routes.json'), 'utf8')
 );
 
+// Live Workers that the gateway mounts before their production publication
+// admission, keyed by Worker and naming the fleet app. Their only public address
+// is tuturuuu.com/<app>, where the admission's health probes have to reach them,
+// so the mount comes first. An entry lifts only the held state, for
+// that exact Worker under its own MOUNT_<APP> binding. Remove the entry when the
+// app is admitted; the guard fails while an entry is no longer held.
+const LIVE_PRE_ADMISSION_WORKERS = new Map([
+  ['tuturuuu-whiteboards', 'whiteboards'],
+]);
+
+function mountBindingFor(app) {
+  return `MOUNT_${app.replace(/-/gu, '_').toUpperCase()}`;
+}
+
 export function listGatewayWorkerConfigFiles(dir = GATEWAY_DIR) {
   return readdirSync(dir)
     .filter((entry) => entry.endsWith('.jsonc'))
@@ -153,7 +167,15 @@ export function gatewayServiceBindingProblems(config, registry = {}) {
     const policyState =
       policy[target.app]?.state ?? policy[target.fleetApp]?.state;
     const isHeld = fleetEntry.class === 'held' || policyState === 'held';
-    if (isHeld) {
+    const preAdmissionApp = LIVE_PRE_ADMISSION_WORKERS.get(service);
+    if (preAdmissionApp && !isHeld) {
+      problems.push(
+        `${service} is admitted to production publication; remove it from LIVE_PRE_ADMISSION_WORKERS`
+      );
+    }
+    const mountsBeforeAdmission =
+      preAdmissionApp && binding === mountBindingFor(preAdmissionApp);
+    if (isHeld && !mountsBeforeAdmission) {
       problems.push(
         `${binding} references held service ${service}; publish and admit it before binding in gateway`
       );
@@ -163,7 +185,7 @@ export function gatewayServiceBindingProblems(config, registry = {}) {
   const requiredBindings = new Set();
   for (const entry of mountedPaths) {
     const base = entry.replace(/\/\*$/u, '');
-    const expectedBinding = `MOUNT_${base.slice(1).replace(/-/gu, '_').toUpperCase()}`;
+    const expectedBinding = mountBindingFor(base.slice(1));
     requiredBindings.add(expectedBinding);
     if (!boundMountNames.has(expectedBinding)) {
       problems.push(
@@ -357,6 +379,63 @@ test('rejects binding an unknown Worker or an orphan mount path', () => {
   assert.equal(problems.length, 2);
   assert.match(problems[0], /MOUNT_GHOST.*tuturuuu-ghost/u);
   assert.match(problems[1], /\/orphan.*MOUNT_ORPHAN/u);
+});
+
+test('the pre-admission exemption covers only the Whiteboards mount', () => {
+  const mount = {
+    binding: 'MOUNT_WHITEBOARDS',
+    service: 'tuturuuu-whiteboards',
+  };
+  const check = (services, registry) =>
+    gatewayServiceBindingProblems(
+      {
+        vars: {
+          GATEWAY_MOUNTED_PATHS: services
+            .filter(({ binding }) => binding.startsWith('MOUNT_'))
+            .map(({ binding }) => `/${binding.slice(6).toLowerCase()}`)
+            .join(','),
+        },
+        services,
+      },
+      { buildInfoRoutes: {}, ...registry }
+    );
+  assert.deepEqual(check([mount]), []);
+
+  for (const [services, registry, pattern] of [
+    // Another binding name, or another Worker under the mount's own name.
+    [[{ ...mount, binding: 'APP_WHITEBOARDS' }], {}, /held service/u],
+    [[{ ...mount, binding: 'MOUNT_BOARDS' }], {}, /held service/u],
+    [
+      [{ ...mount, service: 'tuturuuu-whiteboards-next' }],
+      {},
+      /not in the production/u,
+    ],
+    [[{ ...mount, service: 'tuturuuu-mind' }], {}, /tuturuuu-mind/u],
+    // The planner exclusions and an inactive fleet entry still apply.
+    [
+      [mount],
+      { exclusions: { whiteboards: 'excluded' } },
+      /planner-excluded service tuturuuu-whiteboards/u,
+    ],
+    [
+      [mount],
+      { fleet: { whiteboards: { class: 'inactive', reason: 'retired' } } },
+      /inactive service tuturuuu-whiteboards/u,
+    ],
+    // The entry goes away when the app is admitted to publication.
+    [
+      [mount],
+      {
+        fleet: { whiteboards: { class: 'active' } },
+        policy: { whiteboards: { state: 'active' } },
+      },
+      /remove it from LIVE_PRE_ADMISSION_WORKERS/u,
+    ],
+  ]) {
+    const problems = check(services, registry);
+    assert.equal(problems.length, 1, JSON.stringify(problems));
+    assert.match(problems[0], pattern);
+  }
 });
 
 test('a near-miss Worker beside the admitted Wiki stays refused', () => {

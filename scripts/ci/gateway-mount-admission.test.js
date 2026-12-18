@@ -274,15 +274,17 @@ for (const { name, source, bound, unsafe } of parityCases)
   });
 
 test('each dated mount rule admits only the apps it lists', () => {
-  const [first, research, office] = [
+  const [first, research, office, whiteboards] = [
     'IRIS-GATEWAY-MOUNT-ADMISSION-20261128',
     'IRIS-GATEWAY-MOUNT-ADMISSION-20261206',
     'IRIS-GATEWAY-MOUNT-ADMISSION-20261216',
+    'IRIS-GATEWAY-MOUNT-ADMISSION-20261217',
   ];
   assert.deepEqual(Object.keys(GATEWAY_MOUNT_ADMISSION_RULES), [
     first,
     research,
     office,
+    whiteboards,
   ]);
   assert.deepEqual(GATEWAY_MOUNT_ADMISSION_RULES[research], ['research']);
   assert.deepEqual(GATEWAY_MOUNT_ADMISSION_RULES[office], [
@@ -291,6 +293,11 @@ test('each dated mount rule admits only the apps it lists', () => {
     'slides',
     'wiki',
   ]);
+  assert.deepEqual(GATEWAY_MOUNT_ADMISSION_RULES[whiteboards], ['whiteboards']);
+  assert.equal(
+    gatewayMountDecisionApp(`${whiteboards}/whiteboards`),
+    'whiteboards'
+  );
   assert.equal(gatewayMountDecisionApp(`${research}/research`), 'research');
   assert.equal(gatewayMountDecisionApp(`${first}/forms`), 'forms');
   assert.equal(gatewayMountDecisionApp(`${office}/docs`), 'docs');
@@ -299,6 +306,10 @@ test('each dated mount rule admits only the apps it lists', () => {
   assert.equal(gatewayMountDecisionApp(`${office}/wiki`), 'wiki');
   for (const decision of [
     `${first}/research`,
+    `${first}/whiteboards`,
+    `${office}/whiteboards`,
+    `${whiteboards}/forms`,
+    `${whiteboards}/whiteboard`,
     `${research}/forms`,
     `${research}/external`,
     `${research}/research/*`,

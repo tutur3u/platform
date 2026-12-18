@@ -96,8 +96,8 @@ Do not re-run the codemod with `--apply`: `void.config.ts`,
 
 ## Cutover order
 
-The Web redirect and the gateway mount are held commits, separate from the app,
-so the product keeps working until the app is live. Each step is verified before the next, and each has a reverse.
+The gateway mount and the Web redirect land separately from the app, so the
+product keeps working until the app is live. Each step is verified before the next, and each has a reverse.
 
 1. **Land the app** (source, registries, docs, and the migration
    `20261125130000_whiteboards_cross_app_token_audience.sql`, which adds
@@ -112,25 +112,47 @@ so the product keeps working until the app is live. Each step is verified before
    custody-provisioned [Worker secrets](#worker-secrets) (`cf deploy --prebuilt --no-provision --secrets-file`),
    read the secret names back, and record the resulting Worker version as the
    baseline before mounting `/whiteboards`.
-3. **Signed-in crawl** of the board list and one editor session through a
-   `Cloudflare-Workers-Version-Overrides` staged version; check realtime
-   (two members on one board), image upload and the Trusted Types report log.
-4. **Mount.** Land the held gateway commit (`/whiteboards`, `/whiteboards/*` in
-   `GATEWAY_MOUNTED_PATHS`, the `MOUNT_WHITEBOARDS` service binding,
-   `/whiteboards` in `PENDING_WEB_MOUNTS` and the redirect Worker's
-   `APP_WHITEBOARDS` binding) in the same window as the gateway write. Its
-   Wrangler digests in `scripts/ci/wrangler-usage-allowlist.json` need a fresh
-   admission with it. Then run `node scripts/active-app-mounts.mjs --live <version.json>`.
-5. **Web redirect.** Land the held Web commit: `/[wsId]/whiteboards[/...]`
-   redirects to the app, Web's sidebar entry links to it, and Web's copies of
-   the pages, adapters and hook are deleted. Landing this before step 4 would
-   send members to a path that is not live.
-6. **Active mount.** Remove `/whiteboards` from `PENDING_WEB_MOUNTS` in a
-   separate change after signed-in acceptance, so Web's logins use the mount.
-7. **Subdomain.** Move `whiteboards.tuturuuu.com` from the app Worker to the
-   redirect Worker and add `whiteboards` to `SUBDOMAIN_REDIRECT_APPS` so it
-   answers 301 to `tuturuuu.com/whiteboards`. Without that list entry the
-   `APP_WHITEBOARDS` binding is a pass-through to the app Worker.
+3. **Land the mount.** The gateway commit adds `/whiteboards` and
+   `/whiteboards/*` to `GATEWAY_MOUNTED_PATHS`, the `MOUNT_WHITEBOARDS` service
+   binding and `scripts/web-mount-activations/whiteboards.txt` at `pending`.
+   Landing it changes nothing for visitors, because the gateway is published
+   separately. The app's publication admission has to register health probes in
+   `scripts/ci/wave1-production-health.mjs`, and `tuturuuu.com/whiteboards` is
+   the Worker's only public address, so the mount comes before that admission.
+   `LIVE_PRE_ADMISSION_WORKERS` in
+   `scripts/ci/gateway-service-bindings.test.mjs` permits that order for this
+   Worker only; remove the entry in the change that admits the app to production
+   publication.
+4. **Stage the gateway at 0% and crawl it signed in** through a
+   `Cloudflare-Workers-Version-Overrides` header, against the app version that
+   visitors will get and with synthetic data. Cover the board list, one editor
+   session, realtime (two members on one board), image upload, the Trusted Types
+   report log, a signed-out visitor, and a member of another workspace, who must
+   be refused. Every other gateway route must answer as it does in the live
+   version. If the crawl fails, promote nothing. While the activation record
+   says `pending`, a visitor who signs in from `/whiteboards/personal` can land
+   on `/personal`: Web does not know the mounted return address yet. Opening
+   `/whiteboards` again works. The crawl therefore proves the signed-in app, not
+   the whole sign-in round trip.
+5. **Promote the gateway** once the release authority approves it and no
+   workspace uses the handle `whiteboards`. Record the prior gateway version
+   first: promoting it back returns `/whiteboards` to Web. Then run
+   `node scripts/active-app-mounts.mjs --live <version.json>`.
+6. **Web redirect.** `/[wsId]/whiteboards[/...]` redirects to the app, Web's
+   sidebar entry links to it, and Web's copies of the pages, adapters and hook
+   are deleted. Landing this before step 5 would send members to a path that is
+   not live.
+7. **Active mount.** Change `scripts/web-mount-activations/whiteboards.txt` from
+   `pending` in a separate change after signed-in acceptance, so Web's logins use
+   the mount. Then check the whole round trip: signed out, `/whiteboards/personal`
+   leads to sign-in and back to the same page.
+8. **Subdomain.** `whiteboards.tuturuuu.com` has no DNS record until this step.
+   Capture its DNS and route state first. Then attach it to the redirect Worker
+   with its `APP_WHITEBOARDS` binding, and add `whiteboards` to
+   `SUBDOMAIN_REDIRECT_APPS`, so page navigations redirect to
+   `tuturuuu.com/whiteboards`. Machine paths such as `/api/build-info` still pass
+   through the binding to the app Worker, as everything does without the list
+   entry.
 
 ## Smoke checks after the mount is live
 
@@ -138,7 +160,9 @@ so the product keeps working until the app is live. Each step is verified before
 curl -sI https://tuturuuu.com/whiteboards/api/build-info       # 200, JSON, no-store
 curl -sI https://tuturuuu.com/whiteboards/personal              # 307 to the sign-in page when signed out
 curl -sI https://tuturuuu.com/personal/whiteboards              # redirect to /whiteboards/personal
-curl -sI https://whiteboards.tuturuuu.com/api/build-info        # 200 until step 7, then 301
+# After step 8 only; before it the host does not resolve.
+curl -sI -H 'Accept: text/html' https://whiteboards.tuturuuu.com/personal  # redirect to tuturuuu.com/whiteboards/personal
+curl -sI https://whiteboards.tuturuuu.com/api/build-info        # 200, passed through to the app Worker
 ```
 
 No smoke request may return `5xx`.
@@ -148,8 +172,9 @@ No smoke request may return `5xx`.
 1. Revert the Web commit: boards are served from Web again.
 2. Remove the `/whiteboards` entries and the `MOUNT_WHITEBOARDS` binding from the
    gateway (the one-step mount rollback) and re-run the live-mount check.
-3. Move `whiteboards.tuturuuu.com` back to the app Worker if step 7 ran. The
-   Worker and its versions can stay; nothing else depends on them.
+3. If step 8 ran, restore the DNS and route state captured before it, which is
+   no record at all. The Worker and its versions can stay; nothing else depends
+   on them.
 
 Boards, snapshots and images live in the same tables and bucket as before, so a
 rollback touches no data.

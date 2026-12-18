@@ -87,6 +87,7 @@ export const WEB_ACTIVATION_APPS = Object.freeze([
   'inventory',
   'storefront',
   'track',
+  'whiteboards',
   'wiki',
 ]);
 

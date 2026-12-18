@@ -24,6 +24,7 @@ const WAVE_MOUNTS = new Set([
   'playground',
   'storefront',
   'track',
+  'whiteboards',
   'wiki',
 ]);
 

@@ -47,6 +47,12 @@ const GATEWAY_MOUNT_ADMISSION_RULES = Object.freeze({
   // apex-batch-cutover-all-at-once.
   // oxfmt-ignore
   'IRIS-GATEWAY-MOUNT-ADMISSION-20261216': freeze(['docs', 'sheets', 'slides', 'wiki']),
+  // Whiteboards: this admits landing the mount and is not a release approval.
+  // A gateway version that serves /whiteboards reaches visitors only after a
+  // 0% stage, a signed-in crawl through it with synthetic data that covers a
+  // signed-out visitor and a refused non-member, a count of zero workspaces
+  // with the handle `whiteboards`, and the release authority's own approval.
+  'IRIS-GATEWAY-MOUNT-ADMISSION-20261217': freeze(['whiteboards']),
 });
 const GATEWAY_MOUNT_DECISIONS = Object.entries(
   GATEWAY_MOUNT_ADMISSION_RULES

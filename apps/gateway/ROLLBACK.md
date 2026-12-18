@@ -161,3 +161,13 @@ the selective rollback. Remove `/inventory` and `/inventory/*` with
 `pending` so Web never links to the removed mount. Remove the mount before any
 `tuturuuu-inventory` Worker rollback. `inventory.tuturuuu.com` keeps serving
 the Worker in root mode either way.
+
+## Whiteboards
+
+Capture the prior version at the Whiteboards publish. Set `app=whiteboards` for
+the selective rollback. Remove `/whiteboards` and `/whiteboards/*` with
+`MOUNT_WHITEBOARDS`, and keep `scripts/web-mount-activations/whiteboards.txt` at
+`pending` so Web never links to the removed mount. `/whiteboards` then goes back
+to Web. Remove the mount before any `tuturuuu-whiteboards` Worker rollback.
+While `whiteboards.tuturuuu.com` has no route, the mount is the Worker's only
+public entry.
