@@ -1,7 +1,7 @@
 import {
   type FinanceRouteContext,
   getFinanceRouteContext,
-} from '@tuturuuu/apis/finance/request-access';
+} from '@/lib/invoice-route-access';
 import { resolveFinanceRouteAuthContext } from '@tuturuuu/finance-core/route-auth';
 import { getInventoryActorContext } from '@tuturuuu/inventory-core/actor';
 import { createInventoryAuditLog } from '@tuturuuu/inventory-core/audit';

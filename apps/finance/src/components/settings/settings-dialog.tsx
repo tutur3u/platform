@@ -42,6 +42,7 @@ import DebtLoanSettings from './finance/debt-loan-settings';
 import DefaultCurrencySettings from './finance/default-currency-settings';
 import ExperimentalFinanceSettings from './finance/experimental-finance-settings';
 import FinanceNavigationSettings from './finance/finance-navigation-settings';
+import InvoiceModuleSettings from './finance/invoice-module-settings';
 import InvoiceSettings from './finance/invoice-settings';
 import InvoiceVisibilitySettings from './finance/invoice-visibility-settings';
 import TransactionDefaultsSettings from './finance/transaction-defaults-settings';
@@ -90,6 +91,13 @@ export function SettingsDialog({
         },
         ...(wsId
           ? [
+              {
+                name: 'invoices_module',
+                label: t('settings.finance.invoices_module'),
+                icon: FileText,
+                description: t('settings.finance.invoices_module_description'),
+                keywords: ['Finance', 'Invoices', 'Module', 'Enable'],
+              },
               {
                 name: 'finance_navigation',
                 label: t('settings.finance.navigation'),
@@ -237,6 +245,10 @@ export function SettingsDialog({
             </span>
           </SettingItemTab>
         </SettingsSection>
+      )}
+
+      {activeTab === 'invoices_module' && workspace?.id && (
+        <InvoiceModuleSettings workspaceId={workspace.id} />
       )}
 
       {activeTab === 'finance_navigation' && workspace?.id && (

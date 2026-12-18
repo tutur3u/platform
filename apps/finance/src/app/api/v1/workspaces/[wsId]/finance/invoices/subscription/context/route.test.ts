@@ -2,6 +2,9 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+// Route behaviour inside an enabled Invoices module; the gate has its own suite.
+vi.mock('@/lib/invoice-route-access');
+
 const mocks = vi.hoisted(() => ({
   getFinanceRouteContext: vi.fn(),
   resolveFinanceRouteAuthContext: vi.fn(),

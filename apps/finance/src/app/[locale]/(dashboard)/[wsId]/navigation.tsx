@@ -19,10 +19,12 @@ export type { NavLink } from '@tuturuuu/ui/custom/navigation';
 
 export async function getNavigationLinks({
   feeLockEnabled = false,
+  invoicesEnabled = false,
   permissions,
   personalOrWsId,
 }: {
   feeLockEnabled?: boolean;
+  invoicesEnabled?: boolean;
   permissions?: PermissionsResult;
   personalOrWsId: string;
 }): Promise<(NavLink | null)[]> {
@@ -52,14 +54,19 @@ export async function getNavigationLinks({
       icon: <Wallet className="h-4 w-4" />,
       disabled: withoutPermission('view_transactions'),
     },
-    {
-      title: t('sidebar_tabs.invoices'),
-      href: `/${personalOrWsId}/invoices`,
-      icon: <FileText className="h-4 w-4" />,
-      disabled: withoutPermission('view_invoices'),
-    },
-    // `null` renders a separator, so the gated item is spread in or omitted.
-    ...(feeLockEnabled && !withoutPermission('view_invoices')
+    // `null` renders a separator, so gated items are spread in or omitted.
+    // The Invoices module is off unless ENABLE_FINANCE_INVOICES is on.
+    ...(invoicesEnabled
+      ? [
+          {
+            title: t('sidebar_tabs.invoices'),
+            href: `/${personalOrWsId}/invoices`,
+            icon: <FileText className="h-4 w-4" />,
+            disabled: withoutPermission('view_invoices'),
+          },
+        ]
+      : []),
+    ...(invoicesEnabled && feeLockEnabled && !withoutPermission('view_invoices')
       ? [
           {
             title: t('ws-fee-lock.title'),

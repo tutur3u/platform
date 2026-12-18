@@ -25,6 +25,8 @@ import {
 import { buildFinanceRecentCommandGroups } from './finance-command-results';
 
 interface FinanceCommandProviderProps extends FinanceCommandActionPermissions {
+  /** False hides invoice search results (the workspace's Invoices module is off). */
+  canViewInvoices?: boolean;
   currency?: string;
   workspaceSlug: string;
   wsId: string;
@@ -42,6 +44,7 @@ function isEditableTarget(target: EventTarget | null) {
 }
 
 export function FinanceCommandProvider({
+  canViewInvoices = true,
   currency = 'USD',
   workspaceSlug,
   wsId,
@@ -126,7 +129,7 @@ export function FinanceCommandProvider({
     queryKey: ['finance-command-center', wsId, 'wallets', trimmedSearch],
   });
   const invoicesQuery = useQuery({
-    enabled: searchEnabled,
+    enabled: searchEnabled && canViewInvoices,
     queryFn: () =>
       listFinanceInvoices(wsId, {
         page: 1,

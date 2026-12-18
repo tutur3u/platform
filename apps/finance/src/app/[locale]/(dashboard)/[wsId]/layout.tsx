@@ -28,6 +28,7 @@ import { connection } from 'next/server';
 import { type ReactNode, Suspense } from 'react';
 import { SidebarProvider } from '@/context/sidebar-context';
 import { isFeeLockEnabled } from '@/lib/fee-lock-access';
+import { isFinanceInvoicesEnabled } from '@/lib/invoices-module';
 import NavbarActions from '../../navbar-actions';
 import { UserNav } from '../../user-nav';
 import { getNavigationLinks } from './navigation';
@@ -71,15 +72,21 @@ export default async function Layout({ children, params }: LayoutProps) {
   const workspaceSlug = toWorkspaceSlug(wsId, {
     personal: !!workspace.personal,
   });
-  const [permissions, currency] = await Promise.all([
+  const [permissions, currency, invoicesEnabled] = await Promise.all([
     getPermissions({ user, wsId }),
     getWorkspaceConfig(wsId, 'DEFAULT_CURRENCY'),
+    isFinanceInvoicesEnabled(wsId),
   ]);
   // Skip the secret read unless this member can see invoices.
   const feeLockEnabled =
-    permissions && !permissions.withoutPermission('view_invoices')
+    invoicesEnabled &&
+    permissions &&
+    !permissions.withoutPermission('view_invoices')
       ? await isFeeLockEnabled(wsId)
       : false;
+  const canCreateInvoices =
+    invoicesEnabled &&
+    (permissions?.containsPermission('create_invoices') ?? false);
   const resolvedCurrency = resolveSupportedCurrency(currency);
 
   const cookieStore = await cookies();
@@ -102,6 +109,7 @@ export default async function Layout({ children, params }: LayoutProps) {
           defaultCollapsed={defaultCollapsed}
           links={await getNavigationLinks({
             feeLockEnabled,
+            invoicesEnabled,
             permissions: permissions ?? undefined,
             personalOrWsId: workspaceSlug,
           })}
@@ -138,9 +146,7 @@ export default async function Layout({ children, params }: LayoutProps) {
                 canCreateDebts={
                   permissions?.containsPermission('manage_finance') ?? false
                 }
-                canCreateInvoices={
-                  permissions?.containsPermission('create_invoices') ?? false
-                }
+                canCreateInvoices={canCreateInvoices}
                 canCreateRecurringTransactions={
                   permissions?.containsPermission('create_transactions') ??
                   false
@@ -152,6 +158,7 @@ export default async function Layout({ children, params }: LayoutProps) {
                 canCreateWallets={
                   permissions?.containsPermission('create_wallets') ?? false
                 }
+                canViewInvoices={invoicesEnabled}
                 canExportFinanceData={
                   permissions?.containsPermission('export_finance_data') ??
                   false
@@ -168,9 +175,7 @@ export default async function Layout({ children, params }: LayoutProps) {
                 canCreateDebts={
                   permissions?.containsPermission('manage_finance') ?? false
                 }
-                canCreateInvoices={
-                  permissions?.containsPermission('create_invoices') ?? false
-                }
+                canCreateInvoices={canCreateInvoices}
                 canCreateRecurringTransactions={
                   permissions?.containsPermission('create_transactions') ??
                   false

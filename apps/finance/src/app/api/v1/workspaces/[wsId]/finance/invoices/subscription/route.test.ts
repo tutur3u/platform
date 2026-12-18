@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+// Route behaviour inside an enabled Invoices module; the gate has its own suite.
+vi.mock('@/lib/invoice-route-access');
+
 const mocks = {
   getCalculatedInvoiceValuesFromRpc: vi.fn(),
   getFinanceRouteContext: vi.fn(),

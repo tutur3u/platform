@@ -1,4 +1,4 @@
-import { getFinanceRouteContext } from '@tuturuuu/apis/finance/request-access';
+import { getFinanceRouteContext } from '@/lib/invoice-route-access';
 import { resolveFinanceRouteAuthContext } from '@tuturuuu/finance-core/route-auth';
 import { canReassignFinanceWallet } from '@tuturuuu/utils/finance';
 import { NextResponse } from 'next/server';

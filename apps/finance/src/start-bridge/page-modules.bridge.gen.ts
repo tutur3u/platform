@@ -59,6 +59,7 @@ export const pageModules = {
     layouts: [
       () => import('../app/[locale]/layout'),
       () => import('../app/[locale]/(dashboard)/[wsId]/layout'),
+      () => import('../app/[locale]/(dashboard)/[wsId]/invoices/layout'),
     ],
   },
   'src/app/[locale]/(dashboard)/[wsId]/invoices/fee-lock/page.tsx': {
@@ -66,6 +67,7 @@ export const pageModules = {
     layouts: [
       () => import('../app/[locale]/layout'),
       () => import('../app/[locale]/(dashboard)/[wsId]/layout'),
+      () => import('../app/[locale]/(dashboard)/[wsId]/invoices/layout'),
     ],
   },
   'src/app/[locale]/(dashboard)/[wsId]/invoices/new/page.tsx': {
@@ -73,6 +75,7 @@ export const pageModules = {
     layouts: [
       () => import('../app/[locale]/layout'),
       () => import('../app/[locale]/(dashboard)/[wsId]/layout'),
+      () => import('../app/[locale]/(dashboard)/[wsId]/invoices/layout'),
     ],
   },
   'src/app/[locale]/(dashboard)/[wsId]/invoices/page.tsx': {
@@ -80,6 +83,7 @@ export const pageModules = {
     layouts: [
       () => import('../app/[locale]/layout'),
       () => import('../app/[locale]/(dashboard)/[wsId]/layout'),
+      () => import('../app/[locale]/(dashboard)/[wsId]/invoices/layout'),
     ],
   },
   'src/app/[locale]/(dashboard)/[wsId]/page.tsx': {

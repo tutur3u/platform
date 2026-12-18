@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+// Route behaviour inside an enabled Invoices module; the gate has its own suite.
+vi.mock('@/lib/invoice-route-access');
+
 vi.mock('server-only', () => ({}));
 vi.mock('@tuturuuu/inventory-core/actor', () => ({
   getInventoryActorContext: vi.fn(),

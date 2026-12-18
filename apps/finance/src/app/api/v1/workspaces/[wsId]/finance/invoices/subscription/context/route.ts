@@ -1,4 +1,4 @@
-import { getFinanceRouteContext } from '@tuturuuu/apis/finance/request-access';
+import { getFinanceRouteContext } from '@/lib/invoice-route-access';
 import { resolveFinanceRouteAuthContext } from '@tuturuuu/finance-core/route-auth';
 import { listPlannedUserGroupSessionDatesByGroupIds } from '@tuturuuu/users-core/lib/user-groups/planned-session-dates';
 import { connection, NextResponse } from 'next/server';

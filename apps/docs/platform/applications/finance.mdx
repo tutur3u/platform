@@ -70,6 +70,47 @@ amounts the app receives. The mobile regression coverage is in
 `apps/mobile/test/features/finance/view/finance_workspace_test.dart`, and
 `apps/mobile/test/features/finance/view/budget_form_test.dart`.
 
+## Invoices module availability
+
+### Product decision: Invoices are off unless a workspace turns them on
+
+Scope: the Finance app's Invoices module (`/[wsId]/invoices`, `/invoices/new`,
+`/invoices/[invoiceId]` and `/invoices/fee-lock`) and Finance's
+`/api/v1/workspaces/{wsId}/finance/invoices/**` handlers.
+
+| Setting | Stored in | Default | Who can change it |
+| --- | --- | --- | --- |
+| `ENABLE_FINANCE_INVOICES` | `workspace_configs` | Off (only the literal `true` turns it on) | `manage_workspace_settings`, from Finance settings → Invoices or the page's **Enable invoices** button |
+
+While the module is off:
+
+- The Finance sidebar omits Invoices and Fee lock, and quick actions and the
+  command palette offer no invoice creation or invoice search.
+- The invoice pages render a not-enabled state from
+  `invoices/layout.tsx`. Admins see an **Enable invoices** button; other members
+  are told to ask an admin. An unknown workspace still 404s.
+- Finance's invoice API handlers answer `404` with
+  `{ "code": "FINANCE_INVOICES_DISABLED" }` after authentication and workspace
+  resolution, so unauthenticated callers still get `401`. Handlers import the
+  gated `getFinanceRouteContext` from `apps/finance/src/lib/invoice-route-access.ts`;
+  the workspace API-key path of `/count` checks the flag itself. A failed flag
+  lookup counts as off.
+- Existing invoices are kept and reappear when the module is turned on.
+
+Intentional exceptions:
+
+- Requests authenticated with an Inventory app session pass the gate. Inventory
+  records its sales as invoices through `POST /finance/invoices`, and those sales
+  belong to Inventory, not to Finance's Invoices module.
+- Invoice routes served by other apps (for example the Web-hosted API used by
+  mobile, or Contacts' invoice history) are outside this switch.
+
+Regression coverage: `apps/finance/src/lib/invoice-route-access.test.ts` (gate
+states, fail-closed lookup, Inventory exemption),
+`apps/finance/src/lib/invoice-routes-gated.test.ts` (every invoice route uses
+the gate), `apps/finance/src/app/[locale]/(dashboard)/[wsId]/invoices/layout.test.tsx`
+and the navigation tests.
+
 ## Invoice creator names
 
 Invoice creator options in standalone Finance and Web's shared Finance surface

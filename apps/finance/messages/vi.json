@@ -7541,7 +7541,12 @@
       "workspace_name": "Tên không gian làm việc",
       "workspace_name_description": "Tên của không gian làm việc này được hiển thị trên toàn nền tảng",
       "workspace_navigation_description": "Đặt trang mặc định cho tất cả thành viên khi nhấp vào Tài chính.",
-      "workspace_navigation_title": "Mặc định của không gian làm việc"
+      "workspace_navigation_title": "Mặc định của không gian làm việc",
+      "invoices_module": "Hóa đơn",
+      "invoices_module_description": "Bật hoặc tắt mô-đun Hóa đơn cho không gian làm việc này.",
+      "invoices_module_toggle": "Bật hóa đơn",
+      "invoices_module_toggle_description": "Hiển thị Hóa đơn trong Tài chính và cho phép các trang, API hóa đơn. Hóa đơn hiện có vẫn được giữ khi tắt.",
+      "invoices_module_admin_only": "Chỉ quản trị viên không gian làm việc mới có thể thay đổi cài đặt này."
     },
     "keyboard_shortcuts": {
       "calendar_agenda": "Xem lịch trình",
@@ -15554,5 +15559,15 @@
     "wallet_archived": "Đã lưu trữ ví",
     "wallet_deleted": "Đã xóa ví thành công",
     "wallet_restored": "Đã khôi phục ví"
+  },
+  "finance-invoices-module": {
+    "disabled_title": "Hóa đơn đang tắt",
+    "disabled_description_admin": "Không gian làm việc này chưa bật Hóa đơn. Hãy bật để tạo và quản lý hóa đơn. Hóa đơn hiện có vẫn được giữ.",
+    "disabled_description_member": "Không gian làm việc này chưa bật Hóa đơn. Hãy nhờ quản trị viên bật tính năng này.",
+    "enable": "Bật hóa đơn",
+    "enabled": "Đã bật hóa đơn",
+    "enable_failed": "Không thể bật hóa đơn",
+    "update_success": "Đã lưu cài đặt Hóa đơn",
+    "update_error": "Không thể lưu cài đặt Hóa đơn"
   }
 }

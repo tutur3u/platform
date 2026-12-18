@@ -10,6 +10,7 @@ const feeLockHrefs = async (feeLockEnabled: boolean, canView: boolean) =>
   (
     await getNavigationLinks({
       feeLockEnabled,
+      invoicesEnabled: true,
       permissions: {
         withoutPermission: (p: string) => p === 'view_invoices' && !canView,
       } as never,
@@ -39,5 +40,38 @@ describe('finance navigation promotions', () => {
     expect(links.some((link) => link?.href?.endsWith('/promotions'))).toBe(
       false
     );
+  });
+});
+
+describe('finance navigation invoices module', () => {
+  const hrefs = async (invoicesEnabled: boolean) =>
+    (
+      await getNavigationLinks({
+        feeLockEnabled: true,
+        invoicesEnabled,
+        permissions: { withoutPermission: () => false } as never,
+        personalOrWsId: 'ws-fixture',
+      })
+    )
+      .map((link) => link?.href)
+      .filter((href) => href?.includes('/invoices'));
+
+  it('omits Invoices and Fee lock while the module is off (default)', async () => {
+    expect(await hrefs(false)).toEqual([]);
+    expect(
+      (
+        await getNavigationLinks({
+          permissions: { withoutPermission: () => false } as never,
+          personalOrWsId: 'ws-fixture',
+        })
+      ).some((link) => link?.href?.includes('/invoices'))
+    ).toBe(false);
+  });
+
+  it('lists Invoices and Fee lock when the module is on', async () => {
+    expect(await hrefs(true)).toEqual([
+      '/ws-fixture/invoices',
+      '/ws-fixture/invoices/fee-lock',
+    ]);
   });
 });

@@ -1,4 +1,4 @@
-import { getFinanceRouteContext } from '@tuturuuu/apis/finance/request-access';
+import { getFinanceRouteContext } from '@/lib/invoice-route-access';
 import { resolveFinanceRouteAuthContext } from '@tuturuuu/finance-core/route-auth';
 import { normalizeAvatarImageSrc } from '@tuturuuu/utils/avatar-url';
 import { MAX_MEDIUM_TEXT_LENGTH } from '@tuturuuu/utils/constants';

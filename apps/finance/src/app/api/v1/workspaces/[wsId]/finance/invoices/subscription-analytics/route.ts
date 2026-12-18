@@ -1,4 +1,4 @@
-import { getFinanceRouteContext } from '@tuturuuu/apis/finance/request-access';
+import { getFinanceRouteContext } from '@/lib/invoice-route-access';
 import { resolveFinanceRouteAuthContext } from '@tuturuuu/finance-core/route-auth';
 import { Effect } from '@tuturuuu/utils/effect';
 import { connection, NextResponse } from 'next/server';
