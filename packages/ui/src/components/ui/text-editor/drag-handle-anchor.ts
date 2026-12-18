@@ -1,7 +1,10 @@
 import type { NestedOptions } from '@tiptap/extension-drag-handle';
 
 const TABLE_CELL_TYPES = new Set(['tableCell', 'tableHeader']);
-/** A toggle's title and body only exist inside it, so neither moves alone. */
+/**
+ * A toggle's title and body container only exist inside it, so neither moves
+ * alone: pointing at either drags the whole toggle.
+ */
 const TOGGLE_PART_TYPES = new Set(['detailsSummary', 'detailsContent']);
 
 /**

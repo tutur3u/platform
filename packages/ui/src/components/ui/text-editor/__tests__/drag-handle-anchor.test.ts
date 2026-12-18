@@ -174,6 +174,8 @@ describe('BLOCK_DRAG_NESTING', () => {
         $pos,
         view: editor.view,
       };
+      // The library stops at the first rule that reaches zero; summing them
+      // all is the same while no rule returns a negative deduction.
       let score = 1000;
       for (const rule of rules) score -= rule.evaluate(context);
       if (score > 0)
