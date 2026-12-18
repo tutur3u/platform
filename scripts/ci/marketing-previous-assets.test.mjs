@@ -416,7 +416,7 @@ test('a download that differs from its recorded digest stops the release', async
   await assert.rejects(
     keep(output(root, B, FILES_B), A, [], {
       fetchImpl: async (url, init) =>
-        url.startsWith('https://storage.example')
+        new URL(url).origin === 'https://storage.example'
           ? new Response('changed')
           : fetchImpl(url, init),
     }),
@@ -521,6 +521,13 @@ test('Marketing uses the version and commit the publisher captured', async (t) =
   );
 });
 
+// The candidate's build-info answer and scripts pass through; pages are
+// replaced with one that loads a file only the live build has.
+const isBuildInfoOrScript = (url) => {
+  const { pathname } = new URL(url);
+  return pathname.endsWith('/api/build-info') || pathname.endsWith('.js');
+};
+
 test('a new page cannot rely on a file that only the live build has', async (t) => {
   const { out, options, state } = harness();
   t.after(() => rmSync(out, { recursive: true, force: true }));
@@ -529,7 +536,7 @@ test('a new page cannot rely on a file that only the live build has', async (t) 
     ...options,
     fetchImpl: async (url, init = {}) =>
       init.headers?.['Cloudflare-Workers-Version-Overrides'] &&
-      !/build-info|\.js$/u.test(url)
+      !isBuildInfoOrScript(url)
         ? stamped(
             '<script src="/learn/assets/previous.js"></script>',
             stampOf('learn', CANDIDATE)
