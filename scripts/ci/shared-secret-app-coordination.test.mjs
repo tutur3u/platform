@@ -19,7 +19,7 @@ import {
   COORDINATION_WEB_DELEGATED,
 } from './app-coordination-inventory.mjs';
 import { readJsonc } from './gateway-deploy-config.mjs';
-import { ROTATION } from './shared-secret-rotation.mjs';
+import { formatRotationPlan, ROTATION } from './shared-secret-rotation.mjs';
 import * as sharedSecret from './shared-secret.mjs';
 import {
   FAMILIES_FILE,
@@ -46,7 +46,7 @@ const names = (plan) => plan.workers.map(({ name }) => name);
 
 const UNROUTED = ['tuturuuu-hive', 'tuturuuu-mind'];
 const SHORTENER = COORDINATION_WEB_DELEGATED.shortener;
-const FLOORED = ['tuturuuu-worlds'];
+const FLOORED = ['tuturuuu-mastermind', 'tuturuuu-worlds'];
 
 /**
  * Cloudflare double: `bound` maps a Worker to the secret names its newest
@@ -591,11 +591,12 @@ test('next is refused unless the Web-delegated Worker serves its floor, current 
 });
 
 test('a verifier not yet shown deployed with the slot blocks next, never current', async () => {
-  const signer = resolve(SIGNER);
-  assert.deepEqual(
-    signer.blockers.map(({ worker }) => worker),
-    ['tuturuuu-mastermind']
-  );
+  // No verifier is listed, so the plan itself blocks nothing.
+  assert.deepEqual(resolve(SIGNER).blockers, []);
+  const signer = {
+    ...resolve(SIGNER),
+    blockers: [{ worker: 'tuturuuu-chat', source: 'apps/chat/x.ts' }],
+  };
   const provider = cloudflare({ bound: () => [SLOT] });
   await assert.rejects(
     sharedSecret.switchSigner(signer, 'next', {
@@ -603,7 +604,7 @@ test('a verifier not yet shown deployed with the slot blocks next, never current
       ...provider,
       log: () => {},
     }),
-    /deployed version of these verifiers is not yet shown to resolve the accept-only slot: tuturuuu-mastermind$/u
+    /deployed version of these verifiers is not yet shown to resolve the accept-only slot: tuturuuu-chat$/u
   );
   assert.equal(provider.puts().length, 0);
   // Returning to the current signer is always possible.
@@ -630,24 +631,29 @@ test('a verifier not yet shown deployed with the slot blocks next, never current
     }),
     /is a switch/u
   );
+  assert.ok(
+    formatRotationPlan(signer).includes(
+      'blocks next: tuturuuu-chat deployed version not yet shown to resolve the slot (apps/chat/x.ts)'
+    )
+  );
   const plan = await cli(['plan', SIGNER, 'production']);
-  for (const { worker, source } of signer.blockers)
-    assert.ok(
-      plan.includes(
-        `blocks next: ${worker} deployed version not yet shown to resolve the slot (${source})`
-      )
-    );
+  assert.ok(!plan.includes('blocks next:'));
 });
 
-// The entries record missing deployment evidence, not a source defect: this
-// pins that each listed source resolves the slot, so publishing it is what
-// remains before an entry can be removed.
-test('verifiers awaiting deployed-version evidence resolve the slot in source', async () => {
-  const { COORDINATION_SLOT_IGNORING } = await inventory();
-  assert.deepEqual(COORDINATION_SLOT_IGNORING, {
-    mastermind: 'apps/mastermind/src/native/auth.ts',
-  });
-  for (const source of Object.values(COORDINATION_SLOT_IGNORING)) {
+// Verifiers that receive an explicit environment resolve the slot themselves.
+// Each is either waiting for deployed-version evidence or held to a floor.
+test('verifiers with their own resolver resolve the slot in source', async () => {
+  const { COORDINATION_SLOT_FLOORS, COORDINATION_SLOT_IGNORING } =
+    await inventory();
+  assert.deepEqual(COORDINATION_SLOT_IGNORING, {});
+  assert.deepEqual(Object.keys(COORDINATION_SLOT_FLOORS), [
+    'mastermind',
+    'worlds',
+  ]);
+  for (const source of [
+    ...Object.values(COORDINATION_SLOT_IGNORING),
+    ...Object.values(COORDINATION_SLOT_FLOORS).map((entry) => entry.source),
+  ]) {
     const text = readFileSync(join(repoRoot, source), 'utf8');
     assert.match(text, /from '@tuturuuu\/auth\/app-coordination-secrets';/u);
     assert.match(text, /= resolveCoordinationSecrets\(env\);/u);

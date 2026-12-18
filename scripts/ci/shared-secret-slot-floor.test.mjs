@@ -22,6 +22,7 @@ const SLOT = 'APP_COORDINATION_TOKEN_NEXT_SECRET';
 const VALUE = 'Zk9Qd2xjTnJ0eUh2bUJxMVd6U2Y4a0xwRDNhRzVqVXhNYzJPdkVuQTdyS2g=';
 const { source, floor } = COORDINATION_SLOT_FLOORS.worlds;
 const name = 'tuturuuu-worlds';
+const MASTERMIND = 'tuturuuu-mastermind';
 const id = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const DEPLOYMENT = id(900);
 const RELEASE = 'b'.repeat(40);
@@ -97,41 +98,61 @@ const read = (fetchWorlds, options = {}) =>
     ...options,
   });
 
-test('worlds left the not-yet-shown list for a floor its source resolves', (t) => {
-  assert.deepEqual(Object.keys(COORDINATION_SLOT_FLOORS), ['worlds']);
-  assert.ok(!Object.hasOwn(COORDINATION_SLOT_IGNORING, 'worlds'));
-  assert.equal(COORDINATION_SATELLITES.worlds.worker, name);
-  assert.match(floor, /^[0-9a-f]{40}$/u);
+// The change that made the resolver match the signer literally.
+const LITERAL_SIGNER = 'ff33620a47369526dec8311cf3f404dab6909eda';
+
+test('each floored verifier is a target whose floor resolves the slot', (t) => {
+  assert.deepEqual(Object.keys(COORDINATION_SLOT_FLOORS), [
+    'mastermind',
+    'worlds',
+  ]);
   const resolves = /= resolveCoordinationSecrets\(env\);/u;
-  assert.match(readFileSync(join(repoRoot, source), 'utf8'), resolves);
+  const entries = Object.entries(COORDINATION_SLOT_FLOORS).map(
+    ([app, entry]) => ({
+      worker: COORDINATION_SATELLITES[app].worker,
+      app,
+      ...entry,
+    })
+  );
+  for (const entry of entries) {
+    assert.ok(!Object.hasOwn(COORDINATION_SLOT_IGNORING, entry.app));
+    assert.equal(entry.worker, `tuturuuu-${entry.app}`);
+    assert.match(entry.floor, /^[0-9a-f]{40}$/u);
+    assert.match(readFileSync(join(repoRoot, entry.source), 'utf8'), resolves);
+  }
   for (const secretName of [SLOT, SIGNER]) {
-    const plan = resolveSharedSecret({
+    const resolved = resolveSharedSecret({
       secret: secretName,
       environment: 'production',
       root: repoRoot,
     });
-    // It stays a target: the floor adds a check, not an exit.
-    assert.ok(plan.workers.some((worker) => worker.name === name));
-    assert.deepEqual(plan.slotFloors, [
-      { worker: name, app: 'worlds', source, floor },
-    ]);
-    assert.ok(
-      formatRotationPlan(plan).includes(
-        `slot floor: ${secretName === SIGNER ? 'next' : 'the mint'} is refused unless ${name} serves its newest version, released from a commit containing ${floor.slice(0, 10)}`
-      )
-    );
+    assert.deepEqual(resolved.slotFloors, entries);
+    const printed = formatRotationPlan(resolved);
+    for (const entry of entries) {
+      // It stays a target: the floor adds a check, not an exit.
+      assert.ok(resolved.workers.some(({ name }) => name === entry.worker));
+      assert.ok(
+        printed.includes(
+          `slot floor: ${secretName === SIGNER ? 'next' : 'the mint'} is refused unless ${entry.worker} serves its newest version, released from a commit containing ${entry.floor.slice(0, 10)}`
+        )
+      );
+    }
   }
   const git = (...args) =>
     spawnSync('git', args, { cwd: repoRoot, encoding: 'utf8' });
-  if (git('cat-file', '-e', `${floor}^{commit}`).status !== 0)
-    return t.skip('the floor commit is not in this checkout');
-  // The floor resolves the slot and is the literal-signer change itself.
-  assert.match(git('show', `${floor}:${source}`).stdout, resolves);
-  const auth = 'packages/auth/src/app-coordination-secrets.ts';
-  assert.equal(
-    git('diff', '--quiet', `${floor}^`, floor, '--', auth).status,
-    1
-  );
+  for (const entry of entries) {
+    if (git('cat-file', '-e', `${entry.floor}^{commit}`).status !== 0)
+      return t.skip(`the ${entry.app} floor is not in this checkout`);
+    assert.match(
+      git('show', `${entry.floor}:${entry.source}`).stdout,
+      resolves
+    );
+    assert.equal(
+      git('merge-base', '--is-ancestor', LITERAL_SIGNER, entry.floor).status,
+      0,
+      `${entry.app} floor predates the literal signer match`
+    );
+  }
 });
 
 test('the release is read through contiguous secret versions to the upload', async () => {
@@ -300,10 +321,10 @@ test('an unproven serving release refuses', async () => {
 });
 
 /**
- * Every target exists and holds the slot; Worlds answers from `fetchWorlds`
- * and `puts` records the Workers written, in order.
+ * Every target exists and holds the slot; Worlds answers from `fetchWorlds`,
+ * Mastermind from `healthy`, a settled release by default, and `puts` records the Workers written, in order.
  */
-function provider(fetchWorlds) {
+function provider(fetchWorlds, healthy = worlds()) {
   const puts = [];
   const fetchImpl = async (url, init = {}) => {
     const href = String(url);
@@ -315,6 +336,7 @@ function provider(fetchWorlds) {
     if (href.endsWith('/settings')) return Response.json({});
     if (href.endsWith('/secrets'))
       return Response.json({ result: [{ name: SLOT, type: 'secret_text' }] });
+    if (target === MASTERMIND) return healthy(href);
     assert.equal(target, name, href);
     return fetchWorlds(href);
   };
@@ -347,11 +369,17 @@ test('next is refused unless Worlds serves a release containing its floor, curre
     switchSigner(
       signer,
       'next',
-      options(older, (...pair) => asked.push(pair) && false)
+      options(older, (ancestor, commit) => {
+        asked.push([ancestor, commit]);
+        return ancestor !== floor;
+      })
     ),
     new RegExp(`${name} serves a release not shown to contain ${floor}`, 'u')
   );
-  assert.deepEqual(asked, [[floor, RELEASE]]);
+  assert.deepEqual(asked, [
+    [COORDINATION_SLOT_FLOORS.mastermind.floor, RELEASE],
+    [floor, RELEASE],
+  ]);
   assert.deepEqual(older.puts, []);
 
   // The release is matched under the Worlds prefix and read at `now`.
@@ -373,6 +401,22 @@ test('next is refused unless Worlds serves a release containing its floor, curre
     options(rollback, () => false)
   );
   assert.equal(rollback.puts.length, signer.workers.length);
+});
+
+test('Mastermind below its floor refuses the mint and next before any write', async () => {
+  const below = (ancestor) =>
+    ancestor !== COORDINATION_SLOT_FLOORS.mastermind.floor;
+  for (const run of [
+    (fake) => switchSigner(plan(SIGNER), 'next', options(fake, below)),
+    (fake) => writeWorkers(plan(SLOT), VALUE, options(fake, below)),
+  ]) {
+    const fake = provider(worlds());
+    await assert.rejects(
+      run(fake),
+      /tuturuuu-mastermind serves a release not shown to contain dad90309ac/u
+    );
+    assert.deepEqual(fake.puts, []);
+  }
 });
 
 test('Worlds is read again right before its own write', async () => {

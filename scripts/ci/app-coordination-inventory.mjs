@@ -163,14 +163,12 @@ export const COORDINATION_NON_CONSUMER_WORKERS = Object.freeze({
  * Verifiers whose deployed version is not yet shown to resolve the accept-only
  * slot. A `next` signer is refused while any entry remains.
  *
- * Each source listed here resolves the slot through
- * `resolveCoordinationSecrets`, but source is not evidence of what a Worker
- * serves. Remove an entry in its own change, after that Worker is published,
- * with evidence that the deployed version contains this resolution.
+ * An entry maps an app to the source that resolves the slot. Source is not
+ * evidence of what a Worker serves: move an entry to `COORDINATION_SLOT_FLOORS`
+ * in its own change, after that Worker is published from a commit that
+ * contains the resolution.
  */
-export const COORDINATION_SLOT_IGNORING = Object.freeze({
-  mastermind: 'apps/mastermind/src/native/auth.ts',
-});
+export const COORDINATION_SLOT_IGNORING = Object.freeze({});
 
 /**
  * Verifiers shown, as deployed, to resolve the accept-only slot. `floor` is
@@ -183,6 +181,10 @@ export const COORDINATION_SLOT_IGNORING = Object.freeze({
  * slot binding; the rollout runbook fences that.
  */
 export const COORDINATION_SLOT_FLOORS = Object.freeze({
+  mastermind: Object.freeze({
+    source: 'apps/mastermind/src/native/auth.ts',
+    floor: 'dad90309ac7143ceb9f3796fcea9845bbafb06eb',
+  }),
   worlds: Object.freeze({
     source: 'apps/worlds/src/session/session.ts',
     floor: 'ff33620a47369526dec8311cf3f404dab6909eda',
