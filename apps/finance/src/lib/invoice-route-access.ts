@@ -3,7 +3,6 @@ import {
   type FinanceRouteContextResult,
   getFinanceRouteContext as getWorkspaceFinanceRouteContext,
 } from '@tuturuuu/apis/finance/request-access';
-import { verifyAppSessionRequest } from '@tuturuuu/auth/app-session';
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import { NextResponse } from 'next/server';
 import {
@@ -49,12 +48,15 @@ export function financeInvoicesDisabledResponse() {
 }
 
 /**
- * Inventory records its sales as invoices through these routes with its own
- * app session. Those sales belong to Inventory, so the Finance Invoices
- * module switch does not apply to them.
+ * `POST /finance/invoices` is the shared sale endpoint: Inventory web and
+ * mobile record their sales through it with any session type, and the handler
+ * requires Inventory sale permission. Those sales belong to Inventory, so the
+ * Finance Invoices switch does not apply to that one handler. Every other
+ * invoice handler, and every other method, is gated.
  */
-function isInventorySessionRequest(request: Request) {
-  return verifyAppSessionRequest(request, { targetApp: ['inventory'] }).ok;
+function isSharedSaleCreate(request: Request) {
+  if (request.method !== 'POST') return false;
+  return /\/finance\/invoices\/?$/u.test(new URL(request.url).pathname);
 }
 
 /**
@@ -74,7 +76,7 @@ export async function getFinanceRouteContext(
     authContext
   );
 
-  if (access.response || isInventorySessionRequest(request)) return access;
+  if (access.response || isSharedSaleCreate(request)) return access;
 
   const enabled = await readFinanceInvoicesEnabled(
     access.context.sbAdmin,

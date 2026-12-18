@@ -12,6 +12,8 @@ import type { PermissionId } from '@tuturuuu/types';
 import { resolveSupportedCurrency } from '@tuturuuu/utils/currencies';
 import { getWorkspaceConfig } from '@tuturuuu/utils/workspace-helper';
 import { NextResponse } from 'next/server';
+import { financeInvoicesDisabledResponse } from '@/lib/invoice-route-access';
+import { isFinanceInvoicesEnabled } from '@/lib/invoices-module';
 
 export type FeeLockRouteAccess =
   | { context: FinanceRouteContext; response?: never }
@@ -19,8 +21,9 @@ export type FeeLockRouteAccess =
 
 /**
  * Gate for every `/finance/fee-locks` route: session and workspace membership, every listed
- * permission, then the ENABLE_FEE_LOCK flag (404 when off). No admin-client read happens before
- * the permission check. Callers scope by `context.normalizedWsId`, never a body or query value.
+ * permission, then the ENABLE_FEE_LOCK flag (404 when off), then the Invoices module flag
+ * (404 FINANCE_INVOICES_DISABLED when off). No admin-client read happens before the permission
+ * check. Callers scope by `context.normalizedWsId`, never a body or query value.
  */
 export async function getFeeLockRouteContext(
   request: Request,
@@ -49,6 +52,10 @@ export async function getFeeLockRouteContext(
 
   if (!(await isFeeLockEnabled(context.normalizedWsId))) {
     return { response: feeLockNotFoundResponse() };
+  }
+
+  if (!(await isFinanceInvoicesEnabled(context.normalizedWsId))) {
+    return { response: financeInvoicesDisabledResponse() };
   }
 
   return { context };

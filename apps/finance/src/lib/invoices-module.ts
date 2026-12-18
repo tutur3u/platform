@@ -10,7 +10,7 @@ export const FINANCE_INVOICES_CONFIG_ID = 'ENABLE_FINANCE_INVOICES';
 export function isFinanceInvoicesConfigEnabled(
   value: string | null | undefined
 ) {
-  return value?.trim().toLowerCase() === 'true';
+  return value === 'true';
 }
 
 /** Page-side read. `getWorkspaceConfig` returns null on lookup errors. */

@@ -2,15 +2,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   getWorkspaceFinanceRouteContext: vi.fn(),
-  verifyAppSessionRequest: vi.fn(),
 }));
 
 vi.mock('@tuturuuu/apis/finance/request-access', () => ({
   getFinanceRouteContext: mocks.getWorkspaceFinanceRouteContext,
-}));
-
-vi.mock('@tuturuuu/auth/app-session', () => ({
-  verifyAppSessionRequest: mocks.verifyAppSessionRequest,
 }));
 
 import {
@@ -51,12 +46,14 @@ function grant(read: ConfigRead) {
   return { access, admin };
 }
 
-const request = () =>
-  new Request('https://finance.tuturuuu.com/api/v1/workspaces/personal/x');
+const INVOICES_URL =
+  'https://finance.tuturuuu.com/api/v1/workspaces/personal/finance/invoices';
+
+const request = (path = '', init?: RequestInit) =>
+  new Request(`${INVOICES_URL}${path}`, init);
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.verifyAppSessionRequest.mockReturnValue({ ok: false });
 });
 
 describe('invoice route access (Invoices module gate)', () => {
@@ -84,7 +81,7 @@ describe('invoice route access (Invoices module gate)', () => {
     ]);
   });
 
-  it.each(['false', '', '1', 'yes'])(
+  it.each(['false', '', '1', 'yes', 'TRUE', ' true '])(
     'keeps the module off for value %j',
     async (value) => {
       grant({ data: { value }, error: null });
@@ -96,7 +93,7 @@ describe('invoice route access (Invoices module gate)', () => {
   );
 
   it('passes the workspace context through when the module is on', async () => {
-    const { access } = grant({ data: { value: ' TRUE ' }, error: null });
+    const { access } = grant({ data: { value: 'true' }, error: null });
 
     const result = await getFinanceRouteContext(request(), 'personal');
 
@@ -115,18 +112,53 @@ describe('invoice route access (Invoices module gate)', () => {
     consoleError.mockRestore();
   });
 
-  it('lets Inventory app sessions through without reading the flag', async () => {
-    const { access, admin } = grant({ data: null, error: null });
-    mocks.verifyAppSessionRequest.mockReturnValue({ ok: true });
+  it.each(['', '/'])(
+    'lets the shared sale create (POST /finance/invoices%s) through without reading the flag',
+    async (suffix) => {
+      const { access, admin } = grant({ data: null, error: null });
 
-    const result = await getFinanceRouteContext(request(), 'personal');
+      const result = await getFinanceRouteContext(
+        request(suffix, { method: 'POST' }),
+        'personal'
+      );
 
-    expect(result).toBe(access);
-    expect(mocks.verifyAppSessionRequest).toHaveBeenCalledWith(
-      expect.any(Request),
-      { targetApp: ['inventory'] }
+      expect(result).toBe(access);
+      expect(admin.client.from).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each([
+    ['GET', ''],
+    ['PUT', '/invoice-1'],
+    ['DELETE', '/invoice-1'],
+    ['POST', '/invoice-1/restore'],
+    ['POST', '/subscription'],
+    ['GET', '/analytics'],
+  ])('gates %s /finance/invoices%s', async (method, path) => {
+    grant({ data: null, error: null });
+
+    const result = await getFinanceRouteContext(
+      request(path, { method }),
+      'personal'
     );
-    expect(admin.client.from).not.toHaveBeenCalled();
+
+    expect(result.response?.status).toBe(404);
+  });
+
+  it('does not exempt a request because it carries an Inventory session', async () => {
+    grant({ data: null, error: null });
+
+    const result = await getFinanceRouteContext(
+      request('', {
+        headers: {
+          authorization: 'Bearer ttr_app_inventory-token',
+          cookie: 'tuturuuu_app_session=ttr_app_inventory-token',
+        },
+      }),
+      'personal'
+    );
+
+    expect(result.response?.status).toBe(404);
   });
 
   it('keeps authentication and workspace failures ahead of the module gate', async () => {

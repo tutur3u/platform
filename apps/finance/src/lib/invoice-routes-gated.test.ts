@@ -39,3 +39,27 @@ describe('Finance invoice API routes', () => {
     }
   );
 });
+
+// Other Finance APIs that read or write invoice data check the same switch.
+describe('Finance APIs outside /finance/invoices that touch invoice data', () => {
+  const FINANCE_API_DIR = join(INVOICE_API_DIR, '..');
+
+  it('gates every fee-lock route through the shared fee-lock access helper', () => {
+    const access = readFileSync(
+      join(FINANCE_API_DIR, 'fee-locks/access.ts'),
+      'utf8'
+    );
+    expect(access).toContain('isFinanceInvoicesEnabled(');
+    for (const file of routeFiles(join(FINANCE_API_DIR, 'fee-locks'))) {
+      expect(readFileSync(file, 'utf8')).toContain('getFeeLockRouteContext(');
+    }
+  });
+
+  it('gates the invoice creators filter', () => {
+    const source = readFileSync(
+      join(FINANCE_API_DIR, 'filter-users/route.ts'),
+      'utf8'
+    );
+    expect(source).toContain('readFinanceInvoicesEnabled(sbAdmin, wsId)');
+  });
+});

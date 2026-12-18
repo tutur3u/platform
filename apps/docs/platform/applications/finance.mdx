@@ -75,8 +75,10 @@ amounts the app receives. The mobile regression coverage is in
 ### Product decision: Invoices are off unless a workspace turns them on
 
 Scope: the Finance app's Invoices module (`/[wsId]/invoices`, `/invoices/new`,
-`/invoices/[invoiceId]` and `/invoices/fee-lock`) and Finance's
-`/api/v1/workspaces/{wsId}/finance/invoices/**` handlers.
+`/invoices/[invoiceId]` and `/invoices/fee-lock`), Finance's
+`/api/v1/workspaces/{wsId}/finance/invoices/**` handlers, the
+`/finance/fee-locks/**` handlers and the invoice-creator option of
+`/finance/filter-users`.
 
 | Setting | Stored in | Default | Who can change it |
 | --- | --- | --- | --- |
@@ -93,22 +95,38 @@ While the module is off:
   `{ "code": "FINANCE_INVOICES_DISABLED" }` after authentication and workspace
   resolution, so unauthenticated callers still get `401`. Handlers import the
   gated `getFinanceRouteContext` from `apps/finance/src/lib/invoice-route-access.ts`;
-  the workspace API-key path of `/count` checks the flag itself. A failed flag
-  lookup counts as off.
+  the workspace API-key path of `/count` checks the flag itself. The fee-lock
+  handlers check it in `fee-locks/access.ts` after their own `ENABLE_FEE_LOCK`
+  check, and `filter-users?type=invoice_creators` checks it after
+  `view_invoices`. A failed flag lookup counts as off. A member without the
+  route's own permission also gets the `404` while the module is off.
 - Existing invoices are kept and reappear when the module is turned on.
 
 Intentional exceptions:
 
-- Requests authenticated with an Inventory app session pass the gate. Inventory
-  records its sales as invoices through `POST /finance/invoices`, and those sales
-  belong to Inventory, not to Finance's Invoices module.
-- Invoice routes served by other apps (for example the Web-hosted API used by
-  mobile, or Contacts' invoice history) are outside this switch.
+- `POST /finance/invoices` (exactly that path and method) is not gated. It is
+  the shared sale endpoint: Inventory web and mobile record their sales through
+  it, with an Inventory app session or a plain Supabase session, and the handler
+  requires Inventory sale permission. Those sales belong to Inventory, so
+  Inventory keeps working in every workspace. No session type is exempt on any
+  other invoice handler.
+- The Finance overview still returns its invoice count.
+
+Clients that read Finance invoice routes and therefore see the `404` while the
+module is off: the mobile app's Finance invoice and report screens, and the
+Contacts invoice history (it lists invoices through the Finance origin). Turn the
+module on for workspaces that use them.
+
+Known limits: invoice page server components still run before the layout shows
+the not-enabled state (no data reaches the client), and the undeployed Rust
+backend in `apps/backend` has no copy of this gate.
 
 Regression coverage: `apps/finance/src/lib/invoice-route-access.test.ts` (gate
-states, fail-closed lookup, Inventory exemption),
-`apps/finance/src/lib/invoice-routes-gated.test.ts` (every invoice route uses
-the gate), `apps/finance/src/app/[locale]/(dashboard)/[wsId]/invoices/layout.test.tsx`
+states, fail-closed lookup, the sale-create exemption limited to
+`POST /finance/invoices`, no session-type exemption),
+`apps/finance/src/lib/invoice-routes-gated.test.ts` (every invoice route, the
+fee-lock helper and the invoice-creator filter use the gate), Finance's
+`finance/fee-locks/access.test.ts`, `apps/finance/src/app/[locale]/(dashboard)/[wsId]/invoices/layout.test.tsx`
 and the navigation tests.
 
 ## Invoice creator names
