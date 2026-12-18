@@ -65,6 +65,19 @@ export async function resolveMountedSharedSession(
 ): Promise<AppSessionRefreshState> {
   if (!trustedSharedMount(req, options.targetApp))
     return { ok: false, error: UNAVAILABLE };
+  return verifySharedProviderSession(req, options);
+}
+
+/**
+ * Verifies the shared provider session on any host: app-session cookies and
+ * Authorization are removed from `req`, the provider claims are revalidated
+ * (renewing them when expired), and Web's account assurance policy applies.
+ * The returned request headers carry every other request header and cookie.
+ */
+export async function verifySharedProviderSession(
+  req: NextRequest,
+  options: { now: Date; targetApp: AppName | string }
+): Promise<AppSessionRefreshState> {
   discardAppCookiesForVerifiedProvider(req);
   req.headers.delete('authorization');
   if (!hasSupportedSupabaseAuthCookie(req))

@@ -78,10 +78,8 @@ export {
 } from './mfa-failure';
 export { consumeMountedSharedSession, resolveMountedSharedSession };
 export { createMountedAppAuth } from './mounted-app-auth';
-export {
-  normalizeAuthRedirectPath,
-  withRequestBasePath,
-} from './redirect-path';
+export { resolveOwnHostApiSession } from './own-host-api-session';
+export { normalizeAuthRedirectPath, withRequestBasePath };
 export {
   getRequestHeadersWithResponseCookies,
   propagateAuthCookies,

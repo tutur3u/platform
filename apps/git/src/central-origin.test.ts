@@ -44,6 +44,17 @@ vi.mock('next-intl/middleware', () => ({
   default: () => () => NextResponse.next(),
 }));
 vi.mock('next-intl/navigation', () => ({ createNavigation: () => ({}) }));
+// The mocked provider revalidation records no user for the request, so the
+// session's TOTP enrollment is given here: none.
+vi.mock(
+  '../../../packages/auth/src/proxy/verified-request-user',
+  async (actual) => ({
+    ...(await actual<
+      typeof import('../../../packages/auth/src/proxy/verified-request-user')
+    >()),
+    peekVerifiedTotpFactor: () => false,
+  })
+);
 
 import appConfig from '../start-bridge.config';
 import { POST as refreshSession } from './app/api/auth/refresh-app-session/route';

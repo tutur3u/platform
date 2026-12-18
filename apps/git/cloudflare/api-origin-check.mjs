@@ -50,9 +50,12 @@ function createSession(secondsLeft) {
   };
 }
 
+function sessionCookieName(supabaseUrl) {
+  return `sb-${new URL(supabaseUrl).hostname.split('.')[0]}-auth-token`;
+}
+
 function sessionCookie(supabaseUrl, session) {
-  const name = `sb-${new URL(supabaseUrl).hostname.split('.')[0]}-auth-token`;
-  return `${name}=base64-${Buffer.from(JSON.stringify(session)).toString('base64url')}`;
+  return `${sessionCookieName(supabaseUrl)}=base64-${Buffer.from(JSON.stringify(session)).toString('base64url')}`;
 }
 
 /** The access token inside a forwarded session cookie, chunked or not. */
@@ -68,6 +71,15 @@ function forwardedToken(cookieHeader) {
   if (!value.startsWith('base64-')) return null;
   return JSON.parse(Buffer.from(value.slice(7), 'base64url').toString('utf8'))
     .access_token;
+}
+
+/** The cookie names forwarded to Web, sorted. */
+function forwardedCookieNames(cookieHeader) {
+  return (cookieHeader ?? '')
+    .split(';')
+    .map((part) => part.trim().split('=')[0])
+    .filter(Boolean)
+    .sort();
 }
 
 /**
@@ -147,8 +159,11 @@ export async function checkApiOrigin(t, sdk) {
         if (url.origin === supabase && url.pathname === '/auth/v1/token')
           return Response.json(renewed);
         if (url.origin === CENTRAL) {
+          const authorization = outgoing.headers.get('authorization');
           central.push({
+            authorization,
             body: await outgoing.text(),
+            cookies: forwardedCookieNames(outgoing.headers.get('cookie')),
             method: outgoing.method,
             path: `${url.pathname}${url.search}`,
             token: forwardedToken(outgoing.headers.get('cookie')),
@@ -159,6 +174,11 @@ export async function checkApiOrigin(t, sdk) {
               status: 307,
               headers: { location: `${STORED}${url.pathname}` },
             });
+          // Web prefers a bearer over the provider cookies and refuses an
+          // app-session audience a route does not list, so a forwarded bearer
+          // is answered as Web answers it.
+          if (authorization && url.pathname === PROFILE)
+            return Response.json({ error: 'Unauthorized' }, { status: 401 });
           if (url.pathname === PROFILE) return Response.json({ id: user.id });
         }
         return Response.json({ error: 'not in the fixture' }, { status: 404 });
@@ -224,13 +244,22 @@ export async function checkApiOrigin(t, sdk) {
       [active, active],
       ...(base ? [] : [[createSession(-60), renewed]]),
     ]) {
-      const headers = { cookie: sessionCookie(supabase, session) };
+      // A client-supplied bearer and app-session cookie are never forwarded.
+      const headers = {
+        authorization: 'Bearer ttr_app_client_supplied',
+        cookie: [
+          sessionCookie(supabase, session),
+          'tuturuuu_app_session=ttr_app_client_supplied',
+        ].join('; '),
+      };
       const read = await call(`${PROFILE}?full=1`, { headers });
       assert.equal(read.status, 200, `${host}: ${read.body}`);
       assert.deepEqual(JSON.parse(read.body), { id: user.id });
       assert.deepEqual(central, [
         {
+          authorization: null,
           body: '',
+          cookies: [sessionCookieName(supabase)],
           method: 'GET',
           path: `${PROFILE}?full=1`,
           token: expected.access_token,
@@ -255,7 +284,14 @@ export async function checkApiOrigin(t, sdk) {
     });
     assert.equal(write.status, 200, `${host}: ${write.body}`);
     assert.deepEqual(central, [
-      { body, method: 'PATCH', path: PROFILE, token: active.access_token },
+      {
+        authorization: null,
+        body,
+        cookies: [sessionCookieName(supabase)],
+        method: 'PATCH',
+        path: PROFILE,
+        token: active.access_token,
+      },
     ]);
     assert.deepEqual(strangers(), []);
   }

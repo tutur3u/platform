@@ -15,6 +15,7 @@ import {
   preserveMfaRecoveryCookies,
   propagateAuthCookies,
   refreshAppSessionForRequest,
+  resolveOwnHostApiSession,
 } from '@tuturuuu/auth/proxy';
 import { withAppBase } from '@tuturuuu/start-bridge/app-url';
 import { guardApiProxyRequest } from '@tuturuuu/utils/api-proxy-guard';
@@ -96,10 +97,8 @@ async function handleProxy(request: NextRequest): Promise<NextResponse> {
       ? null
       : mounted
         ? await mountedAuth.resolveSession(request)
-        : await refreshAppSessionForRequest(request, {
-            sessionMode: 'supabase-first',
-            targetApp: 'git',
-          });
+        : // Web serves these with the provider session, as on the mount.
+          await resolveOwnHostApiSession(request, { targetApp: 'git' });
 
     if (appSessionRefresh && !appSessionRefresh.ok) {
       return appSessionFailureResponse(

@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   guardApiProxyRequest: vi.fn(),
   mountedAuth: vi.fn(),
   refreshAppSessionForRequest: vi.fn(),
+  resolveOwnHostApiSession: vi.fn(),
   resolveSession: vi.fn(),
 }));
 
@@ -37,6 +38,9 @@ vi.mock('@tuturuuu/auth/proxy', async (actual) => ({
   refreshAppSessionForRequest: (
     ...args: Parameters<typeof mocks.refreshAppSessionForRequest>
   ) => mocks.refreshAppSessionForRequest(...args),
+  resolveOwnHostApiSession: (
+    ...args: Parameters<typeof mocks.resolveOwnHostApiSession>
+  ) => mocks.resolveOwnHostApiSession(...args),
 }));
 
 vi.mock('@tuturuuu/internal-api', () => ({
@@ -123,8 +127,8 @@ describe('Git proxy on the tuturuuu.com/git mount', () => {
     expect(mocks.guardApiProxyRequest).not.toHaveBeenCalled();
   });
 
-  it('keeps the subdomain on the Git app-session refresh', async () => {
-    mocks.refreshAppSessionForRequest.mockResolvedValue({
+  it('resolves the subdomain API session on its own host, not the mount', async () => {
+    mocks.resolveOwnHostApiSession.mockResolvedValue({
       ok: true,
       response: NextResponse.next(),
     });
@@ -135,7 +139,8 @@ describe('Git proxy on the tuturuuu.com/git mount', () => {
       })
     );
 
-    expect(mocks.refreshAppSessionForRequest).toHaveBeenCalledOnce();
+    expect(mocks.resolveOwnHostApiSession).toHaveBeenCalledOnce();
+    expect(mocks.refreshAppSessionForRequest).not.toHaveBeenCalled();
     expect(mocks.resolveSession).not.toHaveBeenCalled();
   });
 });
