@@ -219,11 +219,13 @@ export const SHARED_SECRETS = Object.freeze({
       unrouted: () => Object.keys(COORDINATION_UNROUTED_WORKERS),
       webDelegated: () =>
         Object.values(COORDINATION_WEB_DELEGATED).map(
-          ({ worker, buildInfo, appName, floor }) => ({
+          ({ worker, buildInfo, appName, floor, account, proof }) => ({
             worker,
             buildInfo,
             appName,
             floor,
+            account,
+            proof,
           })
         ),
     }

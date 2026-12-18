@@ -7,14 +7,21 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { COORDINATION_WEB_DELEGATED } from './app-coordination-inventory.mjs';
-import { webDelegatedCommit } from './shared-secret-api.mjs';
+import {
+  buildInfoCommit,
+  delegatedCommit,
+  webDelegatedCommit,
+} from './shared-secret-api.mjs';
 import { gitContains } from './shared-secret.mjs';
+import { CLOUDFLARE_ACCOUNT_ID } from './shared-secret-targets.mjs';
 
 const {
   worker: name,
   buildInfo,
   appName,
   floor,
+  account,
+  proof,
 } = COORDINATION_WEB_DELEGATED.shortener;
 const VERSION = '00000000-0000-4000-8000-000000000001';
 const OTHER = '00000000-0000-4000-8000-000000000002';
@@ -76,6 +83,10 @@ test('the inventory records a public build-info, its app and a full floor', () =
   assert.match(buildInfo, /^https:\/\/[^/?]+\/api\/build-info$/u);
   assert.equal(appName, 'shortener');
   assert.match(floor, /^[0-9a-f]{40}$/u);
+  // ttr.gg is served from Skora Personal, outside the switch token's account.
+  assert.equal(account, 'cd77f63702c0be69f64eef36e02563a3');
+  assert.notEqual(account, CLOUDFLARE_ACCOUNT_ID);
+  assert.equal(proof, 'build-info');
 });
 
 test('one settled version at 100% and agreeing build-info yield its commit', async () => {
@@ -176,6 +187,147 @@ test('each unproven serving state is refused', async () => {
   ];
   for (const [options, message] of cases)
     await assert.rejects(read(provider(options)), message);
+});
+
+/** Build-info answers for the other-account proof; `served(n)` heads read n. */
+function publicInfo({
+  served = () => `${name}@${VERSION}`,
+  body = () => ({ appName, commitHash: COMMIT }),
+} = {}) {
+  const calls = [];
+  const fetchImpl = async (url, init = {}) => {
+    const href = String(url);
+    calls.push(href);
+    // Nothing but the public build-info is read, and no token goes to it.
+    assert.ok(href.startsWith(`${buildInfo}?nonce=`), href);
+    assert.equal(init.headers?.authorization, undefined);
+    assert.equal(init.redirect, 'error');
+    const value = served(calls.length);
+    return Response.json(body(calls.length), {
+      headers: value === null ? {} : { 'x-tuturuuu-worker-version': value },
+    });
+  };
+  return { fetchImpl, calls };
+}
+
+const fromBuildInfo = (options) =>
+  delegatedCommit({
+    token: 't',
+    name,
+    buildInfo,
+    appName,
+    account,
+    proof,
+    ...options,
+  });
+
+test('a Worker on another account is proven from two build-info answers of one version', async () => {
+  const fake = publicInfo();
+  assert.equal(await fromBuildInfo(fake), COMMIT);
+  assert.equal(fake.calls.length, 2);
+  assert.equal(
+    await buildInfoCommit({ name, buildInfo, appName, ...publicInfo() }),
+    COMMIT
+  );
+});
+
+test('each unproven build-info answer is refused', async () => {
+  const cases = [
+    // The answer does not come from a version of this Worker.
+    [
+      { served: () => null },
+      /did not come from a version of tuturuuu-shortener/u,
+    ],
+    [
+      { served: () => `tuturuuu-web@${VERSION}` },
+      /did not come from a version/u,
+    ],
+    // A foreign Worker whose name is as long as this one's.
+    [
+      { served: () => `${'x'.repeat(name.length)}@${VERSION}` },
+      /did not come from a version/u,
+    ],
+    [{ served: () => `${name}@v1` }, /did not come from a version/u],
+    [
+      { served: () => `${name}-staging@${VERSION}` },
+      /did not come from a version/u,
+    ],
+    [
+      { served: (n) => (n === 2 ? null : `${name}@${VERSION}`) },
+      /did not come from a version/u,
+    ],
+    // A deploy lands between the two reads.
+    [
+      { served: (n) => `${name}@${n === 1 ? VERSION : OTHER}` },
+      /answered from two builds/u,
+    ],
+    [
+      {
+        body: (n) => ({
+          appName,
+          commitHash: n === 1 ? COMMIT : 'b'.repeat(40),
+        }),
+      },
+      /answered from two builds/u,
+    ],
+    // Another app, or no full commit.
+    [
+      { body: () => ({ appName: 'web', commitHash: COMMIT }) },
+      /not shortener/u,
+    ],
+    [{ body: () => ({ appName, commitHash: 'abc1234' }) }, /names no commit/u],
+  ];
+  for (const [options, message] of cases)
+    await assert.rejects(fromBuildInfo(publicInfo(options)), message);
+  // An unreachable or failing endpoint.
+  for (const fetchImpl of [
+    () => Promise.reject(new TypeError('fetch failed')),
+    () => Promise.resolve(new Response('busy', { status: 503 })),
+  ])
+    await assert.rejects(fromBuildInfo({ fetchImpl }), /unreadable/u);
+});
+
+test('only the reviewed pairings of account and proof are accepted', async () => {
+  const none = () => assert.fail('no read for a refused pairing');
+  for (const [pairing, message] of [
+    [
+      { account: CLOUDFLARE_ACCOUNT_ID, proof: 'build-info' },
+      /not a reviewed pairing/u,
+    ],
+    [{ account: undefined, proof: 'build-info' }, /not a reviewed pairing/u],
+    [{ account: 'cd77f637', proof: 'build-info' }, /not a reviewed pairing/u],
+    [{ account, proof: undefined }, /not a reviewed pairing/u],
+    [{ account, proof: 'deployments' }, /not a reviewed pairing/u],
+  ])
+    assert.throws(
+      () =>
+        delegatedCommit({
+          token: 't',
+          name,
+          buildInfo,
+          appName,
+          fetchImpl: none,
+          ...pairing,
+        }),
+      message
+    );
+  // A Worker on the switch token's account keeps the deployment read.
+  for (const pairing of [{}, { account: CLOUDFLARE_ACCOUNT_ID }]) {
+    const fake = provider();
+    assert.equal(
+      await delegatedCommit({
+        token: 't',
+        name,
+        buildInfo,
+        appName,
+        now: () => NOW,
+        ...fake,
+        ...pairing,
+      }),
+      COMMIT
+    );
+    assert.equal(fake.reads.length, 2);
+  }
 });
 
 test('containment is read from git and fails closed', () => {

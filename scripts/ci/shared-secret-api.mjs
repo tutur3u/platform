@@ -281,6 +281,10 @@ async function soleServingVersion({ token, name, fetchImpl, now }) {
   return `${deployment.id}/${serving[0].version_id}`;
 }
 
+const VERSION_HEADER = 'x-tuturuuu-worker-version';
+const ACCOUNT = /^[0-9a-f]{32}$/u;
+
+/** One build-info answer: its commit and the version header it came with. */
 async function readBuildInfo({ name, buildInfo, appName, fetchImpl }) {
   const url = new URL(buildInfo);
   // A fresh query keeps any cache from answering for an older version.
@@ -310,7 +314,10 @@ async function readBuildInfo({ name, buildInfo, appName, fetchImpl }) {
     typeof info.commitHash === 'string' && COMMIT.test(info.commitHash),
     `build-info of ${name} names no commit`
   );
-  return info.commitHash;
+  return {
+    commit: info.commitHash,
+    served: response.headers?.get?.(VERSION_HEADER) ?? null,
+  };
 }
 
 /**
@@ -330,9 +337,9 @@ export async function webDelegatedCommit({
   const request = { token, name, fetchImpl, now };
   const serving = await soleServingVersion(request);
   const read = { name, buildInfo, appName, fetchImpl };
-  const commit = await readBuildInfo(read);
+  const { commit } = await readBuildInfo(read);
   assert.ok(
-    (await readBuildInfo(read)) === commit,
+    (await readBuildInfo(read)).commit === commit,
     `build-info of ${name} answered with two commits`
   );
   assert.ok(
@@ -340,6 +347,55 @@ export async function webDelegatedCommit({
     `${name} changed its serving deployment while build-info was read`
   );
   return commit;
+}
+
+/**
+ * The commit a Web-delegated Worker on another account serves, from its
+ * public build-info alone; the switch token cannot read that account. Both
+ * reads must come from `name` (a version header `<name>@<version id>`) and
+ * name the same version and the same commit.
+ */
+export async function buildInfoCommit({
+  name,
+  buildInfo,
+  appName,
+  fetchImpl = fetch,
+}) {
+  const read = { name, buildInfo, appName, fetchImpl };
+  const builds = [await readBuildInfo(read), await readBuildInfo(read)];
+  for (const { served } of builds)
+    assert.ok(
+      typeof served === 'string' &&
+        served.startsWith(`${name}@`) &&
+        UUID.test(served.slice(name.length + 1)),
+      `build-info of ${name} did not come from a version of ${name}`
+    );
+  assert.ok(
+    builds[0].served === builds[1].served &&
+      builds[0].commit === builds[1].commit,
+    `build-info of ${name} answered from two builds`
+  );
+  return builds[0].commit;
+}
+
+/**
+ * A Web-delegated Worker on the switch token's account is read through its
+ * deployments; one the inventory places on another account only through
+ * build-info. Any other pairing of account and proof is refused.
+ */
+export function delegatedCommit({ account, proof, ...request }) {
+  if (
+    proof === undefined &&
+    (account === undefined || account === CLOUDFLARE_ACCOUNT_ID)
+  )
+    return webDelegatedCommit(request);
+  assert.ok(
+    proof === 'build-info' &&
+      ACCOUNT.test(account ?? '') &&
+      account !== CLOUDFLARE_ACCOUNT_ID,
+    `${request.name}: proof ${proof ?? 'deployments'} on account ${account ?? CLOUDFLARE_ACCOUNT_ID} is not a reviewed pairing`
+  );
+  return buildInfoCommit(request);
 }
 
 // Supabase -----------------------------------------------------------------

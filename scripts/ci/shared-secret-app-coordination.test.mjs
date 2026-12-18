@@ -81,10 +81,14 @@ function cloudflare({ missing = [], bound = () => [], exposed = {} } = {}) {
     const href = String(url);
     // The Web-delegated shortener serves a build that contains its floor.
     if (href.startsWith(`${SHORTENER.buildInfo}?`))
-      return Response.json({
-        appName: 'shortener',
-        commitHash: SHORTENER.floor,
-      });
+      return Response.json(
+        { appName: 'shortener', commitHash: SHORTENER.floor },
+        {
+          headers: {
+            'x-tuturuuu-worker-version': `${SHORTENER.worker}@00000000-0000-4000-8000-0000000000aa`,
+          },
+        }
+      );
     const method = init.method ?? 'GET';
     const service = new URL(href).searchParams.get('service');
     const name = href.match(/\/scripts\/([^/]+)\//u)?.[1] ?? service;
@@ -579,6 +583,24 @@ test('next is refused unless the Web-delegated Worker serves its floor, current 
   );
   assert.deepEqual(asked, [[SHORTENER.floor, SHORTENER.floor]]);
   assert.equal(older.puts().length, 0);
+  // It lives on another account: no Cloudflare call names it.
+  assert.ok(older.calls.every(({ name }) => name !== SHORTENER.worker));
+  // A serving build that contains the floor lets next through, still without
+  // a Cloudflare read of the shortener.
+  const newer = cloudflare({ bound: slotted, missing: UNROUTED });
+  const lines = [];
+  await sharedSecret.switchSigner(signer, 'next', {
+    env: ENV,
+    ...newer,
+    log: (line) => lines.push(line),
+  });
+  assert.equal(newer.puts().length, signer.workers.length);
+  assert.ok(newer.calls.every(({ name }) => name !== SHORTENER.worker));
+  assert.ok(
+    lines.includes(
+      `web-delegated tuturuuu-shortener serves ${SHORTENER.floor} (build-info, account ${SHORTENER.account.slice(0, 8)})`
+    )
+  );
   const rollback = { ...cloudflare({ bound: slotted }), contains: () => false };
   await sharedSecret.switchSigner(signer, 'current', {
     env: ENV,
@@ -588,6 +610,11 @@ test('next is refused unless the Web-delegated Worker serves its floor, current 
   assert.equal(rollback.puts().length, signer.workers.length);
   const plan = await cli(['plan', SIGNER, 'production']);
   assert.ok(plan.includes('web-delegated: tuturuuu-shortener holds no slot'));
+  assert.ok(
+    plan.includes(
+      `(read from build-info: account ${SHORTENER.account.slice(0, 8)} is outside the switch token)`
+    )
+  );
 });
 
 test('a verifier not yet shown deployed with the slot blocks next, never current', async () => {

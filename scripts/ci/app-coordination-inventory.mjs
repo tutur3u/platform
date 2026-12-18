@@ -94,6 +94,10 @@ export const COORDINATION_EXCLUDED_APPS = Object.freeze({
  * `next`-signed ones, so `shared-secret.mjs switch ... next` reads `buildInfo`
  * and the active deployment, and refuses unless one settled deployment serves
  * one version at 100% and its `appName` build contains `floor`.
+ * `account` names a Worker outside the switch token's account. The switch
+ * cannot read that account's deployments, so `proof: 'build-info'` reads only
+ * the public build-info: two answers from the same version of `worker` (its
+ * version header) with the same commit, which must contain `floor`.
  */
 export const COORDINATION_WEB_DELEGATED = Object.freeze({
   shortener: Object.freeze({
@@ -106,6 +110,9 @@ export const COORDINATION_WEB_DELEGATED = Object.freeze({
     buildInfo: 'https://ttr.gg/api/build-info',
     appName: 'shortener',
     floor: 'f4d9f8b53de8017bc34ac9816d76d9a3e528d572',
+    // Skora Personal, where ttr.gg is served.
+    account: 'cd77f63702c0be69f64eef36e02563a3',
+    proof: 'build-info',
     pinned: Object.freeze({
       'apps/shortener/vite.config.mts':
         'a0e797af0130cc88e5da1837a39d06e2ad3c15d499c642f301ca33f62435875a',

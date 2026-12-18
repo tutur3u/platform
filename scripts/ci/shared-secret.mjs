@@ -22,6 +22,7 @@ import { fileURLToPath } from 'node:url';
 import {
   assertDeclaredIdentity,
   assertSecretValue,
+  delegatedCommit,
   listWorkerSecrets,
   putWorkerSecret,
   putWorkerSwitch,
@@ -29,7 +30,6 @@ import {
   readBack,
   unroutedExposure,
   verifyWorkerSecret,
-  webDelegatedCommit,
   workerExists,
 } from './shared-secret-api.mjs';
 import { assertSlotFloors, onlyVersion } from './shared-secret-floor.mjs';
@@ -133,12 +133,16 @@ export async function switchSigner(
       buildInfo,
       appName,
       floor,
+      account,
+      proof,
     } of plan.webDelegated ?? []) {
-      const commit = await webDelegatedCommit({
+      const commit = await delegatedCommit({
         token,
         name,
         buildInfo,
         appName,
+        account,
+        proof,
         fetchImpl,
         now,
       });
@@ -146,7 +150,9 @@ export async function switchSigner(
         contains(floor, commit),
         `${name} serves a build not shown to contain ${floor}; it would verify next tokens itself`
       );
-      log(`web-delegated ${name} serves ${commit}`);
+      log(
+        `web-delegated ${name} serves ${commit}${proof ? ` (${proof}, account ${account.slice(0, 8)})` : ''}`
+      );
     }
   // A verifier rolled back below its floor would ignore the slot and reject
   // `next` tokens.

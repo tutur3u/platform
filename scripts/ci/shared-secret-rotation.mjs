@@ -196,9 +196,9 @@ export function formatRotationPlan(plan) {
     lines.push(
       `unrouted: ${worker} holds no slot; next is refused while it is reachable or binds a secret`
     );
-  for (const { worker, floor } of plan.webDelegated ?? [])
+  for (const { worker, floor, account, proof } of plan.webDelegated ?? [])
     lines.push(
-      `web-delegated: ${worker} holds no slot; next is refused unless its one serving build contains ${floor.slice(0, 10)}`
+      `web-delegated: ${worker} holds no slot; next is refused unless its one serving build contains ${floor.slice(0, 10)}${proof === 'build-info' ? ` (read from build-info: account ${account.slice(0, 8)} is outside the switch token)` : ''}`
     );
   if (plan.workers.every((worker) => worker.group !== 'web'))
     lines.push(
