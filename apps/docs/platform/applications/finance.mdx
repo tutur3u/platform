@@ -1,7 +1,7 @@
 ---
 title: "Finance"
 description: "Shared Finance product surface across apps/web and apps/finance."
-updatedAt: "2026-12-02"
+updatedAt: "2026-12-19"
 audience: users
 ---
 
@@ -503,15 +503,24 @@ under Other categories. Show all categories restores the complete list; legend
 buttons toggle individual series. Category IDs, rather than names, identify
 series so repeated names cannot overwrite each other.
 
-Finance owns the `/[wsId]/promotions` management page. The sidebar and page allow
-members with `view_inventory` or `create_invoices`; mutations require the matching
-inventory create, update, or delete permission. Finance forwards promotion
+Inventory owns promotion management at `/[wsId]/promotions`; Finance has no
+Promotions page or sidebar item. Finance's `/[wsId]/promotions` answers with a
+permanent redirect (308) to the Inventory promotions page for the same workspace
+segment and query string, so existing links keep working. The redirect target
+comes from `INVENTORY_APP_URL` or `NEXT_PUBLIC_INVENTORY_APP_URL` when they name
+Inventory, follows the shared-origin `/inventory` mount when it is active, and
+otherwise uses `https://inventory.tuturuuu.com`
+(`apps/finance/src/app/[locale]/(dashboard)/[wsId]/promotions/page.test.ts`).
+Finance keeps its promotions API for invoice promotion pickers: listing allows
+members with `view_inventory` or `create_invoices`, and mutations require the
+matching inventory create, update, or delete permission. Finance forwards promotion
 mutations to Inventory using the authenticated session, retaining one owner for
 validation and commerce synchronization. Configure `INVENTORY_APP_URL` for a
 registered Inventory origin. Unregistered destinations and non-loopback HTTP
 origins are rejected before credentials are forwarded; requests also have a
 10-second deadline and inherit caller cancellation. The list is paginated and shared
 invoice promotion queries are invalidated after mutations.
+
 ## Audit actor attribution
 
 Finance resolves the authenticated app, CLI, or Supabase session before creating

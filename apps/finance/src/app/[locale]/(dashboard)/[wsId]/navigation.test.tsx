@@ -28,3 +28,16 @@ describe('finance navigation fee-lock item', () => {
     ]);
   });
 });
+
+describe('finance navigation promotions', () => {
+  it('has no Promotions item; Inventory owns promotions', async () => {
+    const links = await getNavigationLinks({
+      permissions: { withoutPermission: () => false } as never,
+      personalOrWsId: 'ws-fixture',
+    });
+
+    expect(links.some((link) => link?.href?.endsWith('/promotions'))).toBe(
+      false
+    );
+  });
+});

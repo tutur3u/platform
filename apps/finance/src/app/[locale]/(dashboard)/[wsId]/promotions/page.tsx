@@ -1,29 +1,15 @@
-import { notFound } from 'next/navigation';
-import { connection } from 'next/server';
-import { PromotionsPage } from '@/components/promotions/promotions-page';
-import { getFinanceWorkspaceContext } from '@/lib/workspace';
+import { permanentRedirect } from 'next/navigation';
+import { getInventoryPromotionsUrl } from '@/lib/inventory-url';
+
+// Promotions are managed in Inventory. Finance keeps this route so existing
+// links and bookmarks land on the Inventory promotions page.
 export default async function Page({
   params,
+  searchParams,
 }: {
   params: Promise<{ wsId: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  await connection();
-  const { wsId } = await params;
-  const context = await getFinanceWorkspaceContext(wsId);
-  if (
-    !context ||
-    (context.permissions.withoutPermission('view_inventory') &&
-      context.permissions.withoutPermission('create_invoices'))
-  )
-    notFound();
-  return (
-    <PromotionsPage
-      key={context.wsId}
-      wsId={context.wsId}
-      currency={context.currency}
-      canCreate={context.permissions.containsPermission('create_inventory')}
-      canUpdate={context.permissions.containsPermission('update_inventory')}
-      canDelete={context.permissions.containsPermission('delete_inventory')}
-    />
-  );
+  const [{ wsId }, query] = await Promise.all([params, searchParams]);
+  permanentRedirect(getInventoryPromotionsUrl(wsId, query));
 }

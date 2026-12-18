@@ -1,5 +1,4 @@
 import {
-  BadgePercent,
   ChartArea,
   ChartColumn,
   CreditCard,
@@ -69,14 +68,6 @@ export async function getNavigationLinks({
           },
         ]
       : []),
-    {
-      title: t('sidebar_tabs.promotions'),
-      href: `/${personalOrWsId}/promotions`,
-      icon: <BadgePercent className="h-4 w-4" />,
-      disabled:
-        withoutPermission('view_inventory') &&
-        withoutPermission('create_invoices'),
-    },
     null,
     {
       title: t('sidebar_tabs.categories'),
