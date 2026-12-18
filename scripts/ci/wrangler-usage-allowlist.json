@@ -1014,10 +1014,10 @@
       "uses": 1,
       "gap": "pending-migration",
       "admitted": {
-        "decision": "IRIS-GATEWAY-MOUNT-ADMISSION-20261128/inventory",
-        "reason": "Mount /inventory and its subtree on tuturuuu-gateway through MOUNT_INVENTORY."
+        "decision": "https://github.com/tutur3u/platform/commit/43a40dc0e2c006ecea9df79cb3ce6a1d06123424",
+        "reason": "Remove the /inventory gateway mount and MOUNT_INVENTORY while the other serving routes stay; inventory.tuturuuu.com keeps serving tuturuuu-inventory in root mode."
       },
-      "digest": "43a385eb2709825d9d0081abdd078807ca3d4349470c7da748fe5e59a8e2326a"
+      "digest": "17991b957cb4b0bc2d032527993155ac742076d113804c070054829fc181a06a"
     },
     "apps/gateway/wrangler.subdomain-redirect.jsonc": {
       "lines": 1,

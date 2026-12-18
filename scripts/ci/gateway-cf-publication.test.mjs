@@ -58,7 +58,6 @@ const wave4Mounts = [
   ['/wiki', 'MOUNT_WIKI', 'tuturuuu-wiki'],
   ['/external', 'MOUNT_EXTERNAL', 'tuturuuu-external'],
   ['/track', 'MOUNT_TRACK', 'tuturuuu-track'],
-  ['/inventory', 'MOUNT_INVENTORY', 'tuturuuu-inventory'],
 ];
 
 test('merged deploy config preserves gateway merge parity', () => {

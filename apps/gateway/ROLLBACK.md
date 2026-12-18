@@ -151,6 +151,10 @@ way.
 
 ## Inventory
 
+The committed gateway config leaves `/inventory` unmounted until the mounted
+Square connection serves its `/inventory` base. Mounting it again adds the
+path pair, `MOUNT_INVENTORY` and a fresh admission in one commit.
+
 Capture the prior version at the Inventory publish. Set `app=inventory` for
 the selective rollback. Remove `/inventory` and `/inventory/*` with
 `MOUNT_INVENTORY`, and keep `scripts/web-mount-activations/inventory.txt` at
