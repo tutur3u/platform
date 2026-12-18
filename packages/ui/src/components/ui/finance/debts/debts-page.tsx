@@ -27,9 +27,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from '../../dialog';
-import { Separator } from '../../separator';
 import { Skeleton } from '../../skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../tabs';
+import { FinancePageHeader } from '../shared/finance-page';
 import { DebtLoanForm } from './debt-loan-form';
 import { DebtLoanList } from './debt-loan-list';
 import { DebtLoanSummaryCards } from './debt-loan-summary';
@@ -112,33 +112,28 @@ export function DebtsPage({ wsId, searchParams, currency }: Props) {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="font-bold text-2xl tracking-tight">{t('title')}</h1>
-          <p className="text-muted-foreground">{t('page_description')}</p>
-        </div>
-        <div className="flex gap-2">
-          <Button
-            variant="outline"
-            onClick={() => handleCreateNew('loan')}
-            className="gap-2"
-          >
-            <TrendingUp className="h-4 w-4" />
-            {t('new_loan')}
-          </Button>
-          <Button onClick={() => handleCreateNew('debt')} className="gap-2">
-            <TrendingDown className="h-4 w-4" />
-            {t('new_debt')}
-          </Button>
-        </div>
-      </div>
+      <FinancePageHeader
+        title={t('title')}
+        description={t('page_description')}
+        actions={
+          <>
+            <Button variant="outline" onClick={() => handleCreateNew('loan')}>
+              <TrendingUp className="size-4" />
+              {t('new_loan')}
+            </Button>
+            <Button onClick={() => handleCreateNew('debt')}>
+              <TrendingDown className="size-4" />
+              {t('new_debt')}
+            </Button>
+          </>
+        }
+      />
 
       {/* Summary Cards */}
       {isLoadingSummary ? (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           {Array.from({ length: 4 }).map((_, i) => (
-            <Skeleton key={i} className="h-32" />
+            <Skeleton key={i} className="h-21" />
           ))}
         </div>
       ) : summary ? (
@@ -149,8 +144,6 @@ export function DebtsPage({ wsId, searchParams, currency }: Props) {
           locale={workspaceCurrencyLocale}
         />
       ) : null}
-
-      <Separator />
 
       {/* Tabs for filtering */}
       <Tabs value={activeTab} onValueChange={setActiveTab}>

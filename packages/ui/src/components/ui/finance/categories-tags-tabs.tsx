@@ -1,22 +1,25 @@
 'use client';
 
-import { Receipt, Tags } from '@tuturuuu/icons';
-import FeatureSummary from '@tuturuuu/ui/custom/feature-summary';
+import { Plus, Receipt, Tags } from '@tuturuuu/icons';
+import { Button } from '@tuturuuu/ui/button';
+import ModifiableDialogTrigger from '@tuturuuu/ui/custom/modifiable-dialog-trigger';
+import { FinancePageHeader } from '@tuturuuu/ui/finance/shared/finance-page';
 import { CategoryBreakdownChart } from '@tuturuuu/ui/finance/shared/charts/category-breakdown-chart';
+import { FinanceSegmentedTabs } from '@tuturuuu/ui/finance/shared/segmented-tabs';
 import { TagManager } from '@tuturuuu/ui/finance/tags/tag-manager';
 import { AmountFilterWrapper } from '@tuturuuu/ui/finance/transactions/categories/amount-filter-wrapper';
 import { CategoriesDataTable } from '@tuturuuu/ui/finance/transactions/categories/categories-data-table';
 import { TransactionCategoryForm } from '@tuturuuu/ui/finance/transactions/categories/form';
 import { TypeFilterWrapper } from '@tuturuuu/ui/finance/transactions/categories/type-filter-wrapper';
-import { Separator } from '@tuturuuu/ui/separator';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@tuturuuu/ui/tabs';
 import { useTranslations } from 'next-intl';
 import { parseAsString, useQueryState } from 'nuqs';
 import { useEffect } from 'react';
 
+type CategoriesTagsTab = 'categories' | 'tags';
+
 interface Props {
   currency: string;
-  defaultTab?: 'categories' | 'tags';
+  defaultTab?: CategoriesTagsTab;
   wsId: string;
 }
 
@@ -39,7 +42,7 @@ export default function CategoriesTagsTabs({
     })
   );
 
-  const activeTab = tab === 'tags' ? 'tags' : 'categories';
+  const activeTab: CategoriesTagsTab = tab === 'tags' ? 'tags' : 'categories';
   const categoryCreateOpen = create === 'category';
   const tagCreateOpen = create === 'tag';
 
@@ -49,57 +52,81 @@ export default function CategoriesTagsTabs({
     }
   }, [activeTab, setTab, tagCreateOpen]);
 
-  return (
-    <Tabs
+  const viewSwitch = (
+    <FinanceSegmentedTabs<CategoriesTagsTab>
+      label={t('ws-transaction-categories.plural')}
       value={activeTab}
       onValueChange={(nextTab) =>
         setTab(nextTab === defaultTab ? null : nextTab)
       }
-      className="space-y-4"
-    >
-      <TabsList>
-        <TabsTrigger value="categories">
-          <Receipt className="size-4" />
-          {t('ws-transaction-categories.plural')}
-        </TabsTrigger>
-        <TabsTrigger value="tags">
-          <Tags className="size-4" />
-          {t('ws-transaction-tags.plural')}
-        </TabsTrigger>
-      </TabsList>
+      options={[
+        {
+          value: 'categories',
+          label: (
+            <>
+              <Receipt className="size-4" />
+              {t('ws-transaction-categories.plural')}
+            </>
+          ),
+        },
+        {
+          value: 'tags',
+          label: (
+            <>
+              <Tags className="size-4" />
+              {t('ws-transaction-tags.plural')}
+            </>
+          ),
+        },
+      ]}
+    />
+  );
 
-      <TabsContent value="categories" className="space-y-4">
-        <FeatureSummary
-          pluralTitle={t('ws-transaction-categories.plural')}
-          singularTitle={t('ws-transaction-categories.singular')}
-          description={t('ws-transaction-categories.description')}
-          createTitle={t('ws-transaction-categories.create')}
-          createDescription={t('ws-transaction-categories.create_description')}
-          form={<TransactionCategoryForm wsId={wsId} />}
-          open={categoryCreateOpen}
-          setOpen={(open) => setCreate(open ? 'category' : null)}
-        />
-        <Separator className="my-4" />
-        <CategoryBreakdownChart wsId={wsId} currency={currency} />
-        <Separator className="my-4" />
-        <CategoriesDataTable
-          wsId={wsId}
-          currency={currency}
-          filters={[
-            <TypeFilterWrapper key="type-filter" />,
-            <AmountFilterWrapper key="amount-filter" />,
-          ]}
-        />
-      </TabsContent>
+  if (activeTab === 'tags') {
+    return (
+      <TagManager
+        wsId={wsId}
+        currency={currency}
+        toolbar={viewSwitch}
+        openCreateDialog={tagCreateOpen}
+        onOpenCreateDialogChange={(open) => setCreate(open ? 'tag' : null)}
+      />
+    );
+  }
 
-      <TabsContent value="tags">
-        <TagManager
-          wsId={wsId}
-          currency={currency}
-          openCreateDialog={tagCreateOpen}
-          onOpenCreateDialogChange={(open) => setCreate(open ? 'tag' : null)}
-        />
-      </TabsContent>
-    </Tabs>
+  return (
+    <div className="space-y-6">
+      <FinancePageHeader
+        title={t('ws-transaction-categories.plural')}
+        description={t('ws-transaction-categories.description')}
+        toolbar={viewSwitch}
+        actions={
+          <ModifiableDialogTrigger
+            trigger={
+              <Button>
+                <Plus className="size-4" />
+                {t('ws-transaction-categories.create')}
+              </Button>
+            }
+            form={<TransactionCategoryForm wsId={wsId} />}
+            open={categoryCreateOpen}
+            setOpen={(open) => setCreate(open ? 'category' : null)}
+            title={t('ws-transaction-categories.singular')}
+            createDescription={t(
+              'ws-transaction-categories.create_description'
+            )}
+          />
+        }
+      />
+      <CategoryBreakdownChart wsId={wsId} currency={currency} />
+      <CategoriesDataTable
+        wsId={wsId}
+        currency={currency}
+        filters={[
+          <TypeFilterWrapper key="type-filter" />,
+          <AmountFilterWrapper key="amount-filter" />,
+        ]}
+      />
+    </div>
   );
 }

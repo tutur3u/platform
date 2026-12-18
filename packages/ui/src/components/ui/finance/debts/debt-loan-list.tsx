@@ -4,6 +4,8 @@ import { FileQuestion, Plus } from '@tuturuuu/icons';
 import type { DebtLoanWithBalance } from '@tuturuuu/types/primitives/DebtLoan';
 import { useTranslations } from 'next-intl';
 import { Button } from '../../button';
+import { Card } from '../../card';
+import { Empty } from '../../empty';
 import { DebtLoanCard } from './debt-loan-card';
 
 interface Props {
@@ -25,21 +27,23 @@ export function DebtLoanList({
 
   if (debtLoans.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center rounded-lg border border-dashed py-12">
-        <FileQuestion className="mb-4 h-12 w-12 text-muted-foreground" />
-        <h3 className="mb-2 font-semibold text-lg">
-          {emptyMessage || t('no_entries')}
-        </h3>
-        <p className="mb-4 max-w-md text-center text-muted-foreground text-sm">
-          {t('no_entries_description')}
-        </p>
-        {onCreateNew && (
-          <Button onClick={onCreateNew}>
-            <Plus className="h-4 w-4" />
-            {t('create_first')}
-          </Button>
-        )}
-      </div>
+      <Card>
+        <Empty
+          announce
+          headingLevel={3}
+          icon={FileQuestion}
+          title={emptyMessage || t('no_entries')}
+          description={t('no_entries_description')}
+          action={
+            onCreateNew ? (
+              <Button onClick={onCreateNew}>
+                <Plus className="size-4" />
+                {t('create_first')}
+              </Button>
+            ) : undefined
+          }
+        />
+      </Card>
     );
   }
 

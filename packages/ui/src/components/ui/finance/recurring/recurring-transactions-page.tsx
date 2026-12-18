@@ -20,6 +20,7 @@ import { toast } from '@tuturuuu/ui/sonner';
 import { getCurrencyLocale } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
 import { useEffect, useMemo, useState } from 'react';
+import { FinancePageHeader } from '../shared/finance-page';
 import { RecurringTransactionForm } from './form';
 import {
   ActiveRecurringSection,
@@ -86,34 +87,34 @@ export default function RecurringTransactionsPage({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="font-bold text-2xl tracking-tight">{t('title')}</h1>
-          <p className="text-muted-foreground text-sm">
-            {t('page_description')}
-          </p>
-        </div>
+      <FinancePageHeader
+        title={t('title')}
+        description={t('page_description')}
+        actions={
+          <Dialog
+            open={isCreateDialogOpen}
+            onOpenChange={setIsCreateDialogOpen}
+          >
+            <DialogTrigger asChild>
+              <Button>
+                <Plus className="size-4" />
+                {t('create_transaction')}
+              </Button>
+            </DialogTrigger>
+            <DialogContent className="max-w-2xl">
+              <DialogHeader>
+                <DialogTitle>{t('create_transaction')}</DialogTitle>
+              </DialogHeader>
+              <RecurringTransactionForm
+                wsId={wsId}
+                onSuccess={() => setIsCreateDialogOpen(false)}
+              />
+            </DialogContent>
+          </Dialog>
+        }
+      />
 
-        <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>
-          <DialogTrigger asChild>
-            <Button>
-              <Plus className="h-4 w-4" />
-              {t('create_transaction')}
-            </Button>
-          </DialogTrigger>
-          <DialogContent className="max-w-2xl">
-            <DialogHeader>
-              <DialogTitle>{t('create_transaction')}</DialogTitle>
-            </DialogHeader>
-            <RecurringTransactionForm
-              wsId={wsId}
-              onSuccess={() => setIsCreateDialogOpen(false)}
-            />
-          </DialogContent>
-        </Dialog>
-      </div>
-
-      <div className="grid gap-6 md:grid-cols-2">
+      <div className="grid items-start gap-4 md:grid-cols-2 md:gap-6">
         <ActiveRecurringSection
           currency={currency}
           deletingId={deletingId}

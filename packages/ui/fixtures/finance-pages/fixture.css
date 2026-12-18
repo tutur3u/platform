@@ -1,0 +1,6 @@
+@import "../../src/globals.css";
+@source "../../src";
+body {
+  background: var(--background);
+  color: var(--foreground);
+}

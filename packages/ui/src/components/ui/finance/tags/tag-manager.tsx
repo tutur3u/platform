@@ -56,16 +56,22 @@ import {
   FormMessage,
 } from '@tuturuuu/ui/form';
 import { Input } from '@tuturuuu/ui/input';
-import { Separator } from '@tuturuuu/ui/separator';
 import { toast } from '@tuturuuu/ui/sonner';
 import { Textarea } from '@tuturuuu/ui/textarea';
 import { cn, formatCurrency } from '@tuturuuu/utils/format';
 import { useRouter } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
 import { useForm } from 'react-hook-form';
 import * as z from 'zod';
 import { useFinanceHref } from '../finance-route-context';
+import { FinancePageHeader } from '../shared/finance-page';
 import {
   FINANCE_HIDDEN_AMOUNT,
   useFinanceConfidentialVisibility,
@@ -73,6 +79,8 @@ import {
 
 interface TagManagerProps {
   currency: string;
+  /** Rendered under the page header, e.g. the categories and tags switch. */
+  toolbar?: ReactNode;
   onOpenCreateDialogChange?: (open: boolean) => void;
   openCreateDialog?: boolean;
   wsId: string;
@@ -105,6 +113,7 @@ export function TagManager({
   currency,
   onOpenCreateDialogChange,
   openCreateDialog,
+  toolbar,
   wsId,
 }: TagManagerProps) {
   const t = useTranslations();
@@ -264,27 +273,17 @@ export function TagManager({
 
   return (
     <div className="space-y-4">
-      {/* Header */}
-      <div className="flex flex-col justify-between gap-4 rounded-lg border border-border bg-foreground/5 p-4 md:flex-row md:items-start">
-        <div className="w-full">
-          <h1 className="w-full font-bold text-2xl">
-            {t('ws-transaction-tags.plural')}
-          </h1>
-          <div className="whitespace-pre-wrap text-foreground/80">
-            {t('ws-transaction-tags.description')}
-          </div>
-        </div>
-        <Button
-          size="xs"
-          className="w-full md:w-fit"
-          onClick={handleOpenCreate}
-        >
-          <Plus className="h-5 w-5" />
-          {t('ws-transaction-tags.create')}
-        </Button>
-      </div>
-
-      <Separator />
+      <FinancePageHeader
+        title={t('ws-transaction-tags.plural')}
+        description={t('ws-transaction-tags.description')}
+        toolbar={toolbar}
+        actions={
+          <Button onClick={handleOpenCreate}>
+            <Plus className="size-4" />
+            {t('ws-transaction-tags.create')}
+          </Button>
+        }
+      />
 
       {/* Search */}
       <div className="relative">
@@ -327,7 +326,7 @@ export function TagManager({
             return (
               <Card
                 key={tag.id}
-                className="group relative cursor-pointer overflow-hidden transition-all hover:shadow-md"
+                className="group relative cursor-pointer overflow-hidden transition-shadow hover:shadow-elevation-2"
                 onClick={() => handleTagClick(tag.id)}
               >
                 {/* Color accent bar */}

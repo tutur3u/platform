@@ -5,9 +5,10 @@ import type {
   RecurringTransactionRecord,
   UpcomingRecurringTransactionRecord,
 } from '@tuturuuu/internal-api/finance';
-import { Card, CardContent, CardHeader, CardTitle } from '@tuturuuu/ui/card';
+import { Empty } from '@tuturuuu/ui/empty';
+import { Skeleton } from '@tuturuuu/ui/skeleton';
 import type { useTranslations } from 'next-intl';
-import type { ReactNode } from 'react';
+import { FinancePanel } from '../shared/finance-page';
 import { RecurringTransactionCard } from './recurring-transaction-card';
 import { UpcomingTransactionCard } from './upcoming-transaction-card';
 
@@ -33,39 +34,32 @@ export function ActiveRecurringSection({
   transactions,
 }: ActiveRecurringSectionProps) {
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <RefreshCw className="h-5 w-5" />
-          {t('active_title')}
-        </CardTitle>
-      </CardHeader>
-      <CardContent>
-        {isLoading ? (
-          <RecurringCardSkeleton />
-        ) : transactions.length > 0 ? (
-          <div className="space-y-2">
-            {transactions.map((transaction) => (
-              <RecurringTransactionCard
-                key={transaction.id}
-                currency={currency}
-                deletingId={deletingId}
-                locale={locale}
-                onDelete={onDelete}
-                onEdit={onEdit}
-                t={t}
-                transaction={transaction}
-              />
-            ))}
-          </div>
-        ) : (
-          <RecurringEmptyState
-            icon={<RefreshCw className="mb-2 h-8 w-8 text-muted-foreground" />}
-            label={t('no_active_transactions')}
-          />
-        )}
-      </CardContent>
-    </Card>
+    <FinancePanel
+      icon={<RefreshCw />}
+      title={t('active_title')}
+      count={isLoading ? undefined : transactions.length}
+    >
+      {isLoading ? (
+        <RecurringRowsSkeleton />
+      ) : transactions.length > 0 ? (
+        <ul className="divide-y divide-border/70">
+          {transactions.map((transaction) => (
+            <RecurringTransactionCard
+              key={transaction.id}
+              currency={currency}
+              deletingId={deletingId}
+              locale={locale}
+              onDelete={onDelete}
+              onEdit={onEdit}
+              t={t}
+              transaction={transaction}
+            />
+          ))}
+        </ul>
+      ) : (
+        <Empty compact icon={RefreshCw} title={t('no_active_transactions')} />
+      )}
+    </FinancePanel>
   );
 }
 
@@ -83,59 +77,43 @@ export function UpcomingRecurringSection({
   transactions,
 }: UpcomingRecurringSectionProps) {
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <Calendar className="h-5 w-5" />
-          {t('upcoming_title')}
-        </CardTitle>
-      </CardHeader>
-      <CardContent>
-        {transactions.length > 0 ? (
-          <div className="space-y-2">
-            {transactions.map((transaction, index) => (
-              <UpcomingTransactionCard
-                key={`${transaction.id}-${index}`}
-                currency={currency}
-                index={index}
-                locale={locale}
-                t={t}
-                transaction={transaction}
-              />
-            ))}
-          </div>
-        ) : (
-          <RecurringEmptyState
-            icon={<Calendar className="mb-2 h-8 w-8 text-muted-foreground" />}
-            label={t('no_upcoming_transactions')}
-          />
-        )}
-      </CardContent>
-    </Card>
+    <FinancePanel
+      icon={<Calendar />}
+      title={t('upcoming_title')}
+      count={transactions.length}
+    >
+      {transactions.length > 0 ? (
+        <ul className="divide-y divide-border/70">
+          {transactions.map((transaction, index) => (
+            <UpcomingTransactionCard
+              key={`${transaction.id}-${index}`}
+              currency={currency}
+              index={index}
+              locale={locale}
+              t={t}
+              transaction={transaction}
+            />
+          ))}
+        </ul>
+      ) : (
+        <Empty compact icon={Calendar} title={t('no_upcoming_transactions')} />
+      )}
+    </FinancePanel>
   );
 }
 
-function RecurringCardSkeleton() {
+function RecurringRowsSkeleton() {
   return (
-    <div className="space-y-2">
+    <div className="space-y-3 py-1">
       {[1, 2, 3].map((item) => (
-        <div key={item} className="h-20 animate-pulse rounded bg-muted" />
+        <div key={item} className="flex items-center justify-between gap-3">
+          <div className="flex-1 space-y-2">
+            <Skeleton className="h-4 w-2/5" />
+            <Skeleton className="h-3 w-1/4" />
+          </div>
+          <Skeleton className="h-4 w-20" />
+        </div>
       ))}
-    </div>
-  );
-}
-
-function RecurringEmptyState({
-  icon,
-  label,
-}: {
-  icon: ReactNode;
-  label: string;
-}) {
-  return (
-    <div className="flex flex-col items-center justify-center py-8 text-center">
-      {icon}
-      <p className="text-muted-foreground text-sm">{label}</p>
     </div>
   );
 }

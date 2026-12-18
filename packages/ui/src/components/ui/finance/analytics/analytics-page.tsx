@@ -8,13 +8,13 @@ import {
 import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
 import { useAnalyticsFilters } from '../../../../hooks/use-analytics-filters';
-import { Card, CardContent, CardHeader, CardTitle } from '../../card';
 import { Skeleton } from '../../skeleton';
 import { CategoryBreakdownChart } from '../shared/charts/category-breakdown-chart';
 import {
   FINANCE_HIDDEN_AMOUNT,
   useFinanceConfidentialVisibility,
 } from '../shared/use-finance-confidential-visibility';
+import { FinancePageHeader, FinancePanel } from '../shared/finance-page';
 import { AnalyticsDateControls } from './analytics-date-controls';
 import { BalanceTrendChart } from './balance-trend-chart';
 import { IncomeExpenseChart } from './income-expense-chart';
@@ -58,8 +58,6 @@ export default function AnalyticsPage({
     staleTime: 30_000,
   });
 
-  const showDailyChart =
-    filters.interval === 'daily' || filters.interval === 'weekly';
   const incomeExpenseChartData = (incomeExpenseSummary?.data ?? []).map(
     (item) => ({
       day: item.period,
@@ -85,26 +83,22 @@ export default function AnalyticsPage({
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div>
-        <h1 className="font-bold text-2xl">{t('title')}</h1>
-        <p className="text-muted-foreground text-sm">{t('description')}</p>
-      </div>
+      <FinancePageHeader title={t('title')} description={t('description')} />
 
-      {/* Date Controls */}
-      <AnalyticsDateControls
-        preset={filters.preset}
-        interval={filters.interval}
-        includeConfidential={filters.includeConfidential}
-        onPresetChange={filters.setPreset}
-        onIntervalChange={filters.setInterval}
-        onConfidentialToggle={filters.toggleConfidential}
-        displayRange={displayRange}
-        className="rounded-lg border bg-card p-4"
-      />
+      <FinancePanel>
+        <AnalyticsDateControls
+          preset={filters.preset}
+          interval={filters.interval}
+          includeConfidential={filters.includeConfidential}
+          onPresetChange={filters.setPreset}
+          onIntervalChange={filters.setInterval}
+          onConfidentialToggle={filters.toggleConfidential}
+          displayRange={displayRange}
+        />
+      </FinancePanel>
 
       {/* Charts Grid */}
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid gap-4 md:gap-6 lg:grid-cols-2">
         <InventoryProviderSummary
           canManageFinance={canManageFinance}
           currency={currency}
@@ -112,28 +106,15 @@ export default function AnalyticsPage({
           startDate={filters.apiDateRange.startDate}
           wsId={wsId}
         />
-        {/* Income vs Expense Chart */}
-        {showDailyChart ? (
-          <IncomeExpenseChart
-            data={incomeExpenseChartData}
-            isLoading={isSummaryLoading}
-            error={summaryError}
-            currency={currency}
-            title={t('income-vs-expense')}
-            interval={filters.interval}
-            includeConfidential={filters.includeConfidential}
-          />
-        ) : (
-          <IncomeExpenseChart
-            data={incomeExpenseChartData}
-            isLoading={isSummaryLoading}
-            error={summaryError}
-            currency={currency}
-            title={t('income-vs-expense')}
-            interval={filters.interval}
-            includeConfidential={filters.includeConfidential}
-          />
-        )}
+        <IncomeExpenseChart
+          data={incomeExpenseChartData}
+          isLoading={isSummaryLoading}
+          error={summaryError}
+          currency={currency}
+          title={t('income-vs-expense')}
+          interval={filters.interval}
+          includeConfidential={filters.includeConfidential}
+        />
 
         {/* Category Breakdown Chart */}
         <CategoryBreakdownChart
@@ -201,106 +182,80 @@ function SpendingTrendsSummary({
   const averageExpense = summary?.average_expense ?? 0;
   const netTotal = summary?.net_total ?? 0;
 
+  const hiddenOr = (value: number) =>
+    shouldHideAmounts ? FINANCE_HIDDEN_AMOUNT : formatValue(value);
+
   if (isLoading) {
     return (
-      <Card>
-        <CardHeader>
-          <CardTitle>{t('spending-trends')}</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
+      <FinancePanel title={t('spending-trends')}>
+        <div className="space-y-3">
+          <Skeleton className="h-10 w-1/2" />
+          <Skeleton className="h-16 w-full" />
           <Skeleton className="h-8 w-full" />
-          <Skeleton className="h-8 w-full" />
-          <Skeleton className="h-8 w-full" />
-        </CardContent>
-      </Card>
+        </div>
+      </FinancePanel>
     );
   }
 
   if (error) {
     return (
-      <Card>
-        <CardHeader>
-          <CardTitle>{t('spending-trends')}</CardTitle>
-        </CardHeader>
-        <CardContent className="flex h-[200px] items-center justify-center">
+      <FinancePanel title={t('spending-trends')}>
+        <div className="flex h-50 items-center justify-center">
           <p className="text-muted-foreground text-sm">
             {error.message || t('failed-to-load-data')}
           </p>
-        </CardContent>
-      </Card>
+        </div>
+      </FinancePanel>
     );
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{t('spending-trends')}</CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        <div className="flex items-center justify-between">
-          <span className="text-muted-foreground text-sm">
-            {t('total-income')}
-          </span>
-          <span className="font-semibold text-dynamic-green">
-            {shouldHideAmounts
-              ? FINANCE_HIDDEN_AMOUNT
-              : formatValue(totalIncome)}
-          </span>
+    <FinancePanel title={t('spending-trends')}>
+      <div className="space-y-1">
+        <p className="font-semibold text-muted-foreground text-xs">
+          {t('net-total')}
+        </p>
+        <p
+          className={cn(
+            'font-extrabold text-3xl tabular-nums tracking-tight',
+            shouldHideAmounts
+              ? 'text-muted-foreground'
+              : netTotal >= 0
+                ? 'text-dynamic-green'
+                : 'text-dynamic-red'
+          )}
+        >
+          {hiddenOr(netTotal)}
+        </p>
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <div className="rounded-lg bg-secondary p-3">
+          <p className="text-muted-foreground text-xs">{t('total-income')}</p>
+          <p className="truncate font-bold text-dynamic-green tabular-nums">
+            {hiddenOr(totalIncome)}
+          </p>
         </div>
-        <div className="flex items-center justify-between">
-          <span className="text-muted-foreground text-sm">
-            {t('total-expense')}
-          </span>
-          <span className="font-semibold text-dynamic-red">
-            {shouldHideAmounts
-              ? FINANCE_HIDDEN_AMOUNT
-              : formatValue(totalExpense)}
-          </span>
+        <div className="rounded-lg bg-secondary p-3">
+          <p className="text-muted-foreground text-xs">{t('total-expense')}</p>
+          <p className="truncate font-bold text-dynamic-red tabular-nums">
+            {hiddenOr(totalExpense)}
+          </p>
         </div>
-        <div className="border-t pt-4">
-          <div className="flex items-center justify-between">
-            <span className="text-muted-foreground text-sm">
-              {t('net-total')}
-            </span>
-            <span
-              className={cn(
-                'font-semibold',
-                shouldHideAmounts
-                  ? 'text-muted-foreground'
-                  : netTotal >= 0
-                    ? 'text-dynamic-green'
-                    : 'text-dynamic-red'
-              )}
-            >
-              {shouldHideAmounts
-                ? FINANCE_HIDDEN_AMOUNT
-                : formatValue(netTotal)}
-            </span>
-          </div>
+      </div>
+      <dl className="divide-y divide-border/70 text-sm">
+        <div className="flex items-center justify-between gap-3 py-2">
+          <dt className="text-muted-foreground">{t('daily-avg-income')}</dt>
+          <dd className="font-medium tabular-nums">
+            {hiddenOr(averageIncome)}
+          </dd>
         </div>
-        <div className="border-t pt-4">
-          <div className="flex items-center justify-between">
-            <span className="text-muted-foreground text-sm">
-              {t('daily-avg-income')}
-            </span>
-            <span className="font-medium text-sm">
-              {shouldHideAmounts
-                ? FINANCE_HIDDEN_AMOUNT
-                : formatValue(averageIncome)}
-            </span>
-          </div>
-          <div className="mt-2 flex items-center justify-between">
-            <span className="text-muted-foreground text-sm">
-              {t('daily-avg-expense')}
-            </span>
-            <span className="font-medium text-sm">
-              {shouldHideAmounts
-                ? FINANCE_HIDDEN_AMOUNT
-                : formatValue(averageExpense)}
-            </span>
-          </div>
+        <div className="flex items-center justify-between gap-3 py-2">
+          <dt className="text-muted-foreground">{t('daily-avg-expense')}</dt>
+          <dd className="font-medium tabular-nums">
+            {hiddenOr(averageExpense)}
+          </dd>
         </div>
-      </CardContent>
-    </Card>
+      </dl>
+    </FinancePanel>
   );
 }

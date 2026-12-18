@@ -1,11 +1,11 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus } from '@tuturuuu/icons';
+import { PiggyBank, Plus } from '@tuturuuu/icons';
 import { deleteBudget, listBudgets } from '@tuturuuu/internal-api';
 import type { FinanceBudget } from '@tuturuuu/types';
 import { Button } from '@tuturuuu/ui/button';
-import { Card, CardContent, CardHeader } from '@tuturuuu/ui/card';
+import { Card } from '@tuturuuu/ui/card';
 import {
   Dialog,
   DialogContent,
@@ -13,11 +13,15 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@tuturuuu/ui/dialog';
+import { Empty } from '@tuturuuu/ui/empty';
+import { Skeleton } from '@tuturuuu/ui/skeleton';
 import { toast } from '@tuturuuu/ui/sonner';
 import { getCurrencyLocale } from '@tuturuuu/utils/currencies';
 import { useTranslations } from 'next-intl';
 import { useEffect, useState } from 'react';
+import { FinancePageHeader } from '../shared/finance-page';
 import { BudgetCard } from './budget-card';
+import { BudgetsSummary } from './budgets-summary';
 import { BudgetForm } from './form';
 
 interface BudgetsPageProps {
@@ -75,73 +79,82 @@ export default function BudgetsPage({
   });
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="font-bold text-2xl">{t('plural')}</h1>
-          <p className="text-muted-foreground text-sm">
-            {t('title_description')}
-          </p>
-        </div>
-
-        <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>
-          <DialogTrigger asChild>
-            <Button>
-              <Plus className="h-4 w-4" />
-              {t('create')}
-            </Button>
-          </DialogTrigger>
-          <DialogContent className="max-w-2xl">
-            <DialogHeader>
-              <DialogTitle>{t('create_new')}</DialogTitle>
-            </DialogHeader>
-            <BudgetForm
-              wsId={wsId}
-              onSuccess={() => setIsCreateDialogOpen(false)}
-            />
-          </DialogContent>
-        </Dialog>
-      </div>
+    <div className="space-y-6">
+      <FinancePageHeader
+        title={t('plural')}
+        description={t('title_description')}
+        actions={
+          <Dialog
+            open={isCreateDialogOpen}
+            onOpenChange={setIsCreateDialogOpen}
+          >
+            <DialogTrigger asChild>
+              <Button>
+                <Plus className="size-4" />
+                {t('create')}
+              </Button>
+            </DialogTrigger>
+            <DialogContent className="max-w-2xl">
+              <DialogHeader>
+                <DialogTitle>{t('create_new')}</DialogTitle>
+              </DialogHeader>
+              <BudgetForm
+                wsId={wsId}
+                onSuccess={() => setIsCreateDialogOpen(false)}
+              />
+            </DialogContent>
+          </Dialog>
+        }
+      />
 
       {isLoading ? (
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {[1, 2, 3].map((i) => (
-            <Card key={i}>
-              <CardHeader>
-                <div className="h-6 w-32 animate-pulse rounded bg-muted" />
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="h-4 w-full animate-pulse rounded bg-muted" />
-                <div className="h-8 w-full animate-pulse rounded bg-muted" />
-              </CardContent>
-            </Card>
-          ))}
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            {[1, 2, 3, 4].map((i) => (
+              <Skeleton key={i} className="h-21" />
+            ))}
+          </div>
+          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {[1, 2, 3].map((i) => (
+              <Skeleton key={i} className="h-56" />
+            ))}
+          </div>
         </div>
       ) : budgets && budgets.length > 0 ? (
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {budgets.map((budget) => (
-            <BudgetCard
-              key={budget.id}
-              budget={budget}
-              currency={currency}
-              deletingId={deletingId}
-              locale={locale}
-              onDelete={(id) => deleteBudgetMutation.mutate(id)}
-              onEdit={setEditingBudget}
-            />
-          ))}
+        <div className="space-y-4">
+          <BudgetsSummary
+            budgets={budgets}
+            currency={currency}
+            locale={locale}
+          />
+          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {budgets.map((budget) => (
+              <BudgetCard
+                key={budget.id}
+                budget={budget}
+                currency={currency}
+                deletingId={deletingId}
+                locale={locale}
+                onDelete={(id) => deleteBudgetMutation.mutate(id)}
+                onEdit={setEditingBudget}
+              />
+            ))}
+          </div>
         </div>
       ) : (
         <Card>
-          <CardContent className="flex flex-col items-center justify-center py-12">
-            <p className="mb-4 text-muted-foreground">
-              {t('empty_description')}
-            </p>
-            <Button onClick={() => setIsCreateDialogOpen(true)}>
-              <Plus className="h-4 w-4" />
-              {t('create')}
-            </Button>
-          </CardContent>
+          <Empty
+            announce
+            icon={PiggyBank}
+            title={t('plural')}
+            description={t('empty_description')}
+            action={
+              <Button onClick={() => setIsCreateDialogOpen(true)}>
+                <Plus className="size-4" />
+                {t('create')}
+              </Button>
+            }
+          />
         </Card>
       )}
 
