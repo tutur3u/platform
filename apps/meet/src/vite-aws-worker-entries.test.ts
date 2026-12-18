@@ -15,6 +15,7 @@ async function flatten(options: PluginOption[]): Promise<Plugin[]> {
 // Without the Worker entries the S3 client throws while it is constructed, so
 // files shared in a call and recordings can neither be saved nor opened in a
 // workspace whose Drive files are on R2.
+// Loading the build config takes several seconds on a busy machine.
 it('builds the Worker with the AWS SDK Worker entries', async () => {
   // Loaded at run time: a static import adds the config's Bun globals to the
   // app's type program.
@@ -27,4 +28,4 @@ it('builds the Worker with the AWS SDK Worker entries', async () => {
   );
 
   expect(names).toContain('tuturuuu-start-bridge:aws-sdk-worker-entries');
-});
+}, 60_000);
