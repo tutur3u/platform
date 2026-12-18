@@ -303,3 +303,49 @@ for (const sql of [
       []
     );
   });
+
+// Forms that main's guard refuses inside a DO block, refused wherever they run.
+const inDo = (sql) => `DO $$ BEGIN ${sql} END $$;`;
+const inExecute = (sql) =>
+  `DO $$ BEGIN EXECUTE '${sql.replace(/;$/u, '').replaceAll("'", "''")}'; END $$;`;
+for (const [sql, kind] of [
+  ['DROP MATERIALIZED VIEW public.mv;', 'drop-materialized-view'],
+  ['DROP MATERIALIZED VIEW IF EXISTS public.mv;', 'drop-materialized-view'],
+  ['DROP PUBLICATION supabase_realtime;', 'drop-publication'],
+  [
+    'ALTER SEQUENCE public.s RESTART;',
+    'sequence-restart (sequence or identity RESTART)',
+  ],
+  [
+    'ALTER SEQUENCE public.s RESTART WITH 1;',
+    'sequence-restart (sequence or identity RESTART)',
+  ],
+  [
+    'ALTER TABLE public.t ALTER COLUMN id RESTART WITH 1;',
+    'sequence-restart (sequence or identity RESTART)',
+  ],
+  [
+    "SELECT pg_catalog.setval('public.s', 1, false);",
+    'unknown (setval sets a sequence value)',
+  ],
+])
+  for (const form of [sql, inDo(sql), inExecute(sql)])
+    test(`a change main refuses in a DO block refuses: ${form}`, () => {
+      assert.ok(
+        classifyMigrationSql(form).some((finding) => finding.kind === kind),
+        JSON.stringify(classifyMigrationSql(form))
+      );
+    });
+
+for (const sql of [
+  'ALTER PUBLICATION supabase_realtime DROP TABLE public.t;',
+  'ALTER SEQUENCE public.s OWNED BY public.t.id;',
+  'ALTER TABLE public.t ALTER COLUMN id SET INCREMENT BY 2;',
+  'REFRESH MATERIALIZED VIEW public.mv;',
+])
+  test(`a sequence, publication or view change that keeps data admits: ${sql}`, () => {
+    assert.deepEqual(
+      classifyMigrationSql(inDo(sql)).filter((finding) => !finding.notice),
+      []
+    );
+  });

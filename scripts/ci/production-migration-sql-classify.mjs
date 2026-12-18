@@ -9,8 +9,6 @@
 // statements as the Supabase CLI sends them, DO blocks, SQL and PL/pgSQL
 // routine bodies, constant EXECUTE strings and pg_cron job commands.
 import {
-  ADMITTED,
-  ADMITTED_ALTER_TABLE,
   ADMITTED_DEFINE,
   ADMITTED_EXTENSIONS,
   CRON_COMMAND,
@@ -37,6 +35,7 @@ import {
 } from './production-migration-sql-text.mjs';
 import {
   addsCascadingKey,
+  alterTableFinding,
   attributes,
   constant,
   deleteFilter,
@@ -46,6 +45,7 @@ import {
   movesRunner,
   names,
   optionReader,
+  otherFinding,
   relationRename,
   routineRename,
   settingFinding,
@@ -374,8 +374,8 @@ class Classifier {
           // precision, range or content, whatever its USING expression.
           else if (cmd?.subtype === 'AT_AlterColumnType')
             this.add('alter-column-type', ctx.line);
-          else if (!ADMITTED_ALTER_TABLE.has(cmd?.subtype))
-            this.add(`unknown (ALTER TABLE ${cmd?.subtype})`, ctx.line);
+          else if (alterTableFinding(cmd))
+            this.add(alterTableFinding(cmd), ctx.line);
         }
         return;
       case 'InsertStmt':
@@ -506,9 +506,8 @@ class Classifier {
         this.routines.push(body.func?.objname?.at(-1)?.String?.sval);
         return;
       default:
-        // ROLLBACK undoes statements the guard reads as done.
-        if (!ADMITTED.has(type) || `${body.kind}`.includes('ROLLBACK'))
-          this.add(`unknown (${type})`, ctx.line);
+        if (otherFinding(type, body))
+          this.add(otherFinding(type, body), ctx.line);
     }
   }
 

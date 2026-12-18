@@ -89,10 +89,7 @@ NULL; END $$;`,
     /resolve runs SQL text/u,
   ],
   ['DROP VIEW public.v CASCADE;', /drop-cascade \(OBJECT_VIEW\)/u],
-  [
-    'DROP MATERIALIZED VIEW public.mv CASCADE;',
-    /drop-cascade \(OBJECT_MATVIEW\)/u,
-  ],
+  ['DROP MATERIALIZED VIEW public.mv CASCADE;', /drop-materialized-view/u],
   [
     'CREATE FUNCTION pg_temp.o() RETURNS void LANGUAGE sql BEGIN ATOMIC CREATE FUNCTION pg_temp.i() RETURNS void LANGUAGE plpgsql AS $$ BEGIN PERFORM 1; END $$; END;',
     /routine inside a BEGIN ATOMIC body/u,

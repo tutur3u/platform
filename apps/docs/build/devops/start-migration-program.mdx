@@ -167,7 +167,9 @@ Record both results in the cutover report after promotion.
   no routine and replaces no trigger (operators, casts, policies and
   triggers find a routine by OID), and renames, drops or moves no routine by
   an unqualified name,
-  column type changes, `CASCADE` drops of any kind,
+  column type changes, `CASCADE` drops of any kind, drops of a
+  materialized view or publication, a sequence or identity `RESTART` and
+  `setval`, which hand out values that rows already hold,
   changes to `cron` job tables, extensions outside its allowlist, calls of
   functions that run SQL text, delete large objects or drop a replication
   slot, `session_replication_role` set to anything but `origin` (it switches

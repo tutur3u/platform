@@ -2,6 +2,8 @@
 // (production-migration-sql-classify.mjs) that read parse-tree nodes:
 // SQL runner names, search paths, renames and DELETE conditions.
 import {
+  ADMITTED,
+  ADMITTED_ALTER_TABLE,
   CRON_COMMAND,
   DATA_REMOVERS,
   PLAIN_CLOCKS,
@@ -158,6 +160,30 @@ export function madeSequences(type, body) {
 // A name PostgreSQL gives the sequence of a serial or identity column, or a
 // relation named like one.
 export const SEQUENCE_NAME = /seq\d*$/u;
+
+// A sequence restart hands out values that rows already hold.
+const SEQUENCE_RESTART = 'sequence-restart (sequence or identity RESTART)';
+const restarts = (options) =>
+  (options ?? []).some((option) => option.DefElem?.defname === 'restart');
+
+// The finding for a statement of kind `type` with parse tree `body` that no
+// case of the classifier reads: one outside the allowlist, a ROLLBACK, which
+// undoes statements the guard reads as done, or a sequence restart.
+export function otherFinding(type, body) {
+  if (!ADMITTED.has(type) || `${body.kind}`.includes('ROLLBACK'))
+    return `unknown (${type})`;
+  if (type === 'AlterSeqStmt' && restarts(body.options))
+    return SEQUENCE_RESTART;
+}
+
+// The finding for ALTER TABLE command `cmd` that the classifier does not read
+// otherwise: one outside the allowlist, or an identity column RESTART.
+export function alterTableFinding(cmd) {
+  if (!ADMITTED_ALTER_TABLE.has(cmd?.subtype))
+    return `unknown (ALTER TABLE ${cmd?.subtype})`;
+  if (cmd.subtype === 'AT_SetIdentity' && restarts(cmd.def?.List?.items))
+    return SEQUENCE_RESTART;
+}
 
 // The finding for setting `name` (lowercased) to `value`: a string, null for
 // its default, or undefined when the guard cannot read it. A role named like

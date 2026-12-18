@@ -138,7 +138,6 @@ export const DROP_RESTRICT_ONLY = new Set([
   'OBJECT_AGGREGATE',
   'OBJECT_DOMAIN',
   'OBJECT_FUNCTION',
-  'OBJECT_MATVIEW',
   'OBJECT_PROCEDURE',
   'OBJECT_ROUTINE',
   'OBJECT_TSCONFIGURATION',
@@ -148,13 +147,16 @@ export const DROP_RESTRICT_ONLY = new Set([
 export const DROP_ANY = new Set([
   'OBJECT_INDEX',
   'OBJECT_POLICY',
-  'OBJECT_PUBLICATION',
   'OBJECT_RULE',
   'OBJECT_TRIGGER',
 ]);
+// A materialized view holds rows, and a publication decides which changes
+// reach subscribers and realtime clients.
 export const DROP_DESTRUCTIVE = {
   OBJECT_EXTENSION: 'drop-extension',
   OBJECT_FOREIGN_TABLE: 'drop-table',
+  OBJECT_MATVIEW: 'drop-materialized-view',
+  OBJECT_PUBLICATION: 'drop-publication',
   OBJECT_SCHEMA: 'drop-schema',
   OBJECT_TABLE: 'drop-table',
 };
@@ -277,8 +279,9 @@ export const SQL_RUNNER_SCHEMAS = new Set([
   'pgtle',
 ]);
 
-// Functions that delete or overwrite stored large-object data, or drop a
-// replication slot, which cannot be undone, and what each does.
+// Functions that delete or overwrite stored large-object data, drop a
+// replication slot, which cannot be undone, or set a sequence back to values
+// rows already hold, and what each does.
 export const DATA_REMOVERS = new Map([
   ['lo_put', 'changes stored data'],
   ['lo_truncate', 'changes stored data'],
@@ -286,6 +289,7 @@ export const DATA_REMOVERS = new Map([
   ['lo_unlink', 'changes stored data'],
   ['lowrite', 'changes stored data'],
   ['pg_drop_replication_slot', 'drops a replication slot'],
+  ['setval', 'sets a sequence value'],
 ]);
 // pg_cron functions and the position of their command argument.
 export const CRON_COMMAND = {
