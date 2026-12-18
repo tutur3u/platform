@@ -161,6 +161,7 @@ function coordinationTargets(root, environment, binding) {
 const coordinationEntry = (binding, rules) => ({
   environments: ['production'],
   allScopeOnly: true,
+  newestServing: true,
   ...rules,
   targets: (root, environment) =>
     coordinationTargets(root, environment, binding),
@@ -189,6 +190,10 @@ const coordinationEntry = (binding, rules) => ({
  * deployed, to resolve the slot; the slot mint and a switch to `next` read
  * each live, before all writes and again before its own, and refuse unless
  * it serves its newest version, released from a commit containing `floor`.
+ * `newestServing` makes a mint and a switch to `next` read every target live,
+ * before all writes and again before its own, and refuse unless its newest
+ * version is the only one serving: a secret write deploys a copy of the newest
+ * version, so a staged upload would go live with it.
  * `targets(root, environment)` lists `{ name, binding, group }`, where `group`
  * is `web` (apps/web Workers), `peer` (the other side of the protocol) or
  * `sender` (another app Worker that sends with the same value).
@@ -436,6 +441,7 @@ export function resolveSharedSecret({
     ...(entry.unrouted && { unrouted: entry.unrouted() }),
     ...(entry.webDelegated && { webDelegated: entry.webDelegated() }),
     ...(entry.slotFloors && { slotFloors: entry.slotFloors() }),
+    ...(entry.newestServing && { newestServing: true }),
     workers: entry
       .targets(root, environment)
       .filter((item) => scope === 'all' || item.group === 'web')

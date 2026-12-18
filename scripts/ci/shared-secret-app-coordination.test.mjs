@@ -46,7 +46,7 @@ const names = (plan) => plan.workers.map(({ name }) => name);
 
 const UNROUTED = ['tuturuuu-hive', 'tuturuuu-mind'];
 const SHORTENER = COORDINATION_WEB_DELEGATED.shortener;
-const FLOORED = ['tuturuuu-mastermind', 'tuturuuu-worlds'];
+const TARGETS = new Set(names(resolve(SIGNER)));
 
 /**
  * Cloudflare double: `bound` maps a Worker to the secret names its newest
@@ -54,8 +54,8 @@ const FLOORED = ['tuturuuu-mastermind', 'tuturuuu-worlds'];
  * the gateways whose serving version binds it (`gateways`, or `split` for the
  * 10% side of a split rollout), a secret only a serving version still holds
  * (`servingSecret`) and a missing deployment (`undeployed`). Every Worker
- * also has a staged 0% version that binds nothing, except a slot verifier
- * with a floor, which serves its newest version, an upload naming a commit.
+ * also has a staged 0% version that binds nothing, except a target, which
+ * serves its newest version, an upload naming a commit.
  */
 function cloudflare({ missing = [], bound = () => [], exposed = {} } = {}) {
   const calls = [];
@@ -100,7 +100,7 @@ function cloudflare({ missing = [], bound = () => [], exposed = {} } = {}) {
             { version_id: versionId(`${name}/split`), percentage: 10 },
           ]
         : [{ version_id: versionId(`${name}/main`), percentage: 100 }];
-      if (!FLOORED.includes(name))
+      if (!TARGETS.has(name))
         versions.push({
           version_id: versionId(`${name}/staged`),
           percentage: 0,

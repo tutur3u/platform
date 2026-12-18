@@ -22,7 +22,6 @@ const SLOT = 'APP_COORDINATION_TOKEN_NEXT_SECRET';
 const VALUE = 'Zk9Qd2xjTnJ0eUh2bUJxMVd6U2Y4a0xwRDNhRzVqVXhNYzJPdkVuQTdyS2g=';
 const { source, floor } = COORDINATION_SLOT_FLOORS.worlds;
 const name = 'tuturuuu-worlds';
-const MASTERMIND = 'tuturuuu-mastermind';
 const id = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const DEPLOYMENT = id(900);
 const RELEASE = 'b'.repeat(40);
@@ -322,7 +321,7 @@ test('an unproven serving release refuses', async () => {
 
 /**
  * Every target exists and holds the slot; Worlds answers from `fetchWorlds`,
- * Mastermind from `healthy`, a settled release by default, and `puts` records the Workers written, in order.
+ * every other target from `healthy`, a settled release by default, and `puts` records the Workers written, in order.
  */
 function provider(fetchWorlds, healthy = worlds()) {
   const puts = [];
@@ -336,9 +335,7 @@ function provider(fetchWorlds, healthy = worlds()) {
     if (href.endsWith('/settings')) return Response.json({});
     if (href.endsWith('/secrets'))
       return Response.json({ result: [{ name: SLOT, type: 'secret_text' }] });
-    if (target === MASTERMIND) return healthy(href);
-    assert.equal(target, name, href);
-    return fetchWorlds(href);
+    return target === name ? fetchWorlds(href) : healthy(href);
   };
   return { fetchImpl, puts };
 }

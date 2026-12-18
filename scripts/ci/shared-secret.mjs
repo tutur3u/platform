@@ -32,7 +32,8 @@ import {
   webDelegatedCommit,
   workerExists,
 } from './shared-secret-api.mjs';
-import { assertSlotFloors } from './shared-secret-floor.mjs';
+import { assertSlotFloors, onlyVersion } from './shared-secret-floor.mjs';
+import { loggedFetch } from './shared-secret-log.mjs';
 import { formatRotationPlan } from './shared-secret-rotation.mjs';
 import { resolveSharedSecret } from './shared-secret-targets.mjs';
 
@@ -149,22 +150,30 @@ export async function switchSigner(
     }
   // A verifier rolled back below its floor would ignore the slot and reject
   // `next` tokens.
-  const floors = { token, fetchImpl, now, contains, log };
+  const reads = { token, fetchImpl, now, contains, log };
   if (selection === 'next')
-    await assertSlotFloors(plan.slotFloors ?? [], floors);
+    for (const { name } of plan.workers)
+      await assertWritable(plan, name, reads);
   for (const { name, binding } of plan.workers) {
-    // The writes before this one take time; read the verifier again right
+    // The writes before this one take time; read the target again right
     // before its own write deploys a copy of its newest version.
-    if (selection === 'next')
-      await assertSlotFloors(floorsOf(plan, name), floors);
+    if (selection === 'next') await assertWritable(plan, name, reads);
     await putWorkerSwitch({ token, name, binding, selection, fetchImpl });
     log(`wrote ${name}: ${binding}=${selection}`);
   }
 }
 
-/** The slot floors of `name` in `plan`. */
-function floorsOf(plan, name) {
-  return (plan.slotFloors ?? []).filter(({ worker }) => worker === name);
+/**
+ * Refuses unless a secret write to `name` would deploy exactly what it serves,
+ * and a slot verifier serves a release that contains its floor. A floor check
+ * reads the serving version itself, so no target is read twice.
+ */
+async function assertWritable(plan, name, reads) {
+  const floors = (plan.slotFloors ?? []).filter(
+    ({ worker }) => worker === name
+  );
+  if (floors.length > 0) return assertSlotFloors(floors, reads);
+  if (plan.newestServing) await onlyVersion({ ...reads, name });
 }
 
 export async function writeWorkers(
@@ -182,13 +191,10 @@ export async function writeWorkers(
   );
   // A guarded mint checks every target again, even when preflight was skipped.
   if (plan.refuseWhenBound) await preflight(plan, { env, fetchImpl, log });
-  // A secret write deploys a copy of the newest version, so a slot verifier
-  // is written only while it serves its newest version above its floor.
-  const floors = { token, fetchImpl, now, contains, log };
-  for (const { name } of plan.workers)
-    await assertSlotFloors(floorsOf(plan, name), floors);
+  const reads = { token, fetchImpl, now, contains, log };
+  for (const { name } of plan.workers) await assertWritable(plan, name, reads);
   for (const { name, binding } of plan.workers) {
-    await assertSlotFloors(floorsOf(plan, name), floors);
+    await assertWritable(plan, name, reads);
     await putWorkerSecret({ token, name, binding, value, fetchImpl });
     log(`wrote ${name}: ${binding} (secret_text)`);
   }
@@ -208,11 +214,12 @@ export async function verify(plan, { env, fetchImpl = fetch, log, retry }) {
 
 export async function main(
   argv,
-  { env = process.env, fetchImpl = fetch, readStdin } = {}
+  { env = process.env, fetchImpl: provider = fetch, readStdin } = {}
 ) {
   const [command, ...rest] = argv;
   assertDeclaredIdentity(env);
   const log = (line) => console.log(line);
+  const fetchImpl = loggedFetch(provider, log);
   const retry = { attempts: 5, delayMs: 3000 };
   const root = fileURLToPath(new URL('../..', import.meta.url));
   const plan = (secret, environment, scope = 'all') =>

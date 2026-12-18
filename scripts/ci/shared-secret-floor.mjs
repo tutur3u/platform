@@ -39,7 +39,12 @@ async function read(fetchImpl, label, url, token) {
  * no staged entry, where that version is also the newest: a secret write
  * deploys a copy of the newest version, not of the serving one.
  */
-async function onlyVersion({ token, name, fetchImpl, now }) {
+export async function onlyVersion({
+  token,
+  name,
+  fetchImpl = fetch,
+  now = Date.now,
+}) {
   const { result } = await read(
     fetchImpl,
     `deployments of ${name}`,
