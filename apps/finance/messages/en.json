@@ -4409,6 +4409,16 @@
     "transaction_fallback": "Transaction",
     "wallet_fallback": "Wallet"
   },
+  "finance-invoices-module": {
+    "disabled_description_admin": "Invoices are not enabled for this workspace. Turn them on to create and manage invoices. Existing invoices are kept.",
+    "disabled_description_member": "Invoices are not enabled for this workspace. Ask a workspace admin to turn them on.",
+    "disabled_title": "Invoices are off",
+    "enable": "Enable invoices",
+    "enable_failed": "Could not enable invoices",
+    "enabled": "Invoices enabled",
+    "update_error": "Could not save the Invoices setting",
+    "update_success": "Invoices setting saved"
+  },
   "finance-overview": {
     "apply_filter": "Apply",
     "confidential-mode": "Confidential Mode",
@@ -7498,6 +7508,11 @@
       "invoice_settings_description": "Configure how invoices are calculated and managed",
       "invoice_visibility": "Invoice Visibility",
       "invoice_visibility_description": "Control whether the Invoices section is visible in Finance navigation",
+      "invoices_module": "Invoices",
+      "invoices_module_admin_only": "Only workspace admins can change this setting.",
+      "invoices_module_description": "Turn the Invoices module on or off for this workspace.",
+      "invoices_module_toggle": "Enable invoices",
+      "invoices_module_toggle_description": "Shows Invoices in Finance and allows invoice pages and APIs. Existing invoices are kept while it is off.",
       "invoices_visibility_update_error": "Failed to update invoice visibility settings",
       "invoices_visibility_update_success": "Invoice visibility settings updated",
       "last_category_preview": "Last remembered category",
@@ -7541,12 +7556,7 @@
       "workspace_name": "Workspace Name",
       "workspace_name_description": "The name of this workspace as shown across the platform",
       "workspace_navigation_description": "Set the default page for all workspace members when clicking on Finance.",
-      "workspace_navigation_title": "Workspace Default",
-      "invoices_module": "Invoices",
-      "invoices_module_description": "Turn the Invoices module on or off for this workspace.",
-      "invoices_module_toggle": "Enable invoices",
-      "invoices_module_toggle_description": "Shows Invoices in Finance and allows invoice pages and APIs. Existing invoices are kept while it is off.",
-      "invoices_module_admin_only": "Only workspace admins can change this setting."
+      "workspace_navigation_title": "Workspace Default"
     },
     "keyboard_shortcuts": {
       "calendar_agenda": "Agenda view",
@@ -15559,15 +15569,5 @@
     "wallet_archived": "Wallet archived",
     "wallet_deleted": "Wallet deleted successfully",
     "wallet_restored": "Wallet restored"
-  },
-  "finance-invoices-module": {
-    "disabled_title": "Invoices are off",
-    "disabled_description_admin": "Invoices are not enabled for this workspace. Turn them on to create and manage invoices. Existing invoices are kept.",
-    "disabled_description_member": "Invoices are not enabled for this workspace. Ask a workspace admin to turn them on.",
-    "enable": "Enable invoices",
-    "enabled": "Invoices enabled",
-    "enable_failed": "Could not enable invoices",
-    "update_success": "Invoices setting saved",
-    "update_error": "Could not save the Invoices setting"
   }
 }
