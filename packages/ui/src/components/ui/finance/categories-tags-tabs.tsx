@@ -54,7 +54,7 @@ export default function CategoriesTagsTabs({
 
   const viewSwitch = (
     <FinanceSegmentedTabs<CategoriesTagsTab>
-      label={t('ws-transaction-categories.plural')}
+      label={`${t('ws-transaction-categories.plural')} / ${t('ws-transaction-tags.plural')}`}
       value={activeTab}
       onValueChange={(nextTab) =>
         setTab(nextTab === defaultTab ? null : nextTab)

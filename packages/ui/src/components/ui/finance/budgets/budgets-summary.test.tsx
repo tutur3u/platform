@@ -53,7 +53,7 @@ describe('BudgetsSummary', () => {
     render(<BudgetsSummary budgets={budgets} currency="USD" locale="en-US" />);
 
     expect(screen.getAllByText('•••••')).toHaveLength(3);
-    expect(screen.queryByText('$1,800')).toBeNull();
+    expect(screen.queryByText(/\$1,800/)).toBeNull();
     expect(statFor('remaining')).toHaveAttribute('data-tone', 'neutral');
     expect(statFor('over_budget')).toHaveTextContent('1');
   });

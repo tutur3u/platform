@@ -56,7 +56,7 @@ export function RecurringTransactionCard({
     <li className="py-3">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
-          <h4 className="truncate font-medium">{transaction.name}</h4>
+          <h3 className="truncate font-medium">{transaction.name}</h3>
           {transaction.description && (
             <p className="line-clamp-2 text-muted-foreground text-sm">
               {transaction.description}

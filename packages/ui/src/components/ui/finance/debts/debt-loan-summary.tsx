@@ -34,7 +34,6 @@ export function DebtLoanSummaryCards({
       : new Intl.NumberFormat(locale, {
           style: 'currency',
           currency,
-          maximumFractionDigits: 0,
         }).format(amount);
   const debtsHref = wsId ? `/${wsId}${financeHref('/debts')}` : undefined;
 
@@ -64,7 +63,7 @@ export function DebtLoanSummaryCards({
         label={t('active_debts')}
         value={summary.active_debt_count}
         icon={<Users />}
-        detail={`${summary.active_loan_count} ${t('active_loans')}`}
+        detail={`${t('active_loans')}: ${summary.active_loan_count}`}
       />
     </div>
   );

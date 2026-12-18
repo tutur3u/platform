@@ -31,7 +31,7 @@ export function UpcomingTransactionCard({
     <li key={`${transaction.id}-${index}`} className="py-3">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
-          <h4 className="truncate font-medium">{transaction.name}</h4>
+          <h3 className="truncate font-medium">{transaction.name}</h3>
           <div className="mt-1 flex flex-wrap items-center gap-2 text-xs">
             {transaction.wallet_name && (
               <span className="text-muted-foreground">

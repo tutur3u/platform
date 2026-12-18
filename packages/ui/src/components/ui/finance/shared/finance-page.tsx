@@ -155,7 +155,7 @@ export function FinanceStat({
           </span>
         ) : null}
       </div>
-      <div className="truncate font-extrabold text-xl tabular-nums tracking-tight sm:text-2xl">
+      <div className="wrap-break-word font-extrabold text-xl tabular-nums tracking-tight sm:text-2xl">
         {value}
       </div>
       {detail ? (

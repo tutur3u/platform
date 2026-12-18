@@ -30,7 +30,6 @@ export function BudgetsSummary({
       : new Intl.NumberFormat(locale, {
           style: 'currency',
           currency,
-          maximumFractionDigits: 0,
         }).format(amount);
 
   const totalAmount = budgets.reduce((sum, b) => sum + Number(b.amount), 0);

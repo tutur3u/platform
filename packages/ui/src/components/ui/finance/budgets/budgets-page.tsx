@@ -143,18 +143,7 @@ export default function BudgetsPage({
         </div>
       ) : (
         <Card>
-          <Empty
-            announce
-            icon={PiggyBank}
-            title={t('plural')}
-            description={t('empty_description')}
-            action={
-              <Button onClick={() => setIsCreateDialogOpen(true)}>
-                <Plus className="size-4" />
-                {t('create')}
-              </Button>
-            }
-          />
+          <Empty announce icon={PiggyBank} title={t('empty_description')} />
         </Card>
       )}
 
