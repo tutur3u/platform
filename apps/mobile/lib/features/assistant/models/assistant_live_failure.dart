@@ -61,15 +61,21 @@ String classifyAssistantLiveFailure(Object error) {
   if (code == 'INSUFFICIENT_CREDITS' || code == 'CREDITS_EXHAUSTED') {
     return AssistantLiveFailure.credits;
   }
-  if (code.startsWith('LIVE_MINT_')) return AssistantLiveFailure.paused;
+  if (_isLivePause(code, error.statusCode)) return AssistantLiveFailure.paused;
   return switch (error.statusCode) {
     401 => AssistantLiveFailure.signedOut,
     402 => AssistantLiveFailure.credits,
     403 => AssistantLiveFailure.notAllowed,
     408 || 504 => AssistantLiveFailure.timeout,
     429 => AssistantLiveFailure.busy,
-    503 => AssistantLiveFailure.paused,
     >= 500 => AssistantLiveFailure.server,
     _ => AssistantLiveFailure.unknown,
   };
 }
+
+/// Only an operator stop is a pause: the mint kill switch, or the server's
+/// own `paused` Live decision (503 `LIVE_BLOCKED`). Store, configuration and
+/// provider outages are server failures a retry may clear.
+bool _isLivePause(String code, int statusCode) =>
+    code == 'LIVE_MINT_DISABLED' ||
+    (code == 'LIVE_BLOCKED' && statusCode == 503);

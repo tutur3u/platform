@@ -18,10 +18,6 @@ void main() {
         AssistantLiveFailure.paused,
       );
       expect(
-        classifyAssistantLiveFailure(_api(503, 'LIVE_MINT_STORE_UNAVAILABLE')),
-        AssistantLiveFailure.paused,
-      );
-      expect(
         classifyAssistantLiveFailure(
           _api(429, 'FREE_LIVE_DAILY_BUDGET_EXHAUSTED'),
         ),
@@ -50,6 +46,51 @@ void main() {
       expect(
         classifyAssistantLiveFailure(_api(502)),
         AssistantLiveFailure.server,
+      );
+    });
+
+    test('shows paused only for an operator stop', () {
+      const cases = <(int, String?), String>{
+        (503, 'LIVE_MINT_DISABLED'): AssistantLiveFailure.paused,
+        (503, 'LIVE_BLOCKED'): AssistantLiveFailure.paused,
+        (503, 'LIVE_MINT_STORE_UNAVAILABLE'): AssistantLiveFailure.server,
+        (503, 'LIVE_MINT_STORE_INVALID'): AssistantLiveFailure.server,
+        (503, 'LIVE_MINT_CONFIG_INVALID'): AssistantLiveFailure.server,
+        (503, 'LIVE_BILLING_SCOPE_FAILED'): AssistantLiveFailure.server,
+        (503, 'provider_not_configured'): AssistantLiveFailure.server,
+        (503, null): AssistantLiveFailure.server,
+        (500, null): AssistantLiveFailure.server,
+        (403, 'LIVE_BLOCKED'): AssistantLiveFailure.notAllowed,
+        (402, 'LIVE_BLOCKED'): AssistantLiveFailure.credits,
+        (403, 'LIVE_MODEL_NOT_ALLOWED'): AssistantLiveFailure.notAllowed,
+        (429, 'SOMETHING_ELSE'): AssistantLiveFailure.busy,
+        (408, null): AssistantLiveFailure.timeout,
+        (504, null): AssistantLiveFailure.timeout,
+        (418, null): AssistantLiveFailure.unknown,
+      };
+      for (final MapEntry(key: (status, code), :value) in cases.entries) {
+        expect(
+          classifyAssistantLiveFailure(_api(status, code)),
+          value,
+          reason: '$status $code',
+        );
+      }
+    });
+
+    test('server failures offer a retry; a pause does not', () {
+      expect(
+        AssistantLiveFailure.isRetryable(
+          classifyAssistantLiveFailure(
+            _api(503, 'LIVE_MINT_STORE_UNAVAILABLE'),
+          ),
+        ),
+        isTrue,
+      );
+      expect(
+        AssistantLiveFailure.isRetryable(
+          classifyAssistantLiveFailure(_api(503, 'LIVE_MINT_DISABLED')),
+        ),
+        isFalse,
       );
     });
 
