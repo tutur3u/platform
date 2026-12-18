@@ -1,0 +1,80 @@
+---
+title: 'Docs editor behavior'
+description: 'Lists, tables, block dragging, keyboard and public links in the shared rich text editor.'
+audience: users
+---
+
+## Scope
+
+These rules apply to the shared rich text editor in
+`packages/ui/src/components/ui/text-editor`. Tuturuuu Docs, Meet documents,
+task descriptions and other apps that mount the editor follow them by default.
+Read-only editors render the same content without editing controls.
+
+## Lists
+
+- Two adjacent lists of the same type join into one list when an edit brings
+  them together. Examples: deleting the paragraph between them, pasting a list
+  next to one, or dragging the block between them away.
+- Lists stored side by side stay apart until an edit joins them. Ticking a task,
+  typing elsewhere or a collaborator's remote update never joins them.
+- An ordered list whose start number does not continue the list before it
+  stays separate.
+- Tab and Shift+Tab indent and outdent the current list item. A first item
+  has nothing to nest under, so Tab there keeps the caret in the editor.
+
+## Tables
+
+Right-click a cell or use the table toolbar to:
+
+- insert rows and columns before or after the current one;
+- delete rows, columns or the whole table;
+- merge and split cells;
+- toggle the header row or column.
+
+Drag a column edge to resize the column. In a cell, Tab moves to the next cell
+and adds a row after the last cell. Shift+Tab moves back.
+
+## Block dragging
+
+Hovering a block shows a grip beside its first line, left of any list marker.
+Dragging the grip moves the block.
+
+| Block                             | What the grip moves             |
+| --------------------------------- | ------------------------------- |
+| Paragraph, heading or other block | That block, at any depth        |
+| List item                         | The item with its nested lists  |
+| Table                             | The whole table                 |
+| Toggle                            | The whole toggle, by its title  |
+| Block inside a toggle's body      | That block                      |
+
+Content inside a table cell has no grip of its own.
+
+## Leaving the editor by keyboard
+
+Escape, then Tab, moves focus to the next focusable element after the editor.
+Escape, then Shift+Tab, moves focus to the previous one. Tab after Escape does
+not indent. Screen readers announce this through the editor's
+`aria-description`.
+
+## Public links
+
+A document shared publicly opens at `/documents/{documentId}` as a read-only
+page. It reads only the document's id, name and content. The browser tab shows
+the document's name.
+
+The share dialog offers private and public as a single choice. The selected row
+is outlined, and the rows are locked while a change saves.
+
+## Regression coverage
+
+- **Browser journeys:** `apps/web/e2e/editor-parity.fixture.ts` runs against
+  the fixture in `packages/ui/fixtures/editor-parity`. It covers drag
+  alignment and moves, list merging, Tab and Escape, the table menu and column
+  resizing.
+- **Unit tests:** in `packages/ui/src/components/ui/text-editor/__tests__/`,
+  `list-join-extension.test.ts`, `drag-handle-anchor.test.ts`,
+  `keyboard.test.ts` and `table-menu.test.tsx` cover the join, ranking and
+  keyboard rules.
+- **Public page:** `public-document.test.tsx` covers the columns and the title
+  of the public page.

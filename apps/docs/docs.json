@@ -111,6 +111,7 @@
               "platform/features/document-hierarchy",
               "platform/features/docs-realtime",
               "platform/features/docs-markdown",
+              "platform/features/docs-editor",
               "platform/features/office-items",
               "platform/personal-journal",
               "platform/features/assistant-live",
