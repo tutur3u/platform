@@ -410,6 +410,7 @@ export function cloudflareProvider({
       scriptSettings,
       sha,
       ...(acceptedLeftover && { acceptedLeftover }),
+      ...(operatorBaseline?.family === family && { operatorBaseline: true }),
     };
     return { ...before, config: buildConfig(target, before) };
   }

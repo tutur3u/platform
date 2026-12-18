@@ -22,7 +22,7 @@ export const predecessor = (entry = ENTRY, edit = () => {}) => {
     'workers/tag': SEAL_DIGEST,
     'workers/triggered_by': 'version_upload',
   });
-  value.metadata = { created_on: '2026-12-17T11:10:00Z', source: 'wrangler' };
+  value.metadata = { created_on: '2026-12-17T11:10:00Z', source: 'cli' };
   value.resources.bindings.push({
     name: entry.binding,
     type: 'plain_text',

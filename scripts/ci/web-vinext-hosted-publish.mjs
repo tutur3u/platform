@@ -116,6 +116,7 @@ export function assertProtectedEnvironment(gh = ghCli) {
 export function resolveTriggerAdmission(env, gh = ghCli) {
   if (env.VINEXT_ROLLBACK_RUN_ID) {
     acceptLeftoversInput(env, VINEXT_FAMILIES);
+    baseline.operatorBaselineInput(env, VINEXT_FAMILIES);
     const input = rollbackInput(env);
     assertProtectedEnvironment(gh);
     loadRollbackPlan(input, env.RUNNER_TEMP, gh);
@@ -414,6 +415,7 @@ export async function publishFamilies(
       state.evidence.preimage = {
         version: before.version.id,
         deployment: before.deployment.id,
+        ...(before.operatorBaseline && { operatorBaselineSha: before.sha }),
       };
       if (before.acceptedLeftover)
         state.evidence.leftoverAcceptance = before.acceptedLeftover;

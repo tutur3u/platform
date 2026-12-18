@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { errorCategory } from './web-vinext-hosted-log.mjs';
 import { ghCli } from './web-vinext-sealed-provenance.mjs';
 import { VINEXT_FAMILIES } from './web-vinext-hosted-provider.mjs';
+import { operatorBaselineRestoreSha } from './web-vinext-hosted-operator-baseline.mjs';
 
 const REPO = 'tutur3u/platform';
 const PATH = '.github/workflows/web-vinext-families-publish.yaml';
@@ -65,6 +66,8 @@ export function rollbackPlan(receipt, { family, runId }) {
   ])
     assert.match(id ?? '', UUID);
   assert.notEqual(leg.preimage.version, leg.candidateVersion);
+  if (leg.preimage.operatorBaselineSha !== undefined)
+    assert.match(leg.preimage.operatorBaselineSha, SHA);
   return {
     family,
     runId,
@@ -72,6 +75,9 @@ export function rollbackPlan(receipt, { family, runId }) {
     priorVersion: leg.preimage.version,
     activeDeployment: leg.promoteDeployment,
     activeVersion: leg.candidateVersion,
+    ...(leg.preimage.operatorBaselineSha !== undefined && {
+      priorOperatorBaselineSha: leg.preimage.operatorBaselineSha,
+    }),
   };
 }
 
@@ -166,10 +172,14 @@ export async function restoreWebVersion(plan, provider, record, checkMounts) {
     await provider.versionIdentity(plan.family, plan.activeVersion),
     plan.releasedSha
   );
-  const restoredSha = await provider.versionIdentity(
-    plan.family,
-    plan.priorVersion
-  );
+  // A listed operator edit has no build annotations: its receipt names it.
+  const restoredSha = plan.priorOperatorBaselineSha
+    ? operatorBaselineRestoreSha(
+        plan.family,
+        await provider.version(plan.family, plan.priorVersion),
+        plan.priorOperatorBaselineSha
+      )
+    : await provider.versionIdentity(plan.family, plan.priorVersion);
   const target = { family: plan.family, seal: { sha: restoredSha } };
   const shares = { [plan.priorVersion]: 100 };
   const mark = `hosted vinext rollback ${plan.runId} ${plan.family} ${plan.releasedSha}`;

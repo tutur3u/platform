@@ -429,10 +429,12 @@ and its exact predecessor, the one binding with its old and new value, and an
 `until` expiry. Inputs never widen an entry. An independent release
 (`release=true`) names it with `operator_baseline=<family>=<version id>` and
 `operator_baseline_seal_run_id`, the Build run that sealed the predecessor.
-Admission refuses an unlisted or expired entry, a family outside the
-allowlist, a missing run id, and any combination with `sha`,
-`rollback_run_id`, `accept_leftovers` or `leftover_seal_run_ids`. The prepare
-step verifies that seal through the leftover-seal attestation path.
+The release must name only that family: a failure in any other family would
+spend the one-shot entry. Admission refuses an unlisted or expired entry, any
+other `families` value, a missing run id, and any combination with `sha`,
+`rollback_run_id`, `accept_leftovers` or `leftover_seal_run_ids`; each refusal
+logs `Vinext operator baseline refused: <check>`. The prepare step verifies
+that seal through the leftover-seal attestation path.
 
 The preimage read then proves, for that family only:
 
@@ -451,18 +453,31 @@ The preimage read then proves, for that family only:
   changes from exactly `from` to exactly `to`, and the new seal emits `to`;
 - the named version's module bytes equal the predecessor seal's modules.
 
-The baseline build is then the predecessor's SHA, and rollback still targets
-the named version. Right before the first upload the provider repeats the
-whole snapshot and proof; a changed deployment, version, latest upload or
-build refuses with `operator-baseline-changed`. Each refusal has its own fixed
+The baseline build is then the predecessor's SHA. Right before the first
+upload the provider repeats the whole snapshot and proof; a changed
+deployment, version, latest upload or build refuses with
+`operator-baseline-changed`. Each refusal has its own fixed
 `operator-baseline-*` check and no version body, binding value or header.
-Remove the entry and its inputs once a pipeline version serves the family.
+
+The receipt's `preimage.operatorBaselineSha` records the proven build. A
+`rollback_run_id` for that publish restores the named version with that build
+after checking that the version is still the listed edit, has no build
+annotations, and serves the build in its `_headers` rule and deployment stamp
+(`operator-baseline-rollback` otherwise). The rollback check ignores `until`.
+
+A publish that fails after its upload leaves the operator edit behind a newer
+upload, so the entry no longer applies; retrying needs a new entry for the
+then-current state. Remove the entry and its inputs once a pipeline version
+serves the family.
 
 Tests: `scripts/ci/web-vinext-hosted-operator-baseline.test.mjs` covers the
 allowlist, admission, expiry, each proof refusal and the re-check.
 `scripts/ci/web-vinext-hosted-operator-baseline-provider.test.mjs` covers the
-unset-input refusal, an accepted upload, the pre-upload re-check and the
-receipt check names.
+unset-input refusal, an accepted upload, the pre-upload re-check, the receipt
+check names and the recorded build.
+`scripts/ci/web-vinext-hosted-operator-baseline-rollback.test.mjs` covers the
+restore SHA, the rollback plan and restore, the prepare-to-load wiring, the
+rollback-dispatch refusal and the workflow inputs.
 
 ### Build environment
 

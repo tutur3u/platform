@@ -95,10 +95,17 @@ test('admission refuses every input outside the one-shot entry', () => {
       refusal(FAIL.input),
       JSON.stringify(edit)
     );
-  assert.throws(
-    () => operatorBaselineInput(dispatch(), ['api-ops', 'dashboard'], NOW),
-    refusal(FAIL.input)
-  );
+  // One family only: any other family's failure would spend the exception.
+  for (const families of [
+    ['api-ops', 'dashboard'],
+    ['api-core', 'api-ops'],
+    ['api-ops', 'api-core'],
+  ])
+    assert.throws(
+      () => operatorBaselineInput(dispatch(), families, NOW),
+      refusal(FAIL.input),
+      families.join(',')
+    );
 });
 
 test('admission refuses the entry after its expiry', () => {

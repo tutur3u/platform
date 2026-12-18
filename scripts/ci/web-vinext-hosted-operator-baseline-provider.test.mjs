@@ -42,7 +42,7 @@ const PIPELINE_DIGEST = 'a'.repeat(64);
 
 function predecessor() {
   const value = structuredClone(current);
-  value.metadata = { created_on: '2026-12-17T11:10:00Z', source: 'wrangler' };
+  value.metadata = { created_on: '2026-12-17T11:10:00Z', source: 'cli' };
   value.resources.bindings.find(({ name }) => name === 'SITE').text =
     ENTRY_FOR_FIXTURE.from;
   return value;
@@ -80,7 +80,7 @@ const seal = () => ({
   },
 });
 
-function fixture(t, { hook = true } = {}) {
+function fixture(t, { hook = true, wrap = (value) => value } = {}) {
   const named = operatorEdit();
   const previous = predecessor();
   previous.annotations['workers/tag'] = PIPELINE_DIGEST;
@@ -95,7 +95,11 @@ function fixture(t, { hook = true } = {}) {
     baseline: named,
     workerVersions: modules,
     providerOptions: hook
-      ? { operatorBaseline: operatorBaseline(ENTRY_FOR_FIXTURE, seal(), NOW) }
+      ? {
+          operatorBaseline: wrap(
+            operatorBaseline(ENTRY_FOR_FIXTURE, seal(), NOW)
+          ),
+        }
       : {},
   });
   value.beforeUpload.set(`versions/${previous.id}`, previous);
@@ -144,6 +148,7 @@ test('without the input, an operator edit is refused as today, by name', async (
   assert.equal(refused.failurePhase, 'reading-preimage');
   assert.equal(refused.failureCheck, 'baseline-identity');
   assert.equal(refused.candidateVersion, undefined);
+  assert.equal(refused.preimage, undefined);
   assert.equal(uploadRan(), false);
 });
 
@@ -153,6 +158,7 @@ test('a listed edit serves its predecessor build and uploads on top of it', asyn
   assert.equal(before.sha, PRIOR);
   assert.equal(before.version.id, named.id);
   assert.equal(before.latestId, named.id);
+  assert.equal(before.operatorBaseline, true);
   const uploaded = await upload(before);
   assert.equal(uploaded.id, candidate.id);
 });
@@ -196,4 +202,24 @@ test('a hook for another family leaves this family unchanged', async (t) => {
   const before = await provider.snapshot(target);
   assert.equal(before.sha, PRIOR);
   assert.equal(before.version.id, current.id);
+  assert.equal(before.operatorBaseline, undefined);
+});
+
+test('the receipt records the proven build so a rollback can restore the edit', async (t) => {
+  const { provider, target, named, uploadRan } = fixture(t, {
+    wrap: (hook) => ({
+      ...hook,
+      recheck: () => {
+        throw new Error(FAIL.changed);
+      },
+    }),
+  });
+  const refused = await receiptOf(t, provider, target);
+  assert.equal(refused.failureCheck, 'operator-baseline-changed');
+  assert.deepEqual(refused.preimage, {
+    version: named.id,
+    deployment: deployment.id,
+    operatorBaselineSha: PRIOR,
+  });
+  assert.equal(uploadRan(), false);
 });

@@ -4,9 +4,11 @@ import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import {
   bindingMap,
+  header,
   MESSAGE,
   normalizeCompatibilityFlags,
   previousSha,
+  STAMP,
   TAG,
   TRIGGER,
   UUID,
@@ -55,6 +57,7 @@ export const OPERATOR_BASELINE_FAILURES = Object.freeze({
   guardFamilies: 'Operator baseline guard families differ',
   modules: 'Operator baseline module bytes differ',
   changed: 'Operator baseline changed before upload',
+  rollback: 'Operator baseline rollback identity differs',
 });
 const FAIL = OPERATOR_BASELINE_FAILURES;
 export const OPERATOR_BASELINE_CHECKS = Object.freeze(
@@ -65,8 +68,9 @@ export const OPERATOR_BASELINE_CHECKS = Object.freeze(
 );
 
 const RUN_ID = /^[1-9]\d{0,19}$/u;
-// Version resources compared field by field. Any other field refuses.
-// Fields of the legacy version readback. metadata describes the upload.
+const SHA = /^[0-9a-f]{40}$/u;
+// Fields of the legacy version readback, compared field by field; any other
+// field refuses. metadata describes the upload, not the Worker.
 const VERSION = ['annotations', 'id', 'metadata', 'number', 'resources'];
 const RESOURCES = ['bindings', 'script', 'script_runtime'];
 // Compared whole: assets carries the build header and routing.
@@ -100,6 +104,25 @@ const known = (value, fields) =>
  * Returns undefined when neither input is set.
  */
 export function operatorBaselineInput(env, families, now = Date.now()) {
+  return logged(() => admit(env, families, now));
+}
+
+/** Admission refusals precede any receipt, so the job log names the check. */
+function logged(action) {
+  try {
+    return action();
+  } catch (error) {
+    const check = OPERATOR_BASELINE_CHECKS.find(
+      ([text]) => text === error?.message
+    );
+    console.error(
+      `Vinext operator baseline refused: ${check?.[1] ?? 'unclassified'}`
+    );
+    throw error;
+  }
+}
+
+function admit(env, families, now) {
   if (env.GITHUB_EVENT_NAME !== 'workflow_dispatch') return undefined;
   const named = String(env.VINEXT_OPERATOR_BASELINE ?? '').trim();
   const runId = String(env.VINEXT_OPERATOR_BASELINE_SEAL_RUN_ID ?? '').trim();
@@ -112,7 +135,10 @@ export function operatorBaselineInput(env, families, now = Date.now()) {
     entry &&
       UUID.test(entry.version) &&
       RUN_ID.test(runId) &&
-      families.includes(entry.family) &&
+      // One family per run: a failure after upload leaves a new latest
+      // version, which ends this entry, so no other family may share it.
+      families.length === 1 &&
+      families[0] === entry.family &&
       env.VINEXT_INDEPENDENT_RELEASE === 'true' &&
       !env.VINEXT_ROLLBACK_RUN_ID &&
       !String(env.VINEXT_ACCEPT_LEFTOVERS ?? '').trim() &&
@@ -128,8 +154,12 @@ function assertUnexpired(entry, now) {
 }
 
 /** Verifies the predecessor's attested seal into the prepared plan. */
-export function prepareOperatorBaseline(env, families, options) {
-  const input = operatorBaselineInput(env, families);
+export function prepareOperatorBaseline(
+  env,
+  families,
+  { now = Date.now(), ...options }
+) {
+  const input = operatorBaselineInput(env, families, now);
   if (!input) return {};
   const { leftoverSeals } = prepareLeftoverSeals([input.runId], options);
   return { operatorBaselineSeal: leftoverSeals[0] };
@@ -137,6 +167,10 @@ export function prepareOperatorBaseline(env, families, options) {
 
 /** Re-reads the prepared seal and returns the provider hook, if admitted. */
 export function loadOperatorBaseline(plan, directory, env, now = Date.now) {
+  return logged(() => load(plan, directory, env, now));
+}
+
+function load(plan, directory, env, now) {
   const families = Object.keys(plan?.families ?? {});
   const input = operatorBaselineInput(env, families, now());
   if (!input) {
@@ -252,8 +286,13 @@ function assertSameRuntime(current, previous) {
     ),
     FAIL.runtime
   );
-  const runtime = ({ script_runtime }) =>
-    normalizeCompatibilityFlags(script_runtime);
+  const runtime = ({ script_runtime }) => {
+    try {
+      return normalizeCompatibilityFlags(script_runtime);
+    } catch {
+      throw new Error(FAIL.runtime);
+    }
+  };
   const script = ({ script: value }) =>
     SCRIPT_COMPARED.map((field) => value[field]);
   assert.ok(
@@ -317,4 +356,35 @@ function assertSealEmits(entry, target) {
     emitted?.type === 'text' && emitted.value === entry.to,
     FAIL.guardFamilies
   );
+}
+
+/**
+ * The build a rollback restores when the prior version is a listed operator
+ * edit. The proven SHA comes from the digest-checked publish receipt; the
+ * version must still be that edit, carry no build annotations, and serve that
+ * build in its header and stamp. Expiry does not apply: rollback must work.
+ */
+export function operatorBaselineRestoreSha(family, version, sha) {
+  const listed = OPERATOR_BASELINES.some(
+    (entry) => entry.family === family && entry.version === version?.id
+  );
+  let stamp;
+  let headers;
+  try {
+    stamp = bindingMap(version.resources.bindings)[STAMP];
+    headers = version.resources.script_runtime.assets.raw_headers;
+  } catch {
+    throw new Error(FAIL.rollback);
+  }
+  assert.ok(
+    listed &&
+      SHA.test(sha ?? '') &&
+      !Object.hasOwn(version.annotations ?? {}, MESSAGE) &&
+      !Object.hasOwn(version.annotations ?? {}, TAG) &&
+      headers === header(sha) &&
+      stamp?.type === 'plain_text' &&
+      stamp.text === sha.slice(0, 12),
+    FAIL.rollback
+  );
+  return sha;
 }
