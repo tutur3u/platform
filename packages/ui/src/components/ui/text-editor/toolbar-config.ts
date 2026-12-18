@@ -53,6 +53,17 @@ export const TOOLBAR_LABELS = {
   divider: 'Divider',
   'slash-menu': 'Insert block',
   'slash-empty': 'No matching blocks',
+  'table-row-above': 'Insert row above',
+  'table-row-below': 'Insert row below',
+  'table-column-left': 'Insert column left',
+  'table-column-right': 'Insert column right',
+  'table-merge-cells': 'Merge cells',
+  'table-split-cell': 'Unmerge cells',
+  'table-header-row': 'Header row',
+  'table-header-column': 'Header column',
+  'table-delete-row': 'Delete row',
+  'table-delete-column': 'Delete column',
+  'table-delete': 'Delete table',
 } as const satisfies Record<string, string>;
 
 export const TOOLBAR_GROUPS = [

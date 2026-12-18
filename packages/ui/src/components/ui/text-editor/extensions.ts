@@ -235,7 +235,7 @@ export function getEditorExtensions({
       allowTableNodeSelection: !readOnly,
       HTMLAttributes: {
         class:
-          'border-collapse my-6 w-full overflow-hidden rounded-lg border border-border',
+          'border-collapse my-6 w-full table-fixed rounded-lg border border-border',
       },
     }),
     TableRow.configure({

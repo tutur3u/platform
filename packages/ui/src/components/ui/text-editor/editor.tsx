@@ -21,6 +21,7 @@ import { getEditorExtensions } from './extensions';
 import { handleListIndentation, handlePlainEnterFallback } from './keyboard';
 import type { RichTextEditorProps } from './editor-props';
 import { SlashMenu } from './slash-menu';
+import { TableBubbleMenu, TableContextMenu } from './table-menu';
 import { FixedToolbar, ToolBar } from './tool-bar';
 import { useSlashCommandsEnabled } from './toolbar-labels';
 
@@ -655,16 +656,17 @@ export function RichTextEditor({
           />
         )}
         {!readOnly && slashCommands && editor && <SlashMenu editor={editor} />}
-        {/* Temporarily hide drag handle to resolve 'removeChild' error until finding a more robust solution
-      !readOnly && <EditorDragHandle editor={editor} /> */}
-        <EditorContent
-          editor={editor}
-          className={
-            fillHeight
-              ? 'flex min-h-0 flex-1 flex-col [&>.ProseMirror]:flex-1'
-              : undefined
-          }
-        />
+        {!readOnly && editor && <TableBubbleMenu editor={editor} />}
+        <TableContextMenu editor={editor} enabled={!readOnly}>
+          <EditorContent
+            editor={editor}
+            className={
+              fillHeight
+                ? 'flex min-h-0 flex-1 flex-col [&>.ProseMirror]:flex-1'
+                : undefined
+            }
+          />
+        </TableContextMenu>
       </CitationScope>
     </div>
   );
