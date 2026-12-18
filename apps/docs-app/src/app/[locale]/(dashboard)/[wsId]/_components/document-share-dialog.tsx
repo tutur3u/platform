@@ -16,12 +16,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@tuturuuu/ui/dialog';
-import { Label } from '@tuturuuu/ui/label';
 import { RadioGroup, RadioGroupItem } from '@tuturuuu/ui/radio-group';
 import { Separator } from '@tuturuuu/ui/separator';
+import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
 import { QRCodeCanvas } from 'qrcode.react';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { TTR_URL } from '@/constants/common';
 
 type Visibility = 'public' | 'private';
@@ -44,6 +44,7 @@ export default function DocumentShareDialog({
   const t = useTranslations('docs-app');
   const [pending, setPending] = useState<Visibility | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
+  const idPrefix = useId();
   // Web serves the public reader for shared documents.
   const publicLink = `${TTR_URL}/documents/${documentId}`;
   const current: Visibility = isPublic ? 'public' : 'private';
@@ -81,18 +82,26 @@ export default function DocumentShareDialog({
           className="gap-2"
         >
           {options.map(({ value, label, Icon }) => (
-            <Label
+            <label
               key={value}
-              className="flex cursor-pointer items-center gap-3 rounded-lg border p-3 font-normal has-data-[state=checked]:border-primary has-data-[state=checked]:bg-primary/5"
+              htmlFor={`${idPrefix}-${value}`}
+              className={cn(
+                'flex cursor-pointer items-center gap-3 rounded-lg border p-3 text-sm transition-colors hover:bg-accent',
+                current === value && 'border-primary bg-accent'
+              )}
             >
-              <RadioGroupItem value={value} aria-label={label} />
+              <RadioGroupItem
+                id={`${idPrefix}-${value}`}
+                value={value}
+                aria-label={label}
+              />
               {pending === value ? (
                 <Loader2 className="size-4 animate-spin text-muted-foreground" />
               ) : (
                 <Icon className="size-4 text-muted-foreground" />
               )}
               <span className="line-clamp-1">{label}</span>
-            </Label>
+            </label>
           ))}
         </RadioGroup>
         {isPublic && (
