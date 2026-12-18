@@ -10,6 +10,7 @@ import { createHash } from 'node:crypto';
 import type { AbuseGuardClient } from '@tuturuuu/utils/abuse-guard/client';
 import { selectAbuseGuard } from '@tuturuuu/utils/abuse-guard/select';
 import { getUpstashRatelimitRedisClient } from '@tuturuuu/utils/upstash-rest';
+import { configureWebIdentityAbuseGuard } from '@/lib/web-identity-abuse-guard';
 
 export interface LiveMintStoreInput {
   actorId: string;
@@ -180,6 +181,9 @@ export function createGuardLiveMintStore(
 }
 
 export async function getLiveMintStore(): Promise<LiveMintStore | null> {
+  // Guard Workers read the assigned families from their bindings; selecting
+  // before that runtime is installed would pick the legacy store.
+  configureWebIdentityAbuseGuard();
   const selection = selectAbuseGuard('live');
   if (selection.kind === 'durable-object') {
     return createGuardLiveMintStore(selection.client);

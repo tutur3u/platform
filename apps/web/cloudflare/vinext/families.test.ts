@@ -324,7 +324,7 @@ describe('vinext route families', () => {
     }
   });
 
-  it('assigns the replay guard family on api-core only', async () => {
+  it('assigns the replay and live guard families on api-core only', async () => {
     const families = async (family?: string) => {
       vi.resetModules();
       vi.stubEnv('WEB_VINEXT_FAMILY', family ?? '');
@@ -335,8 +335,8 @@ describe('vinext route families', () => {
       return (env.ABUSE_GUARD_FAMILIES as { value: string }).value.split(',');
     };
     const base = ['proxy', 'ratelimit', 'integrity'];
-    expect(await families('api-core')).toEqual([...base, 'replay']);
-    expect(await families()).toEqual([...base, 'replay']);
+    expect(await families('api-core')).toEqual([...base, 'replay', 'live']);
+    expect(await families()).toEqual([...base, 'replay', 'live']);
     for (const { id } of config.families) {
       if (id === 'api-core') continue;
       expect(await families(id), id).toEqual(base);

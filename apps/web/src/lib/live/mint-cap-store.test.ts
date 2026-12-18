@@ -3,12 +3,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const selectAbuseGuard = vi.fn();
 const getUpstash = vi.fn();
+const configureGuard = vi.fn();
 vi.mock('@tuturuuu/email-service', () => ({ sendSystemEmail: vi.fn() }));
 vi.mock('@tuturuuu/utils/abuse-guard/select', () => ({
   selectAbuseGuard: (...args: unknown[]) => selectAbuseGuard(...args),
 }));
 vi.mock('@tuturuuu/utils/upstash-rest', () => ({
   getUpstashRatelimitRedisClient: () => getUpstash(),
+}));
+vi.mock('@/lib/web-identity-abuse-guard', () => ({
+  configureWebIdentityAbuseGuard: () => configureGuard(),
 }));
 
 import { createLiveMintGuard, readLiveMintConfig } from './mint-cap';
@@ -37,6 +41,7 @@ const granted = {
 beforeEach(() => {
   selectAbuseGuard.mockReset();
   getUpstash.mockReset();
+  configureGuard.mockReset();
 });
 
 describe('Live mint store selection', () => {
@@ -85,6 +90,15 @@ describe('Live mint store selection', () => {
       status: 503,
       code: 'LIVE_MINT_STORE_UNAVAILABLE',
     });
+  });
+
+  it('installs the guard runtime before choosing the store', async () => {
+    selectAbuseGuard.mockReturnValue({ kind: 'off' });
+    await getLiveMintStore();
+    expect(configureGuard).toHaveBeenCalledTimes(1);
+    expect(configureGuard.mock.invocationCallOrder[0]).toBeLessThan(
+      selectAbuseGuard.mock.invocationCallOrder[0] ?? 0
+    );
   });
 
   it('keeps the legacy Upstash path only for an unassigned family', async () => {

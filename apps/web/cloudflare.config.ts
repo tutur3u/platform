@@ -74,10 +74,13 @@ export default defineConfig({
       }),
       // api-core serves the refresh routes (CLI, cross-app session and app
       // token exchange) that consume refresh tokens through the fail-closed
-      // `replay` family, so it and the unsplit Worker assign that family.
+      // `replay` family, and the Live token routes whose mint admission is the
+      // `live` family. These Workers have no Redis client, so an unassigned
+      // `live` family refuses every Live mint. It and the unsplit Worker
+      // assign both families.
       ABUSE_GUARD_FAMILIES: bindings.text(
         !family || family === 'api-core'
-          ? 'proxy,ratelimit,integrity,replay'
+          ? 'proxy,ratelimit,integrity,replay,live'
           : 'proxy,ratelimit,integrity'
       ),
       // Cron Control has no public ingress. api-core serves Mastermind Ship's

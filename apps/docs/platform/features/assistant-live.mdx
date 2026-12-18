@@ -588,6 +588,12 @@ token is issued. Scope and defaults:
   operation budget (warning logged at 80%), and the operator stop fence halts
   it durably.
 
+Vinext Workers carry no Redis client, so every Worker serving a Live token
+route (api-core and the unsplit build) assigns `live` in `ABUSE_GUARD_FAMILIES`;
+an unassigned family refuses every mint with 503 `LIVE_MINT_STORE_UNAVAILABLE`.
+`apps/web/cloudflare/vinext/live-mint-store.test.ts` fails when a Worker
+serving a mint route lacks the family.
+
 Regression coverage: `apps/web/src/lib/live/mint-cap*.test.ts` (configuration,
 store selection, fail-closed, legacy Lua on a disposable Redis) and
 `apps/abuse-guard/src/live-mint*.test.ts` (atomic budget, day rollover,
