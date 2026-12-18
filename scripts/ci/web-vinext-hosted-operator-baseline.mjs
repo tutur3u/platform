@@ -26,7 +26,9 @@ import {
  * Serving versions an operator made by hand from a pipeline upload, changing
  * one text binding. Each entry is one-shot: the exact version, its exact
  * predecessor, the one binding value change and an expiry. A dispatch names
- * the entry as a second confirmation; the input never widens it.
+ * the entry as a second confirmation; the input never widens it. Rollback
+ * of an admitted publish also needs the entry, so it stays until that publish
+ * can no longer be rolled back.
  */
 export const OPERATOR_BASELINES = Object.freeze([
   Object.freeze({

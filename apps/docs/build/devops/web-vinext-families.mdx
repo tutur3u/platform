@@ -465,10 +465,17 @@ after checking that the version is still the listed edit, has no build
 annotations, and serves the build in its `_headers` rule and deployment stamp
 (`operator-baseline-rollback` otherwise). The rollback check ignores `until`.
 
-A publish that fails after its upload leaves the operator edit behind a newer
-upload, so the entry no longer applies; retrying needs a new entry for the
-then-current state. Remove the entry and its inputs once a pipeline version
-serves the family.
+The proof needs the named version to be both serving and the latest upload.
+A publish that fails after its upload, or a successful rollback to the edit,
+leaves the edit serving behind a newer upload, so no entry can describe that
+state. Recovery needs a new serving version that is also the latest upload,
+then an entry for that version.
+
+Keep the entry until the publish it admitted can no longer be rolled back: a
+later publish has replaced that deployment, or its 14-day receipt has expired.
+The rollback reads the entry from the dispatched main commit, so removing it
+earlier refuses that rollback with `operator-baseline-rollback`. Then remove
+the entry and its workflow inputs.
 
 Tests: `scripts/ci/web-vinext-hosted-operator-baseline.test.mjs` covers the
 allowlist, admission, expiry, each proof refusal and the re-check.
