@@ -10,10 +10,16 @@ import { DataTable } from '@tuturuuu/ui/custom/tables/data-table';
 import { walletColumns } from '@tuturuuu/ui/finance/wallets/columns';
 import { WalletForm } from '@tuturuuu/ui/finance/wallets/form';
 import { useExchangeRates } from '@tuturuuu/ui/hooks/use-exchange-rates';
+import { useUserBooleanConfig } from '@tuturuuu/ui/hooks/use-user-config';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useFinanceBalanceMode } from '../shared/use-finance-balance-mode';
+import {
+  isArchivedWalletView,
+  WALLET_ARCHIVED_PARAM,
+} from './wallet-archived-filter';
+import { FINANCE_SHOW_WALLET_CREDIT_LIMIT_CONFIG_ID } from './wallet-credit-limit-line';
 
 const WALLET_PAGE_SIZE = 20;
 
@@ -45,11 +51,26 @@ export function WalletsDataTable({
   const { data: exchangeRatesResponse } = useExchangeRates();
   const { mode: balanceMode } = useFinanceBalanceMode();
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
+  const { value: showCreditLimit } = useUserBooleanConfig(
+    FINANCE_SHOW_WALLET_CREDIT_LIMIT_CONFIG_ID,
+    false
+  );
   const normalizedQuery = query?.trim() ?? '';
+  const showArchived = isArchivedWalletView(
+    searchParams?.get(WALLET_ARCHIVED_PARAM)
+  );
   const walletsQuery = useInfiniteQuery({
-    queryKey: ['wallets', wsId, 'infinite', normalizedQuery, WALLET_PAGE_SIZE],
+    queryKey: [
+      'wallets',
+      wsId,
+      'infinite',
+      normalizedQuery,
+      WALLET_PAGE_SIZE,
+      showArchived ? 'archived' : 'active',
+    ],
     queryFn: ({ pageParam }) =>
       listInfiniteWallets(wsId, {
+        archived: showArchived,
         limit: WALLET_PAGE_SIZE,
         offset: pageParam,
         q: normalizedQuery,
@@ -154,6 +175,7 @@ export function WalletsDataTable({
           currency,
           exchangeRates: exchangeRatesResponse?.data,
           isPersonalWorkspace,
+          showCreditLimit,
         }}
         namespace="wallet-data-table"
         defaultQuery={normalizedQuery}

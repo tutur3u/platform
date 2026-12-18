@@ -13,7 +13,6 @@ import {
   listTransactionCategories,
   listTransactionTagLinks,
   listTransactionTags,
-  listWallets,
   listWorkspaceStorageObjects,
   updateTransaction,
   updateTransfer,
@@ -59,6 +58,7 @@ import type {
   NewContentType,
   TransactionFormProps,
 } from './form-types';
+import { usePickerWallets } from '../wallets/use-picker-wallets';
 import { invalidateTransactionMutationQueries } from './query-invalidation';
 import {
   type TransactionAttachmentDraft,
@@ -199,10 +199,10 @@ export function TransactionForm({
     queryFn: () => listTransactionCategories(wsId),
   });
 
-  const { data: wallets, isLoading: walletsLoading } = useQuery({
-    queryKey: [`/api/workspaces/${wsId}/wallets`],
-    queryFn: () => listWallets(wsId),
-  });
+  const { data: wallets, isLoading: walletsLoading } = usePickerWallets(wsId, [
+    data?.wallet_id,
+    data?.transfer?.linked_wallet_id,
+  ]);
 
   const { data: tags, isLoading: tagsLoading } = useQuery({
     queryKey: [`/api/workspaces/${wsId}/tags`],

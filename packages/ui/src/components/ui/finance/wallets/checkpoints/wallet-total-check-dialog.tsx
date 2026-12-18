@@ -37,6 +37,7 @@ import {
 } from '../../shared/wallet-balance-mode';
 import { invalidateWalletMutationQueries } from '../query-invalidation';
 import { WalletCheckpointAmount } from './wallet-checkpoint-amount';
+import { needsAllWalletCheck } from '../wallet-archive';
 
 type WalletInput = {
   audit_balance?: number | null;
@@ -75,7 +76,7 @@ export function WalletTotalCheckDialog({
   const wallets = useMemo<WalletInput[]>(
     () =>
       (walletsQuery.data ?? []).flatMap((wallet) => {
-        if (!wallet.id) return [];
+        if (!wallet.id || !needsAllWalletCheck(wallet)) return [];
 
         return [
           {

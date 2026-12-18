@@ -4,6 +4,7 @@ import { FinanceNumbersVisibilityToggle } from '@tuturuuu/ui/finance/shared/numb
 import { WalletCheckpointHistoryDialog } from '@tuturuuu/ui/finance/wallets/checkpoints/wallet-checkpoint-history-dialog';
 import { WalletTotalCheckDialog } from '@tuturuuu/ui/finance/wallets/checkpoints/wallet-total-check-dialog';
 import { WalletForm } from '@tuturuuu/ui/finance/wallets/form';
+import { WalletArchivedFilter } from '@tuturuuu/ui/finance/wallets/wallet-archived-filter';
 import { WalletsDataTable } from '@tuturuuu/ui/finance/wallets/wallets-data-table';
 import { Separator } from '@tuturuuu/ui/separator';
 import { resolveSupportedCurrency } from '@tuturuuu/utils/currencies';
@@ -87,6 +88,7 @@ export default async function WalletsPage({
       <div className="mb-4 flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-wrap items-center gap-2">
           <FinanceBalanceModeToggle />
+          <WalletArchivedFilter />
           <FinanceNumbersVisibilityToggle />
         </div>
         <div className="flex flex-wrap gap-2 lg:justify-end">

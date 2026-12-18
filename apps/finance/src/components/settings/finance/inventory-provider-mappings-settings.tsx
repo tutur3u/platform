@@ -25,6 +25,7 @@ import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { useTransactionCategories } from '@/hooks/use-transaction-categories';
+import { selectableWallets } from '@tuturuuu/ui/finance/wallets/wallet-archive';
 import { useWallets } from '@/hooks/use-wallets';
 
 const NONE = 'none';
@@ -52,7 +53,7 @@ export function InventoryProviderMappingsSettings({
   const [currency, setCurrency] = useState('USD');
   const [walletId, setWalletId] = useState(NONE);
   const [categoryId, setCategoryId] = useState(NONE);
-  const compatibleWallets = wallets.filter(
+  const compatibleWallets = selectableWallets(wallets).filter(
     (wallet) => (wallet.currency ?? '').toUpperCase() === currency
   );
   const mutation = useMutation({

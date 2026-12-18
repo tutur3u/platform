@@ -294,6 +294,61 @@ client preview. This applies to shared Web and satellite Finance dialogs.
 Regression: `wallet-checkpoints.test.tsx` covers configured defaults, explicit
 clearing, a subsequent edit before mutation execution, and retargeting before completion.
 
+## Archived wallets
+
+Members who can edit wallets (`update_wallets`) archive and unarchive a wallet
+from its row menu on the wallets list or from its detail page. Archiving sets
+`private.workspace_wallets.archived_at`; unarchiving clears it. Nothing else
+about the wallet changes.
+
+- **Default wallet:** the workspace default wallet (`default_wallet_id`) cannot
+  be archived. The PUT route answers `409 DEFAULT_WALLET_ARCHIVE`, and the UI
+  asks for another default first, because new transactions and invoices
+  start from that wallet and some members cannot pick another.
+- **List:** the wallets list shows active wallets by default, and the Finance
+  dashboard wallet count matches it. The Active and
+  Archived switch next to Ledger and Audited shows archived wallets instead
+  (`?archived=true`). Archived rows carry an Archived badge.
+- **History:** an archived wallet keeps its transactions, checkpoints and
+  detail page. Transaction lists, wallet filters, reports and charts still
+  include it.
+- **Pickers:** pickers that create a record leave archived wallets out. These
+  are new transactions and transfers, recurring items, budgets, debts and
+  loans, invoices, inventory reconciliation, and the default-wallet and
+  inventory provider mapping settings. When a record already references an
+  archived wallet, editing it keeps that wallet selectable. An archived
+  wallet's detail page offers no new-transaction actions until it is restored.
+- **Totals:** an archived wallet stays in every current-balance total. An empty
+  archived wallet adds nothing to a total. Archiving a wallet whose balance is
+  not zero asks for confirmation first, because that money stays counted. The
+  all-wallet check skips archived wallets with a zero balance and still checks
+  archived wallets that hold money.
+- **API:** `PUT /api/workspaces/:wsId/wallets/:walletId` accepts
+  `{ "archived": true | false }`. `GET .../wallets/infinite` accepts
+  `archived=true|false`. Without that parameter it lists every wallet, so
+  callers that do not send it, such as mobile and the SDK, see every wallet.
+- **Mobile:** mobile archives wallets from the checkpoints page. Its pickers do
+  not hide archived wallets.
+
+Regression: `wallet-archive.test.ts`, `use-wallet-archive.test.tsx`,
+`packages/apis/src/finance/wallets/walletId/route.test.ts` (default wallet and
+permission),
+`use-picker-wallets.test.tsx`, `row-actions.test.tsx`,
+`wallet-details-actions.test.tsx`, `wallets-data-table.test.tsx`, the
+transaction `form.test.tsx` archived-prefill case, and
+`packages/apis/src/finance/wallets/infinite/route.test.ts`.
+
+## Wallet credit limit line
+
+Finance Settings > Wallets has a Show credit limit switch. It is a per-user
+preference stored in `user_configs` as `FINANCE_SHOW_WALLET_CREDIT_LIMIT` and is
+off when unset. When it is on, the wallets list shows a credit card icon and
+the limit under the name of each credit wallet that has a limit. The localized
+"Credit limit" text is the icon's accessible name and the line's tooltip. The
+amount follows Show numbers: while numbers are hidden, the line shows the
+masked placeholder. Regression: `columns-rendering.test.tsx` and
+`wallet-display-settings.test.tsx`.
+
 ## Inventory sales reconciliation
 
 Finance owns the Inventory reconciliation inbox and its protected API under

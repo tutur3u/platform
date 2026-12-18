@@ -5840,12 +5840,23 @@
     "singular": "Người dùng"
   },
   "ws-wallets": {
+    "active": "Đang dùng",
+    "archive": "Lưu trữ",
+    "archive_default_blocked": "Đây là ví mặc định cho giao dịch mới. Hãy chọn ví mặc định khác trong Cài đặt Tài chính trước khi lưu trữ ví này.",
+    "archive_failed": "Không thể cập nhật ví",
+    "archive_filter": "Trạng thái ví",
+    "archive_nonzero_description": "{name} vẫn còn số dư. Ví đã lưu trữ giữ nguyên lịch sử và vẫn được tính vào tổng số dư, nhưng không còn được chọn cho giao dịch mới.",
+    "archive_nonzero_title": "Lưu trữ ví vẫn còn số dư?",
+    "archived": "Đã lưu trữ",
     "create": "Tạo ví",
     "create_description": "Tạo một ví mới",
     "description": "Ví giúp bạn theo dõi tất cả các giao dịch tài chính trong không gian làm việc của bạn.",
     "edit": "Sửa ví",
     "edit_description": "Sửa ví hiện có",
     "plural": "Ví",
-    "singular": "Ví"
+    "singular": "Ví",
+    "unarchive": "Bỏ lưu trữ",
+    "wallet_archived": "Đã lưu trữ ví",
+    "wallet_restored": "Đã khôi phục ví"
   }
 }

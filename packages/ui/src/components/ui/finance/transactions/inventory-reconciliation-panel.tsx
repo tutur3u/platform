@@ -1,5 +1,6 @@
 'use client';
 
+import type { Wallet } from '@tuturuuu/types/primitives/Wallet';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, Link2, RefreshCw, Unlink } from '@tuturuuu/icons';
 import {
@@ -33,6 +34,7 @@ import {
   InventoryReconciliationEntryRow,
   inventoryProviderTranslationKey,
 } from './inventory-reconciliation-entry-row';
+import { selectableWallets } from '../wallets/wallet-archive';
 
 const ALL = 'all';
 const NONE = 'none';
@@ -102,7 +104,7 @@ export function InventoryReconciliationPanel({
   const selectedCurrencies = new Set(
     selectedEntries.map((entry) => entry.currency)
   );
-  const compatibleWallets = (walletsQuery.data ?? []).filter(
+  const compatibleWallets = selectableWallets<Wallet>(walletsQuery.data).filter(
     (wallet) =>
       wallet.id &&
       (selectedCurrencies.size !== 1 ||

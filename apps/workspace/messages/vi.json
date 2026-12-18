@@ -28274,11 +28274,19 @@
     "virtual_badge": "Ảo"
   },
   "ws-wallets": {
+    "active": "Đang dùng",
     "add_role": "Thêm vai trò",
     "add_role_to_wallet": "Thêm vai trò vào ví",
     "add_role_to_wallet_description": "Chọn một vai trò và cấu hình cửa sổ xem cho ví này",
     "add_roles_to_get_started": "Nhấp 'Thêm vai trò' ở trên để cấp quyền truy cập ví này cho các vai trò",
     "all_wallets": "Tất cả ví",
+    "archive": "Lưu trữ",
+    "archive_default_blocked": "Đây là ví mặc định cho giao dịch mới. Hãy chọn ví mặc định khác trong Cài đặt Tài chính trước khi lưu trữ ví này.",
+    "archive_failed": "Không thể cập nhật ví",
+    "archive_filter": "Trạng thái ví",
+    "archive_nonzero_description": "{name} vẫn còn số dư. Ví đã lưu trữ giữ nguyên lịch sử và vẫn được tính vào tổng số dư, nhưng không còn được chọn cho giao dịch mới.",
+    "archive_nonzero_title": "Lưu trữ ví vẫn còn số dư?",
+    "archived": "Đã lưu trữ",
     "confirm_delete_wallet": "Bạn có chắc chắn muốn xóa ví này không? Hành động này không thể hoàn tác và tất cả các giao dịch liên quan sẽ bị ảnh hưởng.",
     "confirm_delete_wallet_named": "Bạn có chắc chắn muốn xóa \"{name}\" không? Hành động này không thể hoàn tác và tất cả các giao dịch liên quan sẽ bị ảnh hưởng.",
     "confirm_remove_role": "Xác nhận xóa vai trò",
@@ -28309,9 +28317,12 @@
     "select_role": "Chọn một vai trò",
     "singular": "Ví",
     "try_different_search_term": "Thử từ khóa tìm kiếm khác",
+    "unarchive": "Bỏ lưu trữ",
     "unnamed_wallet": "Ví không tên",
     "wallet": "Phương thức thanh toán",
-    "wallet_deleted": "Đã xóa ví thành công"
+    "wallet_archived": "Đã lưu trữ ví",
+    "wallet_deleted": "Đã xóa ví thành công",
+    "wallet_restored": "Đã khôi phục ví"
   },
   "task-collaboration": {
     "add": "Thêm",

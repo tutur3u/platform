@@ -25,7 +25,7 @@ vi.mock('../request-access', () => ({
 
 const DEFAULT_ID = '11111111-1111-4111-8111-111111111111';
 const LISTED_ID = '22222222-2222-4222-8222-222222222222';
-const INVOICE_SAFE_COLUMNS = 'id,name,type,currency,icon,image_src';
+const INVOICE_SAFE_COLUMNS = 'id,name,type,currency,icon,image_src,archived_at';
 
 const WALLETS = [
   {

@@ -15811,11 +15811,19 @@
     "virtual_badge": "Virtual"
   },
   "ws-wallets": {
+    "active": "Active",
     "add_role": "Add Role",
     "add_role_to_wallet": "Add Role to Wallet",
     "add_role_to_wallet_description": "Select a role and configure the viewing window for this wallet",
     "add_roles_to_get_started": "Click 'Add Role' above to grant roles access to this wallet",
     "all_wallets": "All wallets",
+    "archive": "Archive",
+    "archive_default_blocked": "This is the default wallet for new transactions. Choose another default wallet in Finance Settings before archiving it.",
+    "archive_failed": "Couldn't update the wallet",
+    "archive_filter": "Wallet status",
+    "archive_nonzero_description": "{name} still has a balance. Archived wallets keep their history and still count toward balance totals, but are no longer offered for new transactions.",
+    "archive_nonzero_title": "Archive a wallet with a balance?",
+    "archived": "Archived",
     "confirm_delete_wallet": "Are you sure you want to delete this wallet? This action cannot be undone and all associated transactions will be affected.",
     "confirm_delete_wallet_named": "Are you sure you want to delete \"{name}\"? This action cannot be undone and all associated transactions will be affected.",
     "confirm_remove_role": "Remove Role Confirmation",
@@ -15846,8 +15854,11 @@
     "select_role": "Select a role",
     "singular": "Wallet",
     "try_different_search_term": "Try a different search term",
+    "unarchive": "Unarchive",
     "unnamed_wallet": "Unnamed Wallet",
     "wallet": "Payment Method",
-    "wallet_deleted": "Wallet deleted successfully"
+    "wallet_archived": "Wallet archived",
+    "wallet_deleted": "Wallet deleted successfully",
+    "wallet_restored": "Wallet restored"
   }
 }

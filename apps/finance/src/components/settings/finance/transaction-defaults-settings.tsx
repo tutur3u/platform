@@ -30,6 +30,7 @@ import { Switch } from '@tuturuuu/ui/switch';
 import { useTranslations } from 'next-intl';
 import { useEffect, useMemo, useState } from 'react';
 import { useTransactionCategories } from '@/hooks/use-transaction-categories';
+import { selectableWallets } from '@tuturuuu/ui/finance/wallets/wallet-archive';
 import { useWallets } from '@/hooks/use-wallets';
 import { InventoryProviderMappingsSettings } from './inventory-provider-mappings-settings';
 
@@ -315,7 +316,7 @@ export default function TransactionDefaultsSettings({
                 <SelectItem value={NONE_OPTION}>
                   {tSettings('no_default_wallet')}
                 </SelectItem>
-                {wallets
+                {selectableWallets(wallets, [defaultWalletId])
                   .filter((wallet) => wallet.id)
                   .map((wallet) => (
                     <SelectItem key={wallet.id} value={wallet.id as string}>

@@ -14,6 +14,7 @@ import {
   LayoutGrid,
   Paintbrush,
   PanelLeft,
+  Wallet,
 } from '@tuturuuu/icons';
 import { getWorkspace } from '@tuturuuu/internal-api/workspaces';
 import {
@@ -44,6 +45,7 @@ import FinanceNavigationSettings from './finance/finance-navigation-settings';
 import InvoiceSettings from './finance/invoice-settings';
 import InvoiceVisibilitySettings from './finance/invoice-visibility-settings';
 import TransactionDefaultsSettings from './finance/transaction-defaults-settings';
+import WalletDisplaySettings from './finance/wallet-display-settings';
 
 interface SettingsDialogProps {
   wsId?: string;
@@ -103,6 +105,13 @@ export function SettingsDialog({
                   'settings.finance.invoice_visibility_description'
                 ),
                 keywords: ['Finance', 'Invoice', 'Visibility'],
+              },
+              {
+                name: 'wallet_display',
+                label: t('settings.finance.wallet_display'),
+                icon: Wallet,
+                description: t('settings.finance.wallet_display_description'),
+                keywords: ['Finance', 'Wallet', 'Credit', 'Limit'],
               },
               {
                 name: 'transaction_defaults',
@@ -239,6 +248,10 @@ export function SettingsDialog({
           workspaceId={workspace.id}
           isPersonalWorkspace={workspace.personal}
         />
+      )}
+
+      {activeTab === 'wallet_display' && workspace?.id && (
+        <WalletDisplaySettings />
       )}
 
       {activeTab === 'transaction_defaults' && workspace?.id && (

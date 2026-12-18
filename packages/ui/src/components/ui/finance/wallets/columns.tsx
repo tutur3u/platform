@@ -36,6 +36,8 @@ import {
   getWalletBalanceTone,
   resolveWalletBalanceForMode,
 } from '../shared/wallet-balance-mode';
+import { isWalletArchived } from './wallet-archive';
+import { WalletCreditLimitLine } from './wallet-credit-limit-line';
 import { WalletIconDisplay } from './wallet-icon-display';
 
 interface WalletExtraData {
@@ -45,6 +47,8 @@ interface WalletExtraData {
   currency?: string;
   exchangeRates?: ExchangeRate[];
   isPersonalWorkspace?: boolean;
+  /** Shows the credit limit under each credit wallet's name. */
+  showCreditLimit?: boolean;
 }
 
 type AmountBadgeTone = ReturnType<typeof getWalletBalanceTone> | 'varied';
@@ -344,13 +348,26 @@ export const walletColumns = ({
             imageSrc={row.original.image_src}
             size="sm"
           />
-          <Link
-            href={row.original.href || '#'}
-            onClick={(e) => e.stopPropagation()}
-            className="font-semibold hover:underline"
-          >
-            {row.getValue('name') || '-'}
-          </Link>
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Link
+                href={row.original.href || '#'}
+                onClick={(e) => e.stopPropagation()}
+                className="font-semibold hover:underline"
+              >
+                {row.getValue('name') || '-'}
+              </Link>
+              {isWalletArchived(row.original) && (
+                <Badge variant="secondary">{t('ws-wallets.archived')}</Badge>
+              )}
+            </div>
+            {extraData?.showCreditLimit && (
+              <WalletCreditLimitLine
+                currency={row.original.currency || workspaceCurrency}
+                wallet={row.original}
+              />
+            )}
+          </div>
         </div>
       ),
     },

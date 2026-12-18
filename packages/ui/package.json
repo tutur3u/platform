@@ -296,6 +296,10 @@
       "types": "./src/components/ui/finance/wallets/wallet-form-schema.ts",
       "import": "./src/components/ui/finance/wallets/wallet-form-schema.ts"
     },
+    "./finance/wallets/wallet-archive": {
+      "types": "./src/components/ui/finance/wallets/wallet-archive.ts",
+      "import": "./src/components/ui/finance/wallets/wallet-archive.ts"
+    },
     "./finance/wallets/interest": {
       "types": "./src/components/ui/finance/wallets/walletId/interest/index.ts",
       "import": "./src/components/ui/finance/wallets/walletId/interest/index.ts"

@@ -80,6 +80,10 @@ vi.mock('next-intl', () => ({
         : key,
 }));
 
+vi.mock('@tuturuuu/ui/hooks/use-user-config', () => ({
+  useUserBooleanConfig: () => ({ value: false }),
+}));
+
 vi.mock('../shared/use-finance-balance-mode', () => ({
   useFinanceBalanceMode: () => ({
     mode: 'audited',
@@ -162,6 +166,7 @@ describe('wallets data table infinite loading', () => {
 
     expect(await screen.findByText('Bank')).toBeInTheDocument();
     expect(mocks.listInfiniteWallets).toHaveBeenCalledWith('ws-1', {
+      archived: false,
       limit: 20,
       offset: 20,
       q: 'bank',
@@ -177,5 +182,18 @@ describe('wallets data table infinite loading', () => {
     mocks.dataTableProps?.onSearch?.(' cash ');
 
     expect(mocks.replace).toHaveBeenCalledWith('/ws-1/finance/wallets?q=cash');
+  });
+
+  it('lists archived wallets only in the archived view', async () => {
+    mocks.searchParams = new URLSearchParams('archived=true');
+
+    renderWithQueryClient(<WalletsDataTable wsId="ws-1" currency="USD" />);
+
+    await waitFor(() =>
+      expect(mocks.listInfiniteWallets).toHaveBeenCalledWith(
+        'ws-1',
+        expect.objectContaining({ archived: true })
+      )
+    );
   });
 });

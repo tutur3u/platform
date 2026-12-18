@@ -80,3 +80,84 @@ describe('wallet balance badge rendering', () => {
     expect(screen.queryByText('variance')).not.toBeInTheDocument();
   });
 });
+
+function renderNameCell(wallet: Wallet, showCreditLimit?: boolean) {
+  const columns = walletColumns({
+    extraData: { currency: 'VND', showCreditLimit },
+    namespace: 'wallet-data-table',
+    t: (key: string) => key,
+  });
+  const nameColumn = columns.find(
+    (column) => 'accessorKey' in column && column.accessorKey === 'name'
+  );
+
+  if (!nameColumn || typeof nameColumn.cell !== 'function') {
+    throw new Error('Expected name column cell renderer');
+  }
+
+  render(
+    nameColumn.cell({
+      row: {
+        getValue: (key: keyof Wallet) => wallet[key],
+        original: wallet,
+      },
+    } as never) as ReactElement
+  );
+}
+
+describe('wallet name cell', () => {
+  const creditWallet = {
+    currency: 'VND',
+    id: 'card',
+    limit: 20_000_000,
+    name: 'Rewards Card',
+    type: 'CREDIT',
+  } as Wallet;
+
+  beforeEach(() => {
+    mocks.isConfidential = false;
+  });
+
+  it('leaves the credit limit out unless the setting is on', () => {
+    renderNameCell(creditWallet);
+
+    expect(screen.queryByLabelText('credit_limit')).not.toBeInTheDocument();
+  });
+
+  it('shows the credit limit with a labelled card icon when the setting is on', () => {
+    renderNameCell(creditWallet, true);
+
+    expect(screen.getByLabelText('credit_limit')).toBeInTheDocument();
+    const line = document.querySelector('[data-wallet-credit-limit]');
+    expect(line?.textContent).toMatch(/20[.,]000[.,]000/);
+    expect(line?.textContent).not.toMatch(/credit/i);
+  });
+
+  it('masks the credit limit while numbers are hidden', () => {
+    mocks.isConfidential = true;
+    renderNameCell(creditWallet, true);
+
+    expect(
+      document.querySelector('[data-wallet-credit-limit]')?.textContent
+    ).toBe('hidden amount');
+  });
+
+  it('skips the line for wallets without a credit limit', () => {
+    renderNameCell(
+      { id: 'cash', name: 'Cash', type: 'STANDARD', limit: null } as Wallet,
+      true
+    );
+
+    expect(screen.queryByLabelText('credit_limit')).not.toBeInTheDocument();
+  });
+
+  it('marks archived wallets', () => {
+    renderNameCell({
+      archived_at: '2026-12-01T00:00:00.000Z',
+      id: 'old',
+      name: 'Old Bank',
+    } as Wallet);
+
+    expect(screen.getByText('ws-wallets.archived')).toBeInTheDocument();
+  });
+});

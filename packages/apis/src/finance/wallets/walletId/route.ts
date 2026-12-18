@@ -1,3 +1,4 @@
+import { getWorkspaceConfig } from '@tuturuuu/utils/workspace-helper';
 import { NextResponse } from 'next/server';
 import type { FinanceRouteAuthContext } from '../../request-access';
 import { attachWalletAuditData } from '../audit-balance';
@@ -66,6 +67,25 @@ export async function PUT(
 
   if (access.response) {
     return access.response;
+  }
+
+  // New transactions and invoices default to this wallet, and members without
+  // wallet-change rights cannot pick another, so it must stay active.
+  if (data.archived === true) {
+    const defaultWalletId = await getWorkspaceConfig(
+      access.context.normalizedWsId,
+      'default_wallet_id'
+    );
+    const walletId = String(access.wallet?.id ?? id);
+    if (defaultWalletId?.toLowerCase() === walletId.toLowerCase()) {
+      return NextResponse.json(
+        {
+          code: 'DEFAULT_WALLET_ARCHIVE',
+          message: 'Choose another default wallet before archiving this one',
+        },
+        { status: 409 }
+      );
+    }
   }
 
   // Extract credit-specific fields before updating the wallet

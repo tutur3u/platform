@@ -86,4 +86,36 @@ describe('wallets infinite route', () => {
     expect(response.status).toBe(403);
     await expect(response.json()).resolves.toEqual({ error: 'Forbidden' });
   });
+  it('filters archived wallets only when asked', async () => {
+    mocks.handleWalletsGET.mockImplementation(async () =>
+      NextResponse.json([
+        { id: 'cash', name: 'Cash', archived_at: null },
+        {
+          id: 'old-card',
+          name: 'Old Card',
+          archived_at: '2026-12-01T00:00:00.000Z',
+        },
+        { id: 'bank', name: 'Bank' },
+      ])
+    );
+    const { GET } = await import('./route.js');
+    const list = async (query: string) => {
+      const response = await GET(
+        new Request(
+          `http://localhost/api/workspaces/ws-1/wallets/infinite${query}`
+        ),
+        { params: Promise.resolve({ wsId: 'ws-1' }) }
+      );
+      const body = (await response.json()) as {
+        data: Array<{ id: string }>;
+        totalCount: number;
+      };
+      return body.data.map((wallet) => wallet.id);
+    };
+
+    await expect(list('?archived=false')).resolves.toEqual(['cash', 'bank']);
+    await expect(list('?archived=true')).resolves.toEqual(['old-card']);
+    await expect(list('')).resolves.toEqual(['cash', 'old-card', 'bank']);
+    await expect(list('?archived=true&q=bank')).resolves.toEqual([]);
+  });
 });

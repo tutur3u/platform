@@ -20,7 +20,8 @@ import { parseWalletPayload } from './wallet-payload';
 
 const FULL_WALLET_SELECT =
   '*, credit_wallets(limit, statement_date, payment_date)';
-const INVOICE_SAFE_WALLET_SELECT = 'id,name,type,currency,icon,image_src';
+const INVOICE_SAFE_WALLET_SELECT =
+  'id,name,type,currency,icon,image_src,archived_at';
 const DEFAULT_WALLET_WRITE_PERMISSIONS = [
   'create_transactions',
   'update_transactions',

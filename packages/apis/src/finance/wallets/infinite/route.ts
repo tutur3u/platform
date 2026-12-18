@@ -29,6 +29,20 @@ function getWalletName(wallet: WalletRecord) {
   return typeof wallet.name === 'string' ? wallet.name : '';
 }
 
+function isArchived(wallet: WalletRecord) {
+  return typeof wallet.archived_at === 'string' && wallet.archived_at !== '';
+}
+
+/**
+ * `archived=true` lists only archived wallets and `archived=false` only active
+ * ones. Without the parameter every wallet is listed, as before.
+ */
+function parseArchivedFilter(value: string | null) {
+  if (value === 'true') return true;
+  if (value === 'false') return false;
+  return null;
+}
+
 export async function GET(
   request: Request,
   { params }: Params,
@@ -55,11 +69,13 @@ export async function GET(
   );
   const offset = parseBoundedInteger(searchParams.get('offset'), 0, 0, 1e9);
   const normalizedQuery = searchParams.get('q')?.trim().toLowerCase();
-  const filteredWallets = normalizedQuery
-    ? wallets.filter((wallet) =>
-        getWalletName(wallet).toLowerCase().includes(normalizedQuery)
-      )
-    : wallets;
+  const archivedFilter = parseArchivedFilter(searchParams.get('archived'));
+  const filteredWallets = wallets.filter(
+    (wallet) =>
+      (archivedFilter === null || isArchived(wallet) === archivedFilter) &&
+      (!normalizedQuery ||
+        getWalletName(wallet).toLowerCase().includes(normalizedQuery))
+  );
   const data = filteredWallets.slice(offset, offset + limit);
   const nextOffset =
     offset + data.length < filteredWallets.length ? offset + data.length : null;

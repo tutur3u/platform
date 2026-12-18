@@ -26,8 +26,10 @@ import moment from 'moment';
 import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { Suspense } from 'react';
+import { Badge } from '../../../badge';
 import { Card } from '../../../card';
 import { WalletCheckpointPanel } from '../checkpoints/wallet-checkpoint-panel';
+import { isWalletArchived } from '../wallet-archive';
 import { WalletIconDisplay } from '../wallet-icon-display';
 import { CreditWalletSummary } from './credit-wallet-summary';
 import { WalletInterestSection } from './interest';
@@ -184,7 +186,18 @@ export default async function WalletDetailsPage({
                 />
               }
               label={t('wallet-data-table.name')}
-              value={wallet.name}
+              value={
+                isWalletArchived(wallet) ? (
+                  <span className="flex flex-wrap items-center gap-2">
+                    {wallet.name}
+                    <Badge variant="secondary">
+                      {t('ws-wallets.archived')}
+                    </Badge>
+                  </span>
+                ) : (
+                  wallet.name
+                )
+              }
             />
             <DetailItem
               icon={<DollarSign className="h-5 w-5" />}

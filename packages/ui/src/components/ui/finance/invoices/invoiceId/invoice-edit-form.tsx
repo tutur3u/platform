@@ -1,5 +1,6 @@
 'use client';
 
+import type { Wallet } from '@tuturuuu/types/primitives/Wallet';
 import { useQueryClient } from '@tanstack/react-query';
 import { CreditCard, Loader2 } from '@tuturuuu/icons';
 import { Button } from '@tuturuuu/ui/button';
@@ -23,6 +24,7 @@ import { Textarea } from '@tuturuuu/ui/textarea';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { selectableWallets } from '../../wallets/wallet-archive';
 import { useWallets } from '../hooks';
 import { updateInvoiceWithInternalApi } from '../internal-api';
 import { invalidateInvoiceMutationQueries } from '../query-invalidation';
@@ -124,21 +126,24 @@ export default function InvoiceEditForm({
               />
             </SelectTrigger>
             <SelectContent>
-              {wallets.map((wallet) => (
-                <SelectItem key={wallet.id} value={wallet.id || 'invalid'}>
-                  <div className="flex items-center gap-2">
-                    <CreditCard className="h-4 w-4" />
-                    <div className="flex flex-row gap-2">
-                      <p className="font-medium">
-                        {wallet.name || t('ws-invoices.unnamed_wallet')}
-                      </p>
-                      <p className="text-muted-foreground text-sm">
-                        {wallet.type || 'STANDARD'} - {wallet.currency || 'USD'}
-                      </p>
+              {selectableWallets<Wallet>(wallets, [initialWalletId]).map(
+                (wallet) => (
+                  <SelectItem key={wallet.id} value={wallet.id || 'invalid'}>
+                    <div className="flex items-center gap-2">
+                      <CreditCard className="h-4 w-4" />
+                      <div className="flex flex-row gap-2">
+                        <p className="font-medium">
+                          {wallet.name || t('ws-invoices.unnamed_wallet')}
+                        </p>
+                        <p className="text-muted-foreground text-sm">
+                          {wallet.type || 'STANDARD'} -{' '}
+                          {wallet.currency || 'USD'}
+                        </p>
+                      </div>
                     </div>
-                  </div>
-                </SelectItem>
-              ))}
+                  </SelectItem>
+                )
+              )}
             </SelectContent>
           </Select>
         </div>

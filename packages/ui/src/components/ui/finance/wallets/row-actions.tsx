@@ -1,7 +1,7 @@
 'use client';
 
 import { useQueryClient } from '@tanstack/react-query';
-import { Ellipsis, Eye } from '@tuturuuu/icons';
+import { Archive, ArchiveRestore, Ellipsis, Eye } from '@tuturuuu/icons';
 import { deleteWallet as deleteWalletWithInternalApi } from '@tuturuuu/internal-api/finance';
 import type { Wallet } from '@tuturuuu/types/primitives/Wallet';
 import {
@@ -32,6 +32,7 @@ import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { toast } from '../../sonner';
 import { invalidateWalletMutationQueries } from './query-invalidation';
+import { useWalletArchive } from './use-wallet-archive';
 
 interface WalletRowActionsProps {
   row: Row<Wallet>;
@@ -54,6 +55,7 @@ export function WalletRowActions({
   const queryClient = useQueryClient();
   const data = row.original;
   const [isDeleting, setIsDeleting] = useState(false);
+  const walletArchive = useWalletArchive({ wsId: data.ws_id, wallet: data });
 
   const deleteWallet = async () => {
     if (!data.ws_id || !data.id) return;
@@ -109,6 +111,19 @@ export function WalletRowActions({
                 {t('common.edit')}
               </DropdownMenuItem>
             )}
+            {canUpdateWallets && (
+              <DropdownMenuItem
+                disabled={walletArchive.isPending}
+                onClick={walletArchive.requestToggle}
+              >
+                {walletArchive.archived ? (
+                  <ArchiveRestore className="h-4 w-4" />
+                ) : (
+                  <Archive className="h-4 w-4" />
+                )}
+                {walletArchive.label}
+              </DropdownMenuItem>
+            )}
             {canUpdateWallets && canDeleteWallets && <DropdownMenuSeparator />}
             {canDeleteWallets && (
               <AlertDialog>
@@ -145,6 +160,7 @@ export function WalletRowActions({
           </DropdownMenuContent>
         </DropdownMenu>
       )}
+      {canUpdateWallets && walletArchive.confirmDialog}
       <ModifiableDialogTrigger
         data={data}
         open={showEditDialog}

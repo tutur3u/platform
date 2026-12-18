@@ -1,6 +1,8 @@
 'use client';
 
 import {
+  Archive,
+  ArchiveRestore,
   ArrowLeftRight,
   CreditCard,
   Pencil,
@@ -15,6 +17,7 @@ import { TransactionForm } from '@tuturuuu/ui/finance/transactions/form';
 import { WalletForm } from '@tuturuuu/ui/finance/wallets/form';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { useWalletArchive } from '../use-wallet-archive';
 import { WalletDeleteButton } from './wallet-delete-button';
 
 export type WalletDetailsAction = 'charge' | 'payment' | 'credit' | 'edit';
@@ -65,6 +68,12 @@ export function WalletDetailsActions({
   );
   const [transactionAction, setTransactionAction] =
     useState<WalletTransactionAction | null>(initialTransactionAction);
+  const walletArchive = useWalletArchive({
+    wsId,
+    wallet: { ...wallet, id: wallet.id ?? walletId },
+  });
+  // Archived wallets take no new transactions until they are restored.
+  const canAddTransactions = canCreateTransactions && !walletArchive.archived;
 
   const hasAnyAction =
     canUpdateWallets || canCreateTransactions || canDeleteWallets;
@@ -118,10 +127,24 @@ export function WalletDetailsActions({
             }
             requireExpansion={!isPersonalWorkspace}
           />
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={walletArchive.isPending}
+            onClick={walletArchive.requestToggle}
+          >
+            {walletArchive.archived ? (
+              <ArchiveRestore className="h-4 w-4" />
+            ) : (
+              <Archive className="h-4 w-4" />
+            )}
+            {walletArchive.label}
+          </Button>
+          {walletArchive.confirmDialog}
         </>
       )}
 
-      {canCreateTransactions && (
+      {canAddTransactions && (
         <>
           {isCreditWallet ? (
             <>

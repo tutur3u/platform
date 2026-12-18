@@ -1,6 +1,8 @@
 import type { Entity } from './Entity';
 
 export interface Wallet extends Entity {
+  /** When the wallet was archived; null or absent while it is active. */
+  archived_at?: string | null;
   audit_actual_balance?: number | null;
   audit_balance?: number;
   audit_checked_at?: string | null;

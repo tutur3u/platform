@@ -4,7 +4,19 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { WalletDetailsActions } from './wallet-details-actions';
 
 const mocks = vi.hoisted(() => ({
+  archived: false,
+  requestToggle: vi.fn(),
   transactionForm: vi.fn((_props: unknown) => null),
+}));
+
+vi.mock('../use-wallet-archive', () => ({
+  useWalletArchive: () => ({
+    archived: mocks.archived,
+    confirmDialog: null,
+    isPending: false,
+    label: mocks.archived ? 'ws-wallets.unarchive' : 'ws-wallets.archive',
+    requestToggle: mocks.requestToggle,
+  }),
 }));
 
 vi.mock('next-intl', () => ({
@@ -47,6 +59,34 @@ describe('WalletDetailsActions', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.archived = false;
+  });
+
+  it('archives from the detail page', () => {
+    render(<WalletDetailsActions {...baseProps} />);
+
+    fireEvent.click(screen.getByText('ws-wallets.archive'));
+
+    expect(mocks.requestToggle).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers no new transactions on an archived wallet until it is restored', () => {
+    mocks.archived = true;
+    render(<WalletDetailsActions {...baseProps} />);
+
+    expect(screen.getByText('ws-wallets.unarchive')).toBeInTheDocument();
+    expect(
+      screen.queryByText('wallet-data-table.credit_charge')
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText('wallet-data-table.credit_payment')
+    ).not.toBeInTheDocument();
+  });
+
+  it('hides archiving from members who cannot edit wallets', () => {
+    render(<WalletDetailsActions {...baseProps} canUpdateWallets={false} />);
+
+    expect(screen.queryByText('ws-wallets.archive')).not.toBeInTheDocument();
   });
 
   it('prefills card payments as transfers into the credit wallet', () => {

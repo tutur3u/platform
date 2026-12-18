@@ -30,6 +30,7 @@ import {
 import { Input } from '../../input';
 import { toast } from '../../sonner';
 import { Textarea } from '../../textarea';
+import { selectableWallets } from '../wallets/wallet-archive';
 import {
   createDebtLoanFormSchema,
   type DebtLoanFormValues,
@@ -349,10 +350,12 @@ export function DebtLoanForm({
                   placeholder={t('select_wallet')}
                   options={[
                     { value: 'none', label: t('no_wallet') },
-                    ...wallets.map((w) => ({
-                      value: w.id || 'none',
-                      label: w.name || '',
-                    })),
+                    ...selectableWallets(wallets, [data?.wallet_id]).map(
+                      (w) => ({
+                        value: w.id || 'none',
+                        label: w.name || '',
+                      })
+                    ),
                   ]}
                   classNames={{ selectTrigger: 'w-full' }}
                   value={field.value || 'none'}

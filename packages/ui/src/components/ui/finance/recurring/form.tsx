@@ -5,7 +5,6 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   createRecurringTransaction,
   listTransactionCategories,
-  listWallets,
   type RecurringTransactionRecord,
   updateRecurringTransaction,
 } from '@tuturuuu/internal-api/finance';
@@ -14,6 +13,7 @@ import { Form } from '@tuturuuu/ui/form';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
 import { useForm } from 'react-hook-form';
+import { usePickerWallets } from '../wallets/use-picker-wallets';
 import { RecurringFormFields } from './form-fields';
 import {
   createRecurringFormSchema,
@@ -37,10 +37,7 @@ export function RecurringTransactionForm({
   const isEditing = !!data?.id;
   const formSchema = createRecurringFormSchema(t);
 
-  const { data: wallets } = useQuery({
-    queryKey: ['wallets', wsId],
-    queryFn: () => listWallets(wsId),
-  });
+  const { data: wallets } = usePickerWallets(wsId, [data?.wallet_id]);
 
   const { data: categories } = useQuery({
     queryKey: ['categories', wsId],

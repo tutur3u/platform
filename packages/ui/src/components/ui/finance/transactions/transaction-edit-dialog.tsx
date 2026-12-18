@@ -74,6 +74,7 @@ import {
   FINANCE_HIDDEN_AMOUNT,
   useFinanceConfidentialVisibility,
 } from '../shared/use-finance-confidential-visibility';
+import { selectableWallets } from '../wallets/wallet-archive';
 import { getWalletImagePath } from '../wallets/wallet-images';
 import { ConfidentialToggle } from './confidential-field';
 import { invalidateTransactionMutationQueries } from './query-invalidation';
@@ -244,7 +245,6 @@ export function TransactionEditDialog({
   });
   const categories = Array.isArray(categoriesData) ? categoriesData : [];
 
-  // Fetch wallets
   const { data: walletsData } = useQuery({
     queryKey: [`/api/workspaces/${wsId}/wallets`],
     queryFn: () => listWallets(wsId),
@@ -725,7 +725,7 @@ export function TransactionEditDialog({
                   t={t}
                   selected={walletId}
                   onChange={(value) => setWalletId(value as string)}
-                  options={wallets
+                  options={selectableWallets(wallets, [transaction?.wallet_id])
                     .filter((w) => w.id && w.name)
                     .map((w) => ({
                       value: w.id!,

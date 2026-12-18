@@ -151,7 +151,7 @@ describe('wallets route', () => {
 
       return {
         data:
-          selectedColumns === 'id,name,type,currency,icon,image_src'
+          selectedColumns === 'id,name,type,currency,icon,image_src,archived_at'
             ? [
                 {
                   currency: 'USD',
@@ -213,7 +213,7 @@ describe('wallets route', () => {
       },
     ]);
     expect(mocks.walletSelect).toHaveBeenCalledWith(
-      'id,name,type,currency,icon,image_src'
+      'id,name,type,currency,icon,image_src,archived_at'
     );
     expect(mocks.walletIn).toHaveBeenCalledWith('id', [
       '11111111-1111-4111-8111-111111111111',
@@ -246,7 +246,7 @@ describe('wallets route', () => {
     expect(response.status).toBe(200);
     expect(mocks.roleMembersEq).not.toHaveBeenCalled();
     expect(mocks.walletSelect).toHaveBeenCalledWith(
-      'id,name,type,currency,icon,image_src'
+      'id,name,type,currency,icon,image_src,archived_at'
     );
     expect(mocks.walletOrder).toHaveBeenCalledWith('name', {
       ascending: true,

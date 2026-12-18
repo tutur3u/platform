@@ -92,6 +92,8 @@ vi.mock('@tuturuuu/internal-api/finance', () => ({
   createTransactionCategory: vi.fn(),
   createTransactionTag: vi.fn(),
   createWallet: vi.fn(),
+  listWallets: (...args: Parameters<typeof mocks.listWallets>) =>
+    mocks.listWallets(...args),
   updateTransactionCategory: vi.fn(),
   updateWallet: vi.fn(),
 }));
@@ -183,6 +185,25 @@ describe('TransactionForm', () => {
       expect(screen.getByText('Current Wallet')).toBeVisible();
     });
     expect(screen.queryByText('Remembered Wallet')).not.toBeInTheDocument();
+  });
+
+  it('never prefills an archived wallet for a new transaction', async () => {
+    mocks.preferences.lastSelections = { walletId: 'wallet-archived' };
+    mocks.listWallets.mockResolvedValue([
+      {
+        archived_at: '2026-12-01T00:00:00.000Z',
+        id: 'wallet-archived',
+        name: 'Archived Wallet',
+      },
+      { id: 'wallet-active', name: 'Active Wallet' },
+    ]);
+
+    renderTransactionForm();
+
+    await waitFor(() => {
+      expect(screen.getByText('Active Wallet')).toBeVisible();
+    });
+    expect(screen.queryByText('Archived Wallet')).not.toBeInTheDocument();
   });
 
   it('renders inside the create dialog summary when opened from query state', () => {

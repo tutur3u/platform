@@ -19,6 +19,7 @@ import type { ReactNode } from 'react';
 import { useFinanceConfidentialVisibility } from '../../shared/use-finance-confidential-visibility';
 import type { AvailablePromotion } from '../hooks';
 import { formatInvoicePromotionValue } from '../invoice-visibility-format';
+import { selectableWallets } from '../../wallets/wallet-archive';
 
 interface InvoicePaymentSettingsProps {
   wallets: Array<{
@@ -153,7 +154,7 @@ export function InvoicePaymentSettings({
             />
           </SelectTrigger>
           <SelectContent>
-            {wallets.map((wallet) => (
+            {selectableWallets(wallets).map((wallet) => (
               <SelectItem key={wallet.id} value={wallet.id || 'invalid'}>
                 <div className="flex items-center gap-2">
                   <CreditCard className="h-4 w-4" />

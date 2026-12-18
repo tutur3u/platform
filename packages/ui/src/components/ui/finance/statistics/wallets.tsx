@@ -12,6 +12,7 @@ import {
 import { headers } from 'next/headers';
 import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
+import { selectableWallets } from '../wallets/wallet-archive';
 
 const enabled = true;
 
@@ -38,7 +39,10 @@ export default async function WalletsStatistics({
 
   if (enabled) {
     try {
-      walletsCount = (await listWallets(wsId, internalApiOptions)).length;
+      // Matches the wallets list, which opens on active wallets.
+      walletsCount = selectableWallets(
+        await listWallets(wsId, internalApiOptions)
+      ).length;
     } catch {
       walletsCount = 0;
     }

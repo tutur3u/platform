@@ -12486,6 +12486,14 @@
     "user_id_tooltip": "The identification number of this user in your workspace. This is automatically managed by Tuturuuu, and cannot be changed."
   },
   "ws-wallets": {
+    "active": "Active",
+    "archive": "Archive",
+    "archive_default_blocked": "This is the default wallet for new transactions. Choose another default wallet in Finance Settings before archiving it.",
+    "archive_failed": "Couldn't update the wallet",
+    "archive_filter": "Wallet status",
+    "archive_nonzero_description": "{name} still has a balance. Archived wallets keep their history and still count toward balance totals, but are no longer offered for new transactions.",
+    "archive_nonzero_title": "Archive a wallet with a balance?",
+    "archived": "Archived",
     "create": "Create wallet",
     "create_description": "Create a new wallet",
     "description": "Wallets are used to store and manage the financial activities of your workspace.",
@@ -12493,7 +12501,10 @@
     "edit_description": "Edit an existing wallet",
     "plural": "Wallets",
     "singular": "Wallet",
-    "wallet": "Payment Method"
+    "unarchive": "Unarchive",
+    "wallet": "Payment Method",
+    "wallet_archived": "Wallet archived",
+    "wallet_restored": "Wallet restored"
   },
   "account-integrations": {
     "browse_all": "Browse all integrations",

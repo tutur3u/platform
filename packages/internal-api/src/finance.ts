@@ -57,6 +57,14 @@ export {
   deleteWalletCheckpoint,
   setWalletCheckpointReview,
 } from './finance-checkpoint-review';
+import type {
+  InfiniteWalletsQuery,
+  InfiniteWalletsResponse,
+} from './finance-wallet-list';
+export type {
+  InfiniteWalletsQuery,
+  InfiniteWalletsResponse,
+} from './finance-wallet-list';
 export async function listWallets(
   workspaceId: string,
   options?: InternalApiClientOptions
@@ -70,19 +78,6 @@ export async function listWallets(
   );
 }
 
-export interface InfiniteWalletsQuery {
-  limit?: number;
-  offset?: number;
-  q?: string;
-}
-
-export interface InfiniteWalletsResponse {
-  data: Wallet[];
-  hasMore: boolean;
-  nextOffset: number | null;
-  totalCount: number;
-}
-
 export async function listInfiniteWallets(
   workspaceId: string,
   query: InfiniteWalletsQuery = {},
@@ -90,6 +85,7 @@ export async function listInfiniteWallets(
 ) {
   const client = getInternalApiClient(withFinanceApiBaseUrl(options));
   const apiQuery: InternalApiQuery = {
+    archived: query.archived,
     limit: query.limit,
     offset: query.offset,
     q: query.q?.trim() || undefined,
@@ -698,7 +694,7 @@ export type WalletPayload = Partial<
     | 'statement_date'
     | 'type'
   >
->;
+> & { archived?: boolean };
 
 export interface TransactionPayload {
   description?: string;

@@ -6,7 +6,6 @@ import {
   createBudget,
   type FinanceBudgetUpsertPayload,
   listTransactionCategories,
-  listWallets,
   updateBudget,
 } from '@tuturuuu/internal-api';
 import { Form } from '@tuturuuu/ui/form';
@@ -14,6 +13,7 @@ import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
 import { useMemo } from 'react';
 import { useForm } from 'react-hook-form';
+import { usePickerWallets } from '../wallets/use-picker-wallets';
 import {
   BudgetAmountFields,
   BudgetBasicsFields,
@@ -51,10 +51,10 @@ export function BudgetForm({
     queryFn: () => listTransactionCategories(wsId),
   });
 
-  const { data: wallets = [], isLoading: isLoadingWallets } = useQuery({
-    queryKey: ['wallets', wsId],
-    queryFn: () => listWallets(wsId),
-  });
+  const { data: wallets = [], isLoading: isLoadingWallets } = usePickerWallets(
+    wsId,
+    [initialData?.wallet_id]
+  );
 
   const form = useForm<BudgetFormValues>({
     resolver: zodResolver(budgetFormSchema),

@@ -2,6 +2,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   getAccessibleWallet: vi.fn(),
+  getWorkspaceConfig: vi.fn(),
+}));
+
+vi.mock('@tuturuuu/utils/workspace-helper', () => ({
+  getWorkspaceConfig: (...args: Parameters<typeof mocks.getWorkspaceConfig>) =>
+    mocks.getWorkspaceConfig(...args),
 }));
 
 vi.mock('../wallet-access', () => {
@@ -112,6 +118,7 @@ describe('wallet detail route', () => {
   beforeEach(() => {
     vi.resetModules();
     vi.clearAllMocks();
+    mocks.getWorkspaceConfig.mockResolvedValue(null);
   });
 
   it('returns flattened wallet data from the shared wallet access helper', async () => {
@@ -360,6 +367,63 @@ describe('wallet detail route', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('keeps the workspace default wallet active', async () => {
+    const updateClient = createUpdateClient();
+    mocks.getWorkspaceConfig.mockResolvedValue('WALLET-1');
+    mocks.getAccessibleWallet.mockResolvedValue({
+      context: {
+        normalizedWsId: 'ws-1',
+        requiredPermission: 'update_wallets',
+        sbAdmin: updateClient.sbAdmin,
+        supabase: {},
+        userId: 'user-1',
+      },
+      wallet: { id: 'wallet-1' },
+    });
+
+    const { PUT } = await import('./route.js');
+    const response = await PUT(
+      new Request('http://localhost/wallets/wallet-1', {
+        method: 'PUT',
+        body: JSON.stringify({ archived: true }),
+      }),
+      { params: Promise.resolve({ wsId: 'ws-1', walletId: 'wallet-1' }) }
+    );
+
+    expect(response.status).toBe(409);
+    await expect(response.json()).resolves.toMatchObject({
+      code: 'DEFAULT_WALLET_ARCHIVE',
+    });
+    expect(mocks.getWorkspaceConfig).toHaveBeenCalledWith(
+      'ws-1',
+      'default_wallet_id'
+    );
+    expect(updateClient.update).not.toHaveBeenCalled();
+  });
+
+  it('refuses to archive for members without wallet edit rights', async () => {
+    mocks.getAccessibleWallet.mockResolvedValue({
+      response: new Response(JSON.stringify({ message: 'Forbidden' }), {
+        status: 403,
+      }),
+    });
+
+    const { PUT } = await import('./route.js');
+    const response = await PUT(
+      new Request('http://localhost/wallets/wallet-1', {
+        method: 'PUT',
+        body: JSON.stringify({ archived: true }),
+      }),
+      { params: Promise.resolve({ wsId: 'ws-1', walletId: 'wallet-1' }) }
+    );
+
+    expect(response.status).toBe(403);
+    expect(mocks.getAccessibleWallet).toHaveBeenCalledWith(
+      expect.objectContaining({ requiredPermission: 'update_wallets' })
+    );
+    expect(mocks.getWorkspaceConfig).not.toHaveBeenCalled();
   });
 
   it('deletes credit metadata when explicitly switching to standard', async () => {

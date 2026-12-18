@@ -50,6 +50,10 @@ vi.mock('@tuturuuu/ui/finance/shared/balance-mode-toggle', () => ({
   FinanceBalanceModeToggle: () => null,
 }));
 
+vi.mock('@tuturuuu/ui/finance/wallets/wallet-archived-filter', () => ({
+  WalletArchivedFilter: () => null,
+}));
+
 vi.mock('@tuturuuu/ui/finance/shared/numbers-visibility-toggle', () => ({
   FinanceNumbersVisibilityToggle: () => null,
 }));
