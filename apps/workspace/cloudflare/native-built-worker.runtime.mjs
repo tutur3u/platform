@@ -209,11 +209,16 @@ test(
     // Every probe sends a raw Host header (node:http; fetch() drops it), so no
     // dev origin or canonical-host default can turn an apex or unknown-host
     // probe into a canonical-root request.
-    const call = (path, host) =>
+    const call = (path, host, headers = {}) =>
       new Promise((resolve, reject) => {
         const target = new URL(origin);
         httpRequest(
-          { host: target.hostname, port: target.port, path, headers: { host } },
+          {
+            host: target.hostname,
+            port: target.port,
+            path,
+            headers: { ...headers, host },
+          },
           (response) => {
             const chunks = [];
             response.on('data', (chunk) => chunks.push(chunk));
@@ -357,8 +362,19 @@ test(
     if (production) {
       await t.test('production pins the Web origin', async () => {
         const before = egress.length;
-        await call('/api/v1/mobile/version', ROOT_HOST);
+        // The proxy answers an anonymous API request without a User-Agent
+        // with 400 before forwarding, so the probe sends one like a client.
+        const response = await call('/api/v1/mobile/version', ROOT_HOST, {
+          'user-agent': 'workspace-native-smoke',
+        });
+        assert.equal(
+          response.headers['x-proxy-block-reason'],
+          undefined,
+          'the forwarded API probe must pass the proxy guard'
+        );
         assert.deepEqual(egress.slice(before), ['https://tuturuuu.com']);
+        // The denied upstream reply comes back unchanged.
+        assert.equal(response.status, 401);
       });
     }
 
