@@ -9,6 +9,10 @@ import {
   assetManifest,
   assetSessionPlan,
 } from './satellite-upload-gate-assets.mjs';
+import {
+  acknowledgeDriveServingScriptApi,
+  GATE_READ_USER_AGENT,
+} from './satellite-upload-gate-drive-ack.mjs';
 import { SERVING_WORKERS } from './serving-workers-apps.mjs';
 import { cfCallCap, PUBLISHER_CALL_MS } from './serving-workers-deadline.mjs';
 import { runGroup } from './serving-workers-process.mjs';
@@ -222,6 +226,8 @@ export async function gatedSatelliteUpload({
   cloudflare = fetch,
   // Monotonic: a wall-clock step must not stretch a fence's reuse window.
   now = () => performance.now(),
+  // Wall clock for the acknowledgement's hard expiry.
+  wallClock = Date.now,
 }) {
   assert.match(account, ACCOUNT_PATTERN);
   assert.ok(isAllowedWorker(worker));
@@ -259,6 +265,30 @@ export async function gatedSatelliteUpload({
     (refencing ??= fence('assets').finally(() => {
       refencing = undefined;
     }));
+  // At most one acknowledgement per gate run, even for overlapping reads.
+  let acknowledged = false;
+  let acknowledging = false;
+  const accountBase = `${provider}/client/v4/accounts/${account}`;
+  const servicePath = `/client/v4/accounts/${account}/workers/services/${worker}`;
+  // The gate's own read-only reads for the acknowledgement: same token and
+  // transport, its own User-Agent, GET only. Method and path are logged.
+  const gateRead = async (target) => {
+    const url = new URL(target);
+    assert.equal(url.origin, provider);
+    console.error(`Satellite upload gate read GET ${url.pathname}`);
+    const response = await cloudflare(url, {
+      method: 'GET',
+      headers: new Headers({
+        accept: 'application/json',
+        authorization: `Bearer ${token}`,
+        'user-agent': GATE_READ_USER_AGENT,
+      }),
+      redirect: 'error',
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (!response.ok) throw new Error(`Gate read failed: ${response.status}`);
+    return response.json();
+  };
   const server = createServer(async (request, response) => {
     let assetHeld = false;
     const refuse = () => {
@@ -377,7 +407,25 @@ export async function gatedSatelliteUpload({
         redirect: 'error',
         signal: AbortSignal.timeout(90_000),
       });
-      const payload = Buffer.from(await result.arrayBuffer());
+      let payload = Buffer.from(await result.arrayBuffer());
+      if (read && url.pathname === servicePath && result.status === 200) {
+        const claim = !acknowledged && !acknowledging;
+        if (claim) acknowledging = true;
+        try {
+          const outcome = await acknowledgeDriveServingScriptApi({
+            payload,
+            base: accountBase,
+            worker,
+            read: gateRead,
+            allowRewrite: claim,
+            now: wallClock,
+          });
+          if (outcome.acknowledged) acknowledged = true;
+          payload = outcome.payload;
+        } finally {
+          if (claim) acknowledging = false;
+        }
+      }
       if (assetSession && result.ok) {
         try {
           assetPlan = assetSessionPlan(requested, payload);

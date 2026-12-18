@@ -160,6 +160,21 @@ every Cloudflare write.
    the fewer-than-100 versions the preflight's bounded history read accepts;
    delete unused versions before that bound is reached. See
    [cf Build Output module discovery](/build/development-tools/cf-build-output-module-discovery).
+
+   The upload runs behind the satellite upload gate
+   (`scripts/ci/satellite-upload-gate.mjs`). cf's strict upload refuses a
+   Worker whose services record reports `last_deployed_from: "api"`, before
+   any write. `tuturuuu-drive` reports it because its serving version #17
+   (`ab546405-92c0-44f2-9b55-59b433c79369`) came from the script API. The gate
+   deletes that one key from cf's services read once per run, only for
+   `tuturuuu-drive`, and only while deployment
+   `91a462bf-48a8-480b-9e21-a0bc3453aa45` serves that version alone at 100%
+   with `workers/message` `a902261820a2d7075e26dbbc8a8b5f8afc75bd1a` and no
+   newer version exists. The checks are its own read-only GETs. The
+   acknowledgement stops at the hard expiry `2026-12-31T00:00:00Z`. Any
+   mismatch or read error passes the record through unchanged and cf refuses
+   the upload (`scripts/ci/satellite-upload-gate-drive-ack.mjs`, covered by
+   its test and `satellite-upload-gate-drive-ack-mutations.mjs`).
 3. **Stage at 0%.** A gradual deployment keeps the serving version at 100% and
    adds the new version at 0%.
 4. **Staged smoke.** Signed-out requests carry
