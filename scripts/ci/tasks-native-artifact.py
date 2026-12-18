@@ -3,9 +3,10 @@
 Reuses the Apps seal/restore implementation, defaulting to the Worker identity
 apps/tasks/void.config.ts declares: root-only (no workers.dev route), the
 strict public fetch flag, no vars (the Worker always sends the Tasks SEO
-policy's robots header), no observability block, and static assets served
-with html_handling "none". The production profile pins the final rewritten
-identity and vars while preserving the same member, binding and asset gates.
+policy's robots header), observability at the shared 0.05 head sampling
+rate, and static assets served with html_handling "none". The production
+profile pins the final rewritten identity and vars while preserving the same
+member, binding and asset gates.
 """
 import argparse
 import importlib.util
@@ -28,9 +29,9 @@ def load(profile="staging"):
     spec = importlib.util.spec_from_file_location("tasks_native_artifact_base", source)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    identity = {k: v for k, v in module.IDENTITY.items() if k != "observability"}
     module.IDENTITY = {
-        **identity,
+        **module.IDENTITY,
+        "observability": {"enabled": True, "head_sampling_rate": 0.05},
         "name": WORKER,
         "compatibility_date": "2026-10-19",
         "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public", "enable_request_signal"],

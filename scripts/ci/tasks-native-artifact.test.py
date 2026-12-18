@@ -56,7 +56,7 @@ class TasksArtifactTest(unittest.TestCase):
         self.assertEqual(artifact.IDENTITY["compatibility_flags"], ["nodejs_compat", "global_fetch_strictly_public", "enable_request_signal"])
         self.assertIs(artifact.IDENTITY["workers_dev"], False)
         self.assertEqual(artifact.IDENTITY["vars"], {})
-        self.assertNotIn("observability", artifact.IDENTITY)
+        self.assertEqual(artifact.IDENTITY["observability"], {"enabled": True, "head_sampling_rate": 0.05})
         self.assertEqual(artifact.ASSET_POLICY["html_handling"], "none")
         self.assertNotIn("html_handling", base.ASSET_POLICY)
         self.assertEqual(artifact.RECEIPT, "tasks-native-artifact.json")
@@ -71,7 +71,7 @@ class TasksArtifactTest(unittest.TestCase):
         self.assertIn("'enable_request_signal'", source)
         self.assertIn("workers_dev: false", source)
         self.assertIn("html_handling: 'none'", source)
-        self.assertNotIn("observability", source)
+        self.assertIn("observability: { enabled: true, head_sampling_rate: 0.05 }", source)
         self.assertNotIn("vars:", source)
 
     def test_seal_pack_restore_round_trip(self):
@@ -96,7 +96,8 @@ class TasksArtifactTest(unittest.TestCase):
             {"workers_dev": True},
             {"vars": {"TUTURUUU_NOINDEX": "1"}},
             {"compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"]},
-            {"observability": {"enabled": True, "head_sampling_rate": 0.05}},
+            {"observability": {"enabled": False, "head_sampling_rate": 0.05}},
+            {"observability": {"enabled": True, "head_sampling_rate": 1}},
         ):
             (app / "dist/native/wrangler.json").write_text(json.dumps({**config, **drift}))
             with self.assertRaises(ValueError):

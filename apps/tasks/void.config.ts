@@ -33,5 +33,6 @@ export default defineConfig({
     },
     workers_dev: false,
     preview_urls: false,
+    observability: { enabled: true, head_sampling_rate: 0.05 },
   },
 });

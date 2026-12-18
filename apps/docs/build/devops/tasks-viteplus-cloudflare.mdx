@@ -140,7 +140,12 @@ one `void.config.ts` declares:
 
 - `<staging-worker>`, compatibility date `2026-10-19`
 - `nodejs_compat` and `global_fetch_strictly_public`
-- `workers_dev: false`, no vars and no observability block
+- `workers_dev: false` and no vars
+- `observability: { enabled: true, head_sampling_rate: 0.05 }`, the shared
+  rate for apps outside wave 1. Observability is a script setting: the Tasks
+  version upload and deployment leave the live Worker's script settings as
+  they are, so the declared rate takes effect only once the script settings
+  are applied and read back
 - static assets with `html_handling: 'none'`, so the offline worker's exact
   `/offline.html` is read directly rather than through the default internal
   redirect to `/offline` (a missing value or an `auto`/trailing-slash policy
