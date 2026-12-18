@@ -7,6 +7,7 @@ import {
   getClientMessages,
   PUBLIC_DOCUMENT_READER_MESSAGE_PATHS,
 } from '@/i18n/client-messages';
+import { defaultLocale, type Locale, supportedLocales } from '@/i18n/routing';
 import DocumentPageContent from './document-content';
 import { PUBLIC_DOCUMENT_COLUMNS } from './public-document';
 
@@ -55,7 +56,11 @@ export default async function PublicDocumentPage({ params }: Props) {
   ]);
   return (
     <NextIntlClientProvider
-      locale={locale}
+      locale={
+        supportedLocales.includes(locale as Locale)
+          ? (locale as Locale)
+          : defaultLocale
+      }
       messages={getClientMessages(
         messages,
         PUBLIC_DOCUMENT_READER_MESSAGE_PATHS

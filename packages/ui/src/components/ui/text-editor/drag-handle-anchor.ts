@@ -1,3 +1,29 @@
+import type { NestedOptions } from '@tiptap/extension-drag-handle';
+
+const TABLE_CELL_TYPES = new Set(['tableCell', 'tableHeader']);
+
+/**
+ * Which block the grip follows: any block or list item, at any depth, except
+ * content inside a table cell, where the whole table is the draggable block.
+ * Edge detection stays off: it hands the grip to the parent whenever the
+ * pointer is near a block's left or top edge, which is exactly where the
+ * first line of a list item starts.
+ */
+export const BLOCK_DRAG_NESTING: NestedOptions = {
+  edgeDetection: 'none',
+  rules: [
+    {
+      id: 'tableCellContent',
+      evaluate: ({ $pos, depth }) => {
+        for (let d = 1; d < depth; d += 1) {
+          if (TABLE_CELL_TYPES.has($pos.node(d).type.name)) return 1000;
+        }
+        return 0;
+      },
+    },
+  ],
+};
+
 /** A vertical span in viewport coordinates. */
 export interface LineBox {
   top: number;

@@ -1,10 +1,13 @@
+import { Editor } from '@tiptap/core';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import {
+  BLOCK_DRAG_NESTING,
   HANDLE_GAP,
   handleAnchorRect,
   markerGutter,
   measureFirstLine,
 } from '../drag-handle-anchor';
+import { getEditorExtensions } from '../extensions';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -97,5 +100,65 @@ describe('measureFirstLine', () => {
     expect(
       measureFirstLine(document.querySelector('.tableWrapper') as HTMLElement)
     ).toBe(null);
+  });
+});
+
+describe('BLOCK_DRAG_NESTING', () => {
+  function editorWithTable() {
+    const editor = new Editor({
+      extensions: getEditorExtensions(),
+      content: {
+        type: 'doc',
+        content: [
+          { type: 'paragraph', content: [{ type: 'text', text: 'top' }] },
+          {
+            type: 'table',
+            content: [
+              {
+                type: 'tableRow',
+                content: [
+                  {
+                    type: 'tableCell',
+                    content: [
+                      {
+                        type: 'paragraph',
+                        content: [{ type: 'text', text: 'cell' }],
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    });
+    onTestFinished(() => editor.destroy());
+    return editor;
+  }
+
+  function deduction(editor: Editor, text: string, depth: number) {
+    let pos = -1;
+    editor.state.doc.descendants((node, at) => {
+      if (pos < 0 && node.isText && node.text === text) pos = at + 1;
+    });
+    const $pos = editor.state.doc.resolve(pos);
+    const [rule] = BLOCK_DRAG_NESTING.rules ?? [];
+    return rule?.evaluate({ $pos, depth } as Parameters<
+      NonNullable<typeof rule>['evaluate']
+    >[0]);
+  }
+
+  it('offers top-level blocks and leaves edge detection off', () => {
+    expect(BLOCK_DRAG_NESTING.allowedContainers).toBeUndefined();
+    expect(BLOCK_DRAG_NESTING.edgeDetection).toBe('none');
+    expect(deduction(editorWithTable(), 'top', 1)).toBe(0);
+  });
+
+  it('drags the table as a whole, never the content of a cell', () => {
+    const editor = editorWithTable();
+    // doc > table(1) > tableRow(2) > tableCell(3) > paragraph(4)
+    expect(deduction(editor, 'cell', 4)).toBe(1000);
+    expect(deduction(editor, 'cell', 1)).toBe(0);
   });
 });

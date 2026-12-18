@@ -206,7 +206,7 @@ export function RichTextEditor({
 
   // Screen readers announce how to leave, since Tab stays in lists and tables.
   const exitHint = useToolbarLabel()('keyboard-exit-hint');
-  const editorAttributes = useMemo(
+  const editorAttributes = useMemo<Record<string, string>>(
     () =>
       readOnly
         ? { class: getEditorClasses }

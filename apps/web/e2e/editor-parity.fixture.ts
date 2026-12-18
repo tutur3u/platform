@@ -177,12 +177,13 @@ test.describe('lists', () => {
     page,
   }) => {
     await open(page);
-    const { char } = await firstCharBox(page, 'Between lists');
-    await page.mouse.click(char.left + 1, (char.top + char.bottom) / 2);
-    await page.keyboard.press('End');
-    await page.keyboard.press('Shift+Home');
-    await page.keyboard.press('Backspace');
-    await page.keyboard.press('Backspace');
+    const text = 'Between lists';
+    const { block } = await firstCharBox(page, text);
+    // Click past the end of the line: Home and End jump to the document's
+    // ends on macOS, so the caret is placed by pointer instead.
+    await page.mouse.click(block.right - 2, (block.top + block.bottom) / 2);
+    for (let i = 0; i <= text.length; i++)
+      await page.keyboard.press('Backspace');
 
     expect(await outline(page)).toContain(
       'bulletList[First goal|Second goal|Third goal]'
@@ -232,11 +233,15 @@ test.describe('keyboard', () => {
   }) => {
     await open(page);
     await page.getByRole('cell', { name: 'Ana' }).click();
+    await expect.poll(() => caretInEditor(page)).toBe(true);
     await page.keyboard.press('Tab');
-    const rows = await page.evaluate(
-      () => document.querySelectorAll('.ProseMirror table tr').length
-    );
-    expect(rows).toBe(3);
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () => document.querySelectorAll('.ProseMirror table tr').length
+        )
+      )
+      .toBe(3);
     expect(await caretInEditor(page)).toBe(true);
   });
 });
@@ -282,7 +287,8 @@ test.describe('tables', () => {
 
     await page.mouse.move(edgeX - 6, y);
     await page.mouse.move(edgeX, y, { steps: 4 });
-    await expect(page.locator('.column-resize-handle')).toHaveCount(1);
+    // prosemirror-tables draws the handle in every cell of the column.
+    await expect(page.locator('.column-resize-handle').first()).toBeVisible();
     await page.mouse.down();
     await page.mouse.move(edgeX + 80, y, { steps: 8 });
     await page.mouse.up();

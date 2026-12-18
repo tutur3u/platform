@@ -4,12 +4,7 @@ import { DragHandle } from '@tiptap/extension-drag-handle-react';
 import type { Editor } from '@tiptap/react';
 import { GripVertical } from '@tuturuuu/icons';
 import { useCallback, useRef } from 'react';
-import { anchorForBlock } from './drag-handle-anchor';
-
-/** List items and quotes get their own handle; table cells do not. */
-const NESTED_DRAG = {
-  allowedContainers: ['bulletList', 'orderedList', 'taskList', 'blockquote'],
-};
+import { anchorForBlock, BLOCK_DRAG_NESTING } from './drag-handle-anchor';
 
 const POSITION = { placement: 'left', strategy: 'absolute' } as const;
 
@@ -39,7 +34,7 @@ export function BlockDragHandle({ editor }: { editor: Editor }) {
   return (
     <DragHandle
       editor={editor}
-      nested={NESTED_DRAG}
+      nested={BLOCK_DRAG_NESTING}
       computePositionConfig={POSITION}
       onNodeChange={onNodeChange}
       getReferencedVirtualElement={getReferencedVirtualElement}
