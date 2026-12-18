@@ -548,9 +548,11 @@ Inventory owns promotion management at `/[wsId]/promotions`; Finance has no
 Promotions page or sidebar item. Finance's `/[wsId]/promotions` answers with a
 permanent redirect (308) to the Inventory promotions page for the same workspace
 segment and query string, so existing links keep working. The redirect target
-comes from `INVENTORY_APP_URL` or `NEXT_PUBLIC_INVENTORY_APP_URL` when they name
-Inventory, follows the shared-origin `/inventory` mount when it is active, and
-otherwise uses `https://inventory.tuturuuu.com`
+comes from `INVENTORY_APP_URL` or `NEXT_PUBLIC_INVENTORY_APP_URL` when they are a
+registered Inventory origin without credentials over https (loopback is also
+accepted outside production), follows the shared-origin `/inventory` mount when
+it is active, and otherwise uses `https://inventory.tuturuuu.com` in production
+or the local Inventory URL in development
 (`apps/finance/src/app/[locale]/(dashboard)/[wsId]/promotions/page.test.ts`).
 Finance keeps its promotions API for invoice promotion pickers: listing allows
 members with `view_inventory` or `create_invoices`, and mutations require the

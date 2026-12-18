@@ -89,4 +89,23 @@ describe('Finance promotions route', () => {
 
     expect(new URL(signal.url).origin).toBe('https://inventory.tuturuuu.com');
   });
+
+  it.each([
+    'http://inventory.tuturuuu.com',
+    'https://user:secret@inventory.tuturuuu.com',
+    'https://inventory-staging.example.com',
+  ])(
+    'ignores the untrusted Inventory override %s in production',
+    async (override) => {
+      vi.stubEnv('NODE_ENV', 'production');
+      vi.stubEnv('NEXT_PUBLIC_TUTURUUU_ACTIVE_APP_MOUNTS', '');
+      vi.stubEnv('INVENTORY_APP_URL', override);
+
+      const signal = await redirectOf('personal');
+
+      expect(signal.url).toBe(
+        'https://inventory.tuturuuu.com/personal/promotions'
+      );
+    }
+  );
 });

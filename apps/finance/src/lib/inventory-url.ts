@@ -3,9 +3,39 @@ import {
   joinAppUrl,
 } from '@tuturuuu/utils/app-mounts';
 import { resolveInternalAppUrl } from '@tuturuuu/utils/app-url';
-import { getLocalInternalAppUrl } from '@tuturuuu/utils/internal-domains';
+import {
+  getInternalAppDomainByUrl,
+  getLocalInternalAppUrl,
+} from '@tuturuuu/utils/internal-domains';
 
 type SearchParamValue = string | string[] | undefined;
+
+/**
+ * An override is used only when it is a registered Inventory origin without
+ * credentials, over https (or loopback outside production). This matches the
+ * origin check Finance applies before forwarding promotion mutations.
+ */
+function isTrustedInventoryOrigin(value: string | undefined) {
+  if (!value) return false;
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return false;
+  }
+  const isLoopback =
+    url.hostname === 'localhost' ||
+    url.hostname === '127.0.0.1' ||
+    url.hostname === '[::1]' ||
+    url.hostname.endsWith('.localhost');
+  return (
+    getInternalAppDomainByUrl(value)?.name === 'inventory' &&
+    !url.username &&
+    !url.password &&
+    (url.protocol === 'https:' ||
+      (process.env.NODE_ENV !== 'production' && isLoopback))
+  );
+}
 
 /**
  * Inventory's origin as seen from Finance. Only Inventory-specific variables
@@ -19,7 +49,7 @@ export function getInventoryAppUrl() {
     candidates: [
       process.env.INVENTORY_APP_URL,
       process.env.NEXT_PUBLIC_INVENTORY_APP_URL,
-    ],
+    ].filter(isTrustedInventoryOrigin),
     fallback: isProduction
       ? 'https://inventory.tuturuuu.com'
       : getLocalInternalAppUrl('inventory', 'http://localhost:7815'),

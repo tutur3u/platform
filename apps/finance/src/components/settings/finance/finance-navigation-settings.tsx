@@ -58,7 +58,11 @@ const valueToRouteSuffix = (value: string): string => {
 // Helper to convert stored route suffix to SelectItem value
 const routeSuffixToValue = (suffix: string): string => {
   if (suffix === '' || suffix === OVERVIEW_VALUE) return OVERVIEW_VALUE;
-  return suffix;
+  // A stored route that is no longer offered (such as /promotions) shows as
+  // Overview instead of an empty select.
+  return FINANCE_ROUTE_OPTIONS.some((option) => option.value === suffix)
+    ? suffix
+    : OVERVIEW_VALUE;
 };
 
 interface Props {
