@@ -688,7 +688,7 @@ export function createPOST(_options: CreatePostOptions) {
       return withServerTiming(
         result.toUIMessageStreamResponse({
           consumeSseStream: createPersistingSseStreamConsumer(
-            undefined,
+            _options.registerRequestWork,
             dispose
           ),
           sendReasoning: true,

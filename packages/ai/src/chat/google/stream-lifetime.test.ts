@@ -14,7 +14,10 @@ vi.mock('@tuturuuu/ai/credits/check-credits', () => ({
 }));
 
 import { persistAssistantResponse } from './stream-finish-persistence';
-import { createPersistingSseStreamConsumer } from './stream-lifetime';
+import {
+  createPersistingSseStreamConsumer,
+  runDetachedRequestWork,
+} from './stream-lifetime';
 
 type LanguageModelV3StreamPart =
   Awaited<
@@ -214,6 +217,51 @@ describe('createPersistingSseStreamConsumer', () => {
     await work;
 
     expect(persist).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
+  });
+});
+
+describe('runDetachedRequestWork', () => {
+  it('registers before the work runs and holds until every sub-task settles', async () => {
+    const register = vi.fn();
+    const root = deferred();
+    const subTask = deferred();
+    let subTaskDone = false;
+
+    const result = runDetachedRequestWork(async (registerRequestWork) => {
+      registerRequestWork(
+        subTask.promise.then(() => {
+          subTaskDone = true;
+        })
+      );
+      await root.promise;
+      return 'saved';
+    }, register);
+
+    expect(register).toHaveBeenCalledTimes(1);
+    root.resolve();
+    expect(await result).toBe('saved');
+    let lifetimeSettled = false;
+    const lifetime = registeredWork(register).then(() => {
+      lifetimeSettled = true;
+    });
+    await Promise.resolve();
+    expect(lifetimeSettled).toBe(false);
+    subTask.resolve();
+    await lifetime;
+    expect(subTaskDone).toBe(true);
+  });
+
+  it('still runs the work when no request scope can register it', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const register = vi.fn(() => {
+      throw new Error('`after()` was called outside a request scope');
+    });
+
+    await expect(
+      runDetachedRequestWork(async () => 'saved', register)
+    ).resolves.toBe('saved');
     expect(warn).toHaveBeenCalledTimes(1);
     warn.mockRestore();
   });

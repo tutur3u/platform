@@ -1,7 +1,7 @@
 ---
 title: AI chat credit settlement
 description: How chat replies are charged exactly once after streaming, how a failed charge is recorded, and the bounded Cron Control job that settles it.
-updatedAt: "2026-11-21"
+updatedAt: "2026-12-18"
 audience: developers
 ---
 
@@ -39,8 +39,33 @@ group by chat_message_id having count(*) > 1;
 ```
 
 Settlement runs outside the request scope (Next `after()`, Cloudflare
-`waitUntil`). Its admin clients use `createAdminClient({ noCookie: true })`,
-because the default admin client reads request cookies and throws there.
+`waitUntil`). Its admin clients use `createAdminClient({ noCookie: true })`.
+The default admin client reads no cookies or request headers either; it calls
+`cookies()` only to keep a rendered route dynamic, and outside a request scope
+it tolerates exactly the Next.js and vinext "no request scope" errors.
+
+## Detached responses
+
+The route registers stream consumption, settlement and the assistant row with
+`after()` when it builds its Response. A handler that returns its own streamed
+Response first and calls the chat route later, such as native Chat's NDJSON
+stream (`native-ai-message.ts`), has lost its request scope by then: vinext
+clears the request context once the handler returns, and work registered after
+the response has ended is not guaranteed to extend the Worker. Such a handler
+wraps its work in `runDetachedRequestWork`
+(`packages/ai/src/chat/google/stream-lifetime.ts`) before it returns. That
+registers the work with the request lifetime at once and passes the chat route a
+`registerRequestWork` option, so a client that disconnects mid-reply still gets
+the hold settled and the reply saved. Regression:
+`native-ai-disconnect-settlement.test.ts` cancels the stream mid-reply and
+checks the result only after the registered work settles.
+
+The lifetime is bounded: a Worker keeps `waitUntil` work for about 30 seconds
+after the client disconnects, while a reply may stream for up to 120 seconds
+(`streamText` `totalMs`). A reply that outlives that window is not saved. Its
+hold expires after 5 minutes (`CHAT_RESERVATION_TTL_SECONDS`) and
+`_release_expired_ai_credit_reservations` returns it to the balance at that
+balance's next reservation.
 
 ## Unbilled charges
 

@@ -26,4 +26,11 @@ export type CreatePostOptions = {
   defaultProvider?: string;
   requireWorkspaceId?: boolean;
   resolveAuth?: (request: NextRequest) => Promise<AiRouteAuthResult | null>;
+  /**
+   * Registers the response's persistence and credit settlement with the
+   * request lifetime. Defaults to `after()`; a caller that runs this route
+   * after its own handler has returned passes a registrar it captured inside
+   * the request scope.
+   */
+  registerRequestWork?: (work: Promise<unknown>) => void;
 };

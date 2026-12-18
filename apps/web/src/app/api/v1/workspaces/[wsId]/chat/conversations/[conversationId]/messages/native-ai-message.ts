@@ -2,6 +2,10 @@ import {
   assistantMessageContentPreview,
   restoreAssistantMessageContent,
 } from '@tuturuuu/ai/chat/assistant-message-content';
+import {
+  type RegisterRequestWork,
+  runDetachedRequestWork,
+} from '@tuturuuu/ai/chat/google/stream-lifetime';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { type NextRequest, NextResponse } from 'next/server';
 import type { SessionAuthContext } from '@/lib/api-auth';
@@ -84,89 +88,102 @@ export function streamNativeAiConversationResponse({
   const encoder = new TextEncoder();
 
   let connected = true;
-  const stream = new ReadableStream({
-    async start(controller) {
-      const write = (event: unknown) => {
-        if (connected) {
-          controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
-        }
-      };
-
-      write({ message: userMessage, type: 'message' });
-      try {
-        const [generation, publication] = await Promise.allSettled([
-          sendNativeAiConversationMessages({
-            auth,
-            context,
-            conversation,
-            miraMode,
-            onDelta: (delta) => write({ delta, type: 'assistant_delta' }),
-            onPart: (part) => write({ part, type: 'assistant_part' }),
-            request,
-            timezone,
-            clientCapabilities,
-            userMessage,
-            initialSettings,
-          }),
-          publishInitialMessages?.(),
-        ]);
-
-        if (publication.status === 'rejected') {
-          console.warn('Initial chat publication failed', {
-            conversationId: conversation.id,
-          });
-        }
-        if (generation.status === 'rejected') throw generation.reason;
-        const persistence = generation.value;
-
-        try {
-          await publishChatRealtimeMessages({
-            actorUserId: auth.user.id,
-            audience: getChatRealtimeAudience(conversation),
-            messages: persistence.messages,
-            wsId: context.normalizedWsId,
-          });
-        } catch (error) {
-          // Realtime delivery is supplementary. The reply is already saved;
-          // failing the stream here makes the client offer an unnecessary retry.
-          console.warn('Saved AI reply but realtime publish failed', {
-            conversationId: conversation.id,
-            error,
-          });
-        }
-        write({ messages: persistence.messages, type: 'messages' });
-        write({ type: 'done' });
-      } catch (error) {
-        console.error(
-          'Failed to stream native Chat AI response',
-          error instanceof AiDenialError
-            ? {
-                code: error.code,
-                conversationId: conversation.id,
-                status: error.status,
-                userMessageId: userMessage.id,
-              }
-            : {
-                conversationId: conversation.id,
-                errorName: error instanceof Error ? error.name : 'UnknownError',
-                userMessageId: userMessage.id,
-              }
-        );
-        write({
-          ...(error instanceof AiDenialError
-            ? { code: error.code, status: error.status }
-            : {}),
-          message: NATIVE_AI_ASSISTANT_ERROR_MESSAGE,
-          type: 'error',
-        });
-        write({ type: 'done' });
-      } finally {
-        if (connected) controller.close();
-      }
+  let controller!: ReadableStreamDefaultController<Uint8Array>;
+  const stream = new ReadableStream<Uint8Array>({
+    start(streamController) {
+      controller = streamController;
     },
     cancel() {
       connected = false;
     },
+  });
+  const write = (event: unknown) => {
+    if (connected) {
+      controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
+    }
+  };
+
+  // The reply is generated, billed and saved after this Response is returned,
+  // and it must finish when the client disconnects. Register it with the
+  // request lifetime now: once the handler returns, the request scope is gone.
+  void runDetachedRequestWork(async (registerRequestWork) => {
+    write({ message: userMessage, type: 'message' });
+    try {
+      const [generation, publication] = await Promise.allSettled([
+        sendNativeAiConversationMessages({
+          auth,
+          context,
+          conversation,
+          miraMode,
+          onDelta: (delta) => write({ delta, type: 'assistant_delta' }),
+          onPart: (part) => write({ part, type: 'assistant_part' }),
+          registerRequestWork,
+          request,
+          timezone,
+          clientCapabilities,
+          userMessage,
+          initialSettings,
+        }),
+        publishInitialMessages?.(),
+      ]);
+
+      if (publication.status === 'rejected') {
+        console.warn('Initial chat publication failed', {
+          conversationId: conversation.id,
+        });
+      }
+      if (generation.status === 'rejected') throw generation.reason;
+      const persistence = generation.value;
+
+      try {
+        await publishChatRealtimeMessages({
+          actorUserId: auth.user.id,
+          audience: getChatRealtimeAudience(conversation),
+          messages: persistence.messages,
+          wsId: context.normalizedWsId,
+        });
+      } catch (error) {
+        // Realtime delivery is supplementary. The reply is already saved;
+        // failing the stream here makes the client offer an unnecessary retry.
+        console.warn('Saved AI reply but realtime publish failed', {
+          conversationId: conversation.id,
+          error,
+        });
+      }
+      write({ messages: persistence.messages, type: 'messages' });
+      write({ type: 'done' });
+    } catch (error) {
+      console.error(
+        'Failed to stream native Chat AI response',
+        error instanceof AiDenialError
+          ? {
+              code: error.code,
+              conversationId: conversation.id,
+              status: error.status,
+              userMessageId: userMessage.id,
+            }
+          : {
+              conversationId: conversation.id,
+              errorName: error instanceof Error ? error.name : 'UnknownError',
+              userMessageId: userMessage.id,
+            }
+      );
+      write({
+        ...(error instanceof AiDenialError
+          ? { code: error.code, status: error.status }
+          : {}),
+        message: NATIVE_AI_ASSISTANT_ERROR_MESSAGE,
+        type: 'error',
+      });
+      write({ type: 'done' });
+    } finally {
+      if (connected) controller.close();
+    }
+  }).catch((error) => {
+    console.error('Native Chat AI stream could not be closed', {
+      conversationId: conversation.id,
+      errorName: error instanceof Error ? error.name : 'UnknownError',
+    });
   });
 
   return new NextResponse(stream, {
@@ -185,6 +202,7 @@ export async function sendNativeAiConversationMessages({
   miraMode,
   onDelta,
   onPart,
+  registerRequestWork,
   request,
   timezone,
   clientCapabilities,
@@ -197,6 +215,8 @@ export async function sendNativeAiConversationMessages({
   miraMode: boolean;
   onDelta?: (delta: string) => void;
   onPart?: (part: Record<string, unknown>) => void;
+  /** Keeps the chat route's settlement alive past a detached response. */
+  registerRequestWork?: RegisterRequestWork;
   request: NextRequest;
   timezone?: string;
   clientCapabilities?: string[];
@@ -287,6 +307,7 @@ export async function sendNativeAiConversationMessages({
         privateMessages ?? []
       ),
       persistenceRequestId: userMessage.id,
+      registerRequestWork,
       request,
       supabase: auth.supabase,
       thinkingMode: settings.thinking_mode,

@@ -597,6 +597,7 @@ export async function callAiChatRoute({
   model,
   observabilityContext,
   persistenceRequestId,
+  registerRequestWork,
   request,
   supabase,
   thinkingMode,
@@ -613,6 +614,7 @@ export async function callAiChatRoute({
   model: string;
   observabilityContext?: Record<string, unknown>[];
   persistenceRequestId?: string;
+  registerRequestWork?: (work: Promise<unknown>) => void;
   request: NextRequest;
   supabase: SessionAuthContext['supabase'];
   thinkingMode: 'fast' | 'thinking';
@@ -647,17 +649,14 @@ export async function callAiChatRoute({
 
   return createAiChatPost({
     brokerPolicy: webBroker.webAiProviderBrokerPolicy,
+    registerRequestWork,
     resolveProviderBroker: webBroker.resolveWebChatAiProviderBroker,
     serverAPIKeyFallback: true,
     serverSystemInstructions: messages
       .filter((message) => message.role === 'system')
       .flatMap((message) => message.parts.map((part) => part.text))
       .join('\n\n'),
-    resolveAuth: async () => ({
-      ok: true,
-      supabase,
-      user,
-    }),
+    resolveAuth: async () => ({ ok: true, supabase, user }),
   })(aiRequest);
 }
 
