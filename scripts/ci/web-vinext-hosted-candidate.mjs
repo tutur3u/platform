@@ -16,12 +16,32 @@ export const STAMP = 'PLATFORM_DEPLOYMENT_STAMP';
 export const TAG = 'workers/tag';
 export const MESSAGE = 'workers/message';
 export const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
+const SHA = /^[0-9a-f]{40}$/u;
 export const TRIGGER = 'workers/triggered_by';
 export const SECRET_SOURCE =
   'Cannot verify secret inheritance from the inactive latest version';
 
 export const message = ({ family, seal }) => `vinext ${family} ${seal.sha}`;
 export const header = (sha) => `/*\n  x-tuturuuu-build: ${sha}\n`;
+
+/** The build SHA a pipeline-uploaded version records in all three places. */
+export function previousSha(target, version) {
+  const recorded = version.annotations?.[MESSAGE];
+  const prefix = `vinext ${target.family} `;
+  const sha = version.resources.script_runtime.assets.raw_headers?.match(
+    /^\/\*\n  x-tuturuuu-build: ([a-f0-9]{40})\n$/u
+  )?.[1];
+  assert.ok(
+    SHA.test(sha ?? '') &&
+      (recorded === prefix + sha || recorded === prefix + sha.slice(0, 12)),
+    'Unrecognized baseline build identity'
+  );
+  assert.equal(
+    bindingMap(version.resources.bindings)[STAMP]?.text,
+    sha.slice(0, 12)
+  );
+  return sha;
+}
 
 export function bindingMap(list) {
   const map = Object.fromEntries(

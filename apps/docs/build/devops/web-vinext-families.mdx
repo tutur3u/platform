@@ -413,6 +413,57 @@ the prepared window reads. `scripts/ci/web-vinext-hosted-accept-modules.test.mjs
 covers the documented module listing, including a one-byte change in each
 listed module.
 
+### Accepting a listed operator edit
+
+A text binding changed by hand through the Workers settings API creates a
+serving version with no `workers/message` or `workers/tag`. The preimage read
+cannot recognize its build, so every publish of that family stops at
+`failureCheck: baseline-identity` before any upload. A sealed publish never
+changes a text binding (`Text binding would change`), so the operator edit has
+to serve first, and rolling back to the pipeline version cannot help: the
+operator edit stays the latest upload and fails the settings projection.
+
+`OPERATOR_BASELINES` in `scripts/ci/web-vinext-hosted-operator-baseline.mjs`
+lists each accepted edit as a one-shot entry: the family, the exact version
+and its exact predecessor, the one binding with its old and new value, and an
+`until` expiry. Inputs never widen an entry. An independent release
+(`release=true`) names it with `operator_baseline=<family>=<version id>` and
+`operator_baseline_seal_run_id`, the Build run that sealed the predecessor.
+Admission refuses an unlisted or expired entry, a family outside the
+allowlist, a missing run id, and any combination with `sha`,
+`rollback_run_id`, `accept_leftovers` or `leftover_seal_run_ids`. The prepare
+step verifies that seal through the leftover-seal attestation path.
+
+The preimage read then proves, for that family only:
+
+- the active deployment serves the named version at 100% and it is the latest
+  upload;
+- `versions?per_page=2` lists `[named, predecessor]` and the numbers are
+  consecutive;
+- the named version has no build message or tag, and the predecessor carries
+  `vinext <family> <seal sha>`, the seal's digest as its tag, the build header
+  and the stamp;
+- the legacy version fields (`annotations`, `id`, `metadata`, `number`,
+  `resources`), resources (`bindings`, `script`, `script_runtime`), runtime
+  fields and script fields are all known, the runtime matches field for field
+  and the script's handlers and placement match. Any other field refuses;
+- every binding matches by name, type and value except the listed one, which
+  changes from exactly `from` to exactly `to`, and the new seal emits `to`;
+- the named version's module bytes equal the predecessor seal's modules.
+
+The baseline build is then the predecessor's SHA, and rollback still targets
+the named version. Right before the first upload the provider repeats the
+whole snapshot and proof; a changed deployment, version, latest upload or
+build refuses with `operator-baseline-changed`. Each refusal has its own fixed
+`operator-baseline-*` check and no version body, binding value or header.
+Remove the entry and its inputs once a pipeline version serves the family.
+
+Tests: `scripts/ci/web-vinext-hosted-operator-baseline.test.mjs` covers the
+allowlist, admission, expiry, each proof refusal and the re-check.
+`scripts/ci/web-vinext-hosted-operator-baseline-provider.test.mjs` covers the
+unset-input refusal, an accepted upload, the pre-upload re-check and the
+receipt check names.
+
 ### Build environment
 
 The `build` jobs use the GitHub environment `web-vinext-build`. Create it,

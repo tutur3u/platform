@@ -19,6 +19,7 @@ import {
   message,
   MESSAGE,
   normalizeCompatibilityFlags,
+  previousSha,
   STAMP,
   UUID,
 } from './web-vinext-hosted-candidate.mjs';
@@ -41,7 +42,6 @@ const ACCOUNT = 'e8912e2867beecc673d171907bf09649';
 const API = `https://api.cloudflare.com/client/v4/accounts/${ACCOUNT}/workers/scripts/`;
 const WORKERS_API = `https://api.cloudflare.com/client/v4/accounts/${ACCOUNT}/workers/workers/`;
 const ORIGIN = 'https://tuturuuu.com';
-const SHA = /^[0-9a-f]{40}$/u;
 const WRANGLER_VERSION = '4.152.0';
 // Staged and live probes retry only the known prior build, within one window.
 // Edge propagation can outlast a few quick retries.
@@ -93,24 +93,6 @@ export function smokeStatusProbe(family, probe) {
   )
     return;
   return { path: route[0], expected: route[1], observed: probe.observed };
-}
-
-function previousSha(target, version) {
-  const recorded = version.annotations?.[MESSAGE];
-  const prefix = `vinext ${target.family} `;
-  const sha = version.resources.script_runtime.assets.raw_headers?.match(
-    /^\/\*\n  x-tuturuuu-build: ([a-f0-9]{40})\n$/u
-  )?.[1];
-  assert.ok(
-    SHA.test(sha ?? '') &&
-      (recorded === prefix + sha || recorded === prefix + sha.slice(0, 12)),
-    'Unrecognized baseline build identity'
-  );
-  assert.equal(
-    bindingMap(version.resources.bindings)[STAMP]?.text,
-    sha.slice(0, 12)
-  );
-  return sha;
 }
 
 function buildConfig(target, before) {
@@ -278,6 +260,7 @@ export function cloudflareProvider({
   acceptLeftovers = {},
   acceptWindow,
   leftoverSeals,
+  operatorBaseline,
 }) {
   assert.ok(
     typeof token === 'string' && token.trim(),
@@ -372,7 +355,27 @@ export function cloudflareProvider({
     ]);
     const projected =
       latestId === versionId ? current : await version(family, latestId);
-    const sha = previousSha(target, current);
+    const reads = {
+      recent: (count = 2) => request(family, `versions?per_page=${count}`),
+      readVersion: (id) => version(family, id),
+      readModules: (id) =>
+        readVersionModules({
+          fetcher,
+          headers,
+          url: `${WORKERS_API}${worker(family)}/versions/${id}?include=modules`,
+        }),
+    };
+    // A listed operator edit serves its predecessor's build; see the module.
+    const sha =
+      operatorBaseline?.family === family
+        ? await operatorBaseline.prove({
+            target,
+            deployment,
+            current,
+            latestId,
+            reads,
+          })
+        : previousSha(target, current);
     const projectedSha = assertSettingsProjection({
       family,
       current,
@@ -396,14 +399,7 @@ export function cloudflareProvider({
       history,
       failedReceipts,
       expectedModules: sealedVersionModules(target),
-      recent: (count = 2) => request(family, `versions?per_page=${count}`),
-      readVersion: (id) => version(family, id),
-      readModules: (id) =>
-        readVersionModules({
-          fetcher,
-          headers,
-          url: `${WORKERS_API}${worker(family)}/versions/${id}?include=modules`,
-        }),
+      ...reads,
     });
     const before = {
       deployment,
@@ -418,6 +414,8 @@ export function cloudflareProvider({
     return { ...before, config: buildConfig(target, before) };
   }
   async function upload(target, before, folder) {
+    if (operatorBaseline?.family === target.family)
+      operatorBaseline.recheck(before, await snapshot(target));
     assert.equal(
       (await active(target.family)).id,
       before.deployment.id,

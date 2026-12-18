@@ -1,4 +1,5 @@
 import { LEFTOVER_ACCEPT_REFUSED } from './web-vinext-hosted-accept.mjs';
+import { OPERATOR_BASELINE_CHECKS } from './web-vinext-hosted-operator-baseline.mjs';
 import { smokeStatusProbe } from './web-vinext-hosted-provider.mjs';
 import { recordUploadFailure } from './web-vinext-hosted-upload-failure.mjs';
 
@@ -49,6 +50,8 @@ const FAILURE_CHECKS = new Map([
   ['Version script parity failed', 'candidate-script'],
   ['Version annotations differ', 'candidate-annotations'],
   [LEFTOVER_ACCEPT_REFUSED, 'leftover-accept-refused'],
+  ['Unrecognized baseline build identity', 'baseline-identity'],
+  ...OPERATOR_BASELINE_CHECKS,
 ]);
 
 async function recorded(state, action) {

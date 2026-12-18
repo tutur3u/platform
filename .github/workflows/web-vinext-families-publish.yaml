@@ -45,6 +45,16 @@ on:
         required: false
         type: string
         default: ''
+      operator_baseline:
+        description: <family>=<version id> of a listed, unexpired operator edit serving the family. Independent releases only.
+        required: false
+        type: string
+        default: ''
+      operator_baseline_seal_run_id:
+        description: Build run that sealed the operator edit's predecessor. Requires operator_baseline.
+        required: false
+        type: string
+        default: ''
 
 permissions:
   actions: read
@@ -71,6 +81,8 @@ jobs:
       rollback_run_id: ${{ steps.admit.outputs.rollback_run_id }}
       accept_leftovers: ${{ steps.admit.outputs.accept_leftovers }}
       leftover_seal_run_ids: ${{ steps.admit.outputs.leftover_seal_run_ids }}
+      operator_baseline: ${{ steps.admit.outputs.operator_baseline }}
+      operator_baseline_seal_run_id: ${{ steps.admit.outputs.operator_baseline_seal_run_id }}
     steps:
       - name: Verify trusted trigger
         id: trigger
@@ -208,6 +220,8 @@ jobs:
           VINEXT_ROLLBACK_RUN_ID: ${{ inputs.rollback_run_id }}
           VINEXT_ACCEPT_LEFTOVERS: ${{ github.event_name == 'workflow_dispatch' && inputs.accept_leftovers || '' }}
           VINEXT_LEFTOVER_SEAL_RUN_IDS: ${{ github.event_name == 'workflow_dispatch' && inputs.leftover_seal_run_ids || '' }}
+          VINEXT_OPERATOR_BASELINE: ${{ github.event_name == 'workflow_dispatch' && inputs.operator_baseline || '' }}
+          VINEXT_OPERATOR_BASELINE_SEAL_RUN_ID: ${{ github.event_name == 'workflow_dispatch' && inputs.operator_baseline_seal_run_id || '' }}
 
   publish:
     needs: admission
@@ -234,6 +248,8 @@ jobs:
           VINEXT_FAMILIES: ${{ needs.admission.outputs.families }}
           VINEXT_ACCEPT_LEFTOVERS: ${{ needs.admission.outputs.accept_leftovers }}
           VINEXT_LEFTOVER_SEAL_RUN_IDS: ${{ needs.admission.outputs.leftover_seal_run_ids }}
+          VINEXT_OPERATOR_BASELINE: ${{ needs.admission.outputs.operator_baseline }}
+          VINEXT_OPERATOR_BASELINE_SEAL_RUN_ID: ${{ needs.admission.outputs.operator_baseline_seal_run_id }}
       - uses: ./.github/actions/setup-bun-with-retry
         with:
           bun-version: 1.4.4
@@ -253,6 +269,8 @@ jobs:
           VINEXT_ROLLBACK_RUN_ID: ${{ needs.admission.outputs.rollback_run_id }}
           VINEXT_ACCEPT_LEFTOVERS: ${{ needs.admission.outputs.accept_leftovers }}
           VINEXT_LEFTOVER_SEAL_RUN_IDS: ${{ needs.admission.outputs.leftover_seal_run_ids }}
+          VINEXT_OPERATOR_BASELINE: ${{ needs.admission.outputs.operator_baseline }}
+          VINEXT_OPERATOR_BASELINE_SEAL_RUN_ID: ${{ needs.admission.outputs.operator_baseline_seal_run_id }}
           VINEXT_PUBLISH_ENVIRONMENT: web-vinext-production-publish
           VINEXT_HOSTED_PUBLISH_TOKEN: ${{ secrets.VINEXT_HOSTED_PUBLISH_TOKEN }}
           VINEXT_MOUNT_READ_TOKEN: ${{ secrets.VINEXT_MOUNT_READ_TOKEN }}

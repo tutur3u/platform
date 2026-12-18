@@ -26,6 +26,7 @@ import {
   readAcceptWindow,
 } from './web-vinext-hosted-accept.mjs';
 import { receiptSource } from './web-vinext-hosted-receipt-source.mjs';
+import * as baseline from './web-vinext-hosted-operator-baseline.mjs';
 import * as chain from './web-vinext-hosted-accept-chain.mjs';
 import {
   loadRollbackPlan,
@@ -147,6 +148,7 @@ export function resolveTriggerAdmission(env, gh = ghCli) {
     const runId = env.VINEXT_SEAL_RUN_ID;
     const families = selectFamilies(env.VINEXT_FAMILIES).join(',');
     const accepted = acceptLeftoversInput(env, families.split(','));
+    const operator = baseline.operatorBaselineInput(env, families.split(','));
     admitPublish({
       sha,
       runId,
@@ -165,6 +167,7 @@ export function resolveTriggerAdmission(env, gh = ghCli) {
       families,
       acceptLeftovers: formatAcceptLeftovers(accepted),
       leftoverSealRunIds: leftoverSealRunIds(env, families.split(',')).join(),
+      ...(operator && { operator }),
       ...(independent && { independent }),
     };
   }
@@ -281,6 +284,12 @@ export function preparePublish({
       acceptWindow: readAcceptWindow({ sealRun: run, currentRunId, gh }),
     }),
     ...chain.prepareLeftoverSeals(leftoverRuns, { sha, directory, gh, verify }),
+    ...baseline.prepareOperatorBaseline(env, selected, {
+      sha,
+      directory,
+      gh,
+      verify,
+    }),
   };
   writeFileSync(join(directory, 'plan.json'), JSON.stringify(plan), {
     mode: 0o600,
@@ -551,6 +560,8 @@ async function main(mode, env) {
           `rollback_run_id=${resolved.rollbackRunId ?? ''}`,
           `accept_leftovers=${resolved.acceptLeftovers ?? ''}`,
           `leftover_seal_run_ids=${resolved.leftoverSealRunIds ?? ''}`,
+          `operator_baseline=${resolved.operator ? `${resolved.operator.entry.family}=${resolved.operator.entry.version}` : ''}`,
+          `operator_baseline_seal_run_id=${resolved.operator?.runId ?? ''}`,
         ].join('\n') + '\n'
       );
     }
@@ -612,6 +623,11 @@ async function main(mode, env) {
       acceptLeftovers,
       acceptWindow: plan.acceptWindow,
       leftoverSeals,
+      operatorBaseline: baseline.loadOperatorBaseline(
+        plan,
+        options.directory,
+        env
+      ),
       failedReceipts: receiptSource(plan.sha, directory, env, {
         leftoverSeals,
       }),
