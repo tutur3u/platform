@@ -77,6 +77,10 @@ export function handlePlainEnterFallback(
  * Indent list items without reaching through a React closure for the editor.
  * The DOM view is the source of truth at keydown time, including for editors
  * that were just mounted or rebound to a collaboration document.
+ *
+ * Inside a list, Tab and Shift+Tab always stay in the editor, as in a word
+ * processor, even when the item cannot move (a first item has nothing to nest
+ * under). Escape then Tab leaves the editor; see handleEditorExitKeys.
  */
 export function handleListIndentation(
   view: EditorView,
@@ -95,11 +99,66 @@ export function handleListIndentation(
   const command = event.shiftKey
     ? liftListItem(itemType)
     : sinkListItem(itemType);
-  const handled = command(view.state, view.dispatch.bind(view), view);
-
-  if (!handled) return false;
+  command(view.state, view.dispatch.bind(view), view);
 
   event.preventDefault();
   event.stopPropagation();
   return true;
+}
+
+const FOCUSABLE_SELECTOR = [
+  'a[href]',
+  'button:not([disabled])',
+  'input:not([disabled]):not([type="hidden"])',
+  'select:not([disabled])',
+  'textarea:not([disabled])',
+  '[contenteditable="true"]',
+  '[tabindex]:not([tabindex="-1"])',
+].join(',');
+
+/** Focuses the first focusable element after (or before) `from` and its content. */
+export function focusOutside(from: HTMLElement, backwards: boolean): boolean {
+  const candidates = [
+    ...from.ownerDocument.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
+  ].filter(
+    (element) =>
+      element !== from &&
+      !from.contains(element) &&
+      !element.closest('[inert], [aria-hidden="true"]')
+  );
+  const following = (element: HTMLElement) =>
+    Boolean(
+      from.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING
+    );
+  const target = backwards
+    ? candidates.filter((element) => !following(element)).at(-1)
+    : candidates.find(following);
+  if (!target) {
+    from.blur();
+    return true;
+  }
+  target.focus();
+  return true;
+}
+
+const exitArmed = new WeakSet<EditorView>();
+
+/**
+ * Escape arms the editor so the next Tab or Shift+Tab moves focus out of it,
+ * since Tab itself indents lists and moves between table cells.
+ */
+export function handleEditorExitKeys(
+  view: EditorView,
+  event: KeyboardEvent
+): boolean {
+  const plain = !event.altKey && !event.ctrlKey && !event.metaKey;
+  if (event.key === 'Escape' && plain && !event.shiftKey) {
+    exitArmed.add(view);
+    return false;
+  }
+  const armed = exitArmed.delete(view);
+  if (!armed || event.key !== 'Tab' || !plain) return false;
+
+  event.preventDefault();
+  return focusOutside(view.dom as HTMLElement, event.shiftKey);
 }

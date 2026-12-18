@@ -98,7 +98,8 @@
       "table_header_column": "Cột tiêu đề",
       "table_delete_row": "Xóa hàng",
       "table_delete_column": "Xóa cột",
-      "table_delete": "Xóa bảng"
+      "table_delete": "Xóa bảng",
+      "keyboard_exit_hint": "Nhấn Escape rồi Tab để rời khỏi trình soạn thảo."
     },
     "untitled": "Tài liệu chưa đặt tên",
     "visibility_private": "Thành viên có quyền truy cập",

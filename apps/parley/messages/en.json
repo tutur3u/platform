@@ -6590,7 +6590,8 @@
         "table_header_column": "Header column",
         "table_delete_row": "Delete row",
         "table_delete_column": "Delete column",
-        "table_delete": "Delete table"
+        "table_delete": "Delete table",
+        "keyboard_exit_hint": "Press Escape, then Tab, to move out of the editor."
       },
       "tools": "Tools",
       "unavailable": "The shared document is unavailable.",

@@ -190,6 +190,47 @@ test.describe('lists', () => {
   });
 });
 
+test.describe('keyboard', () => {
+  const caretInEditor = (page: Page) =>
+    page.evaluate(() =>
+      document.querySelector('.ProseMirror')?.contains(document.activeElement)
+    );
+
+  test('Tab indents a list item and stays in the editor on a first item', async ({
+    page,
+  }) => {
+    await open(page);
+    await page.getByText('Step two').click();
+    await page.keyboard.press('Tab');
+    expect(await outline(page)).toContain('orderedList[Step one]');
+
+    await page.getByText('First goal').click();
+    await page.keyboard.press('Tab');
+    expect(await caretInEditor(page)).toBe(true);
+  });
+
+  test('Escape then Tab moves focus out of the editor', async ({ page }) => {
+    await open(page);
+    await page.getByText('First goal').click();
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Tab');
+    expect(await caretInEditor(page)).toBe(false);
+  });
+
+  test('Tab moves between table cells and adds a row after the last', async ({
+    page,
+  }) => {
+    await open(page);
+    await page.getByRole('cell', { name: 'Ana' }).click();
+    await page.keyboard.press('Tab');
+    const rows = await page.evaluate(
+      () => document.querySelectorAll('.ProseMirror table tr').length
+    );
+    expect(rows).toBe(3);
+    expect(await caretInEditor(page)).toBe(true);
+  });
+});
+
 test.describe('tables', () => {
   function tableShape(page: Page) {
     return page.evaluate(() => {

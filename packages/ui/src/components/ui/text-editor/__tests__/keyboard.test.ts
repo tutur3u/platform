@@ -2,7 +2,11 @@ import { Schema } from '@tiptap/pm/model';
 import { EditorState, TextSelection } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
 import { describe, expect, it, vi } from 'vitest';
-import { handleListIndentation, handlePlainEnterFallback } from '../keyboard';
+import {
+  handleEditorExitKeys,
+  handleListIndentation,
+  handlePlainEnterFallback,
+} from '../keyboard';
 
 const schema = new Schema({
   nodes: {
@@ -292,7 +296,7 @@ describe('text editor keyboard handling', () => {
     expect(getState().doc.child(0).childCount).toBe(2);
   });
 
-  it('does not consume Tab outside a list or when the first item cannot indent', () => {
+  it('leaves Tab outside lists to tables and the browser', () => {
     const paragraph = viewForState(
       stateWithSelection(
         schema.node('doc', null, [
@@ -304,22 +308,26 @@ describe('text editor keyboard handling', () => {
 
     expect(handleListIndentation(paragraph.view, paragraphEvent)).toBe(false);
     expect(paragraphEvent.preventDefault).not.toHaveBeenCalled();
+  });
 
-    const firstItem = viewForState(
-      stateWithSelection(
-        schema.node('doc', null, [
-          schema.node('bulletList', null, [
-            schema.node('listItem', null, [
-              schema.node('paragraph', null, schema.text('only')),
-            ]),
-          ]),
-        ])
-      )
-    );
+  it('keeps Tab in the editor on a first item that cannot indent', () => {
+    const doc = schema.node('doc', null, [
+      schema.node('bulletList', null, [
+        schema.node('listItem', null, [
+          schema.node('paragraph', null, schema.text('only')),
+        ]),
+      ]),
+    ]);
+    const firstItem = viewForState(stateWithSelection(doc));
     const firstItemEvent = tabEvent();
 
-    expect(handleListIndentation(firstItem.view, firstItemEvent)).toBe(false);
-    expect(firstItemEvent.preventDefault).not.toHaveBeenCalled();
+    expect(handleListIndentation(firstItem.view, firstItemEvent)).toBe(true);
+    expect(firstItemEvent.preventDefault).toHaveBeenCalledTimes(1);
+    expect(firstItem.getState().doc.eq(doc)).toBe(true);
+
+    const outdentEvent = tabEvent({ shiftKey: true });
+    expect(handleListIndentation(firstItem.view, outdentEvent)).toBe(true);
+    expect(outdentEvent.preventDefault).toHaveBeenCalledTimes(1);
   });
 
   it('does not hijack modified Tab shortcuts', () => {
@@ -342,5 +350,52 @@ describe('text editor keyboard handling', () => {
     expect(handleListIndentation(view, tabEvent({ metaKey: true }))).toBe(
       false
     );
+  });
+});
+
+describe('handleEditorExitKeys', () => {
+  function mountEditorBetweenButtons() {
+    document.body.innerHTML =
+      '<button id="before">Before</button><div id="editor" contenteditable="true"></div><button id="after">After</button>';
+    const dom = document.getElementById('editor') as HTMLElement;
+    dom.focus();
+    return { view: { dom } as unknown as EditorView, dom };
+  }
+  const key = (keyName: string, shiftKey = false) =>
+    ({
+      key: keyName,
+      shiftKey,
+      altKey: false,
+      ctrlKey: false,
+      metaKey: false,
+      preventDefault: vi.fn(),
+    }) as unknown as KeyboardEvent;
+
+  it('moves focus past the editor on Escape then Tab', () => {
+    const { view } = mountEditorBetweenButtons();
+
+    expect(handleEditorExitKeys(view, key('Escape'))).toBe(false);
+    const tab = key('Tab');
+    expect(handleEditorExitKeys(view, tab)).toBe(true);
+    expect(tab.preventDefault).toHaveBeenCalled();
+    expect(document.activeElement?.id).toBe('after');
+  });
+
+  it('moves focus before the editor on Escape then Shift+Tab', () => {
+    const { view } = mountEditorBetweenButtons();
+
+    handleEditorExitKeys(view, key('Escape'));
+    expect(handleEditorExitKeys(view, key('Tab', true))).toBe(true);
+    expect(document.activeElement?.id).toBe('before');
+  });
+
+  it('leaves Tab alone without Escape, or once another key follows Escape', () => {
+    const { view, dom } = mountEditorBetweenButtons();
+
+    expect(handleEditorExitKeys(view, key('Tab'))).toBe(false);
+    handleEditorExitKeys(view, key('Escape'));
+    handleEditorExitKeys(view, key('a'));
+    expect(handleEditorExitKeys(view, key('Tab'))).toBe(false);
+    expect(document.activeElement).toBe(dom);
   });
 });

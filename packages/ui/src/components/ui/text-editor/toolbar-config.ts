@@ -64,6 +64,7 @@ export const TOOLBAR_LABELS = {
   'table-delete-row': 'Delete row',
   'table-delete-column': 'Delete column',
   'table-delete': 'Delete table',
+  'keyboard-exit-hint': 'Press Escape, then Tab, to move out of the editor.',
 } as const satisfies Record<string, string>;
 
 export const TOOLBAR_GROUPS = [

@@ -12,19 +12,21 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { observeCollaborationCarets } from './collaboration-carets';
 import { migrateInlineImagesToBlock } from './content-migration';
-import {
-  CitationLayer,
-  CitationToolbarButton,
-} from './citation/citation-layer';
+import { CitationToolbarButton } from './citation/citation-layer';
+import { CitationScope } from './citation-scope';
 import { BlockDragHandle } from './block-drag-handle';
 import { getRichTextEditorClasses } from './editor-classes';
 import { getEditorExtensions } from './extensions';
-import { handleListIndentation, handlePlainEnterFallback } from './keyboard';
+import {
+  handleEditorExitKeys,
+  handleListIndentation,
+  handlePlainEnterFallback,
+} from './keyboard';
 import type { RichTextEditorProps } from './editor-props';
 import { SlashMenu } from './slash-menu';
 import { TableBubbleMenu, TableContextMenu } from './table-menu';
 import { FixedToolbar, ToolBar } from './tool-bar';
-import { useSlashCommandsEnabled } from './toolbar-labels';
+import { useSlashCommandsEnabled, useToolbarLabel } from './toolbar-labels';
 
 export type { RichTextEditorProps } from './editor-props';
 
@@ -201,6 +203,8 @@ export function RichTextEditor({
     [className, readOnly]
   );
 
+  // Screen readers announce how to leave, since Tab stays in lists and tables.
+  const exitHint = useToolbarLabel()('keyboard-exit-hint');
   const editor = useEditor(
     {
       extensions: getEditorExtensions({
@@ -227,8 +231,11 @@ export function RichTextEditor({
       editorProps: {
         attributes: {
           class: getEditorClasses,
+          'aria-description': exitHint,
         },
         handleKeyDown: (view, event) => {
+          if (handleEditorExitKeys(view, event)) return true;
+
           // Prevent Ctrl+Enter / Cmd+Enter from creating a new line
           // Let the parent component handle the save action
           if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
@@ -671,25 +678,6 @@ export function RichTextEditor({
         </TableContextMenu>
       </CitationScope>
     </div>
-  );
-}
-
-function CitationScope({
-  editor,
-  config,
-  readOnly,
-  children,
-}: {
-  editor: Editor | null;
-  config: RichTextEditorProps['citations'];
-  readOnly: boolean;
-  children: React.ReactNode;
-}) {
-  if (!config) return children;
-  return (
-    <CitationLayer editor={editor} config={config} readOnly={readOnly}>
-      {children}
-    </CitationLayer>
   );
 }
 
