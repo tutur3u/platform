@@ -157,7 +157,7 @@ test('review retry makes no Apple calls without external opt-in', async () => {
   }
 });
 
-test('review scheduler skips dispatch without repository opt-in', () => {
+test('review scheduler skips dispatch without repository opt-in or a waiting build', () => {
   const queue = readWorkflow('mobile-testflight-review-queue.yaml');
   const evaluate = Function(
     'needs',
@@ -166,14 +166,60 @@ test('review scheduler skips dispatch without repository opt-in', () => {
   );
   for (const optIn of ['', 'Customers']) {
     for (const enabled of ['true', 'false']) {
-      assert.equal(
-        evaluate(
-          { 'check-ci': { outputs: { should_run: enabled } } },
-          { TESTFLIGHT_EXTERNAL_BETA_GROUPS: optIn }
-        ),
-        enabled === 'true' && optIn !== ''
-      );
+      for (const waiting of ['true', 'false', '']) {
+        assert.equal(
+          evaluate(
+            {
+              'check-ci': { outputs: { should_run: enabled } },
+              decide: { outputs: { dispatch: waiting } },
+            },
+            { TESTFLIGHT_EXTERNAL_BETA_GROUPS: optIn }
+          ),
+          enabled === 'true' && optIn !== '' && waiting === 'true'
+        );
+      }
     }
+  }
+});
+
+test('the review queue decides without store credentials before it dispatches', () => {
+  const queue = readWorkflow('mobile-testflight-review-queue.yaml');
+  assert.deepEqual(queue.on.schedule, [{ cron: '17 * * * *' }]);
+  assert.deepEqual(queue.jobs.dispatch.needs, ['check-ci', 'decide']);
+  const decide = queue.jobs.decide;
+  assert.deepEqual(decide.permissions, { actions: 'read', contents: 'read' });
+  assert.equal(decide.environment, undefined);
+  assert.doesNotMatch(JSON.stringify(decide), /secrets\./u);
+  assert.match(
+    decide.steps.at(-1).run,
+    /review-queue-decision\.mjs decide$/u
+  );
+  // Only the alert job reads a secret, and only the alert sink token.
+  const alert = queue.jobs.alert;
+  assert.equal(alert.environment, 'ci-alerts');
+  assert.deepEqual(alert.permissions, { contents: 'read' });
+  const secrets = JSON.stringify(queue).match(/secrets\.[A-Z_]+/gu);
+  assert.deepEqual(secrets, ['secrets.TTR_CI_ALERT_TOKEN']);
+});
+
+test('iOS store jobs record a deferred external review for the queue', () => {
+  const workflow = readWorkflow('mobile-deploy-stores.yaml');
+  for (const [jobId, stepId] of [
+    ['publish-ios-testflight', 'distribute'],
+    ['retry-ios-testflight-review', 'retry'],
+  ]) {
+    const steps = workflow.jobs[jobId].steps;
+    const source = steps.findIndex((step) => step.id === stepId);
+    assert.match(steps[source].run, /verify-store\.mjs ios/u, jobId);
+    const marker = steps.findIndex(
+      (step) => step.name === 'Record deferred external TestFlight review'
+    );
+    assert.equal(marker, source + 1, jobId);
+    assert.equal(
+      steps[marker].if,
+      `steps.${stepId}.outputs.external_review == 'deferred'`
+    );
+    assert.equal(steps[marker].env, undefined);
   }
 });
 

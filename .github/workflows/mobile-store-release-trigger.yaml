@@ -7,7 +7,9 @@ name: Mobile Store Release Trigger
 # publisher's own admission accepts it. A commit gets one release run: an open
 # one is left to decide, and one that started and then failed waits for a person.
 # The trigger never cancels a run and reads no store credential; the release run
-# keeps its version allocation and mobile-store-beta approval.
+# keeps its own admission and version allocation. mobile-store-beta has no
+# required reviewer: it allows main only, and the run's admission (main pin and
+# release CI) runs before any store write.
 on:
   workflow_run:
     workflows:

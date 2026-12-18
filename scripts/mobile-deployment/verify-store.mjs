@@ -8,6 +8,7 @@ import {
 } from './testflight-groups.mjs';
 export { selectBetaGroups } from './testflight-groups.mjs';
 import { sign } from 'node:crypto';
+import { appendFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
@@ -161,6 +162,15 @@ export async function assignBetaGroup(
   }
 }
 
+/**
+ * Tells the workflow that this build's external review was deferred, so the
+ * credential-free review queue knows a build is waiting for a retry.
+ */
+export function recordExternalReviewDeferred(env = process.env) {
+  if (env.GITHUB_OUTPUT)
+    appendFileSync(env.GITHUB_OUTPUT, 'external_review=deferred\n');
+}
+
 export async function distributeTestFlightBuild(apple, appId, buildId, config) {
   if (config.enabled === 'false') {
     console.log('Automatic TestFlight group distribution is disabled.');
@@ -219,6 +229,7 @@ export async function distributeTestFlightBuild(apple, appId, buildId, config) {
       console.log(
         'Internal TestFlight testing is available; external testers must wait for beta review.'
       );
+      recordExternalReviewDeferred();
     }
   }
   console.log(

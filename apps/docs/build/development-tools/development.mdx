@@ -791,8 +791,8 @@ TestFlight distribution defaults to all available beta groups. Configure
 limit it. If Apple is still reviewing another build of the same app version,
 the new build remains available to internal testers and its external review is
 deferred. Reviews of older app versions do not block a newer version.
-The Mobile TestFlight Review Queue workflow checks every five minutes and can be
-run manually; it submits the newest processed internal build to the selected
+The Mobile TestFlight Review Queue workflow checks every hour, retries only when
+a build's external review was deferred, and can be run manually; it submits the newest processed internal build to the selected
 external groups without falling back to an older build. It never withdraws an
 earlier submission. Once an approved build is available, the retry also expires
 superseded builds older than 14 days while retaining the two newest uploads,
@@ -801,7 +801,7 @@ Store release. The retry workflow accesses App Store Connect only after its
 code has been promoted to `production`.
 
 Validate the store workflow and review queue locally with
-`node --test scripts/ci/mobile-store-workflow.test.js scripts/mobile-deployment/verify-store.test.mjs`.
+`node --test scripts/ci/mobile-store-workflow.test.js scripts/mobile-deployment/verify-store.test.mjs scripts/mobile-deployment/review-queue-decision.test.mjs`.
 
 To hydrate or validate a native Firebase configuration without compiling, run:
 

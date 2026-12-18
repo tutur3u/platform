@@ -492,12 +492,13 @@ a time and checks the uploaded tree again, the version ledger gives a commit one
 ordinary build number, and each store job skips a build its store already has.
 Google Play discards an edit that fails before its commit, so when a person
 reruns that job, it sends the bundle again for the same build. Releases of
-different commits may queue behind each other, and each one that has something to
-upload waits for its own `mobile-store-beta` approval.
+different commits may queue behind each other and run one at a time.
 
-Before approving a waiting store release, check that its SHA is still on `main`,
-has not been reverted, and is not older than the last upload. Reject the
-deployment if any of these fails.
+The `mobile-store-beta` environment has no required reviewer. It allows only
+`main`, admins cannot bypass it, and every job that uses it first runs the
+release admission (exact `main` pin and green release CI). The version ledger
+rechecks source order right before each store upload. A release therefore goes
+to TestFlight and Google Play internal without a person once its gates pass.
 
 Each skip logs its reason. The trigger never cancels a run, never forces a
 publish and reads no store credential. It retries failed reads. An answer counts
@@ -793,8 +794,18 @@ GitHub issues. Regression coverage: `scripts/mobile-deployment/store-receipt.tes
 The TestFlight review queue skips all of its jobs, including the CI check, while
 `TESTFLIGHT_EXTERNAL_BETA_GROUPS` is empty. Its dispatch step checks the value
 again before calling the API. It also skips while a review retry or a release
-run is not completed, read from one run listing, so at most one retry waits
-for the reviewer and no retry races a release's own review submission. Its
+run is not completed, read from one run listing, so at most one retry runs at a
+time and no retry races a release's own review submission.
+
+The queue runs at most once an hour and fetches no store credential to decide.
+`scripts/mobile-deployment/review-queue-decision.mjs` reads only GitHub run and
+job metadata: it dispatches a retry only when the newest successful iOS store
+run (a release or a retry) ran its `Record deferred external TestFlight review`
+step, which runs only when `verify-store.mjs` deferred the external review.
+After three failed retries in a row, with no successful release or retry since,
+the queue stops dispatching and raises the `testflight-review-queue` internal
+alert from the `ci-alerts` environment. A successful release, or a retry
+started by hand, clears the stop. Its
 invocations share one concurrency group, and each holds it after its dispatch
 until the new retry is listed (up to two minutes), so the next invocation sees
 it.
@@ -960,8 +971,9 @@ and field pointer to inspect the rejected build's TestFlight information in
 App Store Connect before retrying the review workflow on `main`.
 
 Apple permits one external beta build per app version in review at a time. The
-review queue checks every five minutes and, only when
-`TESTFLIGHT_EXTERNAL_BETA_GROUPS` is nonempty, dispatches `main`
+review queue checks every hour and, only when
+`TESTFLIGHT_EXTERNAL_BETA_GROUPS` is nonempty and a build's external review was
+deferred, dispatches `main`
 with `mode=retry_ios_review`, so it never starts a new release. It leaves existing
 reviews in place and submits the newest eligible
 build, even while an older app version is under review. It waits rather than
@@ -970,7 +982,7 @@ an approved build exists, the queue expires superseded builds older than 14
 days, retaining the two newest uploads and two newest approved builds, any
 build in review, and builds attached to an App Store release. GitHub's scheduled
 runs can start late, so this is a best-effort interval rather than a guaranteed
-five-minute submission time.
+hourly submission time.
 
 Per-build notes defer to a manual handoff when exact upload history is unavailable
 or the complete history exceeds Apple's 4,000-character limit. The verifier never

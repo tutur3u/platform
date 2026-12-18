@@ -1,8 +1,11 @@
 name: Mobile TestFlight Review Queue
 
+# Hourly at most. A retry is dispatched only when the newest successful iOS
+# store run recorded a deferred external review, and the queue stops after
+# three failed retries in a row (scripts/mobile-deployment/review-queue-decision.mjs).
 on:
   schedule:
-    - cron: "2-57/5 * * * *"
+    - cron: "17 * * * *"
   workflow_dispatch:
 
 permissions:
@@ -29,14 +32,68 @@ jobs:
     with:
       workflow_name: mobile-testflight-review-queue.yaml
 
+  decide:
+    permissions:
+      actions: read
+      contents: read
+    name: Decide whether a build is waiting for review
+    needs: [check-ci]
+    if: needs.check-ci.outputs.should_run == 'true' && vars.TESTFLIGHT_EXTERNAL_BETA_GROUPS != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      dispatch: ${{ steps.decide.outputs.dispatch }}
+      alert: ${{ steps.decide.outputs.alert }}
+      reason: ${{ steps.decide.outputs.reason }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/mobile-deployment
+            scripts/ci
+
+      # Reads run and job metadata only; never a store credential.
+      - name: Decide from store run history
+        id: decide
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/mobile-deployment/review-queue-decision.mjs decide
+
+  alert:
+    permissions:
+      contents: read
+    name: Report a stopped review queue
+    needs: [decide]
+    if: needs.decide.outputs.alert == 'failing' || needs.decide.outputs.alert == 'recovered'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: ci-alerts
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/mobile-deployment
+            scripts/ci
+
+      - name: Sync the review-queue internal alert task
+        env:
+          ALERT_STATE: ${{ needs.decide.outputs.alert }}
+          ALERT_REASON: ${{ needs.decide.outputs.reason }}
+          TTR_CI_ALERT_TOKEN: ${{ secrets.TTR_CI_ALERT_TOKEN }}
+        run: node scripts/mobile-deployment/review-queue-decision.mjs alert
+
   dispatch:
     permissions:
       actions: write
       contents: read
       deployments: read
     name: Ask the release workflow to retry review
-    needs: [check-ci]
-    if: needs.check-ci.outputs.should_run == 'true' && vars.TESTFLIGHT_EXTERNAL_BETA_GROUPS != ''
+    needs: [check-ci, decide]
+    if: needs.check-ci.outputs.should_run == 'true' && vars.TESTFLIGHT_EXTERNAL_BETA_GROUPS != '' && needs.decide.outputs.dispatch == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

@@ -9,7 +9,8 @@ const assert = require('node:assert/strict');
 // only code it runs is scripts/mobile-deployment/store-release-trigger.mjs,
 // whose only write is one `mode=release` dispatch of mobile-deploy-stores.yaml
 // on main (store-release-trigger.test.mjs). The release run keeps its own
-// admission, version allocation and mobile-store-beta approval. The trust
+// admission and version allocation; mobile-store-beta has no required
+// reviewer and allows main only. The trust
 // step's script is the canonical one every workflow_run consumer shares
 // (workflow-run-trigger-gate.test.js).
 const FILE = 'mobile-store-release-trigger.yaml';

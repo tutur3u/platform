@@ -8,8 +8,8 @@
 // was admitted and then failed waits for a person. The store workflow also runs
 // one at a time and decides again whether the tree is already uploaded, the
 // version ledger gives a commit one build number, and each store job skips a
-// build its store already has. The release run still waits for the
-// mobile-store-beta approval.
+// build its store already has. mobile-store-beta has no required reviewer:
+// the release runs once its own admission passes.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, readFileSync } from 'node:fs';

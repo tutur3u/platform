@@ -788,6 +788,7 @@ jobs:
         run: node ../../scripts/app-version/allocate.mjs --assert-current
 
       - name: Verify TestFlight and distribute to beta groups
+        id: distribute
         timeout-minutes: 35
         env:
           LEDGER_RECHECK: "true"
@@ -798,6 +799,12 @@ jobs:
           TESTFLIGHT_INTERNAL_GROUP_ID: ${{ steps.internal-group.outputs.id }}
           GITHUB_TOKEN: ${{ github.token }}
         run: node ../../scripts/mobile-deployment/verify-store.mjs ios "${{ needs.mobile-credentials-preflight.outputs.build_number }}"
+
+      # The review queue reads this step's conclusion, with no store credential,
+      # to learn that a build is waiting for an external review retry.
+      - name: Record deferred external TestFlight review
+        if: steps.distribute.outputs.external_review == 'deferred'
+        run: echo "External TestFlight review was deferred; the review queue will retry it."
 
       - name: Add Vietnamese TestFlight notes
         if: inputs.mode != 'release_ios_internal'
@@ -1245,6 +1252,11 @@ jobs:
           LEDGER_RECHECK: "true"
         run: node scripts/mobile-deployment/verify-store.mjs ios-pending
 
+      # The review queue reads this step's conclusion to decide its next retry.
+      - name: Record deferred external TestFlight review
+        if: steps.retry.outputs.external_review == 'deferred'
+        run: echo "External TestFlight review is still deferred; the review queue will retry it."
+
       - name: Cleanup iOS release files
         if: always()
         shell: bash
@@ -1270,7 +1282,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          # The review queue retries every few minutes. Dispatch only when no
+          # The review queue may retry every hour. Dispatch only when no
           # run that can publish a replacement (a release dispatch) is queued or
           # running; queued review retries never count.
           pending=0
