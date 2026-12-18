@@ -876,6 +876,9 @@ Preserve primary errors; receipts or observed errors alone never establish closu
   condition, and the exact route. The Supabase prerequisite evaluator stays
   hosted on `workflow_run`. Update the exception and its negative controls
   together when a reviewed runner route or admission condition changes.
+  `hostedSecretJobs` pins the jobs that generate or create a production secret
+  value to one hosted image, dispatch on `main`, their reviewed environment and
+  a read-only token; never route them to a self-hosted host.
 - Test and Type Check gate every job on non-draft status as well as label
   admission. Keep readiness and draft-conversion triggers together; preserve
   the App label event and required security classification. Verify with

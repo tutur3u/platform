@@ -5,8 +5,6 @@ const repository = "github.repository == 'tutur3u/platform'";
 const dispatch = "github.event_name == 'workflow_dispatch'";
 const mainRef = "github.ref == 'refs/heads/main'";
 const productionRef = "github.ref == 'refs/heads/production'";
-const protectedSecretWriteRoute =
-  '${{ fromJSON(inputs.environment == \'production\' && \'["self-hosted","tuturuuu-protected"]\' || \'["ubuntu-latest"]\') }}';
 
 // Match the whole reviewed condition so extra boolean clauses require review.
 const protectedProductionJobs = new Map([
@@ -22,9 +20,6 @@ const protectedProductionJobs = new Map([
     'shared-secret-copy.yaml:copy-meet',
     `${repository} && ${dispatch} && ${mainRef} && inputs.secret == 'MEET_REALTIME_TOKEN_SECRET'`,
   ],
-  ['shared-secret-write.yaml:write', `${repository} && ${mainRef}`],
-  ['supabase-family-key.yaml:manage', `${repository} && ${mainRef}`],
-  ['supabase-service-key.yaml:manage', `${repository} && ${mainRef}`],
   [
     'supabase-production-migration-only.yaml:migrate',
     `${repository} && ${dispatch} && ${mainRef}`,
@@ -38,6 +33,55 @@ const protectedProductionJobs = new Map([
     `${repository} && ${dispatch} && (${mainRef} || ${productionRef})`,
   ],
 ]);
+
+// Jobs that generate or create a production secret value. Each run gets a fresh
+// GitHub-hosted machine, so no host keeps the value or the credentials. The
+// route alone does not protect them: the trigger, ref, environment (which holds
+// the required reviewer) and token permissions are part of the same contract.
+const hostedSecretRunner = 'ubuntu-24.04';
+const hostedSecretJobs = new Map([
+  ['shared-secret-write.yaml:write', 'shared-secret-${{ inputs.environment }}'],
+  ['supabase-family-key.yaml:manage', 'supabase-family-key'],
+  ['supabase-service-key.yaml:manage', 'supabase-family-key'],
+]);
+
+function hostedSecretJobErrors(file, workflow) {
+  const errors = [];
+  for (const [key, environment] of hostedSecretJobs) {
+    const [owner, id] = key.split(':');
+    if (owner !== file) continue;
+    const job = workflow.jobs?.[id];
+    const expect = (holds, rule) => {
+      if (!holds) errors.push(`${key}: ${rule}`);
+    };
+    expect(
+      job?.['runs-on'] === hostedSecretRunner,
+      `runs-on must be ${hostedSecretRunner}`
+    );
+    expect(
+      Object.keys(workflow.on ?? {}).join() === 'workflow_dispatch',
+      'workflow_dispatch must be the only trigger'
+    );
+    expect(
+      job?.if === `${repository} && ${mainRef}`,
+      'if must admit only this repository on main'
+    );
+    expect(
+      job?.environment === environment,
+      `environment must be ${environment}`
+    );
+    expect(
+      JSON.stringify(workflow.permissions) === '{"contents":"read"}' &&
+        job?.permissions === undefined,
+      'permissions must be contents: read only'
+    );
+    expect(
+      Object.keys(workflow.jobs ?? {}).join() === id,
+      'the workflow must have no other job'
+    );
+  }
+  return errors;
+}
 
 function isProtectedProductionJob(file, id, workflow, job) {
   const expectedCondition = protectedProductionJobs.get(`${file}:${id}`);
@@ -59,8 +103,6 @@ function isProtectedProductionJob(file, id, workflow, job) {
     return false;
 
   const route = job['runs-on'];
-  if (file === 'shared-secret-write.yaml')
-    return route === protectedSecretWriteRoute;
   return (
     Array.isArray(route) &&
     route.length === 2 &&
@@ -105,6 +147,7 @@ async function lintSelfHostedWorkflows(workflows) {
   // Scan reusable callees and direct jobs so PR routes stay hosted across
   // callers. Protected dispatch jobs must match the reviewed exceptions.
   for (const [file, workflow] of Object.entries(workflows)) {
+    errors.push(...hostedSecretJobErrors(file, workflow));
     for (const [id, job] of Object.entries(workflow.jobs || {})) {
       if (!Object.hasOwn(job, 'runs-on')) continue;
       if (isProtectedProductionJob(file, id, workflow, job)) continue;
@@ -119,7 +162,11 @@ async function lintSelfHostedWorkflows(workflows) {
   return errors;
 }
 
-module.exports = { lintSelfHostedWorkflows, protectedProductionJobs };
+module.exports = {
+  hostedSecretJobs,
+  lintSelfHostedWorkflows,
+  protectedProductionJobs,
+};
 
 async function main() {
   const { readAllWorkflows } = require('./workflow-yaml-test-helper');

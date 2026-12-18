@@ -53,6 +53,12 @@ events before authorizing the protected production writer. Staging migrations
 run on GitHub-hosted Ubuntu. Run
 `node --test scripts/ci/self-hosted-policy.test.js` after routing changes.
 
+The jobs that generate or create a production secret value
+(`shared-secret-write.yaml`, `supabase-family-key.yaml` and
+`supabase-service-key.yaml`) use GitHub-hosted `ubuntu-24.04` instead. The same
+policy refuses any other runner, trigger, ref, environment or token permission
+for them.
+
 Keep Git, Bash, curl, GitHub CLI, OpenSSL and the PostgreSQL client on the
 runner service PATH. Grant admission and migration recovery use GitHub CLI.
 Recovery and Worlds Labs inventory require `psql`. The workflows install

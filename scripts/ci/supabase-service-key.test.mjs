@@ -116,7 +116,7 @@ test('SK-2: workflow_dispatch only; every input is a choice; main only', () => {
     job.if,
     "github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main'"
   );
-  assert.deepEqual(job['runs-on'], ['self-hosted', 'tuturuuu-protected']);
+  assert.equal(job['runs-on'], 'ubuntu-24.04');
   assert.ok(
     !/\b(?:schedule|workflow_run|push|pull_request_target):/.test(text)
   );

@@ -50,7 +50,9 @@ concurrency:
 jobs:
   manage:
     if: github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main'
-    runs-on: [self-hosted, tuturuuu-protected]
+    # A fresh GitHub-hosted machine per run, so no host keeps the value or the
+    # credentials. scripts/ci/self-hosted-policy.js pins this route.
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment: supabase-family-key
     steps:
