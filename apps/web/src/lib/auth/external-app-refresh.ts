@@ -15,6 +15,11 @@ import {
   type RefreshFamilyFence,
 } from '@/lib/app-coordination/refresh-replay';
 import {
+  APP_TOKEN_REFRESH_NOT_BEFORE_ENV,
+  isIssuedBeforeCutoff,
+  readRefreshCutoff,
+} from './app-token-refresh-cutoff';
+import {
   checkRefreshGrant,
   type RefreshApp,
   type RefreshGrant,
@@ -107,6 +112,17 @@ export async function verifyExternalAppRefreshToken({
   ) {
     return null;
   }
+
+  // The optional cut-off runs before the replay fence, so a refused token
+  // consumes nothing and leaves its family as it was.
+  const cutoff = readRefreshCutoff();
+  if (cutoff.kind === 'invalid') {
+    console.warn(
+      `${APP_TOKEN_REFRESH_NOT_BEFORE_ENV} is not an ISO UTC time; refusing refresh`
+    );
+    return 'unavailable';
+  }
+  if (isIssuedBeforeCutoff(claims, cutoff)) return null;
 
   const carriedFamily = readRefreshFamily(claims.scopes);
   const family =

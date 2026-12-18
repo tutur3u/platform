@@ -123,6 +123,55 @@ describe('external app refresh rate limiting', () => {
   });
 });
 
+describe('external app refresh cut-off', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.stubEnv('TUTURUUU_APP_COORDINATION_SECRET', 'test-secret');
+    vi.stubEnv('ABUSE_GUARD_FAMILIES', 'replay');
+    mocks.get.mockResolvedValue(null);
+    mocks.set.mockResolvedValue('OK');
+  });
+
+  afterEach(() => vi.unstubAllEnvs());
+
+  const refresh = () =>
+    token(['app-token:refresh', `app-token:family:${randomUUID()}`]);
+
+  it('is off by default', async () => {
+    expect(await verify(refresh())).toMatchObject({ graceReplay: false });
+  });
+
+  it('refuses a token issued before the cut-off without consuming it', async () => {
+    const issued = refresh();
+    vi.stubEnv(
+      'APP_TOKEN_REFRESH_NOT_BEFORE',
+      new Date(Date.now() + 60_000).toISOString()
+    );
+
+    expect(await verify(issued)).toBeNull();
+    expect(mocks.get).not.toHaveBeenCalled();
+    expect(mocks.set).not.toHaveBeenCalled();
+  });
+
+  it('keeps tokens issued at or after the cut-off', async () => {
+    vi.stubEnv(
+      'APP_TOKEN_REFRESH_NOT_BEFORE',
+      new Date(Date.now() - 60_000).toISOString()
+    );
+
+    expect(await verify(refresh())).toMatchObject({ graceReplay: false });
+  });
+
+  it('fails closed on a value that is not an ISO UTC time', async () => {
+    vi.stubEnv('APP_TOKEN_REFRESH_NOT_BEFORE', '2026-12-19');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    expect(await verify(refresh())).toBe('unavailable');
+    expect(mocks.set).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+});
+
 describe('isNonProductionDeployment', () => {
   it('treats production markers and unmarked production builds as production', () => {
     expect(isNonProductionDeployment({ VERCEL_ENV: 'production' })).toBe(false);
