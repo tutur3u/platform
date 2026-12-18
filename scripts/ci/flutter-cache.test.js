@@ -164,8 +164,12 @@ test('all caching mobile jobs use the wrapper, retain version pins and trigger o
           assert.deepEqual(step.with, {
             'flutter-version': '3.50.0',
             channel: 'stable',
-            // Windows cache uploads can stall the post-job step.
-            ...(name === 'mobile-build-windows.yaml' ? { cache: 'false' } : {}),
+            // Windows cache uploads can stall the post-job step, and store
+            // publishing holds signing credentials, so neither uses a cache.
+            ...(name === 'mobile-build-windows.yaml' ||
+            name === 'mobile-deploy-stores.yaml'
+              ? { cache: 'false' }
+              : {}),
           });
         }
       }

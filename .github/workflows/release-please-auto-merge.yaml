@@ -65,6 +65,7 @@ jobs:
       - name: Setup Bun
         uses: ./.github/actions/setup-bun-with-retry
         with:
+          cache-enabled: 'false'
           bun-version: 1.4.4
 
       - name: Setup Node.js
@@ -182,8 +183,8 @@ jobs:
         uses: ./.github/actions/run-with-turbo-remote-cache
         with:
           command: node scripts/ci/build-release-setup.mjs --concurrency=4
-          token: ${{ github.event_name != 'pull_request' && github.actor != 'dependabot[bot]' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production') && secrets.TURBO_TOKEN || '' }}
-          team: ${{ github.event_name != 'pull_request' && github.actor != 'dependabot[bot]' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production') && (vars.TURBO_TEAM || secrets.TURBO_TEAM) || '' }}
+          token: ''
+          team: ''
 
       # Release-please bumps apps/mobile/pubspec.yaml on every release, so
       # `touchesMobile()` in scripts/git-release-please.js is always true and
@@ -195,6 +196,7 @@ jobs:
         if: steps.plan.outputs.should_merge == 'true'
         uses: ./.github/actions/setup-flutter-with-cache
         with:
+          cache: "false"
           flutter-version: "3.50.0"
           channel: stable
 
@@ -271,8 +273,8 @@ jobs:
 
             echo "::error::Main kept advancing during release push."
             exit 1
-          token: ${{ github.event_name != 'pull_request' && github.actor != 'dependabot[bot]' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production') && secrets.TURBO_TOKEN || '' }}
-          team: ${{ github.event_name != 'pull_request' && github.actor != 'dependabot[bot]' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production') && (vars.TURBO_TEAM || secrets.TURBO_TEAM) || '' }}
+          token: ''
+          team: ''
 
       - name: Wait for exact main CI before production
         if: (steps.plan.outputs.should_merge == 'true' || steps.plan.outputs.needs_sync == 'true') && inputs.dry_run != true

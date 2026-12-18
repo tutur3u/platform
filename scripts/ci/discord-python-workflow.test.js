@@ -41,15 +41,15 @@ test('Python jobs pin immutable installers and preserve locked cache inputs', ()
   assert.equal(installerCount, 7);
 });
 
-test('workflow-run deployment uses automatic cache protection', () => {
+// The deploy job holds the Modal tokens, so it installs without the uv
+// cache that the CI test job saves.
+test('workflow-run deployment installs without the uv cache', () => {
   assert.deepEqual(modal.on.workflow_run.types, ['completed']);
   const installer = modal.jobs.deploy.steps.find((step) =>
     step.uses?.startsWith('astral-sh/setup-uv@')
   );
   assert.match(installer.uses, /^astral-sh\/setup-uv@[0-9a-f]{40}$/);
-  assert.equal(installer.with['enable-cache'], 'auto');
-  assert.equal(installer.with['prune-cache'], true);
-  assert.equal(installer.with['cache-dependency-glob'], 'apps/discord/uv.lock');
+  assert.equal(installer.with['enable-cache'], false);
 });
 
 test('Modal deployment retains trusted main completion and exact checkout', () => {

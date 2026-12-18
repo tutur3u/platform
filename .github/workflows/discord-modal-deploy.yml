@@ -349,9 +349,7 @@ jobs:
       - name: Set up uv
         uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         with:
-          enable-cache: auto
-          prune-cache: true
-          cache-dependency-glob: apps/discord/uv.lock
+          enable-cache: false
 
       - name: Install dependencies
         if: steps.trigger.outputs.trusted == 'true'

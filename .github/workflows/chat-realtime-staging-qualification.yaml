@@ -69,6 +69,7 @@ jobs:
           node-version: 24
       - uses: ./.github/actions/setup-bun-with-retry
         with:
+          cache-enabled: 'false'
           bun-version: 1.4.4
       - run: bun install --frozen-lockfile
       - name: Qualify staging

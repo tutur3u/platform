@@ -42,6 +42,7 @@ jobs:
           node-version: 24
       - uses: ./.github/actions/setup-flutter-with-cache
         with:
+          cache: "false"
           flutter-version: "3.50.0"
           channel: stable
       - name: Validate public configuration and packaging helpers

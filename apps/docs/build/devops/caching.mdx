@@ -115,6 +115,14 @@ and Supabase caches already do.
 - Pull requests, forks and Dependabot get no Turbo remote-cache credentials.
   They restore only default-branch Actions caches and never save them, which
   prevents cache poisoning.
+- Main build jobs run build-time code from every package and save the shared
+  caches, so a job that holds a deploy or production secret, an environment
+  or `id-token: write` restores none of them. It uses only actions reviewed
+  for such jobs, each with its cache off: `cache-enabled: 'false'` on
+  `setup-bun-with-retry`, `cache: "false"` on `setup-flutter-with-cache`,
+  `enable-cache: false` on `setup-uv`, no Turbo token, and no `actions/cache`
+  restore. `scripts/ci/secret-job-cache.test.js` enforces this across every
+  workflow; an action it does not know fails until it is reviewed and added.
 - `bun turbo:local run` uses the installed Turbo binary and strict task
   environment. It removes Turbo credentials and overrides, including the
   inherited native key. Existing task inputs and CI access rules still apply.

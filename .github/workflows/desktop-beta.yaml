@@ -262,6 +262,7 @@ jobs:
           fi
       - uses: ./.github/actions/setup-flutter-with-cache
         with:
+          cache: "false"
           flutter-version: "3.50.0"
           channel: stable
       - name: Validate public build configuration

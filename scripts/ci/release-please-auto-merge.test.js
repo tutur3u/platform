@@ -583,7 +583,9 @@ test('setup filters follow changed canonical package scripts without executing s
   ])
     assert.throws(() => releaseSetupArgs(invalid, 2));
 });
-test('initial and advanced setup use the same step-scoped remote cache wrapper', () => {
+// The merge job holds the release token, so it builds without the Turbo
+// remote cache that main build jobs write.
+test('initial and advanced setup use the same step-scoped wrapper without a remote cache', () => {
   const initial = workflow.slice(
     workflow.indexOf('- name: Build workspace setup'),
     workflow.indexOf('- name: Setup Flutter')
@@ -597,8 +599,8 @@ test('initial and advanced setup use the same step-scoped remote cache wrapper',
       step,
       /uses: \.\/\.github\/actions\/run-with-turbo-remote-cache/
     );
-    assert.match(step, /token: .*secrets\.TURBO_TOKEN/);
-    assert.match(step, /team: .*vars\.TURBO_TEAM/);
+    assert.match(step, /\n {10}token: ''\n/);
+    assert.match(step, /\n {10}team: ''\n/);
   }
 });
 

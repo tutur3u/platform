@@ -351,6 +351,7 @@ jobs:
       - name: Setup Bun
         uses: ./.github/actions/setup-bun-with-retry
         with:
+          cache-enabled: 'false'
           bun-version: 1.4.4
 
       - name: Setup Java
@@ -359,19 +360,10 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      # Production jobs read caches populated by trusted main builds.
-      - name: Restore Gradle dependencies without saving
-        id: gradle-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.gradle/wrapper/dists
-            ~/.gradle/caches/modules-2/files-2.1
-          key: gradle-downloads-v2-${{ runner.os }}-${{ runner.arch }}-java17
-
       - name: Setup Flutter
         uses: ./.github/actions/setup-flutter-with-cache
         with:
+          cache: "false"
           flutter-version: "3.50.0"
           channel: stable
 
@@ -568,20 +560,9 @@ jobs:
       - name: Setup Flutter
         uses: ./.github/actions/setup-flutter-with-cache
         with:
+          cache: "false"
           flutter-version: "3.50.0"
           channel: stable
-
-      # Production jobs read caches populated by trusted main builds.
-      - name: Restore CocoaPods downloads without saving
-        id: pods-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            /Users/runner/Library/Caches/CocoaPods
-            /Users/runner/.cocoapods/repos/trunk
-          key: ${{ runner.os }}-${{ runner.arch }}-flutter-ios-pods-${{ hashFiles('apps/mobile/pubspec.lock', 'apps/mobile/ios/Podfile', 'apps/mobile/ios/Podfile.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-${{ runner.arch }}-flutter-ios-pods-
 
       - name: Fetch iOS deployment bundle from Tuturuuu
         shell: bash
@@ -933,6 +914,7 @@ jobs:
         if: steps.preflight.outputs.ready == 'true' && steps.preflight.outputs.present != 'true'
         uses: ./.github/actions/setup-flutter-with-cache
         with:
+          cache: "false"
           flutter-version: "3.50.0"
           channel: stable
 

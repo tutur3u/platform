@@ -332,6 +332,7 @@ jobs:
       - name: Setup bun
         uses: ./.github/actions/setup-bun-with-retry
         with:
+          cache-enabled: 'false'
           bun-version: 1.4.1
 
       - name: Use Node.js 24
@@ -486,6 +487,7 @@ jobs:
       - name: Setup bun
         uses: ./.github/actions/setup-bun-with-retry
         with:
+          cache-enabled: 'false'
           bun-version: 1.4.1
 
       - name: Use Node.js 24
@@ -501,14 +503,6 @@ jobs:
         with:
           components: clippy, rustfmt
           targets: wasm32-unknown-unknown
-
-      - name: Restore toolchain-aware Cargo cache
-        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          shared-key: backend
-          key: native-and-worker
-          workspaces: apps/backend -> target
-          save-if: ${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production' }}
 
       - name: Install worker-build
         run: bash scripts/ci/run-with-backoff.sh cargo install worker-build --locked
@@ -547,6 +541,7 @@ jobs:
       - name: Setup bun
         uses: ./.github/actions/setup-bun-with-retry
         with:
+          cache-enabled: 'false'
           bun-version: 1.4.1
 
       - name: Use Node.js 24
@@ -593,6 +588,7 @@ jobs:
       - name: Setup bun
         uses: ./.github/actions/setup-bun-with-retry
         with:
+          cache-enabled: 'false'
           bun-version: 1.4.1
 
       - name: Use Node.js 24

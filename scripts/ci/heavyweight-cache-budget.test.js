@@ -114,7 +114,7 @@ const exemptions = [
     reason:
       'Explicit Buildx executable-only cache exemption; the action defaults cache-binary to true, independently of Docker layer exports.',
   })),
-  ...['verify', 'deploy-backend'].map((job) => ({
+  ...['verify'].map((job) => ({
     file: 'rust-backend.yml',
     job,
     uses: 'Swatinem/rust-cache@',
@@ -178,18 +178,6 @@ const exemptions = [
     reason:
       'Explicit Discord uv download-cache exemption; pruned and keyed by its owning lockfile, with dedicated workflow tests.',
   })),
-  {
-    file: 'discord-modal-deploy.yml',
-    job: 'deploy',
-    uses: 'astral-sh/setup-uv@',
-    with: {
-      'enable-cache': 'auto',
-      'prune-cache': true,
-      'cache-dependency-glob': 'apps/discord/uv.lock',
-    },
-    reason:
-      'Same pruned uv download scope; auto disables caching for sensitive workflow_run deployment events.',
-  },
 ];
 
 function exemptWriter(file, job, step) {
@@ -565,7 +553,7 @@ test('Gradle restores never register setup-java post-job saves', () => {
       }
     }
   }
-  assert.equal(restores, 2);
+  assert.equal(restores, 1);
 });
 
 test('mobile Gradle and CocoaPods saves use exactly the restored identity and paths', () => {

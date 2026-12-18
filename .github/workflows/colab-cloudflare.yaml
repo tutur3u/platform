@@ -205,6 +205,7 @@ jobs:
         run: node scripts/ci/workflow-release-admission.mjs apps/colab --require-explicit-source
       - uses: ./.github/actions/setup-bun-with-retry
         with:
+          cache-enabled: 'false'
           bun-version: 1.4.4
       - name: Register with the deployment coordinator
         id: coordinator

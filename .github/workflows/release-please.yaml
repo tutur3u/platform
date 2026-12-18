@@ -105,6 +105,7 @@ jobs:
       - name: Setup pinned Bun for generated lock metadata
         uses: ./.github/actions/setup-bun-with-retry
         with:
+          cache-enabled: 'false'
           bun-version: 1.4.4
 
       # Oxfmt comes from the committed lockfile of the trusted production

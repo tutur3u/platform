@@ -79,6 +79,7 @@ jobs:
           echo "PLAYGROUND_IMAGE_ID=$image_id" >> "$GITHUB_ENV"
       - uses: ./.github/actions/setup-bun-with-retry
         with:
+          cache-enabled: 'false'
           bun-version: 1.4.4
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:

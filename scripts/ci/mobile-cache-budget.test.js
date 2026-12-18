@@ -19,7 +19,7 @@ function assertGradleScope(step) {
   assert.deepEqual(step.with, { key, path: paths });
 }
 
-test('Gradle caches have one bounded main producer and two exact download-only consumers', () => {
+test('Gradle caches have one bounded main producer and one exact download-only consumer', () => {
   let restores = 0;
   let saves = 0;
   for (const [file, workflow] of Object.entries(readAllWorkflows())) {
@@ -56,7 +56,8 @@ test('Gradle caches have one bounded main producer and two exact download-only c
       }
     }
   }
-  assert.equal(restores, 2);
+  // The store publish job holds signing credentials and restores no cache.
+  assert.equal(restores, 1);
   assert.equal(saves, 1);
   assert.deepEqual(
     `${CACHE_PATHS.map((entry) => `~/${entry}`).join('\n')}\n`,
