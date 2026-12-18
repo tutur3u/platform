@@ -204,6 +204,15 @@ const createButton = () =>
 async function ready() {
   await waitFor(() => expect(createButton()).not.toBeDisabled());
 }
+// Selecting products fills the description in an effect. Typing before it
+// lands lets that effect overwrite the typed text.
+async function productDescriptionApplied() {
+  await waitFor(() =>
+    expect(screen.getByLabelText('Synthetic draft content')).toHaveValue(
+      'ws-invoices.invoice_for_product'
+    )
+  );
+}
 
 afterEach(cleanup);
 beforeEach(() => {
@@ -225,6 +234,7 @@ describe('basic invoice and an ended sign-in session', () => {
     );
     mount();
     await ready();
+    await productDescriptionApplied();
     fireEvent.change(screen.getByLabelText('Synthetic draft content'), {
       target: { value: 'Typed, not saved' },
     });
