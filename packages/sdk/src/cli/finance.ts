@@ -16,9 +16,9 @@ import {
   getTransactionListQuery,
   getTransactionPayload,
   getTransferPayload,
-  getWalletPayload,
 } from './finance-payloads';
 import { handleRecurring } from './finance-recurring';
+import { handleWallets } from './finance-wallets';
 import {
   getRequiredFinanceId,
   normalizeFinanceResource,
@@ -31,100 +31,6 @@ export interface FinanceCommandInput {
   json: boolean;
   positionals: string[];
   workspaceId: string;
-}
-
-async function handleWallets(input: FinanceCommandInput, action: string) {
-  const { client, flags, json, positionals, workspaceId } = input;
-  const id = positionals[3];
-
-  if (action === 'list') {
-    render(
-      paginateFinanceArray(
-        await client.finance.listWallets(workspaceId),
-        flags
-      ),
-      {
-        financeResource: 'wallets',
-        group: 'finance',
-        json,
-      }
-    );
-    return;
-  }
-  if (action === 'balance') {
-    if (flags.all === true) {
-      render(
-        getWalletBalanceSummary(await client.finance.listWallets(workspaceId)),
-        {
-          financeResource: 'wallet-balances',
-          group: 'finance',
-          json,
-        }
-      );
-      return;
-    }
-
-    render(
-      getWalletBalanceView(
-        await client.finance.getWallet(
-          workspaceId,
-          getRequiredFinanceId(action, 'wallets', id)
-        )
-      ),
-      {
-        financeResource: 'wallet-balances',
-        group: 'finance',
-        json,
-      }
-    );
-    return;
-  }
-  if (action === 'get') {
-    render(
-      await client.finance.getWallet(
-        workspaceId,
-        getRequiredFinanceId(action, 'wallets', id)
-      ),
-      {
-        financeResource: 'wallets',
-        group: 'finance',
-        json,
-      }
-    );
-    return;
-  }
-  if (action === 'create') {
-    render(
-      await client.finance.createWallet(
-        workspaceId,
-        getWalletPayload(flags, getFinancePositionalName(positionals))
-      ),
-      { financeResource: 'wallets', group: 'finance', json }
-    );
-    return;
-  }
-  if (action === 'update') {
-    render(
-      await client.finance.updateWallet(
-        workspaceId,
-        getRequiredFinanceId(action, 'wallets', id),
-        getWalletPayload(flags)
-      ),
-      { financeResource: 'wallets', group: 'finance', json }
-    );
-    return;
-  }
-  if (action === 'delete') {
-    render(
-      await client.finance.deleteWallet(
-        workspaceId,
-        getRequiredFinanceId(action, 'wallets', id)
-      ),
-      { financeResource: 'wallets', group: 'finance', json }
-    );
-    return;
-  }
-  throw new Error(`Unknown finance wallets action: ${action}`);
 }
 
 function getRequiredCheckpointWalletId(
@@ -232,52 +138,6 @@ async function handleCheckpoints(input: FinanceCommandInput, action: string) {
   }
 
   throw new Error(`Unknown finance checkpoints action: ${action}`);
-}
-
-function asRecord(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object'
-    ? (value as Record<string, unknown>)
-    : {};
-}
-
-function asString(value: unknown) {
-  return typeof value === 'string' ? value : undefined;
-}
-
-function asNumber(value: unknown) {
-  return typeof value === 'number' && Number.isFinite(value)
-    ? value
-    : undefined;
-}
-
-function getWalletBalanceView(wallet: unknown) {
-  const record = asRecord(wallet);
-  return {
-    id: asString(record.id),
-    name: asString(record.name),
-    balance: asNumber(record.balance) ?? 0,
-    currency: asString(record.currency),
-  };
-}
-
-function getWalletBalanceSummary(wallets: unknown[]) {
-  const balanceRows = wallets.map(getWalletBalanceView);
-  const totalsByCurrency = new Map<string, number>();
-
-  for (const wallet of balanceRows) {
-    const currency = wallet.currency || 'UNKNOWN';
-    totalsByCurrency.set(
-      currency,
-      (totalsByCurrency.get(currency) ?? 0) + wallet.balance
-    );
-  }
-
-  return {
-    wallets: balanceRows,
-    totals: [...totalsByCurrency.entries()]
-      .sort(([left], [right]) => left.localeCompare(right))
-      .map(([currency, balance]) => ({ currency, balance })),
-  };
 }
 
 async function handleTransactions(input: FinanceCommandInput, action: string) {

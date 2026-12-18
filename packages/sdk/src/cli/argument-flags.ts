@@ -15,6 +15,7 @@ export const argumentFlags: ReadonlySet<string> = new Set([
   'amount',
   'apply',
   'archived',
+  'archived-only',
   'assignees',
   'audit-limit',
   'balance',

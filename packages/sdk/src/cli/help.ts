@@ -6,6 +6,7 @@ import {
 } from './help-task-fields';
 import { feedbackHelp } from './feedback';
 import { boardsHelp } from './help-boards';
+import { financeWalletsHelp } from './help-finance-wallets';
 import { boxHelp } from './help-devbox';
 import {
   formatHelp,
@@ -68,7 +69,7 @@ const helpTopics: Record<string, HelpTopic> = {
   feedback: feedbackHelp,
   finance: {
     commands: [
-      'wallets [list|get|balance|create|update|delete]',
+      'wallets [list|get|balance|create|update|delete|archive|unarchive]',
       'checkpoints [list|get|create|update|delete|summary|batch]',
       'transactions [list|get|create|update|delete|export|stats]',
       'transfers [create|update|migrate]',
@@ -556,32 +557,7 @@ const actionHelpTopics: Record<string, Record<string, HelpTopic>> = {
       ],
       usage: 'ttr finance transfers [create|update|migrate] [options]',
     },
-    wallets: {
-      examples: [
-        'ttr finance wallets',
-        'ttr finance wallets get <wallet-id>',
-        'ttr finance wallets balance <wallet-id>',
-        'ttr finance wallets balance --all',
-        'ttr finance wallets create "Cash" --currency VND --balance 0 --type STANDARD',
-        'ttr finance wallets update <wallet-id> --name "Operating Cash"',
-      ],
-      options: [
-        '--name <name>               wallet name; positional text is also accepted',
-        '--currency <code>           currency code',
-        '--balance <number>          wallet balance',
-        '--type <STANDARD|CREDIT>    wallet type',
-        '--description <text>        wallet description',
-        '--report-opt-in <boolean>   include in reports',
-        '--limit <number>            credit limit',
-        '--statement-date <number>   credit statement day',
-        '--payment-date <number>     credit payment day',
-        '--all                       show balance for all accessible wallets',
-        '--page <n>, --page-size <n> paginate list output',
-        '--json-payload <json>       explicit payload override',
-        '--json                      print machine-readable JSON',
-      ],
-      usage: 'ttr finance wallets [list|get|balance|create|update|delete] [id]',
-    },
+    wallets: financeWalletsHelp,
   },
   tasks: {
     bulk: {

@@ -22,6 +22,8 @@ export interface FinanceBudgetUpsertPayload {
 }
 
 export type WalletPayload = Partial<{
+  /** Archives (true) or restores (false) the wallet; updates only. */
+  archived: boolean;
   id: string;
   name: string;
   balance: number;

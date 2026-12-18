@@ -252,6 +252,9 @@ Common finance examples:
 ```bash
 ttr finance wallets
 ttr finance wallets --page 2 --page-size 10
+ttr finance wallets --include-archived
+ttr finance wallets archive <wallet-id> --yes
+ttr finance wallets unarchive <wallet-id>
 ttr finance wallets create "Cash" --currency VND --balance 0 --type STANDARD
 ttr finance wallets update <wallet-id> --name "Operating Cash"
 ttr finance transactions --page-size 10

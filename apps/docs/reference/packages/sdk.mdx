@@ -947,6 +947,11 @@ resolution, and finance permission checks on the same path.
 ttr finance wallets
 ttr finance wallets --page 2 --page-size 10
 ttr finance wallets get <wallet-id>
+ttr finance wallets --include-archived
+ttr finance wallets --archived-only --json
+ttr finance wallets archive <wallet-id>
+ttr finance wallets archive <wallet-id> --yes
+ttr finance wallets unarchive <wallet-id>
 ttr finance wallets balance <wallet-id>
 ttr finance wallets balance --all
 ttr finance wallets create "Cash" --currency VND --balance 0 --type STANDARD
@@ -975,6 +980,14 @@ ttr finance budgets status
 ttr finance recurring create "Rent" --amount 5000000 --wallet <wallet-id> --frequency monthly --start-date 2026-05-01
 ttr finance recurring upcoming --days-ahead 30
 ```
+
+`ttr finance wallets` lists active wallets. `--include-archived` adds archived
+wallets and `--archived-only` lists only them; table and JSON output carry an
+archived column or flag, and `wallets get` shows `archived_at`. `archive` warns
+when the balance is not zero and asks for confirmation, or fails without a
+prompt unless `--yes` is passed. The workspace default wallet cannot be
+archived until another default is chosen. `wallets balance --all` still counts
+archived wallets.
 
 ### Short links
 
