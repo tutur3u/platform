@@ -1,10 +1,14 @@
 import type { NestedOptions } from '@tiptap/extension-drag-handle';
 
 const TABLE_CELL_TYPES = new Set(['tableCell', 'tableHeader']);
+/** A toggle's title and body only exist inside it, so neither moves alone. */
+const TOGGLE_PART_TYPES = new Set(['detailsSummary', 'detailsContent']);
 
 /**
  * Which block the grip follows: any block or list item, at any depth, except
- * content inside a table cell, where the whole table is the draggable block.
+ * content inside a table cell, where the whole table is the draggable block,
+ * and a toggle's title, which drags the whole toggle. Blocks inside a
+ * toggle's body keep their own grips.
  * Edge detection stays off: it hands the grip to the parent whenever the
  * pointer is near a block's left or top edge, which is exactly where the
  * first line of a list item starts.
@@ -20,6 +24,11 @@ export const BLOCK_DRAG_NESTING: NestedOptions = {
         }
         return 0;
       },
+    },
+    {
+      id: 'togglePart',
+      evaluate: ({ node }) =>
+        TOGGLE_PART_TYPES.has(node.type.name) ? 1000 : 0,
     },
   ],
 };

@@ -90,6 +90,13 @@ const content: JSONContent = {
       ],
     },
     paragraph('Closing paragraph.'),
+    {
+      type: 'details',
+      content: [
+        { type: 'detailsSummary', content: text('Toggle title') },
+        { type: 'detailsContent', content: [paragraph('Toggle body')] },
+      ],
+    },
   ],
 };
 

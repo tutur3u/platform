@@ -1,4 +1,5 @@
-import { Editor } from '@tiptap/core';
+import { Editor, type JSONContent } from '@tiptap/core';
+import { defaultRules } from '@tiptap/extension-drag-handle';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import {
   BLOCK_DRAG_NESTING,
@@ -104,30 +105,39 @@ describe('measureFirstLine', () => {
 });
 
 describe('BLOCK_DRAG_NESTING', () => {
-  function editorWithTable() {
+  const paragraph = (text: string): JSONContent => ({
+    type: 'paragraph',
+    content: [{ type: 'text', text }],
+  });
+
+  function createEditor() {
     const editor = new Editor({
       extensions: getEditorExtensions(),
       content: {
         type: 'doc',
         content: [
-          { type: 'paragraph', content: [{ type: 'text', text: 'top' }] },
+          paragraph('top'),
+          {
+            type: 'bulletList',
+            content: [{ type: 'listItem', content: [paragraph('item')] }],
+          },
           {
             type: 'table',
             content: [
               {
                 type: 'tableRow',
-                content: [
-                  {
-                    type: 'tableCell',
-                    content: [
-                      {
-                        type: 'paragraph',
-                        content: [{ type: 'text', text: 'cell' }],
-                      },
-                    ],
-                  },
-                ],
+                content: [{ type: 'tableCell', content: [paragraph('cell')] }],
               },
+            ],
+          },
+          {
+            type: 'details',
+            content: [
+              {
+                type: 'detailsSummary',
+                content: [{ type: 'text', text: 'toggle title' }],
+              },
+              { type: 'detailsContent', content: [paragraph('toggle body')] },
             ],
           },
         ],
@@ -137,28 +147,57 @@ describe('BLOCK_DRAG_NESTING', () => {
     return editor;
   }
 
-  function deduction(editor: Editor, text: string, depth: number) {
+  /**
+   * The block the grip follows with the pointer in `text`, ranked the way the
+   * drag handle ranks the pointer's ancestors: default rules plus ours, from
+   * a base of 1000, excluded at zero or below, the deepest winning a tie.
+   */
+  function dragTarget(editor: Editor, text: string) {
     let pos = -1;
     editor.state.doc.descendants((node, at) => {
       if (pos < 0 && node.isText && node.text === text) pos = at + 1;
     });
     const $pos = editor.state.doc.resolve(pos);
-    const [rule] = BLOCK_DRAG_NESTING.rules ?? [];
-    return rule?.evaluate({ $pos, depth } as Parameters<
-      NonNullable<typeof rule>['evaluate']
-    >[0]);
+    const rules = [...defaultRules, ...(BLOCK_DRAG_NESTING.rules ?? [])];
+    const ranked: { name: string; score: number; depth: number }[] = [];
+    for (let depth = $pos.depth; depth > 0; depth -= 1) {
+      const parent = $pos.node(depth - 1);
+      const index = $pos.index(depth - 1);
+      const context = {
+        node: $pos.node(depth),
+        pos: $pos.before(depth),
+        depth,
+        parent,
+        index,
+        isFirst: index === 0,
+        isLast: index === parent.childCount - 1,
+        $pos,
+        view: editor.view,
+      };
+      let score = 1000;
+      for (const rule of rules) score -= rule.evaluate(context);
+      if (score > 0)
+        ranked.push({ name: context.node.type.name, score, depth });
+    }
+    ranked.sort((a, b) => b.score - a.score || b.depth - a.depth);
+    return ranked[0]?.name;
   }
 
-  it('offers top-level blocks and leaves edge detection off', () => {
+  it('leaves every block reachable with edge detection off', () => {
     expect(BLOCK_DRAG_NESTING.allowedContainers).toBeUndefined();
     expect(BLOCK_DRAG_NESTING.edgeDetection).toBe('none');
-    expect(deduction(editorWithTable(), 'top', 1)).toBe(0);
+    const editor = createEditor();
+    expect(dragTarget(editor, 'top')).toBe('paragraph');
+    expect(dragTarget(editor, 'item')).toBe('listItem');
   });
 
   it('drags the table as a whole, never the content of a cell', () => {
-    const editor = editorWithTable();
-    // doc > table(1) > tableRow(2) > tableCell(3) > paragraph(4)
-    expect(deduction(editor, 'cell', 4)).toBe(1000);
-    expect(deduction(editor, 'cell', 1)).toBe(0);
+    expect(dragTarget(createEditor(), 'cell')).toBe('table');
+  });
+
+  it('drags a whole toggle by its title, and a block in its body alone', () => {
+    const editor = createEditor();
+    expect(dragTarget(editor, 'toggle title')).toBe('details');
+    expect(dragTarget(editor, 'toggle body')).toBe('paragraph');
   });
 });

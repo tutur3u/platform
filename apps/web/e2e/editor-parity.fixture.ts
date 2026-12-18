@@ -54,7 +54,7 @@ function firstCharBox(page: Page, text: string) {
       range.setEnd(node, 1);
       const r = range.getBoundingClientRect();
       const block = (node.parentElement as HTMLElement).closest(
-        'li, p, h1, h2, h3'
+        'li, p, h1, h2, h3, summary'
       ) as HTMLElement;
       const b = block.getBoundingClientRect();
       return {
@@ -168,6 +168,48 @@ test.describe('drag handles', () => {
 
     expect(await outline(page)).toContain(
       'bulletList[First goal|Second goal|Third goal]'
+    );
+  });
+
+  test('dragging a toggle by its title moves the whole toggle', async ({
+    page,
+  }) => {
+    await open(page);
+    await hoverText(page, 'Toggle title');
+    const handle = await visibleHandle(page);
+    const target = await firstCharBox(page, 'Opening paragraph');
+
+    await page.mouse.move(handle.left + 6, mid(handle));
+    await page.mouse.down();
+    await page.mouse.move(target.block.left + 20, target.block.top + 2, {
+      steps: 12,
+    });
+    await page.mouse.up();
+
+    const toggles = await page.evaluate(() =>
+      (window.fixtureEditor?.getJSON().content ?? [])
+        .map((node, index) => ({ node, index }))
+        .filter(({ node }) => node.type === 'details')
+        .map(({ node, index }) => ({
+          index,
+          parts: (node.content ?? []).map(
+            (part) =>
+              `${part.type}:${
+                part.type === 'detailsSummary'
+                  ? (part.content?.[0]?.text ?? '')
+                  : (part.content?.[0]?.content?.[0]?.text ?? '')
+              }`
+          ),
+        }))
+    );
+    expect(toggles).toHaveLength(1);
+    expect(toggles[0]?.parts).toEqual([
+      'detailsSummary:Toggle title',
+      'detailsContent:Toggle body',
+    ]);
+    const order = await outline(page);
+    expect(toggles[0]?.index).toBeLessThan(
+      order.indexOf('paragraph:Opening paragraph for the fixture document.')
     );
   });
 });
