@@ -86,15 +86,14 @@ export default function DocumentShareDialog({
               key={value}
               htmlFor={`${idPrefix}-${value}`}
               className={cn(
-                'flex cursor-pointer items-center gap-3 rounded-lg border p-3 text-sm transition-colors hover:bg-accent',
-                current === value && 'border-primary bg-accent'
+                'flex items-center gap-3 rounded-lg border p-3 text-sm transition-colors',
+                pending === null
+                  ? 'cursor-pointer hover:bg-accent/50'
+                  : 'cursor-not-allowed',
+                current === value && 'border-primary bg-accent hover:bg-accent'
               )}
             >
-              <RadioGroupItem
-                id={`${idPrefix}-${value}`}
-                value={value}
-                aria-label={label}
-              />
+              <RadioGroupItem id={`${idPrefix}-${value}`} value={value} />
               {pending === value ? (
                 <Loader2 className="size-4 animate-spin text-muted-foreground" />
               ) : (
