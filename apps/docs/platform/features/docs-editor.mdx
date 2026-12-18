@@ -61,7 +61,8 @@ not indent. Screen readers announce this through the editor's
 
 A document shared publicly opens at `/documents/{documentId}` as a read-only
 page. It reads only the document's id, name and content. The browser tab shows
-the document's name.
+the document's name. Public documents are reachable by link only: the page
+sends `noindex, nofollow`, so search engines do not list them.
 
 The share dialog offers private and public as a single choice. The selected row
 is outlined, and the rows are locked while a change saves.
@@ -77,4 +78,5 @@ is outlined, and the rows are locked while a change saves.
   `keyboard.test.ts` and `table-menu.test.tsx` cover the join, ranking and
   keyboard rules.
 - **Public page:** `public-document.test.tsx` covers the columns and the title
-  of the public page.
+  of the public page, and `layout.test.ts` covers its `noindex` robots
+  metadata.

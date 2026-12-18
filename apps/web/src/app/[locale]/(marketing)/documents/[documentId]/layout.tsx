@@ -64,6 +64,8 @@ export const generateMetadata = async ({
       title,
       description,
       imageAlt: `${title} - Tuturuuu`,
+      // Shared documents are reachable by link only; search engines skip them.
+      indexable: false,
       pathname: `/documents/${documentId}`,
     },
     locale
