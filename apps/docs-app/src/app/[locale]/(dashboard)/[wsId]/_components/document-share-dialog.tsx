@@ -1,7 +1,6 @@
 'use client';
 
 import {
-  Check,
   CheckCheck,
   ExternalLink,
   Globe,
@@ -17,11 +16,15 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@tuturuuu/ui/dialog';
+import { Label } from '@tuturuuu/ui/label';
+import { RadioGroup, RadioGroupItem } from '@tuturuuu/ui/radio-group';
 import { Separator } from '@tuturuuu/ui/separator';
 import { useTranslations } from 'next-intl';
 import { QRCodeCanvas } from 'qrcode.react';
 import { useState } from 'react';
 import { TTR_URL } from '@/constants/common';
+
+type Visibility = 'public' | 'private';
 
 interface DocumentShareDialogProps {
   isOpen: boolean;
@@ -39,25 +42,27 @@ export default function DocumentShareDialog({
   onUpdateVisibility,
 }: DocumentShareDialogProps) {
   const t = useTranslations('docs-app');
-  const [updating, setUpdating] = useState(false);
+  const [pending, setPending] = useState<Visibility | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
   // Web serves the public reader for shared documents.
   const publicLink = `${TTR_URL}/documents/${documentId}`;
+  const current: Visibility = isPublic ? 'public' : 'private';
 
-  const changeVisibility = async (next: boolean) => {
-    setUpdating(true);
-    await onUpdateVisibility(next);
-    setCopiedLink(false);
-    setUpdating(false);
+  const changeVisibility = async (next: Visibility) => {
+    if (next === current || pending) return;
+    setPending(next);
+    try {
+      await onUpdateVisibility(next === 'public');
+      setCopiedLink(false);
+    } finally {
+      setPending(null);
+    }
   };
-  const visibilityIcon = (selected: boolean, Icon: typeof Globe) =>
-    selected ? (
-      <Check className="size-4" />
-    ) : updating ? (
-      <Loader2 className="size-4 animate-spin" />
-    ) : (
-      <Icon className="size-4" />
-    );
+
+  const options = [
+    { value: 'private', label: t('visibility_private'), Icon: Lock },
+    { value: 'public', label: t('visibility_public'), Icon: Globe },
+  ] as const;
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
@@ -68,28 +73,28 @@ export default function DocumentShareDialog({
             {isPublic ? t('share_public_hint') : t('share_private_hint')}
           </DialogDescription>
         </DialogHeader>
-        <div className="flex gap-2">
-          <Button
-            type="button"
-            variant="secondary"
-            className="w-full"
-            onClick={() => void changeVisibility(true)}
-            disabled={isPublic || updating}
-          >
-            {visibilityIcon(isPublic, Globe)}
-            <span className="line-clamp-1">{t('visibility_public')}</span>
-          </Button>
-          <Button
-            type="button"
-            variant="secondary"
-            className="w-full"
-            onClick={() => void changeVisibility(false)}
-            disabled={!isPublic || updating}
-          >
-            {visibilityIcon(!isPublic, Lock)}
-            <span className="line-clamp-1">{t('visibility_private')}</span>
-          </Button>
-        </div>
+        <RadioGroup
+          value={current}
+          onValueChange={(value) => void changeVisibility(value as Visibility)}
+          disabled={pending !== null}
+          aria-label={t('share_title')}
+          className="gap-2"
+        >
+          {options.map(({ value, label, Icon }) => (
+            <Label
+              key={value}
+              className="flex cursor-pointer items-center gap-3 rounded-lg border p-3 font-normal has-data-[state=checked]:border-primary has-data-[state=checked]:bg-primary/5"
+            >
+              <RadioGroupItem value={value} aria-label={label} />
+              {pending === value ? (
+                <Loader2 className="size-4 animate-spin text-muted-foreground" />
+              ) : (
+                <Icon className="size-4 text-muted-foreground" />
+              )}
+              <span className="line-clamp-1">{label}</span>
+            </Label>
+          ))}
+        </RadioGroup>
         {isPublic && (
           <>
             <Separator />

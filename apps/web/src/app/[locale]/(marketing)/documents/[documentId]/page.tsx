@@ -2,6 +2,7 @@ import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import DocumentPageContent from './document-content';
+import { PUBLIC_DOCUMENT_COLUMNS } from './public-document';
 
 export const metadata: Metadata = {
   title: 'Document Preview',
@@ -19,7 +20,7 @@ const getDocument = async (documentId: string) => {
 
   const { data, error } = await sbAdmin
     .from('workspace_documents')
-    .select('*')
+    .select(PUBLIC_DOCUMENT_COLUMNS)
     .eq('id', documentId)
     .eq('is_public', true)
     .single();

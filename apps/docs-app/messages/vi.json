@@ -101,8 +101,8 @@
       "table_delete": "Xóa bảng"
     },
     "untitled": "Tài liệu chưa đặt tên",
-    "visibility_private": "Chỉ tôi và người quản lý tài liệu",
-    "visibility_public": "Công khai"
+    "visibility_private": "Thành viên có quyền truy cập",
+    "visibility_public": "Bất kỳ ai có liên kết"
   },
   "docs-editor": {
     "breadcrumb": "Vị trí tài liệu",

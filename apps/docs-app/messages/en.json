@@ -101,8 +101,8 @@
       "table_delete": "Delete table"
     },
     "untitled": "Untitled document",
-    "visibility_private": "Only me and document managers",
-    "visibility_public": "Public"
+    "visibility_private": "Workspace members with access",
+    "visibility_public": "Anyone with the link"
   },
   "docs-editor": {
     "breadcrumb": "Document location",

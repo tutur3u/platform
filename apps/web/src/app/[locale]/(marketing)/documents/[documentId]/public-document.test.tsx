@@ -1,0 +1,66 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { publicDocumentContent } from './public-document';
+
+const select = vi.fn();
+const row = {
+  id: 'd1',
+  name: 'Plan',
+  content: { type: 'doc', content: [] },
+};
+
+vi.mock('@tuturuuu/supabase/next/server', () => ({
+  createAdminClient: async () => ({
+    from: () => ({
+      select: (columns: string) => {
+        select(columns);
+        const query = {
+          eq: () => query,
+          single: async () => ({ data: row, error: null }),
+        };
+        return query;
+      },
+    }),
+  }),
+}));
+vi.mock('next/navigation', () => ({
+  notFound: () => {
+    throw new Error('not found');
+  },
+}));
+vi.mock('./document-content', () => ({ default: () => null }));
+
+beforeEach(() => select.mockClear());
+
+describe('public document page', () => {
+  it('reads only the id, name and content of the document', async () => {
+    const { default: PublicDocumentPage } = await import('./page');
+    const element = await PublicDocumentPage({
+      params: Promise.resolve({ documentId: 'd1' }),
+    });
+
+    expect(select).toHaveBeenCalledWith('id, name, content');
+    expect(element.props.document).toEqual(row);
+  });
+});
+
+describe('publicDocumentContent', () => {
+  it('keeps stored editor JSON', () => {
+    const doc = { type: 'doc', content: [{ type: 'paragraph' }] };
+    expect(publicDocumentContent(doc)).toBe(doc);
+    expect(publicDocumentContent(JSON.stringify(doc))).toEqual(doc);
+  });
+
+  it('wraps plain text from older documents in a paragraph', () => {
+    expect(publicDocumentContent('Hello')).toEqual({
+      type: 'doc',
+      content: [
+        { type: 'paragraph', content: [{ type: 'text', text: 'Hello' }] },
+      ],
+    });
+  });
+
+  it('has no content for an empty document', () => {
+    expect(publicDocumentContent(null)).toBe(null);
+    expect(publicDocumentContent('')).toBe(null);
+  });
+});
