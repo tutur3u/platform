@@ -118,6 +118,81 @@ describe('Track proxy redirects under a basePath', () => {
     );
   });
 
+  // On the mount the Supabase cookie probe misses: the shared session the
+  // mounted auth resolved is the only signal that the visitor is signed in.
+  it.each([
+    ['bare root', '/'],
+    ['locale root', '/vi'],
+  ])(
+    'redirects the mounted %s when only the shared session is present',
+    async (_, path) => {
+      mocks.hasSupportedSupabaseAuthCookie.mockReturnValue(false);
+      mocks.getCurrentUserDefaultWorkspace.mockResolvedValue({
+        id: 'personal-id',
+        personal: true,
+      });
+
+      const response = await proxy(mounted(path));
+
+      expect(response.headers.get('location')).toBe(
+        'https://tuturuuu.com/track/personal'
+      );
+    }
+  );
+
+  it('still redirects the mounted root when the default workspace lookup fails', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    mocks.hasSupportedSupabaseAuthCookie.mockReturnValue(false);
+    mocks.getCurrentUserDefaultWorkspace.mockRejectedValue(
+      new Error('unreachable')
+    );
+
+    const response = await proxy(mounted('/'));
+
+    expect(response.headers.get('location')).toBe(
+      'https://tuturuuu.com/track/personal'
+    );
+  });
+
+  it('keeps the internal workspace for a mounted root default', async () => {
+    mocks.hasSupportedSupabaseAuthCookie.mockReturnValue(false);
+    mocks.getCurrentUserDefaultWorkspace.mockResolvedValue({
+      id: '00000000-0000-0000-0000-000000000000',
+      personal: false,
+    });
+
+    const response = await proxy(mounted('/'));
+
+    expect(response.headers.get('location')).toBe(
+      'https://tuturuuu.com/track/internal'
+    );
+  });
+
+  it('sends a signed-out mounted root to login, not a workspace', async () => {
+    mocks.hasSupportedSupabaseAuthCookie.mockReturnValue(false);
+    mocks.resolveMountedSharedSession.mockResolvedValue({
+      error: 'App session refresh unavailable',
+      ok: false,
+    });
+
+    const response = await proxy(mounted('/'));
+    const login = new URL(response.headers.get('location') ?? '');
+
+    expect(login.origin + login.pathname).toBe('https://tuturuuu.com/login');
+    expect(mocks.getCurrentUserDefaultWorkspace).not.toHaveBeenCalled();
+  });
+
+  it('leaves a signed-out subdomain root without a workspace redirect', async () => {
+    mocks.hasSupportedSupabaseAuthCookie.mockReturnValue(false);
+
+    const response = await proxy(
+      new NextRequest('https://track.tuturuuu.com/')
+    );
+
+    expect(response.headers.get('location') ?? '').not.toContain('/personal');
+    expect(mocks.getCurrentUserDefaultWorkspace).not.toHaveBeenCalled();
+  });
+
   it('uses the mounted callback when a protected request is signed out', async () => {
     mocks.resolveMountedSharedSession.mockResolvedValue({
       error: 'App session refresh unavailable',
