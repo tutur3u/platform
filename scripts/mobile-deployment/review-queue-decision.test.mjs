@@ -97,7 +97,11 @@ test('a deferred review in the newest successful iOS run dispatches', async () =
     1: [iosJob('release', 'success', true)],
   });
   const decision = await decideReviewRetry(
-    [run(1, 'release'), run(2, 'release'), run(3, 'retry_ios_review', 'failure')],
+    [
+      run(1, 'release'),
+      run(2, 'release'),
+      run(3, 'retry_ios_review', 'failure'),
+    ],
     readJobs,
     NOW
   );
@@ -194,8 +198,7 @@ test('a recent successful retry reports recovery once the streak is clear', asyn
     2: [iosJob('retry_ios_review', 'success', false)],
   });
   assert.equal(
-    (await decideReviewRetry([run(1, 'release'), recent], readJobs, NOW))
-      .alert,
+    (await decideReviewRetry([run(1, 'release'), recent], readJobs, NOW)).alert,
     'recovered'
   );
   const old = { ...recent, updated_at: '2026-12-18T20:00:00Z' };
@@ -205,11 +208,12 @@ test('a recent successful retry reports recovery once the streak is clear', asyn
   );
 });
 
-test('verify-store records a deferred review as a step output', async () => {
+test('a deferred review is recorded as a step output', async () => {
   const { mkdtempSync, readFileSync, rmSync } = await import('node:fs');
   const { tmpdir } = await import('node:os');
   const { join } = await import('node:path');
-  const { recordExternalReviewDeferred } = await import('./verify-store.mjs');
+  const { recordExternalReviewDeferred } =
+    await import('./review-queue-decision.mjs');
   const dir = mkdtempSync(join(tmpdir(), 'review-deferred-'));
   const output = join(dir, 'output');
   try {

@@ -8,10 +8,10 @@ import {
 } from './testflight-groups.mjs';
 export { selectBetaGroups } from './testflight-groups.mjs';
 import { sign } from 'node:crypto';
-import { appendFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
+import { recordExternalReviewDeferred } from './review-queue-decision.mjs';
 import { isTuturuuuReviewEmail } from '../../packages/utils/src/email/reviewer-domain.mjs';
 import {
   BetaHistoryUnavailableError,
@@ -160,15 +160,6 @@ export async function assignBetaGroup(
     }
     throw new Error(message);
   }
-}
-
-/**
- * Tells the workflow that this build's external review was deferred, so the
- * credential-free review queue knows a build is waiting for a retry.
- */
-export function recordExternalReviewDeferred(env = process.env) {
-  if (env.GITHUB_OUTPUT)
-    appendFileSync(env.GITHUB_OUTPUT, 'external_review=deferred\n');
 }
 
 export async function distributeTestFlightBuild(apple, appId, buildId, config) {

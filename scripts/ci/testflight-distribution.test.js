@@ -190,10 +190,7 @@ test('the review queue decides without store credentials before it dispatches', 
   assert.deepEqual(decide.permissions, { actions: 'read', contents: 'read' });
   assert.equal(decide.environment, undefined);
   assert.doesNotMatch(JSON.stringify(decide), /secrets\./u);
-  assert.match(
-    decide.steps.at(-1).run,
-    /review-queue-decision\.mjs decide$/u
-  );
+  assert.match(decide.steps.at(-1).run, /review-queue-decision\.mjs decide$/u);
   // Only the alert job reads a secret, and only the alert sink token.
   const alert = queue.jobs.alert;
   assert.equal(alert.environment, 'ci-alerts');

@@ -32,6 +32,15 @@ export const RECOVERY_WINDOW_MS = 2 * 60 * 60 * 1000;
 export const MAX_JOB_READS = 10;
 const FAILED = new Set(['failure', 'timed_out']);
 
+/**
+ * Called by verify-store.mjs when a build's external review was deferred: the
+ * step output lets the iOS job run its marker step, which this queue reads.
+ */
+export function recordExternalReviewDeferred(env = process.env) {
+  if (env.GITHUB_OUTPUT)
+    appendFileSync(env.GITHUB_OUTPUT, 'external_review=deferred\n');
+}
+
 /** The store mode of a run, from its dispatch title, or null. */
 export function runMode(run) {
   if (run?.event !== 'workflow_dispatch') return null;
