@@ -154,28 +154,34 @@ async function readIncomingHeaderStore() {
   }
 }
 
-/** "No request scope" errors thrown by `cookies()` in Next.js and vinext. */
+/**
+ * The exact "no request scope" errors `cookies()` throws in Next.js and
+ * vinext. Anchored so dynamic-usage, prerender and "use cache" signals, which
+ * can quote these words, are rethrown.
+ */
 const MISSING_REQUEST_SCOPE =
-  /`cookies` was called outside a request scope|cookies\(\) can only be called from/u;
+  /^(?:`cookies` was called outside a request scope\.(?: Read more: https:\/\/nextjs\.org\/docs\/messages\/next-dynamic-api-wrong-context)?|cookies\(\) can only be called from a Server Component, Route Handler, or Server Action\.)$/u;
 
 /**
- * Service-role clients read no cookies. `cookies()` still runs so a rendered
- * route stays dynamic, but a streamed response body can outlive the request
- * scope (vinext releases it when the handler returns its Response), and the
- * client must stay usable there.
+ * The service-role client never reads or writes cookies or request headers, so
+ * no user session can attach to it. `cookies()` still runs so a rendered route
+ * stays dynamic, but a streamed response body can outlive the request scope
+ * (vinext releases it when the handler returns its Response), and the client
+ * must stay usable there.
  */
-async function markDynamicWithinRequest(
-  cookies: () => Promise<unknown>
-): Promise<undefined> {
+async function createServiceRoleServerClient<T>(): Promise<SupabaseClient<T>> {
+  const { url, key } = checkSecretEnvVariables();
+  const { cookies } = await import('next/headers');
   try {
     await cookies();
   } catch (error) {
-    if (
-      !(error instanceof Error && MISSING_REQUEST_SCOPE.test(error.message))
-    ) {
+    if (!(error instanceof Error && MISSING_REQUEST_SCOPE.test(error.message)))
       throw error;
-    }
   }
+  return createServerClient<T>(url, key, {
+    cookieOptions: getSupabaseCookieOptions(url),
+    cookies: { getAll: () => [] as SupabaseCookie[], setAll() {} },
+  });
 }
 
 async function createGenericClient<T = Database>(
@@ -183,19 +189,15 @@ async function createGenericClient<T = Database>(
   requestUrl?: string | URL | null,
   headerStore?: { get(name: string): string | null }
 ): Promise<SupabaseClient<T>> {
-  const { url, key } = isAdmin
-    ? checkSecretEnvVariables()
-    : checkEnvVariables();
+  if (isAdmin) return createServiceRoleServerClient<T>();
+  const { url, key } = checkEnvVariables();
   // Lazy `next/headers` import — see getRequestUrlFromHeaders above. Keeps the
   // static module graph clean so middleware/proxy consumers build under Turbopack.
   const { cookies } = await import('next/headers');
-  // Only the session client reads the store; it has no credential without one.
-  const cookieStore = isAdmin
-    ? await markDynamicWithinRequest(cookies)
-    : await cookies();
+  // Outside a request scope this throws: the session client has no fallback.
+  const cookieStore = await cookies();
   const incomingHeaders = headerStore ?? (await readIncomingHeaderStore());
   if (
-    !isAdmin &&
     incomingHeaders
       ?.get('cookie')
       ?.split(';')
@@ -204,46 +206,35 @@ async function createGenericClient<T = Database>(
     return createNoCookieAnonProxyClient<T>();
   const resolvedRequestUrl = requestUrl ?? (await getRequestUrlFromHeaders());
   const cookieOptions = getSupabaseCookieOptions(url, resolvedRequestUrl);
-  const sessionHeaders = isAdmin
-    ? undefined
-    : sessionUserAgentHeaders(incomingHeaders);
+  const sessionHeaders = sessionUserAgentHeaders(incomingHeaders);
   const client = createServerClient<T>(url, key, {
     ...(sessionHeaders ? { global: { headers: sessionHeaders } } : {}),
     cookieOptions,
-    cookies: cookieStore
-      ? createCookieHandler(cookieStore, url, cookieOptions)
-      : {
-          getAll() {
-            return [] as SupabaseCookie[];
-          },
-
-          setAll(_: SupabaseCookie[]) {},
-        },
+    cookies: createCookieHandler(cookieStore, url, cookieOptions),
   });
-  if (cookieStore)
-    recordEndedSessions(client.auth, {
-      currentSession: () =>
-        getSupabaseAuthCookieSession(
-          cookieStore.getAll(),
-          getSupabaseAuthCookieUrls(url)
-        ),
-      update: (change) => {
-        const value = updateEndedSessions(
-          readEndedSessions(cookieStore.getAll()),
-          change
+  recordEndedSessions(client.auth, {
+    currentSession: () =>
+      getSupabaseAuthCookieSession(
+        cookieStore.getAll(),
+        getSupabaseAuthCookieUrls(url)
+      ),
+    update: (change) => {
+      const value = updateEndedSessions(
+        readEndedSessions(cookieStore.getAll()),
+        change
+      );
+      if (value === null) return;
+      try {
+        cookieStore.set(
+          ENDED_SESSIONS_COOKIE_NAME,
+          value,
+          endedSessionsCookieOptions(cookieOptions)
         );
-        if (value === null) return;
-        try {
-          cookieStore.set(
-            ENDED_SESSIONS_COOKIE_NAME,
-            value,
-            endedSessionsCookieOptions(cookieOptions)
-          );
-        } catch {
-          // Server Components cannot write cookies; they do not sign out.
-        }
-      },
-    });
+      } catch {
+        // Server Components cannot write cookies; they do not sign out.
+      }
+    },
+  });
   return client;
 }
 
