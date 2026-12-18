@@ -38,6 +38,7 @@ import {
 import {
   satelliteWrites,
   uncertainPublication,
+  uploadedVersionMayExist,
 } from './satellite-worker-writes.mjs';
 import {
   createCloudflare,
@@ -619,7 +620,8 @@ export async function publish(
       : 'failed';
     // An uncertain publication may have left the candidate serving.
     if (receipt.outcome === 'uncertain') delete receipt.latestIsNotServing;
-    else if (receipt.version) receipt.latestIsNotServing = true;
+    else if (receipt.version || uploadedVersionMayExist(receipt))
+      receipt.latestIsNotServing = true;
     record('error', { message: error.message });
     throw error;
   }

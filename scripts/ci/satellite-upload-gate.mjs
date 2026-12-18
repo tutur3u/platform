@@ -223,6 +223,9 @@ export async function gatedSatelliteUpload({
   reserve,
   verifyDeployment,
   revalidate,
+  // Receives `upload-gate-closed` once the gate stops serving, saying whether
+  // any version POST reached the provider.
+  record,
   cloudflare = fetch,
   // Monotonic: a wall-clock step must not stretch a fence's reuse window.
   now = () => performance.now(),
@@ -244,6 +247,10 @@ export async function gatedSatelliteUpload({
   const assetsPath = `/client/v4/accounts/${account}/workers/assets/upload`;
   let totalUploadBytes = 0;
   let versionAttempted = false;
+  let versionForwarded = false;
+  // Set first when the gate stops serving: a handler still awaiting its fence
+  // then forwards nothing, so `versionForwarded` is final once recorded.
+  let gateClosed = false;
   let sessionInFlight = false;
   let sessionAttempts = 0;
   let requested;
@@ -291,10 +298,18 @@ export async function gatedSatelliteUpload({
   };
   const server = createServer(async (request, response) => {
     let assetHeld = false;
-    const refuse = () => {
-      // Method and path only: no query values, headers or bodies.
+    let stage = 'request';
+    const refuse = (reason, error) => {
+      // Method, path and a reason code only: no query values, headers or
+      // bodies. A fence failure adds the first line of its own message.
+      const detail =
+        error instanceof Error
+          ? `: ${String(error.message.split('\n')[0])
+              .replace(/[^\x20-\x7e]/gu, '?')
+              .slice(0, 160)}`
+          : '';
       console.error(
-        `Satellite upload gate refused ${String(request.method).slice(0, 16)} ${String(request.url).split('?')[0].slice(0, 300)}`
+        `Satellite upload gate refused ${String(request.method).slice(0, 16)} ${String(request.url).split('?')[0].slice(0, 300)} (${reason}${detail})`
       );
       if (response.headersSent) return response.destroy();
       response.writeHead(409, { 'content-type': 'application/json' });
@@ -310,13 +325,14 @@ export async function gatedSatelliteUpload({
     try {
       // Only the pinned cf CLI may speak through the gate, and only as itself:
       // anything else is refused before a fence, reservation or provider call.
-      if (request.headers['user-agent'] !== userAgent) return refuse();
+      if (request.headers['user-agent'] !== userAgent)
+        return refuse('user-agent');
       const method = request.method;
       const resolved = resolveSatelliteUpstreamUrl(request.url, method, {
         account,
         worker,
       });
-      if (!resolved) return refuse();
+      if (!resolved) return refuse('target');
       const { kind, url } = resolved;
       const read = kind === 'read';
       const versionPost = kind === 'versionPost';
@@ -332,7 +348,7 @@ export async function gatedSatelliteUpload({
             request.headers.authorization !== `Bearer ${assetPlan.jwt}`
           : !accountAuth
       )
-        return refuse();
+        return refuse('auth');
       const headers = new Headers({ 'user-agent': userAgent });
       for (const name of ['accept', 'content-type'])
         if (request.headers[name]) headers.set(name, request.headers[name]);
@@ -349,16 +365,17 @@ export async function gatedSatelliteUpload({
           bytes += chunk.length;
           totalUploadBytes += chunk.length;
           if (bytes > 128 * 1024 * 1024 || totalUploadBytes > 512 * 1024 * 1024)
-            return refuse();
+            return refuse('size');
           chunks.push(chunk);
         }
         body = Buffer.concat(chunks);
         // Writes end for good after the version POST or a failed fence.
-        if (versionAttempted || fenceFailed) return refuse();
+        if (versionAttempted || fenceFailed) return refuse('closed');
         if (versionPost) {
           // The version POST goes last and alone.
-          if (sessionInFlight || assetsInFlight > 0) return refuse();
+          if (sessionInFlight || assetsInFlight > 0) return refuse('in-flight');
           versionAttempted = true;
+          stage = 'fence';
           await fence('upload');
         } else if (assetSession) {
           // One session per run, counting one in flight: a second plan could
@@ -369,16 +386,17 @@ export async function gatedSatelliteUpload({
             sessionInFlight ||
             ++sessionAttempts > ASSET_ATTEMPTS
           )
-            return refuse();
+            return refuse('session');
           try {
             requested = assetManifest(body);
           } catch {
-            return refuse();
+            return refuse('manifest');
           }
           sessionInFlight = true;
+          stage = 'fence';
           await fence('assets');
         } else {
-          if (++assetPosts > assetPlan.budget) return refuse();
+          if (++assetPosts > assetPlan.budget) return refuse('budget');
           const tail = url.pathname.slice(assetsPath.length);
           if (assetPlan.perFile) {
             const hash = tail.slice(1);
@@ -388,18 +406,24 @@ export async function gatedSatelliteUpload({
               !assetPlan.hashes.has(hash) ||
               attempts > ASSET_ATTEMPTS
             )
-              return refuse();
+              return refuse('asset');
             attemptsByHash.set(hash, attempts);
           } else if (tail !== '' || url.search !== '?base64=true') {
-            return refuse();
+            return refuse('asset');
           }
           assetsInFlight += 1;
           assetHeld = true;
+          stage = 'fence';
           if (now() - lastFence >= ASSET_FENCE_REUSE_MS) await refence();
         }
+        stage = 'request';
         // Another write may have ended the run while this one awaited.
-        if (fenceFailed || (versionAttempted && !versionPost)) return refuse();
+        if (fenceFailed || (versionAttempted && !versionPost))
+          return refuse('closed');
       }
+      if (gateClosed) return refuse('closed');
+      stage = 'provider';
+      if (versionPost) versionForwarded = true;
       const result = await cloudflare(url, {
         method,
         headers,
@@ -430,7 +454,7 @@ export async function gatedSatelliteUpload({
         try {
           assetPlan = assetSessionPlan(requested, payload);
         } catch {
-          return refuse();
+          return refuse('plan');
         }
       }
       if (assetSession) sessionInFlight = false;
@@ -439,8 +463,8 @@ export async function gatedSatelliteUpload({
           result.headers.get('content-type') ?? 'application/json',
       });
       response.end(payload);
-    } catch {
-      refuse();
+    } catch (error) {
+      refuse(stage, stage === 'fence' ? error : undefined);
     } finally {
       if (assetHeld) assetsInFlight -= 1;
     }
@@ -453,8 +477,10 @@ export async function gatedSatelliteUpload({
       proxyToken
     );
   } finally {
+    gateClosed = true;
     server.closeAllConnections();
     await new Promise((resolve) => server.close(resolve));
+    record?.('upload-gate-closed', { versionForwarded });
   }
 }
 

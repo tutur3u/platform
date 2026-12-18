@@ -18,6 +18,7 @@ import {
 } from './independent-release-ci.mjs';
 import { prepareUpload } from './marketing-previous-assets.mjs';
 import { executeGatedPublisher } from './satellite-upload-gate.mjs';
+import { proveUploadNotServing } from './satellite-worker-writes.mjs';
 import { publicationRun } from './serving-workers-identity.mjs';
 import { publish, restore } from './serving-workers.mjs';
 
@@ -535,6 +536,58 @@ export function satelliteReleaseFences(env, dependencies = {}) {
   };
 }
 
+// The guarded upload for one satellite: the cf publisher runs behind the
+// upload gate, and a failed upload records whether it provably serves nothing
+// before the failure propagates.
+export function satelliteUploadGate(
+  env,
+  config,
+  {
+    outDir,
+    receiptPath,
+    execute = executeGatedPublisher,
+    prepare = prepareUpload,
+  } = {}
+) {
+  return async (
+    args,
+    { before, serving, record, fence: check, verifyDeployment }
+  ) => {
+    await prepare(config, { outDir, receiptPath, serving, env, record });
+    const stdout = await execute(
+      process.execPath,
+      ['scripts/ci/void-cf-publisher.mjs', ...args],
+      env,
+      {
+        account: env.CLOUDFLARE_ACCOUNT_ID,
+        worker: config.worker,
+        token: env.CLOUDFLARE_API_TOKEN,
+        verifyDeployment,
+        record,
+        revalidate: () => check(),
+        reserve: async (operation) => {
+          const intent = {
+            operation,
+            requestId: randomUUID(),
+            baselineVersion: serving,
+            expectedDeployment: before.id,
+          };
+          record('pending-write', intent);
+          await check(intent);
+        },
+      }
+    ).catch(async (error) => {
+      await proveUploadNotServing({
+        verifyDeployment,
+        record,
+        deployment: before.id,
+      });
+      throw error;
+    });
+    return JSON.parse(stdout.trim().split('\n').at(-1));
+  };
+}
+
 async function main(mode, env) {
   const app = env.APP;
   const sha = admittedSource(env);
@@ -597,41 +650,7 @@ async function main(mode, env) {
     requireMatchingOrigin: true,
     hold: productionPublicationHold(`${app}-cloudflare.yaml`),
     ...satelliteReleaseFences(env),
-    uploadGate: async (
-      args,
-      { before, serving, record, fence: check, verifyDeployment }
-    ) => {
-      await prepareUpload(config, {
-        outDir,
-        receiptPath,
-        serving,
-        env,
-        record,
-      });
-      const stdout = await executeGatedPublisher(
-        process.execPath,
-        ['scripts/ci/void-cf-publisher.mjs', ...args],
-        env,
-        {
-          account: env.CLOUDFLARE_ACCOUNT_ID,
-          worker: config.worker,
-          token: env.CLOUDFLARE_API_TOKEN,
-          verifyDeployment,
-          revalidate: () => check(),
-          reserve: async (operation) => {
-            const intent = {
-              operation,
-              requestId: randomUUID(),
-              baselineVersion: serving,
-              expectedDeployment: before.id,
-            };
-            record('pending-write', intent);
-            await check(intent);
-          },
-        }
-      );
-      return JSON.parse(stdout.trim().split('\n').at(-1));
-    },
+    uploadGate: satelliteUploadGate(env, config, { outDir, receiptPath }),
     guardPublisherWrites: true,
     receiptPath,
     artifact: { name: config.artifact(sha), sha256: digest },

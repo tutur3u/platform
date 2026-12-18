@@ -135,14 +135,73 @@ export function satelliteWrites({
   return { writeDeployment, restoreGuarded, writtenId, pending };
 }
 
+// Run after a failed guarded upload, once the publisher has exited and the
+// gate is closed. A fresh read that still shows the pre-upload deployment
+// proves the upload serves nothing; a failed or different read records
+// nothing, so the outcome stays uncertain.
+export async function proveUploadNotServing({
+  verifyDeployment,
+  record,
+  deployment,
+}) {
+  try {
+    await verifyDeployment();
+  } catch {
+    return false;
+  }
+  record('upload-not-serving', { deployment });
+  return true;
+}
+
+const afterLastUpload = (steps) =>
+  steps.slice(
+    steps.findLastIndex(
+      ({ step, operation }) =>
+        step === 'pending-write' && operation === 'upload'
+    ) + 1
+  );
+const neverForwarded = ({ step, versionForwarded }) =>
+  step === 'upload-gate-closed' && versionForwarded === false;
+
+// A guarded upload that returned no version ID stays uncertain unless a later
+// step proves it changed nothing that serves: the upload gate closed without
+// forwarding any version POST, or a fresh read after the publisher exited
+// showed the pre-upload deployment still serving. The gate never forwards a
+// deployment write, so an uploaded version it let through cannot serve.
+function uploadSettled(steps) {
+  return afterLastUpload(steps).some(
+    (entry) => neverForwarded(entry) || entry.step === 'upload-not-serving'
+  );
+}
+
+// A reserved upload with no version ID may still have created a version, which
+// is then the newest one and not the serving one, unless the gate proves it
+// never forwarded a version POST.
+export function uploadedVersionMayExist(receipt) {
+  return (
+    !receipt.version &&
+    receipt.steps.some(
+      ({ step, operation }) =>
+        step === 'pending-write' && operation === 'upload'
+    ) &&
+    !afterLastUpload(receipt.steps).some(neverForwarded)
+  );
+}
+
 export function uncertainPublication(receipt, guarded) {
-  return receipt.steps.some(
-    ({ step, operation }) =>
-      step === 'restore-failed' ||
-      step === 'write-unconfirmed' ||
-      (guarded &&
-        !receipt.version &&
-        step === 'pending-write' &&
-        operation === 'upload')
+  if (
+    receipt.steps.some(
+      ({ step }) => step === 'restore-failed' || step === 'write-unconfirmed'
+    )
+  )
+    return true;
+  return (
+    guarded &&
+    !receipt.version &&
+    receipt.steps.some(
+      ({ step, operation }) =>
+        step === 'pending-write' && operation === 'upload'
+    ) &&
+    !uploadSettled(receipt.steps)
   );
 }

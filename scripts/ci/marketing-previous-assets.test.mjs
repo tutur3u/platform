@@ -549,10 +549,19 @@ test('the upload is prepared inside the gate, before the publisher runs', () => 
     new URL('./satellite-workers-production.mjs', import.meta.url),
     'utf8'
   );
-  const gate = script.slice(script.indexOf('uploadGate: async ('));
-  const prepared = gate.indexOf('await prepareUpload(config, {');
+  const gate = script.slice(
+    script.indexOf('export function satelliteUploadGate(')
+  );
+  assert.match(gate, /^ {4}prepare = prepareUpload,$/m);
+  const prepared = gate.indexOf(
+    'await prepare(config, { outDir, receiptPath, serving, env, record });'
+  );
   assert.ok(prepared > 0);
-  assert.ok(prepared < gate.indexOf('await executeGatedPublisher('));
+  assert.ok(prepared < gate.indexOf('await execute('));
+  assert.match(
+    script,
+    /uploadGate: satelliteUploadGate\(env, config, \{ outDir, receiptPath \}\),/
+  );
 });
 
 test('the publish job keeps the Marketing build for the next release', () => {

@@ -410,6 +410,26 @@ stop setting to `disabled` and record the run and receipt for the release owner.
   70 minutes and `serving-worker-publish.yaml` 90.
   `serving-workers-workflow.test.mjs` fails when any workflow job that runs a
   publish allows less than the floor plus its coordinator wait.
+- A guarded satellite upload that fails without returning a version ID is
+  `uncertain` unless the receipt proves that nothing serves from it. Either of
+  two steps after the last upload reservation is proof. `upload-gate-closed`
+  with `versionForwarded: false` means no version POST reached Cloudflare: the
+  gate stops forwarding before it records this, so a request still waiting at
+  its fence is refused. `upload-not-serving` means a fresh read, taken after
+  the publisher exited, still showed the pre-upload deployment. The gate never
+  forwards a deployment write, so a version it let through cannot serve until
+  an assign. A proven receipt is `failed`, the deploy coordinator records it as
+  failure-safe, and production stays open. When a version may have been
+  created, the receipt also sets `latestIsNotServing`, because that version is
+  then the newest one. Without proof, the coordinator records `unknown` and
+  stops the app until an operator resolves the deployment and resumes it.
+  `write-unconfirmed` and `restore-failed` stay `uncertain` whatever the
+  upload proof says. Every gate refusal logs
+  `Satellite upload gate refused <method> <path> (<reason>)`. The reason is
+  `user-agent`, `target`, `auth`, `size`, `closed`, `in-flight`, `session`,
+  `manifest`, `budget`, `asset`, `plan`, `fence`, `request` (the request
+  failed before it was forwarded) or `provider`. A `fence` refusal adds the
+  first line of the fence error.
 - **Roll back.** Read `rollbackVersion` from the receipt and run
   `cf workers deployments create --worker <worker> --strategy percentage --versions '[{"version_id":"<rollbackVersion>","percentage":100}]'`.
   Routes, custom domains, schedules and the gateway are never changed by this
