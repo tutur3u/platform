@@ -81,6 +81,13 @@ inputs:
     description: Optional 40-hex live SHA observed before dispatch for atomic production compare-and-set
     required: false
     default: ''
+  release-read-token:
+    description: >-
+      Begin only; 'true' sends the job's GITHUB_TOKEN so the coordinator checks
+      a dispatched release tag against main at an authenticated rate limit.
+      Only for jobs whose token is read-only.
+    required: false
+    default: 'false'
 outputs:
   publish:
     description: >-
@@ -114,6 +121,7 @@ runs:
         DC_ARTIFACT_DIGEST: ${{ inputs.artifact-digest }}
         GH_TOKEN: ${{ github.token }}
         OBSERVED_CURRENT_SHA: ${{ inputs.observed-current-sha }}
+        DC_RELEASE_READ_TOKEN: ${{ inputs.release-read-token }}
       run: |
         node "${GITHUB_ACTION_PATH}/../../../scripts/ci/deploy-coordinator-client.mjs" begin
     - if: inputs.phase == 'attach'

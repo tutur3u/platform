@@ -18,8 +18,9 @@ import type { CasProof, Result } from './types';
 import { InvalidInput } from './validate';
 
 // The release job's own short-lived token, sent only so GitHub answers the
-// ancestry question at an authenticated rate limit. The header name carries
-// "token" so Cloudflare's request logs redact its value.
+// release's ancestry and reachability questions at an authenticated rate
+// limit. The header name carries "token" so Cloudflare's request logs redact
+// its value.
 export const ANCESTRY_TOKEN_HEADER = 'x-github-read-token';
 const ANCESTRY_TOKEN = /^[A-Za-z0-9._-]{20,4096}$/u;
 // Their release jobs hold a token with deployments: write, which must not
@@ -52,11 +53,13 @@ export type AdmissionTarget = {
 export type AdmissionEnv = {
   mainFollowEnabled?: boolean;
   now: () => number;
-  // Request-scoped. Used for the one GitHub compare call and nothing else.
+  // Request-scoped. Used only for this request's GitHub reads: the release
+  // tag's reachability from main and the compare-and-set ancestry.
   ancestryToken?: string;
   mainFollowCall?: (operation: MainFollowOperation) => Promise<Result<unknown>>;
   verifyMainReachability?: (args: {
     claims: GithubClaims;
+    token?: string;
   }) => Promise<MainReachabilityResult>;
   verifyCasAncestry?: (args: {
     baseSha: string;
@@ -79,7 +82,7 @@ export async function enforceMainReachability(
   }
   const verifier =
     env.verifyMainReachability ?? verifyProductionMainReachability;
-  const checked = await verifier({ claims });
+  const checked = await verifier({ claims, token: env.ancestryToken });
   return checked.ok ? null : error(403, 'FORBIDDEN', checked.reason);
 }
 

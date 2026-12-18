@@ -16,14 +16,23 @@ const TOKEN_ORIGIN = 'https://deploy.tuturuuu.com';
 // job, so the coordinator asks GitHub anonymously for them.
 export const ANONYMOUS_ANCESTRY_PROJECTS = new Set(['tasks', 'mastermind']);
 
-// Only a forward production compare-and-set makes the coordinator ask GitHub.
+// A dispatched release tag is checked for reachability from main. Its job
+// opts in through the action's release-read-token input, which only jobs with
+// a read-only token may set.
+const isReleaseTagDispatch = (env) =>
+  env.DC_RELEASE_READ_TOKEN === 'true' &&
+  env.GITHUB_EVENT_NAME === 'workflow_dispatch' &&
+  env.GITHUB_REF?.startsWith('refs/tags/release/') === true;
+
+// The coordinator asks GitHub for a forward production compare-and-set and for
+// a dispatched release tag.
 export function ancestryHeaders({ env, config, cas }) {
   const token = env.GH_TOKEN;
   if (
     !token ||
     config.origin !== TOKEN_ORIGIN ||
     config.environment !== 'production' ||
-    cas?.ancestryProof?.status !== 'ahead' ||
+    (cas?.ancestryProof?.status !== 'ahead' && !isReleaseTagDispatch(env)) ||
     ANONYMOUS_ANCESTRY_PROJECTS.has(config.project)
   )
     return {};

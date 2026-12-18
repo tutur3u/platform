@@ -114,6 +114,66 @@ describe('release ancestry token', () => {
     }
   });
 
+  test('leaves an opted-in job for a dispatched release tag without a compare-and-set', () => {
+    const tag = {
+      GH_TOKEN: TOKEN,
+      DC_RELEASE_READ_TOKEN: 'true',
+      GITHUB_EVENT_NAME: 'workflow_dispatch',
+      GITHUB_REF: 'refs/tags/release/marketing/0123456789ab',
+    };
+    assert.deepEqual(ancestryHeaders({ env: tag, config, cas: undefined }), {
+      [ANCESTRY_TOKEN_HEADER]: TOKEN,
+    });
+    for (const [label, change] of Object.entries({
+      'not opted in': { env: { DC_RELEASE_READ_TOKEN: 'false' } },
+      'opt-in unset': { env: { DC_RELEASE_READ_TOKEN: undefined } },
+      'a push': { env: { GITHUB_EVENT_NAME: 'push' } },
+      'a branch': { env: { GITHUB_REF: 'refs/heads/main' } },
+      'another tag': { env: { GITHUB_REF: 'refs/tags/v1.0.0' } },
+      'no token': { env: { GH_TOKEN: undefined } },
+      'another host': { origin: 'https://deploy.tuturuuu.com.evil.test' },
+      staging: { environment: 'staging' },
+      tasks: { project: 'tasks' },
+      mastermind: { project: 'mastermind' },
+    })) {
+      const { env: e = {}, ...rest } = change;
+      assert.deepEqual(
+        ancestryHeaders({
+          env: { ...tag, ...e },
+          config: { ...config, ...rest },
+          cas: undefined,
+        }),
+        {},
+        label
+      );
+    }
+  });
+
+  test('a release-tag registration carries the token in its header and nowhere retained', async () => {
+    const h = harness(
+      {
+        [`POST ${PROD}/deployments`]: [created],
+        [`POST ${PROD}/deployments/:id/claim`]: [granted],
+      },
+      {
+        DC_RELEASE_READ_TOKEN: 'true',
+        GITHUB_EVENT_NAME: 'workflow_dispatch',
+        GITHUB_REF: 'refs/tags/release/calendar/0123456789ab',
+      }
+    );
+    h.client.casProof = async () => undefined;
+    const result = await begin(h.client, h.deps);
+    assert.equal(result.publish, true);
+    const [registration] = h.sent('/deployments');
+    assert.equal(registration.init.headers[ANCESTRY_TOKEN_HEADER], TOKEN);
+    for (const { path, init } of h.server.calls)
+      assert.ok(!String(init.body ?? '').includes(TOKEN), path);
+    // The state file and the step outputs (publish, deployment-id) are what
+    // the job keeps; neither holds the token, and neither does the log.
+    assert.ok(h.state.value);
+    assert.ok(!JSON.stringify([h.logs, h.state, result]).includes(TOKEN));
+  });
+
   test('travels in one header on registration and claim, never in a body, another call or a log', async () => {
     const h = harness({
       [`POST ${PROD}/deployments`]: [created],
@@ -176,11 +236,33 @@ describe('release ancestry token', () => {
         isReadOnly(permissions) || ANONYMOUS_ANCESTRY_PROJECTS.has(project),
         `${name}: ${JSON.stringify(permissions)}`
       );
-    assert.deepEqual(jobs.map(({ name }) => name).sort(), [
+    assert.deepEqual([...new Set(jobs.map(({ name }) => name))].sort(), [
       'mastermind-cloudflare.yaml#deploy',
       'satellite-workers-production.yaml#publish',
       'serving-worker-publish.yaml#publish',
       'tasks-cloudflare.yaml#publish',
+      'wave1-native-production.yaml#publish',
+    ]);
+  });
+
+  // The release-tag opt-in sends the token without a compare-and-set, so it
+  // is allowed only where the token is read-only, never for a writable job
+  // kept anonymous.
+  test('opts in to the release-tag token only from read-only jobs', () => {
+    const optedIn = ancestryJobs(readWorkflows()).filter(
+      ({ releaseReadToken }) => releaseReadToken !== undefined
+    );
+    for (const { name, project, permissions, releaseReadToken } of optedIn) {
+      assert.equal(releaseReadToken, 'true', name);
+      assert.ok(
+        isReadOnly(permissions),
+        `${name}: ${JSON.stringify(permissions)}`
+      );
+      assert.ok(!ANONYMOUS_ANCESTRY_PROJECTS.has(project), name);
+    }
+    assert.deepEqual(optedIn.map(({ name }) => name).sort(), [
+      'satellite-workers-production.yaml#publish',
+      'serving-worker-publish.yaml#publish',
       'wave1-native-production.yaml#publish',
     ]);
   });
@@ -238,11 +320,13 @@ function ancestryJobs(workflows) {
         .filter(
           (step) =>
             /actions\/deploy-coordinator(?:@|$)/u.test(step.uses ?? '') &&
-            step.with?.['observed-current-sha'] !== undefined
+            (step.with?.['observed-current-sha'] !== undefined ||
+              step.with?.['release-read-token'] !== undefined)
         )
         .map((step) => ({
           name: `${file}#${id}`,
           project: step.with.project,
+          releaseReadToken: step.with['release-read-token'],
           permissions: job.permissions ?? workflow.permissions,
         }))
     )

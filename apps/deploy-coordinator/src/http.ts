@@ -72,6 +72,7 @@ export type RouterEnv = {
   mainFollowSchedule?: (at: number | null) => Promise<void>;
   verifyMainReachability?: (args: {
     claims: GithubClaims;
+    token?: string;
   }) => Promise<MainReachabilityResult>;
   ancestryToken?: string;
   verifyCasAncestry?: (args: {
@@ -533,7 +534,7 @@ async function ciAction(
       throw new v.InvalidInput('Invalid requireLatest');
     if (action === 'check' && body.requireLatest === true) {
       const reachabilityDenied = await enforceMainReachability(
-        env,
+        withAncestryToken(request, env, target),
         target,
         claims
       );

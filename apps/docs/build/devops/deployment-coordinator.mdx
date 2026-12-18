@@ -498,18 +498,29 @@ publishes, as it does for every other coordinator refusal.
 A refused registration leaves no deployment record and runs before any upload,
 so rerunning the failed job cannot publish twice.
 
+A production registration dispatched from a `release/` tag is also checked:
+the coordinator resolves the tag and confirms its commit is on `main`, and
+refuses with `403 FORBIDDEN` and a `GITHUB_API_<status>` reason when GitHub
+gives no usable answer. A forward check that asks for the latest repeats it.
+
 GitHub allows few anonymous requests per address, and Workers share addresses.
 The client therefore sends the job's own `GITHUB_TOKEN` in the
 `X-GitHub-Read-Token` header:
 
-- only to `https://deploy.tuturuuu.com`, and only when this check runs;
-- the coordinator uses it for that one compare request to `api.github.com`,
-  refuses redirects, and never stores, logs or returns it. Cloudflare's request
-  logs redact headers whose name contains `token`;
+- only to `https://deploy.tuturuuu.com`, and only when one of these checks
+  runs. For a release tag, the job opts in with the deploy-coordinator action's
+  `release-read-token: 'true'` input on its begin step;
+- the coordinator uses it only for that request's reads of the fixed
+  `tutur3u/platform` repository on `api.github.com`, refuses redirects, and
+  never stores, logs or returns it. A token GitHub refuses fails the check; it
+  is never retried anonymously. Cloudflare's request logs redact headers whose
+  name contains `token`;
+- the job's state file and step outputs never hold it;
 - Tasks and Mastermind send none, because their publish jobs hold
   `deployments: write`. The coordinator ignores the header for them and asks
-  anonymously. A contract test refuses any other job that requests the check
-  with a write scope besides `id-token`.
+  anonymously. A contract test refuses any other job that requests the check,
+  or sets `release-read-token`, with a write scope besides `id-token`. Devbox
+  Control holds `deployments: write` and does not opt in.
 
 Tasks and Mastermind releases can therefore still be refused at random with
 `GITHUB_API_403`. When "Register with the deployment coordinator" fails that

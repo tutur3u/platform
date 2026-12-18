@@ -384,6 +384,7 @@ jobs:
           environment: production
           max-wait-minutes: '5'
           observed-current-sha: ${{ inputs.observed_current_sha }}
+          release-read-token: 'true'
       - name: Require the coordinator lease
         env:
           ADMITTED: ${{ steps.coordinator.outputs.publish }}
