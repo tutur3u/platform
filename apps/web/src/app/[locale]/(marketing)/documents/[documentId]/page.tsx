@@ -1,5 +1,4 @@
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
-import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { NextIntlClientProvider } from 'next-intl';
 import { getMessages } from 'next-intl/server';
@@ -10,11 +9,6 @@ import {
 import { defaultLocale, type Locale, supportedLocales } from '@/i18n/routing';
 import DocumentPageContent from './document-content';
 import { PUBLIC_DOCUMENT_COLUMNS } from './public-document';
-
-export const metadata: Metadata = {
-  title: 'Document Preview',
-  description: 'Review an example Tuturuuu document shared from the platform.',
-};
 
 interface Props {
   params: Promise<{

@@ -69,6 +69,20 @@ describe('public document page', () => {
   });
 });
 
+describe('public document metadata', () => {
+  it('leaves the title to the layout, which names the document', async () => {
+    const page = await import('./page');
+    expect(page).not.toHaveProperty('metadata');
+    expect(page).not.toHaveProperty('generateMetadata');
+
+    const { generateMetadata } = await import('./layout');
+    const metadata = await generateMetadata({
+      params: Promise.resolve({ locale: 'en', documentId: 'd1' }),
+    });
+    expect(JSON.stringify(metadata.title)).toContain('Plan');
+  });
+});
+
 describe('publicDocumentContent', () => {
   it('keeps stored editor JSON', () => {
     const doc = { type: 'doc', content: [{ type: 'paragraph' }] };

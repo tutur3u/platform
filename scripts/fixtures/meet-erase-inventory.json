@@ -56,7 +56,7 @@
   },
   "publicDocumentPage": {
     "path": "apps/web/src/app/[locale]/(marketing)/documents/[documentId]/page.tsx",
-    "sha256": "90e02ec8217a88157cbd43a78c27507f3b4feb02f14d75985d17fa62bb40b0d8",
+    "sha256": "356fc49fb4c77b9bc9fcc8b7b8920e73cbddd233448ae3181b63d2c227859c67",
     "cachePosture": "No explicit cache, dynamic, revalidate or connection directive. Runtime cache behavior remains unverified; S-X requires its own adapter receipt."
   },
   "usageProducerSha256": "fe6fc361c185e8d5866630d6e51df714e3e2c1fff1c66e90a511edde3e6906b0"
