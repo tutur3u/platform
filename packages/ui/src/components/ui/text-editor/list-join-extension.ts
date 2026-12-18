@@ -26,20 +26,38 @@ function isRemoteSync(tr: Transaction): boolean {
   return meta?.isChangeOrigin === true;
 }
 
+/**
+ * An ordered list whose explicit start does not continue the list before it
+ * was restarted on purpose, so it stays separate.
+ */
+function continuesNumbering(previous: ProseMirrorNode, next: ProseMirrorNode) {
+  if (next.type.name !== 'orderedList') return true;
+  const start = Number(next.attrs.start ?? 1);
+  return (
+    start === 1 ||
+    start === Number(previous.attrs.start ?? 1) + previous.childCount
+  );
+}
+
 function collectJoinsIn(
   parent: ProseMirrorNode,
   contentStart: number,
+  window: { start: number; end: number },
   joins: number[]
 ) {
   let offset = 0;
   let previous: ProseMirrorNode | null = null;
   parent.forEach((child) => {
+    const boundary = contentStart + offset;
     if (
       previous &&
+      boundary >= window.start &&
+      boundary <= window.end &&
       JOINABLE_LIST_TYPES.has(child.type.name) &&
-      previous.type === child.type
+      previous.type === child.type &&
+      continuesNumbering(previous, child)
     ) {
-      joins.push(contentStart + offset);
+      joins.push(boundary);
     }
     previous = child;
     offset += child.nodeSize;
@@ -47,9 +65,10 @@ function collectJoinsIn(
 }
 
 /**
- * Positions between two sibling lists of the same type inside the changed
- * region of `doc`, deepest and last first so joining one keeps the others
- * valid.
+ * Positions between two sibling lists of the same type whose boundary lies in
+ * the changed region of `doc`, deepest and last first so joining one keeps
+ * the others valid. Pairs elsewhere (from a remote edit, or stored that way)
+ * are left alone, so an unrelated keystroke never restructures them.
  */
 export function findAdjacentListJoins(
   doc: ProseMirrorNode,
@@ -57,12 +76,14 @@ export function findAdjacentListJoins(
   to: number
 ): number[] {
   const joins: number[] = [];
-  collectJoinsIn(doc, 0, joins);
-  const start = Math.max(0, from - 1);
-  const end = Math.min(doc.content.size, to + 1);
-  doc.nodesBetween(start, end, (node, pos) => {
+  const window = {
+    start: Math.max(0, from - 1),
+    end: Math.min(doc.content.size, to + 1),
+  };
+  collectJoinsIn(doc, 0, window, joins);
+  doc.nodesBetween(window.start, window.end, (node, pos) => {
     if (node.isTextblock || node.isLeaf) return false;
-    collectJoinsIn(node, pos + 1, joins);
+    collectJoinsIn(node, pos + 1, window, joins);
     return true;
   });
   return [...new Set(joins)].sort((a, b) => b - a);

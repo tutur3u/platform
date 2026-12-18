@@ -72,6 +72,43 @@ describe('ListJoin', () => {
     ]);
   });
 
+  it('leaves adjacent lists outside the edited region alone', () => {
+    // Stored that way, or left by a remote edit: typing elsewhere must not
+    // restructure them, or two clients could join the same pair twice.
+    const editor = createEditor({
+      type: 'doc',
+      content: [
+        list('bulletList', 'one'),
+        list('bulletList', 'two'),
+        paragraph('elsewhere'),
+      ],
+    });
+
+    const { to } = childRange(editor, 2);
+    editor.commands.insertContentAt(to - 1, ' typed');
+
+    expect(topLevelTypes(editor)).toEqual([
+      'bulletList',
+      'bulletList',
+      'paragraph',
+    ]);
+  });
+
+  it('keeps an ordered list that restarts its numbering separate', () => {
+    const editor = createEditor({
+      type: 'doc',
+      content: [
+        list('orderedList', 'one', 'two'),
+        paragraph('gap'),
+        { ...list('orderedList', 'five'), attrs: { start: 5 } },
+      ],
+    });
+
+    editor.commands.deleteRange(childRange(editor, 1));
+
+    expect(topLevelTypes(editor)).toEqual(['orderedList', 'orderedList']);
+  });
+
   it('merges a pasted list into the list it lands next to', () => {
     const editor = createEditor({
       type: 'doc',

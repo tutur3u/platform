@@ -104,6 +104,28 @@ describe('table actions', () => {
     editor.chain().focus().toggleHeaderRow().run();
     expect(hasHeaderRow(editor)).toBe(false);
   });
+
+  it('reports a header column on a single-row table', () => {
+    const editor = createEditor({
+      type: 'doc',
+      content: [
+        {
+          type: 'table',
+          content: [
+            {
+              type: 'tableRow',
+              content: [cell('tableCell', 'Solo'), cell('tableCell', 'Pair')],
+            },
+          ],
+        },
+      ],
+    });
+    caretInCell(editor, 'Pair');
+
+    expect(hasHeaderColumn(editor)).toBe(false);
+    editor.chain().focus().toggleHeaderColumn().run();
+    expect(hasHeaderColumn(editor)).toBe(true);
+  });
 });
 
 describe('TableBubbleMenu', () => {
@@ -115,7 +137,7 @@ describe('TableBubbleMenu', () => {
     const insertBelow = await screen.findByRole('button', {
       name: 'Insert row below',
     });
-    expect(screen.getByRole('toolbar')).toBeTruthy();
+    expect(screen.getByRole('toolbar', { name: 'Table actions' })).toBeTruthy();
 
     fireEvent.click(insertBelow);
     expect(tableShape(editor)).toEqual({ rows: 3, columns: 2 });
@@ -179,6 +201,30 @@ describe('TableContextMenu', () => {
     fireEvent.click(remove);
 
     expect(editor.state.doc.firstChild?.type.name).toBe('paragraph');
+  });
+
+  it('keeps the editor content mounted when read-only toggles', () => {
+    const editor = createEditor();
+    const { rerender } = render(
+      <TableContextMenu editor={editor} enabled>
+        <div data-testid="host" />
+      </TableContextMenu>
+    );
+    const host = screen.getByTestId('host');
+
+    rerender(
+      <TableContextMenu editor={editor} enabled={false}>
+        <div data-testid="host" />
+      </TableContextMenu>
+    );
+    expect(screen.getByTestId('host')).toBe(host);
+
+    rerender(
+      <TableContextMenu editor={editor} enabled>
+        <div data-testid="host" />
+      </TableContextMenu>
+    );
+    expect(screen.getByTestId('host')).toBe(host);
   });
 
   it('leaves the browser menu alone outside tables', () => {

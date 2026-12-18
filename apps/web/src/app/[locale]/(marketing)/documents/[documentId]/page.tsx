@@ -1,6 +1,12 @@
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import { NextIntlClientProvider } from 'next-intl';
+import { getMessages } from 'next-intl/server';
+import {
+  getClientMessages,
+  PUBLIC_DOCUMENT_READER_MESSAGE_PATHS,
+} from '@/i18n/client-messages';
 import DocumentPageContent from './document-content';
 import { PUBLIC_DOCUMENT_COLUMNS } from './public-document';
 
@@ -11,6 +17,7 @@ export const metadata: Metadata = {
 
 interface Props {
   params: Promise<{
+    locale: string;
     documentId: string;
   }>;
 }
@@ -39,9 +46,22 @@ const getDocument = async (documentId: string) => {
 };
 
 export default async function PublicDocumentPage({ params }: Props) {
-  const { documentId } = await params;
+  const { locale, documentId } = await params;
   if (!documentId) notFound();
 
-  const document = await getDocument(documentId);
-  return <DocumentPageContent document={document} />;
+  const [document, messages] = await Promise.all([
+    getDocument(documentId),
+    getMessages(),
+  ]);
+  return (
+    <NextIntlClientProvider
+      locale={locale}
+      messages={getClientMessages(
+        messages,
+        PUBLIC_DOCUMENT_READER_MESSAGE_PATHS
+      )}
+    >
+      <DocumentPageContent document={document} />
+    </NextIntlClientProvider>
+  );
 }

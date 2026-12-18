@@ -53,6 +53,7 @@ export const TOOLBAR_LABELS = {
   divider: 'Divider',
   'slash-menu': 'Insert block',
   'slash-empty': 'No matching blocks',
+  'table-menu': 'Table actions',
   'table-row-above': 'Insert row above',
   'table-row-below': 'Insert row below',
   'table-column-left': 'Insert column left',

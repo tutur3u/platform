@@ -18,6 +18,7 @@ import { BlockDragHandle } from './block-drag-handle';
 import { getRichTextEditorClasses } from './editor-classes';
 import { getEditorExtensions } from './extensions';
 import {
+  editorExitDomEvents,
   handleEditorExitKeys,
   handleListIndentation,
   handlePlainEnterFallback,
@@ -205,6 +206,13 @@ export function RichTextEditor({
 
   // Screen readers announce how to leave, since Tab stays in lists and tables.
   const exitHint = useToolbarLabel()('keyboard-exit-hint');
+  const editorAttributes = useMemo(
+    () =>
+      readOnly
+        ? { class: getEditorClasses }
+        : { class: getEditorClasses, 'aria-description': exitHint },
+    [getEditorClasses, readOnly, exitHint]
+  );
   const editor = useEditor(
     {
       extensions: getEditorExtensions({
@@ -229,10 +237,8 @@ export function RichTextEditor({
       editable: !readOnly,
       immediatelyRender: false,
       editorProps: {
-        attributes: {
-          class: getEditorClasses,
-          'aria-description': exitHint,
-        },
+        attributes: editorAttributes,
+        handleDOMEvents: editorExitDomEvents,
         handleKeyDown: (view, event) => {
           if (handleEditorExitKeys(view, event)) return true;
 
@@ -429,11 +435,11 @@ export function RichTextEditor({
     editor.setOptions({
       editorProps: {
         ...editor.options.editorProps,
-        attributes: { class: getEditorClasses },
+        attributes: editorAttributes,
       },
     });
     editor.setEditable(!readOnly, false);
-  }, [editor, readOnly, getEditorClasses]);
+  }, [editor, readOnly, editorAttributes]);
 
   // Update editor content when the content prop changes externally
   useEffect(() => {

@@ -6,15 +6,19 @@ import type { EditorView } from '@tiptap/pm/view';
 const EXTENSION_OWNED_ENTER_NODE_NAMES = new Set(['listItem', 'taskItem']);
 const PLAIN_ENTER_FALLBACK_TEXTBLOCK_NAMES = new Set(['paragraph', 'heading']);
 const INDENTABLE_LIST_ITEM_NAMES = new Set(['listItem', 'taskItem']);
+/** A table nested in a list item keeps Tab for moving between its cells. */
+const TABLE_CELL_NAMES = new Set(['tableCell', 'tableHeader']);
 
 function findAncestorNodeName(
   state: EditorState,
-  nodeNames: ReadonlySet<string>
+  nodeNames: ReadonlySet<string>,
+  stopAt: ReadonlySet<string> = new Set()
 ): string | null {
   const { $from } = state.selection;
 
   for (let depth = $from.depth; depth > 0; depth -= 1) {
     const name = $from.node(depth).type.name;
+    if (stopAt.has(name)) return null;
     if (nodeNames.has(name)) return name;
   }
 
@@ -90,7 +94,11 @@ export function handleListIndentation(
     return false;
   }
 
-  const itemName = findAncestorNodeName(view.state, INDENTABLE_LIST_ITEM_NAMES);
+  const itemName = findAncestorNodeName(
+    view.state,
+    INDENTABLE_LIST_ITEM_NAMES,
+    TABLE_CELL_NAMES
+  );
   if (!itemName) return false;
 
   const itemType = view.state.schema.nodes[itemName];
@@ -113,8 +121,14 @@ const FOCUSABLE_SELECTOR = [
   'select:not([disabled])',
   'textarea:not([disabled])',
   '[contenteditable="true"]',
-  '[tabindex]:not([tabindex="-1"])',
+  '[tabindex]',
 ].join(',');
+
+const isTabbable = (element: HTMLElement) =>
+  Number(element.getAttribute('tabindex') ?? 0) >= 0 &&
+  !element.closest('[inert], [aria-hidden="true"]') &&
+  (element.checkVisibility?.({ visibilityProperty: true }) ??
+    element.getClientRects().length > 0);
 
 /** Focuses the first focusable element after (or before) `from` and its content. */
 export function focusOutside(from: HTMLElement, backwards: boolean): boolean {
@@ -122,9 +136,7 @@ export function focusOutside(from: HTMLElement, backwards: boolean): boolean {
     ...from.ownerDocument.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
   ].filter(
     (element) =>
-      element !== from &&
-      !from.contains(element) &&
-      !element.closest('[inert], [aria-hidden="true"]')
+      element !== from && !from.contains(element) && isTabbable(element)
   );
   const following = (element: HTMLElement) =>
     Boolean(
@@ -142,6 +154,24 @@ export function focusOutside(from: HTMLElement, backwards: boolean): boolean {
 }
 
 const exitArmed = new WeakSet<EditorView>();
+const MODIFIER_KEYS = new Set(['Shift', 'Control', 'Alt', 'Meta']);
+
+/** Clears a pending Escape, e.g. when focus or the pointer moves elsewhere. */
+export function disarmEditorExit(view: EditorView) {
+  exitArmed.delete(view);
+}
+
+/** ProseMirror DOM handlers that forget a pending Escape on blur or click. */
+export const editorExitDomEvents = {
+  blur: (view: EditorView) => {
+    disarmEditorExit(view);
+    return false;
+  },
+  mousedown: (view: EditorView) => {
+    disarmEditorExit(view);
+    return false;
+  },
+};
 
 /**
  * Escape arms the editor so the next Tab or Shift+Tab moves focus out of it,
@@ -156,6 +186,8 @@ export function handleEditorExitKeys(
     exitArmed.add(view);
     return false;
   }
+  // Shift+Tab arrives as a Shift keydown first; it must not cancel the exit.
+  if (MODIFIER_KEYS.has(event.key)) return false;
   const armed = exitArmed.delete(view);
   if (!armed || event.key !== 'Tab' || !plain) return false;
 

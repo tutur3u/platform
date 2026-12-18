@@ -217,6 +217,16 @@ test.describe('keyboard', () => {
     expect(await caretInEditor(page)).toBe(false);
   });
 
+  test('Escape then Shift+Tab leaves without outdenting', async ({ page }) => {
+    await open(page);
+    const before = await outline(page);
+    await page.getByText('Nested goal').click();
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Shift+Tab');
+    expect(await caretInEditor(page)).toBe(false);
+    expect(await outline(page)).toEqual(before);
+  });
+
   test('Tab moves between table cells and adds a row after the last', async ({
     page,
   }) => {

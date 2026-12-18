@@ -1,8 +1,9 @@
 import { Schema } from '@tiptap/pm/model';
 import { EditorState, TextSelection } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  disarmEditorExit,
   handleEditorExitKeys,
   handleListIndentation,
   handlePlainEnterFallback,
@@ -40,6 +41,10 @@ const schema = new Schema({
       content: 'text*',
       code: true,
     },
+    table: { group: 'block', content: 'tableRow+' },
+    tableRow: { content: '(tableCell | tableHeader)+' },
+    tableCell: { content: 'block+' },
+    tableHeader: { content: 'block+' },
     text: { group: 'inline' },
   },
   marks: {},
@@ -330,6 +335,32 @@ describe('text editor keyboard handling', () => {
     expect(outdentEvent.preventDefault).toHaveBeenCalledTimes(1);
   });
 
+  it('leaves Tab to a table nested inside a list item', () => {
+    const doc = schema.node('doc', null, [
+      schema.node('bulletList', null, [
+        schema.node('listItem', null, [
+          schema.node('paragraph', null, schema.text('item')),
+          schema.node('table', null, [
+            schema.node('tableRow', null, [
+              schema.node('tableCell', null, [
+                schema.node('paragraph', null, schema.text('cell')),
+              ]),
+              schema.node('tableCell', null, [
+                schema.node('paragraph', null, schema.text('next')),
+              ]),
+            ]),
+          ]),
+        ]),
+      ]),
+    ]);
+    const inCell = viewForState(stateWithSelection(doc, 1, 'cell'));
+    const event = tabEvent();
+
+    expect(handleListIndentation(inCell.view, event)).toBe(false);
+    expect(event.preventDefault).not.toHaveBeenCalled();
+    expect(inCell.getState().doc.eq(doc)).toBe(true);
+  });
+
   it('does not hijack modified Tab shortcuts', () => {
     const state = stateWithSelection(
       schema.node('doc', null, [
@@ -354,9 +385,31 @@ describe('text editor keyboard handling', () => {
 });
 
 describe('handleEditorExitKeys', () => {
+  // jsdom has no layout, so visibility follows computed display/visibility.
+  const original = Object.getOwnPropertyDescriptor(
+    HTMLElement.prototype,
+    'checkVisibility'
+  );
+  beforeEach(() => {
+    Object.defineProperty(HTMLElement.prototype, 'checkVisibility', {
+      configurable: true,
+      value(this: HTMLElement) {
+        const style = getComputedStyle(this);
+        return style.display !== 'none' && style.visibility !== 'hidden';
+      },
+    });
+  });
+  afterEach(() => {
+    if (original)
+      Object.defineProperty(HTMLElement.prototype, 'checkVisibility', original);
+    else
+      delete (HTMLElement.prototype as { checkVisibility?: unknown })
+        .checkVisibility;
+  });
+
   function mountEditorBetweenButtons() {
     document.body.innerHTML =
-      '<button id="before">Before</button><div id="editor" contenteditable="true"></div><button id="after">After</button>';
+      '<button id="before">Before</button><div id="editor" contenteditable="true"></div><button id="hidden-nav" style="display:none">Menu</button><span tabindex="-1">Skip</span><button id="after">After</button>';
     const dom = document.getElementById('editor') as HTMLElement;
     dom.focus();
     return { view: { dom } as unknown as EditorView, dom };
@@ -385,8 +438,26 @@ describe('handleEditorExitKeys', () => {
     const { view } = mountEditorBetweenButtons();
 
     handleEditorExitKeys(view, key('Escape'));
+    // A real Shift+Tab sends a Shift keydown before the Tab.
+    expect(handleEditorExitKeys(view, key('Shift', true))).toBe(false);
     expect(handleEditorExitKeys(view, key('Tab', true))).toBe(true);
     expect(document.activeElement?.id).toBe('before');
+  });
+
+  it('skips hidden and tabindex=-1 elements', () => {
+    const { view } = mountEditorBetweenButtons();
+
+    handleEditorExitKeys(view, key('Escape'));
+    handleEditorExitKeys(view, key('Tab'));
+    expect(document.activeElement?.id).toBe('after');
+  });
+
+  it('forgets Escape once the editor loses focus or is clicked', () => {
+    const { view } = mountEditorBetweenButtons();
+
+    handleEditorExitKeys(view, key('Escape'));
+    disarmEditorExit(view);
+    expect(handleEditorExitKeys(view, key('Tab'))).toBe(false);
   });
 
   it('leaves Tab alone without Escape, or once another key follows Escape', () => {

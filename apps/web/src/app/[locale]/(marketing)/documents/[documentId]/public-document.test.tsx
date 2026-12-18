@@ -28,6 +28,16 @@ vi.mock('next/navigation', () => ({
   },
 }));
 vi.mock('./document-content', () => ({ default: () => null }));
+vi.mock('next-intl/server', () => ({
+  getMessages: async () => ({
+    common: {
+      public_document: 'Public document',
+      checklist: { completed: 'Completed' },
+      unrelated: 'Not shipped',
+    },
+    dashboard: { title: 'Not shipped' },
+  }),
+}));
 
 beforeEach(() => select.mockClear());
 
@@ -35,11 +45,26 @@ describe('public document page', () => {
   it('reads only the id, name and content of the document', async () => {
     const { default: PublicDocumentPage } = await import('./page');
     const element = await PublicDocumentPage({
-      params: Promise.resolve({ documentId: 'd1' }),
+      params: Promise.resolve({ locale: 'en', documentId: 'd1' }),
     });
 
     expect(select).toHaveBeenCalledWith('id, name, content');
-    expect(element.props.document).toEqual(row);
+    expect(element.props.children.props.document).toEqual(row);
+  });
+
+  it('ships the badge and task list labels the read-only editor uses', async () => {
+    const { default: PublicDocumentPage } = await import('./page');
+    const element = await PublicDocumentPage({
+      params: Promise.resolve({ locale: 'en', documentId: 'd1' }),
+    });
+
+    expect(element.props.locale).toBe('en');
+    expect(element.props.messages).toEqual({
+      common: {
+        public_document: 'Public document',
+        checklist: { completed: 'Completed' },
+      },
+    });
   });
 });
 

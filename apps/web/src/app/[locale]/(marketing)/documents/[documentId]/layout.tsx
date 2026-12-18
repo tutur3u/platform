@@ -18,7 +18,7 @@ const getDocument = async (documentId: string) => {
 
     const { data, error } = await sbAdmin
       .from('workspace_documents')
-      .select('id')
+      .select('id, name')
       .eq('id', documentId)
       .eq('is_public', true)
       .single();

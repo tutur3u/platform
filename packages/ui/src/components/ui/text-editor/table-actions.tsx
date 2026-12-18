@@ -84,11 +84,21 @@ export function hasHeaderRow(editor: Editor) {
 
 /**
  * True when the first column of the selected table is a header column. The
- * first row is skipped: a header row makes its first cell a header too.
+ * first row is skipped: a header row makes its first cell a header too. A
+ * single-row table has a header column when its first cell alone is a header.
  */
 export function hasHeaderColumn(editor: Editor) {
   const table = selectedTable(editor);
-  if (!table || table.childCount < 2) return false;
+  if (!table || table.childCount === 0) return false;
+  if (table.childCount === 1) {
+    const row = table.firstChild;
+    if (!row || !isHeaderCell(row.firstChild)) return false;
+    let otherHeaders = 0;
+    row.forEach((cell, _offset, index) => {
+      if (index > 0 && isHeaderCell(cell)) otherHeaders += 1;
+    });
+    return otherHeaders < row.childCount - 1 || row.childCount === 1;
+  }
   let allHeaders = true;
   table.forEach((row, _offset, index) => {
     if (index > 0 && !isHeaderCell(row.firstChild)) allHeaders = false;

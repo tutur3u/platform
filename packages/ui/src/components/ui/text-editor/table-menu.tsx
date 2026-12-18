@@ -59,6 +59,7 @@ function selectedTableElement(editor: Editor): HTMLElement | null {
  */
 export function TableBubbleMenu({ editor }: { editor: Editor }) {
   const state = useTableActionState(editor);
+  const tableMenuLabel = useToolbarLabel()('table-menu');
   const getReferencedVirtualElement = useCallback(() => {
     const element = selectedTableElement(editor);
     return element
@@ -83,6 +84,7 @@ export function TableBubbleMenu({ editor }: { editor: Editor }) {
       {state ? (
         <div
           role="toolbar"
+          aria-label={tableMenuLabel}
           className="flex items-center gap-0.5 rounded-lg border border-border bg-background p-1 shadow-lg"
           data-testid="table-menu"
         >
@@ -168,15 +170,18 @@ export function TableContextMenu({
   children: ReactNode;
 }) {
   const [inCell, setInCell] = useState(false);
-  if (!editor || !enabled) return children;
+  const active = Boolean(editor) && enabled;
 
+  // The same tree renders in every mode, so switching read-only never
+  // remounts the editor content underneath.
   return (
     <ContextMenu modal={false}>
       <ContextMenuTrigger
         asChild
-        disabled={!inCell}
+        disabled={!active || !inCell}
         // Decided on pointerdown, which the browser fires before contextmenu.
         onPointerDownCapture={(event) => {
+          if (!editor || !enabled) return;
           const target = event.target as HTMLElement | null;
           const cell =
             !!target?.closest('td, th') && editor.view.dom.contains(target);
@@ -189,7 +194,7 @@ export function TableContextMenu({
       >
         <div className="contents">{children}</div>
       </ContextMenuTrigger>
-      <TableContextMenuContent editor={editor} />
+      {editor && enabled ? <TableContextMenuContent editor={editor} /> : null}
     </ContextMenu>
   );
 }

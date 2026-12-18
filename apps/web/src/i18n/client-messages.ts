@@ -163,6 +163,16 @@ export const WIKI_READER_CLIENT_MESSAGE_PATHS = [
   'wiki.on_this_page',
 ] as const;
 
+/**
+ * Messages the public read-only document page needs: its badge and the task
+ * list labels the shared editor renders. Toolbar labels fall back to English
+ * defaults and are unused when read-only.
+ */
+export const PUBLIC_DOCUMENT_READER_MESSAGE_PATHS = [
+  'common.public_document',
+  'common.checklist',
+] as const;
+
 export const PUBLIC_CLIENT_MESSAGE_NAMESPACES = [
   ...ROOT_CLIENT_MESSAGE_NAMESPACES,
   ...MARKETING_CLIENT_MESSAGE_NAMESPACES,
