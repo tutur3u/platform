@@ -239,22 +239,39 @@ test.describe('keyboard', () => {
       document.querySelector('.ProseMirror')?.contains(document.activeElement)
     );
 
+  /**
+   * Clicks into `text` and waits until the editor's selection is there: the
+   * editor applies a click's selection a moment after the click, and a key
+   * pressed before that acts on the previous selection.
+   */
+  async function clickInto(page: Page, text: string) {
+    await page.getByText(text, { exact: true }).click();
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () =>
+            window.fixtureEditor?.state.selection.$from.parent.textContent ?? ''
+        )
+      )
+      .toBe(text);
+  }
+
   test('Tab indents a list item and stays in the editor on a first item', async ({
     page,
   }) => {
     await open(page);
-    await page.getByText('Step two').click();
+    await clickInto(page, 'Step two');
     await page.keyboard.press('Tab');
     expect(await outline(page)).toContain('orderedList[Step one]');
 
-    await page.getByText('First goal').click();
+    await clickInto(page, 'First goal');
     await page.keyboard.press('Tab');
     expect(await caretInEditor(page)).toBe(true);
   });
 
   test('Escape then Tab moves focus out of the editor', async ({ page }) => {
     await open(page);
-    await page.getByText('First goal').click();
+    await clickInto(page, 'First goal');
     await page.keyboard.press('Escape');
     await page.keyboard.press('Tab');
     expect(await caretInEditor(page)).toBe(false);
@@ -263,7 +280,7 @@ test.describe('keyboard', () => {
   test('Escape then Shift+Tab leaves without outdenting', async ({ page }) => {
     await open(page);
     const before = await outline(page);
-    await page.getByText('Nested goal').click();
+    await clickInto(page, 'Nested goal');
     await page.keyboard.press('Escape');
     await page.keyboard.press('Shift+Tab');
     expect(await caretInEditor(page)).toBe(false);
@@ -274,8 +291,7 @@ test.describe('keyboard', () => {
     page,
   }) => {
     await open(page);
-    await page.getByRole('cell', { name: 'Ana' }).click();
-    await expect.poll(() => caretInEditor(page)).toBe(true);
+    await clickInto(page, 'Ana');
     await page.keyboard.press('Tab');
     await expect
       .poll(() =>

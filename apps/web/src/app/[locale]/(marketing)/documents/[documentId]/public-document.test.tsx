@@ -22,7 +22,8 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
     }),
   }),
 }));
-vi.mock('next/navigation', () => ({
+vi.mock('next/navigation', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('next/navigation')>()),
   notFound: () => {
     throw new Error('not found');
   },

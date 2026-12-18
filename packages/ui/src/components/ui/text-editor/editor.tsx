@@ -206,13 +206,11 @@ export function RichTextEditor({
 
   // Screen readers announce how to leave, since Tab stays in lists and tables.
   const exitHint = useToolbarLabel()('keyboard-exit-hint');
-  const editorAttributes = useMemo<Record<string, string>>(
-    () =>
-      readOnly
-        ? { class: getEditorClasses }
-        : { class: getEditorClasses, 'aria-description': exitHint },
-    [getEditorClasses, readOnly, exitHint]
-  );
+  const editorAttributes = useMemo(() => {
+    const attributes: Record<string, string> = { class: getEditorClasses };
+    if (!readOnly) attributes['aria-description'] = exitHint;
+    return attributes;
+  }, [getEditorClasses, readOnly, exitHint]);
   const editor = useEditor(
     {
       extensions: getEditorExtensions({
