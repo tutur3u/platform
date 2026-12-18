@@ -12,7 +12,8 @@ import 'package:mobile/features/auth/cubit/auth_cubit.dart';
 import 'package:mobile/features/profile/view/profile_account_actions.dart';
 import 'package:mobile/features/profile/view/profile_link_row.dart';
 import 'package:mobile/features/profile/view/profile_surface.dart';
-import 'package:mobile/features/settings/view/settings_delete_account_row.dart';
+import 'package:mobile/features/settings/data/account_deletion_repository.dart';
+import 'package:mobile/features/settings/view/account_deletion_flow.dart';
 import 'package:mobile/features/shell/view/account_presentation.dart';
 import 'package:mobile/l10n/l10n.dart';
 
@@ -136,13 +137,16 @@ class ProfileLinkGroups extends StatelessWidget {
   }
 }
 
-/// Sign out, confirmed in a dialog, and Delete account, which opens the
-/// public deletion page using the same browser as the Settings row.
+/// Sign out, confirmed in a dialog, and Delete account, the same in-app
+/// deletion as the Settings row.
 class ProfileDangerGroup extends StatelessWidget {
-  const ProfileDangerGroup({this.launch, super.key});
+  const ProfileDangerGroup({this.launch, this.repository, super.key});
 
   /// Test seam for the platform launcher.
   final MobileLinkLaunch? launch;
+
+  /// Test seam for the deletion requests.
+  final AccountDeletionRepository? repository;
 
   @override
   Widget build(BuildContext context) {
@@ -164,8 +168,13 @@ class ProfileDangerGroup extends StatelessWidget {
           title: l10n.settingsDeleteAccount,
           destructive: true,
           showChevron: false,
-          onTap: () =>
-              unawaited(openAccountDeletionPage(context, launch: launch)),
+          onTap: () => unawaited(
+            startAccountDeletion(
+              context,
+              repository: repository,
+              launch: launch,
+            ),
+          ),
         ),
       ],
     );

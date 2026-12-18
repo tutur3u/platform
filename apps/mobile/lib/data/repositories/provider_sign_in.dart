@@ -308,19 +308,26 @@ class ProviderSignIn {
   }) async {
     try {
       final packageInfo = await _packageInfoLoader();
-      final launched = await _oauthUrlLauncher.launchProviderSignIn(
+      final outcome = await _oauthUrlLauncher.launchProviderSignIn(
         authClient: _client.auth,
         provider: provider,
         redirectTo: authCallbackUrl(packageInfo.packageName),
         queryParams: queryParams,
       );
 
-      if (!launched) {
-        _logFailure('Browser OAuth did not launch for ${provider.name}');
-        return AuthActionResult.failure(errorCode);
+      switch (outcome) {
+        case OAuthLaunchOutcome.failed:
+          _logFailure('Browser OAuth did not launch for ${provider.name}');
+          return AuthActionResult.failure(errorCode);
+        case OAuthLaunchOutcome.started:
+          return const AuthActionResult.externalFlowStarted();
+        case OAuthLaunchOutcome.cancelled:
+          return const AuthActionResult.cancelled();
+        // The session is already stored, as after native sign-in, so the
+        // cubit finishes sign-in (and an add-account flow) right away.
+        case OAuthLaunchOutcome.signedIn:
+          return const AuthActionResult.success();
       }
-
-      return const AuthActionResult.externalFlowStarted();
     } on Exception catch (e, stackTrace) {
       _logFailure(
         'Browser OAuth launch failed for ${provider.name}',

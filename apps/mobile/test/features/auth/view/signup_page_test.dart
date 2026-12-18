@@ -41,7 +41,7 @@ void main() {
       expect(find.text('Continue with Google'), findsOneWidget);
       expect(find.text('Continue with Microsoft'), findsNothing);
       // Apple signs in only through the native iOS sheet.
-      expect(find.byTooltip('Continue with Apple'), findsNothing);
+      expect(find.text('Continue with Apple'), findsNothing);
       expect(find.byTooltip('Continue with GitHub'), findsOneWidget);
       expect(find.byType(TextField), findsNothing);
       expect(find.widgetWithText(AppButton, 'Create account'), findsNothing);

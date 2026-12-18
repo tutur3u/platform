@@ -174,7 +174,7 @@ void main() {
             redirectTo: 'com.tuturuuu.app.mobile.dev://login-callback',
             queryParams: const {'access_type': 'offline', 'prompt': 'consent'},
           ),
-        ).thenAnswer((_) async => true);
+        ).thenAnswer((_) async => OAuthLaunchOutcome.started);
 
         final result = await repository.signInWithGoogle();
 
@@ -242,7 +242,7 @@ void main() {
           redirectTo: 'com.tuturuuu.app.mobile.dev://login-callback',
           queryParams: const {'access_type': 'offline', 'prompt': 'consent'},
         ),
-      ).thenAnswer((_) async => true);
+      ).thenAnswer((_) async => OAuthLaunchOutcome.started);
 
       final result = await repository.signInWithGoogle();
 
@@ -502,7 +502,7 @@ void main() {
           redirectTo: 'com.tuturuuu.app.mobile.dev://login-callback',
           queryParams: const {},
         ),
-      ).thenAnswer((_) async => true);
+      ).thenAnswer((_) async => OAuthLaunchOutcome.started);
 
       final result = await repository.signInWithGithub();
 
@@ -517,7 +517,7 @@ void main() {
           redirectTo: 'com.tuturuuu.app.mobile.dev://login-callback',
           queryParams: const {},
         ),
-      ).thenAnswer((_) async => false);
+      ).thenAnswer((_) async => OAuthLaunchOutcome.failed);
 
       final result = await repository.signInWithGithub();
 

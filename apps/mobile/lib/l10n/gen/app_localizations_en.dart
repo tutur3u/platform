@@ -23965,4 +23965,33 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get shellSidebarResize => 'Resize sidebar';
+
+  @override
+  String get accountDeletionConfirmTitle => 'Delete your account?';
+
+  @override
+  String accountDeletionConfirmBody(String email) {
+    return '$email and its data will be permanently deleted. This can\'t be undone.';
+  }
+
+  @override
+  String get accountDeletionBlockedTitle => 'Your account can\'t be deleted yet';
+
+  @override
+  String get accountDeletionBlockedLastManager => 'You are the last manager of a workspace that still has other members. Make someone else a manager first.';
+
+  @override
+  String get accountDeletionBlockedPaidPlans => 'A workspace you own still has an active paid plan. Cancel it first.';
+
+  @override
+  String get accountDeletionBlockedWeb => 'Finish deleting your account on the website.';
+
+  @override
+  String get accountDeletionOpenWeb => 'Open website';
+
+  @override
+  String get accountDeletionFailed => 'Couldn\'t delete your account. Please try again.';
+
+  @override
+  String get accountDeletionDone => 'Your account has been deleted.';
 }

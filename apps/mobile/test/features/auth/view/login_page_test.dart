@@ -98,7 +98,7 @@ void main() {
       expect(find.text('Continue with Google'), findsOneWidget);
       expect(find.text('Continue with Microsoft'), findsNothing);
       // The test platform is Android: Apple signs in only on iOS.
-      expect(find.byTooltip('Continue with Apple'), findsNothing);
+      expect(find.text('Continue with Apple'), findsNothing);
       expect(find.byTooltip('Continue with GitHub'), findsOneWidget);
       expect(find.byTooltip('Sign in with mobile QR'), findsOneWidget);
       expect(find.bySemanticsIdentifier('login-email'), findsOneWidget);
@@ -107,7 +107,7 @@ void main() {
       expect(find.widgetWithText(AppButton, 'Continue'), findsOneWidget);
     });
 
-    testWidgets('shows Apple sign-in only on iOS', (tester) async {
+    testWidgets('shows full-width Apple sign-in only on iOS', (tester) async {
       const state = AuthState.unauthenticated();
       when(() => authCubit.state).thenReturn(state);
       whenListen(
@@ -121,14 +121,14 @@ void main() {
           await tester.pumpApp(buildSubject());
           await tester.pump();
           expect(
-            find.byTooltip('Continue with Apple'),
+            find.text('Continue with Apple'),
             platform == TargetPlatform.iOS ? findsOneWidget : findsNothing,
             reason: platform.name,
           );
           expect(find.byTooltip('Continue with GitHub'), findsOneWidget);
           if (platform == TargetPlatform.iOS) {
-            await tester.ensureVisible(find.byTooltip('Continue with Apple'));
-            await tester.tap(find.byTooltip('Continue with Apple'));
+            await tester.ensureVisible(find.text('Continue with Apple'));
+            await tester.tap(find.text('Continue with Apple'));
             await tester.pump();
             verify(() => authCubit.signInWithApple()).called(1);
           }

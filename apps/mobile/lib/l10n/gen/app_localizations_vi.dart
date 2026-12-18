@@ -23688,4 +23688,33 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get shellSidebarResize => 'Đổi kích thước thanh bên';
+
+  @override
+  String get accountDeletionConfirmTitle => 'Xóa tài khoản của bạn?';
+
+  @override
+  String accountDeletionConfirmBody(String email) {
+    return '$email và dữ liệu của tài khoản sẽ bị xóa vĩnh viễn. Không thể hoàn tác.';
+  }
+
+  @override
+  String get accountDeletionBlockedTitle => 'Chưa thể xóa tài khoản của bạn';
+
+  @override
+  String get accountDeletionBlockedLastManager => 'Bạn là người quản lý cuối cùng của một không gian làm việc vẫn còn thành viên khác. Hãy chỉ định người quản lý khác trước.';
+
+  @override
+  String get accountDeletionBlockedPaidPlans => 'Một không gian làm việc của bạn vẫn còn gói trả phí đang hoạt động. Hãy hủy gói đó trước.';
+
+  @override
+  String get accountDeletionBlockedWeb => 'Hãy hoàn tất việc xóa tài khoản trên trang web.';
+
+  @override
+  String get accountDeletionOpenWeb => 'Mở trang web';
+
+  @override
+  String get accountDeletionFailed => 'Không thể xóa tài khoản. Vui lòng thử lại.';
+
+  @override
+  String get accountDeletionDone => 'Tài khoản của bạn đã được xóa.';
 }

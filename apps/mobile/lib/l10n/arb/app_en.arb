@@ -12106,5 +12106,21 @@
   "lumenNewConversationTitle": "New conversation",
   "lumenKeySlotsDamagedNotice": "Key slot metadata in the OS keychain is damaged. Saved keys are disabled until you reset key slots.",
   "lumenResetKeySlotsAction": "Reset key slots",
-  "shellSidebarResize": "Resize sidebar"
+  "shellSidebarResize": "Resize sidebar",
+  "accountDeletionConfirmTitle": "Delete your account?",
+  "accountDeletionConfirmBody": "{email} and its data will be permanently deleted. This can't be undone.",
+  "@accountDeletionConfirmBody": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
+  "accountDeletionBlockedTitle": "Your account can't be deleted yet",
+  "accountDeletionBlockedLastManager": "You are the last manager of a workspace that still has other members. Make someone else a manager first.",
+  "accountDeletionBlockedPaidPlans": "A workspace you own still has an active paid plan. Cancel it first.",
+  "accountDeletionBlockedWeb": "Finish deleting your account on the website.",
+  "accountDeletionOpenWeb": "Open website",
+  "accountDeletionFailed": "Couldn't delete your account. Please try again.",
+  "accountDeletionDone": "Your account has been deleted."
 }

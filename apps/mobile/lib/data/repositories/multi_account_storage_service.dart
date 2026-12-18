@@ -652,6 +652,9 @@ class MultiAccountStorageService {
           'invalid_grant',
           'session_not_found',
           'session_expired',
+          // The account was deleted, which ends its sessions.
+          'refresh_token_not_found',
+          'user_not_found',
         }.contains(
           payload['error_code'] ?? payload['code'] ?? payload['error'],
         );

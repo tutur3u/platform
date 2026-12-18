@@ -6,7 +6,8 @@ import 'package:mobile/features/auth/widgets/auth_action_button.dart';
 import 'package:mobile/l10n/l10n.dart';
 
 /// Sign in with Apple completes only through the native iOS sheet, so the
-/// Apple button shows only there.
+/// Apple button shows only there, full width and above Google (App Store
+/// guideline 4.8).
 bool get authAppleSignInAvailable =>
     !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
 
@@ -29,6 +30,34 @@ class AuthGoogleButton extends StatelessWidget {
       width: 18,
       height: 18,
       excludeFromSemantics: true,
+    ),
+  );
+}
+
+/// Full-width "Continue with Apple", sized like [AuthGoogleButton].
+class AuthAppleButton extends StatelessWidget {
+  const AuthAppleButton({
+    required this.isLoading,
+    required this.onPressed,
+    super.key,
+  });
+
+  final bool isLoading;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) => AuthSecondaryButton(
+    label: context.l10n.authContinueWithApple,
+    onPressed: isLoading ? null : onPressed,
+    leading: SvgPicture.asset(
+      'assets/logos/apple.svg',
+      width: 18,
+      height: 18,
+      excludeFromSemantics: true,
+      colorFilter: ColorFilter.mode(
+        AppTokens.of(context).colorScheme.foreground,
+        BlendMode.srcIn,
+      ),
     ),
   );
 }
@@ -75,19 +104,17 @@ class AuthProviderIconButton extends StatelessWidget {
   }
 }
 
-/// Apple (iOS only), GitHub and, when [onQr] is set, QR sign-in as a row of
-/// equal square buttons.
+/// GitHub and, when [onQr] is set, QR sign-in as a row of equal square
+/// buttons.
 class AuthProviderIconRow extends StatelessWidget {
   const AuthProviderIconRow({
     required this.isLoading,
-    required this.onApple,
     required this.onGithub,
     this.onQr,
     super.key,
   });
 
   final bool isLoading;
-  final VoidCallback? onApple;
   final VoidCallback? onGithub;
   final VoidCallback? onQr;
 
@@ -96,13 +123,6 @@ class AuthProviderIconRow extends StatelessWidget {
     final l10n = context.l10n;
     VoidCallback? guard(VoidCallback? action) => isLoading ? null : action;
     final buttons = [
-      if (authAppleSignInAvailable)
-        AuthProviderIconButton(
-          key: const ValueKey('auth-provider-apple'),
-          label: l10n.authContinueWithApple,
-          logoAssetPath: 'assets/logos/apple.svg',
-          onPressed: guard(onApple),
-        ),
       AuthProviderIconButton(
         key: const ValueKey('auth-provider-github'),
         label: l10n.authContinueWithGithub,
@@ -128,7 +148,8 @@ class AuthProviderIconRow extends StatelessWidget {
   }
 }
 
-/// Google, then the provider icon row (sign-up has no QR option).
+/// Apple (iOS only) and Google as full-width buttons, then the provider icon
+/// row (sign-up has no QR option).
 class AuthSocialButtons extends StatelessWidget {
   const AuthSocialButtons({
     required this.isLoading,
@@ -149,11 +170,22 @@ class AuthSocialButtons extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      AuthGoogleButton(isLoading: isLoading, onPressed: onGooglePressed),
+      if (authAppleSignInAvailable) ...[
+        AuthAppleButton(
+          key: const ValueKey('auth-provider-apple'),
+          isLoading: isLoading,
+          onPressed: onApplePressed,
+        ),
+        const AppGap(AppSpacing.md),
+      ],
+      AuthGoogleButton(
+        key: const ValueKey('auth-provider-google'),
+        isLoading: isLoading,
+        onPressed: onGooglePressed,
+      ),
       const AppGap(AppSpacing.md),
       AuthProviderIconRow(
         isLoading: isLoading,
-        onApple: onApplePressed,
         onGithub: onGithubPressed,
         onQr: onQrPressed,
       ),

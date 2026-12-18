@@ -266,6 +266,9 @@ import UserNotifications
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "WatchCompanionPlugin") {
       WatchCompanionPlugin.register(with: registrar)
     }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "WebAuthSessionPlugin") {
+      WebAuthSessionPlugin.register(with: registrar)
+    }
   }
 }
 

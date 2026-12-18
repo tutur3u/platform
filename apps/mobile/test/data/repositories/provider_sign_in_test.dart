@@ -68,7 +68,7 @@ void main() {
         redirectTo: _redirect,
         queryParams: _googleQuery,
       ),
-    ).thenAnswer((_) async => true);
+    ).thenAnswer((_) async => OAuthLaunchOutcome.started);
   }
 
   void stubNativeAuthenticateThrows(Object error) {
@@ -199,4 +199,26 @@ void main() {
     expect(result.status, AuthActionStatus.failure);
     expect(result.errorCode, AuthErrorCode.googleSignInFailed);
   });
+
+  for (final (outcome, status) in [
+    (OAuthLaunchOutcome.signedIn, AuthActionStatus.success),
+    (OAuthLaunchOutcome.cancelled, AuthActionStatus.cancelled),
+    (OAuthLaunchOutcome.started, AuthActionStatus.externalFlowStarted),
+    (OAuthLaunchOutcome.failed, AuthActionStatus.failure),
+  ]) {
+    test('browser OAuth ${outcome.name} maps to ${status.name}', () async {
+      when(
+        () => oauthUrlLauncher.launchProviderSignIn(
+          authClient: goTrueClient,
+          provider: OAuthProvider.google,
+          redirectTo: _redirect,
+          queryParams: _googleQuery,
+        ),
+      ).thenAnswer((_) async => outcome);
+
+      final result = await build(iosAppOnMac: true).signInWithGoogle();
+
+      expect(result.status, status);
+    });
+  }
 }

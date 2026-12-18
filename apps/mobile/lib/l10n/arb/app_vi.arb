@@ -9798,5 +9798,14 @@
   "lumenNewConversationTitle": "Cuộc trò chuyện mới",
   "lumenKeySlotsDamagedNotice": "Dữ liệu vị trí khóa trong keychain hệ thống bị hỏng. Các khóa đã lưu tạm bị tắt cho đến khi bạn đặt lại vị trí khóa.",
   "lumenResetKeySlotsAction": "Đặt lại vị trí khóa",
-  "shellSidebarResize": "Đổi kích thước thanh bên"
+  "shellSidebarResize": "Đổi kích thước thanh bên",
+  "accountDeletionConfirmTitle": "Xóa tài khoản của bạn?",
+  "accountDeletionConfirmBody": "{email} và dữ liệu của tài khoản sẽ bị xóa vĩnh viễn. Không thể hoàn tác.",
+  "accountDeletionBlockedTitle": "Chưa thể xóa tài khoản của bạn",
+  "accountDeletionBlockedLastManager": "Bạn là người quản lý cuối cùng của một không gian làm việc vẫn còn thành viên khác. Hãy chỉ định người quản lý khác trước.",
+  "accountDeletionBlockedPaidPlans": "Một không gian làm việc của bạn vẫn còn gói trả phí đang hoạt động. Hãy hủy gói đó trước.",
+  "accountDeletionBlockedWeb": "Hãy hoàn tất việc xóa tài khoản trên trang web.",
+  "accountDeletionOpenWeb": "Mở trang web",
+  "accountDeletionFailed": "Không thể xóa tài khoản. Vui lòng thử lại.",
+  "accountDeletionDone": "Tài khoản của bạn đã được xóa."
 }

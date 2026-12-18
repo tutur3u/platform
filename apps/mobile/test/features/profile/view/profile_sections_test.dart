@@ -6,6 +6,7 @@ import 'package:mobile/data/models/stored_auth_account.dart';
 import 'package:mobile/features/auth/cubit/auth_cubit.dart';
 import 'package:mobile/features/auth/cubit/auth_state.dart';
 import 'package:mobile/features/profile/view/profile_sections.dart';
+import 'package:mobile/features/settings/data/account_deletion_repository.dart';
 import 'package:mobile/features/settings/view/settings_delete_account_row.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show User;
@@ -14,6 +15,8 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../helpers/helpers.dart';
 
 class _Auth extends MockCubit<AuthState> implements AuthCubit {}
+
+class _Repo extends Mock implements AccountDeletionRepository {}
 
 void main() {
   late _Auth auth;
@@ -126,12 +129,21 @@ void main() {
   });
 
   testWidgets(
-    'Apple account deletion opens the system browser',
+    'Delete account runs in the app; a blocked one opens the system browser',
     (tester) async {
+      final repo = _Repo();
+      when(() => repo.precheck('a')).thenAnswer(
+        (_) async => const AccountDeletionPrecheck(
+          canDelete: false,
+          paidWorkspaceNames: ['Studio'],
+          lastManagerWorkspaceNames: [],
+        ),
+      );
       final calls = <(Uri, LaunchMode)>[];
       await pump(
         tester,
         ProfileDangerGroup(
+          repository: repo,
           launch: (uri, mode) async {
             calls.add((uri, mode));
             return true;
@@ -140,6 +152,10 @@ void main() {
       );
       expect(find.text('Delete account'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('profile-delete-account')));
+      await tester.pumpAndSettle();
+      verify(() => repo.precheck('a')).called(1);
+      expect(calls, isEmpty);
+      await tester.tap(find.text('Open website'));
       await tester.pumpAndSettle();
       expect(calls, [(accountDeletionUri, LaunchMode.externalApplication)]);
     },

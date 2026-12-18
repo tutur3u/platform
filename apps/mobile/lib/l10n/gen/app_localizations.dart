@@ -43710,6 +43710,60 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Resize sidebar'**
   String get shellSidebarResize;
+
+  /// No description provided for @accountDeletionConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete your account?'**
+  String get accountDeletionConfirmTitle;
+
+  /// No description provided for @accountDeletionConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'{email} and its data will be permanently deleted. This can\'t be undone.'**
+  String accountDeletionConfirmBody(String email);
+
+  /// No description provided for @accountDeletionBlockedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Your account can\'t be deleted yet'**
+  String get accountDeletionBlockedTitle;
+
+  /// No description provided for @accountDeletionBlockedLastManager.
+  ///
+  /// In en, this message translates to:
+  /// **'You are the last manager of a workspace that still has other members. Make someone else a manager first.'**
+  String get accountDeletionBlockedLastManager;
+
+  /// No description provided for @accountDeletionBlockedPaidPlans.
+  ///
+  /// In en, this message translates to:
+  /// **'A workspace you own still has an active paid plan. Cancel it first.'**
+  String get accountDeletionBlockedPaidPlans;
+
+  /// No description provided for @accountDeletionBlockedWeb.
+  ///
+  /// In en, this message translates to:
+  /// **'Finish deleting your account on the website.'**
+  String get accountDeletionBlockedWeb;
+
+  /// No description provided for @accountDeletionOpenWeb.
+  ///
+  /// In en, this message translates to:
+  /// **'Open website'**
+  String get accountDeletionOpenWeb;
+
+  /// No description provided for @accountDeletionFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t delete your account. Please try again.'**
+  String get accountDeletionFailed;
+
+  /// No description provided for @accountDeletionDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Your account has been deleted.'**
+  String get accountDeletionDone;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

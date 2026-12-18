@@ -500,9 +500,12 @@ void main() {
   for (final (status, body) in [
     (400, '{"error":"invalid_grant"}'),
     (401, ''),
+    // A deleted account has no sessions left.
+    (400, '{"error_code":"refresh_token_not_found"}'),
+    (400, '{"code":"user_not_found"}'),
   ]) {
     test(
-      'already-invalid session ($status) is removed without warning',
+      'already-invalid session ($status $body) is removed without warning',
       () async {
         seedSwitch();
         refreshResponse = (_) async => http.Response(body, status);
