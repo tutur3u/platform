@@ -21,6 +21,8 @@ import { AppsLauncherDialog } from './apps-launcher';
 import type { AppBrandId } from './fixed-app-brand';
 import { SidebarSettingsButton } from './sidebar-settings-button';
 import { SidebarStructureContent } from './sidebar-structure-content';
+import { isOfficeSuiteApp } from './office-suite-apps';
+import { SidebarSuiteApps } from './sidebar-suite-apps';
 
 import {
   getFilteredLinks,
@@ -56,6 +58,8 @@ export interface SidebarStructureProps {
   sidebarHeaderHeight?: string;
   showSettingsButton?: boolean;
   showUpgrade?: boolean;
+  /** Office suite apps list the other suite apps and All apps in the sidebar. */
+  showSuiteApps?: boolean;
   upgradeExternal?: boolean;
   upgradeHref?: string;
   userPopover: ReactNode;
@@ -88,6 +92,7 @@ export function SidebarStructure({
   sidebarHeaderHeight,
   showSettingsButton = true,
   showUpgrade,
+  showSuiteApps = false,
   upgradeExternal = false,
   upgradeHref,
   userPopover,
@@ -127,7 +132,7 @@ export function SidebarStructure({
   });
   const filteredCurrentLinks = getFilteredLinks(navState.currentLinks);
   const currentTitle = navState.titleHistory.at(-1);
-  const extraContent =
+  const appContent =
     typeof sidebarContentAfter === 'function'
       ? sidebarContentAfter({
           closeOnMobile,
@@ -141,6 +146,25 @@ export function SidebarStructure({
     name: workspace?.name ?? null,
     personal: workspace?.personal ?? false,
   };
+  const suiteApps =
+    showSuiteApps && isOfficeSuiteApp(appId) ? (
+      <SidebarSuiteApps
+        appsLauncherOpen={appsLauncherOpen}
+        currentApp={appId}
+        isCollapsed={isCollapsed}
+        onOpenApps={() => setAppsLauncherOpen(true)}
+        workspace={currentWorkspace}
+      />
+    ) : null;
+  const extraContent =
+    appContent && suiteApps ? (
+      <>
+        {suiteApps}
+        {appContent}
+      </>
+    ) : (
+      (suiteApps ?? appContent)
+    );
   return (
     <>
       <AppsLauncherDialog

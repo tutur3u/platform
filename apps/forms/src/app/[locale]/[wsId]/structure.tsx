@@ -36,6 +36,7 @@ export function Structure({
       defaultCollapsed={defaultCollapsed}
       links={links}
       notificationPopover={notificationPopover}
+      showSuiteApps
       upgradeExternal
       upgradeHref={`${WEB_APP_URL}/${wsId}/billing`}
       userPopover={userPopover}

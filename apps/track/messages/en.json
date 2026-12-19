@@ -2266,6 +2266,7 @@
   },
   "command_launcher": {
     "aliases_slot": "Also matches: {aliases}",
+    "all_apps": "All apps",
     "app_access_blocked": "Access restricted",
     "app_access_checking": "Checking access",
     "app_access_unavailable": "Access unavailable",

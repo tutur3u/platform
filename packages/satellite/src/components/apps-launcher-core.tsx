@@ -6,16 +6,11 @@ import {
   DialogDescription,
   DialogTitle,
 } from '@tuturuuu/ui/dialog';
-import { isAppMounted } from '@tuturuuu/utils/app-mounts';
 import type {
   LaunchableApp,
   LaunchableWorkspace,
 } from '@tuturuuu/utils/launchable-apps';
-import {
-  LAUNCHABLE_APPS,
-  resolveLaunchableAppPath,
-  resolveLaunchableAppUrl,
-} from '@tuturuuu/utils/launchable-apps';
+import { LAUNCHABLE_APPS } from '@tuturuuu/utils/launchable-apps';
 import { type ElementType, useRef, useState } from 'react';
 import { useAppsLauncherPrefetch } from './apps-launcher-prefetch';
 import { AppsLauncherCatalog } from './apps-launcher-catalog';
@@ -34,6 +29,7 @@ import {
 } from './apps-launcher-keyboard';
 import { AppsLauncherKeyboardHints } from './apps-launcher-keyboard-hints';
 import { useAppsLauncherOpenMode } from './apps-launcher-preference';
+import { resolveAppsLauncherUrl } from './apps-launcher-url';
 import {
   type AppsLauncherSection,
   buildAppsLauncherView,
@@ -108,40 +104,10 @@ export function AppsLauncherCoreDialog({
   }
 
   function resolveUrl(app: LaunchableApp) {
-    const currentOrigin =
-      typeof window === 'undefined' ? undefined : window.location.origin;
-    const officeMount = app.slug === 'documents' ? 'docs-app' : app.slug;
-    const cleanOfficeLaunch =
-      (officeMount === 'docs-app' ||
-        officeMount === 'slides' ||
-        officeMount === 'sheets') &&
-      isAppMounted(officeMount);
-    const searchParams = { source: 'sidebar-apps' };
-
-    if (currentOrigin === 'https://tuturuuu.com') {
-      if (app.slug === 'meet') {
-        return new URL('/meet/personal/meetings', currentOrigin).href;
-      }
-      if (app.slug === 'mail' || app.slug === 'calendar') {
-        const workspacePath = resolveLaunchableAppPath({
-          app,
-          workspace: currentWorkspace,
-        });
-        const entry = app.slug === 'mail' ? '/inbox' : '';
-        const url = new URL(
-          `/${app.slug}${workspacePath}${entry}`,
-          currentOrigin
-        );
-        url.search = new URLSearchParams(searchParams).toString();
-        return url.href;
-      }
-    }
-
-    return resolveLaunchableAppUrl({
-      app,
-      currentOrigin,
-      searchParams: cleanOfficeLaunch ? undefined : searchParams,
-      workspace: currentWorkspace,
+    return resolveAppsLauncherUrl(app, {
+      currentOrigin:
+        typeof window === 'undefined' ? undefined : window.location.origin,
+      currentWorkspace,
     });
   }
 

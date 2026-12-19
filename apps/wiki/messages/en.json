@@ -1,4 +1,7 @@
 {
+  "command_launcher": {
+    "all_apps": "All apps"
+  },
   "login": {
     "back_to_email": "Back to email",
     "captcha_error": "Security check failed. Retrying...",

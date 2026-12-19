@@ -23,12 +23,13 @@ vi.mock('./sidebar-structure', () => ({
   SidebarStructure: ({
     appId,
     links,
+    showSuiteApps,
     workspaceSelect,
     userPopover,
     children,
   }: SidebarStructureProps) => (
     <>
-      <nav aria-label={appId}>
+      <nav aria-label={appId} data-suite-apps={String(Boolean(showSuiteApps))}>
         <a href={links[0]?.href}>{links[0]?.title}</a>
         {workspaceSelect?.({ isCollapsed: false, standalone: true })}
         {userPopover}
@@ -64,7 +65,11 @@ it.each(['slides', 'sheets'] as const)(
   'keeps %s navigation and account controls around a workspace',
   (app) => {
     openOffice(app);
-    expect(screen.getByRole('navigation', { name: app })).toBeTruthy();
+    expect(
+      screen
+        .getByRole('navigation', { name: app })
+        .getAttribute('data-suite-apps')
+    ).toBe('true');
     expect(screen.getByRole('link', { name: app }).getAttribute('href')).toBe(
       '/internal'
     );

@@ -9,9 +9,15 @@ import type {
   LaunchableWorkspace,
 } from '@tuturuuu/utils/launchable-apps';
 
+/**
+ * Access to each app for the current actor and workspace. With
+ * `keepDuringRefetch`, a background refetch keeps the last answer instead of
+ * reporting `checking`, so persistent surfaces do not flicker.
+ */
 export function useAppsLauncherAccess(
   open: boolean,
-  workspace?: LaunchableWorkspace | null
+  workspace?: LaunchableWorkspace | null,
+  { keepDuringRefetch = false }: { keepDuringRefetch?: boolean } = {}
 ) {
   const actor = useWorkspaceActor();
   const workspaceId = workspace?.id ?? 'personal';
@@ -37,7 +43,8 @@ export function useAppsLauncherAccess(
       app.slug === 'ai';
     if (!needsAccess) return 'allowed';
     if (!actor) return 'blocked';
-    if (access.isFetching) return 'checking';
+    if (access.isFetching && !(keepDuringRefetch && access.data))
+      return 'checking';
     if (
       access.error instanceof InternalApiError &&
       [401, 403].includes(access.error.status)

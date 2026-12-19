@@ -65,6 +65,7 @@ export function OfficeStructure({
           matchExact: false,
         },
       ]}
+      showSuiteApps
       upgradeExternal
       upgradeHref={`${webAppUrl}/${slug}/billing`}
       workspace={workspace}
