@@ -568,7 +568,7 @@ export const productionPublicationExemptions = {
   },
   'cms-renderer': {
     reason:
-      'Held under IRIS-D-20261219-CMS-RENDERER-HELD (decided by Iris 19 Dec 14:2x): tenant-domain target, not on tuturuuu.com; published only by satellite-workers-production.yaml once admitted',
+      'Held under IRIS-D-20261219-CMS-RENDERER-HELD: tenant-domain target, not on tuturuuu.com; published only by satellite-workers-production.yaml once admitted',
     owner: 'vhpx',
     approvedOn: '2026-12-19',
     source: 'none',
