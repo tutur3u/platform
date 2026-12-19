@@ -255,7 +255,9 @@ this notice on both output streams while retaining the update check and cache.
 This covers `--json` and explicit JSON format/output flags; non-JSON commands
 retain the notice. The CLI entrypoint regression tests in
 `packages/sdk/src/cli/update-entry.test.ts` cover JSON success, feedback JSON
-errors, and non-JSON notices. Use `ttr upgrade` to run `bun i -g tuturuuu`. Use
+errors, and non-JSON notices. `ttr upgrade` installs and activates the latest
+release side by side when `~/.tuturuuu/cli/current` exists, and otherwise runs
+`bun i -g tuturuuu`. Use
 `--no-update-check` on a single command, or set `TUTURUUU_DISABLE_UPDATE_CHECK=1`,
 to disable the check.
 
@@ -295,7 +297,10 @@ installation. Before using upgrade subcommands on a shared host, identify the
 installed release with `ttr --version` or its package.json and verify that it
 supports them. Do not probe support by running an upgrade subcommand. Drain
 active jobs before any global upgrade or activation.
-Bare `ttr upgrade` installs npm `latest`, not main. Main's SDK dev workflow
+Bare `ttr upgrade` installs npm `latest`, not main. With an active side-by-side
+store it runs `install latest` and then `activate`, never activates an older
+release than the current one, and never runs `bun i -g`, which relinks every
+global package's binaries and fails on an unrelated bin conflict (GH-1678). Main's SDK dev workflow
 publishes qualified prereleases under npm `dev`; stable publication follows the
 Release Please and production release workflow. Check publication using
 `npm view tuturuuu@dev version` or the workflow result.

@@ -109,8 +109,9 @@ workspace after login and when no workspace has been selected. Set
 `TUTURUUU_CONFIG` to use a custom config file, or
 `ttr config set-base-url <url>` to target a non-production Tuturuuu instance.
 Once per hour, the CLI checks the npm registry for a newer `tuturuuu` release
-and prints update instructions to stderr when one is available. Use `ttr
-upgrade` to run `bun i -g tuturuuu`. Use
+and prints update instructions to stderr when one is available. `ttr upgrade`
+installs and activates the latest release side by side when
+`~/.tuturuuu/cli/current` exists, and otherwise runs `bun i -g tuturuuu`. Use
 `--no-update-check` for a single command or set `TUTURUUU_DISABLE_UPDATE_CHECK=1`
 to disable this notification.
 

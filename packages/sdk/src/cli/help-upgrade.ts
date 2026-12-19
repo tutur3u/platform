@@ -8,7 +8,7 @@ export const upgradeHelp: HelpTopic = {
     'prune --keep <n>             remove old releases; never the current or previous one',
   ],
   description:
-    'Upgrades the globally installed Tuturuuu CLI package with Bun. The subcommands instead keep releases side by side in ~/.tuturuuu/cli/versions/<version>, installed from the npm registry tarball after verifying its sha512 integrity. Activation runs the target release `resources setup --force` (refused until every resource owner and ticket drains), then switches ~/.tuturuuu/cli/current and the launchers in ~/.tuturuuu/cli/bin. Roll back by activating the previous version.',
+    'With a side-by-side release active (~/.tuturuuu/cli/current), installs the latest verified release next to it and activates it; it never activates an older one. Without an active store, upgrades the globally installed Tuturuuu CLI package with Bun. The subcommands keep releases side by side in ~/.tuturuuu/cli/versions/<version>, installed from the npm registry tarball after verifying its sha512 integrity. Activation runs the target release `resources setup --force` (refused until every resource owner and ticket drains), then switches ~/.tuturuuu/cli/current and the launchers in ~/.tuturuuu/cli/bin. Roll back by activating the previous version.',
   examples: [
     'ttr upgrade',
     'ttr upgrade install 0.29.0',

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   activateRelease: vi.fn(),
+  currentVersion: vi.fn(),
   installRelease: vi.fn(),
   listReleases: vi.fn(),
   pruneReleases: vi.fn(),
@@ -15,6 +16,7 @@ vi.mock('./upgrade', () => ({ upgradeCli: mocks.upgradeCli }));
 vi.mock('./cli-versions', () => ({
   activateRelease: mocks.activateRelease,
   cliStore: () => '/home/me/.tuturuuu/cli',
+  currentVersion: mocks.currentVersion,
   installRelease: mocks.installRelease,
   listReleases: mocks.listReleases,
   pruneReleases: mocks.pruneReleases,
@@ -26,13 +28,103 @@ import { runUpgrade } from './cli-versions-command';
 import { runCli } from './commands';
 import { getHelpOutput } from './help';
 
-afterEach(() => vi.clearAllMocks());
+afterEach(() => {
+  vi.clearAllMocks();
+  mocks.currentVersion.mockReset();
+  vi.restoreAllMocks();
+});
+
+const installed = (version: string) => ({
+  path: `/home/me/.tuturuuu/cli/versions/${version}`,
+  release: { version, files: 1, integrity: 'sha512-x' },
+  reused: false,
+});
 
 describe('ttr upgrade routing', () => {
-  it('keeps the bare command on the legacy global upgrade', async () => {
+  it('keeps the bare command on the legacy global upgrade without a store', async () => {
+    mocks.currentVersion.mockResolvedValue(undefined);
     await runUpgrade(undefined, [], false);
+    expect(mocks.currentVersion).toHaveBeenCalledWith('/home/me/.tuturuuu/cli');
     expect(mocks.upgradeCli).toHaveBeenCalledOnce();
     expect(mocks.installRelease).not.toHaveBeenCalled();
+    expect(mocks.activateRelease).not.toHaveBeenCalled();
+  });
+
+  it('installs and activates the latest release when a store is active (GH-1678)', async () => {
+    const write = vi
+      .spyOn(process.stdout, 'write')
+      .mockImplementation(() => true);
+    mocks.currentVersion.mockResolvedValue('0.33.0');
+    mocks.installRelease.mockResolvedValue(installed('0.34.0'));
+    mocks.activateRelease.mockResolvedValue({
+      release: { version: '0.34.0' },
+      previous: '0.33.0',
+      shims: true,
+    });
+    await runUpgrade(undefined, [], false);
+    expect(mocks.upgradeCli).not.toHaveBeenCalled();
+    expect(mocks.installRelease).toHaveBeenCalledWith({ spec: 'latest' });
+    expect(mocks.activateRelease).toHaveBeenCalledWith({ version: '0.34.0' });
+    expect(mocks.installRelease.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.activateRelease.mock.invocationCallOrder[0] ?? 0
+    );
+    expect(mocks.refreshGuardAfterUpgrade).toHaveBeenCalledWith(
+      '/home/me/.tuturuuu/cli/versions/0.34.0/node_modules/tuturuuu/dist/cli/index.js'
+    );
+    const output = write.mock.calls.map(([chunk]) => String(chunk)).join('');
+    expect(output).toContain('Activated tuturuuu@0.34.0 (previous: 0.33.0)');
+    expect(output).toContain('Roll back with: ttr upgrade activate 0.33.0');
+  });
+
+  it('does not activate anything when the store is already on latest', async () => {
+    vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    mocks.currentVersion.mockResolvedValue('0.34.0');
+    mocks.installRelease.mockResolvedValue({
+      ...installed('0.34.0'),
+      reused: true,
+    });
+    await runUpgrade(undefined, [], false);
+    expect(mocks.activateRelease).not.toHaveBeenCalled();
+    expect(mocks.refreshGuardAfterUpgrade).not.toHaveBeenCalled();
+    expect(mocks.upgradeCli).not.toHaveBeenCalled();
+  });
+
+  it('never downgrades a newer current release to the registry latest', async () => {
+    const write = vi
+      .spyOn(process.stdout, 'write')
+      .mockImplementation(() => true);
+    mocks.currentVersion.mockResolvedValue('0.35.0-dev.1.abcdef0');
+    mocks.installRelease.mockResolvedValue(installed('0.34.0'));
+    await runUpgrade(undefined, [], false);
+    expect(mocks.activateRelease).not.toHaveBeenCalled();
+    expect(mocks.upgradeCli).not.toHaveBeenCalled();
+    expect(write.mock.calls.map(([chunk]) => String(chunk)).join('')).toContain(
+      'nothing was activated'
+    );
+  });
+
+  it('activates a stable release over its own dev prerelease', async () => {
+    vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    mocks.currentVersion.mockResolvedValue('0.34.1-dev.154.653c637');
+    mocks.installRelease.mockResolvedValue(installed('0.34.1'));
+    mocks.activateRelease.mockResolvedValue({
+      release: { version: '0.34.1' },
+      previous: '0.34.1-dev.154.653c637',
+      shims: false,
+    });
+    await runUpgrade(undefined, [], false);
+    expect(mocks.activateRelease).toHaveBeenCalledWith({ version: '0.34.1' });
+  });
+
+  it('stops before activation when the side-by-side install fails', async () => {
+    vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    mocks.currentVersion.mockResolvedValue('0.33.0');
+    mocks.installRelease.mockRejectedValue(new Error('bun install failed'));
+    await expect(runUpgrade(undefined, [], false)).rejects.toThrow(
+      /bun install failed/u
+    );
+    expect(mocks.activateRelease).not.toHaveBeenCalled();
+    expect(mocks.upgradeCli).not.toHaveBeenCalled();
   });
 
   it('never turns an unknown subcommand into a global install', async () => {

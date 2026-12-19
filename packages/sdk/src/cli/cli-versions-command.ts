@@ -3,18 +3,22 @@ import type { FlagValue } from './args';
 import {
   activateRelease,
   cliStore,
+  currentVersion,
   installRelease,
   listReleases,
   pruneReleases,
   releaseEntry,
 } from './cli-versions';
 import { refreshGuardAfterUpgrade } from './git-guard-upgrade';
+import { compareVersions } from './update';
 import { upgradeCli } from './upgrade';
 
 export const cliVersionActions = ['install', 'activate', 'list', 'prune'];
 
-// `ttr upgrade` alone keeps the legacy in-place Bun global upgrade; an
-// unknown subcommand must never fall through to a global install.
+// `ttr upgrade` alone moves the side-by-side store to the latest release when
+// one is active (~/.tuturuuu/cli/current), because that store is what the
+// launchers run. Without an active store it keeps the legacy in-place Bun
+// global upgrade. An unknown subcommand must never fall through to either.
 export async function runUpgrade(
   action: string | undefined,
   args: string[],
@@ -44,8 +48,46 @@ export async function runUpgrade(
     throw new Error(
       `Unsupported upgrade arguments${invalidFlag ? `: --${invalidFlag}` : ''}. ${usage}`
     );
-  if (!action) return upgradeCli();
+  if (!action) {
+    const current = await currentVersion(cliStore());
+    return current ? upgradeActiveStore(current) : upgradeCli();
+  }
   return runCliVersionsCommand(action, args, json, keep);
+}
+
+/**
+ * Bare `ttr upgrade` with an active side-by-side store: install the latest
+ * verified release next to the current one, then activate it. It never runs
+ * `bun i -g`, which relinks every global package's binaries and fails on any
+ * unrelated conflict, and which never moved the store's `current` anyway.
+ * An older registry `latest` (for example, a dev build is current) is
+ * installed but not activated, so the command never downgrades.
+ */
+async function upgradeActiveStore(current: string) {
+  process.stdout.write(
+    `Upgrading the side-by-side Tuturuuu CLI (current: ${current})...\n`
+  );
+  const installed = await installRelease({ spec: 'latest' });
+  const version = installed.release.version;
+  if (version === current) {
+    process.stdout.write(
+      `Already on the latest release, tuturuuu@${current}.\n`
+    );
+    return;
+  }
+  if (compareVersions(version, current) < 0) {
+    process.stdout.write(
+      `The registry's latest release, tuturuuu@${version}, is older than the current tuturuuu@${current}; nothing was activated. Use ttr upgrade activate ${version} to switch to it deliberately.\n`
+    );
+    return;
+  }
+  const result = await activateRelease({ version });
+  refreshGuardAfterUpgrade(
+    releaseEntry(join(cliStore(), 'versions', result.release.version))
+  );
+  process.stdout.write(
+    `Activated tuturuuu@${result.release.version} (previous: ${result.previous ?? current})${result.shims ? '; resource shims now run it' : ''}.\nRoll back with: ttr upgrade activate ${current}\n`
+  );
 }
 
 export async function runCliVersionsCommand(

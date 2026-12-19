@@ -1619,7 +1619,7 @@ task_name: Prepare handoff
       expect.stringContaining('Usage: ttr upgrade')
     );
     expect(write).toHaveBeenCalledWith(
-      expect.stringContaining('Upgrades the globally installed Tuturuuu CLI')
+      expect.stringContaining('upgrades the globally installed Tuturuuu CLI')
     );
   });
 

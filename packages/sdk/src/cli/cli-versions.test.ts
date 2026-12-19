@@ -346,6 +346,13 @@ describe('side-by-side CLI releases', { timeout: 60_000 }, () => {
     expect(await currentVersion(store)).toBe('9.9.1-dev.1');
   });
 
+  it('reports no current release for a store with versions but no current link (GH-1678)', async () => {
+    const store = await temporary();
+    await mkdir(join(store, 'versions', '0.33.0'), { recursive: true });
+    await writeCliState(store, { current: '0.33.0' });
+    expect(await currentVersion(store)).toBeUndefined();
+  });
+
   it('preserves activation state when a write has an invalid previous version', async () => {
     const store = await temporary();
     await writeCliState(store, { current: '9.9.2', previous: '9.9.1' });

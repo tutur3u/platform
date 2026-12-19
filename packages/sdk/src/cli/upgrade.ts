@@ -1,6 +1,15 @@
 import { spawn } from 'node:child_process';
 import { refreshGuardAfterUpgrade } from './git-guard-upgrade';
 
+/**
+ * `bun i -g` relinks the binaries of every globally installed package, so an
+ * unrelated conflict in Bun's bin directory (EEXIST) fails the whole upgrade.
+ * Point at the side-by-side install, which never touches the global packages.
+ */
+export function upgradeFailureMessage(code: number | null) {
+  return `Upgrade failed with exit code ${code ?? 'unknown'}. \`bun i -g\` relinks every global package's binaries, so an unrelated conflict in Bun's bin directory can fail it. To install without touching global packages, run: ttr upgrade install, then ttr upgrade activate <version>.`;
+}
+
 export function upgradeCli() {
   process.stdout.write('Upgrading Tuturuuu CLI with Bun...\n');
 
@@ -25,7 +34,7 @@ export function upgradeCli() {
         return;
       }
 
-      reject(new Error(`Upgrade failed with exit code ${code ?? 'unknown'}.`));
+      reject(new Error(upgradeFailureMessage(code)));
     });
   });
 }
