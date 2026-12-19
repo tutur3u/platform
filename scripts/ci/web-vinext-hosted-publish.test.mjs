@@ -201,6 +201,9 @@ function releaseFixture(
     lostResponse = false,
     rollbackParityFails = false,
     checkMounts,
+    // These tests exercise the restore mechanics; the GH-446 floor guard has
+    // its own suite (web-vinext-rollback-guard.test.mjs).
+    rollbackGuard = async () => {},
   } = {}
 ) {
   const f = fixtureApp(t);
@@ -279,6 +282,7 @@ function releaseFixture(
         receiptPath,
         checkPin: () => {},
         checkMounts,
+        rollbackGuard,
         runIdentity: '123',
       }),
     receipt: () => JSON.parse(readFileSync(receiptPath, 'utf8')),

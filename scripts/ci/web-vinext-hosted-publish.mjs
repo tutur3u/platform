@@ -18,7 +18,12 @@ import {
   requireAppReleaseCi,
 } from './independent-release-ci.mjs';
 import { assertPublishRef } from './web-vinext-hosted-ref.mjs';
-import { compareUrl, readGitHubCompare } from './github-compare-summary.mjs';
+import {
+  assertLiveAncestor,
+  vinextRestoreAllowed,
+  vinextRollbackGuard,
+} from './web-vinext-rollback-guard.mjs';
+import { refuseUnguardedRollback } from './rollback-floor-guard.mjs';
 import {
   acceptLeftoversInput,
   formatAcceptLeftovers,
@@ -75,23 +80,7 @@ export function assertProductionRef(sha, gh = ghCli) {
   assertPublishRef(sha, 'production', gh);
 }
 
-export async function assertLiveAncestor(
-  live,
-  source,
-  { token = process.env.GH_TOKEN || process.env.GITHUB_TOKEN, fetcher } = {}
-) {
-  assertSha(live);
-  assertSha(source);
-  assert.ok(token, 'GitHub credential required for Web source comparison');
-  // A behind comparison of the source against the live SHA binds both SHAs:
-  // the source as its base and the live SHA as its merge base.
-  const url = compareUrl('tutur3u/platform', source, live);
-  const comparison = await readGitHubCompare(url, { token, fetcher });
-  assert.ok(
-    comparison.status === 'behind' || comparison.status === 'identical',
-    'Candidate would replace a newer or divergent live source'
-  );
-}
+export { assertLiveAncestor };
 
 export function assertProtectedEnvironment(gh = ghCli) {
   const api = `${REPO}/environments/${ENVIRONMENT}`;
@@ -313,6 +302,7 @@ export async function publishFamilies(
     runIdentity,
     checkLiveSource,
     checkMounts = async () => {},
+    rollbackGuard = refuseUnguardedRollback,
   }
 ) {
   const receipt = {
@@ -390,6 +380,14 @@ export async function publishFamilies(
         ),
         'Active versions differ from this run'
       );
+      const allowed = await vinextRestoreAllowed({
+        state,
+        current,
+        status,
+        guard: rollbackGuard,
+        stageShares: stageShares(state),
+      });
+      if (!allowed) return;
       const rollback = await provider.assign(
         state.target,
         current,
@@ -598,11 +596,13 @@ async function main(mode, env) {
       });
       renameSync(receipt + '.next', receipt);
     };
+    const provider = cloudflareProvider({ token });
     return restoreWebVersion(
       plan,
-      cloudflareProvider({ token }),
+      provider,
       record,
-      (target) => checkRestoredWebMounts({ ...target, env })
+      (target) => checkRestoredWebMounts({ ...target, env }),
+      vinextRollbackGuard({ provider, token: env.GH_TOKEN })
     );
   }
   const token = hostedPublishToken(env);
@@ -617,23 +617,25 @@ async function main(mode, env) {
     selectFamilies(options.families)
   );
   const leftoverSeals = chain.loadLeftoverSeals(plan, options.directory, env);
+  const provider = cloudflareProvider({
+    token,
+    pinBranch,
+    acceptLeftovers,
+    acceptWindow: plan.acceptWindow,
+    leftoverSeals,
+    operatorBaseline: baseline.loadOperatorBaseline(
+      plan,
+      options.directory,
+      env
+    ),
+    failedReceipts: receiptSource(plan.sha, directory, env, {
+      leftoverSeals,
+    }),
+  });
   return publishFamilies(plan, {
     checkMounts: webMountPublicationCheck(plan, env),
-    provider: cloudflareProvider({
-      token,
-      pinBranch,
-      acceptLeftovers,
-      acceptWindow: plan.acceptWindow,
-      leftoverSeals,
-      operatorBaseline: baseline.loadOperatorBaseline(
-        plan,
-        options.directory,
-        env
-      ),
-      failedReceipts: receiptSource(plan.sha, directory, env, {
-        leftoverSeals,
-      }),
-    }),
+    provider,
+    rollbackGuard: vinextRollbackGuard({ provider, token: env.GH_TOKEN }),
     directory,
     receiptPath: join(env.RUNNER_TEMP, 'vinext-publish-receipt.json'),
     checkPin: (liveShas = []) =>

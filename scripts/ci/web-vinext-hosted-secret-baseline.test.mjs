@@ -206,7 +206,9 @@ test('a rollback restores the serving secret-write version, not the pipeline upl
       },
       smoke: async () => {},
     },
-    () => {}
+    () => {},
+    undefined,
+    async () => {}
   );
   assert.deepEqual(restoredShares, { [serving.id]: 100 });
   assert.deepEqual(restoredTargets, [PRIOR]);

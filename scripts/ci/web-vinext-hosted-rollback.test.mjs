@@ -97,7 +97,9 @@ test('rollback restores the recorded version and verifies its exact full rollout
       },
       smoke: async (target) => assert.equal(target.seal.sha, previousSha),
     },
-    (record) => records.push(record)
+    (record) => records.push(record),
+    undefined,
+    async () => {}
   );
   assert.deepEqual(
     records.map(({ status }) => status),

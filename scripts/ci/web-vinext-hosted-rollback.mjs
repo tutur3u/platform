@@ -7,6 +7,7 @@ import { errorCategory } from './web-vinext-hosted-log.mjs';
 import { ghCli } from './web-vinext-sealed-provenance.mjs';
 import { VINEXT_FAMILIES } from './web-vinext-hosted-provider.mjs';
 import { operatorBaselineRestoreSha } from './web-vinext-hosted-operator-baseline.mjs';
+import { refuseUnguardedRollback } from './rollback-floor-guard.mjs';
 
 const REPO = 'tutur3u/platform';
 const PATH = '.github/workflows/web-vinext-families-publish.yaml';
@@ -158,7 +159,18 @@ export function readPublishReceipt(run, runnerTemp, gh = ghCli) {
   return receipt;
 }
 
-export async function restoreWebVersion(plan, provider, record, checkMounts) {
+/**
+ * The operator rollback. The GH-446 floor guard (GH-1656) must allow the
+ * prior version before anything is armed or written; a refusal records
+ * `refused` and throws, leaving the released version serving.
+ */
+export async function restoreWebVersion(
+  plan,
+  provider,
+  record,
+  checkMounts,
+  rollbackGuard = refuseUnguardedRollback
+) {
   const active = await provider.active(plan.family);
   assert.equal(
     active.id,
@@ -180,6 +192,16 @@ export async function restoreWebVersion(plan, provider, record, checkMounts) {
         plan.priorOperatorBaselineSha
       )
     : await provider.versionIdentity(plan.family, plan.priorVersion);
+  try {
+    await rollbackGuard({
+      family: plan.family,
+      sourceSha: restoredSha,
+      versionId: plan.priorVersion,
+    });
+  } catch (error) {
+    record({ ...plan, restoredSha, status: 'refused', reason: error.message });
+    throw error;
+  }
   const target = { family: plan.family, seal: { sha: restoredSha } };
   const shares = { [plan.priorVersion]: 100 };
   const mark = `hosted vinext rollback ${plan.runId} ${plan.family} ${plan.releasedSha}`;

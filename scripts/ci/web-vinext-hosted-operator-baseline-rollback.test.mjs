@@ -140,7 +140,13 @@ test('a rollback to the listed edit restores it with the receipt build', async (
     },
     smoke: async (target) => assert.equal(target.seal.sha, SEAL_SHA),
   };
-  await restoreWebVersion(plan, provider, (record) => records.push(record));
+  await restoreWebVersion(
+    plan,
+    provider,
+    (record) => records.push(record),
+    undefined,
+    async () => {}
+  );
   assert.deepEqual(
     records.map(({ status, restoredSha }) => [status, restoredSha]),
     [
