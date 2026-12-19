@@ -172,8 +172,6 @@ jobs:
     uses: ./.github/workflows/cms-renderer-cloudflare.yaml
     permissions:
       contents: read
-      actions: read
-      deployments: read
 
   build-pay:
     needs: plan
