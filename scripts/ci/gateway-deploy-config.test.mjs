@@ -67,16 +67,24 @@ const liveBase = [
   ...liveOrigins,
   { type: 'secret_text', name: 'TRUSTED_PROXY_ORIGIN_SECRET' },
 ];
+const plainVar = (name, text) => ({ type: 'plain_text', name, text });
 const live = [
   ...liveBase,
-  {
-    type: 'plain_text',
-    name: 'GATEWAY_MOUNTED_PATHS',
-    text: '/learn,/learn/*',
-  },
+  plainVar('GATEWAY_MOUNTED_PATHS', '/learn,/learn/*'),
   { type: 'secret_text', name: 'GATEWAY_ACCEPTANCE_BYPASS_SECRET' },
   { type: 'service', name: 'MOUNT_LEARN', service: 'tuturuuu-learn' },
 ];
+const noFlags = { ...env, GATEWAY_WEB_FAMILIES: '' };
+const vinextTable = () =>
+  JSON.parse(
+    readFileSync(
+      new URL(
+        '../../apps/web/cloudflare/vinext/families.json',
+        import.meta.url
+      ),
+      'utf8'
+    )
+  );
 
 test('preserves the committed Wiki ingress limit and refuses mismatched live settings', () => {
   const name = 'PUBLIC_WIKI_RATE_LIMIT';
@@ -195,11 +203,7 @@ test('admits committed mount paths and bindings alongside live ones', () => {
     withTools,
     [
       ...liveBase,
-      {
-        type: 'plain_text',
-        name: 'GATEWAY_MOUNTED_PATHS',
-        text: '/tools,/learn/*',
-      },
+      plainVar('GATEWAY_MOUNTED_PATHS', '/tools,/learn/*'),
       { type: 'service', name: 'MOUNT_TOOLS', service: 'tuturuuu-tools' },
       {
         type: 'service',
@@ -210,7 +214,7 @@ test('admits committed mount paths and bindings alongside live ones', () => {
       },
     ],
     families,
-    { ...env, GATEWAY_WEB_FAMILIES: '' }
+    noFlags
   );
   assert.equal(config.vars.GATEWAY_MOUNTED_PATHS, '/tools,/tools/*,/learn/*');
   assert.deepEqual(config.services, [
@@ -237,7 +241,7 @@ test('treats the live default production environment as the committed binding', 
       },
     ],
     families,
-    { ...env, GATEWAY_WEB_FAMILIES: '' }
+    noFlags
   );
   assert.deepEqual(
     config.services.find(({ binding }) => binding === 'MOUNT_TOOLS'),
@@ -298,10 +302,7 @@ test('a flagged family that is not activated is refused', () => {
 });
 
 test('an empty flag list binds no family and routes nothing to one', () => {
-  const config = deployConfig(base, liveBase, families, {
-    ...env,
-    GATEWAY_WEB_FAMILIES: '',
-  });
+  const config = deployConfig(base, liveBase, families, noFlags);
   assert.equal(config.vars.GATEWAY_WEB_FAMILIES, '');
   assert.deepEqual(
     config.services.filter(({ binding }) => binding.startsWith('WEB_FAMILY_')),
@@ -310,47 +311,22 @@ test('an empty flag list binds no family and routes nothing to one', () => {
 });
 
 test('refuses held or unknown families, bad origins and unknown binding types', () => {
+  const deploy = (overrides, bindings = liveBase) =>
+    deployConfig(base, bindings, families, { ...env, ...overrides });
+  const family = (GATEWAY_WEB_FAMILIES) => deploy({ GATEWAY_WEB_FAMILIES });
+  assert.throws(() => family('dashboard-core'), /not an enabled family/u);
+  assert.throws(() => family('nope'), /not an enabled family/u);
+  assert.throws(() => deploy({ WEB_ORIGIN: '' }), /https origin/u);
   assert.throws(
-    () =>
-      deployConfig(base, liveBase, families, {
-        ...env,
-        GATEWAY_WEB_FAMILIES: 'dashboard-core',
-      }),
-    /not an enabled family/u
-  );
-  assert.throws(
-    () =>
-      deployConfig(base, liveBase, families, {
-        ...env,
-        GATEWAY_WEB_FAMILIES: 'nope',
-      }),
-    /not an enabled family/u
-  );
-  assert.throws(
-    () => deployConfig(base, liveBase, families, { ...env, WEB_ORIGIN: '' }),
+    () => deploy({ MARKETING_ORIGIN: 'http://x.example' }),
     /https origin/u
   );
   assert.throws(
-    () =>
-      deployConfig(base, liveBase, families, {
-        ...env,
-        MARKETING_ORIGIN: 'http://x.example',
-      }),
-    /https origin/u
-  );
-  assert.throws(
-    () =>
-      deployConfig(base, [{ type: 'kv_namespace', name: 'KV' }], families, env),
+    () => deploy({}, [{ type: 'kv_namespace', name: 'KV' }]),
     /kv_namespace/u
   );
   assert.throws(
-    () =>
-      deployConfig(
-        base,
-        [{ type: 'secret_text', name: 'WEB_ORIGIN' }],
-        families,
-        env
-      ),
+    () => deploy({}, [{ type: 'secret_text', name: 'WEB_ORIGIN' }]),
     /live gateway secret/u
   );
 });
@@ -398,37 +374,15 @@ test('refuses changed, missing, or ambiguous live origins by name only', () => {
 });
 
 test('refuses forbidden bindings in committed config, live settings, or deploy env', () => {
+  const deploy = (config, bindings = live, deployEnv = env) =>
+    deployConfig(config, bindings, families, deployEnv);
   for (const name of ['GATEWAY_ACCEPTANCE_HOST', 'VERCEL_PROTECTION_BYPASS']) {
     const attempts = [
-      () =>
-        deployConfig(
-          { ...base, vars: { ...base.vars, [name]: '' } },
-          live,
-          families,
-          env
-        ),
-      () =>
-        deployConfig(
-          { ...base, secrets: { required: [name] } },
-          live,
-          families,
-          env
-        ),
-      () =>
-        deployConfig(
-          base,
-          [...live, { name, type: 'secret_text' }],
-          families,
-          env
-        ),
-      () =>
-        deployConfig(
-          base,
-          [...live, { name, type: 'plain_text', text: '' }],
-          families,
-          env
-        ),
-      () => deployConfig(base, live, families, { ...env, [name]: '' }),
+      () => deploy({ ...base, vars: { ...base.vars, [name]: '' } }),
+      () => deploy({ ...base, secrets: { required: [name] } }),
+      () => deploy(base, [...live, { name, type: 'secret_text' }]),
+      () => deploy(base, [...live, plainVar(name, '')]),
+      () => deploy(base, live, { ...env, [name]: '' }),
     ];
     for (const attempt of attempts) {
       assert.throws(attempt, { message: `${name} is set` });
@@ -465,7 +419,7 @@ test('write returns a name-only readback and fails before creating forbidden out
   assert.equal(notEnabled.stdout, '');
   assert.equal(existsSync(out), false);
 
-  const accepted = run({ ...env, GATEWAY_WEB_FAMILIES: '' });
+  const accepted = run(noFlags);
   assert.equal(accepted.status, 0, accepted.stderr);
   assert.equal(
     accepted.stdout,
@@ -478,42 +432,22 @@ test('write returns a name-only readback and fails before creating forbidden out
 });
 
 test('binds activated vinext families and refuses held ones', () => {
-  const vinext = JSON.parse(
-    readFileSync(
-      new URL(
-        '../../apps/web/cloudflare/vinext/families.json',
-        import.meta.url
-      ),
-      'utf8'
-    )
-  );
+  const vinext = vinextTable();
   const merged = gatewayFamilies(families, vinext);
-  const config = deployConfig(base, live, merged, {
-    ...env,
-    GATEWAY_WEB_FAMILIES: 'api-ops,api-core',
-  });
+  const routing = (GATEWAY_WEB_FAMILIES, bindings = live) =>
+    deployConfig(base, bindings, merged, { ...env, GATEWAY_WEB_FAMILIES });
+  const config = routing('api-ops,api-core');
   assert.equal(config.vars.GATEWAY_WEB_FAMILIES, 'api-ops,api-core');
   const liveRouting = [
     ...live,
-    {
-      type: 'plain_text',
-      name: 'GATEWAY_WEB_FAMILIES',
-      text: 'api-ops,api-core',
-    },
+    plainVar('GATEWAY_WEB_FAMILIES', 'api-ops,api-core'),
   ];
   assert.throws(
-    () =>
-      deployConfig(base, liveRouting, merged, {
-        ...env,
-        GATEWAY_WEB_FAMILIES: 'api-ops',
-      }),
+    () => routing('api-ops', liveRouting),
     /would stop routing live families: api-core/
   );
   assert.equal(
-    deployConfig(base, liveRouting, merged, {
-      ...env,
-      GATEWAY_WEB_FAMILIES: 'api-core,api-ops',
-    }).vars.GATEWAY_WEB_FAMILIES,
+    routing('api-core,api-ops', liveRouting).vars.GATEWAY_WEB_FAMILIES,
     'api-core,api-ops'
   );
   for (const [binding, service] of [
@@ -548,15 +482,7 @@ test('binds activated vinext families and refuses held ones', () => {
 });
 
 test('names the Worker and required secrets for OpenNext and vinext families', () => {
-  const vinext = JSON.parse(
-    readFileSync(
-      new URL(
-        '../../apps/web/cloudflare/vinext/families.json',
-        import.meta.url
-      ),
-      'utf8'
-    )
-  );
+  const vinext = vinextTable();
   assert.deepEqual(familySpec('api-core', families, vinext), {
     worker: 'tuturuuu-web-vinext-api-core',
     required: vinext.requiredSecrets,
@@ -573,16 +499,14 @@ test('names the Worker and required secrets for OpenNext and vinext families', (
   assert.throws(() => familySpec('a b', families, vinext), /invalid family id/);
 });
 
+const researchOff = {
+  ...base,
+  vars: { ...base.vars, RESEARCH_ROUTING_ENABLED: 'false' },
+};
+
 test('keeps the committed Research routing switch over a live override', () => {
-  const switchOn = {
-    type: 'plain_text',
-    name: 'RESEARCH_ROUTING_ENABLED',
-    text: 'true',
-  };
-  const off = {
-    ...base,
-    vars: { ...base.vars, RESEARCH_ROUTING_ENABLED: 'false' },
-  };
+  const switchOn = plainVar('RESEARCH_ROUTING_ENABLED', 'true');
+  const off = researchOff;
   assert.equal(
     deployConfig(off, [...live, switchOn], activatedFamilies, env).vars
       .RESEARCH_ROUTING_ENABLED,
@@ -610,12 +534,8 @@ test('keeps the committed Research routing switch over a live override', () => {
 });
 
 test('ignores a process environment value for the Research routing switch', () => {
-  const off = {
-    ...base,
-    vars: { ...base.vars, RESEARCH_ROUTING_ENABLED: 'false' },
-  };
   assert.equal(
-    deployConfig(off, live, activatedFamilies, {
+    deployConfig(researchOff, live, activatedFamilies, {
       ...env,
       RESEARCH_ROUTING_ENABLED: 'true',
     }).vars.RESEARCH_ROUTING_ENABLED,
@@ -636,16 +556,6 @@ test('refuses a live secret named GATEWAY_WEB_START_PHASES', () => {
   );
 });
 
-const vinextTable = () =>
-  JSON.parse(
-    readFileSync(
-      new URL(
-        '../../apps/web/cloudflare/vinext/families.json',
-        import.meta.url
-      ),
-      'utf8'
-    )
-  );
 const startTable = (overrides = {}) => ({
   ...readStartPhases(),
   ...overrides,
@@ -717,10 +627,12 @@ test('the committed Start family is secretless, inactive and owns no paths', () 
 test('sets the Start phase list from the deploy environment', () => {
   const merged = gatewayFamilies(families, vinextTable(), startEnabled(true));
   const flags = { ...env, GATEWAY_WEB_FAMILIES: 'public-docs,start' };
-  const config = deployConfig(base, live, merged, {
-    ...flags,
-    GATEWAY_WEB_START_PHASES: ' ui-docs ',
-  });
+  const phased = (phases, table = merged, deployEnv = flags) =>
+    deployConfig(base, live, table, {
+      ...deployEnv,
+      GATEWAY_WEB_START_PHASES: phases,
+    });
+  const config = phased(' ui-docs ');
   assert.equal(config.vars.GATEWAY_WEB_START_PHASES, 'ui-docs');
   assert.deepEqual(
     config.services.find((entry) => entry.binding === 'WEB_FAMILY_START'),
@@ -729,12 +641,8 @@ test('sets the Start phase list from the deploy environment', () => {
   // Removing a phase is its rollback: an empty list drops a live value.
   const liveListed = [
     ...live,
-    { type: 'plain_text', name: 'GATEWAY_WEB_START_PHASES', text: 'ui-docs' },
-    {
-      type: 'plain_text',
-      name: 'GATEWAY_WEB_FAMILIES',
-      text: 'public-docs,start',
-    },
+    plainVar('GATEWAY_WEB_START_PHASES', 'ui-docs'),
+    plainVar('GATEWAY_WEB_FAMILIES', 'public-docs,start'),
   ];
   assert.equal(
     Object.hasOwn(
@@ -744,23 +652,11 @@ test('sets the Start phase list from the deploy environment', () => {
     false
   );
   assert.throws(
-    () =>
-      deployConfig(base, live, merged, {
-        ...env,
-        GATEWAY_WEB_START_PHASES: 'ui-docs',
-      }),
+    () => phased('ui-docs', merged, env),
     /needs start in GATEWAY_WEB_FAMILIES/
   );
   for (const phases of ['no-such-phase', 'ui-docs,UI', 'ui docs']) {
-    assert.throws(
-      () =>
-        deployConfig(base, live, merged, {
-          ...flags,
-          GATEWAY_WEB_START_PHASES: phases,
-        }),
-      /not an enabled Start phase/,
-      phases
-    );
+    assert.throws(() => phased(phases), /not an enabled Start phase/, phases);
   }
   // A phase the committed table keeps disabled cannot be listed.
   const disabled = gatewayFamilies(
@@ -769,20 +665,12 @@ test('sets the Start phase list from the deploy environment', () => {
     startTable({ activated: true })
   );
   assert.throws(
-    () =>
-      deployConfig(base, live, disabled, {
-        ...flags,
-        GATEWAY_WEB_START_PHASES: 'ui-docs',
-      }),
+    () => phased('ui-docs', disabled),
     /not an enabled Start phase/
   );
   // Without a phase table (raw OpenNext families) no phase can be listed.
   assert.throws(
-    () =>
-      deployConfig(base, live, activatedFamilies, {
-        ...env,
-        GATEWAY_WEB_START_PHASES: 'ui-docs',
-      }),
+    () => phased('ui-docs', activatedFamilies, env),
     /not an enabled Start phase/
   );
 });

@@ -87,7 +87,6 @@ export function startFamily(start) {
     held: null,
     localized: true,
     assetPrefix: `/_f/${START_FAMILY}`,
-    wrangler: null,
     exact: [],
     prefix: [],
     exclude: [],
