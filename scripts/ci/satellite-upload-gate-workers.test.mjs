@@ -13,7 +13,13 @@ const read = (worker) =>
 
 test('every satellite publisher Worker passes the upload gate', () => {
   const workers = Object.values(SATELLITE_WORKERS).map(({ worker }) => worker);
-  for (const worker of ['docs-app', 'sheets', 'slides', 'external'])
+  for (const worker of [
+    'docs-app',
+    'sheets',
+    'slides',
+    'external',
+    'cms-renderer',
+  ])
     assert.ok(workers.includes(`tuturuuu-${worker}`), worker);
   for (const worker of workers)
     assert.equal(read(worker)?.kind, 'read', worker);
@@ -26,6 +32,8 @@ test('near-miss Worker names stay refused', () => {
     'tuturuuu-sheet',
     'tuturuuu-slides-x',
     'tuturuuu-external-staging',
+    'tuturuuu-cms-renderer-staging',
+    'tuturuuu-cms-render',
     'tuturuuu-external-vite-staging',
     'external',
     'tuturuuu-',

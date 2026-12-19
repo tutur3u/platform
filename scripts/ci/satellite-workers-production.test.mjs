@@ -4,6 +4,7 @@ import test from 'node:test';
 import { resolveSatelliteUpstreamUrl } from './satellite-upload-gate.mjs';
 import { handUploadedBaselineAccepted } from './serving-workers-baseline.mjs';
 import {
+  admittedSatellites,
   admittedSource,
   assertOutputIdentity,
   checkCurrentProduction,
@@ -482,4 +483,68 @@ test('a satellite publish names its run ref and event for the build identity che
   );
   assert.match(call, /\n {4}run: publicationRun\(env\),\n/u);
   assert.match(call, /\.\.\.satelliteReleaseFences\(env\),/u);
+});
+
+test('the CMS renderer satellite restores its own sealed production artifact on its build-info host', () => {
+  const config = satelliteConfig('cms-renderer');
+  assert.equal(config.worker, 'tuturuuu-cms-renderer');
+  assert.equal(config.archive, 'cms-renderer-native-artifact.tar.gz');
+  assert.equal(config.artifact(sha), `cms-renderer-native-${sha}-production`);
+  assert.deepEqual(config.origins, ['https://cms-renderer.tuturuuu.com']);
+  assert.deepEqual(config.expectedProbes, { '': { status: 404 } });
+  assert.equal(
+    config.restore.script,
+    'scripts/ci/cms-renderer-native-artifact.py'
+  );
+  assert.equal(config.restore.profile, false);
+  assert.equal(config.restore.env(sha).CMS_RENDERER_SOURCE_SHA, sha);
+  assert.equal(
+    config.restore.env(sha).VITE_CMS_RENDERER_NATIVE_PROFILE,
+    'production'
+  );
+  // The build workflow uploads exactly the artifact and archive restored here.
+  const workflow = readFileSync(
+    new URL(
+      '../../.github/workflows/cms-renderer-cloudflare.yaml',
+      import.meta.url
+    ),
+    'utf8'
+  );
+  assert.match(
+    workflow,
+    /name: cms-renderer-native-\$\{\{ env\.SOURCE_SHA \}\}-\$\{\{ matrix\.profile \}\}\n/
+  );
+  assert.match(
+    workflow,
+    /--archive "\$RUNNER_TEMP\/cms-renderer-native-artifact\.tar\.gz"/
+  );
+  assert.match(workflow, /^  workflow_call:$/m);
+});
+
+test('plan leaves held satellites out of app=all and refuses a held single-app dispatch', () => {
+  const holds = { 'cms-renderer': 'held: waits for its binding inventory' };
+  const holdFor = (name) => holds[name];
+  assert.deepEqual(
+    admittedSatellites(['cms', 'cms-renderer', 'docs-app'], 'all', holdFor),
+    ['cms', 'docs-app']
+  );
+  assert.deepEqual(admittedSatellites(['cms'], 'cms', holdFor), ['cms']);
+  assert.throws(
+    () => admittedSatellites(['cms-renderer'], 'cms-renderer', holdFor),
+    /cms-renderer is held by the production publication policy: held: waits for its binding inventory/
+  );
+});
+
+test('the source policy holds the CMS renderer and admits the other satellites', async () => {
+  const { productionPublicationHold } =
+    await import('./production-publication-policy.ts');
+  assert.match(
+    productionPublicationHold('cms-renderer-cloudflare.yaml') ?? '',
+    /^held: CMS renderer satellite publication waits/
+  );
+  for (const app of ['cms', 'docs-app', 'sheets'])
+    assert.equal(
+      productionPublicationHold(`${app}-cloudflare.yaml`),
+      undefined
+    );
 });

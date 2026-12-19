@@ -263,7 +263,7 @@ it('admits every catalog isSatelliteProduction app and refuses non-satellite pro
   const satellites = PROJECTS.filter((project) =>
     isSatelliteProduction(project.id, 'production')
   );
-  expect(satellites.length).toBe(14);
+  expect(satellites.length).toBe(15);
   for (const project of satellites) {
     const isShortener = project.id === 'shortener';
     const buildInfoOrigin =

@@ -123,6 +123,10 @@ export const PRODUCTION_FLEET = {
     'Worlds owner'
   ),
   whiteboards: held('wave-1 cutover', 'Whiteboards owner'),
+  'cms-renderer': held(
+    'satellite-workers-production.yaml publisher waits for its live binding inventory and release environment',
+    'CMS owner'
+  ),
   'docs-app': special(
     'satellite-workers-production.yaml manual dispatch',
     site('tuturuuu.com/docs'),
@@ -230,7 +234,6 @@ export const PRODUCTION_FLEET = {
   'playground-execution': manual('S6', S6),
   'sso-signer': manual('S6', S6),
   'mount-acceptance-signer': manual('S6', S6),
-  'cms-renderer': manual('S6', S6),
   'storage-unzip-proxy': manual('S6', S6),
 
   backend: inactive('paused runtime (AGENTS.md)'),

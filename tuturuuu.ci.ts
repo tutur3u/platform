@@ -216,6 +216,14 @@ export const productionPublicationPolicy = {
       'Existing native Worker; hosted manual publication retains serving topology',
     surfaces: ['frontend'],
   },
+  // The satellite publisher's strict binding check needs the live tenant
+  // configuration (CMS_SITES, CMS_DELIVERY_ORIGIN, CMS_HTML_CACHE_GENERATION,
+  // CMS_PURGE_TOKENS) bound as inherited secrets before admission.
+  'cms-renderer': {
+    state: 'held',
+    reason:
+      'held: CMS renderer satellite publication waits for its live binding inventory and release environment',
+  },
   pay: {
     state: 'admitted',
     reason:
@@ -556,6 +564,13 @@ export const productionPublicationExemptions = {
       'First staged release behind calendar.tuturuuu.com runs by manual dispatch before automatic publication',
     owner: 'vhpx',
     approvedOn: '2026-11-25',
+    source: 'none',
+  },
+  'cms-renderer': {
+    reason:
+      'Tenant renderer published only by a satellite-workers-production.yaml dispatch; its publication record stays held until the live binding inventory and release environment exist',
+    owner: 'vhpx',
+    approvedOn: '2026-12-19',
     source: 'none',
   },
   whiteboards: {

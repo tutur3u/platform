@@ -188,11 +188,7 @@ const mainArtifactProducers = Object.keys(workflows).filter(
   (file) =>
     pushesMain(workflows[file]) &&
     (/-cloudflare(?:-artifact)?\.ya?ml$/u.test(file) ||
-      [
-        'api-worker.yaml',
-        'cms-renderer.yaml',
-        'mail-calendar-tasks-builds.yaml',
-      ].includes(file))
+      ['api-worker.yaml', 'mail-calendar-tasks-builds.yaml'].includes(file))
 );
 for (const file of mainArtifactProducers) queuedMainBaselines.add(file);
 for (const file of mainSupersession) queuedMainBaselines.add(file);

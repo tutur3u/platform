@@ -6,7 +6,7 @@
   "calendar-cloudflare.yaml",
   "chat-cloudflare.yaml",
   "cms-cloudflare.yaml",
-  "cms-renderer.yaml",
+  "cms-renderer-cloudflare.yaml",
   "colab-cloudflare.yaml",
   "connected-mail-accounts-contract.yaml",
   "contacts-cloudflare.yaml",

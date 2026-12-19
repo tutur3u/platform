@@ -56,8 +56,8 @@ const PROTECTED_TRIGGERS = {
   'calendar-cloudflare.yaml': 'e3e096233a6e8a60',
   'calendar-generation-contract.yaml': '0a3cc2c97958f5cd',
   'cms-cloudflare.yaml': '71315cfd789e4150',
-  // cms-renderer.yaml accepts workflow_call and watches its artifact sealer.
-  'cms-renderer.yaml': 'd4d0d05adc5a69a0',
+  // cms-renderer-cloudflare.yaml accepts workflow_call and watches its artifact sealer.
+  'cms-renderer-cloudflare.yaml': '0d0f697172a8305d',
   'codeql.yml': '4a4a1b519370f1bc',
   'colab-cloudflare.yaml': '411499efe9d2f3b2',
   'connected-mail-accounts-contract.yaml': '00f2b7ae20f86fe8',

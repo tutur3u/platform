@@ -158,13 +158,13 @@
       },
       "digest": "12cbcfd4c7e76ca6c4a7bce663b2c928b2b6c5556c161ab628f06cea548fad6c"
     },
-    ".github/workflows/cms-renderer.yaml": {
+    ".github/workflows/cms-renderer-cloudflare.yaml": {
       "lines": 2,
       "uses": 3,
       "gap": "void-wave1-publication",
       "admitted": {
         "decision": "https://github.com/tutur3u/platform/pull/8015",
-        "reason": "PR #8015 qualifies the Void-emitted cms-renderer Worker with one wrangler deploy --dry-run and names dist/server/wrangler.json. The dry-run does not publish. The void-wave1 publication gap and its removal condition remain."
+        "reason": "PR #8015 qualifies the Void-emitted cms-renderer Worker with one wrangler deploy --dry-run and names dist/server/wrangler.json; cms-renderer-cloudflare.yaml carries those lines unchanged. The dry-run does not publish. The void-wave1 publication gap and its removal condition remain."
       },
       "digest": "0abc80abd5963eafd4914e4eb577f158336db64546aefe044a865413a27f8c68"
     },

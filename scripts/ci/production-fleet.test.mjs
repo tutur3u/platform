@@ -43,6 +43,7 @@ test('the fleet keeps the deliberate publication holds', () => {
     .map(([app]) => app)
     .sort();
   assert.deepEqual(held, [
+    'cms-renderer',
     'colab',
     'hive',
     'lettin',

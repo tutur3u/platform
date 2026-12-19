@@ -16,6 +16,7 @@ const protectedSurfaces = {
   research: ['frontend'],
   chat: ['frontend'],
   cms: ['frontend'],
+  'cms-renderer': ['frontend'],
   pay: ['frontend'],
   forms: ['frontend'],
   inventory: ['frontend'],

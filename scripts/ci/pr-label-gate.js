@@ -36,7 +36,7 @@ const HEAVY_PR_WORKFLOWS = [
   'calendar-generation-contract.yaml',
   'chat-cloudflare.yaml',
   'cms-cloudflare.yaml',
-  'cms-renderer.yaml',
+  'cms-renderer-cloudflare.yaml',
   'codeql.yml',
   'colab-cloudflare.yaml',
   'connected-mail-accounts-contract.yaml',

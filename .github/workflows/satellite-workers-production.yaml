@@ -8,6 +8,7 @@ on:
           [
             chat,
             cms,
+            cms-renderer,
             docs-app,
             external,
             forms,
@@ -165,6 +166,15 @@ jobs:
       actions: read
       deployments: read
 
+  build-cms-renderer:
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.apps), 'cms-renderer')
+    uses: ./.github/workflows/cms-renderer-cloudflare.yaml
+    permissions:
+      contents: read
+      actions: read
+      deployments: read
+
   build-pay:
     needs: plan
     if: contains(fromJSON(needs.plan.outputs.apps), 'pay')
@@ -290,6 +300,7 @@ jobs:
         plan,
         build-chat,
         build-cms,
+        build-cms-renderer,
         build-docs-app,
         build-external,
         build-forms,

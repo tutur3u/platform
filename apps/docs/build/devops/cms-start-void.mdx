@@ -1,7 +1,7 @@
 ---
 title: "CMS Start cutover packet"
 description: "CMS Worker identity, publication, smoke checks and rollback."
-updatedAt: "2026-12-16"
+updatedAt: "2026-12-19"
 audience: developers
 ---
 
@@ -52,6 +52,30 @@ Before publication, the isolated emitted-worker and cutover checks still apply:
 (cd apps/cms && CI=true CI_SOURCE_SHA="$(git rev-parse HEAD)" bun run test:runtime)
 node scripts/ci/cms-cutover-smoke.mjs
 ```
+
+## CMS renderer publication
+
+`apps/cms-renderer` is the tenant site renderer (`tuturuuu-cms-renderer`). It
+stays off `tuturuuu.com`, so it has no apex mount: tenant custom domains are
+attached by the release operator, and `cms-renderer.tuturuuu.com` answers only
+`/api/build-info` (every other path is `404`). Sharing the first-party origin
+would put public tenant pages on the central session origin.
+
+`cms-renderer-cloudflare.yaml` seals `cms-renderer-native-<sha>-production`;
+`satellite-workers-production.yaml` with `app=cms-renderer` republishes it with
+the cf publisher. Its `productionPublicationPolicy` record stays `held`, and
+`plan` refuses a single-app dispatch and skips it in an `app=all` round, until:
+
+- the live Worker carries `CMS_SITES`, `CMS_DELIVERY_ORIGIN`,
+  `CMS_HTML_CACHE_GENERATION` and `CMS_PURGE_TOKENS` as secrets, because a
+  versioned upload keeps only declared text variables and the strict binding
+  check refuses any it would drop;
+- the `satellite-cms-renderer-production` environment holds
+  `SATELLITE_CMS_RENDERER_CLOUDFLARE_API_TOKEN`, scoped to the Worker;
+- the deploy coordinator serving the `cms-renderer` catalog entry is live.
+
+The serving-worker publisher is not used: every serving Worker is published on
+each production round, so a refused strict check would turn the round RED.
 
 ## Legacy host and rollback
 

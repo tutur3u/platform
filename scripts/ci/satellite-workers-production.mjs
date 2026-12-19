@@ -31,6 +31,19 @@ const WORKERS_DEV_SUBDOMAIN = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/u;
 const apps = {
   chat: ['chat-cutover', 'chat-cutover.tar.gz', false],
   cms: ['cms-cutover-production', 'cms-native.tar.gz', false],
+  // The tenant renderer stays off tuturuuu.com: its first-party host answers
+  // only /api/build-info and every other path is 404 (apps/cms-renderer).
+  'cms-renderer': [
+    'cms-renderer-native',
+    'cms-renderer-native-artifact.tar.gz',
+    false,
+    {
+      artifactSuffix: '-production',
+      origins: ['https://cms-renderer.tuturuuu.com'],
+      probes: [''],
+      expectedProbes: { '': { status: 404 } },
+    },
+  ],
   'docs-app': [
     'docs-app-native',
     'native.tar.gz',
@@ -259,6 +272,21 @@ function resolveSatelliteOrigins(app, worker, apexBase, { env, mountedBases }) {
     return [`https://${worker}.${subdomain}.workers.dev`];
   }
   return [];
+}
+
+/**
+ * The selected satellites the production publication policy admits. A
+ * single-app dispatch of a held satellite refuses here, before any build job
+ * or coordinator claim; an app=all round logs and leaves it out.
+ */
+export function admittedSatellites(selected, app, holdFor) {
+  const held = selected.filter((name) => holdFor(name));
+  assert.ok(
+    app === 'all' || held.length === 0,
+    `${app} is held by the production publication policy: ${holdFor(app)}`
+  );
+  for (const name of held) console.log(`held: ${name} ${holdFor(name)}`);
+  return selected.filter((name) => !held.includes(name));
 }
 
 /**
@@ -595,10 +623,14 @@ async function main(mode, env) {
   const sha = admittedSource(env);
   if (mode === 'fence') return fence(env);
   if (mode === 'plan') {
-    const selected = publishableSatellites(
-      app === 'all' ? Object.keys(apps) : [app],
+    const { productionPublicationHold } =
+      await import('./production-publication-policy.ts');
+    const selected = admittedSatellites(
+      publishableSatellites(app === 'all' ? Object.keys(apps) : [app], app, {
+        env,
+      }),
       app,
-      { env }
+      (name) => productionPublicationHold(`${name}-cloudflare.yaml`)
     );
     const { mainHead } = await checkCurrentProduction(env);
     if (env.INDEPENDENT_RELEASE === 'true') {

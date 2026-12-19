@@ -24,7 +24,7 @@
   "ci-register.yaml": ["always"],
   "ci-summary-poster.yml": ["always"],
   "cms-cloudflare.yaml": ["path-filters", "planner-affected-gate"],
-  "cms-renderer.yaml": ["path-filters"],
+  "cms-renderer-cloudflare.yaml": ["path-filters"],
   "codecov.yaml": ["always"],
   "codeql.yml": ["path-filters"],
   "codex-plugin.yaml": ["always"],

@@ -159,6 +159,7 @@ const apps = [
   'lms',
   'chat',
   'cms',
+  'cms-renderer',
   'pay',
   'forms',
   'inventory',

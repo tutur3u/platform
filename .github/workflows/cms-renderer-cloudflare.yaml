@@ -1,17 +1,17 @@
-name: CMS renderer artifact
+name: CMS Renderer Cloudflare Artifact
 on:
   workflow_call:
   workflow_dispatch:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, labeled, converted_to_draft]
-    paths: ['apps/cms-renderer/**', 'packages/cms-blocks/**', 'packages/sdk/src/cms-site*', 'apps/backend/src/workspaces_external_projects_delivery*', 'scripts/ci/cms-renderer-native-artifact.py', 'scripts/ci/cms-renderer-native-artifact.test.py', 'scripts/ci/apps-native-artifact.py', '.github/workflows/cms-renderer.yaml', 'bun.lock']
+    paths: ['apps/cms-renderer/**', 'packages/cms-blocks/**', 'packages/sdk/src/cms-site*', 'apps/backend/src/workspaces_external_projects_delivery*', 'scripts/ci/cms-renderer-native-artifact.py', 'scripts/ci/cms-renderer-native-artifact.test.py', 'scripts/ci/apps-native-artifact.py', '.github/workflows/cms-renderer-cloudflare.yaml', 'bun.lock']
   push:
     branches: [main]
-    paths: ['apps/cms-renderer/**', 'packages/cms-blocks/**', 'scripts/ci/cms-renderer-native-artifact.py', 'scripts/ci/cms-renderer-native-artifact.test.py', 'scripts/ci/apps-native-artifact.py', '.github/workflows/cms-renderer.yaml', 'bun.lock']
+    paths: ['apps/cms-renderer/**', 'packages/cms-blocks/**', 'scripts/ci/cms-renderer-native-artifact.py', 'scripts/ci/cms-renderer-native-artifact.test.py', 'scripts/ci/apps-native-artifact.py', '.github/workflows/cms-renderer-cloudflare.yaml', 'bun.lock']
 permissions:
   contents: read
 concurrency:
-  group: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == 1) && 'main-ci-cms-renderer' || ((github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && github.run_attempt == 1) && format('{0}-pr-{1}', github.workflow, github.event.pull_request.number) || format('{0}-{1}-{2}-{3}{4}', github.workflow, github.event_name, github.event.pull_request.number || github.ref, (github.run_attempt > 1 || (github.event_name != 'pull_request' && github.event_name != 'pull_request_target' && (github.event_name != 'push' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production' || startsWith(github.ref, 'refs/heads/release-please--branches--')))) && format('{0}-{1}-{2}', github.sha, github.run_id, github.run_attempt) || 'latest', github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ready-for-ci') && '-unadmitted' || '') }}
+  group: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && endsWith(github.workflow_ref, '/cms-renderer-cloudflare.yaml@refs/heads/main')) && 'main-ci-cms-renderer-cloudflare' || ((github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && github.run_attempt == 1) && format('{0}-pr-{1}', github.workflow, github.event.pull_request.number) || format('{0}-{1}-{2}-{3}{4}', github.workflow, github.event_name, github.event.pull_request.number || github.ref, (github.run_attempt > 1 || (github.event_name != 'pull_request' && github.event_name != 'pull_request_target' && (github.event_name != 'push' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production' || startsWith(github.ref, 'refs/heads/release-please--branches--')))) && format('{0}-{1}-{2}', github.sha, github.run_id, github.run_attempt) || 'latest', github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ready-for-ci') && '-unadmitted' || '') }}
   cancel-in-progress: ${{ !(github.run_attempt > 1) && (github.event_name == 'pull_request' || github.event_name == 'pull_request_target' || (github.event_name == 'push' && github.ref != 'refs/heads/main' && github.ref != 'refs/heads/production' && !startsWith(github.ref, 'refs/heads/release-please--branches--'))) }}
 jobs:
   artifact:
