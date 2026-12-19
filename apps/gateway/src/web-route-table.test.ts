@@ -90,6 +90,8 @@ describe('vinext route table', () => {
     ]) {
       expect(route(path), path).toBe('api-ops');
     }
+    // Only localized routes drop a leading locale: these stay locale-prefixed.
+    expect(route('/vi/api/ai/chatgpt')).toBe('dashboard');
   });
 
   it('prefers static segments over workspace segments', () => {
