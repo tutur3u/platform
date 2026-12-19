@@ -94,7 +94,9 @@ export function couponsReceived(
  * Value of selling `quantity` certificates of a lot on `saleDate`.
  * The rate of the band reached on the sale day applies to every day held;
  * the tier is the lot's pinned tier. Proceeds net out coupons already paid.
- * Throws past the table's last band (see `lastSaleDate`).
+ * Throws past the table's last band (see `lastSaleDate`), and when any
+ * amount is not a safe integer: amounts are whole units of the currency, so
+ * a fractional coupon or an oversized lot is refused rather than rounded.
  */
 export function saleBreakdown(
   lot: InstrumentLot,

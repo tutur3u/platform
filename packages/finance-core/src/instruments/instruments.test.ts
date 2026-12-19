@@ -600,9 +600,71 @@ describe('table limits and input guards', () => {
   });
 
   it('rolls over only into certificates of the same face value', () => {
-    const fresh = { ...makeLot('R', 1, TODAY, 'v3'), faceValue: 50_000_000 };
-    expect(() => compareRollover(ctx(lot('L2')), ctx(fresh), opts)).toThrow(
-      RangeError
+    for (const faceValue of [50_000_000, 200_000_000]) {
+      const fresh = { ...makeLot('R', 1, TODAY, 'v3'), faceValue };
+      expect(() => compareRollover(ctx(lot('L2')), ctx(fresh), opts)).toThrow(
+        RangeError
+      );
+    }
+  });
+
+  it('names a lot already past its last band and plans around it', () => {
+    const old = makeLot('OLD', 1, '2020-01-01', 'v3');
+    const sellBy = addDays('2020-01-01', 1830);
+    expect(() => bestSale(ctx(old), opts)).toThrow(
+      `Lot OLD is past its last band (sell-by ${sellBy}).`
     );
+    const plan = planCashNeed(
+      [...LOTS, old].map((l) => ctx(l)),
+      400_000_000,
+      '2027-01-02',
+      opts
+    );
+    expect(plan.pastLastBand).toEqual([{ lotId: 'OLD', lastSaleDate: sellBy }]);
+    expect(plan.shortfall).toBe(94_904_932);
+    expect(plan.options.map((o) => o.lotId)).toEqual(['L2', 'L4', 'L3']);
+    expect(
+      planCashNeed(
+        LOTS.map((l) => ctx(l)),
+        1,
+        TODAY,
+        opts
+      ).pastLastBand
+    ).toEqual([]);
+  });
+
+  it('still sells a lot on its last band day, not the day after', () => {
+    const last = makeLot('LAST', 1, addDays(TODAY, -1830), 'v3');
+    expect(bestSale(ctx(last), opts)).toMatchObject({
+      saleDate: TODAY,
+      daysHeld: 1830,
+    });
+    const gone = makeLot('GONE', 1, addDays(TODAY, -1831), 'v3');
+    expect(() => bestSale(ctx(gone), opts)).toThrow(/past its last band/);
+  });
+
+  it('refuses amounts that are not safe integers', () => {
+    const huge = { ...makeLot('H', 4, '2026-01-01', 'v3'), faceValue: 2 ** 52 };
+    expect(() =>
+      saleBreakdown(huge, PUBLIC_TABLE_V3, [], '2026-02-01')
+    ).toThrow(/safe integer/);
+    const l = makeLot('T', 1, '2026-01-01', 'v3');
+    expect(() =>
+      saleBreakdown(
+        l,
+        PUBLIC_TABLE_V3,
+        [{ payDate: '2026-01-10', amountPerCertificate: 0.5 }],
+        '2026-02-01'
+      )
+    ).toThrow(/safe integer/);
+  });
+
+  it('reports too few rate rows as missing cells, not extra ones', () => {
+    const short = {
+      ...PUBLIC_TABLE_V3,
+      rates: PUBLIC_TABLE_V3.rates.slice(0, -1),
+    };
+    expect(codes(short)).toContain('cell_missing');
+    expect(codes(short)).not.toContain('cell_extra');
   });
 });

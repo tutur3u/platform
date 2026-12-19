@@ -1,6 +1,6 @@
 import { addDays, daysBetween, toDayNumber } from './dates';
 import { lastBandDay } from './rate-table';
-import { couponsReceived, saleBreakdown } from './valuation';
+import { couponsReceived, lastSaleDate, saleBreakdown } from './valuation';
 import type { CouponPayment, InstrumentLot, IsoDate, RateTable } from './types';
 
 /**
@@ -95,8 +95,21 @@ export interface BestSale {
   value: number;
 }
 
-/** Best day to sell the whole lot, by cash at the horizon. Ties go earlier. */
+/** True when the lot's table no longer prices a sale on `opts.from`. */
+export function isPastLastBand(ctx: LotContext, opts: PlanOptions): boolean {
+  return daysBetween(ctx.lot.purchaseDate, opts.from) > lastBandDay(ctx.table);
+}
+
+/**
+ * Best day to sell the whole lot, by cash at the horizon. Ties go earlier.
+ * Throws, naming the lot, when it is already past its last band.
+ */
 export function bestSale(ctx: LotContext, opts: PlanOptions): BestSale {
+  if (isPastLastBand(ctx, opts)) {
+    throw new RangeError(
+      `Lot ${ctx.lot.id} is past its last band (sell-by ${lastSaleDate(ctx.lot, ctx.table)}).`
+    );
+  }
   let best: BestSale | undefined;
   for (const day of candidateDays(ctx, opts)) {
     const saleDate = addDays(ctx.lot.purchaseDate, day);
@@ -119,6 +132,8 @@ export interface CashNeedPlan {
   planned: { lotId: string; saleDate: IsoDate; proceeds: number }[];
   shortfall: number;
   options: CashNeedOption[];
+  /** Lots left out because their table no longer prices a sale. */
+  pastLastBand: { lotId: string; lastSaleDate: IsoDate }[];
 }
 
 /**
@@ -129,7 +144,8 @@ export interface CashNeedPlan {
  * Limits (owner to note): each option sells from a single lot and only on
  * `needDate`; coupons paid before `needDate` are not counted toward it; and
  * a quantity other than 1 or the whole lot means several one-certificate
- * transfers (see `isAllowedSaleQuantity`).
+ * transfers (see `isAllowedSaleQuantity`). Lots already past their last
+ * band are left out and listed in `pastLastBand`.
  */
 export function planCashNeed(
   lots: LotContext[],
@@ -141,7 +157,15 @@ export function planCashNeed(
   if (need < toDayNumber(opts.from) || need > toDayNumber(opts.horizon)) {
     throw new RangeError('The need date must fall between from and horizon.');
   }
-  const plans = lots.map((ctx) => ({ ctx, best: bestSale(ctx, opts) }));
+  const pastLastBand = lots
+    .filter((ctx) => isPastLastBand(ctx, opts))
+    .map((ctx) => ({
+      lotId: ctx.lot.id,
+      lastSaleDate: lastSaleDate(ctx.lot, ctx.table),
+    }));
+  const plans = lots
+    .filter((ctx) => !isPastLastBand(ctx, opts))
+    .map((ctx) => ({ ctx, best: bestSale(ctx, opts) }));
   const planned = plans
     .filter((p) => toDayNumber(p.best.saleDate) <= need)
     .map((p) => ({
@@ -159,8 +183,8 @@ export function planCashNeed(
   if (shortfall > 0) {
     for (const { ctx, best } of plans) {
       if (toDayNumber(best.saleDate) <= need) continue;
-      const heldOnNeed = daysBetween(ctx.lot.purchaseDate, needDate);
-      if (heldOnNeed < 0 || heldOnNeed > lastBandDay(ctx.table)) continue;
+      // best.saleDate > needDate, so needDate is within the last band.
+      if (daysBetween(ctx.lot.purchaseDate, needDate) < 0) continue;
       const perCertificate = best.value / ctx.lot.quantity;
       for (let q = 1; q <= ctx.lot.quantity; q++) {
         const sale = saleBreakdown(
@@ -182,7 +206,12 @@ export function planCashNeed(
     }
   }
   options.sort((a, b) => a.cost - b.cost);
-  return { planned, shortfall: Math.max(0, shortfall), options };
+  return {
+    planned,
+    shortfall: Math.max(0, shortfall),
+    options,
+    pastLastBand,
+  };
 }
 
 export interface RolloverComparison {

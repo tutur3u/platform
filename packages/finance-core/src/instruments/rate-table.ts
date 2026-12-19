@@ -125,7 +125,7 @@ export function validateRateTable(table: RateTable): {
   });
 
   if (
-    rates.length !== bands.length ||
+    rates.length > bands.length ||
     rates.some((row) => !Array.isArray(row) || row.length > tiers.length)
   ) {
     issues.push({
