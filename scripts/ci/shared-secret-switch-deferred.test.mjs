@@ -37,13 +37,15 @@ const plan = () => ({
  * Workers whose newest version also binds the switch as a secret;
  * `serving` maps Workers to the binding type under which their serving
  * version binds it. `split` names Workers serving a second version, at 50%,
- * that lacks the slot. `refuse` names Workers no request may touch.
+ * that lacks the slot; `splitSigning` names Workers serving a second version
+ * that holds the slot and binds the switch. `refuse` names Workers no request may touch.
  */
 function provider({
   lacking = [],
   signing = [],
   serving = {},
   split = [],
+  splitSigning = [],
   refuse = [],
 } = {}) {
   const puts = [];
@@ -77,7 +79,7 @@ function provider({
             {
               id: id(900),
               created_on: '2029-12-31T00:00:00Z',
-              versions: split.includes(name)
+              versions: [...split, ...splitSigning].includes(name)
                 ? [
                     { version_id: id(1), percentage: 50 },
                     { version_id: id(2), percentage: 50 },
@@ -94,7 +96,9 @@ function provider({
         result: { items: [{ id: id(1), number: 1 }] },
       });
     const version = href.match(/\/versions\/([0-9a-f-]{36})$/u)?.[1] ?? id(1);
-    const slot = !lacking.includes(name) && version === id(1);
+    const second = version === id(2);
+    const slot =
+      !lacking.includes(name) && (!second || splitSigning.includes(name));
     return Response.json({
       success: true,
       result: {
@@ -109,6 +113,9 @@ function provider({
           bindings: [
             ...(slot ? [{ name: SLOT, type: 'secret_text' }] : []),
             ...(serving[name] ? [{ name: SIGNER, type: serving[name] }] : []),
+            ...(second && splitSigning.includes(name)
+              ? [{ name: SIGNER, type: 'secret_text' }]
+              : []),
           ],
         },
       },
@@ -181,6 +188,20 @@ test('next is refused while any serving version of a deferred Worker lacks the s
     await assert.rejects(
       switchSigner(plan(), 'next', options(fake)),
       new RegExp(`deferred Worker ${worker} serves no ${SLOT}`, 'u')
+    );
+    assert.deepEqual(fake.puts, []);
+  }
+});
+
+test('next is refused while one serving version of a split deferred Worker binds the switch', async () => {
+  for (const worker of DEFERRED) {
+    const fake = provider({ splitSigning: [worker] });
+    await assert.rejects(
+      switchSigner(plan(), 'next', options(fake)),
+      new RegExp(
+        `deferred Worker ${worker} serves a version binding ${SIGNER}; it would not keep signing with current`,
+        'u'
+      )
     );
     assert.deepEqual(fake.puts, []);
   }
