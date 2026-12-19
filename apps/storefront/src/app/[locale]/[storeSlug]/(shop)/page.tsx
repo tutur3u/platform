@@ -1,5 +1,5 @@
 import { createPageMetadata } from '@tuturuuu/utils/common/metadata';
-import type { Metadata } from 'next';
+import type { Metadata } from '@tuturuuu/start-bridge/next';
 import { StorefrontRouteFromParams } from '@/components/storefront/storefront-route';
 import { getServerInventoryStorefront } from '@/components/storefront/storefront-server-loader';
 import { siteConfig } from '@/constants/configs';

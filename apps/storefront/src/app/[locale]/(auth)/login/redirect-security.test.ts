@@ -14,8 +14,12 @@ vi.mock('@tuturuuu/auth/app-session', () => ({
 vi.mock('@tuturuuu/satellite/auth', () => ({
   getSatelliteAppSession: loginRedirectMocks.session,
 }));
-vi.mock('next/headers', () => ({ headers: loginRedirectMocks.headers }));
-vi.mock('next/navigation', () => ({ redirect: loginRedirectMocks.redirect }));
+vi.mock('@tuturuuu/start-bridge/next/headers', () => ({
+  headers: loginRedirectMocks.headers,
+}));
+vi.mock('@tuturuuu/start-bridge/next/navigation', () => ({
+  redirect: loginRedirectMocks.redirect,
+}));
 vi.mock('@/constants/common', () => ({
   BASE_URL: loginRedirectMocks.origin,
   WEB_APP_URL: 'https://web.example.test',

@@ -21,8 +21,8 @@ import {
 import { withAppBase } from '@tuturuuu/start-bridge/app-url';
 import { guardApiProxyRequest } from '@tuturuuu/utils/api-proxy-guard';
 import { createFramablePathMatcher } from '@tuturuuu/utils/framable-paths';
-import type { NextRequest } from 'next/server';
-import { NextResponse } from 'next/server';
+import type { NextRequest } from '@tuturuuu/start-bridge/next/server';
+import { NextResponse } from '@tuturuuu/start-bridge/next/server';
 import createIntlMiddleware from 'next-intl/middleware';
 import { BASE_URL, LOCALE_COOKIE_NAME, WEB_APP_URL } from './constants/common';
 import { type Locale, routing, supportedLocales } from './i18n/routing';

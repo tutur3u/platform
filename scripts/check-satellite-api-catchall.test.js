@@ -268,7 +268,6 @@ test('detects every current satellite using an API fallback', () => {
     'pay',
     'playground',
     'shortener',
-    'storefront',
     'tasks',
     'teach',
     'track',

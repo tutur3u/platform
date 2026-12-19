@@ -1,5 +1,5 @@
 import { NO_INDEX_ROBOTS } from '@tuturuuu/utils/common/metadata';
-import type { Metadata } from 'next';
+import type { Metadata } from '@tuturuuu/start-bridge/next';
 import type { ReactNode } from 'react';
 
 export const metadata: Metadata = {

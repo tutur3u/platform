@@ -1,4 +1,4 @@
-import { redirect } from 'next/navigation';
+import { redirect } from '@tuturuuu/start-bridge/next/navigation';
 
 export default async function StorefrontOrdersPage({
   params,

@@ -1,5 +1,5 @@
 import type { StorefrontBuyerDefaults } from '@tuturuuu/ui/storefront';
-import { connection } from 'next/server';
+import { connection } from '@tuturuuu/start-bridge/next/server';
 
 type StorefrontBuyerProfile = {
   display_name?: string | null;

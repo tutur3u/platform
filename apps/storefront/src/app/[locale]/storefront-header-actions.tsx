@@ -4,7 +4,7 @@ import { getSatelliteAppSessionUser } from '@tuturuuu/satellite/auth';
 import NotificationPopover from '@tuturuuu/satellite/notification-popover';
 import { Button } from '@tuturuuu/ui/button';
 import { ThemeToggle } from '@tuturuuu/ui/custom/theme-toggle';
-import { connection } from 'next/server';
+import { connection } from '@tuturuuu/start-bridge/next/server';
 import { getTranslations } from 'next-intl/server';
 import { getOptionalInventoryPublicStorefront } from '@/components/storefront/storefront-loader';
 import { INVENTORY_APP_URL } from '@/constants/common';

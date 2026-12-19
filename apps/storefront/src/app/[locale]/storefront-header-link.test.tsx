@@ -6,7 +6,7 @@ import { StorefrontHeaderLink } from './storefront-header-link';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
-vi.mock('next/navigation', () => ({
+vi.mock('@tuturuuu/start-bridge/next/navigation', () => ({
   redirect: vi.fn(),
   permanentRedirect: vi.fn(),
   usePathname: () => '/login',

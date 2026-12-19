@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   createDemoCheckoutResponse,
@@ -17,6 +15,7 @@ vi.mock('@tuturuuu/internal-api/inventory', () => ({
   getInventoryPublicStorefront: getInventoryPublicStorefrontMock,
 }));
 
+import { selectStorefrontApiOrigin } from '../../../start-bridge.config';
 import { getOptionalInventoryPublicStorefront } from './storefront-loader';
 
 afterEach(() => {
@@ -101,21 +100,29 @@ describe('getOptionalInventoryPublicStorefront', () => {
   });
 
   it('proxies browser inventory APIs to the Inventory satellite', () => {
-    const storefrontRoot = process.cwd().endsWith('/apps/storefront')
-      ? process.cwd()
-      : join(process.cwd(), 'apps/storefront');
-    const nextConfig = readFileSync(
-      join(storefrontRoot, 'next.config.ts'),
-      'utf8'
-    );
+    const request = new Request('https://store.tuturuuu.com/api/v1/x');
+    const inventory = 'https://inventory.tuturuuu.com';
+    const origin = (path: string, env: Record<string, string> = {}) =>
+      selectStorefrontApiOrigin(request, { env, path } as never);
 
-    expect(nextConfig).toContain("source: '/api/v1/inventory/:path*'");
-    expect(nextConfig).toContain(
-      [
-        'destination: `',
-        '${',
-        'INVENTORY_APP_URL}/api/v1/inventory/:path*`',
-      ].join('')
+    expect(
+      origin('/api/v1/inventory/storefronts/demo', {
+        INVENTORY_APP_URL: inventory,
+      })
+    ).toBe(inventory);
+    expect(
+      origin('/api/v1/inventory/orders/token', {
+        NEXT_PUBLIC_INVENTORY_APP_URL: inventory,
+      })
+    ).toBe(inventory);
+    // Every other API path keeps the bridge's central Web forward.
+    expect(
+      origin('/api/v1/workspaces/ws/inventory', {
+        INVENTORY_APP_URL: inventory,
+      })
+    ).toBeUndefined();
+    expect(() => origin('/api/v1/inventory/storefronts/demo')).toThrow(
+      /INVENTORY_APP_URL/u
     );
   });
 

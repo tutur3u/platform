@@ -41,7 +41,8 @@ export default defineConfig({
       url: `${INVENTORY_URL}/api/v1/workspaces/e2e-health/inventory/access`,
     },
     {
-      command: 'node ./node_modules/next/dist/bin/next dev -p 7822 --turbopack',
+      // Storefront is Start-only: its Vite+ dev server replaces next dev.
+      command: 'bun run dev:cloudflare',
       cwd: '../storefront',
       env: { ...localAppEnv, PORT: '7822' },
       reuseExistingServer: !process.env.CI,

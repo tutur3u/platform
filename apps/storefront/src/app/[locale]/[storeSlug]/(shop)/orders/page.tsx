@@ -1,5 +1,5 @@
 import { NO_INDEX_ROBOTS } from '@tuturuuu/utils/common/metadata';
-import type { Metadata } from 'next';
+import type { Metadata } from '@tuturuuu/start-bridge/next';
 import { getTranslations } from 'next-intl/server';
 import { PurchaseHistoryClient } from '@/components/storefront/purchase-history-client';
 import { getServerInventoryStorefront } from '@/components/storefront/storefront-server-loader';

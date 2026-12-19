@@ -1,11 +1,10 @@
-For changes that depend on Next.js behavior, consult the relevant installed guide.
-The generated block below concerns framework API/convention changes; it does not
-require a framework documentation pass for unrelated copy, styles, or skill edits.
+Storefront is a TanStack Start + Vite+ + Void app on a native Cloudflare
+Worker. Next.js is not installed here: `next/*` APIs come from the
+`@tuturuuu/start-bridge/next/*` shims, and `next-intl` imports resolve to the
+bridge's intl aliases. Build with `bun run build` (`vp build`) and serve
+locally with `bun run dev:cloudflare`.
 
-<!-- BEGIN:nextjs-agent-rules -->
-# This is NOT the Next.js you know
-
-This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
-
-This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
-<!-- END:nextjs-agent-rules -->
+The Worker answers `store.tuturuuu.com` in root mode and
+`tuturuuu.com/storefront` in mounted mode through the gateway's
+`MOUNT_STOREFRONT` binding, so links, assets and API calls must stay
+base-relative.
