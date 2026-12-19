@@ -4,6 +4,12 @@
  *
  * Zero production logic is imported into the reference model: commits on `main`
  * form a totally ordered linear ancestry chain 1 < 2 < ... < N plus diverged 0.
+ *
+ * GH-8471 (option A, fail-closed): a diverged delivery (rev <= 0) against a
+ * known live latches the app fail-closed. Each diverged observation bumps an
+ * epoch. Only an 'ahead' delivery proven against a post-divergence read that is
+ * actually queued, or an operator resolution naming the current epoch, clears
+ * it. Live changes, completions, timers and retries never do.
  */
 import { type Observation, pass, violation } from '@tanstack/oracles';
 
@@ -50,7 +56,16 @@ export type ReportOutcome =
 export type FailMode = 'transient' | 'rate_limited' | 'ambiguous';
 
 export type Step =
-  | { kind: 'enqueue'; app: OracleApp; rev: number; affecting: boolean }
+  | {
+      kind: 'enqueue';
+      app: OracleApp;
+      rev: number;
+      affecting: boolean;
+      // GH-8471: proof computed against a read taken BEFORE the latest
+      // diverged observation (echoes the previous epoch).
+      staleDivergedBasis?: boolean;
+    }
+  | { kind: 'resolve_diverged'; app: OracleApp; staleEpoch?: boolean }
   | { kind: 'claim'; confirm: boolean }
   | { kind: 'fail'; app: OracleApp; mode: FailMode }
   | { kind: 'report'; app: OracleApp; outcome: ReportOutcome }
@@ -80,6 +95,7 @@ export interface DispatchEvent {
   readyBefore: Array<{ app: OracleApp; effectivePriority: number }>;
   stoppedBefore: boolean;
   blockedByEnvBefore: boolean;
+  liveDivergedBefore: boolean;
 }
 
 export interface CompletionEvent {
@@ -100,6 +116,7 @@ export interface SnapshotObs {
       inFlightRev: number | null;
       queuedRev: number | null;
       blockedByEnv: boolean;
+      liveDiverged: boolean;
     }
   >;
 }
@@ -130,6 +147,8 @@ interface ModelApp {
   queued: ModelQueued | null;
   detFailures: number;
   exhaustedRev: number | null;
+  latched: boolean;
+  epoch: number;
 }
 
 export interface ExpectedModel {
@@ -141,6 +160,7 @@ export interface ExpectedModel {
       inFlight: number | null;
       queued: number | null;
       blockedByEnv: boolean;
+      liveDiverged: boolean;
     }
   >;
 }
@@ -192,6 +212,8 @@ export function model(history: History): ExpectedModel {
         queued: null,
         detFailures: 0,
         exhaustedRev: null,
+        latched: false,
+        epoch: 0,
       },
     ])
   ) as Record<OracleApp, ModelApp>;
@@ -228,10 +250,23 @@ export function model(history: History): ExpectedModel {
       a.exhaustedRev = null;
       continue;
     }
+    if (step.kind === 'resolve_diverged') {
+      const a = state[step.app];
+      if (a.latched && !step.staleEpoch) a.latched = false;
+      continue;
+    }
     if (step.kind === 'enqueue') {
       const a = state[step.app];
-      if (step.rev <= 0) continue;
+      if (step.rev <= 0) {
+        // GH-8471: a diverged delivery against a known live latches the app.
+        if (a.live > 0) {
+          a.latched = true;
+          a.epoch += 1;
+        }
+        continue;
+      }
       if (a.live > 0 && step.rev <= a.live) continue;
+      if (a.latched && step.staleDivergedBasis) continue;
       if (a.inFlight !== null && step.rev <= a.inFlight.rev) continue;
       if (a.exhaustedRev !== null && step.rev === a.exhaustedRev) continue;
       if (a.queued !== null && step.rev <= a.queued.rev) continue;
@@ -246,6 +281,7 @@ export function model(history: History): ExpectedModel {
         nextAttemptAt: a.queued && !resetBackoff ? a.queued.nextAttemptAt : now,
       };
       a.exhaustedRev = null;
+      a.latched = false;
       if (step.affecting || !hasBackoff) {
         if (a.queued && resetBackoff) a.detFailures = 0;
       }
@@ -265,6 +301,7 @@ export function model(history: History): ExpectedModel {
         const a = state[app];
         return (
           !a.blockedByEnv &&
+          !a.latched &&
           a.inFlight === null &&
           a.queued !== null &&
           a.queued.attempts < ORACLE_CONSTANTS.maxRetries &&
@@ -490,6 +527,7 @@ export function model(history: History): ExpectedModel {
           inFlight: state[app].inFlight?.rev ?? null,
           queued: state[app].queued?.rev ?? null,
           blockedByEnv: state[app].blockedByEnv,
+          liveDiverged: state[app].latched,
         },
       ])
     ) as ExpectedModel['finalApps'],
@@ -523,6 +561,12 @@ export function check(
         'dispatch',
         `dispatched ${d.app} rev ${d.rev} while blockedByEnv`,
         'blocked environment halts dispatches'
+      );
+    if (d.liveDivergedBefore)
+      return violation(
+        'dispatch',
+        `dispatched ${d.app} rev ${d.rev} while live diverged`,
+        'diverged latch halts dispatches'
       );
     if (d.rev <= 0 || (d.liveBefore > 0 && d.rev <= d.liveBefore))
       return violation(
@@ -619,7 +663,8 @@ export function check(
         obs.liveRev !== exp.live ||
         obs.inFlightRev !== exp.inFlight ||
         obs.queuedRev !== exp.queued ||
-        obs.blockedByEnv !== exp.blockedByEnv
+        obs.blockedByEnv !== exp.blockedByEnv ||
+        obs.liveDiverged !== exp.liveDiverged
       )
         return violation(
           'snapshot',

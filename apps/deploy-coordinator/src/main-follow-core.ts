@@ -116,6 +116,37 @@ function releaseApp(store: MainFollowStore, app: string, now: number) {
   return next;
 }
 
+// GH-8471: the ONLY clear of a diverged latch besides a fresh post-divergence
+// 'ahead' enqueue. One app, one epoch: the operator must name the exact epoch
+// they inspected, so a resolution never covers a later diverged observation.
+// It only clears the latch and appends an audit record: no enqueue, no
+// dispatch, no wake, no live write. A replay finds no latch and writes nothing.
+function resolveLiveDiverged(
+  store: MainFollowStore,
+  operation: Extract<MainFollowOperation, { op: 'resolveLiveDiverged' }>,
+  now: number
+) {
+  const { app, actor, operator, reason, ackId, expectedEpoch } = operation;
+  const target = findMainFollowTarget(app);
+  if (!target) fail('NOT_FOUND', 'Unknown main-follow app');
+  const entry = store.readApp(app) ?? defaultAppState(target, now);
+  const epoch = entry.liveDivergedEpoch ?? 0;
+  if (!entry.liveDiverged) fail('CONFLICT', 'App is not latched diverged');
+  if (expectedEpoch !== epoch)
+    fail('CONFLICT', `Diverged epoch moved (now ${epoch})`);
+  const next: AppQueueState = {
+    ...entry,
+    liveDiverged: false,
+    liveDivergedResolutions: [
+      ...(entry.liveDivergedResolutions ?? []),
+      { epoch, actor, operator, reason, ackId, resolvedAt: now },
+    ],
+    updatedAt: now,
+  };
+  store.writeApp(next);
+  return next;
+}
+
 // N2 + HIGH-2: Authoritative <app>:production snapshot sync. Updates liveSha
 // and reconciles blockedByEnv from meta.stopped so dropped hooks never latch.
 function syncLive(
@@ -154,7 +185,8 @@ function syncLive(
     liveSha: nextLiveSha,
     wantedSha: liveChanged && !stillDirty ? nextLiveSha : entry.wantedSha,
     blockedByEnv: nextBlocked,
-    liveDiverged: liveChanged ? false : entry.liveDiverged,
+    // GH-8471: a live change alone never clears the diverged latch.
+    liveDiverged: entry.liveDiverged,
     dirty: stillDirty,
     deterministicFailureCount: caughtUp ? 0 : entry.deterministicFailureCount,
     lastFailedSha: caughtUp ? null : entry.lastFailedSha,
@@ -291,6 +323,8 @@ function dispatch(
       return holdApp(store, operation.app, operation.reason, now);
     case 'releaseApp':
       return releaseApp(store, operation.app, now);
+    case 'resolveLiveDiverged':
+      return resolveLiveDiverged(store, operation, now);
     case 'syncLive':
       return syncLive(
         store,

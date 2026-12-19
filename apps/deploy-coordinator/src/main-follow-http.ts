@@ -62,6 +62,20 @@ export function resetMainFollowExhaustedForTests() {
   exhaustedDay = null;
 }
 
+// GH-8471: Security Desk ACK id required on every diverged-latch resolution.
+// Same form as the GH-1724 resolution ACK id; it moves to one shared module
+// once GH-1724 lands. A format match is never proof of the ACK itself.
+export const DESK_ACK_ID =
+  /^[A-Za-z0-9](?:[A-Za-z0-9._:-]{0,126}[A-Za-z0-9_-])?$/u;
+
+// GH-8471: optional epoch echo; absent stays undefined (never clears a latch).
+function parseEpoch(value: unknown, field: string): number | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0)
+    throw new v.InvalidInput(`Invalid ${field}`);
+  return value;
+}
+
 function parseRelation(value: unknown, field: string): AncestryRelation {
   if (typeof value !== 'string' || !ANCESTRY.has(value as AncestryRelation))
     throw new v.InvalidInput(`Invalid ${field}`);
@@ -307,6 +321,10 @@ export async function handleMainFollow(
                 anc.expectedQueuedSha,
                 'ancestry.expectedQueuedSha'
               ),
+              expectedLiveDivergedEpoch: parseEpoch(
+                anc.expectedLiveDivergedEpoch,
+                'ancestry.expectedLiveDivergedEpoch'
+              ),
             },
           };
         });
@@ -521,6 +539,25 @@ export async function handleMainFollow(
       }
       if (rest[2] === 'release') {
         return invokeOp(env, { op: 'releaseApp', app }, true);
+      }
+      // GH-8471: operator-token-only resolution of ONE app's diverged latch
+      // at ONE exact epoch (mismatch = 409, no write). Never reschedules.
+      if (rest[2] === 'resolve-diverged') {
+        const body = await v.readJson(request);
+        const expectedEpoch = parseEpoch(body.expectedEpoch, 'expectedEpoch');
+        if (expectedEpoch === undefined)
+          throw new v.InvalidInput('Invalid expectedEpoch');
+        if (typeof body.ackId !== 'string' || !DESK_ACK_ID.test(body.ackId))
+          throw new v.InvalidInput('Invalid ackId');
+        return invokeOp(env, {
+          op: 'resolveLiveDiverged',
+          app,
+          actor: v.actor(body.actor),
+          operator: actor,
+          reason: v.reasonText(body.reason),
+          ackId: body.ackId,
+          expectedEpoch,
+        });
       }
     }
 

@@ -534,7 +534,8 @@ export function notifyEnvEvent(
         ...entry,
         liveSha: op.sha,
         wantedSha: !stillDirty ? op.sha : entry.wantedSha,
-        liveDiverged: false,
+        // GH-8471: a completion never clears the diverged latch.
+        liveDiverged: entry.liveDiverged,
         dirty: stillDirty,
         deterministicFailureCount: 0,
         lastFailedSha: null,

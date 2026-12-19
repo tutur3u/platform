@@ -63,6 +63,11 @@ export type EnqueueAncestry = {
   expectedLiveSha?: string | null;
   expectedInFlightSha?: string | null;
   expectedQueuedSha?: string | null;
+  // GH-8471: liveDivergedEpoch of the /state read the proof was computed
+  // against. While an app is latched diverged, only an 'ahead' proof whose
+  // basis read carries the CURRENT epoch (i.e. was read after the latest
+  // diverged observation) may clear the latch.
+  expectedLiveDivergedEpoch?: number;
 };
 
 export type BudgetAlertLevel = 'none' | 'warn_50' | 'warn_80' | 'exhausted';
@@ -135,6 +140,16 @@ export type OutcomeRecord = {
   finishedAt: number;
 };
 
+// GH-8471: append-only audit record of an operator resolution.
+export type LiveDivergedResolution = {
+  epoch: number;
+  actor: string;
+  operator: string;
+  reason: string;
+  ackId: string;
+  resolvedAt: number;
+};
+
 export type AppQueueState = {
   app: string;
   priority: PriorityRank;
@@ -145,6 +160,10 @@ export type AppQueueState = {
   wantedSha: string | null;
   liveSha: string | null;
   liveDiverged: boolean;
+  // GH-8471: bumped on EVERY diverged observation (absent = 0).
+  liveDivergedEpoch?: number;
+  // GH-8471: append-only audit of operator resolutions (absent = none).
+  liveDivergedResolutions?: LiveDivergedResolution[];
   deterministicFailureCount: number;
   lastFailedSha: string | null;
   exhaustedSha?: string | null;
@@ -197,6 +216,15 @@ export type MainFollowOperation =
   | { op: 'resume' }
   | { op: 'holdApp'; app: string; reason: string }
   | { op: 'releaseApp'; app: string }
+  | {
+      op: 'resolveLiveDiverged';
+      app: string;
+      actor: string;
+      operator: string;
+      reason: string;
+      ackId: string;
+      expectedEpoch: number;
+    }
   | {
       op: 'syncLive';
       app: string;

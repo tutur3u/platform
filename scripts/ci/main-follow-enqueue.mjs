@@ -530,6 +530,13 @@ export async function runPlanAndEnqueue({
           expectedLiveSha,
           expectedInFlightSha,
           expectedQueuedSha,
+          // GH-8471: echo the diverged epoch of the /state read this proof
+          // used, so only a post-divergence proof can clear the latch.
+          expectedLiveDivergedEpoch: Number.isSafeInteger(
+            cur?.liveDivergedEpoch
+          )
+            ? cur.liveDivergedEpoch
+            : 0,
         },
       });
     }

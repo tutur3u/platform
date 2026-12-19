@@ -81,10 +81,33 @@ export function enqueue(
       continue;
     }
 
+    // GH-8471 (fail-closed latch): a diverged delivery is indistinguishable
+    // from an out-of-band live write, so it latches fail-closed. EVERY diverged
+    // observation bumps liveDivergedEpoch so older proofs can never clear it.
+    const divergedEpoch = current.liveDivergedEpoch ?? 0;
     if (vsLive === 'diverged') {
-      if (current.liveSha !== null && !current.liveDiverged) {
-        updates.push({ ...current, liveDiverged: true, updatedAt: now });
+      if (current.liveSha !== null) {
+        updates.push({
+          ...current,
+          liveDiverged: true,
+          liveDivergedEpoch: divergedEpoch + 1,
+          updatedAt: now,
+        });
       }
+      results.push({ app: target.app, action: 'ignored_live_diverged' });
+      continue;
+    }
+
+    // GH-8471: while latched, an 'ahead' proof may proceed only if its basis
+    // /state read carries the CURRENT epoch (read after the latest diverged
+    // observation); it clears the latch only if it is actually enqueued
+    // below. Pre-divergence proofs (stale or missing epoch) stay ignored.
+    // Non-'ahead' relations fall through and never clear the latch.
+    if (
+      current.liveDiverged &&
+      vsLive === 'ahead' &&
+      item.ancestry.expectedLiveDivergedEpoch !== divergedEpoch
+    ) {
       results.push({ app: target.app, action: 'ignored_live_diverged' });
       continue;
     }

@@ -216,6 +216,51 @@ const constructed: ReadonlyArray<ConstructedHistory<History>> = [
       ],
     }),
   },
+  {
+    // GH-8471: diverged latch is fail-closed. A queued SHA already
+    // proven ahead does NOT dispatch after a diverged observation; a proof read
+    // before the latest divergence never clears it; live changes never clear
+    // it; only a post-divergence ahead enqueue or an exact-epoch operator
+    // resolution does.
+    name: 'diverged_latch_fail_closed',
+    enters: [
+      'diverged delivery latched',
+      'pre-divergence ahead proof kept latch',
+      'post-divergence ahead proof cleared latch',
+      'live change kept latch',
+      'stale resolution refused',
+      'operator resolution cleared latch',
+    ],
+    build: () => ({
+      steps: [
+        { kind: 'enqueue', app: 'calendar', rev: 1, affecting: true },
+        { kind: 'claim', confirm: true },
+        { kind: 'complete', app: 'calendar', outcome: 'succeeded' },
+        { kind: 'enqueue', app: 'calendar', rev: 2, affecting: true },
+        { kind: 'enqueue', app: 'calendar', rev: 0, affecting: true },
+        { kind: 'claim', confirm: true },
+        {
+          kind: 'enqueue',
+          app: 'calendar',
+          rev: 3,
+          affecting: true,
+          staleDivergedBasis: true,
+        },
+        { kind: 'claim', confirm: true },
+        { kind: 'enqueue', app: 'calendar', rev: 3, affecting: true },
+        { kind: 'claim', confirm: true },
+        { kind: 'complete', app: 'calendar', outcome: 'succeeded' },
+        { kind: 'enqueue', app: 'calendar', rev: 0, affecting: true },
+        { kind: 'live_advance', app: 'calendar' },
+        { kind: 'enqueue', app: 'calendar', rev: 0, affecting: true },
+        { kind: 'resolve_diverged', app: 'calendar', staleEpoch: true },
+        { kind: 'claim', confirm: true },
+        { kind: 'resolve_diverged', app: 'calendar' },
+        { kind: 'enqueue', app: 'calendar', rev: 6, affecting: true },
+        { kind: 'claim', confirm: true },
+      ],
+    }),
+  },
 ];
 
 oracleProperty({
@@ -228,7 +273,7 @@ oracleProperty({
   ],
   law: {
     statement:
-      'For every app on main, newest SHA by main ancestry supersedes older queued SHAs; no SHA older than, equal to, or diverged from live is ever enqueued, dispatched, or re-queued after live advances; running deploys are never preempted; at most one deploy is in flight per app and at most 4 globally with 1 slot reserved for P0; duplicate deliveries complete at most once; ready dispatches run in effective P0 > P1 > P2 order; fail/report/timeout transitions preserve bounded retries and backoff; blocked environments halt dispatches until reconciled; and an active stop fence halts new claims while still recording enqueues.',
+      'For every app on main, newest SHA by main ancestry supersedes older queued SHAs; no SHA older than, equal to, or diverged from live is ever enqueued, dispatched, or re-queued after live advances; running deploys are never preempted; at most one deploy is in flight per app and at most 4 globally with 1 slot reserved for P0; duplicate deliveries complete at most once; ready dispatches run in effective P0 > P1 > P2 order; fail/report/timeout transitions preserve bounded retries and backoff; blocked environments halt dispatches until reconciled; an active stop fence halts new claims while still recording enqueues; and a delivery diverged from a known live latches that app fail-closed (no claims) until either an ahead SHA proven against a read taken after the latest diverged observation is actually enqueued, or an operator resolution naming the current diverged epoch is recorded — live changes, completions, timers and retries never clear it.',
     authority:
       'Main-Follow continuous production rollout specification (apps/deploy-coordinator)',
     limits:
@@ -237,7 +282,8 @@ oracleProperty({
   histories: {
     arbitrary: historiesArb,
     runs: 400,
-    fixedSeeds: [20_261_216],
+    // GH-8471: -9_325_444 and 1_831_482_855 found the unmodelled latch.
+    fixedSeeds: [20_261_216, 1_831_482_855, -9_325_444],
     constructed,
     states: [
       'newest superseded queued',
@@ -258,6 +304,12 @@ oracleProperty({
       'live advance blocked stale requeue',
       'timeout settled',
       'env unblock reconciled',
+      'diverged delivery latched',
+      'pre-divergence ahead proof kept latch',
+      'post-divergence ahead proof cleared latch',
+      'live change kept latch',
+      'stale resolution refused',
+      'operator resolution cleared latch',
     ],
   },
   model,
@@ -406,6 +458,23 @@ oracleProperty({
                 value: {
                   ...(obs.value as DispatchEvent),
                   app: 'mastermind' as OracleApp,
+                },
+              }
+            : obs
+        ),
+    },
+    {
+      name: 'rejects_dispatch_while_live_diverged',
+      law: 'diverged latch halts dispatches',
+      history: { constructed: 'diverged_latch_fail_closed' },
+      corrupt: (trace) =>
+        trace.map((obs) =>
+          obs.checkpoint === 'dispatch'
+            ? {
+                ...obs,
+                value: {
+                  ...(obs.value as DispatchEvent),
+                  liveDivergedBefore: true,
                 },
               }
             : obs

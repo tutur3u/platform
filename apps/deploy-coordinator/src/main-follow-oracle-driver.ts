@@ -78,8 +78,23 @@ export function driver(
       const curQueued = entry?.queued ? shaToRev(entry.queued.sha) : 0;
       const nextRev = Math.max(curLive, curInf, curQueued) + 1;
       call({ op: 'syncLive', app: step.app, liveSha: revToSha(nextRev) }, now);
+    } else if (step.kind === 'resolve_diverged') {
+      const epoch = byApp.get(step.app)?.liveDivergedEpoch ?? 0;
+      call(
+        {
+          op: 'resolveLiveDiverged',
+          app: step.app,
+          actor: 'oracle',
+          operator: 'oracle',
+          reason: 'oracle resolution',
+          ackId: 'ORACLE-ACK-1',
+          expectedEpoch: step.staleEpoch ? epoch - 1 : epoch,
+        },
+        now
+      );
     } else if (step.kind === 'enqueue') {
       const entry = byApp.get(step.app);
+      const epoch = entry?.liveDivergedEpoch ?? 0;
       const liveRev = shaToRev(entry?.liveSha ?? null);
       const inFlightRev = shaToRev(entry?.inFlight?.sha ?? null);
       const queuedRev = shaToRev(entry?.queued?.sha ?? null);
@@ -98,6 +113,9 @@ export function driver(
                 expectedLiveSha: entry?.liveSha ?? null,
                 expectedInFlightSha: entry?.inFlight?.sha ?? null,
                 expectedQueuedSha: entry?.queued?.sha ?? null,
+                expectedLiveDivergedEpoch: step.staleDivergedBasis
+                  ? epoch - 1
+                  : epoch,
               },
             },
           ],
@@ -152,6 +170,7 @@ export function driver(
             readyBefore,
             stoppedBefore: before.meta.stopped,
             blockedByEnvBefore: beforeEntry?.blockedByEnv ?? false,
+            liveDivergedBefore: beforeEntry?.liveDiverged ?? false,
           } satisfies DispatchEvent);
         }
       }
@@ -273,6 +292,7 @@ export function driver(
                 : null,
               queuedRev: entry?.queued ? shaToRev(entry.queued.sha) : null,
               blockedByEnv: entry?.blockedByEnv ?? false,
+              liveDiverged: entry?.liveDiverged ?? false,
             },
           ];
         })
@@ -319,6 +339,33 @@ export function reached(
       if (p.queuedRev === step.rev) states.add('duplicate enqueue ignored');
       if (prev.stopped && c.queuedRev === step.rev && step.rev > 0)
         states.add('enqueued while stopped without dropping');
+    }
+    if (step.kind === 'enqueue' && prev && curr) {
+      const p = prev.apps[step.app];
+      const c = curr.apps[step.app];
+      if (step.rev <= 0 && p.liveRev > 0 && c.liveDiverged)
+        states.add('diverged delivery latched');
+      if (
+        step.staleDivergedBasis &&
+        p.liveDiverged &&
+        c.liveDiverged &&
+        step.rev > p.liveRev
+      )
+        states.add('pre-divergence ahead proof kept latch');
+      if (p.liveDiverged && !c.liveDiverged)
+        states.add('post-divergence ahead proof cleared latch');
+    }
+    if (step.kind === 'live_advance' && prev && curr) {
+      if (prev.apps[step.app].liveDiverged && curr.apps[step.app].liveDiverged)
+        states.add('live change kept latch');
+    }
+    if (step.kind === 'resolve_diverged' && prev && curr) {
+      const p = prev.apps[step.app];
+      const c = curr.apps[step.app];
+      if (p.liveDiverged && c.liveDiverged)
+        states.add('stale resolution refused');
+      if (p.liveDiverged && !c.liveDiverged)
+        states.add('operator resolution cleared latch');
     }
     if (step.kind === 'duplicate_complete') {
       const ev = completions.find((c) => c.step === idx);
