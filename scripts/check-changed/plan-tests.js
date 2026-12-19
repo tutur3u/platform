@@ -22,6 +22,8 @@ const WORKFLOW_POLICY_TESTS = [
 ];
 // A change to a pinned staging or Cloudflare Web producer needs its marker
 // contract tests even when no test file changes.
+const MIGRATION_GUARD_TEST =
+  /^scripts\/ci\/production-migration-sql-[^/]+\.test\.mjs$/;
 const MIGRATION_CONTRACT_TESTS = [
   'scripts/ci/staging-contract-allowlist.test.js',
   'scripts/ci/production-migration-target.test.js',
@@ -269,12 +271,31 @@ function addRepositoryTests({
         : []),
     ]),
   ].filter(exists);
-  if (nodeTests.length) {
+  // Each migration guard test process holds the Postgres parser (about 700 MB).
+  // In one shared batch on a loaded gate host, other script tests' child
+  // processes overran their timeouts, so the guard tests run as their own step.
+  const guardTests = nodeTests.filter((file) =>
+    MIGRATION_GUARD_TEST.test(file)
+  );
+  const otherTests = nodeTests.filter(
+    (file) => !MIGRATION_GUARD_TEST.test(file)
+  );
+  if (otherTests.length) {
     steps.push(
       nodeStep(
         'script-tests',
-        `node --test (${nodeTests.length} files)`,
-        ['--test', '--test-concurrency=2', ...nodeTests],
+        `node --test (${otherTests.length} files)`,
+        ['--test', '--test-concurrency=2', ...otherTests],
+        { heavy: true }
+      )
+    );
+  }
+  if (guardTests.length) {
+    steps.push(
+      nodeStep(
+        'migration-guard-tests',
+        `migration guard node --test (${guardTests.length} files)`,
+        ['--test', '--test-concurrency=2', ...guardTests],
         { heavy: true }
       )
     );
