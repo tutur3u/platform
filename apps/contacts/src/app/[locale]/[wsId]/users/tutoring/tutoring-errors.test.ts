@@ -79,7 +79,11 @@ describe('tutoringConflictNotice', () => {
         ]),
         slots
       )
-    ).toMatchObject({ conflictType: 'student', date: '26/12/2026', slot: null });
+    ).toMatchObject({
+      conflictType: 'student',
+      date: '26/12/2026',
+      slot: null,
+    });
   });
 
   it.each([

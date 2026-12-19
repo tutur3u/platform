@@ -145,7 +145,9 @@ describe('shared tutoring slot conflicts', () => {
       attendance_status: 'CANCELLED',
     });
     // Same learner, same slot: a cancelled booking no longer holds it.
-    expect(findConflictsWithExistingSessions([slot], [cancelled('student-1')])).toEqual([]);
+    expect(
+      findConflictsWithExistingSessions([slot], [cancelled('student-1')])
+    ).toEqual([]);
     // Same teacher, partially overlapping: a cancelled session frees the teacher.
     expect(
       findConflictsWithExistingSessions(

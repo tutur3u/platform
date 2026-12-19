@@ -195,10 +195,7 @@ export function useTutoringCreate({
     },
     onError: (error, intent) => {
       if (!current(intent)) return;
-      const conflict = tutoringConflictNotice(
-        error,
-        intent.form.sessionSlots
-      );
+      const conflict = tutoringConflictNotice(error, intent.form.sessionSlots);
       if (conflict) {
         const values = {
           date: conflict.date,
