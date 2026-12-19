@@ -419,11 +419,19 @@ export const productionServingTopology = {
     customDomains: [],
     routes: ['apps.tuturuuu.com/*'],
   },
+  // After the legacy host moves, finance.tuturuuu.com/* and the Custom
+  // Domain both serve tuturuuu-apex-redirect, which forwards machine paths to
+  // tuturuuu-finance through APP_FINANCE; the Worker itself is route-free.
   finance: {
     reason:
-      'finance.tuturuuu.com/* is a zone route on tuturuuu-finance with no Custom Domains on this Worker; staged releases smoke at 0% before switching',
+      'finance.tuturuuu.com/* is a zone route on tuturuuu-finance with no Custom Domains on this Worker, or this Worker is route-free and the legacy host is on tuturuuu-apex-redirect; staged releases smoke at 0% before switching',
     customDomains: [],
     routes: ['finance.tuturuuu.com/*'],
+    legacyRedirect: {
+      worker: 'tuturuuu-apex-redirect',
+      customDomains: ['finance.tuturuuu.com'],
+      routes: ['finance.tuturuuu.com/*'],
+    },
   },
   tools: {
     reason:

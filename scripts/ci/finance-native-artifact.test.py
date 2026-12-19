@@ -142,6 +142,7 @@ class FinanceArtifactTest(unittest.TestCase):
             "NEXT_PUBLIC_WEB_APP_URL": "https://tuturuuu.com",
             "NEXT_PUBLIC_APP_URL": "https://finance.tuturuuu.com",
             "FINANCE_APP_URL": "https://finance.tuturuuu.com",
+            "PLATFORM_BUILD_DEPLOYMENT_URL": "https://tuturuuu.com/finance",
             "NEXT_PUBLIC_SUPABASE_URL": "https://nzamlzqfdwaaxdefwraj.supabase.co",
             "ABUSE_GUARD_FAMILIES": "proxy",
             "TUTURUUU_SERVICE_NAME": "tuturuuu-finance",

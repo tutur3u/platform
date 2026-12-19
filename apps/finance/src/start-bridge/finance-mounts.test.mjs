@@ -30,8 +30,21 @@ test('every native profile serves its public URL from its root host', () => {
     const root = `https://${profile.rootHost}`;
     assert.equal(profile.vars.NEXT_PUBLIC_APP_URL, root, name);
     assert.equal(profile.vars.FINANCE_APP_URL, root, name);
-    assert.equal(financeBakedApexUrl(Object.values(profile.vars)), null, name);
+    // The app's URL candidates (constants/common.ts) never bake the apex.
+    const candidates = [
+      'FINANCE_APP_URL',
+      'NEXT_PUBLIC_FINANCE_APP_URL',
+      'NEXT_PUBLIC_APP_URL',
+      'BASE_URL',
+    ].map((key) => profile.vars[key]);
+    assert.equal(financeBakedApexUrl(candidates), null, name);
   }
+  // Build-info reports the apex mount as the production deployment URL.
+  assert.equal(
+    profiles.production.vars.PLATFORM_BUILD_DEPLOYMENT_URL,
+    FINANCE_APEX_URL
+  );
+  assert.equal(profiles.staging.vars.PLATFORM_BUILD_DEPLOYMENT_URL, undefined);
 });
 
 test('the Vite base stays empty so the subdomain root is not prefixed', () => {

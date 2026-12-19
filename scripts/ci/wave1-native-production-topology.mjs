@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
-import { servingTopologyRefusal } from './production-serving-topology.ts';
+import {
+  legacyHostInventory,
+  servingTopologyRefusal,
+} from './production-serving-topology.ts';
 import { ABUSE_GUARD_SERVICE_BINDING } from './wave1-source-admissions.mjs';
 
 export function assertRouteFree(config, mark = () => {}) {
@@ -114,6 +117,7 @@ export async function readProductionTopology({
     'Incomplete account zone inventory'
   );
   const routes = [];
+  const inventoryRoutes = [];
   for (const [index, zone] of zones.entries()) {
     const target = `${p.name} (zone ${index + 1} of ${zones.length})`;
     mark(
@@ -140,6 +144,7 @@ export async function readProductionTopology({
       Array.isArray(entries) && entries.length < 100,
       'Unbounded route inventory'
     );
+    inventoryRoutes.push(...entries);
     routes.push(
       ...entries
         .filter((route) => route.script === p.name)
@@ -160,7 +165,38 @@ export async function readProductionTopology({
       servingTopology
     )
   );
-  const refusal = servingTopologyRefusal(servingTopology, domains, routes);
+  const inventory = {
+    worker: p.name,
+    domains: allDomains,
+    routes: inventoryRoutes,
+  };
+  if (servingTopology?.legacyRedirect) {
+    // Every Custom Domain and route that can serve the legacy hosts, from any
+    // Worker; only reviewed names are logged.
+    const redirect = servingTopology.legacyRedirect;
+    const legacy = legacyHostInventory(servingTopology, inventory);
+    const moved = !domains.length && !routes.length;
+    mark(
+      'Cloudflare legacy host topology',
+      moved
+        ? `after the move, on ${redirect.worker}: ${topologyDescription(redirect)}`
+        : `before the move: Custom Domains on ${redirect.worker}, routes on ${p.name}: ${topologyDescription({ customDomains: redirect.customDomains, routes: servingTopology.routes })}`,
+      p.name,
+      topologyDescription(
+        {
+          customDomains: legacy.domains.map(({ hostname }) => hostname),
+          routes: legacy.routes.map(({ pattern }) => pattern),
+        },
+        redirect
+      )
+    );
+  }
+  const refusal = servingTopologyRefusal(
+    servingTopology,
+    domains,
+    routes,
+    inventory
+  );
   assert.equal(refusal, null, refusal ?? undefined);
   const serving = await provider(`${script}/subdomain`);
   mark('Cloudflare workers.dev serving', 'disabled');
