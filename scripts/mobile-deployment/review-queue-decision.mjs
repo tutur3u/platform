@@ -3,15 +3,17 @@
 // should dispatch a `retry_ios_review` run. It reads only GitHub Actions run
 // and job metadata:
 // - A build is waiting only when the newest completed release or review retry
-//   whose iOS job succeeded ran its "Record deferred external TestFlight
-//   review" step. That step runs only when verify-store.mjs reported that the
-//   external review was deferred, so a queue with nothing deferred never
-//   fetches the store bundle.
+//   that says anything about review ran its "Record deferred external
+//   TestFlight review" step. That step runs, even after a later failure, only
+//   when verify-store.mjs deferred the external review or could not submit it
+//   for lack of verified notes, so a queue with nothing deferred never fetches
+//   the store bundle.
 // - Three failed review retries in a row, with no successful release or retry
 //   since, stop the queue and raise the internal alert. A successful release
-//   or a successful retry (started by hand) clears the streak.
+//   or a successful retry (started by hand) clears the streak and resolves it.
+//   Alerts are sent only near a transition, never every hour.
 //   node review-queue-decision.mjs decide   (env: GITHUB_TOKEN, GITHUB_OUTPUT)
-//   node review-queue-decision.mjs alert    (env: ALERT_STATE, ALERT_BODY, TTR_CI_ALERT_TOKEN)
+//   node review-queue-decision.mjs alert    (env: ALERT_STATE, ALERT_REASON, TTR_CI_ALERT_TOKEN)
 import { appendFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { reportTaskAlert, summarizeTaskAlert } from '../ci/ttr-task-alert.mjs';
@@ -25,8 +27,8 @@ export const IOS_JOBS = {
   release: 'Upload iOS to TestFlight',
   retry_ios_review: 'Retry latest eligible TestFlight review',
 };
-// A recovery is reported only for a retry that finished this recently, so a
-// quiet queue does not post a recovery every hour.
+// An alert is sent only when the run that stopped or restarted the queue
+// finished this recently, so a stopped or quiet queue does not post hourly.
 export const RECOVERY_WINDOW_MS = 2 * 60 * 60 * 1000;
 // Bounds the jobs reads one decision makes.
 export const MAX_JOB_READS = 10;
@@ -39,6 +41,11 @@ const FAILED = new Set(['failure', 'timed_out']);
 export function recordExternalReviewDeferred(env = process.env) {
   if (env.GITHUB_OUTPUT)
     appendFileSync(env.GITHUB_OUTPUT, 'external_review=deferred\n');
+}
+
+/** A TestFlight group that needs Apple's external beta review. */
+export function isExternalBetaGroup(group) {
+  return group?.attributes?.isInternalGroup === false;
 }
 
 /** The store mode of a run, from its dispatch title, or null. */
@@ -57,7 +64,7 @@ export function completedStoreRuns(runs) {
     .sort((a, b) => b.id - a.id);
 }
 
-/** Consecutive failed review retries since the last successful store run. */
+/** Consecutive failed review retries before the first successful store run. */
 export function failureStreak(runs) {
   let streak = 0;
   for (const run of completedStoreRuns(runs)) {
@@ -69,34 +76,42 @@ export function failureStreak(runs) {
 }
 
 /**
- * Whether the iOS job of a run recorded a deferred external review: true or
- * false when its iOS job succeeded, null when that job did not succeed (the
- * run says nothing about the current state).
+ * Whether the iOS job of a run recorded a deferred external review: true when
+ * its marker step ran (even if the job failed later), false when the job
+ * succeeded without it, and null when the job did not succeed and left no
+ * marker (the run says nothing about the current state).
  */
 export function deferredMarker(run, jobs) {
   const job = (jobs ?? []).find((item) => item.name === IOS_JOBS[runMode(run)]);
-  if (job?.conclusion !== 'success') return null;
+  if (!job) return null;
   const step = (job.steps ?? []).find((item) => item.name === DEFERRED_STEP);
-  return step?.conclusion === 'success';
+  if (step?.conclusion === 'success') return true;
+  return job.conclusion === 'success' ? false : null;
 }
+
+const recent = (run, now) =>
+  now - Date.parse(run?.updated_at ?? '') <= RECOVERY_WINDOW_MS;
 
 /**
  * Decides the queue's next action from run metadata. `readJobs(runId)` returns
  * the jobs of one run.
  */
 export async function decideReviewRetry(runs, readJobs, now = Date.now()) {
-  const streak = failureStreak(runs);
+  const ordered = completedStoreRuns(runs);
+  const streak = failureStreak(ordered);
   if (streak >= FAILURE_LIMIT) {
+    // Alert when the latest failure is new; the open alert task carries the
+    // stop after that, so a stopped queue does not post every hour.
     return {
       dispatch: false,
-      alert: 'failing',
+      alert: recent(ordered[0], now) ? 'failing' : 'none',
       reason: `${streak} review retries failed in a row; the queue is stopped until a store run succeeds`,
     };
   }
   let waiting = false;
   let source = null;
   let reads = 0;
-  for (const run of completedStoreRuns(runs)) {
+  for (const run of ordered) {
     if (reads >= MAX_JOB_READS) break;
     reads += 1;
     const marker = deferredMarker(run, await readJobs(run.id));
@@ -105,13 +120,12 @@ export async function decideReviewRetry(runs, readJobs, now = Date.now()) {
     source = run;
     break;
   }
-  const newestRetry = completedStoreRuns(runs).find(
-    (run) => runMode(run) === 'retry_ios_review'
-  );
+  // Recovery: the newest successful release or retry ended a stop.
+  const success = ordered.findIndex((run) => run.conclusion === 'success');
   const recovered =
-    streak === 0 &&
-    newestRetry?.conclusion === 'success' &&
-    now - Date.parse(newestRetry.updated_at ?? '') <= RECOVERY_WINDOW_MS;
+    success >= 0 &&
+    recent(ordered[success], now) &&
+    failureStreak(ordered.slice(success + 1)) >= FAILURE_LIMIT;
   return {
     dispatch: waiting,
     alert: recovered ? 'recovered' : 'none',

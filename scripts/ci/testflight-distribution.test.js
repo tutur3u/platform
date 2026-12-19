@@ -214,7 +214,7 @@ test('iOS store jobs record a deferred external review for the queue', () => {
     assert.equal(marker, source + 1, jobId);
     assert.equal(
       steps[marker].if,
-      `steps.${stepId}.outputs.external_review == 'deferred'`
+      `always() && steps.${stepId}.outputs.external_review == 'deferred'`
     );
     assert.equal(steps[marker].env, undefined);
   }

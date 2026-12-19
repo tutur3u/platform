@@ -801,9 +801,10 @@ jobs:
         run: node ../../scripts/mobile-deployment/verify-store.mjs ios "${{ needs.mobile-credentials-preflight.outputs.build_number }}"
 
       # The review queue reads this step's conclusion, with no store credential,
-      # to learn that a build is waiting for an external review retry.
+      # to learn that a build is waiting for an external review retry. It runs
+      # even when the verify step fails after deferring, so no deferral is lost.
       - name: Record deferred external TestFlight review
-        if: steps.distribute.outputs.external_review == 'deferred'
+        if: always() && steps.distribute.outputs.external_review == 'deferred'
         run: echo "External TestFlight review was deferred; the review queue will retry it."
 
       - name: Add Vietnamese TestFlight notes
@@ -1254,7 +1255,7 @@ jobs:
 
       # The review queue reads this step's conclusion to decide its next retry.
       - name: Record deferred external TestFlight review
-        if: steps.retry.outputs.external_review == 'deferred'
+        if: always() && steps.retry.outputs.external_review == 'deferred'
         run: echo "External TestFlight review is still deferred; the review queue will retry it."
 
       - name: Cleanup iOS release files

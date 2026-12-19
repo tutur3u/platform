@@ -801,11 +801,17 @@ The queue runs at most once an hour and fetches no store credential to decide.
 `scripts/mobile-deployment/review-queue-decision.mjs` reads only GitHub run and
 job metadata: it dispatches a retry only when the newest successful iOS store
 run (a release or a retry) ran its `Record deferred external TestFlight review`
-step, which runs only when `verify-store.mjs` deferred the external review.
+step. That step runs, even when the verify step fails afterwards, only when
+`verify-store.mjs` deferred the external review or could not submit it because
+the per-build notes were unavailable.
 After three failed retries in a row, with no successful release or retry since,
 the queue stops dispatching and raises the `testflight-review-queue` internal
 alert from the `ci-alerts` environment. A successful release, or a retry
-started by hand, clears the stop. Its
+started by hand, clears the stop and resolves the alert. The alert job runs
+only within two hours of the run that stopped or restarted the queue, never
+every hour. A deferral that never clears (for example missing reviewer access
+metadata) keeps a successful retry running once an hour until it is fixed in
+App Store Connect. Its
 invocations share one concurrency group, and each holds it after its dispatch
 until the new retry is listed (up to two minutes), so the next invocation sees
 it.

@@ -11,7 +11,7 @@ import { sign } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
-import { recordExternalReviewDeferred } from './review-queue-decision.mjs';
+import * as reviewQueue from './review-queue-decision.mjs';
 import { isTuturuuuReviewEmail } from '../../packages/utils/src/email/reviewer-domain.mjs';
 import {
   BetaHistoryUnavailableError,
@@ -206,10 +206,10 @@ export async function distributeTestFlightBuild(apple, appId, buildId, config) {
       );
     }
   }
-  if (
-    selected.some((group) => group.attributes?.isInternalGroup === false) &&
-    notesReady
-  ) {
+  const external = selected.some(reviewQueue.isExternalBetaGroup);
+  // Without verified notes no review is submitted, so the queue must retry.
+  if (external && !notesReady) reviewQueue.recordExternalReviewDeferred();
+  if (external && notesReady) {
     const reviewState = await submitExternalBetaReview(
       apple,
       appId,
@@ -220,7 +220,7 @@ export async function distributeTestFlightBuild(apple, appId, buildId, config) {
       console.log(
         'Internal TestFlight testing is available; external testers must wait for beta review.'
       );
-      recordExternalReviewDeferred();
+      reviewQueue.recordExternalReviewDeferred();
     }
   }
   console.log(
