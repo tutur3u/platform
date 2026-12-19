@@ -662,8 +662,7 @@ test('Meet exact normalization helper and public probe changes select both workf
 });
 
 test('Meet builds with production Supabase values only on the production ref', () => {
-  // The validate gate admits only the sealed public CI fixture .dev.vars, so main
-  // pushes must build with the same placeholders as pull requests.
+  // Validate admits only the sealed CI fixture .dev.vars: main builds use PR placeholders.
   const build = workflow.jobs.validate.steps.find(
     (step) => step.id === 'meet-frontend-build'
   );
