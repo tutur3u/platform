@@ -26,6 +26,7 @@ import {
   pruneReleases,
   releaseEntry,
   runCommand,
+  runsFromStore,
   verifyInstalled,
 } from './cli-versions';
 import { writeCliState } from './cli-versions-state';
@@ -538,6 +539,68 @@ describe('side-by-side CLI releases', { timeout: 60_000 }, () => {
     expect(
       execFileSync(join(store, 'bin', 'ttr'), { encoding: 'utf8' }).trim()
     ).toBe('9.9.1');
+  });
+
+  it('activates only while the expected release is still current (GH-1678)', async () => {
+    const store = await temporary();
+    const resources = await temporary();
+    const releases = [
+      await release('9.9.1'),
+      await release('9.9.2'),
+      await release('9.9.3'),
+    ];
+    for (const entry of releases) await install(store, releases, entry.version);
+    await activateRelease({
+      version: '9.9.3',
+      store,
+      resourcesHome: resources,
+      bun,
+    });
+    // Another process moved current to 9.9.3 after this one decided on 9.9.2.
+    await expect(
+      activateRelease({
+        version: '9.9.2',
+        expectCurrent: '9.9.1',
+        store,
+        resourcesHome: resources,
+        bun,
+      })
+    ).rejects.toThrow(
+      /changed from tuturuuu@9\.9\.1 to tuturuuu@9\.9\.3.*nothing was activated/u
+    );
+    expect(await currentVersion(store)).toBe('9.9.3');
+    expect(
+      execFileSync(join(store, 'bin', 'ttr'), { encoding: 'utf8' }).trim()
+    ).toBe('9.9.3');
+    const swapped = await activateRelease({
+      version: '9.9.2',
+      expectCurrent: '9.9.3',
+      store,
+      resourcesHome: resources,
+      bun,
+    });
+    expect(swapped).toMatchObject({ previous: '9.9.3' });
+    expect(await currentVersion(store)).toBe('9.9.2');
+  });
+
+  it('tells a store release apart from an entry outside the store', async () => {
+    const store = await temporary();
+    const outside = await temporary();
+    const entry = join(store, 'versions', '9.9.1', 'index.js');
+    await mkdir(join(store, 'versions', '9.9.1'), { recursive: true });
+    await writeFile(entry, '');
+    await writeFile(join(outside, 'index.js'), '');
+    await mkdir(join(store, 'versions-evil'));
+    await writeFile(join(store, 'versions-evil', 'x.js'), '');
+    await symlink(join('versions', '9.9.1'), join(store, 'current'));
+    expect(runsFromStore(store, entry)).toBe(true);
+    expect(runsFromStore(store, join(store, 'current', 'index.js'))).toBe(true);
+    expect(runsFromStore(store, join(outside, 'index.js'))).toBe(false);
+    expect(runsFromStore(store, join(store, 'versions-evil', 'x.js'))).toBe(
+      false
+    );
+    expect(runsFromStore(join(outside, 'missing'), entry)).toBe(false);
+    expect(runsFromStore(store, '')).toBe(false);
   });
 
   it('prunes old releases but never the current or previous one', async () => {

@@ -298,9 +298,13 @@ installed release with `ttr --version` or its package.json and verify that it
 supports them. Do not probe support by running an upgrade subcommand. Drain
 active jobs before any global upgrade or activation.
 Bare `ttr upgrade` installs npm `latest`, not main. With an active side-by-side
-store it runs `install latest` and then `activate`, never activates an older
-release than the current one, and never runs `bun i -g`, which relinks every
-global package's binaries and fails on an unrelated bin conflict (GH-1678). Main's SDK dev workflow
+store it runs `install latest` and then `activate`, never activates a release
+that is not newer than the current one (a prerelease never replaces a stable
+release with the same version core), refuses to activate if another process
+changed `current` meanwhile, and never runs `bun i -g`, which relinks every
+global package's binaries and fails on an unrelated bin conflict (GH-1678). A
+globally installed `tuturuuu` package is left unchanged on that route; the
+command says so when the running `ttr` is not a store release. Main's SDK dev workflow
 publishes qualified prereleases under npm `dev`; stable publication follows the
 Release Please and production release workflow. Check publication using
 `npm view tuturuuu@dev version` or the workflow result.

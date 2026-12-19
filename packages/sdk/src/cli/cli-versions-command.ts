@@ -8,6 +8,7 @@ import {
   listReleases,
   pruneReleases,
   releaseEntry,
+  runsFromStore,
 } from './cli-versions';
 import { refreshGuardAfterUpgrade } from './git-guard-upgrade';
 import { compareVersions } from './update';
@@ -60,8 +61,10 @@ export async function runUpgrade(
  * verified release next to the current one, then activate it. It never runs
  * `bun i -g`, which relinks every global package's binaries and fails on any
  * unrelated conflict, and which never moved the store's `current` anyway.
- * An older registry `latest` (for example, a dev build is current) is
- * installed but not activated, so the command never downgrades.
+ * A registry `latest` that is not newer than the current release (a dev
+ * build is current, or a prerelease was tagged `latest`) is installed but not
+ * activated, and activation is conditional on `current` not having changed
+ * meanwhile, so the command never downgrades.
  */
 async function upgradeActiveStore(current: string) {
   process.stdout.write(
@@ -73,21 +76,31 @@ async function upgradeActiveStore(current: string) {
     process.stdout.write(
       `Already on the latest release, tuturuuu@${current}.\n`
     );
-    return;
-  }
-  if (compareVersions(version, current) < 0) {
+  } else if (!isNewerRelease(version, current)) {
     process.stdout.write(
-      `The registry's latest release, tuturuuu@${version}, is older than the current tuturuuu@${current}; nothing was activated. Use ttr upgrade activate ${version} to switch to it deliberately.\n`
+      `The registry's latest release, tuturuuu@${version}, is not newer than the current tuturuuu@${current}; nothing was activated. Use ttr upgrade activate ${version} to switch to it deliberately.\n`
     );
-    return;
+  } else {
+    const result = await activateRelease({ version, expectCurrent: current });
+    refreshGuardAfterUpgrade(
+      releaseEntry(join(cliStore(), 'versions', result.release.version))
+    );
+    const previous = result.previous ?? current;
+    process.stdout.write(
+      `Activated tuturuuu@${result.release.version} (previous: ${previous})${result.shims ? '; resource shims now run it' : ''}.\nRoll back with: ttr upgrade activate ${previous}\n`
+    );
   }
-  const result = await activateRelease({ version });
-  refreshGuardAfterUpgrade(
-    releaseEntry(join(cliStore(), 'versions', result.release.version))
-  );
-  process.stdout.write(
-    `Activated tuturuuu@${result.release.version} (previous: ${result.previous ?? current})${result.shims ? '; resource shims now run it' : ''}.\nRoll back with: ttr upgrade activate ${current}\n`
-  );
+  if (!runsFromStore())
+    process.stdout.write(
+      `Note: this ttr (${process.argv[1] ?? 'unknown entry'}) runs outside the side-by-side store, which is what ~/.tuturuuu/cli/bin runs. A globally installed tuturuuu package was left unchanged; update it with bun i -g tuturuuu if you still use it.\n`
+    );
+}
+
+/** Stable over a same-core prerelease counts; a prerelease over a stable does not. */
+function isNewerRelease(candidate: string, current: string) {
+  const order = compareVersions(candidate, current);
+  if (order !== 0) return order > 0;
+  return !candidate.includes('-') && current.includes('-');
 }
 
 export async function runCliVersionsCommand(

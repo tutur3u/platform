@@ -48,11 +48,18 @@ development dependencies. Reproduce install failures in a disposable home,
 prefix and Bun cache. See the
 [SDK upgrade reference](../../../../../apps/docs/reference/packages/sdk.mdx).
 
-Upgrade an existing global install with:
+Upgrade with:
 
 ```bash
 ttr upgrade
 ```
+
+With an active side-by-side store (`~/.tuturuuu/cli/current`), bare
+`ttr upgrade` installs npm `latest` next to the current release and activates
+it only when it is newer; it never runs `bun i -g` and leaves a globally
+installed package unchanged. Without an active store it upgrades the existing
+global install with `bun i -g tuturuuu`. Roll back with
+`ttr upgrade activate <previous>`.
 
 ## Scoped Help
 

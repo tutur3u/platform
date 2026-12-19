@@ -14,7 +14,7 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { basename, delimiter, isAbsolute, join, resolve } from 'node:path';
+import { basename, delimiter, isAbsolute, join, resolve, sep } from 'node:path';
 import { z } from 'zod';
 import { extractCliArchive } from './cli-versions-archive';
 import {
@@ -341,6 +341,21 @@ export async function currentVersion(store = cliStore()) {
     return undefined;
   }
 }
+/**
+ * Whether `entry` (default: this process's CLI entry) is a release inside
+ * `store`, rather than a global Bun package or a repository build.
+ */
+export function runsFromStore(store = cliStore(), entry = process.argv[1]) {
+  if (!entry) return false;
+  try {
+    return realpathSync(entry).startsWith(
+      `${realpathSync(join(store, 'versions'))}${sep}`
+    );
+  } catch {
+    return false;
+  }
+}
+
 const shellQuote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
 
 /**
@@ -349,15 +364,21 @@ const shellQuote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
  * `resources setup --force`, which refuses unless every owner and ticket has
  * drained; only then does the current symlink swap. Running processes keep
  * their own release. Rollback is activating the previous version.
+ * `expectCurrent` makes the swap conditional: under the store lock, it
+ * refuses unless that release is still the active one, so a decision made
+ * before the lock (such as bare `ttr upgrade`'s no-downgrade check) cannot
+ * override a release another process activated meanwhile.
  */
 export async function activateRelease({
   version,
+  expectCurrent,
   store = cliStore(),
   resourcesHome = resourceHome(),
   run = runCommand,
   bun,
 }: {
   version: string;
+  expectCurrent?: string;
   store?: string;
   resourcesHome?: string;
   run?: Runner;
@@ -367,6 +388,13 @@ export async function activateRelease({
     throw new Error('Activate an exact installed version.');
   const runtime = resolveBunRuntime(bun);
   return withInstallLock(store, async () => {
+    if (expectCurrent !== undefined) {
+      const active = await currentVersion(store);
+      if (active !== expectCurrent)
+        throw new Error(
+          `The active release changed from tuturuuu@${expectCurrent} to ${active ? `tuturuuu@${active}` : 'none'} during the upgrade, so nothing was activated. Run ttr upgrade again.`
+        );
+    }
     const target = join(store, 'versions', version);
     const release = await verifyInstalled(target);
     const priorState = await readCliState(store);

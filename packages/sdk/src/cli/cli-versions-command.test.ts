@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   listReleases: vi.fn(),
   pruneReleases: vi.fn(),
   refreshGuardAfterUpgrade: vi.fn(),
+  runsFromStore: vi.fn(),
   upgradeCli: vi.fn(),
 }));
 vi.mock('./git-guard-upgrade', () => ({
@@ -22,6 +23,7 @@ vi.mock('./cli-versions', () => ({
   pruneReleases: mocks.pruneReleases,
   releaseEntry: (dir: string) =>
     `${dir}/node_modules/tuturuuu/dist/cli/index.js`,
+  runsFromStore: mocks.runsFromStore,
 }));
 
 import { runUpgrade } from './cli-versions-command';
@@ -31,8 +33,14 @@ import { getHelpOutput } from './help';
 afterEach(() => {
   vi.clearAllMocks();
   mocks.currentVersion.mockReset();
+  mocks.activateRelease.mockReset();
+  mocks.installRelease.mockReset();
+  mocks.runsFromStore.mockReset();
   vi.restoreAllMocks();
 });
+
+const output = (write: { mock: { calls: unknown[][] } }) =>
+  write.mock.calls.map(([chunk]) => String(chunk)).join('');
 
 const installed = (version: string) => ({
   path: `/home/me/.tuturuuu/cli/versions/${version}`,
@@ -64,12 +72,19 @@ describe('ttr upgrade routing', () => {
     await runUpgrade(undefined, [], false);
     expect(mocks.upgradeCli).not.toHaveBeenCalled();
     expect(mocks.installRelease).toHaveBeenCalledWith({ spec: 'latest' });
-    expect(mocks.activateRelease).toHaveBeenCalledWith({ version: '0.34.0' });
+    expect(mocks.activateRelease).toHaveBeenCalledWith({
+      version: '0.34.0',
+      expectCurrent: '0.33.0',
+    });
     expect(mocks.installRelease.mock.invocationCallOrder[0]).toBeLessThan(
       mocks.activateRelease.mock.invocationCallOrder[0] ?? 0
     );
     expect(mocks.refreshGuardAfterUpgrade).toHaveBeenCalledWith(
       '/home/me/.tuturuuu/cli/versions/0.34.0/node_modules/tuturuuu/dist/cli/index.js'
+    );
+    // The guard moves only after the release is active.
+    expect(mocks.activateRelease.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.refreshGuardAfterUpgrade.mock.invocationCallOrder[0] ?? 0
     );
     const output = write.mock.calls.map(([chunk]) => String(chunk)).join('');
     expect(output).toContain('Activated tuturuuu@0.34.0 (previous: 0.33.0)');
@@ -113,7 +128,73 @@ describe('ttr upgrade routing', () => {
       shims: false,
     });
     await runUpgrade(undefined, [], false);
-    expect(mocks.activateRelease).toHaveBeenCalledWith({ version: '0.34.1' });
+    expect(mocks.activateRelease).toHaveBeenCalledWith({
+      version: '0.34.1',
+      expectCurrent: '0.34.1-dev.154.653c637',
+    });
+  });
+
+  it('never replaces a stable release with a same-core prerelease tagged latest', async () => {
+    const write = vi
+      .spyOn(process.stdout, 'write')
+      .mockImplementation(() => true);
+    mocks.currentVersion.mockResolvedValue('0.34.1');
+    mocks.installRelease.mockResolvedValue(installed('0.34.1-dev.5.abcdef0'));
+    await runUpgrade(undefined, [], false);
+    expect(mocks.activateRelease).not.toHaveBeenCalled();
+    expect(mocks.refreshGuardAfterUpgrade).not.toHaveBeenCalled();
+    expect(output(write)).toContain('nothing was activated');
+  });
+
+  it('names the release activation replaced in the rollback hint', async () => {
+    const write = vi
+      .spyOn(process.stdout, 'write')
+      .mockImplementation(() => true);
+    mocks.currentVersion.mockResolvedValue('0.33.0');
+    mocks.installRelease.mockResolvedValue(installed('0.34.0'));
+    mocks.activateRelease.mockResolvedValue({
+      release: { version: '0.34.0' },
+      previous: '0.33.5',
+      shims: false,
+    });
+    await runUpgrade(undefined, [], false);
+    expect(output(write)).toContain(
+      'Roll back with: ttr upgrade activate 0.33.5'
+    );
+  });
+
+  it('surfaces a refused activation without a global install or guard move', async () => {
+    vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    mocks.currentVersion.mockResolvedValue('0.33.0');
+    mocks.installRelease.mockResolvedValue(installed('0.34.0'));
+    mocks.activateRelease.mockRejectedValue(
+      new Error(
+        'Resource shims were not handed to tuturuuu@0.34.0, so nothing was activated: busy'
+      )
+    );
+    await expect(runUpgrade(undefined, [], false)).rejects.toThrow(
+      /nothing was activated: busy/u
+    );
+    expect(mocks.upgradeCli).not.toHaveBeenCalled();
+    expect(mocks.refreshGuardAfterUpgrade).not.toHaveBeenCalled();
+  });
+
+  it('says when the running ttr is outside the store it upgraded', async () => {
+    const write = vi
+      .spyOn(process.stdout, 'write')
+      .mockImplementation(() => true);
+    mocks.currentVersion.mockResolvedValue('0.34.0');
+    mocks.installRelease.mockResolvedValue(installed('0.34.0'));
+    mocks.runsFromStore.mockReturnValue(false);
+    await runUpgrade(undefined, [], false);
+    expect(output(write)).toContain('Already on the latest release');
+    expect(output(write)).toContain(
+      'A globally installed tuturuuu package was left unchanged'
+    );
+    write.mockClear();
+    mocks.runsFromStore.mockReturnValue(true);
+    await runUpgrade(undefined, [], false);
+    expect(output(write)).not.toContain('runs outside the side-by-side store');
   });
 
   it('stops before activation when the side-by-side install fails', async () => {
