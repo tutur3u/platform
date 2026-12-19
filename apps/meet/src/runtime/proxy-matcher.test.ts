@@ -38,4 +38,16 @@ describe('meet proxy matcher', () => {
     for (const route of ['/', '/en', '/api/build-info', '/login'])
       expect(matches(route), route).toBe(true);
   });
+
+  // The bridge's old hand-written rule skipped each of these.
+  it('runs the proxy for nested asset suffixes and /monitoring', () => {
+    for (const route of [
+      '/api/v1/x.png',
+      '/personal/meetings/a.pdf',
+      '/media/unknown/a.png',
+      '/monitoring',
+    ])
+      expect(matches(route), route).toBe(true);
+    expect(matches('/media/google-logo.png')).toBe(false);
+  });
 });
