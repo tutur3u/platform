@@ -95,9 +95,7 @@ it('locks both settings while a change saves, then unlocks them', async () => {
 
   await act(async () => finish());
   await waitFor(() =>
-    expect(option(docs.visibility_private).hasAttribute('disabled')).toBe(
-      false
-    )
+    expect(option(docs.visibility_private).hasAttribute('disabled')).toBe(false)
   );
   expect(option(docs.visibility_public).hasAttribute('disabled')).toBe(false);
 });
