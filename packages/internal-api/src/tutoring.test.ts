@@ -290,15 +290,29 @@ describe('tutoring internal-api helpers', () => {
   });
 
   describe('scheduling conflicts', () => {
-    function refuse(status: number, body: unknown) {
-      const fetchMock = vi.fn().mockResolvedValue({
-        headers: new Headers(),
-        json: async () => body,
+    function refuse(
+      status: number,
+      body: unknown,
+      headers: Record<string, string> = {}
+    ) {
+      const response = {
+        clone: () => response,
+        headers: new Headers(headers),
+        json: async () => {
+          if (body === NOT_JSON) throw new SyntaxError('not json');
+          return body;
+        },
         ok: false,
         status,
-      });
+      };
+      const fetchMock = vi.fn().mockResolvedValue(response);
       return { baseUrl: BASE, fetch: fetchMock as unknown as typeof fetch };
     }
+    const NOT_JSON = Symbol('not json');
+    const refused = (options: ReturnType<typeof refuse>) =>
+      createTutoringSession('ws-1', payload, options).catch(
+        (reason: unknown) => reason as Record<string, unknown>
+      );
     const conflict = {
       conflictType: 'teacher',
       durationMinutes: 60,
@@ -320,11 +334,16 @@ describe('tutoring internal-api helpers', () => {
       const error = await createTutoringSession(
         'ws-1',
         payload,
-        refuse(409, {
-          code: 'SCHEDULING_CONFLICT',
-          conflicts: [conflict, { conflictType: 'room' }, null],
-          message: 'Scheduling conflict detected with existing sessions',
-        })
+        refuse(
+          409,
+          {
+            code: 'SCHEDULING_CONFLICT',
+            conflictSource: 'existing',
+            conflicts: [conflict, { conflictType: 'room' }, null],
+            message: 'Scheduling conflict detected with existing sessions',
+          },
+          { 'x-tuturuuu-guard-reason': 'g1' }
+        )
       ).catch((reason: unknown) => reason);
 
       expect(isTutoringSchedulingConflictError(error)).toBe(true);
@@ -332,9 +351,75 @@ describe('tutoring internal-api helpers', () => {
       expect((error as TutoringSchedulingConflictError).conflicts).toEqual([
         conflict,
       ]);
-      expect((error as TutoringSchedulingConflictError).code).toBe(
-        'SCHEDULING_CONFLICT'
+      expect(error).toMatchObject({
+        code: 'SCHEDULING_CONFLICT',
+        conflictSource: 'existing',
+        guardReason: 'g1',
+        message: 'Scheduling conflict detected with existing sessions',
+        status: 409,
+      });
+    });
+
+    it('tells a clash inside the submission from one with a saved session', async () => {
+      const error = await refused(
+        refuse(409, {
+          code: 'SCHEDULING_CONFLICT',
+          conflictSource: 'submitted',
+          conflicts: [conflict],
+          message: 'Scheduling conflict detected in the submitted sessions',
+        })
       );
+      expect(error).toMatchObject({ conflictSource: 'submitted' });
+      // Older servers send no source; those clashes were with saved sessions.
+      const legacy = await refused(
+        refuse(409, { code: 'SCHEDULING_CONFLICT', conflicts: [conflict] })
+      );
+      expect(legacy).toMatchObject({ conflictSource: 'existing' });
+    });
+
+    it('keeps a conflict refusal usable when its list is malformed', async () => {
+      const error = await refused(
+        refuse(409, { code: 'SCHEDULING_CONFLICT', conflicts: 'x' })
+      );
+      expect(isTutoringSchedulingConflictError(error)).toBe(true);
+      expect(error).toMatchObject({ conflicts: [], status: 409 });
+    });
+
+    // Other 409s parse exactly as every internal API error does.
+    it('keeps a nested envelope code (P1)', async () => {
+      expect(
+        (await refused(refuse(409, { error: { code: 'NESTED' } }))).code
+      ).toBe('NESTED');
+    });
+    it('keeps an error string as the message (P2)', async () => {
+      expect(
+        (await refused(refuse(409, { error: 'Changed meanwhile' }))).message
+      ).toBe('Changed meanwhile');
+    });
+    it('keeps the guard reason (P3)', async () => {
+      expect(
+        (
+          await refused(
+            refuse(409, { code: 'X' }, { 'x-tuturuuu-guard-reason': 'g1' })
+          )
+        ).guardReason
+      ).toBe('g1');
+    });
+    it('keeps the retry hint (P4)', async () => {
+      expect(
+        (await refused(refuse(409, { code: 'X', retryAfter: 5 }))).retryAfter
+      ).toBe(5);
+    });
+    it('survives a non-JSON body (P5)', async () => {
+      const error = await refused(refuse(409, NOT_JSON));
+      expect(error).toBeInstanceOf(Error);
+      expect(error.status).toBe(409);
+    });
+    it('survives a JSON null body (P7)', async () => {
+      const error = await refused(refuse(409, null));
+      expect(error).toBeInstanceOf(Error);
+      expect(error.status).toBe(409);
+      expect(isTutoringSchedulingConflictError(error)).toBe(false);
     });
 
     it('keeps them for a rescheduled session too', async () => {

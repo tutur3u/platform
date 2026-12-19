@@ -584,6 +584,8 @@ describe('POST /tutoring/sessions', () => {
     expect(
       body.conflicts.map((c: { conflictType: string }) => c.conflictType)
     ).toContain('student');
+    // The clash is inside this submission, not with a saved session.
+    expect(body.conflictSource).toBe('submitted');
     expect(mocks.conflicts).not.toHaveBeenCalled();
   });
 
@@ -607,6 +609,7 @@ describe('POST /tutoring/sessions', () => {
 
     expect(response.status).toBe(409);
     expect(body.message).toContain('existing sessions');
+    expect(body.conflictSource).toBe('existing');
     expect(body.conflicts[0]).toMatchObject({ conflictType: 'teacher' });
     expect(state.inserted).toBeNull();
   });
