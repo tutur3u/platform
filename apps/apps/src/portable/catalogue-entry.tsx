@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import en from '../../messages/en.json';
 import vi from '../../messages/vi.json';
-import { APP_CATEGORIES, GATEWAY_APPS } from '../lib/apps-registry';
+import { LAUNCHER_APPS } from '@tuturuuu/utils/launchable-app-consolidations';
+import { APP_CATEGORIES } from '../lib/apps-registry';
 import portableEn from './messages/en.json';
 import portableVi from './messages/vi.json';
 
@@ -16,7 +17,7 @@ export function CatalogueEntry({ locale }: { locale: CatalogueLocale }) {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<string>('all');
   const needle = query.trim().toLocaleLowerCase();
-  const visible = GATEWAY_APPS.filter(
+  const visible = LAUNCHER_APPS.filter(
     (app) =>
       (category === 'all' || category === app.category) &&
       [

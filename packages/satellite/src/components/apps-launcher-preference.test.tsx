@@ -130,6 +130,12 @@ describe('apps launcher opening preference', () => {
     expect(parseAppsLauncherSlugs(null)).toEqual([]);
   });
 
+  it('drops consolidated apps from stored lists', () => {
+    expect(parseAppsLauncherSlugs('parley,tasks,lettin,hive,mind')).toEqual([
+      'tasks',
+    ]);
+  });
+
   it('migrates a previous new-tab choice over the this-tab default', async () => {
     window.localStorage.setItem(
       APP_OPEN_MODE_PREFERENCE_KEY,

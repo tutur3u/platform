@@ -1,5 +1,6 @@
 'use client';
 
+import { isConsolidatedLaunchableApp } from '@tuturuuu/utils/launchable-app-consolidations';
 import { getLaunchableApp } from '@tuturuuu/utils/launchable-apps';
 import { useMemo } from 'react';
 import {
@@ -12,13 +13,21 @@ export const APP_FAVORITES_PREFERENCE_KEY = 'tuturuuu-apps-launcher-favorites';
 export const APP_RECENT_PREFERENCE_KEY = 'tuturuuu-apps-launcher-recent';
 export const APPS_LAUNCHER_RECENT_LIMIT = 5;
 
-/** Parses a comma-separated slug cookie, keeping known apps once each. */
+/**
+ * Parses a comma-separated slug cookie, keeping listed apps once each, so the
+ * next write drops consolidated apps.
+ */
 export function parseAppsLauncherSlugs(value: string | null | undefined) {
   if (!value) return [];
   const slugs: string[] = [];
   for (const entry of value.split(',')) {
     const slug = entry.trim();
-    if (slug && !slugs.includes(slug) && getLaunchableApp(slug)) {
+    if (
+      slug &&
+      !slugs.includes(slug) &&
+      getLaunchableApp(slug) &&
+      !isConsolidatedLaunchableApp(slug)
+    ) {
       slugs.push(slug);
     }
   }
@@ -51,7 +60,7 @@ export function useAppsLauncherFavorites() {
 
 /** Records an opened app slug into the shared cross-subdomain recent cookie. */
 export function recordRecentAppsLauncherSlug(slug: string) {
-  if (!getLaunchableApp(slug)) return;
+  if (!getLaunchableApp(slug) || isConsolidatedLaunchableApp(slug)) return;
   const next = [
     slug,
     ...readSlugList(APP_RECENT_PREFERENCE_KEY).filter(

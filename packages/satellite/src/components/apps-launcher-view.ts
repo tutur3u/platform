@@ -2,10 +2,7 @@ import type {
   LaunchableApp,
   LaunchableAppCategory,
 } from '@tuturuuu/utils/launchable-apps';
-import {
-  getLaunchableApp,
-  LAUNCHABLE_APP_CATEGORIES,
-} from '@tuturuuu/utils/launchable-apps';
+import { LAUNCHABLE_APP_CATEGORIES } from '@tuturuuu/utils/launchable-apps';
 import { APPS_LAUNCHER_RECENT_LIMIT } from './apps-launcher-favorites';
 import {
   type AppsLauncherHighlight,
@@ -46,11 +43,15 @@ function toEntry(
   return { app, highlight, id: `apps-launcher-${sectionId}-${app.slug}` };
 }
 
-function slugsToApps(slugs: readonly string[]) {
+/** Resolves stored slugs against the listed apps, so unlisted apps drop out. */
+function slugsToApps(
+  slugs: readonly string[],
+  listed: readonly LaunchableApp[]
+) {
   const apps: LaunchableApp[] = [];
   for (const slug of slugs) {
-    const app = getLaunchableApp(slug);
-    if (app) apps.push(app);
+    const app = listed.find((candidate) => candidate.slug === slug);
+    if (app && !apps.includes(app)) apps.push(app);
   }
   return apps;
 }
@@ -87,7 +88,10 @@ export function buildAppsLauncherView({
       });
     }
   } else {
-    const recentApps = slugsToApps(recent).slice(0, APPS_LAUNCHER_RECENT_LIMIT);
+    const recentApps = slugsToApps(recent, apps).slice(
+      0,
+      APPS_LAUNCHER_RECENT_LIMIT
+    );
     if (recentApps.length > 0) {
       sections.push({
         entries: recentApps.map((app) => toEntry('recent', app)),
@@ -96,7 +100,7 @@ export function buildAppsLauncherView({
       });
     }
 
-    const favoriteApps = slugsToApps(favorites);
+    const favoriteApps = slugsToApps(favorites, apps);
     if (favoriteApps.length > 0) {
       sections.push({
         entries: favoriteApps.map((app) => toEntry('favorites', app)),

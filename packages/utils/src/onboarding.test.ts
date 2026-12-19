@@ -32,4 +32,17 @@ describe('connected onboarding manifest', () => {
       expect(recommendations.every((slug) => launchable.has(slug))).toBe(true);
     }
   );
+
+  it('never recommends a consolidated app on its own', () => {
+    const recommendations = recommendOnboardingApps(
+      { goals: ['learn'], persona: null },
+      20
+    );
+
+    expect(recommendations).toContain('learn');
+    expect(recommendations).not.toContain('mind');
+    for (const slug of ['parley', 'lettin', 'hive']) {
+      expect(recommendations).not.toContain(slug);
+    }
+  });
 });

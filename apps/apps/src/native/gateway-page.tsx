@@ -1,9 +1,7 @@
 import { LayoutGrid, Sparkles } from '@tuturuuu/icons';
 import { appPath } from '@tuturuuu/start-bridge/app-url';
-import {
-  LAUNCHABLE_APP_CATEGORIES,
-  LAUNCHABLE_APPS,
-} from '@tuturuuu/utils/launchable-apps';
+import { LAUNCHER_APPS } from '@tuturuuu/utils/launchable-app-consolidations';
+import { LAUNCHABLE_APP_CATEGORIES } from '@tuturuuu/utils/launchable-apps';
 import { useTranslations } from 'use-intl';
 import { AppsCatalog } from '../components/apps-catalog';
 import { AppsGatewayAtmosphere } from '../components/apps-gateway-atmosphere';
@@ -16,7 +14,7 @@ export function AppsGatewayPage() {
     label: launcherT(`app_categories.${category}`),
     slug: category,
   }));
-  const apps = LAUNCHABLE_APPS.map((app) => ({
+  const apps = LAUNCHER_APPS.map((app) => ({
     aliases: app.aliases,
     category: app.category,
     description: launcherT(`app_descriptions.${app.slug}`),

@@ -1,5 +1,5 @@
+import { LAUNCHER_APPS } from '@tuturuuu/utils/launchable-app-consolidations';
 import {
-  LAUNCHABLE_APPS,
   type LaunchableApp,
   type LaunchableAppSlug,
 } from '@tuturuuu/utils/launchable-apps';
@@ -16,7 +16,7 @@ export type WorkspaceSearchItem = LauncherWorkspace & {
   title: string;
 };
 
-export const APP_SEARCH_ITEMS: readonly LaunchableApp[] = LAUNCHABLE_APPS.map(
+export const APP_SEARCH_ITEMS: readonly LaunchableApp[] = LAUNCHER_APPS.map(
   (app) => ({
     ...app,
     keywords: [app.category, app.slug, app.packageName],

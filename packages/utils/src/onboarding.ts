@@ -1,4 +1,5 @@
 import { LAUNCHABLE_APPS } from './launchable-apps';
+import { LAUNCHER_APPS } from './launchable-app-consolidations';
 
 export const ONBOARDING_PERSONAS = [
   'professional',
@@ -196,7 +197,7 @@ export function recommendOnboardingApps(
     });
   });
 
-  const launchable = new Set(LAUNCHABLE_APPS.map((app) => app.slug));
+  const launchable = new Set(LAUNCHER_APPS.map((app) => app.slug));
   return [...ranked.entries()]
     .filter(([slug]) => launchable.has(slug as OnboardingAppSlug))
     .sort((left, right) => right[1] - left[1])

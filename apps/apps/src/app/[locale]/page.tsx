@@ -1,9 +1,7 @@
 import { LayoutGrid, Sparkles } from '@tuturuuu/icons';
 import { createPageMetadata } from '@tuturuuu/utils/common/metadata';
-import {
-  LAUNCHABLE_APP_CATEGORIES,
-  LAUNCHABLE_APPS,
-} from '@tuturuuu/utils/launchable-apps';
+import { LAUNCHER_APPS } from '@tuturuuu/utils/launchable-app-consolidations';
+import { LAUNCHABLE_APP_CATEGORIES } from '@tuturuuu/utils/launchable-apps';
 import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
 import { AppsCatalog } from '@/components/apps-catalog';
@@ -43,7 +41,7 @@ export default async function AppsGatewayPage() {
     label: launcherT(`app_categories.${category}` as never),
     slug: category,
   }));
-  const apps = LAUNCHABLE_APPS.map((app) => ({
+  const apps = LAUNCHER_APPS.map((app) => ({
     aliases: app.aliases,
     category: app.category,
     description: launcherT(`app_descriptions.${app.slug}` as never),

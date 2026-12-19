@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
-import { LAUNCHABLE_APPS } from '@tuturuuu/utils/launchable-apps';
+import { LAUNCHER_APPS } from '@tuturuuu/utils/launchable-app-consolidations';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   APP_FAVORITES_PREFERENCE_KEY,
@@ -27,7 +27,7 @@ beforeEach(() => {
 });
 afterEach(teardownAppsLauncherTestEnvironment);
 
-const productivityApps = LAUNCHABLE_APPS.filter(
+const productivityApps = LAUNCHER_APPS.filter(
   (app) => app.category === 'productivity'
 );
 
@@ -183,7 +183,7 @@ describe('AppsLauncherDialog', () => {
       'Miscellaneous',
     ]);
     expect(document.querySelectorAll('[data-slot="app-option"]')).toHaveLength(
-      LAUNCHABLE_APPS.length
+      LAUNCHER_APPS.length
     );
   });
 
@@ -266,7 +266,7 @@ describe('AppsLauncherDialog', () => {
   });
 
   it('keeps at most five recent apps', () => {
-    for (const app of LAUNCHABLE_APPS.slice(0, 7)) {
+    for (const app of LAUNCHER_APPS.slice(0, 7)) {
       openFromFreshDialog(`category-${app.category}-${app.slug}`);
     }
     cleanup();
@@ -277,7 +277,26 @@ describe('AppsLauncherDialog', () => {
       document
         .querySelector('[data-slot="app-chip"]')
         ?.getAttribute('data-app-slug')
-    ).toBe(LAUNCHABLE_APPS[6]?.slug);
+    ).toBe(LAUNCHER_APPS[6]?.slug);
+  });
+
+  it('leaves consolidated apps out of stored recent and favorites', () => {
+    const stored = 'parley,lettin,hive,mind,tasks';
+    document.cookie = `${APP_RECENT_PREFERENCE_KEY}=${stored}; path=/`;
+    document.cookie = `${APP_FAVORITES_PREFERENCE_KEY}=${stored}; path=/`;
+    renderDialog();
+
+    const chips = Array.from(
+      document.querySelectorAll('[data-slot="app-chip"]')
+    ).map((chip) => chip.getAttribute('data-app-slug'));
+    expect(chips).toEqual(['tasks']);
+    expect(option('favorites-tasks')).toBeTruthy();
+    for (const slug of ['parley', 'lettin', 'hive', 'mind']) {
+      expect(document.querySelector(`[data-app-slug="${slug}"]`)).toBeNull();
+      expect(
+        document.getElementById(`apps-launcher-favorites-${slug}`)
+      ).toBeNull();
+    }
   });
 
   it('toggles favorites with the star and persists them', () => {

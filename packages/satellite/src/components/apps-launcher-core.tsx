@@ -10,7 +10,7 @@ import type {
   LaunchableApp,
   LaunchableWorkspace,
 } from '@tuturuuu/utils/launchable-apps';
-import { LAUNCHABLE_APPS } from '@tuturuuu/utils/launchable-apps';
+import { LAUNCHER_APPS } from '@tuturuuu/utils/launchable-app-consolidations';
 import { type ElementType, useRef, useState } from 'react';
 import { useAppsLauncherPrefetch } from './apps-launcher-prefetch';
 import { AppsLauncherCatalog } from './apps-launcher-catalog';
@@ -75,7 +75,7 @@ export function AppsLauncherCoreDialog({
   const getAppAccess = useAppsLauncherAccess(open, currentWorkspace);
   const canOpen = (app: LaunchableApp) => getAppAccess(app) === 'allowed';
   const view = buildAppsLauncherView({
-    apps: LAUNCHABLE_APPS,
+    apps: LAUNCHER_APPS,
     favorites,
     getCopy: (app) => ({
       description: t(`app_descriptions.${app.slug}`),
