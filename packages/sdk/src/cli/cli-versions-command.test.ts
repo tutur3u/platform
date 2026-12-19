@@ -302,6 +302,8 @@ describe('ttr upgrade routing', () => {
     });
     await runUpgrade('activate', ['1.2.3'], true);
     write.mockRestore();
+    // An explicit activation is deliberate: it is not conditional on current.
+    expect(mocks.activateRelease).toHaveBeenCalledWith({ version: '1.2.3' });
     expect(mocks.refreshGuardAfterUpgrade).toHaveBeenCalledWith(
       '/home/me/.tuturuuu/cli/versions/1.2.3/node_modules/tuturuuu/dist/cli/index.js'
     );

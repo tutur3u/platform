@@ -544,6 +544,17 @@ describe('side-by-side CLI releases', { timeout: 60_000 }, () => {
   it('activates only while the expected release is still current (GH-1678)', async () => {
     const store = await temporary();
     const resources = await temporary();
+    const log = join(resources, 'setup.log');
+    process.env.FAKE_TTR_LOG = log;
+    await writeFile(
+      join(resources, 'config.json'),
+      JSON.stringify({ roots: ['/work/tuturuuu'] })
+    );
+    const setupVersions = async () =>
+      (await readFile(log, 'utf8'))
+        .trim()
+        .split('\n')
+        .map((line) => JSON.parse(line).version);
     const releases = [
       await release('9.9.1'),
       await release('9.9.2'),
@@ -568,6 +579,8 @@ describe('side-by-side CLI releases', { timeout: 60_000 }, () => {
     ).rejects.toThrow(
       /changed from tuturuuu@9\.9\.1 to tuturuuu@9\.9\.3.*nothing was activated/u
     );
+    // The refusal comes before the resource shims are handed over.
+    expect(await setupVersions()).toEqual(['9.9.3']);
     expect(await currentVersion(store)).toBe('9.9.3');
     expect(
       execFileSync(join(store, 'bin', 'ttr'), { encoding: 'utf8' }).trim()
@@ -581,6 +594,24 @@ describe('side-by-side CLI releases', { timeout: 60_000 }, () => {
     });
     expect(swapped).toMatchObject({ previous: '9.9.3' });
     expect(await currentVersion(store)).toBe('9.9.2');
+    expect(await setupVersions()).toEqual(['9.9.3', '9.9.2']);
+  });
+
+  it('refuses a conditional activation when no release is current', async () => {
+    const store = await temporary();
+    const resources = await temporary();
+    const releases = [await release('9.9.1')];
+    await install(store, releases, '9.9.1');
+    await expect(
+      activateRelease({
+        version: '9.9.1',
+        expectCurrent: '9.9.0',
+        store,
+        resourcesHome: resources,
+        bun,
+      })
+    ).rejects.toThrow(/changed from tuturuuu@9\.9\.0 to none/u);
+    expect(await currentVersion(store)).toBeUndefined();
   });
 
   it('tells a store release apart from an entry outside the store', async () => {
