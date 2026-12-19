@@ -88,6 +88,14 @@ function compiledRoutes(table: WebRouteTable) {
 
 /** Per-segment ranks when `segments` matches `parts`, or null. */
 function matchRanks(segments: Segment[], parts: string[]): number[] | null {
+  // Without a trailing catch-all, a route matches only paths of its own
+  // length. Most of the table fails this check, so skip it before any work.
+  if (
+    segments[segments.length - 1]?.kind !== 'catchAll' &&
+    segments.length !== parts.length
+  ) {
+    return null;
+  }
   const ranks: number[] = [];
   for (let index = 0; index < segments.length; index += 1) {
     const segment = segments[index] as Segment;
@@ -189,16 +197,10 @@ export function routeOwner(
   const localizedParts = split.locale ? parts.slice(1) : parts;
   let best: { owner: RouteOwner; ranks: number[] } | null = null;
   for (const route of compiledRoutes(table)) {
-    const candidates = route.localized
-      ? split.locale
-        ? [localizedParts]
-        : [parts]
-      : [parts];
-    for (const candidate of candidates) {
-      const ranks = matchRanks(route.segments, candidate);
-      if (ranks && (!best || moreSpecific(ranks, best.ranks))) {
-        best = { owner: route.owner, ranks };
-      }
+    const candidate = route.localized && split.locale ? localizedParts : parts;
+    const ranks = matchRanks(route.segments, candidate);
+    if (ranks && (!best || moreSpecific(ranks, best.ranks))) {
+      best = { owner: route.owner, ranks };
     }
   }
   return best?.owner ?? { family: table.fallback };
