@@ -11,6 +11,7 @@ import { CATALOG_BY_APP } from './main-follow-catalog.mjs';
 import {
   checkAutomaticPublicationHold,
   ROTATION_CARVE_OUT_ACTIVE,
+  ROTATION_CARVE_OUT_OUTSIDE,
   rotationCarveOutApps,
 } from './main-follow-policy-hold.mjs';
 import { executePlannedItems } from './main-follow-tagger.mjs';
@@ -56,15 +57,16 @@ const PINNED_SATELLITE_WORKERS = [
   'tuturuuu-worlds',
 ];
 
-// Catalog apps outside the step-4 target set. Other holds may still apply.
+// Catalog apps outside the step-4 target set and its freeze. Other holds may
+// still apply.
 const NOT_CARVED_OUT_CATALOG_APPS = [
   'roadmap',
   'lms',
   'marketing',
   'coordination',
-  'cron-control',
-  'devbox-control',
 ];
+
+const admit = () => undefined;
 
 const SHA = 'a'.repeat(40);
 
@@ -91,12 +93,25 @@ test('the carve-out covers exactly the step-4 target Workers', () => {
   for (const { app } of switchDeferredWorkers()) {
     assert.ok(apps.has(app), `deferred ${app} must be carved out`);
   }
-  for (const app of ['admin', 'meet', 'shortener', 'lettin', 'parley', 'web']) {
+  for (const app of [
+    'admin',
+    'meet',
+    'shortener',
+    'lettin',
+    'parley',
+    'web',
+    'cron-control',
+    'devbox-control',
+  ]) {
     assert.ok(apps.has(app), `${app} must be carved out`);
   }
   for (const app of NOT_CARVED_OUT_CATALOG_APPS) {
     assert.equal(apps.has(app), false, `${app} is not a step-4 target`);
   }
+  assert.deepEqual(
+    [...ROTATION_CARVE_OUT_OUTSIDE],
+    NOT_CARVED_OUT_CATALOG_APPS
+  );
 });
 
 test('every catalog app is either carved out or listed outside the target set', () => {
@@ -109,21 +124,65 @@ test('every catalog app is either carved out or listed outside the target set', 
   }
 });
 
-test('enqueue-time hold refuses every carved-out catalog app first', () => {
+test('the hold refuses every carved-out catalog app even when the policy admits it', () => {
   const apps = rotationCarveOutApps();
   for (const [app, { workflow }] of Object.entries(CATALOG_BY_APP)) {
     if (!apps.has(app)) continue;
-    let holdCalls = 0;
     const res = checkAutomaticPublicationHold(app, {
       sharedWorkflow: workflow,
-      holdFn: () => {
-        holdCalls += 1;
-        return undefined;
-      },
+      holdFn: admit,
     });
     assert.equal(res.held, true, `${app} must be held`);
     assert.match(res.reason, /GH-446 step-4 rotation target/u);
-    assert.equal(holdCalls, 0, `${app} must be refused before the policy`);
+  }
+});
+
+test('an app the carve-out has not classified is held', () => {
+  // An app dropped from the inventory is neither a target nor listed outside.
+  const withoutLearn = () => {
+    const apps = rotationCarveOutApps();
+    apps.delete('learn');
+    return apps;
+  };
+  const dropped = checkAutomaticPublicationHold('learn', {
+    sharedWorkflow: CATALOG_BY_APP.learn.workflow,
+    holdFn: admit,
+    carveOutApps: withoutLearn,
+  });
+  assert.equal(dropped.held, true);
+  assert.match(dropped.reason, /has not classified learn/u);
+  const unknown = checkAutomaticPublicationHold('brand-new-app', {
+    holdFn: admit,
+  });
+  assert.equal(unknown.held, true);
+  assert.match(unknown.reason, /has not classified brand-new-app/u);
+  // undefined takes the default list, so it is not an unreadable case here.
+  for (const outsideApps of [[], null, 'roadmap', { roadmap: true }]) {
+    const res = checkAutomaticPublicationHold('roadmap', {
+      sharedWorkflow: CATALOG_BY_APP.roadmap.workflow,
+      holdFn: admit,
+      outsideApps,
+    });
+    assert.equal(res.held, true, `outsideApps=${JSON.stringify(outsideApps)}`);
+  }
+});
+
+test('an unreadable inventory holds every app', () => {
+  for (const carveOutApps of [
+    () => new Set(),
+    () => undefined,
+    () => ['learn'],
+    () => {
+      throw new Error('inventory import failed');
+    },
+  ]) {
+    const res = checkAutomaticPublicationHold('roadmap', {
+      sharedWorkflow: CATALOG_BY_APP.roadmap.workflow,
+      holdFn: admit,
+      carveOutApps,
+    });
+    assert.equal(res.held, true);
+    assert.match(res.reason, /unreadable|POLICY_UNREADABLE/u);
   }
 });
 
@@ -131,14 +190,14 @@ test('the carve-out turns off only on an explicit false', () => {
   for (const carveOutActive of [true, undefined, null, 0, '', 'false']) {
     const res = checkAutomaticPublicationHold('learn', {
       sharedWorkflow: CATALOG_BY_APP.learn.workflow,
-      holdFn: () => undefined,
+      holdFn: admit,
       carveOutActive,
     });
     assert.equal(res.held, true, `carveOutActive=${String(carveOutActive)}`);
   }
   const lifted = checkAutomaticPublicationHold('learn', {
     sharedWorkflow: CATALOG_BY_APP.learn.workflow,
-    holdFn: () => undefined,
+    holdFn: admit,
     carveOutActive: false,
   });
   assert.equal(lifted.held, false);
