@@ -89,6 +89,14 @@ export interface Env {
    * without it the gateway answers 503. Rollback is a previous gateway version.
    */
   GATEWAY_WEB_FAMILIES?: string;
+  /**
+   * Comma-separated Start phase ids (apps/web/cloudflare/start-phases.json).
+   * A route a phase claimed is served by the Start family only while that
+   * phase is listed here, `start` is in GATEWAY_WEB_FAMILIES and
+   * WEB_FAMILY_START is bound; otherwise its previous family serves it.
+   * Removing a phase id is that phase's rollback.
+   */
+  GATEWAY_WEB_START_PHASES?: string;
   /** Hostname of the staging acceptance gateway, kept out of search engines. */
   GATEWAY_ACCEPTANCE_HOST?: string;
   /**

@@ -1,6 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { manifest } from './manifest';
-import { routeFamily, webRouteTable } from './web-route-table';
+import {
+  routeFamily,
+  routeOwner,
+  START_FAMILY,
+  vinextFamilyTarget,
+  type WebRouteTable,
+  webRouteTable,
+} from './web-route-table';
 import { type CacheLike, createHandler, type Env } from './worker';
 
 const LOCALES = manifest.locales;
@@ -422,5 +429,149 @@ describe('vinext family dispatch', () => {
     await call('/no/such/page');
     expect(calls).toHaveLength(2);
     expect(web).not.toHaveBeenCalled();
+  });
+});
+
+describe('Start phase routing', () => {
+  const START_PREFIXES = ['/ui', '/visualizations'];
+  const claimed = (pattern: string) =>
+    START_PREFIXES.some(
+      (prefix) => pattern === prefix || pattern.startsWith(`${prefix}/`)
+    );
+  /** The committed table with the ui-docs phase enabled, as the generator emits it. */
+  const table: WebRouteTable = {
+    ...webRouteTable,
+    families: [
+      {
+        id: START_FAMILY,
+        binding: 'WEB_FAMILY_START',
+        assetPrefix: '/_f/start',
+      },
+      ...webRouteTable.families,
+    ],
+    routes: webRouteTable.routes.map((entry) =>
+      claimed(entry.pattern)
+        ? {
+            ...entry,
+            family: START_FAMILY,
+            previous: entry.family,
+            phase: 'ui-docs',
+          }
+        : entry
+    ),
+  };
+  const ALL_WITH_START = [
+    START_FAMILY,
+    ...webRouteTable.families.map((f) => f.id),
+  ];
+
+  function env(flags: string[], phases?: string, bound = ALL_WITH_START) {
+    const bindings = Object.fromEntries(
+      table.families
+        .filter((family) => bound.includes(family.id))
+        .map((family) => [
+          family.binding,
+          { fetch: async () => new Response(family.id) },
+        ])
+    );
+    return {
+      PUBLIC_HOST: 'tuturuuu.com',
+      GATEWAY_WEB_FAMILIES: flags.join(','),
+      ...(phases === undefined ? {} : { GATEWAY_WEB_START_PHASES: phases }),
+      ...bindings,
+    } as unknown as Env;
+  }
+  const serve = (path: string, e: Env) =>
+    vinextFamilyTarget(
+      new Request(`https://tuturuuu.com${path}`),
+      e,
+      LOCALES,
+      table
+    )?.id ?? null;
+
+  it('claims the phase entries and keeps their previous family', () => {
+    expect(
+      table.routes.filter((entry) => entry.family === START_FAMILY).length
+    ).toBe(7);
+    expect(routeOwner('/vi/ui/components/button', LOCALES, table)).toEqual({
+      family: START_FAMILY,
+      previous: 'public-auth',
+      phase: 'ui-docs',
+    });
+    expect(routeOwner('/visualizations/horse-racing', LOCALES, table)).toEqual({
+      family: START_FAMILY,
+      previous: 'web-rest',
+      phase: 'ui-docs',
+    });
+  });
+
+  it('serves every path exactly as before while no phase is listed', () => {
+    for (const e of [
+      env(ALL_WITH_START),
+      env(ALL_WITH_START, ''),
+      env(ALL_WITH_START, 'other-phase'),
+    ]) {
+      for (const entry of webRouteTable.routes) {
+        const urls = [sampleUrl(entry.pattern)];
+        if (entry.pattern.includes('[[...'))
+          urls.push(sampleUrl(entry.pattern, true));
+        for (const url of urls) {
+          const before = routeFamily(url, LOCALES);
+          expect(serve(url, e), `${entry.pattern} via ${url}`).toBe(before);
+          if (entry.localized) {
+            const localized = url === '/' ? '/vi' : `/vi${url}`;
+            expect(serve(localized, e), localized).toBe(
+              routeFamily(localized, LOCALES)
+            );
+          }
+        }
+      }
+    }
+  });
+
+  it('serves the claimed paths from Start once the phase is listed, flagged and bound', () => {
+    const e = env(ALL_WITH_START, ' ui-docs ');
+    for (const path of [
+      '/ui',
+      '/en/ui',
+      '/vi/ui/components',
+      '/ui/components/button',
+      '/ui/anything/else',
+      '/visualizations/horse-racing',
+      '/vi/visualizations/horse-racing',
+      '/_f/start/assets/app.js',
+    ]) {
+      expect(serve(path, e), path).toBe(START_FAMILY);
+    }
+    // Unclaimed paths, including unmatched ones under a claimed prefix, keep their owner.
+    for (const path of [
+      '/about',
+      '/login',
+      '/visualizations',
+      '/visualizations/other',
+      '/uikit',
+      '/api/health',
+    ]) {
+      expect(serve(path, e), path).toBe(routeFamily(path, LOCALES));
+    }
+  });
+
+  it('falls back to the previous family when Start is unflagged or unbound', () => {
+    const others = webRouteTable.families.map((family) => family.id);
+    for (const e of [
+      env(others, 'ui-docs'),
+      env(ALL_WITH_START, 'ui-docs', others),
+    ]) {
+      expect(serve('/ui/setup', e)).toBe('public-auth');
+      expect(serve('/visualizations/horse-racing', e)).toBe('web-rest');
+      // Start assets have no previous family: the gateway's fallback serves them.
+      expect(serve('/_f/start/assets/app.js', e)).toBeNull();
+    }
+  });
+
+  it('defers to the previous family flag when Start does not serve', () => {
+    const e = env([START_FAMILY, 'web-rest']);
+    expect(serve('/ui/setup', e)).toBeNull();
+    expect(serve('/visualizations/horse-racing', e)).toBe('web-rest');
   });
 });
