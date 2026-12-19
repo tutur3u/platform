@@ -176,7 +176,7 @@ describe('app indexing boundaries', () => {
     expect(config).not.toHaveProperty('seoApp');
   });
 
-  it('registers every Next app and prevents static/metadata route conflicts', () => {
+  it('registers every app on the SEO contract and prevents static/metadata route conflicts', () => {
     const root = resolve(__dirname, '../../..');
     // App keys whose directory under apps/ differs from the key.
     const appDirectories: Record<string, string> = JSON.parse(
@@ -186,13 +186,18 @@ describe('app indexing boundaries', () => {
       const appDir = `apps/${appDirectories[app] ?? app}`;
       if (!existsSync(resolve(root, appDir, 'next.config.ts'))) {
         // A Next-free Start app answers robots from its seo-policy.json
-        // entry through the start-bridge response policy on its Worker.
+        // entry: its response policy uses `appRobots`, and its Worker passes
+        // the policy (with the registered origin) to `wrapResponse`.
         const read = (name: string) =>
           readFileSync(resolve(root, appDir, name), 'utf8');
-        expect(read('start-bridge.config.ts')).toMatch(/\bappRobots\b/u);
-        expect(read('cloudflare/worker.ts')).toContain(
-          `origin: '${APP_SEO_POLICY[app as SeoApp].origin}'`
-        );
+        expect(read('start-bridge.config.ts')).toMatch(/\bseo:\s*appRobots\b/u);
+        const worker = read('cloudflare/worker.ts');
+        const origin = APP_SEO_POLICY[app as SeoApp].origin;
+        expect(
+          worker.includes(`origin: '${origin}'`) ||
+            worker.includes(`"origin":"${origin}"`)
+        ).toBe(true);
+        expect(worker).toMatch(/\bseoPolicy,?\s*\}\)/u);
       } else {
         // An app may build its config in sibling `next-config.*.ts` modules.
         const config = [
