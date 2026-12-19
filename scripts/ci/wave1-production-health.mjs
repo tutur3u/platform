@@ -12,10 +12,14 @@ import {
   ProductionPublicationError,
   PUBLICATION_FAILURE_REASONS,
 } from './wave1-native-upload-error.mjs';
-import {
-  ConcurrentDeploymentError,
-  guardedDeploy,
-} from './wave1-production-deployments.mjs';
+import { RollbackRefusedError } from './rollback-floor-guard.mjs';
+import { ConcurrentDeploymentError } from './wave1-production-deployments.mjs';
+import { restoreRollback } from './wave1-production-rollback.mjs';
+
+export {
+  attemptSplits,
+  restoreRollback,
+} from './wave1-production-rollback.mjs';
 
 // The public mounts each app serves today: its canonical host and, where the
 // apex gateway mounts it, tuturuuu.com/<app>. Pages are probed without
@@ -517,53 +521,13 @@ export async function healthGate({
 }
 
 /**
- * The splits an attempt with `versionId` may have left active: staged at 0%
- * beside the serving split, or switched to 100%.
- */
-export function attemptSplits(record) {
-  const serving = (record.rollback?.versions ?? []).map(
-    ({ version_id, percentage }) => ({ version_id, percentage })
-  );
-  return [
-    [...serving, { version_id: record.versionId, percentage: 0 }],
-    [{ version_id: record.versionId, percentage: 100 }],
-  ];
-}
-
-/**
- * Restores the recorded rollback deployment, but only over a split this
- * attempt wrote; another writer's deployment raises
- * ConcurrentDeploymentError and nothing is written.
- */
-export async function restoreRollback({
-  script,
-  token,
-  record,
-  request,
-  sleep,
-}) {
-  assert.ok(
-    Array.isArray(record.rollback?.versions) &&
-      record.rollback.versions.length > 0,
-    'No recorded rollback deployment'
-  );
-  return guardedDeploy({
-    script,
-    token,
-    request,
-    versions: record.rollback.versions,
-    owned: attemptSplits(record),
-    why: 'Rolling back',
-    sleep,
-  });
-}
-
-/**
  * Runs the health gate on a version this attempt switched traffic to. On
  * failure it restores the recorded rollback deployment with the upload
  * step's own credential, re-probes the restored state, records both outcomes
  * and throws. A rollback that cannot be confirmed marks the receipt
- * uncertain. Never call it for an attempt that did not write a version.
+ * uncertain; one the GH-446 guard refuses writes nothing and marks it
+ * `rollback-refused`. Never call it for an attempt that did not write a
+ * version.
  */
 export async function gateOrRollBack({
   app,
@@ -577,6 +541,7 @@ export async function gateOrRollBack({
   sleep = wait,
   options = {},
   beforeRollback,
+  rollbackGuard,
 }) {
   assert.equal(
     record.state,
@@ -610,8 +575,28 @@ export async function gateOrRollBack({
         return request(url, credential, body);
       },
       sleep,
+      rollbackGuard,
     });
   } catch (error) {
+    if (error instanceof RollbackRefusedError) {
+      record.state = 'rollback-refused';
+      record.rollbackResult = { state: 'refused', reason: error.reason };
+      const failure = new ProductionPublicationError(
+        `Production health gate failed (${gate.failure}); ${error.message}`,
+        {
+          reason: PUBLICATION_FAILURE_REASONS.HEALTH_ROLLBACK_REFUSED,
+          phase: 'health',
+          healthReason: gate.reason,
+          attempts: gate.attempts,
+          expected: sha,
+          observed: gate.lastObserved,
+          rollbackState: 'refused',
+        }
+      );
+      record.uploadFailure = failure.uploadFailure;
+      save();
+      throw failure;
+    }
     if (error instanceof ConcurrentDeploymentError) {
       record.state = 'concurrent-change';
       record.concurrent = { active: error.active };

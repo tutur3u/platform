@@ -51,7 +51,16 @@ function fixture(t, fault = '', changes = {}) {
       if (url.includes('/versions'))
         return Response.json({
           success: true,
-          result: { annotations: { 'workers/message': 'playground ' + live } },
+          result: {
+            annotations: { 'workers/message': 'playground ' + live },
+            // The serving version binds the signer, so the GH-446 guard
+            // lets the post-assign rollback restore it.
+            resources: {
+              bindings: [
+                { type: 'secret_text', name: 'APP_COORDINATION_TOKEN_SIGNER' },
+              ],
+            },
+          },
         });
       return options.fetchImpl(url, init);
     }

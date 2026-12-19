@@ -115,6 +115,7 @@ export function harness({
   liveCrons = crons,
   candidateInfo = {},
   output = {},
+  signer = true,
 } = {}) {
   const state = {
     deployment: {
@@ -145,6 +146,17 @@ export function harness({
   const fetchImpl = async (url, init = {}) => {
     const json = (result) =>
       new Response(JSON.stringify({ success: true, result }));
+    // Version detail for the GH-446 rollback guard.
+    const detail = /\/versions\/([0-9a-f-]+)$/u.exec(url);
+    if (detail)
+      return json({
+        id: detail[1],
+        resources: {
+          bindings: signer
+            ? [{ type: 'secret_text', name: 'APP_COORDINATION_TOKEN_SIGNER' }]
+            : [],
+        },
+      });
     if (url.includes('/schedules'))
       return json({ schedules: liveCrons.map((cron) => ({ cron })) });
     if (url.includes('/deployments')) {

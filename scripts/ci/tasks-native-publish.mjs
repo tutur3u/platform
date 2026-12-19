@@ -17,6 +17,8 @@ import {
   uploadTasksVersion,
 } from './tasks-cf-upload.mjs';
 import { waitForTasksPreview } from './tasks-preview-readback.mjs';
+import { RollbackRefusedError } from './rollback-floor-guard.mjs';
+import { guardTasksRollback } from './tasks-rollback-guard.mjs';
 import {
   assertTasksNotStopped,
   requireTasksForward,
@@ -220,6 +222,24 @@ async function rollback() {
     ),
     'Active deployment does not contain the Tasks candidate'
   );
+  // GH-446 (E17/E46): moving traffic back needs a pre-image at or after the
+  // floor that binds the signer. A refusal keeps the candidate serving.
+  try {
+    await guardTasksRollback({
+      active,
+      receipt,
+      env: process.env,
+      readVersion: (id) =>
+        provider(`/workers/scripts/${worker}/versions/${id}`),
+    });
+  } catch (error) {
+    if (!(error instanceof RollbackRefusedError)) throw error;
+    receipt.rollbackRefused = error.message;
+    save(receipt);
+    console.error(error.message);
+    process.exitCode = 1;
+    return;
+  }
   const restored = await setTraffic(
     receipt,
     'rollback',

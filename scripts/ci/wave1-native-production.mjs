@@ -53,12 +53,12 @@ import {
 } from './wave1-native-upload-error.mjs';
 import { UploadLimitsError } from './wave1-native-upload-limits.mjs';
 import { gateOrRollBack, minimumGateMs } from './wave1-production-health.mjs';
+import * as floor from './wave1-rollback-guard.mjs';
 import { supersedingSha } from './wave1-production-supersede.mjs';
 import { recoverPublication } from './wave1-production-recovery.mjs';
 import { servingProof } from './wave1-secret-baseline.mjs';
 import { stageSmokeSwitch } from './wave1-staged-publish.mjs';
 import { compareUploadedModules } from './wave1-uploaded-modules.mjs';
-
 // Historical absence codes require provider confirmation and approval.
 const approvedHistoricalVersionNotFoundCodes = new Map();
 
@@ -431,14 +431,13 @@ async function publish({
         activeSha: live,
         expectedConfig: parsedConfig,
       });
-      // The proven serving SHA lets a later attempt identify this baseline
-      // even when this attempt restores it after a failure.
+      // The proven serving SHA identifies this baseline to later attempts.
       record.servingSha = live;
+      await floor.recordVerdict(env, record, fetcher, topologyToken, script);
       if (inactiveCandidateIds.length)
         record.inactiveCandidateIds = inactiveCandidateIds;
       if (expectedObservability !== null) {
-        // Publication never writes script settings: refuse drift before any
-        // write, or the post-activation check fails with the new version live.
+        // Publication never writes settings: refuse drift before any write.
         mark(
           'Cloudflare script settings',
           'live observability equals the release profile before deploy'
@@ -493,8 +492,7 @@ async function publish({
       'preflight completed within its time budget'
     );
     deadline.throwIfAborted();
-    // The upload accepts a young preflight only. Its age runs from this last
-    // topology confirmation, not from before the history walk.
+    // Only a young preflight uploads; its age runs from this confirmation.
     record.preflightAt = Date.now();
     save();
     if (mode === 'preflight') return record;
@@ -526,8 +524,7 @@ async function publish({
     );
     if (expectedObservability === null) logSkippedSettingsCheck(p.name);
     else {
-      // The settings poll carries its own 60 s bound; the topology readback
-      // after it gets a fresh 60 s bound so a slow poll cannot starve it.
+      // The poll and the topology readback after it each get their own 60 s.
       await waitForScriptObservability({
         worker: p.name,
         expected: expectedObservability,
@@ -628,7 +625,9 @@ async function publish({
       });
       const request = (url, credential, body) =>
         boundedJson(url, credential, fetcher, body);
+      const guard = floor.recordedGuard(env, record);
       await stageSmokeSwitch({
+        rollbackGuard: guard,
         beforeEffect: wave1EffectFence(env, sha),
         beforeRecovery: wave1EffectFence(env, sha, { recovery: true }),
         app,
@@ -647,6 +646,7 @@ async function publish({
         gateReserveMs: minimumGateMs(healthOptions),
       });
       await gateOrRollBack({
+        rollbackGuard: guard,
         app,
         sha,
         record,

@@ -10,6 +10,10 @@
 // still current.
 import assert from 'node:assert/strict';
 import {
+  RollbackRefusedError,
+  refuseUnguardedRollback,
+} from './rollback-floor-guard.mjs';
+import {
   ProductionPublicationError,
   PUBLICATION_FAILURE_REASONS,
 } from './wave1-native-upload-error.mjs';
@@ -19,6 +23,7 @@ import {
   splitOf,
 } from './wave1-production-deployments.mjs';
 import { buildIdentity, healthTargets } from './wave1-production-health.mjs';
+import { guardTrafficRestore } from './wave1-production-rollback.mjs';
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -256,6 +261,7 @@ export async function stageSmokeSwitch({
   now = Date.now,
   beforeEffect,
   beforeRecovery,
+  rollbackGuard = refuseUnguardedRollback,
 }) {
   assert.equal(record.state, 'uploaded-version', 'Stage needs a version');
   assert.ok(record.versionId, 'Stage needs the uploaded version id');
@@ -299,6 +305,9 @@ export async function stageSmokeSwitch({
     return classified;
   };
   // Restores the serving deployment only over a split this attempt wrote.
+  // A restore over anything but the 0% stage moves traffic back, so it asks
+  // the GH-446 rollback floor guard first; a refusal writes nothing.
+  const askGuard = guardTrafficRestore(rollbackGuard, stage);
   const restore = async (state, failure) => {
     try {
       await guardedDeploy({
@@ -307,11 +316,30 @@ export async function stageSmokeSwitch({
         owned: [stage, switched],
         why: failure,
         sleep,
-        beforeWrite: beforeRecovery,
+        beforeWrite: async (active) => {
+          await askGuard(active);
+          await beforeRecovery?.();
+        },
       });
     } catch (error) {
       if (error instanceof ConcurrentDeploymentError)
         throw concurrent(error, failure, state);
+      if (error instanceof RollbackRefusedError) {
+        record.state = 'rollback-refused';
+        record.rollbackResult = { state: 'refused', reason: error.reason };
+        const classified = new ProductionPublicationError(
+          `${failure}; ${error.message}`,
+          {
+            reason: stateReason(state),
+            phase: statePhase(state),
+            expected: sha,
+            rollbackState: 'refused',
+          }
+        );
+        record.uploadFailure = classified.uploadFailure;
+        save();
+        throw classified;
+      }
       record.state = 'uncertain';
       record.rollbackResult = { state: 'failed', error: message(error) };
       const classified = new ProductionPublicationError(

@@ -76,6 +76,7 @@ function run(plane, rec, smokeFetcher) {
     save: () => {},
     script: 'https://api.example/script',
     token: 'deploy',
+    rollbackGuard: async () => {},
     request: plane.request,
     cases: [],
     smokeFetcher,
@@ -170,6 +171,7 @@ const failingGate = (onCall) =>
     save: () => {},
     script: 'https://api.example/script',
     token: 'deploy',
+    rollbackGuard: async () => {},
     request: gatePlane.request,
     healthFetcher: edge({ status: 500, onCall }),
     sleep: noSleep,
@@ -283,9 +285,7 @@ function recovery(state, active) {
 }
 
 for (const [state, active] of [
-  ['switched', switched],
   ['staged', stage],
-  ['rolling-back', switched],
   ['uploaded-version', stage],
 ]) {
   test(`recovery restores the rollback after an interrupted ${state} upload`, async () => {
@@ -319,6 +319,18 @@ test('recovery leaves finished, refused and missing receipts alone', async () =>
   assert.equal((await recovery(null, switched).run()).state, 'no-receipt');
 });
 
+// GH-446: recovery cannot prove the rollback floor, so it never moves
+// traffic back; the candidate keeps serving and the release fixes forward.
+for (const state of ['switched', 'rolling-back'])
+  test(`recovery refuses to roll back after an interrupted ${state} upload`, async () => {
+    const r = recovery(state, switched);
+    await assert.rejects(r.run(), /GH-446 E17\/E46 guard.*cannot prove/u);
+    assert.deepEqual(r.plane.state.writes, []);
+    assert.deepEqual(r.plane.state.split, switched);
+    assert.equal(r.receipt().state, 'rollback-refused');
+    assert.equal(r.receipt().rollbackResult.state, 'refused');
+  });
+
 test('recovery holds only the deploy credential', async () => {
   for (const extra of [
     { WAVE1_PRODUCTION_CLOUDFLARE_READ_TOKEN: 'read' },
@@ -340,6 +352,7 @@ test('a smoke that leaves too little budget for the gate never switches', async 
       save: () => {},
       script: 'https://api.example/script',
       token: 'deploy',
+      rollbackGuard: async () => {},
       request: plane.request,
       cases: [],
       smokeFetcher: edge(),
@@ -370,6 +383,7 @@ test('the pre-switch reserve includes the switch worst case', async () => {
         save: () => {},
         script: 'https://api.example/script',
         token: 'deploy',
+        rollbackGuard: async () => {},
         request: plane.request,
         cases: [],
         smokeFetcher: edge(),

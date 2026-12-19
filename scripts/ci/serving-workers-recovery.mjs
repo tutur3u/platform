@@ -13,6 +13,7 @@
 // shows up is recorded as `write-unconfirmed`, which makes the publication
 // uncertain rather than restored or not serving.
 import { boundedSleep, openWindow } from './serving-workers-deadline.mjs';
+import { rollbackFloorGuard } from './rollback-floor-guard.mjs';
 
 /** Consecutive identical deployment reads that count as settled. */
 const STREAK = 3;
@@ -37,7 +38,11 @@ export function createRecovery({
   checkRecovery,
   windowMs,
   lastObserved,
+  receipt,
+  isAncestor,
 }) {
+  // Asked right before a rollback write; refuses when no receipt is wired in.
+  const rollbackGuard = rollbackFloorGuard({ cf, worker, receipt, isAncestor });
   /** A deployment read that stays the same on consecutive reads. */
   const steadyRead = async (limits) => {
     const pause = boundedSleep(sleep, limits);
@@ -126,7 +131,22 @@ export function createRecovery({
       });
       return;
     }
+    // Only the post-assign rollback restores over traffic the candidate took.
+    if (operation === 'assign') await rollbackGuard();
     await checkRecovery?.();
+    // The guard's reads take many round-trips: read once more, and leave a
+    // deployment that changed meanwhile to its writer.
+    const again =
+      operation === 'assign'
+        ? await cf.deployment(worker, { limits })
+        : current;
+    if (again.id !== current.id || !sameVersions(again.versions, ours)) {
+      record('restore-skipped', {
+        reason: 'deployment changed while the rollback guard read',
+        current: again.id,
+      });
+      return;
+    }
     const restored = await cf.deploy(
       worker,
       servingOnly(),
@@ -167,5 +187,6 @@ export function createRecovery({
     unconfirmed,
     restoreServing,
     recover,
+    rollbackGuard,
   };
 }

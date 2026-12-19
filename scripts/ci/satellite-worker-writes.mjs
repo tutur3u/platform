@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { refuseUnguardedRollback } from './rollback-floor-guard.mjs';
 
 /** Bind recovery to a deployment ID returned to this attempt by Cloudflare. */
 export function satelliteWrites({
@@ -21,6 +22,7 @@ export function satelliteWrites({
       reason,
       lastDeployment: current.id,
     }),
+  rollbackGuard = refuseUnguardedRollback,
 }) {
   const writeDeployment = async (
     operation,
@@ -110,6 +112,8 @@ export function satelliteWrites({
     }
     if (current.id !== oursId)
       throw new Error('Provider deployment belongs to a different writer');
+    // A rollback restores over traffic the candidate took: GH-446 floor first.
+    if (reason === 'rollback') await rollbackGuard();
     const restored = await writeDeployment(
       reason,
       servingOnly(),

@@ -12,7 +12,8 @@
 //   compares every probe with serving, then restores serving alone, all
 //   inside the stage window and a separate recovery window;
 // - moves traffic only while serving is still the captured version, waits for
-//   the public build, and restores the captured version on any failure.
+//   the public build, and on any failure restores the captured version when
+//   the GH-446 rollback floor allows it (rollback-floor-guard.mjs).
 import { execFileSync } from 'node:child_process';
 import {
   appendFileSync,
@@ -219,9 +220,8 @@ export async function publish(
       sleep,
       limits
     );
-  // The publisher runs in its own process group under a cap, and each cf
-  // call inside it under a shorter one, so no write it started can land
-  // after it was stopped (serving-workers-process.mjs).
+  // The publisher and each cf call in it run under caps, so no write it
+  // started can land after it was stopped (serving-workers-process.mjs).
   const publisher = async (args) =>
     JSON.parse(
       (
@@ -247,6 +247,7 @@ export async function publish(
     unconfirmed,
     restoreServing,
     recover,
+    rollbackGuard,
   } = createRecovery({
     cf,
     worker: config.worker,
@@ -258,6 +259,8 @@ export async function publish(
     checkRecovery,
     windowMs: recoveryWindowMs,
     lastObserved: () => observed,
+    receipt,
+    isAncestor,
   });
   const rejected = (operation) =>
     receipt.steps.some(
@@ -292,6 +295,7 @@ export async function publish(
       steadyRead,
       awaitChange,
       unconfirmed,
+      rollbackGuard,
     });
   try {
     if (!SHA.test(sha))
@@ -367,8 +371,7 @@ export async function publish(
       return receipt;
     }
     if (decision.action === 'refuse') throw new Error(decision.reason);
-    // The smoke attributes every response to the candidate by its build
-    // stamp and every referenced asset to the sealed build output.
+    // The smoke ties each response and asset to the candidate's sealed build.
     assertStampedBuild(outDir, sha, config.worker);
     const sealed = sealedAssets(outDir);
     if (!sealed)
@@ -549,8 +552,7 @@ export async function publish(
                 'Public origin does not serve the assigned build'
               );
           },
-          // One fewer retry pays for the three five-second normal controls
-          // outside the stage window within the existing publication floor.
+          // One fewer retry pays for the three 5 s controls outside the window.
           {
             attempts: stageChecks ? 11 : 12,
             delayMs: 5000,

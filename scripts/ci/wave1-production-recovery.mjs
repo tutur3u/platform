@@ -22,8 +22,18 @@ import {
   isNeverStagedCandidate,
   reconcileNeverStaged,
 } from './wave1-never-staged.mjs';
+import {
+  RollbackRefusedError,
+  refuseRollback,
+} from './rollback-floor-guard.mjs';
 import { ConcurrentDeploymentError } from './wave1-production-deployments.mjs';
-import { restoreRollback } from './wave1-production-health.mjs';
+import { restoreRollback } from './wave1-production-rollback.mjs';
+
+// GH-446 (Desk e E195(3)): recovery holds only the deploy credential, so it
+// cannot prove the rollback floor. It still unstages this attempt's own 0%
+// stage, but refuses every restore that would move traffic back.
+export const RECOVERY_REFUSAL =
+  'recovery holds only the deploy credential and cannot prove the rollback floor';
 
 // Receipt states in which this attempt may have left its own deployment.
 // `uploaded-version` covers an interruption during the module compare or the
@@ -104,6 +114,7 @@ export async function recoverPublication({
         return boundedJson(url, credential, fetcher, body);
       },
       sleep,
+      rollbackGuard: refuseRollback(RECOVERY_REFUSAL),
     });
     record.state = 'rolled-back';
     record.rollbackResult = {
@@ -119,6 +130,19 @@ export async function recoverPublication({
     save();
     return record;
   } catch (error) {
+    if (error instanceof RollbackRefusedError) {
+      record.state = 'rollback-refused';
+      record.rollbackResult = {
+        state: 'refused',
+        by: 'recovery',
+        interrupted,
+        reason: error.reason,
+      };
+      save();
+      throw new Error(
+        `Recovery after an interrupted ${interrupted} upload: ${error.message}`
+      );
+    }
     if (error instanceof ConcurrentDeploymentError) {
       record.state = 'concurrent-change';
       record.concurrent = { active: error.active, interrupted };

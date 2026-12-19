@@ -205,6 +205,7 @@ const ALLOWED_OBSERVED_VALUE =
   /^(?:[a-f0-9]{40}|error:timeout|error:request-failed|status:[1-5]\d{2}|missing-commit|wrong-app|invalid-commit)$/u;
 const ALLOWED_ROLLBACK_STATES = new Set([
   'restored',
+  'refused',
   'failed',
   'concurrent-change',
   'none',
@@ -224,6 +225,7 @@ export const PUBLICATION_FAILURE_REASONS = Object.freeze({
   HEALTH_UNEXPECTED_SHA: 'health-unexpected-sha',
   HEALTH_PROBE_FAILED: 'health-probe-failed',
   HEALTH_ROLLBACK_FAILED: 'health-rollback-failed',
+  HEALTH_ROLLBACK_REFUSED: 'health-rollback-refused',
   HEALTH_CONCURRENT_CHANGE: 'health-concurrent-change',
   SMOKE_FAILED: 'smoke-failed',
   STAGE_FAILED: 'stage-failed',

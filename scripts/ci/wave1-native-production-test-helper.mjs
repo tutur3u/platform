@@ -1,4 +1,8 @@
 import { comparisonFor } from './github-compare-test-fixtures.mjs';
+import {
+  ROLLBACK_SIGNER_SECRET,
+  ROLLBACK_SOURCE_FLOOR,
+} from './rollback-floor-guard.mjs';
 import assert from 'node:assert/strict';
 import {
   existsSync,
@@ -127,6 +131,11 @@ export function setup(
     publicCalls: [],
     compareStatus: 'behind',
     compares: [],
+    // The GH-446 rollback guard: the floor's compare with the serving SHA,
+    // and whether the serving version binds the signer secret.
+    floorCompareStatus: 'ahead',
+    floorCompares: [],
+    rollbackSigner: true,
     settingsReads: 0,
     preflightSettingsReads: 0,
     settingsLagReads: 0,
@@ -166,8 +175,17 @@ export function setup(
         : state.liveSha
           ? { 'workers/message': state.liveSha }
           : {}),
+    ...(id === oldId && state.rollbackSigner
+      ? {
+          resources: {
+            bindings: [{ type: 'secret_text', name: ROLLBACK_SIGNER_SECRET }],
+          },
+        }
+      : {}),
   });
   const fetcher = async (url, options) => {
+    // Like fetch: a request whose signal has already aborted never starts.
+    options?.signal?.throwIfAborted?.();
     state.calls.push(url);
     assert.equal(options.redirect, 'error');
     assert.ok(options.signal);
@@ -192,6 +210,10 @@ export function setup(
     }
     if (url.startsWith('https://api.github.com/')) {
       assert.equal(options.headers.Authorization, 'Bearer github-fixture');
+      if (url.includes(`/compare/${ROLLBACK_SOURCE_FLOOR}...`)) {
+        state.floorCompares.push(url);
+        return Response.json(comparisonFor(url, state.floorCompareStatus));
+      }
       if (url.includes('/compare/')) {
         state.compares.push(url);
         return Response.json(comparisonFor(url, state.compareStatus));
@@ -505,8 +527,9 @@ export function setup(
     digest,
     fetcher,
     exec,
-    run: (options = {}) =>
-      main({
+    // `options.main` runs a mutant copy of the publisher (GH-446 guard tests).
+    run: ({ main: publisher = main, ...options } = {}) =>
+      publisher({
         argv: [app, sha, 'all'],
         env,
         fetcher,

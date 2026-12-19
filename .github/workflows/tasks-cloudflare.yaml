@@ -240,6 +240,8 @@ jobs:
         timeout-minutes: 2
         env:
           TASKS_PUBLICATION_DIR: ${{ runner.temp }}/tasks-publication
+          # Used only for the GH-446 rollback floor guard's read-only compare.
+          GH_TOKEN: ${{ github.token }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.TASKS_CLOUDFLARE_API_TOKEN }}
         run: node scripts/ci/tasks-native-publish.mjs rollback
       - name: Retain release and rollback evidence

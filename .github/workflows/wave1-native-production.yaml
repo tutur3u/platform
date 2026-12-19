@@ -522,8 +522,9 @@ jobs:
           environment: production
       # The upload step stages, smokes, switches and runs the public health
       # gate, restoring the recorded rollback deployment with its own
-      # credential when the gate fails. Its smoke and gate stop at a
-      # 17-minute budget, so the timeout keeps room for that rollback.
+      # credential when the gate fails, if the GH-446 rollback floor verdict
+      # the read-only preflight recorded allows it. Its smoke and gate stop at
+      # a 17-minute budget, so the timeout keeps room for that rollback.
       - name: Upload once without attaching serving topology
         id: upload
         if: steps.coordinator.outputs.publish != 'false'
@@ -535,9 +536,9 @@ jobs:
         run: node scripts/ci/wave1-native-production.mjs "$APP" "$SOURCE_SHA" upload
       # A killed, cancelled or crashed upload step can leave the new version
       # staged or serving without its rollback. This step holds only the
-      # deploy credential and restores the recorded rollback deployment when
-      # the receipt is staged, switched or rolling back and the active split
-      # is still one this attempt wrote.
+      # deploy credential. It unstages this attempt's own 0% stage, and
+      # refuses (GH-446) to move traffic back from a switched candidate: that
+      # needs a manual rollback under a per-Worker Desk ACK.
       - name: Restore the rollback deployment after an interrupted upload
         id: recover
         if: ${{ (failure() || cancelled()) && steps.upload.outcome != 'skipped' && steps.upload.outcome != '' }}

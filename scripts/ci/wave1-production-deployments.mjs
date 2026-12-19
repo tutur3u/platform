@@ -95,12 +95,14 @@ export class ConcurrentDeploymentError extends Error {
  * Writes `versions` only while the active deployment is exactly one of the
  * splits this attempt wrote (`owned`), so a hand hotfix or rollback that is
  * already active is not overwritten. Cloudflare has no compare-and-swap for
- * deployments: a hand deploy that lands between this read and the write (one
- * API round-trip) is still replaced, and the readback then shows this split.
- * That window is accepted because the alternative, writing without the
- * check, overwrites every concurrent change. Returns 'already' when the
- * target already serves, 'written' after a confirmed write, and throws
- * ConcurrentDeploymentError otherwise.
+ * deployments: a hand deploy that lands between the last read and the write
+ * (one API round-trip) is still replaced, and the readback then shows this
+ * split. That window is accepted because the alternative, writing without
+ * the check, overwrites every concurrent change. A `beforeWrite` hook (the
+ * GH-446 rollback guard, a fence) may take many round-trips, so the active
+ * split is read again after it, and any change since the first read refuses
+ * the write. Returns 'already' when the target already serves, 'written'
+ * after a confirmed write, and throws ConcurrentDeploymentError otherwise.
  */
 export async function guardedDeploy({
   script,
@@ -116,7 +118,12 @@ export async function guardedDeploy({
   if (sameSplit(active, versions)) return 'already';
   if (!owned.some((split) => sameSplit(active, split)))
     throw new ConcurrentDeploymentError(active, why);
-  await beforeWrite?.();
+  if (beforeWrite) {
+    await beforeWrite(active);
+    const again = await activeSplit({ script, token, request });
+    if (!sameSplit(again, active))
+      throw new ConcurrentDeploymentError(again, `${why} after its checks`);
+  }
   await deployVersions({ script, token, request, versions, sleep });
   return 'written';
 }

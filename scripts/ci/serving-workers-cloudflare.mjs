@@ -125,6 +125,10 @@ export function createCloudflare(
       const result = await call(`${worker}/versions`);
       return (result.items ?? result)[0]?.id ?? null;
     },
+    /** The full version detail, bindings included (rollback-floor-guard.mjs). */
+    async versionDetail(worker, version) {
+      return call(`${worker}/versions/${version}`);
+    },
     /**
      * The workers/message proving `version`'s origin as `app` at `live`: its
      * own, or the release behind GH-446 secret writes

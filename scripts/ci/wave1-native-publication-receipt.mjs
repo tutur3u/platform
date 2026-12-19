@@ -42,6 +42,7 @@ const states = new Set([
   'pending',
   'preflight',
   'refused-before-upload',
+  'rollback-refused',
   'rolling-back',
   'staged',
   'superseded',

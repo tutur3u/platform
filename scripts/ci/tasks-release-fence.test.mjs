@@ -494,6 +494,10 @@ async function runPublisherRollback(t, extraEnv, loopback) {
   );
   if (extraEnv.TASKS_INDEPENDENT_RELEASE === 'false')
     writeFileSync(`${state}.stopped`, 'STOPPED');
+  const compareFixture = new URL(
+    './github-compare-test-fixtures.mjs',
+    import.meta.url
+  ).href;
   const fixture = `data:text/javascript,${encodeURIComponent(`
     import assert from 'node:assert/strict';
     import { appendFileSync } from 'node:fs';
@@ -509,7 +513,17 @@ async function runPublisherRollback(t, extraEnv, loopback) {
         return Response.json({ commitHash: '${'b'.repeat(40)}', appName: 'tasks' },
           { headers: { 'x-tuturuuu-runtime': 'native' } });
       }
+      // The GH-446 rollback guard's reads: an allowed pre-image, so the
+      // rollback reaches the lease and STOP fences these tests exercise.
+      if (url.origin === 'https://api.github.com') {
+        const { comparisonFor } = await import(${JSON.stringify(compareFixture)});
+        return Response.json(comparisonFor(String(input), 'ahead'));
+      }
       assert.equal(url.origin, 'https://api.cloudflare.com');
+      if (/\\/workers\\/scripts\\/tuturuuu-tasks\\/versions\\//u.test(url.pathname))
+        return Response.json({ success: true, result: { resources: { bindings: [
+          { type: 'secret_text', name: 'APP_COORDINATION_TOKEN_SIGNER' },
+        ] } } });
       assert.match(url.pathname, /\\/workers\\/scripts\\/tuturuuu-tasks\\/deployments$/u);
       if (init.method === 'POST') {
         appendFileSync(${JSON.stringify(writes)}, 'rollback\\n');
@@ -534,6 +548,8 @@ async function runPublisherRollback(t, extraEnv, loopback) {
         TASKS_PUBLICATION_DIR: directory,
         CLOUDFLARE_API_TOKEN: 'fixture',
         CLOUDFLARE_ACCOUNT_ID: 'c'.repeat(32),
+        GITHUB_REPOSITORY: 'tutur3u/platform',
+        GH_TOKEN: 'fixture',
         NODE_OPTIONS: `--import=${fixture}`,
       },
       stdio: ['ignore', 'pipe', 'pipe'],
