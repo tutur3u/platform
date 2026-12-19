@@ -5,6 +5,7 @@ const {
 } = require('./ci-contracts.js');
 const { nodeStep } = require('./plan-guards.js');
 const { isPausedPath, workspaceOf, MOBILE_PREFIX } = require('./plan-paths.js');
+const { isPausedTanstackToolingTest } = require('../paused-runtimes.js');
 const {
   BUILD_COMMAND: MEET_BUILD_COMMAND,
   REQUIRED_DIST_FILES: MEET_DIST_FILES,
@@ -98,7 +99,11 @@ function nodeScriptTests(files, exists) {
       if (exists(candidate)) selected.add(candidate);
     }
   }
-  return [...selected].sort();
+  // test:scripts drops the paused TanStack cutover tooling, so selecting it
+  // here would run a suite no other gate runs.
+  return [...selected]
+    .filter((file) => !isPausedTanstackToolingTest(file))
+    .sort();
 }
 
 function runtimeImports(source, filename) {

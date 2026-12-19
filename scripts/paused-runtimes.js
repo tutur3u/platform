@@ -38,6 +38,21 @@ function isPausedImplementationTest(file) {
   );
 }
 
+// The paused TanStack cutover tooling suites, a subset of the paused
+// implementation tests. check:changed skips them like the default script-test
+// discovery. The other paused suites, such as check-docker*, stay selectable
+// when their sources change.
+const TANSTACK_TOOLING_TEST =
+  /(?:^|\/)(?:check-tanstack|generate-tanstack|run-tanstack|tanstack)[^/]*\.test\.[cm]?js$/;
+
+function isPausedTanstackToolingTest(file) {
+  const normalized = file.replaceAll('\\', '/');
+  return (
+    isPausedImplementationTest(normalized) &&
+    TANSTACK_TOOLING_TEST.test(normalized)
+  );
+}
+
 function main(argv = process.argv.slice(2)) {
   const target = argv[0] ?? 'runtime';
   console.error(
@@ -50,6 +65,7 @@ module.exports = {
   PAUSED_APP_DIRECTORIES,
   isPausedImplementationTest,
   isPausedRootCommand,
+  isPausedTanstackToolingTest,
   main,
 };
 if (require.main === module) main();
