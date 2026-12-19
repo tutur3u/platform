@@ -106,6 +106,7 @@ const EXPECTED = {
   '/blog': 200,
   '/solutions/education': 200,
   '/products': 200,
+  '/services': 200,
   '/products/tasks': 200,
   '/privacy': 200,
   '/security': 200,

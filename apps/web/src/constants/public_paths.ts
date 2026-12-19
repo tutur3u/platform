@@ -27,6 +27,7 @@ export const APP_PUBLIC_PATHS = [
   '/socials',
   '/features',
   '/products',
+  '/services',
   '/solutions',
   '/careers',
   '/partners',

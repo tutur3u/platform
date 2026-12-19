@@ -67,6 +67,7 @@ export const KNOWN_ROOT_ROUTE_SEGMENTS: ReadonlySet<string> = new Set([
   'products',
   'qr-generator',
   'security',
+  'services',
   'share',
   'shared',
   'sheets',

@@ -79,6 +79,46 @@ describe('endpoint dispatch', () => {
     expect(malformed?.status).toBe(400);
   });
 
+  it('addresses a [locale] endpoint through a rewritten locale prefix', async () => {
+    for (const locale of ['vi', 'en']) {
+      const response = await dispatchEndpoint(
+        endpoints,
+        new Request(`https://x.test/${locale}/r/abc/preview`)
+      );
+      expect(await response?.json()).toEqual({ locale, code: 'abc' });
+    }
+    const head = await dispatchEndpoint(
+      endpoints,
+      new Request('https://x.test/vi/r/abc/preview', { method: 'HEAD' })
+    );
+    expect(head?.status).toBe(200);
+    expect(await head?.text()).toBe('');
+    // Only locale prefixes, and only endpoints with a stripped [locale].
+    expect(
+      await dispatchEndpoint(
+        endpoints,
+        new Request('https://x.test/fr/r/abc/preview')
+      )
+    ).toBeNull();
+    expect(
+      await dispatchEndpoint(
+        endpoints,
+        new Request('https://x.test/vi/api/meet-live/memory')
+      )
+    ).toBeNull();
+    // A literal first segment equal to a locale still wins over the prefix.
+    const literal = { GET: vi.fn(() => json({ route: 'literal' })) };
+    const withLiteral = sortEndpoints([
+      ...endpoints,
+      { pattern: '/vi/r/[code]/preview', module: literal },
+    ]);
+    const response = await dispatchEndpoint(
+      withLiteral,
+      new Request('https://x.test/vi/r/abc/preview')
+    );
+    expect(await response?.json()).toEqual({ route: 'literal' });
+  });
+
   it('matches an explicit app-relative pathname and returns null when unowned', async () => {
     const based = await dispatchEndpoint(
       endpoints,

@@ -35,6 +35,32 @@ describe('public marketing locale URLs', () => {
       }
     }
   );
+  it.each(['en', 'vi'] as const)(
+    'keeps the noindex /services page in its %s URL under either preference',
+    (locale) => {
+      const pathname = `${locale === 'vi' ? '/vi' : ''}/services`;
+      for (const cookieLocale of ['en', 'vi']) {
+        for (const language of ['en', 'vi']) {
+          const response = handleLocale({
+            req: new NextRequest(`https://tuturuuu.com${pathname}`, {
+              headers: {
+                cookie: `${LOCALE_COOKIE_NAME}=${cookieLocale}`,
+                'accept-language': language,
+              },
+            }),
+          });
+          expect(response.headers.get('location')).toBeNull();
+          expect(
+            response.headers.get('x-middleware-request-x-next-intl-locale')
+          ).toBe(locale);
+          if (locale === 'en')
+            expect(response.headers.get('x-middleware-rewrite')).toBe(
+              'https://tuturuuu.com/en/services'
+            );
+        }
+      }
+    }
+  );
   it.each(['/vi', '/vi/products/tasks', '/vi/legal/dpa'])(
     'keeps %s accessible at its Vietnamese canonical URL',
     (pathname) => {

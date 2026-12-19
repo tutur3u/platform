@@ -5037,6 +5037,11 @@
     {
       "family": "web-rest",
       "localized": true,
+      "pattern": "/services"
+    },
+    {
+      "family": "web-rest",
+      "localized": true,
       "pattern": "/visualizations/horse-racing"
     },
     {

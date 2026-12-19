@@ -30,6 +30,8 @@ export interface BridgeEndpoint {
 export interface DispatchOptions {
   /** App-relative pathname; defaults to the request URL pathname. */
   pathname?: string;
+  /** Locale prefixes a `[locale]` endpoint may be addressed with. */
+  locales?: readonly string[];
 }
 
 function methodsOf(module: RouteModule): HttpMethod[] {
@@ -40,6 +42,46 @@ export function sortEndpoints(endpoints: readonly BridgeEndpoint[]) {
   return endpoints.toSorted((a, b) =>
     compareRoutePatterns(a.pattern, b.pattern)
   );
+}
+
+/**
+ * The most specific endpoint for an app-relative pathname. A rewritten
+ * location (`/vi/x`, the next-intl rewrite) addresses an endpoint whose
+ * `[locale]` segment is stripped: the prefix is the locale, as for pages
+ * (`resolveBridgePage`). A direct match wins only when its first segment is
+ * literally the prefix, so a dynamic segment never captures the locale.
+ */
+export function matchEndpoint(
+  endpoints: readonly BridgeEndpoint[],
+  pathname: string,
+  locales: readonly string[] = ['en', 'vi']
+): { endpoint: BridgeEndpoint; params: RouteParams } | null {
+  let direct: { endpoint: BridgeEndpoint; params: RouteParams } | null = null;
+  for (const endpoint of endpoints) {
+    const params = matchRoute(endpoint.pattern, pathname);
+    if (params) {
+      direct = { endpoint, params: { ...endpoint.defaults, ...params } };
+      break;
+    }
+  }
+  const [, first, ...rest] = pathname.split('/');
+  if (
+    !first ||
+    !locales.includes(first) ||
+    direct?.endpoint.pattern.split('/')[1] === first
+  )
+    return direct;
+  const stripped = `/${rest.join('/')}`;
+  for (const endpoint of endpoints) {
+    if (!endpoint.defaults || !('locale' in endpoint.defaults)) continue;
+    const params = matchRoute(endpoint.pattern, stripped);
+    if (params)
+      return {
+        endpoint,
+        params: { ...endpoint.defaults, ...params, locale: first },
+      };
+  }
+  return direct;
 }
 
 /**
@@ -54,16 +96,16 @@ export async function dispatchEndpoint(
   options: DispatchOptions = {}
 ): Promise<Response | null> {
   const pathname = options.pathname ?? new URL(request.url).pathname;
-  for (const endpoint of endpoints) {
-    let params: RouteParams | null;
-    try {
-      params = matchRoute(endpoint.pattern, pathname);
-    } catch (error) {
-      if (error instanceof URIError)
-        return new Response('Bad Request', { status: 400 });
-      throw error;
-    }
-    if (!params) continue;
+  let match: ReturnType<typeof matchEndpoint>;
+  try {
+    match = matchEndpoint(endpoints, pathname, options.locales);
+  } catch (error) {
+    if (error instanceof URIError)
+      return new Response('Bad Request', { status: 400 });
+    throw error;
+  }
+  if (match) {
+    const { endpoint, params } = match;
     const exported = methodsOf(endpoint.module);
     const allowed: string[] = [...exported];
     if (exported.includes('GET') && !exported.includes('HEAD'))
@@ -85,7 +127,7 @@ export async function dispatchEndpoint(
         headers: { Allow: allowed.join(', ') },
       });
     const response: Response = await handler(request, {
-      params: Promise.resolve({ ...endpoint.defaults, ...params }),
+      params: Promise.resolve(params),
     });
     if (request.method === 'HEAD')
       return new Response(null, {

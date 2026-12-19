@@ -28,6 +28,7 @@ const PUBLIC_PATHS = [
   '/security',
   '/products',
   '/products/tasks',
+  '/services',
   '/solutions/education',
   '/legal/dpa',
   '/blog',

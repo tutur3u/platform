@@ -12,18 +12,18 @@
   },
   "crons": [],
   "summary": {
-    "total": 1037,
+    "total": 1038,
     "categories": {
       "api": 807,
       "api-rewrite": 5,
       "candidate-probe": 1,
       "metadata": 9,
       "page": 197,
-      "route": 5,
+      "route": 6,
       "satellite-bridge": 12,
       "service-worker": 1
     },
-    "dispositions": { "native-Start": 12, "Next-fallback": 1025 }
+    "dispositions": { "native-Start": 12, "Next-fallback": 1026 }
   },
   "routes": [
     {
@@ -1379,6 +1379,14 @@
       "disposition": "native-Start",
       "cronOwner": null,
       "nativeSource": "apps/web/cloudflare/start/security-page.tsx"
+    },
+    {
+      "pattern": "/[locale]/services",
+      "source": "apps/web/src/app/[locale]/(marketing)/services/route.ts",
+      "category": "route",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
     },
     {
       "pattern": "/[locale]/share/[type]/[resourceId]/modules/[moduleId]",
