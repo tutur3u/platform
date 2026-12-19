@@ -506,44 +506,51 @@ describe('Start phase routing', () => {
   });
 
   it('serves every path exactly as before while no phase is listed', () => {
-    for (const e of [
-      env(ALL_WITH_START),
-      env(ALL_WITH_START, ''),
-      env(ALL_WITH_START, 'other-phase'),
-    ]) {
-      for (const entry of webRouteTable.routes) {
-        const urls = [sampleUrl(entry.pattern)];
-        if (entry.pattern.includes('[[...'))
-          urls.push(sampleUrl(entry.pattern, true));
-        for (const url of urls) {
-          const before = routeFamily(url, LOCALES);
-          expect(serve(url, e), `${entry.pattern} via ${url}`).toBe(before);
-          if (entry.localized) {
-            const localized = url === '/' ? '/vi' : `/vi${url}`;
-            expect(serve(localized, e), localized).toBe(
-              routeFamily(localized, LOCALES)
-            );
-          }
-        }
+    // Every sample path of every route, plus the asset and edge paths, with
+    // the family the table without Start gives it. Computed once: the walk
+    // below repeats it for each environment.
+    const paths: string[] = [];
+    for (const entry of webRouteTable.routes) {
+      const urls = [sampleUrl(entry.pattern)];
+      if (entry.pattern.includes('[[...'))
+        urls.push(sampleUrl(entry.pattern, true));
+      for (const url of urls) {
+        paths.push(url);
+        if (entry.localized) paths.push(url === '/' ? '/vi' : `/vi${url}`);
       }
-      for (const path of [
-        ...webRouteTable.families.map(
-          (family) => `/_f/${family.id}/_next/static/chunks/a.js`
-        ),
-        '/_f/public-docs/_next/static/chunks/a.js',
-        '/_next/static/chunks/a.js',
-        '/_next/image',
-        '/_vinext/x',
-        '/media/logo.png',
-        '/media',
-        '/ui//setup',
-        '/ui%2Fsetup',
-        '/UI/Setup',
-        '/vi',
-        '/',
-      ]) {
-        expect(serve(path, e), path).toBe(routeFamily(path, LOCALES));
-      }
+    }
+    paths.push(
+      ...webRouteTable.families.map(
+        (family) => `/_f/${family.id}/_next/static/chunks/a.js`
+      ),
+      '/_f/public-docs/_next/static/chunks/a.js',
+      '/_next/static/chunks/a.js',
+      '/_next/image',
+      '/_vinext/x',
+      '/media/logo.png',
+      '/media',
+      '/ui//setup',
+      '/ui%2Fsetup',
+      '/UI/Setup',
+      '/vi',
+      '/'
+    );
+    const before = paths.map((path) => ({
+      path,
+      family: routeFamily(path, LOCALES),
+    }));
+    expect(before.length).toBeGreaterThan(webRouteTable.routes.length);
+
+    for (const [phases, e] of [
+      ['unset', env(ALL_WITH_START)],
+      ['empty', env(ALL_WITH_START, '')],
+      ['other-phase', env(ALL_WITH_START, 'other-phase')],
+    ] as const) {
+      const changed = before.flatMap(({ path, family }) => {
+        const served = serve(path, e);
+        return served === family ? [] : [{ path, before: family, served }];
+      });
+      expect(changed, `phases ${phases}`).toEqual([]);
     }
   });
 
