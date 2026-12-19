@@ -18,6 +18,11 @@ import { createBridgeStartHandler } from '@tuturuuu/start-bridge/start/server-en
 import { workerBuildInfo } from '@tuturuuu/utils/worker-build-info';
 import { createCspReportSink } from './csp-report';
 import {
+  isolateResearchRequest,
+  refuseResearchMutation,
+  scopeResearchResponse,
+} from './isolation';
+import {
   ownsResearchPath,
   RESEARCH_BASE,
   RESEARCH_ORIGIN,
@@ -47,15 +52,34 @@ const policy = createRootResponsePolicy<ResearchEnvironment>({
 const hashedAsset =
   /^\/assets\/.+-[\w-]{8}\.(?:css|js|mjs|woff2?|wasm|png|svg|webp)$/u;
 
+/**
+ * The shared-origin boundary around everything below: a mutation is admitted
+ * on the original cookies, then no code in this Worker sees a refresh token or
+ * another app's cookie, and no answer writes a cookie Research does not own.
+ */
 async function handleRequest(
+  incoming: Request,
+  env: ResearchEnvironment
+): Promise<Response> {
+  const url = new URL(incoming.url);
+  if (url.origin !== RESEARCH_ORIGIN || !ownsResearchPath(url.pathname)) {
+    return new Response('Not Found', { status: 404 });
+  }
+  const refused = refuseResearchMutation(
+    incoming,
+    url.pathname.slice(RESEARCH_BASE.length) || '/'
+  );
+  if (refused) return refused;
+  return scopeResearchResponse(
+    await serveResearch(isolateResearchRequest(incoming), env)
+  );
+}
+
+async function serveResearch(
   request: Request,
   env: ResearchEnvironment
 ): Promise<Response> {
   const url = new URL(request.url);
-  if (url.origin !== RESEARCH_ORIGIN || !ownsResearchPath(url.pathname)) {
-    return new Response('Not Found', { status: 404 });
-  }
-
   const stripped = base.stripRequest(request);
   if (!stripped) return new Response('Not Found', { status: 404 });
   const routed: Request = stripped;

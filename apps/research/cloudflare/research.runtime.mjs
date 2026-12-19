@@ -86,6 +86,10 @@ test(
     // Everything the Worker prints, and every upstream call it makes.
     const stdio = [];
     const outbound = [];
+    // The same calls in full, and a per-case upstream that replaces the
+    // failing default one.
+    const calls = [];
+    let upstream = null;
     const runtime = new Miniflare(
       convertV4MiniflareOptions({
         handleStructuredLogs: ({ level, message }) =>
@@ -97,7 +101,12 @@ test(
         bindings: { ...config.vars, ...SECRET_CANARIES },
         // The upstream answers with an error that echoes the request URL and
         // key, so a Worker that relays upstream errors leaks the canary.
-        outboundService: (request) => {
+        outboundService: async (request) => {
+          calls.push(
+            `${request.method} ${request.url}\n${[...request.headers].join('\n')}\n${await request.clone().text()}`
+          );
+          const answer = upstream?.(request);
+          if (answer) return answer;
           outbound.push(
             `${request.url} ${request.headers.get('apikey') ?? ''} ${request.headers.get('authorization') ?? ''}`
           );
@@ -307,6 +316,108 @@ test(
       ),
       'the signed-in paths reach the upstream with the provisioned URL'
     );
+
+    // Same-origin isolation (Security Desk R1). The browser sends every apex
+    // cookie to /research; the upstream here accepts the session, and would
+    // also hand out a rotated one if it were ever asked to refresh.
+    const workspaceId = '22222222-2222-4222-8222-222222222222';
+    const user = {
+      id: '11111111-1111-4111-8111-111111111111',
+      aud: 'authenticated',
+      role: 'authenticated',
+      email: 'fixture@example.com',
+      app_metadata: {},
+      user_metadata: {},
+      created_at: '2026-01-01T00:00:00Z',
+    };
+    const sessionCookie = (expiresAt) => {
+      const token = [
+        b64({ alg: 'HS256', typ: 'JWT' }),
+        b64({
+          sub: user.id,
+          aud: 'authenticated',
+          role: 'authenticated',
+          exp: expiresAt,
+        }),
+        'c2lnbmF0dXJl',
+      ].join('.');
+      return `sb-${ref}-auth-token=base64-${b64({
+        access_token: token,
+        refresh_token: 'withheld-refresh',
+        provider_token: 'withheld-provider',
+        provider_refresh_token: 'withheld-provider-refresh',
+        token_type: 'bearer',
+        expires_in: 3600,
+        expires_at: expiresAt,
+        user,
+      })}`;
+    };
+    const foreign =
+      '__Host-ttr_session=withheld-handle; finance_filter=withheld-foreign';
+    upstream = (request) => {
+      const { pathname } = new URL(request.url);
+      if (pathname === '/auth/v1/user') return Response.json(user);
+      if (pathname === '/auth/v1/token')
+        return Response.json({
+          access_token: accessToken,
+          refresh_token: 'rotated-refresh',
+          token_type: 'bearer',
+          expires_in: 3600,
+          expires_at: exp,
+          user,
+        });
+      if (pathname === '/rest/v1/workspaces')
+        return Response.json([{ id: workspaceId }]);
+      if (pathname === '/rest/v1/workspace_secrets')
+        return Response.json([{ name: 'research_app', value: 'true' }]);
+      return null;
+    };
+    for (const [label, expiresAt, signsIn] of [
+      ['current session', exp, true],
+      ['expired session', exp - 7200, false],
+    ]) {
+      calls.length = 0;
+      const response = await call(`/research/en/${workspaceId}`, {
+        headers: { Cookie: `${sessionCookie(expiresAt)}; ${foreign}` },
+      });
+      const text = `${[...response.headers].join('\n')}\n${await response.text()}`;
+      const cookies = response.headers.getSetCookie();
+      if (signsIn) {
+        assert.equal(response.status, 200, label);
+        assert.equal(cookies.length, 1, `${label}: ${cookies.join(' | ')}`);
+        assert.match(
+          cookies[0],
+          new RegExp(`^research_last_ws=${workspaceId}; `, 'u')
+        );
+        assert.match(cookies[0], /; Path=\/research(?:;|$)/u);
+        assert.match(cookies[0], /; HttpOnly(?:;|$)/iu);
+      } else {
+        assert.deepEqual(cookies, [], `${label} writes no cookie`);
+      }
+      assert.deepEqual(
+        calls.filter((line) => line.includes('/auth/v1/token')),
+        [],
+        `${label} never refreshes the central session`
+      );
+      for (const line of [...calls, text])
+        assert.doesNotMatch(line, /withheld-|rotated-refresh/u, label);
+    }
+
+    // A signed-in mutation must come from this origin, with one session.
+    const current = sessionCookie(exp);
+    for (const [cookie, origin, status] of [
+      [current, 'https://evil.example', 403],
+      [`${current}; ${current}`, 'https://tuturuuu.com', 400],
+    ]) {
+      const response = await call('/research/en/internal', {
+        method: 'POST',
+        headers: { Cookie: cookie, Origin: origin },
+      });
+      await response.text();
+      assert.equal(response.status, status, origin);
+    }
+    upstream = null;
+
     await new Promise((settle) => setTimeout(settle, 250));
     assert.deepEqual(secretLeaks(stdio.join('')), [], 'Worker output');
   }
