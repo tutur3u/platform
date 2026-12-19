@@ -24,6 +24,12 @@ export const SHELL_NAMESPACES = [
   'privacy-consent',
 ];
 
+// Quoted words in marketing source that share a web namespace's name but are
+// not namespace references: the 'marketing' consent purpose and app id, and
+// the 'settings' and 'research' translation keys. Carrying those web
+// namespaces would ship copy no marketing page reads.
+export const NOT_NAMESPACES = ['marketing', 'research', 'settings'];
+
 function sourceFiles(directory) {
   return fs.readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
     const full = path.join(directory, entry.name);
@@ -62,7 +68,8 @@ for (const locale of ['en', 'vi']) {
   );
   const derived = {};
   for (const namespace of Object.keys(catalog).sort())
-    if (
+    if (NOT_NAMESPACES.includes(namespace)) continue;
+    else if (
       SHELL_NAMESPACES.includes(namespace) ||
       propertyNamespaces.has(namespace) ||
       quoted(namespace).test(source)
