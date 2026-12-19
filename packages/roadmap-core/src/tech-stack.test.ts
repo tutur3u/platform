@@ -94,6 +94,7 @@ describe('roadmap tech stack', () => {
       expect(apps).toHaveLength(12);
       expect(row('shortener')?.targetUrl).toBe('https://ttr.gg');
       expect(row('rewise')?.targetUrl).toBe('https://rewise.tuturuuu.com');
+      expect(row('shortener')?.role).toBeUndefined();
       expect(row('next')).toMatchObject({
         status: 'held',
         current: {

@@ -103,9 +103,13 @@ const MIRA_REDIRECT_DROPPED_PARAMS = new Set([
   'to',
 ]);
 
-/** Any key naming a token, secret, password, key or credential is dropped too. */
+/**
+ * Also dropped: any key naming a token, secret, password, credential, API
+ * key, signature or session, or a return, redirect or callback address in any
+ * spelling (`return_url`, `redirectTo`, `callback_url`, `next_url`).
+ */
 const MIRA_REDIRECT_DROPPED_PATTERN =
-  /token|secret|passw|credential|api_?key|signature|session/u;
+  /token|secret|passw|credential|api_?key|signature|session|return|redirect|callback|next_?url/u;
 
 function isDroppedMiraParam(key: string): boolean {
   const name = key.toLowerCase();

@@ -140,6 +140,10 @@ describe('rewise proxy Mira redirect', () => {
       '/personal?next=%2Fx&returnTo=y&redirect_uri=z&to=w&secret=s&share_token=t&provider_token=p&provider_refresh_token=r&otp=1&API_KEY=k&sessionId=s&%74oken=e&keep=1',
       '/mira?keep=1',
     ],
+    [
+      '/personal?callbackUrl=a&continue=b&redirectUrl=c&return=d&return_to=e&return_url=f&redirectTo=g&callback_url=h&next_url=i&keep=1',
+      '/mira?keep=1',
+    ],
     ['/personal?token=only', '/mira'],
     ['/personal?q=a&q=b', '/mira?q=a&q=b'],
   ])(
