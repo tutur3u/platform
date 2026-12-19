@@ -9,7 +9,10 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@tuturuuu/ui/tooltip';
 import { isValidTuturuuuEmail } from '@tuturuuu/utils/email/client';
 import { cn } from '@tuturuuu/utils/format';
 import Link from '@tuturuuu/start-bridge/next/link';
-import { usePathname, useSearchParams } from '@tuturuuu/start-bridge/next/navigation';
+import {
+  usePathname,
+  useSearchParams,
+} from '@tuturuuu/start-bridge/next/navigation';
 import { useEffect, useState } from 'react';
 import type { NavLink } from '@/components/navigation';
 import { PROD_MODE } from '@/constants/common';
