@@ -85,18 +85,35 @@ async function handleProxy(req: NextRequest): Promise<NextResponse> {
  * forwarded token would land in its address bar, history and logs.
  */
 const MIRA_REDIRECT_DROPPED_PARAMS = new Set([
-  'access_token',
+  'callbackurl',
   'code',
-  'id_token',
+  'continue',
+  'next',
   'nexturl',
+  'otp',
   'redirect',
   'redirect_to',
-  'refresh_token',
+  'redirect_uri',
+  'redirecturl',
+  'return',
+  'return_to',
+  'returnto',
   'returnurl',
   'state',
-  'token',
-  'token_hash',
+  'to',
 ]);
+
+/** Any key naming a token, secret, password, key or credential is dropped too. */
+const MIRA_REDIRECT_DROPPED_PATTERN =
+  /token|secret|passw|credential|api_?key|signature|session/u;
+
+function isDroppedMiraParam(key: string): boolean {
+  const name = key.toLowerCase();
+  return (
+    MIRA_REDIRECT_DROPPED_PARAMS.has(name) ||
+    MIRA_REDIRECT_DROPPED_PATTERN.test(name)
+  );
+}
 
 /** Auth handoff pages whose whole query is a credential exchange. */
 const MIRA_REDIRECT_QUERYLESS_SEGMENTS = new Set(['verify-token', 'auth']);
@@ -109,8 +126,7 @@ function miraRedirectSearch(req: NextRequest, segment: string): string {
   if (MIRA_REDIRECT_QUERYLESS_SEGMENTS.has(segment)) return '';
   const kept = new URLSearchParams();
   for (const [key, value] of req.nextUrl.searchParams) {
-    if (!MIRA_REDIRECT_DROPPED_PARAMS.has(key.toLowerCase()))
-      kept.append(key, value);
+    if (!isDroppedMiraParam(key)) kept.append(key, value);
   }
   const search = kept.toString();
   return search ? `?${search}` : '';

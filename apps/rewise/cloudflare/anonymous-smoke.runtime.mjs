@@ -166,7 +166,7 @@ test(
     const mountedPath = '/rewise?smoke=return';
     const mounted = await call(mountedPath, APEX_HOST);
     if (production) {
-      assertMiraRedirect(mounted);
+      assertMiraRedirect(mounted, `${MIRA_HOME}?smoke=return`);
       assertUncacheableWithoutCookies(mounted, mountedPath);
     } else {
       assert.equal(mounted.status, 404);

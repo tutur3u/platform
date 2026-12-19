@@ -127,10 +127,17 @@ describe('rewise proxy Mira redirect', () => {
   );
 
   it.each([
-    ['/personal/new?utm_source=mail&ref=x%20y', '/mira?utm_source=mail&ref=x+y'],
+    [
+      '/personal/new?utm_source=mail&ref=x%20y',
+      '/mira?utm_source=mail&ref=x+y',
+    ],
     ['/vi?tab=chat', '/vi/mira?tab=chat'],
     [
       '/personal/c/1?token=t&Code=c&access_token=a&refresh_token=r&id_token=i&state=s&nextUrl=%2Fx&returnUrl=y&redirect=z&redirect_to=w&keep=1',
+      '/mira?keep=1',
+    ],
+    [
+      '/personal?next=%2Fx&returnTo=y&redirect_uri=z&to=w&secret=s&share_token=t&provider_token=p&provider_refresh_token=r&otp=1&API_KEY=k&sessionId=s&%74oken=e&keep=1',
       '/mira?keep=1',
     ],
     ['/personal?token=only', '/mira'],
