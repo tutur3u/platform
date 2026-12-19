@@ -99,6 +99,36 @@ beforeEach(() => {
 });
 
 describe('main-follow HTTP API (PULL model auth, kill switch, and stop fence)', () => {
+  it('GH-8471: rejects two items for the same app in one enqueue (400, no write)', async () => {
+    const item = {
+      app: 'calendar',
+      ancestry: {
+        vsLive: 'none',
+        vsInFlight: 'none',
+        vsQueued: 'none',
+        expectedLiveSha: null,
+        expectedInFlightSha: null,
+        expectedQueuedSha: null,
+      },
+    };
+    // Control: the same item alone is accepted and queued.
+    const single = await req('/enqueue', {
+      method: 'POST',
+      token: await driverToken(),
+      body: { sha: SHA1, items: [item] },
+    });
+    expect(single.status).toBe(200);
+    store = new MemoryMainFollowStore();
+    const res = await req('/enqueue', {
+      method: 'POST',
+      token: await driverToken(),
+      body: { sha: SHA1, items: [item, { ...item }] },
+    });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ error: 'INVALID_INPUT' });
+    expect(store.readApp('calendar') ?? null).toBeNull();
+  });
+
   it('LOW 2 & H4: authenticates BEFORE checking kill switch so unauthenticated callers cannot probe flag or burn budget', async () => {
     mainFollowEnabled = false;
     // Unauthenticated caller gets 401, NOT 503 MAIN_FOLLOW_OFF!

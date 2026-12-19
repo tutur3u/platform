@@ -326,7 +326,7 @@ export function collectBlockerAlerts(
         code: 'LIVE_DIVERGED',
         app: entry.app,
         sha: entry.liveSha,
-        since: entry.updatedAt,
+        since: entry.liveDivergedSince ?? entry.updatedAt,
       });
     }
     if (entry.blockedByEnv) {

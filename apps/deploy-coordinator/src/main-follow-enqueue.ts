@@ -41,7 +41,15 @@ export function enqueue(
   const paused = meta.stopped || overBudget;
 
   const results: EnqueueItemResult[] = [];
-  const updates: AppQueueState[] = [];
+  // GH-8471: one pending row per app. A later item for the same app reads
+  // the earlier item's pending write, never the stale stored row, so items
+  // cannot overwrite each other (the HTTP layer also rejects duplicate apps).
+  const pending = new Map<string, AppQueueState>();
+  const updates = {
+    push(next: AppQueueState) {
+      pending.set(next.app, next);
+    },
+  };
 
   for (const item of items) {
     const target = findMainFollowTarget(item.app);
@@ -49,7 +57,10 @@ export function enqueue(
       results.push({ app: item.app, action: 'ignored_unknown_or_disabled' });
       continue;
     }
-    const current = store.readApp(target.app) ?? defaultAppState(target, now);
+    const current =
+      pending.get(target.app) ??
+      store.readApp(target.app) ??
+      defaultAppState(target, now);
     const {
       vsLive,
       vsInFlight,
@@ -91,6 +102,10 @@ export function enqueue(
           ...current,
           liveDiverged: true,
           liveDivergedEpoch: divergedEpoch + 1,
+          // Alert age counts from the FIRST observation of this latch.
+          liveDivergedSince: current.liveDiverged
+            ? (current.liveDivergedSince ?? current.updatedAt)
+            : now,
           updatedAt: now,
         });
       }
@@ -186,6 +201,7 @@ export function enqueue(
         dirty: true,
         wantedSha: sha,
         liveDiverged: false,
+        liveDivergedSince: null,
         deterministicFailureCount: nextDetCount,
         lastFailedSha: resetBackoff ? null : current.lastFailedSha,
         exhaustedSha: null,
@@ -222,6 +238,7 @@ export function enqueue(
       dirty: true,
       wantedSha: sha,
       liveDiverged: false,
+      liveDivergedSince: null,
       exhaustedSha: null,
       deterministicFailureCount:
         item.affectedSinceLastFailure === true
@@ -244,7 +261,7 @@ export function enqueue(
   }
 
   // N4: Zero SQLite writes & zero budget charge when nothing changed.
-  if (updates.length > 0) {
+  if (pending.size > 0) {
     const enqueuedAny = results.some(
       (r) => r.action === 'enqueued' || r.action === 'superseded_queued'
     );
@@ -264,14 +281,14 @@ export function enqueue(
         MAIN_FOLLOW_LIMITS.dailyBudget
       );
     }
-    for (const next of updates) store.writeApp(next);
+    for (const next of pending.values()) store.writeApp(next);
     store.writeMeta(nextMeta);
   }
 
   return {
     sha,
     results,
-    changed: updates.length,
+    changed: pending.size,
     recordedWhilePaused: paused,
   };
 }

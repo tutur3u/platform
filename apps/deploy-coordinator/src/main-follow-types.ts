@@ -162,6 +162,8 @@ export type AppQueueState = {
   liveDiverged: boolean;
   // GH-8471: bumped on EVERY diverged observation (absent = 0).
   liveDivergedEpoch?: number;
+  // GH-8471: when the current latch was first observed (alert age).
+  liveDivergedSince?: number | null;
   // GH-8471: append-only audit of operator resolutions (absent = none).
   liveDivergedResolutions?: LiveDivergedResolution[];
   deterministicFailureCount: number;

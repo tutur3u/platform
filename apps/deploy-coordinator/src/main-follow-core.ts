@@ -137,6 +137,7 @@ function resolveLiveDiverged(
   const next: AppQueueState = {
     ...entry,
     liveDiverged: false,
+    liveDivergedSince: null,
     liveDivergedResolutions: [
       ...(entry.liveDivergedResolutions ?? []),
       { epoch, actor, operator, reason, ackId, resolvedAt: now },

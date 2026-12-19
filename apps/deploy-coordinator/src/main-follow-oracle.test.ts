@@ -29,6 +29,25 @@ const stepArb: fc.Arbitrary<Step> = fc.oneof(
     }),
   },
   {
+    // GH-8471: proofs echoing a pre-divergence (-1) or never-issued (+1) epoch.
+    weight: 2,
+    arbitrary: fc.record({
+      kind: fc.constant('enqueue' as const),
+      app: fc.constantFrom(...APPS),
+      rev: fc.integer({ min: 0, max: 6 }),
+      affecting: fc.boolean(),
+      epochOffset: fc.constantFrom(-1 as const, 1 as const),
+    }),
+  },
+  {
+    weight: 1,
+    arbitrary: fc.record({
+      kind: fc.constant('resolve_diverged' as const),
+      app: fc.constantFrom(...APPS),
+      epochOffset: fc.constantFrom(-1 as const, 0 as const, 1 as const),
+    }),
+  },
+  {
     weight: 5,
     arbitrary: fc.record({
       kind: fc.constant('claim' as const),
@@ -227,8 +246,9 @@ const constructed: ReadonlyArray<ConstructedHistory<History>> = [
       'diverged delivery latched',
       'pre-divergence ahead proof kept latch',
       'post-divergence ahead proof cleared latch',
+      'future-epoch ahead proof kept latch',
       'live change kept latch',
-      'stale resolution refused',
+      'wrong-epoch resolution refused',
       'operator resolution cleared latch',
     ],
     build: () => ({
@@ -244,7 +264,15 @@ const constructed: ReadonlyArray<ConstructedHistory<History>> = [
           app: 'calendar',
           rev: 3,
           affecting: true,
-          staleDivergedBasis: true,
+          epochOffset: -1,
+        },
+        { kind: 'claim', confirm: true },
+        {
+          kind: 'enqueue',
+          app: 'calendar',
+          rev: 3,
+          affecting: true,
+          epochOffset: 1,
         },
         { kind: 'claim', confirm: true },
         { kind: 'enqueue', app: 'calendar', rev: 3, affecting: true },
@@ -253,11 +281,27 @@ const constructed: ReadonlyArray<ConstructedHistory<History>> = [
         { kind: 'enqueue', app: 'calendar', rev: 0, affecting: true },
         { kind: 'live_advance', app: 'calendar' },
         { kind: 'enqueue', app: 'calendar', rev: 0, affecting: true },
-        { kind: 'resolve_diverged', app: 'calendar', staleEpoch: true },
+        { kind: 'resolve_diverged', app: 'calendar', epochOffset: -1 },
+        { kind: 'resolve_diverged', app: 'calendar', epochOffset: 1 },
         { kind: 'claim', confirm: true },
-        { kind: 'resolve_diverged', app: 'calendar' },
+        { kind: 'resolve_diverged', app: 'calendar', epochOffset: 0 },
         { kind: 'enqueue', app: 'calendar', rev: 6, affecting: true },
         { kind: 'claim', confirm: true },
+      ],
+    }),
+  },
+  {
+    // GH-8471 minimal counterexample (seeds -9325444 and 1831482855): a SHA
+    // proven ahead and queued must NOT dispatch once a later diverged delivery
+    // latches the app.
+    name: 'gh8471_minimal_counterexample',
+    enters: ['diverged delivery latched'],
+    build: () => ({
+      steps: [
+        { kind: 'live_advance', app: 'mastermind' },
+        { kind: 'enqueue', app: 'mastermind', rev: 2, affecting: false },
+        { kind: 'enqueue', app: 'mastermind', rev: 0, affecting: false },
+        { kind: 'claim', confirm: false },
       ],
     }),
   },
@@ -307,8 +351,9 @@ oracleProperty({
       'diverged delivery latched',
       'pre-divergence ahead proof kept latch',
       'post-divergence ahead proof cleared latch',
+      'future-epoch ahead proof kept latch',
       'live change kept latch',
-      'stale resolution refused',
+      'wrong-epoch resolution refused',
       'operator resolution cleared latch',
     ],
   },

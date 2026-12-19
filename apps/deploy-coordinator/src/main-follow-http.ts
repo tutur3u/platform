@@ -328,6 +328,10 @@ export async function handleMainFollow(
             },
           };
         });
+        // GH-8471: one item per app per request, so items can never race
+        // each other's diverged latch or epoch inside one enqueue.
+        if (new Set(items.map((item) => item.app)).size !== items.length)
+          throw new v.InvalidInput('Duplicate item.app');
         // H1: Enqueue records even when over budget (never rejected by exhaustedDay).
         return invokeOp(env, { op: 'enqueue', sha, items }, true);
       }

@@ -88,7 +88,7 @@ export function driver(
           operator: 'oracle',
           reason: 'oracle resolution',
           ackId: 'ORACLE-ACK-1',
-          expectedEpoch: step.staleEpoch ? epoch - 1 : epoch,
+          expectedEpoch: epoch + step.epochOffset,
         },
         now
       );
@@ -113,9 +113,7 @@ export function driver(
                 expectedLiveSha: entry?.liveSha ?? null,
                 expectedInFlightSha: entry?.inFlight?.sha ?? null,
                 expectedQueuedSha: entry?.queued?.sha ?? null,
-                expectedLiveDivergedEpoch: step.staleDivergedBasis
-                  ? epoch - 1
-                  : epoch,
+                expectedLiveDivergedEpoch: epoch + (step.epochOffset ?? 0),
               },
             },
           ],
@@ -345,13 +343,12 @@ export function reached(
       const c = curr.apps[step.app];
       if (step.rev <= 0 && p.liveRev > 0 && c.liveDiverged)
         states.add('diverged delivery latched');
-      if (
-        step.staleDivergedBasis &&
-        p.liveDiverged &&
-        c.liveDiverged &&
-        step.rev > p.liveRev
-      )
-        states.add('pre-divergence ahead proof kept latch');
+      if (p.liveDiverged && c.liveDiverged && step.rev > p.liveRev) {
+        if (step.epochOffset === -1)
+          states.add('pre-divergence ahead proof kept latch');
+        if (step.epochOffset === 1)
+          states.add('future-epoch ahead proof kept latch');
+      }
       if (p.liveDiverged && !c.liveDiverged)
         states.add('post-divergence ahead proof cleared latch');
     }
@@ -362,8 +359,8 @@ export function reached(
     if (step.kind === 'resolve_diverged' && prev && curr) {
       const p = prev.apps[step.app];
       const c = curr.apps[step.app];
-      if (p.liveDiverged && c.liveDiverged)
-        states.add('stale resolution refused');
+      if (p.liveDiverged && c.liveDiverged && step.epochOffset !== 0)
+        states.add('wrong-epoch resolution refused');
       if (p.liveDiverged && !c.liveDiverged)
         states.add('operator resolution cleared latch');
     }

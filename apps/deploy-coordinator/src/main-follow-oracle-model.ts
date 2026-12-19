@@ -61,11 +61,12 @@ export type Step =
       app: OracleApp;
       rev: number;
       affecting: boolean;
-      // GH-8471: proof computed against a read taken BEFORE the latest
-      // diverged observation (echoes the previous epoch).
-      staleDivergedBasis?: boolean;
+      // GH-8471: the proof echoes (epoch of its read) + epochOffset. Only 0
+      // is a read taken after the latest diverged observation; -1 is a
+      // pre-divergence read, +1 an epoch the store never issued.
+      epochOffset?: -1 | 0 | 1;
     }
-  | { kind: 'resolve_diverged'; app: OracleApp; staleEpoch?: boolean }
+  | { kind: 'resolve_diverged'; app: OracleApp; epochOffset: -1 | 0 | 1 }
   | { kind: 'claim'; confirm: boolean }
   | { kind: 'fail'; app: OracleApp; mode: FailMode }
   | { kind: 'report'; app: OracleApp; outcome: ReportOutcome }
@@ -252,7 +253,9 @@ export function model(history: History): ExpectedModel {
     }
     if (step.kind === 'resolve_diverged') {
       const a = state[step.app];
-      if (a.latched && !step.staleEpoch) a.latched = false;
+      // Exact compare against the model's OWN epoch (never >=).
+      const echoed = a.epoch + step.epochOffset;
+      if (a.latched && echoed === a.epoch) a.latched = false;
       continue;
     }
     if (step.kind === 'enqueue') {
@@ -266,7 +269,8 @@ export function model(history: History): ExpectedModel {
         continue;
       }
       if (a.live > 0 && step.rev <= a.live) continue;
-      if (a.latched && step.staleDivergedBasis) continue;
+      // Exact compare against the model's OWN epoch (never >=).
+      if (a.latched && a.epoch + (step.epochOffset ?? 0) !== a.epoch) continue;
       if (a.inFlight !== null && step.rev <= a.inFlight.rev) continue;
       if (a.exhaustedRev !== null && step.rev === a.exhaustedRev) continue;
       if (a.queued !== null && step.rev <= a.queued.rev) continue;

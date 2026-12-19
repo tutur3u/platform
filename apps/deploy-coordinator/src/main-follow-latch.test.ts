@@ -21,15 +21,16 @@ function harness(store: MemoryMainFollowStore) {
   };
 }
 
-describe('GH-8471 diverged latch is fail-closed (fail-closed, option A)', () => {
+describe('GH-8471 diverged latch is fail-closed (option A)', () => {
   type Rel = 'ahead' | 'diverged' | 'none';
+  type EnqueueOperation = Extract<MainFollowOperation, { op: 'enqueue' }>;
   const enqueueOp = (
     candidate: string,
     live: string,
     vsLive: Rel,
     epoch: number | undefined,
     queued: string | null = null
-  ): MainFollowOperation => ({
+  ): EnqueueOperation => ({
     op: 'enqueue',
     sha: candidate,
     items: [
@@ -52,10 +53,15 @@ describe('GH-8471 diverged latch is fail-closed (fail-closed, option A)', () => 
       },
     ],
   });
-  const cal = (call: ReturnType<typeof harness>['call'], now: number) =>
+  const row = (call: ReturnType<typeof harness>['call'], now: number) =>
     call({ op: 'status' }, now).apps.find(
       (a: AppQueueState) => a.app === 'calendar'
-    ) as AppQueueState;
+    ) as AppQueueState | undefined;
+  const cal = (call: ReturnType<typeof harness>['call'], now: number) => {
+    const entry = row(call, now);
+    if (!entry) throw new Error('calendar row missing');
+    return entry;
+  };
   const DIVERGED = 'd'.repeat(40);
 
   function latchedWithQueuedAhead() {
@@ -101,6 +107,12 @@ describe('GH-8471 diverged latch is fail-closed (fail-closed, option A)', () => 
     const res = call(enqueueOp(sha(3), sha(1), 'ahead', 1, sha(2)), T0 + 6);
     expect(res.results[0].action).toBe('ignored_live_diverged');
     expect(cal(call, T0 + 6).liveDiverged).toBe(true);
+    // The LIVE_DIVERGED alert keeps the age of the FIRST observation (T0 + 2).
+    const alert = call({ op: 'status' }, T0 + 7).blockerAlerts.find(
+      (a: { code: string; app?: string }) =>
+        a.code === 'LIVE_DIVERGED' && a.app === 'calendar'
+    );
+    expect(alert?.since).toBe(T0 + 2);
   });
 
   it('fresh-ahead-after-diverged: a post-divergence ahead proof that is enqueued clears', () => {
@@ -225,8 +237,182 @@ describe('GH-8471 diverged latch is fail-closed (fail-closed, option A)', () => 
       T0
     );
     expect(res.results[0].action).toBe('ignored_live_diverged');
-    const entry = cal(call, T0);
-    expect(entry.queued).toBeNull();
-    expect(entry.liveDiverged).toBe(false);
+    // No row is written at all: nothing latched, nothing queued.
+    expect(row(call, T0)).toBeUndefined();
+  });
+
+  it('an echo above the current epoch never clears (enqueue ignored, resolve 409)', () => {
+    const { call, store } = latchedWithQueuedAhead();
+    for (const epoch of [2, 3, 1000, Number.MAX_SAFE_INTEGER]) {
+      const res = call(
+        enqueueOp(sha(3), sha(1), 'ahead', epoch, sha(2)),
+        T0 + 5
+      );
+      expect(res.results[0].action).toBe('ignored_live_diverged');
+      const resolved = runMainFollowOperation(
+        store,
+        (w) => w(),
+        {
+          op: 'resolveLiveDiverged',
+          app: 'calendar',
+          actor: 'operator',
+          operator: 'ops',
+          reason: 'checked live',
+          ackId: 'DESK-ACK-1',
+          expectedEpoch: epoch,
+        },
+        T0 + 5
+      );
+      expect(resolved.ok ? null : resolved.code).toBe('CONFLICT');
+    }
+    const entry = cal(call, T0 + 6);
+    expect(entry.liveDiverged).toBe(true);
+    expect(entry.liveDivergedEpoch).toBe(1);
+    expect(entry.queued?.sha).toBe(sha(2));
+  });
+
+  it('after two divergences only the latest epoch echo clears', () => {
+    const { call } = latchedWithQueuedAhead();
+    call(enqueueOp(DIVERGED, sha(1), 'diverged', 1, sha(2)), T0 + 5);
+    expect(cal(call, T0 + 5).liveDivergedEpoch).toBe(2);
+    for (const epoch of [0, 1, 3]) {
+      call(enqueueOp(sha(3), sha(1), 'ahead', epoch, sha(2)), T0 + 6);
+      expect(cal(call, T0 + 6).liveDiverged).toBe(true);
+    }
+    const res = call(enqueueOp(sha(3), sha(1), 'ahead', 2, sha(2)), T0 + 7);
+    expect(res.results[0].action).toBe('superseded_queued');
+    expect(cal(call, T0 + 7).liveDiverged).toBe(false);
+  });
+
+  it('a current-epoch proof that queues nothing does not clear', () => {
+    const { call } = latchedWithQueuedAhead();
+    // Older than the queued SHA: proven ahead of live, but not enqueued.
+    const older = {
+      ...enqueueOp(sha(3), sha(1), 'ahead', 1, sha(2)),
+    } as Extract<MainFollowOperation, { op: 'enqueue' }>;
+    older.items[0]!.ancestry.vsQueued = 'behind';
+    const res = call(older, T0 + 5);
+    expect(res.results[0].action).toBe('ignored_older_than_queued');
+    expect(cal(call, T0 + 5).liveDiverged).toBe(true);
+    // Duplicate of the queued SHA: also not a new enqueue.
+    const dup = call(enqueueOp(sha(2), sha(1), 'ahead', 1, sha(2)), T0 + 6);
+    expect(dup.results[0].action).toBe('duplicate_queued');
+    expect(cal(call, T0 + 6).liveDiverged).toBe(true);
+  });
+
+  it('the latch survives confirm, report, completion, syncLive and timeouts while claimed', () => {
+    const { call } = harness(new MemoryMainFollowStore());
+    call({ op: 'syncLive', app: 'calendar', liveSha: sha(1) }, T0);
+    call(enqueueOp(sha(2), sha(1), 'ahead', 0), T0 + 1);
+    const c = call({ op: 'claim', maxCount: 1 }, T0 + 2).claimed[0];
+    call(
+      {
+        op: 'enqueue',
+        sha: DIVERGED,
+        items: [
+          {
+            app: 'calendar',
+            ancestry: {
+              vsLive: 'diverged',
+              vsInFlight: 'diverged',
+              vsQueued: 'diverged',
+              expectedLiveSha: sha(1),
+              expectedInFlightSha: sha(2),
+              expectedQueuedSha: null,
+            },
+          },
+        ],
+      },
+      T0 + 3
+    );
+    expect(cal(call, T0 + 3).liveDiverged).toBe(true);
+    const steps: MainFollowOperation[] = [
+      { op: 'confirm', app: 'calendar', dispatchId: c.dispatchId, runId: 7 },
+      {
+        op: 'report',
+        app: 'calendar',
+        dispatchId: c.dispatchId,
+        outcome: 'succeeded',
+        runId: 7,
+        reason: null,
+      },
+      {
+        op: 'notifyEnvEvent',
+        app: 'calendar',
+        kind: 'completed',
+        sha: sha(2),
+        outcome: 'succeeded',
+      },
+      { op: 'syncLive', app: 'calendar', liveSha: sha(4) },
+      { op: 'settleTimeouts' },
+    ];
+    let now = T0 + 4;
+    for (const op of steps) {
+      call(op, now);
+      expect(cal(call, now).liveDiverged).toBe(true);
+      now += 60 * 60_000;
+    }
+  });
+
+  describe('two items for one app in one enqueue never race the latch', () => {
+    const pair = (
+      first: 'diverged' | 'ahead',
+      second: 'diverged' | 'ahead',
+      epoch: number
+    ): MainFollowOperation => {
+      const item = (rel: 'diverged' | 'ahead') =>
+        enqueueOp(
+          rel === 'ahead' ? sha(3) : DIVERGED,
+          sha(1),
+          rel,
+          epoch,
+          sha(2)
+        ).items[0]!;
+      return { op: 'enqueue', sha: sha(3), items: [item(first), item(second)] };
+    };
+
+    function queuedAhead() {
+      const h = harness(new MemoryMainFollowStore());
+      h.call({ op: 'syncLive', app: 'calendar', liveSha: sha(1) }, T0);
+      h.call(enqueueOp(sha(2), sha(1), 'ahead', 0), T0 + 1);
+      return h;
+    }
+
+    it('[diverged, ahead] on an unlatched app keeps the divergence and the epoch', () => {
+      const { call } = queuedAhead();
+      const res = call(pair('diverged', 'ahead', 0), T0 + 2);
+      expect(res.results.map((r: { action: string }) => r.action)).toEqual([
+        'ignored_live_diverged',
+        'ignored_live_diverged',
+      ]);
+      const entry = cal(call, T0 + 2);
+      expect(entry.liveDiverged).toBe(true);
+      expect(entry.liveDivergedEpoch).toBe(1);
+      expect(entry.queued?.sha).toBe(sha(2));
+    });
+
+    it('[diverged, ahead@E] on an app latched at E never clears', () => {
+      const { call } = latchedWithQueuedAhead();
+      call(pair('diverged', 'ahead', 1), T0 + 5);
+      const entry = cal(call, T0 + 5);
+      expect(entry.liveDiverged).toBe(true);
+      expect(entry.liveDivergedEpoch).toBe(2);
+      expect(entry.queued?.sha).toBe(sha(2));
+    });
+
+    it('[ahead, diverged] stores exactly what the results report', () => {
+      const { call } = queuedAhead();
+      const res = call(pair('ahead', 'diverged', 0), T0 + 2);
+      // The second item's basis (queued sha 2) is stale once the first item
+      // queued sha 3, so it is refused instead of overwriting that write.
+      expect(res.results.map((r: { action: string }) => r.action)).toEqual([
+        'superseded_queued',
+        'ignored_stale_ancestry_basis',
+      ]);
+      const entry = cal(call, T0 + 2);
+      expect(entry.queued?.sha).toBe(sha(3));
+      expect(entry.liveDiverged).toBe(false);
+      expect(call({ op: 'status' }, T0 + 2).meta.lastEnqueuedSha).toBe(sha(3));
+    });
   });
 });
