@@ -1558,6 +1558,10 @@ export {
   type TutoringQueueSummary,
   type TutoringReasonType,
   type TutoringSessionRecord,
+  isTutoringSchedulingConflictError,
+  TUTORING_SCHEDULING_CONFLICT,
+  type TutoringSchedulingConflict,
+  TutoringSchedulingConflictError,
   updateTutoringSession,
 } from './tutoring';
 export {

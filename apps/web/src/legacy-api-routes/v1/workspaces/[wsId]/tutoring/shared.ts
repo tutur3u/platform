@@ -258,7 +258,15 @@ export function findConflictsWithinSlots(slots: TutoringSessionSlotInput[]) {
   return conflicts;
 }
 
+/**
+ * Columns the scheduling conflict checks read. `attendance_status` lets a
+ * cancelled session release its slot for the learner and the teacher.
+ */
+export const TUTORING_CONFLICT_SESSION_COLUMNS =
+  'id,group_id,session_date,start_time,duration_minutes,teacher_user_id,student_user_id,attendance_status' as const;
+
 interface ExistingTutoringSession {
+  attendance_status?: string | null;
   group_id?: string;
   session_date: string;
   start_time: string;
@@ -276,6 +284,7 @@ export function findConflictsWithExistingSessions(
     .map((slot) => toComparableSlot(slot))
     .filter((slot): slot is NonNullable<typeof slot> => Boolean(slot));
   const normalizedExisting = existingSessions
+    .filter((session) => session.attendance_status !== 'CANCELLED')
     .map((session) => {
       const normalized = toComparableSlot({
         groupId: session.group_id,

@@ -4,6 +4,7 @@ import {
   type InternalApiClientOptions,
   type InternalApiQuery,
 } from './client';
+import { InternalApiError, parseInternalApiError } from './internal-api-error';
 import type { TutoringPolicy } from './tutoring-policy';
 
 export type TutoringReasonType = 'ABSENT_RECOVERY' | 'WEAK_SUPPORT' | 'CUSTOM';
@@ -207,21 +208,107 @@ export async function listTutoringSessions(
   }>(`${basePath(workspaceId)}/sessions`, { cache: 'no-store', query: params });
 }
 
+/** `code` the tutoring API answers with when a session would overlap another. */
+export const TUTORING_SCHEDULING_CONFLICT = 'SCHEDULING_CONFLICT';
+
+/** One submitted session that overlaps a booking of the learner or tutor. */
+export interface TutoringSchedulingConflict {
+  conflictType: 'teacher' | 'student';
+  sessionDate: string;
+  startTime: string;
+  durationMinutes: number;
+  teacherUserId: string | null;
+  studentUserId: string;
+}
+
+/** A 409 naming which submitted sessions clash, and with whose booking. */
+export class TutoringSchedulingConflictError extends InternalApiError {
+  constructor(
+    message: string,
+    public readonly conflicts: TutoringSchedulingConflict[]
+  ) {
+    super(message, 409, TUTORING_SCHEDULING_CONFLICT);
+    this.name = 'TutoringSchedulingConflictError';
+  }
+}
+
+export function isTutoringSchedulingConflictError(
+  error: unknown
+): error is TutoringSchedulingConflictError {
+  return error instanceof TutoringSchedulingConflictError;
+}
+
+function readSchedulingConflicts(value: unknown): TutoringSchedulingConflict[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((entry) => {
+    if (!entry || typeof entry !== 'object') return [];
+    const item = entry as Record<string, unknown>;
+    if (
+      (item.conflictType !== 'teacher' && item.conflictType !== 'student') ||
+      typeof item.sessionDate !== 'string' ||
+      typeof item.startTime !== 'string' ||
+      typeof item.durationMinutes !== 'number' ||
+      typeof item.studentUserId !== 'string'
+    )
+      return [];
+    return [
+      {
+        conflictType: item.conflictType,
+        durationMinutes: item.durationMinutes,
+        sessionDate: item.sessionDate,
+        startTime: item.startTime,
+        studentUserId: item.studentUserId,
+        teacherUserId:
+          typeof item.teacherUserId === 'string' ? item.teacherUserId : null,
+      },
+    ];
+  });
+}
+
+async function parseTutoringWriteError(response: Response) {
+  if (response.status !== 409) return parseInternalApiError(response);
+  let data: { code?: unknown; conflicts?: unknown; message?: unknown };
+  try {
+    data = (await response.json()) as typeof data;
+  } catch {
+    return new InternalApiError(
+      `Internal API request failed: ${response.status}`,
+      response.status
+    );
+  }
+  const message =
+    typeof data.message === 'string'
+      ? data.message
+      : `Internal API request failed: ${response.status}`;
+  if (data.code === TUTORING_SCHEDULING_CONFLICT)
+    return new TutoringSchedulingConflictError(
+      message,
+      readSchedulingConflicts(data.conflicts)
+    );
+  return new InternalApiError(
+    message,
+    response.status,
+    typeof data.code === 'string' ? data.code : undefined
+  );
+}
+
 export async function createTutoringSession(
   workspaceId: string,
   payload: CreateTutoringSessionPayload,
   options?: InternalApiClientOptions
 ) {
   const client = getInternalApiClient(options);
-  return client.json<{
-    id: string | null;
-    ids: string[];
-    createdCount: number;
-  }>(`${basePath(workspaceId)}/sessions`, {
+  const response = await client.fetch(`${basePath(workspaceId)}/sessions`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
+  if (!response.ok) throw await parseTutoringWriteError(response);
+  return (await response.json()) as {
+    id: string | null;
+    ids: string[];
+    createdCount: number;
+  };
 }
 
 export async function updateTutoringSession(
@@ -231,7 +318,7 @@ export async function updateTutoringSession(
   options?: InternalApiClientOptions
 ) {
   const client = getInternalApiClient(options);
-  return client.json<{ message: string }>(
+  const response = await client.fetch(
     `${basePath(workspaceId)}/sessions/${encodePathSegment(sessionId)}`,
     {
       method: 'PUT',
@@ -239,6 +326,8 @@ export async function updateTutoringSession(
       body: JSON.stringify(payload),
     }
   );
+  if (!response.ok) throw await parseTutoringWriteError(response);
+  return (await response.json()) as { message: string };
 }
 
 export async function deleteTutoringSession(

@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 import type { z } from 'zod';
 import {
   parseTimeToMinutes,
+  TUTORING_CONFLICT_SESSION_COLUMNS,
   type TutoringSessionCreateSchema,
   type TutoringSessionSlotInput,
 } from '../shared';
@@ -337,9 +338,7 @@ export async function listPotentialSchedulingConflicts({
     teacherIds.length > 0
       ? tutoringSessionsClient
           .from('workspace_tutoring_sessions')
-          .select(
-            'id,group_id,session_date,start_time,duration_minutes,teacher_user_id,student_user_id'
-          )
+          .select(TUTORING_CONFLICT_SESSION_COLUMNS)
           .eq('ws_id', normalizedWsId)
           .in('session_date', sessionDates)
           .in('teacher_user_id', teacherIds)
@@ -347,9 +346,7 @@ export async function listPotentialSchedulingConflicts({
 
   const studentQuery = tutoringSessionsClient
     .from('workspace_tutoring_sessions')
-    .select(
-      'id,group_id,session_date,start_time,duration_minutes,teacher_user_id,student_user_id'
-    )
+    .select(TUTORING_CONFLICT_SESSION_COLUMNS)
     .eq('ws_id', normalizedWsId)
     .in('session_date', sessionDates)
     .in('student_user_id', studentIds);

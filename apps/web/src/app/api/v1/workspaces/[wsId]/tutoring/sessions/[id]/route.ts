@@ -5,6 +5,7 @@ import { NextResponse } from 'next/server';
 import { getAdjacentSessionDates } from '@/legacy-api-routes/v1/workspaces/[wsId]/tutoring/sessions/session-create-helpers';
 import {
   findConflictsWithExistingSessions,
+  TUTORING_CONFLICT_SESSION_COLUMNS,
   type TutoringSessionSlotInput,
   TutoringSessionUpdateSchema,
 } from '@/legacy-api-routes/v1/workspaces/[wsId]/tutoring/shared';
@@ -203,9 +204,7 @@ export async function PUT(request: Request, { params }: Params) {
     const teacherQuery = nextSlot.teacherUserId
       ? tutoringSessionsClient
           .from('workspace_tutoring_sessions')
-          .select(
-            'id,group_id,session_date,start_time,duration_minutes,teacher_user_id,student_user_id'
-          )
+          .select(TUTORING_CONFLICT_SESSION_COLUMNS)
           .eq('ws_id', normalizedWsId)
           .in('session_date', sessionDates)
           .eq('teacher_user_id', nextSlot.teacherUserId)
@@ -214,9 +213,7 @@ export async function PUT(request: Request, { params }: Params) {
 
     const studentQuery = tutoringSessionsClient
       .from('workspace_tutoring_sessions')
-      .select(
-        'id,group_id,session_date,start_time,duration_minutes,teacher_user_id,student_user_id'
-      )
+      .select(TUTORING_CONFLICT_SESSION_COLUMNS)
       .eq('ws_id', normalizedWsId)
       .in('session_date', sessionDates)
       .eq('student_user_id', nextSlot.studentUserId)

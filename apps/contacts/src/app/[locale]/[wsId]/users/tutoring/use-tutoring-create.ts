@@ -8,6 +8,7 @@ import { useLayoutEffect, useRef } from 'react';
 import {
   isTutoringContentRestricted,
   isTutoringGroupExcludedError,
+  tutoringConflictNotice,
 } from './tutoring-errors';
 import {
   findSessionSlotConflicts,
@@ -194,7 +195,26 @@ export function useTutoringCreate({
     },
     onError: (error, intent) => {
       if (!current(intent)) return;
-      if (isTutoringContentRestricted(error))
+      const conflict = tutoringConflictNotice(
+        error,
+        intent.form.sessionSlots
+      );
+      if (conflict) {
+        const values = {
+          date: conflict.date,
+          duration: conflict.duration,
+          time: conflict.time,
+        };
+        const session =
+          conflict.slot === null
+            ? t('conflict_session_label_unnumbered', values)
+            : t('conflict_session_label', { ...values, slot: conflict.slot });
+        toast.error(
+          conflict.conflictType === 'teacher'
+            ? t('conflict_existing_teacher', { session })
+            : t('conflict_existing_student', { session })
+        );
+      } else if (isTutoringContentRestricted(error))
         toast.error(t('content_restricted'));
       else if (isTutoringGroupExcludedError(error))
         toast.error(t('group_excluded'));
