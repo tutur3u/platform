@@ -198,16 +198,34 @@ every Cloudflare write.
      and allowed headers (`cache-control`, `cf-ray`, `content-type`,
      `location`, `server`, `x-tuturuuu-runtime`), never a body.
 5. **Abort or switch.** A failed smoke restores the serving deployment alone
-   (`smoke-failed`); traffic never moves. Otherwise traffic switches to the
+   (`smoke-failed`); traffic never moves, so undoing this attempt's own 0%
+   stage never needs the floor guard. A failed switch whose write never landed
+   finds the 0% stage still active, restores the same way and records
+   `switch-failed`. A restore over any other split this attempt wrote, for
+   example a switch write that landed before its readback failed, asks the
+   guard first and records `rollback-refused` when it refuses. An interrupted
+   switch is left to the recovery step below. Otherwise traffic switches to the
    new version at 100%, but only while the staged deployment is still active.
 6. **Health gate.** Public probes without the override, every 10 seconds for
    about a minute: every build-info origin reports the candidate commit, and
-   no probe answers 5xx or times out. On failure the upload step restores the
-   recorded rollback deployment, confirms it is active, probes the restored
-   state, records both outcomes (`rolled-back`) and fails the job. A restore
-   that cannot be confirmed marks the receipt `uncertain` and the job fails
-   loudly. The release owner restores the recorded baseline using the
-   authorized rollback capture and verifies it against the provider.
+   no probe answers 5xx or times out. On failure the upload step first asks
+   the rollback floor guard (`scripts/ci/wave1-rollback-guard.mjs`, built on
+   `scripts/ci/rollback-floor-guard.mjs`) whether the recorded rollback
+   deployment may serve again. The preflight records that verdict with the
+   read-only credentials. It allows a restore only when the rollback build
+   descends from the floor commit and its version binds
+   `APP_COORDINATION_TOKEN_SIGNER` as a secret. When it allows, the step
+   restores the recorded rollback deployment, confirms it is active, probes
+   the restored state, records both outcomes (`rolled-back`) and fails the
+   job. When it refuses, or its inputs could not be read, nothing is written:
+   the candidate keeps serving, the receipt records `rollback-refused` with
+   `rollbackResult.state: refused` and the reason, and the job fails; see
+   [Refused restores](#refused-restores). A restore that cannot be confirmed
+   marks the receipt `uncertain` and the job fails loudly. The release owner
+   then reads the active deployment from the provider. If traffic still has
+   to move back to the recorded baseline, that is a manual rollback under the
+   same rules as a refused restore: a per-Worker Security Desk ACK, only the
+   receipt's rollback split, and a provider readback.
 7. **Verify.** The read-only step confirms the active version, script settings
    and unchanged topology, and records `accepted-private`.
 8. **Publication evidence.** The workflow projects the runner-local receipt
@@ -221,27 +239,48 @@ every Cloudflare write.
 
 The smoke and the health gate stop at a 17-minute budget from the start of the
 upload step, whose timeout is 25 minutes, so a failure always leaves time to
-restore the rollback deployment. `WAVE1_UPLOAD_BUDGET_MS` overrides the budget
-and must be a positive whole number of milliseconds; any other value refuses.
-Before the switch the step also checks that the budget still covers the
-switch's own worst case (a guard read, the write and four readbacks, about 96
+restore the rollback deployment if the floor guard allows it.
+`WAVE1_UPLOAD_BUDGET_MS` overrides the budget and must be a positive whole
+number of milliseconds; any other value refuses. Before the switch the step
+also checks that the budget still covers its switch estimate
+(`SWITCH_WORST_CASE_MS`: a guard read, the write and four readbacks, about 96
 seconds) plus a full health-gate run (every propagation and healthy round with
-its probe timeout);
+its probe timeout). The estimate does not yet count the readback after the
+guard or the release fence, which can bring a switch to about 141 seconds
+(GH-1717); the 8 minutes between the budget and the step timeout cover the
+difference;
 if not, the smoke counts as failed and traffic never moves, instead of
 switching only to stop the gate at once and roll back.
 
 If the step is still killed, cancelled or crashes, the next step (**Restore
 the rollback deployment after an interrupted upload**, run on `failure() ||
-cancelled()` with only the deploy credential) restores the recorded rollback
-deployment when the receipt is `uploaded-version`, `staged`, `switched` or
-`rolling-back`. `uploaded-version` covers an interruption during the module
-compare or the stage write: when the serving deployment is still active the
-guard writes nothing and records `rollbackResult.result: already`, so later
-releases are not blocked. It confirms the restore by reading the active deployment back but runs no public
-re-probe, and records `rollbackResult.by: recovery` and
-`rollbackHealth: { probed: false, by: 'recovery' }`; the health gate's own
-rollback re-probes.
-The upload history treats both as confirmed restores.
+cancelled()` with only the deploy credential) acts when the receipt is
+`uploaded-version`, `staged`, `switched` or `rolling-back`. It holds no
+read-only credential, so it cannot prove the rollback floor and never moves
+traffic back to the recorded rollback deployment. What it does depends on the
+active deployment it reads, not on the receipt state:
+
+- The serving deployment is still active (for example an interruption during
+  the module compare or before the stage write landed): it writes nothing and
+  records `rolled-back` with `rollbackResult.result: already`, so later
+  releases are not blocked.
+- This attempt's own 0% stage is active, whatever the receipt state (for
+  example a switch that never landed): it restores the serving deployment
+  alone (`rollbackResult.result: written`).
+  It confirms the restore by reading the active deployment back but runs no
+  public re-probe, and records `rollbackResult.by: recovery` and
+  `rollbackHealth: { probed: false, by: 'recovery' }`. The health gate's own
+  rollback re-probes. The upload history treats both cases as confirmed
+  restores.
+- This attempt's candidate is active at 100%: it writes nothing, records
+  `rollback-refused` with `rollbackResult.by: recovery`, the interrupted
+  state and the reason, and fails the step. The candidate keeps serving; see
+  [Refused restores](#refused-restores).
+- Any other split (a hand hotfix, or another writer's traffic split): it
+  writes nothing and records `concurrent-change`; see
+  [Concurrent deployments](#concurrent-deployments).
+- A failed read, a failed recovery fence or a write it cannot confirm records
+  `uncertain` and fails the step.
 
 A step timeout or a manual cancel lets this step run. A job-level timeout
 (50 minutes) is a cancellation of the whole job: GitHub documents that a
@@ -257,8 +296,10 @@ steps before the upload take more than about 21 minutes, so the upload step
 times out first and recovery runs as an ordinary step after a failure. A job
 that times out before the upload step starts has written no deployment. If recovery still never runs, the receipt keeps
 `switched` or `rolling-back`, which the upload history never skips: every
-later attempt refuses until a release owner restores the recorded rollback
-from the authorized capture and reconciles it against the provider.
+later attempt refuses. The candidate may still be serving at 100%, so
+moving traffic back follows the [Refused restores](#refused-restores) rules:
+a per-Worker Security Desk ACK, only the receipt's rollback split, and a
+provider readback.
 
 ## Concurrent deployments
 
@@ -282,8 +323,40 @@ The history skips an attempt that left the serving deployment unchanged
 (`module-compare-failed`, `module-mismatch`, `uploaded_never_staged`) or
 restored and confirmed it (`stage-failed`, `smoke-failed`, `switch-failed`,
 `rolled-back`) and carries forward the serving SHA its preflight proved, so
-the next release can still prove what serves. `uncertain` and
-`concurrent-change` block until a release owner reconciles them.
+the next release can still prove what serves. `uncertain`,
+`concurrent-change` and `rollback-refused` block until a release owner
+reconciles them.
+
+### Refused restores
+
+`rollback-refused` means the floor guard would not let the recorded rollback
+deployment serve again, or could not read what it needed to decide. Nothing
+was written: the candidate this attempt switched to is still serving.
+
+The receipt blocks every later wave-1 release of that app, a fix-forward
+release included. Apart from runs that never reached the upload (superseded
+attempts with no version, skipped or queued jobs, uploads that never started),
+the preflight's upload history accepts only `accepted-private`, the confirmed
+restores listed above and the reviewed resolutions in
+`scripts/ci/wave1-native-production-resolutions.json`, whose outcomes today
+are `failed-no-write`, `refused-before-write`, `uploaded-not-serving` and
+`staged-never-served`. None of them covers `rollback-refused`, so landing a fix on `main` alone does not replace the
+candidate. Do not edit receipts or rerun the failed publish run.
+
+1. Read the active deployment from the provider and confirm it is the
+   candidate recorded in the receipt. If it is anything else, treat it as
+   `concurrent-change`.
+2. Decide whether the candidate may keep serving. If it may not, a manual
+   rollback is allowed only with a per-Worker Security Desk ACK for that
+   Worker and run. Restore only to the serving deployment the attempt's
+   preflight read (the receipt's rollback split), never to an older version,
+   and read it back from the provider afterwards.
+3. Reconcile the receipt before any later release. That needs a reviewed
+   resolution kind for `rollback-refused`, added to the history code and the
+   resolutions file like the existing kinds (GH-1714). Until it exists,
+   wave-1 publishing for that app stays blocked.
+4. Only after the receipt is reconciled does a fix-forward release on `main`
+   replace the candidate.
 
 ### Uploaded but never staged
 

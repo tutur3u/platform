@@ -205,8 +205,19 @@ On every push to `production`:
 7. `void-cf-publisher.mjs assign --expect-current <serving>` moves 100% of
    traffic only while the captured version still serves, then waits for the
    public build-info to report the SHA. On failure the captured version is
-   restored, but only over a deployment this run wrote; another writer's
-   deployment is left in place and recorded.
+   restored only over a deployment this run wrote, and only when the rollback
+   floor guard (`scripts/ci/rollback-floor-guard.mjs`) allows it: the captured
+   build must descend from the floor commit and the captured version must bind
+   `APP_COORDINATION_TOKEN_SIGNER` as a secret. The deployment is read again
+   after the guard, and a change in between is left to its writer. A refusal,
+   or a guard input that cannot be read, writes nothing: the candidate keeps
+   serving, the receipt records a `restore-failed` step with the reason, its
+   outcome becomes `uncertain` and it drops `latestIsNotServing`, and the job
+   fails. Check that flag before changing a secret the candidate reads. Fix
+   forward, or roll back by hand only to the captured version under a
+   per-Worker Security Desk ACK. Undoing the 0% stage after the smoke never
+   needs the guard. Another writer's deployment is left in place and
+   recorded.
 
 Every step lands in the `serving-<app>-publication-<sha>-<run>-<attempt>`
 artifact, retained 90 days. The receipt (schema 2) records:
@@ -393,8 +404,10 @@ stop setting to `disabled` and record the run and receipt for the release owner.
   `uncertain`, and the error says the write may have landed unseen. Check the
   deployment before retrying. A recovery that cannot finish inside its window fails as
   `<phase> recovery failed: …; last observed deployment <id> (<versions>)`
-  and marks the receipt `uncertain`; restore `rollbackVersion` by hand when
-  that deployment still lists the candidate. The upload (direct or behind
+  and marks the receipt `uncertain`. A refused rollback fails the same way,
+  as `rollback recovery failed: Automatic rollback refused …`. When that
+  deployment still lists the candidate, restore `rollbackVersion` by hand
+  only under a per-Worker Security Desk ACK, as in step 7. The upload (direct or behind
   the satellite upload gate) and the assign each run in their own process
   group capped at 600 s, with every cf call inside capped strictly below
   that (300 s); a timeout kills the whole group and recovery starts only
@@ -430,7 +443,8 @@ stop setting to `disabled` and record the run and receipt for the release owner.
   `manifest`, `budget`, `asset`, `plan`, `fence`, `request` (the request
   failed before it was forwarded) or `provider`. A `fence` refusal adds the
   first line of the fence error.
-- **Roll back.** Read `rollbackVersion` from the receipt and run
+- **Roll back.** Only under a per-Worker Security Desk ACK (step 7), and
+  only to the captured version: read `rollbackVersion` from the receipt and run
   `cf workers deployments create --worker <worker> --strategy percentage --versions '[{"version_id":"<rollbackVersion>","percentage":100}]'`.
   Routes, custom domains, schedules and the gateway are never changed by this
   flow.
