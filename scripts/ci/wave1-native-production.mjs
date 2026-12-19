@@ -53,12 +53,9 @@ import {
 } from './wave1-native-upload-error.mjs';
 import { UploadLimitsError } from './wave1-native-upload-limits.mjs';
 import { gateOrRollBack, minimumGateMs } from './wave1-production-health.mjs';
-import {
-  annotatedSourceSha,
-  servingVersionId,
-  supersedingSha,
-} from './wave1-production-supersede.mjs';
+import { supersedingSha } from './wave1-production-supersede.mjs';
 import { recoverPublication } from './wave1-production-recovery.mjs';
+import { servingProof } from './wave1-secret-baseline.mjs';
 import { stageSmokeSwitch } from './wave1-staged-publish.mjs';
 import { compareUploadedModules } from './wave1-uploaded-modules.mjs';
 
@@ -360,13 +357,7 @@ async function publish({
         observeRead: read,
         readOptions: historyReadOptions,
         requireOwnerBaseline: needsOwnerBaseline(env, app),
-        servingSourceSha: annotatedSourceSha(
-          observedVersions.find(
-            (version) =>
-              canonicalDeploymentId(version.id) ===
-              canonicalDeploymentId(servingVersionId(rollback))
-          )
-        ),
+        ...(await servingProof({ rollback, versionItems, observedVersions })),
         preflightDeadline: deadline,
         preflightLimitMs: preflightTimeoutMs,
         onRestoredReceipt: (receipt, context) => {

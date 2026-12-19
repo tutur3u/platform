@@ -35,6 +35,7 @@ import {
 } from './wave1-native-publication-receipt.mjs';
 
 import { publicationReceipt } from './wave1-native-receipt-download.mjs';
+import { secretReleaseFor } from './wave1-secret-baseline.mjs';
 
 export { publicationReceipt, uploadStepName };
 
@@ -326,6 +327,7 @@ async function walkPublicationHistory({
   baselinePins,
   requireOwnerBaseline,
   servingSourceSha,
+  secretRelease,
 }) {
   const base =
     'https://api.github.com/repos/' + env.GITHUB_REPOSITORY + '/actions';
@@ -484,12 +486,19 @@ async function walkPublicationHistory({
       const versionKey = minimized
         ? receipt.versionFingerprint
         : receiptVersionKey(receipt, receipt.versionId);
+      // A secret-write serving version matches through its walked release;
+      // the serving version itself stays the accepted baseline.
+      const release = secretReleaseFor(secretRelease, rollback);
       const accepted =
         versionKey !== undefined &&
-        rollback.versions.find(
+        (rollback.versions.find(
           ({ version_id }) =>
             receiptVersionKey(receipt, version_id) === versionKey
-        );
+        ) ||
+          (release &&
+            receipt.sha === release.sha &&
+            receiptVersionKey(receipt, release.releaseId) === versionKey &&
+            rollback.versions[0]));
       assert.ok(
         accepted,
         'Earlier accepted version is not the rollback baseline; owner reconciliation required'
@@ -572,6 +581,7 @@ async function walkPublicationHistory({
       base,
       rollback,
       servingSourceSha,
+      secretRelease,
       observeRead,
     });
   }
@@ -592,6 +602,7 @@ async function proveOwnerCutoff({
   base,
   rollback,
   servingSourceSha,
+  secretRelease,
   observeRead,
 }) {
   if (item.run.id !== ownerBaseline.cutoffRun)
@@ -614,7 +625,13 @@ async function proveOwnerCutoff({
   await ownerBaseline.checkRef();
   return observeRead(
     base + '/runs/' + ownerBaseline.cutoffRun,
-    () => baselineServingProof(ownerBaseline, rollback, servingSourceSha),
+    () =>
+      baselineServingProof(
+        ownerBaseline,
+        rollback,
+        servingSourceSha,
+        secretRelease
+      ),
     'reviewed version fingerprint matches the single serving version',
     { run: ownerBaseline.cutoffRun, attempt: ownerBaseline.cutoffAttempt }
   );

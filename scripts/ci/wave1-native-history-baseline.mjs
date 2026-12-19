@@ -3,6 +3,7 @@ import { compareUrl } from './github-compare-summary.mjs';
 import { dispatchWorkflow } from './wave1-native-history-app.mjs';
 import { receiptVersionKey } from './wave1-native-publication-receipt.mjs';
 import { servingVersionId } from './wave1-production-supersede.mjs';
+import { secretReleaseFor } from './wave1-secret-baseline.mjs';
 
 const shaPattern = /^[a-f0-9]{40}$/u;
 const fingerprintPattern = /^[a-f0-9]{64}$/u;
@@ -208,12 +209,20 @@ export async function readOwnerBaseline({
   return { ...marker, checkRef };
 }
 
-export function baselineServingProof(baseline, rollback, servingSourceSha) {
+export function baselineServingProof(
+  baseline,
+  rollback,
+  servingSourceSha,
+  secretRelease
+) {
   const versionId = servingVersionId(rollback);
+  // A secret-write serving version is fingerprinted as its walked release.
+  const release = secretReleaseFor(secretRelease, rollback);
+  const sourceSha = servingSourceSha || release?.sha;
   requireBaseline(
     versionId &&
-      (!servingSourceSha || servingSourceSha === baseline.servingSha) &&
-      markerVersionFingerprint(baseline, versionId) ===
+      (!sourceSha || sourceSha === baseline.servingSha) &&
+      markerVersionFingerprint(baseline, release?.releaseId ?? versionId) ===
         baseline.versionFingerprint,
     'serving-version-mismatch'
   );
