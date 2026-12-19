@@ -41,8 +41,8 @@ function secretWrite(parent, step) {
   value.id = idOf(step);
   value.number = parent.number + 1;
   value.annotations = { 'workers/triggered_by': 'secret' };
-  value.metadata = { created_on: '2026-12-19T09:00:00Z', source: 'wrangler' };
-  value.resources.script.last_deployed_from = 'wrangler';
+  value.metadata = { created_on: '2026-12-19T09:00:00Z', source: 'api' };
+  value.resources.script.last_deployed_from = 'dash';
   const name = WRITTEN[(step - 1) % WRITTEN.length];
   if (!value.resources.bindings.some((binding) => binding.name === name))
     value.resources.bindings.push({ name, type: 'secret_text' });
@@ -248,13 +248,11 @@ const refusals = [
   [
     'a new non-secret binding',
     (versions) => {
-      versions
-        .at(-1)
-        .resources.bindings.push({
-          name: 'KV',
-          type: 'kv_namespace',
-          namespace_id: 'x',
-        });
+      versions.at(-1).resources.bindings.push({
+        name: 'KV',
+        type: 'kv_namespace',
+        namespace_id: 'x',
+      });
     },
     FAIL.bindings,
   ],
