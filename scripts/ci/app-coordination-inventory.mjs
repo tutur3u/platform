@@ -198,6 +198,38 @@ export const COORDINATION_SLOT_FLOORS = Object.freeze({
   }),
 });
 
+/**
+ * Satellites that a switch of the signer leaves out (GH-446, Desk E110(a)).
+ * Each stays a slot holder: the slot mint and its readback still reach it, so
+ * it verifies `next` tokens, but it keeps signing with `current`. A switch to
+ * `next` reads that it still holds the slot, never writes it, and logs it;
+ * returning to `current` never writes it either. While any entry remains,
+ * retiring `current` or making Web strict would lock its users out, so both
+ * wait. Remove an entry in its own reviewed change, once the Worker serves
+ * its newest version again; the next switch to `next` then writes it.
+ */
+export const COORDINATION_SWITCH_DEFERRED = Object.freeze({
+  lettin: 'newest version is not serving (GH-446); switch after its remedy',
+  parley: 'newest version is not serving (GH-446); switch after its remedy',
+});
+
+export function switchDeferredWorkers(
+  deferred = COORDINATION_SWITCH_DEFERRED,
+  satellites = COORDINATION_SATELLITES
+) {
+  return Object.entries(deferred).map(([app, reason]) => {
+    assert.ok(
+      Object.hasOwn(satellites, app),
+      `deferred app ${app} is not a coordination satellite`
+    );
+    assert.ok(
+      !Object.hasOwn(COORDINATION_SLOT_FLOORS, app),
+      `deferred app ${app} has a slot floor; a switch must read it`
+    );
+    return { worker: satellites[app].worker, app, reason };
+  });
+}
+
 export function assertWorkerNameSources(
   root,
   satellites = COORDINATION_SATELLITES

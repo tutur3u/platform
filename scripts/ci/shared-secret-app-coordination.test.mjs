@@ -46,7 +46,7 @@ const names = (plan) => plan.workers.map(({ name }) => name);
 
 const UNROUTED = ['tuturuuu-hive', 'tuturuuu-mind'];
 const SHORTENER = COORDINATION_WEB_DELEGATED.shortener;
-const TARGETS = new Set(names(resolve(SIGNER)));
+const TARGETS = new Set(names(resolve(SLOT)));
 
 /**
  * Cloudflare double: `bound` maps a Worker to the secret names its newest
@@ -250,7 +250,6 @@ test('every activated web family and Chat are targets, web last', () => {
     assert.ok(plan.workers.every(({ binding }) => binding === secret));
     assert.equal(new Set(names(plan)).size, plan.workers.length);
   }
-  assert.deepEqual(names(resolve(SLOT)), names(resolve(SIGNER)));
   for (const secret of [SLOT, SIGNER])
     assert.throws(
       () =>

@@ -105,6 +105,26 @@ export async function switchSigner(
       `the deployed version of these verifiers is not yet shown to resolve the accept-only slot: ${plan.blockers.map(({ worker }) => worker).join(', ')}`
     );
   await preflight(plan, { env, fetchImpl, log });
+  // A deferred Worker keeps signing with `current` and is never written. It
+  // verifies `next` tokens, so a switch to `next` needs it to hold the slot.
+  const deferred = plan.deferred ?? [];
+  for (const { worker } of deferred)
+    assert.ok(
+      !plan.workers.some(({ name }) => name === worker),
+      `Worker ${worker} is deferred but listed as a switch target`
+    );
+  for (const { worker, reason } of deferred) {
+    if (selection === 'next')
+      assert.ok(
+        (await boundNames({ token, name: worker, fetchImpl })).includes(
+          plan.requireBound
+        ),
+        `deferred Worker ${worker} has no ${plan.requireBound}; it would reject next tokens`
+      );
+    log(
+      `deferred ${worker} not written, keeps signing with current: ${reason}`
+    );
+  }
   // Returning to `current` needs no slot, so a rollback is never held.
   if (selection === 'next')
     for (const { name } of plan.workers)

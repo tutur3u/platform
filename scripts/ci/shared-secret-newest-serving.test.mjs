@@ -31,6 +31,8 @@ const plan = (secret) => ({
   webDelegated: [],
 });
 const names = resolve(SLOT).workers.map(({ name }) => name);
+// The switch leaves the deferred satellites out; it never reads their versions.
+const switched = resolve(SIGNER).workers.map(({ name }) => name);
 
 /** How a target can differ from serving exactly its newest version. */
 const STATES = {
@@ -140,17 +142,24 @@ const options = ({ fetchImpl }) => ({
   log: () => {},
 });
 const OPERATIONS = {
-  mint: (fake) =>
-    writeWorkers(
-      { ...plan(SLOT), refuseWhenBound: undefined },
-      VALUE,
-      options(fake)
-    ),
-  'switch to next': (fake) => switchSigner(plan(SIGNER), 'next', options(fake)),
+  mint: [
+    (fake) =>
+      writeWorkers(
+        { ...plan(SLOT), refuseWhenBound: undefined },
+        VALUE,
+        options(fake)
+      ),
+    names,
+  ],
+  'switch to next': [
+    (fake) => switchSigner(plan(SIGNER), 'next', options(fake)),
+    switched,
+  ],
 };
 
 test('only the coordination slot and signer require it of every target', () => {
   assert.equal(names.length, 41);
+  assert.equal(switched.length, 39);
   for (const secret of Object.keys(SHARED_SECRETS))
     assert.equal(
       resolve(secret).newestServing,
@@ -159,18 +168,18 @@ test('only the coordination slot and signer require it of every target', () => {
     );
 });
 
-for (const [operation, run] of Object.entries(OPERATIONS)) {
+for (const [operation, [run, targets]] of Object.entries(OPERATIONS)) {
   test(`${operation}: each target is read before any write and again before its own`, async () => {
     const fake = provider();
     await run(fake);
-    assert.deepEqual(fake.puts, names);
-    assert.deepEqual([...fake.reads.keys()].sort(), [...names].sort());
+    assert.deepEqual(fake.puts, targets);
+    assert.deepEqual([...fake.reads.keys()].sort(), [...targets].sort());
     for (const [name, count] of fake.reads) assert.ok(count >= 2, name);
   });
 
   for (const [label, [state, message]] of Object.entries(STATES))
     test(`${operation}: ${label} on any one target refuses before any write`, async () => {
-      for (const unready of names) {
+      for (const unready of targets) {
         const fake = provider((name) => (name === unready ? state : undefined));
         await assert.rejects(run(fake), (error) => {
           assert.match(error.message, message);
@@ -187,15 +196,27 @@ for (const [operation, run] of Object.entries(OPERATIONS)) {
       name === late && read > 1 ? { newest: 2 } : undefined
     );
     await assert.rejects(run(fake), /tuturuuu-chat has a newer version/u);
-    assert.ok(names.indexOf(late) > 0);
-    assert.deepEqual(fake.puts, names.slice(0, names.indexOf(late)));
+    assert.ok(targets.indexOf(late) > 0);
+    assert.deepEqual(fake.puts, targets.slice(0, targets.indexOf(late)));
   });
 }
+
+test('a deferred satellite in an unready state does not hold the switch', async () => {
+  for (const unready of ['tuturuuu-lettin', 'tuturuuu-parley']) {
+    assert.ok(names.includes(unready) && !switched.includes(unready));
+    const fake = provider((name) =>
+      name === unready ? { newest: 2 } : undefined
+    );
+    await switchSigner(plan(SIGNER), 'next', options(fake));
+    assert.deepEqual(fake.puts, switched);
+    assert.ok(!fake.reads.has(unready), unready);
+  }
+});
 
 test('returning to the current signer is never held by a staged upload', async () => {
   const fake = provider(() => ({ newest: 2 }));
   await switchSigner(plan(SIGNER), 'current', options(fake));
-  assert.deepEqual(fake.puts, names);
+  assert.deepEqual(fake.puts, switched);
   assert.equal(fake.reads.size, 0);
 });
 

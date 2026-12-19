@@ -15,6 +15,7 @@ import {
   readCoordinationFamilyWorkers,
   slotFloorWorkers,
   slotIgnoringWorkers,
+  switchDeferredWorkers,
 } from './app-coordination-inventory.mjs';
 import { readJsonc } from './gateway-deploy-config.mjs';
 
@@ -163,8 +164,16 @@ const coordinationEntry = (binding, rules) => ({
   allScopeOnly: true,
   newestServing: true,
   ...rules,
-  targets: (root, environment) =>
-    coordinationTargets(root, environment, binding),
+  targets: (root, environment) => {
+    const deferred = new Set(
+      (rules.deferred?.() ?? []).map(({ worker }) =>
+        forEnvironment(worker, environment)
+      )
+    );
+    return coordinationTargets(root, environment, binding).filter(
+      ({ name }) => !deferred.has(name)
+    );
+  },
 });
 
 /**
@@ -190,6 +199,9 @@ const coordinationEntry = (binding, rules) => ({
  * deployed, to resolve the slot; the slot mint and a switch to `next` read
  * each live, before all writes and again before its own, and refuse unless
  * it serves its newest version, released from a commit containing `floor`.
+ * `deferred` lists slot holders a switch leaves out: they keep signing with
+ * `current`; a switch to `next` reads that each still holds the slot and
+ * never writes it.
  * `newestServing` makes a mint and a switch to `next` read every target live,
  * before all writes and again before its own, and refuse unless its newest
  * version is the only one serving: a secret write deploys a copy of the newest
@@ -215,6 +227,7 @@ export const SHARED_SECRETS = Object.freeze({
       mode: 'switch',
       requireBound: 'APP_COORDINATION_TOKEN_NEXT_SECRET',
       blockers: slotIgnoringWorkers,
+      deferred: switchDeferredWorkers,
       slotFloors: slotFloorWorkers,
       unrouted: () => Object.keys(COORDINATION_UNROUTED_WORKERS),
       webDelegated: () =>
@@ -443,6 +456,7 @@ export function resolveSharedSecret({
     ...(entry.unrouted && { unrouted: entry.unrouted() }),
     ...(entry.webDelegated && { webDelegated: entry.webDelegated() }),
     ...(entry.slotFloors && { slotFloors: entry.slotFloors() }),
+    ...(entry.deferred && { deferred: entry.deferred() }),
     ...(entry.newestServing && { newestServing: true }),
     workers: entry
       .targets(root, environment)
