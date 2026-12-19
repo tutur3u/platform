@@ -1,3 +1,4 @@
+import { SECRET_CHAIN_CHECKS } from './gh446-secret-chain.mjs';
 import { LEFTOVER_ACCEPT_REFUSED } from './web-vinext-hosted-accept.mjs';
 import { OPERATOR_BASELINE_CHECKS } from './web-vinext-hosted-operator-baseline.mjs';
 import { smokeStatusProbe } from './web-vinext-hosted-provider.mjs';
@@ -52,6 +53,7 @@ const FAILURE_CHECKS = new Map([
   [LEFTOVER_ACCEPT_REFUSED, 'leftover-accept-refused'],
   ['Unrecognized baseline build identity', 'baseline-identity'],
   ...OPERATOR_BASELINE_CHECKS,
+  ...SECRET_CHAIN_CHECKS,
 ]);
 
 async function recorded(state, action) {

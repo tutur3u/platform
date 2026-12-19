@@ -19,11 +19,11 @@ import {
   message,
   MESSAGE,
   normalizeCompatibilityFlags,
-  previousSha,
   STAMP,
   UUID,
 } from './web-vinext-hosted-candidate.mjs';
 import { assertLeftoverSource } from './web-vinext-hosted-accept-chain.mjs';
+import { baselineSha } from './web-vinext-hosted-secret-baseline.mjs';
 import {
   readVersionModules,
   sealedModules as modules,
@@ -341,6 +341,16 @@ export function cloudflareProvider({
       'Non-versioned settings changed'
     );
   }
+  const readsOf = (family) => ({
+    recent: (count = 2) => request(family, `versions?per_page=${count}`),
+    readVersion: (id) => version(family, id),
+    readModules: (id) =>
+      readVersionModules({
+        fetcher,
+        headers,
+        url: `${WORKERS_API}${worker(family)}/versions/${id}?include=modules`,
+      }),
+  });
   async function snapshot(target) {
     const { family } = target;
     const history = await deployments(family);
@@ -355,17 +365,8 @@ export function cloudflareProvider({
     ]);
     const projected =
       latestId === versionId ? current : await version(family, latestId);
-    const reads = {
-      recent: (count = 2) => request(family, `versions?per_page=${count}`),
-      readVersion: (id) => version(family, id),
-      readModules: (id) =>
-        readVersionModules({
-          fetcher,
-          headers,
-          url: `${WORKERS_API}${worker(family)}/versions/${id}?include=modules`,
-        }),
-    };
-    // A listed operator edit serves its predecessor's build; see the module.
+    const reads = readsOf(family);
+    // Operator edits and GH-446 secret writes serve an earlier build.
     const sha =
       operatorBaseline?.family === family
         ? await operatorBaseline.prove({
@@ -375,7 +376,7 @@ export function cloudflareProvider({
             latestId,
             reads,
           })
-        : previousSha(target, current);
+        : await baselineSha(target, current, reads);
     const projectedSha = assertSettingsProjection({
       family,
       current,
@@ -684,7 +685,7 @@ export function cloudflareProvider({
   };
 
   const versionIdentity = async (family, id) =>
-    previousSha({ family }, await version(family, id));
+    baselineSha({ family }, await version(family, id), readsOf(family));
   return {
     snapshot,
     active,
