@@ -1,0 +1,316 @@
+// @vitest-environment node
+import { NextRequest } from 'next/server';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { GET as detail } from './easy/parent/children/[childId]/route';
+import { GET as list } from './easy/parent/children/route';
+
+const mocks = vi.hoisted(() => ({
+  session: vi.fn(),
+  mfa: vi.fn(),
+  claims: vi.fn(),
+  schema: vi.fn(),
+  rpc: vi.fn(),
+  suspension: vi.fn(),
+  challenge: vi.fn(),
+}));
+
+vi.mock('next/server', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('next/server')>()),
+  connection: async () => undefined,
+}));
+vi.mock('@tuturuuu/supabase/next/server', () => ({
+  createClient: async () => ({
+    auth: { getClaims: mocks.claims },
+  }),
+  createAdminClient: vi.fn(async () => ({ schema: mocks.schema })),
+}));
+vi.mock('@tuturuuu/utils/required-mfa-supabase-session', () => ({
+  resolveVerifiedSupabaseMfa: mocks.mfa,
+}));
+vi.mock('@/lib/server-timing', () => ({
+  resolveTimedSessionUser: mocks.session,
+}));
+vi.mock('@tuturuuu/utils/abuse-protection', () => ({
+  extractIPFromHeaders: () => 'unknown',
+  isIPBlocked: async () => null,
+  recordApiAuthFailure: vi.fn(),
+}));
+vi.mock('@tuturuuu/utils/abuse-protection/user-suspension', () => ({
+  checkUserSuspension: mocks.suspension,
+}));
+vi.mock('@tuturuuu/utils/abuse-protection/backend-rate-limit', () => ({
+  isBackendRateLimitError: () => false,
+}));
+vi.mock('@/lib/infrastructure/log-drain', () => ({
+  setLogDrainUserContext: vi.fn(),
+}));
+vi.mock('@/lib/rate-limit', () => ({
+  checkRateLimit: async () => ({ allowed: true, headers: {} }),
+}));
+vi.mock('@/lib/abuse-risk', () => ({
+  resolveWebAbuseDecision: async () => ({}),
+  enforceAdaptiveStepUpChallenge: mocks.challenge,
+  getAdaptiveRateLimitConfig: () => ({ config: {} }),
+  recordResponseAbuseSignal: vi.fn(),
+}));
+
+const parent = '01000000-0000-4000-8000-000000000001';
+const child = { id: '01000000-0000-4000-8000-000000000002', name: 'Sam' };
+const publishedAt = '2026-01-01T00:00:00+00:00';
+const record = {
+  child,
+  results: [
+    {
+      id: '01000000-0000-4000-8000-000000000003',
+      title: 'Reading',
+      result: 'Complete',
+      grade: '8',
+      feedback: 'Good',
+      publishedAt,
+    },
+  ],
+  invoices: [
+    {
+      id: '01000000-0000-4000-8000-000000000004',
+      amount: '9007199254740993.123456',
+      paidAmount: '1',
+      currency: 'VND',
+      publishedAt,
+    },
+  ],
+};
+
+function request(suffix = '', headers: Record<string, string> = {}) {
+  const url = 'https://example.test/api/v1/partners/easy/parent/children';
+  return new NextRequest(url + suffix, {
+    headers: { authorization: 'Bearer test-session', ...headers },
+  });
+}
+
+function loadChild(childId = child.id) {
+  return detail(request('/' + childId), {
+    params: Promise.resolve({ childId }),
+  });
+}
+
+describe('EASY parent reads', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.rpc.mockReset();
+    mocks.challenge.mockResolvedValue(null);
+    mocks.claims.mockResolvedValue({
+      data: {
+        claims: {
+          sub: parent,
+          session_id: 'synthetic',
+          role: 'authenticated',
+          aal: 'aal1',
+        },
+      },
+      error: null,
+    });
+    mocks.mfa.mockResolvedValue({
+      status: 'allowed',
+      userId: parent,
+      proof: null,
+    });
+    mocks.session.mockResolvedValue({ user: { id: parent }, authError: null });
+    mocks.suspension.mockResolvedValue({ suspended: false });
+    mocks.schema.mockReturnValue({ rpc: mocks.rpc });
+  });
+
+  it('binds only the verified subject and fixed partner, including for empty lists', async () => {
+    mocks.rpc.mockResolvedValue({ data: { children: [] }, error: null });
+    const response = await list(
+      request('', { 'x-workspace-id': 'other', 'x-parent-id': 'other' })
+    );
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ children: [] });
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expect(mocks.claims).toHaveBeenCalledWith('test-session');
+    expect(mocks.schema).toHaveBeenCalledWith('private');
+    expect(mocks.rpc).toHaveBeenCalledWith('read_partner_parent_portal', {
+      p_partner: 'easy',
+      p_parent_id: parent,
+    });
+  });
+
+  it('keeps decimal precision and binds the selected child on every call', async () => {
+    mocks.rpc.mockResolvedValueOnce({ data: record, error: null });
+    const response = await loadChild();
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(record);
+    expect(mocks.rpc).toHaveBeenCalledWith('read_partner_parent_portal', {
+      p_partner: 'easy',
+      p_parent_id: parent,
+      p_child_id: child.id,
+    });
+    mocks.rpc.mockResolvedValueOnce({ data: { child: null }, error: null });
+    const revoked = await loadChild();
+    expect(revoked.status).toBe(404);
+    expect(revoked.headers.get('cache-control')).toBe('private, no-store');
+    expect(mocks.rpc).toHaveBeenCalledTimes(2);
+  });
+
+  it('orders names in Vietnamese, breaking ties by id and listing unnamed children last', async () => {
+    const children = ['Đan', null, 'Anh', '  anh ', 'Duy', '  ', 'Bảo'].map(
+      (name, i) => ({ id: child.id.slice(0, -1) + i, name })
+    );
+    mocks.rpc.mockResolvedValue({
+      data: { children: children.toReversed() },
+      error: null,
+    });
+    const response = await list(request());
+    expect(await response.json()).toEqual({
+      children: [2, 3, 6, 4, 0, 1, 5].map((i) => children[i]),
+    });
+  });
+
+  it('omits only invoices with invalid amounts and marks incomplete lists', async () => {
+    const invoice = record.invoices[0];
+    for (const field of ['amount', 'paidAmount']) {
+      for (const value of [
+        '1.1234567',
+        'NaN',
+        'Infinity',
+        '1e3',
+        '1,500',
+        '',
+        null,
+        17,
+      ]) {
+        const invalid = { ...invoice, id: parent, [field]: value };
+        for (const invoices of [record.invoices, []]) {
+          mocks.rpc.mockResolvedValueOnce({
+            data: { ...record, invoices: [invalid, ...invoices] },
+            error: null,
+          });
+          const response = await loadChild();
+          expect(response.status).toBe(200);
+          expect(await response.json()).toEqual({
+            ...record,
+            invoices,
+            invoicesIncomplete: true,
+          });
+          expect(response.headers.get('cache-control')).toBe(
+            'private, no-store'
+          );
+        }
+      }
+    }
+  });
+
+  it('validates structure, caps and identity before dropping invalid amounts', async () => {
+    const invalid = { ...record.invoices[0], amount: 'NaN' };
+    for (const invoices of [
+      [{ ...invalid, privateNote: 'internal' }],
+      [{ ...invalid, currency: 'bad' }],
+      [{ ...invalid, id: 'bad' }],
+      [{ ...invalid, paidAmount: {} }],
+      Array.from({ length: 51 }, () => invalid),
+    ]) {
+      mocks.rpc.mockResolvedValueOnce({
+        data: { ...record, invoices },
+        error: null,
+      });
+      expect((await loadChild()).status).toBe(503);
+    }
+  });
+
+  it('passes GET reads through the challenge guard and normalizes refusals', async () => {
+    for (const get of [() => list(request()), () => loadChild()]) {
+      mocks.challenge.mockResolvedValueOnce(
+        new Response('internal', { status: 403 })
+      );
+      const response = await get();
+      expect(mocks.challenge).toHaveBeenLastCalledWith(
+        expect.objectContaining({ method: 'GET', isRead: true })
+      );
+      expect(response.status).toBe(403);
+      expect(await response.json()).toEqual({ error: 'forbidden' });
+      expect(response.headers.get('cache-control')).toBe('private, no-store');
+    }
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it('requires a current native user and matching bearer', async () => {
+    mocks.session.mockResolvedValueOnce({ user: null, authError: new Error() });
+    expect((await list(request())).status).toBe(401);
+    mocks.session.mockResolvedValueOnce({
+      user: { id: child.id },
+      authError: null,
+    });
+    expect((await list(request())).status).toBe(401);
+    mocks.session.mockResolvedValueOnce({
+      user: { id: parent, is_anonymous: true },
+      authError: null,
+    });
+    expect((await list(request())).status).toBe(401);
+    expect((await list(request('', { cookie: 'session=test' }))).status).toBe(
+      401
+    );
+    expect((await list(request('', { authorization: '' }))).status).toBe(401);
+    mocks.claims.mockResolvedValueOnce({
+      data: null,
+      error: new Error('expired'),
+    });
+    expect((await list(request())).status).toBe(401);
+    mocks.claims.mockResolvedValueOnce({
+      data: { claims: { sub: parent, role: 'authenticated' } },
+      error: null,
+    });
+    expect((await list(request())).status).toBe(401);
+    mocks.suspension.mockResolvedValueOnce({
+      suspended: true,
+      reason: 'internal',
+    });
+    const suspended = await list(request());
+    expect(suspended.status).toBe(403);
+    expect(await suspended.json()).toEqual({ error: 'forbidden' });
+    expect(mocks.schema).not.toHaveBeenCalled();
+  });
+
+  it('denies partial MFA sessions and fails closed on assurance outages', async () => {
+    mocks.mfa.mockResolvedValueOnce({ status: 'required', userId: parent });
+    expect((await list(request())).status).toBe(403);
+    mocks.mfa.mockRejectedValueOnce(new Error('Account assurance unavailable'));
+    expect((await loadChild()).status).toBe(503);
+    mocks.session.mockResolvedValueOnce({
+      user: { id: parent, factors: [{ status: 'verified' }] },
+      authError: null,
+    });
+    expect((await list(request())).status).toBe(403);
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it('rejects selectors and malformed handles before any portal read', async () => {
+    expect((await list(request('?wsId=other'))).status).toBe(400);
+    expect((await loadChild('bad')).status).toBe(404);
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it('fails closed on a wrong child, unexpected fields or schema outage', async () => {
+    for (const data of [
+      { ...record, child: { ...child, id: parent } },
+      { ...record, child: { ...child, guardian: 'internal' } },
+      { ...record, invoices: [{ ...record.invoices[0], note: 'internal' }] },
+      {
+        ...record,
+        results: [{ ...record.results[0], source_context: 'internal' }],
+      },
+      null,
+    ]) {
+      mocks.rpc.mockResolvedValueOnce({ data, error: null });
+      expect((await loadChild()).status).toBe(503);
+    }
+    mocks.rpc.mockResolvedValueOnce({
+      data: record,
+      error: { message: 'internal' },
+    });
+    const response = await loadChild();
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ error: 'unavailable' });
+    mocks.rpc.mockRejectedValueOnce(new Error('internal'));
+    expect((await list(request())).status).toBe(503);
+  });
+});

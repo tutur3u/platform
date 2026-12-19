@@ -1,0 +1,440 @@
+import { createAdminClient } from '@tuturuuu/supabase/next/server';
+import { getPermissions } from '@tuturuuu/utils/workspace-helper';
+import { NextResponse } from 'next/server';
+import { z } from 'zod';
+
+// The EASY parent app reads a fixed partner. Staff can only write that one.
+export const STAFF_PARENT_PORTAL_PARTNER = 'easy';
+
+type RpcError = { code?: string; message?: string } | null;
+type StaffRpc = (
+  fn: string,
+  args: Record<string, unknown>
+) => PromiseLike<{ data: unknown; error: RpcError }>;
+
+const id = z.uuid().transform((value) => value.toLowerCase());
+const kind = z.enum(['report', 'attempt', 'metric', 'invoice']);
+const verifyBody = z.strictObject({ linkId: id });
+const publishBody = z.strictObject({
+  items: z
+    .array(
+      z.strictObject({
+        kind,
+        id,
+        digest: z.string().regex(/^[0-9a-f]{64}$/u),
+      })
+    )
+    .min(1)
+    .max(100),
+});
+// A family-wide withdrawal must be asked for explicitly. An empty, null or
+// unreadable body is refused rather than read as "revoke everything".
+const revokeBody = z.union([
+  z.strictObject({ releaseId: id }),
+  z.strictObject({ scope: z.literal('family') }),
+]);
+
+// The guardian read returns at most this many results and invoices per child,
+// so staff never hold more releases than a family can read back.
+export const GUARDIAN_LIST_LIMIT = 50;
+const FAMILIES_PAGE_SIZE = 50;
+const PREVIEW_PAGE_SIZE = 100;
+
+const digits = (max: number) =>
+  z
+    .string()
+    .regex(/^\d{1,6}$/u)
+    .transform(Number)
+    .pipe(z.number().int().min(0).max(max));
+const pageOf = (maxLimit: number) => ({
+  limit: digits(maxLimit).pipe(z.number().min(1)).optional(),
+  offset: digits(1_000_000).optional(),
+});
+// Only these query parameters are accepted, each exactly once. Partner,
+// workspace and actor always come from the route and the session.
+const familiesQuery = z.strictObject({
+  ...pageOf(100),
+  q: z.string().trim().min(1).max(100).optional(),
+});
+const previewQuery = z.strictObject({ ...pageOf(200), kind: kind.optional() });
+
+// The extra fields are optional so older rows and fixtures still parse. Only
+// `active_releases` is what a guardian can read now; `hidden_releases` are on
+// record but hidden until staff re-publish or withdraw them.
+const family = z.object({
+  link_id: z.uuid(),
+  contact_id: z.uuid(),
+  child_name: z.string().nullable(),
+  parent_name: z.string().nullable(),
+  accepted_at: z.string(),
+  verification_id: z.uuid().nullable(),
+  verified_at: z.string().nullable(),
+  revoked_at: z.string().nullable(),
+  active_releases: z.coerce.number().int().min(0),
+  hidden_releases: z.coerce.number().int().min(0).default(0),
+  eligible: z.boolean().default(true),
+});
+const familyRow = family.extend({
+  total_families: z.coerce.number().int().min(0).optional(),
+});
+const familyEmptyMetaRow = z.object({
+  link_id: z.null(),
+  contact_id: z.null(),
+  child_name: z.null(),
+  parent_name: z.null(),
+  accepted_at: z.null(),
+  verification_id: z.null(),
+  verified_at: z.null(),
+  revoked_at: z.null(),
+  active_releases: z.null(),
+  hidden_releases: z.null(),
+  eligible: z.null(),
+  total_families: z.coerce.number().int().min(1),
+});
+const previewItem = z.object({
+  kind,
+  source_id: z.uuid(),
+  title: z.string().nullable(),
+  grade: z.string().nullable(),
+  result: z.string().nullable(),
+  feedback: z.string().nullable(),
+  invoice_created_at: z.iso.datetime({ offset: true }).nullable(),
+  amount: z.string().nullable(),
+  paid_amount: z.string().nullable(),
+  currency: z.string().nullable(),
+  digest: z.string().regex(/^[0-9a-f]{64}$/u),
+  release_id: z.uuid().nullable(),
+  release_state: z.enum([
+    'unpublished',
+    'published',
+    'changed',
+    'revoked',
+    'unavailable',
+  ]),
+  published_at: z.string().nullable(),
+});
+const previewRow = previewItem.extend({
+  total_items: z.coerce.number().int().min(0).optional(),
+  learning_used: z.union([z.null(), z.coerce.number().int().min(0)]).optional(),
+  invoices_used: z.union([z.null(), z.coerce.number().int().min(0)]).optional(),
+});
+const previewEmptyMetaRow = z.object({
+  kind: z.null(),
+  source_id: z.null(),
+  title: z.null(),
+  grade: z.null(),
+  result: z.null(),
+  feedback: z.null(),
+  invoice_created_at: z.null(),
+  amount: z.null(),
+  paid_amount: z.null(),
+  currency: z.null(),
+  digest: z.null(),
+  release_id: z.null(),
+  release_state: z.null(),
+  published_at: z.null(),
+  total_items: z.coerce.number().int().min(0),
+  learning_used: z.union([z.null(), z.coerce.number().int().min(0)]),
+  invoices_used: z.union([z.null(), z.coerce.number().int().min(0)]),
+});
+
+const noStore = { 'Cache-Control': 'private, no-store' };
+
+function reply(body: unknown, status = 200) {
+  return NextResponse.json(body, { status, headers: noStore });
+}
+
+function fail(error: RpcError) {
+  switch (error?.code) {
+    case 'P0002':
+      return reply({ error: 'not_found' }, 404);
+    case '40001':
+      return reply({ error: 'preview_stale' }, 409);
+    case '23505':
+      return reply({ error: 'already_verified' }, 409);
+    case '42501':
+      return reply({ error: 'forbidden' }, 403);
+    case '22023':
+      return reply({ error: 'invalid_request' }, 400);
+    // The workspace's portal is switched off or not provisioned for it.
+    case '0A000':
+      return reply({ error: 'portal_disabled', code: 'portal_disabled' }, 403);
+    // The family is not currently eligible (archived, rebound, suspended).
+    case '55000':
+      return reply(
+        { error: 'family_unavailable', code: 'family_unavailable' },
+        409
+      );
+    // Publishing would exceed what the guardian read can return.
+    case '54000':
+      return reply({ error: 'guardian_limit', code: 'guardian_limit' }, 409);
+    default:
+      return reply({ error: 'unavailable' }, 503);
+  }
+}
+
+function readQuery<T extends z.ZodType>(request: Request, schema: T) {
+  const params = new URL(request.url).searchParams;
+  const keys = [...params.keys()];
+  // A repeated key is ambiguous, so it is refused rather than guessed.
+  if (new Set(keys).size !== keys.length) return null;
+  const parsed = schema.safeParse(Object.fromEntries(params));
+  return parsed.success ? (parsed.data as z.infer<T>) : null;
+}
+
+async function defaultRpc(): Promise<StaffRpc> {
+  const db = await createAdminClient({ noCookie: true });
+  const scoped = db.schema('private') as unknown as { rpc: StaffRpc };
+  return (fn, args) => scoped.rpc(fn, args);
+}
+
+export type StaffParentPortalAction =
+  | { type: 'families' }
+  | { type: 'verify' }
+  | { type: 'preview'; verificationId: string }
+  | { type: 'publish'; verificationId: string }
+  | { type: 'revoke'; verificationId: string };
+
+/**
+ * Staff side of the parent portal. Requires manage_users and
+ * view_users_private_info in the workspace, plus the permission for each kind
+ * of item: reports need view_user_groups_reports, test attempts and metrics
+ * need view_user_groups_scores, invoices need view_invoices. Staff with none
+ * of the three are refused, except that they can still withdraw: stopping
+ * sharing discloses nothing and is never blocked. Nothing is disclosed until
+ * staff publish named items for one verified family.
+ */
+export async function handleStaffParentPortal(
+  request: Request,
+  user: { id: string; email?: string | null },
+  rawWsId: string,
+  action: StaffParentPortalAction,
+  rpcFactory: () => Promise<StaffRpc> = defaultRpc
+) {
+  const permissions = await getPermissions({
+    wsId: rawWsId,
+    user: { id: user.id, email: user.email ?? null },
+    request,
+  });
+  if (!permissions) return reply({ error: 'not_found' }, 404);
+  if (
+    !permissions.containsPermission('manage_users') ||
+    !permissions.containsPermission('view_users_private_info')
+  ) {
+    return reply({ error: 'forbidden' }, 403);
+  }
+  const canSeeInvoices = permissions.containsPermission('view_invoices');
+  const canSeeReports = permissions.containsPermission(
+    'view_user_groups_reports'
+  );
+  const canSeeScores = permissions.containsPermission(
+    'view_user_groups_scores'
+  );
+  if (
+    action.type !== 'revoke' &&
+    !canSeeInvoices &&
+    !canSeeReports &&
+    !canSeeScores
+  ) {
+    return reply({ error: 'forbidden' }, 403);
+  }
+  const canSeeKind = (value: z.infer<typeof kind>) =>
+    value === 'invoice'
+      ? canSeeInvoices
+      : value === 'report'
+        ? canSeeReports
+        : canSeeScores;
+  // Kinds this staff member cannot see are dropped in SQL, so totals, counts
+  // and pages never include them.
+  const kindFilter = {
+    p_include_invoices: canSeeInvoices,
+    p_include_reports: canSeeReports,
+    p_include_scores: canSeeScores,
+  };
+  // Only the two list reads take (validated) query parameters.
+  if (
+    new URL(request.url).search &&
+    action.type !== 'families' &&
+    action.type !== 'preview'
+  ) {
+    return reply({ error: 'invalid_request' }, 400);
+  }
+
+  const verificationId =
+    'verificationId' in action ? id.safeParse(action.verificationId) : null;
+  if (verificationId && !verificationId.success) {
+    return reply({ error: 'not_found' }, 404);
+  }
+
+  let body: unknown;
+  if (request.method === 'POST') {
+    body = await request.json().catch(() => undefined);
+  }
+
+  const base = {
+    p_partner: STAFF_PARENT_PORTAL_PARTNER,
+    p_ws_id: permissions.wsId,
+  };
+
+  switch (action.type) {
+    case 'families': {
+      const query = readQuery(request, familiesQuery);
+      if (!query) return reply({ error: 'invalid_request' }, 400);
+      const limit = query.limit ?? FAMILIES_PAGE_SIZE;
+      const offset = query.offset ?? 0;
+      const rpc = await rpcFactory();
+      const { data, error } = await rpc('staff_parent_portal_families', {
+        ...base,
+        p_search: query.q ?? null,
+        p_limit: limit,
+        p_offset: offset,
+        ...kindFilter,
+      });
+      if (error) return fail(error);
+      if (Array.isArray(data) && data.length === 0) {
+        return reply({
+          families: [],
+          page: { limit, offset, total: 0 },
+        });
+      }
+      if (Array.isArray(data) && data.length === 1) {
+        const meta = familyEmptyMetaRow.safeParse(data[0]);
+        if (meta.success) {
+          return reply({
+            families: [],
+            page: { limit, offset, total: meta.data.total_families },
+          });
+        }
+      }
+      const parsed = z.array(familyRow).safeParse(data);
+      if (!parsed.success) return fail(null);
+      return reply({
+        families: parsed.data.map((row) => family.parse(row)),
+        page: {
+          limit,
+          offset,
+          total: parsed.data[0]?.total_families ?? parsed.data.length,
+        },
+      });
+    }
+    case 'verify': {
+      const parsed = verifyBody.safeParse(body);
+      if (!parsed.success) return reply({ error: 'invalid_request' }, 400);
+      const rpc = await rpcFactory();
+      const { data, error } = await rpc('staff_parent_portal_verify', {
+        ...base,
+        p_link_id: parsed.data.linkId,
+        p_actor: user.id,
+      });
+      if (error) return fail(error);
+      const verified = id.safeParse(data);
+      if (!verified.success) return fail(null);
+      return reply({ verificationId: verified.data }, 201);
+    }
+    case 'preview': {
+      const query = readQuery(request, previewQuery);
+      if (!query) return reply({ error: 'invalid_request' }, 400);
+      const limit = query.limit ?? PREVIEW_PAGE_SIZE;
+      const offset = query.offset ?? 0;
+      const rpc = await rpcFactory();
+      // Hidden kinds are dropped in SQL, so totals and pages never count rows
+      // this staff member cannot see. The filter below is defence in depth.
+      const { data, error } = await rpc('staff_parent_portal_preview_details', {
+        ...base,
+        p_verification_id: verificationId?.data,
+        p_kind: query.kind ?? null,
+        ...kindFilter,
+        p_limit: limit,
+        p_offset: offset,
+      });
+      if (error) return fail(error);
+      if (Array.isArray(data) && data.length === 0) {
+        return reply({ error: 'not_found' }, 404);
+      }
+      const visibility = {
+        canViewInvoices: canSeeInvoices,
+        canViewReports: canSeeReports,
+        canViewScores: canSeeScores,
+      };
+      // Guardian slot usage counts every kind, so it is shown only to staff
+      // who can see every kind it counts; otherwise it is unknown (null).
+      const usageOf = (row: {
+        learning_used?: number | null;
+        invoices_used?: number | null;
+      }) =>
+        row.learning_used === undefined ||
+        row.learning_used === null ||
+        !canSeeReports ||
+        !canSeeScores
+          ? null
+          : {
+              learning: row.learning_used,
+              learningMax: GUARDIAN_LIST_LIMIT,
+              invoices: canSeeInvoices ? (row.invoices_used ?? 0) : null,
+              invoicesMax: GUARDIAN_LIST_LIMIT,
+            };
+      if (Array.isArray(data) && data.length === 1) {
+        const meta = previewEmptyMetaRow.safeParse(data[0]);
+        if (meta.success) {
+          return reply({
+            items: [],
+            page: { limit, offset, total: meta.data.total_items },
+            ...visibility,
+            usage: usageOf(meta.data),
+          });
+        }
+      }
+      const parsed = z.array(previewRow).safeParse(data);
+      if (!parsed.success) return fail(null);
+      const first = parsed.data[0];
+      const items = parsed.data
+        .filter((item) => canSeeKind(item.kind))
+        .map((row) => previewItem.parse(row));
+      return reply({
+        items,
+        page: { limit, offset, total: first?.total_items ?? items.length },
+        ...visibility,
+        // Also unknown (null) before the parity migration or in legacy fixtures.
+        usage: first ? usageOf(first) : null,
+      });
+    }
+    case 'publish': {
+      const parsed = publishBody.safeParse(body);
+      if (!parsed.success) return reply({ error: 'invalid_request' }, 400);
+      if (parsed.data.items.some((item) => !canSeeKind(item.kind))) {
+        return reply({ error: 'forbidden' }, 403);
+      }
+      const rpc = await rpcFactory();
+      const { data, error } = await rpc('staff_parent_portal_publish', {
+        ...base,
+        p_verification_id: verificationId?.data,
+        p_actor: user.id,
+        p_items: parsed.data.items,
+      });
+      if (error) return fail(error);
+      const published = z.number().int().min(0).safeParse(data);
+      if (!published.success) return fail(null);
+      return reply({ published: published.data });
+    }
+    case 'revoke': {
+      const parsed = revokeBody.safeParse(body);
+      if (!parsed.success) return reply({ error: 'invalid_request' }, 400);
+      const rpc = await rpcFactory();
+      const { error } =
+        'releaseId' in parsed.data
+          ? await rpc('staff_parent_portal_revoke_release', {
+              ...base,
+              p_verification_id: verificationId?.data,
+              p_release_id: parsed.data.releaseId,
+              p_actor: user.id,
+            })
+          : await rpc('staff_parent_portal_revoke_family', {
+              ...base,
+              p_verification_id: verificationId?.data,
+              p_actor: user.id,
+            });
+      if (error) return fail(error);
+      return reply({ revoked: true });
+    }
+  }
+}

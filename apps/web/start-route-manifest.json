@@ -12,9 +12,9 @@
   },
   "crons": [],
   "summary": {
-    "total": 1031,
+    "total": 1037,
     "categories": {
-      "api": 801,
+      "api": 807,
       "api-rewrite": 5,
       "candidate-probe": 1,
       "metadata": 9,
@@ -23,7 +23,7 @@
       "satellite-bridge": 12,
       "service-worker": 1
     },
-    "dispositions": { "native-Start": 12, "Next-fallback": 1019 }
+    "dispositions": { "native-Start": 12, "Next-fallback": 1025 }
   },
   "routes": [
     {
@@ -4030,6 +4030,22 @@
       "cronOwner": null
     },
     {
+      "pattern": "/api/v1/partners/easy/parent/children/[childId]",
+      "source": "apps/web/src/app/api/v1/partners/easy/parent/children/[childId]/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/partners/easy/parent/children",
+      "source": "apps/web/src/app/api/v1/partners/easy/parent/children/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
       "pattern": "/api/v1/people/changes",
       "source": "apps/web/src/app/api/v1/people/changes/route.ts",
       "category": "api",
@@ -6400,6 +6416,38 @@
     {
       "pattern": "/api/v1/workspaces/[wsId]/office/items",
       "source": "apps/web/src/app/api/v1/workspaces/[wsId]/office/items/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/workspaces/[wsId]/parent-portal/families/[verificationId]/publish",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/parent-portal/families/[verificationId]/publish/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/workspaces/[wsId]/parent-portal/families/[verificationId]/revoke",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/parent-portal/families/[verificationId]/revoke/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/workspaces/[wsId]/parent-portal/families/[verificationId]",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/parent-portal/families/[verificationId]/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/workspaces/[wsId]/parent-portal/families",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/parent-portal/families/route.ts",
       "category": "api",
       "owner": "web-next",
       "disposition": "Next-fallback",

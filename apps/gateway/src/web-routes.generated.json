@@ -1512,6 +1512,16 @@
     {
       "family": "api-core",
       "localized": false,
+      "pattern": "/api/v1/partners/easy/parent/children/[childId]"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/partners/easy/parent/children"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
       "pattern": "/api/v1/people/changes"
     },
     {
@@ -2988,6 +2998,26 @@
       "family": "api-core",
       "localized": false,
       "pattern": "/api/v1/workspaces/[wsId]/office/items"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/workspaces/[wsId]/parent-portal/families/[verificationId]/publish"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/workspaces/[wsId]/parent-portal/families/[verificationId]/revoke"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/workspaces/[wsId]/parent-portal/families/[verificationId]"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/workspaces/[wsId]/parent-portal/families"
     },
     {
       "family": "api-core",

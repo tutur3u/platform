@@ -14,6 +14,8 @@ This inventory lists concrete Next page and handler files, including generated w
 
 | URL pattern | Page or HTTP methods | Source |
 | --- | --- | --- |
+| `/api/v1/users/chatgpt` | DELETE, GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/users/chatgpt/route.ts) |
+| `/api/v1/users/me/ai-data-consent` | GET, PUT | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/users/me/ai-data-consent/route.ts) |
 | `/api/v1/users/me/analytics-consent` | PUT | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/users/me/analytics-consent/route.ts) |
 | `/api/v1/users/me/avatar` | DELETE | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/users/me/avatar/route.ts) |
 | `/api/v1/users/me/avatar/upload` | OPTIONS, PUT | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/users/me/avatar/upload/route.ts) |
@@ -192,7 +194,5 @@ This inventory lists concrete Next page and handler files, including generated w
 | `/api/v1/workspaces/[wsId]/external-projects/webgl-packages/extract-callback` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/external-projects/webgl-packages/extract-callback/route.ts) |
 | `/api/v1/workspaces/[wsId]/external-projects/webgl-packages/finalize` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/external-projects/webgl-packages/finalize/route.ts) |
 | `/api/v1/workspaces/[wsId]/external-projects/webgl-packages/upload` | OPTIONS, PUT | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/external-projects/webgl-packages/upload/route.ts) |
-| `/api/v1/workspaces/[wsId]/external-projects/webgl-packages/upload-url` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/external-projects/webgl-packages/upload-url/route.ts) |
-| `/api/v1/workspaces/[wsId]/finance/bill-splits/[splitId]/activity/[reportId]/proof` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/finance/bill-splits/%5BsplitId%5D/activity/%5BreportId%5D/proof/route.ts) |
 
 [All apps and services](/reference/repository/catalog). [Versions](/reference/repository/versions).
