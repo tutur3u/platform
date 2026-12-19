@@ -149,7 +149,11 @@ describe('GH-8471 diverged latch is fail-closed (option A)', () => {
 
   it('only an operator resolution naming the current epoch clears it, and is recorded once', () => {
     const { call, store } = latchedWithQueuedAhead();
-    const resolve = (expectedEpoch: number, now: number) =>
+    const resolve = (
+      expectedEpoch: number,
+      now: number,
+      ackId = 'DESK-ACK-1'
+    ) =>
       runMainFollowOperation(
         store,
         (w) => w(),
@@ -159,7 +163,7 @@ describe('GH-8471 diverged latch is fail-closed (option A)', () => {
           actor: 'release-owner',
           operator: 'ops-bot',
           reason: 'checked live',
-          ackId: 'DESK-ACK-1',
+          ackId,
           expectedEpoch,
         },
         now
@@ -193,20 +197,33 @@ describe('GH-8471 diverged latch is fail-closed (option A)', () => {
       metaBefore
     );
 
-    // Replay: no second clear, no second audit record.
-    const replay = resolve(1, T0 + 7);
-    expect(replay.ok).toBe(false);
-    expect(cal(call, T0 + 7).liveDivergedResolutions).toHaveLength(1);
+    // Replay: no second clear, no second audit record, with the same ACK id
+    // or a fresh one (the latch, not only the ACK id, refuses it).
+    for (const ackId of ['DESK-ACK-1', 'DESK-ACK-9']) {
+      const replay = resolve(1, T0 + 7, ackId);
+      expect(replay.ok ? null : replay.code).toBe('CONFLICT');
+      expect(cal(call, T0 + 7).liveDivergedResolutions).toHaveLength(1);
+    }
 
     // A later divergence latches again; the old resolution cannot cover it.
     call(enqueueOp(DIVERGED, sha(1), 'diverged', 1, sha(2)), T0 + 8);
     expect(cal(call, T0 + 8).liveDiverged).toBe(true);
-    expect(resolve(1, T0 + 9).ok).toBe(false);
+    expect(resolve(1, T0 + 9, 'DESK-ACK-2').ok).toBe(false);
     expect(cal(call, T0 + 9).liveDiverged).toBe(true);
     expect(cal(call, T0 + 9).liveDivergedResolutions).toHaveLength(1);
 
-    // Resolving the new epoch appends; the first record is kept intact.
-    expect(resolve(2, T0 + 10).ok).toBe(true);
+    // One ACK clears one epoch: the first ACK id, in any letter case, is
+    // refused on the new epoch with no write.
+    const latched = JSON.stringify(cal(call, T0 + 9));
+    for (const reused of ['DESK-ACK-1', 'desk-ack-1', 'Desk-Ack-1']) {
+      const again = resolve(2, T0 + 9, reused);
+      expect(again.ok ? null : again.code).toBe('CONFLICT');
+      expect(JSON.stringify(cal(call, T0 + 9))).toBe(latched);
+    }
+
+    // Resolving the new epoch with a fresh ACK appends; the first record is
+    // kept intact.
+    expect(resolve(2, T0 + 10, 'DESK-ACK-2').ok).toBe(true);
     const audit = cal(call, T0 + 10).liveDivergedResolutions ?? [];
     expect(audit.map((r) => [r.epoch, r.resolvedAt])).toEqual([
       [1, T0 + 6],
@@ -354,7 +371,7 @@ describe('GH-8471 diverged latch is fail-closed (option A)', () => {
     }
   });
 
-  describe('two items for one app in one enqueue never race the latch', () => {
+  describe('two items for one app in one enqueue are refused in the core', () => {
     const pair = (
       first: 'diverged' | 'ahead',
       second: 'diverged' | 'ahead',
@@ -378,41 +395,40 @@ describe('GH-8471 diverged latch is fail-closed (option A)', () => {
       return h;
     }
 
-    it('[diverged, ahead] on an unlatched app keeps the divergence and the epoch', () => {
-      const { call } = queuedAhead();
-      const res = call(pair('diverged', 'ahead', 0), T0 + 2);
-      expect(res.results.map((r: { action: string }) => r.action)).toEqual([
-        'ignored_live_diverged',
-        'ignored_live_diverged',
-      ]);
-      const entry = cal(call, T0 + 2);
-      expect(entry.liveDiverged).toBe(true);
-      expect(entry.liveDivergedEpoch).toBe(1);
-      expect(entry.queued?.sha).toBe(sha(2));
-    });
+    const cases: Array<
+      [string, 'diverged' | 'ahead', 'diverged' | 'ahead', boolean]
+    > = [
+      ['[diverged, ahead] unlatched', 'diverged', 'ahead', false],
+      ['[ahead, diverged] unlatched', 'ahead', 'diverged', false],
+      ['[ahead, ahead] unlatched', 'ahead', 'ahead', false],
+      ['[diverged, ahead@E] latched at E', 'diverged', 'ahead', true],
+      ['[ahead@E, diverged] latched at E', 'ahead', 'diverged', true],
+    ];
+    for (const [name, first, second, latched] of cases) {
+      it(`${name}: INVALID_STATE, nothing read into or written to the store`, () => {
+        const h = latched ? latchedWithQueuedAhead() : queuedAhead();
+        const now = T0 + 5;
+        const before = JSON.stringify(h.call({ op: 'status' }, now));
+        const res = runMainFollowOperation(
+          h.store,
+          (w) => w(),
+          pair(first, second, latched ? 1 : 0),
+          now
+        );
+        expect(res.ok).toBe(false);
+        expect(res.ok ? null : res.code).toBe('INVALID_STATE');
+        expect(JSON.stringify(h.call({ op: 'status' }, now))).toBe(before);
+      });
+    }
 
-    it('[diverged, ahead@E] on an app latched at E never clears', () => {
-      const { call } = latchedWithQueuedAhead();
-      call(pair('diverged', 'ahead', 1), T0 + 5);
-      const entry = cal(call, T0 + 5);
-      expect(entry.liveDiverged).toBe(true);
-      expect(entry.liveDivergedEpoch).toBe(2);
-      expect(entry.queued?.sha).toBe(sha(2));
-    });
-
-    it('[ahead, diverged] stores exactly what the results report', () => {
+    it('the same delivery with one item per app is accepted (control)', () => {
       const { call } = queuedAhead();
-      const res = call(pair('ahead', 'diverged', 0), T0 + 2);
-      // The second item's basis (queued sha 2) is stale once the first item
-      // queued sha 3, so it is refused instead of overwriting that write.
+      const one = pair('ahead', 'ahead', 0) as EnqueueOperation;
+      const res = call({ ...one, items: [one.items[0]!] }, T0 + 5);
       expect(res.results.map((r: { action: string }) => r.action)).toEqual([
         'superseded_queued',
-        'ignored_stale_ancestry_basis',
       ]);
-      const entry = cal(call, T0 + 2);
-      expect(entry.queued?.sha).toBe(sha(3));
-      expect(entry.liveDiverged).toBe(false);
-      expect(call({ op: 'status' }, T0 + 2).meta.lastEnqueuedSha).toBe(sha(3));
+      expect(cal(call, T0 + 5).queued?.sha).toBe(sha(3));
     });
   });
 });

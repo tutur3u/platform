@@ -118,6 +118,7 @@ export interface SnapshotObs {
       queuedRev: number | null;
       blockedByEnv: boolean;
       liveDiverged: boolean;
+      liveDivergedEpoch: number;
     }
   >;
 }
@@ -162,6 +163,7 @@ export interface ExpectedModel {
       queued: number | null;
       blockedByEnv: boolean;
       liveDiverged: boolean;
+      liveDivergedEpoch: number;
     }
   >;
 }
@@ -532,6 +534,7 @@ export function model(history: History): ExpectedModel {
           queued: state[app].queued?.rev ?? null,
           blockedByEnv: state[app].blockedByEnv,
           liveDiverged: state[app].latched,
+          liveDivergedEpoch: state[app].epoch,
         },
       ])
     ) as ExpectedModel['finalApps'],
@@ -674,6 +677,15 @@ export function check(
           'snapshot',
           `final state mismatch for ${app}`,
           'newest supersedes',
+          { actual: obs, expected: exp }
+        );
+      // GH-8471: the store epoch must count EVERY diverged observation, as
+      // the model's does; a missed bump lets a stale proof clear the latch.
+      if (obs.liveDivergedEpoch !== exp.liveDivergedEpoch)
+        return violation(
+          'snapshot',
+          `diverged epoch mismatch for ${app}`,
+          'diverged latch halts dispatches',
           { actual: obs, expected: exp }
         );
     }

@@ -3,6 +3,7 @@ import {
   chargeBudget,
   chargeGithubWrites,
   defaultAppState,
+  fail,
   maybeEmitBudgetAlert,
   maybeEmitGithubWriteAlert,
   selectDispatchCandidates,
@@ -32,6 +33,15 @@ export function enqueue(
   items: EnqueueItem[],
   now: number
 ) {
+  // GH-8471 follow-up: one item per app is enforced in the core too (not
+  // only at HTTP), so no caller can make two items for one app race. A
+  // duplicate refuses the whole delivery before any read or write.
+  const seenApps = new Set<string>();
+  for (const item of items) {
+    if (seenApps.has(item.app))
+      fail('INVALID_STATE', `Duplicate app in enqueue items: ${item.app}`);
+    seenApps.add(item.app);
+  }
   const meta = store.readMeta();
   const day = utcDay(now);
   const overBudget =
@@ -41,9 +51,8 @@ export function enqueue(
   const paused = meta.stopped || overBudget;
 
   const results: EnqueueItemResult[] = [];
-  // GH-8471: one pending row per app. A later item for the same app reads
-  // the earlier item's pending write, never the stale stored row, so items
-  // cannot overwrite each other (the HTTP layer also rejects duplicate apps).
+  // GH-8471: one pending row per app (duplicates are refused above; the
+  // pending read stays as defence in depth against a stale stored row).
   const pending = new Map<string, AppQueueState>();
   const updates = {
     push(next: AppQueueState) {

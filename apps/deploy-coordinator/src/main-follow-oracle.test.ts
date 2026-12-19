@@ -18,120 +18,161 @@ import {
   type Step,
 } from './main-follow-oracle-model';
 
-const stepArb: fc.Arbitrary<Step> = fc.oneof(
-  {
-    weight: 7,
-    arbitrary: fc.record({
-      kind: fc.constant('enqueue' as const),
-      app: fc.constantFrom(...APPS),
-      rev: fc.integer({ min: 0, max: 6 }),
-      affecting: fc.boolean(),
-    }),
-  },
-  {
-    // GH-8471: proofs echoing a pre-divergence (-1) or never-issued (+1) epoch.
-    weight: 2,
-    arbitrary: fc.record({
-      kind: fc.constant('enqueue' as const),
-      app: fc.constantFrom(...APPS),
-      rev: fc.integer({ min: 0, max: 6 }),
-      affecting: fc.boolean(),
-      epochOffset: fc.constantFrom(-1 as const, 1 as const),
-    }),
-  },
-  {
-    weight: 1,
-    arbitrary: fc.record({
-      kind: fc.constant('resolve_diverged' as const),
-      app: fc.constantFrom(...APPS),
-      epochOffset: fc.constantFrom(-1 as const, 0 as const, 1 as const),
-    }),
-  },
-  {
-    weight: 5,
-    arbitrary: fc.record({
-      kind: fc.constant('claim' as const),
-      confirm: fc.boolean(),
-    }),
-  },
+// GH-8471: built per app set, so one history branch can focus on a single
+// app where latch, epoch and resolution steps actually meet; `focus` also
+// raises the latch-step weights there.
+const makeStepArb = (
+  apps: ReadonlyArray<OracleApp>,
+  focus = false
+): fc.Arbitrary<Step> =>
+  fc.oneof(
+    {
+      weight: 7,
+      arbitrary: fc.record({
+        kind: fc.constant('enqueue' as const),
+        app: fc.constantFrom(...apps),
+        rev: fc.integer({ min: 0, max: 6 }),
+        affecting: fc.boolean(),
+      }),
+    },
+    {
+      // GH-8471: diverged deliveries, so latches and repeat observations
+      // (epoch bumps) are common, not a 1-in-7 side effect of the branch above.
+      weight: focus ? 5 : 2,
+      arbitrary: fc.record({
+        kind: fc.constant('enqueue' as const),
+        app: fc.constantFrom(...apps),
+        rev: fc.constant(0),
+        affecting: fc.boolean(),
+      }),
+    },
+    {
+      // GH-8471: proofs echoing a pre-divergence (-1) or never-issued (+1) epoch.
+      weight: focus ? 5 : 3,
+      arbitrary: fc.record({
+        kind: fc.constant('enqueue' as const),
+        app: fc.constantFrom(...apps),
+        rev: fc.integer({ min: 0, max: 6 }),
+        affecting: fc.boolean(),
+        epochOffset: fc.constantFrom(-1 as const, 1 as const),
+      }),
+    },
+    {
+      weight: focus ? 5 : 3,
+      arbitrary: fc.record({
+        kind: fc.constant('resolve_diverged' as const),
+        app: fc.constantFrom(...apps),
+        epochOffset: fc.constantFrom(-1 as const, 0 as const, 1 as const),
+      }),
+    },
+    {
+      weight: 5,
+      arbitrary: fc.record({
+        kind: fc.constant('claim' as const),
+        confirm: fc.boolean(),
+      }),
+    },
+    {
+      weight: 3,
+      arbitrary: fc.record({
+        kind: fc.constant('fail' as const),
+        app: fc.constantFrom(...apps),
+        mode: fc.constantFrom<FailMode>(
+          'transient',
+          'rate_limited',
+          'ambiguous'
+        ),
+      }),
+    },
+    {
+      weight: 4,
+      arbitrary: fc.record({
+        kind: fc.constant('report' as const),
+        app: fc.constantFrom(...apps),
+        outcome: fc.constantFrom<ReportOutcome>(
+          'succeeded',
+          'failed',
+          'cancelled',
+          'infra_failed'
+        ),
+      }),
+    },
+    {
+      weight: 4,
+      arbitrary: fc.record({
+        kind: fc.constant('complete' as const),
+        app: fc.constantFrom(...apps),
+        outcome: fc.constantFrom('succeeded' as const, 'failed' as const),
+      }),
+    },
+    {
+      weight: 2,
+      arbitrary: fc.record({
+        kind: fc.constant('duplicate_complete' as const),
+        app: fc.constantFrom(...apps),
+        outcome: fc.constantFrom('succeeded' as const, 'failed' as const),
+      }),
+    },
+    {
+      weight: 2,
+      arbitrary: fc.record({
+        kind: fc.constant('live_advance' as const),
+        app: fc.constantFrom(...apps),
+      }),
+    },
+    {
+      weight: 1,
+      arbitrary: fc.record({
+        kind: fc.constant('env_stop' as const),
+        app: fc.constantFrom(...apps),
+      }),
+    },
+    {
+      weight: 2,
+      arbitrary: fc.record({
+        kind: fc.constant('env_sync_resume' as const),
+        app: fc.constantFrom(...apps),
+      }),
+    },
+    {
+      weight: 2,
+      arbitrary: fc.record({
+        kind: fc.constant('settle_timeouts' as const),
+        advanceMs: fc.constantFrom(60_000, 11 * 60_000, 96 * 60_000),
+      }),
+    },
+    {
+      weight: 1,
+      arbitrary: fc.record({ kind: fc.constant('stop' as const) }),
+    },
+    {
+      weight: 1,
+      arbitrary: fc.record({ kind: fc.constant('resume' as const) }),
+    }
+  );
+
+const historiesArb: fc.Arbitrary<History> = fc.oneof(
   {
     weight: 3,
     arbitrary: fc.record({
-      kind: fc.constant('fail' as const),
-      app: fc.constantFrom(...APPS),
-      mode: fc.constantFrom<FailMode>('transient', 'rate_limited', 'ambiguous'),
+      steps: fc.array(makeStepArb(APPS), { minLength: 1, maxLength: 35 }),
     }),
   },
   {
-    weight: 4,
-    arbitrary: fc.record({
-      kind: fc.constant('report' as const),
-      app: fc.constantFrom(...APPS),
-      outcome: fc.constantFrom<ReportOutcome>(
-        'succeeded',
-        'failed',
-        'cancelled',
-        'infra_failed'
-      ),
-    }),
-  },
-  {
-    weight: 4,
-    arbitrary: fc.record({
-      kind: fc.constant('complete' as const),
-      app: fc.constantFrom(...APPS),
-      outcome: fc.constantFrom('succeeded' as const, 'failed' as const),
-    }),
-  },
-  {
+    // GH-8471: single-app histories that start from a known live SHA, so
+    // latch, repeat-diverged, stale/future epoch proofs and resolutions hit
+    // the same app often. Every step still comes from the step arbitrary.
     weight: 2,
-    arbitrary: fc.record({
-      kind: fc.constant('duplicate_complete' as const),
-      app: fc.constantFrom(...APPS),
-      outcome: fc.constantFrom('succeeded' as const, 'failed' as const),
-    }),
-  },
-  {
-    weight: 2,
-    arbitrary: fc.record({
-      kind: fc.constant('live_advance' as const),
-      app: fc.constantFrom(...APPS),
-    }),
-  },
-  {
-    weight: 1,
-    arbitrary: fc.record({
-      kind: fc.constant('env_stop' as const),
-      app: fc.constantFrom(...APPS),
-    }),
-  },
-  {
-    weight: 2,
-    arbitrary: fc.record({
-      kind: fc.constant('env_sync_resume' as const),
-      app: fc.constantFrom(...APPS),
-    }),
-  },
-  {
-    weight: 2,
-    arbitrary: fc.record({
-      kind: fc.constant('settle_timeouts' as const),
-      advanceMs: fc.constantFrom(60_000, 11 * 60_000, 96 * 60_000),
-    }),
-  },
-  {
-    weight: 1,
-    arbitrary: fc.record({ kind: fc.constant('stop' as const) }),
-  },
-  {
-    weight: 1,
-    arbitrary: fc.record({ kind: fc.constant('resume' as const) }),
+    arbitrary: fc
+      .array(makeStepArb(['calendar'], true), {
+        minLength: 1,
+        maxLength: 34,
+      })
+      .map((steps): History => ({
+        steps: [{ kind: 'live_advance', app: 'calendar' }, ...steps],
+      })),
   }
 );
-
-const historiesArb: fc.Arbitrary<History> = fc.record({
-  steps: fc.array(stepArb, { minLength: 1, maxLength: 35 }),
-});
 
 const constructed: ReadonlyArray<ConstructedHistory<History>> = [
   {
@@ -248,6 +289,7 @@ const constructed: ReadonlyArray<ConstructedHistory<History>> = [
       'post-divergence ahead proof cleared latch',
       'future-epoch ahead proof kept latch',
       'live change kept latch',
+      'repeat diverged observation bumped epoch',
       'wrong-epoch resolution refused',
       'operator resolution cleared latch',
     ],
@@ -353,6 +395,7 @@ oracleProperty({
       'post-divergence ahead proof cleared latch',
       'future-epoch ahead proof kept latch',
       'live change kept latch',
+      'repeat diverged observation bumped epoch',
       'wrong-epoch resolution refused',
       'operator resolution cleared latch',
     ],
@@ -524,6 +567,36 @@ oracleProperty({
               }
             : obs
         ),
+    },
+    {
+      // GH-8471: a store that stops counting repeat diverged observations
+      // ends on a lower epoch than the model.
+      name: 'rejects_missed_epoch_bump',
+      law: 'diverged latch halts dispatches',
+      history: { constructed: 'diverged_latch_fail_closed' },
+      corrupt: (trace) => {
+        const last = trace.reduce(
+          (found, obs, idx) => (obs.checkpoint === 'snapshot' ? idx : found),
+          -1
+        );
+        return trace.map((obs, idx) => {
+          if (idx !== last) return obs;
+          const snap = obs.value as SnapshotObs;
+          return {
+            ...obs,
+            value: {
+              ...snap,
+              apps: {
+                ...snap.apps,
+                calendar: {
+                  ...snap.apps.calendar,
+                  liveDivergedEpoch: snap.apps.calendar.liveDivergedEpoch - 1,
+                },
+              },
+            },
+          };
+        });
+      },
     },
     {
       name: 'rejects_dispatch_while_stopped',

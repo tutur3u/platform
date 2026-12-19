@@ -87,7 +87,8 @@ export function driver(
           actor: 'oracle',
           operator: 'oracle',
           reason: 'oracle resolution',
-          ackId: 'ORACLE-ACK-1',
+          // One ACK clears one epoch: every resolution uses a fresh id.
+          ackId: `ORACLE-ACK-${stepIdx}`,
           expectedEpoch: epoch + step.epochOffset,
         },
         now
@@ -291,6 +292,7 @@ export function driver(
               queuedRev: entry?.queued ? shaToRev(entry.queued.sha) : null,
               blockedByEnv: entry?.blockedByEnv ?? false,
               liveDiverged: entry?.liveDiverged ?? false,
+              liveDivergedEpoch: entry?.liveDivergedEpoch ?? 0,
             },
           ];
         })
@@ -343,6 +345,12 @@ export function reached(
       const c = curr.apps[step.app];
       if (step.rev <= 0 && p.liveRev > 0 && c.liveDiverged)
         states.add('diverged delivery latched');
+      if (
+        step.rev <= 0 &&
+        p.liveDiverged &&
+        c.liveDivergedEpoch === p.liveDivergedEpoch + 1
+      )
+        states.add('repeat diverged observation bumped epoch');
       if (p.liveDiverged && c.liveDiverged && step.rev > p.liveRev) {
         if (step.epochOffset === -1)
           states.add('pre-divergence ahead proof kept latch');
