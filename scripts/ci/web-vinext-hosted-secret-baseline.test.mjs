@@ -326,6 +326,13 @@ const refusals = [
     FAIL.shape,
   ],
   [
+    'an extra resources key on the pipeline upload',
+    (versions) => {
+      versions[0].resources.routes = ['evil.example/*'];
+    },
+    FAIL.shape,
+  ],
+  [
     'an extra top-level key in a step',
     (versions) => {
       versions.at(-1).routes = ['evil.example/*'];
