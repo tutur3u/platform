@@ -93,8 +93,10 @@ function claims(phase: StartPhase, pattern: string) {
 
 /**
  * Reassigns the route entries each enabled phase claims to the Start family,
- * in place, keeping pattern, locale flag and order. Replacing every claimed
- * entry's family with its `previous` gives back the input table exactly.
+ * in place, keeping pattern, locale flag and order. Setting every claimed
+ * entry's family back to its `previous` and dropping its `previous` and
+ * `phase` keys gives back the input routes exactly (the generated table then
+ * also drops the `start` family entry).
  * Unmatched paths under a claimed subtree keep their current owner: no route
  * is added. Fails when an enabled phase claims nothing (a stale or misspelled
  * pattern) or two phases claim the same entry.

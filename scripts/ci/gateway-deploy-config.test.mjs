@@ -619,3 +619,16 @@ test('ignores a process environment value for the Research routing switch', () =
     'false'
   );
 });
+
+test('refuses a live secret named GATEWAY_WEB_START_PHASES', () => {
+  assert.throws(
+    () =>
+      deployConfig(
+        base,
+        [...live, { type: 'secret_text', name: 'GATEWAY_WEB_START_PHASES' }],
+        activatedFamilies,
+        env
+      ),
+    /GATEWAY_WEB_START_PHASES is a live gateway secret/u
+  );
+});

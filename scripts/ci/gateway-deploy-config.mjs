@@ -229,6 +229,7 @@ export function deployConfig(
   for (const name of [
     ...ORIGIN_NAMES,
     'GATEWAY_WEB_FAMILIES',
+    'GATEWAY_WEB_START_PHASES',
     MOUNT_PATHS,
     ...COMMITTED_SWITCHES,
   ]) {

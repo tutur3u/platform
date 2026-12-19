@@ -1,11 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { loadStartPhases, START_FAMILY } from '../start-phases';
 import {
   buildGatewayRouteTable,
   entryPattern,
   GATEWAY_ROUTES_FILE,
 } from './gateway-routes';
-import { loadStartPhases, START_FAMILY } from '../start-phases';
 
 describe('gateway route table', () => {
   it('matches the committed apps/gateway table', () => {

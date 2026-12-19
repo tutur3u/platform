@@ -526,6 +526,24 @@ describe('Start phase routing', () => {
           }
         }
       }
+      for (const path of [
+        ...webRouteTable.families.map(
+          (family) => `/_f/${family.id}/_next/static/chunks/a.js`
+        ),
+        '/_f/public-docs/_next/static/chunks/a.js',
+        '/_next/static/chunks/a.js',
+        '/_next/image',
+        '/_vinext/x',
+        '/media/logo.png',
+        '/media',
+        '/ui//setup',
+        '/ui%2Fsetup',
+        '/UI/Setup',
+        '/vi',
+        '/',
+      ]) {
+        expect(serve(path, e), path).toBe(routeFamily(path, LOCALES));
+      }
     }
   });
 
