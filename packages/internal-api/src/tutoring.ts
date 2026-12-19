@@ -4,10 +4,7 @@ import {
   type InternalApiClientOptions,
   type InternalApiQuery,
 } from './client';
-import {
-  InternalApiError,
-  parseInternalApiError,
-} from './internal-api-error';
+import { InternalApiError, parseInternalApiError } from './internal-api-error';
 import type { TutoringPolicy } from './tutoring-policy';
 
 export type TutoringReasonType = 'ABSENT_RECOVERY' | 'WEAK_SUPPORT' | 'CUSTOM';
