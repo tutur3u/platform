@@ -23,10 +23,7 @@ export async function findSessionConflicts({
   sbAdmin: TypedSupabaseClient;
   sessionId: string;
   slot: TutoringSessionSlotInput;
-}): Promise<
-  | { conflicts: TutoringSessionConflict[]; error: null }
-  | { conflicts: null; error: unknown }
-> {
+}): Promise<{ conflicts: TutoringSessionConflict[]; error: unknown }> {
   const client = sbAdmin.schema('private');
   const sessionDates = getAdjacentSessionDates(slot.sessionDate);
   const teacherQuery = slot.teacherUserId
@@ -51,9 +48,12 @@ export async function findSessionConflicts({
     studentQuery,
   ]);
   const error = teacherResult.error ?? studentResult.error;
-  if (error) return { conflicts: null, error };
+  if (error) return { conflicts: [], error };
 
-  const rows = new Map<string, (typeof studentResult.data)[number]>();
+  const rows = new Map<
+    string,
+    NonNullable<typeof studentResult.data>[number]
+  >();
   for (const row of [
     ...(teacherResult.data ?? []),
     ...(studentResult.data ?? []),
