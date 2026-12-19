@@ -1,5 +1,5 @@
 import { addDays, addMonths, daysBetween, toDayNumber } from './dates';
-import { findBandIndex, rateFor } from './rate-table';
+import { findBandIndex, lastBandDay, rateFor } from './rate-table';
 import type {
   CouponPayment,
   InstrumentLot,
@@ -94,6 +94,7 @@ export function couponsReceived(
  * Value of selling `quantity` certificates of a lot on `saleDate`.
  * The rate of the band reached on the sale day applies to every day held;
  * the tier is the lot's pinned tier. Proceeds net out coupons already paid.
+ * Throws past the table's last band (see `lastSaleDate`).
  */
 export function saleBreakdown(
   lot: InstrumentLot,
@@ -123,6 +124,14 @@ export function saleBreakdown(
       0
     );
   const principal = quantity * lot.faceValue;
+  const proceeds = principal + tableReturn - couponsNetted;
+  if (
+    ![principal, tableReturn, couponsNetted, proceeds].every(
+      Number.isSafeInteger
+    )
+  ) {
+    throw new RangeError('The sale amounts exceed the safe integer range.');
+  }
   return {
     daysHeld,
     bandIndex: findBandIndex(table, daysHeld),
@@ -131,8 +140,19 @@ export function saleBreakdown(
     principal,
     tableReturn,
     couponsNetted,
-    proceeds: principal + tableReturn - couponsNetted,
+    proceeds,
   };
+}
+
+/**
+ * Last date the lot's table prices a sale. After it `saleBreakdown` throws:
+ * the table gives no rate, so S6 alerts should treat it as a sell-by date.
+ */
+export function lastSaleDate(
+  lot: Pick<InstrumentLot, 'purchaseDate'>,
+  table: RateTable
+): IsoDate {
+  return addDays(lot.purchaseDate, lastBandDay(table));
 }
 
 /**

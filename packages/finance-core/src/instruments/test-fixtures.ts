@@ -4,7 +4,7 @@
  * Table v2, every lot and every coupon are SYNTHETIC; no real holdings.
  */
 import { projectCouponDates, couponForPeriod } from './valuation';
-import { findTierIndex } from './rate-table';
+import { tierAtPurchase } from './rate-table';
 import { addMonths } from './dates';
 import type { CouponPayment, InstrumentLot, RateTable } from './types';
 import type { LotContext } from './optimiser';
@@ -169,7 +169,7 @@ export function makeLot(
     faceValue: FACE,
     purchaseDate,
     rateTableId: tableId,
-    tierIndex: findTierIndex(t, quantity * FACE),
+    tierIndex: tierAtPurchase(t, FACE, quantity),
   };
 }
 

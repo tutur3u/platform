@@ -1,4 +1,5 @@
 import { addDays, daysBetween, toDayNumber } from './dates';
+import { lastBandDay } from './rate-table';
 import { couponsReceived, saleBreakdown } from './valuation';
 import type { CouponPayment, InstrumentLot, IsoDate, RateTable } from './types';
 
@@ -73,14 +74,18 @@ export function terminalValue(
 }
 
 /**
- * Every day held from the start to the horizon. Proceeds reinvested at the
- * alternative rate make value non-linear inside a band, and coupons step it,
- * so the scan is exhaustive (at most one band table's length per lot).
+ * Every day held from the start (or the purchase, if later) to the horizon,
+ * capped at the table's last band. Proceeds reinvested at the alternative
+ * rate make value non-linear inside a band, and coupons step it, so the scan
+ * is exhaustive (at most one band table's length per lot).
  */
 export function candidateDays(ctx: LotContext, opts: PlanOptions): number[] {
-  const lo = daysBetween(ctx.lot.purchaseDate, opts.from);
-  const hi = daysBetween(ctx.lot.purchaseDate, opts.horizon);
-  if (hi < lo || lo < 0) return [];
+  const lo = Math.max(0, daysBetween(ctx.lot.purchaseDate, opts.from));
+  const hi = Math.min(
+    daysBetween(ctx.lot.purchaseDate, opts.horizon),
+    lastBandDay(ctx.table)
+  );
+  if (hi < lo) return [];
   return Array.from({ length: hi - lo + 1 }, (_, i) => lo + i);
 }
 
@@ -120,6 +125,11 @@ export interface CashNeedPlan {
  * Cover `amount` by `needDate`: planned sales on or before the date count
  * first, then the smallest number of certificates from one lot whose early
  * sale gives up the least. Options are sorted cheapest first.
+ *
+ * Limits (owner to note): each option sells from a single lot and only on
+ * `needDate`; coupons paid before `needDate` are not counted toward it; and
+ * a quantity other than 1 or the whole lot means several one-certificate
+ * transfers (see `isAllowedSaleQuantity`).
  */
 export function planCashNeed(
   lots: LotContext[],
@@ -127,8 +137,11 @@ export function planCashNeed(
   needDate: IsoDate,
   opts: PlanOptions
 ): CashNeedPlan {
-  const plans = lots.map((ctx) => ({ ctx, best: bestSale(ctx, opts) }));
   const need = toDayNumber(needDate);
+  if (need < toDayNumber(opts.from) || need > toDayNumber(opts.horizon)) {
+    throw new RangeError('The need date must fall between from and horizon.');
+  }
+  const plans = lots.map((ctx) => ({ ctx, best: bestSale(ctx, opts) }));
   const planned = plans
     .filter((p) => toDayNumber(p.best.saleDate) <= need)
     .map((p) => ({
@@ -146,7 +159,8 @@ export function planCashNeed(
   if (shortfall > 0) {
     for (const { ctx, best } of plans) {
       if (toDayNumber(best.saleDate) <= need) continue;
-      if (daysBetween(ctx.lot.purchaseDate, needDate) < 0) continue;
+      const heldOnNeed = daysBetween(ctx.lot.purchaseDate, needDate);
+      if (heldOnNeed < 0 || heldOnNeed > lastBandDay(ctx.table)) continue;
       const perCertificate = best.value / ctx.lot.quantity;
       for (let q = 1; q <= ctx.lot.quantity; q++) {
         const sale = saleBreakdown(
@@ -193,10 +207,11 @@ export function compareRollover(
 ): RolloverComparison {
   if (
     fresh.lot.quantity !== ctx.lot.quantity ||
+    fresh.lot.faceValue !== ctx.lot.faceValue ||
     fresh.lot.purchaseDate !== opts.from
   ) {
     throw new RangeError(
-      'The fresh lot must buy the same quantity on the sale date.'
+      'The fresh lot must buy the same certificates on the sale date.'
     );
   }
   const keep = bestSale(ctx, opts);

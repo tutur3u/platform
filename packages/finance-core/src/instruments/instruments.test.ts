@@ -4,6 +4,7 @@ import {
   bestSale,
   candidateDays,
   compareRollover,
+  growAtRate,
   planCashNeed,
   terminalValue,
   type PlanOptions,
@@ -12,6 +13,7 @@ import {
   findTierIndex,
   rateFor,
   tableInForce,
+  tierAtPurchase,
   validateRateTable,
 } from './rate-table';
 import {
@@ -25,11 +27,12 @@ import {
   SYNTHETIC_TABLE_V2,
   TODAY,
 } from './test-fixtures';
-import type { RateTable } from './types';
+import type { InstrumentLot, RateTable } from './types';
 import {
   certificateReturn,
   couponsReceived,
   isAllowedSaleQuantity,
+  lastSaleDate,
   projectCouponDates,
   rateChanges,
   saleBreakdown,
@@ -402,5 +405,204 @@ describe('optimiser laws', () => {
       a.options.map((o) => o.lotId)
     );
     expect(b.shortfall).toBe(a.shortfall);
+  });
+});
+
+describe('table limits and input guards', () => {
+  const codes = (t: RateTable) =>
+    validateRateTable(t).issues.map((i) => i.code);
+  const withTiers = (
+    f: (t: RateTable['tiers'][number], i: number) => unknown
+  ) =>
+    ({
+      ...PUBLIC_TABLE_V3,
+      tiers: PUBLIC_TABLE_V3.tiers.map((t, i) => f(t, i) ?? t),
+    }) as RateTable;
+
+  it('refuses to price past the last band instead of using 0', () => {
+    const l = makeLot('T', 3, '2025-12-01', 'v3');
+    expect(rateFor(PUBLIC_TABLE_V3, 1, 1830)).toBe(650);
+    expect(() => rateFor(PUBLIC_TABLE_V3, 1, 1831)).toThrow(/day 1831/);
+    expect(() =>
+      saleBreakdown(l, PUBLIC_TABLE_V3, [], addDays(l.purchaseDate, 1831))
+    ).toThrow(RangeError);
+    expect(lastSaleDate(l, PUBLIC_TABLE_V3)).toBe(
+      addDays(l.purchaseDate, 1830)
+    );
+  });
+
+  it('values a sale on the purchase day at principal', () => {
+    const l = makeLot('T', 3, '2026-12-19', 'v3');
+    const s = saleBreakdown(l, PUBLIC_TABLE_V3, [], '2026-12-19');
+    expect([s.daysHeld, s.rate, s.bandIndex, s.proceeds]).toEqual([
+      0,
+      0,
+      -1,
+      3 * FACE,
+    ]);
+  });
+
+  it('caps the optimiser scan at the last band', () => {
+    const far = { ...opts, horizon: '2035-01-01' };
+    const c = ctx(lot('L1'));
+    expect(candidateDays(c, far).at(-1)).toBe(1830);
+    expect(bestSale(c, far).daysHeld).toBeLessThanOrEqual(1830);
+  });
+
+  it('reports bad effective dates as issues and never throws', () => {
+    for (const bad of [
+      { ...PUBLIC_TABLE_V3, effectiveFrom: '2025-13-01' },
+      { ...PUBLIC_TABLE_V3, effectiveTo: '2026-02-30' },
+      { ...PUBLIC_TABLE_V3, effectiveTo: '2025-10-31' },
+    ]) {
+      expect(() => validateRateTable(bad)).not.toThrow();
+      expect(codes(bad)).toContain('effective_range');
+    }
+  });
+
+  it('names every structural issue', () => {
+    expect(codes({ ...PUBLIC_TABLE_V3, bands: [], rates: [] })).toContain(
+      'no_bands'
+    );
+    expect(
+      codes({
+        ...PUBLIC_TABLE_V3,
+        tiers: [],
+        rates: PUBLIC_TABLE_V3.rates.map(() => []),
+      })
+    ).toContain('no_tiers');
+    const overlapBands: RateTable = {
+      ...PUBLIC_TABLE_V3,
+      bands: PUBLIC_TABLE_V3.bands.map((b, i) =>
+        i === 3 ? { minDays: 20, maxDays: 29 } : b
+      ),
+    };
+    expect(codes(overlapBands)).toContain('band_gap');
+    expect(
+      codes(
+        withTiers((t, i) =>
+          i === 1 ? { ...t, minAmount: 50_000_000 } : undefined
+        )
+      )
+    ).toContain('tier_gap');
+    expect(
+      codes(
+        withTiers((t, i) => (i === 4 ? { ...t, maxAmount: 2e10 } : undefined))
+      )
+    ).toContain('tier_open_end');
+    expect(
+      codes({
+        ...PUBLIC_TABLE_V3,
+        rates: PUBLIC_TABLE_V3.rates.map((r, i) =>
+          i === 0 ? r.slice(0, 4) : r
+        ),
+      })
+    ).toContain('cell_missing');
+    expect(
+      codes({
+        ...PUBLIC_TABLE_V3,
+        rates: [...PUBLIC_TABLE_V3.rates, [1, 1, 1, 1, 1]],
+      })
+    ).toContain('cell_extra');
+    expect(
+      codes({
+        ...PUBLIC_TABLE_V3,
+        rates: PUBLIC_TABLE_V3.rates.map((r, i) => (i === 0 ? [...r, 1] : r)),
+      })
+    ).toContain('cell_extra');
+  });
+
+  it('pins the tier from the lot value at purchase', () => {
+    expect(tierAtPurchase(PUBLIC_TABLE_V3, FACE, 1)).toBe(0);
+    expect(tierAtPurchase(PUBLIC_TABLE_V3, FACE, 10)).toBe(1);
+    expect(tierAtPurchase(PUBLIC_TABLE_V3, FACE, 11)).toBe(2);
+    expect(() => tierAtPurchase(PUBLIC_TABLE_V3, FACE, 0)).toThrow(RangeError);
+  });
+
+  it('rounds an exact half up', () => {
+    // 36,500 at 0.01% for 50 days is exactly 0.5; at 0.05% exactly 2.5.
+    expect(certificateReturn(36_500, 1, 50)).toBe(1);
+    expect(certificateReturn(36_500, 5, 50)).toBe(3);
+    expect(certificateReturn(36_500, 1, 49)).toBe(0);
+  });
+
+  it('lists a change only while it is still ahead', () => {
+    const l = makeLot('T', 3, '2025-12-01', 'v3');
+    const at = (d: number) =>
+      rateChanges(l, PUBLIC_TABLE_V3, addDays(l.purchaseDate, d))[0]?.day;
+    expect(at(389)).toBe(390);
+    expect(at(390)).toBe(450);
+  });
+
+  it('treats a coupon paid on the start day as sunk', () => {
+    const c = ctx(lot('L1'));
+    const coupon = c.coupons.find((x) => x.payDate === '2027-03-10');
+    expect(coupon).toBeDefined();
+    const sale = '2027-06-01';
+    const before = terminalValue(c, sale, { ...opts, from: '2027-03-09' });
+    const on = terminalValue(c, sale, { ...opts, from: '2027-03-10' });
+    expect(before - on).toBeCloseTo(
+      growAtRate(
+        3 * (coupon?.amountPerCertificate ?? 0),
+        ALT_RATE,
+        '2027-03-10',
+        HORIZON
+      ),
+      6
+    );
+  });
+
+  it('breaks ties toward the earlier day', () => {
+    const flat: RateTable = {
+      id: 'flat',
+      version: 1,
+      effectiveFrom: '2026-01-01',
+      effectiveTo: null,
+      bands: [{ minDays: 1, maxDays: 10 }],
+      tiers: [{ minAmount: 0, maxAmount: null }],
+      rates: [[0]],
+    };
+    const l: InstrumentLot = {
+      id: 'F',
+      quantity: 1,
+      faceValue: FACE,
+      purchaseDate: '2026-12-10',
+      rateTableId: 'flat',
+      tierIndex: 0,
+    };
+    const flatOpts = {
+      from: '2026-12-12',
+      horizon: '2026-12-31',
+      alternativeRate: 0,
+    };
+    const c = { lot: l, table: flat, coupons: [] };
+    expect(candidateDays(c, flatOpts)).toEqual([2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    expect(bestSale(c, flatOpts).daysHeld).toBe(2);
+  });
+
+  it('plans around a lot bought after the start day', () => {
+    const late = makeLot('L5', 2, '2027-01-05', 'v3');
+    expect(candidateDays(ctx(late), opts)[0]).toBe(0);
+    const plan = planCashNeed(
+      [...LOTS, late].map((l) => ctx(l)),
+      400_000_000,
+      '2027-01-02',
+      opts
+    );
+    expect(plan.shortfall).toBe(94_904_932);
+    expect(plan.options.map((o) => o.lotId)).not.toContain('L5');
+  });
+
+  it('rejects a need date outside the plan window', () => {
+    const lots = LOTS.map((l) => ctx(l));
+    expect(() => planCashNeed(lots, 1, '2026-12-01', opts)).toThrow(RangeError);
+    expect(() => planCashNeed(lots, 1, '2028-06-01', opts)).toThrow(RangeError);
+  });
+
+  it('rolls over only into certificates of the same face value', () => {
+    const fresh = { ...makeLot('R', 1, TODAY, 'v3'), faceValue: 50_000_000 };
+    expect(() => compareRollover(ctx(lot('L2')), ctx(fresh), opts)).toThrow(
+      RangeError
+    );
   });
 });
