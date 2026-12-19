@@ -12,8 +12,15 @@ function decorate(path: string, headers: HeadersInit = {}, method = 'GET') {
 
 describe('native root response policy', () => {
   it('rejects apex mounts and unknown hosts in the bridge configuration', () => {
+    // The default (staging) build also answers the loopback E2E host;
+    // cloudflare/e2e-serve.test.ts pins the production host policy.
     expect(config.mounts).toEqual({
-      rootHosts: ['store.tuturuuu.com', 'storefront.tutur3u.com'],
+      rootHosts: [
+        'store.tuturuuu.com',
+        'storefront.tutur3u.com',
+        'localhost:7822',
+        '127.0.0.1:7822',
+      ],
       mountHosts: [],
       unknownHost: 'reject',
     });
@@ -154,4 +161,101 @@ it('keeps protocol-relative alias paths on the canonical origin', async () => {
   expect(response.headers.get('Location')).toBe(
     'https://store.tuturuuu.com//evil.example/path?x=1'
   );
+});
+
+describe('Storefront alias redirect restrictions and mounted cookie scoping', () => {
+  it('redirects HEAD document requests on alias hosts', async () => {
+    const wrapResponse = config.wrapResponse;
+    if (!wrapResponse) throw new Error('Response policy is required');
+    const response = await wrapResponse(
+      new Response('Not Found', { status: 404 }),
+      {
+        request: new Request('https://stores.tuturuuu.com/demo?tag=a', {
+          method: 'HEAD',
+        }),
+        env: {},
+      }
+    );
+    expect(response.status).toBe(307);
+    expect(response.headers.get('Location')).toBe(
+      'https://store.tuturuuu.com/demo?tag=a'
+    );
+  });
+
+  it.each(['POST', 'PUT', 'PATCH', 'DELETE'])(
+    'does not redirect %s requests on alias hosts',
+    async (method) => {
+      const wrapResponse = config.wrapResponse;
+      if (!wrapResponse) throw new Error('Response policy is required');
+      const response = await wrapResponse(
+        new Response('Not Found', { status: 404 }),
+        {
+          request: new Request('https://stores.tuturuuu.com/demo/orders', {
+            method,
+          }),
+          env: {},
+        }
+      );
+      expect(response.status).toBe(404);
+      expect(response.headers.get('Location')).toBeNull();
+    }
+  );
+
+  it.each([
+    '/api',
+    '/api/build-info?tag=a',
+    '/assets/app.js',
+    '/favicon.ico',
+    '/robots.txt',
+    '/sitemap.xml',
+    '/en/robots.txt',
+    '/vi/sitemap.xml',
+    '/.well-known/security.txt',
+    '/_serverFn/action',
+    '/_fn/query',
+    '/_next/static/chunk.js',
+    '/_rum/ping',
+    '/auth/callback',
+    '/verify-token',
+    '/apple-app-site-association',
+    '/media/logo.png',
+    '/serwist/sw.js',
+    '/offline.html',
+    '/site.webmanifest',
+    '//api/build-info',
+    '//assets/app.js',
+  ])('does not redirect machine path %s on alias hosts', async (path) => {
+    const wrapResponse = config.wrapResponse;
+    if (!wrapResponse) throw new Error('Response policy is required');
+    const response = await wrapResponse(
+      new Response('Not Found', { status: 404 }),
+      {
+        request: new Request(`https://stores.tuturuuu.com${path}`),
+        env: {},
+      }
+    );
+    expect(response.status).toBe(404);
+    expect(response.headers.get('Location')).toBeNull();
+  });
+
+  it('drops unowned Path=/ Set-Cookie and scopes NEXT_LOCALE on mounted responses', async () => {
+    const wrapResponse = config.wrapResponse;
+    if (!wrapResponse) throw new Error('Response policy is required');
+    const upstream = new Response('ok');
+    upstream.headers.append('set-cookie', 'inventory_internal=leak; Path=/');
+    upstream.headers.append('set-cookie', 'NEXT_LOCALE=vi; Path=/');
+    const response = await wrapResponse(upstream, {
+      request: new Request('https://tuturuuu.com/storefront/demo'),
+      env: {},
+      mounts: {
+        app: 'storefront',
+        rootHosts: ['store.tuturuuu.com'],
+        mountHosts: ['tuturuuu.com'],
+        basePath: '/storefront',
+      },
+    });
+    expect(response.headers.getSetCookie()).toEqual([
+      'NEXT_LOCALE=vi; Path=/storefront; Secure',
+    ]);
+  });
 });

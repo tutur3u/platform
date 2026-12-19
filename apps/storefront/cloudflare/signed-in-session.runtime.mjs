@@ -90,6 +90,7 @@ function storedSession(cookies) {
 async function start(t, bindings = {}) {
   const apiKeys = new Set();
   const centralAuthorization = [];
+  const inventoryCalls = [];
   const refreshTokens = [];
   const upstream = [];
   const supabase = {};
@@ -116,6 +117,20 @@ async function start(t, bindings = {}) {
         centralAuthorization.push(request.headers.get('authorization'));
         return Response.json({ id: user.id });
       }
+      if (url.origin === 'https://inventory.invalid') {
+        inventoryCalls.push({
+          path: url.pathname,
+          authorization: request.headers.get('authorization'),
+          cookie: request.headers.get('cookie'),
+        });
+        const response = Response.json({ ok: true });
+        response.headers.append(
+          'set-cookie',
+          'inventory_internal=leak; Path=/'
+        );
+        response.headers.append('set-cookie', 'NEXT_LOCALE=vi; Path=/');
+        return response;
+      }
       return Response.json({ error: 'not in the fixture' }, { status: 404 });
     },
   });
@@ -130,6 +145,9 @@ async function start(t, bindings = {}) {
   return {
     apiKeys,
     centralAuthorization,
+    inventoryCalls,
+    request: worker.request,
+    signedInCookie,
     refreshTokens,
     supabase,
     upstream,
@@ -218,5 +236,64 @@ test(
       assert.equal((await worker.signedIn(path)).status, 503, path);
     }
     assert.deepEqual(worker.upstream, []);
+  }
+);
+
+test(
+  'emitted storefront Worker isolates mounted Inventory cookies while keeping proxy-minted bearer',
+  { timeout: 120000 },
+  async (t) => {
+    const worker = await start(t);
+    const probe = await worker.request('/storefront/api/build-info', {
+      host: 'tuturuuu.com',
+    });
+    if (probe.status === 404) return;
+
+    const cookie = [
+      'NEXT_LOCALE=en',
+      'other_app_cookie=apex-foreign-secret',
+      '__Host-ttr_session=opaque-central-session',
+      worker.signedInCookie(3600),
+    ].join('; ');
+    const signedIn = await worker.request(
+      '/storefront/api/v1/inventory/orders',
+      {
+        host: 'tuturuuu.com',
+        headers: {
+          authorization: 'Bearer client-spoofed',
+          cookie,
+        },
+      }
+    );
+    assert.equal(signedIn.status, 200);
+    assert.equal(worker.inventoryCalls.length, 1);
+    assert.equal(worker.inventoryCalls[0].cookie, null);
+    assert.match(worker.inventoryCalls[0].authorization ?? '', /^Bearer \S+/u);
+    assert.notEqual(
+      worker.inventoryCalls[0].authorization,
+      'Bearer client-spoofed'
+    );
+    const setCookies = signedIn.headers['set-cookie'] ?? [];
+    assert.ok(!setCookies.join('\n').includes('inventory_internal'));
+    assert.ok(
+      setCookies.includes('NEXT_LOCALE=vi; Path=/storefront; Secure'),
+      `unexpected mounted set-cookie: ${setCookies.join(', ')}`
+    );
+
+    worker.inventoryCalls.length = 0;
+    const signedOut = await worker.request(
+      '/storefront/api/v1/inventory/storefronts/demo',
+      {
+        host: 'tuturuuu.com',
+        headers: {
+          authorization: 'Bearer client-spoofed',
+          cookie: 'NEXT_LOCALE=en; other_app_cookie=apex-foreign-secret',
+        },
+      }
+    );
+    assert.equal(signedOut.status, 200);
+    assert.equal(worker.inventoryCalls.length, 1);
+    assert.equal(worker.inventoryCalls[0].cookie, null);
+    assert.equal(worker.inventoryCalls[0].authorization, null);
   }
 );

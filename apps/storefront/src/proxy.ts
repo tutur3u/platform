@@ -1,8 +1,4 @@
 import {
-  getCanonicalLocaleCookieOptions,
-  withCanonicalLocaleCookie,
-} from '@tuturuuu/auth/locale-cookie';
-import {
   APP_SESSION_COOKIE_NAME,
   APP_SESSION_REFRESH_COOKIE_NAME,
   clearSupabaseAuthCookies,
@@ -12,6 +8,10 @@ import {
   WEB_APP_SESSION_REFRESH_COOKIE_NAME,
 } from '@tuturuuu/auth/app-session';
 import {
+  getCanonicalLocaleCookieOptions,
+  withCanonicalLocaleCookie,
+} from '@tuturuuu/auth/locale-cookie';
+import {
   appSessionFailureResponse,
   consumeVerifyTokenRequest,
   preserveMfaRecoveryCookies,
@@ -19,16 +19,23 @@ import {
   refreshAppSessionForRequest,
 } from '@tuturuuu/auth/proxy';
 import { withAppBase } from '@tuturuuu/start-bridge/app-url';
-import { guardApiProxyRequest } from '@tuturuuu/utils/api-proxy-guard';
-import { createFramablePathMatcher } from '@tuturuuu/utils/framable-paths';
 import type { NextRequest } from '@tuturuuu/start-bridge/next/server';
 import { NextResponse } from '@tuturuuu/start-bridge/next/server';
+import { isMountedLogoutPath } from '@tuturuuu/start-bridge/start/mounted-session-guard';
+import { guardApiProxyRequest } from '@tuturuuu/utils/api-proxy-guard';
+import { createFramablePathMatcher } from '@tuturuuu/utils/framable-paths';
 import createIntlMiddleware from 'next-intl/middleware';
 import { BASE_URL, LOCALE_COOKIE_NAME, WEB_APP_URL } from './constants/common';
 import { type Locale, routing, supportedLocales } from './i18n/routing';
+import {
+  applyForwardedRequestHeaders,
+  applyMountedForwardPolicy,
+  isolateMountedRequestInPlace,
+} from './proxy-mount-isolation';
 
 const intlMiddleware = createIntlMiddleware(routing);
 const LOCAL_AUTH_API_PREFIX = '/api/auth/';
+const INVENTORY_API_PREFIX = '/api/v1/inventory/';
 const LOCALE_COOKIE_OPTIONS = {
   maxAge: 365 * 24 * 60 * 60,
   path: '/',
@@ -185,13 +192,27 @@ function isPublicStorefrontApiRequest(request: NextRequest) {
 }
 
 async function handleProxy(request: NextRequest): Promise<NextResponse> {
+  const mounted = Boolean(request.nextUrl.basePath);
+  const centralLogout =
+    mounted && isMountedLogoutPath(request.nextUrl.pathname);
+  const isInventoryApi =
+    request.nextUrl.pathname.startsWith(INVENTORY_API_PREFIX);
+
+  if (mounted && !centralLogout) {
+    isolateMountedRequestInPlace(request);
+    if (isInventoryApi) request.headers.delete('authorization');
+  }
+
   if (request.nextUrl.pathname.startsWith('/api')) {
     if (isPublicWebglAssetRequest(request)) {
-      return (
-        (await guardApiProxyRequest(request, {
-          prefixBase: 'proxy:storefront:api',
-        })) ?? NextResponse.next()
-      );
+      const guarded = await guardApiProxyRequest(request, {
+        prefixBase: 'proxy:storefront:api',
+      });
+      if (guarded) return guarded;
+      const response = NextResponse.next();
+      return mounted && !centralLogout
+        ? applyForwardedRequestHeaders(response, request.headers)
+        : response;
     }
     const isBuildInfoRead =
       request.nextUrl.pathname === '/api/build-info' &&
@@ -241,9 +262,21 @@ async function handleProxy(request: NextRequest): Promise<NextResponse> {
     if (isBuildInfoRead)
       return NextResponse.next({ request: { headers: request.headers } });
 
-    return appSessionRefresh?.ok
+    const apiResponse = appSessionRefresh?.ok
       ? appSessionRefresh.response
       : clearSupabaseAuthCookies(request, NextResponse.next());
+
+    if (mounted && !centralLogout) {
+      const sourceHeaders = appSessionRefresh?.ok
+        ? (appSessionRefresh.requestHeaders ?? request.headers)
+        : request.headers;
+      return applyMountedForwardPolicy(apiResponse, sourceHeaders, {
+        isInventoryApi,
+        hasMintedBearer: Boolean(appSessionRefresh?.ok),
+      });
+    }
+
+    return apiResponse;
   }
 
   const canonicalLocaleRedirect = getCanonicalLocaleRedirect(request);
@@ -305,10 +338,19 @@ async function handleProxy(request: NextRequest): Promise<NextResponse> {
     if (appSessionRefresh.ok) {
       propagateAuthCookies(appSessionRefresh.response, response);
     }
-    return clearSupabaseAuthCookies(request, response);
+    const cleared = clearSupabaseAuthCookies(request, response);
+    return mounted && !centralLogout
+      ? applyForwardedRequestHeaders(cleared, requestWithRefresh.headers)
+      : cleared;
   }
 
-  return clearSupabaseAuthCookies(request, intlMiddleware(request));
+  const publicResponse = clearSupabaseAuthCookies(
+    request,
+    intlMiddleware(request)
+  );
+  return mounted && !centralLogout
+    ? applyForwardedRequestHeaders(publicResponse, request.headers)
+    : publicResponse;
 }
 
 export const proxy = withCanonicalLocaleCookie(

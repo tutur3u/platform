@@ -78,7 +78,9 @@ describe('Storefront mount in the committed gateway config', () => {
     expect(web).not.toHaveBeenCalled();
   });
 
-  it('keeps the shopper session on the Storefront mount', async () => {
+  // The gateway forwards the cookie header unchanged; the Worker's bridge
+  // reduces the Supabase session (apps/storefront/cloudflare/mount-session.test.ts).
+  it('forwards cookies to the Storefront Worker unchanged', async () => {
     expect(CREDENTIAL_FREE_MOUNTS.has('/storefront')).toBe(false);
     const { env, mounted } = committedEnv();
     const cookie = 'sb-abc-auth-token=secret; __Host-ttr_session=opaque';

@@ -1835,6 +1835,16 @@
       },
       "digest": "eaa5c36b89bb2cc16b4b93bbe4ccfdddcddacc00b12726e591d57c46be30f9e8"
     },
+    "apps/storefront/cloudflare/e2e-serve.mjs": {
+      "lines": 2,
+      "uses": 2,
+      "gap": "void-wave1-publication",
+      "admitted": {
+        "decision": "https://github.com/tutur3u/platform/commit/2b3b829134ae611c935cfb0587f9ed893ecbfb9c",
+        "reason": "Storefront has no Next dev server; Inventory's cache E2E serves the staging Void-emitted Worker in the Wrangler SDK on 127.0.0.1:7822 with loopback-only bindings and egress, on the same terms as runtime-fixture.mjs, until the Void publication gap closes (Storefront E2E local-serve admission)."
+      },
+      "digest": "9a21759b219f81f7da9deddf2db1c7dea0348e32150e7751a61bb914c1cff47c"
+    },
     "apps/storefront/cloudflare/native-built-worker.runtime.mjs": {
       "lines": 1,
       "uses": 1,

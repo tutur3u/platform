@@ -41,10 +41,12 @@ export default defineConfig({
       url: `${INVENTORY_URL}/api/v1/workspaces/e2e-health/inventory/access`,
     },
     {
-      // Storefront is Start-only: its Vite+ dev server replaces next dev.
-      command: 'bun run dev:cloudflare',
+      // Storefront is Start-only: serve its staging Worker locally.
+      command: 'node cloudflare/e2e-serve.mjs',
       cwd: '../storefront',
       env: { ...localAppEnv, PORT: '7822' },
+      // SIGTERM lets the server remove its scratch copy of the build.
+      gracefulShutdown: { signal: 'SIGTERM', timeout: 5000 },
       reuseExistingServer: !process.env.CI,
       timeout: 180_000,
       url: `${STOREFRONT_URL}/demo`,

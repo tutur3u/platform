@@ -16,12 +16,50 @@ export const REQUIRED_SECRETS = [
   ...PRODUCTION_SECRET_NAMES,
 ] as const;
 
+interface StartupModeCheck {
+  dev?: boolean;
+  mode?: string;
+  nodeEnv?: string;
+  profile?: string;
+}
+
+/**
+ * True only inside the local Vite dev server (`vp dev`), never in any built
+ * Worker artifact (where Vite compiles `import.meta.env.DEV` to `false`) or in
+ * production/test runs.
+ */
+export function isLocalViteDev(check: StartupModeCheck): boolean {
+  return (
+    check.dev === true &&
+    check.mode === 'development' &&
+    check.nodeEnv === 'development' &&
+    check.profile !== 'production'
+  );
+}
+
 export function startupRefusal(env: object): Response | null {
+  const metaEnv = (
+    import.meta as {
+      env?: {
+        DEV?: boolean;
+        MODE?: string;
+        VITE_STOREFRONT_NATIVE_PROFILE?: string;
+      };
+    }
+  ).env;
+  const localDev = isLocalViteDev({
+    dev: metaEnv?.DEV,
+    mode: metaEnv?.MODE,
+    nodeEnv: process.env.NODE_ENV,
+    profile:
+      metaEnv?.VITE_STOREFRONT_NATIVE_PROFILE ??
+      process.env.VITE_STOREFRONT_NATIVE_PROFILE,
+  });
   try {
     assertWorkerStartup({
-      profile: 'production',
+      profile: localDev ? 'development' : 'production',
       env,
-      requiredSecrets: REQUIRED_SECRETS,
+      requiredSecrets: localDev ? [] : REQUIRED_SECRETS,
     });
     return null;
   } catch (error) {

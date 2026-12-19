@@ -159,18 +159,39 @@ test(
       'stores.tuturuuu.com',
       'storefronts.tuturuuu.com',
     ]) {
+      for (const method of ['GET', 'HEAD']) {
+        for (const path of [
+          '/',
+          '/orders?tag=one&tag=two',
+          '/login?next=%2Fdemo',
+          '//evil.example/path?x=1',
+        ]) {
+          const response = await worker.request(path, { host, method });
+          assert.equal(response.status, 307, `${method} ${host}${path}`);
+          assert.equal(
+            response.headers.location,
+            `https://store.tuturuuu.com${path}`
+          );
+        }
+      }
+      for (const method of ['POST', 'PUT']) {
+        const response = await worker.request('/orders', { host, method });
+        assert.equal(response.status, 404, `${method} ${host}/orders`);
+        assert.equal(response.headers.location, undefined);
+      }
       for (const path of [
-        '/',
         '/api/build-info?tag=one&tag=two',
-        '/login?next=%2Fdemo',
-        '//evil.example/path?x=1',
+        '/assets/app.js',
+        '/favicon.ico',
+        '/robots.txt',
+        '/sitemap.xml',
+        '/.well-known/security.txt',
+        '/_serverFn/action',
+        '/site.webmanifest',
       ]) {
         const response = await worker.request(path, { host });
-        assert.equal(response.status, 307);
-        assert.equal(
-          response.headers.location,
-          `https://store.tuturuuu.com${path}`
-        );
+        assert.equal(response.status, 404, `GET ${host}${path}`);
+        assert.equal(response.headers.location, undefined);
       }
     }
     for (const host of [

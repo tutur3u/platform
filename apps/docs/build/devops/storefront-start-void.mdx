@@ -63,9 +63,9 @@ until `INVENTORY_APP_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`,
 | Request | Behavior |
 | --- | --- |
 | `store.tuturuuu.com`, `storefront.tutur3u.com` | Canonical hosts. |
-| `tuturuuu.com/storefront` | The production Worker serves the mount and its descendants. The gateway operator adds the binding after admission. |
-| `storefront.tuturuuu.com`, `stores.tuturuuu.com`, `storefronts.tuturuuu.com` | `307` to `https://store.tuturuuu.com` with path and query preserved. |
-| `/` | Redirects to `/demo`. |
+| `tuturuuu.com/storefront` | The production Worker serves the mount and its descendants through the gateway's `MOUNT_STOREFRONT` binding. |
+| `storefront.tuturuuu.com`, `stores.tuturuuu.com`, `storefronts.tuturuuu.com` | `307` to `https://store.tuturuuu.com` for GET/HEAD document requests (path and query preserved); non-GET/HEAD and machine paths (`/api/*`, `/assets/*`, `/.well-known/*`, `/_serverFn/*`, `/robots.txt`, `/sitemap.xml`, `/favicon.ico`, and other machine/public files under the strict document-navigation policy) return `404`. |
+| `/` | Redirects to `/demo` preserving the query string. |
 | `/api/build-info` | Local build identity. |
 | `/api/v1/inventory/*` | Forwarded to `INVENTORY_APP_URL`. |
 | Other `/api/*` | Forwarded to `INTERNAL_WEB_API_ORIGIN` (required secret in production; startup refuses with `503` if unset so the `https://tuturuuu.com` code fallback never runs in production). |
@@ -73,6 +73,39 @@ until `INVENTORY_APP_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`,
 
 Every response carries `X-Robots-Tag: noindex, nofollow` from the app's
 response wrapper.
+
+## Session under the apex mount
+
+Built-in bridge `isolation` is left off only because it strips the proxy-minted
+bearer token from signed-in Inventory calls (`INVENTORY_APP_URL` is not the
+central origin). Storefront enforces cookie isolation in both directions under
+`tuturuuu.com/storefront`:
+
+- **Request:** the bridge removes `__Host-ttr_session` and reduces the Supabase
+  session to access-token-only (empty refresh token, no provider tokens).
+  `src/proxy.ts` strips foreign apex cookies before app/proxy code runs, drops
+  client-supplied `Authorization` on Inventory API calls, and strips `Cookie`
+  before forwarding `/api/v1/inventory/*` to `INVENTORY_APP_URL` while keeping
+  the proxy-minted `Authorization: Bearer` token.
+- **Response:** `start-bridge.config.ts` (`wrapResponse`) runs
+  `scopeMountedResponseCookies` with `ownedCookies: [NEXT_LOCALE]`, dropping
+  any unowned `Path=/` `Set-Cookie` (including upstream Inventory cookies) and
+  rewriting `NEXT_LOCALE` to host-only `Path=/storefront; Secure`.
+
+On the canonical hosts nothing changes. `cloudflare/mount-session.test.ts` and
+`cloudflare/signed-in-session.runtime.mjs` pin these cases.
+
+## Local servers
+
+Run ordinary local development with `bun run dev` (`vp dev` via `dev:app` /
+`dev:cloudflare`): local Vite dev mode allows local development without
+production Cloudflare secrets, while every built Worker artifact (staging and
+production) enforces `profile: production` startup refusal.
+
+Inventory's cache E2E suite runs `node cloudflare/e2e-serve.mjs`, which builds
+the staging profile and serves a private copy of the emitted Worker on
+`127.0.0.1:7822` with pinned local Supabase demo key SHA-256 digests and
+configured-origin loopback-only egress.
 
 ## Build and artifact
 
@@ -125,7 +158,7 @@ The sealed Worker answers by host:
 | Host | Every probe |
 | --- | --- |
 | `store.tuturuuu.com` | Build identity `200`, `/` to `/demo`, a signed-out `/orders` to `/login?next=%2Forders` on the same host, `/login` to central Web login, static assets and `robots.txt` `200`, an unknown asset `404`, an unregistered `/api/*` path `401` |
-| `storefront.tuturuuu.com`, `stores.tuturuuu.com`, `storefronts.tuturuuu.com` | `307` to the same path and query on `store.tuturuuu.com`, including `/api/build-info` |
+| `storefront.tuturuuu.com`, `stores.tuturuuu.com`, `storefronts.tuturuuu.com` | `307` to the same path and query on `store.tuturuuu.com` for GET/HEAD document paths; `404` without `Location` for non-GET/HEAD methods and `/api/*`, `/assets/*`, `/.well-known/*`, `/_serverFn/*`, `/robots.txt`, `/sitemap.xml`, `/favicon.ico`, and other machine/public files under the strict document-navigation policy |
 | `tuturuuu.com` | `/storefront` redirects to `/storefront/demo`, while checkout login and assets stay in the mount. Unowned paths return `404`. |
 | any other host | `404 Not Found` before any app code runs |
 
@@ -199,9 +232,10 @@ Expected: a redirect to `/demo`, a `307` to central Web login, the accepted comm
 `storefront.tuturuuu.com`, `stores.tuturuuu.com` and `storefronts.tuturuuu.com`
 are custom domains on `tuturuuu-storefront`. Its app wrapper returns a `307`
 preserving path and query on `https://store.tuturuuu.com` before apex redirect cutover. Test `/`,
-`/api/build-info` and `/orders?tag=a&tag=b` on each alias with redirects
-disabled; each must redirect to the identical path and query on the canonical
-host.
+`/orders?tag=a&tag=b` on each alias with redirects disabled; GET/HEAD document
+requests must redirect to the identical path and query on the canonical host,
+while non-GET/HEAD methods (e.g. POST) and machine paths (`/api/*`,
+`/.well-known/*`, `/_serverFn/*`) return `404` without a `Location` header.
 
 ### Rollback
 

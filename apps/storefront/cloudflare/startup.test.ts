@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { REQUIRED_SECRETS, startupRefusal } from './startup';
+import { isLocalViteDev, REQUIRED_SECRETS, startupRefusal } from './startup';
 
 const secrets = Object.fromEntries(
   REQUIRED_SECRETS.map((name) => [name, 'fixture'])
@@ -38,5 +38,38 @@ describe('storefront Worker startup', () => {
   it('refuses a non-production build even with all secrets set', () => {
     vi.stubEnv('NODE_ENV', 'test');
     expect(startupRefusal(secrets)?.status).toBe(503);
+  });
+
+  it('allows local Vite dev mode only outside production and built artifacts', () => {
+    expect(
+      isLocalViteDev({
+        dev: true,
+        mode: 'development',
+        nodeEnv: 'development',
+        profile: 'staging',
+      })
+    ).toBe(true);
+    expect(
+      isLocalViteDev({
+        dev: true,
+        mode: 'development',
+        nodeEnv: 'development',
+        profile: 'production',
+      })
+    ).toBe(false);
+    expect(
+      isLocalViteDev({
+        dev: false,
+        mode: 'development',
+        nodeEnv: 'development',
+      })
+    ).toBe(false);
+    expect(
+      isLocalViteDev({
+        dev: true,
+        mode: 'test',
+        nodeEnv: 'test',
+      })
+    ).toBe(false);
   });
 });
