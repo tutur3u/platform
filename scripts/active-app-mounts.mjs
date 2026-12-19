@@ -29,7 +29,6 @@ export const REDIRECT_CONFIG = CONFIG.replace(
   /\.jsonc$/u,
   '.subdomain-redirect.jsonc'
 );
-const LIVE_REDIRECT_APPS = 'apps,mail,calendar,meet,tasks,finance,tools';
 const WAVE_THREE_REDIRECT_APPS = ['learn', 'teach', 'nova', 'admin'];
 // Apps whose legacy host joins the redirect through a declaration in
 // apps/gateway/redirect-apps/<app>.json: `service` names the bound Worker and
@@ -276,7 +275,12 @@ export function readCommittedConfig(active = apexMigrationActive) {
 /** Legacy Worker config after applying the same activation switch. */
 export function readRedirectConfig(active = apexMigrationActive) {
   const config = parseJsonc(readFileSync(REDIRECT_CONFIG, 'utf8'));
-  const apps = LIVE_REDIRECT_APPS.split(',');
+  // The committed allowlist is the serving one; declarations only add to it.
+  const apps = String(config.vars?.SUBDOMAIN_REDIRECT_APPS ?? '')
+    .split(',')
+    .map((app) => app.trim())
+    .filter(Boolean);
+  const committedApps = new Set(apps);
   const declared = [];
   for (const app of DECLARED_REDIRECT_APPS) {
     const path = `${ROOT}apps/gateway/redirect-apps/${app}.json`;
@@ -294,11 +298,38 @@ export function readRedirectConfig(active = apexMigrationActive) {
     if (status !== undefined) {
       if (!LEGACY_REDIRECT_STATUSES.has(status))
         throw new Error(`Invalid legacy redirect status in ${path}`);
-      config.vars[`${legacyKey(app)}_LEGACY_REDIRECT_STATUS`] = status;
+      const key = `${legacyKey(app)}_LEGACY_REDIRECT_STATUS`;
+      // A serving app keeps its effective status: its committed variable, or
+      // the Worker default (307 for Tasks, 301 otherwise).
+      const effective =
+        config.vars[key] ??
+        (committedApps.has(app)
+          ? app === 'tasks'
+            ? '307'
+            : '301'
+          : undefined);
+      if (effective !== undefined && effective !== status)
+        throw new Error(`Conflicting ${key} in ${path}`);
+      if (config.vars[key] === undefined && !committedApps.has(app))
+        config.vars[key] = status;
     }
-    apps.push(app);
+    if (!apps.includes(app)) apps.push(app);
     declared.push(app);
-    config.services.push({ ...service, binding });
+    // A declared app that is already serving keeps its committed binding; a
+    // declaration naming another Worker for it is refused, never merged.
+    const committed = config.services.filter(
+      (entry) => entry.binding === binding
+    );
+    if (committed.length === 0) config.services.push({ ...service, binding });
+    else if (
+      committed.length !== 1 ||
+      Object.keys(service).length !== 1 ||
+      Object.keys(committed[0]).length !== 2 ||
+      committed[0].service !== service.service
+    )
+      throw new Error(
+        `Conflicting ${binding} legacy redirect binding in ${path}`
+      );
   }
   config.vars.SUBDOMAIN_REDIRECT_APPS = apps.join(',');
   const rendered = active

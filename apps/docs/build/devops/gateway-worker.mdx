@@ -566,7 +566,14 @@ The candidate is one coordinated cutover. The shared switch in
 `packages/utils/src/app-mounts.ts` defaults to off. With it off, CI
 and Web use the existing mount inventory and the redirect Worker renders
 the existing allowlist. Use the renderer to preserve serving redirects rather
-than deploying the pre-migration template directly. During the acknowledged
+than deploying the pre-migration template directly. The committed redirect config
+carries the serving allowlist, the Tasks status and every `APP_<APP>` binding.
+`apps/gateway/redirect-live-preimage.json` pins them from a read of the live
+Worker, and `scripts/redirect-live-preimage.test.mjs` fails when the committed
+or rendered config would drop or change one, or add a host the pin has not
+reviewed. Refresh the pin from a fresh provider read in the same change that
+releases a new allowlist. The pin covers vars and service bindings only; the entry,
+compatibility date and flags are reviewed with the code. During the acknowledged
 cutover, set `APEX_MIGRATION_ACTIVE` to
 `true` in the same source used by the gateway publisher, Web family
 builds and `node scripts/active-app-mounts.mjs --render-redirect`. Render

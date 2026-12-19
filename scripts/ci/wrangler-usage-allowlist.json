@@ -1024,10 +1024,10 @@
       "uses": 1,
       "gap": "pending-migration",
       "admitted": {
-        "decision": "https://github.com/tutur3u/platform/commit/a5d68f0eb60c5b0a068bd0e6aeb3fee58ac37e3c",
-        "reason": "The legacy redirect includes Apps and the Calendar, Drive, Finance, Mail, Meet, Tasks and Tools bindings, with same-zone global fetch routing and per-app rollout gates. Tools is a prepared legacy host of the apex migration. The filename remains the only Wrangler use."
+        "decision": "https://github.com/tutur3u/platform/commit/c096e260b45ab89e1dab5f5c104d005ce85e46c9",
+        "reason": "The legacy redirect commits the serving allowlist (Apps, Mail, Calendar, Meet, Tasks, Finance, Tools, Learn, Teach and Admin), the Tasks 301 status and all eleven APP_ bindings, pinned by redirect-live-preimage.json, with same-zone global fetch routing and per-app rollout gates. The filename remains the only Wrangler use."
       },
-      "digest": "496e684e6c382322a7729a6ad330220292d258b288a4ce5544c26667c51000cd"
+      "digest": "b0188b6c48ff227672a15e12fcd7e8ec288af6f4fc55d9d9f107b8e7a86197da"
     },
     "apps/git/.gitignore": {
       "lines": 1,

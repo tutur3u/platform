@@ -106,3 +106,74 @@ test('redirect rendering carries a declared app canary status', (t) => {
   assert.equal(invalid.status, 1);
   assert.match(invalid.stderr, /Invalid legacy redirect status/u);
 });
+
+test('redirect rendering refuses a declaration that rebinds a serving app', (t) => {
+  const fixture = mkdtempSync(join(tmpdir(), 'redirect-rebind-'));
+  t.after(() => rmSync(fixture, { recursive: true, force: true }));
+  for (const path of [
+    'scripts/active-app-mounts.mjs',
+    'scripts/apex-migration.mjs',
+    'packages/utils/src/app-mounts.ts',
+    relative(root, REDIRECT_CONFIG),
+  ]) {
+    mkdirSync(dirname(join(fixture, path)), { recursive: true });
+    cpSync(join(root, path), join(fixture, path));
+  }
+  const fragment = join(fixture, 'apps/gateway/redirect-apps/learn.json');
+  mkdirSync(dirname(fragment), { recursive: true });
+  const render = (declaration) => {
+    writeFileSync(fragment, JSON.stringify(declaration));
+    return spawnSync(
+      process.execPath,
+      ['scripts/active-app-mounts.mjs', '--render-redirect'],
+      { cwd: fixture, encoding: 'utf8' }
+    );
+  };
+
+  const same = render({ service: 'tuturuuu-learn' });
+  assert.equal(same.status, 0, same.stderr);
+  const output = JSON.parse(same.stdout);
+  assert.deepEqual(
+    output.services.filter(({ binding }) => binding === 'APP_LEARN'),
+    [{ binding: 'APP_LEARN', service: 'tuturuuu-learn' }]
+  );
+  assert.equal(
+    output.vars.SUBDOMAIN_REDIRECT_APPS.split(',').filter(
+      (app) => app === 'learn'
+    ).length,
+    1
+  );
+
+  const other = render({ service: 'tuturuuu-other' });
+  assert.equal(other.status, 1);
+  assert.match(other.stderr, /Conflicting APP_LEARN legacy redirect binding/u);
+
+  // Learn serves at the Worker's 301 default; a declaration cannot move it.
+  const demoted = render({ service: 'tuturuuu-learn', status: '307' });
+  assert.equal(demoted.status, 1);
+  assert.match(demoted.stderr, /Conflicting LEARN_LEGACY_REDIRECT_STATUS/u);
+  const explicit = render({ service: 'tuturuuu-learn', status: '301' });
+  assert.equal(explicit.status, 0, explicit.stderr);
+  assert.equal(
+    JSON.parse(explicit.stdout).vars.LEARN_LEGACY_REDIRECT_STATUS,
+    undefined
+  );
+
+  // A committed status variable wins over a new host's declaration.
+  const configPath = join(fixture, relative(root, REDIRECT_CONFIG));
+  const config = parseJsonc(readFileSync(configPath, 'utf8'));
+  config.vars.CHAT_LEGACY_REDIRECT_STATUS = '301';
+  writeFileSync(configPath, JSON.stringify(config));
+  const chat = join(fixture, 'apps/gateway/redirect-apps/chat.json');
+  writeFileSync(
+    chat,
+    JSON.stringify({ service: 'tuturuuu-chat', status: '307' })
+  );
+  const conflict = spawnSync(
+    process.execPath,
+    ['scripts/active-app-mounts.mjs', '--render-redirect'],
+    { cwd: fixture, encoding: 'utf8' }
+  );
+  assert.equal(conflict.status, 1);
+  assert.match(conflict.stderr, /Conflicting CHAT_LEGACY_REDIRECT_STATUS/u);
+});

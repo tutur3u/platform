@@ -12,11 +12,15 @@
   "preview_urls": false,
   "limits": { "cpu_ms": 10 },
   "observability": { "enabled": true, "head_sampling_rate": 0.01 },
+  // These vars and bindings are the serving redirect (tuturuuu-apex-redirect
+  // v8 4cd902dc), pinned by apps/gateway/redirect-live-preimage.json. A
+  // release that drops a listed app, its binding or the Tasks status would
+  // drop a live redirect, so scripts/redirect-live-preimage.test.mjs refuses
+  // any difference until the pin is refreshed from a fresh read.
   "vars": {
     "SHARED_HOST": "tuturuuu.com",
-    // Start from the active Apps redirect. Set the candidate allowlist during
-    // the acknowledged provider rollout, using the captured host attachments.
-    "SUBDOMAIN_REDIRECT_APPS": "apps",
+    "SUBDOMAIN_REDIRECT_APPS": "apps,mail,calendar,meet,tasks,finance,tools,learn,teach,admin",
+    "TASKS_LEGACY_REDIRECT_STATUS": "301",
   },
   "services": [
     { "binding": "APP_TASKS", "service": "tuturuuu-tasks" },
@@ -27,5 +31,8 @@
     { "binding": "APP_MEET", "service": "tuturuuu-meet" },
     { "binding": "APP_DRIVE", "service": "tuturuuu-drive" },
     { "binding": "APP_TOOLS", "service": "tuturuuu-tools" },
+    { "binding": "APP_LEARN", "service": "tuturuuu-learn" },
+    { "binding": "APP_TEACH", "service": "tuturuuu-teach" },
+    { "binding": "APP_ADMIN", "service": "tuturuuu-infrastructure" },
   ],
 }

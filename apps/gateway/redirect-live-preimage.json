@@ -1,0 +1,78 @@
+{
+  "worker": "tuturuuu-apex-redirect",
+  "version": {
+    "number": 8,
+    "id": "4cd902dc-e18d-490f-8e4c-dfbd645ff6f4",
+    "created_on": "2026-12-11T17:58:45.02465Z"
+  },
+  "read_at": "2026-12-18T23:28:03+0700",
+  "vars": {
+    "SHARED_HOST": "tuturuuu.com",
+    "SUBDOMAIN_REDIRECT_APPS": "apps,mail,calendar,meet,tasks,finance,tools,learn,teach,admin",
+    "TASKS_LEGACY_REDIRECT_STATUS": "301"
+  },
+  "services": [
+    {
+      "binding": "APP_ADMIN",
+      "service": "tuturuuu-infrastructure"
+    },
+    {
+      "binding": "APP_APPS",
+      "service": "tuturuuu-apps"
+    },
+    {
+      "binding": "APP_CALENDAR",
+      "service": "tuturuuu-calendar"
+    },
+    {
+      "binding": "APP_DRIVE",
+      "service": "tuturuuu-drive"
+    },
+    {
+      "binding": "APP_FINANCE",
+      "service": "tuturuuu-finance"
+    },
+    {
+      "binding": "APP_LEARN",
+      "service": "tuturuuu-learn"
+    },
+    {
+      "binding": "APP_MAIL",
+      "service": "tuturuuu-mail"
+    },
+    {
+      "binding": "APP_MEET",
+      "service": "tuturuuu-meet"
+    },
+    {
+      "binding": "APP_TASKS",
+      "service": "tuturuuu-tasks"
+    },
+    {
+      "binding": "APP_TEACH",
+      "service": "tuturuuu-teach"
+    },
+    {
+      "binding": "APP_TOOLS",
+      "service": "tuturuuu-tools"
+    }
+  ],
+  "reviewedAdditions": {
+    "apps": ["chat", "cms"],
+    "vars": {
+      "CHAT_LEGACY_REDIRECT_STATUS": "307",
+      "CMS_LEGACY_REDIRECT_STATUS": "307"
+    },
+    "services": [
+      {
+        "binding": "APP_CHAT",
+        "service": "tuturuuu-chat"
+      },
+      {
+        "binding": "APP_CMS",
+        "service": "tuturuuu-cms"
+      }
+    ],
+    "reason": "Chat and CMS legacy hosts render at the 307 canary from apps/gateway/redirect-apps. No route sends their hosts to the redirect Worker yet, so the additions change no serving redirect."
+  }
+}
