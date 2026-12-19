@@ -3,7 +3,7 @@ import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import type { SupabaseUser } from '@tuturuuu/supabase/next/user';
 import type { AIChat } from '@tuturuuu/types';
 import { getWorkspace } from '@tuturuuu/utils/workspace-helper';
-import { notFound, redirect } from 'next/navigation';
+import { notFound, redirect } from '@tuturuuu/start-bridge/next/navigation';
 import { cache } from 'react';
 import { isCurrentUserAIWhitelisted } from '@/lib/ai-whitelist';
 

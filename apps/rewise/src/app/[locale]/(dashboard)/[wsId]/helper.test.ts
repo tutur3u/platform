@@ -32,7 +32,7 @@ vi.mock('@/lib/ai-whitelist', () => ({
   ) => mocks.isCurrentUserAIWhitelisted(...args),
 }));
 
-vi.mock('next/navigation', () => ({
+vi.mock('@tuturuuu/start-bridge/next/navigation', () => ({
   notFound: mocks.notFound,
   redirect: mocks.redirect,
 }));

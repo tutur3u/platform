@@ -24,7 +24,7 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
     mocks.createAdminClient(...args),
 }));
 
-vi.mock('next/navigation', () => ({
+vi.mock('@tuturuuu/start-bridge/next/navigation', () => ({
   notFound: vi.fn(() => {
     throw new Error('notFound');
   }),

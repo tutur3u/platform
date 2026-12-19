@@ -1,4 +1,4 @@
-import { NextRequest } from 'next/server';
+import { NextRequest } from '@tuturuuu/start-bridge/next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TTR_URL } from './constants/common';
 import { proxy } from './proxy';

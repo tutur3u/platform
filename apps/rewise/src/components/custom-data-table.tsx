@@ -6,7 +6,7 @@ import {
   type DataTableProps,
 } from '@tuturuuu/ui/custom/tables/data-table';
 import useSearchParams from '@tuturuuu/ui/hooks/useSearchParams';
-import { useRouter } from 'next/navigation';
+import { useRouter } from '@tuturuuu/start-bridge/next/navigation';
 import { useTranslations } from 'next-intl';
 import { Suspense } from 'react';
 

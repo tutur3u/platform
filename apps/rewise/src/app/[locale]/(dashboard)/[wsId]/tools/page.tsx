@@ -1,5 +1,5 @@
 import { Card, CardContent, CardHeader, CardTitle } from '@tuturuuu/ui/card';
-import Link from 'next/link';
+import Link from '@tuturuuu/start-bridge/next/link';
 import { getTranslations } from 'next-intl/server';
 import { getRewiseWorkspacePath } from '@/lib/workspace-routes';
 import { recommendedTools, tools } from './data';

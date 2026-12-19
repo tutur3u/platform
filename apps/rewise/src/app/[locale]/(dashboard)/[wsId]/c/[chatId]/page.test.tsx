@@ -12,7 +12,7 @@ vi.mock('../../helper', () => mocks);
 vi.mock('@tuturuuu/supabase/next/server', () => ({
   createAdminClient: mocks.createAdminClient,
 }));
-vi.mock('next/navigation', () => ({
+vi.mock('@tuturuuu/start-bridge/next/navigation', () => ({
   notFound: () => {
     throw new Error('notFound');
   },

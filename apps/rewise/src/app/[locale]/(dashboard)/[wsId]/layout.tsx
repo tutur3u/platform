@@ -11,9 +11,9 @@ import {
 import { RealtimeLogProvider } from '@tuturuuu/supabase/next/realtime-log-provider';
 import { WorkspaceVisibilityProvider } from '@tuturuuu/ui/hooks/use-workspace-visibility';
 import { toWorkspaceSlug } from '@tuturuuu/utils/constants';
-import { cookies, headers } from 'next/headers';
-import { notFound, redirect } from 'next/navigation';
-import { connection } from 'next/server';
+import { cookies, headers } from '@tuturuuu/start-bridge/next/headers';
+import { notFound, redirect } from '@tuturuuu/start-bridge/next/navigation';
+import { connection } from '@tuturuuu/start-bridge/next/server';
 import { type ReactNode, Suspense } from 'react';
 import { SidebarProvider } from '@/context/sidebar-context';
 import NavbarActions from '../../navbar-actions';

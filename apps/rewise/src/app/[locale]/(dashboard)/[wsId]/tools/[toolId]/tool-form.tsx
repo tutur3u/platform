@@ -7,7 +7,7 @@ import { toast } from '@tuturuuu/ui/hooks/use-toast';
 import { Input } from '@tuturuuu/ui/input';
 import { Label } from '@tuturuuu/ui/label';
 import { Textarea } from '@tuturuuu/ui/textarea';
-import { useRouter } from 'next/navigation';
+import { useRouter } from '@tuturuuu/start-bridge/next/navigation';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import type { Tool } from '../data';

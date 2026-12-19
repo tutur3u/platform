@@ -2,7 +2,7 @@ import type { UIMessage } from '@tuturuuu/ai/types';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import type { SupabaseUser } from '@tuturuuu/supabase/next/user';
 import type { AIChat } from '@tuturuuu/types';
-import { notFound, redirect } from 'next/navigation';
+import { notFound, redirect } from '@tuturuuu/start-bridge/next/navigation';
 import Chat from '../../chat';
 import { getChats, requireRewiseWorkspace } from '../../helper';
 

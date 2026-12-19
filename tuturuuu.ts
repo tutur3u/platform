@@ -172,7 +172,7 @@ export const vercelWorkflowTargets = [
     app: 'rewise',
     appPath: 'apps/rewise',
     buildInfoApp: 'rewise',
-    framework: 'next',
+    framework: 'tanstack-start',
     packageName: '@tuturuuu/rewise',
   },
   {

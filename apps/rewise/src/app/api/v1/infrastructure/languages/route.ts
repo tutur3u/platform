@@ -2,8 +2,8 @@ import {
   getSharedAndHostOnlyCookieDeleteOptions,
   getTuturuuuSharedCookieOptions,
 } from '@tuturuuu/utils/shared-cookie';
-import { cookies as c } from 'next/headers';
-import { NextResponse } from 'next/server';
+import { cookies as c } from '@tuturuuu/start-bridge/next/headers';
+import { NextResponse } from '@tuturuuu/start-bridge/next/server';
 import { LOCALE_COOKIE_NAME } from '@/constants/common';
 import { supportedLocales } from '@/i18n/routing';
 

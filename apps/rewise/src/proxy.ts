@@ -8,8 +8,8 @@ import {
 } from '@tuturuuu/auth/proxy';
 import { negotiateAcceptLanguage } from '@tuturuuu/satellite/accept-language';
 import { guardApiProxyRequest } from '@tuturuuu/utils/api-proxy-guard';
-import type { NextRequest } from 'next/server';
-import { NextResponse } from 'next/server';
+import type { NextRequest } from '@tuturuuu/start-bridge/next/server';
+import { NextResponse } from '@tuturuuu/start-bridge/next/server';
 import { BASE_URL, TTR_URL } from './constants/common';
 import { defaultLocale, type Locale, supportedLocales } from './i18n/routing';
 

@@ -1,4 +1,4 @@
-import { redirect } from 'next/navigation';
+import { redirect } from '@tuturuuu/start-bridge/next/navigation';
 import Chat from './chat';
 import { getChats, requireRewiseWorkspace } from './helper';
 

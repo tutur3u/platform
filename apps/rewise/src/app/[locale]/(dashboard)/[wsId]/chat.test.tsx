@@ -43,7 +43,7 @@ vi.mock('@tuturuuu/internal-api', () => ({
   updateAiChat: vi.fn(),
 }));
 
-vi.mock('next/navigation', () => ({
+vi.mock('@tuturuuu/start-bridge/next/navigation', () => ({
   usePathname: () => '/',
   useRouter: () => ({ refresh: vi.fn(), replace: vi.fn() }),
   useSearchParams: () => new URLSearchParams(),

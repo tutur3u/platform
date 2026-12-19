@@ -1,6 +1,6 @@
 import { getSatelliteAppSessionUser } from '@tuturuuu/satellite/auth';
-import { redirect } from 'next/navigation';
-import { connection } from 'next/server';
+import { redirect } from '@tuturuuu/start-bridge/next/navigation';
+import { connection } from '@tuturuuu/start-bridge/next/server';
 import { getTranslations } from 'next-intl/server';
 import { isCurrentUserAIWhitelisted } from '@/lib/ai-whitelist';
 
