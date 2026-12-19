@@ -20343,6 +20343,141 @@ export type Database = {
         };
         Relationships: [];
       };
+      parent_portal_partners: {
+        Row: {
+          enabled: boolean;
+          partner: string;
+          ws_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          enabled?: boolean;
+          partner: string;
+          ws_id: string;
+        };
+        Update: {
+          enabled?: boolean;
+          partner?: string;
+          ws_id?: string;
+        };
+        Relationships: [];
+      };
+      parent_portal_releases: {
+        Row: {
+          attempt_id: string | null;
+          id: string;
+          invoice_id: string | null;
+          metric_id: string | null;
+          published_at: string;
+          published_by: string;
+          report_id: string | null;
+          report_revision: number | null;
+          revoked_at: string | null;
+          source_sha256: string | null;
+          verification_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          attempt_id?: string | null;
+          id?: string;
+          invoice_id?: string | null;
+          metric_id?: string | null;
+          published_at: string;
+          published_by: string;
+          report_id?: string | null;
+          report_revision?: number | null;
+          revoked_at?: string | null;
+          source_sha256?: string | null;
+          verification_id: string;
+        };
+        Update: {
+          attempt_id?: string | null;
+          id?: string;
+          invoice_id?: string | null;
+          metric_id?: string | null;
+          published_at?: string;
+          published_by?: string;
+          report_id?: string | null;
+          report_revision?: number | null;
+          revoked_at?: string | null;
+          source_sha256?: string | null;
+          verification_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'parent_portal_releases_report_id_fkey';
+            columns: ['report_id'];
+            isOneToOne: false;
+            referencedRelation: 'external_user_monthly_reports';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'parent_portal_releases_report_id_fkey';
+            columns: ['report_id'];
+            isOneToOne: false;
+            referencedRelation: 'external_user_monthly_reports_workspace_view';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'parent_portal_releases_verification_id_fkey';
+            columns: ['verification_id'];
+            isOneToOne: false;
+            referencedRelation: 'parent_portal_verifications';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      parent_portal_verifications: {
+        Row: {
+          accepted_at: string;
+          contact_id: string;
+          id: string;
+          link_id: string;
+          parent_id: string;
+          partner: string;
+          revoked_at: string | null;
+          student_id: string;
+          verified_at: string;
+          verified_by: string;
+          ws_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          accepted_at: string;
+          contact_id: string;
+          id?: string;
+          link_id: string;
+          parent_id: string;
+          partner: string;
+          revoked_at?: string | null;
+          student_id: string;
+          verified_at: string;
+          verified_by: string;
+          ws_id: string;
+        };
+        Update: {
+          accepted_at?: string;
+          contact_id?: string;
+          id?: string;
+          link_id?: string;
+          parent_id?: string;
+          partner?: string;
+          revoked_at?: string | null;
+          student_id?: string;
+          verified_at?: string;
+          verified_by?: string;
+          ws_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'parent_portal_verifications_ws_id_partner_fkey';
+            columns: ['ws_id', 'partner'];
+            isOneToOne: false;
+            referencedRelation: 'parent_portal_partners';
+            referencedColumns: ['ws_id', 'partner'];
+          },
+        ];
+      };
       parley_members: {
         Row: {
           created_at: string;
@@ -36614,6 +36749,26 @@ export type Database = {
         };
         Returns: Json;
       };
+      parent_portal_family_ready: {
+        Args: { p_verification_id: string };
+        Returns: boolean;
+      };
+      parent_portal_invoice_sha256: {
+        Args: { p_amount: string; p_currency: string; p_paid: string };
+        Returns: string;
+      };
+      parent_portal_learning_sha256: {
+        Args: { p_grade: string; p_title: string };
+        Returns: string;
+      };
+      parent_portal_link_ready: {
+        Args: { p_link_id: string; p_ws_id: string };
+        Returns: boolean;
+      };
+      parent_portal_partner_state: {
+        Args: { p_partner: string; p_ws_id: string };
+        Returns: string;
+      };
       parley_runtime_ready: {
         Args: Record<PropertyKey, never>;
         Returns: boolean;
@@ -37511,6 +37666,10 @@ export type Database = {
         Returns: Json;
       };
       read_meeting_document: { Args: { p_meeting_id: string }; Returns: Json };
+      read_partner_parent_portal: {
+        Args: { p_child_id?: string; p_parent_id: string; p_partner: string };
+        Returns: Json;
+      };
       read_personal_journal: {
         Args: { p_actor_id: string; p_entry_id: string; p_ws_id: string };
         Returns: Json;
@@ -38428,6 +38587,118 @@ export type Database = {
       staff_identity_verified: {
         Args: { p_user_id: string };
         Returns: boolean;
+      };
+      staff_parent_portal_families: {
+        Args: {
+          p_include_invoices: boolean;
+          p_include_reports: boolean;
+          p_include_scores: boolean;
+          p_limit?: number;
+          p_offset?: number;
+          p_partner: string;
+          p_search?: string;
+          p_ws_id: string;
+        };
+        Returns: {
+          accepted_at: string;
+          active_releases: number;
+          child_name: string;
+          contact_id: string;
+          eligible: boolean;
+          hidden_releases: number;
+          link_id: string;
+          parent_name: string;
+          revoked_at: string;
+          total_families: number;
+          verification_id: string;
+          verified_at: string;
+        }[];
+      };
+      staff_parent_portal_preview: {
+        Args: { p_partner: string; p_verification_id: string; p_ws_id: string };
+        Returns: {
+          amount: string;
+          currency: string;
+          digest: string;
+          grade: string;
+          kind: string;
+          paid_amount: string;
+          published_at: string;
+          release_id: string;
+          release_state: string;
+          source_id: string;
+          title: string;
+        }[];
+      };
+      staff_parent_portal_preview_details: {
+        Args: {
+          p_include_invoices: boolean;
+          p_include_reports: boolean;
+          p_include_scores: boolean;
+          p_kind?: string;
+          p_limit?: number;
+          p_offset?: number;
+          p_partner: string;
+          p_verification_id: string;
+          p_ws_id: string;
+        };
+        Returns: {
+          amount: string;
+          currency: string;
+          digest: string;
+          feedback: string;
+          grade: string;
+          invoice_created_at: string;
+          invoices_used: number;
+          kind: string;
+          learning_used: number;
+          paid_amount: string;
+          published_at: string;
+          release_id: string;
+          release_state: string;
+          result: string;
+          source_id: string;
+          title: string;
+          total_items: number;
+        }[];
+      };
+      staff_parent_portal_publish: {
+        Args: {
+          p_actor: string;
+          p_items: Json;
+          p_partner: string;
+          p_verification_id: string;
+          p_ws_id: string;
+        };
+        Returns: number;
+      };
+      staff_parent_portal_revoke_family: {
+        Args: {
+          p_actor: string;
+          p_partner: string;
+          p_verification_id: string;
+          p_ws_id: string;
+        };
+        Returns: undefined;
+      };
+      staff_parent_portal_revoke_release: {
+        Args: {
+          p_actor: string;
+          p_partner: string;
+          p_release_id: string;
+          p_verification_id: string;
+          p_ws_id: string;
+        };
+        Returns: undefined;
+      };
+      staff_parent_portal_verify: {
+        Args: {
+          p_actor: string;
+          p_link_id: string;
+          p_partner: string;
+          p_ws_id: string;
+        };
+        Returns: string;
       };
       start_meet_form_upload: { Args: { p_upload: Json }; Returns: Json };
       start_meet_transcript_purge_run: {
