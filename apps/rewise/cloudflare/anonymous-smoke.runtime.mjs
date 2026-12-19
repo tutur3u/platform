@@ -15,15 +15,15 @@ const ROOT_HOST = 'rewise.tuturuuu.com';
 const APEX_HOST = 'tuturuuu.com';
 const production = process.env.VITE_REWISE_NATIVE_PROFILE === 'production';
 // Every Rewise page answers 308 to Mira on Web (src/proxy.ts); a supported
-// path locale and the non-credential query carry over, and every path lands
-// on Mira's home. Auth handoff pages and credential parameters never forward.
+// path locale and the allow-listed query (utm_* and ref) carry over, and every
+// path lands on Mira's home. Auth handoff pages forward no query at all.
 const EXPECTED = {
   '/': MIRA_HOME,
-  '/?smoke=return': `${MIRA_HOME}?smoke=return`,
-  '/ws-1/c/chat-1?token=t&smoke=1': `${MIRA_HOME}?smoke=1`,
+  '/?utm_source=smoke&smoke=return': `${MIRA_HOME}?utm_source=smoke`,
+  '/ws-1/c/chat-1?token=t&ref=smoke&sig=s': `${MIRA_HOME}?ref=smoke`,
   '/login': MIRA_HOME,
   '/verify-token?nextUrl=%2F': MIRA_HOME,
-  '/verify-token?token=t&smoke=1': MIRA_HOME,
+  '/verify-token?token=t&utm_source=smoke': MIRA_HOME,
   '/ws-1/c/chat-1': MIRA_HOME,
   '/vi': 'https://tuturuuu.com/vi/mira',
   '/vi/ws-1/c/chat-1': 'https://tuturuuu.com/vi/mira',
@@ -163,10 +163,10 @@ test(
     assert.match(preferred.headers.vary ?? '', /accept-language/iu);
     assert.equal((await call('/', 'unknown.example')).status, 404);
     assert.equal((await call('/', APEX_HOST)).status, 404);
-    const mountedPath = '/rewise?smoke=return';
+    const mountedPath = '/rewise?utm_source=smoke&smoke=return';
     const mounted = await call(mountedPath, APEX_HOST);
     if (production) {
-      assertMiraRedirect(mounted, `${MIRA_HOME}?smoke=return`);
+      assertMiraRedirect(mounted, `${MIRA_HOME}?utm_source=smoke`);
       assertUncacheableWithoutCookies(mounted, mountedPath);
     } else {
       assert.equal(mounted.status, 404);

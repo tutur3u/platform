@@ -131,23 +131,31 @@ describe('rewise proxy Mira redirect', () => {
       '/personal/new?utm_source=mail&ref=x%20y',
       '/mira?utm_source=mail&ref=x+y',
     ],
-    ['/vi?tab=chat', '/vi/mira?tab=chat'],
     [
-      '/personal/c/1?token=t&Code=c&access_token=a&refresh_token=r&id_token=i&state=s&nextUrl=%2Fx&returnUrl=y&redirect=z&redirect_to=w&keep=1',
-      '/mira?keep=1',
+      '/personal?utm_source=a&utm_medium=b&utm_campaign=c&utm_term=d&utm_content=e&utm_id=f',
+      '/mira?utm_source=a&utm_medium=b&utm_campaign=c&utm_term=d&utm_content=e&utm_id=f',
     ],
+    ['/personal?utm_source=a&utm_source=b', '/mira?utm_source=a&utm_source=b'],
+    // Every other name is dropped, including ones a block-list would miss.
     [
-      '/personal?next=%2Fx&returnTo=y&redirect_uri=z&to=w&secret=s&share_token=t&provider_token=p&provider_refresh_token=r&otp=1&API_KEY=k&sessionId=s&%74oken=e&keep=1',
-      '/mira?keep=1',
+      '/personal?sig=s&utm_source=a&jwt=j&auth=x&ticket=t&ref=r&key=k&email=e%40example.com',
+      '/mira?utm_source=a&ref=r',
     ],
-    [
-      '/personal?callbackUrl=a&continue=b&redirectUrl=c&return=d&return_to=e&return_url=f&redirectTo=g&callback_url=h&next_url=i&keep=1',
-      '/mira?keep=1',
-    ],
+    ['/vi?tab=chat', '/vi/mira'],
+    ['/personal?q=a&q=b', '/mira'],
     ['/personal?token=only', '/mira'],
-    ['/personal?q=a&q=b', '/mira?q=a&q=b'],
+    [
+      '/personal/c/1?token=t&code=c&access_token=a&state=s&nextUrl=%2Fx&returnUrl=y&redirect_uri=z&secret=s&sessionId=s&API_KEY=k&otp=1',
+      '/mira',
+    ],
+    // Near misses of the allow-list: wrong case, empty or misspelt prefix,
+    // and names that only contain an allowed one.
+    [
+      '/personal?UTM_SOURCE=a&Utm_source=b&REF=c&Ref=d&utm_=e&utm-source=f&utmsource=g&my_utm_source=h&referrer=i&ref_token=j&%72ef%0A=k',
+      '/mira',
+    ],
   ])(
-    'keeps the non-credential query when redirecting %s to Mira',
+    'forwards only utm_* and ref when redirecting %s to Mira',
     async (path, destination) => {
       const response = await proxy(
         new NextRequest(new URL(path, 'https://rewise.tuturuuu.com'), {

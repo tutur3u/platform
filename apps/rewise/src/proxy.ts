@@ -80,57 +80,26 @@ async function handleProxy(req: NextRequest): Promise<NextResponse> {
 }
 
 /**
- * Query parameters that can carry a credential or a one-time auth handoff.
- * They never follow a page to Mira: the redirect target is another app, and a
- * forwarded token would land in its address bar, history and logs.
+ * The only query parameters that follow a page to Mira: campaign attribution
+ * (`utm_*`, lowercase) and `ref`. Everything else is dropped. The redirect
+ * target is another app and Web's Mira page reads no query of its own, so an
+ * allow-list loses nothing, and unlike a block-list it cannot miss a
+ * credential or return-address name (`sig`, `jwt`, `ticket`, `email`, ...).
  */
-const MIRA_REDIRECT_DROPPED_PARAMS = new Set([
-  'callbackurl',
-  'code',
-  'continue',
-  'next',
-  'nexturl',
-  'otp',
-  'redirect',
-  'redirect_to',
-  'redirect_uri',
-  'redirecturl',
-  'return',
-  'return_to',
-  'returnto',
-  'returnurl',
-  'state',
-  'to',
-]);
-
-/**
- * Also dropped: any key naming a token, secret, password, credential, API
- * key, signature or session, or a return, redirect or callback address in any
- * spelling (`return_url`, `redirectTo`, `callback_url`, `next_url`).
- */
-const MIRA_REDIRECT_DROPPED_PATTERN =
-  /token|secret|passw|credential|api_?key|signature|session|return|redirect|callback|next_?url/u;
-
-function isDroppedMiraParam(key: string): boolean {
-  const name = key.toLowerCase();
-  return (
-    MIRA_REDIRECT_DROPPED_PARAMS.has(name) ||
-    MIRA_REDIRECT_DROPPED_PATTERN.test(name)
-  );
-}
+const MIRA_REDIRECT_KEPT_PARAM = /^(?:utm_[a-z0-9_]+|ref)$/u;
 
 /** Auth handoff pages whose whole query is a credential exchange. */
 const MIRA_REDIRECT_QUERYLESS_SEGMENTS = new Set(['verify-token', 'auth']);
 
 /**
- * The query that follows a page to Mira: everything except credential and
- * return-address parameters, and nothing at all from auth handoff pages.
+ * The query that follows a page to Mira: only the allow-listed attribution
+ * parameters, and nothing at all from auth handoff pages.
  */
 function miraRedirectSearch(req: NextRequest, segment: string): string {
   if (MIRA_REDIRECT_QUERYLESS_SEGMENTS.has(segment)) return '';
   const kept = new URLSearchParams();
   for (const [key, value] of req.nextUrl.searchParams) {
-    if (!isDroppedMiraParam(key)) kept.append(key, value);
+    if (MIRA_REDIRECT_KEPT_PARAM.test(key)) kept.append(key, value);
   }
   const search = kept.toString();
   return search ? `?${search}` : '';
@@ -139,7 +108,7 @@ function miraRedirectSearch(req: NextRequest, segment: string): string {
 /**
  * Permanent redirect from any Rewise page to Mira on Web (`<web>/mira`).
  * Rewise paths have no Mira equivalent, so the path is dropped; the locale
- * prefix and the non-credential query are kept.
+ * prefix and the allow-listed attribution query are kept.
  */
 function miraRedirect(req: NextRequest): NextResponse {
   const target = new URL('/mira', TTR_URL);
