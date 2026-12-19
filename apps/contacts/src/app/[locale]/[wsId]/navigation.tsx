@@ -12,6 +12,7 @@ import {
   Megaphone,
   MessageCircle,
   Send,
+  ShieldCheck,
   Tags,
   Upload,
   UserCheck,
@@ -34,11 +35,13 @@ export type { NavLink } from '@tuturuuu/ui/custom/navigation';
  */
 export async function getNavigationLinks({
   canViewGroups,
+  parentPortalEnabled = false,
   permissions,
   personalOrWsId,
   teacherAssignmentsEnabled = false,
 }: {
   canViewGroups?: boolean;
+  parentPortalEnabled?: boolean;
   permissions?: PermissionsResult;
   personalOrWsId: string;
   teacherAssignmentsEnabled?: boolean;
@@ -47,6 +50,12 @@ export async function getNavigationLinks({
   const withoutPermission = (
     permission: Parameters<PermissionsResult['withoutPermission']>[0]
   ) => permissions?.withoutPermission(permission) ?? false;
+  const canShowParentPortal =
+    parentPortalEnabled &&
+    Boolean(
+      permissions?.containsPermission('manage_users') &&
+      permissions.containsPermission('view_users_private_info')
+    );
 
   return [
     {
@@ -197,6 +206,15 @@ export async function getNavigationLinks({
         },
       ],
     },
+    ...(canShowParentPortal
+      ? [
+          {
+            title: t('workspace-users-tabs.parent_portal'),
+            href: `/${personalOrWsId}/users/parent-portal`,
+            icon: <ShieldCheck className="h-4 w-4" />,
+          },
+        ]
+      : []),
     null,
     {
       title: t('sidebar_tabs.structure'),

@@ -1,7 +1,7 @@
 ---
 title: "Contacts"
 description: "CRM users, groups, reports, attendance, workforce, and module access."
-updatedAt: '2026-11-23'
+updatedAt: '2026-12-13'
 audience: users
 ---
 
@@ -21,12 +21,35 @@ session, workspace membership, and feature/role checks govern access.
 | Reports | `/{wsId}/users/reports` | User/group reporting |
 | Guest leads | `/{wsId}/users/guest-leads` | Lead workflows |
 | Topic announcements | `/{wsId}/users/topic-announcements` | Contacts, templates, announcements, delivery, and import |
+| Parent portal | `/{wsId}/users/parent-portal` | Guardian verification and selective family sharing for enabled partner workspaces |
 | Workforce | `/{wsId}/workforce` | Workforce surface where available |
 
 Some areas depend on workspace modules. An unavailable module must distinguish
 access denial, disabled configuration, and loading/failure states; it should not
 pretend that all of these mean a missing record. See
 [Contacts module availability](/platform/applications/contacts-modules).
+
+## Parent portal
+
+In enabled partner team workspaces (for example EASY Learning Center, with
+`ENABLE_EDUCATION` enabled and an active partner registration), Contacts shows
+**Parent Portal** (**Cổng phụ huynh** in Vietnamese) in the sidebar at
+`/{wsId}/users/parent-portal` for staff who hold both `manage_users` and
+`view_users_private_info`. Unrelated workspaces, personal workspaces, and
+members without both permissions do not see the navigation entry.
+
+Direct navigation to `/{wsId}/users/parent-portal` keeps the existing route
+checks: personal workspaces show a team-workspace notice, unpermitted staff see
+the access gate, and server endpoints enforce workspace partner scoping and
+permissions (`view_invoices` is also required to preview or publish invoices).
+Staff verify each guardian's accepted link before previewing and explicitly
+publishing selected items; revoking a family or withdrawing an item stops
+parent visibility immediately.
+
+Regression coverage: `apps/contacts/src/app/[locale]/[wsId]/navigation.test.tsx`,
+`apps/contacts/src/lib/parent-portal-access.test.ts`,
+`apps/contacts/src/lib/workspace-route-ownership.test.ts`, and
+`apps/contacts/src/app/[locale]/[wsId]/layout.test.ts`.
 
 ## Group visibility in Contacts
 

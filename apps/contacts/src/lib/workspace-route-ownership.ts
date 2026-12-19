@@ -13,6 +13,7 @@ export const CONTACTS_OWNED_ROUTE_PREFIXES = [
   'users/group-tags',
   'users/groups',
   'users/guest-leads',
+  'users/parent-portal',
   'users/reports',
   'users/structure',
   'users/topic-announcements',

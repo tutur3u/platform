@@ -18,6 +18,7 @@ import { redirect } from 'next/navigation';
 import { connection } from 'next/server';
 import { type ReactNode, Suspense } from 'react';
 import { SidebarProvider } from '@/context/sidebar-context';
+import { isEasyParentPortalEnabledForWorkspace } from '@/lib/parent-portal-access';
 import {
   getContactsGroupScope,
   getContactsWorkspaceAccess,
@@ -80,12 +81,22 @@ async function WorkspaceLayoutContent({ children, params }: LayoutProps) {
   // instead of returning an empty state or a route-specific 404.
   const access = await getContactsWorkspaceAccess(workspace.id);
   const permissions = access?.permissions;
+  const workspaceSecrets =
+    Boolean(access) && !workspace.personal
+      ? ((await getSecrets({ forceAdmin: true, wsId: workspace.id })) ?? [])
+      : [];
   const teacherAssignmentsEnabled =
     Boolean(access) &&
     !workspace.personal &&
-    isTopicTeacherAssignmentsEnabled(
-      (await getSecrets({ forceAdmin: true, wsId: workspace.id })) ?? []
-    );
+    isTopicTeacherAssignmentsEnabled(workspaceSecrets);
+  const parentPortalEnabled = access
+    ? await isEasyParentPortalEnabledForWorkspace({
+        isPersonal: Boolean(workspace.personal),
+        permissions,
+        secrets: workspaceSecrets,
+        wsId: workspace.id,
+      })
+    : false;
 
   const cookieStore = await cookies();
   const sidebarBehavior = parseSidebarBehavior(cookieStore);
@@ -115,6 +126,7 @@ async function WorkspaceLayoutContent({ children, params }: LayoutProps) {
                 );
                 return false;
               }),
+            parentPortalEnabled,
             permissions: permissions ?? undefined,
             personalOrWsId: workspaceSlug,
             teacherAssignmentsEnabled,

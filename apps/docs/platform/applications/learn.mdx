@@ -1,7 +1,7 @@
 ---
 title: Learn learner app
 description: Student and parent-facing education app for Tuturuuu workspaces.
-updatedAt: 2026-11-29
+updatedAt: 2026-12-13
 audience: users
 ---
 
@@ -120,6 +120,23 @@ Workspace staff (`manage_users`) can only propose a parent link. Only the parent
 - **Surfaces**: Learn API routes above, the Learn `/parent-invite` and `/parent-links` pages (English and Vietnamese), and the `acceptTulearnParentInvite` / `acceptTulearnParentLink` / `listTulearnParentPendingLinks` helpers in `@tuturuuu/internal-api/tulearn`. Parents who already have an education workspace reach pending links at `/parent-links`; the dashboard entry redirects them to their workspace. Teach has no parent-facing UI.
 
 Regression coverage: Learn `tulearn/parent-links/route.test.ts` (parent listing), `components/parent-pending-links.test.tsx` (confirmation and states), `parent-links/route.test.ts`, `parent-links/[linkId]/route.test.ts`, `parent-links/[linkId]/accept/route.test.ts`, `parent-invites/accept/route.test.ts`, `packages/education-core/src/tulearn/parent-consent-access.test.ts` and internal API `tulearn-parent-consent.test.ts`.
+
+### EASY Learning Center parent access
+
+EASY uses your Tuturuuu account. A partner must first enable access for its
+education workspace. Accept the Learn link for each child and ask the center
+to verify that link for its app. Each parent needs separate verification.
+A matching name, phone number, email address or guardian field gives no access.
+
+The center chooses what to share with each verified parent. A child's page
+can show approved, delivered reports and their feedback, published test scores,
+released gradebook marks and invoice totals with amounts paid. A child can
+appear before the center has shared any records. Staff notes, answer keys,
+payment actions and other families' records stay outside the app.
+
+If you revoke a link, the app loses access on its next request. Accepting a
+new link requires fresh verification and separate releases. The center can
+also withdraw an individual item without removing the child.
 
 ## Gamification
 

@@ -12,17 +12,17 @@
   },
   "crons": [],
   "summary": {
-    "total": 133,
+    "total": 134,
     "categories": {
       "api": 87,
       "api-proxy": 1,
       "api-rewrite": 2,
       "candidate-probe": 1,
-      "page": 40,
+      "page": 41,
       "public-asset": 1,
       "workspace-redirect": 1
     },
-    "dispositions": { "native-Start": 1, "Next-fallback": 132 }
+    "dispositions": { "native-Start": 1, "Next-fallback": 133 }
   },
   "routes": [
     {
@@ -189,6 +189,13 @@
     {
       "pattern": "/[locale]/[wsId]/users",
       "source": "apps/contacts/src/app/[locale]/[wsId]/users/page.tsx",
+      "category": "page",
+      "owner": "contacts-next",
+      "disposition": "Next-fallback"
+    },
+    {
+      "pattern": "/[locale]/[wsId]/users/parent-portal",
+      "source": "apps/contacts/src/app/[locale]/[wsId]/users/parent-portal/page.tsx",
       "category": "page",
       "owner": "contacts-next",
       "disposition": "Next-fallback"

@@ -17,6 +17,7 @@ describe('Contacts workspace route ownership', () => {
     ['users', 'groups'],
     ['users', 'groups', 'group-id', 'schedule'],
     ['users', 'guest-leads'],
+    ['users', 'parent-portal'],
     ['users', 'reports', 'report-id'],
     ['users', 'structure'],
     ['users', 'topic-announcements', 'templates'],
