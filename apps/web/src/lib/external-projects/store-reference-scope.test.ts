@@ -8,8 +8,11 @@ vi.mock('./cache', () => ({
 }));
 
 import {
+  createWorkspaceExternalProjectAsset,
   createWorkspaceExternalProjectBlock,
+  createWorkspaceExternalProjectEntry,
   createWorkspaceExternalProjectFieldDefinition,
+  updateWorkspaceExternalProjectAsset,
   updateWorkspaceExternalProjectFieldDefinition,
 } from './store';
 
@@ -59,18 +62,39 @@ const block = {
   content: {},
   entry_id: 'reference',
 };
-for (const action of ['block', 'field-create', 'field-update']) {
-  function run(db: ReturnType<typeof fixture>['db']) {
-    if (action === 'block')
-      return createWorkspaceExternalProjectBlock(block, db as never);
-    if (action === 'field-create')
-      return createWorkspaceExternalProjectFieldDefinition(field, db as never);
-    return updateWorkspaceExternalProjectFieldDefinition(
-      'field',
-      field,
-      db as never
-    );
-  }
+const entry = {
+  workspaceId: 'workspace-a',
+  actorId: 'actor',
+  collection_id: 'reference',
+  metadata: {},
+  profile_data: {},
+  slug: 'page',
+  status: 'draft',
+  title: 'Page',
+} as const;
+const asset = (ref: 'block_id' | 'entry_id') => ({
+  workspaceId: 'workspace-a',
+  actorId: 'actor',
+  asset_type: 'image',
+  metadata: {},
+  [ref]: 'reference',
+});
+const actions = {
+  block: (db: never) => createWorkspaceExternalProjectBlock(block, db),
+  'field-create': (db: never) =>
+    createWorkspaceExternalProjectFieldDefinition(field, db),
+  'field-update': (db: never) =>
+    updateWorkspaceExternalProjectFieldDefinition('field', field, db),
+  'entry-create': (db: never) => createWorkspaceExternalProjectEntry(entry, db),
+  'asset-create by entry': (db: never) =>
+    createWorkspaceExternalProjectAsset(asset('entry_id'), db),
+  'asset-create by block': (db: never) =>
+    createWorkspaceExternalProjectAsset(asset('block_id'), db),
+  'asset-update by block': (db: never) =>
+    updateWorkspaceExternalProjectAsset('asset', asset('block_id'), db),
+};
+for (const [action, act] of Object.entries(actions)) {
+  const run = (db: ReturnType<typeof fixture>['db']) => act(db as never);
   it(`rejects a foreign reference before ${action}`, async () => {
     const { db, write } = fixture(false);
     await expect(run(db)).rejects.toThrow();

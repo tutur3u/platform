@@ -11,6 +11,18 @@ export const pageModules = {
       () => import('../app/[locale]/layout'),
     ],
   },
+  'src/app/[locale]/(dashboard)/[wsId]/-/site/[entryId]/page.tsx': {
+    page: () => import('../app/[locale]/(dashboard)/[wsId]/-/site/[entryId]/page'),
+    layouts: [
+      () => import('../app/[locale]/layout'),
+    ],
+  },
+  'src/app/[locale]/(dashboard)/[wsId]/-/site/page.tsx': {
+    page: () => import('../app/[locale]/(dashboard)/[wsId]/-/site/page'),
+    layouts: [
+      () => import('../app/[locale]/layout'),
+    ],
+  },
   'src/app/[locale]/(dashboard)/[wsId]/[space]/[...path]/page.tsx': {
     page: () => import('../app/[locale]/(dashboard)/[wsId]/[space]/[...path]/page'),
     layouts: [

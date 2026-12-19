@@ -7,6 +7,7 @@ import WikiHomePage from './page';
 const mocks = vi.hoisted(() => ({
   getContext: vi.fn(),
   session: vi.fn(),
+  siteSummary: vi.fn(),
 }));
 
 vi.mock('next/server', () => ({ connection: async () => {} }));
@@ -31,8 +32,14 @@ vi.mock('@tuturuuu/internal-api/wiki', () => ({
     getWorkspaceContext: mocks.getContext,
   }),
 }));
+vi.mock('@tuturuuu/internal-api/external-projects', () => ({
+  getWorkspaceExternalProjectStudio: vi.fn(),
+  getWorkspaceExternalProjectSummary: mocks.siteSummary,
+}));
 vi.mock('./_components/wiki-home', () => ({
-  WikiHome: () => <div data-testid="wiki-home" />,
+  WikiHome: ({ hasSite }: { hasSite?: boolean }) => (
+    <div data-has-site={String(hasSite)} data-testid="wiki-home" />
+  ),
 }));
 
 afterEach(() => {
@@ -46,6 +53,7 @@ beforeEach(() => {
     ws_id: '00000000-0000-4000-8000-000000000001',
     can_create: true,
   });
+  mocks.siteSummary.mockRejectedValue(new InternalApiError('Not found', 404));
 });
 
 describe('WikiHomePage personal not-enabled state', () => {
@@ -104,5 +112,27 @@ describe('WikiHomePage personal not-enabled state', () => {
       })
     );
     expect(screen.getByTestId('wiki-home')).toBeTruthy();
+  });
+
+  it('offers the Website area only when the viewer can manage a site', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    render(await WikiHomePage({ params: Promise.resolve({ wsId: 'acme' }) }));
+    expect(screen.getByTestId('wiki-home').dataset.hasSite).toBe('false');
+    cleanup();
+
+    mocks.siteSummary.mockResolvedValue({ workspaceId: 'acme' });
+    render(await WikiHomePage({ params: Promise.resolve({ wsId: 'acme' }) }));
+    expect(screen.getByTestId('wiki-home').dataset.hasSite).toBe('true');
+    expect(mocks.siteSummary).toHaveBeenCalledWith(
+      '00000000-0000-4000-8000-000000000001',
+      expect.anything()
+    );
+    cleanup();
+
+    mocks.siteSummary.mockRejectedValue(new InternalApiError('Down', 503));
+    render(await WikiHomePage({ params: Promise.resolve({ wsId: 'acme' }) }));
+    expect(screen.getByTestId('wiki-home').dataset.hasSite).toBe('false');
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
   });
 });

@@ -3,6 +3,7 @@ import { Empty } from '@tuturuuu/ui/empty';
 import type { Metadata } from 'next';
 import { connection } from 'next/server';
 import { getTranslations } from 'next-intl/server';
+import { hasWikiSite } from './-/site/_lib/site-context';
 import { WikiHome } from './_components/wiki-home';
 import { loadWikiWorkspaceOrNotEnabled } from './_lib/context';
 
@@ -32,5 +33,12 @@ export default async function WikiHomePage({
       </div>
     );
   }
-  return <WikiHome canCreate={result.canCreate} ws={ws} wsId={result.wsId} />;
+  return (
+    <WikiHome
+      canCreate={result.canCreate}
+      hasSite={await hasWikiSite(result.wsId)}
+      ws={ws}
+      wsId={result.wsId}
+    />
+  );
 }

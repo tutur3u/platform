@@ -42,6 +42,7 @@ import {
   readExternalAppCredentials,
 } from './app-credentials';
 import { resolveWorkspaceExternalProjectBinding } from './binding-state';
+import { verifyWorkspaceExternalProjectSession } from './wiki-site-session';
 import {
   hasRootExternalProjectsAdminPermission,
   verifyCmsOrCliSession,
@@ -68,7 +69,7 @@ export {
 
 type AdminDb = TypedSupabaseClient;
 
-function deny(error: string, status: 401 | 403) {
+function deny(error: string, status: 401 | 403 | 500) {
   return {
     ok: false as const,
     response: NextResponse.json({ error }, { status }),
@@ -612,15 +613,9 @@ async function requireWorkspaceExternalProjectAccessWithAppSession({
   let verification: ReturnType<typeof verifyAppSessionRequest>;
 
   try {
-    verification = verifyCmsOrCliSession(request);
+    verification = verifyWorkspaceExternalProjectSession(request, wsId);
   } catch {
-    return {
-      ok: false as const,
-      response: NextResponse.json(
-        { error: 'App coordination is not configured' },
-        { status: 500 }
-      ),
-    };
+    return deny('App coordination is not configured', 500);
   }
 
   if (!verification.ok) {

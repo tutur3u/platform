@@ -25,6 +25,21 @@ function append(existing: Json | undefined, added: string[] = []) {
 }
 
 type EntryUpdate = Partial<ExternalProjectEntry>;
+/** Entry columns an editor may set through the entry PATCH route. */
+export type EditableEntryFields = Partial<
+  Pick<
+    ExternalProjectEntry,
+    | 'metadata'
+    | 'profile_data'
+    | 'scheduled_for'
+    | 'slug'
+    | 'sort_order'
+    | 'status'
+    | 'subtitle'
+    | 'summary'
+    | 'title'
+  >
+>;
 type EntryScope = {
   entryId: string;
   workspaceId: string;

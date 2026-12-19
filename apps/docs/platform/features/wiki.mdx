@@ -1,5 +1,5 @@
 ---
-updatedAt: "2026-12-10"
+updatedAt: "2026-12-19"
 title: "Tuturuuu Wiki"
 description: "Workspace knowledge base with Markdown pages, spaces, permissions, search, history and a CLI."
 audience: users
@@ -24,6 +24,7 @@ Tuturuuu Docs render the same way.
 | The Wiki ships behind the `ENABLE_WIKI` workspace flag. | Off by default; the migration turns it on for the root workspace. | The EduFest workshop preparation page reads the root workspace space regardless of the viewer's own workspace flags. |
 | Comments are for members only. | Workspace members and invited space members read and post on any page they can read; the thread is hidden for everyone else, including share-link readers. Authors resolve, reopen and delete their own comments. | Space editors (editor/admin role or `manage_documents`) also resolve any comment; space managers also delete any comment. |
 | Uploaded images are content-addressed per space. | The editor uploads PNG, JPEG and WebP up to 10 MB, at most 16384 px a side and 64 megapixels; anything else is refused. Metadata (EXIF/GPS, XMP, text) is stripped before storage. Pages reference `/api/v1/workspaces/{wsId}/wiki/spaces/{space}/assets/{sha256}`. | GIF uploads are refused (415) until a bounded GIF metadata stripper ships. SVG and other non-raster bytes are never stored; a stored object that does not sniff as PNG, JPEG or WebP is served as an `application/octet-stream` attachment. |
+| The Wiki manages a workspace's CMS website in its **Website** area. | `https://tuturuuu.com/wiki/{wsId}/-/site`, offered on the Wiki home only when the workspace has a bound CMS site and the viewer holds `manage_external_projects` (or the root external-projects grant). Editors list sections and pages, create, edit, publish, unpublish, reorder and delete pages, and add images or set a cover. | The editor writes only a page's fields and its own Markdown block; other blocks, relations and media stay untouched. A page with other blocks links to the site's own editor when the project metadata sets `editorUrl`. A Wiki app session reaches only these site operations on Web; setup, sync, schema, members and imports keep the CMS and CLI audiences. Regression coverage: `apps/web/src/lib/external-projects/wiki-site-session.test.ts`, `apps/wiki/src/app/[locale]/(dashboard)/[wsId]/-/site/_components/site-actions.test.ts` and `site-desk.test.tsx`. |
 | "Linked from" spans the workspace. | The reader lists pages linking here, grouped by space, from every space the viewer can read. | Links from unreadable spaces are never shown or counted. |
 | Search ignores Vietnamese diacritics. | `kich ban` matches `kịch bản`; titles rank above body text. | Code fence contents are searchable; fence markers and link targets are not. |
 
@@ -59,6 +60,48 @@ Public sharing stays in Web at `/{locale}/wiki/s` and
 and the EduFest prep route. The public reader's grant cookie stays scoped to
 its reader path. The signed-in Wiki Worker shares the apex account session.
 See [the Wiki satellite runbook](/build/devops/office-satellites#tuturuuu-wiki).
+
+## Website
+
+The **Website** area edits the published content of the workspace's
+[Tuturuuu CMS](/platform/features/external-project-studio) site through the
+same Web external-project APIs, so the live site renders what Wiki editors
+publish without a separate content store. Sections are the site's enabled
+collections; pages keep their CMS order, and moving a page rewrites the
+positions of its section densely from zero. Edits to a published page reach the
+site when the page is published again (**Save and publish**).
+
+The canonical project's metadata may set `siteUrl` (the **Open site** link)
+and `editorUrl`, the site's own editor for pages whose structured blocks only
+that editor understands. `editorUrl` is one template, or an object from
+collection slug to template with `*` as the fallback; `{collection}`,
+`{entryId}` and `{slug}` are filled in. Both settings must give plain `https`
+URLs; anything else is ignored. For example:
+
+```json
+{
+  "siteUrl": "https://example.com",
+  "editorUrl": {
+    "*": "https://example.com/admin/{collection}/{entryId}",
+    "banner-slides": "https://example.com/admin/slides/{entryId}"
+  }
+}
+```
+
+A page is edited as Markdown when it already has a `markdown` block, or when
+it has no blocks and its section has none or uses Markdown. Any other page
+keeps its own blocks: the Wiki edits its title, slug, summary, order and
+publish state, and links to `editorUrl` for the body and media, so a Markdown
+block never lands where the site renders only its own block types.
+
+Access follows the CMS rule: a member role that grants
+`manage_external_projects` in the workspace. Web accepts a Wiki app session on
+the external-project API only for the Website area's operations (the content
+read, entry create, edit, delete and publish, block create and edit, and asset
+upload), matched by exact method and path on the workspace being authorized,
+and still checks membership and permission on that workspace. Setup, members,
+roles, sync, import, submissions, storage and every other route keep the CMS
+and CLI sessions only.
 
 ## Data and authorization
 

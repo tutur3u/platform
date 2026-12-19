@@ -3,6 +3,8 @@ import type { BridgePage } from '@tuturuuu/start-bridge/pages';
 
 export const pages = [
   { pattern: "/verify-token", file: "src/app/[locale]/(auth)/verify-token/page.tsx", defaults: { "locale": "en" } },
+  { pattern: "/[wsId]/-/site/[entryId]", file: "src/app/[locale]/(dashboard)/[wsId]/-/site/[entryId]/page.tsx", defaults: { "locale": "en" } },
+  { pattern: "/[wsId]/-/site", file: "src/app/[locale]/(dashboard)/[wsId]/-/site/page.tsx", defaults: { "locale": "en" } },
   { pattern: "/[wsId]/[space]/[...path]", file: "src/app/[locale]/(dashboard)/[wsId]/[space]/[...path]/page.tsx", defaults: { "locale": "en" } },
   { pattern: "/[wsId]/[space]", file: "src/app/[locale]/(dashboard)/[wsId]/[space]/page.tsx", defaults: { "locale": "en" } },
   { pattern: "/[wsId]", file: "src/app/[locale]/(dashboard)/[wsId]/page.tsx", defaults: { "locale": "en" } },

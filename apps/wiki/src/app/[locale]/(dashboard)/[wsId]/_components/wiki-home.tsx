@@ -1,13 +1,16 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { BookOpen, Search } from '@tuturuuu/icons';
+import { BookOpen, Globe, Search } from '@tuturuuu/icons';
+import { Button } from '@tuturuuu/ui/button';
 import { Empty } from '@tuturuuu/ui/empty';
 import { useDebounce } from '@tuturuuu/ui/hooks/use-debounce';
 import { Input } from '@tuturuuu/ui/input';
 import { LoadingRegion, Skeleton } from '@tuturuuu/ui/skeleton';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { Link } from '@/i18n/routing';
+import { siteHref } from '../-/site/_components/site-href';
 import { NewSpaceDialog } from './new-space-dialog';
 import { WikiPageList } from './wiki-page-list';
 import { wikiClient, wikiKeys } from './wiki-queries';
@@ -18,10 +21,13 @@ export function WikiHome({
   wsId,
   ws,
   canCreate,
+  hasSite = false,
 }: {
   wsId: string;
   ws: string;
   canCreate: boolean;
+  /** The workspace has a website the viewer may manage. */
+  hasSite?: boolean;
 }) {
   const t = useTranslations('wiki.home');
   const [query, setQuery] = useState('');
@@ -61,6 +67,14 @@ export function WikiHome({
               value={query}
             />
           </div>
+          {hasSite && (
+            <Button asChild variant="outline">
+              <Link href={siteHref(ws).base}>
+                <Globe aria-hidden />
+                {t('website')}
+              </Link>
+            </Button>
+          )}
           {canCreate && <NewSpaceDialog ws={ws} wsId={wsId} />}
         </div>
       </header>

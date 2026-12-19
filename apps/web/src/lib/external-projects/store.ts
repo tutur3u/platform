@@ -7,7 +7,7 @@ import {
   fieldDefinitionValues,
   type UpsertFieldDefinitionPayload,
 } from './field-definition-values';
-import { assertWorkspaceExternalProjectReference } from './reference-scope';
+import { assertInWorkspace } from './reference-scope';
 
 export {
   buildDeliveryAssetUrl,
@@ -66,7 +66,10 @@ import {
   includePendingPublication,
   recordEntryPublication,
 } from './publication';
-import { updateExternalProjectEntryFields } from './studio-media';
+import {
+  type EditableEntryFields,
+  updateExternalProjectEntryFields,
+} from './studio-media';
 import {
   assertExternalProjectStoragePath,
   isExternalProjectStoragePath,
@@ -1454,12 +1457,8 @@ export async function createWorkspaceExternalProjectFieldDefinition(
   db?: AdminDb
 ) {
   const admin = db ?? ((await createAdminClient()) as TypedSupabaseClient);
-  await assertWorkspaceExternalProjectReference(
-    admin,
-    'collections',
-    payload.collection_id,
-    payload.workspaceId
-  );
+  const { collection_id: collections } = payload;
+  await assertInWorkspace(admin, payload.workspaceId, { collections });
   const values = fieldDefinitionValues(payload);
   const { data, error } = await admin
     .from('workspace_external_project_field_definitions')
@@ -1489,12 +1488,8 @@ export async function updateWorkspaceExternalProjectFieldDefinition(
   db?: AdminDb
 ) {
   const admin = db ?? ((await createAdminClient()) as TypedSupabaseClient);
-  await assertWorkspaceExternalProjectReference(
-    admin,
-    'collections',
-    payload.collection_id,
-    payload.workspaceId
-  );
+  const { collection_id: collections } = payload;
+  await assertInWorkspace(admin, payload.workspaceId, { collections });
   const { actorId, workspaceId, ...fields } = payload;
   const values: Database['public']['Tables']['workspace_external_project_field_definitions']['Update'] =
     {
@@ -1780,12 +1775,9 @@ export async function createWorkspaceExternalProjectBlock(
   db?: AdminDb
 ) {
   const admin = db ?? ((await createAdminClient()) as TypedSupabaseClient);
-  await assertWorkspaceExternalProjectReference(
-    admin,
-    'entries',
-    payload.entry_id,
-    payload.workspaceId
-  );
+  await assertInWorkspace(admin, payload.workspaceId, {
+    entries: payload.entry_id,
+  });
   const { actorId, workspaceId, ...values } = payload;
   const { data, error } = await admin
     .from('workspace_external_project_blocks')
@@ -1918,6 +1910,9 @@ export async function createWorkspaceExternalProjectEntry(
 ) {
   const admin = db ?? ((await createAdminClient()) as TypedSupabaseClient);
   const { actorId, workspaceId, ...values } = payload;
+  await assertInWorkspace(admin, workspaceId, {
+    collections: values.collection_id,
+  });
   const { data, error } = await admin
     .from('workspace_external_project_entries')
     .insert({
@@ -1939,16 +1934,7 @@ export async function createWorkspaceExternalProjectEntry(
 
 export async function updateWorkspaceExternalProjectEntry(
   entryId: string,
-  payload: Partial<{
-    metadata: NonNullable<Json>;
-    profile_data: NonNullable<Json>;
-    scheduled_for: string | null;
-    slug: string;
-    status: ExternalProjectEntry['status'];
-    subtitle: string | null;
-    summary: string | null;
-    title: string;
-  }> & {
+  payload: EditableEntryFields & {
     actorId: string | null;
     workspaceId: string;
   },
@@ -2283,6 +2269,8 @@ export async function createWorkspaceExternalProjectAsset(
   const admin = db ?? ((await createAdminClient()) as TypedSupabaseClient);
   const { actorId, workspaceId, ...values } = payload;
   assertExternalProjectStoragePath(values.storage_path);
+  const { block_id: blocks, entry_id: entries } = values;
+  await assertInWorkspace(admin, workspaceId, { blocks, entries });
   const { data, error } = await admin
     .from('workspace_external_project_assets')
     .insert({
@@ -2322,6 +2310,8 @@ export async function updateWorkspaceExternalProjectAsset(
   const admin = db ?? ((await createAdminClient()) as TypedSupabaseClient);
   const { actorId, workspaceId, ...values } = payload;
   assertExternalProjectStoragePath(values.storage_path);
+  const { block_id: blocks, entry_id: entries } = values;
+  await assertInWorkspace(admin, workspaceId, { blocks, entries });
   const { data, error } = await admin
     .from('workspace_external_project_assets')
     .update({

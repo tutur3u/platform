@@ -1260,12 +1260,12 @@ export async function updateWorkspaceExternalProjectEntry(
   workspaceId: string,
   entryId: string,
   payload: Partial<WorkspaceExternalProjectEntryPayload> & {
+    sort_order?: number;
     studio_media?: { cover?: string; gallery?: string[]; audio?: string[] };
   },
   options?: InternalApiClientOptions
 ) {
-  const client = getInternalApiClient(options);
-  return client.json<ExternalProjectEntry>(
+  return getInternalApiClient(options).json<ExternalProjectEntry>(
     `/api/v1/workspaces/${encodePathSegment(workspaceId)}/external-projects/entries/${encodePathSegment(entryId)}`,
     {
       body: JSON.stringify(payload),
