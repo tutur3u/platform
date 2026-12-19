@@ -184,16 +184,27 @@ describe('app indexing boundaries', () => {
     );
     for (const app of Object.keys(APP_SEO_POLICY)) {
       const appDir = `apps/${appDirectories[app] ?? app}`;
-      // An app may build its config in sibling `next-config.*.ts` modules.
-      const config = [
-        'next.config.ts',
-        ...readdirSync(resolve(root, appDir)).filter((name) =>
-          /^next-config\.[\w.-]+\.ts$/u.test(name)
-        ),
-      ]
-        .map((name) => readFileSync(resolve(root, appDir, name), 'utf8'))
-        .join('\n');
-      expect(config).toContain(`seoApp: '${app}'`);
+      if (!existsSync(resolve(root, appDir, 'next.config.ts'))) {
+        // A Next-free Start app answers robots from its seo-policy.json
+        // entry through the start-bridge response policy on its Worker.
+        const read = (name: string) =>
+          readFileSync(resolve(root, appDir, name), 'utf8');
+        expect(read('start-bridge.config.ts')).toMatch(/\bappRobots\b/u);
+        expect(read('cloudflare/worker.ts')).toContain(
+          `origin: '${APP_SEO_POLICY[app as SeoApp].origin}'`
+        );
+      } else {
+        // An app may build its config in sibling `next-config.*.ts` modules.
+        const config = [
+          'next.config.ts',
+          ...readdirSync(resolve(root, appDir)).filter((name) =>
+            /^next-config\.[\w.-]+\.ts$/u.test(name)
+          ),
+        ]
+          .map((name) => readFileSync(resolve(root, appDir, name), 'utf8'))
+          .join('\n');
+        expect(config).toContain(`seoApp: '${app}'`);
+      }
       for (const file of ['robots', 'sitemap']) {
         expect(
           existsSync(resolve(root, `${appDir}/src/app/${file}.ts`)) &&
