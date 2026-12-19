@@ -46,6 +46,9 @@ export const PUBLISHER_CALL_MS = 600_000;
 /** Longest one cf CLI call inside a publisher subprocess may run. */
 export const CF_CALL_MS = 300_000;
 
+// The coordinator lease check only. A fence's GitHub reads (at most 10 s per
+// fence, satellite-github-read.mjs) are not counted here: a known,
+// pre-existing gap.
 const FENCE_MS = 30_000;
 const PROVIDER_READ_MS = 3 * 30_000 + 2_000 + 4_000;
 const PUBLIC_READ_MS = 3 * 15_000 + 6_000;

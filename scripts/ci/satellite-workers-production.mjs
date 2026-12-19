@@ -17,6 +17,7 @@ import {
   writeObservedMainHead,
 } from './independent-release-ci.mjs';
 import { prepareUpload } from './marketing-previous-assets.mjs';
+import { githubDeadline, githubRead } from './satellite-github-read.mjs';
 import { executeGatedPublisher } from './satellite-upload-gate.mjs';
 import { proveUploadNotServing } from './satellite-worker-writes.mjs';
 import { publicationRun } from './serving-workers-identity.mjs';
@@ -365,8 +366,10 @@ export function admittedSource(env) {
 export async function checkCurrentProduction(
   env,
   fetcher = fetch,
-  { head, git, previousMainHead } = {}
+  { head, git, previousMainHead, sleep, now } = {}
 ) {
+  // One deadline for every GitHub read and pause of this call.
+  const deadlineAt = githubDeadline(now ?? Date.now);
   const sha = admittedSource(env);
   if (head !== undefined) {
     assert.equal(head, sha, 'Checkout differs from the release dispatch');
@@ -379,8 +382,9 @@ export async function checkCurrentProduction(
   assert.ok(env.GITHUB_TOKEN, 'GitHub read token is required');
   const branch = env.INDEPENDENT_RELEASE === 'true' ? 'main' : 'production';
   assert.equal(env.GITHUB_REPOSITORY, 'tutur3u/platform');
-  const githubGet = async (path, label) => {
-    const response = await fetcher(
+  const githubGet = (path, label) =>
+    githubRead(
+      fetcher,
       `https://api.github.com/repos/${env.GITHUB_REPOSITORY}/${path}`,
       {
         headers: {
@@ -389,12 +393,10 @@ export async function checkCurrentProduction(
         },
         redirect: 'error',
         cache: 'no-store',
-        signal: AbortSignal.timeout(10_000),
-      }
+      },
+      label,
+      { ...(sleep && { sleep }), ...(now && { now }), deadlineAt }
     );
-    assert.ok(response.ok, label);
-    return response.json();
-  };
   const tag = branch === 'main' ? parseReleaseTagRef(env.GITHUB_REF) : null;
   if (tag) {
     const tagRef = await githubGet(
