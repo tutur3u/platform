@@ -171,3 +171,13 @@ the selective rollback. Remove `/whiteboards` and `/whiteboards/*` with
 to Web. Remove the mount before any `tuturuuu-whiteboards` Worker rollback.
 While `whiteboards.tuturuuu.com` has no route, the mount is the Worker's only
 public entry.
+
+## Storefront
+
+Capture the prior version at the Storefront publish. Set `app=storefront` for
+the selective rollback. Remove `/storefront` and `/storefront/*` with
+`MOUNT_STOREFRONT`, and keep `scripts/web-mount-activations/storefront.txt` at
+`pending` so Web never links to the removed mount. `/storefront` then goes back
+to Web. Remove the mount before any `tuturuuu-storefront` Worker rollback.
+`store.tuturuuu.com` and its alias hosts keep serving the Worker in root mode
+either way.

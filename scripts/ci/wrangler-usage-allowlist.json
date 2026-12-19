@@ -1014,10 +1014,10 @@
       "uses": 1,
       "gap": "pending-migration",
       "admitted": {
-        "decision": "IRIS-GATEWAY-MOUNT-ADMISSION-20261217/whiteboards",
-        "reason": "Mount /whiteboards and its subtree on tuturuuu-gateway through MOUNT_WHITEBOARDS."
+        "decision": "IRIS-GATEWAY-MOUNT-ADMISSION-20261128/storefront",
+        "reason": "Mount /storefront and its subtree on tuturuuu-gateway through MOUNT_STOREFRONT."
       },
-      "digest": "d6a6d8063328e6c889399164767cf3022718c40373c2fd6b627f4148e5d668c2"
+      "digest": "f45f038a6c2c96b42b1ec282db6afdc8e7a17380aaa79aea9e99c2eb556181b4"
     },
     "apps/gateway/wrangler.subdomain-redirect.jsonc": {
       "lines": 1,

@@ -143,6 +143,24 @@ describe('roadmap tech stack', () => {
     }
   });
 
+  it('classifies the Next-free Storefront as a cut-over Start Worker at its apex mount', () => {
+    const repoRoot = join(import.meta.dirname, '../../..');
+    const storefront = collectTechStack(repoRoot).find(
+      (app) => app.id === 'storefront'
+    );
+    expect(storefront).toMatchObject({
+      current: {
+        framework: 'start',
+        bundler: 'vitePlusVoid',
+        hosting: 'nativeWorker',
+        deployCli: 'cf',
+        url: 'https://tuturuuu.com/storefront',
+      },
+      status: 'cutOver',
+      targetUrl: 'https://tuturuuu.com/storefront',
+    });
+  });
+
   it('classifies repo targets, cf publishers, worlds consolidation, marketing, mastermind, cms-renderer, external, rewise and workspace-domains', () => {
     const repoRoot = join(import.meta.dirname, '../../..');
     const apps = collectTechStack(repoRoot);
