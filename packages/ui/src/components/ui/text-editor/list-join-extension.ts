@@ -1,4 +1,5 @@
 import { Extension } from '@tiptap/core';
+import { isHistoryTransaction } from '@tiptap/pm/history';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import {
   type EditorState,
@@ -7,6 +8,7 @@ import {
   type Transaction,
 } from '@tiptap/pm/state';
 import {
+  AttrStep,
   canJoin,
   Mapping,
   ReplaceAroundStep,
@@ -25,8 +27,11 @@ export const listJoinPluginKey = new PluginKey('listJoin');
 /**
  * A transaction that brings in content rather than editing it: a remote
  * collaboration update, or the editor syncing to stored content (Tiptap's
- * `setContent` without an update event). Joins there would change the
- * document without saving it, and the author's own edit already made them.
+ * `setContent` without an update event), or an undo or redo. Joins there
+ * would change the document without saving it, and the author's own edit
+ * already made them. History restores an earlier state as it was: an undo
+ * that removes a block between two lists stored apart leaves them apart, and
+ * a redo replays the join that was recorded with the edit.
  */
 function isContentSync(tr: Transaction): boolean {
   // Plugins append follow-up transactions to syncs too (a trailing
@@ -34,6 +39,7 @@ function isContentSync(tr: Transaction): boolean {
   const root =
     (tr.getMeta('appendedTransaction') as Transaction | undefined) ?? tr;
   if (root.getMeta('preventUpdate') === true) return true;
+  if (isHistoryTransaction(root)) return true;
   const meta = root.getMeta(Y_SYNC_META_KEY) as
     | { isChangeOrigin?: boolean }
     | undefined;
@@ -104,11 +110,13 @@ export function findAdjacentListJoins(
 }
 
 /**
- * Whether the lists meeting at `pos` in the new document already met there
- * before the edit. The boundary existed in the old document only when the
- * edit neither inserted content beside it (the inverse mapping deletes
- * nothing on either side) nor removed content at it (both sides of the
- * boundary map to one old position).
+ * Whether the lists meeting at `pos` in the new document could already have
+ * joined there before the edit. The boundary existed in the old document only
+ * when the edit neither inserted content beside it (the inverse mapping
+ * deletes nothing on either side) nor removed content at it (both sides of
+ * the boundary map to one old position). An ordered list that did not
+ * continue the numbering before could not join, so a new start that
+ * continues it counts as the edit bringing the pair together.
  */
 function wasAdjacentBefore(
   oldDoc: ProseMirrorNode,
@@ -125,7 +133,8 @@ function wasAdjacentBefore(
     !!before &&
     !!after &&
     JOINABLE_LIST_TYPES.has(after.type.name) &&
-    before.type === after.type
+    before.type === after.type &&
+    continuesNumbering(before, after)
   );
 }
 
@@ -191,6 +200,27 @@ function structuralMap(step: Step, before: ProseMirrorNode): StepMap {
 }
 
 /**
+ * The ordered list whose attributes a local step changes in place, keeping
+ * its type and content. Its numbering decides whether it joins its
+ * neighbours, so both of its boundaries count as edited, although the step
+ * changes no structure.
+ */
+function orderedListAttrChange(
+  step: Step,
+  before: ProseMirrorNode
+): { from: number; to: number } | null {
+  let pos: number;
+  if (step instanceof AttrStep) pos = step.pos;
+  else if (step instanceof ReplaceAroundStep) {
+    if (structuralMap(step, before) !== StepMap.empty) return null;
+    pos = step.from;
+  } else return null;
+  const node = before.nodeAt(pos);
+  if (node?.type.name !== 'orderedList') return null;
+  return { from: pos, to: pos + node.nodeSize };
+}
+
+/**
  * Joins adjacent lists of the same type, the way a word processor treats them
  * as one list. Runs after local edits only: remote collaboration updates
  * already carry the author's join, and joining them again on every client
@@ -211,8 +241,9 @@ export function joinAdjacentLists(
   for (const tr of transactions) {
     const local = tr.docChanged && !isContentSync(tr);
     tr.steps.forEach((step, index) => {
+      const before = tr.docs[index] as ProseMirrorNode;
       const map = local
-        ? structuralMap(step, tr.docs[index] as ProseMirrorNode)
+        ? structuralMap(step, before)
         : (tr.mapping.maps[index] as StepMap);
       if (from <= to) {
         from = map.map(from, -1);
@@ -223,6 +254,13 @@ export function joinAdjacentLists(
           from = Math.min(from, newStart);
           to = Math.max(to, newEnd);
         });
+        // An attribute step keeps every position, so its range in the old
+        // document is its range after the step.
+        const renumbered = orderedListAttrChange(step, before);
+        if (renumbered) {
+          from = Math.min(from, renumbered.from);
+          to = Math.max(to, renumbered.to);
+        }
       }
       mapping.appendMap(map);
     });

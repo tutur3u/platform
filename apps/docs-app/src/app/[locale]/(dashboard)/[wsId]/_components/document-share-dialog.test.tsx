@@ -1,5 +1,12 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, expect, it, vi } from 'vitest';
 import en from '../../../../../../messages/en.json';
@@ -58,4 +65,37 @@ it('saves the other setting when it is chosen, and nothing for the current one',
 
   fireEvent.click(option(docs.visibility_public));
   expect(save).toHaveBeenCalledWith(true);
+});
+
+it('locks both settings while a change saves, then unlocks them', async () => {
+  let finish: () => void = () => {};
+  const save = renderDialog(
+    false,
+    vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          finish = resolve;
+        })
+    )
+  );
+
+  fireEvent.click(option(docs.visibility_public));
+  expect(save).toHaveBeenCalledTimes(1);
+  await waitFor(() =>
+    expect(option(docs.visibility_public).hasAttribute('disabled')).toBe(true)
+  );
+  expect(option(docs.visibility_private).hasAttribute('disabled')).toBe(true);
+
+  // A second choice while the first is saving starts no second save.
+  fireEvent.click(option(docs.visibility_private));
+  fireEvent.click(option(docs.visibility_public));
+  expect(save).toHaveBeenCalledTimes(1);
+
+  await act(async () => finish());
+  await waitFor(() =>
+    expect(option(docs.visibility_private).hasAttribute('disabled')).toBe(
+      false
+    )
+  );
+  expect(option(docs.visibility_public).hasAttribute('disabled')).toBe(false);
 });

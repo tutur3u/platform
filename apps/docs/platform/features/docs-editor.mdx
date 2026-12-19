@@ -18,8 +18,11 @@ Read-only editors render the same content without editing controls.
   next to one, or dragging the block between them away.
 - Lists stored side by side stay apart until an edit joins them. Ticking a task,
   typing elsewhere or a collaborator's remote update never joins them.
+- Undo and redo restore lists as they were. Undoing a block inserted between
+  two lists stored apart leaves them apart.
 - An ordered list whose start number does not continue the list before it
-  stays separate.
+  stays separate. Changing its start number so that it continues joins it to
+  that list.
 - Tab and Shift+Tab indent and outdent the current list item. A first item
   has nothing to nest under, so Tab there keeps the caret in the editor.
 

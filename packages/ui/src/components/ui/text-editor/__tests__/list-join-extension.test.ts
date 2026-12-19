@@ -121,6 +121,10 @@ describe('ListJoin', () => {
     expect(editor.state.doc.child(0).child(0).attrs.checked).toBe(true);
   });
 
+  // Regression guard, not proof of the edit-range rule: the content-diff
+  // implementation passes it too. It pins the removed-at-the-boundary case of
+  // `wasAdjacentBefore`: the b|c boundary existed before, and the join must
+  // not be skipped because a|c maps back onto it.
   it('joins the lists left touching when a list is deleted with what is before it', () => {
     const editor = createEditor({
       type: 'doc',
@@ -202,14 +206,22 @@ describe('ListJoin', () => {
       'paragraph',
     ]);
 
+    // Another tab saved a list between them: the sync brings both boundaries
+    // into the changed range, and must still leave all three lists apart.
     editor.commands.setContent(
       {
         ...stored,
-        content: [...(stored.content ?? []).slice(0, 2), paragraph('after')],
+        content: [
+          list('bulletList', 'one'),
+          list('bulletList', 'inserted'),
+          list('bulletList', 'two'),
+          paragraph('before'),
+        ],
       },
       { emitUpdate: false }
     );
     expect(topLevelTypes(editor)).toEqual([
+      'bulletList',
       'bulletList',
       'bulletList',
       'paragraph',
@@ -281,6 +293,75 @@ describe('ListJoin', () => {
 
     expect(topLevelTypes(editor)).toEqual(['orderedList', 'orderedList']);
     expect(editor.state.doc.child(0).attrs.start).toBe(1);
+  });
+
+  it('joins an ordered list stored apart once its start continues the list before it', () => {
+    const editor = createEditor({
+      type: 'doc',
+      content: [
+        list('orderedList', 'one', 'two'),
+        { ...list('orderedList', 'three'), attrs: { start: 5 } },
+        paragraph('after'),
+      ],
+    });
+
+    const second = childRange(editor, 1).from;
+    editor.commands.command(({ tr }) => {
+      tr.setNodeMarkup(second, undefined, {
+        ...tr.doc.nodeAt(second)?.attrs,
+        start: 3,
+      });
+      return true;
+    });
+
+    expect(topLevelTypes(editor)).toEqual(['orderedList', 'paragraph']);
+    expect(itemTexts(editor.getJSON().content?.[0])).toEqual([
+      'one',
+      'two',
+      'three',
+    ]);
+  });
+
+  it('joins an ordered list whose start attribute alone is set to continue', () => {
+    const editor = createEditor({
+      type: 'doc',
+      content: [
+        paragraph('before'),
+        { ...list('orderedList', 'five'), attrs: { start: 5 } },
+        list('orderedList', 'one'),
+      ],
+    });
+
+    // The first list now restarts at 1, so the second (start 1) is joinable.
+    // It was joinable before too: a pair stored apart stays apart.
+    const first = childRange(editor, 1).from;
+    editor.commands.command(({ tr }) => {
+      tr.setNodeAttribute(first, 'start', 1);
+      return true;
+    });
+    expect(topLevelTypes(editor)).toEqual([
+      'paragraph',
+      'orderedList',
+      'orderedList',
+    ]);
+
+    // Restarting the second list at 7 keeps it apart; continuing at 2 joins.
+    const second = childRange(editor, 2).from;
+    editor.commands.command(({ tr }) => {
+      tr.setNodeAttribute(second, 'start', 7);
+      return true;
+    });
+    expect(topLevelTypes(editor)).toEqual([
+      'paragraph',
+      'orderedList',
+      'orderedList',
+    ]);
+    editor.commands.command(({ tr }) => {
+      tr.setNodeAttribute(childRange(editor, 2).from, 'start', 2);
+      return true;
+    });
+    expect(topLevelTypes(editor)).toEqual(['paragraph', 'orderedList']);
+    expect(itemTexts(editor.getJSON().content?.[1])).toEqual(['five', 'one']);
   });
 
   it('keeps an ordered list that restarts its numbering separate', () => {
@@ -437,5 +518,61 @@ describe('ListJoin', () => {
       'paragraph',
       'bulletList',
     ]);
+
+    editor.commands.redo();
+    expect(topLevelTypes(editor)).toEqual(['bulletList']);
+    expect(itemTexts(editor.getJSON().content?.[0])).toEqual(['one', 'two']);
+  });
+
+  it('keeps lists stored apart apart when a paragraph inserted between them is undone', () => {
+    const editor = createEditor({
+      type: 'doc',
+      content: [
+        list('bulletList', 'a'),
+        list('bulletList', 'c'),
+        paragraph('after'),
+      ],
+    });
+
+    editor.commands.insertContentAt(childRange(editor, 0).to, paragraph('b'));
+    expect(topLevelTypes(editor)).toEqual([
+      'bulletList',
+      'paragraph',
+      'bulletList',
+      'paragraph',
+    ]);
+
+    editor.commands.undo();
+    expect(topLevelTypes(editor)).toEqual([
+      'bulletList',
+      'bulletList',
+      'paragraph',
+    ]);
+  });
+
+  it('restores lists stored apart when a list inserted between them is undone', () => {
+    const editor = createEditor({
+      type: 'doc',
+      content: [
+        list('bulletList', 'a'),
+        list('bulletList', 'c'),
+        paragraph('after'),
+      ],
+    });
+
+    editor.commands.insertContentAt(
+      childRange(editor, 0).to,
+      list('bulletList', 'b')
+    );
+    expect(itemTexts(editor.getJSON().content?.[0])).toEqual(['a', 'b', 'c']);
+
+    editor.commands.undo();
+    expect(topLevelTypes(editor)).toEqual([
+      'bulletList',
+      'bulletList',
+      'paragraph',
+    ]);
+    expect(itemTexts(editor.getJSON().content?.[0])).toEqual(['a']);
+    expect(itemTexts(editor.getJSON().content?.[1])).toEqual(['c']);
   });
 });
