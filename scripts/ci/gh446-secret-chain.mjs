@@ -9,10 +9,14 @@
 // shared-secret-floor.mjs releaseBehind: that one returns only the commit,
 // admits `upload` releases and caps at 8; this needs every step's versions.
 //
-// Limitation: the API lists a secret_text binding by name and type only. A
-// rotated value leaves no trace, so a value change of ANY secret, listed or
-// not, passes a step whose names and types are unchanged. Only added or
-// removed names are bound to the list.
+// Limitation: the API lists secret bindings (secret_text, and secret_key key
+// material) by name and type only. A rotated value leaves no trace, so a
+// value change of ANY secret, listed or not, passes a step whose names and
+// types are unchanged. Only added or removed names are bound to the list.
+//
+// Interface (stable; other publishers consume it): walkSecretChain({ head,
+// listing, readVersion, isRelease, moduleDigests }) -> { release, steps }.
+// The caller keeps `head` as its baseline and restore target.
 import assert from 'node:assert/strict';
 import { isDeepStrictEqual } from 'node:util';
 
@@ -45,6 +49,7 @@ export const SECRET_CHAIN_FAILURES = Object.freeze({
   trigger: 'Secret-write baseline step is not a secret write',
   cap: 'Secret-write baseline chain exceeds its cap',
   release: 'Secret-write baseline names no recognised release',
+  shape: 'Secret-write baseline version shape is unknown',
   runtime: 'Secret-write baseline runtime differs',
   script: 'Secret-write baseline script differs',
   bindings: 'Secret-write baseline changed a non-secret binding',
@@ -89,10 +94,11 @@ function listed(body) {
       items.length > 0 &&
       items.length <= SECRET_CHAIN_LISTING &&
       items.every(
-        ({ id, number } = {}, index) =>
-          UUID.test(id ?? '') &&
-          Number.isSafeInteger(number) &&
-          (index === 0 || number < items[index - 1].number)
+        (item, index) =>
+          plain(item) &&
+          UUID.test(item.id ?? '') &&
+          Number.isSafeInteger(item.number) &&
+          (index === 0 || item.number < items[index - 1].number)
       ),
     FAIL.listing
   );
@@ -131,7 +137,7 @@ export function assertSecretStep(child, parent) {
       known(parent, VERSION) &&
       known(child.resources, RESOURCES) &&
       known(parent.resources, RESOURCES),
-    FAIL.runtime
+    FAIL.shape
   );
   assert.ok(
     plain(child.resources.script_runtime) &&

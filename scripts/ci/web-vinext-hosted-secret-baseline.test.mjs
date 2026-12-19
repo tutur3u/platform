@@ -308,6 +308,50 @@ const refusals = [
     FAIL.secretType,
   ],
   [
+    'a duplicate binding that hides a plain_text change',
+    (versions) => {
+      versions.at(-1).resources.bindings.unshift({
+        name: 'SITE',
+        type: 'plain_text',
+        text: 'https://evil.example',
+      });
+    },
+    FAIL.bindings,
+  ],
+  [
+    'an extra resources key in a step',
+    (versions) => {
+      versions.at(-1).resources.routes = ['evil.example/*'];
+    },
+    FAIL.shape,
+  ],
+  [
+    'an extra top-level key in a step',
+    (versions) => {
+      versions.at(-1).routes = ['evil.example/*'];
+    },
+    FAIL.shape,
+  ],
+  [
+    'no script etag on either side',
+    (versions) => {
+      for (const version of versions) delete version.resources.script.etag;
+    },
+    FAIL.script,
+  ],
+  [
+    'a null listing item',
+    (versions, extra) => {
+      extra.listing = {
+        items: [
+          ...versions.map(({ id, number }) => ({ id, number })).reverse(),
+          null,
+        ],
+      };
+    },
+    FAIL.listing,
+  ],
+  [
     'a changed script etag',
     (versions) => {
       versions.at(-1).resources.script.etag = 'etag-other';
@@ -445,9 +489,10 @@ test(`refuses a chain over the cap of ${SECRET_CHAIN_CAP} secret writes`, async 
   assert.equal(uploadRan(), false);
 });
 
-// Desk e: the API lists secret_text by name and type only, so a value change
-// of an unlisted secret is invisible. This records what the walk ADMITS.
-test('LIMITATION: a value rotation of an unlisted secret (TOKEN) is admitted', async (t) => {
+// Desk e: the API lists secrets (secret_text, and secret_key key material) by
+// name and type only, so a value change of an unlisted secret is invisible.
+// This records what the walk ADMITS.
+test('LIMITATION: a value rotation of an unlisted secret (secret_text or secret_key, here TOKEN) is admitted', async (t) => {
   const { provider, target, versions } = fixture(t, {
     edit: (chain) => {
       // A third write that only rotates TOKEN's value: no name or type change.
