@@ -405,11 +405,11 @@ test('the CLI reads each GitHub URL once across apps', () => {
   process.stdout.write = () => true;
   let result;
   try {
-    result = main(['--app', 'roadmap,learn'], gh);
+    result = main(['--app', 'roadmap,lms'], gh);
   } finally {
     process.stdout.write = write;
   }
   assert.equal(result.tips.roadmap.sha, TIP);
-  assert.equal(result.tips.learn.sha, TIP);
+  assert.equal(result.tips.lms.sha, TIP);
   assert.equal(new Set(seen).size, seen.length);
 });

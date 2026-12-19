@@ -120,7 +120,9 @@ test('H1: computePerAppAffectedPlan diffs each app against its own liveSha and c
   const SHA1 = '1'.repeat(40);
   const SHA2 = '2'.repeat(40);
   const SHA3 = '3'.repeat(40);
-  // Use currently un-exempted serving apps (roadmap, learn, tools) against live policy.
+  // Use currently un-exempted serving apps (roadmap, learn, tools) against
+  // live policy, with the GH-446 step-4 carve-out lifted so the per-app diff
+  // alone keeps tools out.
   const plan = computePerAppAffectedPlan({
     rootDir: REPO_ROOT,
     headSha: SHA3,
@@ -134,6 +136,8 @@ test('H1: computePerAppAffectedPlan diffs each app against its own liveSha and c
       if (base === SHA2 && head === SHA3) return ['apps/docs/readme.md'];
       return null;
     },
+    checkHold: (app, opts) =>
+      checkAutomaticPublicationHold(app, { ...opts, carveOutActive: false }),
     log: () => {},
   });
   assert.equal(plan.includes('roadmap'), true);

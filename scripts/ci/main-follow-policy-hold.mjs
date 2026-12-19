@@ -5,8 +5,32 @@
 // scripts/ci/production-publication-policy.ts. Fails closed on any error.
 import { ci } from '../../tuturuuu.ci.ts';
 import { cloudflareProductionTargets } from '../../tuturuuu.ts';
+import {
+  COORDINATION_SATELLITES,
+  COORDINATION_SWITCH_DEFERRED,
+  COORDINATION_WEB_DELEGATED,
+} from './app-coordination-inventory.mjs';
 import { CATALOG_BY_APP } from './main-follow-catalog.mjs';
 import { productionPublicationHold } from './production-publication-policy.ts';
+
+// GH-446 step-4 carve-out (USER 19 Dec 2026: the driver may leave out only the
+// Workers of an active key rotation, until its switch is proven). While true,
+// the driver never enqueues or dispatches an app whose Worker the signer
+// switch targets: every coordination satellite (with Infrastructure and
+// Meet), every web-delegated Worker (Shortener), every switch-deferred
+// satellite, and Web's families. The set is read from the switch's own
+// inventory, so it follows that inventory. Set this to false in its own
+// reviewed change once the switch is proven.
+export const ROTATION_CARVE_OUT_ACTIVE = true;
+
+export function rotationCarveOutApps() {
+  return new Set([
+    'web',
+    ...Object.keys(COORDINATION_SATELLITES),
+    ...Object.keys(COORDINATION_WEB_DELEGATED),
+    ...Object.keys(COORDINATION_SWITCH_DEFERRED),
+  ]);
+}
 
 export function resolvePolicyWorkflowKey(app) {
   const target = cloudflareProductionTargets.find((entry) => entry.app === app);
@@ -15,7 +39,11 @@ export function resolvePolicyWorkflowKey(app) {
 
 export function checkAutomaticPublicationHold(
   app,
-  { holdFn = productionPublicationHold, sharedWorkflow } = {}
+  {
+    holdFn = productionPublicationHold,
+    sharedWorkflow,
+    carveOutActive = ROTATION_CARVE_OUT_ACTIVE,
+  } = {}
 ) {
   if (typeof app !== 'string' || app.trim().length === 0) {
     return {
@@ -26,6 +54,13 @@ export function checkAutomaticPublicationHold(
   }
   try {
     const policyKey = resolvePolicyWorkflowKey(app);
+    if (carveOutActive !== false && rotationCarveOutApps().has(app)) {
+      return {
+        held: true,
+        reason: `held: GH-446 step-4 rotation target (${app}); main-follow leaves it out until the switch is proven`,
+        policyKey,
+      };
+    }
     const reason = holdFn(policyKey, { automatic: true });
     if (typeof reason === 'string' && reason.trim().length > 0) {
       return { held: true, reason, policyKey };

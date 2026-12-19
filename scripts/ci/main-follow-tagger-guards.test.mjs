@@ -350,9 +350,9 @@ test('N4: executePlannedItems continues on per-app refusal and fails all remaini
     },
   };
 
-  // Case 1: per-app APP_HELD on roadmap must NOT break out of learn!
+  // Case 1: per-app APP_HELD on roadmap must NOT break out of lms!
   const perAppRes = await executePlannedItems({
-    planned: [mkItem('roadmap', SHA1), mkItem('learn', SHA1)],
+    planned: [mkItem('roadmap', SHA1), mkItem('lms', SHA1)],
     newestGreenSha: SHA1,
     coordinator: {
       verifyStop: async ({ app }) =>
@@ -363,18 +363,18 @@ test('N4: executePlannedItems continues on per-app refusal and fails all remaini
     tagger: stubTagger,
     log: () => {},
   });
-  assert.deepEqual(dispatchedApps, ['learn']);
+  assert.deepEqual(dispatchedApps, ['lms']);
   assert.equal(perAppRes.dispatched, 1);
   assert.equal(perAppRes.outcomes.length, 2);
   assert.equal(perAppRes.outcomes[0].kind, 'fail');
   assert.equal(perAppRes.outcomes[0].payload.app, 'roadmap');
   assert.equal(perAppRes.outcomes[0].payload.reason, 'APP_HELD');
   assert.equal(perAppRes.outcomes[1].kind, 'confirm');
-  assert.equal(perAppRes.outcomes[1].payload.app, 'learn');
+  assert.equal(perAppRes.outcomes[1].payload.app, 'lms');
 
   // Case 2: global STOPPED on first item must emit fail outcomes for ALL remaining items
   const globalStopRes = await executePlannedItems({
-    planned: [mkItem('roadmap', SHA1), mkItem('learn', SHA1)],
+    planned: [mkItem('roadmap', SHA1), mkItem('lms', SHA1)],
     newestGreenSha: SHA1,
     coordinator: {
       verifyStop: async () => ({
@@ -395,14 +395,14 @@ test('N4: executePlannedItems continues on per-app refusal and fails all remaini
     })),
     [
       { app: 'roadmap', kind: 'fail', reason: 'STOPPED' },
-      { app: 'learn', kind: 'fail', reason: 'STOPPED' },
+      { app: 'lms', kind: 'fail', reason: 'STOPPED' },
     ]
   );
 
   // Case 3: coordinator verifyStop HTTP/network error (!ok) emits VERIFY_STOP_UNAVAILABLE
   // (bounded infra retry), NOT STOPPED_BEFORE_TAG
   const verifyErrRes = await executePlannedItems({
-    planned: [mkItem('roadmap', SHA1), mkItem('learn', SHA1)],
+    planned: [mkItem('roadmap', SHA1), mkItem('lms', SHA1)],
     newestGreenSha: SHA1,
     coordinator: {
       verifyStop: async () => ({ ok: false, code: 'HTTP_503' }),
@@ -418,7 +418,7 @@ test('N4: executePlannedItems continues on per-app refusal and fails all remaini
     })),
     [
       { app: 'roadmap', kind: 'fail', reason: 'VERIFY_STOP_UNAVAILABLE' },
-      { app: 'learn', kind: 'fail', reason: 'VERIFY_STOP_UNAVAILABLE' },
+      { app: 'lms', kind: 'fail', reason: 'VERIFY_STOP_UNAVAILABLE' },
     ]
   );
 });
