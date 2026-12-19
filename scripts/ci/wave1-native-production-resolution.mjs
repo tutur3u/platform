@@ -9,6 +9,9 @@ import { isDeepStrictEqual } from 'node:util';
 import {
   isMinimizedReceipt,
   noWriteRollbackFingerprint,
+  receiptMatchesSplit,
+  receiptVersionKey,
+  reconcilableStates,
 } from './wave1-native-publication-receipt.mjs';
 
 const canonicalSplit = (versions) =>
@@ -332,12 +335,170 @@ export function matchesStagedNeverServedVersion(
   );
 }
 
-/** Canonical ids of hosted versions any reviewed inactive-version record pins. */
+const reconciledReceiptKeys = (receipt) =>
+  [
+    'app',
+    'digest',
+    'rollbackSplitFingerprint',
+    'runAttempt',
+    'runId',
+    'schema',
+    'sha',
+    'state',
+    'versionFingerprint',
+    'worker',
+    ...(Object.hasOwn(receipt, 'servingSha') ? ['servingSha'] : []),
+  ].sort();
+
+/**
+ * Match one reviewed attempt whose restore the rollback floor guard refused,
+ * or whose restore could not be confirmed, after a release owner settled what
+ * serves under a per-Worker Security Desk ACK. The record pins the exact live
+ * deployment that settlement left: the candidate kept at 100% (`candidate`),
+ * or the receipt's own recorded rollback split restored by hand (`rollback`).
+ * The minimized receipt must bind the candidate version and that rollback
+ * split, so a record cannot name a version or split the attempt never held.
+ * Any later deployment differs from the pinned one and blocks again.
+ * `concurrent-change` has no such kind: another writer's split is not a state
+ * this attempt recorded, so no receipt proof can bind it.
+ */
+export function matchesReconciledRefusalResolution(
+  resolution,
+  { env, app, worker, run, job, receipt, rollback }
+) {
+  const live = [{ version_id: resolution.currentVersionId, percentage: 100 }];
+  const candidate =
+    UUID_PATTERN.test(resolution.versionId ?? '') &&
+    receipt?.versionFingerprint !== undefined &&
+    receiptVersionKey(receipt, resolution.versionId) ===
+      receipt.versionFingerprint;
+  const keepsCandidate =
+    resolution.serving === 'candidate' &&
+    canonicalDeploymentId(resolution.currentVersionId) ===
+      canonicalDeploymentId(resolution.versionId);
+  const restoresRollback =
+    resolution.serving === 'rollback' &&
+    canonicalDeploymentId(resolution.currentVersionId) !==
+      canonicalDeploymentId(resolution.versionId) &&
+    receiptMatchesSplit(receipt, live);
+  return (
+    resolution.outcome === 'refused-rollback-reconciled' &&
+    reconcilableStates.has(resolution.receiptState) &&
+    env.GITHUB_REPOSITORY === resolution.repository &&
+    env.GITHUB_RUN_ID !== resolution.runId &&
+    app === resolution.app &&
+    receipt.app === app &&
+    worker === resolution.worker &&
+    receipt.worker === worker &&
+    String(run.id) === resolution.runId &&
+    String(job.run_id) === resolution.runId &&
+    receipt.runId === resolution.runId &&
+    String(job.run_attempt) === resolution.runAttempt &&
+    receipt.runAttempt === resolution.runAttempt &&
+    run.head_sha === resolution.sha &&
+    receipt.sha === resolution.sha &&
+    isMinimizedReceipt(receipt) &&
+    isDeepStrictEqual(
+      Object.keys(receipt).sort(),
+      reconciledReceiptKeys(receipt)
+    ) &&
+    receipt.state === resolution.receiptState &&
+    /^[a-f0-9]{64}$/u.test(resolution.digest ?? '') &&
+    receipt.digest === resolution.digest &&
+    candidate &&
+    (keepsCandidate || restoresRollback) &&
+    UUID_PATTERN.test(resolution.currentDeploymentId ?? '') &&
+    canonicalDeploymentId(rollback?.id) ===
+      canonicalDeploymentId(resolution.currentDeploymentId) &&
+    isDeepStrictEqual(canonicalSplit(rollback?.versions), canonicalSplit(live))
+  );
+}
+
+/**
+ * The one reviewed record that settles this receipt against the live
+ * deployment, or undefined when none matches. Two matches fail closed.
+ */
+export function matchedReconciledRefusal(context, records = resolutions) {
+  const matched = records.filter((resolution) =>
+    matchesReconciledRefusalResolution(resolution, context)
+  );
+  if (matched.length === 0) return;
+  assert.equal(
+    matched.length,
+    1,
+    'Ambiguous reconciled refusal records; owner reconciliation required'
+  );
+  return matched[0];
+}
+
+/**
+ * The serving baseline a matched reconciled refusal proves for the next
+ * attempt. A kept candidate serves the attempt's own SHA; a restored rollback
+ * serves the SHA that attempt's preflight proved for it, when the receipt
+ * kept one.
+ */
+export function reconciledRefusalBaseline(resolution, context) {
+  const versionId = context.rollback.versions[0].version_id;
+  if (resolution.serving === 'candidate')
+    return { versionId, sha: context.receipt.sha };
+  return /^[a-f0-9]{40}$/u.test(context.receipt.servingSha ?? '')
+    ? { versionId, sha: context.receipt.servingSha }
+    : { versionId };
+}
+
+/**
+ * Match the candidate a reviewed `rollback` settlement left hosted but not
+ * serving: its exact id, number and upload annotations, while the pinned
+ * deployment that restored the rollback version is the live one.
+ */
+export function matchesReconciledRefusalVersion(
+  resolution,
+  { repository, app, worker, version, deployments }
+) {
+  const id = canonicalDeploymentId(version?.id);
+  const history = Array.isArray(deployments) ? deployments : [];
+  return (
+    resolution.outcome === 'refused-rollback-reconciled' &&
+    resolution.serving === 'rollback' &&
+    repository === resolution.repository &&
+    app === resolution.app &&
+    worker === resolution.worker &&
+    UUID_PATTERN.test(resolution.versionId ?? '') &&
+    id === canonicalDeploymentId(resolution.versionId) &&
+    id !== canonicalDeploymentId(resolution.currentVersionId) &&
+    Number.isSafeInteger(version.number) &&
+    version.number === resolution.versionNumber &&
+    version.annotations?.['workers/message'] === resolution.sha &&
+    version.annotations?.['workers/tag'] === resolution.digest &&
+    canonicalDeploymentId(history[0]?.id) ===
+      canonicalDeploymentId(resolution.currentDeploymentId) &&
+    sameSplit(history[0]?.versions, [
+      { version_id: resolution.currentVersionId, percentage: 100 },
+    ])
+  );
+}
+
+/**
+ * Canonical ids of hosted versions a reviewed inactive-version record pins. A
+ * reconciled refusal pins its candidate only through `reconciledRecord`, the
+ * reviewed record this preflight's history walk matched against the receipt;
+ * any other record naming the same live deployment pins nothing.
+ */
 export function resolvedInactiveVersionIds(context) {
   const ids = resolvedUploadedNotServingIds(context);
   for (const resolution of resolutions)
     for (const version of context.versions)
       if (matchesStagedNeverServedVersion(resolution, { ...context, version }))
+        ids.add(canonicalDeploymentId(version.id));
+  const { reconciledRecord } = context;
+  if (reconciledRecord !== undefined && resolutions.includes(reconciledRecord))
+    for (const version of context.versions)
+      if (
+        matchesReconciledRefusalVersion(reconciledRecord, {
+          ...context,
+          version,
+        })
+      )
         ids.add(canonicalDeploymentId(version.id));
   return ids;
 }

@@ -263,6 +263,11 @@ async function publish({
     });
     const matches = [];
     const observedVersions = [];
+    const observed = (id) =>
+      observedVersions.find(
+        (version) =>
+          canonicalDeploymentId(version.id) === canonicalDeploymentId(id)
+      );
     for (const [index, item] of versionItems.entries()) {
       const target = `${p.name} (version ${index + 1} of ${versionItems.length})`;
       mark(
@@ -342,7 +347,7 @@ async function publish({
       ...(activeMatch ? { versionId: matches[0], reconciled: true } : {}),
     };
     if (!activeMatch) {
-      let restoredContext = null;
+      const settled = { restoredContext: null };
       mark(
         'GitHub publication history replay fence',
         'recognized current attempt and no unresolved earlier upload'
@@ -361,8 +366,9 @@ async function publish({
         preflightDeadline: deadline,
         preflightLimitMs: preflightTimeoutMs,
         onRestoredReceipt: (receipt, context) => {
-          restoredContext = { receipt, ...context };
+          settled.restoredContext = { receipt, ...context };
         },
+        onReconciledRecord: (record) => (settled.reconciledRecord = record),
       });
       const baseline =
         history === noPriorPublicationHistory ? undefined : history;
@@ -389,10 +395,7 @@ async function publish({
         fetcher: boundedFetch,
         observeRead: read,
         readVersion: async (id) =>
-          observedVersions.find(
-            (version) =>
-              canonicalDeploymentId(version.id) === canonicalDeploymentId(id)
-          ) ?? (await provider(`${script}/versions/${id}`)),
+          observed(id) ?? (await provider(`${script}/versions/${id}`)),
       });
       if (newer) {
         record = {
@@ -427,7 +430,7 @@ async function publish({
         app,
         worker: p.name,
         rollback,
-        restoredContext,
+        ...settled,
         activeSha: live,
         expectedConfig: parsedConfig,
       });

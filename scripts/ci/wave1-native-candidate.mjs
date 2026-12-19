@@ -555,6 +555,7 @@ export function assertInactiveCandidatesSafe({
   worker,
   rollback,
   restoredContext,
+  reconciledRecord,
   activeSha,
   expectedConfig,
 }) {
@@ -600,6 +601,7 @@ export function assertInactiveCandidatesSafe({
     worker,
     versions: newerInactive,
     deployments,
+    reconciledRecord,
   });
   const candidateIds = new Set([
     ...inactiveMatches,

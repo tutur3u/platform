@@ -325,7 +325,10 @@ restored and confirmed it (`stage-failed`, `smoke-failed`, `switch-failed`,
 `rolled-back`) and carries forward the serving SHA its preflight proved, so
 the next release can still prove what serves. `uncertain`,
 `concurrent-change` and `rollback-refused` block until a release owner
-reconciles them.
+reconciles them: `rollback-refused` and `uncertain` through a reviewed
+`refused-rollback-reconciled` record (below), `concurrent-change` only by
+owner reconciliation outside the history, because another writer's split is
+not something the receipt recorded.
 
 ### Refused restores
 
@@ -339,9 +342,11 @@ attempts with no version, skipped or queued jobs, uploads that never started),
 the preflight's upload history accepts only `accepted-private`, the confirmed
 restores listed above and the reviewed resolutions in
 `scripts/ci/wave1-native-production-resolutions.json`, whose outcomes today
-are `failed-no-write`, `refused-before-write`, `uploaded-not-serving` and
-`staged-never-served`. None of them covers `rollback-refused`, so landing a fix on `main` alone does not replace the
-candidate. Do not edit receipts or rerun the failed publish run.
+are `failed-no-write`, `refused-before-write`, `uploaded-not-serving`,
+`staged-never-served` and `refused-rollback-reconciled`. Only the last covers
+`rollback-refused`, and only once its record is reviewed and landed, so
+landing a fix on `main` alone does not replace the candidate. Do not edit
+receipts or rerun the failed publish run.
 
 1. Read the active deployment from the provider and confirm it is the
    candidate recorded in the receipt. If it is anything else, treat it as
@@ -351,12 +356,46 @@ candidate. Do not edit receipts or rerun the failed publish run.
    Worker and run. Restore only to the serving deployment the attempt's
    preflight read (the receipt's rollback split), never to an older version,
    and read it back from the provider afterwards.
-3. Reconcile the receipt before any later release. That needs a reviewed
-   resolution kind for `rollback-refused`, added to the history code and the
-   resolutions file like the existing kinds (GH-1714). Until it exists,
-   wave-1 publishing for that app stays blocked.
-4. Only after the receipt is reconciled does a fix-forward release on `main`
-   replace the candidate.
+3. Reconcile the receipt before any later release: add one reviewed
+   `refused-rollback-reconciled` record to the resolutions file, under a
+   Security Desk ACK, and land it. Until it lands, wave-1 publishing for that
+   app stays blocked.
+4. Only after the record lands does a fix-forward release on `main` replace
+   the candidate.
+
+A `refused-rollback-reconciled` record names the attempt (`repository`, `app`,
+`worker`, `runId`, `runAttempt`, `sha`, `digest`), the receipt state it
+settles (`receiptState`: `rollback-refused`, or `uncertain` when the attempt
+recorded its version), the candidate (`versionId`, `versionNumber`), what
+serves now (`serving`: `candidate` or `rollback`) and the exact live
+deployment that settlement left (`currentDeploymentId`, `currentVersionId`),
+plus `authority` and `evidence`. The history accepts it only when:
+
+- the minimized receipt holds exactly its identity, digest, candidate
+  fingerprint, rollback split fingerprint and, when the preflight proved one,
+  the serving SHA. Receipts keep these proofs for `rollback-refused` and
+  `uncertain` only;
+- the record's candidate is the version the receipt fingerprinted;
+- for `candidate`, the live version is that candidate; for `rollback`, it is
+  the receipt's own recorded rollback split, never another version;
+- the live deployment is the pinned one, serving that single version at 100%.
+
+Use `candidate` only for a candidate the attempt itself switched to 100%, never
+for one an owner deployed by hand after a failed stage or smoke. A record never
+applies inside the run it settles, so a rerun of the refused run stays blocked;
+release from a new run.
+
+The record then ends the walk like a confirmed restore. A kept candidate
+proves the attempt's own SHA; a restored rollback proves the SHA its
+preflight recorded. For `rollback`, the candidate stays hosted and newer than
+the serving version, so preflight admits that exact version (same id, number,
+source and digest annotations) while the pinned deployment is live, and only
+through the record the history walk matched: another record naming the same
+deployment pins nothing. Once a
+later release is accepted, the walk ends at that release and never reaches
+the record. Before then, any other deployment differs from the pinned one, so
+the record stops matching and the app blocks again until a new record is
+reviewed.
 
 ### Uploaded but never staged
 

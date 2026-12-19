@@ -34,6 +34,11 @@ export const restoredStates = new Set([
   'switch-failed',
   'rolled-back',
 ]);
+// A restore that the rollback floor guard refused, or one that could not be
+// confirmed, needs a reviewed resolution before the app publishes again. Its
+// receipt keeps the proofs that resolution binds: the candidate, the recorded
+// rollback split and the SHA that split served.
+export const reconcilableStates = new Set(['rollback-refused', 'uncertain']);
 const states = new Set([
   ...restoredStates,
   'accepted-private',
@@ -178,7 +183,13 @@ export function minimizePublicationReceipt(record) {
   const state = states.has(record.state) ? record.state : 'unknown';
   const receipt = { schema: 2, app, worker, sha, runId, runAttempt, state };
   const restored = restoredStates.has(state);
-  if (state === 'accepted-private' || restored || state === 'pending') {
+  const reconcilable = reconcilableStates.has(state);
+  if (
+    state === 'accepted-private' ||
+    restored ||
+    state === 'pending' ||
+    (reconcilable && matches(digest, fingerprintPattern))
+  ) {
     assert.ok(
       matches(digest, fingerprintPattern),
       'Invalid publication digest'
@@ -187,6 +198,14 @@ export function minimizePublicationReceipt(record) {
   }
   if (state === 'accepted-private' || restored)
     receipt.versionFingerprint = versionFingerprint(receipt, record.versionId);
+  if (reconcilable && matches(record.versionId, UUID_PATTERN))
+    receipt.versionFingerprint = versionFingerprint(receipt, record.versionId);
+  if (reconcilable) {
+    const split = splitFingerprint(receipt, record.rollback?.versions);
+    if (split !== undefined) receipt.rollbackSplitFingerprint = split;
+    if (matches(record.servingSha, sourceSha))
+      receipt.servingSha = record.servingSha;
+  }
   if (state === 'pending' || state === 'superseded')
     receipt.versionRecorded = Object.hasOwn(record, 'versionId');
   if (state === 'pending' && !receipt.versionRecorded)

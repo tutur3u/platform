@@ -25,6 +25,8 @@ import {
 import { historyConcurrency } from './wave1-native-history-transport.mjs';
 import {
   isResolvedFailedNoWrite,
+  matchedReconciledRefusal,
+  reconciledRefusalBaseline,
   uploadStepName,
 } from './wave1-native-production-resolution.mjs';
 import {
@@ -324,6 +326,7 @@ async function walkPublicationHistory({
   readReceipt = publicationReceipt,
   observeRead,
   onRestoredReceipt,
+  onReconciledRecord,
   baselinePins,
   requireOwnerBaseline,
   servingSourceSha,
@@ -464,6 +467,29 @@ async function walkPublicationHistory({
           /^[a-f0-9]{40}$/.test(receipt.servingSha ?? '')
           ? { versionId: serving.version_id, sha: receipt.servingSha }
           : confirmedRestore;
+      }
+      // A refused or unconfirmed restore that a release owner settled under
+      // a per-Worker Desk ACK: the reviewed record pins what serves now, so
+      // that attempt's own preflight cleared everything older.
+      const settlement = {
+        env,
+        app,
+        worker,
+        run,
+        job,
+        receipt,
+        rollback,
+      };
+      const reconciledRecord = matchedReconciledRefusal(settlement);
+      if (reconciledRecord !== undefined) {
+        assertCurrentSeen();
+        // The candidate gate admits only this record's candidate.
+        onReconciledRecord?.(reconciledRecord);
+        const reconciled = reconciledRefusalBaseline(
+          reconciledRecord,
+          settlement
+        );
+        return reconciled.sha === undefined ? confirmedRestore : reconciled;
       }
       if (
         isResolvedFailedNoWrite({
