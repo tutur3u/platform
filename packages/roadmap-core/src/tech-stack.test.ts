@@ -92,7 +92,12 @@ describe('roadmap tech stack', () => {
       const row = (id: string) => apps.find((app) => app.id === id);
       expect(apps).toHaveLength(12);
       expect(row('shortener')?.targetUrl).toBe('https://ttr.gg');
-      expect(row('rewise')?.targetUrl).toBe('https://tuturuuu.com/mira');
+      // API-only: targets its own host, never Web's Mira page.
+      expect(row('rewise')).toMatchObject({
+        role: 'api',
+        targetUrl: 'https://rewise.tuturuuu.com',
+      });
+      expect(row('shortener')?.role).toBeUndefined();
       expect(row('next')).toMatchObject({
         status: 'held',
         current: {
@@ -259,7 +264,27 @@ describe('roadmap tech stack', () => {
       originUrl: null,
       self: false,
     });
-    expect(byId('rewise')?.targetUrl).toBe('https://tuturuuu.com/mira');
+    // Rewise is an API-only native Worker on its own host: Mira is Web's
+    // page at tuturuuu.com/mira, so the roadmap never probes Web's build-info
+    // (tuturuuu.com/mira/api/build-info) as Rewise's.
+    expect(byId('rewise')).toMatchObject({
+      role: 'api',
+      targetUrl: 'https://rewise.tuturuuu.com',
+      publicOrigin: 'https://rewise.tuturuuu.com',
+      current: {
+        framework: 'start',
+        bundler: 'vitePlusVoid',
+        hosting: 'nativeWorker',
+        deployCli: 'cf',
+        url: 'https://rewise.tuturuuu.com',
+      },
+    });
+    expect(targets.get('rewise')).toEqual({
+      id: 'rewise',
+      targetUrl: 'https://rewise.tuturuuu.com/api/build-info',
+      originUrl: null,
+      self: false,
+    });
     expect(byId('workspace-domains')).toMatchObject({
       status: 'outside',
       current: { hosting: 'nativeWorker' },

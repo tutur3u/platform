@@ -19,8 +19,14 @@ const canonicalTargetUrls: Record<string, string> = {
   hive: `${SHARED_APP_ORIGIN}/worlds/labs`,
   mastermind: 'https://mastermind.tuturuuu.com',
   mind: `${SHARED_APP_ORIGIN}/worlds/mind`,
-  rewise: `${SHARED_APP_ORIGIN}/mira`,
   shortener: 'https://ttr.gg',
+};
+// Apps whose Worker serves only machine paths (APIs, build-info) on their own
+// host. Rewise is Mira on Web (`tuturuuu.com/mira`, served by Web): its Worker
+// keeps the legacy API on rewise.tuturuuu.com and redirects pages to Mira, so
+// its target is that host, never the Mira page it redirects to.
+const apiOnlyOrigins: Record<string, string> = {
+  rewise: 'https://rewise.tuturuuu.com',
 };
 const consolidatedWorkers: Record<string, string> = {
   hive: 'tuturuuu-worlds',
@@ -247,7 +253,9 @@ export function collectTechStack(root: string): AppTechStack[] {
         id === 'web' || id === 'marketing'
           ? '/'
           : (getAppBasePath(id) ?? `/${id}`);
+      const apiOnlyOrigin = apiOnlyOrigins[id];
       const targetUrl =
+        apiOnlyOrigin ??
         canonicalTargetUrls[id] ??
         new URL(targetPath, SHARED_APP_ORIGIN).href.replace(/\/$/, '');
       const seoOrigin = object(seoPolicy?.[id]).origin;
@@ -375,6 +383,7 @@ export function collectTechStack(root: string): AppTechStack[] {
         current,
         publicOrigin: publicOrigin ?? null,
         ...(servedByWorker ? { servedByWorker } : {}),
+        ...(apiOnlyOrigin ? { role: 'api' as const } : {}),
         status,
         targetUrl,
       };

@@ -13,6 +13,12 @@ export type AppTechStack = {
   publicOrigin?: string | null;
   /** Shared Cloudflare Worker serving this app when consolidated (e.g. tuturuuu-worlds). */
   servedByWorker?: string | null;
+  /**
+   * `api` when the app's Worker serves only machine paths (APIs, build-info)
+   * on its own host and its pages redirect elsewhere, as Rewise does to Mira
+   * on Web. Its `targetUrl` is then that host.
+   */
+  role?: 'api';
 } & (
   | { status: 'paused' | 'outside'; targetUrl?: never }
   | { status: 'held' | 'candidate' | 'cutOver'; targetUrl: string }
