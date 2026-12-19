@@ -238,6 +238,15 @@ A newer production ref stops new uploads and traffic assignments at the write
 boundary. Recovery may still restore the preimage of an exact deployment
 owned by this run. If another writer or an unverifiable response prevents safe
 rollback, reconcile the affected Worker using the receipt.
+Every restore except undoing this run's own 0% stage first passes the GH-446
+rollback floor guard (`scripts/ci/web-vinext-rollback-guard.mjs`). The guard
+requires that the preimage's build descends from the floor commit and that
+the preimage version binds `APP_COORDINATION_TOKEN_SIGNER`. If the guard
+refuses, or cannot read the comparison or the version, nothing is rolled
+back: the family records `rollback-refused` with the reason, and the
+candidate that failed keeps serving at 100%. A `rollback_run_id` dispatch
+applies the same guard before any write and records `refused` instead of
+`armed`.
 There are no Gateway, route or independent binding operations. Version metadata
 updates the build stamp and digest tag. An active matching digest still
 requires module readback and canonical smoke before the publisher records a
@@ -317,9 +326,11 @@ job log gets one `Vinext upload failure` line made of the same fields, ending
 in `errno=<value|none>`. Families that had passed show no failure fields
 and are rolled back with the rest.
 The workflow measures main-push-to-verified time from the exact main push's
-CI Register timestamp when available. Treat an interrupted upload or
-`rollback-needs-reconciliation` as a stop. Verify provider state and record
-rollback and audience acceptance before continuing. Keep the other families
+CI Register timestamp when available. Treat an interrupted upload,
+`rollback-needs-reconciliation` or `rollback-refused` as a stop. Verify
+provider state and record rollback and audience acceptance before continuing.
+After `rollback-refused` or a refused `rollback_run_id`, fix forward; restore
+by hand only under a per-Worker Security Desk ACK. Keep the other families
 out of a continuation's allowlist.
 
 **Never rerun a failed publish run.** A rerun removes the earlier attempt's
