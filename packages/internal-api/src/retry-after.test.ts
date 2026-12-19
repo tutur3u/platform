@@ -6,6 +6,7 @@ import {
 } from './external-app-drive';
 import {
   abortableSleep,
+  isBulkRequestPath,
   parseRetryAfterSeconds,
   RETRY_AFTER_POLICY,
   retryAfterDelayMs,
@@ -133,6 +134,58 @@ describe('Retry-After retries', () => {
     expect(optedIn.send).toHaveBeenCalledTimes(2);
     // The opt-in flag is not passed on to fetch.
     expect(optedIn.send.mock.calls[0]).toEqual(['/x', { method: 'POST' }]);
+  });
+
+  it.each([
+    '/api/v1/workspaces/ws/tasks/bulk',
+    '/api/v1/workspaces/ws/users/bulk-import',
+    '/api/v1/workspaces/ws/users/merge/bulk?dry=1',
+    'https://tasks.tuturuuu.com/api/v1/workspaces/ws/tasks/schedule-batch',
+    '/api/v1/workspaces/ws/BULK',
+  ])(
+    'never retries a bulk route, even a GET or a retrySafe call (GH-1677): %s',
+    async (path) => {
+      expect(isBulkRequestPath(path)).toBe(true);
+      for (const init of [
+        { method: 'GET' },
+        { method: 'POST', retrySafe: true },
+      ]) {
+        const { request, send, sleep } = harness([limited(), ok()]);
+        expect((await request(path, init)).status).toBe(429);
+        expect(send).toHaveBeenCalledOnce();
+        expect(sleep).not.toHaveBeenCalled();
+      }
+    }
+  );
+
+  it('treats a path that does not parse as bulk', () => {
+    expect(isBulkRequestPath('http://[::1')).toBe(true);
+  });
+
+  it('keeps retrying ordinary paths that only resemble bulk ones', async () => {
+    for (const path of [
+      '/api/v1/workspaces/bulky-ws/tasks',
+      '/api/v1/workspaces/ws/tasks/batches-report',
+    ]) {
+      expect(isBulkRequestPath(path), path).toBe(false);
+      const { request, send } = harness([limited(), ok()]);
+      expect((await request(path)).status).toBe(200);
+      expect(send).toHaveBeenCalledTimes(2);
+    }
+  });
+
+  it('discards each refused body before retrying and keeps the last one', async () => {
+    const first = limited();
+    const cancel = vi.spyOn(first.body!, 'cancel');
+    const last = new Response('{"error":"still limited"}', {
+      headers: { 'Retry-After': '1' },
+      status: 429,
+    });
+    const { request } = harness([first, limited(), last]);
+    const response = await request('/x');
+    expect(response).toBe(last);
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(await response.text()).toContain('still limited');
   });
 
   it('reads an HTTP-date Retry-After', () => {

@@ -358,7 +358,7 @@ export async function checkRateLimit(
       `Rate limit exceeded. Try again in ${resetIn} seconds.`,
       429,
       'RATE_LIMIT_EXCEEDED',
-      headers
+      { ...headers, 'Retry-After': String(resetIn) }
     );
   }
 

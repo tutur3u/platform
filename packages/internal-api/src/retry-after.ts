@@ -3,7 +3,10 @@
  *
  * A request is retried only when its method is idempotent (GET, HEAD,
  * OPTIONS) or its call site marks it `retrySafe`, so a non-idempotent POST is
- * never sent twice by accident. Each wait is the server's `Retry-After` plus
+ * never sent twice by accident. Bulk routes are never retried, even when
+ * marked `retrySafe`, until the server enforces idempotency keys for them
+ * (GH-1677 P3): a retry of a partly applied bulk call would apply it twice.
+ * Each wait is the server's `Retry-After` plus
  * 0-25% jitter, capped per wait and in total. An answer without the header,
  * or one asking for longer than the per-wait cap, is returned at once, and an
  * abort signal ends the wait. Server-side callers get a shorter total cap so
@@ -41,6 +44,25 @@ export type RetryAfterDependencies = {
 
 export function isRetrySafeRequest(method = 'GET', retrySafe = false) {
   return retrySafe || IDEMPOTENT_METHODS.has(method.toUpperCase());
+}
+
+const BULK_PATH_SEGMENT = /^(?:bulk(?:-[a-z]+)*|(?:[a-z]+-)*batch)$/u;
+
+/**
+ * Whether a request path addresses a bulk route (`…/bulk`, `…/bulk-import`,
+ * `…/schedule-batch`). A path that does not parse counts as bulk, so it is
+ * never retried.
+ */
+export function isBulkRequestPath(path: string) {
+  let pathname: string;
+  try {
+    pathname = new URL(path, 'http://internal-api.invalid').pathname;
+  } catch {
+    return true;
+  }
+  return pathname
+    .split('/')
+    .some((segment) => BULK_PATH_SEGMENT.test(segment.toLowerCase()));
 }
 
 /** Seconds from a `Retry-After` value (delta seconds or an HTTP date). */
@@ -113,7 +135,10 @@ export function withRetryAfter<Init extends RetryAfterInit>(
         : (defaultSignal ?? init.signal);
     const request = (defaultSignal ? { ...rest, signal } : rest) as Init;
     signal?.throwIfAborted();
-    if (!isRetrySafeRequest(init.method, retrySafe)) {
+    if (
+      !isRetrySafeRequest(init.method, retrySafe) ||
+      isBulkRequestPath(path)
+    ) {
       return send(path, request);
     }
 
