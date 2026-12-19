@@ -228,6 +228,7 @@ test('hosted shards execute the canonical discovery exactly once, independent of
   const outputPath = path.join(createFixture(t), 'receipts');
   const serial = new Set();
   runScriptTests({
+    hasRuby: () => true,
     spawnImpl(_command, args) {
       if (serial.size === 0) {
         assert.equal(args[2], '--test-concurrency=1');
@@ -241,6 +242,7 @@ test('hosted shards execute the canonical discovery exactly once, independent of
   for (const [shard, expected] of plan.entries()) {
     const selected = [];
     const code = runScriptTests({
+      hasRuby: () => true,
       shard,
       outputPath,
       spawnImpl(_command, args) {
