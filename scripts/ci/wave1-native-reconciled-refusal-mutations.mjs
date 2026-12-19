@@ -61,9 +61,15 @@ const replaceOnce = (name, find, replacement) => {
 
 const resolutionConjuncts = conjunctsOf('matchesReconciledRefusalResolution');
 const versionConjuncts = conjunctsOf('matchesReconciledRefusalVersion');
+const authorityConjuncts = conjunctsOf('hasReconciledAuthority');
 assert.equal(
   resolutionConjuncts.length,
-  25,
+  26,
+  'Update the inventory when the matcher changes'
+);
+assert.equal(
+  authorityConjuncts.length,
+  3,
   'Update the inventory when the matcher changes'
 );
 assert.equal(
@@ -75,6 +81,52 @@ assert.equal(
 const mutations = [
   ...resolutionConjuncts,
   ...versionConjuncts,
+  ...authorityConjuncts,
+  {
+    label: 'authority accepts the id inside another token',
+    module: resolutionModule,
+    mutated: replaceOnce(
+      resolutionModule,
+      "    .split(/[\\s,;()]+/u)\n    .map((token) => token.replace(/[.:]+$/u, ''))\n    .includes(id);",
+      '    .includes(id);'
+    ),
+  },
+  {
+    label: 'one ACK id stands in for both approvals',
+    module: resolutionModule,
+    mutated: replaceOnce(
+      resolutionModule,
+      '        resolution.restoreAckId !== resolution.deskAckId &&\n',
+      ''
+    ),
+  },
+  {
+    label: 'authority skips the restore ACK for an unknown serving value',
+    module: resolutionModule,
+    mutated: replaceOnce(
+      resolutionModule,
+      "    (resolution.serving === 'candidate' ||",
+      "    (resolution.serving !== 'rollback' ||"
+    ),
+  },
+  {
+    label: 'authority accepts a non-string authority',
+    module: resolutionModule,
+    mutated: replaceOnce(
+      resolutionModule,
+      "  typeof text === 'string' &&\n  text\n",
+      '  text\n'
+    ),
+  },
+  {
+    label: 'authority accepts any id shape',
+    module: resolutionModule,
+    mutated: replaceOnce(
+      resolutionModule,
+      'const ackId = /^[A-Za-z0-9](?:[A-Za-z0-9._:-]{0,126}[A-Za-z0-9_-])?$/u;',
+      'const ackId = /./u;'
+    ),
+  },
   {
     label: 'kept candidate needs no candidate binding',
     module: resolutionModule,

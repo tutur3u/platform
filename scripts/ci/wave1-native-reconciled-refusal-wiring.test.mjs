@@ -33,6 +33,9 @@ const base = {
   receiptState: 'rollback-refused',
   versionId: 'c0000000-0000-4000-8000-000000000002',
   versionNumber: 42,
+  deskAckId: 'DESK-ACK-1',
+  restoreAckId: 'RESTORE-ACK-1',
+  authority: 'Security Desk ACK DESK-ACK-1; restore ACK RESTORE-ACK-1',
 };
 const records = [
   {
