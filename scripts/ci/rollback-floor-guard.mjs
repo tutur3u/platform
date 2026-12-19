@@ -2,11 +2,12 @@
 // automatic rollback restores the pre-image a publish captured before it
 // moved traffic. While the signer switch is being proven, that pre-image may
 // predate the E46 floor or the step-4 signer secret, and restoring it would
-// cross the switch. Five production publishers ask this guard right before
-// their automatic rollback write: serving-workers, satellite, wave-1, Tasks
-// (GH-1655) and the web-vinext families' publish restore and operator
-// rollback (GH-1656, web-vinext-rollback-guard.mjs). Not covered yet: the
-// Meet and Mastermind failure restores (GH-1664; Desk e E218d holds them).
+// cross the switch. Every automatic production rollback asks this guard
+// right before its write: serving-workers, satellite, wave-1, Tasks
+// (GH-1655), the web-vinext families' publish restore and operator rollback
+// (GH-1656, web-vinext-rollback-guard.mjs), and the Meet frontend and
+// Mastermind failure restores (GH-1664, void-cf-rollback-guard.mjs). Meet
+// Realtime has no automatic restore: its failure needs manual recovery.
 // It allows the write only when both hold:
 //   (i)  the pre-image's source SHA is the floor or a descendant of it;
 //   (ii) the pre-image version binds APP_COORDINATION_TOKEN_SIGNER, so it is

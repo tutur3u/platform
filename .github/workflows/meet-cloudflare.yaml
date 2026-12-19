@@ -899,8 +899,11 @@ jobs:
           node ../../scripts/ci/meet-frontend-release.mjs "$out" "$SOURCE_SHA" "$expected_serving" > "$RUNNER_TEMP/meet-cf-publish.json"
           version=$(jq -er .versionId "$RUNNER_TEMP/meet-cf-publish.json")
           serving=$(jq -er .previousVersionId "$RUNNER_TEMP/meet-cf-publish.json")
-          jq -n --arg previous "$serving" --arg activated "$version" \
-            '{previous: $previous, activated: $activated}' > "$RUNNER_TEMP/meet-release-frontend-activation.json"
+          # The commit served before the switch is the restore's source for the
+          # GH-446 rollback floor guard (GH-1664); unreadable is recorded empty.
+          source=$(node ../../scripts/ci/void-cf-rollback-guard.mjs source --url https://meet.tuturuuu.com/api/build-info)
+          jq -n --arg previous "$serving" --arg activated "$version" --arg previousSource "$source" \
+            '{previous: $previous, activated: $activated, previousSource: $previousSource}' > "$RUNNER_TEMP/meet-release-frontend-activation.json"
           node ../../scripts/ci/void-cf-publisher.mjs assign --worker tuturuuu-meet --version "$version" --expect-current "$serving" \
             --build-info-url https://meet.tuturuuu.com/api/build-info --expect-build "$SOURCE_SHA"
       - name: Verify canonical routes
@@ -935,6 +938,9 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{
             (vars.MEET_DEDICATED_PRODUCTION_ENV_READY == 'true' && secrets.MEET_DEDICATED_CLOUDFLARE_API_TOKEN) ||
             (vars.MEET_DEDICATED_PRODUCTION_ENV_READY != 'true' && (secrets.MEET_CLOUDFLARE_API_TOKEN || secrets.COLAB_CLOUDFLARE_API_TOKEN)) || '' }}
+          CLOUDFLARE_ACCOUNT_ID: e8912e2867beecc673d171907bf09649
+          # Used only for the GH-446 rollback floor guard's read-only compare.
+          GH_TOKEN: ${{ github.token }}
         if: (failure() || cancelled()) && steps.signaling.outcome != 'skipped'
         timeout-minutes: 10
         run: bash scripts/ci/meet-release-operations.sh restore

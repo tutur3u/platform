@@ -551,7 +551,14 @@ It runs only while the deployment coordinator is in `enforce`:
    build-info and every path under it redirect like the rest, so the Worker
    change ships before that bypass. After any
    failure the captured version is assigned back only while this run's own
-   version is serving. Receipts are kept for 30 days. A deployment marker is
+   version is serving, and only after the GH-446 rollback floor guard
+   (`scripts/ci/void-cf-rollback-guard.mjs check`) allows it: the build-info
+   commit captured before the release must descend from the floor commit, and
+   the captured version must bind `APP_COORDINATION_TOKEN_SIGNER`. Any
+   refusal or unreadable input writes nothing and fails the step; this run's
+   version keeps serving. While Access still redirects build-info, no source
+   is captured, so every automatic restore is refused (GH-1666). Recover by
+   the per-run operator restore under a Security Desk ACK. Receipts are kept for 30 days. A deployment marker is
    recorded only for an existing, configured Worker whose host check passed;
    the owner's signed-in acceptance on the live host stays a manual gate.
 

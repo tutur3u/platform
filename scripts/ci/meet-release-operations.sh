@@ -99,6 +99,13 @@ case "${1:-}" in
       echo "::error::Meet frontend rollback requires manual recovery: previous=$target activated=$activated serving=${current:-unknown}"
       exit 1
     fi
+    # GH-446 (GH-1664, Desk e E218d): restore only a pre-image at or after the
+    # floor that binds the coordination signer; a refusal writes nothing.
+    source=$(jq -r '.previousSource // ""' "$evidence")
+    if ! node scripts/ci/void-cf-rollback-guard.mjs check --worker tuturuuu-meet --version "$target" --source "$source"; then
+      echo "::error::Meet frontend rollback refused by the GH-446 floor guard: previous=$target activated=$activated stays serving"
+      exit 1
+    fi
     bun x --no-install wrangler versions deploy "$target@100%" --name tuturuuu-meet --message "Restore frontend after failed $GITHUB_SHA" --yes || status=1
     if ! restored=$(serving tuturuuu-meet) || [ "$restored" != "$target" ]; then
       echo '::error::Meet frontend is not serving its pinned version'

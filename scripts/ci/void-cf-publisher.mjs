@@ -238,11 +238,16 @@ export function awaitServedBuild(url, expected, deps = {}) {
   throw new Error(`${url} did not serve ${expected} (last ${seen})`);
 }
 
-export function capture(worker, deps = {}) {
-  const versionId = settledServing(worker, deps);
-  const version = JSON.parse(
+/** One version's detail as cf reports it (bindings at the top level). */
+export function versionDetail(worker, versionId, deps = {}) {
+  return JSON.parse(
     cf(['workers', 'versions', 'get', versionId, '--worker-id', worker], deps)
   );
+}
+
+export function capture(worker, deps = {}) {
+  const versionId = settledServing(worker, deps);
+  const version = versionDetail(worker, versionId, deps);
   return { worker, versionId, version };
 }
 

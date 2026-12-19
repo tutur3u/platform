@@ -495,7 +495,12 @@ jobs:
         if: steps.admission.outputs.superseded == 'false' && steps.secrets.outputs.exists == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.MASTERMIND_CLOUDFLARE_API_TOKEN }}
-        run: node scripts/ci/void-cf-publisher.mjs capture --worker tuturuuu-mastermind --out "$RUNNER_TEMP/mastermind-rollback.json"
+        run: |
+          node scripts/ci/void-cf-publisher.mjs capture --worker tuturuuu-mastermind --out "$RUNNER_TEMP/mastermind-rollback.json"
+          # The served commit is the pre-image's source for the GH-446 rollback
+          # floor guard (GH-1664). Unreadable is recorded as empty: it never
+          # blocks the release, only a later rollback.
+          node scripts/ci/void-cf-rollback-guard.mjs source --url https://mastermind.tuturuuu.com/api/build-info > "$RUNNER_TEMP/mastermind-rollback-source.txt"
       - name: Refuse to downgrade a newer live Mastermind release
         if: steps.admission.outputs.superseded == 'false' && steps.secrets.outputs.exists == 'true' && inputs.release == true
         env:
@@ -650,6 +655,8 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.MASTERMIND_CLOUDFLARE_API_TOKEN }}
           VERSION: ${{ steps.publish.outputs.version }}
+          # Used only for the GH-446 rollback floor guard's read-only compare.
+          GH_TOKEN: ${{ github.token }}
         run: |
           baseline=$(jq -er .versionId "$RUNNER_TEMP/mastermind-rollback.json")
           node scripts/ci/void-cf-publisher.mjs capture --worker tuturuuu-mastermind --out "$RUNNER_TEMP/mastermind-serving.json"
@@ -657,6 +664,13 @@ jobs:
           if [ "$serving" != "$VERSION" ]; then
             echo "::warning::serving $serving is not this run's $VERSION; no rollback"
             exit 0
+          fi
+          # GH-446 (GH-1664, Desk e E218d): restore only a pre-image at or after
+          # the floor that binds the coordination signer; a refusal writes nothing.
+          source=$(cat "$RUNNER_TEMP/mastermind-rollback-source.txt" 2>/dev/null || true)
+          if ! node scripts/ci/void-cf-rollback-guard.mjs check --worker tuturuuu-mastermind --version "$baseline" --source "$source"; then
+            echo "::error::Mastermind rollback refused by the GH-446 floor guard; $VERSION keeps serving. Fix forward, or roll back by hand under a per-Worker Desk ACK."
+            exit 1
           fi
           node scripts/ci/void-cf-publisher.mjs assign --worker tuturuuu-mastermind --version "$baseline" --expect-current "$VERSION"
       - name: Retain release and rollback evidence

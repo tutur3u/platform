@@ -331,7 +331,14 @@ assignment, the job records the provider-returned version ID and the previous
 serving version from the publisher. The restore checks immediately before its
 traffic write that the provider still serves that exact activated version at
 100 percent. Missing, ambiguous, or changed serving evidence requires manual
-recovery.
+recovery. Before that write the GH-446 rollback floor guard
+(`scripts/ci/void-cf-rollback-guard.mjs check`) must allow the previous
+version: the commit `/api/build-info` served before the switch
+(`previousSource` in the activation evidence) must descend from the floor
+commit, and the version must bind `APP_COORDINATION_TOKEN_SIGNER`. A refusal,
+or a source or version that cannot be read, writes nothing and fails the
+recovery; the new version keeps serving, and recovery is manual under a
+per-Worker Security Desk ACK.
 
 Cloudflare does not provide an atomic check for this traffic write. Coordinate
 a single writer during recovery. `IRIS-RISK-ACCEPT meet-rollback-reread-window`
