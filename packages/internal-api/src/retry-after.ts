@@ -46,12 +46,13 @@ export function isRetrySafeRequest(method = 'GET', retrySafe = false) {
   return retrySafe || IDEMPOTENT_METHODS.has(method.toUpperCase());
 }
 
-const BULK_PATH_SEGMENT = /^(?:bulk(?:-[a-z]+)*|(?:[a-z]+-)*batch)$/u;
+const BULK_PATH_SEGMENT = /^(?:[a-z0-9]+-)*(?:bulk|batch)(?:-[a-z0-9]+)*$/u;
 
 /**
- * Whether a request path addresses a bulk route (`…/bulk`, `…/bulk-import`,
- * `…/schedule-batch`). A path that does not parse counts as bulk, so it is
- * never retried.
+ * Whether a request path addresses a bulk route: a path segment with a
+ * hyphen-separated word `bulk` or `batch` (`…/bulk`, `…/bulk-import`,
+ * `…/send-bulk-report`, `…/batch-invite`, `…/schedule-batch`). A path that
+ * does not parse counts as bulk, so it is never retried.
  */
 export function isBulkRequestPath(path: string) {
   let pathname: string;

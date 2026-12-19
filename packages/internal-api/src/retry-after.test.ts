@@ -142,6 +142,9 @@ describe('Retry-After retries', () => {
     '/api/v1/workspaces/ws/users/merge/bulk?dry=1',
     'https://tasks.tuturuuu.com/api/v1/workspaces/ws/tasks/schedule-batch',
     '/api/v1/workspaces/ws/BULK',
+    '/api/v1/workspaces/ws/mail/send-bulk',
+    '/api/v1/workspaces/ws/users/send-bulk-report',
+    '/api/v1/workspaces/ws/members/batch-invite',
   ])(
     'never retries a bulk route, even a GET or a retrySafe call (GH-1677): %s',
     async (path) => {

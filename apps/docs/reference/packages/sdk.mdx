@@ -1883,9 +1883,10 @@ the internal API client's single `Retry-After` layer: a GET, HEAD or OPTIONS
 answered `429` or `503` with `Retry-After` is retried at most twice, each wait
 at most 30 seconds, and at most 10 seconds in total outside the browser
 (60 seconds in a browser). Writes are not retried unless the call site marks
-them `retrySafe`, and bulk routes (a `bulk`, `bulk-*` or `*-batch` path
-segment) are never retried until the server enforces idempotency keys for
-them (GH-1677).
+them `retrySafe`, and bulk routes (a path segment with a hyphen-separated
+word `bulk` or `batch`, such as `bulk-import`, `send-bulk-report` or
+`batch-invite`) are never retried until the server enforces idempotency keys
+for them (GH-1677).
 
 Storage calls retry a `429`, or a `503` (`ServiceUnavailableError`, with
 `statusCode` 503), that carries `Retry-After` as delta seconds or an HTTP date.
