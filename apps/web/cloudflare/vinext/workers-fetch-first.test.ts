@@ -8,7 +8,9 @@ import {
 const transform = (code: string, id: string) => {
   const hook = workersFetchFirst().transform;
   if (typeof hook !== 'function') throw new Error('transform hook missing');
-  return hook.call({} as never, code, id) as { code: string } | null;
+  return hook.call({} as never, code, id, undefined as never) as {
+    code: string;
+  } | null;
 };
 
 describe('workersFetchFirst', () => {

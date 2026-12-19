@@ -41,7 +41,7 @@
     "ui:diff": "bunx shadcn-ui@latest diff",
     "build:candidate": "cd cloudflare && node prepare-build.mjs && vp build --config ../vite.config.mts --configLoader runner",
     "test:candidate": "cd ../.. && vitest run --config apps/web/cloudflare/vitest.config.mts",
-    "type-check:candidate": "tsc --noEmit -p tsconfig.candidate.json",
+    "type-check:candidate": "tsc --noEmit -p tsconfig.candidate.json && cd cloudflare/live-qa && cf workers types && tsc --noEmit -p tsconfig.json",
     "routes:candidate": "bun cloudflare/generate-inventory.ts",
     "routes:candidate:check": "bun cloudflare/generate-inventory.ts --check",
     "test:candidate:runtime": "node --test cloudflare/emitted.runtime.mjs",

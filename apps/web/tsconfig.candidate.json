@@ -14,5 +14,6 @@
     "resolveJsonModule": true,
     "allowImportingTsExtensions": true
   },
-  "include": ["cloudflare", "vite.config.mts"]
+  "include": ["cloudflare", "vite.config.mts"],
+  "exclude": ["cloudflare/live-qa/worker.ts", "cloudflare/live-qa/provider.ts"]
 }
