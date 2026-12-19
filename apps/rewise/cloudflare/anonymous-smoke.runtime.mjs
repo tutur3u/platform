@@ -15,12 +15,15 @@ const ROOT_HOST = 'rewise.tuturuuu.com';
 const APEX_HOST = 'tuturuuu.com';
 const production = process.env.VITE_REWISE_NATIVE_PROFILE === 'production';
 // Every Rewise page answers 308 to Mira on Web (src/proxy.ts); a supported
-// path locale carries over and other paths land on Mira's home.
+// path locale and the non-credential query carry over, and every path lands
+// on Mira's home. Auth handoff pages and credential parameters never forward.
 const EXPECTED = {
   '/': MIRA_HOME,
-  '/?smoke=return': MIRA_HOME,
+  '/?smoke=return': `${MIRA_HOME}?smoke=return`,
+  '/ws-1/c/chat-1?token=t&smoke=1': `${MIRA_HOME}?smoke=1`,
   '/login': MIRA_HOME,
   '/verify-token?nextUrl=%2F': MIRA_HOME,
+  '/verify-token?token=t&smoke=1': MIRA_HOME,
   '/ws-1/c/chat-1': MIRA_HOME,
   '/vi': 'https://tuturuuu.com/vi/mira',
   '/vi/ws-1/c/chat-1': 'https://tuturuuu.com/vi/mira',

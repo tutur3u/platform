@@ -79,9 +79,51 @@ async function handleProxy(req: NextRequest): Promise<NextResponse> {
   return miraRedirect(req);
 }
 
-/** Permanent redirect from any Rewise page to Mira on Web (`<web>/mira`). */
+/**
+ * Query parameters that can carry a credential or a one-time auth handoff.
+ * They never follow a page to Mira: the redirect target is another app, and a
+ * forwarded token would land in its address bar, history and logs.
+ */
+const MIRA_REDIRECT_DROPPED_PARAMS = new Set([
+  'access_token',
+  'code',
+  'id_token',
+  'nexturl',
+  'redirect',
+  'redirect_to',
+  'refresh_token',
+  'returnurl',
+  'state',
+  'token',
+  'token_hash',
+]);
+
+/** Auth handoff pages whose whole query is a credential exchange. */
+const MIRA_REDIRECT_QUERYLESS_SEGMENTS = new Set(['verify-token', 'auth']);
+
+/**
+ * The query that follows a page to Mira: everything except credential and
+ * return-address parameters, and nothing at all from auth handoff pages.
+ */
+function miraRedirectSearch(req: NextRequest, segment: string): string {
+  if (MIRA_REDIRECT_QUERYLESS_SEGMENTS.has(segment)) return '';
+  const kept = new URLSearchParams();
+  for (const [key, value] of req.nextUrl.searchParams) {
+    if (!MIRA_REDIRECT_DROPPED_PARAMS.has(key.toLowerCase()))
+      kept.append(key, value);
+  }
+  const search = kept.toString();
+  return search ? `?${search}` : '';
+}
+
+/**
+ * Permanent redirect from any Rewise page to Mira on Web (`<web>/mira`).
+ * Rewise paths have no Mira equivalent, so the path is dropped; the locale
+ * prefix and the non-credential query are kept.
+ */
 function miraRedirect(req: NextRequest): NextResponse {
   const target = new URL('/mira', TTR_URL);
+  const segments = req.nextUrl.pathname.split('/').filter(Boolean);
   const pathLocale = getSupportedLocale(
     req.nextUrl.pathname.split('/')[1] ?? ''
   );
@@ -94,6 +136,10 @@ function miraRedirect(req: NextRequest): NextResponse {
     );
   if (pathLocale || locale !== defaultLocale)
     target.pathname = `/${locale}/mira`;
+  target.search = miraRedirectSearch(
+    req,
+    (pathLocale ? segments[1] : segments[0]) ?? ''
+  );
   const response = NextResponse.redirect(target, 308);
   if (!pathLocale) response.headers.append('Vary', 'Accept-Language');
   return response;

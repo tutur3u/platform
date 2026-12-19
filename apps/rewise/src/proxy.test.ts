@@ -80,7 +80,7 @@ describe('rewise proxy build identity', () => {
 describe('rewise proxy Mira redirect', () => {
   it.each([
     ['https://rewise.tuturuuu.com/', '/mira'],
-    ['https://rewise.tuturuuu.com/personal/c/chat-1?x=1', '/mira'],
+    ['https://rewise.tuturuuu.com/personal/c/chat-1?x=1', '/mira?x=1'],
     ['https://rewise.tuturuuu.com/vi/personal/new', '/vi/mira'],
   ])('sends the page %s to Mira on Web', async (url, path) => {
     const response = await proxy(new NextRequest(url));
@@ -111,12 +111,37 @@ describe('rewise proxy Mira redirect', () => {
 
   it.each([
     ['/verify-token?token=abc&nextUrl=%2Fx', '/mira'],
-    ['/vi/verify-token?token=abc', '/vi/mira'],
+    ['/vi/verify-token?token=abc&utm_source=mail', '/vi/mira'],
+    ['/auth/confirm?token_hash=abc&type=email', '/mira'],
   ])(
-    'drops the query when redirecting %s to Mira',
+    'drops the whole query when redirecting the auth page %s to Mira',
     async (path, destination) => {
       const response = await proxy(
         new NextRequest(new URL(path, 'https://rewise.tuturuuu.com'))
+      );
+      expect(response.status).toBe(308);
+      expect(response.headers.get('location')).toBe(
+        new URL(destination, TTR_URL).href
+      );
+    }
+  );
+
+  it.each([
+    ['/personal/new?utm_source=mail&ref=x%20y', '/mira?utm_source=mail&ref=x+y'],
+    ['/vi?tab=chat', '/vi/mira?tab=chat'],
+    [
+      '/personal/c/1?token=t&Code=c&access_token=a&refresh_token=r&id_token=i&state=s&nextUrl=%2Fx&returnUrl=y&redirect=z&redirect_to=w&keep=1',
+      '/mira?keep=1',
+    ],
+    ['/personal?token=only', '/mira'],
+    ['/personal?q=a&q=b', '/mira?q=a&q=b'],
+  ])(
+    'keeps the non-credential query when redirecting %s to Mira',
+    async (path, destination) => {
+      const response = await proxy(
+        new NextRequest(new URL(path, 'https://rewise.tuturuuu.com'), {
+          headers: { 'accept-language': 'en' },
+        })
       );
       expect(response.status).toBe(308);
       expect(response.headers.get('location')).toBe(
