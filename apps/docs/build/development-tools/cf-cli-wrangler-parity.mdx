@@ -142,6 +142,28 @@ artifact and preserves the fixture's host, owner, session and bilingual renderin
 assertions, secret isolation and egress controls without rebuilding or publishing.
 This qualification does not admit production publication, DNS or Access changes.
 
+### Storefront local E2E server
+
+The Storefront E2E local-serve admission, approved on
+19 December 2026, admits exactly `apps/storefront/cloudflare/e2e-serve.mjs`
+under the `void-wave1-publication` gap, on the same terms as Storefront's
+`runtime-fixture.mjs`. Storefront has no Next dev server, and its `vp dev`
+refuses non-production builds, so Inventory's cache E2E serves the staging
+Void-emitted Worker through the Wrangler SDK's `unstable_startWorker`. The
+admission covers 2 Wrangler lines and 2 uses with usage digest
+`9a21759b219f81f7da9deddf2db1c7dea0348e32150e7751a61bb914c1cff47c`. The
+usage allowlist cites this commit. Conditions:
+
+1. Bind `127.0.0.1` only, with loopback bindings only, and no real secrets or
+   runner environment.
+2. Refuse the production profile, with a test that proves it and a mutant
+   check that removes the refusal and shows that test fail.
+3. Admit the exact path only, never a glob.
+
+Any change to the file's Wrangler lines needs a fresh decision. Retire the
+entry with the `void-wave1-publication` gap, or earlier if a qualified cf/Void
+runner can serve the sealed Storefront artifact on a fixed loopback port.
+
 ### Capability limits before replacing a caller
 
 `cf workers types --no-include-runtime` skips the runtime declaration generator;
