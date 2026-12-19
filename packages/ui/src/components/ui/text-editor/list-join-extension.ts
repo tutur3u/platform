@@ -139,6 +139,28 @@ function wasAdjacentBefore(
 }
 
 /**
+ * Whether a step rewraps one node in place with a node of the same type,
+ * keeping its content: the shape `setNodeMarkup` produces for an attribute
+ * change.
+ */
+function isMarkupOnly(
+  step: ReplaceAroundStep,
+  before: ProseMirrorNode
+): boolean {
+  const node = step.slice.content.firstChild;
+  return (
+    step.insert === 1 &&
+    step.gapFrom === step.from + 1 &&
+    step.gapTo === step.to - 1 &&
+    step.slice.size === 2 &&
+    step.slice.openStart === 0 &&
+    step.slice.openEnd === 0 &&
+    step.slice.content.childCount === 1 &&
+    node?.type === before.nodeAt(step.from)?.type
+  );
+}
+
+/**
  * The map of a local step, narrowed to the structure it changed. A step that
  * only changes one node's attributes, keeping its type, changes no structure.
  * A replacement that leaves its first or last replaced children (of the
@@ -148,19 +170,8 @@ function wasAdjacentBefore(
  * which is just as valid a mapping between the same two documents.
  */
 function structuralMap(step: Step, before: ProseMirrorNode): StepMap {
-  if (step instanceof ReplaceAroundStep) {
-    const node = step.slice.content.firstChild;
-    const markupOnly =
-      step.insert === 1 &&
-      step.gapFrom === step.from + 1 &&
-      step.gapTo === step.to - 1 &&
-      step.slice.size === 2 &&
-      step.slice.openStart === 0 &&
-      step.slice.openEnd === 0 &&
-      step.slice.content.childCount === 1 &&
-      node?.type === before.nodeAt(step.from)?.type;
-    return markupOnly ? StepMap.empty : step.getMap();
-  }
+  if (step instanceof ReplaceAroundStep)
+    return isMarkupOnly(step, before) ? StepMap.empty : step.getMap();
   if (!(step instanceof ReplaceStep)) return step.getMap();
 
   const previous = before.slice(step.from, step.to);
@@ -212,7 +223,7 @@ function orderedListAttrChange(
   let pos: number;
   if (step instanceof AttrStep) pos = step.pos;
   else if (step instanceof ReplaceAroundStep) {
-    if (structuralMap(step, before) !== StepMap.empty) return null;
+    if (!isMarkupOnly(step, before)) return null;
     pos = step.from;
   } else return null;
   const node = before.nodeAt(pos);

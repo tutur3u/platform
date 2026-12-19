@@ -86,8 +86,10 @@ it('locks both settings while a change saves, then unlocks them', async () => {
   );
   expect(option(docs.visibility_private).hasAttribute('disabled')).toBe(true);
 
-  // A second choice while the first is saving starts no second save.
-  fireEvent.click(option(docs.visibility_private));
+  // The disabled rows take no clicks, so choosing again while the first
+  // change saves starts no second save. This proves the visible lock; the
+  // `pending` check in the handler is a backstop that a disabled row never
+  // reaches.
   fireEvent.click(option(docs.visibility_public));
   expect(save).toHaveBeenCalledTimes(1);
 

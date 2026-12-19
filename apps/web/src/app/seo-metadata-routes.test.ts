@@ -90,10 +90,17 @@ describe('SEO metadata routes', () => {
       '/onboarding',
       '/vi/onboarding',
       '/personal/tasks',
+      // Publicly shared documents: reachable by link, never listed.
+      '/documents/d1',
+      '/vi/documents/d1',
     ]) {
       expect(noindexed(pathname), pathname).toBe(true);
     }
-    for (const pathname of ['/products/tasks', '/vi/products/tasks']) {
+    for (const pathname of [
+      '/products/tasks',
+      '/vi/products/tasks',
+      '/products/documents',
+    ]) {
       expect(noindexed(pathname), pathname).toBe(false);
     }
   });

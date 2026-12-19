@@ -519,6 +519,8 @@ describe('ListJoin', () => {
       'bulletList',
     ]);
 
+    // Regression guard: every implementation passes the redo, since history
+    // replays the recorded join. It pins that the history skip keeps it.
     editor.commands.redo();
     expect(topLevelTypes(editor)).toEqual(['bulletList']);
     expect(itemTexts(editor.getJSON().content?.[0])).toEqual(['one', 'two']);
