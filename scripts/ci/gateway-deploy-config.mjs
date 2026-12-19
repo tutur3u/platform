@@ -99,10 +99,12 @@ export function familyBinding(id) {
 }
 
 /**
- * Families GATEWAY_WEB_FAMILIES may name: the OpenNext families and the
- * vinext families (apps/web/cloudflare/vinext/families.json). A vinext family
- * replaces a disabled OpenNext family with the same id; both enabled is an
- * error, because they would share the WEB_FAMILY_<ID> binding.
+ * Families GATEWAY_WEB_FAMILIES may name: the OpenNext families, the vinext
+ * families (apps/web/cloudflare/vinext/families.json) and the Start family
+ * (apps/web/cloudflare/start-phases.json), whose phases are returned as
+ * `startPhases`. A vinext family replaces a disabled OpenNext family with the
+ * same id; both enabled is an error, because they would share the
+ * WEB_FAMILY_<ID> binding. `start` is reserved for the Start Worker.
  */
 export function gatewayFamilies(openNext, vinext, start = readStartPhases()) {
   const vinextFamilies = vinext?.families ?? [];
@@ -388,7 +390,8 @@ export function familySpec(
   start = readStartPhases()
 ) {
   if (!/^[a-z0-9-]+$/u.test(id)) throw new Error('invalid family id');
-  // The Start Worker holds no secret until its own reviewed change adds one.
+  // The Start Worker holds no secret today. The commit that activates it, or
+  // first gives it a secret, must list the secret names here.
   if (id === START_FAMILY)
     return { worker: startFamily(start).worker, required: [] };
   const vinextFamily = vinext?.families?.find((family) => family.id === id);

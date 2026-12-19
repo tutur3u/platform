@@ -436,6 +436,9 @@ jobs:
       GATEWAY_WEB_FAMILIES: ${{ vars.GATEWAY_WEB_FAMILIES }}
       # Start phases served by the Start family (apps/web/cloudflare/start-phases.json).
       # Removing an id is that phase's rollback; the deploy config validates it.
+      # Roll back a phase by clearing its id here first, then disable it in
+      # code; the reverse order fails the deploy. Removing or deactivating
+      # Start itself is a live-family drop and needs its own reviewed change.
       GATEWAY_WEB_START_PHASES: ${{ vars.GATEWAY_WEB_START_PHASES }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -476,9 +479,9 @@ jobs:
         run: |
           for id in $(echo "$GATEWAY_WEB_FAMILIES" | tr ',' ' '); do
             [[ "$id" =~ ^[a-z0-9-]+$ ]] || { echo "::error::invalid family id in GATEWAY_WEB_FAMILIES"; exit 1; }
-            # OpenNext (tuturuuu-web-<id>) or vinext (tuturuuu-web-vinext-<id>) family.
+            # OpenNext (tuturuuu-web-<id>), vinext (tuturuuu-web-vinext-<id>) or Start (tuturuuu-web-start) family.
             spec=$(node scripts/ci/gateway-deploy-config.mjs family-spec "$id") \
-              || { echo "::error::$id is not a known OpenNext or vinext family"; exit 1; }
+              || { echo "::error::$id is not a known OpenNext, vinext or Start family"; exit 1; }
             worker=$(jq -r '.worker' <<< "$spec")
             bun x --no-install wrangler secret list --name "$worker" --format json > "$RUNNER_TEMP/secrets-$id.json"
             required=$(jq -c '.required' <<< "$spec")

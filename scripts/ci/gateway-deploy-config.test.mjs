@@ -701,6 +701,14 @@ test('the committed Start family is secretless, inactive and owns no paths', () 
     /reserved for the Start Worker/
   );
   assert.throws(
+    () =>
+      gatewayFamilies(
+        { ...families, families: [...families.families, { id: START_FAMILY }] },
+        vinextTable()
+      ),
+    /reserved for the Start Worker/
+  );
+  assert.throws(
     () => startFamily(startTable({ worker: 'tuturuuu-web-vinext-start' })),
     /tuturuuu-web-start/
   );
