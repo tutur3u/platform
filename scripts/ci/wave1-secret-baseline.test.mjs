@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   SECRET_CHAIN_CAP,
+  SECRET_CHAIN_CHECKS,
   SECRET_CHAIN_FAILURES as FAIL,
 } from './gh446-secret-chain.mjs';
 import {
@@ -25,8 +26,7 @@ const sha = 'a'.repeat(40);
 const releasedSha = 'b'.repeat(40);
 const idOf = (n) =>
   `00000000-0000-4000-8000-0000000b${String(n).padStart(4, '0')}`;
-const refusal = (text) =>
-  new RegExp(`^(?:Assertion)?Error[^:]*: ${text}$`, 'u');
+const CHECKS = new Map(SECRET_CHAIN_CHECKS);
 
 function release() {
   return {
@@ -123,13 +123,16 @@ test('an annotated serving version keeps today’s proof and walks nothing', asy
   assert.deepEqual(await proofOf(value), { servingSourceSha: releasedSha });
 });
 
-test('an unannotated, non-secret serving version is left to today’s refusal', async () => {
+test('an unannotated, non-secret serving version is left to today’s refusal', async (t) => {
   const value = chain({
     edit: (versions) => {
       versions.at(-1).annotations = { 'workers/triggered_by': 'upload' };
     },
   });
+  // No walk runs at all, so nothing is logged.
+  const logged = t.mock.method(console, 'error', () => {});
   assert.deepEqual(await proofOf(value), { servingSourceSha: null });
+  assert.equal(logged.mock.callCount(), 0);
 });
 
 const refusals = [
@@ -200,37 +203,48 @@ for (let step = 0; step <= 2; step += 1)
     FAIL.script,
   ]);
 
+// A refused walk adds no release: today's proofs decide, and only the
+// fixed check name is logged.
+async function assertRefused(t, value, text) {
+  const logged = t.mock.method(console, 'error', () => {});
+  assert.deepEqual(await proofOf(value), { servingSourceSha: null });
+  assert.deepEqual(
+    logged.mock.calls.map(({ arguments: args }) => args),
+    [[`Secret-write baseline not admitted: ${CHECKS.get(text)}`]]
+  );
+}
+
 for (const [name, edit, text] of refusals)
-  test(`the walk refuses ${name}`, async () => {
-    await assert.rejects(proofOf(chain({ edit })), refusal(text));
+  test(`the walk refuses ${name}`, async (t) => {
+    await assertRefused(t, chain({ edit }), text);
   });
 
-test(`the walk refuses more than ${SECRET_CHAIN_CAP} secret writes`, async () => {
-  await assert.rejects(
-    proofOf(chain({ count: SECRET_CHAIN_CAP + 1 })),
-    refusal(FAIL.cap)
-  );
+test(`the walk refuses more than ${SECRET_CHAIN_CAP} secret writes`, async (t) => {
+  await assertRefused(t, chain({ count: SECRET_CHAIN_CAP + 1 }), FAIL.cap);
 });
 
-test('the walk refuses a gap in the listed chain', async () => {
+test('the walk refuses a gap in the listed chain', async (t) => {
   const value = chain();
   value.versionItems.splice(2, 1);
-  await assert.rejects(proofOf(value), refusal(FAIL.contiguous));
+  await assertRefused(t, value, FAIL.contiguous);
 });
 
-test('the walk refuses a serving version missing from the listing', async () => {
+test('the walk refuses a serving version missing from the listing', async (t) => {
   const value = chain();
   value.versionItems = value.versionItems.filter(
     ({ id }) => id !== value.serving.id
   );
-  await assert.rejects(proofOf(value), refusal(FAIL.listing));
+  await assertRefused(t, value, FAIL.listing);
 });
 
 // The history walk: an earlier accepted Mail upload wrote the release.
 const acceptedRun = 122;
-function history(secretRelease, { receiptSha = releasedSha, rollback } = {}) {
+function history(
+  secretRelease,
+  { receiptSha = releasedSha, rollback, schema = 2 } = {}
+) {
   const receipt = {
-    schema: 2,
+    schema,
     app: APP,
     worker: WORKER,
     sha: receiptSha,
@@ -239,7 +253,9 @@ function history(secretRelease, { receiptSha = releasedSha, rollback } = {}) {
     state: 'accepted-private',
     digest: 'c'.repeat(64),
   };
-  receipt.versionFingerprint = receiptVersionKey(receipt, idOf(0));
+  if (schema === 2)
+    receipt.versionFingerprint = receiptVersionKey(receipt, idOf(0));
+  else receipt.versionId = idOf(0);
   const job = (run, status, conclusion) => ({
     name: `publish-${APP}`,
     run_id: run,
@@ -404,4 +420,111 @@ test('the owner-baseline proof refuses without the walk or with another SHA', as
       }),
     /serving-version-mismatch/u
   );
+});
+
+// Seat-1 review reproducers: the walk only ever adds a route.
+test('an owner marker naming the serving secret-write version still admits it', async () => {
+  const value = chain();
+  const { secretRelease } = await proofOf(value);
+  const servingMarker = {
+    ...marker,
+    versionFingerprint: markerVersionFingerprint(marker, value.serving.id),
+  };
+  for (const release of [undefined, secretRelease])
+    assert.equal(
+      baselineServingProof(servingMarker, value.rollback, null, release)
+        .versionId,
+      value.serving.id
+    );
+});
+
+test('a walk refusal leaves the owner-baseline proof to decide', async (t) => {
+  const value = chain({
+    edit: (versions) => {
+      versions.at(-1).resources.bindings.push({
+        name: 'OTHER_SECRET',
+        type: 'secret_text',
+      });
+    },
+  });
+  t.mock.method(console, 'error', () => {});
+  const proof = await proofOf(value);
+  assert.deepEqual(proof, { servingSourceSha: null });
+  const servingMarker = {
+    ...marker,
+    versionFingerprint: markerVersionFingerprint(marker, value.serving.id),
+  };
+  assert.equal(
+    baselineServingProof(
+      servingMarker,
+      value.rollback,
+      proof.servingSourceSha,
+      proof.secretRelease
+    ).versionId,
+    value.serving.id
+  );
+});
+
+test('a schema 1 receipt never matches through the walked release', async () => {
+  const value = chain();
+  const { secretRelease } = await proofOf(value);
+  await assert.rejects(
+    history(secretRelease, { rollback: value.rollback, schema: 1 }),
+    /Earlier accepted version is not the rollback baseline/u
+  );
+});
+
+// The live Whiteboards shape (synthetic ids): v1 pipeline upload, then v2
+// and v3 secret writes, v3 serving and newest, no inactive upload above it.
+test('a Whiteboards chain v1 upload, v2 and v3 secret writes walks back to v1', async () => {
+  const value = chain({
+    edit: (versions) => {
+      versions.forEach((version, index) => {
+        version.number = index + 1;
+      });
+    },
+  });
+  value.versionItems = value.versions
+    .map(({ id, number }) => ({ id, number }))
+    .reverse();
+  assert.deepEqual(
+    value.versions.map(({ number, annotations }) => [
+      number,
+      annotations['workers/triggered_by'],
+    ]),
+    [
+      [1, 'version_upload'],
+      [2, 'secret'],
+      [3, 'secret'],
+    ]
+  );
+  const rollbackBefore = structuredClone(value.rollback);
+  const proof = await proofOf(value);
+  assert.deepEqual(proof, {
+    servingSourceSha: null,
+    secretRelease: {
+      servingId: value.serving.id,
+      releaseId: idOf(0),
+      sha: releasedSha,
+    },
+  });
+  const whiteboards = {
+    ...marker,
+    app: 'whiteboards',
+    worker: 'tuturuuu-whiteboards',
+  };
+  whiteboards.versionFingerprint = markerVersionFingerprint(
+    whiteboards,
+    idOf(0)
+  );
+  const owner = baselineServingProof(
+    whiteboards,
+    value.rollback,
+    proof.servingSourceSha,
+    proof.secretRelease
+  );
+  // The serving v3 stays the baseline and restore target.
+  assert.equal(owner.versionId, value.serving.id);
+  assert.equal(owner.sha, releasedSha);
+  assert.deepEqual(value.rollback, rollbackBefore);
 });

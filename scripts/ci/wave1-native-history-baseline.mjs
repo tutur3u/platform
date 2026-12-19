@@ -216,14 +216,16 @@ export function baselineServingProof(
   secretRelease
 ) {
   const versionId = servingVersionId(rollback);
-  // A secret-write serving version is fingerprinted as its walked release.
+  const ok = (id, sourceSha) =>
+    (!sourceSha || sourceSha === baseline.servingSha) &&
+    markerVersionFingerprint(baseline, id) === baseline.versionFingerprint;
+  // Today's proof first, unchanged; a secret-write serving version may also
+  // match a marker fingerprinted as its walked release.
   const release = secretReleaseFor(secretRelease, rollback);
-  const sourceSha = servingSourceSha || release?.sha;
   requireBaseline(
     versionId &&
-      (!sourceSha || sourceSha === baseline.servingSha) &&
-      markerVersionFingerprint(baseline, release?.releaseId ?? versionId) ===
-        baseline.versionFingerprint,
+      (ok(versionId, servingSourceSha) ||
+        (release && ok(release.releaseId, release.sha))),
     'serving-version-mismatch'
   );
   return { kind: ownerBaselineOutcome, versionId, sha: baseline.servingSha };

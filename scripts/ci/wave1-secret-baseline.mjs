@@ -15,6 +15,7 @@ import { isDeepStrictEqual } from 'node:util';
 import {
   isSecretWrite,
   SECRET_CHAIN_CAP,
+  SECRET_CHAIN_CHECKS,
   walkSecretChain,
 } from './gh446-secret-chain.mjs';
 import { canonicalDeploymentId } from './wave1-production-deployments.mjs';
@@ -24,6 +25,7 @@ import {
 } from './wave1-production-supersede.mjs';
 
 const DIGEST = /^[a-f0-9]{64}$/u;
+const CHECKS = new Map(SECRET_CHAIN_CHECKS);
 const same = (a, b) =>
   typeof a === 'string' &&
   typeof b === 'string' &&
@@ -41,7 +43,9 @@ function pipelineUpload(version) {
 /**
  * The serving version's annotated source SHA, as before, and, only when it
  * has none and a secret write made it, the walked release behind it:
- * `{ servingId, releaseId, sha }`. A refused walk throws.
+ * `{ servingId, releaseId, sha }`. A refused walk adds nothing and leaves
+ * the existing receipt and owner-baseline proofs to decide, as before; only
+ * its fixed check name is logged, never a value.
  */
 export async function servingProof({
   rollback,
@@ -55,20 +59,28 @@ export async function servingProof({
   if (servingSourceSha !== null || !isSecretWrite(serving))
     return { servingSourceSha };
   const index = versionItems.findIndex(({ id }) => same(id, servingId));
-  const { release } = await walkSecretChain({
-    head: serving,
-    listing: {
-      items:
-        index < 0
-          ? []
-          : versionItems.slice(index, index + SECRET_CHAIN_CAP + 1),
-    },
-    readVersion: async (id) => find(id),
-    isRelease: pipelineUpload,
-    moduleDigests: async (id) => ({
-      etag: find(id)?.resources?.script?.etag,
-    }),
-  });
+  let release;
+  try {
+    ({ release } = await walkSecretChain({
+      head: serving,
+      listing: {
+        items:
+          index < 0
+            ? []
+            : versionItems.slice(index, index + SECRET_CHAIN_CAP + 1),
+      },
+      readVersion: async (id) => find(id),
+      isRelease: pipelineUpload,
+      moduleDigests: async (id) => ({
+        etag: find(id)?.resources?.script?.etag,
+      }),
+    }));
+  } catch (error) {
+    console.error(
+      `Secret-write baseline not admitted: ${CHECKS.get(error?.message) ?? 'secret-baseline-refused'}`
+    );
+    return { servingSourceSha };
+  }
   return {
     servingSourceSha,
     secretRelease: Object.freeze({

@@ -486,7 +486,8 @@ async function walkPublicationHistory({
       const versionKey = minimized
         ? receipt.versionFingerprint
         : receiptVersionKey(receipt, receipt.versionId);
-      // A secret-write serving version matches through its walked release;
+      // A secret-write serving version matches through its walked release
+      // (minimized receipts only: their result carries the serving id);
       // the serving version itself stays the accepted baseline.
       const release = secretReleaseFor(secretRelease, rollback);
       const accepted =
@@ -495,7 +496,8 @@ async function walkPublicationHistory({
           ({ version_id }) =>
             receiptVersionKey(receipt, version_id) === versionKey
         ) ||
-          (release &&
+          (minimized &&
+            release &&
             receipt.sha === release.sha &&
             receiptVersionKey(receipt, release.releaseId) === versionKey &&
             rollback.versions[0]));
