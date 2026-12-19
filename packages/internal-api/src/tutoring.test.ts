@@ -6,11 +6,13 @@ import {
   exportTutoringSessions,
   generateTutoringMessagePreview,
   getTutoringPolicy,
+  isTutoringSchedulingConflictError,
   listTutoringQueue,
   listTutoringSessions,
   listTutoringTeachers,
   markTutoringSession,
   updateTutoringPolicy,
+  TutoringSchedulingConflictError,
   updateTutoringSession,
 } from './tutoring';
 import type { TutoringPolicy } from './tutoring-policy';
@@ -284,6 +286,97 @@ describe('tutoring internal-api helpers', () => {
       page: '1',
       q: 'lan',
       tutorsOnly: 'true',
+    });
+  });
+
+  describe('scheduling conflicts', () => {
+    function refuse(status: number, body: unknown) {
+      const fetchMock = vi.fn().mockResolvedValue({
+        headers: new Headers(),
+        json: async () => body,
+        ok: false,
+        status,
+      });
+      return { baseUrl: BASE, fetch: fetchMock as unknown as typeof fetch };
+    }
+    const conflict = {
+      conflictType: 'teacher',
+      durationMinutes: 60,
+      sessionDate: '2026-12-20',
+      startTime: '09:30',
+      studentUserId: 'student-1',
+      teacherUserId: 'teacher-1',
+    };
+    const payload = {
+      groupId: 'group-1',
+      reasonType: 'WEAK_SUPPORT' as const,
+      sessions: [
+        { durationMinutes: 60, sessionDate: '2026-12-20', startTime: '09:30' },
+      ],
+      studentUserId: 'student-1',
+    };
+
+    it('keeps the clashing sessions a create was refused for', async () => {
+      const error = await createTutoringSession(
+        'ws-1',
+        payload,
+        refuse(409, {
+          code: 'SCHEDULING_CONFLICT',
+          conflicts: [conflict, { conflictType: 'room' }, null],
+          message: 'Scheduling conflict detected with existing sessions',
+        })
+      ).catch((reason: unknown) => reason);
+
+      expect(isTutoringSchedulingConflictError(error)).toBe(true);
+      expect(error).toBeInstanceOf(TutoringSchedulingConflictError);
+      expect((error as TutoringSchedulingConflictError).conflicts).toEqual([
+        conflict,
+      ]);
+      expect((error as TutoringSchedulingConflictError).code).toBe(
+        'SCHEDULING_CONFLICT'
+      );
+    });
+
+    it('keeps them for a rescheduled session too', async () => {
+      const error = await updateTutoringSession(
+        'ws-1',
+        'session-1',
+        { startTime: '09:30' },
+        refuse(409, {
+          code: 'SCHEDULING_CONFLICT',
+          conflicts: [{ ...conflict, teacherUserId: null }],
+          message: 'Scheduling conflict detected with existing sessions',
+        })
+      ).catch((reason: unknown) => reason);
+
+      expect((error as TutoringSchedulingConflictError).conflicts).toEqual([
+        { ...conflict, teacherUserId: null },
+      ]);
+    });
+
+    it('leaves other refusals as plain API errors', async () => {
+      const other = await createTutoringSession(
+        'ws-1',
+        payload,
+        refuse(409, { code: 'OTHER', message: 'Changed meanwhile' })
+      ).catch((reason: unknown) => reason);
+      expect(isTutoringSchedulingConflictError(other)).toBe(false);
+      expect(other).toMatchObject({
+        code: 'OTHER',
+        message: 'Changed meanwhile',
+        status: 409,
+      });
+
+      const denied = await createTutoringSession(
+        'ws-1',
+        payload,
+        refuse(403, { code: 'TUTORING_CONTENT_RESTRICTED', message: 'No' })
+      ).catch((reason: unknown) => reason);
+      expect(isTutoringSchedulingConflictError(denied)).toBe(false);
+      expect(denied).toMatchObject({
+        code: 'TUTORING_CONTENT_RESTRICTED',
+        status: 403,
+      });
     });
   });
 });

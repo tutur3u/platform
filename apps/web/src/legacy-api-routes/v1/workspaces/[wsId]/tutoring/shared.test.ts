@@ -139,6 +139,32 @@ describe('shared tutoring slot conflicts', () => {
       ])[0]?.conflictType
     ).toBe('teacher');
   });
+  it('ignores cancelled sessions for both the learner and the teacher', () => {
+    const cancelled = (student: string) => ({
+      ...recorded(student),
+      attendance_status: 'CANCELLED',
+    });
+    // Same learner, same slot: a cancelled booking no longer holds it.
+    expect(findConflictsWithExistingSessions([slot], [cancelled('student-1')])).toEqual([]);
+    // Same teacher, partially overlapping: a cancelled session frees the teacher.
+    expect(
+      findConflictsWithExistingSessions(
+        [{ ...slot, durationMinutes: 60, studentUserId: 'student-2' }],
+        [cancelled('student-1')]
+      )
+    ).toEqual([]);
+  });
+  it.each(['PENDING', 'DONE', 'NO_SHOW'])(
+    'still counts a %s session as taken',
+    (attendance_status) => {
+      expect(
+        findConflictsWithExistingSessions(
+          [slot],
+          [{ ...recorded('student-1'), attendance_status }]
+        )[0]?.conflictType
+      ).toBe('student');
+    }
+  );
   it('still blocks a learner already booked in the slot, in any group', () => {
     expect(
       findConflictsWithExistingSessions([slot], [recorded('student-1')])[0]

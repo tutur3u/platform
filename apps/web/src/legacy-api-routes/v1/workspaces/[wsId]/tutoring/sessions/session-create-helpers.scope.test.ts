@@ -396,6 +396,9 @@ describe('listPotentialSchedulingConflicts', () => {
       'student_user_id',
       ['student-1', 'student-2'],
     ]);
+    // The status is read so cancelled sessions can be ignored.
+    expect(teacherCall?.selection).toContain('attendance_status');
+    expect(studentCall?.selection).toContain('attendance_status');
   });
 
   it('only checks learners when no slot has a teacher', async () => {
