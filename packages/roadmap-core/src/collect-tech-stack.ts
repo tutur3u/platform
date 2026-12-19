@@ -157,6 +157,26 @@ function cfPublishedApps(root: string): Set<string> {
   return published;
 }
 
+/**
+ * Whether the app's own workflow moves production traffic to its Worker with
+ * `void-cf-publisher.mjs assign` (a cf deployment). Scoped to the app's Worker
+ * name, so a workflow that also publishes a sibling Worker (Meet ships Meet
+ * realtime) classifies only the Worker it assigns.
+ */
+function assignsWithCf(deploy: string, id: string): boolean {
+  const assign = new RegExp(
+    `\\bvoid-cf-publisher\\.mjs\\s+assign\\b.*\\s--worker\\s+tuturuuu-${id}(?![\\w-])`
+  );
+  return deploy
+    .split('\n')
+    .some(
+      (line) =>
+        !line.trimStart().startsWith('#') &&
+        !/\bdry-run\b/.test(line) &&
+        assign.test(line)
+    );
+}
+
 function selectDeployCli(
   hosting: TechStack['hosting'],
   deploy: string,
@@ -348,7 +368,11 @@ export function collectTechStack(root: string): AppTechStack[] {
         framework,
         bundler,
         hosting,
-        deployCli: selectDeployCli(hosting, deploy, cfPublished.has(id)),
+        deployCli: selectDeployCli(
+          hosting,
+          deploy,
+          cfPublished.has(id) || assignsWithCf(deploy, id)
+        ),
         url: paused
           ? null
           : directMount || gatewayMount || servedByWorker

@@ -175,8 +175,9 @@ describe('roadmap tech stack', () => {
     }
     expect(byId('web')?.current.hosting).toBe('openNext');
     expect(byId('web')?.current.deployCli).not.toBe('cf');
-    expect(byId('meet')?.current.deployCli).not.toBe('cf');
-    expect(byId('meet')?.current.deployCli).not.toBeNull();
+    // Meet's frontend moves traffic with `void-cf-publisher.mjs assign`;
+    // Meet realtime, built in the same workflow, is not a cf publication.
+    expect(byId('meet')?.current.deployCli).toBe('cf');
     expect(byId('meet-realtime')?.current.deployCli).not.toBe('cf');
     expect(byId('meet-realtime')?.current.deployCli).not.toBeNull();
     expect(byId('colab')?.current.deployCli).not.toBe('cf');
