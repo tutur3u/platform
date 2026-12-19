@@ -206,11 +206,15 @@ export function useTutoringCreate({
           conflict.slot === null
             ? t('conflict_session_label_unnumbered', values)
             : t('conflict_session_label', { ...values, slot: conflict.slot });
-        toast.error(
-          conflict.conflictType === 'teacher'
-            ? t('conflict_existing_teacher', { session })
-            : t('conflict_existing_student', { session })
-        );
+        const key =
+          conflict.source === 'submitted'
+            ? conflict.conflictType === 'teacher'
+              ? 'conflict_submitted_teacher'
+              : 'conflict_submitted_student'
+            : conflict.conflictType === 'teacher'
+              ? 'conflict_existing_teacher'
+              : 'conflict_existing_student';
+        toast.error(t(key, { session }));
       } else if (isTutoringContentRestricted(error))
         toast.error(t('content_restricted'));
       else if (isTutoringGroupExcludedError(error))

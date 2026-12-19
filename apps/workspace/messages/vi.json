@@ -27336,6 +27336,8 @@
     "conflict_session_label": "Buổi {slot} ({date} lúc {time}, {duration} phút)",
     "conflict_session_label_unnumbered": "Buổi ngày {date} lúc {time} ({duration} phút)",
     "conflict_student_slots": "Buổi {slotA} bị trùng lịch với buổi {slotB} cho học viên đã chọn",
+    "conflict_submitted_student": "{session}: trùng giờ với một buổi khác của cùng học viên trong biểu mẫu này. Hãy đổi giờ một trong hai buổi.",
+    "conflict_submitted_teacher": "{session}: trùng giờ với một buổi khác của cùng giáo viên kèm trong biểu mẫu này. Hãy đổi giờ hoặc giáo viên của một trong hai buổi.",
     "conflict_teacher_slots": "Buổi {slotA} bị trùng lịch với buổi {slotB} cho giáo viên đã chọn",
     "content": "Nội dung",
     "create": "Tạo buổi",

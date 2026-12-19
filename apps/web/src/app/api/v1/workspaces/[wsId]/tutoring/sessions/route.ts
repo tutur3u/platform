@@ -395,6 +395,7 @@ export async function POST(request: Request, { params }: Params) {
       {
         message: 'Scheduling conflict detected in the submitted sessions',
         code: 'SCHEDULING_CONFLICT',
+        conflictSource: 'submitted',
         conflicts: internalConflicts,
       },
       { status: 409 }
@@ -431,6 +432,7 @@ export async function POST(request: Request, { params }: Params) {
       {
         message: 'Scheduling conflict detected with existing sessions',
         code: 'SCHEDULING_CONFLICT',
+        conflictSource: 'existing',
         conflicts: existingConflicts,
       },
       { status: 409 }

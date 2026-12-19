@@ -22,6 +22,7 @@ export function isTutoringGroupExcludedError(error: unknown) {
 export const TUTORING_SCHEDULING_CONFLICT = 'SCHEDULING_CONFLICT';
 
 interface ConflictEntry {
+  source: 'existing' | 'submitted';
   conflictType: 'teacher' | 'student';
   sessionDate: string;
   startTime: string;
@@ -45,7 +46,11 @@ function firstConflict(error: unknown): ConflictEntry | null {
     typeof entry.durationMinutes !== 'number'
   )
     return null;
-  return entry as unknown as ConflictEntry;
+  const source =
+    (error as { conflictSource?: unknown }).conflictSource === 'submitted'
+      ? 'submitted'
+      : 'existing';
+  return { ...(entry as unknown as Omit<ConflictEntry, 'source'>), source };
 }
 
 interface ConflictSlot {
@@ -56,6 +61,8 @@ interface ConflictSlot {
 
 export interface TutoringConflictNotice {
   conflictType: 'teacher' | 'student';
+  /** A saved session is in the way, or another session of the same form. */
+  source: 'existing' | 'submitted';
   /** 1-based number of the draft session that clashed, when it can be matched. */
   slot: number | null;
   /** `DD/MM/YYYY`, as the date field shows it. */
@@ -93,6 +100,7 @@ export function tutoringConflictNotice(
     date: displayDate(conflict.sessionDate),
     duration: conflict.durationMinutes,
     slot: index >= 0 ? index + 1 : null,
+    source: conflict.source,
     time,
   };
 }

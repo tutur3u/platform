@@ -2,10 +2,7 @@ import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import type { TablesUpdate } from '@tuturuuu/types';
 import { NextResponse } from 'next/server';
-import { getAdjacentSessionDates } from '@/legacy-api-routes/v1/workspaces/[wsId]/tutoring/sessions/session-create-helpers';
 import {
-  findConflictsWithExistingSessions,
-  TUTORING_CONFLICT_SESSION_COLUMNS,
   type TutoringSessionSlotInput,
   TutoringSessionUpdateSchema,
 } from '@/legacy-api-routes/v1/workspaces/[wsId]/tutoring/shared';
@@ -20,6 +17,10 @@ import {
   resolveTutoringWriteScope,
 } from '@/lib/tutoring/read-scope';
 import { resolveTutoringRouteAccess } from '@/lib/tutoring/route-access';
+import {
+  existingConflictResponse,
+  findSessionConflicts,
+} from '@/lib/tutoring/session-conflicts';
 import { listWorkspaceTeacherIds } from '@/lib/tutoring/teachers';
 import {
   denyWeakContentEdit,
@@ -105,7 +106,7 @@ export async function PUT(request: Request, { params }: Params) {
     await tutoringSessionsClient
       .from('workspace_tutoring_sessions')
       .select(
-        'id,group_id,session_date,start_time,duration_minutes,teacher_user_id,student_user_id,reason_type,source_feedback_id'
+        'id,group_id,session_date,start_time,duration_minutes,teacher_user_id,student_user_id,reason_type,source_feedback_id,attendance_status'
       )
       .eq('id', id)
       .eq('ws_id', normalizedWsId)
@@ -181,12 +182,19 @@ export async function PUT(request: Request, { params }: Params) {
     }
   }
 
-  if (
+  // A slot is re-checked when it moves, changes teacher, or comes back from
+  // CANCELLED (a cancelled session releases it, so it may be taken since).
+  const nextStatus =
+    parsed.data.attendanceStatus ?? currentSession.attendance_status;
+  const changesSlot =
     parsed.data.sessionDate !== undefined ||
     parsed.data.startTime !== undefined ||
     parsed.data.durationMinutes !== undefined ||
-    parsed.data.teacherUserId !== undefined
-  ) {
+    parsed.data.teacherUserId !== undefined;
+  const restoresCancelled =
+    currentSession.attendance_status === 'CANCELLED' &&
+    nextStatus !== 'CANCELLED';
+  if (nextStatus !== 'CANCELLED' && (changesSlot || restoresCancelled)) {
     const nextSlot: TutoringSessionSlotInput = {
       groupId: currentSession.group_id,
       durationMinutes:
@@ -199,34 +207,16 @@ export async function PUT(request: Request, { params }: Params) {
           ? currentSession.teacher_user_id
           : parsed.data.teacherUserId,
     };
-    const sessionDates = getAdjacentSessionDates(nextSlot.sessionDate);
+    const check = await findSessionConflicts({
+      normalizedWsId,
+      sbAdmin,
+      sessionId: id,
+      slot: nextSlot,
+    });
 
-    const teacherQuery = nextSlot.teacherUserId
-      ? tutoringSessionsClient
-          .from('workspace_tutoring_sessions')
-          .select(TUTORING_CONFLICT_SESSION_COLUMNS)
-          .eq('ws_id', normalizedWsId)
-          .in('session_date', sessionDates)
-          .eq('teacher_user_id', nextSlot.teacherUserId)
-          .neq('id', id)
-      : Promise.resolve({ data: [], error: null });
-
-    const studentQuery = tutoringSessionsClient
-      .from('workspace_tutoring_sessions')
-      .select(TUTORING_CONFLICT_SESSION_COLUMNS)
-      .eq('ws_id', normalizedWsId)
-      .in('session_date', sessionDates)
-      .eq('student_user_id', nextSlot.studentUserId)
-      .neq('id', id);
-
-    const [teacherResult, studentResult] = await Promise.all([
-      teacherQuery,
-      studentQuery,
-    ]);
-
-    if (teacherResult.error || studentResult.error) {
+    if (check.error) {
       console.error('Failed to validate tutoring scheduling conflicts', {
-        error: teacherResult.error ?? studentResult.error,
+        error: check.error,
         sessionId: id,
         wsId: normalizedWsId,
       });
@@ -237,32 +227,8 @@ export async function PUT(request: Request, { params }: Params) {
       );
     }
 
-    const existingSessionsMap = new Map<
-      string,
-      (typeof studentResult.data)[number]
-    >();
-    for (const row of teacherResult.data ?? []) {
-      existingSessionsMap.set(row.id, row);
-    }
-    for (const row of studentResult.data ?? []) {
-      existingSessionsMap.set(row.id, row);
-    }
-
-    const conflicts = findConflictsWithExistingSessions(
-      [nextSlot],
-      [...existingSessionsMap.values()]
-    );
-
-    if (conflicts.length > 0) {
-      return NextResponse.json(
-        {
-          message: 'Scheduling conflict detected with existing sessions',
-          code: 'SCHEDULING_CONFLICT',
-          conflicts,
-        },
-        { status: 409 }
-      );
-    }
+    if (check.conflicts.length > 0)
+      return existingConflictResponse(check.conflicts);
   }
 
   let updateQuery = tutoringSessionsClient

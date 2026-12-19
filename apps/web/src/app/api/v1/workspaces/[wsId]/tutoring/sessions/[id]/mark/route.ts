@@ -8,6 +8,10 @@ import {
 } from '@/lib/tutoring/linked-content';
 import { resolveTutoringWriteScope } from '@/lib/tutoring/read-scope';
 import { resolveTutoringRouteAccess } from '@/lib/tutoring/route-access';
+import {
+  existingConflictResponse,
+  findSessionConflicts,
+} from '@/lib/tutoring/session-conflicts';
 
 interface Params {
   params: Promise<{ wsId: string; id: string }>;
@@ -53,14 +57,18 @@ export async function POST(request: Request, { params }: Params) {
   const tutoringSessionsClient = sbAdmin.schema('private');
   // Without the manager permission only the actor's own sessions are in scope;
   // the same filter pins the write so a reassignment cannot slip past it.
-  if (scope.teacherId) {
-    const { data: owned, error: lookupError } = await tutoringSessionsClient
+  // A session leaving CANCELLED takes its slot back, so it is read either way.
+  const restoring = parsed.data.attendanceStatus !== 'CANCELLED';
+  if (scope.teacherId || restoring) {
+    let lookup = tutoringSessionsClient
       .from('workspace_tutoring_sessions')
-      .select('id')
+      .select(
+        'id,group_id,session_date,start_time,duration_minutes,teacher_user_id,student_user_id,attendance_status'
+      )
       .eq('id', id)
-      .eq('ws_id', normalizedWsId)
-      .eq('teacher_user_id', scope.teacherId)
-      .maybeSingle();
+      .eq('ws_id', normalizedWsId);
+    if (scope.teacherId) lookup = lookup.eq('teacher_user_id', scope.teacherId);
+    const { data: current, error: lookupError } = await lookup.maybeSingle();
     if (lookupError) {
       console.error('Failed to load tutoring session for marking', lookupError);
       return NextResponse.json(
@@ -68,11 +76,39 @@ export async function POST(request: Request, { params }: Params) {
         { status: 500 }
       );
     }
-    if (!owned) {
+    if (!current) {
       return NextResponse.json(
         { message: 'Session not found' },
         { status: 404 }
       );
+    }
+    if (restoring && current.attendance_status === 'CANCELLED') {
+      const check = await findSessionConflicts({
+        normalizedWsId,
+        sbAdmin,
+        sessionId: id,
+        slot: {
+          groupId: current.group_id,
+          durationMinutes: current.duration_minutes,
+          sessionDate: current.session_date,
+          startTime: current.start_time,
+          studentUserId: current.student_user_id,
+          teacherUserId: current.teacher_user_id,
+        },
+      });
+      if (check.error) {
+        console.error('Failed to validate tutoring scheduling conflicts', {
+          error: check.error,
+          sessionId: id,
+          wsId: normalizedWsId,
+        });
+        return NextResponse.json(
+          { message: 'Failed to validate scheduling conflicts' },
+          { status: 500 }
+        );
+      }
+      if (check.conflicts.length > 0)
+        return existingConflictResponse(check.conflicts);
     }
   }
   let updateQuery = tutoringSessionsClient

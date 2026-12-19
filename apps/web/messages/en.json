@@ -29703,6 +29703,8 @@
     "conflict_session_label": "Session {slot} ({date} {time}, {duration} min)",
     "conflict_session_label_unnumbered": "The session on {date} at {time} ({duration} min)",
     "conflict_student_slots": "Session {slotA} conflicts with session {slotB} for the selected student",
+    "conflict_submitted_student": "{session}: overlaps another session in this form for the same student. Change the time of one of them.",
+    "conflict_submitted_teacher": "{session}: overlaps another session in this form for the same tutor. Change the time or the tutor of one of them.",
     "conflict_teacher_slots": "Session {slotA} conflicts with session {slotB} for the selected teacher",
     "content": "Content",
     "create": "Create session",

@@ -4,7 +4,10 @@ import {
   type InternalApiClientOptions,
   type InternalApiQuery,
 } from './client';
-import { InternalApiError, parseInternalApiError } from './internal-api-error';
+import {
+  InternalApiError,
+  parseInternalApiError,
+} from './internal-api-error';
 import type { TutoringPolicy } from './tutoring-policy';
 
 export type TutoringReasonType = 'ABSENT_RECOVERY' | 'WEAK_SUPPORT' | 'CUSTOM';
@@ -221,14 +224,31 @@ export interface TutoringSchedulingConflict {
   studentUserId: string;
 }
 
+/**
+ * Where the clash is: with a session already saved, or between two sessions
+ * of the same submission.
+ */
+export type TutoringConflictSource = 'existing' | 'submitted';
+
 /** A 409 naming which submitted sessions clash, and with whose booking. */
 export class TutoringSchedulingConflictError extends InternalApiError {
   constructor(
-    message: string,
-    public readonly conflicts: TutoringSchedulingConflict[]
+    base: InternalApiError,
+    public readonly conflicts: TutoringSchedulingConflict[],
+    public readonly conflictSource: TutoringConflictSource
   ) {
-    super(message, 409, TUTORING_SCHEDULING_CONFLICT);
+    super(
+      base.message,
+      base.status,
+      base.code,
+      base.retryAfter,
+      base.existingId,
+      base.billingStatus
+    );
     this.name = 'TutoringSchedulingConflictError';
+    if (base.guardReason) this.guardReason = base.guardReason;
+    if (base.meetAiRefusal) this.meetAiRefusal = base.meetAiRefusal;
+    if (base.workspaceRequest) this.workspaceRequest = base.workspaceRequest;
   }
 }
 
@@ -265,30 +285,32 @@ function readSchedulingConflicts(value: unknown): TutoringSchedulingConflict[] {
   });
 }
 
+/**
+ * Every refusal parses as any internal API error does; a scheduling conflict
+ * additionally carries the clashing sessions from its body.
+ */
 async function parseTutoringWriteError(response: Response) {
-  if (response.status !== 409) return parseInternalApiError(response);
-  let data: { code?: unknown; conflicts?: unknown; message?: unknown };
+  // Read the body copy first: the shared parser consumes the original.
+  const copy =
+    response.status === 409 && typeof response.clone === 'function'
+      ? response.clone()
+      : null;
+  const base = await parseInternalApiError(response);
+  if (base.code !== TUTORING_SCHEDULING_CONFLICT) return base;
+  let data: unknown = null;
   try {
-    data = (await response.json()) as typeof data;
+    data = copy ? await copy.json() : null;
   } catch {
-    return new InternalApiError(
-      `Internal API request failed: ${response.status}`,
-      response.status
-    );
+    data = null;
   }
-  const message =
-    typeof data.message === 'string'
-      ? data.message
-      : `Internal API request failed: ${response.status}`;
-  if (data.code === TUTORING_SCHEDULING_CONFLICT)
-    return new TutoringSchedulingConflictError(
-      message,
-      readSchedulingConflicts(data.conflicts)
-    );
-  return new InternalApiError(
-    message,
-    response.status,
-    typeof data.code === 'string' ? data.code : undefined
+  const body =
+    data && typeof data === 'object'
+      ? (data as { conflictSource?: unknown; conflicts?: unknown })
+      : {};
+  return new TutoringSchedulingConflictError(
+    base,
+    readSchedulingConflicts(body.conflicts),
+    body.conflictSource === 'submitted' ? 'submitted' : 'existing'
   );
 }
 
