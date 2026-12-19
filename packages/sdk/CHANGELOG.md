@@ -1,5 +1,43 @@
 # Changelog
 
+## [0.34.0](https://github.com/tutur3u/platform/compare/sdk-v0.33.0...sdk-v0.34.0) (2026-12-19)
+
+
+### Features
+
+* **cli:** add EduFest event-day operations commands ([78053af](https://github.com/tutur3u/platform/commit/78053af4f2cc6284284e2227d96aa5edef75edf0))
+* **cli:** archive and unarchive finance wallets ([83391a9](https://github.com/tutur3u/platform/commit/83391a963356694195040b00bc57c82494a3865c))
+* **mail:** redeliver catch-all mail into the recipient mailbox ([91cb1e5](https://github.com/tutur3u/platform/commit/91cb1e556ea027b857249d355dc2ca5981e92d01))
+* **research:** add ttr research up and node add ([717743f](https://github.com/tutur3u/platform/commit/717743fe9209d1f3facdcd61995260185a0d70e4))
+* **sdk:** add ttr research ([50655d9](https://github.com/tutur3u/platform/commit/50655d931d1065a5344ea3cdd898d4b64d580ed6))
+* **wiki:** add CLI search and page editing commands ([a7de4e2](https://github.com/tutur3u/platform/commit/a7de4e24183e0ae4eafe672b43e6c93f02b3e955))
+* **wiki:** manage sharing and members from the CLI ([a4a4575](https://github.com/tutur3u/platform/commit/a4a4575d6d596cb6200458d6ab2d5c9bb163e12b))
+
+
+### Bug Fixes
+
+* **cli:** enforce secure open modes in fence staging and cover Linux zombie probes ([88ef6b7](https://github.com/tutur3u/platform/commit/88ef6b7b0c8779f388e3f4a378c5c01bae8cc282))
+* **cli:** harden EduFest operator sessions and retries ([dffea51](https://github.com/tutur3u/platform/commit/dffea513b37f0091eb9a134b9c6b27bffe03f5d2))
+* **cli:** keep browser headers out of QA session requests ([fdf7364](https://github.com/tutur3u/platform/commit/fdf7364fcce207940c4ee965a502043969a19f17))
+* **cli:** preserve EduFest incident timeline cells ([4d0b139](https://github.com/tutur3u/platform/commit/4d0b139b359cb51fb40261a4d7e1630dd07fc54e))
+* **cli:** preserve one-shot QA session transport ([9d18eb1](https://github.com/tutur3u/platform/commit/9d18eb1d85c8e1193278c745550e553bf550e5cd))
+* **cli:** protect EduFest credentials and serialize local state ([1404d9f](https://github.com/tutur3u/platform/commit/1404d9f9f2baa0c23e052dfd7e9507d99fd2e2a4))
+* **cli:** recheck EduFest credentials after confirmation ([4360b10](https://github.com/tutur3u/platform/commit/4360b10eb2aa43b536f88dfde859ddd0e25aa5e7))
+* **cli:** reconcile Upskii QA provisioning and cleanup ([a4279e1](https://github.com/tutur3u/platform/commit/a4279e1332b9e06807e98acdd836f953b06717d6))
+* **cli:** recover wedged slot release, zombie reclaim fences, and stale slot status ([bcba765](https://github.com/tutur3u/platform/commit/bcba765140e9c4e0ea48d4b9d78a57661db66158))
+* **cli:** retire legacy Upskii QA credential lookup ([2b66c48](https://github.com/tutur3u/platform/commit/2b66c48bbde14130b2d47a7f3dd1ccdc82fc04e6))
+* **sdk:** isolate CLI policy tests from host state ([fc27c7f](https://github.com/tutur3u/platform/commit/fc27c7f66a8956f3fc645d3b2ecf325c7cbce0fe))
+* **sdk:** pass a Buffer to the CI cache seal cipher ([0e81f1c](https://github.com/tutur3u/platform/commit/0e81f1c9ec79e6d18d9af7548b67af3efcd695d5))
+* **sdk:** read guest-verification action from stripped positionals[0] ([b148bd4](https://github.com/tutur3u/platform/commit/b148bd4532a1c3a1bf71e2d8b202b1a9088142c6))
+* **sdk:** report whether the QA run workspace was deleted in cleanup output ([ae707f8](https://github.com/tutur3u/platform/commit/ae707f894f654bed249f5d774f6f7933eae6632f))
+* **sdk:** run ttr research only from a trusted checkout ([84e49f5](https://github.com/tutur3u/platform/commit/84e49f58c5c802b7f9ee89a3c47a6eb18202df24))
+* **sdk:** trust the ttr research link record only in the user's custody ([a888f30](https://github.com/tutur3u/platform/commit/a888f30f8c5199f141ce18a4715f9fa0638600eb))
+* **security:** eliminate markdown ReDoS and escape audit log pipe delimiters ([c4f1f6e](https://github.com/tutur3u/platform/commit/c4f1f6e3b75783f3805b54301ce861cdf54eabfe))
+* **wiki:** carry moved path refusals across import chunks ([0cee331](https://github.com/tutur3u/platform/commit/0cee331e4881baf4d34032be5adf7ad32f651b94))
+* **wiki:** guard CLI imports and page edits ([03f54f0](https://github.com/tutur3u/platform/commit/03f54f0823af723698022f8e7e18614335f98d22))
+* **wiki:** require an approved public docs import on apply ([e3533d5](https://github.com/tutur3u/platform/commit/e3533d59b112a1b814bbfea0ae8587d62950ff19))
+* **wiki:** verify public imports and pin the Lumen reader ([d8e8404](https://github.com/tutur3u/platform/commit/d8e8404f1a14c9e3c909d9fe611b16cd1736093a))
+
 ## [0.33.0](https://github.com/tutur3u/platform/compare/sdk-v0.32.0...sdk-v0.33.0) (2026-12-02)
 
 

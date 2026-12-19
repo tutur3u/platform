@@ -2,7 +2,7 @@ import type { HelpTopic } from './help-format';
 
 export const financeWalletsHelp: HelpTopic = {
   description:
-    'List shows active wallets by default. Archived wallets keep their history and still count toward balance totals, but are no longer offered for new transactions. The workspace default wallet cannot be archived.',
+    'List shows active wallets by default. Archived wallets keep their history and still count toward balance totals, but are no longer offered for new transactions. The Finance server refuses to archive the workspace default wallet once its next release is live; until then, choose another default wallet first.',
   examples: [
     'ttr finance wallets',
     'ttr finance wallets --include-archived',

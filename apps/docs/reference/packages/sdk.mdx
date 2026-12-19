@@ -985,9 +985,10 @@ ttr finance recurring upcoming --days-ahead 30
 wallets and `--archived-only` lists only them; table and JSON output carry an
 archived column or flag, and `wallets get` shows `archived_at`. `archive` warns
 when the balance is not zero and asks for confirmation, or fails without a
-prompt unless `--yes` is passed. The workspace default wallet cannot be
-archived until another default is chosen. `wallets balance --all` still counts
-archived wallets.
+prompt unless `--yes` is passed. The Finance server refuses to archive the
+workspace default wallet once its next release is live; until then, choose
+another default first, because the CLI does not check it. `wallets balance
+--all` still counts archived wallets.
 
 ### Short links
 
