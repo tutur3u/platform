@@ -148,7 +148,7 @@ test('a recovery that overruns its window fails loudly with the stage left behin
 
 test(
   'a stopped assign kills its whole process group before the rollback reads',
-  { timeout: 20_000 },
+  { timeout: 40_000 },
   async () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'serving-workers-group-'));
     const pidFile = path.join(dir, 'cf.pid');
@@ -185,7 +185,9 @@ if (command === 'publish') {
           ...options,
           exec: undefined,
           publisherScript: stub,
-          publisherCallMs: 1_500,
+          // GH-1649: long enough for the stub's node start and its cf spawn
+          // on a loaded host; the group kill is what this test checks.
+          publisherCallMs: 8_000,
           env: { ...options.env, PATH: process.env.PATH },
           fetchImpl: async (url, init) => {
             if (existsSync(pidFile) && url.endsWith('/deployments')) {
@@ -195,7 +197,7 @@ if (command === 'publish') {
             return options.fetchImpl(url, init);
           },
         }),
-        /timed out after 1500 ms; the group was killed/
+        /timed out after 8000 ms; the group was killed/
       );
       assert.ok(cfPid > 0, 'the stub started its cf child');
       assert.ok(seen.length > 0, 'the rollback read the deployment');
@@ -232,9 +234,13 @@ test(
   'a stage response that arrives after the window still names the write to restore',
   { timeout: 10_000 },
   async () => {
+    // GH-1663: the window closes exactly when the late answer arrives, not
+    // on wall time, so a slow host cannot close it before the stage write.
+    const windowMs = 60_000;
     for (const extra of [{}, guarded]) {
+      let skew = 0;
       const { state, out, options } = harness({
-        stageLate: { ms: 400, lag: 5 },
+        stageLate: { ms: 0, lag: 5, onAnswer: () => (skew += windowMs + 1) },
       });
       const receiptPath = path.join(out, 'late-stage.json');
       await assert.rejects(
@@ -242,7 +248,8 @@ test(
           ...options,
           ...extra,
           receiptPath,
-          stageWindowMs: 200,
+          stageWindowMs: windowMs,
+          now: () => Date.now() + skew,
         }),
         /stage deadline exceeded while reading/
       );

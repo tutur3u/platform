@@ -171,9 +171,11 @@ export function harness({
         };
         // A stage that lands at once but answers only after `ms`, ignoring
         // the request's abort, while the listing lags by `lag` reads.
+        // `onAnswer` runs just before the answer, e.g. to move a test clock.
         if (staging && stageLate) {
           const { id } = lands(stageLate.lag);
           await new Promise((resolve) => setTimeout(resolve, stageLate.ms));
+          stageLate.onAnswer?.();
           return json({ id });
         }
         // A stage whose first attempt lands but times out, while the listing
