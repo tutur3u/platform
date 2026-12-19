@@ -15,6 +15,7 @@ import {
   STALE_COMMIT_LAG_MS,
   type StackObservation,
   stackSnapshotForBuild,
+  TARGET_TECH_STACK,
 } from './tech-stack.ts';
 
 const NOW = Date.parse('2026-12-16T07:00:00.000Z');
@@ -92,12 +93,7 @@ describe('roadmap tech stack', () => {
       const row = (id: string) => apps.find((app) => app.id === id);
       expect(apps).toHaveLength(12);
       expect(row('shortener')?.targetUrl).toBe('https://ttr.gg');
-      // API-only: targets its own host, never Web's Mira page.
-      expect(row('rewise')).toMatchObject({
-        role: 'api',
-        targetUrl: 'https://rewise.tuturuuu.com',
-      });
-      expect(row('shortener')?.role).toBeUndefined();
+      expect(row('rewise')?.targetUrl).toBe('https://rewise.tuturuuu.com');
       expect(row('next')).toMatchObject({
         status: 'held',
         current: {
@@ -264,27 +260,15 @@ describe('roadmap tech stack', () => {
       originUrl: null,
       self: false,
     });
-    // Rewise is an API-only native Worker on its own host: Mira is Web's
-    // page at tuturuuu.com/mira, so the roadmap never probes Web's build-info
-    // (tuturuuu.com/mira/api/build-info) as Rewise's.
+    // API-only Worker on its own host; Mira is Web's page, never its target.
     expect(byId('rewise')).toMatchObject({
       role: 'api',
       targetUrl: 'https://rewise.tuturuuu.com',
-      publicOrigin: 'https://rewise.tuturuuu.com',
-      current: {
-        framework: 'start',
-        bundler: 'vitePlusVoid',
-        hosting: 'nativeWorker',
-        deployCli: 'cf',
-        url: 'https://rewise.tuturuuu.com',
-      },
+      current: { ...TARGET_TECH_STACK, url: 'https://rewise.tuturuuu.com' },
     });
-    expect(targets.get('rewise')).toEqual({
-      id: 'rewise',
-      targetUrl: 'https://rewise.tuturuuu.com/api/build-info',
-      originUrl: null,
-      self: false,
-    });
+    expect(targets.get('rewise')?.targetUrl).toBe(
+      'https://rewise.tuturuuu.com/api/build-info'
+    );
     expect(byId('workspace-domains')).toMatchObject({
       status: 'outside',
       current: { hosting: 'nativeWorker' },

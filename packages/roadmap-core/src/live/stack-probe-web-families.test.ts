@@ -126,7 +126,7 @@ describe('multi-family Web stack probing', () => {
     });
   });
 
-  it('marks Web mixed and never reports behindBy=0 when a family fails, mismatches x-gateway-family, or has conflicting commit headers, and deduplicates /mira/api/build-info with rewise', async () => {
+  it('marks Web mixed and never reports behindBy=0 when a family fails, mismatches x-gateway-family, or has conflicting commit headers, and deduplicates a Web family URL that another app also targets', async () => {
     expect(
       classifyWebFamilyProbe(
         200,
@@ -153,7 +153,8 @@ describe('multi-family Web stack probing', () => {
       [
         WEB_APP,
         {
-          id: 'rewise',
+          // Any app whose target collides with a Web family probe URL.
+          id: 'web-collision',
           status: 'candidate',
           current: {
             framework: 'start',
