@@ -163,6 +163,7 @@ describe('Office suite sidebar Apps section', () => {
     await waitFor(() =>
       expect(client.getQueryState(accessKey)?.fetchStatus).toBe('fetching')
     );
+    await new Promise((resolve) => setTimeout(resolve, 0));
     expect(section.getAllByRole('link')).toHaveLength(3);
   });
 
