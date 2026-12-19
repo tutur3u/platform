@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.34.1](https://github.com/tutur3u/platform/compare/sdk-v0.34.0...sdk-v0.34.1) (2026-12-20)
+
+
+### Bug Fixes
+
+* **cli:** make bare ttr upgrade's no-downgrade check hold under the lock ([587505c](https://github.com/tutur3u/platform/commit/587505c9ce940186489bd3d5691dc492e20eeff7))
+* **cli:** upgrade the side-by-side store instead of bun i -g ([5cc2c81](https://github.com/tutur3u/platform/commit/5cc2c8198b587e8c7b04fad9a19d7a32c1f3bb03))
+
 ## [0.34.0](https://github.com/tutur3u/platform/compare/sdk-v0.33.0...sdk-v0.34.0) (2026-12-19)
 
 

@@ -4252,7 +4252,7 @@
     },
     "packages/sdk": {
       "name": "tuturuuu",
-      "version": "0.34.0",
+      "version": "0.34.1",
       "bin": {
         "ttr": "./bin/ttr.cjs",
         "tuturuuu": "./bin/ttr.cjs",
