@@ -110,6 +110,7 @@ describe('start phases', () => {
     const config = (patterns: string[]) => ({
       note: '',
       worker: 'tuturuuu-web-start',
+      activated: false,
       phases: [phase({ prefix: patterns })],
     });
     for (const bad of [
@@ -139,11 +140,18 @@ describe('start phases', () => {
         phases: [phase({ id: 'UI docs' })],
       })
     ).toThrow('Invalid start phase id');
+    expect(() =>
+      validateStartPhases({
+        ...config(['/ui']),
+        activated: 'yes' as unknown as boolean,
+      })
+    ).toThrow('boolean activated');
   });
 
   it('loads the committed phases with every phase disabled', () => {
-    const { phases, worker } = loadStartPhases();
+    const { activated, phases, worker } = loadStartPhases();
     expect(worker).toBe('tuturuuu-web-start');
+    expect(activated).toBe(false);
     expect(phases.map(({ id, enabled }) => [id, enabled])).toEqual([
       ['ui-docs', false],
     ]);

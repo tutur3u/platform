@@ -20,7 +20,10 @@ import {
   familyBinding,
   parseFlagged,
   readJsonc,
+  readStartPhases,
   requiredSecrets,
+  START_FAMILY,
+  startFamily,
 } from './gateway-deploy-config.mjs';
 
 const base = readJsonc(
@@ -466,7 +469,7 @@ test('write returns a name-only readback and fails before creating forbidden out
   assert.equal(accepted.status, 0, accepted.stderr);
   assert.equal(
     accepted.stdout,
-    'GATEWAY_WEB_FAMILIES=\nGATEWAY_ACCEPTANCE_HOST=unset\nVERCEL_PROTECTION_BYPASS=unset\n'
+    'GATEWAY_WEB_FAMILIES=\nGATEWAY_WEB_START_PHASES=\nGATEWAY_ACCEPTANCE_HOST=unset\nVERCEL_PROTECTION_BYPASS=unset\n'
   );
   assert.equal(
     JSON.parse(readFileSync(out, 'utf8')).vars.WEB_ORIGIN,
@@ -630,5 +633,148 @@ test('refuses a live secret named GATEWAY_WEB_START_PHASES', () => {
         env
       ),
     /GATEWAY_WEB_START_PHASES is a live gateway secret/u
+  );
+});
+
+const vinextTable = () =>
+  JSON.parse(
+    readFileSync(
+      new URL(
+        '../../apps/web/cloudflare/vinext/families.json',
+        import.meta.url
+      ),
+      'utf8'
+    )
+  );
+const startTable = (overrides = {}) => ({
+  ...readStartPhases(),
+  ...overrides,
+});
+const startEnabled = (activated) =>
+  startTable({
+    activated,
+    phases: readStartPhases().phases.map((phase) => ({
+      ...phase,
+      enabled: true,
+    })),
+  });
+
+test('the committed Start family is secretless, inactive and owns no paths', () => {
+  const committed = readStartPhases();
+  assert.equal(committed.activated, false);
+  const merged = gatewayFamilies(families, vinextTable());
+  const start = merged.families.find((family) => family.id === START_FAMILY);
+  assert.deepEqual(
+    {
+      worker: start.worker,
+      enabled: start.enabled,
+      activated: start.activated,
+      exact: start.exact,
+      prefix: start.prefix,
+    },
+    {
+      worker: 'tuturuuu-web-start',
+      enabled: true,
+      activated: false,
+      exact: [],
+      prefix: [],
+    }
+  );
+  assert.deepEqual(merged.startPhases, committed.phases);
+  assert.deepEqual(familySpec(START_FAMILY, families, vinextTable()), {
+    worker: 'tuturuuu-web-start',
+    required: [],
+  });
+  assert.throws(
+    () =>
+      deployConfig(base, live, merged, {
+        ...env,
+        GATEWAY_WEB_FAMILIES: 'start',
+      }),
+    /not activated/
+  );
+  assert.throws(
+    () =>
+      gatewayFamilies(families, {
+        families: [{ id: START_FAMILY, enabled: false }],
+      }),
+    /reserved for the Start Worker/
+  );
+  assert.throws(
+    () => startFamily(startTable({ worker: 'tuturuuu-web-vinext-start' })),
+    /tuturuuu-web-start/
+  );
+});
+
+test('sets the Start phase list from the deploy environment', () => {
+  const merged = gatewayFamilies(families, vinextTable(), startEnabled(true));
+  const flags = { ...env, GATEWAY_WEB_FAMILIES: 'public-docs,start' };
+  const config = deployConfig(base, live, merged, {
+    ...flags,
+    GATEWAY_WEB_START_PHASES: ' ui-docs ',
+  });
+  assert.equal(config.vars.GATEWAY_WEB_START_PHASES, 'ui-docs');
+  assert.deepEqual(
+    config.services.find((entry) => entry.binding === 'WEB_FAMILY_START'),
+    { binding: 'WEB_FAMILY_START', service: 'tuturuuu-web-start' }
+  );
+  // Removing a phase is its rollback: an empty list drops a live value.
+  const liveListed = [
+    ...live,
+    { type: 'plain_text', name: 'GATEWAY_WEB_START_PHASES', text: 'ui-docs' },
+    {
+      type: 'plain_text',
+      name: 'GATEWAY_WEB_FAMILIES',
+      text: 'public-docs,start',
+    },
+  ];
+  assert.equal(
+    Object.hasOwn(
+      deployConfig(base, liveListed, merged, flags).vars,
+      'GATEWAY_WEB_START_PHASES'
+    ),
+    false
+  );
+  assert.throws(
+    () =>
+      deployConfig(base, live, merged, {
+        ...env,
+        GATEWAY_WEB_START_PHASES: 'ui-docs',
+      }),
+    /needs start in GATEWAY_WEB_FAMILIES/
+  );
+  for (const phases of ['no-such-phase', 'ui-docs,UI', 'ui docs']) {
+    assert.throws(
+      () =>
+        deployConfig(base, live, merged, {
+          ...flags,
+          GATEWAY_WEB_START_PHASES: phases,
+        }),
+      /not an enabled Start phase/,
+      phases
+    );
+  }
+  // A phase the committed table keeps disabled cannot be listed.
+  const disabled = gatewayFamilies(
+    families,
+    vinextTable(),
+    startTable({ activated: true })
+  );
+  assert.throws(
+    () =>
+      deployConfig(base, live, disabled, {
+        ...flags,
+        GATEWAY_WEB_START_PHASES: 'ui-docs',
+      }),
+    /not an enabled Start phase/
+  );
+  // Without a phase table (raw OpenNext families) no phase can be listed.
+  assert.throws(
+    () =>
+      deployConfig(base, live, activatedFamilies, {
+        ...env,
+        GATEWAY_WEB_START_PHASES: 'ui-docs',
+      }),
+    /not an enabled Start phase/
   );
 });

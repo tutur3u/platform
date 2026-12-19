@@ -17,6 +17,8 @@ export interface StartPhase {
 export interface StartPhasesConfig {
   note: string;
   worker: string;
+  /** Admits the Start family to GATEWAY_WEB_FAMILIES (gateway deploy config). */
+  activated: boolean;
   phases: StartPhase[];
 }
 
@@ -49,6 +51,9 @@ export function loadStartPhases(
 export function validateStartPhases(config: StartPhasesConfig) {
   if (!/^tuturuuu-web-start$/u.test(config.worker)) {
     throw new Error('Start phases must name the tuturuuu-web-start Worker');
+  }
+  if (typeof config.activated !== 'boolean') {
+    throw new Error('Start phases need a boolean activated');
   }
   const ids = new Set<string>();
   for (const phase of config.phases) {
@@ -92,11 +97,11 @@ function claims(phase: StartPhase, pattern: string) {
 }
 
 /**
- * Reassigns the route entries each enabled phase claims to the Start family,
- * in place, keeping pattern, locale flag and order. Setting every claimed
- * entry's family back to its `previous` and dropping its `previous` and
- * `phase` keys gives back the input routes exactly (the generated table then
- * also drops the `start` family entry).
+ * Returns the routes with each entry an enabled phase claims reassigned to the
+ * Start family in its original position, keeping pattern, locale flag and
+ * order. Setting every claimed entry's family back to its `previous` and
+ * dropping its `previous` and `phase` keys gives back the input routes
+ * exactly (the generated table then also drops the `start` family entry).
  * Unmatched paths under a claimed subtree keep their current owner: no route
  * is added. Fails when an enabled phase claims nothing (a stale or misspelled
  * pattern) or two phases claim the same entry.

@@ -57,6 +57,43 @@ export function readJsonc(path) {
   return JSON.parse(stripJsonComments(readFileSync(path, 'utf8')));
 }
 
+export const START_FAMILY = 'start';
+const START_PHASES_FILE = resolve(
+  ROOT,
+  'apps/web/cloudflare/start-phases.json'
+);
+
+/** The committed Start phase table (apps/web/cloudflare/start-phases.json). */
+export function readStartPhases(path = START_PHASES_FILE) {
+  return JSON.parse(readFileSync(path, 'utf8'));
+}
+
+/**
+ * The TanStack Start Worker as a gateway family. It owns no paths of its own
+ * (its routes are the phase-claimed entries of the generated table), holds no
+ * secret, and is activated only by a reviewed `activated: true` commit in the
+ * phase table.
+ */
+export function startFamily(start) {
+  if (start.worker !== 'tuturuuu-web-start') {
+    throw new Error('Start phases must name the tuturuuu-web-start Worker');
+  }
+  return {
+    id: START_FAMILY,
+    worker: start.worker,
+    kind: 'pages',
+    enabled: true,
+    activated: start.activated === true,
+    held: null,
+    localized: true,
+    assetPrefix: `/_f/${START_FAMILY}`,
+    wrangler: null,
+    exact: [],
+    prefix: [],
+    exclude: [],
+  };
+}
+
 export function familyBinding(id) {
   return `WEB_FAMILY_${id.toUpperCase().replaceAll('-', '_')}`;
 }
@@ -67,11 +104,17 @@ export function familyBinding(id) {
  * replaces a disabled OpenNext family with the same id; both enabled is an
  * error, because they would share the WEB_FAMILY_<ID> binding.
  */
-export function gatewayFamilies(openNext, vinext) {
+export function gatewayFamilies(openNext, vinext, start = readStartPhases()) {
   const vinextFamilies = vinext?.families ?? [];
   const ids = new Set(vinextFamilies.map((family) => family.id));
   if (ids.size !== vinextFamilies.length) {
     throw new Error('vinext family ids are not unique');
+  }
+  if (
+    ids.has(START_FAMILY) ||
+    openNext.families.some((family) => family.id === START_FAMILY)
+  ) {
+    throw new Error(`${START_FAMILY} is reserved for the Start Worker`);
   }
   for (const family of openNext.families) {
     if (ids.has(family.id) && family.enabled) {
@@ -85,7 +128,9 @@ export function gatewayFamilies(openNext, vinext) {
     families: [
       ...openNext.families.filter((family) => !ids.has(family.id)),
       ...vinextFamilies,
+      ...(start ? [startFamily(start)] : []),
     ],
+    startPhases: start?.phases ?? [],
   };
 }
 
@@ -296,6 +341,30 @@ export function deployConfig(
     services.set(binding, { binding, service: family.worker });
   }
   vars.GATEWAY_WEB_FAMILIES = flagged.join(',');
+  // The deploy environment is the source of truth for the Start phase list:
+  // removing a phase is its rollback (its routes go back to their previous
+  // family, which still serves), so a drop needs no guard. A listed phase
+  // must be enabled in the committed phase table and needs `start` flagged.
+  const phases = parseFlagged(env.GATEWAY_WEB_START_PHASES);
+  const enabledPhases = new Set(
+    (families.startPhases ?? [])
+      .filter((phase) => phase.enabled === true)
+      .map((phase) => phase.id)
+  );
+  for (const id of phases) {
+    if (!/^[a-z][a-z0-9-]*$/u.test(id) || !enabledPhases.has(id)) {
+      throw new Error(
+        'GATEWAY_WEB_START_PHASES contains an id that is not an enabled Start phase'
+      );
+    }
+  }
+  if (phases.length > 0 && !flagged.includes(START_FAMILY)) {
+    throw new Error(
+      `GATEWAY_WEB_START_PHASES needs ${START_FAMILY} in GATEWAY_WEB_FAMILIES`
+    );
+  }
+  if (phases.length > 0) vars.GATEWAY_WEB_START_PHASES = phases.join(',');
+  else delete vars.GATEWAY_WEB_START_PHASES;
   const { routes: _routes, ...rest } = base;
   return {
     ...rest,
@@ -311,8 +380,17 @@ export function deployConfig(
  * vinext family's `worker` and its table's `requiredSecrets`, or an OpenNext
  * family's `tuturuuu-web-<id>` and its committed Worker config.
  */
-export function familySpec(id, openNext, vinext, root = ROOT) {
+export function familySpec(
+  id,
+  openNext,
+  vinext,
+  root = ROOT,
+  start = readStartPhases()
+) {
   if (!/^[a-z0-9-]+$/u.test(id)) throw new Error('invalid family id');
+  // The Start Worker holds no secret until its own reviewed change adds one.
+  if (id === START_FAMILY)
+    return { worker: startFamily(start).worker, required: [] };
   const vinextFamily = vinext?.families?.find((family) => family.id === id);
   if (vinextFamily) {
     return {
@@ -476,6 +554,9 @@ async function main([command, ...args]) {
       apexMigrationActive
     );
     console.log(`GATEWAY_WEB_FAMILIES=${config.vars.GATEWAY_WEB_FAMILIES}`);
+    console.log(
+      `GATEWAY_WEB_START_PHASES=${config.vars.GATEWAY_WEB_START_PHASES ?? ''}`
+    );
     for (const name of FORBIDDEN_NAMES) console.log(`${name}=unset`);
     writeFileSync(outPath, `${JSON.stringify(config, null, 2)}\n`);
     return 0;

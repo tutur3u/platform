@@ -547,6 +547,15 @@ describe('Start phase routing', () => {
     }
   });
 
+  it('serves Start assets once Start is flagged and bound, with no phase listed', () => {
+    // The one deliberate difference from the table without Start: its assets
+    // need no phase id, only the family flag and binding.
+    expect(routeFamily('/_f/start/assets/app.js', LOCALES)).toBeNull();
+    expect(serve('/_f/start/assets/app.js', env(ALL_WITH_START))).toBe(
+      START_FAMILY
+    );
+  });
+
   it('serves the claimed paths from Start once the phase is listed, flagged and bound', () => {
     const e = env(ALL_WITH_START, ' ui-docs ');
     for (const path of [

@@ -1,6 +1,7 @@
 {
   "note": "Route families moving from the vinext family Workers to the TanStack Start Worker (WEB-STACK-PLAN.md). An enabled phase reassigns every gateway route entry whose pattern is one of `exact` or lies under one of `prefix` (patterns without the leading [locale] segment) to the `start` family and records the family that served it before as `previous`. The gateway serves a claimed path from Start only while `start` is flagged in GATEWAY_WEB_FAMILIES, WEB_FAMILY_START is bound and the phase id is listed in GATEWAY_WEB_START_PHASES; otherwise the previous family serves it. Disabled phases claim nothing, so the generated table is unchanged.",
   "worker": "tuturuuu-web-start",
+  "activated": false,
   "phases": [
     {
       "id": "ui-docs",

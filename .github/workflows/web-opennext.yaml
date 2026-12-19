@@ -434,6 +434,9 @@ jobs:
       WEB_ORIGIN: ${{ vars.GATEWAY_WEB_ORIGIN }}
       MARKETING_ORIGIN: https://marketing.tuturuuu.com
       GATEWAY_WEB_FAMILIES: ${{ vars.GATEWAY_WEB_FAMILIES }}
+      # Start phases served by the Start family (apps/web/cloudflare/start-phases.json).
+      # Removing an id is that phase's rollback; the deploy config validates it.
+      GATEWAY_WEB_START_PHASES: ${{ vars.GATEWAY_WEB_START_PHASES }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
