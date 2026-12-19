@@ -40,6 +40,49 @@ function describeObservability(actual) {
     : `enabled=${typeof enabled === 'boolean' ? enabled : 'missing or invalid'}, head_sampling_rate=${Number.isFinite(rate) ? rate : 'missing or invalid'}`;
 }
 
+function observabilityMatches(actual, expected) {
+  return (
+    actual?.enabled === expected.enabled &&
+    actual?.head_sampling_rate === expected.head_sampling_rate
+  );
+}
+
+/**
+ * A read-only preflight refusal: live observability already differs from the
+ * release profile, so nothing is deployed.
+ */
+export class ScriptObservabilityPreflightError extends Error {
+  constructor(worker, detail) {
+    super(
+      `${worker} live script settings differ from the release profile before deploy (${detail}). Nothing was deployed.` +
+        ' Production publication never changes script settings, so the post-activation check would fail with the' +
+        ' new version already serving.' +
+        ' Apply a release-authority-ACKed settings PATCH, then dispatch the release again.'
+    );
+    this.name = 'ScriptObservabilityPreflightError';
+    // Scalar expected and observed values only, safe for the public log.
+    this.detail = detail;
+  }
+}
+
+/**
+ * Preflight check on one script-settings read (the provider result, already
+ * success-checked). Refuses before any write when live observability differs
+ * from the release profile: publication never writes script settings.
+ */
+export function assertLiveObservabilityBeforeDeploy({
+  worker,
+  expected,
+  settings,
+}) {
+  const actual = settings?.observability;
+  if (observabilityMatches(actual, expected)) return;
+  throw new ScriptObservabilityPreflightError(
+    worker,
+    `expected enabled=${expected.enabled}, head_sampling_rate=${expected.head_sampling_rate}; observed ${describeObservability(actual)}`
+  );
+}
+
 /**
  * GET-only check: polls every five seconds for at most 60 seconds. A non-OK
  * or failed read counts as an attempt and is retried inside the same bound.
@@ -67,11 +110,7 @@ export async function waitForScriptObservability({
       if (response?.success === true) {
         const actual = response.result?.observability;
         lastObserved = describeObservability(actual);
-        if (
-          actual?.enabled === expected.enabled &&
-          actual?.head_sampling_rate === expected.head_sampling_rate
-        )
-          return;
+        if (observabilityMatches(actual, expected)) return;
       } else lastObserved = 'read returned success=false';
     } catch (error) {
       if (pollSignal.aborted) break;

@@ -57,6 +57,10 @@ test('Mail production accepts matching settings after a null read', async (t) =>
 
 test('Mail production reports persistent settings drift after activation', async (t) => {
   const p = setup(t, { app: 'mail' });
+  // Live settings match at preflight and drift only after activation.
+  p.state.scriptSettingsBefore = {
+    observability: { enabled: true, head_sampling_rate: 1 },
+  };
   p.state.scriptSettings = {
     observability: { enabled: false, head_sampling_rate: 1 },
   };

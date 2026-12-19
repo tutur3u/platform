@@ -128,6 +128,7 @@ export function setup(
     compareStatus: 'behind',
     compares: [],
     settingsReads: 0,
+    preflightSettingsReads: 0,
     settingsLagReads: 0,
     settingsErrorReads: 0,
     settingsWaitMs: 0,
@@ -333,6 +334,15 @@ export function setup(
     else if (url.endsWith('/script-settings')) {
       assert.ok(url.endsWith(`/${receipt.profile.name}/script-settings`));
       assert.equal(options.headers.Authorization, 'Bearer topology-fixture');
+      // The read-only preflight reads live settings before any write; the
+      // post-activation poll follows the deployment write.
+      if (state.deploymentWrites.length === 0 && state.active !== newId) {
+        state.preflightSettingsReads++;
+        return Response.json({
+          success: true,
+          result: state.scriptSettingsBefore ?? state.scriptSettings,
+        });
+      }
       assert.equal(state.active, newId, 'Settings read follows deployment');
       state.settingsReads++;
       if (state.settingsReads <= state.settingsErrorReads)

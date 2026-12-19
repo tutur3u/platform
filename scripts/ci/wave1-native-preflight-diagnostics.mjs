@@ -12,6 +12,7 @@ import {
   noPriorPublicationHistory,
   PublicationHistoryBudgetError,
 } from './wave1-native-history-outcomes.mjs';
+import { ScriptObservabilityPreflightError } from './wave1-native-script-settings.mjs';
 import { NativeUploadError } from './wave1-native-upload-error.mjs';
 
 const step = 'Read-only production preflight';
@@ -202,6 +203,11 @@ function observedFailure(error, check) {
   if (error?.name === 'TimeoutError') return 'timed out';
   if (error?.name === 'AbortError') return 'aborted';
   if (error?.name === 'UploadLimitsError') return 'upload limits exceeded';
+  if (error instanceof ScriptObservabilityPreflightError)
+    return (
+      error.detail +
+      '; nothing was deployed; apply a release-authority-ACKed settings PATCH, then dispatch the release again'
+    );
   if (error?.name === 'ObservabilityConfigError')
     return 'settings differ from the release profile';
   if (error instanceof NativeUploadError) return 'cf dry run failed';

@@ -42,7 +42,10 @@ import {
   requireRollback,
   uploadArtifact,
 } from './wave1-native-publish.mjs';
-import { waitForScriptObservability } from './wave1-native-script-settings.mjs';
+import {
+  assertLiveObservabilityBeforeDeploy,
+  waitForScriptObservability,
+} from './wave1-native-script-settings.mjs';
 import {
   NativeUploadError,
   PUBLICATION_FAILURE_REASONS,
@@ -442,6 +445,19 @@ async function publish({
       record.servingSha = live;
       if (inactiveCandidateIds.length)
         record.inactiveCandidateIds = inactiveCandidateIds;
+      if (expectedObservability !== null) {
+        // Publication never writes script settings: refuse drift before any
+        // write, or the post-activation check fails with the new version live.
+        mark(
+          'Cloudflare script settings',
+          'live observability equals the release profile before deploy'
+        );
+        assertLiveObservabilityBeforeDeploy({
+          worker: p.name,
+          expected: expectedObservability,
+          settings: await provider(`${script}/script-settings`),
+        });
+      }
     }
     mark(
       'Build Output dry run and upload limits',
