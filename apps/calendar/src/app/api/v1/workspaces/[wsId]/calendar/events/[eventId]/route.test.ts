@@ -16,7 +16,17 @@ const mocks = vi.hoisted(() => ({
   resolveOutboundSource: vi.fn(),
   upsertHabitSkip: vi.fn(),
   updateProvider: vi.fn(),
+  seriesDelete: vi.fn(),
 }));
+
+vi.mock('@/lib/calendar/google-series-delete-route', async (importOriginal) => {
+  const actual =
+    await importOriginal<
+      typeof import('@/lib/calendar/google-series-delete-route')
+    >();
+  mocks.seriesDelete.mockImplementation(actual.seriesDelete);
+  return { seriesDelete: mocks.seriesDelete };
+});
 
 vi.mock(
   '@/lib/calendar/google-color-operations/retained-generation-request-access',
@@ -303,6 +313,93 @@ describe('workspace calendar event item authorization', () => {
         userId: 'user-1',
       })
     );
+  });
+});
+
+describe('recurring series delete scope', () => {
+  beforeEach(() => {
+    mocks.retained.mockResolvedValue(null);
+    mocks.deleteProviderEvent.mockReset();
+    mocks.seriesDelete.mockClear();
+  });
+
+  it('routes a series scope to the series handler before any single-instance provider delete', async () => {
+    const googleRow = {
+      id: EVENT_ID,
+      provider: 'google',
+      google_event_id: 'abc123master_20261219T073000Z',
+      external_calendar_id: 'primary',
+    };
+    const from = vi
+      .fn()
+      .mockReturnValueOnce(chainResult({ data: googleRow, error: null }));
+    mocks.authorize.mockResolvedValue({
+      sbAdmin: { from },
+      userId: 'user-1',
+      wsId: WS_ID,
+    });
+    mocks.seriesDelete.mockResolvedValueOnce(
+      Response.json({ scope: 'all' }, { status: 200 })
+    );
+    const response = await DELETE(
+      new Request(`https://calendar.test/events/${EVENT_ID}?scope=all`, {
+        method: 'DELETE',
+      }),
+      params()
+    );
+    expect(response.status).toBe(200);
+    expect(mocks.seriesDelete).toHaveBeenCalledWith(
+      expect.any(Request),
+      expect.objectContaining({ wsId: WS_ID, userId: 'user-1' }),
+      googleRow,
+      null
+    );
+    expect(mocks.deleteProviderEvent).not.toHaveBeenCalled();
+    expect(from).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses a read-only provider series before the series handler', async () => {
+    const from = vi.fn();
+    mocks.authorize.mockResolvedValue({
+      sbAdmin: { from },
+      userId: 'user-1',
+      wsId: WS_ID,
+    });
+    mocks.readonlyResponse.mockResolvedValueOnce(
+      Response.json({ code: 'PROVIDER_RULE_READ_ONLY' }, { status: 422 })
+    );
+    const response = await DELETE(
+      new Request(`https://calendar.test/events/${EVENT_ID}?scope=all`, {
+        method: 'DELETE',
+      }),
+      params()
+    );
+    expect(response.status).toBe(422);
+    expect(mocks.seriesDelete).not.toHaveBeenCalled();
+    expect(from).not.toHaveBeenCalled();
+  });
+
+  it('rejects an invalid scope without deleting anything', async () => {
+    const from = vi.fn().mockReturnValueOnce(
+      chainResult({
+        data: { id: EVENT_ID, provider: 'google', google_event_id: 'x' },
+        error: null,
+      })
+    );
+    mocks.authorize.mockResolvedValue({
+      sbAdmin: { from },
+      userId: 'user-1',
+      wsId: WS_ID,
+    });
+    const response = await DELETE(
+      new Request(`https://calendar.test/events/${EVENT_ID}?scope=nope`, {
+        method: 'DELETE',
+      }),
+      params()
+    );
+    expect(response.status).toBe(400);
+    expect(mocks.deleteProviderEvent).not.toHaveBeenCalled();
+    expect(from).toHaveBeenCalledTimes(1);
   });
 });
 

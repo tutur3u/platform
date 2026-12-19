@@ -18,6 +18,7 @@ import {
   handleRecoverableGooglePut,
   operationFailure,
 } from '@/lib/calendar/google-color-operations/route-handlers';
+import { seriesDelete } from '@/lib/calendar/google-series-delete-route';
 import { refreshOwnedGoogleSourceColor } from '@/lib/calendar/google-source-color-refresh';
 import { upsertHabitSkip } from '@/lib/calendar/habit-skips';
 import { cancelGuestInvitationsBeforeDelete } from '@/lib/calendar/invitations/route-support';
@@ -45,12 +46,7 @@ import {
   getWorkspaceKey,
 } from '@/lib/workspace-encryption';
 
-interface Params {
-  params: Promise<{
-    wsId: string;
-    eventId: string;
-  }>;
-}
+type Params = { params: Promise<{ wsId: string; eventId: string }> };
 
 export async function GET(request: Request, { params }: Params) {
   const { wsId: rawWsId, eventId } = await params;
@@ -602,6 +598,8 @@ export async function DELETE(request: Request, { params }: Params) {
         { status: 409 }
       );
     }
+    const scoped = await seriesDelete(request, access, existingEvent, retained);
+    if (scoped) return scoped;
 
     if (!existingEvent.provider || existingEvent.provider === 'tuturuuu')
       await cancelGuestInvitationsBeforeDelete({
