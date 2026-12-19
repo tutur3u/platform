@@ -26,6 +26,7 @@ import {
   listWorkerSecrets,
   putWorkerSecret,
   putWorkerSwitch,
+  servingVersionBindings,
   SWITCH_VALUES,
   readBack,
   unroutedExposure,
@@ -115,17 +116,31 @@ export async function switchSigner(
     );
   for (const { worker, reason } of deferred) {
     if (selection === 'next') {
-      const bound = await boundNames({ token, name: worker, fetchImpl });
+      // The serving version signs and verifies, and a deferred Worker's
+      // newest version is not the one serving, so the slot and the switch
+      // are judged on the bindings of every serving version, a var of that
+      // name included.
+      // "Keeps signing with current" holds only while the switch is unbound
+      // there: with it bound, the Worker signs with whatever it holds and a
+      // later `current` would not reset it.
+      const serving = (
+        await servingVersionBindings({ token, name: worker, fetchImpl })
+      ).map((bindings) => bindings.map(({ name }) => name));
       assert.ok(
-        bound.includes(plan.requireBound),
-        `deferred Worker ${worker} has no ${plan.requireBound}; it would reject next tokens`
+        serving.every((names) => names.includes(plan.requireBound)),
+        `deferred Worker ${worker} serves no ${plan.requireBound}; it would reject next tokens`
       );
-      // "Keeps signing with current" holds only while the switch itself is
-      // unbound there (GH-446 K6): with it bound, the Worker signs with
-      // whatever it holds and a later `current` would not reset it.
       assert.ok(
-        !bound.includes(plan.secret),
-        `deferred Worker ${worker} already binds ${plan.secret}; it would not keep signing with current`
+        !serving.some((names) => names.includes(plan.secret)),
+        `deferred Worker ${worker} serves a version binding ${plan.secret}; it would not keep signing with current`
+      );
+      // A staged newest version that binds the switch would sign with it
+      // once deployed; this only ever refuses.
+      assert.ok(
+        !(await boundNames({ token, name: worker, fetchImpl })).includes(
+          plan.secret
+        ),
+        `deferred Worker ${worker} already binds ${plan.secret} on its newest version; it would not keep signing with current`
       );
     }
     log(

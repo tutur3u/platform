@@ -169,9 +169,10 @@ export const VERSION_ID =
 /**
  * Bindings of every version the active deployment serves. Settings describe
  * the newest upload, which a staged 0% version or a split rollout hides, so
- * this reads the deployment and each serving version instead.
+ * this reads the deployment and each serving version instead. One array per
+ * serving version; a read failure or a malformed deployment throws.
  */
-async function servingBindings({ token, name, fetchImpl }) {
+export async function servingVersionBindings({ token, name, fetchImpl }) {
   const { result } = await send(
     fetchImpl,
     `deployments of ${name}`,
@@ -202,9 +203,14 @@ async function servingBindings({ token, name, fetchImpl }) {
       version?.id === version_id && Array.isArray(version.resources?.bindings),
       `serving version of ${name} lists no bindings`
     );
-    bindings.push(...version.resources.bindings);
+    bindings.push(version.resources.bindings);
   }
   return bindings;
+}
+
+/** The bindings of every serving version, as one list. */
+export async function servingBindings(request) {
+  return (await servingVersionBindings(request)).flat();
 }
 
 /**

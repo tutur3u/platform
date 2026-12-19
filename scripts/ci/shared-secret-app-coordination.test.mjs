@@ -33,6 +33,7 @@ const repoRoot = join(import.meta.dirname, '../..');
 const SLOT = 'APP_COORDINATION_TOKEN_NEXT_SECRET';
 const SIGNER = 'APP_COORDINATION_TOKEN_SIGNER';
 const PRIMARY = 'TUTURUUU_APP_COORDINATION_SECRET';
+const DEFERRED = ['tuturuuu-lettin', 'tuturuuu-parley'];
 // 64 base64 characters, shaped like `openssl rand -base64 48`.
 const VALUE = 'Zk9Qd2xjTnJ0eUh2bUJxMVd6U2Y4a0xwRDNhRzVqVXhNYzJPdkVuQTdyS2g=';
 const ENV = { CLOUDFLARE_API_TOKEN: 'cf-token' };
@@ -125,6 +126,8 @@ function cloudflare({ missing = [], bound = () => [], exposed = {} } = {}) {
     if (version) {
       const side = keyOf(version)?.split('/')[1];
       const bindings = side === 'staged' ? [] : bindsTo(name, side);
+      if (side === 'main' && DEFERRED.includes(name))
+        bindings.push({ type: 'secret_text', name: SLOT });
       if (side === 'main' && exposed[name]?.servingSecret)
         bindings.push({ type: 'secret_text', name: PRIMARY });
       return json({

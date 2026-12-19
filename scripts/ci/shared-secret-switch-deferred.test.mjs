@@ -32,15 +32,26 @@ const plan = () => ({
 
 /**
  * Cloudflare double: every Worker serves its one version, released from a
- * commit, and holds the slot unless `lacking` names it. `signing` names
- * Workers that also bind the switch itself.
+ * commit, and holds the slot on its newest and serving versions unless
+ * `lacking` names it. `signing` names
+ * Workers whose newest version also binds the switch as a secret;
+ * `serving` maps Workers to the binding type under which their serving
+ * version binds it. `split` names Workers serving a second version, at 50%,
+ * that lacks the slot. `refuse` names Workers no request may touch.
  */
-function provider({ lacking = [], signing = [] } = {}) {
+function provider({
+  lacking = [],
+  signing = [],
+  serving = {},
+  split = [],
+  refuse = [],
+} = {}) {
   const puts = [];
   const deployments = new Set();
   const fetchImpl = async (url, init = {}) => {
     const href = String(url);
     const name = href.match(/\/scripts\/([^/?]+)/u)[1];
+    if (refuse.includes(name)) throw new Error(`request touched ${name}`);
     if (init.method === 'PUT') {
       puts.push(name);
       return Response.json({ success: true });
@@ -49,8 +60,12 @@ function provider({ lacking = [], signing = [] } = {}) {
     if (href.endsWith('/secrets'))
       return Response.json({
         result: [
-          ...(lacking.includes(name) ? [] : [{ name: SLOT, type: 'secret_text' }]),
-          ...(signing.includes(name) ? [{ name: SIGNER, type: 'secret_text' }] : []),
+          ...(lacking.includes(name)
+            ? []
+            : [{ name: SLOT, type: 'secret_text' }]),
+          ...(signing.includes(name)
+            ? [{ name: SIGNER, type: 'secret_text' }]
+            : []),
         ],
       });
     if (href.endsWith('/deployments')) {
@@ -62,7 +77,12 @@ function provider({ lacking = [], signing = [] } = {}) {
             {
               id: id(900),
               created_on: '2029-12-31T00:00:00Z',
-              versions: [{ version_id: id(1), percentage: 100 }],
+              versions: split.includes(name)
+                ? [
+                    { version_id: id(1), percentage: 50 },
+                    { version_id: id(2), percentage: 50 },
+                  ]
+                : [{ version_id: id(1), percentage: 100 }],
             },
           ],
         },
@@ -73,16 +93,24 @@ function provider({ lacking = [], signing = [] } = {}) {
         success: true,
         result: { items: [{ id: id(1), number: 1 }] },
       });
+    const version = href.match(/\/versions\/([0-9a-f-]{36})$/u)?.[1] ?? id(1);
+    const slot = !lacking.includes(name) && version === id(1);
     return Response.json({
       success: true,
       result: {
-        id: id(1),
+        id: version,
         number: 1,
         annotations: {
           'workers/triggered_by': 'upload',
           'workers/message': 'c'.repeat(40),
         },
-        resources: { script: { etag: 'e1' } },
+        resources: {
+          script: { etag: 'e1' },
+          bindings: [
+            ...(slot ? [{ name: SLOT, type: 'secret_text' }] : []),
+            ...(serving[name] ? [{ name: SIGNER, type: serving[name] }] : []),
+          ],
+        },
       },
     });
   };
@@ -117,14 +145,14 @@ test('lettin and parley hold the slot and are left out of the switch only', () =
   for (const worker of DEFERRED) assert.ok(names(slot).includes(worker));
 });
 
-test('next never reads or writes a deferred Worker beyond its slot', async () => {
+test('next reads the serving deployment of each deferred Worker but never writes it', async () => {
   const fake = provider();
   const lines = [];
   await switchSigner(plan(), 'next', options(fake, lines));
   assert.deepEqual(fake.puts, names(plan()));
   for (const worker of DEFERRED) {
     assert.ok(!fake.puts.includes(worker), worker);
-    assert.ok(!fake.deployments.has(worker), worker);
+    assert.ok(fake.deployments.has(worker), worker);
     assert.ok(
       lines.some((line) =>
         line.startsWith(
@@ -141,7 +169,18 @@ test('next is refused before any write while a deferred Worker lacks the slot', 
     const fake = provider({ lacking: [worker] });
     await assert.rejects(
       switchSigner(plan(), 'next', options(fake)),
-      new RegExp(`deferred Worker ${worker} has no ${SLOT}`, 'u')
+      new RegExp(`deferred Worker ${worker} serves no ${SLOT}`, 'u')
+    );
+    assert.deepEqual(fake.puts, []);
+  }
+});
+
+test('next is refused while any serving version of a deferred Worker lacks the slot', async () => {
+  for (const worker of DEFERRED) {
+    const fake = provider({ split: [worker] });
+    await assert.rejects(
+      switchSigner(plan(), 'next', options(fake)),
+      new RegExp(`deferred Worker ${worker} serves no ${SLOT}`, 'u')
     );
     assert.deepEqual(fake.puts, []);
   }
@@ -153,13 +192,13 @@ test('returning to current never writes a deferred Worker and needs no slot', as
   assert.deepEqual(fake.puts, names(plan()));
 });
 
-test('next is refused before any write while a deferred Worker already binds the switch (K6)', async () => {
+test('next is refused before any write while the newest version of a deferred Worker binds the switch (K6)', async () => {
   for (const worker of DEFERRED) {
     const fake = provider({ signing: [worker] });
     await assert.rejects(
       switchSigner(plan(), 'next', options(fake)),
       new RegExp(
-        `deferred Worker ${worker} already binds ${SIGNER}; it would not keep signing with current`,
+        `deferred Worker ${worker} already binds ${SIGNER} on its newest version; it would not keep signing with current`,
         'u'
       )
     );
@@ -167,8 +206,34 @@ test('next is refused before any write while a deferred Worker already binds the
   }
 });
 
+test('next is refused while only the serving version of a deferred Worker binds the switch, as any binding type (K6)', async () => {
+  for (const worker of DEFERRED)
+    for (const type of ['secret_text', 'plain_text']) {
+      const fake = provider({ serving: { [worker]: type } });
+      await assert.rejects(
+        switchSigner(plan(), 'next', options(fake)),
+        new RegExp(
+          `deferred Worker ${worker} serves a version binding ${SIGNER}; it would not keep signing with current`,
+          'u'
+        )
+      );
+      assert.deepEqual(fake.puts, []);
+    }
+});
+
+test('returning to current never sends a request about a deferred Worker', async () => {
+  const fake = provider({ refuse: DEFERRED });
+  await switchSigner(plan(), 'current', options(fake));
+  assert.deepEqual(fake.puts, names(plan()));
+});
+
 test('returning to current is never held by a deferred Worker binding the switch', async () => {
-  const fake = provider({ signing: DEFERRED });
+  const fake = provider({
+    signing: DEFERRED,
+    serving: Object.fromEntries(
+      DEFERRED.map((worker) => [worker, 'secret_text'])
+    ),
+  });
   await switchSigner(plan(), 'current', options(fake));
   assert.deepEqual(fake.puts, names(plan()));
 });

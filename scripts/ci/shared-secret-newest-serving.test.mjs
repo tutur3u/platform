@@ -31,7 +31,8 @@ const plan = (secret) => ({
   webDelegated: [],
 });
 const names = resolve(SLOT).workers.map(({ name }) => name);
-// The switch leaves the deferred satellites out; it never reads their versions.
+// The switch never writes the deferred satellites; on `next` it reads only
+// their serving bindings.
 const switched = resolve(SIGNER).workers.map(({ name }) => name);
 
 /** How a target can differ from serving exactly its newest version. */
@@ -127,7 +128,10 @@ function provider(state = () => undefined) {
           'workers/triggered_by': 'upload',
           'workers/message': 'c'.repeat(40),
         },
-        resources: { script: { etag: 'e1' } },
+        resources: {
+          script: { etag: 'e1' },
+          bindings: [{ type: 'secret_text', name: SLOT }],
+        },
       },
     });
   };
@@ -173,8 +177,17 @@ for (const [operation, [run, targets]] of Object.entries(OPERATIONS)) {
     const fake = provider();
     await run(fake);
     assert.deepEqual(fake.puts, targets);
-    assert.deepEqual([...fake.reads.keys()].sort(), [...targets].sort());
-    for (const [name, count] of fake.reads) assert.ok(count >= 2, name);
+    // `next` also reads each deferred satellite's serving bindings, once.
+    const deferred =
+      operation === 'switch to next'
+        ? names.filter((name) => !switched.includes(name))
+        : [];
+    assert.deepEqual(
+      [...fake.reads.keys()].sort(),
+      [...targets, ...deferred].sort()
+    );
+    for (const name of targets) assert.ok(fake.reads.get(name) >= 2, name);
+    for (const name of deferred) assert.equal(fake.reads.get(name), 1, name);
   });
 
   for (const [label, [state, message]] of Object.entries(STATES))
@@ -209,7 +222,7 @@ test('a deferred satellite in an unready state does not hold the switch', async 
     );
     await switchSigner(plan(SIGNER), 'next', options(fake));
     assert.deepEqual(fake.puts, switched);
-    assert.ok(!fake.reads.has(unready), unready);
+    assert.equal(fake.reads.get(unready), 1, unready);
   }
 });
 

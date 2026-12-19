@@ -36,13 +36,19 @@ const upload = (number, message = RELEASE, etag = 'e1') => ({
     'workers/triggered_by': 'upload',
     ...(message !== null && { 'workers/message': message }),
   },
-  resources: { script: { etag } },
+  resources: {
+    script: { etag },
+    bindings: [{ type: 'secret_text', name: SLOT }],
+  },
 });
 const secret = (number, etag = 'e1') => ({
   id: id(number),
   number,
   annotations: { 'workers/triggered_by': 'secret' },
-  resources: { script: { etag } },
+  resources: {
+    script: { etag },
+    bindings: [{ type: 'secret_text', name: SLOT }],
+  },
 });
 
 /**
