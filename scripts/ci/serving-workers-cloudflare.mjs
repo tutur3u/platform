@@ -10,6 +10,10 @@ import {
   DeadlineError,
   requestTimeout,
 } from './serving-workers-deadline.mjs';
+import {
+  originListingRoute,
+  originMessage,
+} from './serving-workers-secret-origin.mjs';
 
 export function wait(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -121,9 +125,19 @@ export function createCloudflare(
       const result = await call(`${worker}/versions`);
       return (result.items ?? result)[0]?.id ?? null;
     },
-    async versionMessage(worker, version) {
-      const result = await call(`${worker}/versions/${version}`);
-      return result.annotations?.['workers/message'] ?? null;
+    /**
+     * The workers/message proving `version`'s origin as `app` at `live`: its
+     * own, or the release behind GH-446 secret writes
+     * (serving-workers-secret-origin.mjs).
+     */
+    async originMessage(worker, version, app, live) {
+      return originMessage({
+        version,
+        app,
+        live,
+        readVersion: (id) => call(`${worker}/versions/${id}`),
+        readListing: () => call(originListingRoute(worker)),
+      });
     },
     async schedules(worker) {
       const result = await call(`${worker}/schedules`);

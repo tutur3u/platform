@@ -318,7 +318,7 @@ export async function publish(
       deploymentId: before.id,
       servingVersion: serving,
       servingMessage: await optional(() =>
-        cf.versionMessage(config.worker, serving)
+        cf.originMessage(config.worker, serving, app, live)
       ),
       latestVersion: await optional(() => cf.latestVersion(config.worker)),
       liveBuild: live,
