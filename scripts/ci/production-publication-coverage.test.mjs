@@ -22,12 +22,12 @@ import {
   activeProductionApps,
   isNamedOwner,
   productionPublicationCoverage,
-  mainFollowEnabled,
   productionPublicationCoverageProblems,
 } from './production-publication-coverage.ts';
 import { findMainFollowTarget } from '../../apps/deploy-coordinator/src/main-follow-targets.ts';
 import { MAIN_FOLLOW_ADMITTED_APPS } from './main-follow-affected.mjs';
 import { CATALOG_BY_APP } from './main-follow-catalog.mjs';
+import { checkAutomaticPublicationHold } from './main-follow-policy-hold.mjs';
 import { productionPublicationHold } from './production-publication-policy.ts';
 import { SERVING_WORKERS } from './serving-workers-apps.mjs';
 
@@ -72,13 +72,13 @@ function fixtureRoot(t, { driver = false } = {}) {
   });
   const config = 'apps/deploy-coordinator/cloudflare.config.ts';
   const source = readFileSync(join(rootDir, config), 'utf8');
-  const enabled = source.replace(
-    "DEPLOY_COORDINATOR_MAIN_FOLLOW_ENABLED: bindings.text('false'),",
-    "DEPLOY_COORDINATOR_MAIN_FOLLOW_ENABLED: bindings.text('true'),"
-  );
-  assert.notEqual(enabled, source);
+  const on = "DEPLOY_COORDINATOR_MAIN_FOLLOW_ENABLED: bindings.text('true'),";
+  const off = "DEPLOY_COORDINATOR_MAIN_FOLLOW_ENABLED: bindings.text('false'),";
+  const enabled = source.replace(off, on);
+  const disabled = source.replace(on, off);
+  assert.notEqual(enabled, disabled);
   mkdirSync(join(root, 'apps/deploy-coordinator'), { recursive: true });
-  writeFileSync(join(root, config), driver ? enabled : source);
+  writeFileSync(join(root, config), driver ? enabled : disabled);
   return root;
 }
 
@@ -436,10 +436,10 @@ test('a catalog app the main-follow driver never enqueues has no route', (t) => 
   );
 });
 
-test('the main-follow driver stays disabled while it would publish an exempt app', (t) => {
-  // The driver dispatches release workflows that read the source policy
-  // alone, so enabling it would publish any exempt app that otherwise meets
-  // every main-dispatch condition.
+test('the main-follow driver holds every exempt app it could otherwise route', (t) => {
+  // The release workflows read the source policy alone, so the driver itself
+  // refuses exempt apps: plan, enqueue and the dispatch-time re-read all call
+  // checkAutomaticPublicationHold, which reads the exemptions.
   const unexempt = productionPublicationCoverage(
     fixtureRoot(t, { driver: true }),
     undefined,
@@ -452,14 +452,33 @@ test('the main-follow driver stays disabled while it would publish an exempt app
         Object.hasOwn(productionPublicationExemptions, app)
     )
     .map(({ app }) => app);
-  // Once no exempt app could route through main-dispatch the kill switch is
-  // moot; this fails so that change also revisits the test.
+  // Once no exempt app could route through main-dispatch this is moot; it
+  // fails so that change also revisits the test.
   assert.ok(exposed.length > 0);
-  assert.equal(
-    mainFollowEnabled(rootDir),
-    false,
-    `the driver would publish exempt apps: ${exposed.join(', ')}`
-  );
+  for (const app of exposed) {
+    const sharedWorkflow = CATALOG_BY_APP[app].workflow;
+    // The exemption holds the app on its own, with the carve-out lifted.
+    const exempt = checkAutomaticPublicationHold(app, {
+      sharedWorkflow,
+      carveOutActive: false,
+    });
+    assert.equal(exempt.held, true, `${app}: the exemption must hold it`);
+    assert.doesNotMatch(exempt.reason, /GH-446/u, app);
+    assert.equal(
+      checkAutomaticPublicationHold(app, { sharedWorkflow }).held,
+      true,
+      app
+    );
+  }
+  // Every exempt catalog app, routed or not, stays held without the carve-out.
+  for (const app of Object.keys(productionPublicationExemptions)) {
+    if (!Object.hasOwn(CATALOG_BY_APP, app)) continue;
+    const held = checkAutomaticPublicationHold(app, {
+      sharedWorkflow: CATALOG_BY_APP[app].workflow,
+      carveOutActive: false,
+    });
+    assert.equal(held.held, true, `${app}: exempt but released`);
+  }
 });
 
 test('the deploy coordinator is held from main-follow because it publishes itself', (t) => {

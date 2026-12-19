@@ -436,10 +436,11 @@ export const productionServingTopology = {
 // Every active production app has an automatic route (main-dispatch through
 // the enabled main-follow driver, or serving-workers-production.yaml) or is
 // listed here. The coverage check counts a record as holding the app from
-// every automatic route. At runtime only the --automatic publication policy
-// check reads records: neither the main-follow driver nor
-// serving-workers-production.yaml does, so the driver stays disabled until it
-// skips held apps. The app's reviewed manual path stays available.
+// every automatic route. At runtime the --automatic publication policy check
+// reads records, and the main-follow driver reads them through it at
+// selection, plan, enqueue and dispatch (checkAutomaticPublicationHold);
+// serving-workers-production.yaml does not. The app's reviewed manual path
+// stays available.
 // production-publication-coverage.test.mjs fails when an app without an
 // automatic route has no record, or a record is unowned, undated or
 // malformed. The check never depends on the current date. Remove a record in
@@ -511,8 +512,9 @@ export const productionPublicationExemptions = {
     approvedOn: '2026-11-23',
     source: '5de7c0df7c',
   },
-  // No automatic route publishes these while the main-follow driver is
-  // disabled; the driver-enable change removes these records (IRI-949).
+  // These records hold the apps from the main-follow driver, so each keeps
+  // its operator dispatch; remove a record in the change that hands its app
+  // to the driver (IRI-949).
   apps: untilMainFollow('wave1-native-production.yaml'),
   mail: untilMainFollow('wave1-native-production.yaml'),
   tasks: untilMainFollow('tasks-cloudflare.yaml'),

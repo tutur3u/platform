@@ -24,8 +24,9 @@ export default defineConfig({
       // Main-branch CI registration (ci:main): anything other than 'true'
       // answers 503 before the object is reached.
       DEPLOY_COORDINATOR_CI_ENABLED: bindings.text('false'),
-      // Main-follow continuous rollout kill switch (off by default).
-      DEPLOY_COORDINATOR_MAIN_FOLLOW_ENABLED: bindings.text('false'),
+      // Main-follow continuous rollout kill switch: on (USER, 19 Dec 2026).
+      // Set it to 'false' and republish to stop the driver at the Worker.
+      DEPLOY_COORDINATOR_MAIN_FOLLOW_ENABLED: bindings.text('true'),
       DEPLOY_COORDINATOR_UPSKII_ENABLED: bindings.text('false'),
       DEPLOY_COORDINATOR_OIDC_AUDIENCE: bindings.text(
         'tuturuuu-deploy-coordinator'

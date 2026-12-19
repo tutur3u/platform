@@ -217,7 +217,8 @@ test('Held #1 + MED-4 + LOW-8 + Config: inert var gate on every job, canonical w
   );
   assert.match(docsJson, /build\/devops\/main-follow-rollout/u);
 
-  // Config item 7: previousIdentity has 3 live secrets + 6 vars; target has 3 secrets + 7 vars; fields: ["vars"]
+  // Config item 7: previousIdentity has 3 live secrets + 7 vars with the
+  // kill switch off; target turns it on; fields: ["vars"]
   const fixture = JSON.parse(
     fs.readFileSync(
       path.join(
@@ -230,11 +231,15 @@ test('Held #1 + MED-4 + LOW-8 + Config: inert var gate on every job, canonical w
   assert.equal(fixture.previousIdentity.secrets.length, 3);
   assert.equal(fixture.identity.secrets.length, 3);
   assert.deepEqual(fixture.previousIdentity.secrets, fixture.identity.secrets);
-  assert.equal(Object.keys(fixture.previousIdentity.vars).length, 6);
+  assert.equal(Object.keys(fixture.previousIdentity.vars).length, 7);
+  assert.equal(
+    fixture.previousIdentity.vars.DEPLOY_COORDINATOR_MAIN_FOLLOW_ENABLED,
+    'false'
+  );
   assert.equal(Object.keys(fixture.identity.vars).length, 7);
   assert.equal(
     fixture.identity.vars.DEPLOY_COORDINATOR_MAIN_FOLLOW_ENABLED,
-    'false'
+    'true'
   );
   assert.deepEqual(fixture.transition.fields, ['vars']);
 });

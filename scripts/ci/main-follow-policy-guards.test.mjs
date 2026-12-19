@@ -11,8 +11,12 @@ import {
 } from './main-follow-affected.mjs';
 import { CATALOG_BY_APP } from './main-follow-catalog.mjs';
 import { runPlanAndEnqueue } from './main-follow-enqueue.mjs';
-import { checkAutomaticPublicationHold } from './main-follow-policy-hold.mjs';
+import {
+  checkAutomaticPublicationHold,
+  rotationCarveOutApps,
+} from './main-follow-policy-hold.mjs';
 import { executePlannedItems } from './main-follow-tagger.mjs';
+import { productionPublicationHold } from './production-publication-policy.ts';
 
 const REPO_ROOT = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -348,3 +352,161 @@ test('End-to-end live exemptions: zero exempted apps get selected, planned, enqu
     assert.equal(wf, CATALOG_BY_APP[app]?.workflow, app);
   }
 });
+
+// Each runtime entry point must refuse on its own, so the plan, enqueue and
+// dispatch checks are exercised with the earlier ones admitting the app.
+const noExemptions = (key, opts) =>
+  productionPublicationHold(key, { ...opts, exemptions: {} });
+const exemptionOnly = (app, opts) =>
+  checkAutomaticPublicationHold(app, { ...opts, carveOutActive: false });
+const carveOutOnly = (app, opts) =>
+  checkAutomaticPublicationHold(app, { ...opts, holdFn: noExemptions });
+const releasableUnheld = (app) =>
+  checkAutomaticPublicationHold(app, {
+    sharedWorkflow: APP_WORKFLOWS[app],
+    holdFn: noExemptions,
+    carveOutActive: false,
+  }).held === false;
+
+// Apps the driver would release but for one hold.
+const ONLY_EXEMPT = MAIN_FOLLOW_ADMITTED_APPS.filter(
+  (app) =>
+    Object.hasOwn(productionPublicationExemptions, app) && releasableUnheld(app)
+);
+const ONLY_CARVED_OUT = MAIN_FOLLOW_ADMITTED_APPS.filter(
+  (app) => rotationCarveOutApps().has(app) && releasableUnheld(app)
+);
+
+function stateFor(apps) {
+  return MAIN_FOLLOW_ADMITTED_APPS.map((app) => {
+    const dirty = apps.includes(app) || app === 'roadmap';
+    return {
+      app,
+      liveSha: dirty ? SHA1 : SHA2,
+      dirty,
+      inFlight: null,
+      queued: null,
+    };
+  });
+}
+
+async function enqueuedWith(apps, checkHold) {
+  let payload = null;
+  await runPlanAndEnqueue({
+    env: {
+      DEPLOY_COORDINATOR_ORIGIN: 'https://coord.test',
+      ACTIONS_ID_TOKEN_REQUEST_URL: 'https://oidc.local/token',
+      ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'bearer',
+      GITHUB_EVENT_NAME: 'workflow_run',
+      MAIN_FOLLOW_SHA: SHA2,
+    },
+    fetch: async (url, init) => {
+      const parsed = new URL(String(url));
+      if (parsed.origin === 'https://oidc.local') {
+        return Response.json({ value: 'oidc-jwt' });
+      }
+      if (parsed.pathname === '/v1/main-follow/state') {
+        return Response.json({
+          meta: { stopped: false },
+          hasDueWork: false,
+          apps: stateFor(apps),
+        });
+      }
+      if (parsed.pathname === '/v1/main-follow/enqueue') {
+        payload = JSON.parse(init.body);
+        return Response.json({ ok: true, results: [] });
+      }
+      return Response.json({}, { status: 404 });
+    },
+    gh: makeGreenGh(SHA1, SHA2),
+    git: () => SHA2,
+    sleep: async () => {},
+    checkHold,
+    log: () => {},
+  });
+  return (payload?.items ?? []).map((item) => item.app);
+}
+
+async function dispatchedWith(apps, checkPublicationHold) {
+  const dispatched = [];
+  const claim = (app) => ({
+    app,
+    sha: SHA2,
+    dispatchId: `${app}:${SHA2}:1:112233445566`,
+    observedCurrentSha: null,
+    stopRevision: 0,
+  });
+  const res = await executePlannedItems({
+    planned: [...apps.map(claim), claim('roadmap')],
+    newestGreenSha: SHA2,
+    coordinator: {
+      verifyStop: async () => ({ ok: true, value: { allowed: true } }),
+    },
+    tagger: {
+      verifyLiveNotAdvanced: async () => ({ ok: true }),
+      verifyGreenSha: async () => ({ ok: true }),
+      createReleaseTag: async () => ({ ok: true }),
+      dispatchWorkflow: async ({ app }) => {
+        dispatched.push(app);
+        return { ok: true, runId: 900 };
+      },
+    },
+    checkPublicationHold,
+    log: () => {},
+  });
+  return { dispatched, res };
+}
+
+// Admits each app on its first hold read (plan), then defers to `hold`.
+function admitFirstRead(hold) {
+  const seen = new Set();
+  return (app, opts) => {
+    if (!seen.has(app)) {
+      seen.add(app);
+      return { held: false, reason: null };
+    }
+    return hold(app, opts);
+  };
+}
+
+for (const [name, apps, hold] of [
+  ['the exemptions alone (carve-out lifted)', ONLY_EXEMPT, exemptionOnly],
+  ['the GH-446 carve-out alone (no exemptions)', ONLY_CARVED_OUT, carveOutOnly],
+]) {
+  test(`${name} keep their apps out at selection, plan, enqueue and dispatch`, async () => {
+    assert.ok(apps.length > 0, 'no app depends on this hold alone');
+    assert.ok(releasableUnheld('roadmap'));
+
+    const selected = computeAffectedMainFollowApps({
+      rootDir: REPO_ROOT,
+      changedFiles: ['bun.lock'],
+      checkHold: hold,
+      log: () => {},
+    }).apps;
+    assert.ok(selected.includes('roadmap'));
+    for (const app of apps) assert.equal(selected.includes(app), false, app);
+
+    const planned = computePerAppAffectedPlan({
+      rootDir: REPO_ROOT,
+      headSha: SHA2,
+      appStates: stateFor(apps),
+      checkHold: hold,
+      log: () => {},
+    });
+    assert.ok(planned.includes('roadmap'));
+    for (const app of apps) assert.equal(planned.includes(app), false, app);
+
+    // The plan admits every app; the enqueue re-read alone must refuse.
+    const enqueued = await enqueuedWith(apps, admitFirstRead(hold));
+    assert.ok(enqueued.includes('roadmap'));
+    for (const app of apps) assert.equal(enqueued.includes(app), false, app);
+
+    // The coordinator hands back a claim for every app; dispatch must refuse.
+    const { dispatched, res } = await dispatchedWith(apps, hold);
+    assert.deepEqual(dispatched, ['roadmap']);
+    for (const app of apps) {
+      const out = res.outcomes.find((o) => o.payload.app === app);
+      assert.equal(out?.payload.reason, 'PRODUCTION_PUBLICATION_HELD', app);
+    }
+  });
+}
