@@ -25,6 +25,26 @@ function commit(cwd, message) {
   return git(cwd, 'rev-parse', 'HEAD');
 }
 
+// The uppercase lookalike below is only a lookalike when the 12-hex prefix
+// has a letter: an all-digit prefix uppercases to itself, the real tag. The
+// SHA depends on the commit time, so reword the commit until it has one.
+function commitWithLetterPrefix(cwd, message) {
+  let sha = commit(cwd, message);
+  for (let n = 1; !/[a-f]/u.test(sha.slice(0, 12)); n++) {
+    git(
+      cwd,
+      'commit',
+      '--amend',
+      '--allow-empty',
+      '-q',
+      '-m',
+      `${message} ${n}`
+    );
+    sha = git(cwd, 'rev-parse', 'HEAD');
+  }
+  return sha;
+}
+
 function clone(sha) {
   // The build job checks out only the source commit, without tags or main.
   const dir = mkdtempSync(path.join(root, 'job-'));
@@ -47,7 +67,7 @@ before(() => {
   git(work, 'config', 'user.name', 'ci');
   git(work, 'config', 'uploadpack.allowFilter', 'true');
   git(work, 'remote', 'add', 'origin', origin);
-  onMain = commit(work, 'base');
+  onMain = commitWithLetterPrefix(work, 'base');
   commit(work, 'head');
   git(work, 'checkout', '-q', '-b', 'side', onMain);
   offMain = commit(work, 'off main');
@@ -141,6 +161,7 @@ test('a release tag outside workflow_dispatch is refused', () => {
 
 test('lookalike release tags are refused', () => {
   const sha12 = onMain.slice(0, 12);
+  assert.notEqual(sha12.toUpperCase(), sha12, 'fixture prefix needs a letter');
   for (const ref of [
     `refs/tags/release/git/${onMain.slice(0, 13)}`,
     `refs/tags/release/git/${sha12.toUpperCase()}`,
