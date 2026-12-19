@@ -156,6 +156,19 @@ describe('Wiki capability response headers', () => {
   );
 });
 
+describe('shared document response headers', () => {
+  // The public route generator is mocked empty above, so this reads only the
+  // hand-written public patterns in next-config.web.ts: adding documents
+  // there would make shared documents indexable.
+  it.each(['/documents/d1', '/en/documents/d1', '/vi/documents/d1'])(
+    'keeps %s out of search indexes',
+    async (pathname) => {
+      const headers = await finalConfigHeaders(pathname);
+      expect(headers.get('x-robots-tag')).toBe('noindex, nofollow, nosnippet');
+    }
+  );
+});
+
 describe('locale-optional auth shell header sources', () => {
   it.each([
     '/login',
