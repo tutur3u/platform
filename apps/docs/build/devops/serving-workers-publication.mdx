@@ -37,7 +37,9 @@ environment or Worker-scoped token. An app qualifies when its
 `<app>-cloudflare.yaml` is callable through `workflow_call` and seals its
 production artifact on a main dispatch, its artifact script supports `restore`
 and `verify`, the Worker already exists with one version at 100%, and the
-candidate answers `/api/build-info` publicly. The publisher never creates a
+candidate answers `/api/build-info` publicly. The CMS renderer is the exception: it uses
+the satellite publisher so its hold and its Worker-scoped token stay separate
+([CMS Start cutover packet](/build/devops/cms-start-void#cms-renderer-publication)). The publisher never creates a
 Worker; a first version comes from a reviewed operator upload. Any binding the
 serving version lacks needs an entry in `scripts/ci/strict-binding-allowance.mjs`.
 

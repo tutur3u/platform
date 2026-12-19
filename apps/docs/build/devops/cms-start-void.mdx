@@ -74,8 +74,10 @@ the cf publisher. Its `productionPublicationPolicy` record stays `held`, and
   `SATELLITE_CMS_RENDERER_CLOUDFLARE_API_TOKEN`, scoped to the Worker;
 - the deploy coordinator serving the `cms-renderer` catalog entry is live.
 
-The serving-worker publisher is not used: every serving Worker is published on
-each production round, so a refused strict check would turn the round RED.
+The serving-worker publisher is not used. Its apps are the fleet's `auto` class,
+which cannot carry a publication hold, and its shared release token covers every
+serving Worker; a tenant renderer keeps a Worker-scoped token in its own
+environment.
 
 ## Legacy host and rollback
 
