@@ -121,7 +121,7 @@ function releaseApp(store: MainFollowStore, app: string, now: number) {
 // they inspected, so a resolution never covers a later diverged observation.
 // It only clears the latch and appends an audit record: no enqueue, no
 // dispatch, no wake, no live write. A replay finds no latch and writes nothing,
-// and a reused ACK id is refused even on a later epoch.
+// and a reused ACK id is refused even on a later epoch or another app.
 function resolveLiveDiverged(
   store: MainFollowStore,
   operation: Extract<MainFollowOperation, { op: 'resolveLiveDiverged' }>,
@@ -133,13 +133,17 @@ function resolveLiveDiverged(
   const entry = store.readApp(app) ?? defaultAppState(target, now);
   const epoch = entry.liveDivergedEpoch ?? 0;
   if (!entry.liveDiverged) fail('CONFLICT', 'App is not latched diverged');
-  // One Desk ACK clears one epoch: an ACK id already recorded for this app
-  // (compared case-insensitively) is refused with no write.
+  // One Desk ACK clears one epoch of one app: an ACK id already recorded on
+  // ANY app (compared case-insensitively) is refused with no write.
   const ackKey = ackId.toLowerCase();
   if (
-    (entry.liveDivergedResolutions ?? []).some(
-      (r) => r.ackId.toLowerCase() === ackKey
-    )
+    store
+      .listApps()
+      .some((other) =>
+        (other.liveDivergedResolutions ?? []).some(
+          (r) => r.ackId.toLowerCase() === ackKey
+        )
+      )
   )
     fail('CONFLICT', 'ACK id already used for an earlier resolution');
   if (expectedEpoch !== epoch)

@@ -36,11 +36,14 @@ export function enqueue(
   // GH-8471 follow-up: one item per app is enforced in the core too (not
   // only at HTTP), so no caller can make two items for one app race. A
   // duplicate refuses the whole delivery before any read or write.
+  // Duplicates are keyed by the resolved target app, so no alias of one app
+  // can slip past this check.
   const seenApps = new Set<string>();
   for (const item of items) {
-    if (seenApps.has(item.app))
+    const key = findMainFollowTarget(item.app)?.app ?? item.app;
+    if (seenApps.has(key))
       fail('INVALID_STATE', `Duplicate app in enqueue items: ${item.app}`);
-    seenApps.add(item.app);
+    seenApps.add(key);
   }
   const meta = store.readMeta();
   const day = utcDay(now);

@@ -231,6 +231,82 @@ describe('GH-8471 diverged latch is fail-closed (option A)', () => {
     ]);
   });
 
+  it('an ACK id is single-use across all apps: one used on calendar is refused on tasks', () => {
+    const { call, store } = harness(new MemoryMainFollowStore());
+    const latchApp = (app: string, at: number) => {
+      call({ op: 'syncLive', app, liveSha: sha(1) }, at);
+      const res = call(
+        {
+          op: 'enqueue',
+          sha: DIVERGED,
+          items: [
+            {
+              app,
+              ancestry: {
+                vsLive: 'diverged',
+                vsInFlight: 'diverged',
+                vsQueued: 'diverged',
+                expectedLiveSha: sha(1),
+                expectedInFlightSha: null,
+                expectedQueuedSha: null,
+                expectedLiveDivergedEpoch: 0,
+              },
+            },
+          ],
+        },
+        at + 1
+      );
+      expect(res.results[0].action).toBe('ignored_live_diverged');
+    };
+    const resolveApp = (app: string, ackId: string, now: number) =>
+      runMainFollowOperation(
+        store,
+        (w) => w(),
+        {
+          op: 'resolveLiveDiverged',
+          app,
+          actor: 'release-owner',
+          operator: 'ops-bot',
+          reason: 'checked live',
+          ackId,
+          expectedEpoch: 1,
+        },
+        now
+      );
+    const rowOf = (app: string, now: number) =>
+      call({ op: 'status' }, now).apps.find(
+        (a: AppQueueState) => a.app === app
+      ) as AppQueueState | undefined;
+    latchApp('calendar', T0);
+    latchApp('tasks', T0 + 2);
+    expect(resolveApp('calendar', 'DESK-ACK-1', T0 + 4).ok).toBe(true);
+    expect(rowOf('calendar', T0 + 4)?.liveDiverged).toBe(false);
+
+    // tasks is latched at the epoch named, so only the ACK id can refuse it.
+    const status = JSON.stringify(call({ op: 'status' }, T0 + 5));
+    for (const reused of ['DESK-ACK-1', 'desk-ack-1', 'Desk-Ack-1']) {
+      const again = resolveApp('tasks', reused, T0 + 5);
+      expect(again.ok ? null : again.code).toBe('CONFLICT');
+      expect(JSON.stringify(call({ op: 'status' }, T0 + 5))).toBe(status);
+    }
+    expect(rowOf('tasks', T0 + 5)?.liveDiverged).toBe(true);
+    expect(rowOf('tasks', T0 + 5)?.liveDivergedResolutions ?? []).toEqual([]);
+
+    // A fresh ACK id still clears tasks, and records on tasks only.
+    expect(resolveApp('tasks', 'DESK-ACK-2', T0 + 6).ok).toBe(true);
+    expect(rowOf('tasks', T0 + 6)?.liveDiverged).toBe(false);
+    expect(
+      (rowOf('tasks', T0 + 6)?.liveDivergedResolutions ?? []).map(
+        (r) => r.ackId
+      )
+    ).toEqual(['DESK-ACK-2']);
+    expect(
+      (rowOf('calendar', T0 + 6)?.liveDivergedResolutions ?? []).map(
+        (r) => r.ackId
+      )
+    ).toEqual(['DESK-ACK-1']);
+  });
+
   it('no rev <= 0 bypass: a diverged delivery with no recorded live never latches or enqueues', () => {
     const { call } = harness(new MemoryMainFollowStore());
     const res = call(
