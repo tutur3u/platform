@@ -80,7 +80,10 @@ describe('rewise proxy build identity', () => {
 describe('rewise proxy Mira redirect', () => {
   it.each([
     ['https://rewise.tuturuuu.com/', '/mira'],
-    ['https://rewise.tuturuuu.com/personal/c/chat-1?x=1', '/mira?x=1'],
+    [
+      'https://rewise.tuturuuu.com/personal/c/chat-1?utm_source=x&x=1',
+      '/mira?utm_source=x',
+    ],
     ['https://rewise.tuturuuu.com/vi/personal/new', '/vi/mira'],
   ])('sends the page %s to Mira on Web', async (url, path) => {
     const response = await proxy(new NextRequest(url));
@@ -151,7 +154,7 @@ describe('rewise proxy Mira redirect', () => {
     // Near misses of the allow-list: wrong case, empty or misspelt prefix,
     // and names that only contain an allowed one.
     [
-      '/personal?UTM_SOURCE=a&Utm_source=b&REF=c&Ref=d&utm_=e&utm-source=f&utmsource=g&my_utm_source=h&referrer=i&ref_token=j&%72ef%0A=k',
+      '/personal?UTM_SOURCE=a&Utm_source=b&REF=c&Ref=d&utm_=e&utm-source=f&utmsource=g&my_utm_source=h&referrer=i&ref_token=j&%72ef%0A=k&xref=l&utm_source-x=m&utm_X=n',
       '/mira',
     ],
   ])(
