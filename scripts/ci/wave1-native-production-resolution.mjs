@@ -338,6 +338,9 @@ export function matchesStagedNeverServedVersion(
 // Same shape as other workflow ACK ids, minus a trailing `.` or `:` that a
 // citation would strip; the Desk's own numbering stays out.
 const ackId = /^[A-Za-z0-9](?:[A-Za-z0-9._:-]{0,126}[A-Za-z0-9_-])?$/u;
+const isAckId = (value) => typeof value === 'string' && ackId.test(value);
+// One approval never counts twice: ids differing only in case are the same ACK.
+const sameAck = (a, b) => a.toLowerCase() === b.toLowerCase();
 const cites = (text, id) =>
   typeof text === 'string' &&
   text
@@ -347,19 +350,21 @@ const cites = (text, id) =>
 
 /**
  * A reconciled refusal record names the Security Desk ACK that cleared it in
- * `deskAckId` and, when a release owner restored the rollback split by hand,
- * the per-Worker restore ACK in `restoreAckId`, a different id. Its free-text
- * `authority` cites each id as a whole token. A record without them never
- * matches, so the app stays blocked.
+ * `deskAckId`. Unless the candidate still serves, a release owner restored the
+ * rollback split by hand, and the record also names that per-Worker restore
+ * ACK in `restoreAckId`, a different id even ignoring case. A kept candidate
+ * names no restore ACK. Its free-text `authority` cites each id as a whole
+ * token. A record without them never matches, so the app stays blocked.
  */
 export function hasReconciledAuthority(resolution) {
   return (
-    ackId.test(resolution.deskAckId ?? '') &&
+    isAckId(resolution.deskAckId) &&
     cites(resolution.authority, resolution.deskAckId) &&
-    (resolution.serving === 'candidate' ||
-      (ackId.test(resolution.restoreAckId ?? '') &&
-        resolution.restoreAckId !== resolution.deskAckId &&
-        cites(resolution.authority, resolution.restoreAckId)))
+    (resolution.serving === 'candidate'
+      ? !Object.hasOwn(resolution, 'restoreAckId')
+      : isAckId(resolution.restoreAckId) &&
+        !sameAck(resolution.restoreAckId, resolution.deskAckId) &&
+        cites(resolution.authority, resolution.restoreAckId))
   );
 }
 

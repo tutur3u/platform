@@ -34,7 +34,6 @@ const base = {
   versionId: 'c0000000-0000-4000-8000-000000000002',
   versionNumber: 42,
   deskAckId: 'DESK-ACK-1',
-  restoreAckId: 'RESTORE-ACK-1',
   authority: 'Security Desk ACK DESK-ACK-1; restore ACK RESTORE-ACK-1',
 };
 const records = [
@@ -47,6 +46,7 @@ const records = [
   {
     ...base,
     serving: 'rollback',
+    restoreAckId: 'RESTORE-ACK-1',
     currentDeploymentId: 'e0000000-0000-4000-8000-000000000003',
     currentVersionId: 'b0000000-0000-4000-8000-000000000001',
   },
@@ -60,6 +60,7 @@ const records = [
     versionId: 'd0000000-0000-4000-8000-000000000004',
     versionNumber: 43,
     serving: 'rollback',
+    restoreAckId: 'RESTORE-ACK-1',
     currentDeploymentId: 'e0000000-0000-4000-8000-000000000003',
     currentVersionId: 'b0000000-0000-4000-8000-000000000001',
   },

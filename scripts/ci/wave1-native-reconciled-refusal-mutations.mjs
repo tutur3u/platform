@@ -15,6 +15,7 @@ const wiringTests = join(
   root,
   'wave1-native-reconciled-refusal-wiring.test.mjs'
 );
+const authorityTests = join(root, 'wave1-native-reconciled-authority.test.mjs');
 const read = (name) => readFileSync(join(root, name), 'utf8');
 const resolutionModule = 'wave1-native-production-resolution.mjs';
 const historyModule = 'wave1-native-production-history.mjs';
@@ -96,8 +97,62 @@ const mutations = [
     module: resolutionModule,
     mutated: replaceOnce(
       resolutionModule,
-      '        resolution.restoreAckId !== resolution.deskAckId &&\n',
+      '        !sameAck(resolution.restoreAckId, resolution.deskAckId) &&\n',
       ''
+    ),
+  },
+  {
+    label: 'ACK ids differing only in case count as two approvals',
+    module: resolutionModule,
+    mutated: replaceOnce(
+      resolutionModule,
+      'const sameAck = (a, b) => a.toLowerCase() === b.toLowerCase();',
+      'const sameAck = (a, b) => a === b;'
+    ),
+  },
+  {
+    label: 'a kept candidate may name a restore ACK',
+    module: resolutionModule,
+    mutated: replaceOnce(
+      resolutionModule,
+      "      ? !Object.hasOwn(resolution, 'restoreAckId')\n",
+      '      ? true\n'
+    ),
+  },
+  {
+    label: 'a 1-character ACK id is refused',
+    module: resolutionModule,
+    mutated: replaceOnce(
+      resolutionModule,
+      '(?:[A-Za-z0-9._:-]{0,126}[A-Za-z0-9_-])?$/u;',
+      '(?:[A-Za-z0-9._:-]{0,126}[A-Za-z0-9_-])$/u;'
+    ),
+  },
+  {
+    label: 'an ACK id may start with an underscore',
+    module: resolutionModule,
+    mutated: replaceOnce(
+      resolutionModule,
+      'const ackId = /^[A-Za-z0-9](?:',
+      'const ackId = /^[A-Za-z0-9_](?:'
+    ),
+  },
+  {
+    label: 'authority cites ids ignoring case',
+    module: resolutionModule,
+    mutated: replaceOnce(
+      resolutionModule,
+      '    .includes(id);',
+      '    .some((token) => token.toLowerCase() === id.toLowerCase());'
+    ),
+  },
+  {
+    label: 'authority strips brackets and backquotes from words',
+    module: resolutionModule,
+    mutated: replaceOnce(
+      resolutionModule,
+      ".map((token) => token.replace(/[.:]+$/u, ''))",
+      ".map((token) => token.replace(/[.:]+$/u, '').replace(/^[[`]+|[\\]`]+$/gu, ''))"
     ),
   },
   {
@@ -105,8 +160,8 @@ const mutations = [
     module: resolutionModule,
     mutated: replaceOnce(
       resolutionModule,
-      "    (resolution.serving === 'candidate' ||",
-      "    (resolution.serving !== 'rollback' ||"
+      "    (resolution.serving === 'candidate'\n",
+      "    (resolution.serving !== 'rollback'\n"
     ),
   },
   {
@@ -322,7 +377,7 @@ try {
     writeFileSync(replacement, text);
     const result = spawnSync(
       process.execPath,
-      ['--test', '--test-reporter=tap', unitTests, wiringTests],
+      ['--test', '--test-reporter=tap', unitTests, authorityTests, wiringTests],
       {
         cwd: join(root, '../..'),
         env: {

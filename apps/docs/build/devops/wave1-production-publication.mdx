@@ -369,12 +369,14 @@ settles (`receiptState`: `rollback-refused`, or `uncertain` when the attempt
 recorded its version), the candidate (`versionId`, `versionNumber`), what
 serves now (`serving`: `candidate` or `rollback`) and the exact live
 deployment that settlement left (`currentDeploymentId`, `currentVersionId`),
-the Security Desk ACK that cleared it (`deskAckId`), for `rollback` the
-per-Worker restore ACK (`restoreAckId`), plus `authority` and `evidence`. The
-history accepts it only when:
+the Security Desk ACK that cleared it (`deskAckId`), for any `serving` other
+than `candidate` the per-Worker restore ACK (`restoreAckId`), plus `authority`
+and `evidence`. The history accepts it only when:
 
-- `deskAckId`, and for `rollback` also a different `restoreAckId`, is a
-  well-formed ACK id that `authority` cites as a whole word. Words split only
+- `deskAckId`, and for any `serving` other than `candidate` also a
+  `restoreAckId` that differs from it even ignoring case, is a well-formed ACK
+  id that `authority` cites as a whole word, with the same case. A `candidate`
+  record names no `restoreAckId`. Words split only
   at whitespace, `,`, `;` and parentheses, with a trailing `.` or `:` dropped,
   so `DESK-ACK-10`, `[DESK-ACK-1]` or a backquoted id does not cite
   `DESK-ACK-1`. A test checks every reviewed record of this kind;
