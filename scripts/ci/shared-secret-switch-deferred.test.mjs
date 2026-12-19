@@ -32,9 +32,10 @@ const plan = () => ({
 
 /**
  * Cloudflare double: every Worker serves its one version, released from a
- * commit, and holds the slot unless `lacking` names it.
+ * commit, and holds the slot unless `lacking` names it. `signing` names
+ * Workers that also bind the switch itself.
  */
-function provider({ lacking = [] } = {}) {
+function provider({ lacking = [], signing = [] } = {}) {
   const puts = [];
   const deployments = new Set();
   const fetchImpl = async (url, init = {}) => {
@@ -47,9 +48,10 @@ function provider({ lacking = [] } = {}) {
     if (href.endsWith('/settings')) return Response.json({});
     if (href.endsWith('/secrets'))
       return Response.json({
-        result: lacking.includes(name)
-          ? []
-          : [{ name: SLOT, type: 'secret_text' }],
+        result: [
+          ...(lacking.includes(name) ? [] : [{ name: SLOT, type: 'secret_text' }]),
+          ...(signing.includes(name) ? [{ name: SIGNER, type: 'secret_text' }] : []),
+        ],
       });
     if (href.endsWith('/deployments')) {
       deployments.add(name);
@@ -151,6 +153,26 @@ test('returning to current never writes a deferred Worker and needs no slot', as
   assert.deepEqual(fake.puts, names(plan()));
 });
 
+test('next is refused before any write while a deferred Worker already binds the switch (K6)', async () => {
+  for (const worker of DEFERRED) {
+    const fake = provider({ signing: [worker] });
+    await assert.rejects(
+      switchSigner(plan(), 'next', options(fake)),
+      new RegExp(
+        `deferred Worker ${worker} already binds ${SIGNER}; it would not keep signing with current`,
+        'u'
+      )
+    );
+    assert.deepEqual(fake.puts, []);
+  }
+});
+
+test('returning to current is never held by a deferred Worker binding the switch', async () => {
+  const fake = provider({ signing: DEFERRED });
+  await switchSigner(plan(), 'current', options(fake));
+  assert.deepEqual(fake.puts, names(plan()));
+});
+
 test('a plan listing a deferred Worker as a target is refused before any write', async () => {
   const fake = provider();
   const listed = {
@@ -165,11 +187,14 @@ test('a plan listing a deferred Worker as a target is refused before any write',
       },
     ],
   };
-  await assert.rejects(
-    switchSigner(listed, 'next', options(fake)),
-    new RegExp(`${DEFERRED[0]} is deferred but listed`, 'u')
-  );
-  assert.deepEqual(fake.puts, []);
+  for (const selection of ['next', 'current']) {
+    // K5: the refusal holds for both selections, not only next.
+    await assert.rejects(
+      switchSigner(listed, selection, options(fake)),
+      new RegExp(`${DEFERRED[0]} is deferred but listed`, 'u')
+    );
+    assert.deepEqual(fake.puts, []);
+  }
 });
 
 test('the plan names each deferred Worker; the slot plan names none', () => {

@@ -114,13 +114,20 @@ export async function switchSigner(
       `Worker ${worker} is deferred but listed as a switch target`
     );
   for (const { worker, reason } of deferred) {
-    if (selection === 'next')
+    if (selection === 'next') {
+      const bound = await boundNames({ token, name: worker, fetchImpl });
       assert.ok(
-        (await boundNames({ token, name: worker, fetchImpl })).includes(
-          plan.requireBound
-        ),
+        bound.includes(plan.requireBound),
         `deferred Worker ${worker} has no ${plan.requireBound}; it would reject next tokens`
       );
+      // "Keeps signing with current" holds only while the switch itself is
+      // unbound there (GH-446 K6): with it bound, the Worker signs with
+      // whatever it holds and a later `current` would not reset it.
+      assert.ok(
+        !bound.includes(plan.secret),
+        `deferred Worker ${worker} already binds ${plan.secret}; it would not keep signing with current`
+      );
+    }
     log(
       `deferred ${worker} not written, keeps signing with current: ${reason}`
     );
