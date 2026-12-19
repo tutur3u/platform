@@ -258,7 +258,7 @@ jobs:
       - run: bun run test --maxWorkers=2
         working-directory: apps/deploy-coordinator
       - name: Test the GitHub Actions client and self-publication gates
-        run: node --test scripts/ci/deploy-coordinator-client.test.mjs scripts/ci/deploy-coordinator-publication.test.js
+        run: node --test scripts/ci/deploy-coordinator-client.test.mjs scripts/ci/deploy-coordinator-publication.test.js scripts/ci/deploy-coordinator-vars-switch.test.mjs
       - name: Accept the source Worker, lane lock and stop fence in workerd
         run: node --test apps/deploy-coordinator/scripts/verify-worker-runtime.mjs
       - name: Build the Worker
@@ -390,7 +390,7 @@ jobs:
         if: failure() && !cancelled() && steps.restore.outcome == 'success'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.DEPLOY_COORDINATOR_CLOUDFLARE_API_TOKEN }}
-        run: node scripts/ci/cf-worker-settings.mjs after scripts/ci/fixtures/cf-worker-parity/deploy-coordinator.json "$RUNNER_TEMP/deploy-coordinator-settings-before.json" "$RUNNER_TEMP/deploy-coordinator-settings-restored.json"
+        run: node scripts/ci/cf-worker-settings.mjs restored scripts/ci/fixtures/cf-worker-parity/deploy-coordinator.json "$RUNNER_TEMP/deploy-coordinator-settings-before.json" "$RUNNER_TEMP/deploy-coordinator-settings-restored.json"
       - name: Check restored public health
         if: failure() && !cancelled() && steps.restore.outcome == 'success'
         run: node apps/deploy-coordinator/scripts/publication-recovery.mjs restored-health https://deploy.tuturuuu.com/health

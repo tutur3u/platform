@@ -19,6 +19,17 @@ import {
   typeLabel,
 } from './cf-worker-settings-bindings.mjs';
 import { verifyPublicRoutes } from './cf-worker-settings-routes.mjs';
+import {
+  CLOUDFLARE_ID,
+  describeToken,
+  errorCodes,
+  failedResponseCodes,
+} from './cf-worker-settings-token.mjs';
+
+export {
+  describeToken,
+  tokenFingerprint,
+} from './cf-worker-settings-token.mjs';
 
 function canonical(value) {
   if (Array.isArray(value))
@@ -41,8 +52,6 @@ const digest = (value) =>
 // Diagnostics never print free-form server text (error messages, bodies):
 // only HTTP status, numeric error codes, our own request path and fields
 // validated against a fixed shape, so no encoding of a credential can leak.
-const CLOUDFLARE_ID = /^[0-9a-f]{32}$/;
-const TOKEN_STATUSES = new Set(['active', 'disabled', 'expired']);
 
 // node:assert appends actual values to custom messages; compare without a diff.
 function same(actual, expected, message) {
@@ -61,95 +70,6 @@ async function readJson(response, target) {
   }
   assert.ok(parsed, `settings snapshot returned malformed JSON for ${target}`);
   return body;
-}
-
-/** Numeric Cloudflare error codes from a response body, bounded. */
-function errorCodes(body) {
-  const codes = (Array.isArray(body?.errors) ? body.errors : [])
-    .map((error) => error?.code)
-    .filter((code) => Number.isSafeInteger(code))
-    .slice(0, 3);
-  return codes.length ? ` (codes ${codes.join(', ')})` : '';
-}
-
-async function failedResponseCodes(response) {
-  try {
-    return errorCodes(await response.json());
-  } catch {
-    return '';
-  }
-}
-
-/**
- * Fingerprint of a token id: the first 12 hex of its SHA-256, computed only
- * for a well-formed 32-hex id. The raw id is response-derived and could carry
- * an encoded credential, so it is never printed or returned.
- */
-export function tokenFingerprint(id) {
-  return CLOUDFLARE_ID.test(id)
-    ? `fp:${createHash('sha256').update(id).digest('hex').slice(0, 12)}`
-    : 'fp:<invalid>';
-}
-
-/**
- * Diagnostic only: identify which API token CI used. User tokens verify at
- * /user/tokens/verify and account-owned tokens at the account endpoint. Only a
- * fingerprint of the token id and a known status are printed; operators match
- * it against `sha256(id)` of the dashboard's candidate tokens. An unverifiable
- * token is reported but left to the settings readback to fail.
- */
-export async function describeToken({
-  accountId,
-  token,
-  fetchImpl = fetch,
-  log = console.log,
-}) {
-  if (!token) return null;
-  const attempts = [];
-  for (const [owner, path] of [
-    ['user', '/user/tokens/verify'],
-    [
-      'account',
-      `/accounts/${encodeURIComponent(accountId ?? '')}/tokens/verify`,
-    ],
-  ]) {
-    if (owner === 'account' && !accountId) break;
-    try {
-      const response = await fetchImpl(
-        `https://api.cloudflare.com/client/v4${path}`,
-        {
-          method: 'GET',
-          redirect: 'error',
-          signal: AbortSignal.timeout(30_000),
-          headers: { authorization: `Bearer ${token}` },
-        }
-      );
-      if (response.ok) {
-        const { result } = await response.json();
-        const description = {
-          owner,
-          fingerprint: tokenFingerprint(result?.id),
-          status: TOKEN_STATUSES.has(result?.status)
-            ? result.status
-            : 'unrecognized',
-        };
-        log(
-          `Cloudflare API token ${description.fingerprint} status ${description.status} (${owner} token)`
-        );
-        return description;
-      }
-      attempts.push(
-        `${owner} HTTP ${response.status}${await failedResponseCodes(response)}`
-      );
-    } catch (error) {
-      // Local fetch failures only; their names are fixed identifiers.
-      attempts.push(
-        `${owner} ${/^[A-Za-z]{1,40}$/.test(error?.name) ? error.name : 'error'}`
-      );
-    }
-  }
-  log(`Cloudflare API token could not be verified: ${attempts.join('; ')}`);
-  return null;
 }
 
 async function readSettings({ identity, accountId, token, fetchImpl = fetch }) {
@@ -578,6 +498,26 @@ export async function captureBefore({ plan, ...credentials }) {
 
 /** Capture live settings after publication; they must match the target. */
 export async function captureAfter({ plan, ...credentials }) {
+  return captureStage(plan, 'target', credentials);
+}
+
+/** After a restore, live must match the stage the before snapshot recorded. */
+export async function captureRestored({ plan, before, ...credentials }) {
+  if (plan.previous) {
+    assert.equal(
+      before.transition,
+      plan.transition.decision,
+      'before snapshot belongs to another settings transition'
+    );
+    assert.ok(
+      before.stage === 'previous' || before.stage === 'target',
+      'before snapshot has no recorded transition stage'
+    );
+  }
+  return captureStage(plan, before.stage, credentials);
+}
+
+async function captureStage(plan, stage, credentials) {
   if (!plan.previous)
     return captureSettings({
       identity: plan.target,
@@ -585,7 +525,7 @@ export async function captureAfter({ plan, ...credentials }) {
       ...credentials,
     });
   const raw = await readSettings({ identity: plan.target, ...credentials });
-  return transitionSnapshot(raw, plan, 'target', plan.target);
+  return transitionSnapshot(raw, plan, stage, plan[stage]);
 }
 
 function transitionSnapshot(raw, plan, stage, identity) {
@@ -634,38 +574,38 @@ export function compareTransition(plan, before, after) {
 
 async function main(phase, baseline, beforePath, afterPath) {
   assert.ok(
-    phase === 'before' || phase === 'after' || phase === 'verify',
-    'usage: before <baseline> <out> | after <baseline> <before> <out> | verify <baseline> <out>'
+    ['before', 'after', 'restored', 'verify'].includes(phase),
+    'usage: before <baseline> <out> | after <baseline> <before> <out> | restored <baseline> <before> <out> | verify <baseline> <out>'
   );
-  assert.ok(phase !== 'after' || afterPath, 'after snapshot path is required');
+  const compared = phase === 'after' || phase === 'restored';
+  assert.ok(!compared || afterPath, `${phase} snapshot path is required`);
   const plan = settingsPlan(JSON.parse(readFileSync(baseline, 'utf8')));
   const credentials = {
     accountId: process.env.CLOUDFLARE_ACCOUNT_ID,
     token: process.env.CLOUDFLARE_API_TOKEN,
   };
   await describeToken(credentials);
-  const before =
-    phase === 'after' ? JSON.parse(readFileSync(beforePath, 'utf8')) : null;
+  const before = compared ? JSON.parse(readFileSync(beforePath, 'utf8')) : null;
   // `verify` checks a first publication, which has no before snapshot: the
   // live Worker must match the recorded identity, allowing for the secret list
   // to catch up with the new version.
+  const capture = {
+    before: () => captureBefore({ plan, ...credentials }),
+    verify: () => captureBefore({ plan, ...credentials }),
+    after: () => captureAfter({ plan, ...credentials }),
+    restored: () => captureRestored({ plan, before, ...credentials }),
+  }[phase];
   const snapshot =
-    phase === 'before'
-      ? await captureBefore({ plan, ...credentials })
-      : phase === 'verify'
-        ? await retryMissingSecret(() =>
-            captureBefore({ plan, ...credentials })
-          )
-        : await retryMissingSecret(() =>
-            captureAfter({ plan, ...credentials })
-          );
+    phase === 'before' ? await capture() : await retryMissingSecret(capture);
   writeFileSync(
-    phase === 'after' ? afterPath : beforePath,
+    compared ? afterPath : beforePath,
     `${JSON.stringify(snapshot, null, 2)}\n`,
     { mode: 0o600 }
   );
-  // Persist the after evidence before the comparison can fail the job.
+  // Persist the evidence before the comparison can fail the job; a restore
+  // must bring back the before snapshot exactly.
   if (phase === 'after') compareTransition(plan, before, snapshot);
+  if (phase === 'restored') compareSettings(before, snapshot);
   console.log(
     `Worker settings ${phase} snapshot verified` +
       (snapshot.stage ? ` (${snapshot.stage} identity)` : '')
@@ -674,7 +614,7 @@ async function main(phase, baseline, beforePath, afterPath) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [argument] = process.argv.slice(2);
-  const phase = ['before', 'after', 'verify'].includes(argument)
+  const phase = ['before', 'after', 'restored', 'verify'].includes(argument)
     ? argument
     : 'settings';
   try {

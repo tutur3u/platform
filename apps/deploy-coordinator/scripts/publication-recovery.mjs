@@ -5,6 +5,7 @@ import { setTimeout as wait } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { currentDeployment } from '../../../scripts/ci/cf-worker-current-deployment.mjs';
 import { parseCfVersionId } from '../../../scripts/ci/cf-publication-command.mjs';
+import { settingsPlan } from '../../../scripts/ci/cf-worker-settings.mjs';
 import { currentVersion } from '../../../scripts/ci/control-worker-release.mjs';
 import { parseReleaseTagRef } from '../../../scripts/ci/independent-release-ci.mjs';
 
@@ -15,6 +16,18 @@ const ROOT = `https://api.cloudflare.com/client/v4/accounts/${ACCOUNT}/workers/s
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const SHA = /^[0-9a-f]{40}$/u;
 const HEALTH = 'https://deploy.tuturuuu.com/health';
+const BASELINE = new URL(
+  '../../../scripts/ci/fixtures/cf-worker-parity/deploy-coordinator.json',
+  import.meta.url
+);
+
+// Plain-text vars a publication may switch while live still matches the
+// transition's previous stage, as [previous, target]. Plain-text vars belong
+// to the version, so the one-step traffic restore brings the previous value
+// back and the restored settings check proves it. Nothing else qualifies.
+export const VERSION_BOUND_SWITCHES = new Map([
+  ['DEPLOY_COORDINATOR_MAIN_FOLLOW_ENABLED', ['false', 'true']],
+]);
 
 function uuid(value) {
   assert.match(value, UUID);
@@ -36,7 +49,39 @@ function same(entry, target) {
   });
 }
 
-export function pin(env, before) {
+/**
+ * A settings migration cannot be undone by a traffic-only rollback, so live
+ * must already match the target stage. The one exception is a reviewed
+ * transition whose only change is an allowlisted plain-text var switch.
+ */
+function admitStage(before, readBaseline) {
+  if (before.stage === 'target') return;
+  assert.equal(before.stage, 'previous');
+  const plan = settingsPlan(readBaseline());
+  assert.ok(plan.previous && plan.transition);
+  assert.deepEqual(plan.transition.fields, ['vars']);
+  assert.equal(before.transition, plan.transition.decision);
+  const from = plan.previous.vars;
+  const to = plan.target.vars;
+  // An added or removed var changes from or to undefined and is refused too.
+  // settingsPlan already refuses a vars transition that changes nothing.
+  for (const name of new Set([...Object.keys(from), ...Object.keys(to)]))
+    if (from[name] !== to[name])
+      assert.deepEqual(
+        [from[name], to[name]],
+        VERSION_BOUND_SWITCHES.get(name)
+      );
+  // Live matched the previous identity; pin its exact secret and var names
+  // too, so the publication cannot add, drop or rename one.
+  assert.deepEqual(before.secrets, [...new Set(plan.previous.secrets)].sort());
+  // Same order as the snapshot (cf-worker-settings verifyBindings).
+  assert.deepEqual(
+    before.bindings?.vars,
+    Object.keys(from).sort((a, b) => a.localeCompare(b))
+  );
+}
+
+export function pin(env, before, readBaseline = coordinatorBaseline) {
   assert.equal(env.GITHUB_REPOSITORY, 'tutur3u/platform');
   const tag = parseReleaseTagRef(env.GITHUB_REF);
   assert.ok(
@@ -60,17 +105,20 @@ export function pin(env, before) {
   assert.equal(env.CLOUDFLARE_ACCOUNT_ID, ACCOUNT);
   assert.equal(before.accountId, ACCOUNT);
   assert.equal(before.worker, WORKER);
-  // A settings migration cannot be undone by a traffic-only rollback.
-  assert.equal(before.stage, 'target');
+  admitStage(before, readBaseline);
   assert.equal(before.rollback.length, 1);
   const previous = single(before.rollback[0]);
-  assert.equal(previous.deployment, env.PREVIOUS_DEPLOYMENT_ID);
-  assert.equal(previous.version, env.PREVIOUS_VERSION_ID);
+  assert.equal(previous.deployment, uuid(env.PREVIOUS_DEPLOYMENT_ID));
+  assert.equal(previous.version, uuid(env.PREVIOUS_VERSION_ID));
   return {
     previous,
     sha: env.GITHUB_SHA,
     tag: `dc-${env.GITHUB_RUN_ID}-${env.GITHUB_RUN_ATTEMPT}`,
   };
+}
+
+export function coordinatorBaseline() {
+  return JSON.parse(readFileSync(BASELINE, 'utf8'));
 }
 
 export function provider(env) {

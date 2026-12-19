@@ -209,7 +209,10 @@ test('only failed acceptance of an owned publication permits recovery', () => {
       "failure() && !cancelled() && steps.restore.outcome == 'success'"
     );
   }
-  assert.match(step('restored_settings').run, /cf-worker-settings\.mjs after/u);
+  assert.match(
+    step('restored_settings').run,
+    /cf-worker-settings\.mjs restored /u
+  );
   assert.ok(deploy.steps.some((s) => s.run?.includes('restored-health')));
 });
 
