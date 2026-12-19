@@ -79,9 +79,11 @@ function fixture(t, { count = 2, edit = () => {} } = {}) {
   edit(versions, extra);
   const serving = versions.at(-1);
   const pipeline = versions[0];
+  // Every chain version serves the same modules unless an edit says not.
   const workerVersions = {
-    [`${serving.id}?include=modules`]: modulesFor(serving.id),
-    [`${pipeline.id}?include=modules`]: modulesFor(pipeline.id),
+    ...Object.fromEntries(
+      versions.map(({ id }) => [`${id}?include=modules`, modulesFor(id)])
+    ),
     ...extra.modules,
   };
   const value = providerFixture(t, { baseline: serving, workerVersions });
@@ -515,4 +517,121 @@ test('LIMITATION: a value rotation of an unlisted secret (secret_text or secret_
   );
   const before = await provider.snapshot(target);
   assert.equal(before.sha, PRIOR);
+});
+
+// Desk e E233a reference case, synthetic ids and module set only: a pipeline
+// upload, a NEXT_SECRET write, then the serving SIGNER write. Every link is
+// walked; the upload's SHA is only previousSha, the head stays the target.
+test('reference chain: upload, NEXT_SECRET write, serving SIGNER write', async (t) => {
+  const { provider, target, versions, serving, pipeline } = fixture(t);
+  const names = (version) =>
+    version.resources.bindings.map(({ name, type }) => `${name}:${type}`);
+  assert.deepEqual(
+    versions.map(({ annotations }) => annotations['workers/triggered_by']),
+    ['version_upload', 'secret', 'secret']
+  );
+  assert.deepEqual(
+    names(versions[1]).filter((name) => !names(versions[0]).includes(name)),
+    ['APP_COORDINATION_TOKEN_NEXT_SECRET:secret_text']
+  );
+  assert.deepEqual(
+    names(versions[2]).filter((name) => !names(versions[1]).includes(name)),
+    ['APP_COORDINATION_TOKEN_SIGNER:secret_text']
+  );
+  const before = await provider.snapshot(target);
+  assert.equal(before.sha, PRIOR);
+  assert.equal(before.version.id, serving.id);
+  assert.notEqual(before.version.id, pipeline.id);
+  assert.notEqual(before.version.id, versions[1].id);
+  assert.equal(await provider.versionIdentity(FAMILY, serving.id), PRIOR);
+});
+
+// The lower link (NEXT_SECRET write -> upload) was not read live: a mismatch
+// there alone, with the upper link equal, must refuse.
+const lowerLink = (change) => (versions) => {
+  for (const version of versions.slice(1)) change(version);
+};
+const lowerLinkRefusals = [
+  [
+    'an etag change',
+    lowerLink((version) => {
+      version.resources.script.etag = 'etag-other';
+    }),
+    FAIL.script,
+  ],
+  [
+    'a runtime change',
+    lowerLink((version) => {
+      version.resources.script_runtime.compatibility_date = '2026-12-01';
+    }),
+    FAIL.runtime,
+  ],
+  [
+    'a module change',
+    (versions, extra) => {
+      for (const { id } of versions.slice(1))
+        extra.modules[`${id}?include=modules`] = modulesFor(
+          id,
+          'export default 1;\n'
+        );
+    },
+    FAIL.modules,
+  ],
+  [
+    'an extra, unlisted secret name',
+    lowerLink((version) => {
+      version.resources.bindings.push({
+        name: 'OTHER_SECRET',
+        type: 'secret_text',
+      });
+    }),
+    FAIL.secretName,
+  ],
+  [
+    'a non-secret binding',
+    lowerLink((version) => {
+      version.resources.bindings.push({
+        name: 'KV',
+        type: 'kv_namespace',
+        namespace_id: 'x',
+      });
+    }),
+    FAIL.bindings,
+  ],
+  [
+    'an extra annotation on the NEXT_SECRET write',
+    (versions) => {
+      versions[1].annotations['workers/message'] = 'secret write';
+    },
+    FAIL.release,
+  ],
+];
+
+for (const [name, edit, text] of lowerLinkRefusals)
+  test(`refuses ${name} on the lower link only, writes nothing`, async (t) => {
+    const { provider, target, uploadRan } = fixture(t, { edit });
+    await assert.rejects(provider.snapshot(target), refusal(text));
+    await assert.rejects(
+      provider.versionIdentity(FAMILY, idOf(2)),
+      refusal(text)
+    );
+    const leg = await refusedReceipt(t, provider, target);
+    assert.equal(leg.failurePhase, 'reading-preimage');
+    assert.equal(leg.preimage, undefined);
+    assert.equal(uploadRan(), false);
+  });
+
+test('refuses a module change on a middle write even when the ends match', async (t) => {
+  const { provider, target, versions, uploadRan } = fixture(t, {
+    count: 3,
+    edit: (chain, extra) => {
+      extra.modules[`${chain[2].id}?include=modules`] = modulesFor(
+        chain[2].id,
+        'export default 1;\n'
+      );
+    },
+  });
+  assert.equal(versions.length, 4);
+  await assert.rejects(provider.snapshot(target), refusal(FAIL.modules));
+  assert.equal(uploadRan(), false);
 });

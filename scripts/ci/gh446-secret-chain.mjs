@@ -14,6 +14,9 @@
 // value change of ANY secret, listed or not, passes a step whose names and
 // types are unchanged. Only added or removed names are bound to the list.
 //
+// Every link, serving head down to the release, must hold equal etag,
+// runtime and module digests (Desk e E233a ruling 2), not only the two ends.
+//
 // Interface (stable; other publishers consume it): walkSecretChain({ head,
 // listing, readVersion, isRelease, moduleDigests }) -> { release, steps }.
 // The caller keeps `head` as its baseline and restore target.
@@ -183,8 +186,8 @@ export function assertSecretStep(child, parent) {
 
 /**
  * Walks from `head` (the serving version) back through contiguous secret
- * writes to the version `isRelease` recognises, and proves the two hold the
- * same module bytes. `listing` is the newest-first versions page;
+ * writes to the version `isRelease` recognises, and proves every link holds
+ * the same module digests (each version read once, at most CAP + 1). `listing` is the newest-first versions page;
  * `readVersion(id)` and `moduleDigests(id)` are the publisher's reads.
  * Returns the release version and the walked step count; the caller keeps
  * `head` as its restore target.
@@ -204,6 +207,15 @@ export async function walkSecretChain({
   const items = listed(listing);
   let index = items.findIndex(({ id }) => id === head.id);
   assert.ok(index >= 0 && items[index].number === head.number, FAIL.contiguous);
+  const digests = new Map();
+  const modulesOf = (id) => {
+    if (!digests.has(id))
+      digests.set(
+        id,
+        read(() => moduleDigests(id))
+      );
+    return digests.get(id);
+  };
   let child = head;
   for (let steps = 1; ; steps += 1) {
     assert.ok(steps <= SECRET_CHAIN_CAP, FAIL.cap);
@@ -219,6 +231,16 @@ export async function walkSecretChain({
       FAIL.contiguous
     );
     assertSecretStep(child, parent);
+    const [mine, theirs] = await Promise.all([
+      modulesOf(child.id),
+      modulesOf(parent.id),
+    ]);
+    assert.ok(
+      plain(mine) &&
+        Object.keys(mine).length > 0 &&
+        isDeepStrictEqual(mine, theirs),
+      FAIL.modules
+    );
     if (!isSecretWrite(parent)) {
       let recognised = false;
       try {
@@ -227,16 +249,6 @@ export async function walkSecretChain({
         recognised = false;
       }
       assert.ok(recognised, FAIL.release);
-      const [live, released] = await Promise.all([
-        read(() => moduleDigests(head.id)),
-        read(() => moduleDigests(parent.id)),
-      ]);
-      assert.ok(
-        plain(live) &&
-          Object.keys(live).length > 0 &&
-          isDeepStrictEqual(live, released),
-        FAIL.modules
-      );
       return { release: parent, steps };
     }
     child = parent;
