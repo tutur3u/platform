@@ -69,6 +69,9 @@ const {
 } = require('./check-changed/tsrs.js');
 const { createChildEnv } = require('./pre-commit.js');
 const ROOT = path.resolve(__dirname, '..');
+// Steps that run node --test files under scripts/, plugins/ and .github/actions.
+// The hook must look for untracked inputs there for each of them.
+const SCRIPT_TEST_STEP_IDS = new Set(['script-tests', 'migration-guard-tests']);
 
 function parseArgs(argv) {
   const options = {
@@ -302,13 +305,13 @@ function main(argv = process.argv.slice(2), deps = {}) {
       ...new Set(
         [
           ...changes.map((change) => workspaceOf(change.file)),
-          ...(steps.some((step) => step.id === 'script-tests')
+          ...(steps.some((step) => SCRIPT_TEST_STEP_IDS.has(step.id))
             ? ['scripts', 'plugins', '.github/actions']
             : []),
           ...worktreeSteps.map((step) => step.typeCheck?.workspace ?? step.cwd),
           ...worktreeSteps.flatMap((step) => step.inputPaths ?? []),
           ...steps
-            .filter((step) => step.id === 'script-tests')
+            .filter((step) => SCRIPT_TEST_STEP_IDS.has(step.id))
             .flatMap((step) => step.args.filter((arg) => !arg.startsWith('-')))
             .map((file) => path.posix.dirname(file)),
         ].filter(Boolean)

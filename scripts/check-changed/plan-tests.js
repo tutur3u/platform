@@ -20,10 +20,10 @@ const WORKFLOW_POLICY_TESTS = [
   'scripts/ci/check-workflow-config.test.js',
   'scripts/ci/pr-label-gate.test.js',
 ];
-// A change to a pinned staging or Cloudflare Web producer needs its marker
-// contract tests even when no test file changes.
 const MIGRATION_GUARD_TEST =
   /^scripts\/ci\/production-migration-sql-[^/]+\.test\.mjs$/;
+// A change to a pinned staging or Cloudflare Web producer needs its marker
+// contract tests even when no test file changes.
 const MIGRATION_CONTRACT_TESTS = [
   'scripts/ci/staging-contract-allowlist.test.js',
   'scripts/ci/production-migration-target.test.js',
