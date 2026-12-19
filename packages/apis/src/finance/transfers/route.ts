@@ -300,12 +300,12 @@ export async function PATCH(
     .upsert([originUpdate, destinationUpdate], { onConflict: 'id' });
 
   if (updateError) {
-    await sbAdmin
-      .from('workspace_wallet_transfers')
-      .delete()
-      .eq('from_transaction_id', linkPayload.from_transaction_id)
-      .eq('to_transaction_id', linkPayload.to_transaction_id);
-
+    notifyTransferIntegrityIncident({
+      wsId: normalizedWsId,
+      fromTransactionId: linkPayload.from_transaction_id,
+      toTransactionId: linkPayload.to_transaction_id,
+      updateError: updateError.message,
+    });
     return NextResponse.json(
       { message: 'Error updating transfer transactions' },
       { status: 500 }
