@@ -1,5 +1,8 @@
 import { readdirSync } from 'node:fs';
-import { WEB_OWNED_MOUNT_SUBPATHS } from '../../../gateway/src/mount-web-paths';
+import {
+  matchMountWebPath,
+  WEB_OWNED_MOUNT_SUBPATHS,
+} from '../../../gateway/src/mount-web-paths';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   docsLegacyRedirectPath,
@@ -87,6 +90,31 @@ describe('Wiki legacy URLs', () => {
     '/%2f/wiki',
   ])('leaves %s alone', (path) => {
     expect(wikiLegacyRedirectPath(path)).toBeNull();
+  });
+
+  it('strips a long run of trailing slashes', () => {
+    expect(
+      wikiLegacyRedirectPath('/acme/wiki/space' + '/'.repeat(50_000))
+    ).toBe('/wiki/acme/space');
+  });
+
+  it.each([
+    '..;',
+    'page%3bfoo',
+    '%ef%bc%8e',
+    '%ef%bc%8f',
+    '%ef%bc%bc',
+    '%e2%80%a5',
+    '%25u002e',
+    'tail%20',
+    'tail.',
+    '%61lias',
+  ])('rejects %s with the same decision as the gateway', (segment) => {
+    const target = '/wiki/acme/' + segment;
+    expect(
+      matchMountWebPath('https://tuturuuu.com' + target, target, '/wiki')
+    ).toBe('invalid');
+    expect(wikiLegacyRedirectPath('/acme/wiki/' + segment)).toBeNull();
   });
 
   it('leaves every static Web route with Web', () => {

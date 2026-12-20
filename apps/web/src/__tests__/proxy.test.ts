@@ -248,6 +248,8 @@ describe('web proxy api handling', () => {
   it.each([
     '/acme/wiki',
     '/ab/wiki',
+    '/EN/wiki',
+    '/en-US/wiki',
     '/xx/acme/wiki',
     '/EN/acme/wiki',
     '/en-US/acme/wiki',
@@ -264,7 +266,7 @@ describe('web proxy api handling', () => {
       })
     );
     expect(response.headers.get('location')).toBe(
-      path === '/acme/wiki' || path === '/ab/wiki'
+      path === '/acme/wiki' || path === '/ab/wiki' || path === '/en-US/wiki'
         ? 'https://tuturuuu.com/wiki/' + path.split('/')[1]
         : login
     );

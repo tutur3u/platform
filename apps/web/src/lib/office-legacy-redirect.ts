@@ -8,16 +8,21 @@ import { type Locale, supportedLocales } from '@/i18n/routing';
 
 export function wikiLegacyRedirectPath(pathname: string): string | null {
   if (!pathname.startsWith('/')) return null;
-  const segments = pathname.replace(/\/+$/u, '').slice(1).split('/');
+  let end = pathname.length;
+  while (end > 1 && pathname[end - 1] === '/') end--;
+  const segments = pathname.slice(1, end).split('/');
   // Reject separators and traversal before URL parsing can normalize them.
   for (const segment of segments) {
     try {
-      const decoded = decodeURIComponent(segment);
+      // Match the gateway's checks before forwarding the original spelling.
+      for (const [escape] of segment.matchAll(/%[0-9a-f]{2}/giu)) {
+        const byte = Number.parseInt(escape.slice(1), 16);
+        if (/^[A-Za-z0-9._~-]$/u.test(String.fromCharCode(byte))) return null;
+      }
+      const decoded = decodeURIComponent(segment).normalize('NFKC');
       if (
         !decoded ||
-        decoded === '.' ||
-        decoded === '..' ||
-        /[/\\\p{Cc}?#]|%[0-9a-f]{2}/iu.test(decoded)
+        /[/\\;\p{Cc}?#]|[. ]$|%(?:[0-9a-f]{2}|u[0-9a-f]{4})/iu.test(decoded)
       )
         return null;
     } catch {
