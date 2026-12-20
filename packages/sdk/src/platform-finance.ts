@@ -4,6 +4,7 @@ import {
   type InternalApiQuery,
 } from '@tuturuuu/internal-api/client';
 import type { TuturuuuUserClient } from './platform';
+import { FinanceInstrumentsClient } from './platform-finance-instruments';
 import {
   type FinancePaginatedResponse,
   withFinancePagination,
@@ -246,7 +247,11 @@ function buildTransactionExportQuery(query: TransactionExportQuery) {
 }
 
 export class FinanceClient {
-  constructor(private readonly client: TuturuuuUserClient) {}
+  readonly instruments: FinanceInstrumentsClient;
+
+  constructor(private readonly client: TuturuuuUserClient) {
+    this.instruments = new FinanceInstrumentsClient(client);
+  }
 
   private api<T>(
     path: string,
