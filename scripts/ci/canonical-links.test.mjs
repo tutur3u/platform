@@ -53,6 +53,10 @@ function urlConstructor(node) {
 // origin or a protocol. Check both interpretations when followed by //.
 function destinations(value) {
   if (!value.includes(opaque)) return [value];
+  // An interpolation alone does not imply a root slash. Only treat a
+  // dynamic prefix as an origin or scheme when URL punctuation follows.
+  if (value.startsWith(opaque) && !/^(?:__expr__)+(?:[\\/]|:\/\/)/.test(value))
+    return [];
   const variants = [];
   let path = value;
   if (path.startsWith(opaque + '://')) path = path.slice(opaque.length + 1);
@@ -527,3 +531,23 @@ for (const path of [
     );
   });
 }
+
+for (const source of [
+  'function script(){return `${header("pre-push")}${chainLookup(context)}\\nruntime=${quote(runtime)}\\ntmp=$(mktemp /tmp/example.XXXXXX)\\nprintf "%s"`}',
+  'function percent(){return `${(value * 100).toFixed(1)}%`}',
+  'const summary = probe => `${formatBytes(probe.freeBytes)} free (${probe.freePercent.toFixed(1)}%) on the volume holding ${cwd}`',
+  'found.push(`${probe.freePercent.toFixed(1)}% free < ${thresholds.minFreePercent * factor}%`)',
+  'found.push(`${probe.inodeFreePercent.toFixed(1)}% inodes free < ${thresholds.minFreeInodePercent * factor}%`)',
+  'reasons.push(`${probe.freePercent.toFixed(1)}% free < ${thresholds.minFreePercent}%`)',
+  'reasons.push(`${probe.inodeFreePercent.toFixed(1)}% inodes free < ${thresholds.minFreeInodePercent}%`)',
+  'volumes.map(volume => `${volume.pressure.toUpperCase().padEnd(8)} ${volume.path}: ${formatBytes(volume.freeBytes)} free of ${formatBytes(volume.totalBytes)} (${volume.freePercent.toFixed(1)}%)`)',
+  'const health = h => `${((num(get(h,"errorRate")) ?? 0)*100).toFixed(2)}% (${get(h,"errors")} in 15 min)`',
+]) {
+  test('non-link template ' + source, () => {
+    assert.deepEqual(check(source), []);
+  });
+}
+
+test('opaque origin still exposes workspace-first links', () => {
+  assert.deepEqual(check('const href = `${getOrigin()}/team/boards/1`'), [1]);
+});
