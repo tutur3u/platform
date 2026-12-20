@@ -1,5 +1,6 @@
 'use client';
 
+import { FinanceReportTranslation } from '../../overview/report-translation';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowDownCircle,
@@ -39,7 +40,7 @@ import {
 import { computeAccessibleLabelStyles } from '@tuturuuu/utils/label-colors';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState, useContext } from 'react';
 import * as z from 'zod';
 import { CategoryScope } from '../../overview/report-picker';
 import { useFinanceHref } from '../../finance-route-context';
@@ -92,6 +93,7 @@ function generateRandomColor(): string {
 
 export function TransactionCategoryForm({ wsId, data, onFinish }: Props) {
   const t = useTranslations();
+  const reportTranslation = useContext(FinanceReportTranslation);
   const queryClient = useQueryClient();
   const financeHref = useFinanceHref();
   const [reportDefault, setReportDefault] = useState<boolean>();
@@ -365,7 +367,7 @@ export function TransactionCategoryForm({ wsId, data, onFinish }: Props) {
           />
         </div>
 
-        {t.has?.('finance-report.exclude') && (
+        {reportTranslation && (
           <CategoryScope
             wsId={wsId}
             categoryId={data?.id}

@@ -1,4 +1,5 @@
 'use client';
+import { useReportTranslation } from './report-translation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRightLeft, Box, ChevronRight } from '@tuturuuu/icons';
 import {
@@ -8,7 +9,7 @@ import {
   updateTransaction,
 } from '@tuturuuu/internal-api/finance';
 import Link from 'next/link';
-import { useLocale, useTranslations } from 'next-intl';
+import { useLocale } from 'next-intl';
 import { useState } from 'react';
 import { Button } from '../../button';
 import {
@@ -41,7 +42,7 @@ function Entry({
   canEdit,
   money,
 }: Pick<Detail, 'wsId' | 'canEdit' | 'money'> & { row: FinanceReportRow }) {
-  const t = useTranslations('finance-report'),
+  const t = useReportTranslation(),
     locale = useLocale();
   const [open, setOpen] = useState(false);
   const [value, setValue] = useState(row.override_flag);
@@ -110,7 +111,9 @@ function Entry({
       </DialogTrigger>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle className="wrap-anywhere">{title}</DialogTitle>
+          <DialogTitle>
+            <span className="wrap-anywhere">{title}</span>
+          </DialogTitle>
         </DialogHeader>
         <p className="text-muted-foreground text-sm">
           {date} · {money(row.amount)}
@@ -158,7 +161,7 @@ export function Capital({
   actorId: string;
 }) {
   const { report, wsId, hidden, money } = details;
-  const t = useTranslations('finance-report');
+  const t = useReportTranslation();
   const [cursors, setCursors] = useState<Cursor[]>([]);
   const cursor = cursors.at(-1);
   const page = useQuery({
@@ -297,7 +300,7 @@ export function Capital({
   );
 }
 export function Transfers({ report, hidden, money }: Display) {
-  const t = useTranslations('finance-report');
+  const t = useReportTranslation();
   if (!report.transfers.count) return null;
   return (
     <FinancePanel title={t('transfers')} icon={<ArrowRightLeft />}>
@@ -316,7 +319,7 @@ export function Transfers({ report, hidden, money }: Display) {
   );
 }
 export function Recent(props: Detail) {
-  const t = useTranslations('finance-report');
+  const t = useReportTranslation();
   return (
     <FinancePanel
       title={t('activity')}
@@ -339,7 +342,7 @@ export function Recent(props: Detail) {
 }
 
 export function Spending({ report, money, hidden }: Display) {
-  const t = useTranslations('finance-report');
+  const t = useReportTranslation();
   const locale = useLocale();
   const [expanded, expand] = useState(false);
   const total = report.current.total_expense;

@@ -2,6 +2,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { FinanceReport } from '@tuturuuu/internal-api/finance';
 import { describe, expect, it, vi } from 'vitest';
+import type { ReactElement } from 'react';
+import { FinanceReportTranslation } from './report-translation';
 import { Capital, Spending, Transfers } from './report-panels';
 const { update } = vi.hoisted(() => ({
   update: vi.fn().mockResolvedValue({ message: 'success' }),
@@ -50,9 +52,16 @@ const details = {
   canEdit: true,
   wsId: 'workspace',
 };
+function renderReport(ui: ReactElement) {
+  return render(
+    <FinanceReportTranslation.Provider value={(key) => key}>
+      {ui}
+    </FinanceReportTranslation.Provider>
+  );
+}
 function show(canRead: boolean) {
   const toggle = vi.fn();
-  render(
+  renderReport(
     <QueryClientProvider client={new QueryClient()}>
       <Capital
         details={details}
@@ -82,7 +91,7 @@ describe('everyday report panels', () => {
     );
   });
   it('uses Other beyond five categories and keeps transfers separate', () => {
-    render(
+    renderReport(
       <>
         <Spending {...details} />
         <Transfers {...details} />
@@ -95,7 +104,7 @@ describe('everyday report panels', () => {
     expect(screen.getByText('80')).toBeInTheDocument();
   });
   it('does not expose category rankings when masked', () => {
-    render(<Spending {...details} hidden />);
+    renderReport(<Spending {...details} hidden />);
     expect(screen.queryByText('Group 0')).toBeNull();
     expect(screen.queryByRole('progressbar')).toBeNull();
   });

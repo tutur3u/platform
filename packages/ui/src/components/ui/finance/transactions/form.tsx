@@ -1,4 +1,5 @@
 'use client';
+import { FinanceReportTranslation } from '../overview/report-translation';
 import {
   useInfiniteQuery,
   useMutation,
@@ -44,7 +45,7 @@ import {
 } from '@tuturuuu/utils/task-date-timezone';
 import { useRouter } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useContext } from 'react';
 import { TransactionScope } from '../overview/report-picker';
 import { FormBasicTab } from './form-basic-tab';
 import { FormContentDialog } from './form-content-dialog';
@@ -149,6 +150,7 @@ export function TransactionForm({
   permissionRequestUser,
 }: TransactionFormProps) {
   const t = useTranslations();
+  const reportTranslation = useContext(FinanceReportTranslation);
   const locale = useLocale();
   const queryClient = useQueryClient();
 
@@ -1140,7 +1142,7 @@ export function TransactionForm({
 
             {/* Tab 2: More - Tags, Report, and Confidential settings */}
             <TabsContent value="more" className="space-y-4">
-              {!isTransfer && t.has?.('finance-report.as') && (
+              {!isTransfer && reportTranslation && (
                 <TransactionScope
                   wsId={wsId}
                   transactionId={data?.id}

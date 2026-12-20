@@ -1,7 +1,7 @@
 'use client';
+import { useReportTranslation } from './report-translation';
 import { useQuery } from '@tanstack/react-query';
 import { getFinanceReportSettings } from '@tuturuuu/internal-api/finance';
-import { useTranslations } from 'next-intl';
 import { useId } from 'react';
 import { Label } from '../../label';
 import {
@@ -35,7 +35,7 @@ function useReportSettings({ wsId, categoryId, transactionId }: SettingProps) {
 export function CategoryScope(
   props: SettingProps & { value?: boolean; onChange: (next: boolean) => void }
 ) {
-  const t = useTranslations('finance-report');
+  const t = useReportTranslation();
   const { data, isError } = useReportSettings(props);
   const id = useId();
   if (isError)
@@ -75,7 +75,7 @@ export function ReportPicker({
   defaultValue?: boolean;
   disabled: boolean;
 }) {
-  const t = useTranslations('finance-report');
+  const t = useReportTranslation();
   const id = useId();
   return (
     <div className="grid gap-2">
@@ -111,7 +111,7 @@ export function ReportPicker({
 export function TransactionScope(
   props: SettingProps & { value?: Override; onChange: (next: Override) => void }
 ) {
-  const t = useTranslations('finance-report');
+  const t = useReportTranslation();
   const { data, isError } = useReportSettings(props);
   if (isError)
     return (
