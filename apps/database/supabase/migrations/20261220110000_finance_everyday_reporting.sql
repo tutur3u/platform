@@ -32,7 +32,7 @@ begin
 end;
 $$;
 
-revoke execute on function private.guard_finance_category_report_default()
+revoke all on function private.guard_finance_category_report_default()
   from public, anon, authenticated;
 
 drop trigger if exists guard_finance_category_report_default on public.transaction_categories;
