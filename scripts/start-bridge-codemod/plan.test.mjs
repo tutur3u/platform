@@ -175,6 +175,30 @@ test('generated config targets the staging Worker and keeps Next build', (t) => 
   assert.deepEqual(config.stripSegments, { '[locale]': { locale: 'vi' } });
 });
 
+test('keeps reserved workspace routes ahead of local routes after removing Next', (t) => {
+  const root = createFixtureRepo(t);
+  const app = path.join(root, 'apps/demo');
+  const file = 'src/start-bridge/central-first.ts';
+  writeTree(app, {
+    'next.config.ts':
+      'export default { beforeFiles: createTuturuuuWebWorkspaceApiRewrites() };',
+  });
+  const first = plan(root);
+  const reserved = generated(first, file);
+  assert.match(
+    reserved,
+    /TUTURUUU_WEB_WORKSPACE_API_RESERVED_PATHS as centralFirst/
+  );
+  applyPlan(root, first, { spawn: noCommands });
+  fs.unlinkSync(path.join(app, 'next.config.ts'));
+  assert.equal(generated(plan(root), file), reserved);
+  writeTree(app, { 'next.config.ts': 'export default {};' });
+  assert.match(
+    generated(plan(root), file),
+    /centralFirst: readonly string\[\] = \[\]/
+  );
+});
+
 test('generator inputs come from the app configuration, not hand edits', (t) => {
   const root = createFixtureRepo(t);
   // Defaults: no proxy config, no Web rewrites, no app-base resolver.

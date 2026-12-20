@@ -110,9 +110,14 @@ export function detectInputs(repoRoot, appPath, inventory, manifest) {
     {};
   return {
     proxyMatcher: /export\s+const\s+config\b/u.test(proxySource),
-    workspaceApiCentralFirst: /createTuturuuuWebWorkspaceApiRewrites/u.test(
-      nextConfig ?? ''
-    ),
+    // After Next is removed the generated bridge retains the app's routing
+    // decision. An existing Next config still takes precedence, even if empty.
+    workspaceApiCentralFirst:
+      nextConfig === undefined
+        ? /^export\s*\{\s*TUTURUUU_WEB_WORKSPACE_API_RESERVED_PATHS\s+as\s+centralFirst\s*\}\s*from\s*['"]@tuturuuu\/utils\/web-workspace-api-paths['"]/mu.test(
+            read(repoRoot, `${appPath}/${CENTRAL_FIRST}`) ?? ''
+          )
+        : /createTuturuuuWebWorkspaceApiRewrites/u.test(nextConfig),
     og: sources.some((source) => /from\s+['"]next\/og['"]/u.test(source)),
     appBase:
       /export function registerDefaultAppBaseResolver/u.test(internalApi) &&
