@@ -1,0 +1,6 @@
+{
+  "title": "{tier} Plan Required",
+  "description": "The {feature} feature requires a {tier} plan or higher.",
+  "rollout_notice": "Please note that paid subscriptions are slowly rolling out and are currently unavailable. We appreciate your patience as we work to make this available to everyone.",
+  "contact_support": "If you require immediate access to this feature, please contact our support team."
+}

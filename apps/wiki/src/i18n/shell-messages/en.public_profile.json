@@ -1,0 +1,12 @@
+{
+  "edit_profile": "Edit profile",
+  "load_failed": "Your profile could not be loaded. Try again later.",
+  "no_username": "Choose a username in Profile to get a public profile link.",
+  "copyFailed": "The link could not be copied. Select it below to copy manually.",
+  "copyLink": "Copy public profile link",
+  "linkCopied": "Public link copied.",
+  "manualCopyLink": "Public profile link",
+  "title": "Tuturuuu profile",
+  "tab_description": "See your profile as others see it and share its link.",
+  "tab_label": "Public profile"
+}

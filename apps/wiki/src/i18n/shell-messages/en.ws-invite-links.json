@@ -1,0 +1,18 @@
+{
+  "create-error": "Failed to create invite link",
+  "create-success": "Invite link created successfully",
+  "delete-error": "Failed to delete invite link",
+  "delete-success": "Invite link deleted successfully",
+  "copy-success": "Invite link copied to clipboard",
+  "create-link": "Create Invite Link",
+  "description": "Create shareable invite links that allow users to join your workspace instantly without needing a formal email invitation.",
+  "title": "Invite Links",
+  "membership-short-guest": "Guest",
+  "membership-short-member": "Member",
+  "copy-link": "Copy Link",
+  "delete-link": "Delete Link",
+  "no-links": "No invite links yet",
+  "create-description": "Create a shareable link that allows anyone to join your workspace",
+  "delete-confirm-title": "Confirm deletion",
+  "delete-confirmation-description": "This action cannot be undone. All users who joined via this link will remain members."
+}

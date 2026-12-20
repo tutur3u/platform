@@ -1,0 +1,6 @@
+{
+  "title": "Yêu cầu Gói {tier}",
+  "description": "Tính năng {feature} yêu cầu gói {tier} hoặc cao hơn.",
+  "rollout_notice": "Xin lưu ý rằng các gói đăng ký trả phí đang được triển khai dần dần và hiện tại chưa khả dụng. Chúng tôi đánh giá cao sự kiên nhẫn của bạn khi chúng tôi làm việc để cung cấp tính năng này cho tất cả mọi người.",
+  "contact_support": "Nếu bạn cần truy cập ngay vào tính năng này, vui lòng liên hệ với đội ngũ hỗ trợ của chúng tôi."
+}

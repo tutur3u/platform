@@ -1,0 +1,46 @@
+{
+  "manage_settings": "Manage your {label} settings",
+  "back_to_app": "Back to app",
+  "search_settings_placeholder": "Search settings...",
+  "calendar": {
+    "show_lunar_calendar": "Show Lunar Calendar",
+    "show_lunar_calendar_description": "Display Vietnamese lunar dates on the calendar. Auto-enabled for Vietnamese locale.",
+    "default_view": "Default view",
+    "default_view_description": "The view a calendar opens with."
+  },
+  "keyboard_shortcuts": {
+    "calendar_agenda": "Agenda view",
+    "calendar_day": "Day view",
+    "calendar_four_days": "4-day view",
+    "calendar_month": "Month view",
+    "calendar_views": "Calendar views",
+    "calendar_week": "Week view",
+    "calendar_year": "Year view",
+    "close_settings": "Close settings",
+    "first_section": "First section",
+    "global": "Global",
+    "hide_sidebar": "Minimal sidebar",
+    "last_section": "Last section",
+    "next_section": "Next section",
+    "open_apps": "Open app launcher",
+    "open_commands": "Open command search",
+    "open_settings": "Open settings",
+    "page_shortcuts_hint": "Calendar shortcuts apply while viewing a calendar, outside editors and dialogs.",
+    "previous_section": "Previous section",
+    "search_settings": "Search settings",
+    "settings_dialog": "Settings dialog",
+    "toggle_sidebar": "Expand or collapse sidebar"
+  },
+  "preferences": {
+    "sidebar_nav_labels": "Show navigation labels",
+    "sidebar_nav_labels_description": "Show names under the icons while the sidebar is collapsed.",
+    "sidebar_behavior": "Sidebar Behavior",
+    "sidebar_behavior_description": "Choose how the sidebar behaves by default. This setting syncs across all your browsers.",
+    "sidebar_collapsed": "Collapsed",
+    "sidebar_expanded": "Expanded",
+    "sidebar_hover": "Hover",
+    "sidebar_local_override": "Local Override",
+    "sidebar_local_override_description": "Use a different sidebar setting for this browser only, instead of your account-wide preference.",
+    "sidebar_minimal": "Minimal"
+  }
+}

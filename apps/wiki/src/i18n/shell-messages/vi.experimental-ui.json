@@ -1,0 +1,24 @@
+{
+  "setting_title": "Giao diện Sorbet",
+  "setting_description": "Giao diện mặc định của Tuturuuu trên mọi ứng dụng. Tắt để dùng giao diện cổ điển. Lưu vào tài khoản của bạn.",
+  "setting_toggle_label": "Dùng giao diện Sorbet",
+  "palette_title": "Bảng màu",
+  "presets": {
+    "blueberry": "Việt quất",
+    "graphite": "Than chì",
+    "high-contrast": "Tương phản cao",
+    "lagoon": "Đầm phá",
+    "lavender": "Oải hương",
+    "mango": "Xoài",
+    "matcha": "Trà xanh",
+    "midnight": "Nửa đêm",
+    "rose": "Hồng",
+    "sorbet": "Sorbet"
+  },
+  "corners_title": "Góc bo",
+  "corners": {
+    "round": "Tròn",
+    "sharp": "Vuông",
+    "soft": "Mềm"
+  }
+}

@@ -2,40 +2,69 @@ import { resolveRequestLocale } from '@tuturuuu/utils/i18n-root-locale';
 import { getRequestConfig } from 'next-intl/server';
 import { routing } from './routing';
 
-const messageLoaders = {
-  en: async () => ({
-    ...(await import('../../messages/en.json')).default,
-    command_launcher: (
-      await import('./shell-messages/en.command_launcher.json')
-    ).default,
-    mobile_dock: (await import('./shell-messages/en.mobile_dock.json')).default,
-    notifications: (await import('./shell-messages/en.notifications.json'))
-      .default,
-    'version-badge': (await import('./shell-messages/en.version-badge.json'))
-      .default,
-    common: {
-      ...(await import('./shell-messages/en.common-1.json')).default,
-      ...(await import('./shell-messages/en.common-2.json')).default,
-      ...(await import('./shell-messages/en.common-3.json')).default,
-    },
-  }),
-  vi: async () => ({
-    ...(await import('../../messages/vi.json')).default,
-    command_launcher: (
-      await import('./shell-messages/vi.command_launcher.json')
-    ).default,
-    mobile_dock: (await import('./shell-messages/vi.mobile_dock.json')).default,
-    notifications: (await import('./shell-messages/vi.notifications.json'))
-      .default,
-    'version-badge': (await import('./shell-messages/vi.version-badge.json'))
-      .default,
-    common: {
-      ...(await import('./shell-messages/vi.common-1.json')).default,
-      ...(await import('./shell-messages/vi.common-2.json')).default,
-      ...(await import('./shell-messages/vi.common-3.json')).default,
-    },
-  }),
-};
+type Locale = (typeof routing.locales)[number];
+type Messages = Record<string, unknown>;
+
+/**
+ * Shared shell namespaces, one `shell-messages/<locale>.<namespace>.json`
+ * fragment each. `common` is sharded as `<locale>.common-<n>.json`.
+ */
+export const SHELL_NAMESPACES = [
+  'account-integrations',
+  'account_switcher',
+  'command_launcher',
+  'experimental-ui',
+  'external-projects',
+  'mobile_dock',
+  'nav-upgrade-dialog',
+  'notifications',
+  'onboarding_guide',
+  'public_profile',
+  'satellite-account-settings',
+  'satellite-workspace-settings',
+  'search',
+  'settings',
+  'settings-account',
+  'upgrade_dialog',
+  'version-badge',
+  'workspace-invitation',
+  'workspace-settings-layout',
+  'ws-invite-links',
+  'ws-members',
+  'ws-roles',
+  'ws-settings',
+] as const;
+
+export const COMMON_SHARDS = [1, 2, 3] as const;
+
+async function loadMessages(locale: Locale): Promise<Messages> {
+  const [bundle, commonShards, shell] = await Promise.all([
+    import(`../../messages/${locale}.json`),
+    Promise.all(
+      COMMON_SHARDS.map(
+        (shard) => import(`./shell-messages/${locale}.common-${shard}.json`)
+      )
+    ),
+    Promise.all(
+      SHELL_NAMESPACES.map(
+        async (namespace) =>
+          [
+            namespace,
+            (await import(`./shell-messages/${locale}.${namespace}.json`))
+              .default as Messages,
+          ] as const
+      )
+    ),
+  ]);
+  return {
+    ...(bundle.default as Messages),
+    ...Object.fromEntries(shell),
+    common: Object.assign(
+      {},
+      ...commonShards.map((shard) => shard.default as Messages)
+    ),
+  };
+}
 
 export default getRequestConfig(async ({ locale: explicit, requestLocale }) => {
   const locale = resolveRequestLocale(
@@ -43,5 +72,5 @@ export default getRequestConfig(async ({ locale: explicit, requestLocale }) => {
     explicit ?? (await requestLocale),
     routing.defaultLocale
   );
-  return { locale, messages: await messageLoaders[locale]() };
+  return { locale, messages: await loadMessages(locale) };
 });

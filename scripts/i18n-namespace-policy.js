@@ -44,11 +44,31 @@ const APP_NAMESPACE_ALLOWLIST = new Map([
   [
     'apps/wiki',
     new Set([
+      'account-integrations',
+      'account_switcher',
       'command_launcher',
       'common',
+      'experimental-ui',
+      'external-projects',
       'mobile_dock',
+      'nav-upgrade-dialog',
+      'notifications',
+      'onboarding_guide',
+      'public_profile',
+      'satellite-account-settings',
+      'satellite-workspace-settings',
+      'search',
+      'settings',
+      'settings-account',
+      'upgrade_dialog',
       'version-badge',
       'wiki',
+      'workspace-invitation',
+      'workspace-settings-layout',
+      'ws-invite-links',
+      'ws-members',
+      'ws-roles',
+      'ws-settings',
     ]),
   ],
   [
@@ -160,6 +180,7 @@ const SATELLITE_WORKSPACE_SETTINGS_APPS = new Set([
   'apps/track',
   'apps/web',
   'apps/whiteboards',
+  'apps/wiki',
 ]);
 
 const BARE_ROOT_KEY_APP_SCOPES = new Map([
@@ -191,6 +212,7 @@ const BARE_ROOT_KEY_FULL_SCOPE_APPS = new Set([
   'apps/docs-app',
   'apps/forms',
   'apps/git',
+  'apps/wiki',
 ]);
 
 // Namespaces that must stay in parity across the apps that render the shared

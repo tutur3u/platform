@@ -1,0 +1,24 @@
+{
+  "setting_title": "Sorbet design",
+  "setting_description": "The default Tuturuuu look in every app. Turn it off to use the classic design. Saved to your account.",
+  "setting_toggle_label": "Use the Sorbet design",
+  "palette_title": "Palette",
+  "presets": {
+    "blueberry": "Blueberry",
+    "graphite": "Graphite",
+    "high-contrast": "High contrast",
+    "lagoon": "Lagoon",
+    "lavender": "Lavender",
+    "mango": "Mango",
+    "matcha": "Matcha",
+    "midnight": "Midnight",
+    "rose": "Rosé",
+    "sorbet": "Sorbet"
+  },
+  "corners_title": "Corners",
+  "corners": {
+    "round": "Round",
+    "sharp": "Sharp",
+    "soft": "Soft"
+  }
+}

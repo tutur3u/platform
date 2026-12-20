@@ -1,0 +1,18 @@
+{
+  "create-error": "Không thể tạo liên kết mời",
+  "create-success": "Đã tạo liên kết mời thành công",
+  "delete-error": "Không thể xóa liên kết mời",
+  "delete-success": "Đã xóa liên kết mời thành công",
+  "copy-success": "Đã sao chép liên kết mời vào clipboard",
+  "create-link": "Tạo liên kết mời",
+  "description": "Tạo liên kết mời có thể chia sẻ cho phép người dùng tham gia không gian làm việc của bạn ngay lập tức mà không cần lời mời qua email chính thức.",
+  "title": "Liên kết mời",
+  "membership-short-guest": "Khách",
+  "membership-short-member": "Thành viên",
+  "copy-link": "Sao chép liên kết",
+  "delete-link": "Xóa liên kết",
+  "no-links": "Chưa có liên kết mời",
+  "create-description": "Tạo liên kết có thể chia sẻ cho phép bất kỳ ai tham gia không gian làm việc của bạn",
+  "delete-confirm-title": "Xác nhận xóa",
+  "delete-confirmation-description": "Hành động này không thể hoàn tác. Tất cả người dùng đã tham gia qua liên kết này sẽ vẫn là thành viên."
+}

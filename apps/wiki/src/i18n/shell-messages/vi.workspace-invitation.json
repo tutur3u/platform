@@ -1,0 +1,16 @@
+{
+  "accept-success": "Đã chấp nhận lời mời vào không gian làm việc",
+  "decline-success": "Đã từ chối lời mời vào không gian làm việc",
+  "accept-error": "Không thể chấp nhận lời mời",
+  "decline-error": "Không thể từ chối lời mời",
+  "list-eyebrow": "Lời mời đang chờ",
+  "accept": "Chấp nhận lời mời",
+  "accepting": "Đang chấp nhận...",
+  "description": "Chấp nhận lời mời này để tham gia không gian làm việc. Quyền truy cập ứng dụng sẽ được kiểm tra sau khi bạn tham gia.",
+  "direct-invite": "Lời mời trực tiếp",
+  "email-invite": "Lời mời qua email",
+  "list-title": "Chọn lời mời vào không gian làm việc",
+  "reject": "Từ chối",
+  "rejecting": "Đang từ chối...",
+  "title": "Tham gia {workspace}"
+}
