@@ -7,7 +7,8 @@ const navigation = { accept: 'text/html', 'sec-fetch-mode': 'navigate' };
 // Independent expected-status contract for default (unset) status vars:
 // tasks and reviewed strict-cutover canary apps default to 307; every other
 // serving host defaults to 301. Kept independent of the worker helper so
-// default status drift (e.g. flipping wiki to 307) fails this test directly.
+// default status drift (e.g. flipping wiki to 307 or research to 301) fails
+// this test directly.
 const EXPECTED_CANARY_307_APPS = new Set([
   'chat',
   'cms',
@@ -21,6 +22,11 @@ const EXPECTED_CANARY_307_APPS = new Set([
   'track',
   'workspace',
 ]);
+const PARITY_APP_MOUNTS: ReadonlyArray<readonly [string, string]> = [
+  ...Object.entries(ONE_ORIGIN_APP_BASE_PATHS),
+  ['lms', '/lms'],
+  ['research', '/research'],
+];
 const worldsRedirectPaths: Record<string, string> = {
   hive: '/worlds/labs',
   mind: '/worlds/mind',
@@ -28,7 +34,15 @@ const worldsRedirectPaths: Record<string, string> = {
 
 afterEach(() => vi.unstubAllGlobals());
 
-it.each([...Object.entries(ONE_ORIGIN_APP_BASE_PATHS), ['lms', '/lms']])(
+it('covers every app listed in EXPECTED_CANARY_307_APPS in the parity loop', () => {
+  const coveredApps = new Set(PARITY_APP_MOUNTS.map(([app]) => app));
+  const uncovered = [...EXPECTED_CANARY_307_APPS].filter(
+    (app) => !coveredApps.has(app)
+  );
+  expect(uncovered).toEqual([]);
+});
+
+it.each(PARITY_APP_MOUNTS)(
   'keeps the %s subdomain and its %s mount on the same app binding',
   async (app, basePath) => {
     const fetch = vi.fn(async (_request: Request) => new Response(app));
@@ -45,6 +59,7 @@ it.each([...Object.entries(ONE_ORIGIN_APP_BASE_PATHS), ['lms', '/lms']])(
       GATEWAY_MOUNTED_PATHS: basePath,
       [`MOUNT_${basePath.slice(1).toUpperCase()}`]: binding,
       WEB_FAMILY_WEB_REST: { fetch: unexpected },
+      ...(app === 'research' ? { RESEARCH_ROUTING_ENABLED: 'true' } : {}),
     };
     const query = '?tag=a%2Fb&tag=c+d';
     const legacy = `https://${app}.tuturuuu.com/${query}`;
