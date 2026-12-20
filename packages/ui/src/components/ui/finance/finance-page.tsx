@@ -40,6 +40,7 @@ export default function FinancePage({
       wsId={wsId}
       currency={currency}
       actorId={actorId}
+      canEdit={permissions.containsPermission('update_transactions')}
       canRead={permissions.containsPermission('view_transactions')}
       canViewInvoices={canViewInvoices}
       canViewDescription={permissions.containsPermission(

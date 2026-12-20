@@ -75,6 +75,7 @@ const TransactionUpdateSchema = z.object({
   category_id: z.guid().optional(),
   taken_at: z.string().or(z.date()).optional(),
   report_opt_in: z.boolean().optional(),
+  exclude_from_everyday_override: z.boolean().nullable().optional(),
   tag_ids: z.array(z.guid()).optional(),
   is_amount_confidential: z.boolean().optional(),
   is_description_confidential: z.boolean().optional(),
@@ -303,6 +304,30 @@ export async function PUT(
     .eq('id', transactionId)
     .single();
 
+  if (newData.exclude_from_everyday_override !== undefined) {
+    if (!existingTx)
+      return NextResponse.json(
+        { message: 'Transaction unavailable' },
+        { status: 409 }
+      );
+    if (!z.guid().safeParse(transactionId).success)
+      return NextResponse.json(
+        { message: 'Invalid transaction' },
+        { status: 400 }
+      );
+    const link = await sbAdmin
+      .from('workspace_wallet_transfers')
+      .select('from_transaction_id')
+      .or(
+        `from_transaction_id.eq.${transactionId},to_transaction_id.eq.${transactionId}`
+      )
+      .limit(1);
+    if (link.error || link.data?.length)
+      return NextResponse.json(
+        { message: 'Cannot classify this transaction' },
+        { status: 409 }
+      );
+  }
   const isAlreadyConfidential =
     existingTx?.is_amount_confidential ||
     existingTx?.is_description_confidential ||
@@ -440,6 +465,10 @@ export async function PUT(
           ? newData.taken_at.toISOString()
           : newData.taken_at;
   }
+  if (newData.exclude_from_everyday_override !== undefined) {
+    updatePayload.exclude_from_everyday_override =
+      newData.exclude_from_everyday_override;
+  }
   if (newData.report_opt_in !== undefined) {
     updatePayload.report_opt_in = newData.report_opt_in;
   }
@@ -454,16 +483,27 @@ export async function PUT(
     updatePayload.is_category_confidential = newData.is_category_confidential;
   }
 
-  const { error } = await sbAdmin
+  const update = sbAdmin
     .from('wallet_transactions')
     .update(updatePayload)
     .eq('id', transactionId);
+  const writesScope = newData.exclude_from_everyday_override !== undefined;
+  const { error, data: updated } = writesScope
+    ? await update
+        .eq('wallet_id', transaction.wallet_id)
+        .select('id')
+        .maybeSingle()
+    : await update;
+  if (writesScope && !error && !updated)
+    return NextResponse.json(
+      { message: 'Transaction changed' },
+      { status: 409 }
+    );
 
   if (error) {
     console.error('Error updating transaction:', {
       transactionId: transactionId,
       error: error.message,
-      updatePayload,
     });
     return NextResponse.json(
       { message: 'Error updating transaction' },

@@ -4,9 +4,16 @@ import { useQuery } from '@tanstack/react-query';
 import {
   getFinanceOverviewMetrics,
   listFinanceIncomeExpenseSummary,
-  listTransactions,
 } from '@tuturuuu/internal-api/finance';
-import type { Transaction } from '@tuturuuu/types/primitives/Transaction';
+import { useState } from 'react';
+import {
+  Select,
+  SelectTrigger,
+  SelectValue,
+  SelectContent,
+  SelectItem,
+} from '../select';
+import { Capital, Recent, Spending, Transfers } from './overview/report-panels';
 import Link from 'next/link';
 import { useLocale } from 'next-intl';
 import { Button } from '../button';
@@ -28,6 +35,7 @@ interface Props {
   currency: string;
   actorId: string;
   canRead: boolean;
+  canEdit: boolean;
   canManage: boolean;
   canViewInvoices: boolean;
   canViewDescription: boolean;
@@ -37,12 +45,24 @@ interface Props {
   range: Period;
 }
 
-async function loadReport({ wsId, range, confidential }: Props) {
+async function loadReport(
+  { wsId, range, confidential }: Props,
+  reportCurrency: string,
+  includeOneOff: boolean
+) {
   const query = { includeConfidential: confidential, ...range };
   const metrics = await getFinanceOverviewMetrics(wsId, {
     ...query,
     view: 'date',
+    reportCurrency,
+    includeOneOff,
   });
+  if (metrics.report)
+    return {
+      metrics,
+      current: metrics.report.current,
+      prior: metrics.report.prior,
+    };
   // Only the daily series has the transfer-leg exclusion. Never substitute
   // legacy overview totals or rolling 30-day activity for the comparison.
   const daily = (dates: Period) =>
@@ -63,7 +83,7 @@ async function loadReport({ wsId, range, confidential }: Props) {
 export function FinanceOverviewMetrics(props: Props) {
   const {
     wsId,
-    currency,
+    currency: defaultCurrency,
     range,
     preset,
     canRead,
@@ -74,6 +94,8 @@ export function FinanceOverviewMetrics(props: Props) {
     confidential,
     actorId,
   } = props;
+  const [currency, setCurrency] = useState(defaultCurrency);
+  const [include, setInclude] = useState(false);
   const financeHref = useFinanceHref();
   const base = '/' + wsId + financeHref('');
   const t = useReportTranslation();
@@ -107,26 +129,20 @@ export function FinanceOverviewMetrics(props: Props) {
     currency,
   ];
   const report = useQuery({
-    queryKey: [...key, range],
-    queryFn: () => loadReport(props),
+    queryKey: [...key, range, include],
+    queryFn: () => loadReport(props, currency, include),
     staleTime: 0,
     gcTime: 0,
     retry: false,
   });
   const result = report.data;
-  const recent = useQuery({
-    queryKey: [...key, 'recent'],
-    enabled: canRead && !hidden,
-    queryFn: async () =>
-      (await listTransactions(wsId, {
-        page: 1,
-        itemsPerPage: 10,
-      })) as Transaction[],
-    retry: false,
-  });
-  const recentRows = recent.data
-    ?.filter((row) => confidential || !row.is_amount_confidential)
-    .slice(0, 5);
+  const scoped = result?.metrics.report;
+  const details = scoped
+    ? { report: scoped, wsId, canEdit: props.canEdit, hidden, money }
+    : null;
+  const currencies = Array.from(
+    new Set([defaultCurrency, ...(scoped?.currencies ?? [])])
+  );
   return (
     <div className="flex min-w-0 flex-col gap-4">
       <ReportControls
@@ -138,7 +154,24 @@ export function FinanceOverviewMetrics(props: Props) {
         hidden={hidden}
         toggleHidden={toggleConfidential}
       />
-      <BudgetAlerts wsId={wsId} currency={currency} />
+      <BudgetAlerts wsId={wsId} currency={defaultCurrency} />
+      {scoped && currencies.length > 1 && (
+        <div className="flex items-center gap-2 self-end text-sm">
+          <span>{t('currency')}</span>
+          <Select value={currency} onValueChange={setCurrency}>
+            <SelectTrigger className="w-auto" aria-label={t('currency')}>
+              <SelectValue placeholder={t('choose-currency')} />
+            </SelectTrigger>
+            <SelectContent>
+              {currencies.map((code) => (
+                <SelectItem key={code} value={code}>
+                  {code}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      )}
       {report.isPending ? (
         <div role="status" aria-label={t('loading')}>
           <Skeleton className="h-40" />
@@ -159,9 +192,14 @@ export function FinanceOverviewMetrics(props: Props) {
             comparison={label(previous(range))}
             money={money}
             hidden={hidden}
-            netLabel={t('net')}
+            netLabel={
+              scoped
+                ? t(scoped.included ? 'net-all' : 'net-everyday')
+                : t('net')
+            }
           />
           <Counts
+            transactions={scoped?.count}
             metrics={result.metrics}
             base={base}
             canRead={canRead}
@@ -171,64 +209,61 @@ export function FinanceOverviewMetrics(props: Props) {
             hidden={hidden}
             money={money}
           />
-          {hidden ||
-          result.current.total_income ||
-          result.current.total_expense ? (
-            <CashFlow
-              rows={result.current.data}
-              hidden={hidden}
-              money={money}
-            />
-          ) : (
-            <FinancePanel>{t('empty')}</FinancePanel>
-          )}
-          {canRead && (
-            <FinancePanel
-              title={t('recent')}
-              actions={
+
+          <div
+            className={
+              scoped
+                ? 'grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1.7fr)_minmax(21rem,1fr)]'
+                : 'grid min-w-0 gap-4'
+            }
+          >
+            <div className="contents xl:grid xl:min-w-0 xl:content-start xl:gap-4">
+              {hidden || result.current.total_income || result.current.total_expense ? (
+                <CashFlow
+                  rows={result.current.data}
+                  money={money}
+                  hidden={hidden}
+                />
+              ) : (
+                <FinancePanel>
+                  {scoped?.oneOff.count && !scoped.included
+                    ? t('only-capital')
+                    : t('empty')}
+                </FinancePanel>
+              )}
+              {details && (
+                <div className="order-3 min-w-0 xl:order-none">
+                  <Spending {...details} />
+                </div>
+              )}
+            </div>
+            {details ? (
+              <div className="contents xl:grid xl:min-w-0 xl:content-start xl:gap-4">
+                <Capital
+                  details={details}
+                  canManage={canManage}
+                  canRead={canRead}
+                  confidential={confidential}
+                  range={range}
+                  toggle={() => setInclude((v) => !v)}
+                  actorId={actorId}
+                />
+                <div className="order-4 grid min-w-0 gap-4 xl:order-none">
+                  <Transfers {...details} />
+                  {canRead && <Recent {...details} />}
+                </div>
+              </div>
+            ) : (
+              canRead && (
                 <Link
                   className="text-dynamic-purple text-sm"
                   href={base + '/transactions'}
                 >
                   {t('all')}
                 </Link>
-              }
-            >
-              {hidden ? (
-                t('masked')
-              ) : recent.isError ? (
-                <Button variant="outline" onClick={() => void recent.refetch()}>
-                  {t('retry')}
-                </Button>
-              ) : recent.isPending ? (
-                <Skeleton className="h-16" />
-              ) : !recentRows?.length ? (
-                <p className="text-muted-foreground text-sm">
-                  {t('no-recent')}
-                </p>
-              ) : (
-                recentRows.map((row) => (
-                  <Link
-                    key={row.id}
-                    className="flex items-center justify-between gap-4 border-b py-2 last:border-0 hover:underline"
-                    href={base + '/transactions/' + row.id}
-                  >
-                    <span className="truncate">
-                      {row.is_description_confidential &&
-                      !(canViewDescription && confidential)
-                        ? t('transaction')
-                        : row.description || t('transaction')}
-                    </span>
-                    <strong className="shrink-0 tabular-nums">
-                      {row.amount == null
-                        ? FINANCE_HIDDEN_AMOUNT
-                        : money(row.amount)}
-                    </strong>
-                  </Link>
-                ))
-              )}
-            </FinancePanel>
-          )}
+              )
+            )}
+          </div>
         </>
       )}
     </div>

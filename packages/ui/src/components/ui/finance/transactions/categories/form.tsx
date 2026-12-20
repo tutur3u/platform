@@ -41,6 +41,7 @@ import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useCallback, useMemo, useState } from 'react';
 import * as z from 'zod';
+import { CategoryScope } from '../../overview/report-picker';
 import { useFinanceHref } from '../../finance-route-context';
 
 interface Props {
@@ -93,6 +94,7 @@ export function TransactionCategoryForm({ wsId, data, onFinish }: Props) {
   const t = useTranslations();
   const queryClient = useQueryClient();
   const financeHref = useFinanceHref();
+  const [reportDefault, setReportDefault] = useState<boolean>();
 
   // Local state for immediate UI updates
   const [localIcon, setLocalIcon] = useState<string | null>(data?.icon || null);
@@ -173,6 +175,9 @@ export function TransactionCategoryForm({ wsId, data, onFinish }: Props) {
     mutationFn: async (formData: z.infer<typeof FormSchema>) => {
       const payload = {
         name: formData.name,
+        ...(reportDefault !== undefined
+          ? { exclude_from_everyday: reportDefault }
+          : {}),
         is_expense: formData.type === 'EXPENSE',
         icon: formData.icon || null,
         color: formData.color || null,
@@ -188,6 +193,12 @@ export function TransactionCategoryForm({ wsId, data, onFinish }: Props) {
       await queryClient.invalidateQueries({
         queryKey: ['transaction-categories', wsId],
       });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['finance-overview', wsId] }),
+        queryClient.invalidateQueries({
+          queryKey: ['finance-report-settings', wsId],
+        }),
+      ]);
       onFinish?.(formData);
     },
     onError: (error: Error) => {
@@ -354,6 +365,15 @@ export function TransactionCategoryForm({ wsId, data, onFinish }: Props) {
           />
         </div>
 
+        {t.has?.('finance-report.exclude') && (
+          <CategoryScope
+            wsId={wsId}
+            categoryId={data?.id}
+            value={reportDefault}
+            onChange={setReportDefault}
+            disabled={loading}
+          />
+        )}
         <div className="h-2" />
 
         <div className="flex flex-col gap-2 md:flex-row">

@@ -13,6 +13,7 @@ interface Params {
 }
 
 const TransactionCategoryUpdateSchema = z.object({
+  exclude_from_everyday: z.boolean().optional(),
   name: z.string().min(1).optional(),
   description: z.string().nullable().optional(),
   is_expense: z.boolean().optional(),
@@ -93,11 +94,20 @@ export async function PUT(
     );
   }
 
-  const { error } = await sbAdmin
+  const update = sbAdmin
     .from('transaction_categories')
     .update(data)
     .eq('id', categoryId)
     .eq('ws_id', normalizedWsId);
+  const { error, data: updated } =
+    data.exclude_from_everyday !== undefined
+      ? await update.select('id').maybeSingle()
+      : await update;
+  if (data.exclude_from_everyday !== undefined && !error && !updated)
+    return NextResponse.json(
+      { message: 'Category unavailable' },
+      { status: 404 }
+    );
 
   if (error) {
     console.log(error);

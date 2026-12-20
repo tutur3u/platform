@@ -13,6 +13,7 @@ interface Params {
 }
 
 const TransactionCategoryCreateSchema = z.object({
+  exclude_from_everyday: z.boolean().optional(),
   name: z.string().min(1),
   is_expense: z.boolean(),
   description: z.string().nullable().optional(),
@@ -111,6 +112,9 @@ export async function POST(
     .insert({
       ws_id: normalizedWsId,
       name: data.name,
+      ...(data.exclude_from_everyday !== undefined
+        ? { exclude_from_everyday: data.exclude_from_everyday }
+        : {}),
       description: data.description ?? null,
       is_expense: data.is_expense,
       icon: data.icon ?? null,

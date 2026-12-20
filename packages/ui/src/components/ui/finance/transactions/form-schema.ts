@@ -11,6 +11,7 @@ export const TransactionFormSchema = z
     category_id: z.string().optional(),
     taken_at: z.date(),
     report_opt_in: z.boolean(),
+    exclude_from_everyday_override: z.boolean().nullable().optional(),
     tag_ids: z.array(z.string()).optional(),
     is_transfer: z.boolean().optional(),
     is_amount_confidential: z.boolean().optional(),

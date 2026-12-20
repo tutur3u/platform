@@ -703,6 +703,7 @@ export type WalletPayload = Partial<
 > & { archived?: boolean };
 
 export interface TransactionPayload {
+  exclude_from_everyday_override?: boolean | null;
   description?: string;
   amount?: number;
   origin_wallet_id?: string;
@@ -716,6 +717,7 @@ export interface TransactionPayload {
 }
 
 export interface TransactionCategoryPayload {
+  exclude_from_everyday?: boolean;
   name?: string;
   description?: string | null;
   is_expense?: boolean;
@@ -1936,6 +1938,21 @@ export async function deleteRecurringTransaction(
       cache: 'no-store',
     }
   );
+}
+
+export async function getFinanceReportSettings(
+  workspaceId: string,
+  query: { categoryId?: string; transactionId?: string },
+  options?: InternalApiClientOptions
+) {
+  const client = getInternalApiClient(withFinanceApiBaseUrl(options));
+  return client.json<
+    | { available: false }
+    | { available: true; defaultValue: boolean; override: boolean | null }
+  >(`/api/workspaces/${encodePathSegment(workspaceId)}/finance/overview`, {
+    query: { ...query, reportSettings: true },
+    cache: 'no-store',
+  });
 }
 
 export async function getFinanceOverviewMetrics(

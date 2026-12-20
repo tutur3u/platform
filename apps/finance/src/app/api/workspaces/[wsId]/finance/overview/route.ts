@@ -1,3 +1,4 @@
+import { reportSettings } from './settings';
 import { loadOverviewReport, reportParams } from './report';
 import { getFinanceRouteContext } from '@tuturuuu/apis/finance/request-access';
 import { resolveFinanceRouteAuthContext } from '@tuturuuu/finance-core/route-auth';
@@ -136,6 +137,19 @@ export async function GET(request: Request, { params }: Params) {
 
     const { normalizedWsId, permissions, sbAdmin, user } = access.context;
 
+    if (searchParams.get('reportSettings') === 'true') {
+      if (
+        permissions.withoutPermission('view_transactions') ||
+        (permissions.withoutPermission('create_transactions') &&
+          permissions.withoutPermission('update_transactions'))
+      ) {
+        return NextResponse.json(
+          { available: false },
+          { headers: { 'Cache-Control': 'private, no-store' } }
+        );
+      }
+      return await reportSettings(sbAdmin, normalizedWsId, searchParams);
+    }
     if (permissions.withoutPermission('view_finance_stats')) {
       return NextResponse.json(
         { message: 'Insufficient permissions' },

@@ -30,6 +30,7 @@ const TransactionSchema = z.object({
   category_id: z.guid().optional(),
   taken_at: z.union([z.string(), z.date()]),
   report_opt_in: z.boolean().optional(),
+  exclude_from_everyday_override: z.boolean().nullable().optional(),
   tag_ids: z.array(z.guid()).optional(),
   is_amount_confidential: z.boolean().optional(),
   is_description_confidential: z.boolean().optional(),
@@ -421,6 +422,11 @@ export async function POST(
       category_id: data.category_id || null,
       taken_at: takenAt,
       report_opt_in: data.report_opt_in || false,
+      ...(data.exclude_from_everyday_override !== undefined
+        ? {
+            exclude_from_everyday_override: data.exclude_from_everyday_override,
+          }
+        : {}),
       creator_id: wsUser?.virtual_user_id ?? null,
       platform_creator_id: user.id,
       is_amount_confidential: data.is_amount_confidential || false,

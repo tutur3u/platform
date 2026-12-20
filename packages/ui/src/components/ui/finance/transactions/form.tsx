@@ -45,6 +45,7 @@ import {
 import { useRouter } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
 import { useEffect, useMemo, useState } from 'react';
+import { TransactionScope } from '../overview/report-picker';
 import { FormBasicTab } from './form-basic-tab';
 import { FormContentDialog } from './form-content-dialog';
 import { FormMoreTab } from './form-more-tab';
@@ -522,7 +523,13 @@ export function TransactionForm({
   );
 
   const refreshTransactions = async () => {
-    await invalidateTransactionMutationQueries(queryClient, wsId);
+    await Promise.all([
+      invalidateTransactionMutationQueries(queryClient, wsId),
+      queryClient.invalidateQueries({ queryKey: ['finance-overview', wsId] }),
+      queryClient.invalidateQueries({
+        queryKey: ['finance-report-settings', wsId],
+      }),
+    ]);
 
     if (refreshPageOnFinish || !onFinish) {
       router.refresh();
@@ -745,6 +752,7 @@ export function TransactionForm({
       amount: number;
       origin_wallet_id: string;
       category_id?: string;
+      exclude_from_everyday_override?: boolean | null;
       taken_at: Date;
       report_opt_in: boolean;
       tag_ids?: string[];
@@ -864,6 +872,10 @@ export function TransactionForm({
     form,
   ]);
 
+  const [reportCategory, override] = useWatch({
+    control: form.control,
+    name: ['category_id', 'exclude_from_everyday_override'],
+  });
   const canManageConfidential =
     (hasCreatePermission && canCreateConfidentialTransactions) ||
     (hasUpdatePermission && canUpdateConfidentialTransactions);
@@ -942,6 +954,12 @@ export function TransactionForm({
               : -Math.abs(formData.amount),
           origin_wallet_id: formData.origin_wallet_id,
           category_id: formData.category_id,
+          ...(formData.exclude_from_everyday_override !== undefined
+            ? {
+                exclude_from_everyday_override:
+                  formData.exclude_from_everyday_override,
+              }
+            : {}),
           taken_at: formData.taken_at,
           report_opt_in: formData.report_opt_in,
           tag_ids: formData.tag_ids,
@@ -1122,6 +1140,20 @@ export function TransactionForm({
 
             {/* Tab 2: More - Tags, Report, and Confidential settings */}
             <TabsContent value="more" className="space-y-4">
+              {!isTransfer && t.has?.('finance-report.as') && (
+                <TransactionScope
+                  wsId={wsId}
+                  transactionId={data?.id}
+                  categoryId={reportCategory}
+                  disabled={loading}
+                  value={override}
+                  onChange={(v) =>
+                    form.setValue('exclude_from_everyday_override', v, {
+                      shouldDirty: true,
+                    })
+                  }
+                />
+              )}
               <FormMoreTab
                 form={form}
                 tags={tags}
