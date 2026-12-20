@@ -7,8 +7,62 @@ set local timezone = 'UTC';
 
 select plan(5);
 
--- Check effective privileges, including inherited table grants. RLS alone
--- cannot restrict the new fields on a member-writable category.
+-- Preserve member access to existing category fields. Verify both the
+-- installed trigger and its behavior under each client role.
+do $acl$
+begin
+  if not exists (
+    select 1 from pg_catalog.pg_trigger
+    where tgrelid = 'public.transaction_categories'::regclass
+      and tgname = 'guard_finance_category_report_default'
+      and tgfoid = 'private.guard_finance_category_report_default()'::regprocedure
+      and tgenabled in ('O','A') and not tgisinternal
+  ) or has_function_privilege('authenticated','private.guard_finance_category_report_default()', 'EXECUTE')
+    or has_function_privilege('anon','private.guard_finance_category_report_default()', 'EXECUTE')
+  then raise exception 'category flag trigger unavailable or executable by clients'; end if;
+end;
+$acl$;
+
+-- Give both roles identical access only to this temporary relation so
+-- anonymous RLS denials cannot conceal a missing trigger branch.
+create temporary table category_trigger_fixture (
+  name text primary key, exclude_from_everyday boolean not null default false
+) on commit drop;
+create trigger guard_finance_category_report_default
+  before insert or update on pg_temp.category_trigger_fixture
+  for each row execute function private.guard_finance_category_report_default();
+grant select, insert, update on pg_temp.category_trigger_fixture to anon, authenticated;
+do $roles$
+declare
+  client_name text;
+begin
+  foreach client_name in array array['anon','authenticated'] loop
+    if client_name = 'anon' then
+      set local role anon;
+    else
+      set local role authenticated;
+    end if;
+    if current_user <> client_name then raise exception 'client role mismatch'; end if;
+    insert into pg_temp.category_trigger_fixture (name) values (client_name);
+    update pg_temp.category_trigger_fixture set name = name where name = client_name;
+    if not found then raise exception 'legacy column update unavailable'; end if;
+    begin
+      insert into pg_temp.category_trigger_fixture (name,exclude_from_everyday) values ('denied',true);
+      raise exception 'client flag insert succeeded';
+    exception when insufficient_privilege then
+      if sqlerrm <> 'Category reporting changes require the Finance API' then raise; end if;
+    end;
+    begin
+      update pg_temp.category_trigger_fixture set exclude_from_everyday = true where name = client_name;
+      raise exception 'client flag update succeeded';
+    exception when insufficient_privilege then
+      if sqlerrm <> 'Category reporting changes require the Finance API' then raise; end if;
+    end;
+    reset role;
+  end loop;
+end;
+$roles$;
+
 set local role authenticated;
 do $acl$
 declare
@@ -25,32 +79,23 @@ begin
       has_column_privilege(target.rel, target.col, 'SELECT'),
       has_column_privilege(target.rel, target.col, 'INSERT'),
       has_column_privilege(target.rel, target.col, 'UPDATE'), row_security_active(target.rel);
-    if not row_security_active(target.rel)
-      or has_column_privilege(target.rel, target.col, 'UPDATE')
+    if not row_security_active(target.rel) then raise exception 'RLS absent on %', target.rel; end if;
+    if target.rel = 'public.wallet_transactions'::regclass and (
+      has_column_privilege(target.rel, target.col, 'UPDATE')
       or has_column_privilege(target.rel, target.col, 'INSERT')
       or has_column_privilege('anon', target.rel, target.col, 'UPDATE')
-      or has_column_privilege('anon', target.rel, target.col, 'INSERT')
+      or has_column_privilege('anon', target.rel, target.col, 'INSERT'))
     then raise exception 'direct classification grants left on %', target.rel; end if;
   end loop;
-  begin
-    update public.transaction_categories set exclude_from_everyday = true where false;
-    raise exception 'direct category classification accepted';
-  exception when insufficient_privilege then null;
-  end;
   begin
     update public.wallet_transactions set exclude_from_everyday_override = true where false;
     raise exception 'direct transaction classification accepted';
   exception when insufficient_privilege then null;
   end;
-  begin
-    insert into public.transaction_categories (exclude_from_everyday) values (true);
-    raise exception 'direct category creation with reporting flag accepted';
-  exception when insufficient_privilege then null;
-  end;
 end;
 $acl$;
 reset role;
-select pass('authenticated cannot directly write either classification column');
+select pass('category trigger protects both client roles and wallet overrides remain server-only');
 
 -- Workspace, one finance viewer (with confidential access) and one viewer
 -- without confidential access.
@@ -151,7 +196,46 @@ insert into public.workspaces (id, name, personal, creator_id, timezone)
 values ('10000000-0000-0000-0000-000000001702', 'Second fixture', false,
  '10000000-0000-0000-0000-000000001681', 'UTC');
 
+set local request.jwt.claims = '{"role":"authenticated","sub":"10000000-0000-0000-0000-000000001683"}';
+set local role authenticated;
+do $legacy$
+declare
+  ws uuid := '10000000-0000-0000-0000-000000001684';
+  category uuid;
+begin
+  -- Same payload as the Money Lover import.
+  insert into public.transaction_categories(ws_id,name,is_expense)
+    values (ws,'Synthetic import',true) returning id into strict category;
+  update public.transaction_categories set name='Renamed import' where id=category;
+  if not found then raise exception 'member could not edit original columns'; end if;
+  begin
+    insert into public.transaction_categories(ws_id,name,is_expense,exclude_from_everyday)
+      values (ws,'Forbidden default',false,true);
+    raise exception 'member could insert non-default flag';
+  exception when insufficient_privilege then
+    if sqlerrm <> 'Category reporting changes require the Finance API' then raise; end if;
+  end;
+  begin
+    update public.transaction_categories set exclude_from_everyday=true where id=category;
+    raise exception 'member could change reporting flag';
+  exception when insufficient_privilege then
+    if sqlerrm <> 'Category reporting changes require the Finance API' then raise; end if;
+  end;
+end;
+$legacy$;
+reset role;
+set local request.jwt.claims = '{"role":"service_role"}';
+
 set local role service_role;
+
+do $editor$
+begin
+  update public.transaction_categories set exclude_from_everyday=true
+    where ws_id='10000000-0000-0000-0000-000000001684' and name='Renamed import'
+      and exclude_from_everyday=false;
+  if not found then raise exception 'service role category update failed'; end if;
+end;
+$editor$;
 
 insert into private.workspace_wallets (id, ws_id, name, type, currency)
 values

@@ -9,38 +9,37 @@ alter table public.transaction_categories
 alter table public.wallet_transactions
   add column if not exists exclude_from_everyday_override boolean;
 
--- A column REVOKE cannot narrow a table-wide grant. Convert existing
--- category writer grants to grants on the legacy columns only. Never
--- restore a table grant that a stricter installation already removed.
-do $acl$
-declare
-  g record;
-  legacy_columns text;
+-- Existing clients import and edit ordinary category fields under member
+-- RLS. Preserve those grants. Protect new sensitive columns explicitly.
+-- tuturuuu: no-grant (trigger)
+create or replace function private.guard_finance_category_report_default()
+returns trigger
+language plpgsql
+security invoker
+set search_path = pg_catalog, pg_temp
+as $$
 begin
-  select string_agg(quote_ident(attname), ', ' order by attnum)
-    into strict legacy_columns
-    from pg_catalog.pg_attribute
-    where attrelid = 'public.transaction_categories'::regclass
-      and attnum > 0 and not attisdropped and attname <> 'exclude_from_everyday';
-  for g in
-    select distinct acl.privilege_type as permission,
-      case when acl.grantee = 0 then 'PUBLIC' else quote_ident(r.rolname) end as recipient
-    from pg_catalog.pg_class c
-    cross join lateral pg_catalog.aclexplode(c.relacl) acl
-    left join pg_catalog.pg_roles r on r.oid = acl.grantee
-    where c.oid = 'public.transaction_categories'::regclass
-      and (acl.grantee = 0 or r.rolname in ('anon', 'authenticated'))
-      and acl.privilege_type in ('INSERT', 'UPDATE')
-  loop
-    execute format('revoke %s on table public.transaction_categories from %s',
-      g.permission, g.recipient);
-    execute format('grant %s (%s) on table public.transaction_categories to %s',
-      g.permission, legacy_columns, g.recipient);
-  end loop;
+  if current_user in ('anon', 'authenticated') then
+    if tg_op = 'INSERT' then
+      if new.exclude_from_everyday is distinct from false then
+        raise exception 'Category reporting changes require the Finance API' using errcode = '42501';
+      end if;
+    elsif new.exclude_from_everyday is distinct from old.exclude_from_everyday then
+      raise exception 'Category reporting changes require the Finance API' using errcode = '42501';
+    end if;
+  end if;
+  return new;
 end;
-$acl$;
-revoke insert (exclude_from_everyday), update (exclude_from_everyday)
-  on public.transaction_categories from public, anon, authenticated;
+$$;
+
+revoke execute on function private.guard_finance_category_report_default()
+  from public, anon, authenticated;
+
+drop trigger if exists guard_finance_category_report_default on public.transaction_categories;
+create trigger guard_finance_category_report_default
+  before insert or update on public.transaction_categories
+  for each row execute function private.guard_finance_category_report_default();
+
 revoke insert, update on public.wallet_transactions from public, anon, authenticated;
 revoke insert (exclude_from_everyday_override), update (exclude_from_everyday_override)
   on public.wallet_transactions from public, anon, authenticated;
