@@ -319,11 +319,6 @@ export async function PUT(
         { message: 'Transaction unavailable' },
         { status: 409 }
       );
-    if (!z.guid().safeParse(transactionId).success)
-      return NextResponse.json(
-        { message: 'Invalid transaction' },
-        { status: 400 }
-      );
     const visibleWallet = await visibleReportWallet(
       access.context.supabase,
       normalizedWsId,

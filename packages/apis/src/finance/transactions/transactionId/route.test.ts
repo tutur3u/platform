@@ -424,7 +424,7 @@ describe('transaction detail route', () => {
     const transactionId = '8206f54b-4cae-4373-9a89-d09f80dd017d';
     const visible = { id: transactionId, wallet_id: 'wallet-1', amount: -45 };
 
-    async function classify(value: boolean | null) {
+    async function classify(value: boolean | null, id = transactionId) {
       const { PUT } = await import('./route.js');
       return PUT(
         new Request('http://localhost/api/workspaces/ws-1/transactions/tx-1', {
@@ -432,9 +432,15 @@ describe('transaction detail route', () => {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ exclude_from_everyday_override: value }),
         }),
-        { params: Promise.resolve({ transactionId, wsId: normalizedWsId }) }
+        { params: Promise.resolve({ transactionId: id, wsId: normalizedWsId }) }
       );
     }
+
+    it('validates the id before reading transfer links', async () => {
+      expect((await classify(true, 'invalid-id')).status).toBe(400);
+      expect(mocks.transactionRpc).not.toHaveBeenCalled();
+      expect(mocks.transferLimit).not.toHaveBeenCalled();
+    });
 
     beforeEach(() => {
       mocks.transactionRpc.mockResolvedValue({ data: [visible], error: null });

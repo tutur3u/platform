@@ -139,5 +139,9 @@ describe('reporting choices', () => {
       error: { code: '42501', message: 'permission denied' },
     });
     await expect(read()).rejects.toThrow();
+    maybeSingle.mockResolvedValueOnce({ error: { code: '42703' } });
+    await expect(read()).rejects.toThrow(
+      'Category reporting settings unavailable'
+    );
   });
 });

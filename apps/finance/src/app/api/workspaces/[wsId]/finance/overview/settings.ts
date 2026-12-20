@@ -38,7 +38,7 @@ export async function reportSettings(
   if (category.error) {
     if (
       ['42703', 'PGRST204'].includes(category.error.code) &&
-      category.error.message.includes('exclude_from_everyday')
+      category.error.message?.includes('exclude_from_everyday')
     )
       return disabled();
     throw new Error('Category reporting settings unavailable');
