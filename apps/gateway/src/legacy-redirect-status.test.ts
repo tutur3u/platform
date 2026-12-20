@@ -15,7 +15,11 @@ function setup(app: string) {
   };
 }
 
-const navigation = { 'sec-fetch-mode': 'navigate', accept: 'text/html' };
+const navigation = {
+  'sec-fetch-mode': 'navigate',
+  'sec-fetch-dest': 'document',
+  accept: 'text/html',
+};
 
 describe('legacy redirect status', () => {
   it.each([

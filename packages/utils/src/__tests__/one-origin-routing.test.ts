@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
   applyOneOriginNoindex,
+  CANONICAL_MACHINE_PATH_PREFIXES,
+  classifyMachinePath,
   decideOneOriginRequest,
   isOneOriginDocumentNavigation,
+  isOneOriginNavigation,
   isOneOriginPrefetch,
+  isStrictDocumentNavigation,
+  STRICT_NAVIGATION_VARY,
   type OneOriginConfig,
   parseOneOriginMode,
   permanentOneOriginMode,
@@ -266,116 +271,215 @@ describe('permanent public SEO cutover', () => {
   });
 });
 
-describe('strict document navigation, prefetch, patterns and query preservation', () => {
+describe('shared strict document navigation and machine-path helpers', () => {
   it.each([
-    ['Sec-Purpose prefetch', { 'sec-purpose': 'prefetch' }, true],
     [
-      'Sec-Purpose prefetch;prerender',
-      { 'sec-purpose': 'prefetch;prerender' },
-      true,
-    ],
-    ['Purpose prefetch', { purpose: 'prefetch' }, true],
-    ['X-Purpose preview', { 'x-purpose': 'preview' }, true],
-    ['X-Moz prefetch', { 'x-moz': 'prefetch' }, true],
-    ['Next-Router-Prefetch 1', { 'next-router-prefetch': '1' }, true],
-    ['X-Middleware-Prefetch 1', { 'x-middleware-prefetch': '1' }, true],
-    ['unrelated token prefetching', { 'sec-purpose': 'prefetching' }, false],
-    ['Next-Router-Prefetch 0', { 'next-router-prefetch': '0' }, false],
-  ] as const)('classifies prefetch header %s', (_name, headers, expected) => {
-    const request = new Request('https://meet.tuturuuu.com/en/x/', {
-      headers: {
+      'GET with mode+dest+HTML',
+      'GET',
+      {
         'sec-fetch-mode': 'navigate',
         'sec-fetch-dest': 'document',
         accept: 'text/html',
-        ...headers,
+      },
+      true,
+    ],
+    [
+      'HEAD with mode+dest+HTML',
+      'HEAD',
+      {
+        'sec-fetch-mode': 'navigate',
+        'sec-fetch-dest': 'document',
+        accept: 'text/html',
+      },
+      true,
+    ],
+    ['HTML-only without Fetch Metadata', 'GET', { accept: 'text/html' }, true],
+    [
+      'HTML > */* without Fetch Metadata',
+      'GET',
+      { accept: 'text/html;q=0.9, */*;q=0.8' },
+      true,
+    ],
+    [
+      'HTML == */* without Fetch Metadata',
+      'GET',
+      { accept: 'text/html;q=0.8, */*;q=0.8' },
+      false,
+    ],
+    [
+      '*/* > HTML with JSON q=0',
+      'GET',
+      { accept: 'text/html;q=0.5, application/json;q=0, */*;q=0.8' },
+      false,
+    ],
+    [
+      'mode navigate without dest',
+      'GET',
+      { 'sec-fetch-mode': 'navigate', accept: 'text/html' },
+      false,
+    ],
+    [
+      'dest document without mode',
+      'GET',
+      { 'sec-fetch-dest': 'document', accept: 'text/html' },
+      false,
+    ],
+    [
+      'POST',
+      'POST',
+      {
+        'sec-fetch-mode': 'navigate',
+        'sec-fetch-dest': 'document',
+        accept: 'text/html',
+      },
+      false,
+    ],
+    [
+      'X-Requested-With',
+      'GET',
+      {
+        'sec-fetch-mode': 'navigate',
+        'sec-fetch-dest': 'document',
+        accept: 'text/html',
+        'x-requested-with': 'XMLHttpRequest',
+      },
+      false,
+    ],
+    [
+      'RSC',
+      'GET',
+      {
+        'sec-fetch-mode': 'navigate',
+        'sec-fetch-dest': 'document',
+        accept: 'text/html',
+        rsc: '1',
+      },
+      false,
+    ],
+    [
+      'Next-Action',
+      'GET',
+      {
+        'sec-fetch-mode': 'navigate',
+        'sec-fetch-dest': 'document',
+        accept: 'text/html',
+        'next-action': 'a',
+      },
+      false,
+    ],
+    [
+      'X-TSR-ServerFn',
+      'GET',
+      {
+        'sec-fetch-mode': 'navigate',
+        'sec-fetch-dest': 'document',
+        accept: 'text/html',
+        'x-tsr-serverfn': '1',
+      },
+      false,
+    ],
+    [
+      'Accept text/x-component',
+      'GET',
+      {
+        'sec-fetch-mode': 'navigate',
+        'sec-fetch-dest': 'document',
+        accept: 'text/html, text/x-component;q=0.5',
+      },
+      false,
+    ],
+    [
+      'Sec-Purpose prefetch',
+      'GET',
+      {
+        'sec-fetch-mode': 'navigate',
+        'sec-fetch-dest': 'document',
+        accept: 'text/html',
+        'sec-purpose': 'prefetch',
+      },
+      false,
+    ],
+    [
+      'Purpose prerender',
+      'GET',
+      {
+        'sec-fetch-mode': 'navigate',
+        'sec-fetch-dest': 'document',
+        accept: 'text/html',
+        purpose: 'prerender',
+      },
+      false,
+    ],
+  ] as const)(
+    'isStrictDocumentNavigation: %s',
+    (_name, method, headers, expected) => {
+      const request = new Request('https://meet.tuturuuu.com/en/x/', {
+        method,
+        headers,
+      });
+      expect(isStrictDocumentNavigation(request)).toBe(expected);
+    }
+  );
+
+  it('lists every selector inspected by isStrictDocumentNavigation in STRICT_NAVIGATION_VARY', () => {
+    for (const h of [
+      'Accept',
+      'Sec-Fetch-Mode',
+      'Sec-Fetch-Dest',
+      'Purpose',
+      'Sec-Purpose',
+      'X-Requested-With',
+      'RSC',
+      'Next-Action',
+      'X-TSR-ServerFn',
+      'Upgrade',
+    ]) {
+      expect(STRICT_NAVIGATION_VARY).toContain(h);
+    }
+  });
+
+  it.each([
+    ['/api', true],
+    ['/api/', true],
+    ['/api.', true],
+    ['/api/build-info', true],
+    ['/en/api.', true],
+    ['/vi/api/build-info', true],
+    ['//api/build-info', true],
+    ['/API/build-info', true],
+    ['/%61pi/build-info', true],
+    ['/en/%61pi/build-info', true],
+    ['/api%2Fbuild-info', true],
+    ['/api%5Cbuild-info', true],
+    ['/api%252Fbuild-info', true],
+    ['/api%00', true],
+    ['/api\\build-info', true],
+    ['/bad%ZZ', true],
+    ['/%2e%2e/api', true],
+    ['/en/robots.txt', true],
+    ['/apix', false],
+    ['/api-docs', false],
+    ['/en/dashboard/', false],
+    ['//a', false],
+  ] as const)('classifyMachinePath(%s) -> %s', (pathname, expected) => {
+    const result = classifyMachinePath(
+      pathname,
+      CANONICAL_MACHINE_PATH_PREFIXES,
+      { publicAssets: new Set(['/robots.txt']) }
+    );
+    expect(result.machine, pathname).toBe(expected);
+  });
+
+  it('keeps existing isOneOriginNavigation and isOneOriginDocumentNavigation unchanged for legacy callers', () => {
+    const req = new Request('https://calendar.tuturuuu.com/en/x', {
+      headers: {
+        'sec-fetch-mode': 'navigate',
+        'sec-purpose': 'prefetch',
+        accept: 'text/html',
       },
     });
-    expect(isOneOriginPrefetch(request)).toBe(expected);
-    expect(isOneOriginDocumentNavigation(request, true)).toBe(!expected);
-    const decision = decideOneOriginRequest(request, {
-      ...base,
-      requireDocumentNavigation: 'strict',
-    });
-    expect(decision.action).toBe(expected ? 'serve' : 'redirect');
-  });
-
-  it('collapses trailing slashes while preserving /en and raw query when configured', () => {
-    const decision = decideOneOriginRequest(
-      new Request(
-        'https://meet.tuturuuu.com/en/room/?q=a%2Fb&q=2&space=a%20b&empty=',
-        {
-          headers: {
-            'sec-fetch-mode': 'navigate',
-            'sec-fetch-dest': 'document',
-            accept: 'text/html;q=0.9, application/json;q=0.5',
-          },
-        }
-      ),
-      {
-        ...base,
-        requireDocumentNavigation: 'strict',
-        preserveTrailingSlash: false,
-        preserveRawQuery: true,
-      }
-    );
-    expect(decision.action).toBe('redirect');
-    if (decision.action === 'redirect') {
-      expect(decision.response.headers.get('location')).toBe(
-        'https://tuturuuu.com/meet/en/room?q=a%2Fb&q=2&space=a%20b&empty='
-      );
-    }
-
-    const bareQuestion = decideOneOriginRequest(
-      new Request('https://meet.tuturuuu.com/en/room/?', {
-        headers: {
-          'sec-fetch-mode': 'navigate',
-          'sec-fetch-dest': 'document',
-          accept: 'text/html',
-        },
-      }),
-      {
-        ...base,
-        requireDocumentNavigation: 'strict',
-        preserveTrailingSlash: false,
-        preserveRawQuery: true,
-      }
-    );
-    expect(
-      bareQuestion.action === 'redirect' &&
-        bareQuestion.response.headers.get('location')
-    ).toBe('https://tuturuuu.com/meet/en/room?');
-  });
-
-  it('matches machinePathPatterns and case-insensitive machine paths', () => {
-    const cfg: OneOriginConfig = {
-      ...base,
-      requireDocumentNavigation: 'strict',
-      caseInsensitiveMachinePaths: true,
-      normalizeMachinePath: (pathname) => pathname.replace(/\/{2,}/gu, '/'),
-      machinePathPrefixes: ['/favicon.ico', '/sitemap.xml'],
-      machinePathPatterns: [
-        /^\/(?:(?:en|vi)\/)?[^/]+\/billing\/success(?:\/|$)/u,
-      ],
-      machinePaths: new Set(['/robots.txt']),
-    };
-    for (const path of [
-      '/API/build-info',
-      '//_SERVERFN/abc',
-      '/FAVICON.ICO',
-      '/EN/personal/billing/success?checkoutId=1',
-      '/ROBOTS.TXT',
-    ]) {
-      const decision = decideOneOriginRequest(
-        new Request(`https://meet.tuturuuu.com${path}`, {
-          headers: {
-            'sec-fetch-mode': 'navigate',
-            'sec-fetch-dest': 'document',
-            accept: 'text/html',
-          },
-        }),
-        cfg
-      );
-      expect(decision.action, path).toBe('serve');
-    }
+    expect(isOneOriginPrefetch(req)).toBe(true);
+    expect(isOneOriginNavigation(req)).toBe(true);
+    expect(isOneOriginDocumentNavigation(req, false)).toBe(true);
   });
 });

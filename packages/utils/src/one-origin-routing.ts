@@ -101,6 +101,70 @@ function hasPrefix(pathname: string, prefix: string) {
 const PREFETCH_PURPOSE =
   /(?:^|[\s,;])(?:prefetch|prerender|preview)(?:[\s,;]|$)/iu;
 
+/**
+ * Shared D213/G13 machine-path prefixes that legacy subdomain and alias hosts
+ * must never redirect. Imported by both the gateway redirect Worker and app
+ * alias handlers so classification stays identical across layers.
+ */
+export const CANONICAL_MACHINE_PATH_PREFIXES = [
+  '/api',
+  '/assets',
+  '/.well-known',
+  '/_fn',
+  '/_serverFn',
+  '/_next',
+  '/_rum',
+  '/auth',
+  '/verify-token',
+  '/apple-app-site-association',
+  '/media',
+  '/robots.txt',
+  '/sitemap.xml',
+  '/favicon.ico',
+  '/serwist',
+  '/offline.html',
+  '/site.webmanifest',
+] as const;
+
+/**
+ * Every request header inspected by `isStrictDocumentNavigation`.
+ * Emitted in `Vary` on strict canonical redirects alongside `Cache-Control: no-store`.
+ */
+export const STRICT_NAVIGATION_VARY = [
+  'Accept',
+  'Sec-Fetch-Mode',
+  'Sec-Fetch-Dest',
+  'Purpose',
+  'Sec-Purpose',
+  'X-Purpose',
+  'X-Moz',
+  'X-Requested-With',
+  'RSC',
+  'Next-Action',
+  'Next-Router-Prefetch',
+  'Next-Router-State-Tree',
+  'X-Middleware-Prefetch',
+  'X-TSR-ServerFn',
+  'X-Start-Server-Fn',
+  'Upgrade',
+] as const;
+
+export const STRICT_NAVIGATION_VARY_HEADER = STRICT_NAVIGATION_VARY.join(', ');
+
+const STRICT_NON_NAV_HEADERS = [
+  'x-requested-with',
+  'rsc',
+  'next-action',
+  'next-router-state-tree',
+  'x-tsr-serverfn',
+  'x-start-server-fn',
+] as const;
+
+const RAW_AMBIGUOUS_PATH = /\\|\0|%2f|%5c|%00|%25(?:2f|5c|00|2e)/iu;
+const DECODED_AMBIGUOUS_PATH = /\\|\0|%2f|%5c|%00/iu;
+const INVALID_PERCENT_SEQUENCE = /%(?![0-9a-f]{2})/iu;
+const DOT_SEGMENT_PATH = /(?:^|\/)\.\.?(?:\/|$)/u;
+
 function isTruthyHeader(value: string | null) {
   if (value === null) return false;
   const normalized = value.trim().toLowerCase();
@@ -120,10 +184,123 @@ export function isOneOriginPrefetch(request: Request) {
   );
 }
 
+export interface MachinePathClassification {
+  machine: boolean;
+  reason:
+    | 'ambiguous-encoding'
+    | 'invalid-encoding'
+    | 'dot-segment'
+    | 'prefix'
+    | 'asset'
+    | 'pattern'
+    | 'document';
+  normalizedPath: string | null;
+}
+
+export interface ClassifyMachinePathOptions {
+  publicAssets?: ReadonlySet<string>;
+  patterns?: readonly RegExp[];
+  locales?: readonly string[];
+}
+
+function matchesMachineBoundary(candidate: string, target: string) {
+  if (candidate === target) return true;
+  if (!candidate.startsWith(target)) return false;
+  const next = candidate[target.length];
+  return next === '/' || next === '.';
+}
+
+/**
+ * Shared D213/G13 machine-path classifier.
+ *
+ * - Decodes percent-encoding once; fails closed (treats as machine) on raw or
+ *   decoded `%2f`, `%5c`, `%00`, `\`, double-encoded separators, invalid `%`,
+ *   or decoded dot segments (`/.` / `/..`).
+ * - Collapses repeated slashes FOR CLASSIFICATION ONLY (callers build redirect
+ *   destinations from the original pathname).
+ * - Matches case-insensitively on both the bare path and localized (`/en`, `/vi`)
+ *   variants, where `/prefix`, `/prefix/`, and `/prefix.` are machine while
+ *   `/prefixx` is not.
+ */
+export function classifyMachinePath(
+  pathname: string,
+  prefixes: readonly string[],
+  options: ClassifyMachinePathOptions = {}
+): MachinePathClassification {
+  if (RAW_AMBIGUOUS_PATH.test(pathname)) {
+    return {
+      machine: true,
+      reason: 'ambiguous-encoding',
+      normalizedPath: null,
+    };
+  }
+  if (INVALID_PERCENT_SEQUENCE.test(pathname)) {
+    return { machine: true, reason: 'invalid-encoding', normalizedPath: null };
+  }
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(pathname);
+  } catch {
+    return { machine: true, reason: 'invalid-encoding', normalizedPath: null };
+  }
+  if (DECODED_AMBIGUOUS_PATH.test(decoded)) {
+    return {
+      machine: true,
+      reason: 'ambiguous-encoding',
+      normalizedPath: null,
+    };
+  }
+  const collapsed = decoded.replace(/\/{2,}/gu, '/');
+  if (DOT_SEGMENT_PATH.test(collapsed)) {
+    return { machine: true, reason: 'dot-segment', normalizedPath: null };
+  }
+  const lower = collapsed.toLowerCase();
+  const locales = options.locales ?? ['en', 'vi'];
+  const localePattern =
+    locales.length > 0
+      ? new RegExp(
+          `^/(?:${locales.map((l) => l.toLowerCase()).join('|')})(?=/|$)`,
+          'u'
+        )
+      : null;
+  const unlocalized = localePattern
+    ? lower.replace(localePattern, '') || '/'
+    : lower;
+  const candidates = unlocalized === lower ? [lower] : [lower, unlocalized];
+
+  for (const prefix of prefixes) {
+    const target = prefix.toLowerCase();
+    if (
+      candidates.some((candidate) => matchesMachineBoundary(candidate, target))
+    ) {
+      return { machine: true, reason: 'prefix', normalizedPath: lower };
+    }
+  }
+  if (options.publicAssets) {
+    for (const asset of options.publicAssets) {
+      const target = asset.toLowerCase();
+      if (
+        candidates.some((candidate) =>
+          matchesMachineBoundary(candidate, target)
+        )
+      ) {
+        return { machine: true, reason: 'asset', normalizedPath: lower };
+      }
+    }
+  }
+  if (options.patterns) {
+    for (const pattern of options.patterns) {
+      if (candidates.some((candidate) => pattern.test(candidate))) {
+        return { machine: true, reason: 'pattern', normalizedPath: lower };
+      }
+    }
+  }
+  return { machine: false, reason: 'document', normalizedPath: lower };
+}
+
 export function isOneOriginNavigation(request: Request) {
   if (request.method !== 'GET' && request.method !== 'HEAD') return false;
   if (request.headers.get('upgrade')) return false;
-  if (isOneOriginPrefetch(request)) return false;
   const mode = request.headers.get('sec-fetch-mode');
   if (mode) return mode === 'navigate';
   // Clients without Fetch Metadata (crawlers, older browsers) ask for HTML.
@@ -238,7 +415,6 @@ export function isOneOriginDocumentNavigation(
   if (
     (method !== 'GET' && method !== 'HEAD') ||
     headers.has('upgrade') ||
-    isOneOriginPrefetch(request) ||
     ((strict || mode !== null) && mode !== 'navigate') ||
     (dest !== null && dest !== 'document')
   ) {
@@ -266,6 +442,70 @@ export function isOneOriginDocumentNavigation(
         ({ type, quality }) =>
           type === 'text/html' || type.includes('*') || quality <= html
       ))
+  );
+}
+
+/**
+ * Shared strict D213/G13 document-navigation predicate:
+ * - GET and HEAD only, never upgrades.
+ * - Refuses Purpose/Sec-Purpose/X-Purpose/X-Moz prefetch/prerender,
+ *   X-Requested-With, RSC, Next-Action, Next-Router-Prefetch,
+ *   Next-Router-State-Tree, X-Middleware-Prefetch, X-TSR-ServerFn,
+ *   X-Start-Server-Fn, and `Accept: text/x-component` (q > 0).
+ * - With any Fetch Metadata (`Sec-Fetch-Mode` or `Sec-Fetch-Dest`): requires
+ *   BOTH `Sec-Fetch-Mode: navigate` AND `Sec-Fetch-Dest: document`.
+ * - Always requires an `Accept` header with explicit `text/html` (q > 0)
+ *   strictly preferred over the wildcard media range and `application/json`, and at least as
+ *   preferred as every other concrete media type (so HTML-only clients without
+ *   Fetch Metadata are admitted, while wildcard, JSON and RSC fetches are refused).
+ */
+export function isStrictDocumentNavigation(request: Request): boolean {
+  const { headers, method } = request;
+  if (method !== 'GET' && method !== 'HEAD') return false;
+  if (headers.has('upgrade')) return false;
+  if (isOneOriginPrefetch(request)) return false;
+  for (const name of STRICT_NON_NAV_HEADERS) {
+    if (headers.has(name)) return false;
+  }
+
+  const mode = headers.get('sec-fetch-mode');
+  const dest = headers.get('sec-fetch-dest');
+  if (mode !== null || dest !== null) {
+    if (mode !== 'navigate' || dest !== 'document') return false;
+  }
+
+  const accept = headers.get('accept');
+  if (accept === null) return false;
+  const ranges = parseAccept(accept);
+  if (!ranges) return false;
+  if (
+    ranges.some(
+      ({ type, quality }) => type === 'text/x-component' && quality > 0
+    )
+  ) {
+    return false;
+  }
+  const html = representationQuality(
+    ranges.filter((range) => range.type === 'text/html'),
+    'text/html',
+    'utf-8'
+  );
+  const json = representationQuality(ranges, 'application/json');
+  const wildcard = representationQuality(
+    ranges.filter((range) => range.type === '*/*'),
+    '*/*'
+  );
+  return (
+    html !== undefined &&
+    json !== undefined &&
+    wildcard !== undefined &&
+    html > 0 &&
+    html > json &&
+    html > wildcard &&
+    ranges.every(
+      ({ type, quality }) =>
+        type === 'text/html' || type.includes('*') || quality <= html
+    )
   );
 }
 

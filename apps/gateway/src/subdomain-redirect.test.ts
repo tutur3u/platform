@@ -21,7 +21,11 @@ function setup(apps = 'tasks', app = 'tasks') {
   };
 }
 
-const navigation = { 'sec-fetch-mode': 'navigate', accept: 'text/html' };
+const navigation = {
+  'sec-fetch-mode': 'navigate',
+  'sec-fetch-dest': 'document',
+  accept: 'text/html',
+};
 
 describe('handleSubdomainRedirect', () => {
   it.each([

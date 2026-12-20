@@ -100,15 +100,15 @@ describe('Storefront legacy redirect declarations and G13 parity (S2)', () => {
   );
 
   it('matches Storefront alias machine-path list and publicAssets exactly', () => {
-    const gatewaySource = readFileSync(
-      resolve(__dirname, './subdomain-redirect.ts'),
+    const utilsSource = readFileSync(
+      resolve(__dirname, '../../../packages/utils/src/one-origin-routing.ts'),
       'utf8'
     );
-    const gatewayParsed = extractStringArrayConstant(
-      gatewaySource,
-      'MACHINE_PATH_PREFIXES'
+    const utilsParsed = extractStringArrayConstant(
+      utilsSource,
+      'CANONICAL_MACHINE_PATH_PREFIXES'
     );
-    expect(gatewayParsed).toEqual([...MACHINE_PATH_PREFIXES]);
+    expect(utilsParsed).toEqual([...MACHINE_PATH_PREFIXES]);
     expect([...MACHINE_PATH_PREFIXES].sort()).toEqual(
       [...EXPECTED_STOREFRONT_MACHINE_PREFIXES].sort()
     );

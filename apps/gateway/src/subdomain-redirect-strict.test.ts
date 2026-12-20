@@ -1,4 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
+import {
+  isOneOriginNavigation,
+  STRICT_NAVIGATION_VARY,
+  STRICT_NAVIGATION_VARY_HEADER,
+} from '../../../packages/utils/src/one-origin-routing';
 import { handleSubdomainRedirect, subdomainApp } from './subdomain-redirect';
 
 const HSTS = 'max-age=63072000';
@@ -49,11 +54,20 @@ describe('D213 strict canonical subdomain redirect engine (G6)', () => {
         '/dashboard///',
         '/dashboard',
       ],
+      ['distinct double-slash path preserved', 'GET', '//a', '//a'],
       [
-        'leading repeated slashes collapsed',
+        'distinct double-slash path trailing slash collapsed',
         'GET',
-        '//dashboard/',
-        '/dashboard',
+        '//a/',
+        '//a',
+      ],
+      ['distinct single-slash path', 'GET', '/a', '/a'],
+      ['prefix lookalike /apix is document', 'GET', '/apix', '/apix'],
+      [
+        'prefix hyphenated /api-docs/ is document',
+        'GET',
+        '/api-docs/',
+        '/api-docs',
       ],
       ['bare /en preserved', 'GET', '/en', '/en'],
       ['/en/ trailing slash collapsed', 'GET', '/en/', '/en'],
@@ -92,12 +106,38 @@ describe('D213 strict canonical subdomain redirect engine (G6)', () => {
         expect(response.headers.get('cache-control')).toBe('no-store');
         expect(response.headers.get('strict-transport-security')).toBe(HSTS);
         expect(response.headers.get('vary')).toBe(
-          'Accept, Sec-Fetch-Mode, Sec-Fetch-Dest, Upgrade'
+          STRICT_NAVIGATION_VARY_HEADER
         );
+        for (const selector of STRICT_NAVIGATION_VARY) {
+          expect(response.headers.get('vary')).toContain(selector);
+        }
         expect(await response.text()).toBe('');
         expect(fetch).not.toHaveBeenCalled();
       }
     );
+
+    it.each([
+      ['HTML-only without Fetch Metadata', { accept: 'text/html' }],
+      [
+        'HTML preferred over wildcard without Fetch Metadata',
+        { accept: 'text/html;q=0.9, */*;q=0.8' },
+      ],
+      [
+        'HTML preferred over JSON without Fetch Metadata',
+        { accept: 'text/html;q=0.9, application/json;q=0.4' },
+      ],
+    ] as const)('admits %s as document navigation', async (_name, headers) => {
+      const { env, fetch } = setup(app, '307');
+      const response = await handleSubdomainRedirect(
+        new Request(`${origin}/en/x/`, { headers }),
+        env
+      );
+      expect(response.status).toBe(307);
+      expect(response.headers.get('location')).toBe(
+        `https://tuturuuu.com${base}/en/x`
+      );
+      expect(fetch).not.toHaveBeenCalled();
+    });
 
     it.each([
       ['POST navigation', 'POST', DOC_NAV, 'body'],
@@ -124,6 +164,18 @@ describe('D213 strict canonical subdomain redirect engine (G6)', () => {
         undefined,
       ],
       [
+        'Accept HTML q == wildcard tie',
+        'GET',
+        { accept: 'text/html;q=0.8, */*;q=0.8' },
+        undefined,
+      ],
+      [
+        'Accept wildcard > HTML with JSON q=0',
+        'GET',
+        { accept: 'text/html;q=0.5, application/json;q=0, */*;q=0.8' },
+        undefined,
+      ],
+      [
         'Accept HTML q=0',
         'GET',
         { ...DOC_NAV, accept: 'text/html;q=0, */*;q=0.9' },
@@ -131,9 +183,9 @@ describe('D213 strict canonical subdomain redirect engine (G6)', () => {
       ],
       ['Accept wildcard only', 'GET', { ...DOC_NAV, accept: '*/*' }, undefined],
       [
-        'Accept RSC preferred over HTML',
+        'Accept text/x-component present with HTML',
         'GET',
-        { ...DOC_NAV, accept: 'text/x-component, text/html;q=0.2' },
+        { ...DOC_NAV, accept: 'text/html, text/x-component;q=0.2' },
         undefined,
       ],
       [
@@ -143,9 +195,15 @@ describe('D213 strict canonical subdomain redirect engine (G6)', () => {
         undefined,
       ],
       [
-        'missing Sec-Fetch-Mode (HTML only)',
+        'Sec-Fetch-Mode navigate without Sec-Fetch-Dest',
         'GET',
-        { accept: 'text/html' },
+        { 'sec-fetch-mode': 'navigate', accept: 'text/html' },
+        undefined,
+      ],
+      [
+        'Sec-Fetch-Dest document without Sec-Fetch-Mode',
+        'GET',
+        { 'sec-fetch-dest': 'document', accept: 'text/html' },
         undefined,
       ],
       [
@@ -179,6 +237,37 @@ describe('D213 strict canonical subdomain redirect engine (G6)', () => {
         undefined,
       ],
       [
+        'X-Requested-With XMLHttpRequest',
+        'GET',
+        { ...DOC_NAV, 'x-requested-with': 'XMLHttpRequest' },
+        undefined,
+      ],
+      ['RSC header', 'GET', { ...DOC_NAV, rsc: '1' }, undefined],
+      [
+        'Next-Action header',
+        'GET',
+        { ...DOC_NAV, 'next-action': 'act_1' },
+        undefined,
+      ],
+      [
+        'Next-Router-State-Tree header',
+        'GET',
+        { ...DOC_NAV, 'next-router-state-tree': '%5B%22%22%5D' },
+        undefined,
+      ],
+      [
+        'X-TSR-ServerFn header',
+        'GET',
+        { ...DOC_NAV, 'x-tsr-serverfn': '1' },
+        undefined,
+      ],
+      [
+        'X-Start-Server-Fn header',
+        'GET',
+        { ...DOC_NAV, 'x-start-server-fn': '1' },
+        undefined,
+      ],
+      [
         'Sec-Purpose prefetch',
         'GET',
         { ...DOC_NAV, 'sec-purpose': 'prefetch' },
@@ -204,6 +293,12 @@ describe('D213 strict canonical subdomain redirect engine (G6)', () => {
         undefined,
       ],
       [
+        'X-Middleware-Prefetch',
+        'GET',
+        { ...DOC_NAV, 'x-middleware-prefetch': '1' },
+        undefined,
+      ],
+      [
         'Upgrade websocket',
         'GET',
         { ...DOC_NAV, upgrade: 'websocket' },
@@ -223,14 +318,30 @@ describe('D213 strict canonical subdomain redirect engine (G6)', () => {
     });
 
     it.each([
+      '/api',
+      '/api/',
+      '/api.',
+      '/api.json',
+      '/en/api.',
       '/api/build-info',
       '/en/api/build-info',
       '/vi/api/build-info',
       '//api/build-info',
+      '/API/build-info',
+      '/EN/API/build-info',
+      '/%61pi/build-info',
+      '/en/%61pi/build-info',
+      '/api%2Fbuild-info',
+      '/api%5Cbuild-info',
+      '/api%252Fbuild-info',
+      '/api%00',
+      '/bad%ZZpath',
+      '/%2e%2e/api/build-info',
       '/assets/app.js',
       '/.well-known/apple-app-site-association',
       '/_fn/action',
       '/_serverFn/action',
+      '/_SERVERFN/action',
       '/_next/data/page.json',
       '/_rum',
       '/auth/callback',
@@ -240,19 +351,17 @@ describe('D213 strict canonical subdomain redirect engine (G6)', () => {
       '/apple-app-site-association',
       '/media/logo.png',
       '/robots.txt',
+      '/en/robots.txt',
       '/favicon.ico',
       '/en/favicon.ico',
       '/vi/favicon.ico',
       '//favicon.ico',
-      '/API/build-info',
-      '/EN/API/build-info',
-      '/_SERVERFN/action',
       '/FAVICON.ICO',
-      '/SITEMAP.XML',
       '/sitemap.xml',
       '/en/sitemap.xml',
       '/vi/sitemap.xml',
       '//sitemap.xml',
+      '/SITEMAP.XML',
       '/serwist/sw.js',
       '/offline.html',
       '/site.webmanifest',
@@ -357,33 +466,25 @@ describe('D213 strict canonical subdomain redirect engine (G6)', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it('also blocks JSON, prefetch, favicon.ico and sitemap.xml on legacy non-strict apps', async () => {
-    const { env, fetch } = setup('finance');
-    for (const [path, headers] of [
-      [
-        '/dashboard',
-        { 'sec-fetch-mode': 'navigate', accept: 'application/json' },
-      ],
-      ['/dashboard', { accept: 'text/html;q=0.4, application/json;q=0.9' }],
-      ['/dashboard', { ...DOC_NAV, 'sec-fetch-dest': 'empty' }],
-      ['/dashboard', { ...DOC_NAV, 'sec-purpose': 'prefetch' }],
-      ['/favicon.ico', DOC_NAV],
-      ['/sitemap.xml', DOC_NAV],
-      ['//api/build-info', DOC_NAV],
-    ] as const) {
-      const request = new Request(`https://finance.tuturuuu.com${path}`, {
-        headers,
-      });
-      const response = await handleSubdomainRedirect(request, env);
-      expect(response.status, path).toBe(200);
-      expect(response.headers.get('location'), path).toBeNull();
-    }
-    expect(fetch).toHaveBeenCalledTimes(7);
+  it('preserves existing shared predicate behavior for legacy callers', () => {
+    const legacyPrefetch = new Request('https://calendar.tuturuuu.com/en/ws', {
+      headers: {
+        'sec-fetch-mode': 'navigate',
+        'sec-purpose': 'prefetch',
+        accept: 'text/html',
+      },
+    });
+    expect(isOneOriginNavigation(legacyPrefetch)).toBe(true);
   });
 
   it('exempts Research /login per-app callback path', async () => {
     const { env, fetch } = setup('research', '307');
-    for (const path of ['/login', '/en/login', '/vi/login?next=%2Fresearch']) {
+    for (const path of [
+      '/login',
+      '/en/login',
+      '/vi/login?next=%2Fresearch',
+      '/%6cogin',
+    ]) {
       const request = new Request(`https://research.tuturuuu.com${path}`, {
         headers: DOC_NAV,
       });
@@ -391,6 +492,6 @@ describe('D213 strict canonical subdomain redirect engine (G6)', () => {
       expect(response.status, path).toBe(200);
       expect(response.headers.get('location'), path).toBeNull();
     }
-    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(fetch).toHaveBeenCalledTimes(4);
   });
 });

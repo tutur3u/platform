@@ -1,7 +1,11 @@
 import { getAppBasePath } from '../../../packages/utils/src/app-mounts';
 import {
+  CANONICAL_MACHINE_PATH_PREFIXES,
+  classifyMachinePath,
   decideOneOriginRequest,
+  isStrictDocumentNavigation,
   parseOneOriginRedirectStatus,
+  STRICT_NAVIGATION_VARY_HEADER,
 } from '../../../packages/utils/src/one-origin-routing';
 import { publicAssets as LEARN_PUBLIC_ASSETS } from '../../learn/src/start-bridge/public-assets.bridge.gen';
 import { publicAssets as PAY_PUBLIC_ASSETS } from '../../pay/src/start-bridge/public-assets.bridge.gen';
@@ -83,25 +87,7 @@ const STRICT_CANONICAL_REDIRECT_APPS = new Set([
   'workspace',
 ]);
 
-export const MACHINE_PATH_PREFIXES = [
-  '/api',
-  '/assets',
-  '/.well-known',
-  '/_fn',
-  '/_serverFn',
-  '/_next',
-  '/_rum',
-  '/auth',
-  '/verify-token',
-  '/apple-app-site-association',
-  '/media',
-  '/robots.txt',
-  '/sitemap.xml',
-  '/favicon.ico',
-  '/serwist',
-  '/offline.html',
-  '/site.webmanifest',
-] as const;
+export const MACHINE_PATH_PREFIXES = CANONICAL_MACHINE_PATH_PREFIXES;
 
 function localizedPrefixes(prefixes: readonly string[]) {
   return prefixes.flatMap((prefix) => [prefix, `/en${prefix}`, `/vi${prefix}`]);
@@ -286,60 +272,91 @@ export async function handleSubdomainRedirect(
     // slash collapses before the machine-path check.
     const consolidated = CONSOLIDATED_WORLDS_BASE_PATHS.has(target.app);
     const canonicalStrict = STRICT_CANONICAL_REDIRECT_APPS.has(target.app);
-    const legacyStrict =
-      STRICT_REDIRECT_APPS.has(target.app) ||
-      (!target.binding && !consolidated && !canonicalStrict);
-    const strict = legacyStrict || canonicalStrict;
-    const rawQuery = url.href.split('#', 1)[0]?.match(/\?.*$/u)?.[0] ?? '';
-    const path = consolidated
-      ? url.pathname.replace(/\/{2,}/gu, '/')
-      : isTasks || canonicalStrict
-        ? url.pathname.replace(/^\/{2,}/u, '/')
-        : url.pathname;
-    const decisionRequest =
-      path === url.pathname
-        ? request
-        : new Request(`${url.origin}${path}${rawQuery}`, {
-            method: request.method,
-            headers: request.headers,
-          });
     const registryApp = LEGACY_MOUNT_APPS.get(target.app) ?? target.app;
     const basePath =
       CONSOLIDATED_WORLDS_BASE_PATHS.get(target.app) ??
       getAppBasePath(registryApp) ??
       `/${target.app}`;
     const sharedOrigin = `https://${target.shared}`;
-    const decision = decideOneOriginRequest(decisionRequest, {
-      basePath,
-      sharedOrigin,
-      subdomainOrigin: `https://${url.host.toLowerCase()}`,
-      mode: 'on',
-      redirectStatus: target.binding
-        ? legacyRedirectStatus(target.app, env)
-        : unboundRedirectStatus(target.app, env),
-      basePathReady: true,
-      requireDocumentNavigation: strict ? 'strict' : true,
-      preserveTrailingSlash: canonicalStrict ? false : legacyStrict || isTasks,
-      preserveRequestPath: legacyStrict,
-      preserveRawQuery: true,
-      caseInsensitiveMachinePaths: true,
-      machinePaths: appPublicAssets(target.app, registryApp),
-      normalizeMachinePath: (pathname) => pathname.replace(/\/{2,}/gu, '/'),
-      machinePathPrefixes: [
-        ...MACHINE_PATHS,
-        ...appMachinePaths(target.app, registryApp),
-      ],
-      machinePathPatterns: appMachinePathPatterns(target.app, registryApp),
-    });
-    if (decision.action === 'redirect') {
-      const { response } = decision;
-      if (!strict && !isTasks && /^\/en(?:\/|$)/u.test(path)) {
-        const mount = `${new URL(sharedOrigin).origin}${basePath}`;
-        const appPath = path.slice('/en'.length).replace(/\/+$/u, '');
-        response.headers.set('Location', `${mount}${appPath}${rawQuery}`);
+    const rawQuery = url.href.split('#', 1)[0]?.match(/\?.*$/u)?.[0] ?? '';
+
+    if (canonicalStrict) {
+      const classification = classifyMachinePath(
+        url.pathname,
+        [...MACHINE_PATH_PREFIXES, ...appMachinePaths(target.app, registryApp)],
+        {
+          publicAssets: appPublicAssets(target.app, registryApp),
+          patterns: appMachinePathPatterns(target.app, registryApp),
+        }
+      );
+      if (!classification.machine && isStrictDocumentNavigation(request)) {
+        // Build the destination from the ORIGINAL pathname, collapsing only a
+        // trailing slash per D213 so distinct paths like //a and /a never merge.
+        const suffix =
+          url.pathname === '/' ? '' : url.pathname.replace(/\/+$/u, '');
+        const status = target.binding
+          ? legacyRedirectStatus(target.app, env)
+          : unboundRedirectStatus(target.app, env);
+        return new Response(null, {
+          status,
+          headers: {
+            Location: `${new URL(sharedOrigin).origin}${basePath}${suffix}${rawQuery}`,
+            'Cache-Control': 'no-store',
+            'Strict-Transport-Security': LEGACY_HOST_HSTS,
+            Vary: STRICT_NAVIGATION_VARY_HEADER,
+          },
+        });
       }
-      response.headers.set('Strict-Transport-Security', LEGACY_HOST_HSTS);
-      return response;
+    } else {
+      const legacyStrict =
+        STRICT_REDIRECT_APPS.has(target.app) ||
+        (!target.binding && !consolidated);
+      const path = consolidated
+        ? url.pathname.replace(/\/{2,}/gu, '/')
+        : isTasks
+          ? url.pathname.replace(/^\/{2,}/u, '/')
+          : url.pathname;
+      const decisionRequest =
+        path === url.pathname
+          ? request
+          : new Request(`${url.origin}${path}${rawQuery}`, {
+              method: request.method,
+              headers: request.headers,
+            });
+      const decision = decideOneOriginRequest(decisionRequest, {
+        basePath,
+        sharedOrigin,
+        subdomainOrigin: `https://${url.host.toLowerCase()}`,
+        mode: 'on',
+        redirectStatus: target.binding
+          ? legacyRedirectStatus(target.app, env)
+          : unboundRedirectStatus(target.app, env),
+        basePathReady: true,
+        requireDocumentNavigation: legacyStrict
+          ? 'strict'
+          : isTasks || consolidated,
+        preserveTrailingSlash: isTasks || legacyStrict,
+        preserveRequestPath: legacyStrict,
+        machinePaths: appPublicAssets(target.app, registryApp),
+        normalizeMachinePath: isTasks
+          ? (pathname) => pathname.replace(/\/{2,}/gu, '/')
+          : undefined,
+        machinePathPrefixes: [
+          ...MACHINE_PATHS,
+          ...appMachinePaths(target.app, registryApp),
+        ],
+        machinePathPatterns: appMachinePathPatterns(target.app, registryApp),
+      });
+      if (decision.action === 'redirect') {
+        const { response } = decision;
+        if (!legacyStrict && !isTasks && /^\/en(?:\/|$)/u.test(path)) {
+          const mount = `${new URL(sharedOrigin).origin}${basePath}`;
+          const appPath = path.slice('/en'.length).replace(/\/+$/u, '');
+          response.headers.set('Location', `${mount}${appPath}${rawQuery}`);
+        }
+        response.headers.set('Strict-Transport-Security', LEGACY_HOST_HSTS);
+        return response;
+      }
     }
   }
   if (target.binding) return target.binding.fetch(request);
