@@ -1,8 +1,8 @@
 // Verifies AppGuideOverlay reads and writes the same actor-scoped cache key
 // so close() persists across remounts, complete() preserves prior missions,
-// and logout leaves no unscoped onboarding cache entry behind.
+// stale callbacks abort before sending, delayed responses cannot overwrite a
+// new actor, and logout leaves no unscoped onboarding cache entry behind.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { WorkspaceVisibilityProvider } from '@tuturuuu/ui/hooks/use-workspace-visibility';
 import {
   cleanup,
   fireEvent,
@@ -10,11 +10,17 @@ import {
   screen,
   waitFor,
 } from '@testing-library/react';
+import { WorkspaceVisibilityProvider } from '@tuturuuu/ui/hooks/use-workspace-visibility';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { AppGuideOverlay } from './app-guide-overlay';
 
 const api = vi.hoisted(() => ({ get: vi.fn(), update: vi.fn() }));
+const captured = vi.hoisted(() => ({
+  close: null as (() => void) | null,
+  done: null as (() => void) | null,
+}));
+
 vi.mock('@tuturuuu/internal-api/onboarding', () => ({
   getConnectedOnboardingProgress: api.get,
   updateConnectedOnboardingProgress: api.update,
@@ -36,6 +42,27 @@ vi.mock('@tuturuuu/utils/onboarding', () => ({
   getOnboardingMission: () => ({ safety: 'none' }),
 }));
 vi.mock('next-intl', () => ({ useTranslations: () => (k: string) => k }));
+vi.mock('@tuturuuu/ui/button', () => ({
+  Button: ({
+    children,
+    onClick,
+    type = 'button',
+  }: {
+    children?: ReactNode;
+    onClick?: () => void;
+    type?: 'button' | 'submit' | 'reset';
+  }) => {
+    if (Array.isArray(children) && onClick) {
+      if (children.includes('done')) captured.done = onClick;
+      if (children.includes('close')) captured.close = onClick;
+    }
+    return (
+      <button type={type} onClick={onClick}>
+        {children}
+      </button>
+    );
+  },
+}));
 vi.mock('@tuturuuu/ui/dialog', () => {
   const Pass = ({ children }: { children?: ReactNode }) => (
     <div>{children}</div>
@@ -54,13 +81,15 @@ vi.mock('@tuturuuu/ui/dialog', () => {
 beforeEach(() => {
   api.get.mockReset();
   api.update.mockReset();
+  captured.close = null;
+  captured.done = null;
 });
 afterEach(cleanup);
 
-function tree(client: QueryClient, key: string) {
+function tree(client: QueryClient, key: string, actorId = 'actor-a') {
   return (
     <QueryClientProvider client={client}>
-      <WorkspaceVisibilityProvider actorId="actor-a">
+      <WorkspaceVisibilityProvider actorId={actorId}>
         <AppGuideOverlay key={key} />
       </WorkspaceVisibilityProvider>
     </QueryClientProvider>
@@ -83,10 +112,10 @@ it('close() clears replay_app in the cache the overlay reads, so a remount does 
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   await new Promise((r) => setTimeout(r, 10));
 
-  view.rerender(tree(client, 'route-b')); // shell remount on route switch
+  view.rerender(tree(client, 'route-b'));
   await new Promise((r) => setTimeout(r, 25));
-  expect(api.get).toHaveBeenCalledOnce(); // served from cache (staleTime)
-  expect(screen.queryByRole('dialog')).toBeNull(); // FAILS at head: reopens
+  expect(api.get).toHaveBeenCalledOnce();
+  expect(screen.queryByRole('dialog')).toBeNull();
 });
 
 it('a second completion keeps the first mission', async () => {
@@ -113,7 +142,7 @@ it('a second completion keeps the first mission', async () => {
     client.getQueryData(['connected-onboarding', 'actor-a'])
   ).toMatchObject({
     completed_missions: ['synthetic-app:complete'],
-  }); // FAILS at head: scoped cache still has []
+  });
 });
 
 it('leaves no unscoped onboarding entry behind after logout', async () => {
@@ -130,6 +159,139 @@ it('leaves no unscoped onboarding entry behind after logout', async () => {
   fireEvent.click(screen.getByText('close'));
   await waitFor(() => expect(api.update).toHaveBeenCalledOnce());
   await new Promise((r) => setTimeout(r, 10));
-  view.unmount(); // logout / account replacement
-  expect(client.getQueryData(['connected-onboarding'])).toBeUndefined(); // FAILS at head
+  view.unmount();
+  expect(client.getQueryData(['connected-onboarding'])).toBeUndefined();
 });
+
+it('an obsolete completion callback does not submit old progress after actor switch', async () => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  api.get
+    .mockResolvedValueOnce({
+      replay_app: 'synthetic-app',
+      completed_missions: ['a'],
+    })
+    .mockResolvedValue({ replay_app: null, completed_missions: ['b'] });
+  api.update.mockResolvedValue({ replay_app: null, completed_missions: ['a'] });
+  const view = render(tree(client, 'r'));
+  await screen.findByRole('dialog');
+  fireEvent.click(screen.getByText('next'));
+  fireEvent.click(screen.getByText('next'));
+  const done = captured.done;
+  expect(done).toBeTypeOf('function');
+
+  view.rerender(
+    <QueryClientProvider client={client}>
+      <WorkspaceVisibilityProvider actorId="actor-b">
+        <AppGuideOverlay />
+      </WorkspaceVisibilityProvider>
+    </QueryClientProvider>
+  );
+  await waitFor(() =>
+    expect(
+      client.getQueryData(['connected-onboarding', 'actor-b'])
+    ).toMatchObject({ completed_missions: ['b'] })
+  );
+
+  done?.();
+  expect(api.update).not.toHaveBeenCalled();
+});
+
+it('an obsolete close callback does not submit a replay clear after actor switch', async () => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  api.get
+    .mockResolvedValueOnce({
+      replay_app: 'synthetic-app',
+      completed_missions: ['a'],
+    })
+    .mockResolvedValue({ replay_app: null, completed_missions: ['b'] });
+  api.update.mockResolvedValue({ replay_app: null, completed_missions: ['a'] });
+  const view = render(tree(client, 'r'));
+  await screen.findByRole('dialog');
+  const close = captured.close;
+  expect(close).toBeTypeOf('function');
+
+  view.rerender(
+    <QueryClientProvider client={client}>
+      <WorkspaceVisibilityProvider actorId="actor-b">
+        <AppGuideOverlay />
+      </WorkspaceVisibilityProvider>
+    </QueryClientProvider>
+  );
+  await waitFor(() =>
+    expect(
+      client.getQueryData(['connected-onboarding', 'actor-b'])
+    ).toMatchObject({ completed_missions: ['b'] })
+  );
+
+  close?.();
+  expect(api.update).not.toHaveBeenCalled();
+});
+
+it.each(['switch', 'relogin'] as const)(
+  'rejects delayed close response after %s',
+  async (mode) => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    let finish:
+      | ((value: {
+          replay_app: string | null;
+          completed_missions: string[];
+        }) => void)
+      | undefined;
+    api.get
+      .mockResolvedValueOnce({
+        replay_app: 'synthetic-app',
+        completed_missions: ['a'],
+      })
+      .mockResolvedValue({ replay_app: null, completed_missions: ['new'] });
+    api.update.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        })
+    );
+    const view = render(tree(client, 'r'));
+    await screen.findByRole('dialog');
+    fireEvent.click(screen.getByText('close'));
+    await waitFor(() => expect(finish).toBeDefined());
+
+    if (mode === 'switch') {
+      view.rerender(
+        <QueryClientProvider client={client}>
+          <WorkspaceVisibilityProvider actorId="actor-b">
+            <AppGuideOverlay />
+          </WorkspaceVisibilityProvider>
+        </QueryClientProvider>
+      );
+    } else {
+      view.unmount();
+      render(tree(client, 'r'));
+    }
+
+    const key = [
+      'connected-onboarding',
+      mode === 'switch' ? 'actor-b' : 'actor-a',
+    ];
+    await waitFor(() =>
+      expect(client.getQueryData(key)).toMatchObject({
+        completed_missions: ['new'],
+      })
+    );
+    finish?.({ replay_app: 'synthetic-app', completed_missions: ['a'] });
+    await new Promise((r) => setTimeout(r, 40));
+    expect(client.getQueryData(key)).toMatchObject({
+      completed_missions: ['new'],
+    });
+    if (mode === 'switch') {
+      expect(
+        client.getQueryData(['connected-onboarding', 'actor-a'])
+      ).toBeUndefined();
+    }
+    expect(screen.queryByRole('dialog')).toBeNull();
+  }
+);

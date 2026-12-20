@@ -80,15 +80,25 @@ export function AppGuideOverlay() {
   const open = Boolean(app && mission);
   const currentStep = STEPS[step] ?? STEPS[0];
 
+  const isActorActive = () => {
+    if (!actor) return false;
+    try {
+      actor.assertActive();
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
   const writeProgressCache = (
     nextProgress: Awaited<ReturnType<typeof updateConnectedOnboardingProgress>>
   ) => {
-    if (!actor) return;
-    actor.assertActive();
+    if (!isActorActive()) return;
     queryClient.setQueryData(onboardingQueryKey, nextProgress);
   };
 
   const close = () => {
+    if (!isActorActive()) return;
     setAppSlug(null);
     void updateConnectedOnboardingProgress({ replay_app: null })
       .then(writeProgressCache)
@@ -96,6 +106,7 @@ export function AppGuideOverlay() {
   };
 
   const complete = () => {
+    if (!isActorActive()) return;
     if (!appSlug) return close();
     const missionId = `${appSlug}:complete`;
     const completed = new Set(progress.data?.completed_missions ?? []);
