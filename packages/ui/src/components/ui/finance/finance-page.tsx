@@ -36,7 +36,7 @@ export default function FinancePage({
   );
   return (
     <FinanceOverviewMetrics
-      key={`${actorId}:${wsId}:${range.startDate}:${range.endDate}`}
+      key={`${actorId}:${wsId}`}
       wsId={wsId}
       currency={currency}
       actorId={actorId}

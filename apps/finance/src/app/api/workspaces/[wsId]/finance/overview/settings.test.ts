@@ -44,8 +44,8 @@ describe('reporting choices', () => {
         ['ws_id', 'workspace'],
         ['id', id],
         ['id', id],
-        ['id', wallet],
         ['ws_id', 'workspace'],
+        ['id', wallet],
       ]);
     }
   );

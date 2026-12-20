@@ -32,6 +32,36 @@ describe('finance overview metrics route', () => {
   });
 
   it.each([
+    ['view_transactions'],
+    ['create_transactions', 'update_transactions'],
+  ])(
+    'checks report editor permissions before reading settings for a viewer missing %s',
+    async (...missing: string[]) => {
+      const from = vi.fn();
+      mocks.getFinanceRouteContext.mockResolvedValue({
+        context: {
+          normalizedWsId: 'workspace',
+          permissions: {
+            withoutPermission: (permission: string) =>
+              missing.includes(permission),
+          },
+          sbAdmin: { from },
+          user: { id: 'user' },
+        },
+      });
+      const { GET } = await import('./route.js');
+      const response = await GET(
+        new Request(
+          'http://localhost/api/workspaces/workspace/finance/overview?reportSettings=true'
+        ),
+        { params: Promise.resolve({ wsId: 'workspace' }) }
+      );
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ available: false });
+      expect(from).not.toHaveBeenCalled();
+    }
+  );
+  it.each([
     [true, true, 7],
     [false, true, 0],
     [true, false, 0],

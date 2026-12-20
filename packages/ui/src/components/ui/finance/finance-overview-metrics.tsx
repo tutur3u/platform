@@ -4,7 +4,9 @@ import { useQuery } from '@tanstack/react-query';
 import {
   getFinanceOverviewMetrics,
   listFinanceIncomeExpenseSummary,
+  listTransactions,
 } from '@tuturuuu/internal-api/finance';
+import type { Transaction } from '@tuturuuu/types/primitives/Transaction';
 import { useState } from 'react';
 import {
   Select,
@@ -137,6 +139,16 @@ export function FinanceOverviewMetrics(props: Props) {
   });
   const result = report.data;
   const scoped = result?.metrics.report;
+  const recent = useQuery({
+    queryKey: [...key, 'recent'],
+    enabled: !!result && !scoped && canRead && !hidden,
+    queryFn: async () =>
+      (await listTransactions(wsId, {
+        page: 1,
+        itemsPerPage: 10,
+      })) as Transaction[],
+    retry: false,
+  });
   const details = scoped
     ? { report: scoped, wsId, canEdit: props.canEdit, hidden, money }
     : null;
@@ -220,6 +232,7 @@ export function FinanceOverviewMetrics(props: Props) {
             <div className="contents xl:grid xl:min-w-0 xl:content-start xl:gap-4">
               {hidden || result.current.total_income || result.current.total_expense ? (
                 <CashFlow
+                  key={range.startDate + range.endDate}
                   rows={result.current.data}
                   money={money}
                   hidden={hidden}
@@ -240,6 +253,13 @@ export function FinanceOverviewMetrics(props: Props) {
             {details ? (
               <div className="contents xl:grid xl:min-w-0 xl:content-start xl:gap-4">
                 <Capital
+                  key={[
+                    range.startDate,
+                    range.endDate,
+                    currency,
+                    confidential,
+                    actorId,
+                  ].join(':')}
                   details={details}
                   canManage={canManage}
                   canRead={canRead}
@@ -250,17 +270,65 @@ export function FinanceOverviewMetrics(props: Props) {
                 />
                 <div className="order-4 grid min-w-0 gap-4 xl:order-none">
                   <Transfers {...details} />
-                  {canRead && <Recent {...details} />}
+                  {canRead && scoped?.recent.length ? (
+                    <Recent {...details} />
+                  ) : null}
                 </div>
               </div>
             ) : (
               canRead && (
-                <Link
-                  className="text-dynamic-purple text-sm"
-                  href={base + '/transactions'}
+                <FinancePanel
+                  title={t('recent')}
+                  actions={
+                    <Link
+                      className="text-dynamic-purple text-sm"
+                      href={base + '/transactions'}
+                    >
+                      {t('all')}
+                    </Link>
+                  }
                 >
-                  {t('all')}
-                </Link>
+                  {hidden ? (
+                    t('masked')
+                  ) : recent.isError ? (
+                    <Button
+                      variant="outline"
+                      onClick={() => void recent.refetch()}
+                    >
+                      {t('retry')}
+                    </Button>
+                  ) : recent.isPending ? (
+                    <Skeleton className="h-16" />
+                  ) : (
+                    recent.data
+                      .filter(
+                        (row) => confidential || !row.is_amount_confidential
+                      )
+                      .slice(0, 5)
+                      .map((row) => (
+                        <Link
+                          key={row.id}
+                          className="flex items-center justify-between gap-4 border-b py-2 last:border-0 hover:underline"
+                          href={base + '/transactions/' + row.id}
+                        >
+                          <span className="truncate">
+                            {row.description || t('transaction')}
+                          </span>
+                          <strong className="shrink-0 tabular-nums">
+                            {row.amount == null
+                              ? FINANCE_HIDDEN_AMOUNT
+                              : row.wallet_currency &&
+                                  /^[A-Z]{3}$/.test(row.wallet_currency)
+                                ? new Intl.NumberFormat(locale, {
+                                    style: 'currency',
+                                    currency: row.wallet_currency,
+                                  }).format(row.amount)
+                                : money(row.amount)}
+                          </strong>
+                        </Link>
+                      ))
+                  )}
+                </FinancePanel>
               )
             )}
           </div>
