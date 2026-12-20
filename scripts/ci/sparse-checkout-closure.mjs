@@ -11,8 +11,17 @@ const IMPORT_SPECIFIERS = [
   /\bimport\s*\(\s*['"](\.{1,2}\/[^'"]+)['"]\s*\)/gu,
   /\brequire\s*\(\s*['"](\.{1,2}\/[^'"]+)['"]\s*\)/gu,
 ];
-const SCRIPT_ENTRY =
-  /\b(?:node|bun(?:\s+run)?)\s+(?:--?[\w-]+(?:=\S+)?\s+)*((?:\.\/)?(?:scripts|\.github|apps|packages)\/[\w./-]+\.(?:mjs|cjs|js|ts))\b/gu;
+// scriptEntries reads a job one whitespace-separated token at a time, so its
+// cost is linear in the job text. One regular expression over the whole text
+// backtracked on long flag runs (CodeQL js/redos).
+// A command word ends its token and follows a non-word character, as the
+// old pattern's \b allowed, so `"node`, `$(node` and `a.js&&node` all start one.
+const COMMAND = /(?:^|\W)(node|bun)$/u;
+// The old flag shape, `--` included. Matched against one token, its two
+// readings of a leading dash cost a constant amount.
+const FLAG = /^--?[\w-]+(?:=\S+)?$/u;
+const SCRIPT_PATH =
+  /^(?:\.\/)?((?:scripts|\.github|apps|packages)\/[\w./-]+\.(?:mjs|cjs|js|ts))\b/u;
 
 /** Parses one job's non-cone sparse-checkout patterns, or null without one. */
 export function sparsePatterns(jobText) {
@@ -65,15 +74,35 @@ export function workflowJobs(text) {
   return out;
 }
 
-/** Repository-relative scripts a job runs with node or bun. */
+/**
+ * Repository-relative scripts a job runs with node or bun: the first operand
+ * after `node`, `bun` or `bun run` and any flags, `--` included.
+ */
 export function scriptEntries(jobText) {
-  return [
-    ...new Set(
-      [...jobText.matchAll(SCRIPT_ENTRY)].map((match) =>
-        match[1].replace(/^\.\//u, '')
-      )
-    ),
-  ];
+  const entries = new Set();
+  // idle, bun (may still take `run`), or flags.
+  let state = 'idle';
+  for (const token of jobText.split(/\s+/u)) {
+    if (state !== 'idle') {
+      const path = SCRIPT_PATH.exec(token);
+      if (path) {
+        entries.add(path[1]);
+        state = 'idle';
+      } else if (state === 'bun' && token === 'run') {
+        state = 'flags';
+        continue;
+      } else if (FLAG.test(token)) {
+        // A flag value can end in the next command: --eval=0&&bun.
+        state = COMMAND.exec(token)?.[1] === 'bun' ? 'bun' : 'flags';
+        continue;
+      } else {
+        state = 'idle';
+      }
+    }
+    const command = COMMAND.exec(token);
+    if (command) state = command[1] === 'bun' ? 'bun' : 'flags';
+  }
+  return [...entries];
 }
 
 function resolveSpecifier(root, from, specifier) {

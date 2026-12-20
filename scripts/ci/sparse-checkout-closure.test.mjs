@@ -14,6 +14,7 @@ import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
+  scriptEntries,
   sparseClosureGaps,
   sparseIncludes,
   sparsePatterns,
@@ -49,6 +50,55 @@ function sparseCopy(patterns) {
   }
   return dir;
 }
+
+test('script entries skip flags and parse hostile text in linear time', () => {
+  assert.deepEqual(
+    scriptEntries(
+      'run: node --max-old-space-size=4096 --test ./scripts/ci/a.mjs && bun run -b scripts/b.ts; node -- scripts/c.mjs'
+    ),
+    ['scripts/ci/a.mjs', 'scripts/b.ts', 'scripts/c.mjs']
+  );
+  assert.deepEqual(
+    scriptEntries(
+      `run: "node scripts/d.mjs"\nrun: 'bun run scripts/e.ts'\nnode scripts/f.js&&node scripts/g.js $(node scripts/h.mjs)\nnode --eval=0&&bun run scripts/i.ts\nnode ---x scripts/j.js`
+    ),
+    [
+      'scripts/d.mjs',
+      'scripts/e.ts',
+      'scripts/f.js',
+      'scripts/g.js',
+      'scripts/h.mjs',
+      'scripts/i.ts',
+      'scripts/j.js',
+    ]
+  );
+  // A whole-text regular expression took exponential or quadratic time on
+  // these: a dash that could open a flag or belong to its name (CodeQL
+  // js/redos), long flag runs with no script, and flag values that restarted
+  // the scan. A child process bounds a regression that would hang the runner.
+  const module = new URL('./sparse-checkout-closure.mjs', import.meta.url).href;
+  const run = spawnSync(
+    process.execPath,
+    [
+      '--input-type=module',
+      '-e',
+      `const { scriptEntries } = await import(${JSON.stringify(module)});
+      const hostile = [
+        'node ' + '--\\t-'.repeat(5000),
+        'node ' + '-a '.repeat(20000),
+        'node ' + '-a=node '.repeat(20000),
+        'node ' + '-a=;node '.repeat(60000),
+        'node ' + '-a=(node '.repeat(60000),
+      ];
+      for (const text of hostile) {
+        if (scriptEntries(text).length) process.exit(2);
+      }`,
+    ],
+    { encoding: 'utf8', timeout: 5000 }
+  );
+  assert.equal(run.error, undefined, 'hostile inputs took over 5 s');
+  assert.equal(run.status, 0, run.stderr);
+});
 
 test('non-cone sparse patterns follow anchoring, globs and negation', () => {
   const patterns = [
