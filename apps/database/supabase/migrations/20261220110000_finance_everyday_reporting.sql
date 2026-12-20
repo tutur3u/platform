@@ -57,7 +57,7 @@ create or replace function private.get_finance_overview_report_v2(
 language plpgsql
 stable
 security invoker
-set search_path = ''
+set search_path = pg_catalog, pg_temp
 as $$
 declare
   zone_name text;
