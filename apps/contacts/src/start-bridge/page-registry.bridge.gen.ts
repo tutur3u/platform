@@ -26,6 +26,7 @@ export const pages = [
   { pattern: "/[wsId]/users/groups", file: "src/app/[locale]/[wsId]/users/groups/page.tsx", defaults: { "locale": "en" } },
   { pattern: "/[wsId]/users/guest-leads", file: "src/app/[locale]/[wsId]/users/guest-leads/page.tsx", defaults: { "locale": "en" } },
   { pattern: "/[wsId]/users", file: "src/app/[locale]/[wsId]/users/page.tsx", defaults: { "locale": "en" } },
+  { pattern: "/[wsId]/users/parent-portal", file: "src/app/[locale]/[wsId]/users/parent-portal/page.tsx", defaults: { "locale": "en" } },
   { pattern: "/[wsId]/users/reports/[reportId]", file: "src/app/[locale]/[wsId]/users/reports/[reportId]/page.tsx", defaults: { "locale": "en" } },
   { pattern: "/[wsId]/users/reports", file: "src/app/[locale]/[wsId]/users/reports/page.tsx", defaults: { "locale": "en" } },
   { pattern: "/[wsId]/users/structure", file: "src/app/[locale]/[wsId]/users/structure/page.tsx", defaults: { "locale": "en" } },

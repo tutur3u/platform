@@ -181,6 +181,13 @@ export const pageModules = {
       () => import('../app/[locale]/[wsId]/layout'),
     ],
   },
+  'src/app/[locale]/[wsId]/users/parent-portal/page.tsx': {
+    page: () => import('../app/[locale]/[wsId]/users/parent-portal/page'),
+    layouts: [
+      () => import('../app/[locale]/layout'),
+      () => import('../app/[locale]/[wsId]/layout'),
+    ],
+  },
   'src/app/[locale]/[wsId]/users/reports/[reportId]/page.tsx': {
     page: () => import('../app/[locale]/[wsId]/users/reports/[reportId]/page'),
     layouts: [
