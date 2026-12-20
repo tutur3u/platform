@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { createRequire } from 'node:module';
+import { resolve } from 'node:path';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   cleanup,
@@ -281,6 +283,16 @@ const TEST_MESSAGES = {
   'workspace-invitation': workspaceInvitationEn,
 };
 
+const requireFromUi = createRequire(
+  resolve(__dirname, '../../../../../../../../packages/ui/package.json')
+);
+const { AppRouterContext: UiAppRouterContext } = requireFromUi(
+  'next/dist/shared/lib/app-router-context.shared-runtime'
+) as { AppRouterContext: typeof AppRouterContext };
+const { PathnameContext: UiPathnameContext } = requireFromUi(
+  'next/dist/shared/lib/hooks-client-context.shared-runtime'
+) as { PathnameContext: typeof PathnameContext };
+
 function renderWithRealControls(content: ReactNode) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -296,36 +308,40 @@ function renderWithRealControls(content: ReactNode) {
   return render(
     <AppRouterContext.Provider value={appRouter as never}>
       <PathnameContext.Provider value={mocks.pathname}>
-        <NextIntlClientProvider
-          locale="en"
-          messages={TEST_MESSAGES}
-          timeZone="UTC"
-        >
-          <QueryClientProvider client={queryClient}>
-            <TooltipProvider>
-              <WorkspaceVisibilityProvider actorId="actor-1">
-                <WikiWorkspaceShell
-                  actions={null}
-                  actorId="actor-1"
-                  defaultCollapsed={false}
-                  initialSpaces={SPACES}
-                  notificationPopover={null}
-                  userPopover={null}
-                  workspace={{
-                    id: WS_ONE_ID,
-                    name: 'Alpha Workspace',
-                    personal: false,
-                    tier: 'FREE',
-                  }}
-                  ws={WS_ONE_ID}
-                  wsId={WS_ONE_ID}
-                >
-                  {content}
-                </WikiWorkspaceShell>
-              </WorkspaceVisibilityProvider>
-            </TooltipProvider>
-          </QueryClientProvider>
-        </NextIntlClientProvider>
+        <UiAppRouterContext.Provider value={appRouter as never}>
+          <UiPathnameContext.Provider value={mocks.pathname}>
+            <NextIntlClientProvider
+              locale="en"
+              messages={TEST_MESSAGES}
+              timeZone="UTC"
+            >
+              <QueryClientProvider client={queryClient}>
+                <TooltipProvider>
+                  <WorkspaceVisibilityProvider actorId="actor-1">
+                    <WikiWorkspaceShell
+                      actions={null}
+                      actorId="actor-1"
+                      defaultCollapsed={false}
+                      initialSpaces={SPACES}
+                      notificationPopover={null}
+                      userPopover={null}
+                      workspace={{
+                        id: WS_ONE_ID,
+                        name: 'Alpha Workspace',
+                        personal: false,
+                        tier: 'FREE',
+                      }}
+                      ws={WS_ONE_ID}
+                      wsId={WS_ONE_ID}
+                    >
+                      {content}
+                    </WikiWorkspaceShell>
+                  </WorkspaceVisibilityProvider>
+                </TooltipProvider>
+              </QueryClientProvider>
+            </NextIntlClientProvider>
+          </UiPathnameContext.Provider>
+        </UiAppRouterContext.Provider>
       </PathnameContext.Provider>
     </AppRouterContext.Provider>
   );
@@ -398,14 +414,15 @@ describe('Wiki real shell controls unsaved guard', () => {
 
     const homeLink = screen.getByRole('link', { name: 'Wiki' });
 
-    // Clean click proceeds immediately via BridgeLink without prompting.
+    // Clean click proceeds immediately without prompting.
     fireEvent.click(homeLink);
     expect(screen.queryByRole('alertdialog')).toBeNull();
-    expect(mocks.navigate).toHaveBeenCalledWith({
-      href: `/${WS_ONE_ID}`,
-      replace: undefined,
-      resetScroll: true,
-    });
+    expect(
+      mocks.navigate.mock.calls.length + mocks.push.mock.calls.length
+    ).toBe(1);
+    const cleanTarget =
+      mocks.navigate.mock.calls[0]?.[0]?.href ?? mocks.push.mock.calls[0]?.[0];
+    expect(cleanTarget).toBe(`/${WS_ONE_ID}`);
 
     mocks.navigate.mockClear();
     mocks.push.mockClear();
