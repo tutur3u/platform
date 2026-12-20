@@ -1,3 +1,5 @@
+const path = require('node:path');
+
 // Generated route registries that record what the Web app serves. Each is
 // derived from route source: a handler's path, its methods and, for the API
 // registry, a hash of its source. A change to a route file therefore changes
@@ -45,4 +47,56 @@ function routeRegistrySteps(selected) {
   );
 }
 
-module.exports = { ROUTE_REGISTRY_CHECKS, routeRegistrySteps };
+function touchesRegistry(workspace, config, changed) {
+  const { appDir = 'src/app', api, pages, owned } = config;
+  const resolve = (file) => path.posix.join(workspace, file);
+  if (appDir !== null) {
+    const tree = resolve(appDir).replace(/\/$/, '');
+    for (const file of changed)
+      if (file === tree || file.startsWith(`${tree}/`)) return true;
+  }
+  const outputsAndOwners = [
+    api?.out,
+    api?.patternsOut,
+    pages?.out,
+    ...Object.values(owned ?? {}),
+  ];
+  return outputsAndOwners.some((file) => file && changed.has(resolve(file)));
+}
+
+// The native Start workflow invokes the CLI directly. Some apps with a
+// routes config have no routes:check script, or call it bridge:check.
+function startBridgeSteps(files, { workspaces, exists, readSource }) {
+  const generator = 'packages/start-bridge/src/codegen';
+  const shared = files.some((file) => file.startsWith(`${generator}/`));
+  const changed = new Set(files);
+  const steps = [];
+  for (const { workspace } of workspaces ?? []) {
+    if (!workspace.startsWith('apps/')) continue;
+    const config = `${workspace}/start-bridge.routes.json`;
+    if (!changed.has(config)) {
+      if (!exists(config)) continue;
+      if (
+        !shared &&
+        !touchesRegistry(workspace, JSON.parse(readSource(config)), changed)
+      )
+        continue;
+    }
+    const cli = `${generator}/cli.ts`;
+    steps.push({
+      id: `start-bridge:${workspace}`,
+      label: `Start bridge registries ${workspace}`,
+      command: 'bun',
+      args: [cli, 'check', workspace],
+      inputPaths: [generator, workspace],
+      fixHint: `Run \`bun ${cli} generate ${workspace}\` and commit the result.`,
+    });
+  }
+  return steps;
+}
+
+module.exports = {
+  ROUTE_REGISTRY_CHECKS,
+  routeRegistrySteps,
+  startBridgeSteps,
+};

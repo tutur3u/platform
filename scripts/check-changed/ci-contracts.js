@@ -428,4 +428,4 @@ function selectedVitestContracts(files, context) {
   ].filter(Boolean);
 }
 
-module.exports = { selectedContractTests, selectedVitestContracts };
+module.exports = { selectedContractTests, selectedVitestContracts, vitestStep };

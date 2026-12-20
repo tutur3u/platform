@@ -2,7 +2,9 @@ const path = require('node:path');
 const {
   selectedContractTests,
   selectedVitestContracts,
+  vitestStep,
 } = require('./ci-contracts.js');
+const { findManifestTests } = require('./pinning-tests.js');
 const { nodeStep } = require('./plan-guards.js');
 const { isPausedPath, workspaceOf, MOBILE_PREFIX } = require('./plan-paths.js');
 const { isPausedTanstackToolingTest } = require('../paused-runtimes.js');
@@ -226,6 +228,8 @@ function addRepositoryTests({
       relatedTests.set(related, runnerOf(related));
     }
   }
+  const readers = findManifestTests(all, context);
+  for (const file of readers) relatedTests.set(file, runnerOf(file));
   if ([...relatedTests.values()].includes('playwright')) {
     skipped.push([
       'playwright',
@@ -301,6 +305,34 @@ function addRepositoryTests({
     );
   }
   const vitestContracts = selectedVitestContracts(all, context);
+  const groups = new Map();
+  for (const file of readers) {
+    if (relatedTests.get(file) !== 'vitest') continue;
+    const workspace = workspaceOf(file);
+    let cwd = path.posix.dirname(file);
+    while (cwd !== workspace && !context.hasVitest(cwd))
+      cwd = path.posix.dirname(cwd);
+    const relative = path.posix.relative(cwd, file);
+    if (
+      vitestContracts.some(
+        (step) =>
+          step.cwd === cwd && step.explicitVitestTests?.includes(relative)
+      )
+    )
+      continue;
+    if (!groups.has(cwd)) groups.set(cwd, []);
+    groups.get(cwd).push(relative);
+  }
+  for (const [cwd, tests] of groups) {
+    vitestContracts.push(
+      vitestStep({
+        id: `vitest:manifest:${cwd}`,
+        label: `manifest readers ${cwd} (${tests.length} files)`,
+        cwd,
+        tests,
+      })
+    );
+  }
   steps.push(...vitestContracts);
   return { relatedTests, runnerOf, vitestContracts };
 }
@@ -322,11 +354,17 @@ function addWorkspaceTests({
     byWorkspace.get(workspace).push(file);
   }
 
+  for (const [file, runner] of relatedTests) {
+    if (runner !== 'bun') continue;
+    const workspace = workspaceOf(file);
+    if (!byWorkspace.has(workspace)) byWorkspace.set(workspace, []);
+  }
   for (const [workspace, files] of byWorkspace) {
-    const related = [
-      ...new Set(files.flatMap((file) => siblingTests(file, exists))),
-    ];
-    const bunTests = related.filter((file) => relatedTests.get(file) === 'bun');
+    const bunTests = [...relatedTests]
+      .filter(
+        ([file, runner]) => runner === 'bun' && workspaceOf(file) === workspace
+      )
+      .map(([file]) => file);
     if (bunTests.length) {
       // `bun test` from the repository root would run the root `test` script.
       steps.push({

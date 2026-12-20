@@ -3,7 +3,10 @@ const { AUTH_GUARDS } = require('../auth-guards.js');
 const { isDirectGuidanceChange } = require('../check-agent-guidance-paths.js');
 const { cliUsageRatchetSteps } = require('./cli-usage-ratchet.js');
 const { i18nUsageSteps } = require('./i18n-usage.js');
-const { routeRegistrySteps } = require('./route-registries.js');
+const {
+  routeRegistrySteps,
+  startBridgeSteps,
+} = require('./route-registries.js');
 
 const { MOBILE_PREFIX } = require('./plan-paths.js');
 
@@ -336,7 +339,10 @@ function addGuardSteps({
         'Stale registry: run `bun apps/contacts/cloudflare/generate-inventory.ts` and commit the result.',
     });
   }
-  steps.push(...routeRegistrySteps(selected));
+  steps.push(
+    ...routeRegistrySteps(selected),
+    ...startBridgeSteps(all, context)
+  );
   steps.push(...cliUsageRatchetSteps(changes, context));
 }
 
