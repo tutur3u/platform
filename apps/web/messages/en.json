@@ -18048,6 +18048,44 @@
       "title": "Responsible disclosure flow"
     }
   },
+  "servicesHub": {
+    "ai": "Add search, document processing or an AI assistant to your product.",
+    "back": "All services",
+    "candTitle": "80 Years of the People’s Public Security Advisory Force",
+    "contact": "How can we help?",
+    "contactBody": "Tell us about your project or ask which apps fit your team.",
+    "cta": "See outsourcing",
+    "eyebrow": "Software outsourcing",
+    "headline": "Build your next product with Tuturuuu",
+    "landing": "Launch a mobile-first page your team can update.",
+    "mvp": "Test your idea with a working web or mobile app in 8–12 weeks.",
+    "offers": "Outsourcing",
+    "pricing": "See pricing",
+    "productLabels": {
+      "ai": "{label}",
+      "crm": "{label}",
+      "meet": "{label}",
+      "qr": "{label}"
+    },
+    "projects": {
+      "braun": "Voice actor Kendra Braun’s work in commercials, animation and games.",
+      "cand": "An interactive guide to the force’s 80-year history in Vietnam.",
+      "chunli": "A game design portfolio with artwork, prototypes and research.",
+      "easy": "English courses and IELTS preparation at a language centre in Nha Trang.",
+      "edufest": "An online showcase for Vietnam’s AI in education award.",
+      "exocorpse": "A shared site for the artist and writer duo Fenrys and Morris.",
+      "guyser": "Bao Chua’s portfolio in an interface inspired by the Wii U.",
+      "itwaru": "Books, essays and poetry by author Yashoda U. Itwaru.",
+      "kyrian": "An archive of Kyrian characters, temples, lore and comics.",
+      "richfield": "Market entry and distribution across Vietnam.",
+      "yoola": "A collection of Yol Yoola’s art and writing."
+    },
+    "sub": "Bring us an idea, a feature your users need or a page you’re ready to launch. Our engineers will help you scope the work and build it.",
+    "suite": "Tuturuuu One: the Tuturuuu app suite on one account",
+    "suiteBody": "Plan a project, meet with your team and share the files you need. Choose an app to explore.",
+    "title": "Services · Tuturuuu",
+    "work": "Recent work"
+  },
   "sessions-card": {
     "active_recently": "Active recently",
     "active_sessions": "Active Sessions",

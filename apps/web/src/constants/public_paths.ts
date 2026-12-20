@@ -28,6 +28,7 @@ export const APP_PUBLIC_PATHS = [
   '/features',
   '/products',
   '/services',
+  '/outsourcing',
   '/solutions',
   '/careers',
   '/partners',

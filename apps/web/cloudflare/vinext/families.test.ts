@@ -368,15 +368,18 @@ describe('vinext route families', () => {
     );
   });
 
-  it('builds the services page into dashboard beside the workspace pages', () => {
-    const services = '[locale]/(marketing)/services/route.ts';
-    const dashboard = planVinextPrune('dashboard').keep;
-    expect(dashboard).toContain(services);
-    expect(dashboard).toContain(
-      '[locale]/(dashboard)/[wsId]/(dashboard)/page.tsx'
-    );
-    expect(planVinextPrune('web-rest').keep).not.toContain(services);
-  });
+  it.each(['services', 'outsourcing'])(
+    'builds %s in dashboard beside the workspace pages',
+    (page) => {
+      const entry = `[locale]/(marketing)/${page}/route.ts`;
+      const dashboard = planVinextPrune('dashboard').keep;
+      expect(dashboard).toContain(entry);
+      expect(dashboard).toContain(
+        '[locale]/(dashboard)/[wsId]/(dashboard)/page.tsx'
+      );
+      expect(planVinextPrune('web-rest').keep).not.toContain(entry);
+    }
+  );
 
   it('splits the workspace apps out of dashboard', () => {
     const dashboard = planVinextPrune('dashboard').keep;

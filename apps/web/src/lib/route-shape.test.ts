@@ -80,6 +80,8 @@ describe('isUnknownRouteShape', () => {
     for (const segments of [
       ['calendar'],
       ['onboarding'],
+      ['outsourcing'],
+      ['services'],
       ['users', 'x'],
       [uuid],
       [uuid, 'not-a-known-child'],

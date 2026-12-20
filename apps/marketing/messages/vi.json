@@ -6784,6 +6784,44 @@
       "title": "Luồng công bố có trách nhiệm"
     }
   },
+  "servicesHub": {
+    "ai": "Bổ sung tính năng tìm kiếm, xử lý tài liệu hoặc trợ lý AI cho sản phẩm của bạn.",
+    "back": "Tất cả dịch vụ",
+    "candTitle": "80 năm Tham mưu CAND",
+    "contact": "Bạn cần hỗ trợ gì?",
+    "contactBody": "Hãy chia sẻ về dự án của bạn hoặc liên hệ để được tư vấn chọn ứng dụng phù hợp.",
+    "cta": "Xem dịch vụ trọn gói",
+    "eyebrow": "Phát triển phần mềm theo yêu cầu",
+    "headline": "Cùng Tuturuuu xây dựng sản phẩm của bạn",
+    "landing": "Ra mắt trang giới thiệu tối ưu cho di động mà đội ngũ của bạn có thể tự cập nhật.",
+    "mvp": "Thử nghiệm ý tưởng với ứng dụng web hoặc di động trong 8–12 tuần.",
+    "offers": "Phát triển phần mềm trọn gói",
+    "pricing": "Xem bảng giá",
+    "productLabels": {
+      "ai": "Trợ lý {label}",
+      "crm": "Quản lý khách hàng ({label})",
+      "meet": "Lên lịch với {label}",
+      "qr": "Mã {label}"
+    },
+    "projects": {
+      "braun": "Các dự án lồng tiếng quảng cáo, phim hoạt hình và trò chơi của Kendra Braun.",
+      "cand": "Trợ lý tương tác giới thiệu hành trình 80 năm của lực lượng Tham mưu Công an nhân dân.",
+      "chunli": "Các dự án thiết kế trò chơi, từ phần mỹ thuật đến bản thử nghiệm và nghiên cứu.",
+      "easy": "Các khóa tiếng Anh và luyện thi IELTS tại Trung tâm Ngoại ngữ Easy Nha Trang.",
+      "edufest": "Triển lãm trực tuyến về Giải thưởng Tiên phong Ứng dụng AI trong Giáo dục Việt Nam.",
+      "exocorpse": "Trang chung của bộ đôi họa sĩ và nhà văn Fenrys và Morris.",
+      "guyser": "Các dự án của Bao Chua trong giao diện lấy cảm hứng từ Wii U.",
+      "itwaru": "Sách, tản văn và thơ của tác giả Yashoda U. Itwaru.",
+      "kyrian": "Kho tư liệu về nhân vật, đền thờ, truyền thuyết và truyện tranh trong thế giới Kyrian.",
+      "richfield": "Dịch vụ đưa thương hiệu vào thị trường Việt Nam và phân phối trên toàn quốc.",
+      "yoola": "Bộ sưu tập tranh và các tác phẩm viết của Yol Yoola."
+    },
+    "sub": "Bạn có ý tưởng cho ứng dụng mới, cần thêm tính năng hay muốn ra mắt trang giới thiệu sản phẩm? Đội ngũ kỹ sư của chúng tôi sẽ cùng bạn xác định phạm vi và triển khai.",
+    "suite": "Tuturuuu One: bộ ứng dụng Tuturuuu dùng chung một tài khoản",
+    "suiteBody": "Lên kế hoạch, họp nhóm và chia sẻ tài liệu. Chọn ứng dụng bạn muốn tìm hiểu.",
+    "title": "Dịch vụ · Tuturuuu",
+    "work": "Dự án gần đây"
+  },
   "tasks": {
     "board": "Bảng",
     "could_not_find_lists": "Không tìm thấy danh sách phù hợp để hoàn thành nhiệm vụ",

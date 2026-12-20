@@ -6,6 +6,7 @@ import {
   handleLocale,
   handlePrefixedLocale,
 } from './locale-proxy';
+import { isPublicSeoPathname } from './seo/public-routes';
 
 describe('public marketing locale URLs', () => {
   it.each(['en', 'vi'] as const)(
@@ -35,10 +36,16 @@ describe('public marketing locale URLs', () => {
       }
     }
   );
-  it.each(['en', 'vi'] as const)(
-    'keeps the noindex /services page in its %s URL under either preference',
-    (locale) => {
-      const pathname = `${locale === 'vi' ? '/vi' : ''}/services`;
+  it.each([
+    ['en', 'services'],
+    ['vi', 'services'],
+    ['en', 'outsourcing'],
+    ['vi', 'outsourcing'],
+  ] as const)(
+    'keeps the %s /%s URL under either language preference',
+    (locale, page) => {
+      expect(isPublicSeoPathname(`/${page}`)).toBe(false);
+      const pathname = `${locale === 'vi' ? '/vi' : ''}/${page}`;
       for (const cookieLocale of ['en', 'vi']) {
         for (const language of ['en', 'vi']) {
           const response = handleLocale({
@@ -55,7 +62,7 @@ describe('public marketing locale URLs', () => {
           ).toBe(locale);
           if (locale === 'en')
             expect(response.headers.get('x-middleware-rewrite')).toBe(
-              'https://tuturuuu.com/en/services'
+              `https://tuturuuu.com/en/${page}`
             );
         }
       }

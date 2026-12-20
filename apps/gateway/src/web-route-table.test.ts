@@ -111,13 +111,30 @@ describe('vinext route table', () => {
     expect(route('/api/build-info')).toBe('api-core');
   });
 
-  // A gateway without the static /services entry still sends it to
-  // dashboard as a /[wsId] slug, so the page lives in that family's build.
-  it('serves the services page from dashboard, as the /[wsId] fallback does', () => {
-    for (const path of ['/services', '/en/services', '/vi/services']) {
-      expect(route(path), path).toBe('dashboard');
+  it.each(['/services', '/outsourcing'])(
+    'prefers static %s to a workspace in dashboard',
+    (pattern) => {
+      expect(webRouteTable.routes).toContainEqual({
+        pattern,
+        localized: true,
+        family: 'dashboard',
+      });
+      // Give the static match a distinct owner to prove it beats /[wsId].
+      const table = {
+        ...webRouteTable,
+        routes: webRouteTable.routes.map((entry) =>
+          entry.pattern === pattern ? { ...entry, family: 'static' } : entry
+        ),
+      };
+      expect(routeFamily('/sample-workspace', LOCALES, table)).toBe(
+        'dashboard'
+      );
+      for (const path of [pattern, `/en${pattern}`, `/vi${pattern}`]) {
+        expect(route(path), path).toBe('dashboard');
+        expect(routeFamily(path, LOCALES, table), path).toBe('static');
+      }
     }
-  });
+  );
 
   it('serves the public socials page from web-rest, never a workspace slug', () => {
     for (const path of ['/socials', '/en/socials', '/vi/socials']) {

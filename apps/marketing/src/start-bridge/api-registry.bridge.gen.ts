@@ -6,6 +6,7 @@ import {
 } from '@tuturuuu/start-bridge/endpoints';
 
 export const endpoints: readonly BridgeEndpoint[] = sortEndpoints([
+  { pattern: "/outsourcing", module: lazyRouteModule(() => import('../app/[locale]/(marketing)/outsourcing/route'), ["GET"]), defaults: { "locale": "en" } },
   { pattern: "/services", module: lazyRouteModule(() => import('../app/[locale]/(marketing)/services/route'), ["GET"]), defaults: { "locale": "en" } },
   { pattern: "/api/build-info", module: lazyRouteModule(() => import('../app/api/build-info/route'), ["GET"]) },
 ]);

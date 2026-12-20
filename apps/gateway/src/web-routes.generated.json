@@ -4977,6 +4977,11 @@
     {
       "family": "dashboard",
       "localized": true,
+      "pattern": "/outsourcing"
+    },
+    {
+      "family": "dashboard",
+      "localized": true,
       "pattern": "/services"
     },
     {

@@ -57,24 +57,26 @@ describe('matchRoute', () => {
     );
   });
 
-  it('serves /services with the products group, in both locales', () => {
-    for (const [path, locale] of [
-      ['/services', null],
-      ['/vi/services', 'vi'],
-    ] as const) {
-      expect(matchRoute(path), path).toMatchObject({
-        routeId: 'marketing-products',
-        group: 'products',
-        flagOrigin: 'marketing',
-        origin: 'web',
-        cache: 'page',
-        pathname: '/services',
-      });
-      expect(matchRoute(path).locale, path).toBe(locale);
+  it.each(['/services', '/outsourcing'])(
+    'serves %s with the products group in both locales',
+    (page) => {
+      for (const [path, locale] of [
+        [page, null],
+        [`/vi${page}`, 'vi'],
+      ] as const) {
+        expect(matchRoute(path), path).toMatchObject({
+          routeId: 'marketing-products',
+          group: 'products',
+          flagOrigin: 'marketing',
+          origin: 'web',
+          cache: 'page',
+          pathname: page,
+        });
+        expect(matchRoute(path).locale, path).toBe(locale);
+      }
+      expect(matchRoute(`${page}/x`).routeId).not.toBe('marketing-products');
     }
-    // Exact only: nothing under /services is a page.
-    expect(matchRoute('/services/x').routeId).not.toBe('marketing-products');
-  });
+  );
 
   it('sends everything else to the default pass-through route', () => {
     for (const path of [

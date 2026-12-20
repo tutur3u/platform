@@ -1,5 +1,5 @@
 /**
- * Styles for `/services`: the approved artifact design (v6.2) on Sorbet tokens
+ * Styles for `/services` and `/outsourcing`: the approved artifact design (v6.2) on Sorbet tokens
  * (packages/ui/src/sorbet-tokens.json), in light and dark. Motion stops under
  * prefers-reduced-motion. Keep apps/marketing and apps/web copies identical.
  */
@@ -103,6 +103,7 @@ h2{font-size:clamp(36px,4.9vw,70px);line-height:1;letter-spacing:-.035em}
 .of{border-radius:clamp(28px,3vw,42px);background:var(--c);color:var(--ink);display:flex;flex-direction:column;overflow:hidden;transition:translate .3s cubic-bezier(.3,1.5,.5,1)}
 .of:hover{translate:0 -5px}
 .of .tx{padding:clamp(22px,2.2vw,32px) clamp(22px,2.4vw,32px) 0}
+.of .tx:only-child{padding-bottom:clamp(22px,2.2vw,32px)}
 .of h3{font-size:clamp(26px,2.4vw,34px);line-height:1.02;letter-spacing:-.03em}
 .of p{margin-top:10px;line-height:1.45}
 .of .pr{display:inline-flex;margin-top:16px;background:var(--surface);border-radius:99px;padding:8px 16px;font-weight:900;font-size:18px;letter-spacing:-.01em}

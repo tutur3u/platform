@@ -59,6 +59,7 @@ export const KNOWN_ROOT_ROUTE_SEGMENTS: ReadonlySet<string> = new Set([
   'meet-together',
   'models',
   'onboarding',
+  'outsourcing',
   'partners',
   'pitch',
   'portfolio',

@@ -60,7 +60,7 @@
       "origin": "web",
       "cache": "page",
       "localized": true,
-      "exact": ["/products", "/services"],
+      "exact": ["/products", "/services", "/outsourcing"],
       "prefix": ["/products/"]
     },
     {

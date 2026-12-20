@@ -1,3 +1,4 @@
+import { hubCopy, productLabel, products, projectsFor } from './catalog';
 import {
   type LadderStep,
   SERVICES_COPY,
@@ -6,12 +7,9 @@ import {
 } from './copy';
 import { NUNITO_LATIN, NUNITO_VIETNAMESE, styles } from './styles';
 
-/**
- * `/services` as one static document per language, like `/home/new`: no
- * client script, native `<details>` for the FAQ, and every booking button
- * on the marketing site's existing contact page. Noindex and unlinked until
- * the team asks for indexing. Keep apps/marketing and apps/web identical.
- */
+// Static documents with native FAQ controls and locale-specific links.
+// Keep Web and Marketing identical. Neither route belongs in the sitemap.
+type Page = '/services' | '/outsourcing';
 
 const SITE = 'https://tuturuuu.com';
 
@@ -83,11 +81,15 @@ interface Context {
 const cta = ({ t, contact }: Context, kind: 'btn' | 'link' = 'btn') =>
   `<a class="${kind}" href="${contact}">${esc(t.primaryCta)}${icon.arrow}</a>`;
 
-function navigation({ t, contact }: Context, locale: ServicesLocale) {
+function navigation(
+  { t, contact }: Context,
+  locale: ServicesLocale,
+  page: Page
+) {
   const languages = (['en', 'vi'] as const)
     .map(
       (code) =>
-        `<a href="${link(code, '/services')}" hreflang="${code}" lang="${code}"${code === locale ? ' aria-current="page"' : ''}>${code.toUpperCase()}</a>`
+        `<a href="${link(code, page)}" hreflang="${code}" lang="${code}"${code === locale ? ' aria-current="page"' : ''}>${code.toUpperCase()}</a>`
     )
     .join('');
   return `<div class="top"><nav class="bar" aria-label="Tuturuuu">
@@ -98,7 +100,7 @@ function navigation({ t, contact }: Context, locale: ServicesLocale) {
 </nav></div>`;
 }
 
-function hero(context: Context) {
+function hero(context: Context, locale: ServicesLocale) {
   const { hero: h } = context.t;
   const lines: [number, string?][] = [
     [70, 'pink'],
@@ -120,10 +122,10 @@ function hero(context: Context) {
     .map((color, i) => `<i style="background:var(--${color});--i:${i}"></i>`)
     .join('');
   return `<section class="hero"><div class="wrap">
- <span class="eyebrow">${esc(h.eyebrow)}</span>
+ <a class="eyebrow" href="${link(locale, '/services')}">← ${esc(hubCopy[locale].back)}</a>
  <h1>${esc(h.title)}</h1>
  <div class="words"><p>${esc(h.sub)}</p><div class="act">${cta(context)}</div></div>
- <ul class="trust">${h.trust.map((item) => `<li>${esc(item)}</li>`).join('')}</ul>
+ <ul class="trust"><li>${esc(h.eyebrow)}</li>${h.trust.map((item) => `<li>${esc(item)}</li>`).join('')}</ul>
  <div class="stage" aria-hidden="true">
   <div class="u" style="${hue('pink')}"><div class="scr"><div class="cv"></div><i class="blk b1"></i><i class="blk b2"></i><i class="blk b3"></i><i class="blk b4"></i><span class="cur">${icon.cursor}</span></div><b>${esc(h.stage[0])}</b></div>
   <div class="u" style="${hue('blue')}"><div class="scr code">${code}</div><b>${esc(h.stage[1])}</b></div>
@@ -266,26 +268,99 @@ function faq(context: Context) {
 </div></section>`;
 }
 
-function end(context: Context) {
-  const { contact: c } = context.t;
+function end(context: Context, c = context.t.contact) {
   return `<section class="end" id="contact"><div class="wrap grid">
  <h2>${esc(c.title)}</h2><p class="lead">${esc(c.body)}</p>
  <div class="act">${cta(context)}</div>
 </div></section>`;
 }
 
-function render(locale: ServicesLocale) {
+function recentWork(locale: ServicesLocale, preview = false) {
+  const copy = hubCopy[locale];
+  const projects = projectsFor(locale);
+  const entries = preview ? projects.slice(0, 6) : projects;
+  const heading = preview ? 'h4' : 'h3';
+  const cards = entries
+    .map(
+      ([key, name, url]) =>
+        `<a class="tier" href="${esc(url)}" rel="noopener"><${heading}><span class="link">${esc(name)}${icon.arrow}</span></${heading}><p class="tdesc">${esc(copy.projects[key])}</p></a>`
+    )
+    .join('');
+  const grid = `<div class="tiers">${cards}</div>`;
+  if (preview)
+    return `<div id="work"><div class="more"><h3 class="pname">${esc(copy.work)}</h3></div>${grid}
+    <div class="more"><a class="link" href="${link(locale, '/outsourcing')}">${esc(copy.cta)}${icon.arrow}</a></div>
+  </div>`;
+  return `<section class="band why" id="work"><div class="wrap">
+  <h2>${esc(copy.work)}</h2>${grid}
+</div></section>`;
+}
+
+function hub(context: Context, locale: ServicesLocale) {
+  const copy = hubCopy[locale];
+  const { offers, packages } = context.t;
+  const cards = [
+    [offers.cards[0]![0], copy.mvp, 'blue'],
+    [offers.cards[1]![0], copy.ai, 'green'],
+    [packages.name, copy.landing, 'pink'],
+  ] as const;
+  const apps = products
+    .map(
+      (slug) =>
+        `<a class="btn quiet" href="${link(locale, `/products/${slug}`)}">${esc(productLabel(locale, slug))}${icon.arrow}</a>`
+    )
+    .join('');
+  return `<section class="hero"><div class="wrap">
+ <span class="eyebrow">${esc(copy.eyebrow)}</span>
+ <h1>${esc(copy.headline)}</h1>
+ <div class="words"><p>${esc(copy.sub)}</p><div class="act"><a class="btn" href="${link(locale, '/outsourcing')}">${esc(copy.cta)}${icon.arrow}</a></div></div>
+</div></section>
+<section class="sec" id="offers"><div class="wrap">
+ <h2>${esc(copy.offers)}</h2>
+ <div class="mods">${cards
+   .map(
+     ([title, body, color]) =>
+       `<article class="of" style="${hue(color)}"><div class="tx"><h3>${esc(title)}</h3><p>${esc(body)}</p></div></article>`
+   )
+   .join('')}</div>
+${recentWork(locale, true)}
+</div></section>
+<section class="band ladder" id="suite"><div class="wrap">
+ <div class="head"><h2>${esc(copy.suite)}</h2><p>${esc(copy.suiteBody)}</p></div>
+ <div class="more">${apps}</div>
+ <div class="more"><a class="btn" href="${link(locale, '/pricing')}">${esc(copy.pricing)}${icon.arrow}</a></div>
+</div></section>
+${end(context, { title: copy.contact, body: copy.contactBody })}`;
+}
+
+function outsourcing(context: Context, locale: ServicesLocale) {
+  return `${hero(context, locale)}
+${offers(context)}
+${why(context)}
+${ladder(context)}
+${packages(context)}
+${recentWork(locale)}
+${process(context)}
+${faq(context)}
+${end(context)}`;
+}
+
+function render(locale: ServicesLocale, page: Page) {
   const t = SERVICES_COPY[locale];
   const context: Context = { t, contact: link(locale, '/contact') };
-  const url = (code: ServicesLocale) => `${SITE}${path(code, '/services')}`;
+  const url = (code: ServicesLocale) => `${SITE}${path(code, page)}`;
+  const seo =
+    page === '/services'
+      ? { title: hubCopy[locale].title, description: hubCopy[locale].sub }
+      : t.seo;
   return `<!doctype html>
 <html lang="${locale}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="preload" href="${NUNITO_LATIN}" as="font" type="font/woff2" crossorigin>${locale === 'vi' ? `\n<link rel="preload" href="${NUNITO_VIETNAMESE}" as="font" type="font/woff2" crossorigin>` : ''}
-<title>${esc(t.seo.title)}</title>
-<meta name="description" content="${esc(t.seo.description)}">
+<title>${esc(seo.title)}</title>
+<meta name="description" content="${esc(seo.description)}">
 <meta name="robots" content="noindex, nofollow">
 <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
 <meta name="color-scheme" content="light dark">
@@ -295,23 +370,33 @@ function render(locale: ServicesLocale) {
 <style>${styles}</style>
 </head>
 <body>
-${navigation(context, locale)}
+${navigation(context, locale, page)}
 <main id="main">
-${hero(context)}
-${offers(context)}
-${why(context)}
-${ladder(context)}
-${packages(context)}
-${process(context)}
-${faq(context)}
-${end(context)}
+${page === '/services' ? hub(context, locale) : outsourcing(context, locale)}
 </main>
 <footer><div class="wrap"><span>${esc(t.footer)}</span><a href="${context.contact}">${esc(t.nav.contact)}</a></div></footer>
 </body>
 </html>`;
 }
 
-export const documents: Record<ServicesLocale, string> = {
-  en: render('en'),
-  vi: render('vi'),
+const documents = {
+  '/services': { en: render('en', '/services'), vi: render('vi', '/services') },
+  '/outsourcing': {
+    en: render('en', '/outsourcing'),
+    vi: render('vi', '/outsourcing'),
+  },
 };
+
+export function serveDocument(page: Page, locale: string) {
+  if (locale !== 'en' && locale !== 'vi')
+    return new Response(null, { status: 404 });
+
+  return new Response(documents[page][locale], {
+    headers: {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Content-Language': locale,
+      'Cache-Control': 'private, max-age=0',
+      'X-Robots-Tag': 'noindex, nofollow',
+    },
+  });
+}

@@ -1,5 +1,5 @@
 /**
- * Copy for `/services`, from the team's approved design (artifact v6.2,
+ * Copy for `/outsourcing`, from the team's approved design (artifact v6.2,
  * 19 Dec 2026). Every string is final: facts the team has not given yet are
  * left out instead of shown as placeholders. Prices are the team's own; the
  * Vietnamese prices are VND at the 26,000 VND/USD rate the team confirmed.
@@ -393,7 +393,7 @@ export const SERVICES_COPY: Record<ServicesLocale, ServicesCopy> = {
           sub: 'Việc nhỏ, xong trong vài ngày',
           rows: [
             ['Sửa lỗi và tăng tốc', 'Từ 8 triệu đồng'],
-            ['Landing page', 'Từ 21 triệu đồng'],
+            ['Trang đích', 'Từ 21 triệu đồng'],
             ['Chatbot AI', 'Từ 39 triệu đồng'],
           ],
           foot: 'Trả 50% khi bắt đầu, 50% khi bàn giao.',
@@ -426,7 +426,7 @@ export const SERVICES_COPY: Record<ServicesLocale, ServicesCopy> = {
     packages: {
       title: 'Chi tiết các gói',
       sub: 'Chọn gói và đặt hàng. Chúng tôi xác nhận phạm vi trong 1 ngày làm việc.',
-      name: 'Landing page',
+      name: 'Trang đích',
       description:
         'Trang Next.js nhanh, ưu tiên di động, có CMS để đội của bạn tự chỉnh sửa.',
       tiers: [
