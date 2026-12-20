@@ -4,7 +4,11 @@ import {
   type BridgeAppConfig,
   defineBridgeAppConfig,
 } from '@tuturuuu/start-bridge/start/app-config';
-import { isOneOriginDocumentNavigation } from '@tuturuuu/utils/one-origin-routing';
+import {
+  CANONICAL_MACHINE_PATH_PREFIXES,
+  classifyMachinePath as classifySharedMachinePath,
+  isOneOriginDocumentNavigation,
+} from '@tuturuuu/utils/one-origin-routing';
 
 type StorefrontApiEnvironment = {
   INTERNAL_WEB_API_ORIGIN?: string;
@@ -79,28 +83,9 @@ const ALIAS_REDIRECT_HOSTS = new Set([
  * plus `/sitemap.xml` and `/favicon.ico`) and covers localized `/en`/`/vi`
  * variants as well as any declared `publicAssets` file.
  */
-export const ALIAS_MACHINE_PATH_PREFIXES = [
-  '/api',
-  '/assets',
-  '/.well-known',
-  '/_fn',
-  '/_serverFn',
-  '/_next',
-  '/_rum',
-  '/auth',
-  '/verify-token',
-  '/apple-app-site-association',
-  '/media',
-  '/robots.txt',
-  '/sitemap.xml',
-  '/favicon.ico',
-  '/serwist',
-  '/offline.html',
-  '/site.webmanifest',
-] as const;
+export const ALIAS_MACHINE_PATH_PREFIXES = CANONICAL_MACHINE_PATH_PREFIXES;
 
 const PREFETCH_TOKEN = /(?:^|[\s,;])(?:prefetch|prerender)(?:$|[\s,;])/iu;
-const ENCODED_SEPARATOR_OR_NULL = /%2f|%5c|%00|\\/iu;
 const RSC_OR_SERVERFN_HEADERS = [
   'rsc',
   'next-action',
@@ -110,8 +95,6 @@ const RSC_OR_SERVERFN_HEADERS = [
   'x-start-server-fn',
 ] as const;
 
-// Local stand-in matching the shared packages/utils contract coordinated with LE;
-// swapped to the direct @tuturuuu/utils import once LE's helper commit is in base.
 export const STRICT_NAVIGATION_VARY =
   'Accept, Sec-Fetch-Mode, Sec-Fetch-Dest, Purpose, Sec-Purpose, Upgrade, X-Requested-With, RSC, Next-Action, Next-Router-Prefetch, Next-Router-State-Tree, x-tsr-serverfn, x-start-server-fn';
 
@@ -132,38 +115,13 @@ export function isStrictDocumentNavigation(request: Request): boolean {
   return true;
 }
 
-function canonicalizeMachinePath(pathname: string): string | null {
-  if (ENCODED_SEPARATOR_OR_NULL.test(pathname)) return null;
-  let decoded: string;
-  try {
-    decoded = decodeURIComponent(pathname);
-  } catch {
-    return null;
-  }
-  if (ENCODED_SEPARATOR_OR_NULL.test(decoded)) return null;
-  return decoded.replace(/\/{2,}/gu, '/');
-}
-
-function matchesMachineTarget(candidate: string, target: string): boolean {
-  return candidate === target || candidate.startsWith(`${target}/`);
-}
-
 export function classifyMachinePath(
   pathname: string,
   prefixes: readonly string[]
 ): boolean {
-  const canonical = canonicalizeMachinePath(pathname);
-  if (canonical === null) return true;
-  const unlocalized = canonical.replace(/^\/(?:en|vi)(?=\/|$)/iu, '') || '/';
-  const lower = unlocalized.toLowerCase();
-  const normalized = lower.replace(/\.+(?=\/|$)/gu, '');
-  return prefixes.some((prefix) => {
-    const target = prefix.toLowerCase();
-    return (
-      matchesMachineTarget(lower, target) ||
-      matchesMachineTarget(normalized, target)
-    );
-  });
+  return classifySharedMachinePath(pathname, prefixes, {
+    locales: ['en', 'vi'],
+  }).machine;
 }
 
 /**
@@ -177,10 +135,10 @@ export function isAliasMachinePath(
   pathname: string,
   publicAssets?: ReadonlySet<string>
 ): boolean {
-  const prefixes = publicAssets
-    ? [...ALIAS_MACHINE_PATH_PREFIXES, ...publicAssets]
-    : ALIAS_MACHINE_PATH_PREFIXES;
-  return classifyMachinePath(pathname, prefixes);
+  return classifySharedMachinePath(pathname, ALIAS_MACHINE_PATH_PREFIXES, {
+    publicAssets,
+    locales: ['en', 'vi'],
+  }).machine;
 }
 
 /** Only real GET/HEAD document navigations outside machine paths may redirect. */

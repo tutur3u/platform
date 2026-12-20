@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import config, {
   ALIAS_REDIRECT_VARY,
+  classifyMachinePath,
+  isAliasMachinePath,
   STOREFRONT_MOUNT_ISOLATION,
 } from '../../start-bridge.config';
 
@@ -225,14 +227,25 @@ describe('Storefront production redirect aliases', () => {
     '/api..',
     '/api./build-info',
     '/en/api.',
+    '/en/api/build-info',
+    '/vi/api/build-info',
     '/api/build-info?tag=a',
     '/%61pi/x',
+    '/%2561pi/build-info',
+    '/en/%2561pi/build-info',
+    '/vi/%2561pi/build-info',
     '/%2Fapi/x',
     '/%252fapi/x',
     '/%5capi/x',
+    '/api%5Cbuild-info',
+    '/%5Cevil.com',
+    '/api%00',
+    '/./api/build-info',
+    '/../api/build-info',
     '/assets/app.js',
     '/assets./app.js',
     '/%61ssets/app.js',
+    '/%2561ssets/app.js',
     '/favicon.ico',
     '/robots.txt',
     '/robots.txt.',
@@ -275,6 +288,29 @@ describe('Storefront production redirect aliases', () => {
       expect(response.headers.get('Location')).toBeNull();
     }
   );
+
+  it('rejects raw dot segments and redirects normalized /b', async () => {
+    expect(isAliasMachinePath('/a/../b')).toBe(true);
+    expect(isAliasMachinePath('/./api/build-info')).toBe(true);
+    expect(isAliasMachinePath('/../api/build-info')).toBe(true);
+    expect(classifyMachinePath('/a/../b', ['/api'])).toBe(true);
+
+    const wrapResponse = config.wrapResponse;
+    if (!wrapResponse) throw new Error('Response policy is required');
+    const response = await wrapResponse(
+      new Response('Not Found', { status: 404 }),
+      {
+        request: new Request('https://stores.tuturuuu.com/a/../b', {
+          headers: DOC_NAV_HEADERS,
+        }),
+        env: {},
+      }
+    );
+    expect(response.status).toBe(307);
+    expect(response.headers.get('Location')).toBe(
+      'https://store.tuturuuu.com/b'
+    );
+  });
 
   it('does not redirect synthetic publicAssets entries on alias hosts', async () => {
     const wrapResponse = config.wrapResponse;

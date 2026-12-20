@@ -226,10 +226,23 @@ describe('Storefront activation hold and behavioral bridge parity', () => {
       wrapResponse!,
       storefrontBridgeConfig.mounts
     );
+    const heldNonParityProbe: StorefrontBridgeParityProbe = {
+      parityPassed: false,
+      failedNav: [],
+      redirectedMachine: ['stores.tuturuuu.com/api -> 307'],
+      totalMachineChecks: 1,
+    };
 
+    expect(realProbe.parityPassed).toBe(true);
     expect(() =>
       assertStorefrontActivationHold(COMMITTED_REDIRECT_CONFIG_JSONC, realProbe)
     ).not.toThrow();
+    const committedApps = parseCommittedRedirectApps(
+      COMMITTED_REDIRECT_CONFIG_JSONC
+    );
+    for (const label of STOREFRONT_LABELS) {
+      expect(committedApps).not.toContain(label);
+    }
 
     for (const label of STOREFRONT_LABELS) {
       const maskedLineCommentJsonc = `{
@@ -256,14 +269,18 @@ describe('Storefront activation hold and behavioral bridge parity', () => {
         label,
       ]);
 
-      if (!realProbe.parityPassed) {
-        expect(() =>
-          assertStorefrontActivationHold(maskedLineCommentJsonc, realProbe)
-        ).toThrow(new RegExp(`Cannot activate ${label}`, 'u'));
-        expect(() =>
-          assertStorefrontActivationHold(maskedBlockCommentJsonc, realProbe)
-        ).toThrow(new RegExp(`Cannot activate ${label}`, 'u'));
-      }
+      expect(() =>
+        assertStorefrontActivationHold(
+          maskedLineCommentJsonc,
+          heldNonParityProbe
+        )
+      ).toThrow(new RegExp(`Cannot activate ${label}`, 'u'));
+      expect(() =>
+        assertStorefrontActivationHold(
+          maskedBlockCommentJsonc,
+          heldNonParityProbe
+        )
+      ).toThrow(new RegExp(`Cannot activate ${label}`, 'u'));
     }
 
     const mixedCaseJsonc = `{
@@ -303,21 +320,13 @@ describe('Storefront activation hold and behavioral bridge parity', () => {
       wrapResponse!,
       storefrontBridgeConfig.mounts
     );
-    if (realProbe.parityPassed) {
-      expect(() => assertStorefrontFullParity(realProbe)).not.toThrow();
-    } else {
-      expect(realProbe.redirectedMachine).toContain(
-        'stores.tuturuuu.com/api -> 307'
-      );
-      expect(() => assertStorefrontFullParity(realProbe)).toThrow(
-        /redirected machine\/non-nav requests/u
-      );
-      const committedApps = parseCommittedRedirectApps(
-        COMMITTED_REDIRECT_CONFIG_JSONC
-      );
-      for (const label of STOREFRONT_LABELS) {
-        expect(committedApps).not.toContain(label);
-      }
+    expect(realProbe.parityPassed).toBe(true);
+    expect(() => assertStorefrontFullParity(realProbe)).not.toThrow();
+    const committedApps = parseCommittedRedirectApps(
+      COMMITTED_REDIRECT_CONFIG_JSONC
+    );
+    for (const label of STOREFRONT_LABELS) {
+      expect(committedApps).not.toContain(label);
     }
 
     const fullParityProbe = await probeStorefrontBridgeParity(

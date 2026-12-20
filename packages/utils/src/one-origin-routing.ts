@@ -109,7 +109,7 @@ export {
   mergeStrictNavigationVary,
   STRICT_NAVIGATION_VARY,
   STRICT_NAVIGATION_VARY_HEADER,
-} from './strict-redirect-routing';
+} from '@tuturuuu/utils/strict-redirect-routing';
 
 const STRICT_FETCH_METADATA_HEADERS = [
   'sec-fetch-mode',
