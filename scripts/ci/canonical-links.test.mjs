@@ -4,6 +4,7 @@
 import {
   browserInput,
   legacy as isLegacy,
+  mountIndex,
   normalize,
   workspaceOwner,
 } from './canonical-paths.mjs';
@@ -11,6 +12,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { parse } from '@babel/parser';
+import { WORKSPACE_HANDLE_REGEX } from '../../packages/utils/src/workspace-handle-pattern.ts';
 import * as registry from '../../packages/utils/src/app-mounts.ts';
 import {
   committedMountBases,
@@ -54,32 +56,66 @@ function urlConstructor(node) {
   );
 }
 
-// Keep interpolations as segments. A leading expression may represent an
-// origin or a protocol. Check both interpretations when followed by //.
+const mounts = mountIndex();
+function completeMount(parts) {
+  const width =
+    mounts.has(parts.slice(0, 2).join('/')) && parts.length > 1 ? 2 : 1;
+  const workspace = parts[width];
+  return (
+    active.has(mounts.get(parts.slice(0, width).join('/'))) &&
+    !!parts[width + 1] &&
+    (workspace === opaque || WORKSPACE_HANDLE_REGEX.test(workspace))
+  );
+}
+
+// An opaque prefix may include the origin, locale or workspace, with or
+// without its trailing slash. Keep the original escapes for URL parsing.
+function prefixedPaths(suffix) {
+  if (/^:\//.test(suffix)) return ['//' + suffix.replace(/^:\/+/, '')];
+  const variants = suffix.startsWith('//') ? [suffix] : [];
+  const path =
+    '/' +
+    suffix
+      .normalize('NFKC')
+      .replaceAll('\\', '/')
+      .replace(/^(?:\/|%(?:25)*(?:2f|5c))+/i, '');
+  const pathname = path.split(/[?#]/, 1)[0];
+  const normalized = normalize(pathname);
+  // A bad escape in a leaf must not hide a recognizable route prefix.
+  const preview =
+    normalized ??
+    pathname
+      .split('/')
+      .map((part) => normalize(part) ?? part)
+      .join('/');
+  const parts = preview
+    .replaceAll(opaque, '/' + opaque + '/')
+    .split('/')
+    .filter(Boolean);
+  const route = ['en', 'vi'].includes(parts[0]) ? parts.slice(1) : parts;
+  // A percent sign in formatted output is only a URL error if there is
+  // independent evidence of a route. Explicit URL literals are checked directly.
+  if (
+    normalized === null &&
+    !workspaceOwner(route) &&
+    !workspaceOwner(route.slice(1)) &&
+    route[0] !== 'api'
+  )
+    return variants;
+  variants.push(path);
+  // Prefer a complete mounted path to an ambiguous workspace reading.
+  const canonical = completeMount(parts);
+  if (!canonical && workspaceOwner(parts)) variants.push('/' + opaque + path);
+  return variants;
+}
+
 function destinations(value) {
   if (!value.includes(opaque)) return [value];
-  const variants = [];
-  let path = browserInput(value);
+  const path = browserInput(value);
   const prefix = /^(?:__expr__)+/.exec(path);
-  if (prefix) {
-    const suffix = path.slice(prefix[0].length);
-    if (suffix.startsWith('://')) path = suffix.slice(1);
-    else if (suffix.startsWith('/')) {
-      if (suffix.startsWith('//')) variants.push(suffix);
-      path = '/' + suffix.replace(/^\/+/, '');
-      // A ratio followed by prose has no literal path component.
-      if (/^\/__expr__\s/.test(path) && !path.slice(1).includes('/')) return [];
-    } else {
-      // A dynamic workspace prefix can include its own trailing slash.
-      // Require an actual workspace section before treating text as a link.
-      const section = normalize(suffix.split(/[?#]/, 1)[0]);
-      if (!section || !workspaceOwner(section.split('/').filter(Boolean)))
-        return [];
-      path = '/' + opaque + '/' + suffix;
-    }
-  }
-  // Insert boundaries at joins without changing literal slash runs.
-  variants.push(path);
+  const variants = prefix
+    ? prefixedPaths(path.slice(prefix[0].length))
+    : [path];
   return variants.flatMap((value) => {
     const candidate = value.replaceAll(opaque, (_, offset, source) => {
       const before = source[offset - 1];
@@ -107,11 +143,17 @@ function pattern(node) {
   node = unwrap(node);
   if (!node) return opaque;
   if (node.type === 'StringLiteral') return node.value;
+  const raw =
+    node.type === 'TaggedTemplateExpression' &&
+    node.tag.object?.name === 'String' &&
+    !node.tag.computed &&
+    node.tag.property?.name === 'raw';
+  if (raw) node = node.quasi;
   if (node.type === 'TemplateLiteral')
     return node.quasis
       .map(
         (part, i) =>
-          part.value.cooked +
+          (raw ? part.value.raw : part.value.cooked) +
           (i < node.expressions.length ? pattern(node.expressions[i]) : '')
       )
       .join('');
@@ -135,7 +177,12 @@ function pattern(node) {
       return path ?? opaque;
     }
   }
-  if (node.type === 'CallExpression' && node.callee.property?.name === 'concat')
+  if (
+    ['CallExpression', 'OptionalCallExpression'].includes(node.type) &&
+    (node.callee.computed
+      ? node.callee.property?.value
+      : node.callee.property?.name) === 'concat'
+  )
     return pattern(node.callee.object) + node.arguments.map(pattern).join('');
   if (node.type === 'BinaryExpression' && node.operator === '+')
     return pattern(node.left) + pattern(node.right);
@@ -198,6 +245,18 @@ function check(source, file) {
       (file === 'packages/sdk/src/cli/config.ts' && match[1] === 'TASKS')
     );
   }
+  function displayTransport(owner, argument) {
+    return (
+      file === 'packages/sdk/src/cli/upskii/workspaces-settings-command.ts' &&
+      owner === 'resolveSettingsPath' &&
+      argument.type === 'TemplateLiteral' &&
+      argument.expressions.length === 1 &&
+      argument.expressions[0].type === 'Identifier' &&
+      argument.expressions[0].name === 'apiBase' &&
+      argument.quasis[0].value.raw === '' &&
+      argument.quasis[1].value.raw === '/admin/display-preferences'
+    );
+  }
   function visit(node, owner) {
     if (!node || typeof node !== 'object') return;
     if (node.type === 'ArrowFunctionExpression' && forbidden(node.body))
@@ -208,6 +267,16 @@ function check(source, file) {
       /(?:url|href)$/i.test(node.exported.name ?? node.exported.value)
     )
       issues.push(node.loc.start.line);
+    if (
+      [
+        'FunctionExpression',
+        'ArrowFunctionExpression',
+        'ObjectMethod',
+        'ClassMethod',
+        'ClassPrivateMethod',
+      ].includes(node.type)
+    )
+      owner = undefined;
     if (node.type === 'FunctionDeclaration') owner = node.id?.name;
     if (
       (node.type === 'JSXAttribute' && node.name.name === 'href') ||
@@ -236,6 +305,7 @@ function check(source, file) {
         node.argument.type === 'StringLiteral' &&
         node.argument.value === transport[1]
       ) &&
+      !displayTransport(owner, node.argument) &&
       forbidden(node.argument)
     )
       issues.push(node.loc.start.line);
@@ -607,3 +677,63 @@ for (const expression of [
     assert.deepEqual(check('const href = ' + expression), []);
   });
 }
+
+for (const expression of [
+  '`${wsPath}/boards/1`',
+  '`${wsPath}\\\\boards\\\\1`',
+  'wsPath + "/boards/1"',
+  '`${origin}${wsPath}/boards/1`',
+  'wsPath.concat("/boards/1")',
+  '`${wsPath}/documents/doc-1`',
+  '`${wsPrefix}notamount/boards/1`',
+  'String.raw`/team/boards/1`',
+  'String.raw`${origin}\\team\\boards\\1`',
+  ...['%2f', '%2F', '%5c', '%5C', '%252f', '／', '﹨'].map(
+    (separator) => '`${localePrefix}' + separator + 'team/boards/1`'
+  ),
+  '`${scheme}:/tasks.tuturuuu.com/team/boards/1`',
+  '`${scheme}:\\\\tasks.tuturuuu.com/team/boards/1`',
+  '`${wsPrefix}boards/100%`',
+  '"/team"["concat"]("/boards/1")',
+  '"/team"?.concat("/boards/1")',
+  '"/team".concat?.("/boards/1")',
+  '`${wsPath}/tasks/team`',
+]) {
+  test('workspace destination ' + expression, () => {
+    assert.deepEqual(check('const href = ' + expression), [1]);
+  });
+}
+
+for (const expression of [
+  '`${used}/${total}%`',
+  '`${used}/${total}: ${pct}%`',
+  '`${used}/${total}(${pct}%)`',
+  '`${used}/${total} (${pct}% / 100%)`',
+  '`${a}/${b}/${c} (${pct}%)`',
+  '"/tasks/team/100%25/a%2520b"',
+  '"/tasks/team/100%25fe"',
+  '`${wsPrefix}tasks/team/boards/1`',
+  '`${baseUrlWithTrailingSlash}tasks/team/boards/1`',
+  '`${origin}${localePrefix}/tasks/team/boards/1`',
+]) {
+  test('formatted data or mounted link ' + expression, () => {
+    assert.deepEqual(check('const href = ' + expression), []);
+  });
+}
+
+test('display settings transport is scoped to its resolver', () => {
+  const file = 'packages/sdk/src/cli/upskii/workspaces-settings-command.ts';
+  const code =
+    'function resolveSettingsPath(apiBase) {return `${apiBase}/admin/display-preferences`;}';
+  assert.deepEqual(check(code, file), []);
+  assert.deepEqual(check(code, 'another.ts'), [1]);
+  assert.deepEqual(
+    check(code.replace('resolveSettingsPath', 'other'), file),
+    [1]
+  );
+  assert.deepEqual(
+    check(code.replace('display-preferences', 'users'), file),
+    [1]
+  );
+  assert.deepEqual(check(code.replaceAll('apiBase', 'workspace'), file), [1]);
+});

@@ -18,18 +18,38 @@ function collapse(path) {
   return (absolute ? '/' : '') + parts.join('/');
 }
 
-export function normalize(value) {
-  let path = value;
+function decodeSegment(segment) {
   for (let pass = 0; pass < 5; pass++) {
+    const before = segment;
     try {
-      path = path.split('/').map(decodeURIComponent).join('/');
+      // A literal percent exposed by a previous pass is data. Decode each
+      // remaining byte run independently so it cannot mask a later separator.
+      segment =
+        pass === 0
+          ? decodeURIComponent(segment)
+          : segment.replace(/(?:%[a-f0-9]{2})+/gi, (bytes) => {
+              try {
+                return decodeURIComponent(bytes);
+              } catch {
+                return bytes.replace(/%[0-7][a-f0-9]/gi, (value) =>
+                  decodeURIComponent(value)
+                );
+              }
+            });
     } catch {
       return null;
     }
-    path = collapse(path.normalize('NFKC').replaceAll('\\', '/'));
-    if (!/%[a-f0-9]{2}/i.test(path)) return path.toLowerCase();
+    segment = segment.normalize('NFKC').replaceAll('\\', '/');
+    if (!/%[a-f0-9]{2}/i.test(segment)) return segment;
+    if (pass > 0 && segment === before) return segment;
   }
   return null;
+}
+
+export function normalize(value) {
+  const parts = value.split('/').map(decodeSegment);
+  if (parts.includes(null)) return null;
+  return collapse(parts.join('/')).toLowerCase();
 }
 
 export function mountIndex(bases = registry.ONE_ORIGIN_APP_BASE_PATHS) {
