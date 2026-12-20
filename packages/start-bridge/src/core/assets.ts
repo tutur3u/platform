@@ -40,6 +40,8 @@ export async function fetchAsset(
 ): Promise<Response> {
   const headers: Record<string, string> = {};
   request.headers.forEach((value, key) => {
+    const lower = key.toLowerCase();
+    if (lower === 'cookie' || lower === 'authorization') return;
     headers[key] = value;
   });
   const asset = await binding.fetch(request.url, {

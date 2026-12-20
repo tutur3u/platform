@@ -99,4 +99,22 @@ describe('portable assets binding', () => {
     await response.body?.cancel('stop');
     expect(cancel).toHaveBeenCalledWith('stop');
   });
+
+  it('strips Cookie and Authorization headers from asset fetches', async () => {
+    const { assets, fetch } = binding(() => new Response('ok'));
+    await fetchAsset(
+      assets,
+      new Request('https://tuturuuu.com/assets/app.js', {
+        headers: {
+          cookie: 'other_app=secret; __Host-ttr_session=opaque',
+          authorization: 'Bearer secret',
+          range: 'bytes=0-3',
+        },
+      })
+    );
+    expect(fetch).toHaveBeenCalledWith('https://tuturuuu.com/assets/app.js', {
+      method: 'GET',
+      headers: { range: 'bytes=0-3' },
+    });
+  });
 });

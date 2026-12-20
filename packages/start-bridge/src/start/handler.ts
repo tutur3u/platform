@@ -22,8 +22,11 @@ import {
   reduceMountedSessionRequest,
   scopeMountedResponseCookies,
   stripMountedSupabaseWrites,
-  withoutCredentials,
 } from '../core/mount-isolation';
+import {
+  prepareIsolatedUpstreamRequest,
+  stripClientAuthForCredentialedUpstream,
+} from '../core/credentialed-upstream';
 import { type BridgeEndpoint, dispatchEndpoint } from '../core/endpoints';
 import {
   APP_BASE_HEADER,
@@ -256,24 +259,19 @@ export function createBridgeHandler<
     const headers = new Headers(incoming.headers);
     headers.delete(APP_BASE_HEADER);
     if (!base.isRoot) headers.set(APP_BASE_HEADER, base.basePath);
-    // Every mount sees an access-token-only Supabase session; an isolated
-    // mount also sees only its own cookies and the logout fence. Admission
-    // below still reads the incoming request's own headers.
+    // Reduce or isolate mounted cookies; admission reads incoming headers.
     const isolated = !base.isRoot && isolation ? isolation : undefined;
     const request = base.isRoot
       ? new Request(incoming, { headers })
       : isolated
         ? isolateMountedRequest(new Request(incoming, { headers }), isolated)
         : reduceMountedSessionRequest(new Request(incoming, { headers }));
-    // A mounted app shares the root session: it never mints or refreshes a
-    // per-app session, so those endpoints are refused before anything runs.
+    // Refuse per-app session minting/refresh on a mounted app.
     if (!base.isRoot) {
       const refused = refuseMountedSessionMinting(appPath);
       if (refused) return refused;
     }
-    // On the shared origin, Origin/Fetch Metadata are the only thing telling
-    // a mounted app's own pages from another origin, so a cookie-authenticated
-    // mutation is always held to same-origin there, whatever the app's mode.
+    // Enforce same-origin mutation admission on shared-origin mounts.
     if (!base.isRoot) {
       // Duplicate session cookies on a mutation could resolve to different
       // users in the bridge and in app code.
@@ -329,8 +327,7 @@ export function createBridgeHandler<
           const origin =
             options.apiOrigin?.(forwarded, { env, path: pathname }) ??
             centralOrigin;
-          // Only admitted central logout receives the original session chunks,
-          // so expired sessions and every stored chunk can be cleared by Web.
+          // Admitted central logout keeps original session chunks for clearing.
           if (
             isolated &&
             origin === centralOrigin &&
@@ -342,12 +339,13 @@ export function createBridgeHandler<
             else headers.delete('cookie');
             forwarded = new NextRequest(forwarded, { headers });
           }
-          // An isolated mount sends credentials only to the central Web API,
-          // which owns the shared session; any other upstream gets none.
-          const upstream =
-            isolated && origin !== centralOrigin
-              ? new NextRequest(withoutCredentials(forwarded))
-              : forwarded;
+          const upstream = prepareIsolatedUpstreamRequest(forwarded, {
+            origin,
+            centralOrigin,
+            isolated,
+            env,
+            incomingAuth: incoming.headers.get('authorization'),
+          });
           if (options.forwardApi) return options.forwardApi(upstream, origin);
           // The central API sees the app-relative path, never the base.
           return forwardToCentralApi(
@@ -367,8 +365,15 @@ export function createBridgeHandler<
         );
         return prefixHtmlAssets(page, url, base.basePath, publicAssets);
       };
+      const proxyRequest = stripClientAuthForCredentialedUpstream(request, {
+        isolated,
+        appPath,
+        env,
+        apiOrigin: options.apiOrigin,
+        centralOrigin: centralApiOrigin(env),
+      });
       response = await dispatchThroughProxy({
-        request,
+        request: proxyRequest,
         proxy:
           options.functionProxy && inFunctionBase(appPath)
             ? options.functionProxy

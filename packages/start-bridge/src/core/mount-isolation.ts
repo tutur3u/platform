@@ -36,6 +36,8 @@ export interface MountIsolationConfig {
    * refused, since that prefix requires `Path=/`.
    */
   ownedCookies: readonly string[];
+  /** Optional single https:// non-central upstream that receives proxy-minted Bearer only. */
+  credentialedUpstream?: (env: Record<string, unknown>) => string | undefined;
 }
 
 /**
