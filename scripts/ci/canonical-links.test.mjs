@@ -1,3 +1,4 @@
+import { legacy as isLegacy } from './canonical-paths.mjs';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -26,34 +27,13 @@ function pattern(node) {
   return '$';
 }
 
-function legacy(value) {
-  const host = /^https:\/\/([a-z-]+)\.tuturuuu\.com(?:\/|$)/.exec(value)?.[1];
-  if (host && active.has(host === 'infrastructure' ? 'infra' : host))
-    return true;
-  const path = value.replace(
-    /^(?:https:\/\/tuturuuu\.com|\$)?\/(?:en\/|vi\/)?/,
-    ''
-  );
-  if (path === value) return false;
-  const [workspace, section, child] = path.split(/[/?#]/);
-  if (
-    !workspace ||
-    workspace === 'api' ||
-    registry.resolveMountedAppFromUrl(
-      'https://tuturuuu.com/' + workspace,
-      active
-    )
-  )
-    return false;
-  const key =
-    section === 'boards'
-      ? 'tasks'
-      : section === 'documents'
-        ? 'docs-app'
-        : section === 'office'
-          ? child
-          : section;
-  return active.has(key);
+function forbidden(node) {
+  if (!node) return false;
+  if (node.type === 'ConditionalExpression')
+    return forbidden(node.consequent) || forbidden(node.alternate);
+  if (node.type === 'LogicalExpression')
+    return forbidden(node.left) || forbidden(node.right);
+  return isLegacy(pattern(node), active);
 }
 
 function check(source, file) {
@@ -83,17 +63,47 @@ function check(source, file) {
     ],
   };
   const transport = transports[file];
+  function transportConstant(node) {
+    if (
+      node.type !== 'VariableDeclarator' ||
+      node.init?.type !== 'StringLiteral'
+    )
+      return false;
+    const match = /^DEFAULT_(TASKS|CALENDAR|FINANCE)_BASE_URL$/.exec(
+      node.id.name
+    );
+    if (
+      !match ||
+      node.init.value !== 'https://' + match[1].toLowerCase() + '.tuturuuu.com'
+    )
+      return false;
+    return (
+      file === 'packages/sdk/src/platform.ts' ||
+      (file === 'packages/sdk/src/cli/config.ts' && match[1] === 'TASKS')
+    );
+  }
   function visit(node, owner) {
     if (!node || typeof node !== 'object') return;
+    if (node.type === 'ArrowFunctionExpression' && forbidden(node.body))
+      issues.push(node.loc.start.line);
     if (node.type === 'FunctionDeclaration') owner = node.id?.name;
     if (
       (node.type === 'JSXAttribute' && node.name.name === 'href') ||
       (node.type === 'ObjectProperty' &&
-        /^(?:href|actionUrl|task_url)$/.test(node.key.name)) ||
-      (node.type === 'VariableDeclarator' && /(?:Url|Href)$/.test(node.id.name))
+        /(?:href|url)$/i.test(node.key.name ?? node.key.value)) ||
+      (node.type === 'VariableDeclarator' &&
+        /(?:Url|Href)$/i.test(node.id.name))
     ) {
       const value = node.init ?? node.value?.expression ?? node.value;
-      if (value && legacy(pattern(value))) issues.push(node.loc.start.line);
+      // This exact external link is the public documentation site.
+      const publicDocs =
+        file === 'apps/web/src/app/[locale]/shared/navigation-config.tsx' &&
+        node.type === 'ObjectProperty' &&
+        node.key.name === 'href' &&
+        value?.type === 'StringLiteral' &&
+        value.value === 'https://docs.tuturuuu.com';
+      if (value && !publicDocs && !transportConstant(node) && forbidden(value))
+        issues.push(node.loc.start.line);
     }
     if (
       node.type === 'ReturnStatement' &&
@@ -104,7 +114,7 @@ function check(source, file) {
         node.argument.type === 'StringLiteral' &&
         node.argument.value === transport[1]
       ) &&
-      legacy(pattern(node.argument))
+      forbidden(node.argument)
     )
       issues.push(node.loc.start.line);
     if (
@@ -113,7 +123,7 @@ function check(source, file) {
         node.callee.name ?? node.callee.property?.name
       ) &&
       node.arguments.length &&
-      legacy(pattern(node.arguments[0]))
+      forbidden(node.arguments[0])
     )
       issues.push(node.loc.start.line);
     for (const child of Object.values(node)) visit(child, owner);
@@ -151,13 +161,6 @@ test('outbound links use the canonical workspace builder', () => {
     const source = readFileSync(new URL(file, root), 'utf8');
     if (file === deadline || file === devbox)
       assert.match(source, /\bworkspaceAppUrl\s*\(/, file);
-    if (
-      !source.includes('tuturuuu.com') &&
-      ![...active, 'boards', 'documents', 'office'].some((key) =>
-        source.includes('/' + key)
-      )
-    )
-      continue;
     for (const line of check(source, file)) issues.push(file + ':' + line);
   }
   assert.deepEqual(issues, []);
@@ -210,4 +213,77 @@ test('canonical helper retains the registered base and encoded destination', () 
       'https://tuturuuu.com' + registry.getAppBasePath(app) + '/team/a%2Fb'
     );
   }
+});
+
+for (const source of [
+  'export const taskUrl = "/team/boards/123";',
+  'export const taskUrl = "/team/%62oards/123";',
+  'export const docsHref = "https://tuturuuu.com/team/%64ocuments/doc-1";',
+  'export const taskUrl = "https://tuturuuu.com/team/boards%2F123";',
+  'export const taskUrl = "/%65n/team/boards/123";',
+  'export const dashboardUrl = "//infrastructure.tuturuuu.com/root/devboxes";',
+  'export const tasksUrl = "//tasks.tuturuuu.com/team/boards/1";',
+  'export const taskUrl = "//tuturuuu.com/team/boards/1";',
+  'export const tasksUrl = "http://tasks.tuturuuu.com/team/boards/1";',
+  'export const devboxUrl = "https://infrastructure.tuturuuu.com\\\\root\\\\devboxes";',
+  'export const taskUrl = "https://tuturuuu.com/team\\\\boards\\\\1";',
+  'export const taskUrl = "/team/boards\\\\1";',
+  'export const tasksUrl = "/\\\\tasks.tuturuuu.com/team";',
+  'export const devboxUrl = "https://Infrastructure.tuturuuu.com/root/devboxes";',
+  'export const taskUrl = "https://TUTURUUU.com/team/boards/1";',
+  'export const taskUrl = "/EN/team/boards/1";',
+  'export const taskUrl = "/team/Boards/1";',
+  'export const slideUrl = "/team/office/Slides/new";',
+  'export const taskUrl = "https://tuturuuu.com/" + "/team/boards/1";',
+  'export const taskUrl = "https://tuturuuu.com/tasks/";',
+  'export const taskUrl = "https://tuturuuu.com/en/tasks/team/boards/1";',
+  'export const taskUrl = "https://tuturuuu.com/tasks//team/boards/1";',
+  'export const docsUrl = "https://docs.tuturuuu.com/team/doc-1";',
+  'export const adminUrl = "https://admin.tuturuuu.com/root/devboxes";',
+  'export const adminUrl = "/team/admin/devboxes";',
+  'export const docsUrl = "/team/docs/doc-1";',
+  'export const getDashboard = () => "https://infrastructure.tuturuuu.com/root/devboxes";',
+  'export const url = "/team/boards/1";',
+  'export const obj = { href: process.env.X ? "/team/boards/1" : "/" };',
+  'export const obj = { "task_url": "/team/boards/1" };',
+  'export const tasksUrl = "https://tasks.tuturuuu.com?task=1";',
+]) {
+  test('reject legacy link in ' + source, () => {
+    assert.deepEqual(check(source), [1]);
+  });
+}
+
+test('canonical links and external paths stay allowed', () => {
+  for (const url of [
+    '/tasks/team/boards/1',
+    '/api/v1/tasks',
+    'https://example.org/team/boards',
+    '/wiki/s#example',
+  ]) {
+    assert.deepEqual(check('const url = ' + JSON.stringify(url)), []);
+  }
+});
+
+test('public documentation and transport exceptions are exact', () => {
+  const config = 'apps/web/src/app/[locale]/shared/navigation-config.tsx';
+  assert.deepEqual(
+    check('const link = {href:"https://docs.tuturuuu.com"}', config),
+    []
+  );
+  assert.deepEqual(
+    check('const link = {href:"https://docs.tuturuuu.com/team/doc"}', config),
+    [1]
+  );
+  const sdk = 'packages/sdk/src/platform.ts';
+  assert.deepEqual(
+    check('const DEFAULT_TASKS_BASE_URL = "https://tasks.tuturuuu.com"', sdk),
+    []
+  );
+  assert.deepEqual(
+    check(
+      'const DEFAULT_TASKS_BASE_URL = "https://tasks.tuturuuu.com/team"',
+      sdk
+    ),
+    [1]
+  );
 });

@@ -1,3 +1,4 @@
+import { mountIndex, normalize, workspaceOwner } from './canonical-paths.mjs';
 import { parse } from '@babel/parser';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -13,43 +14,38 @@ import { webFallbacks } from '../web-route-fallbacks.ts';
 const active = new Set(
   resolveActiveMounts(committedMountBases(readCommittedConfig()), registry)
 );
-const byPath = new Map(
-  Object.entries(registry.ONE_ORIGIN_APP_BASE_PATHS).map(([app, base]) => [
-    base.slice(1),
-    app,
-  ])
-);
-byPath.set('documents', 'docs-app');
 const root = new URL('../../apps/web/src/app/', import.meta.url);
 const dashboard = '[locale]/(dashboard)/[wsId]/';
 
 function owner(file) {
-  const parts = file
+  const parts = normalize(file)
     .split('/')
-    .filter((part) => !part.startsWith('(') && !part.startsWith('@'));
-  const index = parts.indexOf('[wsId]');
+    .filter((part) => part && !part.startsWith('(') && !part.startsWith('@'));
+  const index = parts.indexOf('[wsid]');
   if (
     index < 0 ||
     parts[0] === 'api' ||
-    !/^(page|layout)\.[jt]sx?$/.test(parts.at(-1))
+    !/^(page|layout|default)\.[jt]sx?$/.test(parts.at(-1))
   )
     return;
-  const section = parts[index + 1];
-  return byPath.get(section === 'office' ? parts[index + 2] : section);
+  return workspaceOwner(parts.slice(index + 1, -1));
 }
 
-function validateDeadline(value, reference) {
+// Freeze the policy window for reproducible CI. The report uses the live clock.
+const policyClock = () => Date.UTC(2027, 0);
+
+function validateDeadline(value, now) {
   assert.match(value, /^\d{4}-\d{2}-\d{2}$/);
   const date = new Date(value);
   assert.equal(date.toISOString().slice(0, 10), value);
-  const days = (date.getTime() - Date.parse(reference)) / 86400000;
+  const days = (date.getTime() - now()) / 86400000;
   assert.ok(
     days > 0 && days <= 120,
     'Fallback removal must be within 120 days'
   );
 }
 
-function violations(files, mounts, records) {
+function violations(files, mounts, records, read = readFileSync) {
   const allowed = new Map(
     records.map(({ route, app }) => [dashboard + route, app])
   );
@@ -60,7 +56,7 @@ function violations(files, mounts, records) {
       file === dashboard + 'calendar/page.tsx' ||
       file === dashboard + 'tasks/[[...slug]]/page.tsx'
     ) {
-      const source = readFileSync(new URL(file, root), 'utf8');
+      const source = read(new URL(file, root), 'utf8');
       const ast = parse(source, {
         sourceType: 'module',
         plugins: ['typescript', 'jsx'],
@@ -72,6 +68,7 @@ function violations(files, mounts, records) {
       return (
         last?.type !== 'CallExpression' ||
         last.callee.name !== 'redirect' ||
+        JSON.stringify(page.body).includes('"type":"ReturnStatement"') ||
         /"type":"JSX|createElement/.test(JSON.stringify(ast))
       );
     }
@@ -91,7 +88,7 @@ test('mounted workspace pages have one UI owner', () => {
     assert.ok(files.includes(file), file);
     assert.equal(owner(file), record.app);
     assert.ok(active.has(record.app));
-    validateDeadline(record.removeAfter, '2026-12-20');
+    validateDeadline(record.removeAfter, policyClock);
   }
 });
 
@@ -110,14 +107,54 @@ test('a grouped duplicate fails while inactive apps and APIs stay available', ()
   ]);
 });
 
-test('missing, impossible and distant removal dates fail', () => {
+test('fallback removal window follows the injected clock', () => {
+  const day = 86400000;
+  const date = (days) =>
+    new Date(policyClock() + days * day).toISOString().slice(0, 10);
   for (const value of [
     undefined,
     'bad',
-    '2027-02-30',
-    '2027-08-01',
-    '2026-01-01',
+    date(0).slice(0, 4) + '-02-30',
+    date(-1),
+    date(0),
+    date(121),
   ]) {
-    assert.throws(() => validateDeadline(value, '2026-12-20'));
+    assert.throws(() => validateDeadline(value, policyClock));
   }
+  validateDeadline(date(120), policyClock);
+  assert.throws(() => validateDeadline(date(120), () => policyClock() - day));
+});
+
+for (const [path, app] of [
+  ['Finance/page.tsx', 'finance'],
+  ['boards/page.tsx', 'tasks'],
+  ['%66inance/page.tsx', 'finance'],
+  ['lms/learn/page.tsx', 'learn'],
+  ['lms/teach/page.tsx', 'teach'],
+  ['finance/default.tsx', 'finance'],
+  ['finance//page.tsx', 'finance'],
+  ['lms%2flearn/page.tsx', 'learn'],
+]) {
+  test('detect duplicate route ' + path, () => {
+    const duplicate = dashboard + path;
+    assert.deepEqual(violations([duplicate], new Set([app]), []), [duplicate]);
+  });
+}
+
+test('normalize registry and filesystem separators', () => {
+  assert.equal(mountIndex({ tasks: '/tasks/' }).get('tasks'), 'tasks');
+  assert.equal(
+    owner((dashboard + 'finance/page.tsx').replaceAll('/', '\\')),
+    'finance'
+  );
+});
+
+test('reject early non-JSX returns before a redirect', () => {
+  const file = dashboard + 'calendar/page.tsx';
+  const source =
+    "export default function Page() { if (wsId) return 'other'; redirect('/calendar'); }";
+  assert.deepEqual(
+    violations([file], new Set(['calendar']), [], () => source),
+    [file]
+  );
 });
