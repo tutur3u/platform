@@ -15,7 +15,7 @@ import {
   WikiUnsavedChangesDialog,
 } from '@tuturuuu/ui/wiki/wiki-unsaved-guard';
 import { useTranslations } from 'next-intl';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useEffect, useState } from 'react';
 import { Link, useRouter } from '@/i18n/routing';
 import {
   SITE_SLUG_MAX,
@@ -35,6 +35,15 @@ interface SitePageDraftSnapshot {
   slug: string;
   summary: string;
   markdown: string;
+}
+
+function snapshotsEqual(a: SitePageDraftSnapshot, b: SitePageDraftSnapshot) {
+  return (
+    a.title === b.title &&
+    a.slug === b.slug &&
+    a.summary === b.summary &&
+    a.markdown === b.markdown
+  );
 }
 
 export function SitePageEditor({
@@ -62,21 +71,60 @@ export function SitePageEditor({
   const t = useTranslations('wiki.site');
   const tEditor = useTranslations('wiki.page_editor');
   const router = useRouter();
-  const [title, setTitle] = useState(page.title);
-  const [slug, setSlug] = useState(page.slug);
-  const [summary, setSummary] = useState(page.summary);
-  const [markdown, setMarkdown] = useState(body.markdown);
-  const [savedBaseline, setSavedBaseline] = useState<SitePageDraftSnapshot>({
+  const initialSnapshot: SitePageDraftSnapshot = {
     title: page.title,
     slug: page.slug,
     summary: page.summary,
     markdown: body.markdown,
-  });
-  const dirty =
+  };
+  const [title, setTitle] = useState(page.title);
+  const [slug, setSlug] = useState(page.slug);
+  const [summary, setSummary] = useState(page.summary);
+  const [markdown, setMarkdown] = useState(body.markdown);
+  const [syncedEntryId, setSyncedEntryId] = useState(page.id);
+  const [lastPropsSnapshot, setLastPropsSnapshot] = useState(initialSnapshot);
+  const [savedBaseline, setSavedBaseline] = useState(initialSnapshot);
+  const [saveUncertain, setSaveUncertain] = useState(false);
+
+  useEffect(() => {
+    const incoming: SitePageDraftSnapshot = {
+      title: page.title,
+      slug: page.slug,
+      summary: page.summary,
+      markdown: body.markdown,
+    };
+    if (syncedEntryId !== page.id) {
+      setSyncedEntryId(page.id);
+      setLastPropsSnapshot(incoming);
+      setSavedBaseline(incoming);
+      setSaveUncertain(false);
+      setTitle(incoming.title);
+      setSlug(incoming.slug);
+      setSummary(incoming.summary);
+      setMarkdown(incoming.markdown);
+      return;
+    }
+    if (!snapshotsEqual(lastPropsSnapshot, incoming)) {
+      setLastPropsSnapshot(incoming);
+      setSavedBaseline(incoming);
+      setSaveUncertain(false);
+    }
+  }, [
+    body.markdown,
+    lastPropsSnapshot,
+    page.id,
+    page.slug,
+    page.summary,
+    page.title,
+    syncedEntryId,
+  ]);
+
+  const fieldsDirty =
     title !== savedBaseline.title ||
     slug !== savedBaseline.slug ||
     summary !== savedBaseline.summary ||
     markdown !== savedBaseline.markdown;
+  const dirty = fieldsDirty || saveUncertain;
   const valid = Boolean(title.trim() && slug.trim());
 
   const save = useMutation({
@@ -89,24 +137,29 @@ export function SitePageEditor({
       snapshot: SitePageDraftSnapshot;
       shouldSave: boolean;
     }) => {
-      if (shouldSave)
-        await saveSitePage(
-          wsId,
-          page.id,
-          {
-            title: snapshot.title.trim(),
-            slug: snapshot.slug.trim(),
-            summary: snapshot.summary.trim(),
-          },
-          { ...body, markdown: snapshot.markdown }
-        );
-      if (publish) await publishSitePage(wsId, page.id, true);
-      return { publish, snapshot, shouldSave };
-    },
-    onSuccess: ({ publish, snapshot, shouldSave }) => {
       if (shouldSave) {
+        try {
+          await saveSitePage(
+            wsId,
+            page.id,
+            {
+              title: snapshot.title.trim(),
+              slug: snapshot.slug.trim(),
+              summary: snapshot.summary.trim(),
+            },
+            { ...body, markdown: snapshot.markdown }
+          );
+        } catch (error) {
+          setSaveUncertain(true);
+          throw error;
+        }
         setSavedBaseline(snapshot);
+        setSaveUncertain(false);
       }
+      if (publish) await publishSitePage(wsId, page.id, true);
+      return { publish };
+    },
+    onSuccess: ({ publish }) => {
       toast.success(t(publish ? 'published' : 'saved'));
       router.refresh();
     },

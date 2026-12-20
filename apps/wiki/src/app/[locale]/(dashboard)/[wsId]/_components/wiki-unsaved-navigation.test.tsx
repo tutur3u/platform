@@ -509,7 +509,7 @@ describe('Wiki unsaved editor navigation guard (satellite app)', () => {
     expect(await screen.findByRole('dialog')).toBeTruthy();
   });
 
-  it('guards Move and Archive of an ancestor on dirty _new?parent=... drafts', async () => {
+  it('guards Archive of an ancestor on dirty _new?parent=... drafts', async () => {
     mocks.pathname = '/ws-1/handbook/_new';
     renderEditorShell(null, {
       activePath: 'docs/alpha',
@@ -550,6 +550,30 @@ describe('Wiki unsaved editor navigation guard (satellite app)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
     expect(await screen.findByText('Archive Docs?')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  });
+
+  it('guards Move of an ancestor on dirty _new?parent=... drafts', async () => {
+    mocks.pathname = '/ws-1/handbook/_new';
+    renderEditorShell(null, {
+      activePath: 'docs/alpha',
+      pages: NESTED_PAGES,
+      parentPath: 'docs/alpha',
+    });
+
+    const bodyInput = screen.getByTestId(
+      'wiki-editor-body'
+    ) as HTMLTextAreaElement;
+    fireEvent.change(bodyInput, {
+      target: { value: 'Unsaved child under Docs/Alpha' },
+    });
+
+    const openDocsMenu = async () => {
+      if (screen.queryByRole('menu')) return;
+      fireEvent.keyDown(
+        await screen.findByRole('button', { name: 'More actions for Docs' }),
+        { key: 'Enter' }
+      );
+    };
 
     // Move ancestor: cancel skips Move dialog; discard opens it.
     await openDocsMenu();
