@@ -241,10 +241,12 @@ export function Capital({
       {canRead && !hidden && (
         <div className="divide-y">
           {cursor && page.isPending ? (
-            <LoadingRegion srLabel={t('loading')} className="grid gap-2 py-2">
-              <Skeleton className="h-12" />
-              <Skeleton className="h-12" />
-              <Skeleton className="h-12" />
+            <LoadingRegion srLabel={t('loading')}>
+              <div className="grid gap-2 py-2">
+                <Skeleton className="h-12" />
+                <Skeleton className="h-12" />
+                <Skeleton className="h-12" />
+              </div>
             </LoadingRegion>
           ) : cursor && page.isError ? (
             <Button variant="outline" onClick={() => void page.refetch()}>
