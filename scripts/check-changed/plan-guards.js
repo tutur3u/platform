@@ -49,6 +49,10 @@ function addGuardSteps({
       '--test',
       'scripts/ci/canonical-routes.test.mjs',
     ]),
+    nodeStep('canonical-links', 'canonical workspace links', [
+      '--test',
+      'scripts/ci/canonical-links.test.mjs',
+    ]),
     nodeStep('docs-inventory', 'generated docs inventory', [
       'scripts/generate-docs-inventory.js',
       '--check',
