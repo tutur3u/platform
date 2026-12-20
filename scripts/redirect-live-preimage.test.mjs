@@ -372,22 +372,66 @@ function livePayPromotionFixture() {
   return { livePin, rendered, additions };
 }
 
-test('redirectPreimageProblems rejects unverified or wrong-app live 307->301 promotions', () => {
+// Promotion authorization is intentionally enforced at two independent sites in
+// redirectPreimageProblems:
+//   1. The live.vars loop rejects an unverified live 307->301 change with
+//      `PAY_LEGACY_REDIRECT_STATUS is "301", live 307` (including when
+//      allowUnreviewedAdditions is true and the additions loop does not run).
+//   2. The reviewedAdditions.vars loop rejects an unverified live var override
+//      with `unauthorised live var override PAY_LEGACY_REDIRECT_STATUS="301" (live "307")`
+//      (including when rendered still carries 307 so the live.vars loop passes).
+test('redirectPreimageProblems live.vars gate rejects unverified or wrong-app 307->301 promotions', () => {
   const { livePin, rendered, additions } = livePayPromotionFixture();
+  const expectedLiveMismatch = 'PAY_LEGACY_REDIRECT_STATUS is "301", live 307';
 
-  // Without verifiedPromotions -> fails.
-  assert.notDeepEqual(
-    livePreimageProblems(rendered, livePin, { additions }),
-    []
-  );
-  // With wrong app in verifiedPromotions -> fails.
-  assert.notDeepEqual(
-    livePreimageProblems(rendered, livePin, {
+  for (const verifiedPromotions of [undefined, new Set(['chat'])]) {
+    const fullProblems = livePreimageProblems(rendered, livePin, {
       additions,
-      verifiedPromotions: new Set(['chat']),
-    }),
-    []
-  );
+      ...(verifiedPromotions ? { verifiedPromotions } : {}),
+    });
+    assert.ok(
+      fullProblems.includes(expectedLiveMismatch),
+      `expected ${expectedLiveMismatch} in ${JSON.stringify(fullProblems)}`
+    );
+
+    // With allowUnreviewedAdditions: true, only the live.vars gate runs.
+    const liveOnlyProblems = livePreimageProblems(rendered, livePin, {
+      additions,
+      allowUnreviewedAdditions: true,
+      ...(verifiedPromotions ? { verifiedPromotions } : {}),
+    });
+    assert.deepEqual(liveOnlyProblems, [expectedLiveMismatch]);
+  }
+});
+
+test('redirectPreimageProblems reviewedAdditions.vars gate rejects unverified or wrong-app live var overrides', () => {
+  const { livePin, rendered, additions } = livePayPromotionFixture();
+  const expectedOverrideMismatch =
+    'unauthorised live var override PAY_LEGACY_REDIRECT_STATUS="301" (live "307")';
+
+  for (const verifiedPromotions of [undefined, new Set(['chat'])]) {
+    const fullProblems = livePreimageProblems(rendered, livePin, {
+      additions,
+      ...(verifiedPromotions ? { verifiedPromotions } : {}),
+    });
+    assert.ok(
+      fullProblems.includes(expectedOverrideMismatch),
+      `expected ${expectedOverrideMismatch} in ${JSON.stringify(fullProblems)}`
+    );
+
+    // When rendered still matches live (307), only the additions.vars gate runs.
+    const renderedUnchanged = structuredClone(rendered);
+    renderedUnchanged.vars.PAY_LEGACY_REDIRECT_STATUS = '307';
+    const additionsOnlyProblems = livePreimageProblems(
+      renderedUnchanged,
+      livePin,
+      {
+        additions,
+        ...(verifiedPromotions ? { verifiedPromotions } : {}),
+      }
+    );
+    assert.deepEqual(additionsOnlyProblems, [expectedOverrideMismatch]);
+  }
 });
 
 test('redirectPreimageProblems permits verified live 307->301 promotion for the authorized app', () => {
