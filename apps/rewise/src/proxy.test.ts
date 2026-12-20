@@ -116,11 +116,19 @@ describe('rewise proxy Mira redirect', () => {
     ['/verify-token?token=abc&nextUrl=%2Fx', '/mira'],
     ['/vi/verify-token?token=abc&utm_source=mail', '/vi/mira'],
     ['/auth/confirm?token_hash=abc&type=email', '/mira'],
+    ['/auth/confirm?token_hash=abc&utm_source=mail', '/mira'],
+    ['/vi/auth/confirm?token_hash=abc&ref=x', '/vi/mira'],
+    ['//vi/verify-token?utm_source=mail&ref=x', '/vi/mira'],
+    ['/Verify-Token?utm_source=mail', '/mira'],
+    ['/%76erify-token?utm_source=mail', '/mira'],
+    ['/AUTH/confirm?ref=x', '/mira'],
+    ['/VI//%61uth%2Fconfirm?ref=x', '/vi/mira'],
+    ['/%ZZ?ref=x', '/mira'],
   ])(
     'drops the whole query when redirecting the auth page %s to Mira',
     async (path, destination) => {
       const response = await proxy(
-        new NextRequest(new URL(path, 'https://rewise.tuturuuu.com'))
+        new NextRequest(`https://rewise.tuturuuu.com${path}`)
       );
       expect(response.status).toBe(308);
       expect(response.headers.get('location')).toBe(
@@ -147,6 +155,8 @@ describe('rewise proxy Mira redirect', () => {
     ['/vi?tab=chat', '/vi/mira'],
     ['/personal?q=a&q=b', '/mira'],
     ['/personal?token=only', '/mira'],
+    ['/personal?utm_source=mail;token=secret', '/mira'],
+    ['/personal?ref=a%3Bcode%3Db&utm_medium=email', '/mira?utm_medium=email'],
     [
       '/personal/c/1?token=t&code=c&access_token=a&state=s&nextUrl=%2Fx&returnUrl=y&redirect_uri=z&secret=s&sessionId=s&API_KEY=k&otp=1',
       '/mira',

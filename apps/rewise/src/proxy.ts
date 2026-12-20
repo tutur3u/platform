@@ -99,7 +99,10 @@ function miraRedirectSearch(req: NextRequest, segment: string): string {
   if (MIRA_REDIRECT_QUERYLESS_SEGMENTS.has(segment)) return '';
   const kept = new URLSearchParams();
   for (const [key, value] of req.nextUrl.searchParams) {
-    if (MIRA_REDIRECT_KEPT_PARAM.test(key)) kept.append(key, value);
+    // A semicolon may introduce another parameter in legacy query parsers.
+    if (MIRA_REDIRECT_KEPT_PARAM.test(key) && !value.includes(';')) {
+      kept.append(key, value);
+    }
   }
   const search = kept.toString();
   return search ? `?${search}` : '';
@@ -112,10 +115,18 @@ function miraRedirectSearch(req: NextRequest, segment: string): string {
  */
 function miraRedirect(req: NextRequest): NextResponse {
   const target = new URL('/mira', TTR_URL);
-  const segments = req.nextUrl.pathname.split('/').filter(Boolean);
-  const pathLocale = getSupportedLocale(
-    req.nextUrl.pathname.split('/')[1] ?? ''
-  );
+  // Normalize once for both locale and handoff detection. A malformed
+  // escape makes the path ambiguous, so forward no query in that case.
+  let segments: string[] | undefined;
+  try {
+    segments = decodeURIComponent(req.nextUrl.pathname)
+      .toLowerCase()
+      .split('/')
+      .filter(Boolean);
+  } catch {
+    segments = undefined;
+  }
+  const pathLocale = getSupportedLocale(segments?.[0] ?? '');
   const locale =
     pathLocale ??
     negotiateAcceptLanguage(
@@ -125,10 +136,9 @@ function miraRedirect(req: NextRequest): NextResponse {
     );
   if (pathLocale || locale !== defaultLocale)
     target.pathname = `/${locale}/mira`;
-  target.search = miraRedirectSearch(
-    req,
-    (pathLocale ? segments[1] : segments[0]) ?? ''
-  );
+  if (segments) {
+    target.search = miraRedirectSearch(req, segments[pathLocale ? 1 : 0] ?? '');
+  }
   const response = NextResponse.redirect(target, 308);
   if (!pathLocale) response.headers.append('Vary', 'Accept-Language');
   return response;
