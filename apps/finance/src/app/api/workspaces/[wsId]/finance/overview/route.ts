@@ -156,28 +156,31 @@ export async function GET(request: Request, { params }: Params) {
       inventoryReconciliation = buildReconciliationSummary(summaryRows ?? []);
     }
 
-    return NextResponse.json({
-      categoryCount: toNumber(metrics.category_count),
-      invoiceCount:
-        !permissions.withoutPermission('view_invoices') &&
-        (await readFinanceInvoicesEnabled(sbAdmin, normalizedWsId))
-          ? toNumber(metrics.invoice_count)
-          : 0,
-      inventoryPending: inventoryReconciliation.pending,
-      inventoryReconciliation,
-      latestTransactionAt: metrics.latest_transaction_at ?? null,
-      netTotal: toNumber(metrics.net_total),
-      recentExpenseCount: toNumber(metrics.recent_expense_count),
-      recentIncomeCount: toNumber(metrics.recent_income_count),
-      recentNetTotal: toNumber(metrics.recent_net_total),
-      recentTotalExpense: toNumber(metrics.recent_total_expense),
-      recentTotalIncome: toNumber(metrics.recent_total_income),
-      recentTransactionCount: toNumber(metrics.recent_transaction_count),
-      totalExpense: toNumber(metrics.total_expense),
-      totalIncome: toNumber(metrics.total_income),
-      transactionCount: toNumber(metrics.transaction_count),
-      walletCount: toNumber(metrics.wallet_count),
-    });
+    return NextResponse.json(
+      {
+        categoryCount: toNumber(metrics.category_count),
+        invoiceCount:
+          !permissions.withoutPermission('view_invoices') &&
+          (await readFinanceInvoicesEnabled(sbAdmin, normalizedWsId))
+            ? toNumber(metrics.invoice_count)
+            : 0,
+        inventoryPending: inventoryReconciliation.pending,
+        inventoryReconciliation,
+        latestTransactionAt: metrics.latest_transaction_at ?? null,
+        netTotal: toNumber(metrics.net_total),
+        recentExpenseCount: toNumber(metrics.recent_expense_count),
+        recentIncomeCount: toNumber(metrics.recent_income_count),
+        recentNetTotal: toNumber(metrics.recent_net_total),
+        recentTotalExpense: toNumber(metrics.recent_total_expense),
+        recentTotalIncome: toNumber(metrics.recent_total_income),
+        recentTransactionCount: toNumber(metrics.recent_transaction_count),
+        totalExpense: toNumber(metrics.total_expense),
+        totalIncome: toNumber(metrics.total_income),
+        transactionCount: toNumber(metrics.transaction_count),
+        walletCount: toNumber(metrics.wallet_count),
+      },
+      { headers: { 'Cache-Control': 'private, no-store' } }
+    );
   } catch (error) {
     console.error('Error fetching finance overview metrics:', error);
     return NextResponse.json(

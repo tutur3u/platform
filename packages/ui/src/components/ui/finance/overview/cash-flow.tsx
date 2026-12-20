@@ -36,6 +36,10 @@ export function CashFlow({
   const dates = new Intl.DateTimeFormat(locale, {
     timeZone: 'UTC',
     month: 'short',
+    year:
+      rows[0]?.period.slice(0, 4) !== rows.at(-1)?.period.slice(0, 4)
+        ? 'numeric'
+        : undefined,
     day: interval === 'monthly' ? undefined : 'numeric',
   });
   const dateLabel = (v: string) => dates.format(new Date(v));
@@ -166,9 +170,9 @@ export function CashFlow({
                       <th className="p-2" scope="row">
                         {dateLabel(b.period)}
                       </th>
-                      <td>{money(b.income)}</td>
-                      <td>{money(b.expense)}</td>
-                      <td>{money(b.net)}</td>
+                      <td className="p-2">{money(b.income)}</td>
+                      <td className="p-2">{money(b.expense)}</td>
+                      <td className="p-2">{money(b.net)}</td>
                     </tr>
                   ))}
                 </tbody>

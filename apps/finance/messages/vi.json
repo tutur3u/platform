@@ -4543,6 +4543,7 @@
     "month": "Tháng này",
     "monthly": "Theo tháng",
     "net": "Chênh lệch",
+    "no-recent": "Không có giao dịch gần đây để hiển thị.",
     "range-error": "Chọn khoảng thời gian từ 1 đến 366 ngày.",
     "recent": "Giao dịch mới nhất · Mọi thời điểm",
     "retry": "Thử lại",

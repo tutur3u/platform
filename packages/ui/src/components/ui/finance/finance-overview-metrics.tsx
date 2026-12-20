@@ -11,6 +11,7 @@ import Link from 'next/link';
 import { useLocale } from 'next-intl';
 import { Button } from '../button';
 import { Skeleton } from '../skeleton';
+import { useFinanceHref } from './finance-route-context';
 import { BudgetAlerts } from './budgets/budget-alerts';
 import { CashFlow } from './overview/cash-flow';
 import { ReportControls } from './overview/controls';
@@ -28,6 +29,8 @@ interface Props {
   actorId: string;
   canRead: boolean;
   canManage: boolean;
+  canViewInvoices: boolean;
+  canViewDescription: boolean;
   canConfidential: boolean;
   confidential: boolean;
   preset: Preset;
@@ -65,11 +68,14 @@ export function FinanceOverviewMetrics(props: Props) {
     preset,
     canRead,
     canManage,
+    canViewInvoices,
+    canViewDescription,
     canConfidential,
     confidential,
     actorId,
   } = props;
-  const base = '/' + wsId;
+  const financeHref = useFinanceHref();
+  const base = '/' + wsId + financeHref('');
   const t = useReportTranslation();
   const locale = useLocale();
   const { isConfidential: hidden, toggleConfidential } =
@@ -94,6 +100,8 @@ export function FinanceOverviewMetrics(props: Props) {
     actorId,
     canRead,
     canManage,
+    canViewInvoices,
+    canViewDescription,
     canConfidential,
     confidential,
     currency,
@@ -101,6 +109,8 @@ export function FinanceOverviewMetrics(props: Props) {
   const report = useQuery({
     queryKey: [...key, range],
     queryFn: () => loadReport(props),
+    staleTime: 0,
+    gcTime: 0,
     retry: false,
   });
   const result = report.data;
@@ -114,6 +124,9 @@ export function FinanceOverviewMetrics(props: Props) {
       })) as Transaction[],
     retry: false,
   });
+  const recentRows = recent.data
+    ?.filter((row) => confidential || !row.is_amount_confidential)
+    .slice(0, 5);
   return (
     <div className="flex min-w-0 flex-col gap-4">
       <ReportControls
@@ -152,12 +165,15 @@ export function FinanceOverviewMetrics(props: Props) {
             metrics={result.metrics}
             base={base}
             canRead={canRead}
+            canViewInvoices={canViewInvoices}
             canManage={canManage}
             currency={currency}
             hidden={hidden}
             money={money}
           />
-          {result.current.total_income || result.current.total_expense ? (
+          {hidden ||
+          result.current.total_income ||
+          result.current.total_expense ? (
             <CashFlow
               rows={result.current.data}
               hidden={hidden}
@@ -186,26 +202,30 @@ export function FinanceOverviewMetrics(props: Props) {
                 </Button>
               ) : recent.isPending ? (
                 <Skeleton className="h-16" />
+              ) : !recentRows?.length ? (
+                <p className="text-muted-foreground text-sm">
+                  {t('no-recent')}
+                </p>
               ) : (
-                recent.data
-                  .filter((row) => confidential || !row.is_amount_confidential)
-                  .slice(0, 5)
-                  .map((row) => (
-                    <Link
-                      key={row.id}
-                      className="flex items-center justify-between gap-4 border-b py-2 last:border-0 hover:underline"
-                      href={base + '/transactions/' + row.id}
-                    >
-                      <span className="truncate">
-                        {row.description || t('transaction')}
-                      </span>
-                      <strong className="shrink-0 tabular-nums">
-                        {row.amount == null
-                          ? FINANCE_HIDDEN_AMOUNT
-                          : money(row.amount)}
-                      </strong>
-                    </Link>
-                  ))
+                recentRows.map((row) => (
+                  <Link
+                    key={row.id}
+                    className="flex items-center justify-between gap-4 border-b py-2 last:border-0 hover:underline"
+                    href={base + '/transactions/' + row.id}
+                  >
+                    <span className="truncate">
+                      {row.is_description_confidential &&
+                      !(canViewDescription && confidential)
+                        ? t('transaction')
+                        : row.description || t('transaction')}
+                    </span>
+                    <strong className="shrink-0 tabular-nums">
+                      {row.amount == null
+                        ? FINANCE_HIDDEN_AMOUNT
+                        : money(row.amount)}
+                    </strong>
+                  </Link>
+                ))
               )}
             </FinancePanel>
           )}

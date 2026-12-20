@@ -1,3 +1,5 @@
+'use client';
+
 import { useReportTranslation } from './report-translation';
 import { ArrowDownLeft, ArrowUpRight, Send, TrendingUp } from '@tuturuuu/icons';
 import type { FinanceOverviewMetrics } from '@tuturuuu/internal-api/finance';
@@ -97,6 +99,7 @@ export function Counts({
   metrics,
   base,
   canRead,
+  canViewInvoices,
   canManage,
   hidden,
   money,
@@ -106,6 +109,7 @@ export function Counts({
   metrics: FinanceOverviewMetrics;
   base: string;
   canRead: boolean;
+  canViewInvoices: boolean;
   canManage: boolean;
   hidden: boolean;
   money: (v: number) => string;
@@ -123,7 +127,7 @@ export function Counts({
     ['wallets', metrics.walletCount, canRead],
     ['categories', metrics.categoryCount, canManage],
     ['transactions', transactions, canRead],
-    ['invoices', metrics.invoiceCount, true],
+    ['invoices', metrics.invoiceCount, canViewInvoices],
   ] as const;
   const activity = [
     [sales('gross_provider_sales'), value(inventory.grossSales)],

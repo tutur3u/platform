@@ -1,3 +1,4 @@
+import { isValidTimezone } from '@tuturuuu/utils/timezone';
 import type { PermissionsResult } from '@tuturuuu/utils/workspace-helper';
 import { notFound } from 'next/navigation';
 import { FinanceOverviewMetrics } from './finance-overview-metrics';
@@ -8,6 +9,7 @@ interface Props {
   wsId: string;
   actorId: string;
   timezone: string | null;
+  canViewInvoices: boolean;
   currency: string;
   permissions: PermissionsResult;
   searchParams: FinanceDashboardSearchParams;
@@ -16,13 +18,17 @@ export default function FinancePage({
   wsId,
   actorId,
   timezone,
+  canViewInvoices,
   currency,
   permissions,
   searchParams,
 }: Props) {
   if (!permissions.containsPermission('view_finance_stats')) return notFound();
   const today = new Intl.DateTimeFormat('sv-SE', {
-    timeZone: timezone || 'UTC',
+    timeZone:
+      timezone && timezone !== 'auto' && isValidTimezone(timezone)
+        ? timezone
+        : 'UTC',
   }).format(new Date());
   const { key, range } = resolvePeriod(searchParams, today);
   const canConfidential = permissions.containsPermission(
@@ -35,6 +41,10 @@ export default function FinancePage({
       currency={currency}
       actorId={actorId}
       canRead={permissions.containsPermission('view_transactions')}
+      canViewInvoices={canViewInvoices}
+      canViewDescription={permissions.containsPermission(
+        'view_confidential_description'
+      )}
       canManage={permissions.containsPermission('manage_finance')}
       canConfidential={canConfidential}
       confidential={

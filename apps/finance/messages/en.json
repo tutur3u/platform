@@ -4543,6 +4543,7 @@
     "month": "This month",
     "monthly": "Monthly",
     "net": "Net",
+    "no-recent": "No recent transactions to show.",
     "range-error": "Choose a range of 1 to 366 days.",
     "recent": "Latest transactions · All dates",
     "retry": "Try again",

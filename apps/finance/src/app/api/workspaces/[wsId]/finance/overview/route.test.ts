@@ -86,6 +86,10 @@ describe('finance overview metrics route', () => {
       );
 
       expect(response.status).toBe(200);
+      expect(response.headers.get('Cache-Control')).toBe('private, no-store');
+      if (permitted)
+        expect(mocks.invoices).toHaveBeenCalledWith({ schema }, 'ws-1');
+      else expect(mocks.invoices).not.toHaveBeenCalled();
       expect(schema).toHaveBeenCalledWith('private');
       expect(rpc).toHaveBeenCalledWith('get_finance_overview_metrics', {
         _actor_id: 'user-1',

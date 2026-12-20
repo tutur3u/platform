@@ -42,4 +42,22 @@ describe('finance report periods', () => {
     expect(groupFlow(rows, 'monthly').map((b) => b.net)).toEqual([-13, 9]);
     expect(groupFlow(rows, 'daily').map((b) => b.net)).toEqual([-13, 9, 0]);
   });
+  it('accepts the 366-day ceiling and rejects reversed and 367-day ranges', () => {
+    const startDate = '2025-05-01';
+    expect(validPeriod({ startDate, endDate: '2026-05-01' })).toBe(true);
+    expect(validPeriod({ startDate, endDate: '2026-05-02' })).toBe(false);
+    expect(validPeriod({ startDate, endDate: '2025-04-30' })).toBe(false);
+  });
+  it('keeps legacy year links and resets invalid presets to the current month', () => {
+    expect(
+      resolvePeriod({ view: 'year', startDate: '2024-02-29' }, '2026-01-07')
+    ).toEqual({
+      key: 'custom',
+      range: { startDate: '2024-01-01', endDate: '2024-12-31' },
+    });
+    expect(resolvePeriod({ period: 'unknown' }, '2026-01-07')).toEqual({
+      key: 'month',
+      range: { startDate: '2026-01-01', endDate: '2026-01-07' },
+    });
+  });
 });
