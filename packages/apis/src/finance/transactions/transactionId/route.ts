@@ -1,3 +1,4 @@
+import { visibleReportWallet } from '../../report-access';
 import type { TypedSupabaseClient } from '@tuturuuu/supabase';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { canReassignFinanceWallet } from '@tuturuuu/utils/finance';
@@ -314,6 +315,17 @@ export async function PUT(
       return NextResponse.json(
         { message: 'Invalid transaction' },
         { status: 400 }
+      );
+    const visibleWallet = await visibleReportWallet(
+      access.context.supabase,
+      normalizedWsId,
+      access.context.user.id,
+      transactionId
+    );
+    if (!visibleWallet || visibleWallet !== transaction.wallet_id)
+      return NextResponse.json(
+        { message: 'Transaction unavailable' },
+        { status: 404 }
       );
     const link = await sbAdmin
       .from('workspace_wallet_transfers')

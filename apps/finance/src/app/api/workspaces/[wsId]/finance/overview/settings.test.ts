@@ -11,17 +11,23 @@ function setup() {
     eq: vi.fn().mockReturnThis(),
     maybeSingle,
   };
+  const rpc = vi
+    .fn()
+    .mockResolvedValue({ data: [{ id, wallet_id: wallet, amount: 1 }] });
   const client = {
+    rpc,
     from: vi.fn(() => query),
     schema: vi.fn().mockReturnThis(),
   } as unknown as TypedSupabaseClient;
   const read = () =>
     reportSettings(
       client,
+      client,
       'workspace',
+      'actor',
       new URLSearchParams({ transactionId: id, categoryId: id })
     );
-  return { query, read, maybeSingle };
+  return { rpc, query, read, maybeSingle };
 }
 describe('reporting choices', () => {
   it.each([false, true, null])(
@@ -44,11 +50,36 @@ describe('reporting choices', () => {
         ['ws_id', 'workspace'],
         ['id', id],
         ['id', id],
+        ['wallet_id', wallet],
         ['ws_id', 'workspace'],
         ['id', wallet],
       ]);
     }
   );
+  it('uses the signed-in transaction reader and fails closed on hidden or redacted rows', async () => {
+    for (const response of [
+      { data: [] },
+      { data: [{ id, wallet_id: wallet, amount: null }] },
+      { error: { code: '42501' } },
+    ]) {
+      const { rpc, read, maybeSingle } = setup();
+      rpc.mockResolvedValueOnce(response);
+      maybeSingle.mockResolvedValueOnce({
+        data: { exclude_from_everyday: false },
+      });
+      expect(await (await read()).json()).toEqual({ available: false });
+      expect(rpc).toHaveBeenCalledWith(
+        'get_wallet_transactions_with_permissions',
+        {
+          p_user_id: 'actor',
+          p_ws_id: 'workspace',
+          p_transaction_ids: [id],
+          p_limit: 1,
+        }
+      );
+      expect(maybeSingle).toHaveBeenCalledOnce();
+    }
+  });
   it('withholds foreign-wallet settings', async () => {
     const { maybeSingle, read } = setup();
     maybeSingle

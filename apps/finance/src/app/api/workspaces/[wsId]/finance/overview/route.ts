@@ -148,7 +148,13 @@ export async function GET(request: Request, { params }: Params) {
           { headers: { 'Cache-Control': 'private, no-store' } }
         );
       }
-      return await reportSettings(sbAdmin, normalizedWsId, searchParams);
+      return await reportSettings(
+        sbAdmin,
+        access.context.supabase,
+        normalizedWsId,
+        user.id,
+        searchParams
+      );
     }
     if (permissions.withoutPermission('view_finance_stats')) {
       return NextResponse.json(

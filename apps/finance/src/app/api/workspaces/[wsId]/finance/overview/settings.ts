@@ -1,3 +1,4 @@
+import { visibleReportWallet } from '@tuturuuu/apis/finance/report-access';
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
@@ -11,7 +12,9 @@ const disabled = () => NextResponse.json({ available: false }, { headers });
 
 export async function reportSettings(
   client: TypedSupabaseClient,
+  reader: TypedSupabaseClient,
   wsId: string,
+  actorId: string,
   query: URLSearchParams
 ) {
   const parsed = ids.safeParse(Object.fromEntries(query));
@@ -46,10 +49,18 @@ export async function reportSettings(
       { available: true, defaultValue, override: null },
       { headers }
     );
+  const visibleWallet = await visibleReportWallet(
+    reader,
+    wsId,
+    actorId,
+    transactionId
+  );
+  if (!visibleWallet) return disabled();
   const row = await client
     .from('wallet_transactions')
     .select('wallet_id,exclude_from_everyday_override')
     .eq('id', transactionId)
+    .eq('wallet_id', visibleWallet)
     .maybeSingle();
   if (row.error) throw new Error('Transaction reporting settings unavailable');
   if (!row.data) return disabled();
@@ -59,6 +70,7 @@ export async function reportSettings(
       exclude_from_everyday_override: z.boolean().nullable(),
     })
     .parse(row.data);
+  if (tx.wallet_id !== visibleWallet) return disabled();
   const wallet = await client
     .schema('private')
     .from('workspace_wallets')
