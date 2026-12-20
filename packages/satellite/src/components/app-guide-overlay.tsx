@@ -31,7 +31,9 @@ function browserAppSlug() {
 }
 
 const STEPS = ['discover', 'try', 'continue'] as const;
-const CONNECTED_ONBOARDING_QUERY_KEY = ['connected-onboarding'] as const;
+export function connectedOnboardingQueryKey(actorId?: string | null) {
+  return ['connected-onboarding', actorId ?? null] as const;
+}
 
 export function AppGuideOverlay() {
   const t = useTranslations('onboarding_guide');
@@ -39,9 +41,10 @@ export function AppGuideOverlay() {
   const [appSlug, setAppSlug] = useState<string | null>(null);
   const [step, setStep] = useState(0);
   const actor = useWorkspaceActor();
+  const onboardingQueryKey = connectedOnboardingQueryKey(actor?.actorId);
   const afterFirstPaint = useAfterFirstPaint();
   const progress = useQuery({
-    queryKey: [...CONNECTED_ONBOARDING_QUERY_KEY, actor?.actorId ?? null],
+    queryKey: onboardingQueryKey,
     queryFn: () => getConnectedOnboardingProgress(),
     enabled: afterFirstPaint && Boolean(actor),
     gcTime: 60 * 60_000,
@@ -77,12 +80,18 @@ export function AppGuideOverlay() {
   const open = Boolean(app && mission);
   const currentStep = STEPS[step] ?? STEPS[0];
 
+  const writeProgressCache = (
+    nextProgress: Awaited<ReturnType<typeof updateConnectedOnboardingProgress>>
+  ) => {
+    if (!actor) return;
+    actor.assertActive();
+    queryClient.setQueryData(onboardingQueryKey, nextProgress);
+  };
+
   const close = () => {
     setAppSlug(null);
     void updateConnectedOnboardingProgress({ replay_app: null })
-      .then((nextProgress) =>
-        queryClient.setQueryData(CONNECTED_ONBOARDING_QUERY_KEY, nextProgress)
-      )
+      .then(writeProgressCache)
       .catch(() => null);
   };
 
@@ -96,9 +105,7 @@ export function AppGuideOverlay() {
       completed_missions: [...completed],
       replay_app: null,
     })
-      .then((nextProgress) =>
-        queryClient.setQueryData(CONNECTED_ONBOARDING_QUERY_KEY, nextProgress)
-      )
+      .then(writeProgressCache)
       .catch(() => null);
   };
 

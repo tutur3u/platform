@@ -122,24 +122,21 @@ it('skips profile reads when disabled for anonymous public pages', async () => {
   await new Promise((resolve) => setTimeout(resolve, 20));
   expect(getProfile).not.toHaveBeenCalled();
 });
-it('caches unauthenticated 401 responses within staleTime instead of refetching on every switch', async () => {
+it('caches unauthenticated 401 responses within staleTime instead of refetching on remount or route switch', async () => {
   const err401 = Object.assign(new Error('Unauthorized'), { status: 401 });
   getProfile.mockRejectedValue(err401);
   currentPathname.value = '/random';
   const client = new QueryClient();
-  const view = render(
+  const tree = (key: string) => (
     <QueryClientProvider client={client}>
-      <AccountAssuranceRefresh workspaceScope="tools" />
+      <AccountAssuranceRefresh key={key} workspaceScope="tools" />
     </QueryClientProvider>
   );
+  const view = render(tree('route-random'));
   await waitFor(() => expect(getProfile).toHaveBeenCalledTimes(1));
   currentPathname.value = '/qr';
-  view.rerender(
-    <QueryClientProvider client={client}>
-      <AccountAssuranceRefresh workspaceScope="tools" />
-    </QueryClientProvider>
-  );
-  await new Promise((resolve) => setTimeout(resolve, 20));
+  view.rerender(tree('route-qr'));
+  await new Promise((resolve) => setTimeout(resolve, 25));
   expect(getProfile).toHaveBeenCalledTimes(1);
   expect(
     client.getQueryData(accountAssuranceRefreshQueryKey(null, 'tools'))
