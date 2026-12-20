@@ -343,6 +343,7 @@ describe('Wiki unsaved editor navigation guard (satellite app)', () => {
     fireEvent.change(titleInput, { target: { value: 'Unsaved Alpha' } });
 
     const openAlphaMenu = () => {
+      if (screen.queryByRole('menu')) return;
       fireEvent.keyDown(
         screen.getByRole('button', { name: 'More actions for Alpha' }),
         { key: 'Enter' }

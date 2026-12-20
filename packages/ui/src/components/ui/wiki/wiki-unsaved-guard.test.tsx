@@ -33,16 +33,16 @@ describe('wiki-unsaved-guard multi-handler registry', () => {
 
   it('consults all registered dirty handlers in sequence before proceeding', () => {
     const order: string[] = [];
-    let pendingFirst: WikiPendingNavigation | null = null;
-    let pendingSecond: WikiPendingNavigation | null = null;
+    const pendingFirst: WikiPendingNavigation[] = [];
+    const pendingSecond: WikiPendingNavigation[] = [];
 
     register((next) => {
       order.push('first');
-      pendingFirst = next;
+      pendingFirst.push(next);
     });
     register((next) => {
       order.push('second');
-      pendingSecond = next;
+      pendingSecond.push(next);
     });
 
     const proceed = vi.fn();
@@ -52,22 +52,22 @@ describe('wiki-unsaved-guard multi-handler registry', () => {
     expect(proceed).not.toHaveBeenCalled();
 
     // Discarding in the first editor must consult the second before proceeding.
-    pendingFirst?.();
+    pendingFirst.shift()?.();
     expect(order).toEqual(['first', 'second']);
     expect(proceed).not.toHaveBeenCalled();
 
     // Only after the second editor also confirms does navigation proceed once.
-    pendingSecond?.();
+    pendingSecond.shift()?.();
     expect(proceed).toHaveBeenCalledTimes(1);
   });
 
   it('aborts navigation if the first or second registered handler cancels', () => {
-    let pendingFirst: WikiPendingNavigation | null = null;
+    const pendingFirst: WikiPendingNavigation[] = [];
     const second = vi.fn();
     const proceed = vi.fn();
 
     register((next) => {
-      pendingFirst = next;
+      pendingFirst.push(next);
     });
     register(second);
 
@@ -76,24 +76,24 @@ describe('wiki-unsaved-guard multi-handler registry', () => {
     expect(proceed).not.toHaveBeenCalled();
 
     // Confirm first, then leave second unconfirmed (cancelled).
-    pendingFirst?.();
+    pendingFirst.shift()?.();
     expect(second).toHaveBeenCalledTimes(1);
     expect(proceed).not.toHaveBeenCalled();
   });
 
   it('skips a handler that unregisters between sequential confirmations', () => {
-    let pendingFirst: WikiPendingNavigation | null = null;
+    const pendingFirst: WikiPendingNavigation[] = [];
     const second = vi.fn();
     const proceed = vi.fn();
 
     register((next) => {
-      pendingFirst = next;
+      pendingFirst.push(next);
     });
     const unregisterSecond = register(second);
 
     expect(guardWikiNavigation(proceed)).toBe(false);
     unregisterSecond();
-    pendingFirst?.();
+    pendingFirst.shift()?.();
     expect(second).not.toHaveBeenCalled();
     expect(proceed).toHaveBeenCalledTimes(1);
   });

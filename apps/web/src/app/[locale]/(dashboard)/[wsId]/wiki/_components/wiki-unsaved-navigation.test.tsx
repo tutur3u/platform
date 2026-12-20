@@ -190,6 +190,7 @@ describe('Wiki unsaved editor navigation guard (Web client)', () => {
     fireEvent.change(titleInput, { target: { value: 'Alpha Web draft' } });
 
     const openAlphaMenu = () => {
+      if (screen.queryByRole('menu')) return;
       fireEvent.keyDown(
         screen.getByRole('button', { name: 'More actions for Alpha' }),
         { key: 'Enter' }

@@ -12,6 +12,8 @@ import type { InternalApiWorkspaceSummary } from '@tuturuuu/types';
 import { Nav } from '@tuturuuu/ui/custom/nav';
 import { WorkspaceVisibilityProvider } from '@tuturuuu/ui/hooks/use-workspace-visibility';
 import { TooltipProvider } from '@tuturuuu/ui/tooltip';
+import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared-runtime';
+import { PathnameContext } from 'next/dist/shared/lib/hooks-client-context.shared-runtime';
 import { NextIntlClientProvider } from 'next-intl';
 import type { ComponentProps, ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -283,33 +285,49 @@ function renderWithRealControls(content: ReactNode) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
+  const appRouter = {
+    back: vi.fn(),
+    forward: vi.fn(),
+    prefetch: mocks.prefetch,
+    push: mocks.push,
+    refresh: mocks.refresh,
+    replace: mocks.replace,
+  };
   return render(
-    <NextIntlClientProvider locale="en" messages={TEST_MESSAGES} timeZone="UTC">
-      <QueryClientProvider client={queryClient}>
-        <TooltipProvider>
-          <WorkspaceVisibilityProvider actorId="actor-1">
-            <WikiWorkspaceShell
-              actions={null}
-              actorId="actor-1"
-              defaultCollapsed={false}
-              initialSpaces={SPACES}
-              notificationPopover={null}
-              userPopover={null}
-              workspace={{
-                id: WS_ONE_ID,
-                name: 'Alpha Workspace',
-                personal: false,
-                tier: 'FREE',
-              }}
-              ws={WS_ONE_ID}
-              wsId={WS_ONE_ID}
-            >
-              {content}
-            </WikiWorkspaceShell>
-          </WorkspaceVisibilityProvider>
-        </TooltipProvider>
-      </QueryClientProvider>
-    </NextIntlClientProvider>
+    <AppRouterContext.Provider value={appRouter as never}>
+      <PathnameContext.Provider value={mocks.pathname}>
+        <NextIntlClientProvider
+          locale="en"
+          messages={TEST_MESSAGES}
+          timeZone="UTC"
+        >
+          <QueryClientProvider client={queryClient}>
+            <TooltipProvider>
+              <WorkspaceVisibilityProvider actorId="actor-1">
+                <WikiWorkspaceShell
+                  actions={null}
+                  actorId="actor-1"
+                  defaultCollapsed={false}
+                  initialSpaces={SPACES}
+                  notificationPopover={null}
+                  userPopover={null}
+                  workspace={{
+                    id: WS_ONE_ID,
+                    name: 'Alpha Workspace',
+                    personal: false,
+                    tier: 'FREE',
+                  }}
+                  ws={WS_ONE_ID}
+                  wsId={WS_ONE_ID}
+                >
+                  {content}
+                </WikiWorkspaceShell>
+              </WorkspaceVisibilityProvider>
+            </TooltipProvider>
+          </QueryClientProvider>
+        </NextIntlClientProvider>
+      </PathnameContext.Provider>
+    </AppRouterContext.Provider>
   );
 }
 
