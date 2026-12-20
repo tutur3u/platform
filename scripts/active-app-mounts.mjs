@@ -42,6 +42,10 @@ export const DECLARED_REDIRECT_APPS = [
   'cms',
   'inventory',
   'pay',
+  'store',
+  'stores',
+  'storefronts',
+  'storefront',
 ];
 const LEGACY_REDIRECT_STATUSES = new Set(['301', '307']);
 const REGISTRY = `${ROOT}packages/utils/src/app-mounts.ts`;

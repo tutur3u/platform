@@ -58,11 +58,23 @@
     }
   ],
   "reviewedAdditions": {
-    "apps": ["chat", "cms", "pay"],
+    "apps": [
+      "chat",
+      "cms",
+      "pay",
+      "store",
+      "stores",
+      "storefronts",
+      "storefront"
+    ],
     "vars": {
       "CHAT_LEGACY_REDIRECT_STATUS": "307",
       "CMS_LEGACY_REDIRECT_STATUS": "307",
-      "PAY_LEGACY_REDIRECT_STATUS": "307"
+      "PAY_LEGACY_REDIRECT_STATUS": "307",
+      "STORE_LEGACY_REDIRECT_STATUS": "307",
+      "STORES_LEGACY_REDIRECT_STATUS": "307",
+      "STOREFRONTS_LEGACY_REDIRECT_STATUS": "307",
+      "STOREFRONT_LEGACY_REDIRECT_STATUS": "307"
     },
     "services": [
       {
@@ -76,8 +88,24 @@
       {
         "binding": "APP_PAY",
         "service": "tuturuuu-pay"
+      },
+      {
+        "binding": "APP_STORE",
+        "service": "tuturuuu-storefront"
+      },
+      {
+        "binding": "APP_STORES",
+        "service": "tuturuuu-storefront"
+      },
+      {
+        "binding": "APP_STOREFRONTS",
+        "service": "tuturuuu-storefront"
+      },
+      {
+        "binding": "APP_STOREFRONT",
+        "service": "tuturuuu-storefront"
       }
     ],
-    "reason": "Chat, CMS and Pay legacy hosts render at the 307 canary from apps/gateway/redirect-apps. No route sends their hosts to the redirect Worker yet, so the additions change no serving redirect."
+    "reason": "Chat, CMS, Pay and Storefront (store, stores, storefronts, storefront) legacy hosts render at the 307 canary from apps/gateway/redirect-apps. No route sends their hosts to the redirect Worker yet, so the additions change no serving redirect."
   }
 }

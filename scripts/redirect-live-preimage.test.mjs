@@ -244,3 +244,30 @@ test('CLI --check-redirect-preimage passes on the repo pin and fails on drift', 
   assert.equal(fail.status, 1);
   assert.match(fail.stderr, /CHAT_LEGACY_REDIRECT_STATUS/u);
 });
+
+test('renders all four Storefront labels bound to tuturuuu-storefront at 307', () => {
+  const rendered = readRedirectConfig(false);
+  const apps = appList(rendered.vars.SUBDOMAIN_REDIRECT_APPS);
+  for (const label of ['store', 'stores', 'storefronts', 'storefront']) {
+    assert.ok(
+      apps.includes(label),
+      `Missing ${label} in SUBDOMAIN_REDIRECT_APPS`
+    );
+    assert.equal(
+      rendered.vars[`${label.toUpperCase()}_LEGACY_REDIRECT_STATUS`],
+      '307',
+      `Expected 307 canary status for ${label}`
+    );
+    assert.deepEqual(
+      rendered.services.filter(
+        ({ binding }) => binding === `APP_${label.toUpperCase()}`
+      ),
+      [
+        {
+          binding: `APP_${label.toUpperCase()}`,
+          service: 'tuturuuu-storefront',
+        },
+      ]
+    );
+  }
+});
