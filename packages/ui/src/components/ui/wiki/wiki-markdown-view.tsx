@@ -62,12 +62,49 @@ function withAllowedLinkTarget(sanitizePlugin: Pluggable): Pluggable {
   ] as Pluggable;
 }
 
-const NETWORK_PATH_URL = /^\s*(?:\/\/|\/\\|\\\/|\\\\)/u;
+const FIXED_GUARD_ORIGIN = 'https://wiki-guard.invalid';
+const EXPLICIT_HTTP_SCHEME = /^https?:\/\//i;
+const URL_CONTROL_NOISE =
+  /[\t\n\r]|%(?:09|0a|0d)|&#(?:0*(?:9|10|13)|x0*(?:9|a|d));?/giu;
+const NETWORK_PATH_PREFIX = /^(?:\/|\\|%2f|%5c){2}/iu;
+
+/**
+ * Returns true when `raw` is a protocol-relative or network-path URL,
+ * including ASCII TAB/LF/CR control obfuscations (`/\t/`, `/\n/`, `/\r/`,
+ * HTML entity and percent-encoded forms), encoded slashes (`/%2F/`, `/%5C/`),
+ * and backslash variants (`/\`, `\/`, `\\`).
+ */
+export function isUnsafeNetworkPathUrl(raw: string): boolean {
+  const stripped = raw
+    .replace(URL_CONTROL_NOISE, '')
+    .replace(/^[\u0000-\u0020]+|[\u0000-\u0020]+$/gu, '');
+  if (!stripped) return false;
+  if (EXPLICIT_HTTP_SCHEME.test(stripped)) return false;
+  if (NETWORK_PATH_PREFIX.test(stripped)) return true;
+  if (stripped.startsWith('/') || stripped.startsWith('\\')) {
+    try {
+      if (new URL(stripped, FIXED_GUARD_ORIGIN).origin !== FIXED_GUARD_ORIGIN) {
+        return true;
+      }
+    } catch {
+      return true;
+    }
+    try {
+      if (new URL(raw, FIXED_GUARD_ORIGIN).origin !== FIXED_GUARD_ORIGIN) {
+        return true;
+      }
+    } catch {
+      return true;
+    }
+  }
+  return false;
+}
 
 /**
  * Runs immediately after `rehype-sanitize` and before `rehype-harden`:
- * 1. Drops protocol-relative / network-path `href`/`src` values (`//host/...`)
- *    before `rehype-harden` can normalize them into app-relative paths.
+ * 1. Drops protocol-relative / network-path `href`/`src` values (including
+ *    control-character and backslash obfuscations) before `rehype-harden` can
+ *    normalize them into app-relative paths.
  * 2. Records explicit sanitized `target="_blank"` on raw HTML anchors so
  *    author-specified blank targets stay distinct from default links.
  */
@@ -76,7 +113,7 @@ function rehypeWikiPreHardenGuard() {
     if (node.type === 'element' && node.properties) {
       if (node.tagName === 'a') {
         const href = node.properties.href;
-        if (typeof href === 'string' && NETWORK_PATH_URL.test(href)) {
+        if (typeof href === 'string' && isUnsafeNetworkPathUrl(href)) {
           delete node.properties.href;
           delete node.properties.target;
           delete node.properties.dataWikiTarget;
@@ -85,7 +122,7 @@ function rehypeWikiPreHardenGuard() {
         }
       } else if (node.tagName === 'img') {
         const src = node.properties.src;
-        if (typeof src === 'string' && NETWORK_PATH_URL.test(src)) {
+        if (typeof src === 'string' && isUnsafeNetworkPathUrl(src)) {
           delete node.properties.src;
         }
       }
@@ -149,7 +186,7 @@ function createComponents(
   resolveHref?: (href: string) => string
 ): Components {
   const guard = (value: unknown) =>
-    typeof value === 'string'
+    typeof value === 'string' && !isUnsafeNetworkPathUrl(value)
       ? safeWikiRenderHref(value, internalPrefixes)
       : null;
 

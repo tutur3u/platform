@@ -1,6 +1,7 @@
 import { render } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { WikiMarkdown, wikiPageHrefFactory } from './wiki-markdown';
+import { isUnsafeNetworkPathUrl } from './wiki-markdown-view';
 
 vi.mock('next-intl', () => ({
   useTranslations: (namespace: string) => (key: string) =>
@@ -430,5 +431,73 @@ describe('WikiMarkdown router-aware internal links', () => {
     );
     expect(container.querySelectorAll('a')).toHaveLength(0);
     expect(container.textContent).toContain('Network');
+  });
+
+  it('strips TAB/CR/LF controls, entities, percent-encodings, and backslash network paths on href and src', () => {
+    const unsafeStarts = [
+      '//',
+      '/\t/',
+      '/\n/',
+      '/\r/',
+      '/&#9;/',
+      '/&#x9;/',
+      '/%09/',
+      '/%0a/',
+      '/%0d/',
+      '/%2F/',
+      '/%5C/',
+      '/\\/',
+      '/\\',
+      '\\/',
+      '\\\\',
+      '/\t\\',
+      '\\\t/',
+    ];
+    for (const start of unsafeStarts) {
+      const target = `${start}host.invalid/ws-1/wiki/beta`;
+      expect(isUnsafeNetworkPathUrl(target), target).toBe(true);
+    }
+
+    expect(
+      isUnsafeNetworkPathUrl('HTTPS://host.invalid/ws-1/wiki/beta')
+    ).toBe(false);
+    expect(isUnsafeNetworkPathUrl('/ws-1/wiki/beta')).toBe(false);
+    expect(isUnsafeNetworkPathUrl('/api/assets/page.png')).toBe(false);
+    expect(isUnsafeNetworkPathUrl('#wiki-heading-setup')).toBe(false);
+
+    for (const start of [
+      '/\t/',
+      '/&#9;/',
+      '/\n/',
+      '/\r/',
+      '/%09/',
+      '/%2F/',
+      '/%5C/',
+      '/\\/',
+      '/\\',
+      '\\/',
+      '\\\\',
+    ]) {
+      const target = `${start}host.invalid/ws-1/wiki/beta`;
+      const { container, unmount } = render(
+        <WikiMarkdown
+          hrefForPage={wikiPageHrefFactory('/wiki/ws-1', 'handbook')}
+          internalPrefixes={['/wiki/ws-1/', '/ws-1/wiki/', '/api/assets/']}
+          markdown={[
+            `<a href="${target}">raw-link</a>`,
+            '',
+            `<img alt="raw-img" src="${target}">`,
+            '',
+            `[md-link](${target})`,
+            '',
+            `![md-img](${target})`,
+          ].join('\n')}
+          spaceSlug="handbook"
+        />
+      );
+      expect(container.querySelectorAll('a'), target).toHaveLength(0);
+      expect(container.querySelectorAll('img'), target).toHaveLength(0);
+      unmount();
+    }
   });
 });

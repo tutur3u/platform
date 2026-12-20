@@ -455,4 +455,76 @@ describe('Wiki client navigation (sidebar + inline links + back/forward)', () =>
     expect(byText.has('Network')).toBe(false);
     expect(container.textContent).toContain('Network');
   });
+
+  it('drops control-character, entity, percent-encoded, and backslash network paths on href and src while keeping HTTPS and valid local URLs', () => {
+    const prefs = wikiMarkdownInternalPrefixes(
+      '/wiki/ws-1',
+      '/ws-1',
+      '/api/assets'
+    );
+    const obfuscatedStarts = [
+      '//',
+      '/%2F/',
+      '/\\/',
+      '\\\\',
+      '/\t/',
+      '/&#9;/',
+      '/\n/',
+      '/\r/',
+      '/%09/',
+      '/%0a/',
+      '/%0d/',
+      '/%5C/',
+      '/\\',
+      '\\/',
+    ];
+    for (const start of obfuscatedStarts) {
+      const url = `${start}host.invalid/ws-1/wiki/beta`;
+      for (const md of [
+        `<a href="${url}">anchor</a>\n\n<img alt="image" src="${url}">`,
+        `[anchor](${url})\n\n![image](${url})`,
+      ]) {
+        const { container, unmount } = render(
+          <WikiMarkdownClient internalPrefixes={prefs} markdown={md} />
+        );
+        const values = Array.from(container.querySelectorAll('a,img')).map(
+          (el) => el.getAttribute('href') ?? el.getAttribute('src')
+        );
+        expect(values.filter(Boolean), `${start} :: ${md}`).toEqual([]);
+        unmount();
+      }
+    }
+
+    const { container: extContainer, unmount: unmountExt } = render(
+      <WikiMarkdownClient
+        internalPrefixes={prefs}
+        markdown={
+          '<a href="HTTPS://host.invalid/ws-1/wiki/beta">ext</a>\n\n<img alt="ext-img" src="HTTPS://host.invalid/ws-1/wiki/beta">'
+        }
+      />
+    );
+    expect(
+      extContainer.querySelector('a')?.getAttribute('href')?.toLowerCase()
+    ).toBe('https://host.invalid/ws-1/wiki/beta');
+    expect(
+      extContainer.querySelector('img')?.getAttribute('src')?.toLowerCase()
+    ).toBe('https://host.invalid/ws-1/wiki/beta');
+    unmountExt();
+
+    const { container: okContainer, unmount: unmountOk } = render(
+      <WikiMarkdownClient
+        internalPrefixes={prefs}
+        markdown={
+          '<a href="/ws-1/wiki/beta">ok</a>\n\n<img src="/api/assets/page.png" alt="ok">'
+        }
+      />
+    );
+    expect(okContainer.querySelector('a')?.getAttribute('href')).toBe(
+      '/wiki/ws-1/beta'
+    );
+    expect(okContainer.querySelector('img')?.getAttribute('src')).toBe(
+      '/api/assets/page.png'
+    );
+    unmountOk();
+  });
 });
