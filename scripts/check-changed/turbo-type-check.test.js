@@ -208,7 +208,7 @@ test('a declaration left by a deleted source does not satisfy its importers', (t
   const steps = [step('apps/admin')];
   const orphan = path.join(root, 'packages/types/dist/gone.d.ts');
   assert.equal(runTurboTypeCheck(steps, context).status, 'pass');
-  assert.ok(fs.existsSync(orphan));
+  assert.match(fs.readFileSync(orphan, 'utf8'), /\bGone\b/);
 
   fs.rmSync(path.join(root, 'packages/types/src/gone.ts'));
   // The first run builds and the second restores that build over the orphan.
@@ -216,8 +216,8 @@ test('a declaration left by a deleted source does not satisfy its importers', (t
     const result = runTurboTypeCheck(steps, context);
     assert.equal(result.status, 'fail');
     assert.match(result.output, /TS2307/);
-    assert.equal(fs.existsSync(orphan), false);
-    fs.writeFileSync(orphan, 'export type Gone = string;\n');
+    // An exclusive create fails with EEXIST if the run left the orphan.
+    fs.writeFileSync(orphan, 'export type Gone = string;\n', { flag: 'wx' });
   }
 });
 

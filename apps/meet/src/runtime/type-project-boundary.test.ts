@@ -209,7 +209,12 @@ describe('native app and Worker type boundaries', () => {
       .object({
         extends: z.array(z.string()),
         tasks: z.object({
-          'type-check': z.object({ outputs: z.array(z.string()) }).strict(),
+          'type-check': z
+            .object({
+              inputs: z.array(z.string()),
+              outputs: z.array(z.string()),
+            })
+            .strict(),
         }),
       })
       .parse(
@@ -221,6 +226,14 @@ describe('native app and Worker type boundaries', () => {
     expect(configuration.tasks['type-check'].outputs).toEqual([
       '$TURBO_EXTENDS$',
       '.turbo/types/**',
+    ]);
+    // Meet type-checks forms and meet-realtime sources, so it adds them to
+    // the inherited inputs instead of replacing them.
+    expect(configuration.tasks['type-check'].inputs).toEqual([
+      '$TURBO_EXTENDS$',
+      '$TURBO_ROOT$/apps/forms/src/features/forms/**',
+      '$TURBO_ROOT$/apps/meet-realtime/src/**',
+      '$TURBO_ROOT$/scripts/ci/meet-native-policy.mjs',
     ]);
     const root = z
       .object({
