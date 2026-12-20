@@ -4,17 +4,24 @@ import {
   redirect,
   Scripts,
   useLoaderData,
+  useLocation,
   useMatches,
 } from '@tanstack/react-router';
 import {
   defaultParseSearch,
   defaultStringifySearch,
 } from '@tanstack/router-core';
-import { type ReactNode, useEffect } from 'react';
+import { type ReactNode, useEffect, useRef } from 'react';
 import { withAppBase } from '../core/app-url';
 import { appBaseHeadScript, trustedTypesHeadScript } from './base-path';
 import type { BridgeHead } from './metadata';
-import { rawSearchFromHref, readRawSearchState } from './page-params';
+import {
+  consumeCommittedRawSearchIntent,
+  rawSearchFromHref,
+  readHistoryKey,
+  readRawSearchState,
+  resolveRawSearchIntent,
+} from './page-params';
 import {
   announceSessionExpired,
   BridgeSessionExpiredError,
@@ -82,19 +89,57 @@ function matchesRouterSearch(rawSearch: string, searchStr: string): boolean {
 }
 
 /**
+ * Strict decoded equality for untrusted/persisted `location.state` raw search.
+ * Requires TanStack normalization agreement plus identical bare-`?` presence,
+ * decoded key set, per-key multiplicity, and decoded string values in order.
+ * Rejects normalization collisions such as `?refresh=1.0` vs `?refresh=1`,
+ * `?a=1&a=3` vs `?a=%5B1%2C3%5D`, and `?` vs `""`.
+ */
+export function matchesPersistedSearch(
+  rawSearch: string,
+  searchStr: string
+): boolean {
+  if (!matchesRouterSearch(rawSearch, searchStr)) return false;
+  if (searchStr === '') return rawSearch === '';
+  if (rawSearch === '') return false;
+
+  const rawByKey = new Map<string, string[]>();
+  for (const [key, value] of new URLSearchParams(rawSearch).entries()) {
+    const existing = rawByKey.get(key);
+    if (existing) existing.push(value);
+    else rawByKey.set(key, [value]);
+  }
+
+  const routerByKey = new Map<string, string[]>();
+  for (const [key, value] of new URLSearchParams(searchStr).entries()) {
+    const existing = routerByKey.get(key);
+    if (existing) existing.push(value);
+    else routerByKey.set(key, [value]);
+  }
+
+  if (rawByKey.size !== routerByKey.size) return false;
+  for (const [key, rawValues] of rawByKey) {
+    const routerValues = routerByKey.get(key);
+    if (!routerValues || routerValues.length !== rawValues.length) return false;
+    for (let i = 0; i < rawValues.length; i += 1) {
+      if (rawValues[i] !== routerValues[i]) return false;
+    }
+  }
+  return true;
+}
+
+/**
  * Recovers the exact raw `?query` string (including interleaved duplicate keys,
  * `%20` escapes, and bare `?`) for the specific router `location` being loaded.
  *
- * - Prefers the raw search bound directly to `location.state` (set per
- *   navigation/preload target and persisted in browser history entries),
- *   verified against TanStack's normalized `searchStr` so stale inherited
- *   state can never override a different query.
- * - Never reads `window.location` during a `preload` (`cause === 'preload'`),
- *   so same-path preloads always load their own target query.
- * - For initial loads or external history entries without bridge state, reads
- *   `window.location` only when both pathname AND normalized parsed search
- *   match the target location.
- * - On the server, `resolvePageLocation` reads the incoming `Request` URL.
+ * 1. Trusted in-flight bridge navigation or preload (ephemeral per-call intent
+ *    minted by `Link`, `useRouter`, or `useIntentPreload`).
+ * 2. Actual browser URL bytes (`window.location.href`) on committed document
+ *    and history loads (never read during `preload`).
+ * 3. Persisted `location.state` raw search, accepted only when
+ *    `matchesPersistedSearch` proves identical decoded keys, multiplicity, and
+ *    string values.
+ * 4. Fallback to `location.href`.
  */
 export function rawLoaderHref(
   location: {
@@ -103,7 +148,8 @@ export function rawLoaderHref(
     searchStr?: string;
     state?: unknown;
   },
-  cause?: 'enter' | 'stay' | 'preload'
+  cause?: 'enter' | 'stay' | 'preload',
+  context?: { isCommittedBrowserLoad?: boolean }
 ): string {
   if (typeof window === 'undefined') return location.href;
   const pathOnly =
@@ -113,31 +159,44 @@ export function rawLoaderHref(
   const hash = hashIndex >= 0 ? location.href.slice(hashIndex) : '';
   const searchStr = location.searchStr ?? rawSearchFromHref(location.href);
 
+  const inFlightSearch = resolveRawSearchIntent(location, {
+    pathname,
+    pathOnly,
+    cause,
+    matchesNormalized: (raw) => matchesRouterSearch(raw, searchStr),
+  });
+  if (inFlightSearch !== undefined) {
+    return `${pathOnly}${inFlightSearch}${hash}`;
+  }
+
+  const readBrowserBytes =
+    cause !== 'preload' && (context?.isCommittedBrowserLoad ?? true);
+  if (readBrowserBytes) {
+    const current = window.location;
+    const expectedPath = withAppBase(pathname);
+    if (
+      current.pathname === expectedPath ||
+      current.pathname === pathname ||
+      current.pathname === pathOnly
+    ) {
+      const browserSearch = rawSearchFromHref(current.href);
+      if (
+        browserSearch !== searchStr &&
+        matchesRouterSearch(browserSearch, searchStr)
+      ) {
+        return `${pathOnly}${browserSearch}${hash}`;
+      }
+    }
+  }
+
   const stateSearch = readRawSearchState(location.state);
   if (
     stateSearch !== undefined &&
-    matchesRouterSearch(stateSearch, searchStr)
+    matchesPersistedSearch(stateSearch, searchStr)
   ) {
     return `${pathOnly}${stateSearch}${hash}`;
   }
 
-  if (cause === 'preload') return location.href;
-
-  const current = window.location;
-  const expectedPath = withAppBase(pathname);
-  if (
-    current.pathname === expectedPath ||
-    current.pathname === pathname ||
-    current.pathname === pathOnly
-  ) {
-    const browserSearch = rawSearchFromHref(current.href);
-    if (
-      browserSearch !== searchStr &&
-      matchesRouterSearch(browserSearch, searchStr)
-    ) {
-      return `${pathOnly}${browserSearch}${hash}`;
-    }
-  }
   return location.href;
 }
 
@@ -149,19 +208,110 @@ export function createBridgePageRoute(options: BridgePageRouteOptions) {
   // loader never ran for those) and an abandoned render never does. Effects
   // never run on the server, where route options are shared by every request.
   let shown: { pathname: string; data: BridgePageData } | null = null;
+  let hasCommitted = false;
+  // Client-only map of the exact raw requestHref that populated each
+  // (pathname + loaderDeps) match, so distinct raw queries that normalize to
+  // the same TanStack `search` (e.g. `?refresh=1` vs `?refresh=1.0`,
+  // `?a=1&a=3` vs `?a=%5B1%2C3%5D`, or `?` vs `""`) never reuse each other's
+  // cached match.
+  const loadedHrefByMatch = new Map<string, string>();
+  const matchCacheKey = (pathname: string, deps: unknown) =>
+    `${pathname}\u0000${JSON.stringify(deps ?? '')}`;
+  const isCommittedBrowserLoad = (
+    location: { state?: unknown },
+    cause?: 'enter' | 'stay' | 'preload'
+  ) => {
+    if (cause === 'preload' || typeof window === 'undefined') return false;
+    const locationKey = readHistoryKey(location.state);
+    if (locationKey === undefined) return !hasCommitted;
+    return readHistoryKey(window.history.state) === locationKey;
+  };
+
   function BridgePageView() {
     const data = useLoaderData({ strict: false }) as BridgePageData | undefined;
+    const currentLocation = useLocation();
+    const locationRef = useRef(currentLocation);
+    locationRef.current = currentLocation;
     useEffect(() => {
       if (data?.pathname !== undefined)
         shown = { pathname: data.pathname, data };
+      hasCommitted = true;
+      const loc = locationRef.current;
+      const historyKey = readHistoryKey(loc.state);
+      const committedRawSearch = consumeCommittedRawSearchIntent(loc.state);
+      if (
+        committedRawSearch !== undefined &&
+        typeof window !== 'undefined' &&
+        historyKey !== undefined &&
+        readHistoryKey(window.history.state) === historyKey
+      ) {
+        const expectedPath = withAppBase(loc.pathname);
+        if (
+          (window.location.pathname === expectedPath ||
+            window.location.pathname === loc.pathname) &&
+          rawSearchFromHref(window.location.href) !== committedRawSearch &&
+          matchesRouterSearch(committedRawSearch, loc.searchStr)
+        ) {
+          const nativeReplaceState =
+            typeof History !== 'undefined' && History.prototype?.replaceState
+              ? History.prototype.replaceState
+              : window.history.replaceState;
+          nativeReplaceState.call(
+            window.history,
+            window.history.state,
+            '',
+            `${window.location.pathname}${committedRawSearch}${window.location.hash}`
+          );
+        }
+      }
     }, [data]);
     return <>{data?.content as ReactNode}</>;
   }
   return {
+    loaderDeps: ({ search }: { search: Record<string, unknown> }) => search,
+    shouldReload: ({
+      location,
+      cause,
+      deps,
+    }: {
+      location: {
+        href: string;
+        pathname: string;
+        searchStr?: string;
+        state?: unknown;
+      };
+      cause?: 'enter' | 'stay' | 'preload';
+      deps?: unknown;
+    }) => {
+      if (typeof window === 'undefined') return undefined;
+      const targetHref = rawLoaderHref(location, cause, {
+        isCommittedBrowserLoad: isCommittedBrowserLoad(location, cause),
+      });
+      const key = matchCacheKey(location.pathname, deps);
+      const loadedHref = loadedHrefByMatch.get(key);
+      if (loadedHref !== undefined) {
+        return loadedHref !== targetHref ? true : undefined;
+      }
+      const current = window.location;
+      const expectedPath = withAppBase(location.pathname);
+      if (
+        current.pathname === expectedPath ||
+        current.pathname === location.pathname
+      ) {
+        const pathOnly =
+          location.href.split(/[?#]/u, 1)[0] ?? location.pathname;
+        const hashIndex = location.href.indexOf('#');
+        const hash = hashIndex >= 0 ? location.href.slice(hashIndex) : '';
+        const browserHref = `${pathOnly}${rawSearchFromHref(current.href)}${hash}`;
+        if (browserHref !== targetHref) return true;
+      }
+      return undefined;
+    },
     loader: async ({
       location,
       abortController,
       cause,
+      deps,
     }: {
       location: {
         href: string;
@@ -171,8 +321,11 @@ export function createBridgePageRoute(options: BridgePageRouteOptions) {
       };
       abortController?: AbortController;
       cause?: 'enter' | 'stay' | 'preload';
+      deps?: unknown;
     }) => {
-      const requestHref = rawLoaderHref(location, cause);
+      const requestHref = rawLoaderHref(location, cause, {
+        isCommittedBrowserLoad: isCommittedBrowserLoad(location, cause),
+      });
       const data: unknown = await options.load(requestHref);
       if (isSessionExpiredPayload(data)) {
         // The page on screen (a refresh, or only its search params changed,
@@ -199,6 +352,12 @@ export function createBridgePageRoute(options: BridgePageRouteOptions) {
       await settleServerContent(page.content, {
         signal: abortController?.signal,
       });
+      if (typeof window !== 'undefined' && !abortController?.signal.aborted) {
+        loadedHrefByMatch.set(
+          matchCacheKey(location.pathname, deps),
+          requestHref
+        );
+      }
       return page;
     },
     head: ({ loaderData }: { loaderData?: BridgePageData }) =>
