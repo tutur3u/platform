@@ -6,11 +6,15 @@ import {
   useLoaderData,
   useMatches,
 } from '@tanstack/react-router';
+import {
+  defaultParseSearch,
+  defaultStringifySearch,
+} from '@tanstack/router-core';
 import { type ReactNode, useEffect } from 'react';
 import { withAppBase } from '../core/app-url';
 import { appBaseHeadScript, trustedTypesHeadScript } from './base-path';
 import type { BridgeHead } from './metadata';
-import { consumePendingNavigationHref, rawSearchFromHref } from './page-params';
+import { rawSearchFromHref, readRawSearchState } from './page-params';
 import {
   announceSessionExpired,
   BridgeSessionExpiredError,
@@ -69,41 +73,68 @@ function refuseNonPage(data: unknown, href: string): never {
   throw new Error('The page request was refused');
 }
 
+function matchesRouterSearch(rawSearch: string, searchStr: string): boolean {
+  try {
+    return defaultStringifySearch(defaultParseSearch(rawSearch)) === searchStr;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Recovers the exact raw `?query` string (including interleaved duplicate keys,
- * `%20` escapes, and bare `?`) before TanStack Router's `parseSearch` /
- * `stringifySearch` re-serializes `location.href`. On the server,
- * `resolvePageLocation` reads the incoming `Request` URL directly.
+ * `%20` escapes, and bare `?`) for the specific router `location` being loaded.
+ *
+ * - Prefers the raw search bound directly to `location.state` (set per
+ *   navigation/preload target and persisted in browser history entries),
+ *   verified against TanStack's normalized `searchStr` so stale inherited
+ *   state can never override a different query.
+ * - Never reads `window.location` during a `preload` (`cause === 'preload'`),
+ *   so same-path preloads always load their own target query.
+ * - For initial loads or external history entries without bridge state, reads
+ *   `window.location` only when both pathname AND normalized parsed search
+ *   match the target location.
+ * - On the server, `resolvePageLocation` reads the incoming `Request` URL.
  */
-export function rawLoaderHref(location: {
-  href: string;
-  pathname?: string;
-  searchStr?: string;
-}): string {
+export function rawLoaderHref(
+  location: {
+    href: string;
+    pathname?: string;
+    searchStr?: string;
+    state?: unknown;
+  },
+  cause?: 'enter' | 'stay' | 'preload'
+): string {
   if (typeof window === 'undefined') return location.href;
   const pathOnly =
     location.href.split(/[?#]/u, 1)[0] ?? location.pathname ?? '/';
   const pathname = location.pathname ?? pathOnly;
   const hashIndex = location.href.indexOf('#');
   const hash = hashIndex >= 0 ? location.href.slice(hashIndex) : '';
-  const expectedPath = withAppBase(pathname);
-  const pending = consumePendingNavigationHref();
+  const searchStr = location.searchStr ?? rawSearchFromHref(location.href);
+
+  const stateSearch = readRawSearchState(location.state);
   if (
-    pending &&
-    (pending.pathname === expectedPath ||
-      pending.pathname === pathname ||
-      pending.pathname === pathOnly)
+    stateSearch !== undefined &&
+    matchesRouterSearch(stateSearch, searchStr)
   ) {
-    return `${pathOnly}${pending.rawSearch}${hash}`;
+    return `${pathOnly}${stateSearch}${hash}`;
   }
+
+  if (cause === 'preload') return location.href;
+
   const current = window.location;
+  const expectedPath = withAppBase(pathname);
   if (
     current.pathname === expectedPath ||
     current.pathname === pathname ||
     current.pathname === pathOnly
   ) {
     const browserSearch = rawSearchFromHref(current.href);
-    if (browserSearch || !location.searchStr) {
+    if (
+      browserSearch !== searchStr &&
+      matchesRouterSearch(browserSearch, searchStr)
+    ) {
       return `${pathOnly}${browserSearch}${hash}`;
     }
   }
@@ -132,11 +163,16 @@ export function createBridgePageRoute(options: BridgePageRouteOptions) {
       abortController,
       cause,
     }: {
-      location: { href: string; pathname: string; searchStr?: string };
+      location: {
+        href: string;
+        pathname: string;
+        searchStr?: string;
+        state?: unknown;
+      };
       abortController?: AbortController;
       cause?: 'enter' | 'stay' | 'preload';
     }) => {
-      const requestHref = rawLoaderHref(location);
+      const requestHref = rawLoaderHref(location, cause);
       const data: unknown = await options.load(requestHref);
       if (isSessionExpiredPayload(data)) {
         // The page on screen (a refresh, or only its search params changed,
