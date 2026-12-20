@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { ONE_ORIGIN_APP_BASE_PATHS } from '../../../packages/utils/src/app-mounts';
+import { defaultLegacyRedirectStatus } from '../../../packages/utils/src/legacy-redirect-defaults.mjs';
 import redirectWorker from './subdomain-redirect-worker';
 import gatewayWorker from './worker';
 
@@ -45,7 +46,7 @@ it.each([...Object.entries(ONE_ORIGIN_APP_BASE_PATHS), ['lms', '/lms']])(
       expect(await redirect.text()).toBe(app);
       expect(fetch).toHaveBeenCalledExactlyOnceWith(navigationRequest);
     } else {
-      expect(redirect.status).toBe(app === 'tasks' ? 307 : 301);
+      expect(redirect.status).toBe(Number(defaultLegacyRedirectStatus(app)));
       expect(redirect.headers.get('location')).toBe(
         `https://tuturuuu.com${worldsRedirectPaths[app] ?? basePath}${query}`
       );

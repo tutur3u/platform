@@ -312,6 +312,11 @@ const DEFAULT_RECEIPT_FS = {
  * callers pin `promotion.evidenceSha256`, hash the exact `Buffer` returned from
  * this opened `fd`, and parse that same verified buffer, so even a transient
  * A->B->A directory swap can never supply unauthorized content.
+ *
+ * Trust root: the promotion record (the pinned `evidenceSha256` hash,
+ * `qaEvidenceId`, and `reviewedHead`) must itself come from the reviewed commit
+ * or reviewed QA evidence; its trust root is separate from the receipt file on
+ * disk.
  */
 export function readRegularReceiptFile(
   dirPath,
@@ -583,6 +588,9 @@ function readRedirectConfigInternal(
           receiptRelPath,
           path
         );
+        // The promotion record (the pinned SHA-256 hash) must come from the
+        // reviewed commit or QA evidence; its trust root is separate from the
+        // receipt file on disk.
         const actualSha = createHash('sha256').update(rawReceipt).digest('hex');
         if (actualSha !== promotion.evidenceSha256)
           throw new Error(
@@ -751,14 +759,23 @@ function redirectAppList(value, label = 'SUBDOMAIN_REDIRECT_APPS') {
 
 const CANONICAL_STATUS_KEY =
   /^([A-Z](?:[A-Z0-9]|_(?=[A-Z0-9]))*)_LEGACY_REDIRECT_STATUS$/u;
-const ANY_STATUS_KEY = /_legacy_redirect_status$/iu;
+const INVALID_VAR_KEY_CHARS = /[\s\p{Cc}\p{Cf}]/u;
 
 function canonicalStatusKeyForApp(app) {
   return `${legacyKey(app)}_LEGACY_REDIRECT_STATUS`;
 }
 
 function assertCanonicalStatusKey(name, source) {
-  if (!ANY_STATUS_KEY.test(name)) return null;
+  const looksLikeStatusKey = name
+    .trim()
+    .toUpperCase()
+    .endsWith('_LEGACY_REDIRECT_STATUS');
+  if (INVALID_VAR_KEY_CHARS.test(name)) {
+    throw new Error(
+      `Invalid redirect var key with whitespace or control characters ${JSON.stringify(name)} in ${source}`
+    );
+  }
+  if (!looksLikeStatusKey) return null;
   const match = CANONICAL_STATUS_KEY.exec(name);
   if (!match) {
     throw new Error(

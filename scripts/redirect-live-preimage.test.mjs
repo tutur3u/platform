@@ -351,7 +351,7 @@ test('malformed pin allowlists throw instead of coercing', () => {
   }
 });
 
-test('redirectPreimageProblems only permits live 307->301 for verifiedPromotions', () => {
+function livePayPromotionFixture() {
   const livePin = structuredClone(pin);
   livePin.vars.SUBDOMAIN_REDIRECT_APPS = `${livePin.vars.SUBDOMAIN_REDIRECT_APPS},pay`;
   livePin.vars.PAY_LEGACY_REDIRECT_STATUS = '307';
@@ -369,6 +369,11 @@ test('redirectPreimageProblems only permits live 307->301 for verifiedPromotions
       PAY_LEGACY_REDIRECT_STATUS: '301',
     },
   };
+  return { livePin, rendered, additions };
+}
+
+test('redirectPreimageProblems rejects unverified or wrong-app live 307->301 promotions', () => {
+  const { livePin, rendered, additions } = livePayPromotionFixture();
 
   // Without verifiedPromotions -> fails.
   assert.notDeepEqual(
@@ -383,7 +388,11 @@ test('redirectPreimageProblems only permits live 307->301 for verifiedPromotions
     }),
     []
   );
-  // With pay in verifiedPromotions -> passes.
+});
+
+test('redirectPreimageProblems permits verified live 307->301 promotion for the authorized app', () => {
+  const { livePin, rendered, additions } = livePayPromotionFixture();
+
   assert.deepEqual(
     livePreimageProblems(rendered, livePin, {
       additions,
@@ -429,6 +438,50 @@ test('noncanonical *_LEGACY_REDIRECT_STATUS keys fail closed in live pin, review
           additions: pin.reviewedAdditions,
         }),
       /Noncanonical legacy redirect status key/u
+    );
+  }
+});
+
+test('redirect var keys with trailing spaces, whitespace or control characters fail closed', () => {
+  const rendered = readRedirectConfig(false);
+  for (const badKey of [
+    'PAY_LEGACY_REDIRECT_STATUS ',
+    ' PAY_LEGACY_REDIRECT_STATUS',
+    'pay_legacy_redirect_status ',
+    'PAY_LEGACY_REDIRECT_STATUS\n',
+    'PAY_LEGACY_REDIRECT_STATUS\u0000',
+    'SHARED_HOST ',
+    'EXTRA\tVAR',
+    'EXTRA\u0007VAR',
+  ]) {
+    const badLive = structuredClone(pin);
+    badLive.vars[badKey] = '301';
+    assert.throws(
+      () =>
+        livePreimageProblems(rendered, badLive, {
+          additions: badLive.reviewedAdditions,
+        }),
+      /whitespace or control characters|Noncanonical legacy redirect status key/u
+    );
+
+    const badAdditions = structuredClone(pin.reviewedAdditions);
+    badAdditions.vars[badKey] = '301';
+    const badRendered = structuredClone(rendered);
+    badRendered.vars[badKey] = '301';
+    assert.throws(
+      () =>
+        livePreimageProblems(badRendered, pin, {
+          additions: badAdditions,
+        }),
+      /whitespace or control characters|Noncanonical legacy redirect status key/u
+    );
+
+    assert.throws(
+      () =>
+        livePreimageProblems(rendered, pin, {
+          additions: badAdditions,
+        }),
+      /whitespace or control characters|Noncanonical legacy redirect status key/u
     );
   }
 });
