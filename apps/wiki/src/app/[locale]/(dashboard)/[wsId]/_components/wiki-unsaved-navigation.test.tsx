@@ -309,7 +309,7 @@ describe('Wiki unsaved editor navigation guard (satellite app)', () => {
     fireEvent.click(betaLink);
     expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(mocks.navigate).toHaveBeenCalledWith({
-      href: '/wiki/ws-1/handbook/beta',
+      href: '/ws-1/handbook/beta',
       replace: undefined,
       resetScroll: true,
     });
