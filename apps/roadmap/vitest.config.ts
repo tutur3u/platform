@@ -17,6 +17,7 @@ export default defineConfig({
       'src/day-plan-read.test.ts',
       'src/stack-delivery.test.ts',
       'src/stack-refresh.test.ts',
+      'src/router-boot-handoff.test.ts',
       'src/worker.test.ts',
       '../../packages/roadmap-core/src/tech-stack.test.ts',
       '../../packages/roadmap-core/src/tech-stack-api-role.test.ts',

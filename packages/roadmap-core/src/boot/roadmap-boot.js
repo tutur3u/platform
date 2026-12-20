@@ -15,16 +15,19 @@
  *    paint (4 s at the latest), turn the inert roadmap-modulepreload hints
  *    into modulepreload links (the fetch starts), then import the entry one
  *    frame later so the tap that started it paints first.
- * 3. First tap: a click on a button or a plain primary click on an unhydrated
- *    same-app HTML anchor (/roadmap...) is held (stopped and prevented for
- *    same-app links so no document reload happens), shown as pending at once,
- *    and replayed once React has attached a router click handler. If the
- *    bundle import hangs/rejects, hydration fails, or the hydrated anchor has
- *    no router click handler, a bounded one-shot fallback navigates to the
- *    validated href captured at click time and future clicks stay native.
- *    Modified clicks, SVG anchors, cross-app/cross-origin links,
- *    target/download links, <summary> and popover buttons (popovertarget: the
- *    (i) explanations and tooltips) keep their native behaviour.
+ * 3. First tap: a click on a button that React has not hydrated yet is held
+ *    (stopped, so React never sees it twice), shown as pressed at once, and
+ *    clicked again as soon as React has attached that button's props.
+ *    When hydration is deferred (script[data-roadmap-entry] present) and
+ *    before the router signals readiness via window.__roadmapBoot.ready, a
+ *    plain primary click on a same-app HTML anchor (/roadmap...) captures the
+ *    validated href at click time, prevents a document reload, and hands the
+ *    href directly to the router once ready (without relying on private React
+ *    props or DOM node survival). On import failure or a single non-restarted
+ *    bounded timeout, a one-shot native fallback navigates to the captured
+ *    href and subsequent link clicks stay native. Modified clicks, SVG
+ *    anchors, cross-app/cross-origin links, target/download links, <summary>
+ *    and popover buttons keep their native behaviour.
  */
 (function () {
   var root = document.documentElement;
@@ -52,29 +55,25 @@
   var INTENTS = ['pointerdown', 'touchstart', 'keydown', 'focusin'];
   var IDLE_TIMEOUT_MS = 1000;
   var FALLBACK_MS = 4000;
-  var REPLAY_TIMEOUT_MS = 4000;
+  var LINK_HANDOFF_TIMEOUT_MS = 4000;
   var PENDING = 'data-roadmap-pending';
   var options = { capture: true, passive: true };
   var started = false;
-  var importFailed = false;
-  var pending = null;
+  var routerReady = false;
+  var bypassLinks = false;
+  var pendingButton = null;
+  var pendingLink = null;
   var pendingHref = null;
-  var fallbackTimer = null;
-
-  function getReactProps(element) {
-    var keys = Object.keys(element);
-    for (var i = 0; i < keys.length; i += 1) {
-      if (keys[i].indexOf('__reactProps') === 0) return element[keys[i]];
-    }
-    return null;
-  }
+  var linkFallbackTimer = null;
 
   function hydrated(element) {
-    return getReactProps(element) !== null;
+    return Object.keys(element).some(function (key) {
+      return key.indexOf('__reactProps') === 0;
+    });
   }
 
   function isHtmlAnchor(element) {
-    if (!element || typeof element.click !== 'function') return false;
+    if (!element) return false;
     if (typeof HTMLAnchorElement === 'function')
       return element instanceof HTMLAnchorElement;
     return (
@@ -117,64 +116,61 @@
         url.pathname.indexOf('/roadmap/') !== 0
       )
         return null;
+      if (/\.[a-z0-9]+$/i.test(url.pathname)) return null;
       return url.pathname + url.search + url.hash;
     } catch (error) {
       return null;
     }
   }
 
-  function clearFallbackTimer() {
-    if (fallbackTimer !== null) {
-      clearTimeout(fallbackTimer);
-      fallbackTimer = null;
+  function clearPendingLink() {
+    if (linkFallbackTimer !== null) {
+      clearTimeout(linkFallbackTimer);
+      linkFallbackTimer = null;
     }
+    if (pendingLink && pendingLink.isConnected)
+      pendingLink.removeAttribute(PENDING);
+    pendingLink = null;
+    pendingHref = null;
   }
 
-  function fallbackPending() {
-    clearFallbackTimer();
-    var element = pending;
+  function fallbackPendingLink() {
     var href = pendingHref;
-    pending = null;
-    pendingHref = null;
-    if (element && element.isConnected) element.removeAttribute(PENDING);
+    bypassLinks = true;
+    clearPendingLink();
     if (href && window.location && window.location.assign)
       window.location.assign(href);
   }
 
-  function handleImportFailure() {
-    importFailed = true;
-    started = false;
-    fallbackPending();
+  function handoffToRouter(navigate) {
+    routerReady = true;
+    var href = pendingHref;
+    clearPendingLink();
+    if (href && typeof navigate === 'function') navigate(href);
   }
 
-  function replay() {
+  window.__roadmapBoot = { ready: handoffToRouter };
+
+  function replayButton() {
     var frames = 0;
     function tick() {
-      var element = pending;
-      if (!element || !element.isConnected) {
-        clearFallbackTimer();
-        pending = null;
-        pendingHref = null;
-        return;
-      }
-      var props = getReactProps(element);
-      if (props) {
-        if (pendingHref !== null && typeof props.onClick !== 'function') {
-          fallbackPending();
-          return;
-        }
-        clearFallbackTimer();
-        pending = null;
-        pendingHref = null;
-        element.removeAttribute(PENDING);
-        element.click();
+      var button = pendingButton;
+      if (!button || !button.isConnected) return;
+      if (hydrated(button)) {
+        pendingButton = null;
+        button.removeAttribute(PENDING);
+        button.click();
         return;
       }
       frames += 1;
       if (frames < 600) requestAnimationFrame(tick);
-      else fallbackPending();
     }
     tick();
+  }
+
+  function handleImportFailure() {
+    started = false;
+    fallbackPendingLink();
   }
 
   function importEntry() {
@@ -183,11 +179,11 @@
       handleImportFailure();
       return;
     }
-    import(entry.getAttribute('src')).then(replay, handleImportFailure);
+    import(entry.getAttribute('src')).then(replayButton, handleImportFailure);
   }
 
   function start() {
-    if (started || importFailed) return;
+    if (started) return;
     started = true;
     for (var i = 0; i < INTENTS.length; i += 1)
       removeEventListener(INTENTS[i], start, options);
@@ -208,20 +204,32 @@
   }
 
   /** Show the held tap at once: a pending state, and a pressed toggle. */
-  function hold(element, href) {
-    clearFallbackTimer();
-    if (pending && pending !== element) pending.removeAttribute(PENDING);
-    pending = element;
-    pendingHref = href || null;
-    element.setAttribute(PENDING, '');
-    if (pendingHref !== null)
-      fallbackTimer = setTimeout(fallbackPending, REPLAY_TIMEOUT_MS);
-    if (!element.hasAttribute('aria-pressed')) return;
-    var group = element.parentNode ? element.parentNode.children : [];
+  function holdButton(button) {
+    clearPendingLink();
+    if (pendingButton && pendingButton !== button)
+      pendingButton.removeAttribute(PENDING);
+    pendingButton = button;
+    button.setAttribute(PENDING, '');
+    if (!button.hasAttribute('aria-pressed')) return;
+    var group = button.parentNode ? button.parentNode.children : [];
     for (var i = 0; i < group.length; i += 1)
-      if (group[i] !== element && group[i].hasAttribute('aria-pressed'))
+      if (group[i] !== button && group[i].hasAttribute('aria-pressed'))
         group[i].setAttribute('aria-pressed', 'false');
-    element.setAttribute('aria-pressed', 'true');
+    button.setAttribute('aria-pressed', 'true');
+  }
+
+  function holdLink(link, safeHref) {
+    if (pendingLink && pendingLink !== link && pendingLink.isConnected)
+      pendingLink.removeAttribute(PENDING);
+    pendingLink = link;
+    pendingHref = safeHref;
+    link.setAttribute(PENDING, '');
+    // Arm the bounded fallback once; repeated clicks never extend the deadline.
+    if (linkFallbackTimer === null)
+      linkFallbackTimer = setTimeout(
+        fallbackPendingLink,
+        LINK_HANDOFF_TIMEOUT_MS
+      );
   }
 
   for (var k = 0; k < INTENTS.length; k += 1)
@@ -229,26 +237,26 @@
   addEventListener(
     'click',
     function (event) {
-      if (importFailed) return;
       var target = event.target;
       var button = target && target.closest ? target.closest('button') : null;
       if (button) {
         if (button.hasAttribute('popovertarget') || hydrated(button)) return;
-        hold(button, null);
+        holdButton(button);
         event.stopImmediatePropagation();
         start();
-        replay();
+        replayButton();
         return;
       }
+      if (routerReady || bypassLinks) return;
+      if (!document.querySelector('script[data-roadmap-entry]')) return;
       var link = target && target.closest ? target.closest('a[href]') : null;
-      if (!link || hydrated(link)) return;
+      if (!link) return;
       var safeHref = validatedSameAppHref(link, event);
       if (!safeHref) return;
       event.preventDefault();
       event.stopImmediatePropagation();
-      hold(link, safeHref);
+      holdLink(link, safeHref);
       start();
-      replay();
     },
     true
   );

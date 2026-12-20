@@ -28,15 +28,16 @@ type Fn = (...args: unknown[]) => unknown;
 function boot(
   source: string,
   navigator: object = {},
-  stored: Record<string, string> = {}
+  stored: Record<string, string> = {},
+  { hasDeferredEntry = true }: { hasDeferredEntry?: boolean } = {}
 ) {
+  class FakeHTMLAnchorElement {}
+  class FakeSVGAElement {}
+  let nextTimerId = 1;
   const listeners = new Map<string, Fn[]>();
   const imports: string[] = [];
   const idle: { run: Fn; timeout?: number }[] = [];
   const frames: Fn[] = [];
-  class FakeHTMLAnchorElement {}
-  class FakeSVGAElement {}
-  let nextTimerId = 1;
   const timers: { id: number; run: Fn; ms: number; cleared: boolean }[] = [];
   let paint: Fn = () => {};
   let finishImport: Fn = () => {};
@@ -59,9 +60,12 @@ function boot(
       querySelectorAll: () => [
         { getAttribute: () => '/roadmap/assets/roadmap-Abcd1234.js' },
       ],
-      querySelector: () => ({
-        getAttribute: () => '/roadmap/assets/index-Abcd1234.js',
-      }),
+      querySelector: () =>
+        hasDeferredEntry
+          ? {
+              getAttribute: () => '/roadmap/assets/index-Abcd1234.js',
+            }
+          : null,
       createElement: () => ({}),
     },
     URL,
@@ -80,6 +84,11 @@ function boot(
       },
       requestIdleCallback: (run: Fn, options?: { timeout?: number }) =>
         idle.push({ run, timeout: options?.timeout }),
+    } as {
+      __roadmapBoot?: { ready?: (navigate: (href: string) => void) => void };
+      location: { origin: string; href: string; assign: (url: string) => void };
+      localStorage: { getItem: (key: string) => string | null };
+      requestIdleCallback: (run: Fn, options?: { timeout?: number }) => void;
     },
     addEventListener: (type: string, fn: Fn) =>
       listeners.set(type, [...(listeners.get(type) ?? []), fn]),
@@ -122,12 +131,14 @@ function boot(
     appended,
     assigned,
     attributes,
+    timers,
+    window: context.window,
+    HTMLAnchorElement: FakeHTMLAnchorElement,
+    SVGAElement: FakeSVGAElement,
     fire: (type: string, event: object = {}) => {
       for (const fn of [...(listeners.get(type) ?? [])]) fn(event);
     },
     paint: () => paint(),
-    HTMLAnchorElement: FakeHTMLAnchorElement,
-    SVGAElement: FakeSVGAElement,
     finishImport: async () => {
       finishImport();
       await new Promise((resolve) => setImmediate(resolve));
@@ -135,6 +146,9 @@ function boot(
     rejectImport: async (error: unknown = new Error('bundle failed')) => {
       failImport(error);
       await new Promise((resolve) => setImmediate(resolve));
+    },
+    signalRouterReady: (navigate: (href: string) => void) => {
+      context.window.__roadmapBoot?.ready?.(navigate);
     },
     /** Run queued frames and short timers (never the fallback cap). */
     runFrames: (limit = 50) => {
@@ -149,10 +163,12 @@ function boot(
         if (!frame && !timer) break;
       }
     },
-    /** Fire all non-cleared timers, including bounded replay fallback timers. */
-    runAllTimers: () => {
-      for (const timer of timers.splice(0)) {
-        if (!timer.cleared) timer.run();
+    /** Fire all non-cleared timers matching a minimum delay (e.g. 4 s fallback). */
+    runTimeoutTimers: (minMs = 1_000) => {
+      const due = timers.filter((timer) => !timer.cleared && timer.ms >= minMs);
+      for (const timer of due) {
+        timer.cleared = true;
+        timer.run();
       }
     },
   };
@@ -287,6 +303,67 @@ describe('perf: the bundle loads at the first intent or just after the LCP', () 
     assert.equal(native(held), false);
   });
 
+  type FakeHtmlLink = {
+    tagName: string;
+    namespaceURI: string;
+    isConnected: boolean;
+    attrs: Map<string, string>;
+    setAttribute: (name: string, value: string) => void;
+    getAttribute: (name: string) => string | null;
+    removeAttribute: (name: string) => void;
+    hasAttribute: (name: string) => boolean;
+    closest: (selector: string) => FakeHtmlLink | null;
+  };
+
+  function fakeHtmlLink(
+    page: ReturnType<typeof boot>,
+    href: string,
+    extraAttrs: Record<string, string> = {}
+  ): FakeHtmlLink {
+    const attrs = new Map<string, string>([
+      ['href', href],
+      ...Object.entries(extraAttrs),
+    ]);
+    const link: FakeHtmlLink = Object.assign(new page.HTMLAnchorElement(), {
+      tagName: 'A',
+      namespaceURI: 'http://www.w3.org/1999/xhtml',
+      isConnected: true,
+      attrs,
+      setAttribute: (name: string, value: string) => attrs.set(name, value),
+      getAttribute: (name: string) => attrs.get(name) ?? null,
+      removeAttribute: (name: string) => attrs.delete(name),
+      hasAttribute: (name: string) => attrs.has(name),
+      closest: (selector: string) => (selector === 'a[href]' ? link : null),
+    });
+    return link;
+  }
+
+  function fakeSvgLink(page: ReturnType<typeof boot>, href: string) {
+    const attrs = new Map<string, string>([['href', href]]);
+    const svgLink: {
+      tagName: string;
+      namespaceURI: string;
+      isConnected: boolean;
+      attrs: Map<string, string>;
+      getAttribute: (name: string) => string | null;
+      hasAttribute: (name: string) => boolean;
+      setAttribute: (name: string, value: string) => void;
+      removeAttribute: (name: string) => void;
+      closest: (selector: string) => unknown;
+    } = Object.assign(new page.SVGAElement(), {
+      tagName: 'a',
+      namespaceURI: 'http://www.w3.org/2000/svg',
+      isConnected: true,
+      attrs,
+      getAttribute: (name: string) => attrs.get(name) ?? null,
+      hasAttribute: (name: string) => attrs.has(name),
+      setAttribute: (name: string, value: string) => attrs.set(name, value),
+      removeAttribute: (name: string) => attrs.delete(name),
+      closest: (selector: string) => (selector === 'a[href]' ? svgLink : null),
+    });
+    return svgLink;
+  }
+
   it('non-interactive elements are left to the browser', () => {
     const page = boot(BOOT);
     let stopped = false;
@@ -299,80 +376,8 @@ describe('perf: the bundle loads at the first intent or just after the LCP', () 
     assert.equal(stopped, false);
   });
 
-  function fakeHtmlLink(
-    page: ReturnType<typeof boot>,
-    href: string,
-    extraAttrs: Record<string, string> = {}
-  ) {
-    const attrs = new Map<string, string>([
-      ['href', href],
-      ...Object.entries(extraAttrs),
-    ]);
-    const documentLoads: string[] = [];
-    const routerNavigations: string[] = [];
-    const link = Object.assign(new page.HTMLAnchorElement(), {
-      tagName: 'A',
-      namespaceURI: 'http://www.w3.org/1999/xhtml',
-      isConnected: true,
-      clicks: 0,
-      parentNode: null,
-      setAttribute: (name: string, value: string) => attrs.set(name, value),
-      getAttribute: (name: string) => attrs.get(name) ?? null,
-      removeAttribute: (name: string) => attrs.delete(name),
-      hasAttribute: (name: string) => attrs.has(name),
-      attrs,
-      documentLoads,
-      routerNavigations,
-      click() {
-        link.clicks += 1;
-        const props = (link as Record<string, unknown>).__reactProps$abc as
-          | { onClick?: (event: { preventDefault: () => void }) => void }
-          | undefined;
-        let defaultPrevented = false;
-        props?.onClick?.({
-          preventDefault: () => {
-            defaultPrevented = true;
-          },
-        });
-        if (!defaultPrevented) {
-          documentLoads.push(attrs.get('href') ?? '');
-        }
-      },
-      closest: (selector: string) => (selector === 'a[href]' ? link : null),
-      hydrateWithRouter() {
-        (link as Record<string, unknown>).__reactProps$abc = {
-          href,
-          onClick(event: { preventDefault: () => void }) {
-            event.preventDefault();
-            routerNavigations.push(href);
-          },
-        };
-      },
-      hydratePlain() {
-        (link as Record<string, unknown>).__reactProps$abc = { href };
-      },
-    });
-    return link;
-  }
-
-  function fakeSvgLink(page: ReturnType<typeof boot>, href: string) {
-    const attrs = new Map<string, string>([['href', href]]);
-    const svgLink = Object.assign(new page.SVGAElement(), {
-      tagName: 'a',
-      namespaceURI: 'http://www.w3.org/2000/svg',
-      isConnected: true,
-      getAttribute: (name: string) => attrs.get(name) ?? null,
-      hasAttribute: (name: string) => attrs.has(name),
-      setAttribute: (name: string, value: string) => attrs.set(name, value),
-      removeAttribute: (name: string) => attrs.delete(name),
-      attrs,
-      closest: (selector: string) => (selector === 'a[href]' ? svgLink : null),
-    });
-    return svgLink;
-  }
-
-  it('plain primary clicks on same-app router links navigate via router with zero document reloads', async () => {
-    async function replaysThroughRouter(source: string, href: string) {
+  it('hands off pre-hydration same-app HTML links directly to the router even if hydration replaces the anchor', async () => {
+    const runHandoff = async (source: string, href: string) => {
       const page = boot(source);
       const link = fakeHtmlLink(page, href);
       let prevented = false;
@@ -388,28 +393,47 @@ describe('perf: the bundle loads at the first intent or just after the LCP', () 
         },
       });
       page.runFrames(3);
-      const clicks = () => link.clicks;
       if (
         !prevented ||
         !stopped ||
         !link.attrs.has('data-roadmap-pending') ||
-        clicks() !== 0 ||
         page.imports.length !== 1
       )
         return false;
+
+      // Simulate hydration replacing/disconnecting the clicked DOM node and
+      // mutating its href; handoff still routes to the click-time validated href.
+      link.isConnected = false;
+      link.setAttribute('href', 'https://evil.invalid/replaced');
+
       await page.finishImport();
-      link.hydrateWithRouter();
-      page.runFrames();
-      page.runFrames();
-      page.runAllTimers();
+      const navigated: string[] = [];
+      page.signalRouterReady((targetHref) => navigated.push(targetHref));
+      page.runTimeoutTimers();
+
+      const expected = new URL(href, 'https://tuturuuu.com/roadmap');
+      const expectedRelative = `${expected.pathname}${expected.search}${expected.hash}`;
+
+      // After router readiness, subsequent clicks bypass boot interception
+      // without inspecting any React private properties.
+      const nextLink = fakeHtmlLink(page, '/roadmap/vi');
+      let nextPrevented = false;
+      page.fire('click', {
+        button: 0,
+        target: nextLink,
+        preventDefault: () => {
+          nextPrevented = true;
+        },
+        stopImmediatePropagation() {},
+      });
+
       return (
-        clicks() === 1 &&
-        link.routerNavigations.length === 1 &&
-        link.documentLoads.length === 0 &&
+        navigated.length === 1 &&
+        navigated[0] === expectedRelative &&
         page.assigned.length === 0 &&
-        !link.attrs.has('data-roadmap-pending')
+        nextPrevented === false
       );
-    }
+    };
 
     for (const href of [
       '/roadmap/day-plan',
@@ -417,52 +441,34 @@ describe('perf: the bundle loads at the first intent or just after the LCP', () 
       '/roadmap',
       'https://tuturuuu.com/roadmap/day-plan?tab=live',
     ]) {
-      assert.equal(await replaysThroughRouter(BOOT, href), true, href);
+      assert.equal(await runHandoff(BOOT, href), true, href);
     }
 
-    // Mutant: dropping the anchor branch lets pre-hydration clicks fall through
-    // to a full native document load instead of replaying through the router.
+    // Mutant 1: dropping the anchor branch lets pre-hydration clicks reload.
     const withoutAnchorBranch = BOOT.replace(
       "var link = target && target.closest ? target.closest('a[href]') : null;",
       'var link = null;'
     );
     assert.notEqual(withoutAnchorBranch, BOOT);
     assert.equal(
-      await replaysThroughRouter(withoutAnchorBranch, '/roadmap/day-plan'),
+      await runHandoff(withoutAnchorBranch, '/roadmap/day-plan'),
+      false
+    );
+
+    // Mutant 2: dropping the routerReady handoff leaves clicks unrouted.
+    const withoutReadyHandoff = BOOT.replace(
+      "if (href && typeof navigate === 'function') navigate(href);",
+      'void 0;'
+    );
+    assert.notEqual(withoutReadyHandoff, BOOT);
+    assert.equal(
+      await runHandoff(withoutReadyHandoff, '/roadmap/day-plan'),
       false
     );
   });
 
-  it('falls back once to the click-time validated href when the import hangs or rejects, or hydration fails', async () => {
-    const checkImportHang = (source: string) => {
-      const page = boot(source);
-      const link = fakeHtmlLink(page, '/roadmap/day-plan?tab=live');
-      page.fire('click', {
-        button: 0,
-        target: link,
-        preventDefault() {},
-        stopImmediatePropagation() {},
-      });
-      // Mutating the DOM attribute after click must never redirect fallback.
-      link.setAttribute('href', 'https://evil.invalid/phish');
-      page.runFrames(3);
-      page.runAllTimers();
-      page.runFrames(700);
-      return (
-        page.assigned.length === 1 &&
-        page.assigned[0] === '/roadmap/day-plan?tab=live' &&
-        !link.attrs.has('data-roadmap-pending')
-      );
-    };
-    assert.equal(checkImportHang(BOOT), true);
-    const noHangFallback = BOOT.replace(
-      'fallbackTimer = setTimeout(fallbackPending, REPLAY_TIMEOUT_MS);',
-      'void 0;'
-    ).replace('else fallbackPending();', '');
-    assert.notEqual(noHangFallback, BOOT);
-    assert.equal(checkImportHang(noHangFallback), false);
-
-    const checkImportRejectAndSecondClick = async (source: string) => {
+  it('enforces a single non-restarted bounded timeout and falls back once to the click-time validated href on hang or rejection', async () => {
+    const checkHangAndNoRestart = (source: string) => {
       const page = boot(source);
       const first = fakeHtmlLink(page, '/roadmap/day-plan');
       page.fire('click', {
@@ -471,107 +477,111 @@ describe('perf: the bundle loads at the first intent or just after the LCP', () 
         preventDefault() {},
         stopImmediatePropagation() {},
       });
-      first.setAttribute('href', 'https://evil.invalid/after-click');
+      const armedAfterFirst = page.timers.filter(
+        (timer) => !timer.cleared && timer.ms === 4_000
+      ).length;
+
+      // Second click updates target href without restarting the 4 s timer.
+      const second = fakeHtmlLink(page, '/roadmap/vi?from=second');
+      page.fire('click', {
+        button: 0,
+        target: second,
+        preventDefault() {},
+        stopImmediatePropagation() {},
+      });
+      // Mutating DOM attribute after click must never affect fallback URL.
+      second.setAttribute('href', 'https://evil.invalid/phish');
+      const armedAfterSecond = page.timers.filter(
+        (timer) => !timer.cleared && timer.ms === 4_000
+      ).length;
+
+      page.runTimeoutTimers(4_000);
+      page.runTimeoutTimers(4_000);
+
+      // After timeout fail-safe, subsequent clicks stay native immediately.
+      const third = fakeHtmlLink(page, '/roadmap/day-plan');
+      let thirdPrevented = false;
+      page.fire('click', {
+        button: 0,
+        target: third,
+        preventDefault: () => {
+          thirdPrevented = true;
+        },
+        stopImmediatePropagation() {},
+      });
+
+      return (
+        armedAfterFirst === armedAfterSecond &&
+        page.assigned.length === 1 &&
+        page.assigned[0] === '/roadmap/vi?from=second' &&
+        !second.attrs.has('data-roadmap-pending') &&
+        thirdPrevented === false
+      );
+    };
+    assert.equal(checkHangAndNoRestart(BOOT), true);
+
+    // Mutant (time bound): removing the single bounded link fallback timer fails.
+    const withoutLinkTimeout = BOOT.replace(
+      /linkFallbackTimer\s*=\s*setTimeout\(\s*fallbackPendingLink,\s*LINK_HANDOFF_TIMEOUT_MS\s*\);/,
+      'void 0;'
+    );
+    assert.notEqual(withoutLinkTimeout, BOOT);
+    assert.equal(checkHangAndNoRestart(withoutLinkTimeout), false);
+
+    // Mutant (timer restart): unconditionally re-arming the timer fails.
+    const restartsTimer = BOOT.replace(
+      /if\s*\(linkFallbackTimer\s*===\s*null\)\s*linkFallbackTimer\s*=\s*setTimeout\(/,
+      'linkFallbackTimer = setTimeout('
+    );
+    assert.notEqual(restartsTimer, BOOT);
+    assert.equal(checkHangAndNoRestart(restartsTimer), false);
+
+    const checkImportReject = async (source: string) => {
+      const page = boot(source);
+      const first = fakeHtmlLink(page, '/roadmap/day-plan');
+      page.fire('click', {
+        button: 0,
+        target: first,
+        preventDefault() {},
+        stopImmediatePropagation() {},
+      });
+      first.setAttribute('href', 'https://evil.invalid/after-reject');
       page.runFrames(3);
       await page.rejectImport(new Error('network error'));
-      page.runAllTimers();
-      if (
-        page.assigned.length !== 1 ||
-        page.assigned[0] !== '/roadmap/day-plan'
-      )
-        return false;
 
-      // Second click after rejection must stay native, never swallowed.
       const second = fakeHtmlLink(page, '/roadmap/vi');
-      let prevented = false;
-      let stopped = false;
+      let secondPrevented = false;
       page.fire('click', {
         button: 0,
         target: second,
         preventDefault: () => {
-          prevented = true;
+          secondPrevented = true;
         },
-        stopImmediatePropagation: () => {
-          stopped = true;
-        },
-      });
-      return !prevented && !stopped && page.assigned.length === 1;
-    };
-    assert.equal(await checkImportRejectAndSecondClick(BOOT), true);
-    const swallowedAfterReject = BOOT.replace(
-      'if (importFailed) return;',
-      'void 0;'
-    );
-    assert.notEqual(swallowedAfterReject, BOOT);
-    assert.equal(
-      await checkImportRejectAndSecondClick(swallowedAfterReject),
-      false
-    );
-
-    const checkHydrationFailure = async (source: string) => {
-      const page = boot(source);
-      const link = fakeHtmlLink(page, '/roadmap/vi');
-      page.fire('click', {
-        button: 0,
-        target: link,
-        preventDefault() {},
         stopImmediatePropagation() {},
       });
-      page.runFrames(3);
-      await page.finishImport();
-      // Never hydrates: after 600 frames, bounded fallback runs once.
-      page.runFrames(650);
-      page.runAllTimers();
       return (
         page.assigned.length === 1 &&
-        page.assigned[0] === '/roadmap/vi' &&
-        !link.attrs.has('data-roadmap-pending')
+        page.assigned[0] === '/roadmap/day-plan' &&
+        secondPrevented === false
       );
     };
-    assert.equal(await checkHydrationFailure(BOOT), true);
-    const silentDropAfter600 = BOOT.replace(
-      'else fallbackPending();',
-      ''
-    ).replace(
-      'fallbackTimer = setTimeout(fallbackPending, REPLAY_TIMEOUT_MS);',
-      'void 0;'
+    assert.equal(await checkImportReject(BOOT), true);
+
+    // Mutant (import reject fallback): skipping fallback on rejection drops click.
+    const noRejectFallback = BOOT.replace(
+      /function handleImportFailure\(\) \{[\s\S]*?\}/,
+      'function handleImportFailure() { started = false; }'
     );
-    assert.notEqual(silentDropAfter600, BOOT);
-    assert.equal(await checkHydrationFailure(silentDropAfter600), false);
+    assert.notEqual(noRejectFallback, BOOT);
+    assert.equal(await checkImportReject(noRejectFallback), false);
+
+    // Mutant (post-rejection bypass): dropping bypassLinks swallows later clicks.
+    const noBypassOnReject = BOOT.replace('bypassLinks = true;', 'void 0;');
+    assert.notEqual(noBypassOnReject, BOOT);
+    assert.equal(await checkImportReject(noBypassOnReject), false);
   });
 
-  it('takes the validated fallback instead of replaying a click on a plain anchor without a router handler', async () => {
-    const checkPlainAnchor = async (source: string) => {
-      const page = boot(source);
-      const plain = fakeHtmlLink(page, '/roadmap');
-      page.fire('click', {
-        button: 0,
-        target: plain,
-        preventDefault() {},
-        stopImmediatePropagation() {},
-      });
-      page.runFrames(3);
-      await page.finishImport();
-      plain.hydratePlain();
-      page.runFrames(5);
-      return (
-        plain.clicks === 0 &&
-        plain.documentLoads.length === 0 &&
-        page.assigned.length === 1 &&
-        page.assigned[0] === '/roadmap'
-      );
-    };
-    assert.equal(await checkPlainAnchor(BOOT), true);
-    // Mutant: skipping the router-handler check calls click() on a plain <a>.
-    const withoutHandlerCheck = BOOT.replace(
-      "if (pendingHref !== null && typeof props.onClick !== 'function') {",
-      'if (false) {'
-    );
-    assert.notEqual(withoutHandlerCheck, BOOT);
-    assert.equal(await checkPlainAnchor(withoutHandlerCheck), false);
-  });
-
-  it('does not intercept SVG anchors, modified/middle clicks, target/download, hash, cross-app, or hydrated links', () => {
+  it('leaves SVG anchors, non-deferred pages, modified/middle clicks, target/download, hash, and cross-app links native', () => {
     const checkSvgNative = (source: string) => {
       const page = boot(source);
       const svg = fakeSvgLink(page, '/roadmap/day-plan');
@@ -590,10 +600,23 @@ describe('perf: the bundle loads at the first intent or just after the LCP', () 
       return !prevented && !stopped && !svg.attrs.has('data-roadmap-pending');
     };
     assert.equal(checkSvgNative(BOOT), true);
-    // Mutant: dropping the HTMLAnchorElement guard would intercept SVG <a>.
     const withoutHtmlGuard = BOOT.replace('!isHtmlAnchor(link) ||', 'false ||');
     assert.notEqual(withoutHtmlGuard, BOOT);
     assert.equal(checkSvgNative(withoutHtmlGuard), false);
+
+    // Non-deferred document (no script[data-roadmap-entry]) never intercepts.
+    const nonDeferred = boot(BOOT, {}, {}, { hasDeferredEntry: false });
+    const plainLink = fakeHtmlLink(nonDeferred, '/roadmap/day-plan');
+    let nonDeferredPrevented = false;
+    nonDeferred.fire('click', {
+      button: 0,
+      target: plainLink,
+      preventDefault: () => {
+        nonDeferredPrevented = true;
+      },
+      stopImmediatePropagation() {},
+    });
+    assert.equal(nonDeferredPrevented, false);
 
     const cases: Array<{
       label: string;
@@ -629,6 +652,7 @@ describe('perf: the bundle loads at the first intent or just after the LCP', () 
       { label: 'sibling prefix', href: '/roadmap-other' },
       { label: 'cross-origin', href: 'https://github.com/tutur3u/platform' },
       { label: 'protocol-relative', href: '//example.invalid/roadmap' },
+      { label: 'file-extension asset', href: '/roadmap/sitemap.xml' },
     ];
 
     for (const testCase of cases) {
@@ -654,30 +678,10 @@ describe('perf: the bundle loads at the first intent or just after the LCP', () 
         false,
         testCase.label
       );
-      assert.equal(link.clicks, 0, testCase.label);
     }
-
-    // Already-hydrated same-app links are left to React/router directly.
-    const page = boot(BOOT);
-    const hydratedLink = fakeHtmlLink(page, '/roadmap/day-plan');
-    hydratedLink.hydrateWithRouter();
-    let prevented = false;
-    let stopped = false;
-    page.fire('click', {
-      button: 0,
-      target: hydratedLink,
-      preventDefault: () => {
-        prevented = true;
-      },
-      stopImmediatePropagation: () => {
-        stopped = true;
-      },
-    });
-    assert.equal(prevented, false);
-    assert.equal(stopped, false);
-    assert.equal(hydratedLink.attrs.has('data-roadmap-pending'), false);
   });
 });
+
 describe('perf: the boot script matches the documented contract', () => {
   it('uses the same intents, timeouts and attributes as defer-hydration.ts', () => {
     assert.ok(

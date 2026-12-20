@@ -7,6 +7,7 @@ import {
   mountHeader,
   parseBasepath,
 } from '@tuturuuu/roadmap-core/request-boundary.ts';
+import { attachBootHandoff } from './boot-handoff';
 import { routeTree } from './routeTree.gen';
 
 const serverSelectedBasepath = createIsomorphicFn()
@@ -36,6 +37,21 @@ export function getRouter() {
     };
     router.subscribe('onResolved', keepCanonical);
     router.subscribe('onRendered', keepCanonical);
+
+    attachBootHandoff(
+      {
+        get basepath() {
+          return router.basepath;
+        },
+        getMatchedRoutes: (pathname) => router.getMatchedRoutes(pathname),
+        navigate: ({ href }) =>
+          router.navigate({
+            href,
+          } as unknown as Parameters<typeof router.navigate>[0]),
+        subscribe: (event, fn) => router.subscribe(event, fn),
+      },
+      window as unknown as Parameters<typeof attachBootHandoff>[1]
+    );
   }
   return router;
 }
