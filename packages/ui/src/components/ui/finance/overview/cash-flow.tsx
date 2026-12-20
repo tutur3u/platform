@@ -1,5 +1,6 @@
 'use client';
-import { useLocale, useTranslations } from 'next-intl';
+import { useReportTranslation } from './report-translation';
+import { useLocale } from 'next-intl';
 import { useState } from 'react';
 import {
   Bar,
@@ -25,7 +26,7 @@ export function CashFlow({
   money: (v: number) => string;
   hidden: boolean;
 }) {
-  const t = useTranslations('finance-report');
+  const t = useReportTranslation();
   const locale = useLocale();
   const [interval, setInterval] = useState<Interval>(
     rows.length <= 31 ? 'daily' : rows.length <= 91 ? 'weekly' : 'monthly'
@@ -63,13 +64,16 @@ export function CashFlow({
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-muted-foreground text-xs">
-            {Object.entries(config).map(([key, { label, color }]) => (
+            {Object.entries(config).map(([key, { label }]) => (
               <span className="inline-flex items-center gap-1.5" key={key}>
                 <span
                   className={
-                    key === 'net' ? 'h-0.5 w-4' : 'size-2.5 rounded-sm'
+                    key === 'net'
+                      ? 'h-0.5 w-4 bg-dynamic-purple'
+                      : key === 'income'
+                        ? 'size-2.5 rounded-sm bg-dynamic-teal'
+                        : 'size-2.5 rounded-sm bg-dynamic-orange'
                   }
-                  style={{ backgroundColor: color }}
                 />
                 {label}
               </span>

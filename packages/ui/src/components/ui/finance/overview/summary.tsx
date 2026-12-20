@@ -1,3 +1,4 @@
+import { useReportTranslation } from './report-translation';
 import { ArrowDownLeft, ArrowUpRight, Send, TrendingUp } from '@tuturuuu/icons';
 import type { FinanceOverviewMetrics } from '@tuturuuu/internal-api/finance';
 import Link from 'next/link';
@@ -24,7 +25,7 @@ export function Summary({
   hidden: boolean;
   netLabel: string;
 }) {
-  const t = useTranslations('finance-report');
+  const t = useReportTranslation();
   const items = [
     ['net_total', netLabel, TrendingUp],
     ['total_income', t('income'), ArrowDownLeft],

@@ -1,4 +1,5 @@
 'use client';
+import { useReportTranslation } from './report-translation';
 import { Calendar, EyeOff, Lock } from '@tuturuuu/icons';
 import { format, parseISO } from 'date-fns';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
@@ -36,7 +37,7 @@ export function ReportControls({
   toggleHidden: () => void;
 }) {
   const t = useTranslations('finance-overview');
-  const r = useTranslations('finance-report');
+  const r = useReportTranslation();
   const router = useRouter(),
     path = usePathname(),
     params = useSearchParams();
@@ -105,7 +106,7 @@ export function ReportControls({
           >
             <SelectTrigger
               aria-label={t('date_range')}
-              className="min-h-11 w-auto gap-2 rounded-full"
+              className="min-h-11 w-auto"
             >
               <Calendar className="size-4" />
               <SelectValue
@@ -127,17 +128,19 @@ export function ReportControls({
               <DialogHeader>
                 <DialogTitle>{t('date_range')}</DialogTitle>
               </DialogHeader>
-              <DateRangePicker
-                className="grid gap-3"
-                startLabel={t('select_start_date')}
-                endLabel={t('select_end_date')}
-                startDate={
-                  draft.startDate ? parseISO(draft.startDate) : undefined
-                }
-                endDate={draft.endDate ? parseISO(draft.endDate) : undefined}
-                setStartDate={setDate('startDate')}
-                setEndDate={setDate('endDate')}
-              />
+              <div className="grid gap-3">
+                <DateRangePicker
+                  className="contents"
+                  startLabel={t('select_start_date')}
+                  endLabel={t('select_end_date')}
+                  startDate={
+                    draft.startDate ? parseISO(draft.startDate) : undefined
+                  }
+                  endDate={draft.endDate ? parseISO(draft.endDate) : undefined}
+                  setStartDate={setDate('startDate')}
+                  setEndDate={setDate('endDate')}
+                />
+              </div>
               {!validPeriod(draft) && <p role="alert">{r('range-error')}</p>}
               <Button
                 disabled={!validPeriod(draft) || pending}

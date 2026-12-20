@@ -1,4 +1,5 @@
 'use client';
+import { useReportTranslation } from './overview/report-translation';
 import { useQuery } from '@tanstack/react-query';
 import {
   getFinanceOverviewMetrics,
@@ -7,7 +8,7 @@ import {
 } from '@tuturuuu/internal-api/finance';
 import type { Transaction } from '@tuturuuu/types/primitives/Transaction';
 import Link from 'next/link';
-import { useLocale, useTranslations } from 'next-intl';
+import { useLocale } from 'next-intl';
 import { Button } from '../button';
 import { Skeleton } from '../skeleton';
 import { BudgetAlerts } from './budgets/budget-alerts';
@@ -69,7 +70,7 @@ export function FinanceOverviewMetrics(props: Props) {
     actorId,
   } = props;
   const base = '/' + wsId;
-  const t = useTranslations('finance-report');
+  const t = useReportTranslation();
   const locale = useLocale();
   const { isConfidential: hidden, toggleConfidential } =
     useFinanceConfidentialVisibility();
@@ -127,8 +128,8 @@ export function FinanceOverviewMetrics(props: Props) {
       <BudgetAlerts wsId={wsId} currency={currency} />
       {report.isPending ? (
         <div role="status" aria-label={t('loading')}>
-          <Skeleton className="h-40 rounded-2xl" />
-          <Skeleton className="mt-4 h-72 rounded-2xl" />
+          <Skeleton className="h-40" />
+          <Skeleton className="mt-4 h-72" />
         </div>
       ) : report.isError || !result ? (
         <FinancePanel>

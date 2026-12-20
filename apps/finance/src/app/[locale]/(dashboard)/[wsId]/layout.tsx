@@ -11,7 +11,6 @@ import {
 } from '@tuturuuu/satellite/workspace-layout-helpers';
 import { RealtimeLogProvider } from '@tuturuuu/supabase/next/realtime-log-provider';
 import { FinanceCommandProvider } from '@tuturuuu/ui/finance/command/finance-command-provider';
-import { FinanceRouteProvider } from '@tuturuuu/ui/finance/finance-route-context';
 import { FinanceLayoutControls } from '@tuturuuu/ui/finance/shared/finance-layout-controls';
 import { QuickActions } from '@tuturuuu/ui/finance/shared/quick-actions';
 import { WorkspaceVisibilityProvider } from '@tuturuuu/ui/hooks/use-workspace-visibility';
@@ -26,6 +25,7 @@ import { cookies, headers } from 'next/headers';
 import { notFound, redirect } from 'next/navigation';
 import { connection } from 'next/server';
 import { type ReactNode, Suspense } from 'react';
+import { FinanceDashboardProvider } from '@/components/finance-dashboard-provider';
 import { SidebarProvider } from '@/context/sidebar-context';
 import { isFeeLockEnabled } from '@/lib/fee-lock-access';
 import { isFinanceInvoicesEnabled } from '@/lib/invoices-module';
@@ -138,7 +138,7 @@ export default async function Layout({ children, params }: LayoutProps) {
             </Suspense>
           }
         >
-          <FinanceRouteProvider prefix="">
+          <FinanceDashboardProvider>
             <RealtimeLogProvider wsId={wsId}>
               <FinanceLayoutControls financePrefix="" />
               {children}
@@ -195,7 +195,7 @@ export default async function Layout({ children, params }: LayoutProps) {
                 }
               />
             </RealtimeLogProvider>
-          </FinanceRouteProvider>
+          </FinanceDashboardProvider>
         </Structure>
       </SidebarProvider>
     </WorkspaceVisibilityProvider>
