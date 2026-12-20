@@ -67,7 +67,7 @@ describe('everyday reports', () => {
         data: [{ period: query.startDate, total_income: 0, total_expense: 0 }],
       },
       prior: totals,
-      oneOff: { ...totals, count: 0 },
+      oneOff: { ...totals, visible_count: 0, count: 0 },
       transfers: { count: 0, amount: 0 },
       categories: [],
       recent: [],

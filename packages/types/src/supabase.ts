@@ -34465,6 +34465,20 @@ export type Database = {
           wallet_count: number;
         }[];
       };
+      get_finance_overview_report_v2: {
+        Args: {
+          _actor_id: string;
+          _before_at?: string;
+          _before_id?: string;
+          _currency: string;
+          _end_date: string;
+          _include_confidential: boolean;
+          _include_one_off: boolean;
+          _start_date: string;
+          _ws_id: string;
+        };
+        Returns: Json;
+      };
       get_form_analytics_overview: {
         Args: { p_form_id: string };
         Returns: Json;
@@ -52869,6 +52883,7 @@ export type Database = {
           color: string | null;
           created_at: string | null;
           description: string | null;
+          exclude_from_everyday: boolean;
           icon: string | null;
           id: string;
           is_expense: boolean | null;
@@ -52880,6 +52895,7 @@ export type Database = {
           color?: string | null;
           created_at?: string | null;
           description?: string | null;
+          exclude_from_everyday?: boolean;
           icon?: string | null;
           id?: string;
           is_expense?: boolean | null;
@@ -52890,6 +52906,7 @@ export type Database = {
           color?: string | null;
           created_at?: string | null;
           description?: string | null;
+          exclude_from_everyday?: boolean;
           icon?: string | null;
           id?: string;
           is_expense?: boolean | null;
@@ -54522,6 +54539,7 @@ export type Database = {
           created_at: string | null;
           creator_id: string | null;
           description: string | null;
+          exclude_from_everyday_override: boolean | null;
           id: string;
           invoice_id: string | null;
           is_amount_confidential: boolean;
@@ -54539,6 +54557,7 @@ export type Database = {
           created_at?: string | null;
           creator_id?: string | null;
           description?: string | null;
+          exclude_from_everyday_override?: boolean | null;
           id?: string;
           invoice_id?: string | null;
           is_amount_confidential?: boolean;
@@ -54555,6 +54574,7 @@ export type Database = {
           created_at?: string | null;
           creator_id?: string | null;
           description?: string | null;
+          exclude_from_everyday_override?: boolean | null;
           id?: string;
           invoice_id?: string | null;
           is_amount_confidential?: boolean;

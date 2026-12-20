@@ -82,6 +82,16 @@ describe('Finance workspace actor resolution', () => {
     });
   });
 
+  it.each(['auto', null, 'Invalid/Zone'])(
+    'uses UTC for workspace zone %s',
+    async (timezone) => {
+      mocks.getWorkspace.mockResolvedValue({ ...workspace, timezone });
+      await expect(
+        getFinanceWorkspaceContext('workspace-alias')
+      ).resolves.toMatchObject({ timezone: 'UTC' });
+    }
+  );
+
   it('builds invoice context for the canonical invited workspace', async () => {
     await expect(
       getFinanceWorkspaceContext('workspace-alias')

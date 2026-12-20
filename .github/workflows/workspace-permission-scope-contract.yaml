@@ -5,6 +5,7 @@ on:
     paths:
       - 'apps/database/supabase/migrations/**'
       - 'apps/database/supabase/tests/has-workspace-permission-caller-scope.sql'
+      - 'apps/database/supabase/tests/finance-everyday-report.sql'
       - 'apps/database/scripts/verify-workspace-permission-scope-contract.mjs'
       - 'apps/database/scripts/programming-database-tap.mjs'
       - 'apps/database/scripts/run-supabase*.js'

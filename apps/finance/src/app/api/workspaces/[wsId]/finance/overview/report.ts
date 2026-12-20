@@ -14,16 +14,6 @@ export const reportParams = z
   .refine(({ beforeAt, beforeId }) => !!beforeAt === !!beforeId);
 
 const rpcName = 'get_finance_overview_report_v2';
-interface ReportClient {
-  rpc(
-    name: typeof rpcName,
-    args: Record<string, unknown>
-  ): PromiseLike<{
-    data: unknown;
-    error: { code?: string; message?: string } | null;
-  }>;
-}
-
 export async function loadOverviewReport(
   client: TypedSupabaseClient,
   wsId: string,
@@ -31,7 +21,7 @@ export async function loadOverviewReport(
   includeConfidential: boolean,
   params: z.infer<typeof reportParams>
 ) {
-  const db = client.schema('private') as unknown as ReportClient;
+  const db = client.schema('private');
   const { data, error } = await db.rpc(rpcName, {
     _ws_id: wsId,
     _actor_id: actorId,
@@ -40,8 +30,8 @@ export async function loadOverviewReport(
     _start_date: params.startDate,
     _end_date: params.endDate,
     _include_one_off: params.includeOneOff === 'true',
-    _before_at: params.beforeAt ?? null,
-    _before_id: params.beforeId ?? null,
+    _before_at: params.beforeAt,
+    _before_id: params.beforeId,
   });
   if (error) {
     // A pre-migration server can serve the legacy chart. Never downgrade on

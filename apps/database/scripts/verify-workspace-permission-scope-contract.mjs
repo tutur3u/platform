@@ -38,7 +38,10 @@ const trackedFiles = execFileSync(
 )
   .split('\0')
   .filter(Boolean);
-const fixtures = ['has-workspace-permission-caller-scope.sql'];
+const fixtures = [
+  'has-workspace-permission-caller-scope.sql',
+  'finance-everyday-report.sql',
+];
 const ports = await chooseAvailablePortBlock(identity);
 const metadata = await stageDisposableProject({
   repositoryRoot,

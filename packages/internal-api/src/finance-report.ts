@@ -13,7 +13,7 @@ const row = z.object({
   description: z.string().nullable(),
   category_name: z.string().nullable(),
   one_off: z.boolean(),
-  override_flag: z.boolean().nullable(),
+  override_flag: z.boolean().nullable().optional(),
 });
 const currency = z.string().regex(/^[A-Z]{3}$/);
 export const financeReportSchema = z.object({
@@ -34,7 +34,7 @@ export const financeReportSchema = z.object({
       .max(366),
   }),
   prior: totals,
-  oneOff: totals.extend({ count }),
+  oneOff: totals.extend({ visible_count: count, count }),
   transfers: z.object({ count, amount: z.number().nonnegative() }),
   categories: z.array(
     z.object({

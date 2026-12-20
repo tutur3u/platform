@@ -1,3 +1,4 @@
+import { isValidTimezone } from '@tuturuuu/utils/timezone';
 import { resolveSatellitePageActor } from '@tuturuuu/satellite/workspace-access';
 import { resolveSupportedCurrency } from '@tuturuuu/utils/currencies';
 import {
@@ -89,6 +90,7 @@ export async function getFinanceWorkspaceContext(
   if (!permissions) {
     return null;
   }
+  const zone = normalizeConfigValue(workspace.timezone);
   const financeUser = user as typeof user & {
     displayName?: string | null;
     display_name?: string | null;
@@ -104,7 +106,7 @@ export async function getFinanceWorkspaceContext(
       defaultWalletId: normalizeConfigValue(defaultWalletId),
     },
     permissions,
-    timezone: normalizeConfigValue(workspace.timezone),
+    timezone: zone && zone !== 'auto' && isValidTimezone(zone) ? zone : 'UTC',
     user: {
       displayName:
         financeUser.displayName ??

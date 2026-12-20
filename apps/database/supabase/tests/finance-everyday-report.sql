@@ -5,10 +5,64 @@ create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 set local timezone = 'UTC';
 
-select plan(1);
+select plan(5);
+
+-- Check effective privileges, including inherited table grants. RLS alone
+-- cannot restrict the new fields on a member-writable category.
+set local role authenticated;
+do $acl$
+declare
+  target record;
+begin
+  for target in
+    select * from (values
+      ('public.transaction_categories'::regclass,'exclude_from_everyday'),
+      ('public.wallet_transactions'::regclass,'exclude_from_everyday_override')
+    ) as v(rel, col)
+  loop
+    raise notice 'authenticated % table S/I/U %/%/% column S/I/U %/%/% RLS %',
+      target.rel, has_table_privilege(target.rel, 'SELECT'), has_table_privilege(target.rel, 'INSERT'), has_table_privilege(target.rel, 'UPDATE'),
+      has_column_privilege(target.rel, target.col, 'SELECT'),
+      has_column_privilege(target.rel, target.col, 'INSERT'),
+      has_column_privilege(target.rel, target.col, 'UPDATE'), row_security_active(target.rel);
+    if not row_security_active(target.rel)
+      or has_column_privilege(target.rel, target.col, 'UPDATE')
+      or has_column_privilege(target.rel, target.col, 'INSERT')
+      or has_column_privilege('anon', target.rel, target.col, 'UPDATE')
+      or has_column_privilege('anon', target.rel, target.col, 'INSERT')
+    then raise exception 'direct classification grants left on %', target.rel; end if;
+  end loop;
+  begin
+    update public.transaction_categories set exclude_from_everyday = true where false;
+    raise exception 'direct category classification accepted';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    update public.wallet_transactions set exclude_from_everyday_override = true where false;
+    raise exception 'direct transaction classification accepted';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    insert into public.transaction_categories (exclude_from_everyday) values (true);
+    raise exception 'direct category creation with reporting flag accepted';
+  exception when insufficient_privilege then null;
+  end;
+end;
+$acl$;
+reset role;
+select pass('authenticated cannot directly write either classification column');
 
 -- Workspace, one finance viewer (with confidential access) and one viewer
 -- without confidential access.
+insert into auth.users (id, email, email_confirmed_at, raw_app_meta_data, raw_user_meta_data)
+select id, id::text || '@example.invalid', now(), '{}'::jsonb, '{}'::jsonb
+from unnest(array[
+  '10000000-0000-0000-0000-000000001681'::uuid,
+  '10000000-0000-0000-0000-000000001682'::uuid,
+  '10000000-0000-0000-0000-000000001683'::uuid
+]) as users(id)
+on conflict (id) do nothing;
+
 insert into public.users (id)
 values
   ('10000000-0000-0000-0000-000000001681'),
@@ -92,6 +146,10 @@ values
     '10000000-0000-0000-0000-000000001683'
   )
 on conflict (role_id, user_id) do nothing;
+
+insert into public.workspaces (id, name, personal, creator_id, timezone)
+values ('10000000-0000-0000-0000-000000001702', 'Second fixture', false,
+ '10000000-0000-0000-0000-000000001681', 'UTC');
 
 set local role service_role;
 
@@ -235,6 +293,39 @@ values
  ('10000000-0000-0000-0000-000000001701', '10000000-0000-0000-0000-000000001687',
   12, '2026-11-09 16:59:59+00', 'previous period');
 
+insert into private.workspace_wallets (id, ws_id, name, type, currency)
+values ('10000000-0000-0000-0000-000000001703','10000000-0000-0000-0000-000000001702',
+  'Other wallet','STANDARD','VND');
+insert into public.wallet_transactions(id, wallet_id, amount, taken_at, description)
+values ('10000000-0000-0000-0000-000000001704','10000000-0000-0000-0000-000000001703',
+  8888, '2026-11-10 12:00:00+00','Foreign income');
+
+do $scope$
+declare
+  ws uuid := '10000000-0000-0000-0000-000000001684';
+  viewer uuid := '10000000-0000-0000-0000-000000001683';
+  zone text;
+  result jsonb;
+begin
+  begin
+    perform private.get_finance_overview_report_v2(
+      '10000000-0000-0000-0000-000000001702',viewer,'2026-11-10','2026-11-12','VND',true,false);
+    raise exception 'foreign workspace accepted';
+  exception when insufficient_privilege then null;
+  end;
+  foreach zone in array array['auto',null,'Invalid/Zone','UTC'] loop
+    update public.workspaces set timezone = zone where id = ws;
+    result := private.get_finance_overview_report_v2(ws,viewer,'2026-11-10','2026-11-12','VND',false,false);
+    if not result @> '{"current":{"net_total":0},"prior":{"net_total":20},"oneOff":{"net_total":700}}'
+    then raise exception 'UTC fallback or workspace isolation failed for %', zone; end if;
+  end loop;
+  update public.workspaces set timezone = 'Asia/Ho_Chi_Minh' where id = ws;
+end;
+$scope$;
+reset role;
+select pass('UTC fallback for automatic, missing and invalid zones and isolation from a second workspace');
+set local role service_role;
+
 do $test$
 declare
   ws uuid := '10000000-0000-0000-0000-000000001684';
@@ -296,17 +387,41 @@ begin
     or report->'recent' <> '[]'::jsonb
   then raise exception 'directional permission failed'; end if;
   reset role;
+  insert into public.workspace_roles (id, ws_id, name)
+    values ('10000000-0000-0000-0000-000000001705',ws,'Short competing window');
+  insert into public.workspace_role_members (role_id,user_id)
+    values ('10000000-0000-0000-0000-000000001705',privileged);
+  insert into public.workspace_role_wallet_whitelist (role_id, wallet_id, viewing_window)
+    values ('10000000-0000-0000-0000-000000001705','10000000-0000-0000-0000-000000001687','1_day');
   update public.workspace_role_permissions set enabled = false
   where role_id = '10000000-0000-0000-0000-000000001685' and permission = 'view_expenses';
   set local role service_role;
   report := private.get_finance_overview_report_v2(ws,privileged,'2026-11-10','2026-11-12','VND',false,false);
-  if not report @> '{"capital":[{"id":"10000000-0000-0000-0000-000000001690",
-      "description":null,"category_name":null,"override_flag":null}],"oneOff":{"net_total":700}}'
-  then raise exception 'inheritance or detail redaction failed: %', report; end if;
+  -- Match 20261219015500_finance_transaction_order_tiebreaker.sql lines
+  -- 119-123 and 188-192. Neither directional permission means both signs
+  -- are visible with view_transactions in the widest allowed wallet window.
+  if public.has_workspace_permission(ws,privileged,'view_incomes')
+     or public.has_workspace_permission(ws,privileged,'view_expenses')
+     or not public.has_workspace_permission(ws,privileged,'view_transactions')
+     or jsonb_array_length(report->'capital') <> 2
+     or not report @> '{"capital":[{"amount":-300,"override_flag":true},
+       {"id":"10000000-0000-0000-0000-000000001690","amount":1000,
+        "description":null,"category_name":null}],"oneOff":{"net_total":700,"visible_count":2}}'
+     or (report#>'{capital,1}') ? 'override_flag'
+     or (report#>'{capital,1}') ? 'provenance'
+  then raise exception 'direction parity, competing windows or redaction failed: %', report; end if;
+  report := private.get_finance_overview_report_v2(ws,privileged,'2026-11-10','2026-11-12','VND',false,false,
+    '2026-11-10 12:00:00+00','10000000-0000-0000-0000-000000001691');
+  if jsonb_array_length(report->'capital') <> 1
+     or report#>>'{capital,0,id}' <> '10000000-0000-0000-0000-000000001690'
+     or report#>>'{oneOff,count}' <> '2'
+  then raise exception 'same-timestamp seek must not skip a tie or alter totals'; end if;
 end;
 $test$;
 
 reset role;
 select pass('everyday report permissions, overrides, transfer legs and local dates');
+select pass('both directions without granular permissions, widest wallet window and hidden provenance');
+select pass('a cursor on a timestamp tie pages by id without changing totals');
 select * from finish();
 rollback;
