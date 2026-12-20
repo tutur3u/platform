@@ -327,3 +327,68 @@ test('CLI --render-redirect validates the exact rendered release against the pre
   );
   assert.equal(failMissing.status, 1);
 });
+
+test('malformed pin allowlists throw instead of coercing', () => {
+  const rendered = readRedirectConfig(false);
+  for (const badAllowlist of [
+    123,
+    null,
+    ['tasks'],
+    'tasks,,calendar',
+    'tasks,TASKS',
+    'tasks,tasks',
+    'tasks,../evil',
+  ]) {
+    const badPin = structuredClone(pin);
+    badPin.vars.SUBDOMAIN_REDIRECT_APPS = badAllowlist;
+    assert.throws(
+      () =>
+        livePreimageProblems(rendered, badPin, {
+          additions: badPin.reviewedAdditions,
+        }),
+      /Invalid|Malformed|Duplicate/u
+    );
+  }
+});
+
+test('redirectPreimageProblems only permits live 307->301 for verifiedPromotions', () => {
+  const livePin = structuredClone(pin);
+  livePin.vars.SUBDOMAIN_REDIRECT_APPS = `${livePin.vars.SUBDOMAIN_REDIRECT_APPS},pay`;
+  livePin.vars.PAY_LEGACY_REDIRECT_STATUS = '307';
+  livePin.services.push({ binding: 'APP_PAY', service: 'tuturuuu-pay' });
+  const rendered = structuredClone(readRedirectConfig(false));
+  rendered.vars.PAY_LEGACY_REDIRECT_STATUS = '301';
+  const additions = {
+    ...structuredClone(pin.reviewedAdditions),
+    apps: pin.reviewedAdditions.apps.filter((a) => a !== 'pay'),
+    services: pin.reviewedAdditions.services.filter(
+      (s) => s.binding !== 'APP_PAY'
+    ),
+    vars: {
+      ...pin.reviewedAdditions.vars,
+      PAY_LEGACY_REDIRECT_STATUS: '301',
+    },
+  };
+
+  // Without verifiedPromotions -> fails.
+  assert.notDeepEqual(
+    livePreimageProblems(rendered, livePin, { additions }),
+    []
+  );
+  // With wrong app in verifiedPromotions -> fails.
+  assert.notDeepEqual(
+    livePreimageProblems(rendered, livePin, {
+      additions,
+      verifiedPromotions: new Set(['chat']),
+    }),
+    []
+  );
+  // With pay in verifiedPromotions -> passes.
+  assert.deepEqual(
+    livePreimageProblems(rendered, livePin, {
+      additions,
+      verifiedPromotions: new Set(['pay']),
+    }),
+    []
+  );
+});

@@ -14,8 +14,10 @@ import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { constants as fsConstants } from 'node:fs';
 import {
   parseJsonc,
+  readRegularReceiptFile,
   REDIRECT_CONFIG,
   REDIRECT_LIVE_PREIMAGE,
 } from './active-app-mounts.mjs';
@@ -30,6 +32,7 @@ function setupFixture(t, prefix, { copyConfig = true, initGit = false } = {}) {
     'scripts/active-app-mounts.mjs',
     'scripts/apex-migration.mjs',
     'packages/utils/src/app-mounts.ts',
+    'packages/utils/src/legacy-redirect-defaults.mjs',
     ...(copyConfig ? [relative(root, REDIRECT_CONFIG)] : []),
   ];
   for (const path of files) {
@@ -62,13 +65,19 @@ function setupFixture(t, prefix, { copyConfig = true, initGit = false } = {}) {
   return { fixture, headSha };
 }
 
-function writePreimage(fixture, reviewedAdditions) {
+function writePreimage(fixture, reviewedAdditions, pinOverrides = {}) {
   const pinPath = join(fixture, 'apps/gateway/redirect-live-preimage.json');
   mkdirSync(dirname(pinPath), { recursive: true });
   writeFileSync(
     pinPath,
     JSON.stringify({
       ...repoPin,
+      ...pinOverrides,
+      vars: {
+        ...repoPin.vars,
+        ...(pinOverrides.vars ?? {}),
+      },
+      services: pinOverrides.services ?? repoPin.services,
       reviewedAdditions: {
         reason: 'Test fixture reviewed additions.',
         ...reviewedAdditions,
@@ -139,20 +148,24 @@ test('redirect rendering refuses QA promotion bypass via direct committed allowl
     /Missing promotion\.qaEvidenceId for 301 status/u
   );
 
-  // Even omitting PAY_LEGACY_REDIRECT_STATUS so committed default would be 301 must fail closed.
+  // Even omitting status for a non-strict app whose default is 301 (e.g. rewise) must fail closed.
   rmSync(payDecl);
-  delete config.vars.PAY_LEGACY_REDIRECT_STATUS;
-  writeFileSync(configPath, JSON.stringify(config));
+  const baseCfg = parseJsonc(
+    readFileSync(join(root, relative(root, REDIRECT_CONFIG)), 'utf8')
+  );
+  baseCfg.vars.SUBDOMAIN_REDIRECT_APPS = `${baseCfg.vars.SUBDOMAIN_REDIRECT_APPS},rewise`;
+  baseCfg.services.push({ binding: 'APP_REWISE', service: 'tuturuuu-rewise' });
+  writeFileSync(configPath, JSON.stringify(baseCfg));
   writePreimage(fixture, {
-    apps: ['pay'],
+    apps: ['rewise'],
     vars: {},
-    services: [{ binding: 'APP_PAY', service: 'tuturuuu-pay' }],
+    services: [{ binding: 'APP_REWISE', service: 'tuturuuu-rewise' }],
   });
   const implicit301 = runRender(fixture);
   assert.equal(implicit301.status, 1);
   assert.match(
     implicit301.stderr,
-    /Promotion of pay to 301 requires a verifiable QA promotion record/u
+    /Promotion of rewise to 301 requires a verifiable QA promotion record/u
   );
 });
 
@@ -385,7 +398,7 @@ test('redirect rendering enforces 307 canary, verifiable bound QA receipts and r
   assert.equal(wrongHead.status, 1);
   assert.match(wrongHead.stderr, /QA evidence receipt reviewedHead mismatch/u);
 
-  // Matching fabricated reviewedHead that is not an ancestor of HEAD fails closed.
+  // Fabricated non-existent SHA fails git cat-file check.
   const fakeHead = '1'.repeat(40);
   const fakeHeadSha = writeQaReceipt(fixture, 'QA-EXAMPLE-004', {
     id: 'QA-EXAMPLE-004',
@@ -394,7 +407,7 @@ test('redirect rendering enforces 307 canary, verifiable bound QA receipts and r
     verdict: 'pass',
     reviewedHead: fakeHead,
   });
-  const nonAncestor = render(
+  const missingObj = render(
     {
       service: 'tuturuuu-chat',
       status: '301',
@@ -402,6 +415,52 @@ test('redirect rendering enforces 307 canary, verifiable bound QA receipts and r
         qaEvidenceId: 'QA-EXAMPLE-004',
         evidenceSha256: fakeHeadSha,
         reviewedHead: fakeHead,
+      },
+    },
+    '301'
+  );
+  assert.equal(missingObj.status, 1);
+  assert.match(missingObj.stderr, /is not a valid commit in this repository/u);
+
+  // Real commit on an unrelated branch (not an ancestor of HEAD) fails ancestry check.
+  execFileSync('git', ['checkout', '--orphan', 'unrelated-branch', '-q'], {
+    cwd: fixture,
+  });
+  execFileSync(
+    'git',
+    [
+      '-c',
+      'user.name=test',
+      '-c',
+      'user.email=test@example.com',
+      'commit',
+      '--allow-empty',
+      '-q',
+      '-m',
+      'unrelated',
+    ],
+    { cwd: fixture }
+  );
+  const unrelatedSha = execFileSync('git', ['rev-parse', 'HEAD'], {
+    cwd: fixture,
+    encoding: 'utf8',
+  }).trim();
+  execFileSync('git', ['checkout', '-q', headSha], { cwd: fixture });
+  const unrelatedReceiptSha = writeQaReceipt(fixture, 'QA-EXAMPLE-006', {
+    id: 'QA-EXAMPLE-006',
+    app: 'chat',
+    status: '301',
+    verdict: 'pass',
+    reviewedHead: unrelatedSha,
+  });
+  const nonAncestor = render(
+    {
+      service: 'tuturuuu-chat',
+      status: '301',
+      promotion: {
+        qaEvidenceId: 'QA-EXAMPLE-006',
+        evidenceSha256: unrelatedReceiptSha,
+        reviewedHead: unrelatedSha,
       },
     },
     '301'
@@ -648,5 +707,300 @@ test('redirect rendering refuses stale status vars, orphan vars, extra keys and 
   assert.match(
     unregistered.stderr,
     /Unregistered legacy redirect declaration unknown\.json/u
+  );
+});
+
+test('live pin listing strict host pay without status var defaults to 307 and blocks unverified 301', (t) => {
+  const { fixture } = setupFixture(t, 'redirect-strict-live-default-');
+  const configPath = join(fixture, relative(root, REDIRECT_CONFIG));
+  const config = parseJsonc(readFileSync(configPath, 'utf8'));
+  // Live baseline lists pay WITHOUT PAY_LEGACY_REDIRECT_STATUS (Worker default = 307).
+  const liveApps = `${repoPin.vars.SUBDOMAIN_REDIRECT_APPS},pay`;
+  const liveServices = [
+    ...repoPin.services,
+    { binding: 'APP_PAY', service: 'tuturuuu-pay' },
+  ];
+  // Committed config sets explicit PAY_LEGACY_REDIRECT_STATUS=301 with matching reviewedAdditions,
+  // but omits QA promotion evidence. Renderer must treat live default as 307 and refuse!
+  config.vars.SUBDOMAIN_REDIRECT_APPS = liveApps;
+  config.vars.PAY_LEGACY_REDIRECT_STATUS = '301';
+  config.services.push({ binding: 'APP_PAY', service: 'tuturuuu-pay' });
+  writeFileSync(configPath, JSON.stringify(config));
+  writePreimage(
+    fixture,
+    {
+      apps: [],
+      vars: { PAY_LEGACY_REDIRECT_STATUS: '301' },
+      services: [],
+    },
+    {
+      vars: { SUBDOMAIN_REDIRECT_APPS: liveApps },
+      services: liveServices,
+    }
+  );
+  const blocked = runRender(fixture);
+  assert.equal(blocked.status, 1);
+  assert.match(
+    blocked.stderr,
+    /Promotion of pay to 301 requires a verifiable QA promotion record/u
+  );
+});
+
+test('verified QA promotion authorizes genuine live 307 -> 301 transition and rejects other changes', (t) => {
+  const { fixture, headSha } = setupFixture(t, 'redirect-live-307-promote-', {
+    initGit: true,
+  });
+  const configPath = join(fixture, relative(root, REDIRECT_CONFIG));
+  const liveApps = `${repoPin.vars.SUBDOMAIN_REDIRECT_APPS},pay,chat`;
+  const liveServices = [
+    ...repoPin.services,
+    { binding: 'APP_PAY', service: 'tuturuuu-pay' },
+    { binding: 'APP_CHAT', service: 'tuturuuu-chat' },
+  ];
+  const liveOverrides = {
+    vars: {
+      SUBDOMAIN_REDIRECT_APPS: liveApps,
+      PAY_LEGACY_REDIRECT_STATUS: '307',
+      CHAT_LEGACY_REDIRECT_STATUS: '307',
+    },
+    services: liveServices,
+  };
+
+  const payReceiptSha = writeQaReceipt(fixture, 'QA-EXAMPLE-010', {
+    id: 'QA-EXAMPLE-010',
+    app: 'pay',
+    status: '301',
+    verdict: 'pass',
+    reviewedHead: headSha,
+  });
+  const payDeclPath = join(fixture, 'apps/gateway/redirect-apps/pay.json');
+  mkdirSync(dirname(payDeclPath), { recursive: true });
+  writeFileSync(
+    payDeclPath,
+    JSON.stringify({
+      service: 'tuturuuu-pay',
+      status: '301',
+      promotion: {
+        qaEvidenceId: 'QA-EXAMPLE-010',
+        evidenceSha256: payReceiptSha,
+        reviewedHead: headSha,
+      },
+    })
+  );
+
+  // Positive: live pay=307 promoted to 301 with matching reviewedAdditions passes.
+  const promotedConfig = parseJsonc(
+    readFileSync(join(root, relative(root, REDIRECT_CONFIG)), 'utf8')
+  );
+  promotedConfig.vars.SUBDOMAIN_REDIRECT_APPS = liveApps;
+  promotedConfig.vars.PAY_LEGACY_REDIRECT_STATUS = '301';
+  promotedConfig.vars.CHAT_LEGACY_REDIRECT_STATUS = '307';
+  promotedConfig.services.push(
+    { binding: 'APP_PAY', service: 'tuturuuu-pay' },
+    { binding: 'APP_CHAT', service: 'tuturuuu-chat' }
+  );
+  writeFileSync(configPath, JSON.stringify(promotedConfig));
+  writePreimage(
+    fixture,
+    {
+      apps: [],
+      vars: { PAY_LEGACY_REDIRECT_STATUS: '301' },
+      services: [],
+    },
+    liveOverrides
+  );
+  const ok = runRender(fixture);
+  assert.equal(ok.status, 0, ok.stderr);
+  assert.equal(JSON.parse(ok.stdout).vars.PAY_LEGACY_REDIRECT_STATUS, '301');
+  assert.equal(JSON.parse(ok.stdout).vars.CHAT_LEGACY_REDIRECT_STATUS, '307');
+
+  // Negative 1: different app (chat) promoted using only pay's QA evidence fails.
+  const wrongAppConfig = structuredClone(promotedConfig);
+  wrongAppConfig.vars.CHAT_LEGACY_REDIRECT_STATUS = '301';
+  writeFileSync(configPath, JSON.stringify(wrongAppConfig));
+  writePreimage(
+    fixture,
+    {
+      apps: [],
+      vars: {
+        PAY_LEGACY_REDIRECT_STATUS: '301',
+        CHAT_LEGACY_REDIRECT_STATUS: '301',
+      },
+      services: [],
+    },
+    liveOverrides
+  );
+  const diffApp = runRender(fixture);
+  assert.equal(diffApp.status, 1);
+  assert.match(
+    diffApp.stderr,
+    /Promotion of chat to 301 requires a verifiable QA promotion record/u
+  );
+
+  // Negative 2: different target status (302) fails.
+  const wrongStatusConfig = structuredClone(promotedConfig);
+  wrongStatusConfig.vars.PAY_LEGACY_REDIRECT_STATUS = '302';
+  writeFileSync(configPath, JSON.stringify(wrongStatusConfig));
+  writePreimage(
+    fixture,
+    {
+      apps: [],
+      vars: { PAY_LEGACY_REDIRECT_STATUS: '302' },
+      services: [],
+    },
+    liveOverrides
+  );
+  const diffStatus = runRender(fixture);
+  assert.equal(diffStatus.status, 1);
+
+  // Negative 3: extra unrelated change alongside valid pay 307->301 promotion fails.
+  const extraChangeConfig = structuredClone(promotedConfig);
+  extraChangeConfig.vars.SHARED_HOST = 'evil.example';
+  writeFileSync(configPath, JSON.stringify(extraChangeConfig));
+  writePreimage(
+    fixture,
+    {
+      apps: [],
+      vars: {
+        PAY_LEGACY_REDIRECT_STATUS: '301',
+        SHARED_HOST: 'evil.example',
+      },
+      services: [],
+    },
+    liveOverrides
+  );
+  const unrelated = runRender(fixture);
+  assert.equal(unrelated.status, 1);
+  assert.match(unrelated.stderr, /SHARED_HOST/u);
+});
+
+test('QA promotion rejects annotated tag object SHA as reviewedHead', (t) => {
+  const { fixture } = setupFixture(t, 'redirect-tag-sha-', { initGit: true });
+  execFileSync(
+    'git',
+    [
+      '-c',
+      'user.name=test',
+      '-c',
+      'user.email=test@example.com',
+      'tag',
+      '-a',
+      'v-fixture',
+      '-m',
+      'annotated tag',
+    ],
+    { cwd: fixture }
+  );
+  const tagSha = execFileSync('git', ['rev-parse', 'v-fixture'], {
+    cwd: fixture,
+    encoding: 'utf8',
+  }).trim();
+  const receiptSha = writeQaReceipt(fixture, 'QA-EXAMPLE-011', {
+    id: 'QA-EXAMPLE-011',
+    app: 'chat',
+    status: '301',
+    verdict: 'pass',
+    reviewedHead: tagSha,
+  });
+  const chatDecl = join(fixture, 'apps/gateway/redirect-apps/chat.json');
+  mkdirSync(dirname(chatDecl), { recursive: true });
+  writeFileSync(
+    chatDecl,
+    JSON.stringify({
+      service: 'tuturuuu-chat',
+      status: '301',
+      promotion: {
+        qaEvidenceId: 'QA-EXAMPLE-011',
+        evidenceSha256: receiptSha,
+        reviewedHead: tagSha,
+      },
+    })
+  );
+  writePreimage(fixture, {
+    apps: ['chat'],
+    vars: { CHAT_LEGACY_REDIRECT_STATUS: '301' },
+    services: [{ binding: 'APP_CHAT', service: 'tuturuuu-chat' }],
+  });
+  const rejected = runRender(fixture);
+  assert.equal(rejected.status, 1);
+  assert.match(rejected.stderr, /is not a commit object \(found tag\)/u);
+});
+
+test('readRegularReceiptFile fails closed on missing O_NOFOLLOW, symlinked dir, and directory swap', (t) => {
+  const work = mkdtempSync(join(tmpdir(), 'redirect-dir-safety-'));
+  t.after(() => rmSync(work, { recursive: true, force: true }));
+  const qaDir = join(work, 'redirect-qa');
+  const otherDir = join(work, 'other-qa');
+  mkdirSync(qaDir);
+  mkdirSync(otherDir);
+  writeFileSync(join(qaDir, 'QA-EXAMPLE-020.json'), '{"ok":true}');
+  writeFileSync(join(otherDir, 'QA-EXAMPLE-020.json'), '{"ok":true}');
+
+  // 1. Missing O_NOFOLLOW fails closed (no fallback to 0).
+  assert.throws(
+    () =>
+      readRegularReceiptFile(
+        qaDir,
+        'QA-EXAMPLE-020.json',
+        'apps/gateway/redirect-qa/QA-EXAMPLE-020.json',
+        'chat.json',
+        {
+          constants: {
+            O_RDONLY: fsConstants.O_RDONLY,
+            O_DIRECTORY: fsConstants.O_DIRECTORY,
+            O_NOFOLLOW: undefined,
+          },
+        }
+      ),
+    /lacks O_NOFOLLOW\/O_DIRECTORY support/u
+  );
+
+  // 2. Symlinked evidence directory fails closed.
+  const symDir = join(work, 'sym-qa');
+  symlinkSync(otherDir, symDir);
+  assert.throws(
+    () =>
+      readRegularReceiptFile(
+        symDir,
+        'QA-EXAMPLE-020.json',
+        'apps/gateway/redirect-qa/QA-EXAMPLE-020.json',
+        'chat.json'
+      ),
+    /must be a real directory \(symlinks are forbidden\)/u
+  );
+
+  // 3. Directory swapped between initial open and receipt read fails closed.
+  let lstatCalls = 0;
+  const fakeStat = (isDir, ino) => ({
+    isSymbolicLink: () => false,
+    isDirectory: () => isDir,
+    isFile: () => !isDir,
+    dev: 1,
+    ino,
+  });
+  assert.throws(
+    () =>
+      readRegularReceiptFile(
+        qaDir,
+        'QA-EXAMPLE-020.json',
+        'apps/gateway/redirect-qa/QA-EXAMPLE-020.json',
+        'chat.json',
+        {
+          constants: fsConstants,
+          lstatSync: (p) => {
+            if (p === qaDir) {
+              lstatCalls += 1;
+              return fakeStat(true, lstatCalls === 1 ? 100 : 999);
+            }
+            return fakeStat(false, 200);
+          },
+          openSync: (p) => (p === qaDir ? 10 : 20),
+          fstatSync: (fd) =>
+            fd === 10 ? fakeStat(true, 100) : fakeStat(false, 200),
+          readFileSync: () => Buffer.from('{"ok":true}'),
+          closeSync: () => {},
+        }
+      ),
+    /was replaced during receipt verification/u
   );
 });

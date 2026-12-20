@@ -31,6 +31,7 @@ import {
   readFileSync,
 } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { defaultLegacyRedirectStatus } from '../packages/utils/src/legacy-redirect-defaults.mjs';
 import { APEX_MIGRATION } from './apex-migration.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
@@ -292,57 +293,148 @@ export function readCommittedConfig(active = apexMigrationActive) {
   );
 }
 
-function readRegularReceiptFile(dirPath, fileName, relPath, declPath) {
-  let dirStat;
+const DEFAULT_RECEIPT_FS = {
+  constants: fsConstants,
+  lstatSync,
+  openSync,
+  fstatSync,
+  readFileSync,
+  closeSync,
+};
+
+export function readRegularReceiptFile(
+  dirPath,
+  fileName,
+  relPath,
+  declPath,
+  fsApi = DEFAULT_RECEIPT_FS
+) {
+  if (
+    typeof fsApi.constants?.O_NOFOLLOW !== 'number' ||
+    fsApi.constants.O_NOFOLLOW === 0 ||
+    typeof fsApi.constants?.O_DIRECTORY !== 'number'
+  ) {
+    throw new Error(
+      'Platform lacks O_NOFOLLOW/O_DIRECTORY support; refusing to read QA evidence receipt'
+    );
+  }
+  let dirBefore;
   try {
-    dirStat = lstatSync(dirPath);
+    dirBefore = fsApi.lstatSync(dirPath);
   } catch {
     throw new Error(
       `Missing QA evidence receipt ${relPath} for 301 status in ${declPath}`
     );
   }
-  if (dirStat.isSymbolicLink() || !dirStat.isDirectory()) {
+  if (dirBefore.isSymbolicLink() || !dirBefore.isDirectory()) {
     throw new Error(
       `QA evidence directory apps/gateway/redirect-qa must be a real directory (symlinks are forbidden)`
     );
   }
-  const receiptPath = `${dirPath}/${fileName}`;
-  let lst;
+  let dirFd;
   try {
-    lst = lstatSync(receiptPath);
+    dirFd = fsApi.openSync(
+      dirPath,
+      fsApi.constants.O_RDONLY |
+        fsApi.constants.O_DIRECTORY |
+        fsApi.constants.O_NOFOLLOW
+    );
   } catch {
     throw new Error(
-      `Missing QA evidence receipt ${relPath} for 301 status in ${declPath}`
-    );
-  }
-  if (lst.isSymbolicLink() || !lst.isFile()) {
-    throw new Error(
-      `QA evidence receipt ${relPath} must be a regular file (symlinks are forbidden)`
-    );
-  }
-  const flags = fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0);
-  let fd;
-  try {
-    fd = openSync(receiptPath, flags);
-  } catch {
-    throw new Error(
-      `QA evidence receipt ${relPath} could not be opened safely (symlinks are forbidden)`
+      `QA evidence directory apps/gateway/redirect-qa could not be opened safely (symlinks are forbidden)`
     );
   }
   try {
-    const fst = fstatSync(fd);
-    if (!fst.isFile() || fst.ino !== lst.ino || fst.dev !== lst.dev) {
+    const dirFdStat = fsApi.fstatSync(dirFd);
+    if (
+      !dirFdStat.isDirectory() ||
+      dirFdStat.dev !== dirBefore.dev ||
+      dirFdStat.ino !== dirBefore.ino
+    ) {
       throw new Error(
-        `QA evidence receipt ${relPath} must be an unchanged regular file`
+        `QA evidence directory apps/gateway/redirect-qa was replaced during open`
       );
     }
-    return readFileSync(fd);
+    const receiptPath = `${dirPath}/${fileName}`;
+    let lst;
+    try {
+      lst = fsApi.lstatSync(receiptPath);
+    } catch {
+      throw new Error(
+        `Missing QA evidence receipt ${relPath} for 301 status in ${declPath}`
+      );
+    }
+    if (lst.isSymbolicLink() || !lst.isFile()) {
+      throw new Error(
+        `QA evidence receipt ${relPath} must be a regular file (symlinks are forbidden)`
+      );
+    }
+    let fd;
+    try {
+      fd = fsApi.openSync(
+        receiptPath,
+        fsApi.constants.O_RDONLY | fsApi.constants.O_NOFOLLOW
+      );
+    } catch {
+      throw new Error(
+        `QA evidence receipt ${relPath} could not be opened safely (symlinks are forbidden)`
+      );
+    }
+    try {
+      const fst = fsApi.fstatSync(fd);
+      if (!fst.isFile() || fst.ino !== lst.ino || fst.dev !== lst.dev) {
+        throw new Error(
+          `QA evidence receipt ${relPath} must be an unchanged regular file`
+        );
+      }
+      const raw = fsApi.readFileSync(fd);
+      // Re-verify the directory identity at dirPath after opening & reading
+      // the file so any directory replacement / symlink swap is caught.
+      let dirAfter;
+      try {
+        dirAfter = fsApi.lstatSync(dirPath);
+      } catch {
+        throw new Error(
+          `QA evidence directory apps/gateway/redirect-qa was replaced during receipt verification`
+        );
+      }
+      if (
+        dirAfter.isSymbolicLink() ||
+        !dirAfter.isDirectory() ||
+        dirAfter.dev !== dirFdStat.dev ||
+        dirAfter.ino !== dirFdStat.ino
+      ) {
+        throw new Error(
+          `QA evidence directory apps/gateway/redirect-qa was replaced during receipt verification`
+        );
+      }
+      return raw;
+    } finally {
+      fsApi.closeSync(fd);
+    }
   } finally {
-    closeSync(fd);
+    fsApi.closeSync(dirFd);
   }
 }
 
 function verifyReviewedHeadInRepo(reviewedHead, relPath) {
+  let objectType;
+  try {
+    objectType = execFileSync('git', ['cat-file', '-t', reviewedHead], {
+      cwd: ROOT,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
+  } catch {
+    throw new Error(
+      `QA evidence reviewedHead ${reviewedHead} in ${relPath} is not a valid commit in this repository`
+    );
+  }
+  if (objectType !== 'commit') {
+    throw new Error(
+      `QA evidence reviewedHead ${reviewedHead} in ${relPath} is not a commit object (found ${objectType})`
+    );
+  }
   try {
     execFileSync('git', ['merge-base', '--is-ancestor', reviewedHead, 'HEAD'], {
       cwd: ROOT,
@@ -358,16 +450,17 @@ function verifyReviewedHeadInRepo(reviewedHead, relPath) {
 function resolveLiveServingStatuses(pin) {
   const statuses = new Map();
   if (!isPlainObject(pin) || !isPlainObject(pin.vars)) return statuses;
-  for (const app of redirectAppList(pin.vars.SUBDOMAIN_REDIRECT_APPS)) {
+  for (const app of redirectAppList(
+    pin.vars.SUBDOMAIN_REDIRECT_APPS,
+    'live.vars.SUBDOMAIN_REDIRECT_APPS'
+  )) {
     const key = `${legacyKey(app)}_LEGACY_REDIRECT_STATUS`;
-    const defaultStatus = app === 'tasks' ? '307' : '301';
-    statuses.set(app, pin.vars[key] ?? defaultStatus);
+    statuses.set(app, pin.vars[key] ?? defaultLegacyRedirectStatus(app));
   }
   return statuses;
 }
 
-/** Legacy Worker config after applying the same activation switch. */
-export function readRedirectConfig(
+function readRedirectConfigInternal(
   active = apexMigrationActive,
   { pinPath = REDIRECT_LIVE_PREIMAGE, livePin } = {}
 ) {
@@ -376,10 +469,10 @@ export function readRedirectConfig(
   const liveStatuses = resolveLiveServingStatuses(resolvedPin);
   // The committed allowlist is merged with declarations; promotion eligibility
   // is decided solely from the trusted live baseline pin.
-  const apps = String(config.vars?.SUBDOMAIN_REDIRECT_APPS ?? '')
-    .split(',')
-    .map((app) => app.trim())
-    .filter(Boolean);
+  const apps = redirectAppList(
+    config.vars?.SUBDOMAIN_REDIRECT_APPS ?? '',
+    'committed SUBDOMAIN_REDIRECT_APPS'
+  );
   const committedApps = new Set(apps);
   const verifiedPromotions = new Set();
   const allowedDeclared = new Set(DECLARED_REDIRECT_APPS);
@@ -416,7 +509,7 @@ export function readRedirectConfig(
     if (notes !== undefined && (typeof notes !== 'string' || !notes.trim()))
       throw new Error(`Invalid notes field in ${path}`);
     const key = `${legacyKey(app)}_LEGACY_REDIRECT_STATUS`;
-    const defaultStatus = app === 'tasks' ? '307' : '301';
+    const defaultStatus = defaultLegacyRedirectStatus(app);
     const isCommitted = committedApps.has(app);
     const liveStatus = liveStatuses.get(app);
     const isLiveServing301 = liveStatus === '301';
@@ -561,7 +654,7 @@ export function readRedirectConfig(
   // (closing any bypass via direct edits to wrangler.subdomain-redirect.jsonc).
   for (const app of apps) {
     const key = `${legacyKey(app)}_LEGACY_REDIRECT_STATUS`;
-    const defaultStatus = app === 'tasks' ? '307' : '301';
+    const defaultStatus = defaultLegacyRedirectStatus(app);
     const effectiveStatus = config.vars[key] ?? defaultStatus;
     if (
       effectiveStatus === '301' &&
@@ -613,14 +706,44 @@ export function readRedirectConfig(
         `Invalid legacy redirect status for ${name}: ${JSON.stringify(value)}`
       );
   }
-  return rendered;
+  return { rendered, verifiedPromotions };
 }
 
-function redirectAppList(value) {
-  return String(value ?? '')
-    .split(',')
-    .map((app) => app.trim())
-    .filter(Boolean);
+/** Legacy Worker config after applying the same activation switch. */
+export function readRedirectConfig(active = apexMigrationActive, options = {}) {
+  return readRedirectConfigInternal(active, options).rendered;
+}
+
+const REDIRECT_APP_LABEL = /^[a-z][a-z0-9-]*$/u;
+
+function redirectAppList(value, label = 'SUBDOMAIN_REDIRECT_APPS') {
+  if (typeof value !== 'string') {
+    throw new Error(`Invalid ${label}: expected comma-separated string`);
+  }
+  if (!value.trim()) return [];
+  const apps = [];
+  const seen = new Set();
+  for (const part of value.split(',')) {
+    const app = part.trim();
+    if (!app || !REDIRECT_APP_LABEL.test(app)) {
+      throw new Error(`Malformed ${label} entry: ${JSON.stringify(part)}`);
+    }
+    if (seen.has(app)) {
+      throw new Error(`Duplicate ${label} entry: ${app}`);
+    }
+    seen.add(app);
+    apps.push(app);
+  }
+  return apps;
+}
+
+function promotedAppFromStatusVar(name) {
+  if (!name.endsWith('_LEGACY_REDIRECT_STATUS')) return null;
+  const app = name
+    .slice(0, -'_LEGACY_REDIRECT_STATUS'.length)
+    .toLowerCase()
+    .replace(/_/gu, '-');
+  return REDIRECT_APP_LABEL.test(app) ? app : null;
 }
 
 function exactRedirectBinding(entry) {
@@ -644,7 +767,11 @@ function isPlainObject(value) {
 export function redirectPreimageProblems(
   config,
   live,
-  { additions, allowUnreviewedAdditions = false } = {}
+  {
+    additions,
+    allowUnreviewedAdditions = false,
+    verifiedPromotions = new Set(),
+  } = {}
 ) {
   const problems = [];
   if (
@@ -660,11 +787,36 @@ export function redirectPreimageProblems(
   }
   const vars = config?.vars ?? {};
   const services = Array.isArray(config?.services) ? config.services : [];
-  for (const [name, value] of Object.entries(live.vars))
-    if (name !== 'SUBDOMAIN_REDIRECT_APPS' && vars[name] !== value)
+  const liveApps = redirectAppList(
+    live.vars.SUBDOMAIN_REDIRECT_APPS,
+    'live.vars.SUBDOMAIN_REDIRECT_APPS'
+  );
+  let apps = [];
+  if (typeof vars.SUBDOMAIN_REDIRECT_APPS !== 'string') {
+    problems.push(
+      `SUBDOMAIN_REDIRECT_APPS is ${JSON.stringify(vars.SUBDOMAIN_REDIRECT_APPS)}`
+    );
+  } else {
+    apps = redirectAppList(
+      vars.SUBDOMAIN_REDIRECT_APPS,
+      'rendered SUBDOMAIN_REDIRECT_APPS'
+    );
+  }
+  const additionsVars = isPlainObject(additions?.vars) ? additions.vars : null;
+  for (const [name, value] of Object.entries(live.vars)) {
+    if (name === 'SUBDOMAIN_REDIRECT_APPS' || vars[name] === value) continue;
+    const promotedApp = promotedAppFromStatusVar(name);
+    const isAuthorisedPromotion =
+      promotedApp !== null &&
+      liveApps.includes(promotedApp) &&
+      value === '307' &&
+      vars[name] === '301' &&
+      verifiedPromotions.has(promotedApp) &&
+      additionsVars?.[name] === '301';
+    if (!isAuthorisedPromotion) {
       problems.push(`${name} is ${JSON.stringify(vars[name])}, live ${value}`);
-  const apps = redirectAppList(vars.SUBDOMAIN_REDIRECT_APPS);
-  const liveApps = redirectAppList(live.vars.SUBDOMAIN_REDIRECT_APPS);
+    }
+  }
   for (const app of liveApps)
     if (!apps.includes(app))
       problems.push(`SUBDOMAIN_REDIRECT_APPS drops live app ${app}`);
@@ -699,11 +851,30 @@ export function redirectPreimageProblems(
   for (const [name, value] of Object.entries(vars))
     if (!Object.hasOwn(live.vars, name) && additions.vars[name] !== value)
       problems.push(`unreviewed var ${name}=${JSON.stringify(value)}`);
-  for (const [name, expected] of Object.entries(additions.vars))
-    if (!Object.hasOwn(live.vars, name) && vars[name] !== expected)
+  for (const [name, expected] of Object.entries(additions.vars)) {
+    if (Object.hasOwn(live.vars, name)) {
+      const promotedApp = promotedAppFromStatusVar(name);
+      const isAuthorisedPromotion =
+        promotedApp !== null &&
+        liveApps.includes(promotedApp) &&
+        live.vars[name] === '307' &&
+        expected === '301' &&
+        verifiedPromotions.has(promotedApp);
+      if (!isAuthorisedPromotion) {
+        problems.push(
+          `unauthorised live var override ${name}=${JSON.stringify(expected)} (live ${JSON.stringify(live.vars[name])})`
+        );
+      } else if (vars[name] !== '301') {
+        problems.push(
+          `reviewed var ${name} is ${JSON.stringify(vars[name])}, expected "301"`
+        );
+      }
+    } else if (vars[name] !== expected) {
       problems.push(
         `reviewed var ${name} is ${JSON.stringify(vars[name])}, expected ${JSON.stringify(expected)}`
       );
+    }
+  }
   const known = new Set(
     [...live.services, ...additions.services].map(exactRedirectBinding)
   );
@@ -728,9 +899,13 @@ export function renderVerifiedRedirectConfig({
   pinPath = REDIRECT_LIVE_PREIMAGE,
 } = {}) {
   const pin = JSON.parse(readFileSync(pinPath, 'utf8'));
-  const rendered = readRedirectConfig(active, { pinPath, livePin: pin });
+  const { rendered, verifiedPromotions } = readRedirectConfigInternal(active, {
+    pinPath,
+    livePin: pin,
+  });
   const problems = redirectPreimageProblems(rendered, pin, {
     additions: pin.reviewedAdditions,
+    verifiedPromotions,
   });
   if (problems.length > 0)
     throw new Error(

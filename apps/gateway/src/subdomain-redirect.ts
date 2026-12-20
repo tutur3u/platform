@@ -1,5 +1,9 @@
 import { getAppBasePath } from '../../../packages/utils/src/app-mounts';
 import {
+  defaultLegacyRedirectStatus,
+  STRICT_CANONICAL_REDIRECT_APPS,
+} from '../../../packages/utils/src/legacy-redirect-defaults.mjs';
+import {
   CANONICAL_MACHINE_PATH_PREFIXES,
   classifyMachinePath,
   decideOneOriginRequest,
@@ -67,26 +71,6 @@ const APP_OWNED_SEO_CUTOVERS = new Set(['forms', 'git']);
 const APP_LABEL = /^[a-z][a-z0-9-]*$/u;
 const HOST_HEADER = /^[a-z0-9.-]+(?::\d+)?$/iu;
 const STRICT_REDIRECT_APPS = new Set(['learn', 'teach', 'nova', 'admin']);
-/**
- * Apps under the strict canonical apex-cutover contract: strict document navigation
- * only, leading /en preserved, trailing slashes collapsed in the same single
- * hop, and raw query preserved byte-for-byte. Isolated from earlier hosts.
- */
-const STRICT_CANONICAL_REDIRECT_APPS = new Set([
-  'chat',
-  'cms',
-  'external',
-  'inventory',
-  'pay',
-  'playground',
-  'research',
-  'store',
-  'storefront',
-  'storefronts',
-  'stores',
-  'track',
-  'workspace',
-]);
 
 export const MACHINE_PATH_PREFIXES = CANONICAL_MACHINE_PATH_PREFIXES;
 
@@ -215,15 +199,9 @@ function plain(status: number, body: string) {
 function legacyRedirectStatus(app: string, env: SubdomainRedirectEnv) {
   const configured =
     env[`${app.replace(/-/gu, '_').toUpperCase()}_LEGACY_REDIRECT_STATUS`];
-  if (
-    typeof configured === 'string' ||
-    app === 'tasks' ||
-    STRICT_CANONICAL_REDIRECT_APPS.has(app)
-  )
-    return parseOneOriginRedirectStatus(
-      typeof configured === 'string' ? configured : undefined
-    );
-  return 301;
+  if (typeof configured === 'string')
+    return parseOneOriginRedirectStatus(configured);
+  return defaultLegacyRedirectStatus(app) === '301' ? 301 : 307;
 }
 
 /**
