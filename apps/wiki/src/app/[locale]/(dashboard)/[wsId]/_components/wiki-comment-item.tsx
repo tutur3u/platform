@@ -11,6 +11,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@tuturuuu/ui/dropdown-menu';
+import { useWorkspaceActor } from '@tuturuuu/ui/hooks/use-workspace-visibility';
 import { toast } from '@tuturuuu/ui/sonner';
 import {
   WikiMarkdown,
@@ -19,7 +20,7 @@ import {
 import { cn } from '@tuturuuu/utils/format';
 import Link from 'next/link';
 import { useFormatter, useTranslations } from 'next-intl';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { WikiCommentDeleteDialog } from './wiki-comment-delete-dialog';
 import type { WikiCommentsTarget } from './wiki-page-comments';
 import { wikiClient } from './wiki-queries';
@@ -43,25 +44,74 @@ export function WikiCommentItem({
 }) {
   const t = useTranslations('wiki.comments');
   const format = useFormatter();
+  const actorScope = useWorkspaceActor();
+  const mountedRef = useRef(true);
   const [confirming, setConfirming] = useState(false);
   const client = wikiClient(target.wsId);
   const { spaceSlug, path } = target;
   const resolved = comment.resolved_at !== null;
   const created = new Date(comment.created_at);
 
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  const isScopeActive = (scope: typeof actorScope) => {
+    if (!mountedRef.current) return false;
+    if (scope) {
+      try {
+        scope.assertActive();
+      } catch {
+        return false;
+      }
+    }
+    return true;
+  };
+
   const resolve = useMutation({
-    mutationFn: () =>
-      client.setCommentResolved(spaceSlug, path, comment.id, !resolved),
-    onSuccess: (result) => onUpdated(result.comment),
-    onError: () => toast.error(t('update_failed')),
+    onMutate: () => ({ scope: actorScope }),
+    mutationFn: async () => {
+      const capturedScope = actorScope;
+      capturedScope?.assertActive();
+      const result = await client.setCommentResolved(
+        spaceSlug,
+        path,
+        comment.id,
+        !resolved
+      );
+      capturedScope?.assertActive();
+      return { comment: result.comment, scope: capturedScope };
+    },
+    onSuccess: ({ comment: updated, scope }) => {
+      if (!isScopeActive(scope)) return;
+      onUpdated(updated);
+    },
+    onError: (_error, _vars, context) => {
+      if (!isScopeActive(context?.scope ?? actorScope)) return;
+      toast.error(t('update_failed'));
+    },
   });
   const remove = useMutation({
-    mutationFn: () => client.deleteComment(spaceSlug, path, comment.id),
-    onSuccess: () => {
+    onMutate: () => ({ scope: actorScope }),
+    mutationFn: async () => {
+      const capturedScope = actorScope;
+      capturedScope?.assertActive();
+      await client.deleteComment(spaceSlug, path, comment.id);
+      capturedScope?.assertActive();
+      return capturedScope;
+    },
+    onSuccess: (scope) => {
+      if (!isScopeActive(scope)) return;
       setConfirming(false);
       onDeleted();
     },
-    onError: () => toast.error(t('delete_failed')),
+    onError: (_error, _vars, context) => {
+      if (!isScopeActive(context?.scope ?? actorScope)) return;
+      toast.error(t('delete_failed'));
+    },
   });
 
   return (

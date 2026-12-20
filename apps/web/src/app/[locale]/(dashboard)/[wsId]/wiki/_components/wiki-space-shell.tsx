@@ -1,13 +1,16 @@
 import { Plus } from '@tuturuuu/icons';
 import { Button } from '@tuturuuu/ui/button';
 import { WikiVisibilityBadge } from '@tuturuuu/ui/wiki/wiki-visibility-badge';
-import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
 import type { ReactNode } from 'react';
 import type { WikiSpaceContext } from '../_lib/context';
 import { wikiHref } from '../_lib/routes';
 import { WikiSpaceDrawer } from './wiki-space-drawer';
-import { type WikiTreePage, WikiSpaceTree } from './wiki-space-tree';
+import {
+  WikiGuardedLink,
+  type WikiTreePage,
+  WikiSpaceTree,
+} from './wiki-space-tree';
 
 export async function WikiSpaceShell({
   ctx,
@@ -48,12 +51,12 @@ export async function WikiSpaceShell({
       >
         <div className="sticky top-0 max-h-dvh space-y-3 overflow-y-auto p-3">
           <div className="space-y-1.5 px-1">
-            <Link
+            <WikiGuardedLink
               className="block truncate font-semibold hover:underline"
               href={href.space(ctx.space.slug)}
             >
               {ctx.space.title}
-            </Link>
+            </WikiGuardedLink>
             <WikiVisibilityBadge visibility={ctx.space.visibility} />
           </div>
           <WikiSpaceTree {...tree} />
@@ -64,10 +67,10 @@ export async function WikiSpaceShell({
               size="sm"
               variant="ghost"
             >
-              <Link href={href.create(ctx.space.slug)}>
+              <WikiGuardedLink href={href.create(ctx.space.slug)}>
                 <Plus aria-hidden className="size-4" />
                 {t('new_page')}
-              </Link>
+              </WikiGuardedLink>
             </Button>
           )}
         </div>

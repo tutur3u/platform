@@ -22,6 +22,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@tuturuuu/ui/select';
+import {
+  guardWikiLinkClick,
+  guardWikiNavigation,
+} from '@tuturuuu/ui/wiki/wiki-unsaved-guard';
 import { WikiVisibilityBadge } from '@tuturuuu/ui/wiki/wiki-visibility-badge';
 import { useTranslations } from 'next-intl';
 import { type ReactNode, useEffect } from 'react';
@@ -132,12 +136,12 @@ function WikiSidebarContent({
       <div className="shrink-0 space-y-2 px-2 pb-2">
         <Select
           onValueChange={(next) => {
-            onNavigate?.();
-            if (next === ALL_SPACES_VALUE) {
-              router.push(href.base);
-            } else {
-              router.push(href.space(next));
-            }
+            const target =
+              next === ALL_SPACES_VALUE ? href.base : href.space(next);
+            guardWikiNavigation(() => {
+              onNavigate?.();
+              router.push(target);
+            });
           }}
           value={selectorValue}
         >
@@ -165,7 +169,17 @@ function WikiSidebarContent({
             <Link
               className="truncate font-medium text-muted-foreground text-xs hover:text-foreground hover:underline"
               href={href.space(activeSpace.slug)}
-              onClick={() => onNavigate?.()}
+              onClick={(event) => {
+                const target = href.space(activeSpace.slug);
+                if (
+                  guardWikiLinkClick(event, () => {
+                    onNavigate?.();
+                    router.push(target);
+                  })
+                ) {
+                  onNavigate?.();
+                }
+              }}
             >
               {activeSpace.title}
             </Link>
@@ -201,7 +215,17 @@ function WikiSidebarContent({
               >
                 <Link
                   href={href.create(spaceSlug)}
-                  onClick={() => onNavigate?.()}
+                  onClick={(event) => {
+                    const target = href.create(spaceSlug);
+                    if (
+                      guardWikiLinkClick(event, () => {
+                        onNavigate?.();
+                        router.push(target);
+                      })
+                    ) {
+                      onNavigate?.();
+                    }
+                  }}
                 >
                   <Plus aria-hidden className="size-4" />
                   {t('new_page')}

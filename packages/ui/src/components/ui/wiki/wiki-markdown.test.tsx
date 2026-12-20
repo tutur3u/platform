@@ -501,4 +501,41 @@ describe('WikiMarkdown router-aware internal links', () => {
       unmount();
     }
   });
+
+  it('preserves blockquote styling, page heading scroll margins, and compact limits', () => {
+    const { container: pageContainer, unmount } = render(
+      <WikiMarkdown
+        hrefForPage={wikiPageHrefFactory('/wiki/ws-1', 'handbook')}
+        internalPrefixes={['/wiki/ws-1/']}
+        markdown={'# Heading\n\n> Quoted line'}
+        spaceSlug="handbook"
+        variant="page"
+      />
+    );
+    const pageRoot = pageContainer.querySelector('.wiki-markdown');
+    expect(pageRoot?.className).toContain('text-foreground');
+    expect(pageRoot?.className).toContain('scroll-mt-24');
+    const quote = pageContainer.querySelector('blockquote');
+    expect(quote?.className).toContain('border-l-4');
+    expect(quote?.className).toContain('text-muted-foreground');
+    unmount();
+
+    const { container: compactContainer } = render(
+      <WikiMarkdown
+        hrefForPage={wikiPageHrefFactory('/wiki/ws-1', 'handbook')}
+        internalPrefixes={['/wiki/ws-1/']}
+        markdown={'# Comment heading\n\nBody'}
+        spaceSlug="handbook"
+        variant="compact"
+      />
+    );
+    const compactRoot = compactContainer.querySelector('.wiki-markdown');
+    expect(compactRoot?.className).toContain('[&_img]:max-h-80');
+    expect(compactRoot?.className).toContain(
+      '[&_:is(h1,h2,h3,h4,h5,h6)]:text-sm'
+    );
+    expect(compactRoot?.className).toContain(
+      '[&_:is(h1,h2,h3,h4,h5,h6)]:font-semibold'
+    );
+  });
 });

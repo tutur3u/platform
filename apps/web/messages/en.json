@@ -24047,7 +24047,11 @@
     "on_this_page": "On this page",
     "page_editor": {
       "cancel": "Cancel",
+      "discard_confirm": "Discard changes",
+      "discard_description": "You have unsaved changes. Leave this page and discard them?",
+      "discard_title": "Discard unsaved changes?",
       "edit_title": "Edit page",
+      "keep_editing": "Keep editing",
       "message_label": "Change message",
       "message_placeholder": "Describe what changed (optional)",
       "new_title": "New page",

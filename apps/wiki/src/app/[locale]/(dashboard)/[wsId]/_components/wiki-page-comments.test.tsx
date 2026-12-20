@@ -8,10 +8,12 @@ import {
   waitFor,
 } from '@testing-library/react';
 import type { WikiComment } from '@tuturuuu/internal-api/wiki';
+import { WorkspaceVisibilityProvider } from '@tuturuuu/ui/hooks/use-workspace-visibility';
 import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import messages from '../../../../../../messages/en.json';
 import { WikiPageComments } from './wiki-page-comments';
+import { wikiKeys } from './wiki-queries';
 
 const api = vi.hoisted(() => ({
   listComments: vi.fn(),
@@ -162,5 +164,74 @@ describe('WikiPageComments', () => {
     );
     await screen.findByText('No comments yet');
     expect(api.deleteComment).toHaveBeenCalledWith('guide', 'overview', 'a');
+  });
+
+  it('scopes comments by actor and discards a deferred actor A creation after actor B mounts', async () => {
+    let resolveAdd!: (value: { comment: WikiComment }) => void;
+    api.addComment.mockReturnValue(
+      new Promise<{ comment: WikiComment }>((resolve) => {
+        resolveAdd = resolve;
+      })
+    );
+
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const target = {
+      wsId: 'ws',
+      spaceSlug: 'guide',
+      path: 'overview',
+      wikiBase: '/wiki/en/ws',
+      assetPrefix: '/api/v1/workspaces/ws/wiki/spaces/guide/assets',
+    };
+
+    const renderActor = (actorId: 'A' | 'B', initial: WikiComment[]) => (
+      <QueryClientProvider client={client}>
+        <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">
+          <WorkspaceVisibilityProvider actorId={actorId}>
+            <WikiPageComments
+              canEdit={false}
+              canManage={false}
+              initialComments={initial}
+              now={now}
+              target={target}
+            />
+          </WorkspaceVisibilityProvider>
+        </NextIntlClientProvider>
+      </QueryClientProvider>
+    );
+
+    const { rerender, unmount } = render(renderActor('A', []));
+    const input = screen.getByPlaceholderText('Write a comment in Markdown');
+    fireEvent.change(input, { target: { value: 'Actor A private note' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Comment' }));
+    await waitFor(() => expect(api.addComment).toHaveBeenCalledTimes(1));
+
+    // Switch to actor B on the shared QueryClient before actor A resolves.
+    client.removeQueries({ queryKey: wikiKeys.root });
+    rerender(renderActor('B', []));
+
+    resolveAdd({
+      comment: comment('late-a', 'Alice', true, {
+        body_md: 'Actor A private note',
+      }),
+    });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(screen.queryByText('Actor A private note')).toBeNull();
+    expect(screen.queryByLabelText('Comment actions')).toBeNull();
+    expect(
+      client.getQueryData(wikiKeys.comments('ws', 'guide', 'overview', 'B'))
+    ).toEqual([]);
+    expect(
+      client.getQueryData(wikiKeys.comments('ws', 'guide', 'overview'))
+    ).toBeUndefined();
+
+    // Actor B's next read on the same QueryClient remains clean with no A leak.
+    unmount();
+    render(renderActor('B', []));
+    expect(screen.getByText('No comments yet')).toBeTruthy();
+    expect(screen.queryByText('Actor A private note')).toBeNull();
+    expect(screen.queryByLabelText('Comment actions')).toBeNull();
   });
 });

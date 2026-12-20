@@ -20,8 +20,10 @@ export const wikiKeys = {
     ['wiki', wsId, 'search', q, space ?? null] as const,
   members: (wsId: string, space: string) =>
     ['wiki', wsId, 'members', space] as const,
-  comments: (wsId: string, space: string, path: string) =>
-    ['wiki', wsId, 'comments', space, path] as const,
+  comments: (wsId: string, space: string, path: string, actorId?: string) =>
+    actorId === undefined
+      ? (['wiki', wsId, 'comments', space, path] as const)
+      : (['wiki', wsId, 'comments', space, path, actorId] as const),
   revision: (wsId: string, space: string, path: string, revision: number) =>
     ['wiki', wsId, 'revision', space, path, revision] as const,
 };

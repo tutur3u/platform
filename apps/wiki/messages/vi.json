@@ -292,7 +292,11 @@
     "on_this_page": "Mục lục",
     "page_editor": {
       "cancel": "Hủy",
+      "discard_confirm": "Hủy thay đổi",
+      "discard_description": "Bạn có thay đổi chưa lưu. Rời khỏi trang này và hủy các thay đổi đó?",
+      "discard_title": "Hủy thay đổi chưa lưu?",
       "edit_title": "Chỉnh sửa trang",
+      "keep_editing": "Tiếp tục chỉnh sửa",
       "message_label": "Ghi chú thay đổi",
       "message_placeholder": "Mô tả thay đổi (không bắt buộc)",
       "new_title": "Trang mới",

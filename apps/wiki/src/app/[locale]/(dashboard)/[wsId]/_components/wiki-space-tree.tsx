@@ -15,6 +15,10 @@ import {
 } from '@tuturuuu/ui/alert-dialog';
 import { toast } from '@tuturuuu/ui/sonner';
 import { WikiPageTree } from '@tuturuuu/ui/wiki/wiki-page-tree';
+import {
+  guardWikiLinkClick,
+  guardWikiNavigation,
+} from '@tuturuuu/ui/wiki/wiki-unsaved-guard';
 import { isWithinWikiPath } from '@tuturuuu/wiki-core/source';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
@@ -93,14 +97,31 @@ export function WikiSpaceTree({
         activePath={activePath}
         hrefBase={spaceHref}
         linkComponent={Link}
-        onLinkClick={onNavigate ? () => onNavigate() : undefined}
+        onLinkClick={(linkHref, event) => {
+          const pagePath = linkHref.startsWith(`${spaceHref}/`)
+            ? linkHref.slice(spaceHref.length + 1)
+            : '';
+          const target = pagePath
+            ? href.page(spaceSlug, pagePath)
+            : href.space(spaceSlug);
+          if (
+            guardWikiLinkClick(event, () => {
+              onNavigate?.();
+              router.push(target);
+            })
+          ) {
+            onNavigate?.();
+          }
+        }}
         pages={pages}
         readOnly={!canEdit}
         {...(canEdit && {
           onReorder: (positions) => reorder.mutate(positions),
           onAddChild: (row) => {
-            onNavigate?.();
-            router.push(href.create(spaceSlug, row.path));
+            guardWikiNavigation(() => {
+              onNavigate?.();
+              router.push(href.create(spaceSlug, row.path));
+            });
           },
           onMove: (row) => setMoving(lookup(row) ?? null),
           onArchive: (row) => setArchiving(lookup(row) ?? null),

@@ -277,7 +277,8 @@ function createComponents(
     p: ({ node, children, className }: ComponentProps<'p'> & ExtraProps) => {
       const bare = bareEmbedHref(node);
       const safe = bare ? guard(bare) : null;
-      if (safe && wikiEmbedFor(safe)) return <WikiEmbed href={safe} />;
+      if (safe && isExternal(safe) && wikiEmbedFor(safe))
+        return <WikiEmbed href={safe} />;
       return <p className={className}>{children}</p>;
     },
     blockquote: ({
@@ -286,12 +287,19 @@ function createComponents(
       className,
       ...props
     }: ComponentProps<'blockquote'> & ExtraProps) => {
-      const callout = node?.properties?.dataCallout;
+      const callout =
+        (props as Record<string, unknown>)['data-callout'] ??
+        node?.properties?.dataCallout;
       if (isWikiCalloutKind(callout)) {
         return <WikiCallout kind={callout}>{children}</WikiCallout>;
       }
       return (
-        <blockquote {...props} className={className}>
+        <blockquote
+          className={cn(
+            'my-4 border-l-4 border-border pl-4 text-muted-foreground',
+            className
+          )}
+        >
           {children}
         </blockquote>
       );
@@ -321,6 +329,7 @@ export function WikiMarkdownView({
   /** Optional hook to normalize internal hrefs (e.g. legacy Web Wiki paths) before routing. */
   resolveHref?: (href: string) => string;
 }) {
+  const compact = variant === 'compact';
   const prefixKey = internalPrefixes.join('\0');
   const components = useMemo(
     () =>
@@ -336,19 +345,21 @@ export function WikiMarkdownView({
   return (
     <div
       className={cn(
-        'wiki-markdown min-w-0 max-w-none',
-        variant === 'compact' ? 'text-sm leading-6' : 'text-base leading-7',
+        'wiki-markdown min-w-0 max-w-none text-foreground',
+        compact
+          ? 'text-sm leading-6 [&_:is(h1,h2,h3,h4,h5,h6)]:font-semibold [&_:is(h1,h2,h3,h4,h5,h6)]:text-sm [&_img]:max-h-80'
+          : 'leading-7 [&_:is(h1,h2,h3,h4,h5,h6)]:scroll-mt-24',
         className
       )}
     >
       <Streamdown
         components={components}
+        controls={{ code: !compact, mermaid: !compact, table: !compact }}
         linkSafety={{ enabled: false }}
         mode="static"
+        parseIncompleteMarkdown={false}
         plugins={plugins}
-        rehypePlugins={
-          variant === 'compact' ? compactRehypePlugins : rehypePlugins
-        }
+        rehypePlugins={compact ? compactRehypePlugins : rehypePlugins}
       >
         {markdown}
       </Streamdown>

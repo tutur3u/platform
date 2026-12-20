@@ -13,11 +13,15 @@ import {
 } from '@tuturuuu/ui/alert-dialog';
 import { toast } from '@tuturuuu/ui/sonner';
 import { WikiPageTree } from '@tuturuuu/ui/wiki/wiki-page-tree';
+import {
+  guardWikiLinkClick,
+  guardWikiNavigation,
+} from '@tuturuuu/ui/wiki/wiki-unsaved-guard';
 import { isWithinWikiPath } from '@tuturuuu/wiki-core/source';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { useState } from 'react';
+import { type ComponentProps, useState } from 'react';
 import { wikiHref } from '../_lib/routes';
 import { WikiMoveDialog } from './wiki-move-dialog';
 import { wikiClient } from './wiki-queries';
@@ -28,6 +32,24 @@ export interface WikiTreePage {
   title: string;
   position: number;
   revision: number;
+}
+
+export function WikiGuardedLink({
+  href,
+  onClick,
+  ...props
+}: ComponentProps<typeof Link> & { href: string }) {
+  const router = useRouter();
+  return (
+    <Link
+      {...props}
+      href={href}
+      onClick={(event) => {
+        onClick?.(event);
+        guardWikiLinkClick(event, () => router.push(href));
+      }}
+    />
+  );
 }
 
 export function WikiSpaceTree({
@@ -82,14 +104,25 @@ export function WikiSpaceTree({
         activePath={activePath}
         hrefBase={href.space(spaceSlug)}
         linkComponent={Link}
-        onLinkClick={onNavigate ? () => onNavigate() : undefined}
+        onLinkClick={(linkHref, event) => {
+          if (
+            guardWikiLinkClick(event, () => {
+              onNavigate?.();
+              router.push(linkHref);
+            })
+          ) {
+            onNavigate?.();
+          }
+        }}
         pages={pages}
         readOnly={!canEdit}
         {...(canEdit && {
           onReorder: (positions) => reorder.mutate(positions),
           onAddChild: (row) => {
-            onNavigate?.();
-            router.push(href.create(spaceSlug, row.path));
+            guardWikiNavigation(() => {
+              onNavigate?.();
+              router.push(href.create(spaceSlug, row.path));
+            });
           },
           onMove: (row) => setMoving(lookup(row) ?? null),
           onArchive: (row) => setArchiving(lookup(row) ?? null),

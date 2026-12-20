@@ -9,6 +9,11 @@ import { wikiPageHrefFactory } from '@tuturuuu/ui/wiki/wiki-markdown';
 import { WikiMarkdownEditor } from '@tuturuuu/ui/wiki/wiki-markdown-editor';
 import { WikiTemplatePicker } from '@tuturuuu/ui/wiki/wiki-template-picker';
 import {
+  guardWikiLinkClick,
+  useWikiUnsavedGuard,
+  WikiUnsavedChangesDialog,
+} from '@tuturuuu/ui/wiki/wiki-unsaved-guard';
+import {
   joinWikiPath,
   slugifyWikiSegment,
   type WikiTemplateId,
@@ -18,7 +23,7 @@ import {
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { type FormEvent, useEffect, useState } from 'react';
+import { type FormEvent, useState } from 'react';
 import { wikiHref } from '../_lib/routes';
 import { useWikiPageSave } from './use-wiki-page-save';
 import { wikiClient } from './wiki-queries';
@@ -70,12 +75,10 @@ export function WikiPageEditor({
     },
   });
 
-  useEffect(() => {
-    if (!dirty || save.isSuccess) return;
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [dirty, save.isSuccess]);
+  const cancelHref = initial
+    ? href.page(spaceSlug, initial.path)
+    : href.space(spaceSlug);
+  const guard = useWikiUnsavedGuard({ dirty, disabled: save.isSuccess });
 
   const submit = (event?: FormEvent, revision = baseRevision) => {
     event?.preventDefault();
@@ -125,10 +128,9 @@ export function WikiPageEditor({
         <div className="flex gap-2">
           <Button asChild variant="ghost">
             <Link
-              href={
-                initial
-                  ? href.page(spaceSlug, initial.path)
-                  : href.space(spaceSlug)
+              href={cancelHref}
+              onClick={(event) =>
+                guardWikiLinkClick(event, () => router.push(cancelHref))
               }
             >
               {t('cancel')}
@@ -212,6 +214,15 @@ export function WikiPageEditor({
         searchPages={searchPages}
         spaceSlug={spaceSlug}
         value={body}
+      />
+      <WikiUnsavedChangesDialog
+        cancelLabel={t('keep_editing')}
+        description={t('discard_description')}
+        discardLabel={t('discard_confirm')}
+        onCancel={guard.cancel}
+        onDiscard={guard.discard}
+        open={guard.open}
+        title={t('discard_title')}
       />
     </form>
   );
