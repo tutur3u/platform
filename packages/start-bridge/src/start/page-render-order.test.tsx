@@ -281,6 +281,10 @@ describe('concurrent page segments', () => {
     async (kind) => {
       const response = new Headers({ [OUTSIDE_APP_LOCATION_HEADER]: '/old' });
       const source = new Headers({ cookie: 'keep=yes' });
+      const losingWrite = deferred();
+      let parentCookie: string | null = null;
+      let siblingKeep: string | undefined;
+      let siblingTrial: string | undefined;
       const observed: string[] = [];
       const tasks: Promise<unknown>[] = [];
       const callbacks: string[] = [];
@@ -293,6 +297,7 @@ describe('concurrent page segments', () => {
           const jar = await cookies();
           jar.set('trial', 'losing');
           jar.delete('keep');
+          losingWrite.release();
           const ctx = bridgeRequest();
           ctx.responseHeaders.set('cache-control', 'public');
           ctx.waitUntil?.(Promise.resolve());
@@ -305,7 +310,13 @@ describe('concurrent page segments', () => {
         },
         [
           async () => {
-            (await cookies()).set('chosen', 'yes');
+            // Read before the winning write can mask a shared cookie source.
+            await losingWrite.wait;
+            parentCookie = source.get('cookie');
+            const jar = await cookies();
+            siblingKeep = jar.get('keep')?.value;
+            siblingTrial = jar.get('trial')?.value;
+            jar.set('chosen', 'yes');
             bridgeRequest().observeNavigation?.('/chosen', winner);
             after(() => {
               callbacks.push('chosen');
@@ -322,6 +333,9 @@ describe('concurrent page segments', () => {
       );
       await expect(result).rejects.toBe(winner);
       await Promise.all(tasks);
+      expect(parentCookie).toBe('keep=yes');
+      expect(siblingKeep).toBe('yes');
+      expect(siblingTrial).toBeUndefined();
       expect(response.getSetCookie()).toHaveLength(1);
       expect(response.getSetCookie()[0]).toContain('chosen=yes');
       expect(response.has(OUTSIDE_APP_LOCATION_HEADER)).toBe(false);
