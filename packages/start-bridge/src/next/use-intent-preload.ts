@@ -1,7 +1,6 @@
 'use client';
 
 import { type AnyRouter, useRouter } from '@tanstack/react-router';
-import { rawSearchFromHref, rawSearchPreloadState } from '../start/page-params';
 import {
   type FocusEvent,
   type MouseEvent,
@@ -21,13 +20,10 @@ const INTENT_PRELOAD_DELAY_MS = 50;
  * click to navigate normally.
  */
 function preloadHref(router: AnyRouter, href: string) {
-  const options = rawSearchFromHref(href)
-    ? { href, state: rawSearchPreloadState(href) }
-    : { href };
   void router
-    .preloadRoute(
-      options as unknown as Parameters<AnyRouter['preloadRoute']>[0]
-    )
+    .preloadRoute({ href } as unknown as Parameters<
+      AnyRouter['preloadRoute']
+    >[0])
     .catch(() => {});
 }
 

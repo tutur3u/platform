@@ -5,7 +5,6 @@ import { formatUrl } from 'next/dist/shared/lib/router/utils/format-url';
 import type { LinkProps } from 'next/link';
 import { type AnchorHTMLAttributes, forwardRef } from 'react';
 import { withAppBase } from '../start/base-path';
-import { rawSearchNavigationState } from '../start/page-params';
 import { useIntentPreload } from './use-intent-preload';
 
 type Props = Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'href'> & {
@@ -74,7 +73,6 @@ export default forwardRef<HTMLAnchorElement, Props>(function BridgeLink(
         event.preventDefault();
         void router.navigate({
           href: path,
-          state: rawSearchNavigationState(path) as never,
           replace,
           resetScroll: scroll !== false,
         });

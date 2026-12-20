@@ -1,4 +1,7 @@
-import { withAppBase } from '../core/app-url';
+import {
+  defaultParseSearch,
+  defaultStringifySearch,
+} from '@tanstack/router-core';
 import { maybeBridgeRequest } from '../core/request-context';
 import type { RouteParams } from '../core/route-match';
 
@@ -9,23 +12,22 @@ import type { RouteParams } from '../core/route-match';
 export const PAGE_PARAMS = Symbol.for('tuturuuu.start-bridge.page-params');
 export const PAGE_SEARCH = Symbol.for('tuturuuu.start-bridge.page-search');
 export const RAW_SEARCH_PARAMS = Symbol.for('tuturuuu.start-bridge.raw-search');
-/** Serializable history/router state key carrying the exact raw `?query` string. */
-export const RAW_SEARCH_STATE_KEY = '__tuturuuuRawSearch';
-/** Ephemeral intent id linking a router location to an in-memory bridge navigation/preload. */
-export const RAW_SEARCH_INTENT_KEY = '__tuturuuuRawSearchIntent';
+const RAW_SEARCH_META = Symbol.for('tuturuuu.start-bridge.raw-search-meta');
 
-export type RawSearchIntentKind = 'navigate' | 'preload';
-
-interface RawSearchIntentEntry {
-  pathname: string;
-  rawSearch: string;
-  kind: RawSearchIntentKind;
-  activeLocation?: object;
+interface RawSearchMeta {
+  /** Exact raw `?query` string (either `""` or starting with `"?"`). */
+  raw: string;
+  /** Default-stringified snapshot at parse time to detect caller edits. */
+  normalized: string;
 }
 
-const MAX_RAW_SEARCH_INTENTS = 64;
-const rawSearchIntents = new Map<string, RawSearchIntentEntry>();
-let nextRawSearchIntentSeq = 0;
+function safeDefaultStringifySearch(search: Record<string, unknown>): string {
+  try {
+    return defaultStringifySearch(search);
+  } catch {
+    return '';
+  }
+}
 
 /** Extracts the exact raw `?query` (including bare `?`) from a URL or path. */
 export function rawSearchFromHref(href: string | undefined): string {
@@ -35,152 +37,45 @@ export function rawSearchFromHref(href: string | undefined): string {
   return question >= 0 ? withoutHash.slice(question) : '';
 }
 
-function pathnameFromHref(href: string): string {
-  return href.split(/[?#]/u, 1)[0] || '/';
-}
-
-/** Reads TanStack History's unique per-entry key from `location.state`, if present. */
-export function readHistoryKey(state: unknown): string | undefined {
-  if (!state || typeof state !== 'object') return undefined;
-  const record = state as Record<string, unknown>;
-  if (typeof record.__TSR_key === 'string' && record.__TSR_key.length > 0) {
-    return record.__TSR_key;
-  }
-  if (typeof record.key === 'string' && record.key.length > 0) {
-    return record.key;
-  }
-  return undefined;
-}
-
-/** True when `state` carries TanStack History's numeric entry index. */
-export function hasHistoryIndex(state: unknown): boolean {
-  if (!state || typeof state !== 'object') return false;
-  return typeof (state as Record<string, unknown>).__TSR_index === 'number';
-}
-
-function createRawSearchIntentState(
-  href: string,
-  kind: RawSearchIntentKind
-): Record<string, string> {
-  const rawSearch = rawSearchFromHref(href);
-  if (typeof window === 'undefined') {
-    return { [RAW_SEARCH_STATE_KEY]: rawSearch };
-  }
-  nextRawSearchIntentSeq += 1;
-  const intentId = `${kind}-${nextRawSearchIntentSeq}-${Math.random().toString(36).slice(2, 10)}`;
-  rawSearchIntents.set(intentId, {
-    pathname: pathnameFromHref(href),
-    rawSearch,
-    kind,
+/**
+ * Router `parseSearch` that retains the exact raw `?query` bytes alongside
+ * TanStack Router's default parsed values. Stored on an enumerable Symbol so
+ * `{ ...parentSearch }` spreads carry it into `loaderDeps` while `Object.keys`,
+ * `for..in`, and `JSON.stringify` stay unchanged for consumers.
+ */
+export function parseBridgeSearch(searchStr: string): Record<string, unknown> {
+  const raw =
+    searchStr.length === 0
+      ? ''
+      : searchStr[0] === '?'
+        ? searchStr
+        : `?${searchStr}`;
+  const parsed = defaultParseSearch(raw) as Record<string, unknown>;
+  const normalized = safeDefaultStringifySearch(parsed);
+  Object.defineProperty(parsed, RAW_SEARCH_META, {
+    value: { raw, normalized } satisfies RawSearchMeta,
+    enumerable: true,
+    configurable: true,
   });
-  if (rawSearchIntents.size > MAX_RAW_SEARCH_INTENTS) {
-    const oldest = rawSearchIntents.keys().next().value;
-    if (oldest !== undefined) rawSearchIntents.delete(oldest);
-  }
-  return {
-    [RAW_SEARCH_STATE_KEY]: rawSearch,
-    [RAW_SEARCH_INTENT_KEY]: intentId,
-  };
+  return parsed;
 }
 
 /**
- * Builds router location state for a trusted bridge navigation (`Link` click,
- * `useRouter().push/replace`), binding the exact raw `?query` to an ephemeral
- * in-memory intent separate from untrusted persisted history state.
+ * Router `stringifySearch` that round-trips the exact raw `?query` bytes
+ * whenever the parsed search object has not been edited by a caller (e.g.
+ * `navigate({ search: (prev) => ({ ...prev, tab: 2 }) })`).
  */
-export function rawSearchNavigationState(href: string): Record<string, string> {
-  return createRawSearchIntentState(href, 'navigate');
-}
-
-/**
- * Builds router location state for a trusted bridge preload (`Link` hover/touch,
- * `useRouter().prefetch`), kept isolated from committed navigation state.
- */
-export function rawSearchPreloadState(href: string): Record<string, string> {
-  return createRawSearchIntentState(href, 'preload');
-}
-
-/** Backward-compatible alias for `rawSearchNavigationState`. */
-export function rawSearchState(href: string): Record<string, string> {
-  return rawSearchNavigationState(href);
-}
-
-/** Reads the raw `?query` string bound to a router location's `state`, if any. */
-export function readRawSearchState(state: unknown): string | undefined {
-  if (!state || typeof state !== 'object') return undefined;
-  const value = (state as Record<string, unknown>)[RAW_SEARCH_STATE_KEY];
-  return typeof value === 'string' ? value : undefined;
-}
-
-/** Reads the ephemeral bridge raw-search intent id from `location.state`, if any. */
-export function readRawSearchIntent(state: unknown): string | undefined {
-  if (!state || typeof state !== 'object') return undefined;
-  const value = (state as Record<string, unknown>)[RAW_SEARCH_INTENT_KEY];
-  return typeof value === 'string' ? value : undefined;
-}
-
-/**
- * Consumes a trusted in-flight navigation intent once its location commits,
- * returning its raw `?query` string so the browser history URL can preserve
- * exact bytes (keeping SSR reload and history back/forward aligned) while
- * preventing inherited `state: true` navigations from ever reusing the intent.
- */
-export function consumeCommittedRawSearchIntent(
-  state: unknown
-): string | undefined {
-  const intentId = readRawSearchIntent(state);
-  if (!intentId) return undefined;
-  const entry = rawSearchIntents.get(intentId);
-  if (!entry || entry.kind !== 'navigate') return undefined;
-  rawSearchIntents.delete(intentId);
-  const stateSearch = readRawSearchState(state);
-  return stateSearch === entry.rawSearch ? entry.rawSearch : undefined;
-}
-
-/**
- * Resolves a trusted in-flight bridge raw-search intent for the exact router
- * `location` currently transitioning or preloading.
- */
-export function resolveRawSearchIntent(
-  location: object & { state?: unknown },
-  options: {
-    pathname: string;
-    pathOnly: string;
-    cause?: 'enter' | 'stay' | 'preload';
-    matchesNormalized: (rawSearch: string) => boolean;
+export function stringifyBridgeSearch(search: Record<string, unknown>): string {
+  const meta =
+    search && typeof search === 'object'
+      ? ((search as Record<symbol, unknown>)[RAW_SEARCH_META] as
+          | RawSearchMeta
+          | undefined)
+      : undefined;
+  if (meta && safeDefaultStringifySearch(search) === meta.normalized) {
+    return meta.raw;
   }
-): string | undefined {
-  const intentId = readRawSearchIntent(location.state);
-  if (!intentId) return undefined;
-  const entry = rawSearchIntents.get(intentId);
-  if (!entry) return undefined;
-
-  const expectedKind: RawSearchIntentKind =
-    options.cause === 'preload' ? 'preload' : 'navigate';
-  if (entry.kind !== expectedKind) return undefined;
-
-  const stateSearch = readRawSearchState(location.state);
-  if (stateSearch !== entry.rawSearch) return undefined;
-
-  const expectedPath = withAppBase(options.pathname);
-  if (
-    entry.pathname !== options.pathname &&
-    entry.pathname !== options.pathOnly &&
-    entry.pathname !== expectedPath
-  ) {
-    return undefined;
-  }
-
-  if (!options.matchesNormalized(entry.rawSearch)) return undefined;
-
-  if (entry.activeLocation === location) {
-    return entry.rawSearch;
-  }
-  if (entry.activeLocation !== undefined) {
-    return undefined;
-  }
-  entry.activeLocation = location;
-  return entry.rawSearch;
+  return safeDefaultStringifySearch(search);
 }
 
 /**
