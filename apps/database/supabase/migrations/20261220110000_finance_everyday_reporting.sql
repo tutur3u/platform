@@ -26,6 +26,9 @@ declare
   can_describe boolean;
   can_category boolean;
   can_list boolean;
+  can_manage boolean;
+  view_expenses boolean;
+  view_incomes boolean;
   starts timestamptz;
   ends timestamptz;
   prior_starts timestamptz;
@@ -50,12 +53,15 @@ begin
     _ws_id, _actor_id, 'view_confidential_amount'
   );
   can_list := public.has_workspace_permission(_ws_id, _actor_id, 'view_transactions');
+  can_manage := public.has_workspace_permission(_ws_id, _actor_id, 'manage_finance');
+  view_expenses := public.has_workspace_permission(_ws_id, _actor_id, 'view_expenses');
+  view_incomes := public.has_workspace_permission(_ws_id, _actor_id, 'view_incomes');
   can_describe := public.has_workspace_permission(_ws_id, _actor_id, 'view_confidential_description');
   can_category := public.has_workspace_permission(_ws_id, _actor_id, 'view_confidential_category');
 
   return (
     with visible as materialized (
-      select t.id, t.taken_at, t.amount::numeric as amount,
+      select t.id, t.wallet_id, t.taken_at, t.amount::numeric as amount,
         (t.taken_at at time zone zone_name)::date as local_day,
         t.taken_at >= starts as in_period,
         coalesce(t.exclude_from_everyday_override, c.exclude_from_everyday, false) as one_off,
@@ -102,9 +108,24 @@ begin
       where a.currency = _currency and src.taken_at >= starts and src.taken_at < ends
         and src.amount is not null and dst.amount is not null
         and (can_amount or (not src.is_amount_confidential and not dst.is_amount_confidential))
+    ), wallet_windows as (
+      -- Match get_wallet_transactions_with_permissions for the two detail lists.
+      -- Workspace statistics keep the existing view_finance_stats semantics.
+      select wl.wallet_id, min(now() - make_interval(days =>
+        public.get_wallet_viewing_window_days(wl.viewing_window, wl.custom_days)
+      )) as starts_at
+      from public.workspace_roles wr
+      join public.workspace_role_members rm on rm.role_id = wr.id
+      join public.workspace_role_wallet_whitelist wl on wl.role_id = wr.id
+      where wr.ws_id = _ws_id and rm.user_id = _actor_id and not can_manage
+      group by wl.wallet_id
     ), details as (
       select id, taken_at, local_day, amount, description, category_name, one_off, override_flag
-      from visible where can_list and in_period
+      from visible v left join wallet_windows win on win.wallet_id = v.wallet_id
+      where can_list and in_period
+        and (can_manage or taken_at >= win.starts_at)
+        and ((not view_expenses and not view_incomes)
+          or (view_expenses and amount < 0) or (view_incomes and amount > 0))
     ), capital as (
       select * from details where one_off
         and (_before_at is null or (taken_at, id) < (_before_at, _before_id))

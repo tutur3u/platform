@@ -122,8 +122,7 @@ values
 -- Day 1 (2026-11-10): income 1000, expense 300, confidential income 50,
 -- and a 500 transfer A -> B. Day 2 (2026-11-11): only a 200 transfer A -> B.
 -- Day 3 (2026-11-12): only a cross-currency transfer, 100 out of A (VND) and
--- 4 into C (USD). Its legs do not net to zero, so the balance assertions can
--- tell a filtered balance (750) from the unfiltered one (654).
+-- 4 into C (USD). Count only the origin, even when currencies differ.
 insert into public.wallet_transactions (
   id,
   wallet_id,
@@ -280,6 +279,25 @@ begin
   insert into public.workspace_role_permissions (ws_id, role_id, permission, enabled)
   values (ws,'10000000-0000-0000-0000-000000001685','view_transactions',true)
   on conflict (ws_id, permission, role_id) do update set enabled = true;
+  set local role service_role;
+  report := private.get_finance_overview_report_v2(ws,privileged,'2026-11-10','2026-11-12','VND',false,false);
+  if report->'capital' <> '[]'::jsonb or report->'recent' <> '[]'::jsonb
+  then raise exception 'non-manager saw unlisted wallet details'; end if;
+  reset role;
+  insert into public.workspace_role_wallet_whitelist (role_id, wallet_id, viewing_window, custom_days)
+  values ('10000000-0000-0000-0000-000000001685','10000000-0000-0000-0000-000000001687',
+    'custom', greatest(1, current_date - date '2026-11-09' + 2));
+  insert into public.workspace_role_permissions (ws_id, role_id, permission, enabled)
+  values (ws,'10000000-0000-0000-0000-000000001685','view_expenses',true)
+  on conflict (ws_id, permission, role_id) do update set enabled = true;
+  set local role service_role;
+  report := private.get_finance_overview_report_v2(ws,privileged,'2026-11-10','2026-11-12','VND',false,false);
+  if jsonb_array_length(report->'capital') <> 1 or (report#>>'{capital,0,amount}')::numeric <> -300
+    or report->'recent' <> '[]'::jsonb
+  then raise exception 'directional permission failed'; end if;
+  reset role;
+  update public.workspace_role_permissions set enabled = false
+  where role_id = '10000000-0000-0000-0000-000000001685' and permission = 'view_expenses';
   set local role service_role;
   report := private.get_finance_overview_report_v2(ws,privileged,'2026-11-10','2026-11-12','VND',false,false);
   if not report @> '{"capital":[{"id":"10000000-0000-0000-0000-000000001690",
