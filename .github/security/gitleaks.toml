@@ -22,6 +22,13 @@ paths = ['''^scripts/fixtures/meet-erase-inventory\.json$''']
 regexes = ['''^\s+"[A-Za-z0-9_./()\[\]-]+": "[0-9a-f]{64}",?$''']
 
 [[allowlists]]
+description = "28a6f0d6: public Supabase CLI local demo JWTs and their SHA-256 pins (E301); expires with history window"
+condition = "AND"
+targetRules = ['generic-api-key', 'jwt']
+commits = ['28a6f0d668000e4eae79968cff2d8d2731544b7a']
+paths = ['''^apps/storefront/cloudflare/e2e-serve\.mjs$''', '''^apps/storefront/cloudflare/e2e-serve\.test\.ts$''']
+
+[[allowlists]]
 description = "CocoaPods SPEC CHECKSUMS entries contain SHA-1 content digests"
 targetRules = ['generic-api-key']
 condition = "AND"
