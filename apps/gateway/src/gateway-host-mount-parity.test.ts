@@ -1,10 +1,26 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { ONE_ORIGIN_APP_BASE_PATHS } from '../../../packages/utils/src/app-mounts';
-import { defaultLegacyRedirectStatus } from '../../../packages/utils/src/legacy-redirect-defaults.mjs';
 import redirectWorker from './subdomain-redirect-worker';
 import gatewayWorker from './worker';
 
 const navigation = { accept: 'text/html', 'sec-fetch-mode': 'navigate' };
+// Independent expected-status contract for default (unset) status vars:
+// tasks and reviewed strict-cutover canary apps default to 307; every other
+// serving host defaults to 301. Kept independent of the worker helper so
+// default status drift (e.g. flipping wiki to 307) fails this test directly.
+const EXPECTED_CANARY_307_APPS = new Set([
+  'chat',
+  'cms',
+  'external',
+  'inventory',
+  'pay',
+  'playground',
+  'research',
+  'storefront',
+  'tasks',
+  'track',
+  'workspace',
+]);
 const worldsRedirectPaths: Record<string, string> = {
   hive: '/worlds/labs',
   mind: '/worlds/mind',
@@ -46,7 +62,9 @@ it.each([...Object.entries(ONE_ORIGIN_APP_BASE_PATHS), ['lms', '/lms']])(
       expect(await redirect.text()).toBe(app);
       expect(fetch).toHaveBeenCalledExactlyOnceWith(navigationRequest);
     } else {
-      expect(redirect.status).toBe(Number(defaultLegacyRedirectStatus(app)));
+      expect(redirect.status).toBe(
+        EXPECTED_CANARY_307_APPS.has(app) ? 307 : 301
+      );
       expect(redirect.headers.get('location')).toBe(
         `https://tuturuuu.com${worldsRedirectPaths[app] ?? basePath}${query}`
       );

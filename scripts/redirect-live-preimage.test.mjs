@@ -453,6 +453,10 @@ test('redirect var keys with trailing spaces, whitespace or control characters f
     'SHARED_HOST ',
     'EXTRA\tVAR',
     'EXTRA\u0007VAR',
+    'EXTRA\u200CVAR',
+    'EXTRA\uFEFFVAR',
+    '\uFEFFPAY_LEGACY_REDIRECT_STATUS',
+    'PAY_LEGACY_REDIRECT_STATUS\u200C',
   ]) {
     const badLive = structuredClone(pin);
     badLive.vars[badKey] = '301';

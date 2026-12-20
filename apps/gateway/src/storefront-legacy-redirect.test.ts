@@ -384,6 +384,8 @@ function assertStorefrontFullParity(probe: StorefrontBridgeParityProbe) {
  * `SUBDOMAIN_REDIRECT_APPS` unless Storefront alias parity holds completely.
  * Also fails closed on partial machine-path drift even before activation.
  */
+const CANONICAL_REDIRECT_APP_LABEL = /^[a-z](?:[a-z0-9]|-(?=[a-z0-9]))*$/u;
+
 function assertStorefrontActivationHold(
   wranglerJsonc: string,
   probe: StorefrontBridgeParityProbe
@@ -394,9 +396,19 @@ function assertStorefrontActivationHold(
     );
   }
   const activeApps = parseCommittedRedirectApps(wranglerJsonc);
+  for (const app of activeApps) {
+    if (!CANONICAL_REDIRECT_APP_LABEL.test(app)) {
+      throw new Error(
+        `Noncanonical redirect app label ${JSON.stringify(app)} in wrangler.subdomain-redirect.jsonc`
+      );
+    }
+  }
+  const normalizedActiveApps = new Set(
+    activeApps.map((entry) => entry.toLowerCase())
+  );
   if (!probe.parityPassed) {
     for (const label of STOREFRONT_LABELS) {
-      if (activeApps.includes(label)) {
+      if (normalizedActiveApps.has(label)) {
         throw new Error(
           `Cannot activate ${label} in wrangler.subdomain-redirect.jsonc while Storefront alias wrapResponse redirects machine/non-nav requests (e.g. ${probe.redirectedMachine[0]})`
         );
@@ -540,6 +552,16 @@ describe('Storefront legacy redirect declarations and behavioral machine-path pa
         ).toThrow(new RegExp(`Cannot activate ${label}`, 'u'));
       }
     }
+
+    // Mixed-case / noncanonical labels (e.g. StOrEs) MUST fail the standalone hold check.
+    const mixedCaseJsonc = `{
+      "vars": {
+        "SUBDOMAIN_REDIRECT_APPS": "apps,StOrEs",
+      },
+    }`;
+    expect(() =>
+      assertStorefrontActivationHold(mixedCaseJsonc, realProbe)
+    ).toThrow(/Noncanonical redirect app label "StOrEs"/u);
 
     // Malformed JSONC and duplicate keys fail closed.
     expect(() =>
