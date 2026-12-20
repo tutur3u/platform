@@ -3,6 +3,8 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  enqueueActorOnboardingTask,
+  useWorkspaceActor,
   useWorkspaceVisibility,
   WorkspaceVisibilityProvider,
 } from '../use-workspace-visibility';
@@ -175,4 +177,73 @@ it('evicts actor-scoped shell queries on logout or account switch', async () => 
   expect(
     client.getQueryData(['account-assurance-refresh', 'B', 'personal'])
   ).toBe(true);
+});
+
+it('enqueueActorOnboardingTask rejects throwing tasks cleanly and continues draining', async () => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={client}>
+      <WorkspaceVisibilityProvider actorId="A">
+        {children}
+      </WorkspaceVisibilityProvider>
+    </QueryClientProvider>
+  );
+  const { result } = renderHook(() => useWorkspaceActor(), { wrapper });
+  const actor = result.current;
+  expect(actor).not.toBeNull();
+  if (!actor) throw new Error('expected active actor');
+
+  const ran: string[] = [];
+  const failed = enqueueActorOnboardingTask(actor, async () => {
+    ran.push('first');
+    throw new Error('boom');
+  });
+  const second = enqueueActorOnboardingTask(actor, async () => {
+    ran.push('second');
+  });
+
+  await expect(failed).rejects.toThrow('boom');
+  await expect(second).resolves.toBeUndefined();
+  expect(ran).toEqual(['first', 'second']);
+});
+
+it('enqueueActorOnboardingTask settles skipped queued tasks on actor revocation', async () => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  let currentActor = 'A';
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={client}>
+      <WorkspaceVisibilityProvider actorId={currentActor}>
+        {children}
+      </WorkspaceVisibilityProvider>
+    </QueryClientProvider>
+  );
+  const view = renderHook(() => useWorkspaceActor(), { wrapper });
+  const actorA = view.result.current;
+  expect(actorA).not.toBeNull();
+  if (!actorA) throw new Error('expected active actor A');
+
+  const gate = deferred<void>();
+  let secondRan = false;
+  const first = enqueueActorOnboardingTask(actorA, async () => {
+    await gate.promise;
+  });
+  const second = enqueueActorOnboardingTask(actorA, async () => {
+    secondRan = true;
+  });
+
+  currentActor = 'B';
+  view.rerender();
+  gate.resolve();
+
+  await expect(first).resolves.toBeUndefined();
+  const outcome = await Promise.race([
+    second.then(() => 'settled'),
+    new Promise<string>((resolve) => setTimeout(() => resolve('pending'), 150)),
+  ]);
+  expect(outcome).toBe('settled');
+  expect(secondRan).toBe(false);
 });

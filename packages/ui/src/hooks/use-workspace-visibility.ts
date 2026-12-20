@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  hashKey,
   type QueryClient,
   useQuery,
   useQueryClient,
@@ -48,6 +49,132 @@ type ActorScope = {
   assertActive: () => void;
 };
 const ActorContext = createContext<ActorScope | null>(null);
+
+type OnboardingQueueTask = {
+  run: () => Promise<void>;
+};
+
+export type OnboardingActorCoordination = {
+  draining: boolean;
+  inFlightMutations: number;
+  mutationEpoch: number;
+  pendingSettlement: Promise<void> | null;
+  queue: OnboardingQueueTask[];
+  replaySeq: number;
+};
+
+const onboardingCoordination = new WeakMap<
+  ActorScope,
+  OnboardingActorCoordination
+>();
+
+const uncertainOnboardingActors = new WeakMap<QueryClient, Set<string>>();
+
+export function markOnboardingActorUncertain(
+  queryClient: QueryClient,
+  queryKey: readonly unknown[]
+) {
+  let hashes = uncertainOnboardingActors.get(queryClient);
+  if (!hashes) {
+    hashes = new Set();
+    uncertainOnboardingActors.set(queryClient, hashes);
+  }
+  hashes.add(hashKey(queryKey));
+}
+
+export function isOnboardingActorUncertain(
+  queryClient: QueryClient,
+  queryKey: readonly unknown[]
+): boolean {
+  return (
+    uncertainOnboardingActors.get(queryClient)?.has(hashKey(queryKey)) ?? false
+  );
+}
+
+export function clearOnboardingActorUncertain(
+  queryClient: QueryClient,
+  queryKey: readonly unknown[]
+) {
+  uncertainOnboardingActors.get(queryClient)?.delete(hashKey(queryKey));
+}
+
+export function connectedOnboardingProgressQueryKey(actorId?: string | null) {
+  return ['connected-onboarding', actorId ?? null] as const;
+}
+
+export function isWorkspaceActorActive(
+  actor: ActorScope | null | undefined
+): actor is ActorScope {
+  if (!actor) return false;
+  try {
+    actor.assertActive();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function getOnboardingActorCoordination(
+  actor: ActorScope
+): OnboardingActorCoordination {
+  let state = onboardingCoordination.get(actor);
+  if (!state) {
+    state = {
+      draining: false,
+      inFlightMutations: 0,
+      mutationEpoch: 0,
+      pendingSettlement: null,
+      queue: [],
+      replaySeq: 0,
+    };
+    onboardingCoordination.set(actor, state);
+  }
+  return state;
+}
+
+export function advanceOnboardingReplaySeq(actor: ActorScope): number {
+  const state = getOnboardingActorCoordination(actor);
+  state.replaySeq += 1;
+  return state.replaySeq;
+}
+
+export function enqueueActorOnboardingTask(
+  actor: ActorScope,
+  run: () => Promise<void>
+): Promise<void> {
+  const coord = getOnboardingActorCoordination(actor);
+  return new Promise<void>((resolve, reject) => {
+    coord.queue.push({
+      run: async () => {
+        try {
+          if (!isWorkspaceActorActive(actor)) {
+            resolve();
+            return;
+          }
+          await run();
+        } catch (error) {
+          reject(error);
+          return;
+        }
+        resolve();
+      },
+    });
+    if (coord.draining) return;
+    coord.draining = true;
+
+    const drainNext = (): void => {
+      const next = coord.queue.shift();
+      if (!next) {
+        coord.draining = false;
+        return;
+      }
+      const task = next.run().catch(() => undefined);
+      void task.finally(drainNext);
+    };
+
+    drainNext();
+  });
+}
 
 /** Feed only a server-verified actor; preferences never become membership data. */
 export function WorkspaceVisibilityProvider({
@@ -110,6 +237,10 @@ export function WorkspaceVisibilityProvider({
       client.removeQueries({
         queryKey: ['connected-onboarding', scope.actorId],
       });
+      clearOnboardingActorUncertain(
+        client,
+        connectedOnboardingProgressQueryKey(scope.actorId)
+      );
       client.removeQueries({ queryKey: ['user-config'] });
     };
   }, [scope, parent, client]);
@@ -247,5 +378,78 @@ export function useWorkspaceVisibility(enabled = true) {
     pending,
     updateError,
     setHidden,
+  };
+}
+
+export function watchOnboardingPatchInterference(
+  queryClient: QueryClient,
+  queryKey: readonly unknown[]
+) {
+  const targetHash = hashKey(queryKey);
+  const existing = queryClient.getQueryCache().find({ queryKey, exact: true });
+  const clearedPreExisting = Boolean(existing?.state.isInvalidated);
+  if (clearedPreExisting && existing) {
+    existing.setState({ isInvalidated: false });
+  }
+  let invalidatedOrErrored = false;
+  let externalWrite = false;
+  let ignoringColdRevert = false;
+  let ownedWriteCount: number | null = null;
+  const unsubscribe = queryClient.getQueryCache().subscribe((event) => {
+    if (event.query.queryHash !== targetHash) return;
+    if (event.type === 'removed') {
+      externalWrite = true;
+      invalidatedOrErrored = true;
+      return;
+    }
+    if (event.type !== 'updated') return;
+    if (event.action.type === 'success') {
+      if (
+        ownedWriteCount !== null &&
+        event.action.manual &&
+        event.query.state.dataUpdateCount === ownedWriteCount
+      ) {
+        ownedWriteCount = null;
+        return;
+      }
+      externalWrite = true;
+      return;
+    }
+    if (event.action.type === 'setState') {
+      const isColdRevert =
+        ignoringColdRevert &&
+        event.query.state.data === undefined &&
+        event.query.state.fetchStatus === 'idle' &&
+        !event.query.state.isInvalidated;
+      if (isColdRevert) {
+        ignoringColdRevert = false;
+        return;
+      }
+      externalWrite = true;
+      invalidatedOrErrored = true;
+      return;
+    }
+    if (event.action.type === 'invalidate') {
+      invalidatedOrErrored = true;
+      return;
+    }
+    if (event.action.type === 'error') {
+      invalidatedOrErrored = true;
+    }
+  });
+  return {
+    clearedPreExisting,
+    clearOwnedWrite: () => {
+      ownedWriteCount = null;
+    },
+    didExternalWrite: () => externalWrite,
+    didInvalidateOrError: () => invalidatedOrErrored,
+    setIgnoringColdRevert: (ignoring: boolean) => {
+      ignoringColdRevert = ignoring;
+    },
+    setOwnedWrite: (expectedCount: number) => {
+      ownedWriteCount = expectedCount;
+    },
+    unsubscribe,
   };
 }

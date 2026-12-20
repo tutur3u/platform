@@ -11,7 +11,7 @@ import {
   waitFor,
 } from '@testing-library/react';
 import { WorkspaceVisibilityProvider } from '@tuturuuu/ui/hooks/use-workspace-visibility';
-import type { ReactNode } from 'react';
+import { type ReactNode, useLayoutEffect } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { AppGuideOverlay } from './app-guide-overlay';
 
@@ -295,3 +295,284 @@ it.each(['switch', 'relogin'] as const)(
     expect(screen.queryByRole('dialog')).toBeNull();
   }
 );
+
+it.each(['aba', 'logout', 'route', 'pending-aba', 'pending-route'] as const)(
+  'guards retained callbacks across %s',
+  async (mode) => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const key = ['connected-onboarding', 'actor-a'];
+    const fresh = { replay_app: null, completed_missions: ['fresh'] };
+    api.get
+      .mockResolvedValueOnce({
+        replay_app: 'synthetic-app',
+        completed_missions: ['old'],
+      })
+      .mockResolvedValue(fresh);
+    let finish:
+      | ((value: {
+          replay_app: string | null;
+          completed_missions: string[];
+        }) => void)
+      | undefined;
+    api.update.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        })
+    );
+    const view = render(tree(client, 'one'));
+    await screen.findByRole('dialog');
+    const close = captured.close;
+    fireEvent.click(screen.getByText('next'));
+    fireEvent.click(screen.getByText('next'));
+    const done = captured.done;
+    expect(done).toBeTypeOf('function');
+    expect(close).toBeTypeOf('function');
+    if (!done || !close) throw new Error('expected captured callbacks');
+
+    if (mode.startsWith('pending')) done();
+    if (mode.endsWith('aba')) {
+      view.rerender(tree(client, 'one', 'actor-b'));
+      await waitFor(() =>
+        expect(
+          client.getQueryData(['connected-onboarding', 'actor-b'])
+        ).toEqual(fresh)
+      );
+      view.rerender(tree(client, 'one'));
+    } else if (mode === 'logout') {
+      view.unmount();
+    } else {
+      view.rerender(tree(client, 'two'));
+      client.setQueryData(key, fresh);
+    }
+
+    if (mode !== 'logout') {
+      await waitFor(() => expect(client.getQueryData(key)).toEqual(fresh));
+    }
+
+    if (mode.startsWith('pending')) {
+      finish?.({
+        replay_app: null,
+        completed_missions: ['old', 'synthetic-app:complete'],
+      });
+      await new Promise((r) => setTimeout(r, 40));
+      expect(client.getQueryData(key)).toEqual(fresh);
+      expect(api.update).toHaveBeenCalledOnce();
+    } else {
+      done();
+      close();
+      expect(api.update).not.toHaveBeenCalled();
+    }
+  }
+);
+
+it('logout layout effect cannot submit a retained completion', async () => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  api.get.mockResolvedValue({
+    replay_app: 'synthetic-app',
+    completed_missions: ['old'],
+  });
+  api.update.mockResolvedValue({ replay_app: null, completed_missions: [] });
+  const view = render(tree(client, 'r'));
+  await screen.findByRole('dialog');
+  fireEvent.click(screen.getByText('next'));
+  fireEvent.click(screen.getByText('next'));
+  const done = captured.done;
+  expect(done).toBeTypeOf('function');
+  if (!done) throw new Error('expected captured done callback');
+  const retainedDone = done;
+
+  function SignedOut() {
+    useLayoutEffect(() => {
+      retainedDone();
+    }, []);
+    return null;
+  }
+
+  view.rerender(
+    <QueryClientProvider client={client}>
+      <SignedOut />
+    </QueryClientProvider>
+  );
+  expect(api.update).not.toHaveBeenCalled();
+});
+
+it('deferred close settles into surviving actor cache when overlay unmounts before response', async () => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: 30 * 60_000 } },
+  });
+  const key = ['connected-onboarding', 'actor-a'];
+  api.get.mockResolvedValue({
+    replay_app: 'synthetic-app',
+    completed_missions: ['prior'],
+  });
+  let finish:
+    | ((value: {
+        replay_app: string | null;
+        completed_missions: string[];
+      }) => void)
+    | undefined;
+  api.update.mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      })
+  );
+
+  const view = render(tree(client, 'route-one'));
+  await screen.findByRole('dialog');
+  fireEvent.click(screen.getByText('close'));
+  await waitFor(() => expect(finish).toBeDefined());
+
+  // Unmount only the overlay while keeping QueryClient and WorkspaceVisibilityProvider mounted.
+  view.rerender(
+    <QueryClientProvider client={client}>
+      <WorkspaceVisibilityProvider actorId="actor-a">
+        {null}
+      </WorkspaceVisibilityProvider>
+    </QueryClientProvider>
+  );
+
+  finish?.({ replay_app: null, completed_missions: ['prior', 'settled'] });
+  await new Promise((r) => setTimeout(r, 40));
+
+  // Mount a fresh overlay within the 30-minute stale window with no manual cache refresh.
+  view.rerender(tree(client, 'route-two'));
+  await new Promise((r) => setTimeout(r, 25));
+
+  expect(api.get).toHaveBeenCalledOnce();
+  expect(api.update).toHaveBeenCalledOnce();
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(client.getQueryData(key)).toEqual({
+    replay_app: null,
+    completed_missions: ['prior', 'settled'],
+  });
+});
+
+it('deferred completion settles into surviving actor cache and preserves missions when overlay unmounts before response', async () => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: 30 * 60_000 } },
+  });
+  const key = ['connected-onboarding', 'actor-a'];
+  api.get.mockResolvedValue({
+    replay_app: 'synthetic-app',
+    completed_missions: ['prior'],
+  });
+  let finish:
+    | ((value: {
+        replay_app: string | null;
+        completed_missions: string[];
+      }) => void)
+    | undefined;
+  api.update.mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      })
+  );
+
+  const view = render(tree(client, 'route-one'));
+  await screen.findByRole('dialog');
+  fireEvent.click(screen.getByText('next'));
+  fireEvent.click(screen.getByText('next'));
+  fireEvent.click(screen.getByText('done'));
+  await waitFor(() => expect(finish).toBeDefined());
+
+  // Unmount only the overlay while keeping QueryClient and WorkspaceVisibilityProvider mounted.
+  view.rerender(
+    <QueryClientProvider client={client}>
+      <WorkspaceVisibilityProvider actorId="actor-a">
+        {null}
+      </WorkspaceVisibilityProvider>
+    </QueryClientProvider>
+  );
+
+  finish?.({
+    replay_app: null,
+    completed_missions: ['prior', 'synthetic-app:complete', 'server-ack'],
+  });
+  await new Promise((r) => setTimeout(r, 40));
+
+  // Mount a fresh overlay within the 30-minute stale window with no manual cache refresh.
+  view.rerender(tree(client, 'route-two'));
+  await new Promise((r) => setTimeout(r, 25));
+
+  expect(api.get).toHaveBeenCalledOnce();
+  expect(api.update).toHaveBeenCalledOnce();
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(client.getQueryData(key)).toEqual({
+    replay_app: null,
+    completed_missions: ['prior', 'synthetic-app:complete', 'server-ack'],
+  });
+});
+
+it('rolls back optimistic update on PATCH failure only when actor is active and cache is unchanged', async () => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: 30 * 60_000 } },
+  });
+  const key = ['connected-onboarding', 'actor-a'];
+  const initial = {
+    replay_app: 'synthetic-app',
+    completed_missions: ['prior'],
+  };
+  api.get.mockResolvedValue(initial);
+  let rejectUpdate: ((err: Error) => void) | undefined;
+  api.update.mockImplementation(
+    () =>
+      new Promise((_resolve, reject) => {
+        rejectUpdate = reject;
+      })
+  );
+
+  const view = render(tree(client, 'route-one'));
+  await screen.findByRole('dialog');
+  fireEvent.click(screen.getByText('close'));
+  await waitFor(() => expect(rejectUpdate).toBeDefined());
+  expect(client.getQueryData(key)).toEqual({
+    replay_app: null,
+    completed_missions: ['prior'],
+  });
+
+  rejectUpdate?.(new Error('network down'));
+  await waitFor(() => expect(client.getQueryData(key)).toEqual(initial));
+
+  // If fresher data arrived before failure, rollback must not overwrite it.
+  let rejectSecond: ((err: Error) => void) | undefined;
+  api.update.mockImplementation(
+    () =>
+      new Promise((_resolve, reject) => {
+        rejectSecond = reject;
+      })
+  );
+  view.rerender(tree(client, 'route-two'));
+  await screen.findByRole('dialog');
+  fireEvent.click(screen.getByText('close'));
+  await waitFor(() => expect(rejectSecond).toBeDefined());
+  const fresher = { replay_app: null, completed_missions: ['fresh'] };
+  client.setQueryData(key, fresher);
+  rejectSecond?.(new Error('network down'));
+  await new Promise((r) => setTimeout(r, 30));
+  expect(client.getQueryData(key)).toEqual(fresher);
+
+  // If actor logged out before failure, rollback must not resurrect evicted cache.
+  let rejectThird: ((err: Error) => void) | undefined;
+  api.update.mockImplementation(
+    () =>
+      new Promise((_resolve, reject) => {
+        rejectThird = reject;
+      })
+  );
+  client.setQueryData(key, initial);
+  view.rerender(tree(client, 'route-three'));
+  await screen.findByRole('dialog');
+  fireEvent.click(screen.getByText('close'));
+  await waitFor(() => expect(rejectThird).toBeDefined());
+  view.unmount();
+  rejectThird?.(new Error('network down'));
+  await new Promise((r) => setTimeout(r, 30));
+  expect(client.getQueryData(key)).toBeUndefined();
+});

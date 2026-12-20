@@ -31,14 +31,14 @@ export function SatelliteOnboardingSettingsPanel({
       icon: Play,
       label: t('replay_app'),
       onClick: replayApp,
-      pending: pending === 'replay',
+      pending: pending !== null,
     },
     {
       description: t('restart_journey_description'),
       icon: RotateCcw,
       label: t('restart_journey'),
       onClick: restartJourney,
-      pending: pending === 'restart',
+      pending: pending !== null,
     },
     {
       description: t('feedback_description'),
