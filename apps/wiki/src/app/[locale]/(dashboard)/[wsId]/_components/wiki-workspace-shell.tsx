@@ -143,7 +143,7 @@ function WikiSidebarContent({
         >
           <SelectTrigger
             aria-label={t('space_selector_label')}
-            className="h-8 w-full text-sm"
+            className="h-8 w-full"
             data-testid="wiki-space-selector"
           >
             <SelectValue placeholder={t('select_space')} />

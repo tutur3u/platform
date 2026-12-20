@@ -458,14 +458,14 @@ describe('WikiMarkdown router-aware internal links', () => {
       expect(isUnsafeNetworkPathUrl(target), target).toBe(true);
     }
 
-    expect(
-      isUnsafeNetworkPathUrl('HTTPS://host.invalid/ws-1/wiki/beta')
-    ).toBe(false);
+    const httpsUrl = 'HTTPS://host.invalid/ws-1/wiki/beta';
+    expect(isUnsafeNetworkPathUrl(httpsUrl)).toBe(false);
     expect(isUnsafeNetworkPathUrl('/ws-1/wiki/beta')).toBe(false);
     expect(isUnsafeNetworkPathUrl('/api/assets/page.png')).toBe(false);
     expect(isUnsafeNetworkPathUrl('#wiki-heading-setup')).toBe(false);
 
-    for (const start of [
+    const prefixes = ['/wiki/ws-1/', '/ws-1/wiki/', '/api/assets/'];
+    const renderedStarts = [
       '/\t/',
       '/&#9;/',
       '/\n/',
@@ -477,12 +477,13 @@ describe('WikiMarkdown router-aware internal links', () => {
       '/\\',
       '\\/',
       '\\\\',
-    ]) {
+    ];
+    for (const start of renderedStarts) {
       const target = `${start}host.invalid/ws-1/wiki/beta`;
       const { container, unmount } = render(
         <WikiMarkdown
           hrefForPage={wikiPageHrefFactory('/wiki/ws-1', 'handbook')}
-          internalPrefixes={['/wiki/ws-1/', '/ws-1/wiki/', '/api/assets/']}
+          internalPrefixes={prefixes}
           markdown={[
             `<a href="${target}">raw-link</a>`,
             '',

@@ -337,7 +337,7 @@ export function WikiMarkdownView({
     <div
       className={cn(
         'wiki-markdown min-w-0 max-w-none',
-        variant === 'compact' ? 'text-sm leading-6' : 'text-[15px] leading-7',
+        variant === 'compact' ? 'text-sm leading-6' : 'text-base leading-7',
         className
       )}
     >
