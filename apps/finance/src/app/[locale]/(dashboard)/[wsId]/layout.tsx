@@ -33,6 +33,7 @@ import NavbarActions from '../../navbar-actions';
 import { UserNav } from '../../user-nav';
 import { getNavigationLinks } from './navigation';
 import { Structure } from './structure';
+import { WorkspaceRouteParams } from './workspace-route-params';
 
 interface LayoutProps {
   params: Promise<{
@@ -131,7 +132,9 @@ export default async function Layout({ children, params }: LayoutProps) {
                 <div className="h-10 w-10 animate-pulse rounded-lg bg-foreground/5" />
               }
             >
-              <UserNav hideMetadata />
+              <WorkspaceRouteParams wsId={wsId}>
+                <UserNav hideMetadata />
+              </WorkspaceRouteParams>
             </Suspense>
           }
         >
