@@ -66,15 +66,31 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-async function storefrontHandler() {
+async function storefrontHandler(options?: {
+  inventoryAppUrl?: string;
+  publicAssets?: ReadonlySet<string>;
+}) {
   vi.stubEnv('VITE_STOREFRONT_NATIVE_PROFILE', 'production');
   vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://abc.supabase.co');
   const config = (await import('../start-bridge.config')).default;
   const { proxy } = await import('../src/proxy');
+  const seenAssetHeaders: Array<Record<string, string>> = [];
+  const seenFunctionCookies: Array<string | null> = [];
+  const publicAssets =
+    options?.publicAssets ?? new Set<string>(['/robots.txt']);
   const env = {
-    ASSETS: { fetch: async () => new Response('not found', { status: 404 }) },
+    ASSETS: {
+      fetch: async (
+        _input: string,
+        init: { headers: Record<string, string> }
+      ) => {
+        seenAssetHeaders.push(init.headers);
+        return new Response('asset-body', { status: 200 });
+      },
+    },
     INTERNAL_WEB_API_ORIGIN: 'https://tuturuuu.com',
-    INVENTORY_APP_URL: 'https://inventory.tuturuuu.com',
+    INVENTORY_APP_URL:
+      options?.inventoryAppUrl ?? 'https://inventory.tuturuuu.com',
   };
   const worker = { waitUntil: vi.fn() };
   const seenPageCookies: Array<string | null> = [];
@@ -114,6 +130,13 @@ async function storefrontHandler() {
   const handler = createBridgeHandler<typeof env, typeof worker>({
     mounts,
     proxy,
+    functionBase: '/_serverFn',
+    serverFnBase: '/_serverFn',
+    functionProxy: async (req) => {
+      seenFunctionCookies.push(req.headers.get('cookie'));
+      return NextResponse.next();
+    },
+    publicAssets,
     start: { fetch: page },
     apiOrigin: config.apiOrigin,
     centralApiOrigin: () => 'https://tuturuuu.com',
@@ -121,18 +144,30 @@ async function storefrontHandler() {
   });
   const send = async (url: string, init: RequestInit = {}) => {
     const headers = new Headers(init.headers);
+    if (!headers.has('host')) headers.set('host', new URL(url).host);
     if (!headers.has('cookie')) headers.set('cookie', requestCookies);
     const req = new Request(url, { ...init, headers });
     const response = await handler(req, env, worker);
     return config.wrapResponse
-      ? config.wrapResponse(response, { request: req, env, mounts })
+      ? config.wrapResponse(response, {
+          request: req,
+          env,
+          mounts,
+          publicAssets,
+        })
       : response;
   };
-  return { send, seenPageCookies, upstreamRequests };
+  return {
+    send,
+    seenPageCookies,
+    seenAssetHeaders,
+    seenFunctionCookies,
+    upstreamRequests,
+  };
 }
 
 describe('Storefront session and cookie isolation on the apex mount', () => {
-  it('worker.ts applies the app config mounts this test uses', () => {
+  it('worker.ts spreads appConfig.mounts and passes publicAssets into wrapResponse', () => {
     const source = readFileSync(
       new URL('./worker.ts', import.meta.url),
       'utf8'
@@ -140,7 +175,35 @@ describe('Storefront session and cookie isolation on the apex mount', () => {
     expect(source).toMatch(
       /basePath: '\/storefront',\s+\.\.\.appConfig\.mounts,/u
     );
-    expect(source).not.toMatch(/\bisolation\b/u);
+    expect(source).toMatch(
+      /appConfig\.wrapResponse\(response,\s*\{\s*request,\s*env,\s*mounts,\s*publicAssets\s*\}\)/u
+    );
+  });
+
+  it('strips unrelated apex cookies at ingress before assets and _serverFn dispatch', async () => {
+    const { send, seenAssetHeaders, seenFunctionCookies } =
+      await storefrontHandler();
+    const asset = await send(
+      'https://tuturuuu.com/storefront/assets/client.js',
+      { headers: { authorization: 'Bearer secret' } }
+    );
+    expect(asset.status).toBe(200);
+    expect(seenAssetHeaders).toHaveLength(1);
+    expect(seenAssetHeaders[0]?.cookie).toBeUndefined();
+    expect(seenAssetHeaders[0]?.authorization).toBeUndefined();
+
+    const fn = await send('https://tuturuuu.com/storefront/_serverFn/ping', {
+      method: 'POST',
+      headers: {
+        origin: 'https://tuturuuu.com',
+        'sec-fetch-site': 'same-origin',
+      },
+      body: '{}',
+    });
+    expect(fn.status).toBe(200);
+    expect(seenFunctionCookies).toHaveLength(1);
+    expect(seenFunctionCookies[0] ?? '').not.toContain('other_app_cookie');
+    expect(seenFunctionCookies[0] ?? '').not.toContain('__Host-ttr_session');
   });
 
   it('isolates mounted page requests and scopes Set-Cookie writes', async () => {
@@ -165,7 +228,6 @@ describe('Storefront session and cookie isolation on the apex mount', () => {
       })
     );
     expect(cookies.get('NEXT_LOCALE')).toBe('en');
-    // Foreign apex cookies and first-party session never reach the mounted app.
     expect(cookies.has('other_app_cookie')).toBe(false);
     expect(cookies.has('__Host-ttr_session')).toBe(false);
     const session = decodeSession(cookies.get('sb-abc-auth-token') ?? '');
@@ -173,7 +235,6 @@ describe('Storefront session and cookie isolation on the apex mount', () => {
     expect(session.refresh_token).toBe('');
     expect(session).not.toHaveProperty('provider_token');
     expect(session).not.toHaveProperty('provider_refresh_token');
-    // Only owned NEXT_LOCALE survives, host-only and scoped to /storefront.
     const setCookies = response.headers.getSetCookie();
     const written = setCookies.join('\n');
     expect(written).not.toMatch(/sb-abc-auth-token/u);
@@ -207,7 +268,6 @@ describe('Storefront session and cookie isolation on the apex mount', () => {
 
   it('forwards only the proxy-minted bearer to Inventory with no Cookie and drops upstream Path=/ Set-Cookie', async () => {
     mocks.refreshAppSessionForRequest.mockImplementation(async (req) => {
-      // Proxy must drop foreign cookies and client-supplied Authorization first.
       expect(req.headers.get('cookie') ?? '').not.toContain('other_app_cookie');
       expect(req.headers.get('authorization')).toBeNull();
       const requestHeaders = new Headers(req.headers);
@@ -266,24 +326,30 @@ describe('Storefront session and cookie isolation on the apex mount', () => {
     expect(upstream.headers.get('authorization')).toBeNull();
   });
 
-  it('never redirects POST or machine paths on legacy alias hosts', async () => {
-    const { send } = await storefrontHandler();
-    const post = await send('https://stores.tuturuuu.com/demo/orders', {
-      method: 'POST',
-      body: '{}',
+  it('fails closed with 500 if production INVENTORY_APP_URL is not the pinned origin', async () => {
+    const { send, upstreamRequests } = await storefrontHandler({
+      inventoryAppUrl: 'https://evil.example',
     });
-    expect(post.status).toBe(404);
-    expect(post.headers.get('location')).toBeNull();
+    const response = await send(
+      'https://tuturuuu.com/storefront/api/v1/inventory/storefronts/demo',
+      { headers: { cookie: 'NEXT_LOCALE=en' } }
+    );
+    expect(response.status).toBe(500);
+    expect(upstreamRequests).toHaveLength(0);
+  });
 
-    for (const path of [
-      '/api/build-info',
-      '/assets/app.js',
-      '/favicon.ico',
-      '/robots.txt',
-      '/sitemap.xml',
-      '/.well-known/security.txt',
-    ]) {
-      const res = await send(`https://stores.tuturuuu.com${path}`);
+  it('never redirects declared extra publicAssets on alias hosts', async () => {
+    const { send } = await storefrontHandler({
+      publicAssets: new Set(['/robots.txt', '/custom-manifest.json']),
+    });
+    for (const path of ['/custom-manifest.json', '/%63ustom-manifest.json']) {
+      const res = await send(`https://stores.tuturuuu.com${path}`, {
+        headers: {
+          accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8',
+          'sec-fetch-mode': 'navigate',
+          'sec-fetch-dest': 'document',
+        },
+      });
       expect(res.status).toBe(404);
       expect(res.headers.get('location')).toBeNull();
     }

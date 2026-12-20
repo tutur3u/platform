@@ -306,7 +306,7 @@ test(
       await t.test(
         'the mounted checkout retains its login return and raw query',
         async () => {
-          const query = '?x=1&x=2&q=a%2Fb';
+          const query = '?a=1&b=2&a=3&space=a%20b&q=a%2Fb';
           const bare = await call(`${BASE}${query}`, APEX);
           assert.equal(bare.status, 307);
           const bareDest = new URL(bare.location, `http://${APEX}`);

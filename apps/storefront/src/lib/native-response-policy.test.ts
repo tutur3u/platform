@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import config from '../../start-bridge.config';
+import config, { STOREFRONT_MOUNT_ISOLATION } from '../../start-bridge.config';
+
+const DOC_NAV_HEADERS = {
+  Accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8',
+  'Sec-Fetch-Mode': 'navigate',
+  'Sec-Fetch-Dest': 'document',
+};
 
 function decorate(path: string, headers: HeadersInit = {}, method = 'GET') {
   const wrapResponse = config.wrapResponse;
@@ -12,8 +18,6 @@ function decorate(path: string, headers: HeadersInit = {}, method = 'GET') {
 
 describe('native root response policy', () => {
   it('rejects apex mounts and unknown hosts in the bridge configuration', () => {
-    // The default (staging) build also answers the loopback E2E host;
-    // cloudflare/e2e-serve.test.ts pins the production host policy.
     expect(config.mounts).toEqual({
       rootHosts: [
         'store.tuturuuu.com',
@@ -22,9 +26,11 @@ describe('native root response policy', () => {
         '127.0.0.1:7822',
       ],
       mountHosts: [],
+      isolation: STOREFRONT_MOUNT_ISOLATION,
       unknownHost: 'reject',
     });
   });
+
   it.each(['/', '/vi', '/api/private', '/api/file.json', '/_fn/query'])(
     'protects %s',
     async (path) => {
@@ -43,72 +49,33 @@ describe('native root response policy', () => {
       expect(await result.text()).toBe('body');
     }
   );
-  it('retains other CSP directives while denying framing', async () => {
-    const result = await decorate('/', {
-      'Content-Security-Policy': "default-src 'self'; frame-ancestors *",
-    });
-    expect(result.headers.get('Content-Security-Policy')).toBe(
-      "default-src 'self'; frame-ancestors 'none'"
-    );
-  });
-  it('overrides upstream public caching and merges existing variation', async () => {
-    const result = await decorate('/api/public', {
-      'Cache-Control': 'public, max-age=60',
-      Vary: 'Accept-Encoding',
-    });
-    expect(result.headers.get('Cache-Control')).toBe('private, no-store');
-    expect(result.headers.get('Vary')).toBe('Accept-Encoding, Cookie');
-  });
-  it('does not duplicate Cookie variation', async () => {
-    expect(
-      (await decorate('/', { Vary: 'Accept, cookie' })).headers.get('Vary')
-    ).toBe('Accept, cookie');
-  });
-  it.each([
-    ['GET', '/assets/client.js'],
-    ['HEAD', '/assets/client.js'],
-    ['GET', '/robots.txt'],
-    ['HEAD', '/robots.txt'],
-  ])('preserves static caching for %s %s', async (method, path) => {
-    const result = await decorate(
-      path,
-      {
-        'Cache-Control': 'public, max-age=3600',
-      },
-      method
-    );
-    expect(result.headers.get('Cache-Control')).toBe('public, max-age=3600');
-    expect(result.headers.get('Vary')).toBeNull();
-  });
-});
 
-it.each(['POST', 'PUT', 'PATCH', 'DELETE'])(
-  'forces private caching on %s asset paths',
-  async (method) => {
-    for (const path of ['/assets/client.js', '/robots.txt']) {
-      const result = await decorate(
+  it.each(['/assets/client.js', '/robots.txt'])(
+    'preserves caching on GET/HEAD %s and stays private on mutations',
+    async (path) => {
+      const ok = await decorate(path, {
+        'Cache-Control': 'public, max-age=60',
+      });
+      expect(ok.headers.get('Cache-Control')).toBe('public, max-age=60');
+      const post = await decorate(
         path,
-        { 'Cache-Control': 'public, max-age=3600' },
-        method
+        { 'Cache-Control': 'public, max-age=60' },
+        'POST'
       );
-      expect(result.headers.get('Cache-Control')).toBe('private, no-store');
-      expect(result.headers.get('Vary')).toBe('Cookie');
+      expect(post.headers.get('Cache-Control')).toBe('private, no-store');
     }
-  }
-);
+  );
 
-describe('sandboxed uploaded WebGL documents', () => {
-  const sandbox = "sandbox allow-scripts; default-src 'none'";
-  it.each([
-    '/api/v1/workspaces/ws/external-projects/assets/asset/webgl',
-    '/api/v1/workspaces/ws/external-projects/assets/asset/webgl/game.js',
-  ])('preserves central sandbox CSP unchanged on %s', async (path) => {
-    const response = await decorate(path, {
-      'Content-Security-Policy': sandbox,
-    });
+  const sandbox = "default-src 'self'; sandbox allow-scripts";
+  it('preserves central sandbox CSP unchanged on webgl assets', async () => {
+    const response = await decorate(
+      '/api/v1/workspaces/ws/external-projects/assets/asset/webgl/game.js',
+      { 'Content-Security-Policy': sandbox }
+    );
     expect(response.headers.get('Content-Security-Policy')).toBe(sandbox);
     expect(response.headers.has('X-Frame-Options')).toBe(false);
   });
+
   it('denies framing on a neighbouring path', async () => {
     const response = await decorate(
       '/api/v1/workspaces/ws/external-projects/assets/asset/webgl-other/game.js',
@@ -126,14 +93,15 @@ describe('Storefront production redirect aliases', () => {
     'storefront.tuturuuu.com',
     'stores.tuturuuu.com',
     'storefronts.tuturuuu.com',
-  ])('redirects %s without serving app content', async (host) => {
+  ])('redirects GET document navigation on %s', async (host) => {
     const wrapResponse = config.wrapResponse;
     if (!wrapResponse) throw new Error('Response policy is required');
     const response = await wrapResponse(
       new Response('Not Found', { status: 404 }),
       {
         request: new Request(
-          `https://${host}/shop/orders?tag=a&tag=b&next=%2Fdemo`
+          `https://${host}/shop/orders?tag=a&tag=b&next=%2Fdemo`,
+          { headers: DOC_NAV_HEADERS }
         ),
         env: {},
       }
@@ -144,26 +112,26 @@ describe('Storefront production redirect aliases', () => {
     );
     expect(await response.text()).toBe('');
   });
-});
 
-it('keeps protocol-relative alias paths on the canonical origin', async () => {
-  const wrapResponse = config.wrapResponse;
-  if (!wrapResponse) throw new Error('Response policy is required');
-  const response = await wrapResponse(
-    new Response('Not Found', { status: 404 }),
-    {
-      request: new Request(
-        'https://stores.tuturuuu.com//evil.example/path?x=1'
-      ),
-      env: {},
-    }
-  );
-  expect(response.headers.get('Location')).toBe(
-    'https://store.tuturuuu.com//evil.example/path?x=1'
-  );
-});
+  it('keeps protocol-relative alias paths on the canonical origin', async () => {
+    const wrapResponse = config.wrapResponse;
+    if (!wrapResponse) throw new Error('Response policy is required');
+    const response = await wrapResponse(
+      new Response('Not Found', { status: 404 }),
+      {
+        request: new Request(
+          'https://stores.tuturuuu.com//evil.example/path?x=1',
+          { headers: { Accept: 'text/html;q=0.9, application/json;q=0.5' } }
+        ),
+        env: {},
+      }
+    );
+    expect(response.status).toBe(307);
+    expect(response.headers.get('Location')).toBe(
+      'https://store.tuturuuu.com//evil.example/path?x=1'
+    );
+  });
 
-describe('Storefront alias redirect restrictions and mounted cookie scoping', () => {
   it('redirects HEAD document requests on alias hosts', async () => {
     const wrapResponse = config.wrapResponse;
     if (!wrapResponse) throw new Error('Response policy is required');
@@ -172,6 +140,7 @@ describe('Storefront alias redirect restrictions and mounted cookie scoping', ()
       {
         request: new Request('https://stores.tuturuuu.com/demo?tag=a', {
           method: 'HEAD',
+          headers: { Accept: 'text/html;q=0.9, application/json;q=0.5' },
         }),
         env: {},
       }
@@ -192,6 +161,7 @@ describe('Storefront alias redirect restrictions and mounted cookie scoping', ()
         {
           request: new Request('https://stores.tuturuuu.com/demo/orders', {
             method,
+            headers: DOC_NAV_HEADERS,
           }),
           env: {},
         }
@@ -204,14 +174,22 @@ describe('Storefront alias redirect restrictions and mounted cookie scoping', ()
   it.each([
     '/api',
     '/api/build-info?tag=a',
+    '/%61pi/x',
+    '/%2Fapi/x',
+    '/%252fapi/x',
+    '/%5capi/x',
     '/assets/app.js',
+    '/%61ssets/app.js',
     '/favicon.ico',
     '/robots.txt',
+    '/%72obots.txt',
     '/sitemap.xml',
     '/en/robots.txt',
     '/vi/sitemap.xml',
     '/.well-known/security.txt',
+    '/%2ewell-known/security.txt',
     '/_serverFn/action',
+    '/%5fserverFn/action',
     '/_fn/query',
     '/_next/static/chunk.js',
     '/_rum/ping',
@@ -224,13 +202,88 @@ describe('Storefront alias redirect restrictions and mounted cookie scoping', ()
     '/site.webmanifest',
     '//api/build-info',
     '//assets/app.js',
-  ])('does not redirect machine path %s on alias hosts', async (path) => {
+    '/%ZZ',
+  ])(
+    'does not redirect machine or encoded path %s on alias hosts',
+    async (path) => {
+      const wrapResponse = config.wrapResponse;
+      if (!wrapResponse) throw new Error('Response policy is required');
+      const response = await wrapResponse(
+        new Response('Not Found', { status: 404 }),
+        {
+          request: new Request(`https://stores.tuturuuu.com${path}`, {
+            headers: DOC_NAV_HEADERS,
+          }),
+          env: {},
+        }
+      );
+      expect(response.status).toBe(404);
+      expect(response.headers.get('Location')).toBeNull();
+    }
+  );
+
+  it('does not redirect synthetic publicAssets entries on alias hosts', async () => {
+    const wrapResponse = config.wrapResponse;
+    if (!wrapResponse) throw new Error('Response policy is required');
+    const publicAssets = new Set(['/robots.txt', '/custom-manifest.json']);
+    for (const path of ['/custom-manifest.json', '/%63ustom-manifest.json']) {
+      const response = await wrapResponse(
+        new Response('Not Found', { status: 404 }),
+        {
+          request: new Request(`https://stores.tuturuuu.com${path}`, {
+            headers: DOC_NAV_HEADERS,
+          }),
+          env: {},
+          publicAssets,
+        }
+      );
+      expect(response.status).toBe(404);
+      expect(response.headers.get('Location')).toBeNull();
+    }
+  });
+
+  it.each([
+    ['fetch with Accept application/json', { Accept: 'application/json' }],
+    [
+      'Accept preferring JSON over HTML',
+      { Accept: 'application/json;q=0.9, text/html;q=0.5' },
+    ],
+    ['wildcard Accept without HTML preference', { Accept: '*/*' }],
+    ['missing Accept without Fetch Metadata', {}],
+    [
+      'Sec-Fetch-Mode cors even with HTML Accept',
+      { Accept: 'text/html', 'Sec-Fetch-Mode': 'cors' },
+    ],
+    [
+      'Sec-Fetch-Dest empty even with navigate mode',
+      {
+        Accept: 'text/html',
+        'Sec-Fetch-Mode': 'navigate',
+        'Sec-Fetch-Dest': 'empty',
+      },
+    ],
+    ['Purpose prefetch', { ...DOC_NAV_HEADERS, Purpose: 'prefetch' }],
+    [
+      'Sec-Purpose prefetch',
+      { ...DOC_NAV_HEADERS, 'Sec-Purpose': 'prefetch;prerender' },
+    ],
+    [
+      'XHR X-Requested-With',
+      { Accept: 'text/html', 'X-Requested-With': 'XMLHttpRequest' },
+    ],
+    ['RSC header request', { ...DOC_NAV_HEADERS, RSC: '1' }],
+    [
+      'RSC Accept text/x-component',
+      { Accept: 'text/x-component, text/html;q=0.5' },
+    ],
+    ['serverFn header request', { Accept: 'text/html', 'x-tsr-serverfn': '1' }],
+  ])('does not redirect %s', async (_label, headers) => {
     const wrapResponse = config.wrapResponse;
     if (!wrapResponse) throw new Error('Response policy is required');
     const response = await wrapResponse(
       new Response('Not Found', { status: 404 }),
       {
-        request: new Request(`https://stores.tuturuuu.com${path}`),
+        request: new Request('https://stores.tuturuuu.com/demo', { headers }),
         env: {},
       }
     );

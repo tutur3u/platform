@@ -117,7 +117,10 @@ async function start(t, bindings = {}) {
         centralAuthorization.push(request.headers.get('authorization'));
         return Response.json({ id: user.id });
       }
-      if (url.origin === 'https://inventory.invalid') {
+      if (
+        url.origin === 'https://inventory.tuturuuu.com' ||
+        url.origin === 'https://inventory.invalid'
+      ) {
         inventoryCalls.push({
           path: url.pathname,
           authorization: request.headers.get('authorization'),
@@ -243,11 +246,21 @@ test(
   'emitted storefront Worker isolates mounted Inventory cookies while keeping proxy-minted bearer',
   { timeout: 120000 },
   async (t) => {
-    const worker = await start(t);
+    if (process.env.VITE_STOREFRONT_NATIVE_PROFILE !== 'production') {
+      t.skip('apex mount is enabled only on the production profile');
+      return;
+    }
+    const worker = await start(t, {
+      INVENTORY_APP_URL: 'https://inventory.tuturuuu.com',
+    });
     const probe = await worker.request('/storefront/api/build-info', {
       host: 'tuturuuu.com',
     });
-    if (probe.status === 404) return;
+    assert.equal(
+      probe.status,
+      200,
+      `production apex mount /storefront/api/build-info must answer 200, got ${probe.status}`
+    );
 
     const cookie = [
       'NEXT_LOCALE=en',

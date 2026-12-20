@@ -69,7 +69,12 @@ export default {
       if (refused) return refused;
       const response = await (await handler)(request, env, ctx);
       return appConfig.wrapResponse
-        ? appConfig.wrapResponse(response, { request, env, mounts })
+        ? appConfig.wrapResponse(response, {
+            request,
+            env,
+            mounts,
+            publicAssets,
+          })
         : response;
     }
   ),

@@ -166,7 +166,15 @@ test(
           '/login?next=%2Fdemo',
           '//evil.example/path?x=1',
         ]) {
-          const response = await worker.request(path, { host, method });
+          const response = await worker.request(path, {
+            host,
+            method,
+            headers: {
+              accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8',
+              'sec-fetch-mode': 'navigate',
+              'sec-fetch-dest': 'document',
+            },
+          });
           assert.equal(response.status, 307, `${method} ${host}${path}`);
           assert.equal(
             response.headers.location,
@@ -179,17 +187,47 @@ test(
         assert.equal(response.status, 404, `${method} ${host}/orders`);
         assert.equal(response.headers.location, undefined);
       }
+      for (const [label, headers] of [
+        ['json-fetch', { accept: 'application/json' }],
+        ['cors', { accept: 'text/html', 'sec-fetch-mode': 'cors' }],
+        [
+          'prefetch',
+          {
+            accept: 'text/html',
+            'sec-fetch-mode': 'navigate',
+            'sec-fetch-dest': 'document',
+            'sec-purpose': 'prefetch',
+          },
+        ],
+        ['rsc', { accept: 'text/html', rsc: '1' }],
+      ]) {
+        const response = await worker.request('/orders', { host, headers });
+        assert.equal(response.status, 404, `${label} ${host}/orders`);
+        assert.equal(response.headers.location, undefined);
+      }
       for (const path of [
         '/api/build-info?tag=one&tag=two',
+        '/%61pi/build-info',
+        '/%2Fapi/build-info',
         '/assets/app.js',
+        '/%61ssets/app.js',
         '/favicon.ico',
         '/robots.txt',
+        '/%72obots.txt',
         '/sitemap.xml',
         '/.well-known/security.txt',
         '/_serverFn/action',
+        '/%5fserverFn/action',
         '/site.webmanifest',
       ]) {
-        const response = await worker.request(path, { host });
+        const response = await worker.request(path, {
+          host,
+          headers: {
+            accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8',
+            'sec-fetch-mode': 'navigate',
+            'sec-fetch-dest': 'document',
+          },
+        });
         assert.equal(response.status, 404, `GET ${host}${path}`);
         assert.equal(response.headers.location, undefined);
       }

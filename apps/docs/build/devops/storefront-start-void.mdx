@@ -76,10 +76,11 @@ response wrapper.
 
 ## Session under the apex mount
 
-Built-in bridge `isolation` is left off only because it strips the proxy-minted
-bearer token from signed-in Inventory calls (`INVENTORY_APP_URL` is not the
-central origin). Storefront enforces cookie isolation in both directions under
-`tuturuuu.com/storefront`:
+Storefront enables `mounts.isolation` with `ownedCookies: ['NEXT_LOCALE']` and
+opt-in `credentialedUpstream` pinned to `https://inventory.tuturuuu.com` in
+production, enforcing cookie isolation at ingress before asset, server-function
+and proxy dispatch while preserving the proxy-minted bearer token for Inventory
+under `tuturuuu.com/storefront`:
 
 - **Request:** the bridge removes `__Host-ttr_session` and reduces the Supabase
   session to access-token-only (empty refresh token, no provider tokens).
