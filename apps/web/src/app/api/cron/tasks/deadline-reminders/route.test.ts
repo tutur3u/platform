@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({ from: vi.fn(), rpc: vi.fn() }));
 vi.mock('@tuturuuu/supabase/next/server', () => ({
@@ -10,6 +10,8 @@ vi.mock('@/lib/infrastructure/log-drain', () => ({
 }));
 
 import { GET, shouldSkipDeadlineReminderTask } from './route';
+
+afterEach(() => vi.unstubAllEnvs());
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -76,6 +78,8 @@ describe('shouldSkipDeadlineReminderTask', () => {
 });
 
 it('queues a reminder for a watched task in any workspace when push is the only enabled channel', async () => {
+  vi.stubEnv('NEXT_PUBLIC_TUTURUUU_ACTIVE_APP_MOUNTS', 'tasks');
+  vi.stubEnv('NEXT_PUBLIC_APP_URL', 'https://tuturuuu.com');
   const task = {
     id: 'task-id',
     name: 'Review launch',
@@ -143,6 +147,10 @@ it('queues a reminder for a watched task in any workspace when push is the only 
       p_ws_id: 'non-root-workspace',
       p_user_id: 'watcher-id',
       p_type: 'deadline_reminder',
+      p_data: expect.objectContaining({
+        task_url:
+          'https://tuturuuu.com/tasks/non-root-workspace/boards/board-id?task=task-id',
+      }),
     })
   );
   expect(mocks.rpc).not.toHaveBeenCalledWith(

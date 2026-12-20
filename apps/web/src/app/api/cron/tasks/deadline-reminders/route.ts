@@ -1,4 +1,5 @@
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
+import { workspaceAppUrl } from '@tuturuuu/utils/app-mounts';
 import { DEV_MODE } from '@tuturuuu/utils/constants';
 import { isTaskBoardResolvedStatus } from '@tuturuuu/utils/task-list-status';
 import type { NextRequest } from 'next/server';
@@ -323,7 +324,13 @@ async function handleGET(req: NextRequest) {
             // Build task URL
             const baseUrl =
               process.env.NEXT_PUBLIC_APP_URL || 'https://tuturuuu.com';
-            const taskUrl = `${baseUrl}/${wsId}/boards/${boardInfo.id}?task=${task.id}`;
+            const taskUrl = workspaceAppUrl({
+              app: 'tasks',
+              baseUrl,
+              workspace: wsId,
+              segments: ['boards', boardInfo.id],
+              search: new URLSearchParams({ task: task.id }),
+            });
 
             // Create notification using the database function
             const { data: notificationId, error: notifError } =
