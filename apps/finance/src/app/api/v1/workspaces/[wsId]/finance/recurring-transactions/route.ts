@@ -2,6 +2,7 @@ import { getFinanceRouteContext } from '@tuturuuu/apis/finance/request-access';
 import { validateFinanceReferences } from '@tuturuuu/apis/finance/workspace-references';
 import { resolveFinanceRouteAuthContext } from '@tuturuuu/finance-core/route-auth';
 import { NextResponse } from 'next/server';
+import { readSchedules } from './read-schedules';
 import { z } from 'zod';
 
 const recurringTransactionSchema = z.object({
@@ -31,26 +32,22 @@ export async function GET(request: Request, { params }: Params) {
     return access.response;
   }
 
-  const { normalizedWsId, permissions, supabase } = access.context;
+  const { permissions } = access.context;
   if (!permissions || permissions.withoutPermission('view_transactions')) {
     return NextResponse.json({ message: 'Unauthorized' }, { status: 403 });
   }
 
-  const { data, error } = await supabase
-    .from('recurring_transactions')
-    .select('*')
-    .eq('ws_id', normalizedWsId)
-    .order('next_occurrence', { ascending: true });
-
-  if (error) {
-    console.error('Error fetching recurring transactions:', error);
+  const rows = await readSchedules(access.context);
+  if (!rows) {
     return NextResponse.json(
       { message: 'Failed to fetch recurring transactions' },
       { status: 500 }
     );
   }
 
-  return NextResponse.json({ recurringTransactions: data ?? [] });
+  return NextResponse.json({
+    recurringTransactions: rows.map(({ schedule }) => schedule),
+  });
 }
 
 export async function POST(request: Request, { params }: Params) {

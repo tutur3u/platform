@@ -1,6 +1,7 @@
 import { getFinanceRouteContext } from '@tuturuuu/apis/finance/request-access';
 import { resolveFinanceRouteAuthContext } from '@tuturuuu/finance-core/route-auth';
 import { NextResponse } from 'next/server';
+import { readSchedules } from '../read-schedules';
 
 interface Params {
   params: Promise<{ wsId: string }>;
@@ -18,7 +19,7 @@ export async function GET(request: Request, { params }: Params) {
     return access.response;
   }
 
-  const { normalizedWsId, permissions, supabase } = access.context;
+  const { permissions } = access.context;
   const url = new URL(request.url);
   const daysAhead = Number.parseInt(
     url.searchParams.get('daysAhead') ?? '30',
@@ -29,21 +30,40 @@ export async function GET(request: Request, { params }: Params) {
     return NextResponse.json({ message: 'Unauthorized' }, { status: 403 });
   }
 
-  const { data, error } = await supabase.rpc(
-    'get_upcoming_recurring_transactions',
-    {
-      _ws_id: normalizedWsId,
-      days_ahead: Number.isNaN(daysAhead) ? 30 : daysAhead,
-    }
+  const through = new Date();
+  through.setUTCDate(
+    through.getUTCDate() + (Number.isNaN(daysAhead) ? 30 : daysAhead)
   );
+  if (
+    !Number.isFinite(through.getTime()) ||
+    through.getUTCFullYear() > 9999 ||
+    through.getUTCFullYear() < 1
+  ) {
+    return NextResponse.json({ message: 'Invalid daysAhead' }, { status: 400 });
+  }
 
-  if (error) {
-    console.error('Error fetching upcoming recurring transactions:', error);
+  const rows = await readSchedules(
+    access.context,
+    through.toISOString().slice(0, 10)
+  );
+  if (!rows) {
     return NextResponse.json(
       { message: 'Failed to fetch upcoming recurring transactions' },
       { status: 500 }
     );
   }
 
-  return NextResponse.json({ upcomingTransactions: data ?? [] });
+  return NextResponse.json({
+    upcomingTransactions: rows.map(
+      ({ schedule, walletName, categoryName }) => ({
+        id: schedule.id,
+        name: schedule.name,
+        amount: schedule.amount,
+        frequency: schedule.frequency,
+        next_occurrence: schedule.next_occurrence,
+        wallet_name: walletName,
+        category_name: categoryName,
+      })
+    ),
+  });
 }
