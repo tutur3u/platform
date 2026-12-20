@@ -210,7 +210,12 @@ function planChecks(changes, context) {
   }
 
   if (
-    !steps.some((step) => step.typeCheck || step.id.startsWith('vitest:')) &&
+    !steps.some(
+      (step) =>
+        step.typeCheck ||
+        step.id.startsWith('vitest:') ||
+        step.id.startsWith('bun-test:')
+    ) &&
     !present.some((file) => SCRIPT_FILE.test(file) || TS_SOURCE.test(file))
   ) {
     skipped.push(['vitest/type-check', 'no TypeScript or JavaScript changes']);

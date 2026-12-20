@@ -68,9 +68,19 @@ function touchesRegistry(workspace, config, changed) {
 // routes config have no routes:check script, or call it bridge:check.
 function startBridgeSteps(files, { workspaces, exists, readSource }) {
   const generator = 'packages/start-bridge/src/codegen';
-  const shared = files.some((file) => file.startsWith(`${generator}/`));
+  const sharedInputs = [
+    generator,
+    'packages/start-bridge/src/core/endpoints.ts',
+    'packages/start-bridge/src/core/route-match.ts',
+  ];
+  const shared = files.some(
+    (file) =>
+      sharedInputs.includes(file) ||
+      (file.startsWith(`${generator}/`) &&
+        !/\.(?:test|spec)\.[cm]?[jt]sx?$/.test(file))
+  );
   const changed = new Set(files);
-  const steps = [];
+  const apps = [];
   for (const { workspace } of workspaces ?? []) {
     if (!workspace.startsWith('apps/')) continue;
     const config = `${workspace}/start-bridge.routes.json`;
@@ -82,17 +92,20 @@ function startBridgeSteps(files, { workspaces, exists, readSource }) {
       )
         continue;
     }
-    const cli = `${generator}/cli.ts`;
-    steps.push({
-      id: `start-bridge:${workspace}`,
-      label: `Start bridge registries ${workspace}`,
-      command: 'bun',
-      args: [cli, 'check', workspace],
-      inputPaths: [generator, workspace],
-      fixHint: `Run \`bun ${cli} generate ${workspace}\` and commit the result.`,
-    });
+    apps.push(workspace);
   }
-  return steps;
+  if (!apps.length) return [];
+  const cli = `${generator}/cli.ts`;
+  return [
+    {
+      id: apps.length === 1 ? `start-bridge:${apps[0]}` : 'start-bridge',
+      label: `Start bridge registries (${apps.length} apps)`,
+      command: 'bun',
+      args: [cli, 'check', ...apps],
+      inputPaths: [...sharedInputs, ...apps],
+      fixHint: `Run \`bun ${cli} generate <app-dir>\` for each stale app and commit the result.`,
+    },
+  ];
 }
 
 module.exports = {

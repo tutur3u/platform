@@ -64,7 +64,7 @@ test('matches whole file names only', (t) => {
   ]);
 });
 
-test('repeated file names need their directory or a relative path', (t) => {
+test('bare script reads name the root manifest, not a workspace manifest', (t) => {
   const root = repository(t, {
     'scripts/bare.test.js': "read('package.json');\n",
     'scripts/qualified.test.js':
@@ -75,6 +75,7 @@ test('repeated file names need their directory or a relative path', (t) => {
     'scripts/qualified.test.js',
   ]);
   assert.deepEqual(findPinningTests(root, ['package.json']), [
+    'scripts/bare.test.js',
     'scripts/root-manifest.test.js',
   ]);
 });

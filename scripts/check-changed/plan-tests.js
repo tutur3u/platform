@@ -312,6 +312,7 @@ function addRepositoryTests({
     let cwd = path.posix.dirname(file);
     while (cwd !== workspace && !context.hasVitest(cwd))
       cwd = path.posix.dirname(cwd);
+    if (!context.hasVitest(cwd)) continue;
     const relative = path.posix.relative(cwd, file);
     if (
       vitestContracts.some(
@@ -381,8 +382,15 @@ function addWorkspaceTests({
     }
     if (!context.hasVitest(workspace)) continue;
     const covered = vitestContracts
-      .filter((step) => step.cwd === workspace)
-      .flatMap((step) => step.explicitVitestTests ?? []);
+      .filter(
+        (step) =>
+          step.cwd === workspace || step.cwd?.startsWith(`${workspace}/`)
+      )
+      .flatMap((step) =>
+        (step.explicitVitestTests ?? []).map((file) =>
+          path.posix.relative(workspace, path.posix.join(step.cwd, file))
+        )
+      );
     const inputs = vitestRelatedInputs(files, relatedTests, runnerOf, exists)
       .map((file) => path.posix.relative(workspace, file))
       .filter((file) => !covered.includes(file));

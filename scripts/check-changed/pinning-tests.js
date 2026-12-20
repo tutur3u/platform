@@ -5,6 +5,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { isPausedPath, workspaceOf } = require('./plan-paths.js');
+const { MANIFEST, readsManifest } = require('./manifest-readers.js');
 const { assertSafePaths } = require('./workspaces.js');
 const { discoverScriptTests } = require('../run-script-tests.js');
 
@@ -87,17 +88,14 @@ function mentions(source, needle) {
   return false;
 }
 
-function pins(source, testFile, names, targets, workspace) {
+function pins(source, testFile, names, targets) {
   // path.join('.github', 'workflows', 'x.yaml') reads as one path.
   const joined = source.replace(/['"`]\s*,\s*['"`]/g, '/');
   if (names.some((name) => mentions(joined, name))) return true;
   const directory = path.posix.dirname(testFile);
-  for (const [, , specifier] of source.matchAll(RELATIVE_LITERAL)) {
-    if (
-      targets.has(path.posix.join(directory, specifier)) ||
-      (workspace && targets.has(path.posix.join(workspace, specifier)))
-    )
-      return true;
+  for (const text of new Set([source, joined])) {
+    for (const [, , specifier] of text.matchAll(RELATIVE_LITERAL))
+      if (targets.has(path.posix.join(directory, specifier))) return true;
   }
   return false;
 }
@@ -116,34 +114,11 @@ function listScriptTests(root, fsImpl) {
   }
 }
 
-const MANIFEST = /(?:^|\/)(?:turbo|package)\.json$/;
-
-// A script that loops over workspaces can construct the path with join()
-// or a template instead of spelling out the workspace name.
-function scansManifest(source, name, rootChanged) {
-  if (!source.includes(name)) return false;
-  if (source.includes('}/' + name)) return true;
-  // A variable directory before the filename can range over workspaces.
-  // Literal path segments are already handled by pins().
-  const paths =
-    /(?:join|resolve)\([^()]*\b\w+\s*,\s*['"`](package|turbo)\.json['"`]/g;
-  for (const match of source.matchAll(paths))
-    if (`${match[1]}.json` === name) return true;
-  if (!rootChanged) return false;
-  const reads =
-    /\bread(?:FileSync|File|Json)\(\s*['"`](package|turbo)\.json['"`]/g;
-  for (const match of source.matchAll(reads))
-    if (`${match[1]}.json` === name) return true;
-  return false;
-}
-
 function findManifestTests(files, { grep, readSource, exists }) {
   const manifests = files.filter(
     (file) => MANIFEST.test(file) && !isPausedPath(file)
   );
   if (!manifests.length || !grep) return [];
-  const targets = new Set(manifests);
-  const names = manifests.flatMap(namesOf);
   const basenames = [
     ...new Set(manifests.map((file) => path.posix.basename(file))),
   ];
@@ -170,17 +145,8 @@ function findManifestTests(files, { grep, readSource, exists }) {
       return false;
     const workspace = workspaceOf(file);
     if (!workspace || workspace === 'apps/mobile') return false;
-    const source = readSource(file);
-    // Tests also use helpers relative to the workspace (Vitest's cwd),
-    // e.g. read('turbo.json') and read('../../turbo.json').
-    return (
-      pins(source, file, names, targets, workspace) ||
-      basenames.some(
-        (name) =>
-          (targets.has(`${workspace}/${name}`) && mentions(source, name)) ||
-          (targets.has(name) && scansManifest(source, name, true))
-      )
-    );
+    if (/-built-worker\.test\.mjs$/.test(file)) return false;
+    return readsManifest(readSource(file), file, manifests);
   });
   assertSafePaths(tests);
   return tests;
@@ -188,22 +154,17 @@ function findManifestTests(files, { grep, readSource, exists }) {
 
 function findPinningTests(root, changedFiles, fsImpl = fs) {
   if (!changedFiles.length) return [];
-  const names = [...new Set(changedFiles.flatMap(namesOf))];
-  const targets = new Set(changedFiles.flatMap(targetsOf));
-  const manifests = [
-    ...new Set(
-      changedFiles
-        .filter((file) => MANIFEST.test(file))
-        .map((file) => path.posix.basename(file))
-    ),
-  ];
+  const manifests = changedFiles.filter((file) => MANIFEST.test(file));
+  const other = changedFiles.filter((file) => !MANIFEST.test(file));
+  const names = [...new Set(other.flatMap(namesOf))];
+  const targets = new Set(other.flatMap(targetsOf));
   return listScriptTests(root, fsImpl)
     .filter((file) => !/-built-worker\.test\.mjs$/.test(file))
     .filter((file) => {
       const source = fsImpl.readFileSync(path.join(root, file), 'utf8');
       return (
-        pins(source, file, names, targets) ||
-        manifests.some((name) => scansManifest(source, name, targets.has(name)))
+        (other.length && pins(source, file, names, targets)) ||
+        readsManifest(source, file, manifests)
       );
     });
 }

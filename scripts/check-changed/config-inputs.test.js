@@ -3,6 +3,8 @@ const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
+const os = require('node:os');
+const { findPinningTests, findManifestTests } = require('./pinning-tests.js');
 const { main } = require('../check-changed.js');
 const { planChecks } = require('./plan.js');
 
@@ -37,15 +39,71 @@ test('a Contacts page addition or removal checks its Start bridge registries', (
   assert.ok(!log.includes('cli.ts check apps/mail'));
 });
 
-test('a generator edit checks every configured app, regardless of script name', () => {
-  const log = commands('packages/start-bridge/src/codegen/registry.ts');
-  for (const app of fs.readdirSync(path.join(root, 'apps'))) {
-    if (
-      fs.existsSync(path.join(root, 'apps', app, 'start-bridge.routes.json'))
-    ) {
-      assert.ok(log.includes(`cli.ts check apps/${app}`), app);
-    }
-  }
+const bridge = 'packages/start-bridge/src';
+for (const input of [
+  'codegen/registry.ts',
+  'core/endpoints.ts',
+  'core/route-match.ts',
+]) {
+  test(`${input} checks all configured apps in one process`, () => {
+    const lines = commands(`${bridge}/${input}`)
+      .split('\n')
+      .filter((line) => line.includes('codegen/cli.ts check '));
+    assert.equal(lines.length, 1);
+    const expected = fs
+      .readdirSync(path.join(root, 'apps'))
+      .filter((app) =>
+        fs.existsSync(path.join(root, 'apps', app, 'start-bridge.routes.json'))
+      )
+      .map((app) => `apps/${app}`);
+    assert.deepEqual(
+      lines[0].split(' check ')[1].split(' ').sort(),
+      expected.sort()
+    );
+  });
+}
+
+test('a codegen test edit does not check every app', () => {
+  assert.ok(
+    !commands(`${bridge}/codegen/registry.test.ts`).includes(
+      'codegen/cli.ts check '
+    )
+  );
+});
+
+test('review path selection when RegistryConfig changes shape', () => {
+  const source = fs.readFileSync(
+    path.join(root, 'packages/start-bridge/src/codegen/registry.ts'),
+    'utf8'
+  );
+  const ast = require('@babel/parser').parse(source, {
+    sourceType: 'module',
+    plugins: ['typescript'],
+  });
+  const config = ast.program.body.find(
+    (node) => node.declaration?.id?.name === 'RegistryConfig'
+  ).declaration;
+  const fields = (members) =>
+    members.flatMap(({ key, typeAnnotation }) => {
+      const type = typeAnnotation.typeAnnotation;
+      const object = (type.types ?? [type]).find(
+        (entry) => entry.type === 'TSTypeLiteral'
+      );
+      return object
+        ? fields(object.members).map((name) => `${key.name}.${name}`)
+        : [key.name];
+    });
+  assert.deepEqual(fields(config.body.body).sort(), [
+    'api.forwarded',
+    'api.lazy',
+    'api.out',
+    'api.patternsOut',
+    'appDir',
+    'ignored',
+    'owned',
+    'pages.out',
+    'stripSegments',
+  ]);
 });
 
 test('registry inputs follow custom directories, outputs, owners and null appDir', () => {
@@ -129,5 +187,152 @@ test('deleted, shared and cross-workspace manifests select each reader on its ow
     !steps.some((step) =>
       step.args?.some((arg) => arg.endsWith('browser.spec.ts'))
     )
+  );
+});
+
+function fixture(sources, files, configs = []) {
+  return planChecks(
+    files.map((file) => ({ file, status: 'M' })),
+    {
+      root,
+      exists: (file) => Object.hasOwn(sources, file),
+      hasVitest: (dir) => configs.includes(dir),
+      readMeetDurableRoomTests: () => [],
+      readSource: (file) => sources[file],
+      grep: () => Object.keys(sources).join('\0'),
+    }
+  );
+}
+
+test('a manifest reader without a Vitest config gets no Vitest step', () => {
+  const { steps } = fixture(
+    {
+      'packages/demo/src/test.test.ts': "import 'vitest'; read('package.json')",
+    },
+    ['packages/demo/package.json']
+  );
+  assert.ok(!steps.some((step) => step.id.startsWith('vitest:manifest:')));
+});
+
+test('nested Vitest readers run once and are excluded from the parent project', () => {
+  const file = 'apps/demo/cloudflare/worker.test.ts';
+  const { steps } = fixture(
+    { [file]: "import 'vitest'; read('package.json')" },
+    [file, 'apps/demo/package.json', 'apps/demo/src/foo.ts'],
+    ['apps/demo', 'apps/demo/cloudflare']
+  );
+  const nested = steps.find((step) => step.cwd === 'apps/demo/cloudflare');
+  assert.deepEqual(nested.explicitVitestTests, ['worker.test.ts']);
+  const parent = steps.find((step) => step.id === 'vitest:apps/demo');
+  assert.deepEqual(parent.explicitVitestTests, []);
+  assert.deepEqual(parent.args.slice(-3), [
+    '--exclude',
+    'cloudflare/worker.test.ts',
+    'src/foo.ts',
+  ]);
+});
+
+test('a Bun-only root manifest reader does not report test selection skipped', () => {
+  const { steps, skipped } = fixture(
+    {
+      'packages/lib/test.test.ts':
+        "import 'bun:test'; read('../../package.json')",
+    },
+    ['package.json']
+  );
+  assert.ok(steps.some((step) => step.id === 'bun-test:packages/lib'));
+  assert.ok(!skipped.some(([id]) => id === 'vitest/type-check'));
+});
+
+function scriptFixture(t, source) {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'manifest-reader-'));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(tmp, 'scripts'));
+  fs.writeFileSync(path.join(tmp, 'scripts/sample.test.js'), source);
+  return (file) => findPinningTests(tmp, [file]);
+}
+
+test('writing a temporary manifest does not pin a project manifest', (t) => {
+  const select = scriptFixture(
+    t,
+    "writeFileSync(join(dir, 'package.json'), '{}'); writeFileSync(join(root, 'package.json'), '{}')"
+  );
+  for (const file of ['apps/contacts/package.json', 'package.json'])
+    assert.deepEqual(select(file), []);
+});
+
+test('joined __dirname segments resolve both root manifests in BuildKit source', (t) => {
+  // This source belongs to a paused suite. Exercise the same paths under
+  // an active name without enabling paused Docker tests.
+  const select = scriptFixture(
+    t,
+    fs.readFileSync(path.join(root, 'scripts/buildkit-builder.test.js'), 'utf8')
+  );
+  for (const file of ['package.json', 'turbo.json'])
+    assert.deepEqual(select(file), ['scripts/sample.test.js']);
+});
+
+test('root read helpers and nested path calls pin the correct manifest', (t) => {
+  const selected = findPinningTests(root, ['package.json']);
+  assert.ok(selected.includes('scripts/ci/apps-native-task.test.mjs'));
+  assert.ok(
+    selected.includes('scripts/check-changed/shadcn-lint-step.test.js')
+  );
+  assert.ok(
+    findPinningTests(root, ['turbo.json']).includes(
+      'scripts/ci/apps-native-task.test.mjs'
+    )
+  );
+  const select = scriptFixture(
+    t,
+    "readFileSync(path.join(dirname(fileURLToPath(import.meta.url)), '..', 'turbo.json'))"
+  );
+  assert.deepEqual(select('turbo.json'), ['scripts/sample.test.js']);
+});
+
+function workspaceReaders(files, sources) {
+  return findManifestTests(files, {
+    grep: () => Object.keys(sources).join('\0'),
+    readSource: (file) => sources[file],
+    exists: () => true,
+  });
+}
+
+test('cross-package and external references never imply a local manifest read', () => {
+  const files = [
+    'apps/admin/src/runtime/invite-email-worker-bundle.build.test.ts',
+    'apps/calendar/src/runtime/aws-sdk-worker-bundle.build.test.ts',
+    'apps/meet/src/runtime/route-code-split.test.ts',
+    'apps/tasks/src/test/task-rpc-admission.integration.test.ts',
+    'apps/web/src/components/storage-client-uploads.test.ts',
+    'packages/roadmap-core/src/tech-stack.test.ts',
+  ];
+  const sources = Object.fromEntries(
+    files.map((file) => [file, fs.readFileSync(path.join(root, file), 'utf8')])
+  );
+  assert.deepEqual(
+    workspaceReaders(
+      ['admin', 'calendar', 'meet', 'tasks', 'web', 'shortener'].map(
+        (app) => `apps/${app}/package.json`
+      ),
+      sources
+    ),
+    []
+  );
+  assert.deepEqual(
+    workspaceReaders(['packages/email-service/package.json'], sources),
+    files.slice(0, 2)
+  );
+});
+
+test('app directory scans cover app manifests only', () => {
+  const file = 'packages/ui/src/globals.test.ts';
+  const sources = { [file]: fs.readFileSync(path.join(root, file), 'utf8') };
+  assert.deepEqual(workspaceReaders(['apps/contacts/package.json'], sources), [
+    file,
+  ]);
+  assert.deepEqual(
+    workspaceReaders(['package.json', 'packages/other/package.json'], sources),
+    []
   );
 });
