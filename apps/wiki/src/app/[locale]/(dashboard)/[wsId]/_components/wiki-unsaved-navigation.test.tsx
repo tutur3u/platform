@@ -17,6 +17,8 @@ const mocks = vi.hoisted(() => ({
   refresh: vi.fn(),
   getSpace: vi.fn(),
   listSpaces: vi.fn(),
+  archivePage: vi.fn(),
+  movePage: vi.fn(),
   closeOnMobile: vi.fn(),
 }));
 
@@ -137,7 +139,8 @@ vi.mock('./wiki-queries', async (load) => {
       listSpaces: mocks.listSpaces,
       getSpace: mocks.getSpace,
       reorderPages: vi.fn(),
-      archivePage: vi.fn(),
+      archivePage: mocks.archivePage,
+      movePage: mocks.movePage,
       uploadAsset: vi.fn(),
       search: vi.fn(),
     }),
@@ -176,14 +179,32 @@ const PAGES = [
   { id: 'p-2', path: 'beta', title: 'Beta', position: 2000, revision: 1 },
 ];
 
+const NESTED_PAGES = [
+  { id: 'p-docs', path: 'docs', title: 'Docs', position: 1000, revision: 1 },
+  {
+    id: 'p-alpha',
+    path: 'docs/alpha',
+    title: 'Alpha',
+    position: 2000,
+    revision: 1,
+  },
+  { id: 'p-beta', path: 'beta', title: 'Beta', position: 3000, revision: 1 },
+];
+
 function renderEditorShell(
   initial: {
     path: string;
     title: string;
     body: string;
     revision: number;
-  } | null
+  } | null,
+  options?: {
+    activePath?: string;
+    pages?: typeof PAGES;
+    parentPath?: string;
+  }
 ) {
+  const pages = options?.pages ?? PAGES;
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
@@ -206,17 +227,19 @@ function renderEditorShell(
           wsId="ws-1"
         >
           <WikiSpaceShellFrame
+            activePath={options?.activePath}
             data={{
               wsId: 'ws-1',
               space: SPACES[0]!,
-              pages: PAGES,
+              pages,
               canEdit: true,
             }}
             ws="ws-1"
           >
             <WikiPageEditor
-              existingPaths={['alpha', 'beta']}
+              existingPaths={pages.map((page) => page.path)}
               initial={initial}
+              parentPath={options?.parentPath}
               spaceSlug="handbook"
               ws="ws-1"
               wsId="ws-1"
@@ -424,5 +447,124 @@ describe('Wiki unsaved editor navigation guard (satellite app)', () => {
     expect(await screen.findByRole('alertdialog')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
     expect(mocks.push).toHaveBeenCalledWith('/ws-1/handbook/_new');
+  });
+
+  it('guards Move and Archive of the direct parent on dirty _new?parent=... drafts', async () => {
+    mocks.pathname = '/ws-1/handbook/_new';
+    renderEditorShell(null, {
+      activePath: 'docs/alpha',
+      pages: NESTED_PAGES,
+      parentPath: 'docs/alpha',
+    });
+
+    const bodyInput = screen.getByTestId(
+      'wiki-editor-body'
+    ) as HTMLTextAreaElement;
+    fireEvent.change(bodyInput, {
+      target: { value: 'Unsaved child under Alpha' },
+    });
+
+    const openAlphaMenu = async () => {
+      if (screen.queryByRole('menu')) return;
+      fireEvent.keyDown(
+        await screen.findByRole('button', { name: 'More actions for Alpha' }),
+        { key: 'Enter' }
+      );
+    };
+
+    // Archive direct parent: cancel keeps draft and triggers zero mutations.
+    await openAlphaMenu();
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Archive' }));
+    expect(await screen.findByText('Discard unsaved changes?')).toBeTruthy();
+    expect(screen.queryByText('Archive Alpha?')).toBeNull();
+    expect(mocks.archivePage).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+    expect(bodyInput.value).toBe('Unsaved child under Alpha');
+    expect(screen.queryByText('Archive Alpha?')).toBeNull();
+    expect(mocks.archivePage).not.toHaveBeenCalled();
+
+    // Discard opens Archive dialog for direct parent.
+    await openAlphaMenu();
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Archive' }));
+    expect(await screen.findByText('Discard unsaved changes?')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
+    expect(await screen.findByText('Archive Alpha?')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    // Move direct parent: cancel skips Move dialog; discard opens it.
+    await openAlphaMenu();
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Move to…' }));
+    expect(await screen.findByText('Discard unsaved changes?')).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(mocks.movePage).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+    expect(bodyInput.value).toBe('Unsaved child under Alpha');
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    await openAlphaMenu();
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Move to…' }));
+    expect(await screen.findByText('Discard unsaved changes?')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
+    expect(await screen.findByRole('dialog')).toBeTruthy();
+  });
+
+  it('guards Move and Archive of an ancestor on dirty _new?parent=... drafts', async () => {
+    mocks.pathname = '/ws-1/handbook/_new';
+    renderEditorShell(null, {
+      activePath: 'docs/alpha',
+      pages: NESTED_PAGES,
+      parentPath: 'docs/alpha',
+    });
+
+    const bodyInput = screen.getByTestId(
+      'wiki-editor-body'
+    ) as HTMLTextAreaElement;
+    fireEvent.change(bodyInput, {
+      target: { value: 'Unsaved child under Docs/Alpha' },
+    });
+
+    const openDocsMenu = async () => {
+      if (screen.queryByRole('menu')) return;
+      fireEvent.keyDown(
+        await screen.findByRole('button', { name: 'More actions for Docs' }),
+        { key: 'Enter' }
+      );
+    };
+
+    // Archive ancestor: cancel keeps draft and skips Archive dialog.
+    await openDocsMenu();
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Archive' }));
+    expect(await screen.findByText('Discard unsaved changes?')).toBeTruthy();
+    expect(screen.queryByText('Archive Docs?')).toBeNull();
+    expect(mocks.archivePage).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+    expect(bodyInput.value).toBe('Unsaved child under Docs/Alpha');
+    expect(screen.queryByText('Archive Docs?')).toBeNull();
+
+    // Discard opens Archive dialog for ancestor.
+    await openDocsMenu();
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Archive' }));
+    expect(await screen.findByText('Discard unsaved changes?')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
+    expect(await screen.findByText('Archive Docs?')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    // Move ancestor: cancel skips Move dialog; discard opens it.
+    await openDocsMenu();
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Move to…' }));
+    expect(await screen.findByText('Discard unsaved changes?')).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(mocks.movePage).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+    expect(bodyInput.value).toBe('Unsaved child under Docs/Alpha');
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    await openDocsMenu();
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Move to…' }));
+    expect(await screen.findByText('Discard unsaved changes?')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
+    expect(await screen.findByRole('dialog')).toBeTruthy();
   });
 });

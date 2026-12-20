@@ -23,9 +23,20 @@ export interface WikiSpaceSidebarData {
   canEdit: boolean;
 }
 
+export interface WikiSyncedActivePath {
+  wsId: string;
+  spaceSlug: string;
+  activePath: string | undefined;
+}
+
 interface ScopedSidebarEntry {
   actorId: string;
   data: WikiSpaceSidebarData;
+}
+
+interface ScopedActivePath {
+  actorId: string;
+  entry: WikiSyncedActivePath;
 }
 
 interface WikiSpaceSidebarContextValue {
@@ -34,6 +45,11 @@ interface WikiSpaceSidebarContextValue {
   wsId: string;
   getSpaceData: (spaceSlug: string) => WikiSpaceSidebarData | null;
   setSpaceData: (data: WikiSpaceSidebarData) => void;
+  getActivePath: (spaceSlug: string) => string | undefined;
+  setActivePathEntry: (
+    next: WikiSyncedActivePath | null,
+    expected?: WikiSyncedActivePath
+  ) => void;
 }
 
 export function wikiSidebarScopeKey(
@@ -50,6 +66,8 @@ const defaultContext: WikiSpaceSidebarContextValue = {
   wsId: '',
   getSpaceData: () => null,
   setSpaceData: () => {},
+  getActivePath: () => undefined,
+  setActivePathEntry: () => {},
 };
 
 const WikiSpaceSidebarContext =
@@ -67,6 +85,7 @@ export function WikiSpaceSidebarProvider({
   const [entries, setEntries] = useState<Record<string, ScopedSidebarEntry>>(
     {}
   );
+  const [active, setActive] = useState<ScopedActivePath | null>(null);
 
   // Purge entries from any previous actor or workspace whenever scope changes.
   useEffect(() => {
@@ -82,6 +101,11 @@ export function WikiSpaceSidebarProvider({
       }
       return changed ? next : current;
     });
+    setActive((current) =>
+      current && current.actorId === actorId && current.entry.wsId === wsId
+        ? current
+        : null
+    );
   }, [actorId, wsId]);
 
   const setSpaceData = useCallback(
@@ -128,6 +152,38 @@ export function WikiSpaceSidebarProvider({
     [actorId, entries, wsId]
   );
 
+  const setActivePathEntry = useCallback(
+    (next: WikiSyncedActivePath | null, expected?: WikiSyncedActivePath) => {
+      if (next === null) {
+        setActive((current) => {
+          if (!current) return current;
+          if (expected && current.entry !== expected) return current;
+          return null;
+        });
+        return;
+      }
+      if (next.wsId !== wsId) return;
+      setActive((current) => {
+        if (current && current.actorId === actorId && current.entry === next) {
+          return current;
+        }
+        return { actorId, entry: next };
+      });
+    },
+    [actorId, wsId]
+  );
+
+  const getActivePath = useCallback(
+    (spaceSlug: string) =>
+      active &&
+      active.actorId === actorId &&
+      active.entry.wsId === wsId &&
+      active.entry.spaceSlug === spaceSlug
+        ? active.entry.activePath
+        : undefined,
+    [active, actorId, wsId]
+  );
+
   const value = useMemo<WikiSpaceSidebarContextValue>(
     () => ({
       hasPersistentShell: true,
@@ -135,8 +191,17 @@ export function WikiSpaceSidebarProvider({
       wsId,
       getSpaceData,
       setSpaceData,
+      getActivePath,
+      setActivePathEntry,
     }),
-    [actorId, wsId, getSpaceData, setSpaceData]
+    [
+      actorId,
+      wsId,
+      getSpaceData,
+      setSpaceData,
+      getActivePath,
+      setActivePathEntry,
+    ]
   );
 
   return (
@@ -150,10 +215,27 @@ export function useWikiSpaceSidebar() {
   return useContext(WikiSpaceSidebarContext);
 }
 
-export function WikiSpaceSidebarSync({ data }: { data: WikiSpaceSidebarData }) {
-  const { setSpaceData } = useWikiSpaceSidebar();
+export function WikiSpaceSidebarSync({
+  activePath,
+  data,
+}: {
+  activePath?: string;
+  data: WikiSpaceSidebarData;
+}) {
+  const { setActivePathEntry, setSpaceData } = useWikiSpaceSidebar();
   useEffect(() => {
     setSpaceData(data);
   }, [data, setSpaceData]);
+  useEffect(() => {
+    const entry: WikiSyncedActivePath = {
+      wsId: data.wsId,
+      spaceSlug: data.space.slug,
+      activePath,
+    };
+    setActivePathEntry(entry);
+    return () => {
+      setActivePathEntry(null, entry);
+    };
+  }, [activePath, data.space.slug, data.wsId, setActivePathEntry]);
   return null;
 }

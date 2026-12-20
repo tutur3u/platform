@@ -16,6 +16,7 @@ import { SitePageEditor } from './site-page-editor';
 const actions = vi.hoisted(() => ({
   addSitePageImage: vi.fn(),
   publishSitePage: vi.fn(),
+  push: vi.fn(),
   refresh: vi.fn(),
   saveSitePage: vi.fn(),
   setSitePageCover: vi.fn(),
@@ -27,7 +28,7 @@ vi.mock('@/i18n/routing', () => ({
       {children as never}
     </a>
   ),
-  useRouter: () => ({ push: vi.fn(), refresh: actions.refresh }),
+  useRouter: () => ({ push: actions.push, refresh: actions.refresh }),
 }));
 vi.mock('@tuturuuu/ui/wiki/wiki-markdown-editor', () => ({
   WikiMarkdownEditor: (props: {
@@ -138,5 +139,83 @@ describe('SitePageEditor', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
     await waitFor(() => expect(actions.publishSitePage).toHaveBeenCalled());
     expect(actions.saveSitePage).not.toHaveBeenCalled();
+  });
+
+  it('keeps navigation and unload guarded during pending and failed saves until the latest edit is confirmed', async () => {
+    let resolveSaveA!: () => void;
+    actions.saveSitePage.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveSaveA = resolve;
+        })
+    );
+
+    renderEditor({ blockId: 'md', markdown: 'Body', otherBlocks: 0 }, true);
+    const titleInput = screen.getByLabelText('Title') as HTMLInputElement;
+    const saveButton = screen.getByRole('button', { name: 'Save' });
+    const isSaveDisabled = () => (saveButton as HTMLButtonElement).disabled;
+    const backLink = screen.getByRole('link', { name: /Characters/i });
+
+    // Start deferred Save A.
+    fireEvent.change(titleInput, { target: { value: 'Kyrian A' } });
+    fireEvent.click(saveButton);
+    await waitFor(() => expect(actions.saveSitePage).toHaveBeenCalledTimes(1));
+    expect(isSaveDisabled()).toBe(true);
+
+    // While Save A is in-flight, unload and later edit B stay guarded.
+    const unloadEvent = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(unloadEvent);
+    expect(unloadEvent.defaultPrevented).toBe(true);
+
+    fireEvent.change(titleInput, { target: { value: 'Kyrian B' } });
+    expect(fireEvent.click(backLink)).toBe(false);
+    expect(await screen.findByRole('alertdialog')).toBeTruthy();
+    expect(actions.push).not.toHaveBeenCalled();
+
+    // Cancelling preserves edit B.
+    fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(titleInput.value).toBe('Kyrian B');
+
+    // Resolving Save A only confirms A, so edit B remains dirty and guarded.
+    resolveSaveA();
+    await waitFor(() => expect(actions.refresh).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(isSaveDisabled()).toBe(false));
+
+    expect(fireEvent.click(backLink)).toBe(false);
+    expect(await screen.findByRole('alertdialog')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+    expect(titleInput.value).toBe('Kyrian B');
+
+    // A failed save of B keeps B guarded; explicit discard navigates once.
+    actions.saveSitePage.mockRejectedValueOnce(new Error('save failed'));
+    fireEvent.click(saveButton);
+    await waitFor(() => expect(actions.saveSitePage).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(isSaveDisabled()).toBe(false));
+
+    expect(fireEvent.click(backLink)).toBe(false);
+    expect(await screen.findByRole('alertdialog')).toBeTruthy();
+    expect(actions.push).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(actions.push).toHaveBeenCalledTimes(1);
+    expect(actions.push).toHaveBeenCalledWith('/fysh/-/site');
+  });
+
+  it('clears the unsaved guard once the saved snapshot matches current inputs', async () => {
+    renderEditor({ blockId: 'md', markdown: 'Body', otherBlocks: 0 }, true);
+    const titleInput = screen.getByLabelText('Title') as HTMLInputElement;
+    const saveButton = screen.getByRole('button', { name: 'Save' });
+    const isSaveDisabled = () => (saveButton as HTMLButtonElement).disabled;
+    const backLink = screen.getByRole('link', { name: /Characters/i });
+
+    fireEvent.change(titleInput, { target: { value: 'Kyrian Saved' } });
+    fireEvent.click(saveButton);
+    await waitFor(() => expect(actions.refresh).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(isSaveDisabled()).toBe(true));
+
+    expect(fireEvent.click(backLink)).toBe(true);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 });

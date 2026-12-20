@@ -64,6 +64,7 @@ const { WS_ONE_ID, WS_TWO_ID, WORKSPACES, mocks } = vi.hoisted(() => {
       listSpaces: vi.fn(),
       closeOnMobile: vi.fn(),
       fetchWorkspaces: vi.fn(),
+      saveSitePage: vi.fn(),
     },
   };
 });
@@ -233,7 +234,7 @@ vi.mock('./wiki-queries', async (importOriginal) => {
 vi.mock('../-/site/_components/site-actions', () => ({
   addSitePageImage: vi.fn(),
   publishSitePage: vi.fn(),
-  saveSitePage: vi.fn(),
+  saveSitePage: (...args: unknown[]) => mocks.saveSitePage(...args),
   setSitePageCover: vi.fn(),
 }));
 
@@ -362,6 +363,7 @@ beforeEach(() => {
     pages: [{ id: 'p-1', path: 'alpha', title: 'Alpha', position: 0 }],
   });
   mocks.fetchWorkspaces.mockResolvedValue(WORKSPACES);
+  mocks.saveSitePage.mockResolvedValue(undefined);
 
   Object.defineProperty(window, 'matchMedia', {
     configurable: true,
@@ -576,6 +578,75 @@ describe('Wiki real shell controls unsaved guard', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
     expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(mocks.push).toHaveBeenCalledTimes(1);
+    expect(mocks.push).toHaveBeenCalledWith(`/${WS_ONE_ID}`);
+  });
+
+  it('guards real shell controls during a pending or failed SitePageEditor save', async () => {
+    let resolveSaveA!: () => void;
+    mocks.saveSitePage.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveSaveA = resolve;
+        })
+    );
+    mocks.pathname = `/${WS_ONE_ID}/-/site/entry-1`;
+    renderWithRealControls(
+      <SitePageEditor
+        body={{ blockId: 'md', markdown: 'Original body', otherBlocks: 0 }}
+        collectionType="characters"
+        editsBody
+        images={[]}
+        page={SITE_PAGE}
+        section={{ id: 'characters', title: 'Characters' }}
+        siteEditorHref={null}
+        ws={WS_ONE_ID}
+        wsId={WS_ONE_ID}
+      />
+    );
+
+    const titleInput = screen.getByLabelText('Title') as HTMLInputElement;
+    const saveButton = screen.getByRole('button', { name: 'Save' });
+    const isSaveDisabled = () => (saveButton as HTMLButtonElement).disabled;
+    const selector = screen.getByTestId('wiki-space-selector');
+    const homeLink = screen.getByRole('link', { name: 'Wiki' });
+
+    // Start deferred Save A, then type B while A is pending.
+    fireEvent.change(titleInput, { target: { value: 'Kyrian A' } });
+    fireEvent.click(saveButton);
+    await waitFor(() => expect(mocks.saveSitePage).toHaveBeenCalledTimes(1));
+    fireEvent.change(titleInput, { target: { value: 'Kyrian B' } });
+
+    // Both Wiki home link and space selector stay guarded during pending save.
+    expect(fireEvent.click(homeLink)).toBe(false);
+    expect(await screen.findByRole('alertdialog')).toBeTruthy();
+    expect(mocks.push).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+    expect(titleInput.value).toBe('Kyrian B');
+
+    fireEvent.change(selector, { target: { value: 'runbooks' } });
+    expect(await screen.findByRole('alertdialog')).toBeTruthy();
+    expect(mocks.push).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+
+    // Resolving Save A leaves edit B dirty and guarded.
+    resolveSaveA();
+    await waitFor(() => expect(mocks.refresh).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(isSaveDisabled()).toBe(false));
+
+    fireEvent.change(selector, { target: { value: 'runbooks' } });
+    expect(await screen.findByRole('alertdialog')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+
+    // Failed save of B keeps real home link guarded until explicit discard.
+    mocks.saveSitePage.mockRejectedValueOnce(new Error('network error'));
+    fireEvent.click(saveButton);
+    await waitFor(() => expect(mocks.saveSitePage).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(isSaveDisabled()).toBe(false));
+
+    expect(fireEvent.click(homeLink)).toBe(false);
+    expect(await screen.findByRole('alertdialog')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
     expect(mocks.push).toHaveBeenCalledTimes(1);
     expect(mocks.push).toHaveBeenCalledWith(`/${WS_ONE_ID}`);
   });

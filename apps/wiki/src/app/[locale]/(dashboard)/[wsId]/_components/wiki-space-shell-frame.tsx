@@ -36,7 +36,7 @@ export function WikiSpaceShellFrame({
   if (hasPersistentShell) {
     return (
       <>
-        <WikiSpaceSidebarSync data={data} />
+        <WikiSpaceSidebarSync activePath={activePath} data={data} />
         <div className="min-w-0 flex-1">{children}</div>
       </>
     );

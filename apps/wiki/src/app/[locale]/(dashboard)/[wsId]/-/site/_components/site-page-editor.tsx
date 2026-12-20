@@ -30,6 +30,13 @@ import { SiteStatusBadge } from './site-status-badge';
 
 const noPageLinks = () => '#';
 
+interface SitePageDraftSnapshot {
+  title: string;
+  slug: string;
+  summary: string;
+  markdown: string;
+}
+
 export function SitePageEditor({
   wsId,
   ws,
@@ -59,25 +66,47 @@ export function SitePageEditor({
   const [slug, setSlug] = useState(page.slug);
   const [summary, setSummary] = useState(page.summary);
   const [markdown, setMarkdown] = useState(body.markdown);
+  const [savedBaseline, setSavedBaseline] = useState<SitePageDraftSnapshot>({
+    title: page.title,
+    slug: page.slug,
+    summary: page.summary,
+    markdown: body.markdown,
+  });
   const dirty =
-    title !== page.title ||
-    slug !== page.slug ||
-    summary !== page.summary ||
-    markdown !== body.markdown;
+    title !== savedBaseline.title ||
+    slug !== savedBaseline.slug ||
+    summary !== savedBaseline.summary ||
+    markdown !== savedBaseline.markdown;
   const valid = Boolean(title.trim() && slug.trim());
 
   const save = useMutation({
-    mutationFn: async (publish: boolean) => {
-      if (dirty)
+    mutationFn: async ({
+      publish,
+      snapshot,
+      shouldSave,
+    }: {
+      publish: boolean;
+      snapshot: SitePageDraftSnapshot;
+      shouldSave: boolean;
+    }) => {
+      if (shouldSave)
         await saveSitePage(
           wsId,
           page.id,
-          { title: title.trim(), slug: slug.trim(), summary: summary.trim() },
-          { ...body, markdown }
+          {
+            title: snapshot.title.trim(),
+            slug: snapshot.slug.trim(),
+            summary: snapshot.summary.trim(),
+          },
+          { ...body, markdown: snapshot.markdown }
         );
       if (publish) await publishSitePage(wsId, page.id, true);
+      return { publish, snapshot, shouldSave };
     },
-    onSuccess: (_result, publish) => {
+    onSuccess: ({ publish, snapshot, shouldSave }) => {
+      if (shouldSave) {
+        setSavedBaseline(snapshot);
+      }
       toast.success(t(publish ? 'published' : 'saved'));
       router.refresh();
     },
@@ -85,13 +114,20 @@ export function SitePageEditor({
   });
 
   const unsavedGuard = useWikiUnsavedGuard({
-    dirty,
-    disabled: save.isPending,
+    dirty: dirty || save.isPending,
   });
+
+  const startSave = (publish: boolean) => {
+    save.mutate({
+      publish,
+      snapshot: { title, slug, summary, markdown },
+      shouldSave: dirty,
+    });
+  };
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (valid && dirty && !save.isPending) save.mutate(false);
+    if (valid && dirty && !save.isPending) startSave(false);
   };
 
   return (
@@ -128,7 +164,7 @@ export function SitePageEditor({
           </Button>
           <Button
             disabled={!valid || save.isPending}
-            onClick={() => save.mutate(true)}
+            onClick={() => startSave(true)}
             type="button"
           >
             {dirty ? t('save_and_publish') : t('publish')}

@@ -82,8 +82,13 @@ function WikiSidebarContent({
   const href = wikiHref(ws);
   const client = wikiClient(wsId);
   const actorScope = useWorkspaceActor();
-  const { spaceSlug, activePath } = parseWikiLocation(pathname, ws);
-  const { getSpaceData } = useWikiSpaceSidebar();
+  const { spaceSlug, activePath: routeActivePath } = parseWikiLocation(
+    pathname,
+    ws
+  );
+  const { getActivePath, getSpaceData } = useWikiSpaceSidebar();
+  const activePath =
+    routeActivePath ?? (spaceSlug ? getActivePath(spaceSlug) : undefined);
 
   const spacesQuery = useQuery({
     queryKey: wikiKeys.spaces(wsId, actorId),
