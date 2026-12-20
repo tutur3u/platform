@@ -4,6 +4,7 @@ import {
   classifyMachinePath,
   decideOneOriginRequest,
   isStrictDocumentNavigation,
+  mergeStrictNavigationVary,
   parseOneOriginRedirectStatus,
   STRICT_NAVIGATION_VARY_HEADER,
 } from '../../../packages/utils/src/one-origin-routing';
@@ -190,6 +191,17 @@ function hasHostileHostHeader(request: Request, url: URL) {
         ? trimmed.slice(0, -3)
         : trimmed;
   return normalized !== url.host.toLowerCase();
+}
+
+function withStrictNavigationVary(response: Response): Response {
+  if (response.status === 101) return response;
+  const headers = new Headers(response.headers);
+  headers.set('Vary', mergeStrictNavigationVary(headers.get('vary')));
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
 }
 
 function plain(status: number, body: string) {
@@ -395,7 +407,12 @@ export async function handleSubdomainRedirect(
       }
     }
   }
-  if (target.binding) return target.binding.fetch(request);
+  if (target.binding) {
+    const upstream = await target.binding.fetch(request);
+    return listed && STRICT_CANONICAL_REDIRECT_APPS.has(target.app)
+      ? withStrictNavigationVary(upstream)
+      : upstream;
+  }
   if (!listed) return plain(404, 'Not Found');
   const unavailable = plain(503, 'Legacy service unavailable');
   unavailable.headers.set('Strict-Transport-Security', LEGACY_HOST_HSTS);

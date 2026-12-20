@@ -8,7 +8,9 @@ import {
   isOneOriginNavigation,
   isOneOriginPrefetch,
   isStrictDocumentNavigation,
+  mergeStrictNavigationVary,
   STRICT_NAVIGATION_VARY,
+  STRICT_NAVIGATION_VARY_HEADER,
   type OneOriginConfig,
   parseOneOriginMode,
   permanentOneOriginMode,
@@ -502,6 +504,31 @@ describe('shared strict document navigation and machine-path helpers', () => {
       },
     });
     expect(isStrictDocumentNavigation(unknownSecFetch)).toBe(true);
+  });
+
+  it('merges STRICT_NAVIGATION_VARY into pass-through Vary headers without dropping tokens or altering *', () => {
+    expect(mergeStrictNavigationVary(null)).toBe(STRICT_NAVIGATION_VARY_HEADER);
+    expect(mergeStrictNavigationVary('   ')).toBe(
+      STRICT_NAVIGATION_VARY_HEADER
+    );
+    expect(mergeStrictNavigationVary('*')).toBe('*');
+    expect(mergeStrictNavigationVary('Origin, *')).toBe('*');
+
+    const merged = mergeStrictNavigationVary(
+      'Origin, Accept-Encoding, accept, rsc, Origin'
+    );
+    const tokens = merged.split(',').map((t) => t.trim());
+    expect(tokens.slice(0, 4)).toEqual([
+      'Origin',
+      'Accept-Encoding',
+      'accept',
+      'rsc',
+    ]);
+    const lower = tokens.map((t) => t.toLowerCase());
+    expect(new Set(lower).size).toBe(lower.length);
+    for (const required of STRICT_NAVIGATION_VARY) {
+      expect(lower).toContain(required.toLowerCase());
+    }
   });
 
   it.each([

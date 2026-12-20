@@ -353,6 +353,7 @@ describe('Strict canonical subdomain redirect engine', () => {
       const response = await handleSubdomainRedirect(request, env);
       expect(response.status).toBe(200);
       expect(response.headers.get('location')).toBeNull();
+      expect(response.headers.get('vary')).toBe(STRICT_NAVIGATION_VARY_HEADER);
       expect(fetch).toHaveBeenCalledExactlyOnceWith(request);
     });
 
@@ -431,7 +432,7 @@ describe('Strict canonical subdomain redirect engine', () => {
       '/en/a/%2e%2e/dashboard',
       '/a\\dashboard',
     ])(
-      'fails closed on raw unnormalized target %s before URL normalization',
+      'fails closed on raw unnormalized target %s when a runtime preserves raw targets',
       async (rawPath) => {
         const { env, fetch } = setup(app, '307');
         const request = new Request(`${origin}/dashboard`, {
@@ -471,6 +472,79 @@ describe('Strict canonical subdomain redirect engine', () => {
         expect(response.headers.get('strict-transport-security')).toBe(HSTS);
       }
     );
+
+    it('merges STRICT_NAVIGATION_VARY into pass-through responses without dropping upstream Vary or altering Vary: *', async () => {
+      const makeEnv = (upstreamResponse: () => Response) => ({
+        SUBDOMAIN_REDIRECT_APPS: app,
+        [`${app.toUpperCase()}_LEGACY_REDIRECT_STATUS`]: '307',
+        [`APP_${app.toUpperCase()}`]: {
+          fetch: vi.fn(async () => upstreamResponse()),
+        },
+      });
+      const rscRequest = () =>
+        new Request(`${origin}/en/x/`, {
+          headers: { ...DOC_NAV, rsc: '1' },
+        });
+
+      // 1. Pass-through with no Vary gets the full STRICT_NAVIGATION_VARY set.
+      const noVary = await handleSubdomainRedirect(
+        rscRequest(),
+        makeEnv(() => new Response('ok', { status: 200 }))
+      );
+      expect(noVary.status).toBe(200);
+      expect(noVary.headers.get('vary')).toBe(STRICT_NAVIGATION_VARY_HEADER);
+
+      // 2. Pass-through with existing Vary keeps its tokens plus the full set (case-insensitive de-dup).
+      const withVary = await handleSubdomainRedirect(
+        rscRequest(),
+        makeEnv(
+          () =>
+            new Response('ok', {
+              status: 200,
+              headers: { Vary: 'Origin, accept-encoding, accept' },
+            })
+        )
+      );
+      const mergedTokens = (withVary.headers.get('vary') ?? '')
+        .split(',')
+        .map((t) => t.trim());
+      expect(mergedTokens.slice(0, 3)).toEqual([
+        'Origin',
+        'accept-encoding',
+        'accept',
+      ]);
+      const mergedLower = mergedTokens.map((t) => t.toLowerCase());
+      expect(new Set(mergedLower).size).toBe(mergedLower.length);
+      for (const selector of STRICT_NAVIGATION_VARY_HEADER.split(',').map((t) =>
+        t.trim().toLowerCase()
+      )) {
+        expect(mergedLower).toContain(selector);
+      }
+
+      // 3. Pass-through with Vary: * preserves * unchanged.
+      const starVary = await handleSubdomainRedirect(
+        rscRequest(),
+        makeEnv(
+          () =>
+            new Response('ok', {
+              status: 200,
+              headers: { Vary: '*' },
+            })
+        )
+      );
+      expect(starVary.headers.get('vary')).toBe('*');
+
+      // 4. Immutable upstream responses (Response.redirect) are cloned safely.
+      const immutable = await handleSubdomainRedirect(
+        rscRequest(),
+        makeEnv(() => Response.redirect('https://tuturuuu.com/other', 307))
+      );
+      expect(immutable.status).toBe(307);
+      expect(immutable.headers.get('location')).toBe(
+        'https://tuturuuu.com/other'
+      );
+      expect(immutable.headers.get('vary')).toBe(STRICT_NAVIGATION_VARY_HEADER);
+    });
   });
 
   it.each([

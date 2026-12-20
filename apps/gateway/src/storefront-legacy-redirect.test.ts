@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   CANONICAL_MACHINE_PATH_PREFIXES,
   classifyMachinePath,
+  STRICT_NAVIGATION_VARY_HEADER,
 } from '../../../packages/utils/src/one-origin-routing';
 import { publicAssets as STOREFRONT_PUBLIC_ASSETS } from '../../storefront/src/start-bridge/public-assets.bridge.gen';
 import {
@@ -578,9 +579,13 @@ describe('Storefront legacy redirect declarations and machine-path parity', () =
           body: '{}',
         });
         const response = await handleSubdomainRedirect(request, env);
-        expect(response).toBe(downstream);
+        expect(response.status).toBe(404);
+        expect(response.headers.get('location')).toBeNull();
         expect(response.headers.get('x-upstream-sentinel')).toBe(
           'storefront-fixed-head'
+        );
+        expect(response.headers.get('vary')).toBe(
+          STRICT_NAVIGATION_VARY_HEADER
         );
         expect(fetch).toHaveBeenCalledExactlyOnceWith(request);
       });

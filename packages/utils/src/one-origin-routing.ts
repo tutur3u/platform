@@ -128,7 +128,12 @@ export const CANONICAL_MACHINE_PATH_PREFIXES = [
 
 /**
  * Every request header inspected by `isStrictDocumentNavigation`.
- * Emitted in `Vary` on strict canonical redirects alongside `Cache-Control: no-store`.
+ * Two-response contract: strict hosts must emit this full set in `Vary` on
+ * both redirect responses (alongside `Cache-Control: no-store`) and
+ * pass-through responses returned by the app binding (merged
+ * case-insensitively without dropping upstream tokens, preserving `Vary: *`),
+ * so caches never mix a pass-through response with a document navigation
+ * redirect on the same URL.
  */
 export const STRICT_NAVIGATION_VARY = [
   'Accept',
@@ -152,6 +157,34 @@ export const STRICT_NAVIGATION_VARY = [
 ] as const;
 
 export const STRICT_NAVIGATION_VARY_HEADER = STRICT_NAVIGATION_VARY.join(', ');
+
+/**
+ * Merges `STRICT_NAVIGATION_VARY` into an existing `Vary` header value for
+ * pass-through responses on strict hosts: preserves existing tokens in order,
+ * de-duplicates case-insensitively, appends missing navigation tokens, and
+ * keeps `Vary: *` unchanged.
+ */
+export function mergeStrictNavigationVary(existing: string | null): string {
+  if (!existing || !existing.trim()) return STRICT_NAVIGATION_VARY_HEADER;
+  const tokens: string[] = [];
+  const seen = new Set<string>();
+  for (const part of existing.split(',')) {
+    const token = part.trim();
+    if (!token) continue;
+    if (token === '*') return '*';
+    const lower = token.toLowerCase();
+    if (seen.has(lower)) continue;
+    seen.add(lower);
+    tokens.push(token);
+  }
+  for (const token of STRICT_NAVIGATION_VARY) {
+    const lower = token.toLowerCase();
+    if (seen.has(lower)) continue;
+    seen.add(lower);
+    tokens.push(token);
+  }
+  return tokens.join(', ');
+}
 
 const STRICT_FETCH_METADATA_HEADERS = [
   'sec-fetch-mode',
