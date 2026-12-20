@@ -142,6 +142,14 @@ describe('D213 strict canonical subdomain redirect engine (G6)', () => {
         'HTML preferred over JSON without Fetch Metadata',
         { accept: 'text/html;q=0.9, application/json;q=0.4' },
       ],
+      [
+        'Sec-Fetch-Mode navigate without Sec-Fetch-Dest (G13)',
+        { 'sec-fetch-mode': 'navigate', accept: 'text/html' },
+      ],
+      [
+        'empty X-Requested-With with document headers',
+        { ...DOC_NAV, 'x-requested-with': '   ' },
+      ],
     ] as const)('admits %s as document navigation', async (_name, headers) => {
       const { env, fetch } = setup(app, '307');
       const response = await handleSubdomainRedirect(
@@ -216,18 +224,7 @@ describe('D213 strict canonical subdomain redirect engine (G6)', () => {
         { 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' },
         undefined,
       ],
-      [
-        'Sec-Fetch-Mode navigate without Sec-Fetch-Dest',
-        'GET',
-        { 'sec-fetch-mode': 'navigate', accept: 'text/html' },
-        undefined,
-      ],
-      [
-        'Sec-Fetch-Dest document without Sec-Fetch-Mode',
-        'GET',
-        { 'sec-fetch-dest': 'document', accept: 'text/html' },
-        undefined,
-      ],
+
       [
         'Sec-Fetch-Mode cors',
         'GET',
@@ -351,8 +348,12 @@ describe('D213 strict canonical subdomain redirect engine (G6)', () => {
       '//api/build-info',
       '/API/build-info',
       '/EN/API/build-info',
+      '/%61pi/x',
       '/%61pi/build-info',
       '/en/%61pi/build-info',
+      '/%2Fapi',
+      '/api./x',
+      '/%5Cevil.com',
       '/api%2Fbuild-info',
       '/api%5Cbuild-info',
       '/api%252Fbuild-info',

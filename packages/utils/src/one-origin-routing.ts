@@ -152,7 +152,6 @@ export const STRICT_NAVIGATION_VARY = [
 export const STRICT_NAVIGATION_VARY_HEADER = STRICT_NAVIGATION_VARY.join(', ');
 
 const STRICT_NON_NAV_HEADERS = [
-  'x-requested-with',
   'rsc',
   'next-action',
   'next-router-state-tree',
@@ -448,8 +447,9 @@ export function isOneOriginDocumentNavigation(
  *   X-Requested-With, RSC, Next-Action, Next-Router-Prefetch,
  *   Next-Router-State-Tree, X-Middleware-Prefetch, X-TSR-ServerFn,
  *   X-Start-Server-Fn, and `Accept: text/x-component` (q > 0).
- * - With any Fetch Metadata (`Sec-Fetch-Mode` or `Sec-Fetch-Dest`): requires
- *   BOTH `Sec-Fetch-Mode: navigate` AND `Sec-Fetch-Dest: document`.
+ * - When `Sec-Fetch-Mode` is sent, requires `navigate`; when `Sec-Fetch-Dest`
+ *   is sent, requires `document` (a missing `Sec-Fetch-Dest` in `navigate`
+ *   mode is accepted per G13 and LS alias-gate parity).
  * - Always requires an `Accept` header with explicit `text/html` (q > 0)
  *   strictly preferred over the wildcard media range and `application/json`, and at least as
  *   preferred as every other concrete media type (so HTML-only clients without
@@ -460,15 +460,15 @@ export function isStrictDocumentNavigation(request: Request): boolean {
   if (method !== 'GET' && method !== 'HEAD') return false;
   if (headers.has('upgrade')) return false;
   if (isOneOriginPrefetch(request)) return false;
+  if (headers.get('x-requested-with')?.trim()) return false;
   for (const name of STRICT_NON_NAV_HEADERS) {
     if (headers.has(name)) return false;
   }
 
   const mode = headers.get('sec-fetch-mode');
   const dest = headers.get('sec-fetch-dest');
-  if (mode !== null || dest !== null) {
-    if (mode !== 'navigate' || dest !== 'document') return false;
-  }
+  if (mode !== null && mode !== 'navigate') return false;
+  if (dest !== null && dest !== 'document') return false;
 
   const accept = headers.get('accept');
   if (accept === null) return false;
