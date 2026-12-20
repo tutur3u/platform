@@ -2,7 +2,7 @@
 
 import { withAppBase } from '@tuturuuu/start-bridge/app-url';
 
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -16,12 +16,12 @@ import {
 import { toast } from '@tuturuuu/ui/sonner';
 import { WikiPageTree } from '@tuturuuu/ui/wiki/wiki-page-tree';
 import { isWithinWikiPath } from '@tuturuuu/wiki-core/source';
-import { useRouter } from '@/i18n/routing';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { useRouter } from '@/i18n/routing';
 import { wikiHref } from '../_lib/routes';
 import { WikiMoveDialog } from './wiki-move-dialog';
-import { wikiClient } from './wiki-queries';
+import { wikiClient, wikiKeys } from './wiki-queries';
 
 export interface WikiTreePage {
   id: string;
@@ -50,6 +50,7 @@ export function WikiSpaceTree({
 }) {
   const t = useTranslations('wiki.tree');
   const router = useRouter();
+  const queryClient = useQueryClient();
   const href = wikiHref(ws);
   const spaceHref = withAppBase(href.space(spaceSlug));
   const client = wikiClient(wsId);
@@ -57,10 +58,17 @@ export function WikiSpaceTree({
   const [archiving, setArchiving] = useState<WikiTreePage | null>(null);
   const byId = new Map(pages.map((page) => [page.id, page]));
 
+  const refreshSpace = () => {
+    void queryClient.invalidateQueries({
+      queryKey: wikiKeys.space(wsId, spaceSlug),
+    });
+    router.refresh();
+  };
+
   const reorder = useMutation({
     mutationFn: (positions: { id: string; position: number }[]) =>
       client.reorderPages(spaceSlug, positions),
-    onSuccess: () => router.refresh(),
+    onSuccess: refreshSpace,
     onError: () => toast.error(t('reorder_failed')),
   });
   const archive = useMutation({
@@ -71,7 +79,7 @@ export function WikiSpaceTree({
       toast.success(t('archived', { title: page.title }));
       if (activePath && isWithinWikiPath(activePath, page.path))
         router.push(href.space(spaceSlug));
-      router.refresh();
+      refreshSpace();
     },
     onError: () => toast.error(t('archive_failed')),
   });
@@ -102,7 +110,7 @@ export function WikiSpaceTree({
             setMoving(null);
             if (activePath && isWithinWikiPath(activePath, moving.path))
               router.push(href.page(spaceSlug, path));
-            router.refresh();
+            refreshSpace();
           }}
           page={moving}
           pages={pages}

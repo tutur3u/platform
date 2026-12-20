@@ -1,4 +1,7 @@
-import { wikiSourcePathSchema } from '@tuturuuu/wiki-core/source';
+import {
+  wikiSourcePathSchema,
+  wikiSourceSpaceSlugSchema,
+} from '@tuturuuu/wiki-core/source';
 
 /**
  * Wiki page paths are kebab-case segments, so a segment starting with `_`
@@ -31,6 +34,46 @@ export function parseWikiRoute(segments: readonly string[]): WikiRoute {
   return wikiSourcePathSchema.safeParse(path).success
     ? { kind: 'page', path, view }
     : { kind: 'invalid' };
+}
+
+export interface WikiLocation {
+  spaceSlug?: string;
+  activePath?: string;
+}
+
+const KNOWN_LOCALES = new Set(['en', 'vi']);
+
+function decodeSegment(segment: string): string {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+}
+
+/**
+ * Derives the active space slug and page path from a Wiki pathname
+ * (mounted `/wiki/...` or app-relative `/<ws>/...`, with or without a locale).
+ */
+export function parseWikiLocation(pathname: string, ws: string): WikiLocation {
+  const clean = pathname.split(/[?#]/u, 1)[0] ?? '';
+  const segments = clean.split('/').filter(Boolean);
+  let index = 0;
+  if (segments[index] === 'wiki') index += 1;
+  if (segments[index] && KNOWN_LOCALES.has(segments[index]!)) index += 1;
+  const wsSegment = segments[index];
+  if (!wsSegment || decodeSegment(wsSegment) !== decodeSegment(ws)) return {};
+  const spaceSegment = segments[index + 1];
+  if (!spaceSegment || spaceSegment === '-') return {};
+  const spaceSlug = decodeSegment(spaceSegment);
+  if (!wikiSourceSpaceSlugSchema.safeParse(spaceSlug).success) return {};
+  const rest = segments.slice(index + 2);
+  if (rest.length === 0) return { spaceSlug };
+  const parsed = parseWikiRoute(rest);
+  if (parsed.kind === 'page') {
+    return { spaceSlug, activePath: parsed.path };
+  }
+  return { spaceSlug };
 }
 
 /** URL builders; `ws` is the workspace segment as it appears in the URL. */

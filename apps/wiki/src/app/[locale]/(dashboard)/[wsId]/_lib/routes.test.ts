@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { parseWikiRoute, wikiHref, wikiMarkdownExportHref } from './routes';
+import {
+  parseWikiLocation,
+  parseWikiRoute,
+  wikiHref,
+  wikiMarkdownExportHref,
+} from './routes';
 
 describe('parseWikiRoute', () => {
   it('reads a nested page path', () => {
@@ -29,6 +34,50 @@ describe('parseWikiRoute', () => {
     expect(parseWikiRoute(['..', 'secret'])).toEqual({ kind: 'invalid' });
     expect(parseWikiRoute(['%E0%A4%A'])).toEqual({ kind: 'invalid' });
     expect(parseWikiRoute(['a', '_new'])).toEqual({ kind: 'invalid' });
+  });
+});
+
+describe('parseWikiLocation', () => {
+  it('extracts space and nested active path from mounted and app-relative URLs', () => {
+    expect(
+      parseWikiLocation('/wiki/ws-1/handbook/guides/setup', 'ws-1')
+    ).toEqual({
+      spaceSlug: 'handbook',
+      activePath: 'guides/setup',
+    });
+    expect(parseWikiLocation('/en/ws-1/handbook/guides/setup', 'ws-1')).toEqual(
+      {
+        spaceSlug: 'handbook',
+        activePath: 'guides/setup',
+      }
+    );
+    expect(parseWikiLocation('/ws-1/handbook/guides/_edit', 'ws-1')).toEqual({
+      spaceSlug: 'handbook',
+      activePath: 'guides',
+    });
+    expect(parseWikiLocation('/ws-1/handbook/guides/_history', 'ws-1')).toEqual(
+      {
+        spaceSlug: 'handbook',
+        activePath: 'guides',
+      }
+    );
+  });
+
+  it('keeps spaceSlug on space home and _new routes without activePath', () => {
+    expect(parseWikiLocation('/ws-1/handbook', 'ws-1')).toEqual({
+      spaceSlug: 'handbook',
+    });
+    expect(
+      parseWikiLocation('/wiki/ws-1/handbook/_new?parent=guides', 'ws-1')
+    ).toEqual({
+      spaceSlug: 'handbook',
+    });
+  });
+
+  it('returns empty for wiki home, site routes, or mismatched workspaces', () => {
+    expect(parseWikiLocation('/ws-1', 'ws-1')).toEqual({});
+    expect(parseWikiLocation('/ws-1/-/site', 'ws-1')).toEqual({});
+    expect(parseWikiLocation('/ws-2/handbook/intro', 'ws-1')).toEqual({});
   });
 });
 

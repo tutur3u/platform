@@ -415,6 +415,7 @@
       "unsaved": "Unsaved"
     },
     "space": {
+      "all_spaces": "All spaces",
       "child_count": "{count, plural, one {# subpage} other {# subpages}}",
       "empty_description": "Start with a guide, a runbook or meeting notes.",
       "empty_title": "No pages yet",
@@ -422,8 +423,10 @@
       "export_failed": "Could not export this space.",
       "new_page": "New page",
       "pages": "Pages",
+      "select_space": "Select a space",
       "share": "Share",
-      "sidebar_label": "Space pages"
+      "sidebar_label": "Space pages",
+      "space_selector_label": "Wiki space"
     },
     "templates": {
       "blank": {

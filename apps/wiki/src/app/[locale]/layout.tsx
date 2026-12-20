@@ -37,7 +37,7 @@ export default async function Layout({ children }: { children: ReactNode }) {
           currentApp="wiki"
           nonce={requestNonce()}
         >
-          <main className="min-h-dvh pb-24 md:pb-0">{children}</main>
+          <div className="min-h-dvh">{children}</div>
           <Toaster />
         </Providers>
       </body>

@@ -1,0 +1,415 @@
+// @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react';
+import type { WikiSpaceSummary } from '@tuturuuu/internal-api/wiki';
+import { NextIntlClientProvider } from 'next-intl';
+import type { ReactNode } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import enMessages from '../../../../../../messages/en.json';
+import {
+  useWikiSpaceSidebar,
+  WikiSpaceSidebarProvider,
+  WikiSpaceSidebarSync,
+} from './wiki-space-context';
+import { WikiSpaceShellFrame } from './wiki-space-shell-frame';
+import { WikiWorkspaceShell } from './wiki-workspace-shell';
+
+const mocks = vi.hoisted(() => ({
+  pathname: '/ws-1/handbook/alpha',
+  push: vi.fn(),
+  refresh: vi.fn(),
+  getSpace: vi.fn(),
+  listSpaces: vi.fn(),
+  closeOnMobile: vi.fn(),
+}));
+
+vi.mock('@/i18n/routing', () => ({
+  Link: ({
+    href,
+    children,
+    ...props
+  }: {
+    href: string;
+    children: ReactNode;
+    [key: string]: unknown;
+  }) => (
+    <a href={href} {...props}>
+      {children}
+    </a>
+  ),
+  usePathname: () => mocks.pathname,
+  useRouter: () => ({
+    push: mocks.push,
+    refresh: mocks.refresh,
+  }),
+}));
+
+vi.mock('@tuturuuu/satellite/workspace-actions', () => ({
+  fetchSatelliteWorkspaces: vi.fn().mockResolvedValue([]),
+}));
+
+vi.mock('@tuturuuu/ui/custom/workspace-select', () => ({
+  WorkspaceSelect: () => <div data-testid="workspace-select" />,
+}));
+
+vi.mock('@tuturuuu/satellite/sidebar-structure', () => ({
+  SidebarStructure: ({
+    children,
+    sidebarContentAfter,
+  }: {
+    children: ReactNode;
+    sidebarContentAfter?:
+      | ReactNode
+      | ((opts: {
+          isCollapsed: boolean;
+          closeOnMobile: () => void;
+          expandSidebar: () => void;
+          setIsCollapsed: () => void;
+        }) => ReactNode);
+  }) => {
+    const extra =
+      typeof sidebarContentAfter === 'function'
+        ? sidebarContentAfter({
+            isCollapsed: false,
+            closeOnMobile: mocks.closeOnMobile,
+            expandSidebar: vi.fn(),
+            setIsCollapsed: vi.fn(),
+          })
+        : sidebarContentAfter;
+    return (
+      <div data-testid="satellite-shell">
+        <aside data-testid="single-satellite-sidebar">{extra}</aside>
+        <main>{children}</main>
+      </div>
+    );
+  },
+}));
+
+vi.mock('@tuturuuu/ui/select', () => ({
+  Select: ({
+    value,
+    onValueChange,
+    children,
+  }: {
+    value: string;
+    onValueChange: (val: string) => void;
+    children: ReactNode;
+  }) => (
+    <select
+      aria-label="Wiki space"
+      data-testid="wiki-space-selector"
+      onChange={(event) => onValueChange(event.target.value)}
+      value={value}
+    >
+      {children}
+    </select>
+  ),
+  SelectTrigger: () => null,
+  SelectValue: () => null,
+  SelectContent: ({ children }: { children: ReactNode }) => <>{children}</>,
+  SelectItem: ({ value, children }: { value: string; children: ReactNode }) => (
+    <option value={value}>{children}</option>
+  ),
+}));
+
+vi.mock('./wiki-queries', async (load) => {
+  const actual = await load<typeof import('./wiki-queries')>();
+  return {
+    ...actual,
+    wikiClient: () => ({
+      listSpaces: mocks.listSpaces,
+      getSpace: mocks.getSpace,
+      reorderPages: vi.fn(),
+      archivePage: vi.fn(),
+    }),
+  };
+});
+
+const SPACES: WikiSpaceSummary[] = [
+  {
+    id: 'space-1',
+    ws_id: 'ws-1',
+    slug: 'handbook',
+    title: 'Handbook',
+    description: '',
+    icon: null,
+    visibility: 'workspace',
+    has_share_link: false,
+    updated_at: '2026-01-01T00:00:00Z',
+    access: { canRead: true, canEdit: true, canManage: true },
+  },
+  {
+    id: 'space-2',
+    ws_id: 'ws-1',
+    slug: 'runbooks',
+    title: 'Runbooks',
+    description: '',
+    icon: null,
+    visibility: 'restricted',
+    has_share_link: false,
+    updated_at: '2026-01-01T00:00:00Z',
+    access: { canRead: true, canEdit: false, canManage: false },
+  },
+];
+
+const PAGES = [
+  { id: 'p-1', path: 'guides', title: 'Guides', position: 1000, revision: 1 },
+  {
+    id: 'p-2',
+    path: 'guides/setup',
+    title: 'Setup',
+    position: 1000,
+    revision: 1,
+  },
+  { id: 'p-3', path: 'alpha', title: 'Alpha', position: 2000, revision: 1 },
+  { id: 'p-4', path: 'beta', title: 'Beta', position: 3000, revision: 1 },
+];
+
+function createClient() {
+  return new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+}
+
+function Providers({
+  client,
+  children,
+}: {
+  client: QueryClient;
+  children: ReactNode;
+}) {
+  return (
+    <NextIntlClientProvider locale="en" messages={enMessages}>
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    </NextIntlClientProvider>
+  );
+}
+
+afterEach(() => {
+  cleanup();
+});
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.pathname = '/ws-1/handbook/alpha';
+  mocks.listSpaces.mockResolvedValue({ spaces: SPACES });
+  mocks.getSpace.mockResolvedValue({ space: SPACES[0], pages: PAGES });
+});
+
+describe('WikiWorkspaceShell persistent sidebar', () => {
+  it('renders exactly ONE shared sidebar (space selector, page tree, New page) with zero second aside and zero shell remounts across page switches', () => {
+    const queryClient = createClient();
+    const renderPage = (activePath: string, title: string) => (
+      <Providers client={queryClient}>
+        <WikiWorkspaceShell
+          actions={null}
+          defaultCollapsed={false}
+          initialSpaces={SPACES}
+          notificationPopover={null}
+          userPopover={null}
+          workspace={{
+            id: 'ws-1',
+            name: 'Synth',
+            personal: false,
+            tier: 'PRO',
+          }}
+          ws="ws-1"
+          wsId="ws-1"
+        >
+          <WikiSpaceShellFrame
+            activePath={activePath}
+            data={{
+              wsId: 'ws-1',
+              space: {
+                slug: 'handbook',
+                title: 'Handbook',
+                visibility: 'workspace',
+              },
+              pages: PAGES,
+              canEdit: true,
+            }}
+            ws="ws-1"
+          >
+            <article>
+              <h1>{title}</h1>
+            </article>
+          </WikiSpaceShellFrame>
+        </WikiWorkspaceShell>
+      </Providers>
+    );
+
+    const { container, rerender } = render(renderPage('alpha', 'Alpha'));
+
+    // Exactly ONE <aside> exists (no second Wiki sidebar)
+    expect(container.querySelectorAll('aside')).toHaveLength(1);
+    const asideNode = container.querySelector('aside')!;
+    const scrollContainer = screen.getByTestId('wiki-sidebar-tree-scroll');
+    expect(screen.getByTestId('wiki-space-selector')).toBeTruthy();
+    expect(within(asideNode).getByText('New page')).toBeTruthy();
+
+    // Expand "Guides" tree node and set scrollTop before switching pages
+    const expandButton = asideNode.querySelector<HTMLButtonElement>(
+      'button[aria-expanded="false"]'
+    );
+    expect(expandButton).not.toBeNull();
+    fireEvent.click(expandButton!);
+    expect(within(asideNode).getByText('Setup')).toBeTruthy();
+    scrollContainer.scrollTop = 140;
+
+    // Switch page from alpha -> beta (same space, only article changes)
+    mocks.pathname = '/ws-1/handbook/beta';
+    rerender(renderPage('beta', 'Beta'));
+
+    // 0 shell remounts: exact same <aside> and scroll container DOM nodes,
+    // expanded tree state preserved, scrollTop preserved, only article updated
+    expect(container.querySelectorAll('aside')).toHaveLength(1);
+    expect(container.querySelector('aside')).toBe(asideNode);
+    expect(screen.getByTestId('wiki-sidebar-tree-scroll')).toBe(
+      scrollContainer
+    );
+    expect(scrollContainer.scrollTop).toBe(140);
+    expect(within(asideNode).getByText('Setup')).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Beta');
+  });
+
+  it('switches spaces via the space selector and closes mobile drawer', () => {
+    const queryClient = createClient();
+    render(
+      <Providers client={queryClient}>
+        <WikiWorkspaceShell
+          actions={null}
+          defaultCollapsed={false}
+          initialSpaces={SPACES}
+          notificationPopover={null}
+          userPopover={null}
+          workspace={{
+            id: 'ws-1',
+            name: 'Synth',
+            personal: false,
+            tier: 'PRO',
+          }}
+          ws="ws-1"
+          wsId="ws-1"
+        >
+          <div />
+        </WikiWorkspaceShell>
+      </Providers>
+    );
+
+    fireEvent.change(screen.getByTestId('wiki-space-selector'), {
+      target: { value: 'runbooks' },
+    });
+    expect(mocks.closeOnMobile).toHaveBeenCalledTimes(1);
+    expect(mocks.push).toHaveBeenCalledWith('/ws-1/runbooks');
+  });
+
+  it('isolates synced sidebar tree data across workspace switches', () => {
+    const queryClient = createClient();
+    const { container, rerender } = render(
+      <Providers client={queryClient}>
+        <WikiWorkspaceShell
+          actions={null}
+          defaultCollapsed={false}
+          initialSpaces={SPACES}
+          notificationPopover={null}
+          userPopover={null}
+          workspace={{ id: 'ws-1', name: 'WS1', personal: false, tier: 'PRO' }}
+          ws="ws-1"
+          wsId="ws-1"
+        >
+          <WikiSpaceShellFrame
+            activePath="alpha"
+            data={{
+              wsId: 'ws-1',
+              space: {
+                slug: 'handbook',
+                title: 'Handbook',
+                visibility: 'workspace',
+              },
+              pages: PAGES,
+              canEdit: true,
+            }}
+            ws="ws-1"
+          >
+            <article>
+              <h1>Alpha</h1>
+            </article>
+          </WikiSpaceShellFrame>
+        </WikiWorkspaceShell>
+      </Providers>
+    );
+
+    const aside1 = container.querySelector('aside')!;
+    expect(within(aside1).getByText('Alpha')).toBeTruthy();
+
+    // Switch to ws-2 with the same space slug "handbook" — ws-1 pages must not leak
+    mocks.pathname = '/ws-2/handbook/other';
+    mocks.getSpace.mockReturnValue(new Promise(() => {}));
+    rerender(
+      <Providers client={queryClient}>
+        <WikiWorkspaceShell
+          actions={null}
+          defaultCollapsed={false}
+          initialSpaces={[]}
+          notificationPopover={null}
+          userPopover={null}
+          workspace={{ id: 'ws-2', name: 'WS2', personal: false, tier: 'FREE' }}
+          ws="ws-2"
+          wsId="ws-2"
+        >
+          <article>
+            <h1>Other</h1>
+          </article>
+        </WikiWorkspaceShell>
+      </Providers>
+    );
+
+    const aside2 = container.querySelector('aside')!;
+    expect(within(aside2).queryByText('Alpha')).toBeNull();
+    expect(within(aside2).queryByText('Beta')).toBeNull();
+  });
+
+  it('purges sidebar context entries when WikiSpaceSidebarProvider wsId changes in place', () => {
+    function Probe({ slug }: { slug: string }) {
+      const { getSpaceData } = useWikiSpaceSidebar();
+      const data = getSpaceData(slug);
+      return (
+        <div data-testid="probe">
+          {data ? data.pages.map((p) => p.title).join(',') : 'empty'}
+        </div>
+      );
+    }
+
+    const { rerender } = render(
+      <WikiSpaceSidebarProvider wsId="ws-1">
+        <WikiSpaceSidebarSync
+          data={{
+            wsId: 'ws-1',
+            space: {
+              slug: 'handbook',
+              title: 'Handbook',
+              visibility: 'workspace',
+            },
+            pages: PAGES,
+            canEdit: true,
+          }}
+        />
+        <Probe slug="handbook" />
+      </WikiSpaceSidebarProvider>
+    );
+    expect(screen.getByTestId('probe').textContent).toContain('Alpha');
+
+    rerender(
+      <WikiSpaceSidebarProvider wsId="ws-2">
+        <Probe slug="handbook" />
+      </WikiSpaceSidebarProvider>
+    );
+    expect(screen.getByTestId('probe').textContent).toBe('empty');
+  });
+});

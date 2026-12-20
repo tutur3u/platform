@@ -415,6 +415,7 @@
       "unsaved": "Chưa lưu"
     },
     "space": {
+      "all_spaces": "Tất cả không gian",
       "child_count": "{count, plural, other {# trang con}}",
       "empty_description": "Bắt đầu với một hướng dẫn, sổ tay vận hành hoặc biên bản họp.",
       "empty_title": "Chưa có trang nào",
@@ -422,8 +423,10 @@
       "export_failed": "Không thể xuất không gian này.",
       "new_page": "Trang mới",
       "pages": "Trang",
+      "select_space": "Chọn không gian",
       "share": "Chia sẻ",
-      "sidebar_label": "Các trang trong không gian"
+      "sidebar_label": "Các trang trong không gian",
+      "space_selector_label": "Không gian Wiki"
     },
     "templates": {
       "blank": {

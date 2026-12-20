@@ -15,30 +15,35 @@ export const pageModules = {
     page: () => import('../app/[locale]/(dashboard)/[wsId]/-/site/[entryId]/page'),
     layouts: [
       () => import('../app/[locale]/layout'),
+      () => import('../app/[locale]/(dashboard)/[wsId]/layout'),
     ],
   },
   'src/app/[locale]/(dashboard)/[wsId]/-/site/page.tsx': {
     page: () => import('../app/[locale]/(dashboard)/[wsId]/-/site/page'),
     layouts: [
       () => import('../app/[locale]/layout'),
+      () => import('../app/[locale]/(dashboard)/[wsId]/layout'),
     ],
   },
   'src/app/[locale]/(dashboard)/[wsId]/[space]/[...path]/page.tsx': {
     page: () => import('../app/[locale]/(dashboard)/[wsId]/[space]/[...path]/page'),
     layouts: [
       () => import('../app/[locale]/layout'),
+      () => import('../app/[locale]/(dashboard)/[wsId]/layout'),
     ],
   },
   'src/app/[locale]/(dashboard)/[wsId]/[space]/page.tsx': {
     page: () => import('../app/[locale]/(dashboard)/[wsId]/[space]/page'),
     layouts: [
       () => import('../app/[locale]/layout'),
+      () => import('../app/[locale]/(dashboard)/[wsId]/layout'),
     ],
   },
   'src/app/[locale]/(dashboard)/[wsId]/page.tsx': {
     page: () => import('../app/[locale]/(dashboard)/[wsId]/page'),
     layouts: [
       () => import('../app/[locale]/layout'),
+      () => import('../app/[locale]/(dashboard)/[wsId]/layout'),
     ],
   },
   'src/app/[locale]/page.tsx': {
