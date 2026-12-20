@@ -9,16 +9,25 @@ import {
   RouterProvider,
 } from '@tanstack/react-router';
 import { hydrate } from '@tanstack/router-core/ssr/client';
-import { getNormalizedURL } from '@tanstack/router-core/ssr/server';
+import {
+  attachRouterServerSsrUtils,
+  getNormalizedURL,
+} from '@tanstack/router-core/ssr/server';
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { createElement, type ReactNode } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createBridgePageRoute } from './page-route';
 
+const injectedScripts: HTMLScriptElement[] = [];
+
 afterEach(() => {
   cleanup();
+  while (injectedScripts.length > 0) {
+    injectedScripts.pop()?.remove();
+  }
   window.history.replaceState(null, '', '/');
   delete (window as unknown as { $_TSR?: unknown }).$_TSR;
+  delete (window as unknown as { $R?: unknown }).$R;
   delete (globalThis as Record<string, unknown>).__tuturuuuAppBase;
 });
 
@@ -54,11 +63,27 @@ function pageData(label: string) {
   };
 }
 
-type Load = (href: string) => Promise<ReturnType<typeof pageData>>;
+/** Plain seroval-serializable payload for real server router dehydration. */
+function serializablePageData(label: string) {
+  return {
+    pattern: '/[page]',
+    head: { meta: [], links: [] },
+    html: {},
+    body: {},
+    content: label,
+  };
+}
+
+type Load = (
+  href: string
+) => Promise<
+  ReturnType<typeof pageData> | ReturnType<typeof serializablePageData>
+>;
 
 interface RouterOptions {
   basepath?: string;
   history?: ReturnType<typeof createMemoryHistory>;
+  isServer?: boolean;
   rootValidateSearch?: (
     search: Record<string, unknown>
   ) => Record<string, unknown>;
@@ -66,7 +91,11 @@ interface RouterOptions {
 
 function makeRouter(load: Load, opts: RouterOptions = {}) {
   const root = createRootRoute({
-    component: Outlet,
+    component: () => (
+      <div data-testid="route-shell">
+        <Outlet />
+      </div>
+    ),
     ...(opts.rootValidateSearch
       ? { validateSearch: opts.rootValidateSearch }
       : {}),
@@ -81,6 +110,7 @@ function makeRouter(load: Load, opts: RouterOptions = {}) {
     routeTree: root.addChildren([page]),
     history: opts.history ?? createBrowserHistory(),
     basepath: opts.basepath,
+    isServer: opts.isServer,
     defaultPreload: 'intent',
     defaultStaleTime: 30_000,
     defaultPreloadStaleTime: 30_000,
@@ -96,7 +126,7 @@ const leafMatch = (router: ReturnType<typeof makeRouter>, href: string) => {
   return last;
 };
 
-describe('createBridgePageRoute SSR hydration parity (TanStack defaults)', () => {
+describe('createBridgePageRoute real SSR dehydrate->hydrate parity (TanStack defaults)', () => {
   const cases = [
     '/login?refresh=1.0',
     '/login?next=/demo',
@@ -108,63 +138,83 @@ describe('createBridgePageRoute SSR hydration parity (TanStack defaults)', () =>
   ] as const;
 
   it.each(cases)(
-    'hydrates %s from Start getNormalizedURL with zero client loader calls',
+    'dehydrates %s through real Start server SSR and hydrates with zero client loader calls',
     async (raw) => {
+      // Server router runs BEFORE browser history moves to `raw`, matching
+      // real SSR where the server router has no browser window.location.
       const normalized = getNormalizedURL(
         new URL(raw, 'http://storefront.invalid')
       ).url;
       const serverPath =
         normalized.pathname + normalized.search + normalized.hash;
-      const serverRouter = makeRouter(async (href) => pageData(href), {
-        history: createMemoryHistory({ initialEntries: [serverPath] }),
-      });
-      const serverMatches = serverRouter.matchRoutes(
-        serverRouter.state.location
+      const serverFetches: string[] = [];
+      const serverRouter = makeRouter(
+        async (href) => {
+          serverFetches.push(href);
+          return serializablePageData(`ssr:${href}`);
+        },
+        {
+          history: createMemoryHistory({ initialEntries: [serverPath] }),
+          isServer: true,
+        }
       );
-      const serverRoot = serverMatches[0];
-      const serverLeaf = serverMatches.at(-1);
-      if (!serverRoot || !serverLeaf) {
-        throw new Error(`Missing server matches for ${raw}`);
+
+      attachRouterServerSsrUtils({
+        router: serverRouter,
+        manifest: undefined,
+      });
+
+      let scriptSources: string[] = [];
+      try {
+        await serverRouter.load();
+        await serverRouter.serverSsr?.dehydrate();
+        const tags = serverRouter.serverSsr?.takeInitialHydrationScriptTags();
+        scriptSources = (tags?.before ?? [])
+          .map((tag) => tag.children)
+          .filter(
+            (src): src is string => typeof src === 'string' && src.length > 0
+          );
+      } finally {
+        serverRouter.serverSsr?.cleanup();
       }
 
+      expect(serverFetches).toHaveLength(1);
+      expect(scriptSources.length).toBeGreaterThan(0);
+
+      // Execute the real server-emitted hydration scripts in jsdom with
+      // document.currentScript bound so TanStack's inline bootstrap runs verbatim.
       window.history.replaceState(null, '', raw);
+      for (const source of scriptSources) {
+        const script = document.createElement('script');
+        script.setAttribute('data-tsr-stream-part', '');
+        document.head.appendChild(script);
+        injectedScripts.push(script);
+        Object.defineProperty(document, 'currentScript', {
+          configurable: true,
+          value: script,
+        });
+        try {
+          new Function(source)();
+        } finally {
+          delete (document as unknown as { currentScript?: unknown })
+            .currentScript;
+        }
+      }
+
       const clientFetches: string[] = [];
-      const router = makeRouter(async (href) => {
+      const clientRouter = makeRouter(async (href) => {
         clientFetches.push(href);
-        return pageData(`client:${href}`);
+        return serializablePageData(`client:${href}`);
       });
 
-      (window as unknown as { $_TSR: unknown }).$_TSR = {
-        buffer: [],
-        initialized: false,
-        router: {
-          manifest: { routes: {} },
-          matches: [
-            {
-              i: serverRoot.id.replaceAll('/', '#'),
-              u: Date.now(),
-              s: 'success',
-              ssr: true,
-            },
-            {
-              i: serverLeaf.id.replaceAll('/', '#'),
-              u: Date.now(),
-              s: 'success',
-              ssr: true,
-              l: pageData(`ssr:${raw}`),
-            },
-          ],
-        },
-      };
-
-      await hydrate(router);
-      render(<RouterProvider router={router} />);
+      await hydrate(clientRouter);
+      render(<RouterProvider router={clientRouter} />);
       await new Promise((resolve) => setTimeout(resolve, 30));
 
-      const clientLeaf = router.matchRoutes(router.state.location).at(-1);
-      expect(clientLeaf?.id).toBe(serverLeaf.id);
       expect(clientFetches).toEqual([]);
-      expect(shown()).toBe(`ssr:${raw}`);
+      expect(screen.getByTestId('route-shell').textContent).toBe(
+        `ssr:${serverFetches[0]}`
+      );
     }
   );
 });
@@ -237,7 +287,7 @@ describe('createBridgePageRoute search-keyed cache isolation across bridge apps'
     expect(loaded).toEqual(['/home', '/shop?a=1', '/shop?a=2']);
   });
 
-  it('prevents wrong-data reuse when a root validateSearch injects a default', async () => {
+  it('shares data across equivalent validateSearch defaults (/shop vs /shop?page=1) without wrong-data reuse', async () => {
     const addsDefault = (search: Record<string, unknown>) => ({
       ...search,
       page: search.page ?? 1,
@@ -247,7 +297,10 @@ describe('createBridgePageRoute search-keyed cache isolation across bridge apps'
     const router = makeRouter(
       async (href) => {
         loaded.push(href);
-        return pageData(href);
+        const page =
+          new URL(href, 'http://storefront.invalid').searchParams.get('page') ??
+          '1';
+        return pageData(`page:${page}`);
       },
       { rootValidateSearch: addsDefault }
     );
@@ -255,6 +308,32 @@ describe('createBridgePageRoute search-keyed cache isolation across bridge apps'
     render(<RouterProvider router={router} />);
     await waitFor(() => expect(loaded.length).toBe(1));
 
+    const bareShop = leafMatch(router, '/shop');
+    const explicitPage1 = leafMatch(router, '/shop?page=1');
+    const page2 = leafMatch(router, '/shop?page=2');
+
+    // Equivalent validated search shares one cache key and valid data.
+    expect(bareShop.loaderDeps).toEqual({ page: 1 });
+    expect(explicitPage1.loaderDeps).toEqual({ page: 1 });
+    expect(bareShop.id).toBe(explicitPage1.id);
+    expect(page2.loaderDeps).toEqual({ page: 2 });
+    expect(page2.id).not.toBe(explicitPage1.id);
+
+    await act(async () => {
+      await router.preloadRoute({ href: '/shop?page=1' } as never);
+      await router.navigate({ href: '/shop' });
+    });
+    expect(loaded).toHaveLength(2);
+    expect(shown()).toBe('page:1');
+
+    // Distinct validated search must never reuse the page:1 entry.
+    await act(async () => {
+      await router.navigate({ href: '/shop?page=2' });
+    });
+    expect(loaded).toHaveLength(3);
+    expect(shown()).toBe('page:2');
+
+    // Distinct refresh values remain isolated under the same root validateSearch.
     const refreshOn = leafMatch(router, '/login?refresh=1');
     const refreshOff = leafMatch(router, '/login?refresh=0');
     expect(refreshOn.id).not.toBe(refreshOff.id);
@@ -263,14 +342,12 @@ describe('createBridgePageRoute search-keyed cache isolation across bridge apps'
       await router.preloadRoute({ href: '/login?refresh=1' } as never);
       await router.navigate({ href: '/login?refresh=0' });
     });
-
-    expect(loaded).toHaveLength(3);
-    expect(loaded[1]).toContain('refresh=1');
-    expect(loaded[2]).toContain('refresh=0');
-    expect(shown()).toContain('refresh=0');
+    expect(loaded).toHaveLength(5);
+    expect(loaded[3]).toContain('refresh=1');
+    expect(loaded[4]).toContain('refresh=0');
   });
 
-  it('canonicalizes numeric search state so equal-value edits agree with router state', async () => {
+  it('keeps browser URL ?refresh=1.0 on equal-value no-op edit while canonical router search is { refresh: 1 }', async () => {
     window.history.replaceState(null, '', '/login?refresh=1.0');
     const router = makeRouter(async (href) => pageData(href));
 
@@ -290,6 +367,7 @@ describe('createBridgePageRoute search-keyed cache isolation across bridge apps'
       });
     });
     expect(router.state.location.search).toEqual({ refresh: 1 });
+    expect(window.location.search).toBe('?refresh=1.0');
 
     await act(async () => {
       await router.navigate({

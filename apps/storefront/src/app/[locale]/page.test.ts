@@ -1,4 +1,8 @@
 // @vitest-environment node
+import {
+  defaultParseSearch,
+  defaultStringifySearch,
+} from '@tanstack/react-router';
 import { withBridgeRequest } from '@tuturuuu/start-bridge/request-context';
 import { resolveBridgePage } from '@tuturuuu/start-bridge/start/page-render';
 import { describe, expect, it, vi } from 'vitest';
@@ -58,36 +62,86 @@ describe('Storefront root page redirect', () => {
     }
   });
 
-  it('falls back to searchParams without leaking /_serverFn transport queries on client navigation', async () => {
-    for (const transportUrl of [
-      'https://tuturuuu.com/storefront/_serverFn/loadPage?payload=transport',
-      'https://tuturuuu.com/storefront/_serverFn?payload=transport',
+  it('falls back to router-serialized searchParams without leaking /_serverFn transport queries on client navigation', async () => {
+    const routerSearch = defaultStringifySearch(
+      defaultParseSearch('?tag=first&tag=second&space=a%20b')
+    );
+    expect(routerSearch).toBe(
+      '?tag=%5B%22first%22%2C%22second%22%5D&space=a+b'
+    );
+
+    for (const [transportUrl, appBase] of [
+      [
+        'https://tuturuuu.com/storefront/_serverFn/loadPage?payload=transport',
+        '/storefront',
+      ],
+      [
+        'https://tuturuuu.com/storefront/_serverFn?payload=transport',
+        '/storefront',
+      ],
+      ['https://store.tuturuuu.com/_serverFn/loadPage?payload=transport', ''],
     ] as const) {
       mocks.redirect.mockClear();
       await withBridgeRequest(
         {
           request: new Request(transportUrl, { method: 'POST' }),
-          appBase: '/storefront',
+          appBase: appBase || undefined,
         },
         async () => {
           await resolveBridgePage({
-            href: '/vi?tag=first&tag=second&space=a%20b',
+            href: `/vi${routerSearch}`,
             pages,
             modules,
           });
         }
       );
       expect(mocks.redirect).toHaveBeenCalledWith({
-        href: '/demo?tag=first&tag=second&space=a%20b',
+        href: '/demo?tag=%5B%22first%22%2C%22second%22%5D&space=a%20b',
         locale: 'vi',
       });
     }
   });
 
+  it('treats percent-encoded /%5FserverFn transport URLs as client navigations without leaking payload queries', async () => {
+    const routerSearch = defaultStringifySearch(
+      defaultParseSearch('?view=grid&space=a%20b')
+    );
+    for (const [transportUrl, appBase] of [
+      [
+        'https://tuturuuu.com/storefront/%5FserverFn/abc?payload=X',
+        '/storefront',
+      ],
+      ['https://tuturuuu.com/storefront/%5fserverFn?payload=X', '/storefront'],
+      ['https://store.tuturuuu.com/%5FserverFn/abc?payload=X', ''],
+    ] as const) {
+      mocks.redirect.mockClear();
+      await withBridgeRequest(
+        {
+          request: new Request(transportUrl, { method: 'POST' }),
+          appBase: appBase || undefined,
+        },
+        async () => {
+          await resolveBridgePage({
+            href: `/en${routerSearch}`,
+            pages,
+            modules,
+          });
+        }
+      );
+      expect(mocks.redirect).toHaveBeenCalledWith({
+        href: '/demo?view=grid&space=a%20b',
+        locale: 'en',
+      });
+    }
+  });
+
   it('falls back to searchParams when rendered without bridge request context', async () => {
+    const routerSearch = defaultStringifySearch(
+      defaultParseSearch('?a=1&b=2&space=a%20b')
+    );
     mocks.redirect.mockClear();
     await resolveBridgePage({
-      href: '/vi?a=1&b=2&space=a%20b',
+      href: `/vi${routerSearch}`,
       pages,
       modules,
     });

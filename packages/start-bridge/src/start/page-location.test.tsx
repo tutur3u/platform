@@ -237,4 +237,30 @@ describe('resolvePageLocation', () => {
       'https://tuturuuu.com/login?returnUrl=%2Ftasks'
     );
   });
+
+  it.each([
+    ['https://tasks.tuturuuu.com/%5FserverFn/abc?payload=X', undefined],
+    ['https://tasks.tuturuuu.com/%5fserverFn?payload=X', undefined],
+    ['https://tuturuuu.com/tasks/%5FserverFn/abc?payload=X', '/tasks'],
+  ])(
+    'treats percent-encoded server-function transport %s as a client navigation',
+    async (requestUrl, appBase) => {
+      let proxiedPath = '';
+      const resolved = await withBridgeRequest(
+        {
+          request: new Request(requestUrl, { method: 'POST' }),
+          appBase,
+        },
+        () =>
+          resolvePageLocation('/', {
+            proxy: async (request) => {
+              proxiedPath = request.nextUrl.pathname;
+              return rewriteRoot(request);
+            },
+          })
+      );
+      expect(proxiedPath).toBe('/');
+      expect(resolved).toBe('/en/personal/tasks');
+    }
+  );
 });

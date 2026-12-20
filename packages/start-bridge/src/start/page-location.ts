@@ -1,4 +1,5 @@
 import { notFound, redirect } from '@tanstack/router-core';
+import { getNormalizedURL } from '@tanstack/router-core/ssr/server';
 import { maybeBridgeRequest } from '../core/request-context';
 import { dispatchThroughProxy, type NextProxy } from '../next/proxy-bridge';
 
@@ -74,6 +75,24 @@ function located(target: URL, base: string, visible: URL) {
   return `${stripBase(target.pathname, base)}${target.search || visible.search}`;
 }
 
+/**
+ * Whether `url` targets the app's server-function transport endpoint.
+ * Normalizes percent-encoding with Start's `getNormalizedURL` so encoded forms
+ * such as `/%5FserverFn/...` match the same route Start dispatches.
+ */
+export function isServerFnRequestUrl(
+  url: string,
+  options: { appBase?: string; serverFnBase?: string } = {}
+): boolean {
+  const base = options.appBase ?? '';
+  const functionBase = options.serverFnBase ?? '/_serverFn';
+  const normalizedPath = getNormalizedURL(url, ORIGIN).url.pathname;
+  const currentPath = stripBase(normalizedPath, base);
+  return (
+    currentPath === functionBase || currentPath.startsWith(`${functionBase}/`)
+  );
+}
+
 export async function resolvePageLocation(
   href: string,
   options: PageLocationOptions = {}
@@ -84,10 +103,10 @@ export async function resolvePageLocation(
   if (!context) return `${visible.pathname}${visible.search}`;
   const base = context.appBase ?? '';
   const current = new URL(context.request.url);
-  const functionBase = options.serverFnBase ?? '/_serverFn';
-  const currentPath = stripBase(current.pathname, base);
-  const isFunctionCall =
-    currentPath === functionBase || currentPath.startsWith(`${functionBase}/`);
+  const isFunctionCall = isServerFnRequestUrl(context.request.url, {
+    appBase: base,
+    serverFnBase: options.serverFnBase,
+  });
   if (!isFunctionCall) return located(current, base, visible);
   if (!options.proxy) return `${visible.pathname}${visible.search}`;
 

@@ -1,9 +1,8 @@
 import { maybeBridgeRequest } from '@tuturuuu/start-bridge/request-context/reader';
+import { isServerFnRequestUrl } from '@tuturuuu/start-bridge/start/page-location';
 import { redirect } from '@/i18n/navigation';
 
 type SearchParams = Record<string, string | string[] | undefined>;
-
-const SERVER_FN_PATH = /(?:^|\/)_serverFn(?:\/|$)/u;
 
 function rawSearchFromUrl(url: string): string {
   const queryStart = url.indexOf('?');
@@ -14,9 +13,9 @@ function rawSearchFromUrl(url: string): string {
     : url.slice(queryStart, hashStart);
 }
 
-function isServerFnTransportUrl(url: string): boolean {
+function isServerFnTransportUrl(url: string, appBase?: string): boolean {
   try {
-    return SERVER_FN_PATH.test(new URL(url, 'http://localhost').pathname);
+    return isServerFnRequestUrl(url, { appBase });
   } catch {
     return true;
   }
@@ -51,7 +50,8 @@ export default async function IndexPage({
 
   const bridgeRequest = maybeBridgeRequest();
   const search =
-    bridgeRequest && !isServerFnTransportUrl(bridgeRequest.request.url)
+    bridgeRequest &&
+    !isServerFnTransportUrl(bridgeRequest.request.url, bridgeRequest.appBase)
       ? rawSearchFromUrl(bridgeRequest.request.url)
       : serializeFallbackSearch(resolvedSearchParams);
 

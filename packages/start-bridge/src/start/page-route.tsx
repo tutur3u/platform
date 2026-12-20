@@ -85,6 +85,10 @@ export function createBridgePageRoute(options: BridgePageRouteOptions) {
     return <>{data?.content as ReactNode}</>;
   }
   return {
+    // Key match ids on TanStack's canonical search object so distinct queries
+    // never share cached loader data. Known upstream limitation: a query
+    // starting with `??` misses SSR hydration (one extra fetch) because
+    // TanStack's `parseSearchWith` and `getNormalizedURL` disagree on `??`.
     loaderDeps: ({ search }: { search: Record<string, unknown> }) => search,
     loader: async ({
       location,
