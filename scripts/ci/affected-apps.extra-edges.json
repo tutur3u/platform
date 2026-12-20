@@ -71,6 +71,7 @@
   "apps/nova/src/start-bridge/public-assets.bridge.gen": ["apps/gateway"],
   "apps/nova/start-bridge.config": ["apps/learn"],
   "apps/parley/messages/": ["packages/meet-core"],
+  "apps/pay/src/start-bridge/public-assets.bridge.gen": ["apps/gateway"],
   "apps/rewise/src/lib/": ["apps/web"],
   "apps/roadmap/": ["packages/roadmap-core"],
   "apps/storefront/": ["apps/inventory"],

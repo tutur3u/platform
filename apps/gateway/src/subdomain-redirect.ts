@@ -129,7 +129,7 @@ const APP_MACHINE_PATHS = new Map([
 ]);
 const APP_MACHINE_PATH_PATTERNS = new Map<string, readonly RegExp[]>([
   // Polar checkout success return URL (`/<wsId>/billing/success?checkoutId=...`).
-  ['pay', [/^\/(?:(?:en|vi)\/)?[^/]+\/billing\/success(?:\/|$)/u]],
+  ['pay', [/^\/(?:(?:en|vi)\/)?[^/]+\/billing\/success(?:\/|\.|$)/u]],
 ]);
 export const APP_PUBLIC_ASSETS = new Map<string, ReadonlySet<string>>([
   ['learn', LEARN_PUBLIC_ASSETS],
