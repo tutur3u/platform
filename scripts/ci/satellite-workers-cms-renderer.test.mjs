@@ -131,3 +131,45 @@ test('publish waits for the renderer build with only contents read access', () =
   assert.deepEqual(build.permissions, { contents: 'read' });
   assert.ok(publisher.jobs.publish.needs.includes('build-cms-renderer'));
 });
+
+test('the renderer hold marker identifies both the exemption and fleet owner', async () => {
+  const { productionPublicationExemptions } =
+    await import('../../tuturuuu.ci.ts');
+  const { PRODUCTION_FLEET } = await import('./production-fleet.mjs');
+  const marker = 'cms-renderer-publish-held';
+  const fleet = PRODUCTION_FLEET['cms-renderer'];
+  assert.equal(fleet.class, 'held');
+  assert.ok(fleet.owner.includes(marker));
+  assert.ok(
+    productionPublicationExemptions['cms-renderer'].reason.includes(marker)
+  );
+});
+
+test('the renderer policy holds before interpreting any current or former exemption label', async () => {
+  const { productionPublicationHold } =
+    await import('./production-publication-policy.ts');
+  const workflow = 'cms-renderer-cloudflare.yaml';
+  const hold = productionPublicationHold(workflow);
+  assert.match(hold, /^held: CMS renderer satellite publication waits/);
+  // A former label cannot grant admission. The policy must win without
+  // even reading the exemption, regardless of the string it contains.
+  const unreadable = {
+    get reason() {
+      throw new Error('the source hold must precede the exemption label');
+    },
+  };
+  for (const exemptions of [
+    {},
+    { 'cms-renderer': unreadable },
+    { 'cms-renderer': { reason: 'cms-renderer-publish-held' } },
+    { 'cms-renderer': { reason: 'unknown' } },
+    { 'cms-renderer': { reason: null } },
+  ]) {
+    for (const automatic of [false, true]) {
+      assert.equal(
+        productionPublicationHold(workflow, { automatic, exemptions }),
+        hold
+      );
+    }
+  }
+});

@@ -125,7 +125,7 @@ export const PRODUCTION_FLEET = {
   whiteboards: held('wave-1 cutover', 'Whiteboards owner'),
   'cms-renderer': held(
     'satellite-workers-production.yaml publisher waits for its live binding inventory and release environment',
-    'Iris (IRIS-D-20261219-CMS-RENDERER-HELD)'
+    'Iris (cms-renderer-publish-held)'
   ),
   'docs-app': special(
     'satellite-workers-production.yaml manual dispatch',
