@@ -225,4 +225,133 @@ describe('roadmap boot script real TanStack Router handoff', () => {
     const { prevented } = clickAnchor('/roadmap/sitemap.xml');
     expect(prevented).toBe(false);
   });
+
+  it.each([
+    '/roadmap/day-plan/unknown',
+    '/roadmap/workshops/edufest-2026/unknown',
+  ])(
+    'falls back to native navigation on fuzzy ancestor match %s',
+    async (href) => {
+      const { assigned, clickAnchor, sandboxWindow } = createSandbox();
+      expect(clickAnchor(href).prevented).toBe(true);
+
+      const router = createTestRouter('/roadmap');
+      const navigated: string[] = [];
+      attachBootHandoff(
+        {
+          get basepath() {
+            return router.basepath;
+          },
+          getMatchedRoutes: (pathname) => router.getMatchedRoutes(pathname),
+          navigate: async ({ href: targetHref }) => {
+            navigated.push(targetHref);
+          },
+          subscribe: (event, fn) => router.subscribe(event, fn),
+        },
+        sandboxWindow
+      );
+
+      await router.load();
+
+      expect(navigated).toEqual([]);
+      expect(assigned).toEqual([href]);
+    }
+  );
+
+  it('preserves query and hash on valid route handoff and falls back once on rejection', async () => {
+    const { assigned, clickAnchor, sandboxWindow } = createSandbox();
+    const href = '/roadmap/day-plan?tab=live#top';
+    expect(clickAnchor(href).prevented).toBe(true);
+
+    const router = createTestRouter('/roadmap');
+    let pendingNav: Promise<void> | undefined;
+    attachBootHandoff(
+      {
+        get basepath() {
+          return router.basepath;
+        },
+        getMatchedRoutes: (pathname) => router.getMatchedRoutes(pathname),
+        navigate: ({ href: targetHref }) => {
+          pendingNav = router.navigate({
+            href: targetHref,
+          } as unknown as Parameters<typeof router.navigate>[0]);
+          return pendingNav;
+        },
+        subscribe: (event, fn) => router.subscribe(event, fn),
+      },
+      sandboxWindow
+    );
+
+    await router.load();
+    await pendingNav;
+
+    expect(router.state.location.pathname).toBe('/day-plan');
+    expect(router.state.location.hash).toBe('top');
+    expect(assigned).toEqual([]);
+
+    const rejected = createSandbox();
+    expect(rejected.clickAnchor(href).prevented).toBe(true);
+    const callbacks: Array<() => void> = [];
+    let attempts = 0;
+    attachBootHandoff(
+      {
+        basepath: '/roadmap',
+        getMatchedRoutes: () => [[], {}, {}],
+        navigate: async () => {
+          attempts += 1;
+          throw new Error('navigation failed');
+        },
+        subscribe: (_event, fn) => callbacks.push(fn),
+      },
+      rejected.sandboxWindow
+    );
+    for (const fn of callbacks) fn();
+    await Promise.resolve();
+    expect(attempts).toBe(1);
+    expect(rejected.assigned).toEqual([href]);
+  });
+
+  it('leaves external and protocol-confusion hrefs native', () => {
+    const { assigned, clickAnchor, sandboxWindow } = createSandbox();
+    for (const href of [
+      '//evil.example/roadmap',
+      'https://evil.example/roadmap',
+      'javascript:alert(1)',
+      '/\\evil.example/roadmap',
+      '\\\\evil.example/roadmap',
+      'https://tuturuuu.com@evil.example/roadmap',
+    ]) {
+      expect(clickAnchor(href).prevented, href).toBe(false);
+    }
+    sandboxWindow.__roadmapBoot?.ready?.(() => {
+      throw new Error('unexpected handoff');
+    });
+    expect(assigned).toEqual([]);
+  });
+
+  it('falls back to document navigation when mounted under a root basepath', async () => {
+    const { assigned, clickAnchor, sandboxWindow } = createSandbox(
+      'https://tuturuuu.com/workshops/edufest-2026'
+    );
+    expect(clickAnchor('/roadmap').prevented).toBe(true);
+
+    const router = createTestRouter('/workshops/edufest-2026');
+    router.update({ basepath: '/' });
+    attachBootHandoff(
+      {
+        get basepath() {
+          return router.basepath;
+        },
+        getMatchedRoutes: (pathname) => router.getMatchedRoutes(pathname),
+        navigate: () => {
+          throw new Error('unexpected route navigation');
+        },
+        subscribe: (event, fn) => router.subscribe(event, fn),
+      },
+      sandboxWindow
+    );
+
+    await router.load();
+    expect(assigned).toEqual(['/roadmap']);
+  });
 });

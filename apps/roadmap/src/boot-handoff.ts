@@ -24,7 +24,7 @@ export function attachBootHandoff(
     basepath: string;
     getMatchedRoutes: (
       pathname: string
-    ) => readonly [unknown, unknown, unknown];
+    ) => readonly [unknown, Record<string, string>, unknown];
     navigate: (opts: { href: string }) => Promise<void>;
     subscribe: (event: 'onResolved' | 'onRendered', fn: () => void) => unknown;
   },
@@ -49,8 +49,12 @@ export function attachBootHandoff(
         win.location.assign(href);
         return;
       }
-      const [, , foundRoute] = router.getMatchedRoutes(routePath);
-      if (!foundRoute) {
+      const [, rawParams, foundRoute] = router.getMatchedRoutes(routePath);
+      const hasFuzzyRemainder =
+        rawParams !== null &&
+        typeof rawParams === 'object' &&
+        Object.hasOwn(rawParams, '**');
+      if (!foundRoute || hasFuzzyRemainder) {
         win.location.assign(href);
         return;
       }
