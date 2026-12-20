@@ -15,6 +15,7 @@ import {
   toHead,
 } from './metadata';
 import {
+  attachRawSearch,
   rawSearchFromHref,
   requestLocale,
   setPageParams,
@@ -259,14 +260,18 @@ export async function resolveBridgePage<Page extends BridgePage>(
         locales,
         options.defaultLocale ?? match.page.defaults.locale ?? 'en'
       );
+  const rawSearch = rawSearchFromHref(options.href);
   setPageParams(params);
-  setPageSearch(rawSearchFromHref(options.href));
+  setPageSearch(rawSearch);
   const [page, ...layouts] = await Promise.all([
     entry.page(),
     ...entry.layouts.map((load) => load()),
   ]);
   const chain = [...layouts, page];
-  const searchParams = searchParamsRecord(url.searchParams);
+  const searchParams = attachRawSearch(
+    searchParamsRecord(url.searchParams),
+    rawSearch
+  );
   const props = {
     params: Promise.resolve(params),
     searchParams: Promise.resolve(searchParams),

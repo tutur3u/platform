@@ -1,6 +1,7 @@
 import { notFound, redirect } from '@tanstack/router-core';
 import { maybeBridgeRequest } from '../core/request-context';
 import { dispatchThroughProxy, type NextProxy } from '../next/proxy-bridge';
+import { rawSearchFromHref } from './page-params';
 
 /**
  * The app-relative location a page should render for, honouring the app's
@@ -60,18 +61,22 @@ export function parseAppHref(href: unknown): URL | null {
   return url.origin === ORIGIN && !url.pathname.startsWith('//') ? url : null;
 }
 
-/** A same-origin document URL; never parses the path as a URL reference. */
-function sameOriginUrl(origin: string, pathname: string, search: string) {
+/** A same-origin document href preserving raw query bytes and bare `?`. */
+function sameOriginHref(origin: string, pathname: string, rawSearch: string) {
   const url = new URL(origin);
   url.pathname = pathname;
-  url.search = search;
   if (url.origin !== origin) throw new Error('Page location left its origin');
-  return url;
+  return `${url.origin}${url.pathname}${rawSearch}`;
 }
 
 /** A rewrite without its own query keeps the visible one, as Next merges it. */
-function located(target: URL, base: string, visible: URL) {
-  return `${stripBase(target.pathname, base)}${target.search || visible.search}`;
+function located(
+  targetHref: string,
+  target: URL,
+  base: string,
+  visibleRawSearch: string
+) {
+  return `${stripBase(target.pathname, base)}${rawSearchFromHref(targetHref) || visibleRawSearch}`;
 }
 
 export async function resolvePageLocation(
@@ -80,30 +85,34 @@ export async function resolvePageLocation(
 ): Promise<string> {
   const visible = parseAppHref(href);
   if (!visible) throw notFound();
+  const visibleRawSearch = rawSearchFromHref(href);
   const context = maybeBridgeRequest();
-  if (!context) return `${visible.pathname}${visible.search}`;
+  if (!context) return `${visible.pathname}${visibleRawSearch}`;
   const base = context.appBase ?? '';
   const current = new URL(context.request.url);
   const functionBase = options.serverFnBase ?? '/_serverFn';
   const currentPath = stripBase(current.pathname, base);
   const isFunctionCall =
     currentPath === functionBase || currentPath.startsWith(`${functionBase}/`);
-  if (!isFunctionCall) return located(current, base, visible);
-  if (!options.proxy) return `${visible.pathname}${visible.search}`;
+  if (!isFunctionCall)
+    return located(context.request.url, current, base, visibleRawSearch);
+  if (!options.proxy) return `${visible.pathname}${visibleRawSearch}`;
 
-  const documentUrl = sameOriginUrl(
+  const documentHref = sameOriginHref(
     current.origin,
     `${base}${stripBase(visible.pathname, base)}`,
-    visible.search
+    visibleRawSearch
   );
+  const documentUrl = new URL(documentHref);
   const headers = new Headers(context.request.headers);
   for (const name of DROPPED_HEADERS) headers.delete(name);
   headers.set('accept', 'text/html');
   let rewritten: URL | undefined;
+  let rewrittenHref: string | undefined;
   let response: Response;
   try {
     response = await dispatchThroughProxy({
-      request: new Request(documentUrl, { headers }),
+      request: new Request(documentHref, { headers }),
       proxy: options.proxy,
       basePath: base,
       matches: options.matches,
@@ -111,17 +120,19 @@ export async function resolvePageLocation(
       cloudflare: context.cloudflare,
       dispatch: async (next) => {
         rewritten = new URL(next.url);
+        rewrittenHref = next.url;
         return new Response(null, { status: 204 });
       },
     });
   } catch {
     // An external rewrite (or a proxy failure): let the document load decide.
-    throw redirect({ href: documentUrl.href, reloadDocument: true });
+    throw redirect({ href: documentHref, reloadDocument: true });
   }
   // Session refreshes and other proxy cookies reach the navigation response.
   for (const cookie of response.headers.getSetCookie())
     context.responseHeaders.append('set-cookie', cookie);
-  if (rewritten) return located(rewritten, base, visible);
+  if (rewritten && rewrittenHref)
+    return located(rewrittenHref, rewritten, base, visibleRawSearch);
   const location = response.headers.get('location');
   // The app's own proxy chose this target (e.g. the central login), so a
   // configured external redirect is kept as it would be on a document load.
@@ -131,5 +142,5 @@ export async function resolvePageLocation(
       reloadDocument: true,
     });
   if (response.status === 404) throw notFound();
-  throw redirect({ href: documentUrl.href, reloadDocument: true });
+  throw redirect({ href: documentHref, reloadDocument: true });
 }

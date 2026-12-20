@@ -10,6 +10,7 @@ import { type ReactNode, useEffect } from 'react';
 import { withAppBase } from '../core/app-url';
 import { appBaseHeadScript, trustedTypesHeadScript } from './base-path';
 import type { BridgeHead } from './metadata';
+import { consumePendingNavigationHref, rawSearchFromHref } from './page-params';
 import {
   announceSessionExpired,
   BridgeSessionExpiredError,
@@ -68,6 +69,47 @@ function refuseNonPage(data: unknown, href: string): never {
   throw new Error('The page request was refused');
 }
 
+/**
+ * Recovers the exact raw `?query` string (including interleaved duplicate keys,
+ * `%20` escapes, and bare `?`) before TanStack Router's `parseSearch` /
+ * `stringifySearch` re-serializes `location.href`. On the server,
+ * `resolvePageLocation` reads the incoming `Request` URL directly.
+ */
+export function rawLoaderHref(location: {
+  href: string;
+  pathname?: string;
+  searchStr?: string;
+}): string {
+  if (typeof window === 'undefined') return location.href;
+  const pathOnly =
+    location.href.split(/[?#]/u, 1)[0] ?? location.pathname ?? '/';
+  const pathname = location.pathname ?? pathOnly;
+  const hashIndex = location.href.indexOf('#');
+  const hash = hashIndex >= 0 ? location.href.slice(hashIndex) : '';
+  const expectedPath = withAppBase(pathname);
+  const pending = consumePendingNavigationHref();
+  if (
+    pending &&
+    (pending.pathname === expectedPath ||
+      pending.pathname === pathname ||
+      pending.pathname === pathOnly)
+  ) {
+    return `${pathOnly}${pending.rawSearch}${hash}`;
+  }
+  const current = window.location;
+  if (
+    current.pathname === expectedPath ||
+    current.pathname === pathname ||
+    current.pathname === pathOnly
+  ) {
+    const browserSearch = rawSearchFromHref(current.href);
+    if (browserSearch || !location.searchStr) {
+      return `${pathOnly}${browserSearch}${hash}`;
+    }
+  }
+  return location.href;
+}
+
 export function createBridgePageRoute(options: BridgePageRouteOptions) {
   const { BridgeError } = createBridgeStatusComponents();
   // The page this browser tab shows, so a revalidation that meets an ended
@@ -90,11 +132,12 @@ export function createBridgePageRoute(options: BridgePageRouteOptions) {
       abortController,
       cause,
     }: {
-      location: { href: string; pathname: string };
+      location: { href: string; pathname: string; searchStr?: string };
       abortController?: AbortController;
       cause?: 'enter' | 'stay' | 'preload';
     }) => {
-      const data: unknown = await options.load(location.href);
+      const requestHref = rawLoaderHref(location);
+      const data: unknown = await options.load(requestHref);
       if (isSessionExpiredPayload(data)) {
         // The page on screen (a refresh, or only its search params changed,
         // as forms that mirror fields into the URL do): keep it, and
