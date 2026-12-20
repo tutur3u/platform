@@ -368,6 +368,16 @@ describe('vinext route families', () => {
     );
   });
 
+  it('builds the services page into dashboard beside the workspace pages', () => {
+    const services = '[locale]/(marketing)/services/route.ts';
+    const dashboard = planVinextPrune('dashboard').keep;
+    expect(dashboard).toContain(services);
+    expect(dashboard).toContain(
+      '[locale]/(dashboard)/[wsId]/(dashboard)/page.tsx'
+    );
+    expect(planVinextPrune('web-rest').keep).not.toContain(services);
+  });
+
   it('splits the workspace apps out of dashboard', () => {
     const dashboard = planVinextPrune('dashboard').keep;
     const apps = planVinextPrune('dashboard-apps').keep;

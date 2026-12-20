@@ -144,7 +144,7 @@
       "localized": true,
       "assetPrefix": null,
       "wrangler": null,
-      "exact": ["/[wsId]"],
+      "exact": ["/[wsId]", "/services"],
       "prefix": ["/[wsId]/"],
       "exclude": [
         "/[wsId]/tasks",

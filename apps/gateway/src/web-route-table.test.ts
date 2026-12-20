@@ -111,6 +111,14 @@ describe('vinext route table', () => {
     expect(route('/api/build-info')).toBe('api-core');
   });
 
+  // A gateway without the static /services entry still sends it to
+  // dashboard as a /[wsId] slug, so the page lives in that family's build.
+  it('serves the services page from dashboard, as the /[wsId] fallback does', () => {
+    for (const path of ['/services', '/en/services', '/vi/services']) {
+      expect(route(path), path).toBe('dashboard');
+    }
+  });
+
   it('serves the public socials page from web-rest, never a workspace slug', () => {
     for (const path of ['/socials', '/en/socials', '/vi/socials']) {
       expect(route(path), path).toBe('web-rest');

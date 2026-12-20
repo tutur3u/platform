@@ -4975,6 +4975,11 @@
       "pattern": "/[wsId]/worlds"
     },
     {
+      "family": "dashboard",
+      "localized": true,
+      "pattern": "/services"
+    },
+    {
       "family": "web-rest",
       "localized": false,
       "pattern": "/.well-known/[...slug]"
@@ -5033,11 +5038,6 @@
       "family": "web-rest",
       "localized": true,
       "pattern": "/integrations"
-    },
-    {
-      "family": "web-rest",
-      "localized": true,
-      "pattern": "/services"
     },
     {
       "family": "web-rest",
