@@ -18,12 +18,20 @@ export function bridgeRedirect(href: string, statusCode?: 307 | 308) {
   const status = statusCode ? { statusCode } : {};
   if (!ABSOLUTE.test(href))
     return startRedirect({ href: withAppBase(href), ...status });
+  markOutsideAppRedirect(href);
+  return startRedirect({ href, reloadDocument: true, ...status });
+}
+
+/** Reapply the winning redirect if concurrent renders marked other paths. */
+export function markOutsideAppRedirect(href: string | undefined) {
   const context = maybeBridgeRequest();
+  if (!context) return;
+  context.responseHeaders.delete(OUTSIDE_APP_LOCATION_HEADER);
+  if (!href || !ABSOLUTE.test(href)) return;
   const target = new URL(href);
-  if (context && target.origin === new URL(context.request.url).origin)
+  if (target.origin === new URL(context.request.url).origin)
     context.responseHeaders.set(
       OUTSIDE_APP_LOCATION_HEADER,
-      `${target.pathname}${target.search}${target.hash}`
+      target.pathname + target.search + target.hash
     );
-  return startRedirect({ href, reloadDocument: true, ...status });
 }

@@ -1,3 +1,4 @@
+import { isRedirect } from '@tanstack/router-core';
 import {
   cloneElement,
   Fragment,
@@ -7,6 +8,7 @@ import {
 import { runtimeAppBase } from '../core/app-url';
 import { type BridgePage, matchPage } from '../core/pages';
 import type { RouteParams } from '../core/route-match';
+import { markOutsideAppRedirect } from './absolute-redirect';
 import {
   type BridgeHead,
   type MetadataModule,
@@ -176,6 +178,75 @@ async function renderPageNode(
   return <Component {...props} />;
 }
 
+// Layouts receive an ordinary element immediately. Its server component
+// reads the completed child only after the entire chain has settled. Keeping
+// the component type stable preserves React state across sibling pages.
+type ChildSlot = { value: ReactNode };
+function RenderedChild({ slot }: { slot: ChildSlot }) {
+  return slot.value;
+}
+
+async function renderSegments(
+  page: PageModule,
+  layouts: LayoutModule[],
+  props: {
+    params: Promise<RouteParams>;
+    searchParams: Promise<Record<string, string | string[]>>;
+  },
+  pageKey: string
+) {
+  const jobs: Promise<void>[] = [];
+  function start(render: () => ReactNode | Promise<ReactNode>) {
+    const slot: ChildSlot = { value: null };
+    async function fill() {
+      slot.value = await render();
+    }
+    jobs.push(fill());
+    return slot;
+  }
+  const leaf = start(() => renderPageNode(page.default, props));
+  let children = (
+    <Fragment key={pageKey}>
+      <RenderedChild slot={leaf} />
+    </Fragment>
+  );
+  for (const layout of layouts.slice(1).reverse()) {
+    const input = { params: props.params, children };
+    const slot = start(() => renderPageNode(layout.default, input));
+    children = <RenderedChild slot={slot} />;
+  }
+  const root = layouts[0];
+  const document =
+    root &&
+    start(() =>
+      (root.default as Renderable)({
+        params: props.params,
+        children,
+      })
+    );
+
+  // Consume every rejection before exposing a tree to the stream. Preserve
+  // page then inside-out failure order, except that a redirect from the
+  // controlling layout takes precedence over a failing or redirecting page.
+  const [leafResult, ...layoutResults] = await Promise.allSettled(jobs);
+  const layoutFailure = layoutResults.find(
+    (result) => result.status === 'rejected'
+  );
+  const failure =
+    layoutFailure && isRedirect(layoutFailure.reason)
+      ? layoutFailure
+      : leafResult?.status === 'rejected'
+        ? leafResult
+        : layoutFailure;
+  if (failure) {
+    markOutsideAppRedirect(
+      isRedirect(failure.reason) ? failure.reason.options.href : undefined
+    );
+    throw failure.reason;
+  }
+  return document ? document.value : children;
+}
+
 export type DocumentAttributes = Record<string, string | number | boolean>;
 
 /** Serializable attributes of a root element (no children, styles or handlers). */
@@ -272,32 +343,16 @@ export async function resolveBridgePage<Page extends BridgePage>(
     resolveViewport(chain, props.params),
     resolvePageScope(params.wsId, url.searchParams),
   ]);
-  // Key the page subtree on its matched pattern and route params so navigating
-  // between catch-all pages remounts the page while keeping outer layouts and
-  // same-path query updates mounted.
-  let element: ReactNode = (
-    <Fragment key={bridgePageKey(match.page.pattern, params)}>
-      {await renderPageNode(page.default, {
-        params: props.params,
-        searchParams: props.searchParams,
-      })}
-    </Fragment>
+  let element: ReactNode = await renderSegments(
+    page,
+    layouts,
+    props,
+    bridgePageKey(match.page.pattern, params)
   );
-  for (const layout of layouts.slice(1).reverse())
-    element = await renderPageNode(layout.default, {
-      params: props.params,
-      children: element,
-    });
   let html: DocumentAttributes = {};
   let body: DocumentAttributes = {};
-  const root = layouts[0];
-  if (root) {
-    // The root layout owns <html>/<body>; Start's shell renders those, so the
-    // root's attributes are lifted and only its body content is kept.
-    const rendered = await (root.default as Renderable)({
-      params: props.params,
-      children: element,
-    });
+  if (layouts.length) {
+    const rendered = element;
     // RSC CSS injection wraps the return in a fragment with stylesheet links;
     // those are kept (React hoists them) while <html>/<body> are lifted.
     const nodes = await expandServerElements(rendered);
