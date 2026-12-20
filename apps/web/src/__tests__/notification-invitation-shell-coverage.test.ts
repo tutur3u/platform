@@ -145,9 +145,26 @@ describe('notification and invitation shell coverage', () => {
       );
       if (!existsSync(dynamicRoute)) continue;
 
-      expect(source(`apps/${app}/next.config.ts`)).toContain(
-        'createTuturuuuWebWorkspaceApiRewrites'
-      );
+      const nextConfig = `apps/${app}/next.config.ts`;
+      if (existsSync(resolve(repoRoot, nextConfig))) {
+        expect(source(nextConfig), app).toMatch(
+          /beforeFiles:\s*(?:\[[^\]]*?\.\.\.)?createTuturuuuWebWorkspaceApiRewrites\(/u
+        );
+      } else {
+        // Start Workers send reserved paths to Web before matching [wsId].
+        // Check both the shared list and its use by the request handler.
+        const routes = source(`apps/${app}/src/start-bridge/central-first.ts`);
+        expect(routes, app).toContain(
+          "export { TUTURUUU_WEB_WORKSPACE_API_RESERVED_PATHS as centralFirst } from '@tuturuuu/utils/web-workspace-api-paths'"
+        );
+        const worker = source(`apps/${app}/cloudflare/worker.ts`);
+        expect(worker, app).toContain(
+          "import { centralFirst } from '../src/start-bridge/central-first'"
+        );
+        expect(worker, app).toMatch(
+          /createBridgeHandler[^({]*\(\{[^}]*\bcentralFirst,/u
+        );
+      }
     }
   });
 
