@@ -1,3 +1,9 @@
+import type { FinanceReport } from './finance-report';
+export {
+  type FinanceReport,
+  type FinanceReportRow,
+  financeReportSchema,
+} from './finance-report';
 export {
   deleteInvoice,
   getInvoiceHistory,
@@ -762,9 +768,14 @@ export type FinanceOverviewMetricsView = 'date' | 'month' | 'year';
 
 export type FinanceOverviewMetricsQuery = FinanceChartRangeQuery & {
   view?: FinanceOverviewMetricsView;
+  reportCurrency?: string;
+  includeOneOff?: boolean;
+  beforeAt?: string;
+  beforeId?: string;
 };
 
 export interface FinanceOverviewMetrics {
+  report?: FinanceReport | null;
   categoryCount: number;
   invoiceCount: number;
   inventoryPending: InventoryFinanceCurrencyAmount[];

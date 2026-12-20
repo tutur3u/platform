@@ -1,3 +1,4 @@
+import { loadOverviewReport, reportParams } from './report';
 import { getFinanceRouteContext } from '@tuturuuu/apis/finance/request-access';
 import { resolveFinanceRouteAuthContext } from '@tuturuuu/finance-core/route-auth';
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
@@ -88,6 +89,25 @@ export async function GET(request: Request, { params }: Params) {
       );
     }
 
+    const wantsReport = [
+      'reportCurrency',
+      'includeOneOff',
+      'beforeAt',
+      'beforeId',
+    ].some((name) => searchParams.has(name));
+    const options = wantsReport
+      ? reportParams.safeParse(Object.fromEntries(searchParams))
+      : null;
+    if (
+      options &&
+      (!options.success ||
+        parsed.data.view !== 'date' ||
+        searchParams.size !== new Set(searchParams.keys()).size)
+    )
+      return NextResponse.json(
+        { message: 'Invalid report parameters' },
+        { status: 400 }
+      );
     const dateRangeValidation = validateFinanceDateRange({
       endDate: parsed.data.endDate,
       maxDays:
@@ -123,6 +143,19 @@ export async function GET(request: Request, { params }: Params) {
       );
     }
 
+    const report = options?.success
+      ? await loadOverviewReport(
+          sbAdmin,
+          normalizedWsId,
+          user.id,
+          parsed.data.includeConfidential,
+          options.data
+        )
+      : undefined;
+    if (report && permissions.withoutPermission('view_transactions')) {
+      report.recent = [];
+      report.capital = [];
+    }
     const { data, error } = await (
       sbAdmin as unknown as FinanceOverviewMetricsPrivateClient &
         TypedSupabaseClient
@@ -158,6 +191,7 @@ export async function GET(request: Request, { params }: Params) {
 
     return NextResponse.json(
       {
+        report,
         categoryCount: toNumber(metrics.category_count),
         invoiceCount:
           !permissions.withoutPermission('view_invoices') &&
@@ -167,16 +201,18 @@ export async function GET(request: Request, { params }: Params) {
         inventoryPending: inventoryReconciliation.pending,
         inventoryReconciliation,
         latestTransactionAt: metrics.latest_transaction_at ?? null,
-        netTotal: toNumber(metrics.net_total),
+        netTotal: report?.current.net_total ?? toNumber(metrics.net_total),
         recentExpenseCount: toNumber(metrics.recent_expense_count),
         recentIncomeCount: toNumber(metrics.recent_income_count),
         recentNetTotal: toNumber(metrics.recent_net_total),
         recentTotalExpense: toNumber(metrics.recent_total_expense),
         recentTotalIncome: toNumber(metrics.recent_total_income),
         recentTransactionCount: toNumber(metrics.recent_transaction_count),
-        totalExpense: toNumber(metrics.total_expense),
-        totalIncome: toNumber(metrics.total_income),
-        transactionCount: toNumber(metrics.transaction_count),
+        totalExpense:
+          report?.current.total_expense ?? toNumber(metrics.total_expense),
+        totalIncome:
+          report?.current.total_income ?? toNumber(metrics.total_income),
+        transactionCount: report?.count ?? toNumber(metrics.transaction_count),
         walletCount: toNumber(metrics.wallet_count),
       },
       { headers: { 'Cache-Control': 'private, no-store' } }
