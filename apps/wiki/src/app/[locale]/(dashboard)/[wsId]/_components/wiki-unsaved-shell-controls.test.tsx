@@ -23,6 +23,7 @@ import commandLauncherEn from '@/i18n/shell-messages/en.command_launcher.json';
 import common1En from '@/i18n/shell-messages/en.common-1.json';
 import common2En from '@/i18n/shell-messages/en.common-2.json';
 import common3En from '@/i18n/shell-messages/en.common-3.json';
+import navUpgradeDialogEn from '@/i18n/shell-messages/en.nav-upgrade-dialog.json';
 import workspaceInvitationEn from '@/i18n/shell-messages/en.workspace-invitation.json';
 import type { SitePage } from '@/lib/site/site-model';
 import enMessages from '../../../../../../messages/en.json';
@@ -109,15 +110,19 @@ vi.mock('@tuturuuu/internal-api/workspaces', () => ({
   createTeamWorkspace: vi.fn(),
   declineWorkspaceInvite: vi.fn(),
   getWorkspace: vi.fn().mockResolvedValue(WORKSPACES[0]),
-  listWorkspaceInvitations: vi.fn().mockResolvedValue([]),
+  listWorkspaceInvitations: vi.fn().mockResolvedValue({ invitations: [] }),
 }));
 
 vi.mock('@tuturuuu/internal-api/users', () => ({
+  getCurrentUserHiddenWorkspaces: vi.fn().mockResolvedValue({
+    hiddenWorkspaceIds: [],
+  }),
   getCurrentUserProfile: vi.fn().mockResolvedValue({
     id: 'actor-1',
     default_workspace_id: WS_ONE_ID,
   }),
   updateCurrentUserDefaultWorkspace: vi.fn().mockResolvedValue(undefined),
+  updateCurrentUserHiddenWorkspace: vi.fn().mockResolvedValue(undefined),
 }));
 
 vi.mock('@tuturuuu/satellite/sidebar-structure', () => ({
@@ -280,6 +285,7 @@ const TEST_MESSAGES = {
     ...common2En,
     ...common3En,
   },
+  'nav-upgrade-dialog': navUpgradeDialogEn,
   'workspace-invitation': workspaceInvitationEn,
 };
 
@@ -414,15 +420,12 @@ describe('Wiki real shell controls unsaved guard', () => {
 
     const homeLink = screen.getByRole('link', { name: 'Wiki' });
 
-    // Clean click proceeds immediately without prompting.
-    fireEvent.click(homeLink);
+    // Clean click proceeds without prompting or preventing anchor navigation.
+    expect(homeLink.getAttribute('href')).toBe(`/${WS_ONE_ID}`);
+    const cleanAllowed = fireEvent.click(homeLink);
+    expect(cleanAllowed).toBe(true);
     expect(screen.queryByRole('alertdialog')).toBeNull();
-    expect(
-      mocks.navigate.mock.calls.length + mocks.push.mock.calls.length
-    ).toBe(1);
-    const cleanTarget =
-      mocks.navigate.mock.calls[0]?.[0]?.href ?? mocks.push.mock.calls[0]?.[0];
-    expect(cleanTarget).toBe(`/${WS_ONE_ID}`);
+    expect(mocks.closeOnMobile).toHaveBeenCalledTimes(1);
 
     mocks.navigate.mockClear();
     mocks.push.mockClear();
@@ -432,8 +435,10 @@ describe('Wiki real shell controls unsaved guard', () => {
     const titleInput = screen.getByLabelText('Title') as HTMLInputElement;
     fireEvent.change(titleInput, { target: { value: 'Alpha draft' } });
 
-    fireEvent.click(homeLink);
+    const dirtyAllowed = fireEvent.click(homeLink);
+    expect(dirtyAllowed).toBe(false);
     expect(await screen.findByRole('alertdialog')).toBeTruthy();
+    expect(mocks.closeOnMobile).not.toHaveBeenCalled();
     expect(mocks.navigate).not.toHaveBeenCalled();
     expect(mocks.push).not.toHaveBeenCalled();
 
@@ -441,11 +446,12 @@ describe('Wiki real shell controls unsaved guard', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
     expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(titleInput.value).toBe('Alpha draft');
+    expect(mocks.closeOnMobile).not.toHaveBeenCalled();
     expect(mocks.navigate).not.toHaveBeenCalled();
     expect(mocks.push).not.toHaveBeenCalled();
 
     // Discard navigates once through the guarded home transition.
-    fireEvent.click(homeLink);
+    expect(fireEvent.click(homeLink)).toBe(false);
     expect(await screen.findByRole('alertdialog')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
     expect(screen.queryByRole('alertdialog')).toBeNull();
@@ -478,11 +484,12 @@ describe('Wiki real shell controls unsaved guard', () => {
 
     const openPickerAndPickBeta = async () => {
       const trigger = await screen.findByRole('button', {
-        name: /Alpha Workspace/i,
+        name: /Select workspace/i,
       });
-      await waitFor(() =>
-        expect((trigger as HTMLButtonElement).disabled).toBe(false)
-      );
+      await waitFor(() => {
+        expect(trigger.textContent).toContain('Alpha Workspace');
+        expect((trigger as HTMLButtonElement).disabled).toBe(false);
+      });
       fireEvent.click(trigger);
       const betaChoice = await screen.findByTitle('Beta Workspace');
       fireEvent.click(betaChoice);
