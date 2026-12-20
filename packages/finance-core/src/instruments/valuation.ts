@@ -13,6 +13,41 @@ import type {
 export const DAY_COUNT_BASIS = 365;
 const RATE_SCALE = 10_000n; // hundredths of a percent
 
+/** Convert an exact amount back to a number, refusing unsafe values. */
+function toSafeAmount(n: bigint): number {
+  if (
+    n > BigInt(Number.MAX_SAFE_INTEGER) ||
+    n < -BigInt(Number.MAX_SAFE_INTEGER)
+  ) {
+    throw new RangeError('The sale amounts exceed the safe integer range.');
+  }
+  return Number(n);
+}
+
+/** The lot must be priced on the table it is pinned to. */
+function assertPinnedTable(lot: InstrumentLot, table: RateTable): void {
+  if (table.id !== lot.rateTableId) {
+    throw new Error(
+      `Lot ${lot.id} is pinned to table ${lot.rateTableId}, not ${table.id}.`
+    );
+  }
+}
+
+/**
+ * Each coupon is a whole, non-negative amount per certificate. Checked one by
+ * one: a total can look valid while its parts are not (0.5 + 0.5).
+ */
+function assertCoupon(c: CouponPayment): void {
+  if (
+    !Number.isSafeInteger(c.amountPerCertificate) ||
+    c.amountPerCertificate < 0
+  ) {
+    throw new RangeError(
+      `Coupon paid on ${c.payDate} is not a safe integer amount (whole, non-negative) per certificate.`
+    );
+  }
+}
+
 /** Round a non-negative rational n / d half up, exactly. */
 function roundHalfUp(n: bigint, d: bigint): number {
   if (n < 0n || d <= 0n)
@@ -105,10 +140,9 @@ export function saleBreakdown(
   saleDate: IsoDate,
   quantity: number = lot.quantity
 ): SaleBreakdown {
-  if (table.id !== lot.rateTableId) {
-    throw new Error(
-      `Lot ${lot.id} is pinned to table ${lot.rateTableId}, not ${table.id}.`
-    );
+  assertPinnedTable(lot, table);
+  if (!Number.isSafeInteger(lot.faceValue) || lot.faceValue <= 0) {
+    throw new RangeError('The face value must be a positive safe integer.');
   }
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > lot.quantity) {
     throw new RangeError(`Quantity must be 1..${lot.quantity}.`);
@@ -117,23 +151,20 @@ export function saleBreakdown(
   if (daysHeld < 0)
     throw new RangeError('Sale date is before the purchase date.');
   const rate = rateFor(table, lot.tierIndex, daysHeld);
-  const tableReturn =
-    quantity * certificateReturn(lot.faceValue, rate, daysHeld);
-  const couponsNetted =
-    quantity *
-    couponsReceived(lot, coupons, saleDate).reduce(
-      (s, c) => s + c.amountPerCertificate,
-      0
-    );
-  const principal = quantity * lot.faceValue;
-  const proceeds = principal + tableReturn - couponsNetted;
-  if (
-    ![principal, tableReturn, couponsNetted, proceeds].every(
-      Number.isSafeInteger
-    )
-  ) {
-    throw new RangeError('The sale amounts exceed the safe integer range.');
-  }
+  const received = couponsReceived(lot, coupons, saleDate);
+  received.forEach(assertCoupon);
+  // Exact arithmetic: intermediate sums can pass 2^53 even when the result
+  // is safe, and a float sum there is off by a unit.
+  const q = BigInt(quantity);
+  const principalN = q * BigInt(lot.faceValue);
+  const tableReturnN =
+    q * BigInt(certificateReturn(lot.faceValue, rate, daysHeld));
+  const couponsNettedN =
+    q * received.reduce((s, c) => s + BigInt(c.amountPerCertificate), 0n);
+  const principal = toSafeAmount(principalN);
+  const tableReturn = toSafeAmount(tableReturnN);
+  const couponsNetted = toSafeAmount(couponsNettedN);
+  const proceeds = toSafeAmount(principalN + tableReturnN - couponsNettedN);
   return {
     daysHeld,
     bandIndex: findBandIndex(table, daysHeld),
@@ -177,6 +208,7 @@ export function rateChanges(
   table: RateTable,
   fromDate: IsoDate
 ): RateChange[] {
+  assertPinnedTable(lot, table);
   const held = daysBetween(lot.purchaseDate, fromDate);
   const out: RateChange[] = [];
   table.bands.forEach((band, i) => {
@@ -190,11 +222,14 @@ export function rateChanges(
       kind: after > before ? 'rise' : 'drop',
       rateBefore: before,
       rateAfter: after,
-      tableReturnBefore:
-        lot.quantity *
-        certificateReturn(lot.faceValue, before, band.minDays - 1),
-      tableReturnAfter:
-        lot.quantity * certificateReturn(lot.faceValue, after, band.minDays),
+      tableReturnBefore: toSafeAmount(
+        BigInt(lot.quantity) *
+          BigInt(certificateReturn(lot.faceValue, before, band.minDays - 1))
+      ),
+      tableReturnAfter: toSafeAmount(
+        BigInt(lot.quantity) *
+          BigInt(certificateReturn(lot.faceValue, after, band.minDays))
+      ),
     });
   });
   return out;

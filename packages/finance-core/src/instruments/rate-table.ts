@@ -192,6 +192,16 @@ export function tierAtPurchase(
   faceValue: number,
   quantity: number
 ): number {
+  if (
+    !Number.isSafeInteger(faceValue) ||
+    faceValue <= 0 ||
+    !Number.isSafeInteger(quantity) ||
+    quantity <= 0
+  ) {
+    throw new RangeError(
+      'The face value and quantity must each be positive safe integers.'
+    );
+  }
   const amount = faceValue * quantity;
   if (!Number.isSafeInteger(amount) || amount <= 0) {
     throw new RangeError('The lot value must be a positive safe integer.');

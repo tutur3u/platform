@@ -1,5 +1,5 @@
 import { addDays, daysBetween, toDayNumber } from './dates';
-import { lastBandDay } from './rate-table';
+import { lastBandDay, MAX_RATE } from './rate-table';
 import { couponsReceived, lastSaleDate, saleBreakdown } from './valuation';
 import type { CouponPayment, InstrumentLot, IsoDate, RateTable } from './types';
 
@@ -23,15 +23,70 @@ export interface PlanOptions {
   alternativeRate: number;
 }
 
-/** Simple growth at `rate` (hundredths of a percent a year), ACT/365. */
+/** Rates are whole hundredths of a percent a year, 0 to 50%. */
+function assertRate(rate: number): void {
+  if (!Number.isSafeInteger(rate) || rate < 0 || rate > MAX_RATE) {
+    throw new RangeError(
+      `The alternative rate must be whole hundredths of a percent, 0..${MAX_RATE}.`
+    );
+  }
+}
+
+function assertPlanOptions(opts: PlanOptions): void {
+  assertRate(opts.alternativeRate);
+  toDayNumber(opts.from);
+  toDayNumber(opts.horizon);
+}
+
+/** Denominator of exact growth: 10,000 (rate scale) times 365 (ACT/365). */
+const GROWTH_SCALE = 3_650_000;
+
+/**
+ * `amount` grown at `rate` from `from` to `to`, times GROWTH_SCALE, exactly.
+ * The optimiser compares these, so equal values tie exactly.
+ */
+function grownScaled(
+  amount: number,
+  rate: number,
+  from: IsoDate,
+  to: IsoDate
+): bigint {
+  if (!Number.isSafeInteger(amount)) {
+    throw new RangeError('Amounts must be safe integers.');
+  }
+  const days = Math.max(0, daysBetween(from, to));
+  return BigInt(amount) * BigInt(GROWTH_SCALE + rate * days);
+}
+
+/**
+ * A GROWTH_SCALE-scaled value as a number. The whole part and the fraction
+ * are converted separately: converting the scaled value first loses precision
+ * past 2^53 and can round the result to the wrong unit.
+ */
+function fromScaled(scaled: bigint): number {
+  const scale = BigInt(GROWTH_SCALE);
+  return Number(scaled / scale) + Number(scaled % scale) / GROWTH_SCALE;
+}
+
+/**
+ * Simple growth at `rate` (hundredths of a percent a year), ACT/365. Exact
+ * for whole amounts; fractional amounts use floating point.
+ */
 export function growAtRate(
   amount: number,
   rate: number,
   from: IsoDate,
   to: IsoDate
 ): number {
+  if (!Number.isFinite(amount)) {
+    throw new RangeError('The amount must be a finite number.');
+  }
+  assertRate(rate);
+  if (Number.isSafeInteger(amount)) {
+    return fromScaled(grownScaled(amount, rate, from, to));
+  }
   const days = Math.max(0, daysBetween(from, to));
-  return amount * (1 + (rate / 10_000) * (days / 365));
+  return (amount * (GROWTH_SCALE + rate * days)) / GROWTH_SCALE;
 }
 
 /**
@@ -46,6 +101,17 @@ export function terminalValue(
   opts: PlanOptions,
   quantity: number = ctx.lot.quantity
 ): number {
+  return fromScaled(terminalValueScaled(ctx, saleDate, opts, quantity));
+}
+
+/** `terminalValue` times GROWTH_SCALE, exact. */
+function terminalValueScaled(
+  ctx: LotContext,
+  saleDate: IsoDate,
+  opts: PlanOptions,
+  quantity: number = ctx.lot.quantity
+): bigint {
+  assertPlanOptions(opts);
   const sale = saleBreakdown(
     ctx.lot,
     ctx.table,
@@ -53,7 +119,7 @@ export function terminalValue(
     saleDate,
     quantity
   );
-  let value = growAtRate(
+  let value = grownScaled(
     sale.proceeds,
     opts.alternativeRate,
     saleDate,
@@ -62,7 +128,7 @@ export function terminalValue(
   const from = toDayNumber(opts.from);
   for (const c of couponsReceived(ctx.lot, ctx.coupons, saleDate)) {
     if (toDayNumber(c.payDate) > from) {
-      value += growAtRate(
+      value += grownScaled(
         quantity * c.amountPerCertificate,
         opts.alternativeRate,
         c.payDate,
@@ -105,19 +171,26 @@ export function isPastLastBand(ctx: LotContext, opts: PlanOptions): boolean {
  * Throws, naming the lot, when it is already past its last band.
  */
 export function bestSale(ctx: LotContext, opts: PlanOptions): BestSale {
+  assertPlanOptions(opts);
   if (isPastLastBand(ctx, opts)) {
     throw new RangeError(
       `Lot ${ctx.lot.id} is past its last band (sell-by ${lastSaleDate(ctx.lot, ctx.table)}).`
     );
   }
-  let best: BestSale | undefined;
+  let best: { saleDate: IsoDate; daysHeld: number; scaled: bigint } | undefined;
   for (const day of candidateDays(ctx, opts)) {
     const saleDate = addDays(ctx.lot.purchaseDate, day);
-    const value = terminalValue(ctx, saleDate, opts);
-    if (!best || value > best.value) best = { saleDate, daysHeld: day, value };
+    const scaled = terminalValueScaled(ctx, saleDate, opts);
+    // Strictly greater: an exact tie keeps the earlier day.
+    if (!best || scaled > best.scaled)
+      best = { saleDate, daysHeld: day, scaled };
   }
   if (!best) throw new RangeError('The horizon is before the first sale date.');
-  return best;
+  return {
+    saleDate: best.saleDate,
+    daysHeld: best.daysHeld,
+    value: fromScaled(best.scaled),
+  };
 }
 
 export interface CashNeedOption {
@@ -134,6 +207,8 @@ export interface CashNeedPlan {
   options: CashNeedOption[];
   /** Lots left out because their table no longer prices a sale. */
   pastLastBand: { lotId: string; lastSaleDate: IsoDate }[];
+  /** Lots left out because they are bought after the horizon. */
+  boughtAfterHorizon: { lotId: string; purchaseDate: IsoDate }[];
 }
 
 /**
@@ -153,10 +228,22 @@ export function planCashNeed(
   needDate: IsoDate,
   opts: PlanOptions
 ): CashNeedPlan {
+  assertPlanOptions(opts);
+  if (!Number.isSafeInteger(amount) || amount < 0) {
+    throw new RangeError('The cash need must be a non-negative safe integer.');
+  }
   const need = toDayNumber(needDate);
   if (need < toDayNumber(opts.from) || need > toDayNumber(opts.horizon)) {
     throw new RangeError('The need date must fall between from and horizon.');
   }
+  const horizon = toDayNumber(opts.horizon);
+  const afterHorizon = (ctx: LotContext) =>
+    toDayNumber(ctx.lot.purchaseDate) > horizon;
+  const boughtAfterHorizon = lots.filter(afterHorizon).map((ctx) => ({
+    lotId: ctx.lot.id,
+    purchaseDate: ctx.lot.purchaseDate,
+  }));
+  lots = lots.filter((ctx) => !afterHorizon(ctx));
   const pastLastBand = lots
     .filter((ctx) => isPastLastBand(ctx, opts))
     .map((ctx) => ({
@@ -211,6 +298,7 @@ export function planCashNeed(
     shortfall: Math.max(0, shortfall),
     options,
     pastLastBand,
+    boughtAfterHorizon,
   };
 }
 
