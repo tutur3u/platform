@@ -4557,6 +4557,7 @@
     "inherit": "Use category default",
     "last30": "Last 30 days",
     "less": "Show less",
+    "limited": "Totals cover the workspace. The list only shows transactions you can view.",
     "loading": "Loading overview…",
     "masked": "Numbers hidden",
     "month": "This month",

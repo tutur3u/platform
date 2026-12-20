@@ -20,6 +20,8 @@ const mocks = vi.hoisted(() => {
   }));
   const deleteEq = vi.fn();
   const updateEq = vi.fn();
+  const update = vi.fn(() => ({ eq: updateEq }));
+  const transferLimit = vi.fn();
   const tagDeleteEq = vi.fn();
   const tagInsert = vi.fn();
   const getPermissions = vi.fn();
@@ -97,6 +99,12 @@ const mocks = vi.hoisted(() => {
         };
       }
 
+      if (table === 'workspace_wallet_transfers') {
+        return {
+          select: () => ({ or: () => ({ limit: transferLimit }) }),
+        };
+      }
+
       if (table !== 'wallet_transactions') {
         throw new Error(`Unexpected admin table: ${table}`);
       }
@@ -117,9 +125,7 @@ const mocks = vi.hoisted(() => {
         delete: vi.fn(() => ({
           eq: deleteEq,
         })),
-        update: vi.fn(() => ({
-          eq: updateEq,
-        })),
+        update,
       };
     }),
   };
@@ -144,6 +150,8 @@ const mocks = vi.hoisted(() => {
     transactionRpc,
     transactionTagsEq,
     transactionTagsIn,
+    transferLimit,
+    update,
     updateEq,
     verifyWorkspaceSingle,
     walletTransactionsSelect,
@@ -410,6 +418,92 @@ describe('transaction detail route', () => {
       message: 'Failed to delete transaction files',
     });
     expect(mocks.deleteEq).not.toHaveBeenCalled();
+  });
+
+  describe('everyday reporting override', () => {
+    const transactionId = '8206f54b-4cae-4373-9a89-d09f80dd017d';
+    const visible = { id: transactionId, wallet_id: 'wallet-1', amount: -45 };
+
+    async function classify(value: boolean | null) {
+      const { PUT } = await import('./route.js');
+      return PUT(
+        new Request('http://localhost/api/workspaces/ws-1/transactions/tx-1', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ exclude_from_everyday_override: value }),
+        }),
+        { params: Promise.resolve({ transactionId, wsId: normalizedWsId }) }
+      );
+    }
+
+    beforeEach(() => {
+      mocks.transactionRpc.mockResolvedValue({ data: [visible], error: null });
+      mocks.transferLimit.mockResolvedValue({ data: [], error: null });
+    });
+
+    it('requires view access even if a directional ledger role returns this row', async () => {
+      mocks.getPermissions.mockResolvedValue(
+        withPermissions(['update_transactions', 'view_expenses'])
+      );
+      expect((await classify(true)).status).toBe(404);
+      expect(mocks.transactionRpc).not.toHaveBeenCalled();
+      expect(mocks.update).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      { ...visible, amount: null, is_amount_confidential: true },
+      { ...visible, is_amount_confidential: true },
+      { ...visible, is_description_confidential: true },
+      { ...visible, is_category_confidential: true },
+      { ...visible, wallet_id: 'wallet-2' },
+      { ...visible, id: firstTagId },
+    ])('rejects redacted or mismatched ledger rows %j', async (row) => {
+      mocks.transactionRpc.mockResolvedValue({ data: [row], error: null });
+      expect((await classify(false)).status).toBe(404);
+      expect(mocks.update).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      { data: [{ from_transaction_id: transactionId }], error: null },
+      { data: null, error: { message: 'unavailable' } },
+    ])('rejects a transfer or failed link check %j', async (result) => {
+      mocks.transferLimit.mockResolvedValue(result);
+      expect((await classify(null)).status).toBe(409);
+      expect(mocks.update).not.toHaveBeenCalled();
+    });
+
+    it.each([true, false, null])(
+      'writes only the requested override %j in the visible wallet',
+      async (value) => {
+        const walletEq = vi.fn(() => ({
+          select: () => ({
+            maybeSingle: async () => ({
+              data: { id: transactionId },
+              error: null,
+            }),
+          }),
+        }));
+        mocks.updateEq.mockReturnValueOnce({ eq: walletEq });
+        expect((await classify(value)).status).toBe(200);
+        expect(mocks.update).toHaveBeenCalledWith({
+          exclude_from_everyday_override: value,
+        });
+        expect(mocks.updateEq).toHaveBeenCalledWith('id', transactionId);
+        expect(walletEq).toHaveBeenCalledWith('wallet_id', visible.wallet_id);
+        expect(mocks.tagDeleteEq).not.toHaveBeenCalled();
+      }
+    );
+
+    it('returns a conflict if the guarded write affects no row', async () => {
+      mocks.updateEq.mockReturnValueOnce({
+        eq: () => ({
+          select: () => ({
+            maybeSingle: async () => ({ data: null, error: null }),
+          }),
+        }),
+      });
+      expect((await classify(null)).status).toBe(409);
+    });
   });
 
   it('updates transaction tags through sbAdmin tag tables', async () => {

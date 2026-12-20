@@ -1948,7 +1948,12 @@ export async function getFinanceReportSettings(
   const client = getInternalApiClient(withFinanceApiBaseUrl(options));
   return client.json<
     | { available: false }
-    | { available: true; defaultValue: boolean; override: boolean | null }
+    | {
+        available: true;
+        defaultValue: boolean;
+        override: boolean | null;
+        canManage: boolean;
+      }
   >(`/api/workspaces/${encodePathSegment(workspaceId)}/finance/overview`, {
     query: { ...query, reportSettings: true },
     cache: 'no-store',

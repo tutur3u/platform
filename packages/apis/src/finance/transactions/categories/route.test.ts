@@ -70,6 +70,71 @@ describe('transaction categories route', () => {
     });
   });
 
+  it.each(['POST', 'PUT'])(
+    'requires finance management for a category default via %s',
+    async (method) => {
+      const query = {
+        insert: vi.fn().mockReturnThis(),
+        update: vi.fn().mockReturnThis(),
+        eq: vi.fn().mockReturnThis(),
+        select: vi.fn().mockReturnThis(),
+        single: vi.fn().mockResolvedValue({ data: { id: 'category' } }),
+        maybeSingle: vi.fn().mockResolvedValue({ data: { id: 'category' } }),
+      };
+      const from = vi.fn(() => query);
+      const { POST } = await import('./route.js');
+      const { PUT } = await import('./categoryId/route.js');
+      const write = async (manage: boolean) => {
+        mocks.getFinanceRouteContext.mockResolvedValue({
+          context: {
+            normalizedWsId: 'canonical',
+            permissions: withPermissions([
+              'create_transactions',
+              'update_transactions',
+              ...(manage ? ['manage_finance'] : []),
+            ]),
+            sbAdmin: { from },
+          },
+        });
+        const params = Promise.resolve({
+          wsId: 'personal',
+          categoryId: 'category',
+        });
+        const request = new Request('http://localhost/categories', {
+          method,
+          body: JSON.stringify({
+            name: 'Home',
+            is_expense: false,
+            exclude_from_everyday: method === 'POST',
+          }),
+        });
+        return method === 'POST'
+          ? POST(request, { params })
+          : PUT(request, { params });
+      };
+      expect((await write(false)).status).toBe(403);
+      expect(from).not.toHaveBeenCalled();
+      expect((await write(true)).status).toBe(200);
+      expect(from).toHaveBeenCalledWith('transaction_categories');
+      if (method === 'POST') {
+        expect(query.insert).toHaveBeenCalledWith(
+          expect.objectContaining({
+            ws_id: 'canonical',
+            exclude_from_everyday: true,
+          })
+        );
+      } else {
+        expect(query.update).toHaveBeenCalledWith(
+          expect.objectContaining({ exclude_from_everyday: false })
+        );
+        expect(query.eq.mock.calls).toEqual([
+          ['id', 'category'],
+          ['ws_id', 'canonical'],
+        ]);
+      }
+    }
+  );
+
   it('lets invoice creators read transaction categories for invoice payment settings', async () => {
     mocks.getFinanceRouteContext.mockResolvedValue({
       context: {

@@ -404,6 +404,34 @@ describe('transactions route', () => {
     );
   });
 
+  it.each([true, false, null])(
+    'creates a transaction with an explicit reporting value %j',
+    async (value) => {
+      const { POST } = await import('./route.js');
+      const request = () =>
+        new Request('http://localhost/transactions', {
+          method: 'POST',
+          body: JSON.stringify({
+            amount: 150,
+            origin_wallet_id: '3c9a5c7f-4f0d-4f15-9477-cbf1c7bc7445',
+            taken_at: '2026-03-30T08:00:00.000Z',
+            description: 'Fixture',
+            exclude_from_everyday_override: value,
+          }),
+        });
+      const params = Promise.resolve({ wsId: normalizedPersonalWsId });
+      mocks.getPermissions.mockResolvedValueOnce(
+        withPermissions(['create_transactions'])
+      );
+      expect((await POST(request(), { params })).status).toBe(403);
+      expect(mocks.transactionInsert).not.toHaveBeenCalled();
+      expect((await POST(request(), { params })).status).toBe(200);
+      expect(mocks.transactionInsert).toHaveBeenCalledWith(
+        expect.objectContaining({ exclude_from_everyday_override: value })
+      );
+    }
+  );
+
   it('creates transactions and tags through sbAdmin after permission checks', async () => {
     const { POST } = await import('./route.js');
 

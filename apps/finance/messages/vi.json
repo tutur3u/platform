@@ -4557,6 +4557,7 @@
     "inherit": "Theo danh mục",
     "last30": "30 ngày qua",
     "less": "Thu gọn",
+    "limited": "Tổng số liệu bao gồm cả không gian làm việc. Danh sách chỉ hiển thị các giao dịch bạn có quyền xem.",
     "loading": "Đang tải tổng quan…",
     "masked": "Đã ẩn số liệu",
     "month": "Tháng này",

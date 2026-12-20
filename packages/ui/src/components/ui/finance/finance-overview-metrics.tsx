@@ -149,6 +149,9 @@ export function FinanceOverviewMetrics(props: Props) {
       })) as Transaction[],
     retry: false,
   });
+  const recentRows = recent.data
+    ?.filter((row) => confidential || !row.is_amount_confidential)
+    .slice(0, 5);
   const details = scoped
     ? { report: scoped, wsId, canEdit: props.canEdit, hidden, money }
     : null;
@@ -230,7 +233,9 @@ export function FinanceOverviewMetrics(props: Props) {
             }
           >
             <div className="contents xl:grid xl:min-w-0 xl:content-start xl:gap-4">
-              {hidden || result.current.total_income || result.current.total_expense ? (
+              {hidden ||
+              result.current.total_income ||
+              result.current.total_expense ? (
                 <CashFlow
                   key={range.startDate + range.endDate}
                   rows={result.current.data}
@@ -270,7 +275,7 @@ export function FinanceOverviewMetrics(props: Props) {
                 />
                 <div className="order-4 grid min-w-0 gap-4 xl:order-none">
                   <Transfers {...details} />
-                  {canRead && scoped?.recent.length ? (
+                  {canRead && !hidden && scoped?.recent.length ? (
                     <Recent {...details} />
                   ) : null}
                 </div>
@@ -299,34 +304,36 @@ export function FinanceOverviewMetrics(props: Props) {
                     </Button>
                   ) : recent.isPending ? (
                     <Skeleton className="h-16" />
+                  ) : !recentRows?.length ? (
+                    <p className="text-muted-foreground text-sm">
+                      {t('no-recent')}
+                    </p>
                   ) : (
-                    recent.data
-                      .filter(
-                        (row) => confidential || !row.is_amount_confidential
-                      )
-                      .slice(0, 5)
-                      .map((row) => (
-                        <Link
-                          key={row.id}
-                          className="flex items-center justify-between gap-4 border-b py-2 last:border-0 hover:underline"
-                          href={base + '/transactions/' + row.id}
-                        >
-                          <span className="truncate">
-                            {row.description || t('transaction')}
-                          </span>
-                          <strong className="shrink-0 tabular-nums">
-                            {row.amount == null
-                              ? FINANCE_HIDDEN_AMOUNT
-                              : row.wallet_currency &&
-                                  /^[A-Z]{3}$/.test(row.wallet_currency)
-                                ? new Intl.NumberFormat(locale, {
-                                    style: 'currency',
-                                    currency: row.wallet_currency,
-                                  }).format(row.amount)
-                                : money(row.amount)}
-                          </strong>
-                        </Link>
-                      ))
+                    recentRows.map((row) => (
+                      <Link
+                        key={row.id}
+                        className="flex items-center justify-between gap-4 border-b py-2 last:border-0 hover:underline"
+                        href={base + '/transactions/' + row.id}
+                      >
+                        <span className="truncate">
+                          {row.is_description_confidential &&
+                          !(canViewDescription && confidential)
+                            ? t('transaction')
+                            : row.description || t('transaction')}
+                        </span>
+                        <strong className="shrink-0 tabular-nums">
+                          {row.amount == null
+                            ? FINANCE_HIDDEN_AMOUNT
+                            : row.wallet_currency &&
+                                /^[A-Z]{3}$/.test(row.wallet_currency)
+                              ? new Intl.NumberFormat(locale, {
+                                  style: 'currency',
+                                  currency: row.wallet_currency,
+                                }).format(row.amount)
+                              : money(row.amount)}
+                        </strong>
+                      </Link>
+                    ))
                   )}
                 </FinancePanel>
               )

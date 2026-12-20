@@ -24,7 +24,13 @@ const report: FinanceReport = {
   count: 0,
   prior: totals,
   current: { ...totals, total_expense: 60, data: [] },
-  oneOff: { total_income: 5000, total_expense: 0, net_total: 5000, count: 1 },
+  oneOff: {
+    visible_count: 1,
+    total_income: 5000,
+    total_expense: 0,
+    net_total: 5000,
+    count: 1,
+  },
   capital: [
     {
       id: 'sale',
@@ -89,6 +95,35 @@ describe('everyday report panels', () => {
     await waitFor(() =>
       expect(screen.getByText('House sale')).toBeInTheDocument()
     );
+  });
+  it('omits classification provenance and the editor on protected rows', () => {
+    const privateReport = {
+      ...report,
+      oneOff: { ...report.oneOff, count: 2 },
+      capital: report.capital.map((row) => ({
+        ...row,
+        override_flag: undefined,
+      })),
+    };
+    renderReport(
+      <QueryClientProvider client={new QueryClient()}>
+        <Capital
+          details={{ ...details, report: privateReport }}
+          actorId="viewer"
+          canManage={false}
+          canRead
+          confidential={false}
+          range={{ startDate: '2026-12-01', endDate: '2026-12-20' }}
+          toggle={vi.fn()}
+        />
+      </QueryClientProvider>
+    );
+    expect(screen.getByText('limited')).toBeInTheDocument();
+    expect(screen.queryByText(/inherit|override/)).toBeNull();
+    expect(screen.queryByRole('button', { name: /House sale/ })).toBeNull();
+    expect(
+      screen.getByRole('link', { name: /House sale/ })
+    ).toBeInTheDocument();
   });
   it('uses Other beyond five categories and keeps transfers separate', () => {
     renderReport(

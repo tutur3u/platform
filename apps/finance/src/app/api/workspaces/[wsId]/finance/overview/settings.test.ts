@@ -8,6 +8,7 @@ function setup() {
   const query = {
     select: vi.fn().mockReturnThis(),
     limit: vi.fn().mockReturnThis(),
+    or: vi.fn().mockReturnThis(),
     eq: vi.fn().mockReturnThis(),
     maybeSingle,
   };
@@ -25,7 +26,11 @@ function setup() {
       client,
       'workspace',
       'actor',
-      new URLSearchParams({ transactionId: id, categoryId: id })
+      new URLSearchParams({ transactionId: id, categoryId: id }),
+      {
+        withoutPermission: (name) =>
+          name !== 'update_transactions' && name !== 'view_transactions',
+      }
     );
   return { rpc, query, read, maybeSingle };
 }
@@ -39,10 +44,12 @@ describe('reporting choices', () => {
         .mockResolvedValueOnce({
           data: { wallet_id: wallet, exclude_from_everyday_override: override },
         })
-        .mockResolvedValueOnce({ data: { id: wallet } });
+        .mockResolvedValueOnce({ data: { id: wallet } })
+        .mockResolvedValueOnce({ data: null });
       const res = await read();
       expect(await res.json()).toEqual({
         available: true,
+        canManage: false,
         defaultValue: true,
         override,
       });
@@ -59,6 +66,21 @@ describe('reporting choices', () => {
   it('uses the signed-in transaction reader and fails closed on hidden or redacted rows', async () => {
     for (const response of [
       { data: [] },
+      {
+        data: [
+          {
+            id,
+            wallet_id: wallet,
+            amount: 1,
+            is_description_confidential: true,
+          },
+        ],
+      },
+      {
+        data: [
+          { id, wallet_id: wallet, amount: 1, is_category_confidential: true },
+        ],
+      },
       { data: [{ id, wallet_id: wallet, amount: null }] },
       { error: { code: '42501' } },
     ]) {
@@ -79,6 +101,23 @@ describe('reporting choices', () => {
       );
       expect(maybeSingle).toHaveBeenCalledOnce();
     }
+  });
+  it.each([
+    { data: { from_transaction_id: id } },
+    { error: { code: '42501' } },
+  ])('disables transfers and link errors %j', async (link) => {
+    const { maybeSingle, read, query } = setup();
+    maybeSingle
+      .mockResolvedValueOnce({ data: { exclude_from_everyday: false } })
+      .mockResolvedValueOnce({
+        data: { wallet_id: wallet, exclude_from_everyday_override: null },
+      })
+      .mockResolvedValueOnce({ data: { id: wallet } })
+      .mockResolvedValueOnce(link);
+    expect(await (await read()).json()).toEqual({ available: false });
+    expect(query.or).toHaveBeenCalledWith(
+      `from_transaction_id.eq.${id},to_transaction_id.eq.${id}`
+    );
   });
   it('withholds foreign-wallet settings', async () => {
     const { maybeSingle, read } = setup();

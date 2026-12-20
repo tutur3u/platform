@@ -100,7 +100,11 @@ export async function POST(
 
   const { withoutPermission } = permissions;
 
-  if (withoutPermission('create_transactions')) {
+  if (
+    withoutPermission('create_transactions') ||
+    (data.exclude_from_everyday !== undefined &&
+      withoutPermission('manage_finance'))
+  ) {
     return NextResponse.json(
       { message: 'Insufficient permissions' },
       { status: 403 }

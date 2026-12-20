@@ -87,7 +87,11 @@ export async function PUT(
   const { normalizedWsId, permissions, sbAdmin } = access.context;
   const { withoutPermission } = permissions;
 
-  if (withoutPermission('update_transactions')) {
+  if (
+    withoutPermission('update_transactions') ||
+    (data.exclude_from_everyday !== undefined &&
+      withoutPermission('manage_finance'))
+  ) {
     return NextResponse.json(
       { message: 'Insufficient permissions' },
       { status: 403 }

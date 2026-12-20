@@ -1142,7 +1142,7 @@ export function TransactionForm({
 
             {/* Tab 2: More - Tags, Report, and Confidential settings */}
             <TabsContent value="more" className="space-y-4">
-              {!isTransfer && reportTranslation && (
+              {!isTransfer && !data?.transfer && reportTranslation && (
                 <TransactionScope
                   wsId={wsId}
                   transactionId={data?.id}

@@ -15,7 +15,8 @@ export async function reportSettings(
   reader: TypedSupabaseClient,
   wsId: string,
   actorId: string,
-  query: URLSearchParams
+  query: URLSearchParams,
+  permissions: Parameters<typeof visibleReportWallet>[4]
 ) {
   const parsed = ids.safeParse(Object.fromEntries(query));
   if (!parsed.success)
@@ -24,6 +25,9 @@ export async function reportSettings(
       { status: 400 }
     );
   const { categoryId, transactionId } = parsed.data;
+  const canManage = !permissions.withoutPermission('manage_finance');
+  if (transactionId && permissions.withoutPermission('update_transactions'))
+    return disabled();
   // Select the column even on an empty workspace to negotiate schema support.
   let categories = client
     .from('transaction_categories')
@@ -46,14 +50,15 @@ export async function reportSettings(
     : false;
   if (!transactionId)
     return NextResponse.json(
-      { available: true, defaultValue, override: null },
+      { available: true, defaultValue, override: null, canManage },
       { headers }
     );
   const visibleWallet = await visibleReportWallet(
     reader,
     wsId,
     actorId,
-    transactionId
+    transactionId,
+    permissions
   );
   if (!visibleWallet) return disabled();
   const row = await client
@@ -80,11 +85,21 @@ export async function reportSettings(
     .maybeSingle();
   if (wallet.error) throw new Error('Wallet reporting settings unavailable');
   if (!wallet.data) return disabled();
+  const link = await client
+    .from('workspace_wallet_transfers')
+    .select('from_transaction_id')
+    .or(
+      `from_transaction_id.eq.${transactionId},to_transaction_id.eq.${transactionId}`
+    )
+    .limit(1)
+    .maybeSingle();
+  if (link.error || link.data !== null) return disabled();
   return NextResponse.json(
     {
       available: true,
       defaultValue,
       override: tx.exclude_from_everyday_override,
+      canManage,
     },
     { headers }
   );

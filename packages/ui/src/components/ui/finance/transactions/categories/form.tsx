@@ -91,7 +91,16 @@ function generateRandomColor(): string {
   return `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${b.toString(16).padStart(2, '0')}`;
 }
 
-export function TransactionCategoryForm({ wsId, data, onFinish }: Props) {
+export function TransactionCategoryForm(props: Props) {
+  return (
+    <CategoryEditor
+      key={JSON.stringify([props.wsId, props.data?.id])}
+      {...props}
+    />
+  );
+}
+
+function CategoryEditor({ wsId, data, onFinish }: Props) {
   const t = useTranslations();
   const reportTranslation = useContext(FinanceReportTranslation);
   const queryClient = useQueryClient();

@@ -3,6 +3,7 @@ import { useReportTranslation } from './report-translation';
 import { useQuery } from '@tanstack/react-query';
 import { getFinanceReportSettings } from '@tuturuuu/internal-api/finance';
 import { useId } from 'react';
+import { useWorkspaceActor } from '../../../../hooks/use-workspace-visibility';
 import { Label } from '../../label';
 import {
   Select,
@@ -21,13 +22,26 @@ type SettingProps = {
   disabled: boolean;
 };
 function useReportSettings({ wsId, categoryId, transactionId }: SettingProps) {
+  const actor = useWorkspaceActor();
   return useQuery({
-    queryKey: ['finance-report-settings', wsId, categoryId, transactionId],
-    queryFn: () =>
-      getFinanceReportSettings(wsId, {
+    queryKey: [
+      'finance-report-settings',
+      wsId,
+      actor?.actorId,
+      categoryId,
+      transactionId,
+    ],
+    enabled: !!actor,
+    queryFn: async () => {
+      if (!actor) throw new Error('Workspace account unavailable');
+      actor.assertActive();
+      const result = await getFinanceReportSettings(wsId, {
         categoryId: categoryId || undefined,
         transactionId,
-      }),
+      });
+      actor.assertActive();
+      return result;
+    },
     gcTime: 0,
     retry: false,
   });
@@ -44,7 +58,7 @@ export function CategoryScope(
         {t('settings-error')}
       </p>
     );
-  if (!data?.available) return null;
+  if (!data?.available || !data.canManage) return null;
   return (
     <div className="flex items-center justify-between gap-3 rounded-xl border p-3">
       <div className="space-y-1">

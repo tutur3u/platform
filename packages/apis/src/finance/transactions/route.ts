@@ -231,6 +231,14 @@ export async function POST(
     );
   }
   const data = parsed.data;
+  if (
+    data.exclude_from_everyday_override !== undefined &&
+    withoutPermission('view_transactions')
+  )
+    return NextResponse.json(
+      { message: 'Insufficient permissions' },
+      { status: 403 }
+    );
   const tagIds = data.tag_ids;
   delete data.tag_ids;
   const takenAt = normalizeTransactionDate(data.taken_at);

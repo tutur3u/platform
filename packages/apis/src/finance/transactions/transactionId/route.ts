@@ -211,6 +211,14 @@ export async function PUT(
   const { normalizedWsId, permissions, sbAdmin } = access.context;
   const { withoutPermission } = permissions;
 
+  if (
+    data.exclude_from_everyday_override !== undefined &&
+    withoutPermission('view_transactions')
+  )
+    return NextResponse.json(
+      { message: 'Transaction unavailable' },
+      { status: 404 }
+    );
   if (withoutPermission('update_transactions')) {
     return NextResponse.json(
       { message: 'Insufficient permissions' },
@@ -320,7 +328,8 @@ export async function PUT(
       access.context.supabase,
       normalizedWsId,
       access.context.user.id,
-      transactionId
+      transactionId,
+      permissions
     );
     if (!visibleWallet || visibleWallet !== transaction.wallet_id)
       return NextResponse.json(
@@ -334,7 +343,7 @@ export async function PUT(
         `from_transaction_id.eq.${transactionId},to_transaction_id.eq.${transactionId}`
       )
       .limit(1);
-    if (link.error || link.data?.length)
+    if (link.error || !link.data || link.data.length)
       return NextResponse.json(
         { message: 'Cannot classify this transaction' },
         { status: 409 }

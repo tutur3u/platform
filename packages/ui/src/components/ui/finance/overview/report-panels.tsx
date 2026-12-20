@@ -21,6 +21,7 @@ import {
 } from '../../dialog';
 import { Progress, progressCategoryTone } from '../../progress';
 import { Switch } from '../../switch';
+import { useFinanceHref } from '../finance-route-context';
 import { FinancePanel } from '../shared/finance-page';
 import { FINANCE_HIDDEN_AMOUNT } from '../shared/use-finance-confidential-visibility';
 import type { Period } from './period';
@@ -45,7 +46,7 @@ function Entry({
   const t = useReportTranslation(),
     locale = useLocale();
   const [open, setOpen] = useState(false);
-  const [value, setValue] = useState(row.override_flag);
+  const [value, setValue] = useState(row.override_flag ?? null);
   const client = useQueryClient();
   const save = useMutation({
     mutationFn: () =>
@@ -67,18 +68,25 @@ function Entry({
     day: 'numeric',
     timeZone: 'UTC',
   });
-  const href = `/${wsId}/transactions/${row.id}`;
+  const financeHref = useFinanceHref();
+  const href = '/' + wsId + financeHref('/transactions/' + row.id);
   const content = (
     <>
       <span className="min-w-0 flex-1">
         <span className="block truncate font-semibold">{title}</span>
         <span className="block truncate text-muted-foreground text-xs">
-          {date} ·{' '}
-          {row.override_flag !== null
-            ? t('override')
-            : row.one_off
-              ? t('inherit')
-              : row.category_name || t('everyday')}
+          {date}
+          {row.override_flag !== undefined && (
+            <>
+              {' '}
+              ·{' '}
+              {row.override_flag !== null
+                ? t('override')
+                : row.one_off
+                  ? t('inherit')
+                  : row.category_name || t('everyday')}
+            </>
+          )}
         </span>
       </span>
       <strong className="shrink-0 tabular-nums">{money(row.amount)}</strong>
@@ -87,7 +95,7 @@ function Entry({
   );
   const style =
     'flex min-h-12 w-full min-w-0 items-center gap-2 py-2 text-left text-sm hover:text-dynamic-purple';
-  if (!canEdit)
+  if (!canEdit || row.override_flag === undefined)
     return (
       <Link className={style} href={href}>
         {content}
@@ -98,7 +106,7 @@ function Entry({
       open={open}
       onOpenChange={(next) => {
         if (!save.isPending) {
-          setValue(row.override_flag);
+          setValue(row.override_flag ?? null);
           save.reset();
           setOpen(next);
         }
@@ -162,6 +170,7 @@ export function Capital({
 }) {
   const { report, wsId, hidden, money } = details;
   const t = useReportTranslation();
+  const financeHref = useFinanceHref();
   const [cursors, setCursors] = useState<Cursor[]>([]);
   const cursor = cursors.at(-1);
   const page = useQuery({
@@ -225,7 +234,10 @@ export function Capital({
       ) : (
         <p className="text-sm">{t('no-capital')}</p>
       )}
-      {canRead && (
+      {!hidden && totals.visible_count < totals.count && (
+        <p className="text-muted-foreground text-xs">{t('limited')}</p>
+      )}
+      {canRead && !hidden && (
         <div className="divide-y">
           {cursor && page.isPending ? (
             <p role="status">{t('loading')}</p>
@@ -291,7 +303,10 @@ export function Capital({
           />
         </label>
         {canManage && (
-          <Link className="text-dynamic-purple" href={`/${wsId}/categories`}>
+          <Link
+            className="text-dynamic-purple"
+            href={'/' + wsId + financeHref('/categories')}
+          >
             {t('categories')}
           </Link>
         )}
@@ -319,13 +334,14 @@ export function Transfers({ report, hidden, money }: Display) {
   );
 }
 export function Recent(props: Detail) {
+  const financeHref = useFinanceHref();
   const t = useReportTranslation();
   return (
     <FinancePanel
       title={t('activity')}
       actions={
         <Link
-          href={`/${props.wsId}/transactions`}
+          href={'/' + props.wsId + financeHref('/transactions')}
           className="text-dynamic-purple text-sm"
         >
           {t('all')}

@@ -153,7 +153,8 @@ export async function GET(request: Request, { params }: Params) {
         access.context.supabase,
         normalizedWsId,
         user.id,
-        searchParams
+        searchParams,
+        permissions
       );
     }
     if (permissions.withoutPermission('view_finance_stats')) {
