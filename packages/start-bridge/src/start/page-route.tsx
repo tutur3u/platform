@@ -215,7 +215,9 @@ function usePageGeneration() {
 export function BridgeDocument({ children }: { children: ReactNode }) {
   const matches = useMatches();
   const current = usePageGeneration();
-  const loaded = matches.map((match) => match.loaderData).findLast(isPageData);
+  const loaded = matches
+    .map<unknown>((match) => match.loaderData)
+    .findLast(isPageData);
   const page = loaded?.generation === current ? loaded : undefined;
   return (
     <html lang="en" {...(page?.html ?? {})} suppressHydrationWarning>
