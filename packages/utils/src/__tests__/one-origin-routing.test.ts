@@ -425,6 +425,43 @@ describe('shared strict document navigation and machine-path helpers', () => {
       },
       false,
     ],
+    [
+      'Sec-Fetch-Dest without Sec-Fetch-Mode',
+      'GET',
+      {
+        'sec-fetch-dest': 'document',
+        accept: 'text/html',
+      },
+      false,
+    ],
+    [
+      'Sec-Fetch-Site without Sec-Fetch-Mode',
+      'GET',
+      {
+        'sec-fetch-site': 'cross-site',
+        accept: 'text/html',
+      },
+      false,
+    ],
+    [
+      'Sec-Fetch-User without Sec-Fetch-Mode',
+      'GET',
+      {
+        'sec-fetch-user': '?1',
+        accept: 'text/html',
+      },
+      false,
+    ],
+    [
+      'Sec-Fetch-Mode navigate with Sec-Fetch-Site and no dest',
+      'GET',
+      {
+        'sec-fetch-mode': 'navigate',
+        'sec-fetch-site': 'none',
+        accept: 'text/html',
+      },
+      true,
+    ],
   ] as const)(
     'isStrictDocumentNavigation: %s',
     (_name, method, headers, expected) => {
@@ -441,6 +478,8 @@ describe('shared strict document navigation and machine-path helpers', () => {
       'Accept',
       'Sec-Fetch-Mode',
       'Sec-Fetch-Dest',
+      'Sec-Fetch-Site',
+      'Sec-Fetch-User',
       'Purpose',
       'Sec-Purpose',
       'X-Requested-With',
@@ -471,6 +510,11 @@ describe('shared strict document navigation and machine-path helpers', () => {
     ['/api%2Fbuild-info', true],
     ['/api%5Cbuild-info', true],
     ['/api%252Fbuild-info', true],
+    ['/%2561pi/x', true],
+    ['/%2563heckout/polar', true],
+    ['/personal/billing/%2573uccess', true],
+    ['/dashboard/%2578', true],
+    ['/100%25-off', false],
     ['/api%00', true],
     ['/api\\build-info', true],
     ['/bad%ZZ', true],

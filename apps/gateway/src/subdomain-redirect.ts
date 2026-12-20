@@ -161,6 +161,23 @@ function appPublicAssets(app: string, registryApp: string) {
   return new Set([...own, ...canonical]);
 }
 
+/**
+ * Extracts the raw request pathname directly from `request.url` before WHATWG
+ * URL normalization collapses dot-segments (`/a/%2e%2e/dashboard` -> `/dashboard`)
+ * or rewrites raw backslashes (`\` -> `/`). Returns `null` (fail closed) on
+ * malformed URLs or any raw backslash in the authority or path.
+ */
+function extractRawPathname(rawUrl: string): string | null {
+  const withoutFragment = rawUrl.split('#', 1)[0] ?? '';
+  const withoutQuery = withoutFragment.split('?', 1)[0] ?? '';
+  const schemeEnd = withoutQuery.indexOf('://');
+  if (schemeEnd === -1) return null;
+  const afterScheme = withoutQuery.slice(schemeEnd + 3);
+  if (afterScheme.includes('\\')) return null;
+  const slashIndex = afterScheme.indexOf('/');
+  return slashIndex === -1 ? '/' : afterScheme.slice(slashIndex);
+}
+
 function hasHostileHostHeader(request: Request, url: URL) {
   const rawHost = request.headers.get('host');
   if (rawHost === null) return false;
@@ -285,31 +302,46 @@ export async function handleSubdomainRedirect(
     const rawQuery = url.href.split('#', 1)[0]?.match(/\?.*$/u)?.[0] ?? '';
 
     if (canonicalStrict) {
-      const classification = classifyMachinePath(
-        url.pathname,
-        [...MACHINE_PATH_PREFIXES, ...appMachinePaths(target.app, registryApp)],
-        {
-          publicAssets: appPublicAssets(target.app, registryApp),
-          patterns: appMachinePathPatterns(target.app, registryApp),
+      // Strict canonical hosts never emit a 302 fallback when their service
+      // binding is absent; fall through to 503 with no Location.
+      if (target.binding) {
+        const rawPathname = extractRawPathname(request.url);
+        const rawStrictQuery =
+          request.url.split('#', 1)[0]?.match(/\?.*$/u)?.[0] ?? '';
+        const classification =
+          rawPathname === null
+            ? { machine: true as const }
+            : classifyMachinePath(
+                rawPathname,
+                [
+                  ...MACHINE_PATH_PREFIXES,
+                  ...appMachinePaths(target.app, registryApp),
+                ],
+                {
+                  publicAssets: appPublicAssets(target.app, registryApp),
+                  patterns: appMachinePathPatterns(target.app, registryApp),
+                }
+              );
+        if (
+          rawPathname !== null &&
+          !classification.machine &&
+          isStrictDocumentNavigation(request)
+        ) {
+          // Build the destination from the original pathname, collapsing only
+          // trailing slashes so distinct paths like //a and /a never merge.
+          const suffix =
+            rawPathname === '/' ? '' : rawPathname.replace(/\/+$/u, '');
+          const status = legacyRedirectStatus(target.app, env);
+          return new Response(null, {
+            status,
+            headers: {
+              Location: `${new URL(sharedOrigin).origin}${basePath}${suffix}${rawStrictQuery}`,
+              'Cache-Control': 'no-store',
+              'Strict-Transport-Security': LEGACY_HOST_HSTS,
+              Vary: STRICT_NAVIGATION_VARY_HEADER,
+            },
+          });
         }
-      );
-      if (!classification.machine && isStrictDocumentNavigation(request)) {
-        // Build the destination from the ORIGINAL pathname, collapsing only a
-        // trailing slash per D213 so distinct paths like //a and /a never merge.
-        const suffix =
-          url.pathname === '/' ? '' : url.pathname.replace(/\/+$/u, '');
-        const status = target.binding
-          ? legacyRedirectStatus(target.app, env)
-          : unboundRedirectStatus(target.app, env);
-        return new Response(null, {
-          status,
-          headers: {
-            Location: `${new URL(sharedOrigin).origin}${basePath}${suffix}${rawQuery}`,
-            'Cache-Control': 'no-store',
-            'Strict-Transport-Security': LEGACY_HOST_HSTS,
-            Vary: STRICT_NAVIGATION_VARY_HEADER,
-          },
-        });
       }
     } else {
       const legacyStrict =

@@ -111,6 +111,8 @@ describe('D213 strict canonical subdomain redirect engine (G6)', () => {
           'Accept',
           'Sec-Fetch-Mode',
           'Sec-Fetch-Dest',
+          'Sec-Fetch-Site',
+          'Sec-Fetch-User',
           'Purpose',
           'Sec-Purpose',
           'X-Purpose',
@@ -256,6 +258,24 @@ describe('D213 strict canonical subdomain redirect engine (G6)', () => {
         undefined,
       ],
       [
+        'Sec-Fetch-Dest document without Sec-Fetch-Mode',
+        'GET',
+        { 'sec-fetch-dest': 'document', accept: 'text/html' },
+        undefined,
+      ],
+      [
+        'Sec-Fetch-Site without Sec-Fetch-Mode',
+        'GET',
+        { 'sec-fetch-site': 'same-origin', accept: 'text/html' },
+        undefined,
+      ],
+      [
+        'Sec-Fetch-User without Sec-Fetch-Mode',
+        'GET',
+        { 'sec-fetch-user': '?1', accept: 'text/html' },
+        undefined,
+      ],
+      [
         'X-Requested-With XMLHttpRequest',
         'GET',
         { ...DOC_NAV, 'x-requested-with': 'XMLHttpRequest' },
@@ -361,9 +381,11 @@ describe('D213 strict canonical subdomain redirect engine (G6)', () => {
       '/dashboard%2Fsecret',
       '/dashboard%5Csecret',
       '/dashboard%252Fsecret',
+      '/%2561pi/x',
+      '/%2563heckout/polar',
+      '/dashboard/%2578',
       '/dashboard%00',
       '/bad%ZZpath',
-      '/%2e%2e/api/build-info',
       '/assets/app.js',
       '/.well-known/apple-app-site-association',
       '/_fn/action',
@@ -400,6 +422,55 @@ describe('D213 strict canonical subdomain redirect engine (G6)', () => {
       expect(response.headers.get('location')).toBeNull();
       expect(fetch).toHaveBeenCalledExactlyOnceWith(request);
     });
+
+    it.each([
+      '/a/%2e%2e/dashboard',
+      '/%2e%2e/dashboard',
+      '/a/../dashboard',
+      '/a/./dashboard',
+      '/en/a/%2e%2e/dashboard',
+      '/a\\dashboard',
+    ])(
+      'fails closed on raw unnormalized target %s before URL normalization',
+      async (rawPath) => {
+        const { env, fetch } = setup(app, '307');
+        const request = new Request(`${origin}/dashboard`, {
+          headers: DOC_NAV,
+        });
+        Object.defineProperty(request, 'url', {
+          value: `${origin}${rawPath}`,
+          configurable: true,
+          enumerable: true,
+        });
+        const response = await handleSubdomainRedirect(request, env);
+        expect(response.status).toBe(200);
+        expect(response.headers.get('location')).toBeNull();
+        expect(fetch).toHaveBeenCalledExactlyOnceWith(request);
+      }
+    );
+
+    it.each([undefined, '307', '301'] as const)(
+      'answers 503 with no Location (never 302) when binding is absent (status=%s)',
+      async (configuredStatus) => {
+        const env: Record<string, string> = {
+          SUBDOMAIN_REDIRECT_APPS: app,
+          ...(configuredStatus === undefined
+            ? {}
+            : {
+                [`${app.toUpperCase()}_LEGACY_REDIRECT_STATUS`]:
+                  configuredStatus,
+              }),
+        };
+        const response = await handleSubdomainRedirect(
+          new Request(`${origin}/en/x/`, { headers: DOC_NAV }),
+          env
+        );
+        expect(response.status).toBe(503);
+        expect(response.headers.get('location')).toBeNull();
+        expect(response.headers.get('cache-control')).toBe('no-store');
+        expect(response.headers.get('strict-transport-security')).toBe(HSTS);
+      }
+    );
   });
 
   it.each([

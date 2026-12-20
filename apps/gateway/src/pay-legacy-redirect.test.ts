@@ -97,6 +97,13 @@ describe('Pay legacy redirect declaration and callback exclusions (Y3)', () => {
     '/EN/PERSONAL/BILLING/SUCCESS?checkoutId=chk_1',
     '/11111111-1111-4111-8111-111111111111/billing/success?checkoutId=chk_2',
     '/personal/billing/%73uccess?checkoutId=fixture',
+    '/personal/billing/%2573uccess?checkoutId=fixture',
+    '/en/personal/billing/%2573uccess?checkoutId=fixture',
+    '/%2563heckout/polar',
+    '/en/%2563heckout/return',
+    '/%2569nvoice/inv_1',
+    '/%2570ayment/callback',
+    '/%2577ebhooks/polar',
     '/en/personal/billing/%73uccess?checkoutId=fixture',
     '/vi/personal/billing/%73uccess/?checkoutId=fixture',
     '/personal/billing/success.',
@@ -158,5 +165,19 @@ describe('Pay legacy redirect declaration and callback exclusions (Y3)', () => {
     expect(response.status).toBe(200);
     expect(response.headers.get('location')).toBeNull();
     expect(fetch).toHaveBeenCalledExactlyOnceWith(request);
+  });
+
+  it('answers 503 with no Location when APP_PAY binding is absent', async () => {
+    const response = await handleSubdomainRedirect(
+      new Request('https://pay.tuturuuu.com/en/dashboard/', {
+        headers: DOC_NAV,
+      }),
+      {
+        SUBDOMAIN_REDIRECT_APPS: 'pay',
+        PAY_LEGACY_REDIRECT_STATUS: '307',
+      }
+    );
+    expect(response.status).toBe(503);
+    expect(response.headers.get('location')).toBeNull();
   });
 });

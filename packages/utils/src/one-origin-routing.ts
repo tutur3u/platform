@@ -134,6 +134,8 @@ export const STRICT_NAVIGATION_VARY = [
   'Accept',
   'Sec-Fetch-Mode',
   'Sec-Fetch-Dest',
+  'Sec-Fetch-Site',
+  'Sec-Fetch-User',
   'Purpose',
   'Sec-Purpose',
   'X-Purpose',
@@ -159,8 +161,8 @@ const STRICT_NON_NAV_HEADERS = [
   'x-start-server-fn',
 ] as const;
 
-const RAW_AMBIGUOUS_PATH = /\\|\0|%2f|%5c|%00|%25(?:2f|5c|00|2e)/iu;
-const DECODED_AMBIGUOUS_PATH = /\\|\0|%2f|%5c|%00/iu;
+const RAW_AMBIGUOUS_PATH = /\\|\0|%2f|%5c|%00/iu;
+const DECODED_AMBIGUOUS_PATH = /\\|\0|%[0-9a-f]{2}/iu;
 const DOT_SEGMENT_PATH = /(?:^|\/)\.\.?(?:\/|$)/u;
 
 function isTruthyHeader(value: string | null) {
@@ -467,7 +469,16 @@ export function isStrictDocumentNavigation(request: Request): boolean {
 
   const mode = headers.get('sec-fetch-mode');
   const dest = headers.get('sec-fetch-dest');
-  if (mode !== null && mode !== 'navigate') return false;
+  let hasAnySecFetch = mode !== null || dest !== null;
+  if (!hasAnySecFetch) {
+    for (const name of headers.keys()) {
+      if (name.toLowerCase().startsWith('sec-fetch-')) {
+        hasAnySecFetch = true;
+        break;
+      }
+    }
+  }
+  if (hasAnySecFetch && mode !== 'navigate') return false;
   if (dest !== null && dest !== 'document') return false;
 
   const accept = headers.get('accept');
