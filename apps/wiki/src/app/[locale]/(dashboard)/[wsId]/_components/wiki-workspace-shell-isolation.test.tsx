@@ -193,7 +193,6 @@ beforeEach(() => {
   mocks.getSpace.mockResolvedValue({ space: SPACES[0], pages: PAGES });
 });
 
-
 describe('WikiWorkspaceShell actor conflict and root purge', () => {
   it('suppresses the private subtree when the layout actor prop conflicts with the visibility provider', () => {
     const queryClient = createClient();

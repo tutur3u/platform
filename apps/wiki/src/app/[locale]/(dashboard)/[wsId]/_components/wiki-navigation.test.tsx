@@ -499,7 +499,7 @@ describe('Wiki client navigation (sidebar + inline links + back/forward)', () =>
       <WikiMarkdownClient
         internalPrefixes={prefs}
         markdown={
-          '<a href="HTTPS://host.invalid/ws-1/wiki/beta">ext</a>\n\n<img alt="ext-img" src="HTTPS://host.invalid/ws-1/wiki/beta">'
+          '<a href="https://host.invalid/ws-1/wiki/beta">ext</a>\n\n<img alt="ext-img" src="https://host.invalid/ws-1/wiki/beta">'
         }
       />
     );
