@@ -75,3 +75,41 @@ describe('finance navigation invoices module', () => {
     ]);
   });
 });
+
+describe('finance navigation certificates item', () => {
+  it('appears only with ENABLE_FINANCE_INSTRUMENTS on and view_transactions held', async () => {
+    const prev = process.env.ENABLE_FINANCE_INSTRUMENTS;
+    try {
+      delete process.env.ENABLE_FINANCE_INSTRUMENTS;
+      const offLinks = await getNavigationLinks({
+        permissions: { withoutPermission: () => false } as never,
+        personalOrWsId: 'ws-fixture',
+      });
+      expect(offLinks.some((l) => l?.href?.endsWith('/instruments'))).toBe(
+        false
+      );
+
+      process.env.ENABLE_FINANCE_INSTRUMENTS = 'true';
+      const noPermLinks = await getNavigationLinks({
+        permissions: {
+          withoutPermission: (p: string) => p === 'view_transactions',
+        } as never,
+        personalOrWsId: 'ws-fixture',
+      });
+      expect(noPermLinks.some((l) => l?.href?.endsWith('/instruments'))).toBe(
+        false
+      );
+
+      const onLinks = await getNavigationLinks({
+        permissions: { withoutPermission: () => false } as never,
+        personalOrWsId: 'ws-fixture',
+      });
+      expect(onLinks.some((l) => l?.href === '/ws-fixture/instruments')).toBe(
+        true
+      );
+    } finally {
+      if (prev === undefined) delete process.env.ENABLE_FINANCE_INSTRUMENTS;
+      else process.env.ENABLE_FINANCE_INSTRUMENTS = prev;
+    }
+  });
+});
