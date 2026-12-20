@@ -1,5 +1,7 @@
 import { readFileSync } from 'node:fs';
+import { stripTypeScriptTypes } from 'node:module';
 import { resolve } from 'node:path';
+import { parseAst } from 'vite';
 import { describe, expect, it, vi } from 'vitest';
 import {
   CANONICAL_MACHINE_PATH_PREFIXES,
@@ -73,59 +75,183 @@ function parseCommittedRedirectApps(jsonc: string): string[] {
     .filter(Boolean);
 }
 
+interface AstNode {
+  type: string;
+  [key: string]: unknown;
+}
+
+function isAstNode(value: unknown): value is AstNode {
+  return (
+    Boolean(value) &&
+    typeof value === 'object' &&
+    typeof (value as AstNode).type === 'string'
+  );
+}
+
+function walkAst(
+  node: AstNode,
+  parent: AstNode | null,
+  visitor: (n: AstNode, p: AstNode | null) => void
+) {
+  visitor(node, parent);
+  for (const [key, value] of Object.entries(node)) {
+    if (key === 'type' || key === 'start' || key === 'end') continue;
+    if (Array.isArray(value)) {
+      for (const item of value) {
+        if (isAstNode(item)) walkAst(item, node, visitor);
+      }
+    } else if (isAstNode(value)) {
+      walkAst(value, node, visitor);
+    }
+  }
+}
+
+function extractStringArrayFromAst(expr: unknown): string[] | null {
+  if (!isAstNode(expr) || expr.type !== 'ArrayExpression') return null;
+  const elements = expr.elements;
+  if (!Array.isArray(elements) || elements.length === 0) return null;
+  const items: string[] = [];
+  for (const element of elements) {
+    if (!isAstNode(element)) return null;
+    if (element.type === 'Literal' && typeof element.value === 'string') {
+      items.push(element.value);
+    } else if (
+      element.type === 'TemplateLiteral' &&
+      Array.isArray(element.expressions) &&
+      element.expressions.length === 0 &&
+      Array.isArray(element.quasis) &&
+      element.quasis.length === 1 &&
+      isAstNode(element.quasis[0]) &&
+      typeof (element.quasis[0].value as { cooked?: unknown })?.cooked ===
+        'string'
+    ) {
+      items.push((element.quasis[0].value as { cooked: string }).cooked);
+    } else {
+      return null;
+    }
+  }
+  return items.length > 0 ? items : null;
+}
+
 /**
- * Verifies Storefront's alias machine-path parity against the shared
- * CANONICAL_MACHINE_PATH_PREFIXES list without silently skipping missing or
- * unparseable constants. Before Storefront adopts the shared helpers, the
- * exact legacy alias redirect block is permitted ONLY while every Storefront
- * label remains unactivated in wrangler.subdomain-redirect.jsonc.
+ * Verifies Storefront's alias machine-path parity via real ESTree AST
+ * inspection (ignoring all comments) without silently skipping missing,
+ * unused, or unparseable constants. Before Storefront adopts the shared
+ * helpers, the legacy alias redirect Set is permitted ONLY while every
+ * Storefront label remains unactivated in wrangler.subdomain-redirect.jsonc.
  */
 function assertStorefrontMachineParity(
   storefrontConfigSource: string,
   committedRedirectApps: readonly string[]
 ) {
-  const hasSharedImport =
-    storefrontConfigSource.includes('CANONICAL_MACHINE_PATH_PREFIXES') &&
-    storefrontConfigSource.includes('@tuturuuu/utils/one-origin-routing');
-  const hasAliasConstant = storefrontConfigSource.includes(
-    'ALIAS_MACHINE_PATH_PREFIXES'
-  );
+  const stripped = stripTypeScriptTypes(storefrontConfigSource, {
+    mode: 'strip',
+  });
+  const ast = parseAst(stripped) as unknown as AstNode;
 
-  if (hasSharedImport) {
-    if (hasAliasConstant) {
-      const aliasParsed = extractStringArrayConstant(
-        storefrontConfigSource,
-        'ALIAS_MACHINE_PATH_PREFIXES'
-      );
-      if (aliasParsed !== null) {
-        expect([...aliasParsed].sort()).toEqual(
-          [...CANONICAL_MACHINE_PATH_PREFIXES].sort()
-        );
+  let sharedPrefixLocalName: string | null = null;
+  let sharedPrefixReferenced = false;
+  let aliasInit: unknown = undefined;
+  let hasAliasDecl = false;
+  let hasLegacyRedirectSet = false;
+
+  // Pass 1: find genuine ImportDeclarations and VariableDeclarators.
+  walkAst(ast, null, (node) => {
+    if (
+      node.type === 'ImportDeclaration' &&
+      isAstNode(node.source) &&
+      node.source.type === 'Literal' &&
+      typeof node.source.value === 'string'
+    ) {
+      const mod = node.source.value;
+      if (
+        mod === '@tuturuuu/utils/one-origin-routing' ||
+        mod.endsWith('/one-origin-routing') ||
+        mod.endsWith('/one-origin-routing.ts')
+      ) {
+        for (const spec of Array.isArray(node.specifiers)
+          ? node.specifiers
+          : []) {
+          if (
+            isAstNode(spec) &&
+            spec.type === 'ImportSpecifier' &&
+            isAstNode(spec.imported) &&
+            isAstNode(spec.local) &&
+            spec.imported.name === 'CANONICAL_MACHINE_PATH_PREFIXES' &&
+            typeof spec.local.name === 'string'
+          ) {
+            sharedPrefixLocalName = spec.local.name;
+          }
+        }
       }
     }
-    return;
+
+    if (
+      node.type === 'VariableDeclarator' &&
+      isAstNode(node.id) &&
+      node.id.type === 'Identifier'
+    ) {
+      if (node.id.name === 'ALIAS_MACHINE_PATH_PREFIXES') {
+        hasAliasDecl = true;
+        aliasInit = node.init;
+      }
+      if (
+        node.id.name === 'redirects' &&
+        isAstNode(node.init) &&
+        node.init.type === 'NewExpression' &&
+        isAstNode(node.init.callee) &&
+        node.init.callee.type === 'Identifier' &&
+        node.init.callee.name === 'Set'
+      ) {
+        hasLegacyRedirectSet = true;
+      }
+    }
+  });
+
+  // Pass 2: verify any imported CANONICAL_MACHINE_PATH_PREFIXES is actually referenced.
+  if (sharedPrefixLocalName) {
+    walkAst(ast, null, (node, parent) => {
+      if (
+        node.type === 'Identifier' &&
+        node.name === sharedPrefixLocalName &&
+        parent?.type !== 'ImportSpecifier'
+      ) {
+        sharedPrefixReferenced = true;
+      }
+    });
   }
 
-  if (hasAliasConstant) {
-    const storefrontParsed = extractStringArrayConstant(
-      storefrontConfigSource,
-      'ALIAS_MACHINE_PATH_PREFIXES'
-    );
-    if (!storefrontParsed) {
+  if (hasAliasDecl) {
+    if (
+      sharedPrefixLocalName &&
+      isAstNode(aliasInit) &&
+      aliasInit.type === 'Identifier' &&
+      aliasInit.name === sharedPrefixLocalName
+    ) {
+      return;
+    }
+    const parsed = extractStringArrayFromAst(aliasInit);
+    if (!parsed) {
       throw new Error(
         'ALIAS_MACHINE_PATH_PREFIXES in apps/storefront/start-bridge.config.ts could not be parsed'
       );
     }
-    expect([...storefrontParsed].sort()).toEqual(
+    expect([...parsed].sort()).toEqual(
       [...CANONICAL_MACHINE_PATH_PREFIXES].sort()
     );
     return;
   }
 
-  const hasLegacyAliasSet = /const redirects = new Set\(\[/u.test(
-    storefrontConfigSource
-  );
-  if (!hasLegacyAliasSet) {
+  if (sharedPrefixLocalName) {
+    if (!sharedPrefixReferenced) {
+      throw new Error(
+        'CANONICAL_MACHINE_PATH_PREFIXES is imported but never referenced in apps/storefront/start-bridge.config.ts'
+      );
+    }
+    return;
+  }
+
+  if (!hasLegacyRedirectSet) {
     throw new Error(
       'apps/storefront/start-bridge.config.ts is missing ALIAS_MACHINE_PATH_PREFIXES and CANONICAL_MACHINE_PATH_PREFIXES'
     );
@@ -231,7 +357,7 @@ describe('Storefront legacy redirect declarations and machine-path parity', () =
     expect([...STOREFRONT_PUBLIC_ASSETS]).toContain('/robots.txt');
   });
 
-  it('fails closed when Storefront alias machine-path constants are missing, unparseable, drifted or activated early', () => {
+  it('fails closed when Storefront alias machine-path constants are missing, commented, unused, unparseable, drifted or activated early', () => {
     expect(() =>
       assertStorefrontMachineParity(
         'export default defineBridgeAppConfig({});',
@@ -239,12 +365,43 @@ describe('Storefront legacy redirect declarations and machine-path parity', () =
       )
     ).toThrow(/missing ALIAS_MACHINE_PATH_PREFIXES/u);
 
+    // Comment mentioning shared import strings next to an unparseable constant must fail closed.
     expect(() =>
       assertStorefrontMachineParity(
-        'export const ALIAS_MACHINE_PATH_PREFIXES = computeAtRuntime();',
-        []
+        [
+          "// import { CANONICAL_MACHINE_PATH_PREFIXES } from '@tuturuuu/utils/one-origin-routing';",
+          'export const ALIAS_MACHINE_PATH_PREFIXES = computeAtRuntime();',
+        ].join('\n'),
+        ['store']
       )
     ).toThrow(/could not be parsed/u);
+
+    // Genuine shared import next to an unparseable ALIAS_MACHINE_PATH_PREFIXES must fail closed.
+    expect(() =>
+      assertStorefrontMachineParity(
+        [
+          "import { CANONICAL_MACHINE_PATH_PREFIXES } from '@tuturuuu/utils/one-origin-routing';",
+          'export const ALIAS_MACHINE_PATH_PREFIXES = computeAtRuntime();',
+        ].join('\n'),
+        ['store']
+      )
+    ).toThrow(/could not be parsed/u);
+
+    // Unused shared import without any reference must fail closed.
+    expect(() =>
+      assertStorefrontMachineParity(
+        "import { CANONICAL_MACHINE_PATH_PREFIXES } from '@tuturuuu/utils/one-origin-routing';\nexport const x = 1;",
+        ['store']
+      )
+    ).toThrow(/never referenced/u);
+
+    // Commented-out legacy redirect set must fail closed.
+    expect(() =>
+      assertStorefrontMachineParity(
+        "// const redirects = new Set(['storefront.tuturuuu.com']);",
+        []
+      )
+    ).toThrow(/missing ALIAS_MACHINE_PATH_PREFIXES/u);
 
     expect(() =>
       assertStorefrontMachineParity(
@@ -269,7 +426,20 @@ describe('Storefront legacy redirect declarations and machine-path parity', () =
 
     expect(() =>
       assertStorefrontMachineParity(
-        "import { CANONICAL_MACHINE_PATH_PREFIXES } from '@tuturuuu/utils/one-origin-routing';",
+        [
+          "import { CANONICAL_MACHINE_PATH_PREFIXES } from '@tuturuuu/utils/one-origin-routing';",
+          'export const ALIAS_MACHINE_PATH_PREFIXES = CANONICAL_MACHINE_PATH_PREFIXES;',
+        ].join('\n'),
+        ['store']
+      )
+    ).not.toThrow();
+
+    expect(() =>
+      assertStorefrontMachineParity(
+        [
+          "import { CANONICAL_MACHINE_PATH_PREFIXES, classifyMachinePath } from '@tuturuuu/utils/one-origin-routing';",
+          'export const check = (p: string) => classifyMachinePath(p, CANONICAL_MACHINE_PATH_PREFIXES);',
+        ].join('\n'),
         ['store']
       )
     ).not.toThrow();

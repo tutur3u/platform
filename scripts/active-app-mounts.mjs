@@ -19,8 +19,17 @@
 // or its `result`) and exits non-zero unless every committed mount path is
 // present in the capture. --verify-mount checks current serving deployments
 // and a signed-in acceptance receipt using the protected read credential.
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import {
+  closeSync,
+  constants as fsConstants,
+  fstatSync,
+  lstatSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+} from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { APEX_MIGRATION } from './apex-migration.mjs';
 
@@ -283,15 +292,96 @@ export function readCommittedConfig(active = apexMigrationActive) {
   );
 }
 
+function readRegularReceiptFile(dirPath, fileName, relPath, declPath) {
+  let dirStat;
+  try {
+    dirStat = lstatSync(dirPath);
+  } catch {
+    throw new Error(
+      `Missing QA evidence receipt ${relPath} for 301 status in ${declPath}`
+    );
+  }
+  if (dirStat.isSymbolicLink() || !dirStat.isDirectory()) {
+    throw new Error(
+      `QA evidence directory apps/gateway/redirect-qa must be a real directory (symlinks are forbidden)`
+    );
+  }
+  const receiptPath = `${dirPath}/${fileName}`;
+  let lst;
+  try {
+    lst = lstatSync(receiptPath);
+  } catch {
+    throw new Error(
+      `Missing QA evidence receipt ${relPath} for 301 status in ${declPath}`
+    );
+  }
+  if (lst.isSymbolicLink() || !lst.isFile()) {
+    throw new Error(
+      `QA evidence receipt ${relPath} must be a regular file (symlinks are forbidden)`
+    );
+  }
+  const flags = fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0);
+  let fd;
+  try {
+    fd = openSync(receiptPath, flags);
+  } catch {
+    throw new Error(
+      `QA evidence receipt ${relPath} could not be opened safely (symlinks are forbidden)`
+    );
+  }
+  try {
+    const fst = fstatSync(fd);
+    if (!fst.isFile() || fst.ino !== lst.ino || fst.dev !== lst.dev) {
+      throw new Error(
+        `QA evidence receipt ${relPath} must be an unchanged regular file`
+      );
+    }
+    return readFileSync(fd);
+  } finally {
+    closeSync(fd);
+  }
+}
+
+function verifyReviewedHeadInRepo(reviewedHead, relPath) {
+  try {
+    execFileSync('git', ['merge-base', '--is-ancestor', reviewedHead, 'HEAD'], {
+      cwd: ROOT,
+      stdio: 'ignore',
+    });
+  } catch {
+    throw new Error(
+      `QA evidence reviewedHead ${reviewedHead} in ${relPath} is not an ancestor of HEAD`
+    );
+  }
+}
+
+function resolveLiveServingStatuses(pin) {
+  const statuses = new Map();
+  if (!isPlainObject(pin) || !isPlainObject(pin.vars)) return statuses;
+  for (const app of redirectAppList(pin.vars.SUBDOMAIN_REDIRECT_APPS)) {
+    const key = `${legacyKey(app)}_LEGACY_REDIRECT_STATUS`;
+    const defaultStatus = app === 'tasks' ? '307' : '301';
+    statuses.set(app, pin.vars[key] ?? defaultStatus);
+  }
+  return statuses;
+}
+
 /** Legacy Worker config after applying the same activation switch. */
-export function readRedirectConfig(active = apexMigrationActive) {
+export function readRedirectConfig(
+  active = apexMigrationActive,
+  { pinPath = REDIRECT_LIVE_PREIMAGE, livePin } = {}
+) {
   const config = parseJsonc(readFileSync(REDIRECT_CONFIG, 'utf8'));
-  // The committed allowlist is the serving one; declarations only add to it.
+  const resolvedPin = livePin ?? JSON.parse(readFileSync(pinPath, 'utf8'));
+  const liveStatuses = resolveLiveServingStatuses(resolvedPin);
+  // The committed allowlist is merged with declarations; promotion eligibility
+  // is decided solely from the trusted live baseline pin.
   const apps = String(config.vars?.SUBDOMAIN_REDIRECT_APPS ?? '')
     .split(',')
     .map((app) => app.trim())
     .filter(Boolean);
   const committedApps = new Set(apps);
+  const verifiedPromotions = new Set();
   const allowedDeclared = new Set(DECLARED_REDIRECT_APPS);
   let declarationFiles = [];
   try {
@@ -328,14 +418,16 @@ export function readRedirectConfig(active = apexMigrationActive) {
     const key = `${legacyKey(app)}_LEGACY_REDIRECT_STATUS`;
     const defaultStatus = app === 'tasks' ? '307' : '301';
     const isCommitted = committedApps.has(app);
-    if (!isCommitted && status === undefined)
+    const liveStatus = liveStatuses.get(app);
+    const isLiveServing301 = liveStatus === '301';
+    if (!isLiveServing301 && status === undefined)
       throw new Error(
-        `Missing status in ${path}; new declarations require "307" or a QA promotion record for "301"`
+        `Missing status in ${path}; apps not already serving live at 301 require "307" or a verifiable QA promotion record for "301"`
       );
     if (status !== undefined) {
       if (!LEGACY_REDIRECT_STATUSES.has(status))
         throw new Error(`Invalid legacy redirect status in ${path}`);
-      if (!isCommitted && status === '301') {
+      if (!isLiveServing301 && status === '301') {
         if (
           !promotion ||
           typeof promotion !== 'object' ||
@@ -370,25 +462,19 @@ export function readRedirectConfig(active = apexMigrationActive) {
             `Invalid promotion.evidenceSha256 for 301 status in ${path}`
           );
         if (
-          promotion.reviewedHead !== undefined &&
-          (typeof promotion.reviewedHead !== 'string' ||
-            !GIT_SHA.test(promotion.reviewedHead))
+          typeof promotion.reviewedHead !== 'string' ||
+          !GIT_SHA.test(promotion.reviewedHead)
         )
           throw new Error(
-            `Invalid promotion.reviewedHead for 301 status in ${path}`
+            `Missing or invalid promotion.reviewedHead for 301 status in ${path}`
           );
         const receiptRelPath = `apps/gateway/redirect-qa/${promotion.qaEvidenceId}.json`;
-        const receiptPath = `${REDIRECT_QA_DIR}/${promotion.qaEvidenceId}.json`;
-        let rawReceipt;
-        try {
-          if (!statSync(receiptPath).isFile())
-            throw new Error('not a regular file');
-          rawReceipt = readFileSync(receiptPath);
-        } catch {
-          throw new Error(
-            `Missing QA evidence receipt ${receiptRelPath} for 301 status in ${path}`
-          );
-        }
+        const rawReceipt = readRegularReceiptFile(
+          REDIRECT_QA_DIR,
+          `${promotion.qaEvidenceId}.json`,
+          receiptRelPath,
+          path
+        );
         const actualSha = createHash('sha256').update(rawReceipt).digest('hex');
         if (actualSha !== promotion.evidenceSha256)
           throw new Error(
@@ -420,14 +506,17 @@ export function readRedirectConfig(active = apexMigrationActive) {
             `QA evidence receipt did not approve 301 promotion in ${receiptRelPath}`
           );
         if (
-          promotion.reviewedHead !== undefined &&
+          typeof receipt.reviewedHead !== 'string' ||
+          !GIT_SHA.test(receipt.reviewedHead) ||
           receipt.reviewedHead !== promotion.reviewedHead
         )
           throw new Error(
             `QA evidence receipt reviewedHead mismatch in ${receiptRelPath}`
           );
+        verifyReviewedHeadInRepo(promotion.reviewedHead, receiptRelPath);
         if (config.vars[key] === '307')
           throw new Error(`Stale ${key}=307 in ${path}`);
+        verifiedPromotions.add(app);
       } else if (promotion !== undefined) {
         throw new Error(
           `Unexpected promotion record for ${status} status in ${path}`
@@ -467,6 +556,22 @@ export function readRedirectConfig(active = apexMigrationActive) {
       throw new Error(
         `Conflicting ${binding} legacy redirect binding in ${path}`
       );
+  }
+  // Enforce the trusted live baseline across every committed or declared app
+  // (closing any bypass via direct edits to wrangler.subdomain-redirect.jsonc).
+  for (const app of apps) {
+    const key = `${legacyKey(app)}_LEGACY_REDIRECT_STATUS`;
+    const defaultStatus = app === 'tasks' ? '307' : '301';
+    const effectiveStatus = config.vars[key] ?? defaultStatus;
+    if (
+      effectiveStatus === '301' &&
+      liveStatuses.get(app) !== '301' &&
+      !verifiedPromotions.has(app)
+    ) {
+      throw new Error(
+        `Promotion of ${app} to 301 requires a verifiable QA promotion record in apps/gateway/redirect-apps/${app}.json`
+      );
+    }
   }
   config.vars.SUBDOMAIN_REDIRECT_APPS = apps.join(',');
   const rendered = active
@@ -622,8 +727,8 @@ export function renderVerifiedRedirectConfig({
   active = apexMigrationActive,
   pinPath = REDIRECT_LIVE_PREIMAGE,
 } = {}) {
-  const rendered = readRedirectConfig(active);
   const pin = JSON.parse(readFileSync(pinPath, 'utf8'));
+  const rendered = readRedirectConfig(active, { pinPath, livePin: pin });
   const problems = redirectPreimageProblems(rendered, pin, {
     additions: pin.reviewedAdditions,
   });

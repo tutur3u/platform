@@ -473,8 +473,8 @@ describe('shared strict document navigation and machine-path helpers', () => {
     }
   );
 
-  it('lists every selector inspected by isStrictDocumentNavigation in STRICT_NAVIGATION_VARY', () => {
-    for (const h of [
+  it('keeps an exact 1-to-1 set of inspected headers in STRICT_NAVIGATION_VARY', () => {
+    expect([...STRICT_NAVIGATION_VARY]).toEqual([
       'Accept',
       'Sec-Fetch-Mode',
       'Sec-Fetch-Dest',
@@ -482,14 +482,26 @@ describe('shared strict document navigation and machine-path helpers', () => {
       'Sec-Fetch-User',
       'Purpose',
       'Sec-Purpose',
+      'X-Purpose',
+      'X-Moz',
       'X-Requested-With',
       'RSC',
       'Next-Action',
+      'Next-Router-Prefetch',
+      'Next-Router-State-Tree',
+      'X-Middleware-Prefetch',
       'X-TSR-ServerFn',
+      'X-Start-Server-Fn',
       'Upgrade',
-    ]) {
-      expect(STRICT_NAVIGATION_VARY).toContain(h);
-    }
+    ]);
+    // Unlisted non-standard Sec-Fetch-* headers do not diverge from Vary.
+    const unknownSecFetch = new Request('https://meet.tuturuuu.com/en/x/', {
+      headers: {
+        accept: 'text/html',
+        'sec-fetch-custom': '1',
+      },
+    });
+    expect(isStrictDocumentNavigation(unknownSecFetch)).toBe(true);
   });
 
   it.each([

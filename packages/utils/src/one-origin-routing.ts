@@ -153,6 +153,13 @@ export const STRICT_NAVIGATION_VARY = [
 
 export const STRICT_NAVIGATION_VARY_HEADER = STRICT_NAVIGATION_VARY.join(', ');
 
+const STRICT_FETCH_METADATA_HEADERS = [
+  'sec-fetch-mode',
+  'sec-fetch-dest',
+  'sec-fetch-site',
+  'sec-fetch-user',
+] as const;
+
 const STRICT_NON_NAV_HEADERS = [
   'rsc',
   'next-action',
@@ -469,16 +476,10 @@ export function isStrictDocumentNavigation(request: Request): boolean {
 
   const mode = headers.get('sec-fetch-mode');
   const dest = headers.get('sec-fetch-dest');
-  let hasAnySecFetch = mode !== null || dest !== null;
-  if (!hasAnySecFetch) {
-    for (const name of headers.keys()) {
-      if (name.toLowerCase().startsWith('sec-fetch-')) {
-        hasAnySecFetch = true;
-        break;
-      }
-    }
-  }
-  if (hasAnySecFetch && mode !== 'navigate') return false;
+  const hasFetchMetadata = STRICT_FETCH_METADATA_HEADERS.some((name) =>
+    headers.has(name)
+  );
+  if (hasFetchMetadata && mode !== 'navigate') return false;
   if (dest !== null && dest !== 'document') return false;
 
   const accept = headers.get('accept');
