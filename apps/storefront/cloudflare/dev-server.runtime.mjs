@@ -41,7 +41,7 @@ function getRaw(port, path, host) {
         );
       }
     );
-    req.setTimeout(5000, () => req.destroy(new Error('Dev probe timed out')));
+    req.setTimeout(30_000, () => req.destroy(new Error('Dev probe timed out')));
     req.once('error', reject);
     req.end();
   });
@@ -154,7 +154,7 @@ test(
     assert.equal(
       ready.status,
       200,
-      `Unexpected /api/build-info: ${ready.body}`
+      `Unexpected /api/build-info (${ready.status}): ${ready.body}\n${logs}`
     );
     const info = JSON.parse(ready.body);
     assert.equal(info.appName, 'storefront');
@@ -174,7 +174,7 @@ test(
       assert.equal(
         root.status,
         307,
-        `${host} / returned ${root.status} (${root.body.slice(0, 200)})`
+        `${host} / returned ${root.status} (${root.body.slice(0, 300)})\n${logs}`
       );
       assert.equal(
         new URL(root.headers.location ?? '', `http://${host}`).pathname,

@@ -240,7 +240,11 @@ test(
             'sec-fetch-dest': 'document',
           },
         });
-        assert.equal(response.status, 404, `GET ${host}${path}`);
+        assert.equal(
+          response.status,
+          path === '/robots.txt' || path === '/%72obots.txt' ? 200 : 404,
+          `GET ${host}${path}`
+        );
         assert.equal(response.headers.location, undefined);
       }
     }

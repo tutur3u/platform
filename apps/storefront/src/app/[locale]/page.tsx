@@ -2,6 +2,7 @@ import { maybeBridgeRequest } from '@tuturuuu/start-bridge/request-context/reade
 import {
   currentPageSearch,
   rawSearchFromHref,
+  rawSearchFromSearchParams,
 } from '@tuturuuu/start-bridge/start/page-params';
 import { redirect } from '@/i18n/navigation';
 
@@ -34,10 +35,11 @@ export default async function IndexPage({
     searchParams ?? Promise.resolve<SearchParams>({}),
   ]);
 
-  const pageSearch = currentPageSearch();
+  const carriedSearch =
+    rawSearchFromSearchParams(resolvedSearchParams) ?? currentPageSearch();
   let search: string;
-  if (pageSearch !== undefined) {
-    search = pageSearch;
+  if (carriedSearch !== undefined) {
+    search = carriedSearch;
   } else {
     const bridgeRequest = maybeBridgeRequest();
     search = bridgeRequest

@@ -1,13 +1,9 @@
-import {
-  type MountIsolationConfig,
-  scopeMountedResponseCookies,
-} from '@tuturuuu/start-bridge/mount-isolation';
+import type { MountIsolationConfig } from '@tuturuuu/start-bridge/mount-isolation';
 import { resolveAppBase } from '@tuturuuu/start-bridge/mounts';
 import {
   type BridgeAppConfig,
   defineBridgeAppConfig,
 } from '@tuturuuu/start-bridge/start/app-config';
-import { isMountedLogoutPath } from '@tuturuuu/start-bridge/start/mounted-session-guard';
 import { isOneOriginDocumentNavigation } from '@tuturuuu/utils/one-origin-routing';
 
 type StorefrontApiEnvironment = {
@@ -23,8 +19,6 @@ type ApiOrigin = NonNullable<
 const metaEnv = (
   import.meta as {
     env?: {
-      DEV?: boolean;
-      MODE?: string;
       VITE_STOREFRONT_NATIVE_PROFILE?: string;
     };
   }
@@ -35,8 +29,8 @@ const profile =
   process.env.VITE_STOREFRONT_NATIVE_PROFILE;
 
 const isLocalViteDev =
-  metaEnv?.DEV === true &&
-  metaEnv?.MODE === 'development' &&
+  typeof __STOREFRONT_VITE_SERVE__ === 'boolean' &&
+  __STOREFRONT_VITE_SERVE__ === true &&
   process.env.NODE_ENV !== 'test' &&
   profile !== 'production';
 
@@ -239,7 +233,7 @@ export default defineBridgeAppConfig<StorefrontApiEnvironment>({
     const redirectAlias =
       ALIAS_REDIRECT_HOSTS.has(url.hostname) &&
       isAliasRedirectEligible(request, url.pathname, publicAssets);
-    let result = redirectAlias
+    const result = redirectAlias
       ? new Response(null, {
           status: 307,
           headers: {
@@ -252,14 +246,6 @@ export default defineBridgeAppConfig<StorefrontApiEnvironment>({
     const mount =
       mounts && resolveAppBase(url, { ...mounts, app: 'storefront' });
     const path = url.pathname.slice(mount?.basePath.length ?? 0);
-    if (mount?.mode === 'mounted') {
-      result = scopeMountedResponseCookies(
-        result,
-        mount.basePath,
-        STOREFRONT_MOUNT_ISOLATION,
-        isMountedLogoutPath(path)
-      );
-    }
     const sandboxedWebgl =
       /^\/api\/v1\/workspaces\/[^/]+\/external-projects\/assets\/[^/]+\/webgl(?:\/|$)/u.test(
         path

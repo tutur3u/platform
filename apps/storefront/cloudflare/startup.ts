@@ -17,23 +17,20 @@ export const REQUIRED_SECRETS = [
 ] as const;
 
 interface StartupModeCheck {
-  dev?: boolean;
-  mode?: string;
+  serve?: boolean;
   nodeEnv?: string;
   profile?: string;
 }
 
 /**
- * True only inside the local Vite dev server (`vp dev`), never in any built
- * Worker artifact (where Vite compiles `import.meta.env.DEV` to `false`) or in
- * production/test runs. `startBridgePreset` defaults `process.env.NODE_ENV` to
- * `'production'` when unset, so ordinary `bun run dev` does not require an
- * explicit `NODE_ENV=development` shell override.
+ * True only inside the local Vite dev server (`vp dev`, where `vite.config.mts`
+ * defines `__STOREFRONT_VITE_SERVE__` to `true` solely when `command ===
+ * 'serve'`), never in any `vp build` artifact (even with `NODE_ENV=development`
+ * or `--mode development`), production profile, or test run.
  */
 export function isLocalViteDev(check: StartupModeCheck): boolean {
   return (
-    check.dev === true &&
-    check.mode === 'development' &&
+    check.serve === true &&
     check.nodeEnv !== 'test' &&
     check.profile !== 'production'
   );
@@ -43,15 +40,14 @@ export function startupRefusal(env: object): Response | null {
   const metaEnv = (
     import.meta as {
       env?: {
-        DEV?: boolean;
-        MODE?: string;
         VITE_STOREFRONT_NATIVE_PROFILE?: string;
       };
     }
   ).env;
   const localDev = isLocalViteDev({
-    dev: metaEnv?.DEV,
-    mode: metaEnv?.MODE,
+    serve:
+      typeof __STOREFRONT_VITE_SERVE__ === 'boolean' &&
+      __STOREFRONT_VITE_SERVE__ === true,
     nodeEnv: process.env.NODE_ENV,
     profile:
       metaEnv?.VITE_STOREFRONT_NATIVE_PROFILE ??

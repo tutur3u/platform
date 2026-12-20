@@ -122,6 +122,27 @@ describe('Storefront production redirect aliases', () => {
     }
   );
 
+  it('redirects navigate mode even when Sec-Fetch-Dest is missing (permitted by strict document-navigation policy)', async () => {
+    const wrapResponse = config.wrapResponse;
+    if (!wrapResponse) throw new Error('Response policy is required');
+    const response = await wrapResponse(
+      new Response('Not Found', { status: 404 }),
+      {
+        request: new Request('https://stores.tuturuuu.com/demo?tag=a', {
+          headers: {
+            Accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8',
+            'Sec-Fetch-Mode': 'navigate',
+          },
+        }),
+        env: {},
+      }
+    );
+    expect(response.status).toBe(307);
+    expect(response.headers.get('Location')).toBe(
+      'https://store.tuturuuu.com/demo?tag=a'
+    );
+  });
+
   it('preserves a bare ? on alias redirects', async () => {
     const wrapResponse = config.wrapResponse;
     if (!wrapResponse) throw new Error('Response policy is required');
@@ -324,6 +345,10 @@ describe('Storefront production redirect aliases', () => {
     ],
     ['RSC header request', { ...DOC_NAV_HEADERS, RSC: '1' }],
     [
+      'Next-Action header request',
+      { ...DOC_NAV_HEADERS, 'Next-Action': 'action-123' },
+    ],
+    [
       'RSC Accept text/x-component',
       { ...DOC_NAV_HEADERS, Accept: 'text/x-component, text/html;q=0.5' },
     ],
@@ -342,24 +367,8 @@ describe('Storefront production redirect aliases', () => {
     expect(response.headers.get('Location')).toBeNull();
   });
 
-  it('drops unowned Path=/ Set-Cookie and scopes NEXT_LOCALE on mounted responses', async () => {
-    const wrapResponse = config.wrapResponse;
-    if (!wrapResponse) throw new Error('Response policy is required');
-    const upstream = new Response('ok');
-    upstream.headers.append('set-cookie', 'inventory_internal=leak; Path=/');
-    upstream.headers.append('set-cookie', 'NEXT_LOCALE=vi; Path=/');
-    const response = await wrapResponse(upstream, {
-      request: new Request('https://tuturuuu.com/storefront/demo'),
-      env: {},
-      mounts: {
-        app: 'storefront',
-        rootHosts: ['store.tuturuuu.com'],
-        mountHosts: ['tuturuuu.com'],
-        basePath: '/storefront',
-      },
-    });
-    expect(response.headers.getSetCookie()).toEqual([
-      'NEXT_LOCALE=vi; Path=/storefront; Secure',
-    ]);
+  it('wires STOREFRONT_MOUNT_ISOLATION into bridge mounts for handler-level cookie scoping', () => {
+    expect(config.mounts?.isolation).toBe(STOREFRONT_MOUNT_ISOLATION);
+    expect(STOREFRONT_MOUNT_ISOLATION.ownedCookies).toEqual(['NEXT_LOCALE']);
   });
 });
