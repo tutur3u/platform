@@ -15,6 +15,9 @@ export interface BridgeRequestContext {
   cookieSource: Headers;
   /** Adapter-owned cookie view, created on first use. */
   cookieJar?: unknown;
+  /** Stage render effects until concurrent page segments have settled. */
+  deferAfter?: (task: () => unknown) => void;
+  recordCookie?: (update: (target: BridgeRequestContext) => void) => void;
   waitUntil?: (work: Promise<unknown>) => void;
   cloudflare?: { env: unknown; ctx: unknown };
   /** Observes `redirect()` calls (diagnostics only; never replaces them). */
@@ -128,8 +131,10 @@ export function after(task: Promise<unknown> | (() => unknown)) {
   const context = bridgeRequest();
   if (!context.waitUntil)
     throw new Error('Start bridge after() requires a waitUntil binding');
+  if (typeof task === 'function' && context.deferAfter)
+    return context.deferAfter(task);
   context.waitUntil(
-    Promise.resolve().then(() => (typeof task === 'function' ? task() : task))
+    typeof task === 'function' ? Promise.resolve().then(task) : task
   );
 }
 

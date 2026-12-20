@@ -16,6 +16,7 @@ import {
   resolveViewport,
   toHead,
 } from './metadata';
+import { stagePageEffects } from './page-effects';
 import { type PageScope, resolvePageScope } from './page-scope';
 import { requestLocale, setPageParams } from './page-params';
 
@@ -195,13 +196,13 @@ async function renderSegments(
   },
   pageKey: string
 ) {
-  const jobs: Promise<void>[] = [];
+  const jobs: ReturnType<typeof stagePageEffects>[] = [];
   function start(render: () => ReactNode | Promise<ReactNode>) {
     const slot: ChildSlot = { value: null };
     async function fill() {
       slot.value = await render();
     }
-    jobs.push(fill());
+    jobs.push(stagePageEffects(fill));
     return slot;
   }
   const leaf = start(() => renderPageNode(page.default, props));
@@ -225,25 +226,28 @@ async function renderSegments(
       })
     );
 
-  // Consume every rejection before exposing a tree to the stream. Preserve
-  // page then inside-out failure order, except that a redirect from the
-  // controlling layout takes precedence over a failing or redirecting page.
-  const [leafResult, ...layoutResults] = await Promise.allSettled(jobs);
-  const layoutFailure = layoutResults.find(
-    (result) => result.status === 'rejected'
+  // No segment streams or commits effects before every job has settled.
+  // Outermost layout redirects take priority over all descendant outcomes.
+  // Otherwise keep the historical page-first, inside-out failure order.
+  const results = await Promise.allSettled(jobs.map(({ job }) => job));
+  const redirectIndex = results.findLastIndex(
+    (result, index) =>
+      index > 0 && result.status === 'rejected' && isRedirect(result.reason)
   );
-  const failure =
-    layoutFailure && isRedirect(layoutFailure.reason)
-      ? layoutFailure
-      : leafResult?.status === 'rejected'
-        ? leafResult
-        : layoutFailure;
-  if (failure) {
+  const failed =
+    redirectIndex >= 0
+      ? redirectIndex
+      : results.findIndex((result) => result.status === 'rejected');
+  const failure = results[failed];
+  if (failure?.status === 'rejected') {
+    jobs[failed]?.commit(failure.reason);
     markOutsideAppRedirect(
       isRedirect(failure.reason) ? failure.reason.options.href : undefined
     );
     throw failure.reason;
   }
+  for (const segment of jobs) segment.commit();
+  markOutsideAppRedirect(undefined);
   return document ? document.value : children;
 }
 

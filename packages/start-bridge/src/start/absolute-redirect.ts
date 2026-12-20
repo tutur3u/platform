@@ -28,6 +28,7 @@ export function markOutsideAppRedirect(href: string | undefined) {
   if (!context) return;
   context.responseHeaders.delete(OUTSIDE_APP_LOCATION_HEADER);
   if (!href || !ABSOLUTE.test(href)) return;
+  if (!URL.canParse(href)) return;
   const target = new URL(href);
   if (target.origin === new URL(context.request.url).origin)
     context.responseHeaders.set(

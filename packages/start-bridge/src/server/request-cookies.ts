@@ -2,12 +2,19 @@ import {
   RequestCookies,
   ResponseCookies,
 } from 'next/dist/compiled/@edge-runtime/cookies';
-import { bridgeRequest } from '../core/request-context';
+import {
+  bridgeRequest,
+  type BridgeRequestContext,
+} from '../core/request-context';
+
+function requestCookies(context: BridgeRequestContext) {
+  context.cookieJar ??= new RequestCookies(context.cookieSource);
+  return context.cookieJar as RequestCookies;
+}
 
 export async function cookies() {
   const context = bridgeRequest();
-  context.cookieJar ??= new RequestCookies(context.cookieSource);
-  const incoming = context.cookieJar as RequestCookies;
+  const incoming = requestCookies(context);
   const outgoing = new ResponseCookies(context.responseHeaders);
   const store = {
     get: incoming.get.bind(incoming),
@@ -25,12 +32,18 @@ export async function cookies() {
       if (!cookie)
         throw new Error('Start bridge cookie write was not retained');
       incoming.set(cookie.name, cookie.value);
+      context.recordCookie?.((target) => {
+        requestCookies(target).set(cookie.name, cookie.value);
+      });
       return store;
     },
     delete(...args: Parameters<ResponseCookies['delete']>) {
       outgoing.delete(...args);
       const name = typeof args[0] === 'string' ? args[0] : args[0].name;
       incoming.delete(name);
+      context.recordCookie?.((target) => {
+        requestCookies(target).delete(name);
+      });
       return store;
     },
   };
