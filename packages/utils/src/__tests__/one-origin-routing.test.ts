@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   applyOneOriginNoindex,
   decideOneOriginRequest,
+  isOneOriginDocumentNavigation,
+  isOneOriginPrefetch,
   type OneOriginConfig,
   parseOneOriginMode,
   permanentOneOriginMode,
@@ -261,5 +263,119 @@ describe('permanent public SEO cutover', () => {
     expect(response.headers.get('Location')).toBe(
       target + '?utm_source=legacy'
     );
+  });
+});
+
+describe('strict document navigation, prefetch, patterns and query preservation', () => {
+  it.each([
+    ['Sec-Purpose prefetch', { 'sec-purpose': 'prefetch' }, true],
+    [
+      'Sec-Purpose prefetch;prerender',
+      { 'sec-purpose': 'prefetch;prerender' },
+      true,
+    ],
+    ['Purpose prefetch', { purpose: 'prefetch' }, true],
+    ['X-Purpose preview', { 'x-purpose': 'preview' }, true],
+    ['X-Moz prefetch', { 'x-moz': 'prefetch' }, true],
+    ['Next-Router-Prefetch 1', { 'next-router-prefetch': '1' }, true],
+    ['X-Middleware-Prefetch 1', { 'x-middleware-prefetch': '1' }, true],
+    ['unrelated token prefetching', { 'sec-purpose': 'prefetching' }, false],
+    ['Next-Router-Prefetch 0', { 'next-router-prefetch': '0' }, false],
+  ] as const)('classifies prefetch header %s', (_name, headers, expected) => {
+    const request = new Request('https://meet.tuturuuu.com/en/x/', {
+      headers: {
+        'sec-fetch-mode': 'navigate',
+        'sec-fetch-dest': 'document',
+        accept: 'text/html',
+        ...headers,
+      },
+    });
+    expect(isOneOriginPrefetch(request)).toBe(expected);
+    expect(isOneOriginDocumentNavigation(request, true)).toBe(!expected);
+    const decision = decideOneOriginRequest(request, {
+      ...base,
+      requireDocumentNavigation: 'strict',
+    });
+    expect(decision.action).toBe(expected ? 'serve' : 'redirect');
+  });
+
+  it('collapses trailing slashes while preserving /en and raw query when configured', () => {
+    const decision = decideOneOriginRequest(
+      new Request(
+        'https://meet.tuturuuu.com/en/room/?q=a%2Fb&q=2&space=a%20b&empty=',
+        {
+          headers: {
+            'sec-fetch-mode': 'navigate',
+            'sec-fetch-dest': 'document',
+            accept: 'text/html;q=0.9, application/json;q=0.5',
+          },
+        }
+      ),
+      {
+        ...base,
+        requireDocumentNavigation: 'strict',
+        preserveTrailingSlash: false,
+        preserveRawQuery: true,
+      }
+    );
+    expect(decision.action).toBe('redirect');
+    if (decision.action === 'redirect') {
+      expect(decision.response.headers.get('location')).toBe(
+        'https://tuturuuu.com/meet/en/room?q=a%2Fb&q=2&space=a%20b&empty='
+      );
+    }
+
+    const bareQuestion = decideOneOriginRequest(
+      new Request('https://meet.tuturuuu.com/en/room/?', {
+        headers: {
+          'sec-fetch-mode': 'navigate',
+          'sec-fetch-dest': 'document',
+          accept: 'text/html',
+        },
+      }),
+      {
+        ...base,
+        requireDocumentNavigation: 'strict',
+        preserveTrailingSlash: false,
+        preserveRawQuery: true,
+      }
+    );
+    expect(
+      bareQuestion.action === 'redirect' &&
+        bareQuestion.response.headers.get('location')
+    ).toBe('https://tuturuuu.com/meet/en/room?');
+  });
+
+  it('matches machinePathPatterns and case-insensitive machine paths', () => {
+    const cfg: OneOriginConfig = {
+      ...base,
+      requireDocumentNavigation: 'strict',
+      caseInsensitiveMachinePaths: true,
+      normalizeMachinePath: (pathname) => pathname.replace(/\/{2,}/gu, '/'),
+      machinePathPrefixes: ['/favicon.ico', '/sitemap.xml'],
+      machinePathPatterns: [
+        /^\/(?:(?:en|vi)\/)?[^/]+\/billing\/success(?:\/|$)/u,
+      ],
+      machinePaths: new Set(['/robots.txt']),
+    };
+    for (const path of [
+      '/API/build-info',
+      '//_SERVERFN/abc',
+      '/FAVICON.ICO',
+      '/EN/personal/billing/success?checkoutId=1',
+      '/ROBOTS.TXT',
+    ]) {
+      const decision = decideOneOriginRequest(
+        new Request(`https://meet.tuturuuu.com${path}`, {
+          headers: {
+            'sec-fetch-mode': 'navigate',
+            'sec-fetch-dest': 'document',
+            accept: 'text/html',
+          },
+        }),
+        cfg
+      );
+      expect(decision.action, path).toBe('serve');
+    }
   });
 });

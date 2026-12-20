@@ -58,9 +58,30 @@ const CONSOLIDATED_WORLDS_BASE_PATHS = new Map([
 const APP_OWNED_SEO_CUTOVERS = new Set(['forms', 'git']);
 
 const APP_LABEL = /^[a-z][a-z0-9-]*$/u;
+const HOST_HEADER = /^[a-z0-9.-]+(?::\d+)?$/iu;
 const STRICT_REDIRECT_APPS = new Set(['learn', 'teach', 'nova', 'admin']);
+/**
+ * Apps under the D213 strict apex-cutover contract: strict document navigation
+ * only, leading /en preserved, trailing slashes collapsed in the same single
+ * hop, and raw query preserved byte-for-byte. Isolated from earlier hosts.
+ */
+const STRICT_CANONICAL_REDIRECT_APPS = new Set([
+  'chat',
+  'cms',
+  'external',
+  'inventory',
+  'pay',
+  'playground',
+  'research',
+  'store',
+  'storefront',
+  'storefronts',
+  'stores',
+  'track',
+  'workspace',
+]);
 
-const MACHINE_PATH_PREFIXES = [
+export const MACHINE_PATH_PREFIXES = [
   '/api',
   '/assets',
   '/.well-known',
@@ -73,10 +94,12 @@ const MACHINE_PATH_PREFIXES = [
   '/apple-app-site-association',
   '/media',
   '/robots.txt',
+  '/sitemap.xml',
+  '/favicon.ico',
   '/serwist',
   '/offline.html',
   '/site.webmanifest',
-];
+] as const;
 
 function localizedPrefixes(prefixes: readonly string[]) {
   return prefixes.flatMap((prefix) => [prefix, `/en${prefix}`, `/vi${prefix}`]);
@@ -89,6 +112,7 @@ const APP_MACHINE_PATHS = new Map([
   ['calendar', localizedPrefixes(['/_calendar/functions'])],
   ['mail', localizedPrefixes(['/_mail'])],
   ['nova', localizedPrefixes(['/monitoring'])],
+  ['research', localizedPrefixes(['/login'])],
   ['tasks', localizedPrefixes(['/webhooks'])],
   [
     'meet',
@@ -100,12 +124,48 @@ const APP_MACHINE_PATHS = new Map([
     ]),
   ],
 ]);
-const APP_PUBLIC_ASSETS = new Map([
+const APP_MACHINE_PATH_PATTERNS = new Map<string, readonly RegExp[]>([]);
+const APP_PUBLIC_ASSETS = new Map<string, ReadonlySet<string>>([
   ['learn', LEARN_PUBLIC_ASSETS],
   ['nova', NOVA_PUBLIC_ASSETS],
   ['tasks', TASKS_PUBLIC_ASSETS],
   ['teach', TEACH_PUBLIC_ASSETS],
 ]);
+
+function appMachinePaths(app: string, registryApp: string) {
+  const own = APP_MACHINE_PATHS.get(app) ?? [];
+  if (registryApp === app) return own;
+  return [...own, ...(APP_MACHINE_PATHS.get(registryApp) ?? [])];
+}
+
+function appMachinePathPatterns(app: string, registryApp: string) {
+  const own = APP_MACHINE_PATH_PATTERNS.get(app) ?? [];
+  if (registryApp === app) return own;
+  return [...own, ...(APP_MACHINE_PATH_PATTERNS.get(registryApp) ?? [])];
+}
+
+function appPublicAssets(app: string, registryApp: string) {
+  const own = APP_PUBLIC_ASSETS.get(app);
+  const canonical =
+    registryApp === app ? undefined : APP_PUBLIC_ASSETS.get(registryApp);
+  if (!own) return canonical;
+  if (!canonical) return own;
+  return new Set([...own, ...canonical]);
+}
+
+function hasHostileHostHeader(request: Request, url: URL) {
+  const rawHost = request.headers.get('host');
+  if (rawHost === null) return false;
+  const trimmed = rawHost.trim().toLowerCase();
+  if (!HOST_HEADER.test(trimmed)) return true;
+  const normalized =
+    url.protocol === 'https:' && trimmed.endsWith(':443')
+      ? trimmed.slice(0, -4)
+      : url.protocol === 'http:' && trimmed.endsWith(':80')
+        ? trimmed.slice(0, -3)
+        : trimmed;
+  return normalized !== url.host.toLowerCase();
+}
 
 function plain(status: number, body: string) {
   return new Response(body, {
@@ -144,6 +204,7 @@ function unboundRedirectStatus(app: string, env: SubdomainRedirectEnv) {
 
 /** The app binding for a `<app>.<SHARED_HOST>` request, by host label. */
 export function subdomainApp(url: URL, env: SubdomainRedirectEnv) {
+  if (url.username || url.password || url.port) return null;
   const shared = (env.SHARED_HOST ?? 'tuturuuu.com').toLowerCase();
   const host = url.hostname.toLowerCase();
   if (!host.endsWith(`.${shared}`)) return null;
@@ -175,6 +236,7 @@ export async function handleSubdomainRedirect(
   env: SubdomainRedirectEnv
 ): Promise<Response> {
   const url = new URL(request.url);
+  if (hasHostileHostHeader(request, url)) return plain(400, 'Bad Request');
   const target = subdomainApp(url, env);
   if (!target) return plain(404, 'Not Found');
   const { listed } = target;
@@ -201,18 +263,21 @@ export async function handleSubdomainRedirect(
     // instead of the strict missing-binding fallback, and every repeated
     // slash collapses before the machine-path check.
     const consolidated = CONSOLIDATED_WORLDS_BASE_PATHS.has(target.app);
-    const strict =
+    const canonicalStrict = STRICT_CANONICAL_REDIRECT_APPS.has(target.app);
+    const legacyStrict =
       STRICT_REDIRECT_APPS.has(target.app) ||
-      (!target.binding && !consolidated);
+      (!target.binding && !consolidated && !canonicalStrict);
+    const strict = legacyStrict || canonicalStrict;
+    const rawQuery = url.href.split('#', 1)[0]?.match(/\?.*$/u)?.[0] ?? '';
     const path = consolidated
       ? url.pathname.replace(/\/{2,}/gu, '/')
-      : isTasks
+      : isTasks || canonicalStrict
         ? url.pathname.replace(/^\/{2,}/u, '/')
         : url.pathname;
     const decisionRequest =
       path === url.pathname
         ? request
-        : new Request(`${url.origin}${path}${url.search}`, {
+        : new Request(`${url.origin}${path}${rawQuery}`, {
             method: request.method,
             headers: request.headers,
           });
@@ -231,25 +296,25 @@ export async function handleSubdomainRedirect(
         ? legacyRedirectStatus(target.app, env)
         : unboundRedirectStatus(target.app, env),
       basePathReady: true,
-      requireDocumentNavigation: strict ? 'strict' : isTasks || consolidated,
-      preserveTrailingSlash: isTasks,
-      preserveRequestPath: strict,
-      machinePaths: APP_PUBLIC_ASSETS.get(target.app),
-      normalizeMachinePath: isTasks
-        ? (pathname) => pathname.replace(/\/{2,}/gu, '/')
-        : undefined,
+      requireDocumentNavigation: strict ? 'strict' : true,
+      preserveTrailingSlash: canonicalStrict ? false : legacyStrict || isTasks,
+      preserveRequestPath: legacyStrict,
+      preserveRawQuery: true,
+      caseInsensitiveMachinePaths: true,
+      machinePaths: appPublicAssets(target.app, registryApp),
+      normalizeMachinePath: (pathname) => pathname.replace(/\/{2,}/gu, '/'),
       machinePathPrefixes: [
         ...MACHINE_PATHS,
-        ...(strict ? localizedPrefixes(['/sitemap.xml']) : []),
-        ...(APP_MACHINE_PATHS.get(target.app) ?? []),
+        ...appMachinePaths(target.app, registryApp),
       ],
+      machinePathPatterns: appMachinePathPatterns(target.app, registryApp),
     });
     if (decision.action === 'redirect') {
       const { response } = decision;
       if (!strict && !isTasks && /^\/en(?:\/|$)/u.test(path)) {
         const mount = `${new URL(sharedOrigin).origin}${basePath}`;
         const appPath = path.slice('/en'.length).replace(/\/+$/u, '');
-        response.headers.set('Location', `${mount}${appPath}${url.search}`);
+        response.headers.set('Location', `${mount}${appPath}${rawQuery}`);
       }
       response.headers.set('Strict-Transport-Security', LEGACY_HOST_HSTS);
       return response;

@@ -42,12 +42,18 @@ export interface OneOriginConfig {
    */
   machinePathPrefixes?: readonly string[];
   machinePaths?: ReadonlySet<string>;
+  /** RegExp patterns tested against the normalized machine path (never redirected). */
+  machinePathPatterns?: readonly RegExp[];
+  /** Match machine paths and prefixes case-insensitively. */
+  caseInsensitiveMachinePaths?: boolean;
   /** Match the downstream Worker's path handling without changing the URL. */
   normalizeMachinePath?: (path: string) => string;
   /** Require document navigation and honor media preferences before redirecting. */
   requireDocumentNavigation?: boolean | 'strict';
   preserveTrailingSlash?: boolean;
   preserveRequestPath?: boolean;
+  /** Preserve the raw query string byte-for-byte, including a bare `?`. */
+  preserveRawQuery?: boolean;
 }
 
 export type OneOriginDecision =
@@ -92,9 +98,32 @@ function hasPrefix(pathname: string, prefix: string) {
  * Metadata, or by an HTML `Accept` for clients that send none. Only these
  * move between hosts; fetches, prefetches and other methods stay served.
  */
+const PREFETCH_PURPOSE =
+  /(?:^|[\s,;])(?:prefetch|prerender|preview)(?:[\s,;]|$)/iu;
+
+function isTruthyHeader(value: string | null) {
+  if (value === null) return false;
+  const normalized = value.trim().toLowerCase();
+  return normalized !== '' && normalized !== '0' && normalized !== 'false';
+}
+
+/** Prefetch, prerender and framework router-prefetch requests never redirect. */
+export function isOneOriginPrefetch(request: Request) {
+  const { headers } = request;
+  for (const name of ['sec-purpose', 'purpose', 'x-purpose', 'x-moz']) {
+    const value = headers.get(name);
+    if (value && PREFETCH_PURPOSE.test(value)) return true;
+  }
+  return (
+    isTruthyHeader(headers.get('next-router-prefetch')) ||
+    isTruthyHeader(headers.get('x-middleware-prefetch'))
+  );
+}
+
 export function isOneOriginNavigation(request: Request) {
   if (request.method !== 'GET' && request.method !== 'HEAD') return false;
   if (request.headers.get('upgrade')) return false;
+  if (isOneOriginPrefetch(request)) return false;
   const mode = request.headers.get('sec-fetch-mode');
   if (mode) return mode === 'navigate';
   // Clients without Fetch Metadata (crawlers, older browsers) ask for HTML.
@@ -209,6 +238,7 @@ export function isOneOriginDocumentNavigation(
   if (
     (method !== 'GET' && method !== 'HEAD') ||
     headers.has('upgrade') ||
+    isOneOriginPrefetch(request) ||
     ((strict || mode !== null) && mode !== 'navigate') ||
     (dest !== null && dest !== 'document')
   ) {
@@ -270,10 +300,31 @@ export function decideOneOriginRequest(
   // The subdomain serves the app at its root, so its path is the app path.
   const appPath = url.pathname;
   const machinePath = config.normalizeMachinePath?.(appPath) ?? appPath;
+  const machineCandidate = config.caseInsensitiveMachinePaths
+    ? machinePath.toLowerCase()
+    : machinePath;
+  const matchesMachinePrefix = (prefix: string) =>
+    hasPrefix(
+      machineCandidate,
+      config.caseInsensitiveMachinePaths ? prefix.toLowerCase() : prefix
+    );
+  const matchesMachinePathSet = () => {
+    if (!config.machinePaths) return false;
+    if (config.machinePaths.has(machinePath)) return true;
+    if (!config.caseInsensitiveMachinePaths) return false;
+    for (const entry of config.machinePaths) {
+      if (entry.toLowerCase() === machineCandidate) return true;
+    }
+    return false;
+  };
   const machine =
     [...ALWAYS_MACHINE_PREFIXES, ...(config.machinePathPrefixes ?? [])].some(
-      (prefix) => hasPrefix(machinePath, prefix)
-    ) || config.machinePaths?.has(machinePath);
+      matchesMachinePrefix
+    ) ||
+    matchesMachinePathSet() ||
+    (config.machinePathPatterns ?? []).some((pattern) =>
+      pattern.test(machineCandidate)
+    );
 
   if (config.mode === 'on' && config.basePathReady && !machine) {
     const navigation = config.requireDocumentNavigation
@@ -285,14 +336,16 @@ export function decideOneOriginRequest(
     if (navigation) {
       // The subdomain root maps to the bare mount in one hop. Apps may retain
       // the spelling of nested paths for existing links.
+      const keepTrailingSlash =
+        config.preserveTrailingSlash ?? Boolean(config.preserveRequestPath);
       const suffix =
-        (config.preserveRequestPath || config.preserveTrailingSlash) &&
-        appPath !== '/'
+        keepTrailingSlash && appPath !== '/'
           ? appPath
           : appPath.replace(/\/+$/u, '');
-      const query = config.preserveRequestPath
-        ? (url.href.split('#', 1)[0]?.match(/\?.*$/u)?.[0] ?? '')
-        : url.search;
+      const query =
+        (config.preserveRawQuery ?? config.preserveRequestPath)
+          ? (url.href.split('#', 1)[0]?.match(/\?.*$/u)?.[0] ?? '')
+          : url.search;
       const location = `${new URL(config.sharedOrigin).origin}${basePath}${suffix}${query}`;
       return {
         action: 'redirect',
