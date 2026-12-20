@@ -26,7 +26,7 @@ function setup(status: string | undefined = '307') {
   };
 }
 
-describe('Pay legacy redirect declaration and callback exclusions (Y3)', () => {
+describe('Pay legacy redirect declaration and callback exclusions', () => {
   it('declares apps/gateway/redirect-apps/pay.json at 307 canary', () => {
     const declaration = JSON.parse(
       readFileSync(resolve(__dirname, '../redirect-apps/pay.json'), 'utf8')

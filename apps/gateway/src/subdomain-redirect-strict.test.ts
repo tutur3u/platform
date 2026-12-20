@@ -32,7 +32,7 @@ function setup(app: string, status?: string) {
   };
 }
 
-describe('D213 strict canonical subdomain redirect engine (G6)', () => {
+describe('Strict canonical subdomain redirect engine', () => {
   describe.each([
     ['playground', '/playground'],
     ['research', '/research'],
@@ -145,7 +145,7 @@ describe('D213 strict canonical subdomain redirect engine (G6)', () => {
         { accept: 'text/html;q=0.9, application/json;q=0.4' },
       ],
       [
-        'Sec-Fetch-Mode navigate without Sec-Fetch-Dest (G13)',
+        'Sec-Fetch-Mode navigate without Sec-Fetch-Dest',
         { 'sec-fetch-mode': 'navigate', accept: 'text/html' },
       ],
       [

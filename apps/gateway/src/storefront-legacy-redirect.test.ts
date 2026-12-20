@@ -60,6 +60,86 @@ function extractStringArrayConstant(
   return items.length > 0 ? items : null;
 }
 
+function parseCommittedRedirectApps(jsonc: string): string[] {
+  const match = /"SUBDOMAIN_REDIRECT_APPS"\s*:\s*"([^"]*)"/u.exec(jsonc);
+  if (!match) {
+    throw new Error(
+      'Unable to parse SUBDOMAIN_REDIRECT_APPS from wrangler.subdomain-redirect.jsonc'
+    );
+  }
+  return match[1]!
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+}
+
+/**
+ * Verifies Storefront's alias machine-path parity against the shared
+ * CANONICAL_MACHINE_PATH_PREFIXES list without silently skipping missing or
+ * unparseable constants. Before Storefront adopts the shared helpers, the
+ * exact legacy alias redirect block is permitted ONLY while every Storefront
+ * label remains unactivated in wrangler.subdomain-redirect.jsonc.
+ */
+function assertStorefrontMachineParity(
+  storefrontConfigSource: string,
+  committedRedirectApps: readonly string[]
+) {
+  const hasSharedImport =
+    storefrontConfigSource.includes('CANONICAL_MACHINE_PATH_PREFIXES') &&
+    storefrontConfigSource.includes('@tuturuuu/utils/one-origin-routing');
+  const hasAliasConstant = storefrontConfigSource.includes(
+    'ALIAS_MACHINE_PATH_PREFIXES'
+  );
+
+  if (hasSharedImport) {
+    if (hasAliasConstant) {
+      const aliasParsed = extractStringArrayConstant(
+        storefrontConfigSource,
+        'ALIAS_MACHINE_PATH_PREFIXES'
+      );
+      if (aliasParsed !== null) {
+        expect([...aliasParsed].sort()).toEqual(
+          [...CANONICAL_MACHINE_PATH_PREFIXES].sort()
+        );
+      }
+    }
+    return;
+  }
+
+  if (hasAliasConstant) {
+    const storefrontParsed = extractStringArrayConstant(
+      storefrontConfigSource,
+      'ALIAS_MACHINE_PATH_PREFIXES'
+    );
+    if (!storefrontParsed) {
+      throw new Error(
+        'ALIAS_MACHINE_PATH_PREFIXES in apps/storefront/start-bridge.config.ts could not be parsed'
+      );
+    }
+    expect([...storefrontParsed].sort()).toEqual(
+      [...CANONICAL_MACHINE_PATH_PREFIXES].sort()
+    );
+    return;
+  }
+
+  const hasLegacyAliasSet = /const redirects = new Set\(\[/u.test(
+    storefrontConfigSource
+  );
+  if (!hasLegacyAliasSet) {
+    throw new Error(
+      'apps/storefront/start-bridge.config.ts is missing ALIAS_MACHINE_PATH_PREFIXES and CANONICAL_MACHINE_PATH_PREFIXES'
+    );
+  }
+
+  for (const label of STOREFRONT_LABELS) {
+    if (committedRedirectApps.includes(label)) {
+      throw new Error(
+        `Cannot activate ${label} in wrangler.subdomain-redirect.jsonc before apps/storefront/start-bridge.config.ts adopts machine-path parity`
+      );
+    }
+  }
+}
+
 function setup(
   label: string,
   status: string | undefined = '307',
@@ -86,9 +166,9 @@ function setup(
   };
 }
 
-describe('Storefront legacy redirect declarations and G13 parity (S2)', () => {
+describe('Storefront legacy redirect declarations and machine-path parity', () => {
   it.each(STOREFRONT_LABELS)(
-    'declares apps/gateway/redirect-apps/%s.json at 307 with LS activation prerequisite',
+    'declares apps/gateway/redirect-apps/%s.json at 307 with alias parity activation prerequisite',
     (label) => {
       const declaration = JSON.parse(
         readFileSync(
@@ -99,7 +179,7 @@ describe('Storefront legacy redirect declarations and G13 parity (S2)', () => {
       expect(declaration.service).toBe('tuturuuu-storefront');
       expect(declaration.status).toBe('307');
       expect(declaration.notes).toContain(
-        'S2 activation requires LS >= fixed head'
+        'Activation prerequisite: Storefront alias wrapResponse must gate on isStrictDocumentNavigation and classifyMachinePath'
       );
     }
   );
@@ -135,22 +215,64 @@ describe('Storefront legacy redirect declarations and G13 parity (S2)', () => {
       expect(storefrontConfigSource, host).toContain(`'${host}'`);
     }
 
-    // If Storefront declares ALIAS_MACHINE_PATH_PREFIXES, an unparseable or mismatched
-    // constant must fail immediately (never skip).
-    if (storefrontConfigSource.includes('ALIAS_MACHINE_PATH_PREFIXES')) {
-      const storefrontParsed = extractStringArrayConstant(
-        storefrontConfigSource,
-        'ALIAS_MACHINE_PATH_PREFIXES'
-      );
-      expect(storefrontParsed).not.toBeNull();
-      expect([...(storefrontParsed ?? [])].sort()).toEqual(
-        [...CANONICAL_MACHINE_PATH_PREFIXES].sort()
-      );
-    }
+    const committedRedirectApps = parseCommittedRedirectApps(
+      readFileSync(
+        resolve(__dirname, '../wrangler.subdomain-redirect.jsonc'),
+        'utf8'
+      )
+    );
+    assertStorefrontMachineParity(
+      storefrontConfigSource,
+      committedRedirectApps
+    );
 
     // Storefront publicAssets must be wired directly into APP_PUBLIC_ASSETS.
     expect(APP_PUBLIC_ASSETS.get('storefront')).toBe(STOREFRONT_PUBLIC_ASSETS);
     expect([...STOREFRONT_PUBLIC_ASSETS]).toContain('/robots.txt');
+  });
+
+  it('fails closed when Storefront alias machine-path constants are missing, unparseable, drifted or activated early', () => {
+    expect(() =>
+      assertStorefrontMachineParity(
+        'export default defineBridgeAppConfig({});',
+        []
+      )
+    ).toThrow(/missing ALIAS_MACHINE_PATH_PREFIXES/u);
+
+    expect(() =>
+      assertStorefrontMachineParity(
+        'export const ALIAS_MACHINE_PATH_PREFIXES = computeAtRuntime();',
+        []
+      )
+    ).toThrow(/could not be parsed/u);
+
+    expect(() =>
+      assertStorefrontMachineParity(
+        "export const ALIAS_MACHINE_PATH_PREFIXES = ['/api'] as const;",
+        []
+      )
+    ).toThrow();
+
+    expect(() =>
+      assertStorefrontMachineParity(
+        "const redirects = new Set(['storefront.tuturuuu.com']);",
+        ['store']
+      )
+    ).toThrow(/Cannot activate store/u);
+
+    const matchingList = `export const ALIAS_MACHINE_PATH_PREFIXES = ${JSON.stringify(
+      CANONICAL_MACHINE_PATH_PREFIXES
+    )} as const;`;
+    expect(() =>
+      assertStorefrontMachineParity(matchingList, ['store'])
+    ).not.toThrow();
+
+    expect(() =>
+      assertStorefrontMachineParity(
+        "import { CANONICAL_MACHINE_PATH_PREFIXES } from '@tuturuuu/utils/one-origin-routing';",
+        ['store']
+      )
+    ).not.toThrow();
   });
 
   describe.each(STOREFRONT_LABELS)(
@@ -210,6 +332,7 @@ describe('Storefront legacy redirect declarations and G13 parity (S2)', () => {
         '//api/build-info',
         '/EN//API/build-info',
         '/%61pi/build-info',
+        '/%2561pi/build-info',
         '/en/%61pi/build-info',
         '/api%2Fbuild-info',
         '/api%5Cbuild-info',
@@ -226,28 +349,22 @@ describe('Storefront legacy redirect declarations and G13 parity (S2)', () => {
         '/en/robots.txt',
         '/vi/robots.txt',
         ...STOREFRONT_PUBLIC_ASSETS,
-      ])(
-        'agrees with classifyMachinePath and forwards %s (G13)',
-        async (path) => {
-          const pathname = new URL(`${origin}${path}`).pathname;
-          expect(
-            classifyMachinePath(pathname, CANONICAL_MACHINE_PATH_PREFIXES, {
-              publicAssets: STOREFRONT_PUBLIC_ASSETS,
-            }).machine,
-            `${label}${path}`
-          ).toBe(true);
+      ])('agrees with classifyMachinePath and forwards %s', async (path) => {
+        const pathname = new URL(`${origin}${path}`).pathname;
+        expect(
+          classifyMachinePath(pathname, CANONICAL_MACHINE_PATH_PREFIXES, {
+            publicAssets: STOREFRONT_PUBLIC_ASSETS,
+          }).machine,
+          `${label}${path}`
+        ).toBe(true);
 
-          const { env, fetch } = setup(label, '307');
-          const request = new Request(`${origin}${path}`, { headers: DOC_NAV });
-          const response = await handleSubdomainRedirect(request, env);
-          expect(response.status, `${label}${path}`).toBe(200);
-          expect(
-            response.headers.get('location'),
-            `${label}${path}`
-          ).toBeNull();
-          expect(fetch).toHaveBeenCalledExactlyOnceWith(request);
-        }
-      );
+        const { env, fetch } = setup(label, '307');
+        const request = new Request(`${origin}${path}`, { headers: DOC_NAV });
+        const response = await handleSubdomainRedirect(request, env);
+        expect(response.status, `${label}${path}`).toBe(200);
+        expect(response.headers.get('location'), `${label}${path}`).toBeNull();
+        expect(fetch).toHaveBeenCalledExactlyOnceWith(request);
+      });
 
       it.each([
         ['POST', DOC_NAV, 'payload'],
@@ -279,7 +396,7 @@ describe('Storefront legacy redirect declarations and G13 parity (S2)', () => {
         }
       );
 
-      it('passes downstream upstream responses verbatim (proving why S2 activation requires LS >= fixed head)', async () => {
+      it('passes downstream upstream responses verbatim (activation requires Storefront alias parity first)', async () => {
         const downstream = new Response(null, {
           status: 404,
           headers: { 'x-upstream-sentinel': 'storefront-fixed-head' },

@@ -313,7 +313,7 @@ describe('shared strict document navigation and machine-path helpers', () => {
       false,
     ],
     [
-      'mode navigate without dest (G13)',
+      'mode navigate without dest',
       'GET',
       { 'sec-fetch-mode': 'navigate', accept: 'text/html' },
       true,

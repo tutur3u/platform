@@ -102,7 +102,7 @@ const PREFETCH_PURPOSE =
   /(?:^|[\s,;])(?:prefetch|prerender|preview)(?:[\s,;]|$)/iu;
 
 /**
- * Shared D213/G13 machine-path prefixes that legacy subdomain and alias hosts
+ * Shared strict machine-path prefixes that legacy subdomain and alias hosts
  * must never redirect. Imported by both the gateway redirect Worker and app
  * alias handlers so classification stays identical across layers.
  */
@@ -211,7 +211,7 @@ function matchesMachineBoundary(candidate: string, target: string) {
 }
 
 /**
- * Shared D213/G13 machine-path classifier.
+ * Shared strict machine-path classifier.
  *
  * - Decodes percent-encoding once; fails closed (treats as machine) on raw or
  *   decoded `%2f`, `%5c`, `%00`, `\`, double-encoded separators, invalid `%`,
@@ -443,7 +443,7 @@ export function isOneOriginDocumentNavigation(
 }
 
 /**
- * Shared strict D213/G13 document-navigation predicate:
+ * Shared strict document-navigation predicate:
  * - GET and HEAD only, never upgrades.
  * - Refuses Purpose/Sec-Purpose/X-Purpose/X-Moz prefetch/prerender,
  *   X-Requested-With, RSC, Next-Action, Next-Router-Prefetch,
@@ -451,7 +451,7 @@ export function isOneOriginDocumentNavigation(
  *   X-Start-Server-Fn, and `Accept: text/x-component` (q > 0).
  * - When `Sec-Fetch-Mode` is sent, requires `navigate`; when `Sec-Fetch-Dest`
  *   is sent, requires `document` (a missing `Sec-Fetch-Dest` in `navigate`
- *   mode is accepted per G13 and LS alias-gate parity).
+ *   mode is accepted for alias-gate parity).
  * - Always requires an `Accept` header with explicit `text/html` (q > 0)
  *   strictly preferred over the wildcard media range and `application/json`, and at least as
  *   preferred as every other concrete media type (so HTML-only clients without

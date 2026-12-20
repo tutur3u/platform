@@ -67,7 +67,7 @@ const APP_LABEL = /^[a-z][a-z0-9-]*$/u;
 const HOST_HEADER = /^[a-z0-9.-]+(?::\d+)?$/iu;
 const STRICT_REDIRECT_APPS = new Set(['learn', 'teach', 'nova', 'admin']);
 /**
- * Apps under the D213 strict apex-cutover contract: strict document navigation
+ * Apps under the strict canonical apex-cutover contract: strict document navigation
  * only, leading /en preserved, trailing slashes collapsed in the same single
  * hop, and raw query preserved byte-for-byte. Isolated from earlier hosts.
  */
