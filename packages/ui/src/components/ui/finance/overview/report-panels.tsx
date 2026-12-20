@@ -20,6 +20,7 @@ import {
   DialogTrigger,
 } from '../../dialog';
 import { Progress, progressCategoryTone } from '../../progress';
+import { LoadingRegion, Skeleton } from '../../skeleton';
 import { Switch } from '../../switch';
 import { useFinanceHref } from '../finance-route-context';
 import { FinancePanel } from '../shared/finance-page';
@@ -240,7 +241,11 @@ export function Capital({
       {canRead && !hidden && (
         <div className="divide-y">
           {cursor && page.isPending ? (
-            <p role="status">{t('loading')}</p>
+            <LoadingRegion srLabel={t('loading')} className="grid gap-2 py-2">
+              <Skeleton className="h-12" />
+              <Skeleton className="h-12" />
+              <Skeleton className="h-12" />
+            </LoadingRegion>
           ) : cursor && page.isError ? (
             <Button variant="outline" onClick={() => void page.refetch()}>
               {t('retry')}

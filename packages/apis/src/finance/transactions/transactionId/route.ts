@@ -1,9 +1,6 @@
 import { visibleReportWallet } from '../../report-access';
-import type { TypedSupabaseClient } from '@tuturuuu/supabase';
-import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { canReassignFinanceWallet } from '@tuturuuu/utils/finance';
 import { NextResponse } from 'next/server';
-import { z } from 'zod';
 import {
   type FinanceRouteAuthContext,
   getFinanceRouteContext,
@@ -17,75 +14,14 @@ import {
   validateTransactionTagIdsForWorkspace,
 } from '../tag-enrichment';
 import { loadInventoryTransactionSource } from './inventory-source';
+import {
+  type DeleteTransactionOptions,
+  type Params,
+  TransactionRouteParamsSchema,
+  TransactionUpdateSchema,
+  verifyTransactionWorkspace,
+} from './transaction-validation';
 
-// Helper function to verify transaction belongs to workspace
-async function verifyTransactionWorkspace(
-  transactionId: string,
-  wsId: string,
-  supabase?: TypedSupabaseClient
-) {
-  const sbClient = supabase || (await createAdminClient());
-  const { data, error } = await sbClient
-    .from('wallet_transactions')
-    .select('id, wallet_id')
-    .eq('id', transactionId)
-    .single();
-  if (error || !data) {
-    console.error('Error verifying transaction workspace:', {
-      transactionId,
-      wsId,
-      error: error?.message,
-    });
-    return null;
-  }
-  const { data: wallet, error: walletError } = await sbClient
-    .schema('private')
-    .from('workspace_wallets')
-    .select('id')
-    .eq('id', data.wallet_id)
-    .eq('ws_id', wsId)
-    .maybeSingle();
-  if (walletError || !wallet) {
-    console.error('Error verifying transaction wallet workspace:', {
-      transactionId,
-      wsId,
-      error: walletError?.message,
-    });
-    return null;
-  }
-  return data;
-}
-interface Params {
-  params: Promise<{
-    transactionId: string;
-    wsId: string;
-  }>;
-}
-interface DeleteTransactionOptions {
-  authContext?: FinanceRouteAuthContext;
-  onBeforeDeleteFiles?: (input: {
-    request: Request;
-    transactionId: string;
-    wsId: string;
-  }) => Promise<void> | void;
-}
-const TransactionUpdateSchema = z.object({
-  description: z.string().optional(),
-  amount: z.number().optional(),
-  origin_wallet_id: z.guid().optional(),
-  category_id: z.guid().optional(),
-  taken_at: z.string().or(z.date()).optional(),
-  report_opt_in: z.boolean().optional(),
-  exclude_from_everyday_override: z.boolean().nullable().optional(),
-  tag_ids: z.array(z.guid()).optional(),
-  is_amount_confidential: z.boolean().optional(),
-  is_description_confidential: z.boolean().optional(),
-  is_category_confidential: z.boolean().optional(),
-});
-const TransactionRouteParamsSchema = z.object({
-  transactionId: z.guid(),
-  wsId: z.string().trim().min(1),
-});
 export async function GET(
   req: Request,
   { params }: Params,
