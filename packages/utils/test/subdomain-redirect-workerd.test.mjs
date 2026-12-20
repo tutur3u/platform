@@ -148,6 +148,30 @@ test('real workerd runtime proves request.url normalization vs preserved encodin
       'http://pay.tuturuuu.com/api/build-info'
     );
 
+    const literalDotMachine = await rawHttpRequest(port, {
+      target: '/a/../api/build-info',
+      host: 'pay.tuturuuu.com',
+      headers: DOC_NAV_HEADERS,
+    });
+    expect(literalDotMachine.status).toBe(200);
+    expect(literalDotMachine.headers.get('location')).toBeUndefined();
+    expect(literalDotMachine.headers.get('x-workerd-received-url')).toBe(
+      'http://pay.tuturuuu.com/api/build-info'
+    );
+
+    const literalDotDoc = await rawHttpRequest(port, {
+      target: '/a/../dashboard',
+      host: 'pay.tuturuuu.com',
+      headers: DOC_NAV_HEADERS,
+    });
+    expect(literalDotDoc.headers.get('x-workerd-received-url')).toBe(
+      'http://pay.tuturuuu.com/dashboard'
+    );
+    expect(literalDotDoc.status).toBe(307);
+    expect(literalDotDoc.headers.get('location')).toBe(
+      'https://tuturuuu.com/pay/dashboard'
+    );
+
     const dotDoc = await rawHttpRequest(port, {
       target: '/a/%2e%2e/dashboard',
       host: 'pay.tuturuuu.com',
