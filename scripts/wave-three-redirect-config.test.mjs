@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import {
   cpSync,
   mkdirSync,
@@ -12,21 +13,72 @@ import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { parseJsonc, REDIRECT_CONFIG } from './active-app-mounts.mjs';
+import {
+  parseJsonc,
+  REDIRECT_CONFIG,
+  REDIRECT_LIVE_PREIMAGE,
+} from './active-app-mounts.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
+const repoPin = JSON.parse(readFileSync(REDIRECT_LIVE_PREIMAGE, 'utf8'));
 
-test('redirect rendering refuses a live host with no service binding', (t) => {
-  const fixture = mkdtempSync(join(tmpdir(), 'redirect-binding-'));
+function setupFixture(t, prefix, { copyConfig = true } = {}) {
+  const fixture = mkdtempSync(join(tmpdir(), prefix));
   t.after(() => rmSync(fixture, { recursive: true, force: true }));
-  for (const path of [
+  const files = [
     'scripts/active-app-mounts.mjs',
     'scripts/apex-migration.mjs',
     'packages/utils/src/app-mounts.ts',
-  ]) {
+    ...(copyConfig ? [relative(root, REDIRECT_CONFIG)] : []),
+  ];
+  for (const path of files) {
     mkdirSync(dirname(join(fixture, path)), { recursive: true });
     cpSync(join(root, path), join(fixture, path));
   }
+  return fixture;
+}
+
+function writePreimage(fixture, reviewedAdditions) {
+  const pinPath = join(fixture, 'apps/gateway/redirect-live-preimage.json');
+  mkdirSync(dirname(pinPath), { recursive: true });
+  writeFileSync(
+    pinPath,
+    JSON.stringify({
+      ...repoPin,
+      reviewedAdditions: {
+        reason: 'Test fixture reviewed additions.',
+        ...reviewedAdditions,
+      },
+    })
+  );
+}
+
+function writeQaReceipt(fixture, id, receipt) {
+  const receiptPath = join(fixture, `apps/gateway/redirect-qa/${id}.json`);
+  mkdirSync(dirname(receiptPath), { recursive: true });
+  const raw = JSON.stringify(receipt, null, 2);
+  writeFileSync(receiptPath, raw);
+  return createHash('sha256').update(raw).digest('hex');
+}
+
+function runRender(fixture, extraArgs = []) {
+  return spawnSync(
+    process.execPath,
+    ['scripts/active-app-mounts.mjs', '--render-redirect', ...extraArgs],
+    { cwd: fixture, encoding: 'utf8' }
+  );
+}
+
+test('redirect rendering refuses --no-preimage-check bypass flag', (t) => {
+  const fixture = setupFixture(t, 'redirect-no-bypass-');
+  writePreimage(fixture, { apps: [], vars: {}, services: [] });
+  const bypassed = runRender(fixture, ['--no-preimage-check']);
+  assert.equal(bypassed.status, 1);
+  assert.match(bypassed.stderr, /--no-preimage-check is not allowed/u);
+});
+
+test('redirect rendering refuses a live host with no service binding', (t) => {
+  const fixture = setupFixture(t, 'redirect-binding-', { copyConfig: false });
   const configPath = relative(root, REDIRECT_CONFIG);
   mkdirSync(dirname(join(fixture, configPath)), { recursive: true });
   const config = parseJsonc(readFileSync(join(root, configPath), 'utf8'));
@@ -34,27 +86,20 @@ test('redirect rendering refuses a live host with no service binding', (t) => {
     ({ binding }) => binding !== 'APP_LEARN'
   );
   writeFileSync(join(fixture, configPath), JSON.stringify(config));
+  writePreimage(fixture, { apps: [], vars: {}, services: [] });
   const fragment = 'apps/gateway/redirect-apps/learn.json';
   mkdirSync(dirname(join(fixture, fragment)), { recursive: true });
   writeFileSync(join(fixture, fragment), '{}');
-  const command = () =>
-    spawnSync(
-      process.execPath,
-      [
-        'scripts/active-app-mounts.mjs',
-        '--render-redirect',
-        '--no-preimage-check',
-      ],
-      { cwd: fixture, encoding: 'utf8' }
-    );
-  const invalid = command();
+
+  const invalid = runRender(fixture);
   assert.equal(invalid.status, 1, invalid.stderr);
   assert.match(invalid.stderr, /Missing APP_LEARN legacy redirect binding/u);
+
   writeFileSync(
     join(fixture, fragment),
     JSON.stringify({ service: 'tuturuuu-learn' })
   );
-  const valid = command();
+  const valid = runRender(fixture);
   assert.equal(valid.status, 0, valid.stderr);
   const output = JSON.parse(valid.stdout);
   assert.ok(output.vars.SUBDOMAIN_REDIRECT_APPS.split(',').includes('learn'));
@@ -66,34 +111,21 @@ test('redirect rendering refuses a live host with no service binding', (t) => {
   );
 });
 
-test('redirect rendering carries a declared app canary status', (t) => {
-  const fixture = mkdtempSync(join(tmpdir(), 'redirect-status-'));
-  t.after(() => rmSync(fixture, { recursive: true, force: true }));
-  for (const path of [
-    'scripts/active-app-mounts.mjs',
-    'scripts/apex-migration.mjs',
-    'packages/utils/src/app-mounts.ts',
-    relative(root, REDIRECT_CONFIG),
-  ]) {
-    mkdirSync(dirname(join(fixture, path)), { recursive: true });
-    cpSync(join(root, path), join(fixture, path));
-  }
+test('redirect rendering enforces 307 canary and verifiable QA evidence receipts for 301 promotion', (t) => {
+  const fixture = setupFixture(t, 'redirect-status-');
   const fragment = join(fixture, 'apps/gateway/redirect-apps/chat.json');
   mkdirSync(dirname(fragment), { recursive: true });
-  const render = (declaration) => {
+  const render = (declaration, expectedStatus = '307') => {
     writeFileSync(fragment, JSON.stringify(declaration));
-    return spawnSync(
-      process.execPath,
-      [
-        'scripts/active-app-mounts.mjs',
-        '--render-redirect',
-        '--no-preimage-check',
-      ],
-      { cwd: fixture, encoding: 'utf8' }
-    );
+    writePreimage(fixture, {
+      apps: ['chat'],
+      vars: { CHAT_LEGACY_REDIRECT_STATUS: expectedStatus },
+      services: [{ binding: 'APP_CHAT', service: 'tuturuuu-chat' }],
+    });
+    return runRender(fixture);
   };
 
-  const canary = render({ service: 'tuturuuu-chat', status: '307' });
+  const canary = render({ service: 'tuturuuu-chat', status: '307' }, '307');
   assert.equal(canary.status, 0, canary.stderr);
   const output = JSON.parse(canary.stdout);
   assert.ok(output.vars.SUBDOMAIN_REDIRECT_APPS.split(',').includes('chat'));
@@ -103,76 +135,200 @@ test('redirect rendering carries a declared app canary status', (t) => {
     [{ service: 'tuturuuu-chat', binding: 'APP_CHAT' }]
   );
 
-  // New declarations cannot omit status or jump to 301 without QA evidence.
-  const omitted = render({ service: 'tuturuuu-chat' });
+  // New declarations cannot omit status or jump to 301 without verifiable QA evidence.
+  const omitted = render({ service: 'tuturuuu-chat' }, '301');
   assert.equal(omitted.status, 1);
   assert.match(omitted.stderr, /Missing status in .*chat\.json/u);
 
-  const unverifiedPermanent = render({
-    service: 'tuturuuu-chat',
-    status: '301',
-  });
+  const unverifiedPermanent = render(
+    { service: 'tuturuuu-chat', status: '301' },
+    '301'
+  );
   assert.equal(unverifiedPermanent.status, 1);
   assert.match(
     unverifiedPermanent.stderr,
     /Missing promotion\.qaEvidenceId for 301 status/u
   );
 
-  const canaryWithPromotion = render({
-    service: 'tuturuuu-chat',
-    status: '307',
-    promotion: { qaEvidenceId: 'QA-20261220-CHAT-001' },
+  // Arbitrary short strings like "abc" must fail strict QA evidence id validation.
+  const weakId = render(
+    {
+      service: 'tuturuuu-chat',
+      status: '301',
+      promotion: {
+        qaEvidenceId: 'abc',
+        evidenceSha256: '0'.repeat(64),
+      },
+    },
+    '301'
+  );
+  assert.equal(weakId.status, 1);
+  assert.match(weakId.stderr, /Invalid promotion\.qaEvidenceId/u);
+
+  const missingSha = render(
+    {
+      service: 'tuturuuu-chat',
+      status: '301',
+      promotion: { qaEvidenceId: 'QA-EXAMPLE-001' },
+    },
+    '301'
+  );
+  assert.equal(missingSha.status, 1);
+  assert.match(missingSha.stderr, /Invalid promotion\.evidenceSha256/u);
+
+  const missingReceipt = render(
+    {
+      service: 'tuturuuu-chat',
+      status: '301',
+      promotion: {
+        qaEvidenceId: 'QA-EXAMPLE-001',
+        evidenceSha256: 'a'.repeat(64),
+      },
+    },
+    '301'
+  );
+  assert.equal(missingReceipt.status, 1);
+  assert.match(
+    missingReceipt.stderr,
+    /Missing QA evidence receipt apps\/gateway\/redirect-qa\/QA-EXAMPLE-001\.json/u
+  );
+
+  const validHead = 'dc05d3915214b26b6a0eaae23abeba0a9439cd78';
+  const receiptSha = writeQaReceipt(fixture, 'QA-EXAMPLE-001', {
+    id: 'QA-EXAMPLE-001',
+    app: 'chat',
+    status: '301',
+    verdict: 'pass',
+    reviewedHead: validHead,
   });
+
+  // Wrong SHA-256 fails closed.
+  const wrongSha = render(
+    {
+      service: 'tuturuuu-chat',
+      status: '301',
+      promotion: {
+        qaEvidenceId: 'QA-EXAMPLE-001',
+        evidenceSha256: 'b'.repeat(64),
+        reviewedHead: validHead,
+      },
+    },
+    '301'
+  );
+  assert.equal(wrongSha.status, 1);
+  assert.match(wrongSha.stderr, /QA evidence receipt SHA-256 mismatch/u);
+
+  // Receipt for another app cannot promote chat.
+  const otherAppSha = writeQaReceipt(fixture, 'QA-EXAMPLE-002', {
+    id: 'QA-EXAMPLE-002',
+    app: 'pay',
+    status: '301',
+    verdict: 'pass',
+  });
+  const wrongApp = render(
+    {
+      service: 'tuturuuu-chat',
+      status: '301',
+      promotion: {
+        qaEvidenceId: 'QA-EXAMPLE-002',
+        evidenceSha256: otherAppSha,
+      },
+    },
+    '301'
+  );
+  assert.equal(wrongApp.status, 1);
+  assert.match(wrongApp.stderr, /QA evidence receipt app mismatch/u);
+
+  // Failing QA receipt cannot promote.
+  const failReceiptSha = writeQaReceipt(fixture, 'QA-EXAMPLE-003', {
+    id: 'QA-EXAMPLE-003',
+    app: 'chat',
+    status: '301',
+    verdict: 'fail',
+  });
+  const failedVerdict = render(
+    {
+      service: 'tuturuuu-chat',
+      status: '301',
+      promotion: {
+        qaEvidenceId: 'QA-EXAMPLE-003',
+        evidenceSha256: failReceiptSha,
+      },
+    },
+    '301'
+  );
+  assert.equal(failedVerdict.status, 1);
+  assert.match(
+    failedVerdict.stderr,
+    /QA evidence receipt did not approve 301 promotion/u
+  );
+
+  // Mismatched reviewedHead fails closed.
+  const wrongHead = render(
+    {
+      service: 'tuturuuu-chat',
+      status: '301',
+      promotion: {
+        qaEvidenceId: 'QA-EXAMPLE-001',
+        evidenceSha256: receiptSha,
+        reviewedHead: '1'.repeat(40),
+      },
+    },
+    '301'
+  );
+  assert.equal(wrongHead.status, 1);
+  assert.match(wrongHead.stderr, /QA evidence receipt reviewedHead mismatch/u);
+
+  // Canary 307 cannot carry a promotion record.
+  const canaryWithPromotion = render(
+    {
+      service: 'tuturuuu-chat',
+      status: '307',
+      promotion: {
+        qaEvidenceId: 'QA-EXAMPLE-001',
+        evidenceSha256: receiptSha,
+      },
+    },
+    '307'
+  );
   assert.equal(canaryWithPromotion.status, 1);
   assert.match(
     canaryWithPromotion.stderr,
     /Unexpected promotion record for 307 status/u
   );
 
-  const promoted = render({
-    service: 'tuturuuu-chat',
-    status: '301',
-    promotion: {
-      qaEvidenceId: 'QA-20261220-CHAT-001',
-      reviewedHead: 'dc05d3915214b26b6a0eaae23abeba0a9439cd78',
+  // Valid verifiable receipt + matching SHA-256 promotes to 301.
+  const promoted = render(
+    {
+      service: 'tuturuuu-chat',
+      status: '301',
+      promotion: {
+        qaEvidenceId: 'QA-EXAMPLE-001',
+        evidenceSha256: receiptSha,
+        reviewedHead: validHead,
+      },
     },
-  });
+    '301'
+  );
   assert.equal(promoted.status, 0, promoted.stderr);
   assert.equal(
     JSON.parse(promoted.stdout).vars.CHAT_LEGACY_REDIRECT_STATUS,
     '301'
   );
 
-  const invalid = render({ service: 'tuturuuu-chat', status: '302' });
+  const invalid = render({ service: 'tuturuuu-chat', status: '302' }, '307');
   assert.equal(invalid.status, 1);
   assert.match(invalid.stderr, /Invalid legacy redirect status/u);
 });
 
 test('redirect rendering refuses a declaration that rebinds a serving app', (t) => {
-  const fixture = mkdtempSync(join(tmpdir(), 'redirect-rebind-'));
-  t.after(() => rmSync(fixture, { recursive: true, force: true }));
-  for (const path of [
-    'scripts/active-app-mounts.mjs',
-    'scripts/apex-migration.mjs',
-    'packages/utils/src/app-mounts.ts',
-    relative(root, REDIRECT_CONFIG),
-  ]) {
-    mkdirSync(dirname(join(fixture, path)), { recursive: true });
-    cpSync(join(root, path), join(fixture, path));
-  }
+  const fixture = setupFixture(t, 'redirect-rebind-');
+  writePreimage(fixture, { apps: [], vars: {}, services: [] });
   const fragment = join(fixture, 'apps/gateway/redirect-apps/learn.json');
   mkdirSync(dirname(fragment), { recursive: true });
   const render = (declaration) => {
     writeFileSync(fragment, JSON.stringify(declaration));
-    return spawnSync(
-      process.execPath,
-      [
-        'scripts/active-app-mounts.mjs',
-        '--render-redirect',
-        '--no-preimage-check',
-      ],
-      { cwd: fixture, encoding: 'utf8' }
-    );
+    return runRender(fixture);
   };
 
   const same = render({ service: 'tuturuuu-learn' });
@@ -214,56 +370,42 @@ test('redirect rendering refuses a declaration that rebinds a serving app', (t) 
     chat,
     JSON.stringify({ service: 'tuturuuu-chat', status: '307' })
   );
-  const conflict = spawnSync(
-    process.execPath,
-    [
-      'scripts/active-app-mounts.mjs',
-      '--render-redirect',
-      '--no-preimage-check',
-    ],
-    { cwd: fixture, encoding: 'utf8' }
-  );
+  const conflict = runRender(fixture);
   assert.equal(conflict.status, 1);
   assert.match(conflict.stderr, /Conflicting CHAT_LEGACY_REDIRECT_STATUS/u);
 });
 
 test('redirect rendering refuses stale status vars, orphan vars, extra keys and unregistered files', (t) => {
-  const fixture = mkdtempSync(join(tmpdir(), 'redirect-stale-'));
-  t.after(() => rmSync(fixture, { recursive: true, force: true }));
-  for (const path of [
-    'scripts/active-app-mounts.mjs',
-    'scripts/apex-migration.mjs',
-    'packages/utils/src/app-mounts.ts',
-    relative(root, REDIRECT_CONFIG),
-  ]) {
-    mkdirSync(dirname(join(fixture, path)), { recursive: true });
-    cpSync(join(root, path), join(fixture, path));
-  }
+  const fixture = setupFixture(t, 'redirect-stale-');
   const configPath = join(fixture, relative(root, REDIRECT_CONFIG));
   const baseConfig = parseJsonc(readFileSync(configPath, 'utf8'));
-  const render = () =>
-    spawnSync(
-      process.execPath,
-      [
-        'scripts/active-app-mounts.mjs',
-        '--render-redirect',
-        '--no-preimage-check',
-      ],
-      { cwd: fixture, encoding: 'utf8' }
-    );
 
-  // Explicit 301 on a new declared app requires a valid QA promotion record.
+  // Explicit 301 on a new declared app with verifiable QA evidence receipt succeeds.
   const chatPath = join(fixture, 'apps/gateway/redirect-apps/chat.json');
   mkdirSync(dirname(chatPath), { recursive: true });
+  const receiptSha = writeQaReceipt(fixture, 'QA-EXAMPLE-001', {
+    id: 'QA-EXAMPLE-001',
+    app: 'chat',
+    status: '301',
+    verdict: 'pass',
+  });
   writeFileSync(
     chatPath,
     JSON.stringify({
       service: 'tuturuuu-chat',
       status: '301',
-      promotion: { qaEvidenceId: 'QA-20261220-CHAT-001' },
+      promotion: {
+        qaEvidenceId: 'QA-EXAMPLE-001',
+        evidenceSha256: receiptSha,
+      },
     })
   );
-  const explicit301 = render();
+  writePreimage(fixture, {
+    apps: ['chat'],
+    vars: { CHAT_LEGACY_REDIRECT_STATUS: '301' },
+    services: [{ binding: 'APP_CHAT', service: 'tuturuuu-chat' }],
+  });
+  const explicit301 = runRender(fixture);
   assert.equal(explicit301.status, 0, explicit301.stderr);
   assert.equal(
     JSON.parse(explicit301.stdout).vars.CHAT_LEGACY_REDIRECT_STATUS,
@@ -278,12 +420,13 @@ test('redirect rendering refuses stale status vars, orphan vars, extra keys and 
       vars: { ...baseConfig.vars, CHAT_LEGACY_REDIRECT_STATUS: '307' },
     })
   );
-  const stale307 = render();
+  const stale307 = runRender(fixture);
   assert.equal(stale307.status, 1);
   assert.match(stale307.stderr, /Stale CHAT_LEGACY_REDIRECT_STATUS=307/u);
 
   // Orphan status var for an unlisted app must fail.
   rmSync(chatPath);
+  writePreimage(fixture, { apps: [], vars: {}, services: [] });
   writeFileSync(
     configPath,
     JSON.stringify({
@@ -291,7 +434,7 @@ test('redirect rendering refuses stale status vars, orphan vars, extra keys and 
       vars: { ...baseConfig.vars, GHOST_LEGACY_REDIRECT_STATUS: '307' },
     })
   );
-  const orphanVar = render();
+  const orphanVar = runRender(fixture);
   assert.equal(orphanVar.status, 1);
   assert.match(
     orphanVar.stderr,
@@ -303,36 +446,40 @@ test('redirect rendering refuses stale status vars, orphan vars, extra keys and 
     configPath,
     JSON.stringify({
       ...baseConfig,
-      vars: { ...baseConfig.vars, TASKS_LEGACY_REDIRECT_STATUS: '302' },
+      vars: { ...baseConfig.vars, LEARN_LEGACY_REDIRECT_STATUS: '302' },
     })
   );
-  const invalidCommitted = render();
+  const invalidCommitted = runRender(fixture);
   assert.equal(invalidCommitted.status, 1);
   assert.match(
     invalidCommitted.stderr,
-    /Invalid legacy redirect status for TASKS_LEGACY_REDIRECT_STATUS/u
+    /Invalid legacy redirect status for LEARN_LEGACY_REDIRECT_STATUS: "302"/u
   );
 
-  // Restore clean committed config and test unexpected keys + unregistered fragment.
+  // Unexpected keys in a declaration must fail.
   writeFileSync(configPath, JSON.stringify(baseConfig));
   writeFileSync(
     chatPath,
-    JSON.stringify({ service: 'tuturuuu-chat', status: '307', extra: true })
+    JSON.stringify({
+      service: 'tuturuuu-chat',
+      status: '307',
+      unexpected: true,
+    })
   );
-  const extraKey = render();
+  const extraKey = runRender(fixture);
   assert.equal(extraKey.status, 1);
-  assert.match(extraKey.stderr, /Unexpected keys in .*chat\.json: extra/u);
+  assert.match(extraKey.stderr, /Unexpected keys in .*chat\.json: unexpected/u);
 
+  // Unregistered redirect-apps fragment must fail.
   rmSync(chatPath);
-  const ghostPath = join(fixture, 'apps/gateway/redirect-apps/ghost.json');
   writeFileSync(
-    ghostPath,
-    JSON.stringify({ service: 'tuturuuu-ghost', status: '307' })
+    join(fixture, 'apps/gateway/redirect-apps/unknown.json'),
+    JSON.stringify({ service: 'tuturuuu-unknown', status: '307' })
   );
-  const unregistered = render();
+  const unregistered = runRender(fixture);
   assert.equal(unregistered.status, 1);
   assert.match(
     unregistered.stderr,
-    /Unregistered legacy redirect declaration ghost\.json/u
+    /Unregistered legacy redirect declaration unknown\.json/u
   );
 });

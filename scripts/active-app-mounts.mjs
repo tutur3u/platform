@@ -19,7 +19,8 @@
 // or its `result`) and exits non-zero unless every committed mount path is
 // present in the capture. --verify-mount checks current serving deployments
 // and a signed-in acceptance receipt using the protected read credential.
-import { readdirSync, readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { APEX_MIGRATION } from './apex-migration.mjs';
 
@@ -31,6 +32,7 @@ export const REDIRECT_CONFIG = CONFIG.replace(
   '.subdomain-redirect.jsonc'
 );
 export const REDIRECT_LIVE_PREIMAGE = `${ROOT}apps/gateway/redirect-live-preimage.json`;
+export const REDIRECT_QA_DIR = `${ROOT}apps/gateway/redirect-qa`;
 const WAVE_THREE_REDIRECT_APPS = ['learn', 'teach', 'nova', 'admin'];
 // Apps whose legacy host joins the redirect through a declaration in
 // apps/gateway/redirect-apps/<app>.json: `service` names the bound Worker and
@@ -48,7 +50,8 @@ export const DECLARED_REDIRECT_APPS = [
   'storefront',
 ];
 const LEGACY_REDIRECT_STATUSES = new Set(['301', '307']);
-const QA_EVIDENCE_ID = /^[A-Za-z0-9][A-Za-z0-9._:/-]{2,127}$/u;
+const QA_EVIDENCE_ID = /^QA-[A-Z][A-Z0-9-]*-\d{3,}$/u;
+const SHA256_HEX = /^[0-9a-f]{64}$/u;
 const GIT_SHA = /^[0-9a-f]{40}$/u;
 const REGISTRY = `${ROOT}packages/utils/src/app-mounts.ts`;
 
@@ -342,7 +345,10 @@ export function readRedirectConfig(active = apexMigrationActive) {
             `Missing promotion.qaEvidenceId for 301 status in ${path}`
           );
         const promotionExtra = Object.keys(promotion).filter(
-          (k) => k !== 'qaEvidenceId' && k !== 'reviewedHead'
+          (k) =>
+            k !== 'qaEvidenceId' &&
+            k !== 'evidenceSha256' &&
+            k !== 'reviewedHead'
         );
         if (promotionExtra.length > 0)
           throw new Error(
@@ -350,10 +356,18 @@ export function readRedirectConfig(active = apexMigrationActive) {
           );
         if (
           typeof promotion.qaEvidenceId !== 'string' ||
+          promotion.qaEvidenceId.length > 64 ||
           !QA_EVIDENCE_ID.test(promotion.qaEvidenceId)
         )
           throw new Error(
             `Invalid promotion.qaEvidenceId for 301 status in ${path}`
+          );
+        if (
+          typeof promotion.evidenceSha256 !== 'string' ||
+          !SHA256_HEX.test(promotion.evidenceSha256)
+        )
+          throw new Error(
+            `Invalid promotion.evidenceSha256 for 301 status in ${path}`
           );
         if (
           promotion.reviewedHead !== undefined &&
@@ -362,6 +376,55 @@ export function readRedirectConfig(active = apexMigrationActive) {
         )
           throw new Error(
             `Invalid promotion.reviewedHead for 301 status in ${path}`
+          );
+        const receiptRelPath = `apps/gateway/redirect-qa/${promotion.qaEvidenceId}.json`;
+        const receiptPath = `${REDIRECT_QA_DIR}/${promotion.qaEvidenceId}.json`;
+        let rawReceipt;
+        try {
+          if (!statSync(receiptPath).isFile())
+            throw new Error('not a regular file');
+          rawReceipt = readFileSync(receiptPath);
+        } catch {
+          throw new Error(
+            `Missing QA evidence receipt ${receiptRelPath} for 301 status in ${path}`
+          );
+        }
+        const actualSha = createHash('sha256').update(rawReceipt).digest('hex');
+        if (actualSha !== promotion.evidenceSha256)
+          throw new Error(
+            `QA evidence receipt SHA-256 mismatch for ${receiptRelPath} in ${path}`
+          );
+        let receipt;
+        try {
+          receipt = JSON.parse(rawReceipt.toString('utf8'));
+        } catch {
+          throw new Error(
+            `Invalid JSON in QA evidence receipt ${receiptRelPath}`
+          );
+        }
+        if (
+          !receipt ||
+          typeof receipt !== 'object' ||
+          Array.isArray(receipt) ||
+          receipt.id !== promotion.qaEvidenceId
+        )
+          throw new Error(
+            `QA evidence receipt id mismatch in ${receiptRelPath} for ${path}`
+          );
+        if (receipt.app !== app)
+          throw new Error(
+            `QA evidence receipt app mismatch in ${receiptRelPath} for ${app}`
+          );
+        if (receipt.status !== '301' || receipt.verdict !== 'pass')
+          throw new Error(
+            `QA evidence receipt did not approve 301 promotion in ${receiptRelPath}`
+          );
+        if (
+          promotion.reviewedHead !== undefined &&
+          receipt.reviewedHead !== promotion.reviewedHead
+        )
+          throw new Error(
+            `QA evidence receipt reviewedHead mismatch in ${receiptRelPath}`
           );
         if (config.vars[key] === '307')
           throw new Error(`Stale ${key}=307 in ${path}`);
@@ -610,14 +673,19 @@ async function main(argv) {
     return;
   }
   if (argv.includes('--render-redirect')) {
+    if (argv.includes('--no-preimage-check'))
+      throw new Error(
+        '--no-preimage-check is not allowed; --render-redirect always verifies against the live preimage pin'
+      );
     const pinFlag = argv.indexOf('--preimage');
     const pinPath =
       pinFlag !== -1 && argv[pinFlag + 1]
         ? argv[pinFlag + 1]
         : REDIRECT_LIVE_PREIMAGE;
-    const rendered = argv.includes('--no-preimage-check')
-      ? readRedirectConfig()
-      : renderVerifiedRedirectConfig({ active: apexMigrationActive, pinPath });
+    const rendered = renderVerifiedRedirectConfig({
+      active: apexMigrationActive,
+      pinPath,
+    });
     process.stdout.write(`${JSON.stringify(rendered, null, 2)}\n`);
     return;
   }
