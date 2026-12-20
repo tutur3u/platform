@@ -10,7 +10,6 @@ const APP_NAME_ALIASES: Readonly<Record<string, readonly string[]>> = {
   'docs-app': ['docs-app', 'docs'],
   hive: ['hive', 'worlds'],
   mind: ['mind', 'worlds'],
-  rewise: ['rewise', 'web'],
   storefront: ['storefront', 'store'],
 };
 
@@ -115,11 +114,8 @@ export function classifyStackBuildInfo(
   }
 
   // On an apex mount path, a response from Web's gateway family means the app
-  // is not mounted on that path yet, except for Web itself and /mira (rewise),
-  // which Web intentionally serves with 200 JSON build-info.
-  const webServesTarget =
-    expectedApp === 'web' ||
-    (expectedApp === 'rewise' && status === 200 && isJson);
+  // is not mounted on that path yet. Only Web owns its gateway responses.
+  const webServesTarget = expectedApp === 'web';
   if (isApexPath && !webServesTarget && gatewayFamily) {
     return unreachable(status);
   }

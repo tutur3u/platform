@@ -18,7 +18,7 @@ const SHA_OLD = 'c'.repeat(40);
 describe('stack prober classification and cost fence', () => {
   const json = { 'content-type': 'application/json; charset=utf-8' };
 
-  it('classifies Worker 200, 401/Access platform-known, gateway family, broken mounts, rewise /mira and Vercel', () => {
+  it('classifies Worker 200, 401/Access platform-known, gateway family, broken mounts and Vercel', () => {
     expect(
       classifyStackBuildInfo(
         200,
@@ -94,24 +94,25 @@ describe('stack prober classification and cost fence', () => {
         true
       )
     ).toMatchObject({ platform: 'vercel', commit: SHA_LIVE });
+  });
 
+  it('attributes only Rewise build information to its API Worker', () => {
+    const headers = new Headers({ ...json, server: 'cloudflare' });
+    const web = JSON.stringify({ appName: 'web', commitHash: SHA_MAIN });
+    const rewise = JSON.stringify({ appName: 'rewise', commitHash: SHA_LIVE });
     expect(
-      classifyStackBuildInfo(
-        200,
-        new Headers({
-          ...json,
-          server: 'cloudflare',
-          'x-gateway-family': 'api-core',
-        }),
-        JSON.stringify({ appName: 'web', commitHash: SHA_MAIN }),
-        'rewise',
-        true
-      )
-    ).toMatchObject({
-      platform: 'workers',
-      commit: SHA_MAIN,
-      gatewayFamily: 'api-core',
-    });
+      classifyStackBuildInfo(200, headers, rewise, 'rewise', false)
+    ).toMatchObject({ platform: 'workers', commit: SHA_LIVE });
+    expect(
+      classifyStackBuildInfo(200, headers, web, 'rewise', false)
+    ).toMatchObject({ platform: 'workers', commit: null, builtAt: null });
+    headers.set('x-gateway-family', 'api-core');
+    expect(
+      classifyStackBuildInfo(200, headers, web, 'rewise', true)
+    ).toMatchObject({ platform: 'unreachable', commit: null });
+    expect(
+      classifyStackBuildInfo(200, headers, rewise, 'rewise', true)
+    ).toMatchObject({ platform: 'unreachable', commit: null });
 
     expect(
       classifyStackBuildInfo(
