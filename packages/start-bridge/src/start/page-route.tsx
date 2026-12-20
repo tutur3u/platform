@@ -85,7 +85,11 @@ export function createBridgePageRoute(options: BridgePageRouteOptions) {
   const { BridgeError } = createBridgeStatusComponents();
   const lifetime = pageLifetime();
   function scopeKey(scope?: PageScope) {
-    return JSON.stringify([scope?.session, scope?.workspace]);
+    return JSON.stringify([
+      scope?.session,
+      scope?.workspace,
+      scope?.capability,
+    ]);
   }
   function BridgePageView() {
     const current = usePageGeneration();
@@ -101,6 +105,9 @@ export function createBridgePageRoute(options: BridgePageRouteOptions) {
     ) : null;
   }
   return {
+    // Warm the route chunk only. A successful speculative loader can be
+    // joined by a real navigation even before the first bridge view mounts.
+    preload: false,
     gcTime: 0,
     preloadGcTime: 0,
     preloadStaleTime: 0,
@@ -117,11 +124,9 @@ export function createBridgePageRoute(options: BridgePageRouteOptions) {
       handler: async ({
         location,
         abortController,
-        cause,
       }: {
         location: { href: string; pathname: string };
         abortController?: AbortController;
-        cause?: 'enter' | 'stay' | 'preload';
       }) => {
         const started = lifetime.snapshot();
         function emptyPage(): BridgePageData {
@@ -149,22 +154,19 @@ export function createBridgePageRoute(options: BridgePageRouteOptions) {
           // The page on screen (a refresh, or only its search params changed,
           // as forms that mirror fields into the URL do): keep it, and
           // everything typed in it. Never reload it by itself.
-          if (
-            cause !== 'preload' &&
-            shown &&
-            shown.pathname === location.pathname
-          ) {
+          if (shown && shown.pathname === location.pathname) {
             announceSessionExpired();
             return shown;
           }
           // A different page being entered holds nothing typed yet: reload it
           // once through sign-in (e.g. the invoice page right after a save).
           throw new BridgeSessionExpiredError({
-            autoReload: cause !== 'preload',
+            autoReload: true,
           });
         }
         if (!data) throw notFound();
         if (!isPageData(data)) refuseNonPage(data, location.href);
+        if (lifetime.wasRetired(data.scope)) return emptyPage();
         const page: BridgePageData = {
           ...(data as BridgePageData),
           pathname: location.pathname,
@@ -176,10 +178,7 @@ export function createBridgePageRoute(options: BridgePageRouteOptions) {
           signal: abortController?.signal,
         });
         checkCurrent();
-        // Speculation can warm modules and styles, but never retain an RSC
-        // tree or head under a predicted identity/workspace. The navigation
-        // requests its own authorized result, even for a settled preload.
-        return cause === 'preload' ? emptyPage() : page;
+        return page;
       },
     },
     head: ({ loaderData }: { loaderData?: BridgePageData }) =>

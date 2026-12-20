@@ -1,6 +1,6 @@
 import type { AnyRouter } from '@tanstack/react-router';
 import { onSessionEnding } from '@tuturuuu/utils/session-events';
-import { runtimeAppBase } from '../core/app-url';
+import { appRelativePathname } from '../core/app-url';
 import {
   isCapabilityParameter,
   PAGE_MUTATED,
@@ -12,11 +12,7 @@ import { announceSessionExpired } from './session-expired';
 const LIFETIME = Symbol.for('tuturuuu.start-bridge.page-lifetime');
 
 function segments(pathname: string) {
-  const base = runtimeAppBase();
-  const path =
-    base && pathname.startsWith(base + '/')
-      ? pathname.slice(base.length)
-      : pathname;
+  const path = appRelativePathname(pathname, undefined);
   return path.split('/').filter(Boolean);
 }
 
@@ -40,8 +36,12 @@ function createLifetime() {
   const listeners = new Set<() => void>();
   let generation = 0;
   let retiring = 0;
+  // Keep only an equality label across retirement. With no known session,
+  // only a document load can safely establish a fresh lifetime.
+  let lastSession: string | undefined;
+  let retired = false;
   let shown: BridgePageData | undefined;
-  let personal: { session: string; workspace: string } | undefined;
+  let personal: string | undefined;
 
   function purge() {
     generation++;
@@ -51,13 +51,17 @@ function createLifetime() {
     for (const notify of listeners) notify();
   }
   function revalidate(event: Event) {
-    if (routers.size) event.preventDefault();
-    purge();
+    if (routers.size || retired) event.preventDefault();
+    // A regular save or refresh reconciles the existing tree. Unmounting
+    // would discard drafts and replay effects that save on mount.
+    if (event.type !== PAGE_MUTATED) purge();
+    if (retired) return;
     for (const router of routers.keys()) void router.invalidate({ sync: true });
   }
   function retire() {
     // The notification may precede cookie deletion. Even overlapping resets
     // must replace active matches without refetching outgoing credentials.
+    retired = true;
     retiring++;
     purge();
     void Promise.allSettled(
@@ -105,10 +109,7 @@ function createLifetime() {
     const next = segments(destination);
     const canonical = encodeURIComponent(workspace);
     const matches = (part?: string) =>
-      part === canonical ||
-      (part === 'personal' &&
-        personal?.session === page.scope?.session &&
-        personal?.workspace === workspace);
+      part === canonical || (part === 'personal' && personal === workspace);
     return (
       !matches(path[index]) ||
       !matches(next[index]) ||
@@ -119,6 +120,10 @@ function createLifetime() {
   return {
     snapshot: () => generation,
     retiring: () => retiring > 0,
+    retired: () => retired,
+    wasRetired: (scope: BridgePageData['scope']) =>
+      retired &&
+      (!lastSession || !scope?.session || scope.session === lastSession),
     shown: () => shown,
     subscribe(notify: () => void) {
       listeners.add(notify);
@@ -127,17 +132,16 @@ function createLifetime() {
       };
     },
     commit(page?: BridgePageData) {
-      if (page?.generation !== generation) return;
-      if (personal?.session !== page.scope?.session) personal = undefined;
+      if (page?.generation !== generation || !page.pattern) return;
+      if (lastSession !== page.scope?.session) personal = undefined;
+      lastSession = page.scope?.session;
+      retired = false;
       const position = workspaceSegment(page);
       if (
         position?.path[position.index] === 'personal' &&
         page.scope?.workspace
       )
-        personal = {
-          session: page.scope.session,
-          workspace: page.scope.workspace,
-        };
+        personal = page.scope.workspace;
       shown = page;
       return () => {
         if (shown === page) shown = undefined;

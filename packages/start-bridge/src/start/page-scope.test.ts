@@ -65,6 +65,28 @@ describe('server page partitions', () => {
     }
   );
 
+  it.each([
+    'NEXT_LOCALE',
+    'NEXT_THEME',
+    'theme',
+    'sidebar_state',
+    'sidebar-collapsed',
+    'NEXT_SIDEBAR_COLLAPSED',
+    'NEXT_SIDEBAR_SIZE',
+    'sidebar-size',
+    'sidebar-behavior',
+    'sidebar-behavior-updated-at',
+    'main-content-size',
+    'ws-setup-attempted',
+    '__cf_bm',
+    '__cfseq',
+    '_cfuvid',
+  ])('keeps the session stable across %s changes', async (name) => {
+    expect(await load('actor=one; ' + name + '=changed')).toEqual(
+      await load('actor=one')
+    );
+  });
+
   it('separates the signed-out partition and canonicalizes names, order and chunks', async () => {
     expect(await load('')).not.toEqual(await load('__Host-ttr_session=one'));
     expect(
@@ -101,7 +123,7 @@ describe('server page partitions', () => {
   it('uses a separate domain for the digest and never shares missing contexts', async () => {
     const inputs = [[], null, null, null, null, null];
     const expected = createHash('sha256')
-      .update(JSON.stringify(['bridge-page', inputs, inputs, inputs, []]))
+      .update(JSON.stringify(['bridge-page', inputs, inputs, inputs]))
       .digest('hex');
     expect((await load(''))?.session).toBe(expected);
     expect(await resolvePageScope('alpha')).not.toEqual(
@@ -127,9 +149,11 @@ describe('server page partitions', () => {
   });
 
   it('partitions query capabilities without remounting on ordinary query edits', async () => {
-    expect(await load('', '/alpha/timer?token=one')).not.toEqual(
-      await load('', '/alpha/timer?token=two')
-    );
+    const first = await load('', '/alpha/timer?token=one');
+    const second = await load('', '/alpha/timer?token=two');
+    expect(first?.session).toBe(second?.session);
+    expect(first?.capability).not.toEqual(second?.capability);
+    expect(first?.capability).toMatch(/^[a-f0-9]{64}$/u);
     expect(await load('', '/alpha/timer?tab=one')).toEqual(
       await load('', '/alpha/timer?tab=two')
     );

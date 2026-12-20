@@ -3,6 +3,7 @@ import { act, cleanup, render, screen } from '@testing-library/react';
 import { announceSessionEnding } from '@tuturuuu/utils/session-events';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { SESSION_EXPIRED_EVENT } from './session-expired';
 import { BridgeDocument, createBridgePageRoute } from './page-route';
 
 const router = {
@@ -59,12 +60,15 @@ describe('window lifetime', () => {
 
   it('receives a cross-tab reset without echoing it', async () => {
     show();
+    const notice = vi.fn();
+    window.addEventListener(SESSION_EXPIRED_EVENT, notice, { once: true });
     await act(async () => {
       Channel.current.dispatchEvent(new MessageEvent('message'));
     });
     expect(screen.queryByText('private page')).toBeNull();
     expect(router.invalidate).toHaveBeenCalledOnce();
     expect(Channel.current.postMessage).not.toHaveBeenCalled();
+    expect(notice).toHaveBeenCalledOnce();
   });
 
   it('gates a stale render even when the router still exposes the old match', async () => {

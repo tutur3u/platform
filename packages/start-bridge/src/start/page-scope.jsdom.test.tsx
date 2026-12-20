@@ -7,12 +7,21 @@ import {
   Outlet,
   RouterProvider,
 } from '@tanstack/react-router';
-import { act, cleanup, render, screen } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import { announceSessionEnding } from '@tuturuuu/utils/session-events';
 import { useRouter as useNavigation } from '../next/navigation';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createBridgePageRoute, invalidateBridgePages } from './page-route';
+import { PAGE_MUTATED } from './page-events';
+import { SESSION_EXPIRED_EVENT } from './session-expired';
 import { installServerActionCallback } from './server-actions';
 
 let callAction: (id: string, args: unknown[]) => Promise<unknown>;
@@ -36,11 +45,19 @@ function barrier() {
   return { wait, release };
 }
 
-async function mount(path = '/alpha/timer', workspace = 'alpha') {
+let visitId = 0;
+async function mount(
+  path = '/alpha/timer',
+  workspace = 'alpha',
+  nativeIndex = false,
+  onMount?: () => void
+) {
+  const visit = ++visitId;
   let refresh!: () => void;
   const frames: string[] = [];
   const state = {
     session: 'one',
+    capability: 'first',
     workspace,
     value: 'draft',
     wait: Promise.resolve(),
@@ -49,10 +66,14 @@ async function mount(path = '/alpha/timer', workspace = 'alpha') {
     // A provider may retain the first identity in local state.
     refresh = useNavigation().refresh;
     const [owner] = useState(label);
+    useEffect(() => {
+      onMount?.();
+    }, [onMount]);
     frames.push(owner + '/' + value);
     return (
       <main>
         {owner}/{value}
+        <input aria-label="draft" />
       </main>
     );
   }
@@ -62,7 +83,11 @@ async function mount(path = '/alpha/timer', workspace = 'alpha') {
     await wait;
     return {
       pattern: '/[wsId]/timer',
-      scope: { session, workspace },
+      scope: {
+        session: visit + '/' + session,
+        workspace,
+        capability: state.capability,
+      },
       head: { meta: [{ title: value }], links: [] },
       html: {},
       body: {},
@@ -78,29 +103,41 @@ async function mount(path = '/alpha/timer', workspace = 'alpha') {
   const router = createRouter({
     routeTree: root.addChildren([
       page,
+      nativeIndex
+        ? createRoute({
+            getParentRoute: () => root,
+            path: '/',
+            component: () => <b>native home</b>,
+          })
+        : createRoute({
+            getParentRoute: () => root,
+            path: '/',
+            ...createBridgePageRoute({ load }),
+          }),
       createRoute({
         getParentRoute: () => root,
-        path: '/',
-        ...createBridgePageRoute({ load }),
+        path: 'warm',
+        loader: async () => 'public',
       }),
     ]),
     history: createMemoryHistory({ initialEntries: [path] }),
   });
   render(<RouterProvider router={router} />);
-  await screen.findByText('one/' + workspace + '/draft');
+  await screen.findByText(
+    nativeIndex ? 'native home' : 'one/' + workspace + '/draft'
+  );
   frames.length = 0;
   return { router, frames, state, load, options, refresh };
 }
 
 describe('private page lifetime', () => {
-  it('purges on sign-out before any further render, including a late preload', async () => {
+  it('purges on sign-out before any further render, including a late load', async () => {
     const { router, frames, state, options } = await mount();
 
     const slow = barrier();
     state.wait = slow.wait;
     const pending = options.loader.handler({
       location: { href: '/alpha/timer', pathname: '/alpha/timer' },
-      cause: 'preload',
     });
     await act(async () => announceSessionEnding());
     expect(screen.queryByRole('main')).toBeNull();
@@ -134,6 +171,16 @@ describe('private page lifetime', () => {
     }
   );
 
+  it('isolates a changed capability on the same workspace and route', async () => {
+    const { state, router, options } = await mount();
+    const input = screen.getByLabelText('draft');
+    const key = options.loaderDeps();
+    state.capability = 'second';
+    await act(() => router.invalidate());
+    expect(screen.queryByLabelText('draft')).not.toBe(input);
+    expect(options.loaderDeps()).not.toEqual(key);
+  });
+
   it('drops the old workspace while its replacement is pending and on back', async () => {
     const { router, frames, state } = await mount();
     const slow = barrier();
@@ -157,20 +204,11 @@ describe('private page lifetime', () => {
   });
 
   it('keeps private trees and head data out of speculative matches', async () => {
-    const { options, state, frames } = await mount();
-    state.workspace = 'beta';
-    const result = await options.loader.handler({
-      location: { href: '/beta/timer', pathname: '/beta/timer' },
-      cause: 'preload',
+    const { router, load, frames } = await mount();
+    await act(async () => {
+      await router.preloadRoute({ to: '/beta/timer' });
     });
-    expect(result).toEqual({
-      generation: expect.any(Number),
-      pattern: '',
-      head: { meta: [], links: [] },
-      html: {},
-      body: {},
-      content: null,
-    });
+    expect(load).toHaveBeenCalledOnce();
     expect(frames).toEqual([]);
   });
 
@@ -191,6 +229,9 @@ describe('private page lifetime', () => {
     'invalidates a %s before revalidation settles',
     async (reason) => {
       const { state, frames, load, refresh } = await mount();
+      const mutated = vi.fn();
+      if (reason !== 'permissions')
+        window.addEventListener(PAGE_MUTATED, mutated, { once: true });
       const slow = barrier();
       state.wait = slow.wait;
       state.value = 'fresh';
@@ -202,7 +243,10 @@ describe('private page lifetime', () => {
           expect(await callAction('timer#save', [])).toBe('saved');
         }
       });
-      expect(screen.queryByRole('main')).toBeNull();
+      if (reason !== 'permissions') expect(mutated).toHaveBeenCalledOnce();
+      if (reason === 'permissions')
+        expect(screen.queryByRole('main')).toBeNull();
+      else expect(screen.queryByText('one/alpha/draft')).not.toBeNull();
       expect(load).toHaveBeenCalledTimes(2);
       slow.release();
       await screen.findByText('one/alpha/fresh');
@@ -217,7 +261,7 @@ describe('private page lifetime', () => {
       meta: [{ title: 'draft' }],
       links: [],
     });
-    const target = { to: '/$', params: { _splat: 'alpha/history' } } as const;
+    const target = { to: '/warm' } as const;
     await act(async () => {
       await router.preloadRoute(target);
     });
@@ -229,7 +273,7 @@ describe('private page lifetime', () => {
           return false;
         },
       });
-      return paths.includes('/alpha/history');
+      return paths.includes('/warm');
     }
     expect(hasPreload()).toBe(true);
     await act(async () => {
@@ -316,7 +360,7 @@ describe('private page lifetime', () => {
     await expect(result).rejects.toMatchObject({ name: 'AbortError' });
   });
 
-  it('never commits an empty result when joining an in-flight preload', async () => {
+  it('loads only on a real visit after a preload starts', async () => {
     const { router, state, load } = await mount();
     const slow = barrier();
     const target = { to: '/$', params: { _splat: 'alpha/history' } } as const;
@@ -325,7 +369,7 @@ describe('private page lifetime', () => {
     await act(async () => {
       preload = router.preloadRoute(target).catch(() => undefined);
     });
-    expect(load).toHaveBeenCalledTimes(2);
+    expect(load).toHaveBeenCalledOnce();
     state.value = 'fresh';
     state.wait = Promise.resolve();
     await act(async () => {
@@ -334,6 +378,214 @@ describe('private page lifetime', () => {
       await Promise.all([preload, visiting]);
     });
     await screen.findByText('one/alpha/fresh');
+  });
+
+  it('renders when navigation and preload start in the same tick', async () => {
+    const { router, state, load } = await mount();
+    const slow = barrier();
+    const target = { to: '/$', params: { _splat: 'alpha/history' } } as const;
+    state.wait = slow.wait;
+    state.value = 'target';
+    await act(async () => {
+      const visit = router.navigate(target);
+      const preload = router.preloadRoute(target);
+      await Promise.resolve();
+      slow.release();
+      await Promise.all([visit, preload]);
+    });
+    expect(screen.queryByText('one/alpha/target')).not.toBeNull();
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it('renders a preloaded destination from a native index before any bridge view mounts', async () => {
+    const { router, state, load } = await mount('/', 'alpha', true);
+    const slow = barrier();
+    const target = { to: '/$', params: { _splat: 'alpha/history' } } as const;
+    state.wait = slow.wait;
+    let preload!: Promise<unknown>;
+    await act(async () => {
+      preload = router.preloadRoute(target);
+    });
+    state.value = 'fresh';
+    state.wait = Promise.resolve();
+    await act(async () => {
+      const visit = router.navigate(target);
+      slow.release();
+      await Promise.all([visit, preload]);
+    });
+    expect(screen.queryByText('one/alpha/fresh')).not.toBeNull();
+    expect(load).toHaveBeenCalledOnce();
+  });
+
+  it.each(['immediate', 'after navigation', 'marked refusal'])(
+    'ignores a retired action completion %s',
+    async (kind) => {
+      const { state, router, load, frames } = await mount();
+      const started = barrier();
+      const finish = barrier();
+      const notice = vi.fn();
+      const mutation = vi.fn();
+      window.addEventListener(PAGE_MUTATED, mutation);
+      window.addEventListener(SESSION_EXPIRED_EVENT, notice);
+      try {
+        await installServerActionCallback(async () => {
+          started.release();
+          await finish.wait;
+          return kind === 'marked refusal'
+            ? { __tuturuuuSessionExpired: true }
+            : { value: 'saved' };
+        });
+        const action = callAction('timer#save', []);
+        await started.wait;
+        await act(async () => announceSessionEnding());
+        expect(screen.queryByRole('main')).toBeNull();
+        state.value = 'outgoing';
+        if (kind !== 'immediate') {
+          state.session = 'two';
+          state.value = 'new';
+          await act(() => router.navigate({ to: '/alpha/history' }));
+          expect(screen.queryByText('two/alpha/new')).not.toBeNull();
+        }
+        const calls = load.mock.calls.length;
+        frames.length = 0;
+        await act(async () => {
+          finish.release();
+          await action;
+        });
+        expect(mutation).not.toHaveBeenCalled();
+        expect(load).toHaveBeenCalledTimes(calls);
+        expect(notice).not.toHaveBeenCalled();
+        expect(frames).toEqual([]);
+        if (kind === 'immediate') expect(screen.queryByRole('main')).toBeNull();
+      } finally {
+        window.removeEventListener(PAGE_MUTATED, mutation);
+        window.removeEventListener(SESSION_EXPIRED_EVENT, notice);
+      }
+    }
+  );
+
+  it('blocks background events after session end until a fresh visit', async () => {
+    const { state, router, load, refresh } = await mount();
+    await act(async () => announceSessionEnding());
+    await act(async () => {
+      invalidateBridgePages();
+      invalidateBridgePages('permissions');
+      refresh();
+      window.dispatchEvent(
+        new PageTransitionEvent('pageshow', { persisted: true })
+      );
+    });
+    expect(load).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('main')).toBeNull();
+    state.session = 'two';
+    await act(() => router.navigate({ to: '/alpha/history' }));
+    expect(screen.queryByText('two/alpha/draft')).not.toBeNull();
+    state.value = 'new';
+    await act(async () => {
+      invalidateBridgePages('permissions');
+    });
+    expect(screen.queryByText('two/alpha/new')).not.toBeNull();
+  });
+
+  it('purges at the bare mount even if the workspace has the mount name', async () => {
+    vi.stubGlobal('__tuturuuuAppBase', '/track');
+    try {
+      const { router, state } = await mount('/track/track/timer', 'track');
+      const slow = barrier();
+      state.wait = slow.wait;
+      let visit!: Promise<void>;
+      await act(async () => {
+        visit = router.navigate({ href: '/track' });
+      });
+      const shown = screen.queryByRole('main');
+      slow.release();
+      await act(() => visit);
+      expect(shown).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('suppresses an outgoing session on navigation until the server confirms a different label', async () => {
+    const { state, router, frames } = await mount();
+    await act(async () => announceSessionEnding());
+    state.value = 'outgoing';
+    state.capability = 'second';
+    await act(() => router.navigate({ to: '/alpha/history' }));
+    expect(screen.queryByRole('main')).toBeNull();
+    expect(frames).toEqual([]);
+    state.session = 'two';
+    state.value = 'new';
+    await act(() => router.navigate({ to: '/alpha/timer' }));
+    expect(screen.queryByText('two/alpha/new')).not.toBeNull();
+  });
+
+  it.each(['action', 'refresh'])(
+    'preserves typed input across a successful %s',
+    async (kind) => {
+      const { state, load, refresh } = await mount();
+      const input = screen.getByLabelText('draft') as HTMLInputElement;
+      fireEvent.change(input, { target: { value: 'unsaved note' } });
+      state.value = 'saved';
+      await installServerActionCallback(async () => ({ value: 'ok' }));
+      await act(async () => {
+        if (kind === 'action') await callAction('timer#save', []);
+        else refresh();
+      });
+      expect(load).toHaveBeenCalledTimes(2);
+      expect(screen.queryByText('one/alpha/saved')).not.toBeNull();
+      expect(screen.queryByLabelText('draft')).toBe(input);
+      expect(input.value).toBe('unsaved note');
+    }
+  );
+
+  it('bounds a successful action on mount to one revalidation', async () => {
+    let mounts = 0;
+    await installServerActionCallback(async () => ({ value: 'ok' }));
+    const { load } = await mount('/alpha/timer', 'alpha', false, () => {
+      // Cap the failing path so a remount regression cannot exhaust the worker.
+      if (++mounts <= 4) void callAction('inbox#markRead', []);
+    });
+    await waitFor(() => expect(load.mock.calls.length).toBeGreaterThan(1));
+    await act(async () => {});
+    expect(mounts).toBe(1);
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it('ignores even marked action replies while retired', async () => {
+    await mount();
+    await act(async () => announceSessionEnding());
+    const notice = vi.fn();
+    window.addEventListener(SESSION_EXPIRED_EVENT, notice);
+    try {
+      await installServerActionCallback(async () => ({
+        __tuturuuuSessionExpired: true,
+      }));
+      await act(async () => {
+        await callAction('timer#save', []);
+      });
+      expect(notice).not.toHaveBeenCalled();
+    } finally {
+      window.removeEventListener(SESSION_EXPIRED_EVENT, notice);
+    }
+  });
+
+  it('forgets a personal alias on a change of account', async () => {
+    const { router, state } = await mount('/personal/timer', 'alpha');
+    await act(() => router.navigate({ href: '/alpha/history' }));
+    state.session = 'two';
+    await act(() => router.invalidate());
+    expect(screen.queryByText('two/alpha/draft')).not.toBeNull();
+    const slow = barrier();
+    state.wait = slow.wait;
+    let visit!: Promise<void>;
+    await act(async () => {
+      visit = router.navigate({ href: '/personal/timer' });
+    });
+    const shown = screen.queryByRole('main');
+    slow.release();
+    await act(() => visit);
+    expect(shown).toBeNull();
   });
 
   it('keeps a confirmed personal alias and canonical workspace mounted while pending', async () => {
@@ -383,6 +635,8 @@ describe('private page lifetime', () => {
   it('preserves the draft when an action receives a marked session refusal', async () => {
     const { load } = await mount();
     const initial = screen.getByRole('main');
+    const notice = vi.fn();
+    window.addEventListener(SESSION_EXPIRED_EVENT, notice, { once: true });
     await installServerActionCallback(async () => ({
       error: 'Unauthorized',
       __tuturuuuSessionExpired: true,
@@ -392,11 +646,13 @@ describe('private page lifetime', () => {
     });
     expect(screen.queryByRole('main')).toBe(initial);
     expect(load).toHaveBeenCalledOnce();
+    expect(notice).toHaveBeenCalledOnce();
   });
 
   it('disables retention and background refresh even with router defaults', () => {
     const route = createBridgePageRoute({ load: async () => null });
     expect(route).toMatchObject({
+      preload: false,
       gcTime: 0,
       preloadGcTime: 0,
       preloadStaleTime: 0,

@@ -16,6 +16,7 @@ import {
   isSessionExpiredPayload,
 } from './session-expired';
 import { invalidateBridgePages } from './page-events';
+import { pageLifetime } from './page-lifetime';
 
 export interface EncodedFile {
   name: string;
@@ -184,8 +185,13 @@ export async function installServerActionCallback(
   const { encodeReply, setServerCallback } =
     await import('@vitejs/plugin-rsc/browser');
   setServerCallback(async (id: string, args: unknown[]) => {
+    const lifetime = pageLifetime();
+    const started = lifetime.snapshot();
     const input = await encodeActionCall(id, await encodeReply(args));
     const result = (await call(input)) as ServerActionResult | undefined;
+    // A late reply must not revalidate a retired or replacement session.
+    if (started !== lifetime.snapshot() || lifetime.retired())
+      return result?.value;
     if (isSessionExpiredPayload(result)) announceSessionExpired();
     else invalidateBridgePages();
     return result?.value;
