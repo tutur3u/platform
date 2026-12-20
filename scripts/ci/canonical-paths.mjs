@@ -7,8 +7,12 @@ function collapse(path) {
   const absolute = path.startsWith('/');
   const segments = path.split('/');
   for (const segment of segments.slice(absolute ? 1 : 0)) {
-    if (segment === '..') parts.pop();
-    else if (segment !== '.') parts.push(segment);
+    if (segment === '..') {
+      // Match proxies that merge slash runs before parent traversal.
+      // Keep other empty segments so duplicate mount separators still fail.
+      while (parts.at(-1) === '') parts.pop();
+      parts.pop();
+    } else if (segment !== '.') parts.push(segment);
   }
   if (['.', '..'].includes(segments.at(-1))) parts.push('');
   return (absolute ? '/' : '') + parts.join('/');
@@ -23,7 +27,7 @@ export function normalize(value) {
       return null;
     }
     path = collapse(path.normalize('NFKC').replaceAll('\\', '/'));
-    if (!path.includes('%')) return path.toLowerCase();
+    if (!/%[a-f0-9]{2}/i.test(path)) return path.toLowerCase();
   }
   return null;
 }
@@ -62,11 +66,15 @@ for (const app of Object.keys(registry.ONE_ORIGIN_APP_BASE_PATHS))
   hosts.set(app, app);
 hosts.set('infrastructure', 'infra');
 
-export function legacy(value, active) {
-  const input = value
+export function browserInput(value) {
+  return value
     .replace(/[\t\n\r]/g, '')
     .replace(/^[\u0000-\u0020]+|[\u0000-\u0020]+$/g, '')
     .replaceAll('\\', '/');
+}
+
+export function legacy(value, active) {
+  const input = browserInput(value);
   if (!input.startsWith('/') && !/^https?:/i.test(input)) return false;
   let url;
   try {

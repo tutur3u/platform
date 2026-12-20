@@ -1,7 +1,12 @@
 // This guard checks literal link destinations, including static template parts.
 // It does not follow assignments, array joins, arbitrary identifier aliases,
 // imports or transitive re-exports, or URLs embedded inside query parameters.
-import { legacy as isLegacy } from './canonical-paths.mjs';
+import {
+  browserInput,
+  legacy as isLegacy,
+  normalize,
+  workspaceOwner,
+} from './canonical-paths.mjs';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -53,16 +58,25 @@ function urlConstructor(node) {
 // origin or a protocol. Check both interpretations when followed by //.
 function destinations(value) {
   if (!value.includes(opaque)) return [value];
-  // An interpolation alone does not imply a root slash. Only treat a
-  // dynamic prefix as an origin or scheme when URL punctuation follows.
-  if (value.startsWith(opaque) && !/^(?:__expr__)+(?:[\\/]|:\/\/)/.test(value))
-    return [];
   const variants = [];
-  let path = value;
-  if (path.startsWith(opaque + '://')) path = path.slice(opaque.length + 1);
-  if (path.startsWith(opaque + '//')) variants.push(path.slice(opaque.length));
-  if (path.startsWith(opaque + '/')) {
-    path = '/' + path.slice(opaque.length).replace(/^\/+/, '');
+  let path = browserInput(value);
+  const prefix = /^(?:__expr__)+/.exec(path);
+  if (prefix) {
+    const suffix = path.slice(prefix[0].length);
+    if (suffix.startsWith('://')) path = suffix.slice(1);
+    else if (suffix.startsWith('/')) {
+      if (suffix.startsWith('//')) variants.push(suffix);
+      path = '/' + suffix.replace(/^\/+/, '');
+      // A ratio followed by prose has no literal path component.
+      if (/^\/__expr__\s/.test(path) && !path.slice(1).includes('/')) return [];
+    } else {
+      // A dynamic workspace prefix can include its own trailing slash.
+      // Require an actual workspace section before treating text as a link.
+      const section = normalize(suffix.split(/[?#]/, 1)[0]);
+      if (!section || !workspaceOwner(section.split('/').filter(Boolean)))
+        return [];
+      path = '/' + opaque + '/' + suffix;
+    }
   }
   // Insert boundaries at joins without changing literal slash runs.
   variants.push(path);
@@ -551,3 +565,45 @@ for (const source of [
 test('opaque origin still exposes workspace-first links', () => {
   assert.deepEqual(check('const href = `${getOrigin()}/team/boards/1`'), [1]);
 });
+
+for (const expression of [
+  '`${origin}${localePrefix}/team/boards/1`',
+  '`${`${origin}${localePrefix}`}/team/boards/1`',
+  'origin + localePrefix + "/team/boards/1"',
+  '`${origin}${localePrefix}/en/tasks/team/boards/1`',
+  '`${origin}${localePrefix}/tasks/`',
+  '`${origin}${localePrefix}/tasks//team/boards/1`',
+  '`${a}${b}//tasks.tuturuuu.com/team/boards/1`',
+  '`${a}${b}://tasks.tuturuuu.com/team/boards/1`',
+  '`${origin}\\\\team\\\\boards\\\\1`',
+  '`${protocol}\\\\\\\\tasks.tuturuuu.com/team/boards/1`',
+  '`${scheme}:/\\\\tasks.tuturuuu.com/team/boards/1`',
+  '` ${origin}/team/boards/1`',
+  '`\\t${origin}/team/boards/1`',
+  '`\\r${origin}/team/boards/1`',
+  '`\\n${origin}/team/boards/1`',
+  '` ${protocol}//tasks.tuturuuu.com/team/boards/1`',
+  '`${wsPrefix}boards/1`',
+  'wsPrefix + "boards/1"',
+  '`${wsPrefix}documents/doc-1`',
+  '`${`${wsPrefix}`}boards/1`',
+  '`${wsPath}%2fboards/1`',
+  '`${wsPath}／boards/1`',
+  '"/tasks//..%2fteam/boards/1"',
+]) {
+  test('dynamic path detection ' + expression, () => {
+    assert.deepEqual(check('const href = ' + expression), [1]);
+  });
+}
+
+for (const expression of [
+  '` ${(value*100).toFixed(1)}%`',
+  '`${used}/${total} (${pct}%)`',
+  '"https://tuturuuu.com/tasks/team/100%25"',
+  '"/api/v1/items/100%25"',
+  '"/wiki/100%25-coverage"',
+]) {
+  test('allow percent data ' + expression, () => {
+    assert.deepEqual(check('const href = ' + expression), []);
+  });
+}

@@ -211,3 +211,8 @@ test('invalid route encodings are collected with their paths', () => {
     files.map((file) => file + ':1')
   );
 });
+
+test('resolve repeated separators before parent traversal', () => {
+  const file = dashboard + 'x//../finance/page.tsx';
+  assert.deepEqual(violations([file], new Set(['finance']), []), [file]);
+});
