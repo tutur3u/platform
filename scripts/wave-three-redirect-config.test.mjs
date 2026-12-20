@@ -177,3 +177,106 @@ test('redirect rendering refuses a declaration that rebinds a serving app', (t) 
   assert.equal(conflict.status, 1);
   assert.match(conflict.stderr, /Conflicting CHAT_LEGACY_REDIRECT_STATUS/u);
 });
+
+test('redirect rendering refuses stale status vars, orphan vars, extra keys and unregistered files', (t) => {
+  const fixture = mkdtempSync(join(tmpdir(), 'redirect-stale-'));
+  t.after(() => rmSync(fixture, { recursive: true, force: true }));
+  for (const path of [
+    'scripts/active-app-mounts.mjs',
+    'scripts/apex-migration.mjs',
+    'packages/utils/src/app-mounts.ts',
+    relative(root, REDIRECT_CONFIG),
+  ]) {
+    mkdirSync(dirname(join(fixture, path)), { recursive: true });
+    cpSync(join(root, path), join(fixture, path));
+  }
+  const configPath = join(fixture, relative(root, REDIRECT_CONFIG));
+  const baseConfig = parseJsonc(readFileSync(configPath, 'utf8'));
+  const render = () =>
+    spawnSync(
+      process.execPath,
+      ['scripts/active-app-mounts.mjs', '--render-redirect'],
+      { cwd: fixture, encoding: 'utf8' }
+    );
+
+  // Explicit 301 on a new declared app renders its status var cleanly.
+  const chatPath = join(fixture, 'apps/gateway/redirect-apps/chat.json');
+  mkdirSync(dirname(chatPath), { recursive: true });
+  writeFileSync(
+    chatPath,
+    JSON.stringify({ service: 'tuturuuu-chat', status: '301' })
+  );
+  const explicit301 = render();
+  assert.equal(explicit301.status, 0, explicit301.stderr);
+  assert.equal(
+    JSON.parse(explicit301.stdout).vars.CHAT_LEGACY_REDIRECT_STATUS,
+    '301'
+  );
+
+  // Stale 307 var in committed config when declaration promotes to default 301 must fail.
+  writeFileSync(
+    configPath,
+    JSON.stringify({
+      ...baseConfig,
+      vars: { ...baseConfig.vars, CHAT_LEGACY_REDIRECT_STATUS: '307' },
+    })
+  );
+  writeFileSync(chatPath, JSON.stringify({ service: 'tuturuuu-chat' }));
+  const stale307 = render();
+  assert.equal(stale307.status, 1);
+  assert.match(stale307.stderr, /Stale CHAT_LEGACY_REDIRECT_STATUS=307/u);
+
+  // Orphan status var for an unlisted app must fail.
+  rmSync(chatPath);
+  writeFileSync(
+    configPath,
+    JSON.stringify({
+      ...baseConfig,
+      vars: { ...baseConfig.vars, GHOST_LEGACY_REDIRECT_STATUS: '307' },
+    })
+  );
+  const orphanVar = render();
+  assert.equal(orphanVar.status, 1);
+  assert.match(
+    orphanVar.stderr,
+    /Stale GHOST_LEGACY_REDIRECT_STATUS for unlisted legacy redirect app ghost/u
+  );
+
+  // Invalid committed status var must fail.
+  writeFileSync(
+    configPath,
+    JSON.stringify({
+      ...baseConfig,
+      vars: { ...baseConfig.vars, TASKS_LEGACY_REDIRECT_STATUS: '302' },
+    })
+  );
+  const invalidCommitted = render();
+  assert.equal(invalidCommitted.status, 1);
+  assert.match(
+    invalidCommitted.stderr,
+    /Invalid legacy redirect status for TASKS_LEGACY_REDIRECT_STATUS/u
+  );
+
+  // Restore clean committed config and test unexpected keys + unregistered fragment.
+  writeFileSync(configPath, JSON.stringify(baseConfig));
+  writeFileSync(
+    chatPath,
+    JSON.stringify({ service: 'tuturuuu-chat', status: '307', extra: true })
+  );
+  const extraKey = render();
+  assert.equal(extraKey.status, 1);
+  assert.match(extraKey.stderr, /Unexpected keys in .*chat\.json: extra/u);
+
+  rmSync(chatPath);
+  const ghostPath = join(fixture, 'apps/gateway/redirect-apps/ghost.json');
+  writeFileSync(
+    ghostPath,
+    JSON.stringify({ service: 'tuturuuu-ghost', status: '307' })
+  );
+  const unregistered = render();
+  assert.equal(unregistered.status, 1);
+  assert.match(
+    unregistered.stderr,
+    /Unregistered legacy redirect declaration ghost\.json/u
+  );
+});

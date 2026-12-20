@@ -5,13 +5,17 @@
 // status would silently drop that app's live redirect, so any difference fails
 // here until the pin is refreshed from a fresh provider read.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
   parseJsonc,
   REDIRECT_CONFIG,
   readRedirectConfig,
+  redirectPreimageProblems,
 } from './active-app-mounts.mjs';
 
 const PIN_PATH = fileURLToPath(
@@ -26,10 +30,6 @@ function appList(value) {
     .filter(Boolean);
 }
 
-function bindingKey({ binding, service }) {
-  return `${binding}=${service}`;
-}
-
 /** A binding as compared: every key, in a stable order. */
 function exactBinding(entry) {
   return JSON.stringify(
@@ -39,44 +39,7 @@ function exactBinding(entry) {
   );
 }
 
-/** Differences that would drop or change a serving redirect, or add one unreviewed. */
-function livePreimageProblems(config, live, { additions } = {}) {
-  const problems = [];
-  const vars = config?.vars ?? {};
-  const services = Array.isArray(config?.services) ? config.services : [];
-  for (const [name, value] of Object.entries(live.vars))
-    if (name !== 'SUBDOMAIN_REDIRECT_APPS' && vars[name] !== value)
-      problems.push(`${name} is ${JSON.stringify(vars[name])}, live ${value}`);
-  const apps = appList(vars.SUBDOMAIN_REDIRECT_APPS);
-  const liveApps = appList(live.vars.SUBDOMAIN_REDIRECT_APPS);
-  for (const app of liveApps)
-    if (!apps.includes(app))
-      problems.push(`SUBDOMAIN_REDIRECT_APPS drops live app ${app}`);
-  for (const entry of live.services) {
-    const matches = services.filter(({ binding }) => binding === entry.binding);
-    if (
-      matches.length !== 1 ||
-      exactBinding(matches[0]) !== exactBinding(entry)
-    )
-      problems.push(
-        `${entry.binding} must bind exactly ${entry.service}, found ${JSON.stringify(matches)}`
-      );
-  }
-  if (!additions) return problems;
-  for (const app of apps)
-    if (!liveApps.includes(app) && !additions.apps.includes(app))
-      problems.push(`SUBDOMAIN_REDIRECT_APPS adds unreviewed app ${app}`);
-  for (const [name, value] of Object.entries(vars))
-    if (!Object.hasOwn(live.vars, name) && additions.vars[name] !== value)
-      problems.push(`unreviewed var ${name}=${JSON.stringify(value)}`);
-  const known = new Set(
-    [...live.services, ...additions.services].map(exactBinding)
-  );
-  for (const entry of services)
-    if (!known.has(exactBinding(entry)))
-      problems.push(`unreviewed binding ${bindingKey(entry)}`);
-  return problems;
-}
+const livePreimageProblems = redirectPreimageProblems;
 
 test('the pin is a complete serving redirect: every live app has its binding', () => {
   assert.equal(pin.worker, 'tuturuuu-apex-redirect');
@@ -193,4 +156,91 @@ test('an unreviewed addition fails the comparison', () => {
     'unreviewed var GHOST_LEGACY_REDIRECT_STATUS="301"',
     'unreviewed binding APP_GHOST=tuturuuu-ghost',
   ]);
+});
+
+test('a dropped or altered reviewed addition status, app or binding fails parity', () => {
+  const rendered = readRedirectConfig(false);
+  const options = { additions: pin.reviewedAdditions };
+
+  // Silently dropping a reviewed 307 canary var would promote to 301 unreviewed.
+  const droppedStatusVars = { ...rendered.vars };
+  delete droppedStatusVars.CHAT_LEGACY_REDIRECT_STATUS;
+  assert.match(
+    livePreimageProblems(
+      { ...rendered, vars: droppedStatusVars },
+      pin,
+      options
+    ).join('\n'),
+    /reviewed var CHAT_LEGACY_REDIRECT_STATUS is undefined, expected "307"/u
+  );
+
+  // Flipping a reviewed 307 canary var to 301 without updating the pin must fail.
+  const promotedVars = {
+    ...rendered.vars,
+    CHAT_LEGACY_REDIRECT_STATUS: '301',
+  };
+  assert.match(
+    livePreimageProblems(
+      { ...rendered, vars: promotedVars },
+      pin,
+      options
+    ).join('\n'),
+    /unreviewed var CHAT_LEGACY_REDIRECT_STATUS="301"/u
+  );
+
+  // Dropping a reviewed app or binding from rendered output must fail.
+  const droppedAppVars = {
+    ...rendered.vars,
+    SUBDOMAIN_REDIRECT_APPS: appList(rendered.vars.SUBDOMAIN_REDIRECT_APPS)
+      .filter((entry) => entry !== 'chat')
+      .join(','),
+  };
+  assert.match(
+    livePreimageProblems(
+      { ...rendered, vars: droppedAppVars },
+      pin,
+      options
+    ).join('\n'),
+    /SUBDOMAIN_REDIRECT_APPS misses reviewed app chat/u
+  );
+
+  const droppedBinding = rendered.services.filter(
+    ({ binding }) => binding !== 'APP_CHAT'
+  );
+  assert.match(
+    livePreimageProblems(
+      { ...rendered, services: droppedBinding },
+      pin,
+      options
+    ).join('\n'),
+    /missing reviewed binding APP_CHAT=tuturuuu-chat/u
+  );
+});
+
+test('CLI --check-redirect-preimage passes on the repo pin and fails on drift', (t) => {
+  const script = fileURLToPath(
+    new URL('./active-app-mounts.mjs', import.meta.url)
+  );
+  const ok = spawnSync(
+    process.execPath,
+    [script, '--check-redirect-preimage'],
+    {
+      encoding: 'utf8',
+    }
+  );
+  assert.equal(ok.status, 0, ok.stderr);
+
+  const dir = mkdtempSync(join(tmpdir(), 'redirect-preimage-cli-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const badPinPath = join(dir, 'preimage.json');
+  const badPin = structuredClone(pin);
+  badPin.reviewedAdditions.vars.CHAT_LEGACY_REDIRECT_STATUS = '301';
+  writeFileSync(badPinPath, JSON.stringify(badPin));
+  const fail = spawnSync(
+    process.execPath,
+    [script, '--check-redirect-preimage', badPinPath],
+    { encoding: 'utf8' }
+  );
+  assert.equal(fail.status, 1);
+  assert.match(fail.stderr, /CHAT_LEGACY_REDIRECT_STATUS/u);
 });

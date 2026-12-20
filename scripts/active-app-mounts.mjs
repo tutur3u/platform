@@ -12,13 +12,14 @@
 //   node scripts/active-app-mounts.mjs --live <version.json>
 //   node scripts/active-app-mounts.mjs --verify-mount /<app> --receipt <signed.json>
 //   node scripts/active-app-mounts.mjs --render-redirect
+//   node scripts/active-app-mounts.mjs --check-redirect-preimage [preimage.json]
 //   node scripts/active-app-mounts.mjs --render-tasks-redirect [--permanent]
 //
 // `--live` takes a captured gateway version (the Workers versions API result,
 // or its `result`) and exits non-zero unless every committed mount path is
 // present in the capture. --verify-mount checks current serving deployments
 // and a signed-in acceptance receipt using the protected read credential.
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { APEX_MIGRATION } from './apex-migration.mjs';
 
@@ -29,12 +30,13 @@ export const REDIRECT_CONFIG = CONFIG.replace(
   /\.jsonc$/u,
   '.subdomain-redirect.jsonc'
 );
+export const REDIRECT_LIVE_PREIMAGE = `${ROOT}apps/gateway/redirect-live-preimage.json`;
 const WAVE_THREE_REDIRECT_APPS = ['learn', 'teach', 'nova', 'admin'];
 // Apps whose legacy host joins the redirect through a declaration in
 // apps/gateway/redirect-apps/<app>.json: `service` names the bound Worker and
 // optional `status` ('307' canary, '301' after signed-in QA) renders
 // `<APP>_LEGACY_REDIRECT_STATUS`.
-const DECLARED_REDIRECT_APPS = [
+export const DECLARED_REDIRECT_APPS = [
   ...WAVE_THREE_REDIRECT_APPS,
   'chat',
   'cms',
@@ -281,6 +283,20 @@ export function readRedirectConfig(active = apexMigrationActive) {
     .map((app) => app.trim())
     .filter(Boolean);
   const committedApps = new Set(apps);
+  const allowedDeclared = new Set(DECLARED_REDIRECT_APPS);
+  let declarationFiles = [];
+  try {
+    declarationFiles = readdirSync(`${ROOT}apps/gateway/redirect-apps`)
+      .filter((entry) => entry.endsWith('.json'))
+      .sort();
+  } catch (error) {
+    if (error?.code !== 'ENOENT') throw error;
+  }
+  for (const file of declarationFiles) {
+    const app = file.slice(0, -'.json'.length);
+    if (!allowedDeclared.has(app))
+      throw new Error(`Unregistered legacy redirect declaration ${file}`);
+  }
   const declared = [];
   for (const app of DECLARED_REDIRECT_APPS) {
     const path = `${ROOT}apps/gateway/redirect-apps/${app}.json`;
@@ -295,23 +311,30 @@ export function readRedirectConfig(active = apexMigrationActive) {
     if (typeof declaration?.service !== 'string' || !declaration.service.trim())
       throw new Error(`Missing ${binding} legacy redirect binding in ${path}`);
     const { status, ...service } = declaration;
+    const extraKeys = Object.keys(service).filter((key) => key !== 'service');
+    if (extraKeys.length > 0)
+      throw new Error(`Unexpected keys in ${path}: ${extraKeys.join(', ')}`);
+    const key = `${legacyKey(app)}_LEGACY_REDIRECT_STATUS`;
+    const defaultStatus = app === 'tasks' ? '307' : '301';
     if (status !== undefined) {
       if (!LEGACY_REDIRECT_STATUSES.has(status))
         throw new Error(`Invalid legacy redirect status in ${path}`);
-      const key = `${legacyKey(app)}_LEGACY_REDIRECT_STATUS`;
       // A serving app keeps its effective status: its committed variable, or
       // the Worker default (307 for Tasks, 301 otherwise).
       const effective =
         config.vars[key] ??
-        (committedApps.has(app)
-          ? app === 'tasks'
-            ? '307'
-            : '301'
-          : undefined);
+        (committedApps.has(app) ? defaultStatus : undefined);
       if (effective !== undefined && effective !== status)
         throw new Error(`Conflicting ${key} in ${path}`);
       if (config.vars[key] === undefined && !committedApps.has(app))
         config.vars[key] = status;
+    } else if (
+      config.vars[key] !== undefined &&
+      config.vars[key] !== defaultStatus
+    ) {
+      // Removing `status` promotes a bound host to the Worker's default status;
+      // refuse any surviving committed canary var (e.g. a stale 307).
+      throw new Error(`Stale ${key}=${config.vars[key]} in ${path}`);
     }
     if (!apps.includes(app)) apps.push(app);
     declared.push(app);
@@ -345,7 +368,10 @@ export function readRedirectConfig(active = apexMigrationActive) {
         values: (app) => [app],
       })
     : config;
-  for (const app of rendered.vars.SUBDOMAIN_REDIRECT_APPS.split(',')) {
+  const renderedApps = new Set(
+    rendered.vars.SUBDOMAIN_REDIRECT_APPS.split(',').filter(Boolean)
+  );
+  for (const app of renderedApps) {
     const binding = legacyBindingName(app);
     const matches = rendered.services.filter(
       (entry) => entry.binding === binding
@@ -355,7 +381,93 @@ export function readRedirectConfig(active = apexMigrationActive) {
         `Missing or ambiguous ${binding} legacy redirect binding`
       );
   }
+  for (const [name, value] of Object.entries(rendered.vars)) {
+    if (!name.endsWith('_LEGACY_REDIRECT_STATUS')) continue;
+    const app = name
+      .slice(0, -'_LEGACY_REDIRECT_STATUS'.length)
+      .toLowerCase()
+      .replace(/_/gu, '-');
+    if (!renderedApps.has(app))
+      throw new Error(`Stale ${name} for unlisted legacy redirect app ${app}`);
+    if (!LEGACY_REDIRECT_STATUSES.has(value))
+      throw new Error(
+        `Invalid legacy redirect status for ${name}: ${JSON.stringify(value)}`
+      );
+  }
   return rendered;
+}
+
+function redirectAppList(value) {
+  return String(value ?? '')
+    .split(',')
+    .map((app) => app.trim())
+    .filter(Boolean);
+}
+
+function exactRedirectBinding(entry) {
+  return JSON.stringify(
+    Object.fromEntries(
+      Object.entries(entry ?? {}).sort(([a], [b]) => (a < b ? -1 : 1))
+    )
+  );
+}
+
+/**
+ * Compare a rendered legacy-redirect config against the pinned live preimage
+ * and any reviewed additions. Fails on dropped live apps/bindings/vars,
+ * unreviewed additions, dropped reviewed status vars/apps/bindings, or stale
+ * legacy status vars.
+ */
+export function redirectPreimageProblems(config, live, { additions } = {}) {
+  const problems = [];
+  const vars = config?.vars ?? {};
+  const services = Array.isArray(config?.services) ? config.services : [];
+  for (const [name, value] of Object.entries(live.vars))
+    if (name !== 'SUBDOMAIN_REDIRECT_APPS' && vars[name] !== value)
+      problems.push(`${name} is ${JSON.stringify(vars[name])}, live ${value}`);
+  const apps = redirectAppList(vars.SUBDOMAIN_REDIRECT_APPS);
+  const liveApps = redirectAppList(live.vars.SUBDOMAIN_REDIRECT_APPS);
+  for (const app of liveApps)
+    if (!apps.includes(app))
+      problems.push(`SUBDOMAIN_REDIRECT_APPS drops live app ${app}`);
+  for (const entry of live.services) {
+    const matches = services.filter(({ binding }) => binding === entry.binding);
+    if (
+      matches.length !== 1 ||
+      exactRedirectBinding(matches[0]) !== exactRedirectBinding(entry)
+    )
+      problems.push(
+        `${entry.binding} must bind exactly ${entry.service}, found ${JSON.stringify(matches)}`
+      );
+  }
+  if (!additions) return problems;
+  for (const app of apps)
+    if (!liveApps.includes(app) && !additions.apps.includes(app))
+      problems.push(`SUBDOMAIN_REDIRECT_APPS adds unreviewed app ${app}`);
+  for (const app of additions.apps)
+    if (!apps.includes(app))
+      problems.push(`SUBDOMAIN_REDIRECT_APPS misses reviewed app ${app}`);
+  for (const [name, value] of Object.entries(vars))
+    if (!Object.hasOwn(live.vars, name) && additions.vars[name] !== value)
+      problems.push(`unreviewed var ${name}=${JSON.stringify(value)}`);
+  for (const [name, expected] of Object.entries(additions.vars))
+    if (!Object.hasOwn(live.vars, name) && vars[name] !== expected)
+      problems.push(
+        `reviewed var ${name} is ${JSON.stringify(vars[name])}, expected ${JSON.stringify(expected)}`
+      );
+  const known = new Set(
+    [...live.services, ...additions.services].map(exactRedirectBinding)
+  );
+  const renderedBindings = new Set(services.map(exactRedirectBinding));
+  for (const entry of services)
+    if (!known.has(exactRedirectBinding(entry)))
+      problems.push(`unreviewed binding ${entry.binding}=${entry.service}`);
+  for (const entry of additions.services)
+    if (!renderedBindings.has(exactRedirectBinding(entry)))
+      problems.push(
+        `missing reviewed binding ${entry.binding}=${entry.service}`
+      );
+  return problems;
 }
 
 function legacyKey(app) {
@@ -398,6 +510,23 @@ async function main(argv) {
   }
   if (argv.includes('--render-redirect')) {
     process.stdout.write(`${JSON.stringify(readRedirectConfig(), null, 2)}\n`);
+    return;
+  }
+  const preimageIndex = argv.indexOf('--check-redirect-preimage');
+  if (preimageIndex !== -1) {
+    const candidatePath = argv[preimageIndex + 1];
+    const pinPath =
+      candidatePath && !candidatePath.startsWith('--')
+        ? candidatePath
+        : REDIRECT_LIVE_PREIMAGE;
+    const pin = JSON.parse(readFileSync(pinPath, 'utf8'));
+    const problems = redirectPreimageProblems(readRedirectConfig(false), pin, {
+      additions: pin.reviewedAdditions,
+    });
+    if (problems.length > 0)
+      throw new Error(
+        `Redirect live preimage parity failed:\n${problems.join('\n')}`
+      );
     return;
   }
   const config = readCommittedConfig();
