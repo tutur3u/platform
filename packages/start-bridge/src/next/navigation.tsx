@@ -7,6 +7,7 @@ import {
 } from '@tanstack/react-router';
 import { createServerOnlyFn } from '@tanstack/react-start';
 import { createContext, useContext, useMemo } from 'react';
+import { invalidateBridgePages } from '../start/page-events';
 import { bridgeRedirect } from '../start/absolute-redirect';
 import { appRelativePathname, withAppBase } from '../start/base-path';
 
@@ -87,6 +88,7 @@ export function useRouter() {
         });
       },
       refresh: () => {
+        if (invalidateBridgePages()) return;
         router.clearCache();
         void router.invalidate({ sync: true });
       },

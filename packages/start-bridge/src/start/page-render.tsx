@@ -270,7 +270,7 @@ export async function resolveBridgePage<Page extends BridgePage>(
   const [metadata, viewport, scope] = await Promise.all([
     resolveMetadata(chain, props),
     resolveViewport(chain, props.params),
-    resolvePageScope(params.wsId),
+    resolvePageScope(params.wsId, url.searchParams),
   ]);
   // Key the page subtree on its matched pattern and route params so navigating
   // between catch-all pages remounts the page while keeping outer layouts and

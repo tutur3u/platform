@@ -1,28 +1,68 @@
+import { CLOUDFLARE_ACCESS_REQUEST_HEADERS } from '@tuturuuu/utils/cloudflare-access';
 import { maybeBridgeRequest } from '../core/request-context';
+import { isCapabilityParameter } from './page-events';
 
 export interface PageScope {
   session: string;
   workspace: string | null;
 }
 
-// Runs in the page's request after the app proxy. Only a domain-separated
-// digest reaches the browser. This is an equality partition, never an auth
-// decision. Rotation may conservatively discard a still-valid shell.
+// Keep the function request and the page proxy's effective credentials in
+// the partition. Never promote proxy overrides to ambient server authority.
+export const PAGE_PROXY_HEADERS = Symbol.for(
+  'tuturuuu.start-bridge.page-proxy-headers'
+);
+
+function sessionInputs(headers: Headers) {
+  const cookies: [string, string][] = [];
+  for (const part of headers.get('cookie')?.split(';') ?? []) {
+    const entry = part.trim();
+    if (!entry) continue;
+    const equal = entry.indexOf('=');
+    let name = equal < 0 ? entry : entry.slice(0, equal).trim();
+    try {
+      name = decodeURIComponent(name);
+    } catch {
+      /* Keep malformed names distinct. */
+    }
+    // Only known presentation preferences are safe to disregard. Keep
+    // unknown cookies, every chunk and the relative order of duplicates.
+    if (
+      ['NEXT_LOCALE', 'theme', 'sidebar_state', 'sidebar-collapsed'].includes(
+        name
+      )
+    )
+      continue;
+    cookies.push([name, equal < 0 ? '' : entry.slice(equal + 1)]);
+  }
+  cookies.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  return [
+    cookies,
+    ...['authorization', ...CLOUDFLARE_ACCESS_REQUEST_HEADERS].map((name) =>
+      headers.get(name)
+    ),
+  ];
+}
+
+// The app proxy still decides access. Only the opaque, domain-separated
+// equality label reaches the browser. Rotation can discard a valid shell.
 export async function resolvePageScope(
-  wsId: string | string[] | undefined
+  wsId: string | string[] | undefined,
+  query = new URLSearchParams()
 ): Promise<PageScope> {
   const context = maybeBridgeRequest();
-  const cookies = context?.cookieSource
-    .get('cookie')
-    ?.split(';')
-    .map((entry) => entry.trim())
-    .filter((entry) =>
-      /^(?:__(?:Host|Secure)-)?(?:sb-[\w-]+-auth-token|tuturuuu_(?:web_)?app_session(?:_refresh)?|tuturuuu_app_signed_out|tuturuuu_ended_sessions)(?:\.\d+)?=/u.test(
-        entry
-      )
-    );
-  const authorization = context?.request.headers.get('authorization');
-  const input = JSON.stringify(['bridge-page', authorization, cookies]);
+  const workspace = typeof wsId === 'string' ? wsId : null;
+  if (!context) return { workspace, session: crypto.randomUUID() };
+  const forwarded = context.locals.get(PAGE_PROXY_HEADERS) as
+    | Headers
+    | undefined;
+  const input = JSON.stringify([
+    'bridge-page',
+    sessionInputs(context.request.headers),
+    sessionInputs(context.cookieSource),
+    sessionInputs(forwarded ?? context.cookieSource),
+    [...query].filter(([name]) => isCapabilityParameter(name)),
+  ]);
   const digest = await crypto.subtle.digest(
     'SHA-256',
     new TextEncoder().encode(input)
@@ -31,6 +71,6 @@ export async function resolvePageScope(
     session: Array.from(new Uint8Array(digest), (byte) =>
       byte.toString(16).padStart(2, '0')
     ).join(''),
-    workspace: typeof wsId === 'string' ? wsId : null,
+    workspace,
   };
 }

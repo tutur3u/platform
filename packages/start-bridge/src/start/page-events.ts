@@ -6,8 +6,17 @@ export function invalidateBridgePages(
   reason: 'mutation' | 'permissions' = 'mutation'
 ) {
   if (typeof window !== 'undefined') {
-    window.dispatchEvent(
-      new Event(reason === 'permissions' ? PERMISSIONS_CHANGED : PAGE_MUTATED)
+    return !window.dispatchEvent(
+      new Event(reason === 'permissions' ? PERMISSIONS_CHANGED : PAGE_MUTATED, {
+        cancelable: true,
+      })
     );
   }
+  return false;
+}
+
+export function isCapabilityParameter(name: string) {
+  return /^(?:(?:share|access|invite|public)[_-]?)?(?:token|key|code)$/iu.test(
+    name
+  );
 }

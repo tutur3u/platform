@@ -11,6 +11,10 @@
  * travels as JSON entries with files base64-encoded. Large uploads belong in
  * storage uploads, not action arguments.
  */
+import {
+  announceSessionExpired,
+  isSessionExpiredPayload,
+} from './session-expired';
 import { invalidateBridgePages } from './page-events';
 
 export interface EncodedFile {
@@ -182,7 +186,8 @@ export async function installServerActionCallback(
   setServerCallback(async (id: string, args: unknown[]) => {
     const input = await encodeActionCall(id, await encodeReply(args));
     const result = (await call(input)) as ServerActionResult | undefined;
-    invalidateBridgePages();
+    if (isSessionExpiredPayload(result)) announceSessionExpired();
+    else invalidateBridgePages();
     return result?.value;
   });
 }

@@ -1,3 +1,4 @@
+import { PAGE_PROXY_HEADERS } from './page-scope';
 import { notFound, redirect } from '@tanstack/router-core';
 import { getNormalizedURL } from '@tanstack/router-core/ssr/server';
 import { maybeBridgeRequest } from '../core/request-context';
@@ -101,6 +102,7 @@ export async function resolvePageLocation(
   if (!visible) throw notFound();
   const context = maybeBridgeRequest();
   if (!context) return `${visible.pathname}${visible.search}`;
+  context.locals.delete(PAGE_PROXY_HEADERS);
   const base = context.appBase ?? '';
   const current = new URL(context.request.url);
   const isFunctionCall = isServerFnRequestUrl(context.request.url, {
@@ -129,6 +131,7 @@ export async function resolvePageLocation(
       waitUntil: context.waitUntil,
       cloudflare: context.cloudflare,
       dispatch: async (next) => {
+        context.locals.set(PAGE_PROXY_HEADERS, new Headers(next.headers));
         rewritten = new URL(next.url);
         return new Response(null, { status: 204 });
       },

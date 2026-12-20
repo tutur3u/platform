@@ -8,14 +8,13 @@ import {
   useRouter,
 } from '@tanstack/react-router';
 import { searchIdentity } from '@tuturuuu/utils/search-identity';
-import { onSessionEnding } from '@tuturuuu/utils/session-events';
 import {
   Fragment,
   type ReactNode,
   useLayoutEffect,
   useSyncExternalStore,
 } from 'react';
-import { PAGE_MUTATED, PERMISSIONS_CHANGED } from './page-events';
+import { pageLifetime } from './page-lifetime';
 import type { PageScope } from './page-scope';
 
 import { withAppBase } from '../core/app-url';
@@ -84,115 +83,15 @@ function refuseNonPage(data: unknown, href: string): never {
 
 export function createBridgePageRoute(options: BridgePageRouteOptions) {
   const { BridgeError } = createBridgeStatusComponents();
-  // This closure belongs to the route. Only mounted clients write it. SSR
-  // never shares the current session or page between requests.
-  let shown: BridgePageData | undefined;
-  let generation = 0;
-  let retiring = false;
-  const listeners = new Set<() => void>();
-  const subscribe = (notify: () => void) => {
-    listeners.add(notify);
-    return () => {
-      listeners.delete(notify);
-    };
-  };
-  const snapshot = () => generation;
+  const lifetime = pageLifetime();
   function scopeKey(scope?: PageScope) {
     return JSON.stringify([scope?.session, scope?.workspace]);
   }
   function BridgePageView() {
-    const router = useRouter();
+    const current = usePageGeneration();
     const data = useLoaderData({ strict: false }) as BridgePageData | undefined;
-    const current = useSyncExternalStore(subscribe, snapshot, () => 0);
     const page = data?.generation === current ? data : undefined;
-
-    useLayoutEffect(() => {
-      shown = page;
-      return () => {
-        if (shown === page) shown = undefined;
-      };
-    }, [page]);
-    useLayoutEffect(() => {
-      function purge() {
-        generation++;
-        shown = undefined;
-        router.clearCache();
-        for (const notify of listeners) notify();
-      }
-      function revalidate() {
-        purge();
-        void router.invalidate({ sync: true });
-      }
-      // The ending event can precede cookie deletion. Never fetch back the
-      // outgoing user's page while sign-out navigation is still pending.
-      function retire() {
-        purge();
-        // Replace even the active match (including its head and document
-        // attributes) without sending a request with the old credentials.
-        retiring = true;
-        void router.invalidate({ sync: true }).finally(() => {
-          retiring = false;
-        });
-      }
-      // Same-origin tabs can share the session. Broadcast only a reset,
-      // never identity, route, credentials or page data.
-      const channel =
-        typeof window.BroadcastChannel === 'function'
-          ? new window.BroadcastChannel('tuturuuu:bridge-session')
-          : undefined;
-      channel?.addEventListener('message', () => {
-        retire();
-        announceSessionExpired();
-      });
-      const stopEnding = onSessionEnding(() => {
-        retire();
-        channel?.postMessage(null);
-      });
-      const stopNavigation = router.subscribe(
-        'onBeforeLoad',
-        ({ toLocation }) => {
-          // A preload cannot authorize a visit. Retire its flight as well as
-          // settled data before the router plans the destination.
-          router.clearCache();
-          if (
-            shown?.scope?.workspace &&
-            shown.pathname !== toLocation.pathname
-          ) {
-            const previous = shown.pathname?.split('/') ?? [];
-            const next = toLocation.pathname.split('/');
-            const workspace = encodeURIComponent(shown.scope.workspace);
-            const index = previous.indexOf(workspace);
-            // An ambiguous segment (e.g. a mount also named for the workspace)
-            // or a rewrite with no visible workspace must fail closed.
-            if (
-              index < 0 ||
-              index !== previous.lastIndexOf(workspace) ||
-              previous.slice(0, index + 1).some((part, i) => part !== next[i])
-            )
-              purge();
-          }
-        }
-      );
-      const restore = (event: PageTransitionEvent) => {
-        if (event.persisted) revalidate();
-      };
-      const hide = (event: PageTransitionEvent) => {
-        if (event.persisted) purge();
-      };
-      window.addEventListener(PAGE_MUTATED, revalidate);
-      window.addEventListener(PERMISSIONS_CHANGED, revalidate);
-      window.addEventListener('pagehide', hide);
-      window.addEventListener('pageshow', restore);
-      return () => {
-        stopNavigation();
-        stopEnding();
-        channel?.close();
-        window.removeEventListener(PAGE_MUTATED, revalidate);
-        window.removeEventListener(PERMISSIONS_CHANGED, revalidate);
-        window.removeEventListener('pagehide', hide);
-        window.removeEventListener('pageshow', restore);
-      };
-    }, [router]);
+    useLayoutEffect(() => lifetime.commit(page), [page]);
     // Remount even stateful client layouts when the server reports a new
     // session or workspace on the same URL (including proxy rewrites).
     return page ? (
@@ -209,8 +108,8 @@ export function createBridgePageRoute(options: BridgePageRouteOptions) {
     // Partition loads by validated search as well as the private lifetime.
     // Keep search out of the React key so filter changes preserve drafts.
     loaderDeps: (input?: { search: Record<string, unknown> }) => [
-      generation,
-      scopeKey(shown?.scope),
+      lifetime.snapshot(),
+      scopeKey(lifetime.shown()?.scope),
       searchIdentity(input?.search ?? {}),
     ],
     loader: {
@@ -224,7 +123,7 @@ export function createBridgePageRoute(options: BridgePageRouteOptions) {
         abortController?: AbortController;
         cause?: 'enter' | 'stay' | 'preload';
       }) => {
-        const started = generation;
+        const started = lifetime.snapshot();
         function emptyPage(): BridgePageData {
           return {
             generation: started,
@@ -235,14 +134,18 @@ export function createBridgePageRoute(options: BridgePageRouteOptions) {
             content: null,
           };
         }
-        if (retiring) return emptyPage();
+        if (lifetime.retiring()) return emptyPage();
         const checkCurrent = () => {
-          if (started !== generation || abortController?.signal.aborted)
+          if (
+            started !== lifetime.snapshot() ||
+            abortController?.signal.aborted
+          )
             throw new DOMException('Page superseded', 'AbortError');
         };
         const data: unknown = await options.load(location.href);
         checkCurrent();
         if (isSessionExpiredPayload(data)) {
+          const shown = lifetime.shown();
           // The page on screen (a refresh, or only its search params changed,
           // as forms that mirror fields into the URL do): keep it, and
           // everything typed in it. Never reload it by itself.
@@ -280,7 +183,7 @@ export function createBridgePageRoute(options: BridgePageRouteOptions) {
       },
     },
     head: ({ loaderData }: { loaderData?: BridgePageData }) =>
-      loaderData ? loaderData.head : {},
+      loaderData?.generation === lifetime.snapshot() ? loaderData.head : {},
     component: BridgePageView,
     errorComponent: BridgeError,
   };
@@ -290,15 +193,27 @@ function isPageData(value: unknown): value is BridgePageData {
   return typeof value === 'object' && value !== null && 'html' in value;
 }
 
+function usePageGeneration() {
+  const router = useRouter();
+  const lifetime = pageLifetime();
+  useLayoutEffect(() => lifetime.bind(router), [router, lifetime]);
+  // Hydration must observe a retirement that happened before React mounted.
+  return useSyncExternalStore(
+    lifetime.subscribe,
+    lifetime.snapshot,
+    lifetime.snapshot
+  );
+}
+
 /** Start shell carrying the matched page's root `<html>`/`<body>` attributes. */
 export function BridgeDocument({ children }: { children: ReactNode }) {
   const matches = useMatches();
-  const page = matches.map((match) => match.loaderData).findLast(isPageData);
+  const current = usePageGeneration();
+  const loaded = matches.map((match) => match.loaderData).findLast(isPageData);
+  const page = loaded?.generation === current ? loaded : undefined;
   return (
     <html lang="en" {...(page?.html ?? {})} suppressHydrationWarning>
-      <head>
-        <HeadContent />
-      </head>
+      <head>{(!loaded || page) && <HeadContent />}</head>
       <body
         {...(page ? page.body : { style: { margin: 0, padding: 0 } })}
         suppressHydrationWarning
