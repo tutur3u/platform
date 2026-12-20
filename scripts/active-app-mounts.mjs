@@ -48,6 +48,8 @@ export const DECLARED_REDIRECT_APPS = [
   'storefront',
 ];
 const LEGACY_REDIRECT_STATUSES = new Set(['301', '307']);
+const QA_EVIDENCE_ID = /^[A-Za-z0-9][A-Za-z0-9._:/-]{2,127}$/u;
+const GIT_SHA = /^[0-9a-f]{40}$/u;
 const REGISTRY = `${ROOT}packages/utils/src/app-mounts.ts`;
 
 // This CLI also runs from CommonJS-oriented checkouts. Read the one literal
@@ -314,30 +316,75 @@ export function readRedirectConfig(active = apexMigrationActive) {
     const binding = legacyBindingName(app);
     if (typeof declaration?.service !== 'string' || !declaration.service.trim())
       throw new Error(`Missing ${binding} legacy redirect binding in ${path}`);
-    const { status, ...service } = declaration;
+    const { status, promotion, notes, ...service } = declaration;
     const extraKeys = Object.keys(service).filter((key) => key !== 'service');
     if (extraKeys.length > 0)
       throw new Error(`Unexpected keys in ${path}: ${extraKeys.join(', ')}`);
+    if (notes !== undefined && (typeof notes !== 'string' || !notes.trim()))
+      throw new Error(`Invalid notes field in ${path}`);
     const key = `${legacyKey(app)}_LEGACY_REDIRECT_STATUS`;
     const defaultStatus = app === 'tasks' ? '307' : '301';
+    const isCommitted = committedApps.has(app);
+    if (!isCommitted && status === undefined)
+      throw new Error(
+        `Missing status in ${path}; new declarations require "307" or a QA promotion record for "301"`
+      );
     if (status !== undefined) {
       if (!LEGACY_REDIRECT_STATUSES.has(status))
         throw new Error(`Invalid legacy redirect status in ${path}`);
+      if (!isCommitted && status === '301') {
+        if (
+          !promotion ||
+          typeof promotion !== 'object' ||
+          Array.isArray(promotion)
+        )
+          throw new Error(
+            `Missing promotion.qaEvidenceId for 301 status in ${path}`
+          );
+        const promotionExtra = Object.keys(promotion).filter(
+          (k) => k !== 'qaEvidenceId' && k !== 'reviewedHead'
+        );
+        if (promotionExtra.length > 0)
+          throw new Error(
+            `Unexpected promotion keys in ${path}: ${promotionExtra.join(', ')}`
+          );
+        if (
+          typeof promotion.qaEvidenceId !== 'string' ||
+          !QA_EVIDENCE_ID.test(promotion.qaEvidenceId)
+        )
+          throw new Error(
+            `Invalid promotion.qaEvidenceId for 301 status in ${path}`
+          );
+        if (
+          promotion.reviewedHead !== undefined &&
+          (typeof promotion.reviewedHead !== 'string' ||
+            !GIT_SHA.test(promotion.reviewedHead))
+        )
+          throw new Error(
+            `Invalid promotion.reviewedHead for 301 status in ${path}`
+          );
+        if (config.vars[key] === '307')
+          throw new Error(`Stale ${key}=307 in ${path}`);
+      } else if (promotion !== undefined) {
+        throw new Error(
+          `Unexpected promotion record for ${status} status in ${path}`
+        );
+      }
       // A serving app keeps its effective status: its committed variable, or
       // the Worker default (307 for Tasks, 301 otherwise).
       const effective =
-        config.vars[key] ??
-        (committedApps.has(app) ? defaultStatus : undefined);
+        config.vars[key] ?? (isCommitted ? defaultStatus : undefined);
       if (effective !== undefined && effective !== status)
         throw new Error(`Conflicting ${key} in ${path}`);
-      if (config.vars[key] === undefined && !committedApps.has(app))
+      if (config.vars[key] === undefined && !isCommitted)
         config.vars[key] = status;
+    } else if (promotion !== undefined) {
+      throw new Error(`Unexpected promotion record without status in ${path}`);
     } else if (
       config.vars[key] !== undefined &&
       config.vars[key] !== defaultStatus
     ) {
-      // Removing `status` promotes a bound host to the Worker's default status;
-      // refuse any surviving committed canary var (e.g. a stale 307).
+      // Refuse any surviving committed canary var (e.g. a stale 307).
       throw new Error(`Stale ${key}=${config.vars[key]} in ${path}`);
     }
     if (!apps.includes(app)) apps.push(app);
@@ -422,8 +469,27 @@ function exactRedirectBinding(entry) {
  * unreviewed additions, dropped reviewed status vars/apps/bindings, or stale
  * legacy status vars.
  */
-export function redirectPreimageProblems(config, live, { additions } = {}) {
+function isPlainObject(value) {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+export function redirectPreimageProblems(
+  config,
+  live,
+  { additions, allowUnreviewedAdditions = false } = {}
+) {
   const problems = [];
+  if (
+    !isPlainObject(live) ||
+    live.worker !== 'tuturuuu-apex-redirect' ||
+    !isPlainObject(live.version) ||
+    typeof live.version.id !== 'string' ||
+    !live.version.id.trim() ||
+    !isPlainObject(live.vars) ||
+    !Array.isArray(live.services)
+  ) {
+    return ['incomplete live preimage pin'];
+  }
   const vars = config?.vars ?? {};
   const services = Array.isArray(config?.services) ? config.services : [];
   for (const [name, value] of Object.entries(live.vars))
@@ -444,7 +510,18 @@ export function redirectPreimageProblems(config, live, { additions } = {}) {
         `${entry.binding} must bind exactly ${entry.service}, found ${JSON.stringify(matches)}`
       );
   }
-  if (!additions) return problems;
+  if (allowUnreviewedAdditions) return problems;
+  if (
+    !isPlainObject(additions) ||
+    !Array.isArray(additions.apps) ||
+    !isPlainObject(additions.vars) ||
+    !Array.isArray(additions.services) ||
+    typeof additions.reason !== 'string' ||
+    !additions.reason.trim()
+  ) {
+    problems.push('incomplete pin: missing or invalid reviewedAdditions');
+    return problems;
+  }
   for (const app of apps)
     if (!liveApps.includes(app) && !additions.apps.includes(app))
       problems.push(`SUBDOMAIN_REDIRECT_APPS adds unreviewed app ${app}`);
@@ -472,6 +549,26 @@ export function redirectPreimageProblems(config, live, { additions } = {}) {
         `missing reviewed binding ${entry.binding}=${entry.service}`
       );
   return problems;
+}
+
+/**
+ * Render the exact legacy-redirect release config and validate that exact
+ * rendered object against the live preimage pin before returning it.
+ */
+export function renderVerifiedRedirectConfig({
+  active = apexMigrationActive,
+  pinPath = REDIRECT_LIVE_PREIMAGE,
+} = {}) {
+  const rendered = readRedirectConfig(active);
+  const pin = JSON.parse(readFileSync(pinPath, 'utf8'));
+  const problems = redirectPreimageProblems(rendered, pin, {
+    additions: pin.reviewedAdditions,
+  });
+  if (problems.length > 0)
+    throw new Error(
+      `Redirect live preimage parity failed:\n${problems.join('\n')}`
+    );
+  return rendered;
 }
 
 function legacyKey(app) {
@@ -513,7 +610,15 @@ async function main(argv) {
     return;
   }
   if (argv.includes('--render-redirect')) {
-    process.stdout.write(`${JSON.stringify(readRedirectConfig(), null, 2)}\n`);
+    const pinFlag = argv.indexOf('--preimage');
+    const pinPath =
+      pinFlag !== -1 && argv[pinFlag + 1]
+        ? argv[pinFlag + 1]
+        : REDIRECT_LIVE_PREIMAGE;
+    const rendered = argv.includes('--no-preimage-check')
+      ? readRedirectConfig()
+      : renderVerifiedRedirectConfig({ active: apexMigrationActive, pinPath });
+    process.stdout.write(`${JSON.stringify(rendered, null, 2)}\n`);
     return;
   }
   const preimageIndex = argv.indexOf('--check-redirect-preimage');
@@ -523,14 +628,7 @@ async function main(argv) {
       candidatePath && !candidatePath.startsWith('--')
         ? candidatePath
         : REDIRECT_LIVE_PREIMAGE;
-    const pin = JSON.parse(readFileSync(pinPath, 'utf8'));
-    const problems = redirectPreimageProblems(readRedirectConfig(false), pin, {
-      additions: pin.reviewedAdditions,
-    });
-    if (problems.length > 0)
-      throw new Error(
-        `Redirect live preimage parity failed:\n${problems.join('\n')}`
-      );
+    renderVerifiedRedirectConfig({ active: apexMigrationActive, pinPath });
     return;
   }
   const config = readCommittedConfig();

@@ -69,7 +69,12 @@ test('the rendered release keeps every live redirect and adds only reviewed host
 });
 
 test('the activated render still keeps every live redirect', () => {
-  assert.deepEqual(livePreimageProblems(readRedirectConfig(true), pin), []);
+  assert.deepEqual(
+    livePreimageProblems(readRedirectConfig(true), pin, {
+      allowUnreviewedAdditions: true,
+    }),
+    []
+  );
 });
 
 test('any dropped app, binding or status fails the comparison', () => {
@@ -270,4 +275,55 @@ test('renders all four Storefront labels bound to tuturuuu-storefront at 307', (
       ]
     );
   }
+});
+
+test('preimage verification fails closed when reviewedAdditions is null or incomplete', () => {
+  const rendered = readRedirectConfig(false);
+  for (const bad of [undefined, null, {}, { apps: [] }]) {
+    const problems = livePreimageProblems(rendered, pin, { additions: bad });
+    assert.match(
+      problems.join('\n'),
+      /incomplete pin: missing or invalid reviewedAdditions/u
+    );
+  }
+  assert.match(
+    livePreimageProblems(rendered, null, {
+      additions: pin.reviewedAdditions,
+    }).join('\n'),
+    /incomplete live preimage pin/u
+  );
+});
+
+test('CLI --render-redirect validates the exact rendered release against the preimage pin', (t) => {
+  const script = fileURLToPath(
+    new URL('./active-app-mounts.mjs', import.meta.url)
+  );
+  const ok = spawnSync(process.execPath, [script, '--render-redirect'], {
+    encoding: 'utf8',
+  });
+  assert.equal(ok.status, 0, ok.stderr);
+  assert.deepEqual(JSON.parse(ok.stdout), readRedirectConfig());
+
+  const dir = mkdtempSync(join(tmpdir(), 'redirect-render-pin-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const nullAdditionsPin = join(dir, 'null-additions.json');
+  writeFileSync(
+    nullAdditionsPin,
+    JSON.stringify({ ...pin, reviewedAdditions: null })
+  );
+  const failNull = spawnSync(
+    process.execPath,
+    [script, '--render-redirect', '--preimage', nullAdditionsPin],
+    { encoding: 'utf8' }
+  );
+  assert.equal(failNull.status, 1);
+  assert.match(failNull.stderr, /missing or invalid reviewedAdditions/u);
+
+  const missingPin = join(dir, 'does-not-exist.json');
+  const failMissing = spawnSync(
+    process.execPath,
+    [script, '--render-redirect', '--preimage', missingPin],
+    { encoding: 'utf8' }
+  );
+  assert.equal(failMissing.status, 1);
 });

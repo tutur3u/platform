@@ -40,7 +40,11 @@ test('redirect rendering refuses a live host with no service binding', (t) => {
   const command = () =>
     spawnSync(
       process.execPath,
-      ['scripts/active-app-mounts.mjs', '--render-redirect'],
+      [
+        'scripts/active-app-mounts.mjs',
+        '--render-redirect',
+        '--no-preimage-check',
+      ],
       { cwd: fixture, encoding: 'utf8' }
     );
   const invalid = command();
@@ -80,7 +84,11 @@ test('redirect rendering carries a declared app canary status', (t) => {
     writeFileSync(fragment, JSON.stringify(declaration));
     return spawnSync(
       process.execPath,
-      ['scripts/active-app-mounts.mjs', '--render-redirect'],
+      [
+        'scripts/active-app-mounts.mjs',
+        '--render-redirect',
+        '--no-preimage-check',
+      ],
       { cwd: fixture, encoding: 'utf8' }
     );
   };
@@ -95,11 +103,44 @@ test('redirect rendering carries a declared app canary status', (t) => {
     [{ service: 'tuturuuu-chat', binding: 'APP_CHAT' }]
   );
 
-  const permanent = render({ service: 'tuturuuu-chat' });
-  assert.equal(permanent.status, 0, permanent.stderr);
+  // New declarations cannot omit status or jump to 301 without QA evidence.
+  const omitted = render({ service: 'tuturuuu-chat' });
+  assert.equal(omitted.status, 1);
+  assert.match(omitted.stderr, /Missing status in .*chat\.json/u);
+
+  const unverifiedPermanent = render({
+    service: 'tuturuuu-chat',
+    status: '301',
+  });
+  assert.equal(unverifiedPermanent.status, 1);
+  assert.match(
+    unverifiedPermanent.stderr,
+    /Missing promotion\.qaEvidenceId for 301 status/u
+  );
+
+  const canaryWithPromotion = render({
+    service: 'tuturuuu-chat',
+    status: '307',
+    promotion: { qaEvidenceId: 'QA-20261220-CHAT-001' },
+  });
+  assert.equal(canaryWithPromotion.status, 1);
+  assert.match(
+    canaryWithPromotion.stderr,
+    /Unexpected promotion record for 307 status/u
+  );
+
+  const promoted = render({
+    service: 'tuturuuu-chat',
+    status: '301',
+    promotion: {
+      qaEvidenceId: 'QA-20261220-CHAT-001',
+      reviewedHead: 'dc05d3915214b26b6a0eaae23abeba0a9439cd78',
+    },
+  });
+  assert.equal(promoted.status, 0, promoted.stderr);
   assert.equal(
-    JSON.parse(permanent.stdout).vars.CHAT_LEGACY_REDIRECT_STATUS,
-    undefined
+    JSON.parse(promoted.stdout).vars.CHAT_LEGACY_REDIRECT_STATUS,
+    '301'
   );
 
   const invalid = render({ service: 'tuturuuu-chat', status: '302' });
@@ -125,7 +166,11 @@ test('redirect rendering refuses a declaration that rebinds a serving app', (t) 
     writeFileSync(fragment, JSON.stringify(declaration));
     return spawnSync(
       process.execPath,
-      ['scripts/active-app-mounts.mjs', '--render-redirect'],
+      [
+        'scripts/active-app-mounts.mjs',
+        '--render-redirect',
+        '--no-preimage-check',
+      ],
       { cwd: fixture, encoding: 'utf8' }
     );
   };
@@ -171,7 +216,11 @@ test('redirect rendering refuses a declaration that rebinds a serving app', (t) 
   );
   const conflict = spawnSync(
     process.execPath,
-    ['scripts/active-app-mounts.mjs', '--render-redirect'],
+    [
+      'scripts/active-app-mounts.mjs',
+      '--render-redirect',
+      '--no-preimage-check',
+    ],
     { cwd: fixture, encoding: 'utf8' }
   );
   assert.equal(conflict.status, 1);
@@ -195,16 +244,24 @@ test('redirect rendering refuses stale status vars, orphan vars, extra keys and 
   const render = () =>
     spawnSync(
       process.execPath,
-      ['scripts/active-app-mounts.mjs', '--render-redirect'],
+      [
+        'scripts/active-app-mounts.mjs',
+        '--render-redirect',
+        '--no-preimage-check',
+      ],
       { cwd: fixture, encoding: 'utf8' }
     );
 
-  // Explicit 301 on a new declared app renders its status var cleanly.
+  // Explicit 301 on a new declared app requires a valid QA promotion record.
   const chatPath = join(fixture, 'apps/gateway/redirect-apps/chat.json');
   mkdirSync(dirname(chatPath), { recursive: true });
   writeFileSync(
     chatPath,
-    JSON.stringify({ service: 'tuturuuu-chat', status: '301' })
+    JSON.stringify({
+      service: 'tuturuuu-chat',
+      status: '301',
+      promotion: { qaEvidenceId: 'QA-20261220-CHAT-001' },
+    })
   );
   const explicit301 = render();
   assert.equal(explicit301.status, 0, explicit301.stderr);
@@ -213,7 +270,7 @@ test('redirect rendering refuses stale status vars, orphan vars, extra keys and 
     '301'
   );
 
-  // Stale 307 var in committed config when declaration promotes to default 301 must fail.
+  // Stale 307 var in committed config when promoting to 301 must fail.
   writeFileSync(
     configPath,
     JSON.stringify({
@@ -221,7 +278,6 @@ test('redirect rendering refuses stale status vars, orphan vars, extra keys and 
       vars: { ...baseConfig.vars, CHAT_LEGACY_REDIRECT_STATUS: '307' },
     })
   );
-  writeFileSync(chatPath, JSON.stringify({ service: 'tuturuuu-chat' }));
   const stale307 = render();
   assert.equal(stale307.status, 1);
   assert.match(stale307.stderr, /Stale CHAT_LEGACY_REDIRECT_STATUS=307/u);

@@ -186,7 +186,11 @@ function plain(status: number, body: string) {
 function legacyRedirectStatus(app: string, env: SubdomainRedirectEnv) {
   const configured =
     env[`${app.replace(/-/gu, '_').toUpperCase()}_LEGACY_REDIRECT_STATUS`];
-  if (typeof configured === 'string' || app === 'tasks')
+  if (
+    typeof configured === 'string' ||
+    app === 'tasks' ||
+    STRICT_CANONICAL_REDIRECT_APPS.has(app)
+  )
     return parseOneOriginRedirectStatus(
       typeof configured === 'string' ? configured : undefined
     );

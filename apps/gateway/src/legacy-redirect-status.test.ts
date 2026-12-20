@@ -25,7 +25,10 @@ describe('legacy redirect status', () => {
   it.each([
     ['chat', '307', 307],
     ['chat', '301', 301],
-    ['cms', undefined, 301],
+    ['cms', undefined, 307],
+    ['pay', undefined, 307],
+    ['pay', '301', 301],
+    ['mail', undefined, 301],
   ])(
     'answers %s navigations with its configured status (%s)',
     async (app, configured, status) => {

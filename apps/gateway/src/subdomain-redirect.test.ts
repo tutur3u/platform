@@ -29,16 +29,16 @@ const navigation = {
 
 describe('handleSubdomainRedirect', () => {
   it.each([
-    ['infra', '/admin'],
-    ['admin', '/admin'],
-    ['infrastructure', '/admin'],
-    ['store', '/storefront'],
-    ['stores', '/storefront'],
-    ['storefronts', '/storefront'],
-    ['storefront', '/storefront'],
-  ])(
+    ['infra', '/admin', 301],
+    ['admin', '/admin', 301],
+    ['infrastructure', '/admin', 301],
+    ['store', '/storefront', 307],
+    ['stores', '/storefront', 307],
+    ['storefronts', '/storefront', 307],
+    ['storefront', '/storefront', 307],
+  ] as const)(
     'routes legacy %s navigation to its canonical mount',
-    async (app, base) => {
+    async (app, base, expectedStatus) => {
       const { env, fetch } = setup(app, app);
       const response = await handleSubdomainRedirect(
         new Request(`https://${app}.tuturuuu.com/vi/personal?ref=a%2Fb&ref=x`, {
@@ -47,7 +47,7 @@ describe('handleSubdomainRedirect', () => {
         env
       );
 
-      expect(response.status).toBe(301);
+      expect(response.status).toBe(expectedStatus);
       expect(response.headers.get('location')).toBe(
         `https://tuturuuu.com${base}/vi/personal?ref=a%2Fb&ref=x`
       );
