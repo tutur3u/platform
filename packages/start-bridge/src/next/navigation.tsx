@@ -87,7 +87,8 @@ export function useRouter() {
         });
       },
       refresh: () => {
-        void router.invalidate();
+        router.clearCache();
+        void router.invalidate({ sync: true });
       },
       back: () => router.history.back(),
       forward: () => router.history.forward(),

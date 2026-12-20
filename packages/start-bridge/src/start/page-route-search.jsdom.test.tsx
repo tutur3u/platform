@@ -16,7 +16,7 @@ import {
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { createElement, type ReactNode } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { createBridgePageRoute } from './page-route';
+import { createBridgePageRoute, invalidateBridgePages } from './page-route';
 
 const injectedScripts: HTMLScriptElement[] = [];
 
@@ -226,7 +226,7 @@ describe('createBridgePageRoute search-keyed cache isolation across bridge apps'
     { app: 'admin', basepath: '/admin', prefix: '/admin' },
     { app: 'workspace', basepath: '/workspace', prefix: '/workspace' },
   ])(
-    'never reuses cached preload data for distinct search params ($app)',
+    'keeps speculation empty and loads each distinct search on visit ($app)',
     async ({ basepath, prefix }) => {
       if (basepath) {
         (globalThis as Record<string, unknown>).__tuturuuuAppBase = basepath;
@@ -250,6 +250,11 @@ describe('createBridgePageRoute search-keyed cache isolation across bridge apps'
 
       await act(async () => {
         await router.preloadRoute({ href: `${prefix}/shop?a=1` } as never);
+        expect(loaded).toHaveLength(1);
+        await router.navigate({ href: `${prefix}/shop?a=1` });
+      });
+      expect(shown()).toContain('/shop?a=1');
+      await act(async () => {
         await router.navigate({ href: `${prefix}/shop?a=2` });
       });
 
@@ -260,7 +265,25 @@ describe('createBridgePageRoute search-keyed cache isolation across bridge apps'
     }
   );
 
-  it('keeps in-flight preload isolated from navigation to a different search value', async () => {
+  it('does not join a simultaneous preload for another search', async () => {
+    window.history.replaceState(null, '', '/home');
+    const loaded: string[] = [];
+    const router = makeRouter(async (href) => {
+      loaded.push(href);
+      return pageData(href);
+    });
+    render(<RouterProvider router={router} />);
+    await screen.findByText('/home');
+    await act(async () => {
+      const preload = router.preloadRoute({ href: '/shop?a=1' } as never);
+      await router.navigate({ href: '/shop?a=2' });
+      await preload;
+    });
+    expect(shown()).toBe('/shop?a=2');
+    expect(loaded).toEqual(['/home', '/shop?a=2']);
+  });
+
+  it('keeps a late search response from replacing a newer visit', async () => {
     window.history.replaceState(null, '', '/home');
     const gate = deferred();
     const loaded: string[] = [];
@@ -273,7 +296,11 @@ describe('createBridgePageRoute search-keyed cache isolation across bridge apps'
     render(<RouterProvider router={router} />);
     expect(await screen.findByText('/home')).toBeTruthy();
 
-    const pendingPreload = router.preloadRoute({ href: '/shop?a=1' } as never);
+    let pending!: Promise<void>;
+    await act(async () => {
+      pending = router.navigate({ href: '/shop?a=1' });
+    });
+    await waitFor(() => expect(loaded).toContain('/shop?a=1'));
     await act(async () => {
       await router.navigate({ href: '/shop?a=2' });
     });
@@ -281,13 +308,13 @@ describe('createBridgePageRoute search-keyed cache isolation across bridge apps'
 
     await act(async () => {
       gate.resolve();
-      await pendingPreload;
+      await pending;
     });
     expect(shown()).toBe('/shop?a=2');
     expect(loaded).toEqual(['/home', '/shop?a=1', '/shop?a=2']);
   });
 
-  it('shares data across equivalent validateSearch defaults (/shop vs /shop?page=1) without wrong-data reuse', async () => {
+  it('shares match identity across equivalent validated defaults without wrong-data reuse', async () => {
     const addsDefault = (search: Record<string, unknown>) => ({
       ...search,
       page: search.page ?? 1,
@@ -313,14 +340,17 @@ describe('createBridgePageRoute search-keyed cache isolation across bridge apps'
     const page2 = leafMatch(router, '/shop?page=2');
 
     // Equivalent validated search shares one cache key and valid data.
-    expect(bareShop.loaderDeps).toEqual({ page: 1 });
-    expect(explicitPage1.loaderDeps).toEqual({ page: 1 });
+    expect(bareShop.search).toEqual({ page: 1 });
+    expect(explicitPage1.search).toEqual({ page: 1 });
+    expect(bareShop.loaderDeps).toEqual(explicitPage1.loaderDeps);
     expect(bareShop.id).toBe(explicitPage1.id);
-    expect(page2.loaderDeps).toEqual({ page: 2 });
+    expect(page2.search).toEqual({ page: 2 });
+    expect(page2.loaderDeps).not.toEqual(explicitPage1.loaderDeps);
     expect(page2.id).not.toBe(explicitPage1.id);
 
     await act(async () => {
       await router.preloadRoute({ href: '/shop?page=1' } as never);
+      expect(loaded).toHaveLength(1);
       await router.navigate({ href: '/shop' });
     });
     expect(loaded).toHaveLength(2);
@@ -340,11 +370,63 @@ describe('createBridgePageRoute search-keyed cache isolation across bridge apps'
 
     await act(async () => {
       await router.preloadRoute({ href: '/login?refresh=1' } as never);
+      expect(loaded).toHaveLength(3);
+      await router.navigate({ href: '/login?refresh=1' });
       await router.navigate({ href: '/login?refresh=0' });
     });
     expect(loaded).toHaveLength(5);
     expect(loaded[3]).toContain('refresh=1');
     expect(loaded[4]).toContain('refresh=0');
+  });
+
+  it('partitions canonical search by committed scope and permission generation', async () => {
+    window.history.replaceState(null, '', '/shop');
+    let scope = { session: 'first', workspace: 'alpha', capability: 'one' };
+    let label = 'initial';
+    const router = makeRouter(async () => ({ ...pageData(label), scope }), {
+      rootValidateSearch: (search) => ({ ...search, page: search.page ?? 1 }),
+    });
+    render(<RouterProvider router={router} />);
+    await screen.findByText(label);
+
+    function identities() {
+      const first = leafMatch(router, '/shop').id;
+      const second = leafMatch(router, '/shop?page=2').id;
+      expect(leafMatch(router, '/shop?page=1').id).toBe(first);
+      expect(second).not.toBe(first);
+      return { first, second };
+    }
+    let previous = identities();
+    for (const field of ['session', 'workspace', 'capability'] as const) {
+      scope = { ...scope, [field]: 'replacement' };
+      label = field;
+      await act(() => router.invalidate());
+      await screen.findByText(label);
+      const current = identities();
+      expect(current.first).not.toBe(previous.first);
+      expect(current.second).not.toBe(previous.second);
+      previous = current;
+    }
+
+    label = 'revalidated';
+    await act(async () => {
+      invalidateBridgePages('permissions');
+    });
+    await screen.findByText(label);
+    const current = identities();
+    expect(current.first).not.toBe(previous.first);
+    expect(current.second).not.toBe(previous.second);
+  });
+
+  it('distinguishes query grants without copying them into match IDs', () => {
+    const router = makeRouter(async (href) => pageData(href));
+    const first = leafMatch(router, '/shop?token=example-grant-a');
+    const second = leafMatch(router, '/shop?token=example-grant-b');
+    expect(first.id).not.toBe(second.id);
+    for (const match of [first, second]) {
+      expect(match.id).not.toContain('example-grant');
+      expect(JSON.stringify(match.loaderDeps)).not.toContain('example-grant');
+    }
   });
 
   it('keeps browser URL ?refresh=1.0 on equal-value no-op edit while canonical router search is { refresh: 1 }', async () => {

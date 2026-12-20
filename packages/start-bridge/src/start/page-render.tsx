@@ -14,6 +14,7 @@ import {
   resolveViewport,
   toHead,
 } from './metadata';
+import { type PageScope, resolvePageScope } from './page-scope';
 import { requestLocale, setPageParams } from './page-params';
 
 /**
@@ -44,6 +45,7 @@ export interface BridgePageModules {
 
 export interface ResolvedBridgePage {
   status: 200;
+  scope: PageScope;
   pattern: string;
   head: BridgeHead;
   /** Attributes of the root layout's `<html>` and `<body>`, if it renders them. */
@@ -265,9 +267,10 @@ export async function resolveBridgePage<Page extends BridgePage>(
     params: Promise.resolve(params),
     searchParams: Promise.resolve(searchParams),
   };
-  const [metadata, viewport] = await Promise.all([
+  const [metadata, viewport, scope] = await Promise.all([
     resolveMetadata(chain, props),
     resolveViewport(chain, props.params),
+    resolvePageScope(params.wsId),
   ]);
   // Key the page subtree on its matched pattern and route params so navigating
   // between catch-all pages remounts the page while keeping outer layouts and
@@ -326,6 +329,7 @@ export async function resolveBridgePage<Page extends BridgePage>(
   }
   return {
     status: 200,
+    scope,
     pattern: match.page.pattern,
     head: toHead(metadata, viewport),
     html,

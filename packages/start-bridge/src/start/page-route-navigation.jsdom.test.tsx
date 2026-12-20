@@ -345,9 +345,9 @@ describe('a client navigation that the function proxy refuses', () => {
     const { loader } = createBridgePageRoute({
       load: async () => ({ error: 'Unauthorized' }) as never,
     });
-    const error = await loader({ location: { href } } as never).catch(
-      (thrown: unknown) => thrown
-    );
+    const error = await loader
+      .handler({ location: { href } } as never)
+      .catch((thrown: unknown) => thrown);
     const target = (error as { options?: { href?: string } }).options?.href;
     if (target) expect(new URL(target).origin).toBe(window.location.origin);
     else expect(error).toEqual(new Error('The page request was refused'));
