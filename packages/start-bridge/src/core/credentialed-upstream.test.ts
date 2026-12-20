@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { NextRequest } from '../next/server';
 import {
   prepareIsolatedUpstreamRequest,
@@ -37,6 +37,7 @@ describe('isolated mount credentialedUpstream', () => {
           authorization: 'Bearer proxy-minted',
           'x-custom': 'ok',
         },
+        body: '{"cart":"c1"}',
       }
     );
     const out = prepareIsolatedUpstreamRequest(req, {
@@ -52,6 +53,30 @@ describe('isolated mount credentialedUpstream', () => {
     expect(out.headers.get('authorization')).toBe('Bearer proxy-minted');
     expect(out.headers.get('cookie')).toBeNull();
     expect(out.headers.get('x-custom')).toBe('ok');
+  });
+
+  it('validates the credentialedUpstream pin even when origin coincides with centralOrigin', () => {
+    const req = new NextRequest(
+      'https://tuturuuu.com/storefront/api/v1/inventory/orders',
+      { headers: { authorization: 'Bearer proxy-minted' } }
+    );
+    expect(() =>
+      prepareIsolatedUpstreamRequest(req, {
+        origin: 'https://tuturuuu.com',
+        centralOrigin: 'https://tuturuuu.com',
+        isolated: {
+          ownedCookies: ['NEXT_LOCALE'],
+          credentialedUpstream: (env) => {
+            if (env.INVENTORY_APP_URL !== 'https://inventory.tuturuuu.com') {
+              throw new Error('pinned origin mismatch');
+            }
+            return env.INVENTORY_APP_URL;
+          },
+        },
+        env: { INVENTORY_APP_URL: 'https://tuturuuu.com' },
+        incomingAuth: null,
+      })
+    ).toThrow(/pinned origin mismatch/u);
   });
 
   it('drops a client-supplied bearer when the proxy did not mint a new token', () => {
@@ -108,21 +133,46 @@ describe('isolated mount credentialedUpstream', () => {
     expect(out.headers.get('authorization')).toBeNull();
   });
 
-  it('strips client Authorization before proxy runs for non-central upstreams only', () => {
+  it('preserves POST body bytes when stripping client Authorization before proxy runs', async () => {
+    const payload = JSON.stringify({ cartId: 'cart-123', qty: 2 });
     const req = new Request(
-      'https://tuturuuu.com/storefront/api/v1/inventory/orders',
-      { headers: { authorization: 'Bearer client-spoofed' } }
+      'https://tuturuuu.com/storefront/api/v1/inventory/storefronts/demo/checkouts',
+      {
+        method: 'POST',
+        headers: {
+          authorization: 'Bearer client-spoofed',
+          'content-type': 'application/json',
+        },
+        body: payload,
+      }
     );
     const stripped = stripClientAuthForCredentialedUpstream(req, {
       isolated: {
         ownedCookies: ['NEXT_LOCALE'],
         credentialedUpstream: () => 'https://inventory.tuturuuu.com',
       },
-      appPath: '/api/v1/inventory/orders',
+      appPath: '/api/v1/inventory/storefronts/demo/checkouts',
       env: {},
       apiOrigin: () => 'https://inventory.tuturuuu.com',
-      centralOrigin: 'https://tuturuuu.com',
+      centralOrigin: () => 'https://tuturuuu.com',
     });
     expect(stripped.headers.get('authorization')).toBeNull();
+    expect(await stripped.text()).toBe(payload);
+  });
+
+  it('does not invoke centralOrigin resolver when credentialedUpstream is not configured', () => {
+    const centralOrigin = vi.fn(() => 'https://tuturuuu.com');
+    const req = new Request('https://tuturuuu.com/app/api/items', {
+      headers: { authorization: 'Bearer caller' },
+    });
+    const out = stripClientAuthForCredentialedUpstream(req, {
+      isolated: { ownedCookies: ['NEXT_LOCALE'] },
+      appPath: '/api/items',
+      env: {},
+      apiOrigin: () => 'https://other.example',
+      centralOrigin,
+    });
+    expect(out).toBe(req);
+    expect(centralOrigin).not.toHaveBeenCalled();
   });
 });

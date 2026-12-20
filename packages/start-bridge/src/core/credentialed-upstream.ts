@@ -62,7 +62,8 @@ export function withBearerOnly(
 /**
  * Drops client-supplied `Authorization` before proxy runs on an isolated mount
  * whose `credentialedUpstream` is configured and whose `apiOrigin` targets a
- * non-central origin, so only a proxy-minted bearer can ever reach that host.
+ * non-central origin, without consuming `request.body` and without calling
+ * `centralOrigin()` when `credentialedUpstream` is not configured.
  */
 export function stripClientAuthForCredentialedUpstream<Env>(
   request: Request,
@@ -74,7 +75,7 @@ export function stripClientAuthForCredentialedUpstream<Env>(
       request: NextRequest,
       ctx: { env: Env; path: string }
     ) => string | undefined;
-    centralOrigin: string;
+    centralOrigin: () => string;
   }
 ): Request {
   if (
@@ -85,11 +86,25 @@ export function stripClientAuthForCredentialedUpstream<Env>(
   ) {
     return request;
   }
-  const target = context.apiOrigin(new NextRequest(request), {
+  // Body-less probe preserves POST/PUT/PATCH bodies on `request`.
+  const probe = new NextRequest(request.url, {
+    method: request.method,
+    headers: request.headers,
+  });
+  const target = context.apiOrigin(probe, {
     env: context.env,
     path: context.appPath,
   });
-  if (!target || target === context.centralOrigin) return request;
+  if (!target) return request;
+  // Validate the pin even if `target` coincides with `centralOrigin`.
+  const allowedOrigin = resolveCredentialedUpstreamOrigin(
+    context.isolated.credentialedUpstream(
+      (context.env ?? {}) as Record<string, unknown>
+    )
+  );
+  if (target === context.centralOrigin() && target !== allowedOrigin) {
+    return request;
+  }
   const headers = new Headers(request.headers);
   headers.delete('authorization');
   return new Request(request, { headers });
@@ -97,8 +112,10 @@ export function stripClientAuthForCredentialedUpstream<Env>(
 
 /**
  * Prepares an isolated mount's forwarded request for an upstream origin.
- * Central Web keeps its existing behavior; any other upstream receives no
- * credentials unless `isolated.credentialedUpstream` explicitly names its
+ * Validates `isolated.credentialedUpstream` before the central-origin exemption
+ * so a misconfigured upstream coinciding with `centralOrigin` still fails
+ * closed. Central Web keeps its existing behavior when valid; any other
+ * upstream receives no credentials unless `credentialedUpstream` names its
  * exact `https://` origin, in which case it receives only a proxy-minted
  * `Authorization: Bearer` header and never `Cookie`.
  */
@@ -112,17 +129,18 @@ export function prepareIsolatedUpstreamRequest(
     incomingAuth: string | null;
   }
 ): NextRequest {
-  if (!context.isolated || context.origin === context.centralOrigin) {
-    return forwarded;
-  }
+  if (!context.isolated) return forwarded;
   if (!context.isolated.credentialedUpstream) {
-    return new NextRequest(withoutCredentials(forwarded));
+    return context.origin === context.centralOrigin
+      ? forwarded
+      : new NextRequest(withoutCredentials(forwarded));
   }
   const allowedOrigin = resolveCredentialedUpstreamOrigin(
     context.isolated.credentialedUpstream(
       (context.env ?? {}) as Record<string, unknown>
     )
   );
+  if (context.origin === context.centralOrigin) return forwarded;
   let targetOrigin: string;
   try {
     targetOrigin = new URL(context.origin).origin;

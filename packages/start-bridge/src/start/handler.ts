@@ -370,7 +370,7 @@ export function createBridgeHandler<
         appPath,
         env,
         apiOrigin: options.apiOrigin,
-        centralOrigin: centralApiOrigin(env),
+        centralOrigin: () => centralApiOrigin(env),
       });
       response = await dispatchThroughProxy({
         request: proxyRequest,

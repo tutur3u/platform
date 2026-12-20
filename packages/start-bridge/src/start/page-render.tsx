@@ -14,7 +14,12 @@ import {
   resolveViewport,
   toHead,
 } from './metadata';
-import { requestLocale, setPageParams } from './page-params';
+import {
+  rawSearchFromHref,
+  requestLocale,
+  setPageParams,
+  setPageSearch,
+} from './page-params';
 
 /**
  * Generic App Router page rendering for the RSC environment: matches the
@@ -255,6 +260,7 @@ export async function resolveBridgePage<Page extends BridgePage>(
         options.defaultLocale ?? match.page.defaults.locale ?? 'en'
       );
   setPageParams(params);
+  setPageSearch(rawSearchFromHref(options.href));
   const [page, ...layouts] = await Promise.all([
     entry.page(),
     ...entry.layouts.map((load) => load()),
