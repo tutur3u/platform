@@ -75,6 +75,8 @@
   "apps/rewise/src/lib/": ["apps/web"],
   "apps/roadmap/": ["packages/roadmap-core"],
   "apps/storefront/": ["apps/inventory"],
+  "apps/storefront/src/start-bridge/public-assets.bridge.gen": ["apps/gateway"],
+  "apps/storefront/start-bridge.config.ts": ["apps/gateway"],
   "apps/tasks/messages/": ["packages/tasks-ui"],
   "apps/tasks/src/runtime/public-assets": ["apps/gateway"],
   "apps/teach/": ["apps/database"],

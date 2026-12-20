@@ -106,6 +106,6 @@
         "service": "tuturuuu-storefront"
       }
     ],
-    "reason": "Chat, CMS, Pay and Storefront (store, stores, storefronts, storefront) legacy hosts render at the 307 canary from apps/gateway/redirect-apps. No route sends their hosts to the redirect Worker yet, so the additions change no serving redirect."
+    "reason": "Chat, CMS, Pay and Storefront (store, stores, storefronts, storefront) legacy hosts render at the 307 canary from apps/gateway/redirect-apps. No route sends their hosts to the redirect Worker yet, so the additions change no serving redirect. S2 activation requires LS >= fixed head."
   }
 }

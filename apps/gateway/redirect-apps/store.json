@@ -1,4 +1,5 @@
 {
   "service": "tuturuuu-storefront",
-  "status": "307"
+  "status": "307",
+  "notes": "S2 activation requires LS >= fixed head (Storefront alias wrapResponse must gate on isStrictDocumentNavigation and classifyMachinePath before attaching store, stores, storefront or storefronts routes to tuturuuu-apex-redirect)."
 }
