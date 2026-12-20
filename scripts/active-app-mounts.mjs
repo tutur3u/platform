@@ -302,6 +302,17 @@ const DEFAULT_RECEIPT_FS = {
   closeSync,
 };
 
+/**
+ * Reads a QA evidence receipt file from `dirPath`.
+ *
+ * Security model: Node.js does not expose `openat(2)` to anchor file opens to a
+ * directory descriptor, so the `lstat`/`O_DIRECTORY|O_NOFOLLOW`/`fstat` and
+ * before/after directory `dev`/`ino` checks act as defense in depth against
+ * symlink escapes and directory replacement. Content integrity is authoritative:
+ * callers pin `promotion.evidenceSha256`, hash the exact `Buffer` returned from
+ * this opened `fd`, and parse that same verified buffer, so even a transient
+ * A->B->A directory swap can never supply unauthorized content.
+ */
 export function readRegularReceiptFile(
   dirPath,
   fileName,
@@ -450,11 +461,12 @@ function verifyReviewedHeadInRepo(reviewedHead, relPath) {
 function resolveLiveServingStatuses(pin) {
   const statuses = new Map();
   if (!isPlainObject(pin) || !isPlainObject(pin.vars)) return statuses;
+  assertAllStatusKeysCanonical(pin.vars, 'live preimage vars');
   for (const app of redirectAppList(
     pin.vars.SUBDOMAIN_REDIRECT_APPS,
     'live.vars.SUBDOMAIN_REDIRECT_APPS'
   )) {
-    const key = `${legacyKey(app)}_LEGACY_REDIRECT_STATUS`;
+    const key = canonicalStatusKeyForApp(app);
     statuses.set(app, pin.vars[key] ?? defaultLegacyRedirectStatus(app));
   }
   return statuses;
@@ -465,6 +477,9 @@ function readRedirectConfigInternal(
   { pinPath = REDIRECT_LIVE_PREIMAGE, livePin } = {}
 ) {
   const config = parseJsonc(readFileSync(REDIRECT_CONFIG, 'utf8'));
+  if (isPlainObject(config.vars)) {
+    assertAllStatusKeysCanonical(config.vars, REDIRECT_CONFIG);
+  }
   const resolvedPin = livePin ?? JSON.parse(readFileSync(pinPath, 'utf8'));
   const liveStatuses = resolveLiveServingStatuses(resolvedPin);
   // The committed allowlist is merged with declarations; promotion eligibility
@@ -694,11 +709,8 @@ function readRedirectConfigInternal(
       );
   }
   for (const [name, value] of Object.entries(rendered.vars)) {
-    if (!name.endsWith('_LEGACY_REDIRECT_STATUS')) continue;
-    const app = name
-      .slice(0, -'_LEGACY_REDIRECT_STATUS'.length)
-      .toLowerCase()
-      .replace(/_/gu, '-');
+    const app = assertCanonicalStatusKey(name, 'rendered redirect vars');
+    if (app === null) continue;
     if (!renderedApps.has(app))
       throw new Error(`Stale ${name} for unlisted legacy redirect app ${app}`);
     if (!LEGACY_REDIRECT_STATUSES.has(value))
@@ -714,7 +726,7 @@ export function readRedirectConfig(active = apexMigrationActive, options = {}) {
   return readRedirectConfigInternal(active, options).rendered;
 }
 
-const REDIRECT_APP_LABEL = /^[a-z][a-z0-9-]*$/u;
+const REDIRECT_APP_LABEL = /^[a-z](?:[a-z0-9]|-(?=[a-z0-9]))*$/u;
 
 function redirectAppList(value, label = 'SUBDOMAIN_REDIRECT_APPS') {
   if (typeof value !== 'string') {
@@ -737,13 +749,45 @@ function redirectAppList(value, label = 'SUBDOMAIN_REDIRECT_APPS') {
   return apps;
 }
 
+const CANONICAL_STATUS_KEY =
+  /^([A-Z](?:[A-Z0-9]|_(?=[A-Z0-9]))*)_LEGACY_REDIRECT_STATUS$/u;
+const ANY_STATUS_KEY = /_legacy_redirect_status$/iu;
+
+function canonicalStatusKeyForApp(app) {
+  return `${legacyKey(app)}_LEGACY_REDIRECT_STATUS`;
+}
+
+function assertCanonicalStatusKey(name, source) {
+  if (!ANY_STATUS_KEY.test(name)) return null;
+  const match = CANONICAL_STATUS_KEY.exec(name);
+  if (!match) {
+    throw new Error(
+      `Noncanonical legacy redirect status key ${JSON.stringify(name)} in ${source}`
+    );
+  }
+  const app = match[1].toLowerCase().replace(/_/gu, '-');
+  if (!REDIRECT_APP_LABEL.test(app) || canonicalStatusKeyForApp(app) !== name) {
+    throw new Error(
+      `Noncanonical legacy redirect status key ${JSON.stringify(name)} in ${source}`
+    );
+  }
+  return app;
+}
+
+function assertAllStatusKeysCanonical(varsObj, source) {
+  if (!isPlainObject(varsObj)) return;
+  for (const name of Object.keys(varsObj)) {
+    assertCanonicalStatusKey(name, source);
+  }
+}
+
 function promotedAppFromStatusVar(name) {
-  if (!name.endsWith('_LEGACY_REDIRECT_STATUS')) return null;
-  const app = name
-    .slice(0, -'_LEGACY_REDIRECT_STATUS'.length)
-    .toLowerCase()
-    .replace(/_/gu, '-');
-  return REDIRECT_APP_LABEL.test(app) ? app : null;
+  const match = CANONICAL_STATUS_KEY.exec(name);
+  if (!match) return null;
+  const app = match[1].toLowerCase().replace(/_/gu, '-');
+  return REDIRECT_APP_LABEL.test(app) && canonicalStatusKeyForApp(app) === name
+    ? app
+    : null;
 }
 
 function exactRedirectBinding(entry) {
@@ -787,6 +831,11 @@ export function redirectPreimageProblems(
   }
   const vars = config?.vars ?? {};
   const services = Array.isArray(config?.services) ? config.services : [];
+  assertAllStatusKeysCanonical(live.vars, 'live preimage vars');
+  assertAllStatusKeysCanonical(vars, 'rendered redirect vars');
+  if (isPlainObject(additions?.vars)) {
+    assertAllStatusKeysCanonical(additions.vars, 'reviewedAdditions.vars');
+  }
   const liveApps = redirectAppList(
     live.vars.SUBDOMAIN_REDIRECT_APPS,
     'live.vars.SUBDOMAIN_REDIRECT_APPS'

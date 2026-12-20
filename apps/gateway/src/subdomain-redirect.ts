@@ -137,6 +137,23 @@ function appMachinePathPatterns(app: string, registryApp: string) {
   return [...own, ...(APP_MACHINE_PATH_PATTERNS.get(registryApp) ?? [])];
 }
 
+/**
+ * Pure machine-path classifier for a subdomain host label, shared between
+ * runtime redirect handling and behavioral parity verification.
+ */
+export function classifySubdomainMachinePath(app: string, pathname: string) {
+  const normalizedApp = app.trim().toLowerCase();
+  const registryApp = LEGACY_MOUNT_APPS.get(normalizedApp) ?? normalizedApp;
+  return classifyMachinePath(
+    pathname,
+    [...MACHINE_PATH_PREFIXES, ...appMachinePaths(normalizedApp, registryApp)],
+    {
+      publicAssets: appPublicAssets(normalizedApp, registryApp),
+      patterns: appMachinePathPatterns(normalizedApp, registryApp),
+    }
+  );
+}
+
 function appPublicAssets(app: string, registryApp: string) {
   const own = APP_PUBLIC_ASSETS.get(app);
   const canonical =
@@ -301,17 +318,7 @@ export async function handleSubdomainRedirect(
         const classification =
           rawPathname === null
             ? { machine: true as const }
-            : classifyMachinePath(
-                rawPathname,
-                [
-                  ...MACHINE_PATH_PREFIXES,
-                  ...appMachinePaths(target.app, registryApp),
-                ],
-                {
-                  publicAssets: appPublicAssets(target.app, registryApp),
-                  patterns: appMachinePathPatterns(target.app, registryApp),
-                }
-              );
+            : classifySubdomainMachinePath(target.app, rawPathname);
         if (
           rawPathname !== null &&
           !classification.machine &&

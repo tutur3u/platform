@@ -392,3 +392,43 @@ test('redirectPreimageProblems only permits live 307->301 for verifiedPromotions
     []
   );
 });
+
+test('noncanonical *_LEGACY_REDIRECT_STATUS keys fail closed in live pin, reviewedAdditions, and rendered vars', () => {
+  const rendered = readRedirectConfig(false);
+  for (const badKey of [
+    'pay_LEGACY_REDIRECT_STATUS',
+    'PAY_legacy_redirect_status',
+    'Pay_LEGACY_REDIRECT_STATUS',
+    'PAY__LEGACY_REDIRECT_STATUS',
+  ]) {
+    const badLive = structuredClone(pin);
+    badLive.vars[badKey] = '307';
+    assert.throws(
+      () =>
+        livePreimageProblems(rendered, badLive, {
+          additions: badLive.reviewedAdditions,
+        }),
+      /Noncanonical legacy redirect status key/u
+    );
+
+    const badAdditions = structuredClone(pin.reviewedAdditions);
+    badAdditions.vars[badKey] = '307';
+    assert.throws(
+      () =>
+        livePreimageProblems(rendered, pin, {
+          additions: badAdditions,
+        }),
+      /Noncanonical legacy redirect status key/u
+    );
+
+    const badRendered = structuredClone(rendered);
+    badRendered.vars[badKey] = '307';
+    assert.throws(
+      () =>
+        livePreimageProblems(badRendered, pin, {
+          additions: pin.reviewedAdditions,
+        }),
+      /Noncanonical legacy redirect status key/u
+    );
+  }
+});

@@ -1004,3 +1004,60 @@ test('readRegularReceiptFile fails closed on missing O_NOFOLLOW, symlinked dir, 
     /was replaced during receipt verification/u
   );
 });
+
+test('swapped receipt file with different valid content fails closed on authoritative SHA-256 hash', (t) => {
+  const { fixture, headSha } = setupFixture(t, 'redirect-swap-hash-', {
+    initGit: true,
+  });
+  const originalSha = writeQaReceipt(fixture, 'QA-EXAMPLE-030', {
+    id: 'QA-EXAMPLE-030',
+    app: 'chat',
+    status: '301',
+    verdict: 'pass',
+    reviewedHead: headSha,
+    note: 'original reviewed evidence',
+  });
+  // Swap receipt contents to a different structurally valid JSON document.
+  writeQaReceipt(fixture, 'QA-EXAMPLE-030', {
+    id: 'QA-EXAMPLE-030',
+    app: 'chat',
+    status: '301',
+    verdict: 'pass',
+    reviewedHead: headSha,
+    note: 'swapped unauthorized evidence',
+  });
+  const chatDecl = join(fixture, 'apps/gateway/redirect-apps/chat.json');
+  mkdirSync(dirname(chatDecl), { recursive: true });
+  writeFileSync(
+    chatDecl,
+    JSON.stringify({
+      service: 'tuturuuu-chat',
+      status: '301',
+      promotion: {
+        qaEvidenceId: 'QA-EXAMPLE-030',
+        evidenceSha256: originalSha,
+        reviewedHead: headSha,
+      },
+    })
+  );
+  writePreimage(fixture, {
+    apps: ['chat'],
+    vars: { CHAT_LEGACY_REDIRECT_STATUS: '301' },
+    services: [{ binding: 'APP_CHAT', service: 'tuturuuu-chat' }],
+  });
+  const swapped = runRender(fixture);
+  assert.equal(swapped.status, 1);
+  assert.match(swapped.stderr, /QA evidence receipt SHA-256 mismatch/u);
+});
+
+test('noncanonical status key in committed wrangler config fails closed', (t) => {
+  const { fixture } = setupFixture(t, 'redirect-noncanonical-key-');
+  const configPath = join(fixture, relative(root, REDIRECT_CONFIG));
+  const config = parseJsonc(readFileSync(configPath, 'utf8'));
+  config.vars.pay_LEGACY_REDIRECT_STATUS = '307';
+  writeFileSync(configPath, JSON.stringify(config));
+  writePreimage(fixture, { apps: [], vars: {}, services: [] });
+  const fail = runRender(fixture);
+  assert.equal(fail.status, 1);
+  assert.match(fail.stderr, /Noncanonical legacy redirect status key/u);
+});

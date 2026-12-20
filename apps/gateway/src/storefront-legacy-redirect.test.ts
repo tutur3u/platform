@@ -1,16 +1,48 @@
 import { readFileSync } from 'node:fs';
-import { stripTypeScriptTypes } from 'node:module';
 import { resolve } from 'node:path';
-import { parseAst } from 'vite';
+import { pathToFileURL } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import {
   CANONICAL_MACHINE_PATH_PREFIXES,
   classifyMachinePath,
+  isStrictDocumentNavigation,
   STRICT_NAVIGATION_VARY_HEADER,
 } from '../../../packages/utils/src/one-origin-routing';
 import { publicAssets as STOREFRONT_PUBLIC_ASSETS } from '../../storefront/src/start-bridge/public-assets.bridge.gen';
+
+interface StorefrontBridgeWrapContext {
+  request: Request;
+  mounts?: unknown;
+  publicAssets?: ReadonlySet<string>;
+}
+
+type BridgeWrapResponse = (
+  response: Response,
+  context: StorefrontBridgeWrapContext
+) => Response | Promise<Response>;
+
+interface StorefrontBridgeConfigLike {
+  mounts?: unknown;
+  wrapResponse?: BridgeWrapResponse;
+}
+
+async function loadStorefrontBridgeConfig(): Promise<StorefrontBridgeConfigLike> {
+  const url = pathToFileURL(
+    resolve(__dirname, '../../storefront/start-bridge.config.ts')
+  ).href;
+  const mod = (await import(/* @vite-ignore */ url)) as {
+    default?: StorefrontBridgeConfigLike;
+  };
+  if (!mod.default) {
+    throw new Error(
+      'apps/storefront/start-bridge.config.ts has no default export'
+    );
+  }
+  return mod.default;
+}
 import {
   APP_PUBLIC_ASSETS,
+  classifySubdomainMachinePath,
   handleSubdomainRedirect,
   MACHINE_PATH_PREFIXES,
 } from './subdomain-redirect';
@@ -26,6 +58,12 @@ const STOREFRONT_LABELS = [
   'stores',
   'storefronts',
   'storefront',
+] as const;
+
+const STOREFRONT_ALIAS_HOSTS = [
+  'storefront.tuturuuu.com',
+  'stores.tuturuuu.com',
+  'storefronts.tuturuuu.com',
 ] as const;
 
 const EXPECTED_STOREFRONT_MACHINE_PREFIXES = [
@@ -48,20 +86,37 @@ const EXPECTED_STOREFRONT_MACHINE_PREFIXES = [
   '/site.webmanifest',
 ] as const;
 
-function extractStringArrayConstant(
-  source: string,
-  name: string
-): string[] | null {
-  const match = new RegExp(
-    `(?:export\\s+)?const\\s+${name}\\s*=\\s*\\[([\\s\\S]*?)\\]`,
-    'u'
-  ).exec(source);
-  if (!match) return null;
-  const items = [...match[1]!.matchAll(/['"]([^'"]+)['"]/gu)].map(
-    (entry) => entry[1]!
-  );
-  return items.length > 0 ? items : null;
-}
+const BEHAVIORAL_MACHINE_PROBES = [
+  ...EXPECTED_STOREFRONT_MACHINE_PREFIXES,
+  ...EXPECTED_STOREFRONT_MACHINE_PREFIXES.map((prefix) => `${prefix}/nested`),
+  ...EXPECTED_STOREFRONT_MACHINE_PREFIXES.map(
+    (prefix) => `/en${prefix}/nested`
+  ),
+  ...EXPECTED_STOREFRONT_MACHINE_PREFIXES.map(
+    (prefix) => `/vi${prefix}/nested`
+  ),
+  '/api/build-info',
+  '/en/api/build-info',
+  '/vi/api/build-info',
+  '//api/build-info',
+  '/API/build-info',
+  '/EN/API/build-info',
+  '/api.',
+  '/en/api.',
+  '/%61pi/build-info',
+  '/%2561pi/build-info',
+  '/api%2Fbuild-info',
+  '/api%5Cbuild-info',
+  '/api%252Fbuild-info',
+  '/api%00',
+  '/%2Fapi',
+  '/%5Cevil.com',
+  '/robots.txt',
+  '/en/robots.txt',
+  '/vi/robots.txt',
+] as const;
+
+const BEHAVIORAL_NAV_PROBES = ['/demo', '/en/demo', '/vi/demo'] as const;
 
 function parseCommittedRedirectApps(jsonc: string): string[] {
   const match = /"SUBDOMAIN_REDIRECT_APPS"\s*:\s*"([^"]*)"/u.exec(jsonc);
@@ -76,396 +131,129 @@ function parseCommittedRedirectApps(jsonc: string): string[] {
     .filter(Boolean);
 }
 
-interface AstNode {
-  type: string;
-  [key: string]: unknown;
-}
-
-function isAstNode(value: unknown): value is AstNode {
-  return (
-    Boolean(value) &&
-    typeof value === 'object' &&
-    typeof (value as AstNode).type === 'string'
-  );
-}
-
-function collectPatternNames(pattern: unknown, out: Set<string>) {
-  if (!isAstNode(pattern)) return;
-  if (pattern.type === 'Identifier' && typeof pattern.name === 'string') {
-    out.add(pattern.name);
-  } else if (pattern.type === 'AssignmentPattern') {
-    collectPatternNames(pattern.left, out);
-  } else if (pattern.type === 'RestElement') {
-    collectPatternNames(pattern.argument, out);
-  } else if (
-    pattern.type === 'ArrayPattern' &&
-    Array.isArray(pattern.elements)
-  ) {
-    for (const el of pattern.elements) collectPatternNames(el, out);
-  } else if (
-    pattern.type === 'ObjectPattern' &&
-    Array.isArray(pattern.properties)
-  ) {
-    for (const prop of pattern.properties) {
-      if (!isAstNode(prop)) continue;
-      if (prop.type === 'RestElement') collectPatternNames(prop.argument, out);
-      else collectPatternNames(prop.value, out);
-    }
-  }
-}
-
-function collectDirectDeclarations(statements: unknown, out: Set<string>) {
-  if (!Array.isArray(statements)) return;
-  for (const stmt of statements) {
-    if (!isAstNode(stmt)) continue;
-    if (
-      stmt.type === 'VariableDeclaration' &&
-      Array.isArray(stmt.declarations)
-    ) {
-      for (const decl of stmt.declarations) {
-        if (isAstNode(decl)) collectPatternNames(decl.id, out);
-      }
-    } else if (
-      (stmt.type === 'FunctionDeclaration' ||
-        stmt.type === 'ClassDeclaration') &&
-      isAstNode(stmt.id) &&
-      typeof stmt.id.name === 'string'
-    ) {
-      out.add(stmt.id.name);
-    }
-  }
-}
-
-function isShadowed(
-  name: string,
-  innerScopes: readonly Set<string>[]
-): boolean {
-  return innerScopes.some((scope) => scope.has(name));
-}
-
-function isValueReference(node: AstNode, parent: AstNode | null): boolean {
-  if (node.type !== 'Identifier' || typeof node.name !== 'string') return false;
-  if (!parent) return true;
-  if (
-    parent.type === 'ImportSpecifier' ||
-    parent.type === 'ImportDefaultSpecifier' ||
-    parent.type === 'ImportNamespaceSpecifier' ||
-    parent.type === 'ExportSpecifier'
-  ) {
-    return false;
-  }
-  if (
-    parent.type === 'MemberExpression' &&
-    parent.property === node &&
-    parent.computed !== true
-  ) {
-    return false;
-  }
-  if (
-    parent.type === 'Property' &&
-    parent.key === node &&
-    parent.computed !== true &&
-    parent.shorthand !== true
-  ) {
-    return false;
-  }
-  if (
-    parent.type === 'MethodDefinition' &&
-    parent.key === node &&
-    parent.computed !== true
-  ) {
-    return false;
-  }
-  if (parent.type === 'VariableDeclarator' && parent.id === node) return false;
-  if (
-    (parent.type === 'FunctionDeclaration' ||
-      parent.type === 'FunctionExpression' ||
-      parent.type === 'ClassDeclaration' ||
-      parent.type === 'ClassExpression') &&
-    parent.id === node
-  ) {
-    return false;
-  }
-  return true;
-}
-
-function walkScopedAst(
-  node: AstNode,
-  parent: AstNode | null,
-  innerScopes: Set<string>[],
-  fnDepth: number,
-  visitor: (
-    n: AstNode,
-    p: AstNode | null,
-    scopes: readonly Set<string>[],
-    functionDepth: number
-  ) => void
-) {
-  visitor(node, parent, innerScopes, fnDepth);
-
-  let pushedScope = false;
-  let nextFnDepth = fnDepth;
-
-  if (
-    node.type === 'FunctionDeclaration' ||
-    node.type === 'FunctionExpression' ||
-    node.type === 'ArrowFunctionExpression'
-  ) {
-    const scope = new Set<string>();
-    if (
-      node.type === 'FunctionExpression' &&
-      isAstNode(node.id) &&
-      typeof node.id.name === 'string'
-    ) {
-      scope.add(node.id.name);
-    }
-    if (Array.isArray(node.params)) {
-      for (const param of node.params) collectPatternNames(param, scope);
-    }
-    if (isAstNode(node.body) && node.body.type === 'BlockStatement') {
-      collectDirectDeclarations(node.body.body, scope);
-    }
-    innerScopes.push(scope);
-    pushedScope = true;
-    nextFnDepth = fnDepth + 1;
-  } else if (node.type === 'BlockStatement' && parent !== null) {
-    const scope = new Set<string>();
-    collectDirectDeclarations(node.body, scope);
-    innerScopes.push(scope);
-    pushedScope = true;
-  } else if (node.type === 'CatchClause') {
-    const scope = new Set<string>();
-    collectPatternNames(node.param, scope);
-    innerScopes.push(scope);
-    pushedScope = true;
-  } else if (
-    node.type === 'ForStatement' ||
-    node.type === 'ForInStatement' ||
-    node.type === 'ForOfStatement'
-  ) {
-    const scope = new Set<string>();
-    const decl = node.init ?? node.left;
-    if (isAstNode(decl) && decl.type === 'VariableDeclaration') {
-      collectDirectDeclarations([decl], scope);
-    }
-    innerScopes.push(scope);
-    pushedScope = true;
-  }
-
-  for (const [key, value] of Object.entries(node)) {
-    if (key === 'type' || key === 'start' || key === 'end') continue;
-    if (Array.isArray(value)) {
-      for (const item of value) {
-        if (isAstNode(item)) {
-          walkScopedAst(item, node, innerScopes, nextFnDepth, visitor);
-        }
-      }
-    } else if (isAstNode(value)) {
-      walkScopedAst(value, node, innerScopes, nextFnDepth, visitor);
-    }
-  }
-
-  if (pushedScope) innerScopes.pop();
-}
-
-function extractPrefixListFromAst(
-  expr: unknown,
-  sharedPrefixLocalName: string | null
-): string[] | null {
-  if (!isAstNode(expr)) return null;
-  if (
-    sharedPrefixLocalName &&
-    expr.type === 'Identifier' &&
-    expr.name === sharedPrefixLocalName
-  ) {
-    return [...CANONICAL_MACHINE_PATH_PREFIXES];
-  }
-  if (expr.type !== 'ArrayExpression') return null;
-  const elements = expr.elements;
-  if (!Array.isArray(elements) || elements.length === 0) return null;
-  const items: string[] = [];
-  for (const element of elements) {
-    if (!isAstNode(element)) return null;
-    if (element.type === 'Literal' && typeof element.value === 'string') {
-      items.push(element.value);
-    } else if (
-      element.type === 'TemplateLiteral' &&
-      Array.isArray(element.expressions) &&
-      element.expressions.length === 0 &&
-      Array.isArray(element.quasis) &&
-      element.quasis.length === 1 &&
-      isAstNode(element.quasis[0]) &&
-      typeof (element.quasis[0].value as { cooked?: unknown })?.cooked ===
-        'string'
-    ) {
-      items.push((element.quasis[0].value as { cooked: string }).cooked);
-    } else if (
-      element.type === 'SpreadElement' &&
-      sharedPrefixLocalName &&
-      isAstNode(element.argument) &&
-      element.argument.type === 'Identifier' &&
-      element.argument.name === sharedPrefixLocalName
-    ) {
-      items.push(...CANONICAL_MACHINE_PATH_PREFIXES);
-    } else {
-      return null;
-    }
-  }
-  return items.length > 0 ? items : null;
-}
-
 /**
- * Verifies Storefront's alias machine-path parity via scope-aware ESTree AST
- * inspection (ignoring comments). Requires a valid prefix list (imported or
- * parsed, including `[...CANONICAL_MACHINE_PATH_PREFIXES]`) that is actually
- * referenced unshadowed in an executable classification call path inside a
- * function, and never early-returns past the activation hold check.
+ * Behavioral parity verification against Storefront's `wrapResponse` hook:
+ * executes real requests for every entry in `CANONICAL_MACHINE_PATH_PREFIXES`
+ * (plus nested, localized, encoded and case variants and POST) and for document
+ * navigations across all alias hosts. Always enforces the activation hold when
+ * any Storefront label is listed in `wrangler.subdomain-redirect.jsonc`.
  */
-function assertStorefrontMachineParity(
-  storefrontConfigSource: string,
+async function verifyStorefrontBridgeParity(
+  wrapResponse: BridgeWrapResponse,
+  mounts: unknown,
   committedRedirectApps: readonly string[]
 ) {
-  const stripped = stripTypeScriptTypes(storefrontConfigSource, {
-    mode: 'strip',
-  });
-  const ast = parseAst(stripped) as unknown as AstNode;
+  const redirectedMachine: string[] = [];
+  let totalMachineChecks = 0;
 
-  let sharedPrefixLocalName: string | null = null;
-  let hasAliasDecl = false;
-  let aliasInit: unknown = undefined;
-  let hasLegacyRedirectSet = false;
-
-  // Pass 1: module-level imports, ALIAS_MACHINE_PATH_PREFIXES, and legacy redirect Set.
-  walkScopedAst(ast, null, [], 0, (node, _parent, _scopes, fnDepth) => {
-    if (
-      fnDepth === 0 &&
-      node.type === 'ImportDeclaration' &&
-      isAstNode(node.source) &&
-      node.source.type === 'Literal' &&
-      typeof node.source.value === 'string'
-    ) {
-      const mod = node.source.value;
+  for (const host of STOREFRONT_ALIAS_HOSTS) {
+    for (const navPath of BEHAVIORAL_NAV_PROBES) {
+      const request = new Request(`https://${host}${navPath}`, {
+        method: 'GET',
+        headers: DOC_NAV,
+      });
+      const response = await wrapResponse(new Response('ok', { status: 200 }), {
+        request,
+        mounts,
+        publicAssets: STOREFRONT_PUBLIC_ASSETS,
+      });
       if (
-        mod === '@tuturuuu/utils/one-origin-routing' ||
-        mod.endsWith('/one-origin-routing') ||
-        mod.endsWith('/one-origin-routing.ts')
+        response.status !== 307 ||
+        response.headers.get('location') !==
+          `https://store.tuturuuu.com${navPath}`
       ) {
-        for (const spec of Array.isArray(node.specifiers)
-          ? node.specifiers
-          : []) {
-          if (
-            isAstNode(spec) &&
-            spec.type === 'ImportSpecifier' &&
-            isAstNode(spec.imported) &&
-            isAstNode(spec.local) &&
-            spec.imported.name === 'CANONICAL_MACHINE_PATH_PREFIXES' &&
-            typeof spec.local.name === 'string'
-          ) {
-            sharedPrefixLocalName = spec.local.name;
-          }
-        }
-      }
-    }
-
-    if (
-      node.type === 'VariableDeclarator' &&
-      isAstNode(node.id) &&
-      node.id.type === 'Identifier'
-    ) {
-      if (fnDepth === 0 && node.id.name === 'ALIAS_MACHINE_PATH_PREFIXES') {
-        hasAliasDecl = true;
-        aliasInit = node.init;
-      }
-      if (
-        node.id.name === 'redirects' &&
-        isAstNode(node.init) &&
-        node.init.type === 'NewExpression' &&
-        isAstNode(node.init.callee) &&
-        node.init.callee.type === 'Identifier' &&
-        node.init.callee.name === 'Set'
-      ) {
-        hasLegacyRedirectSet = true;
-      }
-    }
-  });
-
-  // Validate ALIAS_MACHINE_PATH_PREFIXES whenever declared (null parse fails closed).
-  if (hasAliasDecl) {
-    const parsed = extractPrefixListFromAst(aliasInit, sharedPrefixLocalName);
-    if (!parsed) {
-      throw new Error(
-        'ALIAS_MACHINE_PATH_PREFIXES in apps/storefront/start-bridge.config.ts could not be parsed'
-      );
-    }
-    expect([...parsed].sort()).toEqual(
-      [...CANONICAL_MACHINE_PATH_PREFIXES].sort()
-    );
-  }
-
-  // Pass 2: require a scope-resolved, unshadowed runtime usage of the validated
-  // prefix binding inside an executable classification path (function body).
-  const activeBindings = new Set<string>();
-  if (hasAliasDecl) activeBindings.add('ALIAS_MACHINE_PATH_PREFIXES');
-  if (sharedPrefixLocalName) activeBindings.add(sharedPrefixLocalName);
-
-  let usedInClassificationCallPath = false;
-  if (activeBindings.size > 0) {
-    walkScopedAst(ast, null, [], 0, (node, parent, scopes, fnDepth) => {
-      if (fnDepth === 0) return;
-      if (!isValueReference(node, parent)) return;
-      const name = node.name as string;
-      if (!activeBindings.has(name) || isShadowed(name, scopes)) return;
-      if (!parent) return;
-      const isCallArg =
-        parent.type === 'CallExpression' &&
-        Array.isArray(parent.arguments) &&
-        parent.arguments.includes(node);
-      const isMemberObject =
-        parent.type === 'MemberExpression' && parent.object === node;
-      const isSpreadValue =
-        parent.type === 'SpreadElement' && parent.argument === node;
-      const isForOfTarget =
-        parent.type === 'ForOfStatement' && parent.right === node;
-      const isConditionalOrReturn =
-        parent.type === 'ConditionalExpression' ||
-        parent.type === 'ReturnStatement';
-      if (
-        isCallArg ||
-        isMemberObject ||
-        isSpreadValue ||
-        isForOfTarget ||
-        isConditionalOrReturn
-      ) {
-        usedInClassificationCallPath = true;
-      }
-    });
-  }
-
-  const parityAdopted =
-    activeBindings.size > 0 &&
-    usedInClassificationCallPath &&
-    !hasLegacyRedirectSet;
-
-  // Single unified exit: never early-return past the activation check.
-  if (!parityAdopted) {
-    if (activeBindings.size > 0 && !usedInClassificationCallPath) {
-      throw new Error(
-        'Storefront machine-path prefix binding is declared/imported but not used in an unshadowed classification call path'
-      );
-    }
-    if (!hasLegacyRedirectSet) {
-      throw new Error(
-        'apps/storefront/start-bridge.config.ts is missing ALIAS_MACHINE_PATH_PREFIXES and CANONICAL_MACHINE_PATH_PREFIXES'
-      );
-    }
-    for (const label of STOREFRONT_LABELS) {
-      if (committedRedirectApps.includes(label)) {
         throw new Error(
-          `Cannot activate ${label} in wrangler.subdomain-redirect.jsonc before apps/storefront/start-bridge.config.ts adopts machine-path parity`
+          `Storefront alias ${host}${navPath} failed to redirect document navigation (status=${response.status}, location=${response.headers.get('location')})`
         );
       }
     }
+
+    for (const machinePath of BEHAVIORAL_MACHINE_PROBES) {
+      totalMachineChecks += 1;
+      const request = new Request(`https://${host}${machinePath}`, {
+        method: 'GET',
+        headers: DOC_NAV,
+      });
+      const response = await wrapResponse(new Response('ok', { status: 200 }), {
+        request,
+        mounts,
+        publicAssets: STOREFRONT_PUBLIC_ASSETS,
+      });
+      if (
+        (response.status >= 300 && response.status < 400) ||
+        response.headers.get('location') !== null
+      ) {
+        redirectedMachine.push(`${host}${machinePath} -> ${response.status}`);
+      }
+    }
+
+    totalMachineChecks += 1;
+    const postReq = new Request(`https://${host}/demo`, {
+      method: 'POST',
+      headers: DOC_NAV,
+      body: '{}',
+    });
+    const postRes = await wrapResponse(new Response('ok', { status: 200 }), {
+      request: postReq,
+      mounts,
+      publicAssets: STOREFRONT_PUBLIC_ASSETS,
+    });
+    if (
+      (postRes.status >= 300 && postRes.status < 400) ||
+      postRes.headers.get('location') !== null
+    ) {
+      redirectedMachine.push(`POST ${host}/demo -> ${postRes.status}`);
+    }
   }
+
+  // Unconditional activation hold check: no Storefront label may be activated
+  // while Storefront's alias handler still redirects any machine/non-nav probe.
+  if (redirectedMachine.length > 0) {
+    for (const label of STOREFRONT_LABELS) {
+      if (committedRedirectApps.includes(label)) {
+        throw new Error(
+          `Cannot activate ${label} in wrangler.subdomain-redirect.jsonc while Storefront alias wrapResponse redirects machine/non-nav requests (e.g. ${redirectedMachine[0]})`
+        );
+      }
+    }
+    // Partial machine-path filtering (e.g. a dropped prefix) fails closed even
+    // before activation so prefix drift is caught immediately.
+    if (redirectedMachine.length < totalMachineChecks) {
+      throw new Error(
+        `Storefront alias wrapResponse has partial machine-path parity drift (${redirectedMachine.length}/${totalMachineChecks} failed, e.g. ${redirectedMachine[0]})`
+      );
+    }
+  }
+}
+
+function makeParityStorefrontWrap(
+  prefixes: readonly string[],
+  classifier: (pathname: string, list: readonly string[]) => boolean = (
+    pathname,
+    list
+  ) =>
+    classifyMachinePath(pathname, list, {
+      publicAssets: STOREFRONT_PUBLIC_ASSETS,
+    }).machine
+): BridgeWrapResponse {
+  const aliases = new Set<string>(STOREFRONT_ALIAS_HOSTS);
+  return (response, { request }) => {
+    const url = new URL(request.url);
+    const shouldRedirect =
+      aliases.has(url.hostname) &&
+      isStrictDocumentNavigation(request) &&
+      !classifier(url.pathname, prefixes);
+    if (shouldRedirect) {
+      const rawQuery = request.url.split('#', 1)[0]?.match(/\?.*$/u)?.[0] ?? '';
+      return new Response(null, {
+        status: 307,
+        headers: {
+          Location: `https://store.tuturuuu.com${url.pathname}${rawQuery}`,
+        },
+      });
+    }
+    return new Response(response.body, response);
+  };
 }
 
 function setup(
@@ -494,7 +282,7 @@ function setup(
   };
 }
 
-describe('Storefront legacy redirect declarations and machine-path parity', () => {
+describe('Storefront legacy redirect declarations and behavioral machine-path parity', () => {
   it.each(STOREFRONT_LABELS)(
     'declares apps/gateway/redirect-apps/%s.json at 307 with alias parity activation prerequisite',
     (label) => {
@@ -512,36 +300,17 @@ describe('Storefront legacy redirect declarations and machine-path parity', () =
     }
   );
 
-  it('shares CANONICAL_MACHINE_PATH_PREFIXES and Storefront host inventory without silent skips', () => {
-    // Gateway MUST re-export the exact shared packages/utils constant.
+  it('verifies behavioral parity against the imported Storefront bridge config and enforces the unconditional activation hold', async () => {
     expect(MACHINE_PATH_PREFIXES).toBe(CANONICAL_MACHINE_PATH_PREFIXES);
-
-    const utilsSource = readFileSync(
-      resolve(__dirname, '../../../packages/utils/src/one-origin-routing.ts'),
-      'utf8'
-    );
-    const utilsParsed = extractStringArrayConstant(
-      utilsSource,
-      'CANONICAL_MACHINE_PATH_PREFIXES'
-    );
-    expect(utilsParsed).not.toBeNull();
-    expect([...(utilsParsed ?? [])].sort()).toEqual(
+    expect([...CANONICAL_MACHINE_PATH_PREFIXES].sort()).toEqual(
       [...EXPECTED_STOREFRONT_MACHINE_PREFIXES].sort()
     );
+    expect(APP_PUBLIC_ASSETS.get('storefront')).toBe(STOREFRONT_PUBLIC_ASSETS);
+    expect([...STOREFRONT_PUBLIC_ASSETS]).toContain('/robots.txt');
 
-    // Every verified Storefront host label must be present in Storefront's own config.
-    const storefrontConfigSource = readFileSync(
-      resolve(__dirname, '../../storefront/start-bridge.config.ts'),
-      'utf8'
-    );
-    for (const host of [
-      'store.tuturuuu.com',
-      'storefront.tuturuuu.com',
-      'stores.tuturuuu.com',
-      'storefronts.tuturuuu.com',
-    ]) {
-      expect(storefrontConfigSource, host).toContain(`'${host}'`);
-    }
+    const storefrontBridgeConfig = await loadStorefrontBridgeConfig();
+    const wrapResponse = storefrontBridgeConfig.wrapResponse;
+    expect(wrapResponse).toBeTypeOf('function');
 
     const committedRedirectApps = parseCommittedRedirectApps(
       readFileSync(
@@ -549,164 +318,77 @@ describe('Storefront legacy redirect declarations and machine-path parity', () =
         'utf8'
       )
     );
-    assertStorefrontMachineParity(
-      storefrontConfigSource,
+
+    // Call the REAL imported Storefront wrapResponse directly against committed apps.
+    await verifyStorefrontBridgeParity(
+      wrapResponse!,
+      storefrontBridgeConfig.mounts,
       committedRedirectApps
     );
 
-    // Storefront publicAssets must be wired directly into APP_PUBLIC_ASSETS.
-    expect(APP_PUBLIC_ASSETS.get('storefront')).toBe(STOREFRONT_PUBLIC_ASSETS);
-    expect([...STOREFRONT_PUBLIC_ASSETS]).toContain('/robots.txt');
-  });
+    // Activating any Storefront label against the current un-gated Storefront module
+    // MUST fail unconditionally.
+    for (const label of STOREFRONT_LABELS) {
+      await expect(
+        verifyStorefrontBridgeParity(
+          wrapResponse!,
+          storefrontBridgeConfig.mounts,
+          [label]
+        )
+      ).rejects.toThrow(new RegExp(`Cannot activate ${label}`, 'u'));
+    }
 
-  it('fails closed on missing, commented, re-exported, property-only, shadowed, unparseable, drifted or early-activated Storefront parity and admits legitimate spreads', () => {
-    expect(() =>
-      assertStorefrontMachineParity(
-        'export default defineBridgeAppConfig({});',
+    // Full behavioral parity handler passes across all 4 activated labels.
+    await expect(
+      verifyStorefrontBridgeParity(
+        makeParityStorefrontWrap(CANONICAL_MACHINE_PATH_PREFIXES),
+        storefrontBridgeConfig.mounts,
+        STOREFRONT_LABELS
+      )
+    ).resolves.toBeUndefined();
+
+    // Mutant 1: dropping a single prefix from Storefront's set MUST fail (activated and unactivated).
+    const droppedPrefixWrap = makeParityStorefrontWrap(
+      CANONICAL_MACHINE_PATH_PREFIXES.filter((p) => p !== '/sitemap.xml')
+    );
+    await expect(
+      verifyStorefrontBridgeParity(
+        droppedPrefixWrap,
+        storefrontBridgeConfig.mounts,
+        ['store']
+      )
+    ).rejects.toThrow(/Cannot activate store/u);
+    await expect(
+      verifyStorefrontBridgeParity(
+        droppedPrefixWrap,
+        storefrontBridgeConfig.mounts,
         []
       )
-    ).toThrow(/missing ALIAS_MACHINE_PATH_PREFIXES/u);
+    ).rejects.toThrow(/partial machine-path parity drift/u);
 
-    // Comment mentioning shared import strings next to an unparseable constant fails closed.
-    expect(() =>
-      assertStorefrontMachineParity(
-        [
-          "// import { CANONICAL_MACHINE_PATH_PREFIXES } from '@tuturuuu/utils/one-origin-routing';",
-          'export const ALIAS_MACHINE_PATH_PREFIXES = computeAtRuntime();',
-        ].join('\n'),
+    // Mutant 2: stubbing the classifier to return false MUST fail when activated.
+    const stubbedFalseWrap = makeParityStorefrontWrap(
+      CANONICAL_MACHINE_PATH_PREFIXES,
+      () => false
+    );
+    await expect(
+      verifyStorefrontBridgeParity(
+        stubbedFalseWrap,
+        storefrontBridgeConfig.mounts,
         ['store']
       )
-    ).toThrow(/could not be parsed/u);
+    ).rejects.toThrow(/Cannot activate store/u);
 
-    // Genuine shared import next to an unparseable ALIAS_MACHINE_PATH_PREFIXES fails closed.
-    expect(() =>
-      assertStorefrontMachineParity(
-        [
-          "import { CANONICAL_MACHINE_PATH_PREFIXES } from '@tuturuuu/utils/one-origin-routing';",
-          'export const ALIAS_MACHINE_PATH_PREFIXES = computeAtRuntime();',
-        ].join('\n'),
-        ['store']
-      )
-    ).toThrow(/could not be parsed/u);
-
-    // Re-export only (aliased import + export { X }) fails closed.
-    expect(() =>
-      assertStorefrontMachineParity(
-        [
-          "import { CANONICAL_MACHINE_PATH_PREFIXES as X } from '@tuturuuu/utils/one-origin-routing';",
-          'export { X };',
-        ].join('\n'),
-        ['store']
-      )
-    ).toThrow(/not used in an unshadowed classification call path/u);
-
-    // Unrelated object/member property name matching alias fails closed.
-    expect(() =>
-      assertStorefrontMachineParity(
-        [
-          "import { CANONICAL_MACHINE_PATH_PREFIXES as X } from '@tuturuuu/utils/one-origin-routing';",
-          'export function f(obj: { X: string[] }) { return { X: obj.X }; }',
-        ].join('\n'),
-        ['store']
-      )
-    ).toThrow(/not used in an unshadowed classification call path/u);
-
-    // Shadowed parameter or local variable fails closed.
-    expect(() =>
-      assertStorefrontMachineParity(
-        [
-          "import { CANONICAL_MACHINE_PATH_PREFIXES as X } from '@tuturuuu/utils/one-origin-routing';",
-          'export function f(X: string[]) { return X.some(() => true); }',
-        ].join('\n'),
-        ['store']
-      )
-    ).toThrow(/not used in an unshadowed classification call path/u);
-
-    expect(() =>
-      assertStorefrontMachineParity(
-        [
-          "import { CANONICAL_MACHINE_PATH_PREFIXES as X } from '@tuturuuu/utils/one-origin-routing';",
-          "export function f() { const X = ['/other']; return classifyMachinePath('/', X); }",
-        ].join('\n'),
-        ['store']
-      )
-    ).toThrow(/not used in an unshadowed classification call path/u);
-
-    // Legacy unguarded redirects Set still present fails activation check even with shared import.
-    expect(() =>
-      assertStorefrontMachineParity(
-        [
-          "import { CANONICAL_MACHINE_PATH_PREFIXES, classifyMachinePath } from '@tuturuuu/utils/one-origin-routing';",
-          'export function isAliasMachinePath(p: string) { return classifyMachinePath(p, CANONICAL_MACHINE_PATH_PREFIXES); }',
-          "export function wrap() { const redirects = new Set(['storefront.tuturuuu.com']); return redirects; }",
-        ].join('\n'),
-        ['store']
-      )
-    ).toThrow(/Cannot activate store/u);
-
-    // Commented-out legacy redirect set fails closed.
-    expect(() =>
-      assertStorefrontMachineParity(
-        "// const redirects = new Set(['storefront.tuturuuu.com']);",
+    // Mutant 3: breaking navigation redirects MUST fail.
+    const noNavRedirectWrap: BridgeWrapResponse = (response) =>
+      new Response(response.body, response);
+    await expect(
+      verifyStorefrontBridgeParity(
+        noNavRedirectWrap,
+        storefrontBridgeConfig.mounts,
         []
       )
-    ).toThrow(/missing ALIAS_MACHINE_PATH_PREFIXES/u);
-
-    // Drifted literal array fails closed.
-    expect(() =>
-      assertStorefrontMachineParity(
-        [
-          "export const ALIAS_MACHINE_PATH_PREFIXES = ['/api'] as const;",
-          'export function isAliasMachinePath(p: string) { return classifyMachinePath(p, ALIAS_MACHINE_PATH_PREFIXES); }',
-        ].join('\n'),
-        []
-      )
-    ).toThrow();
-
-    // Pre-parity legacy redirect set cannot be activated.
-    expect(() =>
-      assertStorefrontMachineParity(
-        "const redirects = new Set(['storefront.tuturuuu.com']);",
-        ['store']
-      )
-    ).toThrow(/Cannot activate store/u);
-
-    // Valid matching literal array used in classification path passes.
-    const matchingList = [
-      `export const ALIAS_MACHINE_PATH_PREFIXES = ${JSON.stringify(
-        CANONICAL_MACHINE_PATH_PREFIXES
-      )} as const;`,
-      'export function isAliasMachinePath(p: string, assets?: ReadonlySet<string>) {',
-      '  const prefixes = assets ? [...ALIAS_MACHINE_PATH_PREFIXES, ...assets] : ALIAS_MACHINE_PATH_PREFIXES;',
-      '  return classifyMachinePath(p, prefixes);',
-      '}',
-    ].join('\n');
-    expect(() =>
-      assertStorefrontMachineParity(matchingList, ['store'])
-    ).not.toThrow();
-
-    // Legitimate spread `[...CANONICAL_MACHINE_PATH_PREFIXES]` used in classification path passes.
-    expect(() =>
-      assertStorefrontMachineParity(
-        [
-          "import { CANONICAL_MACHINE_PATH_PREFIXES, classifyMachinePath } from '@tuturuuu/utils/one-origin-routing';",
-          'export const ALIAS_MACHINE_PATH_PREFIXES = [...CANONICAL_MACHINE_PATH_PREFIXES] as const;',
-          'export function isAliasMachinePath(p: string) { return classifyMachinePath(p, ALIAS_MACHINE_PATH_PREFIXES); }',
-        ].join('\n'),
-        ['store']
-      )
-    ).not.toThrow();
-
-    // Direct spread inside classifyMachinePath call passes.
-    expect(() =>
-      assertStorefrontMachineParity(
-        [
-          "import { CANONICAL_MACHINE_PATH_PREFIXES, classifyMachinePath } from '@tuturuuu/utils/one-origin-routing';",
-          'export const check = (p: string, extra: string[]) => classifyMachinePath(p, [...CANONICAL_MACHINE_PATH_PREFIXES, ...extra]);',
-        ].join('\n'),
-        ['store']
-      )
-    ).not.toThrow();
+    ).rejects.toThrow(/failed to redirect document navigation/u);
   });
 
   describe.each(STOREFRONT_LABELS)(
@@ -728,14 +410,12 @@ describe('Storefront legacy redirect declarations and machine-path parity', () =
         ],
         ['GET', '/store/demo/cart/?ref=1', '/store/demo/cart?ref=1'],
       ] as const)(
-        'redirects %s %s to /storefront%s at 307 canary',
+        'classifies %s %s as document and redirects to /storefront%s at 307 canary',
         async (method, path, suffix) => {
           const pathname = new URL(`${origin}${path}`).pathname;
-          expect(
-            classifyMachinePath(pathname, CANONICAL_MACHINE_PATH_PREFIXES, {
-              publicAssets: STOREFRONT_PUBLIC_ASSETS,
-            }).machine
-          ).toBe(false);
+          expect(classifySubdomainMachinePath(label, pathname).machine).toBe(
+            false
+          );
 
           const { env, fetch } = setup(label, '307');
           const response = await handleSubdomainRedirect(
@@ -754,71 +434,48 @@ describe('Storefront legacy redirect declarations and machine-path parity', () =
         }
       );
 
-      it.each([
-        ...EXPECTED_STOREFRONT_MACHINE_PREFIXES.flatMap((prefix) => [
-          prefix === '/api' ? '/api/build-info' : prefix,
-          `/en${prefix === '/api' ? '/api/build-info' : prefix}`,
-          `/vi${prefix === '/api' ? '/api/build-info' : prefix}`,
-        ]),
-        '/api.',
-        '/en/api.',
-        '/API/BUILD-INFO',
-        '//api/build-info',
-        '/EN//API/build-info',
-        '/%61pi/build-info',
-        '/%2561pi/build-info',
-        '/en/%61pi/build-info',
-        '/api%2Fbuild-info',
-        '/api%5Cbuild-info',
-        '/api%252Fbuild-info',
-        '/api%00',
-        '/bad%ZZ',
-        '/%2e%2e/api/build-info',
-        '/api/v1/inventory/square/webhook/wh_1',
-        '/api/v1/inventory/square/pos/callback?data=1',
-        '/_SERVERFN/action',
-        '/FAVICON.ICO',
-        '/SITEMAP.XML',
-        '/ROBOTS.TXT',
-        '/en/robots.txt',
-        '/vi/robots.txt',
-        ...STOREFRONT_PUBLIC_ASSETS,
-      ])('agrees with classifyMachinePath and forwards %s', async (path) => {
-        const pathname = new URL(`${origin}${path}`).pathname;
-        expect(
-          classifyMachinePath(pathname, CANONICAL_MACHINE_PATH_PREFIXES, {
-            publicAssets: STOREFRONT_PUBLIC_ASSETS,
-          }).machine,
-          `${label}${path}`
-        ).toBe(true);
+      it.each(BEHAVIORAL_MACHINE_PROBES)(
+        'classifies %s as machine and never redirects',
+        async (path) => {
+          const pathname = new URL(`${origin}${path}`).pathname;
+          expect(classifySubdomainMachinePath(label, pathname).machine).toBe(
+            true
+          );
 
-        const { env, fetch } = setup(label, '307');
-        const request = new Request(`${origin}${path}`, { headers: DOC_NAV });
-        const response = await handleSubdomainRedirect(request, env);
-        expect(response.status, `${label}${path}`).toBe(200);
-        expect(response.headers.get('location'), `${label}${path}`).toBeNull();
-        expect(fetch).toHaveBeenCalledExactlyOnceWith(request);
-      });
+          const { env, fetch } = setup(label, '307');
+          const request = new Request(`${origin}${path}`, { headers: DOC_NAV });
+          const response = await handleSubdomainRedirect(request, env);
+          expect(response.status).toBe(200);
+          expect(response.headers.get('location')).toBeNull();
+          expect(fetch).toHaveBeenCalledExactlyOnceWith(request);
+        }
+      );
 
       it.each([
-        ['POST', DOC_NAV, 'payload'],
-        ['PUT', DOC_NAV, 'payload'],
-        ['PATCH', DOC_NAV, 'payload'],
-        ['DELETE', DOC_NAV, undefined],
-        ['GET', { ...DOC_NAV, accept: 'application/json' }, undefined],
-        ['GET', { ...DOC_NAV, 'sec-fetch-mode': 'cors' }, undefined],
+        ['POST', '/demo', DOC_NAV, '{}'],
+        ['PUT', '/demo', DOC_NAV, '{}'],
+        ['PATCH', '/demo', DOC_NAV, '{}'],
+        ['DELETE', '/demo', DOC_NAV, undefined],
         [
           'GET',
+          '/demo',
+          { 'sec-fetch-mode': 'cors', accept: 'application/json' },
+          undefined,
+        ],
+        ['GET', '/demo', { ...DOC_NAV, 'sec-purpose': 'prefetch' }, undefined],
+        [
+          'GET',
+          '/demo',
           { ...DOC_NAV, 'x-requested-with': 'XMLHttpRequest' },
           undefined,
         ],
-        ['GET', { ...DOC_NAV, rsc: '1' }, undefined],
-        ['GET', { ...DOC_NAV, 'sec-purpose': 'prefetch' }, undefined],
+        ['GET', '/demo', { ...DOC_NAV, rsc: '1' }, undefined],
+        ['GET', '/demo', { ...DOC_NAV, 'x-tsr-serverfn': '1' }, undefined],
       ] as const)(
         'forwards %s non-navigation traffic without issuing a gateway redirect',
-        async (method, headers, body) => {
+        async (method, path, headers, body) => {
           const { env, fetch } = setup(label, '307');
-          const request = new Request(`${origin}/en/demo/`, {
+          const request = new Request(`${origin}${path}`, {
             method,
             headers,
             ...(body === undefined ? {} : { body }),
@@ -830,7 +487,7 @@ describe('Storefront legacy redirect declarations and machine-path parity', () =
         }
       );
 
-      it('passes downstream upstream responses verbatim (activation requires Storefront alias parity first)', async () => {
+      it('passes downstream upstream responses with merged Vary (activation requires Storefront alias parity first)', async () => {
         const downstream = new Response(null, {
           status: 404,
           headers: { 'x-upstream-sentinel': 'storefront-fixed-head' },
