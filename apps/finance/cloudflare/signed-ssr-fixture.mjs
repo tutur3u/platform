@@ -231,6 +231,8 @@ export function signedSsrFixtureResponse(
       workspace_configs:
         invoicesEnabled &&
         request.headers.has('authorization') &&
+        !single &&
+        url.searchParams.size === 3 &&
         url.searchParams.get('ws_id') === `eq.${fixtureWorkspaceId}` &&
         url.searchParams.get('id') === 'eq.ENABLE_FINANCE_INVOICES' &&
         url.searchParams.get('select') === 'value'

@@ -419,55 +419,65 @@ async function qualifyMode(t, mode) {
   });
 
   await t.test(`signed-in EN/VI root SSR at ${origin}${base}`, async () => {
-    for (const [locale, enabled] of [
-      ['en', false],
-      ['vi', false],
-      ['en', true],
-      ['vi', true],
-    ]) {
-      invoicesEnabled = enabled;
-      const start = signedCalls.length;
-      const headers = {
-        ...syntheticSessionHeaders(runtime.secret),
-        'accept-language': locale,
-      };
-      let url = `${origin}/${locale}/${fixtureWorkspaceId}?no-redirect=1`;
-      let response;
-      for (let hop = 0; hop < 4; hop++) {
-        response = await runtime.fetch(url, { headers });
-        if (![307, 308].includes(response.status)) break;
-        const next = new URL(response.headers.get('location'), url);
-        assert.equal(next.origin, origin, 'Signed-in SSR must stay on Finance');
-        for (const cookie of response.headers.getSetCookie()) {
-          headers.cookie += `; ${cookie.split(';')[0]}`;
+    try {
+      for (const [locale, enabled] of [
+        ['en', false],
+        ['vi', false],
+        ['en', true],
+        ['vi', true],
+      ]) {
+        invoicesEnabled = enabled;
+        const start = signedCalls.length;
+        const headers = {
+          ...syntheticSessionHeaders(runtime.secret),
+          'accept-language': locale,
+        };
+        let url = `${origin}/${locale}/${fixtureWorkspaceId}?no-redirect=1`;
+        let response;
+        for (let hop = 0; hop < 4; hop++) {
+          response = await runtime.fetch(url, { headers });
+          if (![307, 308].includes(response.status)) break;
+          const next = new URL(response.headers.get('location'), url);
+          assert.equal(
+            next.origin,
+            origin,
+            'Signed-in SSR must stay on Finance'
+          );
+          for (const cookie of response.headers.getSetCookie()) {
+            headers.cookie += `; ${cookie.split(';')[0]}`;
+          }
+          await response.text();
+          url = next.href;
         }
-        await response.text();
-        url = next.href;
+        assert.equal(response.status, 200, `Signed-in ${locale} SSR`);
+        assert.equal(
+          response.headers.get('cache-control'),
+          'private, no-store'
+        );
+        assert.match(response.headers.get('vary') ?? '', /Cookie/i);
+        assert.equal(response.headers.get('x-frame-options'), 'DENY');
+        const html = await response.text();
+        assert.match(html, new RegExp(`<html[^>]+lang=["']${locale}["']`));
+        assert.ok(
+          html.includes(fixtureWorkspaceName),
+          'Workspace shell must render'
+        );
+        assert.doesNotMatch(
+          html,
+          /<template[^>]*data-msg=/,
+          'SSR must not hide a stream error'
+        );
+        const calls = signedCalls.slice(start);
+        assert.ok(calls.includes('/rest/v1/workspace_configs'));
+        assert.equal(
+          calls.includes('/rest/v1/workspace_secrets'),
+          enabled,
+          `Fee-lock read for ${locale} with invoices ${enabled ? 'on' : 'off'}`
+        );
       }
-      assert.equal(response.status, 200, `Signed-in ${locale} SSR`);
-      assert.equal(response.headers.get('cache-control'), 'private, no-store');
-      assert.match(response.headers.get('vary') ?? '', /Cookie/i);
-      assert.equal(response.headers.get('x-frame-options'), 'DENY');
-      const html = await response.text();
-      assert.match(html, new RegExp(`<html[^>]+lang=["']${locale}["']`));
-      assert.ok(
-        html.includes(fixtureWorkspaceName),
-        'Workspace shell must render'
-      );
-      assert.doesNotMatch(
-        html,
-        /<template[^>]*data-msg=/,
-        'SSR must not hide a stream error'
-      );
-      const calls = signedCalls.slice(start);
-      assert.ok(calls.includes('/rest/v1/workspace_configs'));
-      assert.equal(
-        calls.includes('/rest/v1/workspace_secrets'),
-        enabled,
-        `Fee-lock read for ${locale} with invoices ${enabled ? 'on' : 'off'}`
-      );
+    } finally {
+      invoicesEnabled = false;
     }
-    invoicesEnabled = false;
     assert.ok(signedCalls.some((path) => path.startsWith('/auth/v1/')));
     assert.ok(signedCalls.includes('/rest/v1/workspaces'));
     assert.ok(

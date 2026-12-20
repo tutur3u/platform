@@ -138,3 +138,40 @@ test('models the effective tier RPC for the signed-in fixture workspace', async 
   assert.equal(await respond('https://other.invalid', args), null);
   assert.deepEqual(calls, [rpc]);
 });
+
+test('enables invoices only for the exact workspace config query', async () => {
+  const pathname = '/rest/v1/workspace_configs';
+  const params = new URLSearchParams({
+    select: 'value',
+    ws_id: `eq.${fixtureWorkspaceId}`,
+    id: 'eq.ENABLE_FINANCE_INVOICES',
+  });
+  const read = async (options = {}, invoicesEnabled = true) => {
+    const response = signedSsrFixtureResponse(
+      request({ pathname, params, ...options }),
+      [],
+      financeOrigin,
+      '',
+      { invoicesEnabled }
+    );
+    return response.json();
+  };
+
+  assert.deepEqual(await read(), [{ value: 'true' }]);
+  assert.deepEqual(await read({}, false), []);
+  assert.deepEqual(await read({ authorized: false }), []);
+  assert.equal(await read({ single: true }), null);
+  const duplicate = new URLSearchParams(params);
+  duplicate.append('id', 'eq.ENABLE_FINANCE_INVOICES');
+  assert.deepEqual(await read({ params: duplicate }), []);
+  for (const [key, value] of [
+    ['ws_id', 'eq.other-workspace'],
+    ['id', 'eq.DEFAULT_CURRENCY'],
+    ['select', '*'],
+    ['limit', '1'],
+  ]) {
+    const other = new URLSearchParams(params);
+    other.set(key, value);
+    assert.deepEqual(await read({ params: other }), []);
+  }
+});
