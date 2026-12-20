@@ -11,42 +11,177 @@ import { defineConfig, isRunnableDevEnvironment, type Plugin } from 'vite-plus';
 import { voidPlugin } from 'void';
 import { applyStorefrontNativeProfileEnv } from './cloudflare/native-profile.ts';
 
-function storefrontLocalDevPlugin(appDir: string): Plugin {
+type ResolveNoExternal = true | string | RegExp | Array<string | RegExp>;
+type ResolveExternal = true | string[];
+
+const RSC_DEP_VERSION_QUERY = /^\?v=[0-9a-f]+$/u;
+
+export const STOREFRONT_DEV_EXTERNAL = [
+  '@tuturuuu/internal-api',
+  '@tuturuuu/types',
+  '@tuturuuu/devbox',
+] as const;
+
+export const STOREFRONT_DEV_NO_EXTERNAL: readonly (string | RegExp)[] = [
+  'react',
+  'react-dom',
+  'server-only',
+  'client-only',
+  /^@vitejs\/plugin-rsc(?:\/|$)/u,
+  /^@tanstack\//u,
+  /^@tuturuuu\/(?!(?:internal-api|types|devbox)(?:\/|$))/u,
+  /^next(?:\/|$)/u,
+  /^next-intl/u,
+  /^nuqs/u,
+];
+
+function isStorefrontDevExternal(entry: string): boolean {
+  return STOREFRONT_DEV_EXTERNAL.some(
+    (pkg) => entry === pkg || entry.startsWith(`${pkg}/`)
+  );
+}
+
+function normalizeNoExternalEntries(
+  value: ResolveNoExternal | undefined
+): Array<string | RegExp> {
+  if (value === undefined || value === true) return [];
+  const list = Array.isArray(value) ? value : [value];
+  return list.filter(
+    (entry) => typeof entry !== 'string' || !isStorefrontDevExternal(entry)
+  );
+}
+
+function normalizeOptimizeExclude(
+  exclude: readonly string[] | undefined
+): string[] {
+  if (!Array.isArray(exclude)) return [];
+  return exclude.filter(
+    (entry) =>
+      typeof entry === 'string' &&
+      entry.length > 0 &&
+      !isStorefrontDevExternal(entry)
+  );
+}
+
+function dedupeNoExternalEntries(
+  entries: ReadonlyArray<string | RegExp>
+): Array<string | RegExp> {
+  const seen = new Set<string>();
+  const merged: Array<string | RegExp> = [];
+  for (const entry of entries) {
+    const key =
+      typeof entry === 'string'
+        ? `s:${entry}`
+        : `r:${entry.source}/${entry.flags}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    merged.push(entry);
+  }
+  return merged;
+}
+
+export function mergeStorefrontDevRscNoExternal(
+  existing: ResolveNoExternal | undefined,
+  inheritedFromSsr?: ResolveNoExternal,
+  inheritedFromOptimizeExclude?: readonly string[]
+): Array<string | RegExp> {
+  // startBridgeRscPlugin sets rsc.resolve.noExternal = true for Worker builds
+  // and @tanstack/react-start-rsc sets ssr.resolve.noExternal = true, while
+  // @vitejs/plugin-rsc's full framework dependency list remains intact on
+  // rsc.optimizeDeps.exclude. Merge all three sources with explicit RSC/Next/
+  // workspace patterns while excluding STOREFRONT_DEV_EXTERNAL.
+  return dedupeNoExternalEntries([
+    ...normalizeOptimizeExclude(inheritedFromOptimizeExclude),
+    ...normalizeNoExternalEntries(inheritedFromSsr),
+    ...normalizeNoExternalEntries(existing),
+    ...STOREFRONT_DEV_NO_EXTERNAL,
+  ]);
+}
+
+export function mergeStorefrontDevExternal(
+  existing: ResolveExternal | undefined
+): ResolveExternal {
+  if (existing === true) return true;
+  const prior = Array.isArray(existing) ? existing : [];
+  return Array.from(new Set([...prior, ...STOREFRONT_DEV_EXTERNAL]));
+}
+
+export function stripRscDevVersionQuery(id: string): string {
+  // Vite appends ?v=<browserHash> to raw node_modules files when depsOptimizer
+  // is active, but @vitejs/plugin-rsc reads resolved ids via fs.readFile
+  // during `export *` expansion. Strip standalone ?v=<hex> from raw
+  // node_modules paths in rsc dev; keep /.vite/ and virtual ids intact.
+  if (!id.startsWith('/') || id.includes('\0')) return id;
+  const queryIndex = id.indexOf('?');
+  if (queryIndex === -1 || id.includes('#')) return id;
+  const filePath = id.slice(0, queryIndex);
+  if (!filePath.includes('/node_modules/') || filePath.includes('/.vite/')) {
+    return id;
+  }
+  return RSC_DEP_VERSION_QUERY.test(id.slice(queryIndex)) ? filePath : id;
+}
+
+export function storefrontLocalDevPlugin(appDir: string): Plugin {
   const publicDir = resolve(appDir, 'public');
-  const devNoExternal = [
-    /^@tuturuuu\/(?!(?:internal-api|types|devbox)(?:\/|$))/u,
-    /^next-intl/u,
-    /^nuqs/u,
-  ];
-  const devExternal = [
-    '@tuturuuu/internal-api',
-    '@tuturuuu/types',
-    '@tuturuuu/devbox',
-  ];
   return {
     name: 'storefront-local-dev-worker',
     apply: 'serve',
     enforce: 'post',
+    resolveId: {
+      order: 'pre',
+      async handler(source, importer, options) {
+        if (this.environment?.name !== 'rsc') return null;
+        if (
+          ('scan' in options && options.scan === true) ||
+          source.startsWith('\0') ||
+          source.startsWith('virtual:')
+        ) {
+          return null;
+        }
+        const resolved = await this.resolve(source, importer, {
+          ...options,
+          skipSelf: true,
+        });
+        if (!resolved || resolved.external) return resolved;
+        const cleanId = stripRscDevVersionQuery(resolved.id);
+        return cleanId === resolved.id
+          ? resolved
+          : { ...resolved, id: cleanId };
+      },
+    },
     configEnvironment(name, envConfig) {
       if (name !== 'rsc' && name !== 'ssr') return null;
       if (envConfig.resolve) {
-        if (name === 'rsc') envConfig.resolve.noExternal = devNoExternal;
-        const existing = envConfig.resolve.external;
-        envConfig.resolve.external = Array.isArray(existing)
-          ? [...existing, ...devExternal]
-          : devExternal;
+        if (name === 'rsc') {
+          envConfig.resolve.noExternal = mergeStorefrontDevRscNoExternal(
+            envConfig.resolve.noExternal,
+            undefined,
+            envConfig.optimizeDeps?.exclude
+          );
+        }
+        envConfig.resolve.external = mergeStorefrontDevExternal(
+          envConfig.resolve.external
+        );
       }
       return null;
     },
     configResolved(resolved) {
+      const ssrNoExternal = resolved.environments.ssr?.resolve?.noExternal;
+      const rscOptimizeExclude =
+        resolved.environments.rsc?.optimizeDeps?.exclude;
       for (const name of ['rsc', 'ssr'] as const) {
         const envConfig = resolved.environments[name];
         if (!envConfig?.resolve) continue;
-        if (name === 'rsc') envConfig.resolve.noExternal = devNoExternal;
-        const existing = envConfig.resolve.external;
-        envConfig.resolve.external = Array.isArray(existing)
-          ? [...existing, ...devExternal]
-          : devExternal;
+        if (name === 'rsc') {
+          envConfig.resolve.noExternal = mergeStorefrontDevRscNoExternal(
+            envConfig.resolve.noExternal,
+            ssrNoExternal,
+            rscOptimizeExclude
+          );
+        }
+        envConfig.resolve.external = mergeStorefrontDevExternal(
+          envConfig.resolve.external
+        );
       }
     },
     configureServer(server) {
