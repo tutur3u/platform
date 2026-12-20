@@ -114,10 +114,20 @@ values
     'Synthetic wallet B',
     'STANDARD',
     'VND'
+  ),
+  (
+    '10000000-0000-0000-0000-000000001689',
+    '10000000-0000-0000-0000-000000001684',
+    'Synthetic wallet C',
+    'STANDARD',
+    'USD'
   );
 
 -- Day 1 (2026-11-10): income 1000, expense 300, confidential income 50,
 -- and a 500 transfer A -> B. Day 2 (2026-11-11): only a 200 transfer A -> B.
+-- Day 3 (2026-11-12): only a cross-currency transfer, 100 out of A (VND) and
+-- 4 into C (USD). Its legs do not net to zero, so the balance assertions can
+-- tell a filtered balance (750) from the unfiltered one (654).
 insert into public.wallet_transactions (
   id,
   wallet_id,
@@ -181,6 +191,22 @@ insert into public.wallet_transactions (
     'synthetic transfer in',
     '2026-11-11 12:00:00+00',
     false
+  ),
+  (
+    '10000000-0000-0000-0000-000000001697',
+    '10000000-0000-0000-0000-000000001687',
+    -100,
+    'synthetic cross-currency transfer out',
+    '2026-11-12 12:00:00+00',
+    false
+  ),
+  (
+    '10000000-0000-0000-0000-000000001698',
+    '10000000-0000-0000-0000-000000001689',
+    4,
+    'synthetic cross-currency transfer in',
+    '2026-11-12 12:00:00+00',
+    false
   );
 
 insert into public.workspace_wallet_transfers (from_transaction_id, to_transaction_id)
@@ -192,6 +218,10 @@ values
   (
     '10000000-0000-0000-0000-000000001695',
     '10000000-0000-0000-0000-000000001696'
+  ),
+  (
+    '10000000-0000-0000-0000-000000001697',
+    '10000000-0000-0000-0000-000000001698'
   );
 
 reset role;
@@ -218,11 +248,12 @@ select is(
     from public.workspace_wallet_transfers
     where from_transaction_id in (
       '10000000-0000-0000-0000-000000001693',
-      '10000000-0000-0000-0000-000000001695'
+      '10000000-0000-0000-0000-000000001695',
+      '10000000-0000-0000-0000-000000001697'
     )
   ),
-  2,
-  'fixture: both transfers are linked'
+  3,
+  'fixture: all three transfers are linked'
 );
 
 -- Static checks on the new bodies.
@@ -355,12 +386,12 @@ select is(
 
 select is(
   (
-    select array[total_income, total_expense]
+    select array[sum(total_income), sum(total_expense)]
     from gh1689_daily
-    where day = '2026-11-11'
+    where day in ('2026-11-11', '2026-11-12')
   ),
   array[0, 0]::numeric[],
-  'a day with only a transfer shows no income and no expense'
+  'days with only transfers (same or cross currency) show no income or expense'
 );
 
 select is(
@@ -420,8 +451,8 @@ select is(
 
 select is(
   (select (summary ->> 'closing_balance')::numeric from gh1689_summary_daily),
-  750::numeric,
-  'daily summary closing balance still includes transfer legs (they net to zero)'
+  654::numeric,
+  'daily summary closing balance still includes transfer legs (cross-currency included)'
 );
 
 select is(
@@ -438,8 +469,8 @@ select is(
 
 select is(
   (select (summary ->> 'closing_balance')::numeric from gh1689_summary_monthly),
-  750::numeric,
-  'monthly summary closing balance is unchanged'
+  654::numeric,
+  'monthly summary closing balance still includes transfer legs'
 );
 
 select * from finish();
