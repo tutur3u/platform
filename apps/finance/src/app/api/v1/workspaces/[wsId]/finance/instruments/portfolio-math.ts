@@ -1,0 +1,219 @@
+import {
+  addDays,
+  type CouponPayment,
+  type InstrumentLot,
+  type IsoDate,
+  lastBandDay,
+  type LotContext,
+  type RateTable,
+  saleBreakdown,
+} from '@tuturuuu/finance-core/instruments';
+
+export interface DbRateTableRow {
+  id: string;
+  product_id: string;
+  version: number;
+  effective_from: string;
+  effective_to: string | null;
+  status: string;
+  is_redacted?: boolean;
+  bands: Array<{ band_index: number; min_days: number; max_days: number }>;
+  tiers: Array<{
+    tier_index: number;
+    min_amount: number;
+    max_amount: number | null;
+  }>;
+  cells: Array<{
+    band_index: number;
+    tier_index: number;
+    annual_rate: number | string;
+  }>;
+}
+
+export interface DbSeriesRow {
+  id: string;
+  product_id: string;
+  series_code: string;
+  coupon_dates: Array<{
+    pay_date: string;
+    amount_per_certificate: number | null;
+  }>;
+}
+
+export interface DbCouponRow {
+  id: string;
+  pay_date: string;
+  amount_per_certificate: number | null;
+  status: string;
+}
+
+export interface DbLotRow {
+  id: string;
+  product_id: string;
+  series_id: string | null;
+  rate_table_id: string | null;
+  tier_index: number | null;
+  quantity: number | null;
+  face_value: number | null;
+  purchase_date: string;
+  underlying_series: string | null;
+  is_confidential: boolean;
+  is_redacted: boolean;
+  status: string;
+  coupons: DbCouponRow[];
+}
+
+export interface DbPortfolioPayload {
+  products: Array<{
+    id: string;
+    product_name: string;
+    issuer_name: string;
+    face_value: number;
+  }>;
+  series: DbSeriesRow[];
+  rate_tables: DbRateTableRow[];
+  lots: DbLotRow[];
+  can_view_confidential: boolean;
+  has_hidden_confidential_lots: boolean;
+}
+
+export function toS1RateTable(row: DbRateTableRow): RateTable {
+  const bands = [...row.bands]
+    .sort((a, b) => a.band_index - b.band_index)
+    .map((b) => ({ minDays: Number(b.min_days), maxDays: Number(b.max_days) }));
+  const tiers = [...row.tiers]
+    .sort((a, b) => a.tier_index - b.tier_index)
+    .map((t) => ({
+      minAmount: Number(t.min_amount),
+      maxAmount: t.max_amount === null ? null : Number(t.max_amount),
+    }));
+  const rates: number[][] = bands.map(() => tiers.map(() => 0));
+  for (const c of row.cells) {
+    const r = rates[c.band_index];
+    if (r && c.tier_index >= 0 && c.tier_index < tiers.length) {
+      r[c.tier_index] = Math.round(Number(c.annual_rate) * 100);
+    }
+  }
+  return {
+    id: row.id,
+    version: row.version,
+    effectiveFrom: row.effective_from,
+    effectiveTo: row.effective_to,
+    bands,
+    tiers,
+    rates,
+  };
+}
+
+export function buildLotCoupons(
+  lot: DbLotRow,
+  seriesById: Map<string, DbSeriesRow>,
+  asOf: IsoDate,
+  includeProjectedFuture: boolean
+): CouponPayment[] {
+  const out: CouponPayment[] = [];
+  const receivedDates = new Set<string>();
+  for (const c of lot.coupons ?? []) {
+    if (c.status === 'received' && c.amount_per_certificate !== null) {
+      out.push({
+        payDate: c.pay_date,
+        amountPerCertificate: Number(c.amount_per_certificate),
+      });
+      receivedDates.add(c.pay_date);
+    }
+  }
+  if (includeProjectedFuture && lot.series_id) {
+    const series = seriesById.get(lot.series_id);
+    if (series) {
+      for (const sched of series.coupon_dates ?? []) {
+        if (
+          sched.pay_date > asOf &&
+          sched.amount_per_certificate !== null &&
+          !receivedDates.has(sched.pay_date)
+        ) {
+          out.push({
+            payDate: sched.pay_date,
+            amountPerCertificate: Number(sched.amount_per_certificate),
+          });
+        }
+      }
+    }
+  }
+  return out;
+}
+
+export function toLotContext(
+  lot: DbLotRow,
+  tablesById: Map<string, RateTable>,
+  seriesById: Map<string, DbSeriesRow>,
+  asOf: IsoDate,
+  includeProjectedFuture: boolean
+): LotContext | null {
+  if (
+    lot.is_redacted ||
+    lot.quantity === null ||
+    lot.face_value === null ||
+    lot.tier_index === null ||
+    lot.rate_table_id === null
+  ) {
+    return null;
+  }
+  const table = tablesById.get(lot.rate_table_id);
+  if (!table) return null;
+  const s1Lot: InstrumentLot = {
+    id: lot.id,
+    quantity: Number(lot.quantity),
+    faceValue: Number(lot.face_value),
+    purchaseDate: lot.purchase_date,
+    rateTableId: lot.rate_table_id,
+    tierIndex: Number(lot.tier_index),
+  };
+  return {
+    lot: s1Lot,
+    table,
+    coupons: buildLotCoupons(lot, seriesById, asOf, includeProjectedFuture),
+  };
+}
+
+export interface PayoffCurvePoint {
+  day: number;
+  date: IsoDate;
+  rate: number;
+  tableReturn: number;
+  proceeds: number;
+}
+
+export function buildPayoffCurve(ctx: LotContext): PayoffCurvePoint[] {
+  const maxDay = lastBandDay(ctx.table);
+  const sampleDays = new Set<number>([1, maxDay]);
+  for (const b of ctx.table.bands) {
+    sampleDays.add(b.minDays);
+    sampleDays.add(b.maxDays);
+  }
+  for (let d = 15; d <= maxDay; d += 15) {
+    sampleDays.add(d);
+  }
+  for (const c of ctx.coupons) {
+    const d = Math.round(
+      (Date.parse(c.payDate) - Date.parse(ctx.lot.purchaseDate)) / 86_400_000
+    );
+    if (d >= 1 && d <= maxDay) {
+      if (d > 1) sampleDays.add(d - 1);
+      sampleDays.add(d);
+    }
+  }
+  return [...sampleDays]
+    .filter((d) => d >= 1 && d <= maxDay)
+    .sort((a, b) => a - b)
+    .map((day) => {
+      const date = addDays(ctx.lot.purchaseDate, day);
+      const b = saleBreakdown(ctx.lot, ctx.table, ctx.coupons, date);
+      return {
+        day,
+        date,
+        rate: b.rate,
+        tableReturn: b.tableReturn,
+        proceeds: b.proceeds,
+      };
+    });
+}

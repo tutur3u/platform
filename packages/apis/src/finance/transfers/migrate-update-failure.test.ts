@@ -103,6 +103,15 @@ const mocks = vi.hoisted(() => {
     from: (table: string) => builder(table),
     schema: (schema: string) => ({
       from: (table: string) => builder(`${schema}.${table}`),
+      rpc: vi.fn(async (fn: string) => {
+        if (
+          schema === 'private' &&
+          fn === 'lookup_finance_instrument_transaction_link'
+        ) {
+          return { data: null, error: null };
+        }
+        throw new Error(`Unexpected ${schema} rpc: ${fn}`);
+      }),
     }),
   };
 

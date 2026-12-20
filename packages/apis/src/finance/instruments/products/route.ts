@@ -1,0 +1,123 @@
+import { NextResponse } from 'next/server';
+import { z } from 'zod';
+import {
+  type FinanceRouteAuthContext,
+  getFinanceRouteContext,
+  hasAnyFinancePermission,
+  missingFinancePermissionResponse,
+} from '../../request-access';
+import {
+  BoundedTextSchema,
+  callPrivateInstrumentRpc,
+  instrumentsDisabledResponse,
+  isFinanceInstrumentsEnabled,
+  mapInstrumentRpcError,
+  PositiveMoneySchema,
+} from '../shared';
+
+interface Params {
+  params: Promise<{ wsId: string }>;
+}
+
+const CreateProductSchema = z.object({
+  issuer_name: BoundedTextSchema,
+  product_name: BoundedTextSchema,
+  holding_wallet_id: z.guid(),
+  currency: z
+    .string()
+    .trim()
+    .regex(/^[A-Z]{3}$/u)
+    .default('VND'),
+  face_value: PositiveMoneySchema.max(100_000_000_000_000).default(100_000_000),
+  underlying_term_months: z.number().int().min(1).max(600).default(36),
+  coupon_interval_months: z.number().int().min(1).max(120).nullish(),
+  coupon_record_rule: z
+    .literal('strictly_after_purchase')
+    .default('strictly_after_purchase'),
+  rounding_mode: z.literal('half_up').default('half_up'),
+});
+
+export async function GET(
+  req: Request,
+  { params }: Params,
+  authContext?: FinanceRouteAuthContext
+) {
+  if (!isFinanceInstrumentsEnabled()) return instrumentsDisabledResponse();
+
+  const { wsId } = await params;
+  const access = await getFinanceRouteContext(req, wsId, authContext);
+  if (access.response) return access.response;
+
+  const { normalizedWsId, permissions, sbAdmin, user } = access.context;
+  if (
+    !hasAnyFinancePermission(permissions, [
+      'manage_finance',
+      'view_transactions',
+    ])
+  ) {
+    return missingFinancePermissionResponse();
+  }
+
+  const { data, error } = await callPrivateInstrumentRpc<{
+    products?: unknown[];
+  }>(sbAdmin, 'read_finance_instruments_portfolio', {
+    p_ws_id: normalizedWsId,
+    p_actor_id: user.id,
+    p_status: null,
+  });
+
+  if (error) return mapInstrumentRpcError(error);
+  return NextResponse.json({ products: data?.products ?? [] });
+}
+
+export async function POST(
+  req: Request,
+  { params }: Params,
+  authContext?: FinanceRouteAuthContext
+) {
+  if (!isFinanceInstrumentsEnabled()) return instrumentsDisabledResponse();
+
+  const { wsId } = await params;
+  const access = await getFinanceRouteContext(req, wsId, authContext);
+  if (access.response) return access.response;
+
+  const { normalizedWsId, permissions, sbAdmin, user } = access.context;
+  if (permissions.withoutPermission('manage_finance')) {
+    return missingFinancePermissionResponse();
+  }
+
+  let body: unknown;
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ message: 'Invalid JSON body' }, { status: 400 });
+  }
+
+  const parsed = CreateProductSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { message: 'Invalid product payload', errors: parsed.error.issues },
+      { status: 400 }
+    );
+  }
+
+  const d = parsed.data;
+  const { data, error } = await callPrivateInstrumentRpc<
+    Record<string, unknown>
+  >(sbAdmin, 'create_finance_instrument_product', {
+    p_ws_id: normalizedWsId,
+    p_actor_id: user.id,
+    p_issuer_name: d.issuer_name,
+    p_product_name: d.product_name,
+    p_holding_wallet_id: d.holding_wallet_id,
+    p_currency: d.currency,
+    p_face_value: d.face_value,
+    p_underlying_term_months: d.underlying_term_months,
+    p_coupon_interval_months: d.coupon_interval_months ?? null,
+    p_coupon_record_rule: d.coupon_record_rule,
+    p_rounding_mode: d.rounding_mode,
+  });
+
+  if (error) return mapInstrumentRpcError(error);
+  return NextResponse.json(data, { status: 201 });
+}

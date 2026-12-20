@@ -17,6 +17,7 @@ import {
 } from '../tag-enrichment';
 import { deleteTransaction } from './delete-transaction';
 import { loadInventoryTransactionSource } from './inventory-source';
+import { guardLinkedInstrumentTransactions as guardInst } from '../../instruments/linked-transaction-guard';
 import {
   type Params,
   TransactionRouteParamsSchema,
@@ -123,7 +124,6 @@ export async function PUT(
   authContext?: FinanceRouteAuthContext
 ) {
   const paramsValidation = TransactionRouteParamsSchema.safeParse(await params);
-
   if (!paramsValidation.success) {
     return NextResponse.json(
       { message: 'Invalid transaction or workspace ID' },
@@ -134,7 +134,6 @@ export async function PUT(
   const access = await getFinanceRouteContext(req, wsId, authContext);
 
   const parsed = TransactionUpdateSchema.safeParse(await req.json());
-
   if (!parsed.success) {
     return NextResponse.json(
       { message: 'Invalid request data', errors: parsed.error.issues },
@@ -143,7 +142,6 @@ export async function PUT(
   }
 
   const data = parsed.data;
-
   if (access.response) {
     return access.response;
   }
@@ -172,7 +170,6 @@ export async function PUT(
     normalizedWsId,
     sbAdmin
   );
-
   if (!transaction) {
     return NextResponse.json(
       { message: 'Transaction not found' },
@@ -193,7 +190,6 @@ export async function PUT(
       { status: 500 }
     );
   }
-
   if (!existingTransaction) {
     return NextResponse.json(
       { message: 'Transaction not found' },
@@ -201,6 +197,8 @@ export async function PUT(
     );
   }
 
+  const conflict = await guardInst(sbAdmin, normalizedWsId, [transactionId]);
+  if (conflict) return conflict;
   const source = await loadInventoryTransactionSource(
     sbAdmin,
     transactionId,

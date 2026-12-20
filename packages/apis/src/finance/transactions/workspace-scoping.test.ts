@@ -98,7 +98,10 @@ describe('transaction workspace references', () => {
     mocks.failureSkip = 0;
     const client = {
       from,
-      schema: () => ({ from }),
+      schema: () => ({
+        from,
+        rpc: async () => ({ data: null, error: null }),
+      }),
       rpc: async () => ({ data: null, error: null }),
     };
     mocks.access.mockResolvedValue({

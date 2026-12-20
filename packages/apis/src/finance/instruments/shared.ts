@@ -1,0 +1,385 @@
+import type { TypedSupabaseClient } from '@tuturuuu/supabase';
+import { NextResponse } from 'next/server';
+import { z } from 'zod';
+
+export const MAX_TEXT_LENGTH = 200;
+export const MAX_BANDS = 40;
+export const MAX_TIERS = 10;
+export const MAX_QUANTITY = 100_000;
+export const MAX_JSONB_BYTES = 65_536;
+export const MIN_DATE = '2000-01-01';
+export const MAX_DATE = '2100-12-31';
+
+export function isFinanceInstrumentsEnabled(): boolean {
+  return process.env.ENABLE_FINANCE_INSTRUMENTS === 'true';
+}
+
+export function instrumentsDisabledResponse(): NextResponse {
+  return NextResponse.json({ message: 'Not found' }, { status: 404 });
+}
+
+export const IsoDateSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/u, 'Date must be YYYY-MM-DD')
+  .refine(
+    (value) => value >= MIN_DATE && value <= MAX_DATE,
+    `Date must fall between ${MIN_DATE} and ${MAX_DATE}`
+  );
+
+export const BoundedTextSchema = z.string().trim().min(1).max(MAX_TEXT_LENGTH);
+
+export const OptionalBoundedTextSchema = z
+  .string()
+  .trim()
+  .max(MAX_TEXT_LENGTH)
+  .nullish()
+  .transform((val) => (val && val.length > 0 ? val : null));
+
+export const QuantitySchema = z.number().int().min(1).max(MAX_QUANTITY);
+
+export const NonNegativeMoneySchema = z
+  .number()
+  .int()
+  .min(0)
+  .max(Number.MAX_SAFE_INTEGER);
+
+export const PositiveMoneySchema = z
+  .number()
+  .int()
+  .min(1)
+  .max(Number.MAX_SAFE_INTEGER);
+
+export function exceedsJsonCap(value: unknown): boolean {
+  return Buffer.byteLength(JSON.stringify(value), 'utf8') > MAX_JSONB_BYTES;
+}
+
+export interface RpcErrorLike {
+  code?: string | null;
+  message?: string | null;
+  details?: string | null;
+  hint?: string | null;
+}
+
+export function isMissingInstrumentSchemaError(
+  error: RpcErrorLike | null | undefined
+): boolean {
+  if (!error) return false;
+  const code = error.code ?? '';
+  const msg = (error.message ?? '').toLowerCase();
+  return (
+    code === '42883' ||
+    code === '42P01' ||
+    code === 'PGRST202' ||
+    code === 'PGRST205' ||
+    msg.includes('could not find the function') ||
+    msg.includes('does not exist')
+  );
+}
+
+const SAFE_CLIENT_ERROR_PREFIXES = [
+  'Resource not found',
+  'Insufficient permissions',
+  'Idempotency key conflict',
+  'Holding wallet must be a STANDARD wallet',
+  'Holding wallet is archived',
+  'Quantity must be between 1 and 100000',
+  'Rate table',
+  'Disposal quantity must be 1 certificate or the whole lot',
+  'Lot is no longer holding',
+  'Holding period is outside the rate table bands',
+  'Received amount does not match computed proceeds',
+  'Received amount exceeds safe integer bounds',
+  'Coupon pay_date cannot precede',
+  'Disposal date cannot precede',
+  'Funding wallet must differ from holding wallet',
+  'Receiving wallet must differ from holding wallet',
+  'Lot principal exceeds safe integer bounds',
+  'Coupon total exceeds safe integer bounds',
+  'Disposal amounts exceed safe integer bounds',
+  'Client-generated id is required',
+  'Counterparty name must be 1..200 characters',
+  'Void active coupons',
+  'Void child lot',
+  'Coupon is not awaiting review',
+  'Cannot record coupon',
+  'Cannot confirm coupon review',
+  'Cannot void coupon netted',
+  'Cannot mark lot confidential',
+  'Clear the confidential parent lot first',
+  'Disposal is already void',
+  'Lot is already void',
+  'Coupon is already void',
+  'Only strictly_after_purchase',
+  'Only half_up rounding',
+  'Bank adjustment exceeds safe integer bounds',
+  'Confidential lot',
+  'Non-confidential lot',
+  'Linked transaction',
+  'Invalid purchase_',
+  'Invalid sale_',
+  'New rate tables must be draft or active',
+  'Invalid coupon',
+  'No matching rate table tier',
+];
+
+function isSafeClientMessage(message: string): boolean {
+  return SAFE_CLIENT_ERROR_PREFIXES.some((prefix) =>
+    message.startsWith(prefix)
+  );
+}
+
+export function mapInstrumentRpcError(
+  error: RpcErrorLike,
+  options?: { allowProceedsAmount?: boolean }
+): NextResponse {
+  if (isMissingInstrumentSchemaError(error)) {
+    return NextResponse.json(
+      { message: 'Instruments module is not yet migrated in this environment' },
+      { status: 503 }
+    );
+  }
+
+  const code = error.code ?? '';
+  const rawMessage = error.message ?? '';
+
+  if (code === '42501') {
+    return NextResponse.json(
+      {
+        message: isSafeClientMessage(rawMessage)
+          ? rawMessage
+          : 'Insufficient permissions',
+      },
+      { status: 403 }
+    );
+  }
+
+  if (code === 'P0002') {
+    return NextResponse.json(
+      { message: 'Resource not found' },
+      { status: 404 }
+    );
+  }
+
+  if (
+    code === 'P0409' ||
+    code === '23505' ||
+    code === '23P01' ||
+    code === '55000'
+  ) {
+    const message =
+      code === '23P01'
+        ? 'Rate table effective date range overlaps an existing active or superseded version'
+        : isSafeClientMessage(rawMessage)
+          ? rawMessage
+          : 'Resource conflict';
+    return NextResponse.json({ message }, { status: 409 });
+  }
+
+  if (
+    code === '22023' ||
+    code === '22003' ||
+    code === '22000' ||
+    code === '23514'
+  ) {
+    const isProceedsMismatch =
+      rawMessage.startsWith('Received amount ') &&
+      rawMessage.includes(' does not match computed proceeds');
+    const message = isProceedsMismatch
+      ? options?.allowProceedsAmount
+        ? rawMessage
+        : 'Received amount does not match computed proceeds'
+      : isSafeClientMessage(rawMessage)
+        ? rawMessage
+        : 'Invalid instrument request';
+    return NextResponse.json({ message }, { status: 400 });
+  }
+
+  return NextResponse.json(
+    { message: 'Unable to complete instrument operation' },
+    { status: 500 }
+  );
+}
+
+export async function callPrivateInstrumentRpc<T>(
+  sbAdmin: TypedSupabaseClient,
+  fnName: string,
+  args: Record<string, unknown>
+): Promise<{ data: T | null; error: RpcErrorLike | null }> {
+  // TypedSupabaseClient's generated schema lags until typegen runs after migration.
+  // Cast through a narrow private-RPC call signature so callers stay tolerant pre-migration.
+  const privateClient = sbAdmin.schema('private') as unknown as {
+    rpc: (
+      fn: string,
+      params: Record<string, unknown>
+    ) => Promise<{ data: T | null; error: RpcErrorLike | null }>;
+  };
+  return privateClient.rpc(fnName, args);
+}
+
+export function detectFallingRates(
+  cells: Array<{ band_index: number; tier_index: number; annual_rate: number }>
+): Array<{
+  band_index: number;
+  tier_index: number;
+  from_rate: number;
+  to_rate: number;
+}> {
+  const byTier = new Map<
+    number,
+    Array<{ band_index: number; annual_rate: number }>
+  >();
+  for (const cell of cells) {
+    const list = byTier.get(cell.tier_index) ?? [];
+    list.push({ band_index: cell.band_index, annual_rate: cell.annual_rate });
+    byTier.set(cell.tier_index, list);
+  }
+  const warnings: Array<{
+    band_index: number;
+    tier_index: number;
+    from_rate: number;
+    to_rate: number;
+  }> = [];
+  for (const [tierIndex, list] of byTier.entries()) {
+    list.sort((a, b) => a.band_index - b.band_index);
+    for (let i = 1; i < list.length; i++) {
+      const prev = list[i - 1]!;
+      const curr = list[i]!;
+      if (curr.annual_rate < prev.annual_rate) {
+        warnings.push({
+          band_index: curr.band_index,
+          tier_index: tierIndex,
+          from_rate: prev.annual_rate,
+          to_rate: curr.annual_rate,
+        });
+      }
+    }
+  }
+  return warnings;
+}
+
+function maskWhenRedacted(
+  row: Record<string, unknown>,
+  key: string,
+  redacted: boolean
+): unknown {
+  return redacted ? null : (row[key] ?? null);
+}
+
+/**
+ * Explicit allowlist sanitizer for lot create/update/replay responses (Finding 1).
+ * Strips idempotency fingerprints/snapshots and masks confidential fields when
+ * the caller lacks `view_confidential_amount`.
+ */
+export function sanitizeLotMutationResponse(
+  raw: Record<string, unknown> | null | undefined,
+  canViewConfidential: boolean
+): Record<string, unknown> {
+  const row = raw && typeof raw === 'object' ? raw : {};
+  const isConf = Boolean(row.is_confidential);
+  const redacted = Boolean(row.is_redacted) || (isConf && !canViewConfidential);
+  const out: Record<string, unknown> = {
+    id: row.id ?? null,
+    ws_id: row.ws_id ?? null,
+    product_id: row.product_id ?? null,
+    series_id: row.series_id ?? null,
+    rate_table_id: maskWhenRedacted(row, 'rate_table_id', redacted),
+    tier_index: maskWhenRedacted(row, 'tier_index', redacted),
+    quantity: maskWhenRedacted(row, 'quantity', redacted),
+    face_value: maskWhenRedacted(row, 'face_value', redacted),
+    purchase_date: row.purchase_date ?? null,
+    underlying_series: row.underlying_series ?? null,
+    coupon_anchor_date: row.coupon_anchor_date ?? null,
+    seller_name: maskWhenRedacted(row, 'seller_name', redacted),
+    bank_reference: maskWhenRedacted(row, 'bank_reference', redacted),
+    is_confidential: isConf,
+    is_redacted: redacted,
+    parent_lot_id: row.parent_lot_id ?? null,
+    status: row.status ?? null,
+    created_at: row.created_at ?? null,
+    updated_at: row.updated_at ?? null,
+  };
+  if (typeof row.idempotent_replay === 'boolean') {
+    out.idempotent_replay = row.idempotent_replay;
+  }
+  return out;
+}
+
+/**
+ * Explicit allowlist sanitizer for coupon record/review/replay responses (Finding 1).
+ */
+export function sanitizeCouponMutationResponse(
+  raw: Record<string, unknown> | null | undefined,
+  canViewConfidential: boolean
+): Record<string, unknown> {
+  const row = raw && typeof raw === 'object' ? raw : {};
+  const redacted =
+    Boolean(row.is_redacted) ||
+    (Boolean(row.is_confidential) && !canViewConfidential);
+  const out: Record<string, unknown> = {
+    id: row.id ?? null,
+    ws_id: row.ws_id ?? null,
+    lot_id: row.lot_id ?? null,
+    pay_date: row.pay_date ?? null,
+    receipt_sequence: row.receipt_sequence ?? null,
+    quantity_held: maskWhenRedacted(row, 'quantity_held', redacted),
+    amount_per_certificate: maskWhenRedacted(
+      row,
+      'amount_per_certificate',
+      redacted
+    ),
+    amount: maskWhenRedacted(row, 'amount', redacted),
+    status: row.status ?? null,
+    source: row.source ?? null,
+    review_reason: row.review_reason ?? null,
+    receipt_description: maskWhenRedacted(row, 'receipt_description', redacted),
+    receiving_wallet_id: row.receiving_wallet_id ?? null,
+    transaction_id: row.transaction_id ?? null,
+    is_redacted: redacted,
+    created_at: row.created_at ?? null,
+  };
+  if (typeof row.idempotent_replay === 'boolean') {
+    out.idempotent_replay = row.idempotent_replay;
+  }
+  return out;
+}
+
+/**
+ * Explicit allowlist sanitizer for disposal create/replay responses (Finding 1).
+ */
+export function sanitizeDisposalMutationResponse(
+  raw: Record<string, unknown> | null | undefined,
+  canViewConfidential: boolean
+): Record<string, unknown> {
+  const row = raw && typeof raw === 'object' ? raw : {};
+  const redacted =
+    Boolean(row.is_redacted) ||
+    (Boolean(row.is_confidential) && !canViewConfidential);
+  const out: Record<string, unknown> = {
+    id: row.id ?? null,
+    ws_id: row.ws_id ?? null,
+    lot_id: row.lot_id ?? null,
+    child_lot_id: row.child_lot_id ?? null,
+    disposal_date: row.disposal_date ?? null,
+    quantity: maskWhenRedacted(row, 'quantity', redacted),
+    days_held: row.days_held ?? null,
+    band_index: maskWhenRedacted(row, 'band_index', redacted),
+    applied_rate: maskWhenRedacted(row, 'applied_rate', redacted),
+    principal_returned: maskWhenRedacted(row, 'principal_returned', redacted),
+    table_return: maskWhenRedacted(row, 'table_return', redacted),
+    coupons_netted: maskWhenRedacted(row, 'coupons_netted', redacted),
+    bank_adjustment: maskWhenRedacted(row, 'bank_adjustment', redacted),
+    bank_adjustment_by: maskWhenRedacted(row, 'bank_adjustment_by', redacted),
+    bank_adjustment_at: maskWhenRedacted(row, 'bank_adjustment_at', redacted),
+    proceeds: maskWhenRedacted(row, 'proceeds', redacted),
+    counterparty_name: maskWhenRedacted(row, 'counterparty_name', redacted),
+    receiving_wallet_id: row.receiving_wallet_id ?? null,
+    source: row.source ?? null,
+    status: row.status ?? null,
+    is_redacted: redacted,
+    created_at: row.created_at ?? null,
+  };
+  if (typeof row.idempotent_replay === 'boolean') {
+    out.idempotent_replay = row.idempotent_replay;
+  }
+  return out;
+}

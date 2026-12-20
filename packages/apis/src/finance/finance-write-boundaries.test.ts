@@ -35,23 +35,25 @@ const T3 = '77777777-7777-4777-8777-777777777777';
 const client = {
   from: state.from,
   schema: () => client,
-  rpc: vi.fn(async (name: string) =>
-    name === 'delete_wallet_transactions_checked'
-      ? { data: null, error: { code: 'PGRST202' } }
-      : {
-          data: [
-            {
-              checked_at: '2026-01-01',
-              checkpoint_id: ID,
-              created: true,
-              offset_amount: 1,
-              transaction_id: ID,
-              wallet_id: ID,
-            },
-          ],
-          error: null,
-        }
-  ),
+  rpc: vi.fn(async (name: string) => {
+    if (name === 'lookup_finance_instrument_transaction_link')
+      return { data: null, error: null };
+    if (name === 'delete_wallet_transactions_checked')
+      return { data: null, error: { code: 'PGRST202' } };
+    return {
+      data: [
+        {
+          checked_at: '2026-01-01',
+          checkpoint_id: ID,
+          created: true,
+          offset_amount: 1,
+          transaction_id: ID,
+          wallet_id: ID,
+        },
+      ],
+      error: null,
+    };
+  }),
 };
 const params = {
   params: Promise.resolve({

@@ -63,8 +63,13 @@ const mocks = vi.hoisted(() => {
           })),
         };
       }
-
       throw new Error(`Unexpected private table: ${table}`);
+    }),
+    rpc: vi.fn(async (fn: string) => {
+      if (fn === 'lookup_finance_instrument_transaction_link') {
+        return { data: null, error: null };
+      }
+      throw new Error(`Unexpected private rpc: ${fn}`);
     }),
   };
 
@@ -73,7 +78,6 @@ const mocks = vi.hoisted(() => {
       if (schema !== 'private') {
         throw new Error(`Unexpected admin schema: ${schema}`);
       }
-
       return privateSupabase;
     }),
     from: vi.fn((table: string) => {
@@ -94,7 +98,6 @@ const mocks = vi.hoisted(() => {
           upsert: adminTransactionUpsert,
         };
       }
-
       if (table === 'workspace_wallet_transfers') {
         return {
           insert: transferInsert,

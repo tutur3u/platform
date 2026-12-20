@@ -72,6 +72,12 @@ const mocks = vi.hoisted(() => {
 
       throw new Error(`Unexpected private table: ${table}`);
     }),
+    rpc: vi.fn(async (fn: string) => {
+      if (fn === 'lookup_finance_instrument_transaction_link') {
+        return { data: null, error: null };
+      }
+      throw new Error(`Unexpected private rpc: ${fn}`);
+    }),
   };
 
   const adminSupabase = {

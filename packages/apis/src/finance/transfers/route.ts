@@ -26,6 +26,7 @@ import {
 } from './schemas';
 import { checkTransferReplay } from './transfer-replay';
 import { loadTransferWallets } from './wallet-validation';
+import { guardLinkedInstrumentTransactions as guardInst } from '../instruments/linked-transaction-guard';
 
 interface Params {
   params: Promise<{
@@ -77,7 +78,6 @@ export async function PATCH(
 ) {
   const { wsId } = await params;
   const access = await getFinanceRouteContext(req, wsId, authContext);
-
   if (access.response) return access.response;
 
   const { normalizedWsId, permissions, sbAdmin } = access.context;
@@ -90,14 +90,12 @@ export async function PATCH(
   }
 
   const parsed = MigrateTransferSchema.safeParse(await req.json());
-
   if (!parsed.success) {
     return NextResponse.json(
       { message: 'Invalid request data', errors: parsed.error.issues },
       { status: 400 }
     );
   }
-
   const data = parsed.data;
   const tagValidation = await validateTransactionTagIdsForWorkspace(
     sbAdmin,
@@ -152,13 +150,14 @@ export async function PATCH(
   const existingDestinationTransaction = existingTransactions.find(
     (transaction) => transaction.id === data.destination_transaction_id
   );
-
   if (!existingOriginTransaction || !existingDestinationTransaction) {
     return NextResponse.json(
       { message: 'Transfer transactions not found' },
       { status: 404 }
     );
   }
+  const conflict = await guardInst(sbAdmin, normalizedWsId, pairTransactionIds);
+  if (conflict) return conflict;
 
   if (
     (isConfidentialTransaction(existingOriginTransaction) ||
@@ -336,7 +335,6 @@ export async function PUT(
 ) {
   const { wsId } = await params;
   const access = await getFinanceRouteContext(req, wsId, authContext);
-
   if (access.response) return access.response;
 
   const { normalizedWsId, permissions, sbAdmin } = access.context;
@@ -351,14 +349,12 @@ export async function PUT(
   }
 
   const parsed = UpdateTransferSchema.safeParse(await req.json());
-
   if (!parsed.success) {
     return NextResponse.json(
       { message: 'Invalid request data', errors: parsed.error.issues },
       { status: 400 }
     );
   }
-
   const data = parsed.data;
   const tagValidation = await validateTransactionTagIdsForWorkspace(
     sbAdmin,
@@ -431,13 +427,14 @@ export async function PUT(
   const existingDestinationTransaction = existingTransferTransactions.find(
     (transaction) => transaction.id === data.destination_transaction_id
   );
-
   if (!existingOriginTransaction || !existingDestinationTransaction) {
     return NextResponse.json(
       { message: 'Transfer transactions not found' },
       { status: 404 }
     );
   }
+  const conflict = await guardInst(sbAdmin, normalizedWsId, pairTransactionIds);
+  if (conflict) return conflict;
 
   if (
     (isConfidentialTransaction(existingOriginTransaction) ||
@@ -599,7 +596,6 @@ export async function POST(
 ) {
   const { wsId } = await params;
   const access = await getFinanceRouteContext(req, wsId, authContext);
-
   if (access.response) return access.response;
 
   const { normalizedWsId, permissions, sbAdmin, supabase, user } =
@@ -669,14 +665,12 @@ export async function POST(
   }
 
   const parsed = TransferSchema.safeParse(await req.json());
-
   if (!parsed.success) {
     return NextResponse.json(
       { message: 'Invalid request data', errors: parsed.error.issues },
       { status: 400 }
     );
   }
-
   const data = parsed.data;
   const tagValidation = await validateTransactionTagIdsForWorkspace(
     sbAdmin,
