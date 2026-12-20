@@ -22,6 +22,11 @@ import {
 } from 'streamdown';
 import { isWikiCalloutKind, WikiCallout } from './wiki-callout';
 import { bareEmbedHref, WikiEmbed } from './wiki-embed';
+import {
+  isPlainLeftClick,
+  type WikiLinkClickHandler,
+  type WikiLinkComponent,
+} from './wiki-link';
 
 const plugins = {
   code,
@@ -56,10 +61,22 @@ function isExternal(href: string) {
   return /^https?:\/\//i.test(href);
 }
 
+/** True for same-origin Wiki page routes that should navigate client-side. */
+export function isRouterManagedWikiHref(href: string): boolean {
+  if (!href.startsWith('/') || href.startsWith('//')) return false;
+  if (href.startsWith('/api/')) return false;
+  if (/\/assets\/[0-9a-f]{64}(?:$|[?#])/i.test(href)) return false;
+  return true;
+}
+
 type AnchorProps = ComponentProps<'a'> & ExtraProps;
 type ImageProps = ComponentProps<'img'> & ExtraProps;
 
-function createComponents(internalPrefixes: readonly string[]): Components {
+function createComponents(
+  internalPrefixes: readonly string[],
+  linkComponent?: WikiLinkComponent,
+  onInternalLinkClick?: WikiLinkClickHandler
+): Components {
   const guard = (value: unknown) =>
     typeof value === 'string'
       ? safeWikiRenderHref(value, internalPrefixes)
@@ -73,19 +90,40 @@ function createComponents(internalPrefixes: readonly string[]): Components {
       className,
       target: _target,
       rel: _rel,
+      onClick,
       ...props
     }: AnchorProps) => {
       const safe = guard(href);
       if (!safe) return <span className={className}>{children}</span>;
       const external = isExternal(safe);
+      const linkClassName = cn(
+        'font-medium text-primary underline underline-offset-4 hover:opacity-80',
+        className
+      );
+      if (!external && linkComponent && isRouterManagedWikiHref(safe)) {
+        const LinkElement = linkComponent;
+        return (
+          <LinkElement
+            {...props}
+            className={linkClassName}
+            href={safe}
+            onClick={(event) => {
+              onClick?.(event);
+              if (onInternalLinkClick && isPlainLeftClick(event)) {
+                onInternalLinkClick(safe, event);
+              }
+            }}
+          >
+            {children}
+          </LinkElement>
+        );
+      }
       return (
         <a
           {...props}
-          className={cn(
-            'font-medium text-primary underline underline-offset-4 hover:opacity-80',
-            className
-          )}
+          className={linkClassName}
           href={safe}
+          onClick={onClick}
           {...(external && {
             rel: 'noopener noreferrer nofollow ugc',
             target: '_blank',
@@ -144,11 +182,15 @@ function createComponents(internalPrefixes: readonly string[]): Components {
 export function WikiMarkdownView({
   markdown,
   internalPrefixes,
+  linkComponent,
+  onInternalLinkClick,
   className,
   variant = 'page',
 }: {
   markdown: string;
   internalPrefixes: readonly string[];
+  linkComponent?: WikiLinkComponent;
+  onInternalLinkClick?: WikiLinkClickHandler;
   className?: string;
   variant?: WikiMarkdownVariant;
 }) {
@@ -156,8 +198,9 @@ export function WikiMarkdownView({
   const prefixKey = internalPrefixes.join('\u0000');
   // oxlint-disable-next-line react-hooks/exhaustive-deps -- keyed by value, not array identity
   const components = useMemo(
-    () => createComponents(internalPrefixes),
-    [prefixKey]
+    () =>
+      createComponents(internalPrefixes, linkComponent, onInternalLinkClick),
+    [prefixKey, linkComponent, onInternalLinkClick]
   );
   return (
     <div

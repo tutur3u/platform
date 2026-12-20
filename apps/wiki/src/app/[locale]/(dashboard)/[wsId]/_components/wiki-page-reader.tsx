@@ -1,5 +1,5 @@
-import { withAppBase } from '@tuturuuu/start-bridge/app-url';
 import type { WikiComment } from '@tuturuuu/internal-api/wiki';
+import { withAppBase } from '@tuturuuu/start-bridge/app-url';
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -9,7 +9,7 @@ import {
   BreadcrumbSeparator,
 } from '@tuturuuu/ui/breadcrumb';
 import {
-  WikiMarkdown,
+  rewriteWikiMarkdown,
   wikiPageHrefFactory,
 } from '@tuturuuu/ui/wiki/wiki-markdown';
 import { WikiTableOfContents } from '@tuturuuu/ui/wiki/wiki-table-of-contents';
@@ -18,13 +18,14 @@ import {
   wikiBreadcrumbs,
   wikiTableOfContents,
 } from '@tuturuuu/wiki-core/source';
-import { Link } from '@/i18n/routing';
 import { getFormatter, getTranslations } from 'next-intl/server';
 import { Fragment } from 'react';
+import { Link } from '@/i18n/routing';
 import type { WikiBacklinkGroup } from '../_lib/backlinks';
 import type { WikiSpaceContext } from '../_lib/context';
 import { wikiHref } from '../_lib/routes';
 import { WikiBacklinks } from './wiki-backlinks';
+import { WikiMarkdownClient } from './wiki-markdown-client';
 import { WikiPageActions } from './wiki-page-actions';
 import { WikiPageComments } from './wiki-page-comments';
 
@@ -58,6 +59,13 @@ export async function WikiPageReader({
   const crumbs = wikiBreadcrumbs(ctx.pages, page.path).slice(0, -1);
   const headings = wikiTableOfContents(page.body_md);
   const assetPrefix = wikiAssetPathPrefix(ctx.wsId, ctx.space.slug);
+  const rewrittenBody = page.body_md.trim()
+    ? rewriteWikiMarkdown(
+        page.body_md,
+        ctx.space.slug,
+        wikiPageHrefFactory(contentBase, ctx.space.slug)
+      )
+    : '';
 
   return (
     <div className="mx-auto flex w-full max-w-6xl gap-10 px-4 py-6 md:px-8">
@@ -124,16 +132,14 @@ export async function WikiPageReader({
           headings={headings}
           variant="inline"
         />
-        {page.body_md.trim() ? (
-          <WikiMarkdown
-            hrefForPage={wikiPageHrefFactory(contentBase, ctx.space.slug)}
+        {rewrittenBody ? (
+          <WikiMarkdownClient
             internalPrefixes={[
               `${contentBase}/`,
               `${href.base}/wiki/`,
               `${assetPrefix}/`,
             ]}
-            markdown={page.body_md}
-            spaceSlug={ctx.space.slug}
+            markdown={rewrittenBody}
           />
         ) : (
           <p className="text-muted-foreground">{t('empty')}</p>

@@ -17,6 +17,7 @@ import {
   wikiPageHrefFactory,
 } from '@tuturuuu/ui/wiki/wiki-markdown';
 import { cn } from '@tuturuuu/utils/format';
+import Link from 'next/link';
 import { useFormatter, useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { WikiCommentDeleteDialog } from './wiki-comment-delete-dialog';
@@ -122,6 +123,7 @@ export function WikiCommentItem({
         className={cn(resolved && 'text-muted-foreground')}
         hrefForPage={wikiPageHrefFactory(target.wikiBase, spaceSlug)}
         internalPrefixes={[`${target.wikiBase}/`, `${target.assetPrefix}/`]}
+        linkComponent={Link}
         markdown={comment.body_md}
         spaceSlug={spaceSlug}
         variant="compact"

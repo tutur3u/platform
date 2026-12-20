@@ -1,4 +1,5 @@
 import { rewriteWikiLinks } from '@tuturuuu/wiki-core/source';
+import type { WikiLinkClickHandler, WikiLinkComponent } from './wiki-link';
 import {
   type WikiMarkdownVariant,
   WikiMarkdownView,
@@ -20,6 +21,10 @@ export interface WikiMarkdownProps {
   hrefForPage: (target: WikiPageLinkTarget) => string;
   /** App path prefixes that rendered links may point to, e.g. `/en/ws/wiki`. */
   internalPrefixes: string[];
+  /** Optional router Link component for internal page links; defaults to plain `<a>`. */
+  linkComponent?: WikiLinkComponent;
+  /** Called on unmodified left-click of a router-managed internal link. */
+  onInternalLinkClick?: WikiLinkClickHandler;
   className?: string;
   /** `compact` renders comment-sized text without heading anchors. */
   variant?: WikiMarkdownVariant;
@@ -51,6 +56,8 @@ export function WikiMarkdown({
   spaceSlug,
   hrefForPage,
   internalPrefixes,
+  linkComponent,
+  onInternalLinkClick,
   className,
   variant,
 }: WikiMarkdownProps) {
@@ -59,7 +66,9 @@ export function WikiMarkdown({
     <WikiMarkdownView
       className={className}
       internalPrefixes={internalPrefixes}
+      linkComponent={linkComponent}
       markdown={source}
+      onInternalLinkClick={onInternalLinkClick}
       variant={variant}
     />
   );

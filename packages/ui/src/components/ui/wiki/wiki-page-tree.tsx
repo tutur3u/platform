@@ -26,6 +26,7 @@ import {
 import { useTranslations } from 'next-intl';
 import { useMemo, useState } from 'react';
 import { toast } from '../sonner';
+import type { WikiLinkClickHandler, WikiLinkComponent } from './wiki-link';
 import { WikiPageTreeItem } from './wiki-page-tree-item';
 
 export interface WikiPageTreeRow extends WikiTreeRow {
@@ -45,6 +46,10 @@ export interface WikiPageTreeProps extends WikiPageTreeActions {
   hrefForPath?: (path: string) => string;
   /** Pages link to `<hrefBase>/<path>` when `hrefForPath` is absent. */
   hrefBase?: string;
+  /** Optional router Link component for SPA transitions; defaults to plain `<a>`. */
+  linkComponent?: WikiLinkComponent;
+  /** Called on unmodified left-click of a tree link (e.g. close mobile drawer). */
+  onLinkClick?: WikiLinkClickHandler;
   /** Hides drag handles and editing actions (Copy link stays). */
   readOnly?: boolean;
   /** Receives new sibling positions after a drag within one parent. */
@@ -72,6 +77,8 @@ export function WikiPageTree({
   activePath,
   hrefForPath,
   hrefBase = '',
+  linkComponent,
+  onLinkClick,
   readOnly = false,
   onReorder,
   className,
@@ -131,17 +138,19 @@ export function WikiPageTree({
             {...actions}
             active={node.path === activePath}
             depth={depth}
+            draggable={!dragDisabled}
             expanded={isExpanded(node.path)}
             href={href(node.path)}
+            linkComponent={linkComponent}
             node={node}
             onCopyLink={copyLink}
+            onLinkClick={onLinkClick}
             onToggle={(path) =>
               setToggled((current) => ({
                 ...current,
                 [path]: !isExpanded(path),
               }))
             }
-            draggable={!dragDisabled}
             readOnly={readOnly}
           >
             {renderLevel(node.children, depth + 1)}

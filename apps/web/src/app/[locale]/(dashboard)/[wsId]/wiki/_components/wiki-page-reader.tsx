@@ -8,7 +8,7 @@ import {
   BreadcrumbSeparator,
 } from '@tuturuuu/ui/breadcrumb';
 import {
-  WikiMarkdown,
+  rewriteWikiMarkdown,
   wikiPageHrefFactory,
 } from '@tuturuuu/ui/wiki/wiki-markdown';
 import { WikiTableOfContents } from '@tuturuuu/ui/wiki/wiki-table-of-contents';
@@ -24,6 +24,7 @@ import type { WikiBacklinkGroup } from '../_lib/backlinks';
 import type { WikiSpaceContext } from '../_lib/context';
 import { wikiHref } from '../_lib/routes';
 import { WikiBacklinks } from './wiki-backlinks';
+import { WikiMarkdownClient } from './wiki-markdown-client';
 import { WikiPageActions } from './wiki-page-actions';
 import { WikiPageComments } from './wiki-page-comments';
 
@@ -123,11 +124,13 @@ export async function WikiPageReader({
           variant="inline"
         />
         {page.body_md.trim() ? (
-          <WikiMarkdown
-            hrefForPage={wikiPageHrefFactory(href.base, ctx.space.slug)}
+          <WikiMarkdownClient
             internalPrefixes={[`${href.base}/`, `${assetPrefix}/`]}
-            markdown={page.body_md}
-            spaceSlug={ctx.space.slug}
+            markdown={rewriteWikiMarkdown(
+              page.body_md,
+              ctx.space.slug,
+              wikiPageHrefFactory(href.base, ctx.space.slug)
+            )}
           />
         ) : (
           <p className="text-muted-foreground">{t('empty')}</p>

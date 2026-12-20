@@ -24,6 +24,11 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '../dropdown-menu';
+import {
+  isPlainLeftClick,
+  type WikiLinkClickHandler,
+  type WikiLinkComponent,
+} from './wiki-link';
 import type { WikiPageTreeActions, WikiPageTreeRow } from './wiki-page-tree';
 
 export interface WikiPageTreeItemProps extends WikiPageTreeActions {
@@ -34,6 +39,8 @@ export interface WikiPageTreeItemProps extends WikiPageTreeActions {
   expanded: boolean;
   readOnly: boolean;
   draggable: boolean;
+  linkComponent?: WikiLinkComponent;
+  onLinkClick?: WikiLinkClickHandler;
   onToggle: (path: string) => void;
   onCopyLink: (row: WikiPageTreeRow) => void;
   children?: ReactNode;
@@ -49,6 +56,8 @@ export function WikiPageTreeItem({
   expanded,
   readOnly,
   draggable,
+  linkComponent,
+  onLinkClick,
   onToggle,
   onCopyLink,
   onAddChild,
@@ -60,6 +69,7 @@ export function WikiPageTreeItem({
   const sortable = useSortable({ id: node.id, disabled: !draggable });
   const hasChildren = node.children.length > 0;
   const editable = !readOnly && Boolean(onAddChild || onMove || onArchive);
+  const LinkElement = linkComponent ?? 'a';
 
   return (
     <li
@@ -107,14 +117,21 @@ export function WikiPageTreeItem({
             )}
           />
         </button>
-        <a
+        <LinkElement
           aria-current={active ? 'page' : undefined}
           className="flex min-w-0 flex-1 items-center gap-2 truncate py-1 text-muted-foreground group-hover:text-foreground aria-[current=page]:text-foreground"
           href={href}
+          onClick={
+            onLinkClick
+              ? (event) => {
+                  if (isPlainLeftClick(event)) onLinkClick(href, event);
+                }
+              : undefined
+          }
         >
           <FileText aria-hidden className="size-3.5 shrink-0" />
           <span className="truncate">{node.title}</span>
-        </a>
+        </LinkElement>
         {editable && onAddChild && (
           <Button
             aria-label={t('add_child')}

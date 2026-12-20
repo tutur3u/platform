@@ -16,6 +16,7 @@ import {
 import { toast } from '@tuturuuu/ui/sonner';
 import { WikiPageTree } from '@tuturuuu/ui/wiki/wiki-page-tree';
 import { isWithinWikiPath } from '@tuturuuu/wiki-core/source';
+import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { useRouter } from '@/i18n/routing';
@@ -91,6 +92,8 @@ export function WikiSpaceTree({
       <WikiPageTree
         activePath={activePath}
         hrefBase={spaceHref}
+        linkComponent={Link}
+        onLinkClick={onNavigate ? () => onNavigate() : undefined}
         pages={pages}
         readOnly={!canEdit}
         {...(canEdit && {

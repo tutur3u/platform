@@ -272,3 +272,112 @@ describe('WikiMarkdown math', () => {
     expect(container.querySelector('img, script, [onerror]')).toBeNull();
   });
 });
+
+describe('WikiMarkdown router-aware internal links', () => {
+  it('routes internal page links through linkComponent while keeping external, hash, and asset links as plain anchors', () => {
+    const navigated = vi.fn();
+    const onInternalClick = vi.fn();
+
+    function FakeRouterLink({
+      href,
+      onClick,
+      children,
+      ...props
+    }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) {
+      return (
+        <a
+          {...props}
+          data-router-link="true"
+          href={href}
+          onClick={(event) => {
+            onClick?.(event);
+            if (
+              !event.defaultPrevented &&
+              event.button === 0 &&
+              !event.metaKey &&
+              !event.ctrlKey &&
+              !event.shiftKey &&
+              !event.altKey
+            ) {
+              event.preventDefault();
+              navigated(href);
+            }
+          }}
+        >
+          {children}
+        </a>
+      );
+    }
+
+    const assets = `/api/v1/workspaces/ws-1/wiki/spaces/handbook/assets`;
+    const assetHref = `${assets}/${'b'.repeat(64)}`;
+    const { container } = render(
+      <WikiMarkdown
+        hrefForPage={wikiPageHrefFactory(base, 'handbook')}
+        internalPrefixes={[`${base}/`, `${assets}/`]}
+        linkComponent={FakeRouterLink}
+        markdown={[
+          'See [[guides/setup|Setup guide]] and [External](https://example.com)',
+          '',
+          'Jump to [Section](#wiki-heading-setup) or [Asset](' +
+            assetHref +
+            ')',
+        ].join('\n')}
+        onInternalLinkClick={onInternalClick}
+        spaceSlug="handbook"
+      />
+    );
+
+    const anchors = Array.from(container.querySelectorAll('a'));
+    const internal = anchors.find((a) => a.textContent === 'Setup guide')!;
+    const external = anchors.find((a) => a.textContent === 'External')!;
+    const hash = anchors.find((a) => a.textContent === 'Section')!;
+    const asset = anchors.find((a) => a.textContent === 'Asset')!;
+
+    expect(internal.getAttribute('data-router-link')).toBe('true');
+    expect(internal.getAttribute('href')).toBe(`${base}/handbook/guides/setup`);
+    expect(external.getAttribute('data-router-link')).toBeNull();
+    expect(external.getAttribute('target')).toBe('_blank');
+    expect(hash.getAttribute('data-router-link')).toBeNull();
+    expect(asset.getAttribute('data-router-link')).toBeNull();
+
+    // Plain click invokes router & onInternalLinkClick
+    internal.dispatchEvent(
+      new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 })
+    );
+    expect(navigated).toHaveBeenCalledWith(`${base}/handbook/guides/setup`);
+    expect(onInternalClick).toHaveBeenCalledTimes(1);
+
+    // Modified clicks preserve native new-tab behavior
+    navigated.mockClear();
+    onInternalClick.mockClear();
+    internal.dispatchEvent(
+      new MouseEvent('click', {
+        bubbles: true,
+        cancelable: true,
+        button: 0,
+        metaKey: true,
+      })
+    );
+    internal.dispatchEvent(
+      new MouseEvent('click', {
+        bubbles: true,
+        cancelable: true,
+        button: 0,
+        ctrlKey: true,
+      })
+    );
+    internal.dispatchEvent(
+      new MouseEvent('click', { bubbles: true, cancelable: true, button: 1 })
+    );
+    expect(navigated).not.toHaveBeenCalled();
+    expect(onInternalClick).not.toHaveBeenCalled();
+  });
+
+  it('keeps plain <a> anchors when linkComponent is omitted (public /wiki/s and /wiki/p routes)', () => {
+    const view = renderPage('See [[guides/setup|Setup guide]]');
+    const link = view.querySelector('a')!;
+    expect(link.getAttribute('data-router-link')).toBeNull();
+    expect(link.getAttribute('href')).toBe(`${base}/handbook/guides/setup`);
+  });
+});
