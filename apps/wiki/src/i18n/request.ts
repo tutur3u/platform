@@ -37,12 +37,12 @@ export const SHELL_NAMESPACES = [
 
 export const COMMON_SHARDS = [1, 2, 3] as const;
 
-async function loadMessages(locale: Locale): Promise<Messages> {
+async function loadMessages(lang: Locale): Promise<Messages> {
   const [bundle, commonShards, shell] = await Promise.all([
-    import(`../../messages/${locale}.json`),
+    import(`../../messages/${lang}.json`),
     Promise.all(
       COMMON_SHARDS.map(
-        (shard) => import(`./shell-messages/${locale}.common-${shard}.json`)
+        (shard) => import(`./shell-messages/${lang}.common-${shard}.json`)
       )
     ),
     Promise.all(
@@ -50,7 +50,7 @@ async function loadMessages(locale: Locale): Promise<Messages> {
         async (namespace) =>
           [
             namespace,
-            (await import(`./shell-messages/${locale}.${namespace}.json`))
+            (await import(`./shell-messages/${lang}.${namespace}.json`))
               .default as Messages,
           ] as const
       )
