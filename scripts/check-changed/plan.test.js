@@ -156,6 +156,7 @@ test('always runs cheap repository guards and flags bad branch names', () => {
   assert.deepEqual(ids(plan), [
     'branch-name',
     'source-size',
+    'canonical-routes',
     'docs-inventory',
     'app-seo',
     'meet-tsconfig-routes',
@@ -182,6 +183,7 @@ test('TypeScript changes map to oxc, oxlint, guards, vitest and type-check', () 
   assert.deepEqual(ids(plan), [
     'branch-name',
     'source-size',
+    'canonical-routes',
     'docs-inventory',
     'app-seo',
     'meet-tsconfig-routes',

@@ -45,6 +45,10 @@ function addGuardSteps({
       'scripts/check-source-size.js',
       ...(context.base ? ['--base', context.base] : []),
     ]),
+    nodeStep('canonical-routes', 'mounted workspace route ownership', [
+      '--test',
+      'scripts/ci/canonical-routes.test.mjs',
+    ]),
     nodeStep('docs-inventory', 'generated docs inventory', [
       'scripts/generate-docs-inventory.js',
       '--check',
