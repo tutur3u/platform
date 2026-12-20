@@ -40,7 +40,15 @@ describe('storefront Worker startup', () => {
     expect(startupRefusal(secrets)?.status).toBe(503);
   });
 
-  it('allows local Vite dev mode only outside production and built artifacts', () => {
+  it('allows local Vite dev mode only outside production, test and built artifacts', () => {
+    expect(
+      isLocalViteDev({
+        dev: true,
+        mode: 'development',
+        nodeEnv: 'production',
+        profile: undefined,
+      })
+    ).toBe(true);
     expect(
       isLocalViteDev({
         dev: true,
@@ -68,6 +76,13 @@ describe('storefront Worker startup', () => {
       isLocalViteDev({
         dev: true,
         mode: 'test',
+        nodeEnv: 'test',
+      })
+    ).toBe(false);
+    expect(
+      isLocalViteDev({
+        dev: true,
+        mode: 'development',
         nodeEnv: 'test',
       })
     ).toBe(false);

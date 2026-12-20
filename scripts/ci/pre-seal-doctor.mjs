@@ -194,6 +194,12 @@ export function judgeRoot(
  * Judge a host that only redirects to another origin, path and query kept
  * (a redirect alias): `path` must answer 307 to `${aliasOf}${path}`.
  */
+const ALIAS_DOCUMENT_NAV_HEADERS = {
+  accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8',
+  'sec-fetch-mode': 'navigate',
+  'sec-fetch-dest': 'document',
+};
+
 export function judgeAlias(response, path, { host, aliasOf }) {
   const where = `GET ${path} with Host ${host}`;
   const expected = `${aliasOf}${path}`;
@@ -206,6 +212,19 @@ export function judgeAlias(response, path, { host, aliasOf }) {
     : [
         `${where} redirected to "${response.location ?? ''}", expected ${expected}`,
       ];
+}
+
+/**
+ * Judge a machine path or non-navigation fetch on a redirect alias: strict document-navigation policy
+ * forbids redirecting it, so it must answer 404 with no Location header.
+ */
+export function judgeAliasMachine(response, path, { host }) {
+  const where = `GET ${path} with Host ${host}`;
+  if (response.status !== 404)
+    return [`${where} answered ${response.status}; expected 404 (no redirect)`];
+  return response.location
+    ? [`${where} set unexpected Location "${response.location}"`]
+    : [];
 }
 
 /** Judge the response to `GET /api/build-info`. */
@@ -237,7 +256,12 @@ export function judgeBuildInfo(response, { host, sha }) {
   return [];
 }
 
-function call(origin, path, host) {
+function call(
+  origin,
+  path,
+  host,
+  extraHeaders = { accept: 'application/json,text/html;q=0.9' }
+) {
   return new Promise((resolvePromise, reject) => {
     const target = new URL(origin);
     // node:http keeps the explicit Host header; fetch() would overwrite it.
@@ -247,7 +271,7 @@ function call(origin, path, host) {
         port: target.port,
         path,
         method: 'GET',
-        headers: { host, accept: 'application/json,text/html;q=0.9' },
+        headers: { host, ...extraHeaders },
       },
       (response) => {
         const chunks = [];
@@ -387,12 +411,24 @@ export async function runDoctor(args, { log = console.log } = {}) {
     });
     await worker.ready;
     const origin = (await worker.url).origin;
-    const root = await call(origin, '/', args.host);
-    const identity = await call(origin, '/api/build-info', args.host);
+    const root = await call(
+      origin,
+      '/',
+      args.host,
+      args.aliasOf ? ALIAS_DOCUMENT_NAV_HEADERS : undefined
+    );
+    const identity = await call(
+      origin,
+      '/api/build-info',
+      args.host,
+      args.aliasOf ? ALIAS_DOCUMENT_NAV_HEADERS : undefined
+    );
+    const nonNav = args.aliasOf ? await call(origin, '/', args.host) : null;
     const problems = args.aliasOf
       ? [
           ...judgeAlias(root, '/', args),
-          ...judgeAlias(identity, '/api/build-info', args),
+          ...judgeAliasMachine(identity, '/api/build-info', args),
+          ...judgeAliasMachine(nonNav, '/ (non-navigation)', args),
         ]
       : [...judgeRoot(root, args), ...judgeBuildInfo(identity, args)];
     log(`GET /               Host ${args.host} -> ${describe(root)}`);

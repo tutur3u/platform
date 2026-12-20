@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import config, { STOREFRONT_MOUNT_ISOLATION } from '../../start-bridge.config';
+import config, {
+  ALIAS_REDIRECT_VARY,
+  STOREFRONT_MOUNT_ISOLATION,
+} from '../../start-bridge.config';
 
 const DOC_NAV_HEADERS = {
   Accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8',
@@ -93,24 +96,48 @@ describe('Storefront production redirect aliases', () => {
     'storefront.tuturuuu.com',
     'stores.tuturuuu.com',
     'storefronts.tuturuuu.com',
-  ])('redirects GET document navigation on %s', async (host) => {
+  ])(
+    'redirects GET document navigation on %s with full Vary selectors',
+    async (host) => {
+      const wrapResponse = config.wrapResponse;
+      if (!wrapResponse) throw new Error('Response policy is required');
+      const response = await wrapResponse(
+        new Response('Not Found', { status: 404 }),
+        {
+          request: new Request(
+            `https://${host}/shop/orders?tag=a&tag=b&next=%2Fdemo`,
+            { headers: DOC_NAV_HEADERS }
+          ),
+          env: {},
+        }
+      );
+      expect(response.status).toBe(307);
+      expect(response.headers.get('Location')).toBe(
+        'https://store.tuturuuu.com/shop/orders?tag=a&tag=b&next=%2Fdemo'
+      );
+      expect(response.headers.get('Vary')).toBe(
+        `${ALIAS_REDIRECT_VARY}, Cookie`
+      );
+      expect(await response.text()).toBe('');
+    }
+  );
+
+  it('preserves a bare ? on alias redirects', async () => {
     const wrapResponse = config.wrapResponse;
     if (!wrapResponse) throw new Error('Response policy is required');
     const response = await wrapResponse(
       new Response('Not Found', { status: 404 }),
       {
-        request: new Request(
-          `https://${host}/shop/orders?tag=a&tag=b&next=%2Fdemo`,
-          { headers: DOC_NAV_HEADERS }
-        ),
+        request: new Request('https://stores.tuturuuu.com/demo?', {
+          headers: DOC_NAV_HEADERS,
+        }),
         env: {},
       }
     );
     expect(response.status).toBe(307);
     expect(response.headers.get('Location')).toBe(
-      'https://store.tuturuuu.com/shop/orders?tag=a&tag=b&next=%2Fdemo'
+      'https://store.tuturuuu.com/demo?'
     );
-    expect(await response.text()).toBe('');
   });
 
   it('keeps protocol-relative alias paths on the canonical origin', async () => {
@@ -121,7 +148,7 @@ describe('Storefront production redirect aliases', () => {
       {
         request: new Request(
           'https://stores.tuturuuu.com//evil.example/path?x=1',
-          { headers: { Accept: 'text/html;q=0.9, application/json;q=0.5' } }
+          { headers: DOC_NAV_HEADERS }
         ),
         env: {},
       }
@@ -140,7 +167,7 @@ describe('Storefront production redirect aliases', () => {
       {
         request: new Request('https://stores.tuturuuu.com/demo?tag=a', {
           method: 'HEAD',
-          headers: { Accept: 'text/html;q=0.9, application/json;q=0.5' },
+          headers: DOC_NAV_HEADERS,
         }),
         env: {},
       }
@@ -173,15 +200,21 @@ describe('Storefront production redirect aliases', () => {
 
   it.each([
     '/api',
+    '/api.',
+    '/api..',
+    '/api./build-info',
+    '/en/api.',
     '/api/build-info?tag=a',
     '/%61pi/x',
     '/%2Fapi/x',
     '/%252fapi/x',
     '/%5capi/x',
     '/assets/app.js',
+    '/assets./app.js',
     '/%61ssets/app.js',
     '/favicon.ico',
     '/robots.txt',
+    '/robots.txt.',
     '/%72obots.txt',
     '/sitemap.xml',
     '/en/robots.txt',
@@ -226,7 +259,11 @@ describe('Storefront production redirect aliases', () => {
     const wrapResponse = config.wrapResponse;
     if (!wrapResponse) throw new Error('Response policy is required');
     const publicAssets = new Set(['/robots.txt', '/custom-manifest.json']);
-    for (const path of ['/custom-manifest.json', '/%63ustom-manifest.json']) {
+    for (const path of [
+      '/custom-manifest.json',
+      '/custom-manifest.json.',
+      '/%63ustom-manifest.json',
+    ]) {
       const response = await wrapResponse(
         new Response('Not Found', { status: 404 }),
         {
@@ -243,12 +280,26 @@ describe('Storefront production redirect aliases', () => {
   });
 
   it.each([
+    [
+      'HTML Accept without Fetch Metadata (strict document navigation)',
+      { Accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8' },
+    ],
+    [
+      'navigate/document without Accept (strict document navigation)',
+      { 'Sec-Fetch-Mode': 'navigate', 'Sec-Fetch-Dest': 'document' },
+    ],
     ['fetch with Accept application/json', { Accept: 'application/json' }],
     [
       'Accept preferring JSON over HTML',
-      { Accept: 'application/json;q=0.9, text/html;q=0.5' },
+      {
+        ...DOC_NAV_HEADERS,
+        Accept: 'application/json;q=0.9, text/html;q=0.5',
+      },
     ],
-    ['wildcard Accept without HTML preference', { Accept: '*/*' }],
+    [
+      'wildcard Accept without explicit HTML',
+      { ...DOC_NAV_HEADERS, Accept: '*/*' },
+    ],
     ['missing Accept without Fetch Metadata', {}],
     [
       'Sec-Fetch-Mode cors even with HTML Accept',
@@ -269,14 +320,14 @@ describe('Storefront production redirect aliases', () => {
     ],
     [
       'XHR X-Requested-With',
-      { Accept: 'text/html', 'X-Requested-With': 'XMLHttpRequest' },
+      { ...DOC_NAV_HEADERS, 'X-Requested-With': 'XMLHttpRequest' },
     ],
     ['RSC header request', { ...DOC_NAV_HEADERS, RSC: '1' }],
     [
       'RSC Accept text/x-component',
-      { Accept: 'text/x-component, text/html;q=0.5' },
+      { ...DOC_NAV_HEADERS, Accept: 'text/x-component, text/html;q=0.5' },
     ],
-    ['serverFn header request', { Accept: 'text/html', 'x-tsr-serverfn': '1' }],
+    ['serverFn header request', { ...DOC_NAV_HEADERS, 'x-tsr-serverfn': '1' }],
   ])('does not redirect %s', async (_label, headers) => {
     const wrapResponse = config.wrapResponse;
     if (!wrapResponse) throw new Error('Response policy is required');

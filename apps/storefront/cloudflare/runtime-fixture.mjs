@@ -43,7 +43,10 @@ export async function startFixtureWorker(
     sendMetrics: false,
     bindings: Object.fromEntries(
       Object.entries({
-        INVENTORY_APP_URL: 'https://inventory.invalid',
+        INVENTORY_APP_URL:
+          process.env.VITE_STOREFRONT_NATIVE_PROFILE === 'production'
+            ? 'https://inventory.tuturuuu.com'
+            : 'https://inventory.invalid',
         SUPABASE_SECRET_KEY: 'fixture',
         TUTURUUU_APP_COORDINATION_SECRET: 'fixture',
         INTERNAL_WEB_API_ORIGIN: 'https://central.invalid',
@@ -84,12 +87,12 @@ export async function startFixtureWorker(
       { method = 'GET', headers = {}, host = 'store.tuturuuu.com' } = {}
     ) {
       return new Promise((resolve, reject) => {
-        const target = new URL(`${origin}${path}`);
+        const target = new URL(origin);
         const req = httpRequest(
           {
             hostname: target.hostname,
             port: target.port,
-            path: target.pathname + target.search,
+            path,
             method,
             headers: { ...headers, host },
           },

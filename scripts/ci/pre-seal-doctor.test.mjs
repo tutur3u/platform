@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   DEFAULT_CONFIG,
   judgeAlias,
+  judgeAliasMachine,
   judgeBuildInfo,
   judgeRoot,
   parseArgs,
@@ -221,17 +222,9 @@ test('judgeAlias accepts only a 307 to the same path on the target origin', () =
     ),
     []
   );
-  assert.deepEqual(
-    judgeAlias(
-      { status: 307, location: 'https://store.tuturuuu.com/api/build-info' },
-      '/api/build-info',
-      options
-    ),
-    []
-  );
   assert.match(
-    judgeAlias({ status: 200 }, '/api/build-info', options)[0],
-    /answered 200; expected 307 to https:\/\/store\.tuturuuu\.com\/api\/build-info/u
+    judgeAlias({ status: 200 }, '/', options)[0],
+    /answered 200; expected 307 to https:\/\/store\.tuturuuu\.com\//u
   );
   assert.match(
     judgeAlias({ status: 308, location: null }, '/', options)[0],
@@ -248,6 +241,34 @@ test('judgeAlias accepts only a 307 to the same path on the target origin', () =
   assert.match(
     judgeAlias({ status: 307, location: null }, '/', options)[0],
     /redirected to ""/u
+  );
+});
+
+test('judgeAliasMachine accepts only a 404 with no Location header', () => {
+  const options = { host: HOST };
+  assert.deepEqual(
+    judgeAliasMachine(
+      { status: 404, location: null },
+      '/api/build-info',
+      options
+    ),
+    []
+  );
+  assert.match(
+    judgeAliasMachine(
+      { status: 307, location: 'https://store.tuturuuu.com/api/build-info' },
+      '/api/build-info',
+      options
+    )[0],
+    /answered 307; expected 404/u
+  );
+  assert.match(
+    judgeAliasMachine(
+      { status: 404, location: 'https://store.tuturuuu.com/api/build-info' },
+      '/api/build-info',
+      options
+    )[0],
+    /unexpected Location/u
   );
 });
 

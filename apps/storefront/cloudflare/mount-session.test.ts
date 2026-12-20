@@ -176,7 +176,7 @@ describe('Storefront session and cookie isolation on the apex mount', () => {
       /basePath: '\/storefront',\s+\.\.\.appConfig\.mounts,/u
     );
     expect(source).toMatch(
-      /appConfig\.wrapResponse\(response,\s*\{\s*request,\s*env,\s*mounts,\s*publicAssets\s*\}\)/u
+      /appConfig\.wrapResponse\(response,\s*\{\s*request,\s*env,\s*mounts,\s*publicAssets,?\s*\}\)/u
     );
   });
 
@@ -281,24 +281,28 @@ describe('Storefront session and cookie isolation on the apex mount', () => {
       };
     });
     const { send, upstreamRequests } = await storefrontHandler();
+    const checkoutBody = JSON.stringify({ cartId: 'cart-123', qty: 2 });
     const response = await send(
       'https://tuturuuu.com/storefront/api/v1/inventory/storefronts/demo/checkouts',
       {
         method: 'POST',
         headers: {
           authorization: 'Bearer client-spoofed',
+          'content-type': 'application/json',
           origin: 'https://tuturuuu.com',
           'sec-fetch-site': 'same-origin',
         },
-        body: '{}',
+        body: checkoutBody,
       }
     );
+    expect(response.status).toBe(200);
     expect(await response.text()).toBe('inventory');
     expect(upstreamRequests).toHaveLength(1);
     const upstream = upstreamRequests[0]!;
     expect(upstream.url).toBe(
       'https://inventory.tuturuuu.com/api/v1/inventory/storefronts/demo/checkouts'
     );
+    expect(await upstream.text()).toBe(checkoutBody);
     expect(upstream.headers.get('authorization')).toBe(
       'Bearer minted-inventory-token'
     );
@@ -326,17 +330,20 @@ describe('Storefront session and cookie isolation on the apex mount', () => {
     expect(upstream.headers.get('authorization')).toBeNull();
   });
 
-  it('fails closed with 500 if production INVENTORY_APP_URL is not the pinned origin', async () => {
-    const { send, upstreamRequests } = await storefrontHandler({
-      inventoryAppUrl: 'https://evil.example',
-    });
-    const response = await send(
-      'https://tuturuuu.com/storefront/api/v1/inventory/storefronts/demo',
-      { headers: { cookie: 'NEXT_LOCALE=en' } }
-    );
-    expect(response.status).toBe(500);
-    expect(upstreamRequests).toHaveLength(0);
-  });
+  it.each(['https://evil.example', 'https://tuturuuu.com'])(
+    'fails closed with 500 if production INVENTORY_APP_URL is %s (including central origin)',
+    async (inventoryAppUrl) => {
+      const { send, upstreamRequests } = await storefrontHandler({
+        inventoryAppUrl,
+      });
+      const response = await send(
+        'https://tuturuuu.com/storefront/api/v1/inventory/storefronts/demo',
+        { headers: { cookie: 'NEXT_LOCALE=en' } }
+      );
+      expect(response.status).toBe(500);
+      expect(upstreamRequests).toHaveLength(0);
+    }
+  );
 
   it('never redirects declared extra publicAssets on alias hosts', async () => {
     const { send } = await storefrontHandler({

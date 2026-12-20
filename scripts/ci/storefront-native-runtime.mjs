@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { request as httpRequest } from 'node:http';
 import { join } from 'node:path';
 
 // Storefront's sealed Worker serves its canonical store host and answers its
@@ -18,6 +19,58 @@ const { rootHost, aliasHosts } = PROFILES.production;
 export const STOREFRONT_ROOT_HOST = rootHost;
 export const STOREFRONT_ALIAS_HOSTS = Object.freeze([...aliasHosts]);
 const UNKNOWN_HOST = 'unknown-host.invalid';
+export const ALIAS_DOCUMENT_NAV_HEADERS = Object.freeze({
+  accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8',
+  'sec-fetch-mode': 'navigate',
+  'sec-fetch-dest': 'document',
+});
+
+/** Sends a real browser document navigation over raw HTTP (fetch forces cors). */
+export function storefrontDocumentRequest(workerUrl, host, path, init = {}) {
+  return new Promise((resolveResponse, reject) => {
+    const req = httpRequest(
+      {
+        hostname: workerUrl.hostname,
+        port: workerUrl.port,
+        path,
+        method: init.method ?? 'GET',
+        headers: {
+          ...ALIAS_DOCUMENT_NAV_HEADERS,
+          ...(init.headers ?? {}),
+          host,
+        },
+      },
+      (res) => {
+        const chunks = [];
+        res.on('error', reject);
+        res.on('data', (chunk) => chunks.push(chunk));
+        res.on('end', () => {
+          const responseHeaders = new Headers();
+          for (const [key, value] of Object.entries(res.headers)) {
+            if (Array.isArray(value)) {
+              for (const item of value) responseHeaders.append(key, item);
+            } else if (value !== undefined) {
+              responseHeaders.set(key, value);
+            }
+          }
+          const status = res.statusCode ?? 0;
+          const body =
+            status === 204 || status === 304 || init.method === 'HEAD'
+              ? null
+              : Buffer.concat(chunks);
+          resolveResponse(
+            new Response(body, { status, headers: responseHeaders })
+          );
+        });
+      }
+    );
+    req.setTimeout(15_000, () =>
+      req.destroy(new Error('Storefront document navigation timed out'))
+    );
+    req.on('error', reject);
+    req.end();
+  });
+}
 // An unknown asset path is a 404; any other unknown path is a storefront slug
 // that the inventory supplier would answer, which anonymous acceptance denies.
 const MISSING_ASSET = '/assets/__native-smoke-missing__.js';
@@ -72,6 +125,7 @@ function assertPolicyHeaders(response, label, { locale = false } = {}) {
 export async function exerciseStorefrontHost({
   host,
   fetchWorker,
+  navigateWorker,
   sha,
   environment,
   assetFile,
@@ -80,6 +134,17 @@ export async function exerciseStorefrontHost({
   const observations = [];
   const probe = async (method, path, init = {}) => {
     const response = await fetchWorker(path, { method, ...init });
+    observations.push(describe(host, method, path, response));
+    return response;
+  };
+  const navProbe = async (method, path, init = {}) => {
+    const response = navigateWorker
+      ? await navigateWorker(path, { method, ...init })
+      : await fetchWorker(path, {
+          method,
+          ...init,
+          headers: { ...ALIAS_DOCUMENT_NAV_HEADERS, ...(init.headers ?? {}) },
+        });
     observations.push(describe(host, method, path, response));
     return response;
   };
@@ -94,14 +159,9 @@ export async function exerciseStorefrontHost({
     return observations;
   }
   if (kind === 'alias') {
-    // Parity with the Vercel alias: every path and query moves to the root host.
-    for (const path of [
-      '/',
-      '/api/build-info',
-      '/orders?tag=a&tag=b',
-      '/assets/missing.js',
-    ]) {
-      const moved = await probe('GET', path);
+    // Strict document-navigation policy: only document navigations outside machine paths redirect.
+    for (const path of ['/', '/orders?tag=a&tag=b']) {
+      const moved = await navProbe('GET', path);
       assert.equal(moved.status, 307, `${host}${path} must redirect`);
       assert.equal(
         moved.headers.get('location'),
@@ -111,6 +171,30 @@ export async function exerciseStorefrontHost({
       assert.equal(await moved.text(), '');
       assertPolicyHeaders(moved, `${host}${path}`);
     }
+    for (const path of ['/api/build-info', '/assets/missing.js']) {
+      const refused = await navProbe('GET', path);
+      assert.equal(refused.status, 404, `${host}${path} machine path must 404`);
+      assert.equal(
+        refused.headers.get('location'),
+        null,
+        `${host}${path} machine path must not redirect`
+      );
+      assertPolicyHeaders(refused, `${host}${path}`);
+    }
+    const jsonFetch = await probe('GET', '/', {
+      headers: { accept: 'application/json' },
+    });
+    assert.equal(
+      jsonFetch.status,
+      404,
+      `${host}/ non-navigation fetch must 404`
+    );
+    assert.equal(
+      jsonFetch.headers.get('location'),
+      null,
+      `${host}/ non-navigation fetch must not redirect`
+    );
+    assertPolicyHeaders(jsonFetch, `${host}/ (json)`);
     return observations;
   }
 

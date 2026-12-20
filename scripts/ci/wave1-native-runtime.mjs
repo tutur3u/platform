@@ -17,6 +17,7 @@ import {
 import {
   exerciseStorefrontHost,
   storefrontAssetFile,
+  storefrontDocumentRequest,
   storefrontRuntimeHosts,
 } from './storefront-native-runtime.mjs';
 import { assertEnforcedTrustedTypes } from './wave1-document-security.mjs';
@@ -373,9 +374,12 @@ async function runRuntimeAcceptance() {
         }
         if (app === 'storefront' && environment === 'production') {
           const assetFile = storefrontAssetFile(receipt);
+          const workerUrl = await worker.url;
           const observed = await exerciseStorefrontHost({
             host,
             fetchWorker,
+            navigateWorker: (path, init) =>
+              storefrontDocumentRequest(workerUrl, host, path, init),
             sha,
             environment,
             assetFile,

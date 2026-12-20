@@ -8,10 +8,14 @@ test(
     timeout: 120000,
   },
   async (t) => {
+    const inventoryOrigin =
+      process.env.VITE_STOREFRONT_NATIVE_PROFILE === 'production'
+        ? 'https://inventory.tuturuuu.com'
+        : 'https://inventory.invalid';
     const upstream = [];
     const writes = [];
     const worker = await startFixtureWorker(t, {
-      bindings: { INVENTORY_APP_URL: 'https://inventory.invalid' },
+      bindings: { INVENTORY_APP_URL: inventoryOrigin },
       async outboundService(request) {
         upstream.push(request.url);
         if (request.method === 'POST') {
@@ -82,7 +86,7 @@ test(
     assert.equal(publicResponse.headers['cache-control'], 'private, no-store');
     assert.match(publicResponse.headers.vary ?? '', /(?:^|,\s*)cookie(?:,|$)/i);
     assert.ok(
-      upstream.includes(`https://inventory.invalid${publicPath}`),
+      upstream.includes(`${inventoryOrigin}${publicPath}`),
       'Probe must reach the upstream public cache fixture'
     );
     if (process.env.VITE_STOREFRONT_NATIVE_PROFILE === 'production') {
@@ -92,9 +96,7 @@ test(
       const inventory = await worker.fetch(`${base}${publicPath}${query}`);
       assert.equal(inventory.status, 200);
       await inventory.body?.cancel();
-      assert.ok(
-        upstream.includes(`https://inventory.invalid${publicPath}${query}`)
-      );
+      assert.ok(upstream.includes(`${inventoryOrigin}${publicPath}${query}`));
       // A dotted API path outside the public allow-list still needs a session.
       const protectedPath = '/api/storefront-probe.json';
       const denied = await worker.fetch(`${base}${protectedPath}${query}`);
@@ -119,7 +121,7 @@ test(
       assert.equal(post.status, 200);
       await post.body?.cancel();
       assert.deepEqual(writes, [
-        { url: `https://inventory.invalid${analytics}${query}`, body },
+        { url: `${inventoryOrigin}${analytics}${query}`, body },
       ]);
     }
     const sandbox = "sandbox allow-scripts; default-src 'none'";
@@ -162,6 +164,7 @@ test(
       for (const method of ['GET', 'HEAD']) {
         for (const path of [
           '/',
+          '/?',
           '/orders?tag=one&tag=two',
           '/login?next=%2Fdemo',
           '//evil.example/path?x=1',
@@ -188,6 +191,14 @@ test(
         assert.equal(response.headers.location, undefined);
       }
       for (const [label, headers] of [
+        [
+          'html-without-fetch-metadata',
+          { accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8' },
+        ],
+        [
+          'navigate-without-accept',
+          { 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' },
+        ],
         ['json-fetch', { accept: 'application/json' }],
         ['cors', { accept: 'text/html', 'sec-fetch-mode': 'cors' }],
         [
@@ -206,6 +217,7 @@ test(
         assert.equal(response.headers.location, undefined);
       }
       for (const path of [
+        '/api.',
         '/api/build-info?tag=one&tag=two',
         '/%61pi/build-info',
         '/%2Fapi/build-info',

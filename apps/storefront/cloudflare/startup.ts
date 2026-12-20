@@ -26,13 +26,15 @@ interface StartupModeCheck {
 /**
  * True only inside the local Vite dev server (`vp dev`), never in any built
  * Worker artifact (where Vite compiles `import.meta.env.DEV` to `false`) or in
- * production/test runs.
+ * production/test runs. `startBridgePreset` defaults `process.env.NODE_ENV` to
+ * `'production'` when unset, so ordinary `bun run dev` does not require an
+ * explicit `NODE_ENV=development` shell override.
  */
 export function isLocalViteDev(check: StartupModeCheck): boolean {
   return (
     check.dev === true &&
     check.mode === 'development' &&
-    check.nodeEnv === 'development' &&
+    check.nodeEnv !== 'test' &&
     check.profile !== 'production'
   );
 }

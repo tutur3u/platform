@@ -8,6 +8,7 @@ import {
   defineBridgeAppConfig,
 } from '@tuturuuu/start-bridge/start/app-config';
 import { isMountedLogoutPath } from '@tuturuuu/start-bridge/start/mounted-session-guard';
+import { isOneOriginDocumentNavigation } from '@tuturuuu/utils/one-origin-routing';
 
 type StorefrontApiEnvironment = {
   INTERNAL_WEB_API_ORIGIN?: string;
@@ -36,7 +37,7 @@ const profile =
 const isLocalViteDev =
   metaEnv?.DEV === true &&
   metaEnv?.MODE === 'development' &&
-  process.env.NODE_ENV === 'development' &&
+  process.env.NODE_ENV !== 'test' &&
   profile !== 'production';
 
 const PINNED_PRODUCTION_INVENTORY_ORIGIN = 'https://inventory.tuturuuu.com';
@@ -115,78 +116,16 @@ const RSC_OR_SERVERFN_HEADERS = [
   'x-start-server-fn',
 ] as const;
 
-interface AcceptRange {
-  type: string;
-  quality: number;
-  parameters: number;
-}
+// Local stand-in matching the shared packages/utils contract coordinated with LE;
+// swapped to the direct @tuturuuu/utils import once LE's helper commit is in base.
+export const STRICT_NAVIGATION_VARY =
+  'Accept, Sec-Fetch-Mode, Sec-Fetch-Dest, Purpose, Sec-Purpose, Upgrade, X-Requested-With, RSC, Next-Action, Next-Router-Prefetch, Next-Router-State-Tree, x-tsr-serverfn, x-start-server-fn';
 
-function parseAcceptRanges(header: string): AcceptRange[] | null {
-  const ranges: AcceptRange[] = [];
-  for (const entry of header.split(',')) {
-    const trimmed = entry.trim();
-    if (!trimmed) continue;
-    const [rawType = '', ...params] = trimmed.split(';');
-    const type = rawType.trim().toLowerCase();
-    if (!/^(?:\*|[a-z0-9!#$&^_.+-]+)\/(?:\*|[a-z0-9!#$&^_.+-]+)$/u.test(type))
-      return null;
-    let quality = 1;
-    let weighted = false;
-    let count = 0;
-    for (const param of params) {
-      if (!param.trim()) continue;
-      const pair = /^([^=]+)=(.*)$/u.exec(param);
-      if (!pair) return null;
-      const name = (pair[1] ?? '').trim().toLowerCase();
-      const rawValue = (pair[2] ?? '').trim();
-      if (name === 'q') {
-        if (weighted || !/^(?:0(?:\.\d{0,3})?|1(?:\.0{0,3})?)$/u.test(rawValue))
-          return null;
-        quality = Number(rawValue);
-        weighted = true;
-      } else {
-        count += 1;
-      }
-    }
-    ranges.push({ type, quality, parameters: count });
-  }
-  return ranges;
-}
+export const ALIAS_REDIRECT_VARY = STRICT_NAVIGATION_VARY;
 
-function acceptQuality(
-  ranges: readonly AcceptRange[],
-  targetType: string
-): number {
-  const wildcard = `${targetType.split('/')[0]}/*`;
-  let specificity = -1;
-  let params = -1;
-  let quality = 0;
-  for (const range of ranges) {
-    const rank =
-      range.type === targetType ? 2 : range.type === wildcard ? 1 : 0;
-    if (rank === 0 && range.type !== '*/*') continue;
-    if (
-      rank > specificity ||
-      (rank === specificity && range.parameters > params)
-    ) {
-      specificity = rank;
-      params = range.parameters;
-      quality = range.quality;
-    }
-  }
-  return quality;
-}
-
-/**
- * Document-navigation gate for alias redirects: redirects only real
- * GET/HEAD document navigations, never fetch, XHR, prefetch, or RSC/serverFn
- * requests. Uses Sec-Fetch-Mode/Sec-Fetch-Dest where present and enforces
- * Accept text/html q-preference.
- */
-export function isAliasDocumentNavigation(request: Request): boolean {
-  if (request.method !== 'GET' && request.method !== 'HEAD') return false;
+export function isStrictDocumentNavigation(request: Request): boolean {
+  if (!isOneOriginDocumentNavigation(request, true)) return false;
   const { headers } = request;
-  if (headers.has('upgrade')) return false;
   if (headers.get('x-requested-with')?.trim()) return false;
   for (const name of RSC_OR_SERVERFN_HEADERS) {
     if (headers.has(name)) return false;
@@ -195,30 +134,11 @@ export function isAliasDocumentNavigation(request: Request): boolean {
     const value = headers.get(name);
     if (value && PREFETCH_TOKEN.test(value)) return false;
   }
-
-  const mode = headers.get('sec-fetch-mode')?.trim().toLowerCase() ?? null;
-  const dest = headers.get('sec-fetch-dest')?.trim().toLowerCase() ?? null;
-  if (mode !== null && mode !== 'navigate') return false;
-  if (dest !== null && dest !== 'document') return false;
-
-  const accept = headers.get('accept');
-  if (accept === null) {
-    return mode === 'navigate' && dest === 'document';
-  }
-  if (/text\/x-component/iu.test(accept)) return false;
-  const ranges = parseAcceptRanges(accept);
-  if (!ranges || ranges.length === 0) return false;
-  const html = acceptQuality(ranges, 'text/html');
-  const json = acceptQuality(ranges, 'application/json');
-  return html > 0 && html > json;
+  if (/text\/x-component/iu.test(headers.get('accept') ?? '')) return false;
+  return true;
 }
 
-/**
- * Canonicalizes an alias path once: fails closed (returns null, treated as a
- * machine path) if the raw or decoded path contains encoded `/` (`%2f`), `\`
- * (`%5c`), `%00`, a raw backslash, or invalid percent-encoding.
- */
-function canonicalizeAliasPath(pathname: string): string | null {
+function canonicalizeMachinePath(pathname: string): string | null {
   if (ENCODED_SEPARATOR_OR_NULL.test(pathname)) return null;
   let decoded: string;
   try {
@@ -230,29 +150,43 @@ function canonicalizeAliasPath(pathname: string): string | null {
   return decoded.replace(/\/{2,}/gu, '/');
 }
 
+function matchesMachineTarget(candidate: string, target: string): boolean {
+  return candidate === target || candidate.startsWith(`${target}/`);
+}
+
+export function classifyMachinePath(
+  pathname: string,
+  prefixes: readonly string[]
+): boolean {
+  const canonical = canonicalizeMachinePath(pathname);
+  if (canonical === null) return true;
+  const unlocalized = canonical.replace(/^\/(?:en|vi)(?=\/|$)/iu, '') || '/';
+  const lower = unlocalized.toLowerCase();
+  const normalized = lower.replace(/\.+(?=\/|$)/gu, '');
+  return prefixes.some((prefix) => {
+    const target = prefix.toLowerCase();
+    return (
+      matchesMachineTarget(lower, target) ||
+      matchesMachineTarget(normalized, target)
+    );
+  });
+}
+
+/**
+ * Strict document-navigation gate for alias redirects.
+ */
+export function isAliasDocumentNavigation(request: Request): boolean {
+  return isStrictDocumentNavigation(request);
+}
+
 export function isAliasMachinePath(
   pathname: string,
   publicAssets?: ReadonlySet<string>
 ): boolean {
-  const canonical = canonicalizeAliasPath(pathname);
-  if (canonical === null) return true;
-  const unlocalized = canonical.replace(/^\/(?:en|vi)(?=\/|$)/iu, '') || '/';
-  const lower = unlocalized.toLowerCase();
-  if (
-    ALIAS_MACHINE_PATH_PREFIXES.some((prefix) => {
-      const target = prefix.toLowerCase();
-      return lower === target || lower.startsWith(`${target}/`);
-    })
-  ) {
-    return true;
-  }
-  if (publicAssets) {
-    for (const asset of publicAssets) {
-      const target = asset.toLowerCase();
-      if (lower === target || lower.startsWith(`${target}/`)) return true;
-    }
-  }
-  return false;
+  const prefixes = publicAssets
+    ? [...ALIAS_MACHINE_PATH_PREFIXES, ...publicAssets]
+    : ALIAS_MACHINE_PATH_PREFIXES;
+  return classifyMachinePath(pathname, prefixes);
 }
 
 /** Only real GET/HEAD document navigations outside machine paths may redirect. */
@@ -300,9 +234,8 @@ export default defineBridgeAppConfig<StorefrontApiEnvironment>({
   },
   wrapResponse(response, { request, mounts, publicAssets }) {
     const url = new URL(request.url);
-    const destination = new URL('https://store.tuturuuu.com');
-    destination.pathname = url.pathname;
-    destination.search = url.search;
+    const rawQuery = request.url.split('#', 1)[0]?.match(/\?.*$/u)?.[0] ?? '';
+    const destination = `https://store.tuturuuu.com${url.pathname}${rawQuery}`;
     const redirectAlias =
       ALIAS_REDIRECT_HOSTS.has(url.hostname) &&
       isAliasRedirectEligible(request, url.pathname, publicAssets);
@@ -310,8 +243,8 @@ export default defineBridgeAppConfig<StorefrontApiEnvironment>({
       ? new Response(null, {
           status: 307,
           headers: {
-            Location: destination.href,
-            Vary: 'Accept, Sec-Fetch-Mode, Sec-Fetch-Dest, Purpose, Sec-Purpose, Upgrade',
+            Location: destination,
+            Vary: ALIAS_REDIRECT_VARY,
           },
         })
       : new Response(response.body, response);

@@ -92,19 +92,31 @@ test('the runtime hosts put the attached host first and always cover the root', 
   assert.equal(storefrontHostKind('unknown-host.invalid'), 'unknown');
 });
 
-test('an alias host answers 307 to the root host for every path and query', async () => {
+test('an alias host redirects strict document navigations and returns 404 for machine paths and non-navigation fetches', async () => {
   const seen = [];
-  const lines = await exercise('storefront.tuturuuu.com', (path) => {
-    seen.push(path);
+  const aliasWorker = (path, init = {}) => {
+    const reqHeaders = new Headers(init.headers);
+    const isNav = reqHeaders.get('sec-fetch-mode') === 'navigate';
+    seen.push({ path, isNav, accept: reqHeaders.get('accept') });
+    if (!isNav || path.startsWith('/api/') || path.startsWith('/assets/')) {
+      return Promise.resolve(
+        new Response('Not Found', { status: 404, headers: headers() })
+      );
+    }
     return Promise.resolve(redirect(`https://${STOREFRONT_ROOT_HOST}${path}`));
-  });
-  assert.deepEqual(seen, [
-    '/',
-    '/api/build-info',
-    '/orders?tag=a&tag=b',
-    '/assets/missing.js',
-  ]);
-  assert.equal(lines.length, 4);
+  };
+  const lines = await exercise('storefront.tuturuuu.com', aliasWorker);
+  assert.deepEqual(
+    seen.map((entry) => [entry.path, entry.isNav]),
+    [
+      ['/', true],
+      ['/orders?tag=a&tag=b', true],
+      ['/api/build-info', true],
+      ['/assets/missing.js', true],
+      ['/', false],
+    ]
+  );
+  assert.equal(lines.length, 5);
   await assert.rejects(
     exercise('storefront.tuturuuu.com', (path) =>
       Promise.resolve(redirect(`https://evil.example${path}`))
@@ -116,6 +128,25 @@ test('an alias host answers 307 to the root host for every path and query', asyn
       Promise.resolve(new Response('ok', { status: 200 }))
     ),
     /must redirect/u
+  );
+  await assert.rejects(
+    exercise('storefront.tuturuuu.com', (path) =>
+      Promise.resolve(redirect(`https://${STOREFRONT_ROOT_HOST}${path}`))
+    ),
+    /machine path must 404/u
+  );
+  await assert.rejects(
+    exercise('storefront.tuturuuu.com', (path, init = {}) => {
+      if (path.startsWith('/api/') || path.startsWith('/assets/')) {
+        return Promise.resolve(
+          new Response('Not Found', { status: 404, headers: headers() })
+        );
+      }
+      return Promise.resolve(
+        redirect(`https://${STOREFRONT_ROOT_HOST}${path}`)
+      );
+    }),
+    /non-navigation fetch must 404/u
   );
   await assert.rejects(
     exercise('storefront.tuturuuu.com', (path) =>
