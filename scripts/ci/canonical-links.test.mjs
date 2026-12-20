@@ -36,9 +36,58 @@ function unwrap(node) {
   return node;
 }
 
+const opaque = '__expr__';
+
+function urlConstructor(node) {
+  node = unwrap(node);
+  const callee = node?.callee;
+  return (
+    node?.type === 'NewExpression' &&
+    (callee.name === 'URL' ||
+      (callee.property?.name === 'URL' &&
+        ['globalThis', 'window'].includes(callee.object?.name)))
+  );
+}
+
+// Keep interpolations as segments. A leading expression may represent an
+// origin or a protocol. Check both interpretations when followed by //.
+function destinations(value) {
+  if (!value.includes(opaque)) return [value];
+  const variants = [];
+  let path = value;
+  if (path.startsWith(opaque + '://')) path = path.slice(opaque.length + 1);
+  if (path.startsWith(opaque + '//')) variants.push(path.slice(opaque.length));
+  if (path.startsWith(opaque + '/')) {
+    path = '/' + path.slice(opaque.length).replace(/^\/+/, '');
+  }
+  // Insert boundaries at joins without changing literal slash runs.
+  variants.push(path);
+  return variants.flatMap((value) => {
+    const candidate = value.replaceAll(opaque, (_, offset, source) => {
+      const before = source[offset - 1];
+      const after = source[offset + opaque.length];
+      const left = before === '/' ? '' : '/';
+      const right = !after || '/?#'.includes(after) ? '' : '/';
+      return left + opaque + right;
+    });
+
+    const parts = candidate.split('/');
+    // An origin or locale can also precede a dynamic workspace. Retain
+    // the workspace even when the number of leading expressions is unknown.
+    const first = parts.findIndex((part) => part === opaque);
+    if (first < 0) return [candidate];
+    let end = first;
+    while (parts[end] === opaque || parts[end] === '') end++;
+    return [
+      candidate,
+      [...parts.slice(0, first), opaque, ...parts.slice(end)].join('/'),
+    ];
+  });
+}
+
 function pattern(node) {
   node = unwrap(node);
-  if (!node) return '$';
+  if (!node) return opaque;
   if (node.type === 'StringLiteral') return node.value;
   if (node.type === 'TemplateLiteral')
     return node.quasis
@@ -48,19 +97,31 @@ function pattern(node) {
           (i < node.expressions.length ? pattern(node.expressions[i]) : '')
       )
       .join('');
-  if (node.type === 'NewExpression' && node.callee.name === 'URL') {
+  if (
+    node.type === 'MemberExpression' &&
+    node.property.name === 'href' &&
+    urlConstructor(node.object)
+  )
+    return pattern(node.object);
+  if (
+    node.type === 'CallExpression' &&
+    node.callee.property?.name === 'toString' &&
+    urlConstructor(node.callee.object)
+  )
+    return pattern(node.callee.object);
+  if (urlConstructor(node)) {
     const [path, base] = node.arguments.map(pattern);
     try {
       return new URL(path, base).href;
     } catch {
-      return path ?? '$';
+      return path ?? opaque;
     }
   }
   if (node.type === 'CallExpression' && node.callee.property?.name === 'concat')
     return pattern(node.callee.object) + node.arguments.map(pattern).join('');
   if (node.type === 'BinaryExpression' && node.operator === '+')
     return pattern(node.left) + pattern(node.right);
-  return '$';
+  return opaque;
 }
 
 function forbidden(node) {
@@ -70,7 +131,7 @@ function forbidden(node) {
     return forbidden(node.consequent) || forbidden(node.alternate);
   if (node.type === 'LogicalExpression')
     return forbidden(node.left) || forbidden(node.right);
-  return isLegacy(pattern(node), active);
+  return destinations(pattern(node)).some((value) => isLegacy(value, active));
 }
 
 function check(source, file) {
@@ -401,3 +462,68 @@ test('transport and documentation exceptions reject near matches', () => {
   ])
     assert.deepEqual(check(source, file), [1], source);
 });
+
+for (const path of [
+  '/tasks/..%2fteam/boards/1',
+  '/api/..%2fteam/boards/1',
+  '/team/x/..%2fboards/1',
+  '/tasks/%252e%252e/team/boards/1',
+  '/api/%252e%252e/team/boards/1',
+  '/api/\uff0e\uff0e/team/boards/1',
+  '/api/%ef%bc%8e%ef%bc%8e/team/boards/1',
+  '/team/%252e/boards/1',
+  '/team/\uff0e/boards/1',
+  '/team/.%2fboards/1',
+  '/tasks/..%2f..%2fteam/boards/1',
+]) {
+  test('decoded traversal ' + path, () => {
+    assert.deepEqual(check('const taskUrl = ' + JSON.stringify(path)), [1]);
+  });
+}
+
+for (const expression of [
+  '`https://tuturuuu.com${wsPath}/boards/1`',
+  '`https://tuturuuu.com${wsPath}/finance/1`',
+  '`${protocol}//tasks.tuturuuu.com/team/boards/1`',
+  '`${protocol}//tuturuuu.com/team/boards/1`',
+  '`${scheme}://tasks.tuturuuu.com/team/boards/1`',
+  '`https://tasks.tuturuuu.com${sep}team/boards/1`',
+  '`/${ws}/boards${sep}1`',
+  'new URL("/team/boards/1", "https://tuturuuu.com").href',
+  'new URL("/team/boards/1", "https://tuturuuu.com").toString()',
+  'new globalThis.URL("/team/boards/1", "https://tuturuuu.com")',
+  'new window.URL("/team/boards/1", "https://tuturuuu.com").href',
+  '`${new URL("/team/boards/1", "https://tuturuuu.com").href}`',
+]) {
+  test('expression boundaries ' + expression, () => {
+    assert.deepEqual(check('const taskUrl = ' + expression), [1]);
+  });
+}
+
+test('URL href in a JSX attribute', () => {
+  assert.deepEqual(
+    check(
+      'const link = <a href={new URL("/team/boards/1", "https://tuturuuu.com").href} />;'
+    ),
+    [1]
+  );
+});
+
+for (const path of [
+  '/team%ef%bc%8fboards%ef%bc%8f1%zz',
+  '/team/100%',
+  '/team/%ff',
+  '/team/%252525252562oards/1',
+]) {
+  test('collect encoding finding ' + path, () => {
+    const file = 'notification.ts';
+    const source =
+      'const href = "/";\nconst taskUrl = ' +
+      JSON.stringify(path) +
+      ';\nconst url="/team/boards/1";';
+    assert.deepEqual(
+      check(source, file).map((line) => file + ':' + line),
+      ['notification.ts:2', 'notification.ts:3']
+    );
+  });
+}

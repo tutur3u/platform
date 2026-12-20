@@ -1,22 +1,31 @@
-import assert from 'node:assert/strict';
 import * as registry from '../../packages/utils/src/app-mounts.ts';
 
-export function normalize(value) {
-  let decoded = value.normalize('NFKC');
-  for (let pass = 0; pass < 5; pass++) {
-    const previous = decoded;
-    try {
-      decoded = decodeURIComponent(previous);
-    } catch {
-      decoded = previous.replace(/%([a-f0-9]{2})/gi, (_, byte) =>
-        String.fromCharCode(Number.parseInt(byte, 16))
-      );
-    }
-    decoded = decoded.normalize('NFKC');
-    if (decoded === previous) break;
+// Work on pathname data only. A newly decoded slash can expose traversal
+// segments which the URL parser could not see. Never walk above the root.
+function collapse(path) {
+  const parts = [];
+  const absolute = path.startsWith('/');
+  const segments = path.split('/');
+  for (const segment of segments.slice(absolute ? 1 : 0)) {
+    if (segment === '..') parts.pop();
+    else if (segment !== '.') parts.push(segment);
   }
-  assert.ok(!/%[a-f0-9]{2}/i.test(decoded), 'Excessive path encoding');
-  return decoded.replaceAll('\\', '/').toLowerCase();
+  if (['.', '..'].includes(segments.at(-1))) parts.push('');
+  return (absolute ? '/' : '') + parts.join('/');
+}
+
+export function normalize(value) {
+  let path = value;
+  for (let pass = 0; pass < 5; pass++) {
+    try {
+      path = path.split('/').map(decodeURIComponent).join('/');
+    } catch {
+      return null;
+    }
+    path = collapse(path.normalize('NFKC').replaceAll('\\', '/'));
+    if (!path.includes('%')) return path.toLowerCase();
+  }
+  return null;
 }
 
 export function mountIndex(bases = registry.ONE_ORIGIN_APP_BASE_PATHS) {
@@ -26,7 +35,10 @@ export function mountIndex(bases = registry.ONE_ORIGIN_APP_BASE_PATHS) {
       base,
       ...(registry.ONE_ORIGIN_APP_ALIAS_BASE_PATHS[app] ?? []),
     ]) {
-      index.set(normalize(path).split('/').filter(Boolean).join('/'), app);
+      const normalized = normalize(path);
+      if (normalized === null)
+        throw new Error('Invalid registry mount ' + path);
+      index.set(normalized.split('/').filter(Boolean).join('/'), app);
     }
   }
   return index;
@@ -51,14 +63,10 @@ for (const app of Object.keys(registry.ONE_ORIGIN_APP_BASE_PATHS))
 hosts.set('infrastructure', 'infra');
 
 export function legacy(value, active) {
-  // Preserve protocol-relative URLs. An opaque origin followed by slashes
-  // denotes a path, even if the origin itself ended with a slash.
   const input = value
     .replace(/[\t\n\r]/g, '')
     .replace(/^[\u0000-\u0020]+|[\u0000-\u0020]+$/g, '')
-    .replaceAll('\\', '/')
-    .replace(/^\$+\/+/, '/')
-    .replace(/([^/])\$+(?=\/|$|[?#])/g, '$1');
+    .replaceAll('\\', '/');
   if (!input.startsWith('/') && !/^https?:/i.test(input)) return false;
   let url;
   try {
@@ -76,7 +84,8 @@ export function legacy(value, active) {
   }
   if (hostname !== domain) return false;
   // Decode only after parsing. Escaped query and fragment markers are path data.
-  const path = url.pathname.split('/').map(normalize).join('/');
+  const path = normalize(url.pathname);
+  if (path === null) return true;
   const parts = path.split('/').filter(Boolean);
   const localized = ['en', 'vi'].includes(parts[0]);
   if (localized) parts.shift();

@@ -18,7 +18,9 @@ const root = new URL('../../apps/web/src/app/', import.meta.url);
 const dashboard = '[locale]/(dashboard)/[wsId]/';
 
 function owner(file) {
-  const parts = normalize(file)
+  const normalized = normalize(file);
+  if (normalized === null) return null;
+  const parts = normalized
     .split('/')
     .filter((part) => part && !part.startsWith('(') && !part.startsWith('@'));
   const index = parts.indexOf('[wsid]');
@@ -47,9 +49,14 @@ function violations(files, mounts, records, read = readFileSync) {
   const allowed = new Map(
     records.map(({ route, app }) => [dashboard + route, app])
   );
-  return files.filter((file) => {
+  const issues = [];
+  for (const file of files) {
     const app = owner(file);
-    if (!app || !mounts.has(app) || allowed.get(file) === app) return false;
+    if (app === null) {
+      issues.push(file + ':1');
+      continue;
+    }
+    if (!app || !mounts.has(app) || allowed.get(file) === app) continue;
     if (
       file === dashboard + 'calendar/page.tsx' ||
       file === dashboard + 'tasks/[[...slug]]/page.tsx'
@@ -63,15 +70,16 @@ function violations(files, mounts, records, read = readFileSync) {
         (node) => node.type === 'ExportDefaultDeclaration'
       )?.declaration;
       const last = page?.body?.body?.at(-1)?.expression;
-      return (
+      if (
         last?.type !== 'CallExpression' ||
         last.callee.name !== 'redirect' ||
         JSON.stringify(page.body).includes('"type":"ReturnStatement"') ||
         /"type":"JSX|createElement/.test(JSON.stringify(ast))
-      );
-    }
-    return true;
-  });
+      )
+        issues.push(file);
+    } else issues.push(file);
+  }
+  return issues;
 }
 
 test('mounted workspace pages have one UI owner', () => {
@@ -178,5 +186,28 @@ test('live removal window expires as UTC advances', (t) => {
       message: 'Fallback removal must be within 120 days',
     },
     'expired fallback was accepted'
+  );
+});
+
+for (const path of [
+  './finance/page.tsx',
+  'x/../finance/page.tsx',
+  'x/%252e%252e/finance/page.tsx',
+]) {
+  test('resolve route traversal ' + path, () => {
+    const file = dashboard + path;
+    assert.deepEqual(violations([file], new Set(['finance']), []), [file]);
+  });
+}
+
+test('invalid route encodings are collected with their paths', () => {
+  const files = [
+    '%ef%bc%a6inance/100%/page.tsx',
+    '%ff/page.tsx',
+    '%252525252566inance/page.tsx',
+  ].map((path) => dashboard + path);
+  assert.deepEqual(
+    violations(files, active, []),
+    files.map((file) => file + ':1')
   );
 });
