@@ -4,6 +4,7 @@ const {
   selectedVitestContracts,
   vitestStep,
 } = require('./ci-contracts.js');
+const { workspaceReferenceTests } = require('./app-references.js');
 const { findManifestTests } = require('./pinning-tests.js');
 const { nodeStep } = require('./plan-guards.js');
 const { isPausedPath, workspaceOf, MOBILE_PREFIX } = require('./plan-paths.js');
@@ -169,7 +170,6 @@ function runtimeImports(source, filename) {
 function testRunnerOf(file, context) {
   if (/-built-worker\.test\.mjs$/.test(file)) return 'ci';
   const workspace = workspaceOf(file);
-  if (!workspace) return NODE_TEST_FILE.test(file) ? 'node' : 'vitest';
   const script = context.workspaces?.find(
     (entry) => entry.workspace === workspace
   )?.testScript;
@@ -179,6 +179,7 @@ function testRunnerOf(file, context) {
   if (imports.has('vitest')) return 'vitest';
   if (imports.has('bun:test')) return 'bun';
   if (imports.has('node:test')) return 'node';
+  if (!workspace) return NODE_TEST_FILE.test(file) ? 'node' : 'vitest';
   return /\bnode\s+--test(?:\s|$)/.test(script ?? '') ? 'node' : 'vitest';
 }
 
@@ -228,15 +229,32 @@ function addRepositoryTests({
       relatedTests.set(related, runnerOf(related));
     }
   }
-  const readers = findManifestTests(all, context);
-  for (const file of readers) relatedTests.set(file, runnerOf(file));
+  const references = new Set(workspaceReferenceTests(changes, context));
+  const readers = new Set([...findManifestTests(all, context), ...references]);
+  for (const file of readers) {
+    if (file.endsWith('.py')) {
+      steps.push({
+        id: `python:${file}`,
+        label: `python3 ${file}`,
+        command: 'python3',
+        args: ['-B', file],
+        inputPaths: [path.posix.dirname(file)],
+        heavy: true,
+      });
+    } else if (!relatedTests.has(file)) {
+      relatedTests.set(file, runnerOf(file));
+    }
+  }
   if ([...relatedTests.values()].includes('playwright')) {
     skipped.push([
       'playwright',
       'browser specs require separate E2E runtime verification',
     ]);
   }
-  if (present.some((file) => /-built-worker\.test\.mjs$/.test(file)))
+  if (
+    [...relatedTests.values()].includes('ci') ||
+    present.some((file) => /-built-worker\.test\.mjs$/.test(file))
+  )
     skipped.push([
       'emitted-worker-tests',
       'owning exact-commit CI build and emitted Worker acceptance required',
@@ -308,11 +326,11 @@ function addRepositoryTests({
   const groups = new Map();
   for (const file of readers) {
     if (relatedTests.get(file) !== 'vitest') continue;
-    const workspace = workspaceOf(file);
+    const workspace = workspaceOf(file) ?? path.posix.dirname(file);
     let cwd = path.posix.dirname(file);
     while (cwd !== workspace && !context.hasVitest(cwd))
       cwd = path.posix.dirname(cwd);
-    if (!context.hasVitest(cwd)) continue;
+    if (!context.hasVitest(cwd) && !references.has(file)) continue;
     const relative = path.posix.relative(cwd, file);
     if (
       vitestContracts.some(
@@ -325,10 +343,12 @@ function addRepositoryTests({
     groups.get(cwd).push(relative);
   }
   for (const [cwd, tests] of groups) {
+    const isReference = (file) => references.has(path.posix.join(cwd, file));
+    const kind = tests.some(isReference) ? 'workspace' : 'manifest';
     vitestContracts.push(
       vitestStep({
-        id: `vitest:manifest:${cwd}`,
-        label: `manifest readers ${cwd} (${tests.length} files)`,
+        id: `vitest:${kind}:${cwd}`,
+        label: `${kind} readers ${cwd} (${tests.length} files)`,
         cwd,
         tests,
       })
@@ -355,15 +375,16 @@ function addWorkspaceTests({
     byWorkspace.get(workspace).push(file);
   }
 
+  const bunDirectory = (file) => workspaceOf(file) ?? path.posix.dirname(file);
   for (const [file, runner] of relatedTests) {
     if (runner !== 'bun') continue;
-    const workspace = workspaceOf(file);
+    const workspace = bunDirectory(file);
     if (!byWorkspace.has(workspace)) byWorkspace.set(workspace, []);
   }
   for (const [workspace, files] of byWorkspace) {
     const bunTests = [...relatedTests]
       .filter(
-        ([file, runner]) => runner === 'bun' && workspaceOf(file) === workspace
+        ([file, runner]) => runner === 'bun' && bunDirectory(file) === workspace
       )
       .map(([file]) => file);
     if (bunTests.length) {

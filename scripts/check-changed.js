@@ -372,7 +372,10 @@ function main(argv = process.argv.slice(2), deps = {}) {
     readMeetDurableRoomTests: () => readMeetDurableRoomTests(root),
     readSource: (file) => fs.readFileSync(path.join(root, file), 'utf8'),
     workflowScanningTests: () => findWorkflowScanningTests(root),
-    grep: (args) => grepGit(args, root, execFile),
+    // The commit hook only runs formatting, lint and types.
+    grep: options.commitHook
+      ? undefined
+      : (args) => grepGit(args, root, execFile),
     pinningTests: (files) => findPinningTests(root, files),
     workspaces,
     hasVitest: (workspace) =>
