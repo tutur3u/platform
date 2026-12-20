@@ -20,6 +20,14 @@ describe('Wiki legacy URLs', () => {
     ['/personal/wiki/handbook/_new', '/wiki/personal/handbook/_new'],
     ['/p/wiki/handbook/guide', '/wiki/en/p/handbook/guide'],
     ['/s/wiki', '/wiki/en/s'],
+    ['/lumen/wiki', '/wiki/en/lumen'],
+    ['/vi/lumen/wiki/guide', '/wiki/vi/lumen/guide'],
+    ['/en/team-name/wiki/', '/wiki/en/team-name/'],
+    ['/team_1/wiki/a/b%20c/_history', '/wiki/team_1/a/b%20c/_history'],
+    [
+      '/22222222-2222-4222-8222-222222222222/wiki',
+      '/wiki/22222222-2222-4222-8222-222222222222',
+    ],
     ['/tuturuuu/wiki/handbook', '/wiki/en/tuturuuu/handbook'],
   ])('maps %s to %s', (before, after) => {
     expect(wikiLegacyRedirectPath(before)).toBe(after);
@@ -28,6 +36,12 @@ describe('Wiki legacy URLs', () => {
   it.each([
     '/api/wiki/share/exchange',
     '/wiki/s',
+    '/wiki/p/space',
+    '/wiki/lumen/guide',
+    '/wiki/acme/space/page',
+    '/api/v1/wiki/share/exchange',
+    '/vi/api/wiki',
+    '/%ZZ/wiki',
     '/en/wiki/p/space-ref',
     '/vi/wiki/s',
     '/wiki/tuturuuu',
@@ -43,12 +57,15 @@ describe('Wiki legacy URLs', () => {
     const url = new URL(
       'https://tuturuuu.com/vi/acme/wiki/handbook/_new?parent=a%2Fb&ref=x&ref=y'
     );
+    vi.stubEnv('NEXT_PUBLIC_TUTURUUU_ACTIVE_APP_MOUNTS', 'tasks');
     expect(getLegacyWikiRedirect(url, 'GET')).toBeNull();
     vi.stubEnv('NEXT_PUBLIC_TUTURUUU_ACTIVE_APP_MOUNTS', 'wiki');
     expect(getLegacyWikiRedirect(url, 'GET')?.href).toBe(
       'https://tuturuuu.com/wiki/vi/acme/handbook/_new?parent=a%2Fb&ref=x&ref=y'
     );
-    expect(getLegacyWikiRedirect(url, 'POST')).toBeNull();
+    for (const method of ['POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']) {
+      expect(getLegacyWikiRedirect(url, method)).toBeNull();
+    }
     expect(
       getLegacyWikiRedirect(
         new URL(url.pathname, 'https://other.example'),

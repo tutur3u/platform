@@ -179,6 +179,43 @@ describe('web proxy api handling', () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    vi.unstubAllEnvs();
+  });
+
+  it.each(['GET', 'HEAD'])(
+    'redirects mounted Wiki %s before auth and personal normalization',
+    async (method) => {
+      vi.stubEnv('NEXT_PUBLIC_TUTURUUU_ACTIVE_APP_MOUNTS', 'tasks,wiki');
+      const { proxy } = await import('../proxy');
+      const workspace = '11111111-1111-4111-8111-111111111111';
+      const response = await proxy(
+        new NextRequest(
+          `https://tuturuuu.com/vi/${workspace}/wiki/space/page?ref=a&ref=b`,
+          { method }
+        )
+      );
+
+      expect(response.status).toBe(307);
+      expect(response.headers.get('location')).toBe(
+        `https://tuturuuu.com/wiki/vi/${workspace}/space/page?ref=a&ref=b`
+      );
+      expect(mocks.authProxy).not.toHaveBeenCalled();
+      expect(mocks.isPersonalWorkspace).not.toHaveBeenCalled();
+    }
+  );
+
+  it('keeps Web auth in control when Wiki is unmounted', async () => {
+    vi.stubEnv('NEXT_PUBLIC_TUTURUUU_ACTIVE_APP_MOUNTS', 'tasks');
+    const { proxy } = await import('../proxy');
+    const login = 'https://tuturuuu.com/login';
+    mocks.authProxy.mockResolvedValue(NextResponse.redirect(login));
+
+    const response = await proxy(
+      new NextRequest('https://tuturuuu.com/personal/wiki/space/page')
+    );
+
+    expect(mocks.authProxy).toHaveBeenCalledOnce();
+    expect(response.headers.get('location')).toBe(login);
   });
 
   it('returns proxy guard responses for API requests before auth', async () => {

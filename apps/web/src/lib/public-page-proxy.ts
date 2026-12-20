@@ -23,7 +23,7 @@ export async function proxyPublicPageRequest(request: NextRequest) {
     new URL(request.nextUrl.href),
     request.method
   );
-  if (wikiLocation) return NextResponse.redirect(wikiLocation, 308);
+  if (wikiLocation) return NextResponse.redirect(wikiLocation, 307);
   const docsLocation = getLegacyDocsRedirect(
     new URL(request.nextUrl.href),
     request.method
