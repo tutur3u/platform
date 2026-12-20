@@ -1,9 +1,10 @@
 import { getSatelliteAppSessionUser } from '@tuturuuu/satellite/auth';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import {
-  PERSONAL_WORKSPACE_SLUG,
+  ROOT_WORKSPACE_ID,
   resolveWorkspaceId,
 } from '@tuturuuu/utils/constants';
+import { isVerifiedTuturuuuStaffSession } from '@tuturuuu/utils/email/staff-session';
 import { getPermissions } from '@tuturuuu/utils/workspace-helper';
 import { readWorkspaceSecretValues } from '@tuturuuu/utils/workspace-secrets/read';
 import { type ResearchAccess, resolveResearchAccess } from './access';
@@ -12,12 +13,9 @@ import { canManageResearchSettings, LANDING_CANDIDATE_LIMIT } from './landing';
 type SessionUser = Awaited<ReturnType<typeof getSatelliteAppSessionUser>>;
 
 const RESEARCH_FLAG_SECRET = 'research_app';
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
-const HANDLE = /^[a-z0-9](?:[a-z0-9_-]{0,62}[a-z0-9])?$/u;
-
 /** The verified Research actor: app session first, shared-origin session after. */
 export function readResearchUser(): Promise<SessionUser> {
-  return getSatelliteAppSessionUser('research');
+  return getSatelliteAppSessionUser('research').catch(() => null);
 }
 
 /**
@@ -36,6 +34,8 @@ export async function readResearchAccess(
       if (knownUser === undefined) user = await readResearchUser();
       return user?.id ?? null;
     },
+    // App-session projections have no linked identities and fail this check.
+    isStaff: () => isVerifiedTuturuuuStaffSession(user),
     getMemberWorkspaceId: (requestedWsId, userId) =>
       readMemberWorkspaceId(requestedWsId, userId, user),
     isResearchEnabled: async (workspaceId) => {
@@ -63,38 +63,36 @@ export async function readMemberWorkspaceId(
   userId: string,
   actor: SessionUser
 ): Promise<string | null> {
-  if (!actor || actor.id !== userId) return null;
-  const id = wsId.trim();
-  const resolved = resolveWorkspaceId(id);
-  const handle = id.toLowerCase();
-  const personal = handle === PERSONAL_WORKSPACE_SLUG;
-  if (!personal && !UUID.test(resolved) && !HANDLE.test(handle)) return null;
-
+  if (
+    !actor ||
+    actor.id !== userId ||
+    !isVerifiedTuturuuuStaffSession(actor) ||
+    resolveWorkspaceId(wsId.trim()) !== ROOT_WORKSPACE_ID
+  )
+    return null;
   const admin = await createAdminClient({ noCookie: true });
-  const lookup = admin
+  const { data, error } = await admin
     .from('workspaces')
     .select('id, workspace_members!inner()')
-    .eq('workspace_members.user_id', actor.id);
-  const scoped = personal
-    ? lookup.eq('personal', true)
-    : UUID.test(resolved)
-      ? lookup.eq('id', resolved)
-      : lookup.eq('handle', handle);
-  const { data, error } = await scoped.limit(1);
+    .eq('workspace_members.user_id', actor.id)
+    .eq('id', ROOT_WORKSPACE_ID)
+    .limit(1);
   if (error) {
     console.error('Research access: membership lookup failed', error.code);
     return null;
   }
-  return data?.[0]?.id ?? null;
+  return data?.[0]?.id === ROOT_WORKSPACE_ID ? ROOT_WORKSPACE_ID : null;
 }
 
-/** The actor's workspaces, oldest membership first, bounded. */
-export async function listMemberWorkspaceIds(userId: string) {
+/** Never enumerate other workspaces, even for staff. */
+export async function listMemberWorkspaceIds(user: NonNullable<SessionUser>) {
+  if (!isVerifiedTuturuuuStaffSession(user)) return [];
   const admin = await createAdminClient({ noCookie: true });
   const { data, error } = await admin
     .from('workspace_members')
     .select('ws_id')
-    .eq('user_id', userId)
+    .eq('user_id', user.id)
+    .eq('ws_id', ROOT_WORKSPACE_ID)
     .order('created_at', { ascending: true })
     .limit(LANDING_CANDIDATE_LIMIT);
   if (error) {
@@ -109,6 +107,11 @@ export async function readCanManageSettings(
   workspaceId: string,
   user: NonNullable<SessionUser>
 ): Promise<boolean> {
+  if (
+    workspaceId !== ROOT_WORKSPACE_ID ||
+    !isVerifiedTuturuuuStaffSession(user)
+  )
+    return false;
   const permissions = await getPermissions({ user, wsId: workspaceId }).catch(
     () => null
   );

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { LookupStandIns } from './testing/access-harness-fake';
+import { staffActor, type LookupStandIns } from './testing/access-harness-fake';
 
 const mocks = vi.hoisted(() => ({
   serverFnTag: Symbol.for('tuturuuu.research.test.serverFn'),
@@ -82,13 +82,13 @@ import { stubResearchAdapter } from './adapter';
 import { LAST_WORKSPACE_COOKIE } from './landing';
 import * as serverFns from './server-fns';
 
-const MEMBER_USER = { id: 'user-member-1', email: 'member@example.com' };
-const OTHER_USER = { id: 'user-other-2', email: 'other@example.com' };
+const MEMBER_USER = staffActor('user-member-1', 'member@tuturuuu.com');
+const OTHER_USER = staffActor('user-other-2', 'other@tuturuuu.com');
 
 const WS_OTHER = '11111111-1111-4111-8111-111111111111';
 const WS_OFF = '22222222-2222-4222-8222-222222222222';
-const WS_ON = '33333333-3333-4333-8333-333333333333';
-const WS_AUTHORIZED = '44444444-4444-4444-8444-444444444444';
+const WS_ON = '00000000-0000-0000-0000-000000000000';
+const WS_AUTHORIZED = '00000000-0000-0000-0000-000000000000';
 
 type MembershipRow = { ws_id: string; user_id: string };
 
@@ -161,9 +161,12 @@ describe('loadLandingWorkspace & listMemberWorkspaceIds', () => {
 
     const result = await callLoadLandingWorkspace();
 
-    expect(result).toEqual({ kind: 'ok', wsId: WS_ON });
+    expect(result).toEqual({ kind: 'ok', wsId: 'internal' });
     expect(eqSpy).toHaveBeenCalledWith('user_id', MEMBER_USER.id);
-    expect(mocks.getFeatureFlag).toHaveBeenCalledWith(WS_OFF, 'research_app');
+    expect(mocks.getFeatureFlag).not.toHaveBeenCalledWith(
+      WS_OFF,
+      'research_app'
+    );
     expect(mocks.getFeatureFlag).toHaveBeenCalledWith(WS_ON, 'research_app');
   });
 
@@ -189,7 +192,7 @@ describe('loadLandingWorkspace & listMemberWorkspaceIds', () => {
 
     const result = await callLoadLandingWorkspace();
 
-    expect(result).toEqual({ kind: 'ok', wsId: WS_ON });
+    expect(result).toEqual({ kind: 'ok', wsId: 'internal' });
   });
 
   it('never selects a lastUsed cookie pointing at a Research-off workspace', async () => {
@@ -209,7 +212,7 @@ describe('loadLandingWorkspace & listMemberWorkspaceIds', () => {
 
     const result = await callLoadLandingWorkspace();
 
-    expect(result).toEqual({ kind: 'ok', wsId: WS_ON });
+    expect(result).toEqual({ kind: 'ok', wsId: 'internal' });
   });
 
   it('throws notFound when lastUsed cookie is disallowed and member has no enabled workspace', async () => {
@@ -234,15 +237,13 @@ describe('loadLandingWorkspace & listMemberWorkspaceIds', () => {
       { ws_id: WS_ON, user_id: MEMBER_USER.id },
     ]);
 
-    await expect(listMemberWorkspaceIds(MEMBER_USER.id)).resolves.toEqual([
-      WS_ON,
-    ]);
+    await expect(listMemberWorkspaceIds(MEMBER_USER)).resolves.toEqual([WS_ON]);
     expect(eqSpy).toHaveBeenCalledWith('user_id', MEMBER_USER.id);
   });
 });
 
 describe('authorized workspaceId propagation across all 5 sites', () => {
-  const UNTRUSTED_SLUG = 'untrusted-slug-input';
+  const UNTRUSTED_SLUG = 'internal';
 
   beforeEach(() => {
     mocks.getSatelliteAppSessionUser.mockResolvedValue(MEMBER_USER);

@@ -17,7 +17,7 @@ export const ROWS = {
   ACTOR: '11111111-1111-4111-8111-111111111111',
   OTHER_MEMBER: '55555555-5555-4555-8555-555555555555',
   CREATOR: '44444444-4444-4444-8444-444444444444',
-  WS: '33333333-3333-4333-8333-333333333333',
+  WS: '00000000-0000-0000-0000-000000000000',
   ACTOR_PERSONAL: '66666666-6666-4666-8666-666666666666',
   OTHER_PERSONAL: '77777777-7777-4777-8777-777777777777',
   UNRELATED_SECRET: `unrelated-secret-${'7c'.repeat(12)}`,
@@ -257,7 +257,7 @@ export const adminQueries = {
     `workspace_secrets select(name, value) eq(ws_id, ${ws}) in(name, [research_app]) order(created_at)`,
   ],
   landing: (actor: string, _ws?: string) => [
-    `workspace_members select(ws_id) eq(user_id, ${actor}) order(created_at) limit(20)`,
+    `workspace_members select(ws_id) eq(user_id, ${actor}) eq(ws_id, ${WS}) order(created_at) limit(20)`,
   ],
   /**
    * getPermissions({ user }) unchanged. Rows 1 and 3 are bound to the actor;

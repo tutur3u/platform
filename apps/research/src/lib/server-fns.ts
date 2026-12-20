@@ -79,8 +79,7 @@ async function requireAccess(wsId: string) {
 }
 
 /**
- * Where `/research` lands: the last-used workspace with Research on, then the
- * first member workspace with it, else not-found.
+ * Only the root workspace can pass, including when a last-used cookie is present.
  */
 export const loadLandingWorkspace = createServerFn({ method: 'GET' }).handler(
   async () => {
@@ -90,7 +89,7 @@ export const loadLandingWorkspace = createServerFn({ method: 'GET' }).handler(
     if (!user) return SIGNED_OUT;
     const workspaceId = await chooseLandingWorkspace({
       lastUsed: parseLastWorkspace(getCookie(LAST_WORKSPACE_COOKIE)),
-      memberWorkspaceIds: await listMemberWorkspaceIds(user.id),
+      memberWorkspaceIds: await listMemberWorkspaceIds(user).catch(() => []),
       isAllowed: async (candidate) =>
         (await readResearchAccess(candidate, user)).access.kind === 'allowed',
     });

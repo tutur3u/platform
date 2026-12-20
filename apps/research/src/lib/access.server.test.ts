@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ROOT_WORKSPACE_ID } from '@tuturuuu/utils/constants';
-import type { LookupStandIns } from './testing/access-harness-fake';
+import { staffActor, type LookupStandIns } from './testing/access-harness-fake';
 
 const mocks = vi.hoisted(() => ({
   getSatelliteAppSessionUser: vi.fn(),
@@ -85,8 +85,8 @@ import {
   SIGNED_OUT,
 } from './server-fns';
 
-const MEMBER_USER = { id: 'user-member-1', email: 'member@example.com' };
-const OUTSIDER_USER = { id: 'user-outsider-2', email: 'outsider@example.com' };
+const MEMBER_USER = staffActor('user-member-1', 'member@tuturuuu.com');
+const OUTSIDER_USER = staffActor('user-outsider-2', 'outsider@tuturuuu.com');
 
 type ServerFnInput = { data: { wsId: string; projectId: string } };
 type WorkspaceFnInput = { data: { wsId: string } };
@@ -134,9 +134,22 @@ beforeEach(() => {
 });
 
 describe('readResearchAccess (server membership adapter)', () => {
+  it('refuses a failed Auth lookup before any privileged read', async () => {
+    mocks.getSatelliteAppSessionUser.mockRejectedValueOnce(
+      new Error('auth unavailable')
+    );
+    expect((await readResearchAccess('internal')).access.kind).toBe(
+      'signed-out'
+    );
+    expect(mocks.createAdminClient).not.toHaveBeenCalled();
+  });
+
   it('allows a joined workspace member when research_app is enabled', async () => {
     mocks.getSatelliteAppSessionUser.mockResolvedValue(MEMBER_USER);
-    mocks.getWorkspace.mockResolvedValue({ id: 'ws-uuid-1', joined: true });
+    mocks.getWorkspace.mockResolvedValue({
+      id: ROOT_WORKSPACE_ID,
+      joined: true,
+    });
     mocks.getFeatureFlag.mockResolvedValue(true);
 
     const result = await readResearchAccess('internal');
@@ -145,7 +158,7 @@ describe('readResearchAccess (server membership adapter)', () => {
       access: {
         kind: 'allowed',
         userId: MEMBER_USER.id,
-        workspaceId: 'ws-uuid-1',
+        workspaceId: ROOT_WORKSPACE_ID,
       },
       user: MEMBER_USER,
     });
@@ -156,14 +169,17 @@ describe('readResearchAccess (server membership adapter)', () => {
       user: { id: MEMBER_USER.id },
     });
     expect(mocks.getFeatureFlag).toHaveBeenCalledWith(
-      'ws-uuid-1',
+      ROOT_WORKSPACE_ID,
       'research_app'
     );
   });
 
   it('denies a non-member (joined: false) without reading the feature flag', async () => {
     mocks.getSatelliteAppSessionUser.mockResolvedValue(OUTSIDER_USER);
-    mocks.getWorkspace.mockResolvedValue({ id: 'ws-uuid-1', joined: false });
+    mocks.getWorkspace.mockResolvedValue({
+      id: ROOT_WORKSPACE_ID,
+      joined: false,
+    });
     mocks.getFeatureFlag.mockResolvedValue(true);
 
     const result = await readResearchAccess('internal');
@@ -182,7 +198,7 @@ describe('readResearchAccess (server membership adapter)', () => {
 
   it('denies a workspace record without joined: true', async () => {
     mocks.getSatelliteAppSessionUser.mockResolvedValue(OUTSIDER_USER);
-    mocks.getWorkspace.mockResolvedValue({ id: 'ws-uuid-1' });
+    mocks.getWorkspace.mockResolvedValue({ id: ROOT_WORKSPACE_ID });
     mocks.getFeatureFlag.mockResolvedValue(true);
 
     const result = await readResearchAccess('internal');
@@ -210,7 +226,10 @@ describe('readResearchAccess (server membership adapter)', () => {
 
   it('denies a member when research_app is disabled', async () => {
     mocks.getSatelliteAppSessionUser.mockResolvedValue(MEMBER_USER);
-    mocks.getWorkspace.mockResolvedValue({ id: 'ws-uuid-1', joined: true });
+    mocks.getWorkspace.mockResolvedValue({
+      id: ROOT_WORKSPACE_ID,
+      joined: true,
+    });
     mocks.getFeatureFlag.mockResolvedValue(false);
 
     const result = await readResearchAccess('internal');
@@ -235,7 +254,10 @@ describe('readResearchAccess (server membership adapter)', () => {
   });
 
   it('threads an explicit knownUser into getWorkspace without re-reading session', async () => {
-    mocks.getWorkspace.mockResolvedValue({ id: 'ws-uuid-1', joined: true });
+    mocks.getWorkspace.mockResolvedValue({
+      id: ROOT_WORKSPACE_ID,
+      joined: true,
+    });
     mocks.getFeatureFlag.mockResolvedValue(true);
 
     const result = await readResearchAccess(
@@ -246,7 +268,7 @@ describe('readResearchAccess (server membership adapter)', () => {
     expect(result.access).toEqual({
       kind: 'allowed',
       userId: MEMBER_USER.id,
-      workspaceId: 'ws-uuid-1',
+      workspaceId: ROOT_WORKSPACE_ID,
     });
     expect(mocks.getSatelliteAppSessionUser).not.toHaveBeenCalled();
     // 'internal' resolves to the root workspace id; only the actor id is sent.
@@ -262,7 +284,10 @@ describe('Research server functions (requireAccess wiring)', () => {
     'allows a joined member through $name and records the last workspace cookie',
     async ({ invoke }) => {
       mocks.getSatelliteAppSessionUser.mockResolvedValue(MEMBER_USER);
-      mocks.getWorkspace.mockResolvedValue({ id: 'ws-uuid-1', joined: true });
+      mocks.getWorkspace.mockResolvedValue({
+        id: ROOT_WORKSPACE_ID,
+        joined: true,
+      });
       mocks.getFeatureFlag.mockResolvedValue(true);
 
       const response = (await invoke('internal')) as { kind: string };
@@ -271,7 +296,7 @@ describe('Research server functions (requireAccess wiring)', () => {
       expect(mocks.notFound).not.toHaveBeenCalled();
       expect(mocks.setCookie).toHaveBeenCalledWith(
         LAST_WORKSPACE_COOKIE,
-        'ws-uuid-1',
+        ROOT_WORKSPACE_ID,
         expect.objectContaining({
           httpOnly: true,
           secure: true,
@@ -285,7 +310,10 @@ describe('Research server functions (requireAccess wiring)', () => {
     'denies an outsider (joined: false) calling $name with notFound',
     async ({ invoke }) => {
       mocks.getSatelliteAppSessionUser.mockResolvedValue(OUTSIDER_USER);
-      mocks.getWorkspace.mockResolvedValue({ id: 'ws-uuid-1', joined: false });
+      mocks.getWorkspace.mockResolvedValue({
+        id: ROOT_WORKSPACE_ID,
+        joined: false,
+      });
       mocks.getFeatureFlag.mockResolvedValue(true);
 
       await expect(invoke('internal')).rejects.toThrow('NOT_FOUND');
@@ -315,7 +343,10 @@ describe('Research server functions (requireAccess wiring)', () => {
     'denies a member when research_app is off in $name with notFound',
     async ({ invoke }) => {
       mocks.getSatelliteAppSessionUser.mockResolvedValue(MEMBER_USER);
-      mocks.getWorkspace.mockResolvedValue({ id: 'ws-uuid-1', joined: true });
+      mocks.getWorkspace.mockResolvedValue({
+        id: ROOT_WORKSPACE_ID,
+        joined: true,
+      });
       mocks.getFeatureFlag.mockResolvedValue(false);
 
       await expect(invoke('internal')).rejects.toThrow('NOT_FOUND');

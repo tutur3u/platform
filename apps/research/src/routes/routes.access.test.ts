@@ -63,6 +63,7 @@ import { routeTree } from '../routeTree.gen';
 import {
   expectNotFound,
   expectSafeSignIn,
+  MEMBER,
   OUTSIDER,
   PROJECT_ID,
   redirectTarget,
@@ -200,6 +201,12 @@ describe.each(Object.keys(GATED_LOADERS))('route %s', (id) => {
     await expectNotFound(runLoader(id, WORKSPACE.handle));
   });
 
+  it('refuses non-staff root members', async () => {
+    world.actor = { ...MEMBER, email: 'member@example.invalid' };
+    await expectNotFound(runLoader(id, WORKSPACE.handle));
+    expect(world.workspaceReads).toEqual([]);
+    expect(world.flagReads).toEqual([]);
+  });
   it('sends a signed-out visitor only to the safe sign-in path', async () => {
     world.actor = null;
     expectSafeSignIn(
@@ -213,7 +220,7 @@ describe.each(Object.keys(LANDING_LOADERS))('landing route %s', (id) => {
   it('opens the workspace with research_app on', async () => {
     const error = await runLoader(id, WORKSPACE.handle)().catch((e) => e);
     expect(error).toMatchObject({
-      options: { to: '/$locale/$wsId', params: { wsId: WORKSPACE.id } },
+      options: { to: '/$locale/$wsId', params: { wsId: WORKSPACE.handle } },
     });
   });
 
@@ -225,6 +232,12 @@ describe.each(Object.keys(LANDING_LOADERS))('landing route %s', (id) => {
     await expectNotFound(runLoader(id, WORKSPACE.handle));
   });
 
+  it('refuses non-staff root members', async () => {
+    world.actor = { ...MEMBER, email: 'member@example.invalid' };
+    await expectNotFound(runLoader(id, WORKSPACE.handle));
+    expect(world.workspaceReads).toEqual([]);
+    expect(world.flagReads).toEqual([]);
+  });
   it('sends a signed-out visitor only to the safe sign-in path', async () => {
     world.actor = null;
     expectSafeSignIn(

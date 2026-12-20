@@ -98,7 +98,26 @@ describe('server function inventory', () => {
 });
 
 describe.each(Object.keys(GATED_SERVER_FUNCTIONS))('%s', (name) => {
-  it('answers a member of a workspace with research_app on', async () => {
+  it('refuses a non-staff root member without any privileged read', async () => {
+    world.actor = { ...MEMBER, email: 'member@example.invalid' };
+    await expectNotFound(() => call(name, WORKSPACE.handle));
+    expect(world.workspaceReads).toEqual([]);
+    expect(world.flagReads).toEqual([]);
+    expect(world.setCookies).toEqual([]);
+  });
+  it.each(['personal', 'labs', '33333333-3333-4333-8333-333333333333'])(
+    'refuses another enabled workspace %s',
+    async (id) => {
+      world.flags.set(id, true);
+      world.members.set(id, [MEMBER.id]);
+      await expectNotFound(() => call(name, id));
+      expect(world.workspaceReads).toEqual([]);
+      expect(world.flagReads).toEqual([]);
+      expect(world.setCookies).toEqual([]);
+    }
+  );
+
+  it('answers a staff member of the root workspace with research_app on', async () => {
     await expect(call(name, WORKSPACE.handle)).resolves.toMatchObject({
       kind: 'ok',
     });
@@ -156,10 +175,22 @@ describe.each(Object.keys(GATED_SERVER_FUNCTIONS))('%s', (name) => {
 describe('loadLandingWorkspace', () => {
   const land = () => fns.loadLandingWorkspace!();
 
+  it.each([
+    { email: 'nonstaff@example.invalid' },
+    { identities: [] },
+    { email_confirmed_at: undefined },
+    { app_metadata: { qa_test: true } },
+  ])('refuses ineligible root member %j', async (change) => {
+    world.actor = { ...MEMBER, ...change };
+    await expectNotFound(land);
+    expect(world.workspaceReads).toEqual([]);
+    expect(world.flagReads).toEqual([]);
+  });
+
   it('lands a member on the workspace with research_app on', async () => {
     await expect(land()).resolves.toEqual({
       kind: 'ok',
-      wsId: WORKSPACE.id,
+      wsId: WORKSPACE.handle,
     });
   });
 
@@ -222,10 +253,12 @@ describe('readMemberWorkspaceId', () => {
     await expect(
       readMemberWorkspaceId('nowhere', MEMBER.id, MEMBER)
     ).resolves.toBeNull();
-    expect(world.workspaceReads).toContainEqual({
-      'workspace_members.user_id': MEMBER.id,
-      handle: 'nowhere',
-    });
+    expect(world.workspaceReads).toEqual([
+      {
+        'workspace_members.user_id': MEMBER.id,
+        id: WORKSPACE.id,
+      },
+    ]);
   });
 });
 

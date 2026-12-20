@@ -3,24 +3,62 @@ import { type ResearchAccessDeps, resolveResearchAccess } from './access';
 
 function deps(overrides: Partial<ResearchAccessDeps> = {}): ResearchAccessDeps {
   return {
+    isStaff: () => true,
     getUserId: async () => 'user-1',
-    getMemberWorkspaceId: async () => 'ws-uuid',
+    getMemberWorkspaceId: async () => '00000000-0000-0000-0000-000000000000',
     isResearchEnabled: async () => true,
     ...overrides,
   };
 }
 
 describe('resolveResearchAccess', () => {
-  it('allows a member of a workspace with research_app on', async () => {
+  it('refuses a generic member before the first privileged lookup', async () => {
+    const getMemberWorkspaceId = vi.fn();
+    await expect(
+      resolveResearchAccess(
+        'internal',
+        deps({ isStaff: () => false, getMemberWorkspaceId })
+      )
+    ).resolves.toEqual({ kind: 'not-found' });
+    expect(getMemberWorkspaceId).not.toHaveBeenCalled();
+  });
+
+  it.each(['personal', 'another', '33333333-3333-4333-8333-333333333333'])(
+    'refuses %s even for staff with a flag',
+    async (id) => {
+      const getMemberWorkspaceId = vi.fn(
+        async () => '00000000-0000-0000-0000-000000000000'
+      );
+      await expect(
+        resolveResearchAccess(id, deps({ getMemberWorkspaceId }))
+      ).resolves.toEqual({ kind: 'not-found' });
+      expect(getMemberWorkspaceId).not.toHaveBeenCalled();
+    }
+  );
+
+  it('refuses a mismatched membership row before reading flags', async () => {
+    const isResearchEnabled = vi.fn(async () => true);
+    await expect(
+      resolveResearchAccess(
+        'internal',
+        deps({ getMemberWorkspaceId: async () => 'other', isResearchEnabled })
+      )
+    ).resolves.toEqual({ kind: 'not-found' });
+    expect(isResearchEnabled).not.toHaveBeenCalled();
+  });
+
+  it('allows root staff with research_app on', async () => {
     await expect(resolveResearchAccess('internal', deps())).resolves.toEqual({
       kind: 'allowed',
       userId: 'user-1',
-      workspaceId: 'ws-uuid',
+      workspaceId: '00000000-0000-0000-0000-000000000000',
     });
   });
 
   it('asks a signed-out visitor to sign in before any workspace read', async () => {
-    const getMemberWorkspaceId = vi.fn(async () => 'ws-uuid');
+    const getMemberWorkspaceId = vi.fn(
+      async () => '00000000-0000-0000-0000-000000000000'
+    );
     const isResearchEnabled = vi.fn(async () => true);
     await expect(
       resolveResearchAccess(

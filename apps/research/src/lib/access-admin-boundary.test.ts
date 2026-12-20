@@ -14,6 +14,7 @@ import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseSync } from 'vite';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { staffActor } from './testing/access-harness-fake';
 import { adminQueries, type DbState, ROWS } from './testing/admin-recorder';
 
 const REPO = fileURLToPath(new URL('../../../../', import.meta.url));
@@ -37,10 +38,8 @@ const ACCESS_EXPORTS = ['readResearchUser', ...Object.keys(ADMIN_FUNCTIONS)];
 const ACCESS_IMPORTS: Record<string, readonly string[]> = {
   '@tuturuuu/satellite/auth': ['getSatelliteAppSessionUser'],
   '@tuturuuu/supabase/next/server': ['createAdminClient'],
-  '@tuturuuu/utils/constants': [
-    'PERSONAL_WORKSPACE_SLUG',
-    'resolveWorkspaceId',
-  ],
+  '@tuturuuu/utils/constants': ['ROOT_WORKSPACE_ID', 'resolveWorkspaceId'],
+  '@tuturuuu/utils/email/staff-session': ['isVerifiedTuturuuuStaffSession'],
   '@tuturuuu/utils/workspace-helper': ['getPermissions'],
   '@tuturuuu/utils/workspace-secrets/read': ['readWorkspaceSecretValues'],
   './access': ['ResearchAccess', 'resolveResearchAccess'],
@@ -146,6 +145,25 @@ describe('SR-6: the admin client is reachable only from the allowlisted access l
       .map((name) => `packages/${name.slice('@tuturuuu/'.length)}/src`);
     expect(ROOTS).toEqual(expect.arrayContaining(shipped));
     expect(sources().length).toBeGreaterThan(20);
+  });
+
+  it('requires current Auth verification and forbids cached session decisions', () => {
+    for (const path of [
+      ACCESS,
+      'packages/satellite/src/auth-request.ts',
+      'packages/auth/src/supabase-session-user.ts',
+      'packages/supabase/src/next/auth-session-user.ts',
+    ]) {
+      const calls: string[] = [];
+      walk(parse(path), (node) => {
+        if (node.type !== 'MemberExpression') return;
+        const prop = node.property as Node;
+        calls.push(String(prop.name ?? prop.value));
+      });
+      expect(calls, path).not.toContain('getSession');
+      if (path.endsWith('/auth-session-user.ts'))
+        expect(calls).toContain('getUser');
+    }
   });
 
   it('no other Research source loads an admin module or names an admin API', () => {
@@ -273,7 +291,7 @@ describe('SR-6: the admin client is reachable only from the allowlisted access l
   it('SR-2: access.server.ts is called only after the verified actor resolves', () => {
     const fns = readFileSync(join(REPO, APP, 'src/lib/server-fns.ts'), 'utf8');
     expect(fns).toMatch(
-      /const user = await readResearchUser\(\);\s+if \(!user\) return SIGNED_OUT;[\s\S]*listMemberWorkspaceIds\(user\.id\)/u
+      /const user = await readResearchUser\(\);\s+if \(!user\) return SIGNED_OUT;[\s\S]*listMemberWorkspaceIds\(user\)/u
     );
     expect(fns).toMatch(
       /if \(access\.kind === 'signed-out' \|\| !user\) return SIGNED_OUT;[\s\S]*readCanManageSettings\(access\.workspaceId, user\)/u
@@ -334,7 +352,7 @@ describe('SR-2 / SR-6: each real lookup issues exactly its pinned queries', () =
     UNRELATED_SECRET,
     WS,
   } = ROWS;
-  const actor = { id: ACTOR, email: 'actor@example.invalid' } as never;
+  const actor = staffActor(ACTOR, 'actor@tuturuuu.com');
 
   it('membership: one query, the workspace id only, joined to the actor row', async () => {
     const result = await run(() =>
@@ -346,29 +364,22 @@ describe('SR-2 / SR-6: each real lookup issues exactly its pinned queries', () =
     expect(db.violations).toEqual([]);
   });
 
-  it('membership by handle and of the personal workspace: same single query, actor-joined', async () => {
-    const byHandle = await run(() =>
-      access.readMemberWorkspaceId('labs', ACTOR, actor)
-    );
-    expect(byHandle.value).toBe(WS);
-    expect(byHandle.queries).toEqual(
-      adminQueries.membershipByHandle(ACTOR, 'labs')
-    );
-    const personal = await run(() =>
-      access.readMemberWorkspaceId('personal', ACTOR, actor)
-    );
-    expect(personal.value).toBe(ACTOR_PERSONAL);
-    expect(personal.queries).toEqual(adminQueries.membershipPersonal(ACTOR));
-    for (const result of [byHandle, personal]) {
-      expect(result.returned).not.toContain(OTHER_MEMBER);
-      expect(result.returned).not.toContain(OTHER_PERSONAL);
+  it.each(['labs', 'personal', ACTOR_PERSONAL])(
+    'refuses %s before any admin query',
+    async (ws) => {
+      const result = await run(() =>
+        access.readMemberWorkspaceId(ws, ACTOR, actor)
+      );
+      expect(result.value).toBeNull();
+      expect(result.queries).toEqual([]);
+      expect(db.violations).toEqual([]);
     }
-    expect(db.violations).toEqual([]);
-  });
+  );
 
   it('membership of a workspace the actor is not in returns nothing', async () => {
     const result = await run(() =>
       access.readMemberWorkspaceId(WS, OTHER_MEMBER + 'x', {
+        ...actor,
         id: OTHER_MEMBER + 'x',
       } as never)
     );
@@ -392,8 +403,8 @@ describe('SR-2 / SR-6: each real lookup issues exactly its pinned queries', () =
   });
 
   it('landing: the actor membership rows only', async () => {
-    const result = await run(() => access.listMemberWorkspaceIds(ACTOR));
-    expect(result.value).toEqual([WS, ACTOR_PERSONAL]);
+    const result = await run(() => access.listMemberWorkspaceIds(actor));
+    expect(result.value).toEqual([WS]);
     expect(result.returned).not.toContain(OTHER_PERSONAL);
     expect(result.queries).toEqual(adminQueries.landing(ACTOR));
     expect(db.violations).toEqual([]);

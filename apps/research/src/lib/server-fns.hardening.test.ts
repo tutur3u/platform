@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { LookupStandIns } from './testing/access-harness-fake';
+import { staffActor, type LookupStandIns } from './testing/access-harness-fake';
 
 const mocks = vi.hoisted(() => ({
   serverFnTag: Symbol.for('tuturuuu.research.test.hardeningServerFn'),
@@ -92,12 +92,12 @@ import { emptySnapshot, stubResearchAdapter } from './adapter';
 import { chooseLandingWorkspace, LANDING_CANDIDATE_LIMIT } from './landing';
 import * as serverFns from './server-fns';
 
-const MEMBER_USER = { id: 'user-member-1', email: 'member@example.com' };
-const OUTSIDER_USER = { id: 'user-outsider-2', email: 'outsider@example.com' };
+const MEMBER_USER = staffActor('user-member-1', 'member@tuturuuu.com');
+const OUTSIDER_USER = staffActor('user-outsider-2', 'outsider@tuturuuu.com');
 
-const WS_AUTHORIZED = '44444444-4444-4444-8444-444444444444';
+const WS_AUTHORIZED = '00000000-0000-0000-0000-000000000000';
 const WS_OTHER = '55555555-5555-4555-8555-555555555555';
-const UNTRUSTED_SLUG = 'untrusted-slug-input';
+const UNTRUSTED_SLUG = 'internal';
 
 const LANDING_AND_LOCALE_ALLOWLIST = new Set([
   'loadLocale',
@@ -445,7 +445,7 @@ describe('landing, locale and membership-lookup boundary invariants', () => {
       },
     });
 
-    const ids = await listMemberWorkspaceIds(MEMBER_USER.id);
+    const ids = await listMemberWorkspaceIds(MEMBER_USER);
     expect(fromSpy).toHaveBeenCalledWith('workspace_members');
     expect(limitSpy).toHaveBeenCalledWith(LANDING_CANDIDATE_LIMIT);
     expect(ids).toHaveLength(LANDING_CANDIDATE_LIMIT);
@@ -481,7 +481,7 @@ describe('landing, locale and membership-lookup boundary invariants', () => {
       from: vi.fn(() => chain),
     });
 
-    await expect(listMemberWorkspaceIds(MEMBER_USER.id)).resolves.toEqual([]);
+    await expect(listMemberWorkspaceIds(MEMBER_USER)).resolves.toEqual([]);
     expect(errorSpy).toHaveBeenCalledWith(
       'Research landing: membership lookup failed',
       '42501'

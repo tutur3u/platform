@@ -3,6 +3,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { build as buildGateway } from 'vite';
 import { convertV4MiniflareOptions, Miniflare } from 'miniflare';
 import { readNativeRuntimeConfig } from '../../../scripts/ci/apps-native-runtime-pointer.mjs';
 import { scriptOpenTags } from './html-tags.mjs';
@@ -320,12 +321,14 @@ test(
     // Same-origin isolation (Security Desk R1). The browser sends every apex
     // cookie to /research; the upstream here accepts the session, and would
     // also hand out a rotated one if it were ever asked to refresh.
-    const workspaceId = '22222222-2222-4222-8222-222222222222';
+    const workspaceId = '00000000-0000-0000-0000-000000000000';
     const user = {
       id: '11111111-1111-4111-8111-111111111111',
       aud: 'authenticated',
       role: 'authenticated',
-      email: 'fixture@example.com',
+      email: 'fixture@tuturuuu.com',
+      email_confirmed_at: '2026-01-01T00:00:00Z',
+      identities: [{ provider: 'email' }],
       app_metadata: {},
       user_metadata: {},
       created_at: '2026-01-01T00:00:00Z',
@@ -354,9 +357,15 @@ test(
     };
     const foreign =
       '__Host-ttr_session=withheld-handle; finance_filter=withheld-foreign';
+    let verified = user;
     upstream = (request) => {
       const { pathname } = new URL(request.url);
-      if (pathname === '/auth/v1/user') return Response.json(user);
+      if (pathname === '/auth/v1/user')
+        return verified
+          ? Response.json(verified)
+          : Response.json({ message: 'invalid' }, { status: 401 });
+      if (pathname === '/rest/v1/workspace_members')
+        return Response.json([{ ws_id: workspaceId }]);
       if (pathname === '/auth/v1/token')
         return Response.json({
           access_token: accessToken,
@@ -415,6 +424,110 @@ test(
       });
       await response.text();
       assert.equal(response.status, status, origin);
+    }
+    // Exercise this checkout's gateway against the emitted Worker. The cookie
+    // always claims staff. Only the current Auth response may grant access.
+    const output = await buildGateway({
+      configFile: false,
+      logLevel: 'silent',
+      build: {
+        write: false,
+        minify: false,
+        lib: {
+          entry: fileURLToPath(
+            new URL('../../gateway/src/worker.ts', import.meta.url)
+          ),
+          formats: ['es'],
+        },
+      },
+    });
+    const { code } = (Array.isArray(output) ? output[0] : output).output[0];
+    const { default: gateway } = await import(
+      'data:text/javascript;base64,' + Buffer.from(code).toString('base64')
+    );
+    const env = {
+      PUBLIC_HOST: 'tuturuuu.com',
+      GATEWAY_MOUNTED_PATHS: '/research,/research/*',
+      RESEARCH_ROUTING_ENABLED: 'true',
+      MOUNT_RESEARCH: {
+        fetch: (req) =>
+          runtime.dispatchFetch(req.url, {
+            headers: req.headers,
+            redirect: 'manual',
+          }),
+      },
+    };
+    for (const [label, actor, headers] of [
+      ['anonymous', null, {}],
+      [
+        'non-staff',
+        { ...user, email: 'outsider@example.invalid' },
+        { Cookie: current },
+      ],
+      ['revoked', null, { Cookie: current }],
+      ['staff', user, { Cookie: current }],
+    ]) {
+      verified = actor;
+      for (const path of [
+        '/research',
+        '/research/en/internal',
+        '/research/vi/internal/lumen/home',
+      ]) {
+        calls.length = 0;
+        const response = await gateway.fetch(
+          new Request('https://tuturuuu.com' + path, { headers }),
+          env,
+          { waitUntil() {} }
+        );
+        const body = await response.text();
+        const where = label + ' ' + path + ' ' + response.status;
+        assert.equal(response.headers.get('x-gateway-cache'), 'MOUNT', where);
+        if (label === 'staff') {
+          if (path === '/research')
+            assert.match(
+              response.headers.get('location') ?? '',
+              /\/internal/u,
+              where
+            );
+          else assert.equal(response.status, 200, where);
+          assert.ok(
+            calls.some((line) => line.includes('/rest/v1/workspace_secrets')),
+            where
+          );
+        } else {
+          if (label === 'non-staff') assert.equal(response.status, 404, where);
+          else {
+            assert.ok([302, 303, 307].includes(response.status), where);
+            assert.equal(
+              new URL(response.headers.get('location'), 'https://tuturuuu.com')
+                .pathname,
+              '/login',
+              where
+            );
+          }
+          assert.deepEqual(response.headers.getSetCookie(), [], where);
+          assert.ok(!calls.some((line) => line.includes('/rest/v1/')), where);
+          if (label !== 'anonymous')
+            assert.ok(
+              calls.some((line) => line.includes('/auth/v1/user')),
+              where
+            );
+        }
+        assert.deepEqual(secretLeaks(body), [], where);
+      }
+    }
+    for (const host of [
+      'research.tuturuuu.com',
+      'tuturuuu-research.workers.dev',
+    ]) {
+      calls.length = 0;
+      const response = await runtime.dispatchFetch(
+        'https://' + host + '/research/en/internal/lumen/home',
+        { headers: { Cookie: current }, redirect: 'manual' }
+      );
+      assert.equal(response.status, 404);
+      await response.text();
+      assert.deepEqual(calls, []);
     }
     upstream = null;
 

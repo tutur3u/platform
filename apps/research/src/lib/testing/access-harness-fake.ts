@@ -10,26 +10,37 @@ import { expect } from 'vitest';
 
 export type Actor = SupabaseUser;
 
-const actor = (id: string, email: string): Actor => ({
+export const staffActor = (id: string, email: string): Actor => ({
   id,
   email,
+  email_confirmed_at: '2026-12-01T00:00:00Z',
+  identities: [
+    {
+      id,
+      identity_id: id,
+      user_id: id,
+      provider: 'email',
+      created_at: '2026-12-01T00:00:00Z',
+      updated_at: '2026-12-01T00:00:00Z',
+    },
+  ],
   aud: 'authenticated',
   app_metadata: {},
   user_metadata: {},
   created_at: '2026-12-01T00:00:00.000Z',
 });
 
-export const MEMBER = actor(
+export const MEMBER = staffActor(
   '11111111-1111-4111-8111-111111111111',
-  'member@example.invalid'
+  'member@tuturuuu.com'
 );
-export const OUTSIDER = actor(
+export const OUTSIDER = staffActor(
   '22222222-2222-4222-8222-222222222222',
-  'outsider@example.invalid'
+  'outsider@tuturuuu.com'
 );
 export const WORKSPACE = {
-  id: '33333333-3333-4333-8333-333333333333',
-  handle: 'labs',
+  id: '00000000-0000-0000-0000-000000000000',
+  handle: 'internal',
 } as const;
 export const PROJECT_ID = 'lumen';
 

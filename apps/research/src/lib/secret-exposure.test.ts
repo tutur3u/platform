@@ -190,7 +190,7 @@ describe('SR-3: provisioned secrets stay out of client code, responses and logs'
         // supabase-js retries a network failure with backoff; the Research
         // queries and the shared-helper path above cover that mode.
         if (next !== 'throw')
-          results.push(await access.listMemberWorkspaceIds(MEMBER.id));
+          results.push(await access.listMemberWorkspaceIds(MEMBER));
       }
       // The flag lookup ran under every outbound result, and on success the
       // permission paths past membership ran too.
