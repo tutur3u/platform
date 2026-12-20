@@ -102,3 +102,30 @@ export function wikiMarkdownExportHref(
   const params = new URLSearchParams({ path, format: 'md' });
   return `/api/v1/workspaces/${encodeURIComponent(wsId)}/wiki/spaces/${encodeURIComponent(space)}/page?${params}`;
 }
+
+/**
+ * Allowed internal href prefixes for rendered Wiki Markdown in `apps/wiki`,
+ * covering mounted, unlocalized legacy Web, localized (`/en`, `/vi`) mounted
+ * and legacy Web paths, and space asset paths.
+ */
+export function wikiMarkdownInternalPrefixes(
+  contentBase: string,
+  wsBase: string,
+  assetPrefix: string,
+  locales: readonly string[] = ['en', 'vi']
+): string[] {
+  const mountedBase = contentBase.replace(/\/+$/u, '');
+  const plainBase = wsBase.replace(/\/+$/u, '');
+  const mountPrefix = mountedBase.endsWith(plainBase)
+    ? mountedBase.slice(0, mountedBase.length - plainBase.length)
+    : '';
+  const prefixes = [`${mountedBase}/`, `${plainBase}/wiki/`];
+  for (const code of locales) {
+    prefixes.push(
+      `${mountPrefix}/${code}${plainBase}/`,
+      `/${code}${plainBase}/wiki/`
+    );
+  }
+  prefixes.push(`${assetPrefix}/`);
+  return prefixes;
+}

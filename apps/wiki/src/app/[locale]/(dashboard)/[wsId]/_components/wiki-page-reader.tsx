@@ -20,10 +20,10 @@ import {
 } from '@tuturuuu/wiki-core/source';
 import { getFormatter, getTranslations } from 'next-intl/server';
 import { Fragment } from 'react';
-import { Link } from '@/i18n/routing';
+import { Link, supportedLocales } from '@/i18n/routing';
 import type { WikiBacklinkGroup } from '../_lib/backlinks';
 import type { WikiSpaceContext } from '../_lib/context';
-import { wikiHref } from '../_lib/routes';
+import { wikiHref, wikiMarkdownInternalPrefixes } from '../_lib/routes';
 import { WikiBacklinks } from './wiki-backlinks';
 import { WikiMarkdownClient } from './wiki-markdown-client';
 import { WikiPageActions } from './wiki-page-actions';
@@ -134,11 +134,12 @@ export async function WikiPageReader({
         />
         {rewrittenBody ? (
           <WikiMarkdownClient
-            internalPrefixes={[
-              `${contentBase}/`,
-              `${href.base}/wiki/`,
-              `${assetPrefix}/`,
-            ]}
+            internalPrefixes={wikiMarkdownInternalPrefixes(
+              contentBase,
+              href.base,
+              assetPrefix,
+              supportedLocales
+            )}
             markdown={rewrittenBody}
           />
         ) : (

@@ -418,4 +418,17 @@ describe('WikiMarkdown router-aware internal links', () => {
     expect(arbitraryLink.getAttribute('target')).toBeNull();
     expect(arbitraryLink.getAttribute('data-router-link')).toBe('true');
   });
+
+  it('renders protocol-relative network paths as plain text even when the path matches an internal prefix', () => {
+    const { container } = render(
+      <WikiMarkdown
+        hrefForPage={wikiPageHrefFactory('/wiki/ws-1', 'handbook')}
+        internalPrefixes={['/wiki/ws-1/', '/ws-1/wiki/']}
+        markdown="[Network](//host/ws-1/wiki/beta)"
+        spaceSlug="handbook"
+      />
+    );
+    expect(container.querySelectorAll('a')).toHaveLength(0);
+    expect(container.textContent).toContain('Network');
+  });
 });

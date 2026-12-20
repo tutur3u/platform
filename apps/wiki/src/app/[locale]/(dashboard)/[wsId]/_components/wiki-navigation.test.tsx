@@ -20,6 +20,7 @@ import {
   translateLegacyWikiHref,
   WikiMarkdownClient,
 } from './wiki-markdown-client';
+import { wikiMarkdownInternalPrefixes } from '../_lib/routes';
 import { WikiSpaceShellFrame } from './wiki-space-shell-frame';
 import { WikiWorkspaceShell } from './wiki-workspace-shell';
 
@@ -416,5 +417,42 @@ describe('Wiki client navigation (sidebar + inline links + back/forward)', () =>
       replace: undefined,
       resetScroll: true,
     });
+  });
+
+  it('rejects network-path URLs before normalization and maps localized legacy links using the real reader prefixes', () => {
+    const readerPrefixes = wikiMarkdownInternalPrefixes(
+      '/wiki/ws-1',
+      '/ws-1',
+      '/api/v1/workspaces/ws-1/wiki/spaces/handbook/assets'
+    );
+    const { container } = render(
+      <WikiMarkdownClient
+        internalPrefixes={readerPrefixes}
+        markdown={[
+          '[VI](/vi/ws-1/wiki/handbook/beta)',
+          '',
+          '[EN](/en/ws-1/wiki/handbook/beta)',
+          '',
+          '[Plain](/ws-1/wiki/handbook/beta)',
+          '',
+          '[Encoded](/ws-1/wiki/wiki/%62eta)',
+          '',
+          '[Network](//host/ws-1/wiki/beta)',
+        ].join('\n')}
+      />
+    );
+
+    const anchors = Array.from(container.querySelectorAll('a'));
+    const byText = new Map(
+      anchors.map((anchor) => [anchor.textContent, anchor.getAttribute('href')])
+    );
+
+    expect(byText.get('VI')).toBe('/wiki/vi/ws-1/handbook/beta');
+    expect(byText.get('EN')).toBe('/wiki/en/ws-1/handbook/beta');
+    expect(byText.get('Plain')).toBe('/wiki/ws-1/handbook/beta');
+    expect(byText.get('Encoded')).toBe('/wiki/ws-1/wiki/%62eta');
+    // Network-path URL MUST render as non-clickable text, never normalized into /wiki/ws-1/beta.
+    expect(byText.has('Network')).toBe(false);
+    expect(container.textContent).toContain('Network');
   });
 });

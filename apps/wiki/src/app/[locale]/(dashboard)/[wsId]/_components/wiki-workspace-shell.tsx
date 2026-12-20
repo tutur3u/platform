@@ -230,22 +230,41 @@ export function WikiWorkspaceShell({
   const tHome = useTranslations('wiki.home');
   const queryClient = useQueryClient();
   const actorScope = useWorkspaceActor();
-  const effectiveActorId = actorId ?? actorScope?.actorId ?? '';
+  const propActorId = actorId?.trim() ?? '';
+  const contextActorId = actorScope?.actorId?.trim() ?? '';
+  const actorConflict =
+    Boolean(propActorId) &&
+    Boolean(contextActorId) &&
+    propActorId !== contextActorId;
+  const effectiveActorId = actorConflict ? '' : contextActorId || propActorId;
   const href = wikiHref(ws);
 
   // Clear any prior actor's Wiki cache entries synchronously before the first
-  // render of the new actor so restricted space titles or pages never paint.
+  // render of the new actor (or whenever actor sources disagree) so restricted
+  // space titles, pages, or descendant query data never paint.
   const previousActor = lastWikiActorByClient.get(queryClient);
-  if (previousActor !== undefined && previousActor !== effectiveActorId) {
+  if (
+    actorConflict ||
+    (previousActor !== undefined && previousActor !== effectiveActorId)
+  ) {
     queryClient.removeQueries({ queryKey: wikiKeys.root });
   }
-  lastWikiActorByClient.set(queryClient, effectiveActorId);
+  if (actorConflict) {
+    lastWikiActorByClient.delete(queryClient);
+  } else {
+    lastWikiActorByClient.set(queryClient, effectiveActorId);
+  }
 
   useEffect(() => {
     return () => {
       queryClient.removeQueries({ queryKey: wikiKeys.all(wsId) });
     };
   }, [effectiveActorId, wsId, queryClient]);
+
+  // Fail closed when the layout actor prop and visibility provider disagree.
+  if (actorConflict) {
+    return null;
+  }
 
   const scopeKey = `${effectiveActorId}\u0000${wsId}`;
 

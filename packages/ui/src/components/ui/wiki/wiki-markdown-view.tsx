@@ -62,19 +62,33 @@ function withAllowedLinkTarget(sanitizePlugin: Pluggable): Pluggable {
   ] as Pluggable;
 }
 
+const NETWORK_PATH_URL = /^\s*(?:\/\/|\/\\|\\\/|\\\\)/u;
+
 /**
- * Records explicit sanitized `target="_blank"` on raw HTML anchors before
- * `rehype-harden` runs, so author-specified blank targets stay distinct from
- * default links.
+ * Runs immediately after `rehype-sanitize` and before `rehype-harden`:
+ * 1. Drops protocol-relative / network-path `href`/`src` values (`//host/...`)
+ *    before `rehype-harden` can normalize them into app-relative paths.
+ * 2. Records explicit sanitized `target="_blank"` on raw HTML anchors so
+ *    author-specified blank targets stay distinct from default links.
  */
-function rehypePreserveExplicitLinkTarget() {
+function rehypeWikiPreHardenGuard() {
   const visit = (node: HastNode) => {
-    if (
-      node.type === 'element' &&
-      node.tagName === 'a' &&
-      node.properties?.target === '_blank'
-    ) {
-      node.properties.dataWikiTarget = '_blank';
+    if (node.type === 'element' && node.properties) {
+      if (node.tagName === 'a') {
+        const href = node.properties.href;
+        if (typeof href === 'string' && NETWORK_PATH_URL.test(href)) {
+          delete node.properties.href;
+          delete node.properties.target;
+          delete node.properties.dataWikiTarget;
+        } else if (node.properties.target === '_blank') {
+          node.properties.dataWikiTarget = '_blank';
+        }
+      } else if (node.tagName === 'img') {
+        const src = node.properties.src;
+        if (typeof src === 'string' && NETWORK_PATH_URL.test(src)) {
+          delete node.properties.src;
+        }
+      }
     }
     for (const child of node.children ?? []) visit(child);
   };
@@ -86,7 +100,7 @@ for (const [name, plugin] of Object.entries(defaultRehypePlugins)) {
   if (name === 'sanitize') {
     sanitizedDefaultRehypePlugins.push(
       withAllowedLinkTarget(plugin),
-      rehypePreserveExplicitLinkTarget as Pluggable
+      rehypeWikiPreHardenGuard as Pluggable
     );
   } else {
     sanitizedDefaultRehypePlugins.push(plugin);
