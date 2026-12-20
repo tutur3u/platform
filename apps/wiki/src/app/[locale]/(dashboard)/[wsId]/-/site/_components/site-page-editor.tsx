@@ -9,9 +9,14 @@ import { Label } from '@tuturuuu/ui/label';
 import { toast } from '@tuturuuu/ui/sonner';
 import { Textarea } from '@tuturuuu/ui/textarea';
 import { WikiMarkdownEditor } from '@tuturuuu/ui/wiki/wiki-markdown-editor';
-import { Link, useRouter } from '@/i18n/routing';
+import {
+  guardWikiLinkClick,
+  useWikiUnsavedGuard,
+  WikiUnsavedChangesDialog,
+} from '@tuturuuu/ui/wiki/wiki-unsaved-guard';
 import { useTranslations } from 'next-intl';
-import { type FormEvent, useEffect, useState } from 'react';
+import { type FormEvent, useState } from 'react';
+import { Link, useRouter } from '@/i18n/routing';
 import {
   SITE_SLUG_MAX,
   type SiteImage,
@@ -48,6 +53,7 @@ export function SitePageEditor({
   siteEditorHref: string | null;
 }) {
   const t = useTranslations('wiki.site');
+  const tEditor = useTranslations('wiki.page_editor');
   const router = useRouter();
   const [title, setTitle] = useState(page.title);
   const [slug, setSlug] = useState(page.slug);
@@ -78,12 +84,10 @@ export function SitePageEditor({
     onError: () => toast.error(t('save_failed')),
   });
 
-  useEffect(() => {
-    if (!dirty || save.isPending) return;
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [dirty, save.isPending]);
+  const unsavedGuard = useWikiUnsavedGuard({
+    dirty,
+    disabled: save.isPending,
+  });
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -101,6 +105,9 @@ export function SitePageEditor({
             <Link
               aria-label={t('back_to', { section: section.title })}
               href={siteHref(ws).base}
+              onClick={(event) => {
+                guardWikiLinkClick(event, () => router.push(siteHref(ws).base));
+              }}
             >
               <ArrowLeft aria-hidden />
             </Link>
@@ -198,6 +205,15 @@ export function SitePageEditor({
           />
         </>
       )}
+      <WikiUnsavedChangesDialog
+        cancelLabel={tEditor('keep_editing')}
+        description={tEditor('discard_description')}
+        discardLabel={tEditor('discard_confirm')}
+        onCancel={unsavedGuard.cancel}
+        onDiscard={unsavedGuard.discard}
+        open={unsavedGuard.open}
+        title={tEditor('discard_title')}
+      />
     </form>
   );
 }

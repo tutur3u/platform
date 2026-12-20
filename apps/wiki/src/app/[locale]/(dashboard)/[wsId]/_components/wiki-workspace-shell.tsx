@@ -311,6 +311,7 @@ export function WikiWorkspaceShell({
             aliases: ws === wsId ? undefined : [`/${wsId}`],
             icon: <BookOpen className="size-4" />,
             matchExact: true,
+            onBeforeNavigate: guardWikiLinkClick,
           },
         ]}
         notificationPopover={notificationPopover}
@@ -333,6 +334,7 @@ export function WikiWorkspaceShell({
           <WorkspaceSelect
             fetchWorkspaces={fetchSatelliteWorkspaces}
             hideLeading={isCollapsed}
+            onBeforeNavigate={guardWikiNavigation}
             platformWorkspaceSetupUrl={TTR_URL}
             resolveNextPathname={({ nextSlug }) => `/${nextSlug}`}
             standalone={standalone}

@@ -123,8 +123,24 @@ export function WikiSpaceTree({
               router.push(href.create(spaceSlug, row.path));
             });
           },
-          onMove: (row) => setMoving(lookup(row) ?? null),
-          onArchive: (row) => setArchiving(lookup(row) ?? null),
+          onMove: (row) => {
+            const target = lookup(row);
+            if (!target) return;
+            if (activePath && isWithinWikiPath(activePath, target.path)) {
+              guardWikiNavigation(() => setMoving(target));
+              return;
+            }
+            setMoving(target);
+          },
+          onArchive: (row) => {
+            const target = lookup(row);
+            if (!target) return;
+            if (activePath && isWithinWikiPath(activePath, target.path)) {
+              guardWikiNavigation(() => setArchiving(target));
+              return;
+            }
+            setArchiving(target);
+          },
         })}
       />
       {moving && (

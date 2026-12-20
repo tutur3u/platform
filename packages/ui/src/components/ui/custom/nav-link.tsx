@@ -329,6 +329,19 @@ export function NavLink({
           event.preventDefault();
           return;
         }
+        if (
+          !newTab &&
+          link.onBeforeNavigate &&
+          !link.onBeforeNavigate(
+            event as React.MouseEvent<HTMLAnchorElement>,
+            () => {
+              onClick();
+              router.push(effectiveHref ?? href);
+            }
+          )
+        ) {
+          return;
+        }
         onClick();
       }
     },

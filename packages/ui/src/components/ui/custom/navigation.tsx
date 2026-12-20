@@ -10,7 +10,13 @@ import {
 import { isValidTuturuuuEmail } from '@tuturuuu/utils/email/client';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { type ReactNode, useCallback, useEffect, useState } from 'react';
+import {
+  type MouseEvent,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useState,
+} from 'react';
 
 export interface NavLink {
   /** Stable id used by user-managed sidebar layout preferences. */
@@ -36,6 +42,11 @@ export interface NavLink {
   tempDisabled?: boolean;
   isBack?: boolean;
   onClick?: () => void;
+  /** Optional click guard for client-side link transitions (e.g. unsaved editor prompts). */
+  onBeforeNavigate?: (
+    event: MouseEvent<HTMLAnchorElement>,
+    proceed: () => void
+  ) => boolean;
   openSettingsDialog?: boolean | { tab?: string };
   children?: (NavLink | null)[];
   aliases?: string[];

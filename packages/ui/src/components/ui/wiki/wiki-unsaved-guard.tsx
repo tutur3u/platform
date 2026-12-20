@@ -36,16 +36,28 @@ export function hasActiveWikiDirtyGuard(): boolean {
 /**
  * Guards an imperative in-app Wiki navigation (e.g. space selector change or
  * add-child action). Runs `proceed` immediately when no dirty editor is active;
- * otherwise delegates to the active editor's confirmation dialog and returns
- * `false`.
+ * otherwise consults every active editor's confirmation dialog in sequence,
+ * running `proceed` only if all confirm, and returns `false`.
  */
 export function guardWikiNavigation(proceed: WikiPendingNavigation): boolean {
-  const guard = activeDirtyGuards.values().next().value;
-  if (!guard) {
+  const handlers = Array.from(activeDirtyGuards);
+  if (handlers.length === 0) {
     proceed();
     return true;
   }
-  guard(proceed);
+  const runNext = (index: number) => {
+    const handler = handlers[index];
+    if (!handler) {
+      proceed();
+      return;
+    }
+    if (!activeDirtyGuards.has(handler)) {
+      runNext(index + 1);
+      return;
+    }
+    handler(() => runNext(index + 1));
+  };
+  runNext(0);
   return false;
 }
 

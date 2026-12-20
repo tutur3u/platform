@@ -177,4 +177,44 @@ describe('Wiki unsaved editor navigation guard (Web client)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
     expect(mocks.push).toHaveBeenCalledWith('/ws-1/wiki/handbook');
   });
+
+  it('guards tree Move and Archive on the active dirty page in Web client', async () => {
+    renderWebEditor({
+      path: 'alpha',
+      title: 'Alpha',
+      body: 'Initial body',
+      revision: 1,
+    });
+
+    const titleInput = screen.getByLabelText('Title') as HTMLInputElement;
+    fireEvent.change(titleInput, { target: { value: 'Alpha Web draft' } });
+
+    const openAlphaMenu = () => {
+      fireEvent.keyDown(
+        screen.getByRole('button', { name: 'More actions for Alpha' }),
+        { key: 'Enter' }
+      );
+    };
+
+    openAlphaMenu();
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Archive' }));
+    expect(await screen.findByText('Discard unsaved changes?')).toBeTruthy();
+    expect(screen.queryByText('Archive Alpha?')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+    expect(titleInput.value).toBe('Alpha Web draft');
+    expect(screen.queryByText('Archive Alpha?')).toBeNull();
+
+    openAlphaMenu();
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Archive' }));
+    expect(await screen.findByText('Discard unsaved changes?')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
+    expect(await screen.findByText('Archive Alpha?')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    openAlphaMenu();
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Move to…' }));
+    expect(await screen.findByText('Discard unsaved changes?')).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
 });

@@ -104,6 +104,7 @@ export function WorkspaceSelect({
   cacheScope,
   presentation = 'dropdown',
   initialWorkspace,
+  onBeforeNavigate,
 }: {
   wsId: string;
   hideLeading?: boolean;
@@ -132,6 +133,8 @@ export function WorkspaceSelect({
    * sidebar section it defaults to the section's server-known workspace.
    */
   initialWorkspace?: WorkspaceSelectInitialWorkspace | null;
+  /** Optional guard called before imperative workspace navigation. */
+  onBeforeNavigate?: (proceed: () => void) => boolean;
 }) {
   const t = useTranslations();
   const locale = useLocale();
@@ -207,20 +210,32 @@ export function WorkspaceSelect({
 
   const [loading, setLoading] = useState(false);
   const [joiningByHandle, setJoiningByHandle] = useState(false);
+  const navigateTo = (target: string, refresh = false) => {
+    const proceed = () => {
+      router.push(target);
+      if (refresh) router.refresh();
+    };
+    if (onBeforeNavigate) {
+      onBeforeNavigate(proceed);
+      return;
+    }
+    proceed();
+  };
+
   const afterFirstPaint = useAfterFirstPaint();
   const invitationController = useWorkspaceInvitations({
     cacheScope: actorId,
     enabled: Boolean(wsId && actorId) && afterFirstPaint,
     onAccepted: (invitation) => {
       setOpen(false);
-      router.push(
+      navigateTo(
         getWorkspaceLandingPath(
           toWorkspaceSlug(invitation.workspace.id, {
             personal: invitation.workspace.personal,
           })
-        )
+        ),
+        true
       );
-      router.refresh();
     },
     onDeclined: () => router.refresh(),
   });
@@ -297,8 +312,7 @@ export function WorkspaceSelect({
         return;
       }
 
-      router.push(workspaceLandingPath);
-      router.refresh();
+      navigateTo(workspaceLandingPath, true);
     } catch (error) {
       console.error('Error creating workspace:', error);
       if (
@@ -347,7 +361,7 @@ export function WorkspaceSelect({
         : getWorkspaceLandingPath(nextSlug);
     if (!guestLanding)
       nextPath = normalizeWorkspaceSwitchPath(nextPath, nextSlug);
-    router.push(nextPath);
+    navigateTo(nextPath);
   };
   const workspace = resolveWorkspaceSelectTriggerWorkspace({
     initialWorkspace: initialWorkspace ?? sidebarInitialWorkspace,
@@ -379,7 +393,7 @@ export function WorkspaceSelect({
       void queryClient.invalidateQueries({ queryKey: ['user-workspaces'] });
       void queryClient.invalidateQueries({ queryKey: ['workspace-user'] });
 
-      router.push(getWorkspaceLandingPath(slug));
+      navigateTo(getWorkspaceLandingPath(slug));
     } catch (error) {
       console.error('Error accepting workspace invite:', error);
       const message =
@@ -548,8 +562,8 @@ export function WorkspaceSelect({
           void retryWorkspaceList();
         }}
         onSelect={(selected) => {
-          onValueChange(selected);
           setOpen(false);
+          onValueChange(selected);
         }}
         open={open}
         preferences={pickerPreferences}

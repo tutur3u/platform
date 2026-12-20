@@ -2,10 +2,11 @@
 
 import { Plus } from '@tuturuuu/icons';
 import { Button } from '@tuturuuu/ui/button';
+import { guardWikiLinkClick } from '@tuturuuu/ui/wiki/wiki-unsaved-guard';
 import { WikiVisibilityBadge } from '@tuturuuu/ui/wiki/wiki-visibility-badge';
 import { useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
-import { Link } from '@/i18n/routing';
+import { Link, useRouter } from '@/i18n/routing';
 import { wikiHref } from '../_lib/routes';
 import {
   type WikiSpaceSidebarData,
@@ -27,6 +28,7 @@ export function WikiSpaceShellFrame({
   children: ReactNode;
 }) {
   const { hasPersistentShell } = useWikiSpaceSidebar();
+  const router = useRouter();
   const t = useTranslations('wiki.space');
 
   // Inside the persistent satellite layout, the shared sidebar already renders
@@ -61,6 +63,11 @@ export function WikiSpaceShellFrame({
             <Link
               className="block truncate font-semibold hover:underline"
               href={href.space(data.space.slug)}
+              onClick={(event) => {
+                guardWikiLinkClick(event, () =>
+                  router.push(href.space(data.space.slug))
+                );
+              }}
             >
               {data.space.title}
             </Link>
@@ -75,7 +82,14 @@ export function WikiSpaceShellFrame({
               size="sm"
               variant="ghost"
             >
-              <Link href={href.create(data.space.slug)}>
+              <Link
+                href={href.create(data.space.slug)}
+                onClick={(event) => {
+                  guardWikiLinkClick(event, () =>
+                    router.push(href.create(data.space.slug))
+                  );
+                }}
+              >
                 <Plus aria-hidden className="size-4" />
                 {t('new_page')}
               </Link>

@@ -330,4 +330,98 @@ describe('Wiki unsaved editor navigation guard (satellite app)', () => {
     expect(mocks.navigate).not.toHaveBeenCalled();
     expect(mocks.push).not.toHaveBeenCalled();
   });
+
+  it('guards tree Move and Archive on the active dirty page before opening destructive dialogs', async () => {
+    renderEditorShell({
+      path: 'alpha',
+      title: 'Alpha',
+      body: 'Original body',
+      revision: 1,
+    });
+
+    const titleInput = screen.getByLabelText('Title') as HTMLInputElement;
+    fireEvent.change(titleInput, { target: { value: 'Unsaved Alpha' } });
+
+    const openAlphaMenu = () => {
+      fireEvent.keyDown(
+        screen.getByRole('button', { name: 'More actions for Alpha' }),
+        { key: 'Enter' }
+      );
+    };
+
+    // Guard Archive on active page: cancel preserves draft and skips Archive dialog.
+    openAlphaMenu();
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Archive' }));
+    expect(await screen.findByText('Discard unsaved changes?')).toBeTruthy();
+    expect(screen.queryByText('Archive Alpha?')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+    expect(titleInput.value).toBe('Unsaved Alpha');
+    expect(screen.queryByText('Archive Alpha?')).toBeNull();
+
+    // Confirming discard proceeds to the Archive dialog.
+    openAlphaMenu();
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Archive' }));
+    expect(await screen.findByText('Discard unsaved changes?')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
+    expect(await screen.findByText('Archive Alpha?')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    // Guard Move on active page: cancel skips Move dialog.
+    openAlphaMenu();
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Move to…' }));
+    expect(await screen.findByText('Discard unsaved changes?')).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('guards fallback WikiSpaceShellFrame title and New page links when dirty', async () => {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(
+      <NextIntlClientProvider locale="en" messages={enMessages} timeZone="UTC">
+        <QueryClientProvider client={queryClient}>
+          <WikiSpaceShellFrame
+            activePath="alpha"
+            data={{
+              wsId: 'ws-1',
+              space: SPACES[0]!,
+              pages: PAGES,
+              canEdit: true,
+            }}
+            ws="ws-1"
+          >
+            <WikiPageEditor
+              existingPaths={['alpha', 'beta']}
+              initial={{
+                path: 'alpha',
+                title: 'Alpha',
+                body: 'Original body',
+                revision: 1,
+              }}
+              spaceSlug="handbook"
+              ws="ws-1"
+              wsId="ws-1"
+            />
+          </WikiSpaceShellFrame>
+        </QueryClientProvider>
+      </NextIntlClientProvider>
+    );
+
+    fireEvent.change(screen.getByLabelText('Title'), {
+      target: { value: 'Fallback draft' },
+    });
+
+    fireEvent.click(screen.getByRole('link', { name: 'Handbook' }));
+    expect(await screen.findByRole('alertdialog')).toBeTruthy();
+    expect(mocks.push).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+
+    fireEvent.click(screen.getByRole('link', { name: 'New page' }));
+    expect(await screen.findByRole('alertdialog')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
+    expect(mocks.push).toHaveBeenCalledWith('/ws-1/handbook/_new');
+  });
 });
