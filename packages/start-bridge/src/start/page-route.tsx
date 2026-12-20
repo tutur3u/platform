@@ -74,11 +74,16 @@ function refuseNonPage(data: unknown, href: string): never {
     refusal?.error === 'Unauthorized' &&
     !refusal.code
   ) {
-    const target = new URL(withAppBase(href), window.location.origin);
-    if (target.origin === window.location.origin)
-      throw redirect({ href: target.href, reloadDocument: true });
+    return reloadPage(href);
   }
   throw new Error('The page request was refused');
+}
+
+function reloadPage(href: string): never {
+  const target = new URL(withAppBase(href), window.location.origin);
+  if (target.origin !== window.location.origin)
+    throw new Error('The page request was refused');
+  throw redirect({ href: target.href, reloadDocument: true });
 }
 
 export function createBridgePageRoute(options: BridgePageRouteOptions) {
@@ -166,7 +171,9 @@ export function createBridgePageRoute(options: BridgePageRouteOptions) {
         }
         if (!data) throw notFound();
         if (!isPageData(data)) refuseNonPage(data, location.href);
-        if (lifetime.wasRetired(data.scope)) return emptyPage();
+        // An abandoned sign-out can leave the same cookies in place.
+        // Let the document proxy resolve the visit without reusing the tree.
+        if (lifetime.wasRetired(data.scope)) return reloadPage(location.href);
         const page: BridgePageData = {
           ...(data as BridgePageData),
           pathname: location.pathname,

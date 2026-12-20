@@ -186,11 +186,12 @@ export async function installServerActionCallback(
     await import('@vitejs/plugin-rsc/browser');
   setServerCallback(async (id: string, args: unknown[]) => {
     const lifetime = pageLifetime();
-    const started = lifetime.snapshot();
+    const started = lifetime.retirement();
     const input = await encodeActionCall(id, await encodeReply(args));
     const result = (await call(input)) as ServerActionResult | undefined;
-    // A late reply must not revalidate a retired or replacement session.
-    if (started !== lifetime.snapshot() || lifetime.retired())
+    // A permission refresh can race this save. Revalidate again unless
+    // the session ended, even if a replacement has already mounted.
+    if (started !== lifetime.retirement() || lifetime.retired())
       return result?.value;
     if (isSessionExpiredPayload(result)) announceSessionExpired();
     else invalidateBridgePages();

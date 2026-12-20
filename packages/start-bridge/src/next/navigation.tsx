@@ -7,6 +7,8 @@ import {
 } from '@tanstack/react-router';
 import { createServerOnlyFn } from '@tanstack/react-start';
 import { createContext, useContext, useMemo } from 'react';
+import { pageLifetime } from '../start/page-lifetime';
+import { reloadForSignIn } from '../start/session-expired';
 import { invalidateBridgePages } from '../start/page-events';
 import { bridgeRedirect } from '../start/absolute-redirect';
 import { appRelativePathname, withAppBase } from '../start/base-path';
@@ -88,6 +90,7 @@ export function useRouter() {
         });
       },
       refresh: () => {
+        if (pageLifetime().retired()) return reloadForSignIn();
         if (invalidateBridgePages()) return;
         router.clearCache();
         void router.invalidate({ sync: true });

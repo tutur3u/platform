@@ -21,6 +21,7 @@ import { useEffect, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createBridgePageRoute, invalidateBridgePages } from './page-route';
 import { PAGE_MUTATED } from './page-events';
+import * as expiry from './session-expired';
 import { SESSION_EXPIRED_EVENT } from './session-expired';
 import { installServerActionCallback } from './server-actions';
 
@@ -438,6 +439,8 @@ describe('private page lifetime', () => {
         const action = callAction('timer#save', []);
         await started.wait;
         await act(async () => announceSessionEnding());
+        expect(notice).toHaveBeenCalledOnce();
+        notice.mockClear();
         expect(screen.queryByRole('main')).toBeNull();
         state.value = 'outgoing';
         if (kind !== 'immediate') {
@@ -465,12 +468,11 @@ describe('private page lifetime', () => {
   );
 
   it('blocks background events after session end until a fresh visit', async () => {
-    const { state, router, load, refresh } = await mount();
+    const { state, router, load } = await mount();
     await act(async () => announceSessionEnding());
     await act(async () => {
       invalidateBridgePages();
       invalidateBridgePages('permissions');
-      refresh();
       window.dispatchEvent(
         new PageTransitionEvent('pageshow', { persisted: true })
       );
@@ -485,6 +487,44 @@ describe('private page lifetime', () => {
       invalidateBridgePages('permissions');
     });
     expect(screen.queryByText('two/alpha/new')).not.toBeNull();
+  });
+
+  it('reloads the document for an explicit refresh after retirement', async () => {
+    const { load, refresh } = await mount();
+    const reload = vi
+      .spyOn(expiry, 'reloadForSignIn')
+      .mockImplementation(() => {});
+    await act(async () => announceSessionEnding());
+    await act(async () => {
+      refresh();
+    });
+    expect(reload).toHaveBeenCalledOnce();
+    expect(load).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('main')).toBeNull();
+  });
+
+  it('revalidates a save that settled after a permission refresh', async () => {
+    const { state, load } = await mount();
+    const started = barrier();
+    const finish = barrier();
+    await installServerActionCallback(async () => {
+      started.release();
+      await finish.wait;
+      return { value: 'saved' };
+    });
+    const action = callAction('timer#save', []);
+    await started.wait;
+    await act(async () => {
+      invalidateBridgePages('permissions');
+    });
+    expect(load).toHaveBeenCalledTimes(2);
+    state.value = 'saved';
+    await act(async () => {
+      finish.release();
+      await action;
+    });
+    expect(load).toHaveBeenCalledTimes(3);
+    expect(screen.queryByText('one/alpha/saved')).not.toBeNull();
   });
 
   it('purges at the bare mount even if the workspace has the mount name', async () => {
@@ -506,19 +546,43 @@ describe('private page lifetime', () => {
     }
   });
 
-  it('suppresses an outgoing session on navigation until the server confirms a different label', async () => {
-    const { state, router, frames } = await mount();
-    await act(async () => announceSessionEnding());
-    state.value = 'outgoing';
-    state.capability = 'second';
-    await act(() => router.navigate({ to: '/alpha/history' }));
-    expect(screen.queryByRole('main')).toBeNull();
-    expect(frames).toEqual([]);
-    state.session = 'two';
-    state.value = 'new';
-    await act(() => router.navigate({ to: '/alpha/timer' }));
-    expect(screen.queryByText('two/alpha/new')).not.toBeNull();
-  });
+  it.each([
+    ['', '/alpha/history', '/alpha/history'],
+    ['/track', '/alpha/history', '/track/alpha/history'],
+    ['/track', '/track/alpha/history', '/track/alpha/history'],
+  ] as const)(
+    'suppresses an outgoing session and reloads the exact document at %j for %j',
+    async (base, destination, expected) => {
+      vi.stubGlobal('__tuturuuuAppBase', base);
+      try {
+        const { state, router, frames } = await mount();
+        await act(async () => announceSessionEnding());
+        state.value = 'outgoing';
+        state.capability = 'second';
+        const documentLoad = vi.fn();
+        const navigate = router.navigate;
+        router.navigate = (async (options) => {
+          if (!options.reloadDocument) return navigate(options);
+          documentLoad(options.href, options.reloadDocument);
+        }) as typeof navigate;
+        await act(async () => {
+          void router.navigate({ to: destination });
+          await vi.waitFor(() => expect(documentLoad).toHaveBeenCalledOnce());
+        });
+        expect(screen.queryByRole('main')).toBeNull();
+        expect(frames).toEqual([]);
+        expect(documentLoad).toHaveBeenCalledOnce();
+        const [href, reloadDocument] = documentLoad.mock.calls[0] ?? [];
+        expect(reloadDocument).toBe(true);
+        // TanStack strips the origin from same-origin document redirects.
+        const origin = window.location.origin;
+        expect(href.startsWith('/') || href.startsWith(origin)).toBe(true);
+        expect(new URL(href, origin).href).toBe(origin + expected);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    }
+  );
 
   it.each(['action', 'refresh'])(
     'preserves typed input across a successful %s',
@@ -588,27 +652,30 @@ describe('private page lifetime', () => {
     expect(shown).toBeNull();
   });
 
-  it('keeps a confirmed personal alias and canonical workspace mounted while pending', async () => {
-    const id = '11111111-1111-4111-8111-111111111111';
-    const { router, state } = await mount('/personal/timer', id);
-    const initial = screen.getByRole('main');
-    for (const href of [
-      '/personal/history',
-      '/' + id + '/timer',
-      '/personal/timer',
-    ]) {
-      const slow = barrier();
-      state.wait = slow.wait;
-      let navigation!: Promise<void>;
-      await act(async () => {
-        navigation = router.navigate({ href });
-      });
-      expect(screen.queryByRole('main')).toBe(initial);
-      slow.release();
-      await act(() => navigation);
-      expect(screen.getByRole('main')).toBe(initial);
+  it.each(['', '/vi'])(
+    'keeps a confirmed personal alias and canonical workspace mounted under %s',
+    async (prefix) => {
+      const id = '11111111-1111-4111-8111-111111111111';
+      const { router, state } = await mount(prefix + '/personal/timer', id);
+      const initial = screen.getByRole('main');
+      for (const href of [
+        prefix + '/personal/history',
+        prefix + '/' + id + '/timer',
+        prefix + '/personal/timer',
+      ]) {
+        const slow = barrier();
+        state.wait = slow.wait;
+        let navigation!: Promise<void>;
+        await act(async () => {
+          navigation = router.navigate({ href });
+        });
+        expect(screen.queryByRole('main')).toBe(initial);
+        slow.release();
+        await act(() => navigation);
+        expect(screen.getByRole('main')).toBe(initial);
+      }
     }
-  });
+  );
 
   it.each([
     ['/missing/timer', '/missing/history'],

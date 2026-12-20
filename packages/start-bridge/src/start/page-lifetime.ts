@@ -36,8 +36,10 @@ function createLifetime() {
   const listeners = new Set<() => void>();
   let generation = 0;
   let retiring = 0;
-  // Keep only an equality label across retirement. With no known session,
-  // only a document load can safely establish a fresh lifetime.
+  let retirement = 0;
+  // This compares the last committed cookie/header label, not an actor ID.
+  // Cookie rotation can change it for the same person. Another tab can
+  // also retire a label this window has never seen.
   let lastSession: string | undefined;
   let retired = false;
   let shown: BridgePageData | undefined;
@@ -61,6 +63,7 @@ function createLifetime() {
   function retire() {
     // The notification may precede cookie deletion. Even overlapping resets
     // must replace active matches without refetching outgoing credentials.
+    retirement++;
     retired = true;
     retiring++;
     purge();
@@ -84,6 +87,7 @@ function createLifetime() {
     }
     onSessionEnding(() => {
       retire();
+      announceSessionExpired();
       try {
         channel?.postMessage(null);
       } catch {
@@ -121,6 +125,7 @@ function createLifetime() {
     snapshot: () => generation,
     retiring: () => retiring > 0,
     retired: () => retired,
+    retirement: () => retirement,
     wasRetired: (scope: BridgePageData['scope']) =>
       retired &&
       (!lastSession || !scope?.session || scope.session === lastSession),
