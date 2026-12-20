@@ -126,7 +126,11 @@ test('apt configuration failure prevents the prerequisite command', () => {
 // Run the carry step in a fake checkout: package dist/ output reaches the
 // restore workspace, the app's own dist/ never does, and an existing or
 // orphaned target fails closed.
-function assertCarriesOnlyPackageBuilds(script) {
+function assertCarriesOnlyPackageBuilds(
+  script,
+  restoreDir = 'native-restore-workspace',
+  appDir = 'apps/admin'
+) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'native-carry-'));
   const write = (file, body = 'x') => {
     fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -135,18 +139,18 @@ function assertCarriesOnlyPackageBuilds(script) {
   const runCarry = (name, layout) => {
     const source = path.join(tmp, name, 'checkout');
     const runnerTemp = path.join(tmp, name, 'runner');
-    const restore = path.join(runnerTemp, 'native-restore-workspace');
+    const restore = path.join(runnerTemp, restoreDir);
     write(path.join(source, 'packages/built/dist/index.js'), 'built');
     write(path.join(source, 'packages/built/dist/nested/deep.js'), 'deep');
     write(path.join(source, 'packages/unbuilt/src/index.ts'));
-    write(path.join(source, 'apps/admin/dist/server/index.js'));
-    for (const dir of ['packages/built', 'packages/unbuilt', 'apps/admin']) {
+    write(path.join(source, appDir, 'dist/server/index.js'));
+    for (const dir of ['packages/built', 'packages/unbuilt', appDir]) {
       fs.mkdirSync(path.join(restore, dir), { recursive: true });
     }
     layout?.({ source, restore });
     const result = spawnSync('bash', ['-e', '-o', 'pipefail', '-c', script], {
       cwd: source,
-      env: { ...process.env, RUNNER_TEMP: runnerTemp, APP_DIR: 'apps/admin' },
+      env: { ...process.env, RUNNER_TEMP: runnerTemp, APP_DIR: appDir },
       encoding: 'utf8',
       timeout: 5_000,
     });
@@ -170,7 +174,7 @@ function assertCarriesOnlyPackageBuilds(script) {
       'deep'
     );
     assert.ok(!fs.existsSync(path.join(ok.restore, 'packages/unbuilt/dist')));
-    assert.ok(!fs.existsSync(path.join(ok.restore, 'apps/admin/dist')));
+    assert.ok(!fs.existsSync(path.join(ok.restore, appDir, 'dist')));
 
     const stale = runCarry('stale', ({ restore }) =>
       write(path.join(restore, 'packages/built/dist/index.js'), 'stale')
@@ -185,7 +189,7 @@ function assertCarriesOnlyPackageBuilds(script) {
 
     const linked = runCarry('linked', ({ source }) => {
       const dist = path.join(source, 'packages/unbuilt/dist');
-      fs.symlinkSync(path.join(source, 'apps/admin/dist'), dist);
+      fs.symlinkSync(path.join(source, appDir, 'dist'), dist);
     });
     assert.notEqual(linked.result.status, 0);
     assert.match(linked.result.stderr, /Refusing symlinked/u);
@@ -195,7 +199,7 @@ function assertCarriesOnlyPackageBuilds(script) {
 
     const nested = runCarry('nested', ({ source }) =>
       fs.symlinkSync(
-        path.join(source, 'apps/admin/dist'),
+        path.join(source, appDir, 'dist'),
         path.join(source, 'packages/built/dist/escape')
       )
     );
@@ -212,7 +216,7 @@ function assertCarriesOnlyPackageBuilds(script) {
     );
 
     const appDist = runCarry('app-dist', ({ restore }) =>
-      write(path.join(restore, 'apps/admin/dist/server/index.js'))
+      write(path.join(restore, appDir, 'dist/server/index.js'))
     );
     assert.notEqual(appDist.result.status, 0);
   } finally {
@@ -475,4 +479,36 @@ test('native build identity records the environment its caller declares', () => 
   for (const value of ['staging', 'preview', 'development', '']) {
     assert.equal(resolveMatrixEnvironment(matrixEnvironment, value), 'preview');
   }
+});
+
+test('Storefront cutover carries only workspace package builds', () => {
+  const workflow = readWorkflow('storefront-cloudflare.yaml');
+  const job = workflow.jobs['cutover-artifact'];
+  const prepIndex = job.steps.findIndex(
+    (step) => step.name === 'Prepare isolated Storefront restore worktree'
+  );
+  assert.ok(prepIndex >= 0, 'missing Storefront restore prep step');
+  const prep = job.steps[prepIndex];
+  assert.ok(prep.run.includes('test ! -e "$RESTORE_ROOT"'));
+  assert.match(
+    prep.run,
+    /git worktree add --detach "\$RESTORE_ROOT" "\$SOURCE_SHA"/u
+  );
+  const noAppDist = 'test ! -e "$RESTORE_ROOT/apps/storefront/dist"';
+  assert.ok(prep.run.includes(noAppDist));
+
+  const carry = job.steps[prepIndex + 1];
+  assert.equal(
+    carry.name,
+    'Carry exact-source workspace package builds into restore workspace'
+  );
+  assert.equal(
+    job.steps[prepIndex + 2].name,
+    'Restore and qualify the sealed Storefront archive'
+  );
+  assertCarriesOnlyPackageBuilds(
+    carry.run,
+    'storefront-restore',
+    'apps/storefront'
+  );
 });

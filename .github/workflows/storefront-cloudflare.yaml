@@ -269,11 +269,33 @@ jobs:
           bun run --cwd apps/storefront test:runtime
           python3 scripts/ci/storefront-native-artifact.py verify apps/storefront --receipt "$RUNNER_TEMP/storefront-production.json"
           python3 scripts/ci/storefront-native-artifact.py pack apps/storefront --receipt "$RUNNER_TEMP/storefront-production.json" --archive "$RUNNER_TEMP/storefront-production-artifact.tar.gz"
+      - name: Prepare isolated Storefront restore worktree
+        run: |
+          RESTORE_ROOT="$RUNNER_TEMP/storefront-restore"
+          test ! -e "$RESTORE_ROOT"
+          git worktree add --detach "$RESTORE_ROOT" "$SOURCE_SHA"
+          test ! -e "$RESTORE_ROOT/apps/storefront/dist"
+      # Runtime acceptance includes dev-server.runtime.mjs, which loads live
+      # workspace packages whose exports resolve to dist/. Carry only the
+      # package dist/ output this job built from SOURCE_SHA; apps/storefront
+      # still comes solely from the restored artifact.
+      - name: Carry exact-source workspace package builds into restore workspace
+        run: |
+          RESTORE_ROOT="$RUNNER_TEMP/storefront-restore"
+          for dist in packages/*/dist; do
+            [ -d "$dist" ] || continue
+            if [ -L "$dist" ] || [ -n "$(find "$dist" -type l -print -quit)" ]; then
+              echo "Refusing symlinked $dist" >&2
+              exit 1
+            fi
+            test ! -e "$RESTORE_ROOT/$dist"
+            cp -R "$dist" "$RESTORE_ROOT/$dist"
+          done
+          test ! -e "$RESTORE_ROOT/apps/storefront/dist"
       - name: Restore and qualify the sealed Storefront archive
         env:
           CI_SOURCE_SHA: ${{ env.SOURCE_SHA }}
         run: |
-          git worktree add --detach "$RUNNER_TEMP/storefront-restore" "$SOURCE_SHA"
           cd "$RUNNER_TEMP/storefront-restore"
           bash scripts/ci/run-with-backoff.sh bun install --frozen-lockfile --ignore-scripts
           python3 scripts/ci/storefront-native-artifact.py restore apps/storefront --archive "$RUNNER_TEMP/storefront-production-artifact.tar.gz" --receipt "$RUNNER_TEMP/storefront-restored.json"
