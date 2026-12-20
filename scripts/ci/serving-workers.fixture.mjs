@@ -2,7 +2,7 @@
 // account, a public edge whose responses carry the answering version's
 // x-tuturuuu-build stamp, a cf publisher and a stamped, sealed build output.
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
@@ -11,6 +11,19 @@ import {
   VERSION_BINDING,
 } from './serving-worker-stamp.mjs';
 import { SEALED_ASSETS_DIR } from './serving-workers-smoke.mjs';
+
+// Every harness() call makes a temp dir; remove them all when the test
+// process ends so a gate host's os.tmpdir() does not fill up (GH-1726).
+const created = [];
+process.once('exit', () => {
+  for (const dir of created) {
+    try {
+      rmSync(dir, { recursive: true, force: true });
+    } catch {
+      // Best effort: one stuck dir must not stop the rest being removed.
+    }
+  }
+});
 
 export const SHA = 'a'.repeat(40);
 export const LIVE = 'b'.repeat(40);
@@ -62,6 +75,7 @@ export function buildOutput({
   worker = 'tuturuuu-learn',
 } = {}) {
   const out = mkdtempSync(path.join(tmpdir(), 'serving-workers-test-'));
+  created.push(out);
   writeFileSync(
     path.join(out, 'serving-schedules.json'),
     JSON.stringify({ crons })

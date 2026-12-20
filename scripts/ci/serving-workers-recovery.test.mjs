@@ -33,12 +33,14 @@ test(
   { timeout: 10_000 },
   async () => {
     for (const extra of [{}, guarded]) {
+      const clock = fakeClock();
       const { state, out, options } = harness({ stageHangs: true });
       const started = Date.now();
       await assert.rejects(
         publish('learn', SHA, out, {
           ...options,
           ...extra,
+          ...clock,
           stageWindowMs: 300,
         }),
         /stage deadline exceeded while reading tuturuuu-learn\/deployments/
@@ -57,6 +59,7 @@ test(
       { stageFails: true },
       { stageHangs: 'commit' },
     ]) {
+      const clock = fakeClock();
       const { state, out, options } = harness(stageOption);
       const receiptPath = path.join(out, 'ambiguous.json');
       await assert.rejects(
@@ -64,6 +67,7 @@ test(
           ...options,
           ...guarded,
           receiptPath,
+          ...clock,
           stageWindowMs: 300,
         }),
         /Cloudflare 503|stage deadline exceeded/
@@ -88,6 +92,7 @@ test(
   'a guarded stage write the listing never shows is uncertain, not "not landed"',
   { timeout: 10_000 },
   async () => {
+    const clock = fakeClock();
     const { state, out, options } = harness({ stageHangs: true });
     const receiptPath = path.join(out, 'not-landed.json');
     await assert.rejects(
@@ -95,6 +100,7 @@ test(
         ...options,
         ...guarded,
         receiptPath,
+        ...clock,
         stageWindowMs: 300,
       }),
       /stage deadline exceeded.*stage write may have landed unseen/
@@ -328,12 +334,14 @@ test(
   'an unguarded stage that never answers and never shows up is uncertain',
   { timeout: 10_000 },
   async () => {
+    const clock = fakeClock();
     const { out, options } = harness({ stageHangs: true });
     const receiptPath = path.join(out, 'unseen-stage.json');
     await assert.rejects(
       publish('learn', SHA, out, {
         ...options,
         receiptPath,
+        ...clock,
         stageWindowMs: 300,
       }),
       /stage write may have landed unseen/
