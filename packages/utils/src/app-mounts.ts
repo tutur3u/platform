@@ -165,6 +165,50 @@ export function joinAppUrl(baseUrl: string, path = '/'): string {
   return `${base}${normalized}${suffix}`;
 }
 
+/**
+ * Build a workspace UI link from raw segments. The destination owns its
+ * app-relative route. The caller supplies the Web fallback when it differs.
+ */
+export function workspaceAppUrl({
+  app,
+  workspace,
+  segments = [],
+  locale,
+  search,
+  fragment,
+  baseUrl = SHARED_APP_ORIGIN,
+  activeMounts,
+  fallbackSegments = segments,
+}: {
+  app: MountableAppName;
+  workspace: string;
+  segments?: readonly string[];
+  locale?: 'en' | 'vi';
+  search?: URLSearchParams;
+  fragment?: string;
+  baseUrl?: string;
+  activeMounts?: ReadonlySet<string>;
+  fallbackSegments?: readonly string[];
+}) {
+  const base = withoutTrailingSlash(baseUrl);
+  const mounted = base === SHARED_APP_ORIGIN && isAppMounted(app, activeMounts);
+  const prefix = mounted ? ONE_ORIGIN_APP_BASE_PATHS[app] : '';
+  const parts = [
+    // Satellite routers read the locale cookie and strip URL prefixes.
+    ...(!mounted && locale ? [locale] : []),
+    workspace,
+    ...(mounted ? segments : fallbackSegments),
+  ];
+  const path = parts.map((part) => {
+    if (!part || part === '.' || part === '..')
+      throw new Error('Invalid workspace URL segment');
+    return encodeURIComponent(part);
+  });
+  const query = search?.toString();
+  const url = joinAppUrl(base + prefix, path.join('/'));
+  return url + (query ? `?${query}` : '') + (fragment ? `#${fragment}` : '');
+}
+
 export type MountedAppMatch = {
   app: MountableAppName;
   /** The mount path, e.g. `/tasks`. */
