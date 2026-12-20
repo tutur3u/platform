@@ -15,7 +15,7 @@ import {
   WikiUnsavedChangesDialog,
 } from '@tuturuuu/ui/wiki/wiki-unsaved-guard';
 import { useTranslations } from 'next-intl';
-import { type FormEvent, useEffect, useState } from 'react';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { Link, useRouter } from '@/i18n/routing';
 import {
   SITE_SLUG_MAX,
@@ -84,7 +84,19 @@ export function SitePageEditor({
   const [syncedEntryId, setSyncedEntryId] = useState(page.id);
   const [lastPropsSnapshot, setLastPropsSnapshot] = useState(initialSnapshot);
   const [savedBaseline, setSavedBaseline] = useState(initialSnapshot);
+  const [persistedBlockId, setPersistedBlockId] = useState<string | null>(
+    body.blockId
+  );
   const [saveUncertain, setSaveUncertain] = useState(false);
+  const activeEntryIdRef = useRef(page.id);
+  const sessionRef = useRef(0);
+  if (activeEntryIdRef.current !== page.id) {
+    activeEntryIdRef.current = page.id;
+    sessionRef.current += 1;
+  }
+  const hasLocalSaveRef = useRef(false);
+  const isCurrentSession = (entryId: string, session: number) =>
+    activeEntryIdRef.current === entryId && sessionRef.current === session;
 
   useEffect(() => {
     const incoming: SitePageDraftSnapshot = {
@@ -94,9 +106,11 @@ export function SitePageEditor({
       markdown: body.markdown,
     };
     if (syncedEntryId !== page.id) {
+      hasLocalSaveRef.current = false;
       setSyncedEntryId(page.id);
       setLastPropsSnapshot(incoming);
       setSavedBaseline(incoming);
+      setPersistedBlockId(body.blockId);
       setSaveUncertain(false);
       setTitle(incoming.title);
       setSlug(incoming.slug);
@@ -104,18 +118,26 @@ export function SitePageEditor({
       setMarkdown(incoming.markdown);
       return;
     }
-    if (!snapshotsEqual(lastPropsSnapshot, incoming)) {
+    if (body.blockId) {
+      setPersistedBlockId((current) => current ?? body.blockId);
+    }
+    if (
+      !hasLocalSaveRef.current &&
+      !saveUncertain &&
+      !snapshotsEqual(lastPropsSnapshot, incoming)
+    ) {
       setLastPropsSnapshot(incoming);
       setSavedBaseline(incoming);
-      setSaveUncertain(false);
     }
   }, [
+    body.blockId,
     body.markdown,
     lastPropsSnapshot,
     page.id,
     page.slug,
     page.summary,
     page.title,
+    saveUncertain,
     syncedEntryId,
   ]);
 
@@ -129,58 +151,89 @@ export function SitePageEditor({
 
   const save = useMutation({
     mutationFn: async ({
+      entryId,
+      session,
       publish,
       snapshot,
       shouldSave,
+      blockId,
     }: {
+      entryId: string;
+      session: number;
       publish: boolean;
       snapshot: SitePageDraftSnapshot;
       shouldSave: boolean;
+      blockId: string | null;
     }) => {
       if (shouldSave) {
+        if (isCurrentSession(entryId, session)) {
+          hasLocalSaveRef.current = true;
+        }
+        let saved: { blockId: string | null } | undefined;
         try {
-          await saveSitePage(
+          saved = await saveSitePage(
             wsId,
-            page.id,
+            entryId,
             {
               title: snapshot.title.trim(),
               slug: snapshot.slug.trim(),
               summary: snapshot.summary.trim(),
             },
-            { ...body, markdown: snapshot.markdown }
+            { ...body, blockId, markdown: snapshot.markdown }
           );
         } catch (error) {
-          setSaveUncertain(true);
+          if (isCurrentSession(entryId, session)) {
+            setSaveUncertain(true);
+          }
           throw error;
         }
-        setSavedBaseline(snapshot);
-        setSaveUncertain(false);
+        if (isCurrentSession(entryId, session)) {
+          if (saved?.blockId) {
+            setPersistedBlockId(saved.blockId);
+          }
+          setSavedBaseline(snapshot);
+          setSaveUncertain(false);
+        }
       }
-      if (publish) await publishSitePage(wsId, page.id, true);
-      return { publish };
+      if (publish) await publishSitePage(wsId, entryId, true);
+      return { entryId, publish, session };
     },
-    onSuccess: ({ publish }) => {
+    onSuccess: ({ entryId, publish, session }) => {
+      if (!isCurrentSession(entryId, session)) return;
       toast.success(t(publish ? 'published' : 'saved'));
       router.refresh();
     },
-    onError: () => toast.error(t('save_failed')),
+    onError: (_error, { entryId, session }) => {
+      if (!isCurrentSession(entryId, session)) return;
+      toast.error(t('save_failed'));
+    },
   });
 
+  const isCurrentEntrySaving =
+    save.isPending &&
+    save.variables?.entryId === page.id &&
+    save.variables?.session === sessionRef.current;
+
   const unsavedGuard = useWikiUnsavedGuard({
-    dirty: dirty || save.isPending,
+    dirty: dirty || isCurrentEntrySaving,
   });
 
   const startSave = (publish: boolean) => {
+    const activeBlockId =
+      syncedEntryId === page.id ? persistedBlockId : body.blockId;
     save.mutate({
+      entryId: page.id,
+      session: sessionRef.current,
       publish,
       snapshot: { title, slug, summary, markdown },
       shouldSave: dirty,
+      blockId: activeBlockId ?? body.blockId,
     });
   };
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (valid && dirty && !save.isPending) startSave(false);
+    if (valid && dirty && !isCurrentEntrySaving) startSave(false);
   };
 
   return (
@@ -209,14 +262,14 @@ export function SitePageEditor({
         </div>
         <div className="flex gap-2">
           <Button
-            disabled={!valid || !dirty || save.isPending}
+            disabled={!valid || !dirty || isCurrentEntrySaving}
             type="submit"
             variant="outline"
           >
             {t('save')}
           </Button>
           <Button
-            disabled={!valid || save.isPending}
+            disabled={!valid || isCurrentEntrySaving}
             onClick={() => startSave(true)}
             type="button"
           >

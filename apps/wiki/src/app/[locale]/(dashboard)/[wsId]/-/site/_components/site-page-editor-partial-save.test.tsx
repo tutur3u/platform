@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -224,5 +225,189 @@ describe('SitePageEditor partial-save reconciliation', () => {
       'entry-1',
       { title: 'Original', slug: 'kyrian', summary: null }
     );
+  });
+
+  it('keeps uncertain B failure guarded when a delayed refresh for earlier Save A arrives', async () => {
+    let rejectBlockB!: (error: Error) => void;
+    const client = new QueryClient();
+    const view = render(buildTree(client));
+    const titleInput = screen.getByLabelText('Title') as HTMLInputElement;
+    const saveButton = screen.getByRole('button', { name: 'Save' });
+    const isSaveDisabled = () => (saveButton as HTMLButtonElement).disabled;
+    const backLink = screen.getByRole('link', { name: /Characters/i });
+
+    // Save A succeeds, while its router.refresh() prop delivery is delayed.
+    fireEvent.change(titleInput, { target: { value: 'A' } });
+    fireEvent.click(saveButton);
+    await waitFor(() => expect(routerMocks.refresh).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(isSaveDisabled()).toBe(true));
+
+    // Save B commits entry B, user reverts to A while block B is pending, then block B fails.
+    api.updateWorkspaceExternalProjectBlock.mockImplementationOnce(
+      () =>
+        new Promise<void>((_resolve, reject) => {
+          rejectBlockB = reject;
+        })
+    );
+    fireEvent.change(titleInput, { target: { value: 'B' } });
+    fireEvent.click(saveButton);
+    await waitFor(() =>
+      expect(api.updateWorkspaceExternalProjectEntry).toHaveBeenNthCalledWith(
+        2,
+        'ws-1',
+        'entry-1',
+        { title: 'B', slug: 'kyrian', summary: null }
+      )
+    );
+    await waitFor(() =>
+      expect(api.updateWorkspaceExternalProjectBlock).toHaveBeenCalledTimes(2)
+    );
+
+    fireEvent.change(titleInput, { target: { value: 'A' } });
+    rejectBlockB(new Error('block B failed'));
+    await waitFor(() => expect(isSaveDisabled()).toBe(false));
+
+    // Delayed stale refresh from Save A must not clear uncertainty or drop the guard.
+    view.rerender(buildTree(client, { ...BASE_PAGE, title: 'A' }, BASE_BODY));
+    expect(isSaveDisabled()).toBe(false);
+    expect(fireEvent.click(backLink)).toBe(false);
+    expect(await screen.findByRole('alertdialog')).toBeTruthy();
+    expect(routerMocks.push).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+    expect(titleInput.value).toBe('A');
+
+    // Retrying Save and publish writes A before publishing.
+    fireEvent.click(screen.getByRole('button', { name: 'Save and publish' }));
+    await waitFor(() =>
+      expect(api.publishWorkspaceExternalProjectEntry).toHaveBeenCalledTimes(1)
+    );
+    expect(api.updateWorkspaceExternalProjectEntry).toHaveBeenNthCalledWith(
+      3,
+      'ws-1',
+      'entry-1',
+      { title: 'A', slug: 'kyrian', summary: null }
+    );
+    const entryOrder =
+      api.updateWorkspaceExternalProjectEntry.mock.invocationCallOrder[2]!;
+    const publishOrder =
+      api.publishWorkspaceExternalProjectEntry.mock.invocationCallOrder[0]!;
+    expect(entryOrder).toBeLessThan(publishOrder);
+  });
+
+  it('retains a newly created blockId so clearing Markdown after failed publish updates that block before publishing', async () => {
+    let rejectPublish!: (error: Error) => void;
+    api.createWorkspaceExternalProjectBlock.mockResolvedValueOnce({
+      id: 'new-block-1',
+    });
+    api.publishWorkspaceExternalProjectEntry.mockImplementationOnce(
+      () =>
+        new Promise<void>((_resolve, reject) => {
+          rejectPublish = reject;
+        })
+    );
+
+    const emptyBody: SitePageBody = {
+      blockId: null,
+      markdown: '',
+      otherBlocks: 0,
+    };
+    const client = new QueryClient();
+    const view = render(buildTree(client, BASE_PAGE, emptyBody));
+    const mdInput = screen.getByLabelText('Markdown') as HTMLTextAreaElement;
+    const saveButton = screen.getByRole('button', { name: 'Save' });
+    const isSaveDisabled = () => (saveButton as HTMLButtonElement).disabled;
+    const backLink = screen.getByRole('link', { name: /Characters/i });
+
+    // Enter A and Save and publish: block is created as new-block-1, publish stays pending.
+    fireEvent.change(mdInput, { target: { value: 'A' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save and publish' }));
+    await waitFor(() =>
+      expect(api.createWorkspaceExternalProjectBlock).toHaveBeenCalledTimes(1)
+    );
+    await waitFor(() =>
+      expect(api.publishWorkspaceExternalProjectEntry).toHaveBeenCalledTimes(1)
+    );
+
+    // Clear Markdown while publish is pending, then fail publish.
+    fireEvent.change(mdInput, { target: { value: '' } });
+    rejectPublish(new Error('publish failed'));
+    await waitFor(() => expect(isSaveDisabled()).toBe(false));
+
+    // Even if stale null-block props rerender, created blockId is retained.
+    view.rerender(buildTree(client, BASE_PAGE, emptyBody));
+
+    // Retry Save and publish updates new-block-1 to empty before publishing, with no 2nd create.
+    fireEvent.click(screen.getByRole('button', { name: 'Save and publish' }));
+    await waitFor(() =>
+      expect(api.publishWorkspaceExternalProjectEntry).toHaveBeenCalledTimes(2)
+    );
+    expect(api.createWorkspaceExternalProjectBlock).toHaveBeenCalledTimes(1);
+    expect(api.updateWorkspaceExternalProjectBlock).toHaveBeenCalledTimes(1);
+    expect(api.updateWorkspaceExternalProjectBlock).toHaveBeenCalledWith(
+      'ws-1',
+      'new-block-1',
+      { content: { markdown: '' } }
+    );
+    const blockOrder =
+      api.updateWorkspaceExternalProjectBlock.mock.invocationCallOrder[0]!;
+    const publishOrder =
+      api.publishWorkspaceExternalProjectEntry.mock.invocationCallOrder[1]!;
+    expect(blockOrder).toBeLessThan(publishOrder);
+
+    await waitFor(() => expect(isSaveDisabled()).toBe(true));
+    expect(fireEvent.click(backLink)).toBe(true);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('ignores an in-flight failure from a previous entry after switching page.id', async () => {
+    let rejectEntry1!: (error: Error) => void;
+    api.updateWorkspaceExternalProjectEntry.mockImplementationOnce(
+      () =>
+        new Promise<void>((_resolve, reject) => {
+          rejectEntry1 = reject;
+        })
+    );
+
+    const client = new QueryClient();
+    const view = render(buildTree(client, BASE_PAGE, BASE_BODY));
+    const titleInput = screen.getByLabelText('Title') as HTMLInputElement;
+    const saveButton = screen.getByRole('button', { name: 'Save' });
+    const isSaveDisabled = () => (saveButton as HTMLButtonElement).disabled;
+    const backLink = screen.getByRole('link', { name: /Characters/i });
+
+    fireEvent.change(titleInput, { target: { value: 'Entry 1 Draft' } });
+    fireEvent.click(saveButton);
+    await waitFor(() =>
+      expect(api.updateWorkspaceExternalProjectEntry).toHaveBeenCalledTimes(1)
+    );
+
+    // Switch to entry-2 while entry-1's save is still pending.
+    const secondPage: SitePage = {
+      ...BASE_PAGE,
+      id: 'entry-2',
+      title: 'Second',
+      slug: 'second',
+    };
+    const secondBody: SitePageBody = {
+      blockId: 'md-2',
+      markdown: 'Second body',
+      otherBlocks: 0,
+    };
+    view.rerender(buildTree(client, secondPage, secondBody));
+    expect(titleInput.value).toBe('Second');
+    expect(isSaveDisabled()).toBe(true);
+    expect(fireEvent.click(backLink)).toBe(true);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+
+    // Rejecting entry-1's stale request must not dirty or guard entry-2.
+    await act(async () => {
+      rejectEntry1(new Error('entry-1 failed'));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(isSaveDisabled()).toBe(true);
+    expect(titleInput.value).toBe('Second');
+    expect(routerMocks.refresh).not.toHaveBeenCalled();
+    expect(fireEvent.click(backLink)).toBe(true);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 });

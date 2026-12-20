@@ -35,7 +35,7 @@ export async function saveSitePage(
   entryId: string,
   fields: SitePageFields,
   body: SitePageBody
-) {
+): Promise<{ blockId: string | null }> {
   await updateWorkspaceExternalProjectEntry(wsId, entryId, {
     title: fields.title,
     slug: fields.slug,
@@ -45,14 +45,18 @@ export async function saveSitePage(
     await updateWorkspaceExternalProjectBlock(wsId, body.blockId, {
       content: { markdown: body.markdown },
     });
-  } else if (body.markdown.trim()) {
-    await createWorkspaceExternalProjectBlock(wsId, {
+    return { blockId: body.blockId };
+  }
+  if (body.markdown.trim()) {
+    const created = await createWorkspaceExternalProjectBlock(wsId, {
       block_type: 'markdown',
       content: { markdown: body.markdown },
       entry_id: entryId,
       sort_order: 0,
     });
+    return { blockId: created?.id ?? null };
   }
+  return { blockId: null };
 }
 
 export async function createSitePage(
