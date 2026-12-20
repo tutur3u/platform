@@ -1,12 +1,26 @@
 import { maybeBridgeRequest } from '@tuturuuu/start-bridge/request-context/reader';
-import {
-  currentPageSearch,
-  rawSearchFromHref,
-  rawSearchFromSearchParams,
-} from '@tuturuuu/start-bridge/start/page-params';
 import { redirect } from '@/i18n/navigation';
 
 type SearchParams = Record<string, string | string[] | undefined>;
+
+const SERVER_FN_PATH = /(?:^|\/)_serverFn(?:\/|$)/u;
+
+function rawSearchFromUrl(url: string): string {
+  const queryStart = url.indexOf('?');
+  if (queryStart === -1) return '';
+  const hashStart = url.indexOf('#', queryStart);
+  return hashStart === -1
+    ? url.slice(queryStart)
+    : url.slice(queryStart, hashStart);
+}
+
+function isServerFnTransportUrl(url: string): boolean {
+  try {
+    return SERVER_FN_PATH.test(new URL(url, 'http://localhost').pathname);
+  } catch {
+    return true;
+  }
+}
 
 function serializeFallbackSearch(params: SearchParams): string {
   const parts: string[] = [];
@@ -35,17 +49,11 @@ export default async function IndexPage({
     searchParams ?? Promise.resolve<SearchParams>({}),
   ]);
 
-  const carriedSearch =
-    rawSearchFromSearchParams(resolvedSearchParams) ?? currentPageSearch();
-  let search: string;
-  if (carriedSearch !== undefined) {
-    search = carriedSearch;
-  } else {
-    const bridgeRequest = maybeBridgeRequest();
-    search = bridgeRequest
-      ? rawSearchFromHref(bridgeRequest.request.url)
+  const bridgeRequest = maybeBridgeRequest();
+  const search =
+    bridgeRequest && !isServerFnTransportUrl(bridgeRequest.request.url)
+      ? rawSearchFromUrl(bridgeRequest.request.url)
       : serializeFallbackSearch(resolvedSearchParams);
-  }
 
   redirect({ href: search ? `/demo${search}` : '/demo', locale });
 }

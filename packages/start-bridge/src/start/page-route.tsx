@@ -10,7 +10,6 @@ import { type ReactNode, useEffect } from 'react';
 import { withAppBase } from '../core/app-url';
 import { appBaseHeadScript, trustedTypesHeadScript } from './base-path';
 import type { BridgeHead } from './metadata';
-import { rawSearchFromHref, stringifyBridgeSearch } from './page-params';
 import {
   announceSessionExpired,
   BridgeSessionExpiredError,
@@ -23,7 +22,6 @@ import {
   createBridgeStatusComponents,
 } from './status-route';
 
-export { parseBridgeSearch, stringifyBridgeSearch } from './page-params';
 export type { BridgeStatusOptions } from './status-route';
 
 /**
@@ -70,71 +68,6 @@ function refuseNonPage(data: unknown, href: string): never {
   throw new Error('The page request was refused');
 }
 
-function readHistoryKey(state: unknown): string | undefined {
-  if (!state || typeof state !== 'object') return undefined;
-  const record = state as Record<string, unknown>;
-  if (typeof record.__TSR_key === 'string' && record.__TSR_key.length > 0) {
-    return record.__TSR_key;
-  }
-  if (typeof record.key === 'string' && record.key.length > 0) {
-    return record.key;
-  }
-  return undefined;
-}
-
-/**
- * Builds the exact app-relative href passed to `options.load`. With
- * `parseBridgeSearch` + `stringifyBridgeSearch` installed on the router,
- * `location.href` already carries raw query bytes verbatim; this helper also
- * preserves a bare `?` when `URL` serialization under a mounted `basepath` or
- * DOM `window.location.search` on initial load drops it.
- */
-export function bridgeLoaderHref(
-  location: {
-    href: string;
-    pathname?: string;
-    searchStr?: string;
-    state?: unknown;
-  },
-  rawSearch?: string,
-  cause?: 'enter' | 'stay' | 'preload'
-): string {
-  const effectiveRaw = rawSearch ?? location.searchStr ?? '';
-  if (effectiveRaw === '?' && !location.href.includes('?')) {
-    const hashIndex = location.href.indexOf('#');
-    return hashIndex >= 0
-      ? `${location.href.slice(0, hashIndex)}?${location.href.slice(hashIndex)}`
-      : `${location.href}?`;
-  }
-  if (
-    effectiveRaw === '' &&
-    !location.href.includes('?') &&
-    cause !== 'preload' &&
-    typeof window !== 'undefined'
-  ) {
-    const locationKey = readHistoryKey(location.state);
-    const browserKey = readHistoryKey(window.history.state);
-    if (locationKey !== undefined && browserKey === locationKey) {
-      const pathOnly =
-        location.href.split(/[?#]/u, 1)[0] ?? location.pathname ?? '/';
-      const pathname = location.pathname ?? pathOnly;
-      const expectedPath = withAppBase(pathname);
-      if (
-        (window.location.pathname === expectedPath ||
-          window.location.pathname === pathname ||
-          window.location.pathname === pathOnly) &&
-        rawSearchFromHref(window.location.href) === '?'
-      ) {
-        const hashIndex = location.href.indexOf('#');
-        return hashIndex >= 0
-          ? `${location.href.slice(0, hashIndex)}?${location.href.slice(hashIndex)}`
-          : `${location.href}?`;
-      }
-    }
-  }
-  return location.href;
-}
-
 export function createBridgePageRoute(options: BridgePageRouteOptions) {
   const { BridgeError } = createBridgeStatusComponents();
   // The page this browser tab shows, so a revalidation that meets an ended
@@ -152,27 +85,17 @@ export function createBridgePageRoute(options: BridgePageRouteOptions) {
     return <>{data?.content as ReactNode}</>;
   }
   return {
-    loaderDeps: ({ search }: { search: Record<string, unknown> }) => ({
-      raw: stringifyBridgeSearch(search),
-    }),
+    loaderDeps: ({ search }: { search: Record<string, unknown> }) => search,
     loader: async ({
       location,
       abortController,
       cause,
-      deps,
     }: {
-      location: {
-        href: string;
-        pathname: string;
-        searchStr?: string;
-        state?: unknown;
-      };
+      location: { href: string; pathname: string };
       abortController?: AbortController;
       cause?: 'enter' | 'stay' | 'preload';
-      deps?: { raw?: string };
     }) => {
-      const requestHref = bridgeLoaderHref(location, deps?.raw, cause);
-      const data: unknown = await options.load(requestHref);
+      const data: unknown = await options.load(location.href);
       if (isSessionExpiredPayload(data)) {
         // The page on screen (a refresh, or only its search params changed,
         // as forms that mirror fields into the URL do): keep it, and

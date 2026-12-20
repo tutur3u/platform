@@ -10,6 +10,8 @@ import {
   readSatelliteCurrentUserFromRequest,
 } from './auth-request';
 
+export { isRefreshRequested } from './auth-request';
+
 export async function getSatelliteSupabaseSessionUser() {
   return getSupabaseSessionUser();
 }

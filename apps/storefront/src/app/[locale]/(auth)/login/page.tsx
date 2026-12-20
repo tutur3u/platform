@@ -3,7 +3,10 @@ import {
   hasWebAppSessionTokenFromRequest,
 } from '@tuturuuu/auth/app-session';
 import { normalizeAuthRedirectPath } from '@tuturuuu/auth/proxy';
-import { getSatelliteAppSession } from '@tuturuuu/satellite/auth';
+import {
+  getSatelliteAppSession,
+  isRefreshRequested,
+} from '@tuturuuu/satellite/auth';
 import { headers } from '@tuturuuu/start-bridge/next/headers';
 import { redirect } from '@tuturuuu/start-bridge/next/navigation';
 import { WEB_APP_URL } from '@/constants/common';
@@ -25,7 +28,7 @@ export default async function LoginPage({
 }) {
   const params = await searchParams;
   const nextPath = normalizeNextPath(params.next);
-  const shouldRefreshCrossAppSession = params.refresh === '1';
+  const shouldRefreshCrossAppSession = isRefreshRequested(params.refresh);
   const requestHeaders = await headers();
   const appSession = await getSatelliteAppSession('storefront');
   const hasWebAppSession = hasWebAppSessionTokenFromRequest({

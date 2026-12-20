@@ -210,3 +210,24 @@ export async function getSatelliteCurrentUserFromRequest(
 ): Promise<WorkspaceUser | null> {
   return (await readSatelliteCurrentUserFromRequest(options)).user;
 }
+
+const JSON_NUMBER_PATTERN =
+  /^[\t\n\r ]*-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?[\t\n\r ]*$/u;
+
+/**
+ * Whether a login `refresh` query parameter requests a cross-app session
+ * refresh instead of redirecting straight to `next`.
+ *
+ * Accepts numeric `1` and any single string whose RFC 8259 JSON numeric value
+ * is `1` (such as `'1'`, `'1.0'`, `'1e0'`, or URL-decoded `'%31'`), matching
+ * the exact set of query values that TanStack Router's default `parseSearch`
+ * normalizes to `1` so direct SSR, router-normalized navigations, and preloads
+ * always agree. Rejects arrays, booleans, empty strings, and other values.
+ */
+export function isRefreshRequested(value: unknown): boolean {
+  if (value === 1) return true;
+  if (typeof value !== 'string' || !JSON_NUMBER_PATTERN.test(value)) {
+    return false;
+  }
+  return Number(value) === 1;
+}

@@ -23,6 +23,7 @@ import {
   getSatelliteAppSessionFromRequest,
   getSatelliteAppSessionUserFromRequest,
   getSatelliteCurrentUserFromRequest,
+  isRefreshRequested,
   readSatelliteCurrentUserFromRequest,
 } from './auth-request';
 
@@ -232,5 +233,64 @@ describe('request-scoped satellite authentication', () => {
     await expect(
       readSatelliteCurrentUserFromRequest(context())
     ).resolves.toEqual({ user: null, profileRead: false });
+  });
+});
+
+describe('isRefreshRequested', () => {
+  const accepted: ReadonlyArray<[unknown]> = [
+    [1],
+    [1.0],
+    ['1'],
+    ['1.0'],
+    ['1.00'],
+    ['1e0'],
+    ['1E+0'],
+    ['1e-0'],
+    ['0.1e1'],
+    ['10e-1'],
+    [' 1 '],
+    ['\t1\n'],
+    [decodeURIComponent('%31')],
+  ];
+
+  it.each(accepted)('accepts %j as a refresh request', (value) => {
+    expect(isRefreshRequested(value)).toBe(true);
+  });
+
+  const rejected: ReadonlyArray<[unknown]> = [
+    [0],
+    [-1],
+    [1.1],
+    [Number.NaN],
+    [Number.POSITIVE_INFINITY],
+    ['0'],
+    ['-0'],
+    ['-1'],
+    ['1.1'],
+    ['01'],
+    ['+1'],
+    ['0x1'],
+    ['1.'],
+    ['.1'],
+    [''],
+    [' '],
+    ['true'],
+    [true],
+    [false],
+    ['"1"'],
+    ['[1,1]'],
+    ['\u00a01'],
+    ['\v1'],
+    [['1']],
+    [['1', '1']],
+    [[]],
+    [null],
+    [undefined],
+    [{}],
+    [{ valueOf: () => 1 }],
+  ];
+
+  it.each(rejected)('rejects %j as a refresh request', (value) => {
+    expect(isRefreshRequested(value)).toBe(false);
   });
 });

@@ -3,18 +3,12 @@ import './start-bridge/app-base';
 import { createRouter } from '@tanstack/react-router';
 import { requestNonce } from '@tuturuuu/start-bridge/csp';
 import { routerBasepath } from '@tuturuuu/start-bridge/start/base-path';
-import {
-  parseBridgeSearch,
-  stringifyBridgeSearch,
-} from '@tuturuuu/start-bridge/start/page-route';
 import { routeTree } from './routeTree.gen';
 
 export function getRouter() {
   return createRouter({
     routeTree,
     basepath: routerBasepath(),
-    parseSearch: parseBridgeSearch,
-    stringifySearch: stringifyBridgeSearch,
     // The response's CSP nonce when the Worker enforces `csp`; else none.
     ssr: { nonce: requestNonce() },
     scrollRestoration: true,

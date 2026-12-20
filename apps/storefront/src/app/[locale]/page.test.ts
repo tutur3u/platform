@@ -1,7 +1,5 @@
 // @vitest-environment node
-import { NextResponse } from '@tuturuuu/start-bridge/next/server';
 import { withBridgeRequest } from '@tuturuuu/start-bridge/request-context';
-import { resolvePageLocation } from '@tuturuuu/start-bridge/start/page-location';
 import { resolveBridgePage } from '@tuturuuu/start-bridge/start/page-render';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -26,7 +24,7 @@ const modules = {
   },
 };
 
-describe('Storefront root page redirect through real bridge render and location paths', () => {
+describe('Storefront root page redirect', () => {
   it('redirects bare root to /demo when no query parameters are present', async () => {
     mocks.redirect.mockClear();
     await resolveBridgePage({ href: '/', pages, modules });
@@ -36,28 +34,12 @@ describe('Storefront root page redirect through real bridge render and location 
     });
   });
 
-  it('preserves interleaved duplicate keys, %20 escapes, and bare ? across resolveBridgePage with NO bridge request context', async () => {
-    for (const [href, expectedHref, expectedLocale] of [
-      [
-        '/vi?a=1&b=2&a=3&space=a%20b&q=a%2Fb',
-        '/demo?a=1&b=2&a=3&space=a%20b&q=a%2Fb',
-        'vi',
-      ],
-      ['/?', '/demo?', 'en'],
-    ] as const) {
-      mocks.redirect.mockClear();
-      await resolveBridgePage({ href, pages, modules });
-      expect(mocks.redirect).toHaveBeenCalledWith({
-        href: expectedHref,
-        locale: expectedLocale,
-      });
-    }
-  });
-
-  it('recovers raw incoming Request query on SSR when TanStack passes a re-serialized href', async () => {
-    for (const [rawSearch, mangledHref] of [
-      ['?a=1&b=2&a=3&space=a%20b&q=a%2Fb', '/?a=3&b=2&space=a+b'],
-      ['?', '/'],
+  it('preserves exact raw query bytes from the document Request URL on SSR', async () => {
+    for (const [rawSearch, mangledHref, expectedLocale] of [
+      ['?a=1&b=2&a=3&space=a%20b&q=a%2Fb', '/?a=3&b=2&space=a+b', 'en'],
+      ['?a=1&b=2&a=3&space=a%20b&q=a%2Fb', '/vi?a=3&b=2', 'vi'],
+      ['?', '/', 'en'],
+      ['', '/', 'en'],
     ] as const) {
       mocks.redirect.mockClear();
       await withBridgeRequest(
@@ -66,43 +48,52 @@ describe('Storefront root page redirect through real bridge render and location 
           appBase: '/storefront',
         },
         async () => {
-          const located = await resolvePageLocation(mangledHref);
-          await resolveBridgePage({ href: located, pages, modules });
+          await resolveBridgePage({ href: mangledHref, pages, modules });
         }
       );
       expect(mocks.redirect).toHaveBeenCalledWith({
         href: `/demo${rawSearch}`,
-        locale: 'en',
+        locale: expectedLocale,
       });
     }
   });
 
-  it('preserves raw interleaved query and bare ? across /_serverFn client navigation through proxy', async () => {
-    for (const rawSearch of [
-      '?a=1&b=2&a=3&space=a%20b&q=a%2Fb',
-      '?',
+  it('falls back to searchParams without leaking /_serverFn transport queries on client navigation', async () => {
+    for (const transportUrl of [
+      'https://tuturuuu.com/storefront/_serverFn/loadPage?payload=transport',
+      'https://tuturuuu.com/storefront/_serverFn?payload=transport',
     ] as const) {
       mocks.redirect.mockClear();
       await withBridgeRequest(
         {
-          request: new Request(
-            'https://tuturuuu.com/storefront/_serverFn/loadPage?payload=transport',
-            { method: 'POST' }
-          ),
+          request: new Request(transportUrl, { method: 'POST' }),
           appBase: '/storefront',
         },
         async () => {
-          const located = await resolvePageLocation(`/vi${rawSearch}`, {
-            serverFnBase: '/_serverFn',
-            proxy: async () => NextResponse.next(),
+          await resolveBridgePage({
+            href: '/vi?tag=first&tag=second&space=a%20b',
+            pages,
+            modules,
           });
-          await resolveBridgePage({ href: located, pages, modules });
         }
       );
       expect(mocks.redirect).toHaveBeenCalledWith({
-        href: `/demo${rawSearch}`,
+        href: '/demo?tag=first&tag=second&space=a%20b',
         locale: 'vi',
       });
     }
+  });
+
+  it('falls back to searchParams when rendered without bridge request context', async () => {
+    mocks.redirect.mockClear();
+    await resolveBridgePage({
+      href: '/vi?a=1&b=2&space=a%20b',
+      pages,
+      modules,
+    });
+    expect(mocks.redirect).toHaveBeenCalledWith({
+      href: '/demo?a=1&b=2&space=a%20b',
+      locale: 'vi',
+    });
   });
 });

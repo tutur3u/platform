@@ -9,7 +9,6 @@ import { createServerOnlyFn } from '@tanstack/react-start';
 import { createContext, useContext, useMemo } from 'react';
 import { bridgeRedirect } from '../start/absolute-redirect';
 import { appRelativePathname, withAppBase } from '../start/base-path';
-import { rawSearchFromHref } from '../start/page-params';
 
 export { RedirectType, unstable_rethrow } from '../rsc/navigation';
 
@@ -75,16 +74,14 @@ export function useRouter() {
   return useMemo(
     () => ({
       push: (href: string, options?: { scroll?: boolean }) => {
-        const target = withAppBase(href);
         void navigate({
-          href: target,
+          href: withAppBase(href),
           resetScroll: options?.scroll !== false,
         });
       },
       replace: (href: string, options?: { scroll?: boolean }) => {
-        const target = withAppBase(href);
         void navigate({
-          href: target,
+          href: withAppBase(href),
           replace: true,
           resetScroll: options?.scroll !== false,
         });
@@ -95,13 +92,7 @@ export function useRouter() {
       back: () => router.history.back(),
       forward: () => router.history.forward(),
       prefetch: (href: string) => {
-        const target = withAppBase(href);
-        const options = rawSearchFromHref(target)
-          ? { href: target }
-          : { to: href };
-        void router.preloadRoute(
-          options as Parameters<typeof router.preloadRoute>[0]
-        );
+        void router.preloadRoute({ to: href });
       },
     }),
     [navigate, router]
