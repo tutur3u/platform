@@ -1,3 +1,6 @@
+// This guard checks literal link destinations, including static template parts.
+// It does not follow assignments, array joins, arbitrary identifier aliases,
+// imports or transitive re-exports, or URLs embedded inside query parameters.
 import { legacy as isLegacy } from './canonical-paths.mjs';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -18,16 +21,50 @@ const deadline = 'apps/web/src/app/api/cron/tasks/deadline-reminders/route.ts';
 const devbox = 'packages/sdk/src/cli/devbox-setup-service.ts';
 
 // Inspect outbound UI links, not API clients, router matchers or app-local paths.
+function unwrap(node) {
+  while (
+    [
+      'TSAsExpression',
+      'TSSatisfiesExpression',
+      'TSNonNullExpression',
+      'TSTypeAssertion',
+      'ParenthesizedExpression',
+    ].includes(node?.type)
+  ) {
+    node = node.expression;
+  }
+  return node;
+}
+
 function pattern(node) {
+  node = unwrap(node);
+  if (!node) return '$';
   if (node.type === 'StringLiteral') return node.value;
   if (node.type === 'TemplateLiteral')
-    return node.quasis.map((part) => part.value.cooked).join('$');
+    return node.quasis
+      .map(
+        (part, i) =>
+          part.value.cooked +
+          (i < node.expressions.length ? pattern(node.expressions[i]) : '')
+      )
+      .join('');
+  if (node.type === 'NewExpression' && node.callee.name === 'URL') {
+    const [path, base] = node.arguments.map(pattern);
+    try {
+      return new URL(path, base).href;
+    } catch {
+      return path ?? '$';
+    }
+  }
+  if (node.type === 'CallExpression' && node.callee.property?.name === 'concat')
+    return pattern(node.callee.object) + node.arguments.map(pattern).join('');
   if (node.type === 'BinaryExpression' && node.operator === '+')
     return pattern(node.left) + pattern(node.right);
   return '$';
 }
 
 function forbidden(node) {
+  node = unwrap(node);
   if (!node) return false;
   if (node.type === 'ConditionalExpression')
     return forbidden(node.consequent) || forbidden(node.alternate);
@@ -85,6 +122,12 @@ function check(source, file) {
   function visit(node, owner) {
     if (!node || typeof node !== 'object') return;
     if (node.type === 'ArrowFunctionExpression' && forbidden(node.body))
+      issues.push(node.loc.start.line);
+    if (
+      node.type === 'ExportSpecifier' &&
+      /^DEFAULT_(TASKS|CALENDAR|FINANCE)_BASE_URL$/.test(node.local?.name) &&
+      /(?:url|href)$/i.test(node.exported.name ?? node.exported.value)
+    )
       issues.push(node.loc.start.line);
     if (node.type === 'FunctionDeclaration') owner = node.id?.name;
     if (
@@ -286,4 +329,75 @@ test('public documentation and transport exceptions are exact', () => {
     ),
     [1]
   );
+});
+
+for (const value of [
+  '\t/team/boards/1',
+  '\n/team/boards/1',
+  '\r/team/boards/1',
+  ' /team/boards/1',
+  '\u0001/team/boards/1',
+  'ht\ttps://tasks.tuturuuu.com/team/boards/1',
+  'h\nttps://tasks.tuturuuu.com/team/boards/1',
+  ' https://tasks.tuturuuu.com/team/boards/1',
+  'https://tasks.tuturuuu.com./team/boards/1',
+  'https://tuturuuu.com./team/boards/1',
+  'https://tasks.tuturuuu.com\u3002/team/boards/1',
+  'https://tasks.tuturuuu.com\uff0e/team/boards/1',
+  '/team/%2562oards/123',
+  '/team/boards%252f123',
+  '/%2565n/team/boards/123',
+  '/team%231/boards/1',
+  '/team%3f1/boards/1',
+  '/team\uff0fboards\uff0f1',
+  '/team%ef%bc%8fboards%ef%bc%8f1',
+  'https://www.tuturuuu.com/team/boards/1',
+  'https://tuturuuu.com/tasks/en/team/boards/1',
+]) {
+  test('browser URL spelling ' + JSON.stringify(value), () => {
+    assert.deepEqual(check('const taskUrl = ' + JSON.stringify(value)), [1]);
+  });
+}
+
+for (const expression of [
+  '`${baseUrl}/` + "/team/boards/1"',
+  '`${baseUrl}//team/boards/1`',
+  '`https://tasks.tuturuuu.com${path}`',
+  '"https://tasks.tuturuuu.com" + path',
+  '`https://tuturuuu.com${locale}/${ws}/boards/${id}`',
+  '`/${ws}/boards${query}`',
+  '`${origin}${localePrefix}/${ws}/boards/${id}`',
+  '`/team/${"boards"}/1`',
+  '`https://${"tasks"}.tuturuuu.com/team/boards/1`',
+  '"/team/boards/1" as string',
+  '"/team/boards/1" satisfies string',
+  '("/team/boards/1")!',
+  '("/team" + "/boards/1") as const',
+  'new URL("/team/boards/1","https://tuturuuu.com")',
+  '"/team".concat("/boards/1")',
+]) {
+  test('literal destination in ' + expression, () => {
+    assert.deepEqual(check('const taskUrl = ' + expression), [1]);
+  });
+}
+
+test('direct SDK transport re-export as a navigation URL', () => {
+  assert.deepEqual(
+    check('export { DEFAULT_TASKS_BASE_URL as taskUrl } from "./cli/config"'),
+    [1]
+  );
+});
+
+test('transport and documentation exceptions reject near matches', () => {
+  const config = 'apps/web/src/app/[locale]/shared/navigation-config.tsx';
+  const sdk = 'packages/sdk/src/cli/config.ts';
+  for (const [file, source] of [
+    [config, 'const link = {href:"https://docs.tuturuuu.com/"}'],
+    [config, 'const link = {href:"/team/documents/doc"}'],
+    [sdk, 'const link = {href:"https://docs.tuturuuu.com"}'],
+    [sdk, 'const DEFAULT_CALENDAR_BASE_URL = "https://calendar.tuturuuu.com"'],
+    [sdk, 'const DEFAULT_TASKS_BASE_URL = "https://tasks.tuturuuu.com/"'],
+    [config, 'const DEFAULT_TASKS_BASE_URL = "https://tasks.tuturuuu.com"'],
+  ])
+    assert.deepEqual(check(source, file), [1], source);
 });

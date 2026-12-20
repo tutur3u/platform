@@ -31,12 +31,10 @@ function owner(file) {
   return workspaceOwner(parts.slice(index + 1, -1));
 }
 
-// Freeze the policy window for reproducible CI. The report uses the live clock.
-const policyClock = () => Date.UTC(2027, 0);
-
-function validateDeadline(value, now) {
+function validateDeadline(value, now = Date.now) {
   assert.match(value, /^\d{4}-\d{2}-\d{2}$/);
   const date = new Date(value);
+  assert.ok(Number.isFinite(date.getTime()), 'Invalid removal date');
   assert.equal(date.toISOString().slice(0, 10), value);
   const days = (date.getTime() - now()) / 86400000;
   assert.ok(
@@ -88,7 +86,7 @@ test('mounted workspace pages have one UI owner', () => {
     assert.ok(files.includes(file), file);
     assert.equal(owner(file), record.app);
     assert.ok(active.has(record.app));
-    validateDeadline(record.removeAfter, policyClock);
+    validateDeadline(record.removeAfter);
   }
 });
 
@@ -109,20 +107,24 @@ test('a grouped duplicate fails while inactive apps and APIs stay available', ()
 
 test('fallback removal window follows the injected clock', () => {
   const day = 86400000;
+  const today = Math.floor(Date.now() / day) * day;
+  const clock = () => today;
   const date = (days) =>
-    new Date(policyClock() + days * day).toISOString().slice(0, 10);
-  for (const value of [
-    undefined,
-    'bad',
-    date(0).slice(0, 4) + '-02-30',
-    date(-1),
-    date(0),
-    date(121),
-  ]) {
-    assert.throws(() => validateDeadline(value, policyClock));
+    new Date(today + days * day).toISOString().slice(0, 10);
+  const expiry = {
+    name: 'AssertionError',
+    message: 'Fallback removal must be within 120 days',
+  };
+  for (const bad of [undefined, 'bad', date(0).slice(0, 4) + '-02-30']) {
+    assert.throws(() => validateDeadline(bad, clock), {
+      name: 'AssertionError',
+    });
   }
-  validateDeadline(date(120), policyClock);
-  assert.throws(() => validateDeadline(date(120), () => policyClock() - day));
+  validateDeadline(date(120), clock);
+  for (const days of [-1, 0, 121]) {
+    assert.throws(() => validateDeadline(date(days), clock), expiry);
+  }
+  assert.throws(() => validateDeadline(date(120), () => today - day), expiry);
 });
 
 for (const [path, app] of [
@@ -132,7 +134,9 @@ for (const [path, app] of [
   ['lms/learn/page.tsx', 'learn'],
   ['lms/teach/page.tsx', 'teach'],
   ['finance/default.tsx', 'finance'],
-  ['finance//page.tsx', 'finance'],
+  ['//finance/page.tsx', 'finance'],
+  ['%2566inance/page.tsx', 'finance'],
+  ['Ｆinance/page.tsx', 'finance'],
   ['lms%2flearn/page.tsx', 'learn'],
 ]) {
   test('detect duplicate route ' + path, () => {
@@ -156,5 +160,23 @@ test('reject early non-JSX returns before a redirect', () => {
   assert.deepEqual(
     violations([file], new Set(['calendar']), [], () => source),
     [file]
+  );
+});
+
+test('live removal window expires as UTC advances', (t) => {
+  const day = 86400000;
+  const start = Math.floor(Date.now() / day) * day;
+  const due = new Date(start + 60 * day).toISOString().slice(0, 10);
+  let now = start;
+  t.mock.method(Date, 'now', () => now);
+  validateDeadline(due);
+  now += 61 * day;
+  assert.throws(
+    () => validateDeadline(due),
+    {
+      name: 'AssertionError',
+      message: 'Fallback removal must be within 120 days',
+    },
+    'expired fallback was accepted'
   );
 });

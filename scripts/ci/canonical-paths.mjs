@@ -1,15 +1,21 @@
+import assert from 'node:assert/strict';
 import * as registry from '../../packages/utils/src/app-mounts.ts';
 
 export function normalize(value) {
-  let decoded = value;
-  // Decode paths before splitting so escaped separators are boundaries too.
-  try {
-    decoded = decodeURIComponent(value);
-  } catch {
-    decoded = value.replace(/%([a-f0-9]{2})/gi, (_, byte) =>
-      String.fromCharCode(Number.parseInt(byte, 16))
-    );
+  let decoded = value.normalize('NFKC');
+  for (let pass = 0; pass < 5; pass++) {
+    const previous = decoded;
+    try {
+      decoded = decodeURIComponent(previous);
+    } catch {
+      decoded = previous.replace(/%([a-f0-9]{2})/gi, (_, byte) =>
+        String.fromCharCode(Number.parseInt(byte, 16))
+      );
+    }
+    decoded = decoded.normalize('NFKC');
+    if (decoded === previous) break;
   }
+  assert.ok(!/%[a-f0-9]{2}/i.test(decoded), 'Excessive path encoding');
   return decoded.replaceAll('\\', '/').toLowerCase();
 }
 
@@ -45,8 +51,15 @@ for (const app of Object.keys(registry.ONE_ORIGIN_APP_BASE_PATHS))
 hosts.set('infrastructure', 'infra');
 
 export function legacy(value, active) {
-  const input = normalize(value.replace(/^\$\//, '/'));
-  if (!input.startsWith('/') && !/^https?:/.test(input)) return false;
+  // Preserve protocol-relative URLs. An opaque origin followed by slashes
+  // denotes a path, even if the origin itself ended with a slash.
+  const input = value
+    .replace(/[\t\n\r]/g, '')
+    .replace(/^[\u0000-\u0020]+|[\u0000-\u0020]+$/g, '')
+    .replaceAll('\\', '/')
+    .replace(/^\$+\/+/, '/')
+    .replace(/([^/])\$+(?=\/|$|[?#])/g, '$1');
+  if (!input.startsWith('/') && !/^https?:/i.test(input)) return false;
   let url;
   try {
     url = new URL(input, registry.SHARED_APP_ORIGIN);
@@ -54,18 +67,27 @@ export function legacy(value, active) {
     return false;
   }
   const domain = new URL(registry.SHARED_APP_ORIGIN).hostname;
-  if (url.hostname.endsWith('.' + domain)) {
-    return active.has(hosts.get(url.hostname.slice(0, -domain.length - 1)));
+  const hostname = url.hostname
+    .replace(/[\u3002\uff0e]/g, '.')
+    .replace(/\.+$/, '')
+    .replace(/^www\./, '');
+  if (hostname.endsWith('.' + domain)) {
+    return active.has(hosts.get(hostname.slice(0, -domain.length - 1)));
   }
-  if (url.hostname !== domain) return false;
-  const parts = url.pathname.split('/').filter(Boolean);
+  if (hostname !== domain) return false;
+  // Decode only after parsing. Escaped query and fragment markers are path data.
+  const path = url.pathname.split('/').map(normalize).join('/');
+  const parts = path.split('/').filter(Boolean);
   const localized = ['en', 'vi'].includes(parts[0]);
   if (localized) parts.shift();
   if (!parts.length || parts[0] === 'api') return false;
   const mounted = mountedOwner(parts);
   if (mounted && active.has(mounted)) {
     return (
-      localized || url.pathname.includes('//') || url.pathname.endsWith('/')
+      localized ||
+      ['en', 'vi'].includes(parts[mounts.has(parts[0]) ? 1 : 2]) ||
+      path.includes('//') ||
+      path.endsWith('/')
     );
   }
   return active.has(workspaceOwner(parts.slice(1)));
