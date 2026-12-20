@@ -3,10 +3,14 @@ import { execFileSync } from 'node:child_process';
 import {
   constants as fsConstants,
   mkdirSync,
+  mkdtempSync,
   readFileSync,
+  rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
-import { join, relative } from 'node:path';
+import { tmpdir } from 'node:os';
+import { dirname, join, relative } from 'node:path';
 import test from 'node:test';
 import {
   parseJsonc,

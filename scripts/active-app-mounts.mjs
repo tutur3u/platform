@@ -21,6 +21,7 @@
 // and a signed-in acceptance receipt using the protected read credential.
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { defaultLegacyRedirectStatus } from '../packages/utils/src/legacy-redirect-defaults.mjs';
 import { APEX_MIGRATION } from './apex-migration.mjs';
 import {
   assertAllStatusKeysCanonical,
@@ -28,6 +29,7 @@ import {
   canonicalStatusKeyForApp,
   isPlainObject,
   legacyBindingName,
+  legacyKey,
   readRegularReceiptFile,
   redirectAppList,
   redirectPreimageProblems,
