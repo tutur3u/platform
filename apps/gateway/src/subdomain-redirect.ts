@@ -4,6 +4,7 @@ import {
   parseOneOriginRedirectStatus,
 } from '../../../packages/utils/src/one-origin-routing';
 import { publicAssets as LEARN_PUBLIC_ASSETS } from '../../learn/src/start-bridge/public-assets.bridge.gen';
+import { publicAssets as PAY_PUBLIC_ASSETS } from '../../pay/src/start-bridge/public-assets.bridge.gen';
 import { publicAssets as NOVA_PUBLIC_ASSETS } from '../../nova/src/start-bridge/public-assets.bridge.gen';
 import { PUBLIC_ASSETS as TASKS_PUBLIC_ASSETS } from '../../tasks/src/runtime/public-assets';
 import { publicAssets as TEACH_PUBLIC_ASSETS } from '../../teach/src/start-bridge/public-assets.bridge.gen';
@@ -112,6 +113,21 @@ const APP_MACHINE_PATHS = new Map([
   ['calendar', localizedPrefixes(['/_calendar/functions'])],
   ['mail', localizedPrefixes(['/_mail'])],
   ['nova', localizedPrefixes(['/monitoring'])],
+  [
+    'pay',
+    localizedPrefixes([
+      '/checkout',
+      '/checkouts',
+      '/invoice',
+      '/invoices',
+      '/payment',
+      '/payments',
+      '/callback',
+      '/callbacks',
+      '/webhook',
+      '/webhooks',
+    ]),
+  ],
   ['research', localizedPrefixes(['/login'])],
   ['tasks', localizedPrefixes(['/webhooks'])],
   [
@@ -124,10 +140,14 @@ const APP_MACHINE_PATHS = new Map([
     ]),
   ],
 ]);
-const APP_MACHINE_PATH_PATTERNS = new Map<string, readonly RegExp[]>([]);
+const APP_MACHINE_PATH_PATTERNS = new Map<string, readonly RegExp[]>([
+  // Polar checkout success return URL (`/<wsId>/billing/success?checkoutId=...`).
+  ['pay', [/^\/(?:(?:en|vi)\/)?[^/]+\/billing\/success(?:\/|$)/u]],
+]);
 const APP_PUBLIC_ASSETS = new Map<string, ReadonlySet<string>>([
   ['learn', LEARN_PUBLIC_ASSETS],
   ['nova', NOVA_PUBLIC_ASSETS],
+  ['pay', PAY_PUBLIC_ASSETS],
   ['tasks', TASKS_PUBLIC_ASSETS],
   ['teach', TEACH_PUBLIC_ASSETS],
 ]);

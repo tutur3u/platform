@@ -58,10 +58,11 @@
     }
   ],
   "reviewedAdditions": {
-    "apps": ["chat", "cms"],
+    "apps": ["chat", "cms", "pay"],
     "vars": {
       "CHAT_LEGACY_REDIRECT_STATUS": "307",
-      "CMS_LEGACY_REDIRECT_STATUS": "307"
+      "CMS_LEGACY_REDIRECT_STATUS": "307",
+      "PAY_LEGACY_REDIRECT_STATUS": "307"
     },
     "services": [
       {
@@ -71,8 +72,12 @@
       {
         "binding": "APP_CMS",
         "service": "tuturuuu-cms"
+      },
+      {
+        "binding": "APP_PAY",
+        "service": "tuturuuu-pay"
       }
     ],
-    "reason": "Chat and CMS legacy hosts render at the 307 canary from apps/gateway/redirect-apps. No route sends their hosts to the redirect Worker yet, so the additions change no serving redirect."
+    "reason": "Chat, CMS and Pay legacy hosts render at the 307 canary from apps/gateway/redirect-apps. No route sends their hosts to the redirect Worker yet, so the additions change no serving redirect."
   }
 }
