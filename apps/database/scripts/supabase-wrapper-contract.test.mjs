@@ -41,6 +41,7 @@ const RUN_COMMAND_IMPORTERS = [
   'verify-external-project-page-versions-contract.mjs',
   'verify-external-project-storage-analytics-contract.mjs',
   'verify-fee-lock-database-contract.mjs',
+  'verify-finance-instruments-db.mjs',
   'verify-ieeai-free-invite.mjs',
   'verify-inventory-offline-contract.mjs',
   'verify-office-create-item.mjs',
