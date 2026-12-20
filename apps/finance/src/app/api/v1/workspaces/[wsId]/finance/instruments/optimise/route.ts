@@ -14,7 +14,9 @@ import {
 } from '@tuturuuu/apis/finance/request-access';
 import {
   bestSale,
+  bestSaleWithReinvest,
   compareRollover,
+  DEFAULT_ROLL_DAY,
   type LotContext,
   planCashNeed,
   terminalValue,
@@ -35,6 +37,9 @@ const OptimiseBodySchema = z.object({
   from: IsoDateSchema.optional(),
   horizon: IsoDateSchema,
   alternative_rate: z.number().min(0).max(50),
+  reinvest: z.boolean().optional(),
+  roll_day: z.number().int().min(1).max(3650).optional(),
+  rate_offset: z.number().min(-20).max(20).optional(),
   cash_need: z
     .object({
       amount: PositiveMoneySchema,
@@ -95,6 +100,9 @@ export async function POST(
     );
   }
   const altRateBp = Math.round(parsed.data.alternative_rate * 100);
+  const reinvestEnabled = parsed.data.reinvest ?? false;
+  const rollDay = parsed.data.roll_day ?? DEFAULT_ROLL_DAY;
+  const rateOffsetBp = Math.round((parsed.data.rate_offset ?? 0) * 100);
   const planOpts = { from, horizon, alternativeRate: altRateBp };
 
   const { data, error } = await callPrivateInstrumentRpc<DbPortfolioPayload>(
@@ -121,6 +129,8 @@ export async function POST(
   const lotPlans: Array<Record<string, unknown>> = [];
   let totalBestTerminal = 0;
   let totalSellTodayTerminal = 0;
+  let totalBestWithReinvest = 0;
+  let hasUnpriceableLots = false;
 
   for (const lot of data.lots ?? []) {
     if (lot.is_redacted) {
@@ -128,6 +138,7 @@ export async function POST(
         lotId: lot.id,
         isRedacted: true,
         bestSale: null,
+        bestWithReinvest: null,
         sellTodayTerminal: null,
       });
       continue;
@@ -135,20 +146,46 @@ export async function POST(
 
     const ctx = toLotContext(lot, tablesById, seriesById, from, true);
     if (!ctx) {
+      hasUnpriceableLots = true;
       lotPlans.push({
         lotId: lot.id,
         isRedacted: false,
         bestSale: null,
+        bestWithReinvest: null,
         error: 'Rate table unavailable for lot',
       });
       continue;
     }
     visibleContexts.push(ctx);
+    const activeRow = (data.rate_tables ?? []).find(
+      (t) => t.product_id === lot.product_id && t.status === 'active'
+    );
+    const reinvestTable =
+      (activeRow ? tablesById.get(activeRow.id) : null) ?? ctx.table;
+
     try {
       const best = bestSale(ctx, planOpts);
       const sellToday = terminalValue(ctx, from, planOpts);
       totalBestTerminal += Math.round(best.value);
       totalSellTodayTerminal += Math.round(sellToday);
+
+      let bestWithReinvestPayload: Record<string, unknown> | null = null;
+      if (reinvestEnabled) {
+        const rw = bestSaleWithReinvest(ctx, reinvestTable, planOpts, {
+          rollDay,
+          rateOffsetBp,
+          wholeCertificates: true,
+        });
+        totalBestWithReinvest += Math.round(rw.withReinvest.value);
+        bestWithReinvestPayload = {
+          saleDate: rw.withReinvest.saleDate,
+          daysHeld: rw.withReinvest.daysHeld,
+          terminalValue: Math.round(rw.withReinvest.value),
+          dateDeltaDays: rw.dateDeltaDays,
+          valueDelta: Math.round(rw.valueDelta),
+        };
+      }
+
       lotPlans.push({
         lotId: lot.id,
         isRedacted: false,
@@ -157,13 +194,16 @@ export async function POST(
           daysHeld: best.daysHeld,
           terminalValue: Math.round(best.value),
         },
+        bestWithReinvest: bestWithReinvestPayload,
         sellTodayTerminal: Math.round(sellToday),
       });
     } catch (err) {
+      hasUnpriceableLots = true;
       lotPlans.push({
         lotId: lot.id,
         isRedacted: false,
         bestSale: null,
+        bestWithReinvest: null,
         error: err instanceof Error ? err.message : 'Unable to optimise lot',
       });
     }
@@ -178,17 +218,21 @@ export async function POST(
         parsed.data.cash_need.date,
         planOpts
       );
+      const incomplete =
+        Boolean(data.has_hidden_confidential_lots) || hasUnpriceableLots;
       cashNeed = {
         ...plan,
+        shortfall: incomplete ? null : plan.shortfall,
         incompleteDueToConfidentialLots: Boolean(
           data.has_hidden_confidential_lots
         ),
+        incompleteDueToUnpriceableLots: hasUnpriceableLots,
       };
     } catch (err) {
       return NextResponse.json(
         {
           message:
-            err instanceof Error ? err.message : 'Invalid cash-need request',
+            err instanceof Error ? err.message : 'Unable to plan cash need',
         },
         { status: 400 }
       );
@@ -197,67 +241,85 @@ export async function POST(
 
   let rollover = null;
   if (parsed.data.rollover_lot_id) {
-    const rawLot = (data.lots ?? []).find(
+    const targetRow = (data.lots ?? []).find(
       (l) => l.id === parsed.data.rollover_lot_id
     );
-    if (!rawLot) {
+    if (!targetRow || targetRow.is_redacted) {
       return NextResponse.json(
-        { message: 'Resource not found' },
+        { message: 'Rollover lot not found' },
         { status: 404 }
       );
     }
-    if (rawLot.is_redacted) {
-      return NextResponse.json(
-        { message: 'Insufficient permissions for confidential instruments' },
-        { status: 403 }
-      );
-    }
-    const ctx = toLotContext(rawLot, tablesById, seriesById, from, true);
-    const activeTableRow = (data.rate_tables ?? []).find(
-      (t) => t.product_id === rawLot.product_id && t.status === 'active'
+    const targetCtx = toLotContext(
+      targetRow,
+      tablesById,
+      seriesById,
+      from,
+      true
     );
-    if (ctx && activeTableRow) {
-      const activeTable = toS1RateTable(activeTableRow);
+    const activeTableRow = (data.rate_tables ?? []).find(
+      (t) => t.product_id === targetRow.product_id && t.status === 'active'
+    );
+    const activeTable = activeTableRow
+      ? tablesById.get(activeTableRow.id)
+      : null;
+    if (targetCtx && activeTable) {
+      const newTier = tierAtPurchase(
+        activeTable,
+        targetCtx.lot.faceValue,
+        targetCtx.lot.quantity
+      );
       const freshCtx: LotContext = {
         lot: {
-          id: `${ctx.lot.id}:rollover`,
-          quantity: ctx.lot.quantity,
-          faceValue: ctx.lot.faceValue,
+          ...targetCtx.lot,
           purchaseDate: from,
           rateTableId: activeTable.id,
-          tierIndex: tierAtPurchase(
-            activeTable,
-            ctx.lot.faceValue,
-            ctx.lot.quantity
-          ),
+          tierIndex: newTier,
         },
         table: activeTable,
         coupons: [],
       };
-      const cmp = compareRollover(ctx, freshCtx, planOpts);
+      const cmp = compareRollover(targetCtx, freshCtx, planOpts);
       rollover = {
-        lotId: rawLot.id,
-        keep: { ...cmp.keep, value: Math.round(cmp.keep.value) },
-        roll: { ...cmp.roll, value: Math.round(cmp.roll.value) },
+        lotId: targetRow.id,
+        keep: {
+          saleDate: cmp.keep.saleDate,
+          daysHeld: cmp.keep.daysHeld,
+          value: Math.round(cmp.keep.value),
+        },
+        roll: {
+          saleDate: cmp.roll.saleDate,
+          daysHeld: cmp.roll.daysHeld,
+          value: Math.round(cmp.roll.value),
+        },
         topUp: cmp.topUp,
         gain: Math.round(cmp.gain),
       };
     }
   }
 
-  const totals = data.has_hidden_confidential_lots
-    ? null
-    : {
-        bestTerminalValue: totalBestTerminal,
-        sellTodayTerminalValue: totalSellTodayTerminal,
-      };
-
   return NextResponse.json({
     from,
     horizon,
     alternativeRate: parsed.data.alternative_rate,
-    hasHiddenConfidentialLots: Boolean(data.has_hidden_confidential_lots),
-    totals,
+    reinvest: reinvestEnabled,
+    rollDay,
+    rateOffset: parsed.data.rate_offset ?? 0,
+    hasHiddenConfidentialLots: data.has_hidden_confidential_lots,
+    hasUnpriceableLots,
+    totals:
+      data.has_hidden_confidential_lots || hasUnpriceableLots
+        ? null
+        : {
+            bestTerminalValue: totalBestTerminal,
+            sellTodayTerminalValue: totalSellTodayTerminal,
+            bestWithReinvestTerminalValue: reinvestEnabled
+              ? totalBestWithReinvest
+              : null,
+            reinvestValueDelta: reinvestEnabled
+              ? totalBestWithReinvest - totalBestTerminal
+              : null,
+          },
     lots: lotPlans,
     cashNeed,
     rollover,

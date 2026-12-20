@@ -20,6 +20,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@tuturuuu/ui/select';
+import { Switch } from '@tuturuuu/ui/switch';
 import { useLocale, useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { formatInstrumentMoney } from './format';
@@ -41,6 +42,9 @@ export function OptimiserView({ wsId, lots, currency }: OptimiserViewProps) {
   const [cashNeedAmount, setCashNeedAmount] = useState('');
   const [cashNeedDate, setCashNeedDate] = useState('');
   const [rolloverLotId, setRolloverLotId] = useState('');
+  const [reinvest, setReinvest] = useState(false);
+  const [rollDay, setRollDay] = useState('184');
+  const [rateOffset, setRateOffset] = useState('0');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<OptimiserResponse | null>(null);
@@ -60,7 +64,12 @@ export function OptimiserView({ wsId, lots, currency }: OptimiserViewProps) {
       const payload: Record<string, unknown> = {
         horizon,
         alternative_rate: Number(altRate),
+        reinvest,
       };
+      if (reinvest) {
+        payload.roll_day = Math.round(Number(rollDay) || 184);
+        payload.rate_offset = Number(rateOffset) || 0;
+      }
       if (cashNeedAmount.trim() && cashNeedDate.trim()) {
         payload.cash_need = {
           amount: Math.round(Number(cashNeedAmount)),
@@ -145,14 +154,14 @@ export function OptimiserView({ wsId, lots, currency }: OptimiserViewProps) {
 
             <div className="space-y-1.5">
               <Label htmlFor="opt-need-date">
-                {t('optimiser.need_date_label')}
+                {t('optimiser.cash_need_date_label')}
               </Label>
               <Input
                 id="opt-need-date"
                 type="date"
                 value={cashNeedDate}
                 onChange={(e) => setCashNeedDate(e.target.value)}
-                placeholder={t('optimiser.need_date_placeholder')}
+                placeholder={t('optimiser.cash_need_date_placeholder')}
               />
             </div>
 
@@ -166,17 +175,61 @@ export function OptimiserView({ wsId, lots, currency }: OptimiserViewProps) {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="none">
-                    {t('optimiser.rollover_lot_placeholder')}
+                    {t('optimiser.rollover_none')}
                   </SelectItem>
                   {visibleLots.map((lot) => (
                     <SelectItem key={lot.id} value={lot.id}>
-                      {lot.underlying_series ?? lot.id.slice(0, 8)} (
-                      {lot.purchase_date})
+                      {lot.purchase_date} · {lot.quantity}×
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             </div>
+
+            <div className="flex items-center justify-between gap-2 rounded-md border px-3 py-2">
+              <Label htmlFor="opt-reinvest">
+                {t('optimiser.reinvest_toggle')}
+              </Label>
+              <Switch
+                id="opt-reinvest"
+                checked={reinvest}
+                onCheckedChange={setReinvest}
+              />
+            </div>
+
+            {reinvest && (
+              <>
+                <div className="space-y-1.5">
+                  <Label htmlFor="opt-roll-day">
+                    {t('projection.roll_day_label')}
+                  </Label>
+                  <Input
+                    id="opt-roll-day"
+                    type="number"
+                    min={1}
+                    max={1830}
+                    value={rollDay}
+                    onChange={(e) => setRollDay(e.target.value)}
+                    placeholder={t('projection.roll_day_placeholder')}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="opt-rate-offset">
+                    {t('projection.rate_offset_label')}
+                  </Label>
+                  <Input
+                    id="opt-rate-offset"
+                    type="number"
+                    step="0.5"
+                    min={-20}
+                    max={20}
+                    value={rateOffset}
+                    onChange={(e) => setRateOffset(e.target.value)}
+                    placeholder={t('projection.rate_offset_placeholder')}
+                  />
+                </div>
+              </>
+            )}
 
             <div className="md:col-span-2 lg:col-span-5 flex justify-end">
               <Button type="submit" disabled={loading}>
@@ -215,28 +268,51 @@ export function OptimiserView({ wsId, lots, currency }: OptimiserViewProps) {
                 {result.lots.map((plan) => (
                   <div
                     key={plan.lotId}
-                    className="flex items-center justify-between rounded-lg bg-muted/50 p-3 text-sm"
+                    className="space-y-1 rounded-lg bg-muted/50 p-3 text-sm"
                   >
-                    <div>
-                      <div className="font-medium">
-                        {plan.lotId.slice(0, 8)}
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <div className="font-medium">
+                          {plan.lotId.slice(0, 8)}
+                        </div>
+                        <div className="text-muted-foreground text-xs">
+                          {plan.isRedacted
+                            ? t('holdings.confidential_badge')
+                            : plan.bestSale
+                              ? t('optimiser.best_date', {
+                                  date: plan.bestSale.saleDate,
+                                  days: plan.bestSale.daysHeld,
+                                })
+                              : (plan.error ?? '—')}
+                        </div>
                       </div>
-                      <div className="text-muted-foreground text-xs">
+                      <div className="font-mono text-sm tabular-nums">
                         {plan.isRedacted
-                          ? t('holdings.confidential_badge')
-                          : plan.bestSale
-                            ? t('optimiser.best_date', {
-                                date: plan.bestSale.saleDate,
-                                days: plan.bestSale.daysHeld,
-                              })
-                            : plan.error ?? '—'}
+                          ? formatInstrumentMoney(null, locale, currency, true)
+                          : money(plan.bestSale?.terminalValue)}
                       </div>
                     </div>
-                    <div className="font-mono text-sm tabular-nums">
-                      {plan.isRedacted
-                        ? formatInstrumentMoney(null, locale, currency, true)
-                        : money(plan.bestSale?.terminalValue)}
-                    </div>
+
+                    {!plan.isRedacted && plan.bestWithReinvest && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-1.5 text-xs">
+                        <span className="text-muted-foreground">
+                          {t('optimiser.best_with_reinvest', {
+                            date: plan.bestWithReinvest.saleDate,
+                            deltaDays: plan.bestWithReinvest.dateDeltaDays,
+                          })}
+                        </span>
+                        <Badge
+                          variant={
+                            plan.bestWithReinvest.valueDelta >= 0
+                              ? 'default'
+                              : 'secondary'
+                          }
+                        >
+                          {plan.bestWithReinvest.valueDelta >= 0 ? '+' : ''}
+                          {money(plan.bestWithReinvest.valueDelta)}
+                        </Badge>
+                      </div>
+                    )}
                   </div>
                 ))}
               </CardContent>
@@ -287,7 +363,9 @@ export function OptimiserView({ wsId, lots, currency }: OptimiserViewProps) {
                   </CardHeader>
                   <CardContent className="space-y-2">
                     <div className="flex items-center justify-between text-sm">
-                      <span>{t('optimiser.rollover_gain', { amount: '' })}</span>
+                      <span>
+                        {t('optimiser.rollover_gain', { amount: '' })}
+                      </span>
                       <Badge
                         variant={
                           result.rollover.gain >= 0 ? 'default' : 'secondary'

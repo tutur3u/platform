@@ -4470,6 +4470,7 @@
     },
     "errors": {
       "action_failed": "Không thể hoàn tất yêu cầu.",
+      "idempotency_conflict": "Xung đột yêu cầu: lần gửi trước có thể đã thành công. Đóng và mở lại để tạo mục mới.",
       "load_failed": "Không thể tải danh mục chứng chỉ tiền gửi."
     },
     "holdings": {
@@ -4486,11 +4487,18 @@
       "empty": "Chưa có lô chứng chỉ nào. Tạo sản phẩm, bảng lãi suất và lô đầu tiên để bắt đầu.",
       "formula_note": "Tiền nhận khi bán = số chứng chỉ × mệnh giá + lãi theo bảng − tổng lãi đã nhận. Lãi suất của kỳ hạn đạt được vào ngày bán áp dụng cho toàn bộ số ngày nắm giữ.",
       "heading": "Danh mục đang nắm giữ",
+      "hidden_confidential_notice": "Một số lô bảo mật đang bị ẩn và không tính vào tổng.",
       "review_queue_sub": "Biên lai trùng ngày mua lô không tự động gán theo quy tắc O1. Vui lòng xác nhận hoặc bỏ qua từng mục.",
       "review_queue_title": "Chờ duyệt lãi định kỳ (trùng ngày mua)",
       "sell_by_chip": "Bán trước {date}",
       "wait_chip": "Chờ đến {date}",
       "wallet_balance_notice": "Số dư ví lưu ký vẫn hiển thị với người có quyền xem ví trừ khi ví lưu ký bị giới hạn qua danh sách ví của vai trò."
+    },
+    "kpi": {
+      "coupons_paid": "Lãi định kỳ đã nhận",
+      "principal": "Giá trị gốc",
+      "return_to_date": "Lãi tích lũy đến nay",
+      "sale_value_today": "Giá trị bán hôm nay"
     },
     "lot_detail": {
       "band_applies_all_days": "Lãi suất bậc ngày bán áp dụng cho mọi ngày nắm giữ",
@@ -4515,6 +4523,7 @@
       "alt_yield_label": "Lãi suất thay thế (% / năm)",
       "alt_yield_placeholder": "Nhập lãi suất thay thế theo năm, VD: 5.0",
       "best_date": "Ngày bán tối ưu: {date} (ngày thứ {days})",
+      "best_with_reinvest": "Có tái đầu tư: {date} ({deltaDays} ngày so với gốc)",
       "cash_need_date_label": "Ngày cần tiền mặt",
       "cash_need_date_placeholder": "Chọn ngày cần tiền (YYYY-MM-DD)",
       "cash_need_heading": "Phương án đáp ứng nhu cầu tiền",
@@ -4526,6 +4535,7 @@
       "need_date_label": "Ngày cần tiền",
       "need_date_placeholder": "Chọn ngày cần tiền (YYYY-MM-DD)",
       "recommended_plan": "Kế hoạch đề xuất",
+      "reinvest_toggle": "Tái đầu tư khi đảo kỳ",
       "rollover_gain": "Chênh lệch tại ngày đích: {amount}",
       "rollover_heading": "So sánh đảo sang bảng mới",
       "rollover_lot_label": "So sánh đảo lô sang bảng mới",
@@ -4533,6 +4543,46 @@
       "rollover_none": "Không chọn",
       "rollover_topup": "Cần bù thêm: {amount}",
       "shortfall": "Phần còn thiếu cần bù: {amount}"
+    },
+    "projection": {
+      "doubling_none": "Thời gian gấp đôi: —",
+      "doubling_years": "Gấp đôi sau {years} năm",
+      "effective_rate": "Lãi suất thực năm: {rate}%",
+      "horizon_label": "Kỳ hạn (năm)",
+      "horizon_placeholder": "20",
+      "in_years": "Sau {years} năm",
+      "inflation_adjusted_toggle": "Điều chỉnh lạm phát",
+      "inflation_label": "Lạm phát (%)",
+      "inflation_placeholder": "4",
+      "next_rate_change": "Bậc lãi kế tiếp",
+      "per_lot_title": "Chi tiết dự phóng từng lô",
+      "plan_rate_col": "Lãi suất khi đó",
+      "plan_return_col": "Lãi khi đó",
+      "plan_sale_col": "Bán dự kiến",
+      "projected_tag": "dự phóng",
+      "rate_offset_label": "Độ lệch lãi suất (%)",
+      "rate_offset_placeholder": "0",
+      "reinvest_label": "Tái đầu tư",
+      "roll_day_label": "Ngày đảo kỳ",
+      "roll_day_placeholder": "184",
+      "rvc_coupons_line": "Lãi định kỳ cộng dồn",
+      "rvc_crossover": "Lãi tích lũy vượt lãi định kỳ vào ngày {date}.",
+      "rvc_no_crossover": "Chưa có điểm cắt trong khoảng nắm giữ dự kiến.",
+      "rvc_return_line": "Lãi tích lũy",
+      "rvc_title": "Lãi tích lũy so với lãi định kỳ đã nhận",
+      "scenario_m2": "Giảm 2 điểm %",
+      "scenario_m4": "Giảm 4 điểm %",
+      "scenario_none": "Không tái đầu tư",
+      "scenario_today": "Lãi suất hiện tại",
+      "scenarios_description": "So sánh lãi suất hiện tại, giảm 2 điểm %, giảm 4 điểm % và không tái đầu tư.",
+      "scenarios_title": "Dự phóng tái đầu tư dài hạn",
+      "settings_note": "Tái đầu tư theo số chứng chỉ nguyên mỗi kỳ đảo; phần dư và lãi định kỳ hưởng lãi suất thay thế.",
+      "settings_title": "Cài đặt dự phóng",
+      "stacked_description": "Nét đậm đến hôm nay; nét mờ dự phóng đến ngày bán dự kiến của từng lô.",
+      "stacked_title": "Lãi tích lũy theo từng lô",
+      "tier_col": "Hạng",
+      "today_marker": "Hôm nay",
+      "total_label": "Tổng"
     },
     "rate_tables": {
       "active_badge": "Đang hiệu lực",
@@ -4568,10 +4618,18 @@
       "sell_by": "Mốc cần bán trước"
     },
     "subtitle": "Giá trị chuyển nhượng hôm nay, mốc đổi lãi suất và ngày bán tối ưu.",
+    "table": {
+      "bought": "Ngày mua",
+      "days": "Số ngày",
+      "qty": "SL",
+      "rate": "Lãi suất",
+      "table_return": "Lãi theo bảng"
+    },
     "tabs": {
       "holdings": "Danh mục nắm giữ",
       "lot_detail": "Chi tiết lô",
       "optimiser": "Tối ưu bán / giữ",
+      "projection": "Dự phóng",
       "rate_tables": "Bảng lãi suất & mã lô"
     },
     "title": "Chứng chỉ tiền gửi"

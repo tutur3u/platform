@@ -36,6 +36,7 @@ export const endpoints: readonly BridgeEndpoint[] = sortEndpoints([
   { pattern: "/api/v1/workspaces/[wsId]/finance/instruments/optimise", module: lazyRouteModule(() => import('../app/api/v1/workspaces/[wsId]/finance/instruments/optimise/route'), ["POST"]) },
   { pattern: "/api/v1/workspaces/[wsId]/finance/instruments/portfolio", module: lazyRouteModule(() => import('../app/api/v1/workspaces/[wsId]/finance/instruments/portfolio/route'), ["GET"]) },
   { pattern: "/api/v1/workspaces/[wsId]/finance/instruments/products", module: lazyRouteModule(() => import('../app/api/v1/workspaces/[wsId]/finance/instruments/products/route'), ["GET","POST"]) },
+  { pattern: "/api/v1/workspaces/[wsId]/finance/instruments/projection", module: lazyRouteModule(() => import('../app/api/v1/workspaces/[wsId]/finance/instruments/projection/route'), ["GET"]) },
   { pattern: "/api/v1/workspaces/[wsId]/finance/instruments/rate-tables/[tableId]", module: lazyRouteModule(() => import('../app/api/v1/workspaces/[wsId]/finance/instruments/rate-tables/[tableId]/route'), ["POST","PATCH"]) },
   { pattern: "/api/v1/workspaces/[wsId]/finance/instruments/rate-tables", module: lazyRouteModule(() => import('../app/api/v1/workspaces/[wsId]/finance/instruments/rate-tables/route'), ["GET","POST"]) },
   { pattern: "/api/v1/workspaces/[wsId]/finance/instruments/series", module: lazyRouteModule(() => import('../app/api/v1/workspaces/[wsId]/finance/instruments/series/route'), ["GET","POST"]) },

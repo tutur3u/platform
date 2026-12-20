@@ -4470,6 +4470,7 @@
     },
     "errors": {
       "action_failed": "Could not complete request.",
+      "idempotency_conflict": "Request conflict: a previous submission may already have succeeded. Close and reopen to start a new entry.",
       "load_failed": "Could not load certificates portfolio."
     },
     "holdings": {
@@ -4486,11 +4487,18 @@
       "empty": "No certificate lots yet. Add a product, rate table, and your first lot to begin.",
       "formula_note": "If sold today = certificates × face value + table return − coupons already paid. The rate of the band reached on the sale day applies to every day held.",
       "heading": "Holdings",
+      "hidden_confidential_notice": "Some confidential lots are hidden and excluded from totals.",
       "review_queue_sub": "Receipts landing on a lot purchase date are never auto-assigned under O1. Confirm or dismiss each item.",
       "review_queue_title": "Pending coupon review (same-day buy)",
       "sell_by_chip": "Sell by {date}",
       "wait_chip": "Wait until {date}",
       "wallet_balance_notice": "Holding wallet balance remains visible to wallet viewers unless the holding wallet is restricted by role whitelist."
+    },
+    "kpi": {
+      "coupons_paid": "Coupons paid",
+      "principal": "Principal",
+      "return_to_date": "Return to date",
+      "sale_value_today": "Sale value today"
     },
     "lot_detail": {
       "band_applies_all_days": "Sale-day band rate applies to all days held",
@@ -4515,6 +4523,7 @@
       "alt_yield_label": "Alternative yield (% / year)",
       "alt_yield_placeholder": "Enter annual alternative yield, e.g. 5.0",
       "best_date": "Best sell date: {date} (day {days})",
+      "best_with_reinvest": "With reinvest: {date} ({deltaDays}d vs baseline)",
       "cash_need_date_label": "Cash need date",
       "cash_need_date_placeholder": "Select cash-need date (YYYY-MM-DD)",
       "cash_need_heading": "Cash need plan",
@@ -4526,6 +4535,7 @@
       "need_date_label": "Needed by date",
       "need_date_placeholder": "Select cash-need date (YYYY-MM-DD)",
       "recommended_plan": "Recommended plan",
+      "reinvest_toggle": "Reinvest proceeds on roll",
       "rollover_gain": "Net gain at horizon: {amount}",
       "rollover_heading": "Rollover comparison",
       "rollover_lot_label": "Compare rollover for lot",
@@ -4533,6 +4543,46 @@
       "rollover_none": "None",
       "rollover_topup": "Top-up required: {amount}",
       "shortfall": "Shortfall to cover: {amount}"
+    },
+    "projection": {
+      "doubling_none": "Doubling time: —",
+      "doubling_years": "Doubles every {years} years",
+      "effective_rate": "Effective annual rate: {rate}%",
+      "horizon_label": "Horizon (years)",
+      "horizon_placeholder": "20",
+      "in_years": "In {years} years",
+      "inflation_adjusted_toggle": "Inflation-adjusted",
+      "inflation_label": "Inflation (%)",
+      "inflation_placeholder": "4",
+      "next_rate_change": "Next rate change",
+      "per_lot_title": "Per-lot projection",
+      "plan_rate_col": "Rate then",
+      "plan_return_col": "Return then",
+      "plan_sale_col": "Planned sale",
+      "projected_tag": "projected",
+      "rate_offset_label": "Rate offset (%)",
+      "rate_offset_placeholder": "0",
+      "reinvest_label": "Reinvest proceeds",
+      "roll_day_label": "Roll day",
+      "roll_day_placeholder": "184",
+      "rvc_coupons_line": "Cumulative coupons",
+      "rvc_crossover": "Return overtakes coupons on {date}.",
+      "rvc_no_crossover": "No crossover within the planned holding range.",
+      "rvc_return_line": "Cumulative return",
+      "rvc_title": "Return earned vs coupons received",
+      "scenario_m2": "Rates −2 pts",
+      "scenario_m4": "Rates −4 pts",
+      "scenario_none": "No reinvesting",
+      "scenario_today": "Today’s rates",
+      "scenarios_description": "Compares today’s rates, −2 pts, −4 pts, and holding cash without reinvesting.",
+      "scenarios_title": "Long-term reinvest projection",
+      "settings_note": "Whole-certificate reinvestment on each roll; remainder and coupons earn the alternative rate.",
+      "settings_title": "Projection settings",
+      "stacked_description": "Solid up to today; faded projection through each lot’s planned sale.",
+      "stacked_title": "Return earned over time, by lot",
+      "tier_col": "Tier",
+      "today_marker": "Today",
+      "total_label": "Total"
     },
     "rate_tables": {
       "active_badge": "Active",
@@ -4568,10 +4618,18 @@
       "sell_by": "Next sell-by"
     },
     "subtitle": "Sell-back value, band changes, and the best time to sell.",
+    "table": {
+      "bought": "Bought",
+      "days": "Days",
+      "qty": "Qty",
+      "rate": "Rate",
+      "table_return": "Table return"
+    },
     "tabs": {
       "holdings": "Holdings",
       "lot_detail": "Lot detail",
       "optimiser": "Optimiser",
+      "projection": "Projection",
       "rate_tables": "Rate tables & series"
     },
     "title": "Certificates of deposit"

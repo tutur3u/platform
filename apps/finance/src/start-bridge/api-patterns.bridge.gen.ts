@@ -30,6 +30,7 @@ export const appApiPatterns = [
   "/api/v1/workspaces/[wsId]/finance/instruments/optimise",
   "/api/v1/workspaces/[wsId]/finance/instruments/portfolio",
   "/api/v1/workspaces/[wsId]/finance/instruments/products",
+  "/api/v1/workspaces/[wsId]/finance/instruments/projection",
   "/api/v1/workspaces/[wsId]/finance/instruments/rate-tables",
   "/api/v1/workspaces/[wsId]/finance/instruments/rate-tables/[tableId]",
   "/api/v1/workspaces/[wsId]/finance/instruments/series",

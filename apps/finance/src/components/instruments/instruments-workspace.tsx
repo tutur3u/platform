@@ -14,13 +14,17 @@ import {
 } from './instrument-dialogs';
 import { LotDetailView } from './lot-detail-view';
 import { OptimiserView } from './optimiser-view';
+import { ProjectionView } from './projection-view';
 import { RateTablesView } from './rate-tables-view';
 import type {
   InstrumentLotRow,
   PortfolioResponse,
+  ProjectionResponse,
   ValuationResponse,
   WalletOption,
 } from './types';
+
+type InstrumentTab = 'holdings' | 'lot' | 'projection' | 'optimiser' | 'rates';
 
 interface InstrumentsWorkspaceProps {
   wsId: string;
@@ -29,6 +33,7 @@ interface InstrumentsWorkspaceProps {
   canCreateConfidential: boolean;
   initialPortfolio?: PortfolioResponse;
   initialValuation?: ValuationResponse | null;
+  initialProjection?: ProjectionResponse | null;
   wallets?: WalletOption[];
 }
 
@@ -39,12 +44,11 @@ export function InstrumentsWorkspace({
   canCreateConfidential,
   initialPortfolio,
   initialValuation = null,
+  initialProjection = null,
   wallets = [],
 }: InstrumentsWorkspaceProps) {
   const t = useTranslations('finance-instruments');
-  const [tab, setTab] = useState<'holdings' | 'lot' | 'optimiser' | 'rates'>(
-    'holdings'
-  );
+  const [tab, setTab] = useState<InstrumentTab>('holdings');
   const [portfolio, setPortfolio] = useState<PortfolioResponse>(
     initialPortfolio ?? {
       products: [],
@@ -145,15 +149,11 @@ export function InstrumentsWorkspace({
         </Alert>
       )}
 
-      <Tabs
-        value={tab}
-        onValueChange={(val) =>
-          setTab(val as 'holdings' | 'lot' | 'optimiser' | 'rates')
-        }
-      >
+      <Tabs value={tab} onValueChange={(val) => setTab(val as InstrumentTab)}>
         <TabsList>
           <TabsTrigger value="holdings">{t('tabs.holdings')}</TabsTrigger>
           <TabsTrigger value="lot">{t('tabs.lot_detail')}</TabsTrigger>
+          <TabsTrigger value="projection">{t('tabs.projection')}</TabsTrigger>
           <TabsTrigger value="optimiser">{t('tabs.optimiser')}</TabsTrigger>
           <TabsTrigger value="rates">{t('tabs.rate_tables')}</TabsTrigger>
         </TabsList>
@@ -168,8 +168,8 @@ export function InstrumentsWorkspace({
               setSelectedLotId(id);
               setTab('lot');
             }}
-            onOpenSell={setSellLot}
-            onOpenCoupon={setCouponLot}
+            onOpenSell={(lot) => setSellLot(lot)}
+            onOpenCoupon={(lot) => setCouponLot(lot)}
             onResolveCouponReview={handleResolveCouponReview}
           />
         </TabsContent>
@@ -181,6 +181,14 @@ export function InstrumentsWorkspace({
             onSelectLot={setSelectedLotId}
             valuation={selectedValuation}
             currency={currency}
+          />
+        </TabsContent>
+
+        <TabsContent value="projection" className="mt-4">
+          <ProjectionView
+            wsId={wsId}
+            currency={currency}
+            initialProjection={initialProjection}
           />
         </TabsContent>
 
