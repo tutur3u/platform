@@ -98,6 +98,13 @@ describe('server function inventory', () => {
 });
 
 describe.each(Object.keys(GATED_SERVER_FUNCTIONS))('%s', (name) => {
+  it('refuses a verified staff guest on direct data calls', async () => {
+    world.membershipType = 'GUEST';
+    await expectNotFound(() => call(name, WORKSPACE.id));
+    expect(world.flagReads).toEqual([]);
+    expect(world.setCookies).toEqual([]);
+  });
+
   it('refuses a non-staff root member without any privileged read', async () => {
     world.actor = { ...MEMBER, email: 'member@example.invalid' };
     await expectNotFound(() => call(name, WORKSPACE.handle));
@@ -177,6 +184,7 @@ describe('loadLandingWorkspace', () => {
 
   it.each([
     { email: 'nonstaff@example.invalid' },
+    { email: 'contractor@xwf.tuturuuu.com' },
     { identities: [] },
     { email_confirmed_at: undefined },
     { app_metadata: { qa_test: true } },
@@ -206,6 +214,18 @@ describe('loadLandingWorkspace', () => {
     });
     await expectNotFound(land);
     expect(world.flagReads).toEqual([]);
+  });
+
+  it('excludes root guests from landing candidates and denies a forged cookie', async () => {
+    world.membershipType = 'GUEST';
+    await expectNotFound(land);
+    expect(world.workspaceReads).toEqual([]);
+    world.request = new Request('https://tuturuuu.com/research', {
+      headers: { cookie: 'research_last_ws=' + WORKSPACE.id },
+    });
+    await expectNotFound(land);
+    expect(world.flagReads).toEqual([]);
+    expect(world.setCookies).toEqual([]);
   });
 
   it('answers signed-out without reading memberships', async () => {
@@ -256,6 +276,7 @@ describe('readMemberWorkspaceId', () => {
     expect(world.workspaceReads).toEqual([
       {
         'workspace_members.user_id': MEMBER.id,
+        'workspace_members.type': 'MEMBER',
         id: WORKSPACE.id,
       },
     ]);

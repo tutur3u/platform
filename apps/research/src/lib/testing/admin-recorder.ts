@@ -165,8 +165,17 @@ function query(db: DbState, table: string) {
     const rows = (TABLES[table] ?? [])
       .filter((row) =>
         eq.every(([column, value]) =>
-          column === 'workspace_members.user_id'
-            ? MEMBERS.some((m) => m.ws_id === row.id && m.user_id === value)
+          column === 'workspace_members.user_id' ||
+          column === 'workspace_members.type'
+            ? MEMBERS.some(
+                (m) =>
+                  m.ws_id === row.id &&
+                  eq.every(
+                    ([key, expected]) =>
+                      !key.startsWith('workspace_members.') ||
+                      m[key.slice('workspace_members.'.length)] === expected
+                  )
+              )
             : row[column] === value
         )
       )
@@ -245,7 +254,7 @@ export function recordingClient(db: DbState, schema = 'public'): unknown {
 /** The exact queries each access lookup may issue, by lookup. */
 export const adminQueries = {
   membership: (actor: string, ws: string) => [
-    `workspaces select(id, workspace_members!inner()) eq(workspace_members.user_id, ${actor}) eq(id, ${ws}) limit(1)`,
+    `workspaces select(id, workspace_members!inner()) eq(workspace_members.user_id, ${actor}) eq(workspace_members.type, MEMBER) eq(id, ${ws}) limit(1)`,
   ],
   membershipByHandle: (actor: string, handle: string) => [
     `workspaces select(id, workspace_members!inner()) eq(workspace_members.user_id, ${actor}) eq(handle, ${handle}) limit(1)`,
@@ -257,7 +266,7 @@ export const adminQueries = {
     `workspace_secrets select(name, value) eq(ws_id, ${ws}) in(name, [research_app]) order(created_at)`,
   ],
   landing: (actor: string, _ws?: string) => [
-    `workspace_members select(ws_id) eq(user_id, ${actor}) eq(ws_id, ${WS}) order(created_at) limit(20)`,
+    `workspace_members select(ws_id) eq(user_id, ${actor}) eq(type, MEMBER) eq(ws_id, ${WS}) order(created_at) limit(20)`,
   ],
   /**
    * getPermissions({ user }) unchanged. Rows 1 and 3 are bound to the actor;

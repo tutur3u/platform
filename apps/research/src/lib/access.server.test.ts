@@ -38,10 +38,8 @@ vi.mock('@tuturuuu/utils/feature-flags/core', () => ({
 vi.mock('@tuturuuu/supabase/next/server', () => ({
   createAdminClient: async (...args: unknown[]) => {
     const { lookupAdminClient } = await import('./testing/access-harness-fake');
-    return lookupAdminClient(
-      mocks as unknown as LookupStandIns,
-      await mocks.createAdminClient(...args)
-    );
+    const client = await mocks.createAdminClient(...args);
+    return client ?? lookupAdminClient(mocks as unknown as LookupStandIns);
   },
 }));
 
@@ -134,6 +132,44 @@ beforeEach(() => {
 });
 
 describe('readResearchAccess (server membership adapter)', () => {
+  it.each(['membership', 'flag'])(
+    'refuses a failed %s lookup',
+    async (failure) => {
+      mocks.getSatelliteAppSessionUser.mockResolvedValue(MEMBER_USER);
+      mocks.getWorkspace.mockResolvedValue({
+        id: ROOT_WORKSPACE_ID,
+        joined: true,
+      });
+      mocks.getFeatureFlag.mockResolvedValue(true);
+      const rejected =
+        failure === 'membership' ? mocks.getWorkspace : mocks.getFeatureFlag;
+      rejected.mockRejectedValueOnce(new Error('read failed'));
+      const { access } = await readResearchAccess('internal');
+      expect(access.kind).toBe('not-found');
+      expect(rejected).toHaveBeenCalledOnce();
+      if (failure === 'membership')
+        expect(mocks.getFeatureFlag).not.toHaveBeenCalled();
+    }
+  );
+
+  it('rejects a membership row returned alongside an error', async () => {
+    mocks.getSatelliteAppSessionUser.mockResolvedValue(MEMBER_USER);
+    mocks.getFeatureFlag.mockResolvedValue(true);
+    const query = {
+      select: () => query,
+      eq: () => query,
+      limit: vi.fn(async () => ({
+        data: [{ id: ROOT_WORKSPACE_ID }],
+        error: { code: '42501' },
+      })),
+    };
+    mocks.createAdminClient.mockResolvedValueOnce({ from: () => query });
+    const { access } = await readResearchAccess('internal');
+    expect(query.limit).toHaveBeenCalledOnce();
+    expect(access.kind).toBe('not-found');
+    expect(mocks.getFeatureFlag).not.toHaveBeenCalled();
+  });
+
   it('refuses a failed Auth lookup before any privileged read', async () => {
     mocks.getSatelliteAppSessionUser.mockRejectedValueOnce(
       new Error('auth unavailable')

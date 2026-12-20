@@ -90,12 +90,16 @@ const WS_OFF = '22222222-2222-4222-8222-222222222222';
 const WS_ON = '00000000-0000-0000-0000-000000000000';
 const WS_AUTHORIZED = '00000000-0000-0000-0000-000000000000';
 
-type MembershipRow = { ws_id: string; user_id: string };
+type MembershipRow = {
+  ws_id: string;
+  user_id: string;
+  type?: 'MEMBER' | 'GUEST';
+};
 
 function mockMembershipTable(rows: MembershipRow[]) {
   const eqSpy = vi.fn();
   const buildChain = () => {
-    let filtered = [...rows];
+    let filtered = rows.map((row) => ({ type: 'MEMBER', ...row }));
     const chain = {
       select: vi.fn(() => chain),
       eq: vi.fn((col: keyof MembershipRow, value: string) => {

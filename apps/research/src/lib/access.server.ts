@@ -75,6 +75,7 @@ export async function readMemberWorkspaceId(
     .from('workspaces')
     .select('id, workspace_members!inner()')
     .eq('workspace_members.user_id', actor.id)
+    .eq('workspace_members.type', 'MEMBER')
     .eq('id', ROOT_WORKSPACE_ID)
     .limit(1);
   if (error) {
@@ -92,6 +93,7 @@ export async function listMemberWorkspaceIds(user: NonNullable<SessionUser>) {
     .from('workspace_members')
     .select('ws_id')
     .eq('user_id', user.id)
+    .eq('type', 'MEMBER')
     .eq('ws_id', ROOT_WORKSPACE_ID)
     .order('created_at', { ascending: true })
     .limit(LANDING_CANDIDATE_LIMIT);

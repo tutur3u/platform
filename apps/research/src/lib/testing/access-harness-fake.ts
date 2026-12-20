@@ -52,6 +52,7 @@ interface SetCookie {
 
 export const world = {
   actor: null as Actor | null,
+  membershipType: 'MEMBER' as 'MEMBER' | 'GUEST',
   flags: new Map<string, boolean>(),
   members: new Map<string, string[]>(),
   permissions: [] as string[],
@@ -64,6 +65,7 @@ export const world = {
 /** A member of WORKSPACE with Research on; each test narrows from here. */
 export function resetWorld() {
   world.actor = MEMBER;
+  world.membershipType = 'MEMBER';
   world.flags = new Map([[WORKSPACE.id, true]]);
   world.members = new Map([[WORKSPACE.id, [MEMBER.id]]]);
   world.permissions = [];
@@ -129,9 +131,10 @@ async function workspaceRows(filters: Filters): Promise<Result> {
   const named =
     filter(filters, 'personal') === undefined &&
     (id === WORKSPACE.id || handle === WORKSPACE.handle);
-  const joined = (world.members.get(WORKSPACE.id) ?? []).includes(
-    String(userId)
-  );
+  const type = filter(filters, 'workspace_members.type');
+  const joined =
+    (type === undefined || type === world.membershipType) &&
+    (world.members.get(WORKSPACE.id) ?? []).includes(String(userId));
   return { data: named && joined ? [{ id: WORKSPACE.id }] : [], error: null };
 }
 
@@ -149,7 +152,14 @@ async function secretRows(filters: Filters): Promise<Result> {
 
 async function memberRows(filters: Filters): Promise<Result> {
   const userId = filter(filters, 'user_id');
+  const type = filter(filters, 'type');
+  const ws = filter(filters, 'ws_id');
   const data = [...world.members.entries()]
+    .filter(
+      ([id]) =>
+        (ws === undefined || ws === id) &&
+        (type === undefined || type === world.membershipType)
+    )
     .filter(([, users]) => users.includes(String(userId)))
     .map(([ws_id]) => ({ ws_id }));
   return { data, error: null };
