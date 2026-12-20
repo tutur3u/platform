@@ -18,6 +18,9 @@ afterEach(() => vi.unstubAllEnvs());
 describe('Wiki legacy URLs', () => {
   it.each([
     ['/acme/wiki', '/wiki/acme'],
+    ['/acme/wiki/space', '/wiki/acme/space'],
+    ['/en-US/wiki', '/wiki/en-US'],
+    ['/ACME/wiki/a%25b', '/wiki/ACME/a%25b'],
     ['/acme/wiki//', '/wiki/acme'],
     ['/acme/wiki/space/page///', '/wiki/acme/space/page'],
     ['/vi/acme/wiki/handbook/guide/_edit', '/wiki/acme/handbook/guide/_edit'],
@@ -30,7 +33,12 @@ describe('Wiki legacy URLs', () => {
       '/wiki/22222222-2222-4222-8222-222222222222',
     ],
   ])('maps %s to %s', (before, after) => {
-    expect(wikiLegacyRedirectPath(before)).toBe(after);
+    const target = wikiLegacyRedirectPath(before);
+    expect(target).toBe(after);
+    if (target)
+      expect(
+        matchMountWebPath('https://tuturuuu.com' + target, target, '/wiki')
+      ).toBe('mount');
   });
 
   it.each([

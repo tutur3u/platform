@@ -248,7 +248,11 @@ describe('web proxy api handling', () => {
   it.each([
     '/acme/wiki',
     '/ab/wiki',
+    // RESERVED_WORKSPACE_HANDLES in @tuturuuu/utils/workspace-handle
+    // includes both locales and the lookup is case-insensitive.
     '/EN/wiki',
+    '/VI/wiki',
+    '/Vi/wiki',
     '/en-US/wiki',
     '/xx/acme/wiki',
     '/EN/acme/wiki',
