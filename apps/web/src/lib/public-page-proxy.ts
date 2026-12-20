@@ -25,6 +25,10 @@ export async function proxyPublicPageRequest(request: NextRequest) {
   if (wikiLocation) {
     const response = NextResponse.redirect(wikiLocation, 307);
     response.headers.set('Cache-Control', 'no-store');
+    response.headers.set(
+      'Vary',
+      'Accept, Sec-Fetch-Mode, Sec-Fetch-Dest, Upgrade, RSC, Next-Router-State-Tree, Next-Router-Prefetch'
+    );
     const locale = request.nextUrl.pathname.split('/')[1] as Locale;
     if (supportedLocales.includes(locale)) {
       // An explicit Web locale selects the shared apex preference. Keep

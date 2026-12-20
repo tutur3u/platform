@@ -15,6 +15,8 @@ afterEach(() => vi.unstubAllEnvs());
 describe('Wiki legacy URLs', () => {
   it.each([
     ['/acme/wiki', '/wiki/acme'],
+    ['/acme/wiki//', '/wiki/acme'],
+    ['/acme/wiki/space/page///', '/wiki/acme/space/page'],
     ['/vi/acme/wiki/handbook/guide/_edit', '/wiki/acme/handbook/guide/_edit'],
     ['/personal/wiki/handbook/_new', '/wiki/personal/handbook/_new'],
     ['/internal/wiki', '/wiki/internal'],
@@ -51,6 +53,21 @@ describe('Wiki legacy URLs', () => {
       'tuturuuu',
     ].map((segment) => `/${segment}/wiki/123`),
     '/en/wiki/wiki',
+    'xacme/wiki',
+    '/acme/wiki//space',
+    '/acme/wiki/a//page',
+    '/acme/wiki/./page',
+    '/acme/wiki/../../p/secret',
+    '/acme/wiki/%2e%2E/p/secret',
+    '/acme/wiki/%252e%252e/p/secret',
+    '/acme/wiki/%0d%0a',
+    '/acme/wiki/%0A',
+    '/acme/wiki/\r\n',
+    '/acme/wiki/\\secret',
+    '/acme/wiki/%5c',
+    '/acme/wiki/%5C',
+    '/acme/wiki/%2F',
+    '/acme/wiki/%zz',
     '//evil.com/wiki',
     '/\\evil.com/wiki',
     '/%2f%2fevil.com/wiki',
@@ -130,6 +147,11 @@ describe('Wiki legacy URLs', () => {
       'https://tuturuuu.com/wiki/acme/handbook/_new?parent=a%2Fb&ref=x&ref=y'
     );
     expect(getLegacyWikiRedirect(new Request(url))).toBeNull();
+    expect(
+      getLegacyWikiRedirect(
+        new Request(url, { headers: { accept: 'text/html' } })
+      )
+    ).toBeNull();
     for (const method of ['POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']) {
       expect(
         getLegacyWikiRedirect(new Request(url, { method, headers }))

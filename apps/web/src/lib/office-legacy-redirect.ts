@@ -7,7 +7,23 @@ import {
 import { type Locale, supportedLocales } from '@/i18n/routing';
 
 export function wikiLegacyRedirectPath(pathname: string): string | null {
-  const segments = pathname.slice(1).split('/');
+  if (!pathname.startsWith('/')) return null;
+  const segments = pathname.replace(/\/+$/u, '').slice(1).split('/');
+  // Reject separators and traversal before URL parsing can normalize them.
+  for (const segment of segments) {
+    try {
+      const decoded = decodeURIComponent(segment);
+      if (
+        !decoded ||
+        decoded === '.' ||
+        decoded === '..' ||
+        /[/\\\p{Cc}?#]|%[0-9a-f]{2}/iu.test(decoded)
+      )
+        return null;
+    } catch {
+      return null;
+    }
+  }
   if (supportedLocales.includes(segments[0] as Locale)) segments.shift();
   const [workspace = '', section, ...tail] = segments;
   if (section !== 'wiki') return null;
@@ -23,7 +39,7 @@ export function wikiLegacyRedirectPath(pathname: string): string | null {
     return null;
   // Wiki removes locale prefixes. Never send a workspace to a public reader.
   if (['assets', 'services', 'lumen', 'tuturuuu'].includes(handle)) return null;
-  return ['', 'wiki', workspace, ...tail].join('/').replace(/\/$/u, '');
+  return ['', 'wiki', workspace, ...tail].join('/');
 }
 
 export function getLegacyWikiRedirect(request: Request) {
@@ -31,7 +47,7 @@ export function getLegacyWikiRedirect(request: Request) {
   if (
     url.origin !== SHARED_APP_ORIGIN ||
     !isAppMounted('wiki') ||
-    !isOneOriginDocumentNavigation(request) ||
+    !isOneOriginDocumentNavigation(request, true) ||
     request.headers.has('rsc') ||
     request.headers.has('next-router-state-tree') ||
     request.headers.has('next-router-prefetch') ||
