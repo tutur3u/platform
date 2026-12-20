@@ -34,9 +34,13 @@ function boot(
   const imports: string[] = [];
   const idle: { run: Fn; timeout?: number }[] = [];
   const frames: Fn[] = [];
-  const timers: { run: Fn; ms: number }[] = [];
+  class FakeHTMLAnchorElement {}
+  class FakeSVGAElement {}
+  let nextTimerId = 1;
+  const timers: { id: number; run: Fn; ms: number; cleared: boolean }[] = [];
   let paint: Fn = () => {};
   let finishImport: Fn = () => {};
+  let failImport: (err: unknown) => void = () => {};
   const appended: unknown[] = [];
   const assigned: string[] = [];
   const attributes = new Map<string, string>([['data-ui', 'sorbet']]);
@@ -61,6 +65,8 @@ function boot(
       createElement: () => ({}),
     },
     URL,
+    HTMLAnchorElement: FakeHTMLAnchorElement,
+    SVGAElement: FakeSVGAElement,
     window: {
       location: {
         origin: 'https://tuturuuu.com',
@@ -83,7 +89,15 @@ function boot(
         (listeners.get(type) ?? []).filter((entry) => entry !== fn)
       ),
     requestAnimationFrame: (fn: Fn) => frames.push(fn),
-    setTimeout: (run: Fn, ms: number) => timers.push({ run, ms }),
+    setTimeout: (run: Fn, ms: number) => {
+      const id = nextTimerId++;
+      timers.push({ id, run, ms, cleared: false });
+      return id;
+    },
+    clearTimeout: (id: number) => {
+      const entry = timers.find((timer) => timer.id === id);
+      if (entry) entry.cleared = true;
+    },
     PerformanceObserver: class {
       static supportedEntryTypes = ['largest-contentful-paint', 'paint'];
       constructor(callback: Fn) {
@@ -94,8 +108,9 @@ function boot(
     },
     __import: (src: string) => {
       imports.push(src);
-      return new Promise((resolve) => {
+      return new Promise((resolve, reject) => {
         finishImport = resolve as Fn;
+        failImport = reject;
       });
     },
   };
@@ -111,8 +126,14 @@ function boot(
       for (const fn of [...(listeners.get(type) ?? [])]) fn(event);
     },
     paint: () => paint(),
+    HTMLAnchorElement: FakeHTMLAnchorElement,
+    SVGAElement: FakeSVGAElement,
     finishImport: async () => {
       finishImport();
+      await new Promise((resolve) => setImmediate(resolve));
+    },
+    rejectImport: async (error: unknown = new Error('bundle failed')) => {
+      failImport(error);
       await new Promise((resolve) => setImmediate(resolve));
     },
     /** Run queued frames and short timers (never the fallback cap). */
@@ -120,10 +141,18 @@ function boot(
       for (let i = 0; i < limit; i += 1) {
         const frame = frames.shift();
         if (frame) frame();
-        const index = timers.findIndex((timer) => timer.ms < 1_000);
+        const index = timers.findIndex(
+          (timer) => !timer.cleared && timer.ms < 1_000
+        );
         const timer = index < 0 ? undefined : timers.splice(index, 1)[0];
-        if (timer) timer.run();
+        if (timer && !timer.cleared) timer.run();
         if (!frame && !timer) break;
+      }
+    },
+    /** Fire all non-cleared timers, including bounded replay fallback timers. */
+    runAllTimers: () => {
+      for (const timer of timers.splice(0)) {
+        if (!timer.cleared) timer.run();
       }
     },
   };
@@ -270,35 +299,82 @@ describe('perf: the bundle loads at the first intent or just after the LCP', () 
     assert.equal(stopped, false);
   });
 
-  it('plain primary clicks on same-app links are held without a document reload and replayed after hydration', async () => {
-    function fakeLink(href: string, extraAttrs: Record<string, string> = {}) {
-      const attrs = new Map<string, string>([
-        ['href', href],
-        ...Object.entries(extraAttrs),
-      ]);
-      const link = {
-        isConnected: true,
-        clicks: 0,
-        parentNode: null,
-        setAttribute: (name: string, value: string) => attrs.set(name, value),
-        getAttribute: (name: string) => attrs.get(name) ?? null,
-        removeAttribute: (name: string) => attrs.delete(name),
-        hasAttribute: (name: string) => attrs.has(name),
-        attrs,
-        click() {
-          link.clicks += 1;
-        },
-        closest: (selector: string) => (selector === 'a[href]' ? link : null),
-        hydrate() {
-          (link as Record<string, unknown>).__reactProps$abc = {};
-        },
-      };
-      return link;
-    }
+  function fakeHtmlLink(
+    page: ReturnType<typeof boot>,
+    href: string,
+    extraAttrs: Record<string, string> = {}
+  ) {
+    const attrs = new Map<string, string>([
+      ['href', href],
+      ...Object.entries(extraAttrs),
+    ]);
+    const documentLoads: string[] = [];
+    const routerNavigations: string[] = [];
+    const link = Object.assign(new page.HTMLAnchorElement(), {
+      tagName: 'A',
+      namespaceURI: 'http://www.w3.org/1999/xhtml',
+      isConnected: true,
+      clicks: 0,
+      parentNode: null,
+      setAttribute: (name: string, value: string) => attrs.set(name, value),
+      getAttribute: (name: string) => attrs.get(name) ?? null,
+      removeAttribute: (name: string) => attrs.delete(name),
+      hasAttribute: (name: string) => attrs.has(name),
+      attrs,
+      documentLoads,
+      routerNavigations,
+      click() {
+        link.clicks += 1;
+        const props = (link as Record<string, unknown>).__reactProps$abc as
+          | { onClick?: (event: { preventDefault: () => void }) => void }
+          | undefined;
+        let defaultPrevented = false;
+        props?.onClick?.({
+          preventDefault: () => {
+            defaultPrevented = true;
+          },
+        });
+        if (!defaultPrevented) {
+          documentLoads.push(attrs.get('href') ?? '');
+        }
+      },
+      closest: (selector: string) => (selector === 'a[href]' ? link : null),
+      hydrateWithRouter() {
+        (link as Record<string, unknown>).__reactProps$abc = {
+          href,
+          onClick(event: { preventDefault: () => void }) {
+            event.preventDefault();
+            routerNavigations.push(href);
+          },
+        };
+      },
+      hydratePlain() {
+        (link as Record<string, unknown>).__reactProps$abc = { href };
+      },
+    });
+    return link;
+  }
 
-    async function replaysSameAppLink(source: string, href: string) {
+  function fakeSvgLink(page: ReturnType<typeof boot>, href: string) {
+    const attrs = new Map<string, string>([['href', href]]);
+    const svgLink = Object.assign(new page.SVGAElement(), {
+      tagName: 'a',
+      namespaceURI: 'http://www.w3.org/2000/svg',
+      isConnected: true,
+      getAttribute: (name: string) => attrs.get(name) ?? null,
+      hasAttribute: (name: string) => attrs.has(name),
+      setAttribute: (name: string, value: string) => attrs.set(name, value),
+      removeAttribute: (name: string) => attrs.delete(name),
+      attrs,
+      closest: (selector: string) => (selector === 'a[href]' ? svgLink : null),
+    });
+    return svgLink;
+  }
+
+  it('plain primary clicks on same-app router links navigate via router with zero document reloads', async () => {
+    async function replaysThroughRouter(source: string, href: string) {
       const page = boot(source);
-      const link = fakeLink(href);
+      const link = fakeHtmlLink(page, href);
       let prevented = false;
       let stopped = false;
       page.fire('click', {
@@ -322,13 +398,16 @@ describe('perf: the bundle loads at the first intent or just after the LCP', () 
       )
         return false;
       await page.finishImport();
-      link.hydrate();
+      link.hydrateWithRouter();
       page.runFrames();
       page.runFrames();
+      page.runAllTimers();
       return (
         clicks() === 1 &&
-        !link.attrs.has('data-roadmap-pending') &&
-        page.assigned.length === 0
+        link.routerNavigations.length === 1 &&
+        link.documentLoads.length === 0 &&
+        page.assigned.length === 0 &&
+        !link.attrs.has('data-roadmap-pending')
       );
     }
 
@@ -338,44 +417,183 @@ describe('perf: the bundle loads at the first intent or just after the LCP', () 
       '/roadmap',
       'https://tuturuuu.com/roadmap/day-plan?tab=live',
     ]) {
-      assert.equal(await replaysSameAppLink(BOOT, href), true, href);
+      assert.equal(await replaysThroughRouter(BOOT, href), true, href);
     }
 
-    // Broken variant: dropping the anchor branch lets pre-hydration clicks
-    // perform a full native document load instead of replaying via the router.
+    // Mutant: dropping the anchor branch lets pre-hydration clicks fall through
+    // to a full native document load instead of replaying through the router.
     const withoutAnchorBranch = BOOT.replace(
       "var link = target && target.closest ? target.closest('a[href]') : null;",
       'var link = null;'
     );
     assert.notEqual(withoutAnchorBranch, BOOT);
     assert.equal(
-      await replaysSameAppLink(withoutAnchorBranch, '/roadmap/day-plan'),
+      await replaysThroughRouter(withoutAnchorBranch, '/roadmap/day-plan'),
       false
     );
   });
 
-  it('modified, middle-button, target, download, hash and cross-app links stay native', () => {
-    function fakeLink(href: string, extraAttrs: Record<string, string> = {}) {
-      const attrs = new Map<string, string>([
-        ['href', href],
-        ...Object.entries(extraAttrs),
-      ]);
-      const link = {
-        isConnected: true,
-        clicks: 0,
-        parentNode: null,
-        setAttribute: (name: string, value: string) => attrs.set(name, value),
-        getAttribute: (name: string) => attrs.get(name) ?? null,
-        removeAttribute: (name: string) => attrs.delete(name),
-        hasAttribute: (name: string) => attrs.has(name),
-        attrs,
-        click() {
-          link.clicks += 1;
+  it('falls back once to the click-time validated href when the import hangs or rejects, or hydration fails', async () => {
+    const checkImportHang = (source: string) => {
+      const page = boot(source);
+      const link = fakeHtmlLink(page, '/roadmap/day-plan?tab=live');
+      page.fire('click', {
+        button: 0,
+        target: link,
+        preventDefault() {},
+        stopImmediatePropagation() {},
+      });
+      // Mutating the DOM attribute after click must never redirect fallback.
+      link.setAttribute('href', 'https://evil.invalid/phish');
+      page.runFrames(3);
+      page.runAllTimers();
+      page.runFrames(700);
+      return (
+        page.assigned.length === 1 &&
+        page.assigned[0] === '/roadmap/day-plan?tab=live' &&
+        !link.attrs.has('data-roadmap-pending')
+      );
+    };
+    assert.equal(checkImportHang(BOOT), true);
+    const noHangFallback = BOOT.replace(
+      'fallbackTimer = setTimeout(fallbackPending, REPLAY_TIMEOUT_MS);',
+      'void 0;'
+    ).replace('else fallbackPending();', '');
+    assert.notEqual(noHangFallback, BOOT);
+    assert.equal(checkImportHang(noHangFallback), false);
+
+    const checkImportRejectAndSecondClick = async (source: string) => {
+      const page = boot(source);
+      const first = fakeHtmlLink(page, '/roadmap/day-plan');
+      page.fire('click', {
+        button: 0,
+        target: first,
+        preventDefault() {},
+        stopImmediatePropagation() {},
+      });
+      first.setAttribute('href', 'https://evil.invalid/after-click');
+      page.runFrames(3);
+      await page.rejectImport(new Error('network error'));
+      page.runAllTimers();
+      if (
+        page.assigned.length !== 1 ||
+        page.assigned[0] !== '/roadmap/day-plan'
+      )
+        return false;
+
+      // Second click after rejection must stay native, never swallowed.
+      const second = fakeHtmlLink(page, '/roadmap/vi');
+      let prevented = false;
+      let stopped = false;
+      page.fire('click', {
+        button: 0,
+        target: second,
+        preventDefault: () => {
+          prevented = true;
         },
-        closest: (selector: string) => (selector === 'a[href]' ? link : null),
-      };
-      return link;
-    }
+        stopImmediatePropagation: () => {
+          stopped = true;
+        },
+      });
+      return !prevented && !stopped && page.assigned.length === 1;
+    };
+    assert.equal(await checkImportRejectAndSecondClick(BOOT), true);
+    const swallowedAfterReject = BOOT.replace(
+      'if (importFailed) return;',
+      'void 0;'
+    );
+    assert.notEqual(swallowedAfterReject, BOOT);
+    assert.equal(
+      await checkImportRejectAndSecondClick(swallowedAfterReject),
+      false
+    );
+
+    const checkHydrationFailure = async (source: string) => {
+      const page = boot(source);
+      const link = fakeHtmlLink(page, '/roadmap/vi');
+      page.fire('click', {
+        button: 0,
+        target: link,
+        preventDefault() {},
+        stopImmediatePropagation() {},
+      });
+      page.runFrames(3);
+      await page.finishImport();
+      // Never hydrates: after 600 frames, bounded fallback runs once.
+      page.runFrames(650);
+      page.runAllTimers();
+      return (
+        page.assigned.length === 1 &&
+        page.assigned[0] === '/roadmap/vi' &&
+        !link.attrs.has('data-roadmap-pending')
+      );
+    };
+    assert.equal(await checkHydrationFailure(BOOT), true);
+    const silentDropAfter600 = BOOT.replace(
+      'else fallbackPending();',
+      ''
+    ).replace(
+      'fallbackTimer = setTimeout(fallbackPending, REPLAY_TIMEOUT_MS);',
+      'void 0;'
+    );
+    assert.notEqual(silentDropAfter600, BOOT);
+    assert.equal(await checkHydrationFailure(silentDropAfter600), false);
+  });
+
+  it('takes the validated fallback instead of replaying a click on a plain anchor without a router handler', async () => {
+    const checkPlainAnchor = async (source: string) => {
+      const page = boot(source);
+      const plain = fakeHtmlLink(page, '/roadmap');
+      page.fire('click', {
+        button: 0,
+        target: plain,
+        preventDefault() {},
+        stopImmediatePropagation() {},
+      });
+      page.runFrames(3);
+      await page.finishImport();
+      plain.hydratePlain();
+      page.runFrames(5);
+      return (
+        plain.clicks === 0 &&
+        plain.documentLoads.length === 0 &&
+        page.assigned.length === 1 &&
+        page.assigned[0] === '/roadmap'
+      );
+    };
+    assert.equal(await checkPlainAnchor(BOOT), true);
+    // Mutant: skipping the router-handler check calls click() on a plain <a>.
+    const withoutHandlerCheck = BOOT.replace(
+      "if (pendingHref !== null && typeof props.onClick !== 'function') {",
+      'if (false) {'
+    );
+    assert.notEqual(withoutHandlerCheck, BOOT);
+    assert.equal(await checkPlainAnchor(withoutHandlerCheck), false);
+  });
+
+  it('does not intercept SVG anchors, modified/middle clicks, target/download, hash, cross-app, or hydrated links', () => {
+    const checkSvgNative = (source: string) => {
+      const page = boot(source);
+      const svg = fakeSvgLink(page, '/roadmap/day-plan');
+      let prevented = false;
+      let stopped = false;
+      page.fire('click', {
+        button: 0,
+        target: svg,
+        preventDefault: () => {
+          prevented = true;
+        },
+        stopImmediatePropagation: () => {
+          stopped = true;
+        },
+      });
+      return !prevented && !stopped && !svg.attrs.has('data-roadmap-pending');
+    };
+    assert.equal(checkSvgNative(BOOT), true);
+    // Mutant: dropping the HTMLAnchorElement guard would intercept SVG <a>.
+    const withoutHtmlGuard = BOOT.replace('!isHtmlAnchor(link) ||', 'false ||');
+    assert.notEqual(withoutHtmlGuard, BOOT);
+    assert.equal(checkSvgNative(withoutHtmlGuard), false);
 
     const cases: Array<{
       label: string;
@@ -415,7 +633,7 @@ describe('perf: the bundle loads at the first intent or just after the LCP', () 
 
     for (const testCase of cases) {
       const page = boot(BOOT);
-      const link = fakeLink(testCase.href, testCase.attrs);
+      const link = fakeHtmlLink(page, testCase.href, testCase.attrs);
       let prevented = false;
       let stopped = false;
       page.fire('click', {
@@ -441,8 +659,8 @@ describe('perf: the bundle loads at the first intent or just after the LCP', () 
 
     // Already-hydrated same-app links are left to React/router directly.
     const page = boot(BOOT);
-    const hydratedLink = fakeLink('/roadmap/day-plan');
-    (hydratedLink as Record<string, unknown>).__reactProps$abc = {};
+    const hydratedLink = fakeHtmlLink(page, '/roadmap/day-plan');
+    hydratedLink.hydrateWithRouter();
     let prevented = false;
     let stopped = false;
     page.fire('click', {
@@ -460,7 +678,6 @@ describe('perf: the bundle loads at the first intent or just after the LCP', () 
     assert.equal(hydratedLink.attrs.has('data-roadmap-pending'), false);
   });
 });
-
 describe('perf: the boot script matches the documented contract', () => {
   it('uses the same intents, timeouts and attributes as defer-hydration.ts', () => {
     assert.ok(
