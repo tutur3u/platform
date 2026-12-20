@@ -9,6 +9,8 @@ const messageLoaders = {
       await import('./shell-messages/en.command_launcher.json')
     ).default,
     mobile_dock: (await import('./shell-messages/en.mobile_dock.json')).default,
+    notifications: (await import('./shell-messages/en.notifications.json'))
+      .default,
     'version-badge': (await import('./shell-messages/en.version-badge.json'))
       .default,
     common: {
@@ -23,6 +25,8 @@ const messageLoaders = {
       await import('./shell-messages/vi.command_launcher.json')
     ).default,
     mobile_dock: (await import('./shell-messages/vi.mobile_dock.json')).default,
+    notifications: (await import('./shell-messages/vi.notifications.json'))
+      .default,
     'version-badge': (await import('./shell-messages/vi.version-badge.json'))
       .default,
     common: {
