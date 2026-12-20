@@ -1,3 +1,5 @@
+import { readdirSync } from 'node:fs';
+import { WEB_OWNED_MOUNT_SUBPATHS } from '../../../gateway/src/mount-web-paths';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   docsLegacyRedirectPath,
@@ -13,28 +15,45 @@ afterEach(() => vi.unstubAllEnvs());
 describe('Wiki legacy URLs', () => {
   it.each([
     ['/acme/wiki', '/wiki/acme'],
-    [
-      '/vi/acme/wiki/handbook/guide/_edit',
-      '/wiki/vi/acme/handbook/guide/_edit',
-    ],
+    ['/vi/acme/wiki/handbook/guide/_edit', '/wiki/acme/handbook/guide/_edit'],
     ['/personal/wiki/handbook/_new', '/wiki/personal/handbook/_new'],
-    ['/p/wiki/handbook/guide', '/wiki/en/p/handbook/guide'],
-    ['/s/wiki', '/wiki/en/s'],
-    ['/lumen/wiki', '/wiki/en/lumen'],
-    ['/vi/lumen/wiki/guide', '/wiki/vi/lumen/guide'],
-    ['/en/team-name/wiki/', '/wiki/en/team-name/'],
+    ['/internal/wiki', '/wiki/internal'],
+    ['/en/team-name/wiki/', '/wiki/team-name'],
     ['/team_1/wiki/a/b%20c/_history', '/wiki/team_1/a/b%20c/_history'],
     [
       '/22222222-2222-4222-8222-222222222222/wiki',
       '/wiki/22222222-2222-4222-8222-222222222222',
     ],
-    ['/tuturuuu/wiki/handbook', '/wiki/en/tuturuuu/handbook'],
   ])('maps %s to %s', (before, after) => {
     expect(wikiLegacyRedirectPath(before)).toBe(after);
   });
 
   it.each([
     '/api/wiki/share/exchange',
+    ...[
+      'u',
+      'users',
+      'changelog',
+      'invite',
+      'documents',
+      'design',
+      'share',
+      'serwist',
+      'auth',
+      'assets',
+      'media',
+      'services',
+      'WIKI',
+      'LUMEN',
+      '%6cumen',
+      'P',
+      'S',
+      'tuturuuu',
+    ].map((segment) => `/${segment}/wiki/123`),
+    '/en/wiki/wiki',
+    '//evil.com/wiki',
+    '/\\evil.com/wiki',
+    '/%2f%2fevil.com/wiki',
     '/wiki/s',
     '/wiki/p/space',
     '/wiki/lumen/guide',
@@ -53,23 +72,72 @@ describe('Wiki legacy URLs', () => {
     expect(wikiLegacyRedirectPath(path)).toBeNull();
   });
 
-  it('preserves encoded and repeated query values when the apex mount is live', () => {
-    const url = new URL(
-      'https://tuturuuu.com/vi/acme/wiki/handbook/_new?parent=a%2Fb&ref=x&ref=y'
+  it('leaves every static Web route with Web', () => {
+    const files = readdirSync(new URL('../app/', import.meta.url), {
+      recursive: true,
+    });
+    const roots = new Set(
+      files
+        .filter((file) => /\/(page|route)\.[jt]sx?$/.test(file))
+        .map((file) =>
+          file
+            .split('/')
+            .find(
+              (segment) =>
+                segment !== '[locale]' &&
+                !segment.startsWith('(') &&
+                !segment.startsWith('@')
+            )
+        )
     );
+    expect(roots.has('documents')).toBe(true);
+    for (const root of roots) {
+      if (
+        !root ||
+        root.startsWith('[') ||
+        root === 'personal' ||
+        root === 'internal'
+      )
+        continue;
+      expect(wikiLegacyRedirectPath(`/${root}/wiki`), root).toBeNull();
+    }
+  });
+
+  it('never targets Web-owned subtrees after locale normalization', () => {
+    for (const path of WEB_OWNED_MOUNT_SUBPATHS.filter((path) =>
+      path.startsWith('/wiki/')
+    )) {
+      const handle = path.slice('/wiki/'.length);
+      for (const prefix of ['', '/vi', '/en']) {
+        expect(wikiLegacyRedirectPath(`${prefix}/${handle}/wiki`)).toBeNull();
+      }
+    }
+  });
+
+  it('preserves only the search on a same-origin document navigation', () => {
+    const url =
+      'https://tuturuuu.com/vi/acme/wiki/handbook/_new?parent=a%2Fb&ref=x&ref=y';
+    const headers = {
+      accept: 'text/html',
+      'sec-fetch-mode': 'navigate',
+      'sec-fetch-dest': 'document',
+    };
+    const request = new Request(url, { headers });
     vi.stubEnv('NEXT_PUBLIC_TUTURUUU_ACTIVE_APP_MOUNTS', 'tasks');
-    expect(getLegacyWikiRedirect(url, 'GET')).toBeNull();
+    expect(getLegacyWikiRedirect(request)).toBeNull();
     vi.stubEnv('NEXT_PUBLIC_TUTURUUU_ACTIVE_APP_MOUNTS', 'wiki');
-    expect(getLegacyWikiRedirect(url, 'GET')?.href).toBe(
-      'https://tuturuuu.com/wiki/vi/acme/handbook/_new?parent=a%2Fb&ref=x&ref=y'
+    expect(getLegacyWikiRedirect(request)?.href).toBe(
+      'https://tuturuuu.com/wiki/acme/handbook/_new?parent=a%2Fb&ref=x&ref=y'
     );
+    expect(getLegacyWikiRedirect(new Request(url))).toBeNull();
     for (const method of ['POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']) {
-      expect(getLegacyWikiRedirect(url, method)).toBeNull();
+      expect(
+        getLegacyWikiRedirect(new Request(url, { method, headers }))
+      ).toBeNull();
     }
     expect(
       getLegacyWikiRedirect(
-        new URL(url.pathname, 'https://other.example'),
-        'GET'
+        new Request(url.replace('tuturuuu.com', 'other.example'), { headers })
       )
     ).toBeNull();
   });

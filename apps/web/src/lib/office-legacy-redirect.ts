@@ -1,47 +1,47 @@
 import { isAppMounted, SHARED_APP_ORIGIN } from '@tuturuuu/utils/app-mounts';
-import { WORKSPACE_HANDLE_REGEX } from '@tuturuuu/utils/workspace-handle-pattern';
+import { isOneOriginDocumentNavigation } from '@tuturuuu/utils/one-origin-routing';
+import {
+  isReservedWorkspaceHandle,
+  WORKSPACE_HANDLE_REGEX,
+} from '@tuturuuu/utils/workspace-handle';
 import { type Locale, supportedLocales } from '@/i18n/routing';
 
 export function wikiLegacyRedirectPath(pathname: string): string | null {
   const segments = pathname.slice(1).split('/');
-  const locale = supportedLocales.includes(segments[0] as Locale)
-    ? segments.shift()
-    : undefined;
+  if (supportedLocales.includes(segments[0] as Locale)) segments.shift();
   const [workspace = '', section, ...tail] = segments;
   if (section !== 'wiki') return null;
-  let handle: string;
-  try {
-    handle = decodeURIComponent(workspace).toLowerCase();
-  } catch {
+  const handle = workspace.toLowerCase();
+  // Workspace slugs are ASCII. Escaped unreserved bytes are rejected at
+  // the gateway, even when they decode to a valid handle.
+  if (!WORKSPACE_HANDLE_REGEX.test(handle)) return null;
+  if (
+    handle !== 'personal' &&
+    handle !== 'internal' &&
+    isReservedWorkspaceHandle(handle)
+  )
     return null;
-  }
-  if (!WORKSPACE_HANDLE_REGEX.test(handle) || handle === 'api') return null;
-  // An explicit app-first locale keeps reserved handles distinct from
-  // locale-free public Wiki routes under the same mount.
-  const language =
-    locale ??
-    (['p', 's', 'tuturuuu', 'lumen'].includes(handle) ? 'en' : null);
-  const target = [
-    '',
-    'wiki',
-    ...(language ? [language] : []),
-    workspace,
-    ...tail,
-  ].join('/');
-  return target === pathname ? null : target;
+  // Wiki removes locale prefixes. Never send a workspace to a public reader.
+  if (['assets', 'services', 'lumen', 'tuturuuu'].includes(handle)) return null;
+  return ['', 'wiki', workspace, ...tail].join('/').replace(/\/$/u, '');
 }
 
-export function getLegacyWikiRedirect(url: URL, method: string) {
+export function getLegacyWikiRedirect(request: Request) {
+  const url = new URL(request.url);
   if (
-    (method !== 'GET' && method !== 'HEAD') ||
     url.origin !== SHARED_APP_ORIGIN ||
-    !isAppMounted('wiki')
+    !isAppMounted('wiki') ||
+    !isOneOriginDocumentNavigation(request) ||
+    request.headers.has('rsc') ||
+    request.headers.has('next-router-state-tree') ||
+    request.headers.has('next-router-prefetch') ||
+    url.searchParams.has('_rsc')
   )
     return null;
   const target = wikiLegacyRedirectPath(url.pathname);
   if (!target) return null;
-  const location = new URL(url);
-  location.pathname = target;
+  const location = new URL(target, SHARED_APP_ORIGIN);
+  location.search = url.search;
   return location;
 }
 

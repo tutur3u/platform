@@ -182,6 +182,12 @@ describe('web proxy api handling', () => {
     vi.unstubAllEnvs();
   });
 
+  const navigationHeaders = {
+    accept: 'text/html',
+    'sec-fetch-mode': 'navigate',
+    'sec-fetch-dest': 'document',
+  };
+
   it.each(['GET', 'HEAD'])(
     'redirects mounted Wiki %s before auth and personal normalization',
     async (method) => {
@@ -191,18 +197,84 @@ describe('web proxy api handling', () => {
       const response = await proxy(
         new NextRequest(
           `https://tuturuuu.com/vi/${workspace}/wiki/space/page?ref=a&ref=b`,
-          { method }
+          { method, headers: navigationHeaders }
         )
       );
 
       expect(response.status).toBe(307);
       expect(response.headers.get('location')).toBe(
-        `https://tuturuuu.com/wiki/vi/${workspace}/space/page?ref=a&ref=b`
+        `https://tuturuuu.com/wiki/${workspace}/space/page?ref=a&ref=b`
       );
+      expect(response.headers.get('cache-control')).toBe('no-store');
+      expect(response.cookies.get('NEXT_LOCALE')?.value).toBe('vi');
       expect(mocks.authProxy).not.toHaveBeenCalled();
       expect(mocks.isPersonalWorkspace).not.toHaveBeenCalled();
     }
   );
+
+  it.each(['en', 'vi'])(
+    'sets a secure host-only shared preference for explicit %s',
+    async (locale) => {
+      vi.stubEnv('NEXT_PUBLIC_TUTURUUU_ACTIVE_APP_MOUNTS', 'wiki');
+      const { proxy } = await import('../proxy');
+      const response = await proxy(
+        new NextRequest(`https://tuturuuu.com/${locale}/acme/wiki`, {
+          headers: navigationHeaders,
+        })
+      );
+      expect(response.headers.get('location')).toBe(
+        'https://tuturuuu.com/wiki/acme'
+      );
+      const cookie = response.headers.get('set-cookie');
+      expect(cookie).toContain(`NEXT_LOCALE=${locale};`);
+      expect(cookie).toMatch(/; Path=\/(?:;|$)/i);
+      expect(cookie).toMatch(/; Secure(?:;|$)/i);
+      expect(cookie).toMatch(/; SameSite=Lax(?:;|$)/i);
+      expect(cookie).not.toMatch(/domain=/i);
+    }
+  );
+
+  it.each(['/acme/wiki', '/xx/acme/wiki'])(
+    'does not set a locale from %s',
+    async (path) => {
+      vi.stubEnv('NEXT_PUBLIC_TUTURUUU_ACTIVE_APP_MOUNTS', 'wiki');
+      const { proxy } = await import('../proxy');
+      const login = 'https://tuturuuu.com/login';
+      mocks.authProxy.mockResolvedValue(NextResponse.redirect(login));
+      const response = await proxy(
+        new NextRequest('https://tuturuuu.com' + path, {
+          headers: navigationHeaders,
+        })
+      );
+      expect(response.headers.get('location')).toBe(
+        path === '/acme/wiki' ? 'https://tuturuuu.com/wiki/acme' : login
+      );
+      expect(response.cookies.get('NEXT_LOCALE')).toBeUndefined();
+    }
+  );
+
+  it.each([
+    ['POST', {}, ''],
+    ['PUT', {}, ''],
+    ['DELETE', {}, ''],
+    ['GET', { 'sec-fetch-mode': 'cors' }, ''],
+    ['GET', { RSC: '1' }, ''],
+    ['GET', { 'Next-Router-State-Tree': 'tree' }, ''],
+    ['GET', { 'Next-Router-Prefetch': '1' }, ''],
+    ['GET', {}, '?_rsc=flight'],
+  ] as const)('leaves %s %j %s with Web', async (method, headers, query) => {
+    vi.stubEnv('NEXT_PUBLIC_TUTURUUU_ACTIVE_APP_MOUNTS', 'wiki');
+    const { proxy } = await import('../proxy');
+    const login = 'https://tuturuuu.com/login';
+    mocks.authProxy.mockResolvedValue(NextResponse.redirect(login));
+    const response = await proxy(
+      new NextRequest('https://tuturuuu.com/team/wiki/page' + query, {
+        method,
+        headers: { ...navigationHeaders, ...headers },
+      })
+    );
+    expect(response.headers.get('location')).toBe(login);
+  });
 
   it('keeps Web auth in control when Wiki is unmounted', async () => {
     vi.stubEnv('NEXT_PUBLIC_TUTURUUU_ACTIVE_APP_MOUNTS', 'tasks');
@@ -211,7 +283,9 @@ describe('web proxy api handling', () => {
     mocks.authProxy.mockResolvedValue(NextResponse.redirect(login));
 
     const response = await proxy(
-      new NextRequest('https://tuturuuu.com/personal/wiki/space/page')
+      new NextRequest('https://tuturuuu.com/personal/wiki/space/page', {
+        headers: navigationHeaders,
+      })
     );
 
     expect(mocks.authProxy).toHaveBeenCalledOnce();
