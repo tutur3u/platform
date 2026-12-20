@@ -1,6 +1,8 @@
 import { mkdir } from 'node:fs/promises';
 import { hostname, platform, userInfo } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
+import { workspaceAppUrl } from '@tuturuuu/utils/app-mounts';
+import { ROOT_WORKSPACE_ID } from './workspace-identity';
 import type { TuturuuuUserClient } from '../platform';
 import type { DevboxAgentRegistrationResponse } from '../platform-devbox';
 import { writeFileAtomically } from './atomic-file';
@@ -80,7 +82,13 @@ export function getDefaultRunnerName() {
 }
 
 export function getDevboxRunnerDashboardUrl(runnerId: string) {
-  return `https://infrastructure.tuturuuu.com/00000000-0000-0000-0000-000000000000/devboxes#runner-${encodeURIComponent(runnerId)}`;
+  return workspaceAppUrl({
+    app: 'infra',
+    activeMounts: new Set(['infra']),
+    workspace: ROOT_WORKSPACE_ID,
+    segments: ['devboxes'],
+    fragment: `runner-${encodeURIComponent(runnerId)}`,
+  });
 }
 
 export function getDefaultRunnerTokenFile(
