@@ -196,7 +196,9 @@ jobs:
           sparse-checkout: |
             .node-version
             packages/utils/src/app-mounts.ts
+            packages/utils/src/legacy-redirect-defaults.mjs
             scripts/active-app-mounts.mjs
+            scripts/redirect-preimage.mjs
             scripts/apex-migration.mjs
             scripts/safe-fs.js
             scripts/ci
