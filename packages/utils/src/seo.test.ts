@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { tryToParsePath } from 'next/dist/lib/try-to-parse-path';
+import { format } from 'oxfmt';
 import { describe, expect, it } from 'vitest';
 import { getAppBasePath } from './app-mounts';
 import { PRODUCTION_INTERNAL_APP_DOMAINS } from './internal-domains';
@@ -176,7 +177,7 @@ describe('app indexing boundaries', () => {
     expect(config).not.toHaveProperty('seoApp');
   });
 
-  it('registers every app on the SEO contract and prevents static/metadata route conflicts', () => {
+  it('registers every Next app and prevents static/metadata route conflicts', () => {
     const root = resolve(__dirname, '../../..');
     // App keys whose directory under apps/ differs from the key.
     const appDirectories: Record<string, string> = JSON.parse(
@@ -184,21 +185,7 @@ describe('app indexing boundaries', () => {
     );
     for (const app of Object.keys(APP_SEO_POLICY)) {
       const appDir = `apps/${appDirectories[app] ?? app}`;
-      if (!existsSync(resolve(root, appDir, 'next.config.ts'))) {
-        // A Next-free Start app answers robots from its seo-policy.json
-        // entry: its response policy uses `appRobots`, and its Worker passes
-        // the policy (with the registered origin) to `wrapResponse`.
-        const read = (name: string) =>
-          readFileSync(resolve(root, appDir, name), 'utf8');
-        expect(read('start-bridge.config.ts')).toMatch(/\bseo:\s*appRobots\b/u);
-        const worker = read('cloudflare/worker.ts');
-        const origin = APP_SEO_POLICY[app as SeoApp].origin;
-        expect(
-          worker.includes(`origin: '${origin}'`) ||
-            worker.includes(`"origin":"${origin}"`)
-        ).toBe(true);
-        expect(worker).toMatch(/\bseoPolicy,?\s*\}\)/u);
-      } else {
+      if (app !== 'rewise') {
         // An app may build its config in sibling `next-config.*.ts` modules.
         const config = [
           'next.config.ts',
@@ -222,5 +209,32 @@ describe('app indexing boundaries', () => {
         ).toBe(false);
       }
     }
+  });
+});
+
+describe('Rewise Worker indexing policy', () => {
+  it('passes the complete registered policy to the robots response wrapper', async () => {
+    const root = resolve(__dirname, '../../../apps/rewise');
+    const config = readFileSync(
+      resolve(root, 'start-bridge.config.ts'),
+      'utf8'
+    );
+    expect(config).toMatch(/\bseo:\s*appRobots\b/u);
+    const worker = readFileSync(resolve(root, 'cloudflare/worker.ts'), 'utf8');
+    expect(worker).toMatch(
+      /appConfig\.wrapResponse\(response,\s*\{[^}]*\bseoPolicy,?\s*\}\)/u
+    );
+    // The generator emits JSON and the formatter can rewrite the literal.
+    const declaration = worker.match(/const seoPolicy = [\s\S]*?;/u)?.[0];
+    const normalize = async (source: string) => {
+      const result = await format('policy.ts', source);
+      expect(result.errors).toEqual([]);
+      return result.code;
+    };
+    expect(await normalize(declaration ?? '')).toBe(
+      await normalize(
+        `const seoPolicy = ${JSON.stringify(APP_SEO_POLICY.rewise)};`
+      )
+    );
   });
 });
