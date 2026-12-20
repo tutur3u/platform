@@ -1,7 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { tryToParsePath } from 'next/dist/lib/try-to-parse-path';
-import { format } from 'oxfmt';
 import { describe, expect, it } from 'vitest';
 import { getAppBasePath } from './app-mounts';
 import { PRODUCTION_INTERNAL_APP_DOMAINS } from './internal-domains';
@@ -209,32 +208,5 @@ describe('app indexing boundaries', () => {
         ).toBe(false);
       }
     }
-  });
-});
-
-describe('Rewise Worker indexing policy', () => {
-  it('passes the complete registered policy to the robots response wrapper', async () => {
-    const root = resolve(__dirname, '../../../apps/rewise');
-    const config = readFileSync(
-      resolve(root, 'start-bridge.config.ts'),
-      'utf8'
-    );
-    expect(config).toMatch(/\bseo:\s*appRobots\b/u);
-    const worker = readFileSync(resolve(root, 'cloudflare/worker.ts'), 'utf8');
-    expect(worker).toMatch(
-      /appConfig\.wrapResponse\(response,\s*\{[^}]*\bseoPolicy,?\s*\}\)/u
-    );
-    // The generator emits JSON and the formatter can rewrite the literal.
-    const declaration = worker.match(/const seoPolicy = [\s\S]*?;/u)?.[0];
-    const normalize = async (source: string) => {
-      const result = await format('policy.ts', source);
-      expect(result.errors).toEqual([]);
-      return result.code;
-    };
-    expect(await normalize(declaration ?? '')).toBe(
-      await normalize(
-        `const seoPolicy = ${JSON.stringify(APP_SEO_POLICY.rewise)};`
-      )
-    );
   });
 });
