@@ -7,14 +7,21 @@ import {
 import { afterEach, expect, it, vi } from 'vitest';
 import { ClientProviders } from './client-providers';
 
-const mocks = vi.hoisted(() => ({ hidden: vi.fn(), config: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  assurance: vi.fn(),
+  hidden: vi.fn(),
+  config: vi.fn(),
+}));
 vi.mock('@tuturuuu/internal-api/users', () => ({
   getCurrentUserHiddenWorkspaces: mocks.hidden,
   getUserConfig: mocks.config,
   updateCurrentUserHiddenWorkspace: vi.fn(),
 }));
 vi.mock('@tuturuuu/ui/custom/account-assurance-refresh', () => ({
-  AccountAssuranceRefresh: () => null,
+  AccountAssuranceRefresh: (props: unknown) => {
+    mocks.assurance(props);
+    return null;
+  },
 }));
 vi.mock('../components/command-launcher', () => ({
   GlobalCommandLauncher: Probe,
@@ -78,4 +85,8 @@ it('makes no account config request when the page has no signed-in account', asy
   await screen.findByRole('status');
   await new Promise((resolve) => setTimeout(resolve, 0));
   expect(mocks.config).not.toHaveBeenCalled();
+  expect(mocks.assurance).toHaveBeenLastCalledWith({
+    actorId: undefined,
+    enabled: false,
+  });
 });

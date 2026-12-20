@@ -153,3 +153,26 @@ it('settles a refetch safely after logout without returning private old-actor da
   await expect(operation).resolves.toBeNull();
   expect(hook.client.getQueryData(['workspace-hidden', 'A'])).toBeUndefined();
 });
+
+it('evicts actor-scoped shell queries on logout or account switch', async () => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  client.setQueryData(['account-assurance-refresh', 'A', 'personal'], true);
+  client.setQueryData(['connected-onboarding', 'A'], { replay_app: null });
+  client.setQueryData(['user-config', 'SORBET_THEME'], 'lagoon');
+  client.setQueryData(['account-assurance-refresh', 'B', 'personal'], true);
+
+  const hook = setup('A', client);
+  await waitFor(() => expect(hook.result.current.known).toBe(true));
+  hook.unmount();
+
+  expect(
+    client.getQueryData(['account-assurance-refresh', 'A', 'personal'])
+  ).toBeUndefined();
+  expect(client.getQueryData(['connected-onboarding', 'A'])).toBeUndefined();
+  expect(client.getQueryData(['user-config', 'SORBET_THEME'])).toBeUndefined();
+  expect(
+    client.getQueryData(['account-assurance-refresh', 'B', 'personal'])
+  ).toBe(true);
+});

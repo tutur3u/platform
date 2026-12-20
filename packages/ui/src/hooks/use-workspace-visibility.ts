@@ -104,6 +104,13 @@ export function WorkspaceVisibilityProvider({
       client.removeQueries({
         queryKey: ['workspace-select-current-workspace', scope.actorId],
       });
+      client.removeQueries({
+        queryKey: ['account-assurance-refresh', scope.actorId],
+      });
+      client.removeQueries({
+        queryKey: ['connected-onboarding', scope.actorId],
+      });
+      client.removeQueries({ queryKey: ['user-config'] });
     };
   }, [scope, parent, client]);
   return createElement(

@@ -27,7 +27,7 @@ export function ClientProviders({
   const [queryClient] = useState(createSatelliteQueryClient);
   const content = (
     <>
-      <AccountAssuranceRefresh />
+      <AccountAssuranceRefresh actorId={actorId} enabled={accountSync} />
       <ExperimentalUiSync account={accountSync} />
       <TooltipProvider>
         {children}

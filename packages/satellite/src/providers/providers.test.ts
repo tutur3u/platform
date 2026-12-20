@@ -44,10 +44,13 @@ async function runVerifiedProvider(
   props?: Partial<Parameters<typeof Providers>[0]>
 ) {
   const element = verifiedProvider(props);
-  const render = element.type as (
-    props: typeof element.props
-  ) => Promise<
-    ReactElement<{ actorId?: string; currentApp: string; children: ReactNode }>
+  const render = element.type as (props: typeof element.props) => Promise<
+    ReactElement<{
+      actorId?: string;
+      accountSync?: boolean;
+      currentApp: string;
+      children: ReactNode;
+    }>
   >;
   return render(element.props);
 }
@@ -134,5 +137,12 @@ describe('satellite providers', () => {
     expect(intlProvider).toBeLessThan(intlProviderEnd);
     expect(intlProviderEnd).toBeLessThan(suspenseEnd);
     expect(suspenseEnd).toBeLessThan(themeProviderEnd);
+  });
+
+  it('disables accountSync on anonymous pages so shell profile queries do not fire', async () => {
+    mocks.session.mockResolvedValue(null);
+    const rendered = await runVerifiedProvider({ currentApp: 'tools' });
+    expect(rendered.props.actorId).toBeUndefined();
+    expect(rendered.props.accountSync).toBe(false);
   });
 });

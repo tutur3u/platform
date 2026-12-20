@@ -90,7 +90,11 @@ async function VerifiedClientProviders({
   await connection();
   const user = sessionApp ? await getSatelliteAppSessionUser(sessionApp) : null;
   return (
-    <ClientProviders actorId={user?.id} currentApp={currentApp}>
+    <ClientProviders
+      actorId={user?.id}
+      accountSync={Boolean(user?.id)}
+      currentApp={currentApp}
+    >
       {children}
     </ClientProviders>
   );

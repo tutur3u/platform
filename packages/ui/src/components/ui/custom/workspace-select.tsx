@@ -157,6 +157,8 @@ export function WorkspaceSelect({
     refetch: retryWorkspaceList,
   } = useQuery({
     queryKey: ['workspace-ui-list', actorId],
+    staleTime: 5 * 60_000,
+    gcTime: 30 * 60_000,
     retry: 2,
     retryDelay: (attempt) => Math.min(1000 * 2 ** attempt, 4000),
     queryFn: async () => {
@@ -177,6 +179,8 @@ export function WorkspaceSelect({
       actorId,
       resolvedWorkspaceId,
     ],
+    staleTime: 5 * 60_000,
+    gcTime: 30 * 60_000,
     queryFn: async () =>
       (await getWorkspace(resolvedWorkspaceId!)) as InternalApiWorkspaceSummary,
     enabled: Boolean(
