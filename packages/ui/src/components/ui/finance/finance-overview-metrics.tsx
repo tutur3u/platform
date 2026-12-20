@@ -1,169 +1,215 @@
-import {
-  Activity,
-  ArrowDownRight,
-  ArrowRightLeft,
-  ArrowUpRight,
-  CircleAlert,
-  FileText,
-  FolderTree,
-  Wallet2,
-} from '@tuturuuu/icons';
+'use client';
+import { useQuery } from '@tanstack/react-query';
 import {
   getFinanceOverviewMetrics,
-  type InternalApiClientOptions,
-} from '@tuturuuu/internal-api';
-import type { FinanceDashboardSearchParams } from '@tuturuuu/ui/finance/shared/metrics';
-import StatisticCard from '@tuturuuu/ui/finance/statistics/card';
-import type { PermissionsResult } from '@tuturuuu/utils/workspace-helper';
-import { getTranslations } from 'next-intl/server';
+  listFinanceIncomeExpenseSummary,
+  listTransactions,
+} from '@tuturuuu/internal-api/finance';
+import type { Transaction } from '@tuturuuu/types/primitives/Transaction';
+import Link from 'next/link';
+import { useLocale, useTranslations } from 'next-intl';
+import { Button } from '../button';
+import { Skeleton } from '../skeleton';
+import { BudgetAlerts } from './budgets/budget-alerts';
+import { CashFlow } from './overview/cash-flow';
+import { ReportControls } from './overview/controls';
+import { days, type Period, type Preset, previous } from './overview/period';
+import { Counts, Summary } from './overview/summary';
+import { FinancePanel } from './shared/finance-page';
+import {
+  FINANCE_HIDDEN_AMOUNT,
+  useFinanceConfidentialVisibility,
+} from './shared/use-finance-confidential-visibility';
 
-type OverviewView = 'date' | 'month' | 'year';
-
-interface FinanceOverviewMetricsProps {
-  currency: string;
-  financePrefix?: string;
-  internalApiOptions: InternalApiClientOptions;
-  permissions: PermissionsResult;
-  searchParams: FinanceDashboardSearchParams;
+interface Props {
   wsId: string;
+  currency: string;
+  actorId: string;
+  canRead: boolean;
+  canManage: boolean;
+  canConfidential: boolean;
+  confidential: boolean;
+  preset: Preset;
+  range: Period;
 }
 
-function normalizeOverviewView(view: string | undefined): OverviewView {
-  if (view === 'month' || view === 'year') return view;
-  return 'date';
+async function loadReport({ wsId, range, confidential }: Props) {
+  const query = { includeConfidential: confidential, ...range };
+  const metrics = await getFinanceOverviewMetrics(wsId, {
+    ...query,
+    view: 'date',
+  });
+  // Only the daily series has the transfer-leg exclusion. Never substitute
+  // legacy overview totals or rolling 30-day activity for the comparison.
+  const daily = (dates: Period) =>
+    listFinanceIncomeExpenseSummary(wsId, {
+      ...dates,
+      includeConfidential: confidential,
+      interval: 'daily',
+    });
+  const [current, prior] = await Promise.all([
+    daily(range),
+    daily(previous(range)),
+  ]);
+  if (current.data.length !== days(range) || prior.data.length !== days(range))
+    throw new Error('Incomplete finance series');
+  return { metrics, current, prior };
 }
 
-export async function FinanceOverviewMetrics({
-  currency,
-  financePrefix = '/finance',
-  internalApiOptions,
-  permissions,
-  searchParams,
-  wsId,
-}: FinanceOverviewMetricsProps) {
-  if (!permissions.containsPermission('view_finance_stats')) return null;
-
-  const t = await getTranslations();
-  const metrics = await getFinanceOverviewMetrics(
+export function FinanceOverviewMetrics(props: Props) {
+  const {
     wsId,
-    {
-      endDate: searchParams.endDate,
-      includeConfidential: searchParams.includeConfidential !== 'false',
-      startDate: searchParams.startDate,
-      view: normalizeOverviewView(searchParams.view),
-    },
-    internalApiOptions
-  );
-
-  const transactionsHref = `/${wsId}${financePrefix}/transactions`;
-  const reconciliationHref = `${transactionsHref}?reconciliation=needs-wallet`;
-  const canManageFinance = permissions.containsPermission('manage_finance');
-  const currencyAmount = (
-    values: Array<{ amount: number; currency: string }>
-  ) => values.find((item) => item.currency === currency)?.amount ?? 0;
-  const pending = metrics.inventoryPending.find(
-    (item) => item.currency === currency
-  );
-
+    currency,
+    range,
+    preset,
+    canRead,
+    canManage,
+    canConfidential,
+    confidential,
+    actorId,
+  } = props;
+  const base = '/' + wsId;
+  const t = useTranslations('finance-report');
+  const locale = useLocale();
+  const { isConfidential: hidden, toggleConfidential } =
+    useFinanceConfidentialVisibility();
+  const formatter = new Intl.NumberFormat(locale, {
+    style: 'currency',
+    currency,
+  });
+  const money = (v: number) =>
+    hidden ? FINANCE_HIDDEN_AMOUNT : formatter.format(v);
+  const dates = new Intl.DateTimeFormat(locale, {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+  const label = (p: Period) =>
+    dates.formatRange(new Date(p.startDate), new Date(p.endDate));
+  const key = [
+    'finance-overview',
+    wsId,
+    actorId,
+    canRead,
+    canManage,
+    canConfidential,
+    confidential,
+    currency,
+  ];
+  const report = useQuery({
+    queryKey: [...key, range],
+    queryFn: () => loadReport(props),
+    retry: false,
+  });
+  const result = report.data;
+  const recent = useQuery({
+    queryKey: [...key, 'recent'],
+    enabled: canRead && !hidden,
+    queryFn: async () =>
+      (await listTransactions(wsId, {
+        page: 1,
+        itemsPerPage: 10,
+      })) as Transaction[],
+    retry: false,
+  });
   return (
-    <>
-      <StatisticCard
-        title={t('workspace-finance-tabs.wallets')}
-        value={metrics.walletCount}
-        href={`/${wsId}${financePrefix}/wallets`}
-        icon={<Wallet2 className="h-5 w-5" />}
+    <div className="flex min-w-0 flex-col gap-4">
+      <ReportControls
+        range={range}
+        preset={preset}
+        label={label(range)}
+        canConfidential={canConfidential}
+        confidential={confidential}
+        hidden={hidden}
+        toggleHidden={toggleConfidential}
       />
-      <StatisticCard
-        title={t('workspace-finance-tabs.categories')}
-        value={metrics.categoryCount}
-        href={
-          financePrefix
-            ? `/${wsId}${financePrefix}/transactions/categories`
-            : `/${wsId}/categories`
-        }
-        icon={<FolderTree className="h-5 w-5" />}
-      />
-      <StatisticCard
-        title={t('workspace-finance-tabs.transactions')}
-        value={metrics.transactionCount}
-        href={transactionsHref}
-        icon={<ArrowRightLeft className="h-5 w-5" />}
-      />
-      <StatisticCard
-        title={t('workspace-finance-tabs.invoices')}
-        value={metrics.invoiceCount}
-        href={`/${wsId}${financePrefix}/invoices`}
-        icon={<FileText className="h-5 w-5" />}
-      />
-      <StatisticCard
-        title={t('finance-overview.total-income')}
-        value={metrics.totalIncome}
-        href={transactionsHref}
-        icon={<ArrowUpRight className="h-5 w-5" />}
-        currency={currency}
-      />
-      <StatisticCard
-        title={t('finance-overview.total-expense')}
-        value={metrics.totalExpense}
-        href={transactionsHref}
-        icon={<ArrowDownRight className="h-5 w-5" />}
-        currency={currency}
-      />
-      <StatisticCard
-        title={t('finance-overview.net-total')}
-        value={metrics.netTotal}
-        href={transactionsHref}
-        icon={<ArrowRightLeft className="h-5 w-5" />}
-        currency={currency}
-      />
-      <StatisticCard
-        title={t('ws-transaction-tags.recent_pace')}
-        value={t('ws-transaction-tags.recent_pace_value', {
-          count: metrics.recentTransactionCount,
-        })}
-        href={transactionsHref}
-        icon={<Activity className="h-5 w-5" />}
-      />
-      {canManageFinance && (
+      <BudgetAlerts wsId={wsId} currency={currency} />
+      {report.isPending ? (
+        <div role="status" aria-label={t('loading')}>
+          <Skeleton className="h-40 rounded-2xl" />
+          <Skeleton className="mt-4 h-72 rounded-2xl" />
+        </div>
+      ) : report.isError || !result ? (
+        <FinancePanel>
+          <p role="alert">{t('error')}</p>
+          <Button variant="outline" onClick={() => void report.refetch()}>
+            {t('retry')}
+          </Button>
+        </FinancePanel>
+      ) : (
         <>
-          <StatisticCard
-            title={t('inventory-finance-reconciliation.pending_metric')}
-            value={t('inventory-finance-reconciliation.pending_metric_value', {
-              amount: new Intl.NumberFormat(
-                currency === 'VND' ? 'vi-VN' : 'en-US',
-                { currency, style: 'currency' }
-              ).format(pending?.amount ?? 0),
-              count: pending?.count ?? 0,
-            })}
-            href={reconciliationHref}
-            icon={<CircleAlert className="h-5 w-5" />}
+          <Summary
+            current={result.current}
+            prior={result.prior}
+            comparison={label(previous(range))}
+            money={money}
+            hidden={hidden}
+            netLabel={t('net')}
           />
-          <StatisticCard
-            title={t('inventory-finance-reconciliation.gross_provider_sales')}
-            value={currencyAmount(metrics.inventoryReconciliation.grossSales)}
-            href={reconciliationHref}
-            icon={<ArrowUpRight className="h-5 w-5" />}
+          <Counts
+            metrics={result.metrics}
+            base={base}
+            canRead={canRead}
+            canManage={canManage}
             currency={currency}
+            hidden={hidden}
+            money={money}
           />
-          <StatisticCard
-            title={t('inventory-finance-reconciliation.refunds_chargebacks')}
-            value={
-              currencyAmount(metrics.inventoryReconciliation.refunds) +
-              currencyAmount(metrics.inventoryReconciliation.chargebackHolds)
-            }
-            href={reconciliationHref}
-            icon={<ArrowDownRight className="h-5 w-5" />}
-            currency={currency}
-          />
-          <StatisticCard
-            title={t('inventory-finance-reconciliation.net_provider_sales')}
-            value={currencyAmount(metrics.inventoryReconciliation.netSales)}
-            href={reconciliationHref}
-            icon={<ArrowRightLeft className="h-5 w-5" />}
-            currency={currency}
-          />
+          {result.current.total_income || result.current.total_expense ? (
+            <CashFlow
+              rows={result.current.data}
+              hidden={hidden}
+              money={money}
+            />
+          ) : (
+            <FinancePanel>{t('empty')}</FinancePanel>
+          )}
+          {canRead && (
+            <FinancePanel
+              title={t('recent')}
+              actions={
+                <Link
+                  className="text-dynamic-purple text-sm"
+                  href={base + '/transactions'}
+                >
+                  {t('all')}
+                </Link>
+              }
+            >
+              {hidden ? (
+                t('masked')
+              ) : recent.isError ? (
+                <Button variant="outline" onClick={() => void recent.refetch()}>
+                  {t('retry')}
+                </Button>
+              ) : recent.isPending ? (
+                <Skeleton className="h-16" />
+              ) : (
+                recent.data
+                  .filter((row) => confidential || !row.is_amount_confidential)
+                  .slice(0, 5)
+                  .map((row) => (
+                    <Link
+                      key={row.id}
+                      className="flex items-center justify-between gap-4 border-b py-2 last:border-0 hover:underline"
+                      href={base + '/transactions/' + row.id}
+                    >
+                      <span className="truncate">
+                        {row.description || t('transaction')}
+                      </span>
+                      <strong className="shrink-0 tabular-nums">
+                        {row.amount == null
+                          ? FINANCE_HIDDEN_AMOUNT
+                          : money(row.amount)}
+                      </strong>
+                    </Link>
+                  ))
+              )}
+            </FinancePanel>
+          )}
         </>
       )}
-    </>
+    </div>
   );
 }

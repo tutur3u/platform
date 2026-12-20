@@ -12,6 +12,7 @@ import { Suspense } from 'react';
 
 export interface FinanceDashboardSearchParams {
   showFinanceStats?: boolean;
+  period?: string;
   view?: string;
   startDate?: string;
   endDate?: string;

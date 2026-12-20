@@ -4,6 +4,7 @@ import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import { MAX_COLOR_LENGTH } from '@tuturuuu/utils/constants';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
+import { readFinanceInvoicesEnabled } from '@/lib/invoice-route-access';
 import {
   MAX_FINANCE_DAILY_DATE_RANGE_DAYS,
   MAX_FINANCE_EXTENDED_DATE_RANGE_DAYS,
@@ -157,7 +158,11 @@ export async function GET(request: Request, { params }: Params) {
 
     return NextResponse.json({
       categoryCount: toNumber(metrics.category_count),
-      invoiceCount: toNumber(metrics.invoice_count),
+      invoiceCount:
+        !permissions.withoutPermission('view_invoices') &&
+        (await readFinanceInvoicesEnabled(sbAdmin, normalizedWsId))
+          ? toNumber(metrics.invoice_count)
+          : 0,
       inventoryPending: inventoryReconciliation.pending,
       inventoryReconciliation,
       latestTransactionAt: metrics.latest_transaction_at ?? null,
