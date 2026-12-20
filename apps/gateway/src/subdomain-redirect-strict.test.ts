@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   isOneOriginNavigation,
-  STRICT_NAVIGATION_VARY,
   STRICT_NAVIGATION_VARY_HEADER,
 } from '../../../packages/utils/src/one-origin-routing';
 import { handleSubdomainRedirect, subdomainApp } from './subdomain-redirect';
@@ -108,7 +107,24 @@ describe('D213 strict canonical subdomain redirect engine (G6)', () => {
         expect(response.headers.get('vary')).toBe(
           STRICT_NAVIGATION_VARY_HEADER
         );
-        for (const selector of STRICT_NAVIGATION_VARY) {
+        for (const selector of [
+          'Accept',
+          'Sec-Fetch-Mode',
+          'Sec-Fetch-Dest',
+          'Purpose',
+          'Sec-Purpose',
+          'X-Purpose',
+          'X-Moz',
+          'X-Requested-With',
+          'RSC',
+          'Next-Action',
+          'Next-Router-Prefetch',
+          'Next-Router-State-Tree',
+          'X-Middleware-Prefetch',
+          'X-TSR-ServerFn',
+          'X-Start-Server-Fn',
+          'Upgrade',
+        ]) {
           expect(response.headers.get('vary')).toContain(selector);
         }
         expect(await response.text()).toBe('');
@@ -167,6 +183,12 @@ describe('D213 strict canonical subdomain redirect engine (G6)', () => {
         'Accept HTML q == wildcard tie',
         'GET',
         { accept: 'text/html;q=0.8, */*;q=0.8' },
+        undefined,
+      ],
+      [
+        'Accept HTML q == wildcard tie with JSON q=0',
+        'GET',
+        { accept: 'text/html;q=0.8, application/json;q=0, */*;q=0.8' },
         undefined,
       ],
       [
@@ -335,6 +357,10 @@ describe('D213 strict canonical subdomain redirect engine (G6)', () => {
       '/api%5Cbuild-info',
       '/api%252Fbuild-info',
       '/api%00',
+      '/dashboard%2Fsecret',
+      '/dashboard%5Csecret',
+      '/dashboard%252Fsecret',
+      '/dashboard%00',
       '/bad%ZZpath',
       '/%2e%2e/api/build-info',
       '/assets/app.js',

@@ -456,6 +456,8 @@ describe('shared strict document navigation and machine-path helpers', () => {
     ['/api\\build-info', true],
     ['/bad%ZZ', true],
     ['/%2e%2e/api', true],
+    ['/dashboard/%2e%2e/settings', true],
+    ['/dashboard/%2e/settings', true],
     ['/en/robots.txt', true],
     ['/apix', false],
     ['/api-docs', false],

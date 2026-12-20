@@ -162,7 +162,6 @@ const STRICT_NON_NAV_HEADERS = [
 
 const RAW_AMBIGUOUS_PATH = /\\|\0|%2f|%5c|%00|%25(?:2f|5c|00|2e)/iu;
 const DECODED_AMBIGUOUS_PATH = /\\|\0|%2f|%5c|%00/iu;
-const INVALID_PERCENT_SEQUENCE = /%(?![0-9a-f]{2})/iu;
 const DOT_SEGMENT_PATH = /(?:^|\/)\.\.?(?:\/|$)/u;
 
 function isTruthyHeader(value: string | null) {
@@ -233,9 +232,6 @@ export function classifyMachinePath(
       reason: 'ambiguous-encoding',
       normalizedPath: null,
     };
-  }
-  if (INVALID_PERCENT_SEQUENCE.test(pathname)) {
-    return { machine: true, reason: 'invalid-encoding', normalizedPath: null };
   }
   let decoded: string;
   try {
