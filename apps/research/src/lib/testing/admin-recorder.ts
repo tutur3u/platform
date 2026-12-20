@@ -256,12 +256,6 @@ export const adminQueries = {
   membership: (actor: string, ws: string) => [
     `workspaces select(id, workspace_members!inner()) eq(workspace_members.user_id, ${actor}) eq(workspace_members.type, MEMBER) eq(id, ${ws}) limit(1)`,
   ],
-  membershipByHandle: (actor: string, handle: string) => [
-    `workspaces select(id, workspace_members!inner()) eq(workspace_members.user_id, ${actor}) eq(handle, ${handle}) limit(1)`,
-  ],
-  membershipPersonal: (actor: string) => [
-    `workspaces select(id, workspace_members!inner()) eq(workspace_members.user_id, ${actor}) eq(personal, true) limit(1)`,
-  ],
   flag: (_actor: string, ws: string) => [
     `workspace_secrets select(name, value) eq(ws_id, ${ws}) in(name, [research_app]) order(created_at)`,
   ],

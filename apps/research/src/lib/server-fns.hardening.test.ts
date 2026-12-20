@@ -147,6 +147,7 @@ function resetBoundaryMocks() {
   }));
   mocks.getCookie.mockReturnValue(undefined);
   mocks.getPermissions.mockResolvedValue({
+    membershipType: 'MEMBER',
     containsPermission: () => false,
   });
 }
@@ -275,7 +276,10 @@ describe('exhaustive denial, zero-adapter-call, authorized workspaceId and call 
         mocks.getPermissions.mockImplementation(
           async ({ wsId }: { wsId: string }) => {
             callOrder.push(`permissions:${wsId}`);
-            return { containsPermission: () => false };
+            return {
+              membershipType: 'MEMBER',
+              containsPermission: () => false,
+            };
           }
         );
 

@@ -256,6 +256,7 @@ export function lookupAdminClient(
 
 export function fakePermissions() {
   return {
+    membershipType: world.membershipType,
     containsPermission: (permission: string) =>
       world.permissions.includes(permission),
   };

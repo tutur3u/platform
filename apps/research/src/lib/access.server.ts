@@ -117,7 +117,7 @@ export async function readCanManageSettings(
   const permissions = await getPermissions({ user, wsId: workspaceId }).catch(
     () => null
   );
-  if (!permissions) return false;
+  if (!permissions || permissions.membershipType !== 'MEMBER') return false;
   return canManageResearchSettings((permission) =>
     permissions.containsPermission(permission)
   );

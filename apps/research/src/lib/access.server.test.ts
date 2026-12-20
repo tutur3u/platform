@@ -127,6 +127,7 @@ const GATED_SERVER_FNS = [
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.getPermissions.mockResolvedValue({
+    membershipType: 'MEMBER',
     containsPermission: () => false,
   });
 });

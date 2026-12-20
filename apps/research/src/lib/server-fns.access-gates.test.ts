@@ -55,7 +55,7 @@ vi.mock('@tuturuuu/utils/workspace-helper', async (importOriginal) => {
   };
 });
 
-import { readMemberWorkspaceId } from './access.server';
+import { readMemberWorkspaceId, readCanManageSettings } from './access.server';
 import {
   GATED_SERVER_FUNCTIONS,
   LANDING_SERVER_FUNCTIONS,
@@ -105,13 +105,16 @@ describe.each(Object.keys(GATED_SERVER_FUNCTIONS))('%s', (name) => {
     expect(world.setCookies).toEqual([]);
   });
 
-  it('refuses a non-staff root member without any privileged read', async () => {
-    world.actor = { ...MEMBER, email: 'member@example.invalid' };
-    await expectNotFound(() => call(name, WORKSPACE.handle));
-    expect(world.workspaceReads).toEqual([]);
-    expect(world.flagReads).toEqual([]);
-    expect(world.setCookies).toEqual([]);
-  });
+  it.each(['member@example.invalid', 'contractor@xwf.tuturuuu.com'])(
+    'refuses non-staff root member %s without any privileged read',
+    async (email) => {
+      world.actor = { ...MEMBER, email };
+      await expectNotFound(() => call(name, WORKSPACE.handle));
+      expect(world.workspaceReads).toEqual([]);
+      expect(world.flagReads).toEqual([]);
+      expect(world.setCookies).toEqual([]);
+    }
+  );
   it.each(['personal', 'labs', '33333333-3333-4333-8333-333333333333'])(
     'refuses another enabled workspace %s',
     async (id) => {
@@ -193,6 +196,17 @@ describe('loadLandingWorkspace', () => {
     await expectNotFound(land);
     expect(world.workspaceReads).toEqual([]);
     expect(world.flagReads).toEqual([]);
+  });
+
+  it('rejects a contractor with a root last-used cookie', async () => {
+    world.actor = { ...MEMBER, email: 'contractor@xwf.tuturuuu.com' };
+    world.request = new Request('https://tuturuuu.com/research', {
+      headers: { cookie: 'research_last_ws=' + WORKSPACE.id },
+    });
+    await expectNotFound(land);
+    expect(world.workspaceReads).toEqual([]);
+    expect(world.flagReads).toEqual([]);
+    expect(world.setCookies).toEqual([]);
   });
 
   it('lands a member on the workspace with research_app on', async () => {
@@ -280,6 +294,31 @@ describe('readMemberWorkspaceId', () => {
         id: WORKSPACE.id,
       },
     ]);
+  });
+});
+
+describe('direct permission checks', () => {
+  it('denies guest settings grants even for verified staff', async () => {
+    world.permissions = ['manage_workspace_settings'];
+    await expect(readCanManageSettings(WORKSPACE.id, MEMBER)).resolves.toBe(
+      true
+    );
+    world.membershipType = 'GUEST';
+    await expect(readCanManageSettings(WORKSPACE.id, MEMBER)).resolves.toBe(
+      false
+    );
+  });
+
+  it('denies a contractor before a direct membership or settings lookup', async () => {
+    const actor = { ...MEMBER, email: 'contractor@xwf.tuturuuu.com' };
+    world.permissions = ['manage_workspace_settings'];
+    await expect(
+      readMemberWorkspaceId(WORKSPACE.id, actor.id, actor)
+    ).resolves.toBeNull();
+    await expect(readCanManageSettings(WORKSPACE.id, actor)).resolves.toBe(
+      false
+    );
+    expect(world.workspaceReads).toEqual([]);
   });
 });
 

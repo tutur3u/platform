@@ -143,6 +143,7 @@ beforeEach(() => {
   vi.restoreAllMocks();
   mocks.getCookie.mockReturnValue(undefined);
   mocks.getPermissions.mockResolvedValue({
+    membershipType: 'MEMBER',
     containsPermission: () => false,
   });
 });
@@ -314,6 +315,7 @@ describe('loadProjectSettings canManage enforcement', () => {
 
   it('returns canManage: false for a plain member without admin/settings permission', async () => {
     mocks.getPermissions.mockResolvedValue({
+      membershipType: 'MEMBER',
       containsPermission: () => false,
     });
 
@@ -344,6 +346,7 @@ describe('loadProjectSettings canManage enforcement', () => {
 
   it('returns canManage: true when the actor holds manage_workspace_settings or admin', async () => {
     mocks.getPermissions.mockResolvedValue({
+      membershipType: 'MEMBER',
       containsPermission: (perm: string) =>
         perm === 'manage_workspace_settings',
     });
@@ -355,6 +358,7 @@ describe('loadProjectSettings canManage enforcement', () => {
     ).resolves.toEqual({ kind: 'ok', canManage: true });
 
     mocks.getPermissions.mockResolvedValue({
+      membershipType: 'MEMBER',
       containsPermission: (perm: string) => perm === 'admin',
     });
 
