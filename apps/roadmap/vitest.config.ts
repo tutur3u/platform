@@ -20,6 +20,7 @@ export default defineConfig({
       'src/worker.test.ts',
       '../../packages/roadmap-core/src/tech-stack.test.ts',
       '../../packages/roadmap-core/src/tech-stack-api-role.test.ts',
+      '../../packages/roadmap-core/src/tech-stack-cf-assign.test.ts',
       '../../packages/roadmap-core/src/live/stack-probe.test.ts',
       '../../packages/roadmap-core/src/live/stack-probe-web-families.test.ts',
     ],
