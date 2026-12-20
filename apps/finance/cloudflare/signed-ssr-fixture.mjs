@@ -86,7 +86,7 @@ export function signedSsrFixtureResponse(
   calls,
   financeOrigin,
   base = '',
-  { verifiedTotp = false } = {}
+  { verifiedTotp = false, invoicesEnabled = false } = {}
 ) {
   const url = new URL(request.url);
   const providerCookie = request.headers
@@ -228,7 +228,14 @@ export function signedSsrFixtureResponse(
       workspace_members: [
         { ws_id: fixtureWorkspaceId, user_id: fixtureUserId, role: 'MEMBER' },
       ],
-      workspace_configs: [],
+      workspace_configs:
+        invoicesEnabled &&
+        request.headers.has('authorization') &&
+        url.searchParams.get('ws_id') === `eq.${fixtureWorkspaceId}` &&
+        url.searchParams.get('id') === 'eq.ENABLE_FINANCE_INVOICES' &&
+        url.searchParams.get('select') === 'value'
+          ? [{ value: 'true' }]
+          : [],
       workspace_subscription: [],
       workspace_subscriptions: [],
       workspace_products: [],

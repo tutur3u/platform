@@ -212,6 +212,7 @@ assert.deepEqual(runtimeExpectationProblems(runtimeExpectations), []);
 async function qualifyMode(t, mode) {
   const { origin, base } = mode;
   const signedCalls = [];
+  let invoicesEnabled = false;
   const webglRoot =
     '/api/v1/workspaces/fixture/external-projects/assets/fixture/webgl';
   const webglPaths = [webglRoot, `${webglRoot}/index.html`];
@@ -236,7 +237,9 @@ async function qualifyMode(t, mode) {
           },
         });
       }
-      return signedSsrFixtureResponse(request, signedCalls, origin);
+      return signedSsrFixtureResponse(request, signedCalls, origin, base, {
+        invoicesEnabled,
+      });
     },
   });
   await t.test(
@@ -416,7 +419,14 @@ async function qualifyMode(t, mode) {
   });
 
   await t.test(`signed-in EN/VI root SSR at ${origin}${base}`, async () => {
-    for (const locale of ['en', 'vi']) {
+    for (const [locale, enabled] of [
+      ['en', false],
+      ['vi', false],
+      ['en', true],
+      ['vi', true],
+    ]) {
+      invoicesEnabled = enabled;
+      const start = signedCalls.length;
       const headers = {
         ...syntheticSessionHeaders(runtime.secret),
         'accept-language': locale,
@@ -449,10 +459,17 @@ async function qualifyMode(t, mode) {
         /<template[^>]*data-msg=/,
         'SSR must not hide a stream error'
       );
+      const calls = signedCalls.slice(start);
+      assert.ok(calls.includes('/rest/v1/workspace_configs'));
+      assert.equal(
+        calls.includes('/rest/v1/workspace_secrets'),
+        enabled,
+        `Fee-lock read for ${locale} with invoices ${enabled ? 'on' : 'off'}`
+      );
     }
+    invoicesEnabled = false;
     assert.ok(signedCalls.some((path) => path.startsWith('/auth/v1/')));
     assert.ok(signedCalls.includes('/rest/v1/workspaces'));
-    assert.ok(signedCalls.includes('/rest/v1/workspace_secrets'));
     assert.ok(
       signedCalls.includes(
         `/api/workspaces/${fixtureWorkspaceId}/finance/overview`
