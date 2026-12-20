@@ -5,13 +5,16 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from '@testing-library/react';
 import type { WikiSpaceSummary } from '@tuturuuu/internal-api/wiki';
+import { WorkspaceVisibilityProvider } from '@tuturuuu/ui/hooks/use-workspace-visibility';
 import { NextIntlClientProvider } from 'next-intl';
-import type { ReactNode } from 'react';
+import { Profiler, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import enMessages from '../../../../../../messages/en.json';
+import { wikiKeys } from './wiki-queries';
 import {
   useWikiSpaceSidebar,
   WikiSpaceSidebarProvider,
@@ -411,5 +414,187 @@ describe('WikiWorkspaceShell persistent sidebar', () => {
       </WikiSpaceSidebarProvider>
     );
     expect(screen.getByTestId('probe').textContent).toBe('empty');
+  });
+
+  it('never leaks restricted spaces to a subsequent actor after sign-out on a shared QueryClient', () => {
+    const queryClient = createClient();
+    const renderActor = (actor: 'A' | 'B') => (
+      <Providers client={queryClient}>
+        <WorkspaceVisibilityProvider actorId={actor}>
+          <WikiWorkspaceShell
+            actions={null}
+            defaultCollapsed={false}
+            initialSpaces={actor === 'A' ? SPACES : SPACES.slice(0, 1)}
+            notificationPopover={null}
+            userPopover={null}
+            workspace={{
+              id: 'ws-1',
+              name: 'Synth',
+              personal: false,
+              tier: 'PRO',
+            }}
+            ws="ws-1"
+            wsId="ws-1"
+          >
+            <WikiSpaceShellFrame
+              data={{
+                wsId: 'ws-1',
+                space: SPACES[0]!,
+                pages: PAGES,
+                canEdit: false,
+              }}
+              ws="ws-1"
+            >
+              <article>{actor}</article>
+            </WikiSpaceShellFrame>
+          </WikiWorkspaceShell>
+        </WorkspaceVisibilityProvider>
+      </Providers>
+    );
+
+    const { rerender } = render(renderActor('A'));
+    expect(screen.getByText('Runbooks')).toBeTruthy();
+
+    mocks.listSpaces.mockResolvedValue({ spaces: SPACES.slice(0, 1) });
+    rerender(
+      <Providers client={queryClient}>
+        <div>signed out</div>
+      </Providers>
+    );
+    rerender(renderActor('B'));
+
+    expect(screen.queryByText('Runbooks')).toBeNull();
+    expect(screen.getByTestId('wiki-space-selector').textContent).not.toContain(
+      'Runbooks'
+    );
+    expect(
+      queryClient.getQueryData(wikiKeys.spaces('ws-1', 'A'))
+    ).toBeUndefined();
+  });
+
+  it('excludes prior actor pages and edit actions on the new actor first React commit', async () => {
+    const queryClient = createClient();
+    const commits: string[] = [];
+    const renderActor = (actor: 'A' | 'B') => (
+      <Providers client={queryClient}>
+        <WorkspaceVisibilityProvider actorId={actor}>
+          <Profiler
+            id="wiki-sidebar-actor"
+            onRender={() => {
+              commits.push(
+                `${actor}:${document.querySelector('aside')?.textContent ?? ''}`
+              );
+            }}
+          >
+            <WikiWorkspaceShell
+              actions={null}
+              defaultCollapsed={false}
+              initialSpaces={SPACES}
+              notificationPopover={null}
+              userPopover={null}
+              workspace={{
+                id: 'ws-1',
+                name: 'Synth',
+                personal: false,
+                tier: 'PRO',
+              }}
+              ws="ws-1"
+              wsId="ws-1"
+            >
+              <WikiSpaceShellFrame
+                data={{
+                  wsId: 'ws-1',
+                  space: SPACES[0]!,
+                  pages: actor === 'A' ? PAGES : PAGES.slice(-1),
+                  canEdit: actor === 'A',
+                }}
+                ws="ws-1"
+              >
+                <article>{actor}</article>
+              </WikiSpaceShellFrame>
+            </WikiWorkspaceShell>
+          </Profiler>
+        </WorkspaceVisibilityProvider>
+      </Providers>
+    );
+
+    const { rerender } = render(renderActor('A'));
+    await waitFor(() =>
+      expect(
+        queryClient
+          .getQueriesData({ queryKey: wikiKeys.space('ws-1', 'handbook') })
+          .some(([, data]) => Boolean(data))
+      ).toBe(true)
+    );
+
+    mocks.getSpace.mockResolvedValue({
+      space: {
+        ...SPACES[0]!,
+        access: { canRead: true, canEdit: false, canManage: false },
+      },
+      pages: PAGES.slice(-1),
+    });
+    mocks.pathname = '/ws-1/handbook/beta';
+    rerender(renderActor('B'));
+
+    const actorBCommits = commits.filter((entry) => entry.startsWith('B:'));
+    expect(actorBCommits.length).toBeGreaterThan(0);
+    expect(
+      actorBCommits.filter(
+        (entry) => entry.includes('Alpha') || entry.includes('New page')
+      )
+    ).toEqual([]);
+    expect(
+      queryClient.getQueryData(wikiKeys.space('ws-1', 'handbook', 'A'))
+    ).toBeUndefined();
+  });
+
+  it('discards expansion state and prior pages when switching spaces', () => {
+    const queryClient = createClient();
+    const renderSpace = (index: 0 | 1) => (
+      <Providers client={queryClient}>
+        <WorkspaceVisibilityProvider actorId="A">
+          <WikiWorkspaceShell
+            actions={null}
+            defaultCollapsed={false}
+            initialSpaces={SPACES}
+            notificationPopover={null}
+            userPopover={null}
+            workspace={{
+              id: 'ws-1',
+              name: 'Synth',
+              personal: false,
+              tier: 'PRO',
+            }}
+            ws="ws-1"
+            wsId="ws-1"
+          >
+            <WikiSpaceShellFrame
+              data={{
+                wsId: 'ws-1',
+                space: SPACES[index]!,
+                pages: index ? PAGES.slice(0, 2) : PAGES,
+                canEdit: false,
+              }}
+              ws="ws-1"
+            >
+              <article>Body</article>
+            </WikiSpaceShellFrame>
+          </WikiWorkspaceShell>
+        </WorkspaceVisibilityProvider>
+      </Providers>
+    );
+
+    const { container, rerender } = render(renderSpace(0));
+    fireEvent.click(container.querySelector('button[aria-expanded="false"]')!);
+    expect(screen.getByText('Setup')).toBeTruthy();
+
+    mocks.pathname = '/ws-1/runbooks';
+    mocks.getSpace.mockReturnValue(new Promise(() => {}));
+    rerender(renderSpace(1));
+
+    expect(screen.queryByText('Setup')).toBeNull();
+    expect(screen.queryByText('Alpha')).toBeNull();
+    expect(screen.getByText('Guides')).toBeTruthy();
   });
 });

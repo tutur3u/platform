@@ -77,6 +77,7 @@ export default async function WikiWorkspaceLayout({
       initialBehaviorUpdatedAt={getSidebarBehaviorUpdatedAt(cookieStore)}
     >
       <WikiWorkspaceShell
+        actorId={sessionUser.id}
         actions={
           <Suspense>
             <NavbarActions userId={sessionUser.id} />

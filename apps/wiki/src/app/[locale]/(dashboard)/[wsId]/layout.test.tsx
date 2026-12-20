@@ -136,4 +136,22 @@ describe('WikiWorkspaceLayout', () => {
       })
     ).rejects.toThrow('NOT_FOUND');
   });
+
+  it('keeps the rendered WikiWorkspaceShell DOM node mounted across page param changes', async () => {
+    const route = (page: string) =>
+      WikiWorkspaceLayout({
+        params: Promise.resolve({
+          wsId: 'acme',
+          space: 'handbook',
+          path: [page],
+        } as { wsId: string }),
+        children: <div>{page}</div>,
+      });
+
+    const { rerender } = render(await route('alpha'));
+    const original = screen.getByTestId('wiki-workspace-shell');
+    rerender(await route('beta'));
+    expect(screen.getByTestId('wiki-workspace-shell')).toBe(original);
+    expect(screen.getByText('beta')).toBeTruthy();
+  });
 });

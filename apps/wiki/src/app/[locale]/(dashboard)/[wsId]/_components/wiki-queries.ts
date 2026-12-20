@@ -4,10 +4,16 @@ import { workspaceWiki } from '@tuturuuu/internal-api/wiki';
 
 /** Query keys and fetchers shared by the wiki client components. */
 export const wikiKeys = {
+  root: ['wiki'] as const,
   all: (wsId: string) => ['wiki', wsId] as const,
-  spaces: (wsId: string) => ['wiki', wsId, 'spaces'] as const,
-  space: (wsId: string, space: string) =>
-    ['wiki', wsId, 'space', space] as const,
+  spaces: (wsId: string, actorId?: string) =>
+    actorId === undefined
+      ? (['wiki', wsId, 'spaces'] as const)
+      : (['wiki', wsId, 'spaces', actorId] as const),
+  space: (wsId: string, space: string, actorId?: string) =>
+    actorId === undefined
+      ? (['wiki', wsId, 'space', space] as const)
+      : (['wiki', wsId, 'space', space, actorId] as const),
   recent: (wsId: string) => ['wiki', wsId, 'recent'] as const,
   starred: (wsId: string) => ['wiki', wsId, 'starred'] as const,
   search: (wsId: string, q: string, space?: string) =>

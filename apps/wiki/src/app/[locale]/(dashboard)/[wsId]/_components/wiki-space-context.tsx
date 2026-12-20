@@ -23,19 +23,30 @@ export interface WikiSpaceSidebarData {
   canEdit: boolean;
 }
 
+interface ScopedSidebarEntry {
+  actorId: string;
+  data: WikiSpaceSidebarData;
+}
+
 interface WikiSpaceSidebarContextValue {
   hasPersistentShell: boolean;
+  actorId: string;
   wsId: string;
   getSpaceData: (spaceSlug: string) => WikiSpaceSidebarData | null;
   setSpaceData: (data: WikiSpaceSidebarData) => void;
 }
 
-export function wikiSidebarScopeKey(wsId: string, spaceSlug: string): string {
-  return `${wsId}\u0000${spaceSlug}`;
+export function wikiSidebarScopeKey(
+  actorId: string,
+  wsId: string,
+  spaceSlug: string
+): string {
+  return `${actorId}\u0000${wsId}\u0000${spaceSlug}`;
 }
 
 const defaultContext: WikiSpaceSidebarContextValue = {
   hasPersistentShell: false,
+  actorId: '',
   wsId: '',
   getSpaceData: () => null,
   setSpaceData: () => {},
@@ -45,43 +56,49 @@ const WikiSpaceSidebarContext =
   createContext<WikiSpaceSidebarContextValue>(defaultContext);
 
 export function WikiSpaceSidebarProvider({
+  actorId = '',
   wsId,
   children,
 }: {
+  actorId?: string;
   wsId: string;
   children: ReactNode;
 }) {
-  const [entries, setEntries] = useState<Record<string, WikiSpaceSidebarData>>(
+  const [entries, setEntries] = useState<Record<string, ScopedSidebarEntry>>(
     {}
   );
 
-  // Purge entries from any previous workspace whenever wsId changes.
+  // Purge entries from any previous actor or workspace whenever scope changes.
   useEffect(() => {
     setEntries((current) => {
-      const next: Record<string, WikiSpaceSidebarData> = {};
+      const next: Record<string, ScopedSidebarEntry> = {};
       let changed = false;
-      for (const [key, value] of Object.entries(current)) {
-        if (value.wsId === wsId) next[key] = value;
-        else changed = true;
+      for (const [key, entry] of Object.entries(current)) {
+        if (entry.actorId === actorId && entry.data.wsId === wsId) {
+          next[key] = entry;
+        } else {
+          changed = true;
+        }
       }
       return changed ? next : current;
     });
-  }, [wsId]);
+  }, [actorId, wsId]);
 
   const setSpaceData = useCallback(
     (data: WikiSpaceSidebarData) => {
       if (data.wsId !== wsId) return;
-      const key = wikiSidebarScopeKey(data.wsId, data.space.slug);
+      const key = wikiSidebarScopeKey(actorId, data.wsId, data.space.slug);
       setEntries((current) => {
         const existing = current[key];
         if (
           existing &&
-          existing.wsId === data.wsId &&
-          existing.canEdit === data.canEdit &&
-          existing.space.title === data.space.title &&
-          existing.space.visibility === data.space.visibility &&
-          existing.pages.length === data.pages.length &&
-          existing.pages.every((page, idx) => {
+          existing.actorId === actorId &&
+          existing.data.wsId === data.wsId &&
+          existing.data.canEdit === data.canEdit &&
+          existing.data.space.title === data.space.title &&
+          existing.data.space.visibility === data.space.visibility &&
+          existing.data.pages.length === data.pages.length &&
+          existing.data.pages.every((page, idx) => {
             const other = data.pages[idx];
             return (
               other !== undefined &&
@@ -95,28 +112,31 @@ export function WikiSpaceSidebarProvider({
         ) {
           return current;
         }
-        return { ...current, [key]: data };
+        return { ...current, [key]: { actorId, data } };
       });
     },
-    [wsId]
+    [actorId, wsId]
   );
 
   const getSpaceData = useCallback(
     (spaceSlug: string) => {
-      const entry = entries[wikiSidebarScopeKey(wsId, spaceSlug)];
-      return entry && entry.wsId === wsId ? entry : null;
+      const entry = entries[wikiSidebarScopeKey(actorId, wsId, spaceSlug)];
+      return entry && entry.actorId === actorId && entry.data.wsId === wsId
+        ? entry.data
+        : null;
     },
-    [entries, wsId]
+    [actorId, entries, wsId]
   );
 
   const value = useMemo<WikiSpaceSidebarContextValue>(
     () => ({
       hasPersistentShell: true,
+      actorId,
       wsId,
       getSpaceData,
       setSpaceData,
     }),
-    [wsId, getSpaceData, setSpaceData]
+    [actorId, wsId, getSpaceData, setSpaceData]
   );
 
   return (

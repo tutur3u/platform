@@ -5,6 +5,7 @@ import { createMathPlugin } from '@streamdown/math';
 import { mermaid } from '@streamdown/mermaid';
 import { cn } from '@tuturuuu/utils/format';
 import {
+  type HastNode,
   rehypeWikiCallouts,
   rehypeWikiDropEmptyTableHead,
   rehypeWikiHeadingIds,
@@ -38,12 +39,66 @@ type Pluggable = NonNullable<
   ComponentProps<typeof Streamdown>['rehypePlugins']
 >[number];
 
+function withAllowedLinkTarget(sanitizePlugin: Pluggable): Pluggable {
+  if (!Array.isArray(sanitizePlugin) || sanitizePlugin.length < 2) {
+    return sanitizePlugin;
+  }
+  const [plugin, schema, ...rest] = sanitizePlugin as [
+    unknown,
+    { attributes?: Record<string, unknown[]> } | undefined,
+    ...unknown[],
+  ];
+  const anchorAttributes = schema?.attributes?.a ?? [];
+  return [
+    plugin,
+    {
+      ...schema,
+      attributes: {
+        ...schema?.attributes,
+        a: [...anchorAttributes, ['target', '_blank', '_self']],
+      },
+    },
+    ...rest,
+  ] as Pluggable;
+}
+
+/**
+ * Records explicit sanitized `target="_blank"` on raw HTML anchors before
+ * `rehype-harden` runs, so author-specified blank targets stay distinct from
+ * default links.
+ */
+function rehypePreserveExplicitLinkTarget() {
+  const visit = (node: HastNode) => {
+    if (
+      node.type === 'element' &&
+      node.tagName === 'a' &&
+      node.properties?.target === '_blank'
+    ) {
+      node.properties.dataWikiTarget = '_blank';
+    }
+    for (const child of node.children ?? []) visit(child);
+  };
+  return (tree: HastNode) => visit(tree);
+}
+
+const sanitizedDefaultRehypePlugins: Pluggable[] = [];
+for (const [name, plugin] of Object.entries(defaultRehypePlugins)) {
+  if (name === 'sanitize') {
+    sanitizedDefaultRehypePlugins.push(
+      withAllowedLinkTarget(plugin),
+      rehypePreserveExplicitLinkTarget as Pluggable
+    );
+  } else {
+    sanitizedDefaultRehypePlugins.push(plugin);
+  }
+}
+
 /**
  * Streamdown's defaults (raw HTML -> rehype-sanitize -> rehype-harden) run
  * first, so the wiki transforms only ever see sanitized trees.
  */
 const rehypePlugins: Pluggable[] = [
-  ...Object.values(defaultRehypePlugins),
+  ...sanitizedDefaultRehypePlugins,
   rehypeWikiIsolateUserContent as Pluggable,
   rehypeWikiHeadingIds as Pluggable,
   rehypeWikiCallouts as Pluggable,
@@ -69,13 +124,15 @@ export function isRouterManagedWikiHref(href: string): boolean {
   return true;
 }
 
-type AnchorProps = ComponentProps<'a'> & ExtraProps;
+type AnchorProps = ComponentProps<'a'> &
+  ExtraProps & { 'data-wiki-target'?: string };
 type ImageProps = ComponentProps<'img'> & ExtraProps;
 
 function createComponents(
   internalPrefixes: readonly string[],
   linkComponent?: WikiLinkComponent,
-  onInternalLinkClick?: WikiLinkClickHandler
+  onInternalLinkClick?: WikiLinkClickHandler,
+  resolveHref?: (href: string) => string
 ): Components {
   const guard = (value: unknown) =>
     typeof value === 'string'
@@ -84,33 +141,43 @@ function createComponents(
 
   return {
     a: ({
-      node: _node,
+      node,
       href,
       children,
       className,
       target: _target,
       rel: _rel,
+      'data-wiki-target': dataWikiTarget,
       onClick,
       ...props
     }: AnchorProps) => {
       const safe = guard(href);
       if (!safe) return <span className={className}>{children}</span>;
       const external = isExternal(safe);
+      const explicitBlank =
+        dataWikiTarget === '_blank' ||
+        node?.properties?.dataWikiTarget === '_blank';
+      const openInNewTab = external || explicitBlank;
+      const resolvedHref = !external && resolveHref ? resolveHref(safe) : safe;
       const linkClassName = cn(
         'font-medium text-primary underline underline-offset-4 hover:opacity-80',
         className
       );
-      if (!external && linkComponent && isRouterManagedWikiHref(safe)) {
+      if (
+        !openInNewTab &&
+        linkComponent &&
+        isRouterManagedWikiHref(resolvedHref)
+      ) {
         const LinkElement = linkComponent;
         return (
           <LinkElement
             {...props}
             className={linkClassName}
-            href={safe}
+            href={resolvedHref}
             onClick={(event) => {
               onClick?.(event);
               if (onInternalLinkClick && isPlainLeftClick(event)) {
-                onInternalLinkClick(safe, event);
+                onInternalLinkClick(resolvedHref, event);
               }
             }}
           >
@@ -122,12 +189,19 @@ function createComponents(
         <a
           {...props}
           className={linkClassName}
-          href={safe}
+          href={resolvedHref}
           onClick={onClick}
-          {...(external && {
-            rel: 'noopener noreferrer nofollow ugc',
-            target: '_blank',
-          })}
+          {...(external
+            ? {
+                rel: 'noopener noreferrer nofollow ugc',
+                target: '_blank',
+              }
+            : openInNewTab
+              ? {
+                  rel: 'noopener noreferrer',
+                  target: '_blank',
+                }
+              : {})}
         >
           {children}
         </a>
@@ -150,77 +224,80 @@ function createComponents(
       );
     },
     p: ({ node, children, className }: ComponentProps<'p'> & ExtraProps) => {
-      const href = bareEmbedHref(node);
-      const safe = href ? guard(href) : null;
-      if (safe && isExternal(safe) && wikiEmbedFor(safe))
-        return <WikiEmbed href={safe} />;
+      const bare = bareEmbedHref(node);
+      const safe = bare ? guard(bare) : null;
+      if (safe && wikiEmbedFor(safe)) return <WikiEmbed href={safe} />;
       return <p className={className}>{children}</p>;
     },
     blockquote: ({
-      node: _node,
+      node,
       children,
       className,
       ...props
     }: ComponentProps<'blockquote'> & ExtraProps) => {
-      const kind = (props as Record<string, unknown>)['data-callout'];
-      if (isWikiCalloutKind(kind))
-        return <WikiCallout kind={kind}>{children}</WikiCallout>;
+      const callout = node?.properties?.dataCallout;
+      if (isWikiCalloutKind(callout)) {
+        return <WikiCallout kind={callout}>{children}</WikiCallout>;
+      }
       return (
-        <blockquote
-          className={cn(
-            'my-4 border-l-4 border-border pl-4 text-muted-foreground',
-            className
-          )}
-        >
+        <blockquote {...props} className={className}>
           {children}
         </blockquote>
       );
     },
-  } as Components;
+  };
 }
 
+/**
+ * Renders pre-rewritten Markdown in the browser with Streamdown's syntax, math
+ * and Mermaid plugins while enforcing the Wiki URL allowlist and callout UI.
+ */
 export function WikiMarkdownView({
   markdown,
   internalPrefixes,
-  linkComponent,
-  onInternalLinkClick,
   className,
   variant = 'page',
+  linkComponent,
+  onInternalLinkClick,
+  resolveHref,
 }: {
   markdown: string;
   internalPrefixes: readonly string[];
-  linkComponent?: WikiLinkComponent;
-  onInternalLinkClick?: WikiLinkClickHandler;
   className?: string;
   variant?: WikiMarkdownVariant;
+  linkComponent?: WikiLinkComponent;
+  onInternalLinkClick?: WikiLinkClickHandler;
+  /** Optional hook to normalize internal hrefs (e.g. legacy Web Wiki paths) before routing. */
+  resolveHref?: (href: string) => string;
 }) {
-  const compact = variant === 'compact';
-  const prefixKey = internalPrefixes.join('\u0000');
-  // oxlint-disable-next-line react-hooks/exhaustive-deps -- keyed by value, not array identity
+  const prefixKey = internalPrefixes.join('\0');
   const components = useMemo(
     () =>
-      createComponents(internalPrefixes, linkComponent, onInternalLinkClick),
-    [prefixKey, linkComponent, onInternalLinkClick]
+      createComponents(
+        prefixKey ? prefixKey.split('\0') : [],
+        linkComponent,
+        onInternalLinkClick,
+        resolveHref
+      ),
+    [prefixKey, linkComponent, onInternalLinkClick, resolveHref]
   );
+
   return (
     <div
       className={cn(
-        'wiki-markdown min-w-0 max-w-none text-foreground',
-        compact
-          ? 'text-sm leading-6 [&_:is(h1,h2,h3,h4,h5,h6)]:text-sm [&_:is(h1,h2,h3,h4,h5,h6)]:font-semibold [&_img]:max-h-80'
-          : 'leading-7 [&_:is(h1,h2,h3,h4,h5,h6)]:scroll-mt-24',
+        'wiki-markdown min-w-0 max-w-none',
+        variant === 'compact' ? 'text-sm leading-6' : 'text-[15px] leading-7',
         className
       )}
     >
       <Streamdown
         components={components}
-        controls={{ code: !compact, mermaid: !compact, table: !compact }}
         linkSafety={{ enabled: false }}
         mode="static"
-        parseIncompleteMarkdown={false}
         plugins={plugins}
-        rehypePlugins={compact ? compactRehypePlugins : rehypePlugins}
-        urlTransform={(url) => safeWikiRenderHref(url, internalPrefixes)}
+        rehypePlugins={
+          variant === 'compact' ? compactRehypePlugins : rehypePlugins
+        }
       >
         {markdown}
       </Streamdown>

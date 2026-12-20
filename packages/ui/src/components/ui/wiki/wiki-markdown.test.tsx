@@ -380,4 +380,42 @@ describe('WikiMarkdown router-aware internal links', () => {
     expect(link.getAttribute('data-router-link')).toBeNull();
     expect(link.getAttribute('href')).toBe(`${base}/handbook/guides/setup`);
   });
+
+  it('preserves explicit target="_blank" on internal HTML links with native anchor and safe rel', () => {
+    const customLink = vi.fn(
+      ({ href, children, ...props }: React.ComponentProps<'a'>) => (
+        <a data-router-link="true" href={href} {...props}>
+          {children}
+        </a>
+      )
+    );
+    const onInternal = vi.fn();
+    const { container } = render(
+      <WikiMarkdown
+        hrefForPage={wikiPageHrefFactory(base, 'handbook')}
+        internalPrefixes={[`${base}/`]}
+        linkComponent={customLink}
+        markdown={[
+          `<a href="${base}/handbook/beta" target="_blank">New tab</a>`,
+          '',
+          `<a href="${base}/handbook/gamma" target="evil-frame">Arbitrary target</a>`,
+        ].join('\n')}
+        onInternalLinkClick={onInternal}
+        spaceSlug="handbook"
+      />
+    );
+    const links = Array.from(container.querySelectorAll('a'));
+    const blankLink = links.find((el) => el.textContent === 'New tab')!;
+    const arbitraryLink = links.find(
+      (el) => el.textContent === 'Arbitrary target'
+    )!;
+
+    expect(blankLink.getAttribute('target')).toBe('_blank');
+    expect(blankLink.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(blankLink.getAttribute('data-router-link')).toBeNull();
+
+    // Arbitrary named targets are stripped by sanitization and routed normally.
+    expect(arbitraryLink.getAttribute('target')).toBeNull();
+    expect(arbitraryLink.getAttribute('data-router-link')).toBe('true');
+  });
 });

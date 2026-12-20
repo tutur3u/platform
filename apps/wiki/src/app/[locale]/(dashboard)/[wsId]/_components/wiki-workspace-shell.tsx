@@ -1,6 +1,10 @@
 'use client';
 
-import { useQuery } from '@tanstack/react-query';
+import {
+  type QueryClient,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import { BookOpen, Plus } from '@tuturuuu/icons';
 import type { WikiSpaceSummary } from '@tuturuuu/internal-api/wiki';
 import {
@@ -10,6 +14,7 @@ import {
 import { fetchSatelliteWorkspaces } from '@tuturuuu/satellite/workspace-actions';
 import { Button } from '@tuturuuu/ui/button';
 import { WorkspaceSelect } from '@tuturuuu/ui/custom/workspace-select';
+import { useWorkspaceActor } from '@tuturuuu/ui/hooks/use-workspace-visibility';
 import {
   Select,
   SelectContent,
@@ -19,7 +24,7 @@ import {
 } from '@tuturuuu/ui/select';
 import { WikiVisibilityBadge } from '@tuturuuu/ui/wiki/wiki-visibility-badge';
 import { useTranslations } from 'next-intl';
-import type { ReactNode } from 'react';
+import { type ReactNode, useEffect } from 'react';
 import { TTR_URL } from '@/constants/common';
 import { Link, usePathname, useRouter } from '@/i18n/routing';
 import { parseWikiLocation, wikiHref } from '../_lib/routes';
@@ -32,6 +37,13 @@ import { type WikiTreePage, WikiSpaceTree } from './wiki-space-tree';
 
 const ALL_SPACES_VALUE = '__all__';
 
+/**
+ * Tracks the last actor that populated Wiki queries on a shared QueryClient so
+ * an actor replacement clears previous-actor queries synchronously before the
+ * incoming actor's first React render.
+ */
+const lastWikiActorByClient = new WeakMap<QueryClient, string>();
+
 export interface WikiWorkspaceShellProps extends Pick<
   SidebarStructureProps,
   | 'actions'
@@ -40,6 +52,7 @@ export interface WikiWorkspaceShellProps extends Pick<
   | 'userPopover'
   | 'workspace'
 > {
+  actorId?: string;
   children: ReactNode;
   initialSpaces: WikiSpaceSummary[];
   ws: string;
@@ -47,11 +60,13 @@ export interface WikiWorkspaceShellProps extends Pick<
 }
 
 function WikiSidebarContent({
+  actorId,
   ws,
   wsId,
   initialSpaces,
   onNavigate,
 }: {
+  actorId: string;
   ws: string;
   wsId: string;
   initialSpaces: WikiSpaceSummary[];
@@ -62,12 +77,16 @@ function WikiSidebarContent({
   const pathname = usePathname() ?? '';
   const href = wikiHref(ws);
   const client = wikiClient(wsId);
+  const actorScope = useWorkspaceActor();
   const { spaceSlug, activePath } = parseWikiLocation(pathname, ws);
   const { getSpaceData } = useWikiSpaceSidebar();
 
   const spacesQuery = useQuery({
-    queryKey: wikiKeys.spaces(wsId),
-    queryFn: () => client.listSpaces().then((data) => data.spaces),
+    queryKey: wikiKeys.spaces(wsId, actorId),
+    queryFn: () => {
+      actorScope?.assertActive();
+      return client.listSpaces().then((data) => data.spaces);
+    },
     initialData: initialSpaces,
     staleTime: 30_000,
   });
@@ -75,8 +94,11 @@ function WikiSidebarContent({
   const synced = spaceSlug ? getSpaceData(spaceSlug) : null;
 
   const spaceQuery = useQuery({
-    queryKey: wikiKeys.space(wsId, spaceSlug ?? ''),
-    queryFn: () => client.getSpace(spaceSlug!),
+    queryKey: wikiKeys.space(wsId, spaceSlug ?? '', actorId),
+    queryFn: () => {
+      actorScope?.assertActive();
+      return client.getSpace(spaceSlug!);
+    },
     enabled: Boolean(spaceSlug) && !synced,
     staleTime: 30_000,
   });
@@ -97,10 +119,7 @@ function WikiSidebarContent({
         })
       );
   const canEdit =
-    synced?.canEdit ??
-    spaceQuery.data?.space.access.canEdit ??
-    spaces.find((item) => item.slug === spaceSlug)?.access.canEdit ??
-    false;
+    synced?.canEdit ?? spaceQuery.data?.space.access.canEdit ?? false;
 
   const selectorValue = spaceSlug ?? ALL_SPACES_VALUE;
   const knownSlugs = new Set(spaces.map((item) => item.slug));
@@ -197,6 +216,7 @@ function WikiSidebarContent({
 }
 
 export function WikiWorkspaceShell({
+  actorId,
   actions,
   children,
   defaultCollapsed,
@@ -208,10 +228,33 @@ export function WikiWorkspaceShell({
   wsId,
 }: WikiWorkspaceShellProps) {
   const tHome = useTranslations('wiki.home');
+  const queryClient = useQueryClient();
+  const actorScope = useWorkspaceActor();
+  const effectiveActorId = actorId ?? actorScope?.actorId ?? '';
   const href = wikiHref(ws);
 
+  // Clear any prior actor's Wiki cache entries synchronously before the first
+  // render of the new actor so restricted space titles or pages never paint.
+  const previousActor = lastWikiActorByClient.get(queryClient);
+  if (previousActor !== undefined && previousActor !== effectiveActorId) {
+    queryClient.removeQueries({ queryKey: wikiKeys.root });
+  }
+  lastWikiActorByClient.set(queryClient, effectiveActorId);
+
+  useEffect(() => {
+    return () => {
+      queryClient.removeQueries({ queryKey: wikiKeys.all(wsId) });
+    };
+  }, [effectiveActorId, wsId, queryClient]);
+
+  const scopeKey = `${effectiveActorId}\u0000${wsId}`;
+
   return (
-    <WikiSpaceSidebarProvider key={wsId} wsId={wsId}>
+    <WikiSpaceSidebarProvider
+      key={scopeKey}
+      actorId={effectiveActorId}
+      wsId={wsId}
+    >
       <SidebarStructure
         actions={actions}
         appHref={href.base}
@@ -231,6 +274,7 @@ export function WikiWorkspaceShell({
         sidebarContentAfter={({ isCollapsed, closeOnMobile }) =>
           isCollapsed ? null : (
             <WikiSidebarContent
+              actorId={effectiveActorId}
               initialSpaces={initialSpaces}
               onNavigate={closeOnMobile}
               ws={ws}

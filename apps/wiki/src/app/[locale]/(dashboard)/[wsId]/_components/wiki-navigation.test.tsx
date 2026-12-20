@@ -16,7 +16,10 @@ import { NextIntlClientProvider } from 'next-intl';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import enMessages from '../../../../../../messages/en.json';
-import { WikiMarkdownClient } from './wiki-markdown-client';
+import {
+  translateLegacyWikiHref,
+  WikiMarkdownClient,
+} from './wiki-markdown-client';
 import { WikiSpaceShellFrame } from './wiki-space-shell-frame';
 import { WikiWorkspaceShell } from './wiki-workspace-shell';
 
@@ -326,5 +329,92 @@ describe('Wiki client navigation (sidebar + inline links + back/forward)', () =>
         .getByRole('link', { name: 'Alpha' })
         .getAttribute('aria-current')
     ).toBe('page');
+  });
+
+  it('keeps explicit target="_blank" internal HTML links on native navigation without router.navigate', () => {
+    const { container } = render(
+      <WikiMarkdownClient
+        internalPrefixes={['/wiki/ws-1/']}
+        markdown='<a href="/wiki/ws-1/handbook/beta" target="_blank">Blank</a>'
+      />
+    );
+    const anchor = container.querySelector('a')!;
+    expect(anchor.getAttribute('target')).toBe('_blank');
+    expect(anchor.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(anchor.getAttribute('href')).toBe('/wiki/ws-1/handbook/beta');
+
+    const ev = new MouseEvent('click', {
+      button: 0,
+      bubbles: true,
+      cancelable: true,
+    });
+    anchor.dispatchEvent(ev);
+    expect(ev.defaultPrevented).toBe(false);
+    expect(mocks.navigate).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    {
+      label: 'unlocalized legacy Web page link',
+      prefixes: ['/wiki/ws-1/', '/ws-1/wiki/'],
+      input: '/ws-1/wiki/handbook/beta',
+      expected: '/wiki/ws-1/handbook/beta',
+    },
+    {
+      label: 'unlocalized legacy Web link with query and hash',
+      prefixes: ['/wiki/ws-1/', '/ws-1/wiki/'],
+      input: '/ws-1/wiki/handbook/beta?view=1#top',
+      expected: '/wiki/ws-1/handbook/beta?view=1#top',
+    },
+    {
+      label: 'legacy Web root link',
+      prefixes: ['/wiki/ws-1/', '/ws-1/wiki/'],
+      input: '/ws-1/wiki',
+      expected: '/wiki/ws-1',
+    },
+    {
+      label: 'localized legacy Web page link',
+      prefixes: ['/wiki/en/ws-1/', '/en/ws-1/wiki/'],
+      input: '/en/ws-1/wiki/handbook/beta',
+      expected: '/wiki/en/ws-1/handbook/beta',
+    },
+    {
+      label: 'already-mounted satellite link',
+      prefixes: ['/wiki/ws-1/', '/ws-1/wiki/'],
+      input: '/wiki/ws-1/handbook/beta',
+      expected: '/wiki/ws-1/handbook/beta',
+    },
+    {
+      label: 'mounted space literally named wiki',
+      prefixes: ['/wiki/ws-1/', '/ws-1/wiki/'],
+      input: '/wiki/ws-1/wiki/beta',
+      expected: '/wiki/ws-1/wiki/beta',
+    },
+  ])('maps $label to $expected', ({ prefixes, input, expected }) => {
+    expect(translateLegacyWikiHref(input, prefixes)).toBe(expected);
+  });
+
+  it('translates legacy Web links in WikiMarkdownClient before BridgeLink routing', () => {
+    const { container } = render(
+      <WikiMarkdownClient
+        internalPrefixes={['/wiki/ws-1/', '/ws-1/wiki/']}
+        markdown="[Reader](/ws-1/wiki/handbook/beta)"
+      />
+    );
+    const anchor = container.querySelector('a')!;
+    expect(anchor.getAttribute('href')).toBe('/wiki/ws-1/handbook/beta');
+
+    const ev = new MouseEvent('click', {
+      button: 0,
+      bubbles: true,
+      cancelable: true,
+    });
+    anchor.dispatchEvent(ev);
+    expect(ev.defaultPrevented).toBe(true);
+    expect(mocks.navigate).toHaveBeenCalledWith({
+      href: '/wiki/ws-1/handbook/beta',
+      replace: undefined,
+      resetScroll: true,
+    });
   });
 });
