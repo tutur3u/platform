@@ -15,11 +15,13 @@
  *    paint (4 s at the latest), turn the inert roadmap-modulepreload hints
  *    into modulepreload links (the fetch starts), then import the entry one
  *    frame later so the tap that started it paints first.
- * 3. First tap: a click on a button that React has not hydrated yet is held
- *    (stopped, so React never sees it twice), shown as pressed at once, and
- *    clicked again as soon as React has attached that button's props. Links,
- *    <summary> and popover buttons (popovertarget: the (i) explanations and
- *    tooltips) keep their native behaviour, so their first tap opens them.
+ * 3. First tap: a click on a button or a plain primary click on a same-app
+ *    link (/roadmap...) that React has not hydrated yet is held (stopped and
+ *    prevented for same-app links so no document reload happens), shown as
+ *    pending at once, and clicked again as soon as React has attached props so
+ *    the router handles it. Modified clicks, cross-app/cross-origin links,
+ *    target/download links, <summary> and popover buttons (popovertarget: the
+ *    (i) explanations and tooltips) keep their native behaviour.
  */
 (function () {
   var root = document.documentElement;
@@ -64,15 +66,43 @@
     else run();
   }
 
+  function isSameAppLink(link, event) {
+    if (
+      event.defaultPrevented ||
+      (event.button || 0) !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey ||
+      link.hasAttribute('download')
+    )
+      return false;
+    var linkTarget = link.getAttribute('target');
+    if (linkTarget && linkTarget !== '_self') return false;
+    var href = link.getAttribute('href');
+    if (!href || href.charAt(0) === '#') return false;
+    var loc = window.location;
+    if (!loc || !loc.href) return false;
+    try {
+      var url = new URL(href, loc.href);
+      if (url.origin !== loc.origin) return false;
+      return (
+        url.pathname === '/roadmap' || url.pathname.indexOf('/roadmap/') === 0
+      );
+    } catch (error) {
+      return false;
+    }
+  }
+
   function replay() {
     var frames = 0;
     function tick() {
-      var button = pending;
-      if (!button || !button.isConnected) return;
-      if (hydrated(button)) {
+      var element = pending;
+      if (!element || !element.isConnected) return;
+      if (hydrated(element)) {
         pending = null;
-        button.removeAttribute(PENDING);
-        button.click();
+        element.removeAttribute(PENDING);
+        element.click();
         return;
       }
       frames += 1;
@@ -81,9 +111,19 @@
     tick();
   }
 
+  function fallbackPending() {
+    var element = pending;
+    if (!element || !element.isConnected) return;
+    pending = null;
+    element.removeAttribute(PENDING);
+    var href = element.getAttribute && element.getAttribute('href');
+    if (href && window.location && window.location.assign)
+      window.location.assign(href);
+  }
+
   function importEntry() {
     var entry = document.querySelector('script[data-roadmap-entry]');
-    if (entry) import(entry.getAttribute('src')).then(replay, function () {});
+    if (entry) import(entry.getAttribute('src')).then(replay, fallbackPending);
   }
 
   function start() {
@@ -108,15 +148,16 @@
   }
 
   /** Show the held tap at once: a pending state, and a pressed toggle. */
-  function hold(button) {
-    pending = button;
-    button.setAttribute(PENDING, '');
-    if (!button.hasAttribute('aria-pressed')) return;
-    var group = button.parentNode ? button.parentNode.children : [];
+  function hold(element) {
+    if (pending && pending !== element) pending.removeAttribute(PENDING);
+    pending = element;
+    element.setAttribute(PENDING, '');
+    if (!element.hasAttribute('aria-pressed')) return;
+    var group = element.parentNode ? element.parentNode.children : [];
     for (var i = 0; i < group.length; i += 1)
-      if (group[i] !== button && group[i].hasAttribute('aria-pressed'))
+      if (group[i] !== element && group[i].hasAttribute('aria-pressed'))
         group[i].setAttribute('aria-pressed', 'false');
-    button.setAttribute('aria-pressed', 'true');
+    element.setAttribute('aria-pressed', 'true');
   }
 
   for (var k = 0; k < INTENTS.length; k += 1)
@@ -126,10 +167,19 @@
     function (event) {
       var target = event.target;
       var button = target && target.closest ? target.closest('button') : null;
-      if (!button || button.hasAttribute('popovertarget') || hydrated(button))
+      if (button) {
+        if (button.hasAttribute('popovertarget') || hydrated(button)) return;
+        hold(button);
+        event.stopImmediatePropagation();
+        start();
+        replay();
         return;
-      hold(button);
+      }
+      var link = target && target.closest ? target.closest('a[href]') : null;
+      if (!link || hydrated(link) || !isSameAppLink(link, event)) return;
+      event.preventDefault();
       event.stopImmediatePropagation();
+      hold(link);
       start();
       replay();
     },

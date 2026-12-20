@@ -38,6 +38,7 @@ function boot(
   let paint: Fn = () => {};
   let finishImport: Fn = () => {};
   const appended: unknown[] = [];
+  const assigned: string[] = [];
   const attributes = new Map<string, string>([['data-ui', 'sorbet']]);
   const context = {
     navigator,
@@ -59,7 +60,15 @@ function boot(
       }),
       createElement: () => ({}),
     },
+    URL,
     window: {
+      location: {
+        origin: 'https://tuturuuu.com',
+        href: 'https://tuturuuu.com/roadmap',
+        assign: (url: string) => {
+          assigned.push(url);
+        },
+      },
       localStorage: {
         getItem: (key: string) => stored[key] ?? null,
       },
@@ -96,6 +105,7 @@ function boot(
     imports,
     idle,
     appended,
+    assigned,
     attributes,
     fire: (type: string, event: object = {}) => {
       for (const fn of [...(listeners.get(type) ?? [])]) fn(event);
@@ -248,7 +258,7 @@ describe('perf: the bundle loads at the first intent or just after the LCP', () 
     assert.equal(native(held), false);
   });
 
-  it('links and other elements are left to the browser', () => {
+  it('non-interactive elements are left to the browser', () => {
     const page = boot(BOOT);
     let stopped = false;
     page.fire('click', {
@@ -258,6 +268,196 @@ describe('perf: the bundle loads at the first intent or just after the LCP', () 
       },
     });
     assert.equal(stopped, false);
+  });
+
+  it('plain primary clicks on same-app links are held without a document reload and replayed after hydration', async () => {
+    function fakeLink(href: string, extraAttrs: Record<string, string> = {}) {
+      const attrs = new Map<string, string>([
+        ['href', href],
+        ...Object.entries(extraAttrs),
+      ]);
+      const link = {
+        isConnected: true,
+        clicks: 0,
+        parentNode: null,
+        setAttribute: (name: string, value: string) => attrs.set(name, value),
+        getAttribute: (name: string) => attrs.get(name) ?? null,
+        removeAttribute: (name: string) => attrs.delete(name),
+        hasAttribute: (name: string) => attrs.has(name),
+        attrs,
+        click() {
+          link.clicks += 1;
+        },
+        closest: (selector: string) => (selector === 'a[href]' ? link : null),
+        hydrate() {
+          (link as Record<string, unknown>).__reactProps$abc = {};
+        },
+      };
+      return link;
+    }
+
+    async function replaysSameAppLink(source: string, href: string) {
+      const page = boot(source);
+      const link = fakeLink(href);
+      let prevented = false;
+      let stopped = false;
+      page.fire('click', {
+        button: 0,
+        target: link,
+        preventDefault: () => {
+          prevented = true;
+        },
+        stopImmediatePropagation: () => {
+          stopped = true;
+        },
+      });
+      page.runFrames(3);
+      const clicks = () => link.clicks;
+      if (
+        !prevented ||
+        !stopped ||
+        !link.attrs.has('data-roadmap-pending') ||
+        clicks() !== 0 ||
+        page.imports.length !== 1
+      )
+        return false;
+      await page.finishImport();
+      link.hydrate();
+      page.runFrames();
+      page.runFrames();
+      return (
+        clicks() === 1 &&
+        !link.attrs.has('data-roadmap-pending') &&
+        page.assigned.length === 0
+      );
+    }
+
+    for (const href of [
+      '/roadmap/day-plan',
+      '/roadmap/vi',
+      '/roadmap',
+      'https://tuturuuu.com/roadmap/day-plan?tab=live',
+    ]) {
+      assert.equal(await replaysSameAppLink(BOOT, href), true, href);
+    }
+
+    // Broken variant: dropping the anchor branch lets pre-hydration clicks
+    // perform a full native document load instead of replaying via the router.
+    const withoutAnchorBranch = BOOT.replace(
+      "var link = target && target.closest ? target.closest('a[href]') : null;",
+      'var link = null;'
+    );
+    assert.notEqual(withoutAnchorBranch, BOOT);
+    assert.equal(
+      await replaysSameAppLink(withoutAnchorBranch, '/roadmap/day-plan'),
+      false
+    );
+  });
+
+  it('modified, middle-button, target, download, hash and cross-app links stay native', () => {
+    function fakeLink(href: string, extraAttrs: Record<string, string> = {}) {
+      const attrs = new Map<string, string>([
+        ['href', href],
+        ...Object.entries(extraAttrs),
+      ]);
+      const link = {
+        isConnected: true,
+        clicks: 0,
+        parentNode: null,
+        setAttribute: (name: string, value: string) => attrs.set(name, value),
+        getAttribute: (name: string) => attrs.get(name) ?? null,
+        removeAttribute: (name: string) => attrs.delete(name),
+        hasAttribute: (name: string) => attrs.has(name),
+        attrs,
+        click() {
+          link.clicks += 1;
+        },
+        closest: (selector: string) => (selector === 'a[href]' ? link : null),
+      };
+      return link;
+    }
+
+    const cases: Array<{
+      label: string;
+      href: string;
+      attrs?: Record<string, string>;
+      event?: Record<string, unknown>;
+    }> = [
+      { label: 'metaKey', href: '/roadmap/day-plan', event: { metaKey: true } },
+      { label: 'ctrlKey', href: '/roadmap/day-plan', event: { ctrlKey: true } },
+      {
+        label: 'shiftKey',
+        href: '/roadmap/day-plan',
+        event: { shiftKey: true },
+      },
+      { label: 'altKey', href: '/roadmap/day-plan', event: { altKey: true } },
+      {
+        label: 'middle click',
+        href: '/roadmap/day-plan',
+        event: { button: 1 },
+      },
+      {
+        label: 'target=_blank',
+        href: '/roadmap/day-plan',
+        attrs: { target: '_blank' },
+      },
+      {
+        label: 'download',
+        href: '/roadmap/day-plan',
+        attrs: { download: '' },
+      },
+      { label: 'hash link', href: '#tracks' },
+      { label: 'cross-app path', href: '/tasks' },
+      { label: 'sibling prefix', href: '/roadmap-other' },
+      { label: 'cross-origin', href: 'https://github.com/tutur3u/platform' },
+      { label: 'protocol-relative', href: '//example.invalid/roadmap' },
+    ];
+
+    for (const testCase of cases) {
+      const page = boot(BOOT);
+      const link = fakeLink(testCase.href, testCase.attrs);
+      let prevented = false;
+      let stopped = false;
+      page.fire('click', {
+        button: 0,
+        target: link,
+        preventDefault: () => {
+          prevented = true;
+        },
+        stopImmediatePropagation: () => {
+          stopped = true;
+        },
+        ...testCase.event,
+      });
+      assert.equal(prevented, false, testCase.label);
+      assert.equal(stopped, false, testCase.label);
+      assert.equal(
+        link.attrs.has('data-roadmap-pending'),
+        false,
+        testCase.label
+      );
+      assert.equal(link.clicks, 0, testCase.label);
+    }
+
+    // Already-hydrated same-app links are left to React/router directly.
+    const page = boot(BOOT);
+    const hydratedLink = fakeLink('/roadmap/day-plan');
+    (hydratedLink as Record<string, unknown>).__reactProps$abc = {};
+    let prevented = false;
+    let stopped = false;
+    page.fire('click', {
+      button: 0,
+      target: hydratedLink,
+      preventDefault: () => {
+        prevented = true;
+      },
+      stopImmediatePropagation: () => {
+        stopped = true;
+      },
+    });
+    assert.equal(prevented, false);
+    assert.equal(stopped, false);
+    assert.equal(hydratedLink.attrs.has('data-roadmap-pending'), false);
   });
 });
 

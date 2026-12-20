@@ -311,10 +311,12 @@ html[data-lite] .roadmap .backdrop-blur-xl {
 }
 /* A tap held until hydration (src/boot/roadmap-boot.js) shows at once:
    toggles flip their pressed state, other buttons dim until they respond. */
-button[data-roadmap-pending] {
+button[data-roadmap-pending],
+a[data-roadmap-pending] {
   cursor: progress;
 }
-button[data-roadmap-pending]:not([aria-pressed]) {
+button[data-roadmap-pending]:not([aria-pressed]),
+a[data-roadmap-pending] {
   opacity: 0.72;
 }
 
