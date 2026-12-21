@@ -244,7 +244,9 @@ describe('SitePageEditor reload invalidation, layout guards and lifecycle transi
     expect(
       screen.queryByRole('button', { name: 'Confirm latest target' })
     ).toBeNull();
+    expect(api.updateWorkspaceExternalProjectEntry).not.toHaveBeenCalled();
     expect(api.updateWorkspaceExternalProjectBlock).not.toHaveBeenCalled();
+    expect(api.createWorkspaceExternalProjectBlock).not.toHaveBeenCalled();
     expect(api.publishWorkspaceExternalProjectEntry).not.toHaveBeenCalled();
   });
 
@@ -505,6 +507,9 @@ describe('SitePageEditor reload invalidation, layout guards and lifecycle transi
     api.updateWorkspaceExternalProjectBlock.mockRejectedValueOnce(
       Object.assign(new Error('not found'), { status: 500 })
     );
+    api.createWorkspaceExternalProjectBlock.mockResolvedValueOnce({
+      id: 'block-new-2',
+    });
     const client2 = new QueryClient();
     const view2 = render(buildTree(client2));
     fireEvent.change(screen.getByLabelText('Markdown'), {
@@ -527,6 +532,19 @@ describe('SitePageEditor reload invalidation, layout guards and lifecycle transi
     expect(
       screen.getByRole('button', { name: 'Reload latest target' })
     ).toBeTruthy();
+
+    api.getWorkspaceExternalProjectStudio.mockResolvedValueOnce(makeStudio([]));
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Reload latest target' })
+    );
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Confirm latest target' })
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Save and publish' }));
+    await waitFor(() =>
+      expect(api.publishWorkspaceExternalProjectEntry).toHaveBeenCalledTimes(2)
+    );
+    expect(api.createWorkspaceExternalProjectBlock).toHaveBeenCalledTimes(2);
   });
 
   it('recovers editability gain false -> true -> false without remounting and never clears conflicts passively', async () => {
@@ -585,6 +603,41 @@ describe('SitePageEditor reload invalidation, layout guards and lifecycle transi
     expect(screen.queryByLabelText('Markdown')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Save and publish' }));
     await waitFor(() => expect(toastMocks.error).toHaveBeenCalledTimes(1));
+    expect(api.publishWorkspaceExternalProjectEntry).not.toHaveBeenCalled();
+    view.unmount();
+
+    // Loss immediately after grant (before creating any block) still latches.
+    const client2 = new QueryClient();
+    const view2 = render(buildTree(client2, BASE_PAGE, emptyBody, false));
+    view2.rerender(
+      buildTree(
+        client2,
+        { ...BASE_PAGE, updatedAt: '2026-12-19T00:02:00Z' },
+        emptyBody,
+        true
+      )
+    );
+    api.getWorkspaceExternalProjectStudio.mockResolvedValueOnce(makeStudio([]));
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Reload latest target' })
+    );
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Confirm latest target' })
+    );
+    expect(screen.getByLabelText('Markdown')).toBeTruthy();
+
+    view2.rerender(
+      buildTree(
+        client2,
+        { ...BASE_PAGE, updatedAt: '2026-12-19T00:03:00Z' },
+        { blockId: null, markdown: '', otherBlocks: 1 },
+        false
+      )
+    );
+    expect(screen.queryByLabelText('Markdown')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Save and publish' }));
+    await waitFor(() => expect(toastMocks.error).toHaveBeenCalledTimes(2));
+    expect(api.createWorkspaceExternalProjectBlock).toHaveBeenCalledTimes(1);
     expect(api.publishWorkspaceExternalProjectEntry).not.toHaveBeenCalled();
   });
 });

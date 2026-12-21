@@ -401,18 +401,24 @@ export function applyConfirmedReconciliation(
     currentBaselineMarkdown,
   }: { currentMarkdown: string; currentBaselineMarkdown: string }
 ): { nextMarkdown: string | null } {
+  const hadConfirmedBlock = ledger.confirmedBlockId !== null;
+  const wasEditingBody =
+    ledger.authoritativeEditsBody || ledger.bodyAuthorityLost;
+  const hasModifiedBodyDraft =
+    wasEditingBody &&
+    currentMarkdown !== currentBaselineMarkdown &&
+    (hadConfirmedBlock || currentMarkdown.trim().length > 0);
   let nextMarkdown: string | null = null;
   if (!pending.editsBody) {
-    if (
-      currentMarkdown.trim().length > 0 &&
-      currentMarkdown !== currentBaselineMarkdown
-    ) {
+    if (hasModifiedBodyDraft) {
       ledger.displacedMarkdownDraft = currentMarkdown;
     }
     nextMarkdown = '';
   } else if (ledger.displacedMarkdownDraft !== null) {
     nextMarkdown = ledger.displacedMarkdownDraft;
     ledger.displacedMarkdownDraft = null;
+  } else if (!wasEditingBody) {
+    nextMarkdown = pending.snapshot.markdown;
   }
 
   ledger.confirmedBlockId = pending.editsBody ? pending.blockId : null;

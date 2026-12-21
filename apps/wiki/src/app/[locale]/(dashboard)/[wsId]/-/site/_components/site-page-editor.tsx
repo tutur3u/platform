@@ -228,7 +228,8 @@ export function SitePageEditor({
   const busy =
     entryUnsynced || isCurrentEntrySaving || isCurrentEntryReconciling;
   const reconciliationNeeded = needsTargetReconciliation(activeLedger);
-  const hasDisplacedDraft = Boolean(activeLedger?.displacedMarkdownDraft);
+  const hasDisplacedDraft =
+    (activeLedger?.displacedMarkdownDraft ?? null) !== null;
   const validPendingReconciliation =
     activeLedger?.pendingReconciliation &&
     activeLedger.pendingReconciliation.deliveryEpoch ===
