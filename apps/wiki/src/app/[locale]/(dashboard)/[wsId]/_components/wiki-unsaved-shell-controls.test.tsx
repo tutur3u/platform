@@ -10,7 +10,6 @@ import {
   waitFor,
 } from '@testing-library/react';
 import type { WikiSpaceSummary } from '@tuturuuu/internal-api/wiki';
-import type { InternalApiWorkspaceSummary } from '@tuturuuu/types';
 import { Nav } from '@tuturuuu/ui/custom/nav';
 import { WorkspaceVisibilityProvider } from '@tuturuuu/ui/hooks/use-workspace-visibility';
 import { TooltipProvider } from '@tuturuuu/ui/tooltip';
@@ -40,15 +39,15 @@ const { WS_ONE_ID, WS_TWO_ID, WORKSPACES, mocks } = vi.hoisted(() => {
       id: wsOneId,
       name: 'Alpha Workspace',
       personal: false,
-      tier: 'FREE',
+      tier: 'FREE' as const,
     },
     {
       id: wsTwoId,
       name: 'Beta Workspace',
       personal: false,
-      tier: 'FREE',
+      tier: 'FREE' as const,
     },
-  ] as InternalApiWorkspaceSummary[];
+  ];
   return {
     WS_ONE_ID: wsOneId,
     WS_TWO_ID: wsTwoId,
@@ -244,27 +243,31 @@ const SPACES: WikiSpaceSummary[] = [
     ws_id: WS_ONE_ID,
     slug: 'handbook',
     title: 'Handbook',
-    description: null,
+    description: '',
+    icon: null,
     visibility: 'workspace',
-    public_token: null,
-    position: 0,
+    has_share_link: false,
     page_count: 1,
-    created_at: '2026-12-01T00:00:00Z',
     updated_at: '2026-12-01T00:00:00Z',
+    access: { canRead: true, canEdit: true, canManage: true },
   },
   {
     id: 'sp-2',
     ws_id: WS_ONE_ID,
     slug: 'runbooks',
     title: 'Runbooks',
-    description: null,
+    description: '',
+    icon: null,
     visibility: 'workspace',
-    public_token: null,
-    position: 1,
+    has_share_link: false,
     page_count: 1,
-    created_at: '2026-12-01T00:00:00Z',
     updated_at: '2026-12-01T00:00:00Z',
+    access: { canRead: true, canEdit: true, canManage: true },
   },
+];
+
+const PAGES = [
+  { id: 'p-1', path: 'alpha', title: 'Alpha', position: 0, revision: 1 },
 ];
 
 const SITE_PAGE: SitePage = {
@@ -360,7 +363,7 @@ beforeEach(() => {
   mocks.listSpaces.mockResolvedValue({ spaces: SPACES });
   mocks.getSpace.mockResolvedValue({
     space: SPACES[0],
-    pages: [{ id: 'p-1', path: 'alpha', title: 'Alpha', position: 0 }],
+    pages: PAGES,
   });
   mocks.fetchWorkspaces.mockResolvedValue(WORKSPACES);
   mocks.saveSitePage.mockResolvedValue(undefined);
@@ -400,7 +403,7 @@ describe('Wiki real shell controls unsaved guard', () => {
         data={{
           wsId: WS_ONE_ID,
           space: SPACES[0]!,
-          pages: [{ id: 'p-1', path: 'alpha', title: 'Alpha', position: 0 }],
+          pages: PAGES,
           canEdit: true,
         }}
         ws={WS_ONE_ID}
@@ -469,7 +472,7 @@ describe('Wiki real shell controls unsaved guard', () => {
         data={{
           wsId: WS_ONE_ID,
           space: SPACES[0]!,
-          pages: [{ id: 'p-1', path: 'alpha', title: 'Alpha', position: 0 }],
+          pages: PAGES,
           canEdit: true,
         }}
         ws={WS_ONE_ID}
