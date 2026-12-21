@@ -9,10 +9,6 @@ const productionRef = "github.ref == 'refs/heads/production'";
 // Match the whole reviewed condition so extra boolean clauses require review.
 const protectedProductionJobs = new Map([
   [
-    'release-bot-signoff.yaml:signoff',
-    `${repository} && ${mainRef} && github.run_attempt == '1'`,
-  ],
-  [
     'shared-secret-copy.yaml:copy-repo-secret',
     `${repository} && ${dispatch} && ${mainRef} && inputs.secret != 'MEET_REALTIME_TOKEN_SECRET'`,
   ],

@@ -13,8 +13,6 @@ const {
 } = require('./security-definer-admission');
 const {
   REPOSITORY_ID,
-  SIGNOFF_ENVIRONMENT,
-  SIGNOFF_REVIEWER,
   SIGNOFF_WORKFLOW,
   signoffArtifactName,
 } = require('./security-definer-signoff-proof');
@@ -133,14 +131,6 @@ function api(bySha, calls = [], proof = {}) {
         conclusion: 'success',
         ...proof.run,
       };
-    } else if (url.endsWith('/actions/runs/123/approvals')) {
-      body = proof.reviews ?? [
-        {
-          state: 'approved',
-          user: SIGNOFF_REVIEWER,
-          environments: [SIGNOFF_ENVIRONMENT],
-        },
-      ];
     } else {
       assert.match(url, /\/actions\/runs\/123\/artifacts\?name=/);
       const [[head, [attested]]] = Object.entries(bySha);

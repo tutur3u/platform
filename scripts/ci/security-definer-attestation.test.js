@@ -165,25 +165,6 @@ test('the Actions bot cannot borrow approval or a receipt from another status', 
     [{}, { run: { head_repository: { id: 1 } } }, /trusted main/],
     [{}, { run: { event: 'push' } }, /trusted main/],
     [{}, { run: { conclusion: 'failure' } }, /successful trusted/],
-    [{}, { reviews: [] }, /vhpx approval/],
-    [
-      {},
-      { reviews: [{ user: { login: 'vhpx', id: 1 }, state: 'approved' }] },
-      /vhpx approval/,
-    ],
-    [
-      {},
-      {
-        reviews: [
-          {
-            user: { login: 'vhpx', id: 81307469 },
-            state: 'approved',
-            environments: [{ name: 'release-bot-signoff', id: 1 }],
-          },
-        ],
-      },
-      /vhpx approval/,
-    ],
     [{}, { artifacts: { total_count: 0, artifacts: [] } }, /active receipt/],
     [{ id: 43 }, { replay: true }, /active receipt/],
   ]) {

@@ -233,7 +233,6 @@ test('only the reviewed deploy and migration jobs target the protected runner', 
     targeting.map(([key]) => key).sort()
   );
   assert.deepEqual(targeting.sort(), [
-    ['release-bot-signoff.yaml:signoff', 'release-bot-signoff'],
     ['shared-secret-copy.yaml:copy-meet', 'meet-cloudflare-production'],
     ['shared-secret-copy.yaml:copy-repo-secret', 'web-secret-copy-production'],
     [

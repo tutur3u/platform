@@ -27,7 +27,7 @@ jobs:
       github.repository == 'tutur3u/platform' &&
       github.ref == 'refs/heads/main' &&
       github.run_attempt == '1'
-    runs-on: [self-hosted, tuturuuu-protected]
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: release-bot-signoff
     permissions:

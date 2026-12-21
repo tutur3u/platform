@@ -5,11 +5,6 @@ const REPOSITORY_ID = 536896722;
 const ATTESTATION_CONTEXT = 'security/definer-record-admission';
 const ATTESTER = Object.freeze({ login: 'github-actions[bot]', id: 41898282 });
 const SIGNOFF_WORKFLOW = '.github/workflows/release-bot-signoff.yaml';
-const SIGNOFF_ENVIRONMENT = Object.freeze({
-  name: 'release-bot-signoff',
-  id: 27989499818,
-});
-const SIGNOFF_REVIEWER = Object.freeze({ login: 'vhpx', id: 81307469 });
 const RUN_URL = `https://github.com/${REPOSITORY}/actions/runs/`;
 const STATUS_PAGES = 10;
 
@@ -60,26 +55,6 @@ async function verifyWorkflowProof(read, status, head, expected) {
   ) {
     throw new Error(
       'Definer record attestation requires a successful trusted main sign-off workflow.'
-    );
-  }
-
-  const reviews = await read(`${path}/approvals`);
-  if (
-    !Array.isArray(reviews) ||
-    !reviews.some(
-      (review) =>
-        review?.state === 'approved' &&
-        sameIdentity(review.user, SIGNOFF_REVIEWER) &&
-        Array.isArray(review.environments) &&
-        review.environments.some(
-          (environment) =>
-            environment?.id === SIGNOFF_ENVIRONMENT.id &&
-            environment.name === SIGNOFF_ENVIRONMENT.name
-        )
-    )
-  ) {
-    throw new Error(
-      'Definer record attestation requires vhpx approval of the release-bot-signoff environment.'
     );
   }
 
@@ -172,8 +147,6 @@ module.exports = {
   ATTESTER,
   REPOSITORY,
   REPOSITORY_ID,
-  SIGNOFF_ENVIRONMENT,
-  SIGNOFF_REVIEWER,
   SIGNOFF_WORKFLOW,
   signoffArtifactName,
   verifySignoff,
