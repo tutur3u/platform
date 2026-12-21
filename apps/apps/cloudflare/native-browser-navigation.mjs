@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { withNativeBrowserFence } from './native-browser-fence.mjs';
 
+// The catalogue hides consolidated apps, but their direct URLs still redirect.
+export const redirectOnlySlugs = new Set(['hive', 'lettin', 'mind', 'parley']);
+
 export const nativeRedirectCases = [
   { input: '?tag=1&tag=2', output: '?tag=1&tag=2&source=apps' },
   {
@@ -39,10 +42,12 @@ export async function verifyNativeBrowserNavigation(browser, origin, fixtures) {
           const catalogue = await page.goto(origin);
           assert.equal(catalogue?.status(), 200);
           const anchor = page.locator(`a[href="/${app.slug}"]`);
-          await anchor.evaluate((element, href) => {
-            element.setAttribute('id', 'native-query-regression');
-            element.setAttribute('href', href);
-          }, `/${app.slug}/a%2Fb${query.input}`);
+          const redirectOnly = redirectOnlySlugs.has(app.slug);
+          assert.equal(
+            await anchor.count(),
+            redirectOnly ? 0 : 1,
+            `Unexpected catalogue anchor count for ${app.slug}`
+          );
           const requestUrl = new URL(`/${app.slug}/a%2Fb${query.input}`, origin)
             .href;
           const redirect = page.waitForResponse(
@@ -50,7 +55,15 @@ export async function verifyNativeBrowserNavigation(browser, origin, fixtures) {
               response.url() === requestUrl && response.status() === 307
           );
           void redirect.catch(() => {});
-          await page.locator('#native-query-regression').click();
+          if (redirectOnly) {
+            await page.goto(requestUrl);
+          } else {
+            await anchor.evaluate((element, href) => {
+              element.setAttribute('id', 'native-query-regression');
+              element.setAttribute('href', href);
+            }, `/${app.slug}/a%2Fb${query.input}`);
+            await page.locator('#native-query-regression').click();
+          }
           const response = await redirect;
           assert.equal(
             response.headers().location,

@@ -11,7 +11,10 @@ import {
   readAppsChildPlan,
 } from '../../../scripts/ci/apps-native-runtime-launcher.mjs';
 import { gatewayFunctionId } from './native-artifact-functions.mjs';
-import { nativeRedirectCases } from './native-browser-navigation.mjs';
+import {
+  nativeRedirectCases,
+  redirectOnlySlugs,
+} from './native-browser-navigation.mjs';
 import {
   assertNoRuntimeResources,
   fixtureEgress,
@@ -26,6 +29,12 @@ const fixtures = JSON.parse(
     'utf8'
   )
 );
+for (const slug of redirectOnlySlugs)
+  assert.ok(
+    fixtures.some((entry) => entry.slug === slug),
+    `Missing direct redirect fixture for ${slug}`
+  );
+
 function contained(root, path) {
   const value = relative(root, path);
   assert.ok(
@@ -282,9 +291,10 @@ test(
             const html = await runtime.text(response);
             assert.match(html, new RegExp(`<html[^>]*lang="${locale}"`));
             for (const app of fixtures)
-              assert.ok(
+              assert.equal(
                 html.includes(`href="/${app.slug}"`),
-                `Missing native SSR app ${app.slug}`
+                !redirectOnlySlugs.has(app.slug),
+                `Unexpected native SSR visibility for ${app.slug}`
               );
             assert.ok(
               !html.includes('fullAppPort') &&
