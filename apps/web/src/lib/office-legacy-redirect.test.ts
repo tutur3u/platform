@@ -128,6 +128,7 @@ describe('Wiki legacy URLs', () => {
 
   it('leaves every static Web route with Web', () => {
     const files = readdirSync(new URL('../app/', import.meta.url), {
+      encoding: 'utf8',
       recursive: true,
     });
     const roots = new Set(
