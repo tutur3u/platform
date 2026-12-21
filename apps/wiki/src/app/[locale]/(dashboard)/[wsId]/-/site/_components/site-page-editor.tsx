@@ -40,23 +40,13 @@ interface SitePageDraftSnapshot {
 interface EntryWriteLedger {
   inFlightCount: number;
   uncertain: boolean;
-  unacknowledgedLocalSave: boolean;
-  pendingRefreshCount: number;
+  deliveryEpoch: number;
   lastCommittedSnapshot: SitePageDraftSnapshot | null;
   persistedBlockId: string | null;
 }
 
 function getEntryKey(wsId: string, entryId: string) {
   return `${wsId}:${entryId}`;
-}
-
-function isOlderTimestamp(candidate: string, baseline: string): boolean {
-  const candidateMs = Date.parse(candidate);
-  const baselineMs = Date.parse(baseline);
-  if (!Number.isNaN(candidateMs) && !Number.isNaN(baselineMs)) {
-    return candidateMs < baselineMs;
-  }
-  return false;
 }
 
 function snapshotsEqual(a: SitePageDraftSnapshot, b: SitePageDraftSnapshot) {
@@ -106,7 +96,7 @@ export function SitePageEditor({
   const [markdown, setMarkdown] = useState(body.markdown);
   const [syncedEntryKey, setSyncedEntryKey] = useState(activeEntryKey);
   const [savedBaseline, setSavedBaseline] = useState(initialSnapshot);
-  const [ledgerVersion, setLedgerVersion] = useState(0);
+  const [, setLedgerVersion] = useState(0);
   const ledgerRef = useRef<Map<string, EntryWriteLedger>>(new Map());
   const activeEntryKeyRef = useRef(activeEntryKey);
   activeEntryKeyRef.current = activeEntryKey;
@@ -114,7 +104,6 @@ export function SitePageEditor({
   const lastReconciledBodyRef = useRef(body);
   const lastReconciledSnapshotRef = useRef(initialSnapshot);
   const lastReconciledUpdatedAtRef = useRef(page.updatedAt);
-  const maxSeenUpdatedAtRef = useRef(page.updatedAt);
 
   const bumpLedger = () => setLedgerVersion((version) => version + 1);
 
@@ -124,8 +113,7 @@ export function SitePageEditor({
       ledger = {
         inFlightCount: 0,
         uncertain: false,
-        unacknowledgedLocalSave: false,
-        pendingRefreshCount: 0,
+        deliveryEpoch: 0,
         lastCommittedSnapshot: null,
         persistedBlockId: initialBlockId,
       };
@@ -150,29 +138,20 @@ export function SitePageEditor({
         if (body.blockId && !ledger.persistedBlockId) {
           ledger.persistedBlockId = body.blockId;
         }
-        if (ledger.lastCommittedSnapshot) {
-          if (snapshotsEqual(incoming, ledger.lastCommittedSnapshot)) {
-            if (ledger.inFlightCount === 0) {
-              ledger.unacknowledgedLocalSave = false;
-              ledger.pendingRefreshCount = Math.max(
-                0,
-                ledger.pendingRefreshCount - 1
-              );
-            }
-          } else if (
-            ledger.inFlightCount > 0 ||
-            ledger.unacknowledgedLocalSave ||
-            ledger.pendingRefreshCount > 0
-          ) {
-            nextBaseline = ledger.lastCommittedSnapshot;
-          }
+        if (
+          ledger.lastCommittedSnapshot &&
+          !snapshotsEqual(incoming, ledger.lastCommittedSnapshot)
+        ) {
+          nextBaseline = ledger.lastCommittedSnapshot;
+          ledger.uncertain = true;
+          ledger.deliveryEpoch += 1;
+          bumpLedger();
         }
       }
       lastReconciledPageRef.current = page;
       lastReconciledBodyRef.current = body;
       lastReconciledSnapshotRef.current = incoming;
       lastReconciledUpdatedAtRef.current = page.updatedAt;
-      maxSeenUpdatedAtRef.current = page.updatedAt;
       setSyncedEntryKey(activeEntryKey);
       setSavedBaseline(nextBaseline);
       setTitle(incoming.title);
@@ -192,51 +171,17 @@ export function SitePageEditor({
     if (!propsDelivered) {
       return;
     }
-    if (ledger && ledger.inFlightCount > 0) {
-      return;
-    }
     lastReconciledPageRef.current = page;
     lastReconciledBodyRef.current = body;
     lastReconciledSnapshotRef.current = incoming;
     lastReconciledUpdatedAtRef.current = page.updatedAt;
-    if (isOlderTimestamp(page.updatedAt, maxSeenUpdatedAtRef.current)) {
-      if (ledger && ledger.pendingRefreshCount > 0) {
-        ledger.pendingRefreshCount -= 1;
-      }
-      return;
+    if (!snapshotsEqual(incoming, savedBaseline)) {
+      const entryLedger = ensureLedger(activeEntryKey, body.blockId);
+      entryLedger.uncertain = true;
+      entryLedger.deliveryEpoch += 1;
+      bumpLedger();
     }
-    if (isOlderTimestamp(maxSeenUpdatedAtRef.current, page.updatedAt)) {
-      maxSeenUpdatedAtRef.current = page.updatedAt;
-    }
-    if (ledger && ledger.uncertain) {
-      return;
-    }
-    if (snapshotsEqual(incoming, savedBaseline)) {
-      if (ledger) {
-        ledger.unacknowledgedLocalSave = false;
-        if (ledger.pendingRefreshCount > 0) {
-          ledger.pendingRefreshCount -= 1;
-        }
-      }
-      return;
-    }
-    if (
-      !ledger ||
-      (!ledger.unacknowledgedLocalSave && ledger.pendingRefreshCount === 0)
-    ) {
-      setSavedBaseline(incoming);
-      return;
-    }
-    ledger.uncertain = true;
-    bumpLedger();
-  }, [
-    activeEntryKey,
-    body,
-    ledgerVersion,
-    page,
-    savedBaseline,
-    syncedEntryKey,
-  ]);
+  }, [activeEntryKey, body, page, savedBaseline, syncedEntryKey]);
 
   const activeLedger = ledgerRef.current.get(activeEntryKey);
   const saveUncertain = activeLedger?.uncertain ?? false;
@@ -260,6 +205,7 @@ export function SitePageEditor({
       shouldSave,
       blockId,
       otherBlocks,
+      startDeliveryEpoch,
     }: {
       targetWsId: string;
       entryKey: string;
@@ -269,6 +215,7 @@ export function SitePageEditor({
       shouldSave: boolean;
       blockId: string | null;
       otherBlocks: number;
+      startDeliveryEpoch: number;
     }) => {
       const ledger = ensureLedger(entryKey, blockId);
       try {
@@ -294,28 +241,23 @@ export function SitePageEditor({
             ledger.persistedBlockId = saved.blockId;
           }
           ledger.lastCommittedSnapshot = snapshot;
-          ledger.unacknowledgedLocalSave = true;
-          ledger.uncertain = false;
+          if (ledger.deliveryEpoch === startDeliveryEpoch) {
+            ledger.uncertain = false;
+          }
           if (activeEntryKeyRef.current === entryKey) {
             setSavedBaseline(snapshot);
           }
           bumpLedger();
         }
         if (publish) await publishSitePage(targetWsId, entryId, true);
-        return { didSave: shouldSave, entryKey, publish };
+        return { entryKey, publish };
       } finally {
         ledger.inFlightCount = Math.max(0, ledger.inFlightCount - 1);
         bumpLedger();
       }
     },
-    onSuccess: ({ didSave, entryKey, publish }) => {
+    onSuccess: ({ entryKey, publish }) => {
       if (activeEntryKeyRef.current !== entryKey) return;
-      if (didSave) {
-        const ledger = ledgerRef.current.get(entryKey);
-        if (ledger) {
-          ledger.pendingRefreshCount += 1;
-        }
-      }
       toast.success(t(publish ? 'published' : 'saved'));
       router.refresh();
     },
@@ -332,6 +274,7 @@ export function SitePageEditor({
   const startSave = (publish: boolean) => {
     const ledger = ensureLedger(activeEntryKey, body.blockId);
     if (ledger.inFlightCount > 0) return;
+    const startDeliveryEpoch = ledger.deliveryEpoch;
     ledger.inFlightCount += 1;
     bumpLedger();
     const entryBlockId =
@@ -347,6 +290,7 @@ export function SitePageEditor({
       shouldSave: dirty,
       blockId: entryBlockId ?? body.blockId,
       otherBlocks: body.otherBlocks,
+      startDeliveryEpoch,
     });
   };
 
