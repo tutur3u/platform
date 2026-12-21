@@ -41,7 +41,10 @@ interface EntryWriteLedger {
   inFlightCount: number;
   uncertain: boolean;
   deliveryEpoch: number;
+  unresolvedBlockCreate: boolean;
   lastCommittedSnapshot: SitePageDraftSnapshot | null;
+  lastSeenSnapshot: SitePageDraftSnapshot | null;
+  lastSeenUpdatedAt: string | null;
   persistedBlockId: string | null;
 }
 
@@ -107,19 +110,35 @@ export function SitePageEditor({
 
   const bumpLedger = () => setLedgerVersion((version) => version + 1);
 
-  const ensureLedger = (key: string, initialBlockId: string | null) => {
+  const ensureLedger = (
+    key: string,
+    initialBlockId: string | null,
+    seenSnapshot?: SitePageDraftSnapshot,
+    seenUpdatedAt?: string
+  ) => {
     let ledger = ledgerRef.current.get(key);
     if (!ledger) {
       ledger = {
         inFlightCount: 0,
         uncertain: false,
         deliveryEpoch: 0,
+        unresolvedBlockCreate: false,
         lastCommittedSnapshot: null,
+        lastSeenSnapshot: seenSnapshot ?? null,
+        lastSeenUpdatedAt: seenUpdatedAt ?? null,
         persistedBlockId: initialBlockId,
       };
       ledgerRef.current.set(key, ledger);
-    } else if (initialBlockId && !ledger.persistedBlockId) {
-      ledger.persistedBlockId = initialBlockId;
+    } else {
+      if (initialBlockId && !ledger.persistedBlockId) {
+        ledger.persistedBlockId = initialBlockId;
+      }
+      if (seenSnapshot && !ledger.lastSeenSnapshot) {
+        ledger.lastSeenSnapshot = seenSnapshot;
+      }
+      if (seenUpdatedAt && !ledger.lastSeenUpdatedAt) {
+        ledger.lastSeenUpdatedAt = seenUpdatedAt;
+      }
     }
     return ledger;
   };
@@ -131,22 +150,36 @@ export function SitePageEditor({
       summary: page.summary,
       markdown: body.markdown,
     };
-    const ledger = ledgerRef.current.get(activeEntryKey);
+    const ledger = ensureLedger(
+      activeEntryKey,
+      body.blockId,
+      incoming,
+      page.updatedAt
+    );
     if (syncedEntryKey !== activeEntryKey) {
       let nextBaseline = incoming;
-      if (ledger) {
-        if (body.blockId && !ledger.persistedBlockId) {
+      if (body.blockId) {
+        if (!ledger.persistedBlockId) {
           ledger.persistedBlockId = body.blockId;
         }
-        if (
-          ledger.lastCommittedSnapshot &&
-          !snapshotsEqual(incoming, ledger.lastCommittedSnapshot)
-        ) {
-          nextBaseline = ledger.lastCommittedSnapshot;
-          ledger.uncertain = true;
-          ledger.deliveryEpoch += 1;
-          bumpLedger();
+        ledger.unresolvedBlockCreate = false;
+      }
+      const referenceSnapshot =
+        ledger.lastCommittedSnapshot ?? ledger.lastSeenSnapshot;
+      const snapshotMismatch =
+        referenceSnapshot !== null &&
+        !snapshotsEqual(incoming, referenceSnapshot);
+      const inFlightRevisionChange =
+        ledger.inFlightCount > 0 &&
+        ledger.lastSeenUpdatedAt !== null &&
+        page.updatedAt !== ledger.lastSeenUpdatedAt;
+      if (snapshotMismatch || inFlightRevisionChange) {
+        if (referenceSnapshot) {
+          nextBaseline = referenceSnapshot;
         }
+        ledger.uncertain = true;
+        ledger.deliveryEpoch += 1;
+        bumpLedger();
       }
       lastReconciledPageRef.current = page;
       lastReconciledBodyRef.current = body;
@@ -160,8 +193,11 @@ export function SitePageEditor({
       setMarkdown(incoming.markdown);
       return;
     }
-    if (body.blockId && ledger && !ledger.persistedBlockId) {
-      ledger.persistedBlockId = body.blockId;
+    if (body.blockId) {
+      if (!ledger.persistedBlockId) {
+        ledger.persistedBlockId = body.blockId;
+      }
+      ledger.unresolvedBlockCreate = false;
     }
     const propsDelivered =
       page !== lastReconciledPageRef.current ||
@@ -175,11 +211,13 @@ export function SitePageEditor({
     lastReconciledBodyRef.current = body;
     lastReconciledSnapshotRef.current = incoming;
     lastReconciledUpdatedAtRef.current = page.updatedAt;
-    if (!snapshotsEqual(incoming, savedBaseline)) {
-      const entryLedger = ensureLedger(activeEntryKey, body.blockId);
-      entryLedger.uncertain = true;
-      entryLedger.deliveryEpoch += 1;
+    if (ledger.inFlightCount > 0 || !snapshotsEqual(incoming, savedBaseline)) {
+      ledger.uncertain = true;
+      ledger.deliveryEpoch += 1;
       bumpLedger();
+    } else {
+      ledger.lastSeenSnapshot = incoming;
+      ledger.lastSeenUpdatedAt = page.updatedAt;
     }
   }, [activeEntryKey, body, page, savedBaseline, syncedEntryKey]);
 
@@ -219,7 +257,21 @@ export function SitePageEditor({
     }) => {
       const ledger = ensureLedger(entryKey, blockId);
       try {
+        const effectiveBlockId = blockId ?? ledger.persistedBlockId;
+        if (ledger.unresolvedBlockCreate && !effectiveBlockId) {
+          ledger.uncertain = true;
+          bumpLedger();
+          if (activeEntryKeyRef.current === entryKey) {
+            router.refresh();
+          }
+          throw new Error('unresolved_block_create');
+        }
         if (shouldSave) {
+          const creatingBlock =
+            !effectiveBlockId && snapshot.markdown.trim().length > 0;
+          if (creatingBlock) {
+            ledger.unresolvedBlockCreate = true;
+          }
           let saved: { blockId: string | null } | undefined;
           try {
             saved = await saveSitePage(
@@ -230,7 +282,11 @@ export function SitePageEditor({
                 slug: snapshot.slug.trim(),
                 summary: snapshot.summary.trim(),
               },
-              { blockId, markdown: snapshot.markdown, otherBlocks }
+              {
+                blockId: effectiveBlockId,
+                markdown: snapshot.markdown,
+                otherBlocks,
+              }
             );
           } catch (error) {
             ledger.uncertain = true;
@@ -239,9 +295,14 @@ export function SitePageEditor({
           }
           if (saved?.blockId) {
             ledger.persistedBlockId = saved.blockId;
+            ledger.unresolvedBlockCreate = false;
           }
           ledger.lastCommittedSnapshot = snapshot;
-          if (ledger.deliveryEpoch === startDeliveryEpoch) {
+          ledger.lastSeenSnapshot = snapshot;
+          if (
+            ledger.deliveryEpoch === startDeliveryEpoch &&
+            !ledger.unresolvedBlockCreate
+          ) {
             ledger.uncertain = false;
           }
           if (activeEntryKeyRef.current === entryKey) {
@@ -249,7 +310,18 @@ export function SitePageEditor({
           }
           bumpLedger();
         }
-        if (publish) await publishSitePage(targetWsId, entryId, true);
+        if (publish) {
+          if (
+            ledger.uncertain ||
+            ledger.unresolvedBlockCreate ||
+            ledger.deliveryEpoch !== startDeliveryEpoch
+          ) {
+            ledger.uncertain = true;
+            bumpLedger();
+            throw new Error('site_page_conflict');
+          }
+          await publishSitePage(targetWsId, entryId, true);
+        }
         return { entryKey, publish };
       } finally {
         ledger.inFlightCount = Math.max(0, ledger.inFlightCount - 1);
