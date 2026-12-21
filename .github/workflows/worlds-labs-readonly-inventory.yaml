@@ -22,7 +22,7 @@ concurrency:
 jobs:
   readonly-inventory:
     if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production')
-    runs-on: [self-hosted, tuturuuu-protected]
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment: worlds-labs-readonly-production
     permissions:

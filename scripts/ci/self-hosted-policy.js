@@ -2,33 +2,10 @@ const hostedLabel =
   /^(?:ubuntu|macos|windows)-(?:latest|\d+(?:\.\d+)?)(?:-arm)?$|^xcode-27$/u;
 
 const repository = "github.repository == 'tutur3u/platform'";
-const dispatch = "github.event_name == 'workflow_dispatch'";
 const mainRef = "github.ref == 'refs/heads/main'";
-const productionRef = "github.ref == 'refs/heads/production'";
 
-// Match the whole reviewed condition so extra boolean clauses require review.
-const protectedProductionJobs = new Map([
-  [
-    'shared-secret-copy.yaml:copy-repo-secret',
-    `${repository} && ${dispatch} && ${mainRef} && inputs.secret != 'MEET_REALTIME_TOKEN_SECRET'`,
-  ],
-  [
-    'shared-secret-copy.yaml:copy-meet',
-    `${repository} && ${dispatch} && ${mainRef} && inputs.secret == 'MEET_REALTIME_TOKEN_SECRET'`,
-  ],
-  [
-    'supabase-production-migration-only.yaml:migrate',
-    `${repository} && ${dispatch} && ${mainRef}`,
-  ],
-  [
-    'workspace-review-plan-grant-production.yaml:grant',
-    `${repository} && ${dispatch} && github.ref_protected && ${mainRef}`,
-  ],
-  [
-    'worlds-labs-readonly-inventory.yaml:readonly-inventory',
-    `${repository} && ${dispatch} && (${mainRef} || ${productionRef})`,
-  ],
-]);
+// All workflows run on GitHub-hosted cloud runners; zero self-hosted exceptions.
+const protectedProductionJobs = new Map();
 
 // Jobs that generate or create a production secret value. Each run gets a fresh
 // GitHub-hosted machine, so no host keeps the value or the credentials. The

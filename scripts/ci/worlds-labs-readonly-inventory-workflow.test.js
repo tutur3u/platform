@@ -25,7 +25,7 @@ test('Worlds Labs production inventory uses a restricted manual workflow', () =>
     "github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production')"
   );
   assert.equal(job.environment, 'worlds-labs-readonly-production');
-  assert.deepEqual(job['runs-on'], ['self-hosted', 'tuturuuu-protected']);
+  assert.equal(job['runs-on'], 'ubuntu-24.04');
   assert.equal(job['timeout-minutes'], 10);
   assert.deepEqual(job.permissions, { contents: 'read', 'id-token': 'write' });
   assert.doesNotMatch(

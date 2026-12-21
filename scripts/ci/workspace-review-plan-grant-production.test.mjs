@@ -83,7 +83,7 @@ test('workflow is dispatch-only, protects production and defaults to dry run', (
   assert.deepEqual(Object.keys(workflow.jobs), ['admit', 'grant']);
   const { admit, grant: job } = workflow.jobs;
   assert.equal(admit['runs-on'], 'ubuntu-latest');
-  assert.deepEqual(job['runs-on'], ['self-hosted', 'tuturuuu-protected']);
+  assert.equal(job['runs-on'], 'ubuntu-24.04');
   assert.equal(job.needs, 'admit');
   assert.ok(!Object.hasOwn(admit, 'environment'));
   assert.doesNotMatch(JSON.stringify(admit), /secrets\W+PRODUCTION_/u);

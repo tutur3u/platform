@@ -47,23 +47,27 @@ for (const event of ['pull_request', 'pull_request_target', 'workflow_call']) {
   });
 }
 
-for (const event of [
-  'pull_request',
-  'pull_request_target',
-  'workflow_call',
-  'push',
-  'workflow_run',
-]) {
-  test(`a reviewed dispatch-only workflow rejects an added ${event} trigger`, async () => {
-    const file = 'shared-secret-copy.yaml';
+test('migrated operator workflows require GitHub-hosted runners and reject self-hosted routes', async () => {
+  for (const [file, jobIds] of [
+    ['release-bot-signoff.yaml', ['signoff']],
+    ['shared-secret-copy.yaml', ['copy-repo-secret', 'copy-meet']],
+    ['supabase-production-migration-only.yaml', ['migrate']],
+    ['workspace-review-plan-grant-production.yaml', ['grant']],
+    ['worlds-labs-readonly-inventory.yaml', ['readonly-inventory']],
+  ]) {
     const workflow = structuredClone(workflows[file]);
-    workflow.on[event] = null;
-    assert.deepEqual(await lintSelfHostedWorkflows({ [file]: workflow }), [
-      `${file}:copy-repo-secret: runs-on must select a GitHub-hosted runner`,
-      `${file}:copy-meet: runs-on must select a GitHub-hosted runner`,
-    ]);
-  });
-}
+    for (const id of jobIds) {
+      workflow.jobs[id]['runs-on'] = ['self-hosted', 'tuturuuu-protected'];
+    }
+    assert.deepEqual(
+      await lintSelfHostedWorkflows({ [file]: workflow }),
+      jobIds.map(
+        (id) => `${file}:${id}: runs-on must select a GitHub-hosted runner`
+      ),
+      file
+    );
+  }
+});
 
 test('production migrations and version listing require hosted Ubuntu', async () => {
   const file = 'supabase-production.yaml';
@@ -88,54 +92,22 @@ test('production migrations and version listing require hosted Ubuntu', async ()
   ]);
 });
 
-test('protected runner admission rejects changes to the reviewed job, repository, ref, condition or labels', async () => {
+test('protected runner admission rejects all self-hosted routes', async () => {
   const file = 'shared-secret-copy.yaml';
   const id = 'copy-repo-secret';
   const { on, jobs } = workflows[file];
   const job = jobs[id];
-  for (const [filename, jobId, candidate] of [
-    ['another-workflow.yaml', id, job],
-    [file, 'another-job', job],
-    [file, id, { ...job, if: undefined }],
-    [
-      file,
-      id,
-      { ...job, if: job.if.replace('tutur3u/platform', 'fork/platform') },
-    ],
-    [
-      file,
-      id,
-      {
-        ...job,
-        if: job.if.replace('refs/heads/main', 'refs/heads/topic'),
-      },
-    ],
-    [
-      file,
-      id,
-      {
-        ...job,
-        if: job.if.replace('refs/heads/main', 'refs/heads/production'),
-      },
-    ],
-    [
-      file,
-      id,
-      {
-        ...job,
-        if: job.if.replace("github.event_name == 'workflow_dispatch' && ", ''),
-      },
-    ],
-    [file, id, { ...job, if: job.if + ' || true' }],
-    [file, id, { ...job, 'runs-on': ['self-hosted', 'another-runner'] }],
-    [file, id, { ...job, 'runs-on': [...job['runs-on'], 'macOS'] }],
-    [file, id, { ...job, 'runs-on': { group: 'tuturuuu-protected' } }],
+  for (const route of [
+    ['self-hosted', 'tuturuuu-protected'],
+    ['self-hosted', 'another-runner'],
+    ['self-hosted', 'tuturuuu-protected', 'macOS'],
+    { group: 'tuturuuu-protected' },
   ]) {
     assert.deepEqual(
       await lintSelfHostedWorkflows({
-        [filename]: { on, jobs: { [jobId]: candidate } },
+        [file]: { on, jobs: { [id]: { ...job, 'runs-on': route } } },
       }),
-      [`${filename}:${jobId}: runs-on must select a GitHub-hosted runner`]
+      [`${file}:${id}: runs-on must select a GitHub-hosted runner`]
     );
   }
 });
@@ -232,22 +204,7 @@ test('only the reviewed deploy and migration jobs target the protected runner', 
     [...protectedProductionJobs.keys()].sort(),
     targeting.map(([key]) => key).sort()
   );
-  assert.deepEqual(targeting.sort(), [
-    ['shared-secret-copy.yaml:copy-meet', 'meet-cloudflare-production'],
-    ['shared-secret-copy.yaml:copy-repo-secret', 'web-secret-copy-production'],
-    [
-      'supabase-production-migration-only.yaml:migrate',
-      'supabase-production-migrations',
-    ],
-    [
-      'workspace-review-plan-grant-production.yaml:grant',
-      'supabase-production-migrations',
-    ],
-    [
-      'worlds-labs-readonly-inventory.yaml:readonly-inventory',
-      'worlds-labs-readonly-production',
-    ],
-  ]);
+  assert.deepEqual(targeting, []);
 });
 
 test('check, test and lint jobs are refused on the protected runner', async () => {
