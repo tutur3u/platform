@@ -123,7 +123,11 @@ describe('SitePageEditor', () => {
         'ws-1',
         'entry-1',
         { title: 'Kyrian', slug: 'kyrian', summary: '' },
-        { blockId: 'md', markdown: 'New body', otherBlocks: 0 }
+        { blockId: 'md', markdown: 'New body', otherBlocks: 0 },
+        expect.objectContaining({
+          beforeBlockWrite: expect.any(Function),
+          editsBody: true,
+        })
       )
     );
     expect(actions.publishSitePage).not.toHaveBeenCalled();

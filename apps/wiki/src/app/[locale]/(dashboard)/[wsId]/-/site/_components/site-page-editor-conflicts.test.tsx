@@ -400,7 +400,7 @@ describe('SitePageEditor split-save conflicts and unresolved creates', () => {
     expect(await screen.findByRole('alertdialog')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
 
-    // Authoritative refresh recovers block-x; retry clears block-x strictly before publish.
+    // Passive prop delivery alone cannot clear an unresolved create latch.
     view.rerender(
       buildTree(
         client,
@@ -410,6 +410,55 @@ describe('SitePageEditor split-save conflicts and unresolved creates', () => {
     );
     expect(mdInput.value).toBe('');
     expect(isSaveDisabled()).toBe(false);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save and publish' }));
+    await waitFor(() => expect(routerMocks.refresh).toHaveBeenCalledTimes(2));
+    expect(api.updateWorkspaceExternalProjectBlock).not.toHaveBeenCalled();
+    expect(api.publishWorkspaceExternalProjectEntry).not.toHaveBeenCalled();
+
+    // Explicit authoritative reload and confirmation recovers single block-x.
+    api.getWorkspaceExternalProjectStudio.mockResolvedValueOnce({
+      binding: { canonical_project: { display_name: 'Site', metadata: {} } },
+      collections: [
+        {
+          id: 'characters',
+          slug: 'characters',
+          title: 'Characters',
+          collection_type: 'characters',
+          is_enabled: true,
+        },
+      ],
+      entries: [
+        {
+          id: 'entry-1',
+          collection_id: 'characters',
+          slug: 'kyrian',
+          title: 'Original',
+          summary: null,
+          status: 'draft',
+          sort_order: 0,
+          updated_at: '2026-12-19T00:02:00Z',
+        },
+      ],
+      blocks: [
+        {
+          id: 'block-x',
+          entry_id: 'entry-1',
+          block_type: 'markdown',
+          sort_order: 0,
+          content: { markdown: 'A' },
+        },
+      ],
+      assets: [],
+    });
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Reload latest target' })
+    );
+    const confirmButton = await screen.findByRole('button', {
+      name: 'Confirm latest target',
+    });
+    expect(mdInput.value).toBe('');
+    fireEvent.click(confirmButton);
 
     fireEvent.click(screen.getByRole('button', { name: 'Save and publish' }));
     await waitFor(() =>

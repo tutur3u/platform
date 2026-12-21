@@ -23,43 +23,33 @@ import {
   type SitePage,
   type SitePageBody,
 } from '@/lib/site/site-model';
-import { publishSitePage, saveSitePage } from './site-actions';
+import { loadSite } from './site-actions';
 import { siteHref } from './site-href';
+import {
+  applyConfirmedReconciliation,
+  applyObservedPropSignals,
+  buildPendingTargetReconciliation,
+  createEntryWriteLedger,
+  type EntryWriteLedger,
+  getEntryKey,
+  needsTargetReconciliation,
+  reconcileEntrySwitch,
+  reconcileSameEntryDelivery,
+  type SitePageDraftSnapshot,
+  snapshotsEqual,
+} from './site-page-editor-ledger';
+import {
+  executeSitePageSave,
+  type SitePageSaveAttempt,
+} from './site-page-editor-save';
 import { SitePageMedia } from './site-page-media';
+import { SitePageReconcileBanner } from './site-page-reconcile-banner';
 import { SiteStatusBadge } from './site-status-badge';
 
 const noPageLinks = () => '#';
 
-interface SitePageDraftSnapshot {
-  title: string;
-  slug: string;
-  summary: string;
-  markdown: string;
-}
-
-interface EntryWriteLedger {
-  inFlightCount: number;
-  uncertain: boolean;
-  deliveryEpoch: number;
-  unresolvedBlockCreate: boolean;
-  blockIdConflict: boolean;
-  lastCommittedSnapshot: SitePageDraftSnapshot | null;
-  lastSeenSnapshot: SitePageDraftSnapshot | null;
-  lastSeenUpdatedAt: string | null;
-  persistedBlockId: string | null;
-}
-
-function getEntryKey(wsId: string, entryId: string) {
-  return `${wsId}:${entryId}`;
-}
-
-function snapshotsEqual(a: SitePageDraftSnapshot, b: SitePageDraftSnapshot) {
-  return (
-    a.title === b.title &&
-    a.slug === b.slug &&
-    a.summary === b.summary &&
-    a.markdown === b.markdown
-  );
+function keepIfEdited(current: string, submitted: string, normalized: string) {
+  return current === submitted ? normalized : current;
 }
 
 export function SitePageEditor({
@@ -104,8 +94,11 @@ export function SitePageEditor({
   const ledgerRef = useRef<Map<string, EntryWriteLedger>>(new Map());
   const activeEntryKeyRef = useRef(activeEntryKey);
   activeEntryKeyRef.current = activeEntryKey;
+  const markdownRef = useRef(markdown);
+  markdownRef.current = markdown;
   const lastReconciledPageRef = useRef(page);
   const lastReconciledBodyRef = useRef(body);
+  const lastReconciledEditsBodyRef = useRef(editsBody);
   const lastReconciledSnapshotRef = useRef(initialSnapshot);
   const lastReconciledUpdatedAtRef = useRef(page.updatedAt);
 
@@ -114,27 +107,22 @@ export function SitePageEditor({
   const ensureLedger = (
     key: string,
     initialBlockId: string | null,
+    initialEditsBody: boolean,
+    initialOtherBlocks: number,
     seenSnapshot?: SitePageDraftSnapshot,
     seenUpdatedAt?: string
   ) => {
     let ledger = ledgerRef.current.get(key);
     if (!ledger) {
-      ledger = {
-        inFlightCount: 0,
-        uncertain: false,
-        deliveryEpoch: 0,
-        unresolvedBlockCreate: false,
-        blockIdConflict: false,
-        lastCommittedSnapshot: null,
-        lastSeenSnapshot: seenSnapshot ?? null,
-        lastSeenUpdatedAt: seenUpdatedAt ?? null,
-        persistedBlockId: initialBlockId,
-      };
+      ledger = createEntryWriteLedger({
+        blockId: initialBlockId,
+        editsBody: initialEditsBody,
+        otherBlocks: initialOtherBlocks,
+        seenSnapshot,
+        seenUpdatedAt,
+      });
       ledgerRef.current.set(key, ledger);
     } else {
-      if (initialBlockId && !ledger.persistedBlockId) {
-        ledger.persistedBlockId = initialBlockId;
-      }
       if (seenSnapshot && !ledger.lastSeenSnapshot) {
         ledger.lastSeenSnapshot = seenSnapshot;
       }
@@ -152,56 +140,29 @@ export function SitePageEditor({
       summary: page.summary,
       markdown: body.markdown,
     };
+    const isExistingLedger = ledgerRef.current.has(activeEntryKey);
     const ledger = ensureLedger(
       activeEntryKey,
       body.blockId,
+      editsBody,
+      body.otherBlocks,
       incoming,
       page.updatedAt
     );
-    const blockIdChanged =
-      body.blockId !== null &&
-      ledger.persistedBlockId !== null &&
-      body.blockId !== ledger.persistedBlockId;
-    if (blockIdChanged) {
-      ledger.blockIdConflict = true;
-    }
+
     if (syncedEntryKey !== activeEntryKey) {
-      let nextBaseline = incoming;
-      if (body.blockId) {
-        if (!ledger.persistedBlockId) {
-          ledger.persistedBlockId = body.blockId;
-        }
-        if (!blockIdChanged) {
-          ledger.unresolvedBlockCreate = false;
-        }
-      }
-      const referenceSnapshot =
-        ledger.lastCommittedSnapshot ?? ledger.lastSeenSnapshot;
-      const snapshotMismatch =
-        referenceSnapshot !== null &&
-        !snapshotsEqual(incoming, referenceSnapshot);
-      const inFlightRevisionChange =
-        ledger.inFlightCount > 0 &&
-        ledger.lastSeenUpdatedAt !== null &&
-        page.updatedAt !== ledger.lastSeenUpdatedAt;
-      if (
-        blockIdChanged ||
-        ledger.blockIdConflict ||
-        snapshotMismatch ||
-        inFlightRevisionChange
-      ) {
-        if (referenceSnapshot) {
-          nextBaseline = referenceSnapshot;
-        }
-        ledger.uncertain = true;
-        ledger.deliveryEpoch += 1;
-        bumpLedger();
-      } else if (ledger.inFlightCount > 0) {
-        ledger.deliveryEpoch += 1;
-        bumpLedger();
-      }
+      const { nextBaseline, bumped } = reconcileEntrySwitch(ledger, {
+        isExistingLedger,
+        incoming,
+        blockId: body.blockId,
+        editsBody,
+        otherBlocks: body.otherBlocks,
+        updatedAt: page.updatedAt,
+      });
+      if (bumped) bumpLedger();
       lastReconciledPageRef.current = page;
       lastReconciledBodyRef.current = body;
+      lastReconciledEditsBodyRef.current = editsBody;
       lastReconciledSnapshotRef.current = incoming;
       lastReconciledUpdatedAtRef.current = page.updatedAt;
       setSyncedEntryKey(activeEntryKey);
@@ -212,185 +173,89 @@ export function SitePageEditor({
       setMarkdown(incoming.markdown);
       return;
     }
-    if (body.blockId) {
-      if (!ledger.persistedBlockId) {
-        ledger.persistedBlockId = body.blockId;
-      }
-      if (!blockIdChanged) {
-        ledger.unresolvedBlockCreate = false;
-      }
-    }
+
     const propsDelivered =
       page !== lastReconciledPageRef.current ||
       body !== lastReconciledBodyRef.current ||
       body.blockId !== lastReconciledBodyRef.current.blockId ||
+      body.otherBlocks !== lastReconciledBodyRef.current.otherBlocks ||
+      editsBody !== lastReconciledEditsBodyRef.current ||
       page.updatedAt !== lastReconciledUpdatedAtRef.current ||
       !snapshotsEqual(lastReconciledSnapshotRef.current, incoming);
-    if (!propsDelivered) {
-      return;
-    }
+    if (!propsDelivered) return;
+
     lastReconciledPageRef.current = page;
     lastReconciledBodyRef.current = body;
+    lastReconciledEditsBodyRef.current = editsBody;
     lastReconciledSnapshotRef.current = incoming;
     lastReconciledUpdatedAtRef.current = page.updatedAt;
+
     if (
-      blockIdChanged ||
-      ledger.blockIdConflict ||
-      ledger.inFlightCount > 0 ||
-      !snapshotsEqual(incoming, savedBaseline)
+      reconcileSameEntryDelivery(ledger, {
+        incoming,
+        savedBaseline,
+        blockId: body.blockId,
+        editsBody,
+        otherBlocks: body.otherBlocks,
+        updatedAt: page.updatedAt,
+        hasLocalMarkdownDraft: markdownRef.current.trim().length > 0,
+      })
     ) {
-      ledger.uncertain = true;
-      ledger.deliveryEpoch += 1;
       bumpLedger();
-    } else {
-      ledger.lastSeenSnapshot = incoming;
-      ledger.lastSeenUpdatedAt = page.updatedAt;
     }
-  }, [activeEntryKey, body, page, savedBaseline, syncedEntryKey]);
+  }, [activeEntryKey, body, editsBody, page, savedBaseline, syncedEntryKey]);
 
   const activeLedger = ledgerRef.current.get(activeEntryKey);
   const saveUncertain = activeLedger?.uncertain ?? false;
   const isCurrentEntrySaving = (activeLedger?.inFlightCount ?? 0) > 0;
+  const isCurrentEntryReconciling = activeLedger?.reconciling ?? false;
+  const busy = isCurrentEntrySaving || isCurrentEntryReconciling;
+  const reconciliationNeeded = needsTargetReconciliation(activeLedger);
+  const validPendingReconciliation =
+    activeLedger?.pendingReconciliation &&
+    activeLedger.pendingReconciliation.deliveryEpoch ===
+      activeLedger.deliveryEpoch
+      ? activeLedger.pendingReconciliation
+      : null;
+  const showBodyEditor = activeLedger
+    ? activeLedger.authoritativeEditsBody && !activeLedger.bodyAuthorityLost
+    : editsBody;
+  const effectiveOtherBlocks = activeLedger
+    ? activeLedger.observedOtherBlocks
+    : body.otherBlocks;
 
   const fieldsDirty =
     title !== savedBaseline.title ||
     slug !== savedBaseline.slug ||
     summary !== savedBaseline.summary ||
-    markdown !== savedBaseline.markdown;
-  const dirty = fieldsDirty || saveUncertain;
+    (showBodyEditor && markdown !== savedBaseline.markdown);
+  const dirty = fieldsDirty || saveUncertain || reconciliationNeeded;
   const valid = Boolean(title.trim() && slug.trim());
 
   const save = useMutation({
-    mutationFn: async ({
-      targetWsId,
-      entryKey,
-      entryId,
-      publish,
-      snapshot,
-      shouldSave,
-      blockId,
-      otherBlocks,
-      startDeliveryEpoch,
-    }: {
-      targetWsId: string;
-      entryKey: string;
-      entryId: string;
-      publish: boolean;
-      snapshot: SitePageDraftSnapshot;
-      shouldSave: boolean;
-      blockId: string | null;
-      otherBlocks: number;
-      startDeliveryEpoch: number;
-    }) => {
-      const ledger = ensureLedger(entryKey, blockId);
-      try {
-        if (
-          ledger.blockIdConflict ||
-          (blockId !== null &&
-            ledger.persistedBlockId !== null &&
-            blockId !== ledger.persistedBlockId)
-        ) {
-          ledger.blockIdConflict = true;
-          ledger.uncertain = true;
-          bumpLedger();
-          if (activeEntryKeyRef.current === entryKey) {
-            router.refresh();
-          }
-          throw new Error('block_id_conflict');
-        }
-        const effectiveBlockId = blockId ?? ledger.persistedBlockId;
-        if (ledger.unresolvedBlockCreate && !effectiveBlockId) {
-          ledger.uncertain = true;
-          bumpLedger();
-          if (activeEntryKeyRef.current === entryKey) {
-            router.refresh();
-          }
-          throw new Error('unresolved_block_create');
-        }
-        if (shouldSave) {
-          const creatingBlock =
-            !effectiveBlockId && snapshot.markdown.trim().length > 0;
-          const fields = {
-            title: snapshot.title.trim(),
-            slug: snapshot.slug.trim(),
-            summary: snapshot.summary.trim(),
-          };
-          const nextBody = {
-            blockId: effectiveBlockId,
-            markdown: snapshot.markdown,
-            otherBlocks,
-          };
-          let saved: { blockId: string | null } | undefined;
-          try {
-            saved = creatingBlock
-              ? await saveSitePage(targetWsId, entryId, fields, nextBody, {
-                  onBlockCreateStart: () => {
-                    ledger.unresolvedBlockCreate = true;
-                  },
-                })
-              : await saveSitePage(targetWsId, entryId, fields, nextBody);
-          } catch (error) {
-            ledger.uncertain = true;
-            bumpLedger();
-            throw error;
-          }
-          if (saved?.blockId) {
-            if (
-              ledger.persistedBlockId &&
-              ledger.persistedBlockId !== saved.blockId
-            ) {
-              ledger.blockIdConflict = true;
-            } else {
-              ledger.persistedBlockId = saved.blockId;
-              ledger.unresolvedBlockCreate = false;
-            }
-          }
-          ledger.lastCommittedSnapshot = snapshot;
-          ledger.lastSeenSnapshot = snapshot;
-          if (
-            ledger.deliveryEpoch === startDeliveryEpoch &&
-            !ledger.unresolvedBlockCreate &&
-            !ledger.blockIdConflict
-          ) {
-            ledger.uncertain = false;
-          } else {
-            ledger.uncertain = true;
-          }
-          if (activeEntryKeyRef.current === entryKey) {
-            setSavedBaseline(snapshot);
-          }
-          bumpLedger();
-        }
-        if (publish) {
-          if (
-            ledger.uncertain ||
-            ledger.unresolvedBlockCreate ||
-            ledger.blockIdConflict ||
-            ledger.deliveryEpoch !== startDeliveryEpoch
-          ) {
-            ledger.uncertain = true;
-            bumpLedger();
-            throw new Error('site_page_conflict');
-          }
-          try {
-            await publishSitePage(targetWsId, entryId, true);
-          } catch (error) {
-            if (ledger.deliveryEpoch !== startDeliveryEpoch) {
-              ledger.uncertain = true;
-              bumpLedger();
-            }
-            throw error;
-          }
-          if (ledger.deliveryEpoch !== startDeliveryEpoch) {
-            ledger.uncertain = true;
-            bumpLedger();
-          }
-        }
-        return { entryKey, publish };
-      } finally {
-        ledger.inFlightCount = Math.max(0, ledger.inFlightCount - 1);
-        bumpLedger();
-      }
+    mutationFn: (attempt: SitePageSaveAttempt) => {
+      const ledger = ensureLedger(
+        attempt.entryKey,
+        attempt.blockId,
+        attempt.startEditsBody,
+        attempt.otherBlocks
+      );
+      return executeSitePageSave(ledger, attempt, {
+        bumpLedger,
+        isActiveEntry: (entryKey) => activeEntryKeyRef.current === entryKey,
+        refreshActiveRoute: () => router.refresh(),
+        onSettledSnapshot: (submitted, normalized) => {
+          setSavedBaseline(normalized);
+          setTitle((c) => keepIfEdited(c, submitted.title, normalized.title));
+          setSlug((c) => keepIfEdited(c, submitted.slug, normalized.slug));
+          setSummary((c) =>
+            keepIfEdited(c, submitted.summary, normalized.summary)
+          );
+          setMarkdown((c) =>
+            keepIfEdited(c, submitted.markdown, normalized.markdown)
+          );
+        },
+      });
     },
     onSuccess: ({ entryKey, publish }) => {
       if (activeEntryKeyRef.current !== entryKey) return;
@@ -403,27 +268,99 @@ export function SitePageEditor({
     },
   });
 
-  const unsavedGuard = useWikiUnsavedGuard({
-    dirty: dirty || isCurrentEntrySaving,
-  });
+  const unsavedGuard = useWikiUnsavedGuard({ dirty: dirty || busy });
+
+  const reloadLatestTarget = async () => {
+    const ledger = ensureLedger(
+      activeEntryKey,
+      body.blockId,
+      editsBody,
+      body.otherBlocks
+    );
+    if (ledger.inFlightCount > 0 || ledger.reconciling) return;
+    const requestEntryKey = activeEntryKey;
+    const requestEpoch = ledger.deliveryEpoch;
+    ledger.reconciling = true;
+    bumpLedger();
+    try {
+      const studio = await loadSite(wsId);
+      const pending = buildPendingTargetReconciliation(
+        studio,
+        page.id,
+        requestEpoch
+      );
+      if (!pending) throw new Error('site_page_not_found');
+      const currentLedger = ledgerRef.current.get(requestEntryKey);
+      if (
+        currentLedger &&
+        currentLedger.deliveryEpoch === requestEpoch &&
+        currentLedger.inFlightCount === 0
+      ) {
+        currentLedger.pendingReconciliation = pending;
+      }
+    } catch {
+      if (activeEntryKeyRef.current === requestEntryKey) {
+        toast.error(t('save_failed'));
+      }
+    } finally {
+      const currentLedger = ledgerRef.current.get(requestEntryKey);
+      if (currentLedger) {
+        currentLedger.reconciling = false;
+        bumpLedger();
+      }
+    }
+  };
+
+  const confirmLatestTarget = () => {
+    const ledger = ledgerRef.current.get(activeEntryKey);
+    if (
+      !ledger ||
+      ledger.inFlightCount > 0 ||
+      ledger.reconciling ||
+      !ledger.pendingReconciliation ||
+      ledger.pendingReconciliation.deliveryEpoch !== ledger.deliveryEpoch
+    ) {
+      return;
+    }
+    const pending = ledger.pendingReconciliation;
+    applyConfirmedReconciliation(ledger, pending);
+    setSavedBaseline(pending.snapshot);
+    bumpLedger();
+    router.refresh();
+  };
 
   const startSave = (publish: boolean) => {
-    const ledger = ensureLedger(activeEntryKey, body.blockId);
-    if (ledger.inFlightCount > 0) return;
+    const ledger = ensureLedger(
+      activeEntryKey,
+      body.blockId,
+      editsBody,
+      body.otherBlocks
+    );
+    if (ledger.inFlightCount > 0 || ledger.reconciling) return;
     if (
-      body.blockId !== null &&
-      ledger.persistedBlockId !== null &&
-      body.blockId !== ledger.persistedBlockId
+      body !== lastReconciledBodyRef.current ||
+      editsBody !== lastReconciledEditsBodyRef.current
     ) {
-      ledger.blockIdConflict = true;
+      applyObservedPropSignals(ledger, {
+        blockId: body.blockId,
+        editsBody,
+        otherBlocks: body.otherBlocks,
+        hasLocalMarkdownDraft: markdown.trim().length > 0,
+      });
     }
     const startDeliveryEpoch = ledger.deliveryEpoch;
     ledger.inFlightCount += 1;
     bumpLedger();
-    const entryBlockId =
+    const startEditsBody =
       syncedEntryKey === activeEntryKey
-        ? ledger.persistedBlockId
-        : body.blockId;
+        ? ledger.authoritativeEditsBody
+        : editsBody;
+    let entryBlockId: string | null = null;
+    if (syncedEntryKey === activeEntryKey) {
+      entryBlockId = ledger.confirmedBlockId;
+    } else if (editsBody) {
+      entryBlockId = body.blockId;
+    }
     save.mutate({
       targetWsId: wsId,
       entryKey: activeEntryKey,
@@ -431,15 +368,18 @@ export function SitePageEditor({
       publish,
       snapshot: { title, slug, summary, markdown },
       shouldSave: dirty,
-      blockId: entryBlockId ?? body.blockId,
-      otherBlocks: body.otherBlocks,
+      blockId: startEditsBody ? entryBlockId : null,
+      startEditsBody,
+      otherBlocks: ledger.observedOtherBlocks,
       startDeliveryEpoch,
     });
   };
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (valid && dirty && !isCurrentEntrySaving) startSave(false);
+    if (valid && dirty && !busy) {
+      startSave(false);
+    }
   };
 
   return (
@@ -468,14 +408,14 @@ export function SitePageEditor({
         </div>
         <div className="flex gap-2">
           <Button
-            disabled={!valid || !dirty || isCurrentEntrySaving}
+            disabled={!valid || !dirty || busy}
             type="submit"
             variant="outline"
           >
             {t('save')}
           </Button>
           <Button
-            disabled={!valid || isCurrentEntrySaving}
+            disabled={!valid || busy}
             onClick={() => startSave(true)}
             type="button"
           >
@@ -483,10 +423,18 @@ export function SitePageEditor({
           </Button>
         </div>
       </div>
-      {(!editsBody || body.otherBlocks > 0) && (
+      {reconciliationNeeded && (
+        <SitePageReconcileBanner
+          disabled={busy}
+          onConfirm={confirmLatestTarget}
+          onReload={reloadLatestTarget}
+          pending={validPendingReconciliation}
+        />
+      )}
+      {(!showBodyEditor || effectiveOtherBlocks > 0) && (
         <p className="flex flex-wrap items-center gap-2 rounded-md border bg-muted/40 px-3 py-2 text-sm">
-          {editsBody
-            ? t('structured_content', { count: body.otherBlocks })
+          {showBodyEditor
+            ? t('structured_content', { count: effectiveOtherBlocks })
             : t('site_content')}
           {siteEditorHref && (
             <a
@@ -536,7 +484,7 @@ export function SitePageEditor({
           value={summary}
         />
       </div>
-      {editsBody && (
+      {showBodyEditor && (
         <>
           <WikiMarkdownEditor
             hrefForPage={noPageLinks}

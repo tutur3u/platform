@@ -26,6 +26,12 @@ export interface SitePageFields {
   summary: string;
 }
 
+export interface SaveSitePageOptions {
+  editsBody?: boolean;
+  beforeBlockWrite?: () => void;
+  onBlockCreateStart?: () => void;
+}
+
 /**
  * Saves the page fields and its Markdown body. Only the page's own Markdown
  * block is written; its other blocks, relations and media stay untouched.
@@ -35,20 +41,25 @@ export async function saveSitePage(
   entryId: string,
   fields: SitePageFields,
   body: SitePageBody,
-  options?: { onBlockCreateStart?: () => void }
+  options?: SaveSitePageOptions
 ): Promise<{ blockId: string | null }> {
   await updateWorkspaceExternalProjectEntry(wsId, entryId, {
     title: fields.title,
     slug: fields.slug,
     summary: fields.summary || null,
   });
+  if (options?.editsBody === false) {
+    return { blockId: null };
+  }
   if (body.blockId) {
+    options?.beforeBlockWrite?.();
     await updateWorkspaceExternalProjectBlock(wsId, body.blockId, {
       content: { markdown: body.markdown },
     });
     return { blockId: body.blockId };
   }
   if (body.markdown.trim()) {
+    options?.beforeBlockWrite?.();
     options?.onBlockCreateStart?.();
     const created = await createWorkspaceExternalProjectBlock(wsId, {
       block_type: 'markdown',
