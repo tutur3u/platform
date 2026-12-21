@@ -37,6 +37,18 @@ interface SitePageDraftSnapshot {
   markdown: string;
 }
 
+interface EntryWriteLedger {
+  inFlightCount: number;
+  uncertain: boolean;
+  pendingRefreshAfterLocalSave: boolean;
+  lastCommittedSnapshot: SitePageDraftSnapshot | null;
+  persistedBlockId: string | null;
+}
+
+function getEntryKey(wsId: string, entryId: string) {
+  return `${wsId}:${entryId}`;
+}
+
 function snapshotsEqual(a: SitePageDraftSnapshot, b: SitePageDraftSnapshot) {
   return (
     a.title === b.title &&
@@ -77,26 +89,37 @@ export function SitePageEditor({
     summary: page.summary,
     markdown: body.markdown,
   };
+  const activeEntryKey = getEntryKey(wsId, page.id);
   const [title, setTitle] = useState(page.title);
   const [slug, setSlug] = useState(page.slug);
   const [summary, setSummary] = useState(page.summary);
   const [markdown, setMarkdown] = useState(body.markdown);
-  const [syncedEntryId, setSyncedEntryId] = useState(page.id);
+  const [syncedEntryKey, setSyncedEntryKey] = useState(activeEntryKey);
   const [lastPropsSnapshot, setLastPropsSnapshot] = useState(initialSnapshot);
   const [savedBaseline, setSavedBaseline] = useState(initialSnapshot);
-  const [persistedBlockId, setPersistedBlockId] = useState<string | null>(
-    body.blockId
-  );
-  const [saveUncertain, setSaveUncertain] = useState(false);
-  const activeEntryIdRef = useRef(page.id);
-  const sessionRef = useRef(0);
-  if (activeEntryIdRef.current !== page.id) {
-    activeEntryIdRef.current = page.id;
-    sessionRef.current += 1;
-  }
-  const hasLocalSaveRef = useRef(false);
-  const isCurrentSession = (entryId: string, session: number) =>
-    activeEntryIdRef.current === entryId && sessionRef.current === session;
+  const [, setLedgerVersion] = useState(0);
+  const ledgerRef = useRef<Map<string, EntryWriteLedger>>(new Map());
+  const activeEntryKeyRef = useRef(activeEntryKey);
+  activeEntryKeyRef.current = activeEntryKey;
+
+  const bumpLedger = () => setLedgerVersion((version) => version + 1);
+
+  const ensureLedger = (key: string, initialBlockId: string | null) => {
+    let ledger = ledgerRef.current.get(key);
+    if (!ledger) {
+      ledger = {
+        inFlightCount: 0,
+        uncertain: false,
+        pendingRefreshAfterLocalSave: false,
+        lastCommittedSnapshot: null,
+        persistedBlockId: initialBlockId,
+      };
+      ledgerRef.current.set(key, ledger);
+    } else if (initialBlockId && !ledger.persistedBlockId) {
+      ledger.persistedBlockId = initialBlockId;
+    }
+    return ledger;
+  };
 
   useEffect(() => {
     const incoming: SitePageDraftSnapshot = {
@@ -105,41 +128,71 @@ export function SitePageEditor({
       summary: page.summary,
       markdown: body.markdown,
     };
-    if (syncedEntryId !== page.id) {
-      hasLocalSaveRef.current = false;
-      setSyncedEntryId(page.id);
+    const ledger = ledgerRef.current.get(activeEntryKey);
+    if (syncedEntryKey !== activeEntryKey) {
+      let nextBaseline = incoming;
+      if (ledger) {
+        if (body.blockId && !ledger.persistedBlockId) {
+          ledger.persistedBlockId = body.blockId;
+        }
+        if (ledger.lastCommittedSnapshot) {
+          if (snapshotsEqual(incoming, ledger.lastCommittedSnapshot)) {
+            if (ledger.inFlightCount === 0) {
+              ledger.pendingRefreshAfterLocalSave = false;
+            }
+          } else if (
+            ledger.inFlightCount > 0 ||
+            ledger.pendingRefreshAfterLocalSave
+          ) {
+            nextBaseline = ledger.lastCommittedSnapshot;
+          }
+        }
+      }
+      setSyncedEntryKey(activeEntryKey);
       setLastPropsSnapshot(incoming);
-      setSavedBaseline(incoming);
-      setPersistedBlockId(body.blockId);
-      setSaveUncertain(false);
+      setSavedBaseline(nextBaseline);
       setTitle(incoming.title);
       setSlug(incoming.slug);
       setSummary(incoming.summary);
       setMarkdown(incoming.markdown);
       return;
     }
-    if (body.blockId) {
-      setPersistedBlockId((current) => current ?? body.blockId);
+    if (body.blockId && ledger && !ledger.persistedBlockId) {
+      ledger.persistedBlockId = body.blockId;
     }
-    if (
-      !hasLocalSaveRef.current &&
-      !saveUncertain &&
-      !snapshotsEqual(lastPropsSnapshot, incoming)
-    ) {
+    if (!snapshotsEqual(lastPropsSnapshot, incoming)) {
       setLastPropsSnapshot(incoming);
-      setSavedBaseline(incoming);
+      if (ledger && (ledger.inFlightCount > 0 || ledger.uncertain)) {
+        return;
+      }
+      if (snapshotsEqual(incoming, savedBaseline)) {
+        if (ledger) {
+          ledger.pendingRefreshAfterLocalSave = false;
+        }
+        return;
+      }
+      if (!ledger || !ledger.pendingRefreshAfterLocalSave) {
+        setSavedBaseline(incoming);
+        return;
+      }
+      ledger.uncertain = true;
+      bumpLedger();
     }
   }, [
+    activeEntryKey,
     body.blockId,
     body.markdown,
     lastPropsSnapshot,
-    page.id,
     page.slug,
     page.summary,
     page.title,
-    saveUncertain,
-    syncedEntryId,
+    savedBaseline,
+    syncedEntryKey,
   ]);
+
+  const activeLedger = ledgerRef.current.get(activeEntryKey);
+  const saveUncertain = activeLedger?.uncertain ?? false;
+  const isCurrentEntrySaving = (activeLedger?.inFlightCount ?? 0) > 0;
 
   const fieldsDirty =
     title !== savedBaseline.title ||
@@ -151,83 +204,95 @@ export function SitePageEditor({
 
   const save = useMutation({
     mutationFn: async ({
+      targetWsId,
+      entryKey,
       entryId,
-      session,
       publish,
       snapshot,
       shouldSave,
       blockId,
+      otherBlocks,
     }: {
+      targetWsId: string;
+      entryKey: string;
       entryId: string;
-      session: number;
       publish: boolean;
       snapshot: SitePageDraftSnapshot;
       shouldSave: boolean;
       blockId: string | null;
+      otherBlocks: number;
     }) => {
-      if (shouldSave) {
-        if (isCurrentSession(entryId, session)) {
-          hasLocalSaveRef.current = true;
-        }
-        let saved: { blockId: string | null } | undefined;
-        try {
-          saved = await saveSitePage(
-            wsId,
-            entryId,
-            {
-              title: snapshot.title.trim(),
-              slug: snapshot.slug.trim(),
-              summary: snapshot.summary.trim(),
-            },
-            { ...body, blockId, markdown: snapshot.markdown }
-          );
-        } catch (error) {
-          if (isCurrentSession(entryId, session)) {
-            setSaveUncertain(true);
+      const ledger = ensureLedger(entryKey, blockId);
+      try {
+        if (shouldSave) {
+          let saved: { blockId: string | null } | undefined;
+          try {
+            saved = await saveSitePage(
+              targetWsId,
+              entryId,
+              {
+                title: snapshot.title.trim(),
+                slug: snapshot.slug.trim(),
+                summary: snapshot.summary.trim(),
+              },
+              { blockId, markdown: snapshot.markdown, otherBlocks }
+            );
+          } catch (error) {
+            ledger.uncertain = true;
+            bumpLedger();
+            throw error;
           }
-          throw error;
-        }
-        if (isCurrentSession(entryId, session)) {
           if (saved?.blockId) {
-            setPersistedBlockId(saved.blockId);
+            ledger.persistedBlockId = saved.blockId;
           }
-          setSavedBaseline(snapshot);
-          setSaveUncertain(false);
+          ledger.lastCommittedSnapshot = snapshot;
+          ledger.pendingRefreshAfterLocalSave = true;
+          ledger.uncertain = false;
+          if (activeEntryKeyRef.current === entryKey) {
+            setSavedBaseline(snapshot);
+          }
+          bumpLedger();
         }
+        if (publish) await publishSitePage(targetWsId, entryId, true);
+        return { entryKey, publish };
+      } finally {
+        ledger.inFlightCount = Math.max(0, ledger.inFlightCount - 1);
+        bumpLedger();
       }
-      if (publish) await publishSitePage(wsId, entryId, true);
-      return { entryId, publish, session };
     },
-    onSuccess: ({ entryId, publish, session }) => {
-      if (!isCurrentSession(entryId, session)) return;
+    onSuccess: ({ entryKey, publish }) => {
+      if (activeEntryKeyRef.current !== entryKey) return;
       toast.success(t(publish ? 'published' : 'saved'));
       router.refresh();
     },
-    onError: (_error, { entryId, session }) => {
-      if (!isCurrentSession(entryId, session)) return;
+    onError: (_error, { entryKey }) => {
+      if (activeEntryKeyRef.current !== entryKey) return;
       toast.error(t('save_failed'));
     },
   });
-
-  const isCurrentEntrySaving =
-    save.isPending &&
-    save.variables?.entryId === page.id &&
-    save.variables?.session === sessionRef.current;
 
   const unsavedGuard = useWikiUnsavedGuard({
     dirty: dirty || isCurrentEntrySaving,
   });
 
   const startSave = (publish: boolean) => {
-    const activeBlockId =
-      syncedEntryId === page.id ? persistedBlockId : body.blockId;
+    const ledger = ensureLedger(activeEntryKey, body.blockId);
+    if (ledger.inFlightCount > 0) return;
+    ledger.inFlightCount += 1;
+    bumpLedger();
+    const entryBlockId =
+      syncedEntryKey === activeEntryKey
+        ? ledger.persistedBlockId
+        : body.blockId;
     save.mutate({
+      targetWsId: wsId,
+      entryKey: activeEntryKey,
       entryId: page.id,
-      session: sessionRef.current,
       publish,
       snapshot: { title, slug, summary, markdown },
       shouldSave: dirty,
-      blockId: activeBlockId ?? body.blockId,
+      blockId: entryBlockId ?? body.blockId,
+      otherBlocks: body.otherBlocks,
     });
   };
 

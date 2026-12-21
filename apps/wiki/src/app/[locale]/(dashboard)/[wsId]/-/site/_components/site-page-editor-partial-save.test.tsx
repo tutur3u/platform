@@ -410,4 +410,198 @@ describe('SitePageEditor partial-save reconciliation', () => {
     expect(fireEvent.click(backLink)).toBe(true);
     expect(screen.queryByRole('alertdialog')).toBeNull();
   });
+
+  it('tracks an in-flight write across a 1 -> 2 -> 1 round trip and saves visible Body before publishing', async () => {
+    let resolveBlockFirst!: () => void;
+    api.updateWorkspaceExternalProjectBlock.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveBlockFirst = resolve;
+        })
+    );
+
+    const client = new QueryClient();
+    const view = render(buildTree(client, BASE_PAGE, BASE_BODY));
+    const mdInput = screen.getByLabelText('Markdown') as HTMLTextAreaElement;
+    const saveButton = screen.getByRole('button', { name: 'Save' });
+    const isSaveDisabled = () => (saveButton as HTMLButtonElement).disabled;
+    const backLink = screen.getByRole('link', { name: /Characters/i });
+
+    // Edit Markdown to First and click Save; entry commits, block stays pending.
+    fireEvent.change(mdInput, { target: { value: 'First' } });
+    fireEvent.click(saveButton);
+    await waitFor(() =>
+      expect(api.updateWorkspaceExternalProjectBlock).toHaveBeenCalledWith(
+        'ws-1',
+        'md',
+        { content: { markdown: 'First' } }
+      )
+    );
+
+    // Switch to entry-2: entry-2 stays clean and unguarded.
+    const secondPage: SitePage = {
+      ...BASE_PAGE,
+      id: 'entry-2',
+      title: 'Second',
+      slug: 'second',
+    };
+    const secondBody: SitePageBody = {
+      blockId: 'md-2',
+      markdown: 'Second body',
+      otherBlocks: 0,
+    };
+    view.rerender(buildTree(client, secondPage, secondBody));
+    expect(mdInput.value).toBe('Second body');
+    expect(isSaveDisabled()).toBe(true);
+    expect(fireEvent.click(backLink)).toBe(true);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+
+    // Return to entry-1 with Body still stored while First is still in flight.
+    view.rerender(buildTree(client, BASE_PAGE, BASE_BODY));
+    expect(mdInput.value).toBe('Body');
+    const publishButton = screen.getByRole('button', { name: 'Publish' });
+    expect((publishButton as HTMLButtonElement).disabled).toBe(true);
+    expect(fireEvent.click(backLink)).toBe(false);
+    expect(await screen.findByRole('alertdialog')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+    expect(mdInput.value).toBe('Body');
+
+    // Original First block write commits: entry-1 becomes dirty/guarded and refreshes.
+    resolveBlockFirst();
+    await waitFor(() => expect(routerMocks.refresh).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(isSaveDisabled()).toBe(false));
+    expect(fireEvent.click(backLink)).toBe(false);
+    expect(await screen.findByRole('alertdialog')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+    expect(mdInput.value).toBe('Body');
+
+    // Publishing writes visible Body before calling publish.
+    fireEvent.click(screen.getByRole('button', { name: 'Save and publish' }));
+    await waitFor(() =>
+      expect(api.publishWorkspaceExternalProjectEntry).toHaveBeenCalledTimes(1)
+    );
+    expect(api.updateWorkspaceExternalProjectBlock).toHaveBeenNthCalledWith(
+      2,
+      'ws-1',
+      'md',
+      { content: { markdown: 'Body' } }
+    );
+    const blockOrder =
+      api.updateWorkspaceExternalProjectBlock.mock.invocationCallOrder[1]!;
+    const publishOrder =
+      api.publishWorkspaceExternalProjectEntry.mock.invocationCallOrder[0]!;
+    expect(blockOrder).toBeLessThan(publishOrder);
+  });
+
+  it('reconciles a fresh external B refresh after local Save A settled and writes A before publishing', async () => {
+    const client = new QueryClient();
+    const view = render(buildTree(client, BASE_PAGE, BASE_BODY));
+    const mdInput = screen.getByLabelText('Markdown') as HTMLTextAreaElement;
+    const saveButton = screen.getByRole('button', { name: 'Save' });
+    const isSaveDisabled = () => (saveButton as HTMLButtonElement).disabled;
+    const backLink = screen.getByRole('link', { name: /Characters/i });
+
+    // Local Save A succeeds and its refresh with A settles.
+    fireEvent.change(mdInput, { target: { value: 'A' } });
+    fireEvent.click(saveButton);
+    await waitFor(() => expect(routerMocks.refresh).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(isSaveDisabled()).toBe(true));
+
+    const pageAfterA: SitePage = {
+      ...BASE_PAGE,
+      updatedAt: '2026-12-19T00:01:00Z',
+    };
+    const bodyAfterA: SitePageBody = { ...BASE_BODY, markdown: 'A' };
+    view.rerender(buildTree(client, pageAfterA, bodyAfterA));
+    expect(mdInput.value).toBe('A');
+    expect(isSaveDisabled()).toBe(true);
+
+    // Another tab saves B and this tab refreshes with newer props carrying B.
+    const pageAfterB: SitePage = {
+      ...BASE_PAGE,
+      updatedAt: '2026-12-19T00:02:00Z',
+    };
+    const bodyAfterB: SitePageBody = { ...BASE_BODY, markdown: 'B' };
+    view.rerender(buildTree(client, pageAfterB, bodyAfterB));
+    expect(mdInput.value).toBe('A');
+    expect(isSaveDisabled()).toBe(false);
+    expect(fireEvent.click(backLink)).toBe(false);
+    expect(await screen.findByRole('alertdialog')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+    expect(mdInput.value).toBe('A');
+
+    // Publishing writes visible A before calling publish.
+    fireEvent.click(screen.getByRole('button', { name: 'Save and publish' }));
+    await waitFor(() =>
+      expect(api.publishWorkspaceExternalProjectEntry).toHaveBeenCalledTimes(1)
+    );
+    expect(api.updateWorkspaceExternalProjectBlock).toHaveBeenNthCalledWith(
+      2,
+      'ws-1',
+      'md',
+      { content: { markdown: 'A' } }
+    );
+    const blockOrder =
+      api.updateWorkspaceExternalProjectBlock.mock.invocationCallOrder[1]!;
+    const publishOrder =
+      api.publishWorkspaceExternalProjectEntry.mock.invocationCallOrder[0]!;
+    expect(blockOrder).toBeLessThan(publishOrder);
+  });
+
+  it('fails closed when delayed Save A refresh arrives after Save B committed and publish failed', async () => {
+    let rejectPublish!: (error: Error) => void;
+    const client = new QueryClient();
+    const view = render(buildTree(client, BASE_PAGE, BASE_BODY));
+    const titleInput = screen.getByLabelText('Title') as HTMLInputElement;
+    const saveButton = screen.getByRole('button', { name: 'Save' });
+    const isSaveDisabled = () => (saveButton as HTMLButtonElement).disabled;
+    const backLink = screen.getByRole('link', { name: /Characters/i });
+
+    // Save A succeeds, while its refresh is delayed.
+    fireEvent.change(titleInput, { target: { value: 'A' } });
+    fireEvent.click(saveButton);
+    await waitFor(() => expect(routerMocks.refresh).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(isSaveDisabled()).toBe(true));
+
+    // Save B commits, user reverts to A while publish is pending, then publish fails.
+    api.publishWorkspaceExternalProjectEntry.mockImplementationOnce(
+      () =>
+        new Promise<void>((_resolve, reject) => {
+          rejectPublish = reject;
+        })
+    );
+    fireEvent.change(titleInput, { target: { value: 'B' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save and publish' }));
+    await waitFor(() =>
+      expect(api.publishWorkspaceExternalProjectEntry).toHaveBeenCalledTimes(1)
+    );
+    fireEvent.change(titleInput, { target: { value: 'A' } });
+    rejectPublish(new Error('publish B failed'));
+    await waitFor(() => expect(isSaveDisabled()).toBe(false));
+
+    // Delayed refresh A must not overwrite confirmed B baseline or drop guard.
+    view.rerender(buildTree(client, { ...BASE_PAGE, title: 'A' }, BASE_BODY));
+    expect(isSaveDisabled()).toBe(false);
+    expect(fireEvent.click(backLink)).toBe(false);
+    expect(await screen.findByRole('alertdialog')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+    expect(titleInput.value).toBe('A');
+
+    // Retry writes A strictly before the second publish.
+    fireEvent.click(screen.getByRole('button', { name: 'Save and publish' }));
+    await waitFor(() =>
+      expect(api.publishWorkspaceExternalProjectEntry).toHaveBeenCalledTimes(2)
+    );
+    expect(api.updateWorkspaceExternalProjectEntry).toHaveBeenNthCalledWith(
+      3,
+      'ws-1',
+      'entry-1',
+      { title: 'A', slug: 'kyrian', summary: null }
+    );
+    const entryOrder =
+      api.updateWorkspaceExternalProjectEntry.mock.invocationCallOrder[2]!;
+    const publishOrder =
+      api.publishWorkspaceExternalProjectEntry.mock.invocationCallOrder[1]!;
+    expect(entryOrder).toBeLessThan(publishOrder);
+  });
 });
