@@ -261,7 +261,8 @@
     "../../packages/utils/src/one-origin-routing.ts",
     "../../packages/utils/src/playground-schema.ts",
     "../../packages/utils/src/retired-app-hosts.ts",
-    "../../packages/utils/src/security-headers.ts"
+    "../../packages/utils/src/security-headers.ts",
+    "../../packages/utils/src/strict-redirect-routing.ts"
   ],
   "exclude": ["node_modules", "dist", ".turbo"]
 }
