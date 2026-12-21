@@ -31,6 +31,19 @@ describe('Strict canonical subdomain redirect pass-through Vary and edge cases',
           headers: { ...DOC_NAV, rsc: '1' },
         });
 
+      // 0. Baseline control: plain document navigation redirects to canonical base.
+      const redirected = await handleSubdomainRedirect(
+        new Request(`${origin}/en/x/`, { headers: DOC_NAV }),
+        makeEnv(() => new Response('unexpected', { status: 500 }))
+      );
+      expect(redirected.status).toBe(307);
+      expect(redirected.headers.get('location')).toBe(
+        `https://tuturuuu.com${base}/en/x`
+      );
+      expect(redirected.headers.get('vary')).toBe(
+        STRICT_NAVIGATION_VARY_HEADER
+      );
+
       // 1. Pass-through with no Vary gets the full STRICT_NAVIGATION_VARY set.
       const noVary = await handleSubdomainRedirect(
         rscRequest(),
