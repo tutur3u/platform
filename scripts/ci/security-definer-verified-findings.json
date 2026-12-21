@@ -605,7 +605,7 @@
   {
     "file": "apps/database/supabase/migrations/20261221080500_credits_r3_companion_acl.sql",
     "line": 410,
-    "sourceDigest": "abb599004705976360e470f359ef943e16cfac1c62d3f94e914ff2d286c83f2a",
+    "sourceDigest": "87ff0e8f97a31c21a683eab0b5c5b8d7261e5731f8b71acc75bd3f7ce3cbde14",
     "rule": "public-execute",
     "signature": "public.has_workspace_permission(uuid,uuid,text)",
     "digest": "e40709e084cdc3ab6c32fef6cec015516bb0ab6d380b6cf81f154a4c17c5174e",

@@ -3,7 +3,7 @@
 -- before revoking PUBLIC EXECUTE on public.has_workspace_permission(uuid,uuid,text),
 -- preserving PR 7178 anon/authenticated/service_role EXECUTE (E307s) and predefined data roles (E307z).
 set local lock_timeout = '5s';
-set local statement_timeout = '30s';
+set local statement_timeout = '300s';
 
 -- tuturuuu: reviewed(dynamic-sql-review): static catalog assertions only, no dynamic execution, E307zc
 do $$
