@@ -3,6 +3,15 @@
 // the module holding its logic when the route only wires it up, by SHA-256. An
 // edit to a pinned file flags the route for another review.
 const REVIEWED_PUBLIC_ROUTES = {
+  'apps/web/src/app/api/v1/workspaces/[wsId]/external-projects/delivery/credits/route.ts':
+    {
+      digest:
+        'ec812ce5307a5e02b8703595dc2ae2873f6bb2d8c889a7d28bc694f0a51d1cf8',
+      reason:
+        'Public GET and HEAD require shared IP admission and check primary, enabled workspace and active custom app binding before validating published settings and evaluating conditional headers.',
+      returns:
+        'Only bounded plain-text credits or null. HEAD and errors have no body.',
+    },
   'apps/admin/src/app/api/build-info/route.ts': {
     digest: 'f847860f2e526fdd5ff1c5773f9e7c55b1157462110aa1672a5426724def830c',
     also: {

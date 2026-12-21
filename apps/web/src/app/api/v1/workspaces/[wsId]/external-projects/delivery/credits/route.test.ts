@@ -1,0 +1,229 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { GET, HEAD } from './route';
+
+const sql = vi.hoisted(() => vi.fn());
+const limit = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/rate-limit', () => ({ checkRateLimitRedis: limit }));
+vi.mock('@/lib/database/platform-sql', () => ({ getPlatformSql: () => sql }));
+vi.mock('next/server', () => ({ connection: async () => undefined }));
+
+const ws = '123e4567-e89b-12d3-a456-426614174000';
+const other = '223e4567-e89b-12d3-a456-426614174000';
+const row = {
+  workspace: ws,
+  writer: true,
+  project: 'registered-test-app',
+  present: true,
+  valid: true,
+  lines: '["One","Two"]',
+};
+const absent = { ...row, present: false, valid: null, lines: null };
+
+async function read(method: 'GET' | 'HEAD', tag = '', wsId = ws, query = '') {
+  const request = new Request(`https://example.org/${wsId}/credits${query}`, {
+    method,
+    headers: {
+      'If-None-Match': tag,
+      Authorization: 'Bearer ignored-test-marker',
+    },
+  });
+  const response = await (method === 'GET' ? GET : HEAD)(request, {
+    params: Promise.resolve({ wsId }),
+  });
+  expect(response.headers.get('cache-control')).toBe('private, no-store');
+  expect(response.headers.get('cdn-cache-control')).toBe('no-store');
+  expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
+  if (method === 'HEAD' || response.status !== 200)
+    expect(response.body).toBeNull();
+  if (response.status >= 400) expect(response.headers.has('etag')).toBe(false);
+  return response;
+}
+
+beforeEach(() => {
+  vi.stubEnv('FYSH_APP_ID', ' Registered-Test-App ');
+  vi.stubEnv('TRUSTED_PROXY', 'none');
+  limit.mockReset().mockResolvedValue({ allowed: true });
+  sql.mockReset().mockResolvedValue([row]);
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+describe('published credits', () => {
+  it('shares one anonymous limit across methods, workspaces and validators', async () => {
+    limit.mockResolvedValue({ allowed: false, reset: 1 });
+    for (const [handler, id, method] of [
+      [GET, ws, 'GET'],
+      [HEAD, other, 'HEAD'],
+    ] as const) {
+      const request = new Request('https://example.org/credits', {
+        method,
+        headers: { 'x-forwarded-for': id === ws ? '192.0.2.1' : '192.0.2.2' },
+      });
+      const response = await handler(request, {
+        params: Promise.resolve({ wsId: id }),
+      });
+      expect(response.status).toBe(429);
+      expect(response.headers.get('Retry-After')).toBe('1');
+      expect(response.body).toBeNull();
+    }
+    expect((await read('GET', '*')).status).toBe(429);
+    expect((await read('HEAD', '*')).status).toBe(429);
+    expect(limit).toHaveBeenCalledTimes(4);
+    expect(new Set(limit.mock.calls.map(([key]) => key)).size).toBe(1);
+    expect(limit).toHaveBeenCalledWith(
+      expect.stringMatching(/^delivery:credits:ip:[a-f0-9]{64}$/),
+      { maxRequests: 120, windowMs: 60_000 },
+      { failClosed: true }
+    );
+    expect(sql).not.toHaveBeenCalled();
+  });
+
+  it('partitions trusted addresses and groups Worker requests', async () => {
+    vi.stubEnv('TRUSTED_PROXY', 'cloudflare');
+    for (const worker of [false, true]) {
+      for (const ip of ['192.0.2.1', '192.0.2.2']) {
+        const headers = new Headers({ 'cf-connecting-ip': ip });
+        if (worker) headers.set('cf-worker', 'example.org');
+        await GET(new Request('https://example.org/credits', { headers }), {
+          params: Promise.resolve({ wsId: ws }),
+        });
+      }
+    }
+    const keys = limit.mock.calls.map(([key]) => key);
+    expect(keys).toHaveLength(4);
+    expect(keys[0]).not.toBe(keys[1]);
+    expect(keys[2]).toBe(keys[3]);
+    expect(keys[0]).not.toBe(keys[2]);
+  });
+
+  it('never queries SQL if the rate store fails', async () => {
+    limit.mockResolvedValueOnce({ unavailable: true, allowed: true });
+    limit.mockRejectedValueOnce(new Error('unavailable'));
+    expect((await read('GET', '*')).status).toBe(503);
+    expect((await read('HEAD')).status).toBe(503);
+    expect(sql).not.toHaveBeenCalled();
+  });
+
+  it('fails closed without a configured app', async () => {
+    vi.stubEnv('FYSH_APP_ID', '');
+    expect((await read('GET', '*')).status).toBe(503);
+    expect(sql).not.toHaveBeenCalled();
+  });
+
+  it('binds only the normalized workspace and trusted app in one statement', async () => {
+    const response = await read('GET', '', ws.toUpperCase());
+    expect(await response.json()).toEqual({ credits: ['One', 'Two'] });
+    expect(sql).toHaveBeenCalledTimes(1);
+    const [pieces, ...args] = sql.mock.calls[0]!;
+    expect(args).toEqual([ws, row.project]);
+    const statement = pieces.join('?').replace(/\s+/g, ' ');
+    for (const fragment of [
+      'pg_catalog.pg_is_in_recovery()',
+      "current_setting('transaction_read_only')",
+      'p.id = b.canonical_project_id',
+      'b.ws_id = ?::uuid and b.is_enabled',
+      "p.adapter = 'custom' and p.id = ? and p.is_active",
+      'c.ws_id = a.ws_id',
+      "c.slug = 'side-banners' and c.is_enabled",
+      'e.ws_id = a.ws_id',
+      'e.collection_id = c.id',
+      "e.slug = '_site-settings' and e.status = 'published'",
+    ])
+      expect(statement).toContain(fragment);
+  });
+
+  it('distinguishes defaults, explicit hide and exact limits', async () => {
+    const limit = Array(20).fill('😀'.repeat(80));
+    for (const credits of [null, [], limit]) {
+      sql.mockResolvedValueOnce([{ ...row, lines: JSON.stringify(credits) }]);
+      expect(await (await read('GET')).json()).toEqual({ credits });
+    }
+    sql.mockResolvedValueOnce([{ ...row, lines: null }]);
+    expect(await (await read('GET')).json()).toEqual({ credits: null });
+  });
+
+  it('rechecks after edit, draft transition and binding loss', async () => {
+    const tag = (await read('GET')).headers.get('etag')!;
+    expect((await read('GET', tag)).status).toBe(304);
+    sql.mockResolvedValueOnce([{ ...row, lines: '["Edited"]' }]);
+    const edited = await read('GET', tag);
+    expect(await edited.json()).toEqual({ credits: ['Edited'] });
+    expect(edited.headers.get('etag')).not.toBe(tag);
+    sql.mockResolvedValueOnce([absent]);
+    expect(
+      await (await read('GET', edited.headers.get('etag')!)).json()
+    ).toEqual({ credits: null });
+    sql.mockResolvedValueOnce([{ ...absent, workspace: null, project: null }]);
+    expect((await read('GET', tag)).status).toBe(404);
+    expect(sql).toHaveBeenCalledTimes(5);
+  });
+
+  it('scopes validators by workspace and returns matching HEAD headers', async () => {
+    const response = await read('GET');
+    const tag = response.headers.get('etag')!;
+    const head = await read('HEAD');
+    expect(head.status).toBe(200);
+    expect(head.headers.get('etag')).toBe(tag);
+    expect(head.headers.get('content-type')).toBe('application/json');
+    expect((await read('HEAD', tag)).status).toBe(304);
+    sql.mockResolvedValueOnce([{ ...row, workspace: other }]);
+    const second = await read('GET', tag, other);
+    expect(second.status).toBe(200);
+    expect(second.headers.get('etag')).not.toBe(tag);
+  });
+
+  for (const method of ['GET', 'HEAD'] as const) {
+    it(`${method} rejects selectors and invalid IDs before SQL`, async () => {
+      expect((await read(method, '*', 'invalid')).status).toBe(400);
+      expect((await read(method, '*', ws, '?preview=true')).status).toBe(400);
+      expect(sql).not.toHaveBeenCalled();
+    });
+
+    it(`${method} rejects disabled/inactive, foreign and ambiguous results before 304`, async () => {
+      for (const denied of [
+        { ...absent, workspace: null, project: null },
+        { ...row, workspace: other },
+        { ...row, project: 'different' },
+      ]) {
+        sql.mockResolvedValueOnce([denied]);
+        expect((await read(method, '*')).status).toBe(404);
+      }
+      for (const bad of [
+        [],
+        [row, row],
+        [{ ...row, writer: false }],
+        [{ ...row, valid: false }],
+      ]) {
+        sql.mockResolvedValueOnce(bad);
+        expect((await read(method, '*')).status).toBe(503);
+      }
+      sql.mockRejectedValueOnce(new Error('private'));
+      expect((await read(method, '*')).status).toBe(503);
+    });
+
+    it(`${method} fails closed on malformed text even with a wildcard`, async () => {
+      for (const value of [
+        {},
+        42,
+        [null],
+        [''],
+        [' trailing '],
+        ['a\nb'],
+        ['<b>'],
+        ['\u0085'],
+        ['x\u0000'],
+        ['a\u2028b'],
+        ['\ud800'],
+        ['\udfff'],
+        ['a\u2029b'],
+        ['😀'.repeat(81)],
+        ['a'.repeat(161)],
+        Array(21).fill('x'),
+      ]) {
+        sql.mockResolvedValueOnce([{ ...row, lines: JSON.stringify(value) }]);
+        expect((await read(method, '*')).status).toBe(503);
+      }
+    });
+  }
+});

@@ -12,9 +12,9 @@
   },
   "crons": [],
   "summary": {
-    "total": 1039,
+    "total": 1040,
     "categories": {
-      "api": 807,
+      "api": 808,
       "api-rewrite": 5,
       "candidate-probe": 1,
       "metadata": 9,
@@ -23,7 +23,7 @@
       "satellite-bridge": 12,
       "service-worker": 1
     },
-    "dispositions": { "native-Start": 12, "Next-fallback": 1027 }
+    "dispositions": { "native-Start": 12, "Next-fallback": 1028 }
   },
   "routes": [
     {
@@ -5504,6 +5504,14 @@
     {
       "pattern": "/api/v1/workspaces/[wsId]/external-projects/collections",
       "source": "apps/web/src/app/api/v1/workspaces/[wsId]/external-projects/collections/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/workspaces/[wsId]/external-projects/delivery/credits",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/external-projects/delivery/credits/route.ts",
       "category": "api",
       "owner": "web-next",
       "disposition": "Next-fallback",
