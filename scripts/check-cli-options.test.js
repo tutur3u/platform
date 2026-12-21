@@ -1,7 +1,13 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { spawnSync } = require('node:child_process');
-const { mkdtempSync, readdirSync, rmSync, readFileSync } = require('node:fs');
+const {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  readFileSync,
+} = require('node:fs');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const { checkCliArgs } = require('./check-cli-options.js');
@@ -60,16 +66,30 @@ for (const flag of [
   });
 }
 
-test('tracked agent permissions do not auto-allow the aggregate or native checking', () => {
-  const settings = JSON.parse(
-    readFileSync(join(__dirname, '../.claude/settings.local.json'), 'utf8')
+test('tracked agent permissions keep settings.local.json untracked and enforce deny rules', () => {
+  assert.equal(
+    existsSync(join(__dirname, '../.claude/settings.local.json')),
+    false,
+    '.claude/settings.local.json must remain untracked'
   );
+  const settings = JSON.parse(
+    readFileSync(join(__dirname, '../.claude/settings.json'), 'utf8')
+  );
+  const allow = settings.permissions?.allow ?? [];
   for (const rule of [
     'Bash(bun check:*)',
     'Bash(bun validate:*)',
     'Bash(bun:*)',
     'Bash(node scripts/check.js:*)',
   ]) {
-    assert.equal(settings.permissions.allow.includes(rule), false, rule);
+    assert.equal(allow.includes(rule), false, rule);
+  }
+  const deny = settings.permissions?.deny ?? [];
+  for (const rule of [
+    'Read(**/.env)',
+    'Bash(bun sb:push*)',
+    'Bash(bun sb:linkpush*)',
+  ]) {
+    assert.equal(deny.includes(rule), true, rule);
   }
 });

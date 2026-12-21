@@ -22,6 +22,8 @@ const reviewCategories = [
       /^turbo\.json$/u,
       /(?:^|\/)CODEOWNERS$/u,
       /^\.gitleaks[^/]*$/u,
+      /^\.claude\//u,
+      /^(?:AGENTS|CLAUDE|REVIEW)\.md$/u,
     ],
   },
   {
@@ -140,6 +142,9 @@ const reviewExempt = [
   /^\.github\/screenshots\/(?:[^/]+\/)*[^/]+\.(?:png|jpe?g|webp|gif)$/u,
 ];
 
+// Agent harness and review-policy files control automated gates even when Markdown.
+const agentControlPaths = /^(?:\.claude\/|(?:AGENTS|CLAUDE|REVIEW)\.md$)/u;
+
 const dependencyPatterns = [
   /(?:^|\/)package\.json$/u,
   /(?:^|\/)bun\.lockb?$/u,
@@ -173,7 +178,11 @@ function classifyReview(paths, { truncated = false } = {}) {
   const byCategory = new Map();
   for (const raw of paths) {
     const filePath = normalize(raw);
-    if (!filePath || matchesAny(reviewExempt, filePath)) continue;
+    if (
+      !filePath ||
+      (!agentControlPaths.test(filePath) && matchesAny(reviewExempt, filePath))
+    )
+      continue;
     for (const { category, owner, patterns } of reviewCategories) {
       if (!matchesAny(patterns, filePath)) continue;
       const entry = byCategory.get(category) ?? { category, owner, paths: [] };

@@ -12,6 +12,12 @@
 # Owns the reviewed out-of-order migration exemption list read by both order checks
 /scripts/check-migration-timestamps.js @vhpx
 
+# Agent harness, review policy, and operating manuals
+/.claude/                          @vhpx
+/CLAUDE.md                         @vhpx
+/AGENTS.md                         @vhpx
+/REVIEW.md                         @vhpx
+
 # Authentication, sessions, SSO and request guards
 /packages/auth/                    @vhpx
 /packages/sso/                     @vhpx
