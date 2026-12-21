@@ -192,6 +192,19 @@ describe('SitePageEditor body authority and mid-write guards', () => {
     expect(titleInput.value).toBe('Updated Title');
     fireEvent.click(confirmButton);
 
+    // Repeated fresh-object structured deliveries remain stable without re-locking.
+    view.rerender(
+      buildTree(
+        client,
+        { ...BASE_PAGE, updatedAt: '2026-12-19T00:02:00Z' },
+        { blockId: null, markdown: '', otherBlocks: 1 },
+        false
+      )
+    );
+    expect(
+      screen.queryByRole('button', { name: 'Reload latest target' })
+    ).toBeNull();
+
     fireEvent.click(screen.getByRole('button', { name: 'Save and publish' }));
     await waitFor(() =>
       expect(api.publishWorkspaceExternalProjectEntry).toHaveBeenCalledTimes(1)

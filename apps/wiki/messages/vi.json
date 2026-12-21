@@ -372,6 +372,8 @@
       "delete_description": "Trang, nội dung và hình ảnh của trang sẽ bị gỡ khỏi trang web. Không thể hoàn tác.",
       "delete_title": "Xóa {title}?",
       "deleted": "Đã xóa trang",
+      "discard_displaced_draft": "Bỏ bản nháp nội dung chưa lưu",
+      "displaced_draft_notice": "Bản nháp Markdown chưa lưu của bạn đang được giữ cục bộ trong khi trang này chỉ chỉnh sửa thông tin.",
       "edit": "Chỉnh sửa",
       "empty_description": "Các mục sẽ xuất hiện ở đây khi trang web định nghĩa chúng.",
       "empty_title": "Chưa có mục nào",

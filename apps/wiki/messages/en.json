@@ -372,6 +372,8 @@
       "delete_description": "The page, its content and its media are removed from the website. This cannot be undone.",
       "delete_title": "Delete {title}?",
       "deleted": "Page deleted",
+      "discard_displaced_draft": "Discard unsaved body draft",
+      "displaced_draft_notice": "Your unsaved Markdown draft is kept locally while this page is edited in fields-only mode.",
       "edit": "Edit",
       "empty_description": "Sections appear here once the website defines them.",
       "empty_title": "No sections yet",

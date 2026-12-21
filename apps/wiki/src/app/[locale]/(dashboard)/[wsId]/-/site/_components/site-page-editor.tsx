@@ -15,7 +15,13 @@ import {
   WikiUnsavedChangesDialog,
 } from '@tuturuuu/ui/wiki/wiki-unsaved-guard';
 import { useTranslations } from 'next-intl';
-import { type FormEvent, useEffect, useRef, useState } from 'react';
+import {
+  type FormEvent,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { Link, useRouter } from '@/i18n/routing';
 import {
   SITE_SLUG_MAX,
@@ -27,11 +33,11 @@ import { loadSite } from './site-actions';
 import { siteHref } from './site-href';
 import {
   applyConfirmedReconciliation,
-  applyObservedPropSignals,
   buildPendingTargetReconciliation,
   createEntryWriteLedger,
   type EntryWriteLedger,
   getEntryKey,
+  invalidatePendingTarget,
   needsTargetReconciliation,
   reconcileEntrySwitch,
   reconcileSameEntryDelivery,
@@ -47,6 +53,8 @@ import { SitePageReconcileBanner } from './site-page-reconcile-banner';
 import { SiteStatusBadge } from './site-status-badge';
 
 const noPageLinks = () => '#';
+const useIsomorphicLayoutEffect =
+  typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
 function keepIfEdited(current: string, submitted: string, normalized: string) {
   return current === submitted ? normalized : current;
@@ -93,9 +101,8 @@ export function SitePageEditor({
   const [, setLedgerVersion] = useState(0);
   const ledgerRef = useRef<Map<string, EntryWriteLedger>>(new Map());
   const activeEntryKeyRef = useRef(activeEntryKey);
-  activeEntryKeyRef.current = activeEntryKey;
+  const visitIdRef = useRef(1);
   const markdownRef = useRef(markdown);
-  markdownRef.current = markdown;
   const lastReconciledPageRef = useRef(page);
   const lastReconciledBodyRef = useRef(body);
   const lastReconciledEditsBodyRef = useRef(editsBody);
@@ -133,7 +140,12 @@ export function SitePageEditor({
     return ledger;
   };
 
-  useEffect(() => {
+  useIsomorphicLayoutEffect(() => {
+    markdownRef.current = markdown;
+  }, [markdown]);
+
+  useIsomorphicLayoutEffect(() => {
+    activeEntryKeyRef.current = activeEntryKey;
     const incoming: SitePageDraftSnapshot = {
       title: page.title,
       slug: page.slug,
@@ -151,6 +163,9 @@ export function SitePageEditor({
     );
 
     if (syncedEntryKey !== activeEntryKey) {
+      const departed = ledgerRef.current.get(syncedEntryKey);
+      if (departed) invalidatePendingTarget(departed);
+      visitIdRef.current += 1;
       const { nextBaseline, bumped } = reconcileEntrySwitch(ledger, {
         isExistingLedger,
         incoming,
@@ -206,15 +221,21 @@ export function SitePageEditor({
   }, [activeEntryKey, body, editsBody, page, savedBaseline, syncedEntryKey]);
 
   const activeLedger = ledgerRef.current.get(activeEntryKey);
+  const entryUnsynced = syncedEntryKey !== activeEntryKey;
   const saveUncertain = activeLedger?.uncertain ?? false;
   const isCurrentEntrySaving = (activeLedger?.inFlightCount ?? 0) > 0;
   const isCurrentEntryReconciling = activeLedger?.reconciling ?? false;
-  const busy = isCurrentEntrySaving || isCurrentEntryReconciling;
+  const busy =
+    entryUnsynced || isCurrentEntrySaving || isCurrentEntryReconciling;
   const reconciliationNeeded = needsTargetReconciliation(activeLedger);
+  const hasDisplacedDraft = Boolean(activeLedger?.displacedMarkdownDraft);
   const validPendingReconciliation =
     activeLedger?.pendingReconciliation &&
     activeLedger.pendingReconciliation.deliveryEpoch ===
-      activeLedger.deliveryEpoch
+      activeLedger.deliveryEpoch &&
+    activeLedger.pendingReconciliation.targetGeneration ===
+      activeLedger.targetGeneration &&
+    activeLedger.pendingReconciliation.visitId === visitIdRef.current
       ? activeLedger.pendingReconciliation
       : null;
   const showBodyEditor = activeLedger
@@ -244,16 +265,18 @@ export function SitePageEditor({
         bumpLedger,
         isActiveEntry: (entryKey) => activeEntryKeyRef.current === entryKey,
         refreshActiveRoute: () => router.refresh(),
-        onSettledSnapshot: (submitted, normalized) => {
+        onSettledSnapshot: (submitted, normalized, wroteBody) => {
           setSavedBaseline(normalized);
           setTitle((c) => keepIfEdited(c, submitted.title, normalized.title));
           setSlug((c) => keepIfEdited(c, submitted.slug, normalized.slug));
           setSummary((c) =>
             keepIfEdited(c, submitted.summary, normalized.summary)
           );
-          setMarkdown((c) =>
-            keepIfEdited(c, submitted.markdown, normalized.markdown)
-          );
+          if (wroteBody) {
+            setMarkdown((c) =>
+              keepIfEdited(c, submitted.markdown, normalized.markdown)
+            );
+          }
         },
       });
     },
@@ -268,9 +291,12 @@ export function SitePageEditor({
     },
   });
 
-  const unsavedGuard = useWikiUnsavedGuard({ dirty: dirty || busy });
+  const unsavedGuard = useWikiUnsavedGuard({
+    dirty: dirty || busy || hasDisplacedDraft,
+  });
 
   const reloadLatestTarget = async () => {
+    if (syncedEntryKey !== activeEntryKey) return;
     const ledger = ensureLedger(
       activeEntryKey,
       body.blockId,
@@ -278,28 +304,37 @@ export function SitePageEditor({
       body.otherBlocks
     );
     if (ledger.inFlightCount > 0 || ledger.reconciling) return;
+    invalidatePendingTarget(ledger);
     const requestEntryKey = activeEntryKey;
     const requestEpoch = ledger.deliveryEpoch;
+    const requestGeneration = ledger.targetGeneration;
+    const requestVisitId = visitIdRef.current;
     ledger.reconciling = true;
     bumpLedger();
     try {
       const studio = await loadSite(wsId);
-      const pending = buildPendingTargetReconciliation(
-        studio,
-        page.id,
-        requestEpoch
-      );
+      const pending = buildPendingTargetReconciliation(studio, page.id, {
+        deliveryEpoch: requestEpoch,
+        targetGeneration: requestGeneration,
+        visitId: requestVisitId,
+      });
       if (!pending) throw new Error('site_page_not_found');
       const currentLedger = ledgerRef.current.get(requestEntryKey);
       if (
         currentLedger &&
+        activeEntryKeyRef.current === requestEntryKey &&
+        visitIdRef.current === requestVisitId &&
         currentLedger.deliveryEpoch === requestEpoch &&
+        currentLedger.targetGeneration === requestGeneration &&
         currentLedger.inFlightCount === 0
       ) {
         currentLedger.pendingReconciliation = pending;
       }
     } catch {
-      if (activeEntryKeyRef.current === requestEntryKey) {
+      if (
+        activeEntryKeyRef.current === requestEntryKey &&
+        visitIdRef.current === requestVisitId
+      ) {
         toast.error(t('save_failed'));
       }
     } finally {
@@ -312,24 +347,43 @@ export function SitePageEditor({
   };
 
   const confirmLatestTarget = () => {
+    if (syncedEntryKey !== activeEntryKey) return;
     const ledger = ledgerRef.current.get(activeEntryKey);
     if (
       !ledger ||
       ledger.inFlightCount > 0 ||
       ledger.reconciling ||
       !ledger.pendingReconciliation ||
-      ledger.pendingReconciliation.deliveryEpoch !== ledger.deliveryEpoch
+      ledger.pendingReconciliation.deliveryEpoch !== ledger.deliveryEpoch ||
+      ledger.pendingReconciliation.targetGeneration !==
+        ledger.targetGeneration ||
+      ledger.pendingReconciliation.visitId !== visitIdRef.current
     ) {
       return;
     }
     const pending = ledger.pendingReconciliation;
-    applyConfirmedReconciliation(ledger, pending);
+    const { nextMarkdown } = applyConfirmedReconciliation(ledger, pending, {
+      currentMarkdown: markdown,
+      currentBaselineMarkdown: savedBaseline.markdown,
+    });
     setSavedBaseline(pending.snapshot);
+    if (nextMarkdown !== null) {
+      setMarkdown(nextMarkdown);
+    }
     bumpLedger();
     router.refresh();
   };
 
+  const discardDisplacedDraft = () => {
+    if (syncedEntryKey !== activeEntryKey) return;
+    const ledger = ledgerRef.current.get(activeEntryKey);
+    if (!ledger || ledger.displacedMarkdownDraft === null) return;
+    ledger.displacedMarkdownDraft = null;
+    bumpLedger();
+  };
+
   const startSave = (publish: boolean) => {
+    if (syncedEntryKey !== activeEntryKey) return;
     const ledger = ensureLedger(
       activeEntryKey,
       body.blockId,
@@ -337,30 +391,12 @@ export function SitePageEditor({
       body.otherBlocks
     );
     if (ledger.inFlightCount > 0 || ledger.reconciling) return;
-    if (
-      body !== lastReconciledBodyRef.current ||
-      editsBody !== lastReconciledEditsBodyRef.current
-    ) {
-      applyObservedPropSignals(ledger, {
-        blockId: body.blockId,
-        editsBody,
-        otherBlocks: body.otherBlocks,
-        hasLocalMarkdownDraft: markdown.trim().length > 0,
-      });
-    }
     const startDeliveryEpoch = ledger.deliveryEpoch;
+    const startTargetGeneration = ledger.targetGeneration;
     ledger.inFlightCount += 1;
     bumpLedger();
-    const startEditsBody =
-      syncedEntryKey === activeEntryKey
-        ? ledger.authoritativeEditsBody
-        : editsBody;
-    let entryBlockId: string | null = null;
-    if (syncedEntryKey === activeEntryKey) {
-      entryBlockId = ledger.confirmedBlockId;
-    } else if (editsBody) {
-      entryBlockId = body.blockId;
-    }
+    const startEditsBody = ledger.authoritativeEditsBody;
+    const entryBlockId = startEditsBody ? ledger.confirmedBlockId : null;
     save.mutate({
       targetWsId: wsId,
       entryKey: activeEntryKey,
@@ -368,10 +404,11 @@ export function SitePageEditor({
       publish,
       snapshot: { title, slug, summary, markdown },
       shouldSave: dirty,
-      blockId: startEditsBody ? entryBlockId : null,
+      blockId: entryBlockId,
       startEditsBody,
       otherBlocks: ledger.observedOtherBlocks,
       startDeliveryEpoch,
+      startTargetGeneration,
     });
   };
 
@@ -404,7 +441,9 @@ export function SitePageEditor({
             {page.title}
           </h1>
           <SiteStatusBadge status={page.status} />
-          {dirty && <Badge variant="warning">{t('unsaved')}</Badge>}
+          {(dirty || hasDisplacedDraft) && (
+            <Badge variant="warning">{t('unsaved')}</Badge>
+          )}
         </div>
         <div className="flex gap-2">
           <Button
@@ -423,12 +462,15 @@ export function SitePageEditor({
           </Button>
         </div>
       </div>
-      {reconciliationNeeded && (
+      {(reconciliationNeeded || hasDisplacedDraft) && (
         <SitePageReconcileBanner
           disabled={busy}
+          hasDisplacedDraft={hasDisplacedDraft}
           onConfirm={confirmLatestTarget}
+          onDiscardDisplacedDraft={discardDisplacedDraft}
           onReload={reloadLatestTarget}
           pending={validPendingReconciliation}
+          reconciliationNeeded={reconciliationNeeded}
         />
       )}
       {(!showBodyEditor || effectiveOtherBlocks > 0) && (

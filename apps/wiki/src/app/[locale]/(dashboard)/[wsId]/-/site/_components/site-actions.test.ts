@@ -34,11 +34,17 @@ beforeEach(() => {
 
 describe('saveSitePage', () => {
   it('updates only the page fields and its own Markdown block', async () => {
-    await saveSitePage('ws', 'entry', fields, {
-      blockId: 'md',
-      markdown: '# New',
-      otherBlocks: 7,
-    });
+    await saveSitePage(
+      'ws',
+      'entry',
+      fields,
+      {
+        blockId: 'md',
+        markdown: '# New',
+        otherBlocks: 7,
+      },
+      { editsBody: true }
+    );
     expect(api.updateWorkspaceExternalProjectEntry).toHaveBeenCalledWith(
       'ws',
       'entry',
@@ -56,23 +62,54 @@ describe('saveSitePage', () => {
     expect(api.createWorkspaceExternalProjectBlock).not.toHaveBeenCalled();
   });
 
-  it('adds a Markdown block only when a page without one gets a body', async () => {
-    const emptyResult = await saveSitePage('ws', 'entry', fields, {
-      blockId: null,
-      markdown: '   ',
-      otherBlocks: 3,
+  it('skips all block writes unless editsBody is explicitly true', async () => {
+    const omitted = await saveSitePage('ws', 'entry', fields, {
+      blockId: 'md',
+      markdown: '# Hidden',
+      otherBlocks: 1,
     });
+    expect(omitted).toEqual({ blockId: null });
+    const disabled = await saveSitePage(
+      'ws',
+      'entry',
+      fields,
+      { blockId: null, markdown: '# Hidden', otherBlocks: 1 },
+      { editsBody: false }
+    );
+    expect(disabled).toEqual({ blockId: null });
+    expect(api.updateWorkspaceExternalProjectBlock).not.toHaveBeenCalled();
+    expect(api.createWorkspaceExternalProjectBlock).not.toHaveBeenCalled();
+  });
+
+  it('adds a Markdown block only when a page without one gets a body', async () => {
+    const emptyResult = await saveSitePage(
+      'ws',
+      'entry',
+      fields,
+      {
+        blockId: null,
+        markdown: '   ',
+        otherBlocks: 3,
+      },
+      { editsBody: true }
+    );
     expect(emptyResult).toEqual({ blockId: null });
     expect(api.createWorkspaceExternalProjectBlock).not.toHaveBeenCalled();
 
     api.createWorkspaceExternalProjectBlock.mockResolvedValueOnce({
       id: 'created-md',
     });
-    const createdResult = await saveSitePage('ws', 'entry', fields, {
-      blockId: null,
-      markdown: 'Body',
-      otherBlocks: 3,
-    });
+    const createdResult = await saveSitePage(
+      'ws',
+      'entry',
+      fields,
+      {
+        blockId: null,
+        markdown: 'Body',
+        otherBlocks: 3,
+      },
+      { editsBody: true }
+    );
     expect(createdResult).toEqual({ blockId: 'created-md' });
     expect(api.createWorkspaceExternalProjectBlock).toHaveBeenCalledWith('ws', {
       block_type: 'markdown',
@@ -85,11 +122,17 @@ describe('saveSitePage', () => {
   it('does not write the body when the field update is refused', async () => {
     api.updateWorkspaceExternalProjectEntry.mockRejectedValue(new Error('403'));
     await expect(
-      saveSitePage('ws', 'entry', fields, {
-        blockId: 'md',
-        markdown: 'x',
-        otherBlocks: 0,
-      })
+      saveSitePage(
+        'ws',
+        'entry',
+        fields,
+        {
+          blockId: 'md',
+          markdown: 'x',
+          otherBlocks: 0,
+        },
+        { editsBody: true }
+      )
     ).rejects.toThrow('403');
     expect(api.updateWorkspaceExternalProjectBlock).not.toHaveBeenCalled();
   });

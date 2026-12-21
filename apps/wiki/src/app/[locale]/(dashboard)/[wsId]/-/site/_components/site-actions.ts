@@ -48,19 +48,19 @@ export async function saveSitePage(
     slug: fields.slug,
     summary: fields.summary || null,
   });
-  if (options?.editsBody === false) {
+  if (options?.editsBody !== true) {
     return { blockId: null };
   }
   if (body.blockId) {
-    options?.beforeBlockWrite?.();
+    options.beforeBlockWrite?.();
     await updateWorkspaceExternalProjectBlock(wsId, body.blockId, {
       content: { markdown: body.markdown },
     });
     return { blockId: body.blockId };
   }
   if (body.markdown.trim()) {
-    options?.beforeBlockWrite?.();
-    options?.onBlockCreateStart?.();
+    options.beforeBlockWrite?.();
+    options.onBlockCreateStart?.();
     const created = await createWorkspaceExternalProjectBlock(wsId, {
       block_type: 'markdown',
       content: { markdown: body.markdown },

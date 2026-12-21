@@ -19,6 +19,7 @@ export interface SitePageSaveAttempt {
   startEditsBody: boolean;
   otherBlocks: number;
   startDeliveryEpoch: number;
+  startTargetGeneration: number;
 }
 
 export interface SitePageSaveCallbacks {
@@ -27,7 +28,8 @@ export interface SitePageSaveCallbacks {
   refreshActiveRoute: () => void;
   onSettledSnapshot: (
     submitted: SitePageDraftSnapshot,
-    normalized: SitePageDraftSnapshot
+    normalized: SitePageDraftSnapshot,
+    wroteBody: boolean
   ) => void;
 }
 
@@ -47,6 +49,7 @@ export async function executeSitePageSave(
     startEditsBody,
     otherBlocks,
     startDeliveryEpoch,
+    startTargetGeneration,
   } = attempt;
 
   const failClosed = (reason: string) => {
@@ -105,6 +108,7 @@ export async function executeSitePageSave(
           }
         : { blockId: null, markdown: '', otherBlocks };
 
+      let blockUpdateStarted = false;
       let blockCreateStarted = false;
       const beforeBlockWrite = () => {
         if (
@@ -112,9 +116,13 @@ export async function executeSitePageSave(
             canWriteBody,
             effectiveBlockId,
             startDeliveryEpoch,
+            startTargetGeneration,
           })
         ) {
           throw failClosed('site_page_conflict');
+        }
+        if (effectiveBlockId !== null) {
+          blockUpdateStarted = true;
         }
       };
 
@@ -135,6 +143,9 @@ export async function executeSitePageSave(
             })
           : await saveSitePage(targetWsId, entryId, fields, nextBody);
       } catch (error) {
+        if (blockUpdateStarted) {
+          ledger.retainedBlockWriteFailed = true;
+        }
         if (blockCreateStarted && isDefinitivePreInsertRefusal(error)) {
           ledger.unresolvedBlockCreate = false;
         }
@@ -150,7 +161,7 @@ export async function executeSitePageSave(
         startDeliveryEpoch,
       });
       if (callbacks.isActiveEntry(entryKey)) {
-        callbacks.onSettledSnapshot(snapshot, normalized);
+        callbacks.onSettledSnapshot(snapshot, normalized, canWriteBody);
       }
       callbacks.bumpLedger();
     }

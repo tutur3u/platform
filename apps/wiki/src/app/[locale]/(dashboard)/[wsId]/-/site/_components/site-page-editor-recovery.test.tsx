@@ -312,7 +312,7 @@ describe('SitePageEditor recovery and baseline normalization', () => {
     expect(blockOrder).toBeLessThan(publishOrder);
   });
 
-  it('clears the create latch on definitive 4xx refusal while keeping 5xx and 429 guarded', async () => {
+  it('clears the create latch on definitive 4xx refusal while keeping 408, 429, 499, 503 and unknown guarded', async () => {
     const forbidden = Object.assign(new Error('Forbidden'), { status: 403 });
     api.createWorkspaceExternalProjectBlock
       .mockRejectedValueOnce(forbidden)
@@ -344,26 +344,46 @@ describe('SitePageEditor recovery and baseline normalization', () => {
     expect(api.createWorkspaceExternalProjectBlock).toHaveBeenCalledTimes(2);
     view.unmount();
 
-    // Ambiguous 503 failure keeps unresolvedBlockCreate latched.
-    const unavailable = Object.assign(new Error('Unavailable'), {
-      status: 503,
-    });
-    api.createWorkspaceExternalProjectBlock.mockRejectedValueOnce(unavailable);
-    const client2 = new QueryClient();
-    render(buildTree(client2, BASE_PAGE, emptyBody, true));
-    const md2 = screen.getByLabelText('Markdown') as HTMLTextAreaElement;
-
-    fireEvent.change(md2, { target: { value: 'B' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save and publish' }));
-    await waitFor(() =>
-      expect(api.createWorkspaceExternalProjectBlock).toHaveBeenCalledTimes(3)
-    );
-    await waitFor(() => expect(toastMocks.error).toHaveBeenCalledTimes(2));
-
-    fireEvent.change(md2, { target: { value: '' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save and publish' }));
-    await waitFor(() => expect(routerMocks.refresh).toHaveBeenCalledTimes(2));
-    expect(api.publishWorkspaceExternalProjectEntry).toHaveBeenCalledTimes(1);
+    // Ambiguous 408, 429, 499, 503 and unknown-status failures stay latched.
+    const ambiguousErrors: Error[] = [
+      Object.assign(new Error('Timeout'), { status: 408 }),
+      Object.assign(new Error('Rate limited'), { status: 429 }),
+      Object.assign(new Error('Client closed'), { status: 499 }),
+      Object.assign(new Error('Unavailable'), { status: 503 }),
+      new Error('unknown transport drop'),
+    ];
+    let expectedCreates = 2;
+    let expectedErrors = 1;
+    let expectedRefreshes = 1;
+    for (const err of ambiguousErrors) {
+      api.createWorkspaceExternalProjectBlock.mockRejectedValueOnce(err);
+      const nextClient = new QueryClient();
+      const nextView = render(
+        buildTree(nextClient, BASE_PAGE, emptyBody, true)
+      );
+      const nextMd = screen.getByLabelText('Markdown') as HTMLTextAreaElement;
+      fireEvent.change(nextMd, { target: { value: 'B' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Save and publish' }));
+      expectedCreates += 1;
+      expectedErrors += 1;
+      await waitFor(() =>
+        expect(api.createWorkspaceExternalProjectBlock).toHaveBeenCalledTimes(
+          expectedCreates
+        )
+      );
+      await waitFor(() =>
+        expect(toastMocks.error).toHaveBeenCalledTimes(expectedErrors)
+      );
+      fireEvent.change(nextMd, { target: { value: '' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Save and publish' }));
+      expectedRefreshes += 1;
+      expectedErrors += 1;
+      await waitFor(() =>
+        expect(routerMocks.refresh).toHaveBeenCalledTimes(expectedRefreshes)
+      );
+      expect(api.publishWorkspaceExternalProjectEntry).toHaveBeenCalledTimes(1);
+      nextView.unmount();
+    }
   });
 
   it('normalizes submitted baseline without clobbering newer edits or reopening guard on refresh', async () => {
@@ -377,6 +397,7 @@ describe('SitePageEditor recovery and baseline normalization', () => {
     // Save title with trailing spaces: normalizes displayed value and baseline.
     fireEvent.change(titleInput, { target: { value: '  Trimmed Title  ' } });
     fireEvent.click(saveButton);
+    await waitFor(() => expect(toastMocks.success).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(isSaveDisabled()).toBe(true));
     expect(titleInput.value).toBe('Trimmed Title');
 
@@ -431,6 +452,7 @@ describe('SitePageEditor recovery and baseline normalization', () => {
     fireEvent.change(title2, { target: { value: '  New Page  ' } });
     fireEvent.change(md2, { target: { value: '   \n  ' } });
     fireEvent.click(save2);
+    await waitFor(() => expect(toastMocks.success).toHaveBeenCalledTimes(3));
     await waitFor(() => expect(save2.disabled).toBe(true));
     expect(title2.value).toBe('New Page');
     expect(md2.value).toBe('');

@@ -13,6 +13,8 @@ export interface SitePageDraftSnapshot {
 
 export interface PendingTargetReconciliation {
   deliveryEpoch: number;
+  targetGeneration: number;
+  visitId: number;
   blockId: string | null;
   editsBody: boolean;
   otherBlocks: number;
@@ -26,20 +28,26 @@ export interface EntryWriteLedger {
   reconciling: boolean;
   uncertain: boolean;
   deliveryEpoch: number;
+  targetGeneration: number;
   unresolvedBlockCreate: boolean;
   blockIdConflict: boolean;
   bodyAuthorityLost: boolean;
+  bodyAuthorityGained: boolean;
+  retainedBlockWriteFailed: boolean;
   hadBodyAuthority: boolean;
   authoritativeEditsBody: boolean;
   observedEditsBody: boolean;
   observedOtherBlocks: number;
   confirmedBlockId: string | null;
   observedBlockId: string | null;
+  displacedMarkdownDraft: string | null;
   pendingReconciliation: PendingTargetReconciliation | null;
   lastCommittedSnapshot: SitePageDraftSnapshot | null;
   lastSeenSnapshot: SitePageDraftSnapshot | null;
   lastSeenUpdatedAt: string | null;
 }
+
+const DEFINITIVE_PRE_INSERT_STATUSES = new Set([400, 401, 403, 404, 422]);
 
 export function getEntryKey(wsId: string, entryId: string) {
   return `${wsId}:${entryId}`;
@@ -75,20 +83,31 @@ export function createEntryWriteLedger({
     reconciling: false,
     uncertain: false,
     deliveryEpoch: 0,
+    targetGeneration: 0,
     unresolvedBlockCreate: false,
     blockIdConflict: false,
     bodyAuthorityLost: false,
+    bodyAuthorityGained: false,
+    retainedBlockWriteFailed: false,
     hadBodyAuthority: editsBody || blockId !== null,
     authoritativeEditsBody: editsBody,
     observedEditsBody: editsBody,
     observedOtherBlocks: otherBlocks,
     confirmedBlockId: editsBody ? blockId : null,
     observedBlockId: blockId,
+    displacedMarkdownDraft: null,
     pendingReconciliation: null,
     lastCommittedSnapshot: null,
     lastSeenSnapshot: seenSnapshot ?? null,
     lastSeenUpdatedAt: seenUpdatedAt ?? null,
   };
+}
+
+export function invalidatePendingTarget(ledger: EntryWriteLedger): boolean {
+  const hadPending = ledger.pendingReconciliation !== null;
+  ledger.pendingReconciliation = null;
+  ledger.targetGeneration += 1;
+  return hadPending;
 }
 
 export function applyObservedPropSignals(
@@ -105,6 +124,7 @@ export function applyObservedPropSignals(
     hasLocalMarkdownDraft: boolean;
   }
 ) {
+  const hadPending = invalidatePendingTarget(ledger);
   const blockIdChanged =
     blockId !== null && blockId !== ledger.confirmedBlockId;
   const lostBodyAuthority =
@@ -114,22 +134,38 @@ export function applyObservedPropSignals(
       ledger.confirmedBlockId !== null ||
       ledger.unresolvedBlockCreate ||
       hasLocalMarkdownDraft);
+  const gainedBodyAuthority =
+    editsBody &&
+    !ledger.authoritativeEditsBody &&
+    !ledger.bodyAuthorityLost &&
+    !ledger.blockIdConflict &&
+    !ledger.unresolvedBlockCreate;
   const editsBodyChanged = editsBody !== ledger.authoritativeEditsBody;
 
   ledger.observedBlockId = blockId;
   ledger.observedEditsBody = editsBody;
   ledger.observedOtherBlocks = otherBlocks;
-  ledger.pendingReconciliation = null;
 
   if (blockIdChanged) {
     ledger.blockIdConflict = true;
   }
   if (lostBodyAuthority) {
     ledger.bodyAuthorityLost = true;
+    ledger.bodyAuthorityGained = false;
     ledger.authoritativeEditsBody = false;
+  } else if (gainedBodyAuthority) {
+    ledger.bodyAuthorityGained = true;
+  } else if (!editsBody && !ledger.hadBodyAuthority) {
+    ledger.bodyAuthorityGained = false;
   }
 
-  return { blockIdChanged, lostBodyAuthority, editsBodyChanged };
+  return {
+    blockIdChanged,
+    lostBodyAuthority,
+    gainedBodyAuthority,
+    editsBodyChanged,
+    hadPending,
+  };
 }
 
 export function reconcileEntrySwitch(
@@ -161,7 +197,9 @@ export function reconcileEntrySwitch(
     : {
         blockIdChanged: false,
         lostBodyAuthority: false,
+        gainedBodyAuthority: false,
         editsBodyChanged: false,
+        hadPending: false,
       };
   const referenceSnapshot =
     ledger.lastCommittedSnapshot ?? ledger.lastSeenSnapshot;
@@ -172,7 +210,7 @@ export function reconcileEntrySwitch(
     ledger.lastSeenUpdatedAt !== null &&
     updatedAt !== ledger.lastSeenUpdatedAt;
 
-  let bumped = false;
+  let bumped = signals.hadPending || signals.gainedBodyAuthority;
   if (
     signals.blockIdChanged ||
     signals.lostBodyAuthority ||
@@ -215,12 +253,15 @@ export function reconcileSameEntryDelivery(
     hasLocalMarkdownDraft: boolean;
   }
 ): boolean {
+  const prevRetainedAbsent = isRetainedTargetAbsent(ledger);
   const signals = applyObservedPropSignals(ledger, {
     blockId,
     editsBody,
     otherBlocks,
     hasLocalMarkdownDraft,
   });
+  const retainedAbsentChanged =
+    isRetainedTargetAbsent(ledger) !== prevRetainedAbsent;
   if (
     signals.blockIdChanged ||
     signals.lostBodyAuthority ||
@@ -236,7 +277,9 @@ export function reconcileSameEntryDelivery(
   }
   ledger.lastSeenSnapshot = incoming;
   ledger.lastSeenUpdatedAt = updatedAt;
-  return false;
+  return (
+    signals.hadPending || signals.gainedBodyAuthority || retainedAbsentChanged
+  );
 }
 
 export function canExecuteBlockWrite(
@@ -245,15 +288,18 @@ export function canExecuteBlockWrite(
     canWriteBody,
     effectiveBlockId,
     startDeliveryEpoch,
+    startTargetGeneration,
   }: {
     canWriteBody: boolean;
     effectiveBlockId: string | null;
     startDeliveryEpoch: number;
+    startTargetGeneration: number;
   }
 ): boolean {
   return (
     canWriteBody &&
     ledger.deliveryEpoch === startDeliveryEpoch &&
+    ledger.targetGeneration === startTargetGeneration &&
     !ledger.blockIdConflict &&
     !ledger.bodyAuthorityLost &&
     !ledger.unresolvedBlockCreate &&
@@ -292,6 +338,9 @@ export function recordSaveSettlement(
       ledger.unresolvedBlockCreate = false;
     }
   }
+  if (canWriteBody && (effectiveBlockId !== null || savedBlockId)) {
+    ledger.retainedBlockWriteFailed = false;
+  }
   const normalizedSnapshot = normalizeSubmittedSnapshot(snapshot, {
     canWriteBody,
     hasBlock: Boolean(effectiveBlockId || savedBlockId),
@@ -309,7 +358,11 @@ export function recordSaveSettlement(
 export function buildPendingTargetReconciliation(
   studio: SiteSource,
   entryId: string,
-  deliveryEpoch: number
+  {
+    deliveryEpoch,
+    targetGeneration,
+    visitId,
+  }: { deliveryEpoch: number; targetGeneration: number; visitId: number }
 ): PendingTargetReconciliation | null {
   const latestEntry = studio.entries.find((item) => item.id === entryId);
   if (!latestEntry) return null;
@@ -321,6 +374,8 @@ export function buildPendingTargetReconciliation(
   );
   return {
     deliveryEpoch,
+    targetGeneration,
+    visitId,
     blockId: latestBody.blockId,
     editsBody: latestEditsBody,
     otherBlocks: latestBody.otherBlocks,
@@ -340,8 +395,26 @@ export function buildPendingTargetReconciliation(
 
 export function applyConfirmedReconciliation(
   ledger: EntryWriteLedger,
-  pending: PendingTargetReconciliation
-) {
+  pending: PendingTargetReconciliation,
+  {
+    currentMarkdown,
+    currentBaselineMarkdown,
+  }: { currentMarkdown: string; currentBaselineMarkdown: string }
+): { nextMarkdown: string | null } {
+  let nextMarkdown: string | null = null;
+  if (!pending.editsBody) {
+    if (
+      currentMarkdown.trim().length > 0 &&
+      currentMarkdown !== currentBaselineMarkdown
+    ) {
+      ledger.displacedMarkdownDraft = currentMarkdown;
+    }
+    nextMarkdown = '';
+  } else if (ledger.displacedMarkdownDraft !== null) {
+    nextMarkdown = ledger.displacedMarkdownDraft;
+    ledger.displacedMarkdownDraft = null;
+  }
+
   ledger.confirmedBlockId = pending.editsBody ? pending.blockId : null;
   ledger.observedBlockId = pending.blockId;
   ledger.authoritativeEditsBody = pending.editsBody;
@@ -351,10 +424,14 @@ export function applyConfirmedReconciliation(
   ledger.blockIdConflict = false;
   ledger.unresolvedBlockCreate = false;
   ledger.bodyAuthorityLost = false;
+  ledger.bodyAuthorityGained = false;
+  ledger.retainedBlockWriteFailed = false;
   ledger.pendingReconciliation = null;
+  ledger.targetGeneration += 1;
   ledger.lastSeenSnapshot = pending.snapshot;
   ledger.lastSeenUpdatedAt = pending.updatedAt;
   ledger.uncertain = true;
+  return { nextMarkdown };
 }
 
 export function normalizeSubmittedSnapshot(
@@ -383,18 +460,13 @@ export function getHttpErrorStatus(error: unknown): number | null {
 }
 
 /**
- * Only definitive 4xx refusals (excluding 408 timeout and 429 rate-limit)
- * confirm that the server rejected the block POST before inserting a row.
+ * Only documented pre-insert 4xx refusals confirm that the server rejected
+ * the block POST before inserting a row. Timeouts, 429, 499, 5xx and unknown
+ * errors leave creation outcome ambiguous.
  */
 export function isDefinitivePreInsertRefusal(error: unknown): boolean {
   const status = getHttpErrorStatus(error);
-  return (
-    status !== null &&
-    status >= 400 &&
-    status < 500 &&
-    status !== 408 &&
-    status !== 429
-  );
+  return status !== null && DEFINITIVE_PRE_INSERT_STATUSES.has(status);
 }
 
 export function countMarkdownBlocks(
@@ -412,6 +484,17 @@ export function countMarkdownBlocks(
   ).length;
 }
 
+export function isRetainedTargetAbsent(
+  ledger: EntryWriteLedger | undefined
+): boolean {
+  return Boolean(
+    ledger &&
+      ledger.retainedBlockWriteFailed &&
+      ledger.confirmedBlockId !== null &&
+      ledger.observedBlockId === null
+  );
+}
+
 export function needsTargetReconciliation(
   ledger: EntryWriteLedger | undefined
 ): boolean {
@@ -419,6 +502,8 @@ export function needsTargetReconciliation(
     ledger &&
       (ledger.blockIdConflict ||
         ledger.unresolvedBlockCreate ||
-        ledger.bodyAuthorityLost)
+        ledger.bodyAuthorityLost ||
+        ledger.bodyAuthorityGained ||
+        isRetainedTargetAbsent(ledger))
   );
 }
