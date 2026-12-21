@@ -142,6 +142,10 @@ begin
     and pg_catalog.has_schema_privilege('credits_reader', 'graphql', 'USAGE') then
     raise exception 'R3 credits_reader unexpectedly has USAGE on schema graphql';
   end if;
+  if pg_catalog.to_regnamespace('pgsodium') is not null
+    and pg_catalog.has_schema_privilege('credits_reader', 'pgsodium', 'USAGE') then
+    raise exception 'R3 credits_reader unexpectedly has USAGE on schema pgsodium';
+  end if;
   select pg_catalog.string_agg(
     pg_catalog.format('%I.%I(%s)', n.nspname, p.proname, pg_catalog.oidvectortypes(p.proargtypes)),
     E'\n' order by n.nspname, p.proname, p.oid
@@ -162,6 +166,25 @@ begin
         ),
         false
       )
+    )
+    and not (
+      n.nspname = 'pgsodium'
+      and pg_catalog.pg_get_userbyid(p.proowner) = 'supabase_admin'
+      and not pg_catalog.has_schema_privilege('credits_reader', n.oid, 'USAGE')
+      and case
+        when n.nspname = 'pgsodium' then
+          pg_catalog.format('%I.%I(%s)', n.nspname, p.proname, pg_catalog.oidvectortypes(p.proargtypes)) in (
+            'pgsodium.create_key(pgsodium.key_type, text, bytea, bytea, uuid, bytea, timestamp with time zone, text)',
+            'pgsodium.disable_security_label_trigger()',
+            'pgsodium.enable_security_label_trigger()',
+            'pgsodium.get_key_by_id(uuid)',
+            'pgsodium.get_key_by_name(text)',
+            'pgsodium.get_named_keys(text)',
+            'pgsodium.mask_role(regrole, text, text)',
+            'pgsodium.update_mask(oid, boolean)'
+          )
+        else false
+      end
     );
   if excess is not null then
     raise exception 'R3 unexpected credits_reader SECURITY DEFINER EXECUTE: %', excess;

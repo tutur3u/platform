@@ -569,31 +569,18 @@ test('the storage ACL proof accepts only exact bytes for reviewed later migratio
     verifyRemediation(remediation, { ...proof, later: [unlisted] }),
     false
   );
-  const pinsByFile = new Map();
   for (const pinned of storageAclReviewedLater) {
     assert.ok(pinned.reason.trim().length > 0);
     assert.ok(pinned.file > entry.remediationMigration, pinned.file);
-    const list = pinsByFile.get(pinned.file) ?? [];
-    list.push(pinned);
-    pinsByFile.set(pinned.file, list);
-  }
-  for (const [file, pins] of pinsByFile) {
-    assert.ok(pins.length <= 2, file);
-    if (!fs.existsSync(path.join(root, file))) {
-      assert.equal(pins.length, 1, file);
-      t.diagnostic(`${file} is not in this checkout yet`);
+    if (!fs.existsSync(path.join(root, pinned.file))) {
+      t.diagnostic(`${pinned.file} is not in this checkout yet`);
       continue;
     }
-    const source = read(file);
-    const sha256 = require('node:crypto').createHash('sha256');
-    const digest = sha256.update(source).digest('hex');
-    if (pins.length === 1) {
-      assert.equal(digest, pins[0].sourceDigest);
-    } else {
-      const matching = pins.filter((pin) => pin.sourceDigest === digest);
-      assert.equal(matching.length, 1, file);
-      t.diagnostic(`${file} has a pending replacement pin`);
-    }
+    const source = read(pinned.file);
+    assert.equal(
+      require('node:crypto').createHash('sha256').update(source).digest('hex'),
+      pinned.sourceDigest
+    );
     assert.equal(
       verifyRemediation(remediation, { ...proof, later: [source] }),
       true
