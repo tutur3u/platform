@@ -220,7 +220,7 @@ describe('SitePageEditor block identity and retry guards', () => {
     };
     const client = new QueryClient();
     const view = render(buildTree(client, BASE_PAGE, emptyBody));
-    const slugInput = screen.getByLabelText('Slug') as HTMLInputElement;
+    const slugInput = screen.getByLabelText('URL path') as HTMLInputElement;
     const mdInput = screen.getByLabelText('Markdown') as HTMLTextAreaElement;
     const saveButton = screen.getByRole('button', { name: 'Save' });
     const isSaveDisabled = () => (saveButton as HTMLButtonElement).disabled;
