@@ -45,9 +45,8 @@ vi.mock('@tuturuuu/internal-api/external-projects', () => api);
 vi.mock('@tuturuuu/ui/sonner', () => ({ toast: toastMocks }));
 
 vi.mock('./site-actions', async () => {
-  const actual = await vi.importActual<typeof SiteActionsModule>(
-    './site-actions'
-  );
+  const actual =
+    await vi.importActual<typeof SiteActionsModule>('./site-actions');
   return {
     ...actual,
     saveSitePage: (

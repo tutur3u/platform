@@ -495,9 +495,9 @@ export function isRetainedTargetAbsent(
 ): boolean {
   return Boolean(
     ledger &&
-      ledger.retainedBlockWriteFailed &&
-      ledger.confirmedBlockId !== null &&
-      ledger.observedBlockId === null
+    ledger.retainedBlockWriteFailed &&
+    ledger.confirmedBlockId !== null &&
+    ledger.observedBlockId === null
   );
 }
 
@@ -506,10 +506,10 @@ export function needsTargetReconciliation(
 ): boolean {
   return Boolean(
     ledger &&
-      (ledger.blockIdConflict ||
-        ledger.unresolvedBlockCreate ||
-        ledger.bodyAuthorityLost ||
-        ledger.bodyAuthorityGained ||
-        isRetainedTargetAbsent(ledger))
+    (ledger.blockIdConflict ||
+      ledger.unresolvedBlockCreate ||
+      ledger.bodyAuthorityLost ||
+      ledger.bodyAuthorityGained ||
+      isRetainedTargetAbsent(ledger))
   );
 }
