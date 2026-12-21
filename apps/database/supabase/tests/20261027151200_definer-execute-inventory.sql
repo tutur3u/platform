@@ -609,7 +609,9 @@ INSERT INTO definer_added_later_authenticated VALUES
   ('public.get_product_analytics_consent()'),
   ('public.set_product_analytics_consent(boolean,text,text)'),
   -- apps/database/supabase/migrations/20261124141000_product_feedback_receipt_list.sql
-  ('public.list_product_feedback_receipts(integer,timestamp with time zone,uuid)');
+  ('public.list_product_feedback_receipts(integer,timestamp with time zone,uuid)'),
+  -- apps/database/supabase/migrations/20261221081000_public_credits.sql
+  ('public.set_workspace_public_credits(uuid,text,boolean)');
 SELECT is((SELECT count(*)::integer FROM definer_added_later_authenticated l
   WHERE to_regprocedure(l.signature) IS NULL
     OR has_function_privilege('anon', to_regprocedure(l.signature), 'EXECUTE')
@@ -618,7 +620,10 @@ SELECT is((SELECT count(*)::integer FROM definer_added_later_authenticated l
   0, 'public definers added later for signed-in users are authenticated-only');
 -- Later definers for one dedicated role only (20261125073000_sso_signer_transaction_confirmation).
 CREATE TEMP TABLE definer_added_later_dedicated (signature text PRIMARY KEY, grantee text NOT NULL);
-INSERT INTO definer_added_later_dedicated VALUES ('public.sso_signer_confirm_transaction(uuid,uuid,text)', 'sso_signer');
+INSERT INTO definer_added_later_dedicated VALUES
+  ('public.sso_signer_confirm_transaction(uuid,uuid,text)', 'sso_signer'),
+  -- apps/database/supabase/migrations/20261221081000_public_credits.sql
+  ('public.credits_project_visible(text)', 'credits_reader');
 SELECT is((SELECT count(*)::integer FROM definer_added_later_dedicated l, LATERAL (SELECT to_regprocedure(l.signature) f) p
   WHERE p.f IS NULL OR NOT has_function_privilege(l.grantee, p.f, 'EXECUTE') OR EXISTS (SELECT 1
     FROM unnest(ARRAY['anon', 'authenticated', 'service_role']) r WHERE has_function_privilege(r, p.f, 'EXECUTE'))),

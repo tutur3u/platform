@@ -601,5 +601,22 @@
     "classification": "verified false positive",
     "effectiveRoles": ["service_role"],
     "reason": "CREATE OR REPLACE of the existing SECURITY DEFINER routine keeps the ACL restated by 20261124111000_meet_transcription_model_entitlement.sql; no statement in the file grants EXECUTE. A fresh replay of every migration leaves proacl {postgres=X/postgres,service_role=X/postgres}: PUBLIC, anon and authenticated cannot EXECUTE and service_role can, and the definer-execute-inventory pgTAP test pins that outcome."
+  },
+  {
+    "file": "apps/database/supabase/migrations/20261221080500_credits_r3_companion_acl.sql",
+    "line": 410,
+    "sourceDigest": "abb599004705976360e470f359ef943e16cfac1c62d3f94e914ff2d286c83f2a",
+    "rule": "public-execute",
+    "signature": "public.has_workspace_permission(uuid,uuid,text)",
+    "digest": "e40709e084cdc3ab6c32fef6cec015516bb0ab6d380b6cf81f154a4c17c5174e",
+    "classification": "verified false positive",
+    "effectiveRoles": [
+      "anon",
+      "authenticated",
+      "pg_read_all_data",
+      "pg_write_all_data",
+      "service_role"
+    ],
+    "reason": "Revokes PUBLIC EXECUTE on the existing caller-bound permission helper while preserving the reviewed API-role contract (anon, authenticated, service_role) and predefined-reader contract (pg_read_all_data, pg_write_all_data) after embedded pre-companion static catalog checks pass. Caller-scope and credits policy pgTAP suites cover positive and negative controls (E307s/E307z)."
   }
 ]

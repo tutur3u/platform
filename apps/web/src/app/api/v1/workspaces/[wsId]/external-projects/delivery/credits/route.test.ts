@@ -1,10 +1,11 @@
+import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GET, HEAD } from './route';
 
 const sql = vi.hoisted(() => vi.fn());
 const limit = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/rate-limit', () => ({ checkRateLimitRedis: limit }));
-vi.mock('@/lib/database/platform-sql', () => ({ getPlatformSql: () => sql }));
+vi.mock('postgres', () => ({ default: () => sql }));
 vi.mock('next/server', () => ({ connection: async () => undefined }));
 
 const ws = '123e4567-e89b-12d3-a456-426614174000';
@@ -40,7 +41,7 @@ async function read(method: 'GET' | 'HEAD', tag = '', wsId = ws, query = '') {
 }
 
 beforeEach(() => {
-  vi.stubEnv('FYSH_APP_ID', ' Registered-Test-App ');
+  vi.stubEnv('CREDITS_READ_DATABASE_URL', 'postgres://reader@localhost/db');
   vi.stubEnv('TRUSTED_PROXY', 'none');
   limit.mockReset().mockResolvedValue({ allowed: true });
   sql.mockReset().mockResolvedValue([row]);
@@ -90,7 +91,9 @@ describe('published credits', () => {
         });
       }
     }
-    const keys = limit.mock.calls.map(([key]) => key);
+    const keys = limit.mock.calls
+      .map(([key]) => key)
+      .filter((k) => k.includes(':ip:'));
     expect(keys).toHaveLength(4);
     expect(keys[0]).not.toBe(keys[1]);
     expect(keys[2]).toBe(keys[3]);
@@ -105,25 +108,26 @@ describe('published credits', () => {
     expect(sql).not.toHaveBeenCalled();
   });
 
-  it('fails closed without a configured app', async () => {
-    vi.stubEnv('FYSH_APP_ID', '');
+  it('fails closed without a dedicated reader', async () => {
+    vi.stubEnv('CREDITS_READ_DATABASE_URL', '');
+    vi.stubEnv('PLATFORM_DATABASE_URL', 'postgres://unrelated/db');
     expect((await read('GET', '*')).status).toBe(503);
     expect(sql).not.toHaveBeenCalled();
   });
 
-  it('binds only the normalized workspace and trusted app in one statement', async () => {
+  it('binds only the normalized workspace without a caller-selected project in one statement', async () => {
     const response = await read('GET', '', ws.toUpperCase());
     expect(await response.json()).toEqual({ credits: ['One', 'Two'] });
     expect(sql).toHaveBeenCalledTimes(1);
     const [pieces, ...args] = sql.mock.calls[0]!;
-    expect(args).toEqual([ws, row.project]);
+    expect(args).toEqual([ws]);
     const statement = pieces.join('?').replace(/\s+/g, ' ');
     for (const fragment of [
       'pg_catalog.pg_is_in_recovery()',
       "current_setting('transaction_read_only')",
       'p.id = b.canonical_project_id',
       'b.ws_id = ?::uuid and b.is_enabled',
-      "p.adapter = 'custom' and p.id = ? and p.is_active",
+      "b.public_credits_enabled and p.adapter = 'custom' and p.is_active",
       'c.ws_id = a.ws_id',
       "c.slug = 'side-banners' and c.is_enabled",
       'e.ws_id = a.ws_id',
@@ -184,7 +188,7 @@ describe('published credits', () => {
       for (const denied of [
         { ...absent, workspace: null, project: null },
         { ...row, workspace: other },
-        { ...row, project: 'different' },
+        { ...row, project: null },
       ]) {
         sql.mockResolvedValueOnce([denied]);
         expect((await read(method, '*')).status).toBe(404);
@@ -226,4 +230,49 @@ describe('published credits', () => {
       }
     });
   }
+});
+
+it('charges IP first then a normalized workspace even for HEAD and stops on denial', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  try {
+    limit
+      .mockResolvedValueOnce({ allowed: true })
+      .mockResolvedValueOnce({ allowed: false, reset: 1 });
+    expect((await read('HEAD', '*', ws.toUpperCase())).status).toBe(429);
+    expect(limit.mock.calls[0]?.[0]).toMatch(/^delivery:credits:ip:/);
+    expect(limit).toHaveBeenNthCalledWith(
+      2,
+      'delivery:credits:ws:' + createHash('sha256').update(ws).digest('hex'),
+      { maxRequests: 120, windowMs: 60_000 },
+      { failClosed: true }
+    );
+    expect(warn).toHaveBeenCalledWith('credits_workspace_429');
+    limit
+      .mockResolvedValueOnce({ allowed: true })
+      .mockResolvedValueOnce({ unavailable: true });
+    expect((await read('GET')).status).toBe(503);
+    expect(sql).not.toHaveBeenCalled();
+  } finally {
+    warn.mockRestore();
+  }
+});
+
+it('never reuses an ETag across projects in one workspace', async () => {
+  const tag = (await read('GET')).headers.get('etag')!;
+  sql.mockResolvedValueOnce([{ ...row, project: 'new-project' }]);
+  const response = await read('HEAD', tag);
+  expect(response.status).toBe(200);
+  expect(response.headers.get('etag')).not.toBe(tag);
+});
+
+it('rejects other protocols and URL options before SQL', async () => {
+  for (const url of [
+    'https://example.org/db',
+    'postgres://example.org/db?sslmode=require',
+    'postgresql://example.org/db#fragment',
+  ]) {
+    vi.stubEnv('CREDITS_READ_DATABASE_URL', url);
+    expect((await read('GET')).status).toBe(503);
+  }
+  expect(sql).not.toHaveBeenCalled();
 });

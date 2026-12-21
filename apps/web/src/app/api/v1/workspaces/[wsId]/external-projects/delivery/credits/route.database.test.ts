@@ -7,7 +7,7 @@ const sql = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/rate-limit', () => ({
   checkRateLimitRedis: async () => ({ allowed: true }),
 }));
-vi.mock('@/lib/database/platform-sql', () => ({ getPlatformSql: () => sql }));
+vi.mock('postgres', () => ({ default: () => sql }));
 vi.mock('next/server', () => ({ connection: async () => undefined }));
 
 const ws = '123e4567-e89b-12d3-a456-426614174000';
@@ -15,7 +15,7 @@ const other = '223e4567-e89b-12d3-a456-426614174000';
 
 it('isolates published settings and rechecks binding on both methods', async () => {
   const db = new PGlite();
-  vi.stubEnv('FYSH_APP_ID', 'credits-test');
+  vi.stubEnv('CREDITS_READ_DATABASE_URL', 'postgres://reader@localhost/db');
   try {
     sql.mockImplementation(
       async (parts: TemplateStringsArray, ...values: string[]) => {
@@ -27,7 +27,7 @@ it('isolates published settings and rechecks binding on both methods', async () 
       create table canonical_external_projects
         (id text, adapter text, is_active boolean);
       create table workspace_external_project_bindings
-        (ws_id uuid, canonical_project_id text, is_enabled boolean);
+        (ws_id uuid, canonical_project_id text, is_enabled boolean, public_credits_enabled boolean default true);
       create table workspace_external_project_collections
         (id int, ws_id uuid, slug text, is_enabled boolean);
       create table workspace_external_project_entries
@@ -50,6 +50,36 @@ it('isolates published settings and rechecks binding on both methods', async () 
         }),
         { params: Promise.resolve({ wsId: ws }) }
       );
+    const expected404 = JSON.stringify([
+      404,
+      [
+        ['cache-control', 'private, no-store'],
+        ['cdn-cache-control', 'no-store'],
+        ['vercel-cdn-cache-control', 'no-store'],
+      ],
+      [],
+    ]);
+    const missing = async (tenant: string, state: string) => {
+      for (const handler of [GET, HEAD]) {
+        const response = await handler(
+          new Request('https://example.org/credits', {
+            method: handler === HEAD ? 'HEAD' : 'GET',
+            headers: { 'If-None-Match': '*' },
+          }),
+          { params: Promise.resolve({ wsId: tenant }) }
+        );
+        expect(response.status).toBe(404);
+        expect(response.body).toBeNull();
+        const actual = JSON.stringify([
+          response.status,
+          Array.from(response.headers.entries()),
+          Array.from(new Uint8Array(await response.arrayBuffer())),
+        ]);
+        expect(actual, state).toBe(expected404);
+      }
+    };
+    await missing(other, 'no binding');
+    await missing('323e4567-e89b-12d3-a456-426614174000', 'unknown workspace');
     const initial = await read();
     expect(initial.status).toBe(200);
     expect(await initial.json()).toEqual({ credits: ['A'] });
@@ -71,21 +101,26 @@ it('isolates published settings and rechecks binding on both methods', async () 
     );
     for (const [table, column] of [
       ['workspace_external_project_bindings', 'is_enabled'],
+      ['workspace_external_project_bindings', 'public_credits_enabled'],
       ['canonical_external_projects', 'is_active'],
     ] as const) {
       await db.exec(`update ${table} set ${column} = false`);
-      expect((await read(tag)).status).toBe(404);
+      await missing(ws, column);
       expect((await read(tag, true)).status).toBe(404);
       await db.exec(`update ${table} set ${column} = true`);
     }
     await db.exec(
       "update canonical_external_projects set adapter = 'different'"
     );
-    expect((await read(tag)).status).toBe(404);
+    await missing(ws, 'non-custom adapter');
     await db.exec("update canonical_external_projects set adapter = 'custom'");
-    vi.stubEnv('FYSH_APP_ID', 'wrong');
-    expect((await read(tag)).status).toBe(404);
-    vi.stubEnv('FYSH_APP_ID', 'credits-test');
+    await db.exec(
+      'insert into workspace_external_project_bindings select * from workspace_external_project_bindings'
+    );
+    await missing(ws, 'ambiguous binding');
+    await db.exec(
+      'delete from workspace_external_project_bindings where ctid in (select ctid from workspace_external_project_bindings limit 1)'
+    );
     await db.exec(`
       update workspace_external_project_entries
       set profile_data = jsonb_set(profile_data, '{credits}', '[]') where id = 1

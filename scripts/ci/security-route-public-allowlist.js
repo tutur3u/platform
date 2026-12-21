@@ -6,9 +6,9 @@ const REVIEWED_PUBLIC_ROUTES = {
   'apps/web/src/app/api/v1/workspaces/[wsId]/external-projects/delivery/credits/route.ts':
     {
       digest:
-        'ec812ce5307a5e02b8703595dc2ae2873f6bb2d8c889a7d28bc694f0a51d1cf8',
+        '28b536c2178ef0db69aad0b6203bc62da1529ab63d859a533f6bba648e2a4eb5',
       reason:
-        'Public GET and HEAD require shared IP admission and check primary, enabled workspace and active custom app binding before validating published settings and evaluating conditional headers.',
+        'Public GET and HEAD require IP then workspace admission and check primary, explicit workspace opt-in and active custom app binding before validating published settings and evaluating conditional headers.',
       returns:
         'Only bounded plain-text credits or null. HEAD and errors have no body.',
     },

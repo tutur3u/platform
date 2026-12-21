@@ -1,0 +1,10 @@
+ALTER POLICY "Users with manage_changelog permission can view all changelogs" ON public.changelog_entries TO authenticated;
+ALTER POLICY "Users with manage_changelog permission can create changelogs" ON public.changelog_entries TO authenticated;
+ALTER POLICY "Users with manage_changelog permission can update changelogs" ON public.changelog_entries TO authenticated;
+ALTER POLICY "Users with manage_changelog permission can delete changelogs" ON public.changelog_entries TO authenticated;
+ALTER POLICY "Allow settings managers to manage reminder settings" ON public.workspace_task_reminder_settings TO authenticated;
+ALTER POLICY "Allow settings managers to manage configs" ON public.workspace_configs TO authenticated;
+ALTER POLICY "Allow settings managers to manage settings" ON public.workspace_settings TO authenticated;
+ALTER POLICY "Root admins can view suspensions" ON public.user_suspensions TO authenticated;
+ALTER POLICY "Root admins can insert suspensions" ON public.user_suspensions TO authenticated;
+ALTER POLICY "Root admins can update suspensions" ON public.user_suspensions TO authenticated;

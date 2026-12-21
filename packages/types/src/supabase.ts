@@ -57557,6 +57557,7 @@ export type Database = {
           created_at: string;
           created_by: string | null;
           is_enabled: boolean;
+          public_credits_enabled: boolean;
           settings: NonNullable<Json>;
           updated_at: string;
           updated_by: string | null;
@@ -57568,6 +57569,7 @@ export type Database = {
           created_at?: string;
           created_by?: string | null;
           is_enabled?: boolean;
+          public_credits_enabled?: boolean;
           settings?: NonNullable<Json>;
           updated_at?: string;
           updated_by?: string | null;
@@ -57578,6 +57580,7 @@ export type Database = {
           created_at?: string;
           created_by?: string | null;
           is_enabled?: boolean;
+          public_credits_enabled?: boolean;
           settings?: NonNullable<Json>;
           updated_at?: string;
           updated_by?: string | null;
@@ -68596,6 +68599,11 @@ export type Database = {
           updated_at: string;
           withdrawn_at: string;
         }[];
+      };
+      credits_project_visible: { Args: { p_id: string }; Returns: boolean };
+      set_workspace_public_credits: {
+        Args: { p_ws: string; p_project: string; p_enabled: boolean };
+        Returns: boolean;
       };
       set_workspace_external_project_binding: {
         Args: { p_destination_ws_id: string; p_next_canonical_id?: string };

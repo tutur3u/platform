@@ -2,9 +2,32 @@ import { createHash } from 'node:crypto';
 import { resolveAppCredentialClientIp } from '@tuturuuu/utils/abuse-protection/client-ip';
 import { isWorkspaceUuidLiteral } from '@tuturuuu/utils/workspace-helper';
 import { connection } from 'next/server';
-import { getPlatformSql } from '@/lib/database/platform-sql';
+import postgres, { type Sql } from 'postgres';
 import { ifNoneMatchMatches } from '@/lib/external-projects/http-cache';
 import { checkRateLimitRedis } from '@/lib/rate-limit';
+
+let reader: Sql | undefined;
+function creditsReader() {
+  const url = process.env.CREDITS_READ_DATABASE_URL?.trim();
+  if (!url) throw new Error('Missing reader configuration');
+  const { protocol, hostname } = new URL(url);
+  if (
+    (protocol !== 'postgres:' && protocol !== 'postgresql:') ||
+    !hostname ||
+    url.includes('?') ||
+    url.includes('#')
+  ) {
+    throw new Error('Invalid reader configuration');
+  }
+  reader ??= postgres(url, {
+    ssl: { rejectUnauthorized: true },
+    prepare: false,
+    max: 2,
+    connect_timeout: 3,
+    idle_timeout: 20,
+  });
+  return reader;
+}
 
 type Context = { params: Promise<{ wsId: string }> };
 type Row = {
@@ -32,8 +55,8 @@ function validLine(value: unknown): value is string {
 }
 
 async function serve(request: Request, context: Context, head: boolean) {
-  await connection();
   try {
+    await connection();
     const { wsId } = await context.params;
     if (
       wsId.length !== 36 ||
@@ -43,38 +66,45 @@ async function serve(request: Request, context: Context, head: boolean) {
       return empty(400);
     }
     const workspace = wsId.toLowerCase();
-    const target = process.env.FYSH_APP_ID?.trim().toLowerCase();
-    if (!target) return empty(503);
     // One budget across workspaces, validators and methods. Unverified
     // Worker origins share the resolver's conservative unknown bucket.
     const ip = resolveAppCredentialClientIp(request.headers);
     const bucket = createHash('sha256').update(ip).digest('hex');
-    const limit = await checkRateLimitRedis(
-      `delivery:credits:ip:${bucket}`,
-      { maxRequests: 120, windowMs: 60_000 },
-      { failClosed: true }
-    );
-    if (limit.unavailable || typeof limit.allowed !== 'boolean') {
-      return empty(503);
+    const tenant = createHash('sha256').update(workspace).digest('hex');
+    for (const scope of ['ip', 'ws'] as const) {
+      const limit = await checkRateLimitRedis(
+        `delivery:credits:${scope}:${scope === 'ip' ? bucket : tenant}`,
+        { maxRequests: 120, windowMs: 60_000 },
+        { failClosed: true }
+      );
+      if (limit.unavailable || typeof limit.allowed !== 'boolean') {
+        return empty(503);
+      }
+      if (!limit.allowed) {
+        if (scope === 'ws') console.warn('credits_workspace_429');
+        const response = empty(429);
+        const seconds = Math.max(
+          1,
+          limit.reset - Math.floor(Date.now() / 1000)
+        );
+        response.headers.set('Retry-After', String(seconds));
+        return response;
+      }
     }
-    if (!limit.allowed) {
-      const response = empty(429);
-      const seconds = Math.max(1, limit.reset - Math.floor(Date.now() / 1000));
-      response.headers.set('Retry-After', String(seconds));
-      return response;
-    }
-    const sql = getPlatformSql();
+    const sql = creditsReader();
     // One statement snapshot. Keep the writer result even on a binding miss.
     const rows = await sql<Row[]>`
       with origin as (
         select not pg_catalog.pg_is_in_recovery()
           and pg_catalog.current_setting('transaction_read_only') = 'off' as writer
-      ), allowed as (
+      ), eligible as (
         select b.ws_id, p.id
         from public.workspace_external_project_bindings b
         join public.canonical_external_projects p on p.id = b.canonical_project_id
         where b.ws_id = ${workspace}::uuid and b.is_enabled
-          and p.adapter = 'custom' and p.id = ${target} and p.is_active
+          and b.public_credits_enabled and p.adapter = 'custom' and p.is_active
+      ), allowed as (
+        select * from eligible where (select count(*) from eligible) = 1
       )
       select o.writer, a.ws_id::text as workspace, a.id as project,
         e.id is not null as present,
@@ -95,8 +125,7 @@ async function serve(request: Request, context: Context, head: boolean) {
     `;
     const row = rows[0];
     if (rows.length !== 1 || row?.writer !== true) return empty(503);
-    if (row.workspace !== workspace || row.project !== target)
-      return empty(404);
+    if (row.workspace !== workspace || !row.project) return empty(404);
     if (row.present !== false && (row.present !== true || row.valid !== true)) {
       return empty(503);
     }
@@ -114,7 +143,7 @@ async function serve(request: Request, context: Context, head: boolean) {
     }
     const body = JSON.stringify({ credits });
     const hash = createHash('sha256')
-      .update(JSON.stringify(['credits-v1', workspace, target, credits]))
+      .update(JSON.stringify(['credits-v2', workspace, row.project, credits]))
       .digest('hex');
     const etag = `W/"${hash}"`;
     const responseHeaders = {

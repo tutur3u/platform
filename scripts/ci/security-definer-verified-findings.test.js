@@ -304,6 +304,11 @@ const expectedVerifiedIdentities = [
     '<dynamic-execute-acl>',
     'dynamic-execute-acl',
   ],
+  [
+    'apps/database/supabase/migrations/20261221080500_credits_r3_companion_acl.sql',
+    'public.has_workspace_permission(uuid,uuid,text)',
+    'public-execute',
+  ],
 ];
 const identity = ({ file, signature, rule }) => [file, signature, rule];
 const sortedIdentities = (entries) =>
@@ -323,7 +328,15 @@ test('verified findings remain separate from the historical debt inventory', () 
         'public.is_org_member(uuid,uuid)',
         'public.has_workspace_permission(uuid,uuid,text)',
       ].includes(entry.signature)
-        ? ['PUBLIC', 'anon', 'authenticated', 'service_role']
+        ? entry.file.includes('20261221080500')
+          ? [
+              'anon',
+              'authenticated',
+              'pg_read_all_data',
+              'pg_write_all_data',
+              'service_role',
+            ]
+          : ['PUBLIC', 'anon', 'authenticated', 'service_role']
         : entry.file.includes('20261101090000')
           ? ['anon', 'authenticated', 'service_role']
           : entry.file.includes('030700') ||
