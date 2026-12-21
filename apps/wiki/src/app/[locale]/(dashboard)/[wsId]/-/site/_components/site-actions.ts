@@ -34,7 +34,8 @@ export async function saveSitePage(
   wsId: string,
   entryId: string,
   fields: SitePageFields,
-  body: SitePageBody
+  body: SitePageBody,
+  options?: { onBlockCreateStart?: () => void }
 ): Promise<{ blockId: string | null }> {
   await updateWorkspaceExternalProjectEntry(wsId, entryId, {
     title: fields.title,
@@ -48,6 +49,7 @@ export async function saveSitePage(
     return { blockId: body.blockId };
   }
   if (body.markdown.trim()) {
+    options?.onBlockCreateStart?.();
     const created = await createWorkspaceExternalProjectBlock(wsId, {
       block_type: 'markdown',
       content: { markdown: body.markdown },
