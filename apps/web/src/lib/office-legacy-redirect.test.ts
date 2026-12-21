@@ -56,6 +56,7 @@ describe('Wiki legacy URLs', () => {
       'assets',
       'media',
       'services',
+      'outsourcing',
       'WIKI',
       'LUMEN',
       '%6cumen',

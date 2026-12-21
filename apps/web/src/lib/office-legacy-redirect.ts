@@ -43,7 +43,10 @@ export function wikiLegacyRedirectPath(pathname: string): string | null {
   )
     return null;
   // Wiki removes locale prefixes. Never send a workspace to a public reader.
-  if (['assets', 'services', 'lumen', 'tuturuuu'].includes(handle)) return null;
+  if (
+    ['assets', 'services', 'lumen', 'tuturuuu', 'outsourcing'].includes(handle)
+  )
+    return null;
   return ['', 'wiki', workspace, ...tail].join('/');
 }
 
