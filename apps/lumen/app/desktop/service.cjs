@@ -38,7 +38,10 @@ function launch(root, binary, {sample=true,port=0,userHome}={}) {
   const home = privateDir(join(root,'data'))
   const fresh = sample && !fs.existsSync(join(home,'lumen.db')) && !fs.existsSync(join(root,'workshop-v1'))
   const abort = new AbortController()
-  const guard = spawn(process.execPath,[join(__dirname,'guardian.cjs'),binary,String(port),userHome?'keychain':'off'],{
+  const log = join(root,'engine.log')
+  // The last start is kept too, because opening Lumen again is what people do first.
+  if (fs.existsSync(log)) fs.renameSync(log,join(root,'engine.previous.log'))
+  const guard = spawn(process.execPath,[join(__dirname,'guardian.cjs'),binary,String(port),userHome?'keychain':'off',log],{
     detached:true,cwd:privateDir(join(root,'cwd')),stdio:['pipe','pipe','ignore'],
     env:{HOME:userHome || root,LUMEN_HOME:home,TMPDIR:privateDir(join(root,'tmp')),ELECTRON_RUN_AS_NODE:'1'}
   })

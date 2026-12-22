@@ -1,7 +1,10 @@
 // Detached from Electron. EOF on the private pipe also covers SIGKILL of Electron.
 const {spawn} = require('node:child_process')
+const fs = require('node:fs')
+// Errors only: what the engine prints otherwise holds the link that opens this session.
+const log = process.argv[5] ? fs.openSync(process.argv[5],'w',0o600) : 'ignore'
 const service = spawn(process.argv[2], ['start','--port',process.argv[3] || '0','--no-open'], {
-  detached:true, stdio:'ignore', env:{
+  detached:true, stdio:['ignore','ignore',log], env:{
     HOME:process.env.HOME, LUMEN_HOME:process.env.LUMEN_HOME,
     PATH:'/usr/bin:/bin:/usr/sbin:/sbin', TMPDIR:process.env.TMPDIR, 
     // Only the installed app may reach the person's keychain; disposable profiles never do.
