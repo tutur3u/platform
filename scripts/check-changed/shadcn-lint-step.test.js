@@ -58,6 +58,8 @@ test('changes the ratchet does not read leave it out', () => {
     'apps/docs/build/development-tools/pre-push-checks.mdx',
     'apps/mobile/lib/main.dart',
     'apps/tanstack-web/src/router.tsx',
+    'apps/lumen/app/src/ui/main.tsx',
+    'apps/desktop/app/src/main/main.ts',
     'apps/backend/scripts/tool.js',
     '.github/workflows/oxc-check.yaml',
     'scripts/check-changed.js',
