@@ -103,7 +103,10 @@ describe('calendar token refresh logs', () => {
       mocks[provider].mockRejectedValue(detailedError('invalid_grant', '400'));
       const db = database();
       const result = await ensureValidToken(db, { ...token, provider });
-      expect(result).toMatchObject({ error: 'invalid_grant', refreshed: false });
+      expect(result).toMatchObject({
+        error: 'invalid_grant',
+        refreshed: false,
+      });
       expect(db.update).toHaveBeenCalledExactlyOnceWith({ is_active: false });
       expect(logged.join('\n')).toContain('400');
       expectNothingPrivate();
