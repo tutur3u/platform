@@ -10,6 +10,7 @@ import {
   MAX_SEARCH_LENGTH,
   MAX_SHORT_TEXT_LENGTH,
 } from '@tuturuuu/utils/constants';
+import { buildPostgrestIlikeOrFilter } from '@tuturuuu/utils/postgrest-filter';
 import {
   getPermissions,
   normalizeWorkspaceId,
@@ -103,12 +104,12 @@ export async function GET(
       .select('*', { count: 'exact' })
       .eq('ws_id', normalizedWsId);
 
-    // Apply search filter
+    // Apply search filter. Email is searched only for viewers who can see it.
     if (q) {
-      // Searching by email needs the permission that shows emails.
-      query = containsPermission('view_users_private_info')
-        ? query.or(`full_name.ilike.%${q}%,email.ilike.%${q}%`)
-        : query.ilike('full_name', `%${q}%`);
+      const columns = containsPermission('view_users_private_info')
+        ? ['full_name', 'email']
+        : ['full_name'];
+      query = query.or(buildPostgrestIlikeOrFilter(columns, q));
     }
 
     // Apply pagination

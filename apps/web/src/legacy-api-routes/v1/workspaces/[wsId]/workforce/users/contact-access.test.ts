@@ -155,9 +155,9 @@ describe('workforce contact reads', () => {
       ])
         expect(body).not.toHaveProperty(field);
     }
-    expect(state.filters.map(([name]) => name)).not.toContain(
-      'workspace_users.or'
-    );
+    expect(
+      state.filters.filter(([name]) => name === 'workspace_users.or')
+    ).toEqual([['workspace_users.or', ['full_name.ilike."%person%"']]]);
 
     state.granted = ['view_workforce', 'view_users_private_info'];
     expect((await (await list('?q=person')).json()).data[0].email).toBe(
