@@ -45,6 +45,7 @@ import { resolveUserDisplayName } from '@tuturuuu/utils/name-helper';
 import { useTranslations } from 'next-intl';
 import type { KeyboardEvent } from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { isComposingKey, useShortDateLabel } from './my-tasks-input';
 
 export interface TaskOptions {
   priority?: 'critical' | 'high' | 'normal' | 'low' | null;
@@ -141,6 +142,7 @@ export function CommandBar({
   aiCreditsTooltip,
 }: CommandBarProps) {
   const t = useTranslations('ws-tasks');
+  const shortDate = useShortDateLabel();
   const [aiEnabled, setAiEnabled] = useState(true);
   const effectiveAiEnabled = aiEnabled && !aiCreditsExhausted;
 
@@ -296,7 +298,7 @@ export function CommandBar({
       return;
     }
 
-    if (event.key !== 'Enter') return;
+    if (event.key !== 'Enter' || isComposingKey(event)) return;
 
     const isModifier = event.metaKey || event.ctrlKey;
 
@@ -555,10 +557,7 @@ export function CommandBar({
                               <div className="flex items-center gap-2">
                                 {dueDate && (
                                   <span className="font-medium text-muted-foreground text-xs">
-                                    {dueDate.toLocaleDateString('en-US', {
-                                      month: 'short',
-                                      day: 'numeric',
-                                    })}
+                                    {shortDate(dueDate)}
                                   </span>
                                 )}
                                 <ChevronRight className="h-4 w-4 text-muted-foreground" />

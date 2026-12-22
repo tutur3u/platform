@@ -45,6 +45,7 @@ import timezone from 'dayjs/plugin/timezone';
 import utc from 'dayjs/plugin/utc';
 import { useTranslations } from 'next-intl';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { isComposingKey, useShortDateLabel } from './my-tasks-input';
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
@@ -225,6 +226,7 @@ export function TaskPreviewDialog({
   submitShortcut = 'enter',
 }: TaskPreviewDialogProps) {
   const t = useTranslations();
+  const shortDate = useShortDateLabel();
   const {
     weekStartsOn,
     timezone: tzPreference,
@@ -1078,10 +1080,7 @@ export function TaskPreviewDialog({
                         {/* Due date chip */}
                         {dueDateValue && (
                           <span className="shrink-0 text-muted-foreground text-xs">
-                            {dueDateValue.toLocaleDateString('en-US', {
-                              month: 'short',
-                              day: 'numeric',
-                            })}
+                            {shortDate(dueDateValue)}
                           </span>
                         )}
 
@@ -1125,6 +1124,7 @@ export function TaskPreviewDialog({
                                       }));
                                     }}
                                     onKeyDown={(e) => {
+                                      if (isComposingKey(e)) return;
                                       if (e.key === 'Enter' && !e.shiftKey) {
                                         e.preventDefault();
                                         handleSaveTitle(

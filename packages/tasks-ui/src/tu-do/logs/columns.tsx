@@ -326,8 +326,8 @@ export function getColumns({
           );
         }
 
-        const oldFormatted = formatValue(old_value, field_name, t);
-        const newFormatted = formatValue(new_value, field_name, t);
+        const oldFormatted = formatValue(old_value, field_name, t, dateLocale);
+        const newFormatted = formatValue(new_value, field_name, t, dateLocale);
 
         return (
           <div className="flex items-center gap-2 text-sm">
@@ -683,14 +683,10 @@ function RelationshipChangeValue({
 
 function formatValue(
   value: any,
-  fieldName?: string | null,
-  t?: (key: string, options?: { defaultValue?: string }) => string
+  fieldName: string | null | undefined,
+  translate: TranslationFunction,
+  dateLocale: typeof enUS | typeof vi
 ): string {
-  const translate =
-    t ||
-    ((key: string, opts?: { defaultValue?: string }) =>
-      opts?.defaultValue || key);
-
   if (value === null || value === undefined) {
     return translate('value.none', { defaultValue: 'None' });
   }
@@ -705,7 +701,7 @@ function formatValue(
   // Handle dates
   if (fieldName === 'end_date' || fieldName === 'start_date') {
     try {
-      return format(new Date(value), 'PPP');
+      return format(new Date(value), 'PPP', { locale: dateLocale });
     } catch {
       return String(value);
     }

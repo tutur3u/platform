@@ -2163,8 +2163,10 @@ function getChangeDescription(
     }
 
     // Format the old and new values
-    const oldValue = formatValue(entry.old_value, entry.field_name, t);
-    const newValue = formatValue(entry.new_value, entry.field_name, t);
+    const showValue = (value: unknown) =>
+      formatValue(value, entry.field_name, t, dateLocale);
+    const oldValue = showValue(entry.old_value);
+    const newValue = showValue(entry.new_value);
 
     const details = (
       <>
@@ -2423,14 +2425,10 @@ function getChangeDescription(
 
 function formatValue(
   value: unknown,
-  fieldName?: string | null,
-  t?: (key: string, options?: { defaultValue?: string }) => string
+  fieldName: string | null | undefined,
+  translate: (key: string, options?: { defaultValue?: string }) => string,
+  dateLocale?: typeof enUS | typeof vi
 ): string {
-  const translate =
-    t ||
-    ((key: string, opts?: { defaultValue?: string }) =>
-      opts?.defaultValue || key);
-
   if (value === null || value === undefined) {
     return translate('value.none', { defaultValue: 'None' });
   }
@@ -2445,7 +2443,7 @@ function formatValue(
   // Handle dates
   if (fieldName === 'end_date' || fieldName === 'start_date') {
     try {
-      return format(new Date(value as string), 'MMM d, yyyy');
+      return format(new Date(value as string), 'PP', { locale: dateLocale });
     } catch {
       return String(value);
     }
