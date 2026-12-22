@@ -37,8 +37,9 @@ const GATEWAY_MOUNT_APPS = Object.freeze([
   'mail',
   'tasks',
 ]);
-// Admission rule lines must stay single-line so RULE_LINE matches the added
-// entry in ADMISSION_SOURCE diffs.
+// readMountRules reads this object from landed commits. Keep it to plain
+// single-quoted keys, GATEWAY_MOUNT_APPS and frozen lists of quoted app names;
+// line breaks and comments are fine, and any other form is refused.
 const freeze = Object.freeze;
 const GATEWAY_MOUNT_ADMISSION_RULES = Object.freeze({
   'IRIS-GATEWAY-MOUNT-ADMISSION-20261128': GATEWAY_MOUNT_APPS,
@@ -289,18 +290,104 @@ function datedMountRefProblems(configPath, allowlist, mountsAdded = []) {
 
 /** The file whose history holds the dated gateway mount rules. */
 const ADMISSION_SOURCE = 'scripts/ci/gateway-mount-admission.js';
-// Admission rule lines in ADMISSION_SOURCE must stay single-line so RULE_LINE
-// matches the added `+` line cleanly.
-const RULE_LINE = /^\+\s*'(IRIS-GATEWAY-MOUNT-ADMISSION-\d{8})'\s*:(.*)$/u;
+const RULES_NAME = /\bGATEWAY_MOUNT_ADMISSION_RULES\b/u;
+const RULES_START =
+  /^const GATEWAY_MOUNT_ADMISSION_RULES = Object\.freeze\(\{/gmu;
+const RULE_KEY = /^'(IRIS-GATEWAY-MOUNT-ADMISSION-\d{8})'$/u;
+const RULE_APP = /^'([a-z][a-z0-9-]*)'$/u;
+// Skips white space and comments; captures every other token the rules use.
+const RULE_TOKEN =
+  /\s+|\/\/[^\n\r\u2028\u2029]*|\/\*[\s\S]*?\*\/|('[^'\\\n\r]*'|Object\.freeze|\w+|[[\]{}():,;])/uy;
+// The single hunk of a patch that shows the whole file.
+const WHOLE_FILE_HUNK = /^@@ -(?:0,0|1(?:,\d+)?) \+1(?:,\d+)? @@/u;
 const FULL_SHA = /^[0-9a-f]{40}$/u;
 const ZERO_SHA = /^0{40}$/u;
 
+/** The tokens from `start` through the first `;`, or null for any other text. */
+function ruleTokens(source, start) {
+  const tokens = [];
+  RULE_TOKEN.lastIndex = start;
+  while (tokens.at(-1) !== ';') {
+    const match = RULE_TOKEN.exec(source);
+    if (match === null) return null;
+    if (match[1] !== undefined) tokens.push(match[1]);
+  }
+  return tokens;
+}
+
+/**
+ * The `<rule>/<app>` refs that GATEWAY_MOUNT_ADMISSION_RULES spells out in one
+ * version of ADMISSION_SOURCE. A rule set to GATEWAY_MOUNT_APPS names no app
+ * itself. A version without the object has no refs; an object in any form
+ * other than the one documented above it returns null.
+ */
+function readMountRules(source) {
+  if (!RULES_NAME.test(source)) return new Set();
+  const starts = [...source.matchAll(RULES_START)];
+  if (starts.length !== 1) return null;
+  const tokens = ruleTokens(source, starts[0].index + starts[0][0].length);
+  if (tokens === null) return null;
+  let at = 0;
+  const take = (token) => {
+    if (tokens[at] !== token) return false;
+    at++;
+    return true;
+  };
+  const rules = new Set();
+  const refs = new Set();
+  while (!take('}')) {
+    const rule = RULE_KEY.exec(tokens[at++] ?? '')?.[1];
+    if (!rule || rules.has(rule) || !take(':')) return null;
+    rules.add(rule);
+    if (!take('GATEWAY_MOUNT_APPS')) {
+      if (!take('Object.freeze') && !take('freeze')) return null;
+      if (!take('(') || !take('[')) return null;
+      while (!take(']')) {
+        const app = RULE_APP.exec(tokens[at++] ?? '')?.[1];
+        if (!app) return null;
+        refs.add(`${rule}/${app}`);
+        if (!take(',') && tokens[at] !== ']') return null;
+      }
+      take(',');
+      if (!take(')')) return null;
+    }
+    if (!take(',') && tokens[at] !== '}') return null;
+  }
+  return take(')') && take(';') ? refs : null;
+}
+
+/**
+ * The `<rule>/<app>` refs a whole-file ADMISSION_SOURCE patch adds: present
+ * after the commit and absent before it. Null when the patch or either
+ * version's rules cannot be read.
+ */
+function addedMountRules(patch) {
+  if (patch.trim() === '') return new Set();
+  const lines = patch.split('\n');
+  const hunk = lines.findIndex((line) => WHOLE_FILE_HUNK.test(line));
+  if (hunk === -1) return null;
+  const before = [];
+  const after = [];
+  for (const line of lines.slice(hunk + 1)) {
+    const mark = line[0] ?? ' ';
+    // "\ No newline at end of file" belongs to neither version.
+    if (mark === '\\') continue;
+    if (!' +-'.includes(mark)) return null;
+    if (mark !== '+') before.push(line.slice(1));
+    if (mark !== '-') after.push(line.slice(1));
+  }
+  const old = readMountRules(before.join('\n'));
+  const current = readMountRules(after.join('\n'));
+  if (old === null || current === null) return null;
+  return new Set([...current].filter((ref) => !old.has(ref)));
+}
+
 /**
  * Problems for added mounts outside the commit-only list whose gateway
- * decision is a commit URL: the cited commit must add, in ADMISSION_SOURCE, a
- * dated rule line that names the app. `readCommitPatch(sha)` returns that
- * commit's patch for ADMISSION_SOURCE and throws when the commit is missing,
- * so an unreadable commit fails rather than passing.
+ * decision is a commit URL: the cited commit must add, in ADMISSION_SOURCE, the
+ * app to a dated rule that still names it. `readCommitPatch(sha)` returns that
+ * commit's whole-file patch for ADMISSION_SOURCE and throws when the commit is
+ * missing, so an unreadable commit fails rather than passing.
  */
 function admissionCommitProblems(
   configPath,
@@ -325,14 +412,16 @@ function admissionCommitProblems(
       );
       continue;
     }
-    const named = patch.split('\n').some((line) => {
-      const match = RULE_LINE.exec(line);
-      return (
-        match !== null &&
-        GATEWAY_MOUNT_ADMISSION_RULES[match[1]]?.includes(app) === true &&
-        match[2].includes(`'${app}'`)
+    const added = addedMountRules(patch);
+    if (added === null) {
+      problems.push(
+        `${configPath}: cannot read the dated rules in commit ${sha} for the /${app} mount`
       );
-    });
+      continue;
+    }
+    const named = Object.entries(GATEWAY_MOUNT_ADMISSION_RULES).some(
+      ([rule, apps]) => apps.includes(app) && added.has(`${rule}/${app}`)
+    );
     if (!named)
       problems.push(
         `${configPath}: commit ${sha} does not add a dated rule naming ${app}`
@@ -430,7 +519,8 @@ function resolveGuardBase({
 }
 
 /**
- * Reads a landed commit's ADMISSION_SOURCE patch from `repoRoot`.
+ * Reads a landed commit's ADMISSION_SOURCE patch from `repoRoot`, with the
+ * whole file as context so both versions of the rules can be read from it.
  * Fails closed unless `baseRef` (the pre-change base revision) resolves to a
  * commit in a non-shallow repository and `sha` is an ancestor of `baseRef`, so
  * unmerged commits and commits introduced by the change itself are refused.
@@ -456,7 +546,16 @@ function gitCommitPatch(repoRoot, baseRef) {
     ]).trim();
     const commit = git(['rev-parse', '--verify', `${sha}^{commit}`]).trim();
     git(['merge-base', '--is-ancestor', commit, base]);
-    return git(['show', '--format=', commit, '--', ADMISSION_SOURCE]);
+    return git([
+      'show',
+      '--format=',
+      '--no-color',
+      '--no-ext-diff',
+      '--unified=1000000',
+      commit,
+      '--',
+      ADMISSION_SOURCE,
+    ]);
   };
 }
 

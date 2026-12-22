@@ -323,6 +323,15 @@ test('each dated mount rule admits only the apps it lists', () => {
 
 const ruleLine = (rule, apps) =>
   `+  '${rule}': Object.freeze([${apps.map((app) => `'${app}'`).join(', ')}]),`;
+// A whole-file patch whose rules object holds the given patch lines.
+const rulesPatch = (...lines) =>
+  [
+    '@@ -1,2 +1,3 @@',
+    ' const GATEWAY_MOUNT_ADMISSION_RULES = Object.freeze({',
+    ...lines,
+    ' });',
+    '',
+  ].join('\n');
 const admissionProblems = (sha, patches, mountsAdded = ['research']) =>
   admissionCommitProblems(
     configPath,
@@ -338,17 +347,17 @@ test('a commit decision admits an added mount only from the commit adding its da
   const sha = 'a'.repeat(40);
   const rule = 'IRIS-GATEWAY-MOUNT-ADMISSION-20261206';
   assert.deepEqual(
-    admissionProblems(sha, { [sha]: ruleLine(rule, ['research']) }),
+    admissionProblems(sha, { [sha]: rulesPatch(ruleLine(rule, ['research'])) }),
     []
   );
   for (const patch of [
     '',
-    ` ${ruleLine(rule, ['research']).slice(1)}`,
-    `-${ruleLine(rule, ['research']).slice(1)}`,
-    ruleLine(rule, ['forms']),
-    ruleLine('IRIS-GATEWAY-MOUNT-ADMISSION-20261128', ['research']),
-    ruleLine('IRIS-GATEWAY-MOUNT-ADMISSION-20990101', ['research']),
-    `+// ${rule} research`,
+    rulesPatch(` ${ruleLine(rule, ['research']).slice(1)}`),
+    rulesPatch(`-${ruleLine(rule, ['research']).slice(1)}`),
+    rulesPatch(ruleLine(rule, ['forms'])),
+    rulesPatch(ruleLine('IRIS-GATEWAY-MOUNT-ADMISSION-20261128', ['research'])),
+    rulesPatch(ruleLine('IRIS-GATEWAY-MOUNT-ADMISSION-20990101', ['research'])),
+    rulesPatch(`+// ${rule} research`),
   ])
     assert.match(
       admissionProblems(sha, { [sha]: patch }).join('\n'),
@@ -359,6 +368,63 @@ test('a commit decision admits an added mount only from the commit adding its da
     admissionProblems(sha, {}).join('\n'),
     /cannot read admission commit a{40} for the \/research mount/u
   );
+});
+
+const patchProblems = (patch, apps) =>
+  admissionProblems('a'.repeat(40), { ['a'.repeat(40)]: patch }, apps);
+
+test('rule lists may span lines and hold comments', () => {
+  const rule = "'IRIS-GATEWAY-MOUNT-ADMISSION-20261206'";
+  const check = (lines) => patchProblems(rulesPatch(lines)).join('\n');
+  for (const lines of [
+    `+${rule}: freeze([\n+'docs', // first\n+'research',\n+]),`,
+    ` ${rule}: freeze([\n 'docs',\n+'research',\n ]),`,
+    `+/* } ]); */ ${rule}:\n+Object.freeze(['research'])`,
+  ])
+    assert.equal(check(lines), '', lines);
+  for (const lines of [
+    // Named in a comment only.
+    `+${rule}: freeze([\n+// 'research',\n+'docs',\n+]),`,
+    `+${rule}: freeze(['docs' /* 'research' */]),`,
+    // Already admitted, and only split over lines here.
+    `-${rule}: freeze(['research']),\n+${rule}: freeze([\n+'research',\n+]),`,
+  ])
+    assert.match(check(lines), /does not add a dated rule naming/u, lines);
+});
+
+test('rules in an unreadable form are refused', () => {
+  const line = ruleLine('IRIS-GATEWAY-MOUNT-ADMISSION-20261206', ['research']);
+  const patch = rulesPatch(line);
+  for (const unreadable of [
+    line,
+    patch.replace("['research']", "[...OTHER, 'research']"),
+    patch.replace("['research']", "['research'].concat(OTHER)"),
+    patch.replace("'research'", '"research"'),
+    patch.replace("'research'", "'re\\u0073earch', 'research'"),
+    patch.replace("'research'", "'docs' 'research'"),
+    patch.replace("['research']", "['research'"),
+    patch.replace(' });', ' })'),
+    patch.replace(' });', ' /* });'),
+    patch.replace('Object.freeze({', '({'),
+    rulesPatch(line, line),
+    rulesPatch(' ...OTHER,', line),
+    rulesPatch('-  ...OTHER,', line),
+    `${patch}${patch.slice(patch.indexOf('\n') + 1)}`,
+    `${patch}${patch}`,
+  ])
+    assert.match(
+      patchProblems(unreadable).join('\n'),
+      /cannot read the dated rules in commit a{40} for the \/research mount/u,
+      unreadable
+    );
+});
+
+test('the rules in this repository stay readable', () => {
+  const file = require.resolve('./gateway-mount-admission.js');
+  const source = fs.readFileSync(file, 'utf8');
+  const patch = `@@ -0,0 +1,9 @@\n${source.replace(/^/gmu, '+')}`;
+  const apps = ['research', 'docs', 'sheets', 'slides', 'wiki', 'whiteboards'];
+  assert.deepEqual(patchProblems(patch, apps), []);
 });
 
 test('a landed commit that does not add the Research rule is rejected', () => {
@@ -389,7 +455,9 @@ test('the Research rule admits a clean Research mount and never a config with an
   const sha = 'd'.repeat(40);
   const decision = `https://github.com/tutur3u/platform/commit/${sha}`;
   const patches = {
-    [sha]: ruleLine('IRIS-GATEWAY-MOUNT-ADMISSION-20261206', ['research']),
+    [sha]: rulesPatch(
+      ruleLine('IRIS-GATEWAY-MOUNT-ADMISSION-20261206', ['research'])
+    ),
   };
   const clean = addedGatewayMounts(config('ai'), config('ai', 'research'));
   assert.deepEqual(clean, ['research']);
@@ -413,7 +481,7 @@ test('the Research rule never admits a gateway config with an unsafe key', () =>
   const sha = 'e'.repeat(40);
   const readCommitPatch = (commit) => {
     if (commit !== sha) throw new Error(`unknown commit ${commit}`);
-    return `+  '${rule}': Object.freeze(['research']),\n`;
+    return rulesPatch(ruleLine(rule, ['research']));
   };
   const research = binding('research');
   const base = '{ "services": [] }';
@@ -503,6 +571,7 @@ function createAdmissionFixtureRepo(t) {
 
   return {
     repo,
+    commitRule,
     initial,
     landedRule,
     mainTip,
@@ -512,6 +581,30 @@ function createAdmissionFixtureRepo(t) {
     shallow2,
   };
 }
+
+test('gitCommitPatch shows the whole file, so a long rule list stays readable', (t) => {
+  const { repo, commitRule } = createAdmissionFixtureRepo(t);
+  const body = (...apps) =>
+    `const GATEWAY_MOUNT_ADMISSION_RULES = Object.freeze({
+  'IRIS-GATEWAY-MOUNT-ADMISSION-20261206': Object.freeze([
+${apps.map((app) => `    '${app}',`).join('\n')}
+  ]),
+});
+`;
+  const others = [...'abcdefgh'];
+  commitRule(body(...others), 'chore: long rule');
+  const added = commitRule(body(...others, 'research'), 'chore: add research');
+  const reordered = commitRule(body('research', ...others), 'chore: reorder');
+  const check = (sha) =>
+    admissionCommitProblems(
+      configPath,
+      allowlist(`https://github.com/tutur3u/platform/commit/${sha}`),
+      ['research'],
+      gitCommitPatch(repo, reordered)
+    );
+  assert.deepEqual(check(added), []);
+  assert.match(check(reordered).join('\n'), /does not add a dated rule/u);
+});
 
 test('gitCommitPatch reads a landed ancestor commit and refuses non-ancestors, change-only commits, missing base and shallow clones', (t) => {
   const {
