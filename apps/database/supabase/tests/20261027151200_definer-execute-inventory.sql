@@ -297,7 +297,7 @@ INSERT INTO definer_execute_expected VALUES
   ('public.get_workspace_storage_limit(uuid)', true, true),
   ('public.get_workspace_task_history(uuid,integer,integer,text,text,uuid,text,timestamp with time zone,timestamp with time zone)', true, true),
   ('public.get_workspace_time_tracking_stats(uuid,timestamp with time zone)', false, true),
-  ('public.get_workspace_user_audit_view(uuid,timestamp with time zone,timestamp with time zone,text,text,text,text,text,integer,integer)', true, true),
+  ('public.get_workspace_user_audit_view(uuid,timestamp with time zone,timestamp with time zone,text,text,text,text,text,integer,integer)', false, true),
   ('public.get_workspace_user_id(uuid,uuid)', false, true),
   ('public.get_workspace_users_require_attention(uuid,uuid[],uuid)', false, true),
   ('public.get_workspace_wallets_expense(uuid,timestamp with time zone,timestamp with time zone,boolean)', false, true),
@@ -348,8 +348,8 @@ INSERT INTO definer_execute_expected VALUES
   ('public.list_immediate_notification_email_configs(text[])', false, true),
   ('public.list_product_feedback_staff(uuid,text,text,text,integer,timestamp with time zone,uuid)', false, true),
   ('public.list_trusted_subjects_for_cache(numeric)', false, true),
-  ('public.list_workspace_user_audit_bucket_counts(uuid,timestamp with time zone,timestamp with time zone,text,text,text,text,text)', true, true),
-  ('public.list_workspace_user_audit_feed(uuid,timestamp with time zone,timestamp with time zone,text,text,text,text,integer,integer)', true, true),
+  ('public.list_workspace_user_audit_bucket_counts(uuid,timestamp with time zone,timestamp with time zone,text,text,text,text,text)', false, true),
+  ('public.list_workspace_user_audit_feed(uuid,timestamp with time zone,timestamp with time zone,text,text,text,text,integer,integer)', false, true),
   ('public.list_workspace_user_audit_records(uuid,timestamp with time zone,timestamp with time zone)', false, true),
   ('public.lose_tulearn_heart(uuid,uuid)', false, true),
   ('public.merge_workspace_users(uuid,uuid,uuid)', true, true),
@@ -445,7 +445,7 @@ INSERT INTO definer_execute_expected VALUES
   ('public.store_task_metadata_before_delete()', true, true),
   ('public.submit_product_feedback(uuid,uuid,text,text)', false, true),
   ('public.submit_product_feedback_with_media(uuid,uuid,text,text,text)', false, true),
-  ('public.summarize_workspace_user_audit_feed(uuid,timestamp with time zone,timestamp with time zone,text,text,text,text)', true, true),
+  ('public.summarize_workspace_user_audit_feed(uuid,timestamp with time zone,timestamp with time zone,text,text,text,text)', false, true),
   ('public.sync_external_project_entry_taxonomy_assignments()', true, true),
   ('public.sync_my_notifications()', true, true),
   ('public.sync_user_details()', true, true),
@@ -483,7 +483,7 @@ INSERT INTO definer_execute_expected VALUES
   ('public.validate_task_template_scope()', true, true),
   ('public.workspace_has_available_seats(uuid)', true, true),
   ('public.workspace_user_audit_feed(uuid,timestamp with time zone,timestamp with time zone)', false, true),
-  ('public.workspace_user_audit_filtered_feed(uuid,timestamp with time zone,timestamp with time zone,text,text,text,text)', true, true);
+  ('public.workspace_user_audit_filtered_feed(uuid,timestamp with time zone,timestamp with time zone,text,text,text,text)', false, true);
 -- C's administrative summaries admit only service_role.
 CREATE TEMP TABLE definer_service_role_only_expected (signature text PRIMARY KEY);
 INSERT INTO definer_service_role_only_expected VALUES
