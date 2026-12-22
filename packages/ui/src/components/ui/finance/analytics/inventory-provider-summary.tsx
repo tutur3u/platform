@@ -19,6 +19,19 @@ function formatCurrency(value: number, currency: string) {
   }).format(value);
 }
 
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * Date-only values expand to the given UTC time of that day. Full timestamps
+ * already name an exact moment, so they are kept as they are.
+ */
+function toRangeBoundary(value: string | null | undefined, utcTime: string) {
+  if (!value) return undefined;
+  return new Date(
+    DATE_ONLY.test(value) ? `${value}T${utcTime}Z` : value
+  ).toISOString();
+}
+
 export function InventoryProviderSummary({
   canManageFinance,
   currency,
@@ -47,13 +60,9 @@ export function InventoryProviderSummary({
     queryFn: () =>
       listInventoryFinanceEntries(wsId, {
         currency,
-        endDate: endDate
-          ? new Date(`${endDate}T23:59:59.999Z`).toISOString()
-          : undefined,
+        endDate: toRangeBoundary(endDate, '23:59:59.999'),
         limit: 1,
-        startDate: startDate
-          ? new Date(`${startDate}T00:00:00.000Z`).toISOString()
-          : undefined,
+        startDate: toRangeBoundary(startDate, '00:00:00.000'),
       }),
   });
   if (!canManageFinance) return null;
