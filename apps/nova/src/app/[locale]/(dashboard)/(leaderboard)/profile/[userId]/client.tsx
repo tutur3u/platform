@@ -42,9 +42,9 @@ import { cn } from '@tuturuuu/utils/format';
 import { format, formatDistanceToNow } from 'date-fns';
 import { motion } from 'framer-motion';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { EditProfileButton } from './edit-profile-button';
 
 interface RecentActivity {
   id: string;
@@ -98,8 +98,6 @@ export default function UserProfileClient({
 }: {
   profile: ProfileData;
 }) {
-  const router = useRouter();
-
   const [copied, setCopied] = useState(false);
   const { data: user } = useQuery({
     queryKey: ['current-user-profile'],
@@ -336,15 +334,7 @@ export default function UserProfileClient({
                 <TooltipContent>{t('share-profile')}</TooltipContent>
               </Tooltip>
             </TooltipProvider>
-            {isCurrentUser && (
-              <Button
-                onClick={() => router.push('/settings/profile')}
-                variant="outline"
-                className="gap-2 rounded-full"
-              >
-                <span>{t('edit-profile')}</span>
-              </Button>
-            )}
+            {isCurrentUser && <EditProfileButton />}
           </div>
         </div>
 
