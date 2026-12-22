@@ -130,7 +130,8 @@ begin
       hint = 'The contact still has data that a merge does not move.';
   end if;
   if v_left then
-    raise exception 'Merge source changed during merge' using errcode = '40001',
+    -- Not 40001: the API may repeat that by itself, and only a new merge helps.
+    raise exception 'Merge source changed during merge' using errcode = 'P0001',
       hint = 'Rows were added while the merge was running. Merge again.';
   end if;
 end;

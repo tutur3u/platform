@@ -131,7 +131,7 @@ select is((select answer from answers where source = 199), 'merged', 'a merge in
 set local role authenticated;
 insert into answers values ('too early', 199, pg_temp.try_merge('last step', 199));
 reset role;
-select is((select answer from answers where way = 'too early'), '40001 Merge source changed during merge',
+select is((select answer from answers where way = 'too early'), 'P0001 Merge source changed during merge',
   'the last step refuses rows that were added during a merge');
 select is((select count(*)::int from public.user_feedbacks where user_id = pg_temp.id(199)), 1, 'those rows are still there');
 update public.user_feedbacks set user_id = pg_temp.id(100) where user_id = pg_temp.id(199);
