@@ -40,25 +40,46 @@ const row = (id: string, title: string, is_encrypted: boolean) => ({
 
 function schedule(
   rows: ReturnType<typeof row>[],
-  fails: (id: string) => boolean = () => false
+  refusal: (id: string) => object | null = () => null,
+  onRead: () => void = () => {}
 ) {
   const update = vi.fn();
   // There is no insert or upsert here, so a call to one fails the request.
   mocks.createAdminClient.mockResolvedValue({
     from: () => ({
       select: () => ({
-        eq: () => ({ eq: async () => ({ data: rows, error: null }) }),
-      }),
-      update: (values: unknown) => ({
-        eq: (_id: string, id: string) => ({
-          eq: async (_ws: string, wsId: string) => {
-            update(id, wsId, values);
-            if (fails(id)) return { error: new Error('no connection') };
-            Object.assign(rows.find((item) => item.id === id) ?? {}, values);
-            return { error: null };
+        eq: () => ({
+          eq: async () => {
+            const data = rows.map((item) => ({ ...item }));
+            onRead();
+            return { data, error: null };
           },
         }),
       }),
+      update: (values: object) => {
+        const filters: Record<string, unknown> = {};
+        const query = {
+          eq: (column: string, value: unknown) => {
+            filters[column] = value;
+            return query;
+          },
+          select: async () => {
+            const id = String(filters.id);
+            update(id, filters.ws_id, values);
+            const error = refusal(id);
+            if (error) return { data: null, error };
+            const matches = rows.filter((item) =>
+              Object.entries(filters).every(
+                ([column, value]) =>
+                  item[column as keyof typeof item] === value
+              )
+            );
+            for (const item of matches) Object.assign(item, values);
+            return { data: matches.map((item) => ({ id: item.id })), error };
+          },
+        };
+        return query;
+      },
     }),
   });
   const response = POST(
@@ -162,7 +183,9 @@ describe('the automatic schedule of a workspace', () => {
     mocks.schedule.mockReturnValueOnce(plan).mockReturnValueOnce(plan);
 
     // The second group of 20 has one failure, so the third is not started.
-    const first = schedule(rows, (id) => id === 'event-25');
+    const first = schedule(rows, (id) =>
+      id === 'event-25' ? new Error('no connection') : null
+    );
     expect((await first.response).status).toBe(500);
     expect(rows).toEqual([
       ...planned.slice(0, 25),
@@ -175,5 +198,73 @@ describe('the automatic schedule of a workspace', () => {
     expect((await second.response).status).toBe(200);
     expect(second.update).toHaveBeenCalledTimes(45);
     expect(rows).toEqual(planned);
+  });
+
+  /** Moves every event to the next day. */
+  const nextDay = (rows: ReturnType<typeof row>[]) => ({
+    events: rows.map(({ id, start_at, end_at }) => ({
+      id,
+      name: id,
+      range: {
+        start: dayjs(start_at).add(1, 'day'),
+        end: dayjs(end_at).add(1, 'day'),
+      },
+      taskId: id,
+    })),
+    logs: [],
+  });
+
+  it('saves the later groups when the database guards one event', async () => {
+    const rows = Array.from({ length: 45 }, (_, index) =>
+      row(`event-${index}`, STORED_TITLE, true)
+    );
+    const plan = nextDay(rows);
+    mocks.schedule.mockReturnValueOnce(plan);
+
+    const { response } = schedule(rows, (id) =>
+      id === 'event-5'
+        ? {
+            code: '40001',
+            message: 'Google event requires operation generation guard',
+          }
+        : null
+    );
+
+    expect((await response).status).toBe(200);
+    for (const [index, { range }] of plan.events.entries())
+      expect(rows[index]?.start_at).toBe(
+        index === 5 ? start.toISOString() : range.start.toISOString()
+      );
+  });
+
+  it('still fails on any other refused write', async () => {
+    const rows = [row('event-1', 'Planning', false)];
+    mocks.schedule.mockReturnValueOnce(nextDay(rows));
+    const { response } = schedule(rows, () => ({
+      code: '40001',
+      message: 'could not serialize access',
+    }));
+    expect((await response).status).toBe(500);
+  });
+
+  it.each([
+    ['locked', { locked: true }],
+    ['moved', { start_at: start.add(5, 'minute').toISOString() }],
+    ['made longer', { end_at: start.add(2, 'hour').toISOString() }],
+  ])('leaves an event alone that was %s during the run', async (_, edit) => {
+    const rows = [
+      row('event-1', 'Planning', false),
+      row('event-2', 'Review', false),
+    ];
+    mocks.schedule.mockReturnValueOnce(nextDay(rows));
+    const edited = { ...rows[0], ...edit };
+    const { response } = schedule(
+      rows,
+      () => null,
+      () => Object.assign(rows[0] ?? {}, edit)
+    );
+    expect((await response).status).toBe(200);
+    expect(rows[0]).toEqual(edited);
+    expect(rows[1]?.start_at).toBe(start.add(1, 'day').toISOString());
   });
 });

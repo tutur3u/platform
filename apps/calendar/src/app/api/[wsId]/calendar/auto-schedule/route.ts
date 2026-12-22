@@ -13,6 +13,14 @@ import { createCalendarOptimizer } from './tools';
 
 const UPDATE_BATCH = 20;
 
+/** The database refuses this write for an event with a recorded change. */
+function isGuardedEventError(error: { code?: string; message?: string }) {
+  return (
+    error.code === '40001' &&
+    error.message === 'Google event requires operation generation guard'
+  );
+}
+
 export interface DateRange {
   start: dayjs.Dayjs;
   end: dayjs.Dayjs;
@@ -153,14 +161,22 @@ export async function POST(
           });
 
           // Every event is scheduled as one block under its own id.
-          const eventIds = new Set(newFlexibleEvents.map(({ id }) => id));
-          if (newScheduledEvents.some(({ id }) => !eventIds.has(id)))
-            throw new Error('Failed to save new schedule: unknown event');
+          const stored = new Map(
+            (flexibleEventsData ?? []).map((event) => [event.id, event])
+          );
+          const changes = newScheduledEvents.map((event) => {
+            const current = stored.get(event.id);
+            if (!current)
+              throw new Error('Failed to save new schedule: unknown event');
+            return { event, current };
+          });
 
-          // Only the times are written. Titles stay as they are stored.
-          for (let i = 0; i < newScheduledEvents.length; i += UPDATE_BATCH) {
+          // Only the times are written. Titles stay as they are stored. An
+          // event that was locked or moved since it was read matches nothing.
+          let skipped = 0;
+          for (let i = 0; i < changes.length; i += UPDATE_BATCH) {
             const results = await Promise.all(
-              newScheduledEvents.slice(i, i + UPDATE_BATCH).map((event) =>
+              changes.slice(i, i + UPDATE_BATCH).map(({ event, current }) =>
                 sbAdmin
                   .from('workspace_calendar_events')
                   .update({
@@ -169,9 +185,16 @@ export async function POST(
                   })
                   .eq('id', event.id)
                   .eq('ws_id', wsId)
+                  .eq('locked', false)
+                  .eq('start_at', current.start_at)
+                  .eq('end_at', current.end_at)
+                  .select('id')
               )
             );
-            const error = results.find((result) => result.error)?.error;
+            skipped += results.filter(({ data }) => !data?.length).length;
+            const error = results.find(
+              (result) => result.error && !isGuardedEventError(result.error)
+            )?.error;
             if (error) {
               console.error(
                 `[AUTO-SCHEDULE-${requestId}] Failed to update events:`,
@@ -182,7 +205,7 @@ export async function POST(
           }
 
           console.log(
-            `[AUTO-SCHEDULE-${requestId}] Scheduling complete. Logs:`,
+            `[AUTO-SCHEDULE-${requestId}] Scheduling complete. ${skipped} events left as they are. Logs:`,
             logs
           );
           return { message: 'Optimization complete!' };
