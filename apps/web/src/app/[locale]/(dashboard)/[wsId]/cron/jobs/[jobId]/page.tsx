@@ -5,7 +5,6 @@ import {
   PowerOff,
   XCircle,
 } from '@tuturuuu/icons';
-import { createClient } from '@tuturuuu/supabase/next/server';
 import { Button } from '@tuturuuu/ui/button';
 import {
   Card,
@@ -20,6 +19,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { CustomDataTable } from '@/components/custom-data-table';
+import { getWorkspaceCronReader } from '@/lib/managed-cron/workspace-reader';
 import { getColumns } from '../../executions/columns';
 import type {
   ManagedWorkspaceCronExecution,
@@ -41,6 +41,10 @@ type CronJobDetails = Pick<
   | 'name'
   | 'next_run_at'
   | 'schedule'
+>;
+
+type CronReader = NonNullable<
+  Awaited<ReturnType<typeof getWorkspaceCronReader>>
 >;
 
 interface SearchParams {
@@ -65,11 +69,13 @@ export default async function DatasetCronJobDetailsPage({
 }: Props) {
   const { locale, wsId, jobId } = await params;
   const t = await getTranslations();
-  const job = await getJob(wsId, jobId);
-
+  const reader = await getWorkspaceCronReader(wsId);
+  if (!reader) notFound();
+  // The runs below are read by job, so the job has to be this workspace's.
+  const job = await getJob(reader, jobId);
   if (!job) notFound();
 
-  const { data, count } = await getData(wsId, jobId, await searchParams);
+  const { data, count } = await getData(reader, jobId, await searchParams);
 
   const executions = data.map((e) => ({
     ...e,
@@ -220,24 +226,23 @@ export default async function DatasetCronJobDetailsPage({
 }
 
 async function getJob(
-  wsId: string,
+  reader: CronReader,
   jobId: string
 ): Promise<CronJobDetails | null> {
-  const supabase = await createClient();
-  const { data } = await supabase
+  const { data } = await reader.sbAdmin
     .from('workspace_cron_jobs')
     .select(
       'id, name, schedule, active, endpoint_url, last_run_at, next_run_at'
     )
     .eq('id', jobId)
-    .eq('ws_id', wsId)
+    .eq('ws_id', reader.wsId)
     .single();
 
   return data;
 }
 
 async function getData(
-  wsId: string,
+  reader: CronReader,
   jobId: string,
   {
     q,
@@ -246,9 +251,7 @@ async function getData(
     retry = true,
   }: SearchParams & { retry?: boolean } = {}
 ) {
-  const supabase = await createClient();
-
-  const queryBuilder = supabase
+  const queryBuilder = reader.sbAdmin
     .from('workspace_cron_executions')
     .select('*', { count: 'exact' })
     .eq('job_id', jobId)
@@ -266,7 +269,7 @@ async function getData(
 
   if (error) {
     if (!retry) throw error;
-    return getData(wsId, jobId, { q, pageSize, retry: false });
+    return getData(reader, jobId, { q, pageSize, retry: false });
   }
 
   return { data, count } as unknown as {

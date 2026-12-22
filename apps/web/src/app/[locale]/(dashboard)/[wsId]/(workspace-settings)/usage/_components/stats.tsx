@@ -515,7 +515,6 @@ export async function AIDatasetsStats({ wsId }: { wsId: string }) {
 }
 
 export async function AICronJobsStats({ wsId }: { wsId: string }) {
-  const supabase = await createClient();
   const permissions = await getPermissions({ wsId });
   if (!permissions) notFound();
   const { containsPermission } = permissions;
@@ -526,7 +525,9 @@ export async function AICronJobsStats({ wsId }: { wsId: string }) {
     );
   }
 
-  const { count } = await supabase
+  // Counted with the server client after the permission check above.
+  const sbAdmin = await createAdminClient();
+  const { count } = await sbAdmin
     .from('workspace_cron_jobs')
     .select('id', { count: 'exact', head: true })
     .eq('ws_id', wsId);
