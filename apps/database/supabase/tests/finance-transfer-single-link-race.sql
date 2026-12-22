@@ -8,7 +8,8 @@ as $$ select ('00223031-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid $$;
 create function pg_temp.clear_transfer_race() returns void language sql as $$
   delete from public.wallet_transactions where id in (pg_temp.ftr(30), pg_temp.ftr(31), pg_temp.ftr(32));
   delete from private.workspace_wallets where id in (pg_temp.ftr(20), pg_temp.ftr(21));
-  delete from public.workspaces where id = pg_temp.ftr(10);
+  -- A new user also gets a personal workspace.
+  delete from public.workspaces where creator_id = pg_temp.ftr(1);
   delete from public.users where id = pg_temp.ftr(1);
 $$;
 

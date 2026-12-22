@@ -6,7 +6,8 @@ create function pg_temp.fcr(n integer) returns uuid language sql immutable
 as $$ select ('00223205-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid $$;
 
 create function pg_temp.clear_checked_race() returns void language sql as $$
-  delete from public.workspaces where id = pg_temp.fcr(10);
+  -- A new user also gets a personal workspace.
+  delete from public.workspaces where creator_id = pg_temp.fcr(1);
   delete from public.users where id = pg_temp.fcr(1);
 $$;
 
