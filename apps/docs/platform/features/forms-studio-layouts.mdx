@@ -128,6 +128,10 @@ Covered by `route-privacy.test.ts`, `route-permissions.test.ts` and
   option had an older, readable one. It is never shown as another option.
 - **Searching responses:** a search looks at respondent emails, question titles
   and answers as shown, not at stored option values.
+- **Changed question types:** statistics leave out answers given under a type
+  that means something else, such as a 1-5 rating before a change to NPS. The
+  responses table and exports still show them.
 
-Covered by `option-value-changes.test.tsx`, `answer-utils.test.ts`,
-`form-rows.test.ts` and the responses export `route.test.ts`.
+Covered by `question-types.test.ts`, `option-value-changes.test.tsx`,
+`answer-utils.test.ts`, `form-rows.test.ts` and the responses export
+`route.test.ts`.

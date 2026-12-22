@@ -3,6 +3,7 @@ import {
   restoreAnswerForQuestion,
 } from './answer-utils';
 import {
+  canSummarizeAnswerAs,
   isAnswerableQuestionType,
   isOptionListQuestionType,
   isTextInputQuestionType,
@@ -216,7 +217,11 @@ export function buildQuestionAnalytics(
       continue;
     }
     const analytics = questionMap.get(question.id);
-    if (!analytics) {
+    // The question may have had another type when this was answered.
+    if (
+      !analytics ||
+      !canSummarizeAnswerAs(answer.question_type, analytics.question.type)
+    ) {
       continue;
     }
 

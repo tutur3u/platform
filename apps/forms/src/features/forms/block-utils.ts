@@ -103,3 +103,28 @@ export function isNonAnswerableQuestionType(
 ): boolean {
   return (NON_ANSWERABLE_BLOCK_TYPES as readonly string[]).includes(type);
 }
+
+/**
+ * Whether an answer given while its question had the type `stored` still means
+ * the same in the statistics of its type `current`. A 5 on a 1-5 rating is not
+ * a 5 on NPS, and choices are stored as values rather than as text. One choice
+ * is a valid answer to a question that now takes several, but not the reverse.
+ * An answer without a stored type is counted: nothing shows it had another.
+ */
+export function canSummarizeAnswerAs(
+  stored: string,
+  current: FormQuestionInput['type']
+): boolean {
+  if (!stored || stored === current) return true;
+
+  const isText = (type: string) =>
+    type === 'long_text' ||
+    (TEXT_INPUT_BLOCK_TYPES as readonly string[]).includes(type);
+  // Averaging a phone number or other text as a number means nothing.
+  if (isText(stored)) return isText(current) && current !== 'number';
+
+  return (
+    (stored === 'single_choice' || stored === 'dropdown') &&
+    ['single_choice', 'dropdown', 'multiple_choice'].includes(current)
+  );
+}
