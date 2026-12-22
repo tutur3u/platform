@@ -137,6 +137,19 @@ describe('home', () => {
     expect(screen.queryByText('Sam')).toBeNull();
   });
 
+  test('retry after an unlinked only child shows no linked children', async () => {
+    let linked = true;
+    const backend = new FakeBackend({
+      [CHILDREN_PATH]: () => json(childrenJson(linked ? [childA] : [])),
+      [childPath(childA)]: () => status(404),
+    });
+    await renderApp({ auth: new FakeAuth(parent), backend });
+    await screen.findByText(/no longer linked/);
+    linked = false;
+    await pressText('Try again');
+    expect(await screen.findByText('No linked children yet')).toBeOnTheScreen();
+  });
+
   test('401 signs out and clears data', async () => {
     const backend = new FakeBackend({ [CHILDREN_PATH]: () => status(401) });
     const auth = new FakeAuth(parent);
@@ -173,6 +186,7 @@ describe('home', () => {
     await renderApp({ auth: new FakeAuth(parent) });
     await screen.findByText('Reading');
     await press('accountMenu');
+    expect(screen.getByLabelText('Show menu')).toBeOnTheScreen();
     expect(screen.getByText(/parent@example.test/)).toBeOnTheScreen();
     await press('language-vi');
     expect(
@@ -204,6 +218,8 @@ describe.each(supportedLanguages)('in %s', (language) => {
     expect(body.props.numberOfLines).toBeUndefined();
     expect(body.props.accessibilityLabel).toBe(`${t('result')}\n${report}`);
     expect(screen.getByText('<b>Next report</b>')).toBeOnTheScreen();
+    await pressTab('grades');
+    expect(screen.getByText('8/10')).toBeOnTheScreen();
   });
 
   test('incomplete invoices never imply no invoices', async () => {

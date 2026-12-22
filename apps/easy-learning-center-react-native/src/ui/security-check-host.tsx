@@ -1,5 +1,10 @@
 import { useSyncExternalStore } from 'react';
-import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import {
+  ScrollView,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { Button, Dialog, Portal, Text, useTheme } from 'react-native-paper';
 import { WebView } from 'react-native-webview';
 import type { TurnstileChallenge } from '../auth/security-check';
@@ -56,6 +61,7 @@ function SecurityCheckDialog(props: {
   const { t } = useStrings();
   const { colors } = useTheme();
   const { challenge, attempt, failed } = props;
+  const { height } = useWindowDimensions();
   useAnnouncement(failed ? t('securityCheckFailed') : null);
   return (
     <Portal>
@@ -67,17 +73,23 @@ function SecurityCheckDialog(props: {
         testID="securityCheckDialog"
       >
         <Dialog.Title>{t('securityCheckTitle')}</Dialog.Title>
-        <Dialog.Content style={styles.content}>
-          <Text variant="bodyMedium">{t('securityCheckBody')}</Text>
-          <Widget key={attempt} challenge={challenge} attempt={attempt} />
-          {failed ? (
-            <Text
-              accessibilityLiveRegion="polite"
-              style={{ color: colors.error }}
-            >
-              {t('securityCheckFailed')}
-            </Text>
-          ) : null}
+        <Dialog.Content>
+          {/* Scrolls at large text so Cancel and Retry stay on screen. */}
+          <ScrollView
+            style={{ maxHeight: height * 0.45 }}
+            contentContainerStyle={styles.content}
+          >
+            <Text variant="bodyMedium">{t('securityCheckBody')}</Text>
+            <Widget key={attempt} challenge={challenge} attempt={attempt} />
+            {failed ? (
+              <Text
+                accessibilityLiveRegion="polite"
+                style={{ color: colors.error }}
+              >
+                {t('securityCheckFailed')}
+              </Text>
+            ) : null}
+          </ScrollView>
         </Dialog.Content>
         <Dialog.Actions>
           <Button testID="securityCheckCancel" onPress={challenge.cancel}>

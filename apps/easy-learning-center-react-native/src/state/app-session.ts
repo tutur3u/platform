@@ -20,14 +20,22 @@ export class AppSession extends Store<AppSessionState> {
   }
 
   async start(): Promise<void> {
-    await this.auth.start();
+    try {
+      await this.auth.start();
+    } catch {
+      // A session that cannot be restored opens at sign-in, never a blank app.
+    }
     this.auth.onUserChange((user) => this.onUser(user));
     this.set({ ...this.open(this.auth.currentUser), ready: true });
   }
 
   readonly signOut = async (): Promise<void> => {
     this.close();
-    await this.auth.signOut();
+    try {
+      await this.auth.signOut();
+    } catch {
+      console.warn('The stored session could not be fully removed.');
+    }
   };
 
   private onUser(user: ParentUser | null): void {

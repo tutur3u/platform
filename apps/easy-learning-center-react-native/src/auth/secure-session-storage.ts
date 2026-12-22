@@ -11,7 +11,8 @@ const options: SecureStore.SecureStoreOptions = {
 
 /** Keeps the session in the iOS keychain or Android keystore. */
 export const secureSessionStorage: SupportedStorage = {
-  getItem: (key) => SecureStore.getItemAsync(key, options),
+  // An unreadable entry opens signed out; the next sign-in overwrites it.
+  getItem: (key) => SecureStore.getItemAsync(key, options).catch(() => null),
   setItem: (key, value) => SecureStore.setItemAsync(key, value, options),
   removeItem: (key) => SecureStore.deleteItemAsync(key, options),
 };

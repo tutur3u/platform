@@ -11,6 +11,7 @@ import type { AppSession } from '../state/app-session';
 import { HomeScreen } from './home-screen';
 import { paperSettings } from './icon';
 import { LoginScreen } from './login-screen';
+import { LoadingView } from './state-views';
 import { themes } from './theme';
 
 export type AppServices = {
@@ -18,16 +19,23 @@ export type AppServices = {
   session: AppSession;
   challenge: SecurityChallenge;
   missingConfig: string[];
-  language: Language;
 };
 
-export function App({ services }: { services: AppServices }) {
+export function App({
+  services,
+  deviceLanguage,
+}: {
+  services: AppServices;
+  deviceLanguage: Language;
+}) {
   const { session } = services;
   const { ready, user, controller } = useSyncExternalStore(
     session.subscribe,
     session.getSnapshot
   );
-  const [language, setLanguage] = useState(services.language);
+  // Follows the device until the parent picks a language.
+  const [picked, setPicked] = useState<Language | null>(null);
+  const language = picked ?? deviceLanguage;
   const scheme = useColorScheme() === 'dark' ? 'dark' : 'light';
 
   return (
@@ -35,13 +43,15 @@ export function App({ services }: { services: AppServices }) {
       <PaperProvider theme={themes[scheme]} settings={paperSettings}>
         <StringsProvider language={language}>
           <StatusBar style="auto" />
-          {!ready ? null : user && controller ? (
+          {!ready ? (
+            <LoadingView />
+          ) : user && controller ? (
             <HomeScreen
               key={user.id}
               user={user}
               controller={controller}
               onSignOut={session.signOut}
-              onLanguage={setLanguage}
+              onLanguage={setPicked}
             />
           ) : (
             <LoginScreen

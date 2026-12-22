@@ -1,0 +1,57 @@
+---
+title: "EASY React Native app"
+description: "Run, test and troubleshoot the Expo parent app for EASY Learning Center."
+updatedAt: "2026-12-22"
+audience: developers
+---
+
+`apps/easy-learning-center-react-native` is the React Native parent app for EASY
+Learning Center. It matches the Flutter app in `apps/easy-learning-center`:
+change behavior, strings and security rules in both together. The
+[app README](https://github.com/tutur3u/platform/blob/main/apps/easy-learning-center-react-native/README.md)
+lists its configuration, application IDs and release signing.
+
+## Run a development build
+
+Expo Go lacks the app's native modules. Compile a development build once, then
+start only Metro while native code is unchanged:
+
+```bash
+cd apps/easy-learning-center-react-native
+bun run ios       # or: bun run android
+bun run start
+```
+
+`ios/` and `android/` are generated from `app.config.ts` and ignored by Git.
+Edit the config or a file in `plugins/`, then run `bun run prebuild`; edits made
+directly in the generated folders are lost.
+
+## Install rules
+
+- Add packages with `bun add` in the app folder. Bun's isolated installs hide
+  undeclared packages, so anything compiled code imports, such as
+  `@babel/runtime`, must be a direct dependency.
+- `react` and `typescript` follow the repository, not Expo's suggested versions.
+  Before an SDK upgrade, check that the new React Native accepts that React.
+- Keep `babel.config.js` absent. Expo resolves its own preset, which the app
+  folder cannot see by name.
+
+## Session rules to preserve
+
+- Refresh an expired session before judging it against the required-MFA policy,
+  and check the refreshed session before using its token.
+- An unreachable server keeps the session and shows offline.
+- A new sign-in waits for a sign-out in progress, because signing out removes
+  whatever session is stored. Auth events during sign-out are ignored.
+
+`test/session.test.ts` covers these against the real auth client.
+
+## Check a change
+
+```bash
+bun run type-check
+bun run test
+```
+
+Jest does no layout. Check the keyboard, 200% text, landscape and the
+screen-reader order on an iOS and an Android device.

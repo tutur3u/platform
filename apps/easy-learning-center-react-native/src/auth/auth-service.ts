@@ -140,7 +140,8 @@ export class TuturuuuAuthService implements AuthService {
       if (error instanceof OfflineError) return;
       throw error;
     }
-    if (this.stillPending()) await this.signOut();
+    // Revoking can wait on the network; the first screen does not.
+    if (this.stillPending()) void this.signOut().catch(() => undefined);
   }
 
   onUserChange(listener: (user: ParentUser | null) => void): void {

@@ -15,7 +15,7 @@ import {
   readEnv,
 } from './config/env';
 import { ParentApi } from './data/parent-api';
-import type { Fetch } from './data/request';
+import { boundedFetch, type Fetch } from './data/request';
 import { resolveLanguage } from './l10n/strings';
 import { AppSession } from './state/app-session';
 import type { AppServices } from './ui/app';
@@ -29,7 +29,7 @@ export function createServices(): AppServices {
   const isRelease = !__DEV__;
   const env = readEnv(Constants.expoConfig?.extra, isRelease);
   const missingConfig = isRelease ? missingForRelease(env) : [];
-  const language = resolveLanguage(getLocales()[0]?.languageCode);
+  const language = resolveLanguage(getLocales());
 
   const client = new AuthClient({
     url: `${env.supabaseUrl || 'https://invalid.localhost'}/auth/v1`,
@@ -39,7 +39,7 @@ export function createServices(): AppServices {
     persistSession: true,
     autoRefreshToken: true,
     detectSessionInUrl: false,
-    fetch: (input, init) => fetch(input, { ...init, credentials: 'omit' }),
+    fetch: boundedFetch(platformFetch),
   });
   // Timers stop in the background, so refresh only while the app is active.
   AppState.addEventListener('change', (state) => {
@@ -72,7 +72,6 @@ export function createServices(): AppServices {
     auth,
     session,
     missingConfig,
-    language,
     challenge: isTurnstileConfigured(env)
       ? new TurnstileChallenge({
           siteKey: env.turnstileSiteKey,

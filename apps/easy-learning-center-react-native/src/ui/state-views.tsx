@@ -1,5 +1,6 @@
 import { type ReactElement, useState } from 'react';
 import {
+  ActivityIndicator,
   RefreshControl,
   type RefreshControlProps,
   ScrollView,
@@ -109,25 +110,47 @@ export function ErrorView(props: {
   );
 }
 
+/** Shown while the stored session is read. */
+export function LoadingView() {
+  const { t } = useStrings();
+  const { colors } = useTheme();
+  return (
+    <View style={[styles.loading, { backgroundColor: colors.background }]}>
+      <ActivityIndicator
+        accessibilityLabel={t('loading')}
+        color={colors.primary}
+      />
+    </View>
+  );
+}
+
 /** Fixed-geometry placeholder rows for a cold load. */
 export function SkeletonList({ refresher }: { refresher: Refresher }) {
+  const { t } = useStrings();
   const { colors } = useTheme();
   return (
     <ScrollView
       testID="skeleton"
-      accessibilityState={{ busy: true }}
-      contentContainerStyle={styles.list}
+      contentContainerStyle={styles.fill}
       refreshControl={refresher}
     >
-      {[0, 1, 2, 3].map((row) => (
-        <View
-          key={row}
-          style={[
-            styles.placeholder,
-            { backgroundColor: colors.elevation.level5 },
-          ]}
-        />
-      ))}
+      <View
+        accessible
+        accessibilityRole="progressbar"
+        accessibilityLabel={t('loading')}
+        accessibilityState={{ busy: true }}
+        style={styles.list}
+      >
+        {[0, 1, 2, 3].map((row) => (
+          <View
+            key={row}
+            style={[
+              styles.placeholder,
+              { backgroundColor: colors.elevation.level5 },
+            ]}
+          />
+        ))}
+      </View>
     </ScrollView>
   );
 }
@@ -142,6 +165,8 @@ const styles = StyleSheet.create({
   title: { marginTop: 16, textAlign: 'center' },
   body: { marginTop: 8, textAlign: 'center' },
   action: { marginTop: 20 },
+  fill: { flexGrow: 1 },
+  loading: { flex: 1, justifyContent: 'center' },
   list: { padding: 16, gap: 12 },
   placeholder: { height: 84, borderRadius: 12 },
 });

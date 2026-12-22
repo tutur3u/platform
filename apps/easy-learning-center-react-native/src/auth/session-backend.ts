@@ -59,6 +59,8 @@ const REFRESH_LIMIT_MS = 10_000;
 
 export class SupabaseSessionBackend implements SessionBackend {
   private session: AuthSession | null = null;
+  /** The sign-out in progress, which removes whatever session is stored. */
+  private ending: Promise<void> | null = null;
   private readonly listeners = new Set<(s: AuthSession | null) => void>();
 
   constructor(
@@ -77,6 +79,8 @@ export class SupabaseSessionBackend implements SessionBackend {
     // request refreshes it.
     this.session = parseStored(await this.storage.getItem(this.storageKey));
     this.auth.onAuthStateChange((event, session) => {
+      // Signing out can refresh the token first, which is not a new sign-in.
+      if (this.ending) return;
       // Reports null when its refresh is offline, which is not a sign-out.
       if (event !== 'INITIAL_SESSION') this.set(session);
     });
@@ -87,6 +91,8 @@ export class SupabaseSessionBackend implements SessionBackend {
   }
 
   async hydrate(refreshToken: string): Promise<void> {
+    // Otherwise the earlier sign-out would remove this new session.
+    await this.ending?.catch(() => undefined);
     const { error } = await this.auth.refreshSession({
       refresh_token: refreshToken,
     });
@@ -155,14 +161,21 @@ export class SupabaseSessionBackend implements SessionBackend {
     await this.auth.refreshSession();
   }
 
-  async signOut(): Promise<void> {
+  signOut(): Promise<void> {
+    this.ending ??= this.end().finally(() => {
+      this.ending = null;
+    });
+    return this.ending;
+  }
+
+  private async end(): Promise<void> {
+    if (this.session) this.set(null);
     try {
       // The client's default scope would end the parent's other devices too.
       await this.auth.signOut({ scope: 'local' });
     } finally {
       // Revocation can fail offline; this device forgets the session anyway.
       await this.storage.removeItem(this.storageKey);
-      if (this.session) this.set(null);
     }
   }
 

@@ -70,6 +70,9 @@ const en = {
   signOutConfirm:
     'Sign out of EASY Learning Center? Your session on this device ends.',
   cancel: 'Cancel',
+  showMenu: 'Show menu',
+  close: 'Close',
+  loading: 'Loading',
   language: 'Language',
   paid: 'Paid',
   unpaid: 'Unpaid',
@@ -157,6 +160,9 @@ const vi: Record<StringKey, string> = {
   signOutConfirm:
     'Đăng xuất khỏi EASY Learning Center? Phiên đăng nhập trên thiết bị này sẽ kết thúc.',
   cancel: 'Hủy',
+  showMenu: 'Hiện menu',
+  close: 'Đóng',
+  loading: 'Đang tải',
   language: 'Ngôn ngữ',
   paid: 'Đã thanh toán',
   unpaid: 'Chưa thanh toán',
@@ -188,9 +194,17 @@ export type Translate = (
   args?: Record<string, string>
 ) => string;
 
-export function resolveLanguage(code: string | null | undefined): Language {
-  return code === 'vi' ? 'vi' : 'en';
+/** The first of the device's preferred languages the app has, or English. */
+export function resolveLanguage(
+  locales: readonly { languageCode: string | null }[]
+): Language {
+  return (
+    locales.map(({ languageCode }) => languageCode).find(isLanguage) ?? 'en'
+  );
 }
+
+const isLanguage = (code: string | null): code is Language =>
+  supportedLanguages.some((language) => language === code);
 
 /** Looks up a key, replacing `{name}` placeholders from the arguments. */
 export function translator(language: Language): Translate {

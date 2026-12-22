@@ -30,21 +30,19 @@ export function AccountMenu(props: {
       visible={open}
       onDismiss={close}
       anchorPosition="bottom"
+      overlayAccessibilityLabel={t('close')}
       anchor={
         <Appbar.Action
           testID="accountMenu"
           icon={Platform.OS === 'ios' ? 'more-horiz' : 'more-vert'}
-          accessibilityLabel={t('language')}
+          accessibilityLabel={t('showMenu')}
           onPress={() => setOpen(true)}
         />
       }
     >
-      <Menu.Item
-        disabled
-        title={t('signedInAs', { email: props.email ?? '' })}
-        titleMaxFontSizeMultiplier={1.5}
-        contentStyle={styles.wide}
-      />
+      <Text variant="bodyMedium" style={styles.account}>
+        {t('signedInAs', { email: props.email ?? '' })}
+      </Text>
       <Divider />
       {(Object.keys(languageNames) as Language[]).map((language) => (
         <Menu.Item
@@ -102,6 +100,11 @@ export function SignOutDialog(props: {
 }
 
 const styles = StyleSheet.create({
-  wide: { maxWidth: 320 },
+  account: {
+    maxWidth: 280,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    opacity: 0.6,
+  },
   confirm: { paddingHorizontal: 16 },
 });

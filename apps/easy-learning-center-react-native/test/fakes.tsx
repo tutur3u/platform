@@ -257,12 +257,12 @@ export async function renderApp(options: {
   await session.start();
   await render(
     <App
+      deviceLanguage={options.language ?? 'en'}
       services={{
         auth,
         session,
         challenge: options.challenge ?? new FakeChallenge(),
         missingConfig: options.missingConfig ?? [],
-        language: options.language ?? 'en',
       }}
     />
   );

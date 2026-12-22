@@ -1,5 +1,6 @@
-import { type ComponentProps, useRef } from 'react';
+import { type ComponentProps, useEffect, useRef } from 'react';
 import {
+  AccessibilityInfo,
   KeyboardAvoidingView,
   Platform,
   type TextInput as NativeTextInput,
@@ -24,6 +25,7 @@ import { useStrings } from '../l10n/context';
 import type { StringKey } from '../l10n/strings';
 import { Notice, useAnnouncement } from './notice';
 import { SecurityCheckHost } from './security-check-host';
+import { TextButton } from './text-button';
 import { type LoginMode, useLogin } from './use-login';
 
 const submitLabel: Record<LoginMode, StringKey> = {
@@ -31,6 +33,12 @@ const submitLabel: Record<LoginMode, StringKey> = {
   otpEmail: 'sendCode',
   otpCode: 'verifyCode',
   mfaCode: 'mfaVerify',
+};
+
+const switchLabel: Record<Exclude<LoginMode, 'mfaCode'>, StringKey> = {
+  password: 'useCodeInstead',
+  otpEmail: 'usePasswordInstead',
+  otpCode: 'changeEmail',
 };
 
 export function LoginScreen(props: {
@@ -46,12 +54,22 @@ export function LoginScreen(props: {
   const misconfigured = props.missingConfig.length > 0;
   const locked = misconfigured || busy;
   useAnnouncement(checking ? t('securityChecking') : null);
+  const { invalid } = login;
+  useEffect(() => {
+    // A new object per submit, so a repeated mistake is spoken again. Android
+    // reads the fields' live regions.
+    const [first] = Object.values(invalid);
+    if (first && Platform.OS === 'ios') {
+      AccessibilityInfo.announceForAccessibility(t(first));
+    }
+  }, [invalid, t]);
 
   return (
     <SafeAreaView style={[styles.fill, { backgroundColor: colors.background }]}>
       <KeyboardAvoidingView
         style={styles.fill}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        // Android draws edge to edge, so its window does not resize either.
+        behavior="padding"
       >
         <ScrollView
           contentContainerStyle={styles.scroll}
@@ -115,33 +133,23 @@ export function LoginScreen(props: {
                 </Button>
               </View>
             ) : mode === 'mfaCode' ? (
-              <Button
+              <TextButton
                 testID="mfaCancel"
-                style={styles.secondary}
                 disabled={busy}
                 onPress={() => void login.cancelSecondFactor()}
-              >
-                {t('mfaCancel')}
-              </Button>
+                label={t('mfaCancel')}
+              />
             ) : (
-              <Button
+              <TextButton
                 testID="switchMode"
-                style={styles.secondary}
                 disabled={locked}
                 onPress={() =>
                   login.switchMode(
                     mode === 'otpEmail' ? 'password' : 'otpEmail'
                   )
                 }
-              >
-                {t(
-                  mode === 'password'
-                    ? 'useCodeInstead'
-                    : mode === 'otpEmail'
-                      ? 'usePasswordInstead'
-                      : 'changeEmail'
-                )}
-              </Button>
+                label={t(switchLabel[mode])}
+              />
             )}
           </View>
         </ScrollView>

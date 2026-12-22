@@ -424,6 +424,7 @@
               "build/development-tools/docs-realtime-coediting",
               "build/development-tools/docs-to-wiki-import",
               "build/development-tools/mobile-state-regressions",
+              "build/development-tools/easy-react-native",
               "build/development-tools/web-design-system",
               "build/development-tools/mobile-design-system",
               "build/development-tools/mobile-design-language",

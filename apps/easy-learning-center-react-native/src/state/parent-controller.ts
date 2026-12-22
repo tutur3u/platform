@@ -49,7 +49,11 @@ export class ParentController extends Store<ParentState> {
   readonly refresh = async (): Promise<void> => {
     if (this.disposed) return;
     const generation = ++this.generation;
-    this.patch({ childrenStatus: 'loading', failure: null });
+    this.patch({
+      childrenStatus: 'loading',
+      detailStatus: 'idle',
+      failure: null,
+    });
     try {
       const children = await this.api.children();
       if (generation !== this.generation) return;

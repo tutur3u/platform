@@ -3,7 +3,11 @@ import { AuthClient } from '@supabase/auth-js';
 import { TuturuuuAuthService } from '../src/auth/auth-service';
 import { requiresAccountMfa } from '../src/auth/required-mfa-policy';
 import { SupabaseSessionBackend } from '../src/auth/session-backend';
-import { OfflineError } from '../src/data/request';
+import { ParentApi } from '../src/data/parent-api';
+import { boundedFetch, OfflineError } from '../src/data/request';
+import { AppSession } from '../src/state/app-session';
+import { ParentController } from '../src/state/parent-controller';
+import { FakeAuth, twoChildren, apiFor } from './fakes';
 
 const KEY = 'test-session';
 const now = () => Math.floor(Date.now() / 1000);
@@ -33,7 +37,10 @@ const stored = (expiresAt: number, extra: object = {}, aal = 'aal1') => ({
 });
 
 /** The real auth client over in-memory storage and a scripted server. */
-function build(session: object | null, respond: () => Promise<Response>) {
+function build(
+  session: object | null,
+  respond: (url: string) => Promise<Response>
+) {
   const items = new Map<string, string>();
   if (session) items.set(KEY, JSON.stringify(session));
   const storage = {
@@ -51,7 +58,7 @@ function build(session: object | null, respond: () => Promise<Response>) {
     detectSessionInUrl: false,
     fetch: async (input) => {
       requests.push(String(input));
-      return respond();
+      return respond(String(input));
     },
   });
   const backend = new SupabaseSessionBackend(client, storage, KEY, 50);
@@ -98,6 +105,8 @@ test('a refused refresh ends the session', async () => {
   );
   await t.backend.start();
   expect(await t.backend.freshAccessToken()).toBeNull();
+  expect(t.backend.currentSession).toBeNull();
+  expect(t.items.has(KEY)).toBe(false);
 });
 
 test('an offline refresh is reported and keeps the session', async () => {
@@ -182,7 +191,7 @@ describe('cold start under required MFA', () => {
       }),
     };
   };
-  const open = (from: object, respond: () => Promise<Response>) => {
+  const open = (from: object, respond: (url: string) => Promise<Response>) => {
     const t = build(from, respond);
     const auth = new TuturuuuAuthService({
       session: t.backend,
@@ -209,6 +218,8 @@ describe('cold start under required MFA', () => {
       answer(session(false, 'aal1', metadata))
     );
     await t.auth.start();
+    expect(t.auth.currentUser).toBeNull();
+    await t.auth.signOut();
     expect(t.requests.at(-1)).toContain('/logout?scope=local');
     expect(t.items.has(KEY)).toBe(false);
     expect(await t.auth.accessToken()).toBeNull();
@@ -217,6 +228,8 @@ describe('cold start under required MFA', () => {
   test('an unexpired partial session is ended without a refresh', async () => {
     const t = open(session(false, 'aal1', metadata), answer({}));
     await t.auth.start();
+    expect(t.auth.currentUser).toBeNull();
+    await t.auth.signOut();
     expect(t.requests).toEqual([
       'https://db.example.test/auth/v1/logout?scope=local',
     ]);
@@ -228,10 +241,16 @@ describe('cold start under required MFA', () => {
     ['a hung connection', () => new Promise<Response>(() => {})],
   ])('%s keeps the session but not portal access', async (_name, respond) => {
     const t = open(session(true, 'aal2', metadata), respond);
-    const limit = jest.spyOn(t.backend, 'freshAccessToken');
-    const real = SupabaseSessionBackend.prototype.freshAccessToken;
-    limit.mockImplementation(() => real.call(t.backend, 50));
-    await t.auth.start();
+    jest.useFakeTimers({ now: Date.now() });
+    try {
+      let started = false;
+      const start = t.auth.start().then(() => (started = true));
+      await jest.advanceTimersByTimeAsync(5_000);
+      expect(started).toBe(true);
+      await start;
+    } finally {
+      jest.useRealTimers();
+    }
     expect(t.items.has(KEY)).toBe(true);
     expect(t.auth.currentUser).toBeNull();
     await expect(t.auth.accessToken()).rejects.toThrow(OfflineError);
@@ -247,4 +266,98 @@ describe('cold start under required MFA', () => {
     expect(await t.auth.accessToken()).toBeNull();
     expect(t.auth.currentUser).toBeNull();
   });
+});
+
+describe('sign-out', () => {
+  /** Answers /logout only when released; everything else at once. */
+  const slowLogout = (token: () => Promise<Response>) => {
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const respond = async (url: string) => {
+      if (!url.includes('/logout')) return token();
+      await gate;
+      return new Response(null, { status: 204 });
+    };
+    return { respond, release: () => release() };
+  };
+  const next = { ...stored(now() + 3600), refresh_token: 'refresh-b' };
+
+  test('a slow one never removes the next account', async () => {
+    const { respond, release } = slowLogout(answer(next));
+    const t = build(stored(now() + 3600), respond);
+    await t.backend.start();
+    const leaving = t.backend.signOut();
+    expect(t.backend.currentSession).toBeNull();
+    const entering = t.backend.hydrate('refresh-b');
+    release();
+    await Promise.all([leaving, entering]);
+    expect(t.backend.currentSession).not.toBeNull();
+    expect(t.items.get(KEY)).toContain('refresh-b');
+  });
+
+  test('refreshing the token first never reopens the portal', async () => {
+    const { respond, release } = slowLogout(answer(next));
+    const t = build(stored(now() + 40), respond);
+    await t.backend.start();
+    const seen: unknown[] = [];
+    t.backend.onSessionChange((session) => seen.push(session));
+    const leaving = t.backend.signOut();
+    release();
+    await leaving;
+    expect(t.requests.some((url) => url.includes('/token'))).toBe(true);
+    expect(seen).toEqual([null]);
+    expect(t.items.has(KEY)).toBe(false);
+  });
+});
+
+test.each([
+  ['offline', offline],
+  ['a server error', answer({}, 503)],
+])('%s on refresh shows offline and keeps the session', async (_n, respond) => {
+  const t = build(stored(now() - 10), respond);
+  await t.backend.start();
+  const lost = jest.fn(async () => {});
+  const controller = new ParentController(
+    new ParentApi({
+      apiBase: 'https://api.example.test',
+      token: () => t.backend.freshAccessToken(),
+      fetch: offline,
+    }),
+    lost
+  );
+  await controller.refresh();
+  expect(controller.getSnapshot().failure).toBe('offline');
+  expect(lost).not.toHaveBeenCalled();
+  expect(t.backend.currentSession).not.toBeNull();
+});
+
+test('a session that cannot be read opens at sign-in', async () => {
+  const auth = new FakeAuth();
+  auth.start = async () => {
+    throw new Error('keystore unavailable');
+  };
+  const session = new AppSession(auth, apiFor(twoChildren()));
+  await session.start();
+  expect(session.getSnapshot()).toMatchObject({ ready: true, user: null });
+});
+
+test('auth requests give up on a stalled connection', async () => {
+  jest.useFakeTimers();
+  try {
+    const stalled = boundedFetch(
+      (_url, init) =>
+        new Promise((_resolve, reject) => {
+          init.signal?.addEventListener('abort', () => reject(new Error()));
+        })
+    );
+    const outcome = expect(stalled('https://db.example.test')).rejects.toThrow(
+      OfflineError
+    );
+    await jest.advanceTimersByTimeAsync(20_000);
+    await outcome;
+  } finally {
+    jest.useRealTimers();
+  }
 });

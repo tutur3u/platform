@@ -87,12 +87,23 @@ test('dialog is localized in Vietnamese', async () => {
 
 test('a token from a replaced or cancelled widget is dropped', async () => {
   const challenge = new TurnstileChallenge(config);
+  const attempt = () => {
+    const state = challenge.getSnapshot();
+    if (state.phase === 'idle') throw new Error('not started');
+    return state.attempt;
+  };
   const abort = new AbortController();
   const pending = challenge.obtain(abort.signal);
-  const state = challenge.getSnapshot();
-  if (state.phase === 'idle') throw new Error('not started');
+  challenge.onFailure(attempt());
+  await Promise.resolve();
+  await Promise.resolve();
+  const replaced = attempt();
+  challenge.retry();
+  challenge.onToken(replaced, 'stale-token');
+  expect(challenge.getSnapshot().phase).toBe('dialog');
+  const last = attempt();
   abort.abort();
-  challenge.onToken(state.attempt, 'late-token');
+  challenge.onToken(last, 'late-token');
   expect(await pending).toBeNull();
 });
 

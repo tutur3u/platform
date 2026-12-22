@@ -13,6 +13,7 @@ export function ChildSwitcher(props: { child: Child; onPress?: () => void }) {
   const { t } = useStrings();
   const { colors } = useTheme();
   const { child, onPress } = props;
+  const { left, right } = useSafeAreaInsets();
   const name = childName(t, child);
   return (
     <Pressable
@@ -22,7 +23,14 @@ export function ChildSwitcher(props: { child: Child; onPress?: () => void }) {
       accessibilityRole={onPress ? 'button' : 'text'}
       accessibilityLabel={`${t(onPress ? 'switchChild' : 'child')}, ${name}`}
       android_ripple={{ color: colors.outlineVariant }}
-      style={[styles.switcher, { backgroundColor: colors.secondaryContainer }]}
+      style={[
+        styles.switcher,
+        {
+          backgroundColor: colors.secondaryContainer,
+          marginLeft: left + 16,
+          marginRight: right + 16,
+        },
+      ]}
     >
       <Icon source="person-outline" size={24} color={colors.onSurface} />
       <Text numberOfLines={1} style={styles.name}>
@@ -44,18 +52,21 @@ export function ChildPicker(props: {
 }) {
   const { t } = useStrings();
   const { colors } = useTheme();
-  const { bottom } = useSafeAreaInsets();
+  const { bottom, left, right } = useSafeAreaInsets();
   return (
     <Portal>
       <Modal
         visible={props.visible}
         onDismiss={props.onDismiss}
+        overlayAccessibilityLabel={t('close')}
         style={styles.modal}
         contentContainerStyle={[
           styles.sheet,
           {
             backgroundColor: colors.elevation.level1,
             paddingBottom: bottom + 8,
+            paddingLeft: left,
+            paddingRight: right,
           },
         ]}
       >
@@ -99,7 +110,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
     minHeight: 48,
-    marginHorizontal: 16,
     marginBottom: 8,
     paddingLeft: 16,
     paddingRight: 12,
@@ -109,6 +119,9 @@ const styles = StyleSheet.create({
   name: { flex: 1 },
   modal: { justifyContent: 'flex-end', marginBottom: 0 },
   sheet: {
+    alignSelf: 'center',
+    width: '100%',
+    maxWidth: 640,
     maxHeight: '60%',
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,

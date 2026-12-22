@@ -13,6 +13,18 @@ export class OfflineError extends Error {
 }
 
 /**
+ * The same limits as a `fetch` for the auth client, whose own requests have no
+ * timeout and would otherwise wait forever on a stalled connection.
+ */
+export function boundedFetch(fetcher: Fetch): typeof fetch {
+  return async (input, init) => {
+    const url = input instanceof Request ? input.url : String(input);
+    const { status, headers, body } = await send(fetcher, url, init ?? {});
+    return new Response(body === '' ? null : body, { status, headers });
+  };
+}
+
+/**
  * Sends one request and reads its whole body within the timeout. Cookies are
  * never sent or stored: the platform rejects native requests that carry them.
  */

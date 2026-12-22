@@ -6,7 +6,7 @@ import {
   parseInvoice,
 } from '../src/data/models';
 import { CHILDREN_PATH, ParentApi } from '../src/data/parent-api';
-import { strings } from '../src/l10n/strings';
+import { resolveLanguage, strings } from '../src/l10n/strings';
 import { formatMoney } from '../src/ui/format';
 import {
   apiFor,
@@ -99,6 +99,15 @@ describe('models', () => {
       'partial',
       'paid',
     ]);
+  });
+
+  test('the first supported device language is used', () => {
+    const resolve = (...codes: (string | null)[]) =>
+      resolveLanguage(codes.map((languageCode) => ({ languageCode })));
+    expect(resolve('fr', 'vi', 'en')).toBe('vi');
+    expect(resolve('en', 'vi')).toBe('en');
+    expect(resolve('fr', null)).toBe('en');
+    expect(resolve()).toBe('en');
   });
 
   test('English and Vietnamese strings have the same placeholders', () => {
