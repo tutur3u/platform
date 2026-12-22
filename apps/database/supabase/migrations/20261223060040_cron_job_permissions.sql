@@ -4,8 +4,8 @@
 --
 -- Deploy the application first: Web and Workspace, with the pages that read
 -- jobs with the service role. They work before and after this migration; older
--- versions of those pages show no jobs after it. No mobile or browser client
--- uses these tables directly.
+-- versions show no jobs after it, and an error page in place of the run list.
+-- No mobile or browser client uses these tables directly.
 -- Rollback: apps/database/rollbacks/20261223060040_cron_job_permissions.rollback.sql
 
 begin;
