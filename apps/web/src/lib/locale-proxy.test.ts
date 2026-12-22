@@ -44,7 +44,7 @@ describe('public marketing locale URLs', () => {
   ] as const)(
     'keeps the %s /%s URL under either language preference',
     (locale, page) => {
-      expect(isPublicSeoPathname(`/${page}`)).toBe(false);
+      expect(isPublicSeoPathname(`/${page}`)).toBe(page === 'services');
       const pathname = `${locale === 'vi' ? '/vi' : ''}/${page}`;
       for (const cookieLocale of ['en', 'vi']) {
         for (const language of ['en', 'vi']) {

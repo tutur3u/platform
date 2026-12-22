@@ -161,13 +161,11 @@ export const handleLocale = ({
 
   const pathname =
     req.nextUrl.pathname.replace(/^\/(?:en|vi)(?=\/|$)/u, '') || '/';
-  // Redirect-only pages and the services pages are not indexed but
+  // Redirect-only pages and /outsourcing are not indexed but
   // keep the fixed public URL shape: unprefixed English, /vi Vietnamese.
   const isMarketingPage =
     isPublicSeoPathname(pathname) ||
-    /^\/(?:solutions\/(?:healthcare|pharmacies)|services|outsourcing)$/u.test(
-      pathname
-    );
+    /^\/(?:solutions\/(?:healthcare|pharmacies)|outsourcing)$/u.test(pathname);
   const nextIntlMiddleware = createIntlMiddleware({
     locales: supportedLocales,
     // Sitemap and canonical URLs use English as the fixed unprefixed locale.

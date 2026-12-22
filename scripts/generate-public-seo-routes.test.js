@@ -112,6 +112,23 @@ test('discovers declared public pages outside the marketing group, excluding pri
   assert.deepEqual(discoverRoutes(root), ['/portfolio']);
 });
 
+test('lists only declared document route handlers', (t) => {
+  const { root } = fixture(t);
+  for (const route of ['services', 'outsourcing']) {
+    const directory = path.join(
+      root,
+      'apps/web/src/app/[locale]/(marketing)',
+      route
+    );
+    fs.mkdirSync(directory, { recursive: true });
+    fs.writeFileSync(
+      path.join(directory, 'route.ts'),
+      'export async function GET() {}'
+    );
+  }
+  assert.deepEqual(discoverRoutes(root), ['/services']);
+});
+
 test('extracts literal metadata through comments and nested options without treating templates as static routes', () => {
   assert.deepEqual(
     getMetadataPaths(`

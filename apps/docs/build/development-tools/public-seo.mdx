@@ -23,6 +23,10 @@ or colocated layout calls a marketing metadata helper with a literal `pathname`
 matching its actual route. Redirect pages, dynamic segments, and metadata marked
 `indexable: false` are excluded. Pages without their own matching metadata stay
 out: inherited homepage canonicals must not qualify private or utility pages.
+A document served by a `route.ts` handler has no page metadata, so list its path
+in `DOCUMENT_ROUTES` in the generator. A page that Marketing serves also needs its
+path in the `marketing` entry of `packages/utils/src/seo-policy.json`; Marketing
+and the gateway both add `noindex` to any path missing there.
 
 Use `createLocalizedMarketingMetadata` with an English and Vietnamese message
 namespace containing `title` and `description`. Canonicals use unprefixed English

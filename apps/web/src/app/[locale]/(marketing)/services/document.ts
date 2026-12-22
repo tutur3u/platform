@@ -409,6 +409,9 @@ ${faq(context)}
 ${end(context)}`;
 }
 
+/** Only /services is listed in search; /outsourcing stays unlisted. */
+const isIndexable = (page: Page) => page === '/services';
+
 function render(locale: ServicesLocale, page: Page) {
   const t = SERVICES_COPY[locale];
   const copy = hubCopy[locale];
@@ -437,7 +440,7 @@ function render(locale: ServicesLocale, page: Page) {
 <link rel="preload" href="${NUNITO_LATIN}" as="font" type="font/woff2" crossorigin>${locale === 'vi' ? `\n<link rel="preload" href="${NUNITO_VIETNAMESE}" as="font" type="font/woff2" crossorigin>` : ''}
 <title>${esc(seo.title)}</title>
 <meta name="description" content="${esc(seo.description)}">
-<meta name="robots" content="noindex, nofollow">
+<meta name="robots" content="${isIndexable(page) ? 'index, follow' : 'noindex, nofollow'}">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Tuturuuu">
 <meta property="og:title" content="${esc(seo.ogTitle)}">
@@ -489,7 +492,8 @@ export function serveDocument(page: Page, locale: string) {
       'Content-Type': 'text/html; charset=utf-8',
       'Content-Language': locale,
       'Cache-Control': 'private, max-age=0',
-      'X-Robots-Tag': 'noindex, nofollow',
+      // No header when indexable: hosts and previews add their own noindex.
+      ...(isIndexable(page) ? {} : { 'X-Robots-Tag': 'noindex, nofollow' }),
     },
   });
 }
