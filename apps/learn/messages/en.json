@@ -1330,6 +1330,7 @@
     "switchingLanguage": "Switching language"
   },
   "reports": {
+    "ai_assisted": "Drafted with AI.",
     "description": "Read teacher feedback as simple progress notes for students and parents.",
     "empty": "Reports will appear after your teacher publishes them.",
     "title": "Reports"

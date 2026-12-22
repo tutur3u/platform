@@ -94,6 +94,7 @@ export interface TulearnReportSummary {
   feedback: string | null;
   score: number | null;
   created_at: string;
+  ai_assisted: boolean;
   course: {
     id: string;
     name: string;

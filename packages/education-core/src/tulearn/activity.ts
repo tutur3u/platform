@@ -37,6 +37,7 @@ interface MonthlyReportRow {
   feedback: string | null;
   score: number | null;
   created_at: string;
+  generation_mode: string;
   group_id: string;
   group_name: string | null;
 }
@@ -225,7 +226,7 @@ export async function getLearnerReports({
   const { data, error } = await privateDb
     .from('external_user_monthly_reports_workspace_view')
     .select(
-      'id, title, content, feedback, score, created_at, group_id, group_name'
+      'id, title, content, feedback, score, created_at, generation_mode, group_id, group_name'
     )
     .eq('user_id', studentWorkspaceUserId)
     .in('group_id', courseIds)
@@ -248,6 +249,7 @@ export async function getLearnerReports({
       feedback: report.feedback ?? null,
       score: report.score ?? null,
       created_at: report.created_at,
+      ai_assisted: report.generation_mode === 'ai',
       course: report.group_name
         ? {
             id: report.group_id,

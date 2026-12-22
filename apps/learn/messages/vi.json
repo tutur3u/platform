@@ -1330,6 +1330,7 @@
     "switchingLanguage": "Đang đổi ngôn ngữ"
   },
   "reports": {
+    "ai_assisted": "Được soạn với sự hỗ trợ của AI.",
     "description": "Đọc nhận xét của giáo viên dưới dạng ghi chú tiến bộ đơn giản cho học viên và phụ huynh.",
     "empty": "Báo cáo sẽ xuất hiện sau khi giáo viên phát hành.",
     "title": "Báo cáo"
