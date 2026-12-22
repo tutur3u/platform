@@ -386,6 +386,26 @@ reconciliation and the assistant.
 A transaction belongs to one transfer. Linking a pair returns 409 when either
 row is already in a transfer, and the database refuses such a link as well.
 Older data can still hold a row in two transfers; deleting one returns 409.
+
+The database refuses four deletes that would silently remove records elsewhere.
+Each fails with SQLSTATE `23503` and a fixed message:
+
+| Delete | Refused while | Message |
+| --- | --- | --- |
+| Wallet | a transfer links it to another wallet | `WALLET_HAS_TRANSFERS` |
+| Wallet | it has an invoice or the payment of an invoice | `WALLET_HAS_INVOICES` |
+| Transaction category | a transaction, an invoice or a budget uses it | `TRANSACTION_CATEGORY_IN_USE` |
+| Contact | it has an invoice | `CONTACT_HAS_INVOICES` |
+| Payment | it belongs to an invoice; the error detail is the invoice id | `PAYMENT_HAS_INVOICE` |
+
+Deleting an invoice still deletes its payment, merging contacts moves the
+invoices first, and deleting a whole workspace is not affected. A wallet with
+invoices can be archived instead. Deleting any other wallet deletes its
+transactions. Signed-in clients have no direct delete right on transactions,
+wallets, categories or invoices; the API deletes them. Regression coverage:
+`supabase/tests/finance-refuse-deletes.sql` and
+`supabase/tests/finance-refuse-deletes-race.sql`.
+
 Database-level enforcement of `default_wallet_id` (the `workspace_configs` RLS
 and the `update_workspace_configs_with_approval_transitions` RPC) is a tracked
 follow-up; today the API routes enforce it.
