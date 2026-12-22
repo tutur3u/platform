@@ -3,8 +3,13 @@ import type { TransactionCategoryWithStats } from '@tuturuuu/types/primitives/Tr
 import type { PermissionsResult } from '@tuturuuu/utils/workspace-helper';
 
 type QueryError = { code?: string; message?: string };
+/** The database allows a category without a type. */
+type CategoryRow = Omit<TransactionCategoryWithStats, 'is_expense'> & {
+  is_expense?: boolean | null;
+};
+
 type QueryResult = {
-  data: TransactionCategoryWithStats[] | null;
+  data: CategoryRow[] | null;
   error: QueryError | null;
 };
 
