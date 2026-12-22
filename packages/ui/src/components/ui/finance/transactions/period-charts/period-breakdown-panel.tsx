@@ -8,7 +8,6 @@ import {
   TrendingDown,
   TrendingUp,
 } from '@tuturuuu/icons';
-import { getTransactionStats } from '@tuturuuu/internal-api/finance';
 import type { Transaction } from '@tuturuuu/types/primitives/Transaction';
 import type { TransactionViewMode } from '@tuturuuu/types/primitives/TransactionPeriod';
 import { convertCurrency } from '@tuturuuu/utils/exchange-rates';
@@ -35,8 +34,24 @@ import {
   FINANCE_HIDDEN_COMPACT_AMOUNT,
   useFinanceConfidentialVisibility,
 } from '../../shared/use-finance-confidential-visibility';
+import {
+  getTransactionStatsWithInternalApi,
+  type InfiniteTransactionsQuery,
+} from '../internal-api';
 import { ActivityDistributionChart } from './activity-distribution-chart';
 import { CategoryDonutChart } from './category-donut-chart';
+
+type PeriodBreakdownFilters = Pick<
+  InfiniteTransactionsQuery,
+  | 'categoryIds'
+  | 'end'
+  | 'q'
+  | 'start'
+  | 'tagIds'
+  | 'transactionType'
+  | 'userIds'
+  | 'walletIds'
+>;
 
 interface PeriodBreakdownPanelProps {
   transactions: Transaction[];
@@ -60,8 +75,10 @@ interface PeriodBreakdownPanelProps {
   className?: string;
   /** Workspace ID for immersive category breakdown dialog */
   workspaceId?: string;
-  /** Wallet ID to scope category breakdown to a specific wallet */
+  /** Wallet ID to scope the statistics and category breakdown to a wallet */
   walletId?: string;
+  /** Filters of the list this panel belongs to, so both count the same rows */
+  filters?: PeriodBreakdownFilters;
 }
 
 export function PeriodBreakdownPanel({
@@ -77,6 +94,7 @@ export function PeriodBreakdownPanel({
   className,
   workspaceId,
   walletId,
+  filters = {},
 }: PeriodBreakdownPanelProps) {
   const t = useTranslations('finance-transactions');
   const { isConfidential } = useFinanceConfidentialVisibility();
@@ -144,6 +162,16 @@ export function PeriodBreakdownPanel({
   // For daily view without pre-computed stats, fetch from RPC
   const shouldFetchStats =
     viewMode === 'daily' && !periodStats && !!workspaceId;
+  const {
+    categoryIds,
+    end,
+    q,
+    start,
+    tagIds,
+    transactionType,
+    userIds,
+    walletIds,
+  } = filters;
 
   const { data: rpcStats, isLoading: isStatsLoading } = useQuery({
     queryKey: [
@@ -153,20 +181,36 @@ export function PeriodBreakdownPanel({
       computedPeriodEnd,
       viewMode,
       timezone,
+      walletId,
+      walletIds,
+      categoryIds,
+      userIds,
+      tagIds,
+      transactionType,
+      q,
+      start,
+      end,
     ],
     queryFn: async () => {
       // Create start/end timestamps in the user's timezone
       // IMPORTANT: Use the resolved timezone, not UTC, to ensure we query the correct local day
-      const startDate = dayjs
-        .tz(`${periodStartDate} 00:00:00`, timezone)
-        .toISOString();
-      const endDate = dayjs
-        .tz(`${computedPeriodEnd} 23:59:59.999`, timezone)
-        .toISOString();
+      const periodFrom = dayjs.tz(`${periodStartDate} 00:00:00`, timezone);
+      const periodTo = dayjs.tz(`${computedPeriodEnd} 23:59:59.999`, timezone);
 
-      const row = await getTransactionStats(workspaceId!, {
-        start: startDate,
-        end: endDate,
+      const row = await getTransactionStatsWithInternalApi(workspaceId!, {
+        categoryIds,
+        q,
+        tagIds,
+        transactionType,
+        userIds,
+        walletId,
+        walletIds,
+        // A date filter can start or end within this period.
+        start:
+          start && dayjs(start).isAfter(periodFrom)
+            ? start
+            : periodFrom.toISOString(),
+        end: end && dayjs(end).isBefore(periodTo) ? end : periodTo.toISOString(),
       });
 
       if (!row) {

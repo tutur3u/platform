@@ -71,6 +71,7 @@ import {
   getTransactionStatsWithInternalApi,
   listInfiniteTransactionsWithInternalApi,
   listTransactionPeriodsWithInternalApi,
+  type TransactionResponse,
 } from './internal-api';
 import { PeriodBreakdownPanel } from './period-charts';
 import { invalidateTransactionMutationQueries } from './query-invalidation';
@@ -102,12 +103,6 @@ interface InfiniteTransactionsListProps {
   /** Hide transaction creator (useful for personal workspaces) */
   isPersonalWorkspace?: boolean;
   permissionRequestUser?: FinancePermissionRequestUser | null;
-}
-
-interface TransactionResponse {
-  data: Transaction[];
-  nextCursor: string | null;
-  hasMore: boolean;
 }
 
 interface GroupedTransactions {
@@ -1001,6 +996,7 @@ export function InfiniteTransactionsList({
                     periodStats={group.periodStats}
                     workspaceId={wsId}
                     walletId={walletId}
+                    filters={buildQueryInput()}
                   />
                 </div>
               </aside>
