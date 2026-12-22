@@ -16,7 +16,7 @@ vi.mock('./api-registry.bridge.gen', () => ({
   endpoints: [
     {
       pattern: '/api/v1/mail/domains',
-      module: { GET: calls.endpoint },
+      module: { GET: calls.endpoint, POST: calls.endpoint },
     },
     {
       pattern: '/api/v1/workspaces/[wsId]/mail/bootstrap',
@@ -106,6 +106,28 @@ describe('Mail host and apex are served side by side', () => {
         path: path.slice(0, path.indexOf('?')),
         search: path.slice(path.indexOf('?')),
       });
+    }
+  );
+
+  it.each([
+    ['its own origin', 'https://tuturuuu.com', 200, 1],
+    ["Mail's own host", 'https://mail.tuturuuu.com', 403, 0],
+    ['another site', 'https://example.com', 403, 0],
+  ])(
+    'answers a signed-in write under /mail from %s',
+    async (_name, origin, status, handled) => {
+      const response = await handleMailRequest(
+        new Request('https://tuturuuu.com/mail/api/v1/mail/domains', {
+          headers: { cookie: 'tuturuuu_app_session=fixture', origin },
+          method: 'POST',
+        }),
+        env('shadow'),
+        ctx
+      );
+      expect(response.status).toBe(status);
+      expect(calls.proxy).toHaveBeenCalledTimes(handled);
+      expect(calls.endpoint).toHaveBeenCalledTimes(handled);
+      expect(calls.fetch).not.toHaveBeenCalled();
     }
   );
 

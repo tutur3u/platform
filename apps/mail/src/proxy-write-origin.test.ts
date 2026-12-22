@@ -4,12 +4,22 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   guard: vi.fn(),
   refresh: vi.fn(),
+  sharedSession: vi.fn(),
 }));
 
-vi.mock('@tuturuuu/auth/proxy', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@tuturuuu/auth/proxy')>()),
-  refreshAppSessionForRequest: mocks.refresh,
-}));
+vi.mock('@tuturuuu/auth/proxy', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@tuturuuu/auth/proxy')>();
+  return {
+    ...actual,
+    createMountedAppAuth: (
+      options: Parameters<typeof actual.createMountedAppAuth>[0]
+    ) => ({
+      ...actual.createMountedAppAuth(options),
+      resolveSession: mocks.sharedSession,
+    }),
+    refreshAppSessionForRequest: mocks.refresh,
+  };
+});
 vi.mock('@tuturuuu/utils/api-proxy-guard', () => ({
   guardApiProxyRequest: mocks.guard,
   hasAuthenticatedBearerToken: (headers: Headers) =>
@@ -37,10 +47,12 @@ const continued = (response: Response) =>
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.guard.mockResolvedValue(null);
-  mocks.refresh.mockImplementation(async () => ({
-    ok: true,
-    response: NextResponse.next(),
-  }));
+  for (const session of [mocks.refresh, mocks.sharedSession]) {
+    session.mockImplementation(async () => ({
+      ok: true,
+      response: NextResponse.next(),
+    }));
+  }
 });
 
 describe.each([
@@ -121,5 +133,39 @@ describe('other callers of the Mail API', () => {
       'sec-fetch-site': 'same-site',
     });
     expect(continued(response)).toBe(true);
+  });
+});
+
+describe('a Mail write under tuturuuu.com/mail', () => {
+  const sendMounted = (headers: Record<string, string>) =>
+    proxy(
+      new NextRequest(`https://tuturuuu.com/mail${MAIL}/mailboxes`, {
+        headers: { cookie: COOKIE, ...headers },
+        method: 'POST',
+        nextConfig: { basePath: '/mail' },
+      })
+    );
+
+  it.each<[string, Record<string, string>]>([
+    ['its own origin', { origin: 'https://tuturuuu.com' }],
+    ['a same-origin fetch', { 'sec-fetch-site': 'same-origin' }],
+  ])('continues for %s', async (_name, headers) => {
+    const response = await sendMounted(headers);
+    expect(continued(response)).toBe(true);
+    expect(mocks.sharedSession).toHaveBeenCalledOnce();
+    expect(mocks.refresh).not.toHaveBeenCalled();
+  });
+
+  it.each<[string, Record<string, string>]>([
+    ["Mail's own host", { origin: HOST }],
+    ['another subdomain', { origin: SIBLING }],
+    ['a same-site fetch', { origin: SIBLING, 'sec-fetch-site': 'same-site' }],
+    ['another site', { origin: 'https://example.com' }],
+  ])('refuses %s', async (_name, headers) => {
+    const response = await sendMounted(headers);
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({ code: 'CSRF_REJECTED' });
+    expect(mocks.sharedSession).not.toHaveBeenCalled();
+    expect(mocks.guard).not.toHaveBeenCalled();
   });
 });
