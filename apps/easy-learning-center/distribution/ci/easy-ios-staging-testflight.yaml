@@ -1,0 +1,187 @@
+# EASY Learning Center: staging build to TestFlight internal testing only.
+#
+# INERT TEMPLATE. This file lives outside .github/workflows, so GitHub never
+# runs it. Promotion to .github/workflows/easy-ios-staging-testflight.yaml is a
+# separate, reviewed change by the release owner after the human steps in
+# distribution/README.md are done and the repo workflow guard suites pass.
+#
+# Fail closed: manual dispatch only, exact approved SHA, protected environment,
+# every credential required, identity checked before build and on the exported
+# IPA, staging flavor only, exported as TestFlight internal-only so it can never
+# reach external testers or App Review.
+name: EASY iOS Staging TestFlight
+run-name: EASY iOS Staging TestFlight (${{ inputs.expected_sha }})
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+on:
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: Approved full commit SHA on main to build
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  staging-testflight:
+    name: Build EASY staging and upload to TestFlight (internal only)
+    if: github.ref == 'refs/heads/main'
+    runs-on: xcode-27
+    timeout-minutes: 60
+    environment: easy-store-staging
+    defaults:
+      run:
+        working-directory: apps/easy-learning-center
+    steps:
+      - name: Require the approved SHA
+        working-directory: .
+        env:
+          APPROVED_SHA: ${{ inputs.expected_sha }}
+        run: |
+          set -euo pipefail
+          [[ "$APPROVED_SHA" =~ ^[0-9a-f]{40}$ && "$APPROVED_SHA" == "$GITHUB_SHA" ]]
+
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check committed distribution identity
+        run: |
+          node --test distribution/check-identity.test.mjs
+          node distribution/check-identity.mjs .
+
+      - name: Require staging configuration
+        env:
+          EASY_APPLE_TEAM_ID: ${{ secrets.EASY_APPLE_TEAM_ID }}
+          EASY_APPLE_DISTRIBUTION_P12_BASE64: ${{ secrets.EASY_APPLE_DISTRIBUTION_P12_BASE64 }}
+          EASY_APPLE_STAGING_PROFILE_BASE64: ${{ secrets.EASY_APPLE_STAGING_PROFILE_BASE64 }}
+          EASY_ASC_API_KEY_ID: ${{ secrets.EASY_ASC_API_KEY_ID }}
+          EASY_ASC_ISSUER_ID: ${{ secrets.EASY_ASC_ISSUER_ID }}
+          EASY_ASC_PRIVATE_KEY_BASE64: ${{ secrets.EASY_ASC_PRIVATE_KEY_BASE64 }}
+          EASY_STG_SUPABASE_URL: ${{ vars.EASY_STG_SUPABASE_URL }}
+          EASY_STG_SUPABASE_PUBLISHABLE_KEY: ${{ vars.EASY_STG_SUPABASE_PUBLISHABLE_KEY }}
+          EASY_STG_API_BASE_URL: ${{ vars.EASY_STG_API_BASE_URL }}
+        run: |
+          set -euo pipefail
+          missing=()
+          for name in EASY_APPLE_TEAM_ID EASY_APPLE_DISTRIBUTION_P12_BASE64 \
+            EASY_APPLE_STAGING_PROFILE_BASE64 EASY_ASC_API_KEY_ID EASY_ASC_ISSUER_ID \
+            EASY_ASC_PRIVATE_KEY_BASE64 EASY_STG_SUPABASE_URL \
+            EASY_STG_SUPABASE_PUBLISHABLE_KEY EASY_STG_API_BASE_URL; do
+            [ -n "${!name:-}" ] || missing+=("$name")
+          done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error title=EASY staging blocked::Missing in easy-store-staging: ${missing[*]}"
+            exit 1
+          fi
+          for url in "$EASY_STG_SUPABASE_URL" "$EASY_STG_API_BASE_URL"; do
+            [[ "$url" =~ ^https://[A-Za-z0-9.-]+(/.*)?$ ]] || { echo "::error title=EASY staging blocked::Staging origins must be HTTPS."; exit 1; }
+          done
+
+      - name: Select Xcode with the iOS 27 SDK
+        uses: ./.github/actions/select-xcode-ios-sdk
+
+      - name: Setup Flutter
+        uses: ./.github/actions/setup-flutter-with-cache
+        with:
+          flutter-version: "3.50.0"
+          channel: stable
+
+      - name: Disable Flutter Swift Package Manager
+        run: flutter config --no-enable-swift-package-manager
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Analyze and test
+        run: |
+          flutter analyze --fatal-infos
+          flutter test
+
+      - name: Materialize signing files
+        env:
+          EASY_APPLE_DISTRIBUTION_P12_BASE64: ${{ secrets.EASY_APPLE_DISTRIBUTION_P12_BASE64 }}
+          EASY_APPLE_STAGING_PROFILE_BASE64: ${{ secrets.EASY_APPLE_STAGING_PROFILE_BASE64 }}
+          EASY_ASC_PRIVATE_KEY_BASE64: ${{ secrets.EASY_ASC_PRIVATE_KEY_BASE64 }}
+          EASY_ASC_API_KEY_ID: ${{ secrets.EASY_ASC_API_KEY_ID }}
+        run: |
+          set -euo pipefail
+          umask 077
+          dir="$RUNNER_TEMP/easy-distribution"
+          mkdir -p "$dir/private_keys"
+          base64 --decode <<<"$EASY_APPLE_DISTRIBUTION_P12_BASE64" > "$dir/distribution.p12"
+          base64 --decode <<<"$EASY_APPLE_STAGING_PROFILE_BASE64" > "$dir/staging.mobileprovision"
+          [[ "$EASY_ASC_API_KEY_ID" =~ ^[A-Z0-9]{10}$ ]]
+          base64 --decode <<<"$EASY_ASC_PRIVATE_KEY_BASE64" > "$dir/private_keys/AuthKey_${EASY_ASC_API_KEY_ID}.p8"
+          test -s "$dir/distribution.p12" && test -s "$dir/staging.mobileprovision"
+
+      - name: Import Apple signing assets for staging
+        env:
+          EASY_APPLE_TEAM_ID: ${{ secrets.EASY_APPLE_TEAM_ID }}
+          EASY_APPLE_DISTRIBUTION_P12_PASSWORD: ${{ secrets.EASY_APPLE_DISTRIBUTION_P12_PASSWORD }}
+        run: |
+          EASY_APPLE_DISTRIBUTION_P12_PATH="$RUNNER_TEMP/easy-distribution/distribution.p12" \
+          EASY_APPLE_PROFILE_PATH="$RUNNER_TEMP/easy-distribution/staging.mobileprovision" \
+            bash distribution/ios-signing.sh staging
+
+      - name: Build staging IPA
+        env:
+          EASY_STG_SUPABASE_URL: ${{ vars.EASY_STG_SUPABASE_URL }}
+          EASY_STG_SUPABASE_PUBLISHABLE_KEY: ${{ vars.EASY_STG_SUPABASE_PUBLISHABLE_KEY }}
+          EASY_STG_API_BASE_URL: ${{ vars.EASY_STG_API_BASE_URL }}
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          build_name="$(sed -n 's/^version: \([0-9]*\.[0-9]*\.[0-9]*\)+.*/\1/p' pubspec.yaml)"
+          [[ "$build_name" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "EASY_BUILD_NAME=$build_name" >> "$GITHUB_ENV"
+          flutter build ipa --release --flavor staging \
+            --export-options-plist=ios/ExportOptions.plist \
+            --build-name="$build_name" --build-number="$BUILD_NUMBER" \
+            --dart-define=NEXT_PUBLIC_SUPABASE_URL="$EASY_STG_SUPABASE_URL" \
+            --dart-define=NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY="$EASY_STG_SUPABASE_PUBLISHABLE_KEY" \
+            --dart-define=API_BASE_URL="$EASY_STG_API_BASE_URL"
+
+      - name: Verify exported IPA identity and signature
+        id: ipa
+        env:
+          EASY_APPLE_TEAM_ID: ${{ secrets.EASY_APPLE_TEAM_ID }}
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          ipas=(build/ios/ipa/*.ipa)
+          test "${#ipas[@]}" -eq 1
+          test "$EASY_EXPECTED_BUNDLE_ID" = "com.tuturuuu.partner.easylearningcenter.stg"
+          test "$EASY_TESTFLIGHT_INTERNAL_ONLY" = true
+          bash distribution/verify-ipa.sh "${ipas[0]}" "$EASY_BUILD_NAME" "$BUILD_NUMBER"
+          echo "path=${ipas[0]}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload to TestFlight (internal testing only)
+        env:
+          EASY_ASC_API_KEY_ID: ${{ secrets.EASY_ASC_API_KEY_ID }}
+          EASY_ASC_ISSUER_ID: ${{ secrets.EASY_ASC_ISSUER_ID }}
+          IPA_PATH: ${{ steps.ipa.outputs.path }}
+        run: |
+          set -euo pipefail
+          API_PRIVATE_KEYS_DIR="$RUNNER_TEMP/easy-distribution/private_keys" \
+            xcrun altool --upload-app --type ios --file "$IPA_PATH" \
+              --apiKey "$EASY_ASC_API_KEY_ID" --apiIssuer "$EASY_ASC_ISSUER_ID"
+
+      - name: Cleanup signing material
+        if: always()
+        run: |
+          if [ -n "${EASY_SIGNING_KEYCHAIN:-}" ]; then
+            security delete-keychain "$EASY_SIGNING_KEYCHAIN" || true
+          fi
+          if [ -n "${EASY_INSTALLED_PROFILE:-}" ]; then
+            rm -f "$EASY_INSTALLED_PROFILE"
+          fi
+          rm -rf "$RUNNER_TEMP/easy-distribution"
+          rm -f ios/Flutter/StoreSigning.xcconfig ios/ExportOptions.plist

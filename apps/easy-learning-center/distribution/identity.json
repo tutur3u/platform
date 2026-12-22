@@ -1,0 +1,28 @@
+{
+  "baseId": "com.tuturuuu.partner.easylearningcenter",
+  "flavors": {
+    "development": {
+      "suffix": ".dev",
+      "displayName": "[DEV] EASY Learning Center",
+      "iosConfigs": ["Debug", "Release", "Profile"],
+      "iosScheme": "Runner"
+    },
+    "staging": {
+      "suffix": ".stg",
+      "displayName": "[STG] EASY Learning Center",
+      "iosConfigs": ["Debug-staging", "Release-staging", "Profile-staging"],
+      "iosScheme": "staging"
+    },
+    "production": {
+      "suffix": "",
+      "displayName": "EASY Learning Center",
+      "iosConfigs": [
+        "Debug-production",
+        "Release-production",
+        "Profile-production"
+      ],
+      "iosScheme": "production"
+    }
+  },
+  "testflight": { "flavor": "staging", "internalOnly": true }
+}

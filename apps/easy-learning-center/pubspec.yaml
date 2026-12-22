@@ -1,0 +1,30 @@
+name: easy_learning_center
+description: EASY Learning Center parent app, built on Tuturuuu.
+version: 0.1.0+1
+publish_to: none
+
+environment:
+  sdk: ^3.10.0
+  flutter: ^3.50.0
+
+# Versions match apps/mobile so the workspace resolves one set of packages.
+dependencies:
+  cloudflare_turnstile: ^3.6.2
+  cupertino_ui: ^1.1.7
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  flutter_secure_storage: ^11.0.0
+  http: ^1.6.0
+  intl: ^0.20.2
+  material_ui: ^1.11.0
+  supabase_flutter: ^2.12.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  very_good_analysis: ^11.0.0
+
+flutter:
+  uses-material-design: true
