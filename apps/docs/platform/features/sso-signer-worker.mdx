@@ -1,14 +1,16 @@
 ---
 title: "SSO signer Worker"
 description: "The dark Cloudflare Worker that builds and signs SAML login responses for the Tuturuuu identity provider: request authentication, finalization permits, kid binding, replay store, stop fence, budget and deployment plan."
-updatedAt: "2026-11-25"
+updatedAt: "2026-12-22"
 audience: developers
 ---
 
 <Note>
-**Status: dark spike.** `apps/sso-signer` (`tuturuuu-sso-signer`) has no
+**Status: not deployed.** `apps/sso-signer` (`tuturuuu-sso-signer`) has no
 routes, no workers.dev and no preview URLs, and no CI workflow publishes it.
-Nothing in `apps/web` calls it. Its shipped configuration refuses every sign
+`apps/web` calls it through
+`@tuturuuu/sso/signer-client` once an `SSO_SIGNER` service binding and its two
+keys exist; without them every sign-in is refused. Its shipped configuration refuses every sign
 request: the transaction check is off and its Hyperdrive binding names a
 placeholder configuration. The design it implements is
 [Key custody and rotation](/platform/features/sso-identity-provider#key-custody-and-rotation).
@@ -26,7 +28,7 @@ bundled Worker signs a response that the independent Node-SAML SP from
 
 The fields: `client`, `protocol` (`saml`), `transactionId`, `kid`, `subject`
 (the pairwise subject), `attributes` (`email`, `firstName`, `lastName`),
-`profile` (`entityId`, `acsUrl`), `idp` (`entityId`, `ssoUrl`), `request`
+`profile` (`entityId`, `acsUrl`, `nameIdFormat`), `idp` (`entityId`, `ssoUrl`), `request`
 (`id` used as InResponseTo, `issueInstant`, `forceAuthn`, optional
 `relayState`), `assurance` (`authenticatedAt`, `mfaVerifiedAt`) and
 `notOnOrAfter`, which becomes the assertion expiry (at most two minutes after
@@ -183,7 +185,10 @@ other value, or a missing binding, selects `refuseAllConfirmation`.
 is a `STABLE` SQL `SECURITY DEFINER` function with `search_path` set to
 `pg_catalog, pg_temp`. It writes nothing and returns `jsonb`:
 `client_id`, `acs_url`, `sp_entity_id`, `in_response_to`, `subject` (the
-actor's pairwise subject), `email`, `given_name`, `family_name` and `kid`.
+actor's pairwise subject), `email`, `given_name`, `family_name`, `kid` and
+`name_id_format`. A reply without `name_id_format` is refused as
+`confirmation_unavailable`, because that schema also lacks the approved-address
+check.
 Email and names are read from `auth.users` when the Worker asks, the same
 source `apps/web/src/lib/sso/identity.ts` reads through the Auth admin API
 (`email`, and the string `given_name` and `family_name` of the user
@@ -197,7 +202,8 @@ metadata). It returns NULL unless all of these hold:
   one of its ACS URLs;
 - the actor is still a `MEMBER` with an active assignment, has a pairwise
   subject, and has an allowed Auth account (confirmed email, not anonymous,
-  banned or deleted, string given and family names);
+  banned or deleted, string given and family names), and the account's current
+  address is the one approved for them on this client;
 - `p_kid` is the client's current `active` key inside its validity window.
 
 `sso_signer` is created `NOLOGIN NOINHERIT` with no superuser, role, database,
@@ -283,8 +289,7 @@ metadata and the sign request's headers carry the nonce and the signature.
   cross-environment request, and distinct keys keep a leaked `local` key from
   reaching production at all.
 - Set `SSO_SIGNER_ENV` to `production` on the deployed Worker before any
-  secret is written. The permit issuer that `apps/web` will add (none exists
-  yet) will sign with `aud: "production"` there.
+  secret is written. `apps/web` signs its permits with `aud: "production"`.
 - Bind each production kid to its client, protocol, certificate, the SP
   entity ID and the SP's ACS origins.
 - Build with `bun run build` in `apps/sso-signer` (never a bare `vp build`,
@@ -397,8 +402,7 @@ Hyperdrive credential is ever committed.
    `SSO_SIGNER_DB` with that configuration's id (an id, not a credential),
    and set `SSO_SIGNER_TRANSACTION_CHECK` to `database`.
 5. **Acceptance.** In production, with the fence `running` only for the
-   check, `SSO_SAML_ENABLED` off for everyone else and the staff secret
-   gating the pilot, sign one login end to end with a staff account, and
+   check and one enabled client with only the staff account assigned, sign one login end to end with a staff account, and
    check as `sso_signer` that `select 1 from private.sso_transactions` is
    refused. Then prove no reply is cached: as `postgres`, read `calls` from
    `extensions.pg_stat_statements` for user `sso_signer` and the
@@ -427,12 +431,12 @@ needs the release authority with an exact-hash ACK (deploy, secret, migration,
 DNS and flag changes alike):
 
 1. **Route choice, later.** The Worker stays without routes or custom domains.
-   `apps/web` will reach it through a service binding to `SignerEntry`; adding
+   `apps/web` reaches it through a service binding to `SignerEntry`; adding
    any public route or domain is a separate reviewed change.
 2. **Dark production deploy.** Deploy the checked build artifact to
    production with the fence `stopped` (the default with no record, or
-   `SSO_SIGNER_FENCE_FLOOR: 'stopped'`), `SSO_SAML_ENABLED` off and the pilot
-   reachable only with the staff secret. Then write the production secrets and
+   `SSO_SIGNER_FENCE_FLOOR: 'stopped'`), `SSO_SAML_ENABLED` off and
+   every client disabled. Then write the production secrets and
    kid map (one key set per environment, above) and enable the transaction
    check.
 3. **Staff verification.** Set the fence to `running` through `ControlEntry`
@@ -444,7 +448,7 @@ DNS and flag changes alike):
    staging smoke.
 4. **Rollback**, in order of speed: set the fence to `stopped` (or deploy
    `SSO_SIGNER_FENCE_FLOOR: 'stopped'`); turn `SSO_SAML_ENABLED` off; roll back
-   to the previous Worker deployment. `apps/web` keeps its Node signer path
-   until the Worker is accepted, so turning the Worker off restores the
-   current behavior. A production kid is written only by the release
+   to the previous Worker deployment. `apps/web` holds no signing key, so a
+   stopped Worker refuses every SAML sign-in; Claude users sign in by email
+   link while Require SSO is off. A production kid is written only by the release
    authority, and rotation follows the dual-publish schedule in the design.

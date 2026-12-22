@@ -1,7 +1,7 @@
 ---
 title: "Tuturuuu identity provider"
 description: "Design for signing internal accounts into external SaaS (Claude, GitHub, Slack, Notion) over SAML 2.0 and OIDC"
-updatedAt: "2026-11-25"
+updatedAt: "2026-12-22"
 audience: users
 ---
 
@@ -29,11 +29,11 @@ including through an app launcher. "Secure" means the rules below fail closed.
 
 | Area | State on `main` | Gap for this design |
 | --- | --- | --- |
-| Protocol library `packages/sso` | SAML AuthnRequest parse (Redirect/POST), pinned request signatures, signed response plus assertion (RSA-SHA256, exclusive c14n), IdP metadata, Node-SAML SP harness. No framework imports | No OIDC. Metadata publishes one certificate |
+| Protocol library `packages/sso` | SAML AuthnRequest parse (Redirect/POST), pinned request signatures, signed response plus assertion (RSA-SHA256, exclusive c14n), IdP metadata, Node-SAML SP harness. No framework imports | No OIDC |
 | Persistence (migrations `20261022100000` to `20261022160000`) | `sso_clients`, `sso_saml_clients`, `sso_assignments`, `sso_subjects` (random pairwise), `sso_disclosure_grants`, `sso_transactions`, `sso_signing_keys` (public only), `sso_audit_events`; service-only RPCs, replay-safe consume, `manage_sso_clients` permission | No OIDC client, code or token tables. One active key per client. Assignments are per user only |
-| Issuance routes `apps/web/src/app/api/v1/sso/**` | SAML metadata, SSO Redirect/POST, decision endpoint, Redis rate limits, encrypted transaction cookie, session binding, MFA recheck after signing | One deployment-pinned client (`SSO_SAML_CLIENT_ID`) and one private key (`SSO_SAML_SIGNING_KEY`) in server env |
+| Issuance routes `apps/web/src/app/api/v1/sso/**` | SAML metadata, SSO Redirect/POST, decision endpoint, Redis rate limits, encrypted transaction cookie, session binding, MFA recheck after signing | The signer Worker that holds the keys is not deployed |
 | Consent UI `/{locale}/sso/consent` | Sorbet consent and reauthenticate screens, EN/VI, a prompt on every login | No remembered consent and no app launcher |
-| Admin UI `/{wsId}/sso` | Create (disabled), edit trust, enable/disable, MEMBER assignment, public key panel, 50 sanitized audit events | SAML only, with no OIDC, keyring rotation, group/role assignment or SCIM status |
+| Admin UI `/{wsId}/sso` | Create (disabled), edit trust, enable/disable, MEMBER assignment, key registration, promotion and revocation, changed-address approval, 50 sanitized audit events | SAML only, with no OIDC, group/role assignment or SCIM status |
 | MFA | `checkRequiredAccountMfa`, factor-bound TOTP proof no older than 10 minutes, `mfa=totp` login hint | Freshness is fixed at 10 minutes |
 | Feature flags | `SSO_SAML_ENABLED` server env, literal `true`; `config/feature-flag-catalog.json` lifecycle catalog | No catalog entry yet. No OIDC or SCIM flags |
 
@@ -147,18 +147,20 @@ That lets a workspace approve a domain it controls, not one it only typed.
 - **Endpoints**: `GET /api/v1/sso/saml/{clientId}/metadata`, and
   `GET|POST /api/v1/sso/saml/{clientId}/sso`. The issuer and entity ID are derived
   from `SSO_SAML_ORIGIN`, never from Host.
-- **Change**: remove the single-client env pin. Each enabled client resolves its
-  own profile, active key and request-signing policy from the database.
-- **Change**: metadata publishes every key in `active` and `pending` states as
+- Each enabled client resolves its own profile, active key and request-signing
+  policy from the database.
+- Metadata publishes every key in `active` and `pending` states as
   separate `KeyDescriptor use="signing"` elements, so an SP that imports metadata
-  trusts the new certificate before it is used.
-- NameID stays `persistent`, carrying the random pairwise subject. Email goes
-  only in the `email` attribute. Subjects are never derived from email, because
-  addresses can be reassigned. Before enabling Claude, confirm in the WorkOS
-  flow that a persistent NameID is accepted. If WorkOS requires an
-  `emailAddress` NameID, enabling it needs a recorded exception. Under that
-  exception, SSO is blocked after any email change until an operator reviews it
-  (the existing rule), and deleted internal addresses are never reassigned.
+  trusts the new certificate before it is used. It is public while sign-in is
+  refused; see [Public metadata while sign-in is refused](/platform/features/sso#public-metadata-while-sign-in-is-refused).
+- NameID is `persistent` by default, carrying the random pairwise subject, with
+  email only in the `email` attribute. Subjects are never derived from email,
+  because addresses can be reassigned.
+- **Recorded exception**: a client can select the `emailAddress` NameID when its
+  service provider requires it. Sign-in is blocked after any email change until
+  an operator reviews it, and a replaced or deleted address is never accepted
+  again. The same address rules apply to persistent clients; see
+  [Who can sign in](/platform/features/sso#who-can-sign-in).
 - IdP-initiated (later, per-client opt-in): requires a registered default ACS and
   RelayState allowlist, a CSRF-protected POST started by a user action, admin
   MFA to enable it, no remembered consent, and a one-time server transaction,
@@ -242,8 +244,7 @@ That lets a workspace approve a domain it controls, not one it only typed.
   - The Worker builds the assertion or JWS itself, through the same
     `packages/sso` builder and canonicalizer, and signs both the SAML
     `Response` and `Assertion`.
-  - It accepts a request only with a finalization permit issued at
-    `sso_finalize_issuance`. The permit binds a hash of every structured field
+  - It accepts a request only with a permit. The permit binds a hash of every structured field
     plus the `kid`, lives 60 seconds or less, and is single use.
   - Permit IDs and request nonces are recorded in a Durable Object
     (strongly consistent), never in KV or isolate memory, so a replay to
@@ -282,12 +283,15 @@ That lets a workspace approve a domain it controls, not one it only typed.
   - Requests are authenticated by an HMAC over the body plus a timestamp and a
     single-use nonce, never a static bearer.
   - It rate-caps issuance and logs a correlation ID only.
+  - The permit is issued after the transaction is consumed and before
+    `sso_finalize_issuance`, because the signer's database check accepts only a
+    transaction without an `issuance.signed` event. The response is released
+    only if finalization then succeeds.
   - `issuance.signed` is appended only after the Worker returns a signature.
     A Worker timeout or error appends `issuance.failed` and burns the
     transaction. The existing five-second budget covers finalization, the
     Worker call and the final MFA recheck together, so the 60-second permit
-    lifetime never extends it. This amends the finalization order in
-    [Outbound SSO to Claude](/platform/features/sso) once S1c ships.
+    lifetime never extends it.
   - Deploying it and writing its secrets is restricted to the release authority
     in Cloudflare.
 
@@ -422,9 +426,11 @@ Add every flag to `config/feature-flag-catalog.json`. The per-client `enabled`
 column is a second independent gate.
 
 Rollout: there is no staging environment. Each piece ships dark to
-production: the signer Worker with its stop fence `stopped`,
-`SSO_SAML_ENABLED` off and the pilot reachable only with a staff secret.
-Staff accounts verify it there, first against the local Node-SAML SP and RP
+production: the signer Worker with its stop fence `stopped` and
+`SSO_SAML_ENABLED` off. The pilot is gated per client: each client is disabled
+by default, and only people named on it can sign in. A shared staff secret is
+not used, because the browser arrives from the service provider by redirect or
+form post, which cannot carry a secret header. Named staff accounts verify it there, first against the local Node-SAML SP and RP
 harnesses and then against the pilot SP, with rollback ready (fence
 `stopped`, flag off, or the previous Worker deployment). Every production
 deploy, secret, migration, DNS record and flag change still needs the release
@@ -475,7 +481,7 @@ receipt and an exact-SQL ACK.
    `pending` and `active` keys in metadata, add the async signer port, and build the
    Worker spike. Migration.
 2. **S2 Claude pilot**: catalog flag, operator runbook, the dark production
-   deploy of the signer Worker (fence `stopped`, flag off, staff secret),
+   deploy of the signer Worker (fence `stopped`, flag off, client disabled),
    staff verification against the local Node-SAML SP, then the real Claude
    test connection (needs USER actions and an Iris ACK).
 3. **S3 Remembered consent, per-client MFA age and constrained role grants**

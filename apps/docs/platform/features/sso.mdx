@@ -1,7 +1,7 @@
 ---
 title: "Outbound SSO to Claude"
 description: "SAML identity-provider architecture, pilot decisions, and delivery boundaries"
-updatedAt: "2026-11-24"
+updatedAt: "2026-12-22"
 audience: users
 ---
 
@@ -19,11 +19,36 @@ fresh verified MFA no older than ten minutes, and identity-sharing approval on
 every login. Guests, invitations and email-domain matches alone confer no access.
 No workspace or test population has been selected by the protocol fixture.
 
-Share only a stable random pairwise NameID/`id`, confirmed `email`, `firstName`
-and `lastName`. Persist subjects per client/Auth account; do not derive them from
-email or recycle them. An email change requires fresh verification and operator
-review of Claude linking behavior before restoring SSO. Names are presentation,
-never authorization. Claude owns roles, seats and invite-only provisioning.
+Share only a stable random pairwise `id`, confirmed `email`, `firstName` and
+`lastName`, with the NameID format the client selects. Persist subjects per
+client/Auth account; do not derive them from email or recycle them. Names are
+presentation, never authorization. Claude owns roles, seats and invite-only
+provisioning.
+
+### Who can sign in
+
+These rules apply to every outbound SAML client and both NameID formats, with no
+exception:
+
+- **Exact domain.** The part after the last `@` must equal one of the client's
+  approved domains. Subdomains and look-alike domains are refused. Set the Claude
+  client to the company domain alone.
+- **Confirmed address.** An unconfirmed address is refused.
+- **Named person.** The person needs an active assignment and current MEMBER
+  status. Everyone else is refused, whatever their address.
+- **Approved address.** Assigning a person approves the confirmed address they
+  hold at that moment, which the roster shows. If the address changes, sign-in
+  is refused until a manager approves the exact new address.
+- **No reuse.** An address belongs to one person per client. A replaced address
+  is never accepted again, for anyone, including after the account is deleted.
+- **Names.** Given and family name are both required. A person who lacks one is
+  asked for it on the consent page; Tuturuuu never derives or guesses it.
+
+The database enforces the assignment and address rules when it consumes a
+transaction, and the signer reads them again through its own connection.
+Regression coverage: `apps/database/supabase/tests/sso-pilot-readiness.sql`,
+`packages/sso/src/__tests__/policy.test.ts` and
+`apps/web/src/app/api/v1/sso/pilot.test.ts`.
 
 The pilot excludes OIDC, SCIM, groups, IdP-initiated login and single logout.
 Tuturuuu logout does not imply termination of an existing Claude session.
@@ -48,8 +73,12 @@ requests require an explicitly unsigned profile and do not authenticate the SP.
 
 Assertions expire after two minutes, or earlier at a finalized `notOnOrAfter`
 the caller supplies (never later than two minutes), and bind Audience,
-Recipient, Destination and InResponseTo. The only supported NameID format is persistent; the connection's
-actual requirements must be confirmed before enabling it. For both request
+Recipient, Destination and InResponseTo. A client uses either a persistent
+pairwise NameID (the default) or, as an exception for a service provider that
+requires it, the approved email address. A request whose NameIDPolicy leaves the
+format unspecified gets the client's format; one that names the other format is
+refused. An SP entity ID is an absolute URI or an opaque token of 8 to 255
+letters, digits, dots, hyphens and underscores, and matches exactly. For both request
 bindings, NameIDPolicy or AllowCreate omission means false, including signed
 requests. Only explicit true/1 permits the future caller to allocate a subject;
 otherwise it must find an existing mapping or deny. These defaults apply to the
@@ -71,7 +100,7 @@ Six additive migrations (`20261022100000` through `20261022100005`) introduce
 `sso_transactions`, `sso_signing_keys` and `sso_audit_events`. All children carry
 `ws_id` and composite tenant foreign keys. Creation always starts disabled;
 client changes require an expected policy revision. The initial profile supports
-only persistent NameID and one to eight exact HTTPS ACS destinations, without
+one to eight exact HTTPS ACS destinations, without
 credentials, fragments or custom ports. Configuration stores approved email
 domains; authoritative email/domain enforcement belongs to phase 3.
 
@@ -92,6 +121,8 @@ row locks, rejects expired/used transactions, rechecks enabled client, policy,
 current MEMBER and active assignment, and requires the matching approval and
 bindings. The validated request's `allow_create` is persisted with default false;
 allocation requires explicit true, while false can reuse an existing mapping.
+Assigning a person allocates their subject, so a request without AllowCreate
+works for a named person and still creates nothing for anyone else.
 Consumption, random 256-bit pairwise subject allocation and audit append
 commit together. Concurrent consumers yield one winner and a replay error.
 
@@ -209,18 +240,34 @@ part of this phase.
 All endpoints return 404 unless the server-only `SSO_SAML_ENABLED` is exactly
 `true`. No enabled client or production configuration is included in source.
 The adapter additionally requires explicit server configuration, the applied
-schema, an enabled nonpersonal-workspace client, active current public signing-key
-metadata, and matching private signing material. Missing dependencies fail closed.
-The initial adapter supports one pinned client, one exact ACS, persistent NameID
-and TOTP MFA. Other MFA methods and multiple ACS profiles remain unqualified.
+schema, an enabled nonpersonal-workspace client and its active public signing
+certificate. Issuance also requires the [signer Worker](/platform/features/sso-signer-worker),
+which alone holds private signing keys. Missing dependencies fail closed. Each
+client has one exact ACS, its own NameID format and request-signature policy, and
+TOTP MFA. Other MFA methods and multiple ACS profiles remain unqualified.
 
 | Endpoint | Purpose |
 | --- | --- |
-| `GET /api/v1/sso/saml/[clientId]/metadata` | Public metadata, subject to the flag and key/config checks |
+| `GET /api/v1/sso/saml/[clientId]/metadata` | Public metadata: no sign-in or special header, subject to the flag, an enabled client and an active certificate |
 | `GET /api/v1/sso/saml/[clientId]/sso` | HTTP-Redirect request admission |
 | `POST /api/v1/sso/saml/[clientId]/sso` | HTTP-POST request admission, including browsers without ambient cookies |
 | `/{locale}/sso/consent?transaction={handle}` | English/Vietnamese account, destination and attribute disclosure |
+| `POST /api/v1/sso/transactions/[transactionId]/name` | Same-origin, account/session-bound entry of a missing given or family name |
 | `POST /api/v1/sso/transactions/[transactionId]/decision` | Same-origin, account/session-bound CSRF approval or denial; the path parameter is an opaque handle |
+
+### Public metadata while sign-in is refused
+
+Metadata contains only certificates, URLs and the NameID format. It answers
+anonymous requests whether or not the signer runs and whether or not anyone is
+assigned, so a service provider can import it before any sign-in is possible and
+refresh it later. Refusing sign-in is separate: a stopped signer refuses every
+response, and an unassigned person is refused before consent. Reading metadata
+grants nothing, because a request still needs a named person's session, MFA and
+consent. Disabling the client or turning the flag off also stops metadata, so a
+service provider that refreshes it sees an error until the client is enabled
+again. Stop the signer instead when only sign-in must stop.
+
+### Request admission and consent
 
 Admission validates the request against the registered SP and reserves its unique
 request ID through `sso_create_transaction`. An encrypted Secure, HttpOnly,
@@ -294,7 +341,8 @@ boundary control.
 Unknown outcomes are never retried; restart at the SP. Invalid requests without a
 validated transaction have no client/actor audit attribution.
 
-The adapter signs assertion and response, then returns an auto-submitting form
+The signer Worker builds and signs the assertion and response after the
+transaction is consumed and before the finalization RPC. The adapter then returns an auto-submitting form
 to the exact stored ACS, with a localized submit fallback. Its CSP permits only
 that form destination and a nonce-bound script. It uses no external assets and
 sets `no-store`, `no-referrer` and framing denial. Consent pages also deny caching
@@ -316,13 +364,16 @@ values, store private keys in the database, or reuse internal session signing ke
 | --- | --- |
 | `SSO_SAML_ENABLED` | Defaults off; literal `true` enables the adapters |
 | `SSO_SAML_ORIGIN` | Canonical HTTPS Web origin with trailing `/`; never inferred from Host |
-| `SSO_SAML_CLIENT_ID` | One explicitly authorized client UUID |
-| `SSO_SAML_SIGNING_KID` | Matches current active database key metadata |
-| `SSO_SAML_SIGNING_KEY` | Matching RSA private key from the server secret store; injected signer abstraction |
 | `SSO_SAML_TRANSACTION_SECRET` | Independent random base64url secret with at least 256 bits of entropy, 43–128 characters |
-| `SSO_SAML_REQUEST_SIGNING` | Explicit `required` or `unsigned`, qualified against the actual SP |
-| `SSO_SAML_SP_CERTIFICATE` | Pinned RSA SP certificate for required request signatures |
+| `SSO_SIGNER` (service binding) | The signer Worker's `SignerEntry` |
+| `SSO_SIGNER_REQUEST_KEY` | Base64url 32-byte HMAC key shared with the signer |
+| `SSO_SIGNER_PERMIT_KEY` | Base64url PKCS8 Ed25519 private key; the signer holds the public key |
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Existing Redis limiter; missing/unavailable storage denies issuance |
+
+The client, its request-signature policy and its active key come from the
+database. No SAML private key is configured in Web. The operator's limits on who
+can issue are `SSO_SAML_ENABLED` and the signer's `SSO_SIGNER_KEYS` map, which
+binds each key to one client, entity ID and ACS origin.
 
 Existing server Supabase configuration supplies Auth and service-only RPC access.
 `sso_issuance_snapshot`, `sso_finalize_issuance` and `sso_reject_transaction` grant
@@ -338,12 +389,13 @@ contains public certificates only.
 2. Obtain separate authorization for one nonpersonal workspace, named MEMBERs,
    company domains and Claude parent connection. Confirm the actual WorkOS
    entity ID, ACS, request-signature mode, NameID policy and attribute mapping.
+   Set the approved domains to the company domain alone.
    Keep Claude enforcement/JIT off and preserve an Owner recovery path.
-3. Through the trusted operator boundary, provision a dedicated RSA secret,
-   install only its public certificate/current revision in key metadata, and
-   configure the independent transaction secret and limiter. Key management UI
-   remains a later phase; this PR provides no provisioning bypass or enabled
-   client. Verify names, email, assignment and current MFA for each invited user.
+3. Through the trusted operator boundary, provision a dedicated RSA key as a
+   signer Worker secret, bind its kid to the client, and configure the request
+   key, permit key, transaction secret and limiter. Register and promote only the
+   public certificate on the management page. Verify the approved email,
+   assignment and current MFA for each named person.
 4. Enable only the authorized pilot configuration after these gates. Fetch
    metadata from the canonical host and verify issuer, endpoint and certificate
    fingerprint. Upload it in Claude's actual setup portal. Run Test SSO and
@@ -354,18 +406,20 @@ contains public certificates only.
    revision-checked management boundary. Confirm new starts/decisions deny.
    Retain consent and audit history. Handle existing Claude sessions through
    Claude's own controls; Tuturuuu logout is not SLO.
-6. For rotation or compromise recovery, disable issuance, replace the secret and
-   active public-key metadata with a new revision, update SP trust, and rerun
-   real acceptance before enabling. Overlapping metadata certificates/seamless
-   rotation require later qualification; this adapter publishes one active key.
+6. For rotation, register the next certificate (it appears in metadata as
+   pending), wait until the service provider trusts it, then promote it. For a
+   compromise, revoke the key and follow the
+   [compromise runbook](/platform/features/sso-identity-provider#key-custody-and-rotation).
 
 ### Regression evidence and remaining gates
 
 `packages/sso/src/__tests__/policy.test.ts` and `service.test.ts` exercise actual
 portable policy/orchestration, including a response consumed by the phase-1
 Node-SAML SP. `apps/web/src/app/api/v1/sso/routes.test.ts` calls real route exports,
-parser, policy, encrypted cookies and signer, with mocked Supabase Auth/RPC and
-limiter transport. `rate-limit-sso.test.ts` covers unavailable limiter storage.
+parser, policy, encrypted cookies and the real signer request handler, with mocked
+Supabase Auth/RPC, limiter transport and Durable Objects. `pilot.test.ts` beside it
+covers who can sign in, both NameID formats, missing names, public metadata and
+signer refusals. `rate-limit-sso.test.ts` covers unavailable limiter storage.
 The applied-schema pgTAP fixture covers the service-only snapshot, finalization
 and rejection contracts and retains the real consume/revocation races. These
 fixtures do not establish hosted Auth/cookies/PostgREST or Claude behavior.
@@ -383,7 +437,8 @@ permission and MEMBER checks apply to every management API and service RPC.
 1. Select **Add SSO application**. Give it the Claude organization name, the
    exact SP entity ID and canonical HTTPS ACS from that WorkOS connection, and
    comma-separated lowercase approved email domains. The current pilot supports
-   one exact ACS and persistent pairwise NameID. Choose the actual request-signing
+   one exact ACS. Keep the persistent NameID unless the service provider requires
+   the email address. Choose the actual request-signing
    policy explicitly; required signatures need the SP's RSA public certificate.
    Unsigned requests are a deliberate configuration choice. No remote metadata or
    certificate URL is fetched.
@@ -393,9 +448,9 @@ permission and MEMBER checks apply to every management API and service RPC.
    failed mutation: submit again after checking its current state.
 3. Save the application. Creation is always disabled. Saving edited trust also
    disables the application in the UI; review and enable it as a separate action.
-   Legacy applications retain the deployment-pinned request-signature policy
-   until saved with an explicit policy. They can always be disabled without
-   resubmitting trust settings. Revisions prevent stale edits from overwriting
+   An application without a stored request-signature policy cannot issue until
+   it is saved with one, and can always be disabled without resubmitting trust
+   settings. Revisions prevent stale edits from overwriting
    concurrent administrator changes. On a conflict or unknown result, refresh
    before making another change; mutations are never retried automatically.
    While editing, Refresh explicitly discards unsaved edits, reloads
@@ -407,23 +462,26 @@ permission and MEMBER checks apply to every management API and service RPC.
    do not appear. The assignment RPC rechecks current membership atomically;
    stale roster entries cannot assign a demoted member. Revocation prevents future
    issuance but does not end existing Claude sessions, invite a user to Claude,
-   purchase seats or change Claude roles.
+   purchase seats or change Claude roles. Each roster entry shows the address that
+   an assignment approves. A person whose address later changes appears under
+   **Email addresses to review**; approve the address only after checking with
+   that person.
 5. Copy the IdP entity ID, SSO URL and active **public** certificate into the
    Claude custom SAML provider setup, or use its metadata URL if the portal
    supports import. Setup URLs come only from `SSO_SAML_ORIGIN`, never the request
-   Host. A missing canonical origin is shown explicitly. The deployment-selected
-   client, global flag and provisioned active key remain separate requirements;
-   metadata itself remains unavailable while the global/client gate is off.
+   Host. A missing canonical origin is shown explicitly. The global flag, the
+   enabled client and an active key remain separate requirements for metadata.
 6. After separately authorized pilot verification, select **Enable** and confirm
    in the application dialog. The UI shows the current server-side
    `SSO_SAML_ENABLED` state and has no control that can change it. A client enabled
-   while the flag is off remains inert. The phase-3 deployment still selects one
-   client through `SSO_SAML_CLIENT_ID`; other configured clients cannot issue.
+   while the flag is off remains inert, and one whose key the signer does not hold
+   cannot issue.
 
 The public-key panel shows kid, status, public certificate, validity and creation,
-activation, retirement and revocation timestamps. It offers no private-key import,
-creation or rotation control. Dedicated private-key provisioning and SP trust
-rotation remain trusted operator operations. The latest 50 audit events expose
+activation, retirement and revocation timestamps. A manager can register a public
+certificate, promote a pending one and revoke any of them; each change needs a
+fresh MFA proof and the expected revision. The panel and its API accept no private
+key: provisioning one in the signer remains a trusted operator operation. The latest 50 audit events expose
 only event id/type, policy revision and time, excluding raw assertions, email,
 actor/session/transaction identifiers and private material. A prepared signed
 response is not a successful Claude-login receipt.
@@ -442,15 +500,17 @@ All new handlers live in `apps/web/src/app/api/v1/workspaces/[wsId]/sso/`:
 | `PATCH /clients/{clientId}` | Revision-checked SP trust update; explicit confirmation required if enabled |
 | `PUT /clients/{clientId}/activation` | Revision-checked enable or disable; enable requires explicit confirmation |
 | `PUT /clients/{clientId}/assignments` | Revision-checked MEMBER assignment or revocation |
+| `POST /clients/{clientId}/keys` | Registers a public signing certificate as pending |
+| `PUT /clients/{clientId}/keys` | Revision-checked promotion or revocation of one key |
+| `PUT /clients/{clientId}/emails` | Revision-checked approval of a named person's exact current address |
 
 The additive migration keeps private table access revoked. New read projections
 and trust/activation writes are service-only definers with an empty search path,
 canonical workspace/client predicates and the phase-2 manager assertion. The
 trust writer composes the existing client RPC in one transaction so policy
 revision, SP settings and audit either all commit or all roll back. New clients
-persist their signature policy; issuance uses it, while unchanged legacy profiles
-retain the deployment setting as a compatibility boundary. Server configuration
-still needs the phase-3 deployment variables above.
+persist their signature policy, and issuance refuses a client without one. Server
+configuration still needs the deployment variables above.
 
 `management.test.ts` calls the real HTTP exports against mocked Auth/RPC transport
 for unauthenticated, non-manager, guest and foreign-workspace denial, confirmation,
