@@ -19,6 +19,7 @@ import {
 } from '../../../packages/realtime/src/documents/awareness';
 import {
   DOCUMENT_CHECKPOINT_EVENT,
+  DOCUMENT_STATE_BYTES,
   type DocumentCheckpointStatus,
 } from '../../../packages/realtime/src/documents/checkpoint';
 
@@ -294,7 +295,7 @@ export class ChannelRoomDurableObject implements DurableObject {
         ) {
           if (
             !Array.isArray(parsed.payload) ||
-            parsed.payload.length > 512 * 1024 ||
+            parsed.payload.length > DOCUMENT_STATE_BYTES ||
             !parsed.payload.every(
               (value) => Number.isInteger(value) && value >= 0 && value <= 255
             )
@@ -305,7 +306,7 @@ export class ChannelRoomDurableObject implements DurableObject {
             Y.applyUpdate(candidate, Y.encodeStateAsUpdate(this.doc));
             Y.applyUpdate(candidate, Uint8Array.from(parsed.payload));
             const merged = Y.encodeStateAsUpdate(candidate);
-            if (merged.length > 512 * 1024)
+            if (merged.length > DOCUMENT_STATE_BYTES)
               return socket.close(1009, 'Document exceeds limit');
             Y.applyUpdate(this.doc, merged);
           } finally {

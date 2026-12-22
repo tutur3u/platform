@@ -27,8 +27,22 @@ vi.mock('@tuturuuu/internal-api/meet-call', () => ({
 }));
 vi.mock('@tuturuuu/ui/sonner', () => ({ toast: { error: vi.fn() } }));
 vi.mock('./document-editor', () => ({
-  DocumentTab: ({ tabId }: { tabId: string }) => (
-    <div data-testid="document-tab">{tabId}</div>
+  DocumentTab: ({
+    tabId,
+    onUnsaved,
+  }: {
+    tabId: string;
+    onUnsaved?: (unsaved: boolean) => void;
+  }) => (
+    <>
+      <div data-testid="document-tab">{tabId}</div>
+      <button type="button" onClick={() => onUnsaved?.(true)}>
+        hold edits
+      </button>
+      <button type="button" onClick={() => onUnsaved?.(false)}>
+        save edits
+      </button>
+    </>
   ),
 }));
 
@@ -161,4 +175,41 @@ it('keeps the primary document usable when the tab list is unavailable', async (
   expect(screen.queryByRole('tablist')).toBeNull();
   expect(screen.getByTestId('document-tab').textContent).toBe('primary');
   expect(screen.queryByText(/Mira is/)).toBeNull();
+});
+
+it('asks before opening another document while this one holds unsaved edits', async () => {
+  view();
+  const dialog = messages.meet.call.stage_layout;
+  const current = () => screen.getByTestId('document-tab').textContent;
+  const openRubric = () =>
+    fireEvent.click(
+      screen.getByRole('tab', { name: /Lab Rubric/, hidden: true })
+    );
+  await screen.findByRole('tab', { name: /Lab Rubric/ });
+  fireEvent.click(screen.getByRole('button', { name: 'hold edits' }));
+
+  openRubric();
+  fireEvent.click(
+    await screen.findByRole('button', { name: dialog.keep_editing })
+  );
+  expect(current()).toBe('primary');
+
+  openRubric();
+  fireEvent.click(
+    await screen.findByRole('button', { name: dialog.close_unsaved })
+  );
+  expect(current()).toBe(rubric);
+});
+
+it('opens the chosen document once the held edits are saved', async () => {
+  view();
+  fireEvent.click(await screen.findByRole('button', { name: 'hold edits' }));
+  fireEvent.click(await screen.findByRole('tab', { name: /Lab Rubric/ }));
+  await screen.findByRole('alertdialog');
+  expect(screen.getByTestId('document-tab').textContent).toBe('primary');
+  fireEvent.click(
+    screen.getByRole('button', { name: 'save edits', hidden: true })
+  );
+  expect(screen.getByTestId('document-tab').textContent).toBe(rubric);
+  expect(screen.queryByRole('alertdialog')).toBeNull();
 });

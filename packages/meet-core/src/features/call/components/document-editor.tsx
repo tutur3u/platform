@@ -24,12 +24,14 @@ import {
   useRef,
   useState,
 } from 'react';
+import { usePaneUnsaved } from '../stage-layout/activity-shell';
 import {
   DocumentConnecting,
   DocumentConnectionFailure,
   DocumentLoadState,
   retryDocumentLoad,
 } from './document-load-state';
+import { DocumentFullNotice } from './document-full-notice';
 import { MIRA_CARET_SURFACE_CLASS_NAME } from './document-mira-presence';
 import { DocumentPresence } from './document-presence';
 import { DocumentStatus } from './document-status';
@@ -55,6 +57,7 @@ export function DocumentTab({
   onRequestAccess,
   editorRef,
   toolbarExtras,
+  onUnsaved,
 }: {
   meetingId: string;
   accountId: string;
@@ -63,6 +66,7 @@ export function DocumentTab({
   onRequestAccess?: () => Promise<unknown>;
   editorRef?: DocumentEditorRef;
   toolbarExtras?: (awareness: Awareness) => ReactNode;
+  onUnsaved?: (unsaved: boolean) => void;
 }) {
   const query = useQuery({
     queryKey: ['meeting-document', meetingId, accountId, tabId],
@@ -88,6 +92,7 @@ export function DocumentTab({
       join={() => getMeetDocument(meetingId, undefined, tabId)}
       editorRef={editorRef}
       toolbarExtras={toolbarExtras}
+      onUnsaved={onUnsaved}
     />
   );
 }
@@ -99,6 +104,7 @@ export function DocumentEditor({
   tabId = 'primary',
   editorRef,
   toolbarExtras,
+  onUnsaved,
 }: {
   meetingId: string;
   initial: MeetingDocumentJoin;
@@ -106,6 +112,8 @@ export function DocumentEditor({
   tabId?: string;
   editorRef?: DocumentEditorRef;
   toolbarExtras?: (awareness: Awareness) => ReactNode;
+  /** Told while edits are held here because the document is full. */
+  onUnsaved?: (unsaved: boolean) => void;
 }) {
   const t = useTranslations('meet.collaboration');
   const [doc] = useState(() => {
@@ -124,6 +132,18 @@ export function DocumentEditor({
   const [checkpoint, setCheckpoint] = useState<DocumentCheckpointStatus | null>(
     null
   );
+  const [full, setFull] = useState(false);
+  usePaneUnsaved(full);
+  useEffect(() => {
+    if (!full) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener('beforeunload', warn);
+    onUnsaved?.(true);
+    return () => {
+      window.removeEventListener('beforeunload', warn);
+      onUnsaved?.(false);
+    };
+  }, [full, onUnsaved]);
   const current = useRef<CloudflareDocumentProvider | null>(null);
   const cleanup = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
@@ -152,7 +172,8 @@ export function DocumentEditor({
           if (isConnected) setInitialConnection('connected');
         },
         setCheckpoint,
-        () => setInitialConnection('failed')
+        () => setInitialConnection('failed'),
+        setFull
       );
       next.awareness.setLocalStateField('user', {
         id: initial.user.id,
@@ -176,6 +197,7 @@ export function DocumentEditor({
   if (initialConnection === 'failed') return <DocumentConnectionFailure />;
   return (
     <section className="flex h-full min-h-0 flex-col overflow-hidden bg-background">
+      {full && <DocumentFullNotice />}
       <div
         className="@container min-h-0 flex-1 overflow-auto"
         onScroll={(event) =>

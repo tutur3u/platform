@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as Y from 'yjs';
 import type { RealtimeChannel } from '../channels';
+import { DOCUMENT_STATE_BYTES } from './checkpoint';
 import { CloudflareDocumentProvider } from './provider';
 
 type Message = { type: 'broadcast'; event: string; payload: unknown };
@@ -25,6 +26,7 @@ class Room {
 }
 class Peer {
   connected = false;
+  closeCode: number | null = null;
   sent: Message[] = [];
   listeners = new Map<string, (message: { payload: unknown }) => void>();
   status?: (status: string) => void;
@@ -50,8 +52,9 @@ class Peer {
     });
     this.status?.('SUBSCRIBED');
   }
-  disconnect() {
+  disconnect(code = 1006) {
     this.connected = false;
+    this.closeCode = code;
     this.status?.('CLOSED');
   }
   receive(message: Message) {
@@ -78,15 +81,18 @@ describe('shared Cloudflare document provider', () => {
     documents.push(doc);
     const status = vi.fn();
     const checkpoint = vi.fn();
+    const full = vi.fn();
     const provider = new CloudflareDocumentProvider(
       doc,
       peer as unknown as RealtimeChannel,
       status,
-      checkpoint
+      checkpoint,
+      undefined,
+      full
     );
     providers.push(provider);
     peer.reconnect();
-    return { peer, doc, provider, status, checkpoint };
+    return { peer, doc, provider, status, checkpoint, full };
   }
   beforeEach(() => {
     vi.useFakeTimers();
@@ -191,5 +197,82 @@ describe('shared Cloudflare document provider', () => {
     first.doc.getText('shared').insert(0, 'late');
     await vi.advanceTimersByTimeAsync(100);
     expect(first.peer.sent).toHaveLength(count);
+  });
+  const updates = (peer: Peer) =>
+    peer.sent.filter((message) => message.event === 'message');
+  it('holds edits that outgrow the document and sends them once they fit', async () => {
+    const first = editor();
+    const second = editor();
+    const text = first.doc.getText('shared');
+    text.insert(0, 'kept ');
+    await vi.advanceTimersByTimeAsync(50);
+    first.peer.sent = [];
+    text.insert(5, 'x'.repeat(DOCUMENT_STATE_BYTES));
+    await vi.advanceTimersByTimeAsync(50);
+    expect(first.full.mock.calls).toEqual([[true]]);
+    expect(updates(first.peer)).toEqual([]);
+    expect(first.status).toHaveBeenLastCalledWith(true);
+    // The room still works for everyone else, and their edits still arrive.
+    second.doc.getText('shared').insert(0, 'theirs ');
+    await vi.advanceTimersByTimeAsync(50);
+    expect(text.toString().startsWith('theirs kept ')).toBe(true);
+    text.insert(12, 'mine ');
+    text.delete(17, DOCUMENT_STATE_BYTES);
+    await vi.advanceTimersByTimeAsync(50);
+    expect(first.full.mock.calls).toEqual([[true], [false]]);
+    expect(room.document.getText('shared').toString()).toBe(
+      'theirs kept mine '
+    );
+    expect(second.doc.getText('shared').toString()).toBe('theirs kept mine ');
+  });
+  it('sends held edits when someone else makes room for them', async () => {
+    const first = editor();
+    const second = editor();
+    const half = 'x'.repeat(DOCUMENT_STATE_BYTES / 2);
+    second.doc.getText('theirs').insert(0, half);
+    await vi.advanceTimersByTimeAsync(50);
+    first.doc.getText('mine').insert(0, half);
+    await vi.advanceTimersByTimeAsync(50);
+    expect(first.full).toHaveBeenLastCalledWith(true);
+    second.doc.getText('theirs').delete(0, half.length);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(first.full).toHaveBeenLastCalledWith(false);
+    expect(room.document.getText('mine').length).toBe(half.length);
+  });
+  it('does not resend a document the room closed the connection on', async () => {
+    const first = editor();
+    first.doc.getText('shared').insert(0, 'x'.repeat(500));
+    first.peer.sent = [];
+    first.peer.disconnect(1009);
+    for (let attempt = 0; attempt < 3; attempt++) {
+      first.peer.reconnect();
+      await vi.advanceTimersByTimeAsync(50);
+    }
+    expect(updates(first.peer)).toEqual([]);
+    expect(first.full).toHaveBeenLastCalledWith(true);
+    first.doc.getText('shared').delete(3, 497);
+    await vi.advanceTimersByTimeAsync(50);
+    expect(first.full).toHaveBeenLastCalledWith(false);
+    expect(room.document.getText('shared').toString()).toBe('xxx');
+  });
+  it('does not count text the undo history keeps after it was deleted', async () => {
+    const first = editor();
+    const text = first.doc.getText('shared');
+    const undo = new Y.UndoManager(text);
+    const size = Math.ceil(DOCUMENT_STATE_BYTES * 0.7);
+    text.insert(0, 'a'.repeat(size));
+    text.delete(0, size);
+    text.insert(0, 'b'.repeat(size));
+    expect(Y.encodeStateAsUpdate(first.doc).length).toBeGreaterThan(
+      DOCUMENT_STATE_BYTES
+    );
+    await vi.advanceTimersByTimeAsync(50);
+    expect(first.full).not.toHaveBeenCalled();
+    expect(room.document.getText('shared').toString()).toBe('b'.repeat(size));
+    for (const message of updates(first.peer))
+      expect((message.payload as number[]).length).toBeLessThanOrEqual(
+        DOCUMENT_STATE_BYTES
+      );
+    undo.destroy();
   });
 });

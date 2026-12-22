@@ -175,6 +175,8 @@ export class RealtimeChannel implements ChallengeParkedChannel {
   private endpoint: string | null = null;
   private role: 'editor' | 'viewer' = 'editor';
   state = 'closed';
+  /** The code the last connection closed with, set before its status. */
+  closeCode: number | null = null;
   constructor(
     readonly topic: string,
     private options: ChannelOptions,
@@ -371,6 +373,7 @@ export class RealtimeChannel implements ChallengeParkedChannel {
           resolve();
           if (this.stopped || generation !== this.generation) return;
           this.state = 'closed';
+          this.closeCode = event.code;
           const terminal = this.options.terminalCloseCodes?.includes(
             event.code
           );

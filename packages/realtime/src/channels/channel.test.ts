@@ -84,6 +84,17 @@ describe('Cloudflare channel lifecycle', () => {
     expect(receive).toHaveBeenCalledExactlyOnceWith({ payload: { value: 2 } });
     await channel.unsubscribe();
   });
+  it('exposes the close code before it reports the close', async () => {
+    const { channel, socket, status } = await connected();
+    let code: number | null = null;
+    status.mockImplementation(() => {
+      code = channel.closeCode;
+    });
+    socket.dispatchEvent(Object.assign(new Event('close'), { code: 1009 }));
+    expect(status).toHaveBeenLastCalledWith('CLOSED');
+    expect(code).toBe(1009);
+    await channel.unsubscribe();
+  });
   it('restores presence on reconnect and releases reconnect timers on unsubscribe', async () => {
     const { channel, socket, join } = await connected();
     await channel.track({ location: 'task' });

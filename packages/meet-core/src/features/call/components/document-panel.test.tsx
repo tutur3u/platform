@@ -1,5 +1,11 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  render,
+  screen,
+  within,
+} from '@testing-library/react';
 import type { Awareness, Y } from '@tuturuuu/realtime/documents';
 import { TooltipProvider } from '@tuturuuu/ui/tooltip';
 import { NextIntlClientProvider } from 'next-intl';
@@ -9,7 +15,10 @@ import messages from '../../../../../../apps/meet/messages/en.json';
 import { DOCUMENT_SURFACE_CLASS_NAME, DocumentEditor } from './document-panel';
 
 vi.mock('@tuturuuu/realtime/channels', () => ({ RealtimeChannel: class {} }));
-const providers = vi.hoisted(() => ({ awareness: [] as Awareness[] }));
+const providers = vi.hoisted(() => ({
+  awareness: [] as Awareness[],
+  full: undefined as ((full: boolean) => void) | undefined,
+}));
 vi.mock('@tuturuuu/realtime/documents', async (importOriginal) => {
   const actual =
     await importOriginal<typeof import('@tuturuuu/realtime/documents')>();
@@ -21,8 +30,11 @@ vi.mock('@tuturuuu/realtime/documents', async (importOriginal) => {
         doc: Y.Doc,
         _channel: unknown,
         connected: (value: boolean) => void,
-        checkpoint: (value: string) => void
+        checkpoint: (value: string) => void,
+        _failed: () => void,
+        full: (value: boolean) => void
       ) {
+        providers.full = full;
         this.awareness = new actual.Awareness(doc);
         providers.awareness.push(this.awareness);
         connected(true);
@@ -152,4 +164,52 @@ it('pads the writing surface itself, fills the panel and drops the focus ring', 
   expect(DOCUMENT_SURFACE_CLASS_NAME).toMatch(/@5xl:max-w-4xl/);
   expect(DOCUMENT_SURFACE_CLASS_NAME).not.toMatch(/mx-auto/);
   expect(DOCUMENT_SURFACE_CLASS_NAME).not.toMatch(/(^|\s)(sm|md|lg|xl):/);
+});
+
+it('says a full document is not saving and warns before the page goes', () => {
+  const initial: Parameters<typeof DocumentEditor>[0]['initial'] = {
+    documentId: 'synthetic-document',
+    revision: 0,
+    endpoint: 'https://realtime.example.invalid',
+    token: 'synthetic-test-token',
+    role: 'editor',
+    state: [],
+    user: {
+      id: 'synthetic-actor',
+      user_metadata: { display_name: 'Participant' },
+    },
+  };
+  const unsaved = vi.fn();
+  render(
+    <NextIntlClientProvider locale="en" messages={messages}>
+      <TooltipProvider>
+        <DocumentEditor
+          meetingId="synthetic-room"
+          initial={initial}
+          onUnsaved={unsaved}
+        />
+      </TooltipProvider>
+    </NextIntlClientProvider>
+  );
+  const leave = () => {
+    const event = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(leave()).toBe(false);
+
+  act(() => providers.full?.(true));
+  expect(screen.getByRole('alert').textContent).toContain(
+    messages.meet.collaboration.document_full
+  );
+  // Still editable: removing content is how the edits get saved.
+  expect(screen.getByTestId('editor')).toBeTruthy();
+  expect(unsaved).toHaveBeenLastCalledWith(true);
+  expect(leave()).toBe(true);
+
+  act(() => providers.full?.(false));
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(unsaved).toHaveBeenLastCalledWith(false);
+  expect(leave()).toBe(false);
 });

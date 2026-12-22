@@ -21,6 +21,7 @@ import {
 } from './document-assist';
 import { DocumentEdits } from './document-edits';
 import { type DocumentEditorRef, DocumentTab } from './document-editor';
+import { LeaveDocumentDialog } from './document-full-notice';
 import { findMiraText, miraTextToContent } from './document-mira-edit';
 import { MiraDocumentStatus } from './document-mira-presence';
 import { DocumentTabs, useDocumentTabTitle } from './document-tabs';
@@ -62,12 +63,25 @@ export function DocumentWorkspace({
     retry: false,
   });
   const [selected, setSelected] = useState(PRIMARY);
+  // Edits held by a full document go with its editor, so opening another
+  // document asks first. Saving them settles the question.
+  const [unsaved, setUnsaved] = useState(false);
+  const [leavingFor, setLeavingFor] = useState<string | null>(null);
+  if (leavingFor && !unsaved) {
+    setLeavingFor(null);
+    setSelected(leavingFor);
+  }
   const editorRef: NonNullable<DocumentEditorRef> = useRef(null);
   const insertions = useRef(new Map<string, MiraInsertion>());
   const tabs = documents.data?.tabs ?? [];
   const activeTabId = tabs.some((tab) => tab.id === selected)
     ? selected
     : PRIMARY;
+  const open = (tabId: string) => {
+    if (unsaved && tabId !== activeTabId) setLeavingFor(tabId);
+    else setSelected(tabId);
+  };
+  const activeTab = tabs.find((tab) => tab.id === activeTabId);
   const store = (next: MeetingDocuments) => client.setQueryData(key, next);
   const update = useMutation<MeetingDocuments, Error, MeetingDocumentCommand>({
     mutationFn: (command: MeetingDocumentCommand) =>
@@ -78,7 +92,7 @@ export function DocumentWorkspace({
         const created = next.tabs.find(
           (tab) => !known.has(tab.id) && tab.createdBy === accountId
         );
-        if (created) setSelected(created.id);
+        if (created) open(created.id);
       }
       store(next);
     },
@@ -135,7 +149,7 @@ export function DocumentWorkspace({
           canClose={(tab) => tab.createdBy === accountId}
           readOnly={readOnly}
           pending={update.isPending}
-          onSelect={setSelected}
+          onSelect={open}
           onCreate={(kind) => update.mutate({ action: 'create', kind })}
           onRename={(tabId, value) =>
             update.mutate({ action: 'rename', tabId, title: value })
@@ -150,7 +164,7 @@ export function DocumentWorkspace({
             status={mira.status}
             section={mira.section}
             tabTitle={title(miraTab)}
-            onJump={() => setSelected(miraTab.id)}
+            onJump={() => open(miraTab.id)}
           />
         </div>
       )}
@@ -164,6 +178,7 @@ export function DocumentWorkspace({
             admitted={admitted}
             onRequestAccess={onRequestAccess}
             editorRef={editorRef}
+            onUnsaved={setUnsaved}
             toolbarExtras={
               documents.data && !readOnly
                 ? (awareness) => (
@@ -190,6 +205,15 @@ export function DocumentWorkspace({
         pending={update.isPending}
         canReview={(edit) => !readOnly && edit.askedBy === accountId}
         onReview={review}
+      />
+      <LeaveDocumentDialog
+        title={activeTab ? title(activeTab) : t('document')}
+        open={leavingFor !== null}
+        onStay={() => setLeavingFor(null)}
+        onLeave={() => {
+          if (leavingFor) setSelected(leavingFor);
+          setLeavingFor(null);
+        }}
       />
     </section>
   );

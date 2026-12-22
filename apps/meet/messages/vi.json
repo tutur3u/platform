@@ -7373,6 +7373,8 @@
       "document": "Tài liệu chung",
       "document_access_message": "Chủ trì có thể giúp tôi truy cập tài liệu chung được không?",
       "document_actions": "Thao tác cho {title}",
+      "document_full": "Các chỉnh sửa mới nhất của bạn chưa được lưu và người khác chưa thấy được. Hãy xóa bớt nội dung hoặc sao chép sang tài liệu mới.",
+      "document_full_title": "Tài liệu này đã đầy",
       "document_limit": "Cuộc họp đã đạt số tài liệu tối đa.",
       "document_presence": "{count} người trong tài liệu này",
       "document_request_failed": "Không gửi được yêu cầu. Hãy thử lại.",

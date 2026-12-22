@@ -7373,6 +7373,8 @@
       "document": "Shared document",
       "document_access_message": "Host, could you help me access the shared document?",
       "document_actions": "Actions for {title}",
+      "document_full": "Your latest edits aren't saved, and others can't see them. Remove some content, or copy it into a new document.",
+      "document_full_title": "This document is full",
       "document_limit": "This meeting has the maximum number of documents.",
       "document_presence": "{count, plural, one {# person in this document} other {# people in this document}}",
       "document_request_failed": "The request could not be sent. Try again.",
