@@ -144,7 +144,10 @@ test('every workflow targeting any of the 25 release environments enforces an en
       /compare\/\$\{TARGET_SHA\}\.\.\.\$\{main_sha\}|merge-base --is-ancestor/u,
       `${file}: gate must verify ancestry against main`
     );
-    const mainOnlyWorkflows = new Set(['coordinator-db-production-state.yaml']);
+    const mainOnlyWorkflows = new Set([
+      'coordinator-db-production-state.yaml',
+      'finance-instruments-readback.yaml',
+    ]);
     if (mainOnlyWorkflows.has(file)) {
       assert.match(
         gateScript,
