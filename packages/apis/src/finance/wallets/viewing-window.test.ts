@@ -340,6 +340,20 @@ describe.each(['list', 'infinite', 'detail'])(
   }
 );
 
+it('applies the roles and windows when the permissions are not known', async () => {
+  const access = await import('./checkpoints/access.js');
+  const context = { normalizedWsId: 'ws-1', sbAdmin: client, userId: 'user-1' };
+
+  const { wallets } = await access.listAccessibleCheckpointWallets(context);
+  const windowStart = await access.getAccessibleCheckpointWindowStart(
+    context,
+    SHARED
+  );
+
+  expect(wallets.map((wallet) => wallet.id)).toEqual([SHARED]);
+  expect(windowStart).toEqual(expect.any(String));
+});
+
 it('applies the window whatever the case of the wallet ID', async () => {
   const upper = 'ABCDEFAB-1111-4111-8111-111111111111';
   const stored = upper.toLowerCase();

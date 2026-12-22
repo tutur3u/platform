@@ -211,11 +211,15 @@ export function sanitizeAuditStatusesByWindow(
   });
 }
 
+/** Without known permissions, the member's roles and windows apply. */
+function managesFinance({ permissions }: CheckpointWalletContext) {
+  return permissions?.withoutPermission('manage_finance') === false;
+}
+
 export async function listAccessibleCheckpointWallets(
   context: CheckpointWalletContext
 ): Promise<CheckpointWalletAccess> {
-  const hasManageFinance =
-    !context.permissions?.withoutPermission('manage_finance');
+  const hasManageFinance = managesFinance(context);
 
   let walletIds: string[] | undefined;
   let windowStartsByWalletId = new Map<string, string>();
@@ -293,8 +297,7 @@ export async function getAccessibleCheckpointWindowStart(
   context: CheckpointWalletContext,
   walletId: string
 ) {
-  const hasManageFinance =
-    !context.permissions?.withoutPermission('manage_finance');
+  const hasManageFinance = managesFinance(context);
 
   if (hasManageFinance) {
     return undefined;
