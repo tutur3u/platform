@@ -70,36 +70,37 @@ it.each([
     fail: async () => new Response('not json'),
     failure: 'an unreadable answer',
   },
-])('shows the error and allows another try after $failure', async ({
-  fail,
-}) => {
-  mocks.fetch.mockImplementationOnce(fail);
-  submit('Plan');
+])(
+  'shows the error and allows another try after $failure',
+  async ({ fail }) => {
+    mocks.fetch.mockImplementationOnce(fail);
+    submit('Plan');
 
-  await waitFor(() => expect(createButton().disabled).toBe(false));
-  expect(mocks.toastError.mock.calls).toEqual([
-    [documents['create-document-error']],
-  ]);
-  expect(nameField().disabled).toBe(false);
-  expect(nameField().value).toBe('Plan');
-  expect(mocks.push).not.toHaveBeenCalled();
+    await waitFor(() => expect(createButton().disabled).toBe(false));
+    expect(mocks.toastError.mock.calls).toEqual([
+      [documents['create-document-error']],
+    ]);
+    expect(nameField().disabled).toBe(false);
+    expect(nameField().value).toBe('Plan');
+    expect(mocks.push).not.toHaveBeenCalled();
 
-  mocks.fetch.mockResolvedValueOnce(created());
-  fireEvent.click(createButton());
+    mocks.fetch.mockResolvedValueOnce(created());
+    fireEvent.click(createButton());
 
-  await waitFor(() =>
-    expect(mocks.push).toHaveBeenCalledWith('/ws-1/documents/doc-1')
-  );
-  expect(mocks.fetch).toHaveBeenCalledTimes(2);
-  expect(mocks.fetch).toHaveBeenLastCalledWith(
-    '/api/v1/workspaces/ws-1/documents',
-    expect.objectContaining({
-      body: JSON.stringify({ name: 'Plan' }),
-      method: 'POST',
-    })
-  );
-  expect(mocks.toastError).toHaveBeenCalledTimes(1);
-});
+    await waitFor(() =>
+      expect(mocks.push).toHaveBeenCalledWith('/ws-1/documents/doc-1')
+    );
+    expect(mocks.fetch).toHaveBeenCalledTimes(2);
+    expect(mocks.fetch).toHaveBeenLastCalledWith(
+      '/api/v1/workspaces/ws-1/documents',
+      expect.objectContaining({
+        body: JSON.stringify({ name: 'Plan' }),
+        method: 'POST',
+      })
+    );
+    expect(mocks.toastError).toHaveBeenCalledTimes(1);
+  }
+);
 
 it('stays locked until the new document opens', async () => {
   let finish = (_: Response) => {};

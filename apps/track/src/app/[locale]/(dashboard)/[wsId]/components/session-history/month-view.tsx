@@ -251,10 +251,7 @@ export function MonthView({
             );
 
             return (
-              <div
-                key={groupKey}
-                className="rounded-lg border bg-muted/30 p-4"
-              >
+              <div key={groupKey} className="rounded-lg border bg-muted/30 p-4">
                 <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                   <h4 className="truncate font-medium text-foreground">
                     {formatWeek(groupKey, locale)}

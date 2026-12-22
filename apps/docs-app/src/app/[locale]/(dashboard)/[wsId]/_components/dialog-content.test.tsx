@@ -66,30 +66,31 @@ afterEach(() => {
 it.each([
   { error: new Error('Forbidden'), failure: 'a refused request' },
   { error: new TypeError('Failed to fetch'), failure: 'a network failure' },
-])('shows the error and allows another try after $failure', async ({
-  error,
-}) => {
-  mocks.create.mockRejectedValueOnce(error);
-  submit('Plan');
+])(
+  'shows the error and allows another try after $failure',
+  async ({ error }) => {
+    mocks.create.mockRejectedValueOnce(error);
+    submit('Plan');
 
-  await waitFor(() => expect(createButton().disabled).toBe(false));
-  expect(mocks.toastError.mock.calls).toEqual([
-    [documents['create-document-error']],
-  ]);
-  expect(nameField().disabled).toBe(false);
-  expect(nameField().value).toBe('Plan');
-  expect(mocks.push).not.toHaveBeenCalled();
+    await waitFor(() => expect(createButton().disabled).toBe(false));
+    expect(mocks.toastError.mock.calls).toEqual([
+      [documents['create-document-error']],
+    ]);
+    expect(nameField().disabled).toBe(false);
+    expect(nameField().value).toBe('Plan');
+    expect(mocks.push).not.toHaveBeenCalled();
 
-  mocks.create.mockResolvedValueOnce({ id: 'doc-1' });
-  fireEvent.click(createButton());
+    mocks.create.mockResolvedValueOnce({ id: 'doc-1' });
+    fireEvent.click(createButton());
 
-  await waitFor(() => expect(mocks.push).toHaveBeenCalledWith('/ws-1/doc-1'));
-  expect(mocks.create.mock.calls).toEqual([
-    ['ws-1', { name: 'Plan' }],
-    ['ws-1', { name: 'Plan' }],
-  ]);
-  expect(mocks.toastError).toHaveBeenCalledTimes(1);
-});
+    await waitFor(() => expect(mocks.push).toHaveBeenCalledWith('/ws-1/doc-1'));
+    expect(mocks.create.mock.calls).toEqual([
+      ['ws-1', { name: 'Plan' }],
+      ['ws-1', { name: 'Plan' }],
+    ]);
+    expect(mocks.toastError).toHaveBeenCalledTimes(1);
+  }
+);
 
 it('stays locked until the new document opens', async () => {
   let finish = (_: { id: string }) => {};

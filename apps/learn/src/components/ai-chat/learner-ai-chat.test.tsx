@@ -43,9 +43,8 @@ afterEach(cleanup);
 
 function mount() {
   render(<LearnerAiChat wsId="center" />);
-  const field = screen.getByPlaceholderText<HTMLTextAreaElement>(
-    'aiChat.placeholder'
-  );
+  const field =
+    screen.getByPlaceholderText<HTMLTextAreaElement>('aiChat.placeholder');
   fireEvent.change(field, { target: { value: 'Xin chào' } });
   return field;
 }

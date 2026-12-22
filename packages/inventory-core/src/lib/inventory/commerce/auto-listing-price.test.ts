@@ -89,17 +89,20 @@ describe('automatic listing prices', () => {
   it.each([
     ['VND', 185_000, 185_000],
     ['USD', 10.81, 1081],
-  ])('drafts a %s listing in minor units', async (currency, price, expected) => {
-    setupStore({ currency, stockRows: [stock({ price })] });
+  ])(
+    'drafts a %s listing in minor units',
+    async (currency, price, expected) => {
+      setupStore({ currency, stockRows: [stock({ price })] });
 
-    await createFor(price);
-    expect(await backfillProductListings('ws-1')).toBe(1);
+      await createFor(price);
+      expect(await backfillProductListings('ws-1')).toBe(1);
 
-    expect(mocks.createStorefrontListing).toHaveBeenCalledTimes(2);
-    for (const [, , payload] of mocks.createStorefrontListing.mock.calls) {
-      expect(payload).toMatchObject({ price: expected, status: 'draft' });
+      expect(mocks.createStorefrontListing).toHaveBeenCalledTimes(2);
+      for (const [, , payload] of mocks.createStorefrontListing.mock.calls) {
+        expect(payload).toMatchObject({ price: expected, status: 'draft' });
+      }
     }
-  });
+  );
 
   it('drafts nothing for a product without a price above zero', async () => {
     setupStore({ stockRows: [stock({ price: 0 })] });

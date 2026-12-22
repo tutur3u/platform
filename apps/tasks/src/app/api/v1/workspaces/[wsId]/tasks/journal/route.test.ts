@@ -590,9 +590,7 @@ describe('task journal route', () => {
     expect(response.status).toBe(status);
     expect(tasksInsert).toHaveBeenCalledTimes(status === 201 ? 1 : 0);
     expect(taskAssigneesInsert.mock.calls).toEqual(
-      found.data?.length
-        ? [[[{ task_id: 'task-1', user_id: ASSIGNEE }]]]
-        : []
+      found.data?.length ? [[[{ task_id: 'task-1', user_id: ASSIGNEE }]]] : []
     );
   });
 

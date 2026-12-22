@@ -75,9 +75,7 @@ describe('class list attendance', () => {
   it.each(['', 'q=o&', 'status=all&', 'page=2&'])(
     'adds the requested day to every class with %j',
     async (search) => {
-      const { body, status } = await list(
-        `${search}attendanceDate=2026-12-23`
-      );
+      const { body, status } = await list(`${search}attendanceDate=2026-12-23`);
 
       expect(status).toBe(200);
       expect(body.count).toBe(2);

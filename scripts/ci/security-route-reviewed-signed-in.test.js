@@ -83,13 +83,7 @@ test('signed-in reviews reject expired, overly distant and invalid dates', (t) =
     '2026-12-10T00:00:00Z',
   ]) {
     assert.equal(
-      isReviewed(
-        root,
-        route,
-        contents,
-        { ...entry, review_by },
-        now
-      ),
+      isReviewed(root, route, contents, { ...entry, review_by }, now),
       false,
       review_by
     );
@@ -119,13 +113,7 @@ test('signed-in reviews reject each missing field and malformed metadata', (t) =
     { imports: [route] },
   ]) {
     assert.equal(
-      isReviewed(
-        root,
-        route,
-        contents,
-        { ...entry, ...invalid },
-        now
-      ),
+      isReviewed(root, route, contents, { ...entry, ...invalid }, now),
       false
     );
   }

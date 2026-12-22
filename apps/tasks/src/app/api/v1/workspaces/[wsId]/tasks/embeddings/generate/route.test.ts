@@ -44,7 +44,9 @@ const send = () =>
 const databaseError = { code: '42501', message: 'fixture database detail' };
 
 beforeEach(() => {
-  vi.spyOn(console, 'error').mockReset().mockImplementation(() => {});
+  vi.spyOn(console, 'error')
+    .mockReset()
+    .mockImplementation(() => {});
   mocks.embed.mockReset().mockResolvedValue({ embedding: [1, 2], ok: true });
   mocks.tasks.mockReset().mockResolvedValue({
     data: [{ description: null, id: 'task', name: 'Task' }],
