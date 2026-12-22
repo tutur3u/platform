@@ -10,6 +10,13 @@ const providerAdminEnabled = process.env.ADMIN_AI_PROVIDERS_ENABLED === 'true';
 // Sticky: set at the first key rollout and left on when the flags go off.
 const keyRevokeBindingEnabled =
   process.env.AI_BYOK_REVOKE_BINDING_ENABLED === 'true';
+// Sticky: set before the first SAML release and left on afterwards, because the
+// hosted publisher refuses a build that would remove these bindings.
+// SSO_SAML_ENABLED alone turns sign-in on and off.
+const ssoBindingsEnabled = process.env.SSO_SIGNER_BINDING_ENABLED === 'true';
+const servesSso =
+  ssoBindingsEnabled &&
+  (!family || family === 'api-core' || family === 'public-auth');
 // build-family.sh sets the build commit; the service-worker URL uses it as
 // its cache-buster.
 const deploymentStamp = process.env.PLATFORM_DEPLOYMENT_STAMP?.trim();
@@ -21,6 +28,11 @@ if (creditsHyperdriveId && !/^[0-9a-f]{32}$/u.test(creditsHyperdriveId)) {
   throw new Error('CREDITS_HYPERDRIVE_ID is not a Hyperdrive id');
 }
 
+// SAML sign-in: api-core serves the SSO API and calls the signer; public-auth
+// renders the consent page. scripts/ci/web-sso-bindings.mjs admits exactly
+// these names, and the values come from the protected publish environment.
+const ssoSecrets = ['SSO_SAML_TRANSACTION_SECRET'];
+const ssoSignerSecrets = ['SSO_SIGNER_REQUEST_KEY', 'SSO_SIGNER_PERMIT_KEY'];
 // Names only. Values come from deployment secrets, or `.dev.vars` locally.
 const runtimeVariables = [
   'NEXT_PUBLIC_SUPABASE_URL',
@@ -152,6 +164,24 @@ export default defineConfig({
       TUTURUUU_SERVICE_NAME: bindings.text(
         family ? `web-vinext-${family}` : 'web-vinext'
       ),
+      SSO_SIGNER:
+        ssoBindingsEnabled &&
+        (!family || family === 'api-core') &&
+        bindings.worker({
+          worker: 'tuturuuu-sso-signer',
+          exportName: 'SignerEntry',
+        }),
+      SSO_SAML_ENABLED:
+        servesSso &&
+        bindings.text(
+          process.env.SSO_SAML_ENABLED === 'true' ? 'true' : 'false'
+        ),
+      SSO_SAML_ORIGIN: servesSso && bindings.text('https://tuturuuu.com/'),
+      // Public fingerprints. Only a certificate listed here is ever published
+      // or used, whatever a workspace manager registers.
+      SSO_SAML_TRUSTED_CERTIFICATES:
+        servesSso &&
+        bindings.text(process.env.SSO_SAML_TRUSTED_CERTIFICATES ?? ''),
       TUTURUUU_WEB_ACTIVE_MOUNTS: process.env
         .NEXT_PUBLIC_TUTURUUU_ACTIVE_APP_MOUNTS
         ? bindings.text(process.env.NEXT_PUBLIC_TUTURUUU_ACTIVE_APP_MOUNTS)
@@ -165,6 +195,8 @@ export default defineConfig({
           ...(!family || family === 'api-core'
             ? ['MEET_REALTIME_TOKEN_SECRET']
             : []),
+          ...(servesSso ? ssoSecrets : []),
+          ...(servesSso && family !== 'public-auth' ? ssoSignerSecrets : []),
         ].map((name) => [name, bindings.secret()])
       ),
     },

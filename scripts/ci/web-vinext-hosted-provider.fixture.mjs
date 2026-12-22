@@ -125,6 +125,8 @@ export function providerFixture(
     placement,
     emittedEnv = {},
     creditsHyperdriveId,
+    candidateBindings = [],
+    editSettings,
   } = {}
 ) {
   const dir = mkdtempSync(join(tmpdir(), 'vinext-provider-'));
@@ -179,6 +181,7 @@ export function providerFixture(
     'workers/tag': digest,
     'workers/triggered_by': 'version_upload',
   });
+  candidate.resources.bindings.push(...structuredClone(candidateBindings));
   // The usage scanner counts fixture strings as well as real tool invocations.
   const uploadTool = ['wrang', 'ler'].join('');
   const toolDir = join(dir, 'node_modules', uploadTool);
@@ -189,11 +192,14 @@ export function providerFixture(
   // and consults the fetcher for all Cloudflare version and settings readbacks.
   writeFileSync(
     uploader,
-    `import { mkdirSync, writeFileSync } from 'node:fs';
+    `import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 const output = process.argv[process.argv.indexOf('--outdir') + 1];
 const noise = 'x'.repeat(${uploaderOutputBytes});
 if (noise) { process.stdout.write(noise); process.stderr.write(noise); }
+const secrets = process.argv.indexOf('--secrets-file');
+if (secrets > 0)
+  writeFileSync(output + '-secrets.json', readFileSync(process.argv[secrets + 1]));
 mkdirSync(output);
 writeFileSync(join(output, 'index.mjs'), ${JSON.stringify(moduleBytes)});
 writeFileSync(process.env.VINEXT_UPLOAD_LEDGER, 'test upload');
@@ -210,7 +216,7 @@ writeFileSync(process.env['${uploadTool.toUpperCase()}_OUTPUT_FILE_PATH'], JSON.
     [`versions/${projected.id}`, projected],
     ['versions?per_page=1', versions(projected.id)],
     ['versions?per_page=2', versions(projected.id, baseline.id)],
-    ['settings', settingsFor(projected)],
+    ['settings', settingsFor(projected, editSettings)],
     ['script-settings', scriptSettings],
   ]);
   const afterUpload = new Map([
@@ -218,7 +224,7 @@ writeFileSync(process.env['${uploadTool.toUpperCase()}_OUTPUT_FILE_PATH'], JSON.
     [`versions/${candidate.id}`, candidate],
     ['versions?per_page=1', versions(candidate.id)],
     ['versions?per_page=2', versions(candidate.id, projected.id)],
-    ['settings', settingsFor(candidate)],
+    ['settings', settingsFor(candidate, editSettings)],
   ]);
   const uploadRan = () => existsSync(join(dir, `${uploadTool}.jsonl`));
   const provider = cloudflareProvider({

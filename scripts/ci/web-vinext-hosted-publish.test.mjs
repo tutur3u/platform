@@ -393,14 +393,20 @@ test('the workflow uses trusted source and a single protected credential step', 
 
   assert.deepEqual(
     [...workflow.matchAll(/secrets\.([A-Z_]+)/gu)].map((match) => match[1]),
-    ['VINEXT_HOSTED_PUBLISH_TOKEN', 'VINEXT_MOUNT_READ_TOKEN']
+    [
+      'VINEXT_HOSTED_PUBLISH_TOKEN',
+      'VINEXT_MOUNT_READ_TOKEN',
+      'SSO_SAML_TRANSACTION_SECRET',
+      'SSO_SIGNER_REQUEST_KEY',
+      'SSO_SIGNER_PERMIT_KEY',
+    ]
   );
   const credentialStep = workflow
     .split('      - name: Stage, prove and publish the approved families')[1]
     ?.split('      - uses:')[0];
   assert.match(
     credentialStep ?? '',
-    /VINEXT_HOSTED_PUBLISH_TOKEN[\s\S]+VINEXT_MOUNT_READ_TOKEN/u
+    /VINEXT_HOSTED_PUBLISH_TOKEN[\s\S]+VINEXT_MOUNT_READ_TOKEN[\s\S]+SSO_SIGNER_PERMIT_KEY/u
   );
   assert.match(workflow, /ref: \$\{\{ github\.workflow_sha \}\}/u);
   assert.doesNotMatch(workflow, /id-token:\s*write|pull_request:|\bpush:/u);

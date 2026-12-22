@@ -155,6 +155,8 @@ describe('vinext route families', () => {
           vi.stubEnv('AI_BYOK_ENABLED', off);
           vi.stubEnv('ADMIN_AI_PROVIDERS_ENABLED', off);
           vi.stubEnv('AI_BYOK_REVOKE_BINDING_ENABLED', off);
+          vi.stubEnv('SSO_SIGNER_BINDING_ENABLED', off);
+          vi.stubEnv('SSO_SAML_ENABLED', 'true');
           vi.stubEnv('NEXT_PUBLIC_TUTURUUU_ACTIVE_APP_MOUNTS', '');
           vi.stubEnv('PLATFORM_DEPLOYMENT_STAMP', '');
           const { default: web } = await import('../../cloudflare.config');
@@ -172,6 +174,59 @@ describe('vinext route families', () => {
               ...(servesApiOps ? ['CHATGPT_FILES'] : []),
             ].sort()
           );
+        }
+      }
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('emits the whole SSO set on the two Workers that serve it', async () => {
+    const list = JSON.stringify({ client: ['fingerprint'] });
+    const text = [
+      'SSO_SAML_ENABLED',
+      'SSO_SAML_ORIGIN',
+      'SSO_SAML_TRUSTED_CERTIFICATES',
+    ];
+    const consent = [...text, 'SSO_SAML_TRANSACTION_SECRET'];
+    const api = [
+      ...consent,
+      'SSO_SIGNER',
+      'SSO_SIGNER_PERMIT_KEY',
+      'SSO_SIGNER_REQUEST_KEY',
+    ];
+    try {
+      for (const enabled of [undefined, 'true']) {
+        for (const family of ['', ...config.families.map(({ id }) => id)]) {
+          vi.resetModules();
+          vi.stubEnv('WEB_VINEXT_FAMILY', family);
+          vi.stubEnv('SSO_SIGNER_BINDING_ENABLED', 'true');
+          vi.stubEnv('SSO_SAML_ENABLED', enabled);
+          vi.stubEnv('SSO_SAML_TRUSTED_CERTIFICATES', list);
+          const { default: web } = await import('../../cloudflare.config');
+          const env = web.worker.env as Record<string, unknown>;
+          const emitted = Object.keys(env)
+            .filter((name) => name.startsWith('SSO_') && env[name])
+            .sort();
+          const expected =
+            !family || family === 'api-core'
+              ? api
+              : family === 'public-auth'
+                ? consent
+                : [];
+          expect(emitted, family || 'unsplit').toEqual([...expected].sort());
+          if (expected.length === 0) continue;
+          expect(env.SSO_SAML_ENABLED).toMatchObject({
+            type: 'text',
+            value: enabled === 'true' ? 'true' : 'false',
+          });
+          expect(env.SSO_SAML_TRUSTED_CERTIFICATES).toMatchObject({
+            type: 'text',
+            value: list,
+          });
+          expect(env.SSO_SAML_TRANSACTION_SECRET).toMatchObject({
+            type: 'secret',
+          });
         }
       }
     } finally {

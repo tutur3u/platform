@@ -146,6 +146,21 @@ test('the credits Hyperdrive id reaches the family build as a variable', () => {
   );
 });
 
+test('the public SSO values reach the family build', () => {
+  for (const name of ['SSO_SIGNER_BINDING_ENABLED', 'SSO_SAML_ENABLED'])
+    assert.ok(
+      workflow.includes(
+        `\n      ${name}: \${{ vars.${name} == 'true' && 'true' || 'false' }}\n`
+      ),
+      name
+    );
+  assert.ok(
+    workflow.includes(
+      '\n      SSO_SAML_TRUSTED_CERTIFICATES: ${{ vars.SSO_SAML_TRUSTED_CERTIFICATES }}\n'
+    )
+  );
+});
+
 test('actions are pinned to full commit SHAs', () => {
   const uses = [...workflow.matchAll(/^\s+(?:- )?uses: (\S+)/gmu)].map(
     (match) => match[1]

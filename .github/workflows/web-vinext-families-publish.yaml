@@ -276,6 +276,13 @@ jobs:
           VINEXT_PUBLISH_ENVIRONMENT: web-vinext-production-publish
           VINEXT_HOSTED_PUBLISH_TOKEN: ${{ secrets.VINEXT_HOSTED_PUBLISH_TOKEN }}
           VINEXT_MOUNT_READ_TOKEN: ${{ secrets.VINEXT_MOUNT_READ_TOKEN }}
+          # Read only for a build that carries the SSO bindings
+          # (scripts/ci/web-sso-bindings.mjs).
+          SSO_SAML_ENABLED: ${{ vars.SSO_SAML_ENABLED == 'true' && 'true' || 'false' }}
+          SSO_SAML_TRUSTED_CERTIFICATES: ${{ vars.SSO_SAML_TRUSTED_CERTIFICATES }}
+          SSO_SAML_TRANSACTION_SECRET: ${{ secrets.SSO_SAML_TRANSACTION_SECRET }}
+          SSO_SIGNER_REQUEST_KEY: ${{ secrets.SSO_SIGNER_REQUEST_KEY }}
+          SSO_SIGNER_PERMIT_KEY: ${{ secrets.SSO_SIGNER_PERMIT_KEY }}
           VINEXT_MOUNT_ACCEPTANCE_PUBLIC_KEY: ${{ vars.VINEXT_MOUNT_ACCEPTANCE_PUBLIC_KEY }}
           VINEXT_MOUNT_ACCEPTANCE_RECEIPTS: ${{ vars.VINEXT_MOUNT_ACCEPTANCE_RECEIPTS }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
