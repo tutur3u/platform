@@ -4,10 +4,50 @@ import { useMutation } from '@tanstack/react-query';
 import { createPaySubscriptionCheckout } from '@tuturuuu/internal-api';
 import { PolarEmbedCheckout } from '@tuturuuu/payment/polar/checkout/embed';
 import { Button } from '@tuturuuu/ui/button';
-import { useLocale } from 'next-intl';
+import { toast } from '@tuturuuu/ui/sonner';
+import { useLocale, useTranslations } from 'next-intl';
 import { useTheme } from 'next-themes';
 import type { PropsWithChildren } from 'react';
 import { useEffect, useState } from 'react';
+
+const CHECKOUT_LOAD_TIMEOUT_MS = 30_000;
+
+/**
+ * Opens the checkout over the page. Its promise stays pending when the checkout
+ * page never loads, so this gives up after a while and takes the overlay away.
+ */
+async function openCheckout(
+  ...args: Parameters<typeof PolarEmbedCheckout.create>
+) {
+  const before = new Set(document.body.children);
+  const opening = PolarEmbedCheckout.create(...args);
+  const overlay = [...document.body.children].filter(
+    (element) => !before.has(element)
+  );
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  try {
+    return await Promise.race([
+      opening,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error('Checkout did not load in time')),
+          CHECKOUT_LOAD_TIMEOUT_MS
+        );
+      }),
+    ]);
+  } catch (error) {
+    for (const element of overlay) {
+      // The spinner is only hidden: the checkout removes it itself later.
+      if (element instanceof HTMLIFrameElement) element.remove();
+      else (element as HTMLElement).style.display = 'none';
+    }
+    document.body.classList.remove('polar-no-scroll');
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 interface PurchaseLinkProps {
   subscriptionId: string | null;
@@ -31,6 +71,7 @@ export default function PurchaseLink({
   onCheckoutOpened,
   onPlanChange,
 }: PropsWithChildren<PurchaseLinkProps>) {
+  const t = useTranslations('billing');
   const locale = useLocale();
   const { resolvedTheme } = useTheme();
   const [checkoutInstance, setCheckoutInstance] =
@@ -48,18 +89,19 @@ export default function PurchaseLink({
       return { type: 'checkout' as const, data };
     },
     onSuccess: async (result) => {
-      if (result.type === 'checkout' && result.data.url) {
-        // Open checkout for new subscriptions
-        const checkout = await PolarEmbedCheckout.create(result.data.url, {
-          theme: resolvedTheme === 'dark' ? 'dark' : 'light',
-          onLoaded: () => onCheckoutOpened?.(),
-        });
+      if (!result.data.url) throw new Error('Checkout address is missing');
 
-        setCheckoutInstance(checkout);
-      }
+      // Open checkout for new subscriptions
+      const checkout = await openCheckout(result.data.url, {
+        theme: resolvedTheme === 'dark' ? 'dark' : 'light',
+        onLoaded: () => onCheckoutOpened?.(),
+      });
+
+      setCheckoutInstance(checkout);
     },
     onError: (error) => {
       console.error('Error processing request:', error);
+      toast.error(t('checkout-failed'));
     },
   });
 
@@ -89,7 +131,7 @@ export default function PurchaseLink({
       className={className}
       disabled={mutation.isPending}
     >
-      {mutation.isPending ? 'Proceeding...' : children}
+      {mutation.isPending ? t('proceeding') : children}
     </Button>
   );
 }

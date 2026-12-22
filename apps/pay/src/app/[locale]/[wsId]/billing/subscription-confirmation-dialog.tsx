@@ -11,7 +11,8 @@ import {
   DialogTitle,
 } from '@tuturuuu/ui/dialog';
 import { Separator } from '@tuturuuu/ui/separator';
-import { useState } from 'react';
+import { useTranslations } from 'next-intl';
+import { type ReactNode, useState } from 'react';
 import type { Plan } from './billing-client';
 
 interface SubscriptionConfirmationDialogProps {
@@ -27,12 +28,13 @@ export default function SubscriptionConfirmationDialog({
   currentPlan,
   onConfirm,
 }: SubscriptionConfirmationDialogProps) {
+  const t = useTranslations('billing');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const handleConfirm = async () => {
     if (!currentPlan.id) {
-      setError('Invalid plan ID');
+      setError(t('invalid-plan-id'));
       return;
     }
 
@@ -43,11 +45,8 @@ export default function SubscriptionConfirmationDialog({
       await onConfirm(currentPlan.id);
       onOpenChange(false);
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : 'An error occurred. Please try again.'
-      );
+      console.error('Error changing subscription:', err);
+      setError(t('subscription-change-failed'));
     } finally {
       setIsLoading(false);
     }
@@ -61,10 +60,14 @@ export default function SubscriptionConfirmationDialog({
   };
 
   const isCancelAction = !currentPlan.cancelAtPeriodEnd;
+  const date = currentPlan.nextBillingDate;
+  const strong = (chunks: ReactNode) => (
+    <span className="font-semibold text-foreground">{chunks}</span>
+  );
 
   return (
     <Dialog open={open} onOpenChange={handleCancel}>
-      <DialogContent className="max-w-md">
+      <DialogContent className="max-w-md" closeLabel={t('close')}>
         {/* Header with Icon */}
         <DialogHeader>
           <div className="flex items-center gap-3">
@@ -82,13 +85,13 @@ export default function SubscriptionConfirmationDialog({
             <div className="flex-1">
               <DialogTitle className="font-bold text-xl">
                 {isCancelAction
-                  ? 'Cancel Subscription'
-                  : 'Reactivate Subscription'}
+                  ? t('cancel-subscription')
+                  : t('reactivate-subscription')}
               </DialogTitle>
               <DialogDescription className="mt-1">
                 {isCancelAction
-                  ? 'Are you sure you want to cancel your subscription?'
-                  : 'Reactivate your subscription to continue enjoying premium features.'}
+                  ? t('cancel-subscription-confirm')
+                  : t('reactivate-subscription-description')}
               </DialogDescription>
             </div>
           </div>
@@ -101,7 +104,7 @@ export default function SubscriptionConfirmationDialog({
           {/* Plan Info */}
           <div className="rounded-lg border border-border/50 bg-muted/30 p-4">
             <p className="mb-2 font-medium text-muted-foreground text-sm">
-              Current Plan
+              {t('current-plan-label')}
             </p>
             <p className="font-semibold text-lg">{currentPlan.name}</p>
           </div>
@@ -128,7 +131,7 @@ export default function SubscriptionConfirmationDialog({
                       : 'text-dynamic-green'
                   }`}
                 >
-                  What happens next?
+                  {t('what-happens-next')}
                 </p>
                 <ul className="space-y-2 text-muted-foreground text-sm">
                   {isCancelAction ? (
@@ -136,60 +139,49 @@ export default function SubscriptionConfirmationDialog({
                       <li className="flex items-start gap-2">
                         <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-dynamic-orange" />
                         <span>
-                          Your subscription will remain active until{' '}
-                          <span className="font-semibold text-foreground">
-                            {currentPlan.nextBillingDate}
-                          </span>
+                          {t.rich('cancellation-active-until', {
+                            date,
+                            strong,
+                          })}
                         </span>
                       </li>
                       <li className="flex items-start gap-2">
                         <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-dynamic-orange" />
-                        <span>
-                          You'll continue to have access to all premium features
-                          until then
-                        </span>
+                        <span>{t('cancellation-keep-features')}</span>
                       </li>
                       <li className="flex items-start gap-2">
                         <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-dynamic-orange" />
                         <span>
-                          After {currentPlan.nextBillingDate}, your subscription
-                          will end and you'll be moved to the free plan
+                          {t('cancellation-free-plan-after', { date })}
                         </span>
                       </li>
                       <li className="flex items-start gap-2">
                         <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-dynamic-orange" />
-                        <span>
-                          No charges will be made after the cancellation date
-                        </span>
+                        <span>{t('cancellation-no-charges')}</span>
                       </li>
                     </>
                   ) : (
                     <>
                       <li className="flex items-start gap-2">
                         <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-dynamic-green" />
-                        <span>
-                          Your subscription will be reactivated immediately
-                        </span>
+                        <span>{t('reactivation-immediate')}</span>
+                      </li>
+                      <li className="flex items-start gap-2">
+                        <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-dynamic-green" />
+                        <span>{t('reactivation-keep-features')}</span>
                       </li>
                       <li className="flex items-start gap-2">
                         <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-dynamic-green" />
                         <span>
-                          You'll continue to have access to all premium features
-                          without interruption
+                          {t.rich('reactivation-next-billing', {
+                            date,
+                            strong,
+                          })}
                         </span>
                       </li>
                       <li className="flex items-start gap-2">
                         <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-dynamic-green" />
-                        <span>
-                          Your next billing date will be{' '}
-                          <span className="font-semibold text-foreground">
-                            {currentPlan.nextBillingDate}
-                          </span>
-                        </span>
-                      </li>
-                      <li className="flex items-start gap-2">
-                        <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-dynamic-green" />
-                        <span>Regular billing will resume automatically</span>
+                        <span>{t('reactivation-billing-resumes')}</span>
                       </li>
                     </>
                   )}
@@ -212,7 +204,7 @@ export default function SubscriptionConfirmationDialog({
         {/* Footer Actions */}
         <DialogFooter>
           <Button variant="outline" onClick={handleCancel} disabled={isLoading}>
-            Quit
+            {t('close')}
           </Button>
           <Button
             onClick={handleConfirm}
@@ -226,17 +218,17 @@ export default function SubscriptionConfirmationDialog({
             {isLoading ? (
               <>
                 <Loader2 className="h-4 w-4 animate-spin" />
-                Processing...
+                {t('processing')}
               </>
             ) : isCancelAction ? (
               <>
                 <X className="h-4 w-4" />
-                Cancel Subscription
+                {t('cancel-subscription')}
               </>
             ) : (
               <>
                 <CheckCircle className="h-4 w-4" />
-                Reactivate Subscription
+                {t('reactivate-subscription')}
               </>
             )}
           </Button>
