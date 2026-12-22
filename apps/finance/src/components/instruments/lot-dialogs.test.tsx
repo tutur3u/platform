@@ -164,7 +164,7 @@ describe('sale form', () => {
 
   it('starts blank for each lot and prices that lot', async () => {
     const view = show(sell(lot('lot-1')));
-    await screen.findByText(/3,000,000/);
+    await screen.findAllByText(/3,000,000/);
     type('sell-counterparty', 'First Buyer');
     type('sell-received', '555');
     fireEvent.click(input('sell-accept-bank')!);
@@ -357,7 +357,9 @@ describe('voiding', () => {
       />
     );
     fireEvent.mouseDown(screen.getByText('tabs.lot_detail'), { button: 0 });
-    fireEvent.click(screen.getByText(new RegExp(`^${lotId} ·`)));
+    fireEvent.click(
+      screen.getByRole('button', { name: new RegExp(`^${lotId} ·`) })
+    );
   }
 
   it.each([

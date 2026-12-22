@@ -9,5 +9,6 @@ export function walletsInCurrency(
   currency: string | undefined
 ): WalletOption[] {
   if (!currency) return wallets;
-  return wallets.filter((wallet) => wallet.currency === currency);
+  const wanted = currency.toUpperCase();
+  return wallets.filter((wallet) => wallet.currency.toUpperCase() === wanted);
 }

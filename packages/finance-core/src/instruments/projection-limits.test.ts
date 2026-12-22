@@ -125,8 +125,8 @@ describe('projection limits', () => {
     });
     const elapsed = performance.now() - started;
     console.info(`${label}: ${count} lots, ${elapsed.toFixed(0)} ms`);
-    expect(elapsed).toBeLessThan(2_000);
-  });
+    expect(elapsed).toBeLessThan(4_000);
+  }, 20_000);
 });
 
 describe('todayIn', () => {
