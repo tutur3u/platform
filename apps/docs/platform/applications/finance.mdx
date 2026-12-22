@@ -1452,16 +1452,18 @@ also when it covers a single wallet in another one.
 Each amount is converted at the rate of its own day, so a closed month does not
 move with the rates. Listed transactions carry the result in `report_amount` and
 `report_currency`, and totals of loaded rows, such as a day in the transaction
-list, add those. The mobile rows and
-reports use them too. Only wallet balances, and rows from a server without these
-fields, use the latest stored rate. An amount without a rate is left out. Statistics, period totals, the summary and
-totals of loaded rows mark a converted total as an estimate (`≈`); budgets and
-the server's category and trend totals convert without the mark.
+list, add those. The mobile rows and reports use them too. Only wallet balances,
+and rows from a server without these fields, use the latest stored rate. An
+amount without a rate is left out of totals and shown as it is. Statistics,
+period totals, the summary and totals of loaded rows mark a converted total as
+an estimate (`≈`); budgets and the server's category and trend totals convert
+without the mark.
 
 The statistics, period, summary and budget APIs name the currency of their
 amounts in `currency`. Screens format an amount with that currency, not with the
 workspace currency, which only stands in while the field is absent. The Budgets
-and Analytics pages name it under the title. The mobile app reads the month and
+and Analytics pages name it under the title, and the budget form next to the
+limit, also before the first budget is saved. The mobile app reads the month and
 filter totals of a workspace in one request and keeps the server's currency;
 only with a server that names none does it read each wallet and convert.
 

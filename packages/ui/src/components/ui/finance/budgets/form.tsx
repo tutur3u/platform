@@ -32,6 +32,8 @@ import {
 
 interface BudgetFormProps {
   wsId: string;
+  /** The currency the limit is compared in. */
+  currency: string;
   budgetId?: string;
   initialData?: Partial<BudgetFormValues>;
   onSuccess?: () => void;
@@ -39,6 +41,7 @@ interface BudgetFormProps {
 
 export function BudgetForm({
   wsId,
+  currency,
   budgetId,
   initialData,
   onSuccess,
@@ -122,7 +125,7 @@ export function BudgetForm({
     <Form {...form}>
       <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
         <BudgetBasicsFields form={form} />
-        <BudgetAmountFields form={form} />
+        <BudgetAmountFields currency={currency} form={form} />
         <BudgetPeriodField form={form} />
         <BudgetScopeFields
           categories={categories}

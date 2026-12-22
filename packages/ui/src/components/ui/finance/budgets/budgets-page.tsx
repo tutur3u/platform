@@ -59,7 +59,7 @@ export default function BudgetsPage({
     queryKey: ['budgets', wsId],
     queryFn: () => listBudgets(wsId),
   });
-  // Every budget of a workspace is in the same report currency.
+  // Every budget of a workspace is in the report currency.
   const currency = budgets?.[0]?.currency ?? defaultCurrency;
   const locale = getCurrencyLocale(currency);
 
@@ -88,9 +88,7 @@ export default function BudgetsPage({
         description={
           <span className="inline-flex flex-wrap items-center gap-2">
             <span>{t('title_description')}</span>
-            {budgets?.length ? (
-              <Badge variant="secondary">{currency}</Badge>
-            ) : null}
+            <Badge variant="secondary">{currency}</Badge>
           </span>
         }
         actions={
@@ -110,6 +108,7 @@ export default function BudgetsPage({
               </DialogHeader>
               <BudgetForm
                 wsId={wsId}
+                currency={currency}
                 onSuccess={() => setIsCreateDialogOpen(false)}
               />
             </DialogContent>
@@ -169,6 +168,7 @@ export default function BudgetsPage({
           {editingBudget && (
             <BudgetForm
               wsId={wsId}
+              currency={currency}
               budgetId={editingBudget.id}
               initialData={{
                 name: editingBudget.name,

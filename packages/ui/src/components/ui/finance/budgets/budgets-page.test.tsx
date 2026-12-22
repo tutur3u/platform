@@ -8,9 +8,12 @@ const mocks = vi.hoisted(() => ({ listBudgets: vi.fn() }));
 vi.mock('@tuturuuu/internal-api', () => ({
   deleteBudget: vi.fn(),
   listBudgets: mocks.listBudgets,
+  listTransactionCategories: vi.fn(async () => []),
 }));
 
-vi.mock('./form', () => ({ BudgetForm: () => null }));
+vi.mock('../wallets/use-picker-wallets', () => ({
+  usePickerWallets: () => ({ data: [], isLoading: false }),
+}));
 
 vi.mock('next-intl', () => ({
   useTranslations: () => (key: string) => key,
@@ -27,14 +30,14 @@ const budget = {
   start_date: '2026-12-01',
 };
 
-function renderPage() {
+function renderPage(searchParams = {}) {
   render(
     <QueryClientProvider
       client={
         new QueryClient({ defaultOptions: { queries: { retry: false } } })
       }
     >
-      <BudgetsPage wsId="ws-1" currency="VND" searchParams={{}} />
+      <BudgetsPage wsId="ws-1" currency="VND" searchParams={searchParams} />
     </QueryClientProvider>
   );
 }
@@ -51,6 +54,14 @@ describe('BudgetsPage', () => {
     expect(await screen.findByText('USD')).toBeInTheDocument();
     expect(screen.getAllByText(/\$100/).length).toBeGreaterThan(0);
     expect(screen.queryByText(/₫/)).toBeNull();
+  });
+
+  it('names the currency before the first budget is saved', async () => {
+    mocks.listBudgets.mockResolvedValue([]);
+    renderPage({ create: 'budget' });
+
+    expect(await screen.findByLabelText('budget_amount (VND)')).toBeVisible();
+    expect(screen.getByText('VND')).toBeInTheDocument();
   });
 
   it('uses the workspace currency while the report currency is unknown', async () => {

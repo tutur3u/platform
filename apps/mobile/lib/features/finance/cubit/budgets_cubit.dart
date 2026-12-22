@@ -6,6 +6,7 @@ import 'package:mobile/core/cache/cache_context.dart';
 import 'package:mobile/core/cache/offline_network.dart';
 import 'package:mobile/data/models/finance/budget.dart';
 import 'package:mobile/data/models/finance/category.dart';
+import 'package:mobile/data/models/finance/transaction_query.dart';
 import 'package:mobile/data/models/finance/wallet.dart';
 import 'package:mobile/data/repositories/finance_repository.dart';
 import 'package:mobile/data/sources/api_client.dart';
@@ -20,6 +21,7 @@ class BudgetsState extends Equatable {
     this.categories = const [],
     this.wallets = const [],
     this.workspaceCurrency = '',
+    this.statsCurrency,
     this.error,
   });
 
@@ -29,13 +31,17 @@ class BudgetsState extends Equatable {
   final List<TransactionCategory> categories;
   final List<Wallet> wallets;
   final String workspaceCurrency;
+
+  /// The currency of the workspace totals, for a workspace without budgets.
+  final String? statsCurrency;
   final String? error;
 
   String? get _reportCurrency =>
       budgets.map((budget) => budget.currency).nonNulls.firstOrNull;
 
   /// The currency every budget amount is in.
-  String get currency => (_reportCurrency ?? workspaceCurrency).toUpperCase();
+  String get currency =>
+      (_reportCurrency ?? statsCurrency ?? workspaceCurrency).toUpperCase();
 
   Iterable<FinanceBudget> activeMonthlyBudgets(DateTime now) {
     final today = DateTime(now.year, now.month, now.day);
@@ -79,6 +85,7 @@ class BudgetsState extends Equatable {
     List<TransactionCategory>? categories,
     List<Wallet>? wallets,
     String? workspaceCurrency,
+    String? statsCurrency,
     String? error,
   }) => BudgetsState(
     status: status ?? this.status,
@@ -87,6 +94,7 @@ class BudgetsState extends Equatable {
     categories: categories ?? this.categories,
     wallets: wallets ?? this.wallets,
     workspaceCurrency: workspaceCurrency ?? this.workspaceCurrency,
+    statsCurrency: statsCurrency ?? this.statsCurrency,
     error: error,
   );
 
@@ -98,6 +106,7 @@ class BudgetsState extends Equatable {
     categories,
     wallets,
     workspaceCurrency,
+    statsCurrency,
     error,
   ];
 }
@@ -147,12 +156,18 @@ class BudgetsCubit extends Cubit<BudgetsState> {
       ]);
       if (!current()) return;
       final list = results[0] as FinanceBudgetList;
+      // Budgets name their currency, so only a workspace without any asks.
+      final statsCurrency = list.budgets.any((b) => b.currency != null)
+          ? null
+          : await _statsCurrency(wsId);
+      if (!current()) return;
       emit(
         BudgetsState(
           status: BudgetsStatus.loaded,
           budgets: list.budgets,
           pendingIds: list.pendingIds,
           workspaceCurrency: results[1] as String,
+          statsCurrency: statsCurrency,
           categories: results[2] as List<TransactionCategory>,
           wallets: results[3] as List<Wallet>,
         ),
@@ -211,6 +226,23 @@ class BudgetsCubit extends Cubit<BudgetsState> {
   void _checkScope(String wsId) {
     if (!_ownsScope(wsId)) {
       throw StateError('Budget workspace changed');
+    }
+  }
+
+  /// One day is enough: the currency does not depend on the period.
+  Future<String?> _statsCurrency(String wsId) async {
+    final now = DateTime.now();
+    try {
+      final stats = await _repo.getTransactionStats(
+        wsId: wsId,
+        filters: FinanceTransactionQuery(
+          start: DateTime(now.year, now.month, now.day),
+          end: DateTime(now.year, now.month, now.day + 1),
+        ),
+      );
+      return stats.currency;
+    } on Object {
+      return null;
     }
   }
 

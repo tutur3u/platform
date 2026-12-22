@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/data/models/finance/budget.dart';
+import 'package:mobile/data/models/finance/transaction_query.dart';
+import 'package:mobile/data/models/finance/transaction_stats.dart';
 import 'package:mobile/data/models/finance/wallet.dart';
 import 'package:mobile/data/repositories/finance_repository.dart';
 import 'package:mobile/features/finance/cubit/budgets_cubit.dart';
@@ -22,6 +24,32 @@ class _BudgetRepository extends FinanceSceneRepository {
     created = budget;
     return FinanceBudgetWrite.synced;
   }
+}
+
+class _FirstBudgetRepository extends _BudgetRepository {
+  _FirstBudgetRepository(this.statsCurrency);
+
+  final String? statsCurrency;
+
+  @override
+  Future<FinanceBudgetList> getBudgets(
+    String wsId, {
+    bool forceRefresh = false,
+  }) async => (budgets: const <FinanceBudget>[], pendingIds: const <String>{});
+
+  @override
+  Future<TransactionStats> getTransactionStats({
+    required String wsId,
+    String? walletId,
+    String? search,
+    FinanceTransactionQuery filters = const FinanceTransactionQuery(),
+  }) async => TransactionStats(
+    totalTransactions: 0,
+    totalIncome: 0,
+    totalExpense: 0,
+    netTotal: 0,
+    currency: statsCurrency,
+  );
 }
 
 void main() {
@@ -149,6 +177,21 @@ void main() {
     expect(repo.created?.amount, 1250.5);
     expect(repo.created?.startDate, DateTime(2026, 11));
   });
+
+  for (final (stats, shown) in [('USD', 'USD'), (null, 'VND')]) {
+    testWidgets('asks for the first limit in $shown', (tester) async {
+      final cubit = BudgetsCubit(
+        repository: _FirstBudgetRepository(stats),
+        currentUserId: () => 'actor',
+      );
+      addTearDown(cubit.close);
+      await cubit.load('workspace');
+      await tester.pumpThemedHome(
+        BudgetFormPage(cubit: cubit, wsId: 'workspace'),
+      );
+      expect(find.text('Limit ($shown)'), findsOneWidget);
+    });
+  }
 
   test('a form from another workspace fails before mutation', () async {
     final repo = _BudgetRepository();
