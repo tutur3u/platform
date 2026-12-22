@@ -11,7 +11,6 @@ import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
 import { useEffect, useRef, useState } from 'react';
 
-import { deriveUniqueOptionValue } from '../answer-utils';
 import { isAnswerableQuestionType } from '../block-utils';
 import type { getFormToneClasses } from '../theme';
 import {
@@ -21,6 +20,7 @@ import {
 import { renderQuestionEditorChoiceOptions } from './question-editor-choice-options';
 import { renderQuestionEditorFields } from './question-editor-fields';
 import { renderQuestionEditorHeader } from './question-editor-header';
+import { createOptionInput } from './block-catalog';
 import { renderQuestionEditorScaleSettings } from './question-editor-scale-settings';
 import { createClientId, type StudioForm } from './studio-utils';
 
@@ -192,26 +192,8 @@ export function QuestionEditor({
     typography?.bodySize ?? 'md'
   );
 
-  const addOption = () => {
-    const nextLabel = t('studio.new_option');
-    const existingValues =
-      form
-        .getValues(
-          `sections.${sectionIndex}.questions.${questionIndex}.options`
-        )
-        ?.map((option) => option.value) ?? [];
-
-    optionsArray.append({
-      id: createClientId(),
-      label: nextLabel,
-      value: deriveUniqueOptionValue(nextLabel, existingValues),
-      image: {
-        storagePath: '',
-        url: '',
-        alt: '',
-      },
-    });
-  };
+  const addOption = () =>
+    optionsArray.append(createOptionInput(t('studio.new_option')));
 
   const titlePlaceholderKey =
     TITLE_PLACEHOLDER_MAP[questionType] ?? 'placeholder_title_default';

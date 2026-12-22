@@ -1,6 +1,11 @@
-import { deriveUniqueOptionValue } from '../answer-utils';
+import { isOptionListQuestionType } from '../block-utils';
+import { createOptionValue } from '../option-values';
 import type { FormQuestionInput } from '../schema';
-import { createClientId, type StudioQuestionInput } from './studio-utils';
+import {
+  createClientId,
+  type StudioOptionInput,
+  type StudioQuestionInput,
+} from './studio-utils';
 
 type TFunction = (...args: any[]) => string;
 type CreatedQuestionInput = StudioQuestionInput & { id: string };
@@ -39,18 +44,40 @@ export const CONTENT_BLOCK_TYPES: FormQuestionInput['type'][] = [
   'divider',
 ];
 
+export function createOptionInput(label: string) {
+  return {
+    id: createClientId(),
+    label,
+    value: createOptionValue(createClientId()),
+    image: createEmptyImage(),
+  };
+}
+
+/**
+ * The options of a question after its type changes. Between types that list
+ * options they stay, and so do their values and the logic rules on them.
+ */
+export function getOptionsForType(
+  current: Pick<StudioQuestionInput, 'type' | 'options'> | undefined,
+  nextType: FormQuestionInput['type'],
+  templateOptions: StudioOptionInput[]
+) {
+  return current?.options.length &&
+    isOptionListQuestionType(current.type) &&
+    isOptionListQuestionType(nextType)
+    ? current.options
+    : templateOptions;
+}
+
 function createChoiceOptions(
   translate: (key: string, values?: Record<string, string | number>) => string,
   count = 2
 ) {
   const label = translate('studio.new_option');
 
-  return Array.from({ length: count }, (_, index) => ({
-    id: createClientId(),
-    label: `${label} ${index + 1}`,
-    value: deriveUniqueOptionValue(`${label} ${index + 1}`, []),
-    image: createEmptyImage(),
-  }));
+  return Array.from({ length: count }, (_, index) =>
+    createOptionInput(`${label} ${index + 1}`)
+  );
 }
 
 export function createQuestionInput(

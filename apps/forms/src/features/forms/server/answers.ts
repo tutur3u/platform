@@ -3,7 +3,9 @@ import type { Database } from '@tuturuuu/types';
 import {
   canOwnUnlinkedAnswers,
   createStoredAnswerQuestionResolver,
+  formatAnswerForQuestion,
 } from '../answer-utils';
+import type { AnswerLocale } from '../option-values';
 import type {
   FormAnswerValue,
   FormDefinition,
@@ -115,20 +117,39 @@ export function serializeAnswerForStorage(answer: unknown) {
   };
 }
 
-export function formatAnswerForDisplay(answer: FormResponseAnswerRow) {
-  if (typeof answer.answer_text === 'string' && answer.answer_text.trim()) {
-    return answer.answer_text;
-  }
+/**
+ * Answer rows as people read them: emails and task cards show the label of an
+ * option, not the value stored for it.
+ */
+export function describeAnswerRows(
+  form: FormDefinition,
+  rows: Array<
+    Pick<
+      FormResponseAnswerRow,
+      | 'question_id'
+      | 'question_title'
+      | 'question_type'
+      | 'answer_text'
+      | 'answer_json'
+    >
+  >,
+  locale?: AnswerLocale
+) {
+  const questions = new Map(
+    form.sections.flatMap((section) =>
+      section.questions.map((question) => [question.id, question] as const)
+    )
+  );
 
-  if (Array.isArray(answer.answer_json)) {
-    return answer.answer_json.join(', ');
-  }
-
-  if (typeof answer.answer_json === 'number') {
-    return String(answer.answer_json);
-  }
-
-  return '—';
+  return rows.map((row) => ({
+    question_title: row.question_title,
+    answer_text: formatAnswerForQuestion(
+      questions.get(row.question_id ?? ''),
+      extractStoredAnswerValue(row),
+      { locale, storedType: row.question_type }
+    ).value,
+    answer_json: null,
+  }));
 }
 
 export function extractStoredAnswerValue(

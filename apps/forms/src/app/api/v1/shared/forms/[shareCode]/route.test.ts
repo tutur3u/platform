@@ -125,13 +125,14 @@ const formsClient = {
 
 const adminClient = { schema: () => formsClient, rpc: mocks.rpc };
 
-function submit(sessionId: string, answer = 'Ada') {
+function submit(sessionId: string, answer = 'Ada', sendResponseCopy = false) {
   return POST(
     new NextRequest('https://forms.test/api/v1/shared/forms/share', {
       method: 'POST',
       body: JSON.stringify({
         sessionId,
         answers: { [QUESTION_ID]: answer },
+        sendResponseCopy,
       }),
     }),
     { params: Promise.resolve({ shareCode: 'share' }) }
@@ -208,6 +209,43 @@ describe('shared form submission', () => {
         ],
       },
     });
+  });
+
+  it('stores option values and emails option labels', async () => {
+    const VALUE = 'opt_0123456789ab';
+    const choice = definition();
+    const question = choice.sections[0]!.questions[0]!;
+    question.type = 'single_choice';
+    question.options = [
+      {
+        id: 'option',
+        value: VALUE,
+        label: '<p>Bố</p>',
+        image: { storagePath: '', url: '', alt: '' },
+      },
+    ];
+    mocks.definition.mockResolvedValue(choice);
+    mocks.user.mockResolvedValue({
+      user: { id: USER_ID },
+      authenticatedEmail: 'ada@example.invalid',
+    });
+    mocks.rpc.mockResolvedValue({
+      data: {
+        kind: 'submitted',
+        response_id: 'response-1',
+        submitted_at: UPDATED_AT,
+        replayed: false,
+      },
+      error: null,
+    });
+
+    const response = await submit(session(1), VALUE, true);
+
+    expect(response.status).toBe(201);
+    expect(JSON.stringify(mocks.rpc.mock.calls)).toContain(VALUE);
+    expect(mocks.copy.mock.calls[0]![0].answerRows).toEqual([
+      { question_title: 'Name', answer_text: 'Bố', answer_json: null },
+    ]);
   });
 
   it('accepts only the response limit under concurrent submissions', async () => {

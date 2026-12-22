@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { deriveOptionValue, findMatchingOption } from './answer-utils';
+import { findMatchingOption, formatAnswerForQuestion } from './answer-utils';
 import { getNextSectionTarget } from './branching';
 import { createTestFormDefinition } from './test-support/form-fixtures';
-import type { FormDefinition } from './types';
+import type { FormDefinition, FormDefinitionQuestion } from './types';
 
 const baseForm: FormDefinition = createTestFormDefinition({
   title: 'Form',
@@ -56,10 +56,6 @@ const baseForm: FormDefinition = createTestFormDefinition({
 });
 
 describe('form markdown option helpers', () => {
-  it('derives stable option values from markdown labels', () => {
-    expect(deriveOptionValue('**Hello** world')).toBe('hello-world');
-  });
-
   it('matches plain text answers against markdown labels', () => {
     const question = baseForm.sections[0]?.questions[0];
 
@@ -77,5 +73,73 @@ describe('form markdown option helpers', () => {
       type: 'section',
       targetSectionId: 'section-2',
     });
+  });
+});
+
+describe('answers of a removed option', () => {
+  const choice = (...options: [value: string, label: string][]) =>
+    ({
+      ...baseForm.sections[0]!.questions[0]!,
+      options: options.map(([value, label]) => ({
+        id: value,
+        value,
+        label,
+        image: { storagePath: '', url: '', alt: '' },
+      })),
+    }) satisfies FormDefinitionQuestion;
+
+  it.each([
+    ['a label that shortened to the same value', 'b', ['b-2', 'Bà']],
+    ['a label equal to the stored value', 'b', ['b-2', 'b']],
+    ['a label that differs only by case', 'b', ['b-2', 'B']],
+    ['the option at a numbered position', 'option-1', ['option-2', 'Khác']],
+    ['a label that differs only by accents', 'Bố', ['bo', 'Bo']],
+    ['a label without its symbol', '>18', ['18', '18']],
+  ] as const)('are not matched to %s', (_name, stored, option) => {
+    const question = choice([...option]);
+
+    expect(findMatchingOption(question, stored)).toBeUndefined();
+    expect(formatAnswerForQuestion(question, stored)).toEqual({
+      value: `Removed option (${stored})`,
+      unresolvedValues: [`Removed option (${stored})`],
+    });
+  });
+
+  it('are not matched to a label two options share', () => {
+    expect(
+      findMatchingOption(choice(['a', 'Khác'], ['a-2', 'Khác']), 'Khác')
+    ).toBeUndefined();
+  });
+
+  it('show a short code for a random value, in the language asked for', () => {
+    const question = choice(['b-2', 'Bà']);
+    const stored = 'opt_0123456789ab';
+
+    expect(formatAnswerForQuestion(question, stored).value).toBe(
+      'Removed option (012345)'
+    );
+    expect(
+      formatAnswerForQuestion(question, stored, { locale: 'vi' }).value
+    ).toBe('Lựa chọn đã xoá (012345)');
+    expect(formatAnswerForQuestion(undefined, [stored]).value).toBe(
+      'Removed option (012345)'
+    );
+  });
+
+  it('keep their place in a ranking', () => {
+    expect(
+      formatAnswerForQuestion({ ...choice(['b-2', 'Bà']), type: 'ranking' }, [
+        'b',
+        'b-2',
+      ]).value
+    ).toBe('1. Removed option (b), 2. Bà');
+  });
+
+  it('are not confused with text given before the question had options', () => {
+    expect(
+      formatAnswerForQuestion(choice(['b-2', 'Bà']), 'hello', {
+        storedType: 'short_text',
+      }).value
+    ).toBe('hello');
   });
 });

@@ -1,7 +1,13 @@
+import { isOptionListQuestionType } from './block-utils';
 import {
   normalizeMarkdownForComparison,
   normalizeMarkdownToText,
 } from './content';
+import {
+  type AnswerLocale,
+  isGeneratedOptionValue,
+  removedOptionLabel,
+} from './option-values';
 import type {
   FormAnswerValue,
   FormDefinition,
@@ -9,55 +15,11 @@ import type {
   FormResponseAnswerRow,
 } from './types';
 
-function normalizeText(value: string) {
-  return normalizeMarkdownForComparison(value);
-}
-
-export function deriveOptionValue(label: string) {
-  const normalized = normalizeMarkdownToText(label)
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '');
-
-  return normalized || 'option';
-}
-
-export function deriveUniqueOptionValue(
-  label: string,
-  existingValues: string[],
-  currentValue?: string
-) {
-  const baseValue = deriveOptionValue(label);
-  const reserved = new Set(
-    existingValues.filter((value) => value && value !== currentValue)
-  );
-
-  if (!reserved.has(baseValue)) {
-    return baseValue;
-  }
-
-  let suffix = 2;
-  let candidate = `${baseValue}-${suffix}`;
-
-  while (reserved.has(candidate)) {
-    suffix += 1;
-    candidate = `${baseValue}-${suffix}`;
-  }
-
-  return candidate;
-}
-
-function getLegacyOptionIndex(candidate: string) {
-  const match = /^option-(\d+)$/i.exec(candidate.trim());
-
-  if (!match?.[1]) {
-    return null;
-  }
-
-  const index = Number(match[1]) - 1;
-  return Number.isNaN(index) || index < 0 ? null : index;
-}
-
+/**
+ * Finds the option a stored answer refers to, by its value. An answer stored as
+ * a label matches that exact label, unless it looks like a value: that could be
+ * an option that was removed.
+ */
 export function findMatchingOption(
   question: FormDefinitionQuestion | undefined,
   candidate: string
@@ -66,36 +28,20 @@ export function findMatchingOption(
     return undefined;
   }
 
-  const normalizedCandidate = normalizeText(candidate);
-  const derivedCandidate = deriveOptionValue(candidate);
   const exactMatch = question.options.find(
     (option) => option.value === candidate
   );
-
-  if (exactMatch) {
+  const looksLikeValue =
+    candidate === candidate.toLowerCase() && !/\s/.test(candidate);
+  if (exactMatch || looksLikeValue) {
     return exactMatch;
   }
 
-  const labelMatch = question.options.find(
-    (option) => normalizeText(option.label) === normalizedCandidate
+  const labelMatches = question.options.filter(
+    ({ label }) =>
+      label === candidate || normalizeMarkdownToText(label) === candidate
   );
-
-  if (labelMatch) {
-    return labelMatch;
-  }
-
-  const derivedMatch = question.options.find(
-    (option) =>
-      deriveOptionValue(option.label) === derivedCandidate ||
-      option.value === derivedCandidate
-  );
-
-  if (derivedMatch) {
-    return derivedMatch;
-  }
-
-  const legacyIndex = getLegacyOptionIndex(candidate);
-  return legacyIndex != null ? question.options[legacyIndex] : undefined;
+  return labelMatches.length === 1 ? labelMatches[0] : undefined;
 }
 
 function formatMatchedOptionLabel(
@@ -120,33 +66,47 @@ function stringifyFallback(value: string | number) {
 
 export function formatAnswerForQuestion(
   question: FormDefinitionQuestion | undefined,
-  answer: FormAnswerValue
+  answer: FormAnswerValue,
+  {
+    locale = 'en',
+    storedType = question?.type,
+  }: {
+    locale?: AnswerLocale;
+    /** The type the question had when it was answered. */
+    storedType?: string;
+  } = {}
 ): {
   value: string;
   unresolvedValues: string[];
 } {
+  // Text given before the question became a choice names no option.
+  const describeUnmatched = (value: string) =>
+    isGeneratedOptionValue(value) ||
+    (isOptionListQuestionType(question?.type) &&
+      isOptionListQuestionType(storedType))
+      ? removedOptionLabel(value, locale)
+      : value;
+
   if (answer == null || answer === '') {
     return { value: '—', unresolvedValues: [] };
   }
 
   if (Array.isArray(answer)) {
-    const resolvedValues: string[] = [];
+    // In the order given, which is what a ranking means.
+    const allValues: string[] = [];
     const unresolvedValues: string[] = [];
 
     for (const entry of answer) {
       const matched = findMatchingOption(question, entry);
 
       if (matched && question) {
-        resolvedValues.push(formatMatchedOptionLabel(question, matched));
+        allValues.push(formatMatchedOptionLabel(question, matched));
       } else {
-        unresolvedValues.push(entry);
+        const described = describeUnmatched(entry);
+        allValues.push(described);
+        unresolvedValues.push(described);
       }
     }
-
-    const allValues = [
-      ...resolvedValues,
-      ...unresolvedValues.map((value) => stringifyFallback(value)),
-    ];
 
     if (allValues.length === 0) {
       return { value: '—', unresolvedValues };
@@ -185,8 +145,9 @@ export function formatAnswerForQuestion(
     };
   }
 
+  const described = describeUnmatched(answer);
   return {
-    value: answer,
+    value: described,
     unresolvedValues:
       question &&
       [
@@ -196,7 +157,7 @@ export function formatAnswerForQuestion(
         'linear_scale',
         'rating',
       ].includes(question.type)
-        ? [answer]
+        ? [described]
         : [],
   };
 }

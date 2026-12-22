@@ -1,5 +1,6 @@
 import { connection, type NextRequest, NextResponse } from 'next/server';
 import { uniqueLabels } from '@/features/forms/response-columns';
+import { resolveAnswerLocale } from '@/features/forms/answer-locale';
 import {
   getWorkspaceRouteContext,
   parseFormIdParam,
@@ -48,6 +49,7 @@ export async function GET(
       query: request.nextUrl.searchParams.get('q') ?? undefined,
       page: 1,
       pageSize: Number.MAX_SAFE_INTEGER,
+      locale: resolveAnswerLocale(request.headers),
     });
     const format = request.nextUrl.searchParams.get('format');
     const resolvedFormat =

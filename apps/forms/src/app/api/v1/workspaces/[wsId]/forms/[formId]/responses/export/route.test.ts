@@ -97,6 +97,25 @@ function respond(id: string, answers: Record<string, string>) {
   }
 }
 
+/** Makes `q1` a choice question with the options given as value → label. */
+function setOptions(options: Record<string, string>) {
+  for (const row of db.rows('form_questions')) row.type = 'single_choice';
+  for (const row of db.rows('form_response_answers')) {
+    row.question_type = 'single_choice';
+  }
+  db.tables.set(
+    'form_question_options',
+    Object.entries(options).map(([value, label], position) => ({
+      id: value,
+      question_id: 'q1',
+      value,
+      label,
+      position,
+      image: {},
+    }))
+  );
+}
+
 /** What replacing every question row on save did to stored answers. */
 function unlinkAll() {
   tick();
@@ -105,16 +124,21 @@ function unlinkAll() {
   clock = AFTER;
 }
 
-function get(format: string, query = '') {
+function get(format: string, query = '', headers = {}) {
   return GET(
-    new NextRequest(`https://forms.test/export?format=${format}&q=${query}`),
+    new NextRequest(
+      `https://forms.test/export?format=${format}&q=${encodeURIComponent(query)}`,
+      {
+        headers,
+      }
+    ),
     { params: Promise.resolve({ wsId: 'ws', formId: 'form' }) }
   );
 }
 
 /** CSV as one object per respondent, header → answer, without empty cells. */
-async function exported(query = '') {
-  const response = await get('csv', query);
+async function exported(query = '', headers = {}) {
+  const response = await get('csv', query, headers);
   expect(response.status).toBe(200);
   const [header = [], ...rows] = (await response.text())
     .replace(/^\uFEFF/, '')
@@ -249,6 +273,64 @@ describe('export after the form is saved again', () => {
       ['Submitted at', 'Responder', 'Name', 'Name (2)'],
       [expect.any(String), 'ada', 'Ada', 'Lovelace'],
     ]);
+  });
+});
+
+describe('answers that chose an option', () => {
+  const RANDOM = 'opt_0123456789ab';
+
+  beforeEach(async () => {
+    await save({ q1: 'Người thân' });
+    respond('ada', { q1: 'b' });
+    respond('grace', { q1: RANDOM });
+    setOptions({ b: 'Bố', [RANDOM]: 'Bà' });
+  });
+
+  it('show its label, and "Removed option" once it is gone', async () => {
+    expect((await exported()).byResponder).toEqual({
+      ada: { 'Người thân': 'Bố' },
+      grace: { 'Người thân': 'Bà' },
+    });
+
+    setOptions({ m: 'Mẹ' });
+    expect((await exported()).byResponder).toEqual({
+      ada: { 'Người thân': 'Removed option (b)' },
+      grace: { 'Người thân': 'Removed option (012345)' },
+    });
+    const vietnamese = await exported('', { cookie: 'a=1; NEXT_LOCALE=vi' });
+    expect(vietnamese.byResponder.grace).toEqual({
+      'Người thân': 'Lựa chọn đã xoá (012345)',
+    });
+  });
+
+  it('are described the same in the table and the statistics', async () => {
+    setOptions({ b: 'Bố' });
+    const form = await fetchFormDefinition(db.client, 'form');
+    const { records, questionAnalytics } = await listFormResponses(
+      db.client,
+      form!
+    );
+    const removed = 'Removed option (012345)';
+
+    expect(
+      records.find(({ respondentEmail }) => respondentEmail === 'grace')
+        ?.answers.q1
+    ).toMatchObject({ value: removed, unresolvedValues: [removed] });
+    expect(questionAnalytics[0]).toMatchObject({
+      totalAnswers: 2,
+      choices: [{ label: 'Bố', value: 'b', count: 1, percentage: 50 }],
+      unmatchedAnswers: [{ value: removed, count: 1, percentage: 50 }],
+    });
+  });
+
+  it('are found by the label people see, not by the stored value', async () => {
+    const found = async (query: string) =>
+      Object.keys((await exported(query)).byResponder);
+
+    expect(await found('bà')).toEqual(['grace']);
+    expect(await found('ada')).toEqual(['ada']);
+    expect(await found('người')).toHaveLength(2);
+    expect(await found('0123')).toEqual([]);
   });
 });
 

@@ -5,6 +5,7 @@ import {
   restoreAnswerForQuestion,
 } from '../answer-utils';
 import { normalizeMarkdownToText } from '../content';
+import type { AnswerLocale } from '../option-values';
 import {
   buildQuestionAnalytics,
   buildResponseSummary,
@@ -30,7 +31,6 @@ import {
   extractStoredAnswerValue,
   fetchResponseAnswersByIds,
   fetchResponseMetadataByIds,
-  formatAnswerForDisplay,
   loadStoredAnswerQuestionResolver,
 } from './answers';
 import { getPrivateFormsClient } from './client';
@@ -109,6 +109,7 @@ export async function listFormResponses(
     query?: string;
     page?: number;
     pageSize?: number;
+    locale?: AnswerLocale;
   } = {}
 ): Promise<{
   total: number;
@@ -119,15 +120,44 @@ export async function listFormResponses(
 }> {
   const pageSize = Math.max(1, Math.trunc(options.pageSize ?? 10) || 10);
   const page = Math.max(1, Math.trunc(options.page ?? 1) || 1);
-  const matchedResponseIds = await fetchMatchedResponseIds(
-    supabase,
-    form.id,
-    options.query ?? null
-  );
-  const [matchedResponses, answerRows] = await Promise.all([
-    fetchResponseMetadataByIds(supabase, matchedResponseIds),
-    fetchResponseAnswersByIds(supabase, matchedResponseIds),
+  const responseIds = await fetchMatchedResponseIds(supabase, form.id, null);
+  const [allResponses, allAnswers] = await Promise.all([
+    fetchResponseMetadataByIds(supabase, responseIds),
+    fetchResponseAnswersByIds(supabase, responseIds),
   ]);
+  const resolveStoredQuestion = await loadStoredAnswerQuestionResolver(
+    supabase,
+    form,
+    allAnswers,
+    true
+  );
+  const formatAnswer = (answer: FormResponseAnswerRow) =>
+    formatAnswerForQuestion(
+      resolveStoredQuestion(answer),
+      extractStoredAnswerValue(answer),
+      { locale: options.locale, storedType: answer.question_type }
+    );
+
+  // The database only knows option values, so the text people see is searched
+  // here.
+  const query = options.query?.trim().toLowerCase();
+  const matches = (text: string | null) =>
+    !query || (text ?? '').toLowerCase().includes(query);
+  const matchedIds = new Set([
+    ...allResponses
+      .filter((response) => matches(response.respondent_email))
+      .map((response) => response.id),
+    ...allAnswers
+      .filter(
+        (answer) =>
+          matches(answer.question_title) || matches(formatAnswer(answer).value)
+      )
+      .map((answer) => answer.response_id),
+  ]);
+  const matchedResponses = allResponses.filter(({ id }) => matchedIds.has(id));
+  const answerRows = allAnswers.filter((answer) =>
+    matchedIds.has(answer.response_id)
+  );
   // Newest first. The ID settles equal timestamps, so pages never overlap.
   matchedResponses.sort(
     (left, right) =>
@@ -146,12 +176,6 @@ export async function listFormResponses(
     answerMap.set(answer.response_id, current);
   }
 
-  const resolveStoredQuestion = await loadStoredAnswerQuestionResolver(
-    supabase,
-    form,
-    answerRows,
-    !options.query?.trim()
-  );
   const records = pagedResponses.map((response) => ({
     id: response.id,
     sessionId: response.session_id,
@@ -159,16 +183,12 @@ export async function listFormResponses(
     submittedAt: response.submitted_at,
     respondentEmail: response.respondent_email,
     respondentUserId: response.respondent_user_id,
-    answers: keyResponseAnswers(answerMap.get(response.id) ?? [], (answer) => {
-      const question = resolveStoredQuestion(answer);
-      const rawValue = extractStoredAnswerValue(answer);
-      return {
-        question,
-        answer: formatAnswerForQuestion(question, rawValue),
-      };
-    }),
+    answers: keyResponseAnswers(answerMap.get(response.id) ?? [], (answer) => ({
+      question: resolveStoredQuestion(answer),
+      answer: formatAnswer(answer),
+    })),
   }));
-  const total = matchedResponseIds.length;
+  const total = matchedResponses.length;
   const columns = buildResponseColumns(form, records);
   const labels = new Map(columns.map(({ key, label }) => [key, label]));
 
@@ -186,7 +206,8 @@ export async function listFormResponses(
     questionAnalytics: buildQuestionAnalytics(
       form,
       answerRows,
-      resolveStoredQuestion
+      resolveStoredQuestion,
+      options.locale
     ),
   };
 }
@@ -197,6 +218,7 @@ export async function getReadOnlyAnswersForResponder(
   options: {
     formId: string;
     respondentUserId: string;
+    locale?: AnswerLocale;
   }
 ): Promise<FormReadOnlyAnswers> {
   const formsClient = getPrivateFormsClient(supabase);
@@ -240,17 +262,23 @@ export async function getReadOnlyAnswersForResponder(
           questionTitle:
             normalizeMarkdownToText(answer.question_title) ||
             'Untitled question',
-          originalAnswer: formatAnswerForDisplay(answer),
+          originalAnswer: formatAnswerForQuestion(undefined, rawValue, {
+            locale: options.locale,
+          }).value,
         });
         return accumulator;
       }
 
+      const { unresolvedValues } = formatAnswerForQuestion(question, rawValue, {
+        locale: options.locale,
+        storedType: answer.question_type,
+      });
       const restored = restoreAnswerForQuestion(question, rawValue);
       if (restored.value !== undefined) {
         accumulator.answers[question.id] = restored.value;
       }
 
-      for (const unresolvedValue of restored.unresolvedValues) {
+      for (const unresolvedValue of unresolvedValues) {
         accumulator.issues.push({
           questionId: question.id,
           questionTitle: normalizeMarkdownToText(question.title),

@@ -1,6 +1,6 @@
 export { getFormAnalytics } from './server/analytics';
 export {
-  formatAnswerForDisplay,
+  describeAnswerRows,
   serializeAnswerForStorage,
 } from './server/answers';
 export { getPrivateFormsClient } from './server/client';

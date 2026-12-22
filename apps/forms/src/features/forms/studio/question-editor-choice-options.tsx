@@ -12,7 +12,6 @@ import {
 } from '@tuturuuu/ui/select';
 import { cn } from '@tuturuuu/utils/format';
 
-import { deriveUniqueOptionValue } from '../answer-utils';
 import { FieldLabel } from '../form-icons';
 import { FormsMarkdown } from '../forms-markdown';
 import { FormsRichTextEditor } from '../forms-rich-text-editor';
@@ -102,45 +101,13 @@ export function renderQuestionEditorChoiceOptions({
                 value={watchedOptions?.[optionIndex]?.label || ''}
                 toneClasses={toneClasses}
                 placeholder={t('studio.label')}
-                onChange={(nextLabel) => {
-                  const labelPath =
-                    `sections.${sectionIndex}.questions.${questionIndex}.options.${optionIndex}.label` as const;
-                  const valuePath =
-                    `sections.${sectionIndex}.questions.${questionIndex}.options.${optionIndex}.value` as const;
-                  const currentValue = form.getValues(valuePath) || '';
-                  const currentLabel = form.getValues(labelPath) || '';
-                  const siblingValues =
-                    (
-                      form.getValues(
-                        `sections.${sectionIndex}.questions.${questionIndex}.options`
-                      ) ?? []
-                    )
-                      .map((option) => option.value)
-                      .filter((_, index) => index !== optionIndex) ?? [];
-                  const nextValue = deriveUniqueOptionValue(
+                onChange={(nextLabel) =>
+                  form.setValue(
+                    `sections.${sectionIndex}.questions.${questionIndex}.options.${optionIndex}.label`,
                     nextLabel,
-                    siblingValues,
-                    currentValue
-                  );
-
-                  form.setValue(labelPath, nextLabel, {
-                    shouldDirty: true,
-                  });
-
-                  if (
-                    !currentValue ||
-                    currentValue ===
-                      deriveUniqueOptionValue(
-                        currentLabel,
-                        siblingValues,
-                        currentValue
-                      )
-                  ) {
-                    form.setValue(valuePath, nextValue, {
-                      shouldDirty: true,
-                    });
-                  }
-                }}
+                    { shouldDirty: true }
+                  )
+                }
                 compact
               />
             </div>

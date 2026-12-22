@@ -86,7 +86,7 @@ describe('buildQuestionAnalytics', () => {
       ],
       unmatchedAnswers: [
         {
-          value: 'analytics',
+          value: 'Removed option (analytics)',
           count: 1,
           percentage: 100,
         },

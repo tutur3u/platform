@@ -64,6 +64,18 @@ export function isFixedChoiceQuestionType(type: string): boolean {
   return (FIXED_CHOICE_BLOCK_TYPES as readonly string[]).includes(type);
 }
 
+/** Types whose choices are an authored list of options. */
+export const OPTION_LIST_BLOCK_TYPES = [
+  'single_choice',
+  'multiple_choice',
+  'dropdown',
+  'ranking',
+] as const satisfies readonly FormQuestionInput['type'][];
+
+export function isOptionListQuestionType(type: string | undefined): boolean {
+  return (OPTION_LIST_BLOCK_TYPES as readonly string[]).includes(type ?? '');
+}
+
 export function isTextInputQuestionType(
   type: FormQuestionInput['type']
 ): boolean {
