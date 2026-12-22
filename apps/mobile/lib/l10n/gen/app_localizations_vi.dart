@@ -5004,16 +5004,22 @@ class AppLocalizationsVi extends AppLocalizations {
   String get financeDeleteTransaction => 'Xóa giao dịch';
 
   @override
-  String get financeDeleteTransactionConfirm => 'Xóa giao dịch này?';
+  String get financeDeleteTransactionConfirm => 'Xóa giao dịch này? Nếu giao dịch này thanh toán một khoản nợ hoặc cho vay, khoản thanh toán đó cũng sẽ bị xóa khỏi khoản nợ hoặc cho vay.';
 
   @override
   String get financeDeleteWallet => 'Xóa ví';
 
   @override
-  String get financeDeleteWalletConfirm => 'Xóa ví này? Tất cả giao dịch, ngân sách, giao dịch định kỳ và điểm kiểm tra của ví cũng sẽ bị xóa.';
+  String get financeDeleteWalletConfirm => 'Xóa ví này? Tất cả giao dịch, ngân sách, giao dịch định kỳ, cài đặt lãi suất, điểm kiểm tra và quyền truy cập theo vai trò của ví cũng sẽ bị xóa.';
+
+  @override
+  String get financeDeleteWalletHasDebtPayments => 'Ví này có khoản thanh toán nợ hoặc cho vay nên không thể xóa. Hãy lưu trữ ví này ở trang Điểm kiểm tra ví.';
 
   @override
   String get financeDeleteWalletHasInvoices => 'Ví này có hóa đơn hoặc khoản thanh toán hóa đơn nên không thể xóa. Hãy lưu trữ ví này ở trang Điểm kiểm tra ví.';
+
+  @override
+  String get financeDeleteWalletHasSepayEvents => 'Ví này có dữ liệu ngân hàng từ SePay nên không thể xóa. Hãy lưu trữ ví này ở trang Điểm kiểm tra ví.';
 
   @override
   String get financeDeleteWalletHasTransfers => 'Ví này có giao dịch chuyển tiền với ví khác nên không thể xóa. Hãy lưu trữ ví này ở trang Điểm kiểm tra ví.';

@@ -363,12 +363,15 @@ clearing, a subsequent edit before mutation execution, and retargeting before co
   be deleted. Otherwise the route answers `409 TRANSACTION_CATEGORY_IN_USE` and
   asks to move its transactions and budgets first. An invoice keeps its
   category, so a category used by one stays.
-- **Wallet:** deleting a wallet also deletes its transactions, budgets, recurring
-  transactions and checkpoints, and the dialog says so. A wallet with a transfer
-  to or from another wallet answers `409 WALLET_HAS_TRANSFERS`. A wallet with an
-  invoice, or with the payment of an invoice in any wallet, answers
-  `409 WALLET_HAS_INVOICES`. Archive it instead; on the phone, on the Wallet
-  checkpoints page.
+- **Wallet:** deleting a wallet also deletes its transactions, budgets,
+  recurring transactions, interest settings, checkpoints and role access, and
+  the dialog says so. A wallet with a transfer to or from another wallet answers
+  `409 WALLET_HAS_TRANSFERS`. A wallet with an invoice, or with the payment of
+  an invoice in any wallet, answers `409 WALLET_HAS_INVOICES`. A wallet with a
+  transaction that pays a debt or loan answers `409 WALLET_HAS_DEBT_PAYMENTS`,
+  because the debt would show less paid. A wallet with a SePay event answers
+  `409 WALLET_HAS_SEPAY_EVENTS`, because the record of the bank transfer would
+  be lost. Archive it instead; on the phone, on the Wallet checkpoints page.
 - **Contact:** a contact with invoices answers `409 CONTACT_IN_USE`; archive it
   instead. The answer does not mention invoices, because the member may not be
   allowed to see them.
@@ -376,10 +379,14 @@ clearing, a subsequent edit before mutation execution, and retargeting before co
   `409 PAYMENT_HAS_INVOICE`. So does a transfer when its other side belongs to
   one, because both sides are deleted together. Files stay until this check has
   passed. Deleting the invoice still deletes its payment.
+- **Debt or loan payment:** a single transaction that pays a debt or loan can be
+  deleted. The payment then no longer counts toward the debt or loan, and the
+  dialog says so.
   The answer includes `invoiceId` only for members with `view_invoices`, and the
   web app then links to the invoice.
 - **Database refusals:** a delete refused with SQLSTATE `23503` and one of the
   messages `WALLET_HAS_TRANSFERS`, `WALLET_HAS_INVOICES`,
+  `WALLET_HAS_DEBT_PAYMENTS`, `WALLET_HAS_SEPAY_EVENTS`,
   `TRANSACTION_CATEGORY_IN_USE`, `CONTACT_HAS_INVOICES` or `PAYMENT_HAS_INVOICE`
   gives the same answers. Its details may hold an invoice id and go to the log
   only.

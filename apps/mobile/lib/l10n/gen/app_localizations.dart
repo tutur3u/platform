@@ -9430,7 +9430,7 @@ abstract class AppLocalizations {
   /// No description provided for @financeDeleteTransactionConfirm.
   ///
   /// In en, this message translates to:
-  /// **'Delete this transaction?'**
+  /// **'Delete this transaction? If it pays a debt or loan, that payment is removed from the debt or loan too.'**
   String get financeDeleteTransactionConfirm;
 
   /// No description provided for @financeDeleteWallet.
@@ -9442,14 +9442,26 @@ abstract class AppLocalizations {
   /// No description provided for @financeDeleteWalletConfirm.
   ///
   /// In en, this message translates to:
-  /// **'Delete this wallet? All of its transactions, budgets, recurring transactions and checkpoints will be deleted too.'**
+  /// **'Delete this wallet? All of its transactions, budgets, recurring transactions, interest settings, checkpoints and role access will be deleted too.'**
   String get financeDeleteWalletConfirm;
+
+  /// No description provided for @financeDeleteWalletHasDebtPayments.
+  ///
+  /// In en, this message translates to:
+  /// **'This wallet has debt or loan payments, so it can\'t be deleted. Archive it on the Wallet checkpoints page instead.'**
+  String get financeDeleteWalletHasDebtPayments;
 
   /// No description provided for @financeDeleteWalletHasInvoices.
   ///
   /// In en, this message translates to:
   /// **'This wallet has invoices or invoice payments, so it can\'t be deleted. Archive it on the Wallet checkpoints page instead.'**
   String get financeDeleteWalletHasInvoices;
+
+  /// No description provided for @financeDeleteWalletHasSepayEvents.
+  ///
+  /// In en, this message translates to:
+  /// **'This wallet has SePay bank events, so it can\'t be deleted. Archive it on the Wallet checkpoints page instead.'**
+  String get financeDeleteWalletHasSepayEvents;
 
   /// No description provided for @financeDeleteWalletHasTransfers.
   ///

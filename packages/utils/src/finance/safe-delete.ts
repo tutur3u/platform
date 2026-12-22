@@ -5,6 +5,8 @@ export type FinanceDeleteFailure = {
     | 'TRANSACTION_CATEGORY_IN_USE'
     | 'WALLET_HAS_TRANSFERS'
     | 'WALLET_HAS_INVOICES'
+    | 'WALLET_HAS_DEBT_PAYMENTS'
+    | 'WALLET_HAS_SEPAY_EVENTS'
     | 'CONTACT_IN_USE'
     | 'PAYMENT_HAS_INVOICE'
     | 'DELETE_CHECK_FAILED'
@@ -48,6 +50,20 @@ const WALLET_HAS_INVOICES: FinanceDeleteFailure = {
   code: 'WALLET_HAS_INVOICES',
   message:
     "This wallet has invoices or invoice payments, so it can't be deleted. Archive it instead.",
+  status: 409,
+};
+
+const WALLET_HAS_DEBT_PAYMENTS: FinanceDeleteFailure = {
+  code: 'WALLET_HAS_DEBT_PAYMENTS',
+  message:
+    "This wallet has debt or loan payments, so it can't be deleted. Archive it instead.",
+  status: 409,
+};
+
+const WALLET_HAS_SEPAY_EVENTS: FinanceDeleteFailure = {
+  code: 'WALLET_HAS_SEPAY_EVENTS',
+  message:
+    "This wallet has SePay bank events, so it can't be deleted. Archive it instead.",
   status: 409,
 };
 
@@ -156,12 +172,58 @@ export async function deleteUnusedTransactionCategory({
     : deleteFailed('Error deleting transaction category');
 }
 
+const DEBT_LINK_PAGE = 100;
+
+/** True when a transaction of the wallet pays a debt or loan. */
+async function hasDebtPayments(
+  sbAdmin: TypedSupabaseClient,
+  wsId: string,
+  walletId: string
+): Promise<boolean> {
+  // The links and the transactions are in different schemas, which one query
+  // cannot join.
+  const links = (after?: string) => {
+    const query = sbAdmin
+      .schema('private')
+      .from('workspace_debt_loan_transactions')
+      .select('id, transaction_id, debt:workspace_debt_loans!inner(ws_id)')
+      .eq('debt.ws_id', wsId);
+    return (after ? query.gt('id', after) : query)
+      .order('id')
+      .limit(DEBT_LINK_PAGE);
+  };
+
+  let after: string | undefined;
+  do {
+    const { data, error } = await links(after);
+    if (error || !data) throw error ?? new Error('Lookup returned no result');
+    if (data.length === 0) return false;
+
+    const found = await anyRow([
+      sbAdmin
+        .from('wallet_transactions')
+        .select('id')
+        .eq('wallet_id', walletId)
+        .in(
+          'id',
+          data.map((link) => link.transaction_id)
+        )
+        .limit(1),
+    ]);
+    if (found) return true;
+    after = data.length < DEBT_LINK_PAGE ? undefined : data.at(-1)?.id;
+  } while (after);
+  return false;
+}
+
 /**
  * Deletes a wallet with its ordinary transactions. Refuses when one of them is
  * a side of a transfer with another wallet, and when the wallet has an invoice
  * or the payment of one: the database would delete the other side, or the
- * invoice and its payment, even in another wallet. Returns null on success, and
- * also when the workspace has no such wallet.
+ * invoice and its payment, even in another wallet. Refuses as well when the
+ * wallet has a debt or loan payment, or a SePay event: a debt would show less
+ * paid, and the record of the bank transfer would be lost. Returns null on
+ * success, and also when the workspace has no such wallet.
  */
 export async function deleteUnlinkedWallet({
   db,
@@ -223,6 +285,18 @@ export async function deleteUnlinkedWallet({
         .limit(1),
     ]);
     if (hasInvoices) return WALLET_HAS_INVOICES;
+
+    if (await hasDebtPayments(sbAdmin, wsId, walletId))
+      return WALLET_HAS_DEBT_PAYMENTS;
+
+    const hasSepayEvents = await anyRow([
+      sbAdmin
+        .from('sepay_webhook_events')
+        .select('id')
+        .eq('wallet_id', walletId)
+        .limit(1),
+    ]);
+    if (hasSepayEvents) return WALLET_HAS_SEPAY_EVENTS;
   } catch (error) {
     console.error('Failed to check wallet links', error);
     return checkFailed('wallet');
@@ -237,9 +311,13 @@ export async function deleteUnlinkedWallet({
   if (!error) return null;
 
   console.error('Failed to delete workspace wallet', error);
-  if (isRefusal(error, 'WALLET_HAS_TRANSFERS')) return WALLET_HAS_TRANSFERS;
-  if (isRefusal(error, 'WALLET_HAS_INVOICES')) return WALLET_HAS_INVOICES;
-  return deleteFailed('Error deleting workspace wallets');
+  const refusal = [
+    WALLET_HAS_TRANSFERS,
+    WALLET_HAS_INVOICES,
+    WALLET_HAS_DEBT_PAYMENTS,
+    WALLET_HAS_SEPAY_EVENTS,
+  ].find(({ code }) => isRefusal(error, code));
+  return refusal ?? deleteFailed('Error deleting workspace wallets');
 }
 
 /**

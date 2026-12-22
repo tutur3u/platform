@@ -6,11 +6,13 @@ type Result = { data: Row[] | null; error: QueryError | null };
 type Query = Promise<Result> & {
   delete: () => Query;
   eq: (path: string, value: unknown) => Query;
+  gt: (path: string, value: string) => Query;
   in: (path: string, values: unknown[]) => Query;
   limit: (count: number) => Promise<Result>;
   maybeSingle: () => Promise<{ data: Row | null; error: QueryError | null }>;
   neq: (path: string, value: unknown) => Query;
   not: (path: string, operator: 'is', value: null) => Query;
+  order: (path: string) => Query;
   select: (columns: string) => Query;
   single: Query['maybeSingle'];
 };
@@ -35,6 +37,7 @@ export function createDeleteClient(
   function from(table: string): Query {
     const filters: Array<(row: Row) => boolean> = [];
     let operation = 'select';
+    let orderBy: string | undefined;
 
     const run = (): Result => {
       const error = errors[`${operation} ${table}`];
@@ -42,7 +45,14 @@ export function createDeleteClient(
       const rows = (tables[table] ?? []).filter((row) =>
         filters.every((matches) => matches(row))
       );
-      if (operation === 'select') return { data: rows, error: null };
+      if (operation === 'select') {
+        const key = orderBy;
+        if (key)
+          rows.sort((a, b) =>
+            String(read(a, key)) < String(read(b, key)) ? -1 : 1
+          );
+        return { data: rows, error: null };
+      }
 
       tables[table] = (tables[table] ?? []).filter(
         (row) => !rows.includes(row)
@@ -65,7 +75,14 @@ export function createDeleteClient(
         filters.push((row) => values.includes(read(row, path)));
         return query;
       },
-      limit: async () => run(),
+      gt: (path: string, value: string) => {
+        filters.push((row) => String(read(row, path)) > value);
+        return query;
+      },
+      limit: async (count: number) => {
+        const { data, error } = run();
+        return { data: data?.slice(0, count) ?? null, error };
+      },
       maybeSingle: async () => {
         const { data, error } = run();
         return { data: data?.[0] ?? null, error };
@@ -76,6 +93,10 @@ export function createDeleteClient(
       },
       not: (path: string) => {
         filters.push((row) => (read(row, path) ?? null) !== null);
+        return query;
+      },
+      order: (path: string) => {
+        orderBy = path;
         return query;
       },
       select: () => query,

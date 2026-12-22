@@ -5022,16 +5022,22 @@ class AppLocalizationsEn extends AppLocalizations {
   String get financeDeleteTransaction => 'Delete transaction';
 
   @override
-  String get financeDeleteTransactionConfirm => 'Delete this transaction?';
+  String get financeDeleteTransactionConfirm => 'Delete this transaction? If it pays a debt or loan, that payment is removed from the debt or loan too.';
 
   @override
   String get financeDeleteWallet => 'Delete wallet';
 
   @override
-  String get financeDeleteWalletConfirm => 'Delete this wallet? All of its transactions, budgets, recurring transactions and checkpoints will be deleted too.';
+  String get financeDeleteWalletConfirm => 'Delete this wallet? All of its transactions, budgets, recurring transactions, interest settings, checkpoints and role access will be deleted too.';
+
+  @override
+  String get financeDeleteWalletHasDebtPayments => 'This wallet has debt or loan payments, so it can\'t be deleted. Archive it on the Wallet checkpoints page instead.';
 
   @override
   String get financeDeleteWalletHasInvoices => 'This wallet has invoices or invoice payments, so it can\'t be deleted. Archive it on the Wallet checkpoints page instead.';
+
+  @override
+  String get financeDeleteWalletHasSepayEvents => 'This wallet has SePay bank events, so it can\'t be deleted. Archive it on the Wallet checkpoints page instead.';
 
   @override
   String get financeDeleteWalletHasTransfers => 'This wallet has transfers with another wallet, so it can\'t be deleted. Archive it on the Wallet checkpoints page instead.';

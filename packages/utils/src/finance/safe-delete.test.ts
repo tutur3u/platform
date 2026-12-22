@@ -158,6 +158,8 @@ describe('deleteUnlinkedWallet', () => {
     'workspace_wallet_transfers',
     'finance_invoices',
     'wallet_transactions',
+    'workspace_debt_loan_transactions',
+    'sepay_webhook_events',
   ])('keeps the wallet when %s cannot be read', async (table) => {
     const { deleted, result } = await run([], {
       [`select ${table}`]: failure,
@@ -210,6 +212,77 @@ describe('deleteUnlinkedWallet', () => {
     expect(deleted).toEqual([]);
   });
 
+  const debtLink = (id: string, transactionId: string, wsId = 'ws') => ({
+    debt: { ws_id: wsId },
+    id,
+    transaction_id: transactionId,
+  });
+
+  it.each([
+    [
+      'a debt or loan payment',
+      'WALLET_HAS_DEBT_PAYMENTS',
+      {
+        wallet_transactions: [{ id: 'secret-row', wallet_id: 'cash' }],
+        workspace_debt_loan_transactions: [debtLink('l', 'secret-row')],
+      },
+    ],
+    [
+      'a debt payment after a full page of other payments',
+      'WALLET_HAS_DEBT_PAYMENTS',
+      {
+        wallet_transactions: [{ id: 'secret-row', wallet_id: 'cash' }],
+        workspace_debt_loan_transactions: [
+          debtLink('z', 'secret-row'),
+          ...Array.from({ length: 100 }, (_, index) =>
+            debtLink(`a${index}`, `other-${index}`)
+          ),
+        ],
+      },
+    ],
+    [
+      'a SePay event',
+      'WALLET_HAS_SEPAY_EVENTS',
+      { sepay_webhook_events: [{ id: 'secret-row', wallet_id: 'cash' }] },
+    ],
+  ])('keeps a wallet with %s', async (_name, code, tables) => {
+    const { client, deleted } = createDeleteClient({
+      workspace_wallets: [wallet],
+      ...tables,
+    });
+    const result = await deleteUnlinkedWallet({
+      db: client,
+      sbAdmin: client,
+      walletId: 'cash',
+      wsId: 'ws',
+    });
+    expect(result).toMatchObject({ code, status: 409 });
+    expect(result?.message).toContain('Archive');
+    expect(JSON.stringify(result)).not.toContain('secret-row');
+    expect(deleted).toEqual([]);
+  });
+
+  it('ignores debt payments and SePay events of other wallets', async () => {
+    const { client, deleted } = createDeleteClient({
+      sepay_webhook_events: [{ id: 'e', wallet_id: 'bank' }],
+      wallet_transactions: [
+        { id: 'own', wallet_id: 'cash' },
+        { id: 'other', wallet_id: 'bank' },
+      ],
+      workspace_debt_loan_transactions: [debtLink('l', 'other')],
+      workspace_wallets: [wallet],
+    });
+    await expect(
+      deleteUnlinkedWallet({
+        db: client,
+        sbAdmin: client,
+        walletId: 'cash',
+        wsId: 'ws',
+      })
+    ).resolves.toBeNull();
+    expect(deleted).toEqual(['workspace_wallets:cash']);
+  });
+
   it('says nothing about a wallet of another workspace', async () => {
     const { deleted, result } = await run(
       [transferBetween('cash', 'bank')],
@@ -225,6 +298,8 @@ describe('deleteUnlinkedWallet database refusals', () => {
   it.each([
     ['23503', 'WALLET_HAS_TRANSFERS', 'WALLET_HAS_TRANSFERS'],
     ['23503', 'WALLET_HAS_INVOICES', 'WALLET_HAS_INVOICES'],
+    ['23503', 'WALLET_HAS_DEBT_PAYMENTS', 'WALLET_HAS_DEBT_PAYMENTS'],
+    ['23503', 'WALLET_HAS_SEPAY_EVENTS', 'WALLET_HAS_SEPAY_EVENTS'],
     ['23503', 'another reason', 'DELETE_FAILED'],
     ['XX000', 'WALLET_HAS_TRANSFERS', 'DELETE_FAILED'],
   ])('maps %s %s to %s', async (code, message, expected) => {
