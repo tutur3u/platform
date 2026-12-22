@@ -1,21 +1,32 @@
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
-import { verifyWorkspaceMembershipType } from '@tuturuuu/utils/workspace-helper';
+import {
+  normalizeWorkspaceId,
+  verifyWorkspaceMembershipType,
+} from '@tuturuuu/utils/workspace-helper';
 import { type NextRequest, NextResponse } from 'next/server';
 import { resolveSessionAuthContext } from '@/lib/api-auth';
+import {
+  CLI_CALENDAR_READ_AUTH,
+  getCliCalendarRead,
+  refuseCliCalendarRead,
+} from '@/lib/cli-calendar-read';
 
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ wsId: string }> }
 ) {
   try {
-    const { wsId } = await params;
+    const { wsId: rawWsId } = await params;
 
+    const cliRead = getCliCalendarRead(request);
     const auth = await resolveSessionAuthContext(request, {
-      allowAppSessionAuth: true,
+      allowAppSessionAuth: cliRead ? CLI_CALENDAR_READ_AUTH : true,
     });
     if (!auth.ok) return auth.response;
     const { user } = auth;
     const supabase = auth.supabase;
+    // The CLI sends `personal` when no workspace is selected.
+    const wsId = await normalizeWorkspaceId(rawWsId, supabase);
     const memberCheck = await verifyWorkspaceMembershipType({
       wsId: wsId,
       userId: user.id,
@@ -35,6 +46,16 @@ export async function GET(
         { status: 403 }
       );
     }
+
+    const cliRefusal =
+      cliRead &&
+      (await refuseCliCalendarRead({
+        cliRead,
+        supabase,
+        userId: user.id,
+        wsId,
+      }));
+    if (cliRefusal) return cliRefusal;
 
     const { data, error } = await supabase
       .from('workspace_calendar_categories')

@@ -5,10 +5,6 @@ import {
   getAppSessionTokenFromRequest,
   verifyAppSessionRequest,
 } from '@tuturuuu/auth/app-session';
-import {
-  CLI_APP_ACCESS_SCOPE,
-  CLI_APP_TARGET_APP,
-} from '@tuturuuu/auth/cli-session';
 import { resolveAuthenticatedSessionUser } from '@tuturuuu/supabase/next/auth-session-user';
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/next/client';
 import {
@@ -43,6 +39,7 @@ import {
   buildCalendarRateLimitResponse,
   buildIpBlockResponse,
 } from './calendar-rate-limit-response';
+import { isCliAppSessionClaims } from './cli-session-claims';
 import { setLogDrainUserContext } from './infrastructure/log-drain';
 import { checkRateLimit, type RateLimitConfig } from './rate-limit';
 
@@ -487,18 +484,6 @@ interface SessionAuthOptions {
 }
 
 type SessionAdaptiveAuthKind = 'app-session' | 'session' | 'temp';
-
-function isCliAppSessionClaims(claims: {
-  origin_app?: string | null;
-  scopes?: readonly string[];
-  target_app?: string | null;
-}) {
-  return (
-    claims.origin_app === 'cli' &&
-    claims.target_app === CLI_APP_TARGET_APP &&
-    claims.scopes?.includes(CLI_APP_ACCESS_SCOPE) === true
-  );
-}
 
 function getUserCreatedAt(user: SupabaseUser) {
   return (user as SupabaseUser & { created_at?: string | null }).created_at;

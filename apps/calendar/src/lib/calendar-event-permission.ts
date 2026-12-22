@@ -8,6 +8,10 @@ import {
 } from '@tuturuuu/utils/workspace-helper';
 import { NextResponse } from 'next/server';
 import { resolveSessionAuthContext } from '@/lib/api-auth';
+import {
+  CLI_CALENDAR_READ_AUTH,
+  getCliCalendarRead,
+} from '@/lib/cli-calendar-read';
 
 type CalendarEventManagementAccess =
   | { error: NextResponse }
@@ -26,6 +30,8 @@ export async function authorizeCalendarEventManagement(
   request: Request,
   rawWsId: string,
   options?: {
+    /** Accept a CLI session for a GET. */
+    allowCliRead?: boolean;
     allowMailPreviewSession?: boolean;
     allowMeetPersonalRead?: boolean;
     /**
@@ -46,22 +52,27 @@ export async function authorizeCalendarEventManagement(
       ? verifyAppSessionRequest(request, { targetApp: 'meet' })
       : null;
   const isMeetWrite = meetWriteSession?.ok === true;
+  const cliRead =
+    options?.allowCliRead && !isMeetRead ? getCliCalendarRead(request) : null;
   const auth = await resolveSessionAuthContext(request, {
-    allowAppSessionAuth: {
-      targetApp:
-        isMeetRead || isMeetWrite
-          ? ['calendar', 'tasks', 'meet']
-          : options?.allowMailPreviewSession
-            ? ['calendar', 'tasks', 'mail']
-            : ['calendar', 'tasks'],
-    },
+    allowAppSessionAuth: cliRead
+      ? CLI_CALENDAR_READ_AUTH
+      : {
+          targetApp:
+            isMeetRead || isMeetWrite
+              ? ['calendar', 'tasks', 'meet']
+              : options?.allowMailPreviewSession
+                ? ['calendar', 'tasks', 'mail']
+                : ['calendar', 'tasks'],
+        },
   });
   if (!auth.ok) return { error: auth.response } as const;
 
   const { user, supabase } = auth;
   if (
     (isMeetRead && meetSession.claims.sub !== user.id) ||
-    (isMeetWrite && meetWriteSession.claims.sub !== user.id)
+    (isMeetWrite && meetWriteSession.claims.sub !== user.id) ||
+    (cliRead && cliRead.userId !== user.id)
   )
     return {
       error: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }),

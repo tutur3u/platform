@@ -94,7 +94,7 @@ async function get(request: Request, { params }: Params) {
   const access = await authorizeCalendarEventManagement(
     request,
     (await params).wsId,
-    { allowMeetPersonalRead: true }
+    { allowCliRead: true, allowMeetPersonalRead: true }
   );
   if ('error' in access) return access.error;
   const { sbAdmin, wsId, userId } = access;

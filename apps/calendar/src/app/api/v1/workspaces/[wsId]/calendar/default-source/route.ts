@@ -10,6 +10,11 @@ import {
   getDefaultCalendarSource,
   saveDefaultCalendarSource,
 } from '@/lib/calendar/source-resolver';
+import {
+  CLI_CALENDAR_READ_AUTH,
+  getCliCalendarRead,
+  refuseCliCalendarRead,
+} from '@/lib/cli-calendar-read';
 
 const sourceSchema = z.discriminatedUnion('provider', [
   z.object({
@@ -49,8 +54,11 @@ async function authorize(
   request: Request,
   rawWsId: string
 ): Promise<Authorization> {
+  const cliRead = getCliCalendarRead(request);
   const auth = await resolveSessionAuthContext(request, {
-    allowAppSessionAuth: { targetApp: ['calendar', 'tasks'] },
+    allowAppSessionAuth: cliRead
+      ? CLI_CALENDAR_READ_AUTH
+      : { targetApp: ['calendar', 'tasks'] },
   });
 
   if (!auth.ok) return { ok: false, response: auth.response };
@@ -81,6 +89,16 @@ async function authorize(
       ),
     };
   }
+
+  const cliRefusal =
+    cliRead &&
+    (await refuseCliCalendarRead({
+      cliRead,
+      supabase: auth.supabase,
+      userId: auth.user.id,
+      wsId,
+    }));
+  if (cliRefusal) return { ok: false, response: cliRefusal };
 
   return {
     ok: true,
