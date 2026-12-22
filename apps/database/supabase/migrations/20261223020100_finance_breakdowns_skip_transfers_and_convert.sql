@@ -30,7 +30,7 @@ returns table(
 language plpgsql
 security definer
 stable
-set search_path = private, public, pg_temp
+set search_path = pg_catalog, pg_temp
 as $$
 declare
   v_whole_workspace boolean;
