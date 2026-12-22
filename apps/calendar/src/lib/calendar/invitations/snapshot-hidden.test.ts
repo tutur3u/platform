@@ -61,6 +61,7 @@ const organizer = {
 function build(hideMemberEmail: boolean) {
   return buildInvitationSnapshot({
     event,
+    encrypted: false,
     settings,
     guests,
     organizer,
@@ -105,6 +106,7 @@ describe('invitation snapshot under hidden member emails', () => {
   it('hides the event creator when another manager sends', () => {
     const snapshot = buildInvitationSnapshot({
       event,
+      encrypted: false,
       settings,
       guests,
       organizer: {

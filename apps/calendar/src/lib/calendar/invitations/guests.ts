@@ -17,6 +17,11 @@ import {
   dispatchInvitationDeliveries,
   queueInvitationDeliveries,
 } from './delivery';
+import {
+  cancelledInvitationEvent,
+  type InvitationEvent,
+  readableInvitationEvent,
+} from './event-text';
 import { loadEventLinks } from './meet-link';
 import { type GuestEmailPolicy, hidesMemberEmails } from './guest-visibility';
 import {
@@ -143,8 +148,7 @@ export async function getEventInvitation(
 
 async function queueAndDispatch(
   deps: InvitationDeliveryDeps,
-  input: {
-    event: CalendarEventRow;
+  input: InvitationEvent & {
     actorUserId: string;
     kind: InvitationKind;
     recipients: GuestRow[];
@@ -163,6 +167,7 @@ async function queueAndDispatch(
   const guests = await listEventGuests(sbAdmin, input.event.id);
   const snapshot = buildInvitationSnapshot({
     event: input.event,
+    encrypted: input.encrypted,
     settings,
     guests,
     organizer,
@@ -200,6 +205,10 @@ export async function addEventGuests(
 ) {
   const { sbAdmin } = deps;
   const stored = await loadNativeEvent(sbAdmin, input.wsId, input.eventId);
+  // Refuse before a guest is stored, so a later attempt can still invite.
+  const readable = input.body.notify
+    ? await readableInvitationEvent(stored, input.decrypt)
+    : null;
   const settings = await ensureInvitationSettings(sbAdmin, {
     wsId: input.wsId,
     eventId: input.eventId,
@@ -276,9 +285,9 @@ export async function addEventGuests(
   }
 
   let delivery: QueueSummary | null = null;
-  if (input.body.notify && added.length) {
+  if (readable && added.length) {
     delivery = await queueAndDispatch(deps, {
-      event: await input.decrypt(stored),
+      ...readable,
       actorUserId: input.actorUserId,
       kind: 'invite',
       recipients: added,
@@ -331,7 +340,7 @@ export async function removeEventGuest(
   if (input.notify && guest.last_invited_sequence !== null) {
     // Tell the removed guest the event is cancelled for them (RFC 5546).
     await queueAndDispatch(deps, {
-      event: await input.decrypt(stored),
+      ...(await cancelledInvitationEvent(stored, input.decrypt)),
       actorUserId: input.actorUserId,
       kind: 'cancel',
       recipients: [guest],
@@ -449,6 +458,13 @@ export async function notifyEventGuests(
   );
   if (!guests.length) return null;
 
+  // Read the text before anything is written. An update is refused when it
+  // cannot be read; a cancellation is still sent, without the text.
+  const readable =
+    input.kind === 'cancel'
+      ? await cancelledInvitationEvent(stored, input.decrypt)
+      : await readableInvitationEvent(stored, input.decrypt);
+
   const { error: bumpError } = await sbAdmin
     .schema('private')
     .from('calendar_event_invitation_settings')
@@ -483,7 +499,7 @@ export async function notifyEventGuests(
   }
 
   return queueAndDispatch(deps, {
-    event: await input.decrypt(stored),
+    ...readable,
     actorUserId: input.actorUserId,
     kind: input.kind,
     recipients: guests,
