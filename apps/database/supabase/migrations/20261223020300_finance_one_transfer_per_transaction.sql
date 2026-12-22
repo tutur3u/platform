@@ -1,7 +1,9 @@
 -- A transfer is one pair of transactions. Deleting or editing either side also
 -- changes the other, so a transaction may belong to one transfer only. This
 -- refuses a new link when either side already has another one, also when two
--- requests arrive together. Existing links are neither checked nor changed.
+-- requests arrive together. Existing links are neither checked nor changed, and
+-- storing one of them again is no new link, also when its transactions are
+-- already in more than one transfer.
 -- Rollback: drop the trigger and the function.
 set local lock_timeout = '5s';
 
@@ -20,6 +22,17 @@ begin
   order by id
   for no key update;
 
+  -- An import repeats links it has stored before. The primary key keeps them
+  -- single.
+  if exists (
+    select 1
+    from public.workspace_wallet_transfers link
+    where link.from_transaction_id = new.from_transaction_id
+      and link.to_transaction_id = new.to_transaction_id
+  ) then
+    return new;
+  end if;
+
   if exists (
     select 1
     from public.workspace_wallet_transfers link
@@ -27,10 +40,6 @@ begin
         link.from_transaction_id in (new.from_transaction_id, new.to_transaction_id)
         or link.to_transaction_id in (new.from_transaction_id, new.to_transaction_id)
       )
-      -- Storing the same link again is left to the primary key, so that an
-      -- upsert can still repeat it.
-      and (link.from_transaction_id, link.to_transaction_id)
-        is distinct from (new.from_transaction_id, new.to_transaction_id)
       and (
         tg_op = 'INSERT'
         or (link.from_transaction_id, link.to_transaction_id)

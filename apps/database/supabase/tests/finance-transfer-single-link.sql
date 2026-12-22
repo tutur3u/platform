@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(8);
+select plan(11);
 
 create function pg_temp.fts(n integer) returns uuid language sql immutable
 as $$ select ('00223030-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid $$;
@@ -59,6 +59,22 @@ select is(
   (select count(*) from public.workspace_wallet_transfers
    where from_transaction_id in (pg_temp.fts(34), pg_temp.fts(35))),
   2::bigint, 'existing chains are left alone');
+select lives_ok(
+  $$insert into public.workspace_wallet_transfers(from_transaction_id, to_transaction_id)
+    values (pg_temp.fts(35), pg_temp.fts(36))
+    on conflict (from_transaction_id, to_transaction_id)
+    do update set to_transaction_id = excluded.to_transaction_id$$,
+  'an import can repeat a link of an existing chain');
+select throws_ok(
+  $$insert into public.workspace_wallet_transfers(from_transaction_id, to_transaction_id)
+    values (pg_temp.fts(36), pg_temp.fts(32))$$,
+  '23505', 'A transaction can belong to one transfer only',
+  'but a chain cannot grow');
+select throws_ok(
+  $$update public.workspace_wallet_transfers set to_transaction_id = pg_temp.fts(32)
+    where from_transaction_id = pg_temp.fts(35)$$,
+  '23505', 'A transaction can belong to one transfer only',
+  'or move one of its links elsewhere');
 
 select ok(
   not has_function_privilege('authenticated', 'private.guard_wallet_transfer_single_link()', 'execute')
