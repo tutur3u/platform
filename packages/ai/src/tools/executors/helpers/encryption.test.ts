@@ -214,4 +214,15 @@ describe('decryptEventsForTools', () => {
       expect.any(Buffer)
     );
   });
+  it('withholds text the workspace key does not fit', async () => {
+    const stored = { ...encryptedRow, title: 'QUJD'.repeat(10) };
+    mocks.decryptEvents.mockReturnValue([{ ...stored, is_encrypted: false }]);
+    const [event] = await decryptEventsForTools([stored], 'workspace');
+    expect(event).toMatchObject({
+      title: '',
+      description: '',
+      location: null,
+      encryption_unavailable: true,
+    });
+  });
 });

@@ -6,6 +6,7 @@ import type { MiraSoulConfig } from '../chat/mira-system-instruction';
 import { buildAiMemoryContext, resolveAiMemoryScope } from '../memory';
 import { aiErrorName } from '../request-error-metadata';
 import { resolveMiraContextNeeds } from './context-builder-policy';
+import { decryptEventsForTools } from './executors/helpers/encryption';
 
 export {
   type MiraContextNeeds,
@@ -178,16 +179,17 @@ export async function buildMiraContext(
 
     // Calendar: next 7 days
     loadCalendar
-      ? timeStage(timings, 'calendar', () =>
-          supabase
+      ? timeStage(timings, 'calendar', async () => {
+          const { data } = await supabase
             .from('workspace_calendar_events')
-            .select('title, start_at, end_at, location')
+            .select('id, title, start_at, end_at, location, is_encrypted')
             .eq('ws_id', wsId)
             .gte('start_at', now.toISOString())
             .lte('start_at', weekAhead.toISOString())
             .order('start_at', { ascending: true })
-            .limit(15)
-        )
+            .limit(15);
+          return { data: await decryptEventsForTools(data ?? [], wsId) };
+        })
       : SKIPPED,
 
     // Wallets with balances
@@ -387,6 +389,11 @@ export async function buildMiraContext(
           day: 'numeric',
         });
         timeStr = `${start.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}–${end.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}`;
+      }
+      // An event whose text cannot be read still blocks its time.
+      if (e.encryption_unavailable) {
+        eventLines.push(`- ${dateStr} ${timeStr}: busy`);
+        continue;
       }
       const loc = e.location ? ` @ ${e.location}` : '';
       eventLines.push(`- ${dateStr} ${timeStr}: ${e.title}${loc}`);

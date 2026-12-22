@@ -13,6 +13,8 @@
  * never surface ciphertext.
  */
 
+import { hasUnreadableEventText } from '@tuturuuu/utils/encryption/stored-text';
+
 type CalendarEventRow = {
   id: string;
   title: string;
@@ -99,6 +101,18 @@ export async function getWorkspaceKeyForTools(
   throw new WorkspaceEncryptionUnavailableError({ cause: state.cause });
 }
 
+function withholdEventText<T extends CalendarEventRow>(
+  event: T
+): WithheldEventRow<T> {
+  return {
+    ...event,
+    title: '',
+    ...('description' in event ? { description: '' } : {}),
+    ...('location' in event ? { location: null } : {}),
+    encryption_unavailable: true as const,
+  } as WithheldEventRow<T>;
+}
+
 /**
  * Decrypt an array of calendar events if any are encrypted.
  * Encrypted events that cannot be decrypted keep their metadata but have
@@ -113,22 +127,20 @@ export async function decryptEventsForTools<T extends CalendarEventRow>(
 
   const state = await resolveWorkspaceKeyForTools(wsId);
   if (state.status !== 'available') {
-    const withheld = events.map((event) => {
-      if (!event.is_encrypted) return event;
-      return {
-        ...event,
-        title: '',
-        ...('description' in event ? { description: '' } : {}),
-        ...('location' in event ? { location: null } : {}),
-        encryption_unavailable: true as const,
-      };
-    });
-    return withheld as Array<WithheldEventRow<T>>;
+    return events.map((event) =>
+      event.is_encrypted
+        ? withholdEventText(event)
+        : (event as WithheldEventRow<T>)
+    );
   }
 
   const { decryptCalendarEvents } = await import('@tuturuuu/utils/encryption');
-  const decrypted = decryptCalendarEvents(events, state.key);
-  return decrypted as Array<WithheldEventRow<T>>;
+  return decryptCalendarEvents(events, state.key).map((event, index) => {
+    const stored = events[index];
+    return stored?.is_encrypted && hasUnreadableEventText(stored, event)
+      ? withholdEventText(event)
+      : (event as WithheldEventRow<T>);
+  });
 }
 
 /**

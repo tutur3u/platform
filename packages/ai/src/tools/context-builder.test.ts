@@ -1,6 +1,11 @@
 import type { SupabaseClient } from '@tuturuuu/supabase';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildMiraContext } from './context-builder';
+import { decryptEventsForTools } from './executors/helpers/encryption';
+
+vi.mock('./executors/helpers/encryption', () => ({
+  decryptEventsForTools: vi.fn(async (events: unknown[]) => events),
+}));
 
 const memories = vi.hoisted(() => vi.fn().mockResolvedValue(''));
 vi.mock('../memory', async (importOriginal) => ({
@@ -310,6 +315,32 @@ describe('buildMiraContext', () => {
       expect(Object.keys(timing).sort()).toEqual(['ms', 'name']);
       expect(timing.ms).toBeGreaterThanOrEqual(0);
     }
+  });
+
+  it('shows the decrypted title and place of an encrypted event', async () => {
+    vi.mocked(decryptEventsForTools).mockImplementationOnce(async (events) =>
+      events.map((event) => ({ ...event, title: 'Launch review' }))
+    );
+    const context = await buildFor("what's on my calendar tomorrow?").result;
+
+    expect(decryptEventsForTools).toHaveBeenLastCalledWith(
+      [expect.objectContaining({ title: 'Planning' })],
+      WS_ID
+    );
+    expect(context.contextString).toMatch(
+      /08:00.+–09:00.+: Launch review @ Room 1$/mu
+    );
+  });
+
+  it('shows only busy and the time when an event cannot be read', async () => {
+    vi.mocked(decryptEventsForTools).mockImplementationOnce(async (events) =>
+      events.map((event) => ({ ...event, encryption_unavailable: true }))
+    );
+    const context = await buildFor("what's on my calendar tomorrow?").result;
+
+    expect(context.contextString).toMatch(/08:00.+–09:00.+: busy$/mu);
+    expect(context.contextString).not.toContain('Planning');
+    expect(context.contextString).not.toContain('Room 1');
   });
 
   it('starts every needed source before any of them settles', async () => {
