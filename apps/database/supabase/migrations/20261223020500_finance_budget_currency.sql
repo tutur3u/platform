@@ -20,19 +20,24 @@ declare
   filled bigint;
   unnamed bigint;
 begin
-  -- Without wallets or a workspace currency nothing names one, and the report
-  -- uses USD, as the application does for the workspace. The notice counts
-  -- those budgets, so that somebody can check them.
+  -- Without a workspace currency, a used wallet or one currency for all wallets,
+  -- nothing names one and the report uses USD, as the application does. The
+  -- notice counts those budgets, so that somebody can check them.
   select count(*), count(*) filter (
     where not exists (
-      select 1 from private.workspace_wallets wallet
-      where wallet.ws_id = budget.ws_id and wallet.currency is not null
-    ) and not exists (
       select 1 from public.workspace_configs config
       where config.ws_id = budget.ws_id
         and config.id = 'DEFAULT_CURRENCY'
         and upper(btrim(config.value)) ~ '^[A-Z]{3}$'
-    )
+    ) and not exists (
+      select 1 from private.workspace_wallets wallet
+      join public.wallet_transactions txn on txn.wallet_id = wallet.id
+      where wallet.ws_id = budget.ws_id and wallet.currency is not null
+    ) and (
+      select count(distinct upper(wallet.currency))
+      from private.workspace_wallets wallet
+      where wallet.ws_id = budget.ws_id
+    ) <> 1
   )
   into filled, unnamed
   from public.finance_budgets budget
@@ -49,7 +54,7 @@ begin
   where report.ws_id = budget.ws_id
     and budget.currency is null;
 
-  raise notice 'finance_budgets.currency: % filled, % of them without a wallet or workspace currency',
+  raise notice 'finance_budgets.currency: % filled, % of them USD because nothing names a currency',
     filled, unnamed;
 end;
 $$;
