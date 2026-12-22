@@ -102,6 +102,17 @@ describe('signer client', () => {
       call(input, async () => Response.json({ ...signed(input), ...change }))
     ).rejects.toMatchObject({ code: 'reply_mismatch' });
   });
+  it('refuses a reply above the size limit', async () => {
+    const input = fields();
+    const reply = (length: number) => async () =>
+      Response.json({ ...signed(input), samlResponse: 'A'.repeat(length) });
+    await expect(call(input, reply(100_000))).resolves.toMatchObject({
+      correlationId,
+    });
+    await expect(call(input, reply(131_072))).rejects.toMatchObject({
+      code: 'reply_too_large',
+    });
+  });
   it('refuses a reply without a well-formed correlation ID', async () => {
     const input = fields();
     await expect(

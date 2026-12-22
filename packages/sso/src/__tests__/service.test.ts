@@ -113,6 +113,22 @@ describe('one-use issuance orchestration', () => {
     await expect(decideLogin(tx, true, d)).rejects.toThrow();
     expect(d.finalize).not.toHaveBeenCalled();
   });
+  it.each(['other', undefined])(
+    'withholds a response with another relay state (%s)',
+    async (relayState) => {
+      const { tx, d } = setup();
+      tx.request = { ...tx.request, relayState: 'opaque-handle' };
+      d.prepareIssuer = async () => async (statement) => ({
+        ...(await issuer()(statement)),
+        relayState,
+      });
+      await expect(decideLogin(tx, true, d)).rejects.toMatchObject({
+        code: 'unavailable',
+      });
+      expect(d.finalize).not.toHaveBeenCalled();
+      expect(d.failed).toHaveBeenCalledWith(true);
+    }
+  );
   it('denial records consent and never signs or consumes an assertion', async () => {
     const { tx, d } = setup();
     expect(await decideLogin(tx, false, d)).toEqual({ kind: 'denied' });
