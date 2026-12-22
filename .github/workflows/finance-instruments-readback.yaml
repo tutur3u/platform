@@ -1,0 +1,88 @@
+name: Finance instruments production readback
+
+# Read-only. Reports whether production is ready for the finance instruments
+# code while ENABLE_FINANCE_INSTRUMENTS stays off: the transaction link lookup
+# answers the service role and refuses signed-out callers, and the flag is off
+# on the serving Workers. It takes no inputs, keeps no artifacts and prints
+# fixed words, HTTP statuses and error codes only.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: finance-instruments-readback
+  cancel-in-progress: false
+
+jobs:
+  # Holds no credential. A wrong ref fails here instead of skipping, so a run
+  # that checked nothing cannot look successful.
+  admit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Require protected main
+        shell: bash
+        run: |
+          test "$GITHUB_REPOSITORY" = tutur3u/platform
+          test "$GITHUB_EVENT_NAME" = workflow_dispatch
+          test "$GITHUB_REF" = refs/heads/main
+          test "$GITHUB_REF_PROTECTED" = true
+
+  lookup:
+    name: Transaction link lookup
+    needs: admit
+    if: >-
+      github.repository == 'tutur3u/platform' &&
+      github.event_name == 'workflow_dispatch' &&
+      github.ref_protected &&
+      github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Check the service, signed-out and keyless answers
+        env:
+          PRODUCTION_SUPABASE_PUBLISHABLE_KEY: ${{ vars.PRODUCTION_SUPABASE_PUBLISHABLE_KEY }}
+          PRODUCTION_SUPABASE_SECRET_KEY: ${{ secrets.PRODUCTION_SUPABASE_SECRET_KEY }}
+        run: node scripts/ci/finance-instruments-readback.mjs lookup
+
+  # One job per Worker, so a read token that does not cover Web fails only the
+  # Web result. Finance decides: Web does not read the flag.
+  flag:
+    name: Flag on ${{ matrix.worker }}
+    needs: admit
+    if: >-
+      github.repository == 'tutur3u/platform' &&
+      github.event_name == 'workflow_dispatch' &&
+      github.ref_protected &&
+      github.ref == 'refs/heads/main'
+    strategy:
+      fail-fast: false
+      matrix:
+        worker: [finance, web]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: wave1-finance-production
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Check the flag on every serving version
+        env:
+          WAVE1_PRODUCTION_CLOUDFLARE_READ_TOKEN: ${{ secrets.WAVE1_PRODUCTION_CLOUDFLARE_READ_TOKEN }}
+          WORKER: ${{ matrix.worker }}
+        run: node scripts/ci/finance-instruments-readback.mjs flag "$WORKER"

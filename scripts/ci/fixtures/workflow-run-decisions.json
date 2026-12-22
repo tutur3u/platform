@@ -63,6 +63,7 @@
   "external-project-storage-analytics-contract.yaml": ["path-filters"],
   "fee-lock-database-contract.yaml": ["path-filters"],
   "finance-cloudflare.yaml": ["path-filters", "planner-affected-gate"],
+  "finance-instruments-readback.yaml": ["always"],
   "forms-cloudflare.yaml": ["path-filters", "planner-affected-gate"],
   "gateway-cloudflare.yaml": ["path-filters"],
   "git-cloudflare.yaml": ["path-filters", "planner-affected-gate"],
