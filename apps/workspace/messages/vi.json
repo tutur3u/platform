@@ -22375,6 +22375,7 @@
     "nameIdPersistent": "Cố định (khuyên dùng)",
     "noAudit": "Chưa có sự kiện kiểm toán.",
     "noClients": "Chưa có ứng dụng SSO. Ứng dụng mới luôn ở trạng thái tắt.",
+    "noConfirmedEmail": "Chưa có địa chỉ email đã xác minh nên chưa thể chỉ định người này.",
     "noKeys": "Chưa cấp khóa ký công khai.",
     "noMembers": "Không có thành viên đủ điều kiện.",
     "notSet": "Chưa ghi nhận",

@@ -181,6 +181,28 @@ describe('SSO management authorization', () => {
   });
 });
 
+describe('the verified actor', () => {
+  const writes = [
+    create,
+    update,
+    assign,
+    activate,
+    registerKey,
+    changeKey,
+    approveEmail,
+  ];
+  it.each(writes)('must be the signed-in manager', async (handler) => {
+    mocks.principal.mockResolvedValue({
+      userId: '00000000-0000-4000-8000-0000000000ff',
+      mfaAt: Math.floor(Date.now() / 1000),
+    });
+    const result = await handler(request(input), context);
+    expect(result.status).toBe(403);
+    expect(await result.json()).toEqual({ error: 'sso_forbidden' });
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+});
+
 describe('SSO management contracts', () => {
   it('shows the live global flag without changing it', async () => {
     expect(await (await list(request(), context)).json()).toMatchObject({
@@ -282,20 +304,50 @@ describe('SSO management contracts', () => {
       ).status
     ).toBe(409);
   });
-  it('rejects guest assignment through the atomic membership RPC', async () => {
-    mocks.rpc.mockResolvedValue({ error: { code: '42501' } });
+  const email = 'person@example.test';
+  const person = {
+    p_ws_id: wsId,
+    p_actor_id: userId,
+    p_client_id: clientId,
+    p_user_id: userId,
+  };
+  it.each([
+    ['a guest', '42501', 403, 'sso_forbidden'],
+    ['an address that changed', '40001', 409, 'sso_revision_conflict'],
+  ])('refuses to name %s', async (_, code, status, error) => {
+    mocks.rpc.mockResolvedValue({ error: { code } });
     const result = await assign(
-      request({ userId, expectedRevision: 0, active: true }),
+      request({ userId, expectedRevision: 0, active: true, email }),
       context
     );
-    expect(result.status).toBe(403);
-    expect(mocks.rpc).toHaveBeenCalledWith('sso_set_assignment', {
-      p_ws_id: wsId,
-      p_actor_id: userId,
-      p_client_id: clientId,
-      p_user_id: userId,
+    expect(result.status).toBe(status);
+    expect(await result.json()).toEqual({ error });
+    expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith('sso_assign_person', {
+      ...person,
       p_expected_revision: 0,
-      p_active: true,
+      p_email: email,
+    });
+  });
+  it.each([
+    { active: true },
+    { active: true, email: null },
+    { active: true, email: 'not an address' },
+    { active: false, email },
+  ])('refuses an assignment that does not fit: %j', async (body) => {
+    const result = await assign(
+      request({ userId, expectedRevision: 0, ...body }),
+      context
+    );
+    expect(result.status).toBe(400);
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+  it('removes a person without an address', async () => {
+    const body = { userId, expectedRevision: 3, active: false };
+    expect((await assign(request(body), context)).status).toBe(200);
+    expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith('sso_set_assignment', {
+      ...person,
+      p_expected_revision: 3,
+      p_active: false,
     });
   });
   it('strips unexpected audit and roster data from RPC projection', async () => {

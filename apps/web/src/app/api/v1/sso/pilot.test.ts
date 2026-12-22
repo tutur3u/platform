@@ -437,6 +437,89 @@ describe('the signer Worker', () => {
   });
 });
 
+describe('limits', () => {
+  /** Counts as the limiter does, within one minute. */
+  const count = () => {
+    const used = new Map<string, number>();
+    mocks.limiter.mockImplementation(async (key, { maxRequests }) => {
+      used.set(key, (used.get(key) ?? 0) + 1);
+      return { allowed: (used.get(key) ?? 0) <= maxRequests };
+    });
+  };
+  const signedOut = () =>
+    mocks.getUser.mockResolvedValue({ data: { user: null }, error: null });
+  const from = (address: string, path = 'sso') =>
+    new NextRequest(
+      `${base}/${path}${path === 'sso' ? `?${w.samlForm()}` : ''}`,
+      { headers: { 'cf-connecting-ip': address } }
+    );
+  const startFrom = async (address: string) =>
+    (await start(from(address), context)).status;
+  const created = () =>
+    mocks.rpc.mock.calls.filter(([name]) => name === 'sso_create_transaction')
+      .length;
+  beforeEach(() => {
+    vi.stubEnv('TRUSTED_PROXY', 'cloudflare');
+    count();
+  });
+
+  it.each(['sso', 'metadata'])('stop one network at 20 for %s', async (path) => {
+    signedOut();
+    const call = async (address: string) =>
+      (await (path === 'sso' ? start : metadata)(from(address, path), context))
+        .status;
+    const ok = path === 'sso' ? 303 : 200;
+    // Two addresses of one IPv6 /64 are one network.
+    for (let i = 0; i < 20; i++)
+      expect(await call(`2001:db8::${i % 2 ? 'a' : 'b'}`)).toBe(ok);
+    expect(await call('2001:db8::c')).toBe(503);
+    expect(await call('2001:db8:0:1::a')).toBe(ok);
+  });
+  it('keep a client open while one outsider starts from five networks', async () => {
+    signedOut();
+    for (let i = 0; i < 100; i++) await startFrom(`192.0.2.${i % 5}`);
+    let open = 0;
+    for (let i = 0; i < 20; i++)
+      if ((await startFrom(`198.51.100.${i}`)) === 303) open++;
+    expect(open).toBeGreaterThanOrEqual(15);
+  });
+  it('cap the rows outsiders can write for a client', async () => {
+    signedOut();
+    const ceilings = new Set<string>();
+    mocks.limiter.mockImplementation(async (key, { maxRequests }) => {
+      if (maxRequests === 50) ceilings.add(key);
+      return { allowed: true };
+    });
+    for (let i = 0; i < 60; i++) await startFrom(`192.0.2.${i}`);
+    expect(ceilings.size).toBeGreaterThan(8);
+    expect(ceilings.size).toBeLessThanOrEqual(16);
+  });
+  it('let a named person start when every shared ceiling is used up', async () => {
+    mocks.limiter.mockImplementation(async (_key, { maxRequests }) => ({
+      allowed: maxRequests !== 50,
+    }));
+    expect(await startFrom('192.0.2.1')).toBe(303);
+    expect(created()).toBe(1);
+    w.assigned = false;
+    expect(await startFrom('192.0.2.1')).toBe(503);
+    signedOut();
+    expect(await startFrom('192.0.2.1')).toBe(503);
+    expect(created()).toBe(1);
+  });
+  it('stop one named person at 10 starts', async () => {
+    for (let i = 0; i < 10; i++)
+      expect(await startFrom(`192.0.2.${i}`)).toBe(303);
+    expect(await startFrom('192.0.2.10')).toBe(503);
+  });
+  it('count form posts per sign-in, not per client', async () => {
+    const outsider = await w.browser();
+    for (let i = 0; i < 20; i++)
+      expect((await w.decide(outsider, 'neither')).status).toBe(403);
+    expect((await w.decide(outsider, 'neither')).status).toBe(503);
+    expect((await w.decide(await w.browser())).status).toBe(200);
+  });
+});
+
 describe('a missing name', () => {
   const unnamed = { user_metadata: { given_name: 'Given' } };
   const submit = async (
@@ -489,6 +572,19 @@ describe('a missing name', () => {
     });
     expect(await consentPage(b)).toContain('value="approve"');
     expect((await w.decide(b)).status).toBe(200);
+  });
+  it('stops one person after five attempts, across sign-ins', async () => {
+    w.signIn(unnamed);
+    const used = new Map<string, number>();
+    mocks.limiter.mockImplementation(async (key, { maxRequests }) => {
+      used.set(key, (used.get(key) ?? 0) + 1);
+      return { allowed: (used.get(key) ?? 0) <= maxRequests };
+    });
+    const first = await w.browser();
+    for (let i = 0; i < 5; i++)
+      expect((await submit(first, { csrf: 'x' })).status).toBe(403);
+    expect((await submit(await w.browser())).status).toBe(503);
+    expect(mocks.updateUserById).not.toHaveBeenCalled();
   });
   it.each([
     'an existing name',

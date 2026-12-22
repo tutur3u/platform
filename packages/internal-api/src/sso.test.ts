@@ -81,6 +81,17 @@ describe('SSO management transport', () => {
       })
     );
     fetch.mockResolvedValue(new Response('{}'));
+    const named = {
+      userId: 'user-a',
+      active: true,
+      email: 'ada@example.test',
+      expectedRevision: 0,
+    } as const;
+    await setSsoAssignment('ws-a', 'client-a', named, { fetch });
+    expect(fetch).toHaveBeenLastCalledWith(
+      'https://tuturuuu.localhost/api/v1/workspaces/ws-a/sso/clients/client-a/assignments',
+      expect.objectContaining({ method: 'PUT', body: JSON.stringify(named) })
+    );
     await setSsoAssignment(
       'ws-a',
       'client-a',

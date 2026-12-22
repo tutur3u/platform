@@ -22368,6 +22368,7 @@
     "nameIdPersistent": "Persistent (recommended)",
     "noAudit": "No audit events.",
     "noClients": "No SSO applications yet. New applications are always disabled.",
+    "noConfirmedEmail": "No confirmed email address, so this person cannot be assigned yet.",
     "noKeys": "No public signing key has been provisioned.",
     "noMembers": "No eligible members.",
     "notSet": "Not recorded",

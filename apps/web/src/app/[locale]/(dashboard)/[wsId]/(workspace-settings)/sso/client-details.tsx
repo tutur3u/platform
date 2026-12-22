@@ -2,6 +2,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   getSsoClientDetail,
+  type SsoAssignmentInput,
   setSsoAssignment,
 } from '@tuturuuu/internal-api/sso';
 import { Button } from '@tuturuuu/ui/button';
@@ -71,11 +72,8 @@ export function ClientDetails({
     retry: false,
   });
   const assignment = useMutation({
-    mutationFn: (input: {
-      userId: string;
-      active: boolean;
-      expectedRevision: number;
-    }) => setSsoAssignment(wsId, clientId, input),
+    mutationFn: (input: SsoAssignmentInput) =>
+      setSsoAssignment(wsId, clientId, input),
     onSuccess: () => cache.invalidateQueries({ queryKey: ssoKey(wsId) }),
   });
   if (detail.isPending)
@@ -117,36 +115,41 @@ export function ClientDetails({
         <SsoMutationError error={assignment.error} />
         {detail.data.members.length === 0 && <p>{t('noMembers')}</p>}
         <ul className="space-y-2">
-          {detail.data.members.map((member) => (
+          {detail.data.members.map(({ email, ...member }) => (
             <li
               key={member.userId}
               className="flex flex-wrap items-center justify-between gap-3 rounded-md border p-3"
             >
               <div>
                 <p>{member.displayName ?? member.userId}</p>
-                {member.email && (
-                  <p className="break-all text-sm">{member.email}</p>
-                )}
+                {email && <p className="break-all text-sm">{email}</p>}
                 <p className="text-muted-foreground text-sm">
                   {t(member.active ? 'assigned' : 'unassigned')}
                 </p>
               </div>
-              <Button
-                variant="outline"
-                aria-label={t(member.active ? 'revokeNamed' : 'assignNamed', {
-                  name: member.displayName ?? member.userId,
-                })}
-                disabled={assignment.isPending || detail.isFetching}
-                onClick={() =>
-                  assignment.mutate({
-                    userId: member.userId,
-                    expectedRevision: member.revision,
-                    active: !member.active,
-                  })
-                }
-              >
-                {t(member.active ? 'revoke' : 'assign')}
-              </Button>
+              {member.active || email ? (
+                <Button
+                  variant="outline"
+                  aria-label={t(member.active ? 'revokeNamed' : 'assignNamed', {
+                    name: member.displayName ?? member.userId,
+                  })}
+                  disabled={assignment.isPending || detail.isFetching}
+                  onClick={() => {
+                    const person = {
+                      userId: member.userId,
+                      expectedRevision: member.revision,
+                    };
+                    if (member.active)
+                      assignment.mutate({ ...person, active: false });
+                    else if (email)
+                      assignment.mutate({ ...person, active: true, email });
+                  }}
+                >
+                  {t(member.active ? 'revoke' : 'assign')}
+                </Button>
+              ) : (
+                <p className="text-sm">{t('noConfirmedEmail')}</p>
+              )}
             </li>
           ))}
         </ul>

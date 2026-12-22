@@ -216,7 +216,7 @@ describe('SSO admin interactions', () => {
       })
     );
   });
-  it('assigns a member using the current assignment revision', async () => {
+  it('assigns a member with the address on screen and the current revision', async () => {
     mount();
     fireEvent.click(await screen.findByRole('button', { name: 'Claude team' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Assign Ada' }));
@@ -224,9 +224,23 @@ describe('SSO admin interactions', () => {
       expect(mocks.assign).toHaveBeenCalledWith('ws-a', 'client-a', {
         userId: 'member-a',
         active: true,
+        email: 'ada@example.test',
         expectedRevision: 0,
       })
     );
+  });
+  it('offers no assignment without a confirmed address', async () => {
+    mocks.detail.mockResolvedValue({
+      ...detail,
+      members: [{ ...detail.members[0], email: null }],
+    });
+    mount(<ClientDetails wsId="ws-a" clientId="client-a" />);
+    expect(
+      await screen.findByText(messages['workspace-sso'].noConfirmedEmail)
+    ).toBeVisible();
+    expect(
+      screen.queryByRole('button', { name: 'Assign Ada' })
+    ).not.toBeInTheDocument();
   });
   it('revokes an existing member assignment', async () => {
     mocks.detail.mockResolvedValue({

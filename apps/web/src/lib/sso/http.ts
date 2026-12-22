@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto';
 import type { IssuancePrincipal } from '@tuturuuu/sso';
 import {
   createIdpMetadata,
@@ -7,6 +8,7 @@ import {
   SsoError,
 } from '@tuturuuu/sso';
 import { extractIPFromRequest } from '@tuturuuu/utils/abuse-protection/edge';
+import { networkSubject } from '@tuturuuu/utils/network-subject';
 import { type NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { checkRateLimitRedis } from '@/lib/rate-limit';
@@ -65,8 +67,33 @@ export async function guard(operation: () => Promise<Response>) {
     );
   }
 }
+const network = (request: NextRequest) =>
+  networkSubject(extractIPFromRequest(request.headers));
+/** How many separate ceilings the starts of one client are split into. */
+const START_GROUPS = 16;
 /**
- * The client named by the path; one address cannot probe many clients. These
+ * A start writes rows before anyone is known, so each client has a ceiling:
+ * 16 groups of 50 a minute. The network picks the group and the secret keeps
+ * callers from choosing one, so an outsider uses up only the groups their own
+ * networks fall in. Named people who are signed in never share a ceiling with
+ * outsiders.
+ */
+async function limitStart(
+  request: NextRequest,
+  config: SsoConfiguration,
+  clientId: string,
+  namedPerson: string | null
+) {
+  if (namedPerson)
+    return rateLimit(`start-person:${clientId}:${namedPerson}`, 10);
+  const digest = createHmac('sha256', config.transactionSecret)
+    .update(`start-group:${clientId}:${network(request)}`)
+    .digest();
+  const group = digest.readUInt8(0) % START_GROUPS;
+  await rateLimit(`start-client:${clientId}:${group}`, 50);
+}
+/**
+ * The client named by the path; one network cannot probe many clients. These
  * endpoints are public, so a client the deployment does not list is refused
  * before any database read or audit row.
  */
@@ -76,7 +103,7 @@ async function requestedClient(
   request: NextRequest,
   clientId: string
 ) {
-  await rateLimit(`${kind}:${extractIPFromRequest(request.headers)}`, 20);
+  await rateLimit(`${kind}:${network(request)}`, 20);
   const id = z.uuid().safeParse(clientId);
   if (!id.success || !isListedClient(config.trustedCertificates, id.data))
     throw new SsoError({ code: 'forbidden' });
@@ -143,8 +170,15 @@ export async function start(request: NextRequest, path: string) {
     const config = configuration();
     const clientId = await requestedClient(config, 'start', request, path);
     const admin = await adminClient();
-    const current = await snapshot(admin, config, clientId);
-    await rateLimit(`start-client:${clientId}`, 100);
+    const starter = await browserSession(request);
+    const current = await snapshot(admin, config, clientId, starter?.userId);
+    const named = current.policy.member && current.policy.assigned;
+    await limitStart(
+      request,
+      config,
+      clientId,
+      starter && named ? starter.userId : null
+    );
     if (
       request.method === 'POST' &&
       request.headers.get('content-type')?.split(';')[0] !==
@@ -162,7 +196,6 @@ export async function start(request: NextRequest, path: string) {
     const browserHash = hash(opaque());
     // Leave a margin below the database's five-minute maximum after network transit.
     const expiresAt = new Date(Date.now() + 290_000).toISOString();
-    const starter = await browserSession(request);
     const result = await admin.rpc('sso_create_transaction', {
       p_ws_id: current.policy.workspaceId,
       p_client_id: clientId,
@@ -225,7 +258,9 @@ async function submittedTransaction(request: NextRequest, handle: string) {
     handle,
     config
   );
-  await rateLimit(`decision:${state.policy.clientId}`, 100);
+  // Per sign-in: a ceiling for the client would let one outsider's sign-in use
+  // up everyone's decisions.
+  await rateLimit(`transaction:${state.id}`, 20);
   return { config, state };
 }
 // Trimmed first, so a name of spaces is refused as empty.

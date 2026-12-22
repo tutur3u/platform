@@ -35,6 +35,7 @@ export interface SsoOverview {
 export interface SsoMember {
   userId: string;
   displayName: string | null;
+  /** The confirmed address, or null. Naming the person approves it. */
   email: string | null;
   active: boolean;
   revision: number;
@@ -129,10 +130,17 @@ export function updateSsoClient(
     }
   );
 }
+export type SsoAssignmentInput = {
+  userId: string;
+  expectedRevision: number;
+} & (
+  | { active: true; /** The address the manager saw. */ email: string }
+  | { active: false }
+);
 export function setSsoAssignment(
   wsId: string,
   clientId: string,
-  input: { userId: string; expectedRevision: number; active: boolean },
+  input: SsoAssignmentInput,
   options?: InternalApiClientOptions
 ) {
   return getInternalApiClient(options).json<{ ok: true }>(

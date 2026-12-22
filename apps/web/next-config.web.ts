@@ -248,7 +248,10 @@ export function createWebNextConfig({
             { key: 'Cache-Control', value: 'no-store' },
             { key: 'CDN-Cache-Control', value: 'no-store' },
             { key: 'Vercel-CDN-Cache-Control', value: 'no-store' },
-            { key: 'Referrer-Policy', value: 'no-referrer' },
+            // The decision and name forms need an exact Origin, and browsers
+            // send `Origin: null` with a post under `no-referrer`. Other
+            // origins still get no referrer, so the handle stays here.
+            { key: 'Referrer-Policy', value: 'same-origin' },
             { key: 'X-Frame-Options', value: 'DENY' },
             {
               key: 'Content-Security-Policy',

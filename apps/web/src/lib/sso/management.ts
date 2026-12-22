@@ -159,13 +159,18 @@ export async function manageSso(
     if (action === 'assignment' && clientId) {
       const input = assignmentInput.safeParse(body);
       if (!input.success) return fail(400, 'sso_invalid_input');
-      const result = await admin.rpc('sso_set_assignment', {
+      const person = {
         ...args,
         p_client_id: clientId,
         p_user_id: input.data.userId,
         p_expected_revision: input.data.expectedRevision,
-        p_active: input.data.active,
-      });
+      };
+      const result = input.data.active
+        ? await admin.rpc('sso_assign_person', {
+            ...person,
+            p_email: input.data.email,
+          })
+        : await admin.rpc('sso_set_assignment', { ...person, p_active: false });
       rpcError(result.error);
       if (!result.data) return fail(503, 'sso_unavailable');
       return json({ ok: true });

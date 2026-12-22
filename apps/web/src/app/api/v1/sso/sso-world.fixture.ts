@@ -246,7 +246,6 @@ export async function ssoWorld(mocks: Mocks) {
   }
   function reset() {
     Object.assign(world, initial());
-    const transactionId = randomUUID();
     vi.stubEnv('SSO_SAML_ENABLED', 'true');
     vi.stubEnv('SSO_SAML_ORIGIN', origin);
     vi.stubEnv('SSO_SAML_TRANSACTION_SECRET', 'a'.repeat(43));
@@ -305,7 +304,7 @@ export async function ssoWorld(mocks: Mocks) {
       if (name === 'sso_create_transaction') {
         world.starterBinding = args.p_starter_binding_hash ?? null;
         world.requestId = args.p_request_id;
-        return { data: { id: transactionId }, error: null };
+        return { data: { id: randomUUID() }, error: null };
       }
       if (name === 'sso_bind_transaction') {
         if (world.consumed) return { error: {}, data: null };

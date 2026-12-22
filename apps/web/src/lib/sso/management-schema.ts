@@ -41,9 +41,18 @@ export const activationInput = z
     confirmEnable: z.boolean().optional(),
   })
   .strict();
-export const assignmentInput = z
-  .object({ userId: z.uuid(), expectedRevision: revision, active: z.boolean() })
-  .strict();
+const assignment = { userId: z.uuid(), expectedRevision: revision };
+export const assignmentInput = z.discriminatedUnion('active', [
+  // Naming a person approves this address, so it is the one on screen.
+  z
+    .object({
+      ...assignment,
+      active: z.literal(true),
+      email: identitySchema.shape.email,
+    })
+    .strict(),
+  z.object({ ...assignment, active: z.literal(false) }).strict(),
+]);
 export const keyRegistration = z
   .object({
     kid: kidSchema,
