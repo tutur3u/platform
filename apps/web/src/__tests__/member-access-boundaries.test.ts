@@ -261,6 +261,29 @@ describe('SR-243 Teach course members', () => {
     expect(response.status).toBe(200);
     expect((await response.json()).data[0].email).toBeNull();
   });
+  it('keeps the email on the own row of a reader without that permission', async () => {
+    const student = (id: string) => ({
+      group_id: own,
+      role: 'STUDENT',
+      workspace_users: { id, email: 'synthetic@example.invalid' },
+    });
+    tables.workspace_user_groups_users = [student(own), student(foreign)];
+    tables.workspace_user_linked_users = [
+      { ws_id: 'ws-a', platform_user_id: 'actor', virtual_user_id: own },
+      { ws_id: 'ws-b', platform_user_id: 'actor', virtual_user_id: foreign },
+      { ws_id: 'ws-a', platform_user_id: 'other', virtual_user_id: foreign },
+    ];
+    const response = await mocks.teachGet(
+      new Request('https://example.invalid/members'),
+      context,
+      { wsId: 'ws-a', courseId: own }
+    );
+    const { data } = await response.json();
+    expect(data.map((row: { email: string | null }) => row.email)).toEqual([
+      'synthetic@example.invalid',
+      null,
+    ]);
+  });
   it('retains student emails for private-info readers', async () => {
     allow('view_users_private_info');
     const response = await mocks.teachGet(
