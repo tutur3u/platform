@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { X509Certificate } from 'node:crypto';
 import { fixture } from '../../../../../../../../../packages/sso/src/__tests__/fixture';
 import { PUT as activate } from './clients/[clientId]/activation/route';
 import { PUT as assign } from './clients/[clientId]/assignments/route';
@@ -33,6 +34,10 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
   }),
   createAdminClient: async () => ({ rpc: mocks.rpc }),
 }));
+const fingerprint = (certificate: string) =>
+  new X509Certificate(certificate).fingerprint256
+    .replaceAll(':', '')
+    .toLowerCase();
 const wsId = '00000000-0000-4000-8000-000000000002';
 const userId = '00000000-0000-4000-8000-000000000004';
 const clientId = '00000000-0000-4000-8000-000000000001';
@@ -349,6 +354,69 @@ describe('NameID format', () => {
 
 describe('signing keys', () => {
   const { certificate, privateKey } = fixture();
+  const list = (client: string, ...certificates: string[]) =>
+    vi.stubEnv(
+      'SSO_SAML_TRUSTED_CERTIFICATES',
+      JSON.stringify({ [client]: certificates.map(fingerprint) })
+    );
+  const stored = (publicCertificate: string) => ({
+    kid: 'claude-1',
+    status: 'pending',
+    revision: 2,
+    publicCertificate,
+    notBefore: '',
+    notAfter: '',
+    createdAt: '',
+    activatedAt: null,
+    retiredAt: null,
+    revokedAt: null,
+  });
+  const holding = (publicCertificate: string) =>
+    mocks.rpc.mockImplementation(async (name) => ({
+      error: null,
+      data:
+        name === 'sso_management_detail'
+          ? { members: [], keys: [stored(publicCertificate)], audit: [] }
+          : {},
+    }));
+  beforeEach(() => {
+    list(clientId, certificate);
+    holding(certificate);
+  });
+  it.each([
+    ['no list', () => vi.stubEnv('SSO_SAML_TRUSTED_CERTIFICATES', '')],
+    [
+      'a malformed list',
+      () => vi.stubEnv('SSO_SAML_TRUSTED_CERTIFICATES', '{'),
+    ],
+    ['another certificate listed', () => list(clientId, fixture().certificate)],
+    [
+      'the certificate listed for another client',
+      () => list('00000000-0000-4000-8000-0000000000aa', certificate),
+    ],
+  ])('refuses to register or promote with %s', async (_, arrange) => {
+    arrange();
+    for (const response of [
+      await registerKey(request({ kid: 'claude-1', certificate }), context),
+      await changeKey(
+        request({ kid: 'claude-1', expectedRevision: 2, action: 'promote' }),
+        context
+      ),
+    ]) {
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({
+        error: 'sso_certificate_not_listed',
+      });
+    }
+    const written = mocks.rpc.mock.calls.map(([name]) => name);
+    expect(written).not.toContain('sso_register_signing_key');
+    expect(written).not.toContain('sso_change_signing_key');
+  });
+  it('can always revoke an unlisted key', async () => {
+    holding(fixture().certificate);
+    const body = { kid: 'claude-1', expectedRevision: 2, action: 'revoke' };
+    expect((await changeKey(request(body), context)).status).toBe(200);
+  });
   it('registers a public certificate with its own validity dates', async () => {
     const result = await registerKey(
       request({ kid: 'claude-1', certificate }),

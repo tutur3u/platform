@@ -1,20 +1,28 @@
 // @vitest-environment node
 vi.mock('server-only', () => ({}));
 
+import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { NextRequest } from 'next/server';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { csrfFor } from '@/lib/sso/browser-state';
-import { serviceProvider } from '../../../../../../../packages/sso/src/__tests__/fixture';
+import {
+  fixture,
+  serviceProvider,
+} from '../../../../../../../packages/sso/src/__tests__/fixture';
 import ConsentPage from '../../../[locale]/(auth)/sso/consent/page';
 import { GET as metadata } from './saml/[clientId]/metadata/route';
+import { GET as start } from './saml/[clientId]/sso/route';
 import {
   actorId,
   type Browser,
   base,
+  clientId,
   context,
+  fingerprint,
+  listCertificates,
   origin,
   postedResponse,
   type SsoWorld,
@@ -77,6 +85,7 @@ beforeEach(() => {
   w.reset();
   vi.spyOn(console, 'error').mockImplementation(() => {});
   vi.spyOn(console, 'warn').mockImplementation(() => {});
+  vi.spyOn(console, 'info').mockImplementation(() => {});
 });
 
 const called = (name: string) =>
@@ -214,6 +223,147 @@ describe('metadata while sign-in is refused', () => {
   });
 });
 
+/**
+ * The database rows below stand for a certificate written straight through the
+ * database functions, as a leaked service role key could do.
+ */
+describe('a certificate the deployment does not list', () => {
+  const foreign = fixture().certificate;
+  const body = (pem: string) => pem.replace(/-----[^-]+-----|\s/g, '');
+  const row = (kid: string, status: string, public_certificate: string) => ({
+    ...w.snapshot.key,
+    kid,
+    status,
+    public_certificate,
+  });
+  const startLogin = () =>
+    start(new NextRequest(`${base}/sso?${w.samlForm()}`), context);
+
+  it.each(['pending', 'retiring'])(
+    'never appears in metadata while %s',
+    async (status) => {
+      w.metadataKeys = [w.snapshot.key, row('foreign', status, foreign)];
+      const response = await readMetadata();
+      expect(response.status).toBe(200);
+      const xml = await response.text();
+      expect(xml).toContain(body(w.f.certificate));
+      expect(xml).not.toContain(body(foreign));
+      expect(xml.match(/<ds:X509Certificate>/g)).toHaveLength(1);
+      expect(console.warn).toHaveBeenCalledWith(
+        '[sso] certificate left out of metadata',
+        'foreign'
+      );
+    }
+  );
+  it('stops metadata, start and a login in progress once promoted', async () => {
+    const b = await w.browser();
+    mocks.rpc.mockClear();
+    w.snapshot.key.public_certificate = foreign;
+    const response = await readMetadata();
+    expect(response.status).toBe(403);
+    expect(await response.text()).not.toContain(body(foreign));
+    expect((await startLogin()).status).toBe(403);
+    expect(called('sso_create_transaction')).toBe(false);
+    expect((await w.decide(b)).status).toBe(403);
+    expect(called('sso_record_consent')).toBe(false);
+    expect(called('sso_consume_transaction')).toBe(false);
+  });
+  it('cannot stop the metadata of a listed certificate', async () => {
+    const next = fixture().certificate;
+    listCertificates([w.f.certificate, next]);
+    w.metadataKeys = [
+      w.snapshot.key,
+      row('copy', 'pending', w.f.certificate),
+      row('foreign', 'pending', foreign),
+      row(
+        'unreadable',
+        'pending',
+        '-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----'
+      ),
+      row('next', 'pending', next),
+      row('next-copy', 'retiring', next),
+    ];
+    const response = await readMetadata();
+    expect(response.status).toBe(200);
+    const xml = await response.text();
+    expect(xml.match(/<ds:X509Certificate>/g)).toHaveLength(2);
+    expect(xml).toContain(body(next));
+    expect(xml).not.toContain(body(foreign));
+  });
+});
+
+describe('a client the deployment does not list', () => {
+  const other = randomUUID();
+  it.each([
+    ['no list', () => vi.stubEnv('SSO_SAML_TRUSTED_CERTIFICATES', ''), 503],
+    [
+      'an empty list',
+      () => vi.stubEnv('SSO_SAML_TRUSTED_CERTIFICATES', '{}'),
+      503,
+    ],
+    [
+      'a malformed list',
+      () => vi.stubEnv('SSO_SAML_TRUSTED_CERTIFICATES', '{"x":["y"]}'),
+      503,
+    ],
+    [
+      'a client without fingerprints',
+      () =>
+        vi.stubEnv(
+          'SSO_SAML_TRUSTED_CERTIFICATES',
+          JSON.stringify({ [clientId]: [] })
+        ),
+      503,
+    ],
+    [
+      'a fingerprint in another form',
+      () =>
+        vi.stubEnv(
+          'SSO_SAML_TRUSTED_CERTIFICATES',
+          JSON.stringify({
+            [clientId]: [fingerprint(w.f.certificate).toUpperCase()],
+          })
+        ),
+      503,
+    ],
+    [
+      'the certificate listed for another client',
+      () => listCertificates([w.f.certificate], other),
+      403,
+    ],
+  ])(
+    'gets no metadata, database read or transaction with %s',
+    async (_, arrange, status) => {
+      arrange();
+      const responses = [
+        await readMetadata(),
+        await start(new NextRequest(`${base}/sso?${w.samlForm()}`), context),
+      ];
+      expect(responses.map((response) => response.status)).toEqual([
+        status,
+        status,
+      ]);
+      expect(mocks.rpc).not.toHaveBeenCalled();
+    }
+  );
+  it('is refused when only another certificate is listed for it', async () => {
+    listCertificates([fixture().certificate]);
+    expect((await readMetadata()).status).toBe(403);
+    expect(
+      (await start(new NextRequest(`${base}/sso?${w.samlForm()}`), context))
+        .status
+    ).toBe(403);
+    expect(called('sso_create_transaction')).toBe(false);
+  });
+  it('cannot finish a login after its entry is removed', async () => {
+    const b = await w.browser();
+    listCertificates([w.f.certificate], other);
+    expect((await w.decide(b)).status).toBe(403);
+    expect(called('sso_record_consent')).toBe(false);
+    expect(called('sso_consume_transaction')).toBe(false);
+  });
+});
+
 describe('the signer Worker', () => {
   it.each([
     'binding',
@@ -251,6 +401,15 @@ describe('the signer Worker', () => {
     w.confirmed = confirmed;
     await refused(503, 'unavailable');
     expect(w.events).toEqual(['approved', 'failed']);
+  });
+  it('logs the correlation ID of a signed response and nothing else', async () => {
+    expect((await w.decide(await w.browser())).status).toBe(200);
+    const lines = vi.mocked(console.info).mock.calls;
+    const signed = lines.find(([line]) => line === '[sso] signer signed');
+    expect(signed).toHaveLength(2);
+    // The Worker's own line carries the same ID.
+    expect(lines).toContainEqual(['[sso-signer] signed', signed?.[1]]);
+    expect(JSON.stringify(lines)).not.toMatch(/member@|Given|Family|abab/);
   });
   it('logs a code and a correlation ID, never the person', async () => {
     w.fence = 'stopped';

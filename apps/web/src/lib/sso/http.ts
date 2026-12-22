@@ -18,7 +18,13 @@ import {
   seal,
   unseal,
 } from './browser-state';
-import { configuration, enabled, hash, privateHeaders } from './config';
+import {
+  configuration,
+  enabled,
+  hash,
+  privateHeaders,
+  type SsoConfiguration,
+} from './config';
 import {
   bindSession,
   browserSession,
@@ -33,6 +39,7 @@ import {
   rolloverCertificates,
   snapshot,
 } from './store';
+import { isListedClient } from './trusted-certificates';
 
 export async function rateLimit(key: string, maxRequests: number) {
   const result = await checkRateLimitRedis(
@@ -58,30 +65,36 @@ export async function guard(operation: () => Promise<Response>) {
     );
   }
 }
-/** The client named by the path; one address cannot probe many clients. */
+/**
+ * The client named by the path; one address cannot probe many clients. These
+ * endpoints are public, so a client the deployment does not list is refused
+ * before any database read or audit row.
+ */
 async function requestedClient(
+  config: SsoConfiguration,
   kind: 'metadata' | 'start',
   request: NextRequest,
   clientId: string
 ) {
   await rateLimit(`${kind}:${extractIPFromRequest(request.headers)}`, 20);
   const id = z.uuid().safeParse(clientId);
-  if (!id.success) throw new SsoError({ code: 'forbidden' });
+  if (!id.success || !isListedClient(config.trustedCertificates, id.data))
+    throw new SsoError({ code: 'forbidden' });
   return id.data;
 }
 /**
  * Public by design: certificates, URLs and the NameID format only. It answers
- * while the client is enabled and has an active key, whether or not the signer
- * runs or anyone is assigned, so a service provider can import and refresh it
+ * while the client is enabled and has a listed active key, whether or not the
+ * signer runs or anyone is assigned, so a service provider can import it
  * before any sign-in is possible.
  */
 export async function metadata(request: NextRequest, path: string) {
   return guard(async () => {
     const config = configuration();
-    const clientId = await requestedClient('metadata', request, path);
+    const clientId = await requestedClient(config, 'metadata', request, path);
     const admin = await adminClient();
     const current = await snapshot(admin, config, clientId);
-    const rollover = await rolloverCertificates(admin, clientId, {
+    const rollover = await rolloverCertificates(admin, config, clientId, {
       kid: current.policy.kid,
       certificate: current.idp.signingCertificate,
       revision: current.policy.keyRevision,
@@ -128,7 +141,7 @@ async function boundedBody(request: Request, limit: number) {
 export async function start(request: NextRequest, path: string) {
   return guard(async () => {
     const config = configuration();
-    const clientId = await requestedClient('start', request, path);
+    const clientId = await requestedClient(config, 'start', request, path);
     const admin = await adminClient();
     const current = await snapshot(admin, config, clientId);
     await rateLimit(`start-client:${clientId}`, 100);

@@ -19,6 +19,10 @@ import {
   overviewSchema,
 } from './management-schema';
 import { adminClient } from './store';
+import {
+  parseTrustedCertificates,
+  trustedFingerprint,
+} from './trusted-certificates';
 
 class ManagementError extends Error {
   constructor(
@@ -43,6 +47,17 @@ function rpcError(error: { code: string } | null) {
     fail(409, 'sso_revision_conflict');
   if (['22023', '23514'].includes(error.code)) fail(400, 'sso_invalid_input');
   fail(503, 'sso_unavailable');
+}
+/**
+ * Tells a manager early that the deployment does not list a certificate.
+ * Metadata and sign-in check the list themselves.
+ */
+function requireListedCertificate(clientId: string, certificate: string) {
+  const list = parseTrustedCertificates(
+    process.env.SSO_SAML_TRUSTED_CERTIFICATES
+  );
+  if (!trustedFingerprint(list, clientId, certificate))
+    fail(400, 'sso_certificate_not_listed');
 }
 export async function managementAccess(request: Request, workspaceId: string) {
   const path = z.uuid().safeParse(resolveWorkspaceId(workspaceId));
@@ -158,6 +173,7 @@ export async function manageSso(
     if (action === 'register-key' && clientId) {
       const input = keyRegistration.safeParse(body);
       if (!input.success) return fail(400, 'sso_invalid_input');
+      requireListedCertificate(clientId, input.data.certificate);
       const certificate = new X509Certificate(input.data.certificate);
       const result = await admin.rpc('sso_register_signing_key', {
         ...args,
@@ -173,6 +189,18 @@ export async function manageSso(
     if (action === 'change-key' && clientId) {
       const input = keyChange.safeParse(body);
       if (!input.success) return fail(400, 'sso_invalid_input');
+      if (input.data.action === 'promote') {
+        const current = await admin.rpc('sso_management_detail', {
+          ...args,
+          p_client_id: clientId,
+        });
+        rpcError(current.error);
+        const key = detailSchema
+          .parse(current.data)
+          .keys.find(({ kid }) => kid === input.data.kid);
+        if (!key) return fail(409, 'sso_revision_conflict');
+        requireListedCertificate(clientId, key.publicCertificate);
+      }
       const result = await admin.rpc('sso_change_signing_key', {
         ...args,
         p_client_id: clientId,

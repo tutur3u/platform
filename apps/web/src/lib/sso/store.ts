@@ -1,3 +1,4 @@
+import { X509Certificate } from 'node:crypto';
 import {
   certificateSchema,
   idpConfigSchema,
@@ -7,6 +8,7 @@ import {
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { z } from 'zod';
 import type { SsoConfiguration } from './config';
+import { trustedFingerprint } from './trusted-certificates';
 
 const snapshotSchema = z.object({
   client: z.object({
@@ -53,7 +55,7 @@ export const adminClient = () =>
 export type SsoAdmin = Awaited<ReturnType<typeof adminClient>>;
 export async function snapshot(
   admin: SsoAdmin,
-  config: Pick<SsoConfiguration, 'origin'>,
+  config: Pick<SsoConfiguration, 'origin' | 'trustedCertificates'>,
   clientId: string,
   actorId?: string
 ) {
@@ -65,6 +67,17 @@ export async function snapshot(
   if (!result.data) throw new SsoError({ code: 'forbidden' });
   const row = snapshotSchema.parse(result.data);
   if (row.client.id !== clientId) throw new SsoError({ code: 'forbidden' });
+  // The database names the active key; only the deployment can vouch for it.
+  if (
+    !trustedFingerprint(
+      config.trustedCertificates,
+      clientId,
+      row.key.public_certificate
+    )
+  ) {
+    console.error('[sso] active certificate is not listed', row.key.kid);
+    throw new SsoError({ code: 'forbidden' });
+  }
   const base = `${config.origin}api/v1/sso/saml/${clientId}`;
   return {
     name: row.client.display_name,
@@ -99,23 +112,25 @@ export async function snapshot(
 const metadataCertificatesSchema = z
   .array(
     z.object({
-      kid: z.string(),
+      kid: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/),
       status: z.enum(['active', 'pending', 'retiring']),
       revision: z.number().int().positive(),
-      public_certificate: certificateSchema,
+      // Checked per key, so one unusable row cannot stop the others.
+      public_certificate: z.string(),
     })
   )
-  // At most two rollover keys: more fails closed rather than publishing a
-  // truncated set.
-  .min(1)
-  .max(3);
+  .min(1);
 /**
  * Rollover certificates published beside the active signing certificate.
  * The projection must lead with the same active key the snapshot signs with;
- * anything else fails closed.
+ * anything else fails closed. Of the rest, only certificates on the
+ * deployment's list are published. An unlisted, repeated or out-of-date one is
+ * left out and logged by key ID: registering it must neither make a service
+ * provider trust it nor stop the metadata.
  */
 export async function rolloverCertificates(
   admin: SsoAdmin,
+  config: Pick<SsoConfiguration, 'trustedCertificates'>,
   clientId: string,
   active: { kid: string; certificate: string; revision: number }
 ) {
@@ -126,7 +141,11 @@ export async function rolloverCertificates(
   const parsed = metadataCertificatesSchema.safeParse(result.data);
   if (!parsed.success) throw new SsoError({ code: 'unavailable' });
   const [first, ...rest] = parsed.data;
+  const trusted = (certificate: string) =>
+    trustedFingerprint(config.trustedCertificates, clientId, certificate);
+  const signing = trusted(active.certificate);
   if (
+    !signing ||
     first?.status !== 'active' ||
     first.kid !== active.kid ||
     first.revision !== active.revision ||
@@ -134,7 +153,27 @@ export async function rolloverCertificates(
     rest.some((key) => key.status === 'active')
   )
     throw new SsoError({ code: 'forbidden' });
-  return rest.map((key) => key.public_certificate);
+  const published = new Set([signing]);
+  return rest
+    .filter((key) => {
+      const fingerprint = trusted(key.public_certificate);
+      if (
+        fingerprint &&
+        !published.has(fingerprint) &&
+        isCurrent(key.public_certificate)
+      ) {
+        published.add(fingerprint);
+        return true;
+      }
+      console.warn('[sso] certificate left out of metadata', key.kid);
+      return false;
+    })
+    .map((key) => key.public_certificate);
+}
+function isCurrent(certificate: string) {
+  const { validFrom, validTo } = new X509Certificate(certificate);
+  const now = Date.now();
+  return Date.parse(validFrom) <= now && now < Date.parse(validTo);
 }
 export function requireRpc(result: { error: unknown }) {
   if (result.error) throw new SsoError({ code: 'unavailable' });

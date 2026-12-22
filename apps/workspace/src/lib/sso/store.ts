@@ -7,6 +7,7 @@ import {
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { z } from 'zod';
 import type { SsoConfiguration } from './config';
+import { trustedFingerprint } from './trusted-certificates';
 
 const snapshotSchema = z.object({
   client: z.object({
@@ -53,7 +54,7 @@ export const adminClient = () =>
 export type SsoAdmin = Awaited<ReturnType<typeof adminClient>>;
 export async function snapshot(
   admin: SsoAdmin,
-  config: Pick<SsoConfiguration, 'origin'>,
+  config: Pick<SsoConfiguration, 'origin' | 'trustedCertificates'>,
   clientId: string,
   actorId?: string
 ) {
@@ -65,6 +66,17 @@ export async function snapshot(
   if (!result.data) throw new SsoError({ code: 'forbidden' });
   const row = snapshotSchema.parse(result.data);
   if (row.client.id !== clientId) throw new SsoError({ code: 'forbidden' });
+  // The database names the active key; only the deployment can vouch for it.
+  if (
+    !trustedFingerprint(
+      config.trustedCertificates,
+      clientId,
+      row.key.public_certificate
+    )
+  ) {
+    console.error('[sso] active certificate is not listed', row.key.kid);
+    throw new SsoError({ code: 'forbidden' });
+  }
   const base = `${config.origin}api/v1/sso/saml/${clientId}`;
   return {
     name: row.client.display_name,

@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomUUID, X509Certificate } from 'node:crypto';
 import { NextRequest } from 'next/server';
 import { expect, type Mock, vi } from 'vitest';
 import { type BrowserState, csrfFor, unseal } from '@/lib/sso/browser-state';
@@ -26,6 +26,17 @@ export interface Browser {
   state: BrowserState;
   cookie: string;
 }
+/** The fingerprint as an operator lists it, computed apart from the source. */
+export const fingerprint = (certificate: string) =>
+  new X509Certificate(certificate).fingerprint256
+    .replaceAll(':', '')
+    .toLowerCase();
+/** Sets which certificates the deployment lists, one client by default. */
+export const listCertificates = (certificates: string[], client = clientId) =>
+  vi.stubEnv(
+    'SSO_SAML_TRUSTED_CERTIFICATES',
+    JSON.stringify({ [client]: certificates.map(fingerprint) })
+  );
 type Mocks = Record<
   | 'rpc'
   | 'getUser'
@@ -116,9 +127,8 @@ export async function ssoWorld(mocks: Mocks) {
             protocol: 'saml',
             certificate: f.certificate,
             entityId: world.snapshot.saml.entity_id,
-            acsOrigins: world.snapshot.saml.acs_urls.map(
-              (url) => new URL(url).origin
-            ),
+            idpEntityId: `${base}/metadata`,
+            acsUrls: world.snapshot.saml.acs_urls,
           },
         })
       ),
@@ -240,6 +250,7 @@ export async function ssoWorld(mocks: Mocks) {
     vi.stubEnv('SSO_SAML_ENABLED', 'true');
     vi.stubEnv('SSO_SAML_ORIGIN', origin);
     vi.stubEnv('SSO_SAML_TRANSACTION_SECRET', 'a'.repeat(43));
+    listCertificates([f.certificate]);
     vi.stubEnv('SSO_SIGNER_REQUEST_KEY', requestKey);
     vi.stubEnv('SSO_SIGNER_PERMIT_KEY', permitKey);
     signIn({});

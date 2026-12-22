@@ -59,7 +59,7 @@ export async function prepareIssuer(
     if (!kid.success) throw new SsoError({ code: 'unavailable' });
     const nowMs = Date.now();
     try {
-      return await requestSignature(
+      const signed = await requestSignature(
         signer,
         {
           client: policy.clientId,
@@ -94,6 +94,8 @@ export async function prepareIssuer(
         },
         nowMs
       );
+      console.info('[sso] signer signed', signed.correlationId);
+      return signed;
     } catch (error) {
       // A code and a correlation ID only; both are safe to log.
       console.error(

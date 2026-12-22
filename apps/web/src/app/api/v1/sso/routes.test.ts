@@ -28,6 +28,7 @@ import {
   base,
   clientId,
   context,
+  listCertificates,
   origin,
   postedResponse,
   type SsoWorld,
@@ -141,6 +142,7 @@ describe('admission and metadata', () => {
       public_certificate: next,
     };
     w.metadataKeys = [w.snapshot.key, { ...w.snapshot.key, ...pending }];
+    listCertificates([w.f.certificate, next]);
     const res = await metadata(new NextRequest(`${base}/metadata`), context);
     const body = await res.text();
     const at = (pem: string) =>

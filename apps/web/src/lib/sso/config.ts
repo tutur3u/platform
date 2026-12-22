@@ -3,6 +3,7 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 import { endpointSchema, SsoError } from '@tuturuuu/sso';
 import { z } from 'zod';
+import { parseTrustedCertificates } from './trusted-certificates';
 
 export const enabled = () => process.env.SSO_SAML_ENABLED === 'true';
 export const hash = (value: string) =>
@@ -17,7 +18,8 @@ const envSchema = z.object({
 });
 /**
  * What admission, consent and metadata need. The client, its request-signature
- * policy and its active key come from the database, never from here.
+ * policy and its active key come from the database; the certificates each
+ * client may use come from here, never from the database.
  */
 export function configuration() {
   if (!enabled()) throw new SsoError({ code: 'disabled' });
@@ -25,8 +27,12 @@ export function configuration() {
     origin: process.env.SSO_SAML_ORIGIN,
     transactionSecret: process.env.SSO_SAML_TRANSACTION_SECRET,
   });
-  if (!parsed.success) throw new SsoError({ code: 'unavailable' });
-  return parsed.data;
+  const trustedCertificates = parseTrustedCertificates(
+    process.env.SSO_SAML_TRUSTED_CERTIFICATES
+  );
+  if (!parsed.success || !trustedCertificates)
+    throw new SsoError({ code: 'unavailable' });
+  return { ...parsed.data, trustedCertificates };
 }
 export type SsoConfiguration = ReturnType<typeof configuration>;
 
