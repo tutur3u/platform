@@ -10,8 +10,10 @@ import { type RefObject, useEffect, useRef } from 'react';
 import {
   decideNavigation,
   type NavigationEvent,
+  settleHeldNavigation,
   unseenNavigation,
 } from '../components/room-navigation-policy';
+import { activityOfView } from '../stage-layout/activity-ids';
 import {
   isLiveView,
   type LiveInboxState,
@@ -49,6 +51,10 @@ const blockedToast = (userId: string) => `meet-navigation-blocked:${userId}`;
  * Handles each incoming Follow & Summon event once, by id. It also keeps the
  * latest surface of every presenter leading this person, followed or not, so
  * someone who declined or broke away can follow again without a new request.
+ *
+ * The room admits people while they are still on the device preview, where
+ * nothing may open yet. Requests wait there until `ready`, rather than being
+ * answered once as unavailable and lost.
  */
 export function useNavigationInbox({
   events,
@@ -65,6 +71,8 @@ export function useNavigationInbox({
   nameOf,
   label,
   liveActivities = { enabled: false, liveIds: [] },
+  ready = true,
+  isOpen = () => false,
 }: {
   events: readonly (NavigationEvent & { id: string })[] | undefined;
   selfUserId: string | null;
@@ -86,6 +94,10 @@ export function useNavigationInbox({
   label: (view: MeetRoomView) => string;
   /** The room's live activities: their Summons invite and their close waits. */
   liveActivities?: LiveInboxState;
+  /** The person is in the call, and what joining opens has opened. */
+  ready?: boolean;
+  /** Whether this person already has the view open. */
+  isOpen?: (view: MeetRoomView) => boolean;
 }) {
   const t = useTranslations('meet.call');
   const seen = useRef(new Set<string>());
@@ -101,15 +113,35 @@ export function useNavigationInbox({
   // An activity that goes live again keeps this person in it.
   const liveKey = liveActivities?.liveIds.join('|') ?? '';
   const listed = useRef(new Set<string>());
+  // Everything listed so far, to tell an activity that ended from one that
+  // was never live.
+  const everListed = useRef(new Set<string>());
   useEffect(() => {
     const now = new Set(liveKey ? liveKey.split('|') : []);
+    for (const id of now) everListed.current.add(id);
     countdown.current.cancel([...now].filter((id) => !listed.current.has(id)));
     listed.current = now;
   }, [liveKey]);
 
+  const isOpenRef = useRef(isOpen);
+  isOpenRef.current = isOpen;
+  const holding = useRef(false);
+
   useEffect(() => {
+    if (!ready) {
+      holding.current = true;
+      return;
+    }
+    const held = holding.current;
+    holding.current = false;
+    const ended = (event: NavigationEvent) =>
+      !!event.ask &&
+      !!event.view &&
+      everListed.current.has(activityOfView(event.view) ?? '') &&
+      !isLiveView(liveRef.current, event.view);
+    const fresh = unseenNavigation(events, seen.current);
     let changed = false;
-    for (const event of unseenNavigation(events, seen.current)) {
+    for (const event of held ? settleHeldNavigation(fresh, ended) : fresh) {
       const handlers = live.current;
       if (event.from !== selfUserId) {
         if (event.mode === 'follow' || event.mode === 'follow.update') {
@@ -154,6 +186,8 @@ export function useNavigationInbox({
         }
         case 'invite': {
           const { view, placement } = decision;
+          // Joining already opened it, as the room's default.
+          if (held && isOpenRef.current(view)) break;
           const invite = isLiveView(liveRef.current, view)
             ? t('activities.invite_title', { name, activity: label(view) })
             : t('summon.invite', { name, surface: label(view) });
@@ -256,6 +290,7 @@ export function useNavigationInbox({
     }
     if (changed) onPresenters();
   }, [
+    ready,
     events,
     selfUserId,
     followingRef,

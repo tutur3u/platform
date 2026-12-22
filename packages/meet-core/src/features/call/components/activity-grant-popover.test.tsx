@@ -8,6 +8,7 @@ import {
   ActivityGrantPopover,
   type GrantPerson,
   type StartGrant,
+  type UnlistedPerson,
   toggleGrantPerson,
 } from './activity-grant-popover';
 
@@ -22,7 +23,8 @@ afterEach(cleanup);
 function open(
   grant: StartGrant,
   list: readonly GrantPerson[] = people,
-  locale: 'en' | 'vi' = 'en'
+  locale: 'en' | 'vi' = 'en',
+  unlisted: readonly UnlistedPerson[] = []
 ) {
   const onChange = vi.fn(() => Promise.resolve());
   render(
@@ -34,6 +36,7 @@ function open(
         label="Polls"
         grant={grant}
         people={list}
+        unlisted={unlisted}
         onChange={onChange}
       />
     </NextIntlClientProvider>
@@ -88,6 +91,7 @@ it('lists everyone again once the list is too short to search', () => {
         label="Polls"
         grant={{ all: false, userIds: [] }}
         people={list}
+        unlisted={[]}
         onChange={vi.fn(() => Promise.resolve())}
       />
     </NextIntlClientProvider>
@@ -101,4 +105,30 @@ it('lists everyone again once the list is too short to search', () => {
   view.rerender(tree(many.slice(0, 4)));
   expect(screen.queryByPlaceholderText(a.grant_search_placeholder)).toBeNull();
   expect(screen.getAllByRole('checkbox')).toHaveLength(5);
+});
+
+it.each(['en', 'vi'] as const)(
+  'says who is not listed and why in %s',
+  (locale) => {
+    const copy = (locale === 'en' ? messages : viMessages).meet.call.activities;
+    open({ all: false, userIds: [] }, [], locale, [
+      { userId: 'h', displayName: 'Hana', reason: 'leads' },
+      { userId: 'o', displayName: 'Lan', reason: 'outside' },
+      { userId: 'g1', displayName: 'Gwen', reason: 'guest' },
+      { userId: 'g2', displayName: 'Gia', reason: 'guest' },
+    ]);
+    expect(screen.getByText(copy.grant_unlisted_title)).toBeTruthy();
+    const line = (text: string, names: string) =>
+      screen.getByText(text.replace('{names}', names));
+    line(copy.grant_unlisted_leads, 'Hana');
+    line(copy.grant_unlisted_outside, 'Lan');
+    line(copy.grant_unlisted_guest, 'Gwen, Gia');
+    // Naming them offers no way to grant them.
+    expect(screen.getAllByRole('checkbox')).toHaveLength(1);
+  }
+);
+
+it('adds no note when everyone else is listed', () => {
+  open({ all: false, userIds: [] });
+  expect(screen.queryByText(a.grant_unlisted_title)).toBeNull();
 });

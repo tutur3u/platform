@@ -66,6 +66,7 @@ function Harness() {
     onBroughtIn: () => {},
     onSummoned: (id) => summoned.push(id),
     onNavigate: presenting.navigate,
+    ready: true,
     access: {
       browse: true,
       account: true,

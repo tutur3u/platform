@@ -15,6 +15,7 @@ import {
   liveHereCount,
   openableLiveIds,
   selectLiveActivities,
+  unlistedParticipants,
 } from './live-activities-state';
 
 const id = (n: number) =>
@@ -145,6 +146,28 @@ describe('grantable people', () => {
       GRANTED,
       MEMBER,
     ]);
+  });
+
+  it('gives a reason for everyone else but the viewer', () => {
+    const reasons = (self: string) =>
+      Object.fromEntries(
+        unlistedParticipants(as(self)).map((p) => [p.userId, p.reason])
+      );
+    expect(reasons(HOST)).toEqual({
+      [COHOST]: 'leads',
+      [GUEST]: 'guest',
+      [OUTSIDER]: 'outside',
+    });
+    expect(reasons(COHOST)).toEqual({
+      [HOST]: 'leads',
+      [GUEST]: 'guest',
+      [OUTSIDER]: 'outside',
+    });
+    for (const self of [HOST, COHOST])
+      expect(
+        grantableParticipants(as(self)).length +
+          unlistedParticipants(as(self)).length
+      ).toBe(Object.keys(participants).length - 1);
   });
 });
 

@@ -16,6 +16,7 @@ import {
   liveHereCount,
   openableLiveIds,
   selectLiveActivities,
+  unlistedParticipants,
 } from '../lib/live-activities-state';
 
 type Snapshot = { view: LiveActivitiesView; actions: LiveActivityActions };
@@ -117,6 +118,8 @@ export type LiveActivitiesApi = LiveActivityActions & {
   entryOf: (activityId: string) => MeetLiveRoomActivity | undefined;
   grantOf: (activityId: string) => { all: boolean; userIds: string[] };
   grantable: () => ReturnType<typeof grantableParticipants>;
+  /** Everyone else a start grant does not list, and why. */
+  unlisted: () => ReturnType<typeof unlistedParticipants>;
   hereCount: (activityId: string) => { count: number; total: number };
   nameOf: (userId: string) => string | undefined;
 };
@@ -148,6 +151,7 @@ export function useLiveActivities(): LiveActivitiesApi | null {
       entryOf: (activityId) => live.find((entry) => entry.id === activityId),
       grantOf: (activityId) => activityGrant(view, activityId),
       grantable: () => grantableParticipants(view),
+      unlisted: () => unlistedParticipants(view),
       hereCount: (activityId) => liveHereCount(view, activityId),
       nameOf: (userId) => view.participants[userId]?.displayName,
     };

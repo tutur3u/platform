@@ -9,8 +9,10 @@ import { Popover, PopoverContent, PopoverTrigger } from '@tuturuuu/ui/popover';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
 import { useId, useState } from 'react';
+import type { UnlistedReason } from '../lib/live-activities-state';
 
 export type GrantPerson = { userId: string; displayName: string };
+export type UnlistedPerson = GrantPerson & { reason: UnlistedReason };
 export type StartGrant = { all: boolean; userIds: string[] };
 
 /** A search box shows once the list is longer than this. */
@@ -20,6 +22,35 @@ const SEARCH_AFTER = 6;
 const grantRow =
   'flex min-h-11 items-center gap-3 rounded-md px-2 hover:bg-accent';
 const grantLabel = 'flex min-h-11 min-w-0 flex-1 cursor-pointer items-center';
+
+const UNLISTED_COPY = {
+  leads: 'grant_unlisted_leads',
+  outside: 'grant_unlisted_outside',
+  guest: 'grant_unlisted_guest',
+} as const satisfies Record<UnlistedReason, string>;
+const UNLISTED_ORDER = ['leads', 'outside', 'guest'] as const;
+
+/** Who is in the call but not offered above, so no one looks for them. */
+function UnlistedPeople({ people }: { people: readonly UnlistedPerson[] }) {
+  const t = useTranslations('meet.call.activities');
+  if (!people.length) return null;
+  return (
+    <div className="grid max-h-32 gap-1 overflow-y-auto border-t px-2 pt-3 text-muted-foreground text-xs">
+      <p className="font-medium">{t('grant_unlisted_title')}</p>
+      {UNLISTED_ORDER.map((reason) => {
+        const names = people
+          .filter((person) => person.reason === reason)
+          .map((person) => person.displayName)
+          .join(', ');
+        return names ? (
+          <p key={reason} className="break-words">
+            {t(UNLISTED_COPY[reason], { names })}
+          </p>
+        ) : null;
+      })}
+    </div>
+  );
+}
 
 /** The grant after toggling one person; turning All off keeps the picks. */
 export function toggleGrantPerson(
@@ -35,13 +66,14 @@ export function toggleGrantPerson(
 
 /**
  * Who besides the host and co-hosts may start one activity for the whole
- * room: All, or chosen signed-in participants. Guests are never listed, and
- * each change replaces the activity's grant at once.
+ * room: All, or chosen signed-in participants. Anyone it cannot list is named
+ * below with the reason. Each change replaces the activity's grant at once.
  */
 export function ActivityGrantPopover({
   label,
   grant,
   people,
+  unlisted,
   onChange,
 }: {
   /** The activity's name. */
@@ -49,6 +81,8 @@ export function ActivityGrantPopover({
   grant: StartGrant;
   /** Admitted signed-in participants who do not run activities already. */
   people: readonly GrantPerson[];
+  /** Everyone else in the call, and why they are not listed. */
+  unlisted: readonly UnlistedPerson[];
   onChange: (next: StartGrant) => Promise<unknown>;
 }) {
   const t = useTranslations('meet.call.activities');
@@ -152,6 +186,7 @@ export function ActivityGrantPopover({
             </p>
           )}
         </div>
+        <UnlistedPeople people={unlisted} />
       </PopoverContent>
     </Popover>
   );

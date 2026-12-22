@@ -7,6 +7,7 @@ import {
   followUpdateDelay,
   type NavigationEvent,
   sameRoomView,
+  settleHeldNavigation,
   surfaceFromView,
   targetCount,
   unseenNavigation,
@@ -323,5 +324,43 @@ describe('event bookkeeping', () => {
     expect(targetCount('everyone', ['a', 'b'])).toBe(2);
     expect(targetCount(['a', 'gone'], ['a', 'b'])).toBe(1);
     expect(targetCount([], ['a'])).toBe(0);
+  });
+});
+
+describe('requests held on the device preview', () => {
+  const polls = { surface: 'tool', toolId: 'polls' } as const;
+  const quiz = { surface: 'tool', toolId: 'quiz' } as const;
+
+  it('keeps the newest Summon from each person', () => {
+    const held = [
+      event({ id: '1', from: 'a', view: polls }),
+      event({ id: '2', from: 'b', view: polls }),
+      event({ id: '3', from: 'a', view: quiz }),
+    ];
+    expect(settleHeldNavigation(held).map(({ id }) => id)).toEqual(['2', '3']);
+  });
+
+  it('drops a Summon whose activity closed since, or that is over', () => {
+    const summon = event({ id: '1', view: polls });
+    const close = event({ id: '2', mode: 'activity.close', view: polls });
+    expect(settleHeldNavigation([summon, close])).toEqual([close]);
+    expect(settleHeldNavigation([close, summon])).toEqual([close, summon]);
+    expect(settleHeldNavigation([summon], () => true)).toEqual([]);
+  });
+
+  it('starts a presenter once, at their latest view, unless they stopped', () => {
+    const start = event({ id: '1', mode: 'follow', view: polls, forced: true });
+    const update = event({ id: '2', mode: 'follow.update', view: quiz });
+    const stop = event({ id: '3', mode: 'follow.stop', view: undefined });
+    expect(settleHeldNavigation([start, update])).toEqual([
+      { ...start, view: quiz, layout: undefined },
+    ]);
+    expect(settleHeldNavigation([start, update, stop])).toEqual([]);
+  });
+
+  it('asks before following a presenter whose start was not kept', () => {
+    const update = event({ mode: 'follow.update', view: quiz, forced: true });
+    const [follow] = settleHeldNavigation([update]);
+    expect(decideNavigation(follow!, context).kind).toBe('follow-invite');
   });
 });

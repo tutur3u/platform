@@ -38,6 +38,7 @@ function Harness() {
     onDrawer,
     onBroughtIn,
     onNavigate,
+    ready: true,
     access: { browse: true, account: true, tools: true, toolIds: [] },
   });
   return null;
@@ -267,6 +268,7 @@ it('hands Summon placements to a shared activity opener when one is given', () =
       onDrawer,
       onBroughtIn,
       openActivity,
+      ready: true,
       access: { browse: true, account: true, tools: true, toolIds: [] },
     });
     return null;

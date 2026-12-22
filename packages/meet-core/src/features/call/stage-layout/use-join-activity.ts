@@ -1,13 +1,17 @@
 'use client';
 
 import { liveMeetBoardKey } from '@tuturuuu/realtime/meet';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   canOpenRoomView,
   type RoomViewAccess,
 } from '../components/room-navigation-policy';
 import type { CallState } from '../lib/call-state';
-import { LIVE_ACTIVITIES_FEATURE } from '../lib/live-activities-state';
+import {
+  canOpenPersonalActivities,
+  liveActivitiesEnabled,
+  selectLiveActivities,
+} from '../lib/live-activities-state';
 import { useScenarioRoom } from '../scenario-room/scenario-room-context';
 import { findMeetTool } from '../tools/registry';
 import {
@@ -36,7 +40,13 @@ export function joinFallbackActivity(
 
 type JoinState = Pick<
   CallState,
-  'participants' | 'selfUserId' | 'role' | 'settings' | 'settingsFeatures'
+  | 'participants'
+  | 'selfUserId'
+  | 'role'
+  | 'classRole'
+  | 'settings'
+  | 'settingsFeatures'
+  | 'roomActivities'
 >;
 
 /**
@@ -92,8 +102,13 @@ export function leadActivityId(
  * opens. Later changes never move people already in the call, and closing it
  * is the person's own choice. The host keeps their own arrangement. A
  * dedicated scenario room opens Scenario practice in place of the default.
- * In a room with live activities nothing opens; the room's invite does
- * instead.
+ * In a room with live activities the host's current activity moves nobody, as
+ * the room invites people instead; the default still opens, since a host chose
+ * it for everyone who joins. Where people may open only live activities, the
+ * default opens only while it is live.
+ *
+ * Returns true once this is decided, so requests that arrived on the device
+ * preview are handled after it.
  */
 export function useJoinActivity({
   live,
@@ -111,19 +126,21 @@ export function useJoinActivity({
   open: (activityId: string) => void;
 }) {
   const { scenarioRoom } = useScenarioRoom();
-  const settled = useRef(false);
+  const [settled, setSettled] = useState(false);
   const latest = useRef({ ...room, scenarioRoom });
   latest.current = { ...room, scenarioRoom };
   // Presence arrives just after the join reply and always lists someone. The
   // room's settings come with admission; until they do, `navigationAutoAccept`
   // reads as unset, so wait rather than follow a room that asks first.
+  // The live list follows the settings at once in a room that has one.
   const ready =
     live &&
     room.state.settingsFeatures !== undefined &&
+    (!liveActivitiesEnabled(room.state) || !!room.state.roomActivities) &&
     Object.keys(room.state.participants).length > 0;
   useEffect(() => {
-    if (!ready || settled.current) return;
-    settled.current = true;
+    if (!ready || settled) return;
+    setSettled(true);
     const { state, board, isAvailable, onBroughtIn, onSummoned, open } =
       latest.current;
     const access = {
@@ -131,16 +148,10 @@ export function useJoinActivity({
       board: joinBoardAccess(board, latest.current.access),
     };
     const { settings, role } = state;
-    // A room with live activities moves nobody on join: it sends the live
-    // list and an invite to the newest entry instead. A dedicated scenario
-    // room still opens Scenario practice.
-    if (
-      state.settingsFeatures?.includes(LIVE_ACTIVITIES_FEATURE) &&
-      !latest.current.scenarioRoom
-    )
-      return;
+    const liveRoom =
+      liveActivitiesEnabled(state) && !latest.current.scenarioRoom;
     const lead =
-      role !== 'host' && settings.navigationAutoAccept !== false
+      !liveRoom && role !== 'host' && settings.navigationAutoAccept !== false
         ? leadActivityId(state)
         : null;
     const view = viewOfActivity(lead);
@@ -153,8 +164,16 @@ export function useJoinActivity({
     );
     const id = follows ? lead : fallback;
     if (!id) return;
+    // The room refuses anything else from them, so do not open it here.
+    if (
+      liveRoom &&
+      !canOpenPersonalActivities(state) &&
+      !selectLiveActivities(state).some((entry) => entry.id === id)
+    )
+      return;
     if (toolIdOf(id)) onSummoned(id);
     else if (viewOfActivity(id)) onBroughtIn();
     open(id);
-  }, [ready]);
+  }, [ready, settled]);
+  return settled;
 }

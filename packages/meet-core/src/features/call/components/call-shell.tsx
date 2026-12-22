@@ -262,7 +262,8 @@ function CallShellContent({
     if (state.ended || state.admission === 'denied') leaveNow();
   }, [state.ended, state.admission, leaveNow]);
   const lifecycle = selectCallLifecycle(state, joined);
-  const liveTools = MEETING_APP === 'meet' && lifecycle === 'live' && inCall;
+  const inRoom = lifecycle === 'live' && inCall;
+  const liveTools = MEETING_APP === 'meet' && inRoom;
   const toolAccess = {
     available: roomTools.canUse || runsRoomActivities(state),
     activitiesOnly: !roomTools.canUse,
@@ -328,23 +329,8 @@ function CallShellContent({
     tools: liveTools,
     toolIds: meetTools.map((tool) => tool.id),
   };
-  const nav = useStageNavigation({
-    room,
-    stage,
-    drawer,
-    onDrawer: (next) => setDrawer(next as typeof drawer),
-    onBroughtIn: () => setBroughtIn(true),
-    onSummoned: availability.summon,
-    onNavigate: presentation?.navigate,
-    access,
-    guestBoard: whiteboard.guestBoard,
-    openActivity: (input) => stage.openActivity({ ...input, force: true }),
-  });
-  prompted.bindSummon((view, placement) =>
-    nav.summon('everyone', view, placement)
-  );
   // Joining opens what the host is in, else the host's default activity.
-  useJoinActivity({
+  const joinSettled = useJoinActivity({
     live: liveTools,
     state,
     access,
@@ -354,6 +340,22 @@ function CallShellContent({
     onSummoned: availability.summon,
     open: stage.open,
   });
+  const nav = useStageNavigation({
+    room,
+    stage,
+    drawer,
+    onDrawer: (next) => setDrawer(next as typeof drawer),
+    onBroughtIn: () => setBroughtIn(true),
+    onSummoned: availability.summon,
+    onNavigate: presentation?.navigate,
+    access,
+    ready: inRoom && (joinSettled || !liveTools),
+    guestBoard: whiteboard.guestBoard,
+    openActivity: (input) => stage.openActivity({ ...input, force: true }),
+  });
+  prompted.bindSummon((view, placement) =>
+    nav.summon('everyone', view, placement)
+  );
   const { presenceByActivity, dockPresence } = usePresence({
     room,
     live: lifecycle === 'live',
