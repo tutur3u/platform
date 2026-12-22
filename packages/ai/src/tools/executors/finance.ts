@@ -159,54 +159,6 @@ export async function executeLogTransaction(
   };
 }
 
-export async function executeGetSpendingSummary(
-  args: Record<string, unknown>,
-  ctx: MiraToolContext
-) {
-  const days = (args.days as number) || 30;
-  const since = new Date();
-  since.setDate(since.getDate() - days);
-
-  const { data: wallets } = await ctx.supabase
-    .schema('private')
-    .from('workspace_wallets')
-    .select('id, name, currency, balance')
-    .eq('ws_id', getWorkspaceContextWorkspaceId(ctx));
-
-  if (!wallets?.length)
-    return { wallets: [], totalIncome: 0, totalExpenses: 0, net: 0 };
-
-  type Wallet = { id: string; name: string; currency: string; balance: number };
-  const walletIds = (wallets as Wallet[]).map((w) => w.id);
-
-  const { data: transactions } = await ctx.supabase
-    .from('wallet_transactions')
-    .select('amount, wallet_id')
-    .in('wallet_id', walletIds)
-    .gte('taken_at', since.toISOString());
-
-  let totalIncome = 0;
-  let totalExpenses = 0;
-
-  for (const tx of transactions || []) {
-    if (tx.amount && tx.amount > 0) totalIncome += tx.amount;
-    else if (tx.amount && tx.amount < 0) totalExpenses += Math.abs(tx.amount);
-  }
-
-  return {
-    period: `Last ${days} days`,
-    totalIncome,
-    totalExpenses,
-    net: totalIncome - totalExpenses,
-    wallets: (wallets as Wallet[]).map((w) => ({
-      id: w.id,
-      name: w.name,
-      currency: w.currency,
-      balance: w.balance,
-    })),
-  };
-}
-
 // ── New CRUD tools ──
 
 export async function executeListWallets(

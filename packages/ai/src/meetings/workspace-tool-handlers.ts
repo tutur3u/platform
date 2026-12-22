@@ -14,7 +14,6 @@ import {
   executeDeleteTransactionCategory,
   executeDeleteTransactionTag,
   executeDeleteWallet,
-  executeGetSpendingSummary,
   executeGetTransaction,
   executeListTransactionCategories,
   executeListTransactions,
@@ -27,6 +26,7 @@ import {
   executeUpdateTransactionTag,
   executeUpdateWallet,
 } from '../tools/executors/finance';
+import { executeGetSpendingSummary } from '../tools/executors/finance-summary';
 import {
   executeAddTaskAssignee,
   executeAddTaskLabels,
