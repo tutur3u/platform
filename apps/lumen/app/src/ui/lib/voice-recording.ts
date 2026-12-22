@@ -1,0 +1,74 @@
+import { type AudioType, audioType, DICTATION_MAX_MS, LIVE_INPUT_RATE, TRANSCRIBE_MAX_BYTES } from '../../voice/types';
+import { ApiError } from '../api';
+import { openMicrophone, whenHidden } from './voice-audio';
+import { encodeWav } from './voice-pcm';
+
+/** Audio held in this page until the user sends or drops it. */
+export interface Clip {
+  audio: Blob;
+  mime: AudioType;
+  name?: string;
+  seconds?: number;
+}
+
+export function clipFromFile(file: File): Clip {
+  const mime = audioType(file.name);
+  if (!mime) throw new ApiError('voice_audio_type');
+  if (!file.size || file.size > TRANSCRIBE_MAX_BYTES) throw new ApiError('voice_audio_size');
+  return { audio: file, mime, name: file.name };
+}
+
+/** The base64 the local API takes. */
+export const clipData = (clip: Clip) => new Promise<string>((resolve, reject) => {
+  const reader = new FileReader();
+  reader.onload = () => resolve(String(reader.result).split(',')[1] ?? '');
+  reader.onerror = () => reject(new ApiError('voice_audio_type'));
+  reader.readAsDataURL(clip.audio);
+});
+
+export interface Recording {
+  stop(): void;
+  discard(): void;
+}
+
+/**
+ * Records in the page until stopped, the time limit, or the page is hidden. Nothing is
+ * sent: `onClip` hands the recording back, and the user decides.
+ */
+export function startRecording(options: {
+  onStart: () => void;
+  onLevel: (level: number) => void;
+  onClip: (clip: Clip) => void;
+  onError: (error: unknown) => void;
+}): Recording {
+  const controller = new AbortController();
+  const context = new AudioContext();
+  const chunks: Int16Array[] = [];
+  let samples = 0;
+  let done = false;
+  const close = () => {
+    if (done) return false;
+    done = true;
+    unwatch();
+    controller.abort();
+    void context.close().catch(() => {});
+    options.onLevel(0);
+    return true;
+  };
+  const stop = () => {
+    if (!close()) return;
+    if (samples < LIVE_INPUT_RATE / 4) return options.onError(new ApiError('voice_too_short'));
+    options.onClip({ audio: new Blob([encodeWav(chunks)]), mime: 'audio/wav', seconds: samples / LIVE_INPUT_RATE });
+  };
+  const unwatch = whenHidden(stop);
+  openMicrophone(context, controller.signal, {
+    onAudio: (pcm, level) => {
+      chunks.push(pcm);
+      samples += pcm.length;
+      options.onLevel(level);
+      if (samples >= (DICTATION_MAX_MS / 1000) * LIVE_INPUT_RATE) stop();
+    },
+    onLost: stop,
+  }).then(() => { if (!done) options.onStart(); }, (error) => { if (close()) options.onError(error); });
+  return { stop, discard: () => { close(); } };
+}

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 320 320">
+  <title>Lumen</title>
+  <g fill="none" stroke-width="48" stroke-linecap="round">
+    <path stroke="#4180E9" d="M24 24V232a64 64 0 0 0 64 64H296"/>
+    <path stroke="#4ACA3F" d="M104 165V74"/>
+    <path stroke="#E94646" d="M155 216H246"/>
+    <path stroke="#FB7B05" d="M169 151L282 38"/>
+  </g>
+</svg>

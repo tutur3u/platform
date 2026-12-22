@@ -1,0 +1,6 @@
+{
+  "name":"tuturuuu-desktop-nightly","productName":"Tuturuuu Desktop Nightly",
+  "private":true,"version":"0.0.1","main":"main.cjs",
+  "scripts":{"start":"electron .","test":"node --test test.cjs"},
+  "devDependencies":{"electron":"42.0.0","playwright-core":"1.60.0"}
+}

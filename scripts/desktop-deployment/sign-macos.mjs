@@ -334,8 +334,102 @@ export async function withMacosSigning(
         ],
         artifactKind
       );
+    // Sign real Mach-O files first, then nested bundles from the inside out.
+    // Frameworks and libraries never receive the executables' entitlements.
+    const signNested = async (app, executableEntitlements) => {
+      async function visit(path) {
+        const stat = await lstat(path);
+        if (stat.isSymbolicLink()) return;
+        if (stat.isDirectory()) {
+          for (const name of await readdir(path)) await visit(join(path, name));
+          if (/\.(?:framework|app|xpc)$/.test(path) && path !== app) {
+            const framework = path.endsWith('.framework');
+            sign(
+              path,
+              framework
+                ? 'framework'
+                : path.endsWith('.xpc')
+                  ? 'xpc-service'
+                  : 'nested-application',
+              framework ? undefined : executableEntitlements
+            );
+          }
+        } else if (stat.isFile()) {
+          const bytes = await readRegularFile(path);
+          if (
+            bytes.length >= 4 &&
+            [
+              0xfeedface, 0xfeedfacf, 0xcefaedfe, 0xcffaedfe, 0xcafebabe,
+              0xbebafeca,
+            ].includes(bytes.readUInt32BE(0))
+          )
+            sign(
+              path,
+              'mach-o',
+              path.startsWith(join(app, 'Contents', 'Resources'))
+                ? executableEntitlements
+                : undefined
+            );
+        }
+      }
+      await visit(app);
+    };
     let verified = false;
     await callback({
+      // An app without a provisioning profile, so it may carry no restricted
+      // entitlement. It is never given the profile or the mobile app's grants.
+      async signStandaloneApp(app, { identifier, entitlements }) {
+        verified = false;
+        stage = 'standalone-signing-input';
+        if (
+          !/^com\.tuturuuu\.[a-z.]+$/u.test(identifier) ||
+          identifier.startsWith('com.tuturuuu.app') ||
+          !(await lstat(join(app, 'Contents', 'Info.plist'))).isFile()
+        )
+          throw new Error('Invalid standalone signing input');
+        const requested = assertSignedEntitlements(
+          await readRegularFile(entitlements, {
+            encoding: 'utf8',
+            maxBytes: identityOutputLimit,
+          })
+        );
+        await signNested(app, entitlements);
+        sign(app, 'application', entitlements);
+        exec(
+          'codesign',
+          ['--verify', '--deep', '--strict', app],
+          'application'
+        );
+        stage = 'signing-team-verification';
+        const details = inspect('codesign', ['-d', '--verbose=4', app], {
+          encoding: 'utf8',
+        });
+        const lines = details.status === 0 ? details.stderr.split('\n') : [];
+        if (
+          !lines.includes(`Identifier=${identifier}`) ||
+          !lines.includes(`TeamIdentifier=${process.env.APPLE_TEAM_ID}`)
+        )
+          throw new Error('Unexpected signing team');
+        stage = 'signed-entitlements-verification';
+        const signed = inspect(
+          'codesign',
+          ['-d', '--entitlements', '-', '--xml', app],
+          { encoding: 'utf8', maxBuffer: identityOutputLimit }
+        );
+        if (
+          signed.status !== 0 ||
+          assertSignedEntitlements(signed.stdout).sort().join() !==
+            requested.sort().join()
+        )
+          throw new Error('Signed entitlements differ');
+        verified = true;
+      },
+      // Notarizing a disk image also issues tickets for the app inside it.
+      stapleApp(app) {
+        exec('xcrun', ['stapler', 'staple', app]);
+        exec('xcrun', ['stapler', 'validate', app]);
+        exec('spctl', ['--assess', '--type', 'execute', app]);
+      },
       async signApp(app) {
         verified = false;
         stage = 'developer-id-profile';
@@ -370,35 +464,7 @@ export async function withMacosSigning(
         await writePrivateInput(rendered, xml);
         await writeFile(embedded, bytes, { flag: 'wx', mode: 0o644 });
 
-        // Sign real Mach-O files first, then nested bundles from the inside out.
-        async function visit(path) {
-          const stat = await lstat(path);
-          if (stat.isSymbolicLink()) return;
-          if (stat.isDirectory()) {
-            for (const name of await readdir(path))
-              await visit(join(path, name));
-            if (/\.(?:framework|app|xpc)$/.test(path) && path !== app)
-              sign(
-                path,
-                path.endsWith('.framework')
-                  ? 'framework'
-                  : path.endsWith('.xpc')
-                    ? 'xpc-service'
-                    : 'nested-application'
-              );
-          } else if (stat.isFile()) {
-            const bytes = await readRegularFile(path);
-            if (
-              bytes.length >= 4 &&
-              [
-                0xfeedface, 0xfeedfacf, 0xcefaedfe, 0xcffaedfe, 0xcafebabe,
-                0xbebafeca,
-              ].includes(bytes.readUInt32BE(0))
-            )
-              sign(path, 'mach-o');
-          }
-        }
-        await visit(app);
+        await signNested(app);
         sign(app, 'application', rendered);
         exec(
           'codesign',

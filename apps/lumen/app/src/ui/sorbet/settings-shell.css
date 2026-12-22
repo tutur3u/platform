@@ -1,0 +1,300 @@
+/*
+  Settings shell: grouped, searchable navigation beside a header and a
+  centred content column. Plane colours, active rows and section surfaces come
+  from sorbet-surfaces.css through the data-settings-pane and data-slot hooks;
+  this file owns only layout, spacing and the phone single-pane behaviour.
+*/
+
+/* Match Tuturuuu's Sorbet shell over the UI package's classic dialog overrides. */
+:root[data-ui='sorbet'] .settings-surface {
+  --muted-foreground: inherit;
+  --card: inherit;
+  --border: inherit;
+  --input: inherit;
+  --accent: inherit;
+}
+
+[data-slot='dialog-content'].settings-surface {
+  display: flex;
+  width: calc(100% - 4rem);
+  height: min(48rem, calc(100dvh - 4rem));
+  max-width: 68rem;
+  max-height: none;
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+.settings-shell-nav {
+  display: flex;
+  width: 14.5rem;
+  min-height: 0;
+  flex-shrink: 0;
+  flex-direction: column;
+  border-right: 1px solid var(--sidebar-border, var(--border));
+  background-color: var(--sidebar-background, var(--sidebar));
+  color: var(--sidebar-foreground, inherit);
+}
+
+.settings-shell-nav-header {
+  display: grid;
+  gap: 0.75rem;
+  padding: 1rem 0.75rem 0.5rem;
+  border-bottom: 1px solid transparent;
+}
+
+.settings-shell-back {
+  justify-self: start;
+  color: var(--muted-foreground);
+}
+
+.settings-shell-search {
+  position: relative;
+}
+
+.settings-shell-search input {
+  padding-left: 2.25rem;
+}
+
+.settings-shell-search-icon {
+  position: absolute;
+  top: 50%;
+  left: 0.75rem;
+  width: 1rem;
+  height: 1rem;
+  translate: 0 -50%;
+  color: var(--muted-foreground);
+  pointer-events: none;
+}
+
+.settings-shell-groups {
+  display: grid;
+  align-content: start;
+  gap: 1rem;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0.5rem 0.75rem 1rem;
+}
+
+.settings-shell-group ul {
+  display: grid;
+  gap: 0.125rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.settings-shell-group-label {
+  padding: 0 0.625rem 0.375rem;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.settings-shell-item {
+  display: flex;
+  width: 100%;
+  min-height: 2.25rem;
+  align-items: center;
+  gap: 0.625rem;
+  border-radius: var(--radius-md);
+  padding: 0.375rem 0.625rem;
+  color: inherit;
+  font-size: 0.875rem;
+  font-weight: 500;
+  text-align: start;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.settings-shell-item > svg {
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+  color: var(--muted-foreground);
+}
+
+.settings-shell-item:hover {
+  background-color: color-mix(in oklab, var(--sidebar-accent, var(--accent)) 60%, transparent);
+}
+
+.settings-shell-item[data-active='true'] {
+  background-color: var(--sidebar-accent, var(--accent));
+  color: var(--sidebar-accent-foreground, var(--accent-foreground));
+}
+
+.settings-shell-item[data-active='true'] > svg {
+  color: inherit;
+}
+
+.settings-shell-item:focus-visible,
+.settings-shell-crumb-link:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.settings-shell-empty {
+  padding: 0.5rem 0.625rem;
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+}
+
+.settings-shell-main {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  background-color: var(--background);
+}
+
+.settings-shell-header {
+  display: flex;
+  min-height: 3.5rem;
+  align-items: center;
+  gap: 0.5rem;
+  border-bottom: 1px solid var(--border);
+  padding: 0.5rem 0.75rem 0.5rem 1.5rem;
+}
+
+.settings-shell-list {
+  display: none;
+}
+
+.settings-shell-crumbs {
+  min-width: 0;
+  flex: 1;
+}
+
+.settings-shell-crumbs ol {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.375rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+}
+
+.settings-shell-crumbs li {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+}
+
+.settings-shell-crumbs svg {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+.settings-shell-crumb-link {
+  border-radius: var(--radius-sm);
+  color: inherit;
+}
+
+.settings-shell-crumb-link:hover {
+  color: var(--foreground);
+}
+
+.settings-shell-crumb-page {
+  overflow: hidden;
+  color: var(--foreground);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-shell-scroll {
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+}
+
+.settings-shell-page {
+  display: grid;
+  gap: 1.5rem;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  max-width: 48rem;
+  margin: 0 auto;
+  padding: 1.5rem clamp(1rem, 3vw, 2rem) 2rem;
+}
+
+.settings-shell-title {
+  font-size: 1.375rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.settings-section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.5rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .settings-shell-item {
+    transition: none;
+  }
+}
+
+/* Phones: one pane at a time; the header's arrow returns to the list. */
+@media (max-width: 767px) {
+  [data-slot='dialog-content'].settings-surface {
+    width: 100%;
+    max-width: none;
+    height: 100dvh;
+    border-radius: 0;
+  }
+
+  .settings-shell-nav {
+    width: 100%;
+    border-right: 0;
+  }
+
+  .settings-surface[data-settings-shell-pane='content'] .settings-shell-nav,
+  .settings-surface[data-settings-shell-pane='nav'] .settings-shell-main {
+    display: none;
+  }
+
+  .settings-shell-list {
+    display: inline-flex;
+  }
+
+  .settings-shell-header {
+    padding-left: 0.5rem;
+  }
+
+  .settings-shell-crumb-group {
+    display: none !important;
+  }
+
+  .settings-shell-page {
+    gap: 1.5rem;
+    padding: 1.25rem 1rem 2rem;
+  }
+
+  .settings-shell-title {
+    font-size: 1.375rem;
+  }
+}
+
+#defaults form { container-type: inline-size; }
+.default-model-row {
+  display: grid;
+  grid-template-columns: minmax(6rem, 1fr) minmax(0, 1.25fr) minmax(0, 1.65fr);
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.625rem 0.875rem;
+}
+.default-model-row + .default-model-row { border-top: 1px solid var(--border); }
+.default-model-row > :nth-child(2):last-child { grid-column: 2 / -1; }
+.default-model-row button { min-width: 0; font-size: 0.8125rem; }
+.default-model-row [data-slot='select-value'] { min-width: 0; overflow: hidden; }
+@container (max-width: 32rem) {
+  .default-model-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); }
+  .default-model-row > span:first-child, .default-model-row > :nth-child(2):last-child { grid-column: 1 / -1; }
+}

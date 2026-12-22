@@ -1,0 +1,469 @@
+/* Parts of a conversation: folds, quotes, previews, states, the empty thread and all motion. */
+
+/* Long messages */
+.chat-fold {
+  position: relative;
+  min-width: 0;
+}
+
+.chat-fold[data-clip] {
+  overflow: clip;
+  /* Room for the focus ring of a citation at the edge. */
+  overflow-clip-margin: 0.25rem;
+}
+
+.chat-fold[data-folded] {
+  mask-image: linear-gradient(to bottom, black calc(100% - 4rem), transparent);
+}
+
+.chat-message-end {
+  display: block;
+  height: 1px;
+  margin-block-start: -1px;
+}
+
+.chat-fold-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 2rem;
+  margin-block-start: 0.125rem;
+  border-radius: 0.5rem;
+  color: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.chat-fold-toggle:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.chat-fold-toggle svg {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+.chat-surface :is(.chat-fold-toggle, .chat-quote, .chat-starters button):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.chat-bubble-mine .chat-fold-toggle:focus-visible {
+  outline-color: currentColor;
+}
+
+/* Replying to */
+.chat-quote {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.375rem;
+  max-width: 100%;
+  padding: 0.375rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+  text-align: start;
+}
+
+button.chat-quote:hover {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+
+.chat-quote svg {
+  flex: none;
+  width: 0.875rem;
+  height: 0.875rem;
+  margin-block-start: 0.125rem;
+}
+
+.chat-quote-text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.chat-context {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-block-end: 0.25rem;
+  padding: 0.375rem 0.375rem 0.375rem 0.875rem;
+  border-radius: 1.125rem;
+  background: var(--muted);
+}
+
+/* Citations */
+.chat-bubble .lumen-cite {
+  /* Keeps the number out of text selected for a quote. */
+  user-select: none;
+}
+
+.chat-bubble .lumen-cite[data-state$='open'] {
+  border-color: var(--ring);
+  background: var(--accent);
+}
+
+.chat-preview-surface {
+  width: 18rem;
+  max-width: calc(100vw - 1.5rem);
+  padding: 0.75rem 0.875rem;
+  border-radius: 1rem;
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow: var(--sorbet-shadow-md);
+}
+
+.chat-preview {
+  display: grid;
+  gap: 0.375rem;
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+  overflow-wrap: anywhere;
+}
+
+.chat-preview-collection {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-width: 0;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+}
+
+.chat-preview-collection svg {
+  flex: none;
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+.chat-preview-title {
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.chat-preview dl {
+  display: grid;
+  gap: 0.375rem;
+  padding-block-start: 0.375rem;
+  border-block-start: 1px solid var(--border);
+}
+
+.chat-preview dt {
+  color: var(--muted-foreground);
+  font-size: 0.6875rem;
+}
+
+/* Message states */
+.chat-typing {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  height: var(--chat-line, 1.5rem);
+  color: var(--muted-foreground);
+  vertical-align: middle;
+}
+
+.chat-typing > span {
+  width: 0.4375rem;
+  height: 0.4375rem;
+  border-radius: 9999px;
+  background: currentColor;
+  opacity: 0.55;
+}
+
+.chat-failure {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.375rem;
+  margin-block-start: 0.5rem;
+  font-size: 0.8125rem;
+  text-align: end;
+}
+
+.chat-failure-title {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.25rem;
+  color: var(--destructive);
+  font-weight: 600;
+}
+
+.chat-failure[data-stopped] .chat-failure-title {
+  color: var(--muted-foreground);
+}
+
+.chat-failure-title svg {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+.chat-failure-reason {
+  max-width: 32rem;
+  color: var(--muted-foreground);
+}
+
+.chat-latest {
+  position: absolute;
+  inset-block-end: 0.75rem;
+  inset-inline-start: 50%;
+  translate: -50% 0;
+  box-shadow: var(--sorbet-shadow-md);
+}
+
+/* Empty thread */
+.chat-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  max-width: 42rem;
+  margin: auto;
+  text-align: center;
+}
+
+.chat-hero h2 {
+  font-size: clamp(1.5rem, 1.2rem + 1.4vw, 2rem);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+.chat-hero > p {
+  max-width: 30rem;
+  color: var(--muted-foreground);
+  text-wrap: pretty;
+}
+
+.chat-emblem {
+  display: grid;
+  gap: 0.375rem;
+  width: 8.5rem;
+  margin-block-end: 0.25rem;
+}
+
+.chat-emblem > span {
+  display: flex;
+  align-items: center;
+  gap: 0.3125rem;
+  width: fit-content;
+  height: 2.25rem;
+  padding-inline: 0.875rem;
+  border-radius: 1.125rem;
+}
+
+.chat-emblem i {
+  height: 0.375rem;
+  border-radius: 9999px;
+  background: currentColor;
+}
+
+.chat-emblem > .chat-emblem-mine {
+  margin-inline-start: auto;
+  border-end-end-radius: 0.3125rem;
+  background: var(--chat-mine);
+  color: var(--chat-mine-ink);
+}
+
+.chat-emblem-mine i:first-child { width: 2rem; }
+.chat-emblem-mine i:last-child { width: 0.875rem; opacity: 0.6; }
+
+.chat-emblem > .chat-emblem-theirs {
+  border: 1px solid var(--border);
+  border-end-start-radius: 0.3125rem;
+  background: var(--card);
+  color: var(--muted-foreground);
+}
+
+.chat-emblem-theirs svg {
+  width: 0.875rem;
+  height: 0.875rem;
+  color: var(--foreground);
+}
+
+.chat-emblem-theirs i { width: 0.375rem; }
+
+.chat-reach {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.375rem;
+  max-width: 100%;
+  font-size: 0.8125rem;
+}
+
+.chat-reach li {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-width: 0;
+  max-width: 14rem;
+  height: 1.75rem;
+  padding-inline: 0.625rem;
+  border-radius: 9999px;
+  background: var(--secondary);
+  color: var(--secondary-foreground);
+}
+
+.chat-reach svg {
+  flex: none;
+  width: 0.875rem;
+  height: 0.875rem;
+  color: var(--muted-foreground);
+}
+
+.chat-starters {
+  display: grid;
+  gap: 0.5rem;
+  width: 100%;
+  margin-block-start: 0.75rem;
+}
+
+.chat-starters li {
+  min-width: 0;
+}
+
+.chat-starters button {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  width: 100%;
+  height: 100%;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 1.25rem;
+  border-end-end-radius: 0.375rem;
+  background: var(--card);
+  text-align: start;
+}
+
+.chat-starters button:hover {
+  border-color: var(--input);
+  background: var(--accent);
+}
+
+.chat-starters svg {
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+  margin-block-start: 0.1875rem;
+  color: var(--muted-foreground);
+}
+
+.chat-starters button > span {
+  display: grid;
+  min-width: 0;
+}
+
+.chat-starters button > span > span {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+@media (min-width: 640px) {
+  .chat-starters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* A quote that was followed stays marked without motion, and fades with it. */
+.chat-bubble-theirs[data-found] {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  animation: chat-found-hold 1.6s step-end;
+}
+
+@keyframes chat-found-hold {
+  from, to { outline-color: var(--ring); }
+}
+
+/* Motion runs only when both the system and the conversation setting allow it. */
+@media (prefers-reduced-motion: no-preference) {
+  .chat-surface[data-chat-motion='on'] {
+    interpolate-size: allow-keywords;
+
+    & .chat-fold[data-toggled] {
+      transition: height var(--sorbet-duration-slow) var(--sorbet-ease-emphasized);
+    }
+
+    & .chat-edit,
+    & .chat-actions {
+      transition: opacity var(--sorbet-duration-fast) var(--sorbet-ease-standard);
+    }
+
+    & .chat-composer {
+      transition: border-color var(--sorbet-duration-fast) ease, box-shadow var(--sorbet-duration-fast) ease;
+    }
+
+    & :is(.chat-fold-toggle, .chat-sources-toggle) svg {
+      transition: rotate var(--sorbet-duration-base) var(--sorbet-ease-standard), transform var(--sorbet-duration-base) var(--sorbet-ease-standard);
+    }
+
+    & .chat-turn-pending .chat-mine {
+      transform-origin: bottom right;
+      animation: chat-send var(--sorbet-duration-slow) var(--sorbet-ease-emphasized) both;
+    }
+
+    & .chat-turn-pending .chat-theirs {
+      transform-origin: bottom left;
+      animation: chat-arrive var(--sorbet-duration-slow) var(--sorbet-ease-emphasized) 160ms both;
+    }
+
+    & .chat-context,
+    & .chat-latest,
+    & .chat-failure,
+    & .chat-sources:not([hidden]) {
+      animation: chat-arrive var(--sorbet-duration-base) var(--sorbet-ease-emphasized) both;
+    }
+
+    & .chat-typing > span {
+      animation: chat-typing 1.2s ease-in-out infinite;
+    }
+
+    & .chat-typing > span:nth-child(2) { animation-delay: 0.15s; }
+    & .chat-typing > span:nth-child(3) { animation-delay: 0.3s; }
+
+    & .chat-starters li {
+      animation: chat-arrive var(--sorbet-duration-slow) var(--sorbet-ease-emphasized) both;
+    }
+
+    & .chat-starters li:nth-child(2) { animation-delay: 40ms; }
+    & .chat-starters li:nth-child(3) { animation-delay: 80ms; }
+    & .chat-starters li:nth-child(4) { animation-delay: 120ms; }
+
+    & .chat-bubble-theirs[data-found] {
+      animation: chat-found 1.6s ease-out;
+    }
+  }
+}
+
+@keyframes chat-send {
+  from { opacity: 0; transform: translateY(1.5rem) scale(0.94); }
+}
+
+@keyframes chat-arrive {
+  from { opacity: 0; transform: translateY(0.5rem); }
+}
+
+@keyframes chat-typing {
+  0%, 60%, 100% { opacity: 0.35; transform: none; }
+  30% { opacity: 0.9; transform: translateY(-0.1875rem); }
+}
+
+@keyframes chat-found {
+  0%, 60% { outline-color: var(--ring); }
+  100% { outline-color: transparent; }
+}

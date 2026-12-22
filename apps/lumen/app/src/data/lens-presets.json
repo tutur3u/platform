@@ -1,0 +1,8 @@
+[
+  {"id":"personal","version":1,"name":"Personal","goal":"Capture people, dates, ideas, and actions that can be found later.","important":["title","name","body","due","tags"],"vocabulary":["note","idea","follow-up"],"halfLifeDays":365},
+  {"id":"sales","version":1,"name":"Sales","goal":"Preserve account identity, decision makers, contact information, and dated follow-ups.","important":["name","company","email","phone","follow_up","status","due"],"vocabulary":["account","lead","opportunity","pilot","renewal"],"halfLifeDays":120},
+  {"id":"recruiting","version":1,"name":"Recruiting","goal":"Capture candidate names, role, skills, interviews, status, and next steps.","important":["name","role","skills","stage","email","interview","status","due"],"vocabulary":["candidate","screen","interview","offer"],"halfLifeDays":90},
+  {"id":"research","version":1,"name":"Research","goal":"Preserve original sources, dates, study findings, relevant methods, and limitations.","important":["title","source","url","summary","body","authors","tags"],"vocabulary":["source","method","finding","limitation"],"halfLifeDays":1095},
+  {"id":"education","version":1,"name":"Education","goal":"Extract topic, learning objective, examples, assessments, and next steps.","important":["title","topic","objective","body","notes","due","status"],"vocabulary":["lesson","objective","exercise","feedback"],"halfLifeDays":730},
+  {"id":"projects","version":1,"name":"Project tracking","goal":"Extract projects, owners, deadlines, blockers, and current decisions.","important":["title","name","project","owner","due","status","body"],"vocabulary":["milestone","owner","blocker","dependency"],"halfLifeDays":45}
+]

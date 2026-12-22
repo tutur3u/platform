@@ -1,0 +1,137 @@
+name: Release Lumen
+run-name: Release Lumen from ${{ inputs.expected_sha }}
+
+# Builds and signs one version of Lumen. The verified files are kept as an
+# artifact; publishing them in tutur3u/lumen-releases is a separate step.
+on:
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: Full SHA of the commit on main to release
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lumen-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build without credentials
+    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.sha == inputs.expected_sha
+    runs-on: macos-latest
+    timeout-minutes: 40
+    outputs:
+      sha256: ${{ steps.bundle.outputs.sha256 }}
+      version: ${{ steps.bundle.outputs.version }}
+    defaults:
+      run:
+        working-directory: apps/lumen/app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: Fetch the pinned Bun and Electron
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          fetch() { curl -qfsSL --proto '=https' --proto-redir '=https' --retry 3 --max-time 300 -o "$1" "$2"; }
+          fetch bun.zip https://github.com/oven-sh/bun/releases/download/bun-v1.4.4/bun-darwin-aarch64.zip
+          fetch electron.zip https://github.com/electron/electron/releases/download/v42.0.0/electron-v42.0.0-darwin-arm64.zip
+          shasum -a 256 -c - <<'SUMS'
+          c240d7f0ccb90c263a849fcdb09b7ee62630d921348ed6aafda86b9d577bc510  bun.zip
+          3c619bb8ec6a243142e392335382a3383739a9977ca85067cb1f31599ff993e5  electron.zip
+          SUMS
+          unzip -q bun.zip
+          mkdir electron
+          ditto -x -k electron.zip electron
+          echo "$RUNNER_TEMP/bun-darwin-aarch64" >> "$GITHUB_PATH"
+      - name: Install, check and test
+        run: |
+          set -euo pipefail
+          test "$(bun --version)" = 1.4.4
+          bun install --frozen-lockfile --ignore-scripts
+          bun run verify
+      - name: Compile the executables
+        run: |
+          set -euo pipefail
+          bun release/build.ts
+          version=$(node -p "require('./package.json').version")
+          mv "dist/v$version" "$RUNNER_TEMP/lumen-unsigned-standalone"
+          (cd "$RUNNER_TEMP/lumen-unsigned-standalone" && shasum -a 256 -c SHA256SUMS)
+          python3 -I release/smoke.py "$RUNNER_TEMP/lumen-unsigned-standalone/lumen-darwin-arm64" "$version"
+      - name: Assemble and test the Mac app
+        run: |
+          set -euo pipefail
+          cp "$RUNNER_TEMP/lumen-unsigned-standalone/lumen-darwin-arm64" desktop/
+          node --test desktop/test.cjs desktop/native.test.cjs desktop/release.test.cjs
+          node release/package-mac.mjs "$RUNNER_TEMP/electron/Electron.app" desktop/lumen-darwin-arm64 "$RUNNER_TEMP/Lumen.app"
+      - name: Pack the unsigned Mac app
+        id: bundle
+        working-directory: ${{ github.workspace }}
+        run: node scripts/lumen-release/bundle.mjs "$RUNNER_TEMP/Lumen.app" "$RUNNER_TEMP/lumen-unsigned-macos"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lumen-unsigned-macos
+          path: ${{ runner.temp }}/lumen-unsigned-macos/
+          if-no-files-found: error
+          compression-level: 1
+          retention-days: 3
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lumen-unsigned-standalone
+          path: ${{ runner.temp }}/lumen-unsigned-standalone/
+          if-no-files-found: error
+          compression-level: 1
+          retention-days: 3
+
+  sign:
+    name: Sign and notarize the Mac app
+    needs: build
+    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && needs.build.result == 'success'
+    environment: desktop-beta
+    runs-on: macos-latest
+    timeout-minutes: 45
+    # Runs only repository scripts: no package install and no dependency code.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: lumen-unsigned-macos
+          path: ${{ runner.temp }}/lumen-unsigned-macos
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: lumen-unsigned-standalone
+          path: ${{ runner.temp }}/lumen-unsigned-standalone
+      - name: Sign, notarize and verify
+        env:
+          LUMEN_VERSION: ${{ needs.build.outputs.version }}
+          LUMEN_BUNDLE_SHA256: ${{ needs.build.outputs.sha256 }}
+          MACOS_DEVELOPER_ID_PROFILE_B64: ${{ secrets.MACOS_DEVELOPER_ID_PROFILE_B64 }}
+          MACOS_CERTIFICATE_P12_B64: ${{ secrets.MACOS_CERTIFICATE_P12_B64 }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          MACOS_SIGNING_IDENTITY: ${{ vars.MACOS_SIGNING_IDENTITY }}
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+          APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          APP_STORE_CONNECT_PRIVATE_KEY_P8_B64: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY_P8_B64 }}
+        run: node scripts/lumen-release/sign.mjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lumen-release-v${{ needs.build.outputs.version }}
+          path: ${{ runner.temp }}/lumen-release/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14

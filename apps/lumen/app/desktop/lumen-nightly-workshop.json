@@ -1,0 +1,148 @@
+{
+  "name": "Tuturuuu · Connected work demo",
+  "fields": [
+    {
+      "key": "title",
+      "label": "Title",
+      "type": "text"
+    },
+    {
+      "key": "kind",
+      "label": "Type",
+      "type": "text"
+    },
+    {
+      "key": "day",
+      "label": "Date",
+      "type": "date"
+    },
+    {
+      "key": "status",
+      "label": "Status",
+      "type": "text"
+    },
+    {
+      "key": "detail",
+      "label": "Details",
+      "type": "longtext"
+    },
+    {
+      "key": "ref",
+      "label": "Demo ID",
+      "type": "text"
+    }
+  ],
+  "records": [
+    {
+      "title": "Workshop · Build a study planner",
+      "kind": "Project",
+      "day": "2027-01-16",
+      "status": "Planned",
+      "detail": "Synthetic example. Follow the links from the brief to the session and its follow-up.\n\n**Why these links?**\n\nThe hands-on format guides the project because participants need to leave with a plan (demo-02). The project culminates in the 16 January workshop, where participants practice that plan (demo-06).\n\n*Demo author’s explanation · synthetic records*",
+      "ref": "demo-01"
+    },
+    {
+      "title": "Choose a hands-on format",
+      "kind": "Decision",
+      "day": "2027-01-05",
+      "status": "Decided",
+      "detail": "Each participant leaves with a weekly plan. Reserve the last 15 minutes for feedback.\n\n**Why these links?**\n\nThe decision calls for each participant to leave with a weekly plan. The blank template and worked example in demo-03 turn that goal into an exercise.\n\n*Demo author’s explanation · synthetic records*",
+      "ref": "demo-02"
+    },
+    {
+      "title": "Draft the planner template",
+      "kind": "Task",
+      "day": "2027-01-08",
+      "status": "In progress",
+      "detail": "Prepare a blank week and one worked example.\n\n**Why these links?**\n\nThe blank week and example are the materials for the walkthrough in demo-04. The review will test whether someone can follow the instructions.\n\n*Demo author’s explanation · synthetic records*",
+      "ref": "demo-03"
+    },
+    {
+      "title": "Review the activity",
+      "kind": "Event",
+      "day": "2027-01-11",
+      "status": "Scheduled",
+      "detail": "14:00 ICT · Walk through the activity and identify unclear instructions.\n\n**Why these links?**\n\nThe revision task explicitly asks for review feedback (demo-05). The dates show the order, but no transcript identifies the exact comment.\n\n*Demo author’s explanation · synthetic records*",
+      "ref": "demo-04"
+    },
+    {
+      "title": "Revise the worksheet",
+      "kind": "Task",
+      "day": "2027-01-13",
+      "status": "Waiting",
+      "detail": "Apply review feedback and check the print layout.\n\n**Why these links?**\n\nThe instruction to apply review feedback links this task to demo-04. The print check prepares materials for the hands-on session in demo-06. Neither record proves the revision was completed.\n\n*Demo author’s explanation · synthetic records*",
+      "ref": "demo-05"
+    },
+    {
+      "title": "Run the workshop",
+      "kind": "Event",
+      "day": "2027-01-16",
+      "status": "Scheduled",
+      "detail": "10:00 ICT · Introduce the planner, practice in pairs and discuss.\n\n**Why these links?**\n\nThe session in demo-06 gives participants something to evaluate. The next task (demo-07) collects what worked and what should change.\n\n*Demo author’s explanation · synthetic records*",
+      "ref": "demo-06"
+    },
+    {
+      "title": "Collect participant feedback",
+      "kind": "Task",
+      "day": "2027-01-17",
+      "status": "Planned",
+      "detail": "Summarize what worked and pick one change for the next session.\n\n**Why these links?**\n\nThe retrospective asks what to teach differently (demo-08). The feedback summary is the planned input. No participant responses have been collected in this example.\n\n*Demo author’s explanation · synthetic records*",
+      "ref": "demo-07"
+    },
+    {
+      "title": "Workshop retrospective",
+      "kind": "Note",
+      "day": "2027-01-18",
+      "status": "Draft",
+      "detail": "What took longer than expected? What would we teach differently?\n\n**Why these links?**\n\nFeedback from demo-07 feeds this reflection. The project link back to demo-01 describes a planned improvement cycle. It does not establish that outcomes improved.\n\n*Demo author’s explanation · synthetic records*",
+      "ref": "demo-08"
+    }
+  ],
+  "relationships": [
+    {
+      "source": "demo-01",
+      "target": "demo-02",
+      "label": "guided by"
+    },
+    {
+      "source": "demo-02",
+      "target": "demo-03",
+      "label": "defines"
+    },
+    {
+      "source": "demo-03",
+      "target": "demo-04",
+      "label": "reviewed at"
+    },
+    {
+      "source": "demo-04",
+      "target": "demo-05",
+      "label": "informs"
+    },
+    {
+      "source": "demo-05",
+      "target": "demo-06",
+      "label": "prepares"
+    },
+    {
+      "source": "demo-01",
+      "target": "demo-06",
+      "label": "culminates in"
+    },
+    {
+      "source": "demo-06",
+      "target": "demo-07",
+      "label": "followed by"
+    },
+    {
+      "source": "demo-07",
+      "target": "demo-08",
+      "label": "feeds"
+    },
+    {
+      "source": "demo-08",
+      "target": "demo-01",
+      "label": "improves"
+    }
+  ]
+}

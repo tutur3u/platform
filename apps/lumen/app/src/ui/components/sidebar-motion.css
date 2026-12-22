@@ -1,0 +1,17 @@
+[data-sidebar-peek] {
+  pointer-events: none;
+  visibility: hidden;
+}
+[data-sidebar-peek][data-open='true'] {
+  visibility: visible;
+  pointer-events: auto;
+  box-shadow: 8px 0 24px -12px color-mix(in oklab, var(--foreground) 18%, transparent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-sidebar-peek] {
+    transition: width 160ms ease-in-out, box-shadow 160ms ease, visibility 0s linear 160ms;
+  }
+  [data-sidebar-peek][data-open='true'] {
+    transition: width 200ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 180ms ease;
+  }
+}

@@ -1,0 +1,79 @@
+const {Menu,Notification,ipcMain,shell,app,autoUpdater}=require('electron')
+const fs=require('node:fs')
+const {randomUUID}=require('node:crypto')
+const {join}=require('node:path')
+
+const FEED='https://github.com/tutur3u/lumen-releases/releases/latest/download/releases.json'
+const EVERY=6*60*60*1000
+
+/** The public app: standard menus, and updates that macOS verifies against this app's signature. */
+function install(win,root,origin,finish) {
+  const wc=win.webContents
+  const file=join(root,'updates.json')
+  let automatic=true
+  try { automatic=JSON.parse(fs.readFileSync(file,'utf8')).automatic!==false } catch {}
+  let phase='idle',next=null
+  const status=()=>({version:app.getVersion(),automatic,phase,next})
+  function set(value,version=null) {
+    phase=value
+    next=version
+    if(!wc.isDestroyed() && wc.mainFrame.url.startsWith(origin+'/')) wc.send('lumen:update',status())
+  }
+  autoUpdater.on('update-available',()=>set('downloading'))
+  autoUpdater.on('update-not-available',()=>set('current'))
+  autoUpdater.on('error',()=>set('failed'))
+  autoUpdater.on('update-downloaded',(_event,_notes,name)=>{
+    set('ready',typeof name==='string'?name:null)
+    if(Notification.isSupported()) new Notification({title:'Lumen',body:'An update is ready. Restart Lumen to use it.'}).show()
+  })
+  autoUpdater.setFeedURL({url:FEED,serverType:'json'})
+  function check() {
+    if(['checking','downloading','ready'].includes(phase)) return status()
+    set('checking')
+    autoUpdater.checkForUpdates()
+    return status()
+  }
+  const route=slug=>()=>{if(!win.isDestroyed()) void wc.executeJavaScript('location.hash='+JSON.stringify('/'+slug)).catch(()=>{})}
+  Menu.setApplicationMenu(Menu.buildFromTemplate([
+    {label:'Lumen',submenu:[{role:'about'},{type:'separator'},
+      {label:'Settings…',accelerator:'CmdOrCtrl+,',click:route('settings')},
+      {label:'Check for Updates…',click:()=>{route('settings?settingsTab=updates')();check()}},
+      {type:'separator'},{role:'hide'},{role:'hideOthers'},{role:'unhide'},{type:'separator'},{role:'quit'}]},
+    {role:'editMenu'},
+    {label:'View',submenu:[{label:'Graph',accelerator:'CmdOrCtrl+Shift+G',click:route('graph')},
+      {type:'separator'},{role:'resetZoom'},{role:'zoomIn'},{role:'zoomOut'},{role:'togglefullscreen'}]},
+    {role:'windowMenu'},
+    {role:'help',submenu:[{label:'Guide',click:route('guide')},
+      {label:'Lumen on tuturuuu.com',click:()=>void shell.openExternal('https://tuturuuu.com/download#lumen')}]}
+  ]))
+  function bind(key,fn) {
+    ipcMain.handle('lumen:'+key,(event,...args)=>{
+      if(event.sender!==wc || event.senderFrame!==wc.mainFrame ||
+          new URL(event.senderFrame.url).origin!==origin) throw Error('Untrusted caller')
+      return fn(...args)
+    })
+  }
+  bind('status',status)
+  bind('check',check)
+  bind('automatic',value=>{
+    if(typeof value!=='boolean') throw Error('Invalid preference')
+    const temp=file+'.'+randomUUID()+'.new'
+    try {
+      fs.writeFileSync(temp,JSON.stringify({automatic:value}),{mode:0o600,flag:'wx'})
+      fs.renameSync(temp,file)
+    } catch(error) {fs.rmSync(temp,{force:true});throw error}
+    automatic=value
+    return status()
+  })
+  bind('install',()=>{
+    if(phase!=='ready') return false
+    void finish(0,true)
+    return true
+  })
+  const soon=setTimeout(()=>{if(automatic) check()},10000)
+  const timer=setInterval(()=>{if(automatic) check()},EVERY)
+  soon.unref()
+  timer.unref()
+  win.once('closed',()=>{clearTimeout(soon);clearInterval(timer)})
+}
+module.exports={install,FEED}

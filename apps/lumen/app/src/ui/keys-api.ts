@@ -1,0 +1,63 @@
+import { queryOptions, type QueryClient } from '@tanstack/react-query';
+import { api } from './api';
+
+export interface KeySlotStatus {
+  id: string;
+  label: string;
+  set: boolean;
+  pending: boolean;
+  removal: string | null;
+}
+
+export interface ProviderKeys {
+  name: string;
+  label: string;
+  /** The key calls use, or null when none is chosen. */
+  active: string | null;
+  slots: KeySlotStatus[];
+}
+
+export interface KeyStatus {
+  store: 'keychain' | 'file';
+  available: boolean;
+  /** `damaged`: the list of keys cannot be read, so no key is used for any provider. */
+  slots: 'ok' | 'damaged';
+  keys: { name: string; label: string; set: boolean; pending: boolean }[];
+  providers: ProviderKeys[];
+}
+
+export type ViewResult =
+  | { result: 'shown' }
+  | { result: 'declined' }
+  | { result: 'keychain'; service: string; account: string }
+  | { result: 'terminal'; command: string };
+
+export const keysQuery = queryOptions({ queryKey: ['keys'], queryFn: () => api<KeyStatus>('/api/keys') });
+
+/** The keys a provider lists: every added key, and its first key while it is saved or being removed. */
+export const listedSlots = (provider: ProviderKeys) =>
+  provider.slots.filter((slot) => slot.id !== 'default' || slot.set || slot.pending);
+
+/** Keep pending removals and named slots that need repair reachable. */
+export function savedKeyRows(providers: ProviderKeys[]) {
+  return providers.flatMap((provider) => listedSlots(provider).map((slot) => ({ provider, slot })))
+    .sort((a, b) => a.slot.label.localeCompare(b.slot.label) || a.provider.label.localeCompare(b.provider.label));
+}
+
+/** The path of one saved key in the API. Ids are fixed-shape, never typed text. */
+export const slotPath = (provider: string, id: string) =>
+  `/api/keys/${encodeURIComponent(provider)}/slots/${encodeURIComponent(id)}`;
+
+/**
+ * After keys change: whatever was read with the key used before is read again, so
+ * readiness, model lists and the default models follow the new key at once.
+ */
+export const refreshAfterKeyChange = (client: QueryClient) =>
+  Promise.all(
+    [['keys'], ['meta'], ['model-catalog'], ['local-provider']].map((queryKey) => client.invalidateQueries({ queryKey }))
+  );
+
+export async function chooseKey(client: QueryClient, provider: string, slot: string) {
+  await api(`/api/keys/${encodeURIComponent(provider)}/active`, { method: 'PUT', body: { slot } });
+  await refreshAfterKeyChange(client);
+}

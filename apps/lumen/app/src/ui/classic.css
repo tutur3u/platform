@@ -1,0 +1,189 @@
+/*
+  Classic: the Tuturuuu brand guidelines applied to Lumen. White or near-black
+  grounds, Inter, and the four brand colours (#4180E9, #4ACA3F, #FB7B05, #E94646).
+  The pure brand colours mark shapes, such as graph nodes and chart bars. Text
+  uses darker inks of the same hues in light mode, where the pure ones miss 4.5:1.
+*/
+:root {
+  --sorbet-scrim: rgb(9 9 11 / 0.5);
+  --sorbet-shadow-md: 0 10px 30px -18px rgb(9 9 11 / 0.35);
+  --sorbet-shadow-lg: 0 24px 48px -24px rgb(9 9 11 / 0.45);
+  --sorbet-duration-fast: 120ms;
+  --sorbet-duration-base: 180ms;
+  --sorbet-duration-slow: 280ms;
+  --sorbet-ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --sorbet-ease-emphasized: cubic-bezier(0.3, 0, 0, 1);
+}
+
+:root[data-ui='classic'],
+:root[data-ui='classic'] .settings-surface {
+  --background: #ffffff;
+  --foreground: #09090b;
+  --card: #ffffff;
+  --card-foreground: #09090b;
+  --popover: #ffffff;
+  --popover-foreground: #09090b;
+  --secondary: #f3f4f7;
+  --secondary-foreground: #09090b;
+  --muted: #f3f4f7;
+  --muted-foreground: #5b5f68;
+  --accent: #e9f0fd;
+  --accent-foreground: #09090b;
+  --destructive: #c22f2f;
+  --destructive-foreground: #ffffff;
+  --border: #e3e5ea;
+  --input: #8b909b;
+  --sidebar-background: #f6f7f9;
+  --sidebar-foreground: #09090b;
+  --sidebar-accent: #e9f0fd;
+  --sidebar-accent-foreground: #09090b;
+  --sidebar-border: #e3e5ea;
+}
+
+:root[data-ui='classic'] {
+  --root-background: #f6f7f9;
+  --primary: #09090b;
+  --primary-foreground: #ffffff;
+  --ring: #4180e9;
+  --sidebar-primary: #09090b;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-ring: #4180e9;
+  --classic-mark: #4180e9;
+  --chart-1: #4180e9;
+  --chart-2: #4aca3f;
+  --chart-3: #fb7b05;
+  --chart-4: #e94646;
+  --chart-5: #7a5af0;
+  --blue: #1f5fc9;
+  --green: #247a1b;
+  --orange: #a34e00;
+  --red: #c22f2f;
+  --yellow: #7a5800;
+  --success: var(--green);
+  --warning: var(--yellow);
+  --info: var(--blue);
+  --radius: 0.625rem;
+}
+
+:root[data-ui='classic'].dark,
+:root[data-ui='classic'].dark .settings-surface {
+  --background: #09090b;
+  --foreground: #ffffff;
+  --card: #141519;
+  --card-foreground: #ffffff;
+  --popover: #17181c;
+  --popover-foreground: #ffffff;
+  --secondary: #26292f;
+  --secondary-foreground: #ffffff;
+  --muted: #1c1e23;
+  --muted-foreground: #a6a9b1;
+  --accent: #26292f;
+  --accent-foreground: #ffffff;
+  --destructive: #d23c3c;
+  --destructive-foreground: #ffffff;
+  --border: #26292f;
+  --input: #686d78;
+  --sidebar-background: #111114;
+  --sidebar-foreground: #ffffff;
+  --sidebar-accent: #26292f;
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: #26292f;
+}
+
+:root[data-ui='classic'].dark {
+  --root-background: #111114;
+  --primary: #ffffff;
+  --primary-foreground: #09090b;
+  --sidebar-primary: #ffffff;
+  --sidebar-primary-foreground: #09090b;
+  --blue: #7eabf5;
+  --green: #5fd455;
+  --orange: #ff9a3d;
+  --red: #ff8080;
+  --yellow: #f0c04a;
+}
+
+:root[data-ui='classic'][data-classic-palette='growth'] { --classic-mark: #4aca3f; --ring: #2f9626; --accent: #e8f7e6; --sidebar-accent: #e8f7e6; }
+:root[data-ui='classic'][data-classic-palette='energy'] { --classic-mark: #fb7b05; --ring: #c85f00; --accent: #fff0e0; --sidebar-accent: #fff0e0; }
+:root[data-ui='classic'][data-classic-palette='impact'] { --classic-mark: #e94646; --ring: #e94646; --accent: #fdeaea; --sidebar-accent: #fdeaea; }
+:root[data-ui='classic'][data-classic-palette='mono'] {
+  --classic-mark: var(--foreground);
+  --ring: #6c717c;
+  --accent: #ececef;
+  --sidebar-accent: #ececef;
+}
+:root[data-ui='classic'].dark[data-classic-palette] { --accent: #26292f; --sidebar-accent: #26292f; }
+
+:root[data-ui='classic'] body {
+  font-family: 'Inter Variable', 'Noto Sans', system-ui, sans-serif;
+}
+
+:root[data-ui='classic'] nav.sidebar {
+  background: var(--sidebar-background);
+}
+
+:root[data-ui='classic'] nav.sidebar [aria-current='page'] > svg {
+  color: var(--classic-mark);
+}
+
+/* Profile tiles preview their own look, whatever look is in effect. */
+.theme-profiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+  gap: 0.75rem;
+  padding: 1rem;
+}
+
+.theme-profile {
+  display: block;
+  width: 100%;
+  padding: 0.5rem 0.5rem 0.625rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+  text-align: start;
+}
+
+.theme-profile:hover { background: var(--muted); }
+.theme-profile[aria-pressed='true'] { border-color: var(--ring); box-shadow: 0 0 0 1px var(--ring); }
+.theme-profile:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+
+.theme-swatch {
+  --ground: #ffffff;
+  --ink: #09090b;
+  --mark: #4180e9;
+  --dark-ground: #09090b;
+  --dark-ink: #ffffff;
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  height: 3rem;
+  margin-bottom: 0.5rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) - 2px);
+  background: var(--ground);
+}
+.theme-swatch i { display: block; height: 0.5rem; border-radius: 99px; background: var(--ink); }
+.theme-swatch i:nth-child(1) { width: 0.5rem; background: var(--mark); }
+.theme-swatch i:nth-child(2) { width: 2.25rem; }
+.theme-swatch i:nth-child(3) { width: 1.25rem; opacity: 0.4; }
+.theme-swatch[data-swatch-palette='growth'] { --mark: #4aca3f; }
+.theme-swatch[data-swatch-palette='energy'] { --mark: #fb7b05; }
+.theme-swatch[data-swatch-palette='impact'] { --mark: #e94646; }
+.theme-swatch[data-swatch-palette='mono'] { --mark: #8b909b; }
+.theme-swatch[data-swatch-design='sorbet'] { --ground: #fff1ee; --ink: #26212b; --mark: #26212b; --dark-ground: #1d1a22; --dark-ink: #f6eff4; }
+.theme-swatch[data-swatch-palette='blueberry'] { --ground: #edf1fb; --ink: #1b2233; --mark: #2f55c4; --dark-ground: #12151f; --dark-ink: #e8edfb; }
+.theme-swatch[data-swatch-palette='graphite'] { --ground: #f1f1f2; --ink: #1c1c1f; --mark: #1c1c1f; --dark-ground: #161618; --dark-ink: #ededef; }
+.theme-swatch[data-swatch-palette='high-contrast'] { --ground: #ffffff; --ink: #000000; --mark: #0b3d91; --dark-ground: #000000; --dark-ink: #ffffff; }
+.theme-swatch[data-swatch-palette='lagoon'] { --ground: #e9f5f3; --ink: #16292a; --mark: #12675e; --dark-ground: #101b1b; --dark-ink: #e4f4f1; }
+.theme-swatch[data-swatch-palette='lavender'] { --ground: #f3effc; --ink: #251f33; --mark: #6236b0; --dark-ground: #18141f; --dark-ink: #f1ecfb; }
+.theme-swatch[data-swatch-palette='mango'] { --ground: #fdf2e3; --ink: #2b2117; --mark: #9a4a00; --dark-ground: #1c1610; --dark-ink: #fbefe0; }
+.theme-swatch[data-swatch-palette='matcha'] { --ground: #eef5ea; --ink: #1d2a1f; --mark: #2f6b3a; --dark-ground: #141b16; --dark-ink: #eaf3e6; }
+.theme-swatch[data-swatch-palette='midnight'] { --ground: #eceefb; --ink: #191b33; --mark: #4338ca; --dark-ground: #0b0d1a; --dark-ink: #e7e9ff; }
+.theme-swatch[data-swatch-palette='rose'] { --ground: #fcecf2; --ink: #2d1b24; --mark: #a2286a; --dark-ground: #1e141a; --dark-ink: #fbe9f1; }
+.theme-swatch[data-swatch-theme='dark'] { background: var(--dark-ground); }
+.theme-swatch[data-swatch-theme='dark'] i:not(:first-child) { background: var(--dark-ink); }
+.theme-swatch[data-swatch-theme='system'] {
+  background: linear-gradient(100deg, var(--ground) 0 62%, var(--dark-ground) 62%);
+}

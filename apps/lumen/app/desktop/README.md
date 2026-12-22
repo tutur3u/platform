@@ -1,0 +1,31 @@
+# Lumen for macOS
+
+An Electron window around the standalone Lumen executable. The window loads only
+Lumen's own service on `127.0.0.1`. Everything else is blocked, except `https`
+links, which open in your browser, and files that Lumen exports.
+
+| File | Purpose |
+| --- | --- |
+| `main.cjs` | window, network policy and shutdown |
+| `guardian.cjs`, `service.cjs` | start Lumen, stop it with the window, keep one address |
+| `release.cjs` | menus and signed updates in the installed app |
+| `native.cjs`, `updates.cjs` | menus and local build reports in a development copy |
+| `workshop.cjs` | the sample graph in a development copy |
+
+The installed app keeps its data in `~/Library/Application Support/Lumen`. A
+development copy keeps it in `profile/`, starts with a synthetic sample and never
+opens your keychain.
+
+## Develop
+
+Build the executable with `bun release/build.ts --compile-only`, copy
+`dist/preview/lumen-darwin-arm64` here, then run:
+
+```sh
+npm ci
+node --test *.test.cjs test.cjs
+npm start
+```
+
+`node release/package-mac.mjs ELECTRON_APP LUMEN_BINARY OUTPUT_APP` assembles an
+unsigned `Lumen.app` from a verified Electron runtime.

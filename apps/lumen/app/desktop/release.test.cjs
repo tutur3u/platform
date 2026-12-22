@@ -1,0 +1,47 @@
+const test=require('node:test')
+const assert=require('node:assert/strict')
+const {EventEmitter}=require('node:events')
+const fs=require('node:fs')
+const {join}=require('node:path')
+const {tmpdir}=require('node:os')
+const Module=require('node:module')
+
+test('updates are checked, reported and installed only when ready and asked for by the app page',t=>{
+  const root=fs.mkdtempSync(join(tmpdir(),'desktop-release-'))
+  const origin='http://127.0.0.1:50100'
+  const sent=[],handlers=new Map(),finished=[]
+  const win=new EventEmitter()
+  win.isDestroyed=()=>false
+  const wc=win.webContents={mainFrame:{url:origin+'/'},isDestroyed:()=>false,send:(_key,v)=>sent.push(v),executeJavaScript:async()=>{}}
+  const updater=Object.assign(new EventEmitter(),{checks:0,setFeedURL(v){this.feed=v},checkForUpdates(){this.checks++}})
+  const fake={app:{getVersion:()=>'0.5.0'},autoUpdater:updater,shell:{openExternal:async()=>{}},
+    ipcMain:{handle:(key,fn)=>handlers.set(key,fn)},Notification:class{static isSupported(){return false}},
+    Menu:{setApplicationMenu(){},buildFromTemplate:v=>v}}
+  const original=Module._load
+  t.mock.method(Module,'_load',function(name,...rest){return name==='electron'?fake:original.call(this,name,...rest)})
+  t.mock.timers.enable({apis:['setTimeout','setInterval']})
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}))
+  const {install,FEED}=require('./release.cjs')
+  install(win,root,origin,(...args)=>finished.push(args))
+  const own={sender:wc,senderFrame:wc.mainFrame}
+  const call=(key,...args)=>handlers.get('lumen:'+key)(own,...args)
+  assert.deepEqual(updater.feed,{url:FEED,serverType:'json'})
+  assert.throws(()=>handlers.get('lumen:install')({sender:{},senderFrame:wc.mainFrame}),/Untrusted/)
+  assert.equal(call('install'),false)
+  t.mock.timers.tick(10000)
+  assert.equal(updater.checks,1)
+  call('check')
+  assert.equal(updater.checks,1,'a running check is not repeated')
+  updater.emit('error',new Error('private detail'))
+  assert.deepEqual(sent.at(-1),{version:'0.5.0',automatic:true,phase:'failed',next:null})
+  call('check')
+  updater.emit('update-available')
+  updater.emit('update-downloaded',{},'', '0.5.1')
+  assert.equal(call('status').next,'0.5.1')
+  assert.equal(call('install'),true)
+  assert.deepEqual(finished,[[0,true]])
+  assert.throws(()=>call('automatic','no'),/Invalid/)
+  assert.equal(call('automatic',false).automatic,false)
+  assert.deepEqual(JSON.parse(fs.readFileSync(join(root,'updates.json'),'utf8')),{automatic:false})
+  win.emit('closed')
+})

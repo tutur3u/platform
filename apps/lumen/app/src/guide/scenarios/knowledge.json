@@ -1,0 +1,122 @@
+{
+  "id": "knowledge",
+  "lens": "research",
+  "title": {
+    "en": "Knowledge base",
+    "vi": "Cơ sở kiến thức"
+  },
+  "description": {
+    "en": "Use linked articles and decisions in Chat.",
+    "vi": "Dùng bài viết và quyết định liên kết trong Trò chuyện."
+  },
+  "generate": {
+    "en": "Create a short internal-style FAQ about a fictional research tool.",
+    "vi": "Tạo mục hỏi đáp ngắn cho một công cụ nghiên cứu giả lập."
+  },
+  "ask": {
+    "en": "Which article explains how to review an imported record? Cite the relevant source.",
+    "vi": "Bài nào giải thích cách xem lại bản ghi đã nhập? Hãy trích dẫn nguồn phù hợp."
+  },
+  "tour": ["import", "embeddings", "chat", "insights"],
+  "collections": [
+    {
+      "id": "articles",
+      "name": {
+        "en": "Knowledge articles",
+        "vi": "Bài viết kiến thức"
+      },
+      "fields": [
+        {
+          "key": "title",
+          "label": {
+            "en": "Title",
+            "vi": "Tiêu đề"
+          },
+          "type": "text"
+        },
+        {
+          "key": "body",
+          "label": {
+            "en": "Notes",
+            "vi": "Ghi chú"
+          },
+          "type": "longtext"
+        },
+        {
+          "key": "tags",
+          "label": {
+            "en": "Tags",
+            "vi": "Thẻ"
+          },
+          "type": "text"
+        }
+      ],
+      "records": {
+        "en": [
+          {
+            "title": "Review imported data",
+            "body": "Keep the original input. Compare the extracted fields before accepting.",
+            "tags": "import, review"
+          }
+        ],
+        "vi": [
+          {
+            "title": "Xem lại dữ liệu nhập",
+            "body": "Giữ dữ liệu gốc. So sánh trường trích xuất trước khi chấp nhận.",
+            "tags": "nhập, xem lại"
+          }
+        ]
+      }
+    },
+    {
+      "id": "decisions",
+      "name": {
+        "en": "Knowledge decisions",
+        "vi": "Quyết định kiến thức"
+      },
+      "fields": [
+        {
+          "key": "title",
+          "label": {
+            "en": "Title",
+            "vi": "Tiêu đề"
+          },
+          "type": "text"
+        },
+        {
+          "key": "source",
+          "label": {
+            "en": "Source",
+            "vi": "Nguồn"
+          },
+          "type": "relation",
+          "target": "articles"
+        },
+        {
+          "key": "body",
+          "label": {
+            "en": "Notes",
+            "vi": "Ghi chú"
+          },
+          "type": "longtext"
+        }
+      ],
+      "records": {
+        "en": [
+          {
+            "title": "Review bulk inputs",
+            "source": "@articles/0",
+            "body": "[[Review imported data]] describes the review step."
+          }
+        ],
+        "vi": [
+          {
+            "title": "Xem lại dữ liệu nhập hàng loạt",
+            "source": "@articles/0",
+            "body": "[[Xem lại dữ liệu nhập]] mô tả bước xem lại."
+          }
+        ]
+      }
+    }
+  ]
+}

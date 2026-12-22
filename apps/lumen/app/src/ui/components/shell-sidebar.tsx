@@ -1,0 +1,227 @@
+import { type KeyboardEvent, type PointerEvent, type ReactNode, useEffect, useRef, useState } from 'react';
+import './sidebar-motion.css';
+import { useI18n } from '../i18n';
+import {
+  persistSidebarLayout,
+  SIDEBAR_DEFAULT,
+  SIDEBAR_MAX,
+  SIDEBAR_MIN,
+  SIDEBAR_RAIL,
+  setSidebarLayout,
+  sidebarWidthForKey,
+  useSidebarLayout,
+} from '../lib/sidebar-layout';
+
+// The mode menu is portaled outside the frame. Keep its pointer and focus transitions inside the peek.
+function inModeMenu(target: EventTarget | null) {
+  return target instanceof Element && !!target.closest('[data-sidebar-mode-menu]');
+}
+
+const OPEN_DELAY = 75;
+const CLOSE_DELAY = 175;
+
+/**
+ * The desktop sidebar frame shared by every page: a resizable panel, an icon rail when collapsed,
+ * and in hover mode the full panel over the page while the pointer or focus is on the rail.
+ * `render(compact)` draws the contents, so Chat and the app navigation share one frame.
+ */
+export function ShellSidebar({
+  render,
+  peek,
+  onPeekChange,
+}: {
+  render: (compact: boolean) => ReactNode;
+  /** The full panel shown over the page from the rail. */
+  peek: boolean;
+  onPeekChange: (open: boolean) => void;
+}) {
+  const { t } = useI18n();
+  const { mode, width } = useSidebarLayout();
+  const [dragging, setDragging] = useState(false);
+  const drag = useRef<{ x: number; width: number } | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const frame = useRef<HTMLElement>(null);
+  const rail = mode !== 'expanded';
+  const open = rail && peek;
+
+  // The rail keeps its layout slot. The full panel is clipped over the page,
+  // so labels never wrap and the page never reflows while peeking.
+  const schedule = (next: boolean, delay: number) => {
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      if (!next && frame.current?.querySelector(':focus-visible')) return;
+      if (!next && document.querySelector('[data-sidebar-mode-menu][data-state="open"]')) return;
+      onPeekChange(next);
+    }, delay);
+  };
+  useEffect(() => () => clearTimeout(timer.current), []);
+  useEffect(() => {
+    if (!open) return;
+    const outside = (event: globalThis.PointerEvent) => {
+      if (!inModeMenu(event.target) && frame.current && !frame.current.contains(event.target as Node)) onPeekChange(false);
+    };
+    // Escape closes the panel even when focus is on the page, as after a hover.
+    const escape = (event: globalThis.KeyboardEvent) => {
+      if (event.defaultPrevented || inModeMenu(event.target) || event.key !== 'Escape' || frame.current?.contains(document.activeElement)) return;
+      clearTimeout(timer.current);
+      onPeekChange(false);
+    };
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [open, onPeekChange]);
+  useEffect(() => {
+    if (!rail || mode === 'collapsed') onPeekChange(false);
+  }, [rail, mode, onPeekChange]);
+  const focusPeek = useRef(false);
+  const focusOrigin = useRef<HTMLElement | null>(null);
+  const quiet = useRef(false);
+  useEffect(() => {
+    if (!open || !focusPeek.current) return;
+    focusPeek.current = false;
+    // Keyboard focus that opened the panel moves into it; the rail underneath is inert.
+    const peekPanel = frame.current?.querySelector('[data-sidebar-peek]');
+    if (peekPanel?.contains(document.activeElement)) return;
+    const controls = [...(peekPanel?.querySelectorAll<HTMLElement>('a[href], button:enabled, input:enabled') ?? [])];
+    const opener = focusOrigin.current;
+    const attribute = opener?.hasAttribute('data-sidebar-action') ? 'data-sidebar-action'
+      : opener?.hasAttribute('href') ? 'href' : 'aria-label';
+    const identity = opener?.getAttribute(attribute);
+    const target = controls.find((control) => identity && control.getAttribute(attribute) === identity)
+      ?? controls[0];
+    target?.focus({ preventScroll: true });
+  }, [open]);
+
+  const startResize = (event: PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    drag.current = { x: event.clientX, width };
+    setDragging(true);
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+  const moveResize = (event: PointerEvent<HTMLDivElement>) => {
+    if (!drag.current) return;
+    setSidebarLayout({ width: drag.current.width + event.clientX - drag.current.x }, false);
+  };
+  const endResize = () => {
+    if (!drag.current) return;
+    drag.current = null;
+    setDragging(false);
+    persistSidebarLayout();
+  };
+  const keyResize = (event: KeyboardEvent<HTMLDivElement>) => {
+    const next = sidebarWidthForKey(width, event.key, event.shiftKey);
+    if (next === null) return;
+    event.preventDefault();
+    setSidebarLayout({ width: next });
+  };
+  const hover = mode === 'hover';
+
+  return (
+    <aside
+      ref={frame}
+      className={`relative hidden shrink-0 border-sidebar-border border-r bg-sidebar md:block ${dragging ? '' : 'motion-safe:transition-[width] motion-safe:duration-200'}`}
+      style={{ width: rail ? SIDEBAR_RAIL : width }}
+      data-sidebar-mode={mode}
+      onPointerEnter={hover ? (event) => {
+        if (event.pointerType === 'touch') return;
+        clearTimeout(timer.current);
+        if (!open) schedule(true, OPEN_DELAY);
+      } : undefined}
+      onPointerLeave={hover ? (event) => {
+        clearTimeout(timer.current);
+        if (open && !inModeMenu(event.relatedTarget)) schedule(false, CLOSE_DELAY);
+      } : undefined}
+      onFocus={
+        hover
+          ? (event) => {
+              if (quiet.current) {
+                quiet.current = false;
+                return;
+              }
+              if (open || !(event.target as Element).closest('[data-sidebar-rail]') || !event.target.matches(':focus-visible')) return;
+              clearTimeout(timer.current);
+              focusOrigin.current = event.target;
+              focusPeek.current = true;
+              onPeekChange(true);
+            }
+          : undefined
+      }
+      onBlur={(event) => {
+        if (inModeMenu(event.relatedTarget)) return;
+        if (open && !event.currentTarget.contains(event.relatedTarget as Node | null) && event.relatedTarget) onPeekChange(false);
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || !open || inModeMenu(event.target)) return;
+        // A focused button's tooltip can consume Escape in the capture phase.
+        // Close the peek with it, while leaving portaled controls and editors alone.
+        if (!event.currentTarget.contains(event.target as Node)) return;
+        if (event.defaultPrevented && !(event.target instanceof HTMLButtonElement || event.target instanceof HTMLAnchorElement)) return;
+        event.stopPropagation();
+        clearTimeout(timer.current);
+        onPeekChange(false);
+        // The panel over the page closes and focus returns to the rail without reopening it.
+        setTimeout(() => {
+          const railPanel = frame.current?.querySelector('[data-sidebar-rail]');
+          const opener = focusOrigin.current;
+          const target = opener && railPanel?.contains(opener)
+            ? opener
+            : railPanel?.querySelector<HTMLElement>('a[href], button');
+          focusOrigin.current = null;
+          quiet.current = true;
+          target?.focus({ preventScroll: true });
+          quiet.current = false;
+        }, 0);
+      }}
+    >
+      {rail ? (
+        <div data-sidebar-rail="" className="h-full" inert={open ? true : undefined}>
+          {render(true)}
+        </div>
+      ) : (
+        <div className="h-full overflow-clip">{render(false)}</div>
+      )}
+      {(hover || open) && (
+        <div
+          data-sidebar-peek=""
+          data-open={open}
+          inert={!open}
+          aria-hidden={!open}
+          className="absolute inset-y-0 left-0 z-40 overflow-clip border-sidebar-border border-r bg-sidebar"
+          style={{ width: open ? width : SIDEBAR_RAIL }}
+        >
+          <div className="h-full" style={{ width: width - 1 }}>{render(false)}</div>
+        </div>
+      )}
+      {!rail && (
+        // biome-ignore lint/a11y/useSemanticElements: a focusable separator is the ARIA pattern for a resizable splitter.
+        <div
+          role="separator"
+          tabIndex={0}
+          aria-orientation="vertical"
+          aria-label={t('sidebar.resize')}
+          aria-valuemin={SIDEBAR_MIN}
+          aria-valuemax={SIDEBAR_MAX}
+          aria-valuenow={width}
+          title={t('sidebar.resize')}
+          className="group -right-1.5 absolute inset-y-0 z-30 w-3 cursor-col-resize touch-none outline-none"
+          onPointerDown={startResize}
+          onPointerMove={moveResize}
+          onPointerUp={endResize}
+          onPointerCancel={endResize}
+          onLostPointerCapture={endResize}
+          onKeyDown={keyResize}
+          onDoubleClick={() => setSidebarLayout({ width: SIDEBAR_DEFAULT })}
+        >
+          <span
+            className={`mx-auto block h-full w-0.5 transition-colors group-hover:bg-ring group-focus-visible:bg-ring ${dragging ? 'bg-ring' : 'bg-transparent'}`}
+            aria-hidden="true"
+          />
+        </div>
+      )}
+    </aside>
+  );
+}

@@ -1,0 +1,176 @@
+{
+  "id": "projects",
+  "lens": "projects",
+  "title": {
+    "en": "Project tracker",
+    "vi": "Theo dõi dự án"
+  },
+  "description": {
+    "en": "Connect projects, owners, and tasks.",
+    "vi": "Liên kết dự án, người phụ trách và công việc."
+  },
+  "generate": {
+    "en": "Draft example tasks for the next milestone with owners and deadlines.",
+    "vi": "Tạo công việc mẫu cho mốc tiếp theo với người phụ trách và hạn."
+  },
+  "ask": {
+    "en": "Which projects have open tasks, and who owns them?",
+    "vi": "Dự án nào còn công việc mở và ai phụ trách?"
+  },
+  "tour": ["relations", "graph", "chat", "insights"],
+  "collections": [
+    {
+      "id": "owners",
+      "name": {
+        "en": "Project owners",
+        "vi": "Người phụ trách"
+      },
+      "fields": [
+        {
+          "key": "name",
+          "label": {
+            "en": "Name",
+            "vi": "Tên"
+          },
+          "type": "text"
+        },
+        {
+          "key": "email",
+          "label": {
+            "en": "Email",
+            "vi": "Email"
+          },
+          "type": "text"
+        }
+      ],
+      "records": {
+        "en": [
+          {
+            "name": "An Pham",
+            "email": "an@example.com"
+          }
+        ],
+        "vi": [
+          {
+            "name": "An Pham",
+            "email": "an@example.com"
+          }
+        ]
+      }
+    },
+    {
+      "id": "projects",
+      "name": {
+        "en": "Projects",
+        "vi": "Dự án"
+      },
+      "fields": [
+        {
+          "key": "title",
+          "label": {
+            "en": "Title",
+            "vi": "Tiêu đề"
+          },
+          "type": "text"
+        },
+        {
+          "key": "owner",
+          "label": {
+            "en": "Owner",
+            "vi": "Người phụ trách"
+          },
+          "type": "relation",
+          "target": "owners"
+        },
+        {
+          "key": "summary",
+          "label": {
+            "en": "Summary",
+            "vi": "Tóm tắt"
+          },
+          "type": "longtext"
+        }
+      ],
+      "records": {
+        "en": [
+          {
+            "title": "Research portal",
+            "owner": "@owners/0",
+            "summary": "Publish an accessible index of the study results."
+          }
+        ],
+        "vi": [
+          {
+            "title": "Cổng nghiên cứu",
+            "owner": "@owners/0",
+            "summary": "Công bố chỉ mục dễ tiếp cận cho kết quả nghiên cứu."
+          }
+        ]
+      }
+    },
+    {
+      "id": "tasks",
+      "name": {
+        "en": "Project tasks",
+        "vi": "Công việc dự án"
+      },
+      "fields": [
+        {
+          "key": "title",
+          "label": {
+            "en": "Title",
+            "vi": "Tiêu đề"
+          },
+          "type": "text"
+        },
+        {
+          "key": "project",
+          "label": {
+            "en": "Project",
+            "vi": "Dự án"
+          },
+          "type": "relation",
+          "target": "projects"
+        },
+        {
+          "key": "due",
+          "label": {
+            "en": "Due date",
+            "vi": "Hạn chót"
+          },
+          "type": "date"
+        },
+        {
+          "key": "status",
+          "label": {
+            "en": "Status",
+            "vi": "Trạng thái"
+          },
+          "type": "choice",
+          "options": [
+            "Open",
+            "Done"
+          ]
+        }
+      ],
+      "records": {
+        "en": [
+          {
+            "title": "Review search prototype",
+            "project": "@projects/0",
+            "due": "2026-12-21",
+            "status": "Open"
+          }
+        ],
+        "vi": [
+          {
+            "title": "Xem nguyên mẫu tìm kiếm",
+            "project": "@projects/0",
+            "due": "2026-12-21",
+            "status": "Open"
+          }
+        ]
+      }
+    }
+  ]
+}

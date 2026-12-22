@@ -1,0 +1,137 @@
+import { Loading } from './loading';
+import { ChevronDown, Layers, X } from '@tuturuuu/icons/lucide';
+import { Button } from '@tuturuuu/ui/button';
+import { Popover, PopoverContent, PopoverTrigger } from '@tuturuuu/ui/popover';
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@tuturuuu/ui/command';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import type { ChatScope } from '../../chat/types';
+import { api } from '../api';
+import { chatQuery } from '../chat-api';
+import { useI18n } from '../i18n';
+import { collectionsQuery, titlesQuery } from '../queries';
+import { CollectionIcon } from './collection-icon';
+
+interface ScopeTitle {
+  id: string;
+  title: string | null;
+  collectionId: string | null;
+}
+
+export function ChatScopePicker({ threadId, scope, change, disabled, review }: {
+  threadId: string;
+  scope: ChatScope;
+  change: (scope: ChatScope) => void;
+  disabled: boolean;
+  review?: () => void;
+}) {
+  const { t, collectionName, errorMessage } = useI18n();
+  const client = useQueryClient();
+  const collections = useQuery(collectionsQuery);
+  const [open, setOpen] = useState(false);
+  const [q, setQuery] = useState('');
+  const titles = useQuery({ ...titlesQuery(q, undefined, 16), enabled: open });
+  const records = useQuery({
+    queryKey: ['titles', 'chat-scope', threadId, scope],
+    queryFn: ({ signal }) => api<ScopeTitle[]>('/api/chat/' + encodeURIComponent(threadId) + '/scope-titles', { signal }),
+    enabled: open && scope.kind === 'records',
+    staleTime: 0,
+    gcTime: 0,
+  });
+  const ready = scope.kind === 'all' || (collections.isSuccess && (scope.kind === 'collections' ||
+    (records.isSuccess && !records.isFetching && records.data.length === scope.ids.length &&
+      records.data.every((row, index) => row.id === scope.ids[index]))));
+  const pick = (kind: 'collections' | 'records', id: string) => {
+    if (disabled || (review && !ready)) return;
+    const ids = scope.kind === kind ? scope.ids : [];
+    if (!ids.includes(id)) change({ kind, ids: [...ids, id] });
+    setOpen(false);
+  };
+  function remove(id: string) {
+    if (scope.kind === 'all') return;
+    const ids = scope.ids.filter((item) => item !== id);
+    change(ids.length ? { kind: scope.kind, ids } : { kind: 'all' });
+  }
+
+  const names = scope.kind === 'collections' ? scope.ids.map((id) => {
+    const item = collections.data?.find((entry) => entry.id === id);
+    return { id, item, label: item ? collectionName(item) : collections.isPending ? '…' : t('chat.removedCollection') };
+  }) : scope.kind === 'records' && ready ? (records.data ?? []).map(({ id, title, collectionId }) => {
+    const item = collections.data?.find((entry) => entry.id === collectionId);
+    const name = title === null ? t('studio.recordMissing') : title || t('records.untitled');
+    return { id, item, label: name + (item ? ' · ' + collectionName(item) : '') };
+  }) : [];
+  const summary = scope.kind === 'records' ? t('ask.scopeSelection', { n: scope.ids.length })
+    : names.length ? names.map((item) => item.label).join(', ') : t('chat.allCollections');
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button variant="ghost" size="sm" className="min-w-0 max-w-full gap-1.5 text-muted-foreground"
+          disabled={disabled} aria-label={t('chat.changeScope') + ': ' + summary} title={summary}>
+          {names.length === 1 ? <CollectionIcon collection={names[0]!.item} /> : <Layers aria-hidden="true" />}
+          <span className="truncate">{summary}</span>
+          <ChevronDown aria-hidden="true" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="start" aria-label={t('chat.scope')} className="max-h-(--radix-popover-content-available-height) w-80 max-w-[calc(100vw-2rem)] overflow-y-auto p-0">
+        {scope.kind === 'records' && !ready && (
+          <div className="p-2 text-sm" role="status">
+            {records.isFetching || collections.isPending ? <Loading live={false} /> :
+              <Button size="sm" variant="outline" onClick={async () => {
+                await client.invalidateQueries({ queryKey: chatQuery(threadId).queryKey });
+                void client.invalidateQueries({ queryKey: ['titles', 'chat-scope', threadId], type: 'active' });
+                void client.invalidateQueries({ queryKey: collectionsQuery.queryKey });
+              }}>{t('studio.scopeRefresh')}</Button>}
+          </div>
+        )}
+        {scope.kind !== 'all' && (
+          <div className="flex max-h-[35dvh] flex-wrap gap-1 overflow-y-auto border-b p-2">
+            {names.map(({ id, item, label }) => (
+              <Button key={id} type="button" size="sm" variant="secondary" className="h-auto max-w-full py-1 text-left"
+                disabled={disabled} onClick={() => remove(id)} aria-label={t('chat.removeScope', { name: scope.kind === 'records' ? label + ' · ' + id.slice(0, 8) : label })}>
+                <CollectionIcon collection={item} /><span className="min-w-0 whitespace-normal wrap-anywhere" title={id}>
+                  {label}
+                  {scope.kind === 'records' && <span className="block font-mono text-muted-foreground text-xs">{id.slice(0, 8)}</span>}
+                </span><X aria-hidden="true" />
+              </Button>
+            ))}
+            <Button type="button" size="sm" variant="ghost" disabled={disabled} onClick={() => change({ kind: 'all' })}>
+              {t('chat.clearScope')}
+            </Button>
+          </div>
+        )}
+        {review && <div className="border-b p-2">
+          {scope.kind === 'all' && <p className="mb-2 text-sm">{summary}</p>}
+          <Button type="button" size="sm" className="w-full" disabled={!ready || disabled}
+            onClick={() => { review(); setOpen(false); }}>{t('studio.useScope')}</Button>
+        </div>}
+        <Command shouldFilter={false} className="h-auto">
+          <CommandInput value={q} onValueChange={setQuery} placeholder={t('chat.findScope')} />
+          <CommandList>
+            {collections.error || titles.error
+              ? <p role="alert" className="p-3 text-destructive text-sm">{errorMessage(collections.error ?? titles.error)}</p>
+              : collections.isPending || titles.isPending
+                ? <Loading className="p-3" />
+                : <CommandEmpty>{t('palette.empty')}</CommandEmpty>}
+            <CommandGroup heading={t('chat.collections')}>
+              {collections.data?.filter((item) => collectionName(item).toLowerCase().includes(q.toLowerCase())).map((item) => (
+                <CommandItem key={item.id} value={item.id} title={collectionName(item)} onSelect={() => pick('collections', item.id)}>
+                  <CollectionIcon collection={item} />
+                  <span className="menu-label">{collectionName(item)}</span>
+                </CommandItem>
+              ))}
+            </CommandGroup>
+            <CommandGroup heading={t('chat.records')}>
+              {titles.data?.map((item) => (
+                <CommandItem key={item.id} value={item.id} title={item.title} onSelect={() => pick('records', item.id)}>
+                  <span className="menu-label">{item.title || t('records.untitled')}</span>
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          </CommandList>
+        </Command>
+      </PopoverContent>
+    </Popover>
+  );
+}

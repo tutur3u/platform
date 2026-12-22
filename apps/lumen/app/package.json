@@ -1,0 +1,77 @@
+{
+  "name": "lumen",
+  "version": "0.5.0",
+  "private": true,
+  "type": "module",
+  "description": "Local-first structured data, generated with your own LLM keys",
+  "engines": {
+    "bun": ">=1.3.0"
+  },
+  "scripts": {
+    "lumen": "bun src/cli.ts",
+    "build:release": "bun release/build.ts",
+    "start": "bun src/cli.ts start",
+    "test": "bun test ./test",
+    "typecheck": "tsc --noEmit",
+    "verify": "bun run typecheck && bun run test"
+  },
+  "dependencies": {
+    "@ai-sdk/anthropic": "4.0.119",
+    "@ai-sdk/google": "4.0.137",
+    "@ai-sdk/openai": "4.0.133",
+    "@fontsource-variable/inter": "^5.3.2",
+    "@fontsource-variable/nunito": "^5.3.1",
+    "@google/genai": "3.9.0",
+    "@mozilla/readability": "0.6.0",
+    "@streamdown/code": "2.0.1",
+    "@streamdown/math": "1.1.0",
+    "@streamdown/mermaid": "1.0.5",
+    "@tailwindcss/typography": "0.5.20",
+    "@tanstack/ai": "1.13.1",
+    "@tanstack/ai-openai": "1.3.0",
+    "@tanstack/react-form": "1.33.6",
+    "@tanstack/react-hotkeys": "0.35.0",
+    "@tanstack/react-pacer": "0.24.1",
+    "@tanstack/react-query": "5.108.7",
+    "@tanstack/react-router": "1.171.0",
+    "@tanstack/react-table": "9.3.1",
+    "@tanstack/react-virtual": "3.14.34",
+    "@tuturuuu/ui": "0.41.0",
+    "@visual-json/core": "0.4.0",
+    "ai": "7.1.4",
+    "bun-plugin-tailwind": "0.1.2",
+    "d3-force": "^3.0.1",
+    "exceljs": "4.4.0",
+    "ipaddr.js": "2.5.0",
+    "katex": "0.19.1",
+    "linkedom": "0.18.15",
+    "mammoth": "1.13.1",
+    "node-llama-cpp": "3.22.4",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "recharts": "3.11.3",
+    "robots-parser": "3.1.2",
+    "sonner": "2.0.8",
+    "streamdown": "2.8.2",
+    "tailwindcss": "4.3.5",
+    "tuturuuu": "0.33.0",
+    "unpdf": "3.0.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/bun": "1.4.5",
+    "@types/d3-force": "^3.0.10",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "typescript": "7.0.2"
+  },
+  "trustedDependencies": [
+    "@parcel/watcher",
+    "@swc/core",
+    "baileys",
+    "protobufjs"
+  ],
+  "overrides": {
+    "@tuturuuu/ai": "file:./vendor/no-ai"
+  }
+}

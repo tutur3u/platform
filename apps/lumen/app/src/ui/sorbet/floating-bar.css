@@ -1,0 +1,89 @@
+/*
+  Concentric corners for floating bars, docks, toolbars and segmented tracks.
+  A control's radius is the container radius minus the container padding, so
+  both corners share one centre. Change a shape here only; components read
+  these variables and never hardcode a second radius.
+
+  Floating bar: --radius-bar is half the control height plus the padding, so
+  the bar is a capsule and every control inside is a full pill (the shape of
+  the mobile dock). For a rounded rectangle, set --bar-radius-max to a length
+  (for example 1rem); --radius-bar-inner follows.
+
+  Segmented track (Tabs list): the same rule with its own padding.
+*/
+
+:root {
+  --bar-padding: 0.375rem;
+  --bar-gap: 0.25rem;
+  --bar-control-height: 2rem;
+  --bar-separator-height: 1.25rem;
+  /* With --bar-gap on both sides, the separator gets --bar-padding of space. */
+  --bar-separator-margin: calc(var(--bar-padding) - var(--bar-gap));
+  /* Caps the capsule; a length such as 1rem gives a rounded rectangle. */
+  --bar-radius-max: 9999px;
+  --radius-bar: min(
+    var(--bar-radius-max),
+    calc(var(--bar-control-height) / 2 + var(--bar-padding))
+  );
+  --radius-bar-inner: max(
+    0.125rem,
+    calc(var(--radius-bar) - var(--bar-padding))
+  );
+
+  --segment-padding: 0.25rem;
+  --radius-segment: var(--radius-lg);
+  --radius-segment-inner: max(
+    0.125rem,
+    calc(var(--radius-segment) - var(--segment-padding))
+  );
+}
+
+/*
+  A custom property that uses var() resolves where it is declared, so the
+  :root values above only see the :root inputs. Redeclare every derived value
+  on each container, so a bar that sets its own control height or padding
+  (for example [--bar-control-height:2.5rem]) gets the matching radii. In the
+  base layer, so a utility on the container still overrides any of them.
+*/
+@layer base {
+  :where([data-slot="floating-bar"]) {
+    --bar-separator-margin: calc(var(--bar-padding) - var(--bar-gap));
+    --radius-bar: min(
+      var(--bar-radius-max),
+      calc(var(--bar-control-height) / 2 + var(--bar-padding))
+    );
+    --radius-bar-inner: max(
+      0.125rem,
+      calc(var(--radius-bar) - var(--bar-padding))
+    );
+  }
+
+  :where([data-slot="tabs-list"]) {
+    --radius-segment-inner: max(
+      0.125rem,
+      calc(var(--radius-segment) - var(--segment-padding))
+    );
+  }
+}
+
+/*
+  Sorbet gives buttons, inputs and select triggers its own radius variables
+  (sorbet.css). Inside a bar they take the concentric inner radius instead,
+  inherited from the bar; FloatingBar's own utility already rounds buttons
+  and sized tooltip triggers. Same specificity as the sorbet.css slot rules
+  and later, so this wins; in @layer components, so a caller's utility on a
+  control still wins.
+*/
+@layer components {
+  :root[data-ui="sorbet"]
+    :where([data-slot="floating-bar"])
+    :where(
+      [data-slot="button"],
+      [data-slot="tooltip-trigger"][data-size],
+      [data-slot="input"],
+      [data-slot="select-trigger"]
+    ) {
+    --button-radius: var(--radius-bar-inner);
+    --field-radius: var(--radius-bar-inner);
+  }
+}

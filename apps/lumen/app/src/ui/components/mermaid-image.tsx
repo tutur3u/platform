@@ -1,0 +1,62 @@
+import { useEffect, useId, useState } from 'react';
+import { useI18n } from '../i18n';
+import { resolvedTheme } from '../theme';
+
+interface ImageResult {
+  source: string;
+  theme: string;
+  uri?: string;
+  alt?: string;
+}
+
+let renders: Promise<unknown> = Promise.resolve();
+
+/** Draw a diagram as an image so its markup is isolated from the Lumen document. */
+export function MermaidImage({ source }: { source: string }) {
+  const { t } = useI18n();
+  const id = useId().replace(/\W/g, '');
+  const theme = resolvedTheme();
+  const [result, setResult] = useState<ImageResult>();
+  useEffect(() => {
+    let active = true;
+    const render = async () => {
+      if (!active) return;
+      if (source.length > 12_000 || /^\s*---|%%\s*\{/m.test(source)) throw new Error();
+      const { createMermaidPlugin } = await import('@streamdown/mermaid');
+      const css = getComputedStyle(document.documentElement);
+      const color = (token: string) => css.getPropertyValue(token).trim();
+      const plugin = createMermaidPlugin({ config: {
+        securityLevel: 'strict', startOnLoad: false, suppressErrorRendering: true,
+        maxTextSize: 12_000, maxEdges: 120, theme: 'base', htmlLabels: false,
+        themeVariables: {
+          darkMode: theme === 'dark',
+          fontFamily: 'Nunito Variable, sans-serif',
+          background: color('--background'), primaryColor: color('--muted'),
+          primaryTextColor: color('--foreground'), primaryBorderColor: color('--sorbet-field-stroke'),
+          lineColor: color('--muted-foreground'), secondaryColor: color('--accent'),
+          tertiaryColor: color('--card'),
+        },
+      }});
+      const { svg } = await plugin.getMermaid().render(`lumenDiagram${id}`, source);
+      // Remove any local sandbox artifacts if a renderer reports an error.
+      document.getElementById(`dlumenDiagram${id}`)?.remove();
+      const alt = /^\s*accTitle\s*:\s*(.+)$/m.exec(source)?.[1]?.slice(0, 200);
+      if (active) setResult({ source, theme, uri: `data:image/svg+xml,${encodeURIComponent(svg)}`, alt });
+    };
+    renders = renders.then(render).catch(() => {
+      document.getElementById(`dlumenDiagram${id}`)?.remove();
+      if (active) setResult({ source, theme });
+    });
+    return () => { active = false; };
+  }, [id, source, theme]);
+
+  const current = result?.source === source && result.theme === theme ? result : undefined;
+  return (
+    <figure className="min-w-0 overflow-auto rounded-lg border bg-card p-3">
+      {current?.uri
+        ? <img src={current.uri} alt={current.alt || t('markdown.diagram')} className="mx-auto block max-w-full" />
+        : <p className="text-muted-foreground" role="status">{t(current ? 'markdown.diagramFailed' : 'markdown.diagramLoading')}</p>}
+      {current && <details className="mt-2"><summary className="cursor-pointer text-muted-foreground text-xs">{t('markdown.diagramSource')}</summary><pre className="overflow-auto text-xs">{source}</pre></details>}
+    </figure>
+  );
+}

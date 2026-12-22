@@ -1,0 +1,5 @@
+{
+  "mcpServers": {
+    "lumen": { "command": "lumen-mcp", "args": [] }
+  }
+}

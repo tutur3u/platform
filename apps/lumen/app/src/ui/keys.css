@@ -1,0 +1,116 @@
+/*
+  AI keys (Settings > Models) and the key choice under a model picker.
+  Layout works in every design; the Sorbet rules below are scoped under
+  html[data-ui="sorbet"] and read the shared semantic tokens only.
+  The rules are unlayered: this file is loaded by its components, before the
+  app declares its layers, so a layer here would sit below Tailwind's reset.
+  They use their own class names only, so no utility is overridden.
+*/
+
+.keys-provider-badge {
+  display: flex;
+  align-items: center;
+  background: var(--muted);
+  color: var(--muted-foreground);
+  border-radius: 999px;
+  padding: 0.2rem 0.5rem;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  max-width: 100%;
+  gap: 0.35rem;
+}
+
+.keys-empty {
+  text-align: center;
+  padding: 1rem;
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+}
+
+.keys-slots {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  container-type: inline-size;
+}
+
+.keys-slots li + li {
+  border-top: 1px solid var(--border);
+}
+
+.keys-slot {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem;
+}
+
+.keys-slot-name, .keys-slot-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.keys-slot-actions {
+  justify-content: flex-end;
+}
+
+@container (max-width: 29rem) {
+  .keys-slot-name > :first-child { flex-basis: 100%; }
+  .keys-slot-actions { flex-direction: column-reverse; align-items: end; }
+}
+
+.keys-entry {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.25rem 0.75rem;
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.keys-entry dt {
+  color: var(--muted-foreground);
+}
+
+.keys-entry dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono, ui-monospace, monospace);
+}
+
+.keys-command {
+  display: block;
+  padding: 0.5rem 0.75rem;
+  overflow-wrap: anywhere;
+  border-radius: var(--radius);
+  background: var(--muted);
+  font-size: 0.75rem;
+}
+
+.key-choice {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+}
+
+/* One line: the label gives way, its full text stays in its title. */
+.key-choice label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.key-choice button {
+  flex-shrink: 0;
+}
+
+:root[data-ui="sorbet"] :where(.keys-command) {
+  border-radius: var(--sorbet-control-radius, var(--radius));
+}

@@ -74,6 +74,7 @@
   "learn-cloudflare.yaml": ["path-filters", "planner-affected-gate"],
   "lettin-cloudflare.yaml": ["path-filters", "planner-affected-gate"],
   "lms-cloudflare.yaml": ["path-filters"],
+  "lumen-release.yaml": ["always"],
   "mail-calendar-tasks-builds.yaml": ["path-filters"],
   "mail-cloudflare.yaml": ["path-filters", "planner-affected-gate"],
   "mail-e2e-report-only.yaml": ["always"],

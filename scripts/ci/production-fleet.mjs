@@ -243,6 +243,7 @@ export const PRODUCTION_FLEET = {
   redis: inactive('local infrastructure, not a Worker'),
   mobile: inactive('store releases, not a Worker'),
   'easy-learning-center': inactive('partner store releases, not a Worker'),
+  lumen: inactive('desktop releases (lumen-release.yaml), not a Worker'),
   docs: inactive('Mintlify, not a Worker'),
   'docs-realtime': inactive('qualification only; no production publisher'),
   'research-pipeline': inactive(

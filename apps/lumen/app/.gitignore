@@ -1,0 +1,16 @@
+node_modules/
+dist/
+.lumen/
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+secrets.json
+session-token
+*.lumenbak
+.env
+.env.*
+*.log
+.DS_Store
+desktop/profile/
+desktop/lumen-darwin-arm64

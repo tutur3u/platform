@@ -7,6 +7,7 @@ const INTERNAL_NON_COMMERCIAL_APP_DIRECTORIES = new Set([
   'research', // Staff and partner research workspace, not sold.
   'research-pipeline', // Internal service, not sold.
   'mount-acceptance-signer', // Internal receipt signer Worker, not sold.
+  'lumen', // Free local research app without an account or paid tier.
   'easy-learning-center', // Partner Flutter parent app for EASY Learning Center, not a self-serve tier entitlement.
 ]);
 

@@ -1,0 +1,132 @@
+{
+  "id": "research",
+  "lens": "research",
+  "title": {
+    "en": "Research notes",
+    "vi": "Ghi chú nghiên cứu"
+  },
+  "description": {
+    "en": "Keep sources, notes, tags, and wikilinks together.",
+    "vi": "Lưu nguồn, ghi chú, thẻ và liên kết wiki cùng nhau."
+  },
+  "generate": {
+    "en": "Draft a research note with a question, a method, and one limitation.",
+    "vi": "Viết ghi chú nghiên cứu gồm câu hỏi, phương pháp và một hạn chế."
+  },
+  "ask": {
+    "en": "What findings are supported by the linked sources?",
+    "vi": "Những phát hiện nào được các nguồn liên kết hỗ trợ?"
+  },
+  "tour": ["import", "relations", "graph", "embeddings", "chat"],
+  "collections": [
+    {
+      "id": "sources",
+      "name": {
+        "en": "Research sources",
+        "vi": "Nguồn nghiên cứu"
+      },
+      "fields": [
+        {
+          "key": "title",
+          "label": {
+            "en": "Title",
+            "vi": "Tiêu đề"
+          },
+          "type": "text"
+        },
+        {
+          "key": "url",
+          "label": {
+            "en": "URL",
+            "vi": "Đường dẫn"
+          },
+          "type": "text"
+        },
+        {
+          "key": "summary",
+          "label": {
+            "en": "Summary",
+            "vi": "Tóm tắt"
+          },
+          "type": "longtext"
+        }
+      ],
+      "records": {
+        "en": [
+          {
+            "title": "Search study",
+            "url": "https://example.com/search-study",
+            "summary": "Compared two search designs using task completion times."
+          }
+        ],
+        "vi": [
+          {
+            "title": "Nghiên cứu tìm kiếm",
+            "url": "https://example.com/search-study",
+            "summary": "So sánh thời gian hoàn thành tác vụ của hai thiết kế tìm kiếm."
+          }
+        ]
+      }
+    },
+    {
+      "id": "notes",
+      "name": {
+        "en": "Research notes",
+        "vi": "Ghi chú nghiên cứu"
+      },
+      "fields": [
+        {
+          "key": "title",
+          "label": {
+            "en": "Title",
+            "vi": "Tiêu đề"
+          },
+          "type": "text"
+        },
+        {
+          "key": "source",
+          "label": {
+            "en": "Source",
+            "vi": "Nguồn"
+          },
+          "type": "relation",
+          "target": "sources"
+        },
+        {
+          "key": "body",
+          "label": {
+            "en": "Notes",
+            "vi": "Ghi chú"
+          },
+          "type": "longtext"
+        },
+        {
+          "key": "tags",
+          "label": {
+            "en": "Tags",
+            "vi": "Thẻ"
+          },
+          "type": "text"
+        }
+      ],
+      "records": {
+        "en": [
+          {
+            "title": "Search evaluation",
+            "source": "@sources/0",
+            "body": "[[Search study]] measures completion speed. Check results for mobile readers.",
+            "tags": "search, evaluation"
+          }
+        ],
+        "vi": [
+          {
+            "title": "Đánh giá tìm kiếm",
+            "source": "@sources/0",
+            "body": "[[Nghiên cứu tìm kiếm]] đo tốc độ hoàn thành. Kiểm tra kết quả trên thiết bị di động.",
+            "tags": "tìm kiếm, đánh giá"
+          }
+        ]
+      }
+    }
+  ]
+}

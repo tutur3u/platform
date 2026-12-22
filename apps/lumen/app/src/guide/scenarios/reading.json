@@ -1,0 +1,136 @@
+{
+  "id": "reading",
+  "lens": "education",
+  "title": {
+    "en": "Reading list",
+    "vi": "Danh sách đọc"
+  },
+  "description": {
+    "en": "Track what to read and capture takeaways.",
+    "vi": "Theo dõi tài liệu cần đọc và lưu ý chính."
+  },
+  "generate": {
+    "en": "Suggest fictional reading notes on research workflows with one takeaway each.",
+    "vi": "Đề xuất ghi chú đọc giả lập về quy trình nghiên cứu, mỗi mục một ý chính."
+  },
+  "ask": {
+    "en": "What should I read first, and why?",
+    "vi": "Tôi nên đọc gì trước và vì sao?"
+  },
+  "tour": ["import", "generate", "chat"],
+  "collections": [
+    {
+      "id": "topics",
+      "name": {
+        "en": "Reading topics",
+        "vi": "Chủ đề đọc"
+      },
+      "fields": [
+        {
+          "key": "name",
+          "label": {
+            "en": "Name",
+            "vi": "Tên"
+          },
+          "type": "text"
+        },
+        {
+          "key": "body",
+          "label": {
+            "en": "Notes",
+            "vi": "Ghi chú"
+          },
+          "type": "longtext"
+        }
+      ],
+      "records": {
+        "en": [
+          {
+            "name": "Research methods",
+            "body": "Collect approachable guides."
+          }
+        ],
+        "vi": [
+          {
+            "name": "Phương pháp nghiên cứu",
+            "body": "Thu thập tài liệu dễ tiếp cận."
+          }
+        ]
+      }
+    },
+    {
+      "id": "reading",
+      "name": {
+        "en": "Reading list",
+        "vi": "Danh sách đọc"
+      },
+      "fields": [
+        {
+          "key": "title",
+          "label": {
+            "en": "Title",
+            "vi": "Tiêu đề"
+          },
+          "type": "text"
+        },
+        {
+          "key": "url",
+          "label": {
+            "en": "URL",
+            "vi": "Đường dẫn"
+          },
+          "type": "text"
+        },
+        {
+          "key": "topic",
+          "label": {
+            "en": "Topic",
+            "vi": "Chủ đề"
+          },
+          "type": "relation",
+          "target": "topics"
+        },
+        {
+          "key": "status",
+          "label": {
+            "en": "Status",
+            "vi": "Trạng thái"
+          },
+          "type": "choice",
+          "options": [
+            "Open",
+            "Done"
+          ]
+        },
+        {
+          "key": "body",
+          "label": {
+            "en": "Notes",
+            "vi": "Ghi chú"
+          },
+          "type": "longtext"
+        }
+      ],
+      "records": {
+        "en": [
+          {
+            "title": "Planning a usability study",
+            "url": "https://example.com/usability",
+            "topic": "@topics/0",
+            "status": "Open",
+            "body": "Read before designing the interview."
+          }
+        ],
+        "vi": [
+          {
+            "title": "Lập kế hoạch nghiên cứu khả dụng",
+            "url": "https://example.com/usability",
+            "topic": "@topics/0",
+            "status": "Open",
+            "body": "Đọc trước khi thiết kế phỏng vấn."
+          }
+        ]
+      }
+    }
+  ]
+}

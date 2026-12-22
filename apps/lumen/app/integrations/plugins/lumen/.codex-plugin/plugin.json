@@ -1,0 +1,7 @@
+{
+  "name": "lumen",
+  "version": "1.0.0",
+  "description": "Explore one local Lumen project and make explicitly authorized edits through MCP.",
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json"
+}

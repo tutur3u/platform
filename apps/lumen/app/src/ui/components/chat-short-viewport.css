@@ -1,0 +1,24 @@
+/* Leave room to read the conversation above a phone keyboard. */
+@media (max-height: 440px) and (max-width: 767px) {
+  #guide-chat header:has(+ .chat-stage) {
+    padding-block: 0.25rem;
+  }
+
+  #guide-chat header:has(+ .chat-stage) h2 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  #guide-chat .chat-dock {
+    padding-block: 0.25rem;
+  }
+
+  #guide-chat textarea {
+    max-height: 3.5rem;
+    padding-block: 0.25rem;
+    overflow-y: auto;
+  }
+}

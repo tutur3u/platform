@@ -1,0 +1,33 @@
+import type { Store } from '../db/store';
+import { LumenError } from '../errors';
+import { LOCAL_PROVIDERS, localBaseURL, probeLocal, setLocalBaseURL } from '../llm/local';
+import type { Fetch } from '../net/pinned-fetch';
+import type { Route } from './router';
+
+/** Local model servers: their address, whether they answer and which models they have. */
+export function localRoutes(store: Store, baseFetch?: Fetch): Route[] {
+  const find = (id: string) => {
+    const provider = LOCAL_PROVIDERS.find((item) => item.id === id);
+    if (!provider) throw new LumenError('unknown_provider', 404);
+    return provider;
+  };
+  const describe = async (provider: (typeof LOCAL_PROVIDERS)[number]) => ({
+    id: provider.id,
+    label: provider.label,
+    defaultBaseURL: provider.defaultBaseURL,
+    ...(await probeLocal(provider, localBaseURL(store, provider), baseFetch)),
+  });
+  return [
+    { method: 'GET', path: '/api/local-providers', handle: () => Promise.all(LOCAL_PROVIDERS.map(describe)) },
+    { method: 'GET', path: '/api/local-providers/:id', handle: ({ params }) => describe(find(params.id as string)) },
+    {
+      method: 'PUT',
+      path: '/api/local-providers/:id',
+      handle: ({ params, body }) => {
+        const provider = find(params.id as string);
+        setLocalBaseURL(store, provider, body.baseURL);
+        return describe(provider);
+      },
+    },
+  ];
+}

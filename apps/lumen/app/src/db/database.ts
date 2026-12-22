@@ -1,0 +1,169 @@
+import { STUDIO_MIGRATION, STUDIO_ORIGIN_MIGRATION } from '../studio/migration';
+import { WORKSPACE_MIGRATION } from '../workspaces/catalog';
+import { DIRECT_HISTORY_MIGRATION } from '../data/direct-history-migration';
+import { LEARNING_MIGRATION, CONSENT_MIGRATION } from '../learning/migration';
+import { PLAN_MIGRATION } from '../plans/migration';
+import { Database } from 'bun:sqlite';
+import { chmodSync } from 'node:fs';
+import { AUDIT_MIGRATION } from '../audit/migration';
+import { RAW_MIGRATION } from '../data/raw-migration';
+import { HISTORY_MIGRATION } from '../data/history-migration';
+import { CHAT_MIGRATION } from '../chat/migration';
+import { USAGE_ANALYTICS_MIGRATION } from '../usage/migration';
+import { LumenError } from '../errors';
+
+/** Append only. The index + 1 is the schema version stored in the file. */
+export const MIGRATIONS = [
+  `
+  CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+  CREATE TABLE collections (
+    id TEXT PRIMARY KEY,
+    kind TEXT NOT NULL,
+    name TEXT NOT NULL,
+    fields TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    updated_by TEXT NOT NULL,
+    deleted INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE TABLE records (
+    id TEXT PRIMARY KEY,
+    collection_id TEXT NOT NULL REFERENCES collections(id),
+    data TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    updated_by TEXT NOT NULL,
+    deleted INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX records_by_collection ON records (collection_id, deleted, created_at);
+  CREATE TABLE generations (
+    id TEXT PRIMARY KEY,
+    collection_id TEXT NOT NULL,
+    provider TEXT NOT NULL,
+    model TEXT NOT NULL,
+    prompt TEXT NOT NULL,
+    requested INTEGER NOT NULL,
+    created INTEGER NOT NULL,
+    error TEXT,
+    created_at INTEGER NOT NULL
+  );
+  `,
+  // 2: links between records, from relation fields and [[wikilinks]] in text, and
+  // stored embeddings. Both are indexes rebuilt from record data, so adding them
+  // changes no existing row; the store fills the link index once on first open.
+  `
+  CREATE TABLE links (
+    source_id TEXT NOT NULL REFERENCES records(id),
+    field TEXT NOT NULL,
+    label TEXT NOT NULL,
+    target_id TEXT REFERENCES records(id),
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (source_id, field, label)
+  );
+  CREATE INDEX links_by_target ON links (target_id);
+  CREATE TABLE embeddings (
+    record_id TEXT NOT NULL REFERENCES records(id),
+    model TEXT NOT NULL,
+    hash TEXT NOT NULL,
+    vector BLOB NOT NULL,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (record_id, model)
+  );
+  `,
+  // Revisions allow stale vectors to be skipped by queries and found by bounded indexing.
+  `
+  ALTER TABLE embeddings ADD COLUMN record_version INTEGER;
+  ALTER TABLE embeddings ADD COLUMN collection_version INTEGER;
+  ALTER TABLE embeddings ADD COLUMN endpoint TEXT;
+  `,
+  // Version 4 fences the implicit Off setting on upgraded databases.
+  'SELECT 1;',
+  `
+  CREATE TABLE ai_usage (
+    id INTEGER PRIMARY KEY,
+    ts INTEGER NOT NULL,
+    operation TEXT NOT NULL,
+    provider TEXT NOT NULL,
+    model TEXT NOT NULL,
+    input_tokens INTEGER,
+    output_tokens INTEGER,
+    total_tokens INTEGER,
+    cost_nanos INTEGER,
+    thread_id TEXT
+  );
+  CREATE INDEX ai_usage_by_time ON ai_usage (ts);
+  CREATE INDEX ai_usage_by_thread ON ai_usage (thread_id) WHERE thread_id IS NOT NULL;
+  `,
+  CHAT_MIGRATION,
+  HISTORY_MIGRATION,
+  RAW_MIGRATION,
+  AUDIT_MIGRATION,
+  `
+  ALTER TABLE ai_usage ADD COLUMN dataset_id TEXT;
+  ALTER TABLE ai_usage ADD COLUMN lens_id TEXT;
+  CREATE TABLE dataset_snapshots (
+    id TEXT PRIMARY KEY, collection_id TEXT NOT NULL, ts INTEGER NOT NULL, body TEXT NOT NULL
+  );
+  `,
+  USAGE_ANALYTICS_MIGRATION,
+  // A chosen icon per collection. Null keeps the icon of the collection's kind.
+  'ALTER TABLE collections ADD COLUMN icon TEXT;',
+  'ALTER TABLE chat_turns ADD COLUMN activity TEXT;',
+  LEARNING_MIGRATION,
+  PLAN_MIGRATION,
+  'ALTER TABLE records ADD COLUMN synthetic INTEGER NOT NULL DEFAULT 0 CHECK (synthetic IN (0, 1));',
+  CONSENT_MIGRATION,
+  DIRECT_HISTORY_MIGRATION,
+  WORKSPACE_MIGRATION,
+  STUDIO_MIGRATION,
+  STUDIO_ORIGIN_MIGRATION,
+];
+
+export function openDatabase(path: string, onMigration?: (from: number, to: number) => void, beforeMigration?: () => void) {
+  const db = new Database(path, { create: true, strict: true });
+  if (path !== ':memory:' && process.platform !== 'win32') chmodSync(path, 0o600);
+  db.run('PRAGMA journal_mode = WAL');
+  db.run('PRAGMA foreign_keys = ON');
+  db.run('PRAGMA busy_timeout = 5000');
+  // Deleted content is overwritten rather than left in free pages.
+  db.run('PRAGMA secure_delete = ON');
+  let from: number;
+  try {
+    from = migrate(db, beforeMigration);
+  } catch (error) {
+    db.close();
+    throw error;
+  }
+  if (from < MIGRATIONS.length && onMigration) {
+    try {
+      onMigration(from, MIGRATIONS.length);
+    } catch {
+      // Reporting must not affect a completed migration.
+    }
+  }
+  return db;
+}
+
+function migrate(db: Database, beforeMigration?: () => void) {
+  const row = db.query('PRAGMA user_version').get() as { user_version: number };
+  const current = row.user_version;
+  if (current > MIGRATIONS.length) {
+    throw new LumenError('database_too_new', 500, 'Update Lumen to open this database');
+  }
+  if (current > 0 && current < MIGRATIONS.length) beforeMigration?.();
+  for (let version = current; version < MIGRATIONS.length; version += 1) {
+    db.transaction(() => {
+      const sql = MIGRATIONS[version]!;
+      // Some preview databases already contain both consent columns.
+      const applied = sql === CONSENT_MIGRATION && db.query(
+        "SELECT COUNT(*) FROM pragma_table_info('chat_turns') WHERE name IN ('learning_mode','receipt_for') HAVING COUNT(*) = 2"
+      ).get();
+      if (!applied) db.exec(sql);
+      if (version === 3 && current !== 0) {
+        db.run("INSERT OR IGNORE INTO meta (key, value) VALUES ('setting.embeddings.provider', 'off')");
+      }
+      db.run(`PRAGMA user_version = ${version + 1}`);
+    })();
+  }
+  return current;
+}

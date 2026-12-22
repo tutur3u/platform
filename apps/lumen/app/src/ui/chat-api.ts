@@ -1,0 +1,92 @@
+import { queryOptions } from '@tanstack/react-query';
+import { useNavigate } from '@tanstack/react-router';
+import { useEffect } from 'react';
+import type { ChatDetail, ChatScope, ChatThread } from '../chat/types';
+import { api, ApiError } from './api';
+import { leaveDraft, openDraft } from './lib/chat-entry';
+import { preferenceKey } from './preferences';
+import type { Draft } from './components/chat-composer';
+import type { FailedMessage } from './components/conversation-pending';
+
+export const chatListQuery = (q: string) => queryOptions({
+  queryKey: ['chats', q],
+  queryFn: () => api<ChatThread[]>(`/api/chat?${new URLSearchParams({ q })}`),
+  placeholderData: (before) => before,
+});
+
+export const chatQuery = (id: string) => queryOptions({
+  queryKey: ['chat', id],
+  gcTime: 0,
+  retry: (count, error) => !(error instanceof ApiError && ['not_found', 'unauthorized', 'offline'].includes(error.code)) && count < 1,
+  queryFn: ({ signal }) => api<ChatDetail>(`/api/chat/${id}`, { signal }),
+});
+
+export const removalChannel = preferenceKey('lumen.chat.removed');
+
+export async function deleteConversation(id: string, request = api) {
+  try {
+    await request('/api/chat/' + encodeURIComponent(id), { method: 'DELETE' });
+  } catch (error) {
+    // A concurrent delete has already produced the requested state.
+    if (!(error instanceof ApiError && error.code === 'not_found')) throw error;
+  }
+}
+
+export type Destination = Pick<ChatThread, 'provider' | 'model'>;
+
+// Pin the target for the open composer. Pinning, renaming and refreshing a
+// conversation must never redirect a draft to another provider or model.
+export function composerDestination(current: Destination, patch: Partial<ChatThread>): Destination {
+  return patch.provider ? { provider: patch.provider, model: patch.model ?? '' } : current;
+}
+
+// Cache refreshes may revoke a selection but must never grant new context to a draft.
+export function retainedStudio(reviewed: ChatDetail['studio'], current: ChatDetail['studio']) {
+  const retained = reviewed.filter((entry) =>
+    current.some((item) => item.id === entry.id && item.updatedAt === entry.updatedAt));
+  return retained.length === reviewed.length ? reviewed : retained;
+}
+
+export function needsStudioReview(reviewed: ChatDetail['studio'], current: ChatDetail['studio']) {
+  return retainedStudio(reviewed, current).length !== current.length;
+}
+
+export interface ComposerState {
+  draft: Draft;
+  failures: FailedMessage[];
+}
+
+// A follow-up can already be in the composer by the time a streamed conflict arrives.
+export function recoverStaleSend(state: ComposerState, submitted: Draft | undefined, failed: FailedMessage): ComposerState {
+  const { draft } = state;
+  if (submitted && !draft.text && !draft.quote && !draft.editing) return { ...state, draft: submitted };
+  return { ...state, failures: [...state.failures, failed] };
+}
+
+// Keep drafts out of URLs, chat creation requests and persistent storage.
+// Consume after commit so a discarded render cannot lose the question.
+const prefills = new Map<string, string>();
+
+export function useChatPrefill(threadId: string) {
+  const text = prefills.get(threadId) ?? '';
+  useEffect(() => { prefills.delete(threadId); }, [threadId]);
+  return text;
+}
+
+export function useOpenChat() {
+  const navigate = useNavigate();
+  return async (scope: ChatScope = { kind: 'all' }, title?: string, prefill?: string) => {
+    const thread = await api<ChatThread>('/api/chat', { method: 'POST', body: { scope, title } });
+    if (prefill) {
+      prefills.set(thread.id, prefill);
+      setTimeout(() => prefills.delete(thread.id), 60_000);
+    }
+    try {
+      await navigate({ to: '/chat', search: { thread: openDraft(thread.id) } });
+    } catch (error) {
+      leaveDraft(thread.id);
+      prefills.delete(thread.id);
+      throw error;
+    }
+  };
+}

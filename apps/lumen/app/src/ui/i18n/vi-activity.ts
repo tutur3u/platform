@@ -1,0 +1,27 @@
+import type { enActivity } from './en-activity';
+
+export const viActivity: Record<keyof typeof enActivity, string> = {
+  'activity.title': 'Hoạt động trò chuyện',
+  'activity.mode': 'Chế độ suy luận',
+  'activity.standard': 'Tiêu chuẩn',
+  'activity.summary': 'Suy luận',
+  'activity.research': 'Nghiên cứu',
+  'activity.standardHint': 'Một câu trả lời kèm nguồn và thời gian xử lý.',
+  'activity.summaryHint': 'Yêu cầu tóm tắt suy luận nếu mô hình hỗ trợ. Các mô hình khác chỉ hiện hoạt động.',
+  'activity.researchHint': 'Lập kế hoạch rồi trả lời dựa trên dữ liệu. Mỗi tin nhắn gọi mô hình hai lần và có thể tốn thêm phí.',
+  'activity.steps': '{n} bước',
+  'activity.tokens': '{n} token suy luận',
+  'activity.checklist': 'Kế hoạch nghiên cứu',
+  'activity.explanation': 'Tóm tắt của mô hình',
+  'activity.history': 'Lượt trao đổi trước đó · {n}',
+  'activity.search': 'Tìm bản ghi trong phạm vi',
+  'activity.context': 'Bản ghi trong ngữ cảnh · {n}',
+  'activity.links': 'Bản ghi liên kết đã đưa vào · {n}',
+  'activity.outline': 'Lập kế hoạch kiểm tra dữ liệu',
+  'activity.answer': 'Tạo câu trả lời',
+  'activity.citations': 'Đối chiếu trích dẫn · {n}',
+  'activity.complete': 'Đã có câu trả lời',
+  'activity.unavailable': 'Mô hình không trả về bản tóm tắt.',
+  'activity.total': '{n} câu trả lời có nhật ký · {sources} nguồn riêng biệt được trích dẫn',
+  'activity.s': '{n} giây',
+};
