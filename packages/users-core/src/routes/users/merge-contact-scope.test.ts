@@ -73,13 +73,16 @@ describe('contact checks before a merge', () => {
     state.reads = [];
   });
 
-  it.each(cases)('%s refuses without both permissions', async (_, post, body) => {
-    for (const permission of ['delete_users', 'update_users']) {
-      state.missing = [permission];
-      expect((await call(post, body)).status).toBe(403);
+  it.each(cases)(
+    '%s refuses without both permissions',
+    async (_, post, body) => {
+      for (const permission of ['delete_users', 'update_users']) {
+        state.missing = [permission];
+        expect((await call(post, body)).status).toBe(403);
+      }
+      expect(state.adminClients).toBe(0);
     }
-    expect(state.adminClients).toBe(0);
-  });
+  );
 
   it.each(cases)(
     '%s looks contacts up in this workspace only',

@@ -26,11 +26,7 @@ export async function GET(request: Request, { params }: Params) {
     return access.response;
   }
 
-  const {
-    normalizedWsId: wsId,
-    permissions,
-    sbAdmin,
-  } = access.context;
+  const { normalizedWsId: wsId, permissions, sbAdmin } = access.context;
   if (!permissions || permissions.withoutPermission('view_transactions')) {
     return NextResponse.json({ message: 'Unauthorized' }, { status: 403 });
   }

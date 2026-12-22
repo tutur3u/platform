@@ -63,9 +63,12 @@ describe('contact and invoice counts', () => {
     [WorkspaceMembersStats, 'manage_workspace_members', 'workspace_users'],
     [InvoicesUsageStats, 'manage_finance', 'finance_invoices'],
     [InvoicesUsageStats, 'view_invoices', 'finance_invoices'],
-  ] as const)('counts one workspace with %o and %s', async (Stat, permission, table) => {
-    state.granted = [permission];
-    expect((await Stat({ wsId: 'ws-1' })).props.value).toBe(7);
-    expect(state.reads).toEqual([[table, 'ws_id', 'ws-1']]);
-  });
+  ] as const)(
+    'counts one workspace with %o and %s',
+    async (Stat, permission, table) => {
+      state.granted = [permission];
+      expect((await Stat({ wsId: 'ws-1' })).props.value).toBe(7);
+      expect(state.reads).toEqual([[table, 'ws_id', 'ws-1']]);
+    }
+  );
 });
