@@ -52,7 +52,6 @@ const { toastMock } = vi.hoisted(() => ({
   toastMock: vi.fn(),
 }));
 
-// Mock Cloudflare realtime client
 vi.mock('@tuturuuu/internal-api/realtime', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@tuturuuu/internal-api/realtime')>()),
   createRealtimeClient: vi.fn(),
