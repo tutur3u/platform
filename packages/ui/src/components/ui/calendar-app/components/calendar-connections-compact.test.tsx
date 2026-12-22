@@ -38,6 +38,7 @@ function state(statusInput: Partial<CalendarSyncStatusInput>) {
     manualSyncDisabled: false,
     microsoftAuthMutation: mutation(),
     needsReconnectAccounts: [],
+    ownCalendarIds: new Set<string>(),
     pauseFailedCalendarMutation: mutation(),
     providerAccountStatuses: {},
     retrySyncStatus: vi.fn(),
@@ -116,22 +117,27 @@ describe('CalendarConnectionsCompact workspace calendars', () => {
       ?.querySelector('button') as HTMLButtonElement;
 
   it.each([
-    [false, 1],
-    [true, 0],
-  ])('with calendarsReadOnly %s sends %s toggles', (readOnly, toggles) => {
-    const value = {
-      ...state({}),
-      ...calendars,
-      calendarsReadOnly: readOnly,
-    } as unknown as CalendarConnectionsManagerState;
-    openPopover(value);
-    fireEvent.click(toggleOf('Team'));
+    [false, [], 1],
+    [true, [], 0],
+    [true, ['primary'], 1],
+  ])(
+    'with calendarsReadOnly %s and own calendars %j sends %s toggles',
+    (readOnly, own, toggles) => {
+      const value = {
+        ...state({}),
+        ...calendars,
+        calendarsReadOnly: readOnly,
+        ownCalendarIds: new Set<string>(own),
+      } as unknown as CalendarConnectionsManagerState;
+      openPopover(value);
+      fireEvent.click(toggleOf('Team'));
 
-    expect(value.toggleWorkspaceCalendarMutation.mutate).toHaveBeenCalledTimes(
-      toggles
-    );
-    expect(screen.queryAllByText('calendar_manage_required')).toHaveLength(
-      readOnly ? 1 : 0
-    );
-  });
+      expect(
+        value.toggleWorkspaceCalendarMutation.mutate
+      ).toHaveBeenCalledTimes(toggles);
+      expect(screen.queryAllByText('calendar_manage_required')).toHaveLength(
+        readOnly ? 1 : 0
+      );
+    }
+  );
 });

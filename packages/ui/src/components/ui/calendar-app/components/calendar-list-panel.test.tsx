@@ -59,6 +59,7 @@ function panelState(
     manualSyncDisabled: false,
     microsoftAuthMutation: mutation(),
     needsReconnectAccounts: [],
+    ownCalendarIds: new Set<string>(),
     providerAccountStatuses: {},
     retrySyncStatus: vi.fn(),
     syncMutation: mutation(),
@@ -127,6 +128,19 @@ describe('CalendarListPanel', () => {
     // The caller's own provider calendars are not affected.
     fireEvent.click(screen.getByRole('button', { name: 'Holidays' }));
     expect(state.handleToggle).toHaveBeenCalled();
+  });
+
+  it('keeps own calendars toggleable without the permission', () => {
+    const state = panelState({
+      calendarsReadOnly: true,
+      ownCalendarIds: new Set(['primary']),
+    });
+    render(<CalendarListPanel state={state} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Personal' }));
+    expect(state.toggleWorkspaceCalendarMutation.mutate).toHaveBeenCalledWith({
+      id: 'primary',
+      is_enabled: false,
+    });
   });
 
   it('asks for confirmation before disconnecting an account', () => {

@@ -15,7 +15,7 @@ vi.mock('./calendar-sync-settings-panel', () => ({
 
 const mutation = () => ({ mutate: vi.fn(), isPending: false });
 
-function settingsState(calendarsReadOnly: boolean) {
+function settingsState(calendarsReadOnly: boolean, own: string[] = []) {
   return {
     accounts: [],
     calendarsByAccount: {},
@@ -32,6 +32,7 @@ function settingsState(calendarsReadOnly: boolean) {
     googleAuthMutation: mutation(),
     microsoftAuthMutation: mutation(),
     newCalendarName: '',
+    ownCalendarIds: new Set(own),
     providerAccountStatuses: {},
     resetCalendarDataMutation: mutation(),
     setNewCalendarName: vi.fn(),
@@ -106,5 +107,20 @@ describe('CalendarConnectionsSettingsContent workspace calendars', () => {
     expect(toggles).toHaveLength(2);
     for (const toggle of toggles) expect(toggle).toBeDisabled();
     expect(screen.getAllByText('calendar_manage_required')).toHaveLength(1);
+  });
+
+  it('lets a person hide their own calendar, but not delete it', () => {
+    const state = settingsState(true, ['custom-1']);
+    render(<CalendarConnectionsSettingsContent state={state} />);
+
+    expect(screen.getByRole('button', { name: DELETE_NAME })).toBeDisabled();
+    const [builtIn, own] = screen.getAllByRole('switch');
+    expect(builtIn).toBeDisabled();
+    expect(own).toBeEnabled();
+    fireEvent.click(own!);
+    expect(state.toggleWorkspaceCalendarMutation.mutate).toHaveBeenCalledWith({
+      id: 'custom-1',
+      is_enabled: false,
+    });
   });
 });

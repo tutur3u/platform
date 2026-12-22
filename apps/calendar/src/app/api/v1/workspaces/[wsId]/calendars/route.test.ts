@@ -38,13 +38,23 @@ vi.mock('@/lib/api-auth', () => ({
 
 import { DELETE, GET, PATCH, POST } from './route';
 
+const OWN_ACCOUNT = { id: 'account-own' };
+const connectedTo = (auth_token_id: string | null) => ({
+  auth_token_id,
+  workspace_calendar_id: CALENDAR_ID,
+});
+
+/** Rows and errors a test sets for the account and connection reads. */
+const reads = new Map<string, { data: unknown; error: unknown }>();
+let calendar: Record<string, unknown> = CALENDAR;
+
 function createQuery(table: string) {
   const query: Record<string, unknown> = {
     // A list read or a write is awaited on the query itself.
     then: (resolve: (value: unknown) => unknown) =>
-      resolve({ data: [CALENDAR], error: null }),
-    maybeSingle: async () => ({ data: CALENDAR, error: null }),
-    single: async () => ({ data: CALENDAR, error: null }),
+      resolve(reads.get(table) ?? { data: [calendar], error: null }),
+    maybeSingle: async () => ({ data: calendar, error: null }),
+    single: async () => ({ data: calendar, error: null }),
   };
   for (const name of ['select', 'eq', 'order', 'limit'])
     query[name] = () => query;
@@ -91,6 +101,8 @@ const WRITES: [string, string, () => Promise<Response>, number][] = [
 describe('workspace calendars permission', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    reads.clear();
+    calendar = CALENDAR;
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const from = (table: string) => createQuery(table);
     mocks.admin.mockResolvedValue({ from, schema: () => ({ from }) });
@@ -164,6 +176,7 @@ describe('workspace calendars permission', () => {
       await expect(response.json()).resolves.toEqual({
         calendars: [CALENDAR],
         canManage,
+        ...(canManage ? {} : { ownCalendarIds: [] }),
         grouped: { custom: [CALENDAR], system: [] },
         total: 1,
       });
@@ -179,5 +192,113 @@ describe('workspace calendars permission', () => {
     const body = await response.json();
     expect(body.total).toBe(1);
     expect(body).not.toHaveProperty('canManage');
+  });
+
+  describe('without manage_calendar, on a calendar fed by accounts', () => {
+    const connect = (...accounts: (string | null)[]) =>
+      reads.set('calendar_connections', {
+        data: accounts.map(connectedTo),
+        error: null,
+      });
+    const hide = (body: Record<string, unknown> = { is_enabled: false }) =>
+      PATCH(withBody('PATCH', { id: CALENDAR_ID, ...body }), params);
+
+    beforeEach(() => {
+      mocks.rpc.mockResolvedValue({ data: false, error: null });
+      reads.set('calendar_auth_tokens', { data: [OWN_ACCOUNT], error: null });
+      connect(OWN_ACCOUNT.id);
+    });
+
+    it.each([false, true])(
+      "sets is_enabled to %s when only the caller's account feeds it",
+      async (is_enabled) => {
+        expect((await hide({ is_enabled })).status).toBe(200);
+        expect(mocks.write.mock.calls).toEqual([
+          ['update', 'workspace_calendars', { is_enabled }],
+        ]);
+      }
+    );
+
+    it.each([
+      ["someone else's account feeds it too", [OWN_ACCOUNT.id, 'other']],
+      ["only someone else's account feeds it", ['other']],
+      ['a connection has no account', [OWN_ACCOUNT.id, null]],
+      ['no connection points to it', []],
+    ])('answers 403 when %s', async (_label, accounts) => {
+      connect(...accounts);
+
+      expect((await hide()).status).toBe(403);
+      expect(mocks.write).not.toHaveBeenCalled();
+    });
+
+    it('answers 403 when the caller has no account', async () => {
+      reads.set('calendar_auth_tokens', { data: [], error: null });
+
+      expect((await hide()).status).toBe(403);
+      expect(mocks.write).not.toHaveBeenCalled();
+    });
+
+    it('answers 403 for a built-in calendar', async () => {
+      calendar = { ...CALENDAR, is_system: true };
+
+      expect((await hide()).status).toBe(403);
+      expect(mocks.write).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      [{ name: 'Renamed' }],
+      [{ is_enabled: false, color: 'RED' }],
+      [{ is_enabled: false, position: 1 }],
+    ])('answers 403 for %o', async (body) => {
+      expect((await hide(body)).status).toBe(403);
+      expect(mocks.write).not.toHaveBeenCalled();
+    });
+
+    it('answers 403 when the caller deletes it', async () => {
+      const response = await DELETE(
+        new Request(`${URL_BASE}?id=${CALENDAR_ID}`, { method: 'DELETE' }),
+        params
+      );
+
+      expect(response.status).toBe(403);
+      expect(mocks.write).not.toHaveBeenCalled();
+    });
+
+    it('answers 500 when the connections cannot be read', async () => {
+      reads.set('calendar_connections', {
+        data: null,
+        error: { message: 'down' },
+      });
+
+      expect((await hide()).status).toBe(500);
+      expect(mocks.write).not.toHaveBeenCalled();
+    });
+
+    it('lists it among the own calendars', async () => {
+      await expect((await read()).json()).resolves.toMatchObject({
+        canManage: false,
+        ownCalendarIds: [CALENDAR_ID],
+      });
+
+      connect(OWN_ACCOUNT.id, 'other');
+      await expect((await read()).json()).resolves.toMatchObject({
+        ownCalendarIds: [],
+      });
+    });
+
+    it('still lists the calendars when the accounts cannot be read', async () => {
+      reads.set('calendar_auth_tokens', {
+        data: null,
+        error: { message: 'down' },
+      });
+
+      const response = await read();
+
+      expect(response.status).toBe(200);
+      await expect(response.json()).resolves.toMatchObject({
+        calendars: [CALENDAR],
+        ownCalendarIds: [],
+      });
+    });
   });
 });

@@ -85,6 +85,7 @@ export function CalendarConnectionsSettingsContent({
     handleToggle,
     microsoftAuthMutation,
     newCalendarName,
+    ownCalendarIds,
     providerAccountStatuses,
     resetCalendarDataMutation,
     setNewCalendarName,
@@ -367,7 +368,8 @@ export function CalendarConnectionsSettingsContent({
                           })
                         }
                         disabled={
-                          calendarsReadOnly || togglingTuturuuuIds.has(cal.id)
+                          (calendarsReadOnly && !ownCalendarIds.has(cal.id)) ||
+                          togglingTuturuuuIds.has(cal.id)
                         }
                       />
                     </div>

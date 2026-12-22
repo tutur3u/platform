@@ -38,6 +38,7 @@ export type CalendarListPanelState = Pick<
   | 'manualSyncDisabled'
   | 'microsoftAuthMutation'
   | 'needsReconnectAccounts'
+  | 'ownCalendarIds'
   | 'providerAccountStatuses'
   | 'retrySyncStatus'
   | 'syncMutation'
@@ -157,7 +158,10 @@ export function CalendarListPanel({
                 hint={calendar.is_system ? t('built_in') : undefined}
                 key={calendar.id}
                 label={calendar.name}
-                locked={state.calendarsReadOnly}
+                locked={
+                  state.calendarsReadOnly &&
+                  !state.ownCalendarIds.has(calendar.id)
+                }
                 onToggle={() =>
                   state.toggleWorkspaceCalendarMutation.mutate({
                     id: calendar.id,

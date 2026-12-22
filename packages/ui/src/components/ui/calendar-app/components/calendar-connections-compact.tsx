@@ -56,6 +56,7 @@ export function CalendarConnectionsCompact({
     isLoadingCalendars,
     manualSyncDisabled,
     microsoftAuthMutation,
+    ownCalendarIds,
     setExpandedPopoverAccounts,
     syncHealth,
     syncMutation,
@@ -245,7 +246,8 @@ export function CalendarConnectionsCompact({
                                 })
                               }
                               disabled={
-                                calendarsReadOnly ||
+                                (calendarsReadOnly &&
+                                  !ownCalendarIds.has(cal.id)) ||
                                 togglingTuturuuuIds.has(cal.id)
                               }
                             >

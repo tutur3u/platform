@@ -119,6 +119,11 @@ export interface WorkspaceCalendarsResponse {
   total: number;
   /** Whether the caller may create, change or delete calendars. */
   canManage?: boolean;
+  /**
+   * With `canManage` false: the calendars only the caller's own accounts feed,
+   * which the caller may still show or hide.
+   */
+  ownCalendarIds?: string[];
 }
 
 export interface CalendarResetResponse {

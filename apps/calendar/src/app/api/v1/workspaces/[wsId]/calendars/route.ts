@@ -12,6 +12,7 @@ import { verifyWorkspaceMembershipType } from '@tuturuuu/utils/workspace-helper'
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { resolveSessionAuthContext } from '@/lib/api-auth';
+import { listOwnCalendarIds } from '@/lib/calendar/own-calendars';
 import {
   CLI_CALENDAR_READ_AUTH,
   getCliCalendarRead,
@@ -153,11 +154,20 @@ function readManagePermission({
   });
 }
 
-/** Writes need `manage_calendar`; every member may read the list. */
-async function authorizeCalendarWrite(
+const manageCalendarRequired = () =>
+  NextResponse.json(
+    { error: 'You do not have permission to manage calendar' },
+    { status: 403 }
+  );
+
+/** Authorizes a member for a write and reads whether they may manage. */
+async function authorizeCalendarChange(
   request: Request,
   rawWsId: string
-): Promise<WorkspaceAuthorization> {
+): Promise<
+  | { canManage: boolean; context: AuthorizedWorkspaceContext; response: null }
+  | { context: null; response: NextResponse }
+> {
   const authorized = await authorizeWorkspaceRequest(request, rawWsId);
   if (authorized.response) return authorized;
 
@@ -173,17 +183,35 @@ async function authorizeCalendarWrite(
     };
   }
 
-  if (data !== true) {
-    return {
-      context: null,
-      response: NextResponse.json(
-        { error: 'You do not have permission to manage calendar' },
-        { status: 403 }
-      ),
-    };
-  }
+  return { ...authorized, canManage: data === true };
+}
 
-  return authorized;
+/** Creating and deleting need `manage_calendar`; every member may read. */
+async function authorizeCalendarWrite(
+  request: Request,
+  rawWsId: string
+): Promise<WorkspaceAuthorization> {
+  const authorized = await authorizeCalendarChange(request, rawWsId);
+  if (authorized.response) return authorized;
+  if (!authorized.canManage) {
+    return { context: null, response: manageCalendarRequired() };
+  }
+  return { context: authorized.context, response: null };
+}
+
+/** The calendars a member without `manage_calendar` may show or hide. */
+async function readOwnCalendarIds({
+  normalizedWsId,
+  sbAdmin,
+  userId,
+}: AuthorizedWorkspaceContext): Promise<string[]> {
+  try {
+    return await listOwnCalendarIds(sbAdmin, { userId, wsId: normalizedWsId });
+  } catch (error) {
+    // The list still loads; showing or hiding checks this again.
+    console.error('Failed to read own calendars', { error });
+    return [];
+  }
 }
 
 export async function GET(request: Request, { params }: Params) {
@@ -213,6 +241,11 @@ export async function GET(request: Request, { params }: Params) {
     }
 
     const typedCalendars = (calendars || []) as WorkspaceCalendar[];
+    const canManage = permission.data === true;
+    const ownCalendarIds =
+      permission.error || canManage
+        ? null
+        : new Set(await readOwnCalendarIds(authorized.context));
     const grouped = {
       system: typedCalendars.filter((calendar) => calendar.is_system),
       custom: typedCalendars.filter((calendar) => !calendar.is_system),
@@ -224,7 +257,12 @@ export async function GET(request: Request, { params }: Params) {
       total: typedCalendars.length,
       // Tells a client whether to offer the write controls. Left out when the
       // lookup fails, so the list still loads; a write checks it again.
-      ...(permission.error ? {} : { canManage: permission.data === true }),
+      ...(permission.error ? {} : { canManage }),
+      ...(ownCalendarIds && {
+        ownCalendarIds: typedCalendars
+          .filter(({ id, is_system }) => !is_system && ownCalendarIds.has(id))
+          .map(({ id }) => id),
+      }),
     });
   } catch (error) {
     console.error('Calendars GET error:', error);
@@ -317,13 +355,13 @@ export async function POST(request: Request, { params }: Params) {
 
 export async function PATCH(request: Request, { params }: Params) {
   const { wsId } = await params;
-  const authorized = await authorizeCalendarWrite(request, wsId);
+  const authorized = await authorizeCalendarChange(request, wsId);
 
   if (authorized.response) {
     return authorized.response;
   }
 
-  const { normalizedWsId, sbAdmin } = authorized.context;
+  const { normalizedWsId, sbAdmin, userId } = authorized.context;
   const calendarsClient = sbAdmin.schema('private');
 
   try {
@@ -359,6 +397,23 @@ export async function PATCH(request: Request, { params }: Params) {
         { error: 'Calendar not found' },
         { status: 404 }
       );
+    }
+
+    if (!authorized.canManage) {
+      // Without the permission, a member may only show or hide a calendar that
+      // no one else's account feeds.
+      const { id, is_enabled, ...otherChanges } = validated;
+      const ownCalendarIds =
+        !existing.is_system &&
+        is_enabled !== undefined &&
+        Object.keys(otherChanges).length === 0
+          ? await listOwnCalendarIds(sbAdmin, {
+              calendarId: id,
+              userId,
+              wsId: normalizedWsId,
+            })
+          : [];
+      if (!ownCalendarIds.includes(id)) return manageCalendarRequired();
     }
 
     const updateData: Partial<WorkspaceCalendar> = {};

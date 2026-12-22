@@ -227,6 +227,12 @@ events do. Every member can list the calendars; the list reports the permission
 as `canManage`, and the calendar controls are disabled with a short explanation
 when it is `false`. Deleting a calendar asks for confirmation.
 
+Without the permission, a member can still show or hide a calendar that only
+their own accounts feed: at least one connection points to it, and each one uses
+an account of theirs. The list names these calendars in `ownCalendarIds`.
+Connections and events don't record who added a calendar, so deleting one always
+needs the permission. Hiding applies to the whole workspace.
+
 The Tasks calendar checks the signed-in actor's membership before the database
 caps the roster. Members can open the calendar with `manage_calendar` even in
 large workspaces. In a populated team workspace, a nonmember can still reach
