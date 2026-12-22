@@ -1,16 +1,15 @@
 import { isValidTimezone } from '@tuturuuu/utils/timezone';
 
-type PrivateDetails = { timezone?: string | null };
+import {
+  type PrivateDetailsRelation,
+  readPrivateDetails,
+} from './private-details';
 
-/**
- * Reads the saved zone from an embedded `user_private_details` relation, which
- * arrives as one object or as a list depending on how the relation is detected.
- */
+/** Reads the saved zone from an embedded `user_private_details` relation. */
 export function readSavedTimezone(
-  details: PrivateDetails | PrivateDetails[] | null | undefined
+  details: PrivateDetailsRelation
 ): string | null {
-  const row = Array.isArray(details) ? details[0] : details;
-  return row?.timezone ?? null;
+  return readPrivateDetails(details)?.timezone ?? null;
 }
 
 /**

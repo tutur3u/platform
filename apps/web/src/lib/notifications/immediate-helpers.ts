@@ -9,6 +9,10 @@ import {
   fetchAllPaginatedRows,
 } from '@/lib/notifications/cron-helpers';
 import { readSavedTimezone } from '@/lib/notifications/email-timezone';
+import {
+  type PrivateDetailsRelation,
+  readPrivateDetails,
+} from '@/lib/notifications/private-details';
 import type { PushDeviceRegistration } from '@/lib/notifications/push-delivery';
 import { MAX_IMMEDIATE_BATCHES_PER_REQUEST } from './immediate-selection';
 import { isPersonalMailPush } from './mail-push';
@@ -102,7 +106,7 @@ export interface PendingDeliveryLogRetryRow {
 
 export interface UserLookupRow {
   display_name: string | null;
-  email: Array<{ email: string; timezone?: string | null }> | null;
+  email: PrivateDetailsRelation;
   id: string;
 }
 
@@ -520,7 +524,7 @@ export async function fetchUsersByIds(
     usersMap.set(user.id, {
       id: user.id,
       display_name: user.display_name,
-      email: user.email?.[0]?.email || null,
+      email: readPrivateDetails(user.email)?.email || null,
       timezone: readSavedTimezone(user.email),
     });
   }

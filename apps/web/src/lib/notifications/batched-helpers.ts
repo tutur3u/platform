@@ -10,6 +10,10 @@ import {
   fetchAllPaginatedRows,
 } from './cron-helpers';
 import { readSavedTimezone } from './email-timezone';
+import {
+  type PrivateDetailsRelation,
+  readPrivateDetails,
+} from './private-details';
 
 export const PROCESSING_DEADLINE_MS = 165_000;
 const RESTRICT_TO_ROOT_WORKSPACE_ONLY = true;
@@ -51,7 +55,7 @@ type RawDeliveryLogRow = Omit<DeliveryLogRow, 'notifications'>;
 
 type UserLookupRow = {
   display_name: string | null;
-  email: Array<{ email: string; timezone?: string | null }> | null;
+  email: PrivateDetailsRelation;
   id: string;
 };
 
@@ -302,7 +306,7 @@ export async function fetchUsersByIds(
     usersMap.set(user.id, {
       id: user.id,
       display_name: user.display_name,
-      email: user.email?.[0]?.email || null,
+      email: readPrivateDetails(user.email)?.email || null,
       timezone: readSavedTimezone(user.email),
     });
   }
