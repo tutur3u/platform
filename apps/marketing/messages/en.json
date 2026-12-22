@@ -3233,11 +3233,8 @@
       "description": "Notes, tasks and research data that stay on your own computer. No account needed.",
       "download_mac": "Download for Mac",
       "jump": "Get Lumen, our research app",
-      "mac_note": "Apple silicon, macOS 12 or later. Opens as its own app and updates itself.",
-      "others": "Windows and Linux are coming next.",
-      "preview": "Research preview",
-      "releases": "All files and checksums",
-      "source": "Source code"
+      "mac_note": "Apple silicon, macOS 12 or later.",
+      "preview": "Research preview"
     },
     "macos": {
       "installation": "Open the .dmg and drag Tuturuuu into Applications.",

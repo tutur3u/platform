@@ -31,4 +31,6 @@ it.each(['en', 'vi'] as const)('offers the Mac app in %s', async (lang) => {
   expect(
     screen.getByRole('link', { name: lumen.download_mac })
   ).toHaveAttribute('href', LUMEN_MAC_URL);
+  expect(screen.getAllByRole('link')).toHaveLength(1);
+  expect(screen.getByText(lumen.mac_note)).toBeInTheDocument();
 });

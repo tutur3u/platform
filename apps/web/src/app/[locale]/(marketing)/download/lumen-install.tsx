@@ -5,10 +5,8 @@ import { Card } from '@tuturuuu/ui/card';
 import { getTranslations } from 'next-intl/server';
 import { LumenMark } from './lumen-mark';
 
-// A fixed release that always names the newest Lumen, apart from the other
+// A fixed address that always serves the newest Lumen, apart from the other
 // products released in this repository.
-const RELEASES_URL =
-  'https://github.com/tutur3u/platform/releases/tag/lumen-latest';
 export const LUMEN_MAC_URL =
   'https://github.com/tutur3u/platform/releases/download/lumen-latest/Lumen-macos-arm64.dmg';
 
@@ -42,27 +40,7 @@ export async function LumenInstall() {
             </a>
           </Button>
           <p className="mt-3 text-muted-foreground text-sm">
-            {t('lumen.mac_note')} {t('lumen.others')}
-          </p>
-          <p className="mt-6 flex flex-wrap gap-x-4 gap-y-1 text-sm">
-            {[
-              { href: RELEASES_URL, label: t('lumen.releases') },
-              {
-                href: 'https://github.com/tutur3u/platform/tree/main/apps/lumen/app',
-                label: t('lumen.source'),
-              },
-            ].map(({ href, label }) => (
-              <a
-                key={href}
-                href={href}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="rounded font-medium underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2"
-              >
-                {label}
-                <span className="sr-only"> {t('opens_new_tab')}</span>
-              </a>
-            ))}
+            {t('lumen.mac_note')}
           </p>
         </div>
         <div className="order-first flex min-h-36 items-center justify-center border-border/70 border-b bg-background md:order-none md:border-b-0 md:border-l">
