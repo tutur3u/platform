@@ -18,6 +18,7 @@ import {
 import { useForm } from '@tuturuuu/ui/hooks/use-form';
 import { Input } from '@tuturuuu/ui/input';
 import { zodResolver } from '@tuturuuu/ui/resolvers';
+import { toast } from '@tuturuuu/ui/sonner';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
@@ -53,6 +54,7 @@ export default function MyDialogContent({ wsId }: MyDialogContentProps) {
     } catch (error) {
       setLoading(false);
       console.error('Failed to create document:', error);
+      toast.error(t('documents.create-document-error'));
     }
   };
 
@@ -102,26 +104,22 @@ async function createDocumentAction(
   router: ReturnType<typeof useRouter>,
   callback: () => void
 ) {
-  try {
-    const response = await fetch(`/api/v1/workspaces/${wsId}/documents`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        name: documentName,
-      }),
-    });
+  const response = await fetch(`/api/v1/workspaces/${wsId}/documents`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      name: documentName,
+    }),
+  });
 
-    if (!response.ok) {
-      throw new Error('Failed to create document');
-    }
-
-    callback();
-    const docId = (await response.json()).id;
-    router.push(`/${wsId}/documents/${docId}`);
-    router.refresh();
-  } catch (error) {
-    console.error('Error creating document:', error);
+  if (!response.ok) {
+    throw new Error('Failed to create document');
   }
+
+  const { id } = await response.json();
+  callback();
+  router.push(`/${wsId}/documents/${id}`);
+  router.refresh();
 }
