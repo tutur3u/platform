@@ -429,7 +429,7 @@ handlers. One variable per app picks the mode: `TTR_ORIGIN_CHECK_<APP>`, where
 | Mode | Effect |
 | --- | --- |
 | `off` | Nothing is checked. A missing or unknown value means `off` and logs one line per isolate. |
-| `report` | Every request continues. A mismatch logs the app, route pattern, method and kind of mismatch, at most once a minute each. |
+| `report` | Every request continues. A mismatch logs the app, route pattern, method and kind of mismatch, at most once a minute each per Worker isolate. |
 | `enforce` | A mismatch answers 403 `CSRF_REJECTED`. |
 
 An app whose API is called by other first-party pages lists their exact origins

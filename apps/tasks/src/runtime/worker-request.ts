@@ -66,6 +66,7 @@ export const TASKS_MOUNT_HOSTS = ['tuturuuu.com'] as const;
 /** Other first-party pages that write to Tasks on its own host. */
 export const TASKS_TRUSTED_ORIGINS = [
   'https://tuturuuu.com',
+  'https://calendar.tuturuuu.com',
   'https://track.tuturuuu.com',
   'https://workspace.tuturuuu.com',
 ] as const;

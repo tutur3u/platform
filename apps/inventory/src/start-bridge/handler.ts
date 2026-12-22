@@ -5,6 +5,7 @@ import { createFunctionProxy } from '@tuturuuu/start-bridge/function-proxy';
 import { createBridgeHandler } from '@tuturuuu/start-bridge/start/handler';
 import { TUTURUUU_WEB_WORKSPACE_API_RESERVED_PATHS } from '@tuturuuu/utils/next-config';
 import { proxy } from '../proxy';
+import { INVENTORY_TRUSTED_ORIGINS } from './trusted-origins';
 
 export interface InventoryBridgeEnvironment {
   ASSETS: AssetsBinding;
@@ -45,6 +46,7 @@ export function createInventoryHandler({
     proxy,
     endpoints,
     centralFirst: TUTURUUU_WEB_WORKSPACE_API_RESERVED_PATHS,
+    csrf: { trustedOrigins: INVENTORY_TRUSTED_ORIGINS },
     functionBase: '/_serverFn',
     functionProxy: createFunctionProxy({ targetApp: 'inventory' }),
     publicAssets,

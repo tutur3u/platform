@@ -61,6 +61,7 @@ afterEach(() => {
 describe('writes to Tasks from other first-party pages', () => {
   it.each([
     'https://tuturuuu.com',
+    'https://calendar.tuturuuu.com',
     'https://track.tuturuuu.com',
     'https://workspace.tuturuuu.com',
   ])('continues for %s when enforced', async (origin) => {
