@@ -427,8 +427,13 @@ export function createHandler(deps: HandlerDeps) {
     if (boardLink) return boardLink;
     const requestUrl = new URL(request.url);
     const { pathname } = requestUrl;
+    // Web keeps an entry page at the bare path of some mounted apps and sends
+    // it to its own `/<workspace>/<app>`, so those locale aliases must move to
+    // the mount here. localized-mount-aliases.test.ts checks every such app.
     const localizedMount =
-      /^\/(en|vi)\/(docs|finance|tasks|wiki|slides|sheets)\/?$/u.exec(pathname);
+      /^\/(en|vi)\/(docs|finance|tasks|wiki|slides|sheets|whiteboards)\/?$/u.exec(
+        pathname
+      );
     if (
       localizedMount &&
       (request.method === 'GET' || request.method === 'HEAD')
