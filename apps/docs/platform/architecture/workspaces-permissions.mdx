@@ -314,6 +314,22 @@ the workspace product owner can override it.
 Regression coverage: the `self-leave without manage_workspace_members` cases in
 [the standard members API tests](https://github.com/tutur3u/platform/blob/main/packages/apis/src/members/route.remove-authorization.test.ts).
 
+## Leaving or being removed ends board shares
+
+When someone leaves a workspace, or a manager removes them through the standard
+members API, their shares on that workspace's task boards end too: shares that
+name their user ID, and shares that name their confirmed Auth email. Removing
+by email ends the shares that name that email. Shares for other people stay,
+and so do shares on boards of other workspaces.
+
+A board shared with the person again later works as usual. A failed account
+lookup removes nothing. If the shares can't be ended, the API answers HTTP 500
+instead of success, and a manager can repeat the removal. Shares of a single
+task are not part of this rule.
+
+Regression coverage:
+[board share tests](https://github.com/tutur3u/platform/blob/main/packages/apis/src/members/route.board-shares.test.ts).
+
 ## Permission edits keep a member manager
 
 **Product decision, 22 Nov 2026.**

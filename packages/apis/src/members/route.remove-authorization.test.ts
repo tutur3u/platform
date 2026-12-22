@@ -78,6 +78,14 @@ const privateRpc = vi.fn(async (fn: string) => {
   return { data: 'deleted', error: null };
 });
 const admin = {
+  auth: {
+    admin: {
+      getUserById: vi.fn(async (id: string) => ({
+        data: { user: { id } },
+        error: null,
+      })),
+    },
+  },
   from: vi.fn(query),
   rpc: vi.fn(),
   schema: vi.fn(() => ({ rpc: privateRpc })),

@@ -5,6 +5,7 @@ import {
   createAdminClient,
   createClient,
 } from '@tuturuuu/supabase/next/server';
+import { getConfirmedAuthEmail } from '@tuturuuu/supabase/next/user';
 import { ROOT_WORKSPACE_ID } from '@tuturuuu/utils/constants';
 import {
   getPermissions,
@@ -225,8 +226,13 @@ export async function DELETE(
   // mutations so satellite app sessions do not depend on browser RLS cookies.
   const sbAdmin = await createAdminClient({ noCookie: true });
 
+  let authEmail: string | null = null;
   if (userId) {
     try {
+      // Read before the removal, so a failed lookup leaves the membership in
+      // place and the request can be repeated.
+      authEmail = await loadConfirmedAuthEmail(sbAdmin, userId);
+
       const { data, error } = await sbAdmin.rpc(
         'remove_workspace_member_guarded_in_mode',
         {
@@ -283,7 +289,7 @@ export async function DELETE(
   };
   const [invitations, boardShares] = await Promise.allSettled([
     revokeWorkspaceMemberAccessRecords(access),
-    revokeDirectBoardGuestAccess(access),
+    revokeDirectBoardGuestAccess({ ...access, authEmail }),
   ]);
   if (invitations.status === 'rejected') {
     console.error('Error deleting workspace invitations:', invitations.reason);
@@ -372,18 +378,41 @@ export async function revokeWorkspaceMemberAccessRecords({
   if (mutationError) throw mutationError;
 }
 
+/** The email that selects a person's email shares, or null without one. */
+async function loadConfirmedAuthEmail(
+  sbAdmin: TypedSupabaseClient,
+  userId: string
+): Promise<string | null> {
+  const { data, error } = await sbAdmin.auth.admin.getUserById(userId);
+  // An id without an account holds no email shares.
+  if (error?.code === 'user_not_found') return null;
+  if (error) throw error;
+  return data.user ? getConfirmedAuthEmail(data.user) : null;
+}
+
+/**
+ * Ends the board shares a person holds in a workspace: those for `userId`, for
+ * the `userEmail` named in the request, and for `authEmail`, the confirmed Auth
+ * email that board access matches. Shares for anyone else stay, and a share
+ * created afterwards works as usual.
+ */
 export async function revokeDirectBoardGuestAccess({
+  authEmail = null,
   sbAdmin,
   userEmail,
   userId,
   wsId,
 }: {
+  authEmail?: string | null;
   sbAdmin: TypedSupabaseClient;
   userEmail: string | null;
   userId: string | null;
   wsId: string;
 }) {
-  if (!userId && !userEmail) return;
+  const emails = new Set(
+    [userEmail, authEmail].filter((email): email is string => Boolean(email))
+  );
+  if (!userId && emails.size === 0) return;
 
   const { data: boards, error: boardsError } = await sbAdmin
     .from('workspace_boards')
@@ -404,13 +433,13 @@ export async function revokeDirectBoardGuestAccess({
         .eq('shared_with_user_id', userId)
     );
   }
-  if (userEmail) {
+  for (const email of emails) {
     deletes.push(
       sbAdmin
         .from('task_board_shares')
         .delete()
         .in('board_id', boardIds)
-        .eq('shared_with_email', userEmail)
+        .eq('shared_with_email', email)
     );
   }
 

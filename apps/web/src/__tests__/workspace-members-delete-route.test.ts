@@ -67,6 +67,14 @@ const mocks = vi.hoisted(() => {
   };
 
   const adminSupabase = {
+    auth: {
+      admin: {
+        getUserById: vi.fn(async (id: string) => ({
+          data: { user: { id } },
+          error: null,
+        })),
+      },
+    },
     rpc: guardedRemoval,
     from: vi.fn((table: string) => {
       if (table === 'workspace_invites') {
