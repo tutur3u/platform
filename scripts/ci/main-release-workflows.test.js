@@ -18,6 +18,13 @@ const PRODUCTION =
 const MAIN_FENCE =
   'node scripts/ci/web-vinext-hosted-pin.mjs main "$GITHUB_SHA"';
 
+// Drops the optional expression wrapper and folds line breaks.
+const normalizeCondition = (condition) =>
+  condition
+    .replace(/^\$\{\{([\s\S]*)\}\}$/u, '$1')
+    .replace(/\s+/gu, ' ')
+    .trim();
+
 test('Web OpenNext admits only a pinned main tip with Web and gateway checks', () => {
   const workflow = readWorkflow('web-opennext.yaml');
   assert.equal(workflow.on.workflow_dispatch.inputs.source_sha.type, 'string');
@@ -45,22 +52,33 @@ test('Web OpenNext admits only a pinned main tip with Web and gateway checks', (
 
   const { plan, family, gateway } = workflow.jobs;
   assert.deepEqual(plan.needs, ['check-ci', 'release-admission']);
-  assert.ok(
-    plan.if.includes(
-      `${MAIN_RELEASE} && needs.release-admission.result == 'success'`
-    )
-  );
-  assert.ok(plan.if.includes("needs.check-ci.result == 'success'"));
+  assert.equal(family.needs, 'plan');
   assert.deepEqual(gateway.needs, ['plan', 'family']);
+  // Whole conditions, so a changed operator or a moved bracket fails too.
+  const expected = {
+    plan: [
+      '!cancelled()',
+      "needs.check-ci.result == 'success'",
+      "needs.check-ci.outputs.should_run == 'true'",
+      `(${PRODUCTION} || (${MAIN_RELEASE} && needs.release-admission.result == 'success'))`,
+      "inputs['api-identity-seal-sha'] == ''",
+    ],
+    family: [
+      '!cancelled()',
+      "needs.plan.result == 'success'",
+      `(${PRODUCTION} || ${MAIN_RELEASE})`,
+      "needs.plan.outputs.families != '[]'",
+    ],
+    gateway: [
+      '!cancelled()',
+      `(${PRODUCTION} || ${MAIN_RELEASE})`,
+      "needs.plan.result == 'success'",
+      "(needs.family.result == 'success' || needs.family.result == 'skipped')",
+      "(github.event_name != 'workflow_dispatch' || inputs.gateway)",
+    ],
+  };
   for (const [name, job] of Object.entries({ plan, family, gateway })) {
-    const condition = job.if.replace(/^\$\{\{\s*/, '');
-    assert.ok(condition.startsWith('!cancelled() && '), name);
-    assert.ok(!condition.includes('always()'), name);
-    assert.ok(condition.includes(PRODUCTION), name);
-    assert.ok(condition.includes(MAIN_RELEASE), name);
-    if (name !== 'plan') {
-      assert.ok(condition.includes("needs.plan.result == 'success'"), name);
-    }
+    assert.equal(normalizeCondition(job.if), expected[name].join(' && '), name);
   }
 });
 
