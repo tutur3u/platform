@@ -31,6 +31,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { getDeleteWarningKey } from './delete-warning';
 import { invalidateTransactionMutationQueries } from './query-invalidation';
 import { useTransactionDeleteErrorToast } from './use-transaction-delete-error-toast';
 
@@ -112,7 +113,7 @@ export function TransactionRowActions(props: Props) {
                   {t('common.confirm_delete_title')}
                 </AlertDialogTitle>
                 <AlertDialogDescription>
-                  {t('ws-transactions.confirm_delete_transaction')}
+                  {t(getDeleteWarningKey(data))}
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>

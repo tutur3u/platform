@@ -12,6 +12,7 @@ type Query = Promise<Result> & {
   maybeSingle: () => Promise<{ data: Row | null; error: QueryError | null }>;
   neq: (path: string, value: unknown) => Query;
   not: (path: string, operator: 'is', value: null) => Query;
+  or: (filters: string) => Query;
   order: (path: string) => Query;
   select: (columns: string) => Query;
   single: Query['maybeSingle'];
@@ -94,6 +95,13 @@ export function createDeleteClient(
       },
       not: (path: string) => {
         filters.push((row) => (read(row, path) ?? null) !== null);
+        return query;
+      },
+      or: (either: string) => {
+        const pairs = either.split(',').map((filter) => filter.split('.eq.'));
+        filters.push((row) =>
+          pairs.some(([path = '', value]) => read(row, path) === value)
+        );
         return query;
       },
       order: (path: string) => {

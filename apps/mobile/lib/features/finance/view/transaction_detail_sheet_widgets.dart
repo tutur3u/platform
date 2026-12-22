@@ -411,3 +411,12 @@ List<Widget> _transactionPrivacyChips(
       ),
   ];
 }
+
+/// Deleting a linked transfer also removes its row in the other wallet. A
+/// synthetic pair is only a display guess, so its rows are deleted separately.
+String _deleteConfirmMessage(AppLocalizations l10n, Transaction transaction) {
+  final transfer = transaction.transfer;
+  return transfer != null && !transfer.isSynthetic
+      ? l10n.financeDeleteTransferConfirm
+      : l10n.financeDeleteTransactionConfirm;
+}

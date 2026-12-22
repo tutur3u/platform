@@ -77,6 +77,7 @@ import {
 import { selectableWallets } from '../wallets/wallet-archive';
 import { getWalletImagePath } from '../wallets/wallet-images';
 import { ConfidentialToggle } from './confidential-field';
+import { getDeleteWarningKey } from './delete-warning';
 import { invalidateTransactionMutationQueries } from './query-invalidation';
 import { useTransactionDeleteErrorToast } from './use-transaction-delete-error-toast';
 
@@ -447,9 +448,7 @@ export function TransactionEditDialog({
     }
   };
 
-  const handleClose = useCallback(() => {
-    onClose();
-  }, [onClose]);
+  const handleClose = useCallback(() => onClose(), [onClose]);
 
   // Keyboard shortcuts
   useEffect(() => {
@@ -958,7 +957,7 @@ export function TransactionEditDialog({
           <AlertDialogHeader>
             <AlertDialogTitle>{t('ws-transactions.delete')}</AlertDialogTitle>
             <AlertDialogDescription>
-              {t('ws-transactions.delete_description')}
+              {t(getDeleteWarningKey(transaction))}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

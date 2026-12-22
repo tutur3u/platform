@@ -153,7 +153,8 @@ describe('DELETE transaction', () => {
   async function remove(
     invoices: Record<string, unknown>[],
     errors?: Parameters<typeof createDeleteClient>[1],
-    transfers: Record<string, unknown>[] = []
+    transfers: Record<string, unknown>[] = [],
+    otherSides: Record<string, unknown>[] = []
   ) {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const { deleteTransaction } =
@@ -163,6 +164,7 @@ describe('DELETE transaction', () => {
         finance_invoices: invoices,
         wallet_transactions: [
           { id: transactionId, invoice_id: null, wallet_id: 'cash' },
+          ...otherSides,
         ],
         workspace_wallet_transfers: transfers,
         workspace_wallets: [{ id: 'cash', ws_id: 'ws' }],
@@ -196,10 +198,11 @@ describe('DELETE transaction', () => {
     const { deleted, onDeleteFiles, response } = await remove(
       [{ id: 'invoice', transaction_id: 'other-side', ws_id: 'ws' }],
       undefined,
-      [{ from_transaction_id: transactionId, to_transaction_id: 'other-side' }]
+      [{ from_transaction_id: transactionId, to_transaction_id: 'other-side' }],
+      [{ id: 'other-side', invoice_id: null, wallet_id: 'cash' }]
     );
     expect(response.status).toBe(409);
-    // The other wallet may be hidden from this member, so nothing names it.
+    // Only the invoice of the requested side is named.
     await expect(response.json()).resolves.toEqual({
       code: 'PAYMENT_HAS_INVOICE',
       message: expect.any(String),

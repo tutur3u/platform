@@ -8,6 +8,7 @@ const state = vi.hoisted(() => ({
   defaultWalletId: null as string | null,
   denied: new Set<string>(),
   writes: [] as string[],
+  deleted: [] as unknown[][],
   rows: {} as Record<string, Record<string, unknown>[]>,
 }));
 vi.mock('@tuturuuu/apis/finance/request-access', () => ({
@@ -31,6 +32,7 @@ const T2 = '55555555-5555-4555-8555-555555555555';
 function query(table: string) {
   let rows = state.rows[table] ?? [];
   let columns = '*';
+  let deleting = false;
   const result = () => ({
     data: rows.map((row) =>
       columns === '*'
@@ -60,9 +62,17 @@ function query(table: string) {
       rows = rows.filter((row) => (row[key] ?? null) !== null);
       return q;
     }),
+    or: vi.fn((filters: string) => {
+      const pairs = filters.split(',').map((filter) => filter.split('.eq.'));
+      rows = rows.filter((row) =>
+        pairs.some(([key, value]) => key && row[key] === value)
+      );
+      return q;
+    }),
     order: vi.fn(() => q),
     limit: vi.fn(() => q),
     delete: vi.fn(() => {
+      deleting = true;
       state.writes.push(table);
       return q;
     }),
@@ -88,8 +98,10 @@ function query(table: string) {
     })),
   };
   Object.defineProperty(q, 'then', {
-    value: (resolve: (value: ReturnType<typeof result>) => unknown) =>
-      Promise.resolve(result()).then(resolve),
+    value: (resolve: (value: ReturnType<typeof result>) => unknown) => {
+      if (deleting) state.deleted.push(rows.map((row) => row.id));
+      return Promise.resolve(result()).then(resolve);
+    },
   });
   return q;
 }
@@ -132,6 +144,7 @@ beforeEach(() => {
   state.defaultWalletId = null;
   client.rpc.mockClear();
   state.writes.length = 0;
+  state.deleted.length = 0;
   state.rows = {
     workspace_wallets: [
       { id: ID, ws_id: WS, currency: 'USD' },
@@ -428,12 +441,55 @@ describe('finance write boundaries', () => {
     expect(state.writes).toEqual([]);
   });
   it('permits transaction delete for a whitelisted writer', async () => {
+    state.rows.workspace_wallet_transfers = [];
     state.denied.add('manage_finance');
     whitelist(ID);
     expect((await deleteTransaction()).status).toBe(200);
     expect(state.writes).toEqual(['wallet_transactions']);
   });
+  it('denies a transfer delete when the other wallet is outside the role whitelist', async () => {
+    state.denied.add('manage_finance');
+    whitelist(ID);
+    const response = await deleteTransaction();
+    expect(response.status).toBe(403);
+    await expect(response.json()).resolves.toEqual({
+      message: 'You need access to both wallets to delete this transfer',
+    });
+    expect(state.writes).toEqual([]);
+  });
+  it('denies a transfer delete when the other side is in another workspace', async () => {
+    state.rows.workspace_wallets = [
+      { id: ID, ws_id: WS, currency: 'USD' },
+      { id: W2, ws_id: FOREIGN, currency: 'USD' },
+    ];
+    expect((await deleteTransaction()).status).toBe(403);
+    expect(state.writes).toEqual([]);
+  });
+  it('denies a transfer delete when only the other side is confidential', async () => {
+    state.denied.add('delete_confidential_transactions');
+    state.rows.wallet_transactions = [
+      { id: ID, wallet_id: ID },
+      { id: T2, wallet_id: W2, is_amount_confidential: true },
+    ];
+    expect((await deleteTransaction()).status).toBe(403);
+    expect(state.writes).toEqual([]);
+  });
+  it.each([
+    ['origin', { from_transaction_id: ID, to_transaction_id: T2 }],
+    ['destination', { from_transaction_id: T2, to_transaction_id: ID }],
+  ])(
+    'deletes both sides of a transfer in one statement from its %s',
+    async (_side, link) => {
+      state.denied.add('manage_finance');
+      whitelist(ID, W2);
+      state.rows.workspace_wallet_transfers = [link];
+      expect((await deleteTransaction()).status).toBe(200);
+      expect(state.writes).toEqual(['wallet_transactions']);
+      expect(state.deleted).toEqual([[ID, T2]]);
+    }
+  );
   it('permits a non-manager writer to use the unwhitelisted default wallet', async () => {
+    state.rows.workspace_wallet_transfers = [];
     state.denied.add('manage_finance');
     setDefaultWallet(ID);
     const body = { amount: 10, origin_wallet_id: ID, taken_at: '2026-01-01' };

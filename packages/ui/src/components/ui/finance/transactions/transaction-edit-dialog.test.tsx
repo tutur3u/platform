@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TransactionEditDialog } from './transaction-edit-dialog';
@@ -119,6 +119,39 @@ describe('TransactionEditDialog', () => {
         name: 'transaction-data-table.include_time',
       })
     ).toBeDisabled();
+  });
+
+  it.each([
+    [
+      'a transfer',
+      {
+        linked_transaction_id: 'transaction-2',
+        linked_wallet_id: 'wallet-2',
+        linked_wallet_name: 'Savings',
+        is_origin: true,
+      },
+      'workspace-finance-transactions.transfer-delete-warning',
+    ],
+    [
+      'an ordinary transaction',
+      undefined,
+      'ws-transactions.confirm_delete_transaction',
+    ],
+  ])('says what deleting %s removes', async (_label, transfer, warning) => {
+    renderDialog({
+      canDeleteTransactions: true,
+      transaction: {
+        amount: -50,
+        id: 'transaction-1',
+        taken_at: '2026-05-27T00:00:00.000Z',
+        transfer,
+        wallet_id: 'wallet-1',
+      } as never,
+    });
+
+    fireEvent.click(await screen.findByTitle('Delete transaction'));
+
+    expect(await screen.findByText(warning)).toBeVisible();
   });
 
   it('locks provider-controlled amount and occurrence controls', async () => {

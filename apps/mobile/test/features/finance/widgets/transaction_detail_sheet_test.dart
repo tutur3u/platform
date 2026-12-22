@@ -226,6 +226,74 @@ void main() {
       await tester.drainShadToastTimers();
     });
 
+    for (final (label, isSynthetic, message) in [
+      (
+        'linked transfer',
+        false,
+        'This transfer will be deleted from both wallets.',
+      ),
+      ('guessed pair', true, 'Delete this transaction?'),
+    ]) {
+      testWidgets('delete confirmation names the scope of a $label', (
+        tester,
+      ) async {
+        await tester.pumpApp(
+          Scaffold(
+            body: Builder(
+              builder: (context) => ElevatedButton(
+                onPressed: () => unawaited(
+                  showTransactionDetailSheet(
+                    context,
+                    wsId: 'ws_1',
+                    transaction: Transaction(
+                      id: 'tx_1',
+                      amount: -50,
+                      walletId: 'wallet_1',
+                      walletName: 'Main Wallet',
+                      walletCurrency: 'USD',
+                      takenAt: DateTime(2026, 2, 15, 9, 30),
+                      transfer: TransactionTransfer(
+                        linkedTransactionId: 'tx_2',
+                        linkedWalletId: 'wallet_2',
+                        linkedWalletName: 'Savings',
+                        isOrigin: true,
+                        isSynthetic: isSynthetic,
+                      ),
+                    ),
+                    repository: _FakeFinanceRepository(),
+                    onSave:
+                        ({
+                          required transactionId,
+                          required amount,
+                          description,
+                          takenAt,
+                          walletId,
+                          categoryId,
+                          tagIds,
+                          reportOptIn,
+                          isAmountConfidential,
+                          isDescriptionConfidential,
+                          isCategoryConfidential,
+                        }) async => throw UnimplementedError(),
+                    onDelete: (_) async {},
+                  ),
+                ),
+                child: const Text('Open details'),
+              ),
+            ),
+          ),
+        );
+
+        await tester.tap(find.text('Open details'));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('Delete transaction').last);
+        await tester.tap(find.text('Delete transaction').last);
+        await tester.pumpAndSettle();
+
+        expect(find.text(message), findsOneWidget);
+      });
+    }
+
     testWidgets('quick tag updates return true when the sheet is dismissed', (
       tester,
     ) async {

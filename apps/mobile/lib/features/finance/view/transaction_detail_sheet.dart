@@ -717,7 +717,7 @@ class _TransactionDetailSheetState extends State<_TransactionDetailSheet> {
         toastContext: context,
         maxWidth: MediaQuery.of(context).size.width * 0.85,
         title: l10n.financeDeleteTransaction,
-        message: l10n.financeDeleteTransactionConfirm,
+        message: _deleteConfirmMessage(l10n, _transaction),
         cancelLabel: l10n.commonCancel,
         confirmLabel: l10n.financeDeleteTransaction,
         onConfirm: () async {

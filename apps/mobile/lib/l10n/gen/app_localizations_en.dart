@@ -5025,6 +5025,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get financeDeleteTransactionConfirm => 'Delete this transaction? If it pays a debt or loan, that payment is removed from the debt or loan too.';
 
   @override
+  String get financeDeleteTransferConfirm => 'This transfer will be deleted from both wallets.';
+
+  @override
   String get financeDeleteWallet => 'Delete wallet';
 
   @override

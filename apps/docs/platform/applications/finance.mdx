@@ -343,6 +343,11 @@ role whitelists keeps the fields that role is permitted to read. The
 single-config and bulk workspace settings routes accept a `default_wallet_id`
 change only from holders of `change_finance_wallets`, and only for a wallet in
 the same workspace.
+Deleting a transfer from either wallet deletes both rows in one statement, on
+web, mobile and the CLI. The writer needs delete access to both wallets, and the
+confidential delete permission when either row is confidential; otherwise the
+request returns 403 and nothing is deleted. The delete dialog names the effect
+on the other wallet.
 Database-level enforcement of `default_wallet_id` (the `workspace_configs` RLS
 and the `update_workspace_configs_with_approval_transitions` RPC) is a tracked
 follow-up; today the API routes enforce it.

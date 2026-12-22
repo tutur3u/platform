@@ -66,6 +66,7 @@ import {
   FINANCE_HIDDEN_COMPACT_AMOUNT,
   useFinanceConfidentialVisibility,
 } from '../shared/use-finance-confidential-visibility';
+import { getDeleteWarningKey } from './delete-warning';
 import { TransactionForm } from './form';
 import {
   getTransactionStatsWithInternalApi,
@@ -201,10 +202,6 @@ export function InfiniteTransactionsList({
       showDeleteError(error, fallback);
     },
   });
-
-  const handleDeleteClick = (transaction: Transaction) => {
-    setTransactionToDelete(transaction);
-  };
 
   const handleConfirmDelete = () => {
     if (transactionToDelete?.id) {
@@ -950,7 +947,7 @@ export function InfiniteTransactionsList({
                         wsId={wsId}
                         currency={currency}
                         onEdit={() => handleTransactionClick(transaction)}
-                        onDelete={() => handleDeleteClick(transaction)}
+                        onDelete={() => setTransactionToDelete(transaction)}
                         canEdit={canUpdateTransactions}
                         canDelete={canDeleteTransactions}
                         showCreator={!isPersonalWorkspace}
@@ -1121,7 +1118,7 @@ export function InfiniteTransactionsList({
           <AlertDialogHeader>
             <AlertDialogTitle>{t('ws-transactions.delete')}</AlertDialogTitle>
             <AlertDialogDescription>
-              {t('ws-transactions.confirm_delete_transaction')}
+              {t(getDeleteWarningKey(transactionToDelete))}
               {transactionToDelete?.description && (
                 <span className="mt-2 block font-medium text-foreground">
                   "{transactionToDelete.description}"

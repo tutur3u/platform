@@ -22167,7 +22167,7 @@
     "total-income": "Tổng thu",
     "total-transactions": "Tổng giao dịch",
     "transfer": "Chuyển khoản",
-    "transfer-delete-warning": "Xóa chuyển khoản này sẽ xóa cả giao dịch ở ví đích."
+    "transfer-delete-warning": "Xóa chuyển khoản này sẽ xóa cả giao dịch ở ví còn lại."
   },
   "workspace-inventory-tabs": {
     "batches": "Lô hàng",

@@ -18,7 +18,9 @@ const mocks = vi.hoisted(() => {
       maybeSingle: linkedTransactionMaybeSingle,
     })),
   }));
-  const deleteEq = vi.fn();
+  const deleteIn = vi.fn();
+  const deleteRowsIn = vi.fn();
+  const transferLinks = vi.fn();
   const updateEq = vi.fn();
   const update = vi.fn(() => ({ eq: updateEq }));
   const transferLimit = vi.fn();
@@ -101,7 +103,12 @@ const mocks = vi.hoisted(() => {
 
       if (table === 'workspace_wallet_transfers') {
         return {
-          select: () => ({ or: () => ({ limit: transferLimit }) }),
+          select: (query: string) => ({
+            or: () =>
+              query.includes('to_transaction_id')
+                ? transferLinks()
+                : { limit: transferLimit },
+          }),
         };
       }
 
@@ -120,10 +127,12 @@ const mocks = vi.hoisted(() => {
             };
           }
 
+          if (query.startsWith('id, is_amount')) return { in: deleteRowsIn };
+
           return walletTransactionsSelect(query);
         }),
         delete: vi.fn(() => ({
-          eq: deleteEq,
+          in: deleteIn,
         })),
         update,
       };
@@ -137,7 +146,8 @@ const mocks = vi.hoisted(() => {
   return {
     adminSupabase,
     confidentialSingle,
-    deleteEq,
+    deleteIn,
+    deleteRowsIn,
     getPermissions,
     getUser,
     linkedTransactionMaybeSingle,
@@ -151,6 +161,7 @@ const mocks = vi.hoisted(() => {
     transactionTagsEq,
     transactionTagsIn,
     transferLimit,
+    transferLinks,
     update,
     updateEq,
     verifyWorkspaceSingle,

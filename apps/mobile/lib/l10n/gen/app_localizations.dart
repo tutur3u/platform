@@ -9433,6 +9433,12 @@ abstract class AppLocalizations {
   /// **'Delete this transaction? If it pays a debt or loan, that payment is removed from the debt or loan too.'**
   String get financeDeleteTransactionConfirm;
 
+  /// No description provided for @financeDeleteTransferConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'This transfer will be deleted from both wallets.'**
+  String get financeDeleteTransferConfirm;
+
   /// No description provided for @financeDeleteWallet.
   ///
   /// In en, this message translates to:

@@ -84,7 +84,14 @@ describe('transaction detail route', () => {
       data: [],
       error: null,
     });
-    mocks.deleteEq.mockResolvedValue({
+    mocks.transferLinks.mockResolvedValue({ data: [], error: null });
+    mocks.deleteRowsIn.mockImplementation(
+      async (_key: string, ids: string[]) => ({
+        data: ids.map((id) => ({ id, invoice_id: null })),
+        error: null,
+      })
+    );
+    mocks.deleteIn.mockResolvedValue({
       error: null,
     });
     mocks.updateEq.mockResolvedValue({
@@ -181,10 +188,9 @@ describe('transaction detail route', () => {
     expect(mocks.adminSupabase.from).toHaveBeenCalledWith(
       'wallet_transactions'
     );
-    expect(mocks.deleteEq).toHaveBeenCalledWith(
-      'id',
-      '8206f54b-4cae-4373-9a89-d09f80dd017d'
-    );
+    expect(mocks.deleteIn).toHaveBeenCalledWith('id', [
+      '8206f54b-4cae-4373-9a89-d09f80dd017d',
+    ]);
   });
 
   it('removes the files after the transaction row', async () => {
@@ -193,7 +199,7 @@ describe('transaction detail route', () => {
     const onDeleteFiles = vi.fn(async () => {
       events.push('files');
     });
-    mocks.deleteEq.mockImplementationOnce(() => {
+    mocks.deleteIn.mockImplementationOnce(() => {
       events.push('transaction');
       return Promise.resolve({ error: null });
     });
@@ -218,6 +224,55 @@ describe('transaction detail route', () => {
     expect(events).toEqual(['transaction', 'files']);
   });
 
+  it('removes the files of both sides of a transfer', async () => {
+    const { deleteTransaction } = await import('./route.js');
+    const originId = '8206f54b-4cae-4373-9a89-d09f80dd017d';
+    const linkedId = '9206f54b-4cae-4373-9a89-d09f80dd017d';
+    mocks.transferLinks.mockResolvedValue({
+      data: [{ from_transaction_id: originId, to_transaction_id: linkedId }],
+      error: null,
+    });
+    const onDeleteFiles = vi.fn();
+
+    const response = await deleteTransaction(
+      new Request('http://localhost/api/workspaces/ws-1/transactions/tx-1'),
+      {
+        params: Promise.resolve({
+          transactionId: originId,
+          wsId: normalizedWsId,
+        }),
+      },
+      { onDeleteFiles }
+    );
+
+    expect(response.status).toBe(200);
+    expect(
+      onDeleteFiles.mock.calls.map(([input]) => input.transactionId)
+    ).toEqual([originId, linkedId]);
+    expect(mocks.deleteIn).toHaveBeenCalledWith('id', [originId, linkedId]);
+  });
+
+  it('deletes nothing when the transfer link cannot be read', async () => {
+    const { DELETE } = await import('./route.js');
+    mocks.transferLinks.mockResolvedValue({
+      data: null,
+      error: { message: 'unavailable' },
+    });
+
+    const response = await DELETE(
+      new Request('http://localhost/api/workspaces/ws-1/transactions/tx-1'),
+      {
+        params: Promise.resolve({
+          transactionId: '8206f54b-4cae-4373-9a89-d09f80dd017d',
+          wsId: normalizedWsId,
+        }),
+      }
+    );
+
+    expect(response.status).toBe(500);
+    expect(mocks.deleteIn).not.toHaveBeenCalled();
+  });
+
   it('reports success and logs a file that could not be removed', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const { deleteTransaction } = await import('./route.js');
@@ -238,7 +293,7 @@ describe('transaction detail route', () => {
     );
 
     expect(response.status).toBe(200);
-    expect(mocks.deleteEq).toHaveBeenCalledOnce();
+    expect(mocks.deleteIn).toHaveBeenCalledOnce();
     expect(log).toHaveBeenCalledWith(
       'Files of a deleted transaction were not removed:',
       {

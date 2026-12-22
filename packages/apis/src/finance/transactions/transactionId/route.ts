@@ -1,10 +1,5 @@
 import { visibleReportWallet } from '../../report-access';
 import { canReassignFinanceWallet } from '@tuturuuu/utils/finance';
-import {
-  checkPaymentInvoices,
-  findPaymentInvoiceId,
-  paymentDeleteFailure,
-} from '@tuturuuu/utils/finance/safe-delete';
 import { NextResponse } from 'next/server';
 import {
   type FinanceRouteAuthContext,
@@ -18,14 +13,16 @@ import {
   enrichTransactionsWithTags,
   validateTransactionTagIdsForWorkspace,
 } from '../tag-enrichment';
+import { deleteTransaction } from './delete-transaction';
 import { loadInventoryTransactionSource } from './inventory-source';
 import {
-  type DeleteTransactionOptions,
   type Params,
   TransactionRouteParamsSchema,
   TransactionUpdateSchema,
   verifyTransactionWorkspace,
 } from './transaction-validation';
+
+export { deleteTransaction };
 
 export async function GET(
   req: Request,
@@ -492,128 +489,6 @@ export async function PUT(
         // Don't fail the entire transaction if tags fail
       }
     }
-  }
-
-  return NextResponse.json({ message: 'success' });
-}
-
-export async function deleteTransaction(
-  req: Request,
-  { params }: Params,
-  options: DeleteTransactionOptions = {}
-) {
-  const paramsValidation = TransactionRouteParamsSchema.safeParse(await params);
-
-  if (!paramsValidation.success) {
-    return NextResponse.json(
-      { message: 'Invalid transaction or workspace ID' },
-      { status: 400 }
-    );
-  }
-  const { transactionId, wsId } = paramsValidation.data;
-  const access = await getFinanceRouteContext(req, wsId, options.authContext);
-
-  if (access.response) {
-    return access.response;
-  }
-
-  const { normalizedWsId, permissions, sbAdmin } = access.context;
-  const { withoutPermission } = permissions;
-
-  if (withoutPermission('delete_transactions')) {
-    return NextResponse.json(
-      { message: 'Insufficient permissions' },
-      { status: 403 }
-    );
-  }
-
-  // Verify transaction belongs to workspace
-  const transaction = await verifyTransactionWorkspace(
-    transactionId,
-    normalizedWsId,
-    sbAdmin
-  );
-
-  if (!transaction) {
-    return NextResponse.json(
-      { message: 'Transaction not found' },
-      { status: 404 }
-    );
-  }
-
-  const deniedWallet = await validateFinanceWalletWriteAccess(
-    access.context,
-    [transaction.wallet_id],
-    'delete_transactions'
-  );
-  if (deniedWallet) return deniedWallet;
-
-  // Check if transaction is confidential
-  const { data: txData } = await sbAdmin
-    .from('wallet_transactions')
-    .select(
-      'is_amount_confidential, is_description_confidential, is_category_confidential'
-    )
-    .eq('id', transactionId)
-    .single();
-
-  const isConfidential =
-    txData?.is_amount_confidential ||
-    txData?.is_description_confidential ||
-    txData?.is_category_confidential;
-
-  // If transaction is confidential, require permission to delete
-  if (isConfidential && withoutPermission('delete_confidential_transactions')) {
-    return NextResponse.json(
-      {
-        message: 'Insufficient permissions to delete confidential transactions',
-      },
-      { status: 403 }
-    );
-  }
-
-  const invoiceFailure = await checkPaymentInvoices(sbAdmin, [transactionId]);
-  if (invoiceFailure) {
-    const { status, ...body } = invoiceFailure;
-    const invoiceId =
-      body.code === 'PAYMENT_HAS_INVOICE' && !withoutPermission('view_invoices')
-        ? await findPaymentInvoiceId(sbAdmin, normalizedWsId, transactionId)
-        : null;
-    return NextResponse.json(invoiceId ? { ...body, invoiceId } : body, {
-      status,
-    });
-  }
-
-  const { error } = await sbAdmin
-    .from('wallet_transactions')
-    .delete()
-    .eq('id', transactionId);
-
-  if (error) {
-    // A refusal's details hold the invoice id, so they stay in the log.
-    console.error('Error deleting transaction:', {
-      transactionId,
-      details: error.details,
-      error: error.message,
-    });
-    const { status, ...body } = paymentDeleteFailure(error);
-    return NextResponse.json(body, { status });
-  }
-
-  // The files go last: the database can still refuse the delete, and a file
-  // that stays behind does not bring the transaction back.
-  try {
-    await options.onDeleteFiles?.({
-      request: req,
-      transactionId,
-      wsId: normalizedWsId,
-    });
-  } catch (fileError) {
-    console.error('Files of a deleted transaction were not removed:', {
-      transactionId,
-      wsId: normalizedWsId,
-      error: fileError instanceof Error ? fileError.message : String(fileError),
-    });
   }
 
   return NextResponse.json({ message: 'success' });
