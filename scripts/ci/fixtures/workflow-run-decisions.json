@@ -153,6 +153,7 @@
   "research-cloudflare.yaml": ["path-filters"],
   "rewise-cloudflare.yaml": ["path-filters", "planner-affected-gate"],
   "roadmap-cloudflare.yaml": ["path-filters", "planner-affected-gate"],
+  "route-permissions.yaml": ["always"],
   "rust-backend.yml": ["path-filters"],
   "rust-verify.yml": ["always"],
   "satellite-workers-production.yaml": ["always"],

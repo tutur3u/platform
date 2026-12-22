@@ -13,7 +13,6 @@ test('daily scan has the approved schedule, read-only authority and no PR trigge
   assert.deepEqual(daily.permissions, { contents: 'read' });
   assert.deepEqual(Object.keys(daily.jobs).sort(), [
     'definers',
-    'route-permissions',
     'secrets-diff',
   ]);
   for (const job of Object.values(daily.jobs)) {

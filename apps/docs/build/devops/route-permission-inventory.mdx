@@ -3,8 +3,10 @@ title: Route permission inventory
 description: What the nightly API route authorization scan accepts, and what it cannot see.
 ---
 
-Security Checks runs `node scripts/ci/security-route-permissions.js` to
-report uncovered API routes and expired or changed signed-in reviews.
+The daily `route-permissions.yaml` workflow runs
+`node scripts/ci/security-route-permissions.js` to report uncovered API routes
+and expired or changed signed-in reviews. It is separate from the daily secret
+scan, so each reports its own result.
 
 ## What passes
 
