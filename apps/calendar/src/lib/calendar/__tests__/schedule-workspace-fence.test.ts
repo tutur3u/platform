@@ -659,9 +659,9 @@ describe('schedule apply writes stay inside the workspace', () => {
     for (const table of ['habit_calendar_events', 'task_calendar_events']) {
       expect(writesTo(db.queries, table, 'delete')).toEqual([]);
     }
-    expect(
-      db.tables.workspace_calendar_events?.map((row) => row.id)
-    ).toContain(STRAY);
+    expect(db.tables.workspace_calendar_events?.map((row) => row.id)).toContain(
+      STRAY
+    );
     expect((await response.json()).deletedEventIds).toEqual([]);
     expect(
       db.tables.task_calendar_events?.map((row) => row.event_id)
