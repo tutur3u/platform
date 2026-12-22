@@ -36,7 +36,6 @@ import { Badge } from '@tuturuuu/ui/badge';
 import { Button } from '@tuturuuu/ui/button';
 import { LoadingRegion, Skeleton } from '@tuturuuu/ui/skeleton';
 import { toast } from '@tuturuuu/ui/sonner';
-import { convertCurrency } from '@tuturuuu/utils/exchange-rates';
 import { cn, getCurrencyLocale } from '@tuturuuu/utils/format';
 import { resolveAutoTimezone } from '@tuturuuu/utils/timezone';
 import dayjs from 'dayjs';
@@ -77,6 +76,7 @@ import {
 import { PeriodBreakdownPanel } from './period-charts';
 import { invalidateTransactionMutationQueries } from './query-invalidation';
 import { TransactionCard } from './transaction-card';
+import { sumTransactionFlows } from './transaction-flows';
 import { TransactionStatistics } from './transaction-statistics';
 import { mergeLinkedTransferTransactions } from './transfer-merge';
 import { useTransactionDeleteErrorToast } from './use-transaction-delete-error-toast';
@@ -645,27 +645,6 @@ export function InfiniteTransactionsList({
         // Use pre-computed period stats if available (for period-based views)
         const hasPeriodStats = !!group.periodStats;
 
-        // Helper to convert a transaction amount to the target currency
-        const convertTxAmount = (tx: Transaction): number => {
-          const amt = tx.amount || 0;
-          if (
-            tx.wallet_currency &&
-            currency &&
-            tx.wallet_currency.toUpperCase() !== currency.toUpperCase() &&
-            exchangeRates.length > 0
-          ) {
-            return (
-              convertCurrency(
-                amt,
-                tx.wallet_currency,
-                currency,
-                exchangeRates
-              ) ?? amt
-            );
-          }
-          return amt;
-        };
-
         // Detect if any transaction requires currency conversion
         const hasConvertedAmounts = group.transactions.some(
           (tx: Transaction) =>
@@ -674,38 +653,18 @@ export function InfiniteTransactionsList({
             tx.wallet_currency.toUpperCase() !== currency.toUpperCase()
         );
 
-        // When mixed currencies exist, always use client-side conversion
-        // because server periodStats sum raw amounts without currency conversion
+        // Server totals can be in another currency than the one shown here.
         const useClientSideStats = hasConvertedAmounts;
-
-        // Calculate stats from transactions if not pre-computed (or forced by mixed currencies)
-        const dailyTotal =
-          hasPeriodStats && !useClientSideStats
-            ? group.periodStats!.netTotal
-            : group.transactions.reduce(
-                (sum: number, transaction: Transaction) => {
-                  if (
-                    transaction.amount === null &&
-                    transaction.is_amount_confidential
-                  ) {
-                    return sum;
-                  }
-                  return sum + convertTxAmount(transaction);
-                },
-                0
-              );
+        const {
+          totalIncome: income,
+          totalExpense: expense,
+          netTotal: dailyTotal,
+          hasRedactedAmounts,
+        } = hasPeriodStats && !useClientSideStats
+          ? group.periodStats!
+          : sumTransactionFlows(group.transactions, currency, exchangeRates);
 
         const isPositive = dailyTotal >= 0;
-
-        const hasRedactedAmounts =
-          hasPeriodStats && !useClientSideStats
-            ? group.periodStats!.hasRedactedAmounts
-            : hasConvertedAmounts ||
-              group.transactions.some(
-                (transaction: Transaction) =>
-                  transaction.amount === null &&
-                  transaction.is_amount_confidential
-              );
 
         const allAmountsRedacted =
           hasPeriodStats && !useClientSideStats
@@ -726,32 +685,6 @@ export function InfiniteTransactionsList({
         const transactionCount = hasPeriodStats
           ? group.periodStats!.transactionCount
           : group.transactions.length;
-
-        let income: number;
-        let expense: number;
-
-        if (hasPeriodStats && !useClientSideStats) {
-          income = group.periodStats!.totalIncome;
-          expense = group.periodStats!.totalExpense;
-        } else {
-          let incomeSum = 0;
-          let expenseSum = 0;
-          group.transactions.forEach((transaction: Transaction) => {
-            if (
-              transaction.amount === null &&
-              transaction.is_amount_confidential
-            )
-              return;
-            const converted = convertTxAmount(transaction);
-            if (converted > 0) {
-              incomeSum += converted;
-            } else {
-              expenseSum += converted;
-            }
-          });
-          income = incomeSum;
-          expense = expenseSum;
-        }
 
         return (
           <div

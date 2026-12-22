@@ -1370,6 +1370,25 @@ Regression coverage: `finance-chart-summary-local-days.sql`, the
 `income-expense-summary` route test, `use-analytics-filters.test.ts` and
 `analytics-page.test.tsx`.
 
+## Income and spending totals
+
+Moving money between wallets is neither income nor spending. The transaction
+statistics, period totals, category breakdowns and spending trends leave both
+sides of a transfer out, for one wallet as well as for the workspace. Transfers
+stay in the transaction list, its count and the wallet balances.
+
+Totals never add raw amounts of different currencies. Totals over wallets that
+share one currency stay in that currency, whatever the workspace currency.
+Totals over several currencies are in the workspace currency at the latest
+stored rate and are marked as estimates (`≈`). An amount without a rate is left
+out and also marks the total. The statistics API names the currency of its
+totals in `currency`.
+
+`private.visible_finance_flows` is the database rule and
+`sumTransactionFlows` in `packages/ui` is the same rule for loaded rows.
+Regression coverage: `supabase/tests/finance-totals-transfers-currencies.sql`,
+`transaction-flows.test.ts` and the statistics route test.
+
 ## Finance aggregate access and budget calculations
 
 Budget spending sums expenses only through wallets in the budget workspace.

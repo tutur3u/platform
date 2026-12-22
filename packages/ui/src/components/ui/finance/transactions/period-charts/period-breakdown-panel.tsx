@@ -10,7 +10,6 @@ import {
 } from '@tuturuuu/icons';
 import type { Transaction } from '@tuturuuu/types/primitives/Transaction';
 import type { TransactionViewMode } from '@tuturuuu/types/primitives/TransactionPeriod';
-import { convertCurrency } from '@tuturuuu/utils/exchange-rates';
 import { cn, getCurrencyLocale } from '@tuturuuu/utils/format';
 import dayjs from 'dayjs';
 import timezonePlugin from 'dayjs/plugin/timezone';
@@ -41,6 +40,7 @@ import {
 import { ActivityDistributionChart } from './activity-distribution-chart';
 import { CategoryDonutChart } from './category-donut-chart';
 import { getPeriodDates } from './period-dates';
+import { sumTransactionFlows } from '../transaction-flows';
 
 type PeriodBreakdownFilters = Pick<
   InfiniteTransactionsQuery,
@@ -194,55 +194,13 @@ export function PeriodBreakdownPanel({
   });
 
   // Calculate stats from transactions as fallback if RPC not available
-  const clientStats = useMemo(() => {
-    let totalIncome = 0;
-    let totalExpense = 0;
-    let hasRedactedAmounts = false;
-    let hasConvertedAmounts = false;
-
-    transactions.forEach((tx) => {
-      if (tx.amount === null && tx.is_amount_confidential) {
-        hasRedactedAmounts = true;
-        return;
-      }
-      if (!tx.amount) return;
-
-      let amount = tx.amount;
-
-      // Convert to target currency if different
-      if (
-        tx.wallet_currency &&
-        currency &&
-        tx.wallet_currency.toUpperCase() !== currency.toUpperCase() &&
-        exchangeRates.length > 0
-      ) {
-        const converted = convertCurrency(
-          amount,
-          tx.wallet_currency,
-          currency,
-          exchangeRates
-        );
-        if (converted !== null) {
-          amount = converted;
-          hasConvertedAmounts = true;
-        }
-      }
-
-      if (amount > 0) {
-        totalIncome += amount;
-      } else {
-        totalExpense += amount;
-      }
-    });
-
-    return {
-      totalIncome,
-      totalExpense,
-      netTotal: totalIncome + totalExpense,
+  const clientStats = useMemo(
+    () => ({
+      ...sumTransactionFlows(transactions, currency, exchangeRates),
       transactionCount: transactions.length,
-      hasRedactedAmounts: hasRedactedAmounts || hasConvertedAmounts,
-    };
-  }, [transactions, currency, exchangeRates]);
+    }),
+    [transactions, currency, exchangeRates]
+  );
 
   // Detect if any transaction requires currency conversion
   const hasMixedCurrencies = useMemo(() => {
@@ -257,7 +215,7 @@ export function PeriodBreakdownPanel({
   // Use pre-computed periodStats, RPC stats, or client-calculated stats
   const stats = useMemo(() => {
     // When mixed currencies need conversion, always prefer client-side calculation
-    // because RPC sums raw amounts without currency conversion
+    // because server totals can be in another currency than this one
     if (hasMixedCurrencies) return clientStats;
     // Priority: periodStats (from parent) > rpcStats (from RPC) > clientStats (calculated)
     if (periodStats) return periodStats;

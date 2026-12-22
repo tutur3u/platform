@@ -26,6 +26,7 @@ import {
   FINANCE_HIDDEN_COMPACT_AMOUNT,
   useFinanceConfidentialVisibility,
 } from '../../shared/use-finance-confidential-visibility';
+import { isWalletTransfer } from '../transaction-flows';
 import { CategoryBreakdownDialog } from './category-breakdown-dialog';
 
 // Initialize dayjs plugins for timezone-aware date operations
@@ -271,6 +272,7 @@ export function CategoryDonutChart({
     let hasConvertedAmounts = false;
 
     transactions.forEach((tx) => {
+      if (isWalletTransfer(tx)) return;
       // Skip confidential amounts
       if (tx.amount === null && tx.is_amount_confidential) return;
       if (!tx.amount) return;
@@ -384,7 +386,7 @@ export function CategoryDonutChart({
 
   // Use RPC data if available, otherwise fall back to client data
   // When mixed currencies are present and client data has conversions, prefer client-side
-  // since the RPC can't do currency conversion
+  // since the RPC may report in another currency than this one
   const hasClientConversions = clientCategoryResult.isEstimated;
   const categoryData = useMemo(() => {
     if (

@@ -37,6 +37,7 @@ import {
   FINANCE_HIDDEN_COMPACT_AMOUNT,
   useFinanceConfidentialVisibility,
 } from '../../shared/use-finance-confidential-visibility';
+import { isWalletTransfer } from '../transaction-flows';
 
 // Dynamic color palette using CSS variables
 // NOTE: CSS variables --chart-N already contain full hsl() values (e.g., "hsl(12 76% 61%)"),
@@ -171,8 +172,7 @@ export function CategoryBreakdownDialog({
       let hasConvertedAmounts = false;
 
       transactions.forEach((tx) => {
-        if (tx.amount === null && tx.is_amount_confidential) return;
-        if (!tx.amount) return;
+        if (isWalletTransfer(tx) || !tx.amount) return;
 
         if (txType === 'income' && tx.amount < 0) return;
         if (txType === 'expense' && tx.amount > 0) return;

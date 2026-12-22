@@ -10,6 +10,16 @@ export type FinanceChartRangeQuery = {
   startDate?: string | null;
 };
 
+export interface FinanceTransactionStats {
+  /** Currency of the totals. Absent while the database cannot name it. */
+  currency?: string;
+  hasRedactedAmounts: boolean;
+  netTotal: number;
+  totalExpense: number;
+  totalIncome: number;
+  totalTransactions: number;
+}
+
 export type FinanceOverviewMetricsView = 'date' | 'month' | 'year';
 
 export type FinanceOverviewMetricsQuery = FinanceChartRangeQuery & {

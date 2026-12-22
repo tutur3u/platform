@@ -10,7 +10,6 @@ import {
 import type { Transaction } from '@tuturuuu/types/primitives/Transaction';
 import { Badge } from '@tuturuuu/ui/badge';
 import type { ExchangeRate } from '@tuturuuu/utils/exchange-rates';
-import { convertCurrency } from '@tuturuuu/utils/exchange-rates';
 import { cn, getCurrencyLocale } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
 import { useMemo } from 'react';
@@ -18,10 +17,13 @@ import {
   FINANCE_HIDDEN_AMOUNT,
   useFinanceConfidentialVisibility,
 } from '../shared/use-finance-confidential-visibility';
+import { sumTransactionFlows } from './transaction-flows';
 
 interface TransactionStatisticsProps {
   transactions: Transaction[];
   stats?: {
+    /** Currency of these totals, when it is not `currency` */
+    currency?: string;
     totalTransactions: number;
     totalIncome: number;
     totalExpense: number;
@@ -37,68 +39,20 @@ export function TransactionStatistics({
   transactions,
   stats,
   isLoading,
-  currency = 'USD',
+  currency: displayCurrency = 'USD',
   exchangeRates = [],
 }: TransactionStatisticsProps) {
   const t = useTranslations();
+  const currency = stats?.currency ?? displayCurrency;
   const { isConfidential: areNumbersHidden } =
     useFinanceConfidentialVisibility();
 
   const localStatistics = useMemo(() => {
     if (stats) return stats;
 
-    let hasConvertedAmounts = false;
-    const amounts = transactions
-      .filter(
-        (transaction) =>
-          !(
-            transaction.amount === undefined &&
-            transaction.is_amount_confidential
-          )
-      )
-      .map((transaction) => {
-        let amt = transaction.amount ?? 0;
-        if (
-          transaction.wallet_currency &&
-          currency &&
-          transaction.wallet_currency.toUpperCase() !==
-            currency.toUpperCase() &&
-          exchangeRates.length > 0
-        ) {
-          const converted = convertCurrency(
-            amt,
-            transaction.wallet_currency,
-            currency,
-            exchangeRates
-          );
-          if (converted !== null) {
-            amt = converted;
-            hasConvertedAmounts = true;
-          }
-        }
-        return amt;
-      });
-
-    const totalTransactions = transactions.length;
-    const totalIncome = amounts.filter((a) => a > 0).reduce((a, b) => a + b, 0);
-    const totalExpense = amounts
-      .filter((a) => a < 0)
-      .reduce((a, b) => a + b, 0);
-    const netTotal = totalIncome + totalExpense;
-
-    const hasRedactedAmounts =
-      hasConvertedAmounts ||
-      transactions.some(
-        (transaction) =>
-          transaction.amount === undefined && transaction.is_amount_confidential
-      );
-
     return {
-      totalTransactions,
-      totalIncome,
-      totalExpense,
-      netTotal,
-      hasRedactedAmounts,
+      ...sumTransactionFlows(transactions, currency, exchangeRates),
+      totalTransactions: transactions.length,
     };
   }, [transactions, stats, currency, exchangeRates]);
 

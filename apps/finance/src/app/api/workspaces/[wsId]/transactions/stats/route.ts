@@ -20,6 +20,18 @@ const querySchema = z.object({
   end: z.string().max(MAX_COLOR_LENGTH).optional().nullable(),
 });
 
+type ReportCurrencyClient = {
+  schema(schema: 'private'): {
+    rpc(
+      fn: 'finance_report_currency',
+      args: { _wallet_ids?: string[]; _ws_id: string }
+    ): PromiseLike<{
+      data: string | null;
+      error: { code?: string; message?: string } | null;
+    }>;
+  };
+};
+
 interface Params {
   params: Promise<{
     wsId: string;
@@ -42,7 +54,8 @@ export async function GET(
       return access.response;
     }
 
-    const { normalizedWsId, permissions, supabase, user } = access.context;
+    const { normalizedWsId, permissions, sbAdmin, supabase, user } =
+      access.context;
     const { searchParams } = new URL(req.url);
 
     // Validate query parameters
@@ -86,21 +99,32 @@ export async function GET(
       return NextResponse.json({ message: 'Unauthorized' }, { status: 403 });
     }
 
-    // Use dedicated RPC for stats
-    const { data, error } = await supabase.rpc('get_transaction_stats', {
-      p_ws_id: normalizedWsId,
-      p_user_id: user.id,
-      p_wallet_ids: finalWalletIds,
-      p_category_ids: categoryIds.length > 0 ? categoryIds : undefined,
-      p_creator_ids: userIds.length > 0 ? userIds : undefined,
-      p_tag_ids: tagIds.length > 0 ? tagIds : undefined,
-      p_transaction_type: transactionType || undefined,
-      p_search_query: q || undefined,
-      p_start_date: startDate || undefined,
-      p_end_date: endDate || undefined,
-    });
+    const [{ data, error }, reportCurrency] = await Promise.all([
+      supabase.rpc('get_transaction_stats', {
+        p_ws_id: normalizedWsId,
+        p_user_id: user.id,
+        p_wallet_ids: finalWalletIds,
+        p_category_ids: categoryIds.length > 0 ? categoryIds : undefined,
+        p_creator_ids: userIds.length > 0 ? userIds : undefined,
+        p_tag_ids: tagIds.length > 0 ? tagIds : undefined,
+        p_transaction_type: transactionType || undefined,
+        p_search_query: q || undefined,
+        p_start_date: startDate || undefined,
+        p_end_date: endDate || undefined,
+      }),
+      (sbAdmin as unknown as ReportCurrencyClient)
+        .schema('private')
+        .rpc('finance_report_currency', {
+          _wallet_ids: finalWalletIds,
+          _ws_id: normalizedWsId,
+        }),
+    ]);
 
     if (error) throw error;
+    // The totals are still useful before the database has this function.
+    if (reportCurrency.error && reportCurrency.error.code !== 'PGRST202') {
+      throw reportCurrency.error;
+    }
 
     const stats = data?.[0] || {
       total_transactions: 0,
@@ -116,6 +140,7 @@ export async function GET(
       totalExpense: Number(stats.total_expense),
       netTotal: Number(stats.net_total),
       hasRedactedAmounts: Boolean(stats.has_redacted_amounts),
+      currency: reportCurrency.data ?? undefined,
     });
   } catch (error) {
     console.error('Error fetching transaction stats:', error);

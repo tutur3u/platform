@@ -67,6 +67,7 @@ import type {
   FinanceMonthlyIncomeExpensePoint,
   FinanceOverviewMetrics,
   FinanceOverviewMetricsQuery,
+  FinanceTransactionStats,
 } from './finance-chart-types';
 export type {
   FinanceBalanceAtDate,
@@ -2003,16 +2004,10 @@ export async function getTransactionStats(
   options?: InternalApiClientOptions
 ) {
   const client = getInternalApiClient(withFinanceApiBaseUrl(options));
-  return client.json<{
-    totalTransactions: number;
-    totalIncome: number;
-    totalExpense: number;
-    netTotal: number;
-    hasRedactedAmounts: boolean;
-  }>(`/api/workspaces/${encodePathSegment(workspaceId)}/transactions/stats`, {
-    query,
-    cache: 'no-store',
-  });
+  return client.json<FinanceTransactionStats>(
+    `/api/workspaces/${encodePathSegment(workspaceId)}/transactions/stats`,
+    { query, cache: 'no-store' }
+  );
 }
 
 export { listFinancePromotions } from './finance-promotions';
