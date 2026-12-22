@@ -1,64 +1,38 @@
--- Direct reads of scheduled jobs and their runs need ai_lab, as the pages do,
--- and only the server writes them or reads header values.
+-- Scheduled jobs and their runs are read and changed through the server only.
+-- The routes and pages check ai_lab and use the service role, and header values
+-- stay write-only there. Signed-in clients need no access to either table.
 --
--- Deploy the application first. Its routes read and write jobs with the
--- service role after their own permission checks, and its pages no longer
--- select headers_config as the member. Both work before and after this
--- migration. No mobile or browser client uses these tables directly.
+-- Deploy the application first: Web and Workspace, with the pages that read
+-- jobs with the service role. They work before and after this migration; older
+-- versions of those pages show no jobs after it. No mobile or browser client
+-- uses these tables directly.
+-- Rollback: apps/database/rollbacks/20261223060040_cron_job_permissions.rollback.sql
 
 begin;
 set local lock_timeout = '5s';
 set local statement_timeout = '60s';
 
 drop policy "Enable all access for workspace members"
+on public.workspace_cron_executions;
+drop policy "Enable all access for workspace members"
 on public.workspace_cron_jobs;
 
-create policy workspace_cron_jobs_select_permitted
-on public.workspace_cron_jobs for select to authenticated
-using (
-  public.is_org_member((select auth.uid()), ws_id)
-  and public.has_workspace_permission(ws_id, (select auth.uid()), 'ai_lab')
-);
-
-drop policy "Enable all access for workspace members"
-on public.workspace_cron_executions;
-
--- Executions follow the job: the subquery runs under the policy above.
-create policy workspace_cron_executions_select_permitted
-on public.workspace_cron_executions for select to authenticated
-using (
-  exists (
-    select 1 from public.workspace_cron_jobs as job
-    where job.id = workspace_cron_executions.job_id
-  )
-);
-
-revoke insert, update, delete, truncate on table
+revoke all on table public.workspace_cron_jobs, public.workspace_cron_executions
+from public, anon, authenticated;
+grant select, insert, update, delete on table
   public.workspace_cron_jobs,
   public.workspace_cron_executions
-from anon, authenticated;
+to service_role;
 
--- headers_config is left out on purpose: header values are write-only. New
--- columns stay hidden until listed.
-revoke select on table public.workspace_cron_jobs from anon, authenticated;
-grant select (
-  id, ws_id, dataset_id, name, schedule, schedule_timezone, active,
-  created_at, cron_job_id, endpoint_url, http_method, retry_count, timeout_ms,
-  external_app_id, external_job_key, failure_count, last_run_at, last_status,
-  next_run_at, locked_at, locked_by
-) on table public.workspace_cron_jobs to authenticated;
-
--- Stop, and undo everything above, unless the tables have exactly these policies,
--- client roles have no write access, and none reads header values.
+-- Stop, and undo everything above, unless the tables have exactly these policies
+-- and client roles have no access.
 -- tuturuuu: reviewed(dynamic-sql-review): static catalog assertions only, no dynamic execution
 do $$
 declare
   problem text;
 begin
   with expected (relation, policy, mode, command, roles) as (values
-    ('workspace_cron_jobs', 'workspace_cron_jobs_select_permitted', 'PERMISSIVE', 'SELECT', '{authenticated}'),
     ('workspace_cron_jobs', 'account_required_mfa', 'RESTRICTIVE', 'ALL', '{authenticated}'),
-    ('workspace_cron_executions', 'workspace_cron_executions_select_permitted', 'PERMISSIVE', 'SELECT', '{authenticated}'),
     ('workspace_cron_executions', 'account_required_mfa', 'RESTRICTIVE', 'ALL', '{authenticated}')
   ), actual as (
     select tablename::text, policyname::text, permissive, cmd, roles::text
@@ -91,17 +65,12 @@ begin
   from unnest(array['anon', 'authenticated']) as role_name,
     unnest(array['public.workspace_cron_jobs',
       'public.workspace_cron_executions']) as relation,
-    unnest(array['INSERT', 'UPDATE', 'DELETE', 'TRUNCATE']) as privilege
+    unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE']) as privilege
   where has_table_privilege(role_name, relation, privilege)
-    or case when privilege in ('INSERT', 'UPDATE')
+    or case when privilege in ('SELECT', 'INSERT', 'UPDATE')
       then has_any_column_privilege(role_name, relation, privilege) else false end;
   if problem is not null then
     raise exception 'unexpected access: %', problem;
-  end if;
-
-  if has_column_privilege('anon', 'public.workspace_cron_jobs', 'headers_config', 'SELECT')
-    or has_column_privilege('authenticated', 'public.workspace_cron_jobs', 'headers_config', 'SELECT') then
-    raise exception 'header values are readable';
   end if;
 end
 $$;
