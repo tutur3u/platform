@@ -16,7 +16,12 @@ export function resolveWalletBalanceForMode(
   mode: FinanceBalanceMode
 ) {
   const ledgerBalance = toFiniteNumber(wallet.balance) ?? 0;
-  const auditedBalance = toFiniteNumber(wallet.audit_balance);
+  // The audit RPC reports the ledger balance for wallets without a checkpoint.
+  // That value is not an audited balance.
+  const auditedBalance =
+    wallet.audit_status === 'no_checkpoint'
+      ? null
+      : toFiniteNumber(wallet.audit_balance);
   const hasAuditedBalance = auditedBalance !== null;
   const usesAuditedBalance = mode === 'audited' && hasAuditedBalance;
   const displayBalance = usesAuditedBalance ? auditedBalance : ledgerBalance;

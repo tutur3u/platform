@@ -128,6 +128,23 @@ describe('FinancePage', () => {
     }
   );
 
+  it.each([
+    ['Asia/Ho_Chi_Minh', '2027-01-01', '2027-01-01'],
+    ['America/Los_Angeles', '2026-12-01', '2026-12-31'],
+  ])(
+    'starts the month on the workspace calendar in %s',
+    async (zone, startDate, endDate) => {
+      vi.setSystemTime(new Date('2026-12-31T18:00:00Z'));
+      render(page(new QueryClient(), zone, false));
+      await waitFor(() =>
+        expect(mocks.metrics).toHaveBeenCalledWith(
+          'demo',
+          expect.objectContaining({ startDate, endDate })
+        )
+      );
+    }
+  );
+
   it('isolates invoice access changes even if a cached count is nonzero', async () => {
     const client = new QueryClient({
       defaultOptions: { queries: { staleTime: 300000 } },
