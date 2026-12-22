@@ -271,6 +271,15 @@ async function handleProxy(req: NextRequest): Promise<NextResponse> {
     const wsRedirect = NextResponse.redirect(
       workspaceRedirectUrl(req, `/${target}`)
     );
+    // The workspace path carries no language, so the one asked for in the URL
+    // moves to the locale cookie. It is set before the session cookies, which
+    // are appended to the header.
+    const { cookie, pathname } = getExistingLocale(req);
+    if (pathname && pathname !== cookie)
+      wsRedirect.cookies.set(LOCALE_COOKIE_NAME, pathname, {
+        path: req.nextUrl.basePath || '/',
+        sameSite: 'lax',
+      });
     propagateAuthCookies(authRes, wsRedirect);
     return wsRedirect;
   }

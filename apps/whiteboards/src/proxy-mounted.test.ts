@@ -324,6 +324,34 @@ describe('Whiteboards proxy signed-in root redirect', () => {
   );
 
   it.each([
+    ['apex mount', based('/vi'), '/whiteboards'],
+    ['legacy host', legacy('/vi'), '/'],
+  ])(
+    'keeps the language of the locale root on the %s',
+    async (_, request, path) => {
+      const response = await proxy(request);
+
+      expect(response.cookies.get('NEXT_LOCALE')).toMatchObject({
+        value: 'vi',
+        path,
+      });
+    }
+  );
+
+  it('replaces another saved language, and writes nothing without a new one', async () => {
+    const saved = (locale: string) => ({
+      headers: { cookie: `NEXT_LOCALE=${locale}` },
+    });
+
+    const changed = await proxy(based('/vi', saved('en')));
+    expect(changed.cookies.get('NEXT_LOCALE')?.value).toBe('vi');
+    for (const request of [based('/vi', saved('vi')), based('/', saved('vi'))])
+      expect(
+        (await proxy(request)).cookies.get('NEXT_LOCALE')
+      ).toBeUndefined();
+  });
+
+  it.each([
     [
       'rejects',
       () =>
