@@ -14,6 +14,7 @@ import {
   AlertDialogTrigger,
 } from '@tuturuuu/ui/alert-dialog';
 import { Button } from '@tuturuuu/ui/button';
+import { toast } from '@tuturuuu/ui/sonner';
 import { cn } from '@tuturuuu/utils/format';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
@@ -62,6 +63,9 @@ export default function ClientFlashcards({
       router.refresh();
     } catch (error) {
       console.log(error);
+      toast.error(t('settings-account.error-occurred'), {
+        description: t('settings-account.please-try-again'),
+      });
     }
   };
 

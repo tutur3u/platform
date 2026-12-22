@@ -19,6 +19,7 @@ import {
 } from '@tuturuuu/education-core/education/quiz-answer-key';
 import { Button } from '@tuturuuu/ui/button';
 import { Separator } from '@tuturuuu/ui/separator';
+import { toast } from '@tuturuuu/ui/sonner';
 import { cn } from '@tuturuuu/utils/format';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
@@ -118,6 +119,9 @@ export default function ClientQuizzes({
       router.refresh();
     } catch (error) {
       console.log(error);
+      toast.error(t('settings-account.error-occurred'), {
+        description: t('settings-account.please-try-again'),
+      });
     }
   };
 

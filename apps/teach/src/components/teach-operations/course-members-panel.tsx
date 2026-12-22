@@ -18,6 +18,7 @@ import { getClassTuition } from '@tuturuuu/internal-api/finance-class-tuition';
 import { Badge } from '@tuturuuu/ui/badge';
 import { Button } from '@tuturuuu/ui/button';
 import { Skeleton } from '@tuturuuu/ui/skeleton';
+import { toast } from '@tuturuuu/ui/sonner';
 import { resolveUserFullName } from '@tuturuuu/utils/name-helper';
 import { useNow, useTranslations } from 'next-intl';
 import { useState } from 'react';
@@ -32,6 +33,7 @@ export function CourseMembersPanel({
 }) {
   const t = useTranslations('teachMembers');
   const common = useTranslations('common');
+  const accountText = useTranslations('settings-account');
   const tuitionText = useTranslations('classTuition');
   const tuitionEnabled = learnerProgressRoutesEnabled();
   const [showTuition, setShowTuition] = useState(false);
@@ -75,14 +77,20 @@ export function CourseMembersPanel({
     queryClient.invalidateQueries({
       queryKey: ['teach-course-members', wsId, courseId],
     });
+  const showError = () =>
+    toast.error(accountText('error-occurred'), {
+      description: accountText('please-try-again'),
+    });
   const addMember = useMutation({
     mutationFn: (memberId: string) =>
       addWorkspaceCourseMembers(wsId, courseId, { memberIds: [memberId] }),
+    onError: showError,
     onSuccess: invalidateMembers,
   });
   const removeMember = useMutation({
     mutationFn: (memberId: string) =>
       removeWorkspaceCourseMember(wsId, courseId, memberId),
+    onError: showError,
     onSuccess: invalidateMembers,
   });
   const memberIds = new Set(

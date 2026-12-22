@@ -13,10 +13,16 @@ import { courseContactsLinks } from './course-contacts-links';
 import { CourseMembersPanel } from './course-members-panel';
 
 const api = vi.hoisted(() => ({
+  addWorkspaceCourseMembers: vi.fn(),
   getClassTuition: vi.fn(),
   listWorkspaceCourseMembers: vi.fn(),
   listWorkspaceUsers: vi.fn(),
+  removeWorkspaceCourseMember: vi.fn(),
 }));
+
+const toastError = vi.hoisted(() => vi.fn());
+
+vi.mock('@tuturuuu/ui/sonner', () => ({ toast: { error: toastError } }));
 
 const rollout = vi.hoisted(() => ({ enabled: vi.fn() }));
 
@@ -28,11 +34,7 @@ vi.mock('@tuturuuu/internal-api/finance-class-tuition', () => ({
   getClassTuition: api.getClassTuition,
 }));
 
-vi.mock('@tuturuuu/internal-api', () => ({
-  ...api,
-  addWorkspaceCourseMembers: vi.fn(),
-  removeWorkspaceCourseMember: vi.fn(),
-}));
+vi.mock('@tuturuuu/internal-api', () => api);
 
 beforeEach(() => {
   rollout.enabled.mockReturnValue(false);
@@ -147,3 +149,57 @@ it('reads Finance on request and binds statuses to the roster contact ID', async
     'Minh An'
   );
 });
+
+it.each([
+  {
+    action: 'add',
+    args: ['center', 'class-7', { memberIds: ['guest'] }],
+    button: /Minh An/,
+    request: api.addWorkspaceCourseMembers,
+  },
+  {
+    action: 'remove',
+    args: ['center', 'class-7', 'member'],
+    button: en.teachMembers.remove,
+    request: api.removeWorkspaceCourseMember,
+  },
+])(
+  'shows one message when it cannot $action a member and allows another try',
+  async ({ args, button, request }) => {
+    api.listWorkspaceCourseMembers.mockResolvedValue({
+      data: [{ id: 'member', full_name: 'Alex Morgan', role: 'STUDENT' }],
+    });
+    api.listWorkspaceUsers.mockResolvedValue({
+      data: [{ id: 'guest', full_name: 'Minh An' }],
+    });
+    request
+      .mockRejectedValueOnce(new Error('server detail'))
+      .mockResolvedValueOnce({});
+    renderRoster();
+    const control = await screen.findByRole<HTMLButtonElement>('button', {
+      name: button,
+    });
+    expect(await screen.findByText('Alex Morgan')).toBeTruthy();
+
+    fireEvent.click(control);
+
+    await waitFor(() =>
+      expect(toastError.mock.calls).toEqual([
+        [
+          en['settings-account']['error-occurred'],
+          { description: en['settings-account']['please-try-again'] },
+        ],
+      ])
+    );
+    await waitFor(() => expect(control.disabled).toBe(false));
+    expect(api.listWorkspaceCourseMembers).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(control);
+
+    await waitFor(() =>
+      expect(api.listWorkspaceCourseMembers).toHaveBeenCalledTimes(2)
+    );
+    expect(request.mock.calls).toEqual([args, args]);
+    expect(toastError).toHaveBeenCalledTimes(1);
+  }
+);
