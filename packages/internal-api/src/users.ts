@@ -257,6 +257,8 @@ export interface WorkspaceBasicUserRecord {
   full_name: string | null;
   display_name: string | null;
   email: string | null;
+  /** Set when the answer leaves the address out: whether one is on file. */
+  has_email?: boolean;
   avatar_url?: string | null;
   archived?: boolean | null;
 }

@@ -4338,6 +4338,7 @@
     "recipient_edit_title": "Edit recipient",
     "recipient_email": "Email",
     "recipient_email_invalid": "Enter a valid recipient email address.",
+    "recipient_email_on_file": "An address is on file. Enter a new one to replace it.",
     "recipient_load_failed": "Unable to load this recipient. Close and try again.",
     "recipient_loading": "Loading recipient",
     "recipient_save": "Save profile",

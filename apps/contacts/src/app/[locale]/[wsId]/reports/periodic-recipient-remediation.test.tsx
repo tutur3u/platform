@@ -144,7 +144,7 @@ describe('verified recipient remediation', () => {
     expect(await screen.findByLabelText('recipient_email')).toHaveValue('');
     expect(mocks.get).toHaveBeenCalledWith('workspace-1', 'user-1');
   });
-  it('requires confirmation, rechecks the user and saves only the two fields', async () => {
+  it('requires confirmation, rechecks the user and saves only the changed email', async () => {
     const result = setup();
     await fillEmail();
     expect(
@@ -154,7 +154,6 @@ describe('verified recipient remediation', () => {
     fireEvent.click(screen.getByRole('button', { name: 'recipient_save' }));
     await waitFor(() => expect(mocks.update).toHaveBeenCalledOnce());
     expect(mocks.update).toHaveBeenCalledWith('workspace-1', 'user-1', {
-      display_name: 'Student',
       email: 'student@example.com',
     });
     expect(mocks.get).toHaveBeenCalledTimes(2);
@@ -228,7 +227,6 @@ describe('verified recipient remediation', () => {
     await waitFor(() =>
       expect(mocks.update).toHaveBeenCalledWith('workspace-1', 'user-1', {
         display_name: 'Updated',
-        email: null,
       })
     );
   });
@@ -243,9 +241,51 @@ describe('verified recipient remediation', () => {
     await waitFor(() =>
       expect(mocks.update).toHaveBeenCalledWith('workspace-1', 'user-1', {
         display_name: 'Updated',
-        email: 'student@example.com',
       })
     );
+  });
+  describe('with an address on file that is not shown', () => {
+    beforeEach(() => {
+      mocks.get.mockResolvedValue({ ...user, has_email: true });
+    });
+
+    it('keeps the address when only the name is saved', async () => {
+      setup();
+      expect(
+        await screen.findByText('recipient_email_on_file')
+      ).toBeInTheDocument();
+      fireEvent.change(screen.getByLabelText('recipient_display_name'), {
+        target: { value: 'Updated' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'recipient_save' }));
+      await waitFor(() => expect(mocks.update).toHaveBeenCalledOnce());
+      expect(mocks.update).toHaveBeenCalledWith('workspace-1', 'user-1', {
+        display_name: 'Updated',
+      });
+    });
+
+    it('replaces the address with a new one', async () => {
+      setup();
+      await fillEmail('new@example.com');
+      confirmEmail();
+      fireEvent.click(screen.getByRole('button', { name: 'recipient_save' }));
+      await waitFor(() => expect(mocks.update).toHaveBeenCalledOnce());
+      expect(mocks.update).toHaveBeenCalledWith('workspace-1', 'user-1', {
+        email: 'new@example.com',
+      });
+    });
+
+    it('stops when the address was removed while editing', async () => {
+      mocks.get
+        .mockResolvedValueOnce({ ...user, has_email: true })
+        .mockResolvedValueOnce({ ...user, has_email: false });
+      setup();
+      await fillEmail('new@example.com');
+      confirmEmail();
+      fireEvent.click(screen.getByRole('button', { name: 'recipient_save' }));
+      expect(await screen.findByText('recipient_changed')).toBeInTheDocument();
+      expect(mocks.update).not.toHaveBeenCalled();
+    });
   });
   it('discards a successful response after the editor has been closed', async () => {
     const pending = deferred<{ message: string }>();

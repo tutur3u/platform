@@ -4338,6 +4338,7 @@
     "recipient_edit_title": "Chỉnh sửa người nhận",
     "recipient_email": "Email",
     "recipient_email_invalid": "Nhập địa chỉ email hợp lệ của người nhận.",
+    "recipient_email_on_file": "Đã có địa chỉ trong hồ sơ. Nhập địa chỉ mới để thay thế.",
     "recipient_load_failed": "Không thể tải người nhận. Đóng và thử lại.",
     "recipient_loading": "Đang tải người nhận",
     "recipient_save": "Lưu hồ sơ",
