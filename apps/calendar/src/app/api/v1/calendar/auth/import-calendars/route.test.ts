@@ -79,6 +79,61 @@ describe('Google Calendar import route', () => {
     expect(fromMock).not.toHaveBeenCalled();
   });
 
+  it("stores the caller's own Google account on every connection", async () => {
+    verifyWorkspaceMembershipTypeMock.mockResolvedValue({ ok: true });
+    calendarListMock.mockResolvedValue({
+      data: {
+        items: [
+          { id: 'known@example.test', summary: 'Known' },
+          { id: 'new@example.test', selected: true, summary: 'New' },
+        ],
+      },
+    });
+    const accountFilters: Array<[string, unknown]> = [];
+    const insert = vi.fn().mockResolvedValue({ error: null });
+    fromMock.mockImplementation((table: string) => {
+      const isAccounts = table === 'calendar_auth_tokens';
+      const query: Record<string, unknown> = {
+        then: (resolve: (value: unknown) => unknown) =>
+          resolve({
+            data: [{ calendar_id: 'known@example.test' }],
+            error: null,
+          }),
+        insert,
+        order: async () => ({ data: [], error: null }),
+        select: () => query,
+        single: async () => ({
+          data: { access_token: 'a', id: 'account-1', refresh_token: 'r' },
+          error: null,
+        }),
+      };
+      query.eq = (column: string, value: unknown) => {
+        if (isAccounts) accountFilters.push([column, value]);
+        return query;
+      };
+      return query;
+    });
+
+    const response = await POST(importRequest());
+
+    expect(response.status).toBe(200);
+    expect(accountFilters).toEqual([
+      ['user_id', 'user-1'],
+      ['ws_id', 'workspace-1'],
+      ['provider', 'google'],
+      ['is_active', true],
+    ]);
+    expect(insert).toHaveBeenCalledTimes(1);
+    expect(insert).toHaveBeenCalledWith([
+      expect.objectContaining({
+        auth_token_id: 'account-1',
+        calendar_id: 'new@example.test',
+        provider: 'google',
+        ws_id: 'workspace-1',
+      }),
+    ]);
+  });
+
   it('rejects unauthenticated requests', async () => {
     resolveSessionAuthContextMock.mockResolvedValue({ ok: false });
 

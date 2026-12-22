@@ -440,6 +440,13 @@ and in `apps/calendar/src/lib/calendar/calendar-oauth-*.test.ts`):
   database function `get_or_create_external_calendar` takes no account, so
   creating a connection there needs `manage_calendar` too. For a calendar that
   is already connected, any member gets its id.
+- A connection belongs to the person whose calendar account it uses. Only they
+  can switch it on or change its settings. Someone with `manage_calendar` can
+  switch off (`isEnabled: false`, sent alone) or remove any connection, and
+  manage a connection that has no account. Everyone else gets `403`.
+- `POST` on `/api/v1/calendar/auth/import-calendars` connects the calendars of
+  the caller's own active Google account and stores that account on each
+  connection.
 - `PATCH` and `DELETE` on `/api/v1/calendar/connections` only change a
   connection inside the caller's workspace. The route resolves the connection's
   workspace, requires the caller's membership there (`403` otherwise), and the

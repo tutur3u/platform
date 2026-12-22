@@ -75,10 +75,9 @@ function connect(accounts: Row[], body: Row = {}) {
     ok: true,
     supabase: {
       from: (table: string) =>
-        query(
-          table === 'calendar_auth_tokens' ? accounts : [],
-          insertConnection
-        ),
+        query(table === 'calendar_auth_tokens' ? accounts : [], () => {
+          throw new Error('The server client adds connections');
+        }),
       rpc,
     },
     user: { id: 'user-1' },
@@ -103,6 +102,7 @@ describe('connecting a calendar', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     rpc.mockResolvedValue({ data: false, error: null });
     mocks.createAdminClient.mockResolvedValue({
+      from: () => query([], insertConnection),
       schema: () => ({ from: () => query([], insertCalendar) }),
     });
   });

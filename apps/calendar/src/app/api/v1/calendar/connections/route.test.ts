@@ -41,7 +41,9 @@ function createPatchSupabase(
   const lookup = {
     eq: vi.fn(),
     maybeSingle: vi.fn().mockResolvedValue({
-      data: connectionWsId ? { ws_id: connectionWsId } : null,
+      data: connectionWsId
+        ? { auth_token_id: null, ws_id: connectionWsId }
+        : null,
       error: null,
     }),
     select: vi.fn(),
@@ -70,6 +72,7 @@ function createPatchSupabase(
       call += 1;
       return withLookup && call === 1 ? lookup : update;
     }),
+    rpc: vi.fn().mockResolvedValue({ data: true, error: null }),
   };
   return { lookup, supabase, update };
 }
@@ -159,10 +162,7 @@ describe('calendar connections route', () => {
     connectionInsert.mockReturnValue(connectionInsertQuery);
 
     const supabase = {
-      from: vi.fn(() => ({
-        insert: connectionInsert,
-        select: vi.fn(() => duplicateQuery),
-      })),
+      from: vi.fn(() => ({ select: vi.fn(() => duplicateQuery) })),
       rpc: vi.fn().mockResolvedValue({ data: true, error: null }),
     };
     resolveSessionAuthContextMock.mockResolvedValue({
@@ -182,6 +182,7 @@ describe('calendar connections route', () => {
     workspaceCalendarQuery.select.mockReturnValue(workspaceCalendarQuery);
     workspaceCalendarInsert.mockReturnValue(workspaceCalendarQuery);
     createAdminClientMock.mockResolvedValue({
+      from: vi.fn(() => ({ insert: connectionInsert })),
       schema: vi.fn(() => ({
         from: vi.fn(() => ({ insert: workspaceCalendarInsert })),
       })),

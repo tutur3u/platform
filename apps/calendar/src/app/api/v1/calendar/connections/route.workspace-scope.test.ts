@@ -33,7 +33,7 @@ const WS_B = '5b0a3f7e-1c2d-4e5f-8a9b-0c1d2e3f4a5b';
 const OWN_CONNECTION_ID = '11111111-1111-4111-8111-111111111111';
 const FOREIGN_CONNECTION_ID = '22222222-2222-4222-8222-222222222222';
 
-type Row = { id: string; ws_id: string };
+type Row = { auth_token_id: null; id: string; ws_id: string };
 type Filters = Array<[string, unknown]>;
 type Call = { op: 'select' | 'update' | 'delete'; filters: Filters };
 
@@ -112,8 +112,12 @@ function createSupabaseMock(
     return builder;
   });
 
+  // The connections here have no account, so the caller manages them through
+  // the calendar permission.
+  const rpc = vi.fn(async () => ({ data: true, error: null }));
+
   return {
-    supabase: { from },
+    supabase: { from, rpc },
     table,
     writes: () => calls.filter((call) => call.op !== 'select'),
   };
@@ -134,8 +138,8 @@ function patchRequest(body: Record<string, unknown>) {
 }
 
 const TABLE: Row[] = [
-  { id: OWN_CONNECTION_ID, ws_id: WS_A },
-  { id: FOREIGN_CONNECTION_ID, ws_id: WS_B },
+  { auth_token_id: null, id: OWN_CONNECTION_ID, ws_id: WS_A },
+  { auth_token_id: null, id: FOREIGN_CONNECTION_ID, ws_id: WS_B },
 ];
 
 describe('calendar connections route workspace scope', () => {
@@ -171,10 +175,11 @@ describe('calendar connections route workspace scope', () => {
           filters: [
             ['id', OWN_CONNECTION_ID],
             ['ws_id', WS_A],
+            ['auth_token_id', null],
           ],
         },
       ]);
-      expect(table).toEqual([{ id: FOREIGN_CONNECTION_ID, ws_id: WS_B }]);
+      expect(table).toEqual([TABLE[1]]);
     });
 
     it('returns 403 and deletes nothing for another workspace connection', async () => {
@@ -204,6 +209,7 @@ describe('calendar connections route workspace scope', () => {
           filters: [
             ['id', FOREIGN_CONNECTION_ID],
             ['ws_id', WS_A],
+            ['auth_token_id', null],
           ],
         },
       ]);
@@ -227,6 +233,7 @@ describe('calendar connections route workspace scope', () => {
           filters: [
             ['ws_id', WS_A],
             ['id', OWN_CONNECTION_ID],
+            ['auth_token_id', null],
           ],
         },
       ]);

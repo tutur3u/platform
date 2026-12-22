@@ -40,12 +40,14 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
-    // Get the Google tokens for this workspace
+    // Get the caller's own Google account in this workspace
     const { data: googleTokens, error: tokensError } = await supabase
       .from('calendar_auth_tokens')
-      .select('access_token, refresh_token')
+      .select('id, access_token, refresh_token')
       .eq('user_id', user.id)
       .eq('ws_id', wsId)
+      .eq('provider', 'google')
+      .eq('is_active', true)
       .single();
 
     if (tokensError || !googleTokens?.access_token) {
@@ -93,6 +95,8 @@ export async function POST(request: Request) {
 
       newConnections.push({
         ws_id: wsId,
+        auth_token_id: googleTokens.id,
+        provider: 'google',
         calendar_id: cal.id,
         calendar_name: cal.summary || cal.id,
         color: cal.backgroundColor || null,

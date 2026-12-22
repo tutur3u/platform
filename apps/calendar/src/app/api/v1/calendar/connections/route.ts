@@ -101,7 +101,7 @@ async function requireWorkspaceAccess({
   return null;
 }
 
-/** Connecting without naming an account needs `manage_calendar`. */
+/** Needed for everything a person does beyond their own accounts. */
 async function requireManageCalendar({
   supabase,
   userId,
@@ -135,15 +135,63 @@ async function requireManageCalendar({
   return null;
 }
 
-async function getConnectionWorkspaceId(supabase: any, id: string) {
+async function getConnection(supabase: any, id: string) {
   const { data, error } = await supabase
     .from('calendar_connections')
-    .select('ws_id')
+    .select('ws_id, auth_token_id')
     .eq('id', id)
     .maybeSingle();
 
   if (error) throw error;
-  return (data as { ws_id?: string } | null)?.ws_id ?? null;
+  return data as { auth_token_id: string | null; ws_id: string } | null;
+}
+
+/**
+ * A connection belongs to the person whose calendar account it uses. They can
+ * change everything about it. Someone with `manage_calendar` can switch off or
+ * remove any connection, and manage a connection without an account.
+ */
+async function requireConnectionAccess({
+  accountId,
+  endsSync,
+  supabase,
+  userId,
+  wsId,
+}: {
+  accountId: string | null;
+  /** The request only switches the connection off or removes it. */
+  endsSync: boolean;
+  supabase: any;
+  userId: string;
+  wsId: string;
+}) {
+  if (accountId) {
+    const { data, error } = await supabase
+      .from('calendar_auth_tokens')
+      .select('id')
+      .eq('id', accountId)
+      .eq('ws_id', wsId)
+      .eq('user_id', userId)
+      .maybeSingle();
+    if (error) throw error;
+    if (data) return null;
+
+    if (!endsSync) {
+      return NextResponse.json(
+        { error: 'Only the owner of the calendar account can change this' },
+        { status: 403 }
+      );
+    }
+  }
+
+  return requireManageCalendar({ supabase, userId, wsId });
+}
+
+/** Keeps a write on the account that was checked. */
+function filterByAccount(query: any, accountId: string | null) {
+  return accountId
+    ? query.eq('auth_token_id', accountId)
+    : query.is('auth_token_id', null);
 }
 
 async function ensureWorkspaceCalendarForConnection(args: {
@@ -300,9 +348,7 @@ async function post(request: Request) {
       .eq('calendar_id', calendarId)
       .eq('provider', provider);
 
-    duplicateQuery = authTokenId
-      ? duplicateQuery.eq('auth_token_id', authTokenId)
-      : duplicateQuery.is('auth_token_id', null);
+    duplicateQuery = filterByAccount(duplicateQuery, authTokenId ?? null);
 
     const { data: duplicateConnection, error: duplicateError } =
       await duplicateQuery.maybeSingle();
@@ -324,8 +370,10 @@ async function post(request: Request) {
       color,
     });
 
-    // Insert the calendar connection
-    const { data: connection, error: insertError } = await supabase
+    // Clients can't set the workspace calendar of a connection themselves, so
+    // the server adds the row after the checks above.
+    const sbAdmin = await createAdminClient();
+    const { data: connection, error: insertError } = await sbAdmin
       .from('calendar_connections')
       .insert({
         ws_id: normalizedWsId,
@@ -397,9 +445,8 @@ async function patch(request: Request) {
       : null;
     // An id identifies the row on its own, so authorize against the row's
     // workspace and reject a body wsId that points somewhere else.
-    const connectionWsId = id
-      ? await getConnectionWorkspaceId(supabase, id)
-      : null;
+    const existing = id ? await getConnection(supabase, id) : null;
+    const connectionWsId = existing?.ws_id ?? null;
     if (
       id &&
       (!connectionWsId || (normalizedWsId && connectionWsId !== normalizedWsId))
@@ -424,6 +471,17 @@ async function patch(request: Request) {
       wsId: targetWsId,
     });
     if (accessError) return accessError;
+
+    const accountId = (existing ? existing.auth_token_id : authTokenId) ?? null;
+    const connectionError = await requireConnectionAccess({
+      accountId,
+      endsSync:
+        updates.isEnabled === false && Object.keys(updates).length === 1,
+      supabase,
+      userId: user.id,
+      wsId: targetWsId,
+    });
+    if (connectionError) return connectionError;
 
     // Build the update object dynamically
     const updateData: TablesUpdate<'calendar_connections'> = {};
@@ -455,10 +513,8 @@ async function patch(request: Request) {
       query = query.eq('id', id);
     } else if (calendarId) {
       query = query.eq('calendar_id', calendarId);
-      query = authTokenId
-        ? query.eq('auth_token_id', authTokenId)
-        : query.is('auth_token_id', null);
     }
+    query = filterByAccount(query, accountId);
 
     // Update the calendar connection
     const { data: connection, error: updateError } = await query
@@ -503,13 +559,14 @@ async function removeConnection(request: Request) {
       );
     }
 
-    const wsId = await getConnectionWorkspaceId(supabase, id);
-    if (!wsId) {
+    const existing = await getConnection(supabase, id);
+    if (!existing) {
       return NextResponse.json(
         { error: 'Calendar connection not found' },
         { status: 404 }
       );
     }
+    const { auth_token_id: accountId, ws_id: wsId } = existing;
 
     const accessError = await requireWorkspaceAccess({
       supabase,
@@ -518,14 +575,25 @@ async function removeConnection(request: Request) {
     });
     if (accessError) return accessError;
 
+    const connectionError = await requireConnectionAccess({
+      accountId,
+      endsSync: true,
+      supabase,
+      userId: user.id,
+      wsId,
+    });
+    if (connectionError) return connectionError;
+
     // Delete only inside the authorized workspace, so a row that moved or a
     // stale lookup can never remove another workspace's connection.
-    const { data: deleted, error: deleteError } = await supabase
-      .from('calendar_connections')
-      .delete()
-      .eq('id', id)
-      .eq('ws_id', wsId)
-      .select('id');
+    const { data: deleted, error: deleteError } = await filterByAccount(
+      supabase
+        .from('calendar_connections')
+        .delete()
+        .eq('id', id)
+        .eq('ws_id', wsId),
+      accountId
+    ).select('id');
 
     if (deleteError) {
       console.error('Error deleting calendar connection:', deleteError);
