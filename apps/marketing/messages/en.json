@@ -6792,10 +6792,12 @@
     "contactBody": "Tell us about your project or ask which apps fit your team.",
     "cta": "See outsourcing",
     "eyebrow": "Software outsourcing",
-    "headline": "Build your next product with Tuturuuu",
+    "headline": "Build your next product with Tuturuuu Outsource",
     "landing": "Launch a mobile-first page your team can update.",
     "mvp": "Test your idea with a working web or mobile app in 8–12 weeks.",
     "offers": "Outsourcing",
+    "ogDescription": "Tuturuuu engineers design, build, and run custom web apps, mobile apps, and AI systems tailored to your business.",
+    "ogTitle": "Tuturuuu Outsource — Custom software & digital product development",
     "pricing": "See pricing",
     "productLabels": {
       "ai": "{label}",
@@ -6816,10 +6818,11 @@
       "richfield": "Market entry and distribution across Vietnam.",
       "yoola": "A collection of Yol Yoola’s art and writing."
     },
+    "skipToMain": "Skip to main content",
     "sub": "Bring us an idea, a feature your users need or a page you’re ready to launch. Our engineers will help you scope the work and build it.",
     "suite": "Tuturuuu One: the Tuturuuu app suite on one account",
     "suiteBody": "Plan a project, meet with your team and share the files you need. Choose an app to explore.",
-    "title": "Services · Tuturuuu",
+    "title": "Tuturuuu Outsource · Tuturuuu",
     "work": "Recent work"
   },
   "tasks": {

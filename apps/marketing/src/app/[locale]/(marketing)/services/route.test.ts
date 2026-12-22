@@ -2,7 +2,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import { APP_PUBLIC_PATHS } from '@/constants/public_paths';
 import { GET as outsourcing } from '../outsourcing/route';
-import { hubCopy, products, projectsFor } from './catalog';
+import {
+  featuredProjectMedia,
+  hubCopy,
+  productLabel,
+  products,
+  projectsFor,
+} from './catalog';
 import { SERVICES_COPY, type ServicesLocale } from './copy';
 import { GET as services } from './route';
 
@@ -30,12 +36,14 @@ async function parse(page: Page, locale: ServicesLocale) {
 describe.each(['services', 'outsourcing'] as const)('/%s document', (page) => {
   it('keeps English project titles free of Vietnamese diacritics', async () => {
     const { document } = await parse(page, 'en');
-    const titles = document.querySelectorAll(
-      '#work a[rel~="noopener"] :is(h3,h4)'
+    const names = document.querySelectorAll(
+      page === 'services'
+        ? '#work a[rel~="noopener"] .pcard-name'
+        : '#work a[rel~="noopener"] h3'
     );
-    expect(titles).toHaveLength(page === 'services' ? 6 : 11);
-    for (const title of titles) {
-      expect(title.textContent?.normalize('NFD')).not.toMatch(/[Đđ\p{M}]/u);
+    expect(names).toHaveLength(page === 'services' ? 6 : 11);
+    for (const name of names) {
+      expect(name.textContent?.normalize('NFD')).not.toMatch(/[Đđ\p{M}]/u);
     }
   });
 
@@ -44,7 +52,7 @@ describe.each(['services', 'outsourcing'] as const)('/%s document', (page) => {
   });
 
   it.each(['en', 'vi'] as const)(
-    'serves %s at a public, noindex URL',
+    'serves %s at a public, noindex URL with OG and accessibility metadata',
     async (locale) => {
       const { response, document } = await parse(page, locale);
       expect(response.status).toBe(200);
@@ -63,15 +71,47 @@ describe.each(['services', 'outsourcing'] as const)('/%s document', (page) => {
           ? hubCopy[locale].title
           : SERVICES_COPY[locale].seo.title
       );
+      expect(
+        document
+          .querySelector('meta[property="og:image"]')
+          ?.getAttribute('content')
+      ).toBe(`https://tuturuuu.com/media/services/og-outsource-${locale}.png`);
+      expect(
+        document
+          .querySelector('meta[property="og:title"]')
+          ?.getAttribute('content')
+      ).toBe(
+        page === 'services'
+          ? hubCopy[locale].ogTitle
+          : SERVICES_COPY[locale].seo.title
+      );
+      expect(
+        document
+          .querySelector('meta[name="twitter:card"]')
+          ?.getAttribute('content')
+      ).toBe('summary_large_image');
       expect(document.querySelectorAll('main h1')).toHaveLength(1);
+      expect(document.querySelector('a.skip[href="#main"]')).not.toBeNull();
+      for (const section of document.querySelectorAll('main > section')) {
+        const labelledBy = section.getAttribute('aria-labelledby');
+        expect(labelledBy).toBeTruthy();
+        expect(document.getElementById(labelledBy!)).not.toBeNull();
+      }
       const path = `${locale === 'vi' ? '/vi' : ''}/${page}`;
       expect(APP_PUBLIC_PATHS).toContain(path);
       expect(
         document.querySelector('link[rel="canonical"]')?.getAttribute('href')
       ).toBe(`https://tuturuuu.com${path}`);
+      expect(
+        document
+          .querySelector('link[rel="alternate"][hreflang="x-default"]')
+          ?.getAttribute('href')
+      ).toBe(`https://tuturuuu.com/${page}`);
       for (const lang of ['en', 'vi']) {
         const anchor = document.querySelector(`a[hreflang="${lang}"]`);
-        expect(anchor?.getAttribute('href')).toBe(`/${lang}/${page}`);
+        expect(anchor?.getAttribute('href')).toBe(
+          `${lang === 'vi' ? '/vi' : ''}/${page}`
+        );
         expect(anchor?.getAttribute('aria-current')).toBe(
           lang === locale ? 'page' : null
         );
@@ -97,7 +137,7 @@ describe.each(['services', 'outsourcing'] as const)('/%s document', (page) => {
       const allowed = new Set([
         `/${locale}/contact`,
         `/${locale}`,
-        `/en/${page}`,
+        `/${page}`,
         `/vi/${page}`,
         ...(page === 'services'
           ? [
@@ -105,7 +145,7 @@ describe.each(['services', 'outsourcing'] as const)('/%s document', (page) => {
               `/${locale}/pricing`,
               ...products.map((slug) => `/${locale}/products/${slug}`),
             ]
-          : [`/${locale}/services`]),
+          : [`${locale === 'vi' ? '/vi' : ''}/services`]),
         ...projects.map(([, , url]) => url),
       ]);
       for (const anchor of document.querySelectorAll('a[href]')) {
@@ -127,28 +167,51 @@ describe.each(['services', 'outsourcing'] as const)('/%s document', (page) => {
       for (const [i, card] of work.entries()) {
         const [key, name, url] = projects[i]!;
         expect(card.getAttribute('href')).toBe(url);
-        expect(card.querySelector('h3,h4')?.textContent).toBe(name);
-        expect(card.querySelector('p')?.textContent).toBe(
-          hubCopy[locale].projects[key]
-        );
-        expect(card.querySelector('img,video,picture')).toBeNull();
+        expect(card.querySelector('svg')).toBeNull();
+        if (page === 'services') {
+          const media = featuredProjectMedia[key]!;
+          expect(card.querySelector('.pcard-name')?.textContent).toBe(name);
+          expect(card.querySelector('h3.pcard-title')?.textContent).toBe(
+            hubCopy[locale].projects[key]
+          );
+          expect(
+            card.querySelector('.pcard-media img')?.getAttribute('src')
+          ).toBe(media.cover);
+          expect(card.querySelector('.pcard-logo')?.getAttribute('src')).toBe(
+            media.logo
+          );
+        } else {
+          expect(card.querySelector('h3')?.textContent).toBe(name);
+          expect(card.querySelector('p')?.textContent).toBe(
+            hubCopy[locale].projects[key]
+          );
+          expect(card.querySelector('img,video,picture')).toBeNull();
+        }
       }
     }
   );
 });
 
-it('localizes every product pill and the landing page offer in Vietnamese', async () => {
+it('uses official Tuturuuu product names and logos without trailing arrows on /services', async () => {
   const en = (await parse('services', 'en')).document;
   const vi = (await parse('services', 'vi')).document;
-  const pills = vi.querySelectorAll('#suite a[href^="/vi/products/"]');
+  expect(vi.querySelector('.hero h1')?.textContent).toBe('Tuturuuu Outsource');
+  expect(en.querySelector('.hero h1')?.textContent).toBe(
+    'Build your next product with Tuturuuu Outsource'
+  );
+  expect(vi.querySelector('.hero .eyebrow')).toBeNull();
+  expect(en.querySelector('.hero .eyebrow')).toBeNull();
+  expect(vi.querySelector('section#work > .wrap > h2')?.textContent).toBe(
+    hubCopy.vi.work
+  );
+  const pills = vi.querySelectorAll('#suite a.app-chip[href^="/vi/products/"]');
   expect(pills).toHaveLength(16);
   for (const pill of pills) {
-    const href = pill.getAttribute('href')!.replace('/vi/', '/en/');
-    const english = en.querySelector(`#suite a[href="${href}"]`);
-    expect(english).not.toBeNull();
-    expect(pill.textContent?.trim()).toBeTruthy();
-    expect(pill.textContent?.trim()).not.toBe(english?.textContent?.trim());
-    expect(pill.textContent).not.toContain('{label}');
+    const href = pill.getAttribute('href')!;
+    const slug = href.split('/').at(-1)! as (typeof products)[number];
+    expect(pill.textContent?.trim()).toBe(productLabel(slug));
+    expect(pill.querySelectorAll('svg')).toHaveLength(1);
+    expect(pill.querySelector('.app-ico svg')).not.toBeNull();
   }
   expect(vi.querySelectorAll('#offers article h3')[2]?.textContent).toBe(
     'Trang đích'
@@ -207,7 +270,7 @@ it.each(['en', 'vi'] as const)(
       `/${locale}/contact`
     );
     expect(document.querySelector('.hero .eyebrow')?.getAttribute('href')).toBe(
-      `/${locale}/services`
+      `${locale === 'vi' ? '/vi' : ''}/services`
     );
     expect(document.querySelectorAll('#pricing article')).toHaveLength(3);
     expect(document.querySelectorAll('#faq details').length).toBeGreaterThan(0);

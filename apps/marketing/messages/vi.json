@@ -6792,16 +6792,18 @@
     "contactBody": "Hãy chia sẻ về dự án của bạn hoặc liên hệ để được tư vấn chọn ứng dụng phù hợp.",
     "cta": "Xem dịch vụ trọn gói",
     "eyebrow": "Phát triển phần mềm theo yêu cầu",
-    "headline": "Cùng Tuturuuu xây dựng sản phẩm của bạn",
+    "headline": "Tuturuuu Outsource",
     "landing": "Ra mắt trang giới thiệu tối ưu cho di động mà đội ngũ của bạn có thể tự cập nhật.",
     "mvp": "Thử nghiệm ý tưởng với ứng dụng web hoặc di động trong 8–12 tuần.",
     "offers": "Phát triển phần mềm trọn gói",
+    "ogDescription": "Đội ngũ kỹ sư Tuturuuu thiết kế, phát triển và vận hành web, app và hệ thống riêng theo đúng bài toán doanh nghiệp.",
+    "ogTitle": "Tuturuuu Outsource — Phát triển phần mềm & sản phẩm số theo yêu cầu",
     "pricing": "Xem bảng giá",
     "productLabels": {
-      "ai": "Trợ lý {label}",
-      "crm": "Quản lý khách hàng ({label})",
-      "meet": "Lên lịch với {label}",
-      "qr": "Mã {label}"
+      "ai": "{label}",
+      "crm": "{label}",
+      "meet": "{label}",
+      "qr": "{label}"
     },
     "projects": {
       "braun": "Các dự án lồng tiếng quảng cáo, phim hoạt hình và trò chơi của Kendra Braun.",
@@ -6816,10 +6818,11 @@
       "richfield": "Dịch vụ đưa thương hiệu vào thị trường Việt Nam và phân phối trên toàn quốc.",
       "yoola": "Bộ sưu tập tranh và các tác phẩm viết của Yol Yoola."
     },
+    "skipToMain": "Chuyển đến nội dung chính",
     "sub": "Bạn có ý tưởng cho ứng dụng mới, cần thêm tính năng hay muốn ra mắt trang giới thiệu sản phẩm? Đội ngũ kỹ sư của chúng tôi sẽ cùng bạn xác định phạm vi và triển khai.",
-    "suite": "Tuturuuu One: bộ ứng dụng Tuturuuu dùng chung một tài khoản",
+    "suite": "Tuturuuu One: bộ ứng dụng Tuturuuu dùng chung một tài khoản",
     "suiteBody": "Lên kế hoạch, họp nhóm và chia sẻ tài liệu. Chọn ứng dụng bạn muốn tìm hiểu.",
-    "title": "Dịch vụ · Tuturuuu",
+    "title": "Tuturuuu Outsource · Tuturuuu",
     "work": "Dự án gần đây"
   },
   "tasks": {
