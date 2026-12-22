@@ -69,6 +69,7 @@ export function HomeScreen(props: {
             routes: sections.map(({ key, icon }) => ({
               key,
               title: t(key),
+              accessibilityLabel: t(key),
               focusedIcon: icon,
               testID: `tab-${key}`,
             })),

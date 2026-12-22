@@ -1,4 +1,5 @@
-import { act, fireEvent, screen } from '@testing-library/react-native';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { BackHandler } from 'react-native';
 import { CHILDREN_PATH } from '../src/data/parent-api';
 import { supportedLanguages, translator } from '../src/l10n/strings';
 import {
@@ -17,7 +18,9 @@ import {
   twoChildren,
 } from './fakes';
 
-const press = (testID: string) => fireEvent.press(screen.getByTestId(testID));
+/** Menus and dialogs mount through a portal, so their items arrive late. */
+const press = async (testID: string) =>
+  fireEvent.press(await screen.findByTestId(testID));
 const pressText = (text: string) => fireEvent.press(screen.getByText(text));
 const type = (testID: string, text: string) =>
   fireEvent.changeText(screen.getByTestId(testID), text);
@@ -187,11 +190,59 @@ describe('home', () => {
     await screen.findByText('Reading');
     await press('accountMenu');
     expect(screen.getByLabelText('Show menu')).toBeOnTheScreen();
-    expect(screen.getByText(/parent@example.test/)).toBeOnTheScreen();
+    expect(await screen.findByText(/parent@example.test/)).toBeOnTheScreen();
     await press('language-vi');
     expect(
       screen.getAllByText(translator('vi')('grades')).length
     ).toBeGreaterThan(0);
+  });
+
+  test('the account menu stays open when reopened while closing', async () => {
+    await renderApp({ auth: new FakeAuth(parent) });
+    await screen.findByText('Reading');
+    jest.useFakeTimers();
+    try {
+      const tap = (testID: string) =>
+        fireEvent.press(screen.getByTestId(testID));
+      await tap('accountMenu');
+      await tap('language-vi');
+      await tap('accountMenu');
+      await act(async () => jest.advanceTimersByTime(1000));
+      expect(screen.getByTestId('language-en')).toBeOnTheScreen();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  test('Back closes the account menu without leaving the app', async () => {
+    const handlers = new Set<
+      Parameters<typeof BackHandler.addEventListener>[1]
+    >();
+    const listen = jest
+      .spyOn(BackHandler, 'addEventListener')
+      .mockImplementation((_, handler) => {
+        handlers.add(handler);
+        return { remove: () => handlers.delete(handler) };
+      });
+    const pressBack = () =>
+      [...handlers].reverse().some((handle) => handle({} as never));
+    try {
+      await renderApp({ auth: new FakeAuth(parent) });
+      await screen.findByText('Reading');
+      await press('accountMenu');
+      await screen.findByTestId('language-vi');
+      let handled = false;
+      await act(async () => {
+        handled = pressBack();
+      });
+      expect(handled).toBe(true);
+      await waitFor(() =>
+        expect(screen.queryByTestId('language-vi')).toBeNull()
+      );
+      expect(pressBack()).toBe(false);
+    } finally {
+      listen.mockRestore();
+    }
   });
 });
 

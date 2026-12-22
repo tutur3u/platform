@@ -253,7 +253,14 @@ function Field({
   const { t } = useStrings();
   return (
     <View>
-      <TextInput mode="outlined" error={Boolean(invalid)} {...input} />
+      <TextInput
+        mode="outlined"
+        error={Boolean(invalid)}
+        accessibilityLabel={
+          typeof input.label === 'string' ? input.label : undefined
+        }
+        {...input}
+      />
       {invalid ? (
         <HelperText type="error" accessibilityLiveRegion="polite">
           {t(invalid)}

@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Platform, StyleSheet } from 'react-native';
+import { useEffect, useState } from 'react';
+import { BackHandler, Platform, StyleSheet } from 'react-native';
 import {
   Appbar,
   Button,
@@ -24,9 +24,23 @@ export function AccountMenu(props: {
 }) {
   const { t } = useStrings();
   const [open, setOpen] = useState(false);
+  const [openings, setOpenings] = useState(0);
   const close = () => setOpen(false);
+  // Paper's own handler closes the menu but does not report the press as
+  // handled, so Android would leave the app as well.
+  useEffect(() => {
+    if (!open) return;
+    const back = BackHandler.addEventListener('hardwareBackPress', () => {
+      setOpen(false);
+      return true;
+    });
+    return () => back.remove();
+  }, [open]);
   return (
+    // Paper unmounts a menu when its closing animation ends, even if it has been
+    // opened again since, so each opening gets a menu of its own.
     <Menu
+      key={openings}
       visible={open}
       onDismiss={close}
       anchorPosition="bottom"
@@ -36,7 +50,10 @@ export function AccountMenu(props: {
           testID="accountMenu"
           icon={Platform.OS === 'ios' ? 'more-horiz' : 'more-vert'}
           accessibilityLabel={t('showMenu')}
-          onPress={() => setOpen(true)}
+          onPress={() => {
+            setOpenings((count) => count + 1);
+            setOpen(true);
+          }}
         />
       }
     >

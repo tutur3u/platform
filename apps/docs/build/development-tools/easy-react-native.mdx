@@ -22,6 +22,10 @@ bun run ios       # or: bun run android
 bun run start
 ```
 
+Build Android with JDK 17 in `JAVA_HOME`. The JDK 25 bundled with recent Android
+Studio versions fails `configureCMakeDebug` with "A restricted method in
+java.lang.System has been called".
+
 `ios/` and `android/` are generated from `app.config.ts` and ignored by Git.
 Edit the config or a file in `plugins/`, then run `bun run prebuild`; edits made
 directly in the generated folders are lost.
@@ -53,5 +57,6 @@ bun run type-check
 bun run test
 ```
 
-Jest does no layout. Check the keyboard, 200% text, landscape and the
-screen-reader order on an iOS and an Android device.
+Jest does no layout and ends animations at once. Check the keyboard, 200% text,
+landscape, Android Back and the screen-reader order on an iOS and an Android
+device.
