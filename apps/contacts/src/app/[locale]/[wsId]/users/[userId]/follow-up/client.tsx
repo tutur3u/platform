@@ -18,15 +18,12 @@ import { availableConfigs } from '@tuturuuu/utils/configs/reports';
 import { useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
 import { useEffect, useMemo, useState } from 'react';
-import * as z from 'zod';
-
-const FollowUpSchema = z.object({
-  source_name: z.string().min(1),
-  source_email: z.email(),
-  subject: z.string().min(1),
-  content: z.string().min(1),
-  to_email: z.email().optional(),
-});
+import {
+  canSendFollowUp,
+  type FollowUpEmail,
+  FollowUpSchema,
+  formatFollowUpDate,
+} from './follow-up-send';
 
 // Feature flag for experimental factor functionality
 const ENABLE_FACTOR_CALCULATION = false;
@@ -63,6 +60,9 @@ export default function FollowUpClient({
   canCheckUserAttendance?: boolean;
 }) {
   const t = useTranslations();
+  // One date for the subject, the preview and the sent email
+  const [currentDate] = useState(() => formatFollowUpDate(new Date()));
+  const [lastSent, setLastSent] = useState<FollowUpEmail | null>(null);
 
   // Group selection state based on user's groups
   const [selectedGroupId, setSelectedGroupId] = useState<string | undefined>(
@@ -120,7 +120,7 @@ export default function FollowUpClient({
         /{{group_name}}/g,
         selectedGroup?.name || t('users.follow_up.unknown_group')
       )
-      .replace(/{{date}}/g, new Date().toLocaleDateString())
+      .replace(/{{date}}/g, currentDate)
       .replace(
         /{{score}}/g,
         (typeof mockReport?.score === 'number'
@@ -135,15 +135,12 @@ export default function FollowUpClient({
   const defaultSubject = useMemo(() => {
     if (!emailCredentials?.source_name) return '';
 
-    const today = new Date();
-    const formattedDate = `${today.getDate().toString().padStart(2, '0')}/${(today.getMonth() + 1).toString().padStart(2, '0')}/${today.getFullYear()}`;
-
     return t('users.follow_up.trial_period_report_subject', {
       sourceName: emailCredentials.source_name,
-      date: formattedDate,
+      date: currentDate,
       userName: userName || 'Unknown User',
     });
-  }, [emailCredentials?.source_name, userName, t]);
+  }, [emailCredentials?.source_name, userName, currentDate, t]);
 
   const form = useForm({
     resolver: zodResolver(FollowUpSchema),
@@ -300,7 +297,7 @@ export default function FollowUpClient({
       : undefined;
   }, [mockReport?.score]);
 
-  const extractReportHtml = async (): Promise<string> => {
+  const extractReportHtml = async (content: string): Promise<string> => {
     if (!mockReport || !configsQuery.data) {
       throw new Error('Report data not available');
     }
@@ -328,8 +325,8 @@ export default function FollowUpClient({
       className: selectedGroup?.name ?? undefined,
       teacherName: effectiveManagerName,
       avgScore: finalScore,
-      comments: parseDynamicText(form.watch('content')) as string,
-      currentDate: new Date().toLocaleDateString(),
+      comments: parseDynamicText(content) as string,
+      currentDate,
       minimumAttendance: minimumAttendance,
 
       // Required configs - parse dynamic text
@@ -364,10 +361,18 @@ export default function FollowUpClient({
     return reportHTML;
   };
 
+  const email: FollowUpEmail = {
+    content: form.watch('content'),
+    groupId,
+    managerName: effectiveManagerName,
+    subject: form.watch('subject'),
+    to: form.watch('to_email') || userEmail || '',
+  };
+
   const mutation = useMutation({
-    mutationFn: async (values: z.infer<typeof FollowUpSchema>) => {
+    mutationFn: async (values: FollowUpEmail) => {
       // Extract the report HTML
-      const reportHtml = await extractReportHtml();
+      const reportHtml = await extractReportHtml(values.content);
 
       // Call the new follow-up API endpoint
       const res = await fetch(
@@ -380,31 +385,23 @@ export default function FollowUpClient({
           body: JSON.stringify({
             subject: values.subject,
             content: reportHtml,
-            to_email: values.to_email || userEmail || '',
+            to_email: values.to,
             post_id: undefined,
           }),
         }
       );
 
-      if (!res.ok) {
-        const errorData = await res.json();
-        throw new Error(errorData.message || 'Failed to send follow-up email');
-      }
-
-      const data = await res.json();
-      return data as {
-        status: string;
-        mail_id?: string;
-        emailSent: boolean;
-        message: string;
-      };
+      // The server also answers 200 when it only logged the email
+      const data: { emailSent?: boolean; message?: string } = await res.json();
+      if (!res.ok || !data.emailSent) throw new Error(data.message);
     },
-    onSuccess: () => {
-      toast.success('Follow-up sent');
+    onSuccess: (_data, sentEmail) => {
+      setLastSent(sentEmail);
+      toast.success(t('ws-reports.email_status_sent'));
     },
-    onError: (err: any) => {
+    onError: (err) => {
       console.log(err);
-      toast.error(err?.message || 'An unexpected error occurred');
+      toast.error(t('ws-task-boards.errors.unexpected'));
     },
   });
 
@@ -595,12 +592,14 @@ export default function FollowUpClient({
                 <Button
                   type="button"
                   disabled={
-                    mutation.isPending ||
-                    !effectiveManagerName ||
-                    !emailCredentials?.source_name ||
-                    !emailCredentials?.source_email
+                    !canSendFollowUp({
+                      email,
+                      isSending: mutation.isPending,
+                      lastSent,
+                      sender: emailCredentials,
+                    })
                   }
-                  onClick={() => mutation.mutate(form.getValues())}
+                  onClick={() => mutation.mutate(email)}
                   className="w-full sm:w-auto"
                   title={
                     !effectiveManagerName
@@ -697,7 +696,7 @@ export default function FollowUpClient({
                   teacherName: effectiveManagerName,
                   avgScore: finalScore,
                   comments: parseDynamicText(form.watch('content')) as string,
-                  currentDate: new Date().toLocaleDateString(),
+                  currentDate,
                   minimumAttendance: minimumAttendance,
                 }}
                 showCard={false}
