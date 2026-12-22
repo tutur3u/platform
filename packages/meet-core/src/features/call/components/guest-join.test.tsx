@@ -227,18 +227,28 @@ it('(d) still joins when the Mira box cannot be stored', async () => {
     .mockImplementation(() => {
       throw new Error('private mode');
     });
+  const meetingId = '7f2a528e-3bff-40ee-bfda-5b944ad03ed8';
+  forgetMiraJoinChoice(meetingId);
   try {
     setup();
+    // Only a box the guest set is stored, so without this click nothing fails.
+    const box = screen.getByRole('checkbox');
+    fireEvent.click(box);
+    expect(box.getAttribute('aria-checked')).toBe('true');
     act(() => widget().onSuccess('one-use'));
     fireEvent.click(screen.getByRole('button', { name: 'ask_to_join' }));
-    await waitFor(() =>
-      expect(mocks.join).toHaveBeenCalledWith(expect.any(String), {
-        displayName: 'Safari guest',
-        turnstileToken: 'one-use',
-      })
+    await waitFor(() => expect(mocks.refresh).toHaveBeenCalled());
+    expect(setItem).toHaveBeenCalledWith(
+      `meet-mira-join:${meetingId}`,
+      expect.any(String)
     );
+    expect(mocks.join).toHaveBeenCalledWith(expect.any(String), {
+      displayName: 'Safari guest',
+      turnstileToken: 'one-use',
+    });
   } finally {
     setItem.mockRestore();
+    forgetMiraJoinChoice(meetingId);
   }
 });
 
