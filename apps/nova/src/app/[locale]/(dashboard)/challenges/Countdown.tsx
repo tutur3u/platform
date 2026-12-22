@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 interface CountdownProps {
   target: Date;
@@ -16,12 +16,29 @@ export function Countdown({ target, onComplete, className }: CountdownProps) {
     seconds: number;
   } | null>(null);
 
+  // Callers may pass a new Date and a new function on every render, so the
+  // timer follows the target's value and calls the latest function once per
+  // target.
+  const targetTime = target.getTime();
+  const onCompleteRef = useRef(onComplete);
+  const completedTargetRef = useRef<number | null>(null);
+
   useEffect(() => {
+    onCompleteRef.current = onComplete;
+  }, [onComplete]);
+
+  useEffect(() => {
+    let interval: ReturnType<typeof setInterval> | undefined;
+
     const calculateTimeLeft = () => {
-      const difference = target.getTime() - Date.now();
+      const difference = targetTime - Date.now();
 
       if (difference <= 0) {
-        onComplete?.();
+        clearInterval(interval);
+        setTimeLeft(null);
+        if (completedTargetRef.current === targetTime) return;
+        completedTargetRef.current = targetTime;
+        onCompleteRef.current?.();
         return;
       }
 
@@ -33,14 +50,14 @@ export function Countdown({ target, onComplete, className }: CountdownProps) {
       });
     };
 
+    // Update every second until the target is reached
+    interval = setInterval(calculateTimeLeft, 1000);
+
     // Initial calculation
     calculateTimeLeft();
 
-    // Update every second
-    const interval = setInterval(calculateTimeLeft, 1000);
-
     return () => clearInterval(interval);
-  }, [target, onComplete]);
+  }, [targetTime]);
 
   return (
     <div className={`flex gap-2 font-medium text-sm ${className}`}>

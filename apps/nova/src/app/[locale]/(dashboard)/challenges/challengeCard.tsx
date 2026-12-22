@@ -71,6 +71,7 @@ export default function ChallengeCard({
     'disabled' | 'upcoming' | 'preview' | 'active' | 'closed'
   >('disabled');
   const t = useTranslations('nova.challenge.cards');
+  const common = useTranslations('common');
 
   const hasRemainingAttempts =
     (challenge.total_sessions || 0) < challenge.max_attempts;
@@ -114,29 +115,39 @@ export default function ChallengeCard({
     router.push(`/challenges/${challenge.id}/results`);
   };
 
-  const handleEndChallenge = async () => {
-    const response = await mountedFetch(
-      `/api/v1/sessions/${challenge.lastSession?.id}`,
-      {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          endTime: new Date(
-            new Date(challenge.lastSession?.start_time || '').getTime() +
-              challenge.duration * 1000
-          ).toISOString(),
-          status: 'ENDED',
-        }),
-      }
-    );
+  const showEndError = () =>
+    toast({
+      title: common('error'),
+      description: common('500-msg'),
+      variant: 'destructive',
+    });
 
-    if (response.ok) {
-      router.refresh();
-      toast({
-        title: 'Error',
-        description: 'Failed to end challenge',
-        variant: 'destructive',
-      });
+  const handleEndChallenge = async () => {
+    try {
+      const response = await mountedFetch(
+        `/api/v1/sessions/${challenge.lastSession?.id}`,
+        {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            endTime: new Date(
+              new Date(challenge.lastSession?.start_time || '').getTime() +
+                challenge.duration * 1000
+            ).toISOString(),
+            status: 'ENDED',
+          }),
+        }
+      );
+
+      // 409: the session had already ended, so the page only needs new data.
+      if (response.ok || response.status === 409) {
+        router.refresh();
+      } else {
+        showEndError();
+      }
+    } catch (error) {
+      console.error('Error ending challenge:', error);
+      showEndError();
     }
   };
 
