@@ -302,7 +302,9 @@ export default function AutomationsPanel({
           rows={data.recentDeliveries.map((attempt) => ({
             detail: new Date(attempt.attempted_at).toLocaleString(),
             label: attempt.status,
-            tone: attempt.error_message,
+            tone: attempt.error_reason
+              ? t(`delivery_error_${attempt.error_reason}`)
+              : attempt.error_message,
           }))}
         />
       </div>

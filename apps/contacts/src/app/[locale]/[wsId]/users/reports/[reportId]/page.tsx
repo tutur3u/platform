@@ -9,7 +9,9 @@ import {
   getWorkspaceUserArchiveState,
   sortWorkspaceUsersByArchive,
 } from '@tuturuuu/users-core/reports/user-archive';
+import { hideReportPrivateFields } from '@tuturuuu/users-core/routes/users/reports/report-private-fields';
 import { availableConfigs } from '@tuturuuu/utils/configs/reports';
+import { nameWithoutEmail } from '@tuturuuu/utils/person-names';
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 import { connection } from 'next/server';
@@ -77,6 +79,9 @@ export default async function WorkspaceUserDetailsPage({
   const canDeleteReports = permissions.containsPermission(
     'delete_user_groups_reports'
   );
+  const canViewPrivateInfo = permissions.containsPermission(
+    'view_users_private_info'
+  );
 
   const report =
     reportId === 'new'
@@ -86,7 +91,7 @@ export default async function WorkspaceUserDetailsPage({
           group_name: undefined,
           created_at: new Date().toISOString(),
         }
-      : await getData({ wsId, reportId });
+      : await getData({ canViewPrivateInfo, wsId, reportId });
 
   const { data: userGroups } = await getUserGroups(wsId);
 
@@ -156,7 +161,10 @@ export default async function WorkspaceUserDetailsPage({
                   : tAll('ws-users.status_archived');
 
             return {
-              label: user.full_name || 'No name',
+              label:
+                (canViewPrivateInfo
+                  ? user.full_name
+                  : nameWithoutEmail(user.full_name)) || 'No name',
               value: user.id,
               badge: badgeLabel,
               badgeClassName:
@@ -229,7 +237,15 @@ export default async function WorkspaceUserDetailsPage({
   );
 }
 
-async function getData({ wsId, reportId }: { wsId: string; reportId: string }) {
+async function getData({
+  canViewPrivateInfo,
+  wsId,
+  reportId,
+}: {
+  canViewPrivateInfo: boolean;
+  wsId: string;
+  reportId: string;
+}) {
   const sbAdmin = await createAdminClient();
   const privateDb = sbAdmin.schema('private');
 
@@ -246,7 +262,9 @@ async function getData({ wsId, reportId }: { wsId: string; reportId: string }) {
   if (error) throw error;
   if (!rawData) notFound();
 
-  const report = rawData as unknown as ReportWorkspaceViewRow;
+  const row = rawData as unknown as ReportWorkspaceViewRow;
+  // The whole row goes to the browser.
+  const report = canViewPrivateInfo ? row : hideReportPrivateFields(row);
 
   const data: WorkspaceUserReport & {
     group_name: string;

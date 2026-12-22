@@ -21,6 +21,14 @@ export function hideAddresses(text: string | null | undefined) {
   return text?.replace(ADDRESS_PATTERN, '[hidden]') ?? null;
 }
 
+/** Why a delivery attempt failed, without the stored provider message. */
+export function getDeliveryErrorReason(message: string | null | undefined) {
+  if (!message) return null;
+  return message.includes('email is missing')
+    ? 'address_missing'
+    : 'sending_failed';
+}
+
 /**
  * A report row for viewers without `view_users_private_info`: no email, no
  * private note, and no address in place of a name. `has_user_email` says

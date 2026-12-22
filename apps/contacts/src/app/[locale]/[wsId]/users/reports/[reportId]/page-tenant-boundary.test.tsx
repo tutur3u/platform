@@ -44,8 +44,11 @@ const row = (id: string, user = ws, group: string | null = ws) => ({
   created_at: '2026-10-01T00:00:00Z',
   report_approval_status: 'PENDING',
 });
-let reports: ReturnType<typeof row>[];
+let reports: (ReturnType<typeof row> & {
+  user_email?: string | null;
+})[];
 let allowed: boolean;
+let privateInfo: boolean;
 let privateReads: number;
 function reportQuery() {
   privateReads++;
@@ -110,6 +113,7 @@ const load = (id: string) =>
 beforeEach(() => {
   vi.clearAllMocks();
   allowed = true;
+  privateInfo = false;
   privateReads = 0;
   reports = [
     row('own'),
@@ -119,7 +123,9 @@ beforeEach(() => {
   ];
   mocks.permissions.mockImplementation(async () => ({
     containsPermission: (permission: string) =>
-      allowed && permission === 'view_user_groups_reports',
+      allowed &&
+      (permission === 'view_user_groups_reports' ||
+        (privateInfo && permission === 'view_users_private_info')),
   }));
   mocks.createAdminClient.mockResolvedValue({
     schema: () => ({ from: reportQuery }),
@@ -148,6 +154,43 @@ describe('Contacts actual report detail tenant boundary', () => {
     expect(
       history.props.options.map((option: { value: string }) => option.value)
     ).toEqual(['own']);
+  });
+  describe('private fields', () => {
+    const contact = {
+      creator_email: 'teacher@example.invalid',
+      creator_full_name: 'teacher@example.invalid',
+      last_delivery_error: 'Rejected: student@example.invalid',
+      modifier_email: 'editor@example.invalid',
+      user_email: 'student@example.invalid',
+      user_full_name: 'Synthetic learner',
+      user_note: 'Private note',
+    };
+    const editorReport = async () =>
+      find(await load('own'), mocks.editor).props.report;
+
+    it('sends no email or private note to the editor', async () => {
+      reports = [{ ...row('own'), ...contact }];
+      const report = await editorReport();
+      expect(JSON.stringify(report)).not.toMatch(/@|private/i);
+      expect(report).toMatchObject({
+        has_user_email: true,
+        user_name: 'Synthetic learner',
+      });
+    });
+
+    it('says when no address is on file', async () => {
+      reports = [{ ...row('own'), ...contact, user_email: null }];
+      expect((await editorReport()).has_user_email).toBe(false);
+    });
+
+    it('keeps them for viewers with contact details', async () => {
+      privateInfo = true;
+      reports = [{ ...row('own'), ...contact }];
+      const report = await editorReport();
+      expect(report).toMatchObject(contact);
+      expect(report.creator_name).toBe(contact.creator_full_name);
+      expect(report).not.toHaveProperty('has_user_email');
+    });
   });
   it('denies missing permission before report reads', async () => {
     allowed = false;

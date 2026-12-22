@@ -4204,6 +4204,8 @@
     "delivery": "Delivery",
     "delivery_attempt_count": "{count} delivery attempts",
     "delivery_current_attempt_count": "Attempts for the latest send: {count}",
+    "delivery_error_address_missing": "Email address is missing",
+    "delivery_error_sending_failed": "Sending failed",
     "delivery_history": "Delivery history",
     "delivery_loading": "Checking email delivery…",
     "delivery_next_attempt": "Next attempt: {date}",

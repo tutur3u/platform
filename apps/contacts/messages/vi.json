@@ -4204,6 +4204,8 @@
     "delivery": "Gửi email",
     "delivery_attempt_count": "{count} lần gửi",
     "delivery_current_attempt_count": "Số lần thử của lượt gửi gần nhất: {count}",
+    "delivery_error_address_missing": "Thiếu địa chỉ email",
+    "delivery_error_sending_failed": "Gửi không thành công",
     "delivery_history": "Lịch sử gửi email",
     "delivery_loading": "Đang kiểm tra trạng thái gửi email…",
     "delivery_next_attempt": "Lần thử tiếp theo: {date}",

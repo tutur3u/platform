@@ -299,6 +299,8 @@ export interface PeriodicReportSchedulesResponse {
   recentDeliveries: Array<{
     attempted_at: string;
     error_message: string | null;
+    /** Replaces the message when the viewer may not see contact details. */
+    error_reason?: 'address_missing' | 'sending_failed' | null;
     id: string;
     status: 'sent' | 'failed' | 'blocked';
   }>;

@@ -120,6 +120,79 @@ describe('monthly report automatic sending configuration', () => {
   });
 });
 
+describe('recent delivery errors', () => {
+  const attempts = [
+    { id: 'a', status: 'failed', error_message: 'Rejected: x@example.invalid' },
+    {
+      id: 'b',
+      status: 'blocked',
+      error_message: 'Subject profile email is missing.',
+    },
+    { id: 'c', status: 'sent', error_message: null },
+  ];
+  async function load(...denied: string[]) {
+    mocks.permissions.mockResolvedValue({
+      containsPermission: (name: string) => !denied.includes(name),
+    });
+    function from(table: string) {
+      const data =
+        table === 'user_report_email_attempts'
+          ? attempts.map((row) => ({
+              ...row,
+              user_report_email_queue: { ws_id: 'workspace-1' },
+            }))
+          : table === 'workspaces'
+            ? { timezone: 'UTC' }
+            : table.startsWith('user_report_')
+              ? []
+              : null;
+      const builder = Object.assign(
+        Promise.resolve({ data, error: null }),
+        {} as Record<string, unknown>
+      );
+      for (const method of [
+        'select',
+        'eq',
+        'order',
+        'limit',
+        'single',
+        'maybeSingle',
+      ])
+        builder[method] = () => builder;
+      return builder;
+    }
+    mocks.admin.mockResolvedValue({ from, schema: () => ({ from }) });
+    const response = await GET(
+      new Request('https://contacts.example/schedules'),
+      context
+    );
+    expect(response.status).toBe(200);
+    return (await response.json()).recentDeliveries;
+  }
+
+  it('gives a short reason without contact details', async () => {
+    expect(await load('view_users_private_info')).toEqual([
+      {
+        id: 'a',
+        status: 'failed',
+        error_message: null,
+        error_reason: 'sending_failed',
+      },
+      {
+        id: 'b',
+        status: 'blocked',
+        error_message: null,
+        error_reason: 'address_missing',
+      },
+      { id: 'c', status: 'sent', error_message: null, error_reason: null },
+    ]);
+  });
+
+  it('keeps the stored message with contact details', async () => {
+    expect(await load()).toEqual(attempts);
+  });
+});
+
 describe('server-computed report email gate capability', () => {
   it.each([
     ['manage_workspace_secrets', false, true],
