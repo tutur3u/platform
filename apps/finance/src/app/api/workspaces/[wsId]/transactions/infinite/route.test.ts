@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => {
   const getFinanceRouteContext = vi.fn();
   const resolveFinanceRouteAuthContext = vi.fn();
+  const privateRpc = vi.fn();
   const rpc = vi.fn();
   const serverLoggerError = vi.fn();
   const serverLoggerWarn = vi.fn();
@@ -10,6 +11,7 @@ const mocks = vi.hoisted(() => {
 
   return {
     getFinanceRouteContext,
+    privateRpc,
     resolveFinanceRouteAuthContext,
     rpc,
     serverLoggerError,
@@ -81,6 +83,9 @@ describe('workspace transactions infinite route', () => {
         normalizedWsId: 'ws-1',
         permissions: {
           withoutPermission: mocks.withoutPermission,
+        },
+        sbAdmin: {
+          schema: () => ({ rpc: mocks.privateRpc }),
         },
         supabase: {
           rpc: mocks.rpc,
@@ -256,6 +261,103 @@ describe('workspace transactions infinite route', () => {
       'Error fetching transactions',
       {
         error: expect.any(Error),
+      }
+    );
+  });
+
+  describe('pages of an import that shares both times', () => {
+    const time = '2026-06-11T00:00:00.123456+00:00';
+    const id = (n: number) =>
+      `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+    const rows = [3, 2, 1].map((n) => ({
+      ...transaction,
+      created_at: time,
+      id: id(n),
+      taken_at: time,
+    }));
+    const getPage = async (query: string) => {
+      const { GET } = await import('./route');
+      return GET(
+        new Request(
+          `http://localhost/api/workspaces/ws-1/transactions/infinite?limit=2${query}`
+        ),
+        { params: Promise.resolve({ wsId: 'ws-1' }) }
+      );
+    };
+    const mockList = (data: unknown[]) =>
+      mocks.rpc.mockImplementation(async (name: string) => ({
+        data: name === 'get_wallet_transactions_with_permissions' ? data : [],
+        error: null,
+      }));
+
+    it('continues after the exact row', async () => {
+      mockList(rows);
+      const first = await (await getPage('')).json();
+      expect(first.nextCursor).toBe(`${time}_${time}_${id(2)}`);
+
+      mocks.privateRpc.mockResolvedValue({ data: rows.slice(2), error: null });
+      const second = await getPage(
+        `&transactionType=income&cursor=${encodeURIComponent(first.nextCursor)}`
+      );
+
+      await expect(second.json()).resolves.toMatchObject({
+        data: [{ id: id(1) }],
+        hasMore: false,
+        nextCursor: null,
+      });
+      expect(mocks.privateRpc).toHaveBeenCalledWith(
+        'get_wallet_transactions_after',
+        expect.objectContaining({
+          p_cursor_created_at: time,
+          p_cursor_id: id(2),
+          p_cursor_taken_at: time,
+          p_limit: 3,
+          p_transaction_type: 'income',
+          p_user_id: 'user-1',
+          p_ws_id: 'ws-1',
+        })
+      );
+    });
+
+    it('uses the list function until the database has the page function', async () => {
+      mockList([]);
+      mocks.privateRpc.mockResolvedValue({
+        data: null,
+        error: { code: 'PGRST202' },
+      });
+
+      const response = await getPage(
+        `&cursor=${encodeURIComponent(`${time}_${time}_${id(2)}`)}`
+      );
+
+      expect(response.status).toBe(200);
+      expect(mocks.rpc).toHaveBeenCalledWith(
+        'get_wallet_transactions_with_permissions',
+        expect.objectContaining({
+          p_cursor_created_at: time,
+          p_cursor_taken_at: time,
+        })
+      );
+    });
+
+    it('accepts a cursor without an id from an open page', async () => {
+      mockList([]);
+
+      const response = await getPage(
+        `&cursor=${encodeURIComponent(`${time}_${time}`)}`
+      );
+
+      expect(response.status).toBe(200);
+      expect(mocks.privateRpc).not.toHaveBeenCalled();
+    });
+
+    it.each(['soon', `${time}_never`, `${time}_${time}_row-2`])(
+      'refuses the cursor %s',
+      async (cursor) => {
+        const response = await getPage(`&cursor=${encodeURIComponent(cursor)}`);
+
+        expect(response.status).toBe(400);
+        expect(mocks.rpc).not.toHaveBeenCalled();
       }
     );
   });

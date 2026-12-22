@@ -1389,6 +1389,14 @@ totals in `currency`.
 Regression coverage: `supabase/tests/finance-totals-transfers-currencies.sql`,
 `transaction-flows.test.ts` and the statistics route test.
 
+## Transaction list paging
+
+The list is ordered by transaction time, creation time and id, newest first.
+The page cursor holds all three, because an import gives many rows the same two
+times. The API also accepts a cursor without an id, from a page that was open
+before the id was added. Regression coverage:
+`supabase/tests/finance-transaction-page-cursor.sql` and the infinite route test.
+
 ## Finance aggregate access and budget calculations
 
 Budget spending sums expenses only through wallets in the budget workspace.
