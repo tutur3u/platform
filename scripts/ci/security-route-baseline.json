@@ -833,7 +833,7 @@
   },
   {
     "file": "apps/calendar/src/app/api/v1/calendar/auth/sync-to-google/route.ts",
-    "digest": "81e8ca6009bd02cb240da66febf2b69a89408e56760c7909d1dd9150f0930b7f"
+    "digest": "ac3c667149a217605ce1a4172b4d9f15cc04040f848459d0ce350a5208436252"
   },
   {
     "file": "apps/calendar/src/app/api/v1/calendar/auth/sync/route.ts",
@@ -901,7 +901,7 @@
   },
   {
     "file": "apps/calendar/src/app/api/v1/workspaces/[wsId]/calendar/sync/route.ts",
-    "digest": "5911ac54b9c6a155ecd257bbdf131ee1337f9b01918828383f7266e6edb7e1df"
+    "digest": "041ec6a22f0c8c1d09c30145535bbbfc89de584cfbe50c346e51e4ae21ef3182"
   },
   {
     "file": "apps/calendar/src/app/api/v1/workspaces/[wsId]/calendars/route.ts",
