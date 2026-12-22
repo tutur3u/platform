@@ -15,6 +15,7 @@ import {
 } from '@tuturuuu/utils/workspace-helper';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
+import { mergeBlockedMessage, mergeBlockers } from './merge-blocked';
 
 type AnySupabaseClient = any;
 
@@ -316,7 +317,9 @@ export async function POST(req: Request, { params }: Params) {
           p_target_id: string;
           p_actor_id: string;
         }
-      ) => Promise<{ error: { code?: string } | null }>;
+      ) => Promise<{
+        error: { code?: string; message?: string; details?: string } | null;
+      }>;
     };
     const { error: provenanceError } = await privateDb.rpc(
       'clear_phased_contact_merge_provenance',
@@ -327,6 +330,23 @@ export async function POST(req: Request, { params }: Params) {
         p_actor_id: user.id,
       }
     );
+    const blockedBy = provenanceError && mergeBlockers(provenanceError);
+    if (blockedBy) {
+      const message = mergeBlockedMessage(blockedBy);
+      return NextResponse.json(
+        {
+          success: false,
+          message,
+          error: message,
+          // Clients that keep only the error code can still name the kinds.
+          code: `CONTACT_MERGE_BLOCKED:${blockedBy.join(',')}`,
+          blockedBy,
+          sourceUserId: sourceId,
+          targetUserId: targetId,
+        },
+        { status: 409 }
+      );
+    }
     // The API can roll out before the migration reaches the workspace database.
     if (provenanceError && provenanceError.code !== 'PGRST202') {
       return NextResponse.json(

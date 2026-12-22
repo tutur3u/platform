@@ -3387,6 +3387,36 @@ class AppLocalizationsVi extends AppLocalizations {
   String get crmLinkedUser => 'Người dùng đã liên kết';
 
   @override
+  String crmMergeBlocked(String kinds) {
+    return 'Chưa thể hợp nhất liên hệ có những dữ liệu sau, liên hệ vẫn giữ nguyên: $kinds. Có thể hợp nhất lại sau một bản cập nhật.';
+  }
+
+  @override
+  String crmMergeBlockedKind(String kind) {
+    String _temp0 = intl.Intl.selectLogic(
+      kind,
+      {
+        'absence_credits': 'lượt bù do vắng',
+        'announcements': 'thông báo chủ đề',
+        'bank_accounts': 'tài khoản ngân hàng',
+        'bill_splits': 'hóa đơn chia sẻ',
+        'calendar_guests': 'lời mời lịch',
+        'email_history': 'lịch sử email',
+        'mail_blocks': 'người gửi thư bị chặn',
+        'parent_links': 'liên kết phụ huynh',
+        'people': 'hồ sơ trong People',
+        'post_history': 'lịch sử bài đăng',
+        'profile_links': 'liên kết hồ sơ',
+        'stock_owners': 'quyền sở hữu hàng tồn kho',
+        'tutoring_records': 'dữ liệu phụ đạo',
+        'tutoring_sessions': 'buổi phụ đạo',
+        'other': 'dữ liệu liên kết khác',
+      },
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get crmMergeTarget => 'Bản ghi đích';
 
   @override

@@ -3402,6 +3402,36 @@ class AppLocalizationsEn extends AppLocalizations {
   String get crmLinkedUser => 'Linked user';
 
   @override
+  String crmMergeBlocked(String kinds) {
+    return 'Contacts with this data cannot be merged yet and stay unchanged: $kinds. Merging will work again after an update.';
+  }
+
+  @override
+  String crmMergeBlockedKind(String kind) {
+    String _temp0 = intl.Intl.selectLogic(
+      kind,
+      {
+        'absence_credits': 'absence credits',
+        'announcements': 'topic announcements',
+        'bank_accounts': 'bank account',
+        'bill_splits': 'shared bills',
+        'calendar_guests': 'calendar invitations',
+        'email_history': 'email history',
+        'mail_blocks': 'blocked mail senders',
+        'parent_links': 'parent links',
+        'people': 'People entry',
+        'post_history': 'post history',
+        'profile_links': 'profile links',
+        'stock_owners': 'stock ownership',
+        'tutoring_records': 'tutoring records',
+        'tutoring_sessions': 'tutoring sessions',
+        'other': 'other linked data',
+      },
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get crmMergeTarget => 'Merge target';
 
   @override

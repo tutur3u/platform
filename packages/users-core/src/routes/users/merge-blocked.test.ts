@@ -1,0 +1,115 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const ids = {
+  source: '11111111-1111-4111-8111-111111111111',
+  target: '22222222-2222-4222-8222-222222222222',
+};
+const memberRpc = vi.hoisted(() => vi.fn());
+const adminRpc = vi.hoisted(() => vi.fn());
+const adminFrom = vi.hoisted(() => vi.fn());
+
+vi.mock('@tuturuuu/supabase/next/server', () => {
+  const from = () => {
+    const query: Record<string, unknown> = {
+      select: () => query,
+      eq: () => query,
+      in: async (_: string, found: string[]) => ({
+        data: found.map((id) => ({ id })),
+        error: null,
+      }),
+      maybeSingle: async () => ({ data: { id: 'found' }, error: null }),
+    };
+    return query;
+  };
+  return {
+    createClient: async () => ({ rpc: memberRpc, from }),
+    createAdminClient: async () => ({
+      schema: () => ({ rpc: adminRpc, from: adminFrom }),
+      from: adminFrom,
+    }),
+  };
+});
+vi.mock('@tuturuuu/supabase/next/auth-session-user', () => ({
+  resolveAuthenticatedSessionUser: async () => ({ user: { id: 'actor-1' } }),
+}));
+vi.mock('@tuturuuu/utils/workspace-helper', () => ({
+  normalizeWorkspaceId: async () => 'ws-1',
+  verifyWorkspaceMembershipType: async () => ({ ok: true }),
+  getPermissions: async () => ({ withoutPermission: () => false }),
+}));
+
+import { POST as merge } from './merge';
+import { mergeBlockers } from './merge-blocked';
+import { POST as mergeBulk } from './merge-bulk';
+
+const pair = { sourceId: ids.source, targetId: ids.target };
+const back = { sourceId: ids.target, targetId: ids.source };
+const call = async (post: typeof merge | typeof mergeBulk, body: unknown) => {
+  const response = await post(
+    new Request('https://example.com', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+    { params: Promise.resolve({ wsId: 'ws-1' }) }
+  );
+  return { status: response.status, answer: await response.json() };
+};
+const blocked = {
+  data: null,
+  error: {
+    code: 'P0001',
+    message: 'CONTACT_MERGE_BLOCKED',
+    details: 'parent_links,tutoring_sessions',
+  },
+};
+
+describe('a merge that would lose data', () => {
+  beforeEach(() => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    memberRpc.mockReset();
+    adminRpc.mockReset();
+    adminFrom.mockReset();
+  });
+
+  it('stops a single merge before anything moves', async () => {
+    adminRpc.mockResolvedValue(blocked);
+    const { status, answer } = await call(merge, pair);
+    expect(status).toBe(409);
+    expect(answer).toMatchObject({
+      success: false,
+      code: 'CONTACT_MERGE_BLOCKED:parent_links,tutoring_sessions',
+      blockedBy: ['parent_links', 'tutoring_sessions'],
+    });
+    expect(answer.message).toContain('parent links, tutoring sessions');
+    // Nothing to continue, and no table was read or written.
+    expect(answer).not.toHaveProperty('partial');
+    expect(adminFrom).not.toHaveBeenCalled();
+    expect(memberRpc).not.toHaveBeenCalled();
+  });
+
+  it('names the data in a bulk merge and goes on', async () => {
+    memberRpc.mockResolvedValueOnce(blocked).mockResolvedValueOnce({
+      data: { success: true, source_user_id: ids.target },
+      error: null,
+    });
+    const { status, answer } = await call(mergeBulk, { merges: [pair, back] });
+    expect(status).toBe(200);
+    expect(answer).toMatchObject({ successCount: 1, failCount: 1 });
+    expect(answer.results[0].blockedBy).toEqual([
+      'parent_links',
+      'tutoring_sessions',
+    ]);
+    expect(answer.results[1]).not.toHaveProperty('blockedBy');
+  });
+
+  it('leaves every other error as it is', async () => {
+    adminRpc.mockResolvedValue({ error: { code: '42501', message: 'no' } });
+    const { status, answer } = await call(merge, pair);
+    expect(status).toBe(403);
+    expect(answer).not.toHaveProperty('blockedBy');
+    expect(mergeBlockers({ message: 'no' })).toBeNull();
+    expect(mergeBlockers({ message: 'CONTACT_MERGE_BLOCKED' })).toEqual([
+      'other',
+    ]);
+  });
+});

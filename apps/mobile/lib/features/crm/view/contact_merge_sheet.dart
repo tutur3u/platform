@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:mobile/core/ui/kit/kit.dart';
 import 'package:mobile/core/ui/ui.dart';
 import 'package:mobile/data/models/crm/crm_models.dart';
+import 'package:mobile/data/sources/api_exception.dart';
 import 'package:mobile/features/crm/utils/contact_identity.dart';
 import 'package:mobile/l10n/l10n.dart';
 
@@ -29,6 +30,9 @@ class ContactMergeSheetState extends State<ContactMergeSheet> {
   int _completedCount = 0;
   int? _batchSize;
 
+  /// The contact whose merge was refused, and the kinds of data behind it.
+  (String, List<String>)? _blocked;
+
   List<(String, String)> get _independentPairs {
     final pairs = <(String, String)>[];
     final used = <String>{};
@@ -44,6 +48,22 @@ class ContactMergeSheetState extends State<ContactMergeSheet> {
     return pairs;
   }
 
+  /// The server names the kinds after this error code.
+  static const _blockedCode = 'CONTACT_MERGE_BLOCKED:';
+
+  Future<CrmMergeResult> _merge(String sourceId, String targetId) async {
+    setState(() => _blocked = null);
+    try {
+      return await widget.onMerge(sourceId, targetId);
+    } on ApiException catch (error) {
+      final code = error.code;
+      if (!mounted || code == null || !code.startsWith(_blockedCode)) rethrow;
+      final kinds = code.substring(_blockedCode.length).split(',');
+      setState(() => _blocked = (sourceId, kinds));
+      return const CrmMergeResult(success: false, message: 'blocked');
+    }
+  }
+
   Future<void> _mergeBatch() async {
     final confirm = widget.confirmBulkMerge;
     if (confirm == null || _merging || _batchSize != null) return;
@@ -55,7 +75,7 @@ class ContactMergeSheetState extends State<ContactMergeSheet> {
       setState(() => _batchSize = pairs.length);
       for (final (source, target) in pairs) {
         if (!mounted) return;
-        final result = await widget.onMerge(source, target);
+        final result = await _merge(source, target);
         if (!mounted || !result.success) return;
         setState(() => _completedCount++);
       }
@@ -82,8 +102,8 @@ class ContactMergeSheetState extends State<ContactMergeSheet> {
     if (source.isEmpty) return;
     setState(() => _merging = true);
     try {
-      await widget.onMerge(source.first.id, targetId);
-      if (!mounted) return;
+      await _merge(source.first.id, targetId);
+      if (!mounted || _blocked != null) return;
       final navigator = Navigator.of(context);
       if (navigator.canPop()) navigator.pop();
     } finally {
@@ -159,6 +179,15 @@ class ContactMergeSheetState extends State<ContactMergeSheet> {
                     ],
                   ),
                 const SizedBox(height: AppSpacing.md),
+                if (_blocked case (final contactId, final kinds)
+                    when cluster.users.any((user) => user.id == contactId)) ...[
+                  Text(
+                    l10n.crmMergeBlocked(
+                      kinds.map(l10n.crmMergeBlockedKind).join(', '),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                ],
                 AppButton.primary(
                   key: ValueKey('contact-merge-${cluster.clusterId}'),
                   loading: _merging,

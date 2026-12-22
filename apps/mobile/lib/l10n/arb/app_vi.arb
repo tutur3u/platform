@@ -2437,6 +2437,8 @@
   "crmIncludedGroups": "Nhóm được bao gồm",
   "crmLinkStatus": "Trạng thái liên kết",
   "crmLinkedUser": "Người dùng đã liên kết",
+  "crmMergeBlocked": "Chưa thể hợp nhất liên hệ có những dữ liệu sau, liên hệ vẫn giữ nguyên: {kinds}. Có thể hợp nhất lại sau một bản cập nhật.",
+  "crmMergeBlockedKind": "{kind, select, absence_credits{lượt bù do vắng} announcements{thông báo chủ đề} bank_accounts{tài khoản ngân hàng} bill_splits{hóa đơn chia sẻ} calendar_guests{lời mời lịch} email_history{lịch sử email} mail_blocks{người gửi thư bị chặn} parent_links{liên kết phụ huynh} people{hồ sơ trong People} post_history{lịch sử bài đăng} profile_links{liên kết hồ sơ} stock_owners{quyền sở hữu hàng tồn kho} tutoring_records{dữ liệu phụ đạo} tutoring_sessions{buổi phụ đạo} other{dữ liệu liên kết khác}}",
   "crmMergeTarget": "Bản ghi đích",
   "crmMergeUsers": "Gộp người dùng",
   "crmNationalId": "Số định danh",

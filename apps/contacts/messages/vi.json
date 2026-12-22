@@ -11567,6 +11567,8 @@
     "linked_badge": "Đã liên kết",
     "mark_as_archived": "Đánh dấu là được lưu trữ",
     "mark_as_guest": "Đánh dấu là khách",
+    "merge_blocked": "Chưa thể hợp nhất liên hệ có những dữ liệu sau, liên hệ vẫn giữ nguyên: {kinds}. Có thể hợp nhất lại sau một bản cập nhật.",
+    "merge_blocked_kind": "{kind, select, absence_credits {lượt bù do vắng} announcements {thông báo chủ đề} bank_accounts {tài khoản ngân hàng} bill_splits {hóa đơn chia sẻ} calendar_guests {lời mời lịch} email_history {lịch sử email} mail_blocks {người gửi thư bị chặn} parent_links {liên kết phụ huynh} people {hồ sơ trong People} post_history {lịch sử bài đăng} profile_links {liên kết hồ sơ} stock_owners {quyền sở hữu hàng tồn kho} tutoring_records {dữ liệu phụ đạo} tutoring_sessions {buổi phụ đạo} other {dữ liệu liên kết khác}}",
     "merge_collision_occurred": "Hợp nhất hoàn tất với xung đột dữ liệu. Một số bản ghi đã bị xóa.",
     "merge_confirm": "Xác nhận hợp nhất",
     "merge_confirm_description": "Bạn sắp hợp nhất \"{source}\" vào \"{target}\". Tất cả dữ liệu từ người dùng nguồn sẽ được chuyển và người dùng nguồn sẽ bị xóa. Thao tác này không thể hoàn tác.",

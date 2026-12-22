@@ -32540,6 +32540,15 @@ export type Database = {
         Args: { p_checkout_id: string; p_now?: string; p_ws_id: string };
         Returns: number;
       };
+      contact_merge_unmoved_links: {
+        Args: never;
+        Returns: {
+          kind: string;
+          link_column: string;
+          link_schema: string;
+          link_table: string;
+        }[];
+      };
       count_ai_studio_retention: {
         Args: Record<PropertyKey, never>;
         Returns: Json;
@@ -37957,6 +37966,10 @@ export type Database = {
           p_pack_id: string;
         };
         Returns: boolean;
+      };
+      refuse_contact_merge_with_unmoved_data: {
+        Args: { p_all_moved: boolean; p_source_id: string };
+        Returns: undefined;
       };
       release_discord_interaction: {
         Args: {

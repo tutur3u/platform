@@ -6475,6 +6475,18 @@ abstract class AppLocalizations {
   /// **'Linked user'**
   String get crmLinkedUser;
 
+  /// No description provided for @crmMergeBlocked.
+  ///
+  /// In en, this message translates to:
+  /// **'Contacts with this data cannot be merged yet and stay unchanged: {kinds}. Merging will work again after an update.'**
+  String crmMergeBlocked(String kinds);
+
+  /// No description provided for @crmMergeBlockedKind.
+  ///
+  /// In en, this message translates to:
+  /// **'{kind, select, absence_credits{absence credits} announcements{topic announcements} bank_accounts{bank account} bill_splits{shared bills} calendar_guests{calendar invitations} email_history{email history} mail_blocks{blocked mail senders} parent_links{parent links} people{People entry} post_history{post history} profile_links{profile links} stock_owners{stock ownership} tutoring_records{tutoring records} tutoring_sessions{tutoring sessions} other{other linked data}}'**
+  String crmMergeBlockedKind(String kind);
+
   /// No description provided for @crmMergeTarget.
   ///
   /// In en, this message translates to:

@@ -2756,6 +2756,22 @@
   "crmIncludedGroups": "Included groups",
   "crmLinkStatus": "Link status",
   "crmLinkedUser": "Linked user",
+  "crmMergeBlocked": "Contacts with this data cannot be merged yet and stay unchanged: {kinds}. Merging will work again after an update.",
+  "@crmMergeBlocked": {
+    "placeholders": {
+      "kinds": {
+        "type": "String"
+      }
+    }
+  },
+  "crmMergeBlockedKind": "{kind, select, absence_credits{absence credits} announcements{topic announcements} bank_accounts{bank account} bill_splits{shared bills} calendar_guests{calendar invitations} email_history{email history} mail_blocks{blocked mail senders} parent_links{parent links} people{People entry} post_history{post history} profile_links{profile links} stock_owners{stock ownership} tutoring_records{tutoring records} tutoring_sessions{tutoring sessions} other{other linked data}}",
+  "@crmMergeBlockedKind": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
   "crmMergeTarget": "Merge target",
   "crmMergeUsers": "Merge users",
   "crmNationalId": "National ID",

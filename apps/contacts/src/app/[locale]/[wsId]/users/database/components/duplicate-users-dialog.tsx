@@ -60,6 +60,13 @@ import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
 import { useCallback, useMemo, useState } from 'react';
 import { DuplicateClusterCard } from './duplicate-cluster-card';
+import {
+  FINAL_PHASE_NAMES,
+  TOTAL_FINAL_PHASES,
+  TOTAL_OPS,
+  TOTAL_TABLES,
+  useMergeBlockedText,
+} from './use-merge-blocked-text';
 
 interface Props {
   wsId: string;
@@ -71,6 +78,7 @@ type ClusterFilter = 'linked-virtual' | 'all';
 
 export function DuplicateUsersDialog({ wsId, onMergeComplete }: Props) {
   const t = useTranslations('ws-users');
+  const blockedText = useMergeBlockedText();
   const queryClient = useQueryClient();
 
   const [isOpen, setIsOpen] = useState(false);
@@ -95,18 +103,6 @@ export function DuplicateUsersDialog({ wsId, onMergeComplete }: Props) {
   const [currentTable, setCurrentTable] = useState<string>('');
   const [tablesCompleted, setTablesCompleted] = useState<number>(0);
   const [finalPhaseCompleted, setFinalPhaseCompleted] = useState<number>(0);
-
-  // Total operations: 26 table/column pairs + 4 final phases
-  const TOTAL_TABLES = 26;
-  const TOTAL_FINAL_PHASES = 4; // phases 2, 3, 4, 5
-
-  // Phase display names for final phases
-  const FINAL_PHASE_NAMES: Record<number, string> = {
-    2: 'Composite records',
-    3: 'Custom fields',
-    4: 'Platform link',
-    5: 'Final cleanup',
-  };
 
   // Filter clusters based on selected filter
   // 'linked-virtual': Only clusters with at least one platform-linked user
@@ -262,10 +258,13 @@ export function DuplicateUsersDialog({ wsId, onMergeComplete }: Props) {
         });
 
         const result: PhasedMergeResult = await response.json();
+        const blocked = blockedText([result]);
+        if (blocked) {
+          toast.error(blocked);
+          return setState('reviewing');
+        }
 
         // Update progress based on completed operations
-        const totalOps = TOTAL_TABLES + TOTAL_FINAL_PHASES;
-
         if (result.phaseResults && result.phaseResults.length > 0) {
           const phase1Result = result.phaseResults.find((p) => p.phase === 1);
           if (phase1Result) {
@@ -279,7 +278,7 @@ export function DuplicateUsersDialog({ wsId, onMergeComplete }: Props) {
 
           const completedOps =
             (phase1Result ? TOTAL_TABLES : 0) + finalPhasesCompleted;
-          setProgress(Math.round((completedOps / totalOps) * 100));
+          setProgress(Math.round((completedOps / TOTAL_OPS) * 100));
         }
 
         // If partial with a nextTableIndex, automatically retry from there
@@ -305,7 +304,7 @@ export function DuplicateUsersDialog({ wsId, onMergeComplete }: Props) {
               Math.min(result.completedTableIndex + 1, TOTAL_TABLES)
             );
             setProgress(
-              Math.round(((result.completedTableIndex + 1) / totalOps) * 100)
+              Math.round(((result.completedTableIndex + 1) / TOTAL_OPS) * 100)
             );
           }
 
@@ -431,7 +430,8 @@ export function DuplicateUsersDialog({ wsId, onMergeComplete }: Props) {
           t('duplicate_bulk_result', {
             success: result.successCount,
             fail: result.failCount,
-          })
+          }),
+          { description: blockedText(result.results) }
         );
       } else {
         toast.success(t('duplicate_process_complete'));

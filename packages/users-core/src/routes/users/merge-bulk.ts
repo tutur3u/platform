@@ -16,6 +16,7 @@ import {
 } from '@tuturuuu/utils/workspace-helper';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
+import { mergeBlockedMessage, mergeBlockers } from './merge-blocked';
 
 interface Params {
   params: Promise<{
@@ -177,13 +178,15 @@ export async function POST(req: Request, { params }: Params) {
         );
 
         if (error) {
+          const blockedBy = mergeBlockers(error);
           console.error(
             `Error merging users ${merge.sourceId} -> ${merge.targetId}:`,
             error
           );
           results.push({
             success: false,
-            error: error.message,
+            error: blockedBy ? mergeBlockedMessage(blockedBy) : error.message,
+            ...(blockedBy && { blockedBy }),
             sourceUserId: merge.sourceId,
             targetUserId: merge.targetId,
             migratedTables: [],

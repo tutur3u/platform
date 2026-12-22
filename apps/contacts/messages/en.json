@@ -11567,6 +11567,8 @@
     "linked_badge": "Linked",
     "mark_as_archived": "Mark as archived",
     "mark_as_guest": "Mark as guest",
+    "merge_blocked": "Contacts with this data cannot be merged yet and stay unchanged: {kinds}. Merging will work again after an update.",
+    "merge_blocked_kind": "{kind, select, absence_credits {absence credits} announcements {topic announcements} bank_accounts {bank account} bill_splits {shared bills} calendar_guests {calendar invitations} email_history {email history} mail_blocks {blocked mail senders} parent_links {parent links} people {People entry} post_history {post history} profile_links {profile links} stock_owners {stock ownership} tutoring_records {tutoring records} tutoring_sessions {tutoring sessions} other {other linked data}}",
     "merge_collision_occurred": "Merge completed with data conflicts. Some records were removed.",
     "merge_confirm": "Confirm Merge",
     "merge_confirm_description": "You are about to merge \"{source}\" into \"{target}\". All data from the source user will be transferred and the source user will be deleted. This action cannot be undone.",
