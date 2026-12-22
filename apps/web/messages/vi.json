@@ -7645,6 +7645,16 @@
       "name": "Linux",
       "requirements": "Ubuntu {version} trở lên · Intel / AMD 64-bit · .deb"
     },
+    "lumen": {
+      "description": "Ghi chú, công việc và dữ liệu nghiên cứu nằm trên máy tính của bạn. Không cần tài khoản.",
+      "download_mac": "Tải cho Mac",
+      "jump": "Tải Lumen, ứng dụng nghiên cứu của chúng tôi",
+      "mac_note": "Apple silicon, macOS 12 trở lên. Mở như một ứng dụng riêng và tự cập nhật.",
+      "others": "Bản cho Windows và Linux sẽ có tiếp theo.",
+      "preview": "Bản nghiên cứu thử nghiệm",
+      "releases": "Tất cả tệp và mã kiểm tra",
+      "source": "Mã nguồn"
+    },
     "macos": {
       "installation": "Mở tệp .dmg rồi kéo Tuturuuu vào thư mục Ứng dụng.",
       "name": "macOS",

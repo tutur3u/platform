@@ -3229,6 +3229,16 @@
       "name": "Linux",
       "requirements": "Ubuntu {version} or later · Intel / AMD 64-bit · .deb"
     },
+    "lumen": {
+      "description": "Notes, tasks and research data that stay on your own computer. No account needed.",
+      "download_mac": "Download for Mac",
+      "jump": "Get Lumen, our research app",
+      "mac_note": "Apple silicon, macOS 12 or later. Opens as its own app and updates itself.",
+      "others": "Windows and Linux are coming next.",
+      "preview": "Research preview",
+      "releases": "All files and checksums",
+      "source": "Source code"
+    },
     "macos": {
       "installation": "Open the .dmg and drag Tuturuuu into Applications.",
       "name": "macOS",

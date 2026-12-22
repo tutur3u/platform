@@ -6,6 +6,8 @@ import { createLocalizedMarketingMetadata } from '@/lib/seo/marketing-metadata';
 import { AppFamilies } from './app-families';
 import { CliInstall } from './cli-install';
 import { DownloadRuntime, DownloadSkeleton } from './download-runtime';
+import { LumenInstall } from './lumen-install';
+import { LumenMark } from './lumen-mark';
 import { DESKTOP_RELEASES_URL, MOBILE_CHANGELOG_URL } from './release-links';
 
 export const generateMetadata = createLocalizedMarketingMetadata({
@@ -29,9 +31,17 @@ export default async function DownloadPage() {
         <p className="mt-3 max-w-xl text-pretty text-muted-foreground">
           {t('description')}
         </p>
+        <a
+          href="#lumen"
+          className={`mt-4 inline-flex items-center gap-2 text-sm ${footerLink}`}
+        >
+          <LumenMark className="size-4" />
+          {t('lumen.jump')}
+        </a>
         <Suspense fallback={<DownloadSkeleton />}>
           <DownloadRuntime />
         </Suspense>
+        <LumenInstall />
         <AppFamilies />
         <CliInstall />
         <footer className="mt-16 space-y-3 border-border/70 border-t pt-6 text-muted-foreground text-xs">
