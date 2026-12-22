@@ -8,27 +8,27 @@ const memberRpc = vi.hoisted(() => vi.fn());
 const adminRpc = vi.hoisted(() => vi.fn());
 const adminFrom = vi.hoisted(() => vi.fn());
 
-vi.mock('@tuturuuu/supabase/next/server', () => {
-  const from = () => {
-    const query: Record<string, unknown> = {
-      select: () => query,
-      eq: () => query,
-      in: async (_: string, found: string[]) => ({
-        data: found.map((id) => ({ id })),
-        error: null,
-      }),
-      maybeSingle: async () => ({ data: { id: 'found' }, error: null }),
-    };
-    return query;
-  };
-  return {
-    createClient: async () => ({ rpc: memberRpc, from }),
-    createAdminClient: async () => ({
-      schema: () => ({ rpc: adminRpc, from: adminFrom }),
-      from: adminFrom,
+// Finds every contact. It has no update, insert or delete.
+const lookup = vi.hoisted(() => () => {
+  const query: Record<string, unknown> = {
+    select: () => query,
+    eq: () => query,
+    in: async (_: string, found: string[]) => ({
+      data: found.map((id) => ({ id })),
+      error: null,
     }),
+    maybeSingle: async () => ({ data: { id: 'found' }, error: null }),
   };
+  return query;
 });
+
+vi.mock('@tuturuuu/supabase/next/server', () => ({
+  createClient: async () => ({ rpc: memberRpc, from: lookup }),
+  createAdminClient: async () => ({
+    schema: () => ({ rpc: adminRpc, from: adminFrom }),
+    from: adminFrom,
+  }),
+}));
 vi.mock('@tuturuuu/supabase/next/auth-session-user', () => ({
   resolveAuthenticatedSessionUser: async () => ({ user: { id: 'actor-1' } }),
 }));
@@ -68,7 +68,7 @@ describe('a merge that would lose data', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     memberRpc.mockReset();
     adminRpc.mockReset();
-    adminFrom.mockReset();
+    adminFrom.mockReset().mockImplementation(lookup);
   });
 
   it('stops a single merge before anything moves', async () => {
@@ -81,9 +81,11 @@ describe('a merge that would lose data', () => {
       blockedBy: ['parent_links', 'tutoring_sessions'],
     });
     expect(answer.message).toContain('parent links, tutoring sessions');
-    // Nothing to continue, and no table was read or written.
+    // Nothing to continue, and only the two contacts may have been looked up.
     expect(answer).not.toHaveProperty('partial');
-    expect(adminFrom).not.toHaveBeenCalled();
+    expect(
+      adminFrom.mock.calls.filter(([table]) => table !== 'workspace_users')
+    ).toEqual([]);
     expect(memberRpc).not.toHaveBeenCalled();
   });
 
