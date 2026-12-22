@@ -17,6 +17,7 @@ import {
   isFinanceInstrumentsEnabled,
   mapInstrumentRpcError,
   PositiveMoneySchema,
+  type RpcErrorLike,
 } from '../shared';
 
 interface Params {
@@ -43,6 +44,35 @@ const CreateProductSchema = z.object({
     .default('strictly_after_purchase'),
   rounding_mode: z.literal('half_up').default('half_up'),
 });
+
+/** Lots are priced with the other fields, so only the names can change. */
+const RenameProductSchema = z.strictObject({
+  id: z.guid(),
+  issuer_name: BoundedTextSchema,
+  product_name: BoundedTextSchema,
+});
+
+type ProductNames = Pick<
+  z.infer<typeof RenameProductSchema>,
+  'issuer_name' | 'product_name'
+>;
+
+interface ProductNamesQuery {
+  eq: (column: 'id' | 'ws_id', value: string) => ProductNamesQuery;
+  select: (columns: string) => {
+    maybeSingle: () => PromiseLike<{
+      data: (ProductNames & { id: string }) | null;
+      error: RpcErrorLike | null;
+    }>;
+  };
+}
+
+/** The generated types do not know the instrument tables yet. */
+interface ProductNamesClient {
+  from: (table: 'finance_instrument_products') => {
+    update: (names: ProductNames) => ProductNamesQuery;
+  };
+}
 
 export async function GET(
   req: Request,
@@ -173,4 +203,52 @@ export async function POST(
 
   if (error) return mapInstrumentRpcError(error);
   return NextResponse.json(data, { status: 201 });
+}
+
+/** Renames a product. */
+export async function PATCH(
+  req: Request,
+  { params }: Params,
+  authContext?: FinanceRouteAuthContext
+) {
+  if (!isFinanceInstrumentsEnabled()) return instrumentsDisabledResponse();
+
+  const { wsId } = await params;
+  const access = await getFinanceRouteContext(req, wsId, authContext);
+  if (access.response) return access.response;
+
+  const { normalizedWsId, permissions, sbAdmin } = access.context;
+  if (permissions.withoutPermission('manage_finance')) {
+    return missingFinancePermissionResponse();
+  }
+
+  const parsed = RenameProductSchema.safeParse(
+    await req.json().catch(() => null)
+  );
+  if (!parsed.success) {
+    return NextResponse.json(
+      { message: 'Invalid product payload', errors: parsed.error.issues },
+      { status: 400 }
+    );
+  }
+
+  const { id, issuer_name, product_name } = parsed.data;
+  const { data, error } = await (
+    sbAdmin.schema('private') as unknown as ProductNamesClient
+  )
+    .from('finance_instrument_products')
+    .update({ issuer_name, product_name })
+    .eq('ws_id', normalizedWsId)
+    .eq('id', id)
+    .select('id, issuer_name, product_name')
+    .maybeSingle();
+
+  if (error) return mapInstrumentRpcError(error);
+  if (!data) {
+    return NextResponse.json(
+      { message: 'Resource not found' },
+      { status: 404 }
+    );
+  }
+  return NextResponse.json(data);
 }

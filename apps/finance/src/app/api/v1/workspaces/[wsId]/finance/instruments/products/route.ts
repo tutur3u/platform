@@ -1,5 +1,6 @@
 import {
   GET as handleGET,
+  PATCH as handlePATCH,
   POST as handlePOST,
 } from '@tuturuuu/apis/finance/instruments/products/route';
 import { resolveFinanceRouteAuthContext } from '@tuturuuu/finance-core/route-auth';
@@ -16,6 +17,14 @@ export async function GET(request: Request, context: Params) {
 
 export async function POST(request: Request, context: Params) {
   return handlePOST(
+    request,
+    context,
+    await resolveFinanceRouteAuthContext(request)
+  );
+}
+
+export async function PATCH(request: Request, context: Params) {
+  return handlePATCH(
     request,
     context,
     await resolveFinanceRouteAuthContext(request)

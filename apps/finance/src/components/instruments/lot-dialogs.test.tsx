@@ -340,7 +340,7 @@ describe('coupon and lot forms', () => {
     );
     show(page([]));
     fireEvent.click(screen.getByText('actions.add_lot'));
-    expect(screen.getByText(/dialogs.no_product.*USD/)).toBeTruthy();
+    expect(screen.getByText('dialogs.no_product')).toBeTruthy();
     expect(
       (screen.getByText('actions.submit') as HTMLButtonElement).disabled
     ).toBe(true);

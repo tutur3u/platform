@@ -11,6 +11,7 @@ import { lotCurrency } from './format';
 import { HoldingsView } from './holdings-view';
 import {
   AddLotDialog,
+  ProductDialog,
   RecordCouponDialog,
   SellLotDialog,
   VoidRecordDialog,
@@ -73,6 +74,7 @@ export function InstrumentsWorkspace({
     initialPortfolio?.lots[0]?.id ?? null
   );
   const [addLotOpen, setAddLotOpen] = useState(false);
+  const [productOpen, setProductOpen] = useState(false);
   const [sellLot, setSellLot] = useState<InstrumentLotRow | null>(null);
   const [couponLot, setCouponLot] = useState<InstrumentLotRow | null>(null);
   const [voidTarget, setVoidTarget] = useState<VoidTarget | null>(null);
@@ -145,6 +147,9 @@ export function InstrumentsWorkspace({
         </div>
         {canManage && (
           <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={() => setProductOpen(true)}>
+              {t('actions.manage_products')}
+            </Button>
             <Button onClick={() => setAddLotOpen(true)}>
               <Plus className="mr-1.5 h-4 w-4" />
               {t('actions.add_lot')}
@@ -229,13 +234,28 @@ export function InstrumentsWorkspace({
         </TabsContent>
       </Tabs>
 
+      <ProductDialog
+        open={productOpen}
+        onOpenChange={setProductOpen}
+        wsId={wsId}
+        currency={currency}
+        products={portfolio.products}
+        wallets={wallets}
+        onSaved={refresh}
+      />
+
       <AddLotDialog
         open={addLotOpen}
         onOpenChange={setAddLotOpen}
         wsId={wsId}
         products={portfolio.products}
-        noProductCurrency={
-          loaded && portfolio.products.length === 0 ? currency : undefined
+        onAddProduct={
+          loaded && portfolio.products.length === 0
+            ? () => {
+                setAddLotOpen(false);
+                setProductOpen(true);
+              }
+            : undefined
         }
         series={portfolio.series}
         wallets={wallets}

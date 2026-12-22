@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   getFinanceRouteContext: vi.fn(),
   readConfig: vi.fn(),
+  rename: vi.fn(),
   rpc: vi.fn(),
 }));
 
@@ -94,6 +95,24 @@ function call(handler: Handler, method: string, body: unknown = {}) {
   );
 }
 
+/** Records a rename and answers with `mocks.rename`. */
+function productTable(table: string) {
+  const filters: Record<string, string> = {};
+  const query = {
+    eq: (column: string, value: string) => {
+      filters[column] = value;
+      return query;
+    },
+    maybeSingle: () => mocks.rename(table, filters),
+    select: () => query,
+    update: (names: Record<string, string>) => {
+      Object.assign(filters, names);
+      return query;
+    },
+  };
+  return query;
+}
+
 interface ConfigQuery {
   eq: (column: string, value: string) => ConfigQuery;
   maybeSingle: () => unknown;
@@ -126,7 +145,10 @@ function grant(...permissions: string[]) {
       permissions: {
         withoutPermission: (p: string) => !permissions.includes(p),
       },
-      sbAdmin: { from: configTable, schema: () => ({ rpc: mocks.rpc }) },
+      sbAdmin: {
+        from: configTable,
+        schema: () => ({ from: productTable, rpc: mocks.rpc }),
+      },
       user: { id: id(1) },
     },
   });
@@ -143,11 +165,11 @@ describe('finance instruments handler guards', () => {
   afterEach(() => vi.unstubAllEnvs());
 
   it.each(['', 'false', 'TRUE', '1'])(
-    'answers 404 from all 20 handlers when the flag is %j',
+    'answers 404 from all 21 handlers when the flag is %j',
     async (flag) => {
       vi.stubEnv('ENABLE_FINANCE_INSTRUMENTS', flag);
       const handlers = await allHandlers();
-      expect(handlers).toHaveLength(20);
+      expect(handlers).toHaveLength(21);
       for (const { handler, method, name } of handlers) {
         expect((await call(handler, method)).status, name).toBe(404);
       }
@@ -173,7 +195,7 @@ describe('finance instruments handler guards', () => {
   it('refuses every write without manage_finance', async () => {
     grant('view_transactions', 'view_confidential_amount');
     const writes = (await allHandlers()).filter((h) => h.method !== 'GET');
-    expect(writes.length).toBeGreaterThanOrEqual(11);
+    expect(writes.length).toBeGreaterThanOrEqual(12);
     for (const { handler, method, name } of writes) {
       expect((await call(handler, method)).status, name).toBe(403);
     }
@@ -330,6 +352,67 @@ describe('finance instruments handler guards', () => {
     }
     expect(mocks.rpc).not.toHaveBeenCalled();
     expect(logged).toHaveBeenCalledTimes(2);
+    logged.mockRestore();
+  });
+
+  it('renames a product of this workspace and changes nothing else', async () => {
+    const { PATCH } = await MODULES.products();
+    const names = { issuer_name: 'New Bank', product_name: 'New CD' };
+    const rename = (body: unknown) => call(PATCH as Handler, 'PATCH', body);
+
+    mocks.rename.mockResolvedValue({
+      data: { id: PRODUCT, ...names },
+      error: null,
+    });
+    const done = await rename({
+      id: PRODUCT,
+      issuer_name: ' New Bank ',
+      product_name: 'New CD',
+    });
+    expect(done.status).toBe(200);
+    expect(mocks.rename.mock.calls).toEqual([
+      ['finance_instrument_products', { ...names, id: PRODUCT, ws_id: WS_ID }],
+    ]);
+
+    mocks.rename.mockClear();
+    for (const body of [
+      { id: PRODUCT, ...names, face_value: 1 },
+      { id: PRODUCT, ...names, holding_wallet_id: WALLET },
+      { id: PRODUCT, ...names, currency: 'USD' },
+      { id: PRODUCT, ...names, ws_id: id(11) },
+      { id: PRODUCT, ...names, issuer_name: ' ' },
+      { id: 'x', ...names },
+      names,
+      null,
+    ]) {
+      expect((await rename(body)).status, JSON.stringify(body)).toBe(400);
+    }
+    grant('view_transactions');
+    expect((await rename({ id: PRODUCT, ...names })).status).toBe(403);
+    expect(mocks.rename).not.toHaveBeenCalled();
+  });
+
+  it('says when there is no such product and hides database errors', async () => {
+    const { PATCH } = await MODULES.products();
+    const rename = () =>
+      call(PATCH as Handler, 'PATCH', {
+        id: PRODUCT,
+        issuer_name: 'New Bank',
+        product_name: 'New CD',
+      });
+    mocks.rename.mockResolvedValue({ data: null, error: null });
+    expect((await rename()).status).toBe(404);
+
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    mocks.rename.mockResolvedValue({
+      data: null,
+      error: { code: 'XX000', message: 'internal detail' },
+    });
+    const failed = await rename();
+    expect(failed.status).toBe(500);
+    expect(JSON.stringify(await failed.json())).not.toContain(
+      'internal detail'
+    );
     logged.mockRestore();
   });
 

@@ -34,8 +34,8 @@ interface AddLotDialogProps {
   onOpenChange: (open: boolean) => void;
   wsId: string;
   products: InstrumentProduct[];
-  /** Set once it is known that there is no product: the currency a new one takes. */
-  noProductCurrency?: string;
+  /** Opens the product form. Set once it is known that there is no product. */
+  onAddProduct?: () => void;
   series: InstrumentSeries[];
   wallets: WalletOption[];
   canCreateConfidential: boolean;
@@ -61,7 +61,7 @@ function AddLotForm({
   onOpenChange,
   wsId,
   products,
-  noProductCurrency,
+  onAddProduct,
   series,
   wallets,
   canCreateConfidential,
@@ -137,10 +137,13 @@ function AddLotForm({
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       )}
-      {noProductCurrency && (
+      {onAddProduct && (
         <Alert>
-          <AlertDescription>
-            {t('dialogs.no_product', { currency: noProductCurrency })}
+          <AlertDescription className="space-y-2">
+            <p>{t('dialogs.no_product')}</p>
+            <Button type="button" size="sm" onClick={onAddProduct}>
+              {t('actions.add_product')}
+            </Button>
           </AlertDescription>
         </Alert>
       )}
