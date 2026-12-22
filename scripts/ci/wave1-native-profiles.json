@@ -15,7 +15,8 @@
         "MICROSOFT_CLIENT_ID",
         "MICROSOFT_CLIENT_SECRET",
         "CRON_SECRET",
-        "MICROSOFT_TENANT_ID"
+        "MICROSOFT_TENANT_ID",
+        "ENCRYPTION_MASTER_KEY"
       ],
       "stagingHost": "calendar.tutur3u.com",
       "ingress": "access-custom-domain",
@@ -42,7 +43,8 @@
           "MICROSOFT_CLIENT_SECRET",
           "CRON_SECRET",
           "MICROSOFT_TENANT_ID",
-          "GOOGLE_REDIRECT_URI"
+          "GOOGLE_REDIRECT_URI",
+          "ENCRYPTION_MASTER_KEY"
         ],
         "allowedVars": {
           "NEXT_PUBLIC_APP_URL": "https://calendar.tuturuuu.com",
@@ -828,7 +830,8 @@
         "NEXT_PUBLIC_SUPABASE_URL",
         "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY",
         "SUPABASE_SECRET_KEY",
-        "TUTURUUU_APP_COORDINATION_SECRET"
+        "TUTURUUU_APP_COORDINATION_SECRET",
+        "ENCRYPTION_MASTER_KEY"
       ],
       "releaseRecipe": {
         "schemaVersion": 1,
@@ -840,7 +843,8 @@
           "NEXT_PUBLIC_SUPABASE_URL",
           "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY",
           "SUPABASE_SECRET_KEY",
-          "TUTURUUU_APP_COORDINATION_SECRET"
+          "TUTURUUU_APP_COORDINATION_SECRET",
+          "ENCRYPTION_MASTER_KEY"
         ],
         "allowedVars": {
           "TUTURUUU_NOINDEX": "0"

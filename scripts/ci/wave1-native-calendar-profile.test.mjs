@@ -155,3 +155,15 @@ test('Calendar production path publication targets the existing Calendar Worker'
   assert.equal(config.preview_urls, false);
   assert.deepEqual(config.routes, []);
 });
+
+test('apps that store event text require the encryption key', () => {
+  for (const [app, environment] of [
+    ['calendar', 'staging'],
+    ['calendar', 'production'],
+    ['rewise', 'production'],
+  ])
+    assert.ok(
+      profileFor(app, environment).secrets.includes('ENCRYPTION_MASTER_KEY'),
+      `${app} ${environment}`
+    );
+});

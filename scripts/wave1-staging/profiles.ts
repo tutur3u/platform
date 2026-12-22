@@ -15,6 +15,7 @@ const requiredSecrets = {
     'MICROSOFT_CLIENT_SECRET',
     'MICROSOFT_TENANT_ID',
     'CRON_SECRET',
+    'ENCRYPTION_MASTER_KEY',
   ],
   mail: [
     'MAIL_CONNECTED_ACCOUNTS_KEY',

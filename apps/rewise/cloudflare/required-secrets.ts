@@ -5,6 +5,7 @@ export const REQUIRED_SECRETS = [
   'NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY',
   'SUPABASE_SECRET_KEY',
   'TUTURUUU_APP_COORDINATION_SECRET',
+  'ENCRYPTION_MASTER_KEY',
 ] as const;
 
 // Names that configure an abuse guard. The `ABUSE_GUARD` service binding is

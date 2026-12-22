@@ -119,7 +119,7 @@ unauthenticated workspace route. Meet and Roadmap use their own workflows and ar
 | --- | --- |
 | Worker | `tuturuuu-calendar` |
 | Canonical host | `calendar.tuturuuu.com` |
-| Secrets (names) | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`, `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`, `MICROSOFT_TENANT_ID`, `CRON_SECRET`; optional `TUTURUUU_APP_COORDINATION_SECRET` |
+| Secrets (names) | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`, `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`, `MICROSOFT_TENANT_ID`, `CRON_SECRET`, `ENCRYPTION_MASTER_KEY` (the same value as Web); optional `TUTURUUU_APP_COORDINATION_SECRET` |
 | Bindings | `ASSETS` and `ABUSE_GUARD` (service `tuturuuu-abuse-guard`, entrypoint `AbuseGuardEntrypoint`); no database, KV, R2 or queue. Vars `ABUSE_GUARD_FAMILIES=proxy` and `TUTURUUU_SERVICE_NAME=tuturuuu-calendar`; `ABUSE_GUARD_KEY_PEPPER` is not deploy-required (without it `proxy` is `off` and fails open) |
 | Publication | Admitted in `tuturuuu.ci.ts`; its `productionServingTopology` record admits exactly `calendar.tuturuuu.com`. Its first staged release runs by a `main` release dispatch of `wave1-native-production.yaml` with `app=calendar` (environment `wave1-calendar-production`); its `productionPublicationExemptions` record holds automatic publication until that release is smoked and serving. See [Wave-1 production publication](/build/devops/wave1-production-publication) |
 | Rollback | Previous `tuturuuu-calendar` version verified on the canonical host |

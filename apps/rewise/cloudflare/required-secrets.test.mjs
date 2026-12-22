@@ -25,6 +25,14 @@ test('accepts legacy Upstash and service binding configurations', () => {
   );
 });
 
+test('requires the key that event text is stored with', () => {
+  const { ENCRYPTION_MASTER_KEY: _key, ...withoutKey } = secrets;
+  assert.throws(
+    () => assertRequiredSecrets(withoutKey),
+    /Missing required secrets: ENCRYPTION_MASTER_KEY$/u
+  );
+});
+
 test('still rejects every missing required secret', () => {
   for (const name of REQUIRED_SECRETS) {
     const bindings = {

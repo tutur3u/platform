@@ -167,6 +167,7 @@ test(
             ABUSE_GUARD_FAMILIES: 'proxy',
             SUPABASE_SECRET_KEY: 'synthetic-smoke-only',
             TUTURUUU_APP_COORDINATION_SECRET: 'synthetic-smoke-only',
+            ENCRYPTION_MASTER_KEY: 'synthetic-smoke-only',
           }).map(([name, value]) => [name, { type: 'plain_text', value }])
         ),
         ABUSE_GUARD: {

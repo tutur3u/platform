@@ -43,6 +43,7 @@ const SYNTHETIC_SECRETS = {
   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_rewise_smoke',
   SUPABASE_SECRET_KEY: 'synthetic-smoke-only',
   TUTURUUU_APP_COORDINATION_SECRET: 'synthetic-smoke-only',
+  ENCRYPTION_MASTER_KEY: 'synthetic-smoke-only',
 };
 
 function assertUncacheableWithoutCookies({ headers }, path) {
