@@ -18,6 +18,7 @@ import {
   getReadOnlyAnswersForResponder,
   getSessionMetadata,
 } from '@/features/forms/server';
+import { stripInternalFormSettings } from '@/features/forms/server/submission-actions';
 import type {
   SharedFormFetchResult,
   SharedFormPayload,
@@ -272,7 +273,7 @@ export async function loadSharedFormForPage(
           : false;
 
         const payload: SharedFormPayload = {
-          form: definition,
+          form: stripInternalFormSettings(definition),
           readOnly: true,
           initialAnswers: readOnlyAnswers.answers,
           answerIssues: readOnlyAnswers.issues,
@@ -320,7 +321,7 @@ export async function loadSharedFormForPage(
     return {
       status: 200,
       data: {
-        form: definition,
+        form: stripInternalFormSettings(definition),
         sessionId: session.id,
         responseCopyEmail: responder.authenticatedEmail,
       },

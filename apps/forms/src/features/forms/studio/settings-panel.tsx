@@ -17,12 +17,14 @@ import { useTranslations } from 'next-intl';
 import { useRef, useState } from 'react';
 
 import type { FormStudioInput } from '../schema';
+import type { WorkspaceTaskListOption } from '../server/submission-actions';
 import { getSharedFormLink } from '../share-link';
 import type { getFormToneClasses } from '../theme';
 import type { FormResponseSummary } from '../types';
 import { EmbedSettingsSection } from './settings-embed-section';
 import { ExperienceSettingsSection } from './settings-experience-section';
 import { ImportExportSettingsSection } from './settings-import-export-section';
+import { NotificationsSettingsSection } from './settings-notifications-section';
 import { PublishingSettingsSection } from './settings-publishing-section';
 import { SeoSettingsSection } from './settings-seo-section';
 import type { StudioForm } from './studio-utils';
@@ -48,6 +50,7 @@ export function SettingsPanel({
   isDirty,
   responseSummary,
   wsId,
+  workspaceTaskLists = [],
 }: {
   form: StudioForm;
   shareCode?: string | null;
@@ -59,6 +62,7 @@ export function SettingsPanel({
   isDirty: boolean;
   responseSummary: FormResponseSummary;
   wsId: string;
+  workspaceTaskLists?: WorkspaceTaskListOption[];
 }) {
   const t = useTranslations('forms');
   const tCommon = useTranslations('common');
@@ -232,6 +236,12 @@ export function SettingsPanel({
         />
 
         <EmbedSettingsSection shareCode={shareCode} toneClasses={toneClasses} />
+
+        <NotificationsSettingsSection
+          form={form}
+          toneClasses={toneClasses}
+          workspaceTaskLists={workspaceTaskLists}
+        />
 
         <SeoSettingsSection
           form={form}

@@ -21,6 +21,7 @@ import {
 } from '@/features/forms/server';
 import { commitSharedFormResponse } from '@/features/forms/server/commit-response';
 import { describeCommitRejection } from '@/features/forms/server/commit-rejection';
+import { runFormSubmissionActions } from '@/features/forms/server/submission-actions';
 import { loadSharedFormSnapshot } from '@/features/forms/shared-form-loader';
 
 async function loadSharedForm(shareCode: string) {
@@ -325,6 +326,28 @@ export async function POST(
 
     const response = { id: committed.response_id };
     const submittedAtIso = new Date(committed.submitted_at).toISOString();
+
+    await runFormSubmissionActions({
+      adminClient,
+      request,
+      form: {
+        id: form.id,
+        ws_id: form.ws_id,
+        creator_id: form.creator_id ?? null,
+        title: form.title,
+      },
+      definition,
+      responseId: response.id,
+      answerRows: answerRows.map((answer) => ({
+        question_title: answer.question_title,
+        answer_text: answer.answer_text,
+        answer_json: answer.answer_json,
+      })),
+      submittedAt: submittedAtIso,
+      respondentEmail:
+        responder.respondentEmail ?? responder.authenticatedEmail,
+    });
+
     let responseCopySentTo: string | null = null;
     let responseCopyStatus: 'sent' | 'rate_limited' | 'failed' | null = null;
 

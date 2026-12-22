@@ -11,6 +11,7 @@ import {
   getFormAnalytics,
   listFormResponses,
 } from '@/features/forms/server';
+import { listWorkspaceTaskLists } from '@/features/forms/server/submission-actions';
 import { getFormsPageContext } from '@/lib/forms-permissions';
 
 interface PageProps {
@@ -72,13 +73,14 @@ export default async function FormDetailPage({
             '10'
         );
 
-        const [responses, analytics] = await Promise.all([
+        const [responses, analytics, workspaceTaskLists] = await Promise.all([
           listFormResponses(adminClient, form, {
             query: resolvedSearchParams.q,
             page: responsesPage,
             pageSize: responsesPageSize,
           }),
           getFormAnalytics(adminClient, form),
+          listWorkspaceTaskLists(adminClient, wsId),
         ]);
 
         return (
@@ -97,6 +99,7 @@ export default async function FormDetailPage({
             initialResponsesSummary={responses.summary}
             initialQuestionAnalytics={responses.questionAnalytics}
             initialAnalytics={analytics}
+            workspaceTaskLists={workspaceTaskLists}
           />
         );
       }}

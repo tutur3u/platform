@@ -43,6 +43,7 @@ import type {
   FormResponseSummary,
   FormResponsesQuestionAnalytics,
 } from '../types';
+import type { WorkspaceTaskListOption } from '../server/submission-actions';
 import { AnalyticsPanel } from './analytics-panel';
 import { FontPreviewPanel } from './font-preview-panel';
 import { renderBuildTab } from './form-studio-build-tab';
@@ -69,6 +70,7 @@ export function FormStudio({
   initialResponsesPageSize = 10,
   initialQuestionAnalytics,
   initialAnalytics,
+  workspaceTaskLists = [],
 }: {
   wsId: string;
   workspaceSlug: string;
@@ -93,6 +95,7 @@ export function FormStudio({
   initialResponsesPageSize?: number;
   initialQuestionAnalytics?: FormResponsesQuestionAnalytics[];
   initialAnalytics?: FormAnalytics;
+  workspaceTaskLists?: WorkspaceTaskListOption[];
 }) {
   const recovery = useTranslations('surface-realtime');
   const {
@@ -623,6 +626,7 @@ export function FormStudio({
 
             <SettingsPanel
               wsId={wsId}
+              workspaceTaskLists={workspaceTaskLists}
               form={form}
               shareCode={shareQuery?.shareLink?.code}
               canCopyLink={canCopyLink}

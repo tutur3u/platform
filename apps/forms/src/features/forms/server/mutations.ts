@@ -10,6 +10,7 @@ import {
   sanitizeFormMediaForStorage,
 } from './media';
 import { createClientUuid } from './parsers';
+import { assertWorkspaceTaskListOwned } from './submission-actions';
 
 function buildFormTimestamps(existing: FormRow | null, input: FormStudioInput) {
   const now = new Date().toISOString();
@@ -107,6 +108,17 @@ export async function saveFormDefinition({
   if (existing.error) throw new Error(existing.error.message);
   if (formId && (!existing.data || existing.data.ws_id !== wsId)) {
     throw new FormNotFoundError();
+  }
+  const targetListId = input.settings.autoCreateTask?.listId ?? null;
+  if (targetListId) {
+    const owned = await assertWorkspaceTaskListOwned(
+      supabase,
+      wsId,
+      targetListId
+    );
+    if (!owned) {
+      throw new Error('Selected task list does not belong to this workspace');
+    }
   }
   const resolvedFormId = formId ?? createClientUuid();
   const timestamps = buildFormTimestamps(existing.data, input);

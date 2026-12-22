@@ -9,6 +9,8 @@ export const FORM_QUESTION_DESCRIPTION_MAX_LENGTH = 16000;
 export const FORM_RESPONSE_ANSWER_MAX_LENGTH = 16000;
 export const FORM_CONFIRMATION_TITLE_MAX_LENGTH = 120;
 export const FORM_CONFIRMATION_MESSAGE_MAX_LENGTH = 1000;
+export const FORM_NOTIFICATION_EMAILS_MAX_COUNT = 5;
+export const FORM_TASK_TITLE_PREFIX_MAX_LENGTH = 80;
 /**
  * SEO limits track what search engines and social cards actually render, not
  * what the column can hold: titles are truncated around 60 characters in a
@@ -354,6 +356,25 @@ export const formSettingsSchema = z.object({
     .string()
     .max(FORM_CONFIRMATION_MESSAGE_MAX_LENGTH)
     .default('Thanks for taking the time to respond.'),
+  notificationEmails: z
+    .array(z.string().trim().email().max(320))
+    .max(FORM_NOTIFICATION_EMAILS_MAX_COUNT)
+    .default([]),
+  autoCreateTask: z
+    .object({
+      enabled: z.boolean().default(false),
+      listId: canonicalUuidSchema.nullable().default(null),
+      titlePrefix: z
+        .string()
+        .trim()
+        .max(FORM_TASK_TITLE_PREFIX_MAX_LENGTH)
+        .default(''),
+    })
+    .default({
+      enabled: false,
+      listId: null,
+      titlePrefix: '',
+    }),
 });
 
 function normalizeLegacyLocalIsoDateTime(value: string): string | null {
@@ -515,6 +536,12 @@ export function createDefaultFormStudioInput(): FormStudioInput {
       requireTurnstile: true,
       confirmationTitle: 'Response received',
       confirmationMessage: 'Thanks for taking the time to respond.',
+      notificationEmails: [],
+      autoCreateTask: {
+        enabled: false,
+        listId: null,
+        titlePrefix: '',
+      },
     },
     seo: {
       title: '',

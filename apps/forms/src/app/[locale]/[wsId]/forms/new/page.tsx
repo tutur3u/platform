@@ -6,6 +6,7 @@ import {
   resolveCollaboratorIdentity,
 } from '@/features/forms/collaboration/identity';
 import { FormStudio } from '@/features/forms/form-studio';
+import { listWorkspaceTaskLists } from '@/features/forms/server/submission-actions';
 import { getFormsPageContext } from '@/lib/forms-permissions';
 
 interface PageProps {
@@ -27,10 +28,13 @@ export default async function NewFormPage({ params }: PageProps) {
         }
 
         const canRealtime = await canJoinFormRealtime();
-        const collaboratorIdentity = await resolveCollaboratorIdentity({
-          adminClient: context.adminClient,
-          user: context.user,
-        });
+        const [collaboratorIdentity, workspaceTaskLists] = await Promise.all([
+          resolveCollaboratorIdentity({
+            adminClient: context.adminClient,
+            user: context.user,
+          }),
+          listWorkspaceTaskLists(context.adminClient, wsId),
+        ]);
 
         return (
           <FormStudio
@@ -39,6 +43,7 @@ export default async function NewFormPage({ params }: PageProps) {
             wsId={wsId}
             workspaceSlug={resolvedParams.wsId}
             mode="create"
+            workspaceTaskLists={workspaceTaskLists}
           />
         );
       }}
