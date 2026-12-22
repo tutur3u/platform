@@ -1,10 +1,13 @@
 -- Rollback of 20261222122500_sso_pilot_readiness.sql.
 -- Turn the SAML flag off first. Clients on email NameID are disabled and set
--- to persistent, because the earlier schema allows nothing else. The
--- approved-address history is dropped, so changed addresses are no longer
--- blocked. Registered keys, created subjects and audit
--- events stay: they are valid under the earlier schema, and the audit table is
+-- to persistent, because the earlier schema allows nothing else. While rolled
+-- back, changed addresses are not blocked. The approved-address table stays,
+-- unused: a reapplied migration reads it, so it does not approve an address
+-- that changed in between. Registered keys, created subjects and audit events
+-- stay: they are valid under the earlier schema, and the audit table is
 -- append-only, so its wider event list stays too.
+-- Run it at a quiet time: it locks the SSO tables, and lock_timeout ends it
+-- after five seconds if it cannot get them.
 
 set local lock_timeout = '5s';
 set local statement_timeout = '60s';
@@ -130,7 +133,6 @@ DROP FUNCTION private.sso_prepare_assigned_person();
 DROP TRIGGER sso_require_approved_email ON private.sso_transactions;
 DROP FUNCTION private.sso_require_approved_email();
 DROP FUNCTION private.sso_email_approved(uuid, uuid, uuid);
-DROP TABLE private.sso_approved_emails;
 
 UPDATE private.sso_clients c SET enabled = false, policy_revision = c.policy_revision + 1,
   updated_at = clock_timestamp()

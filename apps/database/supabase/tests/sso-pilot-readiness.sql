@@ -89,6 +89,13 @@ SELECT matches(pg_temp.login('_first', person), '^[0-9a-f]{64}$',
 SELECT is((public.sso_issuance_snapshot(client, person)->>'email_approved'), NULL,
   'no snapshot without an active signing key') FROM pf;
 
+-- A member of the workspace whom nobody named has no address to approve.
+SELECT throws_ok($$SELECT public.sso_approve_email(ws, manager, client,
+  '00000000-0000-4000-8000-000000009307', 0, 'unnamed@pilot.test') FROM pf$$,
+  '42501', 'sso_forbidden', 'an address is not approved for someone not named');
+SELECT is((SELECT count(*)::integer FROM private.sso_approved_emails WHERE email = 'unnamed@pilot.test'), 0,
+  'the refusal stores no address');
+
 -- Exact domain only.
 SELECT public.sso_set_assignment(ws, client, manager, u, 0, true) FROM pf, unnest(ARRAY[
   '00000000-0000-4000-8000-000000009304', '00000000-0000-4000-8000-000000009305',

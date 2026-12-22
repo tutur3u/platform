@@ -16,6 +16,9 @@
 --
 -- Existing callers keep working: the save function's new argument defaults to
 -- persistent, and the projections only gain keys.
+-- Apply it at a quiet time: the foreign keys to auth.users hold a lock that
+-- makes sign-ins wait until it commits, and lock_timeout ends it after five
+-- seconds if it cannot get one.
 -- Rollback: apps/database/rollbacks/20261222122500_sso_pilot_readiness.rollback.sql
 
 set local lock_timeout = '5s';
@@ -34,24 +37,41 @@ ALTER TABLE private.sso_audit_events
     'key.registered', 'key.promoted', 'key.retired', 'key.revoked', 'email.approved'));
 
 -- Rows outlive the person (user_id becomes NULL) so the address stays taken.
-CREATE TABLE private.sso_approved_emails (
-  ws_id uuid NOT NULL,
-  client_id uuid NOT NULL,
-  email text NOT NULL CHECK (email = lower(email) AND length(email) BETWEEN 3 AND 320),
-  user_id uuid REFERENCES auth.users(id) ON DELETE SET NULL,
-  status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'retired')),
-  revision bigint NOT NULL DEFAULT 1 CHECK (revision > 0),
-  approved_by uuid REFERENCES auth.users(id) ON DELETE SET NULL,
-  created_at timestamptz NOT NULL DEFAULT now(),
-  retired_at timestamptz,
-  CHECK ((status = 'retired') = (retired_at IS NOT NULL)),
-  PRIMARY KEY (ws_id, client_id, email),
-  FOREIGN KEY (ws_id, client_id) REFERENCES private.sso_clients(ws_id, id) ON DELETE CASCADE
-);
-CREATE UNIQUE INDEX sso_one_active_email ON private.sso_approved_emails(ws_id, client_id, user_id)
-  WHERE status = 'active';
-CREATE INDEX sso_approved_emails_user_idx ON private.sso_approved_emails(user_id);
-CREATE INDEX sso_approved_emails_approver_idx ON private.sso_approved_emails(approved_by);
+-- The rollback keeps this table. When it already exists, the addresses people
+-- hold now may have changed unseen, so nothing is approved here: whoever has no
+-- approved address, or another one, needs sso_approve_email.
+DO $create$
+BEGIN
+  IF to_regclass('private.sso_approved_emails') IS NOT NULL THEN
+    RETURN;
+  END IF;
+  CREATE TABLE private.sso_approved_emails (
+    ws_id uuid NOT NULL,
+    client_id uuid NOT NULL,
+    email text NOT NULL CHECK (email = lower(email) AND length(email) BETWEEN 3 AND 320),
+    user_id uuid REFERENCES auth.users(id) ON DELETE SET NULL,
+    status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'retired')),
+    revision bigint NOT NULL DEFAULT 1 CHECK (revision > 0),
+    approved_by uuid REFERENCES auth.users(id) ON DELETE SET NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    retired_at timestamptz,
+    CHECK ((status = 'retired') = (retired_at IS NOT NULL)),
+    PRIMARY KEY (ws_id, client_id, email),
+    FOREIGN KEY (ws_id, client_id) REFERENCES private.sso_clients(ws_id, id) ON DELETE CASCADE
+  );
+  CREATE UNIQUE INDEX sso_one_active_email ON private.sso_approved_emails(ws_id, client_id, user_id)
+    WHERE status = 'active';
+  CREATE INDEX sso_approved_emails_user_idx ON private.sso_approved_emails(user_id);
+  CREATE INDEX sso_approved_emails_approver_idx ON private.sso_approved_emails(approved_by);
+  -- People named before this table existed: their confirmed address counts as
+  -- the one approved with the assignment.
+  INSERT INTO private.sso_approved_emails(ws_id, client_id, email, user_id, approved_by)
+    SELECT a.ws_id, a.client_id, lower(u.email), u.id, a.created_by FROM private.sso_assignments a
+      JOIN auth.users u ON u.id = a.user_id AND u.email IS NOT NULL AND u.email_confirmed_at IS NOT NULL
+      WHERE a.active
+    ON CONFLICT DO NOTHING;
+END;
+$create$;
 ALTER TABLE private.sso_approved_emails ENABLE ROW LEVEL SECURITY;
 ALTER TABLE private.sso_approved_emails FORCE ROW LEVEL SECURITY;
 REVOKE ALL ON private.sso_approved_emails FROM PUBLIC, anon, authenticated, service_role;
@@ -104,11 +124,6 @@ CREATE TRIGGER sso_prepare_assigned_person AFTER INSERT OR UPDATE OF active ON p
 INSERT INTO private.sso_subjects(ws_id, client_id, user_id)
   SELECT a.ws_id, a.client_id, a.user_id FROM private.sso_assignments a WHERE a.active
   ON CONFLICT (ws_id, client_id, user_id) DO NOTHING;
-INSERT INTO private.sso_approved_emails(ws_id, client_id, email, user_id, approved_by)
-  SELECT a.ws_id, a.client_id, lower(u.email), u.id, a.created_by FROM private.sso_assignments a
-    JOIN auth.users u ON u.id = a.user_id AND u.email IS NOT NULL AND u.email_confirmed_at IS NOT NULL
-    WHERE a.active
-  ON CONFLICT DO NOTHING;
 REVOKE ALL ON FUNCTION private.sso_email_approved(uuid, uuid, uuid),
   private.sso_require_approved_email(), private.sso_prepare_assigned_person()
   FROM PUBLIC, anon, authenticated, service_role;

@@ -18,4 +18,9 @@ test('auth user bootstrap uses the GoTrue role the platform-role guard admits', 
     read('./sso-persistence-concurrency.mjs'),
     'SSO concurrency'
   );
+  for (const file of [
+    './sso-persistence-management-races.mjs',
+    './sso-persistence-rehearsal.mjs',
+  ])
+    assertAuthUsersUseAuthAdmin(read(file), file);
 });

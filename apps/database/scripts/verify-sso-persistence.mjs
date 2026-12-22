@@ -14,6 +14,10 @@ import {
   stageDisposableProject,
 } from './run-supabase-isolated.js';
 import { runSsoConsumptionRace } from './sso-persistence-concurrency.mjs';
+import {
+  assertRehearsal,
+  pilotReadinessRehearsal,
+} from './sso-persistence-rehearsal.mjs';
 
 // Run after supabase/tests/sso-persistence.sql against the same reset.
 const ADDITIONAL_TESTS = [
@@ -23,11 +27,15 @@ const ADDITIONAL_TESTS = [
 // Rehearsed inside a rolled-back transaction after the tests, as the role a
 // production rollback runs as (`postgres`, not the superuser that runs the
 // tests), so a missing CREATEROLE, ADMIN OPTION or ownership fails here.
+const PILOT_ROLLBACK =
+  'apps/database/rollbacks/20261222122500_sso_pilot_readiness.rollback.sql';
+const PILOT_MIGRATION =
+  'apps/database/supabase/migrations/20261222122500_sso_pilot_readiness.sql';
 const ROLLBACK_REHEARSALS = [
   {
-    file: 'apps/database/rollbacks/20261222122500_sso_pilot_readiness.rollback.sql',
+    file: PILOT_ROLLBACK,
     role: 'postgres',
-    removed: `to_regclass('private.sso_approved_emails') IS NULL
+    removed: `to_regprocedure('private.sso_email_approved(uuid,uuid,uuid)') IS NULL
       AND to_regprocedure('public.sso_approve_email(uuid,uuid,uuid,uuid,bigint,text)') IS NULL
       AND to_regprocedure('public.sso_change_signing_key(uuid,uuid,uuid,text,bigint,text)') IS NULL
       AND to_regprocedure('public.sso_save_saml_client(uuid,uuid,bigint,text,text[],text,text,text,text,boolean,uuid)') IS NOT NULL
@@ -138,6 +146,18 @@ const rehearseRollbacks = () => {
     console.log(`# rollback rehearsal passed as ${role}: ${file}`);
   }
 };
+const rehearsePilotReapply = () => {
+  const read = (file) => readFileSync(path.join(repositoryRoot, file), 'utf8');
+  const rehearsal = pilotReadinessRehearsal({
+    rollback: read(PILOT_ROLLBACK),
+    migration: read(PILOT_MIGRATION),
+    role: 'postgres',
+  });
+  assertRehearsal(psql(rehearsal.sql), rehearsal.checks);
+  console.log(
+    `# rollback and reapply rehearsal: ${rehearsal.checks.join('; ')}`
+  );
+};
 const runner = async (command, args, cwd) => {
   if (args.includes('test')) {
     for (const testPath of [metadata.testPath, ...ADDITIONAL_TESTS]) {
@@ -170,6 +190,7 @@ const runner = async (command, args, cwd) => {
       assertStrictTap(tap);
     }
     rehearseRollbacks();
+    rehearsePilotReapply();
     await runSsoConsumptionRace(metadata);
     return { code: 0 };
   }

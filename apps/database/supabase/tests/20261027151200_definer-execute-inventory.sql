@@ -439,7 +439,7 @@ INSERT INTO definer_execute_expected VALUES
   ('public.sso_read_own_disclosures(uuid)', true, false),
   ('public.sso_record_consent(uuid,uuid,uuid,uuid,text,text,bigint,boolean)', false, true),
   ('public.sso_reject_transaction(uuid,uuid,uuid,text,uuid,bigint)', false, true),
-  ('public.sso_save_saml_client(uuid,uuid,bigint,text,text[],text,text,text,text,boolean,uuid)', false, true),
+  ('public.sso_save_saml_client(uuid,uuid,bigint,text,text[],text,text,text,text,boolean,uuid,text)', false, true),
   ('public.sso_set_assignment(uuid,uuid,uuid,uuid,bigint,boolean)', false, true),
   ('public.sso_set_client_enabled(uuid,uuid,uuid,bigint,boolean)', false, true),
   ('public.store_task_metadata_before_delete()', true, true),
@@ -590,7 +590,11 @@ INSERT INTO definer_added_later VALUES
   ('public.email_appeal_claim_report(uuid,uuid,text,uuid,text,jsonb,text,text)'),
   ('public.email_appeal_mark_report(uuid,text,text)'),
   ('public.email_appeal_authorize_report_dispatch(uuid,uuid,text,text,text,jsonb)'),
-  ('public.email_appeal_feedback(text,text,text,text,text,uuid,text,text,uuid,uuid,text,text,text)');
+  ('public.email_appeal_feedback(text,text,text,text,text,uuid,text,text,uuid,uuid,text,text,text)'),
+  -- apps/database/supabase/migrations/20261222122500_sso_pilot_readiness.sql
+  ('public.sso_approve_email(uuid,uuid,uuid,uuid,bigint,text)'),
+  ('public.sso_register_signing_key(uuid,uuid,uuid,text,text,timestamptz,timestamptz)'),
+  ('public.sso_change_signing_key(uuid,uuid,uuid,text,bigint,text)');
 SELECT is((SELECT count(*)::integer FROM definer_added_later l
   WHERE to_regprocedure(l.signature) IS NULL
     OR has_function_privilege('anon', to_regprocedure(l.signature), 'EXECUTE')

@@ -6,6 +6,7 @@ import {
   readLifecycleMetadata,
 } from './run-supabase-isolated.js';
 import { assumeAuthWriterSql } from './auth-admin-session.mjs';
+import { runSsoManagementRaces } from './sso-persistence-management-races.mjs';
 import { openFixtureSession } from './time-tracker-control-concurrency.mjs';
 
 export async function runSsoConsumptionRace(metadata) {
@@ -177,6 +178,7 @@ export async function runSsoConsumptionRace(metadata) {
       );
     }
   }
+  await runSsoManagementRaces({ contend, createFixture, execute });
   // Committed synthetic rows belong only to this disposable database. The lifecycle
   // stops it without backup; audit immutability is preserved during teardown.
 }
