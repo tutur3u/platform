@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  checkPaymentInvoices,
+  deleteContactWithoutInvoices,
   deleteUnusedTransactionCategory,
-  deleteWalletWithoutTransfers,
+  deleteUnlinkedWallet,
+  paymentDeleteFailure,
 } from './safe-delete';
 import { createDeleteClient, transferBetween } from './safe-delete.fixture';
 
@@ -107,7 +110,7 @@ describe('deleteUnusedTransactionCategory', () => {
   });
 });
 
-describe('deleteWalletWithoutTransfers', () => {
+describe('deleteUnlinkedWallet', () => {
   const wallet = { id: 'cash', ws_id: 'ws' };
 
   async function run(
@@ -119,7 +122,7 @@ describe('deleteWalletWithoutTransfers', () => {
       { workspace_wallet_transfers: transfers, workspace_wallets: wallets },
       errors
     );
-    const result = await deleteWalletWithoutTransfers({
+    const result = await deleteUnlinkedWallet({
       db: client,
       sbAdmin: client,
       walletId: 'cash',
@@ -149,19 +152,62 @@ describe('deleteWalletWithoutTransfers', () => {
     expect(deleted).toEqual([]);
   });
 
-  it.each(['workspace_wallets', 'workspace_wallet_transfers'])(
-    'keeps the wallet when %s cannot be read',
-    async (table) => {
-      const { deleted, result } = await run([], {
-        [`select ${table}`]: failure,
-      });
-      expect(result).toMatchObject({
-        code: 'DELETE_CHECK_FAILED',
-        status: 503,
-      });
-      expect(deleted).toEqual([]);
-    }
-  );
+  it.each([
+    'workspace_wallets',
+    'workspace_wallet_transfers',
+    'finance_invoices',
+    'wallet_transactions',
+  ])('keeps the wallet when %s cannot be read', async (table) => {
+    const { deleted, result } = await run([], {
+      [`select ${table}`]: failure,
+    });
+    expect(result).toMatchObject({
+      code: 'DELETE_CHECK_FAILED',
+      status: 503,
+    });
+    expect(deleted).toEqual([]);
+  });
+
+  it.each([
+    [
+      'an invoice',
+      { finance_invoices: [{ id: 'secret-row', wallet_id: 'cash' }] },
+    ],
+    [
+      'the payment of an invoice in another wallet',
+      {
+        finance_invoices: [
+          {
+            id: 'secret-row',
+            payment: { wallet_id: 'cash' },
+            wallet_id: 'bank',
+          },
+        ],
+      },
+    ],
+    [
+      'a payment that names an invoice',
+      {
+        wallet_transactions: [
+          { id: 'pay', invoice_id: 'secret-row', wallet_id: 'cash' },
+        ],
+      },
+    ],
+  ])('keeps a wallet with %s', async (_name, tables) => {
+    const { client, deleted } = createDeleteClient({
+      workspace_wallets: [wallet],
+      ...tables,
+    });
+    const result = await deleteUnlinkedWallet({
+      db: client,
+      sbAdmin: client,
+      walletId: 'cash',
+      wsId: 'ws',
+    });
+    expect(result).toMatchObject({ code: 'WALLET_HAS_INVOICES', status: 409 });
+    expect(JSON.stringify(result)).not.toContain('secret-row');
+    expect(deleted).toEqual([]);
+  });
 
   it('says nothing about a wallet of another workspace', async () => {
     const { deleted, result } = await run(
@@ -171,5 +217,159 @@ describe('deleteWalletWithoutTransfers', () => {
     );
     expect(result).toBeNull();
     expect(deleted).toEqual([]);
+  });
+});
+
+describe('deleteUnlinkedWallet database refusals', () => {
+  it.each([
+    ['23503', 'WALLET_HAS_TRANSFERS', 'WALLET_HAS_TRANSFERS'],
+    ['23503', 'WALLET_HAS_INVOICES', 'WALLET_HAS_INVOICES'],
+    ['23503', 'another reason', 'DELETE_FAILED'],
+    ['XX000', 'WALLET_HAS_TRANSFERS', 'DELETE_FAILED'],
+  ])('maps %s %s to %s', async (code, message, expected) => {
+    const { client } = createDeleteClient(
+      { workspace_wallets: [{ id: 'cash', ws_id: 'ws' }] },
+      { 'delete workspace_wallets': { code, message } }
+    );
+    await expect(
+      deleteUnlinkedWallet({
+        db: client,
+        sbAdmin: client,
+        walletId: 'cash',
+        wsId: 'ws',
+      })
+    ).resolves.toMatchObject({ code: expected });
+  });
+});
+
+describe('deleteContactWithoutInvoices', () => {
+  const deleteFunction = 'admin_delete_workspace_user_with_audit_actor';
+
+  async function run(
+    tables: Parameters<typeof createDeleteClient>[0] = {},
+    errors?: Parameters<typeof createDeleteClient>[1]
+  ) {
+    const { client, deleted, rpcCalls } = createDeleteClient(
+      { workspace_users: [{ id: 'ann', ws_id: 'ws' }], ...tables },
+      errors
+    );
+    const result = await deleteContactWithoutInvoices({
+      actorId: 'actor',
+      contactId: 'ann',
+      sbAdmin: client,
+      wsId: 'ws',
+    });
+    return { deleted, result, rpcCalls };
+  }
+
+  it('deletes a contact without invoices and records who did it', async () => {
+    const { deleted, result, rpcCalls } = await run({
+      finance_invoices: [{ creator_id: 'ann', customer_id: 'bob', id: 'i' }],
+    });
+    expect(result).toBeNull();
+    expect(deleted).toEqual(['workspace_users:ann']);
+    expect(rpcCalls).toEqual([
+      [
+        deleteFunction,
+        { p_actor_auth_uid: 'actor', p_user_id: 'ann', p_ws_id: 'ws' },
+      ],
+    ]);
+  });
+
+  it('keeps a contact with an invoice and does not say why', async () => {
+    const { deleted, result } = await run({
+      finance_invoices: [{ customer_id: 'ann', id: 'secret-row' }],
+    });
+    expect(result).toMatchObject({ code: 'CONTACT_IN_USE', status: 409 });
+    expect(JSON.stringify(result)).not.toMatch(/invoice|secret-row/i);
+    expect(deleted).toEqual([]);
+  });
+
+  it.each(['workspace_users', 'finance_invoices'])(
+    'keeps the contact when %s cannot be read',
+    async (table) => {
+      const { deleted, result } = await run(
+        {},
+        { [`select ${table}`]: failure }
+      );
+      expect(result).toMatchObject({
+        code: 'DELETE_CHECK_FAILED',
+        status: 503,
+      });
+      expect(deleted).toEqual([]);
+    }
+  );
+
+  it('says nothing about a contact of another workspace', async () => {
+    const { deleted, result } = await run({
+      finance_invoices: [{ customer_id: 'ann', id: 'i' }],
+      workspace_users: [{ id: 'ann', ws_id: 'other' }],
+    });
+    expect(result).toBeNull();
+    expect(deleted).toEqual([]);
+  });
+
+  it('reports a delete the database refuses', async () => {
+    const refused = async (message: string) =>
+      (await run({}, { [`rpc ${deleteFunction}`]: { code: '23503', message } }))
+        .result;
+    const result = await refused('CONTACT_HAS_INVOICES');
+    expect(result).toMatchObject({ code: 'CONTACT_IN_USE', status: 409 });
+    expect(JSON.stringify(result)).not.toMatch(/invoice/i);
+    expect((await refused('another reason'))?.status).toBe(500);
+  });
+});
+
+describe('payment deletes', () => {
+  const check = (
+    tables: Parameters<typeof createDeleteClient>[0],
+    errors?: Parameters<typeof createDeleteClient>[1]
+  ) => checkPaymentInvoices(createDeleteClient(tables, errors).client, ['pay']);
+
+  it('allows a payment without an invoice', async () => {
+    await expect(
+      check({
+        finance_invoices: [
+          { id: 'i', transaction_id: 'other' },
+          { id: 'unpaid', transaction_id: null },
+        ],
+        wallet_transactions: [
+          { id: 'pay', invoice_id: null },
+          { id: 'other', invoice_id: 'i' },
+        ],
+      })
+    ).resolves.toBeNull();
+  });
+
+  it.each([
+    [
+      'the invoice names the payment',
+      { finance_invoices: [{ id: 'secret-row', transaction_id: 'pay' }] },
+    ],
+    [
+      'the payment names the invoice',
+      { wallet_transactions: [{ id: 'pay', invoice_id: 'secret-row' }] },
+    ],
+  ])('refuses when %s', async (_name, tables) => {
+    const result = await check(tables);
+    expect(result).toMatchObject({ code: 'PAYMENT_HAS_INVOICE', status: 409 });
+    expect(JSON.stringify(result)).not.toContain('secret-row');
+  });
+
+  it.each(['finance_invoices', 'wallet_transactions'])(
+    'refuses when %s cannot be read',
+    async (table) => {
+      await expect(
+        check({}, { [`select ${table}`]: failure })
+      ).resolves.toMatchObject({ code: 'DELETE_CHECK_FAILED', status: 503 });
+    }
+  );
+
+  it.each([
+    ['23503', 'PAYMENT_HAS_INVOICE', 409],
+    ['23503', 'another reason', 500],
+    ['XX000', 'PAYMENT_HAS_INVOICE', 500],
+  ])('maps the database error %s %s to %i', (code, message, status) => {
+    expect(paymentDeleteFailure({ code, message }).status).toBe(status);
   });
 });

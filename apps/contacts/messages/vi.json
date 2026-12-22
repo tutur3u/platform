@@ -11477,6 +11477,7 @@
     "collision_warning_description": "Trong quá trình hợp nhất, một số bản ghi đã phải bị xóa vì cả hai người dùng đều có dữ liệu xung đột trong cùng một bảng. Điều này có thể xảy ra khi cả hai người dùng có các bản ghi không thể cùng tồn tại (ví dụ: cùng hóa đơn, cùng ngày điểm danh).",
     "collision_warning_note": "Việc hợp nhất đã thành công, nhưng bạn có thể muốn xem lại dữ liệu bị ảnh hưởng. Các bản ghi bị xóa thuộc về người dùng nguồn đã được hợp nhất.",
     "collision_warning_title": "Xung đột dữ liệu trong quá trình hợp nhất",
+    "contact_in_use": "Liên hệ này vẫn đang được dùng nên không thể xóa. Hãy lưu trữ liên hệ này.",
     "create": "Tạo người dùng",
     "create_description": "Tạo một người dùng mới",
     "delete": "Xóa người dùng",

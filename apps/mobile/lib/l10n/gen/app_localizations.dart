@@ -9382,8 +9382,14 @@ abstract class AppLocalizations {
   /// No description provided for @financeDeleteCategoryInUse.
   ///
   /// In en, this message translates to:
-  /// **'This category is still in use, so it can't be deleted. Move its transactions, invoices and budgets to another category first. Some may be in wallets you can't see.'**
+  /// **'This category is still in use, so it can't be deleted. Move its transactions and budgets to another category first. A category used by an invoice can't be deleted. Some records may be in wallets you can't see.'**
   String get financeDeleteCategoryInUse;
+
+  /// No description provided for @financeDeletePaymentHasInvoice.
+  ///
+  /// In en, this message translates to:
+  /// **'This payment belongs to an invoice, so it can't be deleted on its own. Open the invoice to change or delete it.'**
+  String get financeDeletePaymentHasInvoice;
 
   /// No description provided for @financeDeleteTag.
   ///
@@ -9418,13 +9424,19 @@ abstract class AppLocalizations {
   /// No description provided for @financeDeleteWalletConfirm.
   ///
   /// In en, this message translates to:
-  /// **'Delete this wallet? All of its transactions and invoices will be deleted too.'**
+  /// **'Delete this wallet? All of its transactions, budgets, recurring transactions and checkpoints will be deleted too.'**
   String get financeDeleteWalletConfirm;
+
+  /// No description provided for @financeDeleteWalletHasInvoices.
+  ///
+  /// In en, this message translates to:
+  /// **'This wallet has invoices or invoice payments, so it can't be deleted. Archive it on the Wallet checkpoints page instead.'**
+  String get financeDeleteWalletHasInvoices;
 
   /// No description provided for @financeDeleteWalletHasTransfers.
   ///
   /// In en, this message translates to:
-  /// **'This wallet has transfers with another wallet, so it can't be deleted. Archive it instead.'**
+  /// **'This wallet has transfers with another wallet, so it can't be deleted. Archive it on the Wallet checkpoints page instead.'**
   String get financeDeleteWalletHasTransfers;
 
   /// No description provided for @financeDescription.

@@ -1,3 +1,4 @@
+import { createDeleteClient } from '@tuturuuu/utils/finance/safe-delete.fixture';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
@@ -136,7 +137,36 @@ describe('workspace user mutation handlers', () => {
     expect(mocks.createAdminClient).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['a contact with invoices', undefined, 409],
+    ['a contact it cannot check', { message: 'connection lost' }, 503],
+  ])('keeps %s', async (_name, error, status) => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { client, deleted } = createDeleteClient(
+      {
+        finance_invoices: [{ customer_id: 'user-1', id: 'invoice-1' }],
+        workspace_users: [{ id: 'user-1', ws_id: 'workspace-1' }],
+      },
+      error && { 'select finance_invoices': error }
+    );
+    mocks.createAdminClient.mockResolvedValue(client);
+
+    const response = await handleDeleteWorkspaceUserRequest(
+      new Request('https://contacts.tuturuuu.com/api', { method: 'DELETE' }),
+      context,
+      actor
+    );
+
+    expect(response.status).toBe(status);
+    expect(JSON.stringify(await response.json())).not.toMatch(/invoice/i);
+    expect(deleted).toEqual([]);
+  });
+
   it('deletes the user with the satellite actor as audit context', async () => {
+    const { client, rpcCalls } = createDeleteClient({
+      workspace_users: [{ id: 'user-1', ws_id: 'workspace-1' }],
+    });
+    mocks.createAdminClient.mockResolvedValue(client);
     const request = new Request(
       'https://contacts.tuturuuu.com/api/v1/workspaces/workspace-1/users/user-1',
       { method: 'DELETE' }
@@ -149,14 +179,16 @@ describe('workspace user mutation handlers', () => {
     );
 
     expect(response.status).toBe(200);
-    expect(mocks.adminRpc).toHaveBeenCalledWith(
-      'admin_delete_workspace_user_with_audit_actor',
-      {
-        p_actor_auth_uid: 'actor-1',
-        p_user_id: 'user-1',
-        p_ws_id: 'workspace-1',
-      }
-    );
+    expect(rpcCalls).toEqual([
+      [
+        'admin_delete_workspace_user_with_audit_actor',
+        {
+          p_actor_auth_uid: 'actor-1',
+          p_user_id: 'user-1',
+          p_ws_id: 'workspace-1',
+        },
+      ],
+    ]);
   });
 });
 

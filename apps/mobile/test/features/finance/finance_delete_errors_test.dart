@@ -32,6 +32,14 @@ void main() {
         (await refusal(language, 'WALLET_HAS_TRANSFERS')).message,
         l10n.financeDeleteWalletHasTransfers,
       );
+      expect(
+        (await refusal(language, 'WALLET_HAS_INVOICES')).message,
+        l10n.financeDeleteWalletHasInvoices,
+      );
+      expect(
+        (await refusal(language, 'PAYMENT_HAS_INVOICE')).message,
+        l10n.financeDeletePaymentHasInvoice,
+      );
     }
   });
 

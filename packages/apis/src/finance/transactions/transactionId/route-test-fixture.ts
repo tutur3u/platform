@@ -170,6 +170,14 @@ vi.mock('../../workspace-references', async (importOriginal) => ({
   validateFinanceWalletWriteAccess: vi.fn().mockResolvedValue(null),
 }));
 
+// The invoice check is covered by delete-rules.test.ts.
+vi.mock('@tuturuuu/utils/finance/safe-delete', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('@tuturuuu/utils/finance/safe-delete')
+  >()),
+  checkPaymentInvoices: vi.fn().mockResolvedValue(null),
+}));
+
 vi.mock('@tuturuuu/utils/workspace-helper', () => ({
   getPermissions: (...args: Parameters<typeof mocks.getPermissions>) =>
     mocks.getPermissions(...args),

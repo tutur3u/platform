@@ -13,6 +13,8 @@ Future<void> runFinanceDelete(
     final message = switch (error.code) {
       'TRANSACTION_CATEGORY_IN_USE' => l10n.financeDeleteCategoryInUse,
       'WALLET_HAS_TRANSFERS' => l10n.financeDeleteWalletHasTransfers,
+      'WALLET_HAS_INVOICES' => l10n.financeDeleteWalletHasInvoices,
+      'PAYMENT_HAS_INVOICE' => l10n.financeDeletePaymentHasInvoice,
       'DELETE_CHECK_FAILED' => l10n.commonSomethingWentWrong,
       _ => null,
     };

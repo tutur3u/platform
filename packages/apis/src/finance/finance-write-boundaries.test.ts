@@ -56,6 +56,10 @@ function query(table: string) {
       rows = rows.filter((row) => values.includes(row[key]));
       return q;
     }),
+    not: vi.fn((key: string) => {
+      rows = rows.filter((row) => (row[key] ?? null) !== null);
+      return q;
+    }),
     order: vi.fn(() => q),
     limit: vi.fn(() => q),
     delete: vi.fn(() => {

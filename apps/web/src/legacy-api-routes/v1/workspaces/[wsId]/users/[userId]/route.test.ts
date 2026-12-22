@@ -1,3 +1,4 @@
+import { createDeleteClient } from '@tuturuuu/utils/finance/safe-delete.fixture';
 import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -229,7 +230,32 @@ describe('workspace user write routes preserve audit actor context', () => {
     });
   });
 
+  it('keeps a contact who has invoices', async () => {
+    getPermissionsMock.mockResolvedValue({ containsPermission: () => true });
+    const { client, deleted } = createDeleteClient({
+      finance_invoices: [{ customer_id: 'user-1', id: 'invoice-1' }],
+      workspace_users: [{ id: 'user-1', ws_id: 'ws-1' }],
+    });
+    createAdminClientMock.mockResolvedValue(client);
+
+    const response = await DELETE(
+      new NextRequest('http://localhost/api', { method: 'DELETE' }),
+      { params: Promise.resolve({ wsId: 'ws-1', userId: 'user-1' }) }
+    );
+
+    expect(response.status).toBe(409);
+    await expect(response.json()).resolves.toEqual({
+      code: 'CONTACT_IN_USE',
+      message: expect.stringContaining('still in use'),
+    });
+    expect(deleted).toEqual([]);
+  });
+
   it('deletes users through an admin RPC that forwards actor_auth_uid', async () => {
+    const { client, rpcCalls } = createDeleteClient({
+      workspace_users: [{ id: 'user-1', ws_id: 'ws-1' }],
+    });
+    createAdminClientMock.mockResolvedValue(client);
     getPermissionsMock.mockResolvedValue({
       containsPermission: (permission: string) => permission === 'delete_users',
     });
@@ -253,14 +279,16 @@ describe('workspace user write routes preserve audit actor context', () => {
       request,
     });
     expect(createClientMock).toHaveBeenCalledWith(request);
-    expect(adminRpcMock).toHaveBeenCalledWith(
-      'admin_delete_workspace_user_with_audit_actor',
-      {
-        p_ws_id: 'ws-1',
-        p_user_id: 'user-1',
-        p_actor_auth_uid: 'actor-auth-1',
-      }
-    );
+    expect(rpcCalls).toEqual([
+      [
+        'admin_delete_workspace_user_with_audit_actor',
+        {
+          p_ws_id: 'ws-1',
+          p_user_id: 'user-1',
+          p_actor_auth_uid: 'actor-auth-1',
+        },
+      ],
+    ]);
     expect(response.status).toBe(200);
   });
 });

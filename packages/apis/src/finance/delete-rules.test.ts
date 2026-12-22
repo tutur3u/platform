@@ -20,8 +20,11 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
 const request = () =>
   new Request('https://example.test/api', { method: 'DELETE' });
 
-function authContext(tables: Record<string, Record<string, unknown>[]>) {
-  const { client, deleted } = createDeleteClient(tables);
+function authContext(
+  tables: Record<string, Record<string, unknown>[]>,
+  errors?: Parameters<typeof createDeleteClient>[1]
+) {
+  const { client, deleted } = createDeleteClient(tables, errors);
   return {
     auth: {
       sbAdmin: client,
@@ -109,5 +112,73 @@ describe('DELETE wallet', () => {
     const { deleted, response } = await remove([]);
     expect(response.status).toBe(200);
     expect(deleted).toEqual(['workspace_wallets:cash']);
+  });
+});
+
+describe('DELETE transaction', () => {
+  const transactionId = '33333333-3333-4333-8333-333333333333';
+
+  async function remove(
+    invoices: Record<string, unknown>[],
+    errors?: Parameters<typeof createDeleteClient>[1]
+  ) {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { deleteTransaction } =
+      await import('./transactions/transactionId/route.js');
+    const { auth, deleted } = authContext(
+      {
+        finance_invoices: invoices,
+        wallet_transactions: [
+          { id: transactionId, invoice_id: null, wallet_id: 'cash' },
+        ],
+        workspace_wallets: [{ id: 'cash', ws_id: 'ws' }],
+      },
+      errors
+    );
+    const onBeforeDeleteFiles = vi.fn();
+    const response = await deleteTransaction(
+      request(),
+      { params: Promise.resolve({ transactionId, wsId: 'ws' }) },
+      { authContext: auth, onBeforeDeleteFiles }
+    );
+    return { deleted, onBeforeDeleteFiles, response };
+  }
+
+  it('keeps the payment of an invoice and its files', async () => {
+    const { deleted, onBeforeDeleteFiles, response } = await remove([
+      { id: 'invoice', transaction_id: transactionId },
+    ]);
+    expect(response.status).toBe(409);
+    await expect(response.json()).resolves.toEqual({
+      code: 'PAYMENT_HAS_INVOICE',
+      message: expect.stringContaining('Open the invoice'),
+    });
+    expect(onBeforeDeleteFiles).not.toHaveBeenCalled();
+    expect(deleted).toEqual([]);
+  });
+
+  it('keeps the payment and its files when the check fails', async () => {
+    const { deleted, onBeforeDeleteFiles, response } = await remove([], {
+      'select finance_invoices': { message: 'connection lost' },
+    });
+    expect(response.status).toBe(503);
+    expect(onBeforeDeleteFiles).not.toHaveBeenCalled();
+    expect(deleted).toEqual([]);
+  });
+
+  it('answers 409 when the database refuses the delete', async () => {
+    const { response } = await remove([], {
+      'delete wallet_transactions': {
+        code: '23503',
+        message: 'PAYMENT_HAS_INVOICE',
+      },
+    });
+    expect(response.status).toBe(409);
+  });
+
+  it('deletes a payment without an invoice', async () => {
+    const { deleted, response } = await remove([]);
+    expect(response.status).toBe(200);
+    expect(deleted).toEqual([`wallet_transactions:${transactionId}`]);
   });
 });

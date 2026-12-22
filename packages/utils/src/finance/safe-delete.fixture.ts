@@ -6,10 +6,13 @@ type Result = { data: Row[] | null; error: QueryError | null };
 type Query = Promise<Result> & {
   delete: () => Query;
   eq: (path: string, value: unknown) => Query;
+  in: (path: string, values: unknown[]) => Query;
   limit: (count: number) => Promise<Result>;
   maybeSingle: () => Promise<{ data: Row | null; error: QueryError | null }>;
   neq: (path: string, value: unknown) => Query;
+  not: (path: string, operator: 'is', value: null) => Query;
   select: (columns: string) => Query;
+  single: Query['maybeSingle'];
 };
 
 function read(row: Row, path: string): unknown {
@@ -27,6 +30,7 @@ export function createDeleteClient(
   errors: Record<string, QueryError> = {}
 ) {
   const deleted: string[] = [];
+  const rpcCalls: Array<[name: string, args: Record<string, unknown>]> = [];
 
   function from(table: string): Query {
     const filters: Array<(row: Row) => boolean> = [];
@@ -57,6 +61,10 @@ export function createDeleteClient(
         filters.push((row) => read(row, path) === value);
         return query;
       },
+      in: (path: string, values: unknown[]) => {
+        filters.push((row) => values.includes(read(row, path)));
+        return query;
+      },
       limit: async () => run(),
       maybeSingle: async () => {
         const { data, error } = run();
@@ -66,13 +74,33 @@ export function createDeleteClient(
         filters.push((row) => read(row, path) !== value);
         return query;
       },
+      not: (path: string) => {
+        filters.push((row) => (read(row, path) ?? null) !== null);
+        return query;
+      },
       select: () => query,
+      single: () => query.maybeSingle(),
     });
     return query;
   }
 
-  const client = { from, schema: () => ({ from }) };
-  return { client: client as unknown as TypedSupabaseClient, deleted };
+  /** Stands in for the function that deletes a contact. */
+  const rpc = async (name: string, args: Record<string, unknown>) => {
+    rpcCalls.push([name, args]);
+    const error = errors[`rpc ${name}`];
+    if (error) return { data: null, error };
+    return from('workspace_users')
+      .delete()
+      .eq('id', args.p_user_id)
+      .eq('ws_id', args.p_ws_id);
+  };
+
+  const client = { from, rpc, schema: () => ({ from }) };
+  return {
+    client: client as unknown as TypedSupabaseClient,
+    deleted,
+    rpcCalls,
+  };
 }
 
 export const transferBetween = (fromWallet: string, toWallet: string) => ({

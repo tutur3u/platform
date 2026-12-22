@@ -18,6 +18,7 @@ import {
   MAX_NAME_LENGTH,
   MAX_URL_LENGTH,
 } from '@tuturuuu/utils/constants';
+import { deleteContactWithoutInvoices } from '@tuturuuu/utils/finance/safe-delete';
 import { getCurrentWorkspaceUser } from '@tuturuuu/utils/user-helper';
 import { getPermissions } from '@tuturuuu/utils/workspace-helper';
 import { headers } from 'next/headers';
@@ -257,21 +258,15 @@ export async function DELETE(_: Request, { params }: Params) {
   const supabase = await createClient(_);
   const { user: actorUser } = await resolveAuthenticatedSessionUser(supabase);
   const sbAdmin = await createAdminClient();
-  const { error } = await sbAdmin.rpc(
-    'admin_delete_workspace_user_with_audit_actor',
-    {
-      p_ws_id: wsId,
-      p_user_id: userId,
-      p_actor_auth_uid: actorUser?.id ?? undefined,
-    }
-  );
-
-  if (error) {
-    console.error('Error deleting workspace user:', error);
-    return NextResponse.json(
-      { message: 'Error deleting workspace user' },
-      { status: 500 }
-    );
+  const failure = await deleteContactWithoutInvoices({
+    actorId: actorUser?.id,
+    contactId: userId,
+    sbAdmin,
+    wsId,
+  });
+  if (failure) {
+    const { status, ...body } = failure;
+    return NextResponse.json(body, { status });
   }
 
   return NextResponse.json({ message: 'success' });

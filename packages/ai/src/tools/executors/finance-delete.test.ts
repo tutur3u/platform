@@ -5,6 +5,7 @@ import {
 import { describe, expect, it, vi } from 'vitest';
 import type { MiraToolContext } from '../mira-tools';
 import {
+  executeDeleteTransaction,
   executeDeleteTransactionCategory,
   executeDeleteWallet,
 } from './finance';
@@ -15,6 +16,7 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
 
 const owned = () => ({
   transaction_categories: [{ id: 'food', ws_id: 'ws' }],
+  wallet_transactions: [{ id: 'pay', invoice_id: null, wallet_id: 'cash' }],
   workspace_wallets: [{ id: 'cash', ws_id: 'ws' }],
 });
 
@@ -85,5 +87,46 @@ describe('delete_wallet', () => {
     const { ctx, deleted } = setup();
     await expect(run(ctx)).resolves.toMatchObject({ success: true });
     expect(deleted).toEqual(['workspace_wallets:cash']);
+  });
+});
+
+describe('delete_transaction', () => {
+  const run = (ctx: MiraToolContext, transactionId = 'pay') =>
+    executeDeleteTransaction({ transactionId }, ctx);
+  const invoice = { finance_invoices: [{ id: 'i', transaction_id: 'pay' }] };
+
+  it('refuses the payment of an invoice the caller cannot see', async () => {
+    const { ctx, deleted } = setup(invoice);
+    await expect(run(ctx)).resolves.toEqual({
+      error: expect.stringContaining('belongs to an invoice'),
+    });
+    expect(deleted).toEqual([]);
+  });
+
+  it('refuses when the check fails', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { ctx, deleted } = setup(
+      {},
+      { 'select finance_invoices': { message: 'connection lost' } }
+    );
+    await expect(run(ctx)).resolves.toEqual({
+      error: expect.stringContaining('nothing was deleted'),
+    });
+    expect(deleted).toEqual([]);
+  });
+
+  it('says nothing about a transaction the caller cannot see', async () => {
+    const { ctx } = setup({
+      finance_invoices: [{ id: 'i', transaction_id: 'hidden' }],
+    });
+    await expect(run(ctx, 'hidden')).resolves.toEqual({
+      error: 'Transaction not found',
+    });
+  });
+
+  it('deletes a transaction without an invoice', async () => {
+    const { ctx, deleted } = setup();
+    await expect(run(ctx)).resolves.toMatchObject({ success: true });
+    expect(deleted).toEqual(['wallet_transactions:pay']);
   });
 });

@@ -164,7 +164,10 @@ export function UserRowActions({ row, href, extraData }: UserRowActionsProps) {
       } else {
         const data = await res.json();
         toast.error(t('ws-users.failed_delete'), {
-          description: data.message,
+          description:
+            data.code === 'CONTACT_IN_USE'
+              ? t('ws-users.contact_in_use')
+              : data.message,
         });
       }
     } catch (error) {

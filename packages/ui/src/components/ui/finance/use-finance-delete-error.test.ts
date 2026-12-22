@@ -9,6 +9,8 @@ vi.mock('next-intl', () => ({
 it.each([
   ['TRANSACTION_CATEGORY_IN_USE', 'ws-transaction-categories.category_in_use'],
   ['WALLET_HAS_TRANSFERS', 'ws-wallets.wallet_has_transfers'],
+  ['WALLET_HAS_INVOICES', 'ws-wallets.wallet_has_invoices'],
+  ['PAYMENT_HAS_INVOICE', 'ws-transactions.payment_has_invoice'],
   ['DELETE_CHECK_FAILED', 'fallback'],
   [undefined, 'server message'],
 ])('maps %s to its text', (code, expected) => {

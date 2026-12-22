@@ -31,6 +31,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { useFinanceDeleteError } from '../use-finance-delete-error';
 import { invalidateTransactionMutationQueries } from './query-invalidation';
 
 interface Props {
@@ -40,6 +41,7 @@ interface Props {
 
 export function TransactionRowActions(props: Props) {
   const t = useTranslations();
+  const deleteErrorText = useFinanceDeleteError();
 
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -57,9 +59,10 @@ export function TransactionRowActions(props: Props) {
       router.refresh();
     } catch (error) {
       toast.error(
-        error instanceof Error
-          ? error.message
-          : t('ws-transactions.failed_to_delete_transaction')
+        deleteErrorText(
+          error,
+          t('ws-transactions.failed_to_delete_transaction')
+        )
       );
     } finally {
       setIsDeleting(false);

@@ -1,7 +1,9 @@
 import type { TablesInsert, TablesUpdate } from '@tuturuuu/types';
 import {
+  checkPaymentInvoices,
+  deleteUnlinkedWallet,
   deleteUnusedTransactionCategory,
-  deleteWalletWithoutTransfers,
+  paymentDeleteFailure,
 } from '@tuturuuu/utils/finance/safe-delete';
 import { z } from 'zod';
 import type { MiraToolContext } from '../mira-tools';
@@ -288,7 +290,7 @@ export async function executeDeleteWallet(
   const { resolveToolAdminClient } =
     await import('./helpers/tool-admin-client');
 
-  const failure = await deleteWalletWithoutTransfers({
+  const failure = await deleteUnlinkedWallet({
     db: ctx.supabase,
     sbAdmin: await resolveToolAdminClient(ctx),
     walletId,
@@ -458,13 +460,33 @@ export async function executeDeleteTransaction(
 
   if (!walletIds.length) return { error: 'No wallets in workspace' };
 
+  const { data: transaction, error: lookupError } = await ctx.supabase
+    .from('wallet_transactions')
+    .select('id')
+    .eq('id', transactionId)
+    .in('wallet_id', walletIds)
+    .maybeSingle();
+  if (lookupError) return { error: lookupError.message };
+  if (!transaction) return { error: 'Transaction not found' };
+
+  const { resolveToolAdminClient } =
+    await import('./helpers/tool-admin-client');
+  const failure = await checkPaymentInvoices(
+    await resolveToolAdminClient(ctx),
+    [transactionId]
+  );
+  if (failure) return { error: failure.message };
+
   const { error } = await ctx.supabase
     .from('wallet_transactions')
     .delete()
     .eq('id', transactionId)
     .in('wallet_id', walletIds);
 
-  if (error) return { error: error.message };
+  if (error) {
+    console.error('Failed to delete transaction', error);
+    return { error: paymentDeleteFailure(error).message };
+  }
   return { success: true, message: `Transaction ${transactionId} deleted` };
 }
 

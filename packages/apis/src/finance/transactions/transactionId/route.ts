@@ -1,5 +1,9 @@
 import { visibleReportWallet } from '../../report-access';
 import { canReassignFinanceWallet } from '@tuturuuu/utils/finance';
+import {
+  checkPaymentInvoices,
+  paymentDeleteFailure,
+} from '@tuturuuu/utils/finance/safe-delete';
 import { NextResponse } from 'next/server';
 import {
   type FinanceRouteAuthContext,
@@ -512,7 +516,7 @@ export async function deleteTransaction(
     return access.response;
   }
 
-  const { normalizedWsId, permissions, sbAdmin, user } = access.context;
+  const { normalizedWsId, permissions, sbAdmin } = access.context;
   const { withoutPermission } = permissions;
 
   if (withoutPermission('delete_transactions')) {
@@ -567,57 +571,10 @@ export async function deleteTransaction(
     );
   }
 
-  const { data: linkedTransaction } = await sbAdmin
-    .from('wallet_transactions')
-    .select('invoice_id')
-    .eq('id', transactionId)
-    .maybeSingle();
-
-  let inventorySaleAuditPayload: {
-    invoiceId: string;
-    entityLabel: string;
-    actorAuthUid: string | null;
-    actorWorkspaceUserId: string | null;
-  } | null = null;
-
-  if (linkedTransaction?.invoice_id) {
-    const [{ count: inventoryLineCount }, { data: invoice }] =
-      await Promise.all([
-        sbAdmin
-          .from('finance_invoice_products')
-          .select('invoice_id', { count: 'exact', head: true })
-          .eq('invoice_id', linkedTransaction.invoice_id),
-        sbAdmin
-          .from('finance_invoices')
-          .select('id, notice')
-          .eq('id', linkedTransaction.invoice_id)
-          .maybeSingle(),
-      ]);
-
-    if ((inventoryLineCount ?? 0) > 0 && invoice) {
-      const authUserId = user.id;
-      let workspaceUserId: string | null = null;
-
-      if (authUserId) {
-        const { data: linkedUser } = await sbAdmin
-          .from('workspace_user_linked_users')
-          .select('virtual_user_id')
-          .eq('platform_user_id', authUserId)
-          .eq('ws_id', normalizedWsId)
-          .maybeSingle();
-        workspaceUserId = linkedUser?.virtual_user_id ?? null;
-      }
-
-      inventorySaleAuditPayload = {
-        invoiceId: invoice.id,
-        entityLabel:
-          typeof invoice.notice === 'string' && invoice.notice.trim().length > 0
-            ? invoice.notice.trim()
-            : invoice.id,
-        actorAuthUid: authUserId,
-        actorWorkspaceUserId: workspaceUserId,
-      };
-    }
+  const invoiceFailure = await checkPaymentInvoices(sbAdmin, [transactionId]);
+  if (invoiceFailure) {
+    const { status, ...body } = invoiceFailure;
+    return NextResponse.json(body, { status });
   }
 
   if (options.onBeforeDeleteFiles) {
@@ -641,43 +598,14 @@ export async function deleteTransaction(
     .eq('id', transactionId);
 
   if (error) {
+    // A refusal's details hold the invoice id, so they stay in the log.
     console.error('Error deleting transaction:', {
       transactionId,
+      details: error.details,
       error: error.message,
     });
-    return NextResponse.json(
-      { message: 'Error deleting transaction' },
-      { status: 500 }
-    );
-  }
-
-  if (inventorySaleAuditPayload) {
-    await sbAdmin
-      .schema('private')
-      .from('inventory_audit_logs')
-      .insert([
-        {
-          ws_id: normalizedWsId,
-          event_kind: 'updated',
-          entity_kind: 'sale',
-          entity_id: inventorySaleAuditPayload.invoiceId,
-          entity_label: inventorySaleAuditPayload.entityLabel,
-          summary: `Removed linked finance transaction for sale ${inventorySaleAuditPayload.entityLabel}`,
-          changed_fields: ['transaction_id', 'transaction_missing'],
-          before: {
-            transaction_id: transactionId,
-            transaction_missing: false,
-          },
-          after: {
-            transaction_id: null,
-            transaction_missing: true,
-          },
-          actor_auth_uid: inventorySaleAuditPayload.actorAuthUid,
-          actor_workspace_user_id:
-            inventorySaleAuditPayload.actorWorkspaceUserId,
-          source: 'live',
-        },
-      ]);
+    const { status, ...body } = paymentDeleteFailure(error);
+    return NextResponse.json(body, { status });
   }
 
   return NextResponse.json({ message: 'success' });

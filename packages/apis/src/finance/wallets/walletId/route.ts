@@ -1,4 +1,4 @@
-import { deleteWalletWithoutTransfers } from '@tuturuuu/utils/finance/safe-delete';
+import { deleteUnlinkedWallet } from '@tuturuuu/utils/finance/safe-delete';
 import { getWorkspaceConfig } from '@tuturuuu/utils/workspace-helper';
 import { NextResponse } from 'next/server';
 import type { FinanceRouteAuthContext } from '../../request-access';
@@ -194,7 +194,7 @@ export async function DELETE(
     return access.response;
   }
 
-  const failure = await deleteWalletWithoutTransfers({
+  const failure = await deleteUnlinkedWallet({
     db: access.context.sbAdmin,
     sbAdmin: access.context.sbAdmin,
     walletId: id,

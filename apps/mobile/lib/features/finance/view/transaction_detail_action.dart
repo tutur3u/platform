@@ -8,8 +8,10 @@ import 'package:mobile/data/models/finance/transaction.dart';
 import 'package:mobile/data/repositories/finance_repository.dart';
 import 'package:mobile/features/finance/cubit/finance_cubit.dart';
 import 'package:mobile/features/finance/finance_cache.dart';
+import 'package:mobile/features/finance/finance_delete_errors.dart';
 import 'package:mobile/features/finance/finance_permissions.dart';
 import 'package:mobile/features/finance/view/transaction_detail_sheet.dart';
+import 'package:mobile/l10n/l10n.dart';
 
 Future<void> invalidateFinanceMutationCaches(String wsId) async {
   FinanceCubit.clearWorkspaceCache(wsId);
@@ -28,6 +30,7 @@ Future<bool> openTransactionDetailSheet(
   String? workspaceCurrency,
   List<ExchangeRate>? exchangeRates,
 }) {
+  final l10n = context.l10n;
   final confidential =
       transaction.isAmountConfidential == true ||
       transaction.isDescriptionConfidential == true ||
@@ -82,9 +85,12 @@ Future<bool> openTransactionDetailSheet(
           return updated;
         },
     onDelete: (transactionId) async {
-      await repository.deleteTransaction(
-        wsId: wsId,
-        transactionId: transactionId,
+      await runFinanceDelete(
+        l10n,
+        () => repository.deleteTransaction(
+          wsId: wsId,
+          transactionId: transactionId,
+        ),
       );
       await invalidateFinanceMutationCaches(wsId);
       unawaited(AppHaptics.drop());

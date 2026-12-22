@@ -15095,7 +15095,7 @@
   },
   "ws-transaction-categories": {
     "category_deleted": "Đã xóa danh mục thành công",
-    "category_in_use": "Danh mục này vẫn đang được dùng nên không thể xóa. Hãy chuyển các giao dịch, hóa đơn và ngân sách sang danh mục khác trước. Một số mục có thể nằm trong ví mà bạn không xem được.",
+    "category_in_use": "Danh mục này vẫn đang được dùng nên không thể xóa. Hãy chuyển các giao dịch và ngân sách sang danh mục khác trước. Danh mục đã dùng trong hóa đơn thì không thể xóa. Một số mục có thể nằm trong ví mà bạn không xem được.",
     "confirm_delete_category": "Bạn có chắc chắn muốn xóa danh mục này không? Chỉ xóa được danh mục không còn được dùng. Hành động này không thể hoàn tác.",
     "create": "Tạo danh mục",
     "create_description": "Tạo một danh mục giao dịch mới",
@@ -15162,6 +15162,7 @@
     "file_name_placeholder": "Nhập tên tệp",
     "file_renamed": "Đã đổi tên tệp thành công",
     "no_description": "Không có mô tả",
+    "payment_has_invoice": "Khoản thanh toán này thuộc về một hóa đơn nên không thể xóa riêng. Hãy mở hóa đơn để sửa hoặc xóa.",
     "plural": "Giao dịch",
     "rename_file": "Đổi tên tệp",
     "rename_file_description": "Nhập tên mới cho tệp đính kèm này.",
@@ -15607,8 +15608,8 @@
     "archive_nonzero_description": "{name} vẫn còn số dư. Ví đã lưu trữ giữ nguyên lịch sử và vẫn được tính vào tổng số dư, nhưng không còn được chọn cho giao dịch mới.",
     "archive_nonzero_title": "Lưu trữ ví vẫn còn số dư?",
     "archived": "Đã lưu trữ",
-    "confirm_delete_wallet": "Bạn có chắc chắn muốn xóa ví này không? Tất cả giao dịch và hóa đơn của ví cũng sẽ bị xóa. Hành động này không thể hoàn tác.",
-    "confirm_delete_wallet_named": "Bạn có chắc chắn muốn xóa \"{name}\" không? Tất cả giao dịch và hóa đơn của ví cũng sẽ bị xóa. Hành động này không thể hoàn tác.",
+    "confirm_delete_wallet": "Bạn có chắc chắn muốn xóa ví này không? Tất cả giao dịch, ngân sách, giao dịch định kỳ và điểm kiểm tra của ví cũng sẽ bị xóa. Hành động này không thể hoàn tác.",
+    "confirm_delete_wallet_named": "Bạn có chắc chắn muốn xóa \"{name}\" không? Tất cả giao dịch, ngân sách, giao dịch định kỳ và điểm kiểm tra của ví cũng sẽ bị xóa. Hành động này không thể hoàn tác.",
     "confirm_remove_role": "Xác nhận xóa vai trò",
     "create": "Tạo ví",
     "create_description": "Tạo một ví mới",
@@ -15642,6 +15643,7 @@
     "wallet": "Phương thức thanh toán",
     "wallet_archived": "Đã lưu trữ ví",
     "wallet_deleted": "Đã xóa ví thành công",
+    "wallet_has_invoices": "Ví này có hóa đơn hoặc khoản thanh toán hóa đơn nên không thể xóa. Hãy lưu trữ ví này.",
     "wallet_has_transfers": "Ví này có giao dịch chuyển tiền với ví khác nên không thể xóa. Hãy lưu trữ ví này.",
     "wallet_restored": "Đã khôi phục ví"
   }

@@ -357,14 +357,28 @@ client preview. This applies to shared Web and satellite Finance dialogs.
 Regression: `wallet-checkpoints.test.tsx` covers configured defaults, explicit
 clearing, a subsequent edit before mutation execution, and retargeting before completion.
 
-## Deleting categories and wallets
+## Deleting finance records
 
 - **Category:** only a category that no transaction, invoice or budget uses can
   be deleted. Otherwise the route answers `409 TRANSACTION_CATEGORY_IN_USE` and
-  asks to move those records first.
-- **Wallet:** deleting a wallet also deletes its own transactions and invoices,
-  and the dialog says so. A wallet with a transfer to or from another wallet
-  answers `409 WALLET_HAS_TRANSFERS`; archive it instead.
+  asks to move its transactions and budgets first. An invoice keeps its
+  category, so a category used by one stays.
+- **Wallet:** deleting a wallet also deletes its transactions, budgets, recurring
+  transactions and checkpoints, and the dialog says so. A wallet with a transfer
+  to or from another wallet answers `409 WALLET_HAS_TRANSFERS`. A wallet with an
+  invoice, or with the payment of an invoice in any wallet, answers
+  `409 WALLET_HAS_INVOICES`. Archive it instead; on the phone, on the Wallet
+  checkpoints page.
+- **Contact:** a contact with invoices answers `409 CONTACT_IN_USE`; archive it
+  instead. The answer does not mention invoices, because the member may not be
+  allowed to see them.
+- **Payment:** a transaction that belongs to an invoice answers
+  `409 PAYMENT_HAS_INVOICE`. Deleting the invoice still deletes its payment.
+- **Database refusals:** a delete refused with SQLSTATE `23503` and one of the
+  messages `WALLET_HAS_TRANSFERS`, `WALLET_HAS_INVOICES`,
+  `TRANSACTION_CATEGORY_IN_USE`, `CONTACT_HAS_INVOICES` or `PAYMENT_HAS_INVOICE`
+  gives the same answers. Its details may hold an invoice id and go to the log
+  only.
 - **Checks:** the check covers wallets the member cannot see, and the answer
   names no record or amount. A check that cannot be read answers
   `503 DELETE_CHECK_FAILED` and deletes nothing.
@@ -372,7 +386,9 @@ clearing, a subsequent edit before mutation execution, and retargeting before co
 Web, mobile, SDK, CLI and the assistant share these rules through
 `packages/utils/src/finance/safe-delete.ts`. A new table that cascades from
 `transaction_categories` must be added there. Regression: `safe-delete.test.ts`,
-`delete-rules.test.ts` and `finance-delete.test.ts`.
+`delete-rules.test.ts`, `finance-delete.test.ts` and the contact route tests.
+`safe-delete.integration.test.ts` runs the wallet rules against a local Supabase
+when `TEST_SUPABASE_URL` and `TEST_SUPABASE_SERVICE_ROLE_KEY` are set.
 
 ## Archived wallets
 

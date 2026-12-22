@@ -1,6 +1,6 @@
 import { useTranslations } from 'next-intl';
 
-/** The text to show when deleting a category or wallet fails. */
+/** The text to show when deleting a category, wallet or payment fails. */
 export function useFinanceDeleteError() {
   const t = useTranslations();
 
@@ -14,6 +14,10 @@ export function useFinanceDeleteError() {
       return t('ws-transaction-categories.category_in_use');
     if (code === 'WALLET_HAS_TRANSFERS')
       return t('ws-wallets.wallet_has_transfers');
+    if (code === 'WALLET_HAS_INVOICES')
+      return t('ws-wallets.wallet_has_invoices');
+    if (code === 'PAYMENT_HAS_INVOICE')
+      return t('ws-transactions.payment_has_invoice');
     if (code === 'DELETE_CHECK_FAILED' || code === 'DELETE_FAILED')
       return fallback;
 

@@ -4,6 +4,9 @@ export type FinanceDeleteFailure = {
   code:
     | 'TRANSACTION_CATEGORY_IN_USE'
     | 'WALLET_HAS_TRANSFERS'
+    | 'WALLET_HAS_INVOICES'
+    | 'CONTACT_IN_USE'
+    | 'PAYMENT_HAS_INVOICE'
     | 'DELETE_CHECK_FAILED'
     | 'DELETE_FAILED';
   message: string;
@@ -21,6 +24,8 @@ type DeleteInput = {
   wsId: string;
 };
 
+type DeleteError = { code?: string; message: string };
+
 type Lookup = PromiseLike<{ data: unknown[] | null; error: unknown }>;
 
 // The messages stay the same whatever was found, so they say nothing about
@@ -28,7 +33,7 @@ type Lookup = PromiseLike<{ data: unknown[] | null; error: unknown }>;
 const CATEGORY_IN_USE: FinanceDeleteFailure = {
   code: 'TRANSACTION_CATEGORY_IN_USE',
   message:
-    "This category is still in use, so it can't be deleted. Move its transactions, invoices and budgets to another category first. Some may be in wallets you can't see.",
+    "This category is still in use, so it can't be deleted. Move its transactions and budgets to another category first. A category used by an invoice can't be deleted. Some records may be in wallets you can't see.",
   status: 409,
 };
 
@@ -39,7 +44,37 @@ const WALLET_HAS_TRANSFERS: FinanceDeleteFailure = {
   status: 409,
 };
 
-function checkFailed(subject: 'category' | 'wallet'): FinanceDeleteFailure {
+const WALLET_HAS_INVOICES: FinanceDeleteFailure = {
+  code: 'WALLET_HAS_INVOICES',
+  message:
+    "This wallet has invoices or invoice payments, so it can't be deleted. Archive it instead.",
+  status: 409,
+};
+
+// Members who delete contacts may not be allowed to see invoices, so neither
+// the code nor the message mentions them.
+const CONTACT_IN_USE: FinanceDeleteFailure = {
+  code: 'CONTACT_IN_USE',
+  message:
+    "This contact is still in use, so it can't be deleted. Archive it instead.",
+  status: 409,
+};
+
+const PAYMENT_HAS_INVOICE: FinanceDeleteFailure = {
+  code: 'PAYMENT_HAS_INVOICE',
+  message:
+    "This payment belongs to an invoice, so it can't be deleted on its own. Open the invoice to change or delete it.",
+  status: 409,
+};
+
+/** True when the database refused a delete with this fixed message. */
+function isRefusal(error: DeleteError, message: string) {
+  return error.code === '23503' && error.message === message;
+}
+
+function checkFailed(
+  subject: 'category' | 'wallet' | 'contact' | 'payment'
+): FinanceDeleteFailure {
   return {
     code: 'DELETE_CHECK_FAILED',
     message: `Couldn't check whether this ${subject} can be deleted, so nothing was deleted. Try again later.`,
@@ -122,11 +157,13 @@ export async function deleteUnusedTransactionCategory({
 }
 
 /**
- * Deletes a wallet with its own transactions, unless one of them is a side of
- * a transfer with another wallet: the other side would be deleted too. Returns
- * null on success, and also when the workspace has no such wallet.
+ * Deletes a wallet with its ordinary transactions. Refuses when one of them is
+ * a side of a transfer with another wallet, and when the wallet has an invoice
+ * or the payment of one: the database would delete the other side, or the
+ * invoice and its payment, even in another wallet. Returns null on success, and
+ * also when the workspace has no such wallet.
  */
-export async function deleteWalletWithoutTransfers({
+export async function deleteUnlinkedWallet({
   db,
   sbAdmin,
   walletId,
@@ -162,8 +199,32 @@ export async function deleteWalletWithoutTransfers({
         .limit(1),
     ]);
     if (hasTransfers) return WALLET_HAS_TRANSFERS;
+
+    // An invoice and its payment can name each other in either direction, and
+    // moving a payment leaves its invoice in the old wallet.
+    const hasInvoices = await anyRow([
+      sbAdmin
+        .from('finance_invoices')
+        .select('id')
+        .eq('wallet_id', walletId)
+        .limit(1),
+      sbAdmin
+        .from('finance_invoices')
+        .select(
+          'payment:wallet_transactions!finance_invoices_transaction_id_fkey!inner(wallet_id)'
+        )
+        .eq('payment.wallet_id', walletId)
+        .limit(1),
+      sbAdmin
+        .from('wallet_transactions')
+        .select('id')
+        .eq('wallet_id', walletId)
+        .not('invoice_id', 'is', null)
+        .limit(1),
+    ]);
+    if (hasInvoices) return WALLET_HAS_INVOICES;
   } catch (error) {
-    console.error('Failed to check wallet transfers', error);
+    console.error('Failed to check wallet links', error);
     return checkFailed('wallet');
   }
 
@@ -176,5 +237,93 @@ export async function deleteWalletWithoutTransfers({
   if (!error) return null;
 
   console.error('Failed to delete workspace wallet', error);
+  if (isRefusal(error, 'WALLET_HAS_TRANSFERS')) return WALLET_HAS_TRANSFERS;
+  if (isRefusal(error, 'WALLET_HAS_INVOICES')) return WALLET_HAS_INVOICES;
   return deleteFailed('Error deleting workspace wallets');
+}
+
+/**
+ * Deletes a contact who has no invoices: the database would delete those too.
+ * Returns null on success, and also when the workspace has no such contact.
+ */
+export async function deleteContactWithoutInvoices({
+  actorId,
+  contactId,
+  sbAdmin,
+  wsId,
+}: Pick<DeleteInput, 'sbAdmin' | 'wsId'> & {
+  actorId?: string;
+  contactId: string;
+}): Promise<FinanceDeleteFailure | null> {
+  try {
+    const exists = await anyRow([
+      sbAdmin
+        .from('workspace_users')
+        .select('id')
+        .eq('id', contactId)
+        .eq('ws_id', wsId)
+        .limit(1),
+    ]);
+    if (!exists) return null;
+
+    const hasInvoices = await anyRow([
+      sbAdmin
+        .from('finance_invoices')
+        .select('id')
+        .eq('customer_id', contactId)
+        .limit(1),
+    ]);
+    if (hasInvoices) return CONTACT_IN_USE;
+  } catch (error) {
+    console.error('Failed to check contact usage', error);
+    return checkFailed('contact');
+  }
+
+  const { error } = await sbAdmin.rpc(
+    'admin_delete_workspace_user_with_audit_actor',
+    { p_actor_auth_uid: actorId, p_user_id: contactId, p_ws_id: wsId }
+  );
+  if (!error) return null;
+
+  console.error('Failed to delete contact', error);
+  return isRefusal(error, 'CONTACT_HAS_INVOICES')
+    ? CONTACT_IN_USE
+    : deleteFailed('Error deleting workspace user');
+}
+
+/**
+ * Returns a refusal when any of these payments belongs to an invoice, in either
+ * direction of the link. Check that the caller may delete them first, and call
+ * this before removing anything that goes with them, such as files.
+ */
+export async function checkPaymentInvoices(
+  sbAdmin: TypedSupabaseClient,
+  transactionIds: string[]
+): Promise<FinanceDeleteFailure | null> {
+  try {
+    const hasInvoice = await anyRow([
+      sbAdmin
+        .from('finance_invoices')
+        .select('id')
+        .in('transaction_id', transactionIds)
+        .limit(1),
+      sbAdmin
+        .from('wallet_transactions')
+        .select('id')
+        .in('id', transactionIds)
+        .not('invoice_id', 'is', null)
+        .limit(1),
+    ]);
+    return hasInvoice ? PAYMENT_HAS_INVOICE : null;
+  } catch (error) {
+    console.error('Failed to check payment invoices', error);
+    return checkFailed('payment');
+  }
+}
+
+/** The answer for a payment delete that the database did not carry out. */
+export function paymentDeleteFailure(error: DeleteError): FinanceDeleteFailure {
+  return isRefusal(error, 'PAYMENT_HAS_INVOICE')
+    ? PAYMENT_HAS_INVOICE
+    : deleteFailed('Error deleting transaction');
 }

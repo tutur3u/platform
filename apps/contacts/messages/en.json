@@ -11477,6 +11477,7 @@
     "collision_warning_description": "During the merge operation, some records had to be removed because both users had conflicting data in the same tables. This can happen when both users have records that cannot coexist (e.g., same invoice, same attendance date).",
     "collision_warning_note": "The merge was successful, but you may want to review the affected data. The removed records belonged to the source user that was merged.",
     "collision_warning_title": "Data Conflict During Merge",
+    "contact_in_use": "This contact is still in use, so it can't be deleted. Archive it instead.",
     "create": "Create user",
     "create_description": "Create a new user",
     "delete": "Delete user",
