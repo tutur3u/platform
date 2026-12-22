@@ -1,7 +1,9 @@
 import { NextResponse } from 'next/server';
 import type { FinanceRouteAuthContext } from '../../../../request-access';
+import { canAccessCheckpointAt } from '../../../checkpoints/access';
 import {
   checkpointDatabaseErrorResponse,
+  checkpointOutsideWindowResponse,
   getLedgerBalanceAt,
   isCheckpointStorageMissing,
   normalizeCheckpoint,
@@ -107,6 +109,27 @@ export async function PATCH(
   const checkedAt = payloadResult.data.checked_at ?? existingRow.checked_at;
 
   try {
+    // Same answer as a missing row, so the window does not reveal it exists.
+    if (
+      !(await canAccessCheckpointAt(
+        access.context,
+        walletId,
+        existingRow.checked_at
+      ))
+    ) {
+      return NextResponse.json(
+        { message: 'Checkpoint not found' },
+        { status: 404 }
+      );
+    }
+
+    if (
+      payloadResult.data.checked_at !== undefined &&
+      !(await canAccessCheckpointAt(access.context, walletId, checkedAt))
+    ) {
+      return checkpointOutsideWindowResponse();
+    }
+
     const ledgerBalance =
       payloadResult.data.checked_at !== undefined
         ? await getLedgerBalanceAt({

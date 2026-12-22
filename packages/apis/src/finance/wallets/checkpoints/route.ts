@@ -2,12 +2,14 @@ import { NextResponse } from 'next/server';
 import type { FinanceRouteAuthContext } from '../../request-access';
 import { getAccessibleWallets, getWalletRouteContext } from '../wallet-access';
 import {
+  canAccessCheckpointAt,
   filterCheckpointRowsByWindow,
   getOldestCheckpointWindowStart,
   listAccessibleCheckpointWallets,
 } from './access';
 import {
   checkpointDatabaseErrorResponse,
+  checkpointOutsideWindowResponse,
   getLedgerBalanceForCheckpointRead,
   isCheckpointStorageMissing,
   normalizeCheckpoint,
@@ -171,6 +173,26 @@ export async function POST(
   }
 
   const checkedAt = payload.checked_at ?? new Date().toISOString();
+
+  if (payload.checked_at !== undefined) {
+    try {
+      const allowed = await Promise.all(
+        walletIds.map((walletId) =>
+          canAccessCheckpointAt(access.context, walletId, checkedAt)
+        )
+      );
+
+      if (allowed.includes(false)) {
+        return checkpointOutsideWindowResponse();
+      }
+    } catch {
+      return NextResponse.json(
+        { message: 'Error saving wallet checkpoint' },
+        { status: 500 }
+      );
+    }
+  }
+
   const { data, error } = await access.context.sbAdmin
     .schema('private')
     .rpc('create_workspace_wallet_checkpoints_batch', {

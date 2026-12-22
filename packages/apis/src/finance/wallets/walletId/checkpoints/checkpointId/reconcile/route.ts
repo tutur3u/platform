@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import type { FinanceRouteAuthContext } from '../../../../../request-access';
 import { validateFinanceReferences } from '../../../../../workspace-references';
+import { canAccessCheckpointReconciliation } from '../../../../checkpoints/access';
 import {
   checkpointDatabaseErrorResponse,
   isCheckpointStorageMissing,
@@ -84,11 +85,33 @@ export async function POST(
   );
   if (invalidCategory) return invalidCategory;
 
+  const basis = payloadResult.data.basis ?? 'checkpoint';
+
+  try {
+    if (
+      !(await canAccessCheckpointReconciliation(access.context, {
+        basis,
+        checkpointId,
+        walletId,
+      }))
+    ) {
+      return NextResponse.json(
+        { message: 'Checkpoint not found' },
+        { status: 404 }
+      );
+    }
+  } catch {
+    return NextResponse.json(
+      { message: 'Error fetching wallet checkpoint' },
+      { status: 500 }
+    );
+  }
+
   const { data, error } = await access.context.sbAdmin
     .schema('private')
     .rpc('create_wallet_checkpoint_reconciliation', {
       _actor_id: access.context.userId,
-      _basis: payloadResult.data.basis ?? 'checkpoint',
+      _basis: basis,
       _category_id: payloadResult.data.category_id ?? null,
       _checkpoint_id: checkpointId,
       _description: payloadResult.data.description ?? null,
