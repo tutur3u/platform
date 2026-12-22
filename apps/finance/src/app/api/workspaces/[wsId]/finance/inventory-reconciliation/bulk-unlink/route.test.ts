@@ -103,6 +103,12 @@ describe('Inventory Finance bulk unlink route', () => {
     ]);
   });
 
+  it('removes nothing when an entry is not in this workspace', async () => {
+    rows.inventory_finance_entries = [{ wallet_transaction_id: 'payment' }];
+    expect((await unlink()).status).toBe(400);
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
   it('removes nothing when a payment is part of a transfer out of reach', async () => {
     mocks.linkedAccess.mockResolvedValue(new Response(null, { status: 403 }));
     expect((await unlink()).status).toBe(403);

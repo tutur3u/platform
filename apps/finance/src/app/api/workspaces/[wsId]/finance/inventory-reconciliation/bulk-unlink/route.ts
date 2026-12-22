@@ -48,9 +48,17 @@ export async function POST(request: Request, { params }: Params) {
         .eq('ws_id', normalizedWsId)
         .in('id', entryIds);
     if (linkedEntriesError) throw linkedEntriesError;
+    // The database refuses the whole request when an entry is missing, which
+    // would come after its payments are gone.
+    if (linkedEntries?.length !== entryIds.length) {
+      return NextResponse.json(
+        { message: 'Some of these entries are not in this workspace' },
+        { status: 400 }
+      );
+    }
     const denied = await deleteEntryPayments(
       access.context,
-      (linkedEntries ?? []).flatMap((entry) =>
+      linkedEntries.flatMap((entry) =>
         entry.wallet_transaction_id ? [entry.wallet_transaction_id] : []
       )
     );
