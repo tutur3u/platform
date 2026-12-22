@@ -6,6 +6,10 @@ import {
   type RecordedQuery,
   writesTo,
 } from '@/lib/calendar/test-fixtures/fake-supabase';
+import {
+  dailyHabit,
+  schedulableTask,
+} from '@/lib/calendar/test-fixtures/schedule-rows';
 
 const WS = '00000000-0000-4000-8000-0000000000a1';
 const OTHER_OK = '00000000-0000-4000-8000-0000000000a2';
@@ -175,7 +179,10 @@ type Handler = (
   context: { params: Promise<{ wsId: string }> }
 ) => Promise<Response>;
 
-function seed() {
+const ALL_TASKS = [T_OWN, T_ALLOWED, T_FOREIGN, T_NO_BOARD, T_EMPTY_WS];
+
+/** The task list answers with `ownTasks`, so only the fence can drop them. */
+function seed(ownTasks = [...ALL_TASKS, T_UNKNOWN]) {
   const workspace = (id: string) => ({
     id,
     personal: false,
@@ -209,14 +216,16 @@ function seed() {
         { id: T_EMPTY_WS, name: 'empty', ws_id: EMPTY },
       ],
       workspace_habits: [
-        { id: H_OWN, ws_id: WS },
-        { id: H_FOREIGN, ws_id: FOREIGN },
+        dailyHabit(H_OWN, WS),
+        dailyHabit(H_FOREIGN, FOREIGN),
       ],
     },
     {
       rpc: (fn, args) => {
         mocks.rpcCalls.push([fn, args]);
-        return null;
+        return fn === 'get_user_tasks_with_relations'
+          ? ownTasks.map((id) => schedulableTask(id))
+          : null;
       },
     }
   );
@@ -538,6 +547,7 @@ describe('every workspace-owned read carries the workspace fence', () => {
 
   it('apply that generates its own preview', async () => {
     signIn('app-session');
+    mocks.db = seed([T_OWN]);
     const response = await applySchedule(undefined);
 
     expect(response.status).toBe(200);

@@ -836,7 +836,7 @@ export interface GeneratePreviewOptions {
   weights?: SchedulingWeights;
 }
 
-function getTargetHabitInstances(habit: Habit): {
+export function getTargetHabitInstances(habit: Habit): {
   min: number;
   ideal: number;
   max: number;
@@ -934,7 +934,7 @@ function relabelSplitHabitPreviewEvents(
   }
 }
 
-function getHabitDurationTargets(
+export function getHabitDurationTargets(
   habit: Habit,
   instanceTargets: { min: number; ideal: number; max: number }
 ): {

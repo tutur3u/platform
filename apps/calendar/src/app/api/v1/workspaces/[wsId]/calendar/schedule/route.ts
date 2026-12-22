@@ -18,6 +18,7 @@ import {
 } from '@tuturuuu/supabase/next/server';
 import type { CalendarEvent } from '@tuturuuu/types/primitives/calendar-event';
 import type { Habit } from '@tuturuuu/types/primitives/Habit';
+import { isAllDayEvent } from '@tuturuuu/utils/calendar-utils';
 import { sanitizeLogValue } from '@tuturuuu/utils/log-sanitizer';
 import { type NextRequest, NextResponse } from 'next/server';
 import { validate } from 'uuid';
@@ -29,6 +30,12 @@ import {
   getPrivateSchedulingClient,
 } from '@/lib/calendar/schedule-apply';
 import { shouldBlockSafeApply } from '@/lib/calendar/schedule-apply-policy';
+import {
+  limitToPlan,
+  loadFixedTime,
+  slotMinutes,
+  withFixedMinutes,
+} from '@/lib/calendar/schedule-fixed-time';
 import { filterLinkablePreviewEvents } from '@/lib/calendar/schedule-source-access';
 import { fetchHourSettings } from '@/lib/calendar/task-scheduler';
 import { refuseCalendarTaskWorkspace } from '@/lib/calendar/task-workspace-access';
@@ -218,48 +225,37 @@ export async function POST(
     if (habitsResult.error) throw habitsResult.error;
     const habits = (habitsResult.data as Habit[]) || [];
 
+    const now = new Date();
+    const endDate = new Date(now);
+    endDate.setDate(endDate.getDate() + windowDays);
+    const fixed = await loadFixedTime(sbAdmin, {
+      endDate,
+      now,
+      taskIds: tasks.map((task) => task.id),
+      wsId,
+    });
+
     // If preview events were not provided, generate them using preview-engine
     // This ensures the same algorithm is used for both preview and apply
     if (!previewEvents || previewEvents.length === 0) {
       // Fetch all required data for scheduling
-      const now = new Date();
-      const endDate = new Date(now);
-      endDate.setDate(endDate.getDate() + windowDays);
-      const startOfToday = new Date(now);
-      startOfToday.setHours(0, 0, 0, 0);
-
-      const [
-        hourSettingsResult,
-        eventsResult,
-        timezoneResult,
-        habitEventsResult,
-      ] = await Promise.all([
+      const [hourSettings, eventsResult, timezoneResult] = await Promise.all([
         fetchHourSettings(supabase as any, wsId),
 
         // All existing calendar events in the window (including locked ones)
         sbAdmin
           .from('workspace_calendar_events')
-          .select('id, title, start_at, end_at, color, locked')
+          .select(
+            'id, title, start_at, end_at, color, locked, provider, external_event_id, google_event_id'
+          )
           .eq('ws_id', wsId)
           .gt('end_at', now.toISOString())
           .lt('start_at', endDate.toISOString()),
 
         // Workspace timezone
         sbAdmin.from('workspaces').select('timezone').eq('id', wsId).single(),
-
-        sbAdmin
-          .from('habit_calendar_events')
-          .select(
-            `
-              habit_id,
-              occurrence_date,
-              workspace_calendar_events!inner(id, start_at, end_at, locked, ws_id)
-            `
-          )
-          .eq('workspace_calendar_events.ws_id', wsId)
-          .gte('workspace_calendar_events.start_at', startOfToday.toISOString())
-          .lte('workspace_calendar_events.start_at', endDate.toISOString()),
       ]);
+      if (eventsResult.error) throw eventsResult.error;
 
       const habitSkips = await listActiveHabitSkipDates(
         sbAdmin as any,
@@ -268,14 +264,20 @@ export async function POST(
         now.toISOString().split('T')[0] ?? '',
         endDate.toISOString().split('T')[0] ?? ''
       );
-      const existingEvents = (eventsResult.data || []).map((e) => ({
-        id: e.id,
-        title: e.title,
-        start_at: e.start_at,
-        end_at: e.end_at,
-        color: e.color,
-        locked: e.locked,
-      })) as CalendarEvent[];
+      // All-day events don't block hours, as in the preview.
+      const existingEvents = (
+        (eventsResult.data || []).map((e) => ({
+          id: e.id,
+          title: e.title,
+          start_at: e.start_at,
+          end_at: e.end_at,
+          color: e.color,
+          locked: e.locked,
+          provider: e.provider,
+          external_event_id: e.external_event_id,
+          google_event_id: e.google_event_id ?? undefined,
+        })) as CalendarEvent[]
+      ).filter((e) => !isAllDayEvent(e));
 
       const isValidTz = (tz: string) => {
         try {
@@ -316,57 +318,23 @@ export async function POST(
       );
       const existingHabitInstanceCounts = new Map<string, number>();
       const existingHabitScheduledMinutes = new Map<string, number>();
+      // The planner adds the times it plans to these lists, so it gets copies.
       const existingHabitDependencyAnchors = new Map<
         string,
         Array<{ start_at: string; end_at: string }>
       >();
-      if (habitEventsResult?.data) {
-        for (const event of habitEventsResult.data as any[]) {
-          const habitId = event.habit_id;
-          const occurrenceDate = event.occurrence_date;
-          const eventStartAt = event.workspace_calendar_events?.start_at;
-          const eventEndAt = event.workspace_calendar_events?.end_at;
-          const isLocked = event.workspace_calendar_events?.locked === true;
-          if (!habitId || !occurrenceDate) continue;
-          if (!isLocked) continue;
-          const habitDayKey = `${habitId}:${occurrenceDate}`;
-          existingHabitInstanceCounts.set(
-            habitDayKey,
-            (existingHabitInstanceCounts.get(habitDayKey) ?? 0) + 1
-          );
-          if (eventStartAt && eventEndAt) {
-            const dependencyAnchors =
-              existingHabitDependencyAnchors.get(habitDayKey) ?? [];
-            dependencyAnchors.push({
-              start_at: eventStartAt,
-              end_at: eventEndAt,
-            });
-            existingHabitDependencyAnchors.set(habitDayKey, dependencyAnchors);
-          }
-          if (eventStartAt && eventEndAt) {
-            const durationMinutes = Math.max(
-              0,
-              Math.round(
-                (new Date(eventEndAt).getTime() -
-                  new Date(eventStartAt).getTime()) /
-                  60000
-              )
-            );
-            existingHabitScheduledMinutes.set(
-              habitDayKey,
-              (existingHabitScheduledMinutes.get(habitDayKey) ?? 0) +
-                durationMinutes
-            );
-          }
-        }
+      for (const [habitDay, slots] of fixed.habitDays) {
+        existingHabitInstanceCounts.set(habitDay, slots.length);
+        existingHabitScheduledMinutes.set(habitDay, slotMinutes(slots));
+        existingHabitDependencyAnchors.set(habitDay, [...slots]);
       }
 
       // Generate preview using the centralized algorithm
       const preview = generatePreview(
         habits,
-        tasks,
+        withFixedMinutes(tasks, fixed),
         existingEvents,
-        hourSettingsResult as HourSettings,
+        hourSettings as HourSettings,
         {
           windowDays,
           timezone: resolvedTimezone,
@@ -413,9 +381,9 @@ export async function POST(
         `[Schedule] Dropped ${linkable.dropped} of ${previewEvents.length} preview events with an unlinkable source`
       );
     }
-    previewEvents = currentUserId
-      ? linkable.kept
-      : linkable.kept.filter((event) => event.type !== 'task');
+    // The rest is limited to what this run plans and still needs an event.
+    const limited = limitToPlan(linkable.kept, { fixed, habits, tasks });
+    previewEvents = limited.events;
 
     // Log for debugging
     console.log(
@@ -431,6 +399,7 @@ export async function POST(
       {
         habitIds: new Set(habits.map((habit) => habit.id)),
         taskIds: new Set(tasks.map((task) => task.id)),
+        shortTaskIds: limited.shortTaskIds,
       }
     );
 

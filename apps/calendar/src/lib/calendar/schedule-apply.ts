@@ -1,3 +1,4 @@
+import { isProviderCalendarEvent } from '@tuturuuu/utils/calendar-preview-blocked';
 import { sanitizeLogValue } from '@tuturuuu/utils/log-sanitizer';
 import { NextResponse } from 'next/server';
 import { revokeHabitSkip } from '@/lib/calendar/habit-skips';
@@ -57,18 +58,8 @@ export function getPrivateSchedulingClient(client: {
 export interface PlannedSources {
   habitIds: ReadonlySet<string>;
   taskIds: ReadonlySet<string>;
-}
-
-type ProviderIdentity = {
-  external_event_id?: string | null;
-  google_event_id?: string | null;
-  provider?: string | null;
-};
-
-/** An event that also lives in a Google or Outlook calendar. */
-function belongsToProvider(event: ProviderIdentity) {
-  if (event.provider && event.provider !== 'tuturuuu') return true;
-  return Boolean(event.external_event_id || event.google_event_id);
+  /** Planned tasks that get less time than they need: they keep their events. */
+  shortTaskIds?: ReadonlySet<string>;
 }
 
 /** Limits a write to events that are still unlocked and in no provider calendar. */
@@ -88,7 +79,8 @@ function whereMovable(query: any) {
  * 2. Match preview events with existing events by source_id + occurrence
  * 3. UPDATE matched events (reposition them)
  * 4. INSERT only when no existing event can be reused
- * 5. DELETE orphaned events that aren't in the preview
+ * 5. DELETE orphaned events that aren't in the preview, except those of a
+ *    task that did not get all the time it needs
  *
  * Only events whose every habit and task is in `planned` are updated or
  * deleted, and only while they are unlocked and in no provider calendar.
@@ -160,7 +152,10 @@ export async function createEventsFromPreview(
   if (junctionHabitEvents) {
     for (const link of junctionHabitEvents as any[]) {
       const event = link.workspace_calendar_events;
-      if (!planned.habitIds.has(link.habit_id) || belongsToProvider(event)) {
+      if (
+        !planned.habitIds.has(link.habit_id) ||
+        isProviderCalendarEvent(event)
+      ) {
         keptEventIds.add(event.id);
       }
       if (!linkedEvents.find((e) => e.id === event.id)) {
@@ -199,7 +194,10 @@ export async function createEventsFromPreview(
   if (junctionTaskEvents) {
     for (const link of junctionTaskEvents as any[]) {
       const event = link.workspace_calendar_events;
-      if (!planned.taskIds.has(link.task_id) || belongsToProvider(event)) {
+      if (
+        !planned.taskIds.has(link.task_id) ||
+        isProviderCalendarEvent(event)
+      ) {
         keptEventIds.add(event.id);
       }
       if (!linkedEvents.find((e) => e.id === event.id)) {
@@ -304,7 +302,7 @@ export async function createEventsFromPreview(
       const existingEventStart = new Date(existingEvent.start_at);
       if (existingEventStart < windowStart) {
         console.log(
-          `[Schedule] Skipping in-progress/past event "${existingEvent.title}" (started ${existingEvent.start_at}) - will create new event instead`
+          `[Schedule] Skipping in-progress/past event ${sanitizeLogValue(existingEvent.id)} (started ${existingEvent.start_at}) - will create new event instead`
         );
         existingEvent = undefined; // Force creation of new event
       }
@@ -375,7 +373,7 @@ export async function createEventsFromPreview(
 
         if (updateError) {
           console.error('Event update failed:', sanitizeLogValue(updateError));
-          warnings.push(`Failed to update event: ${previewEvent.title}`);
+          warnings.push('Failed to update an event');
           continue;
         }
         if (!updatedRows?.length) {
@@ -470,14 +468,11 @@ export async function createEventsFromPreview(
         .single();
 
       if (insertError) {
-        console.error('[Schedule] Failed to create event', {
-          title: previewEvent.title,
-          error: insertError,
-        });
-        console.error('[Schedule] Insert data was:', insertData);
-        warnings.push(
-          `Failed to create event: ${previewEvent.title} - ${insertError.message}`
+        console.error(
+          '[Schedule] Failed to create event:',
+          sanitizeLogValue(insertError)
         );
+        warnings.push('Failed to create an event');
         continue;
       }
 
@@ -536,9 +531,15 @@ export async function createEventsFromPreview(
   );
 
   let deletedEventIds: string[] = [];
-  const orphanedEventIds = existingEvents
-    .filter((e) => !usedEventIds.has(e.id))
+  const isShort = (event: ExistingEvent) =>
+    Boolean(event.task_id && planned.shortTaskIds?.has(event.task_id));
+  const unusedEvents = existingEvents.filter((e) => !usedEventIds.has(e.id));
+  const orphanedEventIds = unusedEvents
+    .filter((e) => !isShort(e))
     .map((e) => e.id);
+  if (unusedEvents.some(isShort)) {
+    warnings.push('A task did not fit completely, so its events were kept');
+  }
 
   // Safety check: only delete orphans if we actually processed some events
   // If resultEvents is empty but we expected events, something went wrong
@@ -592,7 +593,7 @@ export async function createEventsFromPreview(
           : 'success',
       p_message:
         warnings.length > 0
-          ? warnings.join('; ')
+          ? [...new Set(warnings)].join('; ')
           : `Scheduled ${habitsScheduled} habits and ${tasksScheduled} tasks (${stats.updated} updated, ${stats.created} created, ${stats.deleted} removed)`,
       p_habits_scheduled: habitsScheduled,
       p_tasks_scheduled: tasksScheduled,

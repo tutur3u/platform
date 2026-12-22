@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { calendarPreviewBlockedEvents } from './calendar-preview-blocked';
+import {
+  calendarPreviewBlockedEvents,
+  isProviderCalendarEvent,
+} from './calendar-preview-blocked';
 
 const now = new Date('2026-10-07T09:00:00Z');
 const base = {
@@ -52,5 +55,23 @@ describe('calendar task preview commitments', () => {
         new Set(['habit'])
       )
     ).toHaveLength(3);
+  });
+});
+
+describe('isProviderCalendarEvent', () => {
+  it.each([
+    { provider: 'google' },
+    { provider: 'microsoft', external_event_id: null },
+    { provider: null, google_event_id: 'legacy' },
+    { provider: 'tuturuuu', external_event_id: 'external' },
+  ])('recognizes %j', (event) => {
+    expect(isProviderCalendarEvent(event)).toBe(true);
+  });
+  it.each([
+    {},
+    { provider: null },
+    { provider: 'tuturuuu', external_event_id: null, google_event_id: null },
+  ])('treats %j as native', (event) => {
+    expect(isProviderCalendarEvent(event)).toBe(false);
   });
 });
