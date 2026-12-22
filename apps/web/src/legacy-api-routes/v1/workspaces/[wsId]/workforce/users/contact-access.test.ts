@@ -164,8 +164,8 @@ describe('workforce contact reads', () => {
       contact.email
     );
     expect(await (await one()).json()).toMatchObject({
-      national_id: contact.national_id,
-      balance: contact.balance,
+      email: contact.email,
+      phone: contact.phone,
     });
   });
 

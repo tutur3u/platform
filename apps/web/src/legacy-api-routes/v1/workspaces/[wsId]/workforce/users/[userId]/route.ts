@@ -75,12 +75,12 @@ export async function GET(
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
-    // The check above allows this one contact. Contracts, compensation and
-    // benefits are read as the caller, so their own policies still decide them.
+    // The check above allows this one contact, with named fields only. Contracts
+    // are read as the caller, so their own policies still decide them.
     const sbAdmin = await createAdminClient();
     const { data: contact, error: userError } = await sbAdmin
       .from('workspace_users')
-      .select('*')
+      .select('id, ws_id, full_name, display_name, avatar_url, email, phone')
       .eq('id', userId)
       .eq('ws_id', normalizedWsId)
       .single();
@@ -98,7 +98,9 @@ export async function GET(
 
     const { data: contracts, error: contractsError } = await supabase
       .from('workforce_contracts')
-      .select('*, workforce_compensation (*), workforce_benefits (*)')
+      .select(
+        'id, contract_type, employment_status, job_title, department, start_date, end_date, created_at'
+      )
       .eq('user_id', userId)
       .eq('ws_id', normalizedWsId);
 
@@ -135,7 +137,8 @@ export async function GET(
       ) || null;
 
     return NextResponse.json({
-      // People always see their own contact in full.
+      // The name is part of every answer. Email and phone need their own
+      // permission, except on the own contact.
       ...(isLinkedUser
         ? contact
         : redactWorkforceContact(contact, permissions)),
