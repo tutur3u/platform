@@ -16,7 +16,7 @@ import dayjs from 'dayjs';
 import timezonePlugin from 'dayjs/plugin/timezone';
 import utc from 'dayjs/plugin/utc';
 import { useTranslations } from 'next-intl';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 // Initialize dayjs plugins for timezone-aware date operations
 dayjs.extend(utc);
@@ -40,6 +40,7 @@ import {
 } from '../internal-api';
 import { ActivityDistributionChart } from './activity-distribution-chart';
 import { CategoryDonutChart } from './category-donut-chart';
+import { getPeriodDates } from './period-dates';
 
 type PeriodBreakdownFilters = Pick<
   InfiniteTransactionsQuery,
@@ -110,54 +111,10 @@ export function PeriodBreakdownPanel({
     setIsExpanded(viewMode !== 'daily');
   }, [viewMode]);
 
-  // Extract date string from period timestamps (handles both YYYY-MM-DD and full ISO timestamps)
-  // IMPORTANT: Do NOT convert to UTC - extract the date directly from the local ISO string
-  const extractDateString = useCallback((timestamp: string): string => {
-    // If it's already just a date (YYYY-MM-DD), return as-is
-    if (/^\d{4}-\d{2}-\d{2}$/.test(timestamp)) {
-      return timestamp;
-    }
-    // ISO timestamps start with YYYY-MM-DDTHH:MM:SS
-    // Extract the date part directly WITHOUT converting to UTC
-    // This preserves the local date when timezone offset is included
-    const dateMatch = timestamp.match(/^(\d{4}-\d{2}-\d{2})/);
-    if (dateMatch?.[1]) {
-      return dateMatch[1];
-    }
-    // Fallback: use original timestamp
-    return timestamp;
-  }, []);
-
-  const periodStartDate = useMemo(
-    () => extractDateString(periodStart),
-    [periodStart, extractDateString]
+  const { start: periodStartDate, end: computedPeriodEnd } = useMemo(
+    () => getPeriodDates({ periodEnd, periodStart, timezone, viewMode }),
+    [periodEnd, periodStart, timezone, viewMode]
   );
-
-  // Calculate period end date based on viewMode if not provided
-  const computedPeriodEnd = useMemo(() => {
-    if (periodEnd) return extractDateString(periodEnd);
-
-    const start = new Date(periodStartDate);
-    switch (viewMode) {
-      case 'daily':
-        return periodStartDate; // Same day
-      case 'weekly': {
-        const end = new Date(start);
-        end.setDate(end.getDate() + 6); // 7 days
-        return end.toISOString().split('T')[0];
-      }
-      case 'monthly': {
-        const end = new Date(start.getFullYear(), start.getMonth() + 1, 0); // Last day of month
-        return end.toISOString().split('T')[0];
-      }
-      case 'yearly': {
-        const end = new Date(start.getFullYear(), 11, 31); // Dec 31st
-        return end.toISOString().split('T')[0];
-      }
-      default:
-        return periodStartDate;
-    }
-  }, [periodStartDate, periodEnd, viewMode, extractDateString]);
 
   // For daily view without pre-computed stats, fetch from RPC
   const shouldFetchStats =
