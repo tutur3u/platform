@@ -1753,7 +1753,7 @@
   },
   {
     "file": "apps/inventory/src/app/api/v1/inventory/square/oauth/callback/route.ts",
-    "digest": "c6e4461fd354a95699bca72f6c648bd5bd0300254d4ebcf975d2e08e623a42bd"
+    "digest": "67ab8e6954b550bbebd2ec58335c2f9469c4cf905f957368c27ffa0ca0fbbdbc"
   },
   {
     "file": "apps/inventory/src/app/api/v1/inventory/square/pos/callback/route.ts",

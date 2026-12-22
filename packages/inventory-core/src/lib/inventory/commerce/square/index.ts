@@ -14,6 +14,7 @@ export {
 export {
   completeInventorySquareOAuthCallback,
   createInventorySquareOAuthStart,
+  getInventorySquareOAuthWorkspaceId,
 } from './oauth';
 export {
   buildSquarePosLaunch,
