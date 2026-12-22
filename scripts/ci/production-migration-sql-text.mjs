@@ -130,6 +130,10 @@ export function codeWordCount(text, word) {
   return count;
 }
 
+// Rewrites that lexicalCheck admits, for the messages of what it refuses.
+const BACKSLASH_HINT = String.raw`write the backslash as E'\\' or chr(92), or use another escape character, such as LIKE 'a!_b' ESCAPE '!'`;
+const ESCAPE_HINT = String.raw`write the character in a string as an escape, such as E'\u00e9'`;
+
 // A migration can change standard_conforming_strings or client_encoding in
 // ways the guard cannot see (a routine it did not create), so text is read
 // only when neither setting can change how it reads. This is a property of
@@ -137,26 +141,26 @@ export function codeWordCount(text, word) {
 export function lexicalCheck(text) {
   if (ESCAPED_QUOTE.test(text))
     throw new SqlScanError(
-      'a backslash before a quote reads differently when standard_conforming_strings is off'
+      `a backslash before a quote reads differently when standard_conforming_strings is off; ${BACKSLASH_HINT}`
     );
   if (SWALLOWED.test(text))
     throw new SqlScanError(
-      'punctuation after a non-ASCII character reads differently in a multibyte client_encoding'
+      `punctuation after a non-ASCII character reads differently in a multibyte client_encoding; ${ESCAPE_HINT}, or in a comment put a space after it`
     );
   if (UESCAPE.test(text))
     throw new SqlScanError(
-      'a UESCAPE escape character reads differently in a multibyte client_encoding'
+      `a UESCAPE escape character reads differently in a multibyte client_encoding; remove UESCAPE and ${ESCAPE_HINT}`
     );
   if (
     NON_ASCII.test(text) &&
     TO_ASCII.some((pair) => Buffer.from(text, 'utf8').includes(pair))
   )
     throw new SqlScanError(
-      'a non-ASCII character reads as ASCII in another client_encoding'
+      `a non-ASCII character reads as ASCII in another client_encoding; ${ESCAPE_HINT}, or in a comment leave it out`
     );
   if (NON_ASCII.test(text) && codeWords(text).some((w) => NON_ASCII.test(w)))
     throw new SqlScanError(
-      'a non-ASCII name or dollar-quote tag reads differently in another client_encoding'
+      'a non-ASCII name or dollar-quote tag reads differently in another client_encoding; use only ASCII characters in it'
     );
 }
 
