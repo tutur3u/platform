@@ -845,7 +845,9 @@ on the dedicated Worker route to cover rejected-request overhead.
 
 Each lease caps the allowlist at 20 rooms, eight simultaneous sockets per room,
 240 issued joins per document, 240 accepted upgrades per room, and 600
-messages per socket. Renewals recheck workspace access without consuming joins
+messages per socket per minute, with at most 16 in one second. A full room
+therefore receives at most 6,912,000 messages in a 24-hour lease. Renewals
+recheck workspace access without consuming joins, adding to the message budget
 or reinitializing the room. Room edit work is capped at 12,000 incoming updates and
 16 MiB of cumulative update bytes. Delta fanout reaches at most seven peers per
 accepted update. The 64 KiB update and 512 KiB snapshot caps apply separately.

@@ -13,7 +13,12 @@ import {
   normalizeAwarenessUpdate,
 } from '@tuturuuu/realtime/documents/server';
 
+/**
+ * Frames one socket may send per minute. Someone typing without a pause sends
+ * about 460: up to 400 presence frames, one update a second and a renewal.
+ */
 const MAX_SOCKET_MESSAGES = 600;
+const SOCKET_BUDGET_MS = 60_000;
 export const MAX_SOCKETS = 8;
 
 type SocketState = {
@@ -21,6 +26,7 @@ type SocketState = {
   expiresAt: number;
   windowAt: number;
   messages: number;
+  totalAt: number;
   total: number;
   presenceAt: number;
   awareness?: { id: number; clock: number; bytes: string };
@@ -78,6 +84,7 @@ export class DocsSockets {
       expiresAt: ticket.exp * 1000,
       windowAt: Date.now(),
       messages: 0,
+      totalAt: Date.now(),
       total: 0,
       presenceAt: 0,
     } satisfies SocketState);
@@ -104,6 +111,10 @@ export class DocsSockets {
     if (now - info.windowAt >= 1000) {
       info.windowAt = now;
       info.messages = 0;
+    }
+    if (now - info.totalAt >= SOCKET_BUDGET_MS) {
+      info.totalAt = now;
+      info.total = 0;
     }
     if (
       ++info.messages > 16 ||

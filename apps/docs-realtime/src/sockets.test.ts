@@ -28,6 +28,7 @@ function connection() {
     expiresAt: now + 60_000,
     windowAt: now,
     messages: 0,
+    totalAt: now,
     total: 0,
     presenceAt: 0,
   });
@@ -112,7 +113,7 @@ it('allows a fresh 16-frame window only after a full second', () => {
   expect(receive(message)?.kind).toBe('update');
 });
 
-it('preserves the 600-frame lifetime cap across time windows and ticket renewal', () => {
+it('refuses the 601st frame in a minute, and a renewal does not add to it', () => {
   const { receive, renew } = connection();
   const message = updateFrame(1, [1]);
   for (let window = 0; window < 37; window++) {
@@ -127,4 +128,30 @@ it('preserves the 600-frame lifetime cap across time windows and ticket renewal'
   }
   vi.advanceTimersByTime(1000);
   expect(() => receive(message)).toThrow('Frame limit');
+});
+
+it('keeps someone who types without a pause connected for ten minutes', () => {
+  const { receive, renew } = connection();
+  // Every frame counts, whatever the room does with it.
+  const presence = JSON.stringify({
+    type: 'broadcast',
+    event: 'cursor',
+    payload: [],
+  });
+  let frames = 0;
+  for (let second = 0; second < 600; second++) {
+    if (second % 45 === 0) {
+      expect(renew()).toEqual({ kind: 'renewed' });
+      frames++;
+    }
+    expect(receive(updateFrame(second + 1, [1]))?.kind).toBe('update');
+    frames++;
+    // The editor sends presence at most every 150 ms.
+    for (let i = 0; i < 6; i++) {
+      expect(receive(presence)).toBeUndefined();
+      frames++;
+    }
+    vi.advanceTimersByTime(1000);
+  }
+  expect(frames).toBeGreaterThan(4000);
 });
