@@ -5311,6 +5311,7 @@
       "leave": "Leave call",
       "leave_choice_hint": "You can leave while others continue, or end the meeting and remove everyone.",
       "leave_choice_title": "Leave this meeting?",
+      "leave_guest_hint": "If you come back, you'll need to ask to join again.",
       "leave_only": "Leave only",
       "live_activities": {
         "assessment": {

@@ -4832,6 +4832,7 @@
       "leave": "Rời cuộc gọi",
       "leave_choice_hint": "Bạn có thể rời đi để mọi người tiếp tục, hoặc kết thúc cuộc họp và đưa mọi người ra ngoài.",
       "leave_choice_title": "Rời cuộc họp này?",
+      "leave_guest_hint": "Nếu quay lại, bạn sẽ cần xin vào lại.",
       "leave_only": "Chỉ rời cuộc họp",
       "live_assistant_cost": "Mira · {cost} · {count} kỳ tính phí",
       "lobby_guest_name_hint": "Hiển thị với mọi người trong cuộc gọi này.",

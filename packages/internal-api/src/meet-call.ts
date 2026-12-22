@@ -60,11 +60,17 @@ export function joinMeetCallAsGuest(
   });
 }
 
-/** Forgets this browser's guest identity for the meeting. */
-export function forgetMeetCallGuest(meetingId: string) {
+/**
+ * Forgets this browser's guest identity for the meeting. The server names and
+ * clears the cookie. It still arrives when the page closes right after.
+ */
+export function forgetMeetCallGuest(
+  meetingId: string,
+  options?: { signal?: AbortSignal }
+) {
   return getInternalApiClient().json<{ ok: true }>(
     `/api/meet-call/${encodePathSegment(meetingId)}/guest`,
-    { method: 'DELETE' }
+    { method: 'DELETE', keepalive: true, signal: options?.signal }
   );
 }
 

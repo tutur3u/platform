@@ -10,6 +10,7 @@ import {
 import { useTranslations } from 'next-intl';
 export function LeaveDialog({
   busy,
+  guest = false,
   open,
   onOpenChange,
   onLeave,
@@ -17,6 +18,8 @@ export function LeaveDialog({
 }: {
   open: boolean;
   busy?: boolean;
+  /** A guest leaves alone, and asks to join again if they come back. */
+  guest?: boolean;
   onOpenChange: (open: boolean) => void;
   onLeave: () => void;
   onEnd: () => void;
@@ -32,15 +35,23 @@ export function LeaveDialog({
       <LocalizedDialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{t('leave_choice_title')}</DialogTitle>
-          <DialogDescription>{t('leave_choice_hint')}</DialogDescription>
+          <DialogDescription>
+            {t(guest ? 'leave_guest_hint' : 'leave_choice_hint')}
+          </DialogDescription>
         </DialogHeader>
         <div className="grid gap-2">
-          <Button disabled={busy} variant="outline" onClick={onLeave}>
-            {t('leave_only')}
+          <Button
+            disabled={busy}
+            variant={guest ? 'destructive' : 'outline'}
+            onClick={onLeave}
+          >
+            {t(guest ? 'leave' : 'leave_only')}
           </Button>
-          <Button disabled={busy} variant="destructive" onClick={onEnd}>
-            {t(busy ? 'ending_meeting' : 'end_for_everyone')}
-          </Button>
+          {!guest && (
+            <Button disabled={busy} variant="destructive" onClick={onEnd}>
+              {t(busy ? 'ending_meeting' : 'end_for_everyone')}
+            </Button>
+          )}
           <Button
             disabled={busy}
             variant="ghost"

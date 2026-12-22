@@ -612,3 +612,11 @@ it('keeps recordings out of the header for a notes reader without recording acce
     'false'
   );
 });
+
+it('offers no rating to a guest whose session ended with their visit', () => {
+  renderEnded({ lifecycle: 'live', canReadNotes: false, canRate: false });
+  expect(screen.queryByTestId('rating')).toBeNull();
+  cleanup();
+  renderEnded({ lifecycle: 'live', canReadNotes: false });
+  expect(screen.getByTestId('rating')).toBeTruthy();
+});

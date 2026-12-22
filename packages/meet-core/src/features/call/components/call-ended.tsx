@@ -37,6 +37,7 @@ export function CallEnded({
   canStartMeeting = false,
   canReadWorkspace = false,
   canReadRecordings = false,
+  canRate = true,
   hostName,
   wsId,
   meetingId,
@@ -59,6 +60,8 @@ export function CallEnded({
   canReadWorkspace?: boolean;
   /** The room's recording rule: the host, or approved while shared. */
   canReadRecordings?: boolean;
+  /** Off for a guest who left: rating needs the session that just ended. */
+  canRate?: boolean;
   /** The host's display name, for the default title of the next meeting. */
   hostName?: string;
   wsId: string;
@@ -149,7 +152,9 @@ export function CallEnded({
           canReadRecordings={canReadRecordings}
         />
       )}
-      <EndedMeetingRating accountId={accountId} meetingId={meetingId} />
+      {canRate && (
+        <EndedMeetingRating accountId={accountId} meetingId={meetingId} />
+      )}
     </>
   );
   return (

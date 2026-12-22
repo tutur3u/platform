@@ -9,12 +9,13 @@ import { useTranslations } from 'next-intl';
 import type { ComponentProps } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { canTranscribeMeet } from '../../meeting-ai/eligibility';
-import { leaveCall, meetingListHref, type SelfDrain } from './leave-call';
+import { meetingListHref, type SelfDrain } from './leave-call';
 import { createRoomMiraAskQueue } from './use-room-mira-ask';
 import { useMeetingAiSettings } from '../../meeting-ai/use-meeting-ai-settings';
 import { useStoredRoomLanguage } from '../../live-assistant/assistant-language-setting';
 import { useCallShellAudio } from '../hooks/use-call-shell-audio';
 import { useCallMediaActions } from '../hooks/call-media-actions';
+import { type GuestExit, useCallLeave } from '../hooks/use-call-leave';
 import { useMeetRoom } from '../hooks/use-meet-room';
 import { useRoomRecording } from '../hooks/use-room-recording';
 import { useRoomUsage } from '../hooks/use-room-usage';
@@ -105,9 +106,8 @@ function CallShellContent({
   const router = useRouter();
   const [joined, setJoined] = useState(false);
   const [left, setLeft] = useState(false);
-  const leftRef = useRef(false);
   const drainSelf = useRef<SelfDrain | null>(null);
-  const [saving, setSaving] = useState(false);
+  const [guestExit, setGuestExit] = useState<GuestExit>();
   const [leaveDialog, setLeaveDialog] = useState(false);
   const [ending, setEnding] = useState(false);
   const collaborationT = useTranslations('meet.collaboration');
@@ -199,7 +199,7 @@ function CallShellContent({
     meetingId,
     transcriptionSources,
     canTranscribeMeet(left, Object.keys(state.participants).length),
-    canReadNotes,
+    canReadNotes && guestExit !== 'over',
     accountId,
     {
       title: state.title ?? meetingName,
@@ -236,33 +236,29 @@ function CallShellContent({
     : false;
   const others = useMemo(() => selectOthers(state), [state]);
   const participants = self ? [self, ...others] : others;
+  const { leftRef, saving, confirmsLeave, ...leave } = useCallLeave({
+    state,
+    canManage,
+    guestMeetingId: requiresAccount ? meetingId : undefined,
+    steps: () => ({
+      drainRoom: ai.drainForLeave,
+      drainSelf: drainSelf.current,
+      disconnect: room.leave,
+      onDisconnected: () => setLeft(true),
+      finish: (incomplete) => ai.finish(undefined, incomplete),
+      stopRecording: recording.stop,
+    }),
+    onStart: () => {
+      flushUsage();
+      sharedAudio.flushTelemetry();
+      setLeaveDialog(false);
+    },
+    onGuestExit: setGuestExit,
+    t: aiT,
+  });
   const mediaActions = useCallMediaActions(meetingId, leftRef);
-  const guestMeetingId = requiresAccount ? meetingId : undefined;
-  const leaveNow = useCallback(() => {
-    if (leftRef.current) return;
-    leftRef.current = true;
-    flushUsage();
-    sharedAudio.flushTelemetry();
-    setSaving(true);
-    setLeaveDialog(false);
-    void leaveCall(
-      {
-        drainRoom: ai.drainForLeave,
-        drainSelf: drainSelf.current,
-        disconnect: room.leave,
-        onDisconnected: () => setLeft(true),
-        finish: (incomplete) => ai.finish(undefined, incomplete),
-        stopRecording: recording.stop,
-        guestMeetingId,
-      },
-      aiT
-    ).finally(() => setSaving(false));
-  }, [room, ai, recording, aiT, flushUsage, sharedAudio, guestMeetingId]);
   if (panel === 'chat' && lastReadChatId !== newestChatId)
     setLastReadChatId(newestChatId);
-  useEffect(() => {
-    if (state.ended || state.admission === 'denied') leaveNow();
-  }, [state.ended, state.admission, leaveNow]);
   const lifecycle = selectCallLifecycle(state, joined);
   const inRoom = lifecycle === 'live' && inCall;
   const liveTools = MEETING_APP === 'meet' && inRoom;
@@ -388,6 +384,7 @@ function CallShellContent({
         meetingName={meetingName}
         leaveHref={leaveHref}
         saving={saving}
+        guestLeft={!!guestExit}
       />
     );
   if (lifecycle === 'preparing' || lifecycle === 'joining')
@@ -402,7 +399,7 @@ function CallShellContent({
         miraMeetingId={meetingId}
         onJoined={() => setJoined(true)}
         onLeave={() => {
-          room.leave();
+          leave.leaveLobby();
           router.push(meetingListHref(leaveHref));
         }}
         onOutputDeviceChange={setOutputDeviceId}
@@ -434,7 +431,7 @@ function CallShellContent({
     guest: requiresAccount,
     meetingId,
     meetingName,
-    onLeave: leaveNow,
+    onLeave: leave.leaveNow,
     onOutput: setOutputDeviceId,
     outputDeviceId,
     participants,
@@ -640,7 +637,9 @@ function CallShellContent({
             ? 0
             : countUnreadChatMessages(state.chat, lastReadChatId)
         }
-        onLeave={() => (canManage ? setLeaveDialog(true) : leaveNow())}
+        onLeave={() =>
+          confirmsLeave ? setLeaveDialog(true) : leave.leaveNow()
+        }
         roomTools={roomTools}
         tools={tools}
         activities={activities}
@@ -671,7 +670,8 @@ function CallShellContent({
         open={leaveDialog}
         onOpenChange={setLeaveDialog}
         busy={ending}
-        onLeave={leaveNow}
+        guest={requiresAccount}
+        onLeave={leave.leaveNow}
         onEnd={() => {
           setEnding(true);
           void room.endMeeting().catch(() => {

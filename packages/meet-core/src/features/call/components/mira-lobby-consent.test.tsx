@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
+  act,
   cleanup,
   fireEvent,
   render,
+  renderHook,
   screen,
   waitFor,
 } from '@testing-library/react';
@@ -13,6 +15,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import en from '../../../../../../apps/meet/messages/en.json';
 
 const f = vi.hoisted(() => ({
+  forget: vi.fn(),
   read: vi.fn(),
   choose: vi.fn(),
   transcript: vi.fn(),
@@ -27,6 +30,9 @@ vi.mock('@tuturuuu/internal-api', () => ({
   turnOffRoomMira: vi.fn(),
   reportRoomMiraMinor: vi.fn(),
 }));
+vi.mock('@tuturuuu/internal-api/meet-call', () => ({
+  forgetMeetCallGuest: f.forget,
+}));
 
 vi.mock('./guest-lobby-upgrade', () => ({ GuestLobbyUpgrade: () => null }));
 
@@ -36,6 +42,7 @@ import {
   peekMiraJoinChoice,
   rememberMiraJoinChoice,
 } from '../../live-assistant/mira-join-choice';
+import { useCallLeave } from '../hooks/use-call-leave';
 import { INITIAL_CALL_STATE } from '../lib/call-state';
 import type { MeetRoomController } from '../lib/room-controller';
 import { ConnectedLobby } from './call-lobby';
@@ -325,6 +332,61 @@ it.each(['the lobby', 'the call'])(
     expect(f.choose).not.toHaveBeenCalled();
   }
 );
+
+it("never records one guest's off for the next guest in the tab", async () => {
+  person = { id: 'guest-1', guest: true };
+  // With the session over, the server gives the next person a new guest id.
+  f.forget.mockImplementation(async () => {
+    person = { id: 'guest-2', guest: true };
+    return { ok: true };
+  });
+  f.choose.mockResolvedValue({ ...accepted, choice: 'off' });
+  f.read.mockResolvedValue({ ...accepted, boxTickedByDefault: false });
+  showLobby();
+  const own = await screen.findByRole('checkbox', { name: m.box_label });
+  fireEvent.click(own);
+  fireEvent.click(own);
+  fireEvent.click(screen.getByRole('button', { name: en.meet.call.join_now }));
+  await waitFor(() =>
+    expect(peekMiraJoinChoice('room')).toMatchObject({
+      ticked: false,
+      touched: true,
+    })
+  );
+  cleanup();
+  const { result } = renderHook(() =>
+    useCallLeave({
+      state: { ...INITIAL_CALL_STATE, admission: 'waiting' },
+      canManage: false,
+      guestMeetingId: 'room',
+      steps: () => ({
+        drainRoom: async () => undefined,
+        drainSelf: null,
+        disconnect: () => undefined,
+        onDisconnected: () => undefined,
+        finish: async () => undefined,
+        stopRecording: async () => undefined,
+      }),
+      onStart: () => undefined,
+      onGuestExit: () => undefined,
+      t: (key) => key,
+    })
+  );
+  await act(async () => result.current.leaveLobby());
+  cleanup();
+
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const onJoined = showLobby();
+  const box = await screen.findByRole('checkbox', { name: m.box_label });
+  expect(box.getAttribute('aria-checked')).toBe('false');
+  fireEvent.click(screen.getByRole('button', { name: en.meet.call.join_now }));
+  await waitFor(() => expect(onJoined).toHaveBeenCalledOnce());
+  cleanup();
+  showCall();
+  expect(await screen.findByRole('button', { name: m.confirm })).toBeTruthy();
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  expect(f.choose).not.toHaveBeenCalled();
+});
 
 it("never gives a guest-page tick read by one guest's lobby to another guest", async () => {
   rememberMiraJoinChoice('room', {

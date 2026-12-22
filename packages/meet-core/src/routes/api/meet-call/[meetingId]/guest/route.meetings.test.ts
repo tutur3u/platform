@@ -142,6 +142,30 @@ it('forgets only the meeting a guest leaves', async () => {
   expect(await guest.session(second)).toMatchObject({ meetingId: second });
 });
 
+it('gives the next person in the tab a new guest id once someone leaves', async () => {
+  const guest = browser();
+  await guest.join(meetingId);
+  const first = await guest.session(meetingId);
+  // A reload or a lost connection sends no leave: the same guest comes back.
+  await guest.join(meetingId);
+  expect((await guest.session(meetingId))?.guestId).toBe(first?.guestId);
+  // Leaving ends the session for every tab of this browser in the meeting.
+  await guest.leave(meetingId);
+  expect(await guest.session(meetingId)).toBeNull();
+  await guest.join(meetingId);
+  const next = await guest.session(meetingId);
+  expect(next?.guestId).toBeTruthy();
+  expect(next?.guestId).not.toBe(first?.guestId);
+});
+
+it('leaves the right meeting whatever the letter case of its id', async () => {
+  const guest = browser();
+  await guest.join(meetingId);
+  await guest.join(second);
+  await guest.leave(meetingId.toUpperCase());
+  expect([...guest.jar.keys()]).toEqual([meetGuestCookieName(second)]);
+});
+
 it('keeps a session stored under the shared name until its meeting is left', async () => {
   const guest = browser();
   const shared = await signMeetGuestSession(

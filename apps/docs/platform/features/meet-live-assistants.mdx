@@ -365,8 +365,9 @@ last choice in the meeting was off. The answer belongs to the person who gave it
 guest's lobby). For anyone else in the same tab, or when the person is not
 known, the box starts empty and the earlier answer is never recorded for them;
 an unknown person's own answer is not kept. When a guest leaves from the lobby
-or the call, their tick is forgotten and an untick stays, because the next
-person in the tab can hold the same guest id. The server refuses a join answer
+or the call, their guest session ends, so the next person in the tab has another
+guest id. Their tick is forgotten too and an untick stays, in case the session
+could not be ended. The server refuses a join answer
 when another person has signed in since. If the notice hash cannot be made the join
 still succeeds and an untick is still kept. Every later confirm box starts
 unticked while the participant's own last state is off: from Join, from

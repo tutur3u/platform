@@ -22,6 +22,7 @@ export function CallShellEnded({
   meetingName,
   leaveHref,
   saving,
+  guestLeft = false,
 }: {
   state: CallState;
   lifecycle: CallLifecycle;
@@ -34,6 +35,8 @@ export function CallShellEnded({
   meetingName: string;
   leaveHref: string;
   saving: boolean;
+  /** A guest pressed Leave: their session ends, so nothing is read for them. */
+  guestLeft?: boolean;
 }) {
   return (
     <CallEnded
@@ -41,8 +44,10 @@ export function CallShellEnded({
       lifecycle={lifecycle}
       canManage={canManage}
       canReadNotes={
-        state.ended ? !!state.settings.shareNotesAfterMeeting : canReadNotes
+        !guestLeft &&
+        (state.ended ? !!state.settings.shareNotesAfterMeeting : canReadNotes)
       }
+      canRate={!guestLeft}
       canStartMeeting={canReadWorkspace && MEETING_APP !== 'parley'}
       canReadWorkspace={canReadWorkspace}
       canReadRecordings={canReadEndedCallRecordings(

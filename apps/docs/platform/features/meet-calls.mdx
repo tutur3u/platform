@@ -2389,6 +2389,15 @@ next token.
   browser. Leaving one forgets only that one, and joining a ninth forgets the
   oldest. A `__Host-meet-guest` cookie without a meeting in its name is read for
   the meeting it was signed for.
+- A guest who presses **Leave**, in the lobby or in the call, ends that guest
+  session once the leave steps finish. The next person in the tab is a new guest
+  with a new id, passes the human check again and, where the meeting has a
+  waiting room, asks to join again; the Leave dialog says so. Other tabs of the
+  same browser in that meeting lose access at their next token, and the page
+  after leaving shows a guest no notes and no rating. A reload, a lost
+  connection, a refusal, a removal and the end of the meeting keep the session,
+  as does closing the tab without leaving. If the request fails or takes longer
+  than five seconds, the session stays until it expires.
 - Guests who could not verify need host approval even when **Admit everyone
   automatically** is on.
   Media locks apply to guests, and everyone sees the guest marker described

@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import {
   askMeetAssistant,
+  forgetMeetCallGuest,
   getMeetCallSettings,
   updateMeetCallSettings,
 } from './meet-call';
@@ -65,4 +66,28 @@ it('reads and changes a meeting’s settings with only the changed ones', async 
   expect(writeUrl).toBe(readUrl);
   expect(write.method).toBe('PATCH');
   expect(JSON.parse(String(write.body))).toEqual({ skipLobby: true });
+});
+
+it('ends a guest session even when the page closes right after', async () => {
+  const fetch = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) =>
+    Response.json({ ok: true })
+  );
+  vi.stubGlobal('fetch', fetch);
+  vi.stubGlobal('window', {
+    location: {
+      hostname: 'meet.tuturuuu.com',
+      origin: 'https://meet.tuturuuu.com',
+    },
+  });
+  const { signal } = new AbortController();
+  await forgetMeetCallGuest('meeting/id', { signal });
+  expect(fetch).toHaveBeenCalledOnce();
+  expect(String(fetch.mock.calls[0]?.[0])).toContain(
+    '/api/meet-call/meeting%2Fid/guest'
+  );
+  expect(fetch.mock.calls[0]?.[1]).toMatchObject({
+    method: 'DELETE',
+    keepalive: true,
+    signal,
+  });
 });
