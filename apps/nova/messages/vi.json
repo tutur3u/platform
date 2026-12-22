@@ -4200,6 +4200,7 @@
     "name": "Tên",
     "name_examples": "Tiền mặt, chuyển khoản, v.v.",
     "no_limit": "Không giới hạn",
+    "not_available": "Không khả dụng",
     "select_type": "Chọn loại",
     "total_amount": "Tổng số tiền",
     "transaction_count": "Số giao dịch",

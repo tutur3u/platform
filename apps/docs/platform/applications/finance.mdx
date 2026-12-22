@@ -165,6 +165,13 @@ Historical cross-workspace references therefore cannot expose another workspace'
 category metadata or alter its category totals. Categories with no matching
 transactions remain visible with zero totals.
 
+The category API returns a total only when it can limit it to the transactions
+the member may see. Until the database function for that exists, and for members
+who may not view transactions, `amount` and `transaction_count` are left out.
+The category table then shows "Not available", never a zero, and its amount
+filter keeps those categories. Regression: `categories/columns.test.tsx` and
+`categories/hooks.test.tsx` in `packages/ui`.
+
 Direct client reads and writes to `wallet_transactions` remain closed. Migration
 `20260312113000_lock_description_tables_to_server_apis.sql` already removed its
 permissive client policies and revoked client table grants through the

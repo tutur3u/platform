@@ -5,7 +5,7 @@ import { transactionCategoryColumns } from './columns';
 
 const t = (key: string) => key;
 
-function CategoryAmountCell({ amount }: { amount: number }) {
+function CategoryAmountCell({ amount }: { amount?: number }) {
   const columns = transactionCategoryColumns({
     t,
     namespace: 'transaction-category-data-table',
@@ -25,8 +25,8 @@ function CategoryAmountCell({ amount }: { amount: number }) {
     <>
       {amountColumn.cell({
         row: {
-          getValue: (key: string) => (key === 'amount' ? amount : undefined),
           original: {
+            amount,
             is_expense: true,
           },
         },
@@ -35,7 +35,7 @@ function CategoryAmountCell({ amount }: { amount: number }) {
   );
 }
 
-function CategoryCountCell({ count }: { count: number }) {
+function CategoryCountCell({ count }: { count?: number }) {
   const columns = transactionCategoryColumns({
     t,
     namespace: 'transaction-category-data-table',
@@ -55,9 +55,7 @@ function CategoryCountCell({ count }: { count: number }) {
     <>
       {countColumn.cell({
         row: {
-          getValue: (key: string) =>
-            key === 'transaction_count' ? count : undefined,
-          original: {},
+          original: { transaction_count: count },
         },
       } as never)}
     </>
@@ -104,5 +102,29 @@ describe('transactionCategoryColumns', () => {
 
     await waitFor(() => expect(screen.getByText('1,234')).toBeVisible());
     expect(screen.queryByText('•••••')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['amount', <CategoryAmountCell key="amount" />],
+    ['count', <CategoryCountCell key="count" />],
+  ])('does not show a zero when the %s is not available', async (_, cell) => {
+    document.cookie = 'finance-confidential-mode=false;path=/;Secure';
+
+    const { container } = render(cell);
+
+    await waitFor(() =>
+      expect(container).toHaveTextContent(
+        'transaction-category-data-table.not_available'
+      )
+    );
+    expect(container).not.toHaveTextContent('0');
+  });
+
+  it('shows a real zero', async () => {
+    document.cookie = 'finance-confidential-mode=false;path=/;Secure';
+
+    render(<CategoryAmountCell amount={0} />);
+
+    await waitFor(() => expect(screen.getByText('$0')).toBeVisible());
   });
 });

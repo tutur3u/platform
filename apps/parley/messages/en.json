@@ -9257,6 +9257,7 @@
     "name": "Name",
     "name_examples": "Cash, Bank Transfer, etc.",
     "no_limit": "No limit",
+    "not_available": "Not available",
     "select_type": "Select type",
     "total_amount": "Total Amount",
     "transaction_count": "Transactions",

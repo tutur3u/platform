@@ -69,4 +69,24 @@ describe('use transaction categories', () => {
 
     expect(mocks.listTransactionCategories).toHaveBeenCalledWith('ws-1');
   });
+
+  it('keeps categories without a total when filtering by amount', async () => {
+    mocks.listTransactionCategories.mockResolvedValue([
+      { id: 'small', name: 'Small', is_expense: true, amount: 5 },
+      { id: 'large', name: 'Large', is_expense: true, amount: 50 },
+      { id: 'unknown', name: 'Unknown', is_expense: true },
+    ]);
+
+    const { result } = renderHook(
+      () => useTransactionCategories('ws-1', { minAmount: 10, maxAmount: 100 }),
+      { wrapper: createWrapper() }
+    );
+
+    await waitFor(() => {
+      expect(result.current.data?.data.map(({ id }) => id)).toEqual([
+        'large',
+        'unknown',
+      ]);
+    });
+  });
 });
