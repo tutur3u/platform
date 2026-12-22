@@ -161,10 +161,12 @@ export function OptimiserView({ wsId, lots, currency }: OptimiserViewProps) {
                 id="opt-cash-need"
                 type="number"
                 min={0}
-                step={1_000_000}
+                step={1}
                 value={cashNeedAmount}
                 onChange={(e) => setCashNeedAmount(e.target.value)}
-                placeholder={t('optimiser.cash_need_placeholder')}
+                placeholder={t('optimiser.cash_need_placeholder', {
+                  currency: result?.currency ?? currency,
+                })}
               />
             </div>
 

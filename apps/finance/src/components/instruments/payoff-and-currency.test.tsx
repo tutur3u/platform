@@ -335,6 +335,27 @@ describe('lots in different currencies', () => {
     fireEvent.click(screen.getByText('actions.recalculate'));
     expect(await screen.findByText('stats.mixed_currencies_hint')).toBeTruthy();
   });
+
+  it('asks for cash in the workspace currency and takes any whole amount', async () => {
+    vi.stubGlobal('fetch', async () =>
+      Response.json({ message: 'Synthetic refusal' }, { status: 400 })
+    );
+    show(<OptimiserView currency="USD" lots={[]} wsId="ws-1" />);
+    const amount = document.getElementById('opt-cash-need') as HTMLInputElement;
+    expect(amount.placeholder).toBe(
+      'optimiser.cash_need_placeholder:{"currency":"USD"}'
+    );
+    for (const messages of [en, vietnamese]) {
+      const hint =
+        messages['finance-instruments'].optimiser.cash_need_placeholder;
+      expect(hint).toContain('{currency}');
+      expect(hint).not.toContain('VND');
+    }
+    fireEvent.change(amount, { target: { value: '5001' } });
+    fireEvent.click(screen.getByText('actions.recalculate'));
+    // The browser let the amount through: the answer is on the page.
+    expect(await screen.findByText('Synthetic refusal')).toBeTruthy();
+  });
 });
 
 describe('coupon form', () => {

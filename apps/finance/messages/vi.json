@@ -4542,7 +4542,7 @@
       "cash_need_date_placeholder": "Chọn ngày cần tiền (YYYY-MM-DD)",
       "cash_need_heading": "Phương án đáp ứng nhu cầu tiền",
       "cash_need_label": "Nhu cầu tiền mặt (tùy chọn)",
-      "cash_need_placeholder": "Nhập số tiền cần bằng VND, VD: 400000000",
+      "cash_need_placeholder": "Nhập số tiền cần bằng {currency}",
       "horizon_label": "Ngày đích",
       "horizon_placeholder": "Chọn ngày đích (YYYY-MM-DD)",
       "incomplete_confidential": "Một số lô bảo mật đang bị ẩn và không tính vào tổng.",
