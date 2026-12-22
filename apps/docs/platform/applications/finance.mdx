@@ -133,6 +133,23 @@ fee-lock helper and the invoice-creator filter use the gate), Finance's
 `finance/fee-locks/access.test.ts`, `apps/finance/src/app/[locale]/(dashboard)/[wsId]/invoices/layout.test.tsx`
 and the navigation tests.
 
+### Product decision: the server decides what a catalog invoice charges
+
+Scope: `POST /finance/invoices` and `POST /finance/invoices/subscription` when
+prices come from the catalog. The total is worked out from the workspace's
+catalog prices and promotion. `frontend_total` is optional and may only equal
+that total or the nearest 1,000 above or below it, which are the checkout's
+round-up and round-down buttons. Any other value answers `409` with
+`INVOICE_TOTAL_MISMATCH` before anything is saved, so a stale price never
+charges the wrong amount. A total that would round down to 0 is refused.
+
+Exceptions: `price_mode: "custom"` sales use the operator's line prices, and
+sales in an Inventory period use the period's own prices. Neither reads
+`frontend_total`.
+
+Regression coverage: `invoices/amount.test.ts`, `invoices/route.test.ts` and
+`invoices/subscription/route.test.ts` in the Finance app.
+
 ## Invoice creator names
 
 Invoice creator options in standalone Finance and Web's shared Finance surface

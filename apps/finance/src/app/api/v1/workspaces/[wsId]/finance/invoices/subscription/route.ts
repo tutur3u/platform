@@ -5,6 +5,7 @@ import { getWorkspaceConfig } from '@tuturuuu/utils/workspace-helper';
 import { NextResponse } from 'next/server';
 import { isGroupBlockedForSubscriptionInvoices } from '@/utils/workspace-config';
 import { normalizeInvoiceStoredAmount } from '../amount';
+import { invoiceValuesErrorResponse } from '../invoice-values';
 import {
   type CalculatedValues,
   getCalculatedInvoiceValuesFromRpc,
@@ -379,13 +380,8 @@ export async function POST(req: Request, { params }: Params) {
         wsId,
       });
     } catch (e) {
-      if ((e as { code?: string })?.code === 'PROMOTION_LIMIT_REACHED') {
-        return NextResponse.json(
-          { message: 'Promotion usage limit reached' },
-          { status: 400 }
-        );
-      }
-
+      const refusal = invoiceValuesErrorResponse(e);
+      if (refusal) return refusal;
       throw e;
     }
 

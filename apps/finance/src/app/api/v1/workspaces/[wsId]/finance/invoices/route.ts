@@ -26,12 +26,19 @@ import {
   normalizeInvoiceStoredAmount,
   resolveCustomInvoicePricing,
 } from './amount';
+import {
+  type CalculatedValues,
+  getCalculatedInvoiceValuesFromRpc,
+  invoiceValuesErrorResponse,
+} from './invoice-values';
 import { validateInvoiceWallet } from './invoice-wallet';
 import {
   type CreateInvoiceRequest,
   createPeriodInvoice,
   type InvoiceProduct,
 } from './period-invoice';
+
+export { type CalculatedValues, getCalculatedInvoiceValuesFromRpc };
 
 const SearchParamsSchema = z.object({
   q: z.string().max(MAX_SEARCH_LENGTH).default(''),
@@ -104,25 +111,6 @@ export async function validateInvoiceCustomer({
   }
 
   return { customerId: resolvedCustomerId, ok: true as const };
-}
-
-export interface CalculatedPromotion {
-  code: string | null;
-  description: string | null;
-  id: string;
-  name: string | null;
-  use_ratio: boolean | null;
-  value: number;
-}
-
-export interface CalculatedValues {
-  subtotal: number;
-  discount_amount: number;
-  total: number;
-  values_recalculated: boolean;
-  rounding_applied: number;
-  allowPromotions: boolean;
-  promotion?: CalculatedPromotion;
 }
 
 async function attachWalletNames(
@@ -224,116 +212,6 @@ async function attachInvoiceCustomers({
       ? (customersById.get(invoice.customer_id) ?? null)
       : null,
   }));
-}
-
-interface InvoiceCalculationRpcRow {
-  allow_promotions: boolean | null;
-  discount_amount: number | string | null;
-  promotion_code: string | null;
-  promotion_description: string | null;
-  promotion_id: string | null;
-  promotion_name: string | null;
-  promotion_use_ratio: boolean | null;
-  promotion_value: number | string | null;
-  rounding_applied: number | string | null;
-  subtotal: number | string | null;
-  total: number | string | null;
-  values_recalculated: boolean | null;
-}
-
-type InvoiceCalculationRpcClient = {
-  rpc: (
-    fn: 'calculate_invoice_values',
-    args: Record<string, unknown>
-  ) => Promise<{
-    data: InvoiceCalculationRpcRow[] | InvoiceCalculationRpcRow | null;
-    error: { code?: string; message?: string } | null;
-  }>;
-};
-
-type InvoiceCalculationSchemaClient = {
-  schema: (schema: 'private') => InvoiceCalculationRpcClient;
-};
-
-const toNumber = (value: number | string | null | undefined) =>
-  Number(value ?? 0);
-
-export async function getCalculatedInvoiceValuesFromRpc({
-  supabase,
-  wsId,
-  products,
-  promotionId,
-  frontendValues,
-  isSubscriptionInvoice = false,
-}: {
-  supabase: unknown;
-  wsId: string;
-  products: InvoiceProduct[];
-  promotionId?: string;
-  frontendValues?: {
-    subtotal?: number;
-    discount_amount?: number;
-    total?: number;
-  };
-  isSubscriptionInvoice?: boolean;
-}): Promise<CalculatedValues> {
-  const privateClient = (supabase as InvoiceCalculationSchemaClient).schema(
-    'private'
-  );
-
-  const { data, error } = await privateClient.rpc('calculate_invoice_values', {
-    p_frontend_discount_amount: frontendValues?.discount_amount ?? null,
-    p_frontend_subtotal: frontendValues?.subtotal ?? null,
-    p_frontend_total: frontendValues?.total ?? null,
-    p_is_subscription_invoice: isSubscriptionInvoice,
-    p_products: products.map((product) => ({
-      product_id: product.product_id,
-      quantity: product.quantity,
-      unit_id: product.unit_id,
-      warehouse_id: product.warehouse_id,
-    })),
-    p_promotion_id: promotionId && promotionId !== 'none' ? promotionId : null,
-    p_ws_id: wsId,
-  });
-
-  if (error) {
-    const calculationError = new Error(
-      error.message || 'Error calculating invoice values'
-    );
-
-    if (error.message?.includes('Promotion usage limit reached')) {
-      (calculationError as { code?: string }).code = 'PROMOTION_LIMIT_REACHED';
-    }
-
-    throw calculationError;
-  }
-
-  const row = Array.isArray(data) ? data[0] : data;
-
-  if (!row) {
-    throw new Error('Invoice value calculation returned no data');
-  }
-
-  return {
-    allowPromotions: Boolean(row.allow_promotions),
-    discount_amount: toNumber(row.discount_amount),
-    ...(row.promotion_id
-      ? {
-          promotion: {
-            code: row.promotion_code,
-            description: row.promotion_description,
-            id: row.promotion_id,
-            name: row.promotion_name,
-            use_ratio: row.promotion_use_ratio,
-            value: toNumber(row.promotion_value),
-          },
-        }
-      : {}),
-    rounding_applied: toNumber(row.rounding_applied),
-    subtotal: toNumber(row.subtotal),
-    total: toNumber(row.total),
-    values_recalculated: Boolean(row.values_recalculated),
-  };
 }
 
 export async function GET(request: Request, { params }: Params) {
@@ -807,12 +685,8 @@ export async function POST(req: Request, { params }: Params) {
           wsId,
         });
       } catch (e) {
-        if ((e as any)?.code === 'PROMOTION_LIMIT_REACHED') {
-          return NextResponse.json(
-            { message: 'Promotion usage limit reached' },
-            { status: 400 }
-          );
-        }
+        const refusal = invoiceValuesErrorResponse(e);
+        if (refusal) return refusal;
         throw e;
       }
     }

@@ -3,6 +3,7 @@ import {
   calculateCustomInvoiceSubtotal,
   normalizeInvoiceStoredAmount,
   resolveCustomInvoicePricing,
+  settleInvoiceTotal,
 } from './amount';
 
 describe('normalizeInvoiceStoredAmount', () => {
@@ -54,5 +55,28 @@ describe('normalizeInvoiceStoredAmount', () => {
       message: 'Custom invoice prices cannot be combined with promotions',
       ok: false,
     });
+  });
+});
+
+describe('settleInvoiceTotal', () => {
+  it('keeps the calculated total when the request only differs by float noise', () => {
+    expect(settleInvoiceTotal(0.3, 0.1 + 0.2)).toEqual({
+      rounding: 0,
+      total: 0.3,
+    });
+  });
+
+  it('never rounds a charge down to nothing', () => {
+    expect(settleInvoiceTotal(900, 0)).toBeNull();
+    expect(settleInvoiceTotal(900, 1000)).toEqual({
+      rounding: 100,
+      total: 1000,
+    });
+    expect(settleInvoiceTotal(0, 0)).toEqual({ rounding: 0, total: 0 });
+  });
+
+  it('refuses totals that are not a finite amount', () => {
+    expect(settleInvoiceTotal(1000, Number.NaN)).toBeNull();
+    expect(settleInvoiceTotal(-1, -1)).toBeNull();
   });
 });

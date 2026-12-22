@@ -13096,6 +13096,7 @@
     "suggested_total_mismatch": "Các sản phẩm đã chọn hiện có tổng {current}, khác với mức đề xuất {suggested}. Vui lòng kiểm tra số lượng trước khi tạo hóa đơn.",
     "suggested_total_requires_products": "Đây là số tiền tham khảo từ danh sách hóa đơn chờ. Hãy chọn sản phẩm liên kết để tính và xác nhận tổng hóa đơn cuối cùng.",
     "total": "Tổng Cộng",
+    "total_mismatch": "Giá hoặc khuyến mãi đã thay đổi. Hãy tải lại trang và kiểm tra tổng tiền.",
     "total_sessions": "Tổng Số Buổi",
     "transaction_category": "Danh Mục Giao Dịch",
     "unknown_group": "Nhóm Không Xác Định",

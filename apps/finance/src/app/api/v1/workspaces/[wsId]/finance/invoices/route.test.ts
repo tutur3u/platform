@@ -185,7 +185,7 @@ describe('invoice create route', () => {
       frontendValues: {
         discount_amount: 0,
         subtotal: 50000,
-        total: 50000,
+        total: 40000,
       },
       isSubscriptionInvoice: false,
       products: [
@@ -207,7 +207,7 @@ describe('invoice create route', () => {
     expect(rpc).toHaveBeenCalledWith('calculate_invoice_values', {
       p_frontend_discount_amount: 0,
       p_frontend_subtotal: 50000,
-      p_frontend_total: 50000,
+      p_frontend_total: null,
       p_is_subscription_invoice: false,
       p_products: [
         {
@@ -295,6 +295,53 @@ describe('invoice create route', () => {
     expect(result.discount_amount).toBe(7500);
     expect(result.values_recalculated).toBe(false);
   });
+
+  it.each([
+    ['the exact total', 1_999_500, 1_999_500, 0],
+    ['no requested total', undefined, 1_999_500, 0],
+    ['the total rounded up', 2_000_000, 2_000_000, 500],
+    ['the total rounded down', 1_999_000, 1_999_000, -500],
+  ])('charges %s', async (_, requested, total, rounding) => {
+    const { getCalculatedInvoiceValuesFromRpc } = await import('./route');
+    const rpc = vi.fn().mockResolvedValue({
+      data: [{ subtotal: 1_999_500, discount_amount: 0, total: 1_999_500 }],
+      error: null,
+    });
+
+    await expect(
+      getCalculatedInvoiceValuesFromRpc({
+        frontendValues: { total: requested },
+        products: [],
+        supabase: { schema: () => ({ rpc }) },
+        wsId: 'ws-1',
+      })
+    ).resolves.toMatchObject({ rounding_applied: rounding, total });
+  });
+
+  it.each([1, 0, -2_000_000, 1_999_999, '2000000'])(
+    'refuses a requested total of %s on a 2,000,000 product',
+    async (requested) => {
+      const { getCalculatedInvoiceValuesFromRpc } = await import('./route');
+      const { invoiceValuesErrorResponse } = await import('./invoice-values');
+      const rpc = vi.fn().mockResolvedValue({
+        data: [{ subtotal: 2_000_000, discount_amount: 0, total: 2_000_000 }],
+        error: null,
+      });
+
+      const error = await getCalculatedInvoiceValuesFromRpc({
+        frontendValues: { total: requested as number },
+        products: [],
+        supabase: { schema: () => ({ rpc }) },
+        wsId: 'ws-1',
+      }).catch((reason: unknown) => reason);
+
+      const response = invoiceValuesErrorResponse(error);
+      expect(response?.status).toBe(409);
+      await expect(response?.json()).resolves.toMatchObject({
+        code: 'INVOICE_TOTAL_MISMATCH',
+      });
+    }
+  );
 
   it('rejects non-default wallets on create without wallet override permissions', async () => {
     const { POST } = await import('./route');

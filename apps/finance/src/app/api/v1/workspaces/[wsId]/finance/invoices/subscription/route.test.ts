@@ -550,7 +550,10 @@ describe('subscription invoice create route', () => {
       const schema = vi.fn(() => ({ from, rpc }));
       return { sbAdmin: { from, schema }, inserts, rpc };
     }
-    const post = async (db: ReturnType<typeof sbAdminWith>) => {
+    const post = async (
+      db: ReturnType<typeof sbAdminWith>,
+      extra: Record<string, unknown> = {}
+    ) => {
       mocks.getFinanceRouteContext.mockImplementation(async () => ({
         context: {
           normalizedWsId: WS,
@@ -579,6 +582,7 @@ describe('subscription invoice create route', () => {
           },
         ],
         fee_lock_ref: { fee_lock_id: LOCK, revision: 2 },
+        ...extra,
       };
       return POST(
         new Request('http://localhost/x', {
@@ -628,6 +632,26 @@ describe('subscription invoice create route', () => {
         'FEE_LOCK_DISABLED',
       ]);
       expect(mocks.isFeeLockEnabled).toHaveBeenCalledWith(WS);
+      expect(db.inserts).toHaveLength(0);
+    });
+
+    it('refuses a wrong total before any invoice is created', async () => {
+      mocks.isFeeLockEnabled.mockResolvedValue(true);
+      const { getCalculatedInvoiceValuesFromRpc } =
+        await import('../invoice-values');
+      const rpc = async () => ({ data: { total: 1_200_000 }, error: null });
+      mocks.getCalculatedInvoiceValuesFromRpc.mockImplementation((input) =>
+        getCalculatedInvoiceValuesFromRpc({
+          ...input,
+          supabase: { schema: () => ({ rpc }) },
+        })
+      );
+      const db = sbAdminWith(reads);
+      const response = await post(db, { frontend_total: 1 });
+      expect([response.status, (await response.json()).code]).toEqual([
+        409,
+        'INVOICE_TOTAL_MISMATCH',
+      ]);
       expect(db.inserts).toHaveLength(0);
     });
 

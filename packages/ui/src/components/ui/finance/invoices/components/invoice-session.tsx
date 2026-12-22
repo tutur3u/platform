@@ -91,6 +91,19 @@ export function notifyInvoiceCreateFailure(
   return failure !== 'rejected';
 }
 
+/** The reason the server refused an invoice, or '' when it gave none. */
+export function invoiceRefusalReason(
+  error: unknown,
+  t: (key: string) => string
+) {
+  if (!(error instanceof Error)) return '';
+  if ('code' in error && error.code === 'INVOICE_TOTAL_MISMATCH')
+    return t('ws-invoices.total_mismatch');
+  if (error.message.toLowerCase().includes('promotion usage limit reached'))
+    return t('ws-invoices.promotion_limit_reached');
+  return error.message;
+}
+
 /**
  * Above the form while any of its data requests meets an ended session: the
  * form stays, with everything typed in it, and sign-in opens in a new tab.

@@ -8713,6 +8713,7 @@
     "standard_invoice_tuition_owed_action": "Tạo hóa đơn theo lớp",
     "suggested_total_requires_products": "Đây là số tiền tham khảo từ danh sách hóa đơn chờ. Hãy chọn sản phẩm liên kết để tính và xác nhận tổng hóa đơn cuối cùng.",
     "total": "Tổng Cộng",
+    "total_mismatch": "Giá hoặc khuyến mãi đã thay đổi. Hãy tải lại trang và kiểm tra tổng tiền.",
     "total_sessions": "Tổng Số Buổi",
     "transaction_category": "Danh Mục Giao Dịch",
     "unknown_product": "Sản Phẩm Không Xác Định",

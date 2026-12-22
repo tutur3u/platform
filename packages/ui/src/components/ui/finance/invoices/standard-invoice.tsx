@@ -27,6 +27,7 @@ import { InvoiceDataState } from './components/invoice-data-state';
 import {
   InvoiceSessionBanner,
   liveError,
+  invoiceRefusalReason,
   notifyInvoiceCreateFailure,
 } from './components/invoice-session';
 import { InvoicePaymentSettings } from './components/invoice-payment-settings';
@@ -436,12 +437,9 @@ export function StandardInvoice({
     } catch (error) {
       if (notifyInvoiceCreateFailure(error, t)) return;
       // Show error message
-      const rawMessage = error instanceof Error ? error.message : '';
-      const friendlyMessage = rawMessage
-        .toLowerCase()
-        .includes('promotion usage limit reached')
-        ? t('ws-invoices.promotion_limit_reached')
-        : rawMessage || t('ws-invoices.failed_to_create_invoice');
+      const friendlyMessage =
+        invoiceRefusalReason(error, t) ||
+        t('ws-invoices.failed_to_create_invoice');
       toast(
         t('ws-invoices.error_creating_invoice', {
           error: friendlyMessage,

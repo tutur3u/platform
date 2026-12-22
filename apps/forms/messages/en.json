@@ -8713,6 +8713,7 @@
     "standard_invoice_tuition_owed_action": "Create class invoice",
     "suggested_total_requires_products": "This is a reference amount from pending invoices. Select a linked product to calculate and confirm the final invoice total.",
     "total": "Total",
+    "total_mismatch": "The price or discount has changed. Reload the page and check the total.",
     "total_sessions": "Total Sessions",
     "transaction_category": "Transaction Category",
     "unknown_product": "Unknown Product",
