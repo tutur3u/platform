@@ -11,6 +11,8 @@ import { type NextRequest, NextResponse } from 'next/server';
 import { resolveSessionAuthContext } from '@/lib/api-auth';
 import { createCalendarOptimizer } from './tools';
 
+const UPDATE_BATCH = 20;
+
 export interface DateRange {
   start: dayjs.Dayjs;
   end: dayjs.Dayjs;
@@ -93,7 +95,9 @@ export async function POST(
       const newFlexibleEvents: Event[] = (flexibleEventsData || []).map(
         (event) => ({
           id: event.id,
-          name: event.title,
+          // The scheduler needs a name and logs it, so it gets the id. An event
+          // without a title stays out of the schedule.
+          name: event.title && event.id,
           range: {
             start: dayjs(event.start_at),
             end: dayjs(event.end_at),
@@ -148,58 +152,32 @@ export async function POST(
             message: 'Saving new schedule...',
           });
 
-          const eventsToInsert = newScheduledEvents.filter(
-            (event) =>
-              !newFlexibleEvents.some((existing) => existing.id === event.id)
-          );
+          // Every event is scheduled as one block under its own id.
+          const eventIds = new Set(newFlexibleEvents.map(({ id }) => id));
+          if (newScheduledEvents.some(({ id }) => !eventIds.has(id)))
+            throw new Error('Failed to save new schedule: unknown event');
 
-          const eventsToUpsert = newScheduledEvents.map((event) => ({
-            id: event.id,
-            ws_id: wsId,
-            // task_id: event.taskId,
-            title: event.name,
-            start_at: event.range.start.toISOString(),
-            end_at: event.range.end.toISOString(),
-            locked: event.locked ?? false,
-          }));
-
-          if (eventsToUpsert.length > 0) {
-            const { error } = await sbAdmin
-              .from('workspace_calendar_events')
-              .upsert(eventsToUpsert);
-
+          // Only the times are written. Titles stay as they are stored.
+          for (let i = 0; i < newScheduledEvents.length; i += UPDATE_BATCH) {
+            const results = await Promise.all(
+              newScheduledEvents.slice(i, i + UPDATE_BATCH).map((event) =>
+                sbAdmin
+                  .from('workspace_calendar_events')
+                  .update({
+                    start_at: event.range.start.toISOString(),
+                    end_at: event.range.end.toISOString(),
+                  })
+                  .eq('id', event.id)
+                  .eq('ws_id', wsId)
+              )
+            );
+            const error = results.find((result) => result.error)?.error;
             if (error) {
               console.error(
-                `[AUTO-SCHEDULE-${requestId}] Failed to upsert events:`,
+                `[AUTO-SCHEDULE-${requestId}] Failed to update events:`,
                 error
               );
               throw new Error(`Failed to save new schedule: ${error.message}`);
-            }
-          }
-
-          // Prepare new events for insertion
-          if (eventsToInsert.length > 0) {
-            const insertData = eventsToInsert.map((event) => ({
-              ws_id: wsId,
-              task_id: event.taskId,
-              title: event.name,
-              start_at: event.range.start.toISOString(),
-              end_at: event.range.end.toISOString(),
-              locked: false,
-            }));
-
-            const { error: insertError } = await sbAdmin
-              .from('workspace_calendar_events')
-              .insert(insertData);
-
-            if (insertError) {
-              console.error(
-                `[AUTO-SCHEDULE-${requestId}] Failed to insert events:`,
-                insertError
-              );
-              throw new Error(
-                `Failed to save new schedule: ${insertError.message}`
-              );
             }
           }
 

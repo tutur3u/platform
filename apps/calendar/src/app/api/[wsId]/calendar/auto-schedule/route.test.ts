@@ -1,0 +1,145 @@
+import dayjs from 'dayjs';
+import { NextRequest } from 'next/server';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({
+  createAdminClient: vi.fn(),
+  schedule: vi.fn(),
+}));
+
+vi.mock('@tuturuuu/ai/scheduling/algorithm', async (importOriginal) => {
+  const original =
+    await importOriginal<typeof import('@tuturuuu/ai/scheduling/algorithm')>();
+  mocks.schedule.mockImplementation(original.scheduleWithFlexibleEvents);
+  return { ...original, scheduleWithFlexibleEvents: mocks.schedule };
+});
+vi.mock('@tuturuuu/supabase/next/server', () => ({
+  createAdminClient: mocks.createAdminClient,
+}));
+vi.mock('@tuturuuu/utils/workspace-helper', () => ({
+  getPermissions: vi.fn(),
+}));
+vi.mock('@/lib/api-auth', () => ({ resolveSessionAuthContext: vi.fn() }));
+vi.mock('./tools', () => ({ createCalendarOptimizer: vi.fn() }));
+
+import { POST } from './route';
+
+const WS_ID = '00000000-0000-4000-8000-000000000001';
+const STORED_TITLE = 'QUJD'.repeat(10);
+const start = dayjs().add(3, 'day').hour(10).startOf('hour');
+const row = (id: string, title: string, is_encrypted: boolean) => ({
+  id,
+  ws_id: WS_ID,
+  title,
+  is_encrypted,
+  start_at: start.toISOString(),
+  end_at: start.add(1, 'hour').toISOString(),
+  locked: false,
+  task_id: null,
+});
+
+function schedule(rows: ReturnType<typeof row>[], updateError?: Error) {
+  const update = vi.fn();
+  // There is no insert or upsert here, so a call to one fails the request.
+  mocks.createAdminClient.mockResolvedValue({
+    from: () => ({
+      select: () => ({
+        eq: () => ({ eq: async () => ({ data: rows, error: null }) }),
+      }),
+      update: (values: unknown) => ({
+        eq: (_id: string, id: string) => ({
+          eq: async (_ws: string, wsId: string) => {
+            update(id, wsId, values);
+            return { error: updateError ?? null };
+          },
+        }),
+      }),
+    }),
+  });
+  const response = POST(
+    new NextRequest(
+      `https://calendar.test/api/${WS_ID}/calendar/auto-schedule?stream=false`,
+      {
+        method: 'POST',
+        headers: { 'x-internal-trigger-secret-key': 'synthetic' },
+      }
+    ),
+    { params: Promise.resolve({ wsId: WS_ID }) }
+  );
+  return { response, update };
+}
+
+describe('the automatic schedule of a workspace', () => {
+  const logs: unknown[][] = [];
+
+  beforeEach(() => {
+    vi.stubEnv('INTERNAL_TRIGGER_SECRET_KEY', 'synthetic');
+    logs.length = 0;
+    const log = (...args: unknown[]) => logs.push(args);
+    vi.stubGlobal('console', { ...console, log, warn: log, error: log });
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  it('writes the times of each event and nothing else', async () => {
+    const { response, update } = schedule([
+      row('event-1', STORED_TITLE, true),
+      row('event-2', 'Planning', false),
+    ]);
+    expect((await response).status).toBe(200);
+    expect(update.mock.calls.map(([id]) => id).sort()).toEqual([
+      'event-1',
+      'event-2',
+    ]);
+    for (const [, wsId, values] of update.mock.calls) {
+      expect(wsId).toBe(WS_ID);
+      expect(Object.keys(values).sort()).toEqual(['end_at', 'start_at']);
+    }
+  });
+
+  it('keeps titles out of the logs', async () => {
+    const { response } = schedule([
+      row('event-1', STORED_TITLE, true),
+      row('event-2', 'Planning', false),
+    ]);
+    await response;
+    const written = JSON.stringify(logs);
+    expect(written).toContain('Scheduling complete');
+    expect(written).not.toContain('Planning');
+    expect(written).not.toContain(STORED_TITLE);
+  });
+
+  it('leaves an event without a title alone', async () => {
+    const { response, update } = schedule([row('event-1', '', false)]);
+    expect((await response).status).toBe(200);
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('writes nothing when the schedule names another event', async () => {
+    mocks.schedule.mockReturnValueOnce({
+      events: [
+        {
+          id: 'event-9',
+          name: 'event-9',
+          range: { start, end: start.add(1, 'hour') },
+          taskId: 'event-1',
+        },
+      ],
+      logs: [],
+    });
+    const { response, update } = schedule([row('event-1', 'Planning', false)]);
+    expect((await response).status).toBe(500);
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('reports a failed update', async () => {
+    const { response } = schedule(
+      [row('event-1', 'Planning', false)],
+      new Error('no connection')
+    );
+    expect((await response).status).toBe(500);
+  });
+});
