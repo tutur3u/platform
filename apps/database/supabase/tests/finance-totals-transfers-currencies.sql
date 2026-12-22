@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(17);
+select plan(23);
 
 create function pg_temp.tot(n integer) returns uuid language sql immutable
 as $$ select ('00223021-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid $$;
@@ -11,10 +11,11 @@ insert into public.workspaces(id, name, creator_id) values (pg_temp.tot(10), 'Mi
 delete from public.workspace_default_permissions where ws_id = pg_temp.tot(10);
 insert into public.workspace_configs(ws_id, id, value) values (pg_temp.tot(10), 'DEFAULT_CURRENCY', 'VND')
 on conflict (ws_id, id) do update set value = excluded.value;
--- Rates dated today win over any seeded rate.
-insert into public.currency_exchange_rates(base_currency, target_currency, rate, date)
-values ('USD', 'VND', 25000, current_date)
-on conflict (base_currency, target_currency, date) do update set rate = excluded.rate;
+delete from public.currency_exchange_rates;
+insert into public.currency_exchange_rates(base_currency, target_currency, rate, date) values
+  ('USD', 'VND', 20000, current_date - 10),
+  ('USD', 'VND', 22000, current_date - 7),
+  ('USD', 'VND', 25000, current_date);
 insert into private.workspace_wallets(id, ws_id, name, currency) values
   (pg_temp.tot(20), pg_temp.tot(10), 'Cash', 'VND'),
   (pg_temp.tot(21), pg_temp.tot(10), 'Savings', 'VND'),
@@ -92,7 +93,31 @@ select is(private.finance_report_currency(pg_temp.tot(10)), 'VND', 'mixed wallet
 select is(private.finance_report_currency(pg_temp.tot(10), array[pg_temp.tot(22)]), 'USD', 'one wallet reports in its own currency');
 reset role;
 
+create function pg_temp.converted(at timestamptz) returns numeric language plpgsql as $$
+begin
+  update public.wallet_transactions set taken_at = at where id = pg_temp.tot(34);
+  return (select flow_amount from private.visible_finance_flows(pg_temp.tot(10), pg_temp.tot(1)) where id = pg_temp.tot(34));
+end $$;
+select is(pg_temp.converted(now() - interval '5 days'), -44000::numeric,
+  'a day without a rate uses the last rate before it, not the latest');
+select is(pg_temp.converted(now() - interval '20 days'), -40000::numeric,
+  'a day before the first rate uses the first one');
+update public.workspaces set timezone = 'Asia/Ho_Chi_Minh' where id = pg_temp.tot(10);
+select is(pg_temp.converted((current_date - 7)::timestamp at time zone 'UTC' - interval '3 hours'), -44000::numeric,
+  'the day is the one of the workspace');
+select results_eq(
+  $$select * from private.finance_transaction_rates('00223021-0000-4000-8000-000000000010',
+      array['00223021-0000-4000-8000-000000000030', '00223021-0000-4000-8000-000000000034']::uuid[])$$,
+  $$values ('00223021-0000-4000-8000-000000000034'::uuid, 'VND'::text, 22000::numeric)$$,
+  'rows of another currency get the rate of their day');
+
 insert into public.currencies(code, name) values ('XTS', 'Test currency') on conflict (code) do nothing;
+delete from public.workspace_configs where ws_id = pg_temp.tot(10) and id = 'DEFAULT_CURRENCY';
+select is(private.finance_report_currency(pg_temp.tot(10)), 'VND',
+  'without a workspace currency, the one with the most transactions');
+insert into private.workspace_wallets(id, ws_id, name, currency) values (pg_temp.tot(23), pg_temp.tot(10), 'Empty', 'XTS');
+select is(private.finance_report_currency(pg_temp.tot(10), array[pg_temp.tot(20), pg_temp.tot(21), pg_temp.tot(23)]), 'VND',
+  'an empty wallet does not decide the currency');
 update private.workspace_wallets set currency = 'XTS' where id = pg_temp.tot(22);
 select results_eq(
   $$select sum(flow_amount), bool_or(flow_estimated)
@@ -103,7 +128,10 @@ update private.workspace_wallets set currency = 'USD' where ws_id = pg_temp.tot(
 select is(private.finance_report_currency(pg_temp.tot(10)), 'USD',
   'wallets that share a currency keep it, whatever the workspace currency');
 select ok(not has_function_privilege('authenticated', 'private.visible_finance_flows(uuid,uuid,boolean,uuid[])', 'execute')
-  and not has_function_privilege('authenticated', 'private.finance_report_rates(uuid,uuid[])', 'execute')
+  and not has_function_privilege('authenticated', 'private.finance_report_wallets(uuid,uuid[])', 'execute')
+  and not has_function_privilege('authenticated', 'private.finance_day_rates(uuid,uuid[])', 'execute')
+  and not has_function_privilege('authenticated', 'private.finance_transaction_rates(uuid,uuid[],uuid[])', 'execute')
+  and not has_function_privilege('authenticated', 'private.finance_workspace_zone(uuid,text)', 'execute')
   and not has_function_privilege('authenticated', 'private.finance_report_currency(uuid,uuid[])', 'execute'),
   'members cannot call the rule directly');
 select ok(not has_function_privilege('anon', 'public.get_transaction_stats(uuid,uuid,uuid[],uuid[],uuid[],uuid[],text,text,timestamptz,timestamptz)', 'execute')

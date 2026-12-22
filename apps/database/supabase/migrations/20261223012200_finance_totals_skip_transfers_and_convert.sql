@@ -4,8 +4,9 @@
 -- private.visible_finance_flows adds the amount that counts towards a total to
 -- the rows of private.visible_finance_transactions. A total over wallets that
 -- share one currency stays in that currency. A total over several currencies
--- is in the workspace currency at the latest rate, and is marked as estimated.
--- An amount without a rate is left out of the total and marks it as estimated.
+-- converts each amount at the rate of its day, and is marked as estimated. An
+-- amount without a rate is left out of the total and marks it as estimated.
+-- The currency and the rates come from 20261223011900_finance_report_currency.sql.
 --
 -- Requires 20261223001500_finance_transaction_visibility_rule.sql. Signatures
 -- and grants of the public functions are unchanged. Safe to apply again. No
@@ -17,88 +18,6 @@ set local lock_timeout = '5s';
 -- ---------------------------------------------------------------------------
 -- The rule
 -- ---------------------------------------------------------------------------
-
-create or replace function private.finance_report_currency(
-  _ws_id uuid,
-  _wallet_ids uuid[] default null
-)
-returns text
-language sql
-stable
-security invoker
-set search_path = pg_catalog, pg_temp
-as $$
-  select case
-    when count(distinct upper(wallet.currency)) = 1
-      then min(upper(wallet.currency))
-    else coalesce(
-      (
-        select upper(btrim(config.value))
-        from public.workspace_configs config
-        where config.ws_id = _ws_id
-          and config.id = 'DEFAULT_CURRENCY'
-          and upper(btrim(config.value)) ~ '^[A-Z]{3}$'
-      ),
-      'USD'
-    )
-  end
-  from private.workspace_wallets wallet
-  where wallet.ws_id = _ws_id
-    and (_wallet_ids is null or wallet.id = any(_wallet_ids))
-$$;
-
-revoke all on function private.finance_report_currency(uuid, uuid[])
-  from public, anon, authenticated;
-grant execute on function private.finance_report_currency(uuid, uuid[])
-  to service_role;
-
-comment on function private.finance_report_currency(uuid, uuid[]) is
-  'The currency of a Finance total over these wallets, or over the whole workspace: their shared currency, otherwise the workspace currency.';
-
--- public.get_exchange_rate reads its table without a schema name, so public
--- stays on the search path.
-create or replace function private.finance_report_rates(
-  _ws_id uuid,
-  _wallet_ids uuid[]
-)
-returns table (wallet_id uuid, rate numeric)
-language sql
-stable
-security invoker
-rows 20
-set search_path = pg_catalog, public, pg_temp
-as $$
-  with report as materialized (
-    select private.finance_report_currency(_ws_id, _wallet_ids) as currency
-  ),
-  wallets as (
-    select
-      wallet.id,
-      coalesce(upper(wallet.currency), report.currency) as currency
-    from private.workspace_wallets wallet
-    cross join report
-    where wallet.ws_id = _ws_id
-      and (_wallet_ids is null or wallet.id = any(_wallet_ids))
-  ),
-  rates as materialized (
-    select
-      used.currency,
-      case
-        when used.currency = report.currency then 1
-        else public.get_exchange_rate(used.currency, report.currency)
-      end as rate
-    from (select distinct wallets.currency from wallets) used
-    cross join report
-  )
-  select wallets.id, case when rates.rate > 0 then rates.rate end
-  from wallets
-  join rates on rates.currency = wallets.currency
-$$;
-
-revoke all on function private.finance_report_rates(uuid, uuid[])
-  from public, anon, authenticated;
-grant execute on function private.finance_report_rates(uuid, uuid[])
-  to service_role;
 
 -- Like the function it reads, this one has no SET clause so that it can be
 -- planned as part of its caller. Every name is qualified.
@@ -141,14 +60,24 @@ as $$
   select
     txn.*,
     linked.is_transfer,
-    case when not linked.is_transfer then txn.amount * rates.rate end,
+    case
+      when linked.is_transfer then null
+      when wallet.foreign_currency is null then txn.amount
+      else txn.amount * rates.rate
+    end,
     not linked.is_transfer
-      and (txn.amount_hidden or rates.rate is distinct from 1)
+      and (txn.amount_hidden or wallet.foreign_currency is not null)
   from private.visible_finance_transactions(
     _ws_id, _actor_id, _whole_workspace
   ) txn
-  left join private.finance_report_rates(_ws_id, _wallet_ids) rates
-    on rates.wallet_id = txn.wallet_id
+  left join private.finance_report_wallets(_ws_id, _wallet_ids) wallet
+    on wallet.wallet_id = txn.wallet_id
+  left join private.finance_day_rates(_ws_id, _wallet_ids) rates
+    on rates.currency = wallet.foreign_currency
+    and rates.day = least(
+      greatest((txn.taken_at at time zone wallet.zone_name)::date, wallet.first_rate_day),
+      wallet.last_rate_day
+    )
   cross join lateral (
     select
       exists (
