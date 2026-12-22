@@ -1,0 +1,72 @@
+# EASY Learning Center (React Native)
+
+Parent app for EASY Learning Center, built on Tuturuuu with Expo and React
+Native. Parents sign in with their Tuturuuu account (password or email code,
+the same native endpoints as `apps/mobile`) and see each linked child's results,
+grades, feedback and invoices in English or Vietnamese.
+
+It has the same features and screens as the Flutter app in
+`apps/easy-learning-center`. The two have separate application IDs, so both can
+be installed on one device. Change behavior in both apps together.
+
+## Run locally
+
+The app needs a development build; Expo Go does not include its native modules.
+`ios/` and `android/` are generated from `app.config.ts` and are not committed.
+
+```sh
+bun run ios       # or: bun run android
+bun run start     # later runs, when only TypeScript changed
+```
+
+An Android emulator reaches services on the computer after:
+
+```sh
+adb reverse tcp:7803 tcp:7803
+adb reverse tcp:8001 tcp:8001
+```
+
+Rerun `bun run prebuild` after changing `app.config.ts`, a plugin or a native
+dependency.
+
+## Configuration
+
+Set these environment variables when starting or building. They are public
+client values. Release builds refuse sign-in until all are set, with HTTPS URLs:
+
+- `NEXT_PUBLIC_SUPABASE_URL` (development default `http://127.0.0.1:8001`)
+- `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
+- `API_BASE_URL` (defaults to `http://127.0.0.1:7803` in development and
+  `https://tuturuuu.com` in release)
+- `TURNSTILE_SITE_KEY` and `TURNSTILE_BASE_URL`, optional in development, where
+  the local server skips the security check
+
+`APP_VARIANT` picks the identity from `distribution/identity.json`:
+`development` (default), `staging` or `production`.
+
+## Data handling
+
+The app calls only EASY parent API v1 (`/api/v1/partners/easy/parent/...`) with
+the parent's Bearer token. Responses stay in memory and are cleared on child
+switch, sign-out, account change, authorization loss and any failed refresh. The
+session lives in the iOS keychain or Android keystore. If the server is
+unreachable when an expired session needs a refresh, the app keeps the session
+and loads no data until the refresh succeeds.
+
+## Release signing
+
+`plugins/with-easy-release-signing.js` replaces the Expo template's debug-signed
+Android release. A release task fails unless the protected CI environment
+provides `EASY_ANDROID_KEYSTORE_PATH`, `EASY_ANDROID_KEYSTORE_PASSWORD`,
+`EASY_ANDROID_KEY_ALIAS` and `EASY_ANDROID_KEY_PASSWORD`. No workflow publishes
+this app.
+
+## Checks
+
+```sh
+bun run type-check
+bun run test
+```
+
+`react` and `typescript` follow the repository versions, not Expo's suggested
+ones, so `expo install --check` ignores them.

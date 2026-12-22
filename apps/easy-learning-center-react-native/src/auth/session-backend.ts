@@ -1,0 +1,192 @@
+import {
+  type AuthClient as AuthClientClass,
+  isAuthRetryableFetchError,
+  type Session,
+  type SupportedStorage,
+} from '@supabase/auth-js';
+import { isRecord } from '../data/models';
+import { OfflineError } from '../data/request';
+import { decodeClaims } from './jwt';
+import { requiresAccountMfa } from './required-mfa-policy';
+
+/** auth-js exports the class as a value only. */
+type AuthClient = InstanceType<typeof AuthClientClass>;
+
+/** The parts of a session the sign-in rules read. */
+export type AuthSession = {
+  access_token: string;
+  user: Pick<Session['user'], 'id' | 'email' | 'app_metadata' | 'factors'>;
+  expires_at?: number;
+};
+
+/**
+ * The Supabase session operations sign-in needs, behind one seam so the
+ * sign-in and second-step rules are testable without a live project. Failed
+ * calls reject with the Supabase auth error.
+ */
+export interface SessionBackend {
+  readonly currentSession: AuthSession | null;
+  /** Restores the stored session. */
+  start(): Promise<void>;
+  /** Every session change: sign-in, refresh, step-up and sign-out. */
+  onSessionChange(listener: (session: AuthSession | null) => void): void;
+  /** Replaces the local session with one from a platform refresh token. */
+  hydrate(refreshToken: string): Promise<void>;
+  /**
+   * The current access token, refreshed when expired; null once the session
+   * can't be refreshed. Throws OfflineError, keeping the session, if the
+   * refresh can't be reached within `limitMs`.
+   */
+  freshAccessToken(limitMs?: number): Promise<string | null>;
+  /**
+   * Whether the session still needs an authenticator step: the account
+   * requires MFA by policy, or it has a verified factor and is at aal1.
+   */
+  needsSecondFactor(session: AuthSession): boolean;
+  /** IDs of the account's verified authenticator-app (TOTP) factors. */
+  verifiedTotpFactorIds(): Promise<string[]>;
+  /** Opens a new challenge for the factor and verifies the code against it. */
+  challengeAndVerify(factorId: string, code: string): Promise<void>;
+  /** Refreshes the session so the required-MFA policy is current. */
+  refresh(): Promise<void>;
+  /** Revokes this device's session and clears it locally, even offline. */
+  signOut(): Promise<void>;
+}
+
+const EXPIRY_MARGIN_SECONDS = 30;
+/** The client retries an unreachable refresh for far longer than this. */
+const REFRESH_LIMIT_MS = 10_000;
+
+export class SupabaseSessionBackend implements SessionBackend {
+  private session: AuthSession | null = null;
+  private readonly listeners = new Set<(s: AuthSession | null) => void>();
+
+  constructor(
+    private readonly auth: AuthClient,
+    private readonly storage: SupportedStorage,
+    private readonly storageKey: string,
+    private readonly refreshLimitMs = REFRESH_LIMIT_MS
+  ) {}
+
+  get currentSession(): AuthSession | null {
+    return this.session;
+  }
+
+  async start(): Promise<void> {
+    // Read directly so an expired session still opens offline; the first
+    // request refreshes it.
+    this.session = parseStored(await this.storage.getItem(this.storageKey));
+    this.auth.onAuthStateChange((event, session) => {
+      // Reports null when its refresh is offline, which is not a sign-out.
+      if (event !== 'INITIAL_SESSION') this.set(session);
+    });
+  }
+
+  onSessionChange(listener: (session: AuthSession | null) => void): void {
+    this.listeners.add(listener);
+  }
+
+  async hydrate(refreshToken: string): Promise<void> {
+    const { error } = await this.auth.refreshSession({
+      refresh_token: refreshToken,
+    });
+    if (error) throw error;
+  }
+
+  async freshAccessToken(
+    limitMs = this.refreshLimitMs
+  ): Promise<string | null> {
+    const session = this.session;
+    if (!session) return null;
+    const expiresAt = session.expires_at ?? 0;
+    if (expiresAt - EXPIRY_MARGIN_SECONDS > Date.now() / 1000) {
+      return session.access_token;
+    }
+    const { data, error } = await this.boundedRefresh(limitMs);
+    if (isAuthRetryableFetchError(error)) throw new OfflineError();
+    return error ? null : (data.session?.access_token ?? null);
+  }
+
+  /**
+   * Joins a refresh the client already started, or starts one. Gives up
+   * waiting after the limit; the refresh itself carries on.
+   */
+  private async boundedRefresh(limitMs: number) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const limit = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new OfflineError()), limitMs);
+    });
+    try {
+      return await Promise.race([this.auth.getSession(), limit]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  needsSecondFactor(session: AuthSession): boolean {
+    if (requiresAccountMfa(session)) return true;
+    const claims = decodeClaims(session.access_token);
+    // Unknown assurance: keep the portal closed.
+    if (!claims) return true;
+    const enrolled = session.user.factors?.some(
+      (factor) => factor.status === 'verified'
+    );
+    return Boolean(enrolled) && claims.aal !== 'aal2';
+  }
+
+  async verifiedTotpFactorIds(): Promise<string[]> {
+    const { data, error } = await this.auth.mfa.listFactors();
+    if (error) throw error;
+    return data.totp
+      .filter((factor) => factor.status === 'verified')
+      .map((factor) => factor.id);
+  }
+
+  async challengeAndVerify(factorId: string, code: string): Promise<void> {
+    const { error } = await this.auth.mfa.challengeAndVerify({
+      factorId,
+      code,
+    });
+    if (error) throw error;
+  }
+
+  async refresh(): Promise<void> {
+    // The original denial stands when the refresh fails.
+    await this.auth.refreshSession();
+  }
+
+  async signOut(): Promise<void> {
+    try {
+      // The client's default scope would end the parent's other devices too.
+      await this.auth.signOut({ scope: 'local' });
+    } finally {
+      // Revocation can fail offline; this device forgets the session anyway.
+      await this.storage.removeItem(this.storageKey);
+      if (this.session) this.set(null);
+    }
+  }
+
+  private set(session: AuthSession | null): void {
+    this.session = session;
+    for (const listener of [...this.listeners]) listener(session);
+  }
+}
+
+function parseStored(raw: string | null): AuthSession | null {
+  if (!raw) return null;
+  try {
+    const value: unknown = JSON.parse(raw);
+    if (
+      isRecord(value) &&
+      typeof value.access_token === 'string' &&
+      typeof value.refresh_token === 'string' &&
+      isRecord(value.user) &&
+      typeof value.user.id === 'string'
+    ) {
+      return value as unknown as AuthSession;
+    }
+  } catch {
+    // Unreadable: treat as signed out.
+  }
+  return null;
+}

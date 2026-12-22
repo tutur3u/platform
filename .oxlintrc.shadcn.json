@@ -63,6 +63,7 @@
     "**/routeTree.gen.ts",
     "**/dist/**",
     "apps/backend/**",
+    "apps/easy-learning-center-react-native/**",
     "apps/lumen/app/**",
     "apps/mobile/**",
     "apps/tanstack-web/**",

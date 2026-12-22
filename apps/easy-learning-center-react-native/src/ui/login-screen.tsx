@@ -1,0 +1,274 @@
+import { type ComponentProps, useRef } from 'react';
+import {
+  KeyboardAvoidingView,
+  Platform,
+  type TextInput as NativeTextInput,
+  ScrollView,
+  StyleSheet,
+  View,
+} from 'react-native';
+import {
+  Button,
+  HelperText,
+  Text,
+  TextInput,
+  useTheme,
+} from 'react-native-paper';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import type { AuthService } from '../auth/auth-service';
+import {
+  type SecurityChallenge,
+  TurnstileChallenge,
+} from '../auth/security-check';
+import { useStrings } from '../l10n/context';
+import type { StringKey } from '../l10n/strings';
+import { Notice, useAnnouncement } from './notice';
+import { SecurityCheckHost } from './security-check-host';
+import { type LoginMode, useLogin } from './use-login';
+
+const submitLabel: Record<LoginMode, StringKey> = {
+  password: 'signIn',
+  otpEmail: 'sendCode',
+  otpCode: 'verifyCode',
+  mfaCode: 'mfaVerify',
+};
+
+export function LoginScreen(props: {
+  auth: AuthService;
+  challenge: SecurityChallenge;
+  /** Required configuration this build is missing. */
+  missingConfig: string[];
+}) {
+  const { t } = useStrings();
+  const { colors } = useTheme();
+  const login = useLogin(props.auth, props.challenge);
+  const { mode, busy, checking, error } = login;
+  const misconfigured = props.missingConfig.length > 0;
+  const locked = misconfigured || busy;
+  useAnnouncement(checking ? t('securityChecking') : null);
+
+  return (
+    <SafeAreaView style={[styles.fill, { backgroundColor: colors.background }]}>
+      <KeyboardAvoidingView
+        style={styles.fill}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
+        <ScrollView
+          contentContainerStyle={styles.scroll}
+          keyboardShouldPersistTaps="handled"
+        >
+          <View style={styles.form}>
+            <Text
+              variant="headlineMedium"
+              accessibilityRole="header"
+              style={[styles.brand, { color: colors.primary }]}
+            >
+              {t('appName')}
+            </Text>
+            <Text variant="bodySmall" style={styles.powered}>
+              {t('poweredBy')}
+            </Text>
+            <Text variant="titleLarge" style={styles.heading}>
+              {t('signInTitle')}
+            </Text>
+            <Text variant="bodyMedium" style={styles.subtitle}>
+              {t('signInSubtitle')}
+            </Text>
+            {misconfigured ? (
+              <Notice
+                text={t('configMissing', {
+                  names: props.missingConfig.join(', '),
+                })}
+              />
+            ) : null}
+            <LoginFields
+              login={login}
+              locked={locked}
+              pendingEmail={props.auth.pendingSecondFactorEmail}
+            />
+            {error ? (
+              <View style={styles.error}>
+                <Notice text={t(error.key, error.args)} />
+              </View>
+            ) : null}
+            <Button
+              testID="submitButton"
+              mode="contained"
+              disabled={locked}
+              loading={busy}
+              onPress={() => void login.submit()}
+              style={styles.submit}
+              contentStyle={styles.submitContent}
+            >
+              {t(submitLabel[mode])}
+            </Button>
+            {checking ? (
+              <View style={styles.secondary}>
+                <Text
+                  accessibilityLiveRegion="polite"
+                  style={styles.checkingText}
+                >
+                  {t('securityChecking')}
+                </Text>
+                <Button testID="cancelCheck" onPress={login.cancelCheck}>
+                  {t('cancel')}
+                </Button>
+              </View>
+            ) : mode === 'mfaCode' ? (
+              <Button
+                testID="mfaCancel"
+                style={styles.secondary}
+                disabled={busy}
+                onPress={() => void login.cancelSecondFactor()}
+              >
+                {t('mfaCancel')}
+              </Button>
+            ) : (
+              <Button
+                testID="switchMode"
+                style={styles.secondary}
+                disabled={locked}
+                onPress={() =>
+                  login.switchMode(
+                    mode === 'otpEmail' ? 'password' : 'otpEmail'
+                  )
+                }
+              >
+                {t(
+                  mode === 'password'
+                    ? 'useCodeInstead'
+                    : mode === 'otpEmail'
+                      ? 'usePasswordInstead'
+                      : 'changeEmail'
+                )}
+              </Button>
+            )}
+          </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
+      {props.challenge instanceof TurnstileChallenge ? (
+        <SecurityCheckHost challenge={props.challenge} />
+      ) : null}
+    </SafeAreaView>
+  );
+}
+
+function LoginFields(props: {
+  login: ReturnType<typeof useLogin>;
+  locked: boolean;
+  pendingEmail: string | null;
+}) {
+  const { t } = useStrings();
+  const { login, locked } = props;
+  const passwordField = useRef<NativeTextInput>(null);
+
+  if (login.mode === 'mfaCode' || login.mode === 'otpCode') {
+    const mfa = login.mode === 'mfaCode';
+    return (
+      <View>
+        {mfa ? (
+          <Text
+            variant="titleMedium"
+            accessibilityRole="header"
+            style={styles.mfaTitle}
+          >
+            {t('mfaTitle')}
+          </Text>
+        ) : null}
+        <Text variant="bodyMedium" style={styles.intro}>
+          {mfa
+            ? t('mfaBody', { email: props.pendingEmail ?? login.address })
+            : t('codeSent', { email: login.address })}
+        </Text>
+        <Field
+          key={login.mode}
+          testID={mfa ? 'mfaCodeField' : 'codeField'}
+          label={t(mfa ? 'mfaCode' : 'code')}
+          value={login.code}
+          onChangeText={login.setCode}
+          invalid={login.invalid.code}
+          disabled={locked}
+          autoFocus
+          keyboardType="number-pad"
+          autoComplete="one-time-code"
+          textContentType="oneTimeCode"
+          onSubmitEditing={() => void login.submit()}
+        />
+      </View>
+    );
+  }
+  const withPassword = login.mode === 'password';
+  return (
+    <View style={styles.fields}>
+      <Field
+        testID="emailField"
+        label={t('email')}
+        value={login.email}
+        onChangeText={login.setEmail}
+        invalid={login.invalid.email}
+        disabled={locked}
+        keyboardType="email-address"
+        autoCapitalize="none"
+        autoCorrect={false}
+        autoComplete="email"
+        textContentType="username"
+        returnKeyType={withPassword ? 'next' : 'done'}
+        onSubmitEditing={() => {
+          if (withPassword) passwordField.current?.focus();
+        }}
+      />
+      {withPassword ? (
+        <Field
+          testID="passwordField"
+          ref={passwordField}
+          label={t('password')}
+          value={login.password}
+          onChangeText={login.setPassword}
+          invalid={login.invalid.password}
+          disabled={locked}
+          secureTextEntry
+          autoCapitalize="none"
+          autoCorrect={false}
+          autoComplete="current-password"
+          textContentType="password"
+          onSubmitEditing={() => void login.submit()}
+        />
+      ) : null}
+    </View>
+  );
+}
+
+function Field({
+  invalid,
+  ...input
+}: ComponentProps<typeof TextInput> & { invalid?: StringKey }) {
+  const { t } = useStrings();
+  return (
+    <View>
+      <TextInput mode="outlined" error={Boolean(invalid)} {...input} />
+      {invalid ? (
+        <HelperText type="error" accessibilityLiveRegion="polite">
+          {t(invalid)}
+        </HelperText>
+      ) : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  scroll: { flexGrow: 1, justifyContent: 'center', padding: 24 },
+  form: { width: '100%', maxWidth: 440, alignSelf: 'center' },
+  brand: { textAlign: 'center', fontWeight: '700' },
+  powered: { textAlign: 'center', marginTop: 4 },
+  heading: { marginTop: 32 },
+  subtitle: { marginTop: 8, marginBottom: 24 },
+  fields: { gap: 16 },
+  mfaTitle: { marginBottom: 8 },
+  intro: { marginBottom: 16 },
+  error: { marginTop: 16 },
+  submit: { marginTop: 24, borderRadius: 26 },
+  submitContent: { minHeight: 52 },
+  secondary: { marginTop: 8 },
+  checkingText: { textAlign: 'center' },
+});

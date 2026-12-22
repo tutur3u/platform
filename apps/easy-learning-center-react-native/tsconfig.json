@@ -1,0 +1,10 @@
+{
+  "extends": "expo/tsconfig.base",
+  "compilerOptions": {
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "resolveJsonModule": true,
+    "types": ["jest", "node", "react-native"]
+  },
+  "include": ["index.tsx", "app.config.ts", "src", "test"]
+}

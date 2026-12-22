@@ -7,6 +7,7 @@
   "apps/cms": "0.39.0",
   "apps/database": "1.45.0",
   "apps/drive": "0.34.0",
+  "apps/easy-learning-center-react-native": "0.1.0",
   "apps/external": "0.6.1",
   "apps/finance": "0.36.0",
   "apps/hive": "0.27.0",

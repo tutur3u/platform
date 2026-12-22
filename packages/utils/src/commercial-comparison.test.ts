@@ -9,6 +9,7 @@ const INTERNAL_NON_COMMERCIAL_APP_DIRECTORIES = new Set([
   'mount-acceptance-signer', // Internal receipt signer Worker, not sold.
   'lumen', // Free local research app without an account or paid tier.
   'easy-learning-center', // Partner Flutter parent app for EASY Learning Center, not a self-serve tier entitlement.
+  'easy-learning-center-react-native', // Partner React Native parent app for EASY Learning Center, not a self-serve tier entitlement.
 ]);
 
 const appKeyByDirectory: Record<string, string> = Object.fromEntries(

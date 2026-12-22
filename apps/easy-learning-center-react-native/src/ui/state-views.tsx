@@ -1,0 +1,147 @@
+import { type ReactElement, useState } from 'react';
+import {
+  RefreshControl,
+  type RefreshControlProps,
+  ScrollView,
+  StyleSheet,
+  View,
+} from 'react-native';
+import { Button, Icon, Text, useTheme } from 'react-native-paper';
+import type { ApiFailure } from '../data/parent-api';
+import { useStrings } from '../l10n/context';
+import type { StringKey } from '../l10n/strings';
+import type { IconName } from './icon';
+
+export type Refresher = ReactElement<RefreshControlProps>;
+
+/** Pull-to-refresh that spins only for a pull, not for other loads. */
+export function useRefresher(onRefresh: () => Promise<void>): Refresher {
+  const [pulling, setPulling] = useState(false);
+  const { colors } = useTheme();
+  return (
+    <RefreshControl
+      refreshing={pulling}
+      tintColor={colors.primary}
+      colors={[colors.primary]}
+      onRefresh={() => {
+        setPulling(true);
+        void onRefresh().finally(() => setPulling(false));
+      }}
+    />
+  );
+}
+
+const failureKeys: Record<ApiFailure, StringKey> = {
+  offline: 'offline',
+  unauthenticated: 'sessionExpired',
+  forbidden: 'forbidden',
+  notFound: 'notFound',
+  rateLimited: 'rateLimited',
+  invalidRequest: 'invalidRequest',
+  unavailable: 'unavailable',
+  malformed: 'loadFailed',
+};
+
+/**
+ * Centered message with an icon and optional actions, scrollable so
+ * pull-to-refresh and large text keep working.
+ */
+export function MessageView(props: {
+  icon: IconName;
+  title: string;
+  body?: string;
+  onRetry?: () => void;
+  onSignOut?: () => void;
+  refresher: Refresher;
+}) {
+  const { t } = useStrings();
+  const { colors } = useTheme();
+  return (
+    <ScrollView
+      contentContainerStyle={styles.message}
+      refreshControl={props.refresher}
+      alwaysBounceVertical
+    >
+      <Icon source={props.icon} size={48} color={colors.primary} />
+      <Text variant="titleMedium" style={styles.title}>
+        {props.title}
+      </Text>
+      {props.body ? (
+        <Text variant="bodyMedium" style={styles.body}>
+          {props.body}
+        </Text>
+      ) : null}
+      {props.onRetry ? (
+        <Button
+          mode="outlined"
+          icon="refresh"
+          onPress={props.onRetry}
+          style={styles.action}
+        >
+          {t('retry')}
+        </Button>
+      ) : null}
+      {props.onSignOut ? (
+        <Button onPress={props.onSignOut}>{t('signOut')}</Button>
+      ) : null}
+    </ScrollView>
+  );
+}
+
+export function ErrorView(props: {
+  failure: ApiFailure | null;
+  onRetry: () => void;
+  onSignOut: () => void;
+  refresher: Refresher;
+}) {
+  const { t } = useStrings();
+  const { failure } = props;
+  const accessIssue = failure === 'forbidden' || failure === 'invalidRequest';
+  return (
+    <MessageView
+      icon={failure === 'offline' ? 'cloud-off' : 'error-outline'}
+      title={t(failure ? failureKeys[failure] : 'loadFailed')}
+      body={accessIssue ? t('retryAccess') : undefined}
+      onRetry={props.onRetry}
+      onSignOut={accessIssue ? props.onSignOut : undefined}
+      refresher={props.refresher}
+    />
+  );
+}
+
+/** Fixed-geometry placeholder rows for a cold load. */
+export function SkeletonList({ refresher }: { refresher: Refresher }) {
+  const { colors } = useTheme();
+  return (
+    <ScrollView
+      testID="skeleton"
+      accessibilityState={{ busy: true }}
+      contentContainerStyle={styles.list}
+      refreshControl={refresher}
+    >
+      {[0, 1, 2, 3].map((row) => (
+        <View
+          key={row}
+          style={[
+            styles.placeholder,
+            { backgroundColor: colors.elevation.level5 },
+          ]}
+        />
+      ))}
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  message: {
+    flexGrow: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+  },
+  title: { marginTop: 16, textAlign: 'center' },
+  body: { marginTop: 8, textAlign: 'center' },
+  action: { marginTop: 20 },
+  list: { padding: 16, gap: 12 },
+  placeholder: { height: 84, borderRadius: 12 },
+});

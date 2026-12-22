@@ -56,6 +56,10 @@
       "component": "drive",
       "package-name": "@tuturuuu/drive"
     },
+    "apps/easy-learning-center-react-native": {
+      "component": "easy-learning-center-react-native",
+      "package-name": "@tuturuuu/easy-learning-center-react-native"
+    },
     "apps/external": {
       "component": "external",
       "package-name": "@tuturuuu/external"

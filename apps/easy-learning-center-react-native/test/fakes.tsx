@@ -1,0 +1,270 @@
+// Synthetic fixtures only. No real people, IDs or accounts.
+import { render } from '@testing-library/react-native';
+import type {
+  AuthResult,
+  AuthService,
+  ParentUser,
+} from '../src/auth/auth-service';
+import type { SecurityChallenge } from '../src/auth/security-check';
+import { CHILDREN_PATH, ParentApi } from '../src/data/parent-api';
+import type { Fetch } from '../src/data/request';
+import type { Language } from '../src/l10n/strings';
+import { AppSession } from '../src/state/app-session';
+import { App } from '../src/ui/app';
+
+export const childA = '00000000-0000-4000-8000-000000000001';
+export const childB = '00000000-0000-4000-8000-000000000011';
+export const parent: ParentUser = {
+  id: 'parent-1',
+  email: 'parent@example.test',
+};
+
+const nameOf = (id: string) => (id === childA ? 'Sam' : 'Lee');
+
+export const childrenJson = (ids = [childA, childB]) => ({
+  children: ids.map((id) => ({ id, name: nameOf(id) })),
+});
+
+export function detailJson(id: string, { empty = false } = {}) {
+  const results = [
+    {
+      id: '00000000-0000-4000-8000-000000000002',
+      title: id === childA ? 'Reading' : 'Speaking',
+      result: 'Completed' as string | null,
+      grade: '8/10' as string | null,
+      feedback: 'Good progress.' as string | null,
+      publishedAt: '2026-01-01T00:00:00Z',
+    },
+    {
+      id: '00000000-0000-4000-8000-000000000004',
+      title: 'Writing',
+      result: null,
+      grade: null,
+      feedback: null,
+      publishedAt: '2025-12-01T00:00:00+07:00',
+    },
+  ];
+  const invoices = [
+    {
+      id: '00000000-0000-4000-8000-000000000003',
+      amount: '150000',
+      paidAmount: '50000',
+      currency: 'VND',
+      publishedAt: '2026-01-02T00:00:00Z',
+    },
+  ];
+  return {
+    child: { id, name: nameOf(id) },
+    results: empty ? [] : results,
+    invoices: empty ? [] : invoices,
+  };
+}
+
+export type FakeResponse = {
+  status: number;
+  body: string;
+  headers?: Record<string, string>;
+};
+type Route = () => FakeResponse;
+
+export const json = (body: unknown, status = 200): FakeResponse => ({
+  status,
+  body: JSON.stringify(body),
+});
+export const status = (code: number, body = ''): FakeResponse => ({
+  status: code,
+  body,
+});
+
+export const headersOf = (values: Record<string, string> = {}) =>
+  ({
+    get: (name: string) => values[name.toLowerCase()] ?? null,
+  }) as unknown as Headers;
+
+/** Records every request and answers from `routes` keyed by path. */
+export class FakeBackend {
+  readonly requests: { path: string; url: string; init: RequestInit }[] = [];
+
+  constructor(readonly routes: Record<string, Route>) {}
+
+  readonly fetch: Fetch = async (url, init) => {
+    const path = url.replace(/^https:\/\/[^/]+/, '');
+    this.requests.push({ path, url, init });
+    const answer = this.routes[path]?.() ?? status(404);
+    return {
+      status: answer.status,
+      headers: headersOf(answer.headers),
+      text: async () => answer.body,
+    } as Response;
+  };
+}
+
+export const childPath = (id: string) => `${CHILDREN_PATH}/${id}`;
+
+export const apiFor = (
+  backend: FakeBackend,
+  token: string | null = 'token-1'
+) =>
+  new ParentApi({
+    apiBase: 'https://api.example.test',
+    token: async () => token,
+    fetch: backend.fetch,
+  });
+
+export const twoChildren = () =>
+  new FakeBackend({
+    [CHILDREN_PATH]: () => json(childrenJson()),
+    [childPath(childA)]: () => json(detailJson(childA)),
+    [childPath(childB)]: () => json(detailJson(childB, { empty: true })),
+  });
+
+export class FakeAuth implements AuthService {
+  currentUser: ParentUser | null;
+  pendingSecondFactorEmail: string | null = null;
+  nextResult: AuthResult = { status: 'ok' };
+  nextMfaFailure: Extract<AuthResult, { status: 'failed' }> | null = null;
+  /** Primary sign-in leaves a partial session that needs `mfaCode`. */
+  requireSecondFactor = false;
+  mfaCode = '654321';
+  readonly calls: string[] = [];
+  /** Security check tokens each request carried, in order. */
+  readonly tokens: (string | null | undefined)[] = [];
+  signOuts = 0;
+  private readonly listeners: ((user: ParentUser | null) => void)[] = [];
+
+  constructor(user: ParentUser | null = null) {
+    this.currentUser = user;
+  }
+
+  emit(user: ParentUser | null) {
+    this.currentUser = user;
+    for (const listener of this.listeners) listener(user);
+  }
+
+  async start() {}
+
+  onUserChange(listener: (user: ParentUser | null) => void) {
+    this.listeners.push(listener);
+  }
+
+  async accessToken() {
+    return this.currentUser ? 'token-1' : null;
+  }
+
+  private primary(email: string): AuthResult {
+    if (this.nextResult.status !== 'ok') return this.nextResult;
+    if (this.requireSecondFactor) {
+      this.pendingSecondFactorEmail = email;
+      return { status: 'secondFactor' };
+    }
+    this.emit({ id: `parent-${email}`, email });
+    return this.nextResult;
+  }
+
+  async passwordLogin(email: string, _password: string, token?: string | null) {
+    this.calls.push(`password:${email}`);
+    this.tokens.push(token);
+    return this.primary(email);
+  }
+
+  async sendOtp(email: string, token?: string | null) {
+    this.calls.push(`send:${email}`);
+    this.tokens.push(token);
+    return this.nextResult;
+  }
+
+  async verifyOtp(email: string, code: string) {
+    this.calls.push(`verify:${email}:${code}`);
+    return this.primary(email);
+  }
+
+  async verifySecondFactor(code: string): Promise<AuthResult> {
+    this.calls.push(`mfa:${code}`);
+    const email = this.pendingSecondFactorEmail;
+    if (!email) return { status: 'failed', failure: 'sessionLost' };
+    const failure = this.nextMfaFailure;
+    if (failure) {
+      this.nextMfaFailure = null;
+      if (failure.failure === 'mfaRequired') {
+        this.pendingSecondFactorEmail = null;
+      }
+      return failure;
+    }
+    if (code !== this.mfaCode) {
+      return { status: 'failed', failure: 'mfaInvalidCode' };
+    }
+    this.pendingSecondFactorEmail = null;
+    this.emit({ id: `parent-${email}`, email });
+    return { status: 'ok' };
+  }
+
+  async cancelSecondFactor() {
+    this.calls.push('mfaCancel');
+    this.pendingSecondFactorEmail = null;
+    await this.signOut();
+  }
+
+  async signOut() {
+    this.signOuts++;
+    this.emit(null);
+  }
+}
+
+/**
+ * A security check that hands out a new token per call, or holds until
+ * cancelled when `hold` is set.
+ */
+export class FakeChallenge implements SecurityChallenge {
+  issued = 0;
+  hold = false;
+  failNext = false;
+
+  constructor(readonly required = true) {}
+
+  async obtain(signal: AbortSignal): Promise<string | null> {
+    if (this.hold) {
+      await new Promise<void>((resolve) => {
+        signal.addEventListener('abort', () => resolve());
+      });
+      return null;
+    }
+    if (this.failNext) {
+      this.failNext = false;
+      return null;
+    }
+    return `synthetic-check-${++this.issued}`;
+  }
+}
+
+/** Renders the whole app on fakes, with its first load finished. */
+export async function renderApp(options: {
+  auth?: FakeAuth;
+  backend?: FakeBackend;
+  challenge?: SecurityChallenge;
+  language?: Language;
+  missingConfig?: string[];
+}) {
+  const auth = options.auth ?? new FakeAuth();
+  const backend = options.backend ?? twoChildren();
+  const session = new AppSession(
+    auth,
+    new ParentApi({
+      apiBase: 'https://api.example.test',
+      token: () => auth.accessToken(),
+      fetch: backend.fetch,
+    })
+  );
+  await session.start();
+  await render(
+    <App
+      services={{
+        auth,
+        session,
+        challenge: options.challenge ?? new FakeChallenge(),
+        missingConfig: options.missingConfig ?? [],
+        language: options.language ?? 'en',
+      }}
+    />
+  );
+  return { auth, backend, session };
+}

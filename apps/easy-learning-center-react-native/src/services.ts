@@ -1,0 +1,83 @@
+import { AuthClient } from '@supabase/auth-js';
+import Constants from 'expo-constants';
+import { getLocales } from 'expo-localization';
+import { AppState, Platform } from 'react-native';
+import { TuturuuuAuthService } from './auth/auth-service';
+import { secureSessionStorage } from './auth/secure-session-storage';
+import {
+  disabledSecurityChallenge,
+  TurnstileChallenge,
+} from './auth/security-check';
+import { SupabaseSessionBackend } from './auth/session-backend';
+import {
+  isTurnstileConfigured,
+  missingForRelease,
+  readEnv,
+} from './config/env';
+import { ParentApi } from './data/parent-api';
+import type { Fetch } from './data/request';
+import { resolveLanguage } from './l10n/strings';
+import { AppSession } from './state/app-session';
+import type { AppServices } from './ui/app';
+
+const STORAGE_KEY = 'easy-parent-session';
+
+const platformFetch: Fetch = (url, init) => fetch(url, init);
+
+/** Builds the app's services and starts restoring the stored session. */
+export function createServices(): AppServices {
+  const isRelease = !__DEV__;
+  const env = readEnv(Constants.expoConfig?.extra, isRelease);
+  const missingConfig = isRelease ? missingForRelease(env) : [];
+  const language = resolveLanguage(getLocales()[0]?.languageCode);
+
+  const client = new AuthClient({
+    url: `${env.supabaseUrl || 'https://invalid.localhost'}/auth/v1`,
+    headers: { apikey: env.supabasePublishableKey },
+    storage: secureSessionStorage,
+    storageKey: STORAGE_KEY,
+    persistSession: true,
+    autoRefreshToken: true,
+    detectSessionInUrl: false,
+    fetch: (input, init) => fetch(input, { ...init, credentials: 'omit' }),
+  });
+  // Timers stop in the background, so refresh only while the app is active.
+  AppState.addEventListener('change', (state) => {
+    if (state === 'active') void client.startAutoRefresh();
+    else void client.stopAutoRefresh();
+  });
+
+  const auth = new TuturuuuAuthService({
+    session: new SupabaseSessionBackend(
+      client,
+      secureSessionStorage,
+      STORAGE_KEY
+    ),
+    apiBase: env.apiBaseUrl,
+    locale: language,
+    platform: Platform.OS === 'ios' ? 'ios' : 'android',
+    fetch: platformFetch,
+  });
+  const session = new AppSession(
+    auth,
+    new ParentApi({
+      apiBase: env.apiBaseUrl,
+      token: () => auth.accessToken(),
+      fetch: platformFetch,
+    })
+  );
+  void session.start();
+
+  return {
+    auth,
+    session,
+    missingConfig,
+    language,
+    challenge: isTurnstileConfigured(env)
+      ? new TurnstileChallenge({
+          siteKey: env.turnstileSiteKey,
+          baseUrl: env.turnstileBaseUrl,
+        })
+      : disabledSecurityChallenge,
+  };
+}
