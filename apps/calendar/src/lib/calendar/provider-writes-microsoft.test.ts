@@ -77,3 +77,27 @@ it('updates and deletes the same encoded Outlook event identity', async () => {
     Array(2).fill('/me/calendars/calendar%2Fa%2Bb%3D/events/event%2Fa%2Bb%3D')
   );
 });
+it('sends only the changed fields of an Outlook event', async () => {
+  await updateProviderEvent({
+    source,
+    existingEvent: existing,
+    event: { ...event, invitation: undefined, location: '' },
+    changedFields: ['location', 'time'],
+  });
+  expect(mocks.patch).toHaveBeenCalledExactlyOnceWith({
+    location: { displayName: '' },
+    start: { dateTime: '2026-10-07T02:00:00.000', timeZone: 'UTC' },
+    end: { dateTime: '2026-10-07T03:00:00.000', timeZone: 'UTC' },
+  });
+});
+it('does not contact Outlook when no field changed', async () => {
+  await expect(
+    updateProviderEvent({
+      source,
+      existingEvent: existing,
+      event: { ...event, color: 'RED', nativeColorChange: true },
+      changedFields: [],
+    })
+  ).resolves.toMatchObject({ externalEventId: 'event/a+b=' });
+  expect(mocks.api).not.toHaveBeenCalled();
+});

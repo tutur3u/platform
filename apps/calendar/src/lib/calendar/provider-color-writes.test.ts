@@ -169,6 +169,55 @@ describe('Google provider color-only write', () => {
       labelId
     );
   });
+  it('sends only the changed fields and keeps the provider colors', async () => {
+    await updateProviderEvent({
+      source,
+      existingEvent: existing,
+      event: { ...event, title: 'Renamed', description: 'Shortened' },
+      changedFields: ['title'],
+    });
+    expect(mocks.patch.mock.calls[0]?.[0]).toMatchObject({
+      sendUpdates: 'all',
+      requestBody: { summary: 'Renamed', colorId: '9', eventLabelId: labelId },
+    });
+    const { requestBody } = mocks.patch.mock.calls[0]?.[0];
+    for (const field of ['description', 'location', 'start', 'end'])
+      expect(requestBody).not.toHaveProperty(field);
+  });
+  it('clears a removed location', async () => {
+    await updateProviderEvent({
+      source,
+      existingEvent: existing,
+      event: { ...event, location: '' },
+      changedFields: ['location'],
+    });
+    expect(mocks.patch.mock.calls[0]?.[0].requestBody.location).toBe('');
+  });
+  it('sends a color change without the unchanged fields', async () => {
+    await updateProviderEvent({
+      source,
+      existingEvent: existing,
+      event: { ...event, color: 'CYAN', nativeColorChange: true },
+      changedFields: [],
+    });
+    expect(mocks.patch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        sendUpdates: 'none',
+        requestBody: { colorId: '7', eventLabelId: '' },
+      }),
+      expect.anything()
+    );
+  });
+  it('does not contact Google when nothing changed', async () => {
+    await updateProviderEvent({
+      source,
+      existingEvent: existing,
+      event,
+      changedFields: [],
+    });
+    expect(mocks.get).not.toHaveBeenCalled();
+    expect(mocks.patch).not.toHaveBeenCalled();
+  });
   it('maps a concurrent provider change to a visible conflict without retrying', async () => {
     mocks.patch.mockRejectedValueOnce({ code: 412 });
     await expect(

@@ -3,6 +3,12 @@ import { googleColorCompatibilityValue } from '@tuturuuu/utils/google-calendar-c
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { hydrateEventSourceColors } from '@/lib/calendar/event-source-colors';
+import {
+  changedProviderFields,
+  EVENT_TEXT_UNAVAILABLE_MESSAGE,
+  eventKeyUnavailableResponse,
+  isEventTextUnavailable,
+} from '@/lib/calendar/event-text';
 import { updateEventSchema } from '@/lib/calendar/event-update-schema';
 import { GoogleColorChoiceError } from '@/lib/calendar/google-color-choices';
 import { handleRetainedNativeMutation } from '@/lib/calendar/google-color-operations/native-generation-routes';
@@ -230,6 +236,23 @@ export async function PUT(request: Request, { params }: Params) {
       updates.description !== undefined ||
       updates.location !== undefined;
     const hasSourceUpdate = updates.source !== undefined;
+    if (
+      hasSensitiveUpdates &&
+      existingEvent.is_encrypted === true &&
+      !workspaceKey
+    )
+      return eventKeyUnavailableResponse();
+    const textUnavailable = isEventTextUnavailable(
+      existingEvent,
+      decryptedExisting
+    );
+    const changedFields = changedProviderFields(updates, {
+      title: decryptedExisting.title,
+      description: decryptedExisting.description,
+      location: decryptedExisting.location,
+      start_at: existingEvent.start_at,
+      end_at: existingEvent.end_at,
+    });
 
     const updatePayload: TablesUpdate<'workspace_calendar_events'> = {};
     const nextPlainEvent = {
@@ -303,6 +326,14 @@ export async function PUT(request: Request, { params }: Params) {
     let providerResult: Awaited<ReturnType<typeof moveProviderEvent>> = null;
     let providerWriteError: unknown = null;
     let providerSource: ResolvedCalendarSource = targetSource;
+    // Check this before the first provider call, so nothing is half done.
+    if (
+      touchesProviderFields &&
+      textUnavailable &&
+      (currentSource.provider !== 'tuturuuu' ||
+        targetSource.provider !== 'tuturuuu')
+    )
+      return eventKeyUnavailableResponse();
     if (touchesProviderFields) {
       if (sourceChanged) {
         providerResult = await moveProviderEvent({
@@ -310,12 +341,14 @@ export async function PUT(request: Request, { params }: Params) {
           toSource: targetSource,
           existingEvent,
           event: nextPlainEvent,
+          changedFields,
         });
       } else if (targetSource.provider !== 'tuturuuu') {
         providerResult = await updateProviderEvent({
           source: targetSource,
           existingEvent,
           event: nextPlainEvent,
+          changedFields,
         });
       } else if (!hasSourceUpdate) {
         const outboundSource = await resolveOutboundSyncSource({
@@ -327,6 +360,8 @@ export async function PUT(request: Request, { params }: Params) {
         if (outboundSource) {
           providerSource = outboundSource;
           try {
+            if (textUnavailable)
+              throw new Error(EVENT_TEXT_UNAVAILABLE_MESSAGE);
             providerResult = await createProviderEvent({
               source: outboundSource,
               event: nextPlainEvent,
@@ -454,17 +489,6 @@ export async function PUT(request: Request, { params }: Params) {
         updatePayload.is_encrypted = true;
       }
     } else if (hasSensitiveUpdates) {
-      if (existingEvent?.is_encrypted === true) {
-        return NextResponse.json(
-          {
-            error:
-              'Cannot update encrypted event: encryption key unavailable. Please contact your workspace administrator.',
-            code: 'E2EE_KEY_UNAVAILABLE',
-          },
-          { status: 400 }
-        );
-      }
-
       if (updates.title !== undefined) {
         updatePayload.title = updates.title;
       }

@@ -1,0 +1,214 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({
+  authorize: vi.fn(),
+  createProvider: vi.fn(),
+  decryptEvent: vi.fn(),
+  encryptEvent: vi.fn(),
+  eventSource: vi.fn(),
+  getWorkspaceKey: vi.fn(),
+  moveProvider: vi.fn(),
+  outboundSource: vi.fn(),
+  targetSource: vi.fn(),
+  updateProvider: vi.fn(),
+}));
+
+vi.mock(
+  '@/lib/calendar/google-color-operations/retained-generation-request-access',
+  () => ({ getCalendarRetainedGeneration: vi.fn(async () => null) })
+);
+vi.mock('@/lib/calendar-event-permission', () => ({
+  authorizeCalendarEventManagement: mocks.authorize,
+}));
+vi.mock('@/lib/calendar/provider-writes', () => ({
+  createProviderEvent: mocks.createProvider,
+  deleteProviderEvent: vi.fn(),
+  moveProviderEvent: mocks.moveProvider,
+  updateProviderEvent: mocks.updateProvider,
+}));
+vi.mock('@/lib/calendar/source-resolver', () => ({
+  resolveCalendarSource: mocks.targetSource,
+  resolveCalendarSourceForEvent: mocks.eventSource,
+}));
+vi.mock('@/lib/calendar/sync-preferences', () => ({
+  getCalendarSyncPreferences: async () => ({ settingsAvailable: true }),
+  resolveOutboundSyncSource: mocks.outboundSource,
+}));
+vi.mock('@/lib/calendar/invitations/route-support', () => ({
+  cancelGuestInvitationsBeforeDelete: vi.fn(),
+}));
+vi.mock('@/lib/calendar/recurrence/provider/readonly', () => ({
+  providerReadonlyEventResponse: async () => null,
+}));
+vi.mock('@/lib/workspace-encryption', () => ({
+  decryptEventFromStorage: mocks.decryptEvent,
+  encryptEventForStorage: mocks.encryptEvent,
+  getWorkspaceKey: mocks.getWorkspaceKey,
+}));
+
+import { PUT } from './route';
+
+const WS_ID = '00000000-0000-4000-8000-000000008611';
+const EVENT_ID = '00000000-0000-4000-8000-000000008621';
+const CONNECTION_ID = '00000000-0000-4000-8000-000000008631';
+const STORED_TITLE = 'QUJD'.repeat(10);
+const native = { provider: 'tuturuuu', workspaceCalendarId: null };
+const outlook = {
+  provider: 'microsoft',
+  connectionId: CONNECTION_ID,
+  externalCalendarId: 'calendar',
+  workspaceCalendarId: null,
+};
+const stored = {
+  id: EVENT_ID,
+  provider: 'microsoft',
+  external_calendar_id: 'calendar',
+  external_event_id: 'event',
+  title: STORED_TITLE,
+  description: '',
+  location: null,
+  start_at: '2026-08-10T09:00:00+00:00',
+  end_at: '2026-08-10T10:00:00+00:00',
+  is_encrypted: true,
+};
+const readable = { ...stored, title: 'Planning', is_encrypted: false };
+const unreadable = [
+  ['there is no key', stored],
+  ['the key does not fit', { ...stored, is_encrypted: false }],
+] as const;
+
+function put(body: unknown, row: Record<string, unknown> = stored) {
+  const update = vi.fn();
+  const query: Record<string, unknown> = {
+    single: async () => ({ data: row, error: null }),
+  };
+  for (const method of ['select', 'eq']) query[method] = () => query;
+  query.update = (payload: unknown) => {
+    update(payload);
+    return query;
+  };
+  mocks.authorize.mockResolvedValue({
+    sbAdmin: { from: () => query },
+    userId: 'user-1',
+    wsId: WS_ID,
+  });
+  const response = PUT(
+    new Request(`https://calendar.test/events/${EVENT_ID}`, {
+      method: 'PUT',
+      body: JSON.stringify(body),
+      headers: { 'content-type': 'application/json' },
+    }),
+    { params: Promise.resolve({ wsId: WS_ID, eventId: EVENT_ID }) }
+  );
+  return { response, update };
+}
+
+function expectNothingSent() {
+  expect(mocks.createProvider).not.toHaveBeenCalled();
+  expect(mocks.moveProvider).not.toHaveBeenCalled();
+  expect(mocks.updateProvider).not.toHaveBeenCalled();
+}
+
+describe('event text sent to an external calendar', () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    mocks.decryptEvent.mockResolvedValue(readable);
+    mocks.encryptEvent.mockImplementation(async (_wsId, fields) => ({
+      ...fields,
+      is_encrypted: true,
+    }));
+    mocks.eventSource.mockResolvedValue(outlook);
+    mocks.getWorkspaceKey.mockResolvedValue(Buffer.alloc(32));
+    mocks.outboundSource.mockResolvedValue(null);
+    mocks.updateProvider.mockResolvedValue({
+      provider: 'microsoft',
+      externalCalendarId: 'calendar',
+      externalEventId: 'event',
+    });
+  });
+
+  it.each([
+    [{ title: 'Launch' }, ['title']],
+    [{ start_at: '2026-08-10T08:00:00.000Z' }, ['time']],
+    [{ title: 'Planning', location: 'Room 1', description: '' }, ['location']],
+    [
+      {
+        title: 'Planning',
+        start_at: '2026-08-10T09:00:00.000Z',
+        end_at: '2026-08-10T10:00:00.000Z',
+      },
+      [],
+    ],
+  ])('names only the fields that %j changes', async (body, changedFields) => {
+    const { response } = put(body);
+    expect((await response).status).toBe(200);
+    expect(mocks.updateProvider).toHaveBeenCalledWith(
+      expect.objectContaining({ changedFields })
+    );
+  });
+
+  it.each(unreadable)('refuses an edit when %s', async (_name, decrypted) => {
+    mocks.decryptEvent.mockResolvedValue(decrypted);
+    const { response, update } = put({ start_at: '2026-08-10T08:00:00.000Z' });
+    const result = await response;
+    expect(result.status).toBe(400);
+    expect(await result.json()).toMatchObject({ code: 'E2EE_KEY_UNAVAILABLE' });
+    expectNothingSent();
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['into', native, outlook],
+    ['out of', outlook, native],
+  ])('refuses a move %s an external calendar', async (_name, from, to) => {
+    mocks.decryptEvent.mockResolvedValue(stored);
+    mocks.eventSource.mockResolvedValue(from);
+    mocks.targetSource.mockResolvedValue(to);
+    const { response, update } = put({
+      source: { provider: 'microsoft', connectionId: CONNECTION_ID },
+    });
+    expect((await response).status).toBe(400);
+    expectNothingSent();
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('refuses new text without a key before anything is sent', async () => {
+    mocks.decryptEvent.mockResolvedValue(stored);
+    mocks.getWorkspaceKey.mockResolvedValue(null);
+    mocks.eventSource.mockResolvedValue(native);
+    mocks.outboundSource.mockResolvedValue(outlook);
+    const { response, update } = put(
+      { title: 'Launch' },
+      { ...stored, provider: 'tuturuuu' }
+    );
+    expect((await response).status).toBe(400);
+    expectNothingSent();
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('keeps a time change here and marks the copy as failed', async () => {
+    mocks.decryptEvent.mockResolvedValue(stored);
+    mocks.eventSource.mockResolvedValue(native);
+    mocks.outboundSource.mockResolvedValue(outlook);
+    const { response, update } = put(
+      { start_at: '2026-08-10T08:00:00.000Z' },
+      { ...stored, provider: 'tuturuuu' }
+    );
+    expect((await response).status).toBe(200);
+    expectNothingSent();
+    expect(update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        start_at: '2026-08-10T08:00:00.000Z',
+        sync_status: 'failed',
+      })
+    );
+  });
+
+  it('still edits readable text that is marked as encrypted', async () => {
+    const row = { ...stored, title: 'Planning' };
+    mocks.decryptEvent.mockResolvedValue({ ...row, is_encrypted: false });
+    const { response } = put({ title: 'Launch' }, row);
+    expect((await response).status).toBe(200);
+    expect(mocks.updateProvider).toHaveBeenCalledOnce();
+  });
+});

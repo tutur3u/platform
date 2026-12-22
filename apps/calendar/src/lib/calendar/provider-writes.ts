@@ -6,6 +6,7 @@ import type { GoogleProviderColorChoice } from '@tuturuuu/types/primitives/googl
 import type { GoogleEventColor } from '@tuturuuu/utils/google-calendar-colors';
 import { GOOGLE_COLOR_IDS } from '@tuturuuu/utils/google-calendar-colors';
 import type { MeetingInvitationInput } from '@tuturuuu/utils/meeting-invitations';
+import type { ProviderEventField } from './event-text';
 import {
   GoogleColorChoiceError,
   resolveGoogleColorChoice,
@@ -153,6 +154,40 @@ function toMicrosoftEvent(event: ProviderEventInput) {
   };
 }
 
+/** The parts of a Google event that belong to the changed fields. */
+function toGoogleEventPatch(
+  event: ProviderEventInput,
+  changedFields: ProviderEventField[]
+): calendar_v3.Schema$Event {
+  const full = toGoogleEvent(event);
+  const patch: calendar_v3.Schema$Event = {};
+  if (changedFields.includes('title')) patch.summary = full.summary;
+  if (changedFields.includes('description'))
+    patch.description = full.description;
+  if (changedFields.includes('location')) patch.location = event.location || '';
+  if (changedFields.includes('time')) {
+    patch.start = full.start;
+    patch.end = full.end;
+  }
+  return patch;
+}
+
+/** The parts of an Outlook event that belong to the changed fields. */
+function toMicrosoftEventPatch(
+  event: ProviderEventInput,
+  changedFields: ProviderEventField[]
+) {
+  const full = toMicrosoftEvent(event);
+  return {
+    ...(changedFields.includes('title') ? { subject: full.subject } : {}),
+    ...(changedFields.includes('description') ? { body: full.body } : {}),
+    ...(changedFields.includes('location') ? { location: full.location } : {}),
+    ...(changedFields.includes('time')
+      ? { start: full.start, end: full.end }
+      : {}),
+  };
+}
+
 function normalizeExistingProviderEvent(event: ExistingExternalEvent) {
   const provider = event.provider as ExternalProvider | undefined;
   const externalCalendarId =
@@ -290,8 +325,10 @@ export async function updateProviderEvent(args: {
   source: ResolvedCalendarSource;
   existingEvent: ExistingExternalEvent;
   event: ProviderEventInput;
+  /** Limits the update to these fields. Without it every field is sent. */
+  changedFields?: ProviderEventField[];
 }): Promise<ProviderEventWriteResult | null> {
-  const { source, existingEvent, event } = args;
+  const { source, existingEvent, event, changedFields } = args;
   if (event.providerColor && source.provider !== 'google')
     throw new GoogleColorChoiceError(
       'Google color choice requires a Google calendar'
@@ -308,6 +345,10 @@ export async function updateProviderEvent(args: {
     throw new GoogleColorChoiceError(
       'Event does not belong to the selected calendar'
     );
+  const changesGoogleColor =
+    source.provider === 'google' &&
+    (!!event.providerColor || !!(event.nativeColorChange && event.color));
+  if (changedFields?.length === 0 && !changesGoogleColor) return existing;
 
   if (source.provider === 'google') {
     const calendar = google.calendar({
@@ -340,7 +381,9 @@ export async function updateProviderEvent(args: {
       );
     const payload: calendar_v3.Schema$Event = event.providerColorOnly
       ? {}
-      : toGoogleEvent(event);
+      : changedFields
+        ? toGoogleEventPatch(event, changedFields)
+        : toGoogleEvent(event);
     delete payload.colorId;
     let labelVersion: number | undefined;
     if (selected) {
@@ -365,7 +408,10 @@ export async function updateProviderEvent(args: {
         {
           calendarId: existing.externalCalendarId,
           eventId: existing.externalEventId,
-          sendUpdates: event.providerColorOnly ? 'none' : 'all',
+          sendUpdates:
+            event.providerColorOnly || changedFields?.length === 0
+              ? 'none'
+              : 'all',
           ...(labelVersion === undefined
             ? {}
             : { eventLabelVersion: labelVersion }),
@@ -404,7 +450,11 @@ export async function updateProviderEvent(args: {
       `/me/calendars/${encodeURIComponent(existing.externalCalendarId)}/events/${encodeURIComponent(existing.externalEventId)}`
     )
     .header('Prefer', 'IdType="ImmutableId"')
-    .patch(toMicrosoftEvent(event));
+    .patch(
+      changedFields
+        ? toMicrosoftEventPatch(event, changedFields)
+        : toMicrosoftEvent(event)
+    );
 
   return existing;
 }
@@ -458,8 +508,10 @@ export async function moveProviderEvent(args: {
   toSource: ResolvedCalendarSource;
   existingEvent: ExistingExternalEvent;
   event: ProviderEventInput;
+  /** Used when the event keeps its provider copy. A new copy gets it all. */
+  changedFields?: ProviderEventField[];
 }): Promise<ProviderEventWriteResult | null> {
-  const { fromSource, toSource, existingEvent, event } = args;
+  const { fromSource, toSource, existingEvent, event, changedFields } = args;
   const existing = normalizeExistingProviderEvent(existingEvent);
 
   if (!existing || fromSource.provider === 'tuturuuu') {
@@ -530,6 +582,7 @@ export async function moveProviderEvent(args: {
         external_event_id: response.data.id,
       },
       event,
+      changedFields,
     });
     return updated;
   }
