@@ -34,6 +34,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import {
   type DbPortfolioPayload,
+  portfolioCurrencies,
   productTableOn,
   toLotContext,
   toS1RateTable,
@@ -173,6 +174,7 @@ export async function POST(
   const seriesById = new Map((data.series ?? []).map((s) => [s.id, s]));
 
   const lotRows = data.lots ?? [];
+  const currencies = portfolioCurrencies(data.products, lotRows);
   const activeTableFor = (productId: string) =>
     productTableOn(data.rate_tables ?? [], tablesById, productId, from);
   const contextsById = new Map<string, LotContext>();
@@ -301,8 +303,9 @@ export async function POST(
     }
   }
 
+  // One amount of cash cannot be raised from sales in different currencies.
   let cashNeed = null;
-  if (parsed.data.cash_need) {
+  if (parsed.data.cash_need && !currencies.hasMixed) {
     try {
       const plan = planCashNeed(
         visibleContexts,
@@ -372,8 +375,12 @@ export async function POST(
     rateOffset: parsed.data.rate_offset ?? 0,
     hasHiddenConfidentialLots: data.has_hidden_confidential_lots,
     hasUnpriceableLots,
+    hasMixedCurrencies: currencies.hasMixed,
+    currency: currencies.currency,
     totals:
-      data.has_hidden_confidential_lots || hasUnpriceableLots
+      data.has_hidden_confidential_lots ||
+      hasUnpriceableLots ||
+      currencies.hasMixed
         ? null
         : {
             bestTerminalValue: totalBestTerminal,
@@ -385,7 +392,7 @@ export async function POST(
               ? totalBestWithReinvest - totalBestTerminal
               : null,
           },
-    lots: lotPlans,
+    lots: currencies.label(lotPlans),
     cashNeed,
     rollover: rolloverPlan,
     rolloverError,

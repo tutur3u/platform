@@ -103,8 +103,12 @@ export function ProjectionView({
   }, [initialProjection, fetchProjection]);
 
   const hideTotals = globalHidden || (data?.hasHiddenConfidentialLots ?? false);
-  const money = (amount: number | null | undefined, forceHide = false) =>
-    formatInstrumentMoney(amount, locale, currency, globalHidden || forceHide);
+  const totalsCurrency = data?.currency ?? currency;
+  const money = (
+    amount: number | null | undefined,
+    forceHide = false,
+    code = totalsCurrency
+  ) => formatInstrumentMoney(amount, locale, code, globalHidden || forceHide);
 
   const visibleLotIds = (data?.lots ?? [])
     .filter((l) => !l.isRedacted)
@@ -221,6 +225,14 @@ export function ProjectionView({
         </Alert>
       )}
 
+      {data?.hasMixedCurrencies && (
+        <Alert>
+          <AlertDescription>
+            {t('stats.mixed_currencies_hint')}
+          </AlertDescription>
+        </Alert>
+      )}
+
       {data && (
         <>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
@@ -280,7 +292,7 @@ export function ProjectionView({
               lotIds={visibleLotIds}
               series={data.lotReturnSeries}
               locale={locale}
-              currency={currency}
+              currency={totalsCurrency}
               hidden={globalHidden}
             />
           )}
@@ -289,7 +301,7 @@ export function ProjectionView({
             <ReturnVsCouponsChart
               data={data.returnVsCoupons}
               locale={locale}
-              currency={currency}
+              currency={totalsCurrency}
               hidden={globalHidden}
             />
           )}
@@ -363,7 +375,11 @@ export function ProjectionView({
                       </TableCell>
                       <TableCell className="text-right">
                         <span className="font-mono tabular-nums">
-                          {money(row.returnToDate, row.isRedacted)}
+                          {money(
+                            row.returnToDate,
+                            row.isRedacted,
+                            row.currency ?? currency
+                          )}
                         </span>
                       </TableCell>
                       <TableCell>{row.planSaleDate ?? '—'}</TableCell>
@@ -376,7 +392,11 @@ export function ProjectionView({
                       </TableCell>
                       <TableCell className="text-right">
                         <span className="font-mono tabular-nums">
-                          {money(row.planReturn, row.isRedacted)}
+                          {money(
+                            row.planReturn,
+                            row.isRedacted,
+                            row.currency ?? currency
+                          )}
                         </span>
                       </TableCell>
                     </TableRow>
@@ -420,7 +440,7 @@ export function ProjectionView({
                   showReal={showReal}
                   reinvestEnabled={reinvest}
                   locale={locale}
-                  currency={currency}
+                  currency={totalsCurrency}
                   hidden={globalHidden}
                 />
 

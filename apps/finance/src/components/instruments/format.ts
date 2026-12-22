@@ -1,4 +1,14 @@
 import { FINANCE_HIDDEN_AMOUNT } from '@tuturuuu/ui/finance/shared/charts/use-finance-confidential-visibility';
+import type { InstrumentLotRow, InstrumentProduct } from './types';
+
+/** The currency a lot is held in, whatever the workspace uses today. */
+export function lotCurrency(
+  lot: Pick<InstrumentLotRow, 'product_id'>,
+  products: InstrumentProduct[],
+  fallback: string
+): string {
+  return products.find((p) => p.id === lot.product_id)?.currency ?? fallback;
+}
 
 export function formatInstrumentMoney(
   value: number | null | undefined,

@@ -53,8 +53,24 @@ export function OptimiserView({ wsId, lots, currency }: OptimiserViewProps) {
     (l) => l.status === 'holding' && !l.is_redacted
   );
 
-  const money = (amount: number | null | undefined, masked = false) =>
-    formatInstrumentMoney(amount, locale, currency, globalHidden || masked);
+  const money = (
+    amount: number | null | undefined,
+    masked = false,
+    code = result?.currency
+  ) =>
+    formatInstrumentMoney(
+      amount,
+      locale,
+      code ?? currency,
+      globalHidden || masked
+    );
+
+  const rolloverMoney = (amount: number) =>
+    money(
+      amount,
+      false,
+      result?.lots.find((l) => l.lotId === result.rollover?.lotId)?.currency
+    );
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -256,6 +272,14 @@ export function OptimiserView({ wsId, lots, currency }: OptimiserViewProps) {
             </Alert>
           )}
 
+          {result.hasMixedCurrencies && (
+            <Alert>
+              <AlertDescription>
+                {t('stats.mixed_currencies_hint')}
+              </AlertDescription>
+            </Alert>
+          )}
+
           <div className="grid gap-4 lg:grid-cols-2">
             <Card>
               <CardHeader>
@@ -289,7 +313,11 @@ export function OptimiserView({ wsId, lots, currency }: OptimiserViewProps) {
                       <div className="font-mono text-sm tabular-nums">
                         {plan.isRedacted
                           ? formatInstrumentMoney(null, locale, currency, true)
-                          : money(plan.bestSale?.terminalValue)}
+                          : money(
+                              plan.bestSale?.terminalValue,
+                              false,
+                              plan.currency
+                            )}
                       </div>
                     </div>
 
@@ -309,7 +337,11 @@ export function OptimiserView({ wsId, lots, currency }: OptimiserViewProps) {
                           }
                         >
                           {plan.bestWithReinvest.valueDelta >= 0 ? '+' : ''}
-                          {money(plan.bestWithReinvest.valueDelta)}
+                          {money(
+                            plan.bestWithReinvest.valueDelta,
+                            false,
+                            plan.currency
+                          )}
                         </Badge>
                       </div>
                     )}
@@ -365,7 +397,7 @@ export function OptimiserView({ wsId, lots, currency }: OptimiserViewProps) {
                     <CardTitle>{t('optimiser.rollover_heading')}</CardTitle>
                     <CardDescription>
                       {t('optimiser.rollover_topup', {
-                        amount: money(result.rollover.topUp),
+                        amount: rolloverMoney(result.rollover.topUp),
                       })}
                     </CardDescription>
                   </CardHeader>
@@ -379,7 +411,7 @@ export function OptimiserView({ wsId, lots, currency }: OptimiserViewProps) {
                           result.rollover.gain >= 0 ? 'default' : 'secondary'
                         }
                       >
-                        {money(result.rollover.gain)}
+                        {rolloverMoney(result.rollover.gain)}
                       </Badge>
                     </div>
                   </CardContent>

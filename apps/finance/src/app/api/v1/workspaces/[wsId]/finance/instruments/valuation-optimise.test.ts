@@ -161,7 +161,7 @@ describe('finance instruments value and optimise routes', () => {
     });
 
     const res = await GET(
-      new Request('http://test/value?on=2026-07-04&curve=1'),
+      new Request('http://test/value?on=2026-07-04'),
       { params: Promise.resolve({ wsId: WS_ID }) }
     );
     expect(res.status).toBe(200);
@@ -171,7 +171,7 @@ describe('finance instruments value and optimise routes', () => {
     expect(body.totals).toBeNull();
     // Public lot matches exact day-184 model.py value: 3 * 4,587,397 = 13,762,191
     expect(body.lots[0].breakdown.tableReturn).toBe(13_762_191);
-    expect(body.lots[0].payoffCurve.length).toBeGreaterThan(10);
+    expect(body.lots[0].payoffCurve).toBeNull();
     // Confidential lot hides quantity, tier, breakdown, rateChanges, payoffCurve
     expect(body.lots[1].isRedacted).toBe(true);
     expect(body.lots[1].quantity).toBeNull();

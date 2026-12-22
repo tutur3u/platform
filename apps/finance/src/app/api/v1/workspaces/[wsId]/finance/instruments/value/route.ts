@@ -21,6 +21,9 @@ import { NextResponse } from 'next/server';
 import {
   buildPayoffCurve,
   type DbPortfolioPayload,
+  estimatePayoffCurveWork,
+  MAX_PAYOFF_CURVE_WORK,
+  portfolioCurrencies,
   toLotContext,
   toS1RateTable,
 } from '../portfolio-math';
@@ -83,6 +86,12 @@ export async function GET(
   }
   const includeChanges = url.searchParams.get('changes') !== '0';
   const includeCurve = url.searchParams.get('curve') === '1';
+  if (includeCurve && !lotIdFilter) {
+    return NextResponse.json(
+      { message: 'curve requires lotId' },
+      { status: 400 }
+    );
+  }
 
   const { data, error } = await callPrivateInstrumentRpc<DbPortfolioPayload>(
     sbAdmin,
@@ -113,6 +122,7 @@ export async function GET(
       { status: 404 }
     );
   }
+  const currencies = portfolioCurrencies(data.products, lots);
 
   let totalPrincipal = 0;
   let totalTableReturn = 0;
@@ -193,14 +203,17 @@ export async function GET(
     let changesList = null;
     let lastDate = null;
     let curve = null;
+    const curveTooLarge =
+      includeCurve && estimatePayoffCurveWork(ctx) > MAX_PAYOFF_CURVE_WORK;
     try {
       changesList = includeChanges
         ? rateChanges(effectiveLot, ctx.table, asOf)
         : null;
       lastDate = lastSaleDate(effectiveLot, ctx.table);
-      curve = includeCurve
-        ? buildPayoffCurve({ ...ctx, lot: effectiveLot })
-        : null;
+      curve =
+        includeCurve && !curveTooLarge
+          ? buildPayoffCurve({ ...ctx, lot: effectiveLot })
+          : null;
     } catch {
       // keep per-lot error without failing whole response
     }
@@ -217,12 +230,13 @@ export async function GET(
       rateChanges: changesList,
       lastSaleDate: lastDate,
       payoffCurve: curve,
+      payoffCurveTooLarge: curveTooLarge,
       error: lotError,
     };
   });
 
   const totals =
-    hasRedactedInSelection || hasUnpriceableLots
+    hasRedactedInSelection || hasUnpriceableLots || currencies.hasMixed
       ? null
       : {
           principal: totalPrincipal,
@@ -235,7 +249,9 @@ export async function GET(
     asOf,
     hasHiddenConfidentialLots: hasRedactedInSelection,
     hasUnpriceableLots,
+    hasMixedCurrencies: currencies.hasMixed,
+    currency: currencies.currency,
     totals,
-    lots: valuations,
+    lots: currencies.label(valuations),
   });
 }

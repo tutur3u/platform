@@ -68,6 +68,7 @@ export interface DbPortfolioPayload {
     id: string;
     product_name: string;
     issuer_name: string;
+    currency?: string;
     face_value: number;
   }>;
   series: DbSeriesRow[];
@@ -75,6 +76,37 @@ export interface DbPortfolioPayload {
   lots: DbLotRow[];
   can_view_confidential: boolean;
   has_hidden_confidential_lots: boolean;
+}
+
+/**
+ * The currencies the visible lots are held in. Amounts in different currencies
+ * have no common sum, so nothing may be added up while `hasMixed` is true.
+ */
+export function portfolioCurrencies(
+  products: DbPortfolioPayload['products'] | null,
+  lots: DbLotRow[]
+) {
+  const byProduct = new Map(
+    (products ?? []).map((p) => [p.id, p.currency?.trim().toUpperCase()])
+  );
+  const byLot = new Map<string, string | null>();
+  for (const lot of lots) {
+    if (!lot.is_redacted) {
+      byLot.set(lot.id, byProduct.get(lot.product_id) || null);
+    }
+  }
+  const used = new Set(byLot.values());
+  return {
+    /** The one currency of every visible lot, or null. */
+    currency: used.size === 1 ? ([...used][0] ?? null) : null,
+    hasMixed: used.size > 1,
+    /** The rows with each visible lot's own currency. */
+    label: <T extends object>(rows: T[]) =>
+      rows.map((row) => ({
+        ...row,
+        currency: byLot.get((row as { lotId?: string }).lotId ?? '') ?? null,
+      })),
+  };
 }
 
 export function toS1RateTable(row: DbRateTableRow): RateTable {
@@ -204,6 +236,25 @@ export interface PayoffCurvePoint {
   proceeds: number;
 }
 
+/** Days between two points of a payoff curve. */
+const CURVE_STEP_DAYS = 15;
+
+/**
+ * Most work one payoff curve may take. A unit is one coupon or band looked at
+ * for one point; a lot with 3 bands over 5 years and 10 coupons takes about
+ * 2,000.
+ */
+export const MAX_PAYOFF_CURVE_WORK = 250_000;
+
+/** Upper estimate of the work for a payoff curve, without building it. */
+export function estimatePayoffCurveWork(ctx: LotContext): number {
+  const bands = ctx.table.bands.length;
+  const coupons = ctx.coupons.length;
+  const points =
+    lastBandDay(ctx.table) / CURVE_STEP_DAYS + 2 * (bands + coupons + 1);
+  return points * (bands + coupons + 1);
+}
+
 export function buildPayoffCurve(ctx: LotContext): PayoffCurvePoint[] {
   const maxDay = lastBandDay(ctx.table);
   const sampleDays = new Set<number>([1, maxDay]);
@@ -211,7 +262,7 @@ export function buildPayoffCurve(ctx: LotContext): PayoffCurvePoint[] {
     sampleDays.add(b.minDays);
     sampleDays.add(b.maxDays);
   }
-  for (let d = 15; d <= maxDay; d += 15) {
+  for (let d = CURVE_STEP_DAYS; d <= maxDay; d += CURVE_STEP_DAYS) {
     sampleDays.add(d);
   }
   for (const c of ctx.coupons) {

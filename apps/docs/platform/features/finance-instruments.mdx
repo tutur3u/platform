@@ -19,6 +19,15 @@ coupon or a sale must all use the product's currency. The forms list only those
 wallets, and the database refuses any other. A wallet whose currency changes
 later is refused the next time it is used.
 
+A new product uses the workspace's default currency, and any other is refused.
+If a workspace changes its default currency later, its existing products keep
+theirs, and each amount is shown in its product's currency. Lots in different
+currencies are never added together: the totals, the charts across lots and the
+cash plan are left out, and the page says why.
+
+A coupon can be linked to a transaction that already exists only when that
+transaction is for exactly the coupon's total amount.
+
 Interest rates have at most 2 decimals.
 
 ## Selling and voiding
@@ -36,6 +45,11 @@ People with permission to manage finance can void a coupon, a sale, or a lot
 from **Lot detail**. A coupon already counted in a sale stays until that sale is
 voided, and a lot stays until its coupons and sales are.
 
+A sale cannot be dated before a coupon already received for the same
+certificates, because its price would not deduct that coupon. Void the coupon
+first, or use its date or later. After a partial sale, the rest cannot be sold on
+a date before that sale. The same day is accepted in both cases.
+
 ## Dates
 
 "Today" is the date in the workspace's time zone. A workspace without one uses
@@ -44,11 +58,15 @@ Vietnam time. New entries in the forms start on the date of the person's device.
 Reinvestment and rollover plans use the rate table in force on the plan's start
 date. A version entered for a later date does not affect them until then.
 
-## Large projections
+## Large projections and charts
 
 Each projection and plan has a work limit. When a portfolio is too large for the
 chosen horizon, the projection keeps its totals and lots, leaves out the charts,
 and says so.
+
+The chart of return by sell date is calculated for one held lot at a time, when
+that lot is opened. A lot with too many bands or coupons is still priced, without
+the chart. In the API, `curve=1` needs a `lotId`.
 
 ## Retrying from the command line
 
@@ -64,6 +82,8 @@ server records one id once, so the retry cannot create a second entry. Without
 
 - Database rules: `apps/database/supabase/tests/finance-instruments-integrity-guards.sql`
 - Forms and voids: `apps/finance/src/components/instruments/lot-dialogs.test.tsx`
+- Payoff chart and currencies: `currency-and-curve.test.ts` beside the instrument
+  routes, and `apps/finance/src/components/instruments/payoff-and-currency.test.tsx`
 - Dates, tables and limits: `calendar-and-tables.test.ts` beside the instrument
   routes, and `packages/finance-core/src/instruments/projection-limits.test.ts`
 - Access and input: `packages/apis/src/finance/instruments/handler-guards.test.ts`

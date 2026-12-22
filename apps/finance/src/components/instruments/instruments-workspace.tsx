@@ -1,11 +1,13 @@
 'use client';
 
+import { useQueryClient } from '@tanstack/react-query';
 import { Plus } from '@tuturuuu/icons';
 import { Alert, AlertDescription } from '@tuturuuu/ui/alert';
 import { Button } from '@tuturuuu/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@tuturuuu/ui/tabs';
 import { useTranslations } from 'next-intl';
 import { useCallback, useEffect, useState } from 'react';
+import { lotCurrency } from './format';
 import { HoldingsView } from './holdings-view';
 import {
   AddLotDialog,
@@ -15,6 +17,7 @@ import {
   type VoidTarget,
 } from './instrument-dialogs';
 import { LotDetailView } from './lot-detail-view';
+import { payoffCurveKey } from './payoff-curve';
 import { OptimiserView } from './optimiser-view';
 import { ProjectionView } from './projection-view';
 import { RateTablesView } from './rate-tables-view';
@@ -50,6 +53,7 @@ export function InstrumentsWorkspace({
   wallets = [],
 }: InstrumentsWorkspaceProps) {
   const t = useTranslations('finance-instruments');
+  const queryClient = useQueryClient();
   const [tab, setTab] = useState<InstrumentTab>('holdings');
   const [portfolio, setPortfolio] = useState<PortfolioResponse>(
     initialPortfolio ?? {
@@ -75,12 +79,11 @@ export function InstrumentsWorkspace({
 
   const refresh = useCallback(async () => {
     setError(null);
+    void queryClient.invalidateQueries({ queryKey: payoffCurveKey(wsId) });
     try {
       const [pRes, vRes] = await Promise.all([
         fetch(`/api/v1/workspaces/${wsId}/finance/instruments/portfolio`),
-        fetch(
-          `/api/v1/workspaces/${wsId}/finance/instruments/value?changes=1&curve=1`
-        ),
+        fetch(`/api/v1/workspaces/${wsId}/finance/instruments/value?changes=1`),
       ]);
       if (!pRes.ok) {
         setError(t('errors.load_failed'));
@@ -96,7 +99,7 @@ export function InstrumentsWorkspace({
     } catch {
       setError(t('errors.load_failed'));
     }
-  }, [wsId, t]);
+  }, [wsId, t, queryClient]);
 
   useEffect(() => {
     if (!initialPortfolio) {
@@ -181,11 +184,16 @@ export function InstrumentsWorkspace({
 
         <TabsContent value="lot" className="mt-4">
           <LotDetailView
+            wsId={wsId}
             lots={portfolio.lots}
             selectedLotId={selectedLotId}
             onSelectLot={setSelectedLotId}
             valuation={selectedValuation}
-            currency={currency}
+            currency={
+              selectedLot
+                ? lotCurrency(selectedLot, portfolio.products, currency)
+                : currency
+            }
             canManage={canManage}
             onVoid={setVoidTarget}
           />

@@ -21,7 +21,7 @@ import {
   TableRow,
 } from '@tuturuuu/ui/table';
 import { useLocale, useTranslations } from 'next-intl';
-import { formatInstrumentMoney, formatRateBp } from './format';
+import { formatInstrumentMoney, formatRateBp, lotCurrency } from './format';
 import type {
   InstrumentCoupon,
   InstrumentLotRow,
@@ -93,8 +93,23 @@ export function HoldingsView({
 
   const hasConfidentialLot = holdingLots.some((l) => l.is_confidential);
 
-  const money = (amount: number | null | undefined, redacted = false) =>
-    formatInstrumentMoney(amount, locale, currency, globalHidden || redacted);
+  const totalsHint = valuation?.hasMixedCurrencies
+    ? t('stats.mixed_currencies_hint')
+    : t('stats.hidden_totals_hint');
+  const money = (
+    amount: number | null | undefined,
+    redacted = false,
+    code = valuation?.currency ?? currency
+  ) => formatInstrumentMoney(amount, locale, code, globalHidden || redacted);
+  const lotMoney = (
+    lot: InstrumentLotRow,
+    amount: number | null | undefined
+  ) =>
+    money(
+      amount,
+      lot.is_redacted,
+      lotCurrency(lot, portfolio.products, currency)
+    );
 
   return (
     <div className="space-y-4">
@@ -125,7 +140,7 @@ export function HoldingsView({
           <CardContent>
             <p className="text-muted-foreground text-xs">
               {totalsHidden
-                ? t('stats.hidden_totals_hint')
+                ? totalsHint
                 : t('stats.coupons_already_paid', {
                     amount: money(valuation?.totals?.couponsPaid, false),
                   })}
@@ -143,7 +158,7 @@ export function HoldingsView({
           <CardContent>
             <p className="text-muted-foreground text-xs">
               {totalsHidden
-                ? t('stats.hidden_totals_hint')
+                ? totalsHint
                 : (valuation?.asOf ?? '')}
             </p>
           </CardContent>
@@ -197,7 +212,7 @@ export function HoldingsView({
                     {coupon.pay_date}
                   </div>
                   <div className="font-mono text-muted-foreground text-xs">
-                    {money(coupon.amount, lot.is_redacted)}
+                    {lotMoney(lot, coupon.amount)}
                   </div>
                 </div>
                 {canManage && (
@@ -307,16 +322,16 @@ export function HoldingsView({
                         </TableCell>
                         <TableCell className="text-right">
                           <div className="font-mono text-sm tabular-nums">
-                            {money(val?.breakdown?.proceeds, lot.is_redacted)}
+                            {lotMoney(lot, val?.breakdown?.proceeds)}
                           </div>
                           {!lot.is_redacted &&
                             val?.breakdown &&
                             val.breakdown.couponsNetted > 0 && (
                               <div className="text-muted-foreground text-xs">
                                 {t('stats.coupons_already_paid', {
-                                  amount: money(
-                                    val.breakdown.couponsNetted,
-                                    false
+                                  amount: lotMoney(
+                                    lot,
+                                    val.breakdown.couponsNetted
                                   ),
                                 })}
                               </div>
@@ -403,7 +418,8 @@ export function HoldingsView({
                   >
                     {money(
                       change.tableReturnAfter - change.tableReturnBefore,
-                      globalHidden
+                      globalHidden,
+                      valByLotId.get(lotId)?.currency ?? currency
                     )}
                   </Badge>
                 </div>

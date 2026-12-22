@@ -23,10 +23,12 @@ import {
 import { useLocale, useTranslations } from 'next-intl';
 import { useMemo, useState } from 'react';
 import { formatInstrumentMoney, formatRateBp } from './format';
+import { usePayoffCurve } from './payoff-curve';
 import type { InstrumentLotRow, LotValuationItem } from './types';
 import type { VoidTarget } from './void-record-dialog';
 
 interface LotDetailViewProps {
+  wsId: string;
   lots: InstrumentLotRow[];
   selectedLotId: string | null;
   onSelectLot: (lotId: string) => void;
@@ -37,6 +39,7 @@ interface LotDetailViewProps {
 }
 
 export function LotDetailView({
+  wsId,
   lots,
   selectedLotId,
   onSelectLot,
@@ -50,7 +53,9 @@ export function LotDetailView({
   const { isConfidential: globalHidden } = useFinanceConfidentialVisibility();
 
   const lot = lots.find((l) => l.id === selectedLotId) ?? lots[0] ?? null;
-  const curve = valuation?.payoffCurve ?? [];
+  const redacted = globalHidden || Boolean(lot?.is_redacted);
+  const payoff = usePayoffCurve(wsId, lot, redacted);
+  const curve = payoff.points;
   const maxDay = curve.length > 0 ? curve[curve.length - 1]!.day : 389;
   const [selectedDay, setSelectedDay] = useState<number>(
     valuation?.breakdown?.daysHeld ?? 184
@@ -66,7 +71,6 @@ export function LotDetailView({
     );
   }, [curve, clampedDay]);
 
-  const redacted = globalHidden || Boolean(lot?.is_redacted);
   const canVoid = canManage && !lot?.is_redacted;
   const money = (amount: number | null | undefined) =>
     formatInstrumentMoney(amount, locale, currency, redacted);
@@ -106,6 +110,14 @@ export function LotDetailView({
 
     return { width, height, returnLine, cashLine, todayX, xOf };
   }, [curve, maxDay, redacted, valuation?.breakdown]);
+
+  function missingCurveText() {
+    if (redacted) return t('stats.hidden_totals_hint');
+    if (lot?.status !== 'holding') return t('lot_detail.not_held');
+    if (payoff.isLoading) return t('lot_detail.curve_loading');
+    if (payoff.tooLarge) return t('lot_detail.curve_too_large');
+    return t('lot_detail.curve_unavailable');
+  }
 
   if (!lot) {
     return (
@@ -200,9 +212,7 @@ export function LotDetailView({
             </svg>
           ) : (
             <p className="py-8 text-center text-muted-foreground text-sm">
-              {redacted || lot.status === 'holding'
-                ? t('stats.hidden_totals_hint')
-                : t('lot_detail.not_held')}
+              {missingCurveText()}
             </p>
           )}
 

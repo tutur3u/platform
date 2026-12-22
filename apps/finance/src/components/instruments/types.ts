@@ -162,7 +162,11 @@ export interface LotValuationItem {
   } | null;
   rateChanges: RateChangeItem[] | null;
   lastSaleDate: string | null;
+  /** The currency the lot's product is held in. */
+  currency?: string | null;
+  /** Only for a request that names this lot and asks for its curve. */
   payoffCurve: PayoffCurvePoint[] | null;
+  payoffCurveTooLarge?: boolean;
   error?: string | null;
 }
 
@@ -170,6 +174,10 @@ export interface ValuationResponse {
   asOf: string;
   hasHiddenConfidentialLots: boolean;
   hasUnpriceableLots?: boolean;
+  /** Lots in more than one currency: nothing is added up across them. */
+  hasMixedCurrencies?: boolean;
+  /** The one currency of every visible lot, or null. */
+  currency?: string | null;
   totals: {
     principal: number;
     tableReturn: number;
@@ -188,6 +196,10 @@ export interface OptimiserResponse {
   rateOffset?: number;
   hasHiddenConfidentialLots: boolean;
   hasUnpriceableLots?: boolean;
+  /** Lots in more than one currency: nothing is added up across them. */
+  hasMixedCurrencies?: boolean;
+  /** The one currency of every visible lot, or null. */
+  currency?: string | null;
   totals: {
     bestTerminalValue: number;
     sellTodayTerminalValue: number;
@@ -197,6 +209,7 @@ export interface OptimiserResponse {
   lots: Array<{
     lotId: string;
     isRedacted: boolean;
+    currency?: string | null;
     bestSale: {
       saleDate: string;
       daysHeld: number;
@@ -273,6 +286,7 @@ export interface ProjectionLotSummaryRow {
   planSaleDate: string | null;
   planRate: number | null;
   planReturn: number | null;
+  currency?: string | null;
   error?: string | null;
 }
 
@@ -289,6 +303,10 @@ export interface ProjectionResponse {
   };
   hasHiddenConfidentialLots: boolean;
   hasUnpriceableLots?: boolean;
+  /** Lots in more than one currency: nothing is added up across them. */
+  hasMixedCurrencies?: boolean;
+  /** The one currency of every visible lot, or null. */
+  currency?: string | null;
   tiles: {
     principal: number;
     returnToDate: number;

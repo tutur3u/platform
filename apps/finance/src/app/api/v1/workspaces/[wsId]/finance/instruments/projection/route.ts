@@ -32,6 +32,7 @@ import { resolveFinanceRouteAuthContext } from '@tuturuuu/finance-core/route-aut
 import { NextResponse } from 'next/server';
 import {
   type DbPortfolioPayload,
+  portfolioCurrencies,
   productTableOn,
   toLotContext,
   toS1RateTable,
@@ -157,6 +158,7 @@ export async function GET(
       .map((t) => [t.id, toS1RateTable(t)])
   );
   const seriesById = new Map((data.series ?? []).map((s) => [s.id, s]));
+  const currencies = portfolioCurrencies(data.products, data.lots ?? []);
 
   const projInputs: ProjectionLotInput[] = [];
   const lotRows: Array<Record<string, unknown>> = [];
@@ -324,7 +326,9 @@ export async function GET(
 
   const reinvestTable = fallbackReinvestTable;
   const hideAggregates =
-    Boolean(data.has_hidden_confidential_lots) || hasUnpriceableLots;
+    Boolean(data.has_hidden_confidential_lots) ||
+    hasUnpriceableLots ||
+    currencies.hasMixed;
 
   let lotReturnSeries = null;
   let returnVsCoupons = null;
@@ -383,6 +387,8 @@ export async function GET(
     },
     hasHiddenConfidentialLots: Boolean(data.has_hidden_confidential_lots),
     hasUnpriceableLots,
+    hasMixedCurrencies: currencies.hasMixed,
+    currency: currencies.currency,
     tiles: hideAggregates
       ? null
       : {
@@ -393,7 +399,7 @@ export async function GET(
           plannedReturn: totalPlannedReturn,
           nextRateChange: earliestNextChange,
         },
-    lots: lotRows,
+    lots: currencies.label(lotRows),
     chartsUnavailable,
     lotReturnSeries,
     returnVsCoupons,
