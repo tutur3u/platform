@@ -6,6 +6,17 @@ const path = require('node:path');
 const { prepareVitestResult } = require('./vitest-result.js');
 const { pinVitestTsconfig } = require('./vitest-tsconfig-pin.js');
 
+// Whether a failed step had no file to check: every file exists, and the same
+// command passes once unmatched files are allowed. Any other error fails again.
+function* matchedNothing({ command, whenUnmatched }, options) {
+  if (!whenUnmatched) return false;
+  const { args, files } = whenUnmatched;
+  if (!files.every((file) => fs.existsSync(path.join(options.cwd, file))))
+    return false;
+  const { error, status } = yield [command, args, options];
+  return !error && status === 0;
+}
+
 /** Yields the step's command; see drive-commands.js. */
 function* commandRequests(step, context) {
   const missing = step.requiredFiles?.filter(
@@ -54,23 +65,22 @@ function* commandRequests(step, context) {
       ...pin.args,
       ...(report?.args ?? []),
     ];
-    const result = yield [
-      command,
-      args,
-      {
-        cwd,
-        encoding: 'utf8',
-        env: report
-          ? { ...(context.env ?? process.env), ...report.env }
-          : context.env,
-        maxBuffer: 64 * 1024 * 1024,
-        ...(timeout && { timeout }),
-      },
-    ];
+    const options = {
+      cwd,
+      encoding: 'utf8',
+      env: report
+        ? { ...(context.env ?? process.env), ...report.env }
+        : context.env,
+      maxBuffer: 64 * 1024 * 1024,
+      ...(timeout && { timeout }),
+    };
+    const result = yield [command, args, options];
     if (timeout && result.error?.code === 'ETIMEDOUT') return timedOut();
     if (result.error) return { status: 'fail', detail: result.error.message };
     const output = `${result.stdout ?? ''}${result.stderr ?? ''}`.trim();
     if (result.status !== 0) {
+      if (yield* matchedNothing(step, options))
+        return { status: 'skip', detail: step.whenUnmatched.detail };
       return { status: step.advisory ? 'advisory' : 'fail', output };
     }
     const detail = report?.error();

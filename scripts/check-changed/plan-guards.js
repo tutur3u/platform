@@ -141,17 +141,26 @@ function addGuardSteps({
     skipped.push(['oxfmt', 'changed formats are ignored by .oxfmtrc.json']);
   }
   if (formatFiles.length) {
+    const formatArgs = (...options) => [
+      ...(context.oxfmtBinary ? [] : ['--yes', `oxfmt@${OXC_VERSION}`]),
+      '--check',
+      ...options,
+      '--threads',
+      '2',
+      ...formatFiles,
+    ];
     steps.push({
       id: 'oxfmt',
       label: `oxfmt check (${formatFiles.length} files)`,
       command: context.oxfmtBinary ?? 'npx',
-      args: [
-        ...(context.oxfmtBinary ? [] : ['--yes', `oxfmt@${OXC_VERSION}`]),
-        '--check',
-        '--threads',
-        '2',
-        ...formatFiles,
-      ],
+      args: formatArgs(),
+      // Oxfmt fails when its ignore rules exclude every file it is given. The
+      // same check passes with this option only when no file was left to check.
+      whenUnmatched: {
+        args: formatArgs('--no-error-on-unmatched-pattern'),
+        files: formatFiles,
+        detail: `.oxfmtrc.json or an ignore file excludes every changed file: ${formatFiles.slice(0, 5).join(', ')}${formatFiles.length > 5 ? ` and ${formatFiles.length - 5} more` : ''}`,
+      },
       fixHint: 'bun oxfmt --write <files>',
     });
     const oxcFiles = formatFiles.filter(

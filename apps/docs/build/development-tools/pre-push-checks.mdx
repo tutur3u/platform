@@ -108,6 +108,11 @@ each heavy step would queue for its own slot. The setting changes neither
 | Web routes/pages, `apps/api/**`, Web Cloudflare route config, `.oxfmtrc.json`, `bun.lock`| Route registries `--check`, build-free: API route registry (`apps/api/generated`), Web route manifest (`start-route-manifest.json`) and gateway route table. Editing a handler changes its recorded source hash, so a registry can be stale without a new route                                                                                                                                                          |
 | Migrations, the public-schema allowlist, generated types, mobile/Discord or app/package source| [Public schema guard](/build/devops/public-schema-privatization#guard-no-new-public-relations) (`bun db:public-guard`)
 
+When `.oxfmtrc.json` or an ignore file excludes every changed file, such as a
+change inside `apps/lumen/app/`, the `oxfmt` step reports `skip` and names the
+files. If one file is included, the step checks it. Every other Oxfmt error
+fails the step.
+
 ### Repository contracts
 
 Repository contract tests can read files outside their own workspaces. The
