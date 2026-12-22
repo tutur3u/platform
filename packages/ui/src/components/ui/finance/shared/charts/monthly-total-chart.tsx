@@ -1,6 +1,5 @@
 'use client';
 
-import { Eye, EyeOff } from '@tuturuuu/icons';
 import { getCurrencyLocale } from '@tuturuuu/utils/currencies';
 import { cn } from '@tuturuuu/utils/format';
 import { useLocale, useTranslations } from 'next-intl';
@@ -15,7 +14,6 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { Button } from '../../../button';
 import { Card, CardContent, CardHeader, CardTitle } from '../../../card';
 import {
   type ChartConfig,
@@ -49,8 +47,7 @@ export function MonthlyTotalChart({
   const tAnalytics = useTranslations('finance-analytics');
   const { resolvedTheme } = useTheme();
   const [viewMode, setViewMode] = useState<ViewMode>('all');
-  const { isConfidential, toggleConfidential } =
-    useFinanceConfidentialVisibility();
+  const { isConfidential } = useFinanceConfidentialVisibility();
 
   const incomeColor = resolvedTheme === 'dark' ? '#4ade80' : '#16a34a';
   const expenseColor = resolvedTheme === 'dark' ? '#f87171' : '#dc2626';
@@ -112,21 +109,6 @@ export function MonthlyTotalChart({
         <div className="flex items-center justify-between gap-3">
           <CardTitle>{t('monthly_total_from_12_recent_months')}</CardTitle>
           <div className="flex items-center gap-2">
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={toggleConfidential}
-              className="h-8 w-8 shrink-0"
-              title={
-                isConfidential ? t('show_confidential') : t('hide_confidential')
-              }
-            >
-              {isConfidential ? (
-                <EyeOff className="h-4 w-4" />
-              ) : (
-                <Eye className="h-4 w-4" />
-              )}
-            </Button>
             <div className="flex items-center gap-1 rounded-lg bg-muted p-1">
               <button
                 type="button"

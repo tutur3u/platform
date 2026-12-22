@@ -24,7 +24,6 @@ import { toast } from '@tuturuuu/ui/sonner';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
-import { FinanceNumbersVisibilityToggle } from '../shared/numbers-visibility-toggle';
 import {
   DEFAULT_HISTORY_FILTERS,
   InvoiceHistoryFilterBar,
@@ -138,7 +137,6 @@ export function InvoiceHistory({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <FinanceNumbersVisibilityToggle />
           <Button
             variant="outline"
             size="icon"

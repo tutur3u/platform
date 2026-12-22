@@ -4,6 +4,9 @@ import { browserMountedAppBase } from '@tuturuuu/utils/shared-cookie';
 const CONFIDENTIAL_COOKIE_NAME = 'finance-confidential-mode';
 const CONFIDENTIAL_MODE_CHANGE_EVENT = 'finance-confidential-mode-change';
 
+const INCLUDE_CONFIDENTIAL_COOKIE_NAME = 'finance-include-confidential';
+const INCLUDE_CONFIDENTIAL_CHANGE_EVENT = 'finance-include-confidential-change';
+
 export const FINANCE_HIDDEN_AMOUNT = '•••••';
 export const FINANCE_HIDDEN_COMPACT_AMOUNT = '•••';
 
@@ -58,12 +61,58 @@ export function useFinanceConfidentialVisibility() {
     };
   }, []);
 
-  const toggleConfidential = useCallback(() => {
-    const newValue = !isConfidential;
-    setIsConfidential(newValue);
-    setCookie(CONFIDENTIAL_COOKIE_NAME, String(newValue));
+  const setConfidential = useCallback((nextValue: boolean) => {
+    setIsConfidential(nextValue);
+    setCookie(CONFIDENTIAL_COOKIE_NAME, String(nextValue));
     window.dispatchEvent(new Event(CONFIDENTIAL_MODE_CHANGE_EVENT));
-  }, [isConfidential]);
+  }, []);
 
-  return { isConfidential, toggleConfidential };
+  const toggleConfidential = useCallback(() => {
+    setConfidential(!isConfidential);
+  }, [isConfidential, setConfidential]);
+
+  return { isConfidential, setConfidential, toggleConfidential };
+}
+
+export function useFinanceIncludeConfidential() {
+  const [includeConfidential, setIncludeConfidentialState] = useState(true);
+
+  useEffect(() => {
+    const saved = getCookie(INCLUDE_CONFIDENTIAL_COOKIE_NAME);
+    if (saved !== null) {
+      setIncludeConfidentialState(saved !== 'false');
+    }
+
+    const handleChange = () => {
+      const nextValue = getCookie(INCLUDE_CONFIDENTIAL_COOKIE_NAME);
+      if (nextValue !== null) {
+        setIncludeConfidentialState(nextValue !== 'false');
+      }
+    };
+
+    window.addEventListener(INCLUDE_CONFIDENTIAL_CHANGE_EVENT, handleChange);
+
+    return () => {
+      window.removeEventListener(
+        INCLUDE_CONFIDENTIAL_CHANGE_EVENT,
+        handleChange
+      );
+    };
+  }, []);
+
+  const setIncludeConfidential = useCallback((nextValue: boolean) => {
+    setIncludeConfidentialState(nextValue);
+    setCookie(INCLUDE_CONFIDENTIAL_COOKIE_NAME, String(nextValue));
+    window.dispatchEvent(new Event(INCLUDE_CONFIDENTIAL_CHANGE_EVENT));
+  }, []);
+
+  const toggleIncludeConfidential = useCallback(() => {
+    setIncludeConfidential(!includeConfidential);
+  }, [includeConfidential, setIncludeConfidential]);
+
+  return {
+    includeConfidential,
+    setIncludeConfidential,
+    toggleIncludeConfidential,
+  };
 }

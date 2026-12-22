@@ -1,6 +1,5 @@
 import { FinanceBalanceModeToggle } from '@tuturuuu/ui/finance/shared/balance-mode-toggle';
 import { CreateDialogFeatureSummary } from '@tuturuuu/ui/finance/shared/create-dialog-feature-summary';
-import { FinanceNumbersVisibilityToggle } from '@tuturuuu/ui/finance/shared/numbers-visibility-toggle';
 import { WalletCheckpointHistoryDialog } from '@tuturuuu/ui/finance/wallets/checkpoints/wallet-checkpoint-history-dialog';
 import { WalletTotalCheckDialog } from '@tuturuuu/ui/finance/wallets/checkpoints/wallet-total-check-dialog';
 import { WalletForm } from '@tuturuuu/ui/finance/wallets/form';
@@ -89,7 +88,6 @@ export default async function WalletsPage({
         <div className="flex flex-wrap items-center gap-2">
           <FinanceBalanceModeToggle />
           <WalletArchivedFilter />
-          <FinanceNumbersVisibilityToggle />
         </div>
         <div className="flex flex-wrap gap-2 lg:justify-end">
           <WalletCheckpointHistoryDialog

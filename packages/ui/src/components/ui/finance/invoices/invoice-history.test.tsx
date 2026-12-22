@@ -62,13 +62,14 @@ describe('InvoiceHistory', () => {
       refetch: mocks.refetch,
     });
   });
-  it('respects finance amount visibility in the audit trail', () => {
+  it('respects finance amount visibility in the audit trail without a duplicate toggle', () => {
     mocks.confidential = true;
     render(<InvoiceHistory wsId="workspace" canRestore />);
     expect(screen.queryByText('100 VND')).not.toBeInTheDocument();
     expect(screen.getByText('••••• VND')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'show_confidential' }));
-    expect(mocks.toggleConfidential).toHaveBeenCalledOnce();
+    expect(
+      screen.queryByRole('button', { name: 'show_confidential' })
+    ).not.toBeInTheDocument();
   });
   it('requires confirmation before restoring the invoice and payment', () => {
     render(<InvoiceHistory wsId="workspace" canRestore />);

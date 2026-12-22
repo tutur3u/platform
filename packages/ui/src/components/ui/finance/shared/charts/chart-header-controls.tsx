@@ -93,23 +93,21 @@ interface IncomeExpenseChartControlsProps {
   canGoNext: boolean;
   /** Accessible name for the view tabs, usually the chart title. */
   chartLabel: string;
-  isConfidential: boolean;
+  isConfidential?: boolean;
   onNextPeriod: () => void;
   onPreviousPeriod: () => void;
-  onToggleConfidential: () => void;
+  onToggleConfidential?: () => void;
   onViewModeChange: (viewMode: IncomeExpenseViewMode) => void;
   rangeLabel: string;
   viewMode: IncomeExpenseViewMode;
 }
 
-/** Period navigation, numbers visibility and the All/Income/Expense tabs. */
+/** Period navigation and the All/Income/Expense tabs. */
 export function IncomeExpenseChartControls({
   canGoNext,
   chartLabel,
-  isConfidential,
   onNextPeriod,
   onPreviousPeriod,
-  onToggleConfidential,
   onViewModeChange,
   rangeLabel,
   viewMode,
@@ -123,10 +121,6 @@ export function IncomeExpenseChartControls({
         label={rangeLabel}
         onNextPeriod={onNextPeriod}
         onPreviousPeriod={onPreviousPeriod}
-      />
-      <ChartNumbersVisibilityButton
-        isConfidential={isConfidential}
-        onToggle={onToggleConfidential}
       />
       <FinanceSegmentedTabs
         value={viewMode}

@@ -30,6 +30,7 @@ import { FinancePanel } from './shared/finance-page';
 import {
   FINANCE_HIDDEN_AMOUNT,
   useFinanceConfidentialVisibility,
+  useFinanceIncludeConfidential,
 } from './shared/use-finance-confidential-visibility';
 
 interface Props {
@@ -43,12 +44,14 @@ interface Props {
   canViewDescription: boolean;
   canConfidential: boolean;
   confidential: boolean;
+  confidentialOverride?: boolean;
   preset: Preset;
   range: Period;
 }
 
 async function loadReport(
-  { wsId, range, confidential }: Props,
+  { wsId, range }: Props,
+  confidential: boolean,
   reportCurrency: string,
   includeOneOff: boolean
 ) {
@@ -93,7 +96,8 @@ export function FinanceOverviewMetrics(props: Props) {
     canViewInvoices,
     canViewDescription,
     canConfidential,
-    confidential,
+    confidential: initialConfidential,
+    confidentialOverride,
     actorId,
   } = props;
   const [currency, setCurrency] = useState(defaultCurrency);
@@ -102,8 +106,14 @@ export function FinanceOverviewMetrics(props: Props) {
   const base = '/' + wsId + financeHref('');
   const t = useReportTranslation();
   const locale = useLocale();
-  const { isConfidential: hidden, toggleConfidential } =
-    useFinanceConfidentialVisibility();
+  const { isConfidential: hidden } = useFinanceConfidentialVisibility();
+  const { includeConfidential: includeConfidentialPref } =
+    useFinanceIncludeConfidential();
+  const confidential =
+    canConfidential &&
+    (confidentialOverride !== undefined
+      ? confidentialOverride
+      : initialConfidential && includeConfidentialPref);
   const formatter = new Intl.NumberFormat(locale, {
     style: 'currency',
     currency,
@@ -132,7 +142,7 @@ export function FinanceOverviewMetrics(props: Props) {
   ];
   const report = useQuery({
     queryKey: [...key, range, include],
-    queryFn: () => loadReport(props, currency, include),
+    queryFn: () => loadReport(props, confidential, currency, include),
     staleTime: 0,
     gcTime: 0,
     retry: false,
@@ -160,15 +170,7 @@ export function FinanceOverviewMetrics(props: Props) {
   );
   return (
     <div className="flex min-w-0 flex-col gap-4">
-      <ReportControls
-        range={range}
-        preset={preset}
-        label={label(range)}
-        canConfidential={canConfidential}
-        confidential={confidential}
-        hidden={hidden}
-        toggleHidden={toggleConfidential}
-      />
+      <ReportControls range={range} preset={preset} label={label(range)} />
       <BudgetAlerts wsId={wsId} currency={defaultCurrency} />
       {scoped && currencies.length > 1 && (
         <div className="flex items-center gap-2 self-end text-sm">

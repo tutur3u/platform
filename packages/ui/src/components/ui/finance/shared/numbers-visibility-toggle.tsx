@@ -13,7 +13,7 @@ interface FinanceNumbersVisibilityToggleProps {
 
 export function FinanceNumbersVisibilityToggle({
   className,
-  showLabel = true,
+  showLabel = false,
 }: FinanceNumbersVisibilityToggleProps) {
   const t = useTranslations('transaction-data-table');
   const { isConfidential, toggleConfidential } =
@@ -26,11 +26,11 @@ export function FinanceNumbersVisibilityToggle({
     <Button
       type="button"
       variant="outline"
-      size="sm"
+      size={showLabel ? 'sm' : 'icon'}
       onClick={toggleConfidential}
       aria-label={label}
       title={label}
-      className={cn('gap-2', className)}
+      className={cn(showLabel && 'gap-2', className)}
     >
       {isConfidential ? (
         <EyeOff className="h-4 w-4" />

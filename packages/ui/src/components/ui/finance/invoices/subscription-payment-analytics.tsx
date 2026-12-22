@@ -1,7 +1,7 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { Eye, EyeOff, RefreshCw } from '@tuturuuu/icons';
+import { RefreshCw } from '@tuturuuu/icons';
 import { getSubscriptionPaymentAnalytics } from '@tuturuuu/internal-api/finance-subscription-analytics';
 import { useLocale, useTranslations } from 'next-intl';
 import { parseAsArrayOf, parseAsString, useQueryState } from 'nuqs';
@@ -34,8 +34,7 @@ export function SubscriptionPaymentAnalytics({
   );
   const [metric, setMetric] = useState<PaymentMetric>('paidUsers');
   const [selectedCurrency, setCurrency] = useState(currency);
-  const { isConfidential, toggleConfidential } =
-    useFinanceConfidentialVisibility();
+  const { isConfidential } = useFinanceConfidentialVisibility();
   const [userIds] = useQueryState(
     'userIds',
     parseAsArrayOf(parseAsString).withDefault([])
@@ -90,18 +89,6 @@ export function SubscriptionPaymentAnalytics({
             </p>
           </div>
           <div className="flex gap-2">
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label={t(isConfidential ? 'show' : 'hide')}
-              onClick={toggleConfidential}
-            >
-              {isConfidential ? (
-                <Eye className="size-4" />
-              ) : (
-                <EyeOff className="size-4" />
-              )}
-            </Button>
             <Button
               variant="ghost"
               size="icon"

@@ -7562,6 +7562,7 @@
     "error_loading_workspace": "Đã xảy ra lỗi khi tải không gian làm việc",
     "failed_to_load_workspace": "Không thể tải không gian làm việc",
     "finance": {
+      "balance_mode_description": "Chọn hiển thị số dư ví và Tổng quan theo Sổ cái hoặc theo mốc Đã kiểm tra.",
       "debt_loan_categories": "Danh mục nợ & cho vay",
       "debt_loan_categories_description": "Cấu hình danh mục nào đại diện cho giao dịch nợ và cho vay",
       "default_category": "Danh mục mặc định",
@@ -7572,6 +7573,7 @@
       "default_wallet_description": "Cấu hình ví mặc định cho hóa đơn",
       "general": "Chung",
       "general_description": "Cài đặt tài chính chung cho không gian làm việc của bạn",
+      "hide_numbers_default_description": "Mặc định ẩn số tiền và giá trị biểu đồ. Dùng nút con mắt trên thanh trên cùng để bật/tắt nhanh.",
       "invoice_settings": "Cài đặt hóa đơn",
       "invoice_settings_description": "Cấu hình cách hóa đơn được tính toán và quản lý",
       "invoice_visibility": "Hiển thị hóa đơn",

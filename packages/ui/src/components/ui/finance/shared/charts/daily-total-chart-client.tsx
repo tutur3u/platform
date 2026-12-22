@@ -50,8 +50,7 @@ export function DailyTotalChartClient({
   const t = useTranslations('transaction-data-table');
   const analyticsT = useTranslations('finance-analytics');
   const [viewMode, setViewMode] = useState<IncomeExpenseViewMode>('all');
-  const { isConfidential, toggleConfidential } =
-    useFinanceConfidentialVisibility();
+  const { isConfidential } = useFinanceConfidentialVisibility();
   const shouldHideAmounts = isConfidential || !includeConfidential;
   const [dateOffset, setDateOffset] = useState(0);
 
@@ -145,10 +144,8 @@ export function DailyTotalChartClient({
         <IncomeExpenseChartControls
           canGoNext={dateOffset > 0}
           chartLabel={chartTitle}
-          isConfidential={isConfidential}
           onNextPeriod={() => setDateOffset((d) => Math.max(0, d - 1))}
           onPreviousPeriod={() => setDateOffset((d) => d + 1)}
-          onToggleConfidential={toggleConfidential}
           onViewModeChange={setViewMode}
           rangeLabel={`${dateRange.displayStart} - ${dateRange.displayEnd}`}
           viewMode={viewMode}

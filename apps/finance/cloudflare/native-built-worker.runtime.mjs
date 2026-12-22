@@ -480,15 +480,7 @@ async function qualifyMode(t, mode) {
     }
     assert.ok(signedCalls.some((path) => path.startsWith('/auth/v1/')));
     assert.ok(signedCalls.includes('/rest/v1/workspaces'));
-    assert.ok(
-      signedCalls.includes(
-        `/api/workspaces/${fixtureWorkspaceId}/finance/overview`
-      )
-    );
     assert.ok(signedCalls.includes('/api/v1/users/me/profile'));
-    assert.ok(
-      signedCalls.includes(`/api/workspaces/${fixtureWorkspaceId}/transactions`)
-    );
     const rejected = await runtime.fetch(`${origin}/en/${fixtureWorkspaceId}`, {
       headers: syntheticSessionHeaders(`${runtime.secret}-invalid`),
     });

@@ -1,10 +1,10 @@
 'use client';
-import { useReportTranslation } from './report-translation';
-import { Calendar, EyeOff, Lock } from '@tuturuuu/icons';
+import { Calendar } from '@tuturuuu/icons';
 import { format, parseISO } from 'date-fns';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useState, useTransition } from 'react';
+import { Badge } from '../../badge';
 import { Button } from '../../button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../../dialog';
 import {
@@ -14,30 +14,25 @@ import {
   SelectTrigger,
   SelectValue,
 } from '../../select';
-import { Switch } from '../../switch';
 import { DateRangePicker } from '../shared/date-range-picker';
 import { FinancePageHeader } from '../shared/finance-page';
+import { useFinanceBalanceMode } from '../shared/use-finance-balance-mode';
 import { type Period, type Preset, presets, validPeriod } from './period';
+import { useReportTranslation } from './report-translation';
 
 export function ReportControls({
   range,
   preset,
   label,
-  canConfidential,
-  confidential,
-  hidden,
-  toggleHidden,
 }: {
   range: Period;
   preset: Preset;
   label: string;
-  canConfidential: boolean;
-  confidential: boolean;
-  hidden: boolean;
-  toggleHidden: () => void;
 }) {
   const t = useTranslations('finance-overview');
+  const tMode = useTranslations('wallet-checkpoints');
   const r = useReportTranslation();
+  const { mode } = useFinanceBalanceMode();
   const router = useRouter(),
     path = usePathname(),
     params = useSearchParams();
@@ -56,38 +51,26 @@ export function ReportControls({
   }
   const setDate = (key: keyof Period) => (date?: Date) =>
     setDraft((d) => ({ ...d, [key]: date ? format(date, 'yyyy-MM-dd') : '' }));
+  const modeLabel = mode === 'audited' ? tMode('audited') : tMode('ledger');
+  const modeAriaLabel =
+    mode === 'audited' ? tMode('audited_mode') : tMode('ledger_mode');
   return (
     <FinancePageHeader
       title={t('overview')}
-      description={label}
+      description={
+        <span className="inline-flex flex-wrap items-center gap-2">
+          <span>{label}</span>
+          <Badge
+            variant="secondary"
+            aria-label={modeAriaLabel}
+            title={modeAriaLabel}
+          >
+            {modeLabel}
+          </Badge>
+        </span>
+      }
       actions={
         <div className="flex flex-wrap items-center gap-3 text-sm">
-          {canConfidential && (
-            <label
-              className="flex min-h-11 items-center gap-2"
-              title={t('confidential-mode-tooltip')}
-            >
-              <Lock className="size-4" />
-              {r('confidential')}
-              <Switch
-                checked={confidential}
-                disabled={pending}
-                aria-label={t('include-confidential')}
-                onCheckedChange={(v) =>
-                  update({ includeConfidential: String(v) })
-                }
-              />
-            </label>
-          )}
-          <label className="flex min-h-11 items-center gap-2">
-            <EyeOff className="size-4" />
-            {r('hide')}
-            <Switch
-              aria-label={r('hide')}
-              checked={hidden}
-              onCheckedChange={toggleHidden}
-            />
-          </label>
           <Select
             value={preset === 'custom' ? '' : preset}
             disabled={pending}

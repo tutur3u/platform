@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SubscriptionPaymentAnalytics } from './subscription-payment-analytics';
 
@@ -83,14 +83,20 @@ describe('tuition analytics interaction', () => {
       expect.objectContaining({ hidden: true, metric: 'paidUsers' })
     );
   });
-  it('switches the chart metric and reveals value only when requested', async () => {
+  it('switches the chart metric and reveals value when shared visibility turns off masking', async () => {
     mount();
     await screen.findByTestId('payment-chart');
+    expect(
+      screen.queryByRole('button', { name: 'show' })
+    ).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /amount/ }));
     expect(mocks.chart).toHaveBeenLastCalledWith(
       expect.objectContaining({ metric: 'amount', hidden: true })
     );
-    fireEvent.click(screen.getByRole('button', { name: 'show' }));
+    act(() => {
+      document.cookie = 'finance-confidential-mode=false;path=/';
+      window.dispatchEvent(new Event('finance-confidential-mode-change'));
+    });
     expect(mocks.chart).toHaveBeenLastCalledWith(
       expect.objectContaining({ hidden: false })
     );
@@ -116,7 +122,10 @@ describe('tuition analytics interaction', () => {
     expect(mocks.chart).toHaveBeenLastCalledWith(
       expect.objectContaining({ currency: 'USD' })
     );
-    fireEvent.click(screen.getByRole('button', { name: 'show' }));
+    act(() => {
+      document.cookie = 'finance-confidential-mode=false;path=/';
+      window.dispatchEvent(new Event('finance-confidential-mode-change'));
+    });
     expect(screen.getByText('$99.00')).toBeInTheDocument();
   });
   it('shows an error and supports retry', async () => {

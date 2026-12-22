@@ -13,10 +13,7 @@ import type {
   ChartInterval,
   TransactionType,
 } from './category-breakdown-chart-types';
-import {
-  ChartNumbersVisibilityButton,
-  ChartPeriodNavigator,
-} from './chart-header-controls';
+import { ChartPeriodNavigator } from './chart-header-controls';
 
 interface CategoryBreakdownChartControlsProps {
   chartTitle: string;
@@ -24,11 +21,11 @@ interface CategoryBreakdownChartControlsProps {
   displayRange: CategoryBreakdownDisplayRange;
   interval: ChartInterval;
   intervalLabels: Record<ChartInterval, string>;
-  isConfidential: boolean;
+  isConfidential?: boolean;
   onIntervalChange: (interval: ChartInterval) => void;
   onNextPeriod: () => void;
   onPreviousPeriod: () => void;
-  onToggleConfidential: () => void;
+  onToggleConfidential?: () => void;
   onTransactionTypeChange: (transactionType: TransactionType) => void;
   showRangeControls?: boolean;
   transactionType: TransactionType;
@@ -40,11 +37,9 @@ export function CategoryBreakdownChartControls({
   displayRange,
   interval,
   intervalLabels,
-  isConfidential,
   onIntervalChange,
   onNextPeriod,
   onPreviousPeriod,
-  onToggleConfidential,
   onTransactionTypeChange,
   showRangeControls = false,
   transactionType,
@@ -87,18 +82,12 @@ export function CategoryBreakdownChartControls({
         </Select>
 
         {showRangeControls ? (
-          <>
-            <ChartPeriodNavigator
-              canGoNext={dateOffset > 0}
-              label={`${displayRange.displayStart} - ${displayRange.displayEnd}`}
-              onNextPeriod={onNextPeriod}
-              onPreviousPeriod={onPreviousPeriod}
-            />
-            <ChartNumbersVisibilityButton
-              isConfidential={isConfidential}
-              onToggle={onToggleConfidential}
-            />
-          </>
+          <ChartPeriodNavigator
+            canGoNext={dateOffset > 0}
+            label={`${displayRange.displayStart} - ${displayRange.displayEnd}`}
+            onNextPeriod={onNextPeriod}
+            onPreviousPeriod={onPreviousPeriod}
+          />
         ) : null}
       </div>
     </div>

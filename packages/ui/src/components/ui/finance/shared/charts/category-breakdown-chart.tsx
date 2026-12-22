@@ -44,8 +44,7 @@ export function CategoryBreakdownChart({
 }: CategoryBreakdownChartProps) {
   const locale = useLocale();
   const t = useTranslations();
-  const { isConfidential, toggleConfidential } =
-    useFinanceConfidentialVisibility();
+  const { isConfidential } = useFinanceConfidentialVisibility();
   const shouldHideAmounts = isConfidential || !includeConfidential;
   const [showAll, setShowAll] = useState(false);
   const [dateOffset, setDateOffset] = useState(0);
@@ -207,11 +206,9 @@ export function CategoryBreakdownChart({
           displayRange={actualDisplayRange}
           interval={interval}
           intervalLabels={intervalLabels}
-          isConfidential={isConfidential}
           onIntervalChange={handleIntervalChange}
           onNextPeriod={() => setDateOffset((d) => Math.max(0, d - 1))}
           onPreviousPeriod={() => setDateOffset((d) => d + 1)}
-          onToggleConfidential={toggleConfidential}
           onTransactionTypeChange={handleTransactionTypeChange}
           showRangeControls={!isLoading && !error && rawData.length > 0}
           transactionType={transactionType}

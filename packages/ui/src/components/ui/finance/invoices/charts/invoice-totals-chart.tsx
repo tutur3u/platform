@@ -1,6 +1,6 @@
 'use client';
 
-import { BarChart3, Eye, EyeOff, Layers, Users, Wallet } from '@tuturuuu/icons';
+import { BarChart3, Layers, Users, Wallet } from '@tuturuuu/icons';
 import type {
   InvoiceAnalyticsGroupBy,
   InvoiceAnalyticsMetric,
@@ -22,7 +22,6 @@ import {
 } from 'recharts';
 import { Avatar, AvatarFallback, AvatarImage } from '../../../avatar';
 import { Badge } from '../../../badge';
-import { Button } from '../../../button';
 import { Card, CardContent, CardHeader } from '../../../card';
 import { Skeleton } from '../../../skeleton';
 import {
@@ -102,8 +101,7 @@ export function InvoiceTotalsChart(props: InvoiceTotalsChartProps) {
   const [metric, setMetric] = useState<InvoiceAnalyticsMetric>('amount');
   const [groupBy, setGroupBy] = useState<InvoiceAnalyticsGroupBy>('wallet');
   const [chartMode, setChartMode] = useState<ChartMode>('stacked');
-  const { isConfidential, toggleConfidential } =
-    useFinanceConfidentialVisibility();
+  const { isConfidential } = useFinanceConfidentialVisibility();
 
   // Get raw data based on mode, period, and groupBy
   const rawData = useMemo(() => {
@@ -435,19 +433,6 @@ export function InvoiceTotalsChart(props: InvoiceTotalsChartProps) {
             </div>
             <div className="flex items-center gap-2">
               <GroupByToggle groupBy={groupBy} setGroupBy={setGroupBy} t={t} />
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={toggleConfidential}
-                className="h-8 w-8 shrink-0"
-                title={isConfidential ? t('show_values') : t('hide_values')}
-              >
-                {isConfidential ? (
-                  <EyeOff className="h-4 w-4" />
-                ) : (
-                  <Eye className="h-4 w-4" />
-                )}
-              </Button>
             </div>
           </div>
 

@@ -19,6 +19,7 @@ vi.mock('@tuturuuu/internal-api/finance', () => ({
 vi.mock('./shared/use-finance-confidential-visibility', () => ({
   FINANCE_HIDDEN_AMOUNT: '•••',
   useFinanceConfidentialVisibility: () => ({ isConfidential: mocks.hidden }),
+  useFinanceIncludeConfidential: () => ({ includeConfidential: true }),
 }));
 vi.mock('next-intl', () => ({
   useLocale: () => 'en',

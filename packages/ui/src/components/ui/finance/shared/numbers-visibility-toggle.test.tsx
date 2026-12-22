@@ -12,7 +12,7 @@ describe('FinanceNumbersVisibilityToggle', () => {
       'finance-confidential-mode=;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=/;Secure';
   });
 
-  it('persists visibility state and notifies other finance widgets', () => {
+  it('renders an icon-only toggle by default and persists visibility state', () => {
     const dispatchSpy = vi.spyOn(window, 'dispatchEvent');
 
     render(<FinanceNumbersVisibilityToggle />);
@@ -20,6 +20,7 @@ describe('FinanceNumbersVisibilityToggle', () => {
     const toggle = screen.getByRole('button', {
       name: 'show_confidential',
     });
+    expect(toggle.textContent).toBe('');
     fireEvent.click(toggle);
 
     expect(document.cookie).toContain('finance-confidential-mode=false');

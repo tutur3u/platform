@@ -40,6 +40,7 @@ import { useState } from 'react';
 import { useSidebar } from '@/context/sidebar-context';
 import DebtLoanSettings from './finance/debt-loan-settings';
 import DefaultCurrencySettings from './finance/default-currency-settings';
+import { FinanceDisplaySettings } from './finance/display-settings';
 import ExperimentalFinanceSettings from './finance/experimental-finance-settings';
 import FinanceNavigationSettings from './finance/finance-navigation-settings';
 import InvoiceModuleSettings from './finance/invoice-module-settings';
@@ -244,6 +245,7 @@ export function SettingsDialog({
               {workspace.name || t('common.unnamed')}
             </span>
           </SettingItemTab>
+          <FinanceDisplaySettings />
         </SettingsSection>
       )}
 

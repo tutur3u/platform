@@ -18196,6 +18196,7 @@
     "error_loading_workspace": "An error occurred while loading the workspace",
     "failed_to_load_workspace": "Failed to load workspace",
     "finance": {
+      "balance_mode_description": "Choose whether wallet balances and Overview show Ledger totals or Audited checkpoint totals.",
       "debt_loan_categories": "Debt & Loan Categories",
       "debt_loan_categories_description": "Configure which categories represent debt and loan transactions",
       "default_category": "Default Category",
@@ -18204,6 +18205,7 @@
       "default_currency_description": "Set the default currency for your workspace",
       "default_wallet": "Default Wallet",
       "default_wallet_description": "Configure default wallet for invoices",
+      "hide_numbers_default_description": "Mask monetary amounts and chart values by default. Use the eye button in the top bar for quick toggling.",
       "invoice_settings": "Invoice Settings",
       "invoice_settings_description": "Configure how invoices are calculated and managed",
       "invoice_visibility": "Invoice Visibility",
