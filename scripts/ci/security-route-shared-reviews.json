@@ -67,7 +67,6 @@
       "23149a5938853c7fcaf1dfed544432ad0285b1324b5d7420a7ad6e6b9cc558f9  apps/web/src/lib/workspace-route-access.ts",
       "5ea609e4540cc1882decd062bac126d8f997eebe2aea69b72196193a01cd09f7  packages/ai/src/chat/ai-data-consent.ts",
       "66fc03a31a78b5c220298fe154bd64509f6a05db48287032d18c48a0c62eabe8  packages/ai/src/chat/google/route-auth.ts",
-      "7d8f85b86b65ec580d6c4dd2e6f62f3cadcce7dcd31d7debe0c6bc0bd36496da  packages/ai/src/chat/google/route-mira-runtime.ts",
       "b274739f10c91fed6ad42a2f033131d6aa0f50d8d537a15f3e1de6b6f32141f8  packages/ai/src/memory/index.ts",
       "c17288245e433a292eab3fa0c5cbf866a108c8eadc2591801e990a444ad8938c  packages/ai/src/memory/operations.ts",
       "f3b8a61ff8322c9ab9ad2c2a3779634fe21406bb9554a965c4160972f7e3bf4d  packages/ai/src/memory/scope.ts",
@@ -79,7 +78,6 @@
       "14755299e45a5620cbce3fd1eaef6c011ddfa0bbcd8ef5500e8e9cb293351992  packages/auth/src/app-session-user.ts",
       "11211ca637eca42648e490c02cdaa69f59a1b4bd43449bf76cd0674efe31c7d6  packages/auth/src/cli-session.ts",
       "c0629f800b4171e99e3b238e14d16e0eaa43727adcb48e349a8c95090793166b  packages/auth/src/cross-app/generate-server.ts",
-      "34ba16ed51665d9d4cb8d24cc6a5fd098eff21d4a1294322e33d403f42e18d51  packages/auth/src/cross-app/server.ts",
       "2f3ffc23b6e537e9b90010150a7c68fcdb54f29c25db0b215e5ddd9bb00c9cd3  packages/auth/src/csrf.ts",
       "01ff6cf4358d6fdca5260aa198c4d1a5226d88367b6504d1f700587ef64b9d39  packages/auth/src/supabase-session-user.ts",
       "b0aaf8ba81413080f5517bd3e2d50ab7b0b17212596bcfb395e8fd9ea2eb9ff5  packages/education-core/src/education/education-flag.ts",
@@ -109,7 +107,6 @@
       "d22b61695aade7605b95dc213112f8c5c8099f4b046503d6f097d89a00374065  packages/utils/src/abuse-guard/source.ts",
       "08fb478711d624a25436f15253edc510d4b58d84f63a37111f3ec7bfc1c67364  packages/utils/src/abuse-protection/user-suspension.ts",
       "e630236216550dec343f23d46b67bf333f59447a73c37d4e6d35f3a78cc07041  packages/utils/src/ai-consent-session.ts",
-      "3e4763acc16a497514ec17c9e024bcad17ee93b3bbe2bc3690df876ccb6dd5d1  packages/utils/src/ai-data-consent-store.ts",
       "9d4a0a02d3caf079239a5299b256ed59a92ed0c510c045540e00b561cac94fe9  packages/utils/src/ai-temp-auth-constants.ts",
       "f6d4fae1d02294dc920aa85622fc1dc8948a71e39f7eda62ebe29a3a7bea3978  packages/utils/src/ai-temp-auth.ts",
       "4181a4157bf4080ddcc4eaaaf4f87d6acf0261953974c076ec12640499f089c1  packages/utils/src/app-coordination-token.ts",
@@ -155,7 +152,6 @@
       "3412130d3aa32961fa89b62463d3a7ea3dd1a10230387140a5a657c8fac7b689  apps/web/src/lib/wiki/access.ts",
       "17fcc3f8d3bec3d42a37f02cb518c5c49dd725399628da62cf722a69f847e592  apps/web/src/lib/wiki/http.ts",
       "e5393b899c1ba340bd89334b0e51c13ca42c3c7158ef11c9c7601f13365c939a  apps/web/src/lib/wiki/spaces.ts",
-      "4ba35088a9175e56e8ed9273c2d6fd3ac2552c54cd933f603bf08ab307eb6772  packages/ai/src/chat/google/route.ts",
       "4885cc395ead6b8897cc3de43aa02b711eb962dcb808a1bcec4bc30eac72032c  packages/satellite/src/auth-request.ts",
       "bae3abd232a2f47077f6a74865420f221f3821c8826507ce1019d8fee1ecfaed  packages/satellite/src/auth.ts",
       "e4c2741e3828c767a703d89f5e5c7260ecd35a13c798314c72e7ede1f2529e57  packages/supabase/src/request/server.ts",
@@ -179,12 +175,17 @@
   },
   {
     "scope": "Shared files that signed-in routes rely on. A review here holds for every route that names the file.",
-    "reviewer": "independent reviewer (task answers)",
+    "reviewer": "independent reviewer (sign-in and account tasks)",
     "reviewed": "2026-12-23",
     "review_by": "2027-01-21",
     "files": [
-      "b660127f89b940d7afc5a1f175537fd0bbc01f94c55c4d3497abb2691cb29a48  apps/tasks/src/app/api/v1/workspaces/[wsId]/tasks/journal/assignees.ts",
-      "6144221934697045e0a07cafea8c54dbf57532382efabf32e82d5d1ba7c3ed4c  packages/ai/src/chat/google/summary/route.ts"
+      "e522f9c8943d4ca945b41e82a4250ef0497ae569ee8efe2d6f2cd01e5b718f35  apps/tasks/src/app/api/v1/workspaces/[wsId]/tasks/journal/assignees.ts",
+      "8cd3b5c447112e11006f5c05ac86c374a3a44e840b55bb780c12e03d20aa1bc2  apps/web/src/lib/auth/external-app-refresh.ts",
+      "7db96aef8c4af21f90ca5ed5963d0a034300a92566ffe73075075c2805b2bc13  packages/ai/src/chat/google/route-mira-runtime.ts",
+      "2e702ce5d39ff5534e0a850942fee262de0a1d728f5e3d63eb318e27e0df2bf4  packages/ai/src/chat/google/route.ts",
+      "82ca542e896ef568ed36b073f3718f3b23ab2fb5e21a4320592ef6c0f7ae88aa  packages/ai/src/chat/google/summary/route.ts",
+      "1e52e0337c886f8a78a47d451b3fc2b6eee4aaad0fbc1de86f7111c0fb40ac09  packages/auth/src/cross-app/server.ts",
+      "c70e2080ffdb60311431b2d49acb78a69ebbd04842da09356e7f88b7884f7279  packages/utils/src/ai-data-consent-store.ts"
     ]
   },
   {

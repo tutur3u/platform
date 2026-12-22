@@ -318,10 +318,11 @@ module.exports = {
       ],
     },
   'apps/tasks/src/app/api/v1/workspaces/[wsId]/tasks/journal/route.ts': {
-    ...taskAnswersReview,
-    digest: '4f405f15394cc32557c1a4b970da9de5416042771c564666c9e599dcb22d9b29',
+    ...review,
+    reviewer: 'independent reviewer (sign-in and account tasks)',
+    digest: '7621f96ef631b75d6b9e3550a451b981ee709e1aeb7f004b10af80330fe31cc2',
     scope:
-      'POST requires a Supabase cookie or access bearer or Platform/Calendar/Tasks app session (including Platform-target CLI access) and workspace membership. Task creation is scoped to the authorized workspace and selected list. Assignees are limited to members of that workspace. AI generation also enforces the caller’s AI data consent policy.',
+      'POST requires a Supabase cookie or access bearer or Platform/Calendar/Tasks app session (including Platform-target CLI access) and workspace membership. Task creation is scoped to the authorized workspace and selected list. A request that names an assignee outside that workspace is refused before any task is saved. AI generation also enforces the caller’s AI data consent policy.',
     imports: [
       'packages/auth/src/cli-session.ts',
       'packages/supabase/src/request/server.ts',

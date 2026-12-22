@@ -31,12 +31,14 @@ const cliRegistryImports = [
 module.exports = {
   'apps/web/src/app/api/cli/auth/refresh/route.ts': {
     ...review,
-    digest: 'caa5d8f848ca02b27581d4c5ee037e860ae8b3b6b3463f149e6717403de04fbb',
+    reviewer: 'independent reviewer (sign-in and account tasks)',
+    digest: '3fdef67740cc0eb78904cc0c61716e3a4d3206a35a0c3bb431320fd5043a3d3f',
     scope:
-      'POST requires a verified CLI refresh token from the request body. Replay and rate-limit checks apply. Store failure denies when replay ownership is assigned and the legacy configuration can continue. A registered token refreshes only its owner’s active registry session before current identity and required MFA checks. After those checks, a legacy token with no registry ID attempts interactive registration and can reissue unregistered if registration fails. Credentials are reissued only for the verified owner under the configured lifetime policy. Registered remote access tokens also use the shorter remote lifetime cap.',
+      'POST requires a verified CLI refresh token from the request body. Replay and rate-limit checks apply. The refresh is refused when the replay store is missing or fails. Only a non-production runtime with no store configured continues. A registered token refreshes only its owner’s active registry session before current identity and required MFA checks. After those checks, a legacy token with no registry ID attempts interactive registration and can reissue unregistered if registration fails. Credentials are reissued only for the verified owner under the configured lifetime policy. Registered remote access tokens also use the shorter remote lifetime cap.',
     imports: [
       ...cliRegistryImports,
       'apps/web/src/lib/app-coordination/session-policy.ts',
+      'apps/web/src/lib/auth/external-app-refresh.ts',
       'apps/web/src/lib/cli-sessions/remote-token.ts',
       'packages/utils/src/abuse-guard/replay-guard.ts',
       'packages/utils/src/abuse-guard/select.ts',
