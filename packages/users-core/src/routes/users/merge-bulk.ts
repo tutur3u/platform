@@ -1,5 +1,8 @@
 import { resolveAuthenticatedSessionUser } from '@tuturuuu/supabase/next/auth-session-user';
-import { createClient } from '@tuturuuu/supabase/next/server';
+import {
+  createAdminClient,
+  createClient,
+} from '@tuturuuu/supabase/next/server';
 import type {
   BulkMergeUsersRequest,
   BulkMergeUsersResponse,
@@ -119,11 +122,13 @@ export async function POST(req: Request, { params }: Params) {
       }
     }
 
-    // Validate all source/target users belong to this workspace (RLS-enforced)
+    // Validate all source/target users belong to this workspace. The merge
+    // permissions are checked above.
+    const sbAdmin = await createAdminClient();
     const allUserIds = [
       ...new Set(merges.flatMap((m) => [m.sourceId, m.targetId])),
     ];
-    const { data: wsUsers, error: wsUsersError } = await supabase
+    const { data: wsUsers, error: wsUsersError } = await sbAdmin
       .from('workspace_users')
       .select('id')
       .eq('ws_id', wsId)

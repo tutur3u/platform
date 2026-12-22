@@ -97,7 +97,7 @@ export const POST = withSessionAuth<{ wsId: string }>(
       }
       if (privateContacts && !visibility.hideEmail) {
         const selectContacts = (columns: string) =>
-          supabase
+          admin
             .from('workspace_users')
             .select(columns)
             .eq('ws_id', wsId)

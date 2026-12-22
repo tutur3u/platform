@@ -12,6 +12,7 @@ const state = vi.hoisted(() => ({
   filters: [] as string[],
   conditions: [] as [string, unknown][],
   tables: [] as string[],
+  sessionTables: [] as string[],
 }));
 
 class Query {
@@ -96,6 +97,7 @@ vi.mock('@/lib/api-auth', () => ({
           supabase: {
             from: (table: string) => {
               state.tables.push(table);
+              state.sessionTables.push(table);
               return new Query(table);
             },
           },
@@ -131,6 +133,7 @@ describe('workspace people route', () => {
     state.filters = [];
     state.conditions = [];
     state.tables = [];
+    state.sessionTables = [];
   });
 
   it('admits Wiki sessions to the workspace people search', async () => {
@@ -201,5 +204,12 @@ describe('workspace people route', () => {
     expect(response.status).toBe(500);
     expect(state.tables).toEqual(['workspace_secrets']);
     expect(await response.json()).toEqual({ error: 'Unable to search people' });
+  });
+
+  it('reads contacts with the service role, not as the member', async () => {
+    expect((await search()).status).toBe(200);
+    expect(state.tables).toContain('workspace_users');
+    expect(state.sessionTables).toEqual(['workspace_members_and_invites']);
+    expect(state.conditions).toContainEqual(['ws_id', 'workspace-1']);
   });
 });

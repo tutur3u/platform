@@ -185,63 +185,64 @@ describe('validateTutoringSessionScope', () => {
       supabase: client,
     });
   const found = { data: { id: 'x' }, error: null };
+  const learnerCheck = {
+    table: 'workspace_users',
+    selection: 'id',
+    filters: [
+      ['id', ids.studentUserId],
+      ['ws_id', 'ws-1'],
+    ],
+  };
 
   it('passes when the group, learner and membership all belong to the workspace', async () => {
-    const { client, recorder } = fakeClient([found, found, found]);
-    const admin = fakeClient([]);
+    const { client, recorder } = fakeClient([found, found]);
+    const admin = fakeClient([found]);
 
     await expect(scope(client, admin.client)).resolves.toBeNull();
-    expect(admin.recorder.calls).toEqual([]);
     expect(recorder.calls.map((call) => call.table)).toEqual([
       'workspace_user_groups',
-      'workspace_users',
       'workspace_user_groups_users',
     ]);
     expect(recorder.calls[0]?.filters).toContainEqual(['ws_id', 'ws-1']);
+    // Tutors without contact permissions still confirm the learner.
+    expect(admin.recorder.calls).toEqual([learnerCheck]);
   });
 
+  const missing = { data: null, error: null };
+  const broken = { data: null, error: new Error('db') };
   it.each([
-    ['group lookup fails', [{ data: null, error: new Error('db') }], 500],
-    ['group is missing', [{ data: null, error: null }], 404],
-    [
-      'student lookup fails',
-      [found, { data: null, error: new Error('db') }],
-      500,
-    ],
-    ['student is missing', [found, { data: null, error: null }], 404],
-    [
-      'membership lookup fails',
-      [found, found, { data: null, error: new Error('db') }],
-      500,
-    ],
-    [
-      'student is not in the group',
-      [found, found, { data: null, error: null }],
-      400,
-    ],
-  ] as [string, Result[], number][])(
+    ['group lookup fails', [broken], [], 500],
+    ['group is missing', [missing], [], 404],
+    ['student lookup fails', [found], [broken], 500],
+    ['student is missing', [found], [missing], 404],
+    ['membership lookup fails', [found, broken], [found], 500],
+    ['student is not in the group', [found, missing], [found], 400],
+  ] as [string, Result[], Result[], number][])(
     'rejects when the %s',
-    async (_, results, status) => {
+    async (_, results, adminResults, status) => {
       vi.spyOn(console, 'error').mockImplementation(() => {});
       const { client } = fakeClient(results);
-      const admin = fakeClient([found]);
+      const admin = fakeClient([...adminResults, found]);
 
       const response = await scope(client, admin.client, {
         sourceFeedbackId: ids.feedbackId,
       });
       expect((await statusOf(response))?.status).toBe(status);
-      expect(admin.recorder.calls).toEqual([]);
+      expect(admin.recorder.calls).toEqual(
+        adminResults.length ? [learnerCheck] : []
+      );
     }
   );
 
   it('checks the source feedback belongs to the learner in this workspace', async () => {
-    const { client } = fakeClient([found, found, found]);
-    const admin = fakeClient([found]);
+    const { client } = fakeClient([found, found]);
+    const admin = fakeClient([found, found]);
 
     await expect(
       scope(client, admin.client, { sourceFeedbackId: ids.feedbackId })
     ).resolves.toBeNull();
     expect(admin.recorder.calls).toEqual([
+      learnerCheck,
       {
         table: 'user_feedbacks',
         selection:
@@ -259,9 +260,9 @@ describe('validateTutoringSessionScope', () => {
   it('rejects feedback that is missing or fails to load', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     const body = { sourceFeedbackId: ids.feedbackId };
-    const inScope = [found, found, found];
+    const inScope = [found, found];
 
-    const missing = fakeClient([{ data: null, error: null }]);
+    const missing = fakeClient([found, { data: null, error: null }]);
     expect(
       await statusOf(
         await scope(fakeClient(inScope).client, missing.client, body)
@@ -269,6 +270,7 @@ describe('validateTutoringSessionScope', () => {
     ).toMatchObject({ status: 400 });
 
     const failed = fakeClient([
+      found,
       { data: null, error: { code: '42501', message: 'database detail' } },
     ]);
     expect(

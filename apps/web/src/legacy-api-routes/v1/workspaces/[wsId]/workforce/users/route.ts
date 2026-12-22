@@ -1,5 +1,8 @@
 import { resolveAuthenticatedSessionUser } from '@tuturuuu/supabase/next/auth-session-user';
-import { createClient } from '@tuturuuu/supabase/next/server';
+import {
+  createAdminClient,
+  createClient,
+} from '@tuturuuu/supabase/next/server';
 import {
   MAX_COLOR_LENGTH,
   MAX_MEDIUM_TEXT_LENGTH,
@@ -13,6 +16,7 @@ import {
 } from '@tuturuuu/utils/workspace-helper';
 import { type NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
+import { redactWorkforceContact } from './contact-fields';
 
 const querySchema = z.object({
   q: z.string().max(MAX_SEARCH_LENGTH).optional().default(''),
@@ -91,30 +95,20 @@ export async function GET(
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
-    // Build query - Get workspace users with their active contracts
-    let query = supabase
+    // The workforce permission above allows the list of people. Contracts are
+    // read as the caller below, so their own policies still decide them.
+    const sbAdmin = await createAdminClient();
+    let query = sbAdmin
       .from('workspace_users')
-      .select(
-        `
-        *,
-        workforce_contracts (
-          id,
-          contract_type,
-          employment_status,
-          job_title,
-          department,
-          start_date,
-          end_date,
-          created_at
-        )
-      `,
-        { count: 'exact' }
-      )
+      .select('*', { count: 'exact' })
       .eq('ws_id', normalizedWsId);
 
     // Apply search filter
     if (q) {
-      query = query.or(`full_name.ilike.%${q}%,email.ilike.%${q}%`);
+      // Searching by email needs the permission that shows emails.
+      query = containsPermission('view_users_private_info')
+        ? query.or(`full_name.ilike.%${q}%,email.ilike.%${q}%`)
+        : query.ilike('full_name', `%${q}%`);
     }
 
     // Apply pagination
@@ -134,8 +128,38 @@ export async function GET(
       );
     }
 
+    const contactIds = (data ?? []).map((contact) => contact.id);
+    const { data: contracts, error: contractsError } = contactIds.length
+      ? await supabase
+          .from('workforce_contracts')
+          .select(
+            'id, user_id, contract_type, employment_status, job_title, department, start_date, end_date, created_at'
+          )
+          .eq('ws_id', normalizedWsId)
+          .in('user_id', contactIds)
+      : { data: [], error: null };
+
+    if (contractsError) {
+      console.error('Error fetching workforce contracts:', contractsError);
+      return NextResponse.json(
+        { error: 'Failed to fetch workforce users' },
+        { status: 500 }
+      );
+    }
+
+    const contractsByUser = new Map<string, object[]>();
+    for (const { user_id, ...contract } of contracts ?? []) {
+      contractsByUser.set(user_id, [
+        ...(contractsByUser.get(user_id) ?? []),
+        contract,
+      ]);
+    }
+
     // Filter by employment status if specified
-    let filteredData = data || [];
+    let filteredData = (data ?? []).map((contact) => ({
+      ...redactWorkforceContact(contact, permissions),
+      workforce_contracts: contractsByUser.get(contact.id) ?? [],
+    }));
     if (status !== 'all') {
       filteredData = filteredData.filter((user: any) => {
         const contracts = user.workforce_contracts || [];
@@ -222,7 +246,8 @@ export async function POST(
     }
 
     // Verify the user_id exists in workspace_users
-    const { data: workspaceUser, error: userError } = await supabase
+    const sbAdmin = await createAdminClient();
+    const { data: workspaceUser, error: userError } = await sbAdmin
       .from('workspace_users')
       .select('id')
       .eq('id', result.data.user_id)
