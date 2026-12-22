@@ -51,8 +51,8 @@ export const MIRA_TOOL_DIRECTORY: Record<MiraToolName, string> = {
   create_event: 'Create a calendar event',
   update_event: 'Update a calendar event',
   delete_event: 'Delete a calendar event',
-  check_e2ee_status: 'Check E2EE encryption status for calendar',
-  enable_e2ee: 'Enable end-to-end encryption for calendar events',
+  check_e2ee_status: 'Check encryption status for calendar',
+  enable_e2ee: 'Enable encryption at rest for calendar events',
   list_recent_emails:
     'List recent or unread email threads in your Mail inbox (hộp thư)',
   get_email_thread: 'Read an email thread as bounded plain text (đọc thư)',

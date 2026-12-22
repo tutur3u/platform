@@ -607,7 +607,7 @@ export const extraMilestones: Record<string, Milestone[]> = {
         },
         {
           id: 'security-e2ee-events',
-          title: 'End-to-end encrypted calendar events',
+          title: 'Calendar events encrypted at rest',
           prs: [4112],
           app: null,
           fallback: 'planned',

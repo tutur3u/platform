@@ -32,7 +32,7 @@ export type WorkspaceKeyState =
   | { status: 'unavailable'; cause: unknown };
 
 export const ENCRYPTION_UNAVAILABLE_MESSAGE =
-  'This workspace uses end-to-end encryption, but encryption is unavailable on this server right now. No event changes were saved.';
+  'This workspace encrypts its calendar events, but encryption is unavailable on this server right now. No event changes were saved.';
 
 export class WorkspaceEncryptionUnavailableError extends Error {
   constructor(options?: { cause?: unknown }) {

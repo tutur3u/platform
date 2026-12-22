@@ -17,7 +17,7 @@ export const calendarToolDefinitions = {
   ...calendarAutomationToolDefinitions,
   get_upcoming_events: tool({
     description:
-      'Get upcoming calendar events for the next N days. Events are automatically decrypted if E2EE is enabled.',
+      'Get upcoming calendar events for the next N days. Events are automatically decrypted if encryption is enabled.',
     inputSchema: z.object({
       days: z
         .number()
@@ -31,7 +31,7 @@ export const calendarToolDefinitions = {
 
   create_event: tool({
     description:
-      'Create a new calendar event. Events are automatically encrypted if E2EE is enabled.',
+      'Create a new calendar event. Events are automatically encrypted if encryption is enabled.',
     inputSchema: z
       .object({
         title: z.string().trim().min(1).describe('Event title'),
@@ -72,7 +72,7 @@ export const calendarToolDefinitions = {
 
   update_event: tool({
     description:
-      'Update an existing calendar event. Updated fields are encrypted automatically if E2EE is enabled.',
+      'Update an existing calendar event. Updated fields are encrypted automatically if encryption is enabled.',
     inputSchema: z
       .object({
         eventId: z.guid().describe('Event UUID'),
@@ -120,13 +120,13 @@ export const calendarToolDefinitions = {
 
   check_e2ee_status: tool({
     description:
-      'Check whether end-to-end encryption is enabled for calendar events in this workspace.',
+      'Check whether encryption at rest is enabled for calendar events in this workspace.',
     inputSchema: z.object({}),
   }),
 
   enable_e2ee: tool({
     description:
-      'Enable end-to-end encryption for calendar events. Once enabled, new events will be encrypted automatically.',
+      'Enable encryption at rest for calendar events. Once enabled, new events will be encrypted automatically.',
     inputSchema: z.object({}),
   }),
 } as const;

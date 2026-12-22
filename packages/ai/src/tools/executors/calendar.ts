@@ -15,7 +15,7 @@ import {
 } from './helpers/encryption';
 
 const ENCRYPTED_EVENTS_WITHHELD_NOTICE =
-  'Some events are end-to-end encrypted and encryption is unavailable on this server right now, so their title, description and location are withheld.';
+  'Some events are encrypted and encryption is unavailable on this server right now, so their title, description and location are withheld.';
 
 /** Encrypt event fields, or return a tool error when encryption is unavailable. */
 async function encryptOrRefuse(
@@ -346,7 +346,7 @@ export async function executeCheckE2EEStatus(
       enabled: false,
       hasKey: false,
       message:
-        'End-to-end encryption is not enabled for this workspace. Calendar events are stored in plaintext.',
+        'Encryption is not enabled for this workspace. Calendar events are stored in plaintext.',
     };
   }
 
@@ -356,7 +356,7 @@ export async function executeCheckE2EEStatus(
       hasKey: true,
       available: false,
       message:
-        'E2EE is enabled for this workspace, but encryption is unavailable on this server right now. Encrypted events cannot be read or changed until it is restored.',
+        'Encryption is enabled for this workspace, but encryption is unavailable on this server right now. Encrypted events cannot be read or changed until it is restored.',
     };
   }
 
@@ -372,8 +372,8 @@ export async function executeCheckE2EEStatus(
     unencryptedCount: error ? -1 : (count ?? 0),
     message:
       count && count > 0
-        ? `E2EE is enabled but ${count} event(s) are still unencrypted.`
-        : 'E2EE is enabled. All calendar events are encrypted.',
+        ? `Encryption is enabled but ${count} event(s) are still unencrypted.`
+        : 'Encryption is enabled. All calendar events are encrypted.',
   };
 }
 
@@ -404,13 +404,13 @@ export async function executeEnableE2EE(
       return {
         success: false,
         error:
-          'E2EE could not be verified for this workspace right now. No changes were made.',
+          'Encryption could not be verified for this workspace right now. No changes were made.',
       };
     }
     if (keyState.status === 'available') {
       return {
         success: true,
-        message: 'E2EE is already enabled for this workspace.',
+        message: 'Encryption is already enabled for this workspace.',
         alreadyEnabled: true,
       };
     }
@@ -433,12 +433,12 @@ export async function executeEnableE2EE(
     return {
       success: true,
       message:
-        'E2EE has been enabled. New calendar events will be encrypted automatically.',
+        'Encryption has been enabled. New calendar events will be encrypted automatically.',
     };
   } catch (err) {
     return {
       success: false,
-      error: `Failed to enable E2EE: ${err instanceof Error ? err.message : 'Unknown error'}`,
+      error: `Failed to enable encryption: ${err instanceof Error ? err.message : 'Unknown error'}`,
     };
   }
 }
