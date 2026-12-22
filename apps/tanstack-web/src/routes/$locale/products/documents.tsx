@@ -125,9 +125,7 @@ export default function DocumentsProductPage() {
             <ShieldCheck className="h-12 w-12 text-primary" />
             <h2 className="font-bold text-2xl">Enterprise-Grade Security</h2>
             <p className="text-muted-foreground">
-              Your documents are protected with industry-leading security
-              measures, including end-to-end encryption and advanced access
-              controls.
+              Your documents are protected by workspace access controls.
             </p>
           </div>
         </ProductCard>

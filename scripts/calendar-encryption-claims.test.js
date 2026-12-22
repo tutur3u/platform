@@ -64,12 +64,17 @@ test('no message catalog calls server-side encryption end-to-end', () => {
   assert.deepEqual(claims, []);
 });
 
-test('the roadmap and the assistant do not call it end-to-end', () => {
+test('the roadmap, the assistant and the TanStack pages do not call it end-to-end', () => {
   const files = tracked(
     'packages/roadmap-core/src/content/*.ts',
-    'packages/ai/src/tools/*.ts'
+    'packages/ai/src/tools/*.ts',
+    'apps/tanstack-web/src/routes/*.tsx'
   );
-  assert.ok(files.includes('packages/ai/src/tools/executors/calendar.ts'));
+  for (const file of [
+    'packages/ai/src/tools/executors/calendar.ts',
+    'apps/tanstack-web/src/routes/$locale/security.tsx',
+  ])
+    assert.ok(files.includes(file), file);
   const claims = files.flatMap((file) =>
     readFileSync(resolve(root, file), 'utf8')
       .split('\n')

@@ -69,7 +69,7 @@ const securityFeatures: SecurityFeature[] = [
     description:
       'All sensitive data is encrypted in transit and at rest using industry-standard encryption protocols.',
     icon: Shield,
-    title: 'End-to-End Encryption',
+    title: 'Encryption',
   },
   {
     color: 'green',
