@@ -486,7 +486,7 @@ describe('workspace parent message v2', () => {
       status: 'scheduled',
     };
     const real = classSessions.data;
-    classSessions.data = [placeholder, ...(real as object[])];
+    classSessions.data = [placeholder, ...(real ?? [])];
     expect(await (await preview()).json()).toEqual({ preview: legacy });
 
     classSessions.data = [placeholder];
