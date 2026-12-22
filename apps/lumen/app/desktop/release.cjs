@@ -1,10 +1,19 @@
-const {Menu,Notification,ipcMain,shell,app,autoUpdater}=require('electron')
+const {Menu,Notification,ipcMain,shell,app,autoUpdater,net}=require('electron')
 const fs=require('node:fs')
 const {randomUUID}=require('node:crypto')
 const {join}=require('node:path')
 
 const FEED='https://github.com/tutur3u/platform/releases/download/lumen-latest/releases.json'
 const EVERY=6*60*60*1000
+
+/** Whether the feed names a version above the installed one. macOS itself would also install an older one. */
+function newer(feed,installed) {
+  const parts=value=>/^(?:0|[1-9]\d{0,8})(?:\.(?:0|[1-9]\d{0,8})){2}$/.test(value)?value.split('.').map(Number):null
+  const [next,now]=[parts(feed?.currentRelease),parts(installed)]
+  if(!next || !now) throw Error('Invalid update feed')
+  const at=next.findIndex((part,index)=>part!==now[index])
+  return at>=0 && next[at]>now[at]
+}
 
 /** The public app: standard menus, and updates that macOS verifies against this app's signature. */
 function install(win,root,origin,finish) {
@@ -27,10 +36,18 @@ function install(win,root,origin,finish) {
     if(Notification.isSupported()) new Notification({title:'Lumen',body:'An update is ready. Restart Lumen to use it.'}).show()
   })
   autoUpdater.setFeedURL({url:FEED,serverType:'json'})
+  async function look() {
+    try {
+      const response=await net.fetch(FEED,{cache:'no-store',signal:AbortSignal.timeout(30000)})
+      if(!response.ok) throw Error('Feed '+response.status)
+      if(newer(await response.json(),app.getVersion())) autoUpdater.checkForUpdates()
+      else set('current')
+    } catch {set('failed')}
+  }
   function check() {
     if(['checking','downloading','ready'].includes(phase)) return status()
     set('checking')
-    autoUpdater.checkForUpdates()
+    void look()
     return status()
   }
   const route=slug=>()=>{if(!win.isDestroyed()) void wc.executeJavaScript('location.hash='+JSON.stringify('/'+slug)).catch(()=>{})}
@@ -76,4 +93,4 @@ function install(win,root,origin,finish) {
   timer.unref()
   win.once('closed',()=>{clearTimeout(soon);clearInterval(timer)})
 }
-module.exports={install,FEED}
+module.exports={install,newer,FEED}

@@ -5,7 +5,8 @@ It compiles the executables and the Mac app without credentials. A second job
 signs the Mac app, sends it to Apple for notarization and verifies the result.
 Each version is published in this repository as its own `lumen-vX.Y.Z` release. The
 small [lumen-latest](https://github.com/tutur3u/platform/releases/tag/lumen-latest)
-release names the newest version for installers and installed copies. Lumen never
+release names the newest version for installers and installed copies, and holds the
+disk image that the download page links to. Lumen never
 reads `releases/latest`, which belongs to the other products in this repository.
 
 | File | For |

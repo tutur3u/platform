@@ -22,6 +22,7 @@ export const RELEASE_FILES = [
 /** The fixed release that names the newest version, and its files in upload order. */
 export const POINTER = 'lumen-latest';
 export const POINTER_FILES = [
+  DISK_IMAGE,
   'install.sh',
   'install.ps1',
   'releases.json',
