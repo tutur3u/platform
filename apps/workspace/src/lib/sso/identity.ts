@@ -1,4 +1,9 @@
-import { authorizeIdentity, principalSchema, SsoError } from '@tuturuuu/sso';
+import {
+  authorizeIdentity,
+  identitySchema,
+  principalSchema,
+  SsoError,
+} from '@tuturuuu/sso';
 import { createRequestClient } from '@tuturuuu/supabase/request/server';
 import { bindCurrentMfaFactor } from '@tuturuuu/utils/required-mfa-lineage';
 import {
@@ -138,6 +143,12 @@ export async function managementPrincipal(request: Request, admin: SsoAdmin) {
   return { userId: user.id, mfaAt: proof.verifiedAt };
 }
 
+/** The stored name exactly, or null when it is missing or blank. */
+function storedName(value: unknown) {
+  const name = identitySchema.shape.firstName.safeParse(value);
+  return name.success && name.data.trim() ? name.data : null;
+}
+
 export async function principal(request: Request, admin: SsoAdmin) {
   const { user, proof, primaryAt } = await verifiedActor(request, admin);
   return principalSchema.parse({
@@ -148,8 +159,8 @@ export async function principal(request: Request, admin: SsoAdmin) {
     accountAllowed:
       !user.is_anonymous &&
       (!user.banned_until || Date.parse(user.banned_until) <= Date.now()),
-    firstName: user.user_metadata.given_name,
-    lastName: user.user_metadata.family_name,
+    firstName: storedName(user.user_metadata?.given_name),
+    lastName: storedName(user.user_metadata?.family_name),
     factorCurrent: true,
     primaryAt,
     mfaAt: proof.verifiedAt,
@@ -171,12 +182,25 @@ export async function consentIdentity(
     session.sessionId !== actor.sessionId
   )
     await bindSession(admin, state, actor);
-  const current = await snapshot(admin, config, actor.userId);
-  authorizeIdentity({
-    ...current,
-    principal: actor,
-    request: state.request,
-    now: new Date(),
-  });
-  return { actor, current };
+  const current = await snapshot(
+    admin,
+    config,
+    state.policy.clientId,
+    actor.userId
+  );
+  let nameRequired = false;
+  try {
+    authorizeIdentity({
+      ...current,
+      principal: actor,
+      request: state.request,
+      now: new Date(),
+    });
+  } catch (error) {
+    // Every other rule has passed, so the person may supply the name here.
+    if (!(error instanceof SsoError) || error.code !== 'name_required')
+      throw error;
+    nameRequired = true;
+  }
+  return { actor, current, nameRequired };
 }

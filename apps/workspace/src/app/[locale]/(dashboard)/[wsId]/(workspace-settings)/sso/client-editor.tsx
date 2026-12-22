@@ -1,5 +1,6 @@
 'use client';
 import {
+  SSO_EMAIL_NAME_ID_FORMAT,
   SSO_NAME_ID_FORMAT,
   type SsoClientInput,
   type SsoManagedClient,
@@ -48,6 +49,9 @@ export function ClientEditor({
   const [signing, setSigning] = useState(
     client?.requestSigningMode ?? 'required'
   );
+  const [nameIdFormat, setNameIdFormat] = useState(
+    client?.nameIdFormat ?? SSO_NAME_ID_FORMAT
+  );
   const fields = [
     { name: 'displayName', value: client?.displayName, max: 160 },
     { name: 'entityId', value: client?.entityId, max: 2048 },
@@ -69,7 +73,7 @@ export function ClientEditor({
             .split(',')
             .map((d) => d.trim())
             .filter(Boolean),
-          nameIdFormat: SSO_NAME_ID_FORMAT,
+          nameIdFormat,
           requestSigning:
             signing === 'required'
               ? { mode: 'required', certificate: value('certificate') }
@@ -98,7 +102,21 @@ export function ClientEditor({
       <p className="text-muted-foreground text-sm">{t('domainsHelp')}</p>
       <div className="space-y-2">
         <Label htmlFor="sso-nameid">{t('nameIdFormat')}</Label>
-        <Input id="sso-nameid" value={SSO_NAME_ID_FORMAT} readOnly />
+        <select
+          id="sso-nameid"
+          className="w-full rounded-md border bg-background p-2"
+          value={nameIdFormat}
+          onChange={(e) =>
+            setNameIdFormat(
+              e.target.value === SSO_EMAIL_NAME_ID_FORMAT
+                ? SSO_EMAIL_NAME_ID_FORMAT
+                : SSO_NAME_ID_FORMAT
+            )
+          }
+        >
+          <option value={SSO_NAME_ID_FORMAT}>{t('nameIdPersistent')}</option>
+          <option value={SSO_EMAIL_NAME_ID_FORMAT}>{t('nameIdEmail')}</option>
+        </select>
         <p className="text-muted-foreground text-sm">{t('nameIdHelp')}</p>
       </div>
       <div className="space-y-2">

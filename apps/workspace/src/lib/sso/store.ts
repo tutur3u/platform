@@ -21,10 +21,8 @@ const snapshotSchema = z.object({
     entity_id: z.string(),
     acs_urls: z.array(z.string()).length(1),
     name_id_format: spProfileSchema.unwrap().shape.nameIdFormat,
-    request_signing_mode: z
-      .enum(['unsigned', 'required'])
-      .nullable()
-      .optional(),
+    // A client without an explicit request-signature policy cannot sign in.
+    request_signing_mode: z.enum(['unsigned', 'required']),
     sp_certificate: z.string().nullable().optional(),
   }),
   key: z.object({
@@ -36,6 +34,9 @@ const snapshotSchema = z.object({
   }),
   member: z.boolean(),
   assigned: z.boolean(),
+  // Absent from a database without the approved-address check; that database
+  // cannot vouch for an address, so nobody is approved.
+  email_approved: z.boolean().default(false),
 });
 export function boundedFetch(
   input: Parameters<typeof fetch>[0],
@@ -52,19 +53,19 @@ export const adminClient = () =>
 export type SsoAdmin = Awaited<ReturnType<typeof adminClient>>;
 export async function snapshot(
   admin: SsoAdmin,
-  config: SsoConfiguration,
+  config: Pick<SsoConfiguration, 'origin'>,
+  clientId: string,
   actorId?: string
 ) {
   const result = await admin.rpc('sso_issuance_snapshot', {
-    p_client_id: config.clientId,
+    p_client_id: clientId,
     ...(actorId ? { p_actor_id: actorId } : {}),
   });
   if (result.error) throw new SsoError({ code: 'unavailable' });
   if (!result.data) throw new SsoError({ code: 'forbidden' });
   const row = snapshotSchema.parse(result.data);
-  if (row.client.id !== config.clientId || row.key.kid !== config.signingKid)
-    throw new SsoError({ code: 'forbidden' });
-  const base = `${config.origin}api/v1/sso/saml/${config.clientId}`;
+  if (row.client.id !== clientId) throw new SsoError({ code: 'forbidden' });
+  const base = `${config.origin}api/v1/sso/saml/${clientId}`;
   return {
     name: row.client.display_name,
     policy: {
@@ -74,8 +75,10 @@ export async function snapshot(
       domains: row.client.approved_email_domains,
       member: row.member,
       assigned: row.assigned,
+      emailApproved: row.email_approved,
       keyId: row.key.id,
       keyRevision: row.key.revision,
+      kid: row.key.kid,
     },
     profile: spProfileSchema.parse({
       entityId: row.saml.entity_id,
@@ -84,9 +87,7 @@ export async function snapshot(
       requestSigning:
         row.saml.request_signing_mode === 'required'
           ? { mode: 'required', certificate: row.saml.sp_certificate }
-          : row.saml.request_signing_mode === 'unsigned'
-            ? { mode: 'unsigned' }
-            : config.requestSigning,
+          : { mode: row.saml.request_signing_mode },
     }),
     idp: idpConfigSchema.parse({
       entityId: `${base}/metadata`,

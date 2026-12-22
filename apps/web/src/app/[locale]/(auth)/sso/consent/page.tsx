@@ -21,6 +21,7 @@ import {
   ExpiredLinkIllustration,
 } from '../../login/auth-illustrations';
 import { AuthStateCard } from '../../login/auth-state-card';
+import { NameForm } from './name-form';
 import { Reauthenticate } from './reauthenticate';
 
 export default async function ConsentPage({
@@ -56,6 +57,13 @@ export default async function ConsentPage({
   } catch (error) {
     if (error instanceof SsoError && error.code === 'session_changed')
       return <ConsentDenied title={t('denied')} />;
+    if (error instanceof SsoError && error.code === 'email_review_required')
+      return (
+        <ConsentDenied
+          title={t('email_review_title')}
+          description={t('email_review_required')}
+        />
+      );
     const returnPath = `/${locale}/sso/consent?transaction=${handle.data}`;
     const loginPath = `/${locale}/login?mfa=totp&nextUrl=${encodeURIComponent(returnPath)}`;
     return (
@@ -81,6 +89,29 @@ export default async function ConsentPage({
     );
   }
   const appName = context.current.name;
+  const csrf = csrfFor(state, context.actor);
+  if (context.nameRequired)
+    return (
+      <ConsentFrame>
+        <AuthStateCard
+          description={t('name_required', { name: appName })}
+          illustration={<ConfirmIdentityIllustration />}
+          title={t('name_required_title')}
+          titleAs="h1"
+        >
+          <NameForm
+            csrf={csrf}
+            handle={handle.data}
+            labels={{
+              given: t('given_name_label'),
+              family: t('family_name_label'),
+              save: t('save_name'),
+            }}
+            locale={locale}
+          />
+        </AuthStateCard>
+      </ConsentFrame>
+    );
   return (
     <ConsentFrame>
       <AuthStateCard
@@ -113,11 +144,7 @@ export default async function ConsentPage({
           action={`/api/v1/sso/transactions/${handle.data}/decision`}
           className="grid grid-cols-2 gap-2.5"
         >
-          <input
-            type="hidden"
-            name="csrf"
-            value={csrfFor(state, context.actor)}
-          />
+          <input type="hidden" name="csrf" value={csrf} />
           <input type="hidden" name="locale" value={locale} />
           <Button
             type="submit"
@@ -162,10 +189,17 @@ function ConsentFrame({ children }: { children: ReactNode }) {
   );
 }
 
-function ConsentDenied({ title }: { title: string }) {
+function ConsentDenied({
+  title,
+  description,
+}: {
+  title: string;
+  description?: string;
+}) {
   return (
     <ConsentFrame>
       <AuthStateCard
+        description={description}
         illustration={<ExpiredLinkIllustration />}
         title={title}
         titleAs="h1"

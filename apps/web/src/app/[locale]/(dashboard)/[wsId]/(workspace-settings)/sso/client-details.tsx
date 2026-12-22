@@ -11,8 +11,11 @@ import {
   SkeletonList,
 } from '@tuturuuu/ui/skeleton';
 import { useTranslations } from 'next-intl';
+import { EmailReviews } from './email-reviews';
 import { SsoMutationError } from './mutation-error';
 import { PublicSetup } from './public-setup';
+import { ssoKey } from './query-key';
+import { SigningKeys } from './signing-keys';
 
 type MessageKey = Parameters<
   ReturnType<typeof useTranslations<'workspace-sso'>>
@@ -30,6 +33,16 @@ function auditEventKey(eventType: string): MessageKey {
       return 'events.consent_approved';
     case 'consent.denied':
       return 'events.consent_denied';
+    case 'email.approved':
+      return 'events.email_approved';
+    case 'key.registered':
+      return 'events.key_registered';
+    case 'key.promoted':
+      return 'events.key_promoted';
+    case 'key.retired':
+      return 'events.key_retired';
+    case 'key.revoked':
+      return 'events.key_revoked';
     case 'issuance.failed':
       return 'events.issuance_failed';
     case 'issuance.signed':
@@ -43,7 +56,6 @@ function auditEventKey(eventType: string): MessageKey {
   }
 }
 
-export const ssoKey = (wsId: string) => ['workspace-sso-management', wsId];
 export function ClientDetails({
   wsId,
   clientId,
@@ -85,6 +97,18 @@ export function ClientDetails({
   return (
     <div className="space-y-6">
       <PublicSetup detail={detail.data} />
+      <SigningKeys
+        wsId={wsId}
+        clientId={clientId}
+        keys={detail.data.keys}
+        refreshing={detail.isFetching}
+      />
+      <EmailReviews
+        wsId={wsId}
+        clientId={clientId}
+        detail={detail.data}
+        refreshing={detail.isFetching}
+      />
       <section className="space-y-3" aria-labelledby="sso-assignments">
         <h2 id="sso-assignments" className="font-semibold">
           {t('assignments')}
@@ -100,6 +124,9 @@ export function ClientDetails({
             >
               <div>
                 <p>{member.displayName ?? member.userId}</p>
+                {member.email && (
+                  <p className="break-all text-sm">{member.email}</p>
+                )}
                 <p className="text-muted-foreground text-sm">
                   {t(member.active ? 'assigned' : 'unassigned')}
                 </p>

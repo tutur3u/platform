@@ -1,14 +1,14 @@
-import { randomUUID } from 'node:crypto';
 import type { IssuancePrincipal } from '@tuturuuu/sso';
 import {
   createIdpMetadata,
   decideLogin,
+  identitySchema,
   parseAuthnRequest,
   SsoError,
 } from '@tuturuuu/sso';
-import { createNodeSigner } from '@tuturuuu/sso/node-signer';
 import { extractIPFromRequest } from '@tuturuuu/utils/abuse-protection/edge';
 import { type NextRequest, NextResponse } from 'next/server';
+import { z } from 'zod';
 import { checkRateLimitRedis } from '@/lib/rate-limit';
 import {
   cookieName,
@@ -19,8 +19,14 @@ import {
   unseal,
 } from './browser-state';
 import { configuration, enabled, hash, privateHeaders } from './config';
-import { bindSession, browserSession, principal } from './identity';
+import {
+  bindSession,
+  browserSession,
+  consentIdentity,
+  principal,
+} from './identity';
 import { postResponse } from './post-response';
+import { prepareIssuer } from './signer';
 import {
   adminClient,
   requireRpc,
@@ -41,6 +47,9 @@ export async function guard(operation: () => Promise<Response>) {
     return await operation();
   } catch (error) {
     const code = error instanceof SsoError ? error.code : 'unavailable';
+    // Protocol refusals carry a fixed code and no request content.
+    if (error instanceof Error && /^SAML_[A-Z_]{1,40}$/.test(error.message))
+      console.warn('[sso] refused', error.message);
     const status =
       code === 'disabled' ? 404 : code === 'unavailable' ? 503 : 403;
     return NextResponse.json(
@@ -49,21 +58,31 @@ export async function guard(operation: () => Promise<Response>) {
     );
   }
 }
-export async function metadata(request: NextRequest, clientId: string) {
+/** The client named by the path; one address cannot probe many clients. */
+async function requestedClient(
+  kind: 'metadata' | 'start',
+  request: NextRequest,
+  clientId: string
+) {
+  await rateLimit(`${kind}:${extractIPFromRequest(request.headers)}`, 20);
+  const id = z.uuid().safeParse(clientId);
+  if (!id.success) throw new SsoError({ code: 'forbidden' });
+  return id.data;
+}
+/**
+ * Public by design: certificates, URLs and the NameID format only. It answers
+ * while the client is enabled and has an active key, whether or not the signer
+ * runs or anyone is assigned, so a service provider can import and refresh it
+ * before any sign-in is possible.
+ */
+export async function metadata(request: NextRequest, path: string) {
   return guard(async () => {
     const config = configuration();
-    if (clientId !== config.clientId) throw new SsoError({ code: 'forbidden' });
-    await rateLimit(
-      `metadata:${clientId}:${extractIPFromRequest(request.headers)}`,
-      20
-    );
+    const clientId = await requestedClient('metadata', request, path);
     const admin = await adminClient();
-    const current = await snapshot(admin, config);
-    createNodeSigner({
-      privateKey: config.privateKey,
-      certificate: current.idp.signingCertificate,
-    });
-    const rollover = await rolloverCertificates(admin, config, {
+    const current = await snapshot(admin, config, clientId);
+    const rollover = await rolloverCertificates(admin, clientId, {
+      kid: current.policy.kid,
       certificate: current.idp.signingCertificate,
       revision: current.policy.keyRevision,
     });
@@ -73,7 +92,8 @@ export async function metadata(request: NextRequest, clientId: string) {
           ...current.idp,
           ...(rollover.length ? { rolloverCertificates: rollover } : {}),
         },
-        () => new Date()
+        () => new Date(),
+        current.profile.nameIdFormat
       ),
       {
         headers: {
@@ -105,21 +125,13 @@ async function boundedBody(request: Request, limit: number) {
     Buffer.concat(chunks)
   );
 }
-export async function start(request: NextRequest, clientId: string) {
+export async function start(request: NextRequest, path: string) {
   return guard(async () => {
     const config = configuration();
-    if (clientId !== config.clientId) throw new SsoError({ code: 'forbidden' });
-    await rateLimit(`start:${clientId}`, 100);
-    await rateLimit(
-      `start:${clientId}:${extractIPFromRequest(request.headers)}`,
-      20
-    );
+    const clientId = await requestedClient('start', request, path);
     const admin = await adminClient();
-    const current = await snapshot(admin, config);
-    createNodeSigner({
-      privateKey: config.privateKey,
-      certificate: current.idp.signingCertificate,
-    });
+    const current = await snapshot(admin, config, clientId);
+    await rateLimit(`start-client:${clientId}`, 100);
     if (
       request.method === 'POST' &&
       request.headers.get('content-type')?.split(';')[0] !==
@@ -184,23 +196,83 @@ export async function start(request: NextRequest, clientId: string) {
     return response;
   });
 }
+/** The sealed transaction behind a same-origin form post from consent. */
+async function submittedTransaction(request: NextRequest, handle: string) {
+  const config = configuration();
+  handleSchema.parse(handle);
+  if (
+    request.headers.get('origin') !== new URL(config.origin).origin ||
+    request.headers.get('content-type')?.split(';')[0] !==
+      'application/x-www-form-urlencoded'
+  ) {
+    throw new SsoError({ code: 'forbidden' });
+  }
+  const state = await unseal(
+    request.cookies.get(cookieName(handle))?.value,
+    handle,
+    config
+  );
+  await rateLimit(`decision:${state.policy.clientId}`, 100);
+  return { config, state };
+}
+// Trimmed first, so a name of spaces is refused as empty.
+const nameInput = z
+  .string()
+  .trim()
+  .normalize('NFC')
+  .pipe(identitySchema.shape.firstName);
+/**
+ * Stores the given and family name a named person typed on the consent page.
+ * It fills in a missing name only: once both exist this refuses, and every
+ * other sign-in rule must already pass.
+ */
+export async function supplyName(request: NextRequest, handle: string) {
+  return guard(async () => {
+    const { config, state } = await submittedTransaction(request, handle);
+    const form = new URLSearchParams(await boundedBody(request, 4096));
+    const fields = ['csrf', 'locale', 'given_name', 'family_name'];
+    const givenName = nameInput.safeParse(form.get('given_name'));
+    const familyName = nameInput.safeParse(form.get('family_name'));
+    const locale = form.get('locale');
+    if (
+      [...form.keys()].length !== fields.length ||
+      !fields.every((field) => form.getAll(field).length === 1) ||
+      !givenName.success ||
+      !familyName.success ||
+      (locale !== 'en' && locale !== 'vi')
+    )
+      throw new SsoError({ code: 'forbidden' });
+    const admin = await adminClient();
+    const { actor, nameRequired } = await consentIdentity(
+      request,
+      admin,
+      config,
+      state
+    );
+    await rateLimit(`name:${actor.userId}`, 5);
+    if (!nameRequired || form.get('csrf') !== csrfFor(state, actor))
+      throw new SsoError({ code: 'forbidden' });
+    // Auth merges these two keys into the person's own profile metadata.
+    const saved = await admin.auth.admin.updateUserById(actor.userId, {
+      user_metadata: {
+        given_name: givenName.data,
+        family_name: familyName.data,
+      },
+    });
+    if (saved.error) throw new SsoError({ code: 'unavailable' });
+    const response = NextResponse.redirect(
+      `${config.origin}${locale}/sso/consent?transaction=${handle}`,
+      303
+    );
+    for (const [name, value] of Object.entries(privateHeaders))
+      response.headers.set(name, value);
+    return response;
+  });
+}
 export async function decision(request: NextRequest, handle: string) {
   return guard(async () => {
-    const config = configuration();
-    handleSchema.parse(handle);
-    if (
-      request.headers.get('origin') !== new URL(config.origin).origin ||
-      request.headers.get('content-type')?.split(';')[0] !==
-        'application/x-www-form-urlencoded'
-    ) {
-      throw new SsoError({ code: 'forbidden' });
-    }
-    await rateLimit(`decision:${config.clientId}`, 100);
-    const state = await unseal(
-      request.cookies.get(cookieName(handle))?.value,
-      handle,
-      config
-    );
+    const { config, state } = await submittedTransaction(request, handle);
+    const clientId = state.policy.clientId;
     const form = new URLSearchParams(await boundedBody(request, 512));
     if (
       [...form.keys()].length !== 3 ||
@@ -218,7 +290,7 @@ export async function decision(request: NextRequest, handle: string) {
     let sessionRejected = false;
     const txArgs = {
       p_ws_id: state.policy.workspaceId,
-      p_client_id: config.clientId,
+      p_client_id: clientId,
       p_transaction_id: state.id,
       p_policy_revision: state.policy.revision,
     };
@@ -234,7 +306,6 @@ export async function decision(request: NextRequest, handle: string) {
       {
         enabled,
         now: () => new Date(),
-        generateId: () => `_${randomUUID()}`,
         current: async () => {
           actor = await principal(request, admin);
           if (!accountRateChecked) {
@@ -245,23 +316,17 @@ export async function decision(request: NextRequest, handle: string) {
                 error instanceof SsoError && error.code === 'session_changed';
               throw error;
             }
-            await rateLimit(`decision:${config.clientId}:${actor.userId}`, 10);
+            await rateLimit(`decision:${clientId}:${actor.userId}`, 10);
             accountRateChecked = true;
           }
           if (form.get('csrf') !== csrfFor(state, actor))
             throw new SsoError({ code: 'forbidden' });
           return {
-            ...(await snapshot(admin, config, actor.userId)),
+            ...(await snapshot(admin, config, clientId, actor.userId)),
             principal: actor,
           };
         },
-        prepareSigner: async () => {
-          const current = await snapshot(admin, config);
-          return createNodeSigner({
-            privateKey: config.privateKey,
-            certificate: current.idp.signingCertificate,
-          });
-        },
+        prepareIssuer: () => prepareIssuer(state.id),
         consent: async (approved, p) =>
           requireRpc(
             await admin.rpc('sso_record_consent', {

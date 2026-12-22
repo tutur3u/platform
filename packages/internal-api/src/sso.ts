@@ -2,6 +2,11 @@ import { getInternalApiClient, type InternalApiClientOptions } from './client';
 
 export const SSO_NAME_ID_FORMAT =
   'urn:oasis:names:tc:SAML:2.0:nameid-format:persistent';
+export const SSO_EMAIL_NAME_ID_FORMAT =
+  'urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress';
+export type SsoNameIdFormat =
+  | typeof SSO_NAME_ID_FORMAT
+  | typeof SSO_EMAIL_NAME_ID_FORMAT;
 export type SsoRequestSigning =
   | { mode: 'unsigned' }
   | { mode: 'required'; certificate: string };
@@ -10,7 +15,7 @@ export interface SsoClientInput {
   domains: string[];
   entityId: string;
   acsUrl: string;
-  nameIdFormat: typeof SSO_NAME_ID_FORMAT;
+  nameIdFormat: SsoNameIdFormat;
   requestSigning: SsoRequestSigning;
 }
 export interface SsoManagedClient extends Omit<
@@ -30,12 +35,14 @@ export interface SsoOverview {
 export interface SsoMember {
   userId: string;
   displayName: string | null;
+  email: string | null;
   active: boolean;
   revision: number;
 }
 export interface SsoPublicKey {
   kid: string;
   status: 'pending' | 'active' | 'retiring' | 'revoked';
+  revision: number;
   publicCertificate: string;
   notBefore: string;
   notAfter: string;
@@ -50,12 +57,21 @@ export interface SsoAuditEvent {
   revision: number;
   createdAt: string;
 }
+/** A named person whose current address is not the approved one. */
+export interface SsoEmailReview {
+  userId: string;
+  approvedEmail: string | null;
+  currentEmail: string | null;
+  revision: number;
+  /** False when the address is unconfirmed, used before or in another domain. */
+  approvable: boolean;
+}
 export interface SsoClientDetail {
   members: SsoMember[];
   keys: SsoPublicKey[];
   audit: SsoAuditEvent[];
+  emailReviews: SsoEmailReview[];
   setup: { metadataUrl: string; entityId: string; ssoUrl: string } | null;
-  pilotSelected: boolean;
 }
 export type SsoClientUpdate = SsoClientInput & {
   expectedRevision: number;
@@ -150,3 +166,48 @@ export function setSsoClientEnabled(
     }
   );
 }
+
+function writeSsoClientPart(
+  wsId: string,
+  clientId: string,
+  part: 'keys' | 'emails',
+  method: 'POST' | 'PUT',
+  input: unknown,
+  options?: InternalApiClientOptions
+) {
+  return getInternalApiClient(options).json<{ ok: true }>(
+    `${base(wsId)}/${encodeURIComponent(clientId)}/${part}`,
+    {
+      method,
+      cache: 'no-store',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    }
+  );
+}
+
+/** Registers a public certificate; it does not sign until it is promoted. */
+export const registerSsoSigningKey = (
+  wsId: string,
+  clientId: string,
+  input: { kid: string; certificate: string },
+  options?: InternalApiClientOptions
+) => writeSsoClientPart(wsId, clientId, 'keys', 'POST', input, options);
+
+export const changeSsoSigningKey = (
+  wsId: string,
+  clientId: string,
+  input: {
+    kid: string;
+    expectedRevision: number;
+    action: 'promote' | 'revoke';
+  },
+  options?: InternalApiClientOptions
+) => writeSsoClientPart(wsId, clientId, 'keys', 'PUT', input, options);
+
+export const approveSsoEmail = (
+  wsId: string,
+  clientId: string,
+  input: { userId: string; expectedRevision: number; email: string },
+  options?: InternalApiClientOptions
+) => writeSsoClientPart(wsId, clientId, 'emails', 'PUT', input, options);

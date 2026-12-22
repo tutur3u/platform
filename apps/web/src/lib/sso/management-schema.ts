@@ -1,5 +1,10 @@
 import type { SsoClientDetail, SsoOverview } from '@tuturuuu/internal-api/sso';
-import { certificateSchema, spProfileSchema } from '@tuturuuu/sso';
+import {
+  certificateSchema,
+  identitySchema,
+  spProfileSchema,
+} from '@tuturuuu/sso';
+import { kidSchema } from '@tuturuuu/sso/signer-client';
 import { z } from 'zod';
 
 const revision = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
@@ -39,6 +44,27 @@ export const activationInput = z
 export const assignmentInput = z
   .object({ userId: z.uuid(), expectedRevision: revision, active: z.boolean() })
   .strict();
+export const keyRegistration = z
+  .object({
+    kid: kidSchema,
+    // A public certificate only: `certificateSchema` accepts nothing else.
+    certificate: certificateSchema,
+  })
+  .strict();
+export const keyChange = z
+  .object({
+    kid: kidSchema,
+    expectedRevision: revision.positive(),
+    action: z.enum(['promote', 'revoke']),
+  })
+  .strict();
+export const emailApproval = z
+  .object({
+    userId: z.uuid(),
+    expectedRevision: revision,
+    email: identitySchema.shape.email,
+  })
+  .strict();
 export const overviewSchema = z.object({
   clients: z.array(
     z.object({
@@ -60,6 +86,7 @@ export const detailSchema = z.object({
     z.object({
       userId: z.uuid(),
       displayName: z.string().nullable(),
+      email: z.string().nullable().default(null),
       active: z.boolean(),
       revision,
     })
@@ -68,6 +95,8 @@ export const detailSchema = z.object({
     z.object({
       kid: z.string(),
       status: z.enum(['pending', 'active', 'retiring', 'revoked']),
+      // 0 until the database reports revisions; a change then conflicts.
+      revision: revision.default(0),
       publicCertificate: certificateSchema,
       notBefore: z.string(),
       notAfter: z.string(),
@@ -85,4 +114,15 @@ export const detailSchema = z.object({
       createdAt: z.string(),
     })
   ),
-}) satisfies z.ZodType<Omit<SsoClientDetail, 'setup' | 'pilotSelected'>>;
+  emailReviews: z
+    .array(
+      z.object({
+        userId: z.uuid(),
+        approvedEmail: z.string().nullable(),
+        currentEmail: z.string().nullable(),
+        revision,
+        approvable: z.boolean(),
+      })
+    )
+    .default([]),
+}) satisfies z.ZodType<Omit<SsoClientDetail, 'setup'>>;

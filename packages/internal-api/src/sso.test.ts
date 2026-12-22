@@ -1,8 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  approveSsoEmail,
+  changeSsoSigningKey,
   createSsoClient,
   getSsoClientDetail,
   listSsoClients,
+  registerSsoSigningKey,
   SSO_NAME_ID_FORMAT,
   setSsoAssignment,
   setSsoClientEnabled,
@@ -95,5 +98,30 @@ describe('SSO management transport', () => {
         }),
       })
     );
+  });
+  it('writes keys and address approvals to their own endpoints', async () => {
+    const fetch = vi.fn(async () => new Response('{}'));
+    const sent = (method: string, part: string, input: unknown) =>
+      expect(fetch).toHaveBeenLastCalledWith(
+        `https://tuturuuu.localhost/api/v1/workspaces/ws-a/sso/clients/client-a/${part}`,
+        expect.objectContaining({ method, body: JSON.stringify(input) })
+      );
+    const key = { kid: 'claude-1', certificate: 'public' };
+    await registerSsoSigningKey('ws-a', 'client-a', key, { fetch });
+    sent('POST', 'keys', key);
+    const change = {
+      kid: 'claude-1',
+      expectedRevision: 1,
+      action: 'promote' as const,
+    };
+    await changeSsoSigningKey('ws-a', 'client-a', change, { fetch });
+    sent('PUT', 'keys', change);
+    const approval = {
+      userId: 'user-a',
+      expectedRevision: 1,
+      email: 'person@example.test',
+    };
+    await approveSsoEmail('ws-a', 'client-a', approval, { fetch });
+    sent('PUT', 'emails', approval);
   });
 });

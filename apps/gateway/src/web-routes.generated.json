@@ -1667,6 +1667,11 @@
     {
       "family": "api-core",
       "localized": false,
+      "pattern": "/api/v1/sso/transactions/[transactionId]/name"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
       "pattern": "/api/v1/storage/analytics"
     },
     {
@@ -3223,6 +3228,16 @@
       "family": "api-core",
       "localized": false,
       "pattern": "/api/v1/workspaces/[wsId]/sso/clients/[clientId]/assignments"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/workspaces/[wsId]/sso/clients/[clientId]/emails"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/workspaces/[wsId]/sso/clients/[clientId]/keys"
     },
     {
       "family": "api-core",

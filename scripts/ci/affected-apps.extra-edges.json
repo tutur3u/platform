@@ -101,6 +101,7 @@
   "apps/roadmap/": ["packages/roadmap-core"],
   "apps/sheets/src/app/": ["apps/desktop"],
   "apps/slides/src/app/": ["apps/desktop"],
+  "apps/sso-signer/src/": ["apps/web"],
   "apps/storefront/": ["apps/inventory"],
   "apps/storefront/src/app/": ["apps/desktop"],
   "apps/storefront/src/start-bridge/public-assets.bridge.gen": ["apps/gateway"],

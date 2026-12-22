@@ -12,6 +12,7 @@ import {
 import { configuration, enabled } from '@/lib/sso/config';
 import { consentIdentity } from '@/lib/sso/identity';
 import { adminClient } from '@/lib/sso/store';
+import { NameForm } from './name-form';
 import { Reauthenticate } from './reauthenticate';
 
 export default async function ConsentPage({
@@ -56,6 +57,13 @@ export default async function ConsentPage({
           <h1>{t('denied')}</h1>
         </main>
       );
+    if (error instanceof SsoError && error.code === 'email_review_required')
+      return (
+        <main className="mx-auto max-w-lg space-y-4 p-6">
+          <h1 className="font-semibold text-xl">{t('email_review_title')}</h1>
+          <p>{t('email_review_required')}</p>
+        </main>
+      );
     const returnPath = `/${locale}/sso/consent?transaction=${handle.data}`;
     const loginPath = `/${locale}/login?mfa=required&nextUrl=${encodeURIComponent(returnPath)}`;
     return (
@@ -72,6 +80,24 @@ export default async function ConsentPage({
       </main>
     );
   }
+  const csrf = csrfFor(state, context.actor);
+  if (context.nameRequired)
+    return (
+      <main className="mx-auto max-w-lg space-y-4 p-6">
+        <h1 className="font-semibold text-xl">{t('name_required_title')}</h1>
+        <p>{t('name_required', { name: context.current.name })}</p>
+        <NameForm
+          csrf={csrf}
+          handle={handle.data}
+          labels={{
+            given: t('given_name_label'),
+            family: t('family_name_label'),
+            save: t('save_name'),
+          }}
+          locale={locale}
+        />
+      </main>
+    );
   return (
     <main className="mx-auto max-w-lg space-y-6 p-6">
       <h1 className="font-semibold text-2xl">{t('title')}</h1>
@@ -90,11 +116,7 @@ export default async function ConsentPage({
         action={`/api/v1/sso/transactions/${handle.data}/decision`}
         className="flex gap-4"
       >
-        <input
-          type="hidden"
-          name="csrf"
-          value={csrfFor(state, context.actor)}
-        />
+        <input type="hidden" name="csrf" value={csrf} />
         <input type="hidden" name="locale" value={locale} />
         <button
           type="submit"

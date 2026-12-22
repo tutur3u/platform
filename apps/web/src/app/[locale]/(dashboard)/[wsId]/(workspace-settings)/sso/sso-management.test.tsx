@@ -27,16 +27,24 @@ const mocks = vi.hoisted(() => ({
   toggle: vi.fn(),
   detail: vi.fn(),
   assign: vi.fn(),
+  registerKey: vi.fn(),
+  changeKey: vi.fn(),
+  approveEmail: vi.fn(),
   clipboard: vi.fn(),
 }));
 vi.mock('@tuturuuu/internal-api/sso', () => ({
   SSO_NAME_ID_FORMAT: 'urn:oasis:names:tc:SAML:2.0:nameid-format:persistent',
+  SSO_EMAIL_NAME_ID_FORMAT:
+    'urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress',
   listSsoClients: mocks.list,
   createSsoClient: mocks.create,
   updateSsoClient: mocks.update,
   setSsoClientEnabled: mocks.toggle,
   getSsoClientDetail: mocks.detail,
   setSsoAssignment: mocks.assign,
+  registerSsoSigningKey: mocks.registerKey,
+  changeSsoSigningKey: mocks.changeKey,
+  approveSsoEmail: mocks.approveEmail,
 }));
 vi.mock('@/app/[locale]/(auth)/sso/consent/reauthenticate', () => ({
   Reauthenticate: () => <p>Verification form</p>,
@@ -55,7 +63,13 @@ const client: SsoManagedClient = {
 };
 const detail: SsoClientDetail = {
   members: [
-    { userId: 'member-a', displayName: 'Ada', active: false, revision: 0 },
+    {
+      userId: 'member-a',
+      displayName: 'Ada',
+      email: 'ada@example.test',
+      active: false,
+      revision: 0,
+    },
   ],
   keys: [],
   audit: [],
@@ -64,7 +78,7 @@ const detail: SsoClientDetail = {
     entityId: 'https://idp.example.test/metadata',
     ssoUrl: 'https://idp.example.test/sso',
   },
-  pilotSelected: false,
+  emailReviews: [],
 };
 function mount(component = <SsoManagement wsId="ws-a" />) {
   const cache = new QueryClient({
@@ -86,6 +100,9 @@ beforeEach(() => {
   mocks.update.mockResolvedValue({ id: client.id, revision: 4 });
   mocks.toggle.mockResolvedValue({ id: client.id, revision: 4 });
   mocks.assign.mockResolvedValue({ ok: true });
+  mocks.registerKey.mockResolvedValue({ ok: true });
+  mocks.changeKey.mockResolvedValue({ ok: true });
+  mocks.approveEmail.mockResolvedValue({ ok: true });
   mocks.clipboard.mockResolvedValue(undefined);
   Object.defineProperty(navigator, 'clipboard', {
     configurable: true,
@@ -225,6 +242,81 @@ describe('SSO admin interactions', () => {
         active: false,
         expectedRevision: 7,
       })
+    );
+  });
+  it('approves exactly the changed address on screen', async () => {
+    mocks.detail.mockResolvedValue({
+      ...detail,
+      emailReviews: [
+        {
+          userId: 'member-a',
+          approvedEmail: 'ada@example.test',
+          currentEmail: 'ada.new@example.test',
+          revision: 2,
+          approvable: true,
+        },
+        {
+          userId: 'member-b',
+          approvedEmail: 'bob@example.test',
+          currentEmail: 'bob@other.test',
+          revision: 1,
+          approvable: false,
+        },
+      ],
+    });
+    mount(<ClientDetails wsId="ws-a" clientId="client-a" />);
+    expect(
+      await screen.findByText(
+        'Approved: ada@example.test. Current: ada.new@example.test.'
+      )
+    ).toBeVisible();
+    expect(screen.getByText(/^Not approvable/)).toBeVisible();
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Approve the new address for Ada' })
+    );
+    await waitFor(() =>
+      expect(mocks.approveEmail).toHaveBeenCalledExactlyOnceWith(
+        'ws-a',
+        'client-a',
+        {
+          userId: 'member-a',
+          expectedRevision: 2,
+          email: 'ada.new@example.test',
+        }
+      )
+    );
+  });
+  it('promotes a pending certificate only after confirmation', async () => {
+    mocks.detail.mockResolvedValue({
+      ...detail,
+      keys: [
+        {
+          kid: 'claude-1',
+          status: 'pending',
+          revision: 1,
+          publicCertificate: 'public fixture',
+          notBefore: '2026-01-01',
+          notAfter: '2027-01-01',
+          createdAt: '2026-01-01',
+          activatedAt: null,
+          retiredAt: null,
+          revokedAt: null,
+        },
+      ],
+    });
+    mount(<ClientDetails wsId="ws-a" clientId="client-a" />);
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Promote claude-1' })
+    );
+    const dialog = await screen.findByRole('alertdialog');
+    expect(mocks.changeKey).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Promote' }));
+    await waitFor(() =>
+      expect(mocks.changeKey).toHaveBeenCalledExactlyOnceWith(
+        'ws-a',
+        'client-a',
+        { kid: 'claude-1', expectedRevision: 1, action: 'promote' }
+      )
     );
   });
   it('clears member content when switching client scopes', async () => {

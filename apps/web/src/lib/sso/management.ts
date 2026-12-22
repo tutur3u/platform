@@ -1,5 +1,6 @@
 import 'server-only';
-import { endpointSchema, SsoError } from '@tuturuuu/sso';
+import { X509Certificate } from 'node:crypto';
+import { endpointSchema, SAML, SsoError } from '@tuturuuu/sso';
 import { createClient } from '@tuturuuu/supabase/next/server';
 import { resolveWorkspaceId } from '@tuturuuu/utils/constants';
 import { connection } from 'next/server';
@@ -12,6 +13,9 @@ import {
   clientCreate,
   clientUpdate,
   detailSchema,
+  emailApproval,
+  keyChange,
+  keyRegistration,
   overviewSchema,
 } from './management-schema';
 import { adminClient } from './store';
@@ -70,7 +74,16 @@ export async function managementAccess(request: Request, workspaceId: string) {
 export async function manageSso(
   request: Request,
   params: { wsId: string; clientId?: string },
-  action: 'list' | 'detail' | 'create' | 'update' | 'assignment' | 'activation'
+  action:
+    | 'list'
+    | 'detail'
+    | 'create'
+    | 'update'
+    | 'assignment'
+    | 'activation'
+    | 'register-key'
+    | 'change-key'
+    | 'approve-email'
 ) {
   try {
     await connection();
@@ -109,7 +122,6 @@ export async function manageSso(
               ssoUrl: `${base}/sso`,
             }
           : null,
-        pilotSelected: clientId === process.env.SSO_SAML_CLIENT_ID,
       });
     }
     if (request.headers.get('origin') !== new URL(request.url).origin)
@@ -141,6 +153,47 @@ export async function manageSso(
       });
       rpcError(result.error);
       if (!result.data) return fail(503, 'sso_unavailable');
+      return json({ ok: true });
+    }
+    if (action === 'register-key' && clientId) {
+      const input = keyRegistration.safeParse(body);
+      if (!input.success) return fail(400, 'sso_invalid_input');
+      const certificate = new X509Certificate(input.data.certificate);
+      const result = await admin.rpc('sso_register_signing_key', {
+        ...args,
+        p_client_id: clientId,
+        p_kid: input.data.kid,
+        p_public_certificate: input.data.certificate,
+        p_not_before: new Date(certificate.validFrom).toISOString(),
+        p_not_after: new Date(certificate.validTo).toISOString(),
+      });
+      rpcError(result.error);
+      return json({ ok: true }, 201);
+    }
+    if (action === 'change-key' && clientId) {
+      const input = keyChange.safeParse(body);
+      if (!input.success) return fail(400, 'sso_invalid_input');
+      const result = await admin.rpc('sso_change_signing_key', {
+        ...args,
+        p_client_id: clientId,
+        p_kid: input.data.kid,
+        p_expected_revision: input.data.expectedRevision,
+        p_action: input.data.action,
+      });
+      rpcError(result.error);
+      return json({ ok: true });
+    }
+    if (action === 'approve-email' && clientId) {
+      const input = emailApproval.safeParse(body);
+      if (!input.success) return fail(400, 'sso_invalid_input');
+      const result = await admin.rpc('sso_approve_email', {
+        ...args,
+        p_client_id: clientId,
+        p_user_id: input.data.userId,
+        p_expected_revision: input.data.expectedRevision,
+        p_email: input.data.email,
+      });
+      rpcError(result.error);
       return json({ ok: true });
     }
     if (action === 'activation' && clientId) {
@@ -183,6 +236,11 @@ export async function manageSso(
           ? input.requestSigning.certificate
           : undefined,
       p_enabled: input.enabled,
+      // Persistent is the database default, so only email needs the argument;
+      // a database without it refuses email instead of saving persistent.
+      ...(input.nameIdFormat === SAML.email
+        ? { p_name_id_format: input.nameIdFormat }
+        : {}),
     });
     rpcError(result.error);
     return json(

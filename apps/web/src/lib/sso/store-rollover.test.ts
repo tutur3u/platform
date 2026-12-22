@@ -9,7 +9,6 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
   createAdminClient: vi.fn(),
 }));
 
-import type { SsoConfiguration } from './config';
 import { rolloverCertificates, type SsoAdmin } from './store';
 
 /** A disposable self-signed RSA certificate; the key is discarded. */
@@ -46,10 +45,7 @@ function certificate() {
 const active = certificate();
 const next = certificate();
 const old = certificate();
-const config = {
-  clientId: '00000000-0000-4000-8000-000000000001',
-  signingKid: 'pilot',
-} as SsoConfiguration;
+const clientId = '00000000-0000-4000-8000-000000000001';
 const admin = (result: { data: unknown; error: unknown }) =>
   ({ rpc: vi.fn(async () => result) }) as unknown as SsoAdmin;
 const keys = (...rows: [string, string, string][]) =>
@@ -59,7 +55,11 @@ const keys = (...rows: [string, string, string][]) =>
     revision: 1,
     public_certificate,
   }));
-const current = (certificate: string) => ({ certificate, revision: 1 });
+const current = (certificate: string) => ({
+  kid: 'pilot',
+  certificate,
+  revision: 1,
+});
 
 describe('metadata rollover certificates', () => {
   it('returns pending and retiring certificates after the signing key', async () => {
@@ -72,10 +72,10 @@ describe('metadata rollover certificates', () => {
       error: null,
     });
     await expect(
-      rolloverCertificates(client, config, current(active))
+      rolloverCertificates(client, clientId, current(active))
     ).resolves.toEqual([next, old]);
     expect(client.rpc).toHaveBeenCalledWith('sso_metadata_certificates', {
-      p_client_id: config.clientId,
+      p_client_id: clientId,
     });
   });
 
@@ -83,7 +83,7 @@ describe('metadata rollover certificates', () => {
     await expect(
       rolloverCertificates(
         admin({ data: keys(['pilot', 'active', active]), error: null }),
-        config,
+        clientId,
         current(active)
       )
     ).resolves.toEqual([]);
@@ -105,7 +105,7 @@ describe('metadata rollover certificates', () => {
     await expect(
       rolloverCertificates(
         admin({ data, error: null }),
-        config,
+        clientId,
         current(active)
       )
     ).rejects.toMatchObject({ code: 'forbidden' });
@@ -143,7 +143,7 @@ describe('metadata rollover certificates', () => {
     ],
   ])('is unavailable on %s', async (_, result) => {
     await expect(
-      rolloverCertificates(admin(result), config, current(active))
+      rolloverCertificates(admin(result), clientId, current(active))
     ).rejects.toMatchObject({ code: 'unavailable' });
   });
 });

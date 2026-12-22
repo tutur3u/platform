@@ -12,9 +12,9 @@
   },
   "crons": [],
   "summary": {
-    "total": 1042,
+    "total": 1045,
     "categories": {
-      "api": 810,
+      "api": 813,
       "api-rewrite": 5,
       "candidate-probe": 1,
       "metadata": 9,
@@ -23,7 +23,7 @@
       "satellite-bridge": 12,
       "service-worker": 1
     },
-    "dispositions": { "native-Start": 12, "Next-fallback": 1030 }
+    "dispositions": { "native-Start": 12, "Next-fallback": 1033 }
   },
   "routes": [
     {
@@ -4294,6 +4294,14 @@
       "cronOwner": null
     },
     {
+      "pattern": "/api/v1/sso/transactions/[transactionId]/name",
+      "source": "apps/web/src/app/api/v1/sso/transactions/[transactionId]/name/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
       "pattern": "/api/v1/storage/analytics",
       "source": "apps/web/src/app/api/v1/storage/analytics/route.ts",
       "category": "api",
@@ -6792,6 +6800,22 @@
     {
       "pattern": "/api/v1/workspaces/[wsId]/sso/clients/[clientId]/assignments",
       "source": "apps/web/src/app/api/v1/workspaces/[wsId]/sso/clients/[clientId]/assignments/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/workspaces/[wsId]/sso/clients/[clientId]/emails",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/sso/clients/[clientId]/emails/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/workspaces/[wsId]/sso/clients/[clientId]/keys",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/sso/clients/[clientId]/keys/route.ts",
       "category": "api",
       "owner": "web-next",
       "disposition": "Next-fallback",

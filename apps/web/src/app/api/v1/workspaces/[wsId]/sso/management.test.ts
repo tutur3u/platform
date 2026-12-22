@@ -1,7 +1,13 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fixture } from '../../../../../../../../../packages/sso/src/__tests__/fixture';
 import { PUT as activate } from './clients/[clientId]/activation/route';
 import { PUT as assign } from './clients/[clientId]/assignments/route';
+import { PUT as approveEmail } from './clients/[clientId]/emails/route';
+import {
+  PUT as changeKey,
+  POST as registerKey,
+} from './clients/[clientId]/keys/route';
 import { GET as detail, PATCH as update } from './clients/[clientId]/route';
 import { POST as create, GET as list } from './clients/route';
 
@@ -70,7 +76,6 @@ beforeEach(() => {
   vi.resetAllMocks();
   vi.stubEnv('SSO_SAML_ENABLED', 'false');
   vi.stubEnv('SSO_SAML_ORIGIN', 'https://idp.example.test/');
-  vi.stubEnv('SSO_SAML_CLIENT_ID', clientId);
   mocks.getUser.mockResolvedValue({
     data: { user: { id: userId } },
     error: null,
@@ -98,7 +103,17 @@ describe('SSO management authorization', () => {
     expect((await handler(request(), context)).status).toBe(401);
     expect(mocks.rpc).not.toHaveBeenCalled();
   });
-  it.each([list, detail, create, update, assign, activate])(
+  it.each([
+    list,
+    detail,
+    create,
+    update,
+    assign,
+    activate,
+    registerKey,
+    changeKey,
+    approveEmail,
+  ])(
     'denies non-admin member without management permission',
     async (handler) => {
       mocks.permission.mockResolvedValue({ data: false, error: null });
@@ -141,19 +156,24 @@ describe('SSO management authorization', () => {
     expect(result.status).toBe(403);
     expect(await result.json()).toEqual({ error: 'sso_forbidden' });
   });
-  it.each([create, update, assign, activate])(
-    'requires fresh MFA for mutations',
-    async (handler) => {
-      mocks.principal.mockResolvedValue({
-        userId,
-        mfaAt: Math.floor(Date.now() / 1000) - 601,
-      });
-      const result = await handler(request(input), context);
-      expect(result.status).toBe(403);
-      expect(await result.json()).toEqual({ error: 'sso_mfa_required' });
-      expect(mocks.rpc).not.toHaveBeenCalled();
-    }
-  );
+  it.each([
+    create,
+    update,
+    assign,
+    activate,
+    registerKey,
+    changeKey,
+    approveEmail,
+  ])('requires fresh MFA for mutations', async (handler) => {
+    mocks.principal.mockResolvedValue({
+      userId,
+      mfaAt: Math.floor(Date.now() / 1000) - 601,
+    });
+    const result = await handler(request(input), context);
+    expect(result.status).toBe(403);
+    expect(await result.json()).toEqual({ error: 'sso_mfa_required' });
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
 });
 
 describe('SSO management contracts', () => {
@@ -293,7 +313,7 @@ describe('SSO management contracts', () => {
       error: null,
     });
     const body = await (await detail(request(), context)).json();
-    expect(JSON.stringify(body)).not.toMatch(/private|secret|email/);
+    expect(JSON.stringify(body)).not.toMatch(/private|secret|sensitive/);
     expect(body.setup).toEqual({
       metadataUrl: `https://idp.example.test/api/v1/sso/saml/${clientId}/metadata`,
       entityId: `https://idp.example.test/api/v1/sso/saml/${clientId}/metadata`,
@@ -304,5 +324,103 @@ describe('SSO management contracts', () => {
     vi.stubEnv('SSO_SAML_ORIGIN', '');
     const body = await (await detail(request(), context)).json();
     expect(body.setup).toBeNull();
+  });
+});
+
+describe('NameID format', () => {
+  const save = () =>
+    mocks.rpc.mock.calls.find(([name]) => name === 'sso_save_saml_client')?.[1];
+  it('sends email explicitly and leaves persistent to the database default', async () => {
+    const email = 'urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress';
+    await create(request({ ...input, nameIdFormat: email }), context);
+    expect(save()).toMatchObject({ p_name_id_format: email });
+    mocks.rpc.mockClear();
+    await create(request(input), context);
+    expect(save()).not.toHaveProperty('p_name_id_format');
+  });
+  it('accepts an opaque SP entity ID', async () => {
+    const entityId = 'opaqueEntity0123456789';
+    expect(
+      (await create(request({ ...input, entityId }), context)).status
+    ).toBe(201);
+    expect(save()).toMatchObject({ p_entity_id: entityId });
+  });
+});
+
+describe('signing keys', () => {
+  const { certificate, privateKey } = fixture();
+  it('registers a public certificate with its own validity dates', async () => {
+    const result = await registerKey(
+      request({ kid: 'claude-1', certificate }),
+      context
+    );
+    expect(result.status).toBe(201);
+    expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith(
+      'sso_register_signing_key',
+      {
+        p_ws_id: wsId,
+        p_actor_id: userId,
+        p_client_id: clientId,
+        p_kid: 'claude-1',
+        p_public_certificate: certificate,
+        p_not_before: expect.stringMatching(/^20/),
+        p_not_after: expect.stringMatching(/^20/),
+      }
+    );
+  });
+  it.each([
+    ['a private key', { kid: 'claude-1', certificate: privateKey }],
+    [
+      'a private key beside the certificate',
+      { kid: 'claude-1', certificate: `${certificate}\n${privateKey}` },
+    ],
+    ['an ambiguous key ID', { kid: 'Claude_1', certificate }],
+    ['an extra field', { kid: 'claude-1', certificate, privateKey }],
+  ])('refuses %s without storing or echoing it', async (_, body) => {
+    const result = await registerKey(request(body), context);
+    expect(result.status).toBe(400);
+    expect(await result.json()).toEqual({ error: 'sso_invalid_input' });
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+  it.each(['promote', 'revoke'])(
+    'can %s one exact revision',
+    async (action) => {
+      const result = await changeKey(
+        request({ kid: 'claude-1', expectedRevision: 2, action }),
+        context
+      );
+      expect(result.status).toBe(200);
+      expect(mocks.rpc).toHaveBeenCalledWith('sso_change_signing_key', {
+        p_ws_id: wsId,
+        p_actor_id: userId,
+        p_client_id: clientId,
+        p_kid: 'claude-1',
+        p_expected_revision: 2,
+        p_action: action,
+      });
+    }
+  );
+  it('refuses any other key action', async () => {
+    const body = { kid: 'claude-1', expectedRevision: 2, action: 'activate' };
+    expect((await changeKey(request(body), context)).status).toBe(400);
+  });
+});
+
+describe('address approval', () => {
+  const body = { userId, expectedRevision: 1, email: 'new@example.test' };
+  it('approves the exact address the manager saw', async () => {
+    expect((await approveEmail(request(body), context)).status).toBe(200);
+    expect(mocks.rpc).toHaveBeenCalledWith('sso_approve_email', {
+      p_ws_id: wsId,
+      p_actor_id: userId,
+      p_client_id: clientId,
+      p_user_id: userId,
+      p_expected_revision: 1,
+      p_email: 'new@example.test',
+    });
+  });
+  it('reports an address the database will not approve', async () => {
+    mocks.rpc.mockResolvedValue({ error: { code: '42501' }, data: null });
+    expect((await approveEmail(request(body), context)).status).toBe(403);
   });
 });

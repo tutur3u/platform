@@ -13,8 +13,10 @@ const policySchema = z.object({
   domains: z.array(z.string()),
   member: z.boolean(),
   assigned: z.boolean(),
+  emailApproved: z.boolean(),
   keyId: z.uuid(),
   keyRevision: z.number().int().positive(),
+  kid: z.string().min(1).max(128),
 });
 export const stateSchema = z.object({
   id: z.uuid(),
@@ -53,11 +55,7 @@ export async function unseal(
     contentEncryptionAlgorithms: ['A256GCM'],
   });
   const state = stateSchema.parse(payload);
-  if (
-    state.handle !== handle ||
-    state.policy.clientId !== config.clientId ||
-    Date.parse(state.expiresAt) <= Date.now()
-  ) {
+  if (state.handle !== handle || Date.parse(state.expiresAt) <= Date.now()) {
     throw new SsoError({ code: 'expired' });
   }
   return state;

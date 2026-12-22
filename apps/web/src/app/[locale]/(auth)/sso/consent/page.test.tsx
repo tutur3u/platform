@@ -69,6 +69,7 @@ beforeEach(() => {
   mocks.consentIdentity.mockResolvedValue({
     actor: { email: 'person@example.com', id: 'user-1' },
     current: { name: 'Example LMS' },
+    nameRequired: false,
   });
 });
 
@@ -151,4 +152,38 @@ it('treats a changed session as denied', async () => {
   expect(
     screen.getByRole('heading', { level: 1, name: 'denied' })
   ).toBeInTheDocument();
+});
+
+it('asks for a missing name instead of offering consent', async () => {
+  mocks.consentIdentity.mockResolvedValue({
+    actor: { email: 'person@example.com', id: 'user-1' },
+    current: { name: 'Example LMS' },
+    nameRequired: true,
+  });
+  await renderPage({ transaction: 'tx-abc123' });
+  expect(
+    screen.getByRole('heading', { level: 1, name: 'name_required_title' })
+  ).toBeInTheDocument();
+  expect(screen.getByText('name_required:Example LMS')).toBeVisible();
+  const save = screen.getByRole('button', { name: 'save_name' });
+  expect(save.closest('form')).toHaveAttribute(
+    'action',
+    '/api/v1/sso/transactions/tx-abc123/name'
+  );
+  // Nothing is guessed for the person.
+  expect(screen.getByLabelText('given_name_label')).toHaveValue('');
+  expect(screen.getByLabelText('family_name_label')).toHaveValue('');
+  expect(screen.queryByRole('button', { name: 'approve' })).toBeNull();
+});
+
+it('explains an address awaiting approval', async () => {
+  mocks.consentIdentity.mockRejectedValue(
+    new SsoError({ code: 'email_review_required' })
+  );
+  await renderPage({ transaction: 'tx-abc123' });
+  expect(
+    screen.getByRole('heading', { level: 1, name: 'email_review_title' })
+  ).toBeInTheDocument();
+  expect(screen.getByText('email_review_required')).toBeVisible();
+  expect(document.querySelector('form')).toBeNull();
 });

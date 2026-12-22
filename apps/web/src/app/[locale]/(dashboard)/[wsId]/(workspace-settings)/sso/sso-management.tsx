@@ -17,9 +17,10 @@ import {
 } from '@tuturuuu/ui/skeleton';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
-import { ClientDetails, ssoKey } from './client-details';
+import { ClientDetails } from './client-details';
 import { ClientEditor, EnableClientDialog } from './client-editor';
 import { SsoMutationError } from './mutation-error';
+import { ssoKey } from './query-key';
 
 export function SsoManagement({
   embedded = false,
