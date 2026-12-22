@@ -20,7 +20,7 @@ export default function StickyBottomIndicator() {
           t('common.unsaved-changes')
         )
       }
-      pulseDotClassName={saveFailed ? 'bg-dynamic-red' : undefined}
+      tone={saveFailed ? 'error' : 'warning'}
       actions={
         <Button onClick={handleSave} disabled={!isDirty || isSaving}>
           <Save />

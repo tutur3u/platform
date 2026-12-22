@@ -49,6 +49,7 @@
     "./public-profile-navigation": "./src/components/account-settings/public-profile-navigation.ts",
     "./public-profile-panel": "./src/components/account-settings/public-profile-panel.tsx",
     "./account-settings": "./src/components/account-settings/index.ts",
+    "./account-settings-links": "./src/components/account-settings/account-settings-links.ts",
     "./workspace-settings": "./src/components/workspace-settings/index.ts",
     "./accept-language": "./src/i18n/accept-language.ts",
     "./i18n": "./src/i18n/routing.ts",

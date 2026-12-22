@@ -15,6 +15,16 @@ const BUILD_OUTPUT = /\bdist\b|\.(?:turbo|next|output|open-next)\b/;
 // These can load or start code that the imports do not show.
 const INDIRECT = /^node:(?:child_process|module|vm|worker_threads)$/;
 
+/** The text of a file, or `null` when the path is missing or a directory. */
+function readSource(file) {
+  try {
+    return fs.readFileSync(file, 'utf8');
+  } catch (error) {
+    if (['ENOENT', 'ENOTDIR', 'EISDIR'].includes(error.code)) return null;
+    throw error;
+  }
+}
+
 /**
  * Whether the test and every file it imports use only Node's own modules and
  * relative imports, start no process and name no build output. Anything unclear
@@ -27,8 +37,8 @@ function readsOnlySource(root, test) {
     const file = queue.pop();
     if (seen.has(file)) continue;
     seen.add(file);
-    if (!fs.statSync(file, { throwIfNoEntry: false })?.isFile()) return false;
-    const source = fs.readFileSync(file, 'utf8');
+    const source = readSource(file);
+    if (source === null) return false;
     if (BUILD_OUTPUT.test(source) || COMPUTED_IMPORT.test(source)) return false;
     for (const [, , specifier] of source.matchAll(SPECIFIER)) {
       if (/^\.{1,2}\//.test(specifier))

@@ -7,7 +7,8 @@ interface StickyBottomBarProps {
   actions: ReactNode;
   className?: string;
   containerClassName?: string;
-  pulseDotClassName?: string;
+  /** Colour of the dot beside the message. */
+  tone?: 'warning' | 'error';
 }
 
 export function StickyBottomBar({
@@ -16,7 +17,7 @@ export function StickyBottomBar({
   actions,
   className,
   containerClassName,
-  pulseDotClassName,
+  tone = 'warning',
 }: StickyBottomBarProps) {
   if (!show) return null;
 
@@ -36,8 +37,8 @@ export function StickyBottomBar({
         <div className="flex items-center gap-2">
           <div
             className={cn(
-              'h-2 w-2 animate-pulse rounded-full bg-dynamic-orange',
-              pulseDotClassName
+              'h-2 w-2 animate-pulse rounded-full',
+              tone === 'error' ? 'bg-dynamic-red' : 'bg-dynamic-orange'
             )}
           ></div>
           <span className="text-balance font-medium text-foreground text-sm">

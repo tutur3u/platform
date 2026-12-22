@@ -65,7 +65,8 @@ async function start() {
     let last = 0;
     socket.addEventListener('message', ({ data }) => {
       const { id, result, error } = JSON.parse(data);
-      waiting.get(id)?.(result ?? { error });
+      const done = waiting.get(id);
+      if (typeof done === 'function') done(result ?? { error });
       waiting.delete(id);
     });
     const send = (method, params = {}) =>

@@ -75,7 +75,7 @@ export function SettingsPage() {
             <div className="space-y-2">
               <Label htmlFor="display-name">{t('settings.displayName')}</Label>
               <Input
-                className="h-12 rounded-lg border border-border"
+                className="h-12"
                 id="display-name"
                 onChange={(event) => setTypedName(event.target.value)}
                 value={displayName}
@@ -85,7 +85,7 @@ export function SettingsPage() {
               <Label htmlFor="email">{t('settings.email')}</Label>
               <Input
                 aria-describedby="email-note"
-                className="h-12 rounded-lg border border-border bg-muted/40"
+                className="h-12 bg-muted/40"
                 id="email"
                 readOnly
                 type="email"

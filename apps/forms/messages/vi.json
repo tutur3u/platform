@@ -10603,6 +10603,7 @@
   },
   "ws-transaction-categories": {
     "category_deleted": "Đã xóa danh mục thành công",
+    "category_in_use": "Danh mục này vẫn đang được dùng nên không thể xóa. Hãy chuyển các giao dịch và ngân sách sang danh mục khác trước. Danh mục đã dùng trong hóa đơn thì không thể xóa. Một số mục có thể nằm trong ví mà bạn không xem được.",
     "confirm_delete_category": "Bạn có chắc chắn muốn xóa danh mục này không? Hành động này không thể hoàn tác.",
     "create": "Tạo danh mục",
     "create_description": "Tạo một danh mục giao dịch mới",
@@ -10667,6 +10668,7 @@
     "file_name_placeholder": "Nhập tên tệp",
     "file_renamed": "Đã đổi tên tệp thành công",
     "no_description": "Không có mô tả",
+    "payment_has_invoice": "Khoản thanh toán này thuộc về một hóa đơn nên không thể xóa riêng. Hãy mở hóa đơn để sửa hoặc xóa.",
     "plural": "Giao dịch",
     "rename_file": "Đổi tên tệp",
     "rename_file_description": "Nhập tên mới cho tệp đính kèm này.",
@@ -11565,6 +11567,8 @@
     "wallet": "Phương thức thanh toán",
     "wallet_archived": "Đã lưu trữ ví",
     "wallet_deleted": "Đã xóa ví thành công",
+    "wallet_has_invoices": "Ví này có hóa đơn hoặc khoản thanh toán hóa đơn nên không thể xóa. Hãy lưu trữ ví này.",
+    "wallet_has_transfers": "Ví này có giao dịch chuyển tiền với ví khác nên không thể xóa. Hãy lưu trữ ví này.",
     "wallet_restored": "Đã khôi phục ví"
   },
   "account-integrations": {

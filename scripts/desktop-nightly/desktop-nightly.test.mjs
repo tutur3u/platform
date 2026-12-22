@@ -82,15 +82,14 @@ async function verifyHelper(change = {}, missing = '') {
         return args.includes('--entitlements')
           ? {
               status: 0,
+              // The property list on one line, then the values the parser returns.
               stdout: `<plist><dict>${Object.keys(current.grants)
                 .map((key) => `<key>${key}</key>`)
-                .join(
-                  ''
-                )}</dict></plist><!--${JSON.stringify(current.grants)}-->`,
+                .join('')}</dict></plist>\n${JSON.stringify(current.grants)}`,
             }
           : { status: 0, stderr: current.details };
       },
-      parse: (xml) => JSON.parse(xml.match(/<!--(.*)-->/u)[1]),
+      parse: (output) => JSON.parse(output.split('\n')[1]),
     });
   } finally {
     await rm(join(app, '..'), { recursive: true });

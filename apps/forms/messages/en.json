@@ -10603,6 +10603,7 @@
   },
   "ws-transaction-categories": {
     "category_deleted": "Category deleted successfully",
+    "category_in_use": "This category is still in use, so it can't be deleted. Move its transactions and budgets to another category first. A category used by an invoice can't be deleted. Some records may be in wallets you can't see.",
     "confirm_delete_category": "Are you sure you want to delete this category? This action cannot be undone.",
     "create": "Create category",
     "create_description": "Create a new transaction category",
@@ -10667,6 +10668,7 @@
     "file_name_placeholder": "Enter file name",
     "file_renamed": "File renamed successfully",
     "no_description": "No description provided",
+    "payment_has_invoice": "This payment belongs to an invoice, so it can't be deleted on its own. Open the invoice to change or delete it.",
     "plural": "Transactions",
     "rename_file": "Rename file",
     "rename_file_description": "Enter a new name for this attachment.",
@@ -11565,6 +11567,8 @@
     "wallet": "Payment Method",
     "wallet_archived": "Wallet archived",
     "wallet_deleted": "Wallet deleted successfully",
+    "wallet_has_invoices": "This wallet has invoices or invoice payments, so it can't be deleted. Archive it instead.",
+    "wallet_has_transfers": "This wallet has transfers with another wallet, so it can't be deleted. Archive it instead.",
     "wallet_restored": "Wallet restored"
   },
   "account-integrations": {
