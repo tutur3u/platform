@@ -331,22 +331,7 @@ export type Invoice = Tables<'finance_invoices'>;
 export type InvoiceProduct = Tables<'finance_invoice_products'>;
 export type InvoicePromotion = Tables<'finance_invoice_promotions'>;
 export type InventoryOwner = PrivateTable<'inventory_owners'>;
-export type FinanceBudget = Tables<'finance_budgets'> & {
-  /** Currency of `amount` and `spent`. Absent while it cannot be named. */
-  currency?: string;
-};
-export interface FinanceBudgetStatus {
-  budget_id: string;
-  budget_name: string;
-  /** Currency of the amounts. Absent while it cannot be named. */
-  currency?: string;
-  amount: number;
-  spent: number;
-  remaining: number;
-  percentage_used: number;
-  is_over_budget: boolean;
-  is_near_threshold: boolean;
-}
+export type { FinanceBudget, FinanceBudgetStatus } from './db-finance-budget';
 export type Workspace = Tables<'workspaces'>;
 export type WorkspaceUser = Tables<'workspace_users'>;
 export type WorkspaceTutoringSession =
