@@ -354,6 +354,25 @@ export async function getAccessibleCheckpointWindowStart(
   );
 }
 
+/** No window start means the member sees every checkpoint. */
+export function isInsideCheckpointWindow(
+  checkedAt: string,
+  windowStart: string | undefined
+) {
+  return !windowStart || isAtOrAfterWindowStart(checkedAt, windowStart);
+}
+
+/**
+ * Limits a checkpoint query to the rows the member may see. On an update or
+ * delete the window is then part of the write itself, and a hidden checkpoint
+ * matches nothing, the same as one that does not exist.
+ */
+export function limitToCheckpointWindow<
+  T extends { gte: (column: string, value: string) => T },
+>(query: T, windowStart: string | undefined): T {
+  return windowStart ? query.gte('checked_at', windowStart) : query;
+}
+
 /** Whether the member may see checkpoint data for this wallet at this time. */
 export async function canAccessCheckpointAt(
   context: CheckpointWalletContext,
@@ -365,7 +384,7 @@ export async function canAccessCheckpointAt(
     walletId
   );
 
-  return !windowStart || isAtOrAfterWindowStart(checkedAt, windowStart);
+  return isInsideCheckpointWindow(checkedAt, windowStart);
 }
 
 /**

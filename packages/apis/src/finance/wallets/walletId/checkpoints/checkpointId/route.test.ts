@@ -82,7 +82,7 @@ describe('wallet checkpoint detail route', () => {
       eq: vi.fn().mockReturnValue({
         eq: vi.fn().mockReturnValue({
           select: vi.fn().mockReturnValue({
-            single: updateSingle,
+            maybeSingle: updateSingle,
           }),
         }),
       }),
