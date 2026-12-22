@@ -17,6 +17,13 @@ export const budgetPayloadSchema = z.object({
   alert_threshold: z.number().min(0).max(100).nullable().optional(),
   category_id: z.guid().nullable().optional(),
   wallet_id: z.guid().nullable().optional(),
+  /** Currency of the limit. A budget keeps the one it was created with. */
+  currency: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^[A-Z]{3}$/)
+    .optional(),
 });
 
 export type BudgetPayload = z.infer<typeof budgetPayloadSchema>;
@@ -57,6 +64,7 @@ export async function requireBudgetAccess(
   };
 }
 
+/** Everything a budget can change later, so not its currency. */
 export function toBudgetMutationPayload(wsId: string, payload: BudgetPayload) {
   return {
     ws_id: wsId,
@@ -74,32 +82,30 @@ export function toBudgetMutationPayload(wsId: string, payload: BudgetPayload) {
 
 /**
  * Every budget in its current period, with the currency its amounts are in.
- * Null when that cannot be read.
+ * Null when that cannot be read. Until the database stores a currency with each
+ * budget, all of them are in the report currency.
  */
 export async function loadBudgetStatus(
   sbAdmin: FinanceRouteContext['sbAdmin'],
   wsId: string
 ) {
-  const [status, currency] = await Promise.all([
-    sbAdmin.rpc('get_budget_status', { _ws_id: wsId }),
-    loadReportCurrency(sbAdmin, wsId).then(
-      (data) => ({ data, error: null }),
-      (error: unknown) => ({ data: undefined, error })
-    ),
-  ]);
-  const error = status.error ?? currency.error;
-  if (error) {
+  try {
+    const { data, error } = await sbAdmin.rpc('get_budget_status', {
+      _ws_id: wsId,
+    });
+    if (error) throw error;
+
+    const reportCurrency = data?.every((row) => row.currency)
+      ? undefined
+      : await loadReportCurrency(sbAdmin, wsId);
+    return (data ?? []).map((row) => ({
+      ...row,
+      currency: row.currency ?? reportCurrency,
+    }));
+  } catch (error) {
     console.error('Error loading budget status:', error);
     return null;
   }
-
-  return {
-    currency: currency.data,
-    rows: (status.data ?? []).map((row) => ({
-      ...row,
-      currency: currency.data,
-    })),
-  };
 }
 
 /**
@@ -107,20 +113,20 @@ export async function loadBudgetStatus(
  * spending of each budget's current period. Null when that cannot be read.
  */
 export async function withCurrentSpending<
-  T extends { id: string; spent: number },
->(
-  sbAdmin: FinanceRouteContext['sbAdmin'],
-  wsId: string,
-  budgets: T[]
-): Promise<(T & { currency?: string })[] | null> {
+  T extends { id: string; spent: number; currency?: string },
+>(sbAdmin: FinanceRouteContext['sbAdmin'], wsId: string, budgets: T[]) {
   if (budgets.length === 0) return budgets;
   const status = await loadBudgetStatus(sbAdmin, wsId);
   if (!status) return null;
 
-  const spent = new Map(status.rows.map((row) => [row.budget_id, row.spent]));
-  return budgets.map((budget) => ({
-    ...budget,
-    currency: status.currency,
-    spent: spent.get(budget.id) ?? budget.spent,
-  }));
+  const current = new Map(status.map((row) => [row.budget_id, row]));
+  return budgets.map((budget) => {
+    const row = current.get(budget.id);
+    return {
+      ...budget,
+      currency: row?.currency ?? budget.currency,
+      is_incomplete: row?.is_incomplete,
+      spent: row?.spent ?? budget.spent,
+    };
+  });
 }

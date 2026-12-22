@@ -10399,6 +10399,12 @@ abstract class AppLocalizations {
   /// **'Choose an end date on or after the start date'**
   String get financeBudgetEndAfterStart;
 
+  /// No description provided for @financeBudgetIncomplete.
+  ///
+  /// In en, this message translates to:
+  /// **'Some spending has no exchange rate and is not counted'**
+  String get financeBudgetIncomplete;
+
   /// No description provided for @financeBudgetLeft.
   ///
   /// In en, this message translates to:

@@ -2965,6 +2965,8 @@
     "end_date_description": "Để trống cho ngân sách lặp lại.",
     "failed_to_delete": "Không thể xóa ngân sách",
     "failed_to_save": "Không thể lưu ngân sách",
+    "incomplete": "Chưa đầy đủ",
+    "incomplete_description": "Một số khoản chi chưa có tỷ giá nên chưa được tính.",
     "loading_categories": "Đang tải danh mục...",
     "loading_wallets": "Đang tải ví...",
     "monthly": "Hàng tháng",

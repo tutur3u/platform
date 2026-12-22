@@ -3521,6 +3521,7 @@
   "financeBudgetDeleted": "Budget deleted",
   "financeBudgetEnd": "End date",
   "financeBudgetEndAfterStart": "Choose an end date on or after the start date",
+  "financeBudgetIncomplete": "Some spending has no exchange rate and is not counted",
   "financeBudgetLeft": "{amount} left",
   "@financeBudgetLeft": {
     "placeholders": {

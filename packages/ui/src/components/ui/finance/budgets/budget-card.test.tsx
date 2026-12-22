@@ -23,10 +23,10 @@ const budget = {
   ws_id: 'ws-1',
 } as FinanceBudget;
 
-function renderBudgetCard() {
+function renderBudgetCard(overrides: Partial<FinanceBudget> = {}) {
   return render(
     <BudgetCard
-      budget={budget}
+      budget={{ ...budget, ...overrides }}
       currency="USD"
       deletingId={null}
       locale="en-US"
@@ -65,5 +65,13 @@ describe('BudgetCard', () => {
     expect(
       container.querySelector('[data-slot="progress-indicator"]')
     ).toHaveStyle('transform: translateX(-75%)');
+    expect(screen.queryByText('incomplete_description')).toBeNull();
+  });
+
+  it('names the currency of the limit and says when spending is incomplete', () => {
+    renderBudgetCard({ is_incomplete: true });
+
+    expect(screen.getByText('budget (USD)')).toBeVisible();
+    expect(screen.getByText('incomplete_description')).toBeVisible();
   });
 });

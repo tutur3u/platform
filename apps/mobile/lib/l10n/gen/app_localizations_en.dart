@@ -5562,6 +5562,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get financeBudgetEndAfterStart => 'Choose an end date on or after the start date';
 
   @override
+  String get financeBudgetIncomplete => 'Some spending has no exchange rate and is not counted';
+
+  @override
   String financeBudgetLeft(String amount) {
     return '$amount left';
   }

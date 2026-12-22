@@ -2897,6 +2897,8 @@
     "end_date_description": "Leave empty for recurring budgets.",
     "failed_to_delete": "Failed to delete budget",
     "failed_to_save": "Failed to save budget",
+    "incomplete": "Incomplete",
+    "incomplete_description": "Some spending has no exchange rate and is not counted.",
     "loading_categories": "Loading categories...",
     "loading_wallets": "Loading wallets...",
     "monthly": "Monthly",

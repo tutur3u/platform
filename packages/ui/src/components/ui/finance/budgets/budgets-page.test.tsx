@@ -1,11 +1,21 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import BudgetsPage from './budgets-page';
 
-const mocks = vi.hoisted(() => ({ listBudgets: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  createBudget: vi.fn(async () => ({})),
+  listBudgets: vi.fn(),
+}));
 
 vi.mock('@tuturuuu/internal-api', () => ({
+  createBudget: mocks.createBudget,
   deleteBudget: vi.fn(),
   listBudgets: mocks.listBudgets,
   listTransactionCategories: vi.fn(async () => []),
@@ -54,6 +64,40 @@ describe('BudgetsPage', () => {
     expect(await screen.findByText('USD')).toBeInTheDocument();
     expect(screen.getAllByText(/\$100/).length).toBeGreaterThan(0);
     expect(screen.queryByText(/₫/)).toBeNull();
+  });
+
+  it('shows every budget in its own currency', async () => {
+    mocks.listBudgets.mockResolvedValue([
+      { ...budget, currency: 'USD' },
+      { ...budget, currency: 'VND', id: 'budget-2', name: 'Food' },
+    ]);
+    renderPage();
+
+    expect(await screen.findByText('budget (USD)')).toBeInTheDocument();
+    expect(screen.getByText('budget (VND)')).toBeInTheDocument();
+    expect(screen.getAllByText(/\$100/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/100\s₫/).length).toBeGreaterThan(0);
+  });
+
+  it('saves a new limit in the currency the form names', async () => {
+    mocks.listBudgets.mockResolvedValue([{ ...budget, currency: 'USD' }]);
+    renderPage({ create: 'budget' });
+
+    const form = within(await screen.findByRole('dialog'));
+    fireEvent.change(form.getByLabelText('name'), {
+      target: { value: 'Food' },
+    });
+    fireEvent.change(form.getByLabelText('budget_amount (VND)'), {
+      target: { value: '5000000' },
+    });
+    fireEvent.submit(form.getByLabelText('name').closest('form')!);
+
+    await waitFor(() =>
+      expect(mocks.createBudget).toHaveBeenCalledWith(
+        'ws-1',
+        expect.objectContaining({ amount: 5_000_000, currency: 'VND' })
+      )
+    );
   });
 
   it('names the currency before the first budget is saved', async () => {

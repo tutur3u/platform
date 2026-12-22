@@ -64,13 +64,17 @@ export async function POST(request: Request, { params }: Params) {
   );
   if (invalidReference) return invalidReference;
 
-  const { data, error } = await sbAdmin
-    .from('finance_budgets')
-    .insert(toBudgetMutationPayload(wsId, parsed.data))
-    .select('*')
-    .single();
+  const insert = (currency?: string) =>
+    sbAdmin
+      .from('finance_budgets')
+      .insert({ ...toBudgetMutationPayload(wsId, parsed.data), currency })
+      .select('*')
+      .single();
+  let { data, error } = await insert(parsed.data.currency);
+  // The database does not have the currency column yet.
+  if (error?.code === 'PGRST204') ({ data, error } = await insert());
 
-  if (error) {
+  if (error || !data) {
     console.error('Error creating budget:', error);
     return NextResponse.json(
       { message: 'Error creating budget' },

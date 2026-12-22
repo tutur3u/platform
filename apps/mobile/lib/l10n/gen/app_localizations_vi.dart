@@ -5526,6 +5526,9 @@ class AppLocalizationsVi extends AppLocalizations {
   String get financeBudgetEndAfterStart => 'Chọn ngày kết thúc từ ngày bắt đầu trở đi';
 
   @override
+  String get financeBudgetIncomplete => 'Một số khoản chi chưa có tỷ giá nên chưa được tính';
+
+  @override
   String financeBudgetLeft(String amount) {
     return 'Còn $amount';
   }

@@ -1445,8 +1445,7 @@ amounts of different currencies. Totals over several currencies are in the
 report currency: the one shared by the wallets that have transactions, otherwise
 the workspace currency, otherwise the one with the most transactions. Totals
 over wallets that share one currency stay in that currency, whatever the
-workspace currency. A budget is always in the report currency of the workspace,
-also when it covers a single wallet in another one.
+workspace currency. A budget keeps the currency its limit was entered in.
 
 Each amount is converted at the rate of its own day, so a closed month does not
 move with the rates. Listed transactions carry the result in `report_amount` and
@@ -1508,10 +1507,24 @@ date, and a budget whose end date has passed keeps showing its last period. A
 custom budget counts its whole range and never restarts. Transfers between
 wallets are not spending. The budgets API and `get_budget_status` answer with
 this figure on web, mobile, SDK and CLI; the stored `spent` column still adds up
-since the start date and is not for display. Spending in several currencies is
-converted into the report currency at the rate of each day.
+since the start date and is not for display.
 
-Regression coverage: `finance-budget-current-period.sql`,
+### Product decision: a budget keeps its currency
+
+`finance_budgets.currency` is the currency the limit was entered in. It is set
+once, when the budget is created, and stays when the report currency changes. To
+use another currency, create a new budget. The form names the currency before
+saving, and a request without one gets the report currency. Budgets from before
+the column got the report currency their workspace had when the migration ran.
+
+Spending is converted into the currency of each budget at the rate of its day.
+When some spending has no rate, the budget is marked with `is_incomplete`, on web
+and mobile too, because its real spending is higher. Limits in different
+currencies are never added up: the page shows one total for each currency.
+
+Regression coverage: `finance-budget-currency.sql`,
+`finance-budget-current-period.sql`, `budgets-summary.test.tsx`,
+`budgets-page.test.tsx`, `budget_form_test.dart`,
 `apps/finance/src/__tests__/budgets-routes.test.ts`,
 `finance-workspace-boundaries.sql`. Invoice analytics sibling RPCs
 are service-only behind the existing authorized routes. Transaction statistics

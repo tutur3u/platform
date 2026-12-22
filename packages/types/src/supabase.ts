@@ -43726,6 +43726,7 @@ export type Database = {
           amount: number;
           category_id: string | null;
           created_at: string | null;
+          currency: string;
           description: string | null;
           end_date: string | null;
           id: string;
@@ -43744,6 +43745,7 @@ export type Database = {
           amount?: number;
           category_id?: string | null;
           created_at?: string | null;
+          currency?: string;
           description?: string | null;
           end_date?: string | null;
           id?: string;
@@ -43761,6 +43763,7 @@ export type Database = {
           amount?: number;
           category_id?: string | null;
           created_at?: string | null;
+          currency?: string;
           description?: string | null;
           end_date?: string | null;
           id?: string;
@@ -65517,6 +65520,8 @@ export type Database = {
           amount: number;
           budget_id: string;
           budget_name: string;
+          currency: string;
+          is_incomplete: boolean;
           is_near_threshold: boolean;
           is_over_budget: boolean;
           percentage_used: number;

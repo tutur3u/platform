@@ -4,6 +4,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => {
   const budgetList = vi.fn();
   const budgetInsertSingle = vi.fn();
+  const budgetInsert = vi.fn((_row: Record<string, unknown>) => ({
+    select: vi.fn().mockReturnValue({ single: budgetInsertSingle }),
+  }));
+  const budgetUpdate = vi.fn();
   const budgetDeleteMaybeSingle = vi.fn();
   const budgetStatusRpc = vi.fn();
   const reportCurrencyRpc = vi.fn();
@@ -39,11 +43,8 @@ const mocks = vi.hoisted(() => {
             }),
           }),
         })),
-        insert: vi.fn(() => ({
-          select: vi.fn().mockReturnValue({
-            single: budgetInsertSingle,
-          }),
-        })),
+        insert: budgetInsert,
+        update: budgetUpdate,
         delete: vi.fn(() => ({
           eq: vi.fn().mockReturnValue({
             eq: vi.fn().mockReturnValue({
@@ -70,9 +71,11 @@ const mocks = vi.hoisted(() => {
   return {
     adminSupabase,
     budgetDeleteMaybeSingle,
+    budgetInsert,
     budgetInsertSingle,
     budgetList,
     budgetStatusRpc,
+    budgetUpdate,
     getUser,
     permissions,
     reportCurrencyRpc,
@@ -148,6 +151,49 @@ describe('budget routes', () => {
     ]);
   });
 
+  it('names the stored currency of every budget and marks incomplete spending', async () => {
+    mocks.budgetList.mockResolvedValue({
+      data: [
+        { currency: 'VND', id: 'budget-1', spent: 0 },
+        { currency: 'USD', id: 'budget-2', spent: 0 },
+      ],
+      error: null,
+    });
+    mocks.budgetStatusRpc.mockResolvedValue({
+      data: [
+        {
+          budget_id: 'budget-1',
+          currency: 'VND',
+          is_incomplete: true,
+          spent: 40_000,
+        },
+        {
+          budget_id: 'budget-2',
+          currency: 'USD',
+          is_incomplete: false,
+          spent: 2,
+        },
+      ],
+      error: null,
+    });
+
+    const { GET } =
+      await import('@/app/api/v1/workspaces/[wsId]/finance/budgets/route');
+    const response = await GET(
+      new NextRequest(
+        'http://localhost/api/v1/workspaces/ws-1/finance/budgets'
+      ),
+      { params: Promise.resolve({ wsId: 'ws-1' }) }
+    );
+
+    await expect(response?.json()).resolves.toEqual([
+      { currency: 'VND', id: 'budget-1', is_incomplete: true, spent: 40_000 },
+      { currency: 'USD', id: 'budget-2', is_incomplete: false, spent: 2 },
+    ]);
+    // The report currency can be another one, so it is not asked.
+    expect(mocks.reportCurrencyRpc).not.toHaveBeenCalled();
+  });
+
   it('fails the list rather than showing spending of the wrong period', async () => {
     mocks.budgetList.mockResolvedValue({
       data: [{ id: 'budget-1', name: 'Operations', spent: 8_000_000 }],
@@ -206,6 +252,84 @@ describe('budget routes', () => {
     }
     expect(response.status).toBe(200);
     expect(mocks.adminSupabase.from).toHaveBeenCalledWith('finance_budgets');
+  });
+
+  const newBudget = (currency?: string) =>
+    new NextRequest('http://localhost/api/v1/workspaces/ws-1/finance/budgets', {
+      method: 'POST',
+      body: JSON.stringify({
+        amount: 1000,
+        currency,
+        name: 'Operations',
+        period: 'monthly',
+        start_date: '2026-03-18',
+      }),
+    });
+
+  it('stores the currency the limit was entered in', async () => {
+    mocks.budgetInsertSingle.mockResolvedValue({
+      data: { currency: 'VND', id: 'budget-1' },
+      error: null,
+    });
+    mocks.budgetStatusRpc.mockResolvedValue({ data: [], error: null });
+
+    const { POST } =
+      await import('@/app/api/v1/workspaces/[wsId]/finance/budgets/route');
+    const response = await POST(newBudget('vnd'), {
+      params: Promise.resolve({ wsId: 'ws-1' }),
+    });
+
+    expect(response?.status).toBe(200);
+    expect(mocks.budgetInsert).toHaveBeenCalledOnce();
+    expect(mocks.budgetInsert.mock.calls[0]?.[0]).toMatchObject({
+      amount: 1000,
+      currency: 'VND',
+    });
+  });
+
+  it('refuses a currency that is not a code', async () => {
+    const { POST } =
+      await import('@/app/api/v1/workspaces/[wsId]/finance/budgets/route');
+    const response = await POST(newBudget('dong'), {
+      params: Promise.resolve({ wsId: 'ws-1' }),
+    });
+
+    expect(response?.status).toBe(400);
+    expect(mocks.budgetInsert).not.toHaveBeenCalled();
+  });
+
+  it('creates a budget before the database has a currency column', async () => {
+    mocks.budgetInsertSingle
+      .mockResolvedValueOnce({ data: null, error: { code: 'PGRST204' } })
+      .mockResolvedValueOnce({ data: { id: 'budget-1' }, error: null });
+    mocks.budgetStatusRpc.mockResolvedValue({ data: [], error: null });
+
+    const { POST } =
+      await import('@/app/api/v1/workspaces/[wsId]/finance/budgets/route');
+    const response = await POST(newBudget('VND'), {
+      params: Promise.resolve({ wsId: 'ws-1' }),
+    });
+
+    expect(response?.status).toBe(200);
+    expect(mocks.budgetInsert).toHaveBeenCalledTimes(2);
+    expect(mocks.budgetInsert.mock.calls[1]?.[0].currency).toBeUndefined();
+  });
+
+  it('refuses to read an existing limit in another currency', async () => {
+    mocks.budgetDeleteMaybeSingle.mockResolvedValue({
+      data: { currency: 'VND', id: 'budget-1' },
+      error: null,
+    });
+    const budgetId = '11111111-1111-4111-8111-111111111111';
+
+    const { PATCH } =
+      await import('@/app/api/v1/workspaces/[wsId]/finance/budgets/[budgetId]/route');
+    const response = await PATCH(newBudget('USD'), {
+      params: Promise.resolve({ budgetId, wsId: 'ws-1' }),
+    });
+
+    expect(response?.status).toBe(409);
+    expect(mocks.budgetUpdate).not.toHaveBeenCalled();
   });
 
   it('loads budget status through the admin client RPC', async () => {

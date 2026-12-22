@@ -34,6 +34,33 @@ String budgetPercent(double progress) => '${(progress * 100).round()}%';
   ),
 };
 
+/// "of [limit]" with the currency code, because one symbol can stand for
+/// several currencies.
+String budgetLimitLabel(BuildContext context, double limit, String currency) =>
+    [
+      context.l10n.financeBudgetOfLimit(financeMoney(context, limit, currency)),
+      if (currency.isNotEmpty) currency,
+    ].join(' · ');
+
+/// Says that spending without an exchange rate is not in the total.
+class BudgetIncompleteNote extends StatelessWidget {
+  const BudgetIncompleteNote({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.sm),
+      child: Text(
+        context.l10n.financeBudgetIncomplete,
+        style: tokens.typography.caption.copyWith(
+          color: tokens.colorScheme.mutedForeground,
+        ),
+      ),
+    );
+  }
+}
+
 /// Hue of a budget's category, blue without one.
 String budgetHueName(TransactionCategory? category) => category == null
     ? 'blue'
@@ -118,12 +145,14 @@ class BudgetSummaryCard extends StatelessWidget {
     required this.limit,
     required this.currency,
     required this.month,
+    this.incomplete = false,
     super.key,
   });
 
   final double spent;
   final double limit;
   final String currency;
+  final bool incomplete;
   final DateTime month;
 
   @override
@@ -199,9 +228,7 @@ class BudgetSummaryCard extends StatelessWidget {
               Expanded(
                 child: FinanceMaskedText(
                   context,
-                  l10n.financeBudgetOfLimit(
-                    financeMoney(context, limit, currency),
-                  ),
+                  budgetLimitLabel(context, limit, currency),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: muted,
@@ -223,6 +250,7 @@ class BudgetSummaryCard extends StatelessWidget {
                 ),
             ],
           ),
+          if (incomplete) const BudgetIncompleteNote(),
         ],
       ),
     );
@@ -297,9 +325,7 @@ class BudgetCard extends StatelessWidget {
                       context,
                       pending
                           ? l10n.offlineEditQueued
-                          : l10n.financeBudgetOfLimit(
-                              financeMoney(context, budget.amount, currency),
-                            ),
+                          : budgetLimitLabel(context, budget.amount, currency),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: muted,
@@ -356,6 +382,7 @@ class BudgetCard extends StatelessWidget {
               ),
             ],
           ),
+          if (budget.isIncomplete) const BudgetIncompleteNote(),
         ],
       ),
     );

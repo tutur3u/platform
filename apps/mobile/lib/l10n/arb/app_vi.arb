@@ -3140,6 +3140,7 @@
   "financeBudgetDeleted": "Đã xóa ngân sách",
   "financeBudgetEnd": "Ngày kết thúc",
   "financeBudgetEndAfterStart": "Chọn ngày kết thúc từ ngày bắt đầu trở đi",
+  "financeBudgetIncomplete": "Một số khoản chi chưa có tỷ giá nên chưa được tính",
   "financeBudgetLeft": "Còn {amount}",
   "@financeBudgetLeft": {
     "placeholders": {

@@ -27,6 +27,7 @@ class FinanceBudget extends Equatable {
     required this.startDate,
     this.spent = 0,
     this.currency,
+    this.isIncomplete = false,
     this.period = FinanceBudgetPeriod.monthly,
     this.description,
     this.endDate,
@@ -42,6 +43,7 @@ class FinanceBudget extends Equatable {
     amount: (json['amount'] as num?)?.toDouble() ?? 0,
     spent: (json['spent'] as num?)?.toDouble() ?? 0,
     currency: json['currency'] as String?,
+    isIncomplete: json['is_incomplete'] == true,
     period: FinanceBudgetPeriod.parse(json['period'] as String?),
     startDate: _parseDate(json['start_date']) ?? DateTime(1970),
     endDate: _parseDate(json['end_date']),
@@ -56,9 +58,12 @@ class FinanceBudget extends Equatable {
   final double amount;
   final double spent;
 
-  /// The currency [amount] and [spent] are in, the same for every budget of a
-  /// workspace. Null for a queued budget and while the server cannot name it.
+  /// The currency [amount] and [spent] are in, set once when the budget is
+  /// created. Null while the server cannot name it.
   final String? currency;
+
+  /// Whether some spending has no exchange rate, so [spent] leaves it out.
+  final bool isIncomplete;
   final FinanceBudgetPeriod period;
   final DateTime startDate;
   final DateTime? endDate;
@@ -92,6 +97,7 @@ class FinanceBudget extends Equatable {
     'name': name,
     'description': description,
     'amount': amount,
+    if (currency case final currency?) 'currency': currency,
     'period': period.name,
     'start_date': formatBudgetDate(startDate),
     'end_date': endDate == null ? null : formatBudgetDate(endDate!),
@@ -108,6 +114,7 @@ class FinanceBudget extends Equatable {
     amount,
     spent,
     currency,
+    isIncomplete,
     period,
     startDate,
     endDate,

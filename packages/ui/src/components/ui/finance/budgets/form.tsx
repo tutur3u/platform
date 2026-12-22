@@ -32,7 +32,7 @@ import {
 
 interface BudgetFormProps {
   wsId: string;
-  /** The currency the limit is compared in. */
+  /** The currency of the limit. It is stored with a new budget. */
   currency: string;
   budgetId?: string;
   initialData?: Partial<BudgetFormValues>;
@@ -104,6 +104,7 @@ export function BudgetForm({
       name: data.name,
       description: data.description || null,
       amount: parseFloat(data.amount),
+      currency,
       period: data.period,
       start_date: data.start_date,
       end_date: data.end_date || null,

@@ -6,8 +6,11 @@
 -- wallet in another currency is converted into the report currency, for a
 -- budget of a single wallet too. An amount without a rate is left out.
 -- Requires 20261223011900_finance_report_currency.sql.
--- Rollback: restore public.get_budget_status from 20251005000001. No row
--- changes here, and the application works with either version.
+-- Rollback, after that of 20261223020500_finance_budget_currency.sql: restore
+-- public.get_budget_status from 20251005000001, then drop
+-- private.get_finance_budget_periods, and only then the functions of
+-- 20261223011900, which it calls. No row changes here, and the application works
+-- with either version.
 set local lock_timeout = '5s';
 
 create or replace function private.get_finance_budget_periods(

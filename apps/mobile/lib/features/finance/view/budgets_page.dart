@@ -72,7 +72,7 @@ class BudgetsView extends StatelessWidget {
     final edit = await showBudgetDetailSheet(
       context,
       budget: budget,
-      currency: state.currency,
+      currency: state.currencyOf(budget),
       now: now ?? DateTime.now(),
       canEdit: canManageFinance(context, 'manage_finance'),
       category: state.categoryFor(budget.categoryId),
@@ -215,27 +215,34 @@ class _BudgetsList extends StatelessWidget {
         ],
       );
     }
-    final currency = state.currency;
-    final monthly = state.activeMonthlyBudgets(now);
+    // Limits in different currencies cannot be added up.
+    final monthly = <String, List<FinanceBudget>>{};
+    for (final budget in state.activeMonthlyBudgets(now)) {
+      monthly.putIfAbsent(state.currencyOf(budget), () => []).add(budget);
+    }
     return AppPageListView(
       physics: const AlwaysScrollableScrollPhysics(),
       children: [
-        if (monthly.isNotEmpty)
+        for (final (index, MapEntry(key: currency, value: budgets))
+            in monthly.entries.indexed) ...[
+          if (index > 0) const SizedBox(height: AppLayout.itemGap),
           BudgetSummaryCard(
-            spent: monthly.fold<double>(0, (sum, budget) => sum + budget.spent),
-            limit: monthly.fold<double>(
+            spent: budgets.fold<double>(0, (sum, budget) => sum + budget.spent),
+            limit: budgets.fold<double>(
               0,
               (sum, budget) => sum + budget.amount,
             ),
             currency: currency,
+            incomplete: budgets.any((budget) => budget.isIncomplete),
             month: now,
           ),
+        ],
         for (final budget in state.budgets) ...[
           const SizedBox(height: AppLayout.itemGap),
           BudgetCard(
             budget: budget,
             category: state.categoryFor(budget.categoryId),
-            currency: currency,
+            currency: state.currencyOf(budget),
             pending: state.pendingIds.contains(budget.id),
             now: now,
             onTap: state.pendingIds.contains(budget.id)

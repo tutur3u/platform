@@ -32,37 +32,39 @@ class BudgetsState extends Equatable {
   final List<Wallet> wallets;
   final String workspaceCurrency;
 
-  /// The currency of the workspace totals, for a workspace without budgets.
+  /// The currency of the workspace totals.
   final String? statsCurrency;
   final String? error;
 
-  String? get _reportCurrency =>
-      budgets.map((budget) => budget.currency).nonNulls.firstOrNull;
-
-  /// The currency every budget amount is in.
+  /// The currency a new limit is asked and stored in.
   String get currency =>
-      (_reportCurrency ?? statsCurrency ?? workspaceCurrency).toUpperCase();
+      (statsCurrency ??
+              budgets.map((budget) => budget.currency).nonNulls.firstOrNull ??
+              workspaceCurrency)
+          .toUpperCase();
+
+  /// The currency of [budget]'s own amounts.
+  String currencyOf(FinanceBudget budget) =>
+      budget.currency?.toUpperCase() ?? currency;
 
   Iterable<FinanceBudget> activeMonthlyBudgets(DateTime now) {
     final today = DateTime(now.year, now.month, now.day);
     final currency = this.currency;
-    if (currency.isEmpty) return const [];
-    // A server that names the currency has converted all spending into it.
-    final converted = _reportCurrency != null;
     final sameCurrencyWallets = {
       for (final wallet in wallets)
         if (wallet.currency?.toUpperCase() == currency) wallet.id,
     };
-    // Any other server sums wallet amounts as they are.
+    // A server that does not name a currency sums wallet amounts as they are.
     final workspaceSpendMatchesCurrency =
         wallets.isNotEmpty && sameCurrencyWallets.length == wallets.length;
     return budgets.where((budget) {
       final walletId = budget.walletId;
       final matchesCurrency =
-          converted ||
-          (walletId == null
-              ? workspaceSpendMatchesCurrency
-              : sameCurrencyWallets.contains(walletId));
+          budget.currency != null ||
+          (currency.isNotEmpty &&
+              (walletId == null
+                  ? workspaceSpendMatchesCurrency
+                  : sameCurrencyWallets.contains(walletId)));
       return matchesCurrency &&
           budget.period == FinanceBudgetPeriod.monthly &&
           !budget.startDate.isAfter(today) &&
@@ -148,28 +150,24 @@ class BudgetsCubit extends Cubit<BudgetsState> {
     bool current() =>
         !isClosed && generation == _generation && _currentUserId() == userId;
     try {
-      final results = await Future.wait<Object>([
+      final results = await Future.wait<Object?>([
         _repo.getBudgets(wsId, forceRefresh: forceRefresh),
         _repo.getWorkspaceDefaultCurrency(wsId, forceRefresh: forceRefresh),
         _optional(_repo.getCategories(wsId), const <TransactionCategory>[]),
         _optional(_repo.getWallets(wsId), const <Wallet>[]),
+        _statsCurrency(wsId),
       ]);
       if (!current()) return;
-      final list = results[0] as FinanceBudgetList;
-      // Budgets name their currency, so only a workspace without any asks.
-      final statsCurrency = list.budgets.any((b) => b.currency != null)
-          ? null
-          : await _statsCurrency(wsId);
-      if (!current()) return;
+      final list = results[0]! as FinanceBudgetList;
       emit(
         BudgetsState(
           status: BudgetsStatus.loaded,
           budgets: list.budgets,
           pendingIds: list.pendingIds,
-          workspaceCurrency: results[1] as String,
-          statsCurrency: statsCurrency,
-          categories: results[2] as List<TransactionCategory>,
-          wallets: results[3] as List<Wallet>,
+          workspaceCurrency: results[1]! as String,
+          statsCurrency: results[4] as String?,
+          categories: results[2]! as List<TransactionCategory>,
+          wallets: results[3]! as List<Wallet>,
         ),
       );
     } on ApiException catch (error) {

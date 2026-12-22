@@ -183,13 +183,20 @@ export function BudgetCard({
             }
           />
           <div className="flex justify-between text-sm">
-            <span className="text-muted-foreground">{t('budget')}</span>
+            <span className="text-muted-foreground">
+              {`${t('budget')} (${currency})`}
+            </span>
             <span className="font-medium">
               {areNumbersHidden
                 ? FINANCE_HIDDEN_AMOUNT
                 : formatCurrency(locale, currency, budget.amount)}
             </span>
           </div>
+          {budget.is_incomplete && (
+            <p className="text-dynamic-orange text-xs">
+              {t('incomplete_description')}
+            </p>
+          )}
         </div>
 
         <div className="grid grid-cols-2 gap-4 border-t pt-4">
