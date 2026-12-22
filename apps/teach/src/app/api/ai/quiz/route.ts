@@ -16,6 +16,7 @@ import type { Json } from '@tuturuuu/types';
 import { generateObject } from 'ai';
 import { NextResponse } from 'next/server';
 import { withSessionAuth } from '@/lib/api-auth';
+import { requireClassScope } from '@/lib/class-scope';
 import {
   GenerateQuizRequestSchema,
   QUIZ_GENERATION_PROMPT,
@@ -110,7 +111,7 @@ export const POST = withSessionAuth(
       const { data: lesson, error: lessonError } = await sbAdmin
         .from('workspace_course_modules')
         .select(
-          'id, name, content, extra_content, youtube_links, workspace_user_groups!inner(ws_id)'
+          'id, group_id, name, content, extra_content, youtube_links, workspace_user_groups!inner(ws_id)'
         )
         .eq('id', lessonId)
         .eq('workspace_user_groups.ws_id', normalizedWsId)
@@ -129,6 +130,27 @@ export const POST = withSessionAuth(
           { status: 404 }
         );
       }
+
+      if (testId) {
+        const { data: test, error: testError } = await sbAdmin
+          .from('course_tests')
+          .select('id')
+          .eq('id', testId)
+          .eq('course_id', lesson.group_id)
+          .maybeSingle();
+        if (testError) throw testError;
+        if (!test) {
+          return NextResponse.json(
+            { error: 'Test not found' },
+            { status: 404 }
+          );
+        }
+      }
+
+      const scopeFailure = await requireClassScope(context, access, {
+        classIds: [lesson.group_id],
+      });
+      if (scopeFailure) return scopeFailure;
 
       const lessonText = extractTextFromContent(lesson.content);
       const extraText = lesson.extra_content

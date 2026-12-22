@@ -2,6 +2,7 @@ import { requireEducationWorkspaceAccess } from '@tuturuuu/education-core/educat
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { withSessionAuth } from '@/lib/api-auth';
+import { requireClassScope } from '@/lib/class-scope';
 
 const DEFAULT_PAGE_SIZE = 20;
 const MAX_PAGE_SIZE = 100;
@@ -162,6 +163,10 @@ export const POST = withSessionAuth(
           { status: 404 }
         );
       }
+      const scopeFailure = await requireClassScope(context, access, {
+        lessonIds: [moduleId],
+      });
+      if (scopeFailure) return scopeFailure;
     }
 
     const { data, error } = await context.supabase
@@ -189,7 +194,7 @@ export const POST = withSessionAuth(
         );
       }
 
-      const { error: linkError } = await context.supabase
+      const { error: linkError } = await access.sbAdmin
         .from('course_module_quiz_sets')
         .insert({
           module_id: moduleId,

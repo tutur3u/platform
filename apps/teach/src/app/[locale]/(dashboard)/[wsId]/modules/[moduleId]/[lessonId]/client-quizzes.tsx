@@ -25,6 +25,7 @@ import { cn } from '@tuturuuu/utils/format';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { useClassRefusal } from '@/lib/use-class-refusal';
 import DynamicQuizForm from './dynamic-form';
 
 type MultipleChoiceOptionView = {
@@ -127,6 +128,7 @@ export default function ClientQuizzes({
 }) {
   const router = useRouter();
   const t = useTranslations();
+  const explainRefusal = useClassRefusal();
   const queryClient = useQueryClient();
   const [editingQuizId, setEditingQuizId] = useState<string | null>(null);
   const quizzesQueryKey = queryKey ?? ['module-quizzes', wsId, moduleId];
@@ -140,7 +142,10 @@ export default function ClientQuizzes({
       });
       router.refresh();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : String(error));
+      toast.error(
+        explainRefusal(error) ??
+          (error instanceof Error ? error.message : String(error))
+      );
     }
   };
 

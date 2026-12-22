@@ -385,7 +385,13 @@ web education routes; there is no learner-facing exception.
   `update_user_groups` to add or remove `STUDENT` members.
   Roster changes in the apps go through the audited service-role RPCs. Module
   authoring, release, and quiz-set or quiz-link updates require
-  `update_user_groups`; direct deletion or reparenting of
+  `update_user_groups`. In Teach that permission alone covers the classes the
+  member manages; `view_user_groups`, `manage_users` or `manage_courses` covers
+  every class. The rule applies to adding, linking, unlinking and deleting
+  quizzes, quiz sets and flashcards of a lesson, to changing quizzes and
+  flashcards a class uses, and to tests and their questions. Linking a quiz set
+  also keeps its `ai_lab` gate. Coverage: Teach's
+  `src/test/class-scope.test.ts`. Direct deletion or reparenting of
   `workspace_course_modules` rows requires `manage_courses` so draft courses
   cannot be stripped of module protection. Practice attempts check and lock
   membership, the learner link, the course and enrollment in the same

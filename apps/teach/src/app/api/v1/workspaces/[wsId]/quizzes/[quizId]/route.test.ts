@@ -104,6 +104,9 @@ vi.mock('next/cache', () => ({
   revalidatePath: vi.fn(),
 }));
 
+vi.mock('@/lib/class-scope', () => ({
+  requireClassScope: async () => null,
+}));
 vi.mock('@tuturuuu/education-core/teach/api', () => ({
   requireTeachWorkspaceAccess: (
     ...args: Parameters<typeof mocks.requireTeachWorkspaceAccess>

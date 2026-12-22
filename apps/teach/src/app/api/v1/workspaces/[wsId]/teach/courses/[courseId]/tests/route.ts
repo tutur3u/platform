@@ -5,6 +5,7 @@ import {
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { withSessionAuth } from '@/lib/api-auth';
+import { requireClassScope } from '@/lib/class-scope';
 
 const RouteParamsSchema = z.object({
   courseId: z.guid(),
@@ -157,6 +158,11 @@ export const POST = withSessionAuth(
       );
     }
 
+    const scopeFailure = await requireClassScope(context, access, {
+      classIds: [course.id],
+    });
+    if (scopeFailure) return scopeFailure;
+
     const { name, moduleIds, startAt, durationInMinutes, description } =
       parsedBody.data;
     const uniqueModuleIds = [...new Set(moduleIds)];
@@ -265,6 +271,11 @@ export const PATCH = withSessionAuth(
         { status: 404 }
       );
     }
+
+    const scopeFailure = await requireClassScope(context, access, {
+      classIds: [course.id],
+    });
+    if (scopeFailure) return scopeFailure;
 
     const {
       id,

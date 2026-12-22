@@ -7,6 +7,7 @@ import type { Json } from '@tuturuuu/types';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { withSessionAuth } from '@/lib/api-auth';
+import { requireClassScope } from '@/lib/class-scope';
 
 const RouteParamsSchema = z.object({
   quizId: z.guid(),
@@ -63,6 +64,11 @@ export const PUT = withSessionAuth(
       wsId: parsedParams.data.wsId,
     });
     if (access instanceof NextResponse) return access;
+
+    const scopeFailure = await requireClassScope(context, access, {
+      quizIds: [parsedParams.data.quizId],
+    });
+    if (scopeFailure) return scopeFailure;
 
     let body: unknown;
     try {
@@ -205,6 +211,11 @@ export const DELETE = withSessionAuth(
       wsId: parsedParams.data.wsId,
     });
     if (access instanceof NextResponse) return access;
+
+    const scopeFailure = await requireClassScope(context, access, {
+      quizIds: [parsedParams.data.quizId],
+    });
+    if (scopeFailure) return scopeFailure;
 
     await revalidateQuizLinkedModulePaths({
       db: access.sbAdmin,

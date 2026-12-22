@@ -283,6 +283,10 @@
     "workspace_destination": "{workspace} workspace",
     "workspaces": "Workspaces"
   },
+  "class-scope": {
+    "not_managed": "You don't manage this class, so you can't change its content.",
+    "used_elsewhere": "This is also used in a class you don't manage, so you can't change or delete it."
+  },
   "classTuition": {
     "excluded": "Excluded from billing",
     "month": "Billing month {month}",

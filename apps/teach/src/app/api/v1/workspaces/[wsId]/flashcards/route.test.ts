@@ -29,6 +29,9 @@ vi.mock('@/lib/api-auth', async () =>
     () => mocks.user.client
   )
 );
+vi.mock('@/lib/class-scope', () => ({
+  requireClassScope: async () => null,
+}));
 vi.mock('@tuturuuu/education-core/education/access', () => ({
   requireEducationWorkspaceAccess: async ({
     permission,
@@ -63,13 +66,13 @@ describe('workspace flashcard authoring', () => {
   beforeEach(() => {
     mocks.linkError = null;
     mocks.permissions = ['update_user_groups'];
-    mocks.admin = createFakeSupabase((call) => resolveScopeLookup(call) ?? {});
-    mocks.user = createFakeSupabase((call) => {
+    mocks.admin = createFakeSupabase((call) => {
       if (call.table === 'course_module_flashcards') {
         return { error: mocks.linkError };
       }
-      return { data: { id: FLASHCARD_ID } };
+      return resolveScopeLookup(call) ?? {};
     });
+    mocks.user = createFakeSupabase(() => ({ data: { id: FLASHCARD_ID } }));
   });
 
   function mutate(method: 'PUT' | 'DELETE') {
@@ -120,9 +123,9 @@ describe('workspace flashcard authoring', () => {
       message: 'success',
       id: FLASHCARD_ID,
     });
-    expect(mocks.user.tables()).toEqual([
-      'workspace_flashcards',
-      'course_module_flashcards',
+    expect(mocks.user.tables()).toEqual(['workspace_flashcards']);
+    expect(methodsOn(mocks.admin, 'course_module_flashcards')).toEqual([
+      'insert',
     ]);
   });
 

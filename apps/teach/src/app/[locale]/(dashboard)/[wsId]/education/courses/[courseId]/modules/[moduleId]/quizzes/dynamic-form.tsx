@@ -26,6 +26,7 @@ import { Textarea } from '@tuturuuu/ui/textarea';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { useClassRefusal } from '@/lib/use-class-refusal';
 
 interface Props {
   wsId: string;
@@ -47,6 +48,7 @@ export default function DynamicQuizForm({
   onFinish,
 }: Props) {
   const t = useTranslations();
+  const explainRefusal = useClassRefusal();
   const router = useRouter();
 
   // Form State
@@ -158,7 +160,9 @@ export default function DynamicQuizForm({
     onError: (error) => {
       toast({
         title: t('common.error'),
-        description: error instanceof Error ? error.message : String(error),
+        description:
+          explainRefusal(error) ??
+          (error instanceof Error ? error.message : String(error)),
       });
     },
   });

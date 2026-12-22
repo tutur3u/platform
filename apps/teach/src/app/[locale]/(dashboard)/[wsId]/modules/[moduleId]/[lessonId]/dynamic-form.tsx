@@ -27,6 +27,7 @@ import { toast } from '@tuturuuu/ui/sonner';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { useClassRefusal } from '@/lib/use-class-refusal';
 
 interface Props {
   wsId: string;
@@ -52,6 +53,7 @@ export default function DynamicQuizForm({
   onFinish,
 }: Props) {
   const t = useTranslations();
+  const explainRefusal = useClassRefusal();
   const router = useRouter();
   const queryClient = useQueryClient();
 
@@ -181,7 +183,10 @@ export default function DynamicQuizForm({
       router.refresh();
     },
     onError: (error) => {
-      toast.error(error instanceof Error ? error.message : String(error));
+      toast.error(
+        explainRefusal(error) ??
+          (error instanceof Error ? error.message : String(error))
+      );
     },
   });
 

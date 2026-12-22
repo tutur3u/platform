@@ -18,6 +18,7 @@ import { toast } from '@tuturuuu/ui/hooks/use-toast';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { useClassRefusal } from '@/lib/use-class-refusal';
 import QuizSetRowActionsForm from './form';
 
 interface QuizSetRowActionsProps {
@@ -33,6 +34,7 @@ export function QuizSetRowActions({
 }: QuizSetRowActionsProps) {
   const router = useRouter();
   const t = useTranslations();
+  const explainRefusal = useClassRefusal();
 
   const data = row.original;
 
@@ -44,7 +46,9 @@ export function QuizSetRowActions({
     onError: (error) => {
       toast({
         title: 'Failed to delete workspace quiz set',
-        description: error instanceof Error ? error.message : String(error),
+        description:
+          explainRefusal(error) ??
+          (error instanceof Error ? error.message : String(error)),
       });
     },
   });

@@ -283,6 +283,10 @@
     "workspace_destination": "Workspace {workspace}",
     "workspaces": "Workspace"
   },
+  "class-scope": {
+    "not_managed": "Bạn không quản lý lớp này nên không thể thay đổi nội dung của lớp.",
+    "used_elsewhere": "Nội dung này cũng được dùng trong một lớp mà bạn không quản lý nên bạn không thể thay đổi hoặc xóa."
+  },
   "classTuition": {
     "excluded": "Không tính học phí",
     "month": "Tháng thu học phí {month}",

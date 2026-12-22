@@ -23,6 +23,9 @@ vi.mock('@/lib/api-auth', () => ({
     async (request: NextRequest) =>
       handler(request, {}, { wsId: '00000000-0000-4000-8000-000000008001' }),
 }));
+vi.mock('@/lib/class-scope', () => ({
+  requireClassScope: async () => null,
+}));
 vi.mock('@tuturuuu/education-core/education/private-quiz-answers', () => ({
   attachPrivateWorkspaceQuizAnswers: vi.fn(),
   setPrivateWorkspaceQuizAnswer: async () => {

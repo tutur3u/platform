@@ -27,6 +27,7 @@ function createRouteMocks() {
   const sbAdmin = {
     from: vi.fn((table: string) => {
       if (table === 'workspace_course_modules') return moduleLookup;
+      if (table === 'course_module_quiz_sets') return linkTable;
       throw new Error(`Unexpected admin table: ${table}`);
     }),
   };
@@ -34,7 +35,6 @@ function createRouteMocks() {
   const sessionSupabase = {
     from: vi.fn((table: string) => {
       if (table === 'workspace_quiz_sets') return quizSetsTable;
-      if (table === 'course_module_quiz_sets') return linkTable;
       throw new Error(`Unexpected session table: ${table}`);
     }),
   };
@@ -65,6 +65,9 @@ vi.mock('@/lib/api-auth', () => ({
       ),
 }));
 
+vi.mock('@/lib/class-scope', () => ({
+  requireClassScope: async () => null,
+}));
 vi.mock('@tuturuuu/education-core/education/access', () => ({
   requireEducationWorkspaceAccess: requireAccess,
 }));
