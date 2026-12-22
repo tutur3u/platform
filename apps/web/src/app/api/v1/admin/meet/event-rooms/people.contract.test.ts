@@ -52,9 +52,13 @@ vi.mock('@tuturuuu/utils/abuse-protection', () => ({
   isIPBlocked: async () => null,
   recordApiAuthFailure: vi.fn(),
 }));
-vi.mock('@tuturuuu/utils/abuse-protection/backend-rate-limit', () => ({
-  isBackendRateLimitError: () => false,
-}));
+vi.mock(
+  '@tuturuuu/utils/abuse-protection/backend-rate-limit',
+  async (load) => ({
+    ...(await load<object>()),
+    isBackendRateLimitError: () => false,
+  })
+);
 vi.mock('@tuturuuu/utils/abuse-protection/user-suspension', () => ({
   checkUserSuspension: async () => ({ suspended: false }),
 }));

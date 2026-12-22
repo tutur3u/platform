@@ -227,7 +227,7 @@ beforeEach(() => {
   getUser.mockImplementation(async (authorization: string | null) =>
     authorization === `Bearer ${supabaseBearer}`
       ? { data: { user: { id: ownerId } }, error: null }
-      : { data: { user: null }, error: new Error('Invalid token') }
+      : { data: { user: null }, error: { status: 403, code: 'bad_jwt' } }
   );
 });
 

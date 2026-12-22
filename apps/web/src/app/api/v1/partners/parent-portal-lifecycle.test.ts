@@ -44,9 +44,6 @@ vi.mock('@tuturuuu/utils/abuse-protection', () => ({
 vi.mock('@tuturuuu/utils/abuse-protection/user-suspension', () => ({
   checkUserSuspension: mocks.suspension,
 }));
-vi.mock('@tuturuuu/utils/abuse-protection/backend-rate-limit', () => ({
-  isBackendRateLimitError: () => false,
-}));
 vi.mock('@/lib/infrastructure/log-drain', () => ({
   setLogDrainUserContext: vi.fn(),
 }));

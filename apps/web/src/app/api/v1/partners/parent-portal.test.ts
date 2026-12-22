@@ -12,6 +12,8 @@ const mocks = vi.hoisted(() => ({
   rpc: vi.fn(),
   suspension: vi.fn(),
   challenge: vi.fn(),
+  rateLimit: vi.fn(),
+  authFailure: vi.fn(),
 }));
 
 vi.mock('next/server', async (importOriginal) => ({
@@ -31,26 +33,23 @@ vi.mock('@/lib/server-timing', () => ({
   resolveTimedSessionUser: mocks.session,
 }));
 vi.mock('@tuturuuu/utils/abuse-protection', () => ({
-  extractIPFromHeaders: () => 'unknown',
+  extractIPFromHeaders: () => '203.0.113.7',
   isIPBlocked: async () => null,
-  recordApiAuthFailure: vi.fn(),
+  recordApiAuthFailure: mocks.authFailure,
 }));
 vi.mock('@tuturuuu/utils/abuse-protection/user-suspension', () => ({
   checkUserSuspension: mocks.suspension,
-}));
-vi.mock('@tuturuuu/utils/abuse-protection/backend-rate-limit', () => ({
-  isBackendRateLimitError: () => false,
 }));
 vi.mock('@/lib/infrastructure/log-drain', () => ({
   setLogDrainUserContext: vi.fn(),
 }));
 vi.mock('@/lib/rate-limit', () => ({
-  checkRateLimit: async () => ({ allowed: true, headers: {} }),
+  checkRateLimit: mocks.rateLimit,
 }));
 vi.mock('@/lib/abuse-risk', () => ({
   resolveWebAbuseDecision: async () => ({}),
   enforceAdaptiveStepUpChallenge: mocks.challenge,
-  getAdaptiveRateLimitConfig: () => ({ config: {} }),
+  getAdaptiveRateLimitConfig: (config: unknown) => ({ config }),
   recordResponseAbuseSignal: vi.fn(),
 }));
 
@@ -98,6 +97,9 @@ describe('EASY parent reads', () => {
     vi.clearAllMocks();
     mocks.rpc.mockReset();
     mocks.challenge.mockResolvedValue(null);
+    mocks.rateLimit
+      .mockReset()
+      .mockResolvedValue({ allowed: true, headers: {} });
     mocks.claims.mockResolvedValue({
       data: {
         claims: {
@@ -234,8 +236,15 @@ describe('EASY parent reads', () => {
   });
 
   it('requires a current native user and matching bearer', async () => {
-    mocks.session.mockResolvedValueOnce({ user: null, authError: new Error() });
+    mocks.session.mockResolvedValueOnce({
+      user: null,
+      authError: { status: 403, code: 'bad_jwt' },
+    });
     expect((await list(request())).status).toBe(401);
+    expect(mocks.authFailure).toHaveBeenCalledExactlyOnceWith(
+      '203.0.113.7',
+      '/api/v1/partners/easy/parent/children'
+    );
     mocks.session.mockResolvedValueOnce({
       user: { id: child.id },
       authError: null,
@@ -252,7 +261,7 @@ describe('EASY parent reads', () => {
     expect((await list(request('', { authorization: '' }))).status).toBe(401);
     mocks.claims.mockResolvedValueOnce({
       data: null,
-      error: new Error('expired'),
+      error: { status: 400, code: 'invalid_jwt' },
     });
     expect((await list(request())).status).toBe(401);
     mocks.claims.mockResolvedValueOnce({
@@ -267,6 +276,51 @@ describe('EASY parent reads', () => {
     const suspended = await list(request());
     expect(suspended.status).toBe(403);
     expect(await suspended.json()).toEqual({ error: 'forbidden' });
+    expect(mocks.schema).not.toHaveBeenCalled();
+  });
+
+  it('returns 503 without counting a failure when Auth is unavailable', async () => {
+    for (const outage of [{ status: 0 }, { status: 503 }]) {
+      for (const get of [() => list(request()), () => loadChild()]) {
+        mocks.session.mockResolvedValueOnce({ user: null, authError: outage });
+        const session = await get();
+        expect(session.status).toBe(503);
+        expect(session.headers.get('cache-control')).toBe('private, no-store');
+        mocks.claims.mockResolvedValueOnce({ data: null, error: outage });
+        const claims = await get();
+        expect(claims.status).toBe(503);
+        expect(await claims.json()).toEqual({ error: 'unavailable' });
+      }
+    }
+    expect(mocks.authFailure).not.toHaveBeenCalled();
+    expect(mocks.schema).not.toHaveBeenCalled();
+  });
+
+  it('limits reads to 60 a minute by IP and by user before any portal read', async () => {
+    const limited = () =>
+      Response.json(
+        { error: 'Too Many Requests' },
+        { status: 429, headers: { 'Retry-After': '10' } }
+      );
+    mocks.rateLimit.mockResolvedValueOnce(limited());
+    const byIp = await list(request());
+    expect(byIp.status).toBe(429);
+    expect(byIp.headers.get('retry-after')).toBe('10');
+    expect(byIp.headers.get('cache-control')).toBe('private, no-store');
+    expect(mocks.rateLimit).toHaveBeenLastCalledWith(
+      'session:ip:read:203.0.113.7',
+      { windowMs: 60_000, maxRequests: 60 }
+    );
+    expect(mocks.session).not.toHaveBeenCalled();
+
+    mocks.rateLimit
+      .mockResolvedValueOnce({ allowed: true, headers: {} })
+      .mockResolvedValueOnce(limited());
+    expect((await list(request())).status).toBe(429);
+    expect(mocks.rateLimit).toHaveBeenLastCalledWith(
+      `session:user:read:${parent}`,
+      { windowMs: 60_000, maxRequests: 60 }
+    );
     expect(mocks.schema).not.toHaveBeenCalled();
   });
 

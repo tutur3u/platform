@@ -38,10 +38,14 @@ vi.mock('@tuturuuu/utils/abuse-protection', () => ({
   isIPBlocked: async () => null,
   recordApiAuthFailure: vi.fn(),
 }));
-vi.mock('@tuturuuu/utils/abuse-protection/backend-rate-limit', () => ({
-  cascadeBackendRateLimitToProxyBan: async () => null,
-  isBackendRateLimitError: () => false,
-}));
+vi.mock(
+  '@tuturuuu/utils/abuse-protection/backend-rate-limit',
+  async (load) => ({
+    ...(await load<object>()),
+    cascadeBackendRateLimitToProxyBan: async () => null,
+    isBackendRateLimitError: () => false,
+  })
+);
 vi.mock('@tuturuuu/utils/abuse-protection/edge-trust', () => ({
   writeVerifiedSessionCacheForSubjects: async () => undefined,
 }));

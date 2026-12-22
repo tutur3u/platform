@@ -19,6 +19,7 @@ import {
 } from '@tuturuuu/utils/abuse-protection';
 import {
   cascadeBackendRateLimitToProxyBan,
+  isAuthBackendUnavailableError,
   isBackendRateLimitError,
 } from '@tuturuuu/utils/abuse-protection/backend-rate-limit';
 import { writeVerifiedSessionCacheForSubjects } from '@tuturuuu/utils/abuse-protection/edge-trust';
@@ -44,6 +45,8 @@ import { supabaseSessionRequest } from './supabase-session-request';
 import {
   applyAdaptiveRateLimitHeaders,
   applyPrivateCacheControl,
+  buildAuthUnavailableResponse,
+  buildIpBlockResponse,
   type CacheConfig,
 } from './api-auth-response';
 import { isBrowserRequest } from './auth/browser-request';
@@ -61,21 +64,6 @@ export type AuthorizedRequest = {
   user: SupabaseUser;
   supabase: TypedSupabaseClient;
 };
-
-function buildIpBlockResponse(blockInfo: BlockInfo) {
-  const retryAfter = Math.max(
-    1,
-    Math.ceil((blockInfo.expiresAt.getTime() - Date.now()) / 1000)
-  );
-
-  return NextResponse.json(
-    { error: 'Too Many Requests', message: 'Rate limit exceeded' },
-    {
-      status: 429,
-      headers: { 'Retry-After': `${retryAfter}` },
-    }
-  );
-}
 
 function writeVerifiedSessionCacheForRequest(
   request: Pick<NextRequest, 'headers'>,
@@ -434,7 +422,8 @@ async function applyAdaptiveSessionControls({
  * 1. IP block check (cheap Redis lookup)
  * 2. IP rate limit — BEFORE the expensive `getUser()` call
  * 3. Supabase `getUser()` authentication
- * 4. On 401: records auth failure for auto-blocking
+ * 4. On 401: records auth failure for auto-blocking; an auth backend outage is
+ *    refused with 503 and never recorded
  * 5. User suspension check (returns 403 if suspended)
  * 6. Calls the actual handler
  *
@@ -728,6 +717,9 @@ export function withSessionAuth<T = unknown>(
     }
 
     if (authError || !user) {
+      if (isAuthBackendUnavailableError(authError)) {
+        return buildAuthUnavailableResponse();
+      }
       // Record auth failure for auto-blocking
       if (ipAddress && ipAddress !== 'unknown') {
         void recordApiAuthFailure(ipAddress, endpoint);

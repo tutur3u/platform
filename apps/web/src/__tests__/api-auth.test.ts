@@ -39,14 +39,18 @@ vi.mock('@tuturuuu/utils/abuse-protection', () => ({
     mockRecordAuthFailure(ip, endpoint),
 }));
 
-vi.mock('@tuturuuu/utils/abuse-protection/backend-rate-limit', () => ({
-  cascadeBackendRateLimitToProxyBan: (
-    ...args: Parameters<typeof mockCascadeBackendRateLimit>
-  ) => mockCascadeBackendRateLimit(...args),
-  isBackendRateLimitError: (
-    ...args: Parameters<typeof mockIsBackendRateLimitError>
-  ) => mockIsBackendRateLimitError(...args),
-}));
+vi.mock(
+  '@tuturuuu/utils/abuse-protection/backend-rate-limit',
+  async (load) => ({
+    ...(await load<object>()),
+    cascadeBackendRateLimitToProxyBan: (
+      ...args: Parameters<typeof mockCascadeBackendRateLimit>
+    ) => mockCascadeBackendRateLimit(...args),
+    isBackendRateLimitError: (
+      ...args: Parameters<typeof mockIsBackendRateLimitError>
+    ) => mockIsBackendRateLimitError(...args),
+  })
+);
 
 const mockWriteVerifiedSessionCacheForSubjects = vi.fn();
 
@@ -508,14 +512,14 @@ describe('withSessionAuth', () => {
 
   // ---- Authentication ----
 
-  it('should return 401 when auth fails', async () => {
+  it('should return 401 and record the failure when auth fails', async () => {
     mockGetClaims.mockResolvedValue({
       data: { claims: null },
       error: new Error('claims unavailable'),
     });
     mockGetUser.mockResolvedValue({
       data: { user: null },
-      error: new Error('Invalid token'),
+      error: { status: 403, code: 'bad_jwt' },
     });
 
     const handler = vi.fn();
@@ -524,21 +528,6 @@ describe('withSessionAuth', () => {
 
     expect(response.status).toBe(401);
     expect(handler).not.toHaveBeenCalled();
-  });
-
-  it('should record auth failure on 401', async () => {
-    mockGetClaims.mockResolvedValue({
-      data: { claims: null },
-      error: new Error('claims unavailable'),
-    });
-    mockGetUser.mockResolvedValue({
-      data: { user: null },
-      error: new Error('Invalid'),
-    });
-
-    const wrapped = withSessionAuth(vi.fn());
-    await wrapped(makeRequest('GET'));
-
     expect(mockRecordAuthFailure).toHaveBeenCalledWith(
       '192.168.1.1',
       '/api/test'

@@ -1,5 +1,6 @@
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import type { Json } from '@tuturuuu/types';
+import { isAuthBackendUnavailableError } from '@tuturuuu/utils/abuse-protection/backend-rate-limit';
 import { resolveVerifiedSupabaseMfa } from '@tuturuuu/utils/required-mfa-supabase-session';
 import { connection, type NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
@@ -111,6 +112,7 @@ function parentPortalGet(partner: Partner, view: 'list' | 'detail') {
       // The mobile request client is stateless. Verify the same bearer
       // explicitly instead of asking Auth to find a persisted session.
       const { data, error } = await supabase.auth.getClaims(token);
+      if (isAuthBackendUnavailableError(error)) return unavailable();
       const claims = data?.claims;
       if (
         error ||
