@@ -63,6 +63,7 @@
   "description": "Manage members of your workspace.",
   "invitation-sent": "Invitation sent",
   "creator_removal_refused": "The workspace creator cannot be removed.",
+  "default_admin_incomplete": "Default admin is still on. {added} of the {total} members who needed the Admin role got it before an error stopped the rest. Try again to finish.",
   "last_manager_removal_refused": "At least one member must be able to manage members. Give another member that access first.",
   "last_manager_leave_refused": "You are the only person who can manage members here. Give another member that access first.",
   "profile_display_name_update_error": "Failed to update workspace display name.",

@@ -35353,6 +35353,12 @@ abstract class AppLocalizations {
   /// **'Administrators have every permission in this workspace.'**
   String get settingsWorkspaceRolesAdminNote;
 
+  /// No description provided for @settingsWorkspaceRolesMembersIncomplete.
+  ///
+  /// In en, this message translates to:
+  /// **'{added} of {total} new members were added before an error stopped the rest. Save again to finish.'**
+  String settingsWorkspaceRolesMembersIncomplete(int added, int total);
+
   /// No description provided for @settingsWorkspaceSecretsReveal.
   ///
   /// In en, this message translates to:

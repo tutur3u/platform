@@ -35,6 +35,7 @@ import type {
   InternalApiEnhancedWorkspaceMember,
   WorkspaceRole,
 } from '@tuturuuu/types';
+import { addRoleMembersInBatches } from './role-member-batches';
 import type {
   WorkspaceAccessAdapter,
   WorkspaceAccessInvitePayload,
@@ -174,9 +175,8 @@ export function createStandardWorkspaceAccessAdapter(): WorkspaceAccessAdapter {
             permissions,
           } as WorkspaceRole);
 
-      if (memberIds.length > 0) {
-        await addRoleMembers(workspaceId, role.id, memberIds);
-      }
+      // Throws unless every batch is saved, so nobody loses admin access.
+      await addRoleMembersInBatches(workspaceId, role.id, memberIds);
 
       await updateWorkspaceDefaultPermissions(workspaceId, 'MEMBER', {
         permissions: permissions.map((permission) => ({

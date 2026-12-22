@@ -2229,6 +2229,7 @@
     "creator_badge": "Người tạo",
     "creator_removal_refused": "Không thể xóa người tạo không gian làm việc.",
     "creator_status": "Trạng thái Người tạo",
+    "default_admin_incomplete": "Quyền Quản trị viên mặc định vẫn đang bật. {added} trong số {total} thành viên cần vai trò Quản trị viên đã được gán trước khi có lỗi. Hãy thử lại để hoàn tất.",
     "description": "Quản lý và mời thành viên cộng tác trong không gian làm việc của bạn. Kiểm soát vai trò và quyền hạn để giữ cho nhóm của bạn có tổ chức.",
     "direct_board_guest_badge": "Khách của bảng",
     "direct_board_guest_manage_hint": "Quản lý quyền này trong phần chia sẻ của từng bảng.",

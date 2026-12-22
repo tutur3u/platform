@@ -17,11 +17,34 @@ List<Map<String, Object>> workspaceRolePermissionPayload(
       .toList(growable: false);
 }
 
+/// The role members endpoint refuses more people than this in one request.
+const maxRoleMembersPerRequest = 100;
+
+/// A role member change that failed after part of it was saved.
+class RoleMembersIncompleteException implements Exception {
+  const RoleMembersIncompleteException({
+    required this.memberIds,
+    required this.addedCount,
+    required this.totalToAdd,
+    required this.cause,
+  });
+
+  /// The role's members after the part that was saved.
+  final Set<String> memberIds;
+  final int addedCount;
+  final int totalToAdd;
+  final Exception cause;
+}
+
 class WorkspaceManagementRepository {
-  WorkspaceManagementRepository({ApiClient? apiClient})
-    : _api = apiClient ?? ApiClient();
+  WorkspaceManagementRepository({
+    ApiClient? apiClient,
+    OfflineMutationQueue? mutationQueue,
+  }) : _api = apiClient ?? ApiClient(),
+       _mutationQueue = mutationQueue;
 
   final ApiClient _api;
+  final OfflineMutationQueue? _mutationQueue;
 
   Future<List<WorkspaceRoleListItem>> getRoles(String wsId) async {
     final response = await readThroughJsonList(
@@ -237,6 +260,10 @@ class WorkspaceManagementRepository {
     );
   }
 
+  /// Adds members in batches the server accepts, then removes the others.
+  ///
+  /// Throws [RoleMembersIncompleteException] when a request fails after an
+  /// earlier one was saved, and the original error when nothing was saved.
   Future<void> replaceRoleMembers({
     required String wsId,
     required String roleId,
@@ -244,35 +271,63 @@ class WorkspaceManagementRepository {
     required Set<String> selectedMemberIds,
   }) async {
     final toAdd = selectedMemberIds.difference(currentMemberIds).toList();
-    final toRemove = currentMemberIds.difference(selectedMemberIds).toList();
+    final toRemove = currentMemberIds.difference(selectedMemberIds);
+    final saved = {...currentMemberIds};
+    var addedCount = 0;
 
-    if (toAdd.isNotEmpty) {
-      final path = WorkspaceSettingsEndpoints.roleMembers(wsId, roleId);
-      final payload = {'memberIds': toAdd};
-      await queueOrSendVoid(
-        feature: 'workspace-management',
-        method: 'POST',
-        path: path,
-        workspaceId: wsId,
-        entityId: roleId,
-        payload: payload,
-        send: () async {
-          await _api.postJson(path, payload);
-        },
-      );
-    }
+    try {
+      while (addedCount < toAdd.length) {
+        final batch = toAdd
+            .skip(addedCount)
+            .take(maxRoleMembersPerRequest)
+            .toList(growable: false);
+        final path = WorkspaceSettingsEndpoints.roleMembers(wsId, roleId);
+        final payload = {'memberIds': batch};
+        await queueOrSendVoid(
+          feature: 'workspace-management',
+          method: 'POST',
+          path: path,
+          workspaceId: wsId,
+          entityId: roleId,
+          payload: payload,
+          queue: _mutationQueue,
+          send: () async {
+            await _api.postJson(path, payload);
+          },
+        );
+        saved.addAll(batch);
+        addedCount += batch.length;
+      }
 
-    for (final userId in toRemove) {
-      final path = WorkspaceSettingsEndpoints.roleMember(wsId, roleId, userId);
-      await queueOrSendVoid(
-        feature: 'workspace-management',
-        method: 'DELETE',
-        path: path,
-        workspaceId: wsId,
-        entityId: userId,
-        send: () async {
-          await _api.deleteJson(path);
-        },
+      for (final userId in toRemove) {
+        final path = WorkspaceSettingsEndpoints.roleMember(
+          wsId,
+          roleId,
+          userId,
+        );
+        await queueOrSendVoid(
+          feature: 'workspace-management',
+          method: 'DELETE',
+          path: path,
+          workspaceId: wsId,
+          entityId: userId,
+          queue: _mutationQueue,
+          send: () async {
+            await _api.deleteJson(path);
+          },
+        );
+        saved.remove(userId);
+      }
+    } on Exception catch (error) {
+      if (saved.length == currentMemberIds.length &&
+          saved.containsAll(currentMemberIds)) {
+        rethrow;
+      }
+      throw RoleMembersIncompleteException(
+        memberIds: saved,
+        addedCount: addedCount,
+        totalToAdd: toAdd.length,
+        cause: error,
       );
     }
   }

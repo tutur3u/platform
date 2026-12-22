@@ -981,6 +981,16 @@
       }
     }
   },
+  "@settingsWorkspaceRolesMembersIncomplete": {
+    "placeholders": {
+      "added": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
   "@settingsWorkspaceRolesPermissionCount": {
     "placeholders": {
       "count": {
@@ -8343,6 +8353,7 @@
   "settingsWorkspaceRolesSelectGroup": "Chọn tất cả",
   "settingsWorkspaceRolesClearGroup": "Bỏ chọn tất cả",
   "settingsWorkspaceRolesAdminNote": "Quản trị viên có mọi quyền trong không gian làm việc này.",
+  "settingsWorkspaceRolesMembersIncomplete": "Đã thêm {added} trong số {total} thành viên mới trước khi có lỗi. Hãy lưu lại để hoàn tất.",
   "settingsWorkspaceSecretsReveal": "Hiện giá trị",
   "settingsWorkspaceSecretsHide": "Ẩn giá trị",
   "settingsWorkspaceSecretsCopied": "Đã sao chép giá trị bí mật",

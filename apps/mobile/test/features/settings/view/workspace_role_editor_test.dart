@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/data/models/workspace_management.dart';
 import 'package:mobile/data/repositories/workspace_management_repository.dart';
+import 'package:mobile/data/sources/api_client.dart';
 import 'package:mobile/features/settings/view/workspace_role_editor_sheet.dart';
 import 'package:mobile/features/settings/view/workspace_role_permission_catalog.dart';
 import 'package:mocktail/mocktail.dart';
@@ -104,6 +105,57 @@ void main() {
         roleId: 'r-finance',
         currentMemberIds: {'member-1'},
         selectedMemberIds: {'member-1', 'member-2'},
+      ),
+    ).called(1);
+  });
+
+  testWidgets('a half-finished member change can be finished by saving again', (
+    tester,
+  ) async {
+    var attempts = 0;
+    when(
+      () => repository.replaceRoleMembers(
+        wsId: any(named: 'wsId'),
+        roleId: any(named: 'roleId'),
+        currentMemberIds: any(named: 'currentMemberIds'),
+        selectedMemberIds: any(named: 'selectedMemberIds'),
+      ),
+    ).thenAnswer((_) async {
+      if (attempts++ > 0) return;
+      throw const RoleMembersIncompleteException(
+        memberIds: {'member-1', 'owner'},
+        addedCount: 1,
+        totalToAdd: 2,
+        cause: ApiException(message: 'Server error', statusCode: 500),
+      );
+    });
+    await pumpEditor(tester);
+    for (final id in ['owner', 'member-2']) {
+      final member = find.byKey(ValueKey('workspace-role-member-$id'));
+      await tester.ensureVisible(member);
+      await tester.pumpAndSettle();
+      await tester.tap(member);
+      await tester.pump();
+    }
+    await tester.tap(find.byKey(const ValueKey('workspace-role-save')));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text(
+        '1 of 2 new members were added before an error stopped the rest. '
+        'Save again to finish.',
+      ),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('workspace-role-save')));
+    await tester.pumpAndSettle();
+    verify(
+      () => repository.replaceRoleMembers(
+        wsId: 'ws',
+        roleId: 'r-finance',
+        currentMemberIds: {'member-1', 'owner'},
+        selectedMemberIds: {'member-1', 'owner', 'member-2'},
       ),
     ).called(1);
   });

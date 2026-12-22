@@ -5190,6 +5190,7 @@
     "creator_removal_refused": "Không thể xóa người tạo không gian làm việc.",
     "creator_status": "Trạng thái Người tạo",
     "default": "Mặc định",
+    "default_admin_incomplete": "Quyền Quản trị viên mặc định vẫn đang bật. {added} trong số {total} thành viên cần vai trò Quản trị viên đã được gán trước khi có lỗi. Hãy thử lại để hoàn tất.",
     "default_permissions": "Quyền Mặc định",
     "delete-member-description": "Bạn có thể xóa thành viên này khỏi không gian làm việc.",
     "description": "Quản lý và mời thành viên cộng tác trong không gian làm việc của bạn. Kiểm soát vai trò và quyền hạn để giữ cho nhóm của bạn có tổ chức.",

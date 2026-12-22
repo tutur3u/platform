@@ -1096,6 +1096,16 @@
       }
     }
   },
+  "@settingsWorkspaceRolesMembersIncomplete": {
+    "placeholders": {
+      "added": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
   "@settingsWorkspaceRolesPermissionCount": {
     "placeholders": {
       "count": {
@@ -9384,6 +9394,7 @@
   "settingsWorkspaceRolesSelectGroup": "Select all",
   "settingsWorkspaceRolesClearGroup": "Clear all",
   "settingsWorkspaceRolesAdminNote": "Administrators have every permission in this workspace.",
+  "settingsWorkspaceRolesMembersIncomplete": "{added} of {total} new members were added before an error stopped the rest. Save again to finish.",
   "settingsWorkspaceSecretsReveal": "Show value",
   "settingsWorkspaceSecretsHide": "Hide value",
   "settingsWorkspaceSecretsCopied": "Secret value copied",

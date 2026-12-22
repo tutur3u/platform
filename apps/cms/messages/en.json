@@ -15876,6 +15876,7 @@
     "creator_removal_refused": "The workspace creator cannot be removed.",
     "creator_status": "Creator Status",
     "default": "Default",
+    "default_admin_incomplete": "Default admin is still on. {added} of the {total} members who needed the Admin role got it before an error stopped the rest. Try again to finish.",
     "default_permissions": "Default Permissions",
     "delete-member-description": "You can delete this member from the workspace.",
     "description": "Manage members of your workspace.",

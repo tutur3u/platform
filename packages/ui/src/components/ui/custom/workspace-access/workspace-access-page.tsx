@@ -22,6 +22,7 @@ import {
   parseInviteEmails,
   sortMembers,
 } from './member-filter-utils';
+import { RoleMembersIncompleteError } from './role-member-batches';
 import type {
   MemberFiltersState,
   PermissionOption,
@@ -58,7 +59,10 @@ export function WorkspaceAccessPage({
   mode = 'workspace',
   showHeader = true,
 }: WorkspaceAccessPageProps) {
-  const t = useTranslations() as (key: string) => string;
+  const t = useTranslations() as (
+    key: string,
+    values?: Record<string, number>
+  ) => string;
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState<WorkspaceAccessTab>(initialTab);
   const [status, setStatus] = useState<WorkspaceAccessMemberStatus>('all');
@@ -362,7 +366,13 @@ export function WorkspaceAccessPage({
         throw new Error(t('common.error'));
       }
 
-      const existingAdminRole = (rolesQuery.data?.data ?? []).find((role) =>
+      // Read both lists now: the cached ones can be filtered by the search box,
+      // still loading, or older than a half-finished earlier attempt.
+      const [currentRoles, currentMembers] = await Promise.all([
+        adapter.listRoles(workspaceId, { pageSize: '100' }),
+        adapter.listMembers(workspaceId, 'all'),
+      ]);
+      const existingAdminRole = currentRoles.data.find((role) =>
         role.permissions.some(
           (permission) => permission.id === 'admin' && permission.enabled
         )
@@ -370,7 +380,7 @@ export function WorkspaceAccessPage({
       const alreadyAssigned = new Set(
         existingAdminRole?.members?.map((member) => member.id) ?? []
       );
-      const memberIds = (membersQuery.data ?? [])
+      const memberIds = currentMembers
         .filter(
           (member) =>
             !member.pending &&
@@ -388,7 +398,10 @@ export function WorkspaceAccessPage({
       });
     },
     onError: async (error) => {
-      toast.error(error instanceof Error ? error.message : t('common.error'));
+      // The notice on the page explains a half-finished attempt.
+      if (!(error instanceof RoleMembersIncompleteError)) {
+        toast.error(error instanceof Error ? error.message : t('common.error'));
+      }
       await invalidateAccessData();
     },
     onSuccess: async () => {
@@ -443,7 +456,20 @@ export function WorkspaceAccessPage({
       defaultAdminEnabled &&
       adapter.hardenDefaultAdmin ? (
         <SettingItemTab
-          description={t('ws-members.pos_operator_admin_migration_note')}
+          description={
+            <>
+              {t('ws-members.pos_operator_admin_migration_note')}
+              {hardenDefaultAdminMutation.error instanceof
+              RoleMembersIncompleteError ? (
+                <p className="mt-2 text-dynamic-red" role="alert">
+                  {t('ws-members.default_admin_incomplete', {
+                    added: hardenDefaultAdminMutation.error.addedCount,
+                    total: hardenDefaultAdminMutation.error.totalCount,
+                  })}
+                </p>
+              ) : null}
+            </>
+          }
           icon={<TriangleAlert className="size-4 text-dynamic-orange" />}
           title={t('ws-roles.admin_enabled_title')}
         >

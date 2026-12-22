@@ -19243,6 +19243,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsWorkspaceRolesAdminNote => 'Administrators have every permission in this workspace.';
 
   @override
+  String settingsWorkspaceRolesMembersIncomplete(int added, int total) {
+    return '$added of $total new members were added before an error stopped the rest. Save again to finish.';
+  }
+
+  @override
   String get settingsWorkspaceSecretsReveal => 'Show value';
 
   @override

@@ -4,16 +4,18 @@ import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import type { InternalApiEnhancedWorkspaceMember } from '@tuturuuu/types';
 import { toast } from '@tuturuuu/ui/sonner';
+import { RoleMembersIncompleteError } from './role-member-batches';
 import type { WorkspaceAccessAdapter } from './types';
 import { WorkspaceAccessPage } from './workspace-access-page';
 
 vi.mock('@tuturuuu/ui/sonner', () => ({
-  toast: { error: vi.fn() },
+  toast: { error: vi.fn(), success: vi.fn() },
 }));
 
 vi.mock('next-intl', () => ({
   useLocale: () => 'en',
-  useTranslations: () => (key: string) => key,
+  useTranslations: () => (key: string, values?: Record<string, unknown>) =>
+    values ? `${key} ${JSON.stringify(values)}` : key,
 }));
 
 const WS_ID = 'ws-1';
@@ -157,5 +159,101 @@ describe('WorkspaceAccessPage permission context', () => {
     // Prop churn does not yank control away from the adapter's own context.
     setCanManageRoles(false);
     await waitFor(() => expect(rolesTab()).not.toBeDisabled());
+  });
+});
+
+describe('removing default admin', () => {
+  const member = (id: string): InternalApiEnhancedWorkspaceMember => ({
+    default_permissions: [],
+    display_name: id,
+    email: `${id}@example.com`,
+    id,
+    is_creator: false,
+    roles: [],
+    workspace_member_type: 'MEMBER',
+  });
+  const adminRole = (memberIds: string[]) => ({
+    count: 1,
+    data: [
+      {
+        id: 'role-admin',
+        members: memberIds.map((id) => ({ id })),
+        name: 'Admin',
+        permissions: [{ enabled: true, id: 'admin' }],
+      },
+    ],
+  });
+  const defaultAdmin = {
+    id: 'default',
+    name: 'default',
+    permissions: [{ enabled: true, id: 'admin' }],
+  };
+
+  it('explains a half-finished attempt and finishes it on the next try', async () => {
+    let assigned: string[] = [];
+    const hardenDefaultAdmin = vi
+      .fn()
+      .mockImplementationOnce(async () => {
+        assigned = ['first'];
+        throw new RoleMembersIncompleteError(1, 2, new Error('Server error'));
+      })
+      .mockResolvedValue({ id: 'role-admin' });
+    renderPage(
+      true,
+      createAdapter({
+        getDefaultRole: vi.fn().mockResolvedValue(defaultAdmin),
+        hardenDefaultAdmin,
+        listMembers: vi
+          .fn()
+          .mockResolvedValue([member('first'), member('second')]),
+        listRoles: vi.fn(async () => adminRole(assigned)),
+      })
+    );
+    vi.mocked(toast.error).mockClear();
+
+    const button = await screen.findByRole('button', {
+      name: 'ws-roles.create: ws-roles.admin',
+    });
+    fireEvent.click(button);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'ws-members.default_admin_incomplete {"added":1,"total":2}'
+    );
+    expect(toast.error).not.toHaveBeenCalled();
+
+    await waitFor(() => expect(button).toBeEnabled());
+    fireEvent.click(button);
+
+    await waitFor(() => expect(hardenDefaultAdmin).toHaveBeenCalledTimes(2));
+    expect(hardenDefaultAdmin.mock.calls.map((call) => call[1])).toMatchObject([
+      { memberIds: ['first', 'second'], roleId: 'role-admin' },
+      { memberIds: ['second'], roleId: 'role-admin' },
+    ]);
+    await waitFor(() =>
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    );
+  });
+
+  it('changes nothing when the member list cannot be read', async () => {
+    const hardenDefaultAdmin = vi.fn();
+    renderPage(
+      true,
+      createAdapter({
+        getDefaultRole: vi.fn().mockResolvedValue(defaultAdmin),
+        hardenDefaultAdmin,
+        listMembers: vi.fn().mockRejectedValue(new Error('Members failed')),
+      })
+    );
+
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: 'ws-roles.create: ws-roles.admin',
+      })
+    );
+
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenLastCalledWith('Members failed')
+    );
+    expect(hardenDefaultAdmin).not.toHaveBeenCalled();
   });
 });

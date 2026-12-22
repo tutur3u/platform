@@ -18999,6 +18999,11 @@ class AppLocalizationsVi extends AppLocalizations {
   String get settingsWorkspaceRolesAdminNote => 'Quản trị viên có mọi quyền trong không gian làm việc này.';
 
   @override
+  String settingsWorkspaceRolesMembersIncomplete(int added, int total) {
+    return 'Đã thêm $added trong số $total thành viên mới trước khi có lỗi. Hãy lưu lại để hoàn tất.';
+  }
+
+  @override
   String get settingsWorkspaceSecretsReveal => 'Hiện giá trị';
 
   @override
