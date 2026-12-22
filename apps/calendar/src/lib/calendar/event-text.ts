@@ -55,6 +55,13 @@ export function eventKeyUnavailableResponse() {
 
 const TEXT_FIELDS = ['title', 'description', 'location'] as const;
 
+/** Whether an edit has text in the form of encrypted text. Needs no key. */
+export function mayContainEncryptedText(updates: EventText): boolean {
+  return TEXT_FIELDS.some((field) =>
+    looksLikeEncryptedText(updates[field] ?? '')
+  );
+}
+
 /**
  * Whether an edit contains the stored form of an encrypted text instead of
  * readable text: the current stored value, or, when the workspace key is

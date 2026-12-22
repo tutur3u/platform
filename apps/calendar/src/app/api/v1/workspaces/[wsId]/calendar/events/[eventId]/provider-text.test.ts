@@ -12,7 +12,9 @@ const mocks = vi.hoisted(() => ({
   eventSource: vi.fn(),
   getWorkspaceKey: vi.fn(),
   moveProvider: vi.fn(),
+  nativePut: vi.fn(),
   outboundSource: vi.fn(),
+  recoverablePut: vi.fn(),
   targetSource: vi.fn(),
   updateProvider: vi.fn(),
 }));
@@ -20,6 +22,19 @@ const mocks = vi.hoisted(() => ({
 vi.mock(
   '@/lib/calendar/google-color-operations/retained-generation-request-access',
   () => ({ getCalendarRetainedGeneration: vi.fn(async () => null) })
+);
+vi.mock(
+  '@/lib/calendar/google-color-operations/route-handlers',
+  async (importOriginal) => ({
+    ...(await importOriginal<
+      typeof import('@/lib/calendar/google-color-operations/route-handlers')
+    >()),
+    handleRecoverableGooglePut: mocks.recoverablePut,
+  })
+);
+vi.mock(
+  '@/lib/calendar/google-color-operations/native-generation-routes',
+  () => ({ handleRetainedNativeMutation: mocks.nativePut })
 );
 vi.mock('@/lib/calendar-event-permission', () => ({
   authorizeCalendarEventManagement: mocks.authorize,
@@ -224,16 +239,39 @@ describe('event text sent to an external calendar', () => {
     expect(update).not.toHaveBeenCalled();
   });
 
-  it('refuses stored text while recoverable Google changes are on', async () => {
+  it.each([
+    ['the stored text', 'google', () => STORED_TITLE],
+    ['older stored text', 'google', () => encryptField('Planning', KEY)],
+    ['older stored text', 'tuturuuu', () => encryptField('Planning', KEY)],
+  ])(
+    'refuses %s of a %s event while recoverable changes are on',
+    async (_name, provider, title) => {
+      vi.stubEnv('CALENDAR_GOOGLE_COLOR_OPERATIONS_ENABLED', 'true');
+      const { response, update } = put(
+        { title: title() },
+        { ...stored, provider }
+      );
+      const result = await response;
+      expect(result.status).toBe(400);
+      expect(await result.json()).toMatchObject({
+        code: 'E2EE_KEY_UNAVAILABLE',
+      });
+      expect(mocks.recoverablePut).not.toHaveBeenCalled();
+      expect(mocks.nativePut).not.toHaveBeenCalled();
+      expect(update).not.toHaveBeenCalled();
+    }
+  );
+
+  it('passes readable text on while recoverable changes are on', async () => {
     vi.stubEnv('CALENDAR_GOOGLE_COLOR_OPERATIONS_ENABLED', 'true');
-    const { response, update } = put(
-      { title: STORED_TITLE },
+    mocks.recoverablePut.mockResolvedValue(Response.json({}));
+    const { response } = put(
+      { title: 'Launch' },
       { ...stored, provider: 'google' }
     );
-    const result = await response;
-    expect(result.status).toBe(400);
-    expect(await result.json()).toMatchObject({ code: 'E2EE_KEY_UNAVAILABLE' });
-    expect(update).not.toHaveBeenCalled();
+    expect((await response).status).toBe(200);
+    expect(mocks.recoverablePut).toHaveBeenCalledOnce();
+    expect(mocks.getWorkspaceKey).not.toHaveBeenCalled();
   });
 
   it.each([

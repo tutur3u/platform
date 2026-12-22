@@ -66,3 +66,39 @@ it.each(['PGRST116', 'XX000'])(
     expect(m.patch).toHaveBeenCalledExactlyOnceWith('0', { locked: true });
   }
 );
+
+const stored = {
+  title: 'QUJD'.repeat(10),
+  description: 'REVG'.repeat(10),
+  location: null,
+  is_encrypted: true,
+};
+it.each([
+  ['there is no key', stored],
+  ['the key does not fit', { ...stored, is_encrypted: false }],
+])('refuses new text for unreadable text when %s', async (_name, plain) => {
+  m.one.mockResolvedValue({ data: stored, error: null });
+  m.decrypt.mockResolvedValue(plain);
+  const response = await handleRetainedNativeMutation({
+    ...args,
+    updates: { title: 'title' },
+  });
+  expect(response.status).toBe(400);
+  expect(await response.json()).toMatchObject({ code: 'E2EE_KEY_UNAVAILABLE' });
+  expect(m.patch).not.toHaveBeenCalled();
+});
+it('stores new text when the other fields are readable', async () => {
+  m.one.mockResolvedValue({ data: stored, error: null });
+  m.decrypt.mockResolvedValue({
+    title: 'Planning',
+    description: 'Notes',
+    location: null,
+    is_encrypted: false,
+  });
+  const response = await handleRetainedNativeMutation({
+    ...args,
+    updates: { title: 'title' },
+  });
+  expect(response.status).toBe(200);
+  expect(m.patch).toHaveBeenCalledOnce();
+});

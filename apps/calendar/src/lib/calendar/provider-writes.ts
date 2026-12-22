@@ -20,7 +20,7 @@ import {
   assertProviderTextFits,
   googleEventText,
   microsoftEventText,
-  withFullProviderText,
+  withProviderText,
 } from './provider-event-text';
 import type { ResolvedCalendarSource } from './source-resolver';
 
@@ -629,7 +629,8 @@ export async function moveProviderEvent(args: {
     return updated;
   }
 
-  // Stored text can be shortened, so the new copy takes it from the original.
+  // Stored text can be shortened or outdated, so the new copy takes the text
+  // of the original.
   let original: Awaited<ReturnType<typeof readProviderText>>;
   if (fromSource.provider === 'google') {
     const calendar = google.calendar({
@@ -649,9 +650,7 @@ export async function moveProviderEvent(args: {
   } else original = await readProviderText(fromSource, existing);
   const created = await createProviderEvent({
     source: toSource,
-    event: original
-      ? withFullProviderText(event, original, changedFields)
-      : event,
+    event: original ? withProviderText(event, original, changedFields) : event,
   });
   await deleteProviderEvent({ source: fromSource, existingEvent });
   return created;

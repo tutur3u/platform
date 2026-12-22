@@ -129,6 +129,40 @@ describe('the text of an event that moves to another calendar', () => {
     );
   });
 
+  it.each([
+    ['google', 'microsoft'],
+    ['microsoft', 'google'],
+  ] as const)(
+    'comes from an original that changed since the last sync, %s to %s',
+    async (from, to) => {
+      const edited = {
+        title: `Mới: ${full.title}`,
+        description: `Mới: ${full.description}`,
+        location: 'Phòng 2',
+      };
+      provide(edited);
+      await move(from, to);
+      if (to === 'google')
+        expect(google.insert).toHaveBeenCalledWith(
+          expect.objectContaining({
+            requestBody: expect.objectContaining({
+              summary: edited.title,
+              description: edited.description,
+              location: edited.location,
+            }),
+          })
+        );
+      else
+        expect(outlook.post).toHaveBeenCalledWith(
+          expect.objectContaining({
+            subject: edited.title,
+            body: { contentType: 'text', content: edited.description },
+            location: { displayName: edited.location },
+          })
+        );
+    }
+  );
+
   it('keeps a new title that the edit sets', async () => {
     const title = full.title.slice(0, 12);
     await move('microsoft', 'google', { title }, ['title']);
@@ -149,6 +183,19 @@ describe('the text of an event that moves to another calendar', () => {
         'too long to move here'
       );
       expect(google.delete).not.toHaveBeenCalled();
+      expect(outlook.delete).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each(['title', 'description', 'location'] as const)(
+    'is not given up when a long %s changed since the last sync',
+    async (field) => {
+      const short = { title: 'Họp', description: 'Ghi chú', location: 'P1' };
+      provide({ ...short, [field]: `Mới: ${full[field]}` });
+      for (const text of [short[field], stored[field]])
+        await expect(
+          move('microsoft', 'tuturuuu', { ...short, [field]: text })
+        ).rejects.toThrow('too long to move here');
       expect(outlook.delete).not.toHaveBeenCalled();
     }
   );

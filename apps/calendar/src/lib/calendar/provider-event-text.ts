@@ -10,14 +10,17 @@ type EventText = {
 
 const TEXT_FIELDS = ['title', 'description', 'location'] as const;
 
-/** Text fields of which a copy holds only the beginning. */
-function shortenedFields(original: EventText, copy: EventText) {
-  return TEXT_FIELDS.filter((field) => {
-    const full = original[field] ?? '';
-    // A cut inside an emoji leaves a replacement character at the end.
-    const kept = (copy[field] ?? '').replace(/\uFFFD$/u, '');
-    return kept !== '' && full.length > kept.length && full.startsWith(kept);
-  });
+/** Text fields that an edit leaves alone and that differ from the original. */
+function outdatedFields(
+  original: EventText,
+  copy: EventText,
+  changedFields: ProviderEventField[]
+) {
+  return TEXT_FIELDS.filter(
+    (field) =>
+      !changedFields.includes(field) &&
+      (original[field] ?? '') !== (copy[field] ?? '')
+  );
 }
 
 export function googleEventText(event: calendar_v3.Schema$Event): EventText {
@@ -41,23 +44,23 @@ export function microsoftEventText(event: {
 }
 
 /**
- * The event with the full text of its provider copy in every field that is
- * stored here in a shortened form, except in fields that the edit changes.
+ * The event with the text of its provider copy, except in fields that the edit
+ * changes. Text stored here can be shortened or older than the original.
  */
-export function withFullProviderText<T extends EventText>(
+export function withProviderText<T extends EventText>(
   event: T,
   original: EventText,
   changedFields: ProviderEventField[] = []
 ): T {
-  const full: EventText = {};
-  for (const field of shortenedFields(original, event))
-    if (!changedFields.includes(field)) full[field] = original[field];
-  return { ...event, ...full };
+  const text: EventText = {};
+  for (const field of outdatedFields(original, event, changedFields))
+    text[field] = original[field];
+  return { ...event, ...text };
 }
 
 /**
- * Refuse to give up the provider copy of an event whose text is too long to
- * be stored here in full.
+ * Refuse to give up the provider copy of an event whose text differs from the
+ * text stored here and is too long to be stored in full.
  */
 export function assertProviderTextFits(
   event: EventText,
@@ -65,10 +68,9 @@ export function assertProviderTextFits(
   changedFields: ProviderEventField[] = []
 ) {
   const stored = clampWorkspaceCalendarPlaintextForEncryptedStorage(original);
-  const tooLong = shortenedFields(original, stored);
   if (
-    shortenedFields(original, event).some(
-      (field) => tooLong.includes(field) && !changedFields.includes(field)
+    outdatedFields(original, event, changedFields).some(
+      (field) => stored[field] !== original[field]
     )
   )
     throw new EventTextTooLongError();

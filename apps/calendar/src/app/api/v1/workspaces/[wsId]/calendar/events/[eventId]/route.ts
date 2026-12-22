@@ -10,6 +10,7 @@ import {
   eventTextErrorResponse,
   hasEncryptedEventUpdate,
   isEventTextUnavailable,
+  mayContainEncryptedText,
 } from '@/lib/calendar/event-text';
 import { storedEventTextUpdate } from '@/lib/calendar/event-text-storage';
 import { updateEventSchema } from '@/lib/calendar/event-update-schema';
@@ -176,6 +177,15 @@ export async function PUT(request: Request, { params }: Params) {
       return eventKeyUnavailableResponse();
 
     if (googleColorOperationModeEnabled() || retained) {
+      if (
+        mayContainEncryptedText(updates) &&
+        hasEncryptedEventUpdate(
+          updates,
+          existingEvent,
+          await getWorkspaceKeyForWrite(wsId)
+        )
+      )
+        return eventKeyUnavailableResponse();
       if (updates.source) {
         const source = await resolveCalendarSourceForEvent({
           sbAdmin,

@@ -5,6 +5,10 @@ import {
   encryptEventForStorage,
   getWorkspaceKey,
 } from '../../workspace-encryption';
+import {
+  eventKeyUnavailableResponse,
+  isEventTextUnavailable,
+} from '../event-text';
 import { createRequestNativeGenerationService } from './native-generation-request-service';
 import { ColorOperationError } from './protocol';
 import { unsupportedProviderSaga } from './provider-saga-routes';
@@ -49,6 +53,9 @@ export async function handleRetainedNativeMutation(args: {
       }
       if (!data) return NextResponse.json({}, { status: 404 });
       const plain = await decryptEventFromStorage(data, args.wsId);
+      // The unchanged fields are encrypted again below.
+      if (isEventTextUnavailable(data, plain))
+        return eventKeyUnavailableResponse();
       const key = await getWorkspaceKey(args.wsId);
       if (!Buffer.isBuffer(key) || key.length !== 32)
         return unsupportedProviderSaga();
