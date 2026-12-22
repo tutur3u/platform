@@ -618,5 +618,16 @@
       "service_role"
     ],
     "reason": "Revokes PUBLIC EXECUTE on the existing caller-bound permission helper while preserving the reviewed API-role contract (anon, authenticated, service_role) and predefined-reader contract (pg_read_all_data, pg_write_all_data) after embedded pre-companion static catalog checks pass. Caller-scope and credits policy pgTAP suites cover positive and negative controls (E307s/E307z)."
+  },
+  {
+    "file": "apps/database/supabase/migrations/20261222100000_refuse_merge_with_unmoved_data.sql",
+    "line": 102,
+    "sourceDigest": "93b40a0ecac0746e66eac13d028ff15f5eca1dd7b87a802188ee5cff262c7460",
+    "rule": "dynamic-execute-acl",
+    "signature": "<dynamic-execute-acl>",
+    "digest": "3bb4fc36f5ce8d63ac35d4077fa54662f879aa33a8565057cb81f9acd9acffd8",
+    "classification": "verified false positive",
+    "effectiveRoles": [],
+    "reason": "Not SECURITY DEFINER. The only EXECUTE in this file, in private.refuse_contact_merge_with_unmoved_data, runs a single SELECT EXISTS built with format(). The schema, table and column names come from the foreign keys in the PostgreSQL catalog and are quoted with %I, and the contact id is passed with USING. It only reads and changes no rows. The routine contains no GRANT or REVOKE, and its EXECUTE privilege is revoked from public, anon, authenticated and service_role."
   }
 ]

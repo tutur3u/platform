@@ -16,7 +16,18 @@
 // refusals of other files, such as one that calls a routine this one defines.
 // A file the guard cannot read, or one edited, deleted or renamed, has no
 // exception.
-export const REVIEWED_EXCEPTIONS = Object.freeze([]);
+export const REVIEWED_EXCEPTIONS = Object.freeze([
+  {
+    path: 'apps/database/supabase/migrations/20261222100000_refuse_merge_with_unmoved_data.sql',
+    sha256: '93b40a0ecac0746e66eac13d028ff15f5eca1dd7b87a802188ee5cff262c7460',
+    context: '2ab720c6bd1da65dde50cc9b70c790409af3fb89c3571886f493ba3edabdfb97',
+    refusals: [
+      'apps/database/supabase/migrations/20261222100000_refuse_merge_with_unmoved_data.sql:123: unknown (EXECUTE of a computed string)',
+    ],
+    reason:
+      'The only EXECUTE in this file, in private.refuse_contact_merge_with_unmoved_data, runs a single SELECT EXISTS built with format(). The schema, table and column names come from the foreign keys in the PostgreSQL catalog and are quoted with %I, and the contact id is passed with USING. It only reads and changes no rows. The migration defines the routine and does not call it.',
+  },
+]);
 
 // Definitions of applied routines that pending migrations may run although
 // the guard refuses what they hold: { routine, sha256 }, where `sha256` is of
