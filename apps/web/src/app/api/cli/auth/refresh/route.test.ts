@@ -4,7 +4,10 @@ import {
   verifyCliRefreshToken,
 } from '@tuturuuu/auth/cli-session';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
-import { getUpstashRestRedisClient } from '@tuturuuu/utils/upstash-rest';
+import {
+  getUpstashRestRedisClient,
+  hasUpstashRestEnv,
+} from '@tuturuuu/utils/upstash-rest';
 import { NextRequest } from 'next/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST } from './route';
@@ -15,6 +18,7 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
 
 vi.mock('@tuturuuu/utils/upstash-rest', () => ({
   getUpstashRestRedisClient: vi.fn(),
+  hasUpstashRestEnv: vi.fn(),
 }));
 
 vi.mock('@/lib/app-coordination/session-policy', () => ({
@@ -33,6 +37,7 @@ describe('CLI auth refresh route', () => {
     consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     vi.stubEnv('TUTURUUU_APP_COORDINATION_SECRET', 'test-secret');
     refreshReplaySet = vi.fn().mockResolvedValue('OK');
+    vi.mocked(hasUpstashRestEnv).mockReturnValue(true);
     vi.mocked(getUpstashRestRedisClient).mockResolvedValue({
       set: refreshReplaySet,
     } as never);
@@ -212,31 +217,63 @@ describe('CLI auth refresh route', () => {
     expect(secondResponse.status).toBe(401);
   });
 
-  it('continues when refresh-token replay protection is unavailable', async () => {
-    vi.mocked(getUpstashRestRedisClient).mockResolvedValueOnce(null);
+  it.each([
+    {
+      name: 'the replay store cannot be reached',
+      configured: true,
+      arrange: () =>
+        vi.mocked(getUpstashRestRedisClient).mockResolvedValueOnce(null),
+    },
+    {
+      name: 'the replay store errors',
+      configured: true,
+      arrange: () =>
+        refreshReplaySet.mockRejectedValueOnce(new Error('redis unavailable')),
+    },
+    {
+      name: 'production has no replay store',
+      configured: false,
+      arrange: () => {
+        vi.stubEnv('TUTURUUU_DEPLOY_ENV', 'production');
+        vi.mocked(getUpstashRestRedisClient).mockResolvedValueOnce(null);
+      },
+    },
+  ])('refuses to refresh when $name', async ({ arrange, configured }) => {
+    vi.mocked(hasUpstashRestEnv).mockReturnValue(configured);
+    arrange();
+    const { refresh } = createCliAppSession({
+      email: 'agent@example.com',
+      userId: 'user-1',
+    });
 
+    const response = await POST(refreshRequest(refresh.token));
+
+    expect(response.status).toBe(503);
+    expect(response.headers.get('Retry-After')).toBe('30');
+    await expect(response.json()).resolves.toEqual({
+      error: 'Refresh temporarily unavailable',
+    });
+    expect(createAdminClient).not.toHaveBeenCalled();
+  });
+
+  it('refreshes without a replay store only outside production', async () => {
+    vi.stubEnv('TUTURUUU_DEPLOY_ENV', 'development');
+    vi.mocked(hasUpstashRestEnv).mockReturnValue(false);
+    vi.mocked(getUpstashRestRedisClient).mockResolvedValueOnce(null);
     const oldSession = createCliAppSession({
       email: 'agent@example.com',
       userId: 'user-1',
     });
 
-    const response = await POST(
-      new NextRequest('https://tuturuuu.com/api/cli/auth/refresh', {
-        body: JSON.stringify({ refreshToken: oldSession.refresh.token }),
-        method: 'POST',
-      })
-    );
+    const response = await POST(refreshRequest(oldSession.refresh.token));
 
     expect(response.status).toBe(200);
     const body = await response.json();
-    expect(body.session.access_token).toMatch(/^ttr_app_/u);
     expect(body.session.refresh_token).toMatch(/^ttr_app_/u);
-    expect(body.session.access_token).not.toBe(oldSession.access.token);
     expect(body.session.refresh_token).not.toBe(oldSession.refresh.token);
     expect(consoleWarn).toHaveBeenCalledWith(
       'CLI refresh replay protection unavailable; continuing'
     );
-    expect(createAdminClient).toHaveBeenCalled();
   });
 
   it('fails closed when the guard store owns replay fences and errors', async () => {
@@ -260,32 +297,6 @@ describe('CLI auth refresh route', () => {
     expect(createAdminClient).not.toHaveBeenCalled();
   });
 
-  it('continues when refresh-token replay protection errors', async () => {
-    refreshReplaySet.mockRejectedValueOnce(new Error('redis unavailable'));
-
-    const oldSession = createCliAppSession({
-      email: 'agent@example.com',
-      userId: 'user-1',
-    });
-
-    const response = await POST(
-      new NextRequest('https://tuturuuu.com/api/cli/auth/refresh', {
-        body: JSON.stringify({ refreshToken: oldSession.refresh.token }),
-        method: 'POST',
-      })
-    );
-
-    expect(response.status).toBe(200);
-    const body = await response.json();
-    expect(body.session.access_token).toMatch(/^ttr_app_/u);
-    expect(body.session.refresh_token).toMatch(/^ttr_app_/u);
-    expect(body.session.access_token).not.toBe(oldSession.access.token);
-    expect(body.session.refresh_token).not.toBe(oldSession.refresh.token);
-    expect(consoleWarn).toHaveBeenCalledWith(
-      'CLI refresh replay protection unavailable; continuing'
-    );
-    expect(createAdminClient).toHaveBeenCalled();
-  });
   describe('SR-926 email authority', () => {
     const forgedEmail = 'sr926-forged@attacker.example';
 

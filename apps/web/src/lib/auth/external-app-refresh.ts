@@ -50,7 +50,7 @@ export type ExternalAppRefreshResult =
  * preview or staging without Upstash and without an assigned guard) qualifies;
  * production and every runtime with a configured store fail closed.
  */
-function mayRefreshWithoutFence() {
+export function mayRefreshWithoutFence() {
   return (
     !isAbuseGuardFamilyAssigned('replay') &&
     !hasUpstashRestEnv() &&

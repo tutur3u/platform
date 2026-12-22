@@ -1758,9 +1758,10 @@ variables. `apps/web` treats Redis-backed route rate limits, abuse counters, and
 IP blocks as fail-open availability guardrails in this mode: requests continue
 through normal auth, authorization, payload-size, Turnstile, suspension, and
 validation checks, but rate-limit buckets and IP-block enforcement are skipped.
-Defense-in-depth one-time state such as CLI refresh-token replay protection also
-continues without Redis after JWT validation and user lookup. Confirmed
-Redis-backed replay attempts are still rejected when Redis is available.
+CLI token refresh is different: without Redis it continues only when the runtime
+is marked non-production (`TUTURUUU_DEPLOY_ENV`, `VERCEL_ENV`, or a development
+`NODE_ENV`). A production runtime answers `503`, and the CLI must sign in again
+once its access token expires.
 
 Vercel-hosted satellite apps such as CMS, Calendar, Finance, Learn, Teach, and
 Tasks cannot reach Docker-private Redis hosts such as `serverless-redis-http`.
