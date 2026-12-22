@@ -162,4 +162,99 @@ describe('workspace transaction periods route', () => {
       })
     );
   });
+
+  it.each([
+    ['without', false],
+    ['with', true],
+  ])(
+    'reads creator contacts of this workspace only, %s email by permission',
+    async (_case, showsEmail) => {
+      const contactFilters: [string, ...unknown[]][] = [];
+      const table = (rows: unknown[], log?: typeof contactFilters) => {
+        const query = {
+          select: () => query,
+          eq: (...args: unknown[]) => {
+            log?.push(['eq', ...args]);
+            return query;
+          },
+          in: (...args: unknown[]) => {
+            log?.push(['in', ...args]);
+            return Promise.resolve({ data: rows, error: null });
+          },
+        };
+        return query;
+      };
+      const sessionTables: string[] = [];
+      mocks.withoutPermission.mockImplementation(
+        (permission: string) =>
+          permission === 'view_users_private_info' && !showsEmail
+      );
+      mocks.rpc.mockImplementation(async (functionName: string) =>
+        functionName === 'get_transactions_by_period'
+          ? {
+              data: [
+                {
+                  period_start: '2026-06-01T00:00:00.000Z',
+                  period_end: '2026-06-30T23:59:59.999Z',
+                  transactions: [
+                    { ...periodTransaction, creator_id: 'contact-1' },
+                  ],
+                },
+              ],
+              error: null,
+            }
+          : { data: [], error: null }
+      );
+      mocks.getFinanceRouteContext.mockResolvedValue({
+        context: {
+          normalizedWsId: 'ws-1',
+          permissions: { withoutPermission: mocks.withoutPermission },
+          sbAdmin: {
+            schema: () => ({ from: () => table([]) }),
+            from: (name: string) => {
+              expect(name).toBe('workspace_users');
+              return table(
+                [
+                  {
+                    id: 'contact-1',
+                    full_name: 'Synthetic Person',
+                    email: 'person@example.invalid',
+                    avatar_url: null,
+                  },
+                ],
+                contactFilters
+              );
+            },
+          },
+          supabase: {
+            from: (name: string) => {
+              sessionTables.push(name);
+              return table([]);
+            },
+            rpc: mocks.rpc,
+          },
+          user: { id: 'user-1' },
+        },
+      });
+
+      const { GET } = await import('./route');
+      const response = await GET(
+        new Request(
+          'http://localhost/api/workspaces/ws-1/transactions/periods'
+        ),
+        { params: Promise.resolve({ wsId: 'ws-1' }) }
+      );
+      expect(response.status).toBe(200);
+      const { user } = (await response.json()).data[0].transactions[0];
+      expect(user.full_name).toBe('Synthetic Person');
+      expect(user.email).toBe(
+        showsEmail ? 'person@example.invalid' : undefined
+      );
+      expect(contactFilters).toEqual([
+        ['eq', 'ws_id', 'ws-1'],
+        ['in', 'id', ['contact-1']],
+      ]);
+      expect(sessionTables).not.toContain('workspace_users');
+    }
+  );
 });

@@ -6,6 +6,7 @@ import type {
   TransactionViewMode,
 } from '@tuturuuu/types/primitives';
 import { NextResponse } from 'next/server';
+import { firstNameWithoutEmail } from '@/lib/contact-names';
 import { loadTransactionListEnrichment } from '../list-enrichment';
 
 interface Params {
@@ -166,11 +167,15 @@ export async function GET(req: Request, { params }: Params) {
         .select('user_id, full_name, email')
         .in('user_id', creatorIdsArray);
 
-      // Fetch workspace users
-      const { data: workspaceUsers } = await supabase
+      // Creators recorded as contacts. Email needs the contact permission.
+      const { data: workspaceUsers } = await sbAdmin
         .from('workspace_users')
         .select('id, full_name, email, avatar_url')
+        .eq('ws_id', normalizedWsId)
         .in('id', creatorIdsArray);
+      const showsContactEmail = !permissions.withoutPermission(
+        'view_users_private_info'
+      );
 
       // Build user info map
       platformUsers?.forEach((u) => {
@@ -190,9 +195,15 @@ export async function GET(req: Request, { params }: Params) {
       workspaceUsers?.forEach((wu) => {
         if (!userInfoMap[wu.id]) userInfoMap[wu.id] = {};
         userInfoMap[wu.id]!.full_name =
-          userInfoMap[wu.id]!.full_name || wu.full_name || undefined;
+          userInfoMap[wu.id]!.full_name ||
+          (showsContactEmail
+            ? wu.full_name
+            : firstNameWithoutEmail([wu.full_name], [wu.email])) ||
+          undefined;
         userInfoMap[wu.id]!.email =
-          userInfoMap[wu.id]!.email || wu.email || undefined;
+          userInfoMap[wu.id]!.email ||
+          (showsContactEmail ? wu.email : null) ||
+          undefined;
         userInfoMap[wu.id]!.avatar_url =
           userInfoMap[wu.id]!.avatar_url || wu.avatar_url || undefined;
       });
