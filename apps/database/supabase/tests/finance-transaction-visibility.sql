@@ -235,6 +235,10 @@ select results_eq(
 select is(
   (select sum(amount)::numeric from public.get_spending_trends('82230000-0000-4000-8000-000000000010')),
   6060::numeric, 'a finance manager keeps complete spending trends');
+select throws_ok(
+  $$select * from public.get_transaction_count_by_tag('82230000-0000-4000-8000-000000000010')$$,
+  '42501', 'permission denied for function get_transaction_count_by_tag',
+  'a finance manager cannot read tag totals that include hidden amounts');
 reset role;
 
 select pg_temp.vis_as('authenticated', 1);

@@ -260,7 +260,7 @@ INSERT INTO definer_execute_expected VALUES
   ('public.get_time_tracking_daily_activity(uuid,integer,uuid)', true, true),
   ('public.get_time_tracking_sessions_paginated(uuid,text,integer,integer,text)', true, true),
   ('public.get_time_tracking_stats(uuid,uuid)', true, true),
-  ('public.get_transaction_count_by_tag(uuid)', true, false),
+  ('public.get_transaction_count_by_tag(uuid)', false, false),
   ('public.get_transaction_creators(uuid)', false, true),
   ('public.get_transaction_list_enrichment(uuid,uuid[],uuid)', true, true),
   ('public.get_transaction_stats(uuid,uuid,uuid[],uuid[],uuid[],uuid[],text,text,timestamp with time zone,timestamp with time zone)', true, true),

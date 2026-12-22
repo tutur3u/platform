@@ -2,7 +2,8 @@
 // Rehearses the finance transaction visibility migrations on a complete schema
 // in an isolated Supabase project:
 //   1. start without the migrations; the new fixture must fail there
-//   2. apply them; no existing function may change signature, owner or grants
+//   2. apply them; no existing function may change signature, owner or grants,
+//      except the one that is closed to signed-in members
 //   3. run the finance fixtures that touch the rewritten functions
 //   4. apply them again; nothing may change, and the fixtures must still pass
 //   5. roll back, twice; every earlier function body and grant must return, and
@@ -26,9 +27,11 @@ const MIGRATIONS = [
   '20261223001500_finance_transaction_visibility_rule.sql',
   '20261223001600_finance_breakdowns_use_visibility_rule.sql',
   '20261223001700_finance_transaction_reads_use_visibility_rule.sql',
+  '20261223001800_restrict_transaction_tag_totals.sql',
 ];
 // Later migrations replace the functions these files create.
 const REPLACED_LATER = MIGRATIONS.slice(1, 3);
+const CLOSED_FUNCTION = 'public.get_transaction_count_by_tag(uuid)';
 const ROLLBACKS = MIGRATIONS.toReversed().map((name) =>
   name.replace(/\.sql$/u, '.rollback.sql')
 );
@@ -214,6 +217,17 @@ function applyMigrations() {
   }
 }
 
+/** The contract a function must have after the migrations. */
+function expectedContract(name, contract) {
+  if (name !== CLOSED_FUNCTION) return contract;
+  const parts = JSON.parse(contract);
+  const grants = parts.pop();
+  return JSON.stringify([
+    ...parts,
+    grants.filter((grant) => !grant.startsWith('authenticated=')),
+  ]);
+}
+
 const outcome = ({ failed, ok, passed }) =>
   JSON.stringify({ failed, ok, passed });
 
@@ -348,9 +362,15 @@ function rehearse() {
   const after = functionSnapshot();
   for (const [name, { contract }] of before) {
     const now = after.get(name)?.contract;
-    if (now !== contract)
-      problems.push(`Contract differs: ${name}\n  ${contract}\n  ${now}`);
+    const expected = expectedContract(name, contract);
+    if (now !== expected)
+      problems.push(`Contract differs: ${name}\n  ${expected}\n  ${now}`);
   }
+  if (
+    after.get(CLOSED_FUNCTION)?.contract ===
+    before.get(CLOSED_FUNCTION)?.contract
+  )
+    problems.push(`${CLOSED_FUNCTION} keeps its grants`);
   const added = [...after.keys()].filter((name) => !before.has(name)).sort();
   if (JSON.stringify(added) !== JSON.stringify(NEW_FUNCTIONS))
     problems.push(`Unexpected new functions: ${added.join(' ')}`);
