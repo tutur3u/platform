@@ -27,7 +27,7 @@ import {
   getMeetGuestCallAccess,
   type MeetGuestCallAccess,
 } from '../lib/guest-access';
-import { MEET_GUEST_COOKIE } from '../lib/guest-session';
+import { readMeetGuestCookie } from '../lib/guest-cookie';
 import { isVerifiedMeetStaffUser } from './same-room-audio';
 
 export type SignedInMeetCallAccess = Awaited<
@@ -385,7 +385,7 @@ export async function meetCallRoomRoute(
     access = await resolveMeetCallRouteAccess(
       meetingId,
       request.headers,
-      cookieStore.get(MEET_GUEST_COOKIE)?.value,
+      readMeetGuestCookie(cookieStore, meetingId),
       allowGuest
     );
     const result = await run(access);

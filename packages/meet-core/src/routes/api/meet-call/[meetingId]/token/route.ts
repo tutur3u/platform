@@ -8,7 +8,7 @@ import {
 import { getMeetCallSession } from '@tuturuuu/meet-core/features/call/lib/call-session';
 import { resolveMeetClassRole } from '@tuturuuu/meet-core/features/call/server/class-role';
 import { getMeetGuestCallAccess } from '@tuturuuu/meet-core/features/call/lib/guest-access';
-import { MEET_GUEST_COOKIE } from '@tuturuuu/meet-core/features/call/lib/guest-session';
+import { readMeetGuestCookie } from '@tuturuuu/meet-core/features/call/lib/guest-cookie';
 import {
   getHostMeetingDurationSeconds,
   getParticipantStreamTier,
@@ -56,7 +56,7 @@ export async function POST(
           throw error;
         const access = await getMeetGuestCallAccess(
           meetingId,
-          cookieStore.get(MEET_GUEST_COOKIE)?.value,
+          readMeetGuestCookie(cookieStore, meetingId),
           request.headers
         );
         if (!access) throw error;

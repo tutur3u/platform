@@ -6,7 +6,10 @@ import {
 } from '@tuturuuu/auth/app-session';
 
 import { getMeetGuestCallAccess } from '@tuturuuu/meet-core/features/call/lib/guest-access';
-import { MEET_GUEST_COOKIE } from '@tuturuuu/meet-core/features/call/lib/guest-session';
+import {
+  isMeetGuestCookieName,
+  readMeetGuestCookie,
+} from '@tuturuuu/meet-core/features/call/lib/guest-cookie';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import {
   extractIPFromHeaders,
@@ -31,7 +34,9 @@ import {
 export function hasUpskiiLiveGuestCookie(request: NextRequest) {
   return (
     upskiiLiveEnabled() &&
-    Boolean(request.cookies.get(MEET_GUEST_COOKIE)?.value) &&
+    request.cookies
+      .getAll()
+      .some(({ name, value }) => value && isMeetGuestCookieName(name)) &&
     !hasAuthenticatedApiSession(request) &&
     !request.cookies.has(APP_SESSION_COOKIE_NAME) &&
     !request.cookies.has(WEB_APP_SESSION_COOKIE_NAME)
@@ -72,7 +77,7 @@ export async function runUpskiiLiveGuestRequest(request: NextRequest) {
   const recheckGuest = () =>
     getMeetGuestCallAccess(
       meetingId,
-      request.cookies.get(MEET_GUEST_COOKIE)?.value,
+      readMeetGuestCookie(request.cookies, meetingId),
       request.headers
     );
   try {

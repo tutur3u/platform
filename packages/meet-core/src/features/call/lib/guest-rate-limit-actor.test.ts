@@ -35,6 +35,19 @@ describe('the Meet guest rate-limit actor', () => {
     });
   });
 
+  it('names the guest of each meeting a browser joined', async () => {
+    const cookie = [
+      `${MEET_GUEST_COOKIE}-${OTHER}=${await signed(OTHER)}`,
+      `${MEET_GUEST_COOKIE}-${MEETING}=${await signed()}`,
+    ].join('; ');
+    for (const meetingId of [MEETING, OTHER])
+      expect(
+        await resolveMeetGuestRateLimitActor(
+          request(`/api/meet-call/${meetingId}/polls`, { cookie })
+        )
+      ).toEqual({ scopeId: meetingId, guestId: GUEST });
+  });
+
   it('ignores a session signed for another meeting', async () => {
     expect(await withCookie(await signed(OTHER))).toBeNull();
     // A cookie for another meeting never names a guest here, on any route.

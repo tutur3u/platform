@@ -9,6 +9,7 @@
 
 import { MEET_STAFF_ROOM_DURATION_SECONDS } from '@tuturuuu/realtime/meet';
 
+/** Prefix of the guest cookies; `guest-cookie.ts` adds the meeting. */
 export const MEET_GUEST_COOKIE = '__Host-meet-guest';
 /** Default guest identity lifetime for ordinary and event rooms. */
 export const MEET_GUEST_TTL_SECONDS = 12 * 60 * 60;
@@ -225,9 +226,13 @@ export async function verifyMeetGuestSession(
 }
 
 /** HttpOnly, host-only and same-site: scripts and other sites never see it. */
-export function meetGuestCookieHeader(value: string, maxAgeSeconds: number) {
+export function meetGuestCookieHeader(
+  name: string,
+  value: string,
+  maxAgeSeconds: number
+) {
   return [
-    `${MEET_GUEST_COOKIE}=${value}`,
+    `${name}=${value}`,
     'Path=/',
     `Max-Age=${Math.max(0, Math.floor(maxAgeSeconds))}`,
     'HttpOnly',

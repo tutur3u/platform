@@ -26,7 +26,7 @@ import {
   meetGuestTurnstileSiteKey,
   resolveMeetGuestJoin,
 } from '@tuturuuu/meet-core/features/call/lib/guest-access';
-import { MEET_GUEST_COOKIE } from '@tuturuuu/meet-core/features/call/lib/guest-session';
+import { readMeetGuestCookie } from '@tuturuuu/meet-core/features/call/lib/guest-cookie';
 import { buildMeetSeo } from '@tuturuuu/meet-core/features/call/lib/seo/metadata';
 import { meetSeoToNextMetadata } from '@tuturuuu/meet-core/features/call/lib/seo/next-metadata';
 import { meetingDisplayName } from '@tuturuuu/meet-core/features/call/lib/meeting-display-name';
@@ -89,7 +89,7 @@ export default async function RoomPage({
         if (error.status === 401) {
           const guest = await getMeetGuestCallAccess(
             meetingId,
-            (await cookies()).get(MEET_GUEST_COOKIE)?.value,
+            readMeetGuestCookie(await cookies(), meetingId),
             await headers()
           );
           if (guest) return guest;

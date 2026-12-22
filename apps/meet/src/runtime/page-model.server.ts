@@ -17,7 +17,7 @@ import {
   resolveMeetGuestJoin,
 } from '@tuturuuu/meet-core/features/call/lib/guest-access';
 import { buildMeetSeo } from '@tuturuuu/meet-core/features/call/lib/seo/metadata';
-import { MEET_GUEST_COOKIE } from '@tuturuuu/meet-core/features/call/lib/guest-session';
+import { readMeetGuestCookie } from '@tuturuuu/meet-core/features/call/lib/guest-cookie';
 import { getHostMeetingDurationSeconds } from '@tuturuuu/meet-core/features/call/lib/meeting-duration';
 import {
   type MeetingPublicInfo,
@@ -107,7 +107,7 @@ async function roomModel(
         if (error.status === 401) {
           const guest = await getMeetGuestCallAccess(
             meetingId,
-            (await cookies()).get(MEET_GUEST_COOKIE)?.value,
+            readMeetGuestCookie(await cookies(), meetingId),
             await headers(),
             sources
           );

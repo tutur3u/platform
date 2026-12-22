@@ -2,8 +2,8 @@ import { randomBytes } from 'node:crypto';
 import { issuePassToken } from '@tuturuuu/human-check';
 import { getMeetRealtimeTokenSecret } from '@tuturuuu/meet-core/features/call/lib/call-session';
 import { resolveMeetGuestJoin } from '@tuturuuu/meet-core/features/call/lib/guest-access';
+import { meetGuestCookieName } from '@tuturuuu/meet-core/features/call/lib/guest-cookie';
 import {
-  MEET_GUEST_COOKIE,
   MEET_QA_GUEST_MAX_TTL_SECONDS,
   normalizeMeetGuestName,
   signMeetGuestSession,
@@ -56,10 +56,11 @@ function generateRunId() {
 }
 
 function extractGuestCookieValue(
-  setCookieHeader: string | null
+  setCookieHeader: string | null,
+  meetingId: string
 ): string | null {
   if (!setCookieHeader) return null;
-  const prefix = `${MEET_GUEST_COOKIE}=`;
+  const prefix = `${meetGuestCookieName(meetingId)}=`;
   const idx = setCookieHeader.indexOf(prefix);
   if (idx === -1) return null;
   const rest = setCookieHeader.slice(idx + prefix.length);
@@ -200,7 +201,8 @@ export async function POST(
 
   const tokenSecret = getMeetRealtimeTokenSecret();
   const rawCookie = extractGuestCookieValue(
-    guestResponse.headers.get('set-cookie')
+    guestResponse.headers.get('set-cookie'),
+    meetingId
   );
   const verifiedSession = await verifyMeetGuestSession(
     rawCookie,
@@ -310,7 +312,7 @@ export async function POST(
       excludeBilling: true,
       cookies: [
         {
-          name: MEET_GUEST_COOKIE,
+          name: meetGuestCookieName(meetingId),
           value: taggedCookie,
           path: '/',
           sameSite: 'Lax' as const,

@@ -489,8 +489,8 @@ document traffic.
    reconnection. Exercise the authorized live-assistant socket if enabled.
    From another fresh browser, complete guest Turnstile and verify the guest
    receives and can use the room credential. Exercise guest leave and global
-   sign-out separately. Preserve the `__Host-meet-guest` cookie's host-only
-   rules, including its required root path. Meet's pending-invite cookie is
+   sign-out separately. Preserve the `__Host-meet-guest-*` cookies' host-only
+   rules, including their required root path. Meet's pending-invite cookie is
    scoped to `/meet` on the apex.
 4. Promote the temporary version. Check the old root and encoded nested paths
    with duplicate query parameters, and check that the apex does not loop.

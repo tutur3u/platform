@@ -242,7 +242,8 @@ it('clears the guest cookie on DELETE', async () => {
     new Request(url, {
       method: 'DELETE',
       headers: { origin: 'https://meet.test' },
-    })
+    }),
+    params
   );
   expect(response.headers.get('Set-Cookie')).toContain('Max-Age=0');
 });

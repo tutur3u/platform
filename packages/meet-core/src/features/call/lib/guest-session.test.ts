@@ -104,13 +104,14 @@ describe('meet guest session', () => {
   });
 
   it('builds an HttpOnly, Secure, host-only cookie', () => {
-    const header = meetGuestCookieHeader('value', 60);
-    expect(header).toContain('__Host-meet-guest=value');
+    const name = '__Host-meet-guest-a';
+    const header = meetGuestCookieHeader(name, 'value', 60);
+    expect(header).toContain('__Host-meet-guest-a=value');
     expect(header).toContain('HttpOnly');
     expect(header).toContain('Secure');
     expect(header).toContain('Path=/');
     expect(header).not.toContain('Domain');
-    expect(meetGuestCookieHeader('', 0)).toContain('Max-Age=0');
+    expect(meetGuestCookieHeader(name, '', 0)).toContain('Max-Age=0');
   });
 
   it('round-trips server-signed QA guest tags and enforces the 60-minute max TTL', async () => {

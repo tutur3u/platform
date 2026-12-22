@@ -16,6 +16,11 @@ import {
   meetHumanCheckStore,
 } from '@tuturuuu/meet-core/features/call/server/guest-human-check';
 import {
+  excessMeetGuestCookies,
+  meetGuestCookieName,
+  readMeetGuestCookie,
+} from '@tuturuuu/meet-core/features/call/lib/guest-cookie';
+import {
   MEET_GUEST_COOKIE,
   MEET_GUEST_TTL_SECONDS,
   meetGuestCookieHeader,
@@ -169,17 +174,21 @@ export async function handleMeetGuestJoinPost(
   const rawExistingCookie =
     options.existingCookie !== undefined
       ? options.existingCookie
-      : (await cookies()).get(MEET_GUEST_COOKIE)?.value;
+      : readMeetGuestCookie(await cookies(), meetingId);
   const existing = await verifyMeetGuestSession(
     rawExistingCookie,
     meetingId,
     tokenSecret
   );
   const sessionResponse = async (
-    session: Omit<Parameters<typeof guestSessionResponse>[0], 'staffMeeting'>
+    session: Omit<
+      Parameters<typeof guestSessionResponse>[0],
+      'cookieHeader' | 'staffMeeting'
+    >
   ) =>
     guestSessionResponse({
       ...session,
+      cookieHeader: request.headers.get('cookie'),
       staffMeeting:
         !event &&
         !state.eventRoom &&
@@ -474,6 +483,7 @@ async function guestSessionResponse({
   verified,
   eventProof,
   staffMeeting,
+  cookieHeader,
 }: {
   guestId: string;
   meetingId: string;
@@ -482,6 +492,7 @@ async function guestSessionResponse({
   verified: boolean;
   eventProof?: number;
   staffMeeting: boolean;
+  cookieHeader: string | null;
 }) {
   const maxAge = staffMeeting
     ? MEET_STAFF_ROOM_DURATION_SECONDS
@@ -503,23 +514,49 @@ async function guestSessionResponse({
   // a lobby fallback never reads as an upgrade. `proofAccepted` marks a
   // renewed event proof: still unverified, but no longer limited to an
   // individual host admission.
-  return Response.json(
+  const response = Response.json(
     { ok: true, verified, ...(eventProof ? { proofAccepted: true } : {}) },
-    {
-      headers: {
-        ...headers,
-        'Set-Cookie': meetGuestCookieHeader(cookie, maxAge),
-      },
-    }
+    { headers }
   );
+  response.headers.append(
+    'Set-Cookie',
+    meetGuestCookieHeader(meetGuestCookieName(meetingId), cookie, maxAge)
+  );
+  for (const name of excessMeetGuestCookies(cookieHeader, meetingId))
+    response.headers.append('Set-Cookie', meetGuestCookieHeader(name, '', 0));
+  return response;
 }
 
-/** Leaving as a guest forgets the guest identity on this browser. */
-export async function DELETE(request: Request) {
+/**
+ * Leaving as a guest forgets this browser's identity in this meeting and
+ * keeps it in the others, the shared cookie name included.
+ */
+export async function DELETE(
+  request: Request,
+  { params }: { params: Promise<{ meetingId: string }> }
+) {
   if (request.headers.get('origin') !== new URL(request.url).origin)
     return Response.json({ error: 'Invalid origin' }, { status: 403, headers });
-  return Response.json(
-    { ok: true },
-    { headers: { ...headers, 'Set-Cookie': meetGuestCookieHeader('', 0) } }
+  const { meetingId } = await params;
+  if (!z.uuid().safeParse(meetingId).success)
+    return Response.json(
+      { error: 'Meeting not found' },
+      { status: 404, headers }
+    );
+  const response = Response.json({ ok: true }, { headers });
+  response.headers.append(
+    'Set-Cookie',
+    meetGuestCookieHeader(meetGuestCookieName(meetingId), '', 0)
   );
+  const shared = await verifyMeetGuestSession(
+    (await cookies()).get(MEET_GUEST_COOKIE)?.value,
+    meetingId,
+    getMeetRealtimeTokenSecret()
+  );
+  if (shared)
+    response.headers.append(
+      'Set-Cookie',
+      meetGuestCookieHeader(MEET_GUEST_COOKIE, '', 0)
+    );
+  return response;
 }

@@ -106,7 +106,9 @@ describe('POST /api/meet-call/[meetingId]/guest with staff guest-verification ov
       { params: Promise.resolve({ meetingId: MEETING_ID }) }
     );
     expect(duringRes.status).toBe(200);
-    expect(duringRes.headers.get('set-cookie')).toContain('__Host-meet-guest=');
+    expect(duringRes.headers.get('set-cookie')).toContain(
+      `__Host-meet-guest-${MEETING_ID}=`
+    );
     expect(mocks.verifyTurnstileToken).not.toHaveBeenCalled();
 
     // 2. After expiry (guestVerificationOverride undefined): verification enforced again!
