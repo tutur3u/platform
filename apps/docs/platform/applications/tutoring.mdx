@@ -20,6 +20,9 @@ payroll.
 - **Needs support** is the queue of learners with an absence deficit within the
   configured recent attendance window
   (`ABSENT_RECOVERY`), a `require_attention` feedback (`WEAK_SUPPORT`), or both.
+  A learner with both reasons appears under either single-reason filter; the
+  **Both** filter lists only learners who have the two reasons together
+  ([`queue/route.membership.test.ts`](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/tutoring/queue/route.membership.test.ts)).
   An optional **Count absences from** date (`absenceCountFromDate`,
   workspace-local `YYYY-MM-DD`) narrows that window further: the queue counts
   only absences on or after the later of the rolling lookback start and that

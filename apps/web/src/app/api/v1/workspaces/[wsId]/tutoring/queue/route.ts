@@ -80,6 +80,18 @@ function isPresentId(value: string | null | undefined): value is string {
   return Boolean(value && value !== 'null' && value !== 'undefined');
 }
 
+/**
+ * A learner with both reasons matches either single-reason filter. `BOTH`
+ * narrows the list to learners who have the two reasons together.
+ */
+function matchesReasonFilter(
+  reason: QueueItem['reason_type'],
+  filter: QueueItem['reason_type'] | undefined
+) {
+  if (!filter || reason === filter) return true;
+  return filter !== 'BOTH' && reason === 'BOTH';
+}
+
 function summarizeQueue(queue: QueueItem[]): QueueSummary {
   return queue.reduce(
     (summary, item) => {
@@ -552,7 +564,7 @@ async function getTutoringData(request: Request, { params }: Params) {
     .trim()
     .toLowerCase();
   const filteredQueue = fullQueue.filter((item) => {
-    if (parsed.data.reasonType && item.reason_type !== parsed.data.reasonType) {
+    if (!matchesReasonFilter(item.reason_type, parsed.data.reasonType)) {
       return false;
     }
     if (parsed.data.groupId && item.group_id !== parsed.data.groupId) {

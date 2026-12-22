@@ -180,6 +180,37 @@ describe('queue lists learners under their current classes', () => {
   });
 });
 
+describe('reason filter', () => {
+  it.each([
+    [
+      'ABSENT_RECOVERY',
+      ['class-a:learner-absent:ABSENT_RECOVERY', 'class-b:learner-both:BOTH'],
+      { absent: 2, weak: 1 },
+    ],
+    [
+      'WEAK_SUPPORT',
+      ['class-b:learner-both:BOTH', 'class-c:learner-weak:WEAK_SUPPORT'],
+      { absent: 1, weak: 2 },
+    ],
+    ['BOTH', ['class-b:learner-both:BOTH'], { absent: 1, weak: 1 }],
+  ])('lists learners who have the %s reason', async (reason, rows, summary) => {
+    usePolicy({ supportGroupIds: [supportGroup] });
+    attendanceRows = [
+      absence('class-a', 'learner-absent'),
+      absence('class-b', 'learner-both'),
+    ];
+    membershipRows = [
+      member('class-a', 'learner-absent'),
+      member('class-b', 'learner-both'),
+      member(supportGroup, 'learner-both'),
+      member('class-c', 'learner-weak'),
+      member(supportGroup, 'learner-weak'),
+    ];
+    expect(await listQueue(`reasonType=${reason}`)).toEqual(rows);
+    expect(lastBody).toMatchObject({ count: rows.length, summary });
+  });
+});
+
 describe('format exclusions match class tags', () => {
   it('excludes classes tagged with an excluded format and reads tags only for tag rules', async () => {
     attendanceRows = [

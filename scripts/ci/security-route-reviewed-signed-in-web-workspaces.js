@@ -176,7 +176,7 @@ module.exports = {
     },
   'apps/web/src/app/api/v1/workspaces/[wsId]/tutoring/queue/route.ts': {
     ...review,
-    digest: 'df00b16819eeac7d377abb1efced44d21553493289fb20e04e9b61cb1b8eec33',
+    digest: '4ba65c83a30e27a20e6e28d121bc2812f58f82c43a37770aa2190055ceefc7b2',
     scope:
       'GET and HEAD (through GET) require a Supabase cookie or access bearer or Contacts/Platform app session (including Platform-target CLI access), tutoring enabled, and view_user_groups. Class post text additionally requires view_user_groups_posts. Queue rows are restricted to that workspace. An email address stands in for a missing name only with view_users_private_info or for the caller’s own person.',
     imports: [
