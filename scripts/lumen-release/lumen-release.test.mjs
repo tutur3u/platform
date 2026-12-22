@@ -191,149 +191,167 @@ async function releaseFixture(use, version = '0.6.0') {
   }
 }
 const commit = 'a'.repeat(40);
-/** A repository that keeps what is published, and can lose one upload. */
-function repository(tags = [], lose = '') {
-  const releases = new Map(
-    tags.map((tag) => [tag, { assets: new Map(), draft: false }])
-  );
-  const state = { calls: [], releases, lose };
-  const add = async (release, path) => {
-    const name = path.split('/').at(-1);
-    release.assets.delete(name);
-    if (name === state.lose) throw new Error(`lost ${name}`);
-    release.assets.set(name, await digest(path));
+const other = 'b'.repeat(40);
+/** GitHub's release API, which can fail any one request. */
+function repository(tagged = {}) {
+  let ids = 0;
+  const releases = new Map();
+  const refs = new Map(Object.entries(tagged));
+  const state = { calls: [], releases, refs, fail: () => false };
+  const add = (fields) => {
+    const release = { id: ++ids, assets: [], ...fields };
+    releases.set(release.id, release);
+    if (!release.draft && !refs.has(release.tag_name))
+      refs.set(release.tag_name, release.target_commitish);
+    return release;
   };
-  state.gh = async (command, action, tag, ...args) => {
-    if (command === 'api') {
-      state.calls.push(['list']);
-      assert.match(tag, /\/git\/matching-refs\/tags\/lumen-v$/u);
-      return [...releases]
-        .filter(([name, { draft }]) => name.startsWith('lumen-v') && !draft)
-        .map(([name]) => `refs/tags/${name}\n`)
+  for (const tag_name of refs.keys()) add({ tag_name });
+  const owner = (id) =>
+    [...releases.values()].find(({ assets }) =>
+      assets.some((asset) => asset.id === id)
+    );
+  state.named = (tag) =>
+    [...releases.values()].find(
+      (release) => release.tag_name === tag && !release.draft
+    );
+  state.gh = async (...args) => {
+    const at = args.indexOf('--method');
+    const method = at < 0 ? 'GET' : args[at + 1];
+    const url = args.find((arg) => /^(?:repos|https:)/u.test(arg));
+    const fields = Object.fromEntries(
+      args.flatMap((arg, index) => {
+        if (!['-f', '-F'].includes(arg)) return [];
+        const [, name, value] = /^(\w+)=(.*)$/su.exec(args[index + 1]);
+        return [[name, arg === '-F' ? JSON.parse(value) : value]];
+      })
+    );
+    const call = { method, url, fields };
+    state.calls.push(call);
+    if (state.fail(call))
+      throw Object.assign(new Error('lost'), { stderr: 'HTTP 502' });
+    if (url.endsWith('/git/matching-refs/tags/lumen-'))
+      return [...refs]
+        .filter(([name]) => name.startsWith('lumen-'))
+        .map(([name, sha]) => `refs/tags/${name} ${sha}\n`)
         .join('');
+    const tag = /\/releases\/tags\/(.+)$/u.exec(url)?.[1];
+    if (tag) {
+      if (!state.named(tag))
+        throw Object.assign(new Error('gone'), { stderr: 'HTTP 404' });
+      return JSON.stringify(state.named(tag));
     }
-    state.calls.push([action, tag, ...args]);
-    const release = releases.get(tag);
-    if (action === 'view') {
-      if (!release)
-        throw Object.assign(new Error('gh'), { stderr: 'release not found' });
-      return JSON.stringify({
-        isDraft: release.draft,
-        targetCommitish: release.commit,
-        assets: [...release.assets].map(([name, sum]) => ({
-          name,
-          state: 'uploaded',
-          digest: `sha256:${sum}`,
-        })),
-      });
-    }
-    if (action === 'create') {
-      assert.ok(!release, `${tag} exists`);
-      const made = {
-        assets: new Map(),
-        commit: args[args.indexOf('--target') + 1],
-        draft: args.includes('--draft'),
+    if (method === 'POST' && url.endsWith('/releases'))
+      return JSON.stringify(add(fields));
+    const [, release, name] =
+      /\/releases\/(\d+)\/assets\?name=(.+)$/u.exec(url) ?? [];
+    if (name) {
+      const { assets } = releases.get(Number(release));
+      assert.ok(!assets.some((asset) => asset.name === name), 'name in use');
+      const sum = await digest(args[args.indexOf('--input') + 1]);
+      const asset = {
+        id: ++ids,
+        name,
+        state: 'uploaded',
+        digest: `sha256:${sum}`,
       };
-      releases.set(tag, made);
-      for (const path of args.slice(0, args.indexOf('--target')))
-        await add(made, path);
+      assets.push(asset);
+      return JSON.stringify(asset);
     }
-    if (action === 'upload') await add(release, args[0]);
-    if (action === 'edit' && args.includes('--draft=false'))
-      release.draft = false;
-    return '';
+    const id = Number(url.split('/').at(-1));
+    if (url.includes('/assets/')) {
+      const { assets } = owner(id);
+      const index = assets.findIndex((asset) => asset.id === id);
+      if (method === 'DELETE') assets.splice(index, 1);
+      else Object.assign(assets[index], fields);
+      return '';
+    }
+    const edited = Object.assign(releases.get(id), fields);
+    if (!edited.draft && !refs.has(edited.tag_name))
+      refs.set(edited.tag_name, edited.target_commitish);
+    return JSON.stringify(edited);
   };
   return state;
 }
+const names = (release) => release.assets.map(({ name }) => name).sort();
+const writes = ({ calls }) =>
+  calls.filter(({ method }) => method !== 'GET').length;
 
 test('a version is complete before anyone sees it, and never becomes the repository latest', async () => {
   await releaseFixture(async (directory) => {
-    const { calls, gh, releases } = repository(['desktop-v9.0.0']);
-    assert.equal(await publish(directory, commit, gh), 'lumen-v0.6.0');
-    const created = calls.filter(([action]) => action === 'create');
-    assert.deepEqual(
-      created.map(([, tag]) => tag),
-      ['lumen-v0.6.0', 'lumen-latest']
+    const store = repository({ 'desktop-v9.0.0': other });
+    assert.equal(await publish(directory, commit, store.gh), 'lumen-v0.6.0');
+    const release = store.named('lumen-v0.6.0');
+    assert.deepEqual(names(release), ['SHA256SUMS', ...RELEASE_FILES].sort());
+    assert.equal(store.refs.get('lumen-v0.6.0'), commit);
+    const pointer = store.named('lumen-latest');
+    assert.equal(pointer.prerelease, true);
+    assert.deepEqual(names(pointer), [...POINTER_FILES].sort());
+    const shown = store.calls.findIndex(({ fields }) => fields.draft === false);
+    const last = store.calls.findLastIndex(({ url }) =>
+      url.includes(`/releases/${release.id}/assets`)
     );
-    assert.ok(created[0].includes('--draft'));
-    assert.ok(created[1].includes('--prerelease'));
-    for (const args of calls.filter(([action]) =>
-      ['create', 'edit'].includes(action)
-    ))
-      assert.ok(args.includes('--latest=false'));
-    const shown = calls.findIndex((args) => args.includes('--draft=false'));
-    const uploads = calls.filter(([action]) => action === 'upload');
-    assert.ok(shown > 0 && shown < calls.indexOf(uploads[0]));
-    assert.ok(uploads.at(-1)[2].endsWith('/VERSION'));
-    assert.equal(releases.get('lumen-v0.6.0').draft, false);
+    assert.ok(last > 0 && last < shown);
+    for (const { url, fields } of store.calls)
+      if (fields.tag_name || /\/releases\/\d+$/u.test(url))
+        assert.equal(fields.make_latest, 'false');
+    const renamed = store.calls.filter(
+      ({ fields }) => fields.name === 'VERSION'
+    );
+    assert.equal(store.calls.indexOf(renamed[0]), store.calls.length - 2);
   });
 });
 
-test('an interrupted release is finished by running it again', async () => {
-  for (const lost of POINTER_FILES)
-    await releaseFixture(async (directory) => {
-      const store = repository(['lumen-v0.5.0']);
-      const run = () => publish(directory, commit, store.gh);
-      const gh = store.gh;
-      store.gh = (...args) => {
-        store.lose = args[1] === 'upload' ? lost : '';
-        return gh(...args);
-      };
-      await assert.rejects(run(), /lost/u);
-      assert.ok(!store.releases.get('lumen-latest').assets.has('VERSION'));
-      store.gh = gh;
-      store.lose = '';
-      await run();
+test('a failure at any request is finished by running it again', async () => {
+  await releaseFixture(async (directory) => {
+    const whole = repository({ 'lumen-v0.5.0': other });
+    await publish(directory, commit, whole.gh);
+    for (let stop = 0; stop < whole.calls.length; stop++) {
+      const store = repository({ 'lumen-v0.5.0': other });
+      store.fail = () => store.calls.length === stop + 1;
+      await assert.rejects(publish(directory, commit, store.gh), /lost/u);
+      store.fail = () => false;
+      const drafts = [...store.releases.values()].filter(({ draft }) => draft);
+      await publish(directory, commit, store.gh);
       assert.deepEqual(
-        [...store.releases.get('lumen-latest').assets.keys()].sort(),
+        names(store.named('lumen-v0.6.0')),
+        ['SHA256SUMS', ...RELEASE_FILES].sort()
+      );
+      assert.deepEqual(
+        names(store.named('lumen-latest')),
         [...POINTER_FILES].sort()
       );
-    });
-  await releaseFixture(async (directory) => {
-    const { gh, releases } = repository([], 'install.sh');
-    await assert.rejects(publish(directory, commit, gh), /lost/u);
-    assert.equal(releases.get('lumen-v0.6.0').draft, true);
-    await assert.rejects(publish(directory, commit, gh), /unfinished draft/u);
+      for (const draft of drafts) assert.equal(draft.draft, true);
+    }
   });
 });
 
-test('a failed lookup never counts as an unpublished version', async () => {
-  for (const failing of ['api', 'view'])
+test('an older version, another commit, unclear releases and other files are refused', async () => {
+  for (const [tagged, reason] of [
+    [{ 'lumen-v0.6.1': commit }, /already published/u],
+    [{ 'lumen-v0.10.0': commit }, /already published/u],
+    [{ 'lumen-v0.6.0': other }, /another commit/u],
+    [{ 'lumen-v0.6.0': commit }, /other files/u],
+  ])
     await releaseFixture(async (directory) => {
-      const { calls, gh } = repository();
-      const broken = async (...args) => {
-        if (args.includes(failing))
-          throw Object.assign(new Error('gh'), { stderr: 'HTTP 502' });
-        return gh(...args);
-      };
-      await assert.rejects(publish(directory, commit, broken), /gh/u);
-      assert.ok(calls.every(([action]) => action === 'list'));
+      const store = repository(tagged);
+      await assert.rejects(publish(directory, commit, store.gh), reason);
+      assert.equal(writes(store), 0);
     });
-});
-
-test('an older version, changed files and another feed are refused', async () => {
-  const writes = ({ calls }) =>
-    calls.filter(([action]) => !['list', 'view'].includes(action)).length;
-  for (const tag of ['lumen-v0.6.1', 'lumen-v0.10.0', 'lumen-v1.0.0'])
+  for (const tag of ['lumen-v0.6.0', 'lumen-latest'])
     await releaseFixture(async (directory) => {
-      const store = repository([tag]);
-      await assert.rejects(
-        publish(directory, commit, store.gh),
-        /already published/u
-      );
+      const store = repository({ [tag]: commit });
+      store.releases.clear();
+      await assert.rejects(publish(directory, commit, store.gh), /gone/u);
       assert.equal(writes(store), 0);
     });
   await releaseFixture(async (directory) => {
     const store = repository();
-    await publish(directory, commit, store.gh);
-    const before = writes(store);
-    await assert.rejects(
-      publish(directory, 'b'.repeat(40), store.gh),
-      /other files/u
-    );
-    store.releases.get('lumen-v0.6.0').assets.set('install.sh', 'changed');
-    await assert.rejects(publish(directory, commit, store.gh), /other files/u);
-    assert.equal(writes(store), before);
+    const gh = async (...args) => {
+      const reply = await store.gh(...args);
+      return reply.replace('"state":"uploaded"', '"state":"starter"');
+    };
+    await assert.rejects(publish(directory, commit, gh), /not stored/u);
+    assert.equal(store.named('lumen-v0.6.0'), undefined);
   });
   await releaseFixture(async (directory) => {
     const { calls, gh } = repository();
