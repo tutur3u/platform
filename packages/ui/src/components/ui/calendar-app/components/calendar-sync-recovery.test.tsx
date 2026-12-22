@@ -30,6 +30,7 @@ function state(overrides: Partial<CalendarConnectionsManagerState> = {}) {
     failedCalendars: [],
     pauseFailedCalendarMutation: { mutate: vi.fn(), isPending: false },
     canPauseCalendar: () => true,
+    calendarOwner: () => 'self',
     providerAccountStatuses: {},
     syncStatusError: false,
     syncHealth: {
@@ -267,6 +268,20 @@ it('offers no pause for a calendar the person cannot pause', () => {
     screen.getByRole('button', { name: 'sync_recovery.pause_calendar' })
   );
   expect(value.pauseFailedCalendarMutation.mutate).toHaveBeenCalledWith('own');
+});
+
+it('says beforehand that only the owner can switch a calendar on again', () => {
+  const value = state({
+    failedCalendars: ['own', 'other'].map((connectionId) => ({
+      connectionId,
+      calendarName: connectionId,
+      code: 'not_found' as const,
+    })),
+    calendarOwner: (id) => (id === 'own' ? 'self' : 'other'),
+  });
+  render(<CalendarSyncRecovery state={value} />);
+  const hint = screen.getByText('sync_recovery.pause_switches_off');
+  expect(hint.closest('li')).toHaveTextContent('other');
 });
 
 it('shows neutral progress for an automatic sync instead of an attention warning', () => {

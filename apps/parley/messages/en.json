@@ -1153,9 +1153,11 @@
       "status_detail_session": "Your session could not access this workspace. Sign in again, then check the connection.",
       "calendar_failed": "Other calendars can keep syncing. You can pause this calendar while its connection is repaired.",
       "calendar_paused": "Sync paused for this calendar. Saved events remain available.",
+      "calendar_switched_off": "Calendar switched off. Its saved events are hidden, and only its owner can switch it on again.",
       "calendar_unavailable": "This calendar is unavailable or access was removed. Restore access with your provider, or pause its sync.",
       "pause_calendar": "Pause sync for this calendar",
       "pause_failed": "Could not pause this calendar. Please try again.",
+      "pause_switches_off": "Pausing switches this calendar off for everyone and hides its saved events. Only its owner can switch it on again.",
       "syncing_description": "Checking your calendars. You can keep using saved events while sync runs."
     },
     "this-month": "This month",

@@ -20,6 +20,7 @@ type RecoveryState = Pick<
   CalendarConnectionsManagerState,
   | 'pauseFailedCalendarMutation'
   | 'canPauseCalendar'
+  | 'calendarOwner'
   | 'accounts'
   | 'providerAccountStatuses'
   | 'statusCheckFailure'
@@ -147,6 +148,12 @@ export function CalendarSyncRecovery({
                       : 'sync_recovery.calendar_failed'
                   )}
                 </p>
+                {state.canPauseCalendar(failure.connectionId) &&
+                  state.calendarOwner(failure.connectionId) === 'other' && (
+                    <p className="text-muted-foreground text-xs">
+                      {t('sync_recovery.pause_switches_off')}
+                    </p>
+                  )}
                 {state.canPauseCalendar(failure.connectionId) && (
                   <Button
                     size="sm"

@@ -30,6 +30,7 @@ import { toast } from '../../sonner';
 import {
   type AccountsResponse,
   getCalendarColor,
+  ownCalendarAccounts,
   pauseCalendarChange,
   sourceInputFromOption,
 } from './calendar-connections-manager-helpers';
@@ -121,15 +122,17 @@ export function useCalendarConnectionsManager(wsId: string) {
   const needsReconnectAccounts = accountsQuery.data?.needsReconnect ?? [];
   const isLoadingAccounts = accountsQuery.isLoading;
   const hasConnectedAccounts = accounts.length > 0;
-  const ownAccounts = [...accounts, ...needsReconnectAccounts];
+  const ownAccounts = ownCalendarAccounts(accountsQuery.data);
 
   const pauseFailedCalendarMutation = useMutation({
     mutationFn: async (connectionId: string) => {
+      // An own calendar must stay on, so load the accounts first if needed.
       const change = pauseCalendarChange(
         connectionId,
         calendarConnections,
-        ownAccounts
+        ownAccounts ?? ownCalendarAccounts((await accountsQuery.refetch()).data)
       );
+      if (!change) throw new Error('The owner of the calendar is not known');
       await updateCalendarConnectionRequest({
         id: connectionId,
         wsId,
@@ -152,9 +155,7 @@ export function useCalendarConnectionsManager(wsId: string) {
           ['provider-calendar-list', wsId],
         ].map((queryKey) => queryClient.invalidateQueries({ queryKey }))
       );
-      toast.success(
-        t(change.own ? 'sync_recovery.calendar_paused' : 'calendar_disabled')
-      );
+      toast.success(t(change.message));
     },
     onError: () => toast.error(t('sync_recovery.pause_failed')),
   });
@@ -265,9 +266,10 @@ export function useCalendarConnectionsManager(wsId: string) {
   const customCalendars = workspaceCalendarsData?.grouped?.custom || [];
   // Only an explicit refusal turns the controls off; the server decides.
   const calendarsReadOnly = workspaceCalendarsData?.canManage === false;
+  const calendarOwner = (connectionId: string) =>
+    pauseCalendarChange(connectionId, calendarConnections, ownAccounts)?.owner;
   const canPauseCalendar = (connectionId: string) =>
-    !calendarsReadOnly ||
-    pauseCalendarChange(connectionId, calendarConnections, ownAccounts).own;
+    !calendarsReadOnly || calendarOwner(connectionId) === 'self';
   // Calendars fed only by the person's own accounts stay theirs to hide.
   const ownCalendarIds: ReadonlySet<string> = new Set(
     workspaceCalendarsData?.ownCalendarIds
@@ -603,6 +605,7 @@ export function useCalendarConnectionsManager(wsId: string) {
     failedCalendars: syncStatusData?.failedCalendars ?? [],
     pauseFailedCalendarMutation,
     canPauseCalendar,
+    calendarOwner,
     calendarConnections,
     calendarsByAccount,
     calendarsReadOnly,
