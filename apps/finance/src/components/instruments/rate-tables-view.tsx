@@ -39,6 +39,9 @@ interface RateTablesViewProps {
   onChanged: () => Promise<void>;
 }
 
+// A rate is stored in whole hundredths of a percent; a blank is not 0%.
+const RATE_INPUT = /^\d{1,2}(\.\d{1,2})?$/u;
+
 export function RateTablesView({
   wsId,
   products,
@@ -103,6 +106,10 @@ export function RateTablesView({
 
   async function saveNewVersion() {
     if (!activeTable) return;
+    if (Object.values(cellOverrides).some((raw) => !RATE_INPUT.test(raw))) {
+      setError(t('errors.rate_decimals'));
+      return;
+    }
     setSaving(true);
     setError(null);
     try {

@@ -7,6 +7,7 @@ import {
   missingFinancePermissionResponse,
 } from '../../request-access';
 import {
+  AnnualRateSchema,
   callPrivateInstrumentRpc,
   detectFallingRates,
   exceedsJsonCap,
@@ -45,7 +46,7 @@ export const RateTableCellSchema = z.object({
     .int()
     .min(0)
     .max(MAX_TIERS - 1),
-  annual_rate: z.number().min(0).max(50),
+  annual_rate: AnnualRateSchema,
 });
 
 const CreateRateTableSchema = z.object({

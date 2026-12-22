@@ -351,6 +351,14 @@ export function OptimiserView({ wsId, lots, currency }: OptimiserViewProps) {
                 </Card>
               )}
 
+              {result.rolloverError && (
+                <Alert>
+                  <AlertDescription>
+                    {t('optimiser.rollover_unavailable')}
+                  </AlertDescription>
+                </Alert>
+              )}
+
               {result.rollover && (
                 <Card>
                   <CardHeader>

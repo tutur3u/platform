@@ -24,12 +24,9 @@ import {
   toLotContext,
   toS1RateTable,
 } from '../portfolio-math';
+import { workspaceToday } from '../workspace-today';
 
 type Params = { params: Promise<{ wsId: string }> };
-
-function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
-}
 
 export async function GET(
   request: Request,
@@ -55,7 +52,8 @@ export async function GET(
   }
 
   const url = new URL(request.url);
-  const rawOn = url.searchParams.get('on') ?? todayIso();
+  const rawOn = url.searchParams.get('on') ??
+    (await workspaceToday(sbAdmin, normalizedWsId));
   const onParsed = IsoDateSchema.safeParse(rawOn);
   if (!onParsed.success) {
     return NextResponse.json(

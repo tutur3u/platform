@@ -1,7 +1,6 @@
 import { addDays, fromDayNumber, toDayNumber } from './dates';
 import {
   bestSale,
-  growAtRate,
   growForDays,
   type LotContext,
   type PlanOptions,
@@ -62,14 +61,17 @@ export function buildLotReturnSeries(
   const endDay = Math.max(...lots.map((l) => toDayNumber(l.planSaleDate)));
   const todayDay = toDayNumber(today);
   const points: LotReturnSeriesPoint[] = [];
+  const dated = lots.map((item) => ({
+    item,
+    buyDay: toDayNumber(item.lot.purchaseDate),
+    planDay: toDayNumber(item.planSaleDate),
+  }));
 
   for (let d = startDay; d <= endDay; d++) {
     const date = fromDayNumber(d);
     const byLot: Record<string, number> = {};
     let total = 0;
-    for (const item of lots) {
-      const buyDay = toDayNumber(item.lot.purchaseDate);
-      const planDay = toDayNumber(item.planSaleDate);
+    for (const { item, buyDay, planDay } of dated) {
       if (d <= buyDay) {
         byLot[item.lot.id] = 0;
         continue;
@@ -103,19 +105,30 @@ export interface ReturnVsCouponsResult {
  */
 export function buildReturnVsCouponsSeries(
   lots: ProjectionLotInput[],
-  today: IsoDate
+  today: IsoDate,
+  retSeries = buildLotReturnSeries(lots, today)
 ): ReturnVsCouponsResult {
-  const retSeries = buildLotReturnSeries(lots, today);
   let sawCouponsAhead = false;
   let crossoverDate: IsoDate | null = null;
+  const lastDate = retSeries.at(-1)?.date;
+  const payments = lots
+    .flatMap(({ lot, coupons }) =>
+      (lastDate ? couponsReceived(lot, coupons, lastDate) : []).map((c) => ({
+        payDate: c.payDate,
+        amount: lot.quantity * c.amountPerCertificate,
+      }))
+    )
+    .sort((a, b) => (a.payDate < b.payDate ? -1 : 1));
+  let paid = 0;
+  let cumCoupons = 0;
 
   const series: ReturnVsCouponsPoint[] = retSeries.map((pt) => {
-    let cumCoupons = 0;
-    for (const item of lots) {
-      const rcvd = couponsReceived(item.lot, item.coupons, pt.date);
-      for (const c of rcvd) {
-        cumCoupons += item.lot.quantity * c.amountPerCertificate;
-      }
+    for (
+      let payment = payments[paid];
+      payment && payment.payDate <= pt.date;
+      payment = payments[++paid]
+    ) {
+      cumCoupons += payment.amount;
     }
     if (cumCoupons > pt.total) {
       sawCouponsAhead = true;
@@ -276,13 +289,29 @@ export function simulateReinvestScenario(
     };
   });
 
-  const dailyNominal: number[] = [];
+  const lastIdx = endDay - startDay;
+  const milestoneYears = [5, 10, 20].filter((y) => y <= horizonYears);
+  if (!milestoneYears.includes(horizonYears)) milestoneYears.push(horizonYears);
+  const milestoneDates = milestoneYears.map((years) => {
+    const date = addYears(opts.today, years);
+    return { years, date, idx: toDayNumber(date) - startDay };
+  });
 
-  for (let d = startDay; d <= endDay; d++) {
-    const dateNow = fromDayNumber(d);
+  // Only the days shown are priced. Reinvestments between them are still made
+  // on their own dates.
+  const weeklyIdx: number[] = [];
+  for (let i = 0; i <= lastIdx; i += 7) weeklyIdx.push(i);
+  if (lastIdx % 7 !== 0) weeklyIdx.push(lastIdx);
+  const pricedIdx = [
+    ...new Set([...weeklyIdx, ...milestoneDates.map((m) => m.idx)]),
+  ].sort((a, b) => a - b);
+  const nominalAt = new Map<number, number>();
+
+  for (const idx of pricedIdx) {
+    const d = startDay + idx;
     let tot = 0;
     for (const s of slots) {
-      if (d >= s.sellDay) {
+      while (d >= s.sellDay) {
         const held = s.sellDay - s.buyDay;
         let saleVal: number;
         if (s.kind === 'old') {
@@ -302,12 +331,7 @@ export function simulateReinvestScenario(
           );
           const certRet =
             s.certs > 0 ? s.certs * certificateReturn(s.faceValue, r, held) : 0;
-          const remVal = growAtRate(
-            s.remainder,
-            altRateBp,
-            s.buyDate,
-            s.sellDate
-          );
+          const remVal = growForDays(s.remainder, altRateBp, held);
           saleVal = s.certs * s.faceValue + certRet + remVal;
         } else {
           const tIdx = tierForAmount(s.reinvestTable, s.amt);
@@ -315,7 +339,7 @@ export function simulateReinvestScenario(
             MAX_RATE,
             Math.max(0, rateFor(s.reinvestTable, tIdx, held) + rateOffsetBp)
           );
-          saleVal = growAtRate(s.amt, r, s.buyDate, s.sellDate);
+          saleVal = growForDays(s.amt, r, held);
         }
 
         if (reinvest) {
@@ -362,7 +386,7 @@ export function simulateReinvestScenario(
       if (s.kind === 'cash' || heldNow <= 0) {
         tot += s.amt;
       } else if (s.kind === 'cash_alt') {
-        tot += growAtRate(s.amt, altRateBp, s.buyDate, dateNow);
+        tot += growForDays(s.amt, altRateBp, heldNow);
       } else if (s.kind === 'old') {
         tot +=
           s.amt +
@@ -382,7 +406,7 @@ export function simulateReinvestScenario(
           s.certs > 0
             ? s.certs * certificateReturn(s.faceValue, r, heldNow)
             : 0;
-        const remVal = growAtRate(s.remainder, altRateBp, s.buyDate, dateNow);
+        const remVal = growForDays(s.remainder, altRateBp, heldNow);
         tot += s.certs * s.faceValue + certRet + remVal;
       } else {
         const tIdx = tierForAmount(s.reinvestTable, s.amt);
@@ -390,38 +414,26 @@ export function simulateReinvestScenario(
           MAX_RATE,
           Math.max(0, rateFor(s.reinvestTable, tIdx, heldNow) + rateOffsetBp)
         );
-        tot += growAtRate(s.amt, r, s.buyDate, dateNow);
+        tot += growForDays(s.amt, r, heldNow);
       }
     }
-    dailyNominal.push(tot);
+    nominalAt.set(idx, tot);
   }
 
-  const startValue = dailyNominal[0] ?? 0;
+  const startValue = nominalAt.get(0) ?? 0;
 
-  const weeklySeries: ScenarioSeriesPoint[] = [];
-  for (let i = 0; i < dailyNominal.length; i += 7) {
-    const nominal = Math.round(dailyNominal[i]!);
-    const real = Math.round(deflateAmount(dailyNominal[i]!, inflationBp, i));
-    weeklySeries.push({ date: fromDayNumber(startDay + i), nominal, real });
-  }
-  const lastIdx = dailyNominal.length - 1;
-  if (lastIdx >= 0 && lastIdx % 7 !== 0) {
-    weeklySeries.push({
-      date: endDate,
-      nominal: Math.round(dailyNominal[lastIdx]!),
-      real: Math.round(
-        deflateAmount(dailyNominal[lastIdx]!, inflationBp, lastIdx)
-      ),
-    });
-  }
+  const weeklySeries: ScenarioSeriesPoint[] = weeklyIdx.map((idx) => {
+    const raw = nominalAt.get(idx) ?? startValue;
+    return {
+      date: fromDayNumber(startDay + idx),
+      nominal: Math.round(raw),
+      real: Math.round(deflateAmount(raw, inflationBp, idx)),
+    };
+  });
 
-  const milestoneYears = [5, 10, 20].filter((y) => y <= horizonYears);
-  if (!milestoneYears.includes(horizonYears)) milestoneYears.push(horizonYears);
-
-  const milestones: ProjectionMilestonePoint[] = milestoneYears.map((years) => {
-    const date = addYears(opts.today, years);
-    const idx = Math.min(lastIdx, Math.max(0, toDayNumber(date) - startDay));
-    const rawNominal = dailyNominal[idx] ?? startValue;
+  const milestones: ProjectionMilestonePoint[] = milestoneDates.map((m) => {
+    const { years, date, idx } = m;
+    const rawNominal = nominalAt.get(idx) ?? startValue;
     const nominal = Math.round(rawNominal);
     const real = Math.round(deflateAmount(rawNominal, inflationBp, idx));
     const eff = effectiveAnnualRate(startValue, rawNominal, idx);

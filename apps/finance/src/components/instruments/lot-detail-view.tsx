@@ -24,6 +24,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import { useMemo, useState } from 'react';
 import { formatInstrumentMoney, formatRateBp } from './format';
 import type { InstrumentLotRow, LotValuationItem } from './types';
+import type { VoidTarget } from './void-record-dialog';
 
 interface LotDetailViewProps {
   lots: InstrumentLotRow[];
@@ -31,6 +32,8 @@ interface LotDetailViewProps {
   onSelectLot: (lotId: string) => void;
   valuation: LotValuationItem | null;
   currency: string;
+  canManage: boolean;
+  onVoid: (target: VoidTarget) => void;
 }
 
 export function LotDetailView({
@@ -39,6 +42,8 @@ export function LotDetailView({
   onSelectLot,
   valuation,
   currency,
+  canManage,
+  onVoid,
 }: LotDetailViewProps) {
   const t = useTranslations('finance-instruments');
   const locale = useLocale();
@@ -62,6 +67,7 @@ export function LotDetailView({
   }, [curve, clampedDay]);
 
   const redacted = globalHidden || Boolean(lot?.is_redacted);
+  const canVoid = canManage && !lot?.is_redacted;
   const money = (amount: number | null | undefined) =>
     formatInstrumentMoney(amount, locale, currency, redacted);
 
@@ -134,6 +140,24 @@ export function LotDetailView({
             <Badge variant="secondary">
               {t('lot_detail.band_applies_all_days')}
             </Badge>
+            {/* A lot opened by a partial sale goes with that sale. */}
+            {canVoid && lot.status === 'holding' && !lot.parent_lot_id && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="ml-auto"
+                onClick={() =>
+                  onVoid({
+                    date: lot.purchase_date,
+                    kind: 'lot',
+                    lotId: lot.id,
+                    recordId: lot.id,
+                  })
+                }
+              >
+                {t('void.lot_action')}
+              </Button>
+            )}
           </div>
           <CardDescription>
             {lot.underlying_series ?? lot.id.slice(0, 8)} · {lot.purchase_date}
@@ -176,7 +200,9 @@ export function LotDetailView({
             </svg>
           ) : (
             <p className="py-8 text-center text-muted-foreground text-sm">
-              {t('stats.hidden_totals_hint')}
+              {redacted || lot.status === 'holding'
+                ? t('stats.hidden_totals_hint')
+                : t('lot_detail.not_held')}
             </p>
           )}
 
@@ -288,11 +314,69 @@ export function LotDetailView({
               >
                 <div>
                   <span className="font-medium">{c.pay_date}</span> ·{' '}
-                  <Badge variant="outline">{c.status}</Badge>
+                  <Badge variant="outline">
+                    {t(`lot_detail.status_${c.status}`)}
+                  </Badge>
                 </div>
-                <span className="font-mono tabular-nums">
-                  {money(c.amount)}
-                </span>
+                <div className="flex items-center gap-2">
+                  <span className="font-mono tabular-nums">
+                    {money(c.amount)}
+                  </span>
+                  {canVoid && c.status === 'received' && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() =>
+                        onVoid({
+                          date: c.pay_date,
+                          kind: 'coupon',
+                          lotId: c.lot_id,
+                          recordId: c.id,
+                        })
+                      }
+                    >
+                      {t('void.coupon_action')}
+                    </Button>
+                  )}
+                </div>
+              </div>
+            ))}
+            {(lot.disposals ?? []).map((d) => (
+              <div
+                key={d.id}
+                className="flex items-center justify-between rounded-lg border p-2.5 text-sm"
+              >
+                <div>
+                  <span className="font-medium">{d.disposal_date}</span> ·{' '}
+                  <Badge variant="outline">
+                    {t(
+                      d.status === 'void'
+                        ? 'lot_detail.status_void'
+                        : 'lot_detail.status_sold'
+                    )}
+                  </Badge>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="font-mono tabular-nums">
+                    {money(d.proceeds)}
+                  </span>
+                  {canVoid && d.status === 'settled' && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() =>
+                        onVoid({
+                          date: d.disposal_date,
+                          kind: 'disposal',
+                          lotId: d.lot_id,
+                          recordId: d.id,
+                        })
+                      }
+                    >
+                      {t('void.disposal_action')}
+                    </Button>
+                  )}
+                </div>
               </div>
             ))}
           </CardContent>

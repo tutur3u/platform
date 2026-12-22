@@ -24,7 +24,27 @@ export const IsoDateSchema = z
   .refine(
     (value) => value >= MIN_DATE && value <= MAX_DATE,
     `Date must fall between ${MIN_DATE} and ${MAX_DATE}`
-  );
+  )
+  .refine((value) => {
+    const time = Date.parse(`${value}T00:00:00Z`);
+    return (
+      !Number.isNaN(time) &&
+      new Date(time).toISOString().slice(0, 10) === value
+    );
+  }, 'Date must exist in the calendar');
+
+/** Rates are priced in whole hundredths of a percent. */
+export function hasAtMostTwoDecimals(value: number): boolean {
+  return Math.abs(value * 100 - Math.round(value * 100)) < 1e-6;
+}
+
+export const RATE_DECIMALS_MESSAGE = 'Rates can have at most 2 decimals';
+
+export const AnnualRateSchema = z
+  .number()
+  .min(0)
+  .max(50)
+  .refine(hasAtMostTwoDecimals, RATE_DECIMALS_MESSAGE);
 
 export const BoundedTextSchema = z.string().trim().min(1).max(MAX_TEXT_LENGTH);
 
@@ -100,6 +120,8 @@ const SAFE_CLIENT_ERROR_PREFIXES = [
   'Counterparty name must be 1..200 characters',
   'Void active coupons',
   'Void child lot',
+  'Void the sale that opened this lot',
+  'Wallet currency must match the product currency',
   'Coupon is not awaiting review',
   'Cannot record coupon',
   'Cannot confirm coupon review',

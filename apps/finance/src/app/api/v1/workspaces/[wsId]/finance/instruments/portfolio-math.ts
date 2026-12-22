@@ -105,6 +105,27 @@ export function toS1RateTable(row: DbRateTableRow): RateTable {
   };
 }
 
+/**
+ * The product's table on `date`. A version entered ahead of time is already
+ * active, and closes the one before it, so the status alone does not say which
+ * of them applies on a given day.
+ */
+export function productTableOn(
+  rows: DbRateTableRow[],
+  tablesById: Map<string, RateTable>,
+  productId: string,
+  date: IsoDate
+): RateTable | null {
+  const row = rows.find(
+    (t) =>
+      t.product_id === productId &&
+      (t.status === 'active' || t.status === 'superseded') &&
+      t.effective_from <= date &&
+      (t.effective_to === null || date <= t.effective_to)
+  );
+  return (row && tablesById.get(row.id)) ?? null;
+}
+
 export function buildLotCoupons(
   lot: DbLotRow,
   seriesById: Map<string, DbSeriesRow>,

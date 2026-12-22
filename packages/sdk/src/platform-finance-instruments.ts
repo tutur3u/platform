@@ -121,6 +121,29 @@ export class FinanceInstrumentsClient {
     );
   }
 
+  /** Voids a lot and removes the postings its purchase created. */
+  voidLot(workspaceId: string, lotId: string) {
+    return this.api<Record<string, unknown>>(
+      `/api/v1/workspaces/${encodePathSegment(workspaceId)}/finance/instruments/lots/${encodePathSegment(lotId)}`,
+      { method: 'DELETE' }
+    );
+  }
+
+  /** Voids a sale, which returns its certificates to the lot. */
+  voidDisposal(workspaceId: string, lotId: string, disposalId: string) {
+    return this.api<Record<string, unknown>>(
+      `/api/v1/workspaces/${encodePathSegment(workspaceId)}/finance/instruments/lots/${encodePathSegment(lotId)}/dispose`,
+      { method: 'DELETE', body: { disposal_id: disposalId } }
+    );
+  }
+
+  voidCoupon(workspaceId: string, lotId: string, couponId: string) {
+    return this.api<Record<string, unknown>>(
+      `/api/v1/workspaces/${encodePathSegment(workspaceId)}/finance/instruments/lots/${encodePathSegment(lotId)}/coupons`,
+      { method: 'DELETE', body: { coupon_id: couponId } }
+    );
+  }
+
   listCoupons(workspaceId: string, lotId: string) {
     return this.api<{ coupons: Record<string, unknown>[] }>(
       `/api/v1/workspaces/${encodePathSegment(workspaceId)}/finance/instruments/lots/${encodePathSegment(lotId)}/coupons`

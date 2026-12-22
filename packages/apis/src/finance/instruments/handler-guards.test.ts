@@ -1,0 +1,213 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({
+  getFinanceRouteContext: vi.fn(),
+  rpc: vi.fn(),
+}));
+
+vi.mock('../request-access', () => ({
+  getFinanceRouteContext: mocks.getFinanceRouteContext,
+  hasAnyFinancePermission: (
+    perms: { withoutPermission: (p: string) => boolean },
+    ids: string[]
+  ) => ids.some((id) => !perms.withoutPermission(id)),
+  missingFinancePermissionResponse: () => new Response(null, { status: 403 }),
+}));
+
+const id = (n: number) =>
+  `16810000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const WS_ID = id(10);
+const PRODUCT = id(100);
+const WALLET = id(101);
+const TABLE = id(200);
+const LOT = id(300);
+
+type Handler = (
+  req: Request,
+  ctx: { params: Promise<Record<string, string>> }
+) => Promise<Response>;
+
+const MODULES = {
+  coupons: () => import('./lots/[lotId]/coupons/route.js'),
+  dispose: () => import('./lots/[lotId]/dispose/route.js'),
+  lot: () => import('./lots/[lotId]/route.js'),
+  lots: () => import('./lots/route.js'),
+  portfolio: () => import('./portfolio/route.js'),
+  products: () => import('./products/route.js'),
+  series: () => import('./series/route.js'),
+  table: () => import('./rate-tables/[tableId]/route.js'),
+  tables: () => import('./rate-tables/route.js'),
+};
+
+const TABLE_BODY = {
+  bands: [{ max_days: 1830, min_days: 1 }],
+  cells: [{ annual_rate: 8.25, band_index: 0, tier_index: 0 }],
+  effective_from: '2026-01-01',
+  product_id: PRODUCT,
+  tiers: [{ max_amount: null, min_amount: 0 }],
+};
+const LOT_BODY = {
+  id: LOT,
+  product_id: PRODUCT,
+  purchase_date: '2026-06-01',
+  quantity: 3,
+};
+const SALE_BODY = {
+  counterparty_name: 'Synthetic Buyer',
+  disposal_date: '2026-12-01',
+  id: id(500),
+  quantity: 1,
+  receiving_wallet_id: WALLET,
+};
+const COUPON_BODY = {
+  amount_per_certificate: 4_000_000,
+  id: id(400),
+  pay_date: '2026-09-10',
+};
+
+async function allHandlers() {
+  const found: Array<{ handler: Handler; method: string; name: string }> = [];
+  for (const [module, load] of Object.entries(MODULES)) {
+    const exported = (await load()) as unknown as Record<string, Handler>;
+    for (const method of ['GET', 'POST', 'PUT', 'PATCH', 'DELETE']) {
+      const handler = exported[method];
+      if (handler) found.push({ handler, method, name: `${module}.${method}` });
+    }
+  }
+  return found;
+}
+
+function call(handler: Handler, method: string, body: unknown = {}) {
+  return handler(
+    new Request('http://test/instruments', {
+      body: method === 'GET' ? undefined : JSON.stringify(body),
+      headers: { 'content-type': 'application/json' },
+      method,
+    }),
+    { params: Promise.resolve({ lotId: LOT, tableId: TABLE, wsId: WS_ID }) }
+  );
+}
+
+function grant(...permissions: string[]) {
+  mocks.getFinanceRouteContext.mockResolvedValue({
+    context: {
+      normalizedWsId: WS_ID,
+      permissions: {
+        withoutPermission: (p: string) => !permissions.includes(p),
+      },
+      sbAdmin: { schema: () => ({ rpc: mocks.rpc }) },
+      user: { id: id(1) },
+    },
+  });
+}
+
+describe('finance instruments handler guards', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.stubEnv('ENABLE_FINANCE_INSTRUMENTS', 'true');
+    mocks.rpc.mockResolvedValue({ data: { id: LOT }, error: null });
+    grant('manage_finance', 'view_transactions');
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  it.each(['', 'false', 'TRUE', '1'])(
+    'answers 404 from all 20 handlers when the flag is %j',
+    async (flag) => {
+      vi.stubEnv('ENABLE_FINANCE_INSTRUMENTS', flag);
+      const handlers = await allHandlers();
+      expect(handlers).toHaveLength(20);
+      for (const { handler, method, name } of handlers) {
+        expect((await call(handler, method)).status, name).toBe(404);
+      }
+      expect(mocks.getFinanceRouteContext).not.toHaveBeenCalled();
+      expect(mocks.rpc).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each([
+    ['no session', 401],
+    ['a workspace the caller is not in', 404],
+  ])('passes on the refusal for %s without a query', async (_label, status) => {
+    mocks.getFinanceRouteContext.mockImplementation(async () => ({
+      response: new Response(null, { status }),
+    }));
+    for (const { handler, method, name } of await allHandlers()) {
+      expect((await call(handler, method)).status, name).toBe(status);
+      expect(mocks.getFinanceRouteContext.mock.lastCall?.[1], name).toBe(WS_ID);
+    }
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it('refuses every write without manage_finance', async () => {
+    grant('view_transactions', 'view_confidential_amount');
+    const writes = (await allHandlers()).filter((h) => h.method !== 'GET');
+    expect(writes.length).toBeGreaterThanOrEqual(11);
+    for (const { handler, method, name } of writes) {
+      expect((await call(handler, method)).status, name).toBe(403);
+    }
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it('refuses every read without a finance permission', async () => {
+    grant();
+    for (const { handler, method, name } of await allHandlers()) {
+      expect((await call(handler, method)).status, name).toBe(403);
+    }
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it.each(['2027-02-31', '2026-13-01', '2025-02-29'])(
+    'refuses %s, a date that does not exist, before the database',
+    async (date) => {
+      const { POST: addLot } = await MODULES.lots();
+      const { POST: sell } = await MODULES.dispose();
+      const { POST: addCoupon } = await MODULES.coupons();
+      const { POST: addTable } = await MODULES.tables();
+      const requests: Array<[unknown, Record<string, unknown>]> = [
+        [addLot, { ...LOT_BODY, purchase_date: date }],
+        [sell, { ...SALE_BODY, disposal_date: date }],
+        [addCoupon, { ...COUPON_BODY, pay_date: date }],
+        [addTable, { ...TABLE_BODY, effective_from: date }],
+      ];
+      for (const [handler, body] of requests) {
+        const res = await call(handler as Handler, 'POST', body);
+        expect(res.status).toBe(400);
+      }
+      expect(mocks.rpc).not.toHaveBeenCalled();
+    }
+  );
+
+  it('accepts rates with 2 decimals and refuses more', async () => {
+    const { POST } = await MODULES.tables();
+    const withRate = (annual_rate: number) => ({
+      ...TABLE_BODY,
+      cells: [{ annual_rate, band_index: 0, tier_index: 0 }],
+    });
+    for (const rate of [0, 0.07, 8.25, 9.1, 50]) {
+      const res = await call(POST as Handler, 'POST', withRate(rate));
+      expect(res.status, String(rate)).toBeLessThan(300);
+    }
+    mocks.rpc.mockClear();
+    for (const rate of [8.255, 0.001, 9.0001]) {
+      const res = await call(POST as Handler, 'POST', withRate(rate));
+      expect(res.status, String(rate)).toBe(400);
+    }
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['22023', 'Wallet currency must match the product currency'],
+    [
+      '55000',
+      'Cannot record coupon paid on or before an earlier sale of this holding; void that sale first',
+    ],
+    ['55000', 'Void the sale that opened this lot instead of the lot itself'],
+  ])('shows the database refusal %s: %s', async (code, message) => {
+    mocks.rpc.mockResolvedValue({ data: null, error: { code, message } });
+    const { POST } = await MODULES.coupons();
+    const res = await call(POST as Handler, 'POST', COUPON_BODY);
+    expect(res.status).toBeGreaterThanOrEqual(400);
+    expect(res.status).toBeLessThan(500);
+    expect((await res.json()).message).toBe(message);
+  });
+});

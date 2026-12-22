@@ -1,5 +1,5 @@
 import { fromDayNumber, toDayNumber } from './dates';
-import { growAtRate } from './optimiser';
+import { growForDays } from './optimiser';
 import { lastBandDay, rateFor } from './rate-table';
 import type { CouponPayment, InstrumentLot, IsoDate, RateTable } from './types';
 import { certificateReturn } from './valuation';
@@ -106,13 +106,12 @@ export function couponReinvestInterest(
 ): number {
   if (altRateBp <= 0) return 0;
   const buyDay = toDayNumber(item.lot.purchaseDate);
-  const asOfDate = fromDayNumber(asOfDay);
   let extra = 0;
   for (const c of item.coupons) {
     const payDay = toDayNumber(c.payDate);
     if (payDay > buyDay && payDay < asOfDay) {
       const amt = item.lot.quantity * c.amountPerCertificate;
-      extra += growAtRate(amt, altRateBp, c.payDate, asOfDate) - amt;
+      extra += growForDays(amt, altRateBp, asOfDay - payDay) - amt;
     }
   }
   return extra;

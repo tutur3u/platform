@@ -4443,8 +4443,12 @@
       "coupon_per_cert_placeholder": "Nhập số tiền lãi mỗi chứng chỉ bằng VND",
       "disposal_date_label": "Ngày chuyển nhượng",
       "disposal_date_placeholder": "Chọn ngày chuyển nhượng (YYYY-MM-DD)",
+      "expected_proceeds": "Số tiền dự kiến nhận",
       "funding_wallet_label": "Ví nguồn (tùy chọn)",
       "funding_wallet_placeholder": "Chọn ví tiền mặt để chuyển khoản mua",
+      "no_wallet_in_currency": "Chưa có ví {currency} để nhận tiền.",
+      "preview_failed": "Không thể tính giá chuyển nhượng cho ngày này.",
+      "preview_loading": "Đang tính giá chuyển nhượng…",
       "product_label": "Sản phẩm",
       "product_placeholder": "Chọn sản phẩm chứng chỉ",
       "purchase_date_label": "Ngày mua",
@@ -4471,7 +4475,8 @@
     "errors": {
       "action_failed": "Không thể hoàn tất yêu cầu.",
       "idempotency_conflict": "Xung đột yêu cầu: lần gửi trước có thể đã thành công. Đóng và mở lại để tạo mục mới.",
-      "load_failed": "Không thể tải danh mục chứng chỉ tiền gửi."
+      "load_failed": "Không thể tải danh mục chứng chỉ tiền gửi.",
+      "rate_decimals": "Nhập mỗi mức lãi suất với tối đa 2 chữ số thập phân, VD: 6.25."
     },
     "holdings": {
       "col_actions": "Thao tác",
@@ -4513,10 +4518,16 @@
       "legend_table_return": "Lãi theo bảng (tổng thực nhận)",
       "legend_today": "Hôm nay",
       "no_changes": "Không còn mốc đổi lãi suất nào trên bảng này.",
+      "not_held": "Giá trị chuyển nhượng chỉ hiển thị khi lô còn nắm giữ.",
       "pick_lot": "Chọn lô",
       "rate_changes_ahead": "Các mốc thay đổi lãi suất",
       "return_by_sell_date": "Lợi suất theo ngày bán",
-      "sell_on_day": "Bán vào ngày thứ"
+      "sell_on_day": "Bán vào ngày thứ",
+      "status_needs_review": "Chờ duyệt",
+      "status_projected": "Dự kiến",
+      "status_received": "Đã nhận",
+      "status_sold": "Đã bán",
+      "status_void": "Đã hủy"
     },
     "nav_label": "Chứng chỉ tiền gửi",
     "optimiser": {
@@ -4542,9 +4553,12 @@
       "rollover_lot_placeholder": "Chọn lô để so sánh đảo sang bảng hiện hành",
       "rollover_none": "Không chọn",
       "rollover_topup": "Cần bù thêm: {amount}",
+      "rollover_unavailable": "Không thể so sánh đảo lô này sang bảng lãi suất hiện hành.",
       "shortfall": "Phần còn thiếu cần bù: {amount}"
     },
     "projection": {
+      "charts_too_large": "Có quá nhiều lô để vẽ biểu đồ dài như vậy. Hãy chọn kỳ hạn ngắn hơn.",
+      "charts_uncomputable": "Không thể tính biểu đồ từ bảng lãi suất này.",
       "doubling_none": "Thời gian gấp đôi: —",
       "doubling_years": "Gấp đôi sau {years} năm",
       "effective_rate": "Lãi suất thực năm: {rate}%",
@@ -4632,7 +4646,18 @@
       "projection": "Dự phóng",
       "rate_tables": "Bảng lãi suất & mã lô"
     },
-    "title": "Chứng chỉ tiền gửi"
+    "title": "Chứng chỉ tiền gửi",
+    "void": {
+      "coupon_action": "Hủy khoản lãi",
+      "coupon_description": "Bút toán trong ví sẽ bị xóa và giá trị bán của lô tăng trở lại.",
+      "coupon_title": "Hủy khoản lãi ngày {date}?",
+      "disposal_action": "Hủy giao dịch bán",
+      "disposal_description": "Các bút toán trong ví sẽ bị xóa và chứng chỉ trở về lô này.",
+      "disposal_title": "Hủy giao dịch bán ngày {date}?",
+      "lot_action": "Hủy lô",
+      "lot_description": "Các bút toán mua sẽ bị xóa. Lô đã hủy không thể khôi phục.",
+      "lot_title": "Hủy lô mua ngày {date}?"
+    }
   },
   "finance-invoices-module": {
     "disabled_description_admin": "Không gian làm việc này chưa bật Hóa đơn. Hãy bật để tạo và quản lý hóa đơn. Hóa đơn hiện có vẫn được giữ.",

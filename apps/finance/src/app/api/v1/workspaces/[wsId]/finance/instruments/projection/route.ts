@@ -1,5 +1,6 @@
 import {
   callPrivateInstrumentRpc,
+  hasAtMostTwoDecimals,
   instrumentsDisabledResponse,
   isFinanceInstrumentsEnabled,
   IsoDateSchema,
@@ -18,7 +19,9 @@ import {
   DEFAULT_HORIZON_YEARS,
   DEFAULT_INFLATION_BP,
   DEFAULT_ROLL_DAY,
+  estimateProjectionWork,
   lastBandDay,
+  MAX_PROJECTION_WORK,
   prevWeekday,
   type ProjectionLotInput,
   rateChanges,
@@ -29,15 +32,13 @@ import { resolveFinanceRouteAuthContext } from '@tuturuuu/finance-core/route-aut
 import { NextResponse } from 'next/server';
 import {
   type DbPortfolioPayload,
+  productTableOn,
   toLotContext,
   toS1RateTable,
 } from '../portfolio-math';
+import { workspaceToday } from '../workspace-today';
 
 type Params = { params: Promise<{ wsId: string }> };
-
-function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
-}
 
 function parseBoundedNumber(
   raw: string | null,
@@ -49,7 +50,8 @@ function parseBoundedNumber(
   if (raw === null || raw.trim() === '') return fallback;
   const n = Number(raw);
   if (!Number.isFinite(n) || n < min || n > max) return null;
-  if (integer && !Number.isInteger(n)) return null;
+  // Whole years or days, or rates in whole hundredths of a percent.
+  if (integer ? !Number.isInteger(n) : !hasAtMostTwoDecimals(n)) return null;
   return n;
 }
 
@@ -77,7 +79,9 @@ export async function GET(
   }
 
   const url = new URL(request.url);
-  const asOfRaw = url.searchParams.get('asOf') ?? todayIso();
+  const asOfRaw =
+    url.searchParams.get('asOf') ??
+    (await workspaceToday(sbAdmin, normalizedWsId));
   const parsedAsOf = IsoDateSchema.safeParse(asOfRaw);
   if (!parsedAsOf.success) {
     return NextResponse.json(
@@ -214,12 +218,13 @@ export async function GET(
       continue;
     }
 
-    const productActiveRow = (data.rate_tables ?? []).find(
-      (t) => t.product_id === lot.product_id && t.status === 'active'
-    );
     const lotReinvestTable =
-      (productActiveRow ? tablesById.get(productActiveRow.id) : null) ??
-      ctx.table;
+      productTableOn(
+        data.rate_tables ?? [],
+        tablesById,
+        lot.product_id,
+        asOf
+      ) ?? ctx.table;
     if (!fallbackReinvestTable) fallbackReinvestTable = lotReinvestTable;
 
     try {
@@ -324,21 +329,45 @@ export async function GET(
   let lotReturnSeries = null;
   let returnVsCoupons = null;
   let scenarios = null;
+  let chartsUnavailable: 'too_large' | 'uncomputable' | null = null;
 
   if (!hideAggregates && projInputs.length > 0 && reinvestTable) {
     const safeRollDay = Math.min(rollDay, lastBandDay(reinvestTable));
-    lotReturnSeries = buildLotReturnSeries(projInputs, asOf);
-    returnVsCoupons = buildReturnVsCouponsSeries(projInputs, asOf);
-    scenarios = simulateFourScenarios(projInputs, {
+    const work = estimateProjectionWork(projInputs, {
       today: asOf,
-      reinvestTable,
       horizonYears,
       rollDay: safeRollDay,
-      baseRateOffsetBp: Math.round(rateOffsetPct * 100),
-      wholeCertificates: true,
-      alternativeRateBp: Math.round(altRatePct * 100),
-      inflationBp: Math.round(inflationPct * 100),
+      reinvestTable,
     });
+    if (work > MAX_PROJECTION_WORK) {
+      chartsUnavailable = 'too_large';
+    } else {
+      try {
+        const series = buildLotReturnSeries(projInputs, asOf);
+        const versusCoupons = buildReturnVsCouponsSeries(
+          projInputs,
+          asOf,
+          series
+        );
+        scenarios = simulateFourScenarios(projInputs, {
+          today: asOf,
+          reinvestTable,
+          horizonYears,
+          rollDay: safeRollDay,
+          baseRateOffsetBp: Math.round(rateOffsetPct * 100),
+          wholeCertificates: true,
+          alternativeRateBp: Math.round(altRatePct * 100),
+          inflationBp: Math.round(inflationPct * 100),
+        });
+        lotReturnSeries = series;
+        returnVsCoupons = versusCoupons;
+      } catch (err) {
+        // A table that prices no reinvested amount, or amounts past what can
+        // be added exactly. The tiles and the lots are still right.
+        if (!(err instanceof RangeError)) throw err;
+        chartsUnavailable = 'uncomputable';
+      }
+    }
   }
 
   return NextResponse.json({
@@ -365,6 +394,7 @@ export async function GET(
           nextRateChange: earliestNextChange,
         },
     lots: lotRows,
+    chartsUnavailable,
     lotReturnSeries,
     returnVsCoupons,
     scenarios,

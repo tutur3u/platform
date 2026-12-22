@@ -386,6 +386,14 @@ export function ProjectionView({
             </CardContent>
           </Card>
 
+          {!hideTotals && data.chartsUnavailable && (
+            <Alert>
+              <AlertDescription>
+                {t(`projection.charts_${data.chartsUnavailable}`)}
+              </AlertDescription>
+            </Alert>
+          )}
+
           {!hideTotals && data.scenarios && (
             <Card>
               <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">

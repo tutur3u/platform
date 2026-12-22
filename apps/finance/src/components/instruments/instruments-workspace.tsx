@@ -11,6 +11,8 @@ import {
   AddLotDialog,
   RecordCouponDialog,
   SellLotDialog,
+  VoidRecordDialog,
+  type VoidTarget,
 } from './instrument-dialogs';
 import { LotDetailView } from './lot-detail-view';
 import { OptimiserView } from './optimiser-view';
@@ -68,6 +70,7 @@ export function InstrumentsWorkspace({
   const [addLotOpen, setAddLotOpen] = useState(false);
   const [sellLot, setSellLot] = useState<InstrumentLotRow | null>(null);
   const [couponLot, setCouponLot] = useState<InstrumentLotRow | null>(null);
+  const [voidTarget, setVoidTarget] = useState<VoidTarget | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
@@ -121,10 +124,12 @@ export function InstrumentsWorkspace({
     await refresh();
   }
 
+  // Only held lots are priced, so a sold or void lot has no valuation. Another
+  // lot's figures must never stand in for it.
+  const selectedLot =
+    portfolio.lots.find((l) => l.id === selectedLotId) ?? portfolio.lots[0];
   const selectedValuation =
-    valuation?.lots.find((v) => v.lotId === selectedLotId) ??
-    valuation?.lots[0] ??
-    null;
+    valuation?.lots.find((v) => v.lotId === selectedLot?.id) ?? null;
 
   return (
     <div className="space-y-6 p-4 md:p-6">
@@ -181,6 +186,8 @@ export function InstrumentsWorkspace({
             onSelectLot={setSelectedLotId}
             valuation={selectedValuation}
             currency={currency}
+            canManage={canManage}
+            onVoid={setVoidTarget}
           />
         </TabsContent>
 
@@ -229,6 +236,7 @@ export function InstrumentsWorkspace({
           if (!open) setSellLot(null);
         }}
         wsId={wsId}
+        products={portfolio.products}
         wallets={wallets}
         onSold={refresh}
       />
@@ -239,8 +247,18 @@ export function InstrumentsWorkspace({
           if (!open) setCouponLot(null);
         }}
         wsId={wsId}
+        products={portfolio.products}
         wallets={wallets}
         onRecorded={refresh}
+      />
+
+      <VoidRecordDialog
+        target={voidTarget}
+        onOpenChange={(open) => {
+          if (!open) setVoidTarget(null);
+        }}
+        wsId={wsId}
+        onVoided={refresh}
       />
     </div>
   );

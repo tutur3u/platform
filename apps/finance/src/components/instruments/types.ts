@@ -231,6 +231,8 @@ export interface OptimiserResponse {
     topUp: number;
     gain: number;
   } | null;
+  /** Why the rollover could not be compared, when one was asked for. */
+  rolloverError?: string | null;
 }
 
 export interface ProjectionMilestoneItem {
@@ -302,6 +304,8 @@ export interface ProjectionResponse {
     } | null;
   } | null;
   lots: ProjectionLotSummaryRow[];
+  /** Why the charts are missing while the tiles and lots are still right. */
+  chartsUnavailable?: 'too_large' | 'uncomputable' | null;
   lotReturnSeries: Array<{
     date: string;
     isProjected: boolean;

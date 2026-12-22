@@ -46,6 +46,48 @@ function parseNeedSpec(raw: string): { amount: number; date: string } {
   return { amount, date };
 }
 
+/**
+ * Sends a money-recording request under an id the caller can reuse. The server
+ * records one id once, so a retry with the same id is safe when the reply was
+ * lost. The id goes to stderr first, where it survives a killed process and
+ * stays out of --json output.
+ */
+async function sendWithRequestId<T>(
+  flags: Record<string, FlagValue>,
+  send: (id: string) => Promise<T>
+): Promise<T> {
+  const id = strFlag(flags, 'id') ?? randomUUID();
+  process.stderr.write(`Request id: ${id}\n`);
+  try {
+    return await send(id);
+  } catch (error) {
+    const status = (error as { status?: unknown } | null)?.status;
+    const refused = typeof status === 'number' && status >= 400 && status < 500;
+    if (!refused) {
+      process.stderr.write(
+        `This may already be recorded. To retry without recording it twice, run the same command with --id ${id}\n`
+      );
+    }
+    throw error;
+  }
+}
+
+/** Shows the record and stops unless the void was confirmed with --yes. */
+function confirmVoid(
+  flags: Record<string, FlagValue>,
+  json: boolean,
+  record: Record<string, unknown>
+): boolean {
+  const dryRun = boolFlag(flags, 'dry-run');
+  if (!dryRun && boolFlag(flags, 'yes')) return true;
+  render(
+    { dryRun: true, requiresConfirmation: !dryRun, ...record },
+    { financeResource: 'instruments-void-preview', group: 'finance', json }
+  );
+  if (!dryRun) throw new Error('Re-run with --yes to confirm the void.');
+  return false;
+}
+
 export async function handleInstruments(
   input: FinanceCommandInput,
   section: string
@@ -222,21 +264,23 @@ export async function handleInstruments(
         throw new Error('lots add requires --product, --qty, and --date.');
       }
       render(
-        await api.createLot(workspaceId, {
-          id: strFlag(flags, 'id') ?? randomUUID(),
-          product_id: productId,
-          quantity: qty,
-          purchase_date: date,
-          rate_table_id: strFlag(flags, 'rate-table') ?? null,
-          series_id: strFlag(flags, 'series-id') ?? null,
-          underlying_series: strFlag(flags, 'series') ?? null,
-          coupon_anchor_date: strFlag(flags, 'coupon-anchor') ?? null,
-          seller_name: strFlag(flags, 'seller') ?? null,
-          bank_reference: strFlag(flags, 'ref') ?? null,
-          is_confidential: boolFlag(flags, 'confidential'),
-          funding_wallet_id: strFlag(flags, 'from-wallet') ?? null,
-          link_to_transaction_id: strFlag(flags, 'link-transaction') ?? null,
-        }),
+        await sendWithRequestId(flags, (id) =>
+          api.createLot(workspaceId, {
+            id,
+            product_id: productId,
+            quantity: qty,
+            purchase_date: date,
+            rate_table_id: strFlag(flags, 'rate-table') ?? null,
+            series_id: strFlag(flags, 'series-id') ?? null,
+            underlying_series: strFlag(flags, 'series') ?? null,
+            coupon_anchor_date: strFlag(flags, 'coupon-anchor') ?? null,
+            seller_name: strFlag(flags, 'seller') ?? null,
+            bank_reference: strFlag(flags, 'ref') ?? null,
+            is_confidential: boolFlag(flags, 'confidential'),
+            funding_wallet_id: strFlag(flags, 'from-wallet') ?? null,
+            link_to_transaction_id: strFlag(flags, 'link-transaction') ?? null,
+          })
+        ),
         { financeResource: 'instruments-lots', group: 'finance', json }
       );
       return;
@@ -257,7 +301,14 @@ export async function handleInstruments(
       const lotObj = (lotDetail.lot ?? lotDetail) as {
         quantity?: number | null;
         is_redacted?: boolean;
+        disposals?: Array<{ id?: string }> | null;
       };
+      // Only held lots can be priced. A sale already recorded under this id is
+      // a retry, and the server answers it with what was recorded.
+      const retryId = strFlag(flags, 'id');
+      const alreadyRecorded =
+        retryId !== undefined &&
+        (lotObj.disposals ?? []).some((sale) => sale.id === retryId);
       let quantity: number;
       if (sellOne) {
         quantity = 1;
@@ -275,12 +326,17 @@ export async function handleInstruments(
         quantity = lotObj.quantity;
       }
 
-      const preview = await api.getValue(workspaceId, {
-        lotId: arg,
-        on: date,
-        quantity: String(quantity),
-        changes: '0',
-      });
+      const dryRun = boolFlag(flags, 'dry-run');
+      const confirmed = boolFlag(flags, 'yes');
+      const skipPreview = alreadyRecorded && confirmed && !dryRun;
+      const preview = skipPreview
+        ? {}
+        : await api.getValue(workspaceId, {
+            lotId: arg,
+            on: date,
+            quantity: String(quantity),
+            changes: '0',
+          });
       const previewLots = Array.isArray(preview.lots)
         ? (preview.lots as Array<{
             lotId?: string;
@@ -292,10 +348,11 @@ export async function handleInstruments(
         : [];
       const previewLot = previewLots.find((l) => l.lotId === arg);
       if (
-        !previewLot ||
-        previewLot.isRedacted ||
-        !previewLot.breakdown ||
-        previewLot.quantity !== quantity
+        !skipPreview &&
+        (!previewLot ||
+          previewLot.isRedacted ||
+          !previewLot.breakdown ||
+          previewLot.quantity !== quantity)
       ) {
         throw new Error(
           previewLot?.error ??
@@ -303,8 +360,6 @@ export async function handleInstruments(
         );
       }
 
-      const dryRun = boolFlag(flags, 'dry-run');
-      const confirmed = boolFlag(flags, 'yes');
       const received = numFlag(flags, 'received');
 
       if (dryRun || !confirmed) {
@@ -340,18 +395,45 @@ export async function handleInstruments(
       }
 
       render(
-        await api.disposeLot(workspaceId, arg, {
-          id: strFlag(flags, 'id') ?? randomUUID(),
-          disposal_date: date,
-          quantity,
-          counterparty_name: counterparty,
-          receiving_wallet_id: toWallet,
-          received_amount: received ?? null,
-          accept_bank_figure: boolFlag(flags, 'accept-bank-figure'),
-          source: 'cli',
-        }),
+        await sendWithRequestId(flags, (id) =>
+          api.disposeLot(workspaceId, arg, {
+            id,
+            disposal_date: date,
+            quantity,
+            counterparty_name: counterparty,
+            receiving_wallet_id: toWallet,
+            received_amount: received ?? null,
+            accept_bank_figure: boolFlag(flags, 'accept-bank-figure'),
+            source: 'cli',
+          })
+        ),
         { financeResource: 'instruments-disposal', group: 'finance', json }
       );
+      return;
+    }
+    if (sub === 'void') {
+      if (!arg) throw new Error('Missing lot id.');
+      if (!confirmVoid(flags, json, { void: 'lot', lotId: arg })) return;
+      render(await api.voidLot(workspaceId, arg), {
+        financeResource: 'instruments-lots',
+        group: 'finance',
+        json,
+      });
+      return;
+    }
+    if (sub === 'void-sale') {
+      const saleId = strFlag(flags, 'sale');
+      if (!arg || !saleId) {
+        throw new Error('lots void-sale requires <lot-id> and --sale <id>.');
+      }
+      if (!confirmVoid(flags, json, { void: 'sale', lotId: arg, saleId })) {
+        return;
+      }
+      render(await api.voidDisposal(workspaceId, arg, saleId), {
+        financeResource: 'instruments-disposal',
+        group: 'finance',
+        json,
+      });
       return;
     }
     throw new Error(`Unknown instruments lots action: ${sub}`);
@@ -375,16 +457,33 @@ export async function handleInstruments(
         throw new Error('coupons add requires --date and --amount.');
       }
       render(
-        await api.recordCoupon(workspaceId, arg, {
-          id: strFlag(flags, 'id') ?? randomUUID(),
-          pay_date: date,
-          amount_per_certificate: amount,
-          receiving_wallet_id: strFlag(flags, 'to-wallet') ?? null,
-          source: strFlag(flags, 'description') ? 'receipt' : 'manual',
-          receipt_description: strFlag(flags, 'description') ?? null,
-        }),
+        await sendWithRequestId(flags, (id) =>
+          api.recordCoupon(workspaceId, arg, {
+            id,
+            pay_date: date,
+            amount_per_certificate: amount,
+            receiving_wallet_id: strFlag(flags, 'to-wallet') ?? null,
+            source: strFlag(flags, 'description') ? 'receipt' : 'manual',
+            receipt_description: strFlag(flags, 'description') ?? null,
+          })
+        ),
         { financeResource: 'instruments-coupons', group: 'finance', json }
       );
+      return;
+    }
+    if (sub === 'void') {
+      const couponId = strFlag(flags, 'coupon');
+      if (!arg || !couponId) {
+        throw new Error('coupons void requires <lot-id> and --coupon <id>.');
+      }
+      if (!confirmVoid(flags, json, { void: 'coupon', lotId: arg, couponId })) {
+        return;
+      }
+      render(await api.voidCoupon(workspaceId, arg, couponId), {
+        financeResource: 'instruments-coupons',
+        group: 'finance',
+        json,
+      });
       return;
     }
     if (sub === 'review') {

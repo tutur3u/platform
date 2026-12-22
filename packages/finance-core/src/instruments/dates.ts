@@ -38,3 +38,15 @@ export function addMonths(date: IsoDate, months: number): IsoDate {
   const target = Date.UTC(y, m, Math.min(base.getUTCDate(), lastDay));
   return fromDayNumber(target / MS_PER_DAY);
 }
+
+/** Today's calendar date in `timeZone` (the runtime's own zone if omitted). */
+export function todayIn(timeZone?: string, now: Date = new Date()): IsoDate {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    day: '2-digit',
+    month: '2-digit',
+    timeZone,
+    year: 'numeric',
+  }).formatToParts(now);
+  const part = (type: string) => parts.find((p) => p.type === type)?.value;
+  return `${part('year')}-${part('month')}-${part('day')}`;
+}

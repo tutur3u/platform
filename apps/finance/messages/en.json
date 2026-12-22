@@ -4443,8 +4443,12 @@
       "coupon_per_cert_placeholder": "Enter amount per certificate in VND",
       "disposal_date_label": "Sale date",
       "disposal_date_placeholder": "Select sale date (YYYY-MM-DD)",
+      "expected_proceeds": "Expected proceeds",
       "funding_wallet_label": "Funding wallet (optional)",
       "funding_wallet_placeholder": "Select cash wallet for buy transfer",
+      "no_wallet_in_currency": "No {currency} wallet to receive this sale.",
+      "preview_failed": "This sale cannot be priced for that date.",
+      "preview_loading": "Pricing this sale…",
       "product_label": "Product",
       "product_placeholder": "Select certificate product",
       "purchase_date_label": "Purchase date",
@@ -4471,7 +4475,8 @@
     "errors": {
       "action_failed": "Could not complete request.",
       "idempotency_conflict": "Request conflict: a previous submission may already have succeeded. Close and reopen to start a new entry.",
-      "load_failed": "Could not load certificates portfolio."
+      "load_failed": "Could not load certificates portfolio.",
+      "rate_decimals": "Enter every rate with at most 2 decimals, e.g. 6.25."
     },
     "holdings": {
       "col_actions": "Actions",
@@ -4513,10 +4518,16 @@
       "legend_table_return": "Table return (total earned)",
       "legend_today": "Today",
       "no_changes": "No further rate changes on this table.",
+      "not_held": "Sell-back values are shown only while a lot is held.",
       "pick_lot": "Select a lot",
       "rate_changes_ahead": "Rate changes ahead",
       "return_by_sell_date": "Return by sell date",
-      "sell_on_day": "Sell on day"
+      "sell_on_day": "Sell on day",
+      "status_needs_review": "Needs review",
+      "status_projected": "Projected",
+      "status_received": "Received",
+      "status_sold": "Sold",
+      "status_void": "Void"
     },
     "nav_label": "Certificates",
     "optimiser": {
@@ -4542,9 +4553,12 @@
       "rollover_lot_placeholder": "Select a lot to test rollover",
       "rollover_none": "None",
       "rollover_topup": "Top-up required: {amount}",
+      "rollover_unavailable": "This lot cannot be compared with a rollover on the current rate table.",
       "shortfall": "Shortfall to cover: {amount}"
     },
     "projection": {
+      "charts_too_large": "There are too many lots for charts this long. Choose a shorter horizon.",
+      "charts_uncomputable": "Charts cannot be calculated from this rate table.",
       "doubling_none": "Doubling time: —",
       "doubling_years": "Doubles every {years} years",
       "effective_rate": "Effective annual rate: {rate}%",
@@ -4632,7 +4646,18 @@
       "projection": "Projection",
       "rate_tables": "Rate tables & series"
     },
-    "title": "Certificates of deposit"
+    "title": "Certificates of deposit",
+    "void": {
+      "coupon_action": "Void coupon",
+      "coupon_description": "Its wallet entry is removed and the sale value of this lot goes back up.",
+      "coupon_title": "Void the coupon of {date}?",
+      "disposal_action": "Void sale",
+      "disposal_description": "Its wallet entries are removed and the certificates return to this lot.",
+      "disposal_title": "Void the sale of {date}?",
+      "lot_action": "Void lot",
+      "lot_description": "Its purchase entries are removed. A void lot cannot be restored.",
+      "lot_title": "Void the lot bought on {date}?"
+    }
   },
   "finance-invoices-module": {
     "disabled_description_admin": "Invoices are not enabled for this workspace. Turn them on to create and manage invoices. Existing invoices are kept.",

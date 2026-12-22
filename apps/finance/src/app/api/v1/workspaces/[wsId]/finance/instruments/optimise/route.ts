@@ -1,10 +1,13 @@
 import {
+  AnnualRateSchema,
   callPrivateInstrumentRpc,
+  hasAtMostTwoDecimals,
   instrumentsDisabledResponse,
   isFinanceInstrumentsEnabled,
   IsoDateSchema,
   mapInstrumentRpcError,
   PositiveMoneySchema,
+  RATE_DECIMALS_MESSAGE,
 } from '@tuturuuu/apis/finance/instruments/shared';
 import {
   type FinanceRouteAuthContext,
@@ -31,19 +34,26 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import {
   type DbPortfolioPayload,
+  productTableOn,
   toLotContext,
   toS1RateTable,
 } from '../portfolio-math';
+import { workspaceToday } from '../workspace-today';
 
 type Params = { params: Promise<{ wsId: string }> };
 
 const OptimiseBodySchema = z.object({
   from: IsoDateSchema.optional(),
   horizon: IsoDateSchema,
-  alternative_rate: z.number().min(0).max(50),
+  alternative_rate: AnnualRateSchema,
   reinvest: z.boolean().optional(),
   roll_day: z.number().int().min(1).max(3650).optional(),
-  rate_offset: z.number().min(-20).max(20).optional(),
+  rate_offset: z
+    .number()
+    .min(-20)
+    .max(20)
+    .refine(hasAtMostTwoDecimals, RATE_DECIMALS_MESSAGE)
+    .optional(),
   cash_need: z
     .object({
       amount: PositiveMoneySchema,
@@ -53,17 +63,12 @@ const OptimiseBodySchema = z.object({
   rollover_lot_id: z.guid().optional(),
 });
 
-function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
-}
-
-/** The lot as held, and the same certificates bought today on the active table. */
+/** The lot as held, and the same certificates bought on `from`. */
 function rolloverContexts(
-  current: LotContext | undefined,
-  activeTable: RateTable | null,
+  current: LotContext,
+  activeTable: RateTable,
   from: string
-): { current: LotContext; fresh: LotContext } | null {
-  if (!current || !activeTable) return null;
+): { current: LotContext; fresh: LotContext } {
   return {
     current,
     fresh: {
@@ -81,6 +86,10 @@ function rolloverContexts(
       coupons: [],
     },
   };
+}
+
+function rolloverMessage(err: unknown): string {
+  return err instanceof Error ? err.message : 'Unable to compare a rollover';
 }
 
 export async function POST(
@@ -121,7 +130,8 @@ export async function POST(
     );
   }
 
-  const from = parsed.data.from ?? todayIso();
+  const from =
+    parsed.data.from ?? (await workspaceToday(sbAdmin, normalizedWsId));
   const horizon = parsed.data.horizon;
   if (horizon < from) {
     return NextResponse.json(
@@ -163,12 +173,8 @@ export async function POST(
   const seriesById = new Map((data.series ?? []).map((s) => [s.id, s]));
 
   const lotRows = data.lots ?? [];
-  const activeTableFor = (productId: string) => {
-    const row = (data.rate_tables ?? []).find(
-      (t) => t.product_id === productId && t.status === 'active'
-    );
-    return (row ? tablesById.get(row.id) : null) ?? null;
-  };
+  const activeTableFor = (productId: string) =>
+    productTableOn(data.rate_tables ?? [], tablesById, productId, from);
   const contextsById = new Map<string, LotContext>();
   let work = 0;
   for (const lot of lotRows) {
@@ -185,13 +191,19 @@ export async function POST(
     if (parsed.data.cash_need) work += scanWork;
   }
   const rolloverRow = lotRows.find((l) => l.id === parsed.data.rollover_lot_id);
-  const rollover = rolloverRow
-    ? rolloverContexts(
-        contextsById.get(rolloverRow.id),
-        activeTableFor(rolloverRow.product_id),
-        from
-      )
-    : null;
+  const rolloverLot = rolloverRow && contextsById.get(rolloverRow.id);
+  const rolloverTable = rolloverRow && activeTableFor(rolloverRow.product_id);
+  let rollover: ReturnType<typeof rolloverContexts> | null = null;
+  let rolloverError: string | null = null;
+  if (rolloverLot && rolloverTable) {
+    try {
+      rollover = rolloverContexts(rolloverLot, rolloverTable, from);
+    } catch (err) {
+      rolloverError = rolloverMessage(err);
+    }
+  } else if (rolloverRow) {
+    rolloverError = 'Rate table unavailable for lot';
+  }
   if (rollover) {
     work +=
       estimateOptimiserWork(rollover.current, planOpts) +
@@ -328,22 +340,26 @@ export async function POST(
       );
     }
     if (rollover) {
-      const cmp = compareRollover(rollover.current, rollover.fresh, planOpts);
-      rolloverPlan = {
-        lotId: rolloverRow.id,
-        keep: {
-          saleDate: cmp.keep.saleDate,
-          daysHeld: cmp.keep.daysHeld,
-          value: Math.round(cmp.keep.value),
-        },
-        roll: {
-          saleDate: cmp.roll.saleDate,
-          daysHeld: cmp.roll.daysHeld,
-          value: Math.round(cmp.roll.value),
-        },
-        topUp: cmp.topUp,
-        gain: Math.round(cmp.gain),
-      };
+      try {
+        const cmp = compareRollover(rollover.current, rollover.fresh, planOpts);
+        rolloverPlan = {
+          lotId: rolloverRow.id,
+          keep: {
+            saleDate: cmp.keep.saleDate,
+            daysHeld: cmp.keep.daysHeld,
+            value: Math.round(cmp.keep.value),
+          },
+          roll: {
+            saleDate: cmp.roll.saleDate,
+            daysHeld: cmp.roll.daysHeld,
+            value: Math.round(cmp.roll.value),
+          },
+          topUp: cmp.topUp,
+          gain: Math.round(cmp.gain),
+        };
+      } catch (err) {
+        rolloverError = rolloverMessage(err);
+      }
     }
   }
 
@@ -372,5 +388,6 @@ export async function POST(
     lots: lotPlans,
     cashNeed,
     rollover: rolloverPlan,
+    rolloverError,
   });
 }
