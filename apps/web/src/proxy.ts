@@ -1153,7 +1153,7 @@ export const config = {
     // `/roadmap` reaches the proxy for mounted assets; see proxy-matcher.test.
     '/roadmap',
     '/roadmap/:path*',
-    '/((?!(?:_next/static|\\.well-known)(?:/|$)|_next/image$|serwist/sw\\.js(?:\\.map)?$|(?:favicon\\.ico|robots\\.txt|sitemap\\.xml|site\\.webmanifest|manifest\\.webmanifest|sw\\.js(?:\\.map)?)$|(?:media/(?:(?:apps/tutrack/bank|apps/tutrack/mobile|background|branding|facebook-reactions|field-guide|integrations|logos|logos/nova|logos/upskii|marketing/education|marketing/events/women-in-tech|partners|privacy|sounds|story)/)?|screenshots/)?[^/]+\\.(?:svg|png|jpg|jpeg|mp3|wav|ogg|m4a|pdf|gif|webp|woff|woff2|ico|avif)$).*)',
+    '/((?!(?:_next/static|\\.well-known)(?:/|$)|_next/image$|serwist/sw\\.js(?:\\.map)?$|(?:favicon\\.ico|robots\\.txt|sitemap\\.xml|site\\.webmanifest|manifest\\.webmanifest|sw\\.js(?:\\.map)?)$|(?:media/(?:(?:apps/tutrack/bank|apps/tutrack/mobile|background|branding|facebook-reactions|field-guide|integrations|logos|logos/nova|logos/upskii|marketing/education|marketing/events/women-in-tech|partners|privacy|services|services/projects|sounds|story)/)?|screenshots/)?[^/]+\\.(?:svg|png|jpg|jpeg|mp3|wav|ogg|m4a|pdf|gif|webp|woff|woff2|ico|avif)$).*)',
     { source: '/(.+\\.\\w+)', has: [{ type: 'header', key: 'content-type' }] },
     { source: '/(.+\\.\\w+)', has: [{ type: 'header', key: 'next-action' }] },
     { source: '/(.+\\.\\w+)', has: [{ type: 'header', key: 'x-rsc-action' }] },
