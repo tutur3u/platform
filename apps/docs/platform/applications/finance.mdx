@@ -385,7 +385,8 @@ rule, and so do sale and invoice edits, sale deletion, bulk saves, inventory
 reconciliation and the assistant.
 A transaction belongs to one transfer. Linking a pair returns 409 when either
 row is already in a transfer, and the database refuses such a link as well.
-Older data can still hold a row in two transfers; deleting one returns 409.
+Older data can still hold a row in two transfers; editing or deleting any row
+reached that way returns 409, because the change would pass to every wallet in it.
 
 The database refuses four deletes that would silently remove records elsewhere.
 Each fails with SQLSTATE `23503` and a fixed message:

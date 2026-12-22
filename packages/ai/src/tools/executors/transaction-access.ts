@@ -20,8 +20,8 @@ export async function getTransactionChangeError(
   const wsId = getWorkspaceContextWorkspaceId(ctx);
   const links = await loadTransferLinks(ctx.supabase, [transactionId]);
   if (!links) return 'Could not check whether this is a transfer';
-  if (action === 'delete' && hasTransferChain(links))
-    return 'This transfer is linked to another transfer, so it cannot be deleted';
+  if (hasTransferChain(links))
+    return `This transfer is linked to another transfer, so it cannot be ${action === 'delete' ? 'deleted' : 'changed'}`;
 
   const transactionIds = [
     transactionId,

@@ -10,7 +10,7 @@ import {
 } from '@tuturuuu/utils/finance/transfer-links';
 import { NextResponse } from 'next/server';
 import { getFinanceRouteContext } from '../../request-access';
-import { TRANSFER_CHAIN_MESSAGE } from '../../transfers/linked-transaction-access';
+import { TRANSFER_CHAIN_MESSAGES } from '../../transfers/linked-transaction-access';
 import { validateFinanceWalletWriteAccess } from '../../workspace-references';
 import {
   type DeleteTransactionOptions,
@@ -62,7 +62,8 @@ export async function deleteTransaction(
   const links = await loadTransferLinks(sbAdmin, [transactionId]);
   if (!links) return message('Error checking transfer link', 500);
   // A row in two transfers would take rows of a third wallet with it.
-  if (hasTransferChain(links)) return message(TRANSFER_CHAIN_MESSAGE, 409);
+  if (hasTransferChain(links))
+    return message(TRANSFER_CHAIN_MESSAGES.delete, 409);
   const linkedIds = linkedTransactionIds(links, [transactionId]);
 
   for (const linkedId of linkedIds) {

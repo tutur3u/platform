@@ -7,7 +7,7 @@ const mocks = vi.hoisted(() => {
   const getWorkspaceConfig = vi.fn();
   const normalizeWorkspaceId = vi.fn();
   const linkedUserSingle = vi.fn();
-  const linkedTransferToIn = vi.fn();
+  const transferLinks = vi.fn();
   const walletIn = vi.fn();
   const adminTransactionSelectIn = vi.fn();
   const adminTransactionUpsert = vi.fn();
@@ -98,12 +98,7 @@ const mocks = vi.hoisted(() => {
       if (table === 'workspace_wallet_transfers') {
         return {
           insert: transferInsert,
-          select: vi.fn(() => ({
-            in: vi.fn(() => ({
-              in: linkedTransferToIn,
-            })),
-            or: linkedTransferToIn,
-          })),
+          select: vi.fn(() => ({ or: transferLinks })),
           delete: vi.fn(() => ({
             eq: vi.fn(() => ({
               eq: transferDeleteSecondEq,
@@ -134,7 +129,7 @@ const mocks = vi.hoisted(() => {
     adminTransactionUpsert,
     getPermissions,
     getWorkspaceConfig,
-    linkedTransferToIn,
+    transferLinks,
     linkedUserSingle,
     normalizeWorkspaceId,
     sessionSupabase,
@@ -171,7 +166,7 @@ vi.mock('@tuturuuu/utils/workspace-helper', () => {
 });
 
 function mockLinkedTransfer() {
-  mocks.linkedTransferToIn.mockResolvedValue({
+  mocks.transferLinks.mockResolvedValue({
     data: [
       {
         from_transaction_id: '11111111-1111-4111-8111-111111111111',
@@ -226,7 +221,7 @@ describe('transfers route', () => {
       ],
       error: null,
     });
-    mocks.linkedTransferToIn.mockResolvedValue({
+    mocks.transferLinks.mockResolvedValue({
       data: [],
       error: null,
     });

@@ -559,6 +559,29 @@ describe('finance write boundaries', () => {
     expect((await editTransaction()).status).toBe(200);
     expect(state.writes).toEqual(['wallet_transactions']);
   });
+  it.each(['note', 'amount', 'transfer'])(
+    'changes nothing when the %s edit reaches a second transfer',
+    async (edit) => {
+      state.rows.wallet_transactions?.push({ id: T3, wallet_id: W3 });
+      state.rows.workspace_wallets?.push({
+        id: W3,
+        ws_id: WS,
+        currency: 'USD',
+      });
+      state.rows.workspace_wallet_transfers?.push({
+        from_transaction_id: T2,
+        to_transaction_id: T3,
+      });
+      const response =
+        edit === 'transfer'
+          ? await moveTransfer('PUT')
+          : await editTransaction(
+              edit === 'note' ? { description: 'Rent' } : { amount: 10 }
+            );
+      expect(response.status).toBe(409);
+      expect(state.writes).toEqual([]);
+    }
+  );
   it.each([
     ['origin', { from_transaction_id: ID, to_transaction_id: T2 }],
     ['destination', { from_transaction_id: T2, to_transaction_id: ID }],

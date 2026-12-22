@@ -2,7 +2,10 @@ import {
   canReassignFinanceWallet,
   canUseRequestedFinanceWalletOnCreate,
 } from '@tuturuuu/utils/finance';
-import { loadTransferLinks } from '@tuturuuu/utils/finance/transfer-links';
+import {
+  hasTransferChain,
+  loadTransferLinks,
+} from '@tuturuuu/utils/finance/transfer-links';
 import {
   getWorkspaceConfig,
   verifyWorkspaceMembershipType,
@@ -14,6 +17,7 @@ import {
 } from '../request-access';
 import { validateTransactionTagIdsForWorkspace } from '../transactions/tag-enrichment';
 import { notifyTransferIntegrityIncident } from './integrity';
+import { TRANSFER_CHAIN_MESSAGES } from './linked-transaction-access';
 import {
   MigrateTransferSchema,
   TransferSchema,
@@ -360,27 +364,29 @@ export async function PUT(
     data.destination_transaction_id,
   ];
 
-  const { data: linkedTransfers, error: linkedTransfersError } = await sbAdmin
-    .from('workspace_wallet_transfers')
-    .select('from_transaction_id, to_transaction_id')
-    .in('from_transaction_id', pairTransactionIds)
-    .in('to_transaction_id', pairTransactionIds);
-
-  const linkedTransfer = linkedTransfers?.find((transfer) => {
-    const idSet = new Set([
-      transfer.from_transaction_id,
-      transfer.to_transaction_id,
-    ]);
-    return (
-      idSet.has(data.origin_transaction_id) &&
-      idSet.has(data.destination_transaction_id)
+  const links = await loadTransferLinks(sbAdmin, pairTransactionIds);
+  if (!links) {
+    return NextResponse.json(
+      { message: 'Error checking transfer link' },
+      { status: 500 }
     );
-  });
-
-  if (linkedTransfersError || !linkedTransfer) {
+  }
+  const isTransfer = links.some(
+    (link) =>
+      pairTransactionIds.includes(link.from_transaction_id) &&
+      pairTransactionIds.includes(link.to_transaction_id)
+  );
+  if (!isTransfer) {
     return NextResponse.json(
       { message: 'Transfer not found' },
       { status: 404 }
+    );
+  }
+  // The database would pass the new values on to the rows of the other transfer.
+  if (hasTransferChain(links)) {
+    return NextResponse.json(
+      { message: TRANSFER_CHAIN_MESSAGES.update },
+      { status: 409 }
     );
   }
 

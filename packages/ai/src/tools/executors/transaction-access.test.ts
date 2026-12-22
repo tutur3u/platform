@@ -127,6 +127,21 @@ describe('assistant transaction edits', () => {
     expect(writes).toHaveLength(2);
   });
 
+  it.each(['out', 'in', 'third'])(
+    'leaves %s alone when its transfer is linked to another transfer',
+    async (transactionId) => {
+      rows.workspace_wallet_transfers?.push({
+        from_transaction_id: 'in',
+        to_transaction_id: 'third',
+      });
+      await expect(edit(transactionId)).resolves.toEqual({
+        error:
+          'This transfer is linked to another transfer, so it cannot be changed',
+      });
+      expect(writes).toEqual([]);
+    }
+  );
+
   it('asks for the confidential permission when either side needs it', async () => {
     rows.wallet_transactions = [
       { id: 'out', wallet_id: 'cash' },

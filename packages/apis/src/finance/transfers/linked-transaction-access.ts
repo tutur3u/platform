@@ -15,8 +15,13 @@ export type LinkedTransactionContext = Pick<
   user: Pick<FinanceRouteContext['user'], 'id'>;
 };
 
-export const TRANSFER_CHAIN_MESSAGE =
-  'This transfer is linked to another transfer, so it cannot be deleted';
+/** Changing one row of a chain also changes rows the caller did not name. */
+export const TRANSFER_CHAIN_MESSAGES = {
+  delete:
+    'This transfer is linked to another transfer, so it cannot be deleted',
+  update:
+    'This transfer is linked to another transfer, so it cannot be changed',
+} as const;
 
 const message = (text: string, status: number) =>
   NextResponse.json({ message: text }, { status });
@@ -35,8 +40,8 @@ export async function validateLinkedTransactionAccess(
   const { normalizedWsId, permissions, sbAdmin } = context;
   const links = await loadTransferLinks(sbAdmin, transactionIds);
   if (!links) return message('Error checking transfer link', 500);
-  if (action === 'delete' && hasTransferChain(links))
-    return message(TRANSFER_CHAIN_MESSAGE, 409);
+  if (hasTransferChain(links))
+    return message(TRANSFER_CHAIN_MESSAGES[action], 409);
 
   const linkedIds = linkedTransactionIds(links, transactionIds);
   if (linkedIds.length === 0) return null;
