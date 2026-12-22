@@ -181,7 +181,8 @@ describe('subscription invoice coverage', () => {
       ['2026-10', false],
       ['2026-11', false],
       ['2026-12', true],
-      ['2027-01', false],
+      ...getCoverageMonths('2027-01', 12).map((month) => [month, false]),
+      ['2028-01', false],
     ]);
     expect(getAvailableMonths(groups, ['missing'], [], 'en-US')).toEqual([]);
     for (const invalid of ['2026-13', 'NaN-NaN', '2026-12-01']) {
@@ -205,7 +206,40 @@ describe('subscription invoice coverage', () => {
       '2026-10',
       '2026-11',
       '2026-12',
-      '2027-01',
+      ...getCoverageMonths('2027-01', 12),
+      '2028-01',
+    ]);
+  });
+
+  it('offers every month of the advance horizon for an undated class', () => {
+    const groups = [
+      {
+        workspace_user_groups: {
+          ...userGroups[0]!.workspace_user_groups,
+          starting_date: null,
+          ending_date: null,
+          sessions: ['2026-12-02', '2026-12-18'],
+        },
+      },
+    ];
+    const months = getAvailableMonths(
+      groups,
+      [groupId],
+      [{ group_id: groupId, covered_months: ['2026-12-01'] }],
+      'en-US',
+      '2026-12',
+      3,
+      {
+        now: new Date('2026-12-22T10:00:00Z'),
+        workspaceTimezone: 'Asia/Ho_Chi_Minh',
+      }
+    );
+
+    expect(months.map(({ value, isPaid }) => [value, isPaid])).toEqual([
+      ['2026-12', true],
+      ['2027-01', false],
+      ['2027-02', false],
+      ['2027-03', false],
     ]);
   });
 

@@ -918,6 +918,13 @@ schedule and blocks creation until billing data is available. Completed invoice
 coverage, attendance rules, recurrence cancellation and stored history retain
 their existing behavior.
 
+The subscription invoice month picker reaches twelve months past the current
+month for every class in web and Finance, including classes without a start date
+and months without planned sessions. Selecting a month never adds a
+charge: a month without planned sessions still has no scheduled quantity.
+Regression coverage: `utils.test.ts` and `subscription-invoice.test.tsx` under
+`packages/ui/src/components/ui/finance/invoices`.
+
 A selected class link with a missing product, missing billing unit or unit that
 is absent from the current product inventory blocks the entire invoice with a
 review instruction. The UI does not silently drop that charge or select another

@@ -65,7 +65,7 @@ const testState = vi.hoisted(() => {
           id: 'group-1',
           name: 'Group 1',
           sessions: ['2026-07-05'],
-          starting_date: '2026-07-01',
+          starting_date: '2026-07-01' as string | null,
         },
       },
     ],
@@ -332,6 +332,7 @@ describe('SubscriptionInvoice checkout defaults', () => {
     testState.month = '2026-07';
     testState.setMonth.mockClear();
     testState.userGroups[0]!.workspace_user_groups.ending_date = null;
+    testState.userGroups[0]!.workspace_user_groups.starting_date = '2026-07-01';
     testState.userGroups[0]!.workspace_user_groups.sessions = ['2026-07-05'];
     testState.products[0]!.finance_category_id = null;
     testState.wallets = [];
@@ -512,5 +513,30 @@ describe('SubscriptionInvoice checkout defaults', () => {
     );
     expect(testState.setMonth).not.toHaveBeenCalledWith('2026-07');
     expect(testState.setMonth).not.toHaveBeenCalledWith('2026-08');
+  });
+
+  it('moves an undated class to next month when no later session exists', async () => {
+    vi.useFakeTimers({
+      now: new Date('2026-12-22T10:00:00Z'),
+      toFake: ['Date'],
+    });
+    try {
+      testState.month = '2026-12';
+      testState.scheduleMap = { 'group-1': ['2026-12-05'] };
+      testState.userGroups[0]!.workspace_user_groups.starting_date = null;
+      testState.userGroups[0]!.workspace_user_groups.sessions = ['2026-12-05'];
+
+      renderSubscriptionInvoice();
+
+      await waitFor(() =>
+        expect(testState.SubscriptionAttendanceSummary).toHaveBeenCalled()
+      );
+      const summary = testState.SubscriptionAttendanceSummary.mock.lastCall![0];
+      expect(summary.canNavigateMonth('next')).toBe(true);
+      summary.navigateMonth('next');
+      expect(testState.setMonth).toHaveBeenCalledWith('2027-01');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

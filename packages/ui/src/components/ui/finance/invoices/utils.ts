@@ -15,6 +15,7 @@ export {
 
 import type { Database } from '@tuturuuu/types';
 import {
+  addMonthsToMonthValue,
   formatMonthLabel,
   formatMonthValue,
   getCoverageMonths,
@@ -460,7 +461,16 @@ export const getAvailableMonths = (
     const months = new Set<string>();
     for (const { workspace_user_groups: group } of userGroups) {
       if (!group || !groupIds.includes(group.id)) continue;
-      months.add(formatMonthValue(currentMonthStart));
+      // Advance billing needs future months that may have no sessions yet.
+      for (
+        let offset = 0;
+        offset <= Math.max(0, futureMonthHorizon);
+        offset++
+      ) {
+        months.add(
+          addMonthsToMonthValue(formatMonthValue(currentMonthStart), offset)
+        );
+      }
       if (selectedMonthFallback) months.add(selectedMonthFallback);
       if (
         options.prefilledMonth &&
