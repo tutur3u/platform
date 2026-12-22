@@ -159,6 +159,13 @@ vi.mock('@/lib/rate-limit', () => ({
   checkRateLimit: async () => ({ allowed: true, headers: {} }),
 }));
 vi.mock('@/lib/workspace-encryption', () => ({
+  // Only the row stored as 'readable' can be decrypted.
+  decryptEventsFromStorage: async (events: Record<string, unknown>[]) =>
+    events.map((event) =>
+      event.title === 'readable'
+        ? { ...event, title: 'Planning', is_encrypted: false }
+        : event
+    ),
   decryptField: (value: string) => value,
   encryptEventForStorage: async (_ws: string, event: object) => ({
     ...event,
@@ -576,6 +583,35 @@ describe('every workspace-owned read carries the workspace fence', () => {
     signIn('app-session');
     expect((await postPreview()).status).toBe(200);
     expectFenced(RUN_TABLES);
+  });
+});
+
+describe('schedule preview of encrypted events', () => {
+  it('names an event it can read and only blocks the time of others', async () => {
+    signIn('cookie');
+    const stored = (id: string, title: string, hour: number) => {
+      const { start_at, end_at } = previewEvent('task', id, hour);
+      const row = { id, title, start_at, end_at, locked: true, color: 'BLUE' };
+      return { ...row, ws_id: WS, is_encrypted: true };
+    };
+    mocks.db.tables.workspace_calendar_events = [
+      stored(T_OWN, 'readable', 9),
+      stored(T_ALLOWED, 'unreadable-text', 11),
+    ];
+
+    const response = await postPreview();
+
+    expect(response.status).toBe(200);
+    const text = await response.text();
+    expect(text).not.toContain('unreadable-text');
+    expect(JSON.parse(text).lockedEvents).toEqual([
+      expect.objectContaining({ id: T_OWN, title: 'Planning' }),
+      expect.objectContaining({
+        id: T_ALLOWED,
+        title: '',
+        start_at: previewEvent('task', T_ALLOWED, 11).start_at,
+      }),
+    ]);
   });
 });
 

@@ -17,6 +17,7 @@ import { sanitizeLogError } from '@tuturuuu/utils/log-sanitizer';
 import { type NextRequest, NextResponse } from 'next/server';
 import { validate } from 'uuid';
 import { resolveSessionAuthContext } from '@/lib/api-auth';
+import { isEventTextUnavailable } from '@/lib/calendar/event-text';
 import { listActiveHabitSkipDates } from '@/lib/calendar/habit-skips';
 import { fetchSchedulableTasksForWorkspace } from '@/lib/calendar/schedulable-tasks';
 import {
@@ -29,6 +30,7 @@ import {
   generatePreview,
   type HourSettings,
 } from '@/lib/calendar/unified-scheduler/preview-engine';
+import { decryptEventsFromStorage } from '@/lib/workspace-encryption';
 
 interface RouteParams {
   wsId: string;
@@ -119,7 +121,7 @@ export async function POST(
       // All existing calendar events in the window (including locked ones)
       sbAdmin
         .from('workspace_calendar_events')
-        .select('id, title, start_at, end_at, color, locked')
+        .select('id, title, start_at, end_at, color, locked, is_encrypted')
         .eq('ws_id', wsId)
         .gt('end_at', now.toISOString())
         .lt('start_at', endDate.toISOString()),
@@ -190,9 +192,15 @@ export async function POST(
       userId: user.id,
       isPersonalWorkspace: Boolean(workspaceResult.data?.personal),
     });
-    const existingEvents = (eventsResult.data || []).map((e) => ({
+    const storedEvents = (eventsResult.data || []).map((e) => ({
+      ...e,
+      description: '',
+    }));
+    const readableEvents = await decryptEventsFromStorage(storedEvents, wsId);
+    const existingEvents = readableEvents.map((e, index) => ({
       id: e.id,
-      title: e.title,
+      // An event whose text cannot be read still blocks its time.
+      title: isEventTextUnavailable(storedEvents[index] ?? e, e) ? '' : e.title,
       start_at: e.start_at,
       end_at: e.end_at,
       color: e.color,
