@@ -402,6 +402,7 @@ function encryptEventsWithKnownIds<
  * 3. For events that are not encrypted, leave them as plaintext
  *
  * This allows Google Calendar updates to flow through while maintaining encryption.
+ * Throws `EncryptionUnavailableError` when the workspace has a key it cannot use.
  *
  * @param wsId - Workspace ID
  * @param events - Events from Google Calendar to process
@@ -419,11 +420,11 @@ export async function encryptGoogleSyncEvents<
   events: T[],
   preCachedEncryptedIds?: Set<string>
 ): Promise<(T & { is_encrypted?: boolean })[]> {
-  if (!isEncryptionEnabled() || events.length === 0) {
+  if (events.length === 0) {
     return events;
   }
 
-  const key = await getWorkspaceKey(wsId);
+  const key = await getWorkspaceKeyForWrite(wsId);
   if (!key) {
     // No encryption key = don't encrypt
     return events;
@@ -445,7 +446,7 @@ export async function encryptGoogleSyncEvents<
     .filter((id): id is string => !!id);
 
   if (googleEventIds.length === 0) {
-    return events;
+    return events.map((event) => encryptSingleEvent(event, key));
   }
 
   // Query which events are currently encrypted in the database

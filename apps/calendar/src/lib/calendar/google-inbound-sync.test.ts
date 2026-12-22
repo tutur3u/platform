@@ -1,7 +1,9 @@
 import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, expect, it, type Mock, vi } from 'vitest';
 
-const { sync, refresh } = vi.hoisted(() => ({
+const { admin, keyRow, sync, refresh } = vi.hoisted(() => ({
+  admin: vi.fn(),
+  keyRow: vi.fn(),
   sync: vi.fn(),
   refresh: vi.fn(),
 }));
@@ -10,7 +12,7 @@ vi.mock('./incremental-active-sync', () => ({
 }));
 vi.mock('./token-refresh', () => ({ ensureValidToken: refresh }));
 vi.mock('@tuturuuu/supabase/next/server', () => ({
-  createAdminClient: vi.fn(),
+  createAdminClient: admin,
 }));
 
 import { syncGoogleInbound } from './google-inbound-sync';
@@ -127,6 +129,13 @@ const invalidGrant = () =>
   });
 
 beforeEach(() => {
+  const keyQuery = {
+    select: () => keyQuery,
+    eq: () => keyQuery,
+    maybeSingle: keyRow,
+  };
+  admin.mockResolvedValue({ from: () => keyQuery });
+  keyRow.mockResolvedValue({ data: null, error: null });
   refresh.mockImplementation(async (_db, token) => ({
     accessToken: token.access_token,
     expiresAt: null,
@@ -136,6 +145,21 @@ beforeEach(() => {
 afterEach(() => {
   vi.resetAllMocks();
   vi.restoreAllMocks();
+});
+
+it('syncs nothing when the workspace key cannot be looked up', async () => {
+  const db = database();
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  keyRow.mockResolvedValue({ data: null, error: new Error('no answer') });
+  const result = await syncGoogleInbound(args(db));
+  expect(sync).not.toHaveBeenCalled();
+  expect(db.rpc).not.toHaveBeenCalled();
+  expect(result).toMatchObject({
+    failedConnections: 3,
+    failureType: 'configuration',
+    inserted: 0,
+    processedConnections: 0,
+  });
 });
 
 it('quarantines a revoked account through the fenced RPC and keeps syncing healthy accounts', async () => {

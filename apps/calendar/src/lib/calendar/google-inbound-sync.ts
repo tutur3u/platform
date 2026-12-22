@@ -1,5 +1,6 @@
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import { NextResponse } from 'next/server';
+import { getWorkspaceKeyForWrite } from '@/lib/workspace-encryption';
 import {
   credentialSyncErrorType,
   ensureHealthyCalendarCredential,
@@ -145,6 +146,9 @@ export async function syncGoogleInbound(args: {
           rejection
         );
       }
+      // Stop here when the workspace key cannot be used: nothing is fetched,
+      // written or deleted for this calendar.
+      await getWorkspaceKeyForWrite(args.wsId);
       const result = await performIncrementalActiveSync(
         args.wsId,
         args.userIdForFallback,
