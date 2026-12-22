@@ -111,7 +111,11 @@ export function OperationsPageClient({
               wsId={wsId}
             />
           ) : mode === 'assignments' ? (
-            <PostsPanel courseId={activeCourseId} wsId={wsId} />
+            <PostsPanel
+              courseId={activeCourseId}
+              key={activeCourseId}
+              wsId={wsId}
+            />
           ) : mode === 'reports' ? (
             <ReportsPanel
               courseId={activeCourseId}
@@ -120,7 +124,11 @@ export function OperationsPageClient({
               wsId={wsId}
             />
           ) : (
-            <MetricsPanel courseId={activeCourseId} wsId={wsId} />
+            <MetricsPanel
+              courseId={activeCourseId}
+              key={activeCourseId}
+              wsId={wsId}
+            />
           )}
         </>
       ) : (

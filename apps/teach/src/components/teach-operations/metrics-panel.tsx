@@ -9,6 +9,7 @@ import {
   updateWorkspaceCourseIndicators,
 } from '@tuturuuu/internal-api';
 import { Button } from '@tuturuuu/ui/button';
+import { toast } from '@tuturuuu/ui/sonner';
 import { resolveUserFullName } from '@tuturuuu/utils/name-helper';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
@@ -22,6 +23,7 @@ export function MetricsPanel({
   wsId: string;
 }) {
   const t = useTranslations('teachOperations');
+  const common = useTranslations('common');
   const queryClient = useQueryClient();
   const [metricName, setMetricName] = useState('');
   const [metricUnit, setMetricUnit] = useState('');
@@ -42,6 +44,7 @@ export function MetricsPanel({
         name: metricName.trim(),
         unit: metricUnit.trim(),
       }),
+    onError: () => toast.error(common('error_saving_content')),
     onSuccess: () => {
       setMetricName('');
       setMetricUnit('');
@@ -64,6 +67,7 @@ export function MetricsPanel({
           };
         })
       ),
+    onError: () => toast.error(common('error_saving_content')),
     onSuccess: () => {
       setDraftValues({});
       queryClient.invalidateQueries({

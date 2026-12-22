@@ -7,6 +7,7 @@ import {
   listWorkspaceCoursePosts,
 } from '@tuturuuu/internal-api';
 import { Button } from '@tuturuuu/ui/button';
+import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { LEARN_APP_URL } from '@/constants/common';
@@ -19,6 +20,7 @@ export function PostsPanel({
   wsId: string;
 }) {
   const t = useTranslations('teachOperations');
+  const common = useTranslations('common');
   const queryClient = useQueryClient();
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
@@ -33,6 +35,7 @@ export function PostsPanel({
         content: content.trim() || null,
         title: title.trim() || null,
       }),
+    onError: () => toast.error(common('error_saving_content')),
     onSuccess: () => {
       setTitle('');
       setContent('');
