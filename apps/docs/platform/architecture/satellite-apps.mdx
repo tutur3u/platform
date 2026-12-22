@@ -308,6 +308,10 @@ The CLI refresh endpoint is outside this browser decision. It also answers **503
 with `Retry-After: 30` when the replay store is unavailable, and continues only in
 a non-production runtime with no replay store configured.
 
+Policy decision, 23 December 2026: while the refresh store is unavailable,
+command-line users wait or sign in again. No fallback accepts a session that the
+store has not checked. This replaces the earlier outage-continuation policy.
+
 Regression coverage lives in
 `apps/web/src/app/api/v1/auth/cross-app-session/refresh/route.test.ts`: unavailable
 storage/acquisition/read/write responses, stateful first use, the configured grace
