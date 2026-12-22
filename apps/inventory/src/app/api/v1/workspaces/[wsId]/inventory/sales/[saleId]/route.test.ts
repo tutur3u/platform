@@ -6,6 +6,7 @@ const PRODUCT_ID = '33333333-3333-4333-8333-333333333333';
 const UNIT_ID = '44444444-4444-4444-8444-444444444444';
 const WAREHOUSE_ID = '55555555-5555-4555-8555-555555555555';
 const WALLET_ID = '66666666-6666-4666-8666-666666666666';
+const OTHER_WALLET_ID = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 const CATEGORY_ID = '77777777-7777-4777-8777-777777777777';
 const TRANSACTION_ID = '88888888-8888-4888-8888-888888888888';
 const LINKED_TRANSACTION_ID = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
@@ -135,6 +136,7 @@ function createSaleRow({
 
 function createAdminClientMock({
   inventoryRows,
+  otherCurrency = 'VND',
   transferLinks = [],
 }: {
   inventoryRows: Array<{
@@ -143,6 +145,7 @@ function createAdminClientMock({
     unit_id: string;
     warehouse_id: string;
   }>;
+  otherCurrency?: string;
   transferLinks?: Array<{
     from_transaction_id: string;
     to_transaction_id: string;
@@ -243,7 +246,10 @@ function createAdminClientMock({
   const privateFrom = vi.fn((table: string) => {
     if (table === 'workspace_wallets') {
       return createThenableQuery({
-        data: [{ id: WALLET_ID }],
+        data: [
+          { currency: 'VND', id: WALLET_ID },
+          { currency: otherCurrency, id: OTHER_WALLET_ID },
+        ],
         error: null,
       });
     }
@@ -466,6 +472,37 @@ describe('inventory sale detail route', () => {
     expect(adminClient.walletTransactionUpdate).not.toHaveBeenCalled();
     expect(adminClient.productStockChangesInsert).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ['VND', 200],
+    ['USD', 409],
+  ])(
+    'answers a move from a VND wallet to a %s wallet with %i',
+    async (otherCurrency, status) => {
+      const adminClient = createAdminClientMock({
+        inventoryRows: [],
+        otherCurrency,
+      });
+      mocks.createAdminClient.mockResolvedValue(adminClient.client);
+
+      const { PUT } = await import('./route');
+      const response = await PUT(
+        new Request(
+          `https://app.example.com/api/v1/workspaces/${WS_ID}/inventory/sales/${SALE_ID}`,
+          {
+            body: JSON.stringify({ wallet_id: OTHER_WALLET_ID }),
+            method: 'PUT',
+          }
+        ),
+        { params: Promise.resolve({ saleId: SALE_ID, wsId: WS_ID }) }
+      );
+
+      expect(response?.status).toBe(status);
+      expect(adminClient.financeInvoiceUpdate).toHaveBeenCalledTimes(
+        status === 200 ? 1 : 0
+      );
+    }
+  );
 
   it.each(['PUT', 'DELETE'] as const)(
     'refuses %s when the payment is a transfer with a confidential side',

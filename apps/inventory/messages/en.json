@@ -1671,6 +1671,7 @@
         "productsLabel": "{count, plural, one {# product} other {# products}}",
         "quantity": "Qty {count}",
         "quickWallet": {
+          "currencyRefused": "A sale keeps its currency. Choose a wallet in the same currency.",
           "description": "Move this sale's linked Finance transaction to another revenue wallet.",
           "label": "Revenue wallet",
           "placeholder": "Choose a wallet",

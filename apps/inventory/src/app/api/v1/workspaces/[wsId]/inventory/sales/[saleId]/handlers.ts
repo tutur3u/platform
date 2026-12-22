@@ -1,3 +1,4 @@
+import { refuseInvoiceCurrencyChange } from '@tuturuuu/apis/finance/invoices/currency-change';
 import {
   type LinkedTransactionContext,
   validateLinkedTransactionAccess,
@@ -178,6 +179,14 @@ export async function handlePutSale(req: Request, { params }: Params) {
   if (!wallet) {
     return NextResponse.json({ message: 'Invalid wallet' }, { status: 400 });
   }
+
+  const deniedCurrency = await refuseInvoiceCurrencyChange({
+    currentWalletId: existing.wallet_id,
+    sbAdmin,
+    walletId: nextWalletId,
+    wsId,
+  });
+  if (deniedCurrency) return deniedCurrency;
 
   let nextCategoryId =
     'category_id' in payload ? (payload.category_id ?? null) : null;

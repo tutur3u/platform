@@ -51,8 +51,15 @@ export function SaleQuickWalletPicker({
   const mutation = useMutation({
     mutationFn: () =>
       updateInventorySale(wsId, sale.id, { wallet_id: currentWalletId }),
-    onError: (error) =>
-      toast.error(error instanceof Error ? error.message : t('saveError')),
+    onError: (error) => {
+      if (!(error instanceof Error)) toast.error(t('saveError'));
+      else if (
+        'code' in error &&
+        error.code === 'INVOICE_CURRENCY_CHANGE_NOT_ALLOWED'
+      )
+        toast.error(t('currencyRefused'));
+      else toast.error(error.message);
+    },
     onSuccess: () => {
       toast.success(t('saveSuccess'));
       setOpen(false);

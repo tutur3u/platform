@@ -1,4 +1,5 @@
 import { getFinanceRouteContext } from '@/lib/invoice-route-access';
+import { refuseInvoiceCurrencyChange } from '@tuturuuu/apis/finance/invoices/currency-change';
 import { validateLinkedTransactionAccess } from '@tuturuuu/apis/finance/transfers/linked-transaction-access';
 import { resolveFinanceRouteAuthContext } from '@tuturuuu/finance-core/route-auth';
 import { canReassignFinanceWallet } from '@tuturuuu/utils/finance';
@@ -7,7 +8,6 @@ import { z } from 'zod';
 import { feeLockLinkedInvoiceResponse } from '../subscription/fee-lock-delete-block';
 import { validateInvoiceWallet } from '../invoice-wallet';
 import { loadInvoiceDetail } from './detail';
-import { refuseInvoiceCurrencyChange } from './invoice-currency-change';
 import { paymentLinkResponse } from './payment-link-block';
 
 interface Params {
@@ -144,7 +144,6 @@ export async function PUT(req: Request, { params }: Params) {
       );
 
     const deniedCurrency = await refuseInvoiceCurrencyChange({
-      currency: wallet.currency,
       currentWalletId: existingInvoice.wallet_id,
       sbAdmin,
       walletId: payload.wallet_id,

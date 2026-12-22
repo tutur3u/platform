@@ -1671,6 +1671,7 @@
         "productsLabel": "{count, plural, one {# sản phẩm} other {# sản phẩm}}",
         "quantity": "SL {count}",
         "quickWallet": {
+          "currencyRefused": "Doanh số giữ nguyên loại tiền tệ. Hãy chọn ví cùng loại tiền tệ.",
           "description": "Chuyển giao dịch Tài chính liên kết của doanh số này sang ví doanh thu khác.",
           "label": "Ví doanh thu",
           "placeholder": "Chọn ví",

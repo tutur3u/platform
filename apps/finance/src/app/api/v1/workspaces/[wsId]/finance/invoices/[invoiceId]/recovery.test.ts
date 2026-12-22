@@ -48,6 +48,12 @@ describe('atomic invoice mutations', () => {
     let walletId = '';
     const walletBuilder = {
       select: () => walletBuilder,
+      in: (_: string, ids: string[]) => ({
+        eq: async () => ({
+          data: ids.map((id) => ({ id, currency: currencies[id] })),
+          error: null,
+        }),
+      }),
       eq: (column: string, value: string) => {
         if (column === 'id') walletId = value;
         return walletBuilder;
