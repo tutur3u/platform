@@ -26,6 +26,7 @@ export default function AgendaDetails({ plan }: AgendaDetailsProps) {
   );
   const [isEditing, setIsEditing] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
   const mutation = useMutation({
     mutationFn: (agendaContent: JSONContent | null) =>
       updateMeetPlan(plan.id!, { agenda_content: agendaContent }),
@@ -55,6 +56,7 @@ export default function AgendaDetails({ plan }: AgendaDetailsProps) {
 
   const handleEdit = useCallback(() => {
     setIsEditing(true);
+    setSaveFailed(false);
     setEditContent(plan.agenda_content || null);
   }, [plan.agenda_content]);
 
@@ -67,12 +69,14 @@ export default function AgendaDetails({ plan }: AgendaDetailsProps) {
     if (!plan.id) return;
 
     setIsLoading(true);
+    setSaveFailed(false);
     try {
       await mutation.mutateAsync(editContent);
       setIsEditing(false);
       router.refresh();
     } catch (error) {
       console.error('Error saving agenda:', error);
+      setSaveFailed(true);
     } finally {
       setIsLoading(false);
     }
@@ -119,6 +123,12 @@ export default function AgendaDetails({ plan }: AgendaDetailsProps) {
           </Button>
         ) : null}
       </div>
+
+      {isEditing && saveFailed && (
+        <p role="alert" className="text-destructive text-sm">
+          {t('meet-together-plan-details.cant_update_plan_right_now')}
+        </p>
+      )}
 
       {plan.agenda_content || isEditing ? (
         <div className="rounded-xl border bg-card p-4">

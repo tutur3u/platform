@@ -26,9 +26,11 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from 'react';
+import { useAvailabilityAutosave } from './use-availability-autosave';
 
 dayjs.extend(isBetween);
 dayjs.extend(minMax);
@@ -56,6 +58,7 @@ const TimeBlockContext = createContext({
   displayMode: 'account-switcher' as 'login' | 'account-switcher' | undefined,
   isDirty: false,
   isSaving: false,
+  saveFailed: false,
   canUndo: false,
   canRedo: false,
   handleSave: () => {},
@@ -586,18 +589,32 @@ const TimeBlockingProvider = ({
     },
   });
 
+  const currentRef = useRef({ data: selectedTimeBlocks.data, user });
+  useLayoutEffect(() => {
+    currentRef.current = { data: selectedTimeBlocks.data, user };
+  }, [selectedTimeBlocks.data, user]);
+
   const syncTimeBlocks = useCallback(async () => {
     if (!plan.id || !user?.id) return;
-    const snapshot = await availabilityMutation.mutateAsync(
-      selectedTimeBlocks.data
-    );
-    const synced = snapshot.timeblocks.filter(
-      (timeblock) =>
-        timeblock.user_id === user.id &&
-        timeblock.is_guest === Boolean(user.is_guest)
-    );
-    setSelectedTimeBlocks({ planId: plan.id, data: synced });
-    clearDirtyStateWithTimeblocks(synced);
+    const sent = selectedTimeBlocks.data;
+    const isSameUser = () => currentRef.current.user?.id === user.id;
+    try {
+      const snapshot = await availabilityMutation.mutateAsync(sent);
+      if (!isSameUser()) return;
+      const synced = snapshot.timeblocks.filter(
+        (timeblock) =>
+          timeblock.user_id === user.id &&
+          timeblock.is_guest === Boolean(user.is_guest)
+      );
+      clearDirtyStateWithTimeblocks(synced);
+      if (currentRef.current.data === sent)
+        setSelectedTimeBlocks({ planId: plan.id, data: synced });
+      // Times painted while this save was running still need their own.
+      else setIsDirty(true);
+    } catch (error) {
+      if (isSameUser()) setIsDirty(true);
+      throw error;
+    }
   }, [
     availabilityMutation,
     clearDirtyStateWithTimeblocks,
@@ -606,28 +623,15 @@ const TimeBlockingProvider = ({
     user,
   ]);
 
-  const [isSaving, setIsSaving] = useState(false);
-
-  // Handle manual save
-  const handleSave = useCallback(async () => {
-    setIsSaving(true);
-    try {
+  const { handleSave, isSaving, saveFailed } = useAvailabilityAutosave({
+    enabled:
+      !editing.enabled && isDirty && Boolean(user?.id) && !plan.is_confirmed,
+    onSave: async () => {
       await syncTimeBlocks();
       router.refresh();
-    } catch (error) {
-      console.error('Failed to save timeblocks:', error);
-    } finally {
-      setIsSaving(false);
-    }
-  }, [router, syncTimeBlocks]);
-
-  useEffect(() => {
-    if (editing.enabled || !isDirty || !user?.id || plan.is_confirmed) return;
-    const timeout = window.setTimeout(() => {
-      void handleSave();
-    }, 350);
-    return () => window.clearTimeout(timeout);
-  }, [editing.enabled, handleSave, isDirty, plan.is_confirmed, user?.id]);
+    },
+    timeblocks: selectedTimeBlocks.data,
+  });
 
   return (
     <TimeBlockContext.Provider
@@ -642,6 +646,7 @@ const TimeBlockingProvider = ({
         displayMode,
         isDirty,
         isSaving,
+        saveFailed,
         canUndo: undoStack.length > 0,
         canRedo: redoStack.length > 0,
         handleSave,
