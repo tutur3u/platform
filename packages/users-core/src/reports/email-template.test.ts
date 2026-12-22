@@ -9,6 +9,7 @@ const report: ReportEmailData = {
   userName: 'Học viên mẫu',
   groupName: 'ESI2',
   teacherName: 'Giáo viên mẫu',
+  aiAssisted: false,
 };
 const configs = {
   BRAND_NAME: 'Easy Center',
@@ -76,6 +77,26 @@ describe('branded periodic report email', () => {
     expect(html).not.toContain('font-size:36px');
     expect(html).not.toContain('Nhận xét chung');
     expect(html).toContain('Học viên mẫu · ESI2 · Giáo viên mẫu');
+  });
+  it.each([
+    ['Vietnamese', configs, report.title, 'Được soạn với sự hỗ trợ của AI.'],
+    ['English', {}, 'August report', 'Drafted with AI.'],
+  ])('says once in %s that AI drafted the report', (_, texts, title, line) => {
+    const manual = renderReportEmail({ ...report, title }, texts);
+    const drafted = renderReportEmail(
+      { ...report, title, aiAssisted: true },
+      texts
+    );
+
+    expect(drafted.split(line)).toHaveLength(2);
+    expect(drafted.indexOf(line)).toBeGreaterThan(
+      drafted.indexOf(report.feedback!)
+    );
+    expect(manual).not.toContain('AI');
+    // The line is the only difference.
+    expect(
+      drafted.replace(/<tr><td[^>]*>[^<]* AI\.[^<]*<\/td><\/tr>/, '')
+    ).toBe(manual);
   });
   it('preserves long content and uses a fluid email-safe layout without scripts', () => {
     const content = 'Nội dung dài\n'.repeat(300);

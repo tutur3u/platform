@@ -18,7 +18,7 @@ export async function loadReportEmailPreview(
     .schema('private')
     .from('external_user_monthly_reports_workspace_view')
     .select(
-      'id,title,content,feedback,score,user_full_name,group_name,creator_full_name,user_email,report_approval_status'
+      'id,title,content,feedback,score,user_full_name,group_name,creator_full_name,user_email,report_approval_status,generation_mode'
     )
     .eq('id', reportId)
     .eq('user_ws_id', wsId)
@@ -59,6 +59,7 @@ export async function loadReportEmailPreview(
         userName: report.user_full_name,
         groupName: report.group_name,
         teacherName: report.creator_full_name,
+        aiAssisted: report.generation_mode === 'ai',
       },
       configs
     ),

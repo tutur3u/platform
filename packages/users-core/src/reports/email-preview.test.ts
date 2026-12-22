@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { loadReportEmailPreview } from './email-preview';
 
-function database(missing = false, configError = false) {
+function database(
+  missing = false,
+  configError = false,
+  generationMode = 'manual'
+) {
   const calls: Array<[string, string, unknown[]]> = [];
   const from = (table: string) => {
     const data =
@@ -24,6 +28,7 @@ function database(missing = false, configError = false) {
               group_name: 'Class',
               creator_full_name: 'Teacher',
               user_email: 'learner@example.com',
+              generation_mode: generationMode,
             };
     const proxy = new Proxy(
       {},
@@ -88,6 +93,24 @@ describe('workspace-scoped email preview', () => {
     expect(preview.html).toContain('<strong>Learner</strong>');
     expect(preview.html).toContain('0.0');
     expect(preview.html).toContain('Easy Center');
+  });
+  it.each([
+    ['ai', true],
+    ['manual', false],
+  ])('reads whether AI drafted a report: %s', async (mode, drafted) => {
+    const { client, calls } = database(false, false, mode);
+    const { html } = await loadReportEmailPreview(
+      client as never,
+      'workspace',
+      'report'
+    );
+    const columns = calls.find(
+      ([table, method]) =>
+        table === 'external_user_monthly_reports_workspace_view' &&
+        method === 'select'
+    )?.[2][0];
+    expect(String(columns).split(',')).toContain('generation_mode');
+    expect(html.includes('Drafted with AI.')).toBe(drafted);
   });
   it('limits the report to the actor groups when a group list is given', async () => {
     const { client, calls } = database();
