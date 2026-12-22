@@ -1,5 +1,5 @@
 import { sendWorkspaceEmail } from '@tuturuuu/email-service';
-import type { TypedSupabaseClient } from '@tuturuuu/supabase/next/client';
+import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import { extractIPFromHeaders } from '@tuturuuu/utils/abuse-protection';
 import type { NextRequest } from 'next/server';
 import { normalizeMarkdownToText } from '../content';
