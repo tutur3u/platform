@@ -15,7 +15,7 @@ interface BudgetsSummaryProps {
   locale: string;
 }
 
-/** Totals across the listed budgets, in the workspace currency. */
+/** Totals across the listed budgets, in their report currency. */
 export function BudgetsSummary({
   budgets,
   currency,

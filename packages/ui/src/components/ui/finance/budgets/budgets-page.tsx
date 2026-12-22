@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { PiggyBank, Plus } from '@tuturuuu/icons';
 import { deleteBudget, listBudgets } from '@tuturuuu/internal-api';
 import type { FinanceBudget } from '@tuturuuu/types';
+import { Badge } from '@tuturuuu/ui/badge';
 import { Button } from '@tuturuuu/ui/button';
 import { Card } from '@tuturuuu/ui/card';
 import {
@@ -37,11 +38,10 @@ interface BudgetsPageProps {
 
 export default function BudgetsPage({
   wsId,
-  currency = 'USD',
+  currency: defaultCurrency = 'USD',
   searchParams,
 }: BudgetsPageProps) {
   const t = useTranslations('finance-budgets');
-  const locale = getCurrencyLocale(currency);
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(
     searchParams.create === 'budget'
   );
@@ -59,6 +59,9 @@ export default function BudgetsPage({
     queryKey: ['budgets', wsId],
     queryFn: () => listBudgets(wsId),
   });
+  // Every budget of a workspace is in the same report currency.
+  const currency = budgets?.[0]?.currency ?? defaultCurrency;
+  const locale = getCurrencyLocale(currency);
 
   const deleteBudgetMutation = useMutation({
     mutationFn: async (id: string) => {
@@ -82,7 +85,14 @@ export default function BudgetsPage({
     <div className="space-y-6">
       <FinancePageHeader
         title={t('plural')}
-        description={t('title_description')}
+        description={
+          <span className="inline-flex flex-wrap items-center gap-2">
+            <span>{t('title_description')}</span>
+            {budgets?.length ? (
+              <Badge variant="secondary">{currency}</Badge>
+            ) : null}
+          </span>
+        }
         actions={
           <Dialog
             open={isCreateDialogOpen}

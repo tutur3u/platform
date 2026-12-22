@@ -331,10 +331,15 @@ export type Invoice = Tables<'finance_invoices'>;
 export type InvoiceProduct = Tables<'finance_invoice_products'>;
 export type InvoicePromotion = Tables<'finance_invoice_promotions'>;
 export type InventoryOwner = PrivateTable<'inventory_owners'>;
-export type FinanceBudget = Tables<'finance_budgets'>;
+export type FinanceBudget = Tables<'finance_budgets'> & {
+  /** Currency of `amount` and `spent`. Absent while it cannot be named. */
+  currency?: string;
+};
 export interface FinanceBudgetStatus {
   budget_id: string;
   budget_name: string;
+  /** Currency of the amounts. Absent while it cannot be named. */
+  currency?: string;
   amount: number;
   spent: number;
   remaining: number;

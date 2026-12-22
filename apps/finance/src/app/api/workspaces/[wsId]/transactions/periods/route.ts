@@ -7,8 +7,8 @@ import type {
 } from '@tuturuuu/types/primitives';
 import { NextResponse } from 'next/server';
 import { firstNameWithoutEmail } from '@/lib/contact-names';
+import { loadReportCurrency } from '@/lib/report-currency';
 import { loadTransactionListEnrichment } from '../list-enrichment';
-import { loadReportCurrency } from '../report-currency';
 
 interface Params {
   params: Promise<{

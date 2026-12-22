@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => {
   const budgetInsertSingle = vi.fn();
   const budgetDeleteMaybeSingle = vi.fn();
   const budgetStatusRpc = vi.fn();
+  const reportCurrencyRpc = vi.fn();
   const getUser = vi.fn();
 
   const sessionSupabase = {
@@ -55,6 +56,7 @@ const mocks = vi.hoisted(() => {
       };
     }),
     rpc: budgetStatusRpc,
+    schema: vi.fn(() => ({ rpc: reportCurrencyRpc })),
   };
 
   const permissions = {
@@ -73,6 +75,7 @@ const mocks = vi.hoisted(() => {
     budgetStatusRpc,
     getUser,
     permissions,
+    reportCurrencyRpc,
     sessionSupabase,
   };
 });
@@ -100,6 +103,7 @@ describe('budget routes', () => {
       },
       error: null,
     });
+    mocks.reportCurrencyRpc.mockResolvedValue({ data: 'USD', error: null });
   });
 
   it('lists budgets through the admin client', async () => {
@@ -129,9 +133,18 @@ describe('budget routes', () => {
     }
     expect(response.status).toBe(200);
     expect(mocks.adminSupabase.from).toHaveBeenCalledWith('finance_budgets');
+    expect(mocks.reportCurrencyRpc).toHaveBeenCalledWith(
+      'finance_report_currency',
+      { _wallet_ids: undefined, _ws_id: 'normalized-ws' }
+    );
     // The stored total runs since the start date; the list shows this period.
     await expect(response.json()).resolves.toEqual([
-      { id: 'budget-1', name: 'Operations', spent: 4_000_000 },
+      {
+        currency: 'USD',
+        id: 'budget-1',
+        name: 'Operations',
+        spent: 4_000_000,
+      },
     ]);
   });
 
@@ -220,6 +233,35 @@ describe('budget routes', () => {
     expect(mocks.budgetStatusRpc).toHaveBeenCalledWith('get_budget_status', {
       _ws_id: 'normalized-ws',
     });
+    await expect(response.json()).resolves.toEqual([
+      { budget_id: 'budget-1', currency: 'USD', percentage_used: 95 },
+    ]);
+  });
+
+  it.each([
+    ['works before the database can name the currency', 'PGRST202', 200],
+    ['fails rather than showing amounts in a guessed currency', '57014', 500],
+  ])('%s', async (_name, code, status) => {
+    mocks.budgetStatusRpc.mockResolvedValue({
+      data: [{ budget_id: 'budget-1', percentage_used: 95 }],
+      error: null,
+    });
+    mocks.reportCurrencyRpc.mockResolvedValue({ data: null, error: { code } });
+
+    const { GET } =
+      await import('@/app/api/v1/workspaces/[wsId]/finance/budgets/status/route');
+    const response = await GET(
+      new NextRequest(
+        'http://localhost/api/v1/workspaces/ws-1/finance/budgets/status'
+      ),
+      { params: Promise.resolve({ wsId: 'ws-1' }) }
+    );
+
+    expect(response?.status).toBe(status);
+    if (status === 200)
+      await expect(response?.json()).resolves.toEqual([
+        { budget_id: 'budget-1', percentage_used: 95 },
+      ]);
   });
 
   it('deletes budgets through the admin client', async () => {

@@ -5,6 +5,7 @@ import {
 import { resolveFinanceRouteAuthContext } from '@tuturuuu/finance-core/route-auth';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
+import { loadReportCurrency } from '@/lib/report-currency';
 
 export const budgetPayloadSchema = z.object({
   name: z.string().trim().min(1).max(128),
@@ -72,6 +73,36 @@ export function toBudgetMutationPayload(wsId: string, payload: BudgetPayload) {
 }
 
 /**
+ * Every budget in its current period, with the currency its amounts are in.
+ * Null when that cannot be read.
+ */
+export async function loadBudgetStatus(
+  sbAdmin: FinanceRouteContext['sbAdmin'],
+  wsId: string
+) {
+  const [status, currency] = await Promise.all([
+    sbAdmin.rpc('get_budget_status', { _ws_id: wsId }),
+    loadReportCurrency(sbAdmin, wsId).then(
+      (data) => ({ data, error: null }),
+      (error: unknown) => ({ data: undefined, error })
+    ),
+  ]);
+  const error = status.error ?? currency.error;
+  if (error) {
+    console.error('Error loading budget status:', error);
+    return null;
+  }
+
+  return {
+    currency: currency.data,
+    rows: (status.data ?? []).map((row) => ({
+      ...row,
+      currency: currency.data,
+    })),
+  };
+}
+
+/**
  * Replaces the stored `spent`, which adds up since the start date, with the
  * spending of each budget's current period. Null when that cannot be read.
  */
@@ -81,21 +112,15 @@ export async function withCurrentSpending<
   sbAdmin: FinanceRouteContext['sbAdmin'],
   wsId: string,
   budgets: T[]
-): Promise<T[] | null> {
+): Promise<(T & { currency?: string })[] | null> {
   if (budgets.length === 0) return budgets;
-  const { data, error } = await sbAdmin.rpc('get_budget_status', {
-    _ws_id: wsId,
-  });
-  if (error) {
-    console.error('Error loading budget spending:', error);
-    return null;
-  }
+  const status = await loadBudgetStatus(sbAdmin, wsId);
+  if (!status) return null;
 
-  const spent = new Map(
-    (data ?? []).map((status) => [status.budget_id, status.spent])
-  );
+  const spent = new Map(status.rows.map((row) => [row.budget_id, row.spent]));
   return budgets.map((budget) => ({
     ...budget,
+    currency: status.currency,
     spent: spent.get(budget.id) ?? budget.spent,
   }));
 }

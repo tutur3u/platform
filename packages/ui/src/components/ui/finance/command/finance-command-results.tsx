@@ -165,7 +165,7 @@ export function buildFinanceRecentCommandGroups({
     .map((budget) => ({
       description:
         typeof budget.amount === 'number'
-          ? formatCurrency(budget.amount, currency, locale)
+          ? formatCurrency(budget.amount, budget.currency ?? currency, locale)
           : undefined,
       icon: <Target className="h-4 w-4" />,
       id: `budget-${budget.id}`,

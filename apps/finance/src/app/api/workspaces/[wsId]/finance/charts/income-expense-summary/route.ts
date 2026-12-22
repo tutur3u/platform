@@ -25,7 +25,12 @@ const rpcResponseSchema = z.object({
   average_expense: z.coerce.number().default(0),
   average_income: z.coerce.number().default(0),
   closing_balance: z.coerce.number().default(0),
+  currency: z
+    .string()
+    .nullish()
+    .transform((value) => value ?? undefined),
   data: z.array(pointSchema).default([]),
+  is_estimated: z.boolean().optional(),
   net_total: z.coerce.number().default(0),
   opening_balance: z.coerce.number().default(0),
   total_expense: z.coerce.number().default(0),

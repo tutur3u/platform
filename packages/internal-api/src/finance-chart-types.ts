@@ -96,7 +96,11 @@ export interface FinanceIncomeExpenseSummary {
   average_expense: number;
   average_income: number;
   closing_balance: number;
+  /** Currency of the totals. Absent while the database cannot name it. */
+  currency?: string;
   data: FinanceIncomeExpenseSummaryPoint[];
+  /** Some amounts were converted into that currency */
+  is_estimated?: boolean;
   net_total: number;
   opening_balance: number;
   total_expense: number;

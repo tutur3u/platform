@@ -7,7 +7,7 @@ import {
 } from '@tuturuuu/utils/constants';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { loadReportCurrency } from '../report-currency';
+import { loadReportCurrency } from '@/lib/report-currency';
 
 const querySchema = z.object({
   q: z.string().max(MAX_SEARCH_LENGTH).optional().nullable(),

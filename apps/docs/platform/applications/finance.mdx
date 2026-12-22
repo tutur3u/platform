@@ -1448,11 +1448,14 @@ also when it covers a single wallet in another one.
 
 The database converts each amount at the rate of its own day. Totals of loaded
 rows, such as a day in the transaction list, use the latest stored rate. An
-amount without a rate is left out. Statistics, period totals and totals of
-loaded rows mark a converted total as an estimate (`≈`); budgets, the summary
-and the server's category and trend totals convert without the mark. The
-statistics and period APIs name the currency of their totals in `currency`, and
-the weekly, monthly and yearly lists show each period in that currency.
+amount without a rate is left out. Statistics, period totals, the summary and
+totals of loaded rows mark a converted total as an estimate (`≈`); budgets and
+the server's category and trend totals convert without the mark.
+
+The statistics, period, summary and budget APIs name the currency of their
+amounts in `currency`. Screens format an amount with that currency, not with the
+workspace currency, which only stands in while the field is absent. The Budgets
+and Analytics pages name it under the title.
 
 The balance trend and the totals beside categories and tags still add raw
 amounts, so they are only right when all wallets share one currency.

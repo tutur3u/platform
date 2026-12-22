@@ -122,4 +122,25 @@ describe('budget alerts', () => {
       )
     ).toBeInTheDocument();
   });
+
+  it('prefers the currency the amounts were added in', async () => {
+    mocks.getBudgetStatus.mockResolvedValue([
+      {
+        amount: 100,
+        budget_id: 'budget-1',
+        budget_name: 'Travel',
+        currency: 'USD',
+        is_near_threshold: false,
+        is_over_budget: true,
+        percentage_used: 125,
+        spent: 125,
+      },
+    ]);
+
+    renderBudgetAlerts('VND');
+
+    expect(
+      await screen.findByText('$125.00 / $100.00 / 125.0')
+    ).toBeInTheDocument();
+  });
 });

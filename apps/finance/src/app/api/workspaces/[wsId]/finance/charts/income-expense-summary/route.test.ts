@@ -25,6 +25,7 @@ describe('finance income expense chart summary route', () => {
         average_expense: 25,
         average_income: 100,
         closing_balance: 200,
+        currency: 'USD',
         data: [
           {
             period: '2026-05-24',
@@ -32,6 +33,7 @@ describe('finance income expense chart summary route', () => {
             total_income: 100,
           },
         ],
+        is_estimated: true,
         net_total: 75,
         opening_balance: 125,
         total_expense: 25,
@@ -82,6 +84,7 @@ describe('finance income expense chart summary route', () => {
       average_expense: 25,
       average_income: 100,
       closing_balance: 200,
+      currency: 'USD',
       data: [
         {
           period: '2026-05-24',
@@ -89,6 +92,7 @@ describe('finance income expense chart summary route', () => {
           total_income: 100,
         },
       ],
+      is_estimated: true,
       net_total: 75,
       opening_balance: 125,
       total_expense: 25,

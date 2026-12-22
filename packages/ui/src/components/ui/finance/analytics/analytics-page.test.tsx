@@ -119,4 +119,22 @@ describe('AnalyticsPage', () => {
     expect(screen.queryByText('$1,234')).toBeNull();
     expect(screen.queryByText('$4,321')).toBeNull();
   });
+
+  it('names the currency of the totals and marks converted ones', async () => {
+    mocks.summary.mockResolvedValue({
+      average_expense: 0,
+      average_income: 0,
+      currency: 'GBP',
+      data: [],
+      is_estimated: true,
+      net_total: 1234,
+      total_expense: 0,
+      total_income: 1234,
+    });
+    renderPage();
+
+    expect(await screen.findAllByText('≈ £1,234')).toHaveLength(2);
+    expect(screen.getByText('GBP')).toBeInTheDocument();
+    expect(screen.getByText('£4,321')).toBeInTheDocument();
+  });
 });

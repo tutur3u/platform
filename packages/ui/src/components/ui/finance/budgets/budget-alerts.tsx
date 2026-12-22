@@ -30,14 +30,6 @@ export function BudgetAlerts({
   const financeHref = useFinanceHref();
   const { isConfidential: areNumbersHidden } =
     useFinanceConfidentialVisibility();
-  const currencyFormatter = new Intl.NumberFormat(getCurrencyLocale(currency), {
-    style: 'currency',
-    currency,
-  });
-  const formatVisibleCurrency = (amount: string | number) =>
-    areNumbersHidden
-      ? FINANCE_HIDDEN_AMOUNT
-      : currencyFormatter.format(Number(amount));
   const formatVisiblePercentage = (percentage: number) =>
     areNumbersHidden ? FINANCE_HIDDEN_AMOUNT : percentage.toFixed(1);
 
@@ -48,6 +40,16 @@ export function BudgetAlerts({
 
   if (!budgetStatus || budgetStatus.length === 0) return null;
 
+  // The amounts are in the currency of the report, not always the default one.
+  const reportCurrency = budgetStatus[0]?.currency ?? currency;
+  const currencyFormatter = new Intl.NumberFormat(
+    getCurrencyLocale(reportCurrency),
+    { style: 'currency', currency: reportCurrency }
+  );
+  const formatVisibleCurrency = (amount: string | number) =>
+    areNumbersHidden
+      ? FINANCE_HIDDEN_AMOUNT
+      : currencyFormatter.format(Number(amount));
   const overBudgetAlerts = budgetStatus.filter((b) => b.is_over_budget);
   const nearThresholdAlerts = budgetStatus.filter(
     (b) => b.is_near_threshold && !b.is_over_budget
