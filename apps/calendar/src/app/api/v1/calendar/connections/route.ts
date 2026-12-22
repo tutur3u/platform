@@ -101,6 +101,40 @@ async function requireWorkspaceAccess({
   return null;
 }
 
+/** Connecting without naming an account needs `manage_calendar`. */
+async function requireManageCalendar({
+  supabase,
+  userId,
+  wsId,
+}: {
+  supabase: any;
+  userId: string;
+  wsId: string;
+}) {
+  const { data, error } = await supabase.rpc('has_workspace_permission', {
+    p_ws_id: wsId,
+    p_user_id: userId,
+    p_permission: 'manage_calendar',
+  });
+
+  if (error) {
+    console.error('Failed to verify calendar permission', { error });
+    return NextResponse.json(
+      { error: 'Failed to verify calendar permission' },
+      { status: 500 }
+    );
+  }
+
+  if (data !== true) {
+    return NextResponse.json(
+      { error: 'You do not have permission to manage calendar' },
+      { status: 403 }
+    );
+  }
+
+  return null;
+}
+
 async function getConnectionWorkspaceId(supabase: any, id: string) {
   const { data, error } = await supabase
     .from('calendar_connections')
@@ -250,6 +284,13 @@ async function post(request: Request) {
       }
 
       provider = authToken.provider as 'google' | 'microsoft';
+    } else {
+      const permissionError = await requireManageCalendar({
+        supabase,
+        userId: user.id,
+        wsId: normalizedWsId,
+      });
+      if (permissionError) return permissionError;
     }
 
     let duplicateQuery = supabase

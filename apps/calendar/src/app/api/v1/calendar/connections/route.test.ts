@@ -163,6 +163,7 @@ describe('calendar connections route', () => {
         insert: connectionInsert,
         select: vi.fn(() => duplicateQuery),
       })),
+      rpc: vi.fn().mockResolvedValue({ data: true, error: null }),
     };
     resolveSessionAuthContextMock.mockResolvedValue({
       ok: true,

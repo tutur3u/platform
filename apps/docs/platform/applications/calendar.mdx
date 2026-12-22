@@ -428,6 +428,12 @@ and in `apps/calendar/src/lib/calendar/calendar-oauth-*.test.ts`):
 - No environment variables beyond the existing provider credentials are
   required. The nonce ledger ships as a migration through the gated production
   migration workflow.
+- `POST` on `/api/v1/calendar/connections` connects a provider calendar through
+  one of the caller's own active accounts in that workspace (`404` otherwise).
+  Without `authTokenId` it needs `manage_calendar` (`403` otherwise). The
+  database function `get_or_create_external_calendar` takes no account, so
+  creating a connection there needs `manage_calendar` too. For a calendar that
+  is already connected, any member gets its id.
 - `PATCH` and `DELETE` on `/api/v1/calendar/connections` only change a
   connection inside the caller's workspace. The route resolves the connection's
   workspace, requires the caller's membership there (`403` otherwise), and the
