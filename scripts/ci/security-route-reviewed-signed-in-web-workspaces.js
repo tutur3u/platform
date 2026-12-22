@@ -256,10 +256,10 @@ module.exports = {
       },
     },
   'apps/web/src/app/api/v1/workspaces/[wsId]/tutoring/queue/route.ts': {
-    ...endedReview,
-    digest: 'ff00d5268d778d88518ad101c98827ca9eef4739b165ea6ba9b38b8bd98965b8',
+    ...review,
+    digest: 'df00b16819eeac7d377abb1efced44d21553493289fb20e04e9b61cb1b8eec33',
     scope:
-      'GET and HEAD (through GET) require a Supabase cookie or access bearer or Contacts/Platform app session (including Platform-target CLI access), tutoring enabled, and view_user_groups. Class post text additionally requires view_user_groups_posts. Queue rows are restricted to that workspace.',
+      'GET and HEAD (through GET) require a Supabase cookie or access bearer or Contacts/Platform app session (including Platform-target CLI access), tutoring enabled, and view_user_groups. Class post text additionally requires view_user_groups_posts. Queue rows are restricted to that workspace. An email address stands in for a missing name only with view_users_private_info or for the caller’s own person.',
     imports: {
       'packages/auth/src/cli-session.ts':
         '11211ca637eca42648e490c02cdaa69f59a1b4bd43449bf76cd0674efe31c7d6',
@@ -272,17 +272,19 @@ module.exports = {
         'cbf3f0378c43ef99f2424ead1fbfc8e2babcb3c0765723679176e67ebf998e6e',
       'apps/web/src/lib/tutoring/module-gate.ts':
         '5a0b7f1ca8bf66276ceadaf32723f344b41fd23eedd3c12c2c91a93309b5e5e1',
+      'apps/web/src/lib/tutoring/read-scope.ts':
+        '77320f11fd50dc71ca4c66255f9ce8001f27c15919829e35162d973f15677f36',
       'apps/web/src/lib/tutoring/route-access.ts':
         'd831c14ff2abc72c13a7f1495c9c68eb365646e1530c423744d992c68c002321',
     },
   },
   'apps/web/src/app/api/v1/workspaces/[wsId]/tutoring/sessions/[id]/message-preview/route.ts':
     {
-      ...endedReview,
+      ...review,
       digest:
-        '3a3f5950653a3d38dbeeebbd806dc6cca195cb518891b5badd53e47caa6d1edd',
+        '2727b3c5a15201f19e1c5f9319da3499fd968d37ef0222b70a6ee4f08199df69',
       scope:
-        'POST requires a Supabase cookie or access bearer or Contacts/Platform app session (including Platform-target CLI access), tutoring enabled, and update_user_groups_scores. The workspace session must be in the actor’s teaching scope or the actor must have view_payroll. The operation persists parent_message_preview on that session using the same workspace and teacher filters as the read, then returns the preview.',
+        'POST requires a Supabase cookie or access bearer or Contacts/Platform app session (including Platform-target CLI access), tutoring enabled, and update_user_groups_scores. The workspace session must be in the actor’s teaching scope or the actor must have view_payroll. The operation persists parent_message_preview on that session using the same workspace and teacher filters as the read, then returns the preview. Names in the preview never use an email address.',
       imports: {
         'packages/auth/src/cli-session.ts':
           '11211ca637eca42648e490c02cdaa69f59a1b4bd43449bf76cd0674efe31c7d6',
@@ -290,7 +292,7 @@ module.exports = {
         'apps/web/src/lib/tutoring/module-gate.ts':
           '5a0b7f1ca8bf66276ceadaf32723f344b41fd23eedd3c12c2c91a93309b5e5e1',
         'apps/web/src/lib/tutoring/read-scope.ts':
-          '2059f54a229728eb80a5ac228faea06e39b1e02e52b4f19c00c72d3e2dd38cad',
+          '77320f11fd50dc71ca4c66255f9ce8001f27c15919829e35162d973f15677f36',
         'apps/web/src/lib/tutoring/route-access.ts':
           'd831c14ff2abc72c13a7f1495c9c68eb365646e1530c423744d992c68c002321',
       },
