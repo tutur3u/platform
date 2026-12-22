@@ -17,6 +17,7 @@ import type {
   PipelineFence,
   PipelineStore,
 } from '@tuturuuu/research-core';
+import { readBounded } from '../bounded-read';
 
 /**
  * Returns a validated `O_NOFOLLOW` open flag, failing closed when the platform
@@ -39,15 +40,23 @@ export function requirePositiveNoFollow(
 
 const keyPattern = /^[a-z]+(?:\/[A-Za-z0-9._-]+)+$/;
 const projectPattern = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
-const blobReadFlags =
-  constants.O_RDONLY |
-  requirePositiveNoFollow(constants) |
-  (constants.O_NONBLOCK ?? 0);
-const blobWriteFlags =
-  constants.O_CREAT |
-  constants.O_EXCL |
-  constants.O_WRONLY |
-  requirePositiveNoFollow(constants);
+
+// Checked per call, not at import: a platform without O_NOFOLLOW can still
+// load this module, and is refused before a blob or its folder is touched.
+function blobReadFlags(): number {
+  return (
+    constants.O_RDONLY | requirePositiveNoFollow() | (constants.O_NONBLOCK ?? 0)
+  );
+}
+
+function blobWriteFlags(): number {
+  return (
+    constants.O_CREAT |
+    constants.O_EXCL |
+    constants.O_WRONLY |
+    requirePositiveNoFollow()
+  );
+}
 
 /** True when `path` is strictly below `directory`. */
 function isBelow(path: string, directory: string): boolean {
@@ -196,6 +205,7 @@ export class FileBlobStore implements BlobStore {
 
   async put(projectId: string, key: string, bytes: Uint8Array): Promise<void> {
     const { target, parentParts, relPath } = this.resolveParts(projectId, key);
+    const flags = blobWriteFlags();
     const verifiedParents = await this.walkParents(parentParts, relPath, true);
     if (!verifiedParents) throw invalidBlobError(relPath);
 
@@ -214,7 +224,7 @@ export class FileBlobStore implements BlobStore {
     const temporary = `${target}.${randomUUID()}.tmp`;
     let handle: FileHandle;
     try {
-      handle = await open(temporary, blobWriteFlags, 0o600);
+      handle = await open(temporary, flags, 0o600);
     } catch (error) {
       throw invalidBlobError(relPath, (error as NodeJS.ErrnoException).code);
     }
@@ -243,12 +253,13 @@ export class FileBlobStore implements BlobStore {
       throw new RangeError('Invalid blob read limit');
     }
     const { target, parentParts, relPath } = this.resolveParts(projectId, key);
+    const flags = blobReadFlags();
     const verifiedParents = await this.walkParents(parentParts, relPath, false);
     if (!verifiedParents) return null;
 
     let handle: FileHandle;
     try {
-      handle = await open(target, blobReadFlags);
+      handle = await open(target, flags);
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code;
       if (code === 'ENOENT') return null;
@@ -277,25 +288,9 @@ export class FileBlobStore implements BlobStore {
         throw invalidBlobError(relPath);
       }
 
-      const limit = maxBytes + 1;
-      const chunks: Uint8Array[] = [];
-      let length = 0;
-      while (length < limit) {
-        const chunk = new Uint8Array(
-          Math.min(limit - length, Math.max(info.size + 1 - length, 64 * 1024))
-        );
-        const { bytesRead } = await handle.read(chunk, 0, chunk.length, length);
-        if (bytesRead === 0) break;
-        chunks.push(chunk.subarray(0, bytesRead));
-        length += bytesRead;
-      }
-      if (length > maxBytes) throw new RangeError('Blob exceeds read limit');
-      const bytes = new Uint8Array(length);
-      let offset = 0;
-      for (const chunk of chunks) {
-        bytes.set(chunk, offset);
-        offset += chunk.length;
-      }
+      const bytes = await readBounded(handle, info.size, maxBytes);
+      if (bytes.length > maxBytes)
+        throw new RangeError('Blob exceeds read limit');
       return bytes;
     } finally {
       await handle.close();
@@ -352,13 +347,28 @@ export interface WalkedFile {
   ino: number;
 }
 
+/** Rethrows a walk error with the name below the walk root, never a full path. */
+function refuseWalk(name: string): (error: unknown) => never {
+  return (error) => {
+    const raw = (error as { code?: unknown } | null | undefined)?.code;
+    const code =
+      typeof raw === 'string' && /^[A-Z0-9_]+$/.test(raw) ? raw : undefined;
+    const refusal = new TypeError(
+      `Failed to read ingest input (${code ?? 'IO_ERROR'})${name && `: ${name}`}`
+    ) as TypeError & { code?: string };
+    if (code) refusal.code = code;
+    throw refusal;
+  };
+}
+
 /** Lists regular files under a path, sorted. Symlinks are reported, never followed. */
 export async function walkFiles(
   input: string,
   maxFiles: number
 ): Promise<{ files: WalkedFile[]; skipped: string[] }> {
   const root = resolve(input);
-  const info = await lstat(root);
+  const nameOf = (path: string) => relative(root, path).split(sep).join('/');
+  const info = await lstat(root).catch(refuseWalk(''));
   if (info.isFile())
     return {
       files: [
@@ -377,12 +387,13 @@ export async function walkFiles(
   const stack = [root];
   while (stack.length > 0) {
     const directory = stack.pop() as string;
-    const entries = (await readdir(directory, { withFileTypes: true })).sort(
-      (a, b) => a.name.localeCompare(b.name)
+    const entries = await readdir(directory, { withFileTypes: true }).catch(
+      refuseWalk(nameOf(directory))
     );
+    entries.sort((a, b) => a.name.localeCompare(b.name));
     for (const entry of entries) {
       const path = join(directory, entry.name);
-      const name = relative(root, path).split(sep).join('/');
+      const name = nameOf(path);
       if (entry.isSymbolicLink()) skipped.push(`${name} (symlink)`);
       else if (entry.isDirectory()) stack.push(path);
       else if (entry.isFile()) {
@@ -390,7 +401,7 @@ export async function walkFiles(
           skipped.push(`${name} (file limit)`);
           continue;
         }
-        const entryStat = await lstat(path);
+        const entryStat = await lstat(path).catch(refuseWalk(name));
         if (!entryStat.isFile()) {
           skipped.push(`${name} (not a regular file)`);
           continue;

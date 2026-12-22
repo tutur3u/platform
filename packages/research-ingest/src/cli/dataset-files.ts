@@ -1,6 +1,7 @@
 import { constants, type Stats } from 'node:fs';
 import { type FileHandle, lstat, open, realpath, stat } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { readBounded } from '../bounded-read';
 import { defaultIngestLimits } from '../types';
 
 function isBelow(path: string, directory: string): boolean {
@@ -106,26 +107,14 @@ async function readBoundedHandle(
   maxBytes: number
 ): Promise<Uint8Array> {
   if (info.size > maxBytes) throw new IngestFileLimitError(info.size);
-  const limit = maxBytes + 1;
-  const chunks: Uint8Array[] = [];
-  let length = 0;
-  while (length < limit) {
-    const chunk = new Uint8Array(
-      Math.min(limit - length, Math.max(info.size + 1 - length, 64 * 1024))
-    );
-    const { bytesRead } = await handle.read(chunk, 0, chunk.length, length);
-    if (bytesRead === 0) break;
-    chunks.push(chunk.subarray(0, bytesRead));
-    length += bytesRead;
-  }
-  if (length > maxBytes) throw new IngestFileLimitError(length);
-  const bytes = new Uint8Array(length);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.length;
-  }
+  const bytes = await readBounded(handle, info.size, maxBytes);
+  if (bytes.length > maxBytes) throw new IngestFileLimitError(bytes.length);
   return bytes;
+}
+
+/** The same memory as a Buffer; `Buffer.from(bytes)` would copy it. */
+function asBuffer(bytes: Uint8Array): Buffer {
+  return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 }
 
 /**
@@ -204,7 +193,7 @@ export async function readDatasetFile(
       named.ino !== info.ino
     )
       throw escapes();
-    return Buffer.from(await readBoundedHandle(handle, info, maxBytes));
+    return asBuffer(await readBoundedHandle(handle, info, maxBytes));
   } finally {
     await handle.close();
   }
@@ -373,7 +362,7 @@ export async function readOptionalManifest(
     )
       throw escapes();
     const bytes = await readBoundedHandle(handle, info, maxBytes);
-    return Buffer.from(bytes).toString('utf8');
+    return asBuffer(bytes).toString('utf8');
   } finally {
     await handle.close();
   }
@@ -397,7 +386,6 @@ export async function readDatasetMember(
  * other directory) is refused before any truth file is opened.
  */
 export async function assertDatasetRoot(root: string): Promise<void> {
-  const problem = `--data must be one dataset directory holding manifest.json and truth/ (a ttr research generate output), not its parent: ${root}`;
   try {
     const [manifest, truth] = await Promise.all([
       lstat(join(root, 'manifest.json')),
@@ -407,7 +395,9 @@ export async function assertDatasetRoot(root: string): Promise<void> {
   } catch {
     // Reported below.
   }
-  throw new TypeError(problem);
+  throw new TypeError(
+    '--data must be one dataset directory holding manifest.json and truth/ (a ttr research generate output), not its parent'
+  );
 }
 
 /**
