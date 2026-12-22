@@ -359,6 +359,45 @@ it('captures native destination fields from the same current provider read as th
   expect(sealed.event).toEqual(f.input.payload.event);
 });
 
+it('keeps a Google event whose text is too long to be stored here in full', async () => {
+  const f = fixture();
+  vi.mocked(f.provider.observe).mockResolvedValueOnce({
+    absent: false,
+    eventId: 'original',
+    etag: 'original-version',
+    marker: null,
+    event: {
+      id: 'original',
+      etag: 'original-version',
+      summary: 'ế'.repeat(60),
+      start: { dateTime: '2026-10-02T10:00:00Z' },
+      end: { dateTime: '2026-10-02T11:00:00Z' },
+    },
+  });
+  const service = await createRequestProviderSagaService(
+    new Request('https://example.test'),
+    scope.wsId,
+    scope.eventId,
+    { provider: () => f.provider, project: vi.fn() }
+  );
+  await expect(
+    service.reserve({
+      ...f.input,
+      binding: {
+        ...f.input.binding,
+        mode: 'external-to-native',
+        destination: {
+          provider: 'tuturuuu',
+          wsId: scope.wsId,
+          eventId: scope.eventId,
+          workspaceCalendarId: '00000000-0000-4000-8000-000000008791',
+        },
+      },
+    })
+  ).rejects.toThrow('too long to move here');
+  expect(f.provider.deleteSource).not.toHaveBeenCalled();
+});
+
 it.each([false, true])(
   'passes native snapshot only to atomic admission and performs no provider access (stale=%s)',
   async (stale) => {

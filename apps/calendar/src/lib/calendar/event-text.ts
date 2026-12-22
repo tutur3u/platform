@@ -1,4 +1,11 @@
-import { hasUnreadableEventText } from '@tuturuuu/utils/encryption/stored-text';
+import {
+  decryptField,
+  EncryptionUnavailableError,
+} from '@tuturuuu/utils/encryption';
+import {
+  hasUnreadableEventText,
+  looksLikeEncryptedText,
+} from '@tuturuuu/utils/encryption/stored-text';
 import { NextResponse } from 'next/server';
 
 type EventText = {
@@ -25,6 +32,16 @@ export function isEventTextUnavailable(
   );
 }
 
+/** The text of an external event does not fit in this calendar. */
+export class EventTextTooLongError extends Error {
+  constructor() {
+    super(
+      'This event has a title, description or location that is too long to move here. Shorten it in its current calendar first.'
+    );
+    this.name = 'EventTextTooLongError';
+  }
+}
+
 export function eventKeyUnavailableResponse() {
   return NextResponse.json(
     {
@@ -37,6 +54,26 @@ export function eventKeyUnavailableResponse() {
 }
 
 const TEXT_FIELDS = ['title', 'description', 'location'] as const;
+
+/**
+ * Whether an edit contains the stored form of an encrypted text instead of
+ * readable text: the current stored value, or, when the workspace key is
+ * given, any value that this key opens.
+ */
+export function hasEncryptedEventUpdate(
+  updates: EventText,
+  stored: EventText,
+  workspaceKey?: Buffer | null
+): boolean {
+  return TEXT_FIELDS.some((field) => {
+    const text = updates[field];
+    if (!text || !looksLikeEncryptedText(text)) return false;
+    return (
+      (stored.is_encrypted === true && text === stored[field]) ||
+      (!!workspaceKey && decryptField(text, workspaceKey) !== text)
+    );
+  });
+}
 
 export type ProviderEventField = (typeof TEXT_FIELDS)[number] | 'time';
 
@@ -63,4 +100,16 @@ export function changedProviderFields(
   )
     changed.push('time');
   return changed;
+}
+
+/** The answer to an edit that failed because of the event text, or null. */
+export function eventTextErrorResponse(error: unknown) {
+  if (error instanceof EncryptionUnavailableError)
+    return eventKeyUnavailableResponse();
+  if (error instanceof EventTextTooLongError)
+    return NextResponse.json(
+      { error: error.message, code: 'EVENT_TEXT_TOO_LONG' },
+      { status: 409 }
+    );
+  return null;
 }

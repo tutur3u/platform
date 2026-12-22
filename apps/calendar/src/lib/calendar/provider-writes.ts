@@ -16,6 +16,12 @@ import {
   microsoftMeetingGuests,
   microsoftUtcDateTime,
 } from './meeting-provider-payloads';
+import {
+  assertProviderTextFits,
+  googleEventText,
+  microsoftEventText,
+  withFullProviderText,
+} from './provider-event-text';
 import type { ResolvedCalendarSource } from './source-resolver';
 
 type ExternalProvider = 'google' | 'microsoft';
@@ -503,6 +509,40 @@ export async function deleteProviderEvent(args: {
   }
 }
 
+/** The provider copy of an event, or null when it no longer exists. */
+async function readProviderText(
+  source: ResolvedCalendarSource,
+  existing: NonNullable<ReturnType<typeof normalizeExistingProviderEvent>>
+) {
+  assertExternalSource(source);
+  try {
+    if (source.provider === 'google') {
+      const calendar = google.calendar({
+        version: 'v3',
+        auth: createGoogleAuthClient(source),
+      });
+      const current = await calendar.events.get({
+        calendarId: existing.externalCalendarId,
+        eventId: existing.externalEventId,
+      });
+      return googleEventText(current.data);
+    }
+    const client = createGraphClient(source.accessToken) as any;
+    return microsoftEventText(
+      await client
+        .api(
+          `/me/calendars/${encodeURIComponent(existing.externalCalendarId)}/events/${encodeURIComponent(existing.externalEventId)}`
+        )
+        .header('Prefer', 'IdType="ImmutableId"')
+        .select('subject,body,location')
+        .get()
+    );
+  } catch (error) {
+    if (isProviderEventAlreadyDeletedError(error)) return null;
+    throw error;
+  }
+}
+
 export async function moveProviderEvent(args: {
   fromSource: ResolvedCalendarSource;
   toSource: ResolvedCalendarSource;
@@ -519,6 +559,8 @@ export async function moveProviderEvent(args: {
   }
 
   if (toSource.provider === 'tuturuuu') {
+    const original = await readProviderText(fromSource, existing);
+    if (original) assertProviderTextFits(event, original, changedFields);
     await deleteProviderEvent({ source: fromSource, existingEvent });
     return null;
   }
@@ -587,6 +629,8 @@ export async function moveProviderEvent(args: {
     return updated;
   }
 
+  // Stored text can be shortened, so the new copy takes it from the original.
+  let original: Awaited<ReturnType<typeof readProviderText>>;
   if (fromSource.provider === 'google') {
     const calendar = google.calendar({
       version: 'v3',
@@ -596,13 +640,19 @@ export async function moveProviderEvent(args: {
       calendarId: existing.externalCalendarId,
       eventId: existing.externalEventId,
     });
+    original = googleEventText(current.data);
     if (current.data.eventLabelId)
       throw new GoogleColorChoiceError(
         'A Google labeled event cannot be copied to this provider without choosing a supported destination color',
         409
       );
-  }
-  const created = await createProviderEvent({ source: toSource, event });
+  } else original = await readProviderText(fromSource, existing);
+  const created = await createProviderEvent({
+    source: toSource,
+    event: original
+      ? withFullProviderText(event, original, changedFields)
+      : event,
+  });
   await deleteProviderEvent({ source: fromSource, existingEvent });
   return created;
 }

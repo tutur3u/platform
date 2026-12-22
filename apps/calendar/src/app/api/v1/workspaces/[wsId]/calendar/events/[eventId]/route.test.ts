@@ -68,7 +68,7 @@ vi.mock('@/lib/calendar/sync-preferences', () => ({
 vi.mock('@/lib/workspace-encryption', () => ({
   decryptEventFromStorage: mocks.decryptEvent,
   encryptEventForStorage: mocks.encryptEvent,
-  getWorkspaceKey: mocks.getWorkspaceKey,
+  getWorkspaceKeyForWrite: mocks.getWorkspaceKey,
 }));
 
 const invitationMocks = vi.hoisted(() => ({ cancel: vi.fn() }));

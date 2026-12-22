@@ -2,7 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import type { calendar_v3 } from '@tuturuuu/google';
 import { formatEventForDb } from '@tuturuuu/trigger/google-calendar-sync';
+import { clampWorkspaceCalendarPlaintextForEncryptedStorage } from '@tuturuuu/utils/encryption/event-text-limits';
 import { z } from 'zod';
+import { assertProviderTextFits } from '../provider-event-text';
 import { ColorOperationError } from './protocol';
 import { createProviderSagaCodec } from './provider-saga-codec';
 import {
@@ -218,6 +220,10 @@ export async function createRequestProviderSagaService(
             authorized.wsId,
             provisional.source.identity.calendarId,
             { calendarId: provisional.source.identity.calendarId }
+          );
+          assertProviderTextFits(
+            clampWorkspaceCalendarPlaintextForEncryptedStorage(formatted),
+            formatted
           );
           payload.sourceSnapshot = {
             title: formatted.title,

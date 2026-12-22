@@ -1,4 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  encryptField,
+  EncryptionUnavailableError,
+} from '@tuturuuu/utils/encryption';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   authorize: vi.fn(),
@@ -43,14 +47,16 @@ vi.mock('@/lib/calendar/recurrence/provider/readonly', () => ({
 vi.mock('@/lib/workspace-encryption', () => ({
   decryptEventFromStorage: mocks.decryptEvent,
   encryptEventForStorage: mocks.encryptEvent,
-  getWorkspaceKey: mocks.getWorkspaceKey,
+  getWorkspaceKeyForWrite: mocks.getWorkspaceKey,
 }));
 
+import { EventTextTooLongError } from '@/lib/calendar/event-text';
 import { PUT } from './route';
 
 const WS_ID = '00000000-0000-4000-8000-000000008611';
 const EVENT_ID = '00000000-0000-4000-8000-000000008621';
 const CONNECTION_ID = '00000000-0000-4000-8000-000000008631';
+const KEY = Buffer.alloc(32);
 const STORED_TITLE = 'QUJD'.repeat(10);
 const native = { provider: 'tuturuuu', workspaceCalendarId: null };
 const outlook = {
@@ -118,7 +124,7 @@ describe('event text sent to an external calendar', () => {
       is_encrypted: true,
     }));
     mocks.eventSource.mockResolvedValue(outlook);
-    mocks.getWorkspaceKey.mockResolvedValue(Buffer.alloc(32));
+    mocks.getWorkspaceKey.mockResolvedValue(KEY);
     mocks.outboundSource.mockResolvedValue(null);
     mocks.updateProvider.mockResolvedValue({
       provider: 'microsoft',
@@ -126,6 +132,8 @@ describe('event text sent to an external calendar', () => {
       externalEventId: 'event',
     });
   });
+
+  afterEach(() => vi.unstubAllEnvs());
 
   it.each([
     [{ title: 'Launch' }, ['title']],
@@ -202,6 +210,68 @@ describe('event text sent to an external calendar', () => {
         sync_status: 'failed',
       })
     );
+  });
+
+  it.each([
+    ['the stored text', () => STORED_TITLE],
+    ['older stored text', () => encryptField('Planning', KEY)],
+  ])('refuses %s in place of a new title', async (_name, title) => {
+    const { response, update } = put({ title: title(), locked: true });
+    const result = await response;
+    expect(result.status).toBe(400);
+    expect(await result.json()).toMatchObject({ code: 'E2EE_KEY_UNAVAILABLE' });
+    expectNothingSent();
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('refuses stored text while recoverable Google changes are on', async () => {
+    vi.stubEnv('CALENDAR_GOOGLE_COLOR_OPERATIONS_ENABLED', 'true');
+    const { response, update } = put(
+      { title: STORED_TITLE },
+      { ...stored, provider: 'google' }
+    );
+    const result = await response;
+    expect(result.status).toBe(400);
+    expect(await result.json()).toMatchObject({ code: 'E2EE_KEY_UNAVAILABLE' });
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['an Outlook event', outlook],
+    ['a mirrored native event', native],
+  ])('refuses new text for %s if the key is unusable', async (_name, from) => {
+    mocks.eventSource.mockResolvedValue(from);
+    mocks.outboundSource.mockResolvedValue(outlook);
+    mocks.getWorkspaceKey.mockRejectedValue(new EncryptionUnavailableError());
+    const { response, update } = put(
+      { title: 'Launch' },
+      { ...readable, provider: from.provider }
+    );
+    const result = await response;
+    expect(result.status).toBe(400);
+    expect(await result.json()).toMatchObject({ code: 'E2EE_KEY_UNAVAILABLE' });
+    expectNothingSent();
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('still changes the time of a readable event without a usable key', async () => {
+    mocks.getWorkspaceKey.mockRejectedValue(new EncryptionUnavailableError());
+    const { response } = put(
+      { start_at: '2026-08-10T08:00:00.000Z' },
+      readable
+    );
+    expect((await response).status).toBe(200);
+    expect(mocks.updateProvider).toHaveBeenCalledOnce();
+  });
+
+  it('says when text is too long for a move to Tuturuuu', async () => {
+    mocks.targetSource.mockResolvedValue(native);
+    mocks.moveProvider.mockRejectedValue(new EventTextTooLongError());
+    const { response, update } = put({ source: { provider: 'tuturuuu' } });
+    const result = await response;
+    expect(result.status).toBe(409);
+    expect(await result.json()).toMatchObject({ code: 'EVENT_TEXT_TOO_LONG' });
+    expect(update).not.toHaveBeenCalled();
   });
 
   it('still edits readable text that is marked as encrypted', async () => {

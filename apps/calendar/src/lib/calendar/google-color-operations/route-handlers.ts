@@ -3,6 +3,7 @@ import type { SupportedColor } from '@tuturuuu/types/primitives/SupportedColors'
 import { GOOGLE_COLOR_IDS } from '@tuturuuu/utils/google-calendar-colors';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
+import { eventTextErrorResponse } from '../event-text';
 import { GoogleColorChoiceError } from '../google-color-choices';
 import { createRequestGoogleMutationService } from './mutation-request-service';
 import { ColorOperationError } from './protocol';
@@ -28,6 +29,8 @@ export function unsupportedGoogleMutation() {
 }
 
 export function operationFailure(error: unknown, operationId?: string) {
+  const textFailure = eventTextErrorResponse(error);
+  if (textFailure) return textFailure;
   if (
     error instanceof GoogleColorChoiceError &&
     [400, 409].includes(error.status)

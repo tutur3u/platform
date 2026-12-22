@@ -7,8 +7,11 @@ import {
   changedProviderFields,
   EVENT_TEXT_UNAVAILABLE_MESSAGE,
   eventKeyUnavailableResponse,
+  eventTextErrorResponse,
+  hasEncryptedEventUpdate,
   isEventTextUnavailable,
 } from '@/lib/calendar/event-text';
+import { storedEventTextUpdate } from '@/lib/calendar/event-text-storage';
 import { updateEventSchema } from '@/lib/calendar/event-update-schema';
 import { GoogleColorChoiceError } from '@/lib/calendar/google-color-choices';
 import { handleRetainedNativeMutation } from '@/lib/calendar/google-color-operations/native-generation-routes';
@@ -48,8 +51,7 @@ import {
 import { authorizeCalendarEventManagement } from '@/lib/calendar-event-permission';
 import {
   decryptEventFromStorage,
-  encryptEventForStorage,
-  getWorkspaceKey,
+  getWorkspaceKeyForWrite,
 } from '@/lib/workspace-encryption';
 
 type Params = { params: Promise<{ wsId: string; eventId: string }> };
@@ -170,6 +172,9 @@ export async function PUT(request: Request, { params }: Params) {
       );
     }
 
+    if (hasEncryptedEventUpdate(updates, existingEvent))
+      return eventKeyUnavailableResponse();
+
     if (googleColorOperationModeEnabled() || retained) {
       if (updates.source) {
         const source = await resolveCalendarSourceForEvent({
@@ -230,17 +235,23 @@ export async function PUT(request: Request, { params }: Params) {
       existingEvent,
       wsId
     );
-    const workspaceKey = await getWorkspaceKey(wsId);
     const hasSensitiveUpdates =
       updates.title !== undefined ||
       updates.description !== undefined ||
       updates.location !== undefined;
+    // Throws when the workspace has a key that cannot be used, so new text is
+    // refused before a provider is contacted.
+    const workspaceKey = hasSensitiveUpdates
+      ? await getWorkspaceKeyForWrite(wsId)
+      : null;
     const hasSourceUpdate = updates.source !== undefined;
     if (
       hasSensitiveUpdates &&
       existingEvent.is_encrypted === true &&
       !workspaceKey
     )
+      return eventKeyUnavailableResponse();
+    if (hasEncryptedEventUpdate(updates, existingEvent, workspaceKey))
       return eventKeyUnavailableResponse();
     const textUnavailable = isEventTextUnavailable(
       existingEvent,
@@ -435,70 +446,17 @@ export async function PUT(request: Request, { params }: Params) {
         providerResult.googleColor.color_id
       );
     }
-    if (hasSensitiveUpdates && workspaceKey) {
-      const isCurrentlyEncrypted = existingEvent?.is_encrypted === true;
-
-      interface EncryptableEventFields {
-        title: string;
-        description: string;
-        location?: string | null;
-      }
-
-      if (isCurrentlyEncrypted) {
-        // Event is already encrypted - only encrypt the updated fields
-        // Construct a reduced object with only present updates to avoid encrypting
-        // undefined fields as empty strings, which would overwrite existing data
-        const fieldsToEncrypt: Partial<EncryptableEventFields> = {};
-        if (updates.title !== undefined) fieldsToEncrypt.title = updates.title;
-        if (updates.description !== undefined)
-          fieldsToEncrypt.description = updates.description;
-        if (updates.location !== undefined)
-          fieldsToEncrypt.location = updates.location;
-
-        const encryptedFields = await encryptEventForStorage(
+    if (hasSensitiveUpdates)
+      Object.assign(
+        updatePayload,
+        await storedEventTextUpdate({
           wsId,
-          fieldsToEncrypt,
-          workspaceKey
-        );
-
-        if (updates.title !== undefined) {
-          updatePayload.title = encryptedFields.title;
-        }
-        if (updates.description !== undefined) {
-          updatePayload.description = encryptedFields.description;
-        }
-        if (updates.location !== undefined) {
-          updatePayload.location = encryptedFields.location;
-        }
-        // Keep is_encrypted = true (already encrypted)
-        updatePayload.is_encrypted = true;
-      } else {
-        const encryptedFields = await encryptEventForStorage(
-          wsId,
-          {
-            title: nextPlainEvent.title,
-            description: nextPlainEvent.description,
-            location: nextPlainEvent.location,
-          },
-          workspaceKey
-        );
-
-        updatePayload.title = encryptedFields.title;
-        updatePayload.description = encryptedFields.description;
-        updatePayload.location = encryptedFields.location;
-        updatePayload.is_encrypted = true;
-      }
-    } else if (hasSensitiveUpdates) {
-      if (updates.title !== undefined) {
-        updatePayload.title = updates.title;
-      }
-      if (updates.description !== undefined) {
-        updatePayload.description = updates.description;
-      }
-      if (updates.location !== undefined) {
-        updatePayload.location = updates.location;
-      }
-    }
+          updates,
+          event: nextPlainEvent,
+          alreadyEncrypted: existingEvent.is_encrypted === true,
+          workspaceKey,
+        })
+      );
 
     if (updates.start_at !== undefined) {
       updatePayload.start_at = updates.start_at;
@@ -552,6 +510,8 @@ export async function PUT(request: Request, { params }: Params) {
     const decryptedEvent = await decryptEventFromStorage(data, wsId);
     return NextResponse.json(decryptedEvent);
   } catch (error) {
+    const textFailure = eventTextErrorResponse(error);
+    if (textFailure) return textFailure;
     if (error instanceof ColorOperationError) return operationFailure(error);
     if (error instanceof SyntaxError)
       return NextResponse.json(
