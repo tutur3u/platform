@@ -1,3 +1,5 @@
+import { isRecordChangedCode } from '@tuturuuu/utils/record-changed-code';
+
 export type CalendarSyncErrorType =
   | 'auth'
   | 'api_limit'
@@ -53,6 +55,7 @@ export function classifyCalendarSyncError(
     return 'configuration';
   if (
     Number(status) >= 500 ||
+    isRecordChangedCode(status) ||
     /timeout|timed out|econn|enotfound|etimedout|network/.test(message)
   )
     return 'network';
