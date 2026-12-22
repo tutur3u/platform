@@ -48,8 +48,14 @@ const mocks = vi.hoisted(() => {
     refresh: vi.fn(),
     mounts: 0,
     widget: null as WidgetProps | null,
+    app: 'meet' as 'meet' | 'parley',
   };
 });
+vi.mock('@tuturuuu/meet-core/runtime', () => ({
+  get MEETING_APP() {
+    return mocks.app;
+  },
+}));
 vi.mock('@tuturuuu/internal-api', () => ({
   InternalApiError: mocks.InternalApiError,
 }));
@@ -134,6 +140,7 @@ beforeEach(() => {
   );
   mocks.mounts = 0;
   mocks.widget = null;
+  mocks.app = 'meet';
   mocks.join.mockResolvedValue({ ok: true });
 });
 afterEach(() => {
@@ -261,9 +268,13 @@ it('starts the Mira box unticked and keeps the revision seen on the page', async
   forgetMiraJoinChoice(meetingId);
 });
 
-it.each([false, true])(
-  'keeps the optional Mira choice through V2 guest prejoin',
-  async (ticked) => {
+it.each([
+  { app: 'meet', asked: false },
+  { app: 'parley', asked: true },
+] as const)(
+  'asks a V2 guest about Mira only where the answer counts ($app: $asked)',
+  async ({ app, asked }) => {
+    mocks.app = app;
     const meetingId = '7f2a528e-3bff-40ee-bfda-5b944ad03ed8';
     forgetMiraJoinChoice(meetingId);
     render(
@@ -272,24 +283,26 @@ it.each([false, true])(
         returnTo="/r/abc"
         siteKey="site-key"
         meetUxV2
+        miraBoxTickedByDefault
         miraAcceptanceRevision={4}
       />
     );
     fireEvent.change(screen.getByRole('textbox'), {
       target: { value: 'Safari guest' },
     });
-    const box = screen.getByRole('checkbox');
-    expect(box.getAttribute('aria-checked')).toBe('false');
-    if (ticked) fireEvent.click(box);
+    const box = screen.queryByRole('checkbox');
+    expect(box !== null).toBe(asked);
+    if (box) fireEvent.click(box);
     act(() => widget().onSuccess('one-use'));
     fireEvent.click(screen.getByRole('button', { name: 'ask_to_join' }));
-    await waitFor(() => expect(mocks.join).toHaveBeenCalled());
-    await waitFor(() =>
+    // The page refreshes only after it has kept whatever it asked for.
+    await waitFor(() => expect(mocks.refresh).toHaveBeenCalled());
+    if (asked)
       expect(peekMiraJoinChoice(meetingId)).toMatchObject({
-        ticked,
+        ticked: false,
         seenRevision: 4,
-      })
-    );
+      });
+    else expect(peekMiraJoinChoice(meetingId)).toBeNull();
     forgetMiraJoinChoice(meetingId);
   }
 );

@@ -344,9 +344,12 @@ the room refuses is ended as `not_applied`. Turning Mira off, reporting a minor
 expansion is a new revision. Accepting and ending post a system line in room
 chat.
 
-**Choices.** The pre-join screen shows one tick box: **Mira, our AI assistant,
+**Choices.** In Parley, and in Meet with `MEET_UX_V2` off, the pre-join screen
+shows one tick box: **Mira, our AI assistant,
 may be turned on in this meeting to provide a helpful experience (notes,
-captions, answers).** with an info panel and the 18+ line. It starts from the
+captions, answers).** with an info panel and the 18+ line. Meet with
+`MEET_UX_V2` on shows no box before joining, to guests or anyone else: people
+choose in the call, and guests cannot turn Mira on. The box starts from the
 workspace default. Joining happens before admission, so the final box state,
 the notice hash and the locale are kept for the tab (in memory and session
 storage) and recorded through the mira-room route after admission, once, for

@@ -4,6 +4,7 @@ import { Loader2, LockKeyhole, ShieldCheck, Video } from '@tuturuuu/icons';
 import { TURNSTILE_ORIGIN } from '@tuturuuu/cloudflare/turnstile/client';
 import { InternalApiError } from '@tuturuuu/internal-api';
 import { joinMeetCallAsGuest } from '@tuturuuu/internal-api/meet-call';
+import { MEETING_APP } from '@tuturuuu/meet-core/runtime';
 import { Button } from '@tuturuuu/ui/button';
 import { Input } from '@tuturuuu/ui/input';
 import { Label } from '@tuturuuu/ui/label';
@@ -155,6 +156,9 @@ function GuestJoin({
     if (prefersMiraOff(meetingId)) setMiraTicked(false);
   }, [meetingId]);
   const rememberMira = useRememberMiraJoin();
+  // With account confirmation on, the room takes no Mira choice from a guest,
+  // so the page does not ask for one. Parley keeps the box in both designs.
+  const asksMira = !(meetUxV2 && MEETING_APP === 'meet');
   const [stalled, setStalled] = useState(false);
   // A Turnstile token is single-use: a fresh widget issues the next one.
   const [widget, setWidget] = useState(0);
@@ -205,11 +209,11 @@ function GuestJoin({
       // Recorded for after admission; both join paths carry the final state.
       // It runs beside the join request and never rejects, so it cannot hold
       // the join back; the page refreshes only once it has been kept.
-      const remembered = rememberMira(
-        meetingId,
-        miraTicked,
-        miraAcceptanceRevision
-      ).catch(() => undefined);
+      const remembered = asksMira
+        ? rememberMira(meetingId, miraTicked, miraAcceptanceRevision).catch(
+            () => undefined
+          )
+        : undefined;
       const displayName = name.trim();
       const response = await joinMeetCallAsGuest(meetingId, {
         displayName,
@@ -282,13 +286,13 @@ function GuestJoin({
       src={GUEST_TURNSTILE_SCRIPT_SRC}
     />
   ) : null;
-  const miraConsent = (
+  const miraConsent = asksMira ? (
     <MiraJoinBox
       checked={miraTicked}
       onCheckedChange={setMiraTicked}
       disabled={busy}
     />
-  );
+  ) : null;
   if (meetUxV2)
     return (
       <GuestPrejoin
