@@ -29,9 +29,15 @@ import {
 } from './manager';
 
 const URL_ = 'https://tuturuuu.com/admin/api/v1/infrastructure/admin-access';
-const request = (authorization?: string) =>
+const request = (
+  authorization?: string,
+  origin: string | null = 'https://tuturuuu.com'
+) =>
   new Request(URL_, {
-    headers: authorization ? { authorization } : {},
+    headers: {
+      ...(authorization ? { authorization } : {}),
+      ...(origin ? { origin } : {}),
+    },
     method: 'POST',
   });
 const denied = (status: number) => ({
@@ -47,6 +53,19 @@ describe('authorizeAdminAccessChange', () => {
     expect(await authorizeAdminAccessChange(request())).toEqual({ ok: true });
     // The Admin session decides, never a client Authorization header.
     expect(mocks.authorize).toHaveBeenCalledWith('admin', true);
+    expect(mocks.recordRefusal).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['another subdomain', 'https://forms.tuturuuu.com'],
+    ['another site', 'https://example.com'],
+    ['an opaque origin', 'null'],
+    ['no origin', null],
+  ])('refuses a manager request from %s', async (_name, origin) => {
+    mocks.authorize.mockResolvedValue({ ok: true });
+    const access = await authorizeAdminAccessChange(request(undefined, origin));
+    expect(access.ok).toBe(false);
+    if (!access.ok) expect(access.response.status).toBe(403);
     expect(mocks.recordRefusal).not.toHaveBeenCalled();
   });
 
@@ -101,6 +120,21 @@ describe('authorizeAdminAccessManager', () => {
     expect(access.ok).toBe(false);
     expect(mocks.authorize).not.toHaveBeenCalled();
     expect(mocks.recordRefusal).not.toHaveBeenCalled();
+  });
+
+  it('checks the origin when the proxy forwards a signed session', async () => {
+    const { token } = createAppSessionToken(
+      { expiresInSeconds: 300, targetApp: 'infra', userId: 'root-1' },
+      { secret: 'synthetic-admin-access-manager-fixture' }
+    );
+    const bearer = `Bearer ${token}`;
+    expect(await authorizeAdminAccessChange(request(bearer))).toEqual({
+      ok: true,
+    });
+    const access = await authorizeAdminAccessChange(
+      request(bearer, 'https://forms.tuturuuu.com')
+    );
+    expect(access.ok).toBe(false);
   });
 
   it('accepts the signed Admin session the proxy forwards', async () => {

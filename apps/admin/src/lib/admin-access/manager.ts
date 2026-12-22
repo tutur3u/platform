@@ -5,6 +5,7 @@ import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { NextResponse } from 'next/server';
 import { authorizeInfrastructureAdminRequest } from '@/lib/infrastructure-admin-access';
 import { carriesClientCredential, recordGranteeWriteRefusal } from './gate';
+import { crossOriginWriteResponse, isSameOriginWrite } from './same-origin';
 
 /**
  * Who may grant and revoke Admin access: root workspace members with the
@@ -24,7 +25,10 @@ export async function authorizeAdminAccessManager(request?: Request) {
   return authorizeInfrastructureAdminRequest('admin' as PermissionId, true);
 }
 
-/** `authorizeAdminAccessManager` for grant and revoke, auditing a grantee's refusal. */
+/**
+ * `authorizeAdminAccessManager` for grant and revoke, auditing a grantee's
+ * refusal. The request must come from Admin's own pages.
+ */
 export async function authorizeAdminAccessChange(request: Request) {
   const access = await authorizeAdminAccessManager(request);
   if (!access.ok && access.response.status === 403) {
@@ -33,6 +37,9 @@ export async function authorizeAdminAccessChange(request: Request) {
       request,
       section: null,
     });
+  }
+  if (access.ok && !isSameOriginWrite(request)) {
+    return { ok: false as const, response: crossOriginWriteResponse() };
   }
   return access;
 }

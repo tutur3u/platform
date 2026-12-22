@@ -12,6 +12,10 @@ import {
   recordGranteeWriteRefusal,
 } from '../../../../../lib/admin-access/gate';
 import {
+  crossOriginWriteResponse,
+  isSameOriginWrite,
+} from '../../../../../lib/admin-access/same-origin';
+import {
   type AdminAccessMode,
   findAdminAccessGrant,
   isAdminAccessGrantActive,
@@ -25,7 +29,8 @@ import { WORKSPACE_MEMBERSHIP_LOOKUP_FAILED_MESSAGE } from '../../../../../lib/w
 export type ChangelogPermissionDenial =
   | 'unauthenticated'
   | 'membership_lookup_failed'
-  | 'forbidden';
+  | 'forbidden'
+  | 'cross_origin';
 
 export type CheckChangelogPermissionResult =
   | { authorized: true; user: SupabaseUser }
@@ -77,8 +82,8 @@ export type ChangelogAccessResult = CheckChangelogPermissionResult & {
 /**
  * `manage_changelog` on the root workspace, or an active grant for the
  * changelog section allowing `mode`. A write by a read-only grantee is
- * refused and audited. Publishing and deleting stay on
- * `checkChangelogPermission`.
+ * refused and audited. Every write must come from Admin's own pages.
+ * Publishing and deleting stay on `checkChangelogPermission`.
  */
 export async function checkChangelogAccess(
   supabase: TypedSupabaseClient,
@@ -86,8 +91,17 @@ export async function checkChangelogAccess(
   request?: Request
 ): Promise<ChangelogAccessResult> {
   const result = await checkChangelogPermission(supabase);
-  if (result.authorized) return { ...result, via: 'root' };
+  const crossOrigin =
+    mode === 'write' && !(request && isSameOriginWrite(request));
+  if (result.authorized) {
+    return crossOrigin
+      ? { authorized: false, user: result.user, denial: 'cross_origin' }
+      : { ...result, via: 'root' };
+  }
   if (result.denial !== 'forbidden' || !result.user) return result;
+  if (crossOrigin) {
+    return { authorized: false, user: result.user, denial: 'cross_origin' };
+  }
   if (request && carriesClientCredential(request)) return result;
   const path = request ? new URL(request.url).pathname : undefined;
 
@@ -141,6 +155,8 @@ export function changelogPermissionDeniedResponse(
     );
   }
 
+  if (result.denial === 'cross_origin') return crossOriginWriteResponse();
+
   const hasUser = result.user !== null;
   return NextResponse.json(
     { message: hasUser ? 'Forbidden' : 'Unauthorized' },
@@ -150,16 +166,19 @@ export function changelogPermissionDeniedResponse(
 
 /**
  * `changelogPermissionDeniedResponse` for root-only actions (publish, delete),
- * auditing the refusal when the account holds a changelog grant.
+ * auditing the refusal when the account holds a changelog grant. Also refuses
+ * a request that does not come from Admin's own pages.
  */
 export async function changelogRootOnlyDenial(
   result: CheckChangelogPermissionResult,
   request: Request
 ): Promise<NextResponse | null> {
+  if (result.authorized) {
+    return isSameOriginWrite(request) ? null : crossOriginWriteResponse();
+  }
   const response = changelogPermissionDeniedResponse(result);
   if (
     response &&
-    !result.authorized &&
     result.denial === 'forbidden' &&
     result.user &&
     !carriesClientCredential(request)
