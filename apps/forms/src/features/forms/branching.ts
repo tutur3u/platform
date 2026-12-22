@@ -1,4 +1,7 @@
-import { isAnswerableQuestionType } from './block-utils';
+import {
+  isAnswerableQuestionType,
+  isFixedChoiceQuestionType,
+} from './block-utils';
 import { normalizeMarkdownForComparison } from './content';
 import type { PublishedFormDefinition } from './published-schema';
 import type { FormDefinition } from './types';
@@ -59,6 +62,7 @@ export function getOrderedSections<
   return form.sections;
 }
 
+/** `matchesRule` in Meet's `respondent-flow.ts` must decide the same. */
 function ruleMatches(
   rule: BranchingForm['logicRules'][number],
   answers: Record<string, unknown>,
@@ -74,27 +78,31 @@ function ruleMatches(
     return true;
   }
 
+  if (!comparisonValue) return false;
+
   const sourceQuestion = questionMap.get(sourceQuestionId);
-  const comparisons = new Set(comparisonValue ? [comparisonValue] : []);
+  const options = sourceQuestion?.options ?? [];
+  // A value names one option. Only a rule that stores a label instead of a
+  // value is resolved by label.
+  const labelledOption = options.some(({ value }) => value === comparisonValue)
+    ? undefined
+    : options.find(
+        (option) =>
+          normalizeMarkdownForComparison(option.label) ===
+          normalizeMarkdownForComparison(comparisonValue)
+      );
+  // Part of a value can belong to another option, such as "b" in "b-2".
+  const operator =
+    rule.operator === 'contains' &&
+    sourceQuestion &&
+    isFixedChoiceQuestionType(sourceQuestion.type)
+      ? 'equals'
+      : rule.operator;
 
-  if (sourceQuestion) {
-    const matchedOption = sourceQuestion.options.find(
-      (option) =>
-        normalizeMarkdownForComparison(option.label) ===
-        normalizeMarkdownForComparison(rule.comparisonValue ?? '')
-    );
-
-    if (matchedOption?.value) {
-      comparisons.add(matchedOption.value);
-    }
-  }
-
-  if (comparisons.size === 0) {
-    return false;
-  }
-
-  return [...comparisons].some((cv) =>
-    matchesRule(rule.operator, cv, answers[sourceQuestionId])
+  return matchesRule(
+    operator,
+    labelledOption?.value || comparisonValue,
+    answers[sourceQuestionId]
   );
 }
 

@@ -49,6 +49,21 @@ export const LIST_ANSWER_BLOCK_TYPES = [
   'ranking',
 ] as const satisfies readonly FormQuestionInput['type'][];
 
+/** Types whose answer names one or more given choices, never free text. */
+export const FIXED_CHOICE_BLOCK_TYPES = [
+  'single_choice',
+  'multiple_choice',
+  'dropdown',
+  'ranking',
+  'linear_scale',
+  'rating',
+  'nps',
+] as const satisfies readonly FormQuestionInput['type'][];
+
+export function isFixedChoiceQuestionType(type: string): boolean {
+  return (FIXED_CHOICE_BLOCK_TYPES as readonly string[]).includes(type);
+}
+
 export function isTextInputQuestionType(
   type: FormQuestionInput['type']
 ): boolean {
