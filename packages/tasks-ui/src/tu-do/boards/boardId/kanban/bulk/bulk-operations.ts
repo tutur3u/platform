@@ -1,6 +1,7 @@
 'use client';
 
 import type { Task } from '@tuturuuu/types/primitives/Task';
+import type { WorkspaceLabel } from '@tuturuuu/utils/task-helper';
 import { useEffect } from 'react';
 import {
   applyOptimisticTaskPatch,
@@ -37,7 +38,10 @@ import {
   useBulkUpdatePriority,
 } from './bulk-mutations-updates';
 import { useBulkOperationI18n } from './bulk-operation-i18n';
-import type { BulkOperationsConfig } from './bulk-operation-types';
+import type {
+  BulkOperationsConfig,
+  WorkspaceProject,
+} from './bulk-operation-types';
 import { getBulkTaskWorkspaceGroups } from './bulk-operation-utils';
 
 function dispatchBulkTaskSoundCue(cue: TaskSoundCue, count: number) {
@@ -297,11 +301,11 @@ export function useBulkOperations(config: BulkOperationsConfig) {
       await statusMutation.mutateAsync({ status, taskIds });
       dispatchBulkTaskSoundCue('complete', taskIds.length);
     },
-    bulkAddLabel: async (labelId: string) => {
+    bulkAddLabel: async (labelId: string, created?: WorkspaceLabel) => {
       const taskIds = Array.from(selectedTasks);
       if (!taskIds.length) return;
       await runPendingMetadataMutation(taskIds, () =>
-        addLabelMutation.mutateAsync({ labelId, taskIds })
+        addLabelMutation.mutateAsync({ labelId, taskIds, created })
       );
       dispatchBulkTaskSoundCue('update', taskIds.length);
     },
@@ -313,11 +317,11 @@ export function useBulkOperations(config: BulkOperationsConfig) {
       );
       dispatchBulkTaskSoundCue('update', taskIds.length);
     },
-    bulkAddProject: async (projectId: string) => {
+    bulkAddProject: async (projectId: string, created?: WorkspaceProject) => {
       const taskIds = Array.from(selectedTasks);
       if (!taskIds.length) return;
       await runPendingMetadataMutation(taskIds, () =>
-        addProjectMutation.mutateAsync({ projectId, taskIds })
+        addProjectMutation.mutateAsync({ projectId, taskIds, created })
       );
       dispatchBulkTaskSoundCue('update', taskIds.length);
     },

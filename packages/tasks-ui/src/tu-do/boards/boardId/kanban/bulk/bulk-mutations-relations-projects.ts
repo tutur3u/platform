@@ -29,6 +29,8 @@ export function useBulkAddProject(
     }: {
       projectId: string;
       taskIds: string[];
+      /** A project created just now, which the list may not hold yet. */
+      created?: WorkspaceProject;
     }) => {
       const apiOptions = getInternalApiOptions();
 
@@ -55,7 +57,7 @@ export function useBulkAddProject(
         failures: result.failures,
       };
     },
-    onMutate: ({ projectId, taskIds }) => {
+    onMutate: ({ projectId, taskIds, created }) => {
       void queryClient.cancelQueries(
         { queryKey: ['tasks', boardId] },
         { revert: false }
@@ -66,7 +68,8 @@ export function useBulkAddProject(
       );
       const cacheSnapshot = snapshotBoardTaskCaches(queryClient, boardId);
       const current = cacheSnapshot.previousTasks || [];
-      const projectMeta = workspaceProjects.find((p) => p.id === projectId);
+      const projectMeta =
+        created ?? workspaceProjects.find((p) => p.id === projectId);
 
       const missingTaskIds = taskIds.filter((id) => {
         const task = current.find((ct) => ct.id === id);
@@ -103,7 +106,7 @@ export function useBulkAddProject(
         i18n?.failedAddProject() ?? 'Failed to add project to selected tasks'
       );
     },
-    onSuccess: (data, _variables, context) => {
+    onSuccess: (data, { created }, context) => {
       const failedTaskIds = new Set(
         data.failures.map((failure) => failure.taskId)
       );
@@ -125,9 +128,8 @@ export function useBulkAddProject(
         broadcast?.('task:relations-changed', { taskId: tid });
       }
 
-      const projectMeta = workspaceProjects.find(
-        (p) => p.id === data.projectId
-      );
+      const projectMeta =
+        created ?? workspaceProjects.find((p) => p.id === data.projectId);
       const projectName =
         projectMeta?.name || i18n?.defaultProjectName() || 'Project';
 

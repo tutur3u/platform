@@ -30,6 +30,8 @@ export function useBulkAddLabel(
     }: {
       labelId: string;
       taskIds: string[];
+      /** A label created just now, which the list may not hold yet. */
+      created?: WorkspaceLabel;
     }) => {
       const apiOptions = getInternalApiOptions();
 
@@ -56,7 +58,7 @@ export function useBulkAddLabel(
         failures: result.failures,
       };
     },
-    onMutate: ({ labelId, taskIds }) => {
+    onMutate: ({ labelId, taskIds, created }) => {
       void queryClient.cancelQueries(
         { queryKey: ['tasks', boardId] },
         { revert: false }
@@ -67,7 +69,8 @@ export function useBulkAddLabel(
       );
       const cacheSnapshot = snapshotBoardTaskCaches(queryClient, boardId);
       const current = cacheSnapshot.previousTasks || [];
-      const labelMeta = workspaceLabels.find((l) => l.id === labelId);
+      const labelMeta =
+        created ?? workspaceLabels.find((l) => l.id === labelId);
 
       const missingTaskIds = taskIds.filter((id) => {
         const task = current.find((ct) => ct.id === id);
@@ -105,7 +108,7 @@ export function useBulkAddLabel(
         i18n?.failedAddLabel() ?? 'Failed to add label to selected tasks'
       );
     },
-    onSuccess: (data, _variables, context) => {
+    onSuccess: (data, { created }, context) => {
       const failedTaskIds = new Set(
         data.failures.map((failure) => failure.taskId)
       );
@@ -127,7 +130,8 @@ export function useBulkAddLabel(
         broadcast?.('task:relations-changed', { taskId: tid });
       }
 
-      const labelMeta = workspaceLabels.find((l) => l.id === data.labelId);
+      const labelMeta =
+        created ?? workspaceLabels.find((l) => l.id === data.labelId);
       const labelName = labelMeta?.name || i18n?.defaultLabelName() || 'Label';
 
       if (data.failures.length > 0) {

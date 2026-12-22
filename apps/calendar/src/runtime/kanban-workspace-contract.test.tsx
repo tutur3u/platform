@@ -150,6 +150,8 @@ function menuProps(
       bulkRemoveAssignee: vi.fn(),
       bulkClearAssignees: vi.fn(),
     },
+    onCreateLabel: vi.fn(),
+    onCreateProject: vi.fn(),
     onOpenCustomDate: vi.fn(),
     onConfirmDelete: vi.fn(),
   };
@@ -244,6 +246,19 @@ describe('real Kanban consumers accept the minimal authorized workspace scope', 
     expect(screen.getByText('common.assignees')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Member candidate/u }));
     expect(props.actions.bulkAddAssignee).toHaveBeenCalledWith('member');
+  });
+  it('opens the create dialogs from the label and project menus', () => {
+    const props = menuProps(minimalWorkspace);
+    render(<BulkActionsMenu {...props} />);
+    fireEvent.click(
+      screen.getByRole('button', { name: 'common.create_new_label' })
+    );
+    expect(props.onCreateLabel).toHaveBeenCalledTimes(1);
+    expect(props.onCreateProject).not.toHaveBeenCalled();
+    fireEvent.click(
+      screen.getByRole('button', { name: 'common.create_new_project' })
+    );
+    expect(props.onCreateProject).toHaveBeenCalledTimes(1);
   });
   it('keeps the personal-workspace assignee menu hidden', () => {
     render(
