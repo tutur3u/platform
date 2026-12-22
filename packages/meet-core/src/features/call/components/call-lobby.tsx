@@ -6,9 +6,13 @@ import { useTranslations } from 'next-intl';
 import { type MutableRefObject, useEffect, useRef, useState } from 'react';
 import {
   MiraJoinBox,
+  type MiraJoinBoxState,
   useRememberMiraJoin,
 } from '../../live-assistant/mira-join-box';
-import { peekMiraJoinChoice } from '../../live-assistant/mira-join-choice';
+import {
+  carriesMiraJoinTouch,
+  peekMiraJoinChoice,
+} from '../../live-assistant/mira-join-choice';
 import type { MeetRoomController } from '../lib/room-controller';
 import { EventGuestRejoinNotice } from './event-guest-rejoin-notice';
 import { GuestLobbyUpgrade } from './guest-lobby-upgrade';
@@ -81,7 +85,7 @@ function LegacyConnectedLobby({
   // blur without edits) does not resend the same name.
   const sentDisplayName = useRef<string | null>(null);
   // The Mira box state; null until seeded, so the box renders on the client.
-  const [miraTicked, setMiraTicked] = useState<boolean | null>(null);
+  const [miraBox, setMiraBox] = useState<MiraJoinBoxState | null>(null);
   const rememberMira = useRememberMiraJoin();
   // The acceptance revision open on the join screen, kept by the Mira box.
   const miraRevision = useRef(0);
@@ -125,12 +129,10 @@ function LegacyConnectedLobby({
       }) => {
         onOutputDeviceChange(nextOutputDeviceId);
         // Recorded after admission; until then the participant is off.
-        if (miraMeetingId && miraTicked !== null)
-          void rememberMira(
-            miraMeetingId,
-            miraTicked,
-            miraRevision.current
-          ).catch(() => undefined);
+        if (miraMeetingId && miraBox)
+          void rememberMira(miraMeetingId, miraBox, miraRevision.current).catch(
+            () => undefined
+          );
         if (!canReadWorkspace || displayName !== defaultDisplayName) {
           sendDisplayName(displayName);
         }
@@ -171,8 +173,8 @@ function LegacyConnectedLobby({
         miraMeetingId ? (
           <LobbyMiraBox
             meetingId={miraMeetingId}
-            ticked={miraTicked}
-            onTickedChange={setMiraTicked}
+            box={miraBox}
+            onBoxChange={setMiraBox}
             revisionRef={miraRevision}
           />
         ) : undefined
@@ -188,13 +190,13 @@ function LegacyConnectedLobby({
  */
 export function LobbyMiraBox({
   meetingId,
-  ticked,
-  onTickedChange,
+  box,
+  onBoxChange,
   revisionRef,
 }: {
   meetingId: string;
-  ticked: boolean | null;
-  onTickedChange: (ticked: boolean) => void;
+  box: MiraJoinBoxState | null;
+  onBoxChange: (box: MiraJoinBoxState) => void;
   revisionRef: MutableRefObject<number>;
 }) {
   const seed = useRoomMiraJoinSeed(meetingId);
@@ -210,17 +212,20 @@ export function LobbyMiraBox({
     seeded.current = true;
     // An earlier off of this account in this meeting keeps the box unticked
     // on any device; otherwise an earlier join screen's choice wins.
-    onTickedChange(
+    const ticked =
       seedLastChoice === 'off'
         ? false
-        : (peekMiraJoinChoice(meetingId)?.ticked ?? seedTicked)
-    );
-  }, [meetingId, seedTicked, seedLastChoice, onTickedChange]);
-  if (ticked === null) return null;
+        : (peekMiraJoinChoice(meetingId)?.ticked ?? seedTicked);
+    onBoxChange({ ticked, touched: carriesMiraJoinTouch(meetingId, ticked) });
+  }, [meetingId, seedTicked, seedLastChoice, onBoxChange]);
+  if (!box) return null;
   return (
     <div className="space-y-2">
       {seedRevision ? <MiraLobbyNotice /> : null}
-      <MiraJoinBox checked={ticked} onCheckedChange={onTickedChange} />
+      <MiraJoinBox
+        checked={box.ticked}
+        onCheckedChange={(ticked) => onBoxChange({ ticked, touched: true })}
+      />
     </div>
   );
 }

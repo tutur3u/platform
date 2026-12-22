@@ -87,6 +87,7 @@ function show(
 const untickAtJoin = (seenRevision = 3) =>
   rememberMiraJoinChoice('room', {
     ticked: false,
+    touched: true,
     textHash: 'b'.repeat(64),
     locale: 'vi',
     seenRevision,
@@ -237,18 +238,22 @@ it('records the join box once after admission under a current acceptance', async
   expect(f.choose).toHaveBeenCalledTimes(1);
 });
 
-it('never counts a pre-ticked join box when the workspace unticks by default', async () => {
-  rememberMiraJoinChoice('room', {
-    ticked: true,
-    textHash: 'b'.repeat(64),
-    locale: 'en',
-    seenRevision: 3,
-  });
-  f.read.mockResolvedValue({ ...accepted, boxTickedByDefault: false });
-  show();
-  await screen.findByRole('checkbox', { name: m.box_label });
-  expect(f.choose).not.toHaveBeenCalled();
-});
+it.each([false, true])(
+  'never counts a pre-ticked join box nobody touched (workspace default: %s)',
+  async (boxTickedByDefault) => {
+    rememberMiraJoinChoice('room', {
+      ticked: true,
+      textHash: 'b'.repeat(64),
+      locale: 'en',
+      seenRevision: 3,
+    });
+    f.read.mockResolvedValue({ ...accepted, boxTickedByDefault });
+    show();
+    await screen.findByRole('checkbox', { name: m.box_label });
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(f.choose).not.toHaveBeenCalled();
+  }
+);
 
 it('lets a participant turn Mira off and report a minor in two steps', async () => {
   f.read.mockResolvedValue({ ...accepted, choice: 'on', ready: true });
@@ -481,6 +486,28 @@ it('ships the About Mira, dismiss and off-line copy in English and Vietnamese', 
   expect('badge' in vi_messages.meet.mira_adults).toBe(false);
 });
 
+it.each([
+  ['an open acceptance', accepted, 3],
+  ['no acceptance', base, 0],
+] as const)(
+  'records nothing for a stored box nobody touched, with %s',
+  async (_, view, seenRevision) => {
+    // A tab that stored its Join state before this rule has no mark.
+    rememberMiraJoinChoice('room', {
+      ticked: false,
+      textHash: 'b'.repeat(64),
+      locale: 'en',
+      seenRevision,
+    });
+    f.read.mockResolvedValue(view);
+    show();
+    await vi.waitFor(() => expect(f.read).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(f.choose).not.toHaveBeenCalled();
+    expect(f.transcript).not.toHaveBeenCalled();
+  }
+);
+
 it('records an explicit off when someone unticked before any acceptance', async () => {
   untickAtJoin(0);
   f.read.mockResolvedValue(base);
@@ -523,6 +550,7 @@ it('records the off once, and not again when the server already has it', async (
 it('records nothing for a ticked box until an acceptance exists', async () => {
   rememberMiraJoinChoice('room', {
     ticked: true,
+    touched: true,
     textHash: 'b'.repeat(64),
     locale: 'en',
     seenRevision: 0,
@@ -538,6 +566,7 @@ it('records nothing for a ticked box until an acceptance exists', async () => {
 it('hashes the notice again when the Join hash is missing', async () => {
   rememberMiraJoinChoice('room', {
     ticked: false,
+    touched: true,
     textHash: '',
     locale: 'vi',
     seenRevision: 0,

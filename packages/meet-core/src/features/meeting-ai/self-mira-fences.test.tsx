@@ -157,6 +157,7 @@ describe('Mira and the per-speaker transcript', () => {
   it('asks to confirm instead of applying a join choice in a per-speaker meeting', async () => {
     rememberMiraJoinChoice('m', {
       ticked: true,
+      touched: true,
       textHash: 'a'.repeat(64),
       locale: 'en',
       seenRevision: 1,
@@ -173,6 +174,7 @@ describe('Mira and the per-speaker transcript', () => {
   it('still applies a join choice in a room-capture meeting', async () => {
     rememberMiraJoinChoice('m', {
       ticked: true,
+      touched: true,
       textHash: 'a'.repeat(64),
       locale: 'en',
       seenRevision: 1,
@@ -193,6 +195,7 @@ describe('Mira and the per-speaker transcript', () => {
   it('treats an unreadable room as unknown and keeps the join state pending', async () => {
     rememberMiraJoinChoice('m', {
       ticked: true,
+      touched: true,
       textHash: 'a'.repeat(64),
       locale: 'en',
       seenRevision: 1,
@@ -330,6 +333,7 @@ describe('Mira and the per-speaker transcript', () => {
   it('applies a join untick even while the meeting notice is unknown', async () => {
     rememberMiraJoinChoice('m', {
       ticked: false,
+      touched: true,
       textHash: 'a'.repeat(64),
       locale: 'en',
       seenRevision: 1,

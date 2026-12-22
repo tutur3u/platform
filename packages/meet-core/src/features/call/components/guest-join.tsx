@@ -25,7 +25,10 @@ import {
   MiraJoinBox,
   useRememberMiraJoin,
 } from '../../live-assistant/mira-join-box';
-import { prefersMiraOff } from '../../live-assistant/mira-join-choice';
+import {
+  carriesMiraJoinTouch,
+  prefersMiraOff,
+} from '../../live-assistant/mira-join-choice';
 import { MeetSettingsProvider } from '../../meet-settings/open-settings';
 import { WaitingSettings } from '../../meet-settings/waiting-settings';
 import { solveGuestWork } from '../lib/guest-event-work';
@@ -149,11 +152,18 @@ function GuestJoin({
     if (typed) setName(typed);
   }, []);
   const [state, setState] = useState<GuestJoinState>({ kind: 'verifying' });
-  const [miraTicked, setMiraTicked] = useState(miraBoxTickedByDefault);
+  const [miraBox, setMiraBox] = useState({
+    ticked: miraBoxTickedByDefault,
+    touched: false,
+  });
   // An untick kept from an earlier visit in this tab stays unticked. It is
   // read after hydration, so the server markup and the first render agree.
   useEffect(() => {
-    if (prefersMiraOff(meetingId)) setMiraTicked(false);
+    if (prefersMiraOff(meetingId))
+      setMiraBox({
+        ticked: false,
+        touched: carriesMiraJoinTouch(meetingId, false),
+      });
   }, [meetingId]);
   const rememberMira = useRememberMiraJoin();
   // With account confirmation on, the room takes no Mira choice from a guest,
@@ -210,7 +220,7 @@ function GuestJoin({
       // It runs beside the join request and never rejects, so it cannot hold
       // the join back; the page refreshes only once it has been kept.
       const remembered = asksMira
-        ? rememberMira(meetingId, miraTicked, miraAcceptanceRevision).catch(
+        ? rememberMira(meetingId, miraBox, miraAcceptanceRevision).catch(
             () => undefined
           )
         : undefined;
@@ -288,8 +298,8 @@ function GuestJoin({
   ) : null;
   const miraConsent = asksMira ? (
     <MiraJoinBox
-      checked={miraTicked}
-      onCheckedChange={setMiraTicked}
+      checked={miraBox.ticked}
+      onCheckedChange={(ticked) => setMiraBox({ ticked, touched: true })}
       disabled={busy}
     />
   ) : null;

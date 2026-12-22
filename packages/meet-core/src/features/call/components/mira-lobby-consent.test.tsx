@@ -16,11 +16,13 @@ const f = vi.hoisted(() => ({
   read: vi.fn(),
   choose: vi.fn(),
   transcript: vi.fn(),
+  transcriptRead: vi.fn(),
 }));
 vi.mock('@tuturuuu/internal-api', () => ({
   readRoomMiraConsent: f.read,
   setRoomMiraChoice: f.choose,
   setMeetTranscriptChoice: f.transcript,
+  readMeetTranscriptConsent: f.transcriptRead,
   acceptRoomMira: vi.fn(),
   turnOffRoomMira: vi.fn(),
   reportRoomMiraMinor: vi.fn(),
@@ -112,6 +114,8 @@ beforeEach(() => {
   HTMLElement.prototype.hasPointerCapture = vi.fn(() => false);
   f.read.mockResolvedValue(accepted);
   f.transcript.mockResolvedValue({});
+  // The meeting's notice is known: no live transcript, the room-capture one.
+  f.transcriptRead.mockResolvedValue({ available: false });
 });
 afterEach(() => {
   cleanup();
@@ -122,6 +126,7 @@ it('keeps a guest-page untick unticked in the lobby and records off after admiss
   // The guest page unticked the box.
   rememberMiraJoinChoice('room', {
     ticked: false,
+    touched: true,
     textHash: 'c'.repeat(64),
     locale: 'en',
     seenRevision: 2,
@@ -158,7 +163,11 @@ it('still joins when the box cannot be remembered, and leaves the participant of
   // No evidence hash can be made, so nothing is remembered for the call.
   vi.spyOn(crypto.subtle, 'digest').mockRejectedValue(new Error('no crypto'));
   const onJoined = showLobby();
-  await screen.findByRole('checkbox', { name: m.box_label });
+  const box = await screen.findByRole('checkbox', { name: m.box_label });
+  // Unticked and ticked again: the tick is the person's own answer.
+  fireEvent.click(box);
+  fireEvent.click(box);
+  expect(box.getAttribute('aria-checked')).toBe('true');
   fireEvent.click(screen.getByRole('button', { name: en.meet.call.join_now }));
   await waitFor(() => expect(onJoined).toHaveBeenCalledOnce());
   cleanup();
@@ -168,6 +177,93 @@ it('still joins when the box cannot be remembered, and leaves the participant of
   expect(await screen.findByRole('button', { name: m.confirm })).toBeTruthy();
   expect(f.choose).not.toHaveBeenCalled();
   expect(f.transcript).not.toHaveBeenCalled();
+});
+
+it.each([false, true])(
+  'records nothing for an untouched lobby box and asks in the call (starts ticked: %s)',
+  async (boxTickedByDefault) => {
+    f.read.mockResolvedValue({ ...accepted, boxTickedByDefault });
+    const onJoined = showLobby();
+    const box = await screen.findByRole('checkbox', { name: m.box_label });
+    expect(box.getAttribute('aria-checked')).toBe(String(boxTickedByDefault));
+    fireEvent.click(
+      screen.getByRole('button', { name: en.meet.call.join_now })
+    );
+    await waitFor(() => expect(onJoined).toHaveBeenCalledOnce());
+    cleanup();
+
+    showCall();
+    expect(await screen.findByRole('button', { name: m.confirm })).toBeTruthy();
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(f.choose).not.toHaveBeenCalled();
+    expect(f.transcript).not.toHaveBeenCalled();
+  }
+);
+
+it("turns Mira on from the person's own lobby tick, without asking again", async () => {
+  f.read.mockResolvedValue({ ...accepted, boxTickedByDefault: false });
+  showLobby();
+  const box = await screen.findByRole('checkbox', { name: m.box_label });
+  expect(box.getAttribute('aria-checked')).toBe('false');
+  fireEvent.click(box);
+  fireEvent.click(screen.getByRole('button', { name: en.meet.call.join_now }));
+  await waitFor(() =>
+    expect(peekMiraJoinChoice('room')).toMatchObject({
+      ticked: true,
+      touched: true,
+      seenRevision: 2,
+    })
+  );
+  cleanup();
+
+  const on = {
+    ...accepted,
+    boxTickedByDefault: false,
+    choice: 'on',
+    ready: true,
+  };
+  f.choose.mockImplementation(async () => {
+    f.read.mockResolvedValue(on);
+    return on;
+  });
+  showCall();
+  await waitFor(() =>
+    expect(f.choose).toHaveBeenCalledWith(
+      'room',
+      expect.objectContaining({
+        choice: 'on',
+        source: 'join',
+        acceptanceRevision: 2,
+      })
+    )
+  );
+  await waitFor(() =>
+    expect(screen.queryByRole('button', { name: m.confirm })).toBeNull()
+  );
+  expect(f.choose).toHaveBeenCalledTimes(1);
+});
+
+it('counts a guest-page tick in the lobby without a second tick', async () => {
+  rememberMiraJoinChoice('room', {
+    ticked: true,
+    touched: true,
+    textHash: 'c'.repeat(64),
+    locale: 'en',
+    seenRevision: 0,
+  });
+  f.read.mockResolvedValue({ ...accepted, boxTickedByDefault: false });
+  showLobby();
+  const box = await screen.findByRole('checkbox', { name: m.box_label });
+  expect(box.getAttribute('aria-checked')).toBe('true');
+  fireEvent.click(screen.getByRole('button', { name: en.meet.call.join_now }));
+  // The lobby showed the open acceptance beside their tick.
+  await waitFor(() =>
+    expect(peekMiraJoinChoice('room')).toMatchObject({
+      ticked: true,
+      touched: true,
+      seenRevision: 2,
+    })
+  );
 });
 
 it('seeds the lobby box once, so a changed default never overwrites the participant', async () => {

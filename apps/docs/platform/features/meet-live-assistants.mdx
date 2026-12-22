@@ -356,18 +356,20 @@ storage) and recorded through the mira-room route after admission, once, for
 the acceptance revision that was open on the join screen (the server reads it
 for the join screen, so client clocks never decide it); until then the
 participant is off. A different revision, or one that cannot be compared,
-asks the participant to confirm in the call. Under an unticked workspace
-default, a box that started ticked on a join screen never counts and the
-participant confirms in the call. If the notice hash cannot be made the join
+asks the participant to confirm in the call. Only an answer the person gave
+counts: a box left as it started, ticked or not, is never kept or recorded, and
+the call asks them. A tick they made themselves turns Mira on after admission
+without a second confirmation, whatever the workspace default, unless their
+last choice in the meeting was off. If the notice hash cannot be made the join
 still succeeds and an untick is still kept. Every later confirm box starts
 unticked while the participant's own last state is off: from Join, from
 turning Mira off in the call, or from another tab or device (the room view
 returns the account's `lastChoice`, kept across acceptance revisions). A Join
-recording that fails retries on the next read without a toast. Joining with
-the box unticked, whether the participant unticked it or left an unticked
-workspace default as it was, is recorded even when no acceptance is open yet:
-an explicit off at revision 0 with source `join`, which the room treats like
-any off (it declines the transcript). A tick records nothing without an acceptance, since an on choice
+recording that fails retries on the next read without a toast. A person's
+own untick is recorded even when no acceptance is open yet: an explicit off at
+revision 0 with source `join`, which the room treats like any off (it declines
+the transcript). Someone who never touched the box has no choice: they count as
+off and are asked once Mira is on. A tick records nothing without an acceptance, since an on choice
 needs a current one; the host's later acceptance asks for a confirm. The room is the
 fence: an on choice is refused (`MIRA_ROOM_JOIN_OVER_OFF`) when that account's
 earlier choice in the meeting was off, in any revision, unless its source is

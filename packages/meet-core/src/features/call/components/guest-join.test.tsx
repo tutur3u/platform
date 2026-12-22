@@ -240,33 +240,39 @@ it('(d) still joins when the Mira box cannot be stored', async () => {
   }
 });
 
-it('starts the Mira box unticked and keeps the revision seen on the page', async () => {
-  const meetingId = '7f2a528e-3bff-40ee-bfda-5b944ad03ed8';
-  forgetMiraJoinChoice(meetingId);
-  render(
-    <GuestJoin
-      meetingId={meetingId}
-      returnTo="/r/abc"
-      siteKey="site-key"
-      miraAcceptanceRevision={4}
-    />
-  );
-  fireEvent.change(screen.getByRole('textbox'), {
-    target: { value: 'Safari guest' },
-  });
-  const box = screen.getByRole('checkbox');
-  expect(box.getAttribute('aria-checked')).toBe('false');
-  act(() => widget().onSuccess('one-use'));
-  fireEvent.click(screen.getByRole('button', { name: 'ask_to_join' }));
-  await waitFor(() => expect(mocks.join).toHaveBeenCalled());
-  await waitFor(() =>
-    expect(peekMiraJoinChoice(meetingId)).toMatchObject({
-      ticked: false,
-      seenRevision: 4,
-    })
-  );
-  forgetMiraJoinChoice(meetingId);
-});
+it.each([false, true])(
+  'starts the Mira box unticked and keeps only an answer the guest gave (ticks it: %s)',
+  async (ticks) => {
+    const meetingId = '7f2a528e-3bff-40ee-bfda-5b944ad03ed8';
+    forgetMiraJoinChoice(meetingId);
+    render(
+      <GuestJoin
+        meetingId={meetingId}
+        returnTo="/r/abc"
+        siteKey="site-key"
+        miraAcceptanceRevision={4}
+      />
+    );
+    fireEvent.change(screen.getByRole('textbox'), {
+      target: { value: 'Safari guest' },
+    });
+    const box = screen.getByRole('checkbox');
+    expect(box.getAttribute('aria-checked')).toBe('false');
+    if (ticks) fireEvent.click(box);
+    act(() => widget().onSuccess('one-use'));
+    fireEvent.click(screen.getByRole('button', { name: 'ask_to_join' }));
+    // The page refreshes only after it has kept the answer.
+    await waitFor(() => expect(mocks.refresh).toHaveBeenCalled());
+    if (ticks)
+      expect(peekMiraJoinChoice(meetingId)).toMatchObject({
+        ticked: true,
+        touched: true,
+        seenRevision: 4,
+      });
+    else expect(peekMiraJoinChoice(meetingId)).toBeNull();
+    forgetMiraJoinChoice(meetingId);
+  }
+);
 
 it.each([
   { app: 'meet', asked: false },

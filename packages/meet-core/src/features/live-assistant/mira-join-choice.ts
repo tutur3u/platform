@@ -11,6 +11,11 @@
  */
 export type MiraJoinChoice = {
   ticked: boolean;
+  /**
+   * The person set the box themselves. A box left as it started is no answer:
+   * it is never recorded, and the call asks instead.
+   */
+  touched?: boolean;
   textHash: string;
   locale: string;
   joinedAt: number;
@@ -99,7 +104,21 @@ export function rememberMiraPreference(meetingId: string, ticked: boolean) {
     joinedAt: Date.now(),
     seenRevision: -1,
     ticked,
+    touched: true,
   });
+}
+
+/**
+ * True when an earlier join screen in this tab holds the person's own answer,
+ * not yet recorded, and the box now shows that same answer. The guest page and
+ * the lobby are two screens of one join, so the answer carries between them; a
+ * choice made in a call never does.
+ */
+export function carriesMiraJoinTouch(meetingId: string, ticked: boolean) {
+  const choice = peekMiraJoinChoice(meetingId);
+  return (
+    !!choice?.touched && choice.seenRevision >= 0 && choice.ticked === ticked
+  );
 }
 
 /** True when the participant's own latest box state for this meeting is off. */

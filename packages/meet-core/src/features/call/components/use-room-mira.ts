@@ -363,7 +363,8 @@ export function useRoomMira(meetingId: string, accountId?: string) {
       accountFlow ||
       !data?.acceptance ||
       data.choice !== null ||
-      !pendingJoin
+      // Only the person's own answer counts; an untouched box asks instead.
+      !pendingJoin?.touched
     )
       return;
     // The join screen showed the room-capture notice. A ticked box applies
@@ -390,15 +391,9 @@ export function useRoomMira(meetingId: string, accountId?: string) {
       (failures.get(flight) ?? 0) >= MAX_JOIN_FAILURES
     )
       return;
-    // A workspace that unticks the box by default never counts a box that
-    // started ticked on a join screen, and neither does a box that started
-    // ticked for someone whose own last choice here was off (a new device or
-    // cleared storage); the participant confirms instead.
-    if (
-      pendingJoin.ticked &&
-      (!data.boxTickedByDefault || data.lastChoice === 'off')
-    )
-      return;
+    // Someone whose own last choice here was off confirms in the call: the
+    // room refuses a join tick over it (`MIRA_ROOM_JOIN_OVER_OFF`).
+    if (pendingJoin.ticked && data.lastChoice === 'off') return;
     applying.add(flight);
     // Settled through the promise, not per-call callbacks: those are dropped
     // when the component unmounts mid-flight, which would leave this Join
@@ -434,7 +429,7 @@ export function useRoomMira(meetingId: string, accountId?: string) {
     accountFlow,
   ]);
 
-  // An untick is recorded even when no acceptance is open: an explicit off
+  // The person's own untick is recorded even when no acceptance is open: an off
   // (revision 0) that also declines the live transcript, so the evidence
   // matches what the participant did. A tick records nothing without an
   // acceptance; the host's later acceptance asks for a confirm.
@@ -447,7 +442,7 @@ export function useRoomMira(meetingId: string, accountId?: string) {
       : null;
   useEffect(() => {
     if (accountFlow || !data || data.acceptance || data.choice !== null) return;
-    if (data.lastChoice === 'off' || !untick || untick.ticked) return;
+    if (data.lastChoice === 'off' || !untick?.touched || untick.ticked) return;
     const flight = `${meetingId}:none`;
     if (
       untick.appliedRevision === 0 ||

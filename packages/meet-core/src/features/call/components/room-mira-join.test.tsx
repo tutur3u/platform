@@ -84,6 +84,7 @@ function show(
 const untickAtJoin = (seenRevision = 3) =>
   rememberMiraJoinChoice('room', {
     ticked: false,
+    touched: true,
     textHash: 'b'.repeat(64),
     locale: 'vi',
     seenRevision,
@@ -147,6 +148,7 @@ it('never turns a ticked Join box on for someone whose last choice here was off'
   // A new device or cleared storage: the join screen could not know the off.
   rememberMiraJoinChoice('room', {
     ticked: true,
+    touched: true,
     textHash: 'b'.repeat(64),
     locale: 'en',
     seenRevision: 4,
