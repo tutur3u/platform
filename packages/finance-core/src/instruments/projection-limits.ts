@@ -5,7 +5,7 @@ import type { IsoDate, RateTable } from './types';
 
 /**
  * Most work one projection may do. A unit is about one lot priced on one day;
- * the four scenarios of 20 lots over 20 years come to roughly 100,000.
+ * the four scenarios of 20 lots over 20 years come to roughly 150,000.
  */
 export const MAX_PROJECTION_WORK = 1_000_000;
 const SCENARIOS = 4;
@@ -13,8 +13,6 @@ const SCENARIOS = 4;
 const DAILY_POINT_WORK = 2;
 /** A reinvestment works out a weekday date and a new tier. */
 const ROLL_WORK = 4;
-/** Coupons are cheap to add up, so this many count as one unit. */
-const COUPONS_PER_UNIT = 8;
 
 /** Upper estimate of the work for the charts and scenarios, without doing it. */
 export function estimateProjectionWork(
@@ -37,11 +35,9 @@ export function estimateProjectionWork(
   const pricedDays = horizonDays / 7 + 5;
   for (const lot of lots) {
     const daysToSale = daysBetween(opts.today, lot.planSaleDate);
-    // Coupons are only added up until the lot is sold.
+    // Until the lot is sold, every coupon is grown again on each priced day.
     const couponDays = Math.max(0, Math.min(horizonDays, daysToSale)) / 7 + 5;
-    work +=
-      SCENARIOS *
-      (pricedDays + (couponDays * lot.coupons.length) / COUPONS_PER_UNIT);
+    work += SCENARIOS * (pricedDays + couponDays * lot.coupons.length);
     const maxHeld = lastBandDay(lot.reinvestTable ?? opts.reinvestTable);
     // Near the last band a weekend moves the roll up to two days earlier.
     const shortestRoll =

@@ -93,9 +93,21 @@ describe('projection accuracy', () => {
 });
 
 describe('projection limits', () => {
-  const estimate = (lots: number, horizonYears: number, rollDay: number) =>
+  /** A held lot, with its usual coupons or `coupons` of them. */
+  const heldWith = (id: string, coupons?: number): ProjectionLotInput => {
+    const lot = held(id);
+    if (coupons === undefined) return lot;
+    const coupon = { amountPerCertificate: 1, payDate: '2026-09-10' };
+    return { ...lot, coupons: Array.from({ length: coupons }, () => coupon) };
+  };
+  const estimate = (
+    lots: number,
+    horizonYears: number,
+    rollDay: number,
+    coupons?: number
+  ) =>
     estimateProjectionWork(
-      Array.from({ length: lots }, (_, i) => held(`L${i}`)),
+      Array.from({ length: lots }, (_, i) => heldWith(`L${i}`, coupons)),
       { horizonYears, reinvestTable: PUBLIC_TABLE_V3, rollDay, today: START }
     );
 
@@ -107,17 +119,20 @@ describe('projection limits', () => {
   });
 
   it.each([
-    ['daily rolls over 50 years', 50, 1],
-    ['the default roll day over 50 years', 50, 184],
-    ['the default roll day over 1 year', 1, 184],
+    ['daily rolls over 50 years', 50, 1, undefined],
+    ['the default roll day over 50 years', 50, 184, undefined],
+    ['the default roll day over 1 year', 1, 184, undefined],
+    ['1,000 coupons a lot', 1, 184, 1_000],
   ])(
     'finishes the largest accepted request: %s',
-    (label, years, rollDay) => {
+    (label, years, rollDay, coupons) => {
       const count = Math.floor(
-        MAX_PROJECTION_WORK / estimate(1, years, rollDay)
+        MAX_PROJECTION_WORK / estimate(1, years, rollDay, coupons)
       );
       expect(count).toBeGreaterThan(0);
-      const lots = Array.from({ length: count }, (_, i) => held(`L${i}`));
+      const lots = Array.from({ length: count }, (_, i) =>
+        heldWith(`L${i}`, coupons)
+      );
       const started = performance.now();
       const series = buildLotReturnSeries(lots, START);
       buildReturnVsCouponsSeries(lots, START, series);
