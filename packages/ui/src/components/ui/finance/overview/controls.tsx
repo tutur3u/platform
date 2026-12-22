@@ -16,6 +16,7 @@ import {
 } from '../../select';
 import { DateRangePicker } from '../shared/date-range-picker';
 import { FinancePageHeader } from '../shared/finance-page';
+import { FinanceNumbersVisibilityToggle } from '../shared/numbers-visibility-toggle';
 import { useFinanceBalanceMode } from '../shared/use-finance-balance-mode';
 import { type Period, type Preset, presets, validPeriod } from './period';
 import { useReportTranslation } from './report-translation';
@@ -103,6 +104,7 @@ export function ReportControls({
               ))}
             </SelectContent>
           </Select>
+          <FinanceNumbersVisibilityToggle className="size-11 shrink-0" />
           <Dialog open={custom} onOpenChange={open}>
             <DialogContent className="sm:max-w-sm">
               <DialogHeader>

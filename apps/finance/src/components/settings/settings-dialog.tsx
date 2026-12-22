@@ -43,6 +43,7 @@ import DefaultCurrencySettings from './finance/default-currency-settings';
 import { FinanceDisplaySettings } from './finance/display-settings';
 import ExperimentalFinanceSettings from './finance/experimental-finance-settings';
 import FinanceNavigationSettings from './finance/finance-navigation-settings';
+import { FinanceReportSettings } from './finance/report-settings';
 import InvoiceModuleSettings from './finance/invoice-module-settings';
 import InvoiceSettings from './finance/invoice-settings';
 import InvoiceVisibilitySettings from './finance/invoice-visibility-settings';
@@ -96,6 +97,9 @@ export function SettingsDialog({
             'Confidential',
             'Ledger',
             'Audited',
+            'One-off',
+            'Capital',
+            'Report currency',
           ],
         },
         ...(wsId
@@ -254,6 +258,12 @@ export function SettingsDialog({
             </span>
           </SettingItemTab>
           <FinanceDisplaySettings workspaceId={workspace.id} user={user} />
+          {user && (
+            <FinanceReportSettings
+              workspaceId={workspace.id}
+              userId={user.id}
+            />
+          )}
         </SettingsSection>
       )}
 

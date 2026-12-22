@@ -57,6 +57,22 @@ describe('ReportControls', () => {
     expect(screen.getByText('wallet_balances_audited')).toBeInTheDocument();
   });
 
+  it('puts the hide-numbers button beside the period picker', () => {
+    render(
+      <FinanceReportTranslation.Provider value={(key) => key}>
+        <ReportControls
+          range={{ startDate: '2026-12-01', endDate: '2026-12-31' }}
+          preset="month"
+          label="Dec 1 – 31, 2026"
+        />
+      </FinanceReportTranslation.Provider>
+    );
+
+    expect(
+      screen.getByRole('button', { name: 'change period' }).nextElementSibling
+    ).toBe(screen.getByRole('button', { name: 'show_confidential' }));
+  });
+
   it('drops a stale includeConfidential value when the period changes', () => {
     mocks.search = 'includeConfidential=false&view=date';
     render(

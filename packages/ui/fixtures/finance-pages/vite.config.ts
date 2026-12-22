@@ -14,7 +14,7 @@ export default defineConfig({
       {
         find: /^next\/navigation(\.js)?$/u,
         replacement: fileURLToPath(
-          new URL('../docs-home/next-navigation.ts', import.meta.url)
+          new URL('./next-navigation.ts', import.meta.url)
         ),
       },
       // Source, not a local `dist` that may predate the checkout.

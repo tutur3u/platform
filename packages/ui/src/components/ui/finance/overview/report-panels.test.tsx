@@ -5,11 +5,8 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ReactElement } from 'react';
 import { FinanceReportTranslation } from './report-translation';
 import { Capital, Spending, Transfers } from './report-panels';
-const { update } = vi.hoisted(() => ({
-  update: vi.fn().mockResolvedValue({ message: 'success' }),
-}));
 vi.mock('@tuturuuu/internal-api/finance', () => ({
-  updateTransaction: update,
+  updateTransaction: vi.fn(),
   getFinanceOverviewMetrics: vi.fn(),
 }));
 vi.mock('next-intl', () => ({
@@ -65,31 +62,43 @@ function renderReport(ui: ReactElement) {
     </FinanceReportTranslation.Provider>
   );
 }
-function show(canRead: boolean) {
-  const toggle = vi.fn();
-  renderReport(
+function show(canRead: boolean, shown = report) {
+  return renderReport(
     <QueryClientProvider client={new QueryClient()}>
       <Capital
-        details={details}
+        details={{ ...details, report: shown }}
         actorId="viewer"
         canRead={canRead}
-        canManage={false}
+        canManage
         range={{ startDate: '2026-12-01', endDate: '2026-12-20' }}
         confidential={false}
-        toggle={toggle}
       />
     </QueryClientProvider>
   );
-  return toggle;
 }
 describe('everyday report panels', () => {
-  it('keeps scope local and hides transaction details from stats-only viewers', () => {
-    const toggle = show(false);
+  it('shows stats-only viewers the amounts without details or a toggle', () => {
+    show(false);
+    expect(screen.getByText('capital-net')).toBeInTheDocument();
     expect(screen.queryByText('House sale')).toBeNull();
-    fireEvent.click(screen.getByRole('switch', { name: 'include' }));
-    expect(toggle).toHaveBeenCalledOnce();
-    expect(update).not.toHaveBeenCalled();
+    expect(screen.queryByRole('switch')).toBeNull();
+    expect(screen.getByRole('link', { name: 'categories' })).toHaveAttribute(
+      'href',
+      '/workspace/finance/categories'
+    );
   });
+  it.each([true, false])(
+    'hides one-offs when the period has none (included: %s)',
+    (included) => {
+      const { container } = show(true, {
+        ...report,
+        included,
+        capital: [],
+        oneOff: { ...totals, count: 0, visible_count: 0 },
+      });
+      expect(container).toBeEmptyDOMElement();
+    }
+  );
   it('discloses one-offs to transaction viewers', async () => {
     show(true);
     await waitFor(() =>
@@ -114,7 +123,6 @@ describe('everyday report panels', () => {
           canRead
           confidential={false}
           range={{ startDate: '2026-12-01', endDate: '2026-12-20' }}
-          toggle={vi.fn()}
         />
       </QueryClientProvider>
     );

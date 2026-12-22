@@ -5,6 +5,7 @@ import { ArrowDownLeft, ArrowUpRight, Send, TrendingUp } from '@tuturuuu/icons';
 import type { FinanceOverviewMetrics } from '@tuturuuu/internal-api/finance';
 import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
+import { Badge } from '../../badge';
 import { FINANCE_HIDDEN_AMOUNT } from '../shared/use-finance-confidential-visibility';
 
 export type Totals = {
@@ -105,6 +106,7 @@ export function Counts({
   money,
   currency,
   transactions,
+  oneOffsIncluded = false,
 }: {
   metrics: FinanceOverviewMetrics;
   base: string;
@@ -115,8 +117,10 @@ export function Counts({
   money: (v: number) => string;
   currency: string;
   transactions?: number;
+  oneOffsIncluded?: boolean;
 }) {
   const t = useTranslations('workspace-finance-tabs');
+  const r = useReportTranslation();
   const sales = useTranslations('inventory-finance-reconciliation');
   const locale = useLocale();
   const inventory = metrics.inventoryReconciliation;
@@ -139,6 +143,9 @@ export function Counts({
   ] as const;
   return (
     <div className="flex flex-wrap items-center gap-x-5 gap-y-2 px-1 text-muted-foreground text-sm tabular-nums">
+      {oneOffsIncluded && (
+        <Badge variant="secondary">{r('one-offs-included')}</Badge>
+      )}
       {counts.map(([key, count, allowed]) =>
         count && allowed ? (
           <Link key={key} className="hover:underline" href={`${base}/${key}`}>

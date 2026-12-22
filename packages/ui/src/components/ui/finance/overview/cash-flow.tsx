@@ -51,7 +51,7 @@ export function CashFlow({
   };
   const intervals = ['daily', 'weekly', 'monthly'] as const;
   return (
-    <Card className="min-w-0 gap-4 p-4 sm:p-5">
+    <Card className="flex min-w-0 flex-col gap-4 p-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="font-bold text-lg">{t('flow')}</h2>
         <FinanceSegmentedTabs<Interval>
