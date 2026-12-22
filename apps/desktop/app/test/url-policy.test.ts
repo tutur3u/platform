@@ -6,6 +6,7 @@ import {
   OAUTH_START_URL,
 } from '../src/main/config.ts';
 import {
+  blockCode,
   decideNavigation,
   decideWindowOpen,
   isFirstPartyUrl,
@@ -77,6 +78,24 @@ for (const [url, reason] of [
   test(`goes nowhere: ${url || '(empty)'}`, () => {
     assert.deepEqual(decideNavigation(url), { action: 'block', reason });
   });
+
+test('the log names every block reason and nothing else', () => {
+  const start = (params: Record<string, string>) =>
+    `${OAUTH_START_URL}?${new URLSearchParams(params)}`;
+  for (const [url, code] of [
+    ['not a url', 'invalid-url'],
+    ['file:///etc/passwd', 'unsupported-protocol'],
+    ['https://user:pass@tuturuuu.com/', 'credentials-in-url'],
+    [start({}), 'invalid-oauth-provider'],
+    [start({ provider: 'google' }), 'oauth-without-pkce'],
+  ] as const) {
+    const decision = decideNavigation(url);
+    assert.ok(decision.action === 'block', url);
+    assert.equal(blockCode(decision.reason), code);
+  }
+  assert.equal(blockCode('untrusted-opener'), 'untrusted-opener');
+  assert.equal(blockCode('https://user:pass@evil.example/'), 'other');
+});
 
 test('a backslash cannot disguise another host', () => {
   assert.equal(

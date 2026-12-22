@@ -14,6 +14,7 @@ import {
 } from './offline.ts';
 import type { Strings } from './strings.ts';
 import {
+  blockCode,
   decideNavigation,
   decideWindowOpen,
   type NavigationDecision,
@@ -94,7 +95,7 @@ export function createAppWindow({
     else if (decision.action === 'oauth') {
       pendingLogin.start(decision.handoff.completionUrl);
       openInSystemBrowser(decision.handoff.browserUrl);
-    } else console.warn(`[navigation] Blocked: ${decision.reason}`);
+    } else console.warn(`[navigation] Blocked: ${blockCode(decision.reason)}`);
     return false;
   };
   const route = (url: string): boolean => apply(decideNavigation(url));

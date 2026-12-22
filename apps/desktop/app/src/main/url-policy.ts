@@ -9,6 +9,20 @@ export type NavigationDecision =
   | { action: 'external'; url: string }
   | { action: 'block'; reason: string };
 
+const BLOCK_CODES = [
+  'credentials-in-url',
+  'invalid-oauth-provider',
+  'invalid-url',
+  'oauth-without-pkce',
+  'unsupported-protocol',
+  'untrusted-opener',
+] as const;
+
+/** A fixed code for the log, so no part of an address can ever reach it. */
+export function blockCode(reason: string): string {
+  return BLOCK_CODES.find((code) => code === reason) ?? 'other';
+}
+
 function parseUrl(raw: string): URL | null {
   try {
     return new URL(raw);
