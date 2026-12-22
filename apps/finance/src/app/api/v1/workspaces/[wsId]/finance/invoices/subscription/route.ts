@@ -260,13 +260,13 @@ export async function POST(req: Request, { params }: Params) {
       );
     }
 
-    const invalidReferences = await validateSubscriptionReferences(
+    const references = await validateSubscriptionReferences(
       sbAdmin,
       wsId,
       wallet_id,
       groupIds
     );
-    if (invalidReferences) return invalidReferences;
+    if (references instanceof NextResponse) return references;
 
     // Block creating subscription invoices for groups configured as blocked
     for (const groupId of groupIds) {
@@ -377,6 +377,7 @@ export async function POST(req: Request, { params }: Params) {
         products,
         promotionId: promotion_id,
         supabase: sbAdmin,
+        walletCurrency: references.walletCurrency,
         wsId,
       });
     } catch (e) {

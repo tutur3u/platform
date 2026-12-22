@@ -635,19 +635,23 @@ describe('subscription invoice create route', () => {
       expect(db.inserts).toHaveLength(0);
     });
 
-    it('refuses a wrong total before any invoice is created', async () => {
+    it('refuses a total the stored wallet cannot be rounded to', async () => {
       mocks.isFeeLockEnabled.mockResolvedValue(true);
       const { getCalculatedInvoiceValuesFromRpc } =
         await import('../invoice-values');
-      const rpc = async () => ({ data: { total: 1_200_000 }, error: null });
+      const rpc = async () => ({ data: { total: 1_200_400 }, error: null });
       mocks.getCalculatedInvoiceValuesFromRpc.mockImplementation((input) =>
         getCalculatedInvoiceValuesFromRpc({
           ...input,
           supabase: { schema: () => ({ rpc }) },
         })
       );
-      const db = sbAdminWith(reads);
-      const response = await post(db, { frontend_total: 1 });
+      const wallet = { id: 'wallet-1', currency: 'USD' };
+      const db = sbAdminWith({ ...reads, workspace_wallets: { data: wallet } });
+      const response = await post(db, {
+        currency: 'VND',
+        frontend_total: 1_201_000,
+      });
       expect([response.status, (await response.json()).code]).toEqual([
         409,
         'INVOICE_TOTAL_MISMATCH',

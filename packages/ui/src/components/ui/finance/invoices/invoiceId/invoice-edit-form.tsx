@@ -25,6 +25,7 @@ import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { selectableWallets } from '../../wallets/wallet-archive';
+import { invoiceRefusalReason } from '../components/invoice-session';
 import { useWallets } from '../hooks';
 import { updateInvoiceWithInternalApi } from '../internal-api';
 import { invalidateInvoiceMutationQueries } from '../query-invalidation';
@@ -70,9 +71,8 @@ export default function InvoiceEditForm({
       router.refresh();
     } catch (e) {
       toast.error(
-        e instanceof Error
-          ? e.message
-          : t('common.error', { default: 'Something went wrong' })
+        invoiceRefusalReason(e, t) ||
+          t('common.error', { default: 'Something went wrong' })
       );
     } finally {
       setSaving(false);

@@ -7,7 +7,7 @@ export async function validateSubscriptionReferences(
   wsId: string,
   walletId: string,
   groupIds: string[]
-): Promise<NextResponse | null> {
+): Promise<NextResponse | { walletCurrency: string | null }> {
   const wallet = await validateInvoiceWallet({ sbAdmin, wsId, walletId });
   if (!wallet.ok)
     return NextResponse.json(
@@ -33,5 +33,5 @@ export async function validateSubscriptionReferences(
       { status: 400 }
     );
   }
-  return null;
+  return { walletCurrency: wallet.currency };
 }

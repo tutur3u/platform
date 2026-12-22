@@ -59,24 +59,60 @@ describe('normalizeInvoiceStoredAmount', () => {
 });
 
 describe('settleInvoiceTotal', () => {
-  it('keeps the calculated total when the request only differs by float noise', () => {
-    expect(settleInvoiceTotal(0.3, 0.1 + 0.2)).toEqual({
+  it.each([null, 'VND', 'USD', 'XYZ'])(
+    'accepts float noise around the exact total in %s',
+    (currency) => {
+      expect(settleInvoiceTotal(12.3, 12.1 + 0.2, 'USD')).toEqual({
+        rounding: 0,
+        total: 12.3,
+      });
+      expect(settleInvoiceTotal(3, 3.0000000001, currency)).toEqual({
+        rounding: 0,
+        total: 3,
+      });
+    }
+  );
+
+  it.each([
+    [9999, 9999, { rounding: 0, total: 9999 }],
+    [9999, 10_000, null],
+    [9999, 9000, null],
+    [10_000, 10_000, { rounding: 0, total: 10_000 }],
+    [10_000, 11_000, null],
+    [10_400, 10_000, { rounding: -400, total: 10_000 }],
+    [10_400, 11_000, { rounding: 600, total: 11_000 }],
+    [10_400, 12_000, null],
+    [10_999, 10_000, { rounding: -999, total: 10_000 }],
+    [10_999, 11_000, { rounding: 1, total: 11_000 }],
+  ])('settles %s VND requested as %s', (calculated, requested, settled) => {
+    expect(settleInvoiceTotal(calculated, requested, 'VND')).toEqual(settled);
+  });
+
+  it.each([
+    ['USD', 19.99, 1000],
+    ['USD', 19.99, 0],
+    ['USD', 19.99, 20],
+    ['USD', 19_990, 20_000],
+    ['XYZ', 19_990, 20_000],
+    [null, 19_990, 20_000],
+  ])('never rounds a %s total of %s to %s', (currency, exact, requested) => {
+    expect(settleInvoiceTotal(exact, requested, currency)).toBeNull();
+    expect(settleInvoiceTotal(exact, exact, currency)).toEqual({
       rounding: 0,
-      total: 0.3,
+      total: exact,
     });
   });
 
-  it('never rounds a charge down to nothing', () => {
-    expect(settleInvoiceTotal(900, 0)).toBeNull();
-    expect(settleInvoiceTotal(900, 1000)).toEqual({
-      rounding: 100,
-      total: 1000,
-    });
-    expect(settleInvoiceTotal(0, 0)).toEqual({ rounding: 0, total: 0 });
+  it('charges at the precision of the currency', () => {
+    const exact = { rounding: 0, total: 30_000 };
+    expect(settleInvoiceTotal(29_999.7, 29_999.7, 'VND')).toEqual(exact);
+    expect(settleInvoiceTotal(29_999.7, 30_000, 'VND')).toEqual(exact);
+    expect(settleInvoiceTotal(29_999.7, undefined, 'VND')).toEqual(exact);
+    expect(settleInvoiceTotal(19.992, undefined, 'USD')?.total).toBe(19.99);
   });
 
   it('refuses totals that are not a finite amount', () => {
-    expect(settleInvoiceTotal(1000, Number.NaN)).toBeNull();
-    expect(settleInvoiceTotal(-1, -1)).toBeNull();
+    expect(settleInvoiceTotal(1000, Number.NaN, 'VND')).toBeNull();
+    expect(settleInvoiceTotal(-1, -1, 'VND')).toBeNull();
   });
 });

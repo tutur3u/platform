@@ -222,6 +222,10 @@ export function SubscriptionInvoice({
   const [selectedWalletId, setSelectedWalletId] = useState<string>(
     defaultWalletId || ''
   );
+  const walletCurrency = wallets.find(
+    (wallet) => wallet.id === selectedWalletId
+  )?.currency;
+  const currency = walletCurrency || defaultCurrency;
   const isWalletSelectionLocked = shouldLockFinanceWalletSelectionOnCreate({
     defaultWalletId,
     canChangeFinanceWallets,
@@ -606,11 +610,12 @@ export function SubscriptionInvoice({
 
   const totalBeforeRounding = subtotal - discountAmount;
   const {
+    canRound,
     roundedTotal: subscriptionRoundedTotal,
     roundUp: roundUpSubscription,
     roundDown: roundDownSubscription,
     resetRounding: resetRoundingSubscription,
-  } = useInvoiceRounding(totalBeforeRounding);
+  } = useInvoiceRounding(totalBeforeRounding, walletCurrency);
 
   useEffect(() => {
     // URL-prefilled customer, group and month are one initial selection.
@@ -804,7 +809,7 @@ export function SubscriptionInvoice({
       blockedReason,
       checkoutReady,
       areNumbersHidden,
-      currency: defaultCurrency,
+      currency,
       onReset: () => {
         setSubscriptionSelectedProducts([]);
         setSelectedPromotionId('none');
@@ -908,7 +913,7 @@ export function SubscriptionInvoice({
               products={products}
               selectedProducts={subscriptionSelectedProducts}
               onSelectedProductsChange={setSubscriptionSelectedProducts}
-              currency={defaultCurrency}
+              currency={currency}
               groupLinkedProducts={(groupProducts || [])
                 .map((item) => ({
                   productId: item.workspace_products?.id,
@@ -961,7 +966,7 @@ export function SubscriptionInvoice({
             {suggestedTotal != null && (
               <SubscriptionInvoiceProposal
                 billableQuantity={prefillQuantity}
-                currency={defaultCurrency}
+                currency={currency}
                 currentTotal={subscriptionRoundedTotal}
                 hasSelectedProducts={hasSelectedProducts}
                 suggestedTotal={suggestedTotal}
@@ -1010,7 +1015,7 @@ export function SubscriptionInvoice({
                       walletDisabled={isWalletSelectionLocked}
                       walletPermissionWarning={walletPermissionWarning}
                       showPromotion
-                      currency={defaultCurrency}
+                      currency={currency}
                       promotionsAllowed={true}
                       selectedUserId={selectedUserId}
                       selectedPromotionId={selectedPromotionId}
@@ -1082,16 +1087,11 @@ export function SubscriptionInvoice({
                         onRoundUp={roundUpSubscription}
                         onRoundDown={roundDownSubscription}
                         onResetRounding={resetRoundingSubscription}
-                        showRoundingControls={
-                          totalBeforeRounding > 0 &&
-                          totalBeforeRounding % 1000 !== 0
-                        }
+                        showRoundingControls={canRound}
                         roundingDisabled={
-                          Math.abs(
-                            subscriptionRoundedTotal - totalBeforeRounding
-                          ) < 0.01
+                          subscriptionRoundedTotal === totalBeforeRounding
                         }
-                        currency={defaultCurrency}
+                        currency={currency}
                       />
 
                       <SubscriptionCreateAction

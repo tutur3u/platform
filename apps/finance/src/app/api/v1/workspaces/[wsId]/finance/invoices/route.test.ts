@@ -200,6 +200,7 @@ describe('invoice create route', () => {
       ],
       promotionId: 'promo-1',
       supabase: { schema },
+      walletCurrency: 'VND',
       wsId: '00000000-0000-0000-0000-000000000000',
     });
 
@@ -281,6 +282,7 @@ describe('invoice create route', () => {
       ],
       promotionId: '00000000-0000-4000-8000-000000000001',
       supabase: { schema },
+      walletCurrency: 'VND',
       wsId: '00000000-0000-0000-0000-000000000000',
     });
 
@@ -313,6 +315,7 @@ describe('invoice create route', () => {
         frontendValues: { total: requested },
         products: [],
         supabase: { schema: () => ({ rpc }) },
+        walletCurrency: 'VND',
         wsId: 'ws-1',
       })
     ).resolves.toMatchObject({ rounding_applied: rounding, total });
@@ -332,6 +335,7 @@ describe('invoice create route', () => {
         frontendValues: { total: requested as number },
         products: [],
         supabase: { schema: () => ({ rpc }) },
+        walletCurrency: 'VND',
         wsId: 'ws-1',
       }).catch((reason: unknown) => reason);
 

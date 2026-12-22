@@ -137,18 +137,30 @@ and the navigation tests.
 
 Scope: `POST /finance/invoices` and `POST /finance/invoices/subscription` when
 prices come from the catalog. The total is worked out from the workspace's
-catalog prices and promotion. `frontend_total` is optional and may only equal
-that total or the nearest 1,000 above or below it, which are the checkout's
-round-up and round-down buttons. Any other value answers `409` with
-`INVOICE_TOTAL_MISMATCH` before anything is saved, so a stale price never
-charges the wrong amount. A total that would round down to 0 is refused.
+catalog prices and promotion, at the precision of the chosen wallet's currency
+(whole đồng, cents for US dollars). `frontend_total` is optional and must equal
+that total. Any other value answers `409` with `INVOICE_TOTAL_MISMATCH` before
+anything is saved, so a stale price never charges the wrong amount.
+
+Rounding: only for a wallet in VND and an exact total of at least 10,000 ₫ may
+`frontend_total` also be the nearest 1,000 above or below, which are the
+checkout's round-up and round-down buttons. The buttons are hidden everywhere
+else. The currency is read from the stored wallet, never from the request, and
+the checkout shows its amounts in that currency. A wallet without a known
+currency is never rounded.
+
+A rounded invoice can always be saved again. Moving it to a wallet in another
+currency that does not allow the rounding answers `409` with
+`INVOICE_ROUNDING_NOT_ALLOWED`.
 
 Exceptions: `price_mode: "custom"` sales use the operator's line prices, and
 sales in an Inventory period use the period's own prices. Neither reads
 `frontend_total`.
 
-Regression coverage: `invoices/amount.test.ts`, `invoices/route.test.ts` and
-`invoices/subscription/route.test.ts` in the Finance app.
+Regression coverage: `invoices/amount.test.ts`, `invoices/route.test.ts`,
+`invoices/subscription/route.test.ts` and `invoices/[invoiceId]/recovery.test.ts`
+in the Finance app, `finance/invoice-rounding.test.ts` in `@tuturuuu/utils` and
+`use-invoice-rounding.test.tsx` in the shared UI.
 
 ## Invoice creator names
 

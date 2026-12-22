@@ -12,7 +12,7 @@ export async function validateInvoiceWallet({
   const { data, error } = await sbAdmin
     .schema('private')
     .from('workspace_wallets')
-    .select('id')
+    .select('id, currency')
     .eq('id', walletId)
     .eq('ws_id', wsId)
     .maybeSingle();
@@ -34,5 +34,5 @@ export async function validateInvoiceWallet({
     };
   }
 
-  return { ok: true as const };
+  return { currency: data.currency, ok: true as const };
 }

@@ -1,3 +1,8 @@
+import {
+  exactInvoiceTotal,
+  invoiceRoundingChoices,
+} from '@tuturuuu/utils/finance/invoice-rounding';
+
 /**
  * Finance invoice amounts are stored in major currency units with up to six
  * decimals. Trim JavaScript floating-point noise while preserving cents and
@@ -69,36 +74,38 @@ export function resolveCustomInvoicePricing({
   }
 }
 
-const INVOICE_ROUNDING_STEP = 1000;
-const INVOICE_TOTAL_TOLERANCE = 0.01;
+const STORED_PRECISION = 0.000001;
 
 /**
- * Settles what an invoice charges. The calculated total wins; a requested
- * total only picks between it and the two amounts the checkout's rounding
- * buttons produce. Anything else returns null: a stale price, a tampered
- * amount, a negative total, or rounding a charge down to nothing.
+ * Settles what an invoice charges in the currency of its wallet. The
+ * calculated total wins; a requested total only picks between it and the
+ * amounts the checkout's rounding buttons produce. Anything else returns null:
+ * a stale price, a tampered amount, a negative total, or a rounding the wallet
+ * does not allow.
  */
 export function settleInvoiceTotal(
   calculatedTotal: number,
-  requestedTotal?: number | null
+  requestedTotal: number | null | undefined,
+  walletCurrency: string | null
 ): { rounding: number; total: number } | null {
-  const calculated = normalizeInvoiceStoredAmount(calculatedTotal);
-  if (!Number.isFinite(calculated) || calculated < 0) return null;
+  if (!Number.isFinite(calculatedTotal) || calculatedTotal < 0) return null;
+  const exact = exactInvoiceTotal(calculatedTotal, walletCurrency);
   if (requestedTotal === undefined || requestedTotal === null)
-    return { rounding: 0, total: calculated };
+    return { rounding: 0, total: exact };
   if (typeof requestedTotal !== 'number' || !Number.isFinite(requestedTotal))
     return null;
-  if (Math.abs(requestedTotal - calculated) <= INVOICE_TOTAL_TOLERANCE)
-    return { rounding: 0, total: calculated };
+  if (
+    [exact, normalizeInvoiceStoredAmount(calculatedTotal)].some(
+      (total) => Math.abs(requestedTotal - total) <= STORED_PRECISION
+    )
+  )
+    return { rounding: 0, total: exact };
 
-  const steps = Math.round(calculated) / INVOICE_ROUNDING_STEP;
-  const rounded = [Math.floor(steps), Math.ceil(steps)]
-    .map((step) => step * INVOICE_ROUNDING_STEP)
-    .find((total) => total > 0 && total === requestedTotal);
-  return rounded === undefined
-    ? null
-    : {
-        rounding: normalizeInvoiceStoredAmount(rounded - calculated),
-        total: rounded,
-      };
+  const choices = invoiceRoundingChoices(calculatedTotal, walletCurrency);
+  if (requestedTotal !== choices?.down && requestedTotal !== choices?.up)
+    return null;
+  return {
+    rounding: normalizeInvoiceStoredAmount(requestedTotal - exact),
+    total: requestedTotal,
+  };
 }

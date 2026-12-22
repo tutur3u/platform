@@ -13052,6 +13052,7 @@
     "round_down": "Làm Tròn Xuống",
     "round_up": "Làm Tròn Lên",
     "rounding": "Làm tròn",
+    "rounded_wallet_refused": "Hóa đơn này có tổng tiền đã làm tròn. Hãy chọn ví cùng loại tiền tệ.",
     "rounding_options": "Tùy Chọn Làm Tròn",
     "search_customers": "Tìm kiếm khách hàng...",
     "search_customers_description": "Tìm theo tên, email hoặc số điện thoại",

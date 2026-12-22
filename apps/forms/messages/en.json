@@ -8676,6 +8676,7 @@
     "restore_invoice": "Restore invoice",
     "round_down": "Round Down",
     "round_up": "Round Up",
+    "rounded_wallet_refused": "This invoice has a rounded total. Choose a wallet in the same currency.",
     "rounding_options": "Rounding Options",
     "search_customers": "Search customers...",
     "search_customers_description": "Search by name, email, or phone",

@@ -78,6 +78,7 @@ export async function getCalculatedInvoiceValuesFromRpc({
   promotionId,
   frontendValues,
   isSubscriptionInvoice = false,
+  walletCurrency,
 }: {
   supabase: unknown;
   wsId: string;
@@ -89,6 +90,8 @@ export async function getCalculatedInvoiceValuesFromRpc({
     total?: number;
   };
   isSubscriptionInvoice?: boolean;
+  /** Currency of the stored wallet, never of the request. */
+  walletCurrency: string | null;
 }): Promise<CalculatedValues> {
   const privateClient = (supabase as InvoiceCalculationSchemaClient).schema(
     'private'
@@ -129,7 +132,8 @@ export async function getCalculatedInvoiceValuesFromRpc({
 
   const settled = settleInvoiceTotal(
     toNumber(row.total),
-    frontendValues?.total
+    frontendValues?.total,
+    walletCurrency
   );
   if (!settled) {
     throw new InvoiceValuesError(

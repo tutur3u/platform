@@ -682,6 +682,7 @@ export async function POST(req: Request, { params }: Params) {
           products,
           promotionId: promotion_id,
           supabase: sbAdmin,
+          walletCurrency: walletValidation.currency,
           wsId,
         });
       } catch (e) {
