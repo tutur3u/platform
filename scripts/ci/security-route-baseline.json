@@ -3222,7 +3222,7 @@
   },
   {
     "file": "apps/web/src/app/api/cron/process-notification-batches/route.ts",
-    "digest": "a4ccc581348db316a30bf53dc1240c806eb6e7e524041fb1d035b0eaf37785f0"
+    "digest": "50c95ba61f90f323a8e8faa74b9c386ca64291af5a4a35f0cdbef7a216a78375"
   },
   {
     "file": "apps/web/src/app/api/cron/tasks/deadline-reminders/route.ts",
@@ -3230,7 +3230,7 @@
   },
   {
     "file": "apps/web/src/app/api/notifications/send-immediate/route.ts",
-    "digest": "42c02647addac0acbc3cdc187314ceceb8f0d5ee4f7abb6781db2d7efb7b6fba"
+    "digest": "d8c04373f6fb83a2153227b2075fbf0054517e53c34bb4f91a2bb8014fc599fb"
   },
   {
     "file": "apps/web/src/app/api/reports/route.ts",
