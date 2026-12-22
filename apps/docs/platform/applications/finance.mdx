@@ -107,6 +107,9 @@ When the setting can't be read, Invoices stay closed but are not shown as off:
 
 - The invoice pages offer **Try again** and no **Enable invoices** button, so
   nobody overrides a module that was turned off on purpose.
+- Finance settings → Invoices shows a retry in place of the switch. The settings
+  route answers `503` for this setting instead of the `404` that means it was
+  never saved.
 - The gated handlers answer `503` with
   `{ "code": "FINANCE_INVOICES_UNAVAILABLE" }` instead of the `404`.
 - The sidebar keeps its Invoices entry, which leads to the retry page. The

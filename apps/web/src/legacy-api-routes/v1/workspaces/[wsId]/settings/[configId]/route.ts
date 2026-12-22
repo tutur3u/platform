@@ -28,6 +28,9 @@ interface Params {
   }>;
 }
 
+// Read by apps/finance/src/lib/invoices-module.ts, which owns the setting.
+const FINANCE_INVOICES_CONFIG_ID = 'ENABLE_FINANCE_INVOICES';
+
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 
@@ -395,6 +398,24 @@ export async function GET(req: Request, { params }: Params) {
     return data?.value
       ? NextResponse.json({ value: data.value })
       : NextResponse.json({}, { status: 404 });
+  }
+
+  // A 404 means "never set", which the settings page shows as off. A failed
+  // lookup must not look the same.
+  if (id === FINANCE_INVOICES_CONFIG_ID) {
+    const { data, error } = await sbAdmin
+      .from('workspace_configs')
+      .select('value')
+      .eq('ws_id', wsId)
+      .eq('id', id)
+      .maybeSingle();
+    if (error)
+      return NextResponse.json(
+        { message: 'Invoices setting unavailable' },
+        { status: 503 }
+      );
+    if (!data?.value) return NextResponse.json({}, { status: 404 });
+    return NextResponse.json({ value: data.value });
   }
 
   const value = await getWorkspaceConfig(wsId, id);

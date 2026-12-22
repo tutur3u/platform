@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { InternalApiError } from '@tuturuuu/internal-api/client';
 
 export const useWorkspaceConfig = <T>(
   wsId: string,
@@ -16,7 +17,10 @@ export const useWorkspaceConfig = <T>(
         if (res.status === 404) {
           return defaultValue ?? null;
         }
-        throw new Error('Failed to fetch workspace config');
+        throw new InternalApiError(
+          'Failed to fetch workspace config',
+          res.status
+        );
       }
       const data = await res.json();
       // The API returns { value: ... }
