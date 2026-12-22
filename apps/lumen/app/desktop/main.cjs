@@ -45,7 +45,8 @@ async function boot() {
   service.closed.then(fail)
   const {origin,url}=await service.ready
   if (closing) return
-  const ses=session.fromPartition('nightly',{cache:false})
+  // Without `persist:` the window forgets every look and layout as soon as Lumen quits.
+  const ses=session.fromPartition('persist:nightly',{cache:false})
   ses.setPermissionRequestHandler((_wc,_name,cb)=>cb(false))
   ses.setPermissionCheckHandler(()=>false)
   ses.on('will-download',(e,item)=>{if(!exported(item.getURL(),origin)) e.preventDefault()})

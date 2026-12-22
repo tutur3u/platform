@@ -40,6 +40,11 @@ test('a public start is empty and keeps its address across restarts',async t=>{
   }
   assert.equal(origins[0],origins[1])
 })
+test('keeps the looks and layouts chosen in the window after Lumen quits',()=>{
+  const main=fs.readFileSync(join(__dirname,'main.cjs'),'utf8')
+  assert.match(main,/fromPartition\('persist:/)
+})
+
 test('a busy or damaged saved port is replaced',async t=>{
   const root=fresh()
   const first=await stablePort(root)

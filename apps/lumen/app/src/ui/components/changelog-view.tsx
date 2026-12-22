@@ -13,6 +13,15 @@ type Note = {
 
 const versions: { version: string; en: string; vi: string; notes: Note[] }[] = [
   {
+    version: '0.5.2',
+    en: 'Your settings stay',
+    vi: 'Giữ nguyên cài đặt của bạn',
+    notes: [
+      { en: 'The theme, language, sidebar and other choices made in the Mac app are kept after Lumen quits or updates.',
+        vi: 'Giao diện, ngôn ngữ, thanh bên và các lựa chọn khác trong ứng dụng Mac được giữ lại sau khi thoát hoặc cập nhật Lumen.' },
+    ],
+  },
+  {
     version: '0.5.1',
     en: 'Starts on busy Macs',
     vi: 'Khởi động được trên máy Mac đang bận',
