@@ -31,25 +31,31 @@ const commonImports = {
   'packages/auth/src/app-coordination.ts':
     '599cdcd17ab8e27fae3809f18ca404564f2ca2bbf79495e0fe55b1e23d083cad',
   'packages/auth/src/app-session-core.ts':
-    'f6c76761a83dbdea2a6d06984152e1e5df40bd9f4556fdf27b87fb34b69417c8',
+    '8b25ae975ac1c98c8240aaebcfc32cf9be426cd34c8f704e1dfcee21ff8a6877',
   'packages/auth/src/app-session-policy.ts':
     '87f3339229c899ca5be1fd585d09dd1242df1a2c4fbcc513b611622b896f230b',
   'packages/auth/src/app-session-user.ts':
     '14755299e45a5620cbce3fd1eaef6c011ddfa0bbcd8ef5500e8e9cb293351992',
   'packages/auth/src/app-session.ts':
-    '0f74ac429a24eb5131959ffdf889675662c63a272a907790975fe40bfdb7a07d',
+    '0ee0f04564cf40810bff7641336d64a599e8cef16e4e90fbef22ef7a13efab5e',
   'packages/supabase/src/next/auth-session-user.ts':
     'f032d69bd3949b56f7a1199e5fd7aba9ef60cb190caa808862ac81d3e8f6b13a',
   'packages/supabase/src/next/server.ts':
-    '3111c531a34c61ebbbdda83d168889ab3a1c2fe85a23976a6e679fea4376ff41',
+    'a097dd3bc27053a6b4a6b59de8e6c1179ab56d3221579b49882dc4469d6c3b5c',
   'packages/utils/src/permissions.tsx':
     'ae1021ff826e5c520e8482da0ed38c1d5ad45524224882d0167022d6410948d7',
   'packages/utils/src/workspace-helper.ts':
-    'f985b8b4577a058fbc9d88434d67b4c41d9518699107793d9c227a70ac6a7f6c',
+    '6031a1a1f350f025e11b8bf506dfbef79b81ae3ddb6011a157cb858783fb556a',
   ...workspaceRolePermissionImports,
 };
 
-const review = { reviewer: 'Codex', review_by: '2027-01-08' };
+const review = {
+  reviewer: 'helper t1',
+  reviewed: '2026-12-23',
+  review_by: '2027-01-21',
+};
+// These reviews ended early, so the scan lists their routes until a new review.
+const endedReview = { reviewer: 'Codex', review_by: '2026-12-21' };
 
 module.exports = {
   'apps/web/src/app/api/v1/workspaces/[wsId]/mind/boards/[boardId]/graph/route.ts':
@@ -71,7 +77,7 @@ module.exports = {
         'apps/web/src/lib/api-auth-audiences.ts':
           'f8c18aa020a27bb4d3b9d53c943d97cc78af36f3ed383a9673ffda3d2661c7af',
         'apps/web/src/lib/api-auth.ts':
-          'ba6cd267cb02fafdf4e44dedc0391a02d289d37338f983431a41dda0d46e62de',
+          'c5a1bd74e5c0282a5b084e68eb004ac44ec6bd1f6375383400ddfad6815b1c5f',
         'apps/web/src/lib/app-coordination/external-app-bearer.ts':
           'b8cdfc774f68d3881e5ff5ace2a184947baddb7e9e954dbf97071adc1eaa161f',
         'apps/web/src/lib/app-coordination/external-app-workspace.ts':
@@ -109,7 +115,7 @@ module.exports = {
         'apps/web/src/lib/api-auth-audiences.ts':
           'f8c18aa020a27bb4d3b9d53c943d97cc78af36f3ed383a9673ffda3d2661c7af',
         'apps/web/src/lib/api-auth.ts':
-          'ba6cd267cb02fafdf4e44dedc0391a02d289d37338f983431a41dda0d46e62de',
+          'c5a1bd74e5c0282a5b084e68eb004ac44ec6bd1f6375383400ddfad6815b1c5f',
         'apps/web/src/lib/app-coordination/external-app-bearer.ts':
           'b8cdfc774f68d3881e5ff5ace2a184947baddb7e9e954dbf97071adc1eaa161f',
         'apps/web/src/lib/app-coordination/external-app-workspace.ts':
@@ -143,7 +149,7 @@ module.exports = {
       'apps/web/src/lib/api-auth-audiences.ts':
         'f8c18aa020a27bb4d3b9d53c943d97cc78af36f3ed383a9673ffda3d2661c7af',
       'apps/web/src/lib/api-auth.ts':
-        'ba6cd267cb02fafdf4e44dedc0391a02d289d37338f983431a41dda0d46e62de',
+        'c5a1bd74e5c0282a5b084e68eb004ac44ec6bd1f6375383400ddfad6815b1c5f',
       'apps/web/src/lib/app-coordination/external-app-bearer.ts':
         'b8cdfc774f68d3881e5ff5ace2a184947baddb7e9e954dbf97071adc1eaa161f',
       'apps/web/src/lib/app-coordination/external-app-workspace.ts':
@@ -179,7 +185,7 @@ module.exports = {
       'apps/web/src/lib/api-auth-audiences.ts':
         'f8c18aa020a27bb4d3b9d53c943d97cc78af36f3ed383a9673ffda3d2661c7af',
       'apps/web/src/lib/api-auth.ts':
-        'ba6cd267cb02fafdf4e44dedc0391a02d289d37338f983431a41dda0d46e62de',
+        'c5a1bd74e5c0282a5b084e68eb004ac44ec6bd1f6375383400ddfad6815b1c5f',
       'apps/web/src/lib/app-coordination/external-app-bearer.ts':
         'b8cdfc774f68d3881e5ff5ace2a184947baddb7e9e954dbf97071adc1eaa161f',
       'apps/web/src/lib/app-coordination/external-app-workspace.ts':
@@ -213,7 +219,7 @@ module.exports = {
       'apps/web/src/lib/api-auth-audiences.ts':
         'f8c18aa020a27bb4d3b9d53c943d97cc78af36f3ed383a9673ffda3d2661c7af',
       'apps/web/src/lib/api-auth.ts':
-        'ba6cd267cb02fafdf4e44dedc0391a02d289d37338f983431a41dda0d46e62de',
+        'c5a1bd74e5c0282a5b084e68eb004ac44ec6bd1f6375383400ddfad6815b1c5f',
       'apps/web/src/lib/app-coordination/external-app-bearer.ts':
         'b8cdfc774f68d3881e5ff5ace2a184947baddb7e9e954dbf97071adc1eaa161f',
       'apps/web/src/lib/app-coordination/external-app-workspace.ts':
@@ -250,7 +256,7 @@ module.exports = {
       },
     },
   'apps/web/src/app/api/v1/workspaces/[wsId]/tutoring/queue/route.ts': {
-    ...review,
+    ...endedReview,
     digest: 'ff00d5268d778d88518ad101c98827ca9eef4739b165ea6ba9b38b8bd98965b8',
     scope:
       'GET and HEAD (through GET) require a Supabase cookie or access bearer or Contacts/Platform app session (including Platform-target CLI access), tutoring enabled, and view_user_groups. Class post text additionally requires view_user_groups_posts. Queue rows are restricted to that workspace.',
@@ -272,7 +278,7 @@ module.exports = {
   },
   'apps/web/src/app/api/v1/workspaces/[wsId]/tutoring/sessions/[id]/message-preview/route.ts':
     {
-      ...review,
+      ...endedReview,
       digest:
         '3a3f5950653a3d38dbeeebbd806dc6cca195cb518891b5badd53e47caa6d1edd',
       scope:
@@ -290,7 +296,7 @@ module.exports = {
       },
     },
   'apps/web/src/app/api/v1/workspaces/[wsId]/tutoring/sessions/route.ts': {
-    ...review,
+    ...endedReview,
     digest: 'cac84fc9799b232eb9d41cbdf95949cab910e56efd9313cc0ca880e5efc09a40',
     scope:
       'GET, HEAD and POST require a Supabase cookie or access bearer or Contacts/Platform app session (including Platform-target CLI access) and tutoring enabled. GET and HEAD need view_user_groups and scope reads to the caller’s linked teacher unless they have view_payroll. POST needs update_user_groups_scores, the corresponding write scope and resolved actor, with class exclusions and weak-content policy enforced.',

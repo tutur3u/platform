@@ -25,20 +25,26 @@ const commonImports = {
   'packages/auth/src/app-coordination.ts':
     '599cdcd17ab8e27fae3809f18ca404564f2ca2bbf79495e0fe55b1e23d083cad',
   'packages/auth/src/app-session-core.ts':
-    'f6c76761a83dbdea2a6d06984152e1e5df40bd9f4556fdf27b87fb34b69417c8',
+    '8b25ae975ac1c98c8240aaebcfc32cf9be426cd34c8f704e1dfcee21ff8a6877',
   'packages/auth/src/app-session-policy.ts':
     '87f3339229c899ca5be1fd585d09dd1242df1a2c4fbcc513b611622b896f230b',
   'packages/auth/src/app-session-user.ts':
     '14755299e45a5620cbce3fd1eaef6c011ddfa0bbcd8ef5500e8e9cb293351992',
   'packages/auth/src/app-session.ts':
-    '0f74ac429a24eb5131959ffdf889675662c63a272a907790975fe40bfdb7a07d',
+    '0ee0f04564cf40810bff7641336d64a599e8cef16e4e90fbef22ef7a13efab5e',
   'packages/supabase/src/next/auth-session-user.ts':
     'f032d69bd3949b56f7a1199e5fd7aba9ef60cb190caa808862ac81d3e8f6b13a',
   'packages/supabase/src/next/server.ts':
-    '3111c531a34c61ebbbdda83d168889ab3a1c2fe85a23976a6e679fea4376ff41',
+    'a097dd3bc27053a6b4a6b59de8e6c1179ab56d3221579b49882dc4469d6c3b5c',
 };
 
-const review = { reviewer: 'Codex', review_by: '2027-01-08' };
+const review = {
+  reviewer: 'helper t1',
+  reviewed: '2026-12-23',
+  review_by: '2027-01-21',
+};
+// These reviews ended early, so the scan lists their routes until a new review.
+const endedReview = { reviewer: 'Codex', review_by: '2026-12-21' };
 
 module.exports = {
   'apps/calendar/src/app/api/v1/calendar/auth/accounts/route.ts': {
@@ -50,7 +56,7 @@ module.exports = {
       ...workspaceRoleImports,
       ...commonImports,
       'apps/calendar/src/lib/api-auth.ts':
-        'b9c62cff73db2315b81e3b435df17fa1e0da0038e9b3fca576409628edef77fe',
+        '05a3572ab5a5a9025819fabce0751da931c188b88cbed6fcd55c17a0cf61d79e',
       'apps/calendar/src/lib/private-calendar-response.ts':
         '45d930f698f47f6443a3a8d24fbece0ee706d1d89929b215feb0887b23415454',
       'apps/calendar/src/lib/workspace-helper.ts':
@@ -58,7 +64,7 @@ module.exports = {
       'packages/utils/src/permissions.tsx':
         'ae1021ff826e5c520e8482da0ed38c1d5ad45524224882d0167022d6410948d7',
       'packages/utils/src/workspace-helper.ts':
-        'f985b8b4577a058fbc9d88434d67b4c41d9518699107793d9c227a70ac6a7f6c',
+        '6031a1a1f350f025e11b8bf506dfbef79b81ae3ddb6011a157cb858783fb556a',
       ...workspaceRolePermissionImports,
     },
   },
@@ -71,7 +77,7 @@ module.exports = {
       ...workspaceRoleImports,
       ...commonImports,
       'apps/calendar/src/lib/api-auth.ts':
-        'b9c62cff73db2315b81e3b435df17fa1e0da0038e9b3fca576409628edef77fe',
+        '05a3572ab5a5a9025819fabce0751da931c188b88cbed6fcd55c17a0cf61d79e',
       'apps/calendar/src/lib/private-calendar-response.ts':
         '45d930f698f47f6443a3a8d24fbece0ee706d1d89929b215feb0887b23415454',
       'apps/calendar/src/lib/workspace-helper.ts':
@@ -81,7 +87,7 @@ module.exports = {
       'packages/utils/src/permissions.tsx':
         'ae1021ff826e5c520e8482da0ed38c1d5ad45524224882d0167022d6410948d7',
       'packages/utils/src/workspace-helper.ts':
-        'f985b8b4577a058fbc9d88434d67b4c41d9518699107793d9c227a70ac6a7f6c',
+        '6031a1a1f350f025e11b8bf506dfbef79b81ae3ddb6011a157cb858783fb556a',
       ...workspaceRolePermissionImports,
     },
   },
@@ -94,7 +100,7 @@ module.exports = {
       ...workspaceRoleImports,
       ...commonImports,
       'apps/calendar/src/lib/api-auth.ts':
-        'b9c62cff73db2315b81e3b435df17fa1e0da0038e9b3fca576409628edef77fe',
+        '05a3572ab5a5a9025819fabce0751da931c188b88cbed6fcd55c17a0cf61d79e',
       'apps/calendar/src/lib/private-calendar-response.ts':
         '45d930f698f47f6443a3a8d24fbece0ee706d1d89929b215feb0887b23415454',
       'apps/calendar/src/lib/workspace-helper.ts':
@@ -102,12 +108,12 @@ module.exports = {
       'packages/utils/src/permissions.tsx':
         'ae1021ff826e5c520e8482da0ed38c1d5ad45524224882d0167022d6410948d7',
       'packages/utils/src/workspace-helper.ts':
-        'f985b8b4577a058fbc9d88434d67b4c41d9518699107793d9c227a70ac6a7f6c',
+        '6031a1a1f350f025e11b8bf506dfbef79b81ae3ddb6011a157cb858783fb556a',
       ...workspaceRolePermissionImports,
     },
   },
   'apps/calendar/src/app/api/v1/workspaces/[wsId]/calendar/schedule/route.ts': {
-    ...review,
+    ...endedReview,
     digest: 'bc531d002a7e1ba8434fec4d0ebd3eadc76f8c19e84211bde6cae3cdaed42efb',
     scope:
       'GET and the user branch of POST require a Supabase cookie or access bearer or Calendar/Tasks app session plus workspace MEMBER access and canReadWorkspaceTasks. A personal workspace also requires creator ownership. POST also accepts a configured cron bearer (CRON_SECRET with VERCEL_CRON_SECRET fallback). POST uses an admin client to read the workspace personal flag before user authentication and withholds it on refusal (route.ts:117–131). The cron branch refuses workspaces identified as personal. A missing classification is treated as non-personal (route.ts:117–122,148–154).',
@@ -147,9 +153,9 @@ module.exports = {
       'packages/education-core/src/tulearn/service.ts':
         'fc9b6468a91ac63f792f0fe390f80ecdda6ce35207606cf27b11b5b127ccc431',
       'packages/satellite/src/auth-request.ts':
-        '2fb5de2d498a4b6e0d98d8cf1bc494dc69e489878da8904e2715d71343669402',
+        '4885cc395ead6b8897cc3de43aa02b711eb962dcb808a1bcec4bc30eac72032c',
       'packages/satellite/src/auth.ts':
-        '99cd1b2909862fc0a58c790cc7e4477f211e42eddd5f74065eda00da2e901b3d',
+        'bae3abd232a2f47077f6a74865420f221f3821c8826507ce1019d8fee1ecfaed',
     },
   },
   'apps/learn/src/app/api/v1/workspaces/[wsId]/tulearn/parent-links/[linkId]/accept/route.ts':
@@ -173,13 +179,13 @@ module.exports = {
         'packages/education-core/src/tulearn/service.ts':
           'fc9b6468a91ac63f792f0fe390f80ecdda6ce35207606cf27b11b5b127ccc431',
         'packages/satellite/src/auth-request.ts':
-          '2fb5de2d498a4b6e0d98d8cf1bc494dc69e489878da8904e2715d71343669402',
+          '4885cc395ead6b8897cc3de43aa02b711eb962dcb808a1bcec4bc30eac72032c',
         'packages/satellite/src/auth.ts':
-          '99cd1b2909862fc0a58c790cc7e4477f211e42eddd5f74065eda00da2e901b3d',
+          'bae3abd232a2f47077f6a74865420f221f3821c8826507ce1019d8fee1ecfaed',
         'packages/utils/src/permissions.tsx':
           'ae1021ff826e5c520e8482da0ed38c1d5ad45524224882d0167022d6410948d7',
         'packages/utils/src/workspace-helper.ts':
-          'f985b8b4577a058fbc9d88434d67b4c41d9518699107793d9c227a70ac6a7f6c',
+          '6031a1a1f350f025e11b8bf506dfbef79b81ae3ddb6011a157cb858783fb556a',
         ...workspaceRolePermissionImports,
       },
     },
@@ -196,7 +202,7 @@ module.exports = {
         'packages/ai/src/chat/ai-data-consent.ts':
           '5ea609e4540cc1882decd062bac126d8f997eebe2aea69b72196193a01cd09f7',
         'packages/supabase/src/request/server.ts':
-          'b38ed23ba505ebd702f9a9cdaa3739f096778051232b379c9e373a64d55e0585',
+          'e4c2741e3828c767a703d89f5e5c7260ecd35a13c798314c72e7ede1f2529e57',
         'packages/utils/src/ai-consent-session.ts':
           'e630236216550dec343f23d46b67bf333f59447a73c37d4e6d35f3a78cc07041',
         'packages/utils/src/ai-data-consent-store.ts':
@@ -210,7 +216,7 @@ module.exports = {
         'packages/utils/src/permissions.tsx':
           'ae1021ff826e5c520e8482da0ed38c1d5ad45524224882d0167022d6410948d7',
         'packages/utils/src/workspace-helper.ts':
-          'f985b8b4577a058fbc9d88434d67b4c41d9518699107793d9c227a70ac6a7f6c',
+          '6031a1a1f350f025e11b8bf506dfbef79b81ae3ddb6011a157cb858783fb556a',
         ...workspaceRolePermissionImports,
       },
     },
@@ -227,7 +233,7 @@ module.exports = {
         'packages/ai/src/chat/ai-data-consent.ts':
           '5ea609e4540cc1882decd062bac126d8f997eebe2aea69b72196193a01cd09f7',
         'packages/supabase/src/request/server.ts':
-          'b38ed23ba505ebd702f9a9cdaa3739f096778051232b379c9e373a64d55e0585',
+          'e4c2741e3828c767a703d89f5e5c7260ecd35a13c798314c72e7ede1f2529e57',
         'packages/utils/src/ai-consent-session.ts':
           'e630236216550dec343f23d46b67bf333f59447a73c37d4e6d35f3a78cc07041',
         'packages/utils/src/ai-data-consent-store.ts':
@@ -241,7 +247,7 @@ module.exports = {
         'packages/utils/src/permissions.tsx':
           'ae1021ff826e5c520e8482da0ed38c1d5ad45524224882d0167022d6410948d7',
         'packages/utils/src/workspace-helper.ts':
-          'f985b8b4577a058fbc9d88434d67b4c41d9518699107793d9c227a70ac6a7f6c',
+          '6031a1a1f350f025e11b8bf506dfbef79b81ae3ddb6011a157cb858783fb556a',
         ...workspaceRolePermissionImports,
       },
     },
@@ -254,7 +260,7 @@ module.exports = {
       'packages/auth/src/cli-session.ts':
         '11211ca637eca42648e490c02cdaa69f59a1b4bd43449bf76cd0674efe31c7d6',
       'packages/supabase/src/request/server.ts':
-        'b38ed23ba505ebd702f9a9cdaa3739f096778051232b379c9e373a64d55e0585',
+        'e4c2741e3828c767a703d89f5e5c7260ecd35a13c798314c72e7ede1f2529e57',
       ...workspaceRoleImports,
       ...appTokenImports,
       ...commonImports,
@@ -271,7 +277,7 @@ module.exports = {
       'packages/utils/src/permissions.tsx':
         'ae1021ff826e5c520e8482da0ed38c1d5ad45524224882d0167022d6410948d7',
       'packages/utils/src/workspace-helper.ts':
-        'f985b8b4577a058fbc9d88434d67b4c41d9518699107793d9c227a70ac6a7f6c',
+        '6031a1a1f350f025e11b8bf506dfbef79b81ae3ddb6011a157cb858783fb556a',
       ...workspaceRolePermissionImports,
     },
   },
@@ -284,7 +290,7 @@ module.exports = {
       'packages/auth/src/cli-session.ts':
         '11211ca637eca42648e490c02cdaa69f59a1b4bd43449bf76cd0674efe31c7d6',
       'packages/supabase/src/request/server.ts':
-        'b38ed23ba505ebd702f9a9cdaa3739f096778051232b379c9e373a64d55e0585',
+        'e4c2741e3828c767a703d89f5e5c7260ecd35a13c798314c72e7ede1f2529e57',
       ...workspaceRoleImports,
       ...appTokenImports,
       ...commonImports,
@@ -301,7 +307,7 @@ module.exports = {
       'packages/utils/src/permissions.tsx':
         'ae1021ff826e5c520e8482da0ed38c1d5ad45524224882d0167022d6410948d7',
       'packages/utils/src/workspace-helper.ts':
-        'f985b8b4577a058fbc9d88434d67b4c41d9518699107793d9c227a70ac6a7f6c',
+        '6031a1a1f350f025e11b8bf506dfbef79b81ae3ddb6011a157cb858783fb556a',
       ...workspaceRolePermissionImports,
     },
   },

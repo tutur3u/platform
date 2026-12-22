@@ -5,7 +5,7 @@ const supabaseCookieImports = {
   'packages/supabase/src/forwarded-host.ts':
     'fd0f64b2e69518d17ff9a71b2b004f7c02bb2c6fd2c52ec0d4121fd52740e8ce',
   'packages/supabase/src/next/auth-cookie-sanitizer.ts':
-    '7f2e81cb7c4c8e24e6704a0c3ef97b28b9df141d9d91d8447eadeb6b6aa13e4c',
+    '6d3c61a05aefcaa2fe59f30e1807f080647e74e8c96ce3b2ac8c59982ac93696',
   'packages/supabase/src/next/common.ts':
     '774b113b96fad4f329ca38db4b3bfbc66143a6d7838e083aa7ec6440f79fc8b9',
 };

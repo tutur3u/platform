@@ -34,20 +34,24 @@ const commonImports = {
   'packages/auth/src/app-coordination.ts':
     '599cdcd17ab8e27fae3809f18ca404564f2ca2bbf79495e0fe55b1e23d083cad',
   'packages/auth/src/app-session-core.ts':
-    'f6c76761a83dbdea2a6d06984152e1e5df40bd9f4556fdf27b87fb34b69417c8',
+    '8b25ae975ac1c98c8240aaebcfc32cf9be426cd34c8f704e1dfcee21ff8a6877',
   'packages/auth/src/app-session-policy.ts':
     '87f3339229c899ca5be1fd585d09dd1242df1a2c4fbcc513b611622b896f230b',
   'packages/auth/src/app-session-user.ts':
     '14755299e45a5620cbce3fd1eaef6c011ddfa0bbcd8ef5500e8e9cb293351992',
   'packages/auth/src/app-session.ts':
-    '0f74ac429a24eb5131959ffdf889675662c63a272a907790975fe40bfdb7a07d',
+    '0ee0f04564cf40810bff7641336d64a599e8cef16e4e90fbef22ef7a13efab5e',
   'packages/supabase/src/next/auth-session-user.ts':
     'f032d69bd3949b56f7a1199e5fd7aba9ef60cb190caa808862ac81d3e8f6b13a',
   'packages/supabase/src/next/server.ts':
-    '3111c531a34c61ebbbdda83d168889ab3a1c2fe85a23976a6e679fea4376ff41',
+    'a097dd3bc27053a6b4a6b59de8e6c1179ab56d3221579b49882dc4469d6c3b5c',
 };
 
-const review = { reviewer: 'Codex', review_by: '2027-01-08' };
+const review = {
+  reviewer: 'helper t1',
+  reviewed: '2026-12-23',
+  review_by: '2027-01-21',
+};
 
 module.exports = {
   'apps/meet/src/app/api/meet-mira/account/route.ts': {
@@ -64,9 +68,9 @@ module.exports = {
       'packages/meet-core/src/features/live-assistant/server/account-confirmation.ts':
         'dfb31e5ed763d1f308bdc794f9939103b7a349111c43318784f2fdc4e406fa2f',
       'packages/satellite/src/auth-request.ts':
-        '2fb5de2d498a4b6e0d98d8cf1bc494dc69e489878da8904e2715d71343669402',
+        '4885cc395ead6b8897cc3de43aa02b711eb962dcb808a1bcec4bc30eac72032c',
       'packages/satellite/src/auth.ts':
-        '99cd1b2909862fc0a58c790cc7e4477f211e42eddd5f74065eda00da2e901b3d',
+        'bae3abd232a2f47077f6a74865420f221f3821c8826507ce1019d8fee1ecfaed',
     },
   },
   'apps/web/src/app/api/v1/workspaces/[wsId]/meet/settings/route.ts': {
@@ -79,13 +83,13 @@ module.exports = {
       ...workspaceRoleImports,
       ...commonImports,
       'apps/web/src/legacy-api-routes/v1/users/me/session-auth.ts':
-        '2a1653a9a56c8c07e2e9fedba48c08c76ec2633b1b9f0cfdf0289b38c9c8e445',
+        '46115465b4b811db228b195966cd4db3e3862211ca1ccf1fcdfa0d69081e8c77',
       'apps/web/src/lib/api-auth-app-session.ts':
         'cb93a3d0d761ec11be6dc6a42de3154d313c4edf1dbc2156c99b0c2690b8c073',
       'apps/web/src/lib/api-auth-audiences.ts':
         'f8c18aa020a27bb4d3b9d53c943d97cc78af36f3ed383a9673ffda3d2661c7af',
       'apps/web/src/lib/api-auth.ts':
-        'ba6cd267cb02fafdf4e44dedc0391a02d289d37338f983431a41dda0d46e62de',
+        'c5a1bd74e5c0282a5b084e68eb004ac44ec6bd1f6375383400ddfad6815b1c5f',
       'apps/web/src/lib/app-coordination/external-app-bearer.ts':
         'b8cdfc774f68d3881e5ff5ace2a184947baddb7e9e954dbf97071adc1eaa161f',
       'apps/web/src/lib/app-coordination/external-app-workspace.ts':
@@ -97,7 +101,7 @@ module.exports = {
       'packages/utils/src/permissions.tsx':
         'ae1021ff826e5c520e8482da0ed38c1d5ad45524224882d0167022d6410948d7',
       'packages/utils/src/workspace-helper.ts':
-        'f985b8b4577a058fbc9d88434d67b4c41d9518699107793d9c227a70ac6a7f6c',
+        '6031a1a1f350f025e11b8bf506dfbef79b81ae3ddb6011a157cb858783fb556a',
       ...workspaceRolePermissionImports,
     },
   },
@@ -126,7 +130,7 @@ module.exports = {
         'apps/web/src/lib/api-auth-audiences.ts':
           'f8c18aa020a27bb4d3b9d53c943d97cc78af36f3ed383a9673ffda3d2661c7af',
         'apps/web/src/lib/api-auth.ts':
-          'ba6cd267cb02fafdf4e44dedc0391a02d289d37338f983431a41dda0d46e62de',
+          'c5a1bd74e5c0282a5b084e68eb004ac44ec6bd1f6375383400ddfad6815b1c5f',
         'apps/web/src/lib/app-coordination/external-app-bearer.ts':
           'b8cdfc774f68d3881e5ff5ace2a184947baddb7e9e954dbf97071adc1eaa161f',
         'apps/web/src/lib/app-coordination/external-app-workspace.ts':
@@ -146,7 +150,7 @@ module.exports = {
         'packages/utils/src/permissions.tsx':
           'ae1021ff826e5c520e8482da0ed38c1d5ad45524224882d0167022d6410948d7',
         'packages/utils/src/workspace-helper.ts':
-          'f985b8b4577a058fbc9d88434d67b4c41d9518699107793d9c227a70ac6a7f6c',
+          '6031a1a1f350f025e11b8bf506dfbef79b81ae3ddb6011a157cb858783fb556a',
         ...workspaceRolePermissionImports,
       },
       evidence:

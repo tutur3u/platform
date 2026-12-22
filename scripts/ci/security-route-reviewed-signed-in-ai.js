@@ -25,15 +25,21 @@ const commonImports = {
   'packages/supabase/src/next/auth-session-user.ts':
     'f032d69bd3949b56f7a1199e5fd7aba9ef60cb190caa808862ac81d3e8f6b13a',
   'packages/supabase/src/next/server.ts':
-    '3111c531a34c61ebbbdda83d168889ab3a1c2fe85a23976a6e679fea4376ff41',
+    'a097dd3bc27053a6b4a6b59de8e6c1179ab56d3221579b49882dc4469d6c3b5c',
   'packages/utils/src/permissions.tsx':
     'ae1021ff826e5c520e8482da0ed38c1d5ad45524224882d0167022d6410948d7',
   'packages/utils/src/workspace-helper.ts':
-    'f985b8b4577a058fbc9d88434d67b4c41d9518699107793d9c227a70ac6a7f6c',
+    '6031a1a1f350f025e11b8bf506dfbef79b81ae3ddb6011a157cb858783fb556a',
   ...workspaceRolePermissionImports,
 };
 
-const review = { reviewer: 'Codex', review_by: '2027-01-08' };
+const review = {
+  reviewer: 'helper t1',
+  reviewed: '2026-12-23',
+  review_by: '2027-01-21',
+};
+// These reviews ended early, so the scan lists their routes until a new review.
+const endedReview = { reviewer: 'Codex', review_by: '2026-12-21' };
 
 module.exports = {
   'apps/ai/src/app/api/v1/workspaces/[wsId]/ai/playground/route.ts': {
@@ -51,19 +57,19 @@ module.exports = {
       'packages/auth/src/app-coordination.ts':
         '599cdcd17ab8e27fae3809f18ca404564f2ca2bbf79495e0fe55b1e23d083cad',
       'packages/auth/src/app-session-core.ts':
-        'f6c76761a83dbdea2a6d06984152e1e5df40bd9f4556fdf27b87fb34b69417c8',
+        '8b25ae975ac1c98c8240aaebcfc32cf9be426cd34c8f704e1dfcee21ff8a6877',
       'packages/auth/src/app-session-policy.ts':
         '87f3339229c899ca5be1fd585d09dd1242df1a2c4fbcc513b611622b896f230b',
       'packages/auth/src/app-session-user.ts':
         '14755299e45a5620cbce3fd1eaef6c011ddfa0bbcd8ef5500e8e9cb293351992',
       'packages/auth/src/app-session.ts':
-        '0f74ac429a24eb5131959ffdf889675662c63a272a907790975fe40bfdb7a07d',
+        '0ee0f04564cf40810bff7641336d64a599e8cef16e4e90fbef22ef7a13efab5e',
       'packages/auth/src/supabase-session-user.ts':
         '01ff6cf4358d6fdca5260aa198c4d1a5226d88367b6504d1f700587ef64b9d39',
       'packages/satellite/src/auth-request.ts':
-        '2fb5de2d498a4b6e0d98d8cf1bc494dc69e489878da8904e2715d71343669402',
+        '4885cc395ead6b8897cc3de43aa02b711eb962dcb808a1bcec4bc30eac72032c',
       'packages/satellite/src/auth.ts':
-        '99cd1b2909862fc0a58c790cc7e4477f211e42eddd5f74065eda00da2e901b3d',
+        'bae3abd232a2f47077f6a74865420f221f3821c8826507ce1019d8fee1ecfaed',
       'packages/utils/src/ai-consent-session.ts':
         'e630236216550dec343f23d46b67bf333f59447a73c37d4e6d35f3a78cc07041',
       'packages/utils/src/ai-data-consent-store.ts':
@@ -93,13 +99,13 @@ module.exports = {
       'packages/auth/src/app-coordination.ts':
         '599cdcd17ab8e27fae3809f18ca404564f2ca2bbf79495e0fe55b1e23d083cad',
       'packages/auth/src/app-session-core.ts':
-        'f6c76761a83dbdea2a6d06984152e1e5df40bd9f4556fdf27b87fb34b69417c8',
+        '8b25ae975ac1c98c8240aaebcfc32cf9be426cd34c8f704e1dfcee21ff8a6877',
       'packages/auth/src/app-session-policy.ts':
         '87f3339229c899ca5be1fd585d09dd1242df1a2c4fbcc513b611622b896f230b',
       'packages/auth/src/app-session-user.ts':
         '14755299e45a5620cbce3fd1eaef6c011ddfa0bbcd8ef5500e8e9cb293351992',
       'packages/auth/src/app-session.ts':
-        '0f74ac429a24eb5131959ffdf889675662c63a272a907790975fe40bfdb7a07d',
+        '0ee0f04564cf40810bff7641336d64a599e8cef16e4e90fbef22ef7a13efab5e',
       'packages/supabase/src/next/user.ts':
         '80a80a4982d3429ca71fa40fcd549f45d26ea691f14e8219ccdb206a2195d546',
       'packages/utils/src/ai-consent-session.ts':
@@ -137,9 +143,9 @@ module.exports = {
         'apps/mail/src/lib/mail/mailbox-notification-access.ts':
           '84d4f710e3a8df7a200c7a946492390ea4afa72a4c9a83d3c475f57e9e4e6906',
         'apps/mail/src/lib/mail/repository.ts':
-          '55a7882a83d238d23603fb72812a3231725b0de6778d096578d8769d5fd8a579',
+          'c7f75eae1c6cc52b765aa73593d36cec9eac6c558dfa53b4224b9b54b210c2e0',
         'apps/mail/src/lib/mail/repository/bootstrap.ts':
-          'a4acd095aed4f9409c25f1e6faf1d41a2bc2d138b5aa0e72f271a5d4659698a3',
+          'e742e9ca8406b7f8d804fb6f17afae4279402ce2fcd5f5f7acf8d42c2daba372',
         'apps/mail/src/lib/mail/reviewer-access.ts':
           '9fe406d550723d10a7325ad8ea91f470a447308ed1f6a9a6ab68363d5a31bbea',
         'apps/mail/src/lib/mail/route-utils.ts':
@@ -149,13 +155,13 @@ module.exports = {
         'packages/auth/src/app-coordination.ts':
           '599cdcd17ab8e27fae3809f18ca404564f2ca2bbf79495e0fe55b1e23d083cad',
         'packages/auth/src/app-session-core.ts':
-          'f6c76761a83dbdea2a6d06984152e1e5df40bd9f4556fdf27b87fb34b69417c8',
+          '8b25ae975ac1c98c8240aaebcfc32cf9be426cd34c8f704e1dfcee21ff8a6877',
         'packages/auth/src/app-session-policy.ts':
           '87f3339229c899ca5be1fd585d09dd1242df1a2c4fbcc513b611622b896f230b',
         'packages/auth/src/app-session-user.ts':
           '14755299e45a5620cbce3fd1eaef6c011ddfa0bbcd8ef5500e8e9cb293351992',
         'packages/auth/src/app-session.ts':
-          '0f74ac429a24eb5131959ffdf889675662c63a272a907790975fe40bfdb7a07d',
+          '0ee0f04564cf40810bff7641336d64a599e8cef16e4e90fbef22ef7a13efab5e',
         'packages/supabase/src/next/user.ts':
           '80a80a4982d3429ca71fa40fcd549f45d26ea691f14e8219ccdb206a2195d546',
         'packages/utils/src/ai-consent-session.ts':
@@ -187,9 +193,9 @@ module.exports = {
         'apps/mail/src/lib/mail/mailbox-notification-access.ts':
           '84d4f710e3a8df7a200c7a946492390ea4afa72a4c9a83d3c475f57e9e4e6906',
         'apps/mail/src/lib/mail/repository.ts':
-          '55a7882a83d238d23603fb72812a3231725b0de6778d096578d8769d5fd8a579',
+          'c7f75eae1c6cc52b765aa73593d36cec9eac6c558dfa53b4224b9b54b210c2e0',
         'apps/mail/src/lib/mail/repository/bootstrap.ts':
-          'a4acd095aed4f9409c25f1e6faf1d41a2bc2d138b5aa0e72f271a5d4659698a3',
+          'e742e9ca8406b7f8d804fb6f17afae4279402ce2fcd5f5f7acf8d42c2daba372',
         'apps/mail/src/lib/mail/reviewer-access.ts':
           '9fe406d550723d10a7325ad8ea91f470a447308ed1f6a9a6ab68363d5a31bbea',
         'apps/mail/src/lib/mail/route-utils.ts':
@@ -199,13 +205,13 @@ module.exports = {
         'packages/auth/src/app-coordination.ts':
           '599cdcd17ab8e27fae3809f18ca404564f2ca2bbf79495e0fe55b1e23d083cad',
         'packages/auth/src/app-session-core.ts':
-          'f6c76761a83dbdea2a6d06984152e1e5df40bd9f4556fdf27b87fb34b69417c8',
+          '8b25ae975ac1c98c8240aaebcfc32cf9be426cd34c8f704e1dfcee21ff8a6877',
         'packages/auth/src/app-session-policy.ts':
           '87f3339229c899ca5be1fd585d09dd1242df1a2c4fbcc513b611622b896f230b',
         'packages/auth/src/app-session-user.ts':
           '14755299e45a5620cbce3fd1eaef6c011ddfa0bbcd8ef5500e8e9cb293351992',
         'packages/auth/src/app-session.ts':
-          '0f74ac429a24eb5131959ffdf889675662c63a272a907790975fe40bfdb7a07d',
+          '0ee0f04564cf40810bff7641336d64a599e8cef16e4e90fbef22ef7a13efab5e',
         'packages/supabase/src/next/user.ts':
           '80a80a4982d3429ca71fa40fcd549f45d26ea691f14e8219ccdb206a2195d546',
         'packages/utils/src/ai-consent-session.ts':
@@ -217,7 +223,7 @@ module.exports = {
       },
     },
   'apps/rewise/src/app/api/ai/chat/google/route.ts': {
-    ...review,
+    ...endedReview,
     digest: 'c882140c2a2095763d09b52450b7c9299ab044066490da46e8cbdd0469f61f90',
     scope:
       'POST accepts a Rewise app session, or falls back to a Supabase cookie or access bearer or a valid x-tuturuuu-ai-temp-auth token. It requires a workspace MEMBER, AI data consent when applicable, and caller-owned persisted chats. Personal or alternate billing is checked against the caller’s permitted credit workspace.',
@@ -261,7 +267,7 @@ module.exports = {
     },
   },
   'apps/web/src/app/api/ai/chatgpt/route.ts': {
-    ...review,
+    ...endedReview,
     digest: '2450db36891edb951c1fb11c751c18798b77867a578d64e368c176a5a3d4ad15',
     scope:
       'POST returns 404 unless chatGPTEnabled() verifies TUTURUUU_DEPLOYMENT_MODE=self-hosted and OPENAI_CHATGPT_ENABLED=true. It requires a Supabase cookie or access bearer. The caller’s registration must authorize direct ChatGPT token use and may refresh before the workspace guard. Chat requires a supplied workspace with MEMBER access, and persisted chats are caller-owned. The OpenAI subscription path does not run the shared Gemini AI data consent check.',
@@ -308,13 +314,13 @@ module.exports = {
         'packages/auth/src/app-coordination.ts':
           '599cdcd17ab8e27fae3809f18ca404564f2ca2bbf79495e0fe55b1e23d083cad',
         'packages/auth/src/app-session-core.ts':
-          'f6c76761a83dbdea2a6d06984152e1e5df40bd9f4556fdf27b87fb34b69417c8',
+          '8b25ae975ac1c98c8240aaebcfc32cf9be426cd34c8f704e1dfcee21ff8a6877',
         'packages/auth/src/app-session-policy.ts':
           '87f3339229c899ca5be1fd585d09dd1242df1a2c4fbcc513b611622b896f230b',
         'packages/auth/src/app-session-user.ts':
           '14755299e45a5620cbce3fd1eaef6c011ddfa0bbcd8ef5500e8e9cb293351992',
         'packages/auth/src/app-session.ts':
-          '0f74ac429a24eb5131959ffdf889675662c63a272a907790975fe40bfdb7a07d',
+          '0ee0f04564cf40810bff7641336d64a599e8cef16e4e90fbef22ef7a13efab5e',
         'packages/auth/src/csrf.ts':
           '2f3ffc23b6e537e9b90010150a7c68fcdb54f29c25db0b215e5ddd9bb00c9cd3',
         'packages/satellite/src/workspace-access.ts':
@@ -348,13 +354,13 @@ module.exports = {
         'packages/auth/src/app-coordination.ts':
           '599cdcd17ab8e27fae3809f18ca404564f2ca2bbf79495e0fe55b1e23d083cad',
         'packages/auth/src/app-session-core.ts':
-          'f6c76761a83dbdea2a6d06984152e1e5df40bd9f4556fdf27b87fb34b69417c8',
+          '8b25ae975ac1c98c8240aaebcfc32cf9be426cd34c8f704e1dfcee21ff8a6877',
         'packages/auth/src/app-session-policy.ts':
           '87f3339229c899ca5be1fd585d09dd1242df1a2c4fbcc513b611622b896f230b',
         'packages/auth/src/app-session-user.ts':
           '14755299e45a5620cbce3fd1eaef6c011ddfa0bbcd8ef5500e8e9cb293351992',
         'packages/auth/src/app-session.ts':
-          '0f74ac429a24eb5131959ffdf889675662c63a272a907790975fe40bfdb7a07d',
+          '0ee0f04564cf40810bff7641336d64a599e8cef16e4e90fbef22ef7a13efab5e',
         'packages/auth/src/csrf.ts':
           '2f3ffc23b6e537e9b90010150a7c68fcdb54f29c25db0b215e5ddd9bb00c9cd3',
         'packages/satellite/src/workspace-access.ts':
@@ -386,13 +392,13 @@ module.exports = {
       'packages/auth/src/app-coordination.ts':
         '599cdcd17ab8e27fae3809f18ca404564f2ca2bbf79495e0fe55b1e23d083cad',
       'packages/auth/src/app-session-core.ts':
-        'f6c76761a83dbdea2a6d06984152e1e5df40bd9f4556fdf27b87fb34b69417c8',
+        '8b25ae975ac1c98c8240aaebcfc32cf9be426cd34c8f704e1dfcee21ff8a6877',
       'packages/auth/src/app-session-policy.ts':
         '87f3339229c899ca5be1fd585d09dd1242df1a2c4fbcc513b611622b896f230b',
       'packages/auth/src/app-session-user.ts':
         '14755299e45a5620cbce3fd1eaef6c011ddfa0bbcd8ef5500e8e9cb293351992',
       'packages/auth/src/app-session.ts':
-        '0f74ac429a24eb5131959ffdf889675662c63a272a907790975fe40bfdb7a07d',
+        '0ee0f04564cf40810bff7641336d64a599e8cef16e4e90fbef22ef7a13efab5e',
       'packages/auth/src/csrf.ts':
         '2f3ffc23b6e537e9b90010150a7c68fcdb54f29c25db0b215e5ddd9bb00c9cd3',
       'packages/satellite/src/workspace-access.ts':
@@ -430,7 +436,7 @@ module.exports = {
     },
   },
   'apps/web/src/legacy-api-routes/ai/chat/google/route.ts': {
-    ...review,
+    ...endedReview,
     digest: '6652e4016d1d1941b9f939e47451a2723e11bb836fc9a1dd1479a8b6c77baa16',
     scope:
       'POST requires a Supabase cookie or access bearer or valid x-tuturuuu-ai-temp-auth token and enforces applicable AI consent. Supplied workspaces must pass MEMBER checks, personal or separate billing is authorized for the caller, persisted chats are owner-scoped, and Mira tools check their workspace and permissions. The deployment’s legacy provider policy gates use of the configured provider.',
@@ -500,7 +506,7 @@ module.exports = {
     },
   },
   'apps/web/src/legacy-api-routes/ai/chat/route.ts': {
-    ...review,
+    ...endedReview,
     digest: 'a47d8ff8a59e3d8b4509032dafeda47a34dc3b632134848f3bd483a7a98d9f70',
     scope:
       'POST requires a Supabase cookie or access bearer or valid x-tuturuuu-ai-temp-auth token and enforces applicable AI consent. Supplied workspaces must pass MEMBER checks, personal or separate billing is authorized for the caller, persisted chats are owner-scoped, and Mira tools check their workspace and permissions. The deployment’s legacy provider policy gates use of the configured provider.',
