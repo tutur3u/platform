@@ -7,6 +7,7 @@ const INTERNAL_NON_COMMERCIAL_APP_DIRECTORIES = new Set([
   'research', // Staff and partner research workspace, not sold.
   'research-pipeline', // Internal service, not sold.
   'mount-acceptance-signer', // Internal receipt signer Worker, not sold.
+  'easy-learning-center', // Partner Flutter parent app for EASY Learning Center, not a self-serve tier entitlement.
 ]);
 
 const appKeyByDirectory: Record<string, string> = Object.fromEntries(

@@ -710,6 +710,7 @@
                   "reference/repository/routes/docs-app",
                   "reference/repository/routes/docs-realtime",
                   "reference/repository/routes/drive",
+                  "reference/repository/routes/easy-learning-center",
                   "reference/repository/routes/external",
                   "reference/repository/routes/finance",
                   "reference/repository/routes/fleet-status",
