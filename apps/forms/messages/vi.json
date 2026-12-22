@@ -7958,7 +7958,7 @@
     "total-income": "Tổng thu",
     "total-transactions": "Tổng giao dịch",
     "transfer": "Chuyển khoản",
-    "transfer-delete-warning": "Xóa chuyển khoản này sẽ xóa cả giao dịch ở ví đích."
+    "transfer-delete-warning": "Xóa chuyển khoản này sẽ xóa cả giao dịch ở ví còn lại. Nếu một trong hai giao dịch thanh toán một khoản nợ hoặc cho vay, khoản thanh toán đó cũng sẽ bị xóa khỏi khoản nợ hoặc cho vay. Hành động này không thể hoàn tác."
   },
   "workspace-inventory-tabs": {
     "promotions": "Mã giảm giá"

@@ -507,9 +507,9 @@ clearing, a subsequent edit before mutation execution, and retargeting before co
 - **Files:** the files of a transaction are removed after the transaction, so a
   refused delete keeps them. A file that cannot be removed is logged with its
   transaction and workspace id, and the delete still succeeds.
-- **Debt or loan payment:** a single transaction that pays a debt or loan can be
-  deleted. The payment then no longer counts toward the debt or loan, and the
-  dialog says so.
+- **Debt or loan payment:** a single transaction or transfer that pays a debt or
+  loan can be deleted. The payment then no longer counts toward the debt or loan,
+  and the dialog says so.
 - **Database refusals:** a delete refused with SQLSTATE `23503` and one of the
   messages `WALLET_HAS_TRANSFERS`, `WALLET_HAS_INVOICES`,
   `WALLET_HAS_DEBT_PAYMENTS`, `WALLET_HAS_SEPAY_EVENTS`,

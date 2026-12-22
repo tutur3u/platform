@@ -3346,7 +3346,7 @@
   "financeDeleteTagConfirm": "Delete this tag?",
   "financeDeleteTransaction": "Delete transaction",
   "financeDeleteTransactionConfirm": "Delete this transaction? If it pays a debt or loan, that payment is removed from the debt or loan too.",
-  "financeDeleteTransferConfirm": "This transfer will be deleted from both wallets.",
+  "financeDeleteTransferConfirm": "Delete this transfer from both wallets? If either transaction pays a debt or loan, that payment is removed from the debt or loan too.",
   "financeDeleteWallet": "Delete wallet",
   "financeDeleteWalletConfirm": "Delete this wallet? All of its transactions, budgets, recurring transactions, interest settings, credit card settings, checkpoints, SePay link and role access will be deleted too.",
   "financeDeleteWalletHasDebtPayments": "This wallet has debt or loan payments, so it can't be deleted. Archive it on the Wallet checkpoints page instead.",

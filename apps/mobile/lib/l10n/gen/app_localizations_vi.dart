@@ -5007,7 +5007,7 @@ class AppLocalizationsVi extends AppLocalizations {
   String get financeDeleteTransactionConfirm => 'Xóa giao dịch này? Nếu giao dịch này thanh toán một khoản nợ hoặc cho vay, khoản thanh toán đó cũng sẽ bị xóa khỏi khoản nợ hoặc cho vay.';
 
   @override
-  String get financeDeleteTransferConfirm => 'Giao dịch chuyển tiền này sẽ bị xóa ở cả hai ví.';
+  String get financeDeleteTransferConfirm => 'Xóa chuyển khoản này ở cả hai ví? Nếu một trong hai giao dịch thanh toán một khoản nợ hoặc cho vay, khoản thanh toán đó cũng sẽ bị xóa khỏi khoản nợ hoặc cho vay.';
 
   @override
   String get financeDeleteWallet => 'Xóa ví';

@@ -7958,7 +7958,7 @@
     "total-income": "Total Income",
     "total-transactions": "Total Transactions",
     "transfer": "Transfer",
-    "transfer-delete-warning": "Deleting this transfer will also delete the linked transaction in the other wallet."
+    "transfer-delete-warning": "Deleting this transfer also deletes its transaction in the other wallet. If either one pays a debt or loan, that payment is removed from the debt or loan too. This action cannot be undone."
   },
   "workspace-inventory-tabs": {
     "promotions": "Promotions"

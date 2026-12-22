@@ -230,9 +230,15 @@ void main() {
       (
         'linked transfer',
         false,
-        'This transfer will be deleted from both wallets.',
+        'Delete this transfer from both wallets? If either transaction pays a '
+            'debt or loan, that payment is removed from the debt or loan too.',
       ),
-      ('guessed pair', true, 'Delete this transaction?'),
+      (
+        'guessed pair',
+        true,
+        'Delete this transaction? If it pays a debt or loan, that payment is '
+            'removed from the debt or loan too.',
+      ),
     ]) {
       testWidgets('delete confirmation names the scope of a $label', (
         tester,

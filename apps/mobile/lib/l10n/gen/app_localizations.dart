@@ -9436,7 +9436,7 @@ abstract class AppLocalizations {
   /// No description provided for @financeDeleteTransferConfirm.
   ///
   /// In en, this message translates to:
-  /// **'This transfer will be deleted from both wallets.'**
+  /// **'Delete this transfer from both wallets? If either transaction pays a debt or loan, that payment is removed from the debt or loan too.'**
   String get financeDeleteTransferConfirm;
 
   /// No description provided for @financeDeleteWallet.
