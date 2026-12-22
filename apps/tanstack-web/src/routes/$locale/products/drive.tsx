@@ -131,8 +131,8 @@ export default function DriveProductPage() {
             <ShieldCheck className="h-12 w-12 text-primary" />
             <h2 className="font-bold text-2xl">Enterprise-Grade Security</h2>
             <p className="text-muted-foreground">
-              Your data is protected with end-to-end encryption, advanced access
-              controls, and compliance with industry security standards.
+              Workspace roles and permissions decide who can see and change your
+              files.
             </p>
           </div>
         </ProductCard>

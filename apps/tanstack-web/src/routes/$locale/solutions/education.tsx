@@ -153,11 +153,6 @@ const config: SolutionPageConfig = {
       answer:
         'Yes, our platform is customizable for K-12, higher education, and professional training programs.',
     },
-    {
-      question: 'How do you handle data privacy?',
-      answer:
-        'We comply with FERPA, GDPR, and other education data privacy regulations to ensure student data protection.',
-    },
   ],
   cta: {
     title: 'Ready to Transform Your Educational Institution?',

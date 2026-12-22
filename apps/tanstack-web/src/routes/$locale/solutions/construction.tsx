@@ -11,7 +11,6 @@ import {
   LineChart,
   MessageSquare,
   Settings,
-  Shield,
   Truck,
   Users,
   Wrench,
@@ -54,11 +53,6 @@ const config: SolutionPageConfig = {
       title: 'Resource Planning',
       description: 'Efficient allocation of equipment and personnel.',
       icon: <Wrench className="h-6 w-6" />,
-    },
-    {
-      title: 'Safety Compliance',
-      description: 'Ensure workplace safety and regulatory compliance.',
-      icon: <Shield className="h-6 w-6" />,
     },
     {
       title: 'Document Management',
@@ -129,7 +123,6 @@ const config: SolutionPageConfig = {
     metrics: [
       { value: '35%', label: 'Faster Project Delivery' },
       { value: '45%', label: 'Cost Reduction' },
-      { value: '99%', label: 'Safety Compliance' },
     ],
   },
   faqs: [

@@ -155,11 +155,6 @@ const config: SolutionPageConfig = {
       answer:
         'Yes, our platform is customizable for hotels, resorts, boutique properties, and vacation rentals.',
     },
-    {
-      question: 'How do you handle guest data privacy?',
-      answer:
-        'We implement strict data protection measures and comply with global privacy regulations.',
-    },
   ],
   cta: {
     title: 'Ready to Transform Your Hospitality Business?',

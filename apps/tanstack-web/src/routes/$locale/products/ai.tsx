@@ -121,9 +121,7 @@ export default function AIProductPage() {
             <Fingerprint className="h-12 w-12 text-primary" />
             <h2 className="font-bold text-2xl">Enterprise-Grade Security</h2>
             <p className="text-muted-foreground">
-              Our AI solutions are built with security and privacy in mind. All
-              data is encrypted and processed in compliance with industry
-              standards and regulations.
+              Our AI solutions are built with security and privacy in mind.
             </p>
           </div>
         </ProductCard>

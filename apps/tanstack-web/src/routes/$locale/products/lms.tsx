@@ -132,9 +132,7 @@ export default function LMSProductPage() {
             <ShieldCheck className="h-12 w-12 text-primary" />
             <h2 className="font-bold text-2xl">Certified Learning Platform</h2>
             <p className="text-muted-foreground">
-              Our LMS is designed to meet educational standards and compliance
-              requirements, ensuring a secure and effective learning environment
-              for all users.
+              Courses, assignments and learner progress in one place.
             </p>
           </div>
         </ProductCard>

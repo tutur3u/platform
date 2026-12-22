@@ -132,9 +132,8 @@ export default function CRMProductPage() {
             <ShieldCheck className="h-12 w-12 text-primary" />
             <h2 className="font-bold text-2xl">Enterprise-Grade Security</h2>
             <p className="text-muted-foreground">
-              Your customer data is protected with industry-leading security
-              measures and compliance standards, ensuring confidentiality and
-              trust.
+              Workspace roles and permissions decide who can see and change your
+              customer data.
             </p>
           </div>
         </ProductCard>

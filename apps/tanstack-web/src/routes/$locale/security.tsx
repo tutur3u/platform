@@ -37,7 +37,7 @@ export const Route = createFileRoute('/$locale/security')({
   head: () =>
     createPageHead({
       description:
-        'Read about the Tuturuuu approach to security, compliance, and data protection.',
+        'Read about the Tuturuuu approach to security and data protection.',
       title: 'Security at Tuturuuu',
     }),
 });
@@ -87,8 +87,7 @@ const securityFeatures: SecurityFeature[] = [
   },
   {
     color: 'cyan',
-    description:
-      'Strict data privacy controls and compliance with global privacy regulations and standards.',
+    description: 'Privacy controls for your personal and workspace data.',
     icon: Fingerprint,
     title: 'Data Privacy',
   },

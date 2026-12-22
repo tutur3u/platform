@@ -127,8 +127,7 @@ export default function WorkflowsProductPage() {
             <h2 className="font-bold text-2xl">Enterprise-Grade Security</h2>
             <p className="text-muted-foreground">
               Your workflows and business processes are protected with advanced
-              security measures and compliance controls, ensuring safe and
-              reliable automation.
+              security measures, ensuring safe and reliable automation.
             </p>
           </div>
         </ProductCard>

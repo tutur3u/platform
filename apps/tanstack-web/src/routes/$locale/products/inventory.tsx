@@ -220,8 +220,7 @@ export default function InventoryProductPage() {
             <History className="mb-4 h-8 w-8 text-primary" />
             <h3 className="mb-2 font-bold text-xl">Audit Trail</h3>
             <p className="text-muted-foreground">
-              Maintain detailed records of all inventory movements and changes
-              for compliance and accountability.
+              Maintain detailed records of all inventory movements and changes.
             </p>
           </ProductCard>
         </div>

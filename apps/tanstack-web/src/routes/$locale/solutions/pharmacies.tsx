@@ -11,7 +11,6 @@ import {
   MessageSquare,
   Pill,
   Receipt,
-  Shield,
   ShieldCheck,
   Smartphone,
   Stethoscope,
@@ -27,7 +26,7 @@ export const Route = createFileRoute('/$locale/solutions/pharmacies')({
   component: PharmaciesSolutionPage,
   head: () =>
     createPageHead({
-      description: 'Manage pharmacy workflows and compliance with Tuturuuu.',
+      description: 'Manage pharmacy workflows with Tuturuuu.',
       title: 'Pharmacies Solution',
     }),
 });
@@ -36,7 +35,7 @@ const config: SolutionPageConfig = {
   badge: 'Pharmacy Management Solutions',
   title: 'Modern Solutions for Modern Pharmacies',
   description:
-    'Streamline your pharmacy operations, enhance patient care, and ensure compliance with our comprehensive management system.',
+    'Streamline your pharmacy operations and enhance patient care with our comprehensive management system.',
   trust: {
     title: 'Trusted by Leading Pharmacies',
     description:
@@ -91,11 +90,6 @@ const config: SolutionPageConfig = {
       icon: <Smartphone className="h-6 w-6" />,
     },
     {
-      title: 'Automated Compliance',
-      description: 'Stay compliant with regulatory requirements automatically.',
-      icon: <Shield className="h-6 w-6" />,
-    },
-    {
       title: 'Patient Communication',
       description: 'Automated refill reminders and health notifications.',
       icon: <MessageSquare className="h-6 w-6" />,
@@ -128,7 +122,7 @@ const config: SolutionPageConfig = {
   story: {
     icon: <Users className="h-8 w-8" />,
     quote:
-      '"The system has revolutionized how we operate. We\'ve seen significant improvements in efficiency and patient satisfaction, while ensuring perfect compliance with regulations."',
+      '"The system has revolutionized how we operate. We\'ve seen significant improvements in efficiency and patient satisfaction."',
     author: '- Dr. Sarah Johnson',
     role: 'Chief Pharmacist, HealthCare Pharmacy',
     metrics: [
@@ -138,11 +132,6 @@ const config: SolutionPageConfig = {
     ],
   },
   faqs: [
-    {
-      question: 'Is the system HIPAA compliant?',
-      answer:
-        'Yes, our pharmacy management system is fully HIPAA compliant and includes all necessary security features to protect patient data.',
-    },
     {
       question: 'Can it integrate with existing healthcare systems?',
       answer:

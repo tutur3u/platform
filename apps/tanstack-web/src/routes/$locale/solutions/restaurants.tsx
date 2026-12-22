@@ -161,11 +161,6 @@ const config: SolutionPageConfig = {
       answer:
         'Yes, we offer integration with popular accounting, delivery, and payment processing systems.',
     },
-    {
-      question: 'How secure is the payment processing?',
-      answer:
-        'We use bank-grade encryption and are fully PCI DSS compliant to ensure secure transactions.',
-    },
   ],
   cta: {
     title: 'Ready to Transform Your Restaurant?',

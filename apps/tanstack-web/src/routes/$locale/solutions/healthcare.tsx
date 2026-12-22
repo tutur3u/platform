@@ -26,8 +26,7 @@ export const Route = createFileRoute('/$locale/solutions/healthcare')({
   component: HealthcareSolutionPage,
   head: () =>
     createPageHead({
-      description:
-        'Streamline care coordination and compliance with Tuturuuu for healthcare.',
+      description: 'Streamline care coordination with Tuturuuu for healthcare.',
       title: 'Healthcare Solution',
     }),
 });
@@ -36,7 +35,7 @@ const config: SolutionPageConfig = {
   badge: 'Healthcare Management Solutions',
   title: 'Transform Your Healthcare Practice',
   description:
-    'Streamline patient care, improve efficiency, and ensure compliance with our comprehensive healthcare management platform.',
+    'Streamline patient care and improve efficiency with our comprehensive healthcare management platform.',
   trust: {
     title: 'Trusted by Healthcare Professionals',
     description:
@@ -133,11 +132,6 @@ const config: SolutionPageConfig = {
     ],
   },
   faqs: [
-    {
-      question: 'Is the system HIPAA compliant?',
-      answer:
-        'Yes, our healthcare management system is fully HIPAA compliant with advanced security features to protect patient data.',
-    },
     {
       question: 'Can it integrate with existing medical systems?',
       answer:

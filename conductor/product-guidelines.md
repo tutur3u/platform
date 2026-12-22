@@ -29,4 +29,4 @@ As an open-source project, we thrive on transparency and collaboration.
 
 ## 5. Security & Trust Messaging
 *   **Privacy First:** We never "sell" user data. We use phrases like "Your data, your control."
-*   **Transparent Security:** Be clear about MFA, E2EE, and our SOC2-compliant infrastructure. Use simple analogies to explain complex security features to non-technical users.
+*   **Transparent Security:** Be clear about what the code does, such as multi-factor authentication and workspace permissions. Claim a certification or legal compliance (SOC 2, ISO 27001, HIPAA, PCI DSS, FERPA, GDPR) only with a document that proves it. Use simple analogies to explain complex security features to non-technical users.

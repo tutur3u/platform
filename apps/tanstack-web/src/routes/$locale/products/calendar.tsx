@@ -132,8 +132,7 @@ export default function CalendarProductPage() {
             <h2 className="font-bold text-2xl">Enterprise-Ready Calendar</h2>
             <p className="text-muted-foreground">
               Built with security and scalability in mind, our calendar system
-              supports organizations of all sizes while maintaining data privacy
-              and compliance.
+              supports organizations of all sizes.
             </p>
           </div>
         </ProductCard>
