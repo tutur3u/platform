@@ -20,7 +20,6 @@ import {
   FORM_TASK_TITLE_PREFIX_MAX_LENGTH,
 } from '../schema';
 import type { WorkspaceTaskListOption } from '../server/submission-actions';
-import type { getFormToneClasses } from '../theme';
 import { SettingsSection } from './settings-section';
 import type { StudioForm } from './studio-utils';
 
@@ -44,11 +43,9 @@ function parseNotificationEmails(raw: string): string[] {
  */
 export function NotificationsSettingsSection({
   form,
-  toneClasses,
   workspaceTaskLists,
 }: {
   form: StudioForm;
-  toneClasses: ReturnType<typeof getFormToneClasses>;
   workspaceTaskLists: WorkspaceTaskListOption[];
 }) {
   const t = useTranslations('forms');
@@ -90,7 +87,6 @@ export function NotificationsSettingsSection({
             id="form-notification-emails"
             value={emailsDraft}
             placeholder="team@tuturuuu.com, sales@tuturuuu.com"
-            className={toneClasses.fieldClassName}
             onChange={(event) => {
               const nextValue = event.target.value;
               setEmailsDraft(nextValue);
@@ -145,7 +141,7 @@ export function NotificationsSettingsSection({
                     )
                   }
                 >
-                  <SelectTrigger className={toneClasses.fieldClassName}>
+                  <SelectTrigger>
                     <SelectValue
                       placeholder={t(
                         'settings.auto_create_task_list_placeholder'
@@ -174,7 +170,6 @@ export function NotificationsSettingsSection({
                   maxLength={FORM_TASK_TITLE_PREFIX_MAX_LENGTH}
                   value={titlePrefix}
                   placeholder="[Consultation]"
-                  className={toneClasses.fieldClassName}
                   onChange={(event) =>
                     form.setValue(
                       'settings.autoCreateTask.titlePrefix',

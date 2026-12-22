@@ -112,6 +112,12 @@ export function buildDemoForm(
       requireTurnstile: false,
       confirmationTitle: copy.confirmationTitle,
       confirmationMessage: copy.confirmationMessage,
+      notificationEmails: [],
+      autoCreateTask: {
+        enabled: false,
+        listId: null,
+        titlePrefix: '',
+      },
     },
     // The demo is never crawled as a form page of its own, so it carries no
     // SEO overrides — the landing route supplies the page's metadata.

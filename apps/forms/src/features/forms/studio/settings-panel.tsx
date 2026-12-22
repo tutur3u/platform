@@ -239,7 +239,6 @@ export function SettingsPanel({
 
         <NotificationsSettingsSection
           form={form}
-          toneClasses={toneClasses}
           workspaceTaskLists={workspaceTaskLists}
         />
 
