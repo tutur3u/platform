@@ -5,6 +5,7 @@ const state = vi.hoisted(() => ({
   signedIn: true,
   job: true,
   reads: [] as [string, string, unknown][],
+  runColumns: [] as string[],
 }));
 
 vi.mock('server-only', () => ({}));
@@ -21,7 +22,11 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
   createAdminClient: async () => ({
     from: (table: string) => {
       const query = {
-        select: () => query,
+        select: (columns: string, options?: { head?: boolean }) => {
+          if (table === 'workspace_cron_executions' && !options?.head)
+            state.runColumns.push(columns);
+          return query;
+        },
         order: () => query,
         range: () => query,
         limit: () => query,
@@ -93,6 +98,7 @@ beforeEach(() => {
   state.signedIn = true;
   state.job = true;
   state.reads = [];
+  state.runColumns = [];
 });
 
 it.each([
@@ -124,4 +130,14 @@ it('reads no runs for a job of another workspace', async () => {
   expect(state.reads.map(([table]) => table)).not.toContain(
     'workspace_cron_executions'
   );
+});
+
+it('sends the shown columns of a run and nothing else', async () => {
+  for (const page of pages) await page();
+  const shown =
+    'id, job_id, status, start_time, end_time, http_status, duration_ms, created_at';
+  expect(state.runColumns).toEqual([
+    `${shown}, workspace_cron_jobs!inner(name)`,
+    shown,
+  ]);
 });

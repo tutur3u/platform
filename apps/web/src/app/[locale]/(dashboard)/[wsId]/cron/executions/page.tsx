@@ -4,7 +4,10 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { CustomDataTable } from '@/components/custom-data-table';
-import { getWorkspaceCronReader } from '@/lib/managed-cron/workspace-reader';
+import {
+  CRON_RUN_LIST_COLUMNS,
+  getWorkspaceCronReader,
+} from '@/lib/managed-cron/workspace-reader';
 import type { ManagedWorkspaceCronExecution } from '../types';
 import { getColumns } from './columns';
 
@@ -82,7 +85,9 @@ async function getData(
 ) {
   const queryBuilder = reader.sbAdmin
     .from('workspace_cron_executions')
-    .select('*, workspace_cron_jobs!inner(ws_id, name)', { count: 'exact' })
+    .select(`${CRON_RUN_LIST_COLUMNS}, workspace_cron_jobs!inner(name)`, {
+      count: 'exact',
+    })
     .eq('workspace_cron_jobs.ws_id', reader.wsId)
     .order('created_at', { ascending: false });
 
