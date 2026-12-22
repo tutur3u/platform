@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadInitialUserGroups } from './bootstrap';
 
 const mocks = vi.hoisted(() => ({
@@ -10,11 +10,16 @@ const mocks = vi.hoisted(() => ({
   fetchAttendance: vi.fn(),
   fetchManagers: vi.fn(),
   getCountManagers: vi.fn(),
+  getToday: vi.fn(),
   listGroups: vi.fn(),
 }));
 
 vi.mock('@tuturuuu/supabase/next/server', () => ({
   createAdminClient: mocks.createAdminClient,
+}));
+
+vi.mock('@/lib/attendance-today', () => ({
+  getWorkspaceToday: mocks.getToday,
 }));
 
 vi.mock('@tuturuuu/users-core/lib/user-groups/groups-utils', () => ({
@@ -39,6 +44,29 @@ describe('loadInitialUserGroups', () => {
     mocks.fetchManagers.mockResolvedValue(new Map());
     mocks.fetchAttendance.mockResolvedValue(new Map());
     mocks.getCountManagers.mockResolvedValue(false);
+    mocks.getToday.mockResolvedValue('2026-12-23');
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it("adds attendance for the workspace's own day", async () => {
+    vi.useFakeTimers({ now: new Date('2026-12-22T23:30:00Z') });
+
+    await loadInitialUserGroups({
+      accessibleGroupIds: null,
+      wsId: 'workspace-1',
+    });
+
+    expect(mocks.getToday).toHaveBeenCalledWith(mocks.admin, 'workspace-1');
+    expect(mocks.fetchAttendance).toHaveBeenCalledWith(
+      mocks.admin,
+      ['group-1'],
+      '2026-12-23'
+    );
+    expect(mocks.applySnapshot).toHaveBeenCalledWith(
+      [{ id: 'group-1', name: 'Group 1' }],
+      new Map(),
+      '2026-12-23'
+    );
   });
 
   it('uses both actor-linked groups for rows, counts, and attendance enrichment', async () => {

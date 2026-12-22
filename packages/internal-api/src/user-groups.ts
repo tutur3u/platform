@@ -8,6 +8,8 @@ import {
 export type UserGroupStatusFilter = 'all' | 'active' | 'archived';
 
 export type WorkspaceUserGroupsParams = {
+  /** YYYY-MM-DD; adds each group's attendance on that day to the rows. */
+  attendanceDate?: string;
   ids?: string[];
   includeArchived?: boolean;
   page?: number;
@@ -76,6 +78,7 @@ export async function listWorkspaceUserGroups(
     {
       cache: 'no-store',
       query: {
+        attendanceDate: params.attendanceDate,
         ids: params.ids?.join(','),
         page,
         pageSize,

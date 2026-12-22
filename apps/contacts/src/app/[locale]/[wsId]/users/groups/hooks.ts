@@ -11,6 +11,7 @@ import {
   type WorkspaceUserGroupsParams,
   type WorkspaceUserGroupsResponse,
 } from '@tuturuuu/internal-api/user-groups';
+import { getBrowserToday } from '@/lib/attendance-today';
 
 export type UserGroupsParams = WorkspaceUserGroupsParams;
 export type UserGroupsResponse = WorkspaceUserGroupsResponse;
@@ -85,6 +86,7 @@ export function useInfiniteUserGroups(
     initialPageParam: 1,
     queryFn: ({ pageParam }) =>
       listWorkspaceUserGroups(wsId, {
+        attendanceDate: getBrowserToday(),
         includeArchived,
         q,
         page: pageParam,

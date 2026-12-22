@@ -4,6 +4,7 @@ import {
   createWorkspaceUserGroup,
   deleteWorkspaceUserGroup,
   getNextWorkspaceUserGroupsPageParam,
+  listWorkspaceUserGroups,
   removeWorkspaceUserGroupMember,
   updateWorkspaceUserGroup,
   upsertWorkspaceUserGroupMembers,
@@ -85,6 +86,30 @@ describe('workspace user groups pagination', () => {
         ]
       )
     ).toBeUndefined();
+  });
+});
+
+describe('workspace user groups list', () => {
+  async function requestedDate(attendanceDate?: string) {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(Response.json({ count: 0, data: [] }));
+    await listWorkspaceUserGroups(
+      'workspace-1',
+      { attendanceDate },
+      {
+        baseUrl: 'https://contacts.example.com',
+        fetch: fetchMock as unknown as typeof fetch,
+      }
+    );
+    return new URL(String(fetchMock.mock.calls[0]?.[0])).searchParams.get(
+      'attendanceDate'
+    );
+  }
+
+  it('sends the attendance day only when it is given', async () => {
+    expect(await requestedDate('2026-12-23')).toBe('2026-12-23');
+    expect(await requestedDate()).toBeNull();
   });
 });
 
