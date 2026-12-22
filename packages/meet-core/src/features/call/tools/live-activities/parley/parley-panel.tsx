@@ -51,7 +51,7 @@ export function ParleyPanel({ onClose }: MeetToolPanelProps) {
     manager && room.scenarioActive && tool.enabled
   );
   const self = activity.selfUserId;
-  const own = claims.find((claim) => claim.participantId === self);
+  const own = claims.find((claim) => activity.isSelf(claim.participantId));
   const claim = (role: string | null) =>
     scenarioId && activity.send({ kind: 'parley.claim', scenarioId, role });
   const present = (next: LiveParleyScenario) =>
@@ -156,7 +156,7 @@ export function ParleyPanel({ onClose }: MeetToolPanelProps) {
             nameOf={activity.nameOf}
             action={(role, holder) => {
               if (role.controller !== 'human' || !self) return null;
-              if (holder === self)
+              if (holder && activity.isSelf(holder))
                 return (
                   <ToolIconAction
                     icon={LogOut}

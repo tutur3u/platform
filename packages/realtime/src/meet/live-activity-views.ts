@@ -65,6 +65,11 @@ export type Activities = {
   };
   /** Absent until a Parley scenario is first presented in the room. */
   parley?: LiveParley;
+  /**
+   * The participant id each account's answers are stored under. It never
+   * leaves the room, and is absent in state stored before devices were linked.
+   */
+  accounts?: Record<string, string>;
 };
 
 declare module './room' {

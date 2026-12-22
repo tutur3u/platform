@@ -18,6 +18,12 @@ import {
   serializedMeetBytes,
 } from './live-activity-rate';
 import {
+  activityParticipant,
+  followParticipantDevices,
+  linkActivityParticipant,
+  participantDevices,
+} from './live-activity-participants';
+import {
   type Activities,
   EMPTY_ACTIVITIES,
   hostView,
@@ -83,6 +89,15 @@ function assessmentMiraBinding(
   const revision = currentMiraRoomOnRevision(state, meetingId, accountId);
   return revision === undefined ? undefined : { accountId, revision };
 }
+
+/** Commands any admitted participant may send; the rest need a manager. */
+const PARTICIPANT_COMMANDS: ReadonlySet<string> = new Set([
+  'assessment.submit',
+  'flashcards.mark',
+  'game.answer',
+  'icebreaker.respond',
+  ...LIVE_PARLEY_PARTICIPANT_COMMANDS,
+]);
 
 function applyActivity(
   state: Activities,
@@ -444,12 +459,11 @@ export function applyLiveActivities(
   if (message.type !== 'activity.read' && message.type !== 'activity.command')
     return null;
   const { requestId } = message;
-  const participantId = token.userId;
   const timestamp = Date.parse(now);
   if (
     state.ended ||
-    !state.presence[participantId] ||
-    state.waiting[participantId] ||
+    !state.presence[token.userId] ||
+    state.waiting[token.userId] ||
     (state.budget?.expiresAt !== undefined &&
       timestamp >= state.budget.expiresAt)
   )
@@ -466,8 +480,12 @@ export function applyLiveActivities(
           icebreaker: { ...stored.icebreaker, promptId: crypto.randomUUID() },
         }
       : stored;
-  const room = named === stored ? state : { ...state, liveActivities: named };
-  const current = settleActivities(named);
+  const base = named === stored ? state : { ...state, liveActivities: named };
+  // A refusal stores `base`: the move to a new device goes out with the next
+  // answer the room shares, so nobody keeps an id the room no longer knows.
+  const { state: room, renamed } = followParticipantDevices(base);
+  const current = settleActivities(room.liveActivities ?? named);
+  const participantId = activityParticipant(room, current, token);
   // With an activity switched off, nothing of it leaves the room.
   const shown = (activities: Activities) => {
     const { parley, ...rest } = activities;
@@ -495,31 +513,40 @@ export function applyLiveActivities(
         host: hostView(shown(current)),
         requestId,
       });
-    return outcome(room, { reply });
+    if (!renamed.size) return outcome(room, { reply });
+    return outcome(room, {
+      reply,
+      broadcast: [
+        { type: 'activity.snapshot', snapshot: publicView(shown(current)) },
+      ],
+      toManagers: [{ type: 'activity.host', host: hostView(shown(current)) }],
+    });
   }
 
-  const { command } = message;
+  const command =
+    message.command.kind === 'assessment.grade'
+      ? {
+          ...message.command,
+          participantId:
+            renamed.get(message.command.participantId) ??
+            message.command.participantId,
+        }
+      : message.command;
   if (!features.assessment && command.kind.startsWith('assessment.'))
-    return denied(room, 'activity_assessment_disabled', requestId);
+    return denied(base, 'activity_assessment_disabled', requestId);
   if (!features.parley && command.kind.startsWith('parley.'))
-    return denied(room, 'activity_parley_disabled', requestId);
-  if (
-    !manager &&
-    command.kind !== 'assessment.submit' &&
-    command.kind !== 'flashcards.mark' &&
-    command.kind !== 'game.answer' &&
-    command.kind !== 'icebreaker.respond' &&
-    !LIVE_PARLEY_PARTICIPANT_COMMANDS.has(command.kind)
-  )
-    return denied(room, 'permission_denied', requestId);
+    return denied(base, 'activity_parley_disabled', requestId);
+  const takesPart = PARTICIPANT_COMMANDS.has(command.kind);
+  if (!manager && !takesPart)
+    return denied(base, 'permission_denied', requestId);
   const limits = nextLiveActivityLimit(
     state.liveActivityLimits,
     token.accountId ?? participantId,
     timestamp,
     LIVE_ACTIVITY_ACTIONS_PER_MINUTE
   );
-  if (!limits) return denied(room, 'activity_rate_limited', requestId);
-  const next = applyActivity(
+  if (!limits) return denied(base, 'activity_rate_limited', requestId);
+  const applied = applyActivity(
     current,
     command,
     participantId,
@@ -532,7 +559,11 @@ export function applyLiveActivities(
         )
       : undefined
   );
-  if (typeof next === 'string') return denied(room, next, requestId);
+  if (typeof applied === 'string') return denied(base, applied, requestId);
+  const next =
+    takesPart && applied !== current
+      ? linkActivityParticipant(applied, token, participantId)
+      : applied;
   const reply: MeetRealtimeServerMessage[] = [
     {
       type: 'activity.mine',
@@ -540,25 +571,25 @@ export function applyLiveActivities(
       requestId,
     },
   ];
-  if (next === current) return outcome(room, { reply });
-  if (command.kind === 'flashcards.mark') {
+  if (next === current && !renamed.size) return outcome(room, { reply });
+  if (command.kind === 'flashcards.mark' && !renamed.size) {
     // A mark changes one person's progress and nothing the room shares. The
     // sender gets their own view back, every connection of theirs the cards
     // they now know, and the managers a small update. No shared view is sent
     // again, so the cost does not grow with the room or the deck.
     const known = next.flashcards.progress[participantId] ?? [];
     if (serializedMeetBytes(next) > LIVE_ACTIVITY_LIMITS.stateBytes)
-      return denied(room, 'activity_full', requestId);
+      return denied(base, 'activity_full', requestId);
     return outcome(
       { ...room, liveActivities: next, liveActivityLimits: limits },
       {
         reply,
-        direct: [
-          {
-            userId: participantId,
+        direct: participantDevices(room, next, participantId).map(
+          (userId) => ({
+            userId,
             message: { type: 'activity.known', flashcards: { known } },
-          },
-        ],
+          })
+        ),
         toManagers: [
           {
             type: 'activity.progress',
@@ -576,18 +607,20 @@ export function applyLiveActivities(
     serializedMeetBytes(host) > LIVE_ACTIVITY_LIMITS.viewBytes ||
     serializedMeetBytes(next) > LIVE_ACTIVITY_LIMITS.stateBytes
   )
-    return denied(room, 'activity_full', requestId);
+    return denied(base, 'activity_full', requestId);
+  const refreshed = new Set(refreshActors(command, current, next));
+  // Someone taking part on one device sees it on their others.
+  if (takesPart) refreshed.add(participantId);
   const direct: ReturnType<typeof outcome>['direct'] = [];
-  for (const userId of new Set(refreshActors(command, current, next))) {
-    if (
-      userId !== participantId &&
-      state.presence[userId] &&
-      !state.waiting[userId]
-    ) {
-      direct.push({
-        userId,
-        message: { type: 'activity.mine', mine: mineView(shown(next), userId) },
-      });
+  for (const id of refreshed) {
+    const mine = mineView(shown(next), id);
+    for (const userId of participantDevices(room, next, id)) {
+      if (
+        userId !== token.userId &&
+        room.presence[userId] &&
+        !room.waiting[userId]
+      )
+        direct.push({ userId, message: { type: 'activity.mine', mine } });
     }
   }
   const updated = { ...room, liveActivities: next, liveActivityLimits: limits };

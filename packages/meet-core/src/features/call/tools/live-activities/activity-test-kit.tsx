@@ -24,6 +24,8 @@ import type { MeetToolPanelProps } from './meet-tool';
 /** Shared setup for the activity panel tests: a real room store, no socket. */
 export const MEETING_ID = 'activity-panel-test';
 export const SELF = '11111111-1111-4111-8111-111111111111';
+/** This person's other device, under which the room may store their answers. */
+export const SELF_OTHER_DEVICE = '33333333-3333-4333-8333-333333333333';
 export const ANA = '22222222-2222-4222-8222-222222222222';
 export const strings = messages.meet.call.live_activities;
 
@@ -139,6 +141,7 @@ export function renderPanel(
             selfUserId: SELF,
             people: {
               [SELF]: { displayName: 'Me' },
+              [SELF_OTHER_DEVICE]: { displayName: 'Me', accountId: SELF },
               [ANA]: { displayName: 'Ana' },
             },
             close: () => {},

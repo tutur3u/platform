@@ -91,7 +91,9 @@ export function useMeetTools({
   enabled: boolean;
   /** This person's room id and the room's people, for room-shared tools. */
   selfUserId?: string | null;
-  people?: Readonly<Record<string, { displayName?: string } | undefined>>;
+  people?: Readonly<
+    Record<string, { displayName?: string; accountId?: string } | undefined>
+  >;
   /** Milliseconds the room's clock runs ahead of this device. */
   clockSkew?: number;
   /** The room language for room-shared AI output, when English or Vietnamese. */

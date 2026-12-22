@@ -22,7 +22,9 @@ export type MeetToolContextValue = {
   /** This person's id in the room, which room-shared tools record as the author. */
   selfUserId?: string | null;
   /** People in the room by room id, so shared tools can show names. */
-  people?: Readonly<Record<string, { displayName?: string } | undefined>>;
+  people?: Readonly<
+    Record<string, { displayName?: string; accountId?: string } | undefined>
+  >;
   /** Milliseconds the room's clock runs ahead of this device, once measured. */
   clockSkew?: number;
   /** The room language the host set, when it is English or Vietnamese. */

@@ -9,6 +9,7 @@ import {
   renderPanel,
   room,
   SELF,
+  SELF_OTHER_DEVICE,
   sent,
   strings,
 } from '../activity-test-kit';
@@ -125,6 +126,24 @@ it('lets a participant take, switch and leave a human role', () => {
   fireEvent.click(screen.getByRole('button', { name: 'Leave the role Buyer' }));
   expect(sent()).toEqual([
     { kind: 'parley.claim', scenarioId: SCENARIO_ID, role: 'Buyer' },
+    { kind: 'parley.claim', scenarioId: SCENARIO_ID, role: null },
+  ]);
+});
+
+it('treats a role taken on another device as this person’s own', () => {
+  renderPanel(ParleyPanel, false);
+  room({
+    snapshot: {
+      parley: {
+        scenario,
+        scenarioId: SCENARIO_ID,
+        claims: [{ participantId: SELF_OTHER_DEVICE, role: 'Buyer' }],
+      },
+    },
+  });
+  expect(screen.getByText(strings.you)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Leave the role Buyer' }));
+  expect(sent()).toEqual([
     { kind: 'parley.claim', scenarioId: SCENARIO_ID, role: null },
   ]);
 });

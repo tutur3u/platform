@@ -46,8 +46,15 @@ export function useActivity() {
   const tool = useMeetTool();
   const activities = useLiveActivities(tool.meetingId);
   const t = useTranslations('meet.call.live_activities');
+  // The room stores one person's answers under one of their devices, which may
+  // be another than this one.
+  const isSelf = (participantId: string) =>
+    participantId === tool.selfUserId ||
+    (!tool.requiresAccount &&
+      !!tool.accountId &&
+      tool.people?.[participantId]?.accountId === tool.accountId);
   const nameOf = (participantId: string) =>
-    participantId === tool.selfUserId
+    isSelf(participantId)
       ? t('you')
       : tool.people?.[participantId]?.displayName?.trim() || t('someone');
   const canManage = tool.canRunActivities ?? tool.canManage;
@@ -59,6 +66,7 @@ export function useActivity() {
     canDraftWithMira:
       !tool.requiresAccount && canManage && (tool.canDraftWithMira ?? true),
     selfUserId: tool.selfUserId ?? null,
+    isSelf,
     nameOf,
   };
 }
