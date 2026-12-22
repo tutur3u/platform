@@ -96,7 +96,8 @@ async function paint(from: string, to: string) {
 }
 
 const sentBlocks = (call: number) =>
-  (mocks.replace.mock.calls[call]?.[1] as Payload).timeblocks.length;
+  (mocks.replace.mock.calls[call]?.[1] as Payload | undefined)?.timeblocks
+    .length;
 
 beforeEach(() => {
   vi.useFakeTimers();

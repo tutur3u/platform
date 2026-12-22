@@ -159,7 +159,7 @@ describe('inventory content dispatch', () => {
       loadedCount: 2,
       totalCount: 120,
     });
-    (footer?.onLoadMore as () => void)();
+    (footer as unknown as { onLoadMore: () => void }).onLoadMore();
     expect(fetchNextPage).toHaveBeenCalledOnce();
   });
   it('retains product pagination and catalog tab callbacks', () => {
