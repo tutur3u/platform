@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(13);
+select plan(16);
 
 create function pg_temp.fcl(n integer) returns uuid language sql immutable
 as $$ select ('00223011-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid $$;
@@ -32,6 +32,22 @@ insert into public.wallet_transactions(id, wallet_id, amount, taken_at, is_amoun
 insert into public.workspace_wallet_transfers(from_transaction_id, to_transaction_id)
 values (pg_temp.fcl(34), pg_temp.fcl(35));
 
+delete from public.currency_exchange_rates;
+insert into public.currency_exchange_rates(base_currency, target_currency, rate, date) values
+  ('USD', 'VND', 20000, '2026-03-01'), ('USD', 'VND', 25000, '2026-03-10');
+insert into public.workspaces(id, name, creator_id, timezone) values
+  (pg_temp.fcl(12), 'Two currencies', pg_temp.fcl(1), 'Asia/Ho_Chi_Minh');
+delete from public.workspace_default_permissions where ws_id = pg_temp.fcl(12);
+insert into public.workspace_configs(ws_id, id, value) values (pg_temp.fcl(12), 'DEFAULT_CURRENCY', 'VND')
+on conflict (ws_id, id) do update set value = excluded.value;
+insert into private.workspace_wallets(id, ws_id, name, currency) values
+  (pg_temp.fcl(23), pg_temp.fcl(12), 'Main', 'VND'),
+  (pg_temp.fcl(24), pg_temp.fcl(12), 'Dollars', 'USD');
+insert into public.wallet_transactions(wallet_id, amount, taken_at) values
+  (pg_temp.fcl(23), 1000000, '2026-02-10 05:00:00+00'),
+  (pg_temp.fcl(24), -2, '2026-03-05 05:00:00+00'),
+  (pg_temp.fcl(24), -2, '2026-03-12 05:00:00+00');
+
 set local role service_role;
 select is(pg_temp.report(10, '2026-01-01', '2026-12-31', 'monthly')->'total_expense', '27'::jsonb,
   'this year leaves out last December and next January');
@@ -57,6 +73,13 @@ select is(pg_temp.report(11, '2026-01-01', '2026-01-01', 'daily', 'Asia/Ho_Chi_M
   'an automatic workspace uses the viewer zone');
 select is(pg_temp.report(11, '2026-01-01', '2026-01-01', 'daily', 'Not/AZone')->'total_expense', '0'::jsonb,
   'an unknown viewer zone means UTC');
+select is(pg_temp.report(12, '2026-03-01', '2026-03-31', 'monthly') - '{data,average_income,average_expense}'::text[],
+  '{"currency": "VND", "is_estimated": true, "opening_balance": 1000000, "closing_balance": 910000, "total_income": 0, "total_expense": 90000, "net_total": -90000}'::jsonb,
+  'currencies are converted at the rate of each day');
+select is(pg_temp.report(12, '2026-02-01', '2026-02-28', 'monthly')->'is_estimated', 'false'::jsonb,
+  'a range without a converted amount is exact');
+select is(pg_temp.report(10, '2026-01-01', '2026-12-31', 'monthly')->>'currency', 'VND',
+  'the report names its currency');
 select throws_ok($$ select pg_temp.report(10, '2026-01-01', '2026-12-31', 'monthly', actor => 2) $$, '42501', null,
   'someone outside the workspace is refused');
 reset role;

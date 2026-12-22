@@ -2,6 +2,10 @@
 -- their spending depends on the day it is read. finance_budgets.spent is
 -- refreshed only when a transaction or the budget changes and covers the whole
 -- range since start_date, so readers go through these functions.
+-- Budgets are entered, shown and added up in one currency, so spending from a
+-- wallet in another currency is converted into the report currency, for a
+-- budget of a single wallet too. An amount without a rate is left out.
+-- Requires 20261223011900_finance_report_currency.sql.
 -- Rollback: restore public.get_budget_status from 20251005000001. No row
 -- changes here, and the application works with either version.
 set local lock_timeout = '5s';
@@ -21,11 +25,11 @@ security invoker
 set search_path = pg_catalog, pg_temp
 as $$
   with zone as (
-    select coalesce(z.name, 'UTC') as name
-    from public.workspaces w
-    left join pg_catalog.pg_timezone_names z
-      on z.name = nullif(btrim(w.timezone), 'auto')
-    where w.id = _ws_id
+    select private.finance_workspace_zone(_ws_id) as name
+  ), wallets as materialized (
+    select * from private.finance_report_wallets(_ws_id)
+  ), rates as materialized (
+    select * from private.finance_day_rates(_ws_id)
   ), budgets as (
     select fb.*, zone.name as zone_name,
       -- Outside its own dates a budget shows its first or its last period.
@@ -51,10 +55,17 @@ as $$
   select w.id, w.first_day, w.last_day, coalesce(s.total, 0)
   from windows w
   left join lateral (
-    select sum(-t.amount::numeric) as total
+    select sum(-t.amount::numeric * case
+        when ww.foreign_currency is null then 1 else rates.rate
+      end) as total
     from public.wallet_transactions t
-    join private.workspace_wallets ww
-      on ww.id = t.wallet_id and ww.ws_id = _ws_id
+    join wallets ww on ww.wallet_id = t.wallet_id
+    left join rates
+      on rates.currency = ww.foreign_currency
+      and rates.day = least(
+        greatest((t.taken_at at time zone ww.zone_name)::date, ww.first_rate_day),
+        ww.last_rate_day
+      )
     where t.amount < 0
       and t.taken_at >= w.first_day::timestamp at time zone w.zone_name
       and (w.last_day is null

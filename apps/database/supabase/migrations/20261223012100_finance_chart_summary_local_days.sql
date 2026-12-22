@@ -2,6 +2,9 @@
 -- everything before 07:00 fell on the previous day, month or year. This version
 -- takes calendar dates and groups by the workspace's own day. It has a new name
 -- so a running application keeps calling the earlier one until it is replaced.
+-- Every amount, transfers in the balances included, is converted into the
+-- report currency at the rate of its day. An amount without a rate is left out.
+-- Requires 20261223011900_finance_report_currency.sql.
 -- Rollback: drop this function; the application falls back to the earlier one.
 set local lock_timeout = '5s';
 
@@ -44,11 +47,7 @@ begin
     _ws_id, _actor_id, 'view_confidential_amount'
   );
 
-  select coalesce(own.name, viewer.name, 'UTC') into strict zone_name
-    from public.workspaces w
-    left join pg_catalog.pg_timezone_names own on own.name = nullif(btrim(w.timezone), 'auto')
-    left join pg_catalog.pg_timezone_names viewer on viewer.name = _timezone
-    where w.id = _ws_id;
+  zone_name := private.finance_workspace_zone(_ws_id, _timezone);
 
   step := ('1 ' || unit)::interval;
   last_period := date_trunc(
@@ -62,10 +61,24 @@ begin
   ends_at := (last_period + step) at time zone zone_name;
 
   return (
-    with visible as (
-      select t.id, t.taken_at, t.amount::numeric as amount
+    with wallets as materialized (
+      select * from private.finance_report_wallets(_ws_id)
+    ), rates as materialized (
+      select * from private.finance_day_rates(_ws_id)
+    ), visible as (
+      select t.id, t.taken_at,
+        w.foreign_currency is not null as is_estimated,
+        t.amount::numeric * case
+          when w.foreign_currency is null then 1 else rates.rate
+        end as amount
       from public.wallet_transactions t
-      join private.workspace_wallets w on w.id = t.wallet_id and w.ws_id = _ws_id
+      join wallets w on w.wallet_id = t.wallet_id
+      left join rates
+        on rates.currency = w.foreign_currency
+        and rates.day = least(
+          greatest((t.taken_at at time zone w.zone_name)::date, w.first_rate_day),
+          w.last_rate_day
+        )
       where t.taken_at < ends_at
         and (not t.is_amount_confidential or can_amount)
     ), totals as (
@@ -92,6 +105,8 @@ begin
       left join totals t on t.period = p.period::date
     )
     select jsonb_build_object(
+      'currency', private.finance_report_currency(_ws_id),
+      'is_estimated', (select coalesce(bool_or(is_estimated), false) from visible),
       -- Balances keep transfers: they do move money in and out of a wallet.
       'opening_balance', (select coalesce(sum(amount), 0) from visible where taken_at < starts_at),
       'closing_balance', (select coalesce(sum(amount), 0) from visible),

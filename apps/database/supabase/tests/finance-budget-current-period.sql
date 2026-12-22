@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(16);
+select plan(18);
 
 create function pg_temp.fbp(n integer) returns uuid language sql immutable
 as $$ select ('00223010-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid $$;
@@ -60,6 +60,28 @@ select results_eq(
   $$ select budget_id, spent from private.get_finance_budget_periods(pg_temp.fbp(11), '2026-12-20 05:00+00') $$,
   $$ values (pg_temp.fbp(34), 200000::numeric) $$,
   'budgets and spending stay inside the workspace, without a named time zone too');
+
+delete from public.currency_exchange_rates;
+insert into public.currency_exchange_rates(base_currency, target_currency, rate, date) values
+  ('USD', 'VND', 20000, '2026-12-01'), ('USD', 'VND', 25000, '2026-12-10');
+insert into public.workspaces(id, name, creator_id, timezone) values
+  (pg_temp.fbp(12), 'Two currencies', pg_temp.fbp(1), 'Asia/Ho_Chi_Minh');
+insert into public.workspace_configs(ws_id, id, value) values (pg_temp.fbp(12), 'DEFAULT_CURRENCY', 'VND')
+on conflict (ws_id, id) do update set value = excluded.value;
+insert into private.workspace_wallets(id, ws_id, name, currency) values
+  (pg_temp.fbp(23), pg_temp.fbp(12), 'Main', 'VND'),
+  (pg_temp.fbp(24), pg_temp.fbp(12), 'Dollars', 'USD');
+insert into public.finance_budgets(id, ws_id, name, amount, period, start_date, wallet_id) values
+  (pg_temp.fbp(35), pg_temp.fbp(12), 'All wallets', 5000000, 'monthly', '2026-12-01', null),
+  (pg_temp.fbp(36), pg_temp.fbp(12), 'Dollar wallet', 5000000, 'monthly', '2026-12-01', pg_temp.fbp(24));
+insert into public.wallet_transactions(wallet_id, amount, taken_at) values
+  (pg_temp.fbp(23), -10000, '2026-12-05 05:00:00+00'),
+  (pg_temp.fbp(24), -2, '2026-12-05 05:00:00+00'),
+  (pg_temp.fbp(24), -2, '2026-12-12 05:00:00+00');
+select is((select spent from private.get_finance_budget_periods(pg_temp.fbp(12), '2026-12-20 05:00+00') where budget_id = pg_temp.fbp(35)),
+  100000::numeric, 'spending in another currency is converted at the rate of its day');
+select is((select spent from private.get_finance_budget_periods(pg_temp.fbp(12), '2026-12-20 05:00+00') where budget_id = pg_temp.fbp(36)),
+  90000::numeric, 'a budget of one wallet uses the same currency as the others');
 
 -- The public function reads the clock, so give it a transaction from today.
 insert into public.wallet_transactions(wallet_id, amount, taken_at) values
