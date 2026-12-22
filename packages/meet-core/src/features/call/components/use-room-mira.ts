@@ -226,6 +226,14 @@ export function useRoomMira(meetingId: string, accountId?: string) {
       // Turning it off is never held back.
       if (input.choice === 'on' && !input.textHash && !liveNotice.known)
         throw new Error('The meeting notice is not known yet');
+      // A join answer names who gave it, so the server refuses it when another
+      // account has signed in since.
+      const expectedActorId =
+        input.source === 'join'
+          ? personId
+          : liveAccountFlow
+            ? accountId
+            : undefined;
       const payload = {
         choice: input.choice,
         version: MIRA_ROOM_NOTICE_VERSION,
@@ -234,7 +242,7 @@ export function useRoomMira(meetingId: string, accountId?: string) {
         textHash:
           input.textHash ??
           (await hashMiraConsentText(input.noticeText ?? liveText)),
-        ...(liveAccountFlow && accountId ? { expectedActorId: accountId } : {}),
+        ...(expectedActorId ? { expectedActorId } : {}),
         locale: input.locale ?? locale,
         ...(mode === 'self' ? { noticeMode: 'self' as const } : {}),
       };

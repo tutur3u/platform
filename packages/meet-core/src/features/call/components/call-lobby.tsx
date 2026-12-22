@@ -17,6 +17,8 @@ import {
 } from '../../live-assistant/mira-join-box';
 import {
   carriesMiraJoinTouch,
+  claimGuestPageAnswer,
+  forgetMiraJoinTick,
   ownsMiraJoinChoice,
   peekMiraJoinChoice,
 } from '../../live-assistant/mira-join-choice';
@@ -169,7 +171,10 @@ function LegacyConnectedLobby({
           )
           .catch(() => toast.error(t('media_failed')));
       }}
-      onLeave={onLeave}
+      onLeave={() => {
+        if (guestRequest && miraMeetingId) forgetMiraJoinTick(miraMeetingId);
+        onLeave();
+      }}
       onOutputDeviceChange={onOutputDeviceChange}
       onRetry={onRetry}
       outputDeviceId={outputDeviceId}
@@ -232,19 +237,19 @@ export function LobbyMiraBox({
     if (seedRevision !== undefined) revisionRef.current = seedRevision;
   }, [seedRevision, revisionRef]);
   useEffect(() => {
+    if (guest && personId) claimGuestPageAnswer(meetingId, personId);
     if (seeded.current || seedTicked === undefined) return;
     seeded.current = true;
     // An earlier off of this account in this meeting keeps the box unticked
     // on any device; otherwise their own earlier choice in this tab wins.
-    const person = { id: personId, guest };
     const kept = peekMiraJoinChoice(meetingId);
     const ticked =
       !!personId &&
       seedLastChoice !== 'off' &&
-      (kept ? kept.ticked && ownsMiraJoinChoice(kept, person) : seedTicked);
+      (kept ? kept.ticked && ownsMiraJoinChoice(kept, personId) : seedTicked);
     onBoxChange({
       ticked,
-      touched: carriesMiraJoinTouch(meetingId, ticked, person),
+      touched: carriesMiraJoinTouch(meetingId, ticked, personId),
     });
   }, [meetingId, personId, guest, seedTicked, seedLastChoice, onBoxChange]);
   if (!box) return null;

@@ -237,6 +237,7 @@ function CallShellContent({
   const others = useMemo(() => selectOthers(state), [state]);
   const participants = self ? [self, ...others] : others;
   const mediaActions = useCallMediaActions(meetingId, leftRef);
+  const guestMeetingId = requiresAccount ? meetingId : undefined;
   const leaveNow = useCallback(() => {
     if (leftRef.current) return;
     leftRef.current = true;
@@ -252,10 +253,11 @@ function CallShellContent({
         onDisconnected: () => setLeft(true),
         finish: (incomplete) => ai.finish(undefined, incomplete),
         stopRecording: recording.stop,
+        guestMeetingId,
       },
       aiT
     ).finally(() => setSaving(false));
-  }, [room, ai, recording, aiT, flushUsage, sharedAudio]);
+  }, [room, ai, recording, aiT, flushUsage, sharedAudio, guestMeetingId]);
   if (panel === 'chat' && lastReadChatId !== newestChatId)
     setLastReadChatId(newestChatId);
   useEffect(() => {

@@ -40,6 +40,7 @@ import { INITIAL_CALL_STATE } from '../lib/call-state';
 import type { MeetRoomController } from '../lib/room-controller';
 import { ConnectedLobby } from './call-lobby';
 import { CallPanelOwnerContext } from './resizable-call-panel';
+import { leaveCall } from './leave-call';
 import { RoomMiraNotice } from './room-mira-notice';
 
 const m = en.meet.mira_consent;
@@ -162,6 +163,7 @@ it('keeps a guest-page untick unticked in the lobby and records off after admiss
         choice: 'off',
         source: 'join',
         acceptanceRevision: 2,
+        expectedActorId: 'guest-1',
       })
     )
   );
@@ -244,6 +246,7 @@ it("turns Mira on from the person's own lobby tick, without asking again", async
         choice: 'on',
         source: 'join',
         acceptanceRevision: 2,
+        expectedActorId: 'lan',
       })
     )
   );
@@ -278,6 +281,74 @@ it('counts a guest-page tick in the lobby without a second tick', async () => {
   );
 });
 
+it.each(['the lobby', 'the call'])(
+  'asks the next person under the same guest id after a guest leaves %s',
+  async (place) => {
+    person = { id: 'guest-1', guest: true };
+    f.read.mockResolvedValue({ ...accepted, boxTickedByDefault: false });
+    showLobby();
+    fireEvent.click(await screen.findByRole('checkbox', { name: m.box_label }));
+    fireEvent.click(
+      screen.getByRole('button', { name: en.meet.call.join_now })
+    );
+    await waitFor(() =>
+      expect(peekMiraJoinChoice('room')).toMatchObject({ ticked: true })
+    );
+    if (place === 'the lobby')
+      fireEvent.click(screen.getByRole('button', { name: en.meet.call.leave }));
+    else
+      await leaveCall(
+        {
+          drainRoom: async () => undefined,
+          drainSelf: null,
+          disconnect: () => undefined,
+          onDisconnected: () => undefined,
+          finish: async () => undefined,
+          stopRecording: async () => undefined,
+          guestMeetingId: 'room',
+        },
+        (key) => key
+      );
+    cleanup();
+
+    client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    showLobby();
+    const box = await screen.findByRole('checkbox', { name: m.box_label });
+    expect(box.getAttribute('aria-checked')).toBe('false');
+    fireEvent.click(
+      screen.getByRole('button', { name: en.meet.call.join_now })
+    );
+    cleanup();
+    showCall();
+    expect(await screen.findByRole('button', { name: m.confirm })).toBeTruthy();
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(f.choose).not.toHaveBeenCalled();
+  }
+);
+
+it("never gives a guest-page tick read by one guest's lobby to another guest", async () => {
+  rememberMiraJoinChoice('room', {
+    ticked: true,
+    touched: true,
+    owner: MIRA_GUEST_PAGE,
+    textHash: 'c'.repeat(64),
+    locale: 'en',
+    seenRevision: 2,
+  });
+  f.read.mockResolvedValue({ ...accepted, boxTickedByDefault: false });
+  for (const [id, ticked] of [
+    ['guest-1', 'true'],
+    ['guest-2', 'false'],
+  ]) {
+    person = { id, guest: true };
+    showLobby();
+    const box = await screen.findByRole('checkbox', { name: m.box_label });
+    expect(box.getAttribute('aria-checked')).toBe(ticked);
+    // The tab moves on without a Join or a Leave.
+    cleanup();
+  }
+});
+
 it.each([
   ['another person', { id: 'minh' }],
   ['an unknown person', {}],
@@ -291,10 +362,7 @@ it.each([
       screen.getByRole('button', { name: en.meet.call.join_now })
     );
     await waitFor(() =>
-      expect(peekMiraJoinChoice('room')).toMatchObject({
-        ticked: true,
-        owner: 'lan',
-      })
+      expect(peekMiraJoinChoice('room')).toMatchObject({ ticked: true })
     );
     cleanup();
 

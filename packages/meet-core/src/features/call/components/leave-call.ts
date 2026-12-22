@@ -1,5 +1,6 @@
 import { toast } from '@tuturuuu/ui/sonner';
 import { showMeetingAiFailure } from '../../meeting-ai/failure-toast';
+import { forgetMiraJoinTick } from '../../live-assistant/mira-join-choice';
 import { LEAVE_AUDIO_DRAIN_MS } from '../../meeting-ai/leave-drain';
 
 export type SelfDrain = (deadlineMs: number) => Promise<boolean>;
@@ -14,6 +15,7 @@ export async function leaveCall(
     onDisconnected,
     finish,
     stopRecording,
+    guestMeetingId,
   }: {
     drainRoom: (deadlineMs: number) => Promise<void>;
     drainSelf: SelfDrain | null;
@@ -21,9 +23,12 @@ export async function leaveCall(
     onDisconnected: () => void;
     finish: (selfTailIncomplete: boolean) => Promise<unknown>;
     stopRecording: () => Promise<unknown>;
+    /** Set when a guest leaves: their kept Mira tick ends with the visit. */
+    guestMeetingId: string | undefined;
   },
   t: (key: Parameters<FailureTranslator>[0] | 'partial') => string
 ) {
+  if (guestMeetingId) forgetMiraJoinTick(guestMeetingId);
   const [room, self] = await Promise.allSettled([
     Promise.resolve().then(() => drainRoom(LEAVE_AUDIO_DRAIN_MS)),
     Promise.resolve().then(() => drainSelf?.(LEAVE_AUDIO_DRAIN_MS)),
@@ -35,6 +40,8 @@ export async function leaveCall(
   const result = Promise.allSettled([finish(incomplete), stopRecording()]);
   disconnect();
   onDisconnected();
+  // A tick being recorded while the audio drained is kept again on success.
+  if (guestMeetingId) forgetMiraJoinTick(guestMeetingId);
   const [aiResult, recordingResult] = await result;
   if (aiResult.status === 'rejected') showMeetingAiFailure(t, aiResult.reason);
   else if (recordingResult.status === 'rejected') toast.error(t('failed'));

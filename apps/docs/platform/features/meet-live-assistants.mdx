@@ -364,7 +364,10 @@ last choice in the meeting was off. The answer belongs to the person who gave it
 (their account or guest id; an answer from the guest page reaches only that
 guest's lobby). For anyone else in the same tab, or when the person is not
 known, the box starts empty and the earlier answer is never recorded for them;
-an unknown person's own answer is not kept. If the notice hash cannot be made the join
+an unknown person's own answer is not kept. When a guest leaves from the lobby
+or the call, their tick is forgotten and an untick stays, because the next
+person in the tab can hold the same guest id. The server refuses a join answer
+when another person has signed in since. If the notice hash cannot be made the join
 still succeeds and an untick is still kept. Every later confirm box starts
 unticked while the participant's own last state is off: from Join, from
 turning Mira off in the call, or from another tab or device (the room view

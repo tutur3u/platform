@@ -235,6 +235,7 @@ it('records the join box once after admission under a current acceptance', async
       version: expect.any(String),
       acceptanceRevision: 3,
       source: 'join',
+      expectedActorId: 'lan',
       textHash: 'b'.repeat(64),
       locale: 'vi',
     })
@@ -524,6 +525,7 @@ it('records an explicit off when someone unticked before any acceptance', async 
     version: expect.any(String),
     acceptanceRevision: 0,
     source: 'join',
+    expectedActorId: 'lan',
     textHash: 'b'.repeat(64),
     locale: 'vi',
   });

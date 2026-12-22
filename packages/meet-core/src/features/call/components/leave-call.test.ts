@@ -7,6 +7,10 @@ vi.mock('../../meeting-ai/failure-toast', () => ({
   showMeetingAiFailure: vi.fn(),
 }));
 
+import {
+  peekMiraJoinChoice,
+  rememberMiraJoinChoice,
+} from '../../live-assistant/mira-join-choice';
 import { leaveCall, meetingListHref } from './leave-call';
 
 it('waits for both transcript drains and disconnects before notes finish', async () => {
@@ -21,6 +25,14 @@ it('waits for both transcript drains and disconnects before notes finish', async
   const drainRoom = vi.fn(async () => {});
   const disconnect = vi.fn();
   const onDisconnected = vi.fn();
+  const tick = () =>
+    rememberMiraJoinChoice('room', {
+      ticked: true,
+      textHash: '',
+      locale: 'en',
+      seenRevision: -1,
+    });
+  tick();
   const finish = vi.fn(
     () =>
       new Promise<void>((resolve) => {
@@ -35,16 +47,21 @@ it('waits for both transcript drains and disconnects before notes finish', async
       disconnect,
       onDisconnected,
       stopRecording: async () => {},
+      guestMeetingId: 'room',
     },
     (key) => key
   );
   await vi.waitFor(() => expect(drainSelf).toHaveBeenCalledWith(3000));
   expect(drainRoom).toHaveBeenCalledWith(3000);
   expect(disconnect).not.toHaveBeenCalled();
+  // A guest's tick ends at once, and again if one was saved while draining.
+  expect(peekMiraJoinChoice('room')).toBeNull();
+  tick();
   completeSelf(false);
   await vi.waitFor(() => expect(disconnect).toHaveBeenCalledOnce());
   expect(finish).toHaveBeenCalledWith(true);
   expect(onDisconnected).toHaveBeenCalledOnce();
+  expect(peekMiraJoinChoice('room')).toBeNull();
   completeNotes();
   await leaving;
 });

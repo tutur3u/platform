@@ -7,7 +7,9 @@ import messages from '../../../../../apps/meet/messages/en.json';
 import { useRememberMiraJoin } from './mira-join-box';
 import {
   carriesMiraJoinTouch,
+  claimGuestPageAnswer,
   forgetMiraJoinChoice,
+  forgetMiraJoinTick,
   MIRA_GUEST_PAGE,
   markMiraJoinChoiceApplied,
   ownMiraJoinAnswer,
@@ -76,13 +78,12 @@ it('drops an earlier tick when the box shown now is left unticked', async () => 
 });
 
 it('carries only the same answer, and never one made in a call', async () => {
-  const lan = { id: 'lan' };
-  expect(carriesMiraJoinTouch('room', false, lan)).toBe(false);
+  expect(carriesMiraJoinTouch('room', false, 'lan')).toBe(false);
   await remember()('room', own(true), 'lan', 5);
-  expect(carriesMiraJoinTouch('room', true, lan)).toBe(true);
-  expect(carriesMiraJoinTouch('room', false, lan)).toBe(false);
+  expect(carriesMiraJoinTouch('room', true, 'lan')).toBe(true);
+  expect(carriesMiraJoinTouch('room', false, 'lan')).toBe(false);
   rememberMiraPreference('room', true, 'lan');
-  expect(carriesMiraJoinTouch('room', true, lan)).toBe(false);
+  expect(carriesMiraJoinTouch('room', true, 'lan')).toBe(false);
 });
 
 it('gives an answer only to the person who made it', async () => {
@@ -90,15 +91,27 @@ it('gives an answer only to the person who made it', async () => {
   expect(ownMiraJoinAnswer('room', 'lan')).toMatchObject({ ticked: true });
   for (const other of ['minh', undefined]) {
     expect(ownMiraJoinAnswer('room', other)).toBeNull();
-    expect(carriesMiraJoinTouch('room', true, { id: other })).toBe(false);
+    expect(carriesMiraJoinTouch('room', true, other)).toBe(false);
   }
-  // A guest-page answer reaches the guest's lobby, never a signed-in person.
+});
+
+it('gives a guest-page answer to the first guest whose lobby reads it', async () => {
   await remember()('room', own(true), MIRA_GUEST_PAGE, 5);
-  expect(carriesMiraJoinTouch('room', true, { id: 'g1', guest: true })).toBe(
-    true
-  );
-  expect(carriesMiraJoinTouch('room', true, { id: 'minh' })).toBe(false);
   expect(ownMiraJoinAnswer('room', 'g1')).toBeNull();
+  claimGuestPageAnswer('room', 'g1');
+  expect(carriesMiraJoinTouch('room', true, 'g1')).toBe(true);
+  claimGuestPageAnswer('room', 'g2');
+  expect(carriesMiraJoinTouch('room', true, 'g2')).toBe(false);
+  expect(ownMiraJoinAnswer('room', 'g1')).toMatchObject({ seenRevision: 5 });
+});
+
+it('forgets a tick when a guest leaves, and keeps an off', async () => {
+  await remember()('room', own(true), 'g1', 5);
+  forgetMiraJoinTick('room');
+  expect(peekMiraJoinChoice('room')).toBeNull();
+  await remember()('room', own(false), 'g1', 5);
+  forgetMiraJoinTick('room');
+  expect(ownMiraJoinAnswer('room', 'g1')).toMatchObject({ ticked: false });
 });
 
 it('keeps nothing for an unknown person, and ends the answer kept before', async () => {

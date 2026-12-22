@@ -43,9 +43,6 @@ export type MiraJoinChoice = {
 /** The owner of an answer given on the guest page, before admission. */
 export const MIRA_GUEST_PAGE = 'guest-page';
 
-/** The person at a join screen; without an id nothing is theirs. */
-export type MiraJoinPerson = { id?: string; guest?: boolean };
-
 const key = (meetingId: string) => `meet-mira-join:${meetingId}`;
 /** A Join that is not admitted within this window is not applied. */
 const MAX_AGE_MS = 6 * 60 * 60 * 1000;
@@ -127,19 +124,33 @@ export function rememberMiraPreference(
 /** True when the kept choice is this person's own. */
 export function ownsMiraJoinChoice(
   choice: MiraJoinChoice | null,
-  person: MiraJoinPerson
+  personId?: string
 ) {
-  if (!choice?.owner) return false;
-  return (
-    choice.owner === person.id ||
-    (choice.owner === MIRA_GUEST_PAGE && person.guest === true)
-  );
+  return !!personId && choice?.owner === personId;
+}
+
+/**
+ * Moves an answer from the guest page to the guest whose lobby reads it first,
+ * so no other guest in this tab can take it later.
+ */
+export function claimGuestPageAnswer(meetingId: string, guestId: string) {
+  const choice = peekMiraJoinChoice(meetingId);
+  if (choice?.owner === MIRA_GUEST_PAGE)
+    store(meetingId, { ...choice, owner: guestId });
+}
+
+/**
+ * A guest left, so their tick ends with the visit. An off stays, because it
+ * can only keep Mira off.
+ */
+export function forgetMiraJoinTick(meetingId: string) {
+  if (peekMiraJoinChoice(meetingId)?.ticked) forgetMiraJoinChoice(meetingId);
 }
 
 /** The answer this person gave themselves, the only one a call records. */
 export function ownMiraJoinAnswer(meetingId: string, accountId?: string) {
   const choice = peekMiraJoinChoice(meetingId);
-  return choice?.touched && ownsMiraJoinChoice(choice, { id: accountId })
+  return choice?.touched && ownsMiraJoinChoice(choice, accountId)
     ? choice
     : null;
 }
@@ -166,14 +177,14 @@ export function leaveMiraJoinBox(meetingId: string, ticked: boolean) {
 export function carriesMiraJoinTouch(
   meetingId: string,
   ticked: boolean,
-  person: MiraJoinPerson
+  personId?: string
 ) {
   const choice = peekMiraJoinChoice(meetingId);
   return (
     !!choice?.touched &&
     choice.seenRevision >= 0 &&
     choice.ticked === ticked &&
-    ownsMiraJoinChoice(choice, person)
+    ownsMiraJoinChoice(choice, personId)
   );
 }
 
