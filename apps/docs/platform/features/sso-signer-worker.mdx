@@ -87,10 +87,10 @@ the kid binding pass, and the private key is parsed only after every check.
    lead the Worker clock by at most 5 seconds.
 5. **Kid binding.** `SSO_SIGNER_KEYS` maps each kid (lowercase letters, digits
    and hyphens) to exactly one `client`, one `protocol`, its certificate, the
-   service provider's `entityId` and one to four `acsOrigins` (`https:`
-   origins), for at most eight kids. A request whose client, protocol, SP
-   entity ID or ACS origin differs is refused, so a valid permit cannot aim a
-   kid at another service provider. The private key is the secret
+   service provider's `entityId`, our own `idpEntityId` and one to four exact
+   `acsUrls`, for at most eight kids. A request that differs in any of them is
+   refused, so a valid permit cannot aim a kid at another service provider or
+   endpoint, or sign as another identity provider. The private key is the secret
    `SSO_SIGNING_KEY_<KID>` (kid upper-cased, `-` as `_`).
 6. **Stop fence** (`SignerControl`). With no record it is `stopped`: a fresh
    deployment signs nothing until an operator sets it to `running`.
@@ -265,7 +265,7 @@ absent and that it refuses to sign in workerd with the unchecked bindings set.
 | `SSO_SIGNER_ENV` | text | empty: names no object and every call answers `misconfigured`; `production` on the deployed Worker, `local` in workerd tests (there is no staging signer) |
 | `SSO_SIGNER_FENCE_FLOOR` | text | empty (`running`) |
 | `SSO_SIGNER_DAILY_BUDGET` | text | empty (default) |
-| `SSO_SIGNER_KEYS` | text | empty (refuses); JSON `{ "<kid>": { client, protocol, certificate, entityId, acsOrigins } }` |
+| `SSO_SIGNER_KEYS` | text | empty (refuses); JSON `{ "<kid>": { client, protocol, certificate, entityId, idpEntityId, acsUrls } }` |
 | `SSO_SIGNER_PERMIT_PUBLIC_KEY` | text | empty (refuses) |
 | `SSO_SIGNER_TRANSACTION_CHECK` | text | empty (refuses); `database` enables the check |
 | `SSO_SIGNER_DB` | Hyperdrive | placeholder id `000…0` (no configuration exists) |
@@ -290,8 +290,9 @@ metadata and the sign request's headers carry the nonce and the signature.
   reaching production at all.
 - Set `SSO_SIGNER_ENV` to `production` on the deployed Worker before any
   secret is written. `apps/web` signs its permits with `aud: "production"`.
-- Bind each production kid to its client, protocol, certificate, the SP
-  entity ID and the SP's ACS origins.
+- Bind each production kid to its client, protocol, certificate, the IdP entity
+  ID, the SP entity ID and the SP's exact ACS URLs. List the same certificate's
+  fingerprint for that client in Web's `SSO_SAML_TRUSTED_CERTIFICATES`.
 - Build with `bun run build` in `apps/sso-signer` (never a bare `vp build`,
   which skips the output check) and deploy only that checked
   `.cloudflare/output` artifact.
@@ -347,8 +348,9 @@ metadata and the sign request's headers carry the nonce and the signature.
 - freshness at signing, on a controlled clock: a permit that expires and a
   request HMAC that leaves the skew window while the confirmation runs are
   refused with nothing signed, against a control that signs;
-- kid binding: unknown kid, another client, protocol, SP entity ID or ACS
-  origin, missing secret, malformed maps;
+- kid binding: unknown kid, another client, protocol, IdP or SP entity ID or
+  ACS URL (including another path on the same origin), missing secret,
+  malformed maps;
 - coded failures: a throwing config answers `misconfigured` with no raw
   message, a throwing object call `unavailable`, and logs carry no header or
   token; no non-test source (`.ts`, `.tsx`, `.cts`, `.mts`, `.js`) imports the

@@ -169,7 +169,8 @@ ttr resources run -- node apps/database/scripts/verify-sso-persistence.mjs
 The runner stages the complete migration history into an owned disposable
 Supabase project, applies it with `supabase start` and `supabase db reset`, runs
 `sso-persistence.sql` with strict pgTAP parsing, and drives a real two-connection
-consume race. It generates `packages/types/src/supabase.ts` from that same applied
+consume race and races between two managers. It also rehearses the pilot
+migration's rollback and reapply over clients in use. It generates `packages/types/src/supabase.ts` from that same applied
 `public,private,storage` schema, then stops only the owned database without backup.
 Synthetic race rows are committed only inside the disposable database and vanish
 with its teardown; immutable audit rows are never bypassed for fixture cleanup.
@@ -257,7 +258,8 @@ TOTP MFA. Other MFA methods and multiple ACS profiles remain unqualified.
 
 ### Public metadata while sign-in is refused
 
-Metadata contains only certificates, URLs and the NameID format. It answers
+Metadata contains only certificates, URLs and the NameID format. For a client
+the deployment lists, it answers
 anonymous requests whether or not the signer runs and whether or not anyone is
 assigned, so a service provider can import it before any sign-in is possible and
 refresh it later. Refusing sign-in is separate: a stopped signer refuses every
@@ -266,6 +268,35 @@ grants nothing, because a request still needs a named person's session, MFA and
 consent. Disabling the client or turning the flag off also stops metadata, so a
 service provider that refreshes it sees an error until the client is enabled
 again. Stop the signer instead when only sign-in must stop.
+
+### Which certificates a client may use
+
+A service provider trusts every certificate the metadata carries, so whoever
+controls that set can sign as any user, including a Claude Owner, without the
+signer. The set therefore belongs to the deployment, not to the database:
+`SSO_SAML_TRUSTED_CERTIFICATES` lists the certificate fingerprints of each
+client. This applies to every outbound SAML client, with no exception.
+
+- A missing, empty or malformed list closes every endpoint (`503`).
+- A client that is not listed gets `403` from the public metadata and sign-in
+  endpoints before any database read, so other workspaces cannot use them or
+  write audit rows.
+- An active certificate that is not listed refuses metadata, new sign-ins and
+  sign-ins in progress.
+- A pending or retiring certificate that is not listed, repeats a published one,
+  or is out of date is left out of the metadata, and its key ID is logged. A
+  manager can neither add a trusted certificate alone nor break the metadata by
+  registering one.
+- The management page refuses to register or promote an unlisted certificate.
+  That is an early message only: the endpoints check the list themselves,
+  because the service role key can call the database functions directly.
+
+Changing the list needs a deployment. Take a fingerprint off the list when its
+key is revoked. The database's `revoked` status alone does not hold against a
+holder of the service role key.
+
+Regression coverage: `apps/web/src/app/api/v1/sso/pilot.test.ts`,
+`apps/web/src/lib/sso/store-rollover.test.ts` and `management.test.ts`.
 
 ### Request admission and consent
 
@@ -365,6 +396,7 @@ values, store private keys in the database, or reuse internal session signing ke
 | `SSO_SAML_ENABLED` | Defaults off; literal `true` enables the adapters |
 | `SSO_SAML_ORIGIN` | Canonical HTTPS Web origin with trailing `/`; never inferred from Host |
 | `SSO_SAML_TRANSACTION_SECRET` | Independent random base64url secret with at least 256 bits of entropy, 43–128 characters |
+| `SSO_SAML_TRUSTED_CERTIFICATES` | Public values. JSON `{ "<client ID>": ["<fingerprint>", ...] }`: one to eight clients, one to three fingerprints each. A fingerprint is the lowercase hex SHA-256 of the DER certificate. Needed wherever metadata, sign-in or the consent page is served |
 | `SSO_SIGNER` (service binding) | The signer Worker's `SignerEntry` |
 | `SSO_SIGNER_REQUEST_KEY` | Base64url 32-byte HMAC key shared with the signer |
 | `SSO_SIGNER_PERMIT_KEY` | Base64url PKCS8 Ed25519 private key; the signer holds the public key |
@@ -372,8 +404,9 @@ values, store private keys in the database, or reuse internal session signing ke
 
 The client, its request-signature policy and its active key come from the
 database. No SAML private key is configured in Web. The operator's limits on who
-can issue are `SSO_SAML_ENABLED` and the signer's `SSO_SIGNER_KEYS` map, which
-binds each key to one client, entity ID and ACS origin.
+can issue are `SSO_SAML_ENABLED`, `SSO_SAML_TRUSTED_CERTIFICATES` and the
+signer's `SSO_SIGNER_KEYS` map, which binds each key to one client, IdP entity
+ID, SP entity ID and set of exact ACS URLs.
 
 Existing server Supabase configuration supplies Auth and service-only RPC access.
 `sso_issuance_snapshot`, `sso_finalize_issuance` and `sso_reject_transaction` grant
@@ -385,7 +418,13 @@ contains public certificates only.
 1. Keep server flag and client disabled. Require exact-commit Web build, lint,
    type-check, protocol/route and database-contract CI. Apply migrations through
    authorized staging/production workflows and verify their separate results;
-   never manually push schema changes.
+   never manually push schema changes. Apply
+   `20261222122500_sso_pilot_readiness` at a quiet time: its foreign keys to
+   `auth.users` make sign-ins wait until it commits, and it gives up after five
+   seconds without a lock. Run its rollback at a quiet time as well. The
+   rollback turns off clients on email NameID and keeps the approved addresses,
+   so after a reapply a manager must approve anyone whose address changed or who
+   was named in between.
 2. Obtain separate authorization for one nonpersonal workspace, named MEMBERs,
    company domains and Claude parent connection. Confirm the actual WorkOS
    entity ID, ACS, request-signature mode, NameID policy and attribute mapping.
@@ -393,12 +432,17 @@ contains public certificates only.
    Keep Claude enforcement/JIT off and preserve an Owner recovery path.
 3. Through the trusted operator boundary, provision a dedicated RSA key as a
    signer Worker secret, bind its kid to the client, and configure the request
-   key, permit key, transaction secret and limiter. Register and promote only the
-   public certificate on the management page. Verify the approved email,
+   key, permit key, transaction secret and limiter. List the certificate's
+   fingerprint in `SSO_SAML_TRUSTED_CERTIFICATES` for that client, computed from
+   the certificate itself:
+   `openssl x509 -in cert.pem -outform DER | openssl dgst -sha256 -r`. Then
+   register and promote the public certificate on the management page. Verify the approved email,
    assignment and current MFA for each named person.
 4. Enable only the authorized pilot configuration after these gates. Fetch
    metadata from the canonical host and verify issuer, endpoint and certificate
-   fingerprint. Upload it in Claude's actual setup portal. Run Test SSO and
+   fingerprint against the listed one. If Claude's setup portal accepts a pasted
+   certificate, paste it, and leave automatic metadata refresh off for the pilot.
+   Run Test SSO and
    normal sign-in, then denial, stale/removed MFA, unassigned/guest/removed-member,
    expired/replayed request and disable cases. Retain private redacted correlation
    evidence; do not publish raw assertions.
@@ -406,9 +450,10 @@ contains public certificates only.
    revision-checked management boundary. Confirm new starts/decisions deny.
    Retain consent and audit history. Handle existing Claude sessions through
    Claude's own controls; Tuturuuu logout is not SLO.
-6. For rotation, register the next certificate (it appears in metadata as
-   pending), wait until the service provider trusts it, then promote it. For a
-   compromise, revoke the key and follow the
+6. For rotation, add the next fingerprint to the list, register its certificate
+   (it appears in metadata as pending), wait until the service provider trusts
+   it, then promote it. Remove the old fingerprint once the old key is out of
+   use. For a compromise, revoke the key, remove its fingerprint and follow the
    [compromise runbook](/platform/features/sso-identity-provider#key-custody-and-rotation).
 
 ### Regression evidence and remaining gates
@@ -467,8 +512,8 @@ permission and MEMBER checks apply to every management API and service RPC.
    **Email addresses to review**; approve the address only after checking with
    that person.
 5. Copy the IdP entity ID, SSO URL and active **public** certificate into the
-   Claude custom SAML provider setup, or use its metadata URL if the portal
-   supports import. Setup URLs come only from `SSO_SAML_ORIGIN`, never the request
+   Claude custom SAML provider setup. Use the metadata URL only when the portal
+   accepts no certificate. Setup URLs come only from `SSO_SAML_ORIGIN`, never the request
    Host. A missing canonical origin is shown explicitly. The global flag, the
    enabled client and an active key remain separate requirements for metadata.
 6. After separately authorized pilot verification, select **Enable** and confirm
@@ -478,8 +523,8 @@ permission and MEMBER checks apply to every management API and service RPC.
    cannot issue.
 
 The public-key panel shows kid, status, public certificate, validity and creation,
-activation, retirement and revocation timestamps. A manager can register a public
-certificate, promote a pending one and revoke any of them; each change needs a
+activation, retirement and revocation timestamps. A manager can register and
+promote a certificate the deployment lists, and revoke any of them; each change needs a
 fresh MFA proof and the expected revision. The panel and its API accept no private
 key: provisioning one in the signer remains a trusted operator operation. The latest 50 audit events expose
 only event id/type, policy revision and time, excluding raw assertions, email,
@@ -500,8 +545,8 @@ All new handlers live in `apps/web/src/app/api/v1/workspaces/[wsId]/sso/`:
 | `PATCH /clients/{clientId}` | Revision-checked SP trust update; explicit confirmation required if enabled |
 | `PUT /clients/{clientId}/activation` | Revision-checked enable or disable; enable requires explicit confirmation |
 | `PUT /clients/{clientId}/assignments` | Revision-checked MEMBER assignment or revocation |
-| `POST /clients/{clientId}/keys` | Registers a public signing certificate as pending |
-| `PUT /clients/{clientId}/keys` | Revision-checked promotion or revocation of one key |
+| `POST /clients/{clientId}/keys` | Registers a listed public signing certificate as pending |
+| `PUT /clients/{clientId}/keys` | Revision-checked promotion of a listed certificate, or revocation of any key |
 | `PUT /clients/{clientId}/emails` | Revision-checked approval of a named person's exact current address |
 
 The additive migration keeps private table access revoked. New read projections

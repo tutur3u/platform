@@ -149,9 +149,12 @@ That lets a workspace approve a domain it controls, not one it only typed.
   from `SSO_SAML_ORIGIN`, never from Host.
 - Each enabled client resolves its own profile, active key and request-signing
   policy from the database.
-- Metadata publishes every key in `active` and `pending` states as
-  separate `KeyDescriptor use="signing"` elements, so an SP that imports metadata
-  trusts the new certificate before it is used. It is public while sign-in is
+- Metadata publishes the `active` key and each `pending` or recently `retiring`
+  key as separate `KeyDescriptor use="signing"` elements, but only certificates
+  the deployment lists; see
+  [Which certificates a client may use](/platform/features/sso#which-certificates-a-client-may-use).
+  An SP that imports metadata
+  trusts the new certificate before it is used. Metadata is public while sign-in is
   refused; see [Public metadata while sign-in is refused](/platform/features/sso#public-metadata-while-sign-in-is-refused).
 - NameID is `persistent` by default, carrying the random pairwise subject, with
   email only in the `email` attribute. Subjects are never derived from email,
@@ -219,6 +222,7 @@ That lets a workspace approve a domain it controls, not one it only typed.
 | Threat | Control |
 | --- | --- |
 | Signing-key theft | Keys live only in the signer Worker (or KMS behind it). The Worker builds what it signs from structured input and a database-signed permit. Database and UI hold public certificates only. See the compromise runbook below |
+| Added signing certificate | An SP trusts what the metadata carries. The deployment lists each client's certificate fingerprints outside the database, so neither a manager nor the service role key can add one |
 | Assertion or code replay | Unique request ID per client (`sso_transactions`), single-use consume under row locks, `InResponseTo` binding, 2-minute assertions, 60-second codes |
 | Open redirect or ACS injection | Exact string match against registered ACS/redirect URIs. HTTPS only, with no wildcards, credentials, fragments or custom ports. Errors before validation never redirect. RelayState is length-bounded and returned opaque |
 | Signature wrapping or XML attacks | Covered in phase 1: DTD rejection, bounded inflate, unique IDs, and `getSignedReferences()` after verification |
@@ -279,7 +283,8 @@ That lets a workspace approve a domain it controls, not one it only typed.
     secret, never a database column or setting). The Worker holds only the
     public key and checks it. That key rotates on the same dual-publish
     schedule as signing keys.
-  - It checks the `kid`-to-client and `kid`-to-protocol binding.
+  - It checks the `kid` against its client, protocol, IdP entity ID, SP entity
+    ID and exact ACS URLs.
   - Requests are authenticated by an HMAC over the body plus a timestamp and a
     single-use nonce, never a static bearer.
   - It rate-caps issuance and logs a correlation ID only.
@@ -302,8 +307,9 @@ That lets a workspace approve a domain it controls, not one it only typed.
   in `packages/sso/src/contracts.ts`) into an async signer port, and spikes
   assertion construction inside the Worker. Changing `node-signer.ts` alone is
   not enough.
-- **Rotation (SAML dual-publish)**: create a `pending` key and publish it in
-  metadata alongside `active`. The admin re-imports the metadata or uploads the
+- **Rotation (SAML dual-publish)**: list the new certificate's fingerprint in the
+  deployment, create a `pending` key and publish it in metadata alongside
+  `active`. The admin re-imports the metadata or uploads the
   new certificate in WorkOS. After the SP confirms, promote `pending` to
   `active` and demote the old key to `retiring`. A retiring key stays in
   metadata for about one day (enough for in-flight assertions), then becomes
@@ -318,7 +324,8 @@ That lets a workspace approve a domain it controls, not one it only typed.
   the pilot:
   1. Turn Require SSO off, or confirm the verified Owner bypass works.
   2. Replace or remove the certificate in WorkOS.
-  3. Set the key to `revoked` and disable issuance.
+  3. Set the key to `revoked`, take its fingerprint off the deployment's list and
+     disable issuance.
   4. Rotate the key.
   5. Re-establish trust.
 
@@ -521,8 +528,9 @@ receipt and an exact-SQL ACK.
 3. In Claude, go to **Authentication → Setup SSO**, choose **Custom SAML**, and
    copy the WorkOS **ACS URL** and **SP Entity ID** into the Tuturuuu
    application. Note the WorkOS NameID and attribute requirements.
-4. Copy the Tuturuuu **metadata URL** (or the IdP entity ID, SSO URL and public
-   certificate) into WorkOS. Map `email`, `firstName`, `lastName` and `id`.
+4. Copy the Tuturuuu IdP entity ID, SSO URL and public certificate into WorkOS.
+   Use the **metadata URL** only if the portal accepts no certificate, with
+   automatic refresh off. Map `email`, `firstName`, `lastName` and `id`.
 5. In Tuturuuu, assign only the one or two named pilot users. After the release
    authority approves the exact configuration, enable the application and run
    **Test SSO** in WorkOS.
