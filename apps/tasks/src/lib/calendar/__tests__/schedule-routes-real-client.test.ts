@@ -20,8 +20,6 @@ type Kind = 'anon' | 'cookie' | 'service-role' | 'user-bearer';
 const mocks = vi.hoisted(() => ({
   cookieClients: 0,
   reads: [] as Array<{ kind: string; table: string }>,
-  scheduleTask: vi.fn(),
-  scheduleClientKinds: [] as string[],
 }));
 
 const ROWS: Record<string, unknown> = {
@@ -140,12 +138,6 @@ vi.mock('@/lib/infrastructure/log-drain', () => ({
 vi.mock('@/lib/rate-limit', () => ({
   checkRateLimit: async () => ({ allowed: true, headers: {} }),
 }));
-vi.mock('@/lib/calendar/task-scheduler', () => ({
-  scheduleTask: (supabase: { kind: string }, ...rest: unknown[]) => {
-    mocks.scheduleClientKinds.push(supabase.kind);
-    return mocks.scheduleTask(supabase, ...rest);
-  },
-}));
 
 import { resetRecentIpClears } from '@tuturuuu/utils/abuse-protection/recent-ip-block';
 
@@ -181,15 +173,18 @@ function request(
   }) as unknown as NextRequest;
 }
 
+function load(route: 'personal' | 'workspace') {
+  return route === 'personal'
+    ? import('@/app/api/v1/users/me/tasks/[taskId]/schedule/route')
+    : import('@/app/api/v1/workspaces/[wsId]/tasks/[taskId]/schedule/route');
+}
+
 async function call(
-  method: 'GET' | 'PATCH' | 'POST',
+  method: 'GET' | 'PATCH',
   route: 'personal' | 'workspace',
   options: { bearer?: string; body?: unknown } = {}
 ) {
-  const mod =
-    route === 'personal'
-      ? await import('@/app/api/v1/users/me/tasks/[taskId]/schedule/route')
-      : await import('@/app/api/v1/workspaces/[wsId]/tasks/[taskId]/schedule/route');
+  const mod = await load(route);
   const handler = (mod as unknown as Record<string, RouteHandler>)[method]!;
   const path = route === 'personal' ? PERSONAL_PATH : WORKSPACE_PATH;
   const params: Record<string, string> =
@@ -210,14 +205,6 @@ describe('task schedule routes on the real request client', () => {
     resetRecentIpClears();
     mocks.cookieClients = 0;
     mocks.reads = [];
-    mocks.scheduleClientKinds = [];
-    mocks.scheduleTask.mockReset();
-    mocks.scheduleTask.mockResolvedValue({
-      events: [],
-      message: 'scheduled',
-      success: true,
-      totalScheduledMinutes: 120,
-    });
   });
 
   afterEach(() => {
@@ -252,39 +239,10 @@ describe('task schedule routes on the real request client', () => {
     }
   );
 
-  it.each([
-    ['workspace', 'tasks'],
-    ['workspace', 'calendar'],
-    ['personal', 'tasks'],
-    ['personal', 'calendar'],
-  ] as const)(
-    '%s POST refuses a %s-audience app-session bearer sent with a cookie',
-    async (route, audience) => {
-      const response = await call('POST', route, {
-        bearer: appSessionBearer(audience),
-      });
-
-      expect([403, 404]).toContain(response.status);
-      expect(mocks.scheduleTask).not.toHaveBeenCalled();
-      // The bearer makes createClient isolate the request: the Supabase
-      // cookie is never read, and the handler's own client is anonymous.
-      expect(mocks.cookieClients).toBe(0);
-      expect(mocks.reads.some(({ kind }) => kind === 'anon')).toBe(true);
-      expect(mocks.reads).not.toContainEqual({
-        kind: 'service-role',
-        table: 'workspace_members',
-      });
-    }
-  );
-
-  it.each(['workspace', 'personal'] as const)(
-    '%s POST schedules on the cookie session without a bearer',
+  it.each(['personal', 'workspace'] as const)(
+    'the %s route offers no POST',
     async (route) => {
-      const response = await call('POST', route);
-
-      expect(response.status).toBe(200);
-      expect(mocks.cookieClients).toBeGreaterThan(0);
-      expect(mocks.scheduleClientKinds).toEqual(['cookie']);
+      expect(await load(route)).not.toHaveProperty('POST');
     }
   );
 });

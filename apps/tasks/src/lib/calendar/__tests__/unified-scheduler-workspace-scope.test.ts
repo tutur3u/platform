@@ -142,6 +142,7 @@ describe('scheduleWorkspace force reschedule workspace scope', () => {
       'unified-scheduler.ts',
       'habit-scheduler.ts',
       'calendar-event-scope.ts',
+      'task-scheduler.ts',
     ]) {
       const read = (app: string) =>
         readFileSync(

@@ -37,10 +37,6 @@ vi.mock('@/lib/api-auth', () => ({
   withSessionAuth: (handler: unknown) => handler,
 }));
 
-vi.mock('@/lib/calendar/task-scheduler', () => ({
-  scheduleTask: vi.fn(),
-}));
-
 vi.mock('@/lib/infrastructure/log-drain', () => ({
   serverLogger: {
     error: vi.fn(),

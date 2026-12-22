@@ -188,22 +188,6 @@ export function createFakeSchedulerStore(seed: FakeStoreSeed) {
 
 export type FakeSchedulerStore = ReturnType<typeof createFakeSchedulerStore>;
 
-/** Every workspace any read, update or delete touched, across the whole log. */
-export function touchedEventWorkspaces(store: FakeSchedulerStore) {
-  return new Set(
-    store.log
-      .filter(
-        (entry) =>
-          entry.action !== 'insert' &&
-          (entry.table === 'workspace_calendar_events' ||
-            LINK_TABLES.has(entry.table))
-      )
-      .flatMap((entry) => entry.rows)
-      .map((row) => row.workspace_calendar_events?.ws_id ?? row.ws_id)
-      .filter(Boolean)
-  );
-}
-
 export function eventWrites(
   store: FakeSchedulerStore,
   action: 'delete' | 'update'

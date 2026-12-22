@@ -56,7 +56,6 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
 vi.mock('@tuturuuu/utils/workspace-helper', () => ({
   verifyWorkspaceMembershipType: vi.fn(async () => ({ ok: true })),
 }));
-vi.mock('@/lib/calendar/task-scheduler', () => ({ scheduleTask: vi.fn() }));
 
 function link(eventId: string, wsId: string) {
   return {

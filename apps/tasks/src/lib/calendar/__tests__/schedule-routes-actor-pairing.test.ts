@@ -5,10 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // A ttr_app_ token in the web app-session cookie beside a Supabase cookie for
 // a different user. Drives the real withSessionAuth, app-session verification
 // and @tuturuuu/supabase createClient. Stubbed: the @supabase/ssr
-// constructors, the request-scope `next/headers` store, the adaptive abuse
-// step-up (it challenges every mutation from an unseen client) and the
-// scheduler. Each stub client answers like RLS would for its credential: anon
-// sees no rows, a session sees its own.
+// constructors, the request-scope `next/headers` store and the adaptive abuse
+// checks. Each stub client answers like RLS would for its credential: anon sees
+// no rows, a session sees its own.
 
 const WS_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const PERSONAL_WS_ID = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
@@ -24,8 +23,6 @@ type Kind = 'anon' | 'cookie' | 'service-role' | 'user-bearer';
 const mocks = vi.hoisted(() => ({
   cookieClients: 0,
   reads: [] as Array<{ kind: string; table: string }>,
-  scheduleClientKinds: [] as string[],
-  scheduleTask: vi.fn(),
   // Simulates the request client missing a credential source that the
   // resolver reads, so the withSessionAuth pairing check is what refuses.
   simulateClientListDrift: false,
@@ -137,12 +134,6 @@ vi.mock('@/lib/abuse-risk', () => ({
     trustMultiplier: 1,
   }),
 }));
-vi.mock('@/lib/calendar/task-scheduler', () => ({
-  scheduleTask: (supabase: { kind: string }, ...rest: unknown[]) => {
-    mocks.scheduleClientKinds.push(supabase.kind);
-    return mocks.scheduleTask(supabase, ...rest);
-  },
-}));
 
 type RouteHandler = (
   request: NextRequest,
@@ -150,7 +141,6 @@ type RouteHandler = (
 ) => Promise<Response>;
 
 const PERSONAL_PATH = `/api/v1/users/me/tasks/${TASK_ID}/schedule`;
-const WORKSPACE_PATH = `/api/v1/workspaces/${WS_ID}/tasks/${TASK_ID}/schedule`;
 
 function webCookieToken(targetApp: 'platform' | 'calendar' | 'tasks') {
   return createAppSessionToken({
@@ -161,32 +151,21 @@ function webCookieToken(targetApp: 'platform' | 'calendar' | 'tasks') {
   }).token;
 }
 
-async function call(
-  method: 'GET' | 'POST',
-  route: 'personal' | 'workspace',
-  token: string
-) {
-  const mod =
-    route === 'personal'
-      ? await import('@/app/api/v1/users/me/tasks/[taskId]/schedule/route')
-      : await import('@/app/api/v1/workspaces/[wsId]/tasks/[taskId]/schedule/route');
-  const handler = (mod as unknown as Record<string, RouteHandler>)[method]!;
-  const path = route === 'personal' ? PERSONAL_PATH : WORKSPACE_PATH;
-  const params: Record<string, string> =
-    route === 'personal'
-      ? { taskId: TASK_ID }
-      : { taskId: TASK_ID, wsId: WS_ID };
-  const request = new Request(`https://tasks.example.com${path}`, {
+async function getPersonalSchedule(token: string) {
+  const { GET } =
+    await import('@/app/api/v1/users/me/tasks/[taskId]/schedule/route');
+  const request = new Request(`https://tasks.example.com${PERSONAL_PATH}`, {
     headers: new Headers({
       cookie: `tuturuuu_web_app_session=${token}; ${SUPABASE_COOKIE}`,
     }),
-    method,
   }) as unknown as NextRequest;
 
-  return handler(request, { params: Promise.resolve(params) });
+  return (GET as unknown as RouteHandler)(request, {
+    params: Promise.resolve({ taskId: TASK_ID }),
+  });
 }
 
-describe('schedule routes with a web app-session cookie for another user', () => {
+describe('schedule route with a web app-session cookie for another user', () => {
   beforeEach(() => {
     vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'http://127.0.0.1:54321');
     vi.stubEnv('NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY', PUBLISHABLE_KEY);
@@ -194,53 +173,29 @@ describe('schedule routes with a web app-session cookie for another user', () =>
     vi.stubEnv('TUTURUUU_APP_COORDINATION_SECRET', 'test-secret');
     mocks.cookieClients = 0;
     mocks.reads = [];
-    mocks.scheduleClientKinds = [];
     mocks.simulateClientListDrift = false;
-    mocks.scheduleTask.mockReset();
-    mocks.scheduleTask.mockResolvedValue({
-      events: [],
-      message: 'scheduled',
-      success: true,
-      totalScheduledMinutes: 120,
-    });
   });
 
   afterEach(() => {
     vi.unstubAllEnvs();
   });
 
-  it.each([
-    ['POST', 'workspace'],
-    ['POST', 'personal'],
-    ['GET', 'personal'],
-  ] as const)(
-    '%s %s runs the token user on the isolated client, never the cookie session',
-    async (method, route) => {
-      const response = await call(method, route, webCookieToken('platform'));
+  it('runs the token user on the isolated client, never the cookie session', async () => {
+    const response = await getPersonalSchedule(webCookieToken('platform'));
 
-      expect([403, 404]).toContain(response.status);
-      expect(mocks.scheduleTask).not.toHaveBeenCalled();
-      expect(mocks.cookieClients).toBe(0);
-      expect(mocks.reads.some(({ kind }) => kind === 'anon')).toBe(true);
-      expect(mocks.reads.some(({ kind }) => kind === 'cookie')).toBe(false);
-    }
-  );
+    expect([403, 404]).toContain(response.status);
+    expect(mocks.cookieClients).toBe(0);
+    expect(mocks.reads.some(({ kind }) => kind === 'anon')).toBe(true);
+    expect(mocks.reads.some(({ kind }) => kind === 'cookie')).toBe(false);
+  });
 
-  it.each([
-    ['POST', 'workspace'],
-    ['POST', 'personal'],
-    ['GET', 'personal'],
-  ] as const)(
-    '%s %s answers 401 without the handler when the client list drifts',
-    async (method, route) => {
-      mocks.simulateClientListDrift = true;
+  it('answers 401 without the handler when the client list drifts', async () => {
+    mocks.simulateClientListDrift = true;
 
-      const response = await call(method, route, webCookieToken('platform'));
+    const response = await getPersonalSchedule(webCookieToken('platform'));
 
-      expect(response.status).toBe(401);
-      expect(mocks.cookieClients).toBe(1);
-      expect(mocks.scheduleTask).not.toHaveBeenCalled();
-      expect(mocks.reads).toEqual([]);
-    }
-  );
+    expect(response.status).toBe(401);
+    expect(mocks.cookieClients).toBe(1);
+    expect(mocks.reads).toEqual([]);
+  });
 });
