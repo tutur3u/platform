@@ -1,14 +1,16 @@
 'use client';
 
-import { useMutation, useQuery } from '@tanstack/react-query';
-import { Languages, Monitor, Moon, Sun, Target } from '@tuturuuu/icons';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Languages, Monitor, Moon, Sun } from '@tuturuuu/icons';
 import {
   getTulearnBootstrap,
+  type TulearnBootstrapResponse,
   updateTulearnProfile,
 } from '@tuturuuu/internal-api';
 import { Button } from '@tuturuuu/ui/button';
 import { Input } from '@tuturuuu/ui/input';
 import { Label } from '@tuturuuu/ui/label';
+import { toast } from '@tuturuuu/ui/sonner';
 import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
 import { useTheme } from 'next-themes';
@@ -22,20 +24,40 @@ import {
   usePageMotion,
 } from './shared';
 
+const bootstrapKey = ['tulearn', 'bootstrap'];
+
 export function SettingsPage() {
   const t = useTranslations();
   const { setTheme, theme } = useTheme();
   const scopeRef = usePageMotion();
-  const [displayName, setDisplayName] = useState('');
-  const [email, setEmail] = useState('');
-  const [focusMode, setFocusMode] = useState('balanced');
+  const queryClient = useQueryClient();
+  // Null until the person types, so a late profile never replaces their text.
+  const [typedName, setTypedName] = useState<string | null>(null);
   const bootstrap = useQuery({
     queryFn: () => getTulearnBootstrap(),
-    queryKey: ['tulearn', 'bootstrap'],
+    queryKey: bootstrapKey,
   });
+  const savedName = bootstrap.data?.profile.display_name ?? '';
+  const displayName = typedName ?? savedName;
+  const newName = displayName.trim();
+  const canSave = newName !== '' && newName !== savedName.trim();
   const save = useMutation({
-    mutationFn: () =>
-      updateTulearnProfile({ displayName, email: email || undefined }),
+    mutationFn: (name: string) => updateTulearnProfile({ displayName: name }),
+    onError: () => toast.error(t('settings-account.error-occurred')),
+    onSuccess: async (_data, name) => {
+      toast.success(t('settings-account.profile-updated'));
+      // A profile requested before the save could still carry the old name.
+      await queryClient.cancelQueries({ queryKey: bootstrapKey });
+      const data =
+        queryClient.getQueryData<TulearnBootstrapResponse>(bootstrapKey);
+      if (data) {
+        queryClient.setQueryData(bootstrapKey, {
+          ...data,
+          profile: { ...data.profile, display_name: name },
+        });
+      }
+      void queryClient.invalidateQueries({ queryKey: bootstrapKey });
+    },
   });
 
   return (
@@ -55,27 +77,29 @@ export function SettingsPage() {
               <Input
                 className="h-12 rounded-lg border border-border"
                 id="display-name"
-                onChange={(event) => setDisplayName(event.target.value)}
-                placeholder={bootstrap.data?.profile.display_name ?? ''}
+                onChange={(event) => setTypedName(event.target.value)}
                 value={displayName}
               />
             </div>
             <div className="space-y-2">
               <Label htmlFor="email">{t('settings.email')}</Label>
               <Input
-                className="h-12 rounded-lg border border-border"
+                aria-describedby="email-note"
+                className="h-12 rounded-lg border border-border bg-muted/40"
                 id="email"
-                onChange={(event) => setEmail(event.target.value)}
-                placeholder={bootstrap.data?.profile.email ?? ''}
+                readOnly
                 type="email"
-                value={email}
+                value={bootstrap.data?.profile.email ?? ''}
               />
+              <p className="text-muted-foreground text-sm" id="email-note">
+                {t('satellite-account-settings.email_managed_centrally')}
+              </p>
             </div>
           </div>
           <Button
             className="mt-6 h-12 rounded-lg border border-border bg-primary font-semibold text-primary-foreground hover:bg-primary"
-            disabled={save.isPending}
-            onClick={() => save.mutate()}
+            disabled={!canSave || save.isPending}
+            onClick={() => save.mutate(newName)}
           >
             {save.isPending ? t('common.saving') : t('common.save')}
           </Button>
@@ -106,30 +130,6 @@ export function SettingsPage() {
                 label={t('settings.dark')}
                 onClick={() => setTheme('dark')}
               />
-            </div>
-          </SettingsPanel>
-
-          <SettingsPanel
-            className="!border-border !bg-card !"
-            icon={Target}
-            title={t('settings.focusMode')}
-          >
-            <div className="grid gap-2">
-              {['light', 'balanced', 'challenge'].map((mode) => (
-                <button
-                  className={cn(
-                    'min-h-11 rounded-lg border border-border px-4 py-3 text-left font-semibold transition',
-                    focusMode === mode
-                      ? 'bg-primary text-primary-foreground'
-                      : 'bg-background hover:bg-muted'
-                  )}
-                  key={mode}
-                  onClick={() => setFocusMode(mode)}
-                  type="button"
-                >
-                  {t(`settings.focus.${mode}`)}
-                </button>
-              ))}
             </div>
           </SettingsPanel>
 
