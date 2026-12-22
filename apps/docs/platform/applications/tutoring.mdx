@@ -927,6 +927,12 @@ Student membership in that class, staff management permission, and scheduling
 conflict checks still apply. Users without a teacher role and teachers belonging
 only to another workspace remain ineligible.
 
+Only a pending session can change teacher, because payroll pays the assigned
+teacher of a completed one. The session update API answers `409` for a done,
+no-show or cancelled session, and for one that leaves pending while the change is
+being saved. Return the session to pending first to correct its teacher.
+Regression coverage: the session `route.teacher-status.test.ts`.
+
 The teacher selector uses the paginated, searchable tutoring teacher catalog,
 not the general people directory or the currently loaded class managers. Multiple
 teacher memberships produce one catalog identity. This contract applies to the
