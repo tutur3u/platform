@@ -11,6 +11,7 @@ import {
   Settings2,
 } from '@tuturuuu/icons';
 import { FloatingBar, FloatingBarSeparator } from '@tuturuuu/ui/floating-bar';
+import { useSettingsDialogShortcut } from '@tuturuuu/ui/hooks/use-settings-dialog-shortcut';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@tuturuuu/ui/tooltip';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
@@ -38,6 +39,7 @@ type ToolDockProps = ToolDockOperationsStats & {
   autoTimeSpeed: number;
   cameraView: HiveCameraView;
   isRunningSimulationTick: boolean;
+  onExpand: () => void;
   onSelectBuildMode: (mode: HiveBuildMode) => void;
   onSelectCameraView: (view: HiveCameraView) => void;
   onSelectObject: (id: string) => void;
@@ -80,6 +82,15 @@ export function ToolDock(props: ToolDockProps) {
   const showCatalog = panel === 'build';
   const showSettings = panel === 'settings';
   const showOperations = panel === 'operations';
+
+  // The dock stays mounted while collapsed, so the shortcut also expands it.
+  useSettingsDialogShortcut({
+    enabled: true,
+    onOpen: () => {
+      setPanel('settings');
+      props.onExpand();
+    },
+  });
 
   return (
     <div className="pointer-events-auto flex justify-center">

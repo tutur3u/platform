@@ -17,6 +17,7 @@ const baseDockProps = {
   eventsCount: 8,
   gaplessMode: true,
   isRunningSimulationTick: false,
+  onExpand: vi.fn(),
   onRotateSelection: vi.fn(),
   onRunSimulationTick: vi.fn(),
   onSelectBuildMode: vi.fn(),
@@ -133,5 +134,49 @@ describe('ToolDock', () => {
 
     expect(screen.queryByText('North Lab')).toBeNull();
     expect(screen.getByRole('button', { name: 'Blocks' })).toBeTruthy();
+  });
+
+  it.each([
+    { name: 'Cmd+,', keys: { metaKey: true } },
+    { name: 'Ctrl+,', keys: { ctrlKey: true } },
+  ])('opens editor settings and expands the dock on $name', ({ keys }) => {
+    const onExpand = vi.fn();
+    renderDock(<ToolDock {...baseDockProps} onExpand={onExpand} />);
+    const settings = screen.getByRole('button', { name: 'Editor settings' });
+
+    fireEvent.keyDown(document.body, { key: ',', ...keys });
+
+    expect(settings.getAttribute('aria-pressed')).toBe('true');
+    expect(
+      screen.getByRole('button', { name: 'Minimal tile gaps' })
+    ).toBeTruthy();
+    expect(onExpand).toHaveBeenCalledTimes(1);
+
+    fireEvent.keyDown(document.body, { key: ',', ...keys });
+
+    expect(settings.getAttribute('aria-pressed')).toBe('true');
+    expect(onExpand).toHaveBeenCalledTimes(2);
+  });
+
+  it('ignores the settings shortcut while typing in a field', () => {
+    const onExpand = vi.fn();
+    renderDock(
+      <>
+        <input aria-label="World name" />
+        <ToolDock {...baseDockProps} onExpand={onExpand} />
+      </>
+    );
+
+    fireEvent.keyDown(screen.getByLabelText('World name'), {
+      ctrlKey: true,
+      key: ',',
+    });
+
+    expect(
+      screen
+        .getByRole('button', { name: 'Editor settings' })
+        .getAttribute('aria-pressed')
+    ).toBe('false');
+    expect(onExpand).not.toHaveBeenCalled();
   });
 });
