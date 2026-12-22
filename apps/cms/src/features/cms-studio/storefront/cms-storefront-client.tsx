@@ -6,6 +6,7 @@ import { Badge } from '@tuturuuu/ui/badge';
 import { Button } from '@tuturuuu/ui/button';
 import { Skeleton } from '@tuturuuu/ui/skeleton';
 import { toast } from '@tuturuuu/ui/sonner';
+import { formatMoneyFromMinor } from '@tuturuuu/utils/money';
 import { useTranslations } from 'next-intl';
 import {
   getStorefrontPublishErrorKey,
@@ -201,7 +202,7 @@ export function CmsStorefrontClient({ workspaceId }: { workspaceId: string }) {
                 </span>
                 <span className="flex items-center gap-3">
                   <span className="text-muted-foreground text-sm tabular-nums">
-                    {numberFormatter.format(listing.price)}
+                    {formatMoneyFromMinor(listing.price, storefront.currency)}
                   </span>
                   <Badge variant="secondary" className="capitalize">
                     {listing.status}
