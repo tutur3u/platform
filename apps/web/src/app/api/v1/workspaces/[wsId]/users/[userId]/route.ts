@@ -8,6 +8,7 @@ import {
 import { syncWorkspaceUserGuestMembership } from '@tuturuuu/users-core/lib/user-groups/guest-membership';
 import {
   canReadWorkspaceUsers,
+  keepHiddenFields,
   redactWorkspaceUser,
 } from '@tuturuuu/users-core/lib/workspace-user-read-access';
 import { normalizeAvatarImageSrc } from '@tuturuuu/utils/avatar-url';
@@ -116,7 +117,7 @@ export async function PUT(req: Request, { params }: Params) {
     );
   }
 
-  const userPayload = schemaResult.data;
+  const userPayload = keepHiddenFields(schemaResult.data, permissions);
 
   // If archived is explicitly set to false, clear the archived_until date
   if (archived === false) {

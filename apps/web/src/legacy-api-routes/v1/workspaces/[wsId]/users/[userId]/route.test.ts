@@ -56,6 +56,19 @@ import {
   PUT,
 } from '@/app/api/v1/workspaces/[wsId]/users/[userId]/route';
 
+const cleared = {
+  email: null,
+  phone: '',
+  birthday: null,
+  gender: '',
+  ethnicity: '',
+  guardian: '',
+  national_id: '',
+  address: '',
+  note: '',
+};
+const clearedNames = { full_name: '', display_name: '', avatar_url: null };
+
 describe('workspace user write routes preserve audit actor context', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -228,6 +241,27 @@ describe('workspace user write routes preserve audit actor context', () => {
     await expect(response.json()).resolves.toEqual({
       message: 'success',
     });
+  });
+
+  it.each([
+    ['view_users_public_info', clearedNames],
+    ['view_users_private_info', cleared],
+  ])('keeps hidden fields for an editor with %s', async (allowed, visible) => {
+    getPermissionsMock.mockResolvedValue({
+      containsPermission: (permission: string) =>
+        permission === 'update_users' || permission === allowed,
+    });
+
+    const response = await PUT(
+      new NextRequest('http://localhost/api', {
+        method: 'PUT',
+        body: JSON.stringify({ ...cleared, ...clearedNames }),
+      }),
+      { params: Promise.resolve({ wsId: 'ws-1', userId: 'user-1' }) }
+    );
+
+    expect(response.status).toBe(200);
+    expect(adminRpcMock.mock.calls[0]?.[1].p_payload).toEqual(visible);
   });
 
   it('keeps a contact who has invoices', async () => {

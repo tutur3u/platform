@@ -16,6 +16,7 @@ import { getWorkspaceUserLinkForUser } from '@tuturuuu/utils/workspace-user-link
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { syncWorkspaceUserGuestMembership } from '../../lib/user-groups/guest-membership';
+import { keepHiddenFields } from '../../lib/workspace-user-read-access';
 
 export interface WorkspaceUserMutationParams {
   params: Promise<{
@@ -186,7 +187,8 @@ export async function handleUpdateWorkspaceUserRequest(
   }
 
   const { archived, archived_until } = result.data;
-  const { is_guest, ...userPayload } = result.data;
+  const { is_guest, ...changes } = result.data;
+  const userPayload = keepHiddenFields(changes, permissions);
   if (archived === false) {
     userPayload.archived_until = null;
   } else if (archived_until !== undefined) {

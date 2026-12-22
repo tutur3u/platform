@@ -47,3 +47,32 @@ export function redactWorkspaceUser<T extends object>(
   }
   return result;
 }
+
+function isEmptyValue(value: unknown) {
+  return value == null || (typeof value === 'string' && value.trim() === '');
+}
+
+/**
+ * Drops empty values for fields the editor cannot see, so the stored values
+ * stay. New values are kept, and fields the editor can see can be cleared.
+ */
+export function keepHiddenFields<T extends object>(
+  changes: T,
+  permissions: UserReadPermissions
+): Partial<T> {
+  const result: Partial<T> = { ...changes };
+  const dropEmpty = (fields: readonly string[]) => {
+    for (const field of fields) {
+      if (isEmptyValue(Reflect.get(result, field))) {
+        Reflect.deleteProperty(result, field);
+      }
+    }
+  };
+  if (!permissions.containsPermission('view_users_private_info')) {
+    dropEmpty(PRIVATE_FIELDS);
+  }
+  if (!permissions.containsPermission('view_users_public_info')) {
+    dropEmpty(PUBLIC_FIELDS);
+  }
+  return result;
+}

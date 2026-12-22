@@ -43,6 +43,19 @@ const context = {
   params: Promise.resolve({ userId: 'user-1', wsId: 'workspace-1' }),
 };
 
+const cleared = {
+  email: null,
+  phone: '',
+  birthday: null,
+  gender: '',
+  ethnicity: '',
+  guardian: '',
+  national_id: '',
+  address: '',
+  note: '',
+};
+const clearedNames = { full_name: '', display_name: '', avatar_url: null };
+
 describe('workspace user mutation handlers', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -116,6 +129,32 @@ describe('workspace user mutation handlers', () => {
       wsId: 'workspace-1',
     });
     await expect(response.json()).resolves.toEqual({ message: 'success' });
+  });
+
+  it.each([
+    ['view_users_public_info', clearedNames],
+    ['view_users_private_info', cleared],
+  ])('keeps hidden fields for an editor with %s', async (allowed, visible) => {
+    mocks.getPermissions.mockResolvedValue({
+      containsPermission: (permission: string) =>
+        permission === 'update_users' || permission === allowed,
+    });
+
+    const response = await handleUpdateWorkspaceUserRequest(
+      new Request('https://contacts.tuturuuu.com/api', {
+        method: 'PUT',
+        body: JSON.stringify({ ...cleared, ...clearedNames, archived: false }),
+      }),
+      context,
+      actor
+    );
+
+    expect(response.status).toBe(200);
+    expect(mocks.adminRpc.mock.calls[0]?.[1].p_payload).toEqual({
+      ...visible,
+      archived: false,
+      archived_until: null,
+    });
   });
 
   it('does not touch protected data when update permission is missing', async () => {
