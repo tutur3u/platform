@@ -15,7 +15,7 @@ type Options = [label: string, value: string][];
 
 /** The sections the respondent sees, and those the server accepts. */
 function paths(
-  type: 'short_text' | 'multiple_choice' | 'single_choice' | 'nps',
+  type: Exclude<MeetFormsQuestion['type'], 'matrix' | 'file_upload'>,
   options: Options,
   operator: Operator,
   comparisonValue: string,
@@ -155,4 +155,63 @@ it.each<[string, Parameters<typeof paths>, boolean]>([
     follows ? ['first', 'target'] : ['first', 'skipped', 'target']
   );
   expect(server).toEqual(client);
+});
+
+const SCORES: Options = [
+  ['1', '1'],
+  ['10', '10'],
+];
+const LETTERS: Options = [
+  ['``Yes``', 'opt-1'],
+  ['No', 'opt-2'],
+];
+const LEFTOVER: Options = [['Yes', 'opt-1']];
+
+const FIXED_CHOICE_TYPES = [
+  'single_choice',
+  'multiple_choice',
+  'dropdown',
+  'ranking',
+  'linear_scale',
+  'rating',
+  'nps',
+] as const;
+const listOrOne = (type: string, value: string) =>
+  type === 'multiple_choice' || type === 'ranking' ? [value] : value;
+
+function expectSamePath(input: Parameters<typeof paths>, follows: boolean) {
+  const { client, server } = paths(...input);
+
+  expect(client).toEqual(
+    follows ? ['first', 'target'] : ['first', 'skipped', 'target']
+  );
+  expect(server).toEqual(client);
+}
+
+it.each(FIXED_CHOICE_TYPES)(
+  'compares whole values and labels on %s',
+  (type) => {
+    const answer = (value: string) => listOrOne(type, value);
+
+    expectSamePath([type, SCORES, 'contains', '1', answer('1')], true);
+    expectSamePath([type, SCORES, 'contains', '1', answer('10')], false);
+    expectSamePath([type, LETTERS, 'equals', 'Yes', answer('opt-1')], true);
+    expectSamePath([type, LETTERS, 'equals', 'Yes', answer('opt-2')], false);
+  }
+);
+
+it.each([
+  'short_text',
+  'long_text',
+  'email',
+  'phone',
+  'number',
+  'url',
+  'date',
+  'time',
+] as const)('compares the text of %s, not options left on it', (type) => {
+  expectSamePath([type, LEFTOVER, 'equals', 'Yes', 'Yes'], true);
+  expectSamePath([type, LEFTOVER, 'contains', 'Yes', 'Yes, please'], true);
+  expectSamePath([type, LEFTOVER, 'not_equals', 'Yes', 'Yes'], false);
+  expectSamePath([type, LEFTOVER, 'equals', 'Yes', 'opt-1'], false);
 });

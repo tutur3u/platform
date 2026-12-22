@@ -81,7 +81,11 @@ function ruleMatches(
   if (!comparisonValue) return false;
 
   const sourceQuestion = questionMap.get(sourceQuestionId);
-  const options = sourceQuestion?.options ?? [];
+  const isFixedChoice =
+    !!sourceQuestion && isFixedChoiceQuestionType(sourceQuestion.type);
+  // Any other question is answered with text, even if it has options left from
+  // an earlier type.
+  const options = isFixedChoice ? sourceQuestion.options : [];
   // A value names one option. Only a rule that stores a label instead of a
   // value is resolved by label.
   const labelledOption = options.some(({ value }) => value === comparisonValue)
@@ -93,11 +97,7 @@ function ruleMatches(
       );
   // Part of a value can belong to another option, such as "b" in "b-2".
   const operator =
-    rule.operator === 'contains' &&
-    sourceQuestion &&
-    isFixedChoiceQuestionType(sourceQuestion.type)
-      ? 'equals'
-      : rule.operator;
+    rule.operator === 'contains' && isFixedChoice ? 'equals' : rule.operator;
 
   return matchesRule(
     operator,

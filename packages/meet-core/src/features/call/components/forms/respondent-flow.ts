@@ -8,12 +8,13 @@ import type {
   MeetFormsSection,
 } from './types';
 
+/** Must match `stripMarkdownToText` in the Forms app: rules compare this text. */
 export function plainFormText(value: string) {
   return value
     .replace(/!\[([^\]]*)\]\([^)]+\)/g, '$1')
     .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
     .replace(/`{3}[\s\S]*?`{3}/g, ' ')
-    .replace(/`([^`]+)`/g, '$1')
+    .replace(/`([^`]*)`/g, '$1')
     .replace(/^#{1,6}\s+/gm, '')
     .replace(/^\s*>\s?/gm, '')
     .replace(/^\s*([-*+]|\d+\.)\s+/gm, '')
@@ -85,7 +86,11 @@ function matchesRule(
   }
 
   const question = questions.get(questionId);
-  const options = question?.options ?? [];
+  const isFixedChoice =
+    !!question && FIXED_CHOICE_TYPES.includes(question.type);
+  // Any other question is answered with text, even if it has options left from
+  // an earlier type.
+  const options = (isFixedChoice && question.options) || [];
   // A value names one option. Only a rule that stores a label instead of a
   // value is resolved by label.
   const labelledOption = options.some((option) => option.value === comparison)
@@ -108,7 +113,7 @@ function matchesRule(
       return values.includes(expected);
     case 'contains':
       // Part of a value can belong to another option, such as "b" in "b-2".
-      return question && FIXED_CHOICE_TYPES.includes(question.type)
+      return isFixedChoice
         ? values.includes(expected)
         : values.some((item) =>
             item.toLowerCase().includes(expected.toLowerCase())
