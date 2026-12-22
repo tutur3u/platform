@@ -8,7 +8,7 @@ import {
   ChartTooltip,
   ChartTooltipContent,
 } from '@tuturuuu/ui/chart';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from 'recharts';
 
 interface DailyActivityChartProps {
@@ -22,8 +22,22 @@ const chartConfig = {
   },
 } satisfies ChartConfig;
 
+// The dates are plain calendar days, which parse as midnight UTC. Formatting
+// them in UTC keeps the same day in every time zone.
+function formatDay(
+  date: string,
+  locale: string,
+  options: Intl.DateTimeFormatOptions
+) {
+  return new Date(date).toLocaleDateString(locale, {
+    ...options,
+    timeZone: 'UTC',
+  });
+}
+
 export function DailyActivityChart({ clicksByDay }: DailyActivityChartProps) {
   const t = useTranslations();
+  const locale = useLocale();
 
   if (clicksByDay.length === 0) {
     return (
@@ -61,7 +75,7 @@ export function DailyActivityChart({ clicksByDay }: DailyActivityChartProps) {
     .map((day) => ({
       date: day.date,
       clicks: day.clicks,
-      formattedDate: new Date(day.date).toLocaleDateString('en-US', {
+      formattedDate: formatDay(day.date, locale, {
         month: 'short',
         day: 'numeric',
       }),
@@ -92,21 +106,27 @@ export function DailyActivityChart({ clicksByDay }: DailyActivityChartProps) {
           <div className="hidden items-center gap-6 sm:flex">
             <div className="text-center">
               <div className="font-bold text-dynamic-blue text-lg">
-                {totalClicks.toLocaleString()}
+                {totalClicks.toLocaleString(locale)}
               </div>
-              <div className="text-muted-foreground text-xs">Total</div>
+              <div className="text-muted-foreground text-xs">
+                {t('link-shortener.analytics.total_clicks')}
+              </div>
             </div>
             <div className="text-center">
               <div className="font-bold text-dynamic-green text-lg">
                 {avgClicks}
               </div>
-              <div className="text-muted-foreground text-xs">Avg/Day</div>
+              <div className="text-muted-foreground text-xs">
+                {t('link-shortener.analytics.avg_per_day')}
+              </div>
             </div>
             <div className="text-center">
               <div className="font-bold text-dynamic-orange text-lg">
                 {maxClicks}
               </div>
-              <div className="text-muted-foreground text-xs">Peak</div>
+              <div className="text-muted-foreground text-xs">
+                {t('link-shortener.analytics.peak_day')}
+              </div>
             </div>
           </div>
         </CardTitle>
@@ -160,7 +180,7 @@ export function DailyActivityChart({ clicksByDay }: DailyActivityChartProps) {
                       if (payload?.[0]) {
                         const date = payload[0].payload.date as string;
                         if (!date) return label;
-                        return new Date(date).toLocaleDateString('en-US', {
+                        return formatDay(date, locale, {
                           weekday: 'long',
                           year: 'numeric',
                           month: 'long',
@@ -193,21 +213,27 @@ export function DailyActivityChart({ clicksByDay }: DailyActivityChartProps) {
           <div className="grid grid-cols-3 gap-4 sm:hidden">
             <div className="rounded-lg bg-linear-to-br from-dynamic-blue/5 to-dynamic-blue/10 p-3 text-center">
               <div className="font-bold text-dynamic-blue text-lg">
-                {totalClicks.toLocaleString()}
+                {totalClicks.toLocaleString(locale)}
               </div>
-              <div className="text-muted-foreground text-xs">Total Clicks</div>
+              <div className="text-muted-foreground text-xs">
+                {t('link-shortener.analytics.total_clicks')}
+              </div>
             </div>
             <div className="rounded-lg bg-linear-to-br from-dynamic-green/5 to-dynamic-green/10 p-3 text-center">
               <div className="font-bold text-dynamic-green text-lg">
                 {avgClicks}
               </div>
-              <div className="text-muted-foreground text-xs">Avg/Day</div>
+              <div className="text-muted-foreground text-xs">
+                {t('link-shortener.analytics.avg_per_day')}
+              </div>
             </div>
             <div className="rounded-lg bg-linear-to-br from-dynamic-orange/5 to-dynamic-orange/10 p-3 text-center">
               <div className="font-bold text-dynamic-orange text-lg">
                 {maxClicks}
               </div>
-              <div className="text-muted-foreground text-xs">Peak Day</div>
+              <div className="text-muted-foreground text-xs">
+                {t('link-shortener.analytics.peak_day')}
+              </div>
             </div>
           </div>
 
@@ -217,8 +243,8 @@ export function DailyActivityChart({ clicksByDay }: DailyActivityChartProps) {
               <div className="flex items-center gap-2">
                 <div className="h-2 w-2 rounded-full bg-dynamic-orange"></div>
                 <span className="font-medium text-dynamic-orange text-sm">
-                  Peak Day:{' '}
-                  {new Date(maxClicksDay.date).toLocaleDateString('en-US', {
+                  {t('link-shortener.analytics.peak_day')}:{' '}
+                  {formatDay(maxClicksDay.date, locale, {
                     weekday: 'long',
                     month: 'short',
                     day: 'numeric',
