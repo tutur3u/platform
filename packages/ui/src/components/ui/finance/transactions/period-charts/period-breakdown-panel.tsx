@@ -171,7 +171,8 @@ export function PeriodBreakdownPanel({
           start && dayjs(start).isAfter(periodFrom)
             ? start
             : periodFrom.toISOString(),
-        end: end && dayjs(end).isBefore(periodTo) ? end : periodTo.toISOString(),
+        end:
+          end && dayjs(end).isBefore(periodTo) ? end : periodTo.toISOString(),
       });
 
       if (!row) {
@@ -430,6 +431,7 @@ export function PeriodBreakdownPanel({
                 viewMode={viewMode}
                 periodStart={periodStartDate}
                 currency={currency}
+                exchangeRates={exchangeRates}
               />
             </div>
           )}
