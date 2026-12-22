@@ -1,4 +1,7 @@
-import { validateLinkedTransactionAccess } from '@tuturuuu/apis/finance/transfers/linked-transaction-access';
+import {
+  type LinkedTransactionContext,
+  validateLinkedTransactionAccess,
+} from '@tuturuuu/apis/finance/transfers/linked-transaction-access';
 import { getInventoryActorContext } from '@tuturuuu/inventory-core/actor';
 import {
   createInventoryAuditLog,
@@ -29,7 +32,7 @@ import {
   resolveInventorySaleCategoryId,
   syncInvoiceTransaction,
 } from './queries';
-import { type Params, UpdateSaleSchema } from './types';
+import { type Params, type SaleInvoiceRow, UpdateSaleSchema } from './types';
 
 export async function handleGetSale(req: Request, { params }: Params) {
   const { wsId: id, saleId } = await params;
@@ -74,13 +77,35 @@ export async function handleGetSale(req: Request, { params }: Params) {
 const refuseDelete = ({ code, message, status }: FinanceDeleteFailure) =>
   NextResponse.json({ code, message }, { status });
 
+// Changing or deleting a sale does the same to its payment. When that payment is
+// one side of a transfer, the other wallet changes too.
+async function validateSaleTransfer(
+  context: LinkedTransactionContext,
+  sale: SaleInvoiceRow,
+  saleId: string,
+  action: 'update' | 'delete'
+) {
+  const transactionIds = await loadSaleTransactionIds(
+    context.sbAdmin,
+    sale,
+    saleId
+  );
+  if (!transactionIds) {
+    return NextResponse.json(
+      { message: 'Failed to check the sale payment' },
+      { status: 500 }
+    );
+  }
+  return validateLinkedTransactionAccess(context, transactionIds, action);
+}
+
 export async function handlePutSale(req: Request, { params }: Params) {
   const { wsId: id, saleId } = await params;
   const authorization = await authorizeInventoryWorkspace(req, id);
   if (!authorization.ok) return authorization.response;
 
   const sbAdmin = await createAdminClient();
-  const { permissions, wsId } = authorization.value;
+  const { permissions, userId, wsId } = authorization.value;
 
   if (!canUpdateInventorySales(permissions)) {
     return NextResponse.json({ message: 'Forbidden' }, { status: 403 });
@@ -112,6 +137,14 @@ export async function handlePutSale(req: Request, { params }: Params) {
   if (!existing) {
     return NextResponse.json({ message: 'Sale not found' }, { status: 404 });
   }
+
+  const deniedTransfer = await validateSaleTransfer(
+    { normalizedWsId: wsId, permissions, sbAdmin, user: { id: userId } },
+    existing,
+    saleId,
+    'update'
+  );
+  if (deniedTransfer) return deniedTransfer;
 
   const payload = parsed.data;
 
@@ -437,22 +470,10 @@ export async function handleDeleteSale(req: Request, { params }: Params) {
     return NextResponse.json({ message: 'Sale not found' }, { status: 404 });
   }
 
-  // Deleting the sale also deletes its payment. When that payment is one side of
-  // a transfer, the other wallet loses its side too.
-  const transactionIds = await loadSaleTransactionIds(
-    sbAdmin,
-    existing,
-    saleId
-  );
-  if (!transactionIds) {
-    return NextResponse.json(
-      { message: 'Failed to check the sale payment' },
-      { status: 500 }
-    );
-  }
-  const deniedTransfer = await validateLinkedTransactionAccess(
+  const deniedTransfer = await validateSaleTransfer(
     { normalizedWsId: wsId, permissions, sbAdmin, user: { id: userId } },
-    transactionIds,
+    existing,
+    saleId,
     'delete'
   );
   if (deniedTransfer) return deniedTransfer;

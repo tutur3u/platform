@@ -364,8 +364,13 @@ Deleting a transfer from either wallet deletes both rows in one statement, on
 web, mobile and the CLI. The writer needs delete access to both wallets, and the
 confidential delete permission when either row is confidential; otherwise the
 request returns 403 and nothing is deleted. The delete dialog names the effect
-on the other wallet. Deleting a sale, or asking the assistant to delete a
-transaction, applies the same rule to the other side.
+on the other wallet.
+Editing one side of a transfer also changes the other: the amount when both
+wallets share a currency, and the report setting always. The writer therefore
+needs update access to both wallets, and the confidential update permission when
+either row is confidential. Moving a side to another wallet follows the same
+rule, and so do sale and invoice edits, sale deletion, bulk saves, inventory
+reconciliation and the assistant.
 A transaction belongs to one transfer. Linking a pair returns 409 when either
 row is already in a transfer, and the database refuses such a link as well.
 Older data can still hold a row in two transfers; deleting one returns 409.

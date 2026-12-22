@@ -1,3 +1,4 @@
+import { validateLinkedTransactionAccess } from '@tuturuuu/apis/finance/transfers/linked-transaction-access';
 import { resolveSatelliteRequestActor } from '@tuturuuu/satellite/workspace-access';
 import { getPermissions } from '@tuturuuu/utils/workspace-helper';
 import { NextResponse } from 'next/server';
@@ -55,7 +56,9 @@ export async function PUT(request: Request, { params }: Params) {
   const { data: existing, error: existingError } = ids.length
     ? await actor.admin
         .from('wallet_transactions')
-        .select('id, wallet_id')
+        .select(
+          'id, wallet_id, is_amount_confidential, is_description_confidential, is_category_confidential'
+        )
         .in('id', ids)
     : { data: [], error: null };
   if (existingError) {
@@ -89,6 +92,34 @@ export async function PUT(request: Request, { params }: Params) {
       { status: 403 }
     );
   }
+
+  if (
+    existing?.some(
+      (transaction) =>
+        transaction.is_amount_confidential ||
+        transaction.is_description_confidential ||
+        transaction.is_category_confidential
+    ) &&
+    permissions.withoutPermission('update_confidential_transactions')
+  ) {
+    return NextResponse.json(
+      {
+        message: 'Insufficient permissions to update confidential transactions',
+      },
+      { status: 403 }
+    );
+  }
+  const deniedTransfer = await validateLinkedTransactionAccess(
+    {
+      normalizedWsId: permissions.wsId,
+      permissions,
+      sbAdmin: actor.admin,
+      user: actor.user,
+    },
+    (existing ?? []).map((transaction) => transaction.id),
+    'update'
+  );
+  if (deniedTransfer) return deniedTransfer;
 
   const categoryIds = [
     ...new Set(

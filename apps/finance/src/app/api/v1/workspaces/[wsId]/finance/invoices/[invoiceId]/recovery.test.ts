@@ -7,6 +7,10 @@ const mocks = vi.hoisted(() => ({
   access: vi.fn(),
   rpc: vi.fn(),
   maybeSingle: vi.fn(),
+  linkedAccess: vi.fn(),
+}));
+vi.mock('@tuturuuu/apis/finance/transfers/linked-transaction-access', () => ({
+  validateLinkedTransactionAccess: mocks.linkedAccess,
 }));
 vi.mock('@tuturuuu/apis/finance/request-access', () => ({
   getFinanceRouteContext: mocks.access,
@@ -46,6 +50,24 @@ describe('atomic invoice mutations', () => {
       data: { id: invoiceId, wallet_id: 'wallet-id' },
       error: null,
     });
+  });
+  it('keeps the invoice when its payment is a transfer out of reach', async () => {
+    mocks.maybeSingle.mockResolvedValue({
+      data: {
+        id: invoiceId,
+        transaction_id: 'transaction-id',
+        wallet_id: 'wallet-id',
+      },
+      error: null,
+    });
+    mocks.linkedAccess.mockResolvedValue(new Response(null, { status: 403 }));
+    expect((await PUT(request('PUT', { note: 'x' }), params)).status).toBe(403);
+    expect(mocks.linkedAccess).toHaveBeenCalledWith(
+      expect.objectContaining({ normalizedWsId: 'workspace-id' }),
+      ['transaction-id'],
+      'update'
+    );
+    expect(mocks.rpc).not.toHaveBeenCalled();
   });
   it('uses one actor-stamped RPC instead of sequential destructive writes', async () => {
     expect((await DELETE(request('DELETE'), params)).status).toBe(200);

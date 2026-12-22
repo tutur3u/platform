@@ -369,6 +369,7 @@ describe('finance write boundaries', () => {
   it.each(['create', 'update'])(
     'permits transaction %s for a whitelisted writer',
     async (operation) => {
+      state.rows.workspace_wallet_transfers = [];
       state.denied.add('manage_finance');
       state.rows.workspace_role_members = [
         { user_id: ID, 'workspace_roles.ws_id': WS, role_id: ID },
@@ -518,6 +519,45 @@ describe('finance write boundaries', () => {
     ];
     expect((await deleteTransaction()).status).toBe(403);
     expect(state.writes).toEqual([]);
+  });
+  const editTransaction = async (body: unknown = { amount: 10 }) =>
+    (await import('./transactions/transactionId/route.js')).PUT(
+      request(body, 'PUT'),
+      params
+    );
+  it.each([{ amount: 10 }, { report_opt_in: true }, { origin_wallet_id: W2 }])(
+    'denies the edit %j when the other side of the transfer is out of reach',
+    async (body) => {
+      state.denied.add('manage_finance');
+      whitelist(ID);
+      state.rows.wallet_transactions = [
+        { id: ID, wallet_id: ID },
+        { id: T2, wallet_id: W3 },
+      ];
+      state.rows.workspace_wallets?.push({ id: W3, ws_id: WS });
+      if ('origin_wallet_id' in body) whitelist(ID, W2);
+      const response = await editTransaction(body);
+      expect(response.status).toBe(403);
+      await expect(response.json()).resolves.toEqual({
+        message: 'You need access to both wallets to change this transfer',
+      });
+      expect(state.writes).toEqual([]);
+    }
+  );
+  it('denies an edit when only the other side is confidential', async () => {
+    state.denied.add('update_confidential_transactions');
+    state.rows.wallet_transactions = [
+      { id: ID, wallet_id: ID },
+      { id: T2, wallet_id: W2, is_category_confidential: true },
+    ];
+    expect((await editTransaction()).status).toBe(403);
+    expect(state.writes).toEqual([]);
+  });
+  it('edits a transfer when both wallets are in reach', async () => {
+    state.denied.add('manage_finance');
+    whitelist(ID, W2);
+    expect((await editTransaction()).status).toBe(200);
+    expect(state.writes).toEqual(['wallet_transactions']);
   });
   it.each([
     ['origin', { from_transaction_id: ID, to_transaction_id: T2 }],

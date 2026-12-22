@@ -1,4 +1,5 @@
 import { getFinanceRouteContext } from '@/lib/invoice-route-access';
+import { validateLinkedTransactionAccess } from '@tuturuuu/apis/finance/transfers/linked-transaction-access';
 import { resolveFinanceRouteAuthContext } from '@tuturuuu/finance-core/route-auth';
 import { canReassignFinanceWallet } from '@tuturuuu/utils/finance';
 import { NextResponse } from 'next/server';
@@ -97,7 +98,7 @@ export async function PUT(req: Request, { params }: Params) {
 
   const { data: existingInvoice, error: existingInvoiceError } = await sbAdmin
     .from('finance_invoices')
-    .select('id, wallet_id')
+    .select('id, wallet_id, transaction_id')
     .eq('id', invoiceId)
     .eq('ws_id', wsId)
     .maybeSingle();
@@ -148,6 +149,17 @@ export async function PUT(req: Request, { params }: Params) {
       return NextResponse.json({ message: 'Invalid wallet' }, { status: 400 });
     }
   }
+
+  // Saving the invoice also writes its payment. When that payment is one side of
+  // a transfer, the other wallet changes too.
+  const deniedTransfer = existingInvoice.transaction_id
+    ? await validateLinkedTransactionAccess(
+        access.context,
+        [existingInvoice.transaction_id],
+        'update'
+      )
+    : null;
+  if (deniedTransfer) return deniedTransfer;
 
   const updatePayload = {
     notice: payload.notice,

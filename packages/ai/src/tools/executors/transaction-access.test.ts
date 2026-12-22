@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MiraToolContext } from '../mira-tools';
-import { executeDeleteTransaction } from './finance';
+import { executeDeleteTransaction, executeUpdateTransaction } from './finance';
 
 type Row = Record<string, unknown>;
 
@@ -54,6 +54,9 @@ const ctx = {
 
 const remove = (transactionId = 'out') =>
   executeDeleteTransaction({ transactionId }, ctx);
+
+const edit = (transactionId = 'out') =>
+  executeUpdateTransaction({ amount: 5, transactionId }, ctx);
 
 beforeEach(() => {
   writes = [];
@@ -114,5 +117,24 @@ describe('assistant transaction deletes', () => {
 
     authorizeWorkspaceTools.mockResolvedValue(true);
     await expect(remove()).resolves.toMatchObject({ success: true });
+  });
+});
+
+describe('assistant transaction edits', () => {
+  it('edits an ordinary transaction and a plain transfer', async () => {
+    await expect(edit('third')).resolves.toMatchObject({ success: true });
+    await expect(edit()).resolves.toMatchObject({ success: true });
+    expect(writes).toHaveLength(2);
+  });
+
+  it('asks for the confidential permission when either side needs it', async () => {
+    rows.wallet_transactions = [
+      { id: 'out', wallet_id: 'cash' },
+      { id: 'in', wallet_id: 'bank', is_amount_confidential: true },
+    ];
+    await expect(edit()).resolves.toEqual({
+      error: 'Insufficient permissions to update confidential transactions',
+    });
+    expect(writes).toEqual([]);
   });
 });

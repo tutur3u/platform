@@ -429,6 +429,9 @@ export async function executeUpdateTransaction(
     return { success: true, message: 'No fields to update' };
   }
 
+  const denied = await getTransactionChangeError(ctx, transactionId, 'update');
+  if (denied) return { error: denied };
+
   const { data: wallets } = await ctx.supabase
     .schema('private')
     .from('workspace_wallets')

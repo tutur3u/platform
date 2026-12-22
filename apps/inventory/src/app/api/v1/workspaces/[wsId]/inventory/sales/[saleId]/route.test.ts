@@ -467,40 +467,46 @@ describe('inventory sale detail route', () => {
     expect(adminClient.productStockChangesInsert).not.toHaveBeenCalled();
   });
 
-  it('keeps a sale whose payment is the confidential side of a transfer', async () => {
-    const adminClient = createAdminClientMock({
-      inventoryRows: [],
-      transferLinks: [
-        {
-          from_transaction_id: LINKED_TRANSACTION_ID,
-          to_transaction_id: TRANSACTION_ID,
+  it.each(['PUT', 'DELETE'] as const)(
+    'refuses %s when the payment is a transfer with a confidential side',
+    async (method) => {
+      const adminClient = createAdminClientMock({
+        inventoryRows: [],
+        transferLinks: [
+          {
+            from_transaction_id: LINKED_TRANSACTION_ID,
+            to_transaction_id: TRANSACTION_ID,
+          },
+        ],
+      });
+      mocks.createAdminClient.mockResolvedValue(adminClient.client);
+      mocks.authorizeInventoryWorkspace.mockResolvedValue({
+        ok: true,
+        value: {
+          permissions: permissionsWith([
+            'delete_invoices',
+            'manage_finance',
+            'update_invoices',
+          ]),
+          userId: AUTH_USER_ID,
+          wsId: WS_ID,
         },
-      ],
-    });
-    mocks.createAdminClient.mockResolvedValue(adminClient.client);
-    mocks.authorizeInventoryWorkspace.mockResolvedValue({
-      ok: true,
-      value: {
-        permissions: permissionsWith([
-          'delete_invoices',
-          'delete_transactions',
-          'manage_finance',
-        ]),
-        userId: AUTH_USER_ID,
-        wsId: WS_ID,
-      },
-    });
+      });
 
-    const { DELETE } = await import('./route');
-    const response = await DELETE(
-      new Request(
-        `https://app.example.com/api/v1/workspaces/${WS_ID}/inventory/sales/${SALE_ID}`,
-        { method: 'DELETE' }
-      ),
-      { params: Promise.resolve({ saleId: SALE_ID, wsId: WS_ID }) }
-    );
+      const route = await import('./route');
+      const response = await route[method](
+        new Request(
+          `https://app.example.com/api/v1/workspaces/${WS_ID}/inventory/sales/${SALE_ID}`,
+          method === 'PUT'
+            ? { body: JSON.stringify({ notice: 'Edited' }), method }
+            : { method }
+        ),
+        { params: Promise.resolve({ saleId: SALE_ID, wsId: WS_ID }) }
+      );
 
-    expect(response?.status).toBe(403);
-    expect(adminClient.productStockChangesInsert).not.toHaveBeenCalled();
-  });
+      expect(response?.status).toBe(403);
+      expect(adminClient.financeInvoiceUpdate).not.toHaveBeenCalled();
+      expect(adminClient.productStockChangesInsert).not.toHaveBeenCalled();
+    }
+  );
 });

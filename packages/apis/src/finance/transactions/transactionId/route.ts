@@ -5,6 +5,7 @@ import {
   type FinanceRouteAuthContext,
   getFinanceRouteContext,
 } from '../../request-access';
+import { validateLinkedTransactionAccess } from '../../transfers/linked-transaction-access';
 import {
   validateFinanceReferences,
   validateFinanceWalletWriteAccess,
@@ -377,6 +378,13 @@ export async function PUT(
     'update_transactions'
   );
   if (deniedWallet) return deniedWallet;
+  // The database passes an edit of one side of a transfer on to the other.
+  const deniedTransfer = await validateLinkedTransactionAccess(
+    access.context,
+    [transactionId],
+    'update'
+  );
+  if (deniedTransfer) return deniedTransfer;
   const invalidCategory = await validateFinanceReferences(
     sbAdmin,
     normalizedWsId,
