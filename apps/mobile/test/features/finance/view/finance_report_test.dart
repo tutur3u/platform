@@ -74,4 +74,38 @@ void main() {
     expect(report.expense, 67500);
     expect(report.movement.last, -17500);
   });
+  test('all-wallet reports keep the day rates and currency of the server', () {
+    final day = DateTime(2026, 11, 10);
+    final period = FinancePeriod.containing(FinancePeriodKind.month, day);
+    Transaction row(String wallet, double amount, double? reported) =>
+        Transaction(
+          id: wallet,
+          walletId: wallet,
+          takenAt: day,
+          amount: amount,
+          reportAmount: reported,
+          reportCurrency: 'USD',
+        );
+    FinanceWalletReport build(double? reported) =>
+        FinanceWalletReport.workspace(
+          period,
+          [row('dollars', 5, 5), row('cash', -50000, reported)],
+          currencies: const {'dollars': 'USD', 'cash': 'VND'},
+          targetCurrency: 'VND',
+          rates: const [
+            ExchangeRate(
+              baseCurrency: 'USD',
+              targetCurrency: 'VND',
+              rate: 27000,
+              date: '2026-11-20',
+            ),
+          ],
+        );
+    final report = build(-2);
+    expect(report.currency, 'USD');
+    expect(report.converted, isTrue);
+    expect(report.income, 5);
+    expect(report.expense, 2);
+    expect(() => build(null), throwsA(isA<FinanceReportRateMissing>()));
+  });
 }

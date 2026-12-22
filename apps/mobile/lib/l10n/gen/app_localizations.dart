@@ -34912,7 +34912,7 @@ abstract class AppLocalizations {
   /// No description provided for @financeReportConverted.
   ///
   /// In en, this message translates to:
-  /// **'Estimated using the latest exchange rates.'**
+  /// **'Estimated. Some amounts were converted from another currency.'**
   String get financeReportConverted;
 
   /// No description provided for @financeExportInvoices.

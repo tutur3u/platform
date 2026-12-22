@@ -19003,7 +19003,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get financeReportRatesMissing => 'Exchange rates are unavailable for this report.';
 
   @override
-  String get financeReportConverted => 'Estimated using the latest exchange rates.';
+  String get financeReportConverted => 'Estimated. Some amounts were converted from another currency.';
 
   @override
   String get financeExportInvoices => 'Export invoices';

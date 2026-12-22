@@ -1,7 +1,7 @@
-import 'package:mobile/core/utils/currency_conversion.dart';
 import 'package:mobile/data/models/finance/exchange_rate.dart';
 import 'package:mobile/data/models/finance/transaction.dart';
 import 'package:mobile/features/finance/utils/finance_period.dart';
+import 'package:mobile/features/finance/utils/transaction_amount.dart';
 
 typedef FinanceReportCategory = ({String? name, double amount});
 
@@ -9,6 +9,8 @@ class FinanceWalletReport {
   FinanceWalletReport(FinancePeriod period, Iterable<Transaction> transactions)
     : this._(period, transactions.where((row) => _included(period, row)));
 
+  /// Totals of several wallets in the currency the server converts into, or in
+  /// [targetCurrency] when it names none.
   factory FinanceWalletReport.workspace(
     FinancePeriod period,
     Iterable<Transaction> transactions, {
@@ -17,6 +19,9 @@ class FinanceWalletReport {
     required List<ExchangeRate> rates,
   }) {
     var converted = false;
+    final target =
+        transactions.map((row) => row.reportCurrency).nonNulls.firstOrNull ??
+        targetCurrency;
     final rows = <Transaction>[];
     for (final row in transactions) {
       if (!_included(period, row) || !currencies.containsKey(row.walletId)) {
@@ -26,23 +31,29 @@ class FinanceWalletReport {
       if (source == null || source.isEmpty) {
         throw const FinanceReportRateMissing();
       }
-      final amount = convertCurrency(
-        row.amount!,
-        source,
-        targetCurrency,
-        rates,
+      final amount = transactionAmountIn(
+        row,
+        source: source,
+        target: target,
+        rates: rates,
       );
       if (amount == null) throw const FinanceReportRateMissing();
-      converted |= source.toUpperCase() != targetCurrency.toUpperCase();
+      converted |= source.toUpperCase() != target.toUpperCase();
       rows.add(row.copyWith(amount: amount));
     }
-    return FinanceWalletReport._(period, rows, converted: converted);
+    return FinanceWalletReport._(
+      period,
+      rows,
+      converted: converted,
+      currency: target,
+    );
   }
 
   FinanceWalletReport._(
     FinancePeriod period,
     Iterable<Transaction> rows, {
     this.converted = false,
+    this.currency,
   }) : buckets = financePeriodBuckets(period, rows),
        incomeCategories = _categories(rows, income: true),
        expenseCategories = _categories(rows, income: false),
@@ -62,6 +73,9 @@ class FinanceWalletReport {
   final List<FinanceReportCategory> expenseCategories;
   final bool hasRows;
   final bool converted;
+
+  /// The currency of the totals of several wallets.
+  final String? currency;
 
   double get income => buckets.income.fold(0, (sum, value) => sum + value);
   double get expense => buckets.expense.fold(0, (sum, value) => sum + value);

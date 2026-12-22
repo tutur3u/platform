@@ -314,6 +314,8 @@ class Transaction extends Equatable {
   const Transaction({
     required this.id,
     this.amount,
+    this.reportAmount,
+    this.reportCurrency,
     this.description,
     this.categoryId,
     this.walletId,
@@ -364,6 +366,8 @@ class Transaction extends Equatable {
     return Transaction(
       id: json['id'] as String,
       amount: (json['amount'] as num?)?.toDouble(),
+      reportAmount: (json['report_amount'] as num?)?.toDouble(),
+      reportCurrency: json['report_currency'] as String?,
       description: json['description'] as String?,
       categoryId: json['category_id'] as String?,
       walletId: json['wallet_id'] as String?,
@@ -436,6 +440,13 @@ class Transaction extends Equatable {
   }) => Transaction(
     id: id ?? this.id,
     amount: amount ?? this.amount,
+    // A changed amount, wallet or day has another value in that currency.
+    reportAmount: amount == null && walletId == null && takenAt == null
+        ? reportAmount
+        : null,
+    reportCurrency: amount == null && walletId == null && takenAt == null
+        ? reportCurrency
+        : null,
     description: description ?? this.description,
     categoryId: categoryId ?? this.categoryId,
     walletId: walletId ?? this.walletId,
@@ -463,6 +474,13 @@ class Transaction extends Equatable {
 
   final String id;
   final double? amount;
+
+  /// [amount] in [reportCurrency] at the rate of its own day. Null when the
+  /// amount is hidden or has no rate.
+  final double? reportAmount;
+
+  /// The currency of the totals, on rows from a server that names it.
+  final String? reportCurrency;
   final String? description;
   final String? categoryId;
   final String? walletId;
@@ -511,6 +529,8 @@ class Transaction extends Equatable {
   Map<String, dynamic> toJson() => {
     'id': id,
     'amount': amount,
+    'report_amount': reportAmount,
+    'report_currency': reportCurrency,
     'description': description,
     'category_id': categoryId,
     'wallet_id': walletId,
@@ -550,6 +570,8 @@ class Transaction extends Equatable {
   List<Object?> get props => [
     id,
     amount,
+    reportAmount,
+    reportCurrency,
     description,
     categoryId,
     walletId,

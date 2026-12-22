@@ -8245,7 +8245,7 @@
   "financeInvoiceByWallet": "Theo ví",
   "financeInvoiceByCreator": "Theo người tạo",
   "financeReportRatesMissing": "Chưa có tỷ giá cho báo cáo này.",
-  "financeReportConverted": "Ước tính theo tỷ giá mới nhất.",
+  "financeReportConverted": "Ước tính. Một số khoản được quy đổi từ loại tiền khác.",
   "financeExportInvoices": "Xuất hóa đơn",
   "financeInvoiceShareFile": "Chia sẻ tệp",
   "financeInvoiceExportFormat": "Định dạng tệp",

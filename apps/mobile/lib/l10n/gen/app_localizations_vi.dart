@@ -18759,7 +18759,7 @@ class AppLocalizationsVi extends AppLocalizations {
   String get financeReportRatesMissing => 'Chưa có tỷ giá cho báo cáo này.';
 
   @override
-  String get financeReportConverted => 'Ước tính theo tỷ giá mới nhất.';
+  String get financeReportConverted => 'Ước tính. Một số khoản được quy đổi từ loại tiền khác.';
 
   @override
   String get financeExportInvoices => 'Xuất hóa đơn';
