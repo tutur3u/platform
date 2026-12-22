@@ -1,8 +1,10 @@
 -- What the first SAML pilot needs from the database:
 --
--- 1. Approved addresses. Naming a person approves the confirmed address they
---    have at that moment. If their Auth email changes afterwards, every sign-in
---    is refused until a manager approves the new address. An address belongs to
+-- 1. Approved addresses. A manager approves an address by naming a person with
+--    the address on screen, or afterwards with sso_approve_email. Nothing else
+--    does: this file approves nobody, so people named before it need a manager's
+--    approval. If a person's Auth email changes, every sign-in is refused until
+--    a manager approves the new address. An address belongs to
 --    one person at a client for good: it is never handed to anyone else and
 --    never used again after it is replaced. The address must also be in one of
 --    the client's approved domains, compared exactly. Service providers match
@@ -37,41 +39,25 @@ ALTER TABLE private.sso_audit_events
     'key.registered', 'key.promoted', 'key.retired', 'key.revoked', 'email.approved'));
 
 -- Rows outlive the person (user_id becomes NULL) so the address stays taken.
--- The rollback keeps this table. When it already exists, the addresses people
--- hold now may have changed unseen, so nothing is approved here: whoever has no
--- approved address, or another one, needs sso_approve_email.
-DO $create$
-BEGIN
-  IF to_regclass('private.sso_approved_emails') IS NOT NULL THEN
-    RETURN;
-  END IF;
-  CREATE TABLE private.sso_approved_emails (
-    ws_id uuid NOT NULL,
-    client_id uuid NOT NULL,
-    email text NOT NULL CHECK (email = lower(email) AND length(email) BETWEEN 3 AND 320),
-    user_id uuid REFERENCES auth.users(id) ON DELETE SET NULL,
-    status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'retired')),
-    revision bigint NOT NULL DEFAULT 1 CHECK (revision > 0),
-    approved_by uuid REFERENCES auth.users(id) ON DELETE SET NULL,
-    created_at timestamptz NOT NULL DEFAULT now(),
-    retired_at timestamptz,
-    CHECK ((status = 'retired') = (retired_at IS NOT NULL)),
-    PRIMARY KEY (ws_id, client_id, email),
-    FOREIGN KEY (ws_id, client_id) REFERENCES private.sso_clients(ws_id, id) ON DELETE CASCADE
-  );
-  CREATE UNIQUE INDEX sso_one_active_email ON private.sso_approved_emails(ws_id, client_id, user_id)
-    WHERE status = 'active';
-  CREATE INDEX sso_approved_emails_user_idx ON private.sso_approved_emails(user_id);
-  CREATE INDEX sso_approved_emails_approver_idx ON private.sso_approved_emails(approved_by);
-  -- People named before this table existed: their confirmed address counts as
-  -- the one approved with the assignment.
-  INSERT INTO private.sso_approved_emails(ws_id, client_id, email, user_id, approved_by)
-    SELECT a.ws_id, a.client_id, lower(u.email), u.id, a.created_by FROM private.sso_assignments a
-      JOIN auth.users u ON u.id = a.user_id AND u.email IS NOT NULL AND u.email_confirmed_at IS NOT NULL
-      WHERE a.active
-    ON CONFLICT DO NOTHING;
-END;
-$create$;
+-- The rollback keeps this table, so it may already exist.
+CREATE TABLE IF NOT EXISTS private.sso_approved_emails (
+  ws_id uuid NOT NULL,
+  client_id uuid NOT NULL,
+  email text NOT NULL CHECK (email = lower(email) AND length(email) BETWEEN 3 AND 320),
+  user_id uuid REFERENCES auth.users(id) ON DELETE SET NULL,
+  status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'retired')),
+  revision bigint NOT NULL DEFAULT 1 CHECK (revision > 0),
+  approved_by uuid REFERENCES auth.users(id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  retired_at timestamptz,
+  CHECK ((status = 'retired') = (retired_at IS NOT NULL)),
+  PRIMARY KEY (ws_id, client_id, email),
+  FOREIGN KEY (ws_id, client_id) REFERENCES private.sso_clients(ws_id, id) ON DELETE CASCADE
+);
+CREATE UNIQUE INDEX IF NOT EXISTS sso_one_active_email ON private.sso_approved_emails(ws_id, client_id, user_id)
+  WHERE status = 'active';
+CREATE INDEX IF NOT EXISTS sso_approved_emails_user_idx ON private.sso_approved_emails(user_id);
+CREATE INDEX IF NOT EXISTS sso_approved_emails_approver_idx ON private.sso_approved_emails(approved_by);
 ALTER TABLE private.sso_approved_emails ENABLE ROW LEVEL SECURITY;
 ALTER TABLE private.sso_approved_emails FORCE ROW LEVEL SECURITY;
 REVOKE ALL ON private.sso_approved_emails FROM PUBLIC, anon, authenticated, service_role;
@@ -103,19 +89,14 @@ CREATE TRIGGER sso_require_approved_email BEFORE UPDATE OF outcome ON private.ss
   FOR EACH ROW WHEN (NEW.outcome = 'approved' AND OLD.outcome IS DISTINCT FROM 'approved')
   EXECUTE FUNCTION private.sso_require_approved_email();
 
--- An unconfirmed or already used address is not approved here; the person
--- then needs sso_approve_email. ON CONFLICT also keeps an earlier approval, so
--- naming someone again never approves a changed address.
+-- Creates the subject only. An assignment names a person, not an address, so
+-- it approves none.
 CREATE FUNCTION private.sso_prepare_assigned_person() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 BEGIN
   INSERT INTO private.sso_subjects(ws_id, client_id, user_id)
     VALUES(NEW.ws_id, NEW.client_id, NEW.user_id)
     ON CONFLICT (ws_id, client_id, user_id) DO NOTHING;
-  INSERT INTO private.sso_approved_emails(ws_id, client_id, email, user_id, approved_by)
-    SELECT NEW.ws_id, NEW.client_id, lower(u.email), u.id, NEW.created_by FROM auth.users u
-      WHERE u.id = NEW.user_id AND u.email IS NOT NULL AND u.email_confirmed_at IS NOT NULL
-    ON CONFLICT DO NOTHING;
   RETURN NULL;
 END;
 $$;
@@ -182,7 +163,9 @@ BEGIN
   END IF;
   RETURN jsonb_build_object(
     'members', COALESCE((SELECT jsonb_agg(jsonb_build_object(
-      'userId', m.user_id, 'displayName', u.display_name, 'email', lower(i.email),
+      'userId', m.user_id, 'displayName', u.display_name,
+      -- Only a confirmed address: it is what sso_assign_person accepts.
+      'email', CASE WHEN i.email_confirmed_at IS NOT NULL THEN lower(i.email) END,
       'active', COALESCE(a.active, false), 'revision', COALESCE(a.revision, 0))
       ORDER BY m.user_id) FROM public.workspace_members m
       LEFT JOIN public.users u ON u.id = m.user_id
@@ -266,9 +249,33 @@ SET search_path = pg_catalog, pg_temp AS $$
         AND e.event_type IN ('issuance.signed', 'issuance.failed'));
 $$;
 
--- Approves a named person's current address after a change, or when the address
--- was not confirmed at assignment. The caller names the address it reviewed, so
--- a second change after the review is not approved. Revision 0 means the person
+-- Names a person and approves the address the manager saw. Any other address,
+-- or an unconfirmed one, refuses the whole change. ON CONFLICT keeps an earlier
+-- approval and leaves a used address with its owner; the person then needs
+-- sso_approve_email.
+CREATE FUNCTION public.sso_assign_person(p_ws_id uuid, p_actor_id uuid, p_client_id uuid,
+  p_user_id uuid, p_expected_revision bigint, p_email text)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+  -- Checks the manager, locks the client and checks membership and revision.
+  PERFORM public.sso_set_assignment(p_ws_id, p_client_id, p_actor_id, p_user_id, p_expected_revision, true);
+  IF NOT EXISTS (SELECT 1 FROM auth.users u WHERE u.id = p_user_id
+    AND lower(u.email) = p_email AND u.email_confirmed_at IS NOT NULL) THEN
+    RAISE EXCEPTION USING errcode = '40001', message = 'sso_revision_conflict';
+  END IF;
+  INSERT INTO private.sso_approved_emails(ws_id, client_id, email, user_id, approved_by)
+    VALUES(p_ws_id, p_client_id, p_email, p_user_id, p_actor_id) ON CONFLICT DO NOTHING;
+  IF FOUND THEN
+    PERFORM private.sso_audit(p_ws_id, p_client_id, p_actor_id, NULL, 'email.approved', c.policy_revision)
+      FROM private.sso_clients c WHERE c.ws_id = p_ws_id AND c.id = p_client_id;
+  END IF;
+  RETURN jsonb_build_object('ok', true);
+END;
+$$;
+
+-- Approves a named person's current address after a change, or when naming them
+-- approved none. The caller names the address it reviewed, so a second change
+-- after the review is not approved. Revision 0 means the person
 -- has no approved address yet.
 CREATE FUNCTION public.sso_approve_email(p_ws_id uuid, p_actor_id uuid, p_client_id uuid,
   p_user_id uuid, p_expected_revision bigint, p_email text)
@@ -377,10 +384,12 @@ BEGIN
   RETURN jsonb_build_object('kid', v_key.kid, 'status', v_key.status, 'revision', v_key.revision);
 END;
 $$;
-REVOKE ALL ON FUNCTION public.sso_approve_email(uuid, uuid, uuid, uuid, bigint, text),
+REVOKE ALL ON FUNCTION public.sso_assign_person(uuid, uuid, uuid, uuid, bigint, text),
+  public.sso_approve_email(uuid, uuid, uuid, uuid, bigint, text),
   public.sso_register_signing_key(uuid, uuid, uuid, text, text, timestamptz, timestamptz),
   public.sso_change_signing_key(uuid, uuid, uuid, text, bigint, text)
   FROM PUBLIC, anon, authenticated, service_role;
-GRANT EXECUTE ON FUNCTION public.sso_approve_email(uuid, uuid, uuid, uuid, bigint, text),
+GRANT EXECUTE ON FUNCTION public.sso_assign_person(uuid, uuid, uuid, uuid, bigint, text),
+  public.sso_approve_email(uuid, uuid, uuid, uuid, bigint, text),
   public.sso_register_signing_key(uuid, uuid, uuid, text, text, timestamptz, timestamptz),
   public.sso_change_signing_key(uuid, uuid, uuid, text, bigint, text) TO service_role;

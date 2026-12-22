@@ -36,6 +36,7 @@ const ROLLBACK_REHEARSALS = [
     file: PILOT_ROLLBACK,
     role: 'postgres',
     removed: `to_regprocedure('private.sso_email_approved(uuid,uuid,uuid)') IS NULL
+      AND to_regprocedure('public.sso_assign_person(uuid,uuid,uuid,uuid,bigint,text)') IS NULL
       AND to_regprocedure('public.sso_approve_email(uuid,uuid,uuid,uuid,bigint,text)') IS NULL
       AND to_regprocedure('public.sso_change_signing_key(uuid,uuid,uuid,text,bigint,text)') IS NULL
       AND to_regprocedure('public.sso_save_saml_client(uuid,uuid,bigint,text,text[],text,text,text,text,boolean,uuid)') IS NOT NULL

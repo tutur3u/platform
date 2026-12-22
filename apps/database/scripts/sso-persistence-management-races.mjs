@@ -25,7 +25,7 @@ export async function runSsoManagementRaces({
     insert into public.workspace_default_permissions(ws_id,permission,member_type,enabled)
       values('${ws}','manage_sso_clients','MEMBER',true)
       on conflict(ws_id,member_type,permission) do update set enabled=true;
-    select public.sso_set_assignment('${ws}','${client}','${manager}','${person}',0,true);`);
+    select public.sso_assign_person('${ws}','${manager}','${client}','${person}',0,'${person}@example.test');`);
   execute(
     assumeAuthWriterSql(
       `update auth.users set email='${address}' where id='${person}';`
@@ -33,6 +33,12 @@ export async function runSsoManagementRaces({
   );
   const count = (sql) => execute(`select count(*) from ${sql};`);
 
+  const approvals = () =>
+    Number(
+      count(`private.sso_audit_events where client_id='${client}'
+        and event_type='email.approved'`)
+    );
+  const before = approvals();
   const approve = (by) =>
     `select public.sso_approve_email('${ws}','${by}','${client}','${person}',1,'${address}');`;
   await contend(
@@ -47,11 +53,7 @@ export async function runSsoManagementRaces({
       and approved_by='${manager}'`),
     '1'
   );
-  assert.equal(
-    count(`private.sso_audit_events where client_id='${client}'
-      and event_type='email.approved'`),
-    '1'
-  );
+  assert.equal(approvals(), before + 1);
 
   const register = (by, kid) =>
     `select public.sso_register_signing_key('${ws}','${by}','${client}','${kid}',${CERTIFICATE('AAAA')},now()-interval '1 hour',now()+interval '1 day');`;

@@ -6,6 +6,7 @@ import {
   readLifecycleMetadata,
 } from './run-supabase-isolated.js';
 import { assumeAuthWriterSql } from './auth-admin-session.mjs';
+import { runSsoIssuanceRaces } from './sso-persistence-issuance-races.mjs';
 import { runSsoManagementRaces } from './sso-persistence-management-races.mjs';
 import { openFixtureSession } from './time-tracker-control-concurrency.mjs';
 
@@ -49,7 +50,7 @@ export async function runSsoConsumptionRace(metadata) {
       `select (public.sso_manage_client('${ws}','${actor}',null,0,'Race',array['example.test'],'urn:race:sp',array['https://sp.example.test/acs'])).id;`
     );
     execute(`select public.sso_manage_client('${ws}','${actor}','${client}',1,'Race',array['example.test'],'urn:race:sp',array['https://sp.example.test/acs'],true);
-    select public.sso_set_assignment('${ws}','${client}','${actor}','${actor}',0,true);`);
+    select public.sso_assign_person('${ws}','${actor}','${client}','${actor}',0,'${actor}@example.test');`);
     const transaction = execute(
       `select (public.sso_create_transaction('${ws}','${client}',2,'_race',encode(extensions.digest('${actor}','sha256'),'hex'),repeat('b',64),null,'https://sp.example.test/acs',clock_timestamp()+interval '4 minutes',true)).id;`
     );
@@ -179,6 +180,7 @@ export async function runSsoConsumptionRace(metadata) {
     }
   }
   await runSsoManagementRaces({ contend, createFixture, execute });
+  await runSsoIssuanceRaces({ contend, createFixture, execute });
   // Committed synthetic rows belong only to this disposable database. The lifecycle
   // stops it without backup; audit immutability is preserved during teardown.
 }

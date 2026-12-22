@@ -38,6 +38,12 @@ CREATE TEMP TABLE fixture AS SELECT
  '00000000-0000-4000-8000-000000009101'::uuid actor,
  '00000000-0000-4000-8000-000000009102'::uuid other_actor,
  '00000000-0000-4000-8000-000000009103'::uuid member;
+-- Names a person the way the settings page does: with the address it shows.
+CREATE FUNCTION pg_temp.name_person(p_ws uuid, p_actor uuid, p_client uuid, p_user uuid, p_revision bigint DEFAULT 0)
+RETURNS jsonb LANGUAGE sql AS $$
+  SELECT public.sso_assign_person(p_ws, p_actor, p_client, p_user, p_revision,
+    (SELECT lower(email) FROM auth.users WHERE id = p_user));
+$$;
 SELECT ok(EXISTS (SELECT 1 FROM public.workspace_members m, fixture f
  WHERE m.ws_id = f.ws AND m.user_id = f.actor AND m.type = 'MEMBER'), 'creator bootstrap supplies actual membership');
 CREATE TEMP TABLE clients AS SELECT c.* FROM fixture f, LATERAL public.sso_manage_client(
@@ -68,7 +74,7 @@ SELECT throws_ok($$SELECT public.sso_manage_client(ws,actor,NULL,0,'Bad',ARRAY['
 SELECT public.sso_manage_client(f.ws,f.actor,c.id,1,'Claude fixture',ARRAY['example.test'],'urn:fixture:sp',ARRAY['https://sp.example.test/acs'],true) FROM fixture f,clients c;
 SELECT throws_ok($$SELECT public.sso_manage_client(f.ws,f.actor,c.id,1,'Stale',ARRAY['example.test'],'sp',ARRAY['https://sp.example.test/acs'],true) FROM fixture f,clients c$$,
  '40001','sso_revision_conflict','stale client revision denied');
-SELECT public.sso_set_assignment(f.ws,c.id,f.actor,f.actor,0,true) FROM fixture f,clients c;
+SELECT pg_temp.name_person(f.ws,f.actor,c.id,f.actor) FROM fixture f,clients c;
 SELECT throws_ok($$SELECT public.sso_set_assignment(f.ws,c.id,f.actor,f.other_actor,0,true) FROM fixture f,clients c$$,
  '42501','sso_forbidden','outsider cannot be assigned');
 -- Management UI projection and trust writer remain tenant-bound and service-only.
@@ -216,7 +222,7 @@ UPDATE private.sso_assignments SET active=false WHERE user_id=(SELECT actor FROM
 SELECT throws_ok($$SELECT public.sso_consume_transaction(f.ws,c.id,t.id,f.actor,repeat('b',64),repeat('e',64),2) FROM fixture f,clients c,pending_login t$$,
  '42501','sso_forbidden','assignment removal after consent denies consume');
 UPDATE private.sso_assignments SET active=true WHERE user_id=(SELECT actor FROM fixture);
-SELECT public.sso_set_assignment(f.ws,c.id,f.actor,f.member,0,true) FROM fixture f,clients c;
+SELECT pg_temp.name_person(f.ws,f.actor,c.id,f.member) FROM fixture f,clients c;
 CREATE TEMP TABLE guest_login AS SELECT pg_temp.start_login('_guest','guest-handle') id;
 SELECT public.sso_record_consent(f.ws,c.id,t.id,f.member,repeat('b',64),repeat('e',64),2,true) FROM fixture f,clients c,guest_login t;
 UPDATE public.workspace_members SET type='GUEST' WHERE ws_id=(SELECT ws FROM fixture) AND user_id=(SELECT member FROM fixture);
@@ -227,7 +233,7 @@ SELECT is((SELECT count(*)::integer FROM private.sso_assignments WHERE user_id=(
 UPDATE public.workspace_members SET type='MEMBER' WHERE ws_id=(SELECT ws FROM fixture) AND user_id=(SELECT member FROM fixture);
 SELECT throws_ok($$SELECT public.sso_consume_transaction(f.ws,c.id,t.id,f.member,repeat('b',64),repeat('e',64),2) FROM fixture f,clients c,guest_login t$$,
  '42501','sso_forbidden','promotion does not revive assignment');
-SELECT public.sso_set_assignment(f.ws,c.id,f.actor,f.member,0,true) FROM fixture f,clients c;
+SELECT pg_temp.name_person(f.ws,f.actor,c.id,f.member) FROM fixture f,clients c;
 DELETE FROM public.workspace_members WHERE ws_id=(SELECT ws FROM fixture) AND user_id=(SELECT member FROM fixture);
 SELECT throws_ok($$SELECT public.sso_consume_transaction(f.ws,c.id,t.id,f.member,repeat('b',64),repeat('e',64),2) FROM fixture f,clients c,guest_login t$$,
  '42501','sso_forbidden','membership removal ordered before final authorization denies consume');
@@ -357,7 +363,7 @@ UPDATE private.sso_clients SET enabled=true WHERE id=(SELECT id FROM clients);
 CREATE TEMP TABLE other_client AS SELECT c.* FROM fixture f,LATERAL public.sso_manage_client(
  f.ws,f.actor,NULL,0,'Second SP',ARRAY['example.test'],'urn:other:sp',ARRAY['https://sp.example.test/acs']) c;
 SELECT public.sso_manage_client(f.ws,f.actor,c.id,1,'Second SP',ARRAY['example.test'],'urn:other:sp',ARRAY['https://sp.example.test/acs'],true) FROM fixture f,other_client c;
-SELECT public.sso_set_assignment(f.ws,c.id,f.actor,f.actor,0,true) FROM fixture f,other_client c;
+SELECT pg_temp.name_person(f.ws,f.actor,c.id,f.actor) FROM fixture f,other_client c;
 CREATE TEMP TABLE other_login AS SELECT t.id FROM fixture f,other_client c,LATERAL public.sso_create_transaction(
  f.ws,c.id,2,'_request1',repeat('0',64),repeat('b',64),NULL,'https://sp.example.test/acs',clock_timestamp()+interval '4 minutes',true) t;
 SELECT public.sso_record_consent(f.ws,c.id,t.id,f.actor,repeat('b',64),repeat('e',64),2,true) FROM fixture f,other_client c,other_login t;
@@ -374,7 +380,7 @@ SELECT throws_ok($$SELECT public.sso_record_consent(f.ws,c.id,t.id,f.member,repe
  '42501','sso_forbidden','rejoined member cannot consent until explicitly reassigned');
 SELECT throws_ok($$SELECT public.sso_consume_transaction(f.ws,c.id,t.id,f.member,repeat('b',64),repeat('e',64),2) FROM fixture f,clients c,guest_login t$$,
  '42501','sso_forbidden','rejoined member cannot consume earlier consent until reassigned');
-SELECT public.sso_set_assignment(f.ws,c.id,f.actor,f.member,0,true) FROM fixture f,clients c;
+SELECT pg_temp.name_person(f.ws,f.actor,c.id,f.member) FROM fixture f,clients c;
 SELECT lives_ok($$SELECT public.sso_record_consent(f.ws,c.id,t.id,f.member,repeat('b',64),repeat('e',64),2,true) FROM fixture f,clients c,rejoin_login t$$,
  'explicit reassignment permits fresh consent');
 -- Assignment created the subject; without it, only AllowCreate may allocate one.
@@ -447,7 +453,7 @@ CREATE TEMP TABLE retire_client AS SELECT c.* FROM fixture f,LATERAL public.sso_
  f.other_ws,f.other_actor,NULL,0,'Direct retirement',ARRAY['example.test'],'urn:retire:sp',ARRAY['https://sp.example.test/acs']) c;
 SELECT public.sso_manage_client(f.other_ws,f.other_actor,c.id,1,'Direct retirement',ARRAY['example.test'],
  'urn:retire:sp',ARRAY['https://sp.example.test/acs'],true) FROM fixture f,retire_client c;
-SELECT public.sso_set_assignment(f.other_ws,c.id,f.other_actor,f.other_actor,0,true) FROM fixture f,retire_client c;
+SELECT pg_temp.name_person(f.other_ws,f.other_actor,c.id,f.other_actor) FROM fixture f,retire_client c;
 CREATE TEMP TABLE retire_login AS SELECT t.id FROM fixture f,retire_client c,LATERAL public.sso_create_transaction(
  f.other_ws,c.id,2,'_retire',repeat('5',64),repeat('b',64),NULL,'https://sp.example.test/acs',clock_timestamp()+interval '4 minutes',true) t;
 SELECT public.sso_record_consent(f.other_ws,c.id,t.id,f.other_actor,repeat('b',64),repeat('e',64),2,true)

@@ -1,19 +1,21 @@
 -- Rollback of 20261222122500_sso_pilot_readiness.sql.
 -- Turn the SAML flag off first. Clients on email NameID are disabled and set
 -- to persistent, because the earlier schema allows nothing else. While rolled
--- back, changed addresses are not blocked. The approved-address table stays,
--- unused: a reapplied migration reads it, so it does not approve an address
--- that changed in between. Registered keys, created subjects and audit events
+-- back, no address is checked. The approved-address table stays, unused, so
+-- approvals and used addresses survive a reapply; the migration itself approves
+-- nobody. Registered keys, created subjects and audit events
 -- stay: they are valid under the earlier schema, and the audit table is
 -- append-only, so its wider event list stays too.
 -- Run it at a quiet time: it locks the SSO tables, and lock_timeout ends it
--- after five seconds if it cannot get them.
+-- after five seconds if it cannot get them. The statements that block every
+-- reader of a table come last, so that lock is held only until the commit.
 
 set local lock_timeout = '5s';
 set local statement_timeout = '60s';
 
 DROP FUNCTION public.sso_change_signing_key(uuid, uuid, uuid, text, bigint, text);
 DROP FUNCTION public.sso_register_signing_key(uuid, uuid, uuid, text, text, timestamptz, timestamptz);
+DROP FUNCTION public.sso_assign_person(uuid, uuid, uuid, uuid, bigint, text);
 DROP FUNCTION public.sso_approve_email(uuid, uuid, uuid, uuid, bigint, text);
 DROP FUNCTION public.sso_save_saml_client(uuid, uuid, bigint, text, text[], text, text, text, text, boolean, uuid, text);
 CREATE FUNCTION public.sso_save_saml_client(p_ws_id uuid, p_actor_id uuid,
@@ -128,12 +130,6 @@ SET search_path = pg_catalog, pg_temp AS $$
         AND e.event_type IN ('issuance.signed', 'issuance.failed'));
 $$;
 
-DROP TRIGGER sso_prepare_assigned_person ON private.sso_assignments;
-DROP FUNCTION private.sso_prepare_assigned_person();
-DROP TRIGGER sso_require_approved_email ON private.sso_transactions;
-DROP FUNCTION private.sso_require_approved_email();
-DROP FUNCTION private.sso_email_approved(uuid, uuid, uuid);
-
 UPDATE private.sso_clients c SET enabled = false, policy_revision = c.policy_revision + 1,
   updated_at = clock_timestamp()
   FROM private.sso_saml_clients s WHERE s.ws_id = c.ws_id AND s.client_id = c.id
@@ -141,6 +137,13 @@ UPDATE private.sso_clients c SET enabled = false, policy_revision = c.policy_rev
 UPDATE private.sso_saml_clients
   SET name_id_format = 'urn:oasis:names:tc:SAML:2.0:nameid-format:persistent'
   WHERE name_id_format <> 'urn:oasis:names:tc:SAML:2.0:nameid-format:persistent';
+
+-- Strong locks from here to the end.
+DROP TRIGGER sso_prepare_assigned_person ON private.sso_assignments;
+DROP FUNCTION private.sso_prepare_assigned_person();
+DROP TRIGGER sso_require_approved_email ON private.sso_transactions;
+DROP FUNCTION private.sso_require_approved_email();
+DROP FUNCTION private.sso_email_approved(uuid, uuid, uuid);
 ALTER TABLE private.sso_saml_clients
   DROP CONSTRAINT sso_saml_clients_name_id_format_check,
   ADD CONSTRAINT sso_saml_clients_name_id_format_check

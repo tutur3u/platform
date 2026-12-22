@@ -24,7 +24,8 @@ INSERT INTO auth.users(id, email, email_confirmed_at) VALUES
  ('00000000-0000-4000-8000-000000009304', 'person@sub.pilot.test', now()),
  ('00000000-0000-4000-8000-000000009305', 'person@pilot.test.evil.test', now()),
  ('00000000-0000-4000-8000-000000009306', 'person@notpilot.test', now()),
- ('00000000-0000-4000-8000-000000009307', 'unnamed@pilot.test', now());
+ ('00000000-0000-4000-8000-000000009307', 'unnamed@pilot.test', now()),
+ ('00000000-0000-4000-8000-000000009309', 'unseen@pilot.test', now());
 reset role;
 SET LOCAL search_path = public, extensions;
 INSERT INTO public.users(id) SELECT id FROM auth.users WHERE id::text LIKE '%00930_' ON CONFLICT DO NOTHING;
@@ -40,6 +41,7 @@ CREATE TEMP TABLE pf AS SELECT
  '00000000-0000-4000-8000-000000009301'::uuid manager,
  '00000000-0000-4000-8000-000000009302'::uuid person,
  '00000000-0000-4000-8000-000000009303'::uuid later,
+ '00000000-0000-4000-8000-000000009309'::uuid unseen,
  NULL::uuid client;
 
 -- Client profile: an opaque entity ID, the default format and the email choice.
@@ -78,16 +80,44 @@ CREATE FUNCTION pg_temp.approved(p_user uuid) RETURNS boolean LANGUAGE sql AS $$
   SELECT private.sso_email_approved(ws, client, p_user) FROM pf;
 $$;
 
--- Naming a person: subject and address are fixed at that moment.
+-- Names a person the way the settings page does: with the address it shows.
+CREATE FUNCTION pg_temp.name_person(p_ws uuid, p_actor uuid, p_client uuid, p_user uuid, p_revision bigint DEFAULT 0)
+RETURNS jsonb LANGUAGE sql AS $$
+  SELECT public.sso_assign_person(p_ws, p_actor, p_client, p_user, p_revision,
+    (SELECT lower(email) FROM auth.users WHERE id = p_user));
+$$;
+
+-- Naming a person approves the address the manager saw, and no other.
 SELECT throws_ok($$SELECT pg_temp.login('_unnamed', '00000000-0000-4000-8000-000000009307')$$,
   '42501', 'sso_forbidden', 'a member nobody named is refused');
-SELECT public.sso_set_assignment(ws, client, manager, person, 0, true) FROM pf;
+SELECT throws_ok(format($$SELECT public.sso_assign_person(ws, manager, client, %L, 0, %L) FROM pf$$, u, e),
+  '40001', 'sso_revision_conflict', label)
+  FROM (VALUES ('00000000-0000-4000-8000-000000009302', 'other@pilot.test', 'naming a person with another address is refused'),
+    ('00000000-0000-4000-8000-000000009302', NULL, 'naming a person without an address is refused'),
+    ('00000000-0000-4000-8000-000000009303', 'later@pilot.test', 'naming a person with an unconfirmed address is refused')) v(u, e, label);
+SELECT throws_ok($$SELECT public.sso_assign_person(ws, person, client, person, 0, 'person@pilot.test') FROM pf$$,
+  '42501', 'sso_forbidden', 'only a manager names a person');
+SELECT is((SELECT count(*)::integer FROM private.sso_assignments a, pf WHERE a.client_id = pf.client)
+  + (SELECT count(*)::integer FROM private.sso_approved_emails e, pf WHERE e.client_id = pf.client), 0,
+  'a refused naming stores neither the person nor an address');
+SELECT pg_temp.name_person(ws, manager, client, person) FROM pf;
+SELECT is((SELECT e.email || ':' || (e.approved_by = pf.manager) FROM private.sso_approved_emails e, pf WHERE e.client_id = pf.client),
+  'person@pilot.test:true', 'naming a person approves the address the manager saw');
 SELECT is((SELECT count(*)::integer FROM private.sso_subjects s, pf WHERE s.client_id = pf.client), 1,
   'naming a person creates their subject and nobody else''s');
 SELECT matches(pg_temp.login('_first', person), '^[0-9a-f]{64}$',
   'a named person signs in the first time without AllowCreate') FROM pf;
 SELECT is((public.sso_issuance_snapshot(client, person)->>'email_approved'), NULL,
   'no snapshot without an active signing key') FROM pf;
+
+-- An assignment written without an address approves none.
+SELECT public.sso_set_assignment(ws, client, manager, unseen, 0, true) FROM pf;
+SELECT is(pg_temp.approved(unseen), false, 'an assignment alone approves no address') FROM pf;
+SELECT throws_ok($$SELECT pg_temp.login('_unseen', unseen) FROM pf$$, '42501', 'sso_email_review_required',
+  'an address no manager saw is refused');
+SELECT is(r - 'userId', '{"approvedEmail":null,"currentEmail":"unseen@pilot.test","revision":0,"approvable":true}'::jsonb,
+  'the address waits for a review') FROM pf, LATERAL jsonb_array_elements(
+    public.sso_management_detail(ws, manager, client)->'emailReviews') r WHERE r->>'userId' = unseen::text;
 
 -- A member of the workspace whom nobody named has no address to approve.
 SELECT throws_ok($$SELECT public.sso_approve_email(ws, manager, client,
@@ -97,7 +127,7 @@ SELECT is((SELECT count(*)::integer FROM private.sso_approved_emails WHERE email
   'the refusal stores no address');
 
 -- Exact domain only.
-SELECT public.sso_set_assignment(ws, client, manager, u, 0, true) FROM pf, unnest(ARRAY[
+SELECT pg_temp.name_person(ws, manager, client, u) FROM pf, unnest(ARRAY[
   '00000000-0000-4000-8000-000000009304', '00000000-0000-4000-8000-000000009305',
   '00000000-0000-4000-8000-000000009306']::uuid[]) u;
 SELECT throws_ok(format($$SELECT pg_temp.login('_domain%s', '%s')$$, n, u), '42501', 'sso_email_review_required', label)
@@ -110,6 +140,8 @@ SELECT throws_ok($$SELECT public.sso_approve_email(ws, manager, client,
 
 -- Unconfirmed address at assignment.
 SELECT public.sso_set_assignment(ws, client, manager, later, 0, true) FROM pf;
+SELECT is((SELECT m->'email' FROM pf, LATERAL jsonb_array_elements(public.sso_management_detail(ws, manager, client)->'members') m
+  WHERE m->>'userId' = later::text), 'null'::jsonb, 'the roster does not show an unconfirmed address');
 SELECT throws_ok($$SELECT pg_temp.login('_unconfirmed', later) FROM pf$$, '42501', 'sso_email_review_required',
   'an unconfirmed address is refused');
 SELECT throws_ok($$SELECT public.sso_approve_email(ws, manager, client, later, 0, 'later@pilot.test') FROM pf$$,
@@ -160,7 +192,7 @@ SELECT throws_ok($$SELECT public.sso_consume_transaction(v.ws, v.client, p.id, v
 SELECT is((SELECT consumed_at FROM private.sso_transactions WHERE id = (SELECT id FROM pending_login)), NULL::timestamptz,
   'the refusal consumes nothing');
 SELECT public.sso_set_assignment(ws, client, manager, person, 1, false) FROM pf;
-SELECT public.sso_set_assignment(ws, client, manager, person, 2, true) FROM pf;
+SELECT pg_temp.name_person(ws, manager, client, person, 2) FROM pf;
 SELECT is(pg_temp.approved(person), false, 'naming the person again does not approve the new address') FROM pf;
 SELECT is(r - 'userId', '{"approvedEmail":"person@pilot.test","currentEmail":"renamed@pilot.test","revision":1,"approvable":true}'::jsonb,
   'the review lists both addresses') FROM pf, LATERAL jsonb_array_elements(
@@ -232,7 +264,7 @@ SET LOCAL search_path = public, extensions;
 INSERT INTO public.users(id) VALUES ('00000000-0000-4000-8000-000000009308') ON CONFLICT DO NOTHING;
 INSERT INTO public.workspace_members(ws_id, user_id, type)
   SELECT ws, '00000000-0000-4000-8000-000000009308', 'MEMBER' FROM pf;
-SELECT public.sso_set_assignment(ws, client, manager, '00000000-0000-4000-8000-000000009308', 0, true) FROM pf;
+SELECT pg_temp.name_person(ws, manager, client, '00000000-0000-4000-8000-000000009308') FROM pf;
 SELECT throws_ok($$SELECT pg_temp.login('_recycled', '00000000-0000-4000-8000-000000009308')$$,
   '42501', 'sso_email_review_required', 'an address of a deleted account is not reused by a new account');
 
@@ -278,6 +310,7 @@ SELECT is((SELECT array_agg(DISTINCT event_type ORDER BY event_type) FROM privat
 SELECT ok(NOT has_function_privilege(r, f, 'EXECUTE'), r || ' cannot execute ' || f)
   FROM unnest(ARRAY['anon', 'authenticated', 'sso_signer']) r, unnest(ARRAY[
     'public.sso_approve_email(uuid,uuid,uuid,uuid,bigint,text)',
+    'public.sso_assign_person(uuid,uuid,uuid,uuid,bigint,text)',
     'public.sso_register_signing_key(uuid,uuid,uuid,text,text,timestamptz,timestamptz)',
     'public.sso_change_signing_key(uuid,uuid,uuid,text,bigint,text)',
     'public.sso_save_saml_client(uuid,uuid,bigint,text,text[],text,text,text,text,boolean,uuid,text)']) f;

@@ -592,6 +592,7 @@ INSERT INTO definer_added_later VALUES
   ('public.email_appeal_authorize_report_dispatch(uuid,uuid,text,text,text,jsonb)'),
   ('public.email_appeal_feedback(text,text,text,text,text,uuid,text,text,uuid,uuid,text,text,text)'),
   -- apps/database/supabase/migrations/20261222122500_sso_pilot_readiness.sql
+  ('public.sso_assign_person(uuid,uuid,uuid,uuid,bigint,text)'),
   ('public.sso_approve_email(uuid,uuid,uuid,uuid,bigint,text)'),
   ('public.sso_register_signing_key(uuid,uuid,uuid,text,text,timestamptz,timestamptz)'),
   ('public.sso_change_signing_key(uuid,uuid,uuid,text,bigint,text)');

@@ -19,6 +19,7 @@ test('auth user bootstrap uses the GoTrue role the platform-role guard admits', 
     'SSO concurrency'
   );
   for (const file of [
+    './sso-persistence-issuance-races.mjs',
     './sso-persistence-management-races.mjs',
     './sso-persistence-rehearsal.mjs',
   ])

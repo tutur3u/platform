@@ -33,6 +33,12 @@ CREATE TEMP TABLE sf AS SELECT
  '00000000-0000-4000-8000-000000009201'::uuid actor,
  '00000000-0000-4000-8000-000000009202'::uuid peer,
  NULL::uuid client, NULL::uuid other_client;
+-- Names a person the way the settings page does: with the address it shows.
+CREATE FUNCTION pg_temp.name_person(p_ws uuid, p_actor uuid, p_client uuid, p_user uuid, p_revision bigint DEFAULT 0)
+RETURNS jsonb LANGUAGE sql AS $$
+  SELECT public.sso_assign_person(p_ws, p_actor, p_client, p_user, p_revision,
+    (SELECT lower(email) FROM auth.users WHERE id = p_user));
+$$;
 UPDATE sf SET client = (SELECT (public.sso_manage_client(ws, actor, NULL, 0, 'Signer fixture',
  ARRAY['signer.test'], 'urn:signer:sp', ARRAY['https://sp.signer.test/acs'])).id FROM sf);
 SELECT public.sso_manage_client(ws, actor, client, 1, 'Signer fixture', ARRAY['signer.test'],
@@ -41,9 +47,9 @@ UPDATE sf SET other_client = (SELECT (public.sso_manage_client(ws, actor, NULL, 
  ARRAY['signer.test'], 'urn:other:sp', ARRAY['https://sp.signer.test/acs'])).id FROM sf);
 SELECT public.sso_manage_client(ws, actor, other_client, 1, 'Other fixture', ARRAY['signer.test'],
  'urn:other:sp', ARRAY['https://sp.signer.test/acs'], true) FROM sf;
-SELECT public.sso_set_assignment(ws, client, actor, actor, 0, true) FROM sf;
-SELECT public.sso_set_assignment(ws, client, actor, peer, 0, true) FROM sf;
-SELECT public.sso_set_assignment(ws, other_client, actor, actor, 0, true) FROM sf;
+SELECT pg_temp.name_person(ws, actor, client, actor) FROM sf;
+SELECT pg_temp.name_person(ws, actor, client, peer) FROM sf;
+SELECT pg_temp.name_person(ws, actor, other_client, actor) FROM sf;
 INSERT INTO private.sso_signing_keys(ws_id, client_id, kid, public_certificate, status, activated_at, not_before, not_after)
  SELECT ws, client, 'key-active', E'-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----',
   'active', now(), now() - interval '1 hour', now() + interval '1 day' FROM sf

@@ -13,9 +13,7 @@ const LATE = id('03');
 const BETWEEN = id('04');
 /** Named, never confirmed. */
 const UNCONFIRMED = id('05');
-/** A member nobody named. */
-const UNNAMED = id('06');
-const PEOPLE = [MANAGER, CHANGED, LATE, BETWEEN, UNCONFIRMED, UNNAMED];
+const PEOPLE = [MANAGER, CHANGED, LATE, BETWEEN, UNCONFIRMED];
 const EMAIL_CLIENT = `(select id from private.sso_clients where ws_id='${WS}' and display_name='Email')`;
 const PERSISTENT_CLIENT = `(select id from private.sso_clients where ws_id='${WS}' and display_name='Persistent')`;
 
@@ -25,13 +23,22 @@ const check = (name, sql) => ({
 });
 const approved = (client, person) =>
   `private.sso_email_approved('${WS}', ${client}, '${person}')`;
+/** Names a person without an address, as the earlier schema does. */
 const assign = (client, person) =>
   `select public.sso_set_assignment('${WS}', ${client}, '${MANAGER}', '${person}', 0, true);`;
+/** Names a person with the address on screen, which approves it. */
+const assignSeen = (client, person) =>
+  `select public.sso_assign_person('${WS}', '${MANAGER}', ${client}, '${person}', 0,
+    'rehearsal${PEOPLE.indexOf(person)}@example.test');`;
+/** Active assignments whose person has an approved address. */
+const APPROVED_PEOPLE = `(select count(*) from private.sso_assignments a
+  where a.ws_id = '${WS}' and a.active and private.sso_email_approved(a.ws_id, a.client_id, a.user_id))`;
 
 /**
  * One transaction over clients that were in use: roll the pilot migration
  * back, change people and addresses under the earlier schema, reapply it, then
- * apply it once more as if its table had never existed. `role` runs both
+ * apply it once more as if its table had never existed. An address is approved
+ * only by a manager's action, never by a migration or a rollback. `role` runs both
  * files; it is the role production uses.
  */
 export function pilotReadinessRehearsal({ rollback, migration, role }) {
@@ -64,9 +71,13 @@ export function pilotReadinessRehearsal({ rollback, migration, role }) {
             null, false, null, '${format}')->>'id')::uuid, 1, true);`
       )
       .join('\n')}
-    ${[CHANGED, LATE, UNCONFIRMED].map((person) => assign(EMAIL_CLIENT, person)).join('\n')}
-    ${assign(PERSISTENT_CLIENT, CHANGED)}`,
-    check('approved at assignment', approved(EMAIL_CLIENT, CHANGED)),
+    ${[LATE, UNCONFIRMED].map((person) => assign(EMAIL_CLIENT, person)).join('\n')}
+    ${assignSeen(EMAIL_CLIENT, CHANGED)}
+    ${assignSeen(PERSISTENT_CLIENT, CHANGED)}`,
+    check(
+      'only the addresses a manager saw are approved',
+      `${approved(EMAIL_CLIENT, CHANGED)} and ${approved(PERSISTENT_CLIENT, CHANGED)} and ${APPROVED_PEOPLE} = 2`
+    ),
     asRole(rollback),
     email,
     check(
@@ -85,12 +96,7 @@ export function pilotReadinessRehearsal({ rollback, migration, role }) {
     asRole(migration),
     check(
       'reapply approves nobody',
-      `not (${[
-        approved(EMAIL_CLIENT, CHANGED),
-        approved(PERSISTENT_CLIENT, CHANGED),
-        approved(EMAIL_CLIENT, LATE),
-        approved(EMAIL_CLIENT, BETWEEN),
-      ].join(' or ')})`
+      `${APPROVED_PEOPLE} = 0 and (select count(*) = 2 from private.sso_approved_emails where ws_id = '${WS}')`
     ),
     check(
       'reapply creates subjects',
@@ -105,15 +111,14 @@ export function pilotReadinessRehearsal({ rollback, migration, role }) {
     asRole(`${rollback}\ndrop table private.sso_approved_emails;`),
     asRole(migration),
     check(
-      'first apply approves people already named',
-      `select array_agg(user_id order by user_id) = array['${CHANGED}','${LATE}','${BETWEEN}']::uuid[]
-        and bool_and(approved_by = '${MANAGER}' and status = 'active' and revision = 1)
-        from private.sso_approved_emails where client_id = ${EMAIL_CLIENT}`
+      'first apply approves nobody already named',
+      `(select count(*) = 5 from private.sso_assignments where ws_id = '${WS}' and active)
+        and not exists (select 1 from private.sso_approved_emails) and ${APPROVED_PEOPLE} = 0`
     ),
+    `select public.sso_approve_email('${WS}', '${MANAGER}', ${EMAIL_CLIENT}, '${LATE}', 0, 'rehearsal2@example.test');`,
     check(
-      'first apply reads the current address',
-      `${approved(EMAIL_CLIENT, CHANGED)} and ${approved(EMAIL_CLIENT, LATE)}
-        and ${approved(EMAIL_CLIENT, UNCONFIRMED)} is false and ${approved(EMAIL_CLIENT, UNNAMED)} is false`
+      'a manager approves after the first apply',
+      `${approved(EMAIL_CLIENT, LATE)} and ${APPROVED_PEOPLE} = 1`
     ),
     check(
       'direct access stays closed',

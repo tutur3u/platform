@@ -68757,6 +68757,17 @@ export type Database = {
         };
         Returns: Json;
       };
+      sso_assign_person: {
+        Args: {
+          p_actor_id: string;
+          p_client_id: string;
+          p_email: string;
+          p_expected_revision: number;
+          p_user_id: string;
+          p_ws_id: string;
+        };
+        Returns: Json;
+      };
       sso_bind_transaction: {
         Args: {
           p_actor_id: string;
