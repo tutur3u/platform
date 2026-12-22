@@ -8,6 +8,7 @@ import {
   fetchAllChunkedPaginatedRows,
   fetchAllPaginatedRows,
 } from '@/lib/notifications/cron-helpers';
+import { readSavedTimezone } from '@/lib/notifications/email-timezone';
 import type { PushDeviceRegistration } from '@/lib/notifications/push-delivery';
 import { MAX_IMMEDIATE_BATCHES_PER_REQUEST } from './immediate-selection';
 import { isPersonalMailPush } from './mail-push';
@@ -58,6 +59,7 @@ export interface NotificationData {
 export interface RenderTemplateParams {
   notification: NotificationData;
   templateType: EmailTemplateType;
+  timeZone?: string;
   userName: string;
   workspaceName?: string;
 }
@@ -66,11 +68,13 @@ export interface UserData {
   display_name: string | null;
   email: string | null;
   id: string;
+  timezone: string | null;
 }
 
 export interface WorkspaceData {
   id: string;
   name: string | null;
+  timezone: string | null;
 }
 
 export interface EmailConfigData {
@@ -98,13 +102,14 @@ export interface PendingDeliveryLogRetryRow {
 
 export interface UserLookupRow {
   display_name: string | null;
-  email: Array<{ email: string }> | null;
+  email: Array<{ email: string; timezone?: string | null }> | null;
   id: string;
 }
 
 export interface WorkspaceLookupRow {
   id: string;
   name: string | null;
+  timezone: string | null;
 }
 
 export interface PushDeviceLookupRow {
@@ -313,7 +318,8 @@ export async function renderEmailTemplate(
   html: string;
   subject: string;
 }> {
-  const { templateType, notification, userName, workspaceName } = params;
+  const { templateType, notification, timeZone, userName, workspaceName } =
+    params;
 
   switch (templateType) {
     case 'workspace-invite': {
@@ -362,6 +368,7 @@ export async function renderEmailTemplate(
           dueDate,
           reminderInterval,
           taskUrl,
+          timeZone,
         })
       );
 
@@ -500,7 +507,7 @@ export async function fetchUsersByIds(
     (userIdChunk, from, to) =>
       sbAdmin
         .from('users')
-        .select('id, display_name, email:user_private_details(email)')
+        .select('id, display_name, email:user_private_details(email, timezone)')
         .in('id', userIdChunk)
         .order('id', { ascending: true })
         .range(from, to),
@@ -514,6 +521,7 @@ export async function fetchUsersByIds(
       id: user.id,
       display_name: user.display_name,
       email: user.email?.[0]?.email || null,
+      timezone: readSavedTimezone(user.email),
     });
   }
 
@@ -530,7 +538,7 @@ export async function fetchWorkspacesByIds(
     (workspaceIdChunk, from, to) =>
       sbAdmin
         .from('workspaces')
-        .select('id, name')
+        .select('id, name, timezone')
         .in('id', workspaceIdChunk)
         .order('id', { ascending: true })
         .range(from, to),

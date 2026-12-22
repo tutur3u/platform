@@ -36,6 +36,7 @@ import {
 } from '@/lib/notifications/cron-helpers';
 
 import { filterEmailDeliveryLogs } from '@/lib/notifications/email-delivery-filter';
+import { resolveEmailTimezone } from '@/lib/notifications/email-timezone';
 import { sendPushNotificationBatch } from '@/lib/notifications/push-delivery';
 import { getPushDigestSkipReason } from '@/lib/notifications/push-eligibility';
 
@@ -320,21 +321,27 @@ async function handleGET(req: NextRequest) {
           }
 
           let workspaceName = 'Tuturuuu';
+          let workspaceTimezone: string | null = null;
           let workspaceUrl =
             process.env.NEXT_PUBLIC_APP_URL || 'https://tuturuuu.com';
 
           if (batch.ws_id) {
             const { data: workspace } = await sbAdmin
               .from('workspaces')
-              .select('name')
+              .select('name, timezone')
               .eq('id', batch.ws_id)
               .single();
 
             if (workspace) {
               workspaceName = workspace.name || 'Unknown Workspace';
               workspaceUrl = `${workspaceUrl}/${batch.ws_id}`;
+              workspaceTimezone = workspace.timezone;
             }
           }
+          const timeZone = resolveEmailTimezone(
+            batch.user_id ? usersMap.get(batch.user_id)?.timezone : null,
+            workspaceTimezone
+          );
 
           const finalEmailLogs = await filterEmailDeliveryLogs(
             deliverableLogs,
@@ -385,6 +392,7 @@ async function handleGET(req: NextRequest) {
               windowStart: batch.window_start,
               windowEnd: batch.window_end,
               sentAt,
+              timeZone,
             })
           );
 

@@ -14,6 +14,9 @@ import {
   Tailwind,
   Text,
 } from '@react-email/components';
+import { formatRelativeTime, formatTimeRange } from './email-dates';
+
+export { formatTimeRange };
 
 export type NotificationType =
   | 'task_assigned'
@@ -120,6 +123,8 @@ interface NotificationDigestEmailProps {
   windowEnd?: string;
   /** ISO timestamp of when the email is being sent */
   sentAt?: string;
+  /** IANA zone of the reader; defaults to the server's zone */
+  timeZone?: string;
 }
 
 const BASE_URL = process.env.NEXT_PUBLIC_APP_URL || 'https://tuturuuu.com';
@@ -457,94 +462,6 @@ const truncate = (str: string, length: number): string => {
   return `${str.slice(0, length - 1)}…`;
 };
 
-const formatRelativeTime = (dateString: string): string => {
-  const date = new Date(dateString);
-  const now = new Date();
-  const diffMs = now.getTime() - date.getTime();
-  const diffMins = Math.floor(diffMs / 60000);
-  const diffHours = Math.floor(diffMs / 3600000);
-  const diffDays = Math.floor(diffMs / 86400000);
-
-  if (diffMins < 1) return 'Just now';
-  if (diffMins < 60) return `${diffMins}m ago`;
-  if (diffHours < 24) return `${diffHours}h ago`;
-  if (diffDays < 7) return `${diffDays}d ago`;
-
-  return date.toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-  });
-};
-
-// Format a single timestamp for display
-const formatSingleTime = (date: Date): string => {
-  const day = date.toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-  });
-  const time = date.toLocaleTimeString('en-US', {
-    hour: 'numeric',
-    minute: '2-digit',
-  });
-  return `${day} at ${time}`;
-};
-
-const formatDateRange = (start: Date, end: Date): string => {
-  const startDay = start.toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-  });
-  const endDay = end.toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-  });
-
-  // Same day
-  if (startDay === endDay) {
-    const timeRange = `${start.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })} - ${end.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`;
-    return `${startDay}, ${timeRange}`;
-  }
-
-  // Different days
-  return `${startDay} - ${endDay}`;
-};
-
-// Format a date range for display in email header
-export const formatTimeRange = (
-  windowStart?: string,
-  windowEnd?: string,
-  notifications?: NotificationItem[]
-): string => {
-  // If we have notification timestamps, use the actual range
-  if (notifications && notifications.length > 0) {
-    const timestamps = notifications.map((n) =>
-      new Date(n.createdAt).getTime()
-    );
-    const oldest = new Date(Math.min(...timestamps));
-    const newest = new Date(Math.max(...timestamps));
-
-    // If same time (within 1 minute), show single timestamp instead of range
-    if (Math.abs(oldest.getTime() - newest.getTime()) < 60000) {
-      return formatSingleTime(newest);
-    }
-    return formatDateRange(oldest, newest);
-  }
-
-  // Fall back to window timestamps
-  if (windowStart && windowEnd) {
-    const start = new Date(windowStart);
-    const end = new Date(windowEnd);
-
-    // If same time (within 1 minute), show single timestamp
-    if (Math.abs(start.getTime() - end.getTime()) < 60000) {
-      return formatSingleTime(end);
-    }
-    return formatDateRange(start, end);
-  }
-
-  return '';
-};
-
 // Calculate delay information for display
 export const getDelayInfo = (
   windowEnd?: string,
@@ -719,10 +636,12 @@ const NotificationCard = ({
   notification,
   workspaceUrl,
   isCompact = false,
+  timeZone,
 }: {
   notification: ConsolidatedNotification;
   workspaceUrl: string;
   isCompact?: boolean;
+  timeZone?: string;
 }) => {
   const config = getNotificationConfig(notification.type);
   const actionUrl = notification.actionUrl || workspaceUrl;
@@ -761,7 +680,7 @@ const NotificationCard = ({
           <span
             style={{ color: '#9ca3af', fontSize: '12px', marginLeft: '8px' }}
           >
-            {formatRelativeTime(notification.createdAt)}
+            {formatRelativeTime(notification.createdAt, timeZone)}
           </span>
         </td>
       </tr>
@@ -820,7 +739,7 @@ const NotificationCard = ({
                   </span>
                 )}
                 <span style={{ color: '#9ca3af', fontSize: '12px' }}>
-                  {formatRelativeTime(notification.createdAt)}
+                  {formatRelativeTime(notification.createdAt, timeZone)}
                 </span>
               </td>
             </tr>
@@ -892,10 +811,12 @@ const NotificationGroup = ({
   category,
   notifications,
   workspaceUrl,
+  timeZone,
 }: {
   category: NotificationCategory;
   notifications: ConsolidatedNotification[];
   workspaceUrl: string;
+  timeZone?: string;
 }) => {
   const config = CATEGORY_CONFIG[category];
   const showCompact = notifications.length > 3;
@@ -935,6 +856,7 @@ const NotificationGroup = ({
           key={notification.id}
           notification={notification}
           workspaceUrl={workspaceUrl}
+          timeZone={timeZone}
         />
       ))}
 
@@ -1042,12 +964,18 @@ export const NotificationDigestEmail = ({
   windowStart,
   windowEnd,
   sentAt,
+  timeZone,
 }: NotificationDigestEmailProps) => {
   const notificationCount = notifications.length;
   const groups = groupNotificationsByCategory(notifications);
 
   // Calculate time range and delay info
-  const timeRange = formatTimeRange(windowStart, windowEnd, notifications);
+  const timeRange = formatTimeRange(
+    windowStart,
+    windowEnd,
+    notifications,
+    timeZone
+  );
   const { isDelayed, delayText } = getDelayInfo(windowEnd, sentAt);
 
   // Get the most important notification for preview (sorted by category priority)
@@ -1207,6 +1135,7 @@ export const NotificationDigestEmail = ({
                       category={category}
                       notifications={items}
                       workspaceUrl={workspaceUrl}
+                      timeZone={timeZone}
                     />
                   ))}
 

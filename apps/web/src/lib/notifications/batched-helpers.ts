@@ -9,6 +9,7 @@ import {
   fetchAllChunkedPaginatedRows,
   fetchAllPaginatedRows,
 } from './cron-helpers';
+import { readSavedTimezone } from './email-timezone';
 
 export const PROCESSING_DEADLINE_MS = 165_000;
 const RESTRICT_TO_ROOT_WORKSPACE_ONLY = true;
@@ -50,7 +51,7 @@ type RawDeliveryLogRow = Omit<DeliveryLogRow, 'notifications'>;
 
 type UserLookupRow = {
   display_name: string | null;
-  email: Array<{ email: string }> | null;
+  email: Array<{ email: string; timezone?: string | null }> | null;
   id: string;
 };
 
@@ -58,6 +59,7 @@ type UserData = {
   display_name: string | null;
   email: string | null;
   id: string;
+  timezone: string | null;
 };
 
 type PendingDeliveryLogRetryRow = {
@@ -287,7 +289,7 @@ export async function fetchUsersByIds(
     (userIdChunk, from, to) =>
       sbAdmin
         .from('users')
-        .select('id, display_name, email:user_private_details(email)')
+        .select('id, display_name, email:user_private_details(email, timezone)')
         .in('id', userIdChunk)
         .order('id', { ascending: true })
         .range(from, to),
@@ -301,6 +303,7 @@ export async function fetchUsersByIds(
       id: user.id,
       display_name: user.display_name,
       email: user.email?.[0]?.email || null,
+      timezone: readSavedTimezone(user.email),
     });
   }
 

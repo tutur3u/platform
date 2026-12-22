@@ -12,6 +12,7 @@ import {
 } from '@/lib/notifications/cron-helpers';
 import { beginDeliveryAttempt } from '@/lib/notifications/delivery-attempt';
 import { filterEmailDeliveryLogs } from '@/lib/notifications/email-delivery-filter';
+import { resolveEmailTimezone } from '@/lib/notifications/email-timezone';
 import {
   cleanupInvalidPushTokens,
   type DeliveryLogWithNotification,
@@ -351,12 +352,18 @@ export async function POST(req: NextRequest) {
           }
 
           let workspaceName = 'Tuturuuu';
+          let workspaceTimezone: string | null = null;
           if (batch.ws_id) {
             const workspace = workspacesMap.get(batch.ws_id);
             if (workspace) {
               workspaceName = workspace.name || 'Unknown Workspace';
+              workspaceTimezone = workspace.timezone;
             }
           }
+          const timeZone = resolveEmailTimezone(
+            batch.user_id ? usersMap.get(batch.user_id)?.timezone : null,
+            workspaceTimezone
+          );
 
           const finalEmailLogs = await filterEmailDeliveryLogs(
             deliverableLogs,
@@ -397,6 +404,7 @@ export async function POST(req: NextRequest) {
             const templateResult = await renderEmailTemplate({
               templateType: config.email_template as EmailTemplateType,
               notification: deliverableNotification,
+              timeZone,
               userName,
               workspaceName,
             });
@@ -419,6 +427,7 @@ export async function POST(req: NextRequest) {
                 ],
                 workspaceUrl:
                   process.env.NEXT_PUBLIC_APP_URL || 'https://tuturuuu.com',
+                timeZone,
               })
             );
             emailSubject = `New notification from ${workspaceName}`;
