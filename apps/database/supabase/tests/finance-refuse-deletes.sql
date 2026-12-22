@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(43);
+select plan(47);
 
 create function pg_temp.frd(n integer) returns uuid language sql immutable
 as $$ select ('00223050-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid $$;
@@ -23,7 +23,8 @@ insert into public.workspaces(id, name, creator_id, personal) values
   (pg_temp.frd(10), 'Refused deletes', pg_temp.frd(1), false),
   (pg_temp.frd(11), 'Deleted directly', pg_temp.frd(1), false),
   (pg_temp.frd(12), 'Deleted by its owner', pg_temp.frd(1), false),
-  (pg_temp.frd(13), 'Owner account deleted', pg_temp.frd(3), false);
+  (pg_temp.frd(13), 'Owner account deleted', pg_temp.frd(3), false),
+  (pg_temp.frd(14), 'Deleted in the opposite order', pg_temp.frd(1), false);
 insert into public.workspace_members(ws_id, user_id, type)
 values (pg_temp.frd(10), pg_temp.frd(2), 'MEMBER') on conflict do nothing;
 delete from public.workspace_default_permissions where ws_id = pg_temp.frd(10);
@@ -71,6 +72,7 @@ select pg_temp.fill(10, 100);
 select pg_temp.fill(11, 200);
 select pg_temp.fill(12, 300);
 select pg_temp.fill(13, 400);
+select pg_temp.fill(14, 500);
 create function pg_temp.payment(invoice integer) returns uuid language sql stable
 as $$ select transaction_id from public.finance_invoices where id = pg_temp.frd(invoice) $$;
 select isnt(pg_temp.payment(141), null, 'the invoice has a payment');
@@ -95,6 +97,13 @@ select is(
   (select count(*) from public.finance_invoices i join public.wallet_transactions t on t.id = i.transaction_id
    where i.id = pg_temp.frd(143)),
   1::bigint, 'the invoice and its payment stay');
+
+-- An invoice and its payment name each other. Either side alone is enough.
+create temporary table paid_elsewhere as select pg_temp.payment(143) as id;
+update public.wallet_transactions set invoice_id = null where id = (select id from paid_elsewhere);
+select throws_ok('delete from private.workspace_wallets where id = pg_temp.frd(106)',
+  '23503', 'WALLET_HAS_INVOICES', 'the wallet stays when only the invoice names the payment');
+update public.wallet_transactions set invoice_id = pg_temp.frd(143) where id = (select id from paid_elsewhere);
 
 -- Categories
 select throws_ok('delete from public.transaction_categories where id = pg_temp.frd(111)',
@@ -213,11 +222,40 @@ select is((select count(*) from public.finance_invoices where ws_id = pg_temp.fr
   2::bigint, 'which leaves the workspace and its records in place');
 select lives_ok('delete from public.workspaces where id = pg_temp.frd(13)',
   'and that workspace can still be deleted afterwards');
+
+-- Foreign keys fire in the order of their trigger names, which a restored
+-- database can change. Here wallets and invoices go last.
+do $$
+declare
+  target record;
+begin
+  for target in
+    select conrelid::regclass as tbl, conname, pg_get_constraintdef(oid) as definition
+    from pg_constraint
+    where contype = 'f' and confrelid = 'public.workspaces'::regclass
+      and conrelid in ('private.workspace_wallets'::regclass, 'public.finance_invoices'::regclass)
+  loop
+    execute format('alter table %s drop constraint %I', target.tbl, target.conname);
+    execute format('alter table %s add constraint %I %s', target.tbl, target.conname, target.definition);
+  end loop;
+end;
+$$;
+create function pg_temp.fires_at(tbl regclass) returns text language sql stable as $$
+  select min(t.tgname::text collate "C") from pg_trigger t join pg_constraint c on c.oid = t.tgconstraint
+  where t.tgrelid = 'public.workspaces'::regclass and c.conrelid = tbl
+    and t.tgfoid = 'pg_catalog."RI_FKey_cascade_del"'::regproc
+$$;
+select ok(
+  greatest(pg_temp.fires_at('public.transaction_categories'), pg_temp.fires_at('public.workspace_users')) collate "C"
+  < least(pg_temp.fires_at('private.workspace_wallets'), pg_temp.fires_at('public.finance_invoices')) collate "C",
+  'categories and contacts now go before wallets and invoices');
+select lives_ok('delete from public.workspaces where id = pg_temp.frd(14)',
+  'a workspace can go in that order too');
 select is(
   (select count(*) from public.wallet_transactions t
-   where t.id in (select pg_temp.frd(n) from generate_series(200, 499) n))
+   where t.id in (select pg_temp.frd(n) from generate_series(200, 599) n))
   + (select count(*) from public.finance_invoices
-     where ws_id in (pg_temp.frd(11), pg_temp.frd(12), pg_temp.frd(13))),
+     where ws_id in (pg_temp.frd(11), pg_temp.frd(12), pg_temp.frd(13), pg_temp.frd(14))),
   0::bigint, 'nothing of these workspaces is left');
 
 select is(

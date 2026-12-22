@@ -7,9 +7,10 @@
 -- These four deletes are refused with SQLSTATE 23503 and a fixed message.
 --
 -- The check runs before the row goes and never blocks a whole workspace: a
--- cascade reaches these tables after the workspace row is gone, and a payment
--- after its wallet is gone. A foreign key with NO ACTION cannot do this, because
--- its check for a category may run before the workspace has removed the wallets.
+-- cascade reaches these tables after the workspace row is gone, and each check
+-- stops there, in whatever order the foreign keys fire. A foreign key with
+-- NO ACTION cannot do this, because its check for a category may run before the
+-- workspace has removed the wallets.
 -- An invoice is deleted before its payment, and a merge moves the invoices
 -- before it deletes the contact, so both keep working.
 --
@@ -26,6 +27,9 @@
 --
 -- Locks: creating a trigger blocks writes, not reads, on the table until this
 -- file commits. No row is read, so it takes milliseconds once it has the lock.
+-- Transactions come before wallets, the order in which storing a payment locks
+-- them, so the two cannot block each other. A table that stays busy for two
+-- seconds ends the migration with nothing changed; it can then be run again.
 -- Existing rows are neither checked nor changed.
 --
 -- Rollback:
@@ -39,8 +43,9 @@
 --   drop function private.guard_payment_delete();
 --   grant delete on public.transaction_categories, public.finance_invoices
 --     to anon, authenticated;
-set local lock_timeout = '5s';
+set local lock_timeout = '2s';
 
+-- tuturuuu: no-grant (trigger)
 create or replace function private.guard_wallet_delete()
 returns trigger
 language plpgsql
@@ -147,7 +152,12 @@ begin
   where transaction_id = old.id;
 
   if owning_invoice_id is not null
-    and exists (select 1 from private.workspace_wallets where id = old.wallet_id)
+    and exists (
+      select 1
+      from private.workspace_wallets wallet
+      join public.workspaces workspace on workspace.id = wallet.ws_id
+      where wallet.id = old.wallet_id
+    )
   then
     raise exception using
       errcode = '23503',
@@ -171,6 +181,9 @@ revoke all on function private.guard_payment_delete()
 revoke delete on public.transaction_categories, public.finance_invoices
   from public, anon, authenticated;
 
+create or replace trigger guard_payment_delete_tr
+  before delete on public.wallet_transactions
+  for each row execute function private.guard_payment_delete();
 create or replace trigger guard_wallet_delete_tr
   before delete on private.workspace_wallets
   for each row execute function private.guard_wallet_delete();
@@ -180,6 +193,3 @@ create or replace trigger guard_transaction_category_delete_tr
 create or replace trigger guard_contact_delete_tr
   before delete on public.workspace_users
   for each row execute function private.guard_contact_delete();
-create or replace trigger guard_payment_delete_tr
-  before delete on public.wallet_transactions
-  for each row execute function private.guard_payment_delete();
