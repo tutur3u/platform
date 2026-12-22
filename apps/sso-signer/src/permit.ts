@@ -5,9 +5,13 @@
  * canonical JSON of every structured field (the kid included), the kid
  * itself and its audience (the signer environment, `SSO_SIGNER_ENV`), lives
  * 60 seconds or less and is claimed once in `SignerReplay`.
- * The wire form lives in `@tuturuuu/sso/signer-permit`, which the issuer
- * imports too.
+ * The wire form lives in `@tuturuuu/sso/signer-permit`, and the issuer's half
+ * in `@tuturuuu/sso/signer-client`.
  */
+import {
+  issuePermit,
+  MAX_PERMIT_LIFETIME_MS,
+} from '@tuturuuu/sso/signer-client';
 import {
   canonicalJson,
   fieldsHash,
@@ -16,15 +20,8 @@ import {
 import { z } from 'zod';
 import { SIGNER_ENVIRONMENTS } from './environment';
 import { kidSchema } from './input';
-import {
-  type Bytes,
-  decodeBase64Url,
-  encodeBase64Url,
-  type KeySet,
-  keysOf,
-} from './key-set';
+import { type Bytes, decodeBase64Url, type KeySet, keysOf } from './key-set';
 
-export const MAX_PERMIT_LIFETIME_MS = 60_000;
 /** Allowed lead of a permit's issue time over the Worker clock. */
 export const PERMIT_ISSUE_SKEW_MS = 5_000;
 
@@ -56,38 +53,12 @@ export type PermitResult =
       error: 'misconfigured' | 'permit_invalid' | 'permit_expired';
     }>;
 
-export { canonicalJson, fieldsHash };
+export { canonicalJson, fieldsHash, issuePermit, MAX_PERMIT_LIFETIME_MS };
 
 function ed25519Key(raw: Bytes) {
   return crypto.subtle.importKey('raw', raw, { name: 'Ed25519' }, false, [
     'verify',
   ]);
-}
-
-/** Finalization-side helper: one permit over the structured input. */
-export async function issuePermit(input: {
-  privateKey: CryptoKey;
-  audience: string;
-  fields: { kid: string } & Record<string, unknown>;
-  id: string;
-  nowMs: number;
-  lifetimeMs?: number;
-}): Promise<IssuedPermit> {
-  const claims = {
-    v: 2 as const,
-    aud: input.audience,
-    id: input.id,
-    kid: input.fields.kid,
-    iat: input.nowMs,
-    exp: input.nowMs + (input.lifetimeMs ?? MAX_PERMIT_LIFETIME_MS),
-    fields: await fieldsHash(input.fields),
-  };
-  const signature = await crypto.subtle.sign(
-    'Ed25519',
-    input.privateKey,
-    permitMessage(claims)
-  );
-  return { ...claims, sig: encodeBase64Url(new Uint8Array(signature)) };
 }
 
 /**

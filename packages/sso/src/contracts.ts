@@ -9,6 +9,8 @@ export const SAML = {
   redirect: 'urn:oasis:names:tc:SAML:2.0:bindings:HTTP-Redirect',
   post: 'urn:oasis:names:tc:SAML:2.0:bindings:HTTP-POST',
   persistent: 'urn:oasis:names:tc:SAML:2.0:nameid-format:persistent',
+  email: 'urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress',
+  unspecified: 'urn:oasis:names:tc:SAML:1.1:nameid-format:unspecified',
   mfa: 'https://refeds.org/profile/mfa',
   rsaSha256: 'http://www.w3.org/2001/04/xmldsig-more#rsa-sha256',
   sha256: 'http://www.w3.org/2001/04/xmlenc#sha256',
@@ -65,6 +67,18 @@ export const entityIdSchema = xmlText.refine((s) => {
     return false;
   }
 }, 'Expected absolute entity URI');
+/**
+ * A service provider names itself, and some use an opaque ID instead of a URI
+ * (Claude's connections do). Letters, digits, `.`, `_` and `-` only: no
+ * scheme, path or white space can appear, and every comparison is exact.
+ */
+export const spEntityIdSchema = z.union([
+  entityIdSchema,
+  z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{7,254}$/),
+]);
+/** Persistent by default; email only for a service provider that requires it. */
+export const nameIdFormatSchema = z.enum([SAML.persistent, SAML.email]);
+export type NameIdFormat = z.infer<typeof nameIdFormatSchema>;
 export const endpointSchema = z
   .string()
   .max(2048)
@@ -108,9 +122,9 @@ export const certificateSchema = z
 
 export const spProfileSchema = z
   .object({
-    entityId: entityIdSchema,
+    entityId: spEntityIdSchema,
     acsUrl: endpointSchema,
-    nameIdFormat: z.literal(SAML.persistent),
+    nameIdFormat: nameIdFormatSchema,
     requestSigning: z.discriminatedUnion('mode', [
       z
         .object({ mode: z.literal('required'), certificate: certificateSchema })
@@ -138,12 +152,12 @@ export type IdpConfig = z.infer<typeof idpConfigSchema>;
 export const validatedRequestSchema = z
   .object({
     id: samlIdSchema,
-    issuer: entityIdSchema,
+    issuer: spEntityIdSchema,
     destination: endpointSchema,
     acsUrl: endpointSchema,
     issueInstant: z.iso.datetime(),
     forceAuthn: z.boolean(),
-    nameIdFormat: z.literal(SAML.persistent),
+    nameIdFormat: nameIdFormatSchema,
     allowCreate: z.boolean(),
     binding: z.enum(['redirect', 'post']),
     provenance: z.enum(['signed', 'unsigned']),

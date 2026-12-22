@@ -1,13 +1,18 @@
 import { X509Certificate } from 'node:crypto';
 import {
   idpConfigSchema,
+  type NameIdFormat,
   requireCurrentCertificate,
   requireProtocol,
   SAML,
 } from '../contracts';
 import { append, documentRoot, newDocument, serialize } from './xml';
 
-export function createIdpMetadata(config: unknown, now: () => Date): string {
+export function createIdpMetadata(
+  config: unknown,
+  now: () => Date,
+  nameIdFormat: NameIdFormat = SAML.persistent
+): string {
   const idp = idpConfigSchema.parse(config);
   const certificates = [
     idp.signingCertificate,
@@ -45,7 +50,7 @@ export function createIdpMetadata(config: unknown, now: () => Date): string {
       cert.raw.toString('base64')
     );
   }
-  append(descriptor, SAML.metadata, 'md:NameIDFormat', {}, SAML.persistent);
+  append(descriptor, SAML.metadata, 'md:NameIDFormat', {}, nameIdFormat);
   for (const binding of [SAML.redirect, SAML.post]) {
     append(descriptor, SAML.metadata, 'md:SingleSignOnService', {
       Binding: binding,

@@ -22,6 +22,26 @@ describe('AuthnRequest registered profile and bounded XML boundary', () => {
     }
   );
 
+  it.each([SAML.persistent, SAML.email])(
+    'leaves an unspecified NameID format to a %s profile',
+    (nameIdFormat) => {
+      const profile = { ...f.profile, nameIdFormat };
+      const parse = (policy: string) =>
+        f.parse(f.requestXml('', policy), 'redirect', [profile]).nameIdFormat;
+      expect(parse('<p:NameIDPolicy/>')).toBe(nameIdFormat);
+      expect(parse(`<p:NameIDPolicy Format="${SAML.unspecified}"/>`)).toBe(
+        nameIdFormat
+      );
+      expect(parse(`<p:NameIDPolicy Format="${nameIdFormat}"/>`)).toBe(
+        nameIdFormat
+      );
+      const other = nameIdFormat === SAML.email ? SAML.persistent : SAML.email;
+      expect(() => parse(`<p:NameIDPolicy Format="${other}"/>`)).toThrow(
+        'SAML_NAME_ID_POLICY'
+      );
+    }
+  );
+
   it('accepts pinned RSA-SHA256 Redirect signatures over original percent-encoded bytes', () => {
     const profile = {
       ...f.profile,

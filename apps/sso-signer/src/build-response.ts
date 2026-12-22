@@ -7,7 +7,7 @@
  * admitted request's bound fields, and the transaction confirmation checks
  * them against the consumed transaction.
  */
-import { createLoginResponse, SAML, type SamlSigner } from '@tuturuuu/sso';
+import { createLoginResponse, type SamlSigner } from '@tuturuuu/sso';
 import { createNodeSigner } from '@tuturuuu/sso/node-signer';
 import type { SignInput } from './input';
 
@@ -29,7 +29,7 @@ export function buildSignedResponse(
       profile: {
         entityId: input.profile.entityId,
         acsUrl: input.profile.acsUrl,
-        nameIdFormat: SAML.persistent,
+        nameIdFormat: input.profile.nameIdFormat,
         requestSigning: { mode: 'unsigned' },
       },
       idp: {
@@ -44,7 +44,7 @@ export function buildSignedResponse(
         acsUrl: input.profile.acsUrl,
         issueInstant: input.request.issueInstant,
         forceAuthn: input.request.forceAuthn,
-        nameIdFormat: SAML.persistent,
+        nameIdFormat: input.profile.nameIdFormat,
         allowCreate: false,
         binding: 'post',
         provenance: 'unsigned',

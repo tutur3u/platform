@@ -6,11 +6,14 @@ export {
   type IdpConfig,
   identitySchema,
   idpConfigSchema,
+  type NameIdFormat,
+  nameIdFormatSchema,
   type ProtocolDependencies,
   SAML,
   type SamlSigner,
   type SpProfile,
   samlIdSchema,
+  spEntityIdSchema,
   spProfileSchema,
   type ValidatedRequest,
   validatedRequestSchema,
@@ -25,6 +28,9 @@ export {
 export {
   decideLogin,
   type IssuanceDependencies,
+  type LoginIssuer,
+  type LoginResponse,
+  type LoginStatement,
   type LoginTransaction,
 } from './issuance/service';
 export { createIdpMetadata } from './saml/metadata';

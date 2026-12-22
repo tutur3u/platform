@@ -7,7 +7,7 @@
  * the kid's binding is refused before any key is read, so even a caller
  * holding a valid permit cannot aim the kid at another service provider.
  */
-import { certificateSchema, entityIdSchema } from '@tuturuuu/sso';
+import { certificateSchema, spEntityIdSchema } from '@tuturuuu/sso';
 import { z } from 'zod';
 import { kidSchema, signingKeySecretName } from './input';
 
@@ -32,7 +32,7 @@ const bindingSchema = z
     client: z.uuid(),
     protocol: z.enum(['saml', 'oidc']),
     certificate: certificateSchema,
-    entityId: entityIdSchema,
+    entityId: spEntityIdSchema,
     acsOrigins: z.array(originSchema).min(1).max(MAX_ACS_ORIGINS),
   })
   .strict();

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { entityIdSchema } from '../contracts';
+import { entityIdSchema, spEntityIdSchema } from '../contracts';
 
 describe('SAML entity IDs', () => {
   it.each([
@@ -38,5 +38,23 @@ describe('SAML entity IDs', () => {
     ':no-scheme',
   ])('rejects malformed or non-absolute value %j', (entityId) => {
     expect(entityIdSchema.safeParse(entityId).success).toBe(false);
+  });
+
+  it.each(['opaqueEntity0123456789', 'sp_0123456789', 'urn:example:sp'])(
+    'accepts %s as a service provider entity ID',
+    (entityId) => {
+      expect(spEntityIdSchema.parse(entityId)).toBe(entityId);
+    }
+  );
+  it.each([
+    'short',
+    'relative/path',
+    'has space inside',
+    'javascript:alert(1)',
+    ' opaqueEntity0123456789',
+    'opaqueEntity0123456789\n',
+    'a'.repeat(256),
+  ])('rejects %j as a service provider entity ID', (entityId) => {
+    expect(spEntityIdSchema.safeParse(entityId).success).toBe(false);
   });
 });

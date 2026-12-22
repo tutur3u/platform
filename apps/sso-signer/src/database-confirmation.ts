@@ -11,7 +11,7 @@
  * or any error refuses with `confirmation_unavailable`, and NULL or any
  * mismatch refuses with `transaction_unconfirmed`.
  */
-import { samlIdSchema } from '@tuturuuu/sso';
+import { nameIdFormatSchema, samlIdSchema } from '@tuturuuu/sso';
 import { canonicalJson, fieldsHash } from '@tuturuuu/sso/signer-permit';
 import { z } from 'zod';
 import type { SignInput } from './input';
@@ -38,7 +38,11 @@ export type ConfirmQuery = (
   signal: AbortSignal
 ) => Promise<unknown>;
 
-/** The function's JSON object; any other shape is an error. */
+/**
+ * The function's JSON object; any other shape is an error. A database without
+ * `name_id_format` also lacks the approved-address check, so its answer is
+ * refused as `confirmation_unavailable`.
+ */
 export const confirmedFieldsSchema = z
   .object({
     client_id: z.uuid(),
@@ -50,6 +54,7 @@ export const confirmedFieldsSchema = z
     given_name: z.string().max(128),
     family_name: z.string().max(128),
     kid: kidSchema,
+    name_id_format: nameIdFormatSchema,
   })
   .strict();
 export type ConfirmedFields = z.infer<typeof confirmedFieldsSchema>;
@@ -66,7 +71,11 @@ export function boundInput(input: SignInput, row: ConfirmedFields): SignInput {
       firstName: row.given_name,
       lastName: row.family_name,
     },
-    profile: { entityId: row.sp_entity_id, acsUrl: row.acs_url },
+    profile: {
+      entityId: row.sp_entity_id,
+      acsUrl: row.acs_url,
+      nameIdFormat: row.name_id_format,
+    },
     request: { ...input.request, id: row.in_response_to },
   };
 }

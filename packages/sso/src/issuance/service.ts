@@ -1,11 +1,12 @@
 import { Effect } from '@tuturuuu/utils/effect';
+import type { z } from 'zod';
 import type {
+  assuranceSchema,
   IdpConfig,
-  SamlSigner,
+  identitySchema,
   SpProfile,
   ValidatedRequest,
 } from '../contracts';
-import { createLoginResponse } from '../saml/response';
 import {
   authorizeIdentity,
   type IssuancePolicy,
@@ -21,17 +22,34 @@ export interface LoginTransaction {
   request: ValidatedRequest;
   policy: IssuancePolicy;
 }
+/** Everything a signed login response states, before it is built. */
+export interface LoginStatement {
+  policy: IssuancePolicy;
+  profile: SpProfile;
+  idp: IdpConfig;
+  request: ValidatedRequest;
+  identity: z.infer<typeof identitySchema>;
+  assurance: z.infer<typeof assuranceSchema>;
+}
+/** The signed response as posted to the service provider. */
+export interface LoginResponse {
+  samlResponse: string;
+  destination: string;
+  relayState?: string | undefined;
+  expiresAt: string;
+}
+export type LoginIssuer = (statement: LoginStatement) => Promise<LoginResponse>;
 export interface IssuanceDependencies {
   enabled(): boolean;
   now(): Date;
-  generateId(): string;
   current(): Promise<{
     policy: IssuancePolicy;
     principal: IssuancePrincipal;
     profile: SpProfile;
     idp: IdpConfig;
   }>;
-  prepareSigner(): Promise<SamlSigner>;
+  /** Resolves only when the signer is configured, before consent is spent. */
+  prepareIssuer(): Promise<LoginIssuer>;
   consent(approved: boolean, principal: IssuancePrincipal): Promise<void>;
   consume(principal: IssuancePrincipal): Promise<string>;
   finalize(principal: IssuancePrincipal): Promise<void>;
@@ -67,33 +85,38 @@ export async function decideLogin(
         request: tx.request,
         now: d.now(),
       });
-      const signer = await d.prepareSigner();
+      const issue = await d.prepareIssuer();
       await d.consent(approved, current.principal);
       if (!approved) return { kind: 'denied' as const };
       const started = d.now().getTime();
       // Mark before dispatch, so an unknown consume result is never retried.
       consumed = true;
       const pairwiseSubject = await d.consume(current.principal);
-      const response = await createLoginResponse(
-        {
-          ...current,
-          request: tx.request,
-          identity: {
-            pairwiseSubject,
-            email: claims.email,
-            firstName: claims.firstName,
-            lastName: claims.lastName,
-          },
-          assurance: claims.assurance,
+      const response = await issue({
+        policy: current.policy,
+        profile: current.profile,
+        idp: current.idp,
+        request: tx.request,
+        identity: {
+          pairwiseSubject,
+          email: claims.email,
+          firstName: claims.firstName,
+          lastName: claims.lastName,
         },
-        { signer, now: d.now, generateId: d.generateId }
-      );
+        assurance: claims.assurance,
+      });
+      if (
+        response.destination !== current.profile.acsUrl ||
+        response.relayState !== tx.request.relayState
+      )
+        throw new SsoError({ code: 'unavailable' });
       const final = await d.current();
       samePolicy(final.policy);
       if (
         final.idp.signingCertificate !== current.idp.signingCertificate ||
         final.profile.entityId !== current.profile.entityId ||
         final.profile.acsUrl !== current.profile.acsUrl ||
+        final.profile.nameIdFormat !== current.profile.nameIdFormat ||
         final.idp.entityId !== current.idp.entityId
       )
         throw new SsoError({ code: 'forbidden' });

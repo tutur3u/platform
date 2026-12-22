@@ -85,12 +85,16 @@ export async function createLoginResponse(
     subject,
     SAML.assertion,
     'saml:NameID',
-    {
-      Format: SAML.persistent,
-      NameQualifier: idp.entityId,
-      SPNameQualifier: profile.entityId,
-    },
-    identity.pairwiseSubject
+    profile.nameIdFormat === SAML.email
+      ? { Format: SAML.email }
+      : {
+          Format: SAML.persistent,
+          NameQualifier: idp.entityId,
+          SPNameQualifier: profile.entityId,
+        },
+    profile.nameIdFormat === SAML.email
+      ? identity.email
+      : identity.pairwiseSubject
   );
   const confirmation = append(
     subject,

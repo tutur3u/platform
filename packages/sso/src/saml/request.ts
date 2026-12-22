@@ -155,7 +155,10 @@ export function parseAuthnRequest(
     restrictAttributes(policy[0], ['Format', 'AllowCreate']);
     requireProtocol(
       children(policy[0]).length === 0 &&
-        policy[0].getAttribute('Format') === profile.nameIdFormat,
+        // `unspecified` leaves the choice to the identity provider.
+        [null, SAML.unspecified, profile.nameIdFormat].some(
+          (format) => format === policy[0]?.getAttribute('Format')
+        ),
       'NAME_ID_POLICY'
     );
     allowCreate = booleanAttribute(policy[0], 'AllowCreate', false);

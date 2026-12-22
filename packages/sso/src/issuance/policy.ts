@@ -9,7 +9,9 @@ export class SsoError extends Data.TaggedError('SsoError')<{
     | 'mfa_required'
     | 'expired'
     | 'disabled'
-    | 'session_changed';
+    | 'session_changed'
+    | 'name_required'
+    | 'email_review_required';
 }> {}
 
 export interface IssuancePolicy {
@@ -19,16 +21,20 @@ export interface IssuancePolicy {
   domains: string[];
   member: boolean;
   assigned: boolean;
+  /** The current confirmed email is the one approved for this person. */
+  emailApproved: boolean;
   keyId: string;
   keyRevision: number;
+  kid: string;
 }
 
 export const principalSchema = z.object({
   userId: z.uuid(),
   sessionId: z.string().min(1),
   email: z.email().max(254),
-  firstName: identitySchema.shape.firstName,
-  lastName: identitySchema.shape.lastName,
+  // Null when the person has not supplied the name; it is never invented.
+  firstName: identitySchema.shape.firstName.nullable(),
+  lastName: identitySchema.shape.lastName.nullable(),
   emailConfirmed: z.boolean(),
   accountAllowed: z.boolean(),
   factorCurrent: z.boolean(),
@@ -66,6 +72,10 @@ export function authorizeIdentity(input: {
   ) {
     throw new SsoError({ code: 'mfa_required' });
   }
+  if (!policy.emailApproved)
+    throw new SsoError({ code: 'email_review_required' });
+  if (p.firstName === null || p.lastName === null)
+    throw new SsoError({ code: 'name_required' });
   return {
     email: p.email,
     firstName: p.firstName,

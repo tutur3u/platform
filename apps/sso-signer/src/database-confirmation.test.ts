@@ -1,3 +1,4 @@
+import { SAML } from '@tuturuuu/sso';
 import { fieldsHash } from '@tuturuuu/sso/signer-permit';
 import { serviceProvider } from '@tuturuuu/sso/testing';
 import { describe, expect, it, vi } from 'vitest';
@@ -23,6 +24,7 @@ function rowFor(input: SignInput): ConfirmedFields {
     given_name: input.attributes.firstName,
     family_name: input.attributes.lastName,
     kid: input.kid,
+    name_id_format: input.profile.nameIdFormat,
   };
 }
 
@@ -126,6 +128,7 @@ describe('database transaction confirmation', () => {
       given_name: 'Other',
       family_name: 'Person',
       kid: 'other-kid',
+      name_id_format: SAML.email,
     };
     for (const key of Object.keys(changed) as (keyof ConfirmedFields)[]) {
       const confirmation = createDatabaseConfirmation({
@@ -169,6 +172,7 @@ describe('database transaction confirmation', () => {
       [row],
       { ...row, extra: 'x' },
       { ...row, given_name: null },
+      { ...row, name_id_format: undefined },
       { ...row, subject: fields.client },
       JSON.stringify(row),
     ]) {

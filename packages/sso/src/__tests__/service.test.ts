@@ -2,8 +2,11 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   decideLogin,
   type IssuanceDependencies,
+  type LoginIssuer,
   type LoginTransaction,
 } from '../issuance/service';
+import { SAML } from '../contracts';
+import { createLoginResponse } from '../saml/response';
 import { type Fixture, fixture, serviceProvider } from './fixture';
 import { actor, policy } from './issuance-fixture';
 
@@ -11,6 +14,14 @@ let f: Fixture;
 beforeAll(() => {
   f = fixture();
 });
+const issuer =
+  (signer = f.signer, now = () => f.now): LoginIssuer =>
+  (statement) =>
+    createLoginResponse(statement, {
+      signer,
+      now,
+      generateId: () => `_${crypto.randomUUID()}`,
+    });
 function setup() {
   let consumed = false;
   let consent: boolean | undefined;
@@ -33,9 +44,8 @@ function setup() {
   const d: IssuanceDependencies = {
     enabled: () => true,
     now: () => f.now,
-    generateId: () => `_${crypto.randomUUID()}`,
     current: vi.fn(current),
-    prepareSigner: vi.fn(async () => f.signer),
+    prepareIssuer: vi.fn(async () => issuer()),
     consent: vi.fn(async (approved) => {
       if (consumed || consent !== undefined) throw Error('replay');
       consent = approved;
@@ -64,7 +74,7 @@ describe('one-use issuance orchestration', () => {
     if (result.kind !== 'issued') throw Error('expected issuance');
     const accepted = await (
       await serviceProvider(f)
-    ).accept(result.response.xml);
+    ).accept(Buffer.from(result.response.samlResponse, 'base64').toString());
     expect(accepted.nameID).toBe('ab'.repeat(32));
     expect(accepted.attributes).toEqual({
       id: 'ab'.repeat(32),
@@ -73,6 +83,35 @@ describe('one-use issuance orchestration', () => {
       lastName: actor.lastName,
     });
     expect(d.finalize).toHaveBeenCalledTimes(1);
+  });
+  it.each([
+    ['name_required', 'firstName'],
+    ['name_required', 'lastName'],
+    ['email_review_required', 'emailApproved'],
+  ] as const)('refuses with %s before consent: %s', async (code, field) => {
+    const { tx, d, principal } = setup();
+    d.current = async () => ({
+      policy: { ...policy, emailApproved: field !== 'emailApproved' },
+      principal: {
+        ...principal,
+        ...(field === 'emailApproved' ? {} : { [field]: null }),
+      },
+      profile: f.profile,
+      idp: f.idp,
+    });
+    await expect(decideLogin(tx, true, d)).rejects.toMatchObject({ code });
+    expect(d.prepareIssuer).not.toHaveBeenCalled();
+    expect(d.consent).not.toHaveBeenCalled();
+    expect(d.consume).not.toHaveBeenCalled();
+  });
+  it('withholds a response addressed to another destination', async () => {
+    const { tx, d } = setup();
+    d.prepareIssuer = async () => async (statement) => ({
+      ...(await issuer()(statement)),
+      destination: 'https://evil.example.test/acs',
+    });
+    await expect(decideLogin(tx, true, d)).rejects.toThrow();
+    expect(d.finalize).not.toHaveBeenCalled();
   });
   it('denial records consent and never signs or consumes an assertion', async () => {
     const { tx, d } = setup();
@@ -108,7 +147,7 @@ describe('one-use issuance orchestration', () => {
     if (kind === 'disabled') d.enabled = () => false;
     if (kind === 'expired') tx.expiresAt = f.now.toISOString();
     if (kind === 'missing key')
-      d.prepareSigner = async () => {
+      d.prepareIssuer = async () => {
         throw Error('missing');
       };
     if (kind === 'audit unavailable')
@@ -120,7 +159,7 @@ describe('one-use issuance orchestration', () => {
         throw Error('unknown');
       };
     if (kind === 'signer fails')
-      d.prepareSigner = async () => () => {
+      d.prepareIssuer = async () => () => {
         throw Error('sign failed');
       };
     await expect(decideLogin(tx, true, d)).rejects.toThrow();
@@ -134,6 +173,8 @@ describe('one-use issuance orchestration', () => {
     'account switched',
     'recovery',
     'email changed',
+    'email approval withdrawn',
+    'NameID format changed',
   ])('rechecks after signing: %s', async (kind) => {
     const { tx, d, current } = setup();
     const final = await current();
@@ -149,6 +190,10 @@ describe('one-use issuance orchestration', () => {
     if (kind === 'account switched')
       second.principal.userId = crypto.randomUUID();
     if (kind === 'recovery') second.principal.accountAllowed = false;
+    if (kind === 'email approval withdrawn')
+      second.policy.emailApproved = false;
+    if (kind === 'NameID format changed')
+      second.profile = { ...second.profile, nameIdFormat: SAML.email };
     if (kind === 'email changed')
       second.principal.email = 'changed@example.test';
     d.current = vi
@@ -163,9 +208,9 @@ describe('one-use issuance orchestration', () => {
     const { tx, d } = setup();
     let on = true;
     d.enabled = () => on;
-    d.prepareSigner = async () => (input) => {
+    d.prepareIssuer = async () => (statement) => {
       on = false;
-      return f.signer(input);
+      return issuer()(statement);
     };
     await expect(decideLogin(tx, true, d)).rejects.toThrow();
     expect(d.finalize).not.toHaveBeenCalled();
@@ -176,6 +221,7 @@ describe('one-use issuance orchestration', () => {
       const { tx, d, principal } = setup();
       let now = new Date(Math.floor(f.now.getTime() / 1000) * 1000);
       d.now = () => now;
+      d.prepareIssuer = async () => issuer(f.signer, () => now);
       const started = now.getTime();
       principal.mfaAt -= age;
       principal.primaryAt = principal.mfaAt - 1;

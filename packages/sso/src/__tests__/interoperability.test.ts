@@ -50,6 +50,22 @@ describe('real signed IdP response to independent Node-SAML SP', () => {
     expect(Date.parse(result.expiresAt) - f.now.getTime()).toBe(120_000);
   });
 
+  it('sends the email as an unqualified NameID when the profile selects it', async () => {
+    const profile = { ...f.profile, nameIdFormat: SAML.email };
+    const result = await f.response({
+      profile,
+      request: f.parse(undefined, 'redirect', [profile]),
+    });
+    const accepted = await (await serviceProvider(f)).accept(result.xml);
+    expect(accepted.nameID).toBe(f.identity.email);
+    expect(accepted.nameIDFormat).toBe(SAML.email);
+    expect(accepted.nameQualifier).toBeUndefined();
+    expect(accepted.spNameQualifier).toBeUndefined();
+    expect(accepted.attributes).toMatchObject({
+      id: f.identity.pairwiseSubject,
+    });
+  });
+
   it.each(['text ]]> suffix', 'Supplementary \u{1f680}', '<tag>& "quoted"'])(
     'round-trips XML-sensitive and Unicode names: %s',
     async (firstName) => {

@@ -57,7 +57,11 @@ export function signInput(f: Fixture, nowMs = Date.now()): SignInput {
       firstName: f.identity.firstName,
       lastName: f.identity.lastName,
     },
-    profile: { entityId: f.profile.entityId, acsUrl: f.profile.acsUrl },
+    profile: {
+      entityId: f.profile.entityId,
+      acsUrl: f.profile.acsUrl,
+      nameIdFormat: f.profile.nameIdFormat,
+    },
     idp: { entityId: f.idp.entityId, ssoUrl: f.idp.ssoUrl },
     request: {
       id: f.request.id,

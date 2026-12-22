@@ -27,6 +27,7 @@
  * unexpected throw anywhere answers the coded `misconfigured`.
  */
 import type { SamlSigner } from '@tuturuuu/sso';
+import { SIGN_PATH } from '@tuturuuu/sso/signer-client';
 import { buildSignedResponse, type SignerFactory } from './build-response';
 import type { SignerEnvironment } from './environment';
 import type { FenceMode } from './fence-store';
@@ -40,7 +41,7 @@ import { TRANSACTION_CLAIM_TTL_MS } from './replay-store';
 import { MAX_CLOCK_SKEW_MS, verifyRequestAuth } from './request-auth';
 import type { TransactionConfirmation } from './transaction-confirmation';
 
-export const SIGN_PATH = '/v1/saml/sign';
+export { SIGN_PATH };
 export const MAX_BODY_BYTES = 16_384;
 
 export type SignHandlerDeps = Readonly<{

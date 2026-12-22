@@ -154,6 +154,7 @@ describe('finalization permit', () => {
       'notOnOrAfter',
       'profile.acsUrl',
       'profile.entityId',
+      'profile.nameIdFormat',
       'protocol',
       'request.forceAuthn',
       'request.id',

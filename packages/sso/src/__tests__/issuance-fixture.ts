@@ -8,8 +8,10 @@ export const policy: IssuancePolicy = {
   domains: ['example.test'],
   member: true,
   assigned: true,
+  emailApproved: true,
   keyId: '00000000-0000-4000-8000-000000000003',
   keyRevision: 1,
+  kid: 'pilot',
 };
 export const actor: IssuancePrincipal = {
   userId: '00000000-0000-4000-8000-000000000004',

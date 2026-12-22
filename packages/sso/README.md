@@ -48,9 +48,10 @@ failing a digest. This harness does not substitute for Claude/WorkOS acceptance.
   metadata fetching or arbitrary certificate URL resolution occurs.
 - `parseAuthnRequest`: Redirect raw DEFLATE/base64 or POST base64, strict XML
   namespace/root/structure checks, unique IDs/parameters, five-minute freshness,
-  30-second future skew, exact destination/issuer/ACS, persistent NameID and only
+  30-second future skew, exact destination/issuer/ACS, the profile's NameID
+  format (or one left unspecified) and only
   exact REFEDS MFA requested context. Unsupported contexts, indices, extensions,
-  `SPNameQualifier`, email NameID and passive requests fail closed. Omitted
+  `SPNameQualifier`, any other NameID format and passive requests fail closed. Omitted
   NameIDPolicy or AllowCreate defaults to false for both bindings, including
   signed requests; only explicit true/1 allows later subject allocation.
 - Request-signature policy is explicit: `required` pins an RSA certificate and
@@ -81,10 +82,12 @@ failing a digest. This harness does not substitute for Claude/WorkOS acceptance.
   `aal2`, refreshed JWT `iat`, or enrolled factor is insufficient.
 - `createIdpMetadata`: the signing certificate first, then up to two optional
   `rolloverCertificates` (each a separate signing `KeyDescriptor`, current and
-  distinct, never used to sign), persistent format and both request bindings;
+  distinct, never used to sign), the client's NameID format and both request bindings;
   no SLO. Metadata alone does not enable any service. The global
   `WantAuthnRequestsSigned=false` allows per-SP policy; registered profiles still
   enforce required signatures individually.
+- `@tuturuuu/sso/signer-client`: the caller's side of the signer Worker: request
+  HMAC, permit and one bounded call. The Worker imports the same wire form.
 - `@tuturuuu/sso/node-signer`: dedicated RSA key/certificate matching adapter.
   Resolve private keys only in a future server composition boundary, separate
   from Supabase/session secrets. Config and metadata contain public certs only.

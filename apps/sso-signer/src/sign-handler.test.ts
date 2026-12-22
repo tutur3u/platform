@@ -57,6 +57,23 @@ describe('sign handler end to end', () => {
     expect(result.relayState).toBe('opaque-handle');
   });
 
+  it('signs the email NameID of a client that uses it', async () => {
+    const h = await signerHarness();
+    const input = signInput(h.f);
+    const response = await h.handle(
+      await h.validRequest({
+        ...input,
+        profile: { ...input.profile, nameIdFormat: SAML.email },
+      })
+    );
+    const { samlResponse } = await body(response);
+    const profile = await (
+      await serviceProvider(h.f)
+    ).accept(Buffer.from(String(samlResponse), 'base64').toString());
+    expect(profile.nameIDFormat).toBe(SAML.email);
+    expect(profile.nameID).toBe(h.f.identity.email);
+  });
+
   it('puts the permitted NotOnOrAfter into the assertion', async () => {
     const h = await signerHarness();
     const input = signInput(h.f);

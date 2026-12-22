@@ -39,6 +39,10 @@ describe('identity authorization intersection', () => {
     { accountAllowed: false },
     { email: 'other@evil.test' },
     { email: 'member@sub.example.test' },
+    { email: 'member@example.test.evil.test' },
+    { email: 'member@notexample.test' },
+    { email: 'member@examp1e.test' },
+    { email: '"member@example.test"@evil.test' },
     { factorCurrent: false },
     { mfaAt: now.getTime() / 1000 - 601 },
     { mfaAt: now.getTime() / 1000 + 1 },
@@ -83,5 +87,36 @@ describe('identity authorization intersection', () => {
         authorizeIdentity({ policy, principal: actor, request, now })
       ).sort()
     ).toEqual(['assurance', 'email', 'firstName', 'lastName']);
+  });
+  it.each([
+    [{ emailApproved: false }, {}, 'email_review_required'],
+    [{}, { firstName: null }, 'name_required'],
+    [{}, { lastName: null }, 'name_required'],
+    // The name form opens only once every other rule has passed.
+    [{ emailApproved: false }, { firstName: null }, 'email_review_required'],
+    [{ assigned: false }, { firstName: null }, 'forbidden'],
+  ])('names the refusal for %j %j', (policyChange, change, code) => {
+    let refusal: unknown;
+    try {
+      authorizeIdentity({
+        policy: { ...policy, ...policyChange },
+        principal: { ...actor, ...change },
+        request,
+        now,
+      });
+    } catch (error) {
+      refusal = error;
+    }
+    expect(refusal).toMatchObject({ code });
+  });
+  it('compares the domain without regard to case', () => {
+    expect(
+      authorizeIdentity({
+        policy,
+        principal: { ...actor, email: 'Member@EXAMPLE.test' },
+        request,
+        now,
+      }).email
+    ).toBe('Member@EXAMPLE.test');
   });
 });
