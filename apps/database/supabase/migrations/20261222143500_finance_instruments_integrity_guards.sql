@@ -8,6 +8,177 @@ begin;
 set local lock_timeout = '5s';
 set local statement_timeout = '30s';
 
+-- Stop before changing anything unless the earlier instrument migrations are all
+-- here. Reads the catalogs only and repairs nothing. A clean run is the evidence
+-- that the tables, triggers, row security and grants below are in place.
+do $base$
+declare
+  v_problems text;
+begin
+  with expected_tables (name, service_privileges, columns) as (values
+    ('finance_instrument_products', 'SELECT INSERT UPDATE',
+       'id ws_id kind issuer_name product_name currency face_value '
+       'underlying_term_months coupon_interval_months coupon_record_rule '
+       'rounding_mode day_count holding_wallet_id created_by created_at '
+       'archived_at'),
+    ('finance_instrument_series', 'SELECT INSERT UPDATE',
+       'id ws_id product_id series_code coupon_rate issue_date maturity_date '
+       'note created_by created_at updated_at'),
+    ('finance_instrument_series_coupon_dates', 'SELECT INSERT DELETE',
+       'id ws_id series_id pay_date amount_per_certificate source note '
+       'created_by created_at'),
+    ('finance_rate_tables', 'SELECT INSERT UPDATE',
+       'id ws_id product_id version effective_from effective_to status source '
+       'note created_by created_at'),
+    ('finance_rate_table_bands', 'SELECT INSERT DELETE',
+       'ws_id table_id band_index min_days max_days'),
+    ('finance_rate_table_tiers', 'SELECT INSERT DELETE',
+       'ws_id table_id tier_index min_amount max_amount'),
+    ('finance_rate_table_cells', 'SELECT INSERT DELETE',
+       'ws_id table_id band_index tier_index annual_rate'),
+    ('finance_instrument_lots', 'SELECT INSERT UPDATE',
+       'id ws_id product_id series_id rate_table_id tier_index quantity '
+       'face_value purchase_date underlying_series coupon_anchor_date '
+       'seller_name bank_reference is_confidential parent_lot_id status '
+       'idempotency_fingerprint idempotency_snapshot created_by created_at '
+       'updated_at'),
+    ('finance_instrument_coupons', 'SELECT INSERT UPDATE',
+       'id ws_id lot_id pay_date receipt_sequence quantity_held '
+       'amount_per_certificate amount status source review_reason '
+       'receipt_description receiving_wallet_id transaction_id '
+       'idempotency_fingerprint idempotency_snapshot created_by created_at'),
+    ('finance_instrument_disposals', 'SELECT INSERT UPDATE',
+       'id ws_id lot_id child_lot_id disposal_date quantity days_held '
+       'band_index applied_rate principal_returned table_return coupons_netted '
+       'bank_adjustment bank_adjustment_by bank_adjustment_at proceeds '
+       'counterparty_name receiving_wallet_id source status '
+       'idempotency_fingerprint idempotency_snapshot created_by created_at'),
+    ('finance_instrument_transactions', 'SELECT INSERT DELETE',
+       'id ws_id lot_id coupon_id disposal_id transaction_id role ownership '
+       'created_at')
+  ),
+  tables as (
+    select e.*, to_regclass('private.' || e.name)::oid as oid
+    from expected_tables e
+  ),
+  expected_triggers (name, on_table, runs) as (values
+    ('finance_instrument_tx_ws_guard_tr', 'private.finance_instrument_transactions',
+      'trg_finance_instrument_tx_ws_guard'),
+    ('finance_rate_table_immutability_tr', 'private.finance_rate_tables',
+      'trg_finance_rate_table_immutability'),
+    ('finance_rate_table_bands_immutability_tr', 'private.finance_rate_table_bands',
+      'trg_finance_rate_table_grid_immutability'),
+    ('finance_rate_table_tiers_immutability_tr', 'private.finance_rate_table_tiers',
+      'trg_finance_rate_table_grid_immutability'),
+    ('finance_rate_table_cells_immutability_tr', 'private.finance_rate_table_cells',
+      'trg_finance_rate_table_grid_immutability'),
+    ('finance_instrument_lot_guard_tr', 'private.finance_instrument_lots',
+      'trg_finance_instrument_lot_guard'),
+    ('wallet_transaction_instrument_link_guard_tr', 'public.wallet_transactions',
+      'trg_wallet_transaction_instrument_link_guard')
+  ),
+  functions as (
+    select e.name, p.oid
+    from unnest(array[
+      'finance_instrument_lot_chain_confidential',
+      'trg_finance_instrument_tx_ws_guard',
+      'trg_finance_rate_table_immutability',
+      'trg_finance_rate_table_grid_immutability',
+      'trg_finance_instrument_lot_guard',
+      'trg_wallet_transaction_instrument_link_guard',
+      'finance_instrument_lock_lot_lineage',
+      'finance_instrument_mask_lot_response',
+      'finance_instrument_mask_coupon_response',
+      'finance_instrument_mask_disposal_response',
+      'finance_instrument_is_member',
+      'finance_instrument_actor_wallet_window',
+      'finance_instrument_assert_manage',
+      'finance_instrument_ensure_interest_category',
+      'create_finance_instrument_product',
+      'upsert_finance_instrument_series',
+      'finance_instrument_write_rate_grid',
+      'create_finance_rate_table',
+      'update_finance_draft_rate_table',
+      'activate_finance_rate_table',
+      'finance_instrument_validate_borrowed_tx',
+      'create_finance_instrument_lot',
+      'record_finance_instrument_coupon',
+      'resolve_finance_instrument_coupon_review',
+      'dispose_finance_instrument_lot',
+      'void_finance_instrument_event',
+      'finance_instrument_lot_chain_accessible',
+      'read_finance_instruments_portfolio',
+      'lookup_finance_instrument_transaction_link',
+      'update_finance_instrument_lot'
+    ]) as e (name)
+    left join pg_proc p
+      on p.proname = e.name and p.pronamespace = to_regnamespace('private')
+  ),
+  client_roles (role) as (values ('anon'), ('authenticated')),
+  problems (problem) as (
+    select format('table %s is missing', t.name) from tables t where t.oid is null
+    union all
+    select format('column %s.%s is missing', t.name, c.name)
+    from tables t cross join string_to_table(t.columns, ' ') as c (name)
+    where t.oid is not null and not exists (
+      select 1 from pg_attribute a
+      where a.attrelid = t.oid and a.attname = c.name and not a.attisdropped
+    )
+    union all
+    select format('row security is off on %s', t.name)
+    from tables t join pg_class r on r.oid = t.oid
+    where not r.relrowsecurity
+    union all
+    select format('unexpected policy on %s', t.name)
+    from tables t join pg_policy p on p.polrelid = t.oid
+    union all
+    select format('service_role cannot %s %s', p.name, t.name)
+    from tables t cross join string_to_table(t.service_privileges, ' ') as p (name)
+    where t.oid is not null
+      and not has_table_privilege('service_role', t.oid, p.name)
+    union all
+    select format('%s can use table %s', c.role, t.name)
+    from tables t cross join client_roles c
+    where t.oid is not null and (
+      has_table_privilege(c.role, t.oid, 'DELETE, TRUNCATE, TRIGGER')
+      or has_any_column_privilege(
+        c.role, t.oid, 'SELECT, INSERT, UPDATE, REFERENCES'
+      )
+    )
+    union all
+    select format('trigger %s is missing or off', e.name)
+    from expected_triggers e
+    where not exists (
+      select 1 from pg_trigger t join pg_proc p on p.oid = t.tgfoid
+      where t.tgrelid = to_regclass(e.on_table) and t.tgname = e.name
+        and t.tgenabled in ('O', 'A') and p.proname = e.runs
+        and p.pronamespace = to_regnamespace('private')
+    )
+    union all
+    select format('function %s is missing', f.name) from functions f where f.oid is null
+    union all
+    select format('service_role cannot execute %s', f.name)
+    from functions f
+    where f.oid is not null
+      and not has_function_privilege('service_role', f.oid, 'EXECUTE')
+    union all
+    select format('%s can execute %s', c.role, f.name)
+    from functions f cross join client_roles c
+    where f.oid is not null and has_function_privilege(c.role, f.oid, 'EXECUTE')
+    union all
+    select 'service_role cannot use schema private'
+    where not has_schema_privilege('service_role', 'private', 'USAGE')
+  )
+  select string_agg(problem, '; ' order by problem) into v_problems from problems;
+
+  if v_problems is not null then
+    raise exception using
+      errcode = '55000',
+      message = 'Finance instruments base is incomplete, so nothing was changed: ' || v_problems;
+  end if;
+end;
+$base$;
+
 -- Amounts are stored without a currency of their own, so every wallet an
 -- instrument touches must hold the product's currency. A wallet that is not in
 -- the workspace is left to the ownership checks, which answer without saying
