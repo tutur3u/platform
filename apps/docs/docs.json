@@ -704,6 +704,7 @@
                   "reference/repository/routes/cron-control",
                   "reference/repository/routes/database",
                   "reference/repository/routes/deploy-coordinator",
+                  "reference/repository/routes/desktop",
                   "reference/repository/routes/devbox-control",
                   "reference/repository/routes/discord",
                   "reference/repository/routes/docs",

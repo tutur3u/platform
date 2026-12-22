@@ -242,6 +242,7 @@ export const PRODUCTION_FLEET = {
   'fleet-status': inactive('disabled and unrouted; deployment requires ACK'),
   redis: inactive('local infrastructure, not a Worker'),
   mobile: inactive('store releases, not a Worker'),
+  desktop: inactive('Electron app releases, not a Worker'),
   'easy-learning-center': inactive('partner store releases, not a Worker'),
   lumen: inactive('desktop releases (lumen-release.yaml), not a Worker'),
   docs: inactive('Mintlify, not a Worker'),
