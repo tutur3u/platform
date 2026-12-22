@@ -1,4 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { RowData } from '@tanstack/react-table';
 import {
   cleanup,
   fireEvent,
@@ -26,7 +27,7 @@ const api = vi.hoisted(() => ({
 vi.mock('@tuturuuu/internal-api/inventory', () => api);
 
 vi.mock('./operations-table', () => ({
-  OperationsTable: <Row,>({
+  OperationsTable: <Row extends RowData>({
     columns,
     getRowId,
     rows,
