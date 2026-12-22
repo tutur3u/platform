@@ -9,6 +9,8 @@ const contact = {
   email: 'person@example.invalid',
   phone: '000',
   national_id: 'synthetic-id',
+  balance: 10,
+  referred_by: 'contact-2',
 };
 const contract = {
   id: 'contract-1',
@@ -144,7 +146,13 @@ describe('workforce contact reads', () => {
       await (await one()).json(),
     ]) {
       expect(body.full_name).toBe('Synthetic Person');
-      for (const field of ['email', 'phone', 'national_id'])
+      for (const field of [
+        'email',
+        'phone',
+        'national_id',
+        'balance',
+        'referred_by',
+      ])
         expect(body).not.toHaveProperty(field);
     }
     expect(state.filters.map(([name]) => name)).not.toContain(
@@ -155,7 +163,10 @@ describe('workforce contact reads', () => {
     expect((await (await list('?q=person')).json()).data[0].email).toBe(
       contact.email
     );
-    expect((await (await one()).json()).national_id).toBe(contact.national_id);
+    expect(await (await one()).json()).toMatchObject({
+      national_id: contact.national_id,
+      balance: contact.balance,
+    });
   });
 
   it('shows people their own full contact', async () => {
