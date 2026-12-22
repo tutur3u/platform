@@ -21,6 +21,7 @@ import 'package:mobile/data/models/finance/wallet.dart';
 import 'package:mobile/data/repositories/finance_pending_overlay.dart';
 import 'package:mobile/data/repositories/finance_repository.dart';
 import 'package:mobile/data/sources/api_client.dart';
+import 'package:mobile/features/finance/finance_delete_errors.dart';
 import 'package:mobile/features/finance/finance_permissions.dart';
 import 'package:mobile/features/finance/utils/wallet_ordering.dart';
 import 'package:mobile/features/finance/widgets/finance_modal_scaffold.dart';
@@ -426,12 +427,13 @@ class _WalletsViewState extends State<_WalletsView> {
         cancelLabel: l10n.commonCancel,
         confirmLabel: l10n.financeDeleteWallet,
         toastContext: toastContext,
-        onConfirm: () async {
-          await context.read<FinanceRepository>().deleteWallet(
+        onConfirm: () => runFinanceDelete(
+          l10n,
+          () => context.read<FinanceRepository>().deleteWallet(
             wsId: wsId,
             walletId: wallet.id,
-          );
-        },
+          ),
+        ),
       ),
     );
 

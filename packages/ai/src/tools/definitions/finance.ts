@@ -55,7 +55,8 @@ export const financeToolDefinitions = {
   }),
 
   delete_wallet: tool({
-    description: 'Delete a wallet.',
+    description:
+      'Delete a wallet and all of its own transactions. Refused when the wallet has transfers with another wallet.',
     inputSchema: z.object({
       walletId: z.guid().describe('Wallet UUID'),
     }),
@@ -134,7 +135,8 @@ export const financeToolDefinitions = {
   }),
 
   delete_transaction_category: tool({
-    description: 'Delete a transaction category.',
+    description:
+      'Delete a transaction category. Refused while transactions, invoices or budgets still use it.',
     inputSchema: z.object({
       categoryId: z.guid().describe('Category UUID'),
     }),

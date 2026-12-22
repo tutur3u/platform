@@ -19,6 +19,7 @@ import 'package:mobile/data/models/finance/category.dart';
 import 'package:mobile/data/models/finance/tag.dart';
 import 'package:mobile/data/repositories/finance_repository.dart';
 import 'package:mobile/data/sources/api_client.dart';
+import 'package:mobile/features/finance/finance_delete_errors.dart';
 import 'package:mobile/features/finance/finance_permissions.dart';
 import 'package:mobile/features/finance/widgets/finance_modal_scaffold.dart';
 import 'package:mobile/features/finance/widgets/finance_shell_actions.dart';
@@ -319,12 +320,13 @@ class _TransactionCategoriesViewState
             cancelLabel: l10n.commonCancel,
             confirmLabel: l10n.financeDeleteCategory,
             toastContext: toastContext,
-            onConfirm: () async {
-              await repository.deleteCategory(
+            onConfirm: () => runFinanceDelete(
+              l10n,
+              () => repository.deleteCategory(
                 wsId: wsId,
                 categoryId: category.id,
-              );
-            },
+              ),
+            ),
           ),
         ) ??
         false;

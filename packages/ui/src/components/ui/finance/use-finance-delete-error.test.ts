@@ -1,0 +1,18 @@
+import { renderHook } from '@testing-library/react';
+import { expect, it, vi } from 'vitest';
+import { useFinanceDeleteError } from './use-finance-delete-error';
+
+vi.mock('next-intl', () => ({
+  useTranslations: () => (key: string) => key,
+}));
+
+it.each([
+  ['TRANSACTION_CATEGORY_IN_USE', 'ws-transaction-categories.category_in_use'],
+  ['WALLET_HAS_TRANSFERS', 'ws-wallets.wallet_has_transfers'],
+  ['DELETE_CHECK_FAILED', 'fallback'],
+  [undefined, 'server message'],
+])('maps %s to its text', (code, expected) => {
+  const { result } = renderHook(() => useFinanceDeleteError());
+  const error = Object.assign(new Error('server message'), { code });
+  expect(result.current(error, 'fallback')).toBe(expected);
+});

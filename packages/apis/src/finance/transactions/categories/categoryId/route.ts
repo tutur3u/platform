@@ -1,3 +1,4 @@
+import { deleteUnusedTransactionCategory } from '@tuturuuu/utils/finance/safe-delete';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import {
@@ -146,18 +147,16 @@ export async function DELETE(
     );
   }
 
-  const { error } = await sbAdmin
-    .from('transaction_categories')
-    .delete()
-    .eq('id', categoryId)
-    .eq('ws_id', normalizedWsId);
+  const failure = await deleteUnusedTransactionCategory({
+    categoryId,
+    db: sbAdmin,
+    sbAdmin,
+    wsId: normalizedWsId,
+  });
 
-  if (error) {
-    console.log(error);
-    return NextResponse.json(
-      { message: 'Error deleting transaction category' },
-      { status: 500 }
-    );
+  if (failure) {
+    const { status, ...body } = failure;
+    return NextResponse.json(body, { status });
   }
 
   return NextResponse.json({ message: 'success' });

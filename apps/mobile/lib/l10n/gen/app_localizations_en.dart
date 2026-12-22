@@ -4971,7 +4971,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get financeDeleteCategory => 'Delete category';
 
   @override
-  String get financeDeleteCategoryConfirm => 'Delete this category?';
+  String get financeDeleteCategoryConfirm =>
+      'Delete this category? Only a category that nothing uses can be deleted.';
+
+  @override
+  String get financeDeleteCategoryInUse =>
+      'This category is still in use, so it can\'t be deleted. Move its transactions, invoices and budgets to another category first. Some may be in wallets you can\'t see.';
 
   @override
   String get financeDeleteTag => 'Delete tag';
@@ -4989,7 +4994,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get financeDeleteWallet => 'Delete wallet';
 
   @override
-  String get financeDeleteWalletConfirm => 'Delete this wallet?';
+  String get financeDeleteWalletConfirm =>
+      'Delete this wallet? All of its transactions and invoices will be deleted too.';
+
+  @override
+  String get financeDeleteWalletHasTransfers =>
+      'This wallet has transfers with another wallet, so it can\'t be deleted. Archive it instead.';
 
   @override
   String get financeDescription => 'Description';

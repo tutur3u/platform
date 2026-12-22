@@ -9376,8 +9376,14 @@ abstract class AppLocalizations {
   /// No description provided for @financeDeleteCategoryConfirm.
   ///
   /// In en, this message translates to:
-  /// **'Delete this category?'**
+  /// **'Delete this category? Only a category that nothing uses can be deleted.'**
   String get financeDeleteCategoryConfirm;
+
+  /// No description provided for @financeDeleteCategoryInUse.
+  ///
+  /// In en, this message translates to:
+  /// **'This category is still in use, so it can't be deleted. Move its transactions, invoices and budgets to another category first. Some may be in wallets you can't see.'**
+  String get financeDeleteCategoryInUse;
 
   /// No description provided for @financeDeleteTag.
   ///
@@ -9412,8 +9418,14 @@ abstract class AppLocalizations {
   /// No description provided for @financeDeleteWalletConfirm.
   ///
   /// In en, this message translates to:
-  /// **'Delete this wallet?'**
+  /// **'Delete this wallet? All of its transactions and invoices will be deleted too.'**
   String get financeDeleteWalletConfirm;
+
+  /// No description provided for @financeDeleteWalletHasTransfers.
+  ///
+  /// In en, this message translates to:
+  /// **'This wallet has transfers with another wallet, so it can't be deleted. Archive it instead.'**
+  String get financeDeleteWalletHasTransfers;
 
   /// No description provided for @financeDescription.
   ///

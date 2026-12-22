@@ -1,4 +1,8 @@
 import type { TablesInsert, TablesUpdate } from '@tuturuuu/types';
+import {
+  deleteUnusedTransactionCategory,
+  deleteWalletWithoutTransfers,
+} from '@tuturuuu/utils/finance/safe-delete';
 import { z } from 'zod';
 import type { MiraToolContext } from '../mira-tools';
 import { getWorkspaceContextWorkspaceId } from '../workspace-context';
@@ -280,14 +284,18 @@ export async function executeDeleteWallet(
 ) {
   const walletId = args.walletId as string;
 
-  const { error } = await ctx.supabase
-    .schema('private')
-    .from('workspace_wallets')
-    .delete()
-    .eq('id', walletId)
-    .eq('ws_id', getWorkspaceContextWorkspaceId(ctx));
+  // Loaded on use, so importing this module does not pull in server-only code.
+  const { resolveToolAdminClient } =
+    await import('./helpers/tool-admin-client');
 
-  if (error) return { error: error.message };
+  const failure = await deleteWalletWithoutTransfers({
+    db: ctx.supabase,
+    sbAdmin: await resolveToolAdminClient(ctx),
+    walletId,
+    wsId: getWorkspaceContextWorkspaceId(ctx),
+  });
+
+  if (failure) return { error: failure.message };
   return { success: true, message: `Wallet ${walletId} deleted` };
 }
 
@@ -535,13 +543,17 @@ export async function executeDeleteTransactionCategory(
 ) {
   const categoryId = args.categoryId as string;
 
-  const { error } = await ctx.supabase
-    .from('transaction_categories')
-    .delete()
-    .eq('id', categoryId)
-    .eq('ws_id', getWorkspaceContextWorkspaceId(ctx));
+  const { resolveToolAdminClient } =
+    await import('./helpers/tool-admin-client');
 
-  if (error) return { error: error.message };
+  const failure = await deleteUnusedTransactionCategory({
+    categoryId,
+    db: ctx.supabase,
+    sbAdmin: await resolveToolAdminClient(ctx),
+    wsId: getWorkspaceContextWorkspaceId(ctx),
+  });
+
+  if (failure) return { error: failure.message };
   return { success: true, message: `Category ${categoryId} deleted` };
 }
 
