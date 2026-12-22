@@ -1,7 +1,7 @@
 ---
 title: "Pre-push checks"
 description: "What the commit hook, the push hook and the changed-files gate check, and how to read a skipped check."
-updatedAt: "2026-12-17"
+updatedAt: "2026-12-22"
 audience: developers
 ---
 
@@ -48,6 +48,41 @@ The Meet durable room suite requires emitted JavaScript and declarations from
 `@tuturuuu/types` and `@tuturuuu/supabase`. On a cold checkout the gate fails
 before starting the suite and prints the scoped CI build command. Prepare
 those outputs on an admitted validation host before running the gate there.
+
+### Overlapping steps on a gate host
+
+Steps run one at a time by default. On a host with spare cores,
+`CHECK_CHANGED_CONCURRENCY` lets them overlap:
+
+```bash
+CHECK_CHANGED_CONCURRENCY=6 bun check:changed --base <ref>
+```
+
+The value, from 1 to 16, is the number of source scans that may run at once.
+Beside them run at most one `node --test` batch and one workspace check (a
+Vitest or Bun test step, or the type-check). Each step still runs, and its
+output, place in the report and effect on the exit code stay the same. A failed
+step stops no other step. Ctrl-C or a termination signal ends every running
+command.
+
+`scripts/check-changed/step-footprints.js` records what each step reads and
+writes. Two steps overlap only when neither writes what the other reads;
+otherwise they keep their planned order:
+
+- The type-check rewrites `dist`, so it waits for the Vitest and Bun steps, which
+  load it. It also waits for a `node --test` batch, unless every file in it is
+  known not to need a build: CI runs it without one, or it and its imports use
+  only relative files and Node modules, start no process and never name `dist`.
+- A `node --test` batch that creates files in the source tree overlaps nothing.
+- A batch with a test from `TIMING_SENSITIVE_TESTS` in
+  `scripts/run-script-tests.js` runs alone.
+- A step that the file does not list, such as the Flutter, Dart and Python
+  steps, runs alone. Read what a new step does before listing it.
+
+Hooks, `--fail-fast` and `--checker tsrs` ignore the setting. So does a run that
+the broker has not admitted as a whole, unless it passes `--no-ttr`, because
+each heavy step would queue for its own slot. The setting changes neither
+`TURBO_CONCURRENCY` nor the worker limits of Vitest and `node --test`.
 
 ## What runs for which paths
 

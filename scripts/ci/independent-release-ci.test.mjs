@@ -385,18 +385,21 @@ test('docs-only and mobile-only pushes find ancestor Test/Type Check evidence an
 
 test('githubApi reads a response larger than the default output buffer', () => {
   // A real child process writes 2 MiB through githubApi's own exec options,
-  // twice Node's 1 MiB default that fails a large compare with ENOBUFS.
+  // twice Node's 1 MiB default that fails a large compare with ENOBUFS. Only
+  // the time limit is left out: it would measure how fast the host starts Node.
   const size = 2 * 1024 * 1024;
   const exec = (command, args, options) => {
     assert.equal(command, 'gh');
     assert.deepEqual(args, ['api', 'repos/tutur3u/platform/compare/a...b']);
+    const { timeout, ...rest } = options;
+    assert.equal(timeout, 20_000);
     return execFileSync(
       process.execPath,
       [
         '-e',
         `process.stdout.write(JSON.stringify({ status: 'ahead', files: 'x'.repeat(${size}) }))`,
       ],
-      options
+      rest
     );
   };
   const payload = githubApi(

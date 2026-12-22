@@ -6,7 +6,8 @@ const path = require('node:path');
 const { prepareVitestResult } = require('./vitest-result.js');
 const { pinVitestTsconfig } = require('./vitest-tsconfig-pin.js');
 
-function runCommand(step, context) {
+/** Yields the step's command; see drive-commands.js. */
+function* commandRequests(step, context) {
   const missing = step.requiredFiles?.filter(
     (file) =>
       !fs
@@ -53,15 +54,19 @@ function runCommand(step, context) {
       ...pin.args,
       ...(report?.args ?? []),
     ];
-    const result = context.spawn(command, args, {
-      cwd,
-      encoding: 'utf8',
-      env: report
-        ? { ...(context.env ?? process.env), ...report.env }
-        : context.env,
-      maxBuffer: 64 * 1024 * 1024,
-      ...(timeout && { timeout }),
-    });
+    const result = yield [
+      command,
+      args,
+      {
+        cwd,
+        encoding: 'utf8',
+        env: report
+          ? { ...(context.env ?? process.env), ...report.env }
+          : context.env,
+        maxBuffer: 64 * 1024 * 1024,
+        ...(timeout && { timeout }),
+      },
+    ];
     if (timeout && result.error?.code === 'ETIMEDOUT') return timedOut();
     if (result.error) return { status: 'fail', detail: result.error.message };
     const output = `${result.stdout ?? ''}${result.stderr ?? ''}`.trim();
@@ -77,4 +82,4 @@ function runCommand(step, context) {
   }
 }
 
-module.exports = { runCommand };
+module.exports = { commandRequests };

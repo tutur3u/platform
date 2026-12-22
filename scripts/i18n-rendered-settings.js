@@ -3,7 +3,10 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { readAppMessageBundle } = require('./i18n-common');
-const { collectRenderedFiles } = require('./i18n-rendered-imports');
+const {
+  collectRenderedFiles,
+  createImportCache,
+} = require('./i18n-rendered-imports');
 const { collectRequirements, flatten } = require('./i18n-rendered-keys');
 const { PAUSED_APP_DIRECTORIES } = require('./paused-runtimes');
 
@@ -121,22 +124,18 @@ function auditSettings(root, names) {
         );
   const ts = new Bun.Transpiler({ loader: 'ts' });
   const tsx = new Bun.Transpiler({ loader: 'tsx' });
-  const imports = new Map();
+  const cache = createImportCache();
   const requirements = new Map();
   const canonical = flatten(catalog(root, 'web', 'en'));
 
-  function scanImports(source, file) {
-    if (!imports.has(file)) {
-      const parser = file.endsWith('.tsx') ? tsx : ts;
-      imports.set(file, parser.scanImports(source));
-    }
-    return imports.get(file);
-  }
+  const scanImports = (source, file) =>
+    (file.endsWith('.tsx') ? tsx : ts).scanImports(source);
 
   return apps.flatMap((app) =>
     settingsSurfaces(app).map((surface) => {
       const unresolved = new Set();
       const files = collectRenderedFiles(root, `apps/${app}`, scanImports, {
+        cache,
         entryDirs: surface.entryDirs,
         entryFiles: surface.entryFiles,
         onUnresolvedImport(specifier, from) {

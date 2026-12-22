@@ -1,10 +1,12 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { splitByHostTools } = require('../host-tools.js');
-const { runCommand } = require('./run-command.js');
+const { driveAsync, driveSync } = require('./drive-commands.js');
+const { runStepsTogether } = require('./parallel-steps.js');
+const { commandRequests } = require('./run-command.js');
 const { prepareTypeCheck } = require('./type-check-prerequisites.js');
 const { typeCheckProjects } = require('./type-check.js');
-const { runTurboTypeCheck } = require('./turbo-type-check.js');
+const { typeCheckRequests } = require('./turbo-type-check.js');
 const { TSRS_PROJECTS, prefersTsrs } = require('./tsrs.js');
 const {
   compareDiagnostics,
@@ -105,27 +107,34 @@ function runTypeCheck(step, context) {
 }
 
 // Root tests this host cannot run are left out and reported as not checked.
-function runScriptTests(step, context) {
+function* scriptTestRequests(step, context) {
   const tests = step.args.filter((arg) => !arg.startsWith('-'));
   const { runnable, blocked, notice } = splitByHostTools(tests, {
     root: context.root,
     available: context.hasRuby,
   });
-  if (!notice) return runCommand(step, context);
+  if (!notice) return yield* commandRequests(step, context);
   const args = step.args.filter((arg) => !blocked.includes(arg));
   const result = runnable.length
-    ? runCommand({ ...step, args }, context)
+    ? yield* commandRequests({ ...step, args }, context)
     : null;
   return result && result.status !== 'pass'
     ? result
     : { status: 'unchecked', reason: 'tool', detail: notice };
 }
 
-function runStep(step, context) {
+function* stepRequests(step, context) {
   if (step.inline) return { status: step.inline() ? 'pass' : 'fail' };
+  if (step.typeChecks)
+    return yield* typeCheckRequests(step.typeChecks, context);
   if (step.typeCheck) return runTypeCheck(step, context);
-  if (step.id === 'script-tests') return runScriptTests(step, context);
-  return runCommand(step, context);
+  if (step.id === 'script-tests')
+    return yield* scriptTestRequests(step, context);
+  return yield* commandRequests(step, context);
+}
+
+function runStep(step, context) {
+  return driveSync(stepRequests(step, context), context.spawn);
 }
 
 const ICONS = {
@@ -147,32 +156,50 @@ function groupTypeChecks(steps, context) {
     {
       id: 'type-check',
       label: `type-check (${typeSteps.length} workspaces)`,
-      run: () => runTurboTypeCheck(typeSteps, context),
+      typeChecks: typeSteps,
       then: context.checker === 'tsrs' ? typeSteps : [],
     },
     ...steps.slice(first).filter((step) => !step.typeCheck),
   ];
 }
 
+function reportStep(step, result, milliseconds, log) {
+  const seconds = (milliseconds / 1000).toFixed(1);
+  log(
+    `${ICONS[result.status]} ${step.label} (${seconds}s)${result.detail ? ` - ${result.detail}` : ''}`
+  );
+  if (result.parityOutput) log(result.parityOutput.replace(/^/gm, '     '));
+  if (result.status === 'fail' || result.status === 'advisory') {
+    if (result.output) log(result.output.replace(/^/gm, '     '));
+    for (const hint of [step.failureHint, step.fixHint].filter(Boolean)) {
+      log(`     hint: ${hint}`);
+    }
+  }
+}
+
+/**
+ * Returns the results in planned order. With `context.concurrency` above 1 the
+ * steps overlap where their footprints allow it, and this returns a promise.
+ */
 function runChecks(steps, context, log = console.log) {
   const results = [];
   const queue = [...groupTypeChecks(steps, context)];
+  const report = (step, result, milliseconds) => {
+    results.push({ step, ...result });
+    reportStep(step, result, milliseconds, log);
+  };
+  if (context.concurrency > 1)
+    return runStepsTogether(queue, {
+      root: context.root,
+      limit: context.concurrency,
+      execute: (step, spawn) => driveAsync(stepRequests(step, context), spawn),
+      report,
+    }).then(() => results);
   while (queue.length) {
     const step = queue.shift();
     const started = Date.now();
-    const result = step.run ? step.run() : runStep(step, context);
-    const seconds = ((Date.now() - started) / 1000).toFixed(1);
-    results.push({ step, ...result });
-    log(
-      `${ICONS[result.status]} ${step.label} (${seconds}s)${result.detail ? ` - ${result.detail}` : ''}`
-    );
-    if (result.parityOutput) log(result.parityOutput.replace(/^/gm, '     '));
-    if (result.status === 'fail' || result.status === 'advisory') {
-      if (result.output) log(result.output.replace(/^/gm, '     '));
-      for (const hint of [step.failureHint, step.fixHint].filter(Boolean)) {
-        log(`     hint: ${hint}`);
-      }
-    }
+    const result = runStep(step, context);
+    report(step, result, Date.now() - started);
     if (result.status === 'pass' && step.then) queue.unshift(...step.then);
     if (result.status === 'fail' && context.failFast) break;
   }

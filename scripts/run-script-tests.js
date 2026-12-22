@@ -279,6 +279,7 @@ module.exports = {
   DEFAULT_EXCLUDED_DIRECTORIES,
   DEFAULT_ROOTS,
   DEFAULT_SUPPLEMENTAL_PATHS,
+  TIMING_SENSITIVE_TESTS,
   discoverScriptTests,
   isScriptTest,
   main,

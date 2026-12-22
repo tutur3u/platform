@@ -9,6 +9,9 @@
  *     [--checker auto|tsc|tsrs] [--fail-fast] [--dry-run] [--no-ttr]
  *     [--files <path>...]
  *
+ * CHECK_CHANGED_CONCURRENCY=<n> lets up to n source scans overlap. The default,
+ * 1, runs one step at a time.
+ *
  * `--hook` and `--commit-hook` are used by .githooks. Exit 1 means a check
  * failed or a required check did not run.
  */
@@ -75,6 +78,10 @@ const {
   isSharedTypeInput,
   isTypeInput,
 } = require('./check-changed/plan-paths.js');
+const {
+  CONCURRENCY_ENV,
+  checkConcurrency,
+} = require('./check-changed/parallel-steps.js');
 const { notRun } = require('./check-changed/push-skip.js');
 const { sourceGraph } = require('./check-changed/source-edges.js');
 const { typeCheckProjects } = require('./check-changed/type-check.js');
@@ -508,6 +515,9 @@ function main(argv = process.argv.slice(2), deps = {}) {
   if (options.checker === 'tsrs' && !tsrs) {
     log('  tsrs unavailable; type-checking with tsc.');
   }
+  const childEnv = createChildEnv(deps.env ?? process.env);
+  // It configures this run, not the gate runs that tests start.
+  delete childEnv[CONCURRENCY_ENV];
   const context = {
     checker: options.checker,
     checkers: {
@@ -515,9 +525,10 @@ function main(argv = process.argv.slice(2), deps = {}) {
       tsrs: tsrs ? [...(ttr ?? []), tsrs] : null,
     },
     env: {
-      ...createChildEnv(deps.env ?? process.env),
+      ...childEnv,
       TUTURUUU_CHECK_COMMITTED_TREE: head ?? '',
     },
+    concurrency: checkConcurrency(options, deps.env ?? process.env, log),
     deadline: commandDeadline(options, startedAt),
     failFast: options.failFast,
     plannedTasks,
@@ -529,14 +540,18 @@ function main(argv = process.argv.slice(2), deps = {}) {
     typeCheck: typeCheckLimits(options, host, startedAt),
   };
   const started = Date.now();
+  const finish = (results) => {
+    const { exitCode, lines } = verdict(
+      results,
+      options,
+      ((Date.now() - started) / 1000).toFixed(1)
+    );
+    for (const line of lines) log(line);
+    return exitCode;
+  };
   const results = (deps.runChecks ?? runChecks)(steps, context, log);
-  const { exitCode, lines } = verdict(
-    results,
-    options,
-    ((Date.now() - started) / 1000).toFixed(1)
-  );
-  for (const line of lines) log(line);
-  return exitCode;
+  // Overlapping steps finish later, so their exit code is a promise.
+  return results instanceof Promise ? results.then(finish) : finish(results);
 }
 
 function hasTypeCandidates(changes) {
@@ -560,12 +575,12 @@ function readStdin() {
 }
 
 if (require.main === module) {
-  try {
-    process.exitCode = main();
-  } catch (error) {
+  (async () => {
+    process.exitCode = await main();
+  })().catch((error) => {
     console.error(error instanceof Error ? error.message : error);
     process.exitCode = 1;
-  }
+  });
 }
 
 module.exports = {

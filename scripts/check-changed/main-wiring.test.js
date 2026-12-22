@@ -170,3 +170,26 @@ test('a push refuses untracked files in a dependency its builds compile', (t) =>
   assert.ok(push.lsFiles.some((paths) => paths.includes('packages/lib')));
   assert.match(push.logs.join('\n'), /refused: untracked files.*new\.ts/);
 });
+
+test('overlapping checks give a promised exit code and hide the setting from the checks', async (t) => {
+  const start = (value) => {
+    let context;
+    const { code } = run(t, ['--no-ttr', ...files], {
+      env: value ? { CHECK_CHANGED_CONCURRENCY: value } : {},
+      runChecks: (steps, seen) => {
+        context = seen;
+        const results = [{ step: steps[0], status: 'fail' }];
+        return seen.concurrency > 1 ? Promise.resolve(results) : results;
+      },
+    });
+    return { code, context };
+  };
+  const plain = start();
+  assert.equal(plain.code, 1);
+  assert.equal(plain.context.concurrency, 1);
+  const together = start('3');
+  assert.ok(together.code instanceof Promise);
+  assert.equal(await together.code, 1);
+  assert.equal(together.context.concurrency, 3);
+  assert.ok(!('CHECK_CHANGED_CONCURRENCY' in together.context.env));
+});
