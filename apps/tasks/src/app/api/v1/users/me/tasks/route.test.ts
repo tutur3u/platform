@@ -231,6 +231,45 @@ describe('GET /api/v1/users/me/tasks', () => {
       expect(body.totalActiveTasks).toBe(2);
     });
 
+    it('leaves workspace labels and projects out of a shared board', async () => {
+      const metadata = {
+        labels_data: [{ label: { id: 'label-1' } }],
+        projects_data: [{ project: { id: 'project-1' } }],
+      };
+      mocks.rpc.mockResolvedValue({
+        data: [
+          { ...row('guest', WS_ID), ...metadata },
+          { ...row('former', OTHER_TEAM_WS_ID), ...metadata },
+          { ...row('other-personal', VICTIM_PERSONAL_WS_ID), ...metadata },
+        ],
+        error: null,
+      });
+      mocks.admin = createWorkspaceAccessClient({
+        ...STORE,
+        shares: ['board-former', 'board-other-personal'].map((board_id) => ({
+          board_id,
+          permission: 'view',
+          shared_with_user_id: USER_ID,
+        })),
+      });
+
+      const body = await (await readPersonalDashboard()).json();
+      const metadataByTask = Object.fromEntries(
+        body.upcoming.map(
+          (task: { id: string; labels: unknown[]; projects: unknown[] }) => [
+            task.id,
+            [task.labels.length, task.projects.length],
+          ]
+        )
+      );
+
+      expect(metadataByTask).toEqual({
+        'task-guest': [1, 1],
+        'task-former': [0, 0],
+        'task-other-personal': [0, 0],
+      });
+    });
+
     it('answers 500 when a membership lookup fails', async () => {
       mocks.admin = createWorkspaceAccessClient({
         ...STORE,

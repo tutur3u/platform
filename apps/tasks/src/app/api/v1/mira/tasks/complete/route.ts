@@ -7,7 +7,9 @@ import {
   createAdminClient,
   createClient,
 } from '@tuturuuu/supabase/next/server';
-import { canReadWorkspaceTasks } from '@tuturuuu/utils/workspace-task-read-access';
+import { runTaskUpdateRpc } from '@tuturuuu/tasks-api/server/tasks/require-active-rpc';
+import type { TaskActorRpcArgs } from '@tuturuuu/types/db';
+import { loadTaskBoardReadAccess } from '@tuturuuu/utils/workspace-task-read-access';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { resolveAuthenticatedSessionUser } from '@/lib/app-session-user';
@@ -122,33 +124,40 @@ export async function POST(request: Request) {
       listInfo = listData as unknown as TaskList | null;
     }
 
-    // Completing a task needs a current membership in its workspace.
-    const taskWsId = listInfo?.board?.ws_id;
-    if (
-      !taskFromRpc ||
-      !taskWsId ||
-      !(await canReadWorkspaceTasks(sbAdmin, user.id, taskWsId))
-    ) {
+    // The task is listed for the user while they can read its workspace or
+    // hold a share on its board.
+    const board = listInfo?.board;
+    const access = board
+      ? (await loadTaskBoardReadAccess(sbAdmin, user.id, [board])).get(board.id)
+      : undefined;
+    if (!taskFromRpc || !board || !access) {
       return NextResponse.json(
         { error: 'Task not found or you do not have access' },
         { status: 404 }
       );
     }
 
-    // Find a "done" or "closed" list to move the task to
-    let doneListId: string | null = null;
-    if (listInfo?.board?.id) {
-      const { data: boardLists } = await supabase
-        .from('task_lists')
-        .select('id, status, position')
-        .eq('board_id', listInfo.board.id)
-        .eq('deleted', false)
-        .order('position');
-
-      const doneList = boardLists?.find((l) => l.status === 'done');
-      const closedList = boardLists?.find((l) => l.status === 'closed');
-      doneListId = doneList?.id || closedList?.id || null;
+    // On a shared board, completing a task needs an `edit` share.
+    if (access === 'view') {
+      return NextResponse.json(
+        { error: 'You do not have permission to complete this task' },
+        { status: 403 }
+      );
     }
+
+    // Find a "done" or "closed" list to move the task to. Access is settled
+    // above, so the reads and the write below use the admin client.
+    const { data: boardLists, error: boardListsError } = await sbAdmin
+      .from('task_lists')
+      .select('id, status, position')
+      .eq('board_id', board.id)
+      .eq('deleted', false)
+      .order('position');
+    if (boardListsError) throw boardListsError;
+
+    const doneList = boardLists?.find((l) => l.status === 'done');
+    const closedList = boardLists?.find((l) => l.status === 'closed');
+    const doneListId = doneList?.id || closedList?.id || null;
 
     // Calculate XP based on priority and whether it was overdue
     const isOverdue =
@@ -159,35 +168,36 @@ export async function POST(request: Request) {
       !!isOverdue
     );
 
-    // Move task to done list - the database trigger handles completed_at/closed_at automatically
+    // Move the task to the done list; the database trigger then sets
+    // completed_at or closed_at. A board without such a list keeps the task in
+    // place and gets completed_at. The RPC records the user in task history.
     const now = new Date().toISOString();
-    if (doneListId && doneListId !== taskFromRpc.task_list_id) {
-      const { error: updateError } = await supabase
-        .from('tasks')
-        .update({ list_id: doneListId })
-        .eq('id', task_id);
+    const updatePayload: TaskActorRpcArgs<'update_task_fields_with_actor'> = {
+      p_task_id: task_id,
+      p_task_updates:
+        doneListId && doneListId !== taskFromRpc.task_list_id
+          ? { list_id: doneListId }
+          : { completed_at: now },
+      p_actor_user_id: user.id,
+    };
+    const { data: updatedTask, error: updateError } = await runTaskUpdateRpc(
+      updatePayload,
+      true,
+      (args) => sbAdmin.rpc('update_task_fields_with_actor', args).maybeSingle()
+    );
 
-      if (updateError) {
-        console.error('Error completing task:', updateError);
-        return NextResponse.json(
-          { error: 'Failed to complete task' },
-          { status: 500 }
-        );
-      }
-    } else {
-      // No done/closed list found, manually set completed_at as fallback
-      const { error: updateError } = await supabase
-        .from('tasks')
-        .update({ completed_at: now })
-        .eq('id', task_id);
-
-      if (updateError) {
-        console.error('Error completing task:', updateError);
-        return NextResponse.json(
-          { error: 'Failed to complete task' },
-          { status: 500 }
-        );
-      }
+    if (updateError) {
+      console.error('Error completing task:', updateError);
+      return NextResponse.json(
+        { error: 'Failed to complete task' },
+        { status: 500 }
+      );
+    }
+    if (!updatedTask) {
+      return NextResponse.json(
+        { error: 'Task not found or you do not have access' },
+        { status: 404 }
+      );
     }
 
     // Get current pet state for level comparison
@@ -247,9 +257,9 @@ export async function POST(request: Request) {
         end_date: taskFromRpc.task_end_date,
         list_id: taskFromRpc.task_list_id,
         list_name: listInfo?.name ?? null,
-        board_id: listInfo?.board?.id ?? null,
-        board_name: listInfo?.board?.name ?? null,
-        ws_id: listInfo?.board?.ws_id ?? null,
+        board_id: board.id,
+        board_name: board.name,
+        ws_id: board.ws_id,
       },
       pet: pet || null,
       xp_earned: xpEarned,

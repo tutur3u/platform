@@ -1,5 +1,5 @@
 import type { TaskWithScheduling } from '@tuturuuu/types';
-import { filterReadableWorkspaceTasks } from '@tuturuuu/utils/workspace-task-read-access';
+import { filterReadableTasks } from '@tuturuuu/utils/workspace-task-read-access';
 
 type RpcTaskRow = {
   task_id: string;
@@ -16,7 +16,8 @@ type TaskRowWithWorkspace = Record<string, unknown> & {
   id: string;
   task_lists?: {
     workspace_boards?: {
-      ws_id?: string | null;
+      id?: string;
+      ws_id?: string;
     } | null;
   } | null;
 };
@@ -81,7 +82,7 @@ export async function fetchSchedulableTasksForWorkspace({
       `
       *,
       task_lists!inner(
-        workspace_boards!inner(ws_id)
+        workspace_boards!inner(id, ws_id)
       )
     `
     )
@@ -91,15 +92,15 @@ export async function fetchSchedulableTasksForWorkspace({
     throw error;
   }
 
-  // A personal calendar spans workspaces: keep the tasks of those the user
-  // belongs to now.
-  const readableTasks = await filterReadableWorkspaceTasks(
+  // A personal calendar spans workspaces: keep the tasks the user may read
+  // through the workspace or a share on the board.
+  const readableTasks = await filterReadableTasks(
     sbAdmin,
     userId,
     (data as TaskRowWithWorkspace[] | null) ?? [],
-    (task) => task.task_lists?.workspace_boards?.ws_id
+    (task) => task.task_lists?.workspace_boards
   );
-  const taskById = new Map(readableTasks.map((task) => [task.id, task]));
+  const taskById = new Map(readableTasks.map(({ row }) => [row.id, row]));
 
   return taskIds
     .map((taskId) => {

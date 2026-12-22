@@ -11,14 +11,42 @@ export type StoredMember = {
   user_id: string;
 };
 
+export type StoredBoardShare = {
+  board_id: string;
+  permission: 'view' | 'edit';
+  shared_with_user_id?: string;
+  shared_with_email?: string;
+  /** The board's own column, which the read reaches through its join. */
+  board_deleted_at?: string;
+};
+
+export type StoredAuthUser = {
+  id: string;
+  email?: string;
+  email_confirmed_at?: string;
+};
+
 export interface WorkspaceAccessStore {
   workspaces: ReadonlyArray<StoredWorkspace>;
   members: ReadonlyArray<StoredMember>;
-  /** A table whose reads fail, as a database error would. */
-  failOn?: 'workspaces' | 'workspace_members';
+  shares?: ReadonlyArray<StoredBoardShare>;
+  /** Auth accounts; an id that is not listed has no email. */
+  authUsers?: ReadonlyArray<StoredAuthUser>;
+  /** A table, or the Auth lookup, whose reads fail. */
+  failOn?: 'workspaces' | 'workspace_members' | 'task_board_shares' | 'auth';
 }
 
 type Row = Record<string, unknown>;
+type Result = { data: unknown; error: unknown };
+
+/** Awaiting the query reads every matching row, as in PostgREST. */
+interface Query extends Promise<Result> {
+  select(selection: string): Query;
+  eq(column: string, value: unknown): Query;
+  is(column: string, value: null): Query;
+  in(column: string, values: unknown[]): Query;
+  maybeSingle(): Promise<Result>;
+}
 
 // uuid columns compare without regard to case in Postgres.
 const sameValue = (stored: unknown, wanted: unknown) =>
@@ -27,42 +55,63 @@ const sameValue = (stored: unknown, wanted: unknown) =>
     : stored === wanted;
 
 /**
- * A stand-in for the admin client's reads of `workspaces` and
- * `workspace_members`. It applies every `eq` filter, projects the selected
- * columns, and answers `maybeSingle` the way PostgREST does: null for no row,
- * an error for more than one.
+ * A stand-in for the admin client's reads of `workspaces`,
+ * `workspace_members` and `task_board_shares`, and of Auth accounts. It
+ * applies every filter, projects the selected columns, and answers
+ * `maybeSingle` the way PostgREST does: null for no row, an error for more
+ * than one.
  */
 export function createWorkspaceAccessClient(store: WorkspaceAccessStore) {
   const tables: Record<string, ReadonlyArray<Row>> = {
     workspaces: store.workspaces,
     workspace_members: store.members,
+    task_board_shares: (store.shares ?? []).map(
+      ({ board_deleted_at = null, ...share }) => ({
+        ...share,
+        'workspace_boards.deleted_at': board_deleted_at,
+      })
+    ),
   };
+  const lookupFailed = { code: 'XX000', message: 'lookup failed' };
 
   const client = {
     from(table: string) {
       const rows = tables[table];
       if (!rows) throw new Error(`Unexpected table: ${table}`);
       let columns: string[] = [];
-      const filters: Array<[string, unknown]> = [];
-      const builder = {
+      const filters: Array<(row: Row) => boolean> = [];
+      const matching = () =>
+        rows.filter((row) => filters.every((matches) => matches(row)));
+      // Runs after the filters chained in the same expression are set.
+      const allRows: Promise<Result> = Promise.resolve().then(() =>
+        store.failOn === table
+          ? { data: null, error: lookupFailed }
+          : { data: matching(), error: null }
+      );
+      const builder: Query = Object.assign(allRows, {
         select(selection: string) {
           columns = selection.split(',').map((column) => column.trim());
           return builder;
         },
         eq(column: string, value: unknown) {
-          filters.push([column, value]);
+          filters.push((row) => sameValue(row[column], value));
+          return builder;
+        },
+        is(column: string, value: null) {
+          filters.push((row) => row[column] === value);
+          return builder;
+        },
+        in(column: string, values: unknown[]) {
+          filters.push((row) =>
+            values.some((value) => sameValue(row[column], value))
+          );
           return builder;
         },
         maybeSingle() {
           if (store.failOn === table) {
-            return Promise.resolve({
-              data: null,
-              error: { code: 'XX000', message: 'lookup failed' },
-            });
+            return Promise.resolve({ data: null, error: lookupFailed });
           }
-          const matches = rows.filter((row) =>
-            filters.every(([column, value]) => sameValue(row[column], value))
-          );
+          const matches = matching();
           if (matches.length > 1) {
             return Promise.resolve({
               data: null,
@@ -79,8 +128,23 @@ export function createWorkspaceAccessClient(store: WorkspaceAccessStore) {
             error: null,
           });
         },
-      };
+      });
       return builder;
+    },
+    auth: {
+      admin: {
+        getUserById: async (id: string) =>
+          store.failOn === 'auth'
+            ? { data: { user: null }, error: lookupFailed }
+            : {
+                data: {
+                  user: store.authUsers?.find((user) => user.id === id) ?? {
+                    id,
+                  },
+                },
+                error: null,
+              },
+      },
     },
   };
 
@@ -95,8 +159,9 @@ export type StoredTaskList = {
 };
 
 /**
- * The same client, which also answers `task_lists` reads by id with the list
- * and its board: a list of rows for `in`, one row or null for `eq`.
+ * The same client, which also answers `task_lists` reads: by id with the list
+ * and its board, as rows for `in` and one row or null for `eq`, and by
+ * `board_id` with the lists of that board.
  */
 export function createTaskListAccessClient(
   store: WorkspaceAccessStore,
@@ -108,6 +173,7 @@ export function createTaskListAccessClient(
   };
 
   const client = {
+    ...access,
     from(table: string) {
       if (table !== 'task_lists') return access.from(table);
       return {
@@ -119,6 +185,14 @@ export function createTaskListAccessClient(
             error: listsError,
           }),
           eq: (_column: string, id: string) => ({
+            eq: () => ({
+              order: async () => ({
+                data: listsError
+                  ? null
+                  : lists.filter((list) => list.board.id === id),
+                error: listsError,
+              }),
+            }),
             maybeSingle: async () => ({
               data: listsError
                 ? null

@@ -37,6 +37,24 @@ function createAccessQuery(table: string) {
   return query;
 }
 
+/** The share reads: one live share on the board of `boardId`. */
+function createSharesQuery(boardId: string) {
+  const query: Record<string, unknown> = {
+    eq: vi.fn(async (column: string, value: string) => ({
+      data:
+        column === 'shared_with_user_id' && value === USER_ID
+          ? [{ board_id: boardId, permission: 'view' }]
+          : [],
+      error: null,
+    })),
+    in: vi.fn(() => query),
+    is: vi.fn(() => query),
+    select: vi.fn(() => query),
+  };
+
+  return query;
+}
+
 const isAccessTable = (table: string) =>
   table === 'workspaces' || table === 'workspace_members';
 
@@ -48,6 +66,7 @@ describe('fetchSchedulableTasksForWorkspace', () => {
         name: 'Allowed roadmap task',
         task_lists: {
           workspace_boards: {
+            id: 'board-allowed',
             ws_id: SOURCE_WS_ID,
           },
         },
@@ -156,7 +175,7 @@ describe('fetchSchedulableTasksForWorkspace', () => {
     expect(sbAdmin.from).not.toHaveBeenCalled();
   });
 
-  it('returns only tasks of workspaces the user belongs to now', async () => {
+  it('returns tasks of current workspaces and shared boards only', async () => {
     const scheduled = (id: string) => ({
       sched_auto_schedule: true,
       sched_total_duration: 90,
@@ -166,18 +185,34 @@ describe('fetchSchedulableTasksForWorkspace', () => {
     const task = (id: string, wsId: string) => ({
       id,
       name: id,
-      task_lists: { workspace_boards: { ws_id: wsId } },
+      task_lists: { workspace_boards: { id: `board-${id}`, ws_id: wsId } },
     });
     const tasksQuery = createTasksQuery([
       task('task-current', SOURCE_WS_ID),
       task('task-former', FORMER_WS_ID),
+      task('task-shared', FORMER_WS_ID),
     ]);
     const sbAdmin = {
-      from: vi.fn((table: string) =>
-        isAccessTable(table) ? createAccessQuery(table) : tasksQuery
-      ),
+      auth: {
+        admin: {
+          getUserById: vi.fn().mockResolvedValue({
+            data: { user: { id: USER_ID } },
+            error: null,
+          }),
+        },
+      },
+      from: vi.fn((table: string) => {
+        if (table === 'task_board_shares') {
+          return createSharesQuery('board-task-shared');
+        }
+        return isAccessTable(table) ? createAccessQuery(table) : tasksQuery;
+      }),
       rpc: vi.fn().mockResolvedValue({
-        data: [scheduled('task-current'), scheduled('task-former')],
+        data: [
+          scheduled('task-current'),
+          scheduled('task-former'),
+          scheduled('task-shared'),
+        ],
         error: null,
       }),
     };
@@ -189,6 +224,9 @@ describe('fetchSchedulableTasksForWorkspace', () => {
       wsId: 'calendar-ws',
     });
 
-    expect(tasks.map((item) => item.id)).toEqual(['task-current']);
+    expect(tasks.map((item) => item.id)).toEqual([
+      'task-current',
+      'task-shared',
+    ]);
   });
 });

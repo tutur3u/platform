@@ -1,7 +1,7 @@
--- Reverses apps/database/supabase/migrations/20261223040000_task_lists_follow_workspace_membership.sql.
+-- Reverses apps/database/supabase/migrations/20261223030000_task_lists_follow_workspace_membership.sql.
 -- Restores both readers as 20261208090000_bind_workspace_in_task_rpcs.sql
 -- defined them. It changes no rows. The Tasks and Calendar apps apply the
--- membership rule on their own, so they may stay deployed.
+-- same access rule on their own, so they may stay deployed.
 BEGIN;
 SET LOCAL lock_timeout = '5s';
 SET LOCAL statement_timeout = '30s';

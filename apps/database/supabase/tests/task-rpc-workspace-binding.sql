@@ -488,5 +488,146 @@ select is(
   'service role still reads a guest''s assigned tasks');
 select pg_temp.reset_actor();
 
+-- A live board share lists the assigned task without a member row -------------
+-- User 91003 keeps the assignment on the team board and has no member row.
+insert into public.workspace_task_labels (id, ws_id, name, color)
+  values (pg_temp.fid(91071), pg_temp.fid(91011), 'Synthetic label', 'BLUE');
+insert into public.task_labels (task_id, label_id)
+  values (pg_temp.fid(91042), pg_temp.fid(91071));
+insert into public.task_projects (id, ws_id, name, creator_id)
+  values (pg_temp.fid(91072), pg_temp.fid(91011), 'Synthetic project', pg_temp.fid(91001));
+insert into public.task_project_tasks (task_id, project_id)
+  values (pg_temp.fid(91042), pg_temp.fid(91072));
+update auth.users
+  set email = 'synthetic-91003@example.test', email_confirmed_at = now()
+  where id = pg_temp.fid(91003);
+
+-- Each case replaces the shares and states the ids both readers must return.
+create temporary table share_cases(
+  label text, board_id uuid, recipient uuid, email text, permission text, expected uuid[]);
+insert into share_cases values
+  ('a view share', pg_temp.fid(91022), pg_temp.fid(91003), null, 'view',
+    array[pg_temp.fid(91042)]),
+  ('an edit share', pg_temp.fid(91022), pg_temp.fid(91003), null, 'edit',
+    array[pg_temp.fid(91042)]),
+  ('an email-only share', pg_temp.fid(91022), null, 'synthetic-91003@example.test', 'view',
+    array[pg_temp.fid(91042)]),
+  ('a removed share', null, null, null, null, null),
+  ('a share for another user', pg_temp.fid(91022), pg_temp.fid(91002), null, 'edit', null),
+  ('a share for another email', pg_temp.fid(91022), null, 'synthetic-other@example.test', 'edit', null),
+  ('a share on another board', pg_temp.fid(91023), pg_temp.fid(91003), null, 'edit', null);
+create function pg_temp.with_share(p_board uuid, p_recipient uuid, p_email text, p_permission text)
+returns void language plpgsql as $$
+begin
+  delete from public.task_board_shares
+    where board_id in (pg_temp.fid(91021), pg_temp.fid(91022), pg_temp.fid(91023));
+  if p_board is not null then
+    insert into public.task_board_shares
+      (board_id, shared_with_user_id, shared_with_email, permission, shared_by_user_id)
+    values (p_board, p_recipient, p_email,
+      p_permission::public.task_share_permission, pg_temp.fid(91001));
+  end if;
+end;
+$$;
+-- The ids both readers return for a user's own personal scope, or NULL. The
+-- readers must agree; a difference shows up as an impossible id.
+create function pg_temp.listed(actor uuid) returns uuid[] language plpgsql as $$
+declare
+  accessible uuid[];
+  relations uuid[];
+begin
+  perform pg_temp.act_as('authenticated', actor);
+  select array_agg(task_id order by task_id) into accessible
+    from public.get_user_accessible_tasks(actor);
+  select array_agg(task_id order by task_id) into relations
+    from public.get_user_tasks_with_relations(actor);
+  perform pg_temp.reset_actor();
+  return case when accessible is not distinct from relations then accessible
+    else array[pg_temp.fid(0)] end;
+end;
+$$;
+create function pg_temp.listed_with(c share_cases) returns uuid[] language plpgsql as $$
+begin
+  perform pg_temp.with_share(c.board_id, c.recipient, c.email, c.permission);
+  return pg_temp.listed(pg_temp.fid(91003));
+end;
+$$;
+select is(pg_temp.listed_with(c), c.expected, 'both readers follow ' || c.label)
+  from share_cases c;
+
+-- The share is read for the task user, so a service caller gets the same rows.
+select pg_temp.with_share(pg_temp.fid(91022), pg_temp.fid(91003), null, 'view');
+select pg_temp.act_as('service_role', null);
+select is(
+  (select array_agg(task_id) from public.get_user_accessible_tasks(pg_temp.fid(91003))),
+  array[pg_temp.fid(91042)], 'service role reads accessible tasks of a shared board');
+select is(
+  (select array_agg(task_id) from public.get_user_tasks_with_relations(pg_temp.fid(91003))),
+  array[pg_temp.fid(91042)], 'service role reads task relations of a shared board');
+select pg_temp.reset_actor();
+
+-- Labels and projects belong to the workspace.
+select pg_temp.act_as('authenticated', pg_temp.fid(91003));
+select is(
+  (select array[labels_data, projects_data]
+   from public.get_user_tasks_with_relations(pg_temp.fid(91003))),
+  array['[]'::jsonb, '[]'::jsonb],
+  'a board share leaves workspace labels and projects out');
+select is(
+  (select count(*) from (
+    select task_id from public.get_user_tasks_with_relations(
+      pg_temp.fid(91003), null, p_filter_label_ids => array[pg_temp.fid(91071)])
+    union all
+    select task_id from public.get_user_tasks_with_relations(
+      pg_temp.fid(91003), null, p_filter_project_ids => array[pg_temp.fid(91072)])) listed),
+  0::bigint, 'label and project filters need the workspace');
+select pg_temp.reset_actor();
+select pg_temp.act_as('authenticated', pg_temp.fid(91004));
+select is(
+  (select array[jsonb_array_length(labels_data), jsonb_array_length(projects_data)]
+   from public.get_user_tasks_with_relations(pg_temp.fid(91004))),
+  array[1, 1], 'a workspace guest keeps labels and projects');
+select pg_temp.reset_actor();
+
+-- An unassigned task on the shared board is not listed, unless the user
+-- placed it on their own personal board.
+insert into public.workspace_boards (id, ws_id, name, creator_id) values
+  (pg_temp.fid(91026), pg_temp.personal(pg_temp.fid(91003)), 'Synthetic placement board', pg_temp.fid(91003));
+insert into public.task_user_overrides (task_id, user_id, personal_board_id)
+  values (pg_temp.fid(91045), pg_temp.fid(91003), pg_temp.fid(91026));
+select pg_temp.act_as('authenticated', pg_temp.fid(91003));
+select is(
+  (select array_agg(task_id order by task_id)
+   from public.get_user_tasks_with_relations(pg_temp.fid(91003))),
+  array[pg_temp.fid(91042), pg_temp.fid(91045)],
+  'a placed task of a shared board is listed');
+select pg_temp.reset_actor();
+select pg_temp.with_share(null, null, null, null);
+select is(pg_temp.listed(pg_temp.fid(91003)), null,
+  'neither an assignment nor a placement lists a task on its own');
+
+-- An unconfirmed email matches no share.
+select pg_temp.with_share(pg_temp.fid(91022), null, 'synthetic-91003@example.test', 'edit');
+update auth.users set email_confirmed_at = null where id = pg_temp.fid(91003);
+select is(pg_temp.listed(pg_temp.fid(91003)), null,
+  'an email-only share needs a confirmed email');
+
+-- A shared board in someone else's personal workspace. User 91002 is assigned
+-- to a task there and holds a legacy member row, which does not count.
+select pg_temp.with_share(null, null, null, null);
+select is(pg_temp.listed(pg_temp.fid(91002)),
+  array[pg_temp.fid(91043), pg_temp.fid(91044)],
+  'a member row in someone else''s personal workspace lists nothing');
+select pg_temp.with_share(pg_temp.fid(91021), pg_temp.fid(91002), null, 'view');
+select is(pg_temp.listed(pg_temp.fid(91002)),
+  array[pg_temp.fid(91041), pg_temp.fid(91043), pg_temp.fid(91044)],
+  'a share lists an assigned task in someone else''s personal workspace');
+
+-- A deleted board ends every share on it.
+update public.workspace_boards set deleted_at = now() where id = pg_temp.fid(91021);
+select is(pg_temp.listed(pg_temp.fid(91002)),
+  array[pg_temp.fid(91043), pg_temp.fid(91044)],
+  'a share on a deleted board lists nothing');
+
 select * from finish();
 rollback;

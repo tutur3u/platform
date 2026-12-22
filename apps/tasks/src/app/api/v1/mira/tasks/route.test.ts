@@ -265,6 +265,38 @@ describe('GET /api/v1/mira/tasks', () => {
       ]);
     });
 
+    it.each(['view', 'edit'] as const)(
+      'adds the tasks of a board shared with %s permission',
+      async (permission) => {
+        mocks.admin = createTaskListAccessClient(
+          {
+            ...STORE,
+            shares: [
+              {
+                board_id: 'board-former',
+                permission,
+                shared_with_user_id: USER_ID,
+              },
+              {
+                board_id: 'board-other-personal',
+                permission,
+                shared_with_user_id: VICTIM_ID,
+              },
+            ],
+          },
+          LISTS
+        );
+
+        const body = await (await readPersonalTasks()).json();
+
+        expect(body.upcoming.map((task: { id: string }) => task.id)).toEqual([
+          'task-own',
+          'task-guest',
+          'task-former',
+        ]);
+      }
+    );
+
     it('answers 500 when a membership lookup fails', async () => {
       mocks.admin = createTaskListAccessClient(
         { ...STORE, failOn: 'workspace_members' },

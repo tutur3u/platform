@@ -17,7 +17,7 @@ import {
 import { normalizeWorkspaceId } from '@/lib/workspace-helper';
 import {
   canReadWorkspaceTasks,
-  filterReadableWorkspaceTasks,
+  filterReadableTasks,
 } from '@tuturuuu/utils/workspace-task-read-access';
 
 const TASKS_APP_SESSION_AUTH = {
@@ -68,10 +68,13 @@ type AssigneeUser = {
   display_name?: string | null;
 };
 
-function rowWorkspaceId(row: RpcTaskRow) {
-  const board = (row.list_data as { board?: { ws_id?: unknown } } | null)
+function rowBoard(row: RpcTaskRow) {
+  return (row.list_data as { board?: { id?: string; ws_id?: string } } | null)
     ?.board;
-  return typeof board?.ws_id === 'string' ? board.ws_id : null;
+}
+
+function rowWorkspaceId(row: RpcTaskRow) {
+  return rowBoard(row)?.ws_id ?? null;
 }
 
 function rowAssigneeUsers(row: RpcTaskRow) {
@@ -188,13 +191,19 @@ export const GET = withSessionAuth(
         );
       }
 
-      // A personal dashboard spans workspaces: keep the tasks of those the
-      // user belongs to now.
-      const rpcTasks = await filterReadableWorkspaceTasks(
+      // A personal dashboard spans workspaces: keep the tasks the user may
+      // read through the workspace or a share on the board. Labels and
+      // projects belong to the workspace, so a board share leaves them out.
+      const readableTasks = await filterReadableTasks(
         sbAdmin,
         user.id,
         (rpcResult.data ?? []) as RpcTaskRow[],
-        rowWorkspaceId
+        rowBoard
+      );
+      const rpcTasks = readableTasks.map(({ access, row }) =>
+        access === 'workspace'
+          ? row
+          : { ...row, labels_data: [], projects_data: [] }
       );
       if (rpcTasks.length === 0) {
         return NextResponse.json({

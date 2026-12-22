@@ -11,7 +11,7 @@ import { connection, NextResponse } from 'next/server';
 import { resolveAuthenticatedSessionUser } from '@/lib/app-session-user';
 import {
   canReadWorkspaceTasks,
-  filterReadableWorkspaceTasks,
+  filterReadableTasks,
 } from '@tuturuuu/utils/workspace-task-read-access';
 
 interface RpcTask {
@@ -105,7 +105,8 @@ export async function GET(request: Request) {
     ];
 
     // Fetch list and board data. The admin client resolves the workspace of
-    // every task; only tasks in a workspace the user belongs to are returned.
+    // every task; only tasks the user may read through that workspace or a
+    // share on the board are returned.
     const listsMap = new Map<string, TaskList>();
     if (listIds.length > 0) {
       const { data: listsData, error: listsError } = await sbAdmin
@@ -130,20 +131,18 @@ export async function GET(request: Request) {
       }
     }
 
-    const readableTasks = await filterReadableWorkspaceTasks(
+    const readableTasks = await filterReadableTasks(
       sbAdmin,
       user.id,
       candidateTasks,
       (task) =>
-        task.task_list_id
-          ? listsMap.get(task.task_list_id)?.board?.ws_id
-          : undefined
+        task.task_list_id ? listsMap.get(task.task_list_id)?.board : undefined
     );
 
     // Map tasks to the simplified format (include list_status for filtering)
     // Note: We do NOT filter out closed/deleted tasks here to match the Tasks page behavior.
     // The RPC function already handles p_include_deleted: false.
-    const tasks = readableTasks.map((task) => {
+    const tasks = readableTasks.map(({ row: task }) => {
       const list = task.task_list_id ? listsMap.get(task.task_list_id) : null;
       return {
         id: task.task_id,

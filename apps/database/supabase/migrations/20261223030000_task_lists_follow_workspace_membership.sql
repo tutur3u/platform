@@ -1,15 +1,21 @@
--- The user task readers list a task while the user can read its workspace.
+-- The user task readers list a task while the user can read its board.
 --
 -- For a personal workspace, get_user_accessible_tasks and
 -- get_user_tasks_with_relations span every workspace where the user has
--- assigned tasks. Both list the tasks of workspaces the user may read: the
--- personal workspace they created, and any other workspace with a
--- workspace_members row of any type, guests included. The rule follows the
--- task user, also for a service_role caller.
+-- assigned tasks. Both list a task while the user may read its board:
+--   * through the workspace: the personal workspace they created, and any
+--     other workspace with a workspace_members row of any type, guests
+--     included; or
+--   * through a share on the board, with view or edit permission, addressed to
+--     the user id or to the confirmed Auth email. It also counts on a board in
+--     someone else's personal workspace.
+-- A board read through a share alone comes without labels and projects, which
+-- belong to the workspace, as in the Tasks API. The rule follows the task
+-- user, also for a service_role caller.
 -- Signatures, return types, defaults and grants are unchanged, and no row is
 -- written.
 --
--- Rollback: apps/database/rollbacks/20261223040000_task_lists_follow_workspace_membership.rollback.sql
+-- Rollback: apps/database/rollbacks/20261223030000_task_lists_follow_workspace_membership.rollback.sql
 
 set lock_timeout = '5s';
 set statement_timeout = '30s';
@@ -24,6 +30,7 @@ DECLARE
   v_personal_ws_id UUID;
   v_is_personal BOOLEAN;
   v_readable_ws_ids UUID[];
+  v_shared_board_ids UUID[];
 BEGIN
   IF auth.role() IS DISTINCT FROM 'service_role'
     AND (auth.uid() IS NULL OR auth.uid() IS DISTINCT FROM p_user_id) THEN
@@ -80,6 +87,19 @@ BEGIN
     WHERE wm.user_id = p_user_id
       AND w.personal IS NOT TRUE
   );
+  -- Boards shared with the user, by user id or by confirmed Auth email. The
+  -- queries below leave out deleted boards.
+  v_shared_board_ids := ARRAY(
+    SELECT s.board_id
+    FROM public.task_board_shares s
+    WHERE s.shared_with_user_id = p_user_id
+      OR s.shared_with_email = (
+        SELECT lower(trim(u.email))
+        FROM auth.users u
+        WHERE u.id = p_user_id
+          AND u.email_confirmed_at IS NOT NULL
+      )
+  );
 
   -- If workspace is personal, return tasks assigned to user + tasks in personal workspace boards
   IF v_is_personal THEN
@@ -102,7 +122,7 @@ BEGIN
     INNER JOIN public.task_lists tl ON tl.id = t.list_id
     INNER JOIN public.workspace_boards wb ON wb.id = tl.board_id
     WHERE (
-      -- Tasks assigned to the user (across the workspaces they may read)
+      -- Tasks assigned to the user (across the boards they may read)
       EXISTS (
         SELECT 1 FROM public.task_assignees ta
         WHERE ta.task_id = t.id AND ta.user_id = p_user_id
@@ -110,7 +130,10 @@ BEGIN
       -- OR tasks in personal workspace boards
       OR wb.ws_id = v_personal_ws_id
     )
-    AND wb.ws_id = ANY(v_readable_ws_ids)
+    AND (
+      wb.ws_id = ANY(v_readable_ws_ids)
+      OR wb.id = ANY(v_shared_board_ids)
+    )
     AND (p_include_deleted OR t.deleted_at IS NULL)
     AND (p_list_statuses IS NULL OR tl.status = ANY(p_list_statuses))
     AND wb.deleted_at IS NULL
@@ -158,7 +181,10 @@ BEGIN
     INNER JOIN public.task_assignees ta ON ta.task_id = t.id
     WHERE ta.user_id = p_user_id
       AND wb.ws_id = v_personal_ws_id
-      AND wb.ws_id = ANY(v_readable_ws_ids)
+      AND (
+        wb.ws_id = ANY(v_readable_ws_ids)
+        OR wb.id = ANY(v_shared_board_ids)
+      )
       AND (p_include_deleted OR t.deleted_at IS NULL)
       AND (p_list_statuses IS NULL OR tl.status = ANY(p_list_statuses))
       AND wb.deleted_at IS NULL
@@ -197,6 +223,7 @@ declare
   v_personal_ws_id uuid;
   v_is_personal boolean;
   v_readable_ws_ids uuid[];
+  v_shared_board_ids uuid[];
 BEGIN
   IF auth.role() IS DISTINCT FROM 'service_role'
     AND (auth.uid() IS NULL OR auth.uid() IS DISTINCT FROM p_user_id) THEN
@@ -250,6 +277,19 @@ BEGIN
     inner join public.workspaces w on w.id = wm.ws_id
     where wm.user_id = p_user_id
       and w.personal is not true
+  );
+  -- Boards shared with the user, by user id or by confirmed Auth email. The
+  -- query below leaves out deleted boards.
+  v_shared_board_ids := array(
+    select s.board_id
+    from public.task_board_shares s
+    where s.shared_with_user_id = p_user_id
+      or s.shared_with_email = (
+        select lower(trim(u.email))
+        from auth.users u
+        where u.id = p_user_id
+          and u.email_confirmed_at is not null
+      )
   );
 
   return query
@@ -341,6 +381,7 @@ BEGIN
         from public.task_labels tl_sub
         inner join public.workspace_task_labels wtl on wtl.id = tl_sub.label_id
         where tl_sub.task_id = t.id
+          and wb_filter.ws_id = any(v_readable_ws_ids)
       ),
       '[]'::jsonb
     ) as labels_data,
@@ -365,6 +406,7 @@ BEGIN
         from public.task_project_tasks tpt
         inner join public.task_projects tp on tp.id = tpt.project_id
         where tpt.task_id = t.id
+          and wb_filter.ws_id = any(v_readable_ws_ids)
       ),
       '[]'::jsonb
     ) as projects_data
@@ -384,15 +426,8 @@ BEGIN
             where ta.task_id = t.id and ta.user_id = p_user_id
           )
           or wb_filter.ws_id = v_personal_ws_id
-          or (
-            tuo.personal_board_id is not null
-            and exists (
-              select 1
-              from public.workspace_members wm_source
-              where wm_source.ws_id = wb_filter.ws_id
-                and wm_source.user_id = p_user_id
-            )
-          )
+          -- Placed on the user's personal board
+          or tuo.personal_board_id is not null
         )
       else
         (
@@ -403,7 +438,10 @@ BEGIN
           and wb_filter.ws_id = v_personal_ws_id
         )
     end
-    and wb_filter.ws_id = any(v_readable_ws_ids)
+    and (
+      wb_filter.ws_id = any(v_readable_ws_ids)
+      or wb_filter.id = any(v_shared_board_ids)
+    )
     and (p_include_deleted or t.deleted_at is null)
     and (p_list_statuses is null or tl_filter.status = any(p_list_statuses))
     and wb_filter.deleted_at is null
@@ -422,12 +460,14 @@ BEGIN
       p_filter_label_ids is null or exists (
         select 1 from public.task_labels tl_f
         where tl_f.task_id = t.id and tl_f.label_id = any(p_filter_label_ids)
+          and wb_filter.ws_id = any(v_readable_ws_ids)
       )
     )
     and (
       p_filter_project_ids is null or exists (
         select 1 from public.task_project_tasks tpt_f
         where tpt_f.task_id = t.id and tpt_f.project_id = any(p_filter_project_ids)
+          and wb_filter.ws_id = any(v_readable_ws_ids)
       )
     )
     and (

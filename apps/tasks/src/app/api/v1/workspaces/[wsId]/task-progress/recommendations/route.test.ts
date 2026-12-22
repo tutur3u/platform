@@ -44,6 +44,7 @@ vi.mock('../_utils', () => ({
 /** Documents and goals are empty; workspace reads use the store. */
 function createAdmin(store: WorkspaceAccessStore) {
   const access = createWorkspaceAccessClient(store) as unknown as {
+    auth: unknown;
     from(table: string): unknown;
   };
   const empty: Record<string, unknown> = {
@@ -54,6 +55,7 @@ function createAdmin(store: WorkspaceAccessStore) {
     count: 0,
   };
   return {
+    auth: access.auth,
     from: (table: string) =>
       table === 'workspace_documents' || table === 'task_progress_goals'
         ? empty
@@ -65,7 +67,7 @@ function createAdmin(store: WorkspaceAccessStore) {
 const row = (name: string, wsId: string) => ({
   task_id: `task-${name}`,
   task_name: `Task ${name}`,
-  list_data: { board: { ws_id: wsId } },
+  list_data: { board: { id: `board-${name}`, ws_id: wsId } },
 });
 
 async function readRecommendations(store = STORE) {
@@ -101,6 +103,26 @@ describe('GET task progress recommendations', () => {
     expect(body.nextTasks.map((task: { id: string }) => task.id)).toEqual([
       'task-own',
       'task-guest',
+    ]);
+  });
+
+  it('suggests tasks of a board shared with the user', async () => {
+    const response = await readRecommendations({
+      ...STORE,
+      shares: [
+        {
+          board_id: 'board-former',
+          permission: 'view',
+          shared_with_user_id: USER_ID,
+        },
+      ],
+    });
+
+    const body = await response.json();
+    expect(body.nextTasks.map((task: { id: string }) => task.id)).toEqual([
+      'task-own',
+      'task-guest',
+      'task-former',
     ]);
   });
 
