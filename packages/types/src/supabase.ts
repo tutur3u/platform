@@ -23544,6 +23544,51 @@ export type Database = {
         };
         Relationships: [];
       };
+      sso_approved_emails: {
+        Row: {
+          approved_by: string | null;
+          client_id: string;
+          created_at: string;
+          email: string;
+          retired_at: string | null;
+          revision: number;
+          status: string;
+          user_id: string | null;
+          ws_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          approved_by?: string | null;
+          client_id: string;
+          created_at?: string;
+          email: string;
+          retired_at?: string | null;
+          revision?: number;
+          status?: string;
+          user_id?: string | null;
+          ws_id: string;
+        };
+        Update: {
+          approved_by?: string | null;
+          client_id?: string;
+          created_at?: string;
+          email?: string;
+          retired_at?: string | null;
+          revision?: number;
+          status?: string;
+          user_id?: string | null;
+          ws_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'sso_approved_emails_ws_id_client_id_fkey';
+            columns: ['ws_id', 'client_id'];
+            isOneToOne: false;
+            referencedRelation: 'sso_clients';
+            referencedColumns: ['ws_id', 'id'];
+          },
+        ];
+      };
       sso_assignments: {
         Row: {
           active: boolean;
@@ -38552,6 +38597,10 @@ export type Database = {
           p_ws_id: string;
         };
         Returns: string;
+      };
+      sso_email_approved: {
+        Args: { p_client_id: string; p_user_id: string; p_ws_id: string };
+        Returns: boolean;
       };
       sso_lock_client: {
         Args: { p_client_id: string; p_revision: number; p_ws_id: string };
@@ -68697,6 +68746,17 @@ export type Database = {
         };
         Returns: string;
       };
+      sso_approve_email: {
+        Args: {
+          p_actor_id: string;
+          p_client_id: string;
+          p_email: string;
+          p_expected_revision: number;
+          p_user_id: string;
+          p_ws_id: string;
+        };
+        Returns: Json;
+      };
       sso_bind_transaction: {
         Args: {
           p_actor_id: string;
@@ -68708,6 +68768,17 @@ export type Database = {
           p_ws_id: string;
         };
         Returns: boolean;
+      };
+      sso_change_signing_key: {
+        Args: {
+          p_action: string;
+          p_actor_id: string;
+          p_client_id: string;
+          p_expected_revision: number;
+          p_kid: string;
+          p_ws_id: string;
+        };
+        Returns: Json;
       };
       sso_consume_transaction: {
         Args: {
@@ -68826,6 +68897,18 @@ export type Database = {
           isSetofReturn: false;
         };
       };
+      sso_register_signing_key: {
+        Args: {
+          p_actor_id: string;
+          p_client_id: string;
+          p_kid: string;
+          p_not_after: string;
+          p_not_before: string;
+          p_public_certificate: string;
+          p_ws_id: string;
+        };
+        Returns: Json;
+      };
       sso_reject_transaction: {
         Args: {
           p_actor_id?: string;
@@ -68847,6 +68930,7 @@ export type Database = {
           p_enabled?: boolean;
           p_entity_id: string;
           p_expected_revision: number;
+          p_name_id_format?: string;
           p_request_signing_mode: string;
           p_sp_certificate?: string;
           p_ws_id: string;

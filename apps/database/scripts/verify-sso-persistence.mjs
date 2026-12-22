@@ -16,11 +16,23 @@ import {
 import { runSsoConsumptionRace } from './sso-persistence-concurrency.mjs';
 
 // Run after supabase/tests/sso-persistence.sql against the same reset.
-const ADDITIONAL_TESTS = ['supabase/tests/sso-signer-confirmation.sql'];
+const ADDITIONAL_TESTS = [
+  'supabase/tests/sso-signer-confirmation.sql',
+  'supabase/tests/sso-pilot-readiness.sql',
+];
 // Rehearsed inside a rolled-back transaction after the tests, as the role a
 // production rollback runs as (`postgres`, not the superuser that runs the
 // tests), so a missing CREATEROLE, ADMIN OPTION or ownership fails here.
 const ROLLBACK_REHEARSALS = [
+  {
+    file: 'apps/database/rollbacks/20261222122500_sso_pilot_readiness.rollback.sql',
+    role: 'postgres',
+    removed: `to_regclass('private.sso_approved_emails') IS NULL
+      AND to_regprocedure('public.sso_approve_email(uuid,uuid,uuid,uuid,bigint,text)') IS NULL
+      AND to_regprocedure('public.sso_change_signing_key(uuid,uuid,uuid,text,bigint,text)') IS NULL
+      AND to_regprocedure('public.sso_save_saml_client(uuid,uuid,bigint,text,text[],text,text,text,text,boolean,uuid)') IS NOT NULL
+      AND pg_get_functiondef('public.sso_signer_confirm_transaction(uuid,uuid,text)'::regprocedure) NOT LIKE '%sso_email_approved%'`,
+  },
   {
     file: 'apps/database/rollbacks/20261125073000_sso_signer_transaction_confirmation.rollback.sql',
     role: 'postgres',

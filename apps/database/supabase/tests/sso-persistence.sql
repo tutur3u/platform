@@ -18,10 +18,10 @@ begin
   end if;
 end
 $assume$;
-INSERT INTO auth.users(id) VALUES
- ('00000000-0000-4000-8000-000000009101'),
- ('00000000-0000-4000-8000-000000009102'),
- ('00000000-0000-4000-8000-000000009103');
+INSERT INTO auth.users(id, email, email_confirmed_at) VALUES
+ ('00000000-0000-4000-8000-000000009101', 'actor@example.test', now()),
+ ('00000000-0000-4000-8000-000000009102', 'other@example.test', now()),
+ ('00000000-0000-4000-8000-000000009103', 'member@example.test', now());
 reset role;
 SET LOCAL search_path = public, extensions;
 INSERT INTO public.users(id) SELECT id FROM auth.users WHERE id::text LIKE '%00910_' ON CONFLICT DO NOTHING;
@@ -80,7 +80,7 @@ SELECT throws_ok($$SELECT public.sso_management_detail(f.other_ws,f.other_actor,
  '42501','sso_forbidden','management detail binds client to workspace');
 SELECT ok(NOT has_function_privilege('authenticated','public.sso_management_overview(uuid,uuid)','EXECUTE'),
  'browser cannot invoke management read with an arbitrary actor');
-SELECT ok(NOT has_function_privilege('anon','public.sso_save_saml_client(uuid,uuid,bigint,text,text[],text,text,text,text,boolean,uuid)','EXECUTE'),
+SELECT ok(NOT has_function_privilege('anon','public.sso_save_saml_client(uuid,uuid,bigint,text,text[],text,text,text,text,boolean,uuid,text)','EXECUTE'),
  'anonymous cannot invoke management writes');
 CREATE TEMP TABLE ui_clients AS SELECT (public.sso_save_saml_client(f.ws,f.actor,0,'UI client',
  ARRAY['example.test'],'urn:ui:sp','https://sp.example.test/acs','unsigned')->>'id')::uuid id FROM fixture f;
@@ -184,7 +184,7 @@ SELECT ok(NOT has_table_privilege('service_role','private.sso_signing_keys','SEL
 SELECT ok(NOT has_table_privilege('anon','private.sso_audit_events','SELECT,INSERT,UPDATE,DELETE'),'anon has no direct audit_events access');
 SELECT ok(NOT has_table_privilege('authenticated','private.sso_audit_events','SELECT,INSERT,UPDATE,DELETE'),'authenticated has no direct audit_events access');
 SELECT ok(NOT has_table_privilege('service_role','private.sso_audit_events','SELECT,INSERT,UPDATE,DELETE'),'service_role has no direct audit_events access');
-SELECT ok((SELECT count(*) = 8 AND bool_and(c.relrowsecurity AND c.relforcerowsecurity) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='private' AND c.relname LIKE 'sso_%' AND c.relkind='r'),'all eight SSO tables enable and force RLS');
+SELECT ok((SELECT count(*) = 9 AND bool_and(c.relrowsecurity AND c.relforcerowsecurity) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='private' AND c.relname LIKE 'sso_%' AND c.relkind='r'),'all nine SSO tables enable and force RLS');
 SELECT ok((SELECT bool_and(p.prosecdef AND 'search_path=pg_catalog, pg_temp' = ANY(p.proconfig)) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.proname LIKE 'sso_%'),'all exposed RPCs use SECURITY DEFINER and hardened search_path');
 SET LOCAL ROLE anon;
 SELECT throws_ok($$SELECT * FROM private.sso_transactions$$,'42501',NULL,'anonymous direct table read rejected');
@@ -377,6 +377,8 @@ SELECT throws_ok($$SELECT public.sso_consume_transaction(f.ws,c.id,t.id,f.member
 SELECT public.sso_set_assignment(f.ws,c.id,f.actor,f.member,0,true) FROM fixture f,clients c;
 SELECT lives_ok($$SELECT public.sso_record_consent(f.ws,c.id,t.id,f.member,repeat('b',64),repeat('e',64),2,true) FROM fixture f,clients c,rejoin_login t$$,
  'explicit reassignment permits fresh consent');
+-- Assignment created the subject; without it, only AllowCreate may allocate one.
+DELETE FROM private.sso_subjects WHERE user_id=(SELECT member FROM fixture);
 CREATE TEMP TABLE no_create_login AS SELECT t.id FROM fixture f,clients c,LATERAL public.sso_create_transaction(
  f.ws,c.id,2,'_no_create',repeat('2',64),repeat('b',64),NULL,'https://sp.example.test/acs',clock_timestamp()+interval '4 minutes') t;
 SELECT is((SELECT allow_create FROM private.sso_transactions WHERE id=(SELECT id FROM no_create_login)),false,'omitted AllowCreate is persisted as false');
@@ -422,6 +424,7 @@ SELECT is((SELECT count(*)::integer FROM private.sso_subjects),0,'forced RLS hid
 SELECT is((SELECT count(*)::integer FROM private.sso_transactions),0,'forced RLS hides transactions from non-bypass owner');
 SELECT is((SELECT count(*)::integer FROM private.sso_disclosure_grants),0,'forced RLS hides disclosure_grants from non-bypass owner');
 SELECT is((SELECT count(*)::integer FROM private.sso_signing_keys),0,'forced RLS hides signing_keys from non-bypass owner');
+SELECT is((SELECT count(*)::integer FROM private.sso_approved_emails),0,'forced RLS hides approved_emails from non-bypass owner');
 SELECT is((SELECT count(*)::integer FROM private.sso_audit_events),0,'forced RLS hides audit_events from non-bypass owner');
 SELECT throws_ok($$INSERT INTO private.sso_clients(ws_id,display_name,approved_email_domains)
  VALUES('00000000-0000-4000-8000-000000009111','Denied',ARRAY['example.test'])$$,

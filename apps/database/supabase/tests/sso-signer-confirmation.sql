@@ -79,7 +79,8 @@ CREATE TEMP TABLE happy AS SELECT pg_temp.consumed('_happy') id;
 SELECT is(pg_temp.confirm(h.id), jsonb_build_object(
   'client_id', f.client, 'acs_url', 'https://sp.signer.test/acs', 'sp_entity_id', 'urn:signer:sp',
   'in_response_to', '_happy', 'subject', s.subject, 'email', 'signer@signer.test',
-  'given_name', 'Ada', 'family_name', 'Lovelace', 'kid', 'key-active'),
+  'given_name', 'Ada', 'family_name', 'Lovelace', 'kid', 'key-active',
+  'name_id_format', 'urn:oasis:names:tc:SAML:2.0:nameid-format:persistent'),
   'approved consumed transaction returns exactly its bound fields')
 FROM happy h, sf f JOIN private.sso_subjects s ON s.ws_id = f.ws AND s.client_id = f.client AND s.user_id = f.actor;
 SELECT is((SELECT array_agg(a.event_type ORDER BY a.event_type) FROM private.sso_audit_events a, happy h
@@ -131,6 +132,14 @@ UPDATE private.sso_clients SET policy_revision = 2 WHERE id = (SELECT client FRO
 UPDATE private.sso_saml_clients SET acs_urls = ARRAY['https://sp.signer.test/other'] WHERE client_id = (SELECT client FROM sf);
 SELECT is(pg_temp.probe(), NULL::jsonb, 'ACS removed from the profile returns NULL');
 UPDATE private.sso_saml_clients SET acs_urls = ARRAY['https://sp.signer.test/acs'] WHERE client_id = (SELECT client FROM sf);
+UPDATE private.sso_clients SET approved_email_domains = ARRAY['other.test'] WHERE id = (SELECT client FROM sf);
+SELECT is(pg_temp.probe(), NULL::jsonb, 'email outside the approved domains returns NULL');
+UPDATE private.sso_clients SET approved_email_domains = ARRAY['signer.test'] WHERE id = (SELECT client FROM sf);
+UPDATE private.sso_saml_clients SET name_id_format = 'urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress'
+  WHERE client_id = (SELECT client FROM sf);
+SELECT is(pg_temp.probe()->>'name_id_format', 'urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress',
+  'confirmation returns the stored NameID format');
+UPDATE private.sso_saml_clients SET name_id_format = DEFAULT WHERE client_id = (SELECT client FROM sf);
 SELECT isnt(pg_temp.probe(), NULL::jsonb, 'control: probe confirms after client restore');
 -- One personal workspace per creator: lend the flag from the actor's own.
 ALTER TABLE public.workspaces DISABLE TRIGGER enforce_unique_personal_workspace_tr;
@@ -187,10 +196,13 @@ UPDATE auth.users SET raw_user_meta_data = '{"given_name":"Augusta","family_name
   email = 'ada@signer.test' WHERE id = '00000000-0000-4000-8000-000000009201';
 RESET ROLE;
 SET LOCAL search_path = public, extensions;
+SELECT is(pg_temp.probe(), NULL::jsonb, 'changed email returns NULL until it is approved');
+SELECT public.sso_approve_email(ws, actor, client, actor, 1, 'ada@signer.test') FROM sf;
 SELECT is(pg_temp.probe() - 'subject', jsonb_build_object('client_id', f.client, 'acs_url', 'https://sp.signer.test/acs',
   'sp_entity_id', 'urn:signer:sp', 'in_response_to', '_probe', 'email', 'ada@signer.test',
-  'given_name', 'Augusta', 'family_name', 'King', 'kid', 'key-active'),
-  'email and names are read fresh from Auth') FROM sf f;
+  'given_name', 'Augusta', 'family_name', 'King', 'kid', 'key-active',
+  'name_id_format', 'urn:oasis:names:tc:SAML:2.0:nameid-format:persistent'),
+  'the approved email and the names are read fresh from Auth') FROM sf f;
 -- Account, subject and key edge cases: each flip follows its own control.
 SELECT isnt(pg_temp.probe(), NULL::jsonb, 'control: probe confirms before the anonymous flip');
 SELECT pg_temp.as_auth_admin();

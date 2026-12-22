@@ -41,7 +41,7 @@ export async function runSsoConsumptionRace(metadata) {
   function createFixture() {
     const actor = randomUUID();
     const ws = randomUUID();
-    execute(`${assumeAuthWriterSql(`insert into auth.users(id) values('${actor}');`)}
+    execute(`${assumeAuthWriterSql(`insert into auth.users(id,email,email_confirmed_at) values('${actor}','${actor}@example.test',now());`)}
     insert into public.users(id) values('${actor}') on conflict do nothing;
     insert into public.workspaces(id,name,personal,creator_id) values('${ws}','Synthetic SSO race',false,'${actor}');`);
     const client = execute(
@@ -107,7 +107,8 @@ export async function runSsoConsumptionRace(metadata) {
       execute(
         `select count(*) from private.sso_subjects where ws_id='${ws}' and client_id='${client}';`
       ),
-      String(expected)
+      // Assignment creates the subject; consumption never adds another.
+      '1'
     );
     assert.equal(
       execute(`select count(*) from private.sso_transactions where id='${transaction}'
@@ -172,7 +173,7 @@ export async function runSsoConsumptionRace(metadata) {
       assert.equal(denied, 'DO', label);
       assertConsumption(data, revokeFirst ? 0 : 1);
       console.log(
-        `SSO revocation race: ${label}; ${revokeFirst ? 'consume denied, no audit or subject' : 'consume committed before revocation'}; later consume denied`
+        `SSO revocation race: ${label}; ${revokeFirst ? 'consume denied, no audit' : 'consume committed before revocation'}; later consume denied`
       );
     }
   }

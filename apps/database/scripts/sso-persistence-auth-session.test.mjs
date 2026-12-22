@@ -11,6 +11,10 @@ test('auth user bootstrap uses the GoTrue role the platform-role guard admits', 
     'SSO fixture'
   );
   assertAuthUsersUseAuthAdmin(
+    read('../supabase/tests/sso-pilot-readiness.sql'),
+    'SSO pilot fixture'
+  );
+  assertAuthUsersUseAuthAdmin(
     read('./sso-persistence-concurrency.mjs'),
     'SSO concurrency'
   );

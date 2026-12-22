@@ -1,0 +1,282 @@
+BEGIN;
+CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
+SET LOCAL search_path = public, extensions;
+SELECT no_plan();
+-- Assume supabase_auth_admin for Auth writes only when this session can.
+do $assume$
+begin
+  if coalesce(nullif(current_setting('role'), 'none'), session_user::text)
+       in ('postgres', 'supabase_auth_admin') then
+    return;
+  end if;
+  if not exists (select 1 from pg_roles where rolname = 'supabase_auth_admin') then
+    return;
+  end if;
+  if pg_has_role(session_user, 'supabase_auth_admin', 'SET') then
+    perform set_config('role', 'supabase_auth_admin', false);
+  end if;
+end
+$assume$;
+INSERT INTO auth.users(id, email, email_confirmed_at) VALUES
+ ('00000000-0000-4000-8000-000000009301', 'manager@pilot.test', now()),
+ ('00000000-0000-4000-8000-000000009302', 'person@pilot.test', now()),
+ ('00000000-0000-4000-8000-000000009303', 'later@pilot.test', NULL),
+ ('00000000-0000-4000-8000-000000009304', 'person@sub.pilot.test', now()),
+ ('00000000-0000-4000-8000-000000009305', 'person@pilot.test.evil.test', now()),
+ ('00000000-0000-4000-8000-000000009306', 'person@notpilot.test', now()),
+ ('00000000-0000-4000-8000-000000009307', 'unnamed@pilot.test', now());
+reset role;
+SET LOCAL search_path = public, extensions;
+INSERT INTO public.users(id) SELECT id FROM auth.users WHERE id::text LIKE '%00930_' ON CONFLICT DO NOTHING;
+INSERT INTO public.workspaces(id, name, personal, creator_id) VALUES
+ ('00000000-0000-4000-8000-000000009311', 'SSO pilot fixture', false, '00000000-0000-4000-8000-000000009301');
+INSERT INTO public.workspace_members(ws_id, user_id, type)
+ SELECT '00000000-0000-4000-8000-000000009311', id, 'MEMBER' FROM auth.users
+  WHERE id::text LIKE '%00930_' AND id <> '00000000-0000-4000-8000-000000009301';
+UPDATE public.workspace_default_permissions SET enabled = false
+  WHERE ws_id = '00000000-0000-4000-8000-000000009311';
+CREATE TEMP TABLE pf AS SELECT
+ '00000000-0000-4000-8000-000000009311'::uuid ws,
+ '00000000-0000-4000-8000-000000009301'::uuid manager,
+ '00000000-0000-4000-8000-000000009302'::uuid person,
+ '00000000-0000-4000-8000-000000009303'::uuid later,
+ NULL::uuid client;
+
+-- Client profile: an opaque entity ID, the default format and the email choice.
+UPDATE pf SET client = (SELECT (public.sso_save_saml_client(ws, manager, 0, 'Pilot', ARRAY['pilot.test'],
+  'aBcD1234efGH', 'https://sp.pilot.test/acs/aBcD1234efGH', 'unsigned')->>'id')::uuid FROM pf);
+SELECT is((SELECT name_id_format FROM private.sso_saml_clients s, pf WHERE s.client_id = pf.client),
+  'urn:oasis:names:tc:SAML:2.0:nameid-format:persistent', 'persistent is the default NameID format');
+SELECT throws_ok($$SELECT public.sso_save_saml_client(ws, manager, 1, 'Pilot', ARRAY['pilot.test'], 'aBcD1234efGH',
+  'https://sp.pilot.test/acs/aBcD1234efGH', 'unsigned', NULL, false, client,
+  'urn:oasis:names:tc:SAML:2.0:nameid-format:transient') FROM pf$$, '23514', NULL, 'any other NameID format is refused');
+SELECT is((public.sso_save_saml_client(ws, manager, 1, 'Pilot', ARRAY['pilot.test'], 'aBcD1234efGH',
+  'https://sp.pilot.test/acs/aBcD1234efGH', 'unsigned', NULL, false, client,
+  'urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress')->>'revision')::integer, 2,
+  'a manager can choose email NameID for one client') FROM pf;
+SELECT is((public.sso_set_client_enabled(ws, manager, client, 2, true)->>'revision')::integer, 3, 'pilot client enabled') FROM pf;
+
+-- p_allow_create is false throughout: assignment alone must be enough.
+CREATE FUNCTION pg_temp.approve_login(p_label text, p_user uuid) RETURNS uuid LANGUAGE plpgsql AS $$
+DECLARE v pf; v_id uuid; v_revision bigint;
+BEGIN
+  SELECT * INTO v FROM pf;
+  SELECT policy_revision INTO v_revision FROM private.sso_clients WHERE id = v.client;
+  v_id := (public.sso_create_transaction(v.ws, v.client, v_revision, p_label,
+    encode(extensions.digest(p_label, 'sha256'), 'hex'), repeat('b', 64), NULL,
+    'https://sp.pilot.test/acs/aBcD1234efGH', clock_timestamp() + interval '4 minutes', false)).id;
+  PERFORM public.sso_record_consent(v.ws, v.client, v_id, p_user, repeat('b', 64), repeat('e', 64), v_revision, true);
+  RETURN v_id;
+END;
+$$;
+CREATE FUNCTION pg_temp.login(p_label text, p_user uuid) RETURNS text LANGUAGE sql AS $$
+  SELECT (public.sso_consume_transaction(v.ws, v.client, pg_temp.approve_login(p_label, p_user), p_user,
+    repeat('b', 64), repeat('e', 64), c.policy_revision)).subject
+  FROM pf v JOIN private.sso_clients c ON c.id = v.client;
+$$;
+CREATE FUNCTION pg_temp.approved(p_user uuid) RETURNS boolean LANGUAGE sql AS $$
+  SELECT private.sso_email_approved(ws, client, p_user) FROM pf;
+$$;
+
+-- Naming a person: subject and address are fixed at that moment.
+SELECT throws_ok($$SELECT pg_temp.login('_unnamed', '00000000-0000-4000-8000-000000009307')$$,
+  '42501', 'sso_forbidden', 'a member nobody named is refused');
+SELECT public.sso_set_assignment(ws, client, manager, person, 0, true) FROM pf;
+SELECT is((SELECT count(*)::integer FROM private.sso_subjects s, pf WHERE s.client_id = pf.client), 1,
+  'naming a person creates their subject and nobody else''s');
+SELECT matches(pg_temp.login('_first', person), '^[0-9a-f]{64}$',
+  'a named person signs in the first time without AllowCreate') FROM pf;
+SELECT is((public.sso_issuance_snapshot(client, person)->>'email_approved'), NULL,
+  'no snapshot without an active signing key') FROM pf;
+
+-- Exact domain only.
+SELECT public.sso_set_assignment(ws, client, manager, u, 0, true) FROM pf, unnest(ARRAY[
+  '00000000-0000-4000-8000-000000009304', '00000000-0000-4000-8000-000000009305',
+  '00000000-0000-4000-8000-000000009306']::uuid[]) u;
+SELECT throws_ok(format($$SELECT pg_temp.login('_domain%s', '%s')$$, n, u), '42501', 'sso_email_review_required', label)
+  FROM (VALUES (1, '00000000-0000-4000-8000-000000009304', 'a subdomain address is refused'),
+    (2, '00000000-0000-4000-8000-000000009305', 'an address that only starts with the domain is refused'),
+    (3, '00000000-0000-4000-8000-000000009306', 'an address that only ends with the domain is refused')) v(n, u, label);
+SELECT throws_ok($$SELECT public.sso_approve_email(ws, manager, client,
+  '00000000-0000-4000-8000-000000009304', 1, 'person@sub.pilot.test') FROM pf$$,
+  '22023', 'sso_email_not_approvable', 'a manager cannot approve an address outside the domain');
+
+-- Unconfirmed address at assignment.
+SELECT public.sso_set_assignment(ws, client, manager, later, 0, true) FROM pf;
+SELECT throws_ok($$SELECT pg_temp.login('_unconfirmed', later) FROM pf$$, '42501', 'sso_email_review_required',
+  'an unconfirmed address is refused');
+SELECT throws_ok($$SELECT public.sso_approve_email(ws, manager, client, later, 0, 'later@pilot.test') FROM pf$$,
+  '40001', 'sso_revision_conflict', 'an unconfirmed address cannot be approved');
+do $assume$
+begin
+  if coalesce(nullif(current_setting('role'), 'none'), session_user::text)
+       in ('postgres', 'supabase_auth_admin') then
+    return;
+  end if;
+  if not exists (select 1 from pg_roles where rolname = 'supabase_auth_admin') then
+    return;
+  end if;
+  if pg_has_role(session_user, 'supabase_auth_admin', 'SET') then
+    perform set_config('role', 'supabase_auth_admin', false);
+  end if;
+end
+$assume$;
+UPDATE auth.users SET email_confirmed_at = now() WHERE id = '00000000-0000-4000-8000-000000009303';
+reset role;
+SET LOCAL search_path = public, extensions;
+SELECT is(pg_temp.approved(later), false, 'confirming later still needs a manager') FROM pf;
+SELECT public.sso_approve_email(ws, manager, client, later, 0, 'later@pilot.test') FROM pf;
+SELECT is(pg_temp.approved(later), true, 'a manager approves the confirmed address') FROM pf;
+
+-- A changed address stays blocked until a manager approves that exact address.
+CREATE TEMP TABLE pending_login AS SELECT pg_temp.approve_login('_pending', person) id FROM pf;
+do $assume$
+begin
+  if coalesce(nullif(current_setting('role'), 'none'), session_user::text)
+       in ('postgres', 'supabase_auth_admin') then
+    return;
+  end if;
+  if not exists (select 1 from pg_roles where rolname = 'supabase_auth_admin') then
+    return;
+  end if;
+  if pg_has_role(session_user, 'supabase_auth_admin', 'SET') then
+    perform set_config('role', 'supabase_auth_admin', false);
+  end if;
+end
+$assume$;
+UPDATE auth.users SET email = 'renamed@pilot.test' WHERE id = '00000000-0000-4000-8000-000000009302';
+reset role;
+SET LOCAL search_path = public, extensions;
+SELECT throws_ok($$SELECT public.sso_consume_transaction(v.ws, v.client, p.id, v.person, repeat('b', 64),
+  repeat('e', 64), 3) FROM pf v, pending_login p$$, '42501', 'sso_email_review_required',
+  'an address changed after consent is refused');
+SELECT is((SELECT consumed_at FROM private.sso_transactions WHERE id = (SELECT id FROM pending_login)), NULL::timestamptz,
+  'the refusal consumes nothing');
+SELECT public.sso_set_assignment(ws, client, manager, person, 1, false) FROM pf;
+SELECT public.sso_set_assignment(ws, client, manager, person, 2, true) FROM pf;
+SELECT is(pg_temp.approved(person), false, 'naming the person again does not approve the new address') FROM pf;
+SELECT is(r - 'userId', '{"approvedEmail":"person@pilot.test","currentEmail":"renamed@pilot.test","revision":1,"approvable":true}'::jsonb,
+  'the review lists both addresses') FROM pf, LATERAL jsonb_array_elements(
+    public.sso_management_detail(ws, manager, client)->'emailReviews') r WHERE r->>'userId' = person::text;
+SELECT throws_ok($$SELECT public.sso_approve_email(ws, person, client, person, 1, 'renamed@pilot.test') FROM pf$$,
+  '42501', 'sso_forbidden', 'the person cannot approve their own change without the permission');
+SELECT throws_ok($$SELECT public.sso_approve_email(ws, manager, client, person, 1, 'other@pilot.test') FROM pf$$,
+  '40001', 'sso_revision_conflict', 'only the current address can be approved');
+SELECT throws_ok($$SELECT public.sso_approve_email(ws, manager, client, person, 9, 'renamed@pilot.test') FROM pf$$,
+  '40001', 'sso_revision_conflict', 'a stale review is refused');
+SELECT public.sso_approve_email(ws, manager, client, person, 1, 'renamed@pilot.test') FROM pf;
+SELECT is(pg_temp.login('_renamed', person), (SELECT subject FROM private.sso_subjects s WHERE s.client_id = pf.client
+  AND s.user_id = pf.person), 'the approved change keeps the same subject') FROM pf;
+
+-- Old addresses are never used again, by the same person or anyone else.
+do $assume$
+begin
+  if coalesce(nullif(current_setting('role'), 'none'), session_user::text)
+       in ('postgres', 'supabase_auth_admin') then
+    return;
+  end if;
+  if not exists (select 1 from pg_roles where rolname = 'supabase_auth_admin') then
+    return;
+  end if;
+  if pg_has_role(session_user, 'supabase_auth_admin', 'SET') then
+    perform set_config('role', 'supabase_auth_admin', false);
+  end if;
+end
+$assume$;
+UPDATE auth.users SET email = 'person@pilot.test' WHERE id = '00000000-0000-4000-8000-000000009303';
+reset role;
+SET LOCAL search_path = public, extensions;
+SELECT throws_ok($$SELECT public.sso_approve_email(ws, manager, client, later, 1, 'person@pilot.test') FROM pf$$,
+  '22023', 'sso_email_not_approvable', 'a replaced address cannot go to another person');
+do $assume$
+begin
+  if coalesce(nullif(current_setting('role'), 'none'), session_user::text)
+       in ('postgres', 'supabase_auth_admin') then
+    return;
+  end if;
+  if not exists (select 1 from pg_roles where rolname = 'supabase_auth_admin') then
+    return;
+  end if;
+  if pg_has_role(session_user, 'supabase_auth_admin', 'SET') then
+    perform set_config('role', 'supabase_auth_admin', false);
+  end if;
+end
+$assume$;
+DELETE FROM auth.users WHERE id = '00000000-0000-4000-8000-000000009302';
+reset role;
+do $assume$
+begin
+  if coalesce(nullif(current_setting('role'), 'none'), session_user::text)
+       in ('postgres', 'supabase_auth_admin') then
+    return;
+  end if;
+  if not exists (select 1 from pg_roles where rolname = 'supabase_auth_admin') then
+    return;
+  end if;
+  if pg_has_role(session_user, 'supabase_auth_admin', 'SET') then
+    perform set_config('role', 'supabase_auth_admin', false);
+  end if;
+end
+$assume$;
+INSERT INTO auth.users(id, email, email_confirmed_at) VALUES
+ ('00000000-0000-4000-8000-000000009308', 'renamed@pilot.test', now());
+reset role;
+SET LOCAL search_path = public, extensions;
+INSERT INTO public.users(id) VALUES ('00000000-0000-4000-8000-000000009308') ON CONFLICT DO NOTHING;
+INSERT INTO public.workspace_members(ws_id, user_id, type)
+  SELECT ws, '00000000-0000-4000-8000-000000009308', 'MEMBER' FROM pf;
+SELECT public.sso_set_assignment(ws, client, manager, '00000000-0000-4000-8000-000000009308', 0, true) FROM pf;
+SELECT throws_ok($$SELECT pg_temp.login('_recycled', '00000000-0000-4000-8000-000000009308')$$,
+  '42501', 'sso_email_review_required', 'an address of a deleted account is not reused by a new account');
+
+-- Signing certificates.
+CREATE FUNCTION pg_temp.cert(p text) RETURNS text LANGUAGE sql AS $$
+  SELECT E'-----BEGIN CERTIFICATE-----\n' || p || E'\n-----END CERTIFICATE-----';
+$$;
+CREATE FUNCTION pg_temp.register(p_kid text, p_cert text, p_from interval DEFAULT '-1 hour') RETURNS jsonb LANGUAGE sql AS $$
+  SELECT public.sso_register_signing_key(ws, manager, client, p_kid, pg_temp.cert(p_cert),
+    now() + p_from, now() + interval '30 days') FROM pf;
+$$;
+CREATE FUNCTION pg_temp.change(p_kid text, p_revision bigint, p_action text) RETURNS text LANGUAGE sql AS $$
+  SELECT public.sso_change_signing_key(ws, manager, client, p_kid, p_revision, p_action)->>'status' FROM pf;
+$$;
+SELECT throws_ok($$SELECT public.sso_register_signing_key(ws, later, client, 'pilot-1', pg_temp.cert('AAAA'),
+  now(), now() + interval '1 day') FROM pf$$, '42501', 'sso_forbidden', 'only a manager registers a key');
+SELECT throws_ok($$SELECT pg_temp.register('Pilot_1', 'AAAA')$$, '22023', 'sso_invalid_key', 'kid must fit the signer''s form');
+SELECT throws_ok($$SELECT public.sso_register_signing_key(ws, manager, client, 'pilot-1',
+  E'-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----', now(), now() + interval '1 day') FROM pf$$,
+  '23514', NULL, 'a private key is refused');
+SELECT is(pg_temp.register('pilot-1', 'AAAA')->>'status', 'pending', 'a registered key does not sign');
+SELECT is((SELECT public.sso_issuance_snapshot(client, later) FROM pf), NULL::jsonb, 'a pending key gives no snapshot');
+SELECT is(pg_temp.change('pilot-1', 1, 'promote'), 'active', 'the first key is promoted');
+SELECT is((SELECT public.sso_issuance_snapshot(client, later)->>'email_approved' FROM pf), 'false',
+  'the snapshot reports an unapproved address');
+SELECT is(pg_temp.register('pilot-2', 'BBBB')->>'status', 'pending', 'the next key is registered');
+SELECT throws_ok($$SELECT pg_temp.change('pilot-2', 7, 'promote')$$, '40001', 'sso_revision_conflict', 'stale promotion is refused');
+SELECT is(pg_temp.change('pilot-2', 1, 'promote'), 'active', 'the next key is promoted');
+SELECT is((SELECT array_agg(k.kid || ':' || k.status ORDER BY k.kid) FROM private.sso_signing_keys k, pf
+  WHERE k.client_id = pf.client), ARRAY['pilot-1:retiring', 'pilot-2:active'], 'promotion retires the key it replaces');
+SELECT throws_ok($$SELECT pg_temp.change('pilot-1', 3, 'promote')$$, '40001', 'sso_revision_conflict', 'a retired key is not promoted again');
+SELECT pg_temp.register('pilot-3', 'CCCC', '1 hour');
+SELECT throws_ok($$SELECT pg_temp.change('pilot-3', 1, 'promote')$$, '22023', 'sso_invalid_key', 'a key is not promoted before it is valid');
+SELECT throws_ok($$SELECT pg_temp.register('pilot-4', 'DDDD')$$, '40001', 'sso_too_many_keys', 'registration stops at the metadata limit');
+SELECT is(pg_temp.change('pilot-2', 2, 'revoke'), 'revoked', 'the active key can be revoked');
+SELECT is((SELECT public.sso_issuance_snapshot(client, later) FROM pf), NULL::jsonb, 'revoking the active key stops sign-in');
+SELECT throws_ok($$SELECT pg_temp.change('pilot-2', 3, 'promote')$$, '40001', 'sso_revision_conflict', 'a revoked key stays revoked');
+SELECT is((SELECT array_agg(DISTINCT event_type ORDER BY event_type) FROM private.sso_audit_events e, pf
+  WHERE e.client_id = pf.client AND (e.event_type LIKE 'key.%' OR e.event_type LIKE 'email.%')),
+  ARRAY['email.approved', 'key.promoted', 'key.registered', 'key.retired', 'key.revoked'], 'every change is audited');
+
+-- Privileges.
+SELECT ok(NOT has_function_privilege(r, f, 'EXECUTE'), r || ' cannot execute ' || f)
+  FROM unnest(ARRAY['anon', 'authenticated', 'sso_signer']) r, unnest(ARRAY[
+    'public.sso_approve_email(uuid,uuid,uuid,uuid,bigint,text)',
+    'public.sso_register_signing_key(uuid,uuid,uuid,text,text,timestamptz,timestamptz)',
+    'public.sso_change_signing_key(uuid,uuid,uuid,text,bigint,text)',
+    'public.sso_save_saml_client(uuid,uuid,bigint,text,text[],text,text,text,text,boolean,uuid,text)']) f;
+SELECT ok(NOT has_table_privilege(r, 'private.sso_approved_emails', 'SELECT,INSERT,UPDATE,DELETE'),
+  r || ' has no direct approved_emails access') FROM unnest(ARRAY['anon', 'authenticated', 'service_role', 'sso_signer']) r;
+SELECT ok(NOT has_function_privilege(r, 'private.sso_email_approved(uuid,uuid,uuid)', 'EXECUTE'),
+  r || ' cannot execute the address check') FROM unnest(ARRAY['anon', 'authenticated', 'service_role', 'sso_signer']) r;
+SELECT * FROM finish();
+ROLLBACK;
