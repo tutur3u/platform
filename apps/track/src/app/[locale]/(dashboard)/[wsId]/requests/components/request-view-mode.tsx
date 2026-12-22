@@ -1,10 +1,10 @@
 import { CalendarIcon, ClockIcon } from '@tuturuuu/icons';
 import { Badge } from '@tuturuuu/ui/badge';
 import { LoadingRegion, Skeleton } from '@tuturuuu/ui/skeleton';
-import { format } from 'date-fns';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import type { ExtendedTimeTrackingRequest } from '../page';
 import { calculateDuration as calculateDurationUtil } from '../utils';
+import { formatRequestDateTime } from './request-dates';
 
 interface RequestViewModeProps {
   request: ExtendedTimeTrackingRequest;
@@ -20,6 +20,7 @@ export function RequestViewMode({
   onImageClick,
 }: RequestViewModeProps) {
   const t = useTranslations('time-tracker.requests');
+  const locale = useLocale();
 
   return (
     <>
@@ -31,7 +32,7 @@ export function RequestViewMode({
             <span>{t('detail.startTime')}</span>
           </div>
           <p className="font-medium">
-            {format(new Date(request.start_time), 'MMM d, yyyy h:mm a')}
+            {formatRequestDateTime(request.start_time, locale)}
           </p>
         </div>
         <div className="space-y-2 rounded-lg border bg-muted/20 p-4">
@@ -40,7 +41,7 @@ export function RequestViewMode({
             <span>{t('detail.endTime')}</span>
           </div>
           <p className="font-medium">
-            {format(new Date(request.end_time), 'MMM d, yyyy h:mm a')}
+            {formatRequestDateTime(request.end_time, locale)}
           </p>
         </div>
 

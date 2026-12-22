@@ -21,18 +21,16 @@ import {
 import { Avatar, AvatarFallback, AvatarImage } from '@tuturuuu/ui/avatar';
 import { Badge } from '@tuturuuu/ui/badge';
 import { Button } from '@tuturuuu/ui/button';
-import { formatDistanceToNow } from 'date-fns';
 import dayjs from 'dayjs';
-import timezone from 'dayjs/plugin/timezone';
 import utc from 'dayjs/plugin/utc';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { useCallback, useState } from 'react';
+import { formatRequestDateTime, formatRequestTimeAgo } from './request-dates';
 
 type ActivityAction =
   Database['public']['Enums']['time_tracking_request_activity_action'];
 
 dayjs.extend(utc);
-dayjs.extend(timezone);
 
 interface Activity {
   id: string;
@@ -68,6 +66,13 @@ interface ActivityTimelineProps {
   totalCount: number;
   isLoading?: boolean;
 }
+
+const STATUS_KEYS = {
+  APPROVED: 'approved',
+  NEEDS_INFO: 'needs_info',
+  PENDING: 'pending',
+  REJECTED: 'rejected',
+} as const;
 
 const getStatusBadgeVariant = (status: string | null) => {
   if (!status) return 'secondary';
@@ -128,7 +133,17 @@ export function ActivityTimeline({
   isLoading = false,
 }: ActivityTimelineProps) {
   const t = useTranslations('time-tracker.requests.detail');
+  const tRequests = useTranslations('time-tracker.requests');
+  const locale = useLocale();
   const [accordionValue, setAccordionValue] = useState<string>(''); // Closed by default
+
+  const formatStatus = useCallback(
+    (status: string): string =>
+      status in STATUS_KEYS
+        ? tRequests(`status.${STATUS_KEYS[status as keyof typeof STATUS_KEYS]}`)
+        : status,
+    [tRequests]
+  );
 
   const formatFieldName = useCallback(
     (field: string): string => {
@@ -153,19 +168,18 @@ export function ActivityTimeline({
     (value: unknown, field: string): string => {
       if (value === null || value === undefined) return 'empty';
 
-      // Format timestamps with timezone
+      // A timestamp without an offset is UTC; show it in the person's time zone
       if (field === 'start_time' || field === 'end_time') {
-        const userTz = dayjs.tz.guess();
-        return dayjs
-          .utc(value as string)
-          .tz(userTz)
-          .format('MMM D, YYYY h:mm A');
+        const date = dayjs.utc(value as string);
+        return date.isValid()
+          ? formatRequestDateTime(date.toDate(), locale)
+          : String(value);
       }
 
       if (typeof value === 'object') return 'changed';
       return String(value);
     },
-    []
+    [locale]
   );
 
   const renderActivityContent = useCallback(
@@ -210,7 +224,7 @@ export function ActivityTimeline({
                       className="flex items-center gap-1"
                     >
                       {getStatusIcon(previous_status)}
-                      {previous_status}
+                      {formatStatus(previous_status)}
                     </Badge>
                     <span className="text-foreground/40">→</span>
                   </>
@@ -221,7 +235,7 @@ export function ActivityTimeline({
                     className="flex items-center gap-1"
                   >
                     {getStatusIcon(new_status)}
-                    {new_status}
+                    {formatStatus(new_status)}
                   </Badge>
                 )}
               </div>
@@ -315,7 +329,7 @@ export function ActivityTimeline({
           return <p className="text-sm">{t('activity.unknownActivity')}</p>;
       }
     },
-    [t, formatFieldName, formatFieldValue]
+    [t, formatFieldName, formatFieldValue, formatStatus]
   );
 
   // Show "no activity" message only when not loading and no data
@@ -411,9 +425,10 @@ export function ActivityTimeline({
                               t('activity.unknownUser')}
                           </span>
                           <span className="text-foreground/40 text-xs">
-                            {formatDistanceToNow(
-                              new Date(activity.created_at),
-                              { addSuffix: true }
+                            {formatRequestTimeAgo(
+                              activity.created_at,
+                              locale,
+                              tRequests('comments.justNow')
                             )}
                           </span>
                         </div>

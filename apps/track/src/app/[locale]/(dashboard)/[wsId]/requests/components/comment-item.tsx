@@ -14,16 +14,18 @@ import {
 import { Textarea } from '@tuturuuu/ui/textarea';
 import { resolveUserDisplayName } from '@tuturuuu/utils/name-helper';
 import dayjs from 'dayjs';
-import relativeTime from 'dayjs/plugin/relativeTime';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { useCallback, useState } from 'react';
 import type { TimeTrackingRequestComment } from '../hooks/use-request-comments';
 import {
   useDeleteComment,
   useUpdateComment,
 } from '../hooks/use-request-mutations';
-
-dayjs.extend(relativeTime);
+import {
+  formatRequestDate,
+  formatRequestDayTime,
+  formatRequestTimeAgo,
+} from './request-dates';
 
 interface CommentItemProps {
   comment: TimeTrackingRequestComment;
@@ -41,6 +43,7 @@ export function CommentItem({
   showActions,
 }: CommentItemProps) {
   const t = useTranslations('time-tracker.requests');
+  const locale = useLocale();
   const updateMutation = useUpdateComment();
   const deleteMutation = useDeleteComment();
 
@@ -91,21 +94,17 @@ export function CommentItem({
 
   const formatRelativeTime = useCallback(
     (dateString: string) => {
-      const date = dayjs(dateString);
-      const now = dayjs();
-      const diffInMinutes = now.diff(date, 'minute');
+      const diffInMinutes = dayjs().diff(dayjs(dateString), 'minute');
 
-      if (diffInMinutes < 1) {
-        return t('comments.justNow');
-      } else if (diffInMinutes < 60) {
-        return date.fromNow();
+      if (diffInMinutes < 60) {
+        return formatRequestTimeAgo(dateString, locale, t('comments.justNow'));
       } else if (diffInMinutes < 24 * 60) {
-        return date.format('MMM D, h:mm A');
+        return formatRequestDayTime(dateString, locale);
       } else {
-        return date.format('MMM D, YYYY');
+        return formatRequestDate(dateString, locale);
       }
     },
-    [t]
+    [locale, t]
   );
 
   return (

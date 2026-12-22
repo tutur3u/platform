@@ -39,9 +39,8 @@ import {
 } from '@tuturuuu/ui/select';
 import { cn } from '@tuturuuu/utils/format';
 import { resolveUserDisplayName } from '@tuturuuu/utils/name-helper';
-import { format } from 'date-fns';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { useCallback, useMemo } from 'react';
 import { useAvailableUsers, useRequests } from '../hooks/use-requests';
 import { ThresholdSettingsDialog } from '../threshold-settings-dialog';
@@ -52,6 +51,7 @@ import {
   getStatusColorClasses,
   STATUS_LABELS,
 } from '../utils';
+import { formatRequestDate, formatRequestDateTime } from './request-dates';
 
 type ViewMode = 'all' | 'my';
 
@@ -70,6 +70,7 @@ export function RequestsView({
   viewMode,
 }: ConsolidatedRequestsViewProps) {
   const t = useTranslations('time-tracker.requests');
+  const locale = useLocale();
   const router = useRouter();
   const searchParams = useSearchParams();
   const queryClient = useQueryClient();
@@ -468,10 +469,7 @@ export function RequestsView({
                     <div className="flex items-center gap-1.5">
                       <CalendarIcon className="h-3.5 w-3.5" />
                       <span>
-                        {format(
-                          new Date(request.start_time),
-                          'MMM d, yyyy h:mm a'
-                        )}
+                        {formatRequestDateTime(request.start_time, locale)}
                       </span>
                     </div>
 
@@ -506,7 +504,7 @@ export function RequestsView({
                             name: request.approved_by_user.display_name,
                           })}
                           {request.approved_at &&
-                            ` ${t('list.approvedOn', { date: format(new Date(request.approved_at), 'MMM d, yyyy') })}`}
+                            ` ${t('list.approvedOn', { date: formatRequestDate(request.approved_at, locale) })}`}
                         </span>
                       </div>
                     )}
@@ -520,7 +518,7 @@ export function RequestsView({
                             name: request.rejected_by_user.display_name,
                           })}
                           {request.rejected_at &&
-                            ` ${t('list.rejectedOn', { date: format(new Date(request.rejected_at), 'MMM d, yyyy') })}`}
+                            ` ${t('list.rejectedOn', { date: formatRequestDate(request.rejected_at, locale) })}`}
                         </span>
                       </div>
                     )}
@@ -535,7 +533,7 @@ export function RequestsView({
                               .display_name,
                           })}
                           {request.needs_info_requested_at &&
-                            ` ${t('list.needsInfoOn', { date: format(new Date(request.needs_info_requested_at), 'MMM d, yyyy') })}`}
+                            ` ${t('list.needsInfoOn', { date: formatRequestDate(request.needs_info_requested_at, locale) })}`}
                         </span>
                       </div>
                     )}
