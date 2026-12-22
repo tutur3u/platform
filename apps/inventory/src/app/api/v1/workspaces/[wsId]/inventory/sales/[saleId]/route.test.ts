@@ -8,6 +8,7 @@ const WAREHOUSE_ID = '55555555-5555-4555-8555-555555555555';
 const WALLET_ID = '66666666-6666-4666-8666-666666666666';
 const CATEGORY_ID = '77777777-7777-4777-8777-777777777777';
 const TRANSACTION_ID = '88888888-8888-4888-8888-888888888888';
+const LINKED_TRANSACTION_ID = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const WORKSPACE_USER_ID = '99999999-9999-4999-8999-999999999999';
 const AUTH_USER_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 
@@ -59,6 +60,9 @@ function permissionsWith(granted: string[]) {
   return {
     containsPermission: vi.fn((permission: string) =>
       granted.includes(permission)
+    ),
+    withoutPermission: vi.fn(
+      (permission: string) => !granted.includes(permission)
     ),
   };
 }
@@ -131,12 +135,17 @@ function createSaleRow({
 
 function createAdminClientMock({
   inventoryRows,
+  transferLinks = [],
 }: {
   inventoryRows: Array<{
     price: number;
     product_id: string;
     unit_id: string;
     warehouse_id: string;
+  }>;
+  transferLinks?: Array<{
+    from_transaction_id: string;
+    to_transaction_id: string;
   }>;
 }) {
   const financeInvoiceProductDelete = vi.fn(() =>
@@ -198,16 +207,33 @@ function createAdminClientMock({
 
     if (table === 'wallet_transactions') {
       return {
-        select: vi.fn(() =>
-          createThenableQuery({
-            data: {
-              id: TRANSACTION_ID,
-              taken_at: '2026-06-15T00:00:00.000Z',
-            },
-            error: null,
-          })
-        ),
+        select: vi.fn((columns: string) => {
+          const payment = {
+            id: TRANSACTION_ID,
+            taken_at: '2026-06-15T00:00:00.000Z',
+          };
+          const linked = {
+            id: LINKED_TRANSACTION_ID,
+            is_amount_confidential: true,
+            wallet_id: WALLET_ID,
+          };
+          const data =
+            columns === 'id'
+              ? [payment]
+              : columns.startsWith('id, wallet_id')
+                ? [linked]
+                : payment;
+          return createThenableQuery({ data, error: null });
+        }),
         update: walletTransactionUpdate,
+      };
+    }
+
+    if (table === 'workspace_wallet_transfers') {
+      return {
+        select: vi.fn(() => ({
+          or: vi.fn(async () => ({ data: transferLinks, error: null })),
+        })),
       };
     }
 
@@ -217,7 +243,7 @@ function createAdminClientMock({
   const privateFrom = vi.fn((table: string) => {
     if (table === 'workspace_wallets') {
       return createThenableQuery({
-        data: { id: WALLET_ID },
+        data: [{ id: WALLET_ID }],
         error: null,
       });
     }
@@ -438,6 +464,43 @@ describe('inventory sale detail route', () => {
     expect(adminClient.financeInvoiceProductInsert).not.toHaveBeenCalled();
     expect(adminClient.financeInvoiceUpdate).not.toHaveBeenCalled();
     expect(adminClient.walletTransactionUpdate).not.toHaveBeenCalled();
+    expect(adminClient.productStockChangesInsert).not.toHaveBeenCalled();
+  });
+
+  it('keeps a sale whose payment is the confidential side of a transfer', async () => {
+    const adminClient = createAdminClientMock({
+      inventoryRows: [],
+      transferLinks: [
+        {
+          from_transaction_id: LINKED_TRANSACTION_ID,
+          to_transaction_id: TRANSACTION_ID,
+        },
+      ],
+    });
+    mocks.createAdminClient.mockResolvedValue(adminClient.client);
+    mocks.authorizeInventoryWorkspace.mockResolvedValue({
+      ok: true,
+      value: {
+        permissions: permissionsWith([
+          'delete_invoices',
+          'delete_transactions',
+          'manage_finance',
+        ]),
+        userId: AUTH_USER_ID,
+        wsId: WS_ID,
+      },
+    });
+
+    const { DELETE } = await import('./route');
+    const response = await DELETE(
+      new Request(
+        `https://app.example.com/api/v1/workspaces/${WS_ID}/inventory/sales/${SALE_ID}`,
+        { method: 'DELETE' }
+      ),
+      { params: Promise.resolve({ saleId: SALE_ID, wsId: WS_ID }) }
+    );
+
+    expect(response?.status).toBe(403);
     expect(adminClient.productStockChangesInsert).not.toHaveBeenCalled();
   });
 });

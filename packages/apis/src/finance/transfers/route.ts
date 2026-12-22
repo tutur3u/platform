@@ -2,6 +2,7 @@ import {
   canReassignFinanceWallet,
   canUseRequestedFinanceWalletOnCreate,
 } from '@tuturuuu/utils/finance';
+import { loadTransferLinks } from '@tuturuuu/utils/finance/transfer-links';
 import {
   getWorkspaceConfig,
   verifyWorkspaceMembershipType,
@@ -55,6 +56,15 @@ function confidentialTransferUpdateResponse() {
   );
 }
 
+// A transaction belongs to one transfer, because editing or deleting one side
+// also changes the other.
+function alreadyLinkedResponse() {
+  return NextResponse.json(
+    { message: 'One of these transactions already belongs to a transfer' },
+    { status: 409 }
+  );
+}
+
 export async function PATCH(
   req: Request,
   { params }: Params,
@@ -105,36 +115,14 @@ export async function PATCH(
     data.destination_transaction_id,
   ];
 
-  const { data: linkedTransfers, error: linkedTransfersError } = await sbAdmin
-    .from('workspace_wallet_transfers')
-    .select('from_transaction_id, to_transaction_id')
-    .in('from_transaction_id', pairTransactionIds)
-    .in('to_transaction_id', pairTransactionIds);
-
-  if (linkedTransfersError) {
+  const links = await loadTransferLinks(sbAdmin, pairTransactionIds);
+  if (!links) {
     return NextResponse.json(
       { message: 'Error checking transfer link' },
       { status: 500 }
     );
   }
-
-  const linkedTransfer = linkedTransfers?.find((transfer) => {
-    const idSet = new Set([
-      transfer.from_transaction_id,
-      transfer.to_transaction_id,
-    ]);
-    return (
-      idSet.has(data.origin_transaction_id) &&
-      idSet.has(data.destination_transaction_id)
-    );
-  });
-
-  if (linkedTransfer) {
-    return NextResponse.json(
-      { message: 'Transfer pair is already linked' },
-      { status: 409 }
-    );
-  }
+  if (links.length > 0) return alreadyLinkedResponse();
 
   const { data: existingTransactions, error: existingTransactionsError } =
     await sbAdmin
@@ -231,6 +219,8 @@ export async function PATCH(
     .from('workspace_wallet_transfers')
     .insert(linkPayload);
 
+  // Another request linked one of the rows after the check above.
+  if (linkError?.code === '23505') return alreadyLinkedResponse();
   if (linkError) {
     return NextResponse.json(
       { message: 'Error linking transfer transactions' },

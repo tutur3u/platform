@@ -29,6 +29,7 @@ const ID = '33333333-3333-4333-8333-333333333333';
 const W2 = '44444444-4444-4444-8444-444444444444';
 const W3 = '66666666-6666-4666-8666-666666666666';
 const T2 = '55555555-5555-4555-8555-555555555555';
+const T3 = '77777777-7777-4777-8777-777777777777';
 
 function query(table: string) {
   let rows = state.rows[table] ?? [];
@@ -530,6 +531,37 @@ describe('finance write boundaries', () => {
       expect((await deleteTransaction()).status).toBe(200);
       expect(state.writes).toEqual(['wallet_transactions']);
       expect(state.deleted).toEqual([[ID, T2]]);
+    }
+  );
+  it.each([
+    ['the near side', ID],
+    ['the far side', T2],
+  ])(
+    'deletes nothing when %s belongs to a second transfer',
+    async (_side, chained) => {
+      state.rows.wallet_transactions?.push({ id: T3, wallet_id: W3 });
+      state.rows.workspace_wallet_transfers?.push({
+        from_transaction_id: chained,
+        to_transaction_id: T3,
+      });
+      expect((await deleteTransaction()).status).toBe(409);
+      expect(state.writes).toEqual([]);
+    }
+  );
+  it.each([
+    ['origin', { from_transaction_id: T3, to_transaction_id: ID }],
+    ['destination', { from_transaction_id: T2, to_transaction_id: T3 }],
+  ])(
+    'refuses to link a pair whose %s is already in a transfer',
+    async (_side, link) => {
+      state.rows.workspace_wallet_transfers = [link];
+      state.rows.workspace_wallets?.push({
+        id: W3,
+        ws_id: WS,
+        currency: 'USD',
+      });
+      expect((await moveTransfer('PATCH')).status).toBe(409);
+      expect(state.writes).toEqual([]);
     }
   );
   it('permits a non-manager writer to use the unwhitelisted default wallet', async () => {

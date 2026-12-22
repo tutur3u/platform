@@ -57,7 +57,10 @@ const walletAccessError = () =>
  * entry, matching the default wallet the wallets list shows these writers.
  */
 export async function validateFinanceWalletWriteAccess(
-  context: FinanceRouteContext,
+  context: Pick<FinanceRouteContext, 'normalizedWsId' | 'sbAdmin'> & {
+    permissions: Pick<FinanceRouteContext['permissions'], 'withoutPermission'>;
+    user: Pick<FinanceRouteContext['user'], 'id'>;
+  },
   walletIds: string[],
   requiredPermission:
     | 'create_transactions'

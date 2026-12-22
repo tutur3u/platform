@@ -1,0 +1,118 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { MiraToolContext } from '../mira-tools';
+import { executeDeleteTransaction } from './finance';
+
+type Row = Record<string, unknown>;
+
+const WS = 'workspace-1';
+let rows: Record<string, Row[]>;
+let writes: string[];
+const authorizeWorkspaceTools = vi.fn(async () => false);
+
+function query(table: string) {
+  let found = rows[table] ?? [];
+  const q = {
+    select: () => q,
+    eq: (key: string, value: unknown) => {
+      found = found.filter((row) => row[key] === value);
+      return q;
+    },
+    in: (key: string, values: unknown[]) => {
+      found = found.filter((row) => values.includes(row[key]));
+      return q;
+    },
+    or: (filters: string) => {
+      const pairs = filters.split(',').map((filter) => filter.split('.eq.'));
+      found = found.filter((row) =>
+        pairs.some(([key, value]) => key && row[key] === value)
+      );
+      return q;
+    },
+    delete: () => {
+      writes.push(`delete ${table}`);
+      return q;
+    },
+    update: () => {
+      writes.push(`update ${table}`);
+      return q;
+    },
+  };
+  Object.defineProperty(q, 'then', {
+    value: (resolve: (value: unknown) => unknown) =>
+      Promise.resolve({ data: found, error: null }).then(resolve),
+  });
+  return q;
+}
+
+const client = { from: query, schema: () => client };
+const ctx = {
+  authorizeWorkspaceTools,
+  supabase: client,
+  userId: 'user-1',
+  wsId: WS,
+} as unknown as MiraToolContext;
+
+const remove = (transactionId = 'out') =>
+  executeDeleteTransaction({ transactionId }, ctx);
+
+beforeEach(() => {
+  writes = [];
+  authorizeWorkspaceTools.mockReset().mockResolvedValue(false);
+  rows = {
+    wallet_transactions: [
+      { id: 'out', wallet_id: 'cash' },
+      { id: 'in', wallet_id: 'bank' },
+      { id: 'third', wallet_id: 'cash' },
+    ],
+    workspace_wallet_transfers: [
+      { from_transaction_id: 'out', to_transaction_id: 'in' },
+    ],
+    workspace_wallets: [
+      { id: 'cash', ws_id: WS },
+      { id: 'bank', ws_id: WS },
+    ],
+  };
+});
+
+describe('assistant transaction deletes', () => {
+  it('deletes an ordinary transaction and a plain transfer', async () => {
+    await expect(remove('third')).resolves.toMatchObject({ success: true });
+    await expect(remove()).resolves.toMatchObject({ success: true });
+    expect(writes).toHaveLength(2);
+  });
+
+  it('keeps a transfer that is linked to another transfer', async () => {
+    rows.workspace_wallet_transfers?.push({
+      from_transaction_id: 'in',
+      to_transaction_id: 'third',
+    });
+    await expect(remove()).resolves.toHaveProperty('error');
+    expect(writes).toEqual([]);
+  });
+
+  it('keeps a transfer whose other side is in another workspace', async () => {
+    rows.workspace_wallets = [
+      { id: 'cash', ws_id: WS },
+      { id: 'bank', ws_id: 'workspace-2' },
+    ];
+    await expect(remove()).resolves.toHaveProperty('error');
+    expect(writes).toEqual([]);
+  });
+
+  it('asks for the confidential permission when either side needs it', async () => {
+    rows.wallet_transactions = [
+      { id: 'out', wallet_id: 'cash' },
+      { id: 'in', wallet_id: 'bank', is_amount_confidential: true },
+    ];
+    await expect(remove()).resolves.toEqual({
+      error: 'Insufficient permissions to delete confidential transactions',
+    });
+    expect(writes).toEqual([]);
+    expect(authorizeWorkspaceTools).toHaveBeenCalledWith(WS, [
+      'delete_confidential_transactions',
+    ]);
+
+    authorizeWorkspaceTools.mockResolvedValue(true);
+    await expect(remove()).resolves.toMatchObject({ success: true });
+  });
+});

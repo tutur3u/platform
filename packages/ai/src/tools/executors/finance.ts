@@ -9,6 +9,7 @@ import { z } from 'zod';
 import type { MiraToolContext } from '../mira-tools';
 import { getWorkspaceContextWorkspaceId } from '../workspace-context';
 import { hasTransactionCategoryAccess, hasWalletAccess } from './scope-helpers';
+import { getTransactionChangeError } from './transaction-access';
 
 const createWalletArgsSchema = z.object({
   name: z.string().trim().min(1),
@@ -452,6 +453,8 @@ export async function executeDeleteTransaction(
   ctx: MiraToolContext
 ) {
   const transactionId = args.transactionId as string;
+  const denied = await getTransactionChangeError(ctx, transactionId, 'delete');
+  if (denied) return { error: denied };
 
   const { data: wallets } = await ctx.supabase
     .schema('private')

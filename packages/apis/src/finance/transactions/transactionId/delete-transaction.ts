@@ -1,11 +1,16 @@
-import type { TypedSupabaseClient } from '@tuturuuu/supabase';
 import {
   checkPaymentInvoices,
   findPaymentInvoiceId,
   paymentDeleteFailure,
 } from '@tuturuuu/utils/finance/safe-delete';
+import {
+  hasTransferChain,
+  linkedTransactionIds,
+  loadTransferLinks,
+} from '@tuturuuu/utils/finance/transfer-links';
 import { NextResponse } from 'next/server';
 import { getFinanceRouteContext } from '../../request-access';
+import { TRANSFER_CHAIN_MESSAGE } from '../../transfers/linked-transaction-access';
 import { validateFinanceWalletWriteAccess } from '../../workspace-references';
 import {
   type DeleteTransactionOptions,
@@ -16,28 +21,6 @@ import {
 
 const message = (text: string, status: number) =>
   NextResponse.json({ message: text }, { status });
-
-/**
- * The other side of a transfer, or `[]` for an ordinary transaction. Returns
- * null when the links cannot be read, so callers never delete one side blind.
- */
-async function loadLinkedTransactionIds(
-  sbAdmin: TypedSupabaseClient,
-  transactionId: string
-): Promise<string[] | null> {
-  const { data, error } = await sbAdmin
-    .from('workspace_wallet_transfers')
-    .select('from_transaction_id, to_transaction_id')
-    .or(
-      `from_transaction_id.eq.${transactionId},to_transaction_id.eq.${transactionId}`
-    );
-  if (error || !data) return null;
-  const linked = new Set(
-    data.flatMap((link) => [link.from_transaction_id, link.to_transaction_id])
-  );
-  linked.delete(transactionId);
-  return [...linked];
-}
 
 /**
  * Deletes a transaction. A transfer is one record shown in two wallets, and the
@@ -76,8 +59,11 @@ export async function deleteTransaction(
   );
   if (deniedWallet) return deniedWallet;
 
-  const linkedIds = await loadLinkedTransactionIds(sbAdmin, transactionId);
-  if (!linkedIds) return message('Error checking transfer link', 500);
+  const links = await loadTransferLinks(sbAdmin, [transactionId]);
+  if (!links) return message('Error checking transfer link', 500);
+  // A row in two transfers would take rows of a third wallet with it.
+  if (hasTransferChain(links)) return message(TRANSFER_CHAIN_MESSAGE, 409);
+  const linkedIds = linkedTransactionIds(links, [transactionId]);
 
   for (const linkedId of linkedIds) {
     const linked = await verifyTransactionWorkspace(

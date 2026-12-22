@@ -1,3 +1,4 @@
+import { validateLinkedTransactionAccess } from '@tuturuuu/apis/finance/transfers/linked-transaction-access';
 import { getInventoryActorContext } from '@tuturuuu/inventory-core/actor';
 import {
   createInventoryAuditLog,
@@ -22,6 +23,7 @@ import {
   type BuildUpdatedInvoiceProductsResult,
   buildUpdatedInvoiceProducts,
   loadSale,
+  loadSaleTransactionIds,
   makeSaleLineKey,
   normalizeSaleDetail,
   resolveInventorySaleCategoryId,
@@ -411,7 +413,7 @@ export async function handleDeleteSale(req: Request, { params }: Params) {
   if (!authorization.ok) return authorization.response;
 
   const sbAdmin = await createAdminClient();
-  const { permissions, wsId } = authorization.value;
+  const { permissions, userId, wsId } = authorization.value;
 
   if (!canDeleteInventorySales(permissions)) {
     return NextResponse.json({ message: 'Forbidden' }, { status: 403 });
@@ -434,6 +436,26 @@ export async function handleDeleteSale(req: Request, { params }: Params) {
   if (!existing) {
     return NextResponse.json({ message: 'Sale not found' }, { status: 404 });
   }
+
+  // Deleting the sale also deletes its payment. When that payment is one side of
+  // a transfer, the other wallet loses its side too.
+  const transactionIds = await loadSaleTransactionIds(
+    sbAdmin,
+    existing,
+    saleId
+  );
+  if (!transactionIds) {
+    return NextResponse.json(
+      { message: 'Failed to check the sale payment' },
+      { status: 500 }
+    );
+  }
+  const deniedTransfer = await validateLinkedTransactionAccess(
+    { normalizedWsId: wsId, permissions, sbAdmin, user: { id: userId } },
+    transactionIds,
+    'delete'
+  );
+  if (deniedTransfer) return deniedTransfer;
 
   const before = normalizeSaleDetail(existing);
   const actor = await getInventoryActorContext(req, wsId);

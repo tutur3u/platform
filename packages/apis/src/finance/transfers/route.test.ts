@@ -102,6 +102,7 @@ const mocks = vi.hoisted(() => {
             in: vi.fn(() => ({
               in: linkedTransferToIn,
             })),
+            or: linkedTransferToIn,
           })),
           delete: vi.fn(() => ({
             eq: vi.fn(() => ({
@@ -170,7 +171,7 @@ vi.mock('@tuturuuu/utils/workspace-helper', () => {
 });
 
 function mockLinkedTransfer() {
-  mocks.linkedTransferToIn.mockResolvedValueOnce({
+  mocks.linkedTransferToIn.mockResolvedValue({
     data: [
       {
         from_transaction_id: '11111111-1111-4111-8111-111111111111',
@@ -754,7 +755,7 @@ describe('transfers route', () => {
 
     expect(response.status).toBe(409);
     await expect(response.json()).resolves.toEqual({
-      message: 'Transfer pair is already linked',
+      message: 'One of these transactions already belongs to a transfer',
     });
     expect(mocks.adminTransactionUpsert).not.toHaveBeenCalled();
   });
