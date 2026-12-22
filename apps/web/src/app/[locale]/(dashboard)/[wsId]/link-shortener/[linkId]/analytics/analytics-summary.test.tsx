@@ -8,7 +8,7 @@ import { AnalyticsSummary } from './analytics-summary';
 
 const languages = [
   {
-    locale: 'en',
+    locale: 'en' as const,
     messages: en,
     first: ['12/21/2026', '1:05:09 PM'],
     last: ['12/22/2026', '2:06:10 PM'],
@@ -16,7 +16,7 @@ const languages = [
     never: 'Never',
   },
   {
-    locale: 'vi',
+    locale: 'vi' as const,
     messages: viMessages,
     first: ['21/12/2026', '13:05:09'],
     last: ['22/12/2026', '14:06:10'],

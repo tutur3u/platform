@@ -50,7 +50,7 @@ vi.mock('@tuturuuu/ui/chart', () => ({
 
 const languages = [
   {
-    locale: 'en',
+    locale: 'en' as const,
     messages: en,
     axis: ['Dec 21', 'Dec 22'],
     tooltip: 'Tuesday, December 22, 2026',
@@ -59,7 +59,7 @@ const languages = [
     labels: ['Total Clicks', 'Avg per day', 'Peak day'],
   },
   {
-    locale: 'vi',
+    locale: 'vi' as const,
     messages: viMessages,
     axis: ['21 thg 12', '22 thg 12'],
     tooltip: 'Thứ Ba, 22 tháng 12, 2026',
