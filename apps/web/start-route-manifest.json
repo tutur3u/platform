@@ -18,8 +18,8 @@
       "api-rewrite": 5,
       "candidate-probe": 1,
       "metadata": 9,
-      "page": 197,
-      "route": 7,
+      "page": 196,
+      "route": 8,
       "satellite-bridge": 12,
       "service-worker": 1
     },
@@ -1006,8 +1006,8 @@
     },
     {
       "pattern": "/[locale]/download",
-      "source": "apps/web/src/app/[locale]/(marketing)/download/page.tsx",
-      "category": "page",
+      "source": "apps/web/src/app/[locale]/(marketing)/download/route.ts",
+      "category": "route",
       "owner": "web-next",
       "disposition": "Next-fallback",
       "cronOwner": null

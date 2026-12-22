@@ -3,7 +3,7 @@ import type en from '../../../../messages/en.json';
 export type Copy = typeof en.flagship;
 export type Locale = 'en' | 'vi';
 
-function escapeText(text: string) {
+export function escapeText(text: string) {
   return text
     .replaceAll('&', '&amp;')
     .replaceAll('<', '&lt;')

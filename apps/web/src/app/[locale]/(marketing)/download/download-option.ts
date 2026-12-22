@@ -4,40 +4,28 @@ import type { DownloadPlatform } from '@/lib/download-platform';
 export type DownloadAction = {
   href: string;
   label: string;
-  // Compact label for cards; `label` stays the accessible name.
+  // Used in the list, where the platform is named beside the button.
   shortLabel?: string;
   external: boolean;
 };
 
-// Fully translated, serializable view model shared by the server builder and
-// the client chooser.
-export type DownloadOption = {
-  platform: DownloadPlatform;
-  name: string;
-  title: string;
-  // Set when the offered build is a beta (TestFlight, Play testing, desktop).
-  beta: boolean;
-  meta: string[];
-  requirements: string;
-  action: DownloadAction | null;
-  architecture?: DesktopPackageArchitecture;
-  // Beta channel opt-in, offered beside a public store listing.
-  betaAction?: DownloadAction;
+// What someone may need to check a file or finish installing it.
+export type DownloadDetails = {
+  version: string;
+  size?: string;
   note?: string;
-  noteLink?: DownloadAction;
-  releaseNotes?: DownloadAction;
+  links: DownloadAction[];
   sha256?: string;
 };
 
-export type DownloadLabels = {
-  recommended: string;
-  others: string;
-  beta: string;
-  checksum: string;
-  details: string;
-  newTab: string;
-  qrTitle: string;
-  qrDescription: string;
-  qrCodeLabel: string;
-  unavailable: string;
+// Fully translated view model. Text is plain; the document escapes it.
+export type DownloadOption = {
+  platform: DownloadPlatform;
+  name: string;
+  requirements: string;
+  action: DownloadAction | null;
+  architecture?: DesktopPackageArchitecture;
+  // Why there is no download, in the list and beside the main button.
+  missing?: { label: string; note: string };
+  details?: DownloadDetails;
 };

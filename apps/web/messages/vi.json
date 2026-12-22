@@ -7589,25 +7589,13 @@
     "yesterday": "Hôm qua"
   },
   "desktop_download": {
-    "all_desktop_releases": "Tất cả bản phát hành máy tính",
     "android": {
-      "beta_action": "Tham gia trên Google Play",
-      "beta_meta": "Bản beta Google Play",
       "name": "Android",
-      "requirements": "Android 7.0 trở lên",
-      "store_action": "Tải trên Google Play",
-      "store_meta": "Google Play"
-    },
-    "apps": {
-      "description": "Mỗi ứng dụng đều có trong Tuturuuu trên điện thoại và máy tính, và cũng chạy trên web.",
-      "open_web": "Mở trên web",
-      "title": "Ứng dụng đi kèm"
+      "requirements": "Android 7.0 trở lên"
     },
     "badge": "Tải Tuturuuu",
-    "beta_badge": "Beta",
     "beta_opt_in": "Tham gia bản beta",
-    "beta_opt_in_version": "Tham gia bản beta · {version}",
-    "changelog": "Nhật ký thay đổi",
+    "changelog": "Ghi chú phát hành di động",
     "checksum": "Mã kiểm tra SHA-256",
     "cli": {
       "copied": "Đã sao chép",
@@ -7615,14 +7603,14 @@
       "copy_failed": "Không sao chép được. Hãy chọn lệnh để sao chép.",
       "description": "Cài đặt ttr CLI để dùng Tuturuuu từ terminal.",
       "docs": "Tài liệu CLI",
-      "package": "Gói npm",
-      "title": "Dòng lệnh"
+      "title": "Dòng lệnh",
+      "tool": "Cài đặt bằng"
     },
     "coming_soon": "Sắp ra mắt",
     "description": "Ứng dụng beta cho điện thoại, máy tính bảng và máy tính. Không gian làm việc luôn được đồng bộ ở mọi nơi.",
-    "details": "Chi tiết cài đặt",
-    "download_beta": "Tải bản beta",
-    "download_for": "Tải bản beta cho {platform}",
+    "details": "Phiên bản, mã kiểm tra, cách cài đặt",
+    "download": "Tải xuống",
+    "download_for": "Tải cho {platform}",
     "download_paused": "Tạm dừng tải xuống",
     "download_paused_note": "Ứng dụng {platform} đang gặp lỗi cài đặt nên tạm dừng tải xuống. Trong thời gian này, hãy dùng Tuturuuu trên trình duyệt.",
     "download_unknown": "Chưa có thông tin phát hành",
@@ -7630,66 +7618,57 @@
     "download_unproven": "Hiện chưa có bản tải xuống",
     "download_unproven_note": "Chúng tôi chỉ cung cấp bản {platform} đã qua kiểm tra cài đặt và hiện chưa có bản nào. Trong thời gian này, hãy dùng Tuturuuu trên trình duyệt.",
     "get_app": "Tải ứng dụng",
-    "invite_only": "Chỉ dành cho người được mời",
-    "ios": {
-      "beta_action": "Tham gia trên TestFlight",
-      "beta_meta": "Bản beta TestFlight",
-      "name": "iPhone và iPad",
-      "requirements": "iOS và iPadOS 15 trở lên",
-      "store_action": "Tải trên App Store",
-      "store_meta": "App Store"
+    "get_beta": "Nhận bản beta",
+    "groups": {
+      "computer": "Máy tính",
+      "mobile": "Điện thoại và máy tính bảng"
     },
-    "join_beta": "Tham gia beta",
+    "intro": "Ứng dụng beta cho điện thoại, máy tính bảng và máy tính, luôn đồng bộ với nhau.",
+    "ios": {
+      "name": "iPhone và iPad",
+      "requirements": "iOS hoặc iPadOS 15 trở lên"
+    },
     "linux": {
       "installation": "Mở tệp .deb bằng trình quản lý gói để cài đặt Tuturuuu và các gói phụ thuộc.",
       "name": "Linux",
-      "requirements": "Ubuntu {version} trở lên · Intel / AMD 64-bit · .deb"
+      "requirements": "Ubuntu {version} trở lên, Intel hoặc AMD 64-bit"
     },
     "lumen": {
       "description": "Ghi chú, công việc và dữ liệu nghiên cứu nằm trên máy tính của bạn. Không cần tài khoản.",
       "download_mac": "Tải cho Mac",
-      "jump": "Tải Lumen, ứng dụng nghiên cứu của chúng tôi",
       "mac_note": "Apple silicon, macOS 12 trở lên.",
       "preview": "Bản nghiên cứu thử nghiệm"
     },
     "macos": {
-      "installation": "Mở tệp .dmg rồi kéo Tuturuuu vào thư mục Ứng dụng.",
+      "installation": "Dùng được trên máy Mac có Apple silicon hoặc Intel. Mở tệp .dmg rồi kéo Tuturuuu vào thư mục Ứng dụng.",
       "name": "macOS",
-      "requirements": "macOS {version} trở lên · Apple silicon và Intel"
+      "requirements": "macOS {version} trở lên"
     },
-    "mobile_changelog": "Nhật ký thay đổi di động",
     "mobile_invite": "Bản beta có thể cần lời mời. Hãy dùng tài khoản Apple hoặc Google bạn đã đăng ký truy cập sớm.",
     "navigation_description": "Điện thoại, máy tính, web và CLI",
     "opens_new_tab": "(mở trong thẻ mới)",
-    "other_title": "Nền tảng khác",
-    "primary_title": "Tuturuuu cho {platform}",
+    "platforms": "Tất cả nền tảng",
     "qr": {
-      "description": "Quét bằng camera để mở trang này trên điện thoại.",
-      "label": "Mã QR dẫn đến trang tải Tuturuuu",
-      "title": "Tải về điện thoại"
+      "description": "Đang dùng máy tính? Quét mã này bằng điện thoại.",
+      "label": "Mã QR dẫn đến trang tải Tuturuuu"
     },
-    "recommended": "Đề xuất cho thiết bị này",
     "release_notes": "Ghi chú phát hành",
     "request_access": "Yêu cầu truy cập sớm",
-    "security": "Các bản tải xuống được lưu trữ trên GitHub. Xem ghi chú phát hành và mã kiểm tra SHA-256 trước khi cài đặt. Ứng dụng máy tính hiện ở giai đoạn beta.",
     "size": "{size} MB",
     "title": "Tải Tuturuuu",
     "version": "Phiên bản {version}",
     "version_build": "Phiên bản {version} (bản dựng {build})",
     "web": {
       "action": "Mở trên trình duyệt",
-      "meta": "Không cần cài đặt",
-      "name": "Web",
       "requirements": "Phiên bản mới của Chrome, Edge, Firefox hoặc Safari",
-      "short_action": "Mở",
-      "title": "Dùng Tuturuuu trên trình duyệt"
+      "title": "Hoặc dùng Tuturuuu trên trình duyệt"
     },
     "windows": {
-      "installation": "Hãy kiểm tra ghi chú phát hành và mã SHA-256 trước khi chạy bộ cài. Nếu thiết bị chặn cài đặt, hãy dùng ứng dụng web.",
+      "installation": "Hãy kiểm tra mã SHA-256 trước khi chạy bộ cài. Nếu thiết bị chặn cài đặt, hãy dùng Tuturuuu trên trình duyệt.",
       "legacy_update": "Bản beta Windows được cài trước ngày 21/11/2026 hiển thị phiên bản 1.0.0 và cần được cập nhật thủ công.",
       "may_be_unsigned": "Bộ cài beta Windows có thể chưa được ký số. SmartScreen có thể hiển thị cảnh báo.",
       "name": "Windows",
-      "requirements": "Windows {version} trở lên · Intel / AMD 64-bit",
+      "requirements": "Windows {version} trở lên, Intel hoặc AMD 64-bit",
       "unsigned": "Bộ cài beta Windows này chưa được ký số. SmartScreen có thể hiển thị cảnh báo."
     }
   },

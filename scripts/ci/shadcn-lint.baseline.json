@@ -4932,10 +4932,6 @@
       "shadcn/no-raw-colors": 1,
       "shadcn/no-restyle": 3
     },
-    "apps/web/src/app/[locale]/(marketing)/download/accent-badge.tsx": {
-      "shadcn/no-restyle": 3,
-      "shadcn/require-static-classes": 1
-    },
     "apps/web/src/app/[locale]/(marketing)/floating-elements.tsx": {
       "shadcn/no-inline-styles": 3
     },

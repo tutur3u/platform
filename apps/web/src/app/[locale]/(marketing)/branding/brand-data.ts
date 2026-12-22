@@ -8,12 +8,7 @@ import { Moon, Palette, Sparkles, Sun, Type } from '@tuturuuu/icons/lucide';
  * repo's size ceiling.
  */
 
-export const brandColors = [
-  { token: 'innovation', color: '#4180E9' },
-  { token: 'growth', color: '#4ACA3F' },
-  { token: 'energy', color: '#FB7B05' },
-  { token: 'impact', color: '#E94646' },
-] as const;
+export { brandColors } from './brand-colors';
 
 export const systemColors = [
   {

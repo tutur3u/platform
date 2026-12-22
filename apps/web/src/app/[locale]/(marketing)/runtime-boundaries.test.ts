@@ -22,18 +22,13 @@ describe('marketing request-time boundaries', () => {
     );
   });
 
-  it('reads the download page user agent inside page-level Suspense', () => {
-    const read = (path: string) =>
-      readFileSync(
-        resolve(process.cwd(), 'src/app/[locale]/(marketing)', path),
-        'utf8'
-      );
-
-    expect(read('download/download-runtime.tsx')).toMatch(
-      /export async function DownloadRuntime\([\s\S]*await connection\(\)/
+  it('renders the download document per request', () => {
+    const source = readFileSync(
+      resolve(process.cwd(), 'src/app/[locale]/(marketing)/download/route.ts'),
+      'utf8'
     );
-    expect(read('download/page.tsx')).toMatch(
-      /<Suspense[\s\S]*<DownloadRuntime[\s\S]*<\/Suspense>/
+    expect(source).toMatch(
+      /export async function GET\([\s\S]*await connection\(\)[\s\S]*get\('user-agent'\)/
     );
   });
 });

@@ -8,7 +8,7 @@ const PUBLIC_PAGES = 'apps/web/src/app/[locale]';
 const OUTPUT = 'apps/web/src/lib/seo/public-routes.generated.json';
 // Indexable documents served by a route handler, which has no page metadata to
 // read. List a path here only when its handler returns an indexable document.
-const DOCUMENT_ROUTES = new Set(['/services']);
+const DOCUMENT_ROUTES = new Set(['/download', '/services']);
 const HELPERS = new Set([
   'createMarketingMetadata',
   'createLocalizedMarketingMetadata',
