@@ -3,6 +3,7 @@ import { Badge } from '@tuturuuu/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@tuturuuu/ui/card';
 import FeatureSummary from '@tuturuuu/ui/custom/feature-summary';
 import { Separator } from '@tuturuuu/ui/separator';
+import { ROOT_WORKSPACE_ID } from '@tuturuuu/utils/constants';
 import { cn } from '@tuturuuu/utils/format';
 import { getPermissions } from '@tuturuuu/utils/workspace-helper';
 import type { Metadata } from 'next';
@@ -16,6 +17,7 @@ import {
   type PostEmailQueueHealth,
   type PostEmailQueueObservability,
 } from '@/lib/post-email-queue/observability';
+import { enforceInfrastructureRootWorkspace } from '../enforce-infrastructure-root';
 import { TriggerForm } from './trigger-form';
 
 export const metadata: Metadata = {
@@ -378,9 +380,10 @@ export default async function PostEmailQueuePage({ params }: Props) {
   await connection();
 
   const { wsId } = await params;
+  await enforceInfrastructureRootWorkspace(wsId);
   const t = await getTranslations();
 
-  const permissions = await getPermissions({ wsId });
+  const permissions = await getPermissions({ wsId: ROOT_WORKSPACE_ID });
   if (!permissions) notFound();
   const { containsPermission } = permissions;
   const canViewInfrastructure = containsPermission('view_infrastructure');

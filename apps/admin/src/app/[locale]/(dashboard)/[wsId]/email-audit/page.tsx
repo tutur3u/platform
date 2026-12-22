@@ -1,10 +1,12 @@
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
+import { ROOT_WORKSPACE_ID } from '@tuturuuu/utils/constants';
 import { getPermissions } from '@tuturuuu/utils/workspace-helper';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { z } from 'zod';
 import WorkspaceWrapper from '@/components/workspace-wrapper';
+import { enforceInfrastructureRootWorkspace } from '../enforce-infrastructure-root';
 import type { EmailAuditRecord } from './columns';
 import { EmailAuditTable } from './email-audit-table';
 import Filters from './filters';
@@ -55,9 +57,10 @@ export default async function EmailAuditPage({ params, searchParams }: Props) {
   return (
     <WorkspaceWrapper params={params}>
       {async ({ wsId, locale }) => {
+        await enforceInfrastructureRootWorkspace(wsId);
         const t = await getTranslations();
 
-        const permissions = await getPermissions({ wsId });
+        const permissions = await getPermissions({ wsId: ROOT_WORKSPACE_ID });
         if (!permissions) notFound();
         const { containsPermission } = permissions;
         const canViewInfrastructure = containsPermission('view_infrastructure');
