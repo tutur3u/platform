@@ -7,7 +7,9 @@ import {
   listInventoryCostProfiles,
   listInventorySalesByProduct,
 } from '@tuturuuu/internal-api/inventory';
+import { Button } from '@tuturuuu/ui/button';
 import { useTranslations } from 'next-intl';
+import { loadAllCostProfiles } from './cost-profile-loader';
 import {
   OperationsTable,
   type OperationsTableColumn,
@@ -26,18 +28,20 @@ export function ProfitSummaryPanel({
   wsId: string;
 }) {
   const t = useTranslations('inventory.operator.commerce.pnl');
+  const states = useTranslations('inventory.operator.states');
   const salesByProduct = useQuery({
     queryFn: () => listInventorySalesByProduct(wsId),
     queryKey: ['inventory', wsId, 'sales-by-product'],
   });
   const costProfiles = useQuery({
-    queryFn: () => listInventoryCostProfiles(wsId, { pageSize: 100 }),
+    queryFn: () =>
+      loadAllCostProfiles({ listProfiles: listInventoryCostProfiles, wsId }),
     queryKey: ['inventory', wsId, 'costing', 'pnl'],
   });
 
   const productRows = buildProductPnl(
     salesByProduct.data?.data ?? [],
-    costProfiles.data?.data ?? []
+    costProfiles.data ?? []
   );
   const columns: OperationsTableColumn<ProductPnlRow>[] = [
     {
@@ -90,7 +94,9 @@ export function ProfitSummaryPanel({
       key: 'margin',
       render: (row) =>
         row.marginPercentage === null ? (
-          <span className="text-muted-foreground text-xs">{t('uncosted')}</span>
+          <span className="text-muted-foreground text-xs">
+            {costProfiles.isSuccess ? t('uncosted') : '—'}
+          </span>
         ) : (
           `${row.marginPercentage}%`
         ),
@@ -143,6 +149,21 @@ export function ProfitSummaryPanel({
       {productRows.length > 0 ? (
         <div className="grid gap-2">
           <p className="font-medium text-sm">{t('byProduct')}</p>
+          {costProfiles.isError ? (
+            <div className="flex flex-wrap items-center gap-2" role="alert">
+              <p className="text-muted-foreground text-sm">
+                {states('errorTitle')}
+              </p>
+              <Button
+                onClick={() => void costProfiles.refetch()}
+                size="sm"
+                type="button"
+                variant="outline"
+              >
+                {states('retry')}
+              </Button>
+            </div>
+          ) : null}
           <OperationsTable
             ariaLabel={t('byProduct')}
             columns={columns}
