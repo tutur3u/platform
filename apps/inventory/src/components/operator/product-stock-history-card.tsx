@@ -125,5 +125,5 @@ function MovementDetail({ label, value }: { label: string; value: string }) {
 
 function formatPerson(person: InventoryStockMovementPerson | null) {
   if (!person) return null;
-  return person.name ?? person.email ?? person.id;
+  return person.name ?? person.id;
 }
