@@ -214,12 +214,33 @@ describe('failed status reads', () => {
   });
 
   it('tries no file more than twice, and a missing file only once', async () => {
-    const calls = stubFetch({ [IOS]: 503, [TAGS]: 403 });
+    const calls = stubFetch({ [IOS]: 503, [TAGS]: 500 });
     await resolveBetaReleaseStatuses();
     const count = (url: string) => calls.filter((call) => call === url).length;
     expect(count(IOS)).toBe(2);
     expect(count(TAGS)).toBe(2);
     expect(count(`${RELEASES}/app-release-status/android.json`)).toBe(1);
+  });
+
+  it.each([403, 429])(
+    'does not repeat a read refused with %i',
+    async (status) => {
+      const calls = stubFetch({ [IOS]: status, [TAGS]: status });
+      const { statuses } = await resolveBetaReleaseStatuses();
+      expect(statuses.ios).toBe('unknown');
+      expect(calls.filter((url) => url === IOS)).toHaveLength(1);
+      expect(calls.filter((url) => url === TAGS)).toHaveLength(1);
+    }
+  );
+
+  it.each([
+    ['status file', { [IOS]: { schema: 1 }, [TAGS]: [] }],
+    ['tag list', { [TAGS]: { message: 'try later' } }],
+  ])('does not read an invalid %s as "no beta"', async (_label, routes) => {
+    stubFetch(routes);
+    const { statuses, definitive } = await resolveBetaReleaseStatuses();
+    expect(definitive).toBe(false);
+    expect(statuses.ios).toBe('unknown');
   });
 
   it('starts no second try once the time limit has passed', async () => {
@@ -267,6 +288,17 @@ describe('the last status read', () => {
     // Using it again does not make it last longer.
     vi.mocked(Date.now).mockReturnValue(START + HOUR);
     expect((await getBetaReleaseStatuses()).ios).toBe('unknown');
+  });
+
+  it('is not kept for desktop, whose packages can be withdrawn', async () => {
+    const DESKTOP = `${RELEASES}/app-release-status/desktop.json`;
+    const desktop = doc('desktop', 'github-release', 1000000);
+    stubFetch({ [DESKTOP]: desktop, [TAGS]: [] });
+    expect((await getBetaReleaseStatuses()).desktop).toMatchObject({
+      build: 1000000,
+    });
+    stubFetch({ [DESKTOP]: 503, [TAGS]: 503 });
+    expect((await getBetaReleaseStatuses()).desktop).toBe('unknown');
   });
 
   it('gives way to a completed lookup that finds no beta', async () => {

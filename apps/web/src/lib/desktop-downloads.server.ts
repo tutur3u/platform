@@ -345,8 +345,8 @@ async function lookupDesktopRelease(
       : null;
   const published = tag ? (await listings.read(tag)).release : null;
   let release = recent;
-  // Neither the status nor the catalog could be read: the public feed can
-  // still name the newest releases.
+  // Without a status or a readable catalog, the public feed can still name the
+  // newest releases.
   if (!version && !Array.isArray(catalog))
     release = await addFeedReleases(
       null,

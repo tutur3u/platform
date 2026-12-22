@@ -30,7 +30,14 @@ const KEEP_MS = 60 * 60 * 1000;
 
 // Thrown for any outcome that is not definitive (network error, timeout,
 // rate limit, server error), so it is never cached as "unavailable".
-class TransientStatusError extends Error {}
+class TransientStatusError extends Error {
+  constructor(
+    url: string,
+    readonly retry = true
+  ) {
+    super(url);
+  }
+}
 
 type Lookup = { found: true; value: unknown } | { found: false };
 
@@ -44,7 +51,9 @@ async function tryFetchJson(url: string, signal: AbortSignal): Promise<Lookup> {
   if (!response.ok) {
     await response.body?.cancel().catch(() => undefined);
     if (response.status === 404) return { found: false };
-    throw new TransientStatusError(url);
+    // GitHub answers 403 or 429 at its rate limit, where another try would
+    // only use up more of it.
+    throw new TransientStatusError(url, ![403, 429].includes(response.status));
   }
   try {
     return { found: true, value: await response.json() };
@@ -60,8 +69,9 @@ async function fetchJson(url: string): Promise<Lookup> {
     const firstTry = AbortSignal.timeout(FIRST_TRY_MS);
     return await tryFetchJson(url, AbortSignal.any([limit, firstTry]));
   } catch (error) {
-    if (!(error instanceof TransientStatusError) || limit.aborted) throw error;
-    return tryFetchJson(url, limit);
+    if (error instanceof TransientStatusError && error.retry && !limit.aborted)
+      return tryFetchJson(url, limit);
+    throw error;
   }
 }
 
@@ -90,8 +100,13 @@ async function readHighestRecord(
 }
 
 async function readPointer(platform: ReleaseStatusPlatform) {
-  const pointer = await fetchJson(releaseStatusUrl(platform));
-  return pointer.found ? parseReleaseStatus(platform, pointer.value) : null;
+  const url = releaseStatusUrl(platform);
+  const pointer = await fetchJson(url);
+  if (!pointer.found) return null;
+  const status = parseReleaseStatus(platform, pointer.value);
+  // A file without a valid status does not show that no beta exists.
+  if (!status) throw new TransientStatusError(url);
+  return status;
 }
 
 export async function resolveBetaReleaseStatuses(): Promise<{
@@ -123,10 +138,11 @@ export async function resolveBetaReleaseStatuses(): Promise<{
     missing.length === 0
       ? []
       : await settle(async () => {
-          const result = await fetchJson(
-            `${API}/git/matching-refs/tags/app-release-status-`
-          );
-          return result.found ? result.value : [];
+          const url = `${API}/git/matching-refs/tags/app-release-status-`;
+          const result = await fetchJson(url);
+          if (!result.found) return [];
+          if (!Array.isArray(result.value)) throw new TransientStatusError(url);
+          return result.value;
         }, null);
 
   const statuses = await Promise.all(
@@ -148,16 +164,19 @@ export async function resolveBetaReleaseStatuses(): Promise<{
   };
 }
 
-// The newest status this server instance has read for each platform.
+// The newest status this server instance has read for each phone platform. The
+// desktop status decides which packages may be offered, so an old one is not
+// kept. Desktop packages have their own saved copy.
+const KEPT_PLATFORMS = ['ios', 'android'] as const;
 const lastRead = new Map<
   ReleaseStatusPlatform,
   { status: BetaReleaseStatus; readAt: number }
 >();
 
-// Keeps the last status of a platform that cannot be read now.
+// Keeps the last status of a phone platform that cannot be read now.
 function keepLastRead(statuses: BetaReleaseStatuses): BetaReleaseStatuses {
   const kept = { ...statuses };
-  for (const platform of RELEASE_STATUS_PLATFORMS) {
+  for (const platform of KEPT_PLATFORMS) {
     const status = statuses[platform];
     const last = lastRead.get(platform);
     if (status === 'unknown') {
@@ -170,8 +189,8 @@ function keepLastRead(statuses: BetaReleaseStatuses): BetaReleaseStatuses {
 }
 
 // A definitive answer is cached for five minutes. A transient failure still
-// renders the page, with the last status read or `unknown`, and is retried
-// after 30 seconds.
+// renders the page, with the last phone status read or `unknown`, and is
+// retried after 30 seconds.
 export async function getBetaReleaseStatuses(): Promise<BetaReleaseStatuses> {
   'use cache';
   const { statuses, definitive } = await resolveBetaReleaseStatuses();

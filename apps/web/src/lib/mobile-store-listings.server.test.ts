@@ -19,9 +19,8 @@ const policies = (storeUrl: string | null) => ({
 async function load() {
   vi.resetModules();
   const { cacheLife } = await import('next/cache');
-  const { getMobileStoreListings } = await import(
-    './mobile-store-listings.server'
-  );
+  const { getMobileStoreListings } =
+    await import('./mobile-store-listings.server');
   return { cacheLife: vi.mocked(cacheLife), getMobileStoreListings };
 }
 
