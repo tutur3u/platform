@@ -14,7 +14,7 @@ import { Input } from '@tuturuuu/ui/input';
 import { Label } from '@tuturuuu/ui/label';
 import { Textarea } from '@tuturuuu/ui/textarea';
 import { useTranslations } from 'next-intl';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 interface CreateProjectDialogProps {
   open: boolean;
@@ -33,6 +33,12 @@ export function CreateProjectDialog({
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
 
+  useEffect(() => {
+    if (open) return;
+    setName('');
+    setDescription('');
+  }, [open]);
+
   const handleSubmit = () => {
     const trimmedName = name.trim();
     if (!trimmedName) return; // Prevent empty names
@@ -41,15 +47,11 @@ export function CreateProjectDialog({
       name: trimmedName,
       description: description.trim() || undefined,
     });
-    setName('');
-    setDescription('');
   };
 
   const handleOpenChange = (newOpen: boolean) => {
-    if (!newOpen && !isCreating) {
-      setName('');
-      setDescription('');
-    }
+    // Stay open while saving, so the text is still there if it fails.
+    if (!newOpen && isCreating) return;
     onOpenChange(newOpen);
   };
 
