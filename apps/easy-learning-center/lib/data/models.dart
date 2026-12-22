@@ -1,4 +1,5 @@
-/// Models for EASY parent API v1 (see easy-api/CONTRACT.md).
+/// Models for EASY parent API v1, served by
+/// apps/web/src/app/api/v1/partners/parent-portal.ts.
 ///
 /// All text is plain text and is rendered without HTML or links.
 library;

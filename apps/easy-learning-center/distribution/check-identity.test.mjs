@@ -123,3 +123,29 @@ for (const [name, mutation] of Object.entries(mutations)) {
     assert.notDeepEqual(withFixture(mutation), []);
   });
 }
+
+test('staging template supplies every value a release build requires', () => {
+  const env = readFileSync(join(appRoot, 'lib/config/env.dart'), 'utf8');
+  const body = env.slice(env.indexOf('static List<String> missingFor({'));
+  const required = [...body.matchAll(/^\s*(?:if .*)?'([A-Z_]+)',$/gm)].map(
+    ([, name]) => name
+  );
+  assert.equal(required.length, 5);
+  const template = readFileSync(
+    join(appRoot, 'distribution/ci/easy-ios-staging-testflight.yaml'),
+    'utf8'
+  );
+  for (const name of required) {
+    const define = template.match(
+      new RegExp(`--dart-define=${name}="\\$(EASY_STG_[A-Z_]+)"`)
+    );
+    assert.ok(define, `${name} is not passed to the build`);
+    // Declared for the check and the build, and listed as required.
+    const declared = template.split(
+      `${define[1]}: \${{ vars.${define[1]} }}`
+    ).length;
+    assert.equal(declared, 3, `${define[1]} is not in both steps`);
+    const requiredNames = template.match(/for name in ([\s\S]*?); do/)[1];
+    assert.ok(requiredNames.split(/[\s\\]+/).includes(define[1]));
+  }
+});

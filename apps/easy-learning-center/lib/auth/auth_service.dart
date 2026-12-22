@@ -76,7 +76,9 @@ abstract class AuthService {
   /// Email of the account waiting for its second step, if any.
   String? get pendingSecondFactorEmail;
 
-  /// Current access token for Bearer requests, refreshed when expired.
+  /// Current access token for Bearer requests, refreshed when expired. Null
+  /// means the session is gone or incomplete. Throws [SessionUnreachable] when
+  /// an expired session could not be refreshed for network reasons.
   Future<String?> accessToken();
 
   /// [captchaToken] is a single-use security check token. Each attempt
@@ -129,6 +131,9 @@ class TuturuuuAuthService implements AuthService {
 
   static const _timeout = Duration(seconds: 20);
 
+  /// Runs before the first frame, so it is short.
+  static const _startupTimeout = Duration(seconds: 5);
+
   static String? _nativePlatform() => Platform.isIOS
       ? 'ios'
       : Platform.isAndroid
@@ -156,18 +161,46 @@ class TuturuuuAuthService implements AuthService {
 
   @override
   Future<String?> accessToken() async {
-    // A partial session never reaches the parent API.
-    if (currentUser == null) return null;
-    return await _session.freshAccessToken();
+    // Refresh first: the required-MFA policy rejects every expired token, and
+    // the refreshed session carries the current policy.
+    await _refreshIfExpired(_timeout);
+    // A partial session never reaches the parent API. The token returned is
+    // the one that was checked.
+    final session = _session.currentSession;
+    if (session == null || _session.needsSecondFactor(session)) return null;
+    return session.accessToken;
+  }
+
+  /// Refreshes an expired session and waits at most [limit] for the result.
+  Future<void> _refreshIfExpired(Duration limit) async {
+    if (!(_session.currentSession?.isExpired ?? false)) return;
+    try {
+      await _session.freshAccessToken().timeout(limit);
+    } on TimeoutException {
+      throw const SessionUnreachable();
+    }
   }
 
   /// Ends a session left waiting for its second step (for example, the app
   /// was closed during it). The parent signs in again from the start.
+  ///
+  /// An expired session always looks incomplete under the required-MFA policy,
+  /// so it is refreshed before that verdict counts. If the server cannot be
+  /// reached the session is kept, and [currentUser] stays null until a refresh
+  /// proves the session complete.
   Future<void> discardIncompleteSession() async {
-    final session = _session.currentSession;
-    if (session != null && _session.needsSecondFactor(session)) {
-      await signOut();
+    if (!_isIncomplete) return;
+    try {
+      await _refreshIfExpired(_startupTimeout);
+    } on SessionUnreachable {
+      return;
     }
+    if (_isIncomplete) await signOut();
+  }
+
+  bool get _isIncomplete {
+    final session = _session.currentSession;
+    return session != null && _session.needsSecondFactor(session);
   }
 
   @override

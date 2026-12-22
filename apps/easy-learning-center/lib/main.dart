@@ -21,6 +21,8 @@ Future<void> main() async {
     authOptions: FlutterAuthClientOptions(
       localStorage: SecureSessionStorage(),
       pkceAsyncStorage: SecurePkceStorage(),
+      // Sign-in never uses links, so no intent may supply a session.
+      detectSessionInUri: false,
     ),
   );
   final apiBase = Uri.parse(Env.apiBaseUrl);

@@ -4,6 +4,7 @@ import 'dart:convert';
 
 import 'package:easy_learning_center/auth/auth_service.dart';
 import 'package:easy_learning_center/auth/security_check.dart';
+import 'package:easy_learning_center/auth/session_backend.dart';
 import 'package:easy_learning_center/data/parent_api.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
@@ -106,6 +107,9 @@ class FakeAuth implements AuthService {
     _user = user;
     _changes.add(user);
   }
+
+  /// Reports a refresh that could not reach the server.
+  void emitUnreachable() => _changes.addError(const SessionUnreachable());
 
   @override
   ParentUser? get currentUser => _user;

@@ -213,6 +213,18 @@ void main() {
     expect(find.text('Parent sign in'), findsOneWidget);
   });
 
+  testWidgets('an unreachable refresh leaves the parent signed in', (
+    tester,
+  ) async {
+    final auth = FakeAuth(user: parent);
+    await pumpApp(tester, auth: auth, backend: twoChildren());
+    auth.emitUnreachable();
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(auth.signOuts, 0);
+    expect(find.text('Reading'), findsOneWidget);
+  });
+
   testWidgets('sign out and a second account never see prior data', (
     tester,
   ) async {

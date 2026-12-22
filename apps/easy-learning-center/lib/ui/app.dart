@@ -47,7 +47,12 @@ class _EasyAppState extends State<EasyApp> {
   @override
   void initState() {
     super.initState();
-    _sub = widget.auth.userChanges.listen(_onUser);
+    _sub = widget.auth.userChanges.listen(
+      _onUser,
+      // A refresh that could not reach the server arrives as a stream error.
+      // The session is unchanged, so there is nothing to do.
+      onError: (Object _) {},
+    );
   }
 
   void _onUser(ParentUser? user) {

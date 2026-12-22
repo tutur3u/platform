@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:easy_learning_center/auth/session_backend.dart';
 import 'package:easy_learning_center/data/models.dart';
 import 'package:http/http.dart' as http;
 
@@ -39,6 +40,8 @@ class ApiException implements Exception {
   String toString() => 'ApiException($failure)';
 }
 
+/// Null means signed out. Throws [SessionUnreachable] when an expired session
+/// could not be refreshed for network reasons.
 typedef TokenProvider = Future<String?> Function();
 
 /// Read-only client for EASY parent API v1.
@@ -86,7 +89,12 @@ class ParentApi {
   }
 
   Future<Map<String, dynamic>> _get(List<String> segments) async {
-    final token = await _token();
+    final String? token;
+    try {
+      token = await _token();
+    } on SessionUnreachable {
+      throw const ApiException(ApiFailure.offline);
+    }
     if (token == null) throw const ApiException(ApiFailure.unauthenticated);
     final http.Response response;
     try {

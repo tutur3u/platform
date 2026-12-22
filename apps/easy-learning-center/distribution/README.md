@@ -60,8 +60,11 @@ The build number is the workflow run number, so it only goes up.
    `EASY_APPLE_DISTRIBUTION_P12_BASE64`, `EASY_APPLE_DISTRIBUTION_P12_PASSWORD`,
    `EASY_APPLE_STAGING_PROFILE_BASE64`, `EASY_ASC_API_KEY_ID`, `EASY_ASC_ISSUER_ID`
    and `EASY_ASC_PRIVATE_KEY_BASE64`. Add these variables:
-   `EASY_STG_SUPABASE_URL`, `EASY_STG_SUPABASE_PUBLISHABLE_KEY` and
-   `EASY_STG_API_BASE_URL`.
+   `EASY_STG_SUPABASE_URL`, `EASY_STG_SUPABASE_PUBLISHABLE_KEY`,
+   `EASY_STG_API_BASE_URL`, `EASY_STG_TURNSTILE_SITE_KEY` and
+   `EASY_STG_TURNSTILE_BASE_URL`. Without the two Turnstile values the app blocks
+   sign-in. Confirm the Turnstile base URL is HTTPS and its domain is on the
+   widget's allowed domains list.
 6. Android: decide the Play Console account. Generate the upload keystore
    offline and enroll in Play App Signing. Store the keystore in the protected
    environment, and record its certificate SHA-256 as a variable.

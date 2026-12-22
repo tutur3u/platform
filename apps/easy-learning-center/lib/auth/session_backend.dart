@@ -1,6 +1,14 @@
 import 'package:easy_learning_center/auth/required_mfa_policy.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+/// The auth server could not be reached to refresh an expired session. The
+/// session is kept: this says nothing about whether it is still valid.
+class SessionUnreachable implements Exception {
+  const SessionUnreachable();
+  @override
+  String toString() => 'SessionUnreachable()';
+}
+
 /// The Supabase session operations sign-in needs, behind one seam so the
 /// sign-in and second-step rules are testable without a live project.
 abstract class SessionBackend {
@@ -12,7 +20,9 @@ abstract class SessionBackend {
   /// Replaces the local session with one from a platform refresh token.
   Future<void> hydrate(String refreshToken);
 
-  /// The current access token, refreshed when expired; null if refresh fails.
+  /// The current access token, refreshed when expired. Null when there is no
+  /// session or the server refused the refresh. Throws [SessionUnreachable]
+  /// when the refresh could not reach the server.
   Future<String?> freshAccessToken();
 
   /// Whether [session] still needs an authenticator step before it is
@@ -56,6 +66,9 @@ class SupabaseSessionBackend implements SessionBackend {
     try {
       final refreshed = await _auth.refreshSession();
       return refreshed.session?.accessToken;
+    } on AuthRetryableFetchException {
+      // gotrue reports network failures and 5xx this way and keeps the session.
+      throw const SessionUnreachable();
     } on AuthException {
       return null;
     }

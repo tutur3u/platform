@@ -67,20 +67,24 @@ jobs:
           EASY_STG_SUPABASE_URL: ${{ vars.EASY_STG_SUPABASE_URL }}
           EASY_STG_SUPABASE_PUBLISHABLE_KEY: ${{ vars.EASY_STG_SUPABASE_PUBLISHABLE_KEY }}
           EASY_STG_API_BASE_URL: ${{ vars.EASY_STG_API_BASE_URL }}
+          EASY_STG_TURNSTILE_SITE_KEY: ${{ vars.EASY_STG_TURNSTILE_SITE_KEY }}
+          EASY_STG_TURNSTILE_BASE_URL: ${{ vars.EASY_STG_TURNSTILE_BASE_URL }}
         run: |
           set -euo pipefail
           missing=()
           for name in EASY_APPLE_TEAM_ID EASY_APPLE_DISTRIBUTION_P12_BASE64 \
             EASY_APPLE_STAGING_PROFILE_BASE64 EASY_ASC_API_KEY_ID EASY_ASC_ISSUER_ID \
             EASY_ASC_PRIVATE_KEY_BASE64 EASY_STG_SUPABASE_URL \
-            EASY_STG_SUPABASE_PUBLISHABLE_KEY EASY_STG_API_BASE_URL; do
+            EASY_STG_SUPABASE_PUBLISHABLE_KEY EASY_STG_API_BASE_URL \
+            EASY_STG_TURNSTILE_SITE_KEY EASY_STG_TURNSTILE_BASE_URL; do
             [ -n "${!name:-}" ] || missing+=("$name")
           done
           if [ "${#missing[@]}" -gt 0 ]; then
             echo "::error title=EASY staging blocked::Missing in easy-store-staging: ${missing[*]}"
             exit 1
           fi
-          for url in "$EASY_STG_SUPABASE_URL" "$EASY_STG_API_BASE_URL"; do
+          for url in "$EASY_STG_SUPABASE_URL" "$EASY_STG_API_BASE_URL" \
+            "$EASY_STG_TURNSTILE_BASE_URL"; do
             [[ "$url" =~ ^https://[A-Za-z0-9.-]+(/.*)?$ ]] || { echo "::error title=EASY staging blocked::Staging origins must be HTTPS."; exit 1; }
           done
 
@@ -135,6 +139,8 @@ jobs:
           EASY_STG_SUPABASE_URL: ${{ vars.EASY_STG_SUPABASE_URL }}
           EASY_STG_SUPABASE_PUBLISHABLE_KEY: ${{ vars.EASY_STG_SUPABASE_PUBLISHABLE_KEY }}
           EASY_STG_API_BASE_URL: ${{ vars.EASY_STG_API_BASE_URL }}
+          EASY_STG_TURNSTILE_SITE_KEY: ${{ vars.EASY_STG_TURNSTILE_SITE_KEY }}
+          EASY_STG_TURNSTILE_BASE_URL: ${{ vars.EASY_STG_TURNSTILE_BASE_URL }}
           BUILD_NUMBER: ${{ github.run_number }}
         run: |
           set -euo pipefail
@@ -146,7 +152,9 @@ jobs:
             --build-name="$build_name" --build-number="$BUILD_NUMBER" \
             --dart-define=NEXT_PUBLIC_SUPABASE_URL="$EASY_STG_SUPABASE_URL" \
             --dart-define=NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY="$EASY_STG_SUPABASE_PUBLISHABLE_KEY" \
-            --dart-define=API_BASE_URL="$EASY_STG_API_BASE_URL"
+            --dart-define=API_BASE_URL="$EASY_STG_API_BASE_URL" \
+            --dart-define=TURNSTILE_SITE_KEY="$EASY_STG_TURNSTILE_SITE_KEY" \
+            --dart-define=TURNSTILE_BASE_URL="$EASY_STG_TURNSTILE_BASE_URL"
 
       - name: Verify exported IPA identity and signature
         id: ipa
