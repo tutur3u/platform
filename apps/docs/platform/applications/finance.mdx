@@ -591,6 +591,9 @@ Deleting or explicitly unlinking a provider transaction removes only the
 ledger row and returns the immutable source entry to pending. Provider,
 reference, signed amount, and occurrence date remain provider-controlled;
 wallet, category, tags, description, and confidentiality remain editable.
+Bulk unlinking checks every selected payment first and follows the delete rules
+for transfers and confidential rows. If one payment may not go, or belongs to an
+invoice, nothing is unlinked.
 
 For rollout and recovery:
 
