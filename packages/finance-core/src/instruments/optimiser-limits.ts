@@ -17,6 +17,12 @@ export const MAX_OPTIMISER_WORK = 800_000;
 const SALE_DAY_WORK = 2;
 /** Coupons are cheap to add up, so this many count as one unit. */
 const COUPONS_PER_UNIT = 32;
+/**
+ * Work before the first day is priced, however short the plan: checking the
+ * lot, and reading and sorting its coupon dates.
+ */
+const LOT_WORK = 25;
+const COUPON_WORK = 3;
 
 /** Reason the dates and roll day are out of bounds, or null when allowed. */
 export function optimiserBoundsIssue(
@@ -46,13 +52,15 @@ export function estimateOptimiserWork(
 ): number {
   const { firstDay, lastDay } = saleDayRange(ctx, opts);
   const days = lastDay - firstDay + 1;
-  if (days <= 0) return 1;
+  const perScan = LOT_WORK + COUPON_WORK * ctx.coupons.length;
+  if (days <= 0) return perScan;
   const perDay = SALE_DAY_WORK + ctx.coupons.length / COUPONS_PER_UNIT;
-  if (!reinvest) return days * perDay;
+  const plainScan = perScan + days * perDay;
+  if (!reinvest) return plainScan;
 
   const maxHeld = lastBandDay(reinvest.table);
   // A roll day past the table is refused before any reinvesting.
-  if (reinvest.rollDay > maxHeld) return days * perDay;
+  if (reinvest.rollDay > maxHeld) return plainScan;
   // Near the last band a weekend moves the roll up to two days earlier.
   const shortestRoll =
     reinvest.rollDay + 2 <= maxHeld
@@ -60,5 +68,5 @@ export function estimateOptimiserWork(
       : Math.max(1, reinvest.rollDay - 2);
   const horizonHeld = daysBetween(ctx.lot.purchaseDate, opts.horizon);
   const averageDaysLeft = horizonHeld - (firstDay + lastDay) / 2;
-  return days * (2 * perDay + averageDaysLeft / shortestRoll);
+  return 2 * plainScan + days * (averageDaysLeft / shortestRoll);
 }

@@ -227,6 +227,29 @@ describe('optimiser limits', () => {
     }
   });
 
+  it('limits the lots of a plan too short to have many sale days', () => {
+    const lotsAccepted = (coupons: number, purchased: string, days: number) => {
+      const c = {
+        ...ctx(makeLot('W', 3, purchased, 'v3')),
+        coupons: Array.from({ length: coupons }, (_, i) => ({
+          amountPerCertificate: 1,
+          payDate: addDays(purchased, 30 * (i + 1)),
+        })),
+      };
+      const reinvest = { table: PUBLIC_TABLE_V3, rollDay: 184 };
+      const opts = plan(addDays(TODAY, days));
+      return MAX_OPTIMISER_WORK / estimateOptimiserWork(c, opts, reinvest);
+    };
+    // A lot takes about 45 microseconds and each of its coupons 4 more.
+    expect(lotsAccepted(0, TODAY, 0)).toBeLessThan(20_000);
+    expect(lotsAccepted(200, TODAY, 0)).toBeLessThan(1_000);
+    // Bought after the horizon: no day to price, but the coupons are read.
+    expect(lotsAccepted(200, addDays(TODAY, 1), 0)).toBeLessThan(2_000);
+    // Ordinary portfolios stay far inside the budget.
+    expect(lotsAccepted(20, TODAY, 365)).toBeGreaterThan(250);
+    expect(MAX_OPTIMISER_WORK).toBeLessThanOrEqual(800_000);
+  });
+
   it.each([
     ['daily rolls over the longest allowed horizon', 1, 600, 500],
     ['weekly rolls over 9 years', 7, 3_500, 0],
