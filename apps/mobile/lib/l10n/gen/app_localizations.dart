@@ -9406,7 +9406,7 @@ abstract class AppLocalizations {
   /// No description provided for @financeDeletePaymentHasInvoice.
   ///
   /// In en, this message translates to:
-  /// **'This payment belongs to an invoice, so it can\'t be deleted on its own. Open the invoice to change or delete it.'**
+  /// **'This transaction, or the other side of its transfer, belongs to an invoice, so it can\'t be deleted on its own. Open the invoice to change or delete it.'**
   String get financeDeletePaymentHasInvoice;
 
   /// No description provided for @financeDeleteTag.
@@ -9442,7 +9442,7 @@ abstract class AppLocalizations {
   /// No description provided for @financeDeleteWalletConfirm.
   ///
   /// In en, this message translates to:
-  /// **'Delete this wallet? All of its transactions, budgets, recurring transactions, interest settings, checkpoints and role access will be deleted too.'**
+  /// **'Delete this wallet? All of its transactions, budgets, recurring transactions, interest settings, credit card settings, checkpoints, SePay link and role access will be deleted too.'**
   String get financeDeleteWalletConfirm;
 
   /// No description provided for @financeDeleteWalletHasDebtPayments.

@@ -4992,7 +4992,7 @@ class AppLocalizationsVi extends AppLocalizations {
   String get financeDeleteCategoryInUse => 'Danh mục này vẫn đang được dùng nên không thể xóa. Hãy chuyển các giao dịch và ngân sách sang danh mục khác trước. Danh mục đã dùng trong hóa đơn thì không thể xóa. Một số mục có thể nằm trong ví mà bạn không xem được.';
 
   @override
-  String get financeDeletePaymentHasInvoice => 'Khoản thanh toán này thuộc về một hóa đơn nên không thể xóa riêng. Hãy mở hóa đơn để sửa hoặc xóa.';
+  String get financeDeletePaymentHasInvoice => 'Giao dịch này, hoặc giao dịch ở đầu kia của khoản chuyển tiền, thuộc về một hóa đơn nên không thể xóa riêng. Hãy mở hóa đơn để sửa hoặc xóa.';
 
   @override
   String get financeDeleteTag => 'Xóa thẻ';
@@ -5010,7 +5010,7 @@ class AppLocalizationsVi extends AppLocalizations {
   String get financeDeleteWallet => 'Xóa ví';
 
   @override
-  String get financeDeleteWalletConfirm => 'Xóa ví này? Tất cả giao dịch, ngân sách, giao dịch định kỳ, cài đặt lãi suất, điểm kiểm tra và quyền truy cập theo vai trò của ví cũng sẽ bị xóa.';
+  String get financeDeleteWalletConfirm => 'Xóa ví này? Tất cả giao dịch, ngân sách, giao dịch định kỳ, cài đặt lãi suất, cài đặt thẻ tín dụng, điểm kiểm tra, liên kết SePay và quyền truy cập theo vai trò của ví cũng sẽ bị xóa.';
 
   @override
   String get financeDeleteWalletHasDebtPayments => 'Ví này có khoản thanh toán nợ hoặc cho vay nên không thể xóa. Hãy lưu trữ ví này ở trang Điểm kiểm tra ví.';

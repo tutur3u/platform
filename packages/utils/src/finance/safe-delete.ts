@@ -89,7 +89,7 @@ const CONTACT_IN_USE: FinanceDeleteFailure = {
 const PAYMENT_HAS_INVOICE: FinanceDeleteFailure = {
   code: 'PAYMENT_HAS_INVOICE',
   message:
-    "This payment belongs to an invoice, so it can't be deleted on its own. Open the invoice to change or delete it.",
+    "This transaction, or the other side of its transfer, belongs to an invoice, so it can't be deleted on its own. Open the invoice to change or delete it.",
   status: 409,
 };
 

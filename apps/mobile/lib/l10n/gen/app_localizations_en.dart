@@ -5010,7 +5010,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get financeDeleteCategoryInUse => 'This category is still in use, so it can\'t be deleted. Move its transactions and budgets to another category first. A category used by an invoice can\'t be deleted. Some records may be in wallets you can\'t see.';
 
   @override
-  String get financeDeletePaymentHasInvoice => 'This payment belongs to an invoice, so it can\'t be deleted on its own. Open the invoice to change or delete it.';
+  String get financeDeletePaymentHasInvoice => 'This transaction, or the other side of its transfer, belongs to an invoice, so it can\'t be deleted on its own. Open the invoice to change or delete it.';
 
   @override
   String get financeDeleteTag => 'Delete tag';
@@ -5028,7 +5028,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get financeDeleteWallet => 'Delete wallet';
 
   @override
-  String get financeDeleteWalletConfirm => 'Delete this wallet? All of its transactions, budgets, recurring transactions, interest settings, checkpoints and role access will be deleted too.';
+  String get financeDeleteWalletConfirm => 'Delete this wallet? All of its transactions, budgets, recurring transactions, interest settings, credit card settings, checkpoints, SePay link and role access will be deleted too.';
 
   @override
   String get financeDeleteWalletHasDebtPayments => 'This wallet has debt or loan payments, so it can\'t be deleted. Archive it on the Wallet checkpoints page instead.';
