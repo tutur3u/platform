@@ -15651,6 +15651,7 @@
     "wallet_has_invoices": "Ví này có hóa đơn hoặc khoản thanh toán hóa đơn nên không thể xóa. Hãy lưu trữ ví này.",
     "wallet_has_sepay_events": "Ví này có dữ liệu ngân hàng từ SePay nên không thể xóa. Hãy lưu trữ ví này.",
     "wallet_has_transfers": "Ví này có giao dịch chuyển tiền với ví khác nên không thể xóa. Hãy lưu trữ ví này.",
+    "wallet_in_use": "Ví này vẫn đang được sử dụng nên không thể xóa. Hãy lưu trữ ví này.",
     "wallet_restored": "Đã khôi phục ví"
   }
 }

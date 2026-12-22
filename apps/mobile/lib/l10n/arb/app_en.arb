@@ -3352,6 +3352,7 @@
   "financeDeleteWalletHasInvoices": "This wallet has invoices or invoice payments, so it can't be deleted. Archive it on the Wallet checkpoints page instead.",
   "financeDeleteWalletHasSepayEvents": "This wallet has SePay bank events, so it can't be deleted. Archive it on the Wallet checkpoints page instead.",
   "financeDeleteWalletHasTransfers": "This wallet has transfers with another wallet, so it can't be deleted. Archive it on the Wallet checkpoints page instead.",
+  "financeDeleteWalletInUse": "This wallet is still in use, so it can't be deleted. Archive it on the Wallet checkpoints page instead.",
   "financeDescription": "Description",
   "financeDestinationAmountAuto": "Auto",
   "financeDestinationAmountAutoHint": "Auto-filled from live exchange rate",

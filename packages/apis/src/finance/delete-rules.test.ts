@@ -86,9 +86,13 @@ describe('DELETE transaction category', () => {
 });
 
 describe('DELETE wallet', () => {
-  async function remove(transfers: Record<string, unknown>[]) {
+  async function remove(
+    transfers: Record<string, unknown>[],
+    tables: Record<string, Record<string, unknown>[]> = {}
+  ) {
     const { DELETE } = await import('./wallets/walletId/route.js');
     const { auth, deleted } = authContext({
+      ...tables,
       workspace_wallet_transfers: transfers,
       workspace_wallets: [{ id: 'cash', ws_id: 'ws' }],
     });
@@ -106,6 +110,34 @@ describe('DELETE wallet', () => {
       message: expect.stringContaining('Archive it instead'),
     });
     expect(deleted).toEqual([]);
+  });
+
+  it('names a debt payment only to people who manage finance', async () => {
+    const debt = {
+      wallet_transactions: [{ id: 'pay', wallet_id: 'cash' }],
+      workspace_debt_loan_transactions: [
+        { debt: { ws_id: 'ws' }, id: 'link', transaction_id: 'pay' },
+      ],
+      workspace_role_members: [
+        { role_id: 'role', user_id: 'user', workspace_roles: { ws_id: 'ws' } },
+      ],
+      workspace_role_wallet_whitelist: [{ role_id: 'role', wallet_id: 'cash' }],
+    };
+    const manager = await remove([], debt);
+    await expect(manager.response.json()).resolves.toMatchObject({
+      code: 'WALLET_HAS_DEBT_PAYMENTS',
+    });
+
+    mocks.getPermissions.mockResolvedValue({
+      withoutPermission: (id: string) => id === 'manage_finance',
+      wsId: 'ws',
+    });
+    const member = await remove([], debt);
+    expect(member.response.status).toBe(409);
+    const answer = await member.response.json();
+    expect(answer.code).toBe('WALLET_IN_USE');
+    expect(JSON.stringify(answer)).not.toMatch(/debt|loan|sepay/i);
+    expect(member.deleted).toEqual([]);
   });
 
   it('deletes a wallet without transfers', async () => {

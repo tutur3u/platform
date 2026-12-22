@@ -195,6 +195,8 @@ export async function DELETE(
   }
 
   const failure = await deleteUnlinkedWallet({
+    canManageFinance:
+      !access.context.permissions.withoutPermission('manage_finance'),
     db: access.context.sbAdmin,
     sbAdmin: access.context.sbAdmin,
     walletId: id,

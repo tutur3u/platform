@@ -12,6 +12,7 @@ it.each([
   ['WALLET_HAS_INVOICES', 'ws-wallets.wallet_has_invoices'],
   ['WALLET_HAS_DEBT_PAYMENTS', 'ws-wallets.wallet_has_debt_payments'],
   ['WALLET_HAS_SEPAY_EVENTS', 'ws-wallets.wallet_has_sepay_events'],
+  ['WALLET_IN_USE', 'ws-wallets.wallet_in_use'],
   ['PAYMENT_HAS_INVOICE', 'ws-transactions.payment_has_invoice'],
   ['DELETE_CHECK_FAILED', 'fallback'],
   [undefined, 'server message'],

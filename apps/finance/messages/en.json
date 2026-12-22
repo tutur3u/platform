@@ -15651,6 +15651,7 @@
     "wallet_has_invoices": "This wallet has invoices or invoice payments, so it can't be deleted. Archive it instead.",
     "wallet_has_sepay_events": "This wallet has SePay bank events, so it can't be deleted. Archive it instead.",
     "wallet_has_transfers": "This wallet has transfers with another wallet, so it can't be deleted. Archive it instead.",
+    "wallet_in_use": "This wallet is still in use, so it can't be deleted. Archive it instead.",
     "wallet_restored": "Wallet restored"
   }
 }

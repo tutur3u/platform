@@ -16,6 +16,7 @@ Future<void> runFinanceDelete(
       'WALLET_HAS_INVOICES' => l10n.financeDeleteWalletHasInvoices,
       'WALLET_HAS_DEBT_PAYMENTS' => l10n.financeDeleteWalletHasDebtPayments,
       'WALLET_HAS_SEPAY_EVENTS' => l10n.financeDeleteWalletHasSepayEvents,
+      'WALLET_IN_USE' => l10n.financeDeleteWalletInUse,
       'PAYMENT_HAS_INVOICE' => l10n.financeDeletePaymentHasInvoice,
       'DELETE_CHECK_FAILED' => l10n.commonSomethingWentWrong,
       _ => null,

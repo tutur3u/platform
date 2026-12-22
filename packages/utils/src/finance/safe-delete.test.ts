@@ -124,6 +124,7 @@ describe('deleteUnlinkedWallet', () => {
       errors
     );
     const result = await deleteUnlinkedWallet({
+      canManageFinance: true,
       db: client,
       sbAdmin: client,
       walletId: 'cash',
@@ -202,6 +203,7 @@ describe('deleteUnlinkedWallet', () => {
       ...tables,
     });
     const result = await deleteUnlinkedWallet({
+      canManageFinance: true,
       db: client,
       sbAdmin: client,
       walletId: 'cash',
@@ -251,6 +253,7 @@ describe('deleteUnlinkedWallet', () => {
       ...tables,
     });
     const result = await deleteUnlinkedWallet({
+      canManageFinance: true,
       db: client,
       sbAdmin: client,
       walletId: 'cash',
@@ -261,6 +264,49 @@ describe('deleteUnlinkedWallet', () => {
     expect(JSON.stringify(result)).not.toContain('secret-row');
     expect(deleted).toEqual([]);
   });
+
+  it.each([
+    [
+      'a debt payment',
+      {
+        wallet_transactions: [{ id: 'pay', wallet_id: 'cash' }],
+        workspace_debt_loan_transactions: [debtLink('l', 'pay')],
+      },
+      undefined,
+    ],
+    [
+      'a SePay event',
+      { sepay_webhook_events: [{ id: 'e', wallet_id: 'cash' }] },
+      undefined,
+    ],
+    ['a debt refusal of the database', {}, 'WALLET_HAS_DEBT_PAYMENTS'],
+    ['a SePay refusal of the database', {}, 'WALLET_HAS_SEPAY_EVENTS'],
+  ])(
+    'gives the same answer for %s without manage_finance',
+    async (_name, tables, message) => {
+      const { client, deleted } = createDeleteClient(
+        { workspace_wallets: [wallet], ...tables },
+        message
+          ? { 'delete workspace_wallets': { code: '23503', message } }
+          : undefined
+      );
+      await expect(
+        deleteUnlinkedWallet({
+          canManageFinance: false,
+          db: client,
+          sbAdmin: client,
+          walletId: 'cash',
+          wsId: 'ws',
+        })
+      ).resolves.toEqual({
+        code: 'WALLET_IN_USE',
+        message:
+          "This wallet is still in use, so it can't be deleted. Archive it instead.",
+        status: 409,
+      });
+      expect(deleted).toEqual([]);
+    }
+  );
 
   it('ignores debt payments and SePay events of other wallets', async () => {
     const { client, deleted } = createDeleteClient({
@@ -274,6 +320,7 @@ describe('deleteUnlinkedWallet', () => {
     });
     await expect(
       deleteUnlinkedWallet({
+        canManageFinance: true,
         db: client,
         sbAdmin: client,
         walletId: 'cash',
@@ -309,6 +356,7 @@ describe('deleteUnlinkedWallet database refusals', () => {
     );
     await expect(
       deleteUnlinkedWallet({
+        canManageFinance: true,
         db: client,
         sbAdmin: client,
         walletId: 'cash',

@@ -9469,6 +9469,12 @@ abstract class AppLocalizations {
   /// **'This wallet has transfers with another wallet, so it can\'t be deleted. Archive it on the Wallet checkpoints page instead.'**
   String get financeDeleteWalletHasTransfers;
 
+  /// No description provided for @financeDeleteWalletInUse.
+  ///
+  /// In en, this message translates to:
+  /// **'This wallet is still in use, so it can\'t be deleted. Archive it on the Wallet checkpoints page instead.'**
+  String get financeDeleteWalletInUse;
+
   /// No description provided for @financeDescription.
   ///
   /// In en, this message translates to:

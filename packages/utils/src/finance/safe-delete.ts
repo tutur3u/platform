@@ -7,6 +7,7 @@ export type FinanceDeleteFailure = {
     | 'WALLET_HAS_INVOICES'
     | 'WALLET_HAS_DEBT_PAYMENTS'
     | 'WALLET_HAS_SEPAY_EVENTS'
+    | 'WALLET_IN_USE'
     | 'CONTACT_IN_USE'
     | 'PAYMENT_HAS_INVOICE'
     | 'DELETE_CHECK_FAILED'
@@ -64,6 +65,15 @@ const WALLET_HAS_SEPAY_EVENTS: FinanceDeleteFailure = {
   code: 'WALLET_HAS_SEPAY_EVENTS',
   message:
     "This wallet has SePay bank events, so it can't be deleted. Archive it instead.",
+  status: 409,
+};
+
+// Debts and SePay need `manage_finance`, which deleting a wallet does not.
+// Without it, one answer covers both, so it does not reveal which was found.
+const WALLET_IN_USE: FinanceDeleteFailure = {
+  code: 'WALLET_IN_USE',
+  message:
+    "This wallet is still in use, so it can't be deleted. Archive it instead.",
   status: 409,
 };
 
@@ -222,15 +232,26 @@ async function hasDebtPayments(
  * or the payment of one: the database would delete the other side, or the
  * invoice and its payment, even in another wallet. Refuses as well when the
  * wallet has a debt or loan payment, or a SePay event: a debt would show less
- * paid, and the record of the bank transfer would be lost. Returns null on
- * success, and also when the workspace has no such wallet.
+ * paid, and the record of the bank transfer would be lost. Only a caller with
+ * `canManageFinance` learns which of these two it was. Returns null on success,
+ * and also when the workspace has no such wallet.
  */
 export async function deleteUnlinkedWallet({
+  canManageFinance,
   db,
   sbAdmin,
   walletId,
   wsId,
-}: DeleteInput & { walletId: string }): Promise<FinanceDeleteFailure | null> {
+}: DeleteInput & {
+  canManageFinance: boolean;
+  walletId: string;
+}): Promise<FinanceDeleteFailure | null> {
+  const visible = (refusal: FinanceDeleteFailure) =>
+    !canManageFinance &&
+    (refusal === WALLET_HAS_DEBT_PAYMENTS ||
+      refusal === WALLET_HAS_SEPAY_EVENTS)
+      ? WALLET_IN_USE
+      : refusal;
   const transfersWithOtherWallets = () =>
     sbAdmin
       .from('workspace_wallet_transfers')
@@ -287,7 +308,7 @@ export async function deleteUnlinkedWallet({
     if (hasInvoices) return WALLET_HAS_INVOICES;
 
     if (await hasDebtPayments(sbAdmin, wsId, walletId))
-      return WALLET_HAS_DEBT_PAYMENTS;
+      return visible(WALLET_HAS_DEBT_PAYMENTS);
 
     const hasSepayEvents = await anyRow([
       sbAdmin
@@ -296,7 +317,7 @@ export async function deleteUnlinkedWallet({
         .eq('wallet_id', walletId)
         .limit(1),
     ]);
-    if (hasSepayEvents) return WALLET_HAS_SEPAY_EVENTS;
+    if (hasSepayEvents) return visible(WALLET_HAS_SEPAY_EVENTS);
   } catch (error) {
     console.error('Failed to check wallet links', error);
     return checkFailed('wallet');
@@ -317,7 +338,9 @@ export async function deleteUnlinkedWallet({
     WALLET_HAS_DEBT_PAYMENTS,
     WALLET_HAS_SEPAY_EVENTS,
   ].find(({ code }) => isRefusal(error, code));
-  return refusal ?? deleteFailed('Error deleting workspace wallets');
+  return refusal
+    ? visible(refusal)
+    : deleteFailed('Error deleting workspace wallets');
 }
 
 /**

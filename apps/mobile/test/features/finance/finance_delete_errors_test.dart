@@ -45,6 +45,10 @@ void main() {
         l10n.financeDeleteWalletHasSepayEvents,
       );
       expect(
+        (await refusal(language, 'WALLET_IN_USE')).message,
+        l10n.financeDeleteWalletInUse,
+      );
+      expect(
         (await refusal(language, 'PAYMENT_HAS_INVOICE')).message,
         l10n.financeDeletePaymentHasInvoice,
       );

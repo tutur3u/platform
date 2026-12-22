@@ -20,6 +20,7 @@ export function useFinanceDeleteError() {
       return t('ws-wallets.wallet_has_debt_payments');
     if (code === 'WALLET_HAS_SEPAY_EVENTS')
       return t('ws-wallets.wallet_has_sepay_events');
+    if (code === 'WALLET_IN_USE') return t('ws-wallets.wallet_in_use');
     if (code === 'PAYMENT_HAS_INVOICE')
       return t('ws-transactions.payment_has_invoice');
     if (code === 'DELETE_CHECK_FAILED' || code === 'DELETE_FAILED')

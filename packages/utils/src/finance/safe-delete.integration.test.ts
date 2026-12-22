@@ -40,7 +40,13 @@ describe.skipIf(!url || !serviceKey)('deleteUnlinkedWallet on Postgres', () => {
   }
 
   const remove = (walletId: string) =>
-    deleteUnlinkedWallet({ db, sbAdmin: db, walletId, wsId });
+    deleteUnlinkedWallet({
+      canManageFinance: true,
+      db,
+      sbAdmin: db,
+      walletId,
+      wsId,
+    });
 
   beforeAll(() => {
     if (!['127.0.0.1', 'localhost'].includes(new URL(url ?? '').hostname))

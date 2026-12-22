@@ -5025,6 +5025,9 @@ class AppLocalizationsVi extends AppLocalizations {
   String get financeDeleteWalletHasTransfers => 'Ví này có giao dịch chuyển tiền với ví khác nên không thể xóa. Hãy lưu trữ ví này ở trang Điểm kiểm tra ví.';
 
   @override
+  String get financeDeleteWalletInUse => 'Ví này vẫn đang được sử dụng nên không thể xóa. Hãy lưu trữ ví này ở trang Điểm kiểm tra ví.';
+
+  @override
   String get financeDescription => 'Mô tả';
 
   @override

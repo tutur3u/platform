@@ -291,6 +291,8 @@ export async function executeDeleteWallet(
     await import('./helpers/tool-admin-client');
 
   const failure = await deleteUnlinkedWallet({
+    // The tool itself requires manage_finance.
+    canManageFinance: true,
     db: ctx.supabase,
     sbAdmin: await resolveToolAdminClient(ctx),
     walletId,

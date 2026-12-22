@@ -5043,6 +5043,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get financeDeleteWalletHasTransfers => 'This wallet has transfers with another wallet, so it can\'t be deleted. Archive it on the Wallet checkpoints page instead.';
 
   @override
+  String get financeDeleteWalletInUse => 'This wallet is still in use, so it can\'t be deleted. Archive it on the Wallet checkpoints page instead.';
+
+  @override
   String get financeDescription => 'Description';
 
   @override

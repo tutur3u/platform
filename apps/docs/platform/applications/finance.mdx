@@ -371,7 +371,9 @@ clearing, a subsequent edit before mutation execution, and retargeting before co
   transaction that pays a debt or loan answers `409 WALLET_HAS_DEBT_PAYMENTS`,
   because the debt would show less paid. A wallet with a SePay event answers
   `409 WALLET_HAS_SEPAY_EVENTS`, because the record of the bank transfer would
-  be lost. Archive it instead; on the phone, on the Wallet checkpoints page.
+  be lost. Members without `manage_finance` get `409 WALLET_IN_USE` for either of
+  these two, which does not say what uses the wallet. Archive it instead; on the
+  phone, on the Wallet checkpoints page.
 - **Contact:** a contact with invoices answers `409 CONTACT_IN_USE`; archive it
   instead. The answer does not mention invoices, because the member may not be
   allowed to see them.

@@ -2971,6 +2971,7 @@
   "financeDeleteWalletHasInvoices": "Ví này có hóa đơn hoặc khoản thanh toán hóa đơn nên không thể xóa. Hãy lưu trữ ví này ở trang Điểm kiểm tra ví.",
   "financeDeleteWalletHasSepayEvents": "Ví này có dữ liệu ngân hàng từ SePay nên không thể xóa. Hãy lưu trữ ví này ở trang Điểm kiểm tra ví.",
   "financeDeleteWalletHasTransfers": "Ví này có giao dịch chuyển tiền với ví khác nên không thể xóa. Hãy lưu trữ ví này ở trang Điểm kiểm tra ví.",
+  "financeDeleteWalletInUse": "Ví này vẫn đang được sử dụng nên không thể xóa. Hãy lưu trữ ví này ở trang Điểm kiểm tra ví.",
   "financeDescription": "Mô tả",
   "financeDestinationAmountAuto": "Tự động",
   "financeDestinationAmountAutoHint": "Tự động điền từ tỷ giá thực tế",
