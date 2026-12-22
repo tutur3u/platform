@@ -232,7 +232,7 @@ export const PRODUCTION_FLEET = {
   'workspace-domains': manual('S6', S6),
   'workspace-secrets': manual('S6', S6),
   'playground-execution': manual('S6', S6),
-  'sso-signer': manual('S6', S6),
+  'sso-signer': special('sso-signer-cloudflare.yaml protected dispatch'),
   'mount-acceptance-signer': manual('S6', S6),
   'storage-unzip-proxy': manual('S6', S6),
 

@@ -177,6 +177,7 @@
   "shortener-cloudflare.yaml": ["path-filters", "planner-affected-gate"],
   "slides-cloudflare.yaml": ["path-filters", "planner-affected-gate"],
   "sso-persistence-contract.yaml": ["path-filters"],
+  "sso-signer-cloudflare.yaml": ["always"],
   "status-api-cloudflare.yaml": ["path-filters"],
   "storefront-cloudflare.yaml": ["path-filters", "planner-affected-gate"],
   "supabase-backup-export.yaml": ["always"],

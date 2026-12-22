@@ -1,10 +1,41 @@
 {
   "$schema": "https://turborepo.com/schema.json",
-  "extends": ["//"],
+  "extends": [
+    "//"
+  ],
   "tasks": {
+    "build": {
+      "env": [
+        "$TURBO_EXTENDS$",
+        "SSO_SIGNER_DAILY_BUDGET",
+        "SSO_SIGNER_ENV",
+        "SSO_SIGNER_FENCE_FLOOR",
+        "SSO_SIGNER_HYPERDRIVE_ID",
+        "SSO_SIGNER_KEYS",
+        "SSO_SIGNER_PERMIT_PUBLIC_KEY",
+        "SSO_SIGNER_TRANSACTION_CHECK"
+      ]
+    },
     "type-check": {
-      "inputs": ["$TURBO_EXTENDS$", ".dev.vars*", ".env*"],
-      "outputs": ["$TURBO_EXTENDS$", ".cloudflare/types/**"]
+      "env": [
+        "$TURBO_EXTENDS$",
+        "SSO_SIGNER_DAILY_BUDGET",
+        "SSO_SIGNER_ENV",
+        "SSO_SIGNER_FENCE_FLOOR",
+        "SSO_SIGNER_HYPERDRIVE_ID",
+        "SSO_SIGNER_KEYS",
+        "SSO_SIGNER_PERMIT_PUBLIC_KEY",
+        "SSO_SIGNER_TRANSACTION_CHECK"
+      ],
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        ".dev.vars*",
+        ".env*"
+      ],
+      "outputs": [
+        "$TURBO_EXTENDS$",
+        ".cloudflare/types/**"
+      ]
     }
   }
 }

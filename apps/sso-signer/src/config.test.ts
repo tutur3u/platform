@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PRODUCTION_DEFINES } from './build-defines';
+import { signingKeySecretName } from './input';
 
 // The signer has no public ingress: every caller arrives through a service
 // binding to a named entry point, and the shipped config signs nothing.
@@ -13,6 +14,28 @@ const code = config
   .filter((line) => !line.trim().startsWith('//'))
   .join('\n');
 
+const TEXT = [
+  'SSO_SIGNER_ENV',
+  'SSO_SIGNER_FENCE_FLOOR',
+  'SSO_SIGNER_DAILY_BUDGET',
+  'SSO_SIGNER_KEYS',
+  'SSO_SIGNER_PERMIT_PUBLIC_KEY',
+  'SSO_SIGNER_TRANSACTION_CHECK',
+];
+
+/** The bindings a build with exactly these variables emits. */
+async function emitted(variables: Record<string, string> = {}) {
+  vi.resetModules();
+  for (const name of [...TEXT, 'SSO_SIGNER_HYPERDRIVE_ID'])
+    vi.stubEnv(name, variables[name]);
+  const { default: built } = await import('../cloudflare.config');
+  return built.worker.env as unknown as Record<string, Record<string, unknown>>;
+}
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
 describe('signer Worker config', () => {
   it('keeps workers.dev and preview URLs off', () => {
     expect(code).toMatch(/workersDev:\s*false/u);
@@ -23,25 +46,39 @@ describe('signer Worker config', () => {
     expect(code).not.toMatch(/\broutes?\b|customDomains?|\bdomains?\s*:/u);
   });
 
-  it('ships no environment name, kid map, permit key or transaction check', () => {
-    expect(code).not.toMatch(/'local'/u);
-    for (const name of [
-      'SSO_SIGNER_ENV',
-      'SSO_SIGNER_KEYS',
-      'SSO_SIGNER_PERMIT_PUBLIC_KEY',
-      'SSO_SIGNER_TRANSACTION_CHECK',
-      'SSO_SIGNER_FENCE_FLOOR',
-    ]) {
-      expect(code).toMatch(
-        new RegExp(`${name}:\\s*bindings\\.text\\(''\\)`, 'u')
-      );
-    }
+  it('ships every value empty, and no signing key, when nothing is set', async () => {
+    const env = await emitted();
+    for (const name of TEXT)
+      expect(env[name], name).toMatchObject({ type: 'text', value: '' });
+    expect(env.SSO_SIGNER_DB).toMatchObject({
+      type: 'hyperdrive',
+      id: '0'.repeat(32),
+    });
+    expect(
+      Object.keys(env).filter((name) => name.startsWith('SSO_SIGNING_KEY_'))
+    ).toEqual([]);
   });
 
-  it('binds only a placeholder Hyperdrive configuration and no credential', () => {
-    expect(code).toMatch(
-      /SSO_SIGNER_DB:\s*bindings\.hyperdrive\(\{\s*id:\s*'0{32}',?\s*\}\)/u
-    );
+  it('takes each value from the build and requires one secret per mapped kid', async () => {
+    const values = {
+      ...Object.fromEntries(TEXT.map((name) => [name, `value of ${name}`])),
+      SSO_SIGNER_KEYS: JSON.stringify({ 'saml-1': {}, 'saml-2': {} }),
+      SSO_SIGNER_HYPERDRIVE_ID: 'a'.repeat(32),
+    };
+    const env = await emitted(values);
+    for (const name of TEXT)
+      expect(env[name], name).toMatchObject({
+        type: 'text',
+        value: values[name as keyof typeof values],
+      });
+    expect(env.SSO_SIGNER_DB).toMatchObject({ id: 'a'.repeat(32) });
+    for (const kid of ['saml-1', 'saml-2'])
+      expect(env[signingKeySecretName(kid)], kid).toMatchObject({
+        type: 'secret',
+      });
+  });
+
+  it('holds no credential', () => {
     expect(code).not.toMatch(/connectionString|postgres(?:ql)?:\/\//u);
   });
 
@@ -54,8 +91,7 @@ describe('signer Worker config', () => {
     expect(PRODUCTION_DEFINES).toEqual({ __SSO_SIGNER_UNCHECKED__: 'false' });
   });
 
-  it('provisions no signing key secret and runs under nodejs_compat', () => {
-    expect(code).not.toMatch(/SSO_SIGNING_KEY_/u);
+  it('runs under nodejs_compat', () => {
     expect(code).toMatch(/compatibilityFlags:\s*\['nodejs_compat'\]/u);
   });
 

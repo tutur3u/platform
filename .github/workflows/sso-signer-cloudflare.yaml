@@ -1,0 +1,174 @@
+name: SSO Signer Cloudflare
+run-name: SSO Signer ${{ inputs.publish && 'publish' || 'build' }} ${{ inputs.source_sha }}
+# Builds, checks and seals the signer Worker, and publishes it only when a
+# dispatch asks for it from the production branch, at that branch's own commit,
+# while the repository variable SSO_SIGNER_PUBLICATION_READY is true and the
+# protected environment approves. A publish does not start signing: the stop
+# fence decides that (sso-signer-fence.yaml).
+#
+# The SSO_SIGNER_* variables are public values. The private signing key is never
+# a GitHub secret. See apps/docs/platform/features/sso-claude-pilot-runbook.mdx.
+on:
+  workflow_dispatch:
+    inputs:
+      source_sha:
+        description: Full reviewed SHA on main or production
+        required: true
+        type: string
+      publish:
+        description: Publish to the protected production Worker
+        default: false
+        type: boolean
+permissions:
+  contents: read
+concurrency:
+  group: sso-signer-cloudflare-${{ github.sha }}-${{ github.run_id }}
+  cancel-in-progress: false
+env:
+  SOURCE_SHA: ${{ inputs.source_sha }}
+  CF_SEND_TELEMETRY: 'false'
+jobs:
+  build:
+    if: github.repository == 'tutur3u/platform' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SSO_SIGNER_ENV: ${{ vars.SSO_SIGNER_ENV }}
+      SSO_SIGNER_FENCE_FLOOR: ${{ vars.SSO_SIGNER_FENCE_FLOOR }}
+      SSO_SIGNER_DAILY_BUDGET: ${{ vars.SSO_SIGNER_DAILY_BUDGET }}
+      SSO_SIGNER_KEYS: ${{ vars.SSO_SIGNER_KEYS }}
+      SSO_SIGNER_PERMIT_PUBLIC_KEY: ${{ vars.SSO_SIGNER_PERMIT_PUBLIC_KEY }}
+      SSO_SIGNER_TRANSACTION_CHECK: ${{ vars.SSO_SIGNER_TRANSACTION_CHECK }}
+      SSO_SIGNER_HYPERDRIVE_ID: ${{ vars.SSO_SIGNER_HYPERDRIVE_ID }}
+      SSO_SAML_TRUSTED_CERTIFICATES: ${{ vars.SSO_SAML_TRUSTED_CERTIFICATES }}
+      PUBLISH: ${{ inputs.publish }}
+    steps:
+      - name: Validate the source pin
+        run: |
+          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          if [ "$PUBLISH" = true ]; then
+            test "$GITHUB_REF" = refs/heads/production
+            test "$SOURCE_SHA" = "$GITHUB_SHA"
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ env.SOURCE_SHA }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require an exact source on main or production
+        run: |
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          git merge-base --is-ancestor "$SOURCE_SHA" origin/main ||
+            git merge-base --is-ancestor "$SOURCE_SHA" origin/production
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version-file: .node-version
+      - uses: ./.github/actions/setup-bun-with-retry
+        with:
+          bun-version: 1.4.4
+          cache-enabled: 'false'
+          package-cache-enabled: 'false'
+      - run: bash scripts/ci/run-with-backoff.sh bun install --frozen-lockfile
+      - run: bun run --cwd apps/sso-signer type-check
+      - name: Test the signer with its shipped values
+        run: |
+          env -u SSO_SIGNER_ENV -u SSO_SIGNER_FENCE_FLOOR \
+            -u SSO_SIGNER_DAILY_BUDGET -u SSO_SIGNER_KEYS \
+            -u SSO_SIGNER_PERMIT_PUBLIC_KEY -u SSO_SIGNER_TRANSACTION_CHECK \
+            -u SSO_SIGNER_HYPERDRIVE_ID bun run --cwd apps/sso-signer test
+      - name: Build through the output check
+        run: bun run --cwd apps/sso-signer build
+      - name: Verify the emitted Worker without credentials
+        run: |
+          option=()
+          if [ "$PUBLISH" = true ]; then option=(--publish); fi
+          node scripts/ci/verify-sso-signer-output.mjs apps/sso-signer "${option[@]}"
+          cd apps/sso-signer
+          bun x --no-install cf deploy --prebuilt --mode production --dry-run --no-provision
+      - name: Seal the prebuilt Worker
+        run: |
+          mkdir "$RUNNER_TEMP/sso-signer-artifact"
+          tar -C apps/sso-signer -cf "$RUNNER_TEMP/sso-signer-artifact/worker.tar" .cloudflare/output
+          cd "$RUNNER_TEMP/sso-signer-artifact"
+          printf '%s\n' "$SOURCE_SHA" > source.txt
+          sha256sum worker.tar > sha256.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: sso-signer-worker-${{ env.SOURCE_SHA }}
+          path: ${{ runner.temp }}/sso-signer-artifact
+          if-no-files-found: error
+          retention-days: 7
+  publish:
+    needs: build
+    if: inputs.publish && vars.SSO_SIGNER_PUBLICATION_READY == 'true' && github.ref == 'refs/heads/production' && inputs.source_sha == github.sha
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: sso-signer-production
+    concurrency:
+      group: sso-signer-cloudflare-production
+      cancel-in-progress: false
+      queue: max
+    env:
+      # Read again inside the protected environment, so a value set there wins
+      # and a build made from any other value is refused.
+      SSO_SIGNER_ENV: ${{ vars.SSO_SIGNER_ENV }}
+      SSO_SIGNER_FENCE_FLOOR: ${{ vars.SSO_SIGNER_FENCE_FLOOR }}
+      SSO_SIGNER_DAILY_BUDGET: ${{ vars.SSO_SIGNER_DAILY_BUDGET }}
+      SSO_SIGNER_KEYS: ${{ vars.SSO_SIGNER_KEYS }}
+      SSO_SIGNER_PERMIT_PUBLIC_KEY: ${{ vars.SSO_SIGNER_PERMIT_PUBLIC_KEY }}
+      SSO_SIGNER_TRANSACTION_CHECK: ${{ vars.SSO_SIGNER_TRANSACTION_CHECK }}
+      SSO_SIGNER_HYPERDRIVE_ID: ${{ vars.SSO_SIGNER_HYPERDRIVE_ID }}
+      SSO_SAML_TRUSTED_CERTIFICATES: ${{ vars.SSO_SAML_TRUSTED_CERTIFICATES }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version-file: .node-version
+      - uses: ./.github/actions/setup-bun-with-retry
+        with:
+          bun-version: 1.4.4
+          cache-enabled: 'false'
+          package-cache-enabled: 'false'
+      - run: bash scripts/ci/run-with-backoff.sh bun install --frozen-lockfile --ignore-scripts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: sso-signer-worker-${{ env.SOURCE_SHA }}
+          path: ${{ runner.temp }}/sso-signer-artifact
+      - name: Read back the exact source and artifact
+        id: sealed-output
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          artifact="$RUNNER_TEMP/sso-signer-artifact"
+          test "$(cat "$artifact/source.txt")" = "$SOURCE_SHA"
+          seal=$(cat "$artifact/sha256.txt")
+          [[ "$seal" =~ ^([a-f0-9]{64})[[:space:]][[:space:]]worker[.]tar$ ]]
+          digest="${BASH_REMATCH[1]}"
+          umask 077
+          private_root=$(cd "$RUNNER_TEMP" && pwd -P)
+          sealed_output=$(mktemp -d "$private_root/sso-signer-verified.XXXXXXXX")
+          # The vault layout is one prebuilt Worker: two configs and its bundle.
+          python3 scripts/ci/restore-sealed-worker.py vault "$artifact/worker.tar" "$digest" "$sealed_output"
+          chmod -R a-w "$sealed_output"
+          node scripts/ci/verify-sso-signer-output.mjs "$sealed_output" --publish
+          printf 'directory=%s\n' "$sealed_output" >> "$GITHUB_OUTPUT"
+      - name: Deploy the sealed Worker
+        env:
+          SEALED_OUTPUT: ${{ steps.sealed-output.outputs.directory }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.SSO_SIGNER_CLOUDFLARE_API_TOKEN }}
+          SSO_SIGNER_REQUEST_KEY: ${{ secrets.SSO_SIGNER_REQUEST_KEY }}
+          SSO_SIGNER_CONTROL_KEY: ${{ secrets.SSO_SIGNER_CONTROL_KEY }}
+        run: |
+          set -euo pipefail
+          cf_bin="$GITHUB_WORKSPACE/apps/sso-signer/node_modules/.bin/cf"
+          test -x "$cf_bin"
+          test -n "$CLOUDFLARE_API_TOKEN"
+          # Assigned first: a malformed key stops here, before any deploy runs.
+          secrets=$(env -u CLOUDFLARE_API_TOKEN node scripts/ci/sso-signer-secrets.mjs)
+          cd "$SEALED_OUTPUT"
+          printf '%s' "$secrets" |
+            env -u SSO_SIGNER_REQUEST_KEY -u SSO_SIGNER_CONTROL_KEY \
+              "$cf_bin" deploy --prebuilt --mode production --no-provision --message "$SOURCE_SHA" --secrets-file /dev/stdin

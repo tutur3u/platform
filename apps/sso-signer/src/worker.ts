@@ -4,7 +4,7 @@
  * default handler answers 404 to everything. Callers reach it only through
  * service bindings to named entry points: `SignerEntry` (HMAC-authenticated
  * `POST /v1/saml/sign`) and `ControlEntry` (the stop fence, behind the
- * control caller key). Deployment is held: no CI workflow publishes it.
+ * control caller key).
  */
 import { WorkerEntrypoint } from 'cloudflare:workers';
 import { defaultSignerFactory } from './build-response';
