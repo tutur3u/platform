@@ -14,6 +14,7 @@ Run these in this directory, on a host where builds are allowed.
 | `bun install --frozen-lockfile` | Installs the pinned dependencies |
 | `bun run test` | Runs the policy tests (Node 24, no Electron needed) |
 | `bun run type-check` | Checks sources and tests |
+| `bun run verify` | Runs both, then compiles the app |
 | `bun run start` | Builds and runs the unpackaged app |
 | `bun run package:mac` | Writes an unsigned `.app` under `release/` |
 
@@ -28,15 +29,26 @@ Run these in this directory, on a host where builds are allowed.
   the web callback with the code. The PKCE verifier never leaves the window's
   cookies, and a callback counts only while a sign-in from this window is
   pending. `com.tuturuuu.desktop://login-callback` must be in the Supabase Auth
-  redirect allowlist.
+  redirect allowlist. While `BROWSER_SIGN_IN_READY` is false, the app explains
+  this and points to the email code, which works inside the window.
 - **Deep links** (`deep-link.ts`): `com.tuturuuu.desktop://open/<path>` opens a
-  page on `tuturuuu.com`. API routes and redirect-like values are refused.
-- **Permissions** (`permissions.ts`): camera, microphone, screen capture and
-  fullscreen on Meet pages; copying to the clipboard on any first-party page.
+  page on `tuturuuu.com`. API and sign-in routes and redirect-like values are refused.
+- **Permissions** (`permissions.ts`): camera, microphone and fullscreen on Meet
+  pages. Screen sharing is off, and the app says so when Meet asks for it; copying to the clipboard on any first-party page.
   Only the page's own origin may ask. Every other permission is denied,
   reading the clipboard included.
-- **Updates** (`updater.ts`): off while `UPDATE_FEED_URL` is null, in
-  unpackaged runs and outside macOS.
+- **Updates** (`updater.ts`): only from the `desktop-nightly-*` releases of
+  `tutur3u/platform`, at launch and every hour. A downloaded update is
+  installed when the app quits. Off while `UPDATE_FEED_URL` is null, in
+  unpackaged runs and outside macOS. macOS checks each update against the
+  running app's signature, and older versions are refused.
+
+## Release
+
+`.github/workflows/desktop-nightly-release.yaml` builds, signs, notarizes and
+tests one commit of `main`; `scripts/desktop-nightly/` holds its steps. Raise
+`version` in `package.json` first. The workflow keeps the files as an artifact
+and publishes nothing.
 
 Release signing uses `packaging/entitlements.mac.plist`; without the camera and
 microphone entitlements, macOS blocks both under the hardened runtime.

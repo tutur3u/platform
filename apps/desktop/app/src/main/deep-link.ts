@@ -2,20 +2,22 @@ import { APP_ORIGIN, PROTOCOL_SCHEME } from './config.ts';
 import { fullyDecode, isCleanUrlText } from './url-text.ts';
 
 const OPEN_PREFIX = `${PROTOCOL_SCHEME}://open`;
+/** API routes act on a plain GET, and these pages can sign someone in. */
+const CLOSED_SEGMENTS = new Set(['api', 'auth', 'verify-token']);
 const UNSAFE_TEXT = /[\u0000-\u001F\u007F\\]/;
 
 function isSafePath(rawPath: string): boolean {
   const path = fullyDecode(rawPath);
   if (path === null || UNSAFE_TEXT.test(path)) return false;
   if (!path.startsWith('/') || path.includes('//')) return false;
-  // Any app or website can open a deep link, and API routes act on a plain
-  // GET (sign-out, auth callbacks), so links reach pages only. The first
-  // three segments cover /api, /finance/api and /en/finance/api.
+  // Any app or website can open a deep link, so links reach ordinary pages
+  // only. The first three segments cover /api, /finance/api and
+  // /en/finance/api.
   const segments = path.slice(1).toLowerCase().split('/');
   if (segments.some((segment) => segment === '.' || segment === '..'))
     return false;
   if (/^[a-z][a-z0-9+.-]*:/.test(segments[0] ?? '')) return false;
-  return !segments.slice(0, 3).includes('api');
+  return !segments.slice(0, 3).some((name) => CLOSED_SEGMENTS.has(name));
 }
 
 /** Rejects values a page could treat as an absolute redirect target. */

@@ -1,8 +1,11 @@
+import { UPDATE_RELEASES_URL } from './config.ts';
+
 /** The part of Electron's `autoUpdater` this app relies on. */
 export type UpdateBackend = {
-  setFeedURL(options: { url: string }): void;
+  setFeedURL(options: { url: string; serverType: 'json' }): void;
   checkForUpdates(): void;
   on(event: 'error', listener: (error: Error) => void): unknown;
+  on(event: 'update-downloaded', listener: () => void): unknown;
 };
 
 export type UpdaterOptions = {
@@ -25,10 +28,16 @@ export type Updater = {
   check(): void;
 };
 
-function isSecureFeed(raw: string): boolean {
+/** The normalized address must be the same text, so `..` cannot leave the path. */
+function isReleaseFeed(raw: string): boolean {
   try {
     const url = new URL(raw);
-    return url.protocol === 'https:' && !url.username && !url.password;
+    return (
+      url.href === raw &&
+      raw.startsWith(UPDATE_RELEASES_URL) &&
+      !url.search &&
+      !url.hash
+    );
   } catch {
     return false;
   }
@@ -53,19 +62,25 @@ export function createUpdater({
   if (feedUrl === null) return inert('no-feed');
   if (!isPackaged) return inert('development');
   if (platform !== 'darwin') return inert('unsupported-platform');
-  if (!isSecureFeed(feedUrl)) return inert('invalid-feed');
+  if (!isReleaseFeed(feedUrl)) return inert('invalid-feed');
 
   const report = (error: unknown) =>
     log(
       `[updater] ${error instanceof Error ? error.message : 'Unknown error'}`
     );
+  // macOS installs a downloaded update when the app quits.
+  let downloaded = false;
   try {
     const backend = loadBackend();
     backend.on('error', report);
-    backend.setFeedURL({ url: feedUrl });
+    backend.on('update-downloaded', () => {
+      downloaded = true;
+    });
+    backend.setFeedURL({ url: feedUrl, serverType: 'json' });
     return {
       status: 'enabled',
       check() {
+        if (downloaded) return;
         try {
           backend.checkForUpdates();
         } catch (error) {

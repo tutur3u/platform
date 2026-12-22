@@ -6,6 +6,10 @@ import {
   PRODUCT_NAME,
   PROTOCOL_SCHEME,
   QUICK_LINKS,
+  SESSION_PARTITION,
+  START_URL,
+  UPDATE_FEED_URL,
+  UPDATE_RELEASES_URL,
 } from '../src/main/config.ts';
 import { menuTemplate } from '../src/main/menu.ts';
 import {
@@ -28,6 +32,14 @@ test('the package and the bundle carry the same identity as the code', () => {
   assert.equal(builder.productName, PRODUCT_NAME);
   assert.deepEqual(builder.protocols[0].schemes, [PROTOCOL_SCHEME]);
   assert.equal(readJson('../package.json').productName, PRODUCT_NAME);
+});
+
+// Changing any of these signs everyone out, because the session is stored under them.
+test('an update keeps the place where the sign-in is stored', () => {
+  assert.equal(SESSION_PARTITION, 'persist:tuturuuu-desktop');
+  assert.equal(PRODUCT_NAME, 'Tuturuuu Desktop Nightly');
+  assert.equal(BUNDLE_ID, 'com.tuturuuu.desktop');
+  assert.ok(isFirstPartyUrl(START_URL));
 });
 
 test('the Go menu opens each quick link and history action', () => {
@@ -87,7 +99,8 @@ test('the offline page has no script and escapes its address', () => {
 function fakeBackend(overrides: Partial<UpdateBackend> = {}) {
   const calls: string[] = [];
   const backend: UpdateBackend = {
-    setFeedURL: ({ url }) => void calls.push(`feed ${url}`),
+    setFeedURL: ({ url, serverType }) =>
+      void calls.push(`feed ${serverType} ${url}`),
     checkForUpdates: () => void calls.push('check'),
     on: () => {},
     ...overrides,
@@ -96,7 +109,7 @@ function fakeBackend(overrides: Partial<UpdateBackend> = {}) {
 }
 
 const feed = {
-  feedUrl: 'https://updates.example/mac',
+  feedUrl: UPDATE_FEED_URL,
   isPackaged: true,
   platform: 'darwin',
   log: () => {},
@@ -106,7 +119,20 @@ for (const [status, options] of [
   ['no-feed', { feedUrl: null }],
   ['development', { isPackaged: false }],
   ['unsupported-platform', { platform: 'linux' }],
-  ['invalid-feed', { feedUrl: 'http://updates.example/mac' }],
+  ['invalid-feed', { feedUrl: 'https://updates.example/releases.json' }],
+  ['invalid-feed', { feedUrl: UPDATE_RELEASES_URL.replace('https', 'http') }],
+  ['invalid-feed', { feedUrl: `${UPDATE_FEED_URL}?channel=other` }],
+  [
+    'invalid-feed',
+    { feedUrl: `${UPDATE_RELEASES_URL}x/../../lumen-latest/releases.json` },
+  ],
+  [
+    'invalid-feed',
+    {
+      feedUrl:
+        'https://github.com/tutur3u/platform/releases/download/lumen-latest/releases.json',
+    },
+  ],
   ['invalid-feed', { feedUrl: 'nonsense' }],
 ] as const)
   test(`updates stay off without loading the backend: ${status} ${JSON.stringify(options)}`, () => {
@@ -124,7 +150,22 @@ test('a packaged macOS build binds its feed', () => {
   const updater = createUpdater({ ...feed, loadBackend: () => backend });
   updater.check();
   assert.equal(updater.status, 'enabled');
-  assert.deepEqual(calls, ['feed https://updates.example/mac', 'check']);
+  assert.deepEqual(calls, [`feed json ${UPDATE_FEED_URL}`, 'check']);
+});
+
+test('a downloaded update waits for the app to quit', () => {
+  let finish = () => {};
+  const { backend, calls } = fakeBackend({
+    on: (event: string, listener: (error: Error) => void) => {
+      if (event === 'update-downloaded') finish = listener as () => void;
+    },
+  });
+  const updater = createUpdater({ ...feed, loadBackend: () => backend });
+  updater.check();
+  updater.check();
+  finish();
+  updater.check();
+  assert.deepEqual(calls.slice(1), ['check', 'check']);
 });
 
 test('an unsigned build keeps running when macOS refuses updates', () => {

@@ -11,10 +11,9 @@ import {
   isFirstPartyUrl,
 } from '../src/main/url-policy.ts';
 
-test('the window hosts exactly the eight first-party hosts', () => {
+test('the window hosts exactly the seven first-party hosts', () => {
   assert.deepEqual([...FIRST_PARTY_HOSTS].sort(), [
     'calendar.tuturuuu.com',
-    'docs.tuturuuu.com',
     'finance.tuturuuu.com',
     'forms.tuturuuu.com',
     'marketing.tuturuuu.com',
@@ -40,6 +39,8 @@ for (const url of [
   'https://tuturuuu.com:8443/',
   'https://www.tuturuuu.com/',
   'https://mail.tuturuuu.com/',
+  // An outside company serves the documentation.
+  'https://docs.tuturuuu.com/',
   'https://tuturuuu.com.evil.example/',
   'https://eviltuturuuu.com/',
   'https://evil.example/tuturuuu.com',
@@ -92,7 +93,7 @@ const OAUTH_TARGET = `${OAUTH_START_URL}?${new URLSearchParams({
   code_challenge: 'a'.repeat(43),
   code_challenge_method: 's256',
 })}`;
-const APP_FRAMES = ['https://tuturuuu.com', 'https://docs.tuturuuu.com'];
+const APP_FRAMES = ['https://tuturuuu.com', 'https://forms.tuturuuu.com'];
 
 const open = (
   url: string,

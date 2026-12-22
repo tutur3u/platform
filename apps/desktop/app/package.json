@@ -10,7 +10,8 @@
     "package:mac": "bun run build && electron-builder --config packaging/electron-builder.json --mac dir --publish never",
     "start": "bun run build && electron .",
     "test": "node --test \"test/*.test.ts\"",
-    "type-check": "tsc --noEmit"
+    "type-check": "tsc --noEmit",
+    "verify": "bun run type-check && bun run test && bun run build"
   },
   "devDependencies": {
     "@types/node": "24.19.4",

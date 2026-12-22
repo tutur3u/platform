@@ -16,7 +16,6 @@ export const FIRST_PARTY_HOSTS: ReadonlySet<string> = new Set([
   'meet.tuturuuu.com',
   'calendar.tuturuuu.com',
   'tasks.tuturuuu.com',
-  'docs.tuturuuu.com',
   'marketing.tuturuuu.com',
 ]);
 
@@ -25,12 +24,24 @@ export const OAUTH_START_URL =
   'https://nzamlzqfdwaaxdefwraj.supabase.co/auth/v1/authorize';
 export const OAUTH_CALLBACK_URL = `${APP_ORIGIN}/api/auth/callback`;
 export const LOGIN_URL = `${APP_ORIGIN}/login`;
+/** The web app sends signed-out people from here to sign-in and back. */
+export const START_URL = `${APP_ORIGIN}/personal`;
 
 /** Must be listed in the Supabase Auth redirect allowlist. */
 export const NATIVE_CALLBACK_URL = `${PROTOCOL_SCHEME}://login-callback`;
+/**
+ * Set to true once production lists that address. Until then a browser sign-in
+ * cannot return here, so the app points to the email code instead.
+ */
+export const BROWSER_SIGN_IN_READY: boolean = false;
 
-/** Null until a signed update feed exists; the updater stays inert. */
-export const UPDATE_FEED_URL: string | null = null;
+/** Releases of this app alone. The updater refuses a feed anywhere else. */
+export const UPDATE_RELEASES_URL =
+  'https://github.com/tutur3u/platform/releases/download/desktop-nightly-';
+/** Null turns updates off. */
+export const UPDATE_FEED_URL: string | null =
+  `${UPDATE_RELEASES_URL}latest/releases.json`;
+export const UPDATE_INTERVAL_MS = 60 * 60 * 1000;
 
 export const QUICK_LINKS = [
   { id: 'home', url: `${APP_ORIGIN}/`, accelerator: 'CmdOrCtrl+1' },

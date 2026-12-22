@@ -4,6 +4,7 @@ import {
   PROTOCOL_SCHEME,
   SESSION_PARTITION,
   UPDATE_FEED_URL,
+  UPDATE_INTERVAL_MS,
 } from './config.ts';
 import { protocolUrlFromArgv, resolveOpenLink } from './deep-link.ts';
 import { menuTemplate } from './menu.ts';
@@ -27,6 +28,7 @@ function showWindow(initialUrl?: string): void {
   }
   appWindow = createAppWindow({
     locale: app.getLocale(),
+    text: stringsFor(app.getLocale()),
     pendingLogin,
     ...(initialUrl && { initialUrl }),
   });
@@ -64,12 +66,14 @@ function start(): void {
   if (launchUrl) handleProtocolUrl(launchUrl);
   else showWindow();
 
-  createUpdater({
+  const updater = createUpdater({
     feedUrl: UPDATE_FEED_URL,
     isPackaged: app.isPackaged,
     platform: process.platform,
     loadBackend: () => autoUpdater,
-  }).check();
+  });
+  updater.check();
+  setInterval(() => updater.check(), UPDATE_INTERVAL_MS);
 }
 
 app.setName(PRODUCT_NAME);

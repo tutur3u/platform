@@ -1,12 +1,11 @@
 import {
-  desktopCapturer,
-  type DesktopCapturerSource,
-  Menu,
+  BrowserWindow,
+  dialog,
   type Session,
   systemPreferences,
-  webContents,
+  type WebContents,
 } from 'electron';
-import { isPermissionAllowed } from './permissions.ts';
+import { isMeetPage, isPermissionAllowed } from './permissions.ts';
 import type { Strings } from './strings.ts';
 
 /** macOS keeps its own consent per app; ask before Chromium opens a device. */
@@ -25,28 +24,29 @@ async function hasSystemAccess(
   );
 }
 
-async function chooseSource(
-  text: Strings
-): Promise<DesktopCapturerSource | null> {
-  const sources = await desktopCapturer.getSources({
-    types: ['screen', 'window'],
-    thumbnailSize: { width: 0, height: 0 },
-  });
-  if (sources.length === 0) return null;
-  return new Promise((resolve) => {
-    Menu.buildFromTemplate(
-      sources.map((source) => ({
-        label: source.name || text.entireScreen,
-        click: () => resolve(source),
-      }))
-    ).popup({
-      // macOS reports the close before the click that caused it.
-      callback: () => setTimeout(() => resolve(null), 500),
-    });
-  });
+/** Meet treats a refusal as a cancelled picker, so say why nothing happens. */
+function screenSharingNotice(text: Strings): (contents: WebContents) => void {
+  let open = false;
+  return (contents) => {
+    const window = BrowserWindow.fromWebContents(contents);
+    if (open || !window) return;
+    open = true;
+    const closed = () => {
+      open = false;
+    };
+    dialog
+      .showMessageBox(window, {
+        type: 'info',
+        message: text.screenSharingTitle,
+        detail: text.screenSharingBody,
+      })
+      .then(closed, closed);
+  };
 }
 
+/** Without a display-media handler, Electron refuses every screen capture. */
 export function hardenSession(session: Session, text: Strings): void {
+  const explainScreenSharing = screenSharingNotice(text);
   session.setPermissionCheckHandler((contents, permission, requestingOrigin) =>
     isPermissionAllowed({
       permission,
@@ -62,6 +62,8 @@ export function hardenSession(session: Session, text: Strings): void {
         pageUrl: contents.getURL(),
         requestingUrl: details.requestingUrl,
       });
+      if (permission === 'display-capture' && isMeetPage(contents.getURL()))
+        explainScreenSharing(contents);
       if (!allowed || permission !== 'media') return callback(allowed);
       const mediaTypes =
         'mediaTypes' in details ? (details.mediaTypes ?? []) : [];
@@ -70,23 +72,4 @@ export function hardenSession(session: Session, text: Strings): void {
   );
 
   session.setDevicePermissionHandler(() => false);
-
-  // Electron's `useSystemPicker` answers a request without running this
-  // handler, so it would also offer screen capture to pages outside Meet.
-  session.setDisplayMediaRequestHandler(async (request, callback) => {
-    const page = request.frame && webContents.fromFrame(request.frame);
-    const allowed =
-      request.videoRequested &&
-      isPermissionAllowed({
-        permission: 'display-capture',
-        pageUrl: page?.getURL(),
-        requestingUrl: request.securityOrigin,
-      });
-    try {
-      const video = allowed ? await chooseSource(text) : null;
-      callback(video ? { video } : null);
-    } catch {
-      // The frame that asked is already gone, so nobody waits for an answer.
-    }
-  });
 }

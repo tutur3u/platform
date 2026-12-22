@@ -1,12 +1,18 @@
 import { fileURLToPath } from 'node:url';
-import { BrowserWindow, shell, type WebContents } from 'electron';
-import { APP_ORIGIN, PRODUCT_NAME, SESSION_PARTITION } from './config.ts';
+import { BrowserWindow, dialog, shell, type WebContents } from 'electron';
+import {
+  BROWSER_SIGN_IN_READY,
+  PRODUCT_NAME,
+  SESSION_PARTITION,
+  START_URL,
+} from './config.ts';
 import type { PendingLogin } from './oauth.ts';
 import {
   offlinePageUrl,
   retryTarget,
   shouldShowOfflinePage,
 } from './offline.ts';
+import type { Strings } from './strings.ts';
 import {
   decideNavigation,
   decideWindowOpen,
@@ -27,10 +33,12 @@ function openInSystemBrowser(url: string): void {
 
 export function createAppWindow({
   locale,
+  text,
   pendingLogin,
-  initialUrl = `${APP_ORIGIN}/`,
+  initialUrl = START_URL,
 }: {
   locale: string;
+  text: Strings;
   pendingLogin: PendingLogin;
   initialUrl?: string;
 }): AppWindow {
@@ -62,10 +70,27 @@ export function createAppWindow({
   // A failed load reaches did-fail-load; its promise carries nothing more.
   const load = (url: string) => void contents.loadURL(url).catch(() => {});
 
+  /** The reload clears the pressed button, so the email field works again. */
+  const suggestEmailCode = () =>
+    void dialog
+      .showMessageBox(window, {
+        type: 'info',
+        message: text.browserSignInTitle,
+        detail: text.browserSignInBody,
+      })
+      .then(
+        () => {
+          if (!contents.isDestroyed()) contents.reload();
+        },
+        () => {}
+      );
+
   /** Runs a decision; true when the navigation may continue in the window. */
   const apply = (decision: NavigationDecision): boolean => {
     if (decision.action === 'allow') return true;
     if (decision.action === 'external') openInSystemBrowser(decision.url);
+    else if (decision.action === 'oauth' && !BROWSER_SIGN_IN_READY)
+      suggestEmailCode();
     else if (decision.action === 'oauth') {
       pendingLogin.start(decision.handoff.completionUrl);
       openInSystemBrowser(decision.handoff.browserUrl);

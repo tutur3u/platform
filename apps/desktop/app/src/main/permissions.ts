@@ -1,7 +1,11 @@
 import { APP_ORIGIN, MEET_ORIGIN } from './config.ts';
 import { isFirstPartyUrl } from './url-policy.ts';
 
-const MEET_PERMISSIONS = new Set(['media', 'display-capture', 'fullscreen']);
+/**
+ * Screen capture is left out. Electron reports the old `getUserMedia` capture
+ * under the same name as `getDisplayMedia`, and it records without a picker.
+ */
+const MEET_PERMISSIONS = new Set(['media', 'fullscreen']);
 /** Writing plain or sanitized content; reading the clipboard stays denied. */
 const FIRST_PARTY_PERMISSIONS = new Set(['clipboard-sanitized-write']);
 /** The Meet mount on tuturuuu.com, with or without a locale prefix. */
@@ -28,8 +32,8 @@ export type PermissionQuery = {
 };
 
 /**
- * Camera, microphone, screen capture and fullscreen on a Meet page, and copying
- * to the clipboard on any first-party page, asked for by that page's own origin.
+ * Camera, microphone and fullscreen on a Meet page, and copying to the
+ * clipboard on any first-party page, asked for by that page's own origin.
  * Everything else is denied, embedded frames from other origins included.
  */
 export function isPermissionAllowed({

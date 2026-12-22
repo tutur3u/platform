@@ -19,9 +19,9 @@ const MEET_PAGES = [
 ];
 
 for (const page of MEET_PAGES)
-  test(`${page} may use the camera, microphone and screen`, () => {
+  test(`${page} may use the camera and microphone, not the screen`, () => {
     assert.ok(ask('media', page));
-    assert.ok(ask('display-capture', page));
+    assert.equal(ask('display-capture', page), false);
     // Electron's check handler reports an origin, not a full address.
     assert.ok(ask('media', page, `${new URL(page).origin}/`));
   });
