@@ -46,6 +46,8 @@ export interface TasksWorkerEnv {
    * Trusted Types report-only.
    */
   TTR_TRUSTED_TYPES_TASKS?: string;
+  /** `off` (default), `report` or `enforce` for writes on Tasks' own host. */
+  TTR_ORIGIN_CHECK_TASKS?: string;
 }
 
 export interface TasksExecutionContext {
@@ -60,6 +62,13 @@ export type TasksBridgeHandler = (
 
 /** The shared origin that serves Tasks under {@link TASKS_BASE_PATH}. */
 export const TASKS_MOUNT_HOSTS = ['tuturuuu.com'] as const;
+
+/** Other first-party pages that write to Tasks on its own host. */
+export const TASKS_TRUSTED_ORIGINS = [
+  'https://tuturuuu.com',
+  'https://track.tuturuuu.com',
+  'https://workspace.tuturuuu.com',
+] as const;
 
 /** Tasks' mount on the shared origin: `https://tuturuuu.com/tasks`. */
 export const TASKS_BASE_PATH = '/tasks';

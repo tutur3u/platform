@@ -27,7 +27,11 @@ import {
   prepareIsolatedUpstreamRequest,
   stripClientAuthForCredentialedUpstream,
 } from '../core/credentialed-upstream';
-import { type BridgeEndpoint, dispatchEndpoint } from '../core/endpoints';
+import {
+  type BridgeEndpoint,
+  dispatchEndpoint,
+  matchEndpoint,
+} from '../core/endpoints';
 import {
   APP_BASE_HEADER,
   type AppMountConfig,
@@ -55,6 +59,7 @@ import {
   refuseMountedSessionMinting,
   stripMountedSessionWrites,
 } from './mounted-session-guard';
+import { refuseOtherOriginWrite } from './own-host-origin-check';
 
 export type { AssetsBinding } from '../core/assets';
 export {
@@ -143,7 +148,9 @@ export interface BridgeHandlerOptions<Env, Ctx> {
   /**
    * Same-origin admission for cookie-authenticated mutations on mounted
    * (apex) requests, before `proxy.ts`. Mounted requests are always enforced;
-   * only `exemptions` is read here. Root-mode requests are unaffected.
+   * only `exemptions` is read for them. On the app's own host,
+   * `TTR_ORIGIN_CHECK_<APP>` picks the mode (`off` when missing) and
+   * `trustedOrigins` names the other pages that may write.
    */
   csrf?: BridgeCsrfOptions<Env>;
 }
@@ -159,14 +166,19 @@ export function createBridgeHandler<
 >(options: BridgeHandlerOptions<Env, Ctx>) {
   const fixed = options.basePath ?? createBasePath({ app: 'root' });
   const centralFirst = (options.centralFirst ?? []).map(fromNextSourcePattern);
-  const isCentralFirst = (path: string) =>
-    centralFirst.some((pattern) => {
+  const centralFirstPattern = (path: string) =>
+    centralFirst.find((pattern) => {
       try {
         return matchRoute(pattern, path) !== null;
       } catch {
         return false;
       }
     });
+  const isCentralFirst = (path: string) =>
+    centralFirstPattern(path) !== undefined;
+  const routePattern = (path: string) =>
+    centralFirstPattern(path) ??
+    matchEndpoint(options.endpoints ?? [], path)?.endpoint.pattern;
   const isolation = options.mounts?.isolation;
   if (isolation) assertMountIsolationConfig(isolation);
   const centralApiOrigin = options.webApiOrigin ?? options.centralApiOrigin;
@@ -294,6 +306,18 @@ export function createBridgeHandler<
         const refusedLogout = refuseCrossOriginMountedLogout(incoming);
         if (refusedLogout) return refusedLogout;
       }
+    }
+    if (base.isRoot && options.mounts) {
+      const refused = refuseOtherOriginWrite({
+        app: options.mounts.app,
+        appPath,
+        env,
+        exemptions: options.csrf?.exemptions,
+        request: incoming,
+        routePattern,
+        trustedOrigins: options.csrf?.trustedOrigins,
+      });
+      if (refused) return refused;
     }
     const nonce = options.csp ? createNonce() : undefined;
     let response: Response;

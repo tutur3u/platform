@@ -418,6 +418,25 @@ exemption registry (provider webhooks, OAuth callbacks, bearer and native auth
 routes). It rolls out `off`, then `report` (at least 24 h clean in production),
 then `enforce`, with the mode injected by each adapter.
 
+#### On an app's own host
+
+`createBridgeHandler` applies the same check to browser writes under `/api` on
+an app's own host, before `proxy.ts`. One variable per app picks the mode:
+`TTR_ORIGIN_CHECK_<APP>`, where `<APP>` is the mount name in capitals (`TASKS`,
+`DOCS_APP`; Admin's is `INFRASTRUCTURE`).
+
+| Mode | Effect |
+| --- | --- |
+| `off` | Nothing is checked. A missing or unknown value means `off` and logs one line per isolate. |
+| `report` | Every request continues. A mismatch logs the app, route pattern, method and kind of mismatch, at most once a minute each. |
+| `enforce` | A mismatch answers 403 `CSRF_REJECTED`. |
+
+An app whose API is called by other first-party pages lists their exact origins
+in `csrf.trustedOrigins`. Requests without a session cookie (the phone app, the
+CLI, webhooks, cron jobs, API keys) and requests with neither `Origin` nor
+`Sec-Fetch-Site` continue. `/api/auth/logout` checks its own origins. The mount
+on `tuturuuu.com` always enforces, whatever the variable says.
+
 ### Admission gate
 
 `@tuturuuu/utils/one-origin-routing` refuses the shared origin in every mode
