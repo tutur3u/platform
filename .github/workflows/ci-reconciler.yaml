@@ -27,9 +27,7 @@ jobs:
       has_actions: ${{ steps.plan.outputs.has_actions }}
       matrix: ${{ steps.plan.outputs.matrix }}
       main_sha: ${{ steps.plan.outputs.main_sha }}
-      production_sha: ${{ steps.plan.outputs.production_sha }}
       main_intent: ${{ steps.plan.outputs.main_intent }}
-      production_intent: ${{ steps.plan.outputs.production_intent }}
     steps:
       - name: Checkout trusted workflow source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -52,14 +50,6 @@ jobs:
         with:
           name: ci-reconcile-intent-main-${{ steps.plan.outputs.main_sha }}
           path: ${{ runner.temp }}/ci-reconciler/main/receipt.json
-          retention-days: 30
-          if-no-files-found: error
-      - name: Persist production intent before recovery
-        if: steps.plan.outputs.production_intent == 'true'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ci-reconcile-intent-production-${{ steps.plan.outputs.production_sha }}
-          path: ${{ runner.temp }}/ci-reconciler/production/receipt.json
           retention-days: 30
           if-no-files-found: error
       - name: Locate observation report

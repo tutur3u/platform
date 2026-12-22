@@ -86,13 +86,13 @@ test('fixed API and permitted GET/POST routes with 204 support', async () => {
       return new Response(null, { status: 204 });
     },
   });
-  for (const path of [
-    'git/ref/heads/main',
-    'git/ref/heads/production',
-    'actions/runs?per_page=100',
-  ]) {
+  for (const path of ['git/ref/heads/main', 'actions/runs?per_page=100']) {
     assert.equal(await github.request(path), null);
   }
+  await assert.rejects(
+    github.request('git/ref/heads/production'),
+    guard('route')
+  );
   for (const path of [
     'actions/runs/42/rerun',
     'actions/workflows/test.yaml/dispatches',

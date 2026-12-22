@@ -2,7 +2,7 @@
   "schema": 1,
   "repository": "tutur3u/platform",
   "recoveryEnabled": false,
-  "branches": ["main", "production"],
+  "branches": ["main"],
   "maxAttempts": 3,
   "maxHeadAgeSeconds": 1728000,
   "backoffSeconds": [60, 300, 900],

@@ -42,7 +42,7 @@ function fencedPath(path, method) {
   );
   if (method === 'GET') {
     requireValue(
-      /^(?:git\/ref\/heads\/(?:main|production)|git\/commits\/[a-f0-9]{40}|actions(?:\/[a-zA-Z0-9_-]+(?:\.ya?ml)?)+)$/.test(
+      /^(?:git\/ref\/heads\/main|git\/commits\/[a-f0-9]{40}|actions(?:\/[a-zA-Z0-9_-]+(?:\.ya?ml)?)+)$/.test(
         pathname
       ),
       'route'
@@ -267,7 +267,7 @@ export function createGithub({
   }
   async function readReceipts({ branch, sha, excludeRunId, workflowId }) {
     requireValue(
-      ['main', 'production'].includes(branch) &&
+      branch === 'main' &&
         shaValid(sha) &&
         positive(excludeRunId) &&
         positive(workflowId),

@@ -41,7 +41,7 @@ export function validatePolicy(policy) {
       JSON.stringify(policy.backoffSeconds) === '[60,300,900]' &&
       positive(policy.maxHeadAgeSeconds) &&
       policy.maxHeadAgeSeconds <= 20 * 86400 &&
-      JSON.stringify(policy.branches) === '["main","production"]' &&
+      JSON.stringify(policy.branches) === '["main"]' &&
       Array.isArray(policy.gates) &&
       policy.gates.length === SAFE_GATES.size,
     'INVALID_POLICY'

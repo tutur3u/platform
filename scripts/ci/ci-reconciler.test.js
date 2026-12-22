@@ -171,6 +171,7 @@ test('checked-in policy is read-only and refuses release workflows or extra bran
     (value) => {
       value.gates[0].file = 'release.yaml';
     },
+    (value) => value.branches.push('production'),
     (value) => value.branches.push('unknown-release'),
   ]) {
     const value = policy();
@@ -231,7 +232,7 @@ test('all eight terminal failures stay terminal and remain visible in summaries'
 test('cold missing workflows produce observations without mutation intents', async () => {
   const fixture = fake({ missing: true });
   const report = await plan(fixture.api);
-  assert.equal(report.branches.length, 2);
+  assert.equal(report.branches.length, 1);
   for (const branch of report.branches) {
     assert.equal(branch.outcomes.length, 8);
     for (const { workflow, decision } of branch.outcomes) {
@@ -247,7 +248,7 @@ test('cold missing workflows produce observations without mutation intents', asy
     }
     assert.deepEqual(branch.intent.operations, []);
   }
-  assert.equal(fixture.events.filter((event) => event.receipts).length, 2);
+  assert.equal(fixture.events.filter((event) => event.receipts).length, 1);
   assert.deepEqual(posts(fixture), []);
 });
 
