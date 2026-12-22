@@ -56,7 +56,7 @@ const person = (id: string, email: string) => ({
 const learner = person(learnerId, learnerEmail);
 const group = { id: groupId, name: 'Class A' };
 const today = new Date().toISOString().slice(0, 10);
-const rows: Record<string, unknown[]> = {
+const rows: Record<string, Record<string, unknown>[]> = {
   user_feedbacks: [
     {
       id: 'feedback-1',
@@ -89,6 +89,7 @@ const rows: Record<string, unknown[]> = {
       attendance_status: 'DONE',
       reason_type: 'CUSTOM',
       content: '',
+      parent_message_preview: `Lesson for ${learnerEmail}`,
     },
   ],
   workspace_user_groups: [group],
@@ -99,15 +100,20 @@ const rows: Record<string, unknown[]> = {
 };
 
 function query(table: string) {
-  const data = rows[table] ?? [];
+  let data = rows[table] ?? [];
   const builder: Record<string, unknown> = {
+    // Like the database, return a saved preview only when it is selected.
+    select: (columns = '') => {
+      if (!columns.includes('parent_message_preview'))
+        data = data.map(({ parent_message_preview: _, ...row }) => row);
+      return builder;
+    },
     maybeSingle: async () => state.link,
     // biome-ignore lint/suspicious/noThenProperty: mirrors the query builder
     then: (resolve: (value: unknown) => unknown) =>
       Promise.resolve({ data, count: data.length, error: null }).then(resolve),
   };
   for (const method of [
-    'select',
     'eq',
     'gte',
     'lte',
@@ -179,6 +185,13 @@ describe('without the contact details permission', () => {
       teacher: { id: ownId, email: ownEmail },
     });
     expect(JSON.stringify(body)).not.toContain(learnerEmail);
+  });
+
+  it('lists sessions without their saved parent message', async () => {
+    const [session] = (await read('sessions')).data;
+
+    expect(session.id).toBe('session-1');
+    expect(session).not.toHaveProperty('parent_message_preview');
   });
 
   it('exports a placeholder instead of the email of someone else', async () => {

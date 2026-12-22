@@ -1259,7 +1259,8 @@ Session lists, the queue and exports show another person's email only with
 `view_users_private_info`; everyone can see their own. Without it, a person who
 has no name appears as a placeholder. Saved parent-message previews and
 completion notices always use the placeholder, because several people can read
-them. Regression coverage: the tutoring `contact-details.routes.test.ts`, the
+them. The session list does not return saved previews; the dialog generates a new
+one. Regression coverage: the tutoring `contact-details.routes.test.ts`, the
 message-preview route tests and `completion-notification.test.ts`.
 
 Parent-message previews retain the editor permission and also apply the same

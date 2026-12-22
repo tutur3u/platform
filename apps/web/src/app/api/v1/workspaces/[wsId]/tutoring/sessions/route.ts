@@ -102,7 +102,6 @@ async function getTutoringData(request: Request, { params }: Params) {
         reason_detail,
         content,
         attendance_status,
-        parent_message_preview,
         source_feedback_id,
         resolved_at,
         created_by,
