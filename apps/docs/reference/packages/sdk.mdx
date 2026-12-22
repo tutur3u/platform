@@ -1472,6 +1472,7 @@ ttr external apps scopes rennu --scopes external-projects:read,external-projects
 ttr external apps scopes rennu --scopes external-projects:read,external-projects:manage,external-projects:publish --confirm APPROVE_EXTERNAL_APP_SCOPES
 ttr external templates create --file template.json --confirm CREATE_SITE_TEMPLATE
 ttr external binding set --workspace <workspace-id> --template rennu --confirm LINK_SITE_TEMPLATE
+ttr external binding set --workspace <workspace-id> --clear --confirm LINK_SITE_TEMPLATE
 ttr external binding get --workspace <workspace-id> --json
 ```
 

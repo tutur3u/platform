@@ -42,6 +42,7 @@ export const argumentFlags: ReadonlySet<string> = new Set([
   'checkout-dir',
   'class',
   'class-id',
+  'clear',
   'clear-scopes',
   'clone-into',
   'closed',
