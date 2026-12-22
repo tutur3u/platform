@@ -150,7 +150,7 @@ module.exports = {
     {
       ...taskAnswersReview,
       digest:
-        '25acfd6c5ed83d27ec4e09ea8d3caed42ca3d1794f030b4892ec80a3b400991b',
+        'ceb817fe8dff1ebdf1a792c21ac3ce9709d7b9e697264da4d665f5b3321dfbcc',
       scope:
         'POST requires a Supabase cookie or access bearer or Platform/Calendar/Tasks app session (including Platform-target CLI access), applicable AI data consent and workspace membership. The task lookup and write are scoped to the checked workspace.',
       imports: [
@@ -170,9 +170,9 @@ module.exports = {
     },
   'apps/tasks/src/app/api/v1/workspaces/[wsId]/tasks/embeddings/generate/route.ts':
     {
-      ...review,
+      ...taskAnswersReview,
       digest:
-        'bbbc1123956396fd08f1ca50a8e955b180907d552df23081d1a085eb41cc6e10',
+        '1b4c43d6cab689ecbe9466eb8ed3bdcefa8e6158528651a2eaa26fd876e723ec',
       scope:
         'POST requires a Supabase browser cookie or Platform/Calendar/Tasks app session (including Platform-target CLI access), applicable AI data consent and membership before generating embeddings for that workspace’s tasks.',
       imports: [
