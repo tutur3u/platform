@@ -41,6 +41,22 @@ async function resolveStorefront(admin: TypedSupabaseClient, wsId: string) {
   return data;
 }
 
+/**
+ * The currency Inventory prices are entered in. Inventory shows USD until the
+ * workspace sets one. Returns null when the setting cannot be read, so a failed
+ * read is never taken for USD.
+ */
+async function readInventoryCurrency(admin: TypedSupabaseClient, wsId: string) {
+  const { data, error } = await admin
+    .from('workspace_configs')
+    .select('value')
+    .eq('ws_id', wsId)
+    .eq('id', 'DEFAULT_CURRENCY')
+    .maybeSingle();
+  if (error) return null;
+  return data?.value?.trim().toUpperCase() || 'USD';
+}
+
 function refusePublish(
   code: StorefrontPublishErrorCode,
   error: string,
@@ -55,9 +71,10 @@ function refusePublish(
  * GET returns the workspace storefront + its product listings. POST publishes a
  * product (from inventory) as a storefront listing — i.e. the CMS authors what
  * the storefront renders. The listing goes live at once, so POST refuses any
- * product without one clear price above zero. Reads/writes go through the admin
- * client, authorized by the CMS workspace-access layer (satellite session),
- * mirroring the other commerce endpoints.
+ * product without one clear price above zero in the storefront currency. Prices
+ * are never exchanged. Reads/writes go through the admin client, authorized by
+ * the CMS workspace-access layer (satellite session), mirroring the other
+ * commerce endpoints.
  */
 export async function GET(request: Request) {
   const wsId = new URL(request.url).searchParams.get('wsId');
@@ -153,6 +170,22 @@ export async function POST(request: Request) {
       return NextResponse.json(
         { error: 'No storefront configured' },
         { status: 409 }
+      );
+    }
+
+    const inventoryCurrency = await readInventoryCurrency(admin, workspaceId);
+    if (!inventoryCurrency) {
+      return refusePublish(
+        'price_unavailable',
+        'The currency of the product price could not be read. Nothing was published.',
+        503
+      );
+    }
+    if (inventoryCurrency !== storefront.currency.trim().toUpperCase()) {
+      return refusePublish(
+        'currency_mismatch',
+        'The storefront and the workspace use different currencies. Nothing was published.',
+        409
       );
     }
 

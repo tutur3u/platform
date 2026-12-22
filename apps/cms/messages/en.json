@@ -5642,6 +5642,7 @@
       "storefront_no_storefront_title": "No storefront yet",
       "storefront_open_action": "Open storefront",
       "storefront_publish_action": "Publish",
+      "storefront_publish_currency_mismatch": "This product was not published because the shop and the workspace use different currencies. Create the listing in Inventory and enter its price in the shop's currency.",
       "storefront_publish_description": "Add an inventory product to your public storefront.",
       "storefront_publish_failed": "This product was not published. Please try again.",
       "storefront_publish_price_conflict": "This product was not published because its prices differ in Inventory. Create the listing in Inventory to choose the price.",

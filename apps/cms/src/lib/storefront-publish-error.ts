@@ -1,9 +1,11 @@
 export type StorefrontPublishErrorCode =
+  | 'currency_mismatch'
   | 'price_conflict'
   | 'price_missing'
   | 'price_unavailable';
 
-const PRICE_MESSAGE_KEYS = {
+const MESSAGE_KEYS = {
+  currency_mismatch: 'epm.storefront_publish_currency_mismatch',
   price_conflict: 'epm.storefront_publish_price_conflict',
   price_missing: 'epm.storefront_publish_price_missing',
   price_unavailable: 'epm.storefront_publish_price_unavailable',
@@ -11,13 +13,13 @@ const PRICE_MESSAGE_KEYS = {
 
 export type StorefrontPublishErrorKey =
   | 'epm.storefront_publish_failed'
-  | (typeof PRICE_MESSAGE_KEYS)[StorefrontPublishErrorCode];
+  | (typeof MESSAGE_KEYS)[StorefrontPublishErrorCode];
 
 /** Message key (in `external-projects`) for a refused storefront publish. */
 export function getStorefrontPublishErrorKey(
   code: unknown
 ): StorefrontPublishErrorKey {
-  return typeof code === 'string' && Object.hasOwn(PRICE_MESSAGE_KEYS, code)
-    ? PRICE_MESSAGE_KEYS[code as StorefrontPublishErrorCode]
+  return typeof code === 'string' && Object.hasOwn(MESSAGE_KEYS, code)
+    ? MESSAGE_KEYS[code as StorefrontPublishErrorCode]
     : 'epm.storefront_publish_failed';
 }

@@ -5,6 +5,7 @@ import { getStorefrontPublishErrorKey } from './storefront-publish-error';
 
 describe('getStorefrontPublishErrorKey', () => {
   it.each([
+    ['currency_mismatch', 'epm.storefront_publish_currency_mismatch'],
     ['price_conflict', 'epm.storefront_publish_price_conflict'],
     ['price_missing', 'epm.storefront_publish_price_missing'],
     ['price_unavailable', 'epm.storefront_publish_price_unavailable'],
