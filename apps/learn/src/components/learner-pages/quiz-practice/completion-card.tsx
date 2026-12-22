@@ -14,6 +14,7 @@ export function QuizCompletionCard({
   isQuizScorePublished = true,
   hasUnmarked = false,
   isDeadlinePassed = false,
+  isRetrying = false,
 }: {
   correctCount: number;
   earnedScore: number;
@@ -23,6 +24,7 @@ export function QuizCompletionCard({
   isQuizScorePublished?: boolean;
   hasUnmarked?: boolean;
   isDeadlinePassed?: boolean;
+  isRetrying?: boolean;
 }) {
   const t = useTranslations();
   const showResults = isQuizScorePublished && !hasUnmarked;
@@ -75,6 +77,8 @@ export function QuizCompletionCard({
         </div>
       ) : (
         <Button
+          aria-busy={isRetrying}
+          disabled={isRetrying}
           onClick={onRetry}
           className="h-12 border border-border bg-primary font-semibold text-primary-foreground hover:bg-primary/90"
         >

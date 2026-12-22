@@ -110,6 +110,7 @@ export function LearnerQuizzes({
     Awaited<ReturnType<typeof submitTulearnQuizAnswer>>['correct_answer']
   > | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isRetrying, setIsRetrying] = useState(false);
 
   const [localSubmissions, setLocalSubmissions] = useState<
     Record<
@@ -273,6 +274,7 @@ export function LearnerQuizzes({
       setIsSubmitted(true);
     } catch (err) {
       console.error('Failed to submit answer:', err);
+      toast.error(t('courses.saveError'));
     } finally {
       setIsSubmitting(false);
     }
@@ -292,6 +294,9 @@ export function LearnerQuizzes({
   };
 
   const handleRetry = async () => {
+    if (isRetrying) return;
+
+    setIsRetrying(true);
     try {
       await resetTulearnQuizSubmissions(
         params.wsId as string,
@@ -322,6 +327,9 @@ export function LearnerQuizzes({
       setCompleted(false);
     } catch (err) {
       console.error('Failed to reset submissions:', err);
+      toast.error(t('settings-account.error-occurred'));
+    } finally {
+      setIsRetrying(false);
     }
   };
 
@@ -338,6 +346,7 @@ export function LearnerQuizzes({
         totalCount={quizzes.length}
         totalMaxScore={totalMaxScore}
         onRetry={handleRetry}
+        isRetrying={isRetrying}
         isQuizScorePublished={isQuizScorePublished}
         hasUnmarked={hasUnmarked}
         isDeadlinePassed={isDeadlinePassed}
