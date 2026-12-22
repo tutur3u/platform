@@ -33,6 +33,10 @@ const review = {
   reviewed: '2026-12-23',
   review_by: '2027-01-21',
 };
+const taskAnswersReview = {
+  ...review,
+  reviewer: 'independent reviewer (task answers)',
+};
 // These reviews ended early, so the scan lists their routes until a new review.
 const endedReview = { reviewer: 'Codex', review_by: '2026-12-21' };
 
@@ -144,9 +148,9 @@ module.exports = {
     },
   'apps/tasks/src/app/api/v1/workspaces/[wsId]/tasks/[taskId]/embedding/route.ts':
     {
-      ...review,
+      ...taskAnswersReview,
       digest:
-        'f54bf153a578b1be20e97acbbf98b57c912009b54aa12942ecfdc596c60a0ece',
+        '25acfd6c5ed83d27ec4e09ea8d3caed42ca3d1794f030b4892ec80a3b400991b',
       scope:
         'POST requires a Supabase cookie or access bearer or Platform/Calendar/Tasks app session (including Platform-target CLI access), applicable AI data consent and workspace membership. The task lookup and write are scoped to the checked workspace.',
       imports: [
@@ -187,16 +191,17 @@ module.exports = {
       ],
     },
   'apps/tasks/src/app/api/v1/workspaces/[wsId]/tasks/journal/route.ts': {
-    ...review,
-    digest: '58b0d0847828fc4bfb0b9239117bcf57c4400e22145a02e344514861e1f7ff8d',
+    ...taskAnswersReview,
+    digest: '4f405f15394cc32557c1a4b970da9de5416042771c564666c9e599dcb22d9b29',
     scope:
-      'POST requires a Supabase cookie or access bearer or Platform/Calendar/Tasks app session (including Platform-target CLI access) and workspace membership. Task creation is scoped to the authorized workspace and selected list. AI generation also enforces the caller’s AI data consent policy.',
+      'POST requires a Supabase cookie or access bearer or Platform/Calendar/Tasks app session (including Platform-target CLI access) and workspace membership. Task creation is scoped to the authorized workspace and selected list. Assignees are limited to members of that workspace. AI generation also enforces the caller’s AI data consent policy.',
     imports: [
       'packages/auth/src/cli-session.ts',
       'packages/supabase/src/request/server.ts',
       ...workspaceRoleImports,
       ...appTokenImports,
       ...commonImports,
+      'apps/tasks/src/app/api/v1/workspaces/[wsId]/tasks/journal/assignees.ts',
       'apps/tasks/src/lib/app-session-user.ts',
       'packages/ai/src/chat/ai-data-consent.ts',
       'packages/auth/src/supabase-session-user.ts',

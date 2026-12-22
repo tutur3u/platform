@@ -68,7 +68,6 @@
       "5ea609e4540cc1882decd062bac126d8f997eebe2aea69b72196193a01cd09f7  packages/ai/src/chat/ai-data-consent.ts",
       "66fc03a31a78b5c220298fe154bd64509f6a05db48287032d18c48a0c62eabe8  packages/ai/src/chat/google/route-auth.ts",
       "7d8f85b86b65ec580d6c4dd2e6f62f3cadcce7dcd31d7debe0c6bc0bd36496da  packages/ai/src/chat/google/route-mira-runtime.ts",
-      "466f60ad665b3f4ba43bdc4f573be90efdec70f3759a742df23198622996665a  packages/ai/src/chat/google/summary/route.ts",
       "b274739f10c91fed6ad42a2f033131d6aa0f50d8d537a15f3e1de6b6f32141f8  packages/ai/src/memory/index.ts",
       "c17288245e433a292eab3fa0c5cbf866a108c8eadc2591801e990a444ad8938c  packages/ai/src/memory/operations.ts",
       "f3b8a61ff8322c9ab9ad2c2a3779634fe21406bb9554a965c4160972f7e3bf4d  packages/ai/src/memory/scope.ts",
@@ -176,6 +175,16 @@
       "6d3c61a05aefcaa2fe59f30e1807f080647e74e8c96ce3b2ac8c59982ac93696  packages/supabase/src/next/auth-cookie-sanitizer.ts",
       "a097dd3bc27053a6b4a6b59de8e6c1179ab56d3221579b49882dc4469d6c3b5c  packages/supabase/src/next/server.ts",
       "6031a1a1f350f025e11b8bf506dfbef79b81ae3ddb6011a157cb858783fb556a  packages/utils/src/workspace-helper.ts"
+    ]
+  },
+  {
+    "scope": "Shared files that signed-in routes rely on. A review here holds for every route that names the file.",
+    "reviewer": "independent reviewer (task answers)",
+    "reviewed": "2026-12-23",
+    "review_by": "2027-01-21",
+    "files": [
+      "eae1969831103f45138a409eb27af3b764c307cc29bb54b057aa2020375d1438  apps/tasks/src/app/api/v1/workspaces/[wsId]/tasks/journal/assignees.ts",
+      "6144221934697045e0a07cafea8c54dbf57532382efabf32e82d5d1ba7c3ed4c  packages/ai/src/chat/google/summary/route.ts"
     ]
   },
   {
