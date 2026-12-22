@@ -463,7 +463,7 @@ describe('limits', () => {
     count();
   });
 
-  it.each(['sso', 'metadata'])('stop one network at 20 for %s', async (path) => {
+  it.each(['sso', 'metadata'])('cap one network at 20 for %s', async (path) => {
     signedOut();
     const call = async (address: string) =>
       (await (path === 'sso' ? start : metadata)(from(address, path), context))

@@ -15,6 +15,7 @@ import { POST as create, GET as list } from './clients/route';
 const mocks = vi.hoisted(() => ({
   getUser: vi.fn(),
   member: vi.fn(),
+  memberFilter: vi.fn(),
   permission: vi.fn(),
   rpc: vi.fn(),
   principal: vi.fn(),
@@ -27,9 +28,16 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
     auth: { getUser: mocks.getUser },
     rpc: mocks.permission,
     from: () => ({
-      select: () => ({
-        eq: () => ({ eq: () => ({ maybeSingle: mocks.member }) }),
-      }),
+      select: () => {
+        const query = {
+          eq: (...filter: string[]) => {
+            mocks.memberFilter(...filter);
+            return query;
+          },
+          maybeSingle: mocks.member,
+        };
+        return query;
+      },
     }),
   }),
   createAdminClient: async () => ({ rpc: mocks.rpc }),
@@ -126,6 +134,21 @@ describe('SSO management authorization', () => {
       expect(mocks.rpc).not.toHaveBeenCalled();
     }
   );
+  it('checks the membership and permission of the signed-in user', async () => {
+    expect((await list(request(), context)).status).toBe(200);
+    expect(mocks.memberFilter.mock.calls).toEqual([
+      ['ws_id', wsId],
+      ['user_id', userId],
+    ]);
+    expect(mocks.permission).toHaveBeenCalledExactlyOnceWith(
+      'has_workspace_permission',
+      {
+        p_ws_id: wsId,
+        p_user_id: userId,
+        p_permission: 'manage_sso_clients',
+      }
+    );
+  });
   it('denies guests even with broad permissions', async () => {
     mocks.member.mockResolvedValue({ data: { type: 'GUEST' }, error: null });
     expect((await list(request(), context)).status).toBe(403);

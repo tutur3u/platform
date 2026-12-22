@@ -39,7 +39,7 @@ import { POST as supplyName } from './transactions/[transactionId]/name/route';
 /**
  * The consent forms in a real browser, with the headers the Web config sends.
  * A test that sets `Origin` by hand cannot see what a browser would send. It
- * uses an installed Chrome or Playwright's Chromium and skips without one;
+ * uses Playwright's Chromium or an installed Chrome and skips without one;
  * `SSO_BROWSER_TEST_REQUIRED=true` makes a missing browser a failure.
  */
 const mocks = vi.hoisted(() => ({
@@ -167,7 +167,7 @@ async function launch(port: number) {
     `--host-resolver-rules=MAP * 127.0.0.1:${port}`,
     '--no-proxy-server',
   ];
-  for (const channel of ['chrome', undefined]) {
+  for (const channel of [undefined, 'chrome']) {
     try {
       return await chromium.launch({ args, ...(channel ? { channel } : {}) });
     } catch (error) {
@@ -194,9 +194,11 @@ beforeAll(async () => {
     throw new Error('no browser to test with', { cause: failure });
 }, 60_000);
 afterAll(async () => {
-  await browser?.close();
+  server.close();
   server.closeAllConnections();
-  await new Promise((resolve) => server.close(resolve));
+  // Installed Chrome can take very long to quit; it ends with this worker.
+  const waited = new Promise((resolve) => setTimeout(resolve, 5000));
+  await Promise.race([browser?.close(), waited]);
 });
 beforeEach(async ({ skip }) => {
   if (!browser) return skip('no Chrome or Chromium is installed');
@@ -207,12 +209,12 @@ beforeEach(async ({ skip }) => {
   referrerPolicy = null;
   failure = undefined;
   page = await browser.newPage({ ignoreHTTPSErrors: true });
-});
+}, 30_000);
 afterEach(async () => {
   if (!browser) return;
   await page.context().close();
   expect(failure).toBeUndefined();
-});
+}, 30_000);
 
 const posts = (suffix: string) =>
   received.filter(

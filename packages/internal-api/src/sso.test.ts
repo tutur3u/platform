@@ -80,7 +80,7 @@ describe('SSO management transport', () => {
         }),
       })
     );
-    fetch.mockResolvedValue(new Response('{}'));
+    fetch.mockImplementation(async () => new Response('{}'));
     const named = {
       userId: 'user-a',
       active: true,
