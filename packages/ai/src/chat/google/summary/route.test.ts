@@ -284,6 +284,43 @@ describe('chat google summary route workspace authorization', () => {
     await expect(response.text()).resolves.toBe('Chat not found');
   });
 
+  it.each(['save', 'provider'])(
+    'keeps raw %s error text out of the reply and the logs',
+    async (stage) => {
+      const logged = vi
+        .spyOn(console, 'error')
+        .mockImplementation(() => undefined);
+      const supabase = createSupabase();
+      if (stage === 'save') {
+        supabase.updateMaybeSingle.mockResolvedValueOnce({
+          data: null,
+          error: { code: '23514', message: 'PRIVATE_CHAT_TEXT' } as never,
+        });
+      } else {
+        mocks.generateText.mockRejectedValueOnce(
+          Object.assign(new Error('PRIVATE_CHAT_TEXT'), { statusCode: 503 })
+        );
+      }
+
+      const response = await createPATCH({
+        requireWorkspaceId: true,
+        resolveAuth: async () => ({
+          ok: true,
+          supabase: supabase as never,
+          user: { id: 'rewise-user' } as never,
+        }),
+      })(request({ id: 'chat-1', wsId: WORKSPACE_A }));
+
+      expect(await response.text()).not.toContain('PRIVATE');
+      expect(logged.mock.calls).toEqual([
+        stage === 'save'
+          ? ['AI chat summary could not be saved', { code: '23514' }]
+          : ['AI chat request failed', { name: 'Error', status: 503 }],
+      ]);
+      logged.mockRestore();
+    }
+  );
+
   it.each([
     ['chat', 'chatMaybeSingle'],
     ['message', 'messageOrder'],
@@ -309,6 +346,7 @@ describe('chat google summary route workspace authorization', () => {
       expect(response.status).toBe(500);
       await expect(response.text()).resolves.toBe('Internal Server Error');
       expect(log).toHaveBeenCalledOnce();
+      expect(log.mock.calls[0]?.[1]).toEqual({ code: '42501' });
       log.mockRestore();
     }
   );

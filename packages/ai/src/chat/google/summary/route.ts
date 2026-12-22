@@ -24,12 +24,9 @@ type RawChatMessage = {
   role: string;
 };
 
-/** Logs a database failure and answers with a general message. */
+/** Database errors can quote the conversation, so log only safe fields. */
 function databaseFailure(step: string, error: unknown) {
-  console.error(
-    `AI chat summary could not ${step}`,
-    safeErrorFields(error, { message: true })
-  );
+  console.error(`AI chat summary could not ${step}`, safeErrorFields(error));
   return new Response('Internal Server Error', { status: 500 });
 }
 
@@ -185,8 +182,8 @@ export function createPATCH(
         status: 200,
       });
     } catch (error) {
-      // Keep stack traces in server logs; never return them to the client.
-      console.error('AI chat request failed', error);
+      // Provider errors can quote the conversation, so log only safe fields.
+      console.error('AI chat request failed', safeErrorFields(error));
       return NextResponse.json(
         { message: 'Could not complete the request. Please try again.' },
         { status: 200 }

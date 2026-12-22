@@ -1,6 +1,7 @@
 import { bindAiProviderRoute } from '../../routing/legacy-provider-policy';
 import type { AiProviderBrokerPolicy } from '../../routing/resolve';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
+import { safeErrorFields } from '@tuturuuu/utils/log-safety';
 import {
   normalizeWorkspaceId,
   verifyWorkspaceMembershipType,
@@ -203,10 +204,7 @@ export function createPOST(_options: CreatePostOptions) {
           ? await normalizeWorkspaceId(rawCreditWsId, supabase, req)
           : undefined;
       } catch (normError) {
-        console.error(
-          'Workspace ID normalization failed:',
-          normError instanceof Error ? normError.message : normError
-        );
+        console.error('Invalid credit workspace', safeErrorFields(normError));
         return NextResponse.json(
           { error: 'Invalid workspace identifier' },
           { status: 422 }
@@ -229,7 +227,7 @@ export function createPOST(_options: CreatePostOptions) {
         if (personalWorkspaceError) {
           console.error(
             'DB error looking up personal workspace:',
-            personalWorkspaceError.message
+            safeErrorFields(personalWorkspaceError)
           );
           return NextResponse.json(
             { error: 'Internal error resolving personal workspace' },

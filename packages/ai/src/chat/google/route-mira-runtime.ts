@@ -1,6 +1,7 @@
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/next/client';
 import type { PermissionId } from '@tuturuuu/types';
 import { normalizeWorkspaceContextId } from '@tuturuuu/utils/constants';
+import { safeErrorFields } from '@tuturuuu/utils/log-safety';
 import {
   getPermissions,
   verifyWorkspaceMembershipType,
@@ -208,7 +209,7 @@ export async function prepareMiraRuntime({
   } catch (workspaceContextErr) {
     console.error(
       'Failed to verify Mira workspace context:',
-      workspaceContextErr
+      safeErrorFields(workspaceContextErr)
     );
     return {
       miraSystemPrompt:
@@ -247,7 +248,10 @@ export async function prepareMiraRuntime({
       const permissionsResult = await pending;
       return permissionsResult?.withoutPermission ?? denyPermissionByDefault;
     } catch (permErr) {
-      console.error('Failed to get permissions for Mira tools:', permErr);
+      console.error(
+        'Failed to get permissions for Mira tools:',
+        safeErrorFields(permErr)
+      );
       return denyPermissionByDefault;
     }
   })();
@@ -339,7 +343,7 @@ export async function prepareMiraRuntime({
   } catch (ctxErr) {
     console.error(
       'Failed to build Mira context (continuing with default instruction):',
-      ctxErr
+      safeErrorFields(ctxErr)
     );
     miraSystemPrompt = buildMiraSystemInstruction({ withoutPermission });
   }

@@ -1,4 +1,5 @@
 import { MAX_CHAT_MESSAGE_LENGTH } from '@tuturuuu/utils/constants';
+import { safeErrorFields } from '@tuturuuu/utils/log-safety';
 import type {
   FilePart,
   ImagePart,
@@ -424,9 +425,11 @@ export async function persistLatestUserMessage({
   });
 
   if (insertMsgError) {
-    console.log('ERROR ORIGIN: ROOT START');
-    console.log(insertMsgError);
-    throw new Error(insertMsgError.message);
+    console.error(
+      'Failed to save user message',
+      safeErrorFields(insertMsgError)
+    );
+    throw new Error('Failed to save user message');
   }
 
   console.log('User message saved to database');

@@ -60,6 +60,29 @@ describe('resolveChatIdForUser', () => {
       resolveChatIdForUser(chatId, vi.fn(), fetchRequestedChatId)
     ).resolves.toEqual({ chatId });
   });
+
+  it.each(['11111111-1111-4111-8111-111111111111', undefined])(
+    'keeps database error text out of the reply and the logs (id: %s)',
+    async (requestedId) => {
+      const logged = vi
+        .spyOn(console, 'error')
+        .mockImplementation(() => undefined);
+      const fail = vi.fn().mockResolvedValue({
+        data: null,
+        error: { code: '42501', message: 'PRIVATE_DATABASE_MESSAGE' },
+      });
+
+      const result = await resolveChatIdForUser(requestedId, fail, fail);
+
+      if (!('error' in result)) throw new Error('expected a refusal');
+      expect(result.error.status).toBe(500);
+      await expect(result.error.text()).resolves.toBe('Internal Server Error');
+      expect(logged).toHaveBeenCalledWith(expect.any(String), {
+        code: '42501',
+      });
+      logged.mockRestore();
+    }
+  );
 });
 
 describe('moveTempFilesToThread', () => {
@@ -110,6 +133,41 @@ describe('moveTempFilesToThread', () => {
     expect(response).toBeNull();
     expect(listFiles).not.toHaveBeenCalled();
     expect(moveFile).not.toHaveBeenCalled();
+  });
+
+  it('does not log attachment names or storage error text', async () => {
+    const logged = vi
+      .spyOn(console, 'error')
+      .mockImplementation(() => undefined);
+    const params = {
+      moveFile: vi.fn().mockResolvedValue({
+        error: { message: 'PRIVATE_STORAGE_MESSAGE', status: 503 },
+      }),
+      wsId: '00000000-0000-0000-0000-000000000001',
+      chatId: '11111111-1111-1111-1111-111111111111',
+      userId: 'user-1',
+    };
+
+    await moveTempFilesToThread({
+      ...params,
+      listFiles: vi.fn().mockResolvedValue({
+        data: [{ name: 'PRIVATE_FILE.pdf' }],
+        error: null,
+      }),
+    });
+    await moveTempFilesToThread({
+      ...params,
+      listFiles: vi.fn().mockResolvedValue({
+        data: null,
+        error: { message: 'PRIVATE_STORAGE_MESSAGE', status: 503 },
+      }),
+    });
+
+    expect(logged.mock.calls).toEqual([
+      ['File copy error:', { status: 503 }],
+      ['Error getting files:', { status: 503 }],
+    ]);
+    logged.mockRestore();
   });
 
   it('does not ask the model to answer when an attachment move fails', async () => {

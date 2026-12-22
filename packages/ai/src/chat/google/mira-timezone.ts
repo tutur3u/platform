@@ -1,4 +1,5 @@
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/next/client';
+import { safeErrorFields } from '@tuturuuu/utils/log-safety';
 import { isValidTimezone } from '@tuturuuu/utils/timezone';
 
 export type MiraTimezoneSource = 'request' | 'user' | 'workspace' | 'none';
@@ -51,7 +52,10 @@ export async function resolveMiraTimezone({
     const personal = explicitTimezone(data?.timezone);
     if (personal) return { source: 'user', timezone: personal };
   } catch (error) {
-    console.warn('Failed to read personal timezone for Mira', error);
+    console.warn(
+      'Failed to read personal timezone for Mira',
+      safeErrorFields(error)
+    );
   }
 
   if (wsId) {
@@ -65,7 +69,10 @@ export async function resolveMiraTimezone({
       const workspace = explicitTimezone(data?.timezone);
       if (workspace) return { source: 'workspace', timezone: workspace };
     } catch (error) {
-      console.warn('Failed to read workspace timezone for Mira', error);
+      console.warn(
+        'Failed to read workspace timezone for Mira',
+        safeErrorFields(error)
+      );
     }
   }
 

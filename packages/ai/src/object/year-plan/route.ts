@@ -6,6 +6,7 @@ import {
   withForwardedInternalApiAuth,
 } from '@tuturuuu/internal-api';
 import { createClient } from '@tuturuuu/supabase/next/server';
+import { safeErrorFields } from '@tuturuuu/utils/log-safety';
 import { Output, streamText } from 'ai';
 import { NextResponse } from 'next/server';
 import { withAiMemory } from '../../memory';
@@ -183,15 +184,19 @@ export async function POST(req: Request) {
           Today's date: ${new Date().toISOString().split('T')[0]}
         `,
         output: Output.object({ schema: yearPlanSchema }),
+        // Without this, the SDK prints the whole provider error.
+        onError: ({ error }) => {
+          console.error('Year plan stream failed', safeErrorFields(error));
+        },
       });
 
       return result.toTextStreamResponse();
     } catch (error) {
-      console.error('Error generating plan:', error);
+      console.error('Error generating plan:', safeErrorFields(error));
       return new Response('Failed to generate plan', { status: 500 });
     }
   } catch (error) {
-    console.error('Error in year plan API:', error);
+    console.error('Error in year plan API:', safeErrorFields(error));
     return NextResponse.json(
       { error: 'Internal server error' },
       { status: 500 }
