@@ -9,17 +9,32 @@ const USER_ID = '16810000-0000-4000-8000-000000000001';
 
 const state = vi.hoisted(() => ({
   rpcResult: { data: null, error: null } as { data: unknown; error: unknown },
+  /** When set, only this transaction is linked to an instrument. */
+  linkedId: null as string | null,
   malformedClient: false,
+  /** Whether the two transactions are a transfer. */
+  isTransfer: true,
   denied: [] as string[],
   writes: [] as string[],
 }));
 
 function makeAdminClient() {
   const from = vi.fn((table: string) => {
+    let ids: string[] | null = null;
+    let invoicesOnly = false;
     const q: Record<string, unknown> = {
       select: vi.fn(() => q),
       eq: vi.fn(() => q),
-      in: vi.fn(() => q),
+      in: vi.fn((column: string, values: string[]) => {
+        if (column === 'id') ids = values;
+        return q;
+      }),
+      limit: vi.fn(() => q),
+      not: vi.fn(() => {
+        invoicesOnly = true;
+        return q;
+      }),
+      or: vi.fn(() => q),
       update: vi.fn(() => {
         state.writes.push(`update:${table}`);
         return q;
@@ -71,7 +86,12 @@ function makeAdminClient() {
     Object.defineProperty(q, 'then', {
       value(resolve: (value: unknown) => unknown) {
         if (table === 'workspace_wallet_transfers') {
-          return Promise.resolve({ data: [], error: null }).then(resolve);
+          return Promise.resolve({
+            data: state.isTransfer
+              ? [{ from_transaction_id: TX_1, to_transaction_id: TX_2 }]
+              : [],
+            error: null,
+          }).then(resolve);
         }
         if (table === 'wallet_transactions') {
           return Promise.resolve({
@@ -90,7 +110,7 @@ function makeAdminClient() {
                 is_description_confidential: false,
                 is_category_confidential: false,
               },
-            ],
+            ].filter((row) => !invoicesOnly && (!ids || ids.includes(row.id))),
             error: null,
           }).then(resolve);
         }
@@ -110,7 +130,11 @@ function makeAdminClient() {
     from,
     schema: vi.fn(() => ({
       from,
-      rpc: vi.fn(async () => state.rpcResult),
+      rpc: vi.fn(async (_fn: string, args: { p_transaction_id?: string }) =>
+        state.linkedId && args.p_transaction_id !== state.linkedId
+          ? { data: null, error: null }
+          : state.rpcResult
+      ),
     })),
   };
 }
@@ -207,7 +231,7 @@ vi.mock('../transfers/integrity', () => ({
 }));
 
 /** Transaction PUT and DELETE, then transfer PUT and PATCH. */
-async function callAllHandlers(onBeforeDeleteFiles: () => Promise<void>) {
+async function callAllHandlers(onDeleteFiles: () => Promise<void>) {
   const txMod = await import('../transactions/transactionId/route.js');
   const trMod = await import('../transfers/route.js');
 
@@ -228,7 +252,7 @@ async function callAllHandlers(onBeforeDeleteFiles: () => Promise<void>) {
   const delTxRes = await txMod.deleteTransaction(
     new Request('http://test/tx', { method: 'DELETE' }),
     { params: Promise.resolve({ wsId: WS_ID, transactionId: TX_1 }) },
-    { onBeforeDeleteFiles }
+    { onDeleteFiles }
   );
 
   const putTrRes = await trMod.PUT(
@@ -247,6 +271,8 @@ async function callAllHandlers(onBeforeDeleteFiles: () => Promise<void>) {
     { params: Promise.resolve({ wsId: WS_ID }) }
   );
 
+  // This one makes a transfer of two rows that are not one yet.
+  state.isTransfer = false;
   const migrateTrRes = await trMod.PATCH(
     new Request('http://test/transfers', {
       method: 'PATCH',
@@ -262,6 +288,7 @@ async function callAllHandlers(onBeforeDeleteFiles: () => Promise<void>) {
     }),
     { params: Promise.resolve({ wsId: WS_ID }) }
   );
+  state.isTransfer = true;
   return [putTxRes, delTxRes, putTrRes, migrateTrRes];
 }
 
@@ -269,6 +296,8 @@ describe('Finding 18: all 4 finance mutation handlers fail closed with zero writ
   beforeEach(() => {
     state.writes.length = 0;
     state.malformedClient = false;
+    state.linkedId = null;
+    state.isTransfer = true;
     state.denied = [];
     state.rpcResult = { data: null, error: null };
   });
@@ -306,10 +335,13 @@ describe('Finding 18: all 4 finance mutation handlers fail closed with zero writ
       state.rpcResult = rpcResult;
       state.malformedClient = malformed;
 
-      const onBeforeDeleteFiles = vi.fn(async () => {});
-      const responses = await callAllHandlers(onBeforeDeleteFiles);
+      const onDeleteFiles = vi.fn(async () => {});
+      const responses = await callAllHandlers(onDeleteFiles);
       expect(responses.map((res) => res.status)).toEqual([500, 500, 500, 500]);
-      expect(onBeforeDeleteFiles).not.toHaveBeenCalled();
+      for (const res of responses) {
+        expect((await res.json()).message).toMatch(/instrument/iu);
+      }
+      expect(onDeleteFiles).not.toHaveBeenCalled();
       expect(state.writes).toEqual([]);
     }
   );
@@ -321,18 +353,38 @@ describe('Finding 18: all 4 finance mutation handlers fail closed with zero writ
       error: null,
     };
     state.denied = ['manage_finance'];
-    const onBeforeDeleteFiles = vi.fn(async () => {});
+    const onDeleteFiles = vi.fn(async () => {});
 
-    for (const res of await callAllHandlers(onBeforeDeleteFiles)) {
+    for (const res of await callAllHandlers(onDeleteFiles)) {
       expect(res.status).toBe(409);
       expect(Object.keys(await res.json())).toEqual(['message']);
     }
-    expect(onBeforeDeleteFiles).not.toHaveBeenCalled();
+    expect(onDeleteFiles).not.toHaveBeenCalled();
     expect(state.writes).toEqual([]);
 
     state.denied = [];
-    for (const res of await callAllHandlers(onBeforeDeleteFiles)) {
+    for (const res of await callAllHandlers(onDeleteFiles)) {
       expect(await res.json()).toMatchObject({ lotId });
     }
+  });
+
+  it('refuses to delete a transfer whose other side is linked', async () => {
+    state.linkedId = TX_2;
+    state.rpcResult = {
+      data: { link_id: 'link-1', lot_id: null, role: 'purchase_out' },
+      error: null,
+    };
+    const onDeleteFiles = vi.fn(async () => {});
+    const { deleteTransaction } = await import(
+      '../transactions/transactionId/route.js'
+    );
+    const res = await deleteTransaction(
+      new Request('http://test/tx', { method: 'DELETE' }),
+      { params: Promise.resolve({ wsId: WS_ID, transactionId: TX_1 }) },
+      { onDeleteFiles }
+    );
+    expect(res.status).toBe(409);
+    expect(onDeleteFiles).not.toHaveBeenCalled();
+    expect(state.writes).toEqual([]);
   });
 });
