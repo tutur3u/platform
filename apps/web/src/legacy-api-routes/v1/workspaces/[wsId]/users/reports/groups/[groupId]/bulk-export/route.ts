@@ -1,5 +1,6 @@
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { getReportReadGroupIds } from '@tuturuuu/users-core/routes/users/reports/group-read-access';
+import { hideReportPrivateFields } from '@tuturuuu/users-core/routes/users/reports/report-private-fields';
 import {
   getPermissions,
   normalizeWorkspaceId,
@@ -80,9 +81,11 @@ export async function GET(request: Request, { params }: Params) {
       );
     }
 
+    const canViewPrivateInfo = containsPermission('view_users_private_info');
     const mappedReports = (
       (data || []) as unknown as Array<Record<string, any>>
-    ).map((raw) => {
+    ).map((report) => {
+      const raw = canViewPrivateInfo ? report : hideReportPrivateFields(report);
       return {
         ...raw,
         user_name: raw.user_full_name,

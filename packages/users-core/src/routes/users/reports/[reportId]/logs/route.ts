@@ -3,6 +3,7 @@ import { getReportReadGroupIds } from '@tuturuuu/users-core/routes/users/reports
 import { NextResponse } from 'next/server';
 import { getUserGroupRoutePermissions } from '../../../../../lib/user-groups/route-auth';
 import { resolveUserGroupRouteWorkspaceId } from '../../../../../lib/user-groups/route-helpers';
+import { hideReportPrivateFields } from '../../report-private-fields';
 
 interface Params {
   params: Promise<{ reportId: string; wsId: string }>;
@@ -44,5 +45,10 @@ export async function GET(request: Request, { params }: Params) {
       { status: 500 }
     );
   }
-  return NextResponse.json(data ?? []);
+  const logs = data ?? [];
+  return NextResponse.json(
+    permissions.containsPermission('view_users_private_info')
+      ? logs
+      : logs.map((log) => hideReportPrivateFields(log))
+  );
 }

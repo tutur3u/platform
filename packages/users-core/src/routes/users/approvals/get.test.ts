@@ -148,7 +148,33 @@ describe('Contacts approvals GET handler', () => {
     });
   });
 
+  it('returns neither emails nor addresses as names without the permission', async () => {
+    mockReportRows([
+      reportRow({
+        creator_email: 'creator@example.com',
+        modifier_full_name: 'modifier@example.com',
+        user_display_name: 'Recipient Display',
+        user_email: 'recipient@example.com',
+        user_full_name: 'recipient@example.com',
+      }),
+    ]);
+
+    const body = await getReports();
+
+    expect(JSON.stringify(body)).not.toContain('@');
+    expect(body.items[0]).toMatchObject({
+      creator_name: null,
+      has_user_email: true,
+      modifier_name: null,
+      user_name: 'Recipient Display',
+    });
+  });
+
   it('falls back through display names and emails for historical reports', async () => {
+    mocks.getPermissions.mockResolvedValue({
+      containsPermission: (permission: string) =>
+        ['approve_reports', 'view_users_private_info'].includes(permission),
+    });
     const { select } = mockReportRows([
       reportRow({
         creator_display_name: 'Creator Display',

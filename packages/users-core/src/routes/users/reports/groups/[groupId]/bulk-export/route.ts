@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getUserGroupRoutePermissions } from '../../../../../../lib/user-groups/route-auth';
 import { resolveUserGroupRouteWorkspaceId } from '../../../../../../lib/user-groups/route-helpers';
+import { hideReportPrivateFields } from '../../../report-private-fields';
 
 const SearchParamsSchema = z.object({
   title: z.string(),
@@ -63,5 +64,10 @@ export async function GET(request: Request, { params }: Params) {
       { status: 500 }
     );
   }
-  return NextResponse.json(data ?? []);
+  const reports = data ?? [];
+  return NextResponse.json(
+    permissions.containsPermission('view_users_private_info')
+      ? reports
+      : reports.map((report) => hideReportPrivateFields(report))
+  );
 }

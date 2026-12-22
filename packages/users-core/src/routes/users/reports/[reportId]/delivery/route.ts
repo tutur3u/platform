@@ -74,7 +74,8 @@ export async function GET(request: Request, { params }: Params) {
             admin,
             wsId,
             reportId,
-            accessibleGroupIds
+            accessibleGroupIds,
+            !canViewPrivateInfo
           ),
           canViewPrivateInfo
         ),
@@ -180,6 +181,9 @@ export async function POST(request: Request, { params }: Params) {
     }
 
     if (parsed.data.action === 'preview') {
+      const canViewPrivateInfo = permissions.containsPermission(
+        'view_users_private_info'
+      );
       return NextResponse.json({
         message: 'Preview ready. No email was queued.',
         preview: visiblePreview(
@@ -187,9 +191,10 @@ export async function POST(request: Request, { params }: Params) {
             sbAdmin,
             wsId,
             reportId,
-            accessibleGroupIds
+            accessibleGroupIds,
+            !canViewPrivateInfo
           ),
-          permissions.containsPermission('view_users_private_info')
+          canViewPrivateInfo
         ),
         queued: false,
         status: report.delivery_status,

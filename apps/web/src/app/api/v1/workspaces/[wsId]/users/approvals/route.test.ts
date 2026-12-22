@@ -177,6 +177,46 @@ describe('workspace approvals API post permissions', () => {
     });
   });
 
+  it.each([true, false])(
+    'follows view_users_private_info for names: %s',
+    async (canViewPrivateInfo) => {
+      const report = {
+        id: 'report-1',
+        creator_full_name: 'Synthetic Teacher',
+        modifier_email: 'editor@example.invalid',
+        user_full_name: 'student@example.invalid',
+      };
+      const { admin } = createAdminMock([
+        { count: 1, data: [], error: null },
+        { data: [report], error: null },
+      ]);
+      mocks.createAdminClient.mockResolvedValue(admin);
+      mocks.getPermissions.mockResolvedValue(
+        permissions([
+          'approve_reports',
+          ...(canViewPrivateInfo ? ['view_users_private_info'] : []),
+        ])
+      );
+
+      const response = await GET(
+        new Request(
+          'http://localhost/api/v1/workspaces/ws-1/users/approvals?kind=reports'
+        ),
+        { params: Promise.resolve({ wsId: 'ws-1' }) }
+      );
+
+      expect(response.status).toBe(200);
+      const { items } = await response.json();
+      expect(items[0]).toMatchObject({
+        creator_name: 'Synthetic Teacher',
+        modifier_name: canViewPrivateInfo
+          ? 'editor@example.invalid'
+          : 'Synthetic Teacher',
+        user_name: canViewPrivateInfo ? 'student@example.invalid' : null,
+      });
+    }
+  );
+
   it('rejects post approval mutations for send-email-only users', async () => {
     const { admin, privateDb } = createAdminMock();
     mocks.createAdminClient.mockResolvedValue(admin);

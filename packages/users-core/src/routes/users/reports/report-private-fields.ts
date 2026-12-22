@@ -1,6 +1,8 @@
 import { nameWithoutEmail } from '@tuturuuu/utils/person-names';
 
-const ADDRESS_PATTERN = /[^\s<>()[\]{}"'`,;:=]+@[^\s<>()[\]{}"'`,;:=]+/g;
+// The part before the "@" may be quoted or hold characters such as ' and =.
+const ADDRESS_PATTERN =
+  /(?:"[^"\n]*"|[^\s<>()[\]{}"`,;:]+)(?:@|%40)(?:\[[^\]\s]*\]|[^\s<>()[\]{}"'`,;:=]+)/gi;
 
 interface ReportPrivateFields {
   creator_display_name?: string | null;
@@ -19,6 +21,19 @@ interface ReportPrivateFields {
 /** Replaces addresses in a stored message, such as a provider error. */
 export function hideAddresses(text: string | null | undefined) {
   return text?.replace(ADDRESS_PATTERN, '[hidden]') ?? null;
+}
+
+/** A person for viewers without `view_users_private_info`. */
+export function hidePersonAddress(
+  person:
+    | { display_name?: string | null; full_name?: string | null }
+    | null
+    | undefined
+) {
+  return {
+    display_name: nameWithoutEmail(person?.display_name),
+    full_name: nameWithoutEmail(person?.full_name),
+  };
 }
 
 /** Why a delivery attempt failed, without the stored provider message. */

@@ -4,7 +4,8 @@ import { loadReportEmailPreview } from './email-preview';
 function database(
   missing = false,
   configError = false,
-  generationMode = 'manual'
+  generationMode = 'manual',
+  learnerName = 'Learner'
 ) {
   const calls: Array<[string, string, unknown[]]> = [];
   const from = (table: string) => {
@@ -24,7 +25,7 @@ function database(
               content: 'Learning',
               feedback: 'Feedback',
               score: 0,
-              user_full_name: 'Learner',
+              user_full_name: learnerName,
               group_name: 'Class',
               creator_full_name: 'Teacher',
               user_email: 'learner@example.com',
@@ -112,6 +113,23 @@ describe('workspace-scoped email preview', () => {
     expect(String(columns).split(',')).toContain('generation_mode');
     expect(html.includes('Drafted with AI.')).toBe(drafted);
   });
+  it.each([
+    [true, false],
+    [false, true],
+  ])(
+    'with hideAddressNames %s an address as a name is shown: %s',
+    async (hideAddressNames, shown) => {
+      const { client } = database(false, false, 'manual', 'jo@example.com');
+      const { html } = await loadReportEmailPreview(
+        client as never,
+        'workspace',
+        'report',
+        null,
+        hideAddressNames
+      );
+      expect(html.includes('jo@example.com')).toBe(shown);
+    }
+  );
   it('limits the report to the actor groups when a group list is given', async () => {
     const { client, calls } = database();
     await loadReportEmailPreview(client as never, 'workspace', 'report', [

@@ -3,6 +3,8 @@ import {
   requireTeachWorkspaceAccess,
   validateTeachCourse,
 } from '@tuturuuu/education-core/teach/api';
+import { nameWithoutEmail } from '@tuturuuu/utils/person-names';
+import { getPermissions } from '@tuturuuu/utils/workspace-helper';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import {
@@ -89,8 +91,23 @@ export const GET = withSessionAuth(
       );
     }
 
+    const permissions = await getPermissions({
+      wsId: access.normalizedWsId,
+      user: context.user,
+    });
+    const canViewPrivateInfo =
+      permissions?.containsPermission('view_users_private_info') ?? false;
+
     return NextResponse.json({
-      data: (data ?? []).map((report) => {
+      data: (data ?? []).map((row) => {
+        const report = canViewPrivateInfo
+          ? row
+          : {
+              ...row,
+              user_display_name: nameWithoutEmail(row.user_display_name),
+              user_email: null,
+              user_full_name: nameWithoutEmail(row.user_full_name),
+            };
         return {
           ...report,
           user: {
