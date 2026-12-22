@@ -1465,15 +1465,15 @@
   },
   {
     "file": "apps/finance/src/app/api/v1/workspaces/[wsId]/finance/budgets/[budgetId]/route.ts",
-    "digest": "4686cf2d3bbe361533d485b5fbc2ebf7ed7975c8c27dda1a4a79780982a3cd2e"
+    "digest": "0db602287aade9f60eab63b0e3a7b2d9f9fa4434a9cde6a2c16255ff8b88f52d"
   },
   {
     "file": "apps/finance/src/app/api/v1/workspaces/[wsId]/finance/budgets/route.ts",
-    "digest": "635b82508be08c34cf4642e559cf6379f0e7297640a2c92dc778dabd183f7fbc"
+    "digest": "2bd889a72636d2659a02e956137472b437d78c4815c05b57d9915d9451861b33"
   },
   {
     "file": "apps/finance/src/app/api/v1/workspaces/[wsId]/finance/budgets/status/route.ts",
-    "digest": "2d15b44bcddf3072085d93ae0c0f155afd1be14d8de4ca762edbcbcfdb15bcf5"
+    "digest": "e271381d78ee88d343dac821fd6ab8cbcec2287a3b8c0df76b634ed986aff606"
   },
   {
     "file": "apps/finance/src/app/api/v1/workspaces/[wsId]/finance/debts/[debtId]/route.ts",
