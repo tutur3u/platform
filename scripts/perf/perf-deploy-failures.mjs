@@ -1,7 +1,30 @@
 import { execFileSync } from 'node:child_process';
 
 const REPO = 'tutur3u/platform';
-const WORKFLOWS = ['vercel-production.yaml', 'vercel-production-platform.yaml'];
+
+/**
+ * Every workflow that accepts a production release dispatch (`release` with
+ * `source_sha`). The test compares this list with `.github/workflows`. It is
+ * written out because the detector also runs from a staged copy of
+ * `scripts/perf`, without the rest of the repository.
+ */
+export const PRODUCTION_WORKFLOWS = [
+  'colab-cloudflare.yaml',
+  'coordination-cloudflare.yaml',
+  'cron-control-cloudflare.yaml',
+  'deploy-coordinator-cloudflare.yaml',
+  'devbox-control-cloudflare.yaml',
+  'mastermind-cloudflare.yaml',
+  'meet-cloudflare.yaml',
+  'meet-realtime-cloudflare.yaml',
+  'satellite-workers-production.yaml',
+  'serving-workers-production.yaml',
+  'tasks-cloudflare.yaml',
+  'wave1-native-production.yaml',
+  'web-opennext.yaml',
+  'web-vinext-families-publish.yaml',
+  'worlds-cloudflare.yaml',
+];
 
 /**
  * Decision (startedAt vs createdAt vs updatedAt):
@@ -19,10 +42,9 @@ const WORKFLOWS = ['vercel-production.yaml', 'vercel-production-platform.yaml'];
  * when neither timestamp is parseable.
  *
  * Known fetch-horizon limit: `gh run list --limit 100` returns the 100 most
- * recently CREATED failed runs per workflow (GitHub orders by `created_at`
- * descending, which reaches back ~6 weeks for `vercel-production.yaml`). A
- * rerun of a run created earlier than the 100th most recent failure will not
- * be returned by this bounded query.
+ * recently CREATED failed dispatches per workflow (GitHub orders by
+ * `created_at` descending). A rerun of a run created earlier than the 100th
+ * most recent failure will not be returned by this bounded query.
  */
 export function deploymentFailureRecords(runs, { since, until }) {
   const from = Date.parse(since);
@@ -50,34 +72,47 @@ export function deploymentFailureRecords(runs, { since, until }) {
     }));
 }
 
-export function fetchProductionFailures(range) {
-  const runs = WORKFLOWS.flatMap((workflow) =>
-    JSON.parse(
-      execFileSync(
-        'gh',
-        [
-          'run',
-          'list',
-          '--repo',
-          REPO,
-          '--workflow',
-          workflow,
-          '--branch',
-          'production',
-          '--status',
-          'failure',
-          '--limit',
-          '100',
-          '--json',
-          'attempt,conclusion,createdAt,databaseId,headSha,startedAt,updatedAt,url,workflowName',
-        ],
-        {
-          encoding: 'utf8',
-          timeout: 30_000,
-          stdio: ['ignore', 'pipe', 'ignore'],
-        }
-      )
-    )
+/**
+ * Production environments admit only `main` and `release/<app>/<sha12>` tags,
+ * so a dispatch on any other ref cannot be a release; a rehearsal never
+ * publishes. GitHub does not return a run's inputs, so a failed source-only
+ * dispatch on `main` is still reported.
+ */
+function isReleaseRun({ displayTitle, event, headBranch }) {
+  return (
+    event === 'workflow_dispatch' &&
+    (headBranch === 'main' || /^release\/[^/]+\/[^/]+$/u.test(headBranch)) &&
+    !/\brehearsal\b/u.test(displayTitle)
   );
-  return deploymentFailureRecords(runs, range);
+}
+
+const cliGh = (args) =>
+  JSON.parse(
+    execFileSync('gh', args, {
+      encoding: 'utf8',
+      timeout: 30_000,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    })
+  );
+
+export function fetchProductionFailures(range, gh = cliGh) {
+  const runs = PRODUCTION_WORKFLOWS.flatMap((workflow) =>
+    gh([
+      'run',
+      'list',
+      '--repo',
+      REPO,
+      '--workflow',
+      workflow,
+      '--event',
+      'workflow_dispatch',
+      '--status',
+      'failure',
+      '--limit',
+      '100',
+      '--json',
+      'attempt,conclusion,createdAt,databaseId,displayTitle,event,headBranch,headSha,startedAt,updatedAt,url,workflowName',
+    ])
+  );
+  return deploymentFailureRecords(runs.filter(isReleaseRun), range);
 }

@@ -53,7 +53,10 @@ loads the three values from the login Keychain under account `fleet` and
 services `com.tuturuuu.perf-factory.cloudflare`,
 `com.tuturuuu.perf-factory.cloudflare-account`, and
 `com.tuturuuu.perf-factory.cloudflare-zone`. Fixture runs skip Keychain.
-Production failure intake uses the local authenticated GitHub CLI. When staging
+Production failure intake uses the local authenticated GitHub CLI. It reads
+failed release dispatches from `main` and release tags for the workflows listed
+in `scripts/perf/perf-deploy-failures.mjs`; a test keeps that list equal to the
+workflows that accept a release dispatch. When staging
 `scripts/perf/` into a temporary directory, use a canonical (`pwd -P`) staging
 directory and copy all runtime modules plus `perf-apps.json`.
 
