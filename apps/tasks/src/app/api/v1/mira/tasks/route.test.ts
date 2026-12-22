@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  createTaskListAccessClient,
   createWorkspaceAccessClient,
+  type StoredTaskList,
   type WorkspaceAccessStore,
 } from '@/__tests__/workspace-access-store';
 
@@ -28,6 +30,34 @@ const STORE: WorkspaceAccessStore = {
   ],
 };
 
+const taskList = (id: string, wsId: string): StoredTaskList => ({
+  id,
+  name: `List ${id}`,
+  status: 'active',
+  board: { id: `board-${id}`, name: `Board ${id}`, ws_id: wsId },
+});
+
+// One list per workspace, named after how the caller relates to it.
+const LISTS = [
+  taskList('own', OWN_PERSONAL_WS_ID),
+  taskList('guest', WS_ID),
+  taskList('former', OTHER_TEAM_WS_ID),
+  taskList('other-personal', VICTIM_PERSONAL_WS_ID),
+];
+
+const rpcTask = (listId: string) => ({
+  task_id: `task-${listId}`,
+  task_name: `Task ${listId}`,
+  task_description: null,
+  task_priority: 'normal',
+  task_end_date: null,
+  task_list_id: listId,
+  task_completed_at: null,
+  task_closed_at: null,
+  task_deleted_at: null,
+  task_created_at: '2026-12-01T00:00:00.000Z',
+});
+
 const mocks = vi.hoisted(() => {
   const rpc = vi.fn();
   const statsMaybeSingle = vi.fn();
@@ -40,13 +70,6 @@ const mocks = vi.hoisted(() => {
             eq: vi.fn(() => ({
               eq: vi.fn(() => ({ maybeSingle: statsMaybeSingle })),
             })),
-          })),
-        };
-      }
-      if (table === 'task_lists') {
-        return {
-          select: vi.fn(() => ({
-            in: vi.fn(() => Promise.resolve({ data: [], error: null })),
           })),
         };
       }
@@ -194,6 +217,69 @@ describe('GET /api/v1/mira/tasks', () => {
 
       expect(response.status).toBe(500);
       expect(mocks.rpc).not.toHaveBeenCalled();
+    });
+  });
+
+  // The personal list spans workspaces and follows the caller's current
+  // memberships.
+  describe('personal scope', () => {
+    async function readPersonalTasks() {
+      const { GET } = await import('./route');
+      return GET(
+        new Request('http://localhost/api/v1/mira/tasks?isPersonal=true')
+      );
+    }
+
+    beforeEach(() => {
+      mocks.admin = createTaskListAccessClient(STORE, LISTS);
+      mocks.rpc.mockResolvedValue({
+        data: LISTS.map((list) => rpcTask(list.id)),
+        error: null,
+      });
+    });
+
+    it('returns the tasks of workspaces the caller belongs to now', async () => {
+      const response = await readPersonalTasks();
+
+      expect(response.status).toBe(200);
+      const body = await response.json();
+      expect(body.upcoming.map((task: { id: string }) => task.id)).toEqual([
+        'task-own',
+        'task-guest',
+      ]);
+      expect(body.stats.total).toBe(2);
+      expect(body.upcoming[1]).toMatchObject({
+        list_name: 'List guest',
+        board_name: 'Board guest',
+        ws_id: WS_ID,
+      });
+    });
+
+    it('applies the same rule to an explicit personal workspace', async () => {
+      const response = await readMiraTasks(OWN_PERSONAL_WS_ID);
+      const body = await response.json();
+
+      expect(body.upcoming.map((task: { id: string }) => task.id)).toEqual([
+        'task-own',
+        'task-guest',
+      ]);
+    });
+
+    it('answers 500 when a membership lookup fails', async () => {
+      mocks.admin = createTaskListAccessClient(
+        { ...STORE, failOn: 'workspace_members' },
+        LISTS
+      );
+
+      expect((await readPersonalTasks()).status).toBe(500);
+    });
+
+    it('answers 500 when the list lookup fails', async () => {
+      mocks.admin = createTaskListAccessClient(STORE, LISTS, {
+        message: 'lookup failed',
+      });
+
+      expect((await readPersonalTasks()).status).toBe(500);
     });
   });
 });

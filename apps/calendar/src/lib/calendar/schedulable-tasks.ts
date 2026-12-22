@@ -1,4 +1,5 @@
 import type { TaskWithScheduling } from '@tuturuuu/types';
+import { filterReadableWorkspaceTasks } from '@tuturuuu/utils/workspace-task-read-access';
 
 type RpcTaskRow = {
   task_id: string;
@@ -90,12 +91,15 @@ export async function fetchSchedulableTasksForWorkspace({
     throw error;
   }
 
-  const taskById = new Map(
-    ((data as TaskRowWithWorkspace[] | null) ?? []).map((task) => [
-      task.id,
-      task,
-    ])
+  // A personal calendar spans workspaces: keep the tasks of those the user
+  // belongs to now.
+  const readableTasks = await filterReadableWorkspaceTasks(
+    sbAdmin,
+    userId,
+    (data as TaskRowWithWorkspace[] | null) ?? [],
+    (task) => task.task_lists?.workspace_boards?.ws_id
   );
+  const taskById = new Map(readableTasks.map((task) => [task.id, task]));
 
   return taskIds
     .map((taskId) => {

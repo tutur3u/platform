@@ -176,4 +176,68 @@ describe('GET /api/v1/users/me/tasks', () => {
       expect(mocks.rpc).not.toHaveBeenCalled();
     });
   });
+
+  // The personal dashboard spans workspaces and follows the caller's current
+  // memberships.
+  describe('personal scope', () => {
+    const row = (name: string, wsId: string) => ({
+      task_id: `task-${name}`,
+      task_name: `Task ${name}`,
+      task_priority: 'normal',
+      task_end_date: null,
+      task_created_at: '2026-12-01T00:00:00.000Z',
+      override_self_managed: null,
+      list_data: {
+        id: `list-${name}`,
+        name: `List ${name}`,
+        status: 'active',
+        board: { id: `board-${name}`, name: `Board ${name}`, ws_id: wsId },
+      },
+      assignees_data: [],
+      labels_data: [],
+      projects_data: [],
+    });
+
+    async function readPersonalDashboard() {
+      const { GET } = await import('./route');
+      return GET(
+        new Request(
+          'http://localhost/api/v1/users/me/tasks?isPersonal=true'
+        ) as NextRequest
+      );
+    }
+
+    beforeEach(() => {
+      mocks.rpc.mockResolvedValue({
+        data: [
+          row('own', OWN_PERSONAL_WS_ID),
+          row('guest', WS_ID),
+          row('former', OTHER_TEAM_WS_ID),
+          row('other-personal', VICTIM_PERSONAL_WS_ID),
+        ],
+        error: null,
+      });
+    });
+
+    it('returns the tasks of workspaces the caller belongs to now', async () => {
+      const response = await readPersonalDashboard();
+
+      expect(response.status).toBe(200);
+      const body = await response.json();
+      const ids = [...body.overdue, ...body.today, ...body.upcoming].map(
+        (task: { id: string }) => task.id
+      );
+      expect(ids.sort()).toEqual(['task-guest', 'task-own']);
+      expect(body.totalActiveTasks).toBe(2);
+    });
+
+    it('answers 500 when a membership lookup fails', async () => {
+      mocks.admin = createWorkspaceAccessClient({
+        ...STORE,
+        failOn: 'workspace_members',
+      });
+
+      expect((await readPersonalDashboard()).status).toBe(500);
+    });
+  });
 });

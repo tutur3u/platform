@@ -1,3 +1,4 @@
+import { filterReadableWorkspaceTasks } from '@tuturuuu/utils/workspace-task-read-access';
 import { connection, type NextRequest, NextResponse } from 'next/server';
 import {
   isTaskProgressSchemaUnavailableError,
@@ -58,14 +59,23 @@ export async function GET(
     ]);
 
     // Task RPC is optional infrastructure — degrade to an empty list on error.
-    const nextTasks: NextTask[] = (
-      tasksResult?.error ? [] : (tasksResult?.data ?? [])
-    )
+    // A personal workspace spans every workspace with assigned tasks: keep the
+    // tasks of those the user belongs to now.
+    const readableRows = await filterReadableWorkspaceTasks(
+      auth.sbAdmin,
+      auth.user.id,
+      (tasksResult?.error ? [] : (tasksResult?.data ?? [])) as Record<
+        string,
+        any
+      >[],
+      (row) => row.list_data?.board?.ws_id
+    );
+    const nextTasks: NextTask[] = readableRows
       .filter(
-        (row: Record<string, any>) =>
+        (row) =>
           !row.task_completed_at && !row.task_closed_at && !row.task_deleted_at
       )
-      .map((row: Record<string, any>) => ({
+      .map((row) => ({
         id: String(row.task_id),
         name: String(row.task_name ?? ''),
         priority: row.task_priority ?? null,

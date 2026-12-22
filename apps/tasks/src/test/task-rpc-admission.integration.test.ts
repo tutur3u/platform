@@ -6,7 +6,11 @@ import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-const session = vi.hoisted(() => ({ resolve: vi.fn(), client: vi.fn() }));
+const session = vi.hoisted(() => ({
+  resolve: vi.fn(),
+  client: vi.fn(),
+  admin: vi.fn(),
+}));
 vi.mock('@/lib/api-auth', () => ({
   withSessionAuth:
     (handler: (request: NextRequest, auth: unknown) => Promise<Response>) =>
@@ -20,6 +24,7 @@ vi.mock('@/lib/app-session-user', () => ({
   resolveAuthenticatedSessionUser: session.resolve,
 }));
 vi.mock('@tuturuuu/supabase/next/server', () => ({
+  createAdminClient: session.admin,
   createClient: session.client,
 }));
 vi.mock('next/server', async (original) => ({
@@ -135,6 +140,7 @@ describe.skipIf(!enabled)(
         authError: null,
       }));
       session.client.mockResolvedValue(client);
+      session.admin.mockResolvedValue(admin);
     });
     afterAll(async () => {
       if (!admin || !user) return;

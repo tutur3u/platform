@@ -86,3 +86,50 @@ export function createWorkspaceAccessClient(store: WorkspaceAccessStore) {
 
   return client as unknown as TypedSupabaseClient;
 }
+
+export type StoredTaskList = {
+  id: string;
+  name: string;
+  status: string;
+  board: { id: string; name: string; ws_id: string };
+};
+
+/**
+ * The same client, which also answers `task_lists` reads by id with the list
+ * and its board: a list of rows for `in`, one row or null for `eq`.
+ */
+export function createTaskListAccessClient(
+  store: WorkspaceAccessStore,
+  lists: ReadonlyArray<StoredTaskList>,
+  listsError: { message: string } | null = null
+) {
+  const access = createWorkspaceAccessClient(store) as unknown as {
+    from(table: string): unknown;
+  };
+
+  const client = {
+    from(table: string) {
+      if (table !== 'task_lists') return access.from(table);
+      return {
+        select: () => ({
+          in: async (_column: string, ids: string[]) => ({
+            data: listsError
+              ? null
+              : lists.filter((list) => ids.includes(list.id)),
+            error: listsError,
+          }),
+          eq: (_column: string, id: string) => ({
+            maybeSingle: async () => ({
+              data: listsError
+                ? null
+                : (lists.find((list) => list.id === id) ?? null),
+              error: listsError,
+            }),
+          }),
+        }),
+      };
+    },
+  };
+
+  return client as unknown as TypedSupabaseClient;
+}

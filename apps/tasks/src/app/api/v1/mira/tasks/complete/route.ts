@@ -3,7 +3,11 @@
  * POST /api/v1/mira/tasks/complete - Complete a task and award XP
  */
 
-import { createClient } from '@tuturuuu/supabase/next/server';
+import {
+  createAdminClient,
+  createClient,
+} from '@tuturuuu/supabase/next/server';
+import { canReadWorkspaceTasks } from '@tuturuuu/utils/workspace-task-read-access';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { resolveAuthenticatedSessionUser } from '@/lib/app-session-user';
@@ -93,17 +97,12 @@ export async function POST(request: Request) {
       (t) => t.task_id === task_id
     );
 
-    if (!taskFromRpc) {
-      return NextResponse.json(
-        { error: 'Task not found or you do not have access' },
-        { status: 404 }
-      );
-    }
-
-    // Get list and board info
+    // The list and its board give the workspace the task belongs to. The admin
+    // client resolves it, so the check does not depend on row-level security.
+    const sbAdmin = await createAdminClient({ noCookie: true });
     let listInfo: TaskList | null = null;
-    if (taskFromRpc.task_list_id) {
-      const { data: listData } = await supabase
+    if (taskFromRpc?.task_list_id) {
+      const { data: listData, error: listError } = await sbAdmin
         .from('task_lists')
         .select(
           `
@@ -119,7 +118,21 @@ export async function POST(request: Request) {
         )
         .eq('id', taskFromRpc.task_list_id)
         .maybeSingle();
-      listInfo = listData as unknown as TaskList;
+      if (listError) throw listError;
+      listInfo = listData as unknown as TaskList | null;
+    }
+
+    // Completing a task needs a current membership in its workspace.
+    const taskWsId = listInfo?.board?.ws_id;
+    if (
+      !taskFromRpc ||
+      !taskWsId ||
+      !(await canReadWorkspaceTasks(sbAdmin, user.id, taskWsId))
+    ) {
+      return NextResponse.json(
+        { error: 'Task not found or you do not have access' },
+        { status: 404 }
+      );
     }
 
     // Find a "done" or "closed" list to move the task to

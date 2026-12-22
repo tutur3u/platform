@@ -15,7 +15,10 @@ import {
   withCoMemberDisplayName,
 } from '@/lib/co-member-display-names';
 import { normalizeWorkspaceId } from '@/lib/workspace-helper';
-import { canReadWorkspaceTasks } from '@tuturuuu/utils/workspace-task-read-access';
+import {
+  canReadWorkspaceTasks,
+  filterReadableWorkspaceTasks,
+} from '@tuturuuu/utils/workspace-task-read-access';
 
 const TASKS_APP_SESSION_AUTH = {
   targetApp: 'tasks',
@@ -133,13 +136,10 @@ export const GET = withSessionAuth(
 
       // An app-session caller runs as the service role, which the RPC's own
       // workspace check does not cover, so the scope is authorized here.
+      const sbAdmin = await createAdminClient({ noCookie: true });
       if (
         normalizedWsId &&
-        !(await canReadWorkspaceTasks(
-          await createAdminClient({ noCookie: true }),
-          user.id,
-          normalizedWsId
-        ))
+        !(await canReadWorkspaceTasks(sbAdmin, user.id, normalizedWsId))
       ) {
         return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
       }
@@ -188,7 +188,14 @@ export const GET = withSessionAuth(
         );
       }
 
-      const rpcTasks = rpcResult.data ?? [];
+      // A personal dashboard spans workspaces: keep the tasks of those the
+      // user belongs to now.
+      const rpcTasks = await filterReadableWorkspaceTasks(
+        sbAdmin,
+        user.id,
+        (rpcResult.data ?? []) as RpcTaskRow[],
+        rowWorkspaceId
+      );
       if (rpcTasks.length === 0) {
         return NextResponse.json({
           overdue: [],
@@ -202,12 +209,12 @@ export const GET = withSessionAuth(
         (boardListOverridesResult.data as UserBoardListOverride[] | null) ?? [];
 
       const assigneeNames = await resolveAssigneeNamesByWorkspace(
-        rpcTasks as RpcTaskRow[],
+        rpcTasks,
         user.id
       );
 
       // Map RPC results to TaskWithRelations shape
-      const allTasksWithRelations = (rpcTasks as RpcTaskRow[]).map((row) => {
+      const allTasksWithRelations = rpcTasks.map((row) => {
         const override: TaskUserOverride | null =
           row.override_self_managed != null
             ? {

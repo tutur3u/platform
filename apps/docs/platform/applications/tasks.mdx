@@ -347,9 +347,17 @@ the client as an argument, reads only `workspaces` and `workspace_members`, and
 works on schemas without the RPC changes. A lookup error is thrown, never read
 as a denial or an admit.
 
+A list for a personal workspace spans every workspace where the user has
+assigned tasks. An assigned task is listed, and can be completed from Mira,
+while the user can read that task's workspace by the rule above. Guests keep
+the tasks assigned to them. `filterReadableWorkspaceTasks`, in the same module,
+applies the rule to rows from several workspaces and checks each workspace
+once.
+
 | Surface | Refusal |
 | --- | --- |
 | Tasks `/api/v1/users/me/tasks`, `/api/v1/mira/tasks` | generic 403 before the RPC; an RPC `42501` is also a 403 |
+| Tasks `/api/v1/mira/tasks/complete` | the same 404 as for an unknown task |
 | Tasks `/api/v1/workspaces/[wsId]/task-progress/*` | 403 `Workspace access denied`, 500 on a lookup error |
 | Calendar `schedulable-tasks`, `schedule`, `schedule/preview` | the route's existing 403 and 500 messages |
 | Smart-scheduling loader in `@tuturuuu/tasks-ui` | no tasks |

@@ -9,7 +9,10 @@ import {
 } from '@tuturuuu/supabase/next/server';
 import { connection, NextResponse } from 'next/server';
 import { resolveAuthenticatedSessionUser } from '@/lib/app-session-user';
-import { canReadWorkspaceTasks } from '@tuturuuu/utils/workspace-task-read-access';
+import {
+  canReadWorkspaceTasks,
+  filterReadableWorkspaceTasks,
+} from '@tuturuuu/utils/workspace-task-read-access';
 
 interface RpcTask {
   task_id: string;
@@ -59,13 +62,10 @@ export async function GET(request: Request) {
 
     // An app-session caller runs as the service role, which the RPC's own
     // workspace check does not cover, so the scope is authorized here.
+    const sbAdmin = await createAdminClient({ noCookie: true });
     if (
       workspaceFilter &&
-      !(await canReadWorkspaceTasks(
-        await createAdminClient({ noCookie: true }),
-        user.id,
-        workspaceFilter
-      ))
+      !(await canReadWorkspaceTasks(sbAdmin, user.id, workspaceFilter))
     ) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
@@ -95,18 +95,20 @@ export async function GET(request: Request) {
     }
 
     // Get unique list IDs to fetch list/board info
+    const candidateTasks = (rpcTasks as RpcTask[]) || [];
     const listIds = [
       ...new Set(
-        ((rpcTasks as RpcTask[]) || [])
+        candidateTasks
           .map((t) => t.task_list_id)
           .filter((id): id is string => id !== null)
       ),
     ];
 
-    // Fetch list and board data
+    // Fetch list and board data. The admin client resolves the workspace of
+    // every task; only tasks in a workspace the user belongs to are returned.
     const listsMap = new Map<string, TaskList>();
     if (listIds.length > 0) {
-      const { data: listsData } = await supabase
+      const { data: listsData, error: listsError } = await sbAdmin
         .from('task_lists')
         .select(
           `
@@ -121,18 +123,27 @@ export async function GET(request: Request) {
         `
         )
         .in('id', listIds);
+      if (listsError) throw listsError;
 
-      if (listsData) {
-        for (const list of listsData as unknown as TaskList[]) {
-          listsMap.set(list.id, list);
-        }
+      for (const list of (listsData ?? []) as unknown as TaskList[]) {
+        listsMap.set(list.id, list);
       }
     }
+
+    const readableTasks = await filterReadableWorkspaceTasks(
+      sbAdmin,
+      user.id,
+      candidateTasks,
+      (task) =>
+        task.task_list_id
+          ? listsMap.get(task.task_list_id)?.board?.ws_id
+          : undefined
+    );
 
     // Map tasks to the simplified format (include list_status for filtering)
     // Note: We do NOT filter out closed/deleted tasks here to match the Tasks page behavior.
     // The RPC function already handles p_include_deleted: false.
-    const tasks = ((rpcTasks as RpcTask[]) || []).map((task) => {
+    const tasks = readableTasks.map((task) => {
       const list = task.task_list_id ? listsMap.get(task.task_list_id) : null;
       return {
         id: task.task_id,

@@ -44,3 +44,34 @@ export async function canReadWorkspaceTasks(
   if (membershipError) throw membershipError;
   return membership !== null;
 }
+
+/**
+ * Keeps the rows whose task belongs to a workspace `userId` may read, in their
+ * original order. A row without a workspace id is dropped.
+ *
+ * A task list for a personal workspace spans every workspace the user has
+ * tasks in, so each distinct workspace is checked once with
+ * `canReadWorkspaceTasks`. Pass the admin client, as above; a failed lookup
+ * throws.
+ */
+export async function filterReadableWorkspaceTasks<Row>(
+  client: TypedSupabaseClient,
+  userId: string,
+  rows: readonly Row[],
+  workspaceIdOf: (row: Row) => string | null | undefined
+): Promise<Row[]> {
+  const wsIds = [
+    ...new Set(
+      rows.map(workspaceIdOf).filter((wsId): wsId is string => Boolean(wsId))
+    ),
+  ];
+  const allowed = await Promise.all(
+    wsIds.map((wsId) => canReadWorkspaceTasks(client, userId, wsId))
+  );
+  const readable = new Set(wsIds.filter((_, index) => allowed[index]));
+
+  return rows.filter((row) => {
+    const wsId = workspaceIdOf(row);
+    return Boolean(wsId && readable.has(wsId));
+  });
+}

@@ -10,6 +10,36 @@ function createTasksQuery(data: unknown) {
   return query;
 }
 
+const USER_ID = '33333333-3333-4333-8333-333333333333';
+const SOURCE_WS_ID = '22222222-2222-4222-8222-222222222222';
+const FORMER_WS_ID = '77777777-7777-4777-8777-777777777777';
+
+/** The access reads: two team workspaces, with a member row in one. */
+function createAccessQuery(table: string) {
+  const filters: Record<string, string> = {};
+  const query: Record<string, unknown> = {
+    eq: vi.fn((column: string, value: string) => {
+      filters[column] = value;
+      return query;
+    }),
+    maybeSingle: vi.fn(async () => ({
+      data:
+        table === 'workspaces'
+          ? { personal: false, creator_id: 'someone-else' }
+          : filters.ws_id === SOURCE_WS_ID && filters.user_id === USER_ID
+            ? { user_id: USER_ID }
+            : null,
+      error: null,
+    })),
+    select: vi.fn(() => query),
+  };
+
+  return query;
+}
+
+const isAccessTable = (table: string) =>
+  table === 'workspaces' || table === 'workspace_members';
+
 describe('fetchSchedulableTasksForWorkspace', () => {
   it('fetches full admin task rows only for access-filtered schedulable task IDs', async () => {
     const tasksQuery = createTasksQuery([
@@ -18,13 +48,14 @@ describe('fetchSchedulableTasksForWorkspace', () => {
         name: 'Allowed roadmap task',
         task_lists: {
           workspace_boards: {
-            ws_id: 'source-ws',
+            ws_id: SOURCE_WS_ID,
           },
         },
       },
     ]);
     const sbAdmin = {
       from: vi.fn((table: string) => {
+        if (isAccessTable(table)) return createAccessQuery(table);
         if (table !== 'tasks') {
           throw new Error(`Unexpected table: ${table}`);
         }
@@ -71,7 +102,7 @@ describe('fetchSchedulableTasksForWorkspace', () => {
     const tasks = await fetchSchedulableTasksForWorkspace({
       isPersonalWorkspace: true,
       sbAdmin,
-      userId: 'user-1',
+      userId: USER_ID,
       wsId: 'calendar-ws',
     });
 
@@ -85,7 +116,7 @@ describe('fetchSchedulableTasksForWorkspace', () => {
       p_filter_ws_ids: undefined,
       p_include_deleted: false,
       p_list_statuses: ['not_started', 'active', 'review', 'done'],
-      p_user_id: 'user-1',
+      p_user_id: USER_ID,
       p_ws_id: 'calendar-ws',
     });
     expect(sbAdmin.from).toHaveBeenCalledWith('tasks');
@@ -100,7 +131,7 @@ describe('fetchSchedulableTasksForWorkspace', () => {
         min_split_duration_minutes: 15,
         name: 'Allowed roadmap task',
         total_duration: 90,
-        ws_id: 'source-ws',
+        ws_id: SOURCE_WS_ID,
       },
     ]);
   });
@@ -117,11 +148,47 @@ describe('fetchSchedulableTasksForWorkspace', () => {
     const tasks = await fetchSchedulableTasksForWorkspace({
       isPersonalWorkspace: false,
       sbAdmin,
-      userId: 'user-1',
+      userId: USER_ID,
       wsId: 'workspace-ws',
     });
 
     expect(tasks).toEqual([]);
     expect(sbAdmin.from).not.toHaveBeenCalled();
+  });
+
+  it('returns only tasks of workspaces the user belongs to now', async () => {
+    const scheduled = (id: string) => ({
+      sched_auto_schedule: true,
+      sched_total_duration: 90,
+      task_id: id,
+      task_name: id,
+    });
+    const task = (id: string, wsId: string) => ({
+      id,
+      name: id,
+      task_lists: { workspace_boards: { ws_id: wsId } },
+    });
+    const tasksQuery = createTasksQuery([
+      task('task-current', SOURCE_WS_ID),
+      task('task-former', FORMER_WS_ID),
+    ]);
+    const sbAdmin = {
+      from: vi.fn((table: string) =>
+        isAccessTable(table) ? createAccessQuery(table) : tasksQuery
+      ),
+      rpc: vi.fn().mockResolvedValue({
+        data: [scheduled('task-current'), scheduled('task-former')],
+        error: null,
+      }),
+    };
+
+    const tasks = await fetchSchedulableTasksForWorkspace({
+      isPersonalWorkspace: true,
+      sbAdmin,
+      userId: USER_ID,
+      wsId: 'calendar-ws',
+    });
+
+    expect(tasks.map((item) => item.id)).toEqual(['task-current']);
   });
 });
