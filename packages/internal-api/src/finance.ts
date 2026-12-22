@@ -711,7 +711,7 @@ export interface FinanceBudgetUpsertPayload {
   alert_threshold?: number | null;
   category_id?: string | null;
   wallet_id?: string | null;
-  /** Currency of the limit, set once. The report currency when left out. */
+  /** Currency of the limit, set once. The workspace currency when left out. */
   currency?: string;
 }
 

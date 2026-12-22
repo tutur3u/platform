@@ -16,12 +16,12 @@ insert into private.workspace_wallets(id, ws_id, name, currency) values
   (pg_temp.fbp(20), pg_temp.fbp(10), 'Main', 'VND'),
   (pg_temp.fbp(21), pg_temp.fbp(10), 'Savings', 'VND'),
   (pg_temp.fbp(22), pg_temp.fbp(11), 'Other', 'VND');
-insert into public.finance_budgets(id, ws_id, name, amount, period, start_date, end_date) values
-  (pg_temp.fbp(30), pg_temp.fbp(10), 'Monthly', 5000000, 'monthly', '2026-11-01', null),
-  (pg_temp.fbp(31), pg_temp.fbp(10), 'Yearly', 90000000, 'yearly', '2026-11-01', null),
-  (pg_temp.fbp(32), pg_temp.fbp(10), 'Custom', 90000000, 'custom', '2026-11-01', null),
-  (pg_temp.fbp(33), pg_temp.fbp(10), 'Mid-month', 5000000, 'monthly', '2026-11-15', '2026-12-10'),
-  (pg_temp.fbp(34), pg_temp.fbp(11), 'Other', 5000000, 'monthly', '2026-11-01', null);
+insert into public.finance_budgets(id, ws_id, name, amount, period, start_date, end_date, currency) values
+  (pg_temp.fbp(30), pg_temp.fbp(10), 'Monthly', 5000000, 'monthly', '2026-11-01', null, 'VND'),
+  (pg_temp.fbp(31), pg_temp.fbp(10), 'Yearly', 90000000, 'yearly', '2026-11-01', null, 'VND'),
+  (pg_temp.fbp(32), pg_temp.fbp(10), 'Custom', 90000000, 'custom', '2026-11-01', null, 'VND'),
+  (pg_temp.fbp(33), pg_temp.fbp(10), 'Mid-month', 5000000, 'monthly', '2026-11-15', '2026-12-10', 'VND'),
+  (pg_temp.fbp(34), pg_temp.fbp(11), 'Other', 5000000, 'monthly', '2026-11-01', null, 'VND');
 insert into public.wallet_transactions(id, wallet_id, amount, taken_at) values
   (pg_temp.fbp(40), pg_temp.fbp(20), -4000000, '2026-11-05 05:00:00+00'),
   -- 1 December 06:30 in the workspace, still 30 November in UTC.
