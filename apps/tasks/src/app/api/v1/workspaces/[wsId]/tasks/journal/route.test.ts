@@ -15,10 +15,12 @@ const taskProjectsEq = vi.fn();
 const taskProjectTasksInsert = vi.fn();
 const taskLabelsInsert = vi.fn();
 const taskAssigneesInsert = vi.fn();
+const assigneeMembersIn = vi.fn();
 const resolvePlanModel = vi.fn();
 const checkAiCredits = vi.fn();
 const generateObject = vi.fn();
 const normalizeWorkspaceId = vi.fn();
+const ASSIGNEE = '33333333-3333-4333-8333-333333333333';
 
 const createQueryBuilder = (resolver: ReturnType<typeof vi.fn>) => ({
   eq: vi.fn(() => ({
@@ -121,6 +123,8 @@ const adminClient = {
         return {
           insert: taskAssigneesInsert,
         };
+      case 'workspace_members':
+        return { select: () => ({ eq: () => ({ in: assigneeMembersIn }) }) };
       default:
         throw new Error(`Unexpected admin table: ${table}`);
     }
@@ -538,6 +542,58 @@ describe('task journal route', () => {
     expect(response.status).toBe(201);
     expect(adminClient.from).toHaveBeenCalledWith('task_projects');
     expect(userClient.from).not.toHaveBeenCalledWith('task_projects');
+  });
+
+  it.each([
+    ['members', { data: [{ user_id: ASSIGNEE }], error: null }, 201],
+    ['nobody', { data: [], error: null }, 201],
+    ['an error', { data: null, error: { message: 'fixture' } }, 500],
+  ])('assigns only what the lookup returns: %s', async (_, found, status) => {
+    normalizeWorkspaceId.mockResolvedValue('ws-1');
+    resolveSession.mockResolvedValue({
+      user: { id: 'user-1' },
+      authError: null,
+      supabase: userClient,
+    });
+    workspaceMemberMaybeSingle.mockResolvedValue({
+      data: { type: 'MEMBER' as const },
+      error: null,
+    });
+    listMaybeSingle.mockResolvedValue({
+      data: { id: 'list-1', name: 'Inbox' },
+      error: null,
+    });
+    workspaceLabelsEq.mockResolvedValue({ data: [], error: null });
+    taskProjectsEq.mockResolvedValue({ data: [], error: null });
+    tasksInsertSelect.mockResolvedValue({
+      data: [{ id: 'task-1' }],
+      error: null,
+    });
+    assigneeMembersIn.mockResolvedValue(found);
+
+    const { POST } =
+      await import('@/app/api/v1/workspaces/[wsId]/tasks/journal/route');
+    const response = await POST(
+      new Request('http://localhost/api/v1/workspaces/ws-1/tasks/journal', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          assigneeIds: [ASSIGNEE],
+          entry: 'Follow up',
+          listId: 'list-1',
+          tasks: [{ title: 'Follow up' }],
+        }),
+      }),
+      { params: Promise.resolve({ wsId: 'ws-1' }) }
+    );
+
+    expect(response.status).toBe(status);
+    expect(tasksInsert).toHaveBeenCalledTimes(status === 201 ? 1 : 0);
+    expect(taskAssigneesInsert.mock.calls).toEqual(
+      found.data?.length
+        ? [[[{ task_id: 'task-1', user_id: ASSIGNEE }]]]
+        : []
+    );
   });
 
   it('normalizes personal workspace aliases before verifying list access', async () => {

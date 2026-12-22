@@ -41,6 +41,7 @@ import utc from 'dayjs/plugin/utc';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { resolveAuthenticatedSessionUser } from '@/lib/app-session-user';
+import { assignJournalTasks, loadJournalAssigneeIds } from './assignees';
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
@@ -884,6 +885,18 @@ export async function POST(
       );
     }
 
+    const validAssigneeIds = await loadJournalAssigneeIds(
+      sbAdmin,
+      wsId,
+      assigneeIds
+    );
+    if (!validAssigneeIds) {
+      return NextResponse.json(
+        { error: 'Failed to validate task assignees' },
+        { status: 500 }
+      );
+    }
+
     const ensureLabelId = async (label: ProvidedLabel) => {
       if (label.id) {
         return validLabelIds.has(label.id) ? label.id : null;
@@ -1092,23 +1105,7 @@ export async function POST(
     }
 
     // Assign users to tasks (e.g. auto-assign to creator)
-    const validAssigneeIds = (assigneeIds ?? []).filter(Boolean);
-    if (validAssigneeIds.length > 0 && insertedTasks.length > 0) {
-      const assigneeAssignments = insertedTasks.flatMap((task) =>
-        validAssigneeIds.map((uid) => ({
-          task_id: task.id,
-          user_id: uid,
-        }))
-      );
-
-      const { error: assigneeInsertError } = await sbAdmin
-        .from('task_assignees')
-        .insert(assigneeAssignments);
-
-      if (assigneeInsertError) {
-        console.error('Error assigning users to tasks:', assigneeInsertError);
-      }
-    }
+    await assignJournalTasks(sbAdmin, insertedTasks, validAssigneeIds);
 
     return NextResponse.json(
       {
