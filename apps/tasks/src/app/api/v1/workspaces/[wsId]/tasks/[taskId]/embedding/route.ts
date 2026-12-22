@@ -162,7 +162,7 @@ export async function POST(request: Request, { params }: Params) {
     if (updateError) {
       console.error('Error updating task embedding:', updateError);
       return NextResponse.json(
-        { message: 'Error updating embedding', error: updateError.message },
+        { message: 'Error updating embedding' },
         { status: 500 }
       );
     }
@@ -178,10 +178,7 @@ export async function POST(request: Request, { params }: Params) {
   } catch (error) {
     console.error('Error generating embedding:', error);
     return NextResponse.json(
-      {
-        message: 'Internal server error',
-        error: error instanceof Error ? error.message : 'Unknown error',
-      },
+      { message: 'Internal server error' },
       { status: 500 }
     );
   }

@@ -285,6 +285,35 @@ describe('chat google summary route workspace authorization', () => {
   });
 
   it.each([
+    ['chat', 'chatMaybeSingle'],
+    ['message', 'messageOrder'],
+    ['summary', 'updateMaybeSingle'],
+  ] as const)(
+    'answers a failed %s query with a general message',
+    async (_name, query) => {
+      const supabase = createSupabase();
+      supabase[query].mockResolvedValueOnce({
+        data: null,
+        error: { code: '42501', message: 'fixture database detail' },
+      } as never);
+      const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+      const response = await createPATCH({
+        resolveAuth: async () => ({
+          ok: true,
+          supabase: supabase as never,
+          user: { id: 'user' } as never,
+        }),
+      })(request({ id: 'chat-1' }));
+
+      expect(response.status).toBe(500);
+      await expect(response.text()).resolves.toBe('Internal Server Error');
+      expect(log).toHaveBeenCalledOnce();
+      log.mockRestore();
+    }
+  );
+
+  it.each([
     ['malformed workspace', 422],
     ['workspace nonmember', 403],
     ['membership lookup error', 500],
