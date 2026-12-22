@@ -6,10 +6,15 @@ import { defaultActiveHours } from '@tuturuuu/ai/scheduling/default';
 import type { Task } from '@tuturuuu/ai/scheduling/types';
 import { createClient } from '@tuturuuu/supabase/next/server';
 import type { TaskPriority } from '@tuturuuu/types/primitives/Priority';
+import { EncryptionUnavailableError } from '@tuturuuu/utils/encryption';
 import { verifyWorkspaceMembershipType } from '@tuturuuu/utils/workspace-helper';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { resolveAuthenticatedSessionUser } from '@/lib/app-session-user';
+import {
+  encryptEventForStorage,
+  getWorkspaceKeyForWrite,
+} from '@/lib/workspace-encryption';
 
 // Calendar hours type for task scheduling (matches database enum)
 type CalendarHoursType = 'work_hours' | 'personal_hours' | 'meeting_hours';
@@ -111,6 +116,10 @@ export async function POST(
       priority,
     } = parsedBody.data;
 
+    // The task is also stored as calendar events, so check the workspace key
+    // before the task is created.
+    const workspaceKey = await getWorkspaceKeyForWrite(wsId);
+
     // 3. Prepare task data for insertion
     const taskToInsert = {
       creator_id: user.id,
@@ -198,22 +207,28 @@ export async function POST(
     };
 
     const taskChunks = prepareTaskChunks([taskToSplit]);
-    console.log('Prepared task chunks:', taskChunks);
-
     const { events: newScheduledEvents } = scheduleTasks(
       taskChunks,
       defaultActiveHours
     );
 
     if (newScheduledEvents.length > 0) {
-      const insertData = newScheduledEvents.map((event) => ({
-        ws_id: wsId,
-        task_id: event.taskId,
-        title: event.name,
-        start_at: event.range.start.toISOString(),
-        end_at: event.range.end.toISOString(),
-        locked: false,
-      }));
+      const insertData = await Promise.all(
+        newScheduledEvents.map((event) =>
+          encryptEventForStorage(
+            wsId,
+            {
+              ws_id: wsId,
+              task_id: event.taskId,
+              title: event.name,
+              start_at: event.range.start.toISOString(),
+              end_at: event.range.end.toISOString(),
+              locked: false,
+            },
+            workspaceKey
+          )
+        )
+      );
 
       const { error: insertError } = await supabase
         .from('workspace_calendar_events')
@@ -234,6 +249,15 @@ export async function POST(
     if (e instanceof SyntaxError) {
       return NextResponse.json(
         { error: 'Invalid JSON in request body' },
+        { status: 400 }
+      );
+    }
+    if (e instanceof EncryptionUnavailableError) {
+      return NextResponse.json(
+        {
+          error: 'Workspace encryption key is unavailable',
+          code: 'E2EE_KEY_UNAVAILABLE',
+        },
         { status: 400 }
       );
     }
