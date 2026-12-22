@@ -13,6 +13,7 @@ import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
 import { useMemo } from 'react';
 import { useForm } from 'react-hook-form';
+import { localToday } from '../shared/local-today';
 import { usePickerWallets } from '../wallets/use-picker-wallets';
 import {
   BudgetAmountFields,
@@ -63,7 +64,7 @@ export function BudgetForm({
       description: '',
       amount: '',
       period: 'monthly',
-      start_date: new Date().toISOString().split('T')[0],
+      start_date: localToday(),
       end_date: '',
       alert_threshold: '80',
       category_id: NO_CATEGORY_VALUE,

@@ -30,6 +30,7 @@ import {
 import { Input } from '../../input';
 import { toast } from '../../sonner';
 import { Textarea } from '../../textarea';
+import { localToday } from '../shared/local-today';
 import { selectableWallets } from '../wallets/wallet-archive';
 import {
   createDebtLoanFormSchema,
@@ -73,8 +74,7 @@ export function DebtLoanForm({
       interest_type: (data?.interest_type || undefined) as
         | InterestCalculationType
         | undefined,
-      start_date:
-        data?.start_date || new Date().toISOString().split('T')[0] || '',
+      start_date: data?.start_date || localToday(),
       due_date: data?.due_date || '',
       wallet_id: data?.wallet_id || '',
     },

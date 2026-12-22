@@ -13,6 +13,7 @@ import { Form } from '@tuturuuu/ui/form';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
 import { useForm } from 'react-hook-form';
+import { localToday } from '../shared/local-today';
 import { usePickerWallets } from '../wallets/use-picker-wallets';
 import { RecurringFormFields } from './form-fields';
 import {
@@ -64,7 +65,7 @@ export function RecurringTransactionForm({
           wallet_id: '',
           category_id: NO_CATEGORY_VALUE,
           frequency: 'monthly',
-          start_date: new Date().toISOString().split('T')[0],
+          start_date: localToday(),
           end_date: '',
         },
   });
@@ -117,7 +118,7 @@ export function RecurringTransactionForm({
         />
 
         <div className="flex justify-end">
-          <Button type="submit">
+          <Button disabled={form.formState.isSubmitting} type="submit">
             {isEditing ? t('update_transaction') : t('create_transaction')}
           </Button>
         </div>
