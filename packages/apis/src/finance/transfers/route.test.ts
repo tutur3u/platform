@@ -11,7 +11,6 @@ const mocks = vi.hoisted(() => {
   const walletIn = vi.fn();
   const adminTransactionSelectIn = vi.fn();
   const adminTransactionUpsert = vi.fn();
-  const sessionTransactionWalletIn = vi.fn();
   const transactionInsertSingle = vi.fn();
   const transferInsert = vi.fn();
   const transferDeleteSecondEq = vi.fn();
@@ -42,16 +41,6 @@ const mocks = vi.hoisted(() => {
               eq: vi.fn(() => ({
                 maybeSingle: vi.fn(),
               })),
-            })),
-          })),
-        };
-      }
-
-      if (table === 'wallet_transactions') {
-        return {
-          select: vi.fn(() => ({
-            in: vi.fn(() => ({
-              in: sessionTransactionWalletIn,
             })),
           })),
         };
@@ -156,7 +145,6 @@ const mocks = vi.hoisted(() => {
     linkedUserSingle,
     normalizeWorkspaceId,
     sessionSupabase,
-    sessionTransactionWalletIn,
     tagInsert,
     tagDeleteIn,
     transactionInsertSingle,
@@ -251,19 +239,6 @@ describe('transfers route', () => {
           is_amount_confidential: false,
           is_category_confidential: false,
           is_description_confidential: false,
-          wallet_id: '22222222-2222-2222-2222-222222222222',
-        },
-      ],
-      error: null,
-    });
-    mocks.sessionTransactionWalletIn.mockResolvedValue({
-      data: [
-        {
-          id: '11111111-1111-4111-8111-111111111111',
-          wallet_id: '11111111-1111-1111-1111-111111111111',
-        },
-        {
-          id: '22222222-2222-4222-8222-222222222222',
           wallet_id: '22222222-2222-2222-2222-222222222222',
         },
       ],

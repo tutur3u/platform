@@ -27,6 +27,7 @@ const WS = '11111111-1111-4111-8111-111111111111';
 const FOREIGN = '22222222-2222-4222-8222-222222222222';
 const ID = '33333333-3333-4333-8333-333333333333';
 const W2 = '44444444-4444-4444-8444-444444444444';
+const W3 = '66666666-6666-4666-8666-666666666666';
 const T2 = '55555555-5555-4555-8555-555555555555';
 
 function query(table: string) {
@@ -137,6 +138,23 @@ const request = (body: unknown, method = 'POST') =>
     body: JSON.stringify(body),
     headers: { 'Content-Type': 'application/json' },
   });
+
+// Moves the destination side of the stored ID -> W2 transfer to W3.
+const moveTransfer = async (method: 'PUT' | 'PATCH') =>
+  (await import('./transfers/route.js'))[method](
+    request(
+      {
+        origin_transaction_id: ID,
+        destination_transaction_id: T2,
+        origin_wallet_id: ID,
+        destination_wallet_id: W3,
+        amount: 10,
+        taken_at: '2026-01-01',
+      },
+      method
+    ),
+    params
+  );
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -410,6 +428,32 @@ describe('finance write boundaries', () => {
         ).status
       ).toBe(200);
       expect(state.writes).toContain('wallet_transaction_tags');
+    }
+  );
+  it.each(['PUT', 'PATCH'] as const)(
+    'moves an existing transfer to another wallet on %s',
+    async (method) => {
+      if (method === 'PATCH') state.rows.workspace_wallet_transfers = [];
+      state.rows.workspace_wallets?.push({
+        id: W3,
+        ws_id: WS,
+        currency: 'USD',
+      });
+      expect((await moveTransfer(method)).status).toBe(200);
+      expect(state.writes).toContain('wallet_transactions');
+    }
+  );
+  it.each(['PUT', 'PATCH'] as const)(
+    'refuses %s for transfer rows stored in another workspace',
+    async (method) => {
+      if (method === 'PATCH') state.rows.workspace_wallet_transfers = [];
+      state.rows.workspace_wallets = [
+        { id: ID, ws_id: WS, currency: 'USD' },
+        { id: W3, ws_id: WS, currency: 'USD' },
+        { id: W2, ws_id: FOREIGN, currency: 'USD' },
+      ];
+      expect((await moveTransfer(method)).status).toBe(404);
+      expect(state.writes).toEqual([]);
     }
   );
   const whitelist = (...walletIds: string[]) => {

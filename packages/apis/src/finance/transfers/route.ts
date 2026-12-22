@@ -65,7 +65,7 @@ export async function PATCH(
 
   if (access.response) return access.response;
 
-  const { normalizedWsId, permissions, sbAdmin, supabase } = access.context;
+  const { normalizedWsId, permissions, sbAdmin } = access.context;
 
   if (permissions.withoutPermission('update_transactions')) {
     return NextResponse.json(
@@ -222,24 +222,6 @@ export async function PATCH(
   const destinationAmount = isCrossCurrency
     ? data.destination_amount!
     : data.amount;
-
-  const { data: transferTransactions, error: transferTransactionsError } =
-    await supabase
-      .from('wallet_transactions')
-      .select('id, wallet_id')
-      .in('id', pairTransactionIds)
-      .in('wallet_id', [data.origin_wallet_id, data.destination_wallet_id]);
-
-  if (
-    transferTransactionsError ||
-    !transferTransactions ||
-    transferTransactions.length !== 2
-  ) {
-    return NextResponse.json(
-      { message: 'Transfer transactions not found' },
-      { status: 404 }
-    );
-  }
 
   const linkPayload = {
     from_transaction_id: data.origin_transaction_id,
@@ -498,24 +480,6 @@ export async function PUT(
   const destinationAmount = isCrossCurrency
     ? data.destination_amount!
     : data.amount;
-
-  const { data: transferTransactions, error: transferTransactionsError } =
-    await supabase
-      .from('wallet_transactions')
-      .select('id, wallet_id')
-      .in('id', pairTransactionIds)
-      .in('wallet_id', [data.origin_wallet_id, data.destination_wallet_id]);
-
-  if (
-    transferTransactionsError ||
-    !transferTransactions ||
-    transferTransactions.length !== 2
-  ) {
-    return NextResponse.json(
-      { message: 'Transfer transactions not found' },
-      { status: 404 }
-    );
-  }
 
   const originUpdate: {
     id: string;
