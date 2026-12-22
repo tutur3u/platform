@@ -298,10 +298,10 @@ module.exports = {
       },
     },
   'apps/web/src/app/api/v1/workspaces/[wsId]/tutoring/sessions/route.ts': {
-    ...endedReview,
-    digest: 'cac84fc9799b232eb9d41cbdf95949cab910e56efd9313cc0ca880e5efc09a40',
+    ...review,
+    digest: '7feedc377466cc4565a8288cae33f26e298d78030a4a399a9e346f1a306119bd',
     scope:
-      'GET, HEAD and POST require a Supabase cookie or access bearer or Contacts/Platform app session (including Platform-target CLI access) and tutoring enabled. GET and HEAD need view_user_groups and scope reads to the caller’s linked teacher unless they have view_payroll. POST needs update_user_groups_scores, the corresponding write scope and resolved actor, with class exclusions and weak-content policy enforced.',
+      'GET, HEAD and POST require a Supabase cookie or access bearer or Contacts/Platform app session (including Platform-target CLI access) and tutoring enabled. GET and HEAD need view_user_groups and scope reads to the caller’s linked teacher unless they have view_payroll. Email addresses are returned only with view_users_private_info or for the caller’s own person. POST needs update_user_groups_scores, the corresponding write scope and resolved actor, with class exclusions and weak-content policy enforced.',
     imports: {
       'packages/auth/src/cli-session.ts':
         '11211ca637eca42648e490c02cdaa69f59a1b4bd43449bf76cd0674efe31c7d6',
@@ -309,13 +309,13 @@ module.exports = {
       'apps/web/src/legacy-api-routes/head.ts':
         'cbf3f0378c43ef99f2424ead1fbfc8e2babcb3c0765723679176e67ebf998e6e',
       'apps/web/src/legacy-api-routes/v1/workspaces/[wsId]/tutoring/sessions/session-create-helpers.ts':
-        '0dccbc4689dcf8304e89578e9f9ac29e4f481226d41b140a5062ae7cb275f21f',
+        '3c386010c44a2025ca7b354d9f546bb09eb5380734ffc4ab174b1b7963a2f950',
       'apps/web/src/lib/tutoring/group-exclusion.ts':
         'b52fdc68bd121a709d0a5da11dbf98ef2d73f9d55a81ac844b1a1f2f66c3b961',
       'apps/web/src/lib/tutoring/module-gate.ts':
         '5a0b7f1ca8bf66276ceadaf32723f344b41fd23eedd3c12c2c91a93309b5e5e1',
       'apps/web/src/lib/tutoring/read-scope.ts':
-        '2059f54a229728eb80a5ac228faea06e39b1e02e52b4f19c00c72d3e2dd38cad',
+        '77320f11fd50dc71ca4c66255f9ce8001f27c15919829e35162d973f15677f36',
       'apps/web/src/lib/tutoring/route-access.ts':
         'd831c14ff2abc72c13a7f1495c9c68eb365646e1530c423744d992c68c002321',
       'apps/web/src/lib/tutoring/weak-content-access.ts':
