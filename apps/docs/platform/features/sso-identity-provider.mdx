@@ -429,7 +429,9 @@ design-system lead before the UI slices.
 | `sso_scim_push` | release | off everywhere |
 | `sso_app_launcher` | release | off everywhere |
 
-Add every flag to `config/feature-flag-catalog.json`. The per-client `enabled`
+Add every release flag to `config/feature-flag-catalog.json`. `SSO_SAML_ENABLED`
+is a deployment value on the Web Workers and stays out of the catalog, whose
+flags are read from the database or a mobile build. The per-client `enabled`
 column is a second independent gate.
 
 Rollout: there is no staging environment. Each piece ships dark to
@@ -487,7 +489,8 @@ receipt and an exact-SQL ACK.
 1. **S1 Multi-client and keyring (SAML)**: drop the env client pin, publish
    `pending` and `active` keys in metadata, add the async signer port, and build the
    Worker spike. Migration.
-2. **S2 Claude pilot**: catalog flag, operator runbook, the dark production
+2. **S2 Claude pilot**: [operator runbook](/platform/features/sso-claude-pilot-runbook),
+   the signer and Web publish paths, the dark production
    deploy of the signer Worker (fence `stopped`, flag off, client disabled),
    staff verification against the local Node-SAML SP, then the real Claude
    test connection (needs USER actions and an Iris ACK).

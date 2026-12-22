@@ -7,7 +7,10 @@ audience: developers
 
 <Note>
 **Status: not deployed.** `apps/sso-signer` (`tuturuuu-sso-signer`) has no
-routes, no workers.dev and no preview URLs, and no CI workflow publishes it.
+routes, no workers.dev and no preview URLs. `sso-signer-cloudflare.yaml` builds,
+checks and seals it, and publishes it only from an explicit dispatch that the
+protected `sso-signer-production` environment admits; see the
+[Claude SSO pilot runbook](/platform/features/sso-claude-pilot-runbook).
 `apps/web` calls it through
 `@tuturuuu/sso/signer-client` once an `SSO_SIGNER` service binding and its two
 keys exist; without them every sign-in is refused. Its shipped configuration refuses every sign
@@ -251,9 +254,9 @@ publishes, and `dist`) and fails when `unchecked-local` or
 `__SSO_SIGNER_UNCHECKED__` appears or when `.cloudflare/output` holds no
 script: a `dist`-only build is refused, because it is not what gets
 deployed. A clean build prints `build output clean: N script(s) checked`.
-Its own tests are `scripts/check-build-output.test.mjs`. No CI workflow builds this dark
-Worker yet; the deploy workflow that S2 adds must build it through this
-script.
+Its own tests are `scripts/check-build-output.test.mjs`. The publish workflow
+builds through this script, and `scripts/ci/verify-sso-signer-output.mjs` scans
+the sealed artifact again before a deploy.
 
 ### Unchecked runtime-test path
 
@@ -269,6 +272,9 @@ absent and that it refuses to sign in workerd with the unchecked bindings set.
 
 ## Configuration
 
+Each text value and the Hyperdrive ID come from a build variable of the same name
+(`SSO_SIGNER_HYPERDRIVE_ID` for the ID). An unset one ships as below.
+
 | Binding | Kind | Shipped value |
 | --- | --- | --- |
 | `SSO_SIGNER_ENV` | text | empty: names no object and every call answers `misconfigured`; `production` on the deployed Worker, `local` in workerd tests (there is no staging signer) |
@@ -280,7 +286,7 @@ absent and that it refuses to sign in workerd with the unchecked bindings set.
 | `SSO_SIGNER_DB` | Hyperdrive | placeholder id `000…0` (no configuration exists) |
 | `SSO_SIGNER_REQUEST_KEY` | secret | not provisioned |
 | `SSO_SIGNER_CONTROL_KEY` | secret | not provisioned |
-| `SSO_SIGNING_KEY_<KID>` | secret | not declared or provisioned |
+| `SSO_SIGNING_KEY_<KID>` | secret | declared for each kid in `SSO_SIGNER_KEYS`, so a version whose key is missing is refused; written by the release authority, never by CI |
 
 Key sets (`SSO_SIGNER_REQUEST_KEY`, `SSO_SIGNER_PERMIT_PUBLIC_KEY`,
 `SSO_SIGNER_CONTROL_KEY`) are one base64url 32-byte key, or JSON
@@ -302,9 +308,9 @@ metadata and the sign request's headers carry the nonce and the signature.
 - Bind each production kid to its client, protocol, certificate, the IdP entity
   ID, the SP entity ID and the SP's exact ACS URLs. List the same certificate's
   fingerprint for that client in Web's `SSO_SAML_TRUSTED_CERTIFICATES`.
-- Build with `bun run build` in `apps/sso-signer` (never a bare `vp build`,
-  which skips the output check) and deploy only that checked
-  `.cloudflare/output` artifact.
+- Publish through `sso-signer-cloudflare.yaml`. It builds with `bun run build`
+  in `apps/sso-signer` (never a bare `vp build`, which skips the output check)
+  and deploys only that sealed `.cloudflare/output` artifact.
 - After the migration applies, run this read-only check as `postgres` on
   production and keep its output with the release record:
 
@@ -409,9 +415,9 @@ Hyperdrive credential is ever committed.
    **caching disabled** and an origin connection limit of at most 8. A cached
    reply would outlive a revocation or a signature. The statement is already
    uncacheable by construction (above); the setting is defence in depth.
-4. **Binding.** In a reviewed change, replace the placeholder id of
-   `SSO_SIGNER_DB` with that configuration's id (an id, not a credential),
-   and set `SSO_SIGNER_TRANSACTION_CHECK` to `database`.
+4. **Binding.** Set the repository variable `SSO_SIGNER_HYPERDRIVE_ID` to that
+   configuration's id (an id, not a credential) and
+   `SSO_SIGNER_TRANSACTION_CHECK` to `database`, then publish the signer.
 5. **Acceptance.** In production, with the fence `running` only for the
    check and one enabled client with only the staff account assigned, sign one login end to end with a staff account, and
    check as `sso_signer` that `select 1 from private.sso_transactions` is
@@ -450,8 +456,9 @@ DNS and flag changes alike):
    every client disabled. Then write the production secrets and
    kid map (one key set per environment, above) and enable the transaction
    check.
-3. **Staff verification.** Set the fence to `running` through `ControlEntry`
-   for the verification window only, sign in with staff accounts against the
+3. **Staff verification.** Set the fence to `running` with
+   `sso-signer-fence.yaml`, which calls `ControlEntry` over a remote service
+   binding, for the verification window only, sign in with staff accounts against the
    local Node-SAML SP and then the pilot SP, and confirm the refusals (another
    environment, a replayed transaction, a stopped fence). Return the fence to
    `stopped` unless the pilot continues. An optional local `wrangler dev`
