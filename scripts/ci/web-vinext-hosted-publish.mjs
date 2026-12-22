@@ -40,7 +40,7 @@ import {
 } from './web-vinext-hosted-rollback.mjs';
 import {
   checkRestoredWebMounts,
-  sealedWebActiveMounts,
+  sealedPublishBindings,
   webMountPublicationCheck,
 } from './web-mount-publication.mjs';
 import {
@@ -693,7 +693,7 @@ export function readPublishPlan({ directory, sha, runId, families }) {
         dir,
         seal,
         digest: sealSha256,
-        activeMounts: sealedWebActiveMounts(dir),
+        ...sealedPublishBindings(family, dir),
       };
     }),
   };

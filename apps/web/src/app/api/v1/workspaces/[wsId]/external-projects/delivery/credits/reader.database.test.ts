@@ -5,7 +5,19 @@ import { PGlite } from '@electric-sql/pglite';
 import { expect, it, vi } from 'vitest';
 import { GET } from './route';
 
-const query = vi.hoisted(() => vi.fn());
+const query = vi.hoisted(() =>
+  Object.assign(vi.fn(), { end: async () => undefined })
+);
+vi.mock('@opennextjs/cloudflare/cloudflare-context', () => ({
+  getCloudflareContext: () => ({
+    env: {
+      CREDITS_HYPERDRIVE: {
+        connectionString: 'postgresql://reader@example.hyperdrive.local/db',
+      },
+    },
+    ctx: { waitUntil: () => undefined },
+  }),
+}));
 vi.mock('postgres', () => ({ default: () => query }));
 vi.mock('next/server', () => ({ connection: async () => undefined }));
 vi.mock('@/lib/rate-limit', () => ({
@@ -88,7 +100,6 @@ it('R3 rejects a PUBLIC definer reading auth.uid even when anon has the same gra
 
 it('executes the migration in an isolated fixture and reads as the actual restricted role', async () => {
   const db = new PGlite();
-  vi.stubEnv('CREDITS_READ_DATABASE_URL', 'postgres://reader@localhost/db');
   try {
     query.mockImplementation(
       async (parts: TemplateStringsArray, ...values: string[]) =>
@@ -279,7 +290,6 @@ it('executes the migration in an isolated fixture and reads as the actual restri
     );
     expect(await flag()).toEqual([{ public_credits_enabled: false }]);
   } finally {
-    vi.unstubAllEnvs();
     await db.close();
   }
 }, 60000);

@@ -19,9 +19,14 @@ import {
   message,
   MESSAGE,
   normalizeCompatibilityFlags,
+  serving,
   STAMP,
   UUID,
 } from './web-vinext-hosted-candidate.mjs';
+import {
+  creditsUpload,
+  updateCreditsBinding,
+} from './web-vinext-credits-binding.mjs';
 import { assertLeftoverSource } from './web-vinext-hosted-accept-chain.mjs';
 import { baselineSha } from './web-vinext-hosted-secret-baseline.mjs';
 import {
@@ -68,17 +73,6 @@ export const VINEXT_FAMILIES = Object.freeze(Object.keys(routes));
 function worker(family) {
   assert.ok(Object.hasOwn(routes, family), 'Unknown Vinext family');
   return `tuturuuu-web-vinext-${family}`;
-}
-
-function serving(deployment) {
-  assert.match(deployment.id, UUID);
-  assert.ok(
-    deployment.versions.length === 1 &&
-      deployment.versions[0].percentage === 100,
-    'Active rollout is split'
-  );
-  assert.match(deployment.versions[0].version_id, UUID);
-  return deployment.versions[0].version_id;
 }
 
 export function smokeStatusProbe(family, probe) {
@@ -151,8 +145,11 @@ function buildConfig(target, before) {
   const known = Object.fromEntries(
     Object.entries(emitted.env).filter(([, entry]) => entry.type !== 'secret')
   );
-  const liveBindings = bindingMap(
-    live.bindings.filter(({ type }) => type !== 'secret_text')
+  // Only api-core may gain a binding, and only the credits Hyperdrive.
+  const liveBindings = updateCreditsBinding(
+    bindingMap(live.bindings.filter(({ type }) => type !== 'secret_text')),
+    target.family,
+    target.creditsHyperdriveId
   );
   assert.deepEqual(
     Object.keys(known)
@@ -199,6 +196,9 @@ function buildConfig(target, before) {
           service: old.service,
           ...(old.entrypoint && { entrypoint: old.entrypoint }),
         });
+        break;
+      case 'hyperdrive':
+        config.hyperdrive = creditsUpload(target.family, name, entry, old);
         break;
       case 'r2':
         assert.ok(

@@ -1,13 +1,26 @@
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GET, HEAD } from './route';
 
-const sql = vi.hoisted(() => vi.fn());
+const sql = vi.hoisted(() => Object.assign(vi.fn(), { end: vi.fn() }));
+const connect = vi.hoisted(() => vi.fn());
+const worker = vi.hoisted(() => ({
+  env: {} as { CREDITS_HYPERDRIVE?: { connectionString?: string } },
+  waitUntil: vi.fn(),
+  context: vi.fn(),
+}));
 const limit = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/rate-limit', () => ({ checkRateLimitRedis: limit }));
-vi.mock('postgres', () => ({ default: () => sql }));
+vi.mock('postgres', () => ({ default: connect }));
+vi.mock('@opennextjs/cloudflare/cloudflare-context', () => ({
+  getCloudflareContext: worker.context,
+}));
 vi.mock('next/server', () => ({ connection: async () => undefined }));
 
+// The shape a Hyperdrive binding hands a Worker: an address inside Cloudflare.
+const HYPERDRIVE =
+  'postgresql://user:local@example.hyperdrive.local:5432/db?sslmode=disable';
 const ws = '123e4567-e89b-12d3-a456-426614174000';
 const other = '223e4567-e89b-12d3-a456-426614174000';
 const row = {
@@ -41,7 +54,13 @@ async function read(method: 'GET' | 'HEAD', tag = '', wsId = ws, query = '') {
 }
 
 beforeEach(() => {
-  vi.stubEnv('CREDITS_READ_DATABASE_URL', 'postgres://reader@localhost/db');
+  worker.env = { CREDITS_HYPERDRIVE: { connectionString: HYPERDRIVE } };
+  worker.waitUntil.mockReset();
+  worker.context
+    .mockReset()
+    .mockImplementation(() => ({ env: worker.env, ctx: worker }));
+  connect.mockReset().mockReturnValue(sql);
+  sql.end.mockReset().mockResolvedValue(undefined);
   vi.stubEnv('TRUSTED_PROXY', 'none');
   limit.mockReset().mockResolvedValue({ allowed: true });
   sql.mockReset().mockResolvedValue([row]);
@@ -108,11 +127,53 @@ describe('published credits', () => {
     expect(sql).not.toHaveBeenCalled();
   });
 
-  it('fails closed without a dedicated reader', async () => {
-    vi.stubEnv('CREDITS_READ_DATABASE_URL', '');
-    vi.stubEnv('PLATFORM_DATABASE_URL', 'postgres://unrelated/db');
-    expect((await read('GET', '*')).status).toBe(503);
+  it('fails closed without the binding and never falls back to a URL', async () => {
+    const url = 'postgresql://reader@pooler.example.org:5432/db';
+    vi.stubEnv('CREDITS_READ_DATABASE_URL', url);
+    vi.stubEnv('PLATFORM_DATABASE_URL', url);
+    vi.stubEnv('DATABASE_URL', url);
+    for (const env of [
+      {},
+      { CREDITS_HYPERDRIVE: {} },
+      { CREDITS_HYPERDRIVE: { connectionString: '' } },
+      { CREDITS_HYPERDRIVE: { connectionString: 'not a url' } },
+      { CREDITS_HYPERDRIVE: { connectionString: 'https://example.org/db' } },
+    ]) {
+      worker.env = env;
+      expect((await read('GET', '*')).status).toBe(503);
+      expect((await read('HEAD', '*')).status).toBe(503);
+    }
+    worker.context.mockImplementation(() => {
+      throw new Error('not a Worker');
+    });
+    expect((await read('GET')).status).toBe(503);
+    expect(connect).not.toHaveBeenCalled();
     expect(sql).not.toHaveBeenCalled();
+  });
+
+  it('opens one Hyperdrive client per request and closes it either way', async () => {
+    expect((await read('GET')).status).toBe(200);
+    sql.mockRejectedValueOnce(new Error('private'));
+    expect((await read('GET')).status).toBe(503);
+    expect(connect).toHaveBeenCalledTimes(2);
+    expect(sql.end).toHaveBeenCalledTimes(2);
+    expect(worker.waitUntil).toHaveBeenCalledTimes(2);
+    for (const [url, options] of connect.mock.calls) {
+      expect(url).toBe(HYPERDRIVE);
+      expect(options).toMatchObject({ max: 1, connect_timeout: 3 });
+      // TLS to the database belongs to Hyperdrive; nothing here may relax it.
+      expect(options).not.toHaveProperty('ssl');
+    }
+  });
+
+  it('holds no TLS override and no environment credential', () => {
+    const source = readFileSync(
+      new URL('./route.ts', import.meta.url).pathname,
+      'utf8'
+    );
+    expect(source).not.toMatch(
+      /rejectUnauthorized|\bssl\b\s*:|sslmode\s*=|process\.env|NODE_TLS/u
+    );
   });
 
   it('binds only the normalized workspace without a caller-selected project in one statement', async () => {
@@ -124,6 +185,7 @@ describe('published credits', () => {
     const statement = pieces.join('?').replace(/\s+/g, ' ');
     for (const fragment of [
       'pg_catalog.pg_is_in_recovery()',
+      'now() as read_at',
       "current_setting('transaction_read_only')",
       'p.id = b.canonical_project_id',
       'b.ws_id = ?::uuid and b.is_enabled',
@@ -179,7 +241,13 @@ describe('published credits', () => {
 
   for (const method of ['GET', 'HEAD'] as const) {
     it(`${method} rejects selectors and invalid IDs before SQL`, async () => {
-      expect((await read(method, '*', 'invalid')).status).toBe(400);
+      for (const id of [
+        'invalid',
+        `${ws}0`,
+        ws.replaceAll('-', ''),
+        'g' + ws.slice(1),
+      ])
+        expect((await read(method, '*', id)).status).toBe(400);
       expect((await read(method, '*', ws, '?preview=true')).status).toBe(400);
       expect(sql).not.toHaveBeenCalled();
     });
@@ -263,16 +331,4 @@ it('never reuses an ETag across projects in one workspace', async () => {
   const response = await read('HEAD', tag);
   expect(response.status).toBe(200);
   expect(response.headers.get('etag')).not.toBe(tag);
-});
-
-it('rejects other protocols and URL options before SQL', async () => {
-  for (const url of [
-    'https://example.org/db',
-    'postgres://example.org/db?sslmode=require',
-    'postgresql://example.org/db#fragment',
-  ]) {
-    vi.stubEnv('CREDITS_READ_DATABASE_URL', url);
-    expect((await read('GET')).status).toBe(503);
-  }
-  expect(sql).not.toHaveBeenCalled();
 });

@@ -14,6 +14,7 @@ import {
   verifyWebMountActivation,
   WEB_ACTIVE_MOUNTS_BINDING,
 } from './web-mount-serving.mjs';
+import { sealedCreditsId } from './web-vinext-credits-binding.mjs';
 import { BUNDLE_DIR } from './web-vinext-sealed-artifact.mjs';
 import { ghCli } from './web-vinext-sealed-provenance.mjs';
 
@@ -45,6 +46,12 @@ export function sealedWebActiveMounts(dir) {
   activeMountNames(record.value);
   return record.value;
 }
+
+/** The sealed binding values a publish may change on a family's Worker. */
+export const sealedPublishBindings = (family, dir) => ({
+  activeMounts: sealedWebActiveMounts(dir),
+  creditsHyperdriveId: sealedCreditsId(family, dir),
+});
 
 const sourceFile = (sha, path, gh) => {
   assert.match(sha, /^[a-f0-9]{40}$/u);

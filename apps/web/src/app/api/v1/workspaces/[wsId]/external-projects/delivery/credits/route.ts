@@ -1,32 +1,46 @@
 import { createHash } from 'node:crypto';
+import { getCloudflareContext } from '@opennextjs/cloudflare/cloudflare-context';
 import { resolveAppCredentialClientIp } from '@tuturuuu/utils/abuse-protection/client-ip';
 import { isWorkspaceUuidLiteral } from '@tuturuuu/utils/workspace-helper';
 import { connection } from 'next/server';
-import postgres, { type Sql } from 'postgres';
+import postgres from 'postgres';
 import { ifNoneMatchMatches } from '@/lib/external-projects/http-cache';
 import { checkRateLimitRedis } from '@/lib/rate-limit';
 
-let reader: Sql | undefined;
-function creditsReader() {
-  const url = process.env.CREDITS_READ_DATABASE_URL?.trim();
-  if (!url) throw new Error('Missing reader configuration');
-  const { protocol, hostname } = new URL(url);
-  if (
-    (protocol !== 'postgres:' && protocol !== 'postgresql:') ||
-    !hostname ||
-    url.includes('?') ||
-    url.includes('#')
-  ) {
-    throw new Error('Invalid reader configuration');
+declare global {
+  interface CloudflareEnv {
+    /** Hyperdrive to Postgres as `credits_reader` (api-core family only). */
+    CREDITS_HYPERDRIVE?: Readonly<{ connectionString: string }>;
   }
-  reader ??= postgres(url, {
-    ssl: { rejectUnauthorized: true },
-    prepare: false,
-    max: 2,
+}
+
+/**
+ * One short-lived client per request over the Hyperdrive binding, closed when
+ * the query settles. The Hyperdrive configuration holds the credential, has
+ * caching disabled and verifies the Supabase pooler with `verify-full` against
+ * the Supabase root CA. The connection string addresses Hyperdrive inside
+ * Cloudflare, so this client sets no TLS option of its own. There is no other
+ * way to the database: without the binding the route answers 503.
+ */
+function creditsReader() {
+  const { env, ctx } = getCloudflareContext();
+  const url = env.CREDITS_HYPERDRIVE?.connectionString;
+  if (!url) throw new Error('Missing reader binding');
+  if (!['postgres:', 'postgresql:'].includes(new URL(url).protocol)) {
+    throw new Error('Invalid reader binding');
+  }
+  const sql = postgres(url, {
+    max: 1,
+    fetch_types: false,
+    prepare: true,
     connect_timeout: 3,
-    idle_timeout: 20,
+    idle_timeout: 1,
+    max_lifetime: 30,
+    onnotice: () => {},
   });
-  return reader;
+  const close = () =>
+    ctx.waitUntil(sql.end({ timeout: 0 }).catch(() => undefined));
+  return { sql, close };
 }
 
 type Context = { params: Promise<{ wsId: string }> };
@@ -91,12 +105,15 @@ async function serve(request: Request, context: Context, head: boolean) {
         return response;
       }
     }
-    const sql = creditsReader();
+    const reader = creditsReader();
     // One statement snapshot. Keep the writer result even on a binding miss.
-    const rows = await sql<Row[]>`
+    // Hyperdrive never caches a query whose text calls now(), so withdrawn
+    // consent applies at once even if the configuration allowed caching.
+    const rows = await reader.sql<Row[]>`
       with origin as (
         select not pg_catalog.pg_is_in_recovery()
-          and pg_catalog.current_setting('transaction_read_only') = 'off' as writer
+          and pg_catalog.current_setting('transaction_read_only') = 'off' as writer,
+          now() as read_at
       ), eligible as (
         select b.ws_id, p.id
         from public.workspace_external_project_bindings b
@@ -122,7 +139,7 @@ async function serve(request: Request, context: Context, head: boolean) {
         on e.ws_id = a.ws_id and e.collection_id = c.id
           and e.slug = '_site-settings' and e.status = 'published'
       limit 2
-    `;
+    `.finally(reader.close);
     const row = rows[0];
     if (rows.length !== 1 || row?.writer !== true) return empty(503);
     if (row.workspace !== workspace || !row.project) return empty(404);

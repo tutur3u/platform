@@ -139,6 +139,13 @@ test('the sticky key revoke variable reaches the family build', () => {
   );
 });
 
+test('the credits Hyperdrive id reaches the family build as a variable', () => {
+  assert.match(
+    workflow,
+    /^ {6}CREDITS_HYPERDRIVE_ID: \$\{\{ vars\.CREDITS_HYPERDRIVE_ID \}\}$/mu
+  );
+});
+
 test('actions are pinned to full commit SHAs', () => {
   const uses = [...workflow.matchAll(/^\s+(?:- )?uses: (\S+)/gmu)].map(
     (match) => match[1]

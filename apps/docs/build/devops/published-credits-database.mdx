@@ -1,0 +1,63 @@
+---
+title: "Published credits database"
+description: "How the published-credits route reaches Postgres with verified TLS, and how to provision it."
+updatedAt: "2026-12-22"
+audience: developers
+---
+
+`GET` and `HEAD /api/v1/workspaces/{wsId}/external-projects/delivery/credits`
+read Postgres as `credits_reader`, a login that sees only the published credits
+of workspaces that opted in (`public_credits_enabled`). The route reaches the
+database through the `CREDITS_HYPERDRIVE` binding and nothing else. Without the
+binding it answers `503`; it reads no connection string from the environment.
+
+Hyperdrive makes the connection because the Supabase pooler's certificate
+chains to a private root, "Supabase Root 2021 CA", and a Worker socket cannot be
+given a CA. The configuration holds that CA and uses `verify-full`, which checks
+the chain and the host name. Certificate checks are never relaxed instead.
+
+| Setting of `tuturuuu-credits-reader` | Value |
+| --- | --- |
+| Origin | The production session pooler, port 5432, as `credits_reader.<project ref>` |
+| TLS | `verify-full` with the committed CA (`scripts/ci/certificates/supabase-root-2021-ca.crt`, SHA-256 pinned in the script) |
+| Caching | Disabled; the statement also calls `now()`, which Hyperdrive never caches |
+| Origin connections | 5, below the role's limit of 8 |
+
+### Provisioning
+
+`credits-reader-provision.yaml` runs `scripts/ci/credits-reader-provision.mjs`
+once. The job makes a random password in memory, sends Postgres a SCRAM
+verifier, proves the login with `verify-full`, creates the configuration and
+reads it back. It prints the Hyperdrive id, which is not a credential, and
+changes no Worker.
+
+1. Confirm that the `public_credits` migration is applied in production.
+2. Create a short-lived Cloudflare token with only **Hyperdrive Write** and
+   **Account SSL and Certificates Write**. Store it as
+   `CREDITS_HYPERDRIVE_API_TOKEN` in the `supabase-production-migrations`
+   environment.
+3. Dispatch the workflow from `main` with `expected_sha` set to the reviewed
+   commit, which must be the current tip.
+4. Delete the token in Cloudflare and the environment secret.
+5. Set the repository variable `CREDITS_HYPERDRIVE_ID` to the printed id and
+   leave it set. Build and publish `api-core`.
+
+The job refuses to start its writes when the configuration exists. A run that
+stops earlier leaves a password nobody holds, so dispatch it again. If a run
+stops during or after the create, inspect the configuration in Cloudflare. Remove
+it only while no Worker binds it, then dispatch again.
+
+Replacing the password later needs a reviewed change: the job refuses an existing
+configuration, and the publisher refuses a new Hyperdrive id.
+
+### Publishing the binding
+
+The hosted publisher refuses a build whose binding names differ from the
+serving version. `scripts/ci/web-vinext-credits-binding.mjs` admits one addition:
+`api-core` may gain `CREDITS_HYPERDRIVE` with the id in its attested seal. The
+publisher refuses the binding on any other family, a different id once one is
+bound, and a build that drops it. A rollback to the version before the binding
+returns the route to `503`.
+
+To stop serving credits at once, turn the workspace opt-in off, or run
+`ALTER ROLE credits_reader NOLOGIN;` and end the role's sessions.

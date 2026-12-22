@@ -1,0 +1,87 @@
+name: Credits Reader Provision
+
+# Dispatch-only operator job that runs once. It sets a random password on the
+# Postgres role `credits_reader` and stores it in a new cache-disabled
+# Hyperdrive configuration that verifies the Supabase pooler with verify-full
+# against the committed root CA. The password exists only in process memory, in
+# the environment of the psql child that proves the login, and in that
+# configuration. It is never a GitHub secret, output, file, artifact, cache
+# entry, log line or command argument. The job refuses to run when the
+# configuration exists, and it changes no Worker: the printed id, which is not a
+# credential, becomes the CREDITS_HYPERDRIVE_ID variable of a later build.
+#
+# Order and failure behavior: scripts/ci/credits-reader-provision.mjs. Runbook:
+# apps/docs/build/devops/published-credits-database.mdx.
+#
+# The environment admits main only and has no required reviewer, so expected_sha
+# is what ties a dispatch to the reviewed commit.
+# Credentials, by name: PRODUCTION_DB_PASSWORD, SUPABASE_ACCESS_TOKEN (project
+# link) and CREDITS_HYPERDRIVE_API_TOKEN, a short-lived account token with
+# Hyperdrive Write and Account SSL and Certificates Write only, deleted after
+# the run.
+on:
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: Reviewed main commit (40 lowercase hex); must be the dispatched commit
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+# Shared with the production migration jobs, so no migration runs beside it.
+concurrency:
+  group: supabase-production-migration
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  provision:
+    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: supabase-production-migrations
+    steps:
+      - name: Require the reviewed commit
+        env:
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+        run: |
+          set -euo pipefail
+          [[ "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test "$EXPECTED_SHA" = "$GITHUB_SHA"
+          test "$GITHUB_REF" = refs/heads/main
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Setup pinned Supabase CLI
+        uses: ./.github/actions/setup-supabase-cli-with-retry
+        with:
+          version: '2.121.0'
+      - name: Link the production project
+        env:
+          PRODUCTION_PROJECT_ID: ${{ secrets.PRODUCTION_PROJECT_ID }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.PRODUCTION_DB_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ "$PRODUCTION_PROJECT_ID" != "nzamlzqfdwaaxdefwraj" ]; then
+            echo "::error::PRODUCTION_PROJECT_ID does not match the production project ref."
+            exit 1
+          fi
+          cd apps/database
+          supabase link --project-ref "$PRODUCTION_PROJECT_ID"
+      - name: Set the password and create the Hyperdrive configuration
+        env:
+          PRODUCTION_PROJECT_ID: ${{ secrets.PRODUCTION_PROJECT_ID }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.PRODUCTION_DB_PASSWORD }}
+          CREDITS_HYPERDRIVE_API_TOKEN: ${{ secrets.CREDITS_HYPERDRIVE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          set +x
+          node scripts/ci/credits-reader-provision.mjs | tee -a "$GITHUB_STEP_SUMMARY"

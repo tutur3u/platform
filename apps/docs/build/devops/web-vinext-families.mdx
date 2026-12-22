@@ -510,7 +510,8 @@ makes GitHub create it unprotected, and `vars.*` then falls back to
 repository and organization variables. The provenance check refuses a run
 when the environment is missing or open to another branch, and the env guard
 fails the build when any of the eight values is empty. The environment holds
-eight **variables** and no secrets:
+eight **variables** and no secrets. The credits Hyperdrive id is a repository
+variable, not one of the eight, and is never inlined into a bundle:
 
 | Variable | Sensitivity |
 | --- | --- |
@@ -793,6 +794,9 @@ rollback.
 - `CHATGPT_FILES`, the private R2 bucket `tuturuuu-web-chatgpt-files`, on
   `api-ops` and the whole-app build only. See
   [ChatGPT credential storage](#chatgpt-credential-storage).
+- `CREDITS_HYPERDRIVE`, on `api-core` and the whole-app build only, when the
+  build has `CREDITS_HYPERDRIVE_ID`. See
+  [Published credits database](/build/devops/published-credits-database).
 - Secret names only for Supabase, app coordination and the abuse-guard
   pepper. `@opennextjs/cloudflare` resolves to
   `cloudflare/vinext/cloudflare-context.ts`, which reads `cloudflare:workers`.

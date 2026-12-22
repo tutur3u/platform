@@ -7,7 +7,7 @@ const REVIEWED_PUBLIC_ROUTES = {
   'apps/web/src/app/api/v1/workspaces/[wsId]/external-projects/delivery/credits/route.ts':
     {
       digest:
-        '28b536c2178ef0db69aad0b6203bc62da1529ab63d859a533f6bba648e2a4eb5',
+        'bcfb793dd66e6c9b864121cb9e7a696912ae04633ab819d7bddeca3d34d5bca6',
       reason:
         'Public GET and HEAD require IP then workspace admission and check primary, explicit workspace opt-in and active custom app binding before validating published settings and evaluating conditional headers.',
       returns:
