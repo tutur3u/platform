@@ -32,7 +32,7 @@ renameSync(join(contents, 'MacOS/Electron'), join(contents, 'MacOS/Lumen'));
 mkdirSync(app);
 copyFileSync(join(desktop, 'Lumen.icns'), join(resources, 'Lumen.icns'));
 for (const file of [
-  'lumen-icon.png', 'guardian.cjs', 'main.cjs', 'policy.cjs', 'preload.cjs', 'release.cjs', 'service.cjs',
+  'lumen-icon.png', 'guardian.cjs', 'main.cjs', 'policy.cjs', 'preload.cjs', 'release-feed.cjs', 'release-key.json', 'release.cjs', 'service.cjs',
   'workshop.cjs',
 ]) copyFileSync(join(desktop, file), join(app, file));
 run('/usr/bin/ditto', [binary, join(app, 'lumen-darwin-arm64')]);

@@ -16,6 +16,7 @@ reads `releases/latest`, which belongs to the other products in this repository.
 | `lumen-darwin-arm64`, `lumen-linux-*`, `lumen-windows-x64.exe` | standalone executables |
 | `install.sh`, `install.ps1` | standalone installers |
 | `VERSION`, `SHA256SUMS` | version and checksums |
+| `SHA256SUMS.sig` | release signature that installed copies check before updating |
 
 To release, raise `version` in `package.json` and add it to the changelog view.
 Published versions are never replaced. Fix a problem in a new version.
@@ -26,6 +27,11 @@ repository root, naming the commit it was built from:
 ```sh
 node scripts/lumen-release/publish.mjs path/to/lumen-release COMMIT
 ```
+
+Publishing signs the checksums with the release key named by `LUMEN_RELEASE_KEY`.
+Keep that key off GitHub: installed copies refuse an update without its signature,
+even if someone else can change the release. Its public half is
+`desktop/release-key.json`.
 
 To build locally with Bun 1.4.4:
 

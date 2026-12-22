@@ -13,6 +13,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Fetch } from '../src/net/pinned-fetch';
+import { releaseFile, testKey } from './release-signature';
 import { updateWindowsFromRelease, type WindowsUpdateRuntime } from '../src/update/windows';
 
 const roots: string[] = [];
@@ -67,7 +68,7 @@ function fixture() {
     expect(String(url).startsWith(base)).toBe(true);
     const key = String(url).slice(base.length);
     calls.push(key);
-    const text = files.get(key);
+    const text = releaseFile(files, key);
     if (text === undefined) return new Response(null, { status: 404 });
     return new Response(
       new ReadableStream({
@@ -85,6 +86,7 @@ function fixture() {
     platform: 'win32',
     arch: 'x64',
     request,
+    key: testKey,
     probe(candidate) {
       probedPaths.push(candidate);
       const body = readFileSync(candidate, 'utf8');
@@ -114,11 +116,27 @@ function fixture() {
   };
 }
 
+test('refuses a release that its publisher did not sign for this version', async () => {
+  const f = fixture();
+  const signature = `${f.manifest}.sig`;
+  const older = releaseFile(f.files, 'download/lumen-v0.4.9/SHA256SUMS.sig')!;
+  for (const value of ['bm90IGEgc2lnbmF0dXJl\n', older]) {
+    f.files.set(signature, value);
+    await expect(f.run()).rejects.toThrow('update_signature');
+  }
+  // The key inside Lumen did not make the signatures of this test.
+  f.files.delete(signature);
+  f.runtime.key = undefined;
+  await expect(f.run()).rejects.toThrow('update_signature');
+  expect(f.calls).not.toContain(f.asset);
+  expect(readFileSync(f.executable, 'utf8')).toBe(oldPayload);
+});
+
 test('resolves latest once, pins checksums, swaps via rename-aside and preserves user data', async () => {
   const f = fixture();
   const message = await f.run();
   expect(message).toContain('Updated Lumen from 0.4.9 to 0.4.10');
-  expect(f.calls).toEqual([f.latest, 'download/lumen-v0.4.9/SHA256SUMS', f.manifest, f.asset]);
+  expect(f.calls).toEqual([f.latest, 'download/lumen-v0.4.9/SHA256SUMS', f.manifest, `${f.manifest}.sig`, f.asset]);
   expect(readFileSync(f.executable, 'utf8')).toBe(freshPayload);
   expect(readFileSync(f.userDb, 'utf8')).toBe('sentinel-user-data-v1');
   expect(readdirSync(f.home)).toEqual(['lumen.exe']);

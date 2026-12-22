@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path';
 import { withUpgradeLock } from '../cli-instance';
 import { LumenError } from '../errors';
 import { type Fetch, secureInit } from '../net/pinned-fetch';
+import { signedRelease } from '../release-key';
 
 const RELEASES = 'https://github.com/tutur3u/platform/releases/';
 const CDN = new Set(['release-assets.githubusercontent.com', 'objects.githubusercontent.com']);
@@ -26,6 +27,8 @@ export interface WindowsUpdateRuntime {
   platform: string;
   arch: string;
   request: Fetch;
+  /** Release key, only replaced in tests. */
+  key?: string;
   probe?: (candidate: string, directory: string) => ProbeResult;
   rename?: (from: string, to: string) => void;
   remove?: (path: string) => void;
@@ -105,8 +108,15 @@ async function metadata(request: Fetch, path: string) {
   return Buffer.concat(chunks).toString('utf8').replace(/\r?\n$/, '');
 }
 
-async function checksum(request: Fetch, version: string, name: string) {
+/** The digest of one release file. A version about to be installed must also carry the release signature. */
+async function checksum(request: Fetch, version: string, name: string, install?: { key?: string }) {
   const sums = await metadata(request, `download/lumen-v${version}/SHA256SUMS`);
+  if (install) {
+    const signature = await metadata(request, `download/lumen-v${version}/SHA256SUMS.sig`);
+    if (!signedRelease(version, `${sums}\n`, signature, install.key)) {
+      throw new LumenError('update_signature', 502, 'This Lumen release is not signed by its publisher. Nothing was changed.');
+    }
+  }
   const matches = sums.split(/\r?\n/).filter((line) => line.split(/\s+/)[1] === name);
   const first = matches[0];
   const digest = first?.split('  ')[0];
@@ -156,9 +166,10 @@ async function stage(
   version: string,
   name: string,
   directory: string,
-  probe: (candidate: string, directory: string) => ProbeResult
+  probe: (candidate: string, directory: string) => ProbeResult,
+  key?: string
 ) {
-  const digest = await checksum(request, version, name);
+  const digest = await checksum(request, version, name, { key });
   const candidate = join(directory, 'lumen.exe');
   const file = await open(candidate, 'wx', 0o600);
   let bytes: number;
@@ -278,7 +289,7 @@ export async function updateWindowsFromRelease(
 
     const directory = mkdtempSync(join(binDir, '.lumen-update-'));
     try {
-      const candidate = await stage(request, next, name, directory, probe);
+      const candidate = await stage(request, next, name, directory, probe, runtime.key);
       const before = lstatSync(executable, { bigint: true });
       if (
         !before.isFile() ||

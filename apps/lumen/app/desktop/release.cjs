@@ -2,6 +2,7 @@ const {Menu,Notification,ipcMain,shell,app,autoUpdater,net}=require('electron')
 const fs=require('node:fs')
 const {randomUUID}=require('node:crypto')
 const {join}=require('node:path')
+const {fetchUpdate,serveUpdate}=require('./release-feed.cjs')
 
 const FEED='https://github.com/tutur3u/platform/releases/download/lumen-latest/releases.json'
 const EVERY=6*60*60*1000
@@ -15,13 +16,15 @@ function newer(feed,installed) {
   return at>=0 && next[at]>now[at]
 }
 
-/** The public app: standard menus, and updates that macOS verifies against this app's signature. */
+/** The public app: standard menus, and updates checked against the release key, then by macOS against this app's signature. */
 function install(win,root,origin,finish) {
   const wc=win.webContents
   const file=join(root,'updates.json')
   let automatic=true
   try { automatic=JSON.parse(fs.readFileSync(file,'utf8')).automatic!==false } catch {}
-  let phase='idle',next=null
+  let phase='idle',next=null,serving=null
+  const folder=join(root,'update')
+  const done=()=>{serving?.close();serving=null;fs.rmSync(folder,{recursive:true,force:true})}
   const status=()=>({version:app.getVersion(),automatic,phase,next})
   function set(value,version=null) {
     phase=value
@@ -29,20 +32,24 @@ function install(win,root,origin,finish) {
     if(!wc.isDestroyed() && wc.mainFrame.url.startsWith(origin+'/')) wc.send('lumen:update',status())
   }
   autoUpdater.on('update-available',()=>set('downloading'))
-  autoUpdater.on('update-not-available',()=>set('current'))
-  autoUpdater.on('error',()=>set('failed'))
+  autoUpdater.on('update-not-available',()=>{done();set('current')})
+  autoUpdater.on('error',()=>{done();set('failed')})
   autoUpdater.on('update-downloaded',(_event,_notes,name)=>{
+    done()
     set('ready',typeof name==='string'?name:null)
     if(Notification.isSupported()) new Notification({title:'Lumen',body:'An update is ready. Restart Lumen to use it.'}).show()
   })
-  autoUpdater.setFeedURL({url:FEED,serverType:'json'})
   async function look() {
     try {
       const response=await net.fetch(FEED,{cache:'no-store',signal:AbortSignal.timeout(30000)})
       if(!response.ok) throw Error('Feed '+response.status)
-      if(newer(await response.json(),app.getVersion())) autoUpdater.checkForUpdates()
-      else set('current')
-    } catch {set('failed')}
+      const feed=await response.json()
+      if(!newer(feed,app.getVersion())) return set('current')
+      set('downloading')
+      serving=await serveUpdate(await fetchUpdate(net.fetch,feed.currentRelease,folder),feed.currentRelease)
+      autoUpdater.setFeedURL({url:serving.url,serverType:'json'})
+      autoUpdater.checkForUpdates()
+    } catch {done();set('failed')}
   }
   function check() {
     if(['checking','downloading','ready'].includes(phase)) return status()
@@ -93,4 +100,4 @@ function install(win,root,origin,finish) {
   timer.unref()
   win.once('closed',()=>{clearTimeout(soon);clearInterval(timer)})
 }
-module.exports={install,newer,FEED}
+module.exports={install,newer}

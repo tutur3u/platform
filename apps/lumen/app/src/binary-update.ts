@@ -5,6 +5,7 @@ import { withUpgradeLock } from './cli-instance';
 import { LumenError } from './errors';
 import { verifyArtifact } from './local-ai/download';
 import { type Fetch, secureInit } from './net/pinned-fetch';
+import { signedRelease } from './release-key';
 
 const RELEASES = 'https://github.com/tutur3u/platform/releases/';
 const CDN = new Set(['release-assets.githubusercontent.com', 'objects.githubusercontent.com']);
@@ -17,6 +18,8 @@ interface Runtime {
   arch: string;
   translated?: boolean;
   request: Fetch;
+  /** Release key, only replaced in tests. */
+  key?: string;
 }
 
 const invalidRelease = () => new LumenError('update_release', 502, 'Invalid Lumen release metadata.');
@@ -84,8 +87,15 @@ async function metadata(request: Fetch, path: string) {
   return Buffer.concat(chunks).toString('utf8').replace(/\r?\n$/, '');
 }
 
-async function checksum(request: Fetch, version: string, name: string) {
+/** The digest of one release file. A version about to be installed must also carry the release signature. */
+async function checksum(request: Fetch, version: string, name: string, install?: { key?: string }) {
   const sums = await metadata(request, `download/lumen-v${version}/SHA256SUMS`);
+  if (install) {
+    const signature = await metadata(request, `download/lumen-v${version}/SHA256SUMS.sig`);
+    if (!signedRelease(version, `${sums}\n`, signature, install.key)) {
+      throw new LumenError('update_signature', 502, 'This Lumen release is not signed by its publisher. Nothing was changed.');
+    }
+  }
   const matches = sums.split(/\r?\n/).filter(line => line.split(/\s+/)[1] === name);
   const digest = matches[0]?.split('  ')[0];
   if (matches.length !== 1 || !digest || !/^[0-9a-f]{64}$/.test(digest) ||
@@ -93,8 +103,8 @@ async function checksum(request: Fetch, version: string, name: string) {
   return digest;
 }
 
-async function stage(request: Fetch, version: string, name: string, directory: string) {
-  const digest = await checksum(request, version, name);
+async function stage(request: Fetch, version: string, name: string, directory: string, key?: string) {
+  const digest = await checksum(request, version, name, { key });
   const candidate = join(directory, 'lumen');
   const file = await open(candidate, 'wx', 0o600);
   let bytes: number;
@@ -152,7 +162,7 @@ export async function updateFromRelease(current: string, args: string[], runtime
     }
     const directory = mkdtempSync(join(dirname(executable), '.lumen-update-'));
     try {
-      const candidate = await stage(request, next, target, directory);
+      const candidate = await stage(request, next, target, directory, runtime.key);
       const before = lstatSync(executable, { bigint: true });
       if (before.dev !== installed.dev || before.ino !== installed.ino ||
         before.size !== installed.size || before.ctimeNs !== installed.ctimeNs) throw changed();

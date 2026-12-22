@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { generateKeyPairSync, verify } from 'node:crypto';
 import {
   mkdir,
   mkdtemp,
@@ -16,7 +17,7 @@ import {
   validIdentities,
   withMacosSigning,
 } from '../desktop-deployment/developer-id-fixture.mjs';
-import { publish } from './publish.mjs';
+import { publish, signature } from './publish.mjs';
 import {
   digest,
   POINTER_FILES,
@@ -191,6 +192,11 @@ async function releaseFixture(use, version = '0.6.0') {
   }
 }
 const commit = 'a'.repeat(40);
+const pair = generateKeyPairSync('ed25519');
+const key = pair.privateKey.export({ type: 'pkcs8', format: 'pem' });
+const trusted = pair.publicKey
+  .export({ type: 'spki', format: 'der' })
+  .toString('base64');
 const other = 'b'.repeat(40);
 /** GitHub's release API, which can fail any one request. */
 function repository(tagged = {}) {
@@ -279,9 +285,15 @@ const writes = ({ calls }) =>
 test('a version is complete before anyone sees it, and never becomes the repository latest', async () => {
   await releaseFixture(async (directory) => {
     const store = repository({ 'desktop-v9.0.0': other });
-    assert.equal(await publish(directory, commit, store.gh), 'lumen-v0.6.0');
+    assert.equal(
+      await publish(directory, commit, { key, trusted, gh: store.gh }),
+      'lumen-v0.6.0'
+    );
     const release = store.named('lumen-v0.6.0');
-    assert.deepEqual(names(release), ['SHA256SUMS', ...RELEASE_FILES].sort());
+    assert.deepEqual(
+      names(release),
+      ['SHA256SUMS', 'SHA256SUMS.sig', ...RELEASE_FILES].sort()
+    );
     assert.equal(store.refs.get('lumen-v0.6.0'), commit);
     const pointer = store.named('lumen-latest');
     assert.equal(pointer.prerelease, true);
@@ -304,17 +316,20 @@ test('a version is complete before anyone sees it, and never becomes the reposit
 test('a failure at any request is finished by running it again', async () => {
   await releaseFixture(async (directory) => {
     const whole = repository({ 'lumen-v0.5.0': other });
-    await publish(directory, commit, whole.gh);
+    await publish(directory, commit, { key, trusted, gh: whole.gh });
     for (let stop = 0; stop < whole.calls.length; stop++) {
       const store = repository({ 'lumen-v0.5.0': other });
       store.fail = () => store.calls.length === stop + 1;
-      await assert.rejects(publish(directory, commit, store.gh), /lost/u);
+      await assert.rejects(
+        publish(directory, commit, { key, trusted, gh: store.gh }),
+        /lost/u
+      );
       store.fail = () => false;
       const drafts = [...store.releases.values()].filter(({ draft }) => draft);
-      await publish(directory, commit, store.gh);
+      await publish(directory, commit, { key, trusted, gh: store.gh });
       assert.deepEqual(
         names(store.named('lumen-v0.6.0')),
-        ['SHA256SUMS', ...RELEASE_FILES].sort()
+        ['SHA256SUMS', 'SHA256SUMS.sig', ...RELEASE_FILES].sort()
       );
       assert.deepEqual(
         names(store.named('lumen-latest')),
@@ -334,14 +349,20 @@ test('an older version, another commit, unclear releases and other files are ref
   ])
     await releaseFixture(async (directory) => {
       const store = repository(tagged);
-      await assert.rejects(publish(directory, commit, store.gh), reason);
+      await assert.rejects(
+        publish(directory, commit, { key, trusted, gh: store.gh }),
+        reason
+      );
       assert.equal(writes(store), 0);
     });
   for (const tag of ['lumen-v0.6.0', 'lumen-latest'])
     await releaseFixture(async (directory) => {
       const store = repository({ [tag]: commit });
       store.releases.clear();
-      await assert.rejects(publish(directory, commit, store.gh), /gone/u);
+      await assert.rejects(
+        publish(directory, commit, { key, trusted, gh: store.gh }),
+        /gone/u
+      );
       assert.equal(writes(store), 0);
     });
   await releaseFixture(async (directory) => {
@@ -350,21 +371,55 @@ test('an older version, another commit, unclear releases and other files are ref
       const reply = await store.gh(...args);
       return reply.replace('"state":"uploaded"', '"state":"starter"');
     };
-    await assert.rejects(publish(directory, commit, gh), /not stored/u);
+    await assert.rejects(
+      publish(directory, commit, { key, trusted, gh }),
+      /not stored/u
+    );
     assert.equal(store.named('lumen-v0.6.0'), undefined);
   });
   await releaseFixture(async (directory) => {
     const { calls, gh } = repository();
-    await assert.rejects(publish(directory, 'main', gh), /full commit/u);
+    await assert.rejects(
+      publish(directory, 'main', { key, trusted, gh }),
+      /full commit/u
+    );
     await writeFile(join(directory, 'install.sh'), 'changed');
-    await assert.rejects(publish(directory, commit, gh), /differ/u);
+    await assert.rejects(
+      publish(directory, commit, { key, trusted, gh }),
+      /differ/u
+    );
     await rm(join(directory, 'SHA256SUMS'));
     await writeFile(
       join(directory, 'releases.json'),
       JSON.stringify(updateFeed('0.5.0', ''))
     );
     await writeChecksums(directory);
-    await assert.rejects(publish(directory, commit, gh), /does not name/u);
+    await assert.rejects(
+      publish(directory, commit, { key, trusted, gh }),
+      /does not name/u
+    );
+    assert.equal(calls.length, 0);
+  });
+});
+
+test('the signature covers one version and needs the key that installed copies trust', async () => {
+  await releaseFixture(async (directory) => {
+    const made = await signature(directory, '0.6.0', key, trusted);
+    const sums = await readFile(join(directory, 'SHA256SUMS'), 'utf8');
+    const valid = (text) =>
+      verify(
+        null,
+        Buffer.from(text),
+        pair.publicKey,
+        Buffer.from(made, 'base64')
+      );
+    assert.ok(valid(`lumen 0.6.0\n${sums}`));
+    assert.ok(!valid(`lumen 0.7.0\n${sums}`));
+    const { calls, gh } = repository();
+    await assert.rejects(
+      publish(directory, commit, { key, gh }),
+      /do not trust/u
+    );
     assert.equal(calls.length, 0);
   });
 });

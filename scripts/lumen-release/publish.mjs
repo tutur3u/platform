@@ -1,4 +1,7 @@
 import { execFile } from 'node:child_process';
+import { createPrivateKey, createPublicKey, sign } from 'node:crypto';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
@@ -14,9 +17,24 @@ import {
 const REPOSITORY = 'tutur3u/platform';
 const API = `repos/${REPOSITORY}`;
 const UPLOADS = `https://uploads.github.com/${API}`;
+const PINNED = new URL(
+  '../../apps/lumen/app/desktop/release-key.json',
+  import.meta.url
+);
 const run = promisify(execFile);
 const github = async (...args) =>
   (await run('gh', ['api', ...args], { maxBuffer: 1 << 24 })).stdout;
+
+/** Signs the checksums for this version, after checking that installed copies trust the key. */
+export async function signature(directory, version, privateKey, trusted) {
+  const key = createPrivateKey(privateKey);
+  const own = createPublicKey(key).export({ type: 'spki', format: 'der' });
+  const pinned = trusted ?? JSON.parse(await readFile(PINNED, 'utf8')).ed25519;
+  if (own.toString('base64') !== pinned)
+    throw new Error('Installed copies of Lumen do not trust this release key');
+  const sums = await readFile(join(directory, 'SHA256SUMS'), 'utf8');
+  return `${sign(null, Buffer.from(`lumen ${version}\n${sums}`), key).toString('base64')}\n`;
+}
 
 /** The commit behind each Lumen tag. Tags exist only for published releases. */
 async function tags(gh) {
@@ -120,13 +138,30 @@ async function replace(gh, pointer, file) {
  * finishes the same version. Each run changes only releases it found by an
  * existing tag or created itself, so a leftover draft is never published.
  */
-export async function publish(directory, commit, gh = github) {
+export async function publish(
+  directory,
+  commit,
+  { key, trusted, gh = github }
+) {
   if (!/^[0-9a-f]{40}$/u.test(commit)) throw new Error('Pass the full commit');
   const version = await readRelease(directory);
+  const signed = await signature(directory, version, key, trusted);
+  const extra = await mkdtemp(join(tmpdir(), 'lumen-signature-'));
+  try {
+    const file = join(extra, 'SHA256SUMS.sig');
+    await writeFile(file, signed);
+    return await send(directory, commit, version, file, gh);
+  } finally {
+    await rm(extra, { recursive: true });
+  }
+}
+
+async function send(directory, commit, version, signatureFile, gh) {
   const tag = `lumen-v${version}`;
-  const files = ['SHA256SUMS', ...RELEASE_FILES].map((name) =>
-    join(directory, name)
-  );
+  const files = [
+    ...['SHA256SUMS', ...RELEASE_FILES].map((name) => join(directory, name)),
+    signatureFile,
+  ];
   const existing = await tags(gh);
   for (const name of existing.keys()) {
     const other = /^lumen-v(\d+\.\d+\.\d+)$/u.exec(name)?.[1];
@@ -175,6 +210,8 @@ export async function publish(directory, commit, gh = github) {
     'PATCH',
     `${API}/releases/${pointer.id}`,
     '-f',
+    `tag_name=${POINTER}`,
+    '-f',
     `body=Names the newest Lumen version for installers and installed copies. All files: https://github.com/${REPOSITORY}/releases/tag/${tag}`,
     '-f',
     'make_latest=false'
@@ -186,4 +223,8 @@ if (
   process.argv[1] &&
   import.meta.url === pathToFileURL(resolve(process.argv[1])).href
 )
-  console.log(`Published ${await publish(process.argv[2], process.argv[3])}`);
+  console.log(
+    `Published ${await publish(process.argv[2], process.argv[3], {
+      key: await readFile(process.env.LUMEN_RELEASE_KEY, 'utf8'),
+    })}`
+  );

@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { standaloneStart } from '../src/cli-instance';
 import { updateFromRelease } from '../src/binary-update';
 import type { Fetch } from '../src/net/pinned-fetch';
+import { releaseFile, testKey } from './release-signature';
 
 const roots: string[] = [];
 const temporary = () => {
@@ -46,7 +47,7 @@ function fixture() {
     expect(String(url).startsWith(base)).toBe(true);
     const key = String(url).slice(base.length);
     calls.push(key);
-    const text = files.get(key);
+    const text = releaseFile(files, key);
     if (!text) return new Response(null, { status: 404 });
     return new Response(new ReadableStream({
       start(controller) {
@@ -56,7 +57,7 @@ function fixture() {
       },
     }));
   };
-  const runtime = { executable, request, platform: 'linux', arch: 'x64' };
+  const runtime: Parameters<typeof updateFromRelease>[2] = { executable, request, platform: 'linux', arch: 'x64', key: testKey };
   const run = (args: string[] = []) => updateFromRelease('0.4.9', args, runtime);
   return { home, executable, name, files, calls, latest, asset, manifest, runtime, run };
 }
@@ -76,7 +77,7 @@ unix('resolves latest once, pins both checksums and swaps only a verified execut
   const f = fixture();
   const before = held(f.executable);
   expect(await f.run()).toContain('0.4.10');
-  expect(f.calls).toEqual([f.latest, 'download/lumen-v0.4.9/SHA256SUMS', f.manifest, f.asset]);
+  expect(f.calls).toEqual([f.latest, 'download/lumen-v0.4.9/SHA256SUMS', f.manifest, `${f.manifest}.sig`, f.asset]);
   const after = held(f.executable);
   expect(after).toMatchObject({ mode: 0o700, text: fresh });
   expect(after.ino).not.toBe(before.ino);
@@ -84,6 +85,22 @@ unix('resolves latest once, pins both checksums and swaps only a verified execut
   // A process started before another updater finished still has the old VERSION.
   await expect(f.run()).rejects.toThrow('update_changed');
   expect(held(f.executable).text).toBe(fresh);
+});
+
+unix('refuses a release that its publisher did not sign for this version', async () => {
+  const f = fixture();
+  const signature = `${f.manifest}.sig`;
+  const older = releaseFile(f.files, 'download/lumen-v0.4.9/SHA256SUMS.sig')!;
+  for (const value of ['bm90IGEgc2lnbmF0dXJl\n', older]) {
+    f.files.set(signature, value);
+    await expect(f.run()).rejects.toThrow('update_signature');
+  }
+  // The key inside Lumen did not make the signatures of this test.
+  f.files.delete(signature);
+  f.runtime.key = undefined;
+  await expect(f.run()).rejects.toThrow('update_signature');
+  expect(f.calls).not.toContain(f.asset);
+  expect(readFileSync(f.executable, 'utf8')).toBe(old);
 });
 
 unix('check-only, equal versions, invalid arguments and downgrades never take a write lock', async () => {

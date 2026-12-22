@@ -71,7 +71,7 @@ jobs:
         run: |
           set -euo pipefail
           cp "$RUNNER_TEMP/lumen-unsigned-standalone/lumen-darwin-arm64" desktop/
-          node --test desktop/test.cjs desktop/native.test.cjs desktop/release.test.cjs
+          node --test desktop/test.cjs desktop/native.test.cjs desktop/release.test.cjs desktop/release-feed.test.cjs
           node release/package-mac.mjs "$RUNNER_TEMP/electron/Electron.app" desktop/lumen-darwin-arm64 "$RUNNER_TEMP/Lumen.app"
       - name: Pack the unsigned Mac app
         id: bundle

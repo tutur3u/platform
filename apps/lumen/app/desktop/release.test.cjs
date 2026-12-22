@@ -20,14 +20,17 @@ test('updates are checked, reported and installed only when ready and asked for 
     ipcMain:{handle:(key,fn)=>handlers.set(key,fn)},Notification:class{static isSupported(){return false}},
     Menu:{setApplicationMenu(){},buildFromTemplate:v=>v}}
   const original=Module._load
-  t.mock.method(Module,'_load',function(name,...rest){return name==='electron'?fake:original.call(this,name,...rest)})
+  let refused=false,closed=0
+  const release={fetchUpdate:async(_fetch,version,folder)=>{if(refused) throw Error('The release is not signed');return join(folder,version)},
+    serveUpdate:async(file,version)=>({url:'http://127.0.0.1/'+version,close:()=>{closed++}})}
+  t.mock.method(Module,'_load',function(name,...rest){return name==='electron'?fake:name==='./release-feed.cjs'?release:original.call(this,name,...rest)})
   t.mock.timers.enable({apis:['setTimeout','setInterval']})
   t.after(()=>fs.rmSync(root,{recursive:true,force:true}))
-  const {install,newer,FEED}=require('./release.cjs')
+  const {install,newer}=require('./release.cjs')
   install(win,root,origin,(...args)=>finished.push(args))
   const own={sender:wc,senderFrame:wc.mainFrame}
   const call=(key,...args)=>handlers.get('lumen:'+key)(own,...args)
-  assert.deepEqual(updater.feed,{url:FEED,serverType:'json'})
+  assert.equal(updater.feed,undefined)
   assert.throws(()=>handlers.get('lumen:install')({sender:{},senderFrame:wc.mainFrame}),/Untrusted/)
   assert.equal(call('install'),false)
   for(const [next,phase] of [['0.5.0','current'],['0.4.9','current'],['0.4.99','current'],['v0.6.0','failed'],[undefined,'failed']]) {
@@ -43,12 +46,20 @@ test('updates are checked, reported and installed only when ready and asked for 
   assert.equal(updater.checks,0,'only a newer version reaches the system updater')
   assert.equal(newer({currentRelease:'0.10.0'},'0.9.9'),true)
   feed={currentRelease:'0.5.1'}
+  refused=true
+  call('check')
+  await settled()
+  assert.equal(call('status').phase,'failed')
+  assert.equal(updater.checks,0,'an unsigned version never reaches the system updater')
+  refused=false
   t.mock.timers.tick(10000)
   await settled()
   assert.equal(updater.checks,1)
+  assert.deepEqual(updater.feed,{url:'http://127.0.0.1/0.5.1',serverType:'json'})
   call('check')
   assert.equal(updater.checks,1,'a running check is not repeated')
   updater.emit('error',new Error('private detail'))
+  assert.equal(closed,1,'the update is served only while it is needed')
   assert.deepEqual(sent.at(-1),{version:'0.5.0',automatic:true,phase:'failed',next:null})
   call('check')
   await settled()
