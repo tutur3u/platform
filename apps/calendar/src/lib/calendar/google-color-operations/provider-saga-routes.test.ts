@@ -246,6 +246,7 @@ it.each([false, true])(
     mocks.decrypt.mockResolvedValue({
       ...stored,
       title: 'private decrypted intent',
+      is_encrypted: false,
     });
     if (stale)
       mocks.reserve.mockRejectedValueOnce(
@@ -276,3 +277,30 @@ it.each([false, true])(
     } else expect(mocks.execute).toHaveBeenCalledTimes(1);
   }
 );
+it('refuses to copy a native event whose text cannot be read', async () => {
+  const stored = {
+    id: eventId,
+    ws_id: wsId,
+    provider: 'tuturuuu',
+    title: 'encrypted',
+    is_encrypted: true,
+    start_at: '2026-10-02T10:00:00Z',
+    end_at: '2026-10-02T11:00:00Z',
+  };
+  mocks.decrypt.mockResolvedValue(stored);
+  const response = await handleProviderSagaMove({
+    ...args(),
+    eventId,
+    source: {
+      provider: 'tuturuuu',
+      workspaceCalendarId: wsId,
+      label: 'Native',
+      color: null,
+    },
+    destination: source,
+    existingEvent: stored as never,
+    updates: { source: {} },
+  });
+  expect(response.status).toBe(503);
+  expect(mocks.reserve).not.toHaveBeenCalled();
+});

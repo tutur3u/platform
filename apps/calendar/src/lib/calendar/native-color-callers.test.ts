@@ -292,4 +292,26 @@ describe('production native color callers reach Google insert', () => {
       );
     });
   }
+  it('does not send a stored native event it cannot decrypt', async () => {
+    const readable = { ...event, id: 'readable', ws_id: WS_ID };
+    const locked = {
+      ...event,
+      id: 'locked',
+      ws_id: WS_ID,
+      title: 'encrypted',
+      is_encrypted: true,
+    };
+    const db = database([locked, readable]);
+    mocks.admin.mockResolvedValue(db.client);
+    await sync(request('sync', { direction: 'outbound' }), params());
+    expect(mocks.insert).toHaveBeenCalledOnce();
+    expect(mocks.insert.mock.calls[0]?.[0].requestBody.summary).toBe(
+      event.title
+    );
+    expect(db.rows.get('locked')).toMatchObject({
+      title: 'encrypted',
+      sync_status: 'failed',
+    });
+    expect(db.rows.get('readable')).toMatchObject({ sync_status: 'synced' });
+  });
 });

@@ -3,6 +3,10 @@ import { type NextRequest, NextResponse } from 'next/server';
 import { validate } from 'uuid';
 import { resolveSessionAuthContext } from '@/lib/api-auth';
 import { DefaultCalendarEventColorSchema } from '@/lib/calendar/event-color';
+import {
+  EVENT_TEXT_UNAVAILABLE_MESSAGE,
+  isEventTextUnavailable,
+} from '@/lib/calendar/event-text';
 import { syncGoogleInbound } from '@/lib/calendar/google-inbound-sync';
 import {
   assertLegacyCalendarWriteAllowed,
@@ -45,6 +49,7 @@ type LocalEventRow = {
   start_at: string;
   end_at: string;
   color: string | null;
+  is_encrypted?: boolean;
 };
 
 const MANUAL_COOLDOWN_MS = 30 * 1000;
@@ -222,14 +227,17 @@ async function syncTuturuuuOutbound(args: {
       source.provider === 'google' &&
       process.env.CALENDAR_GOOGLE_COLOR_OPERATIONS_ENABLED === 'true',
   });
+  const storedEvents = (rows ?? []) as LocalEventRow[];
   const localEvents = (await decryptEventsFromStorage(
-    (rows ?? []) as LocalEventRow[],
+    storedEvents,
     args.wsId
   )) as LocalEventRow[];
   let created = 0;
   let failed = 0;
-  for (const event of localEvents) {
+  for (const [index, event] of localEvents.entries()) {
     try {
+      if (isEventTextUnavailable(storedEvents[index] ?? event, event))
+        throw new Error(EVENT_TEXT_UNAVAILABLE_MESSAGE);
       const providerResult = await createProviderEvent({
         source,
         event: {

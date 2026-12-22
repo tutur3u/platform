@@ -9,6 +9,10 @@ import {
   encryptEventForStorage,
   getWorkspaceKey,
 } from '../../workspace-encryption';
+import {
+  EVENT_TEXT_UNAVAILABLE_MESSAGE,
+  isEventTextUnavailable,
+} from '../event-text';
 import { resolveGoogleColorChoice } from '../google-color-choices';
 import { createGoogleAuthClient } from '../provider-writes';
 import type { ResolvedCalendarSource } from '../source-resolver';
@@ -241,6 +245,11 @@ export async function handleProviderSagaMove(
       mode === 'insert'
         ? await decryptEventFromStorage(args.existingEvent, args.wsId)
         : null;
+    if (plain && isEventTextUnavailable(args.existingEvent, plain))
+      throw new ColorOperationError(
+        'unavailable',
+        EVENT_TEXT_UNAVAILABLE_MESSAGE
+      );
     const event = plain
       ? {
           summary: plain.title ?? '',
