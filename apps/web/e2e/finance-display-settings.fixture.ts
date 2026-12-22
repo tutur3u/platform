@@ -40,6 +40,10 @@ const WITHOUT_CONFIDENTIAL = /41[.,]000[.,]000/;
 const open = (page: Page, name: string, locale: Locale = 'en', extra = '') =>
   page.goto(`/?page=${name}&persist=1&locale=${locale}${extra}`);
 
+/** Every request the page made is answered and painted. */
+const answered = (page: Page) =>
+  expect(page.locator('html')).toHaveAttribute('data-requests', 'idle');
+
 const amounts = (page: Page) =>
   page.getByRole('main').evaluate((main) => (main as HTMLElement).innerText);
 
@@ -268,7 +272,7 @@ for (const size of SIZES) {
       for (const name of ['overview', 'analytics']) {
         await open(page, name);
         await expect(page.getByText(HIDDEN).first()).toBeVisible();
-        await page.waitForLoadState('networkidle');
+        await answered(page);
         expect(await seen(), name).toEqual([]);
       }
       // The observer does see amounts once they are shown.
@@ -283,6 +287,6 @@ test('a viewer without permission gets no confidential switch', async ({
 }) => {
   await open(page, 'settings', 'en', '&permission=denied');
   await expect(page.getByRole('switch', { name: TEXT.en.hide })).toBeVisible();
-  await page.waitForLoadState('networkidle');
+  await answered(page);
   await expect(page.getByRole('switch')).toHaveCount(1);
 });

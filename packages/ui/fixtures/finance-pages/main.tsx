@@ -91,7 +91,7 @@ const emptyFor = (value: unknown): unknown =>
       : value;
 
 // No network: each request answers from the invented data above.
-window.fetch = async (input: RequestInfo | URL) => {
+const answer = async (input: RequestInfo | URL) => {
   const url = typeof input === 'string' ? input : input.toString();
   if (state === 'loading') return new Promise<Response>(() => {});
   const match = routes.find(([pattern]) => pattern.test(url));
@@ -101,6 +101,24 @@ window.fetch = async (input: RequestInfo | URL) => {
   }
   const body = typeof match[1] === 'function' ? match[1](url) : match[1];
   return Response.json(state === 'empty' ? emptyFor(body) : body);
+};
+
+// <html data-requests="idle"> once every answer is on screen, so a browser test
+// can tell a finished page from one that is still loading.
+let pending = 0;
+window.fetch = async (input: RequestInfo | URL) => {
+  pending += 1;
+  document.documentElement.dataset.requests = 'busy';
+  try {
+    return await answer(input);
+  } finally {
+    pending -= 1;
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        if (!pending) document.documentElement.dataset.requests = 'idle';
+      })
+    );
+  }
 };
 
 const client = new QueryClient({
