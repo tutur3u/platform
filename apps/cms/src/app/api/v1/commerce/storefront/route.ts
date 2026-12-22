@@ -239,6 +239,8 @@ export async function POST(request: Request) {
         status: 'published',
         storefront_id: storefront.id,
         title: product.name ?? 'Untitled product',
+        unit_id: listingPrice.stock.unit_id,
+        warehouse_id: listingPrice.stock.warehouse_id,
         ws_id: workspaceId,
       });
 

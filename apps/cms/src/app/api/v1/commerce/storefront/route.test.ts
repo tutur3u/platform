@@ -111,6 +111,10 @@ function setupStore({
   const from = (table: string) => ({
     ...createQuery(tables[table] ?? [], errors[table] ?? null),
     insert: async (row: Row) => {
+      // inventory_storefront_listings_target_check
+      if (!row.product_id || !row.unit_id || !row.warehouse_id) {
+        return { error: { message: 'violates check constraint' } };
+      }
       inserted.push(row);
       return { error: null };
     },
@@ -317,6 +321,24 @@ describe('publishing a product to the storefront', () => {
     expect(response.status).toBe(409);
     expect(await response.json()).toMatchObject({ code: 'price_conflict' });
     expect(inserted).toEqual([]);
+  });
+
+  it('sells the stock row in stock when the prices match', async () => {
+    const inserted = setupStore({
+      stockRows: [
+        stock({ amount: 0, unit_id: 'unit-0', warehouse_id: 'warehouse-0' }),
+        stock({ unit_id: 'unit-2', warehouse_id: 'warehouse-2' }),
+      ],
+    });
+
+    expect((await publish()).status).toBe(201);
+    expect(inserted).toEqual([
+      expect.objectContaining({
+        price: 1081,
+        unit_id: 'unit-2',
+        warehouse_id: 'warehouse-2',
+      }),
+    ]);
   });
 
   it('refuses a product from another workspace', async () => {
