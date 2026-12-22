@@ -17,16 +17,16 @@ import { Button } from '@tuturuuu/ui/button';
 import { Progress } from '@tuturuuu/ui/progress';
 import { cn } from '@tuturuuu/utils/format';
 import { computeAccessibleLabelStyles } from '@tuturuuu/utils/label-colors';
-import dayjs from 'dayjs';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import type { SessionWithRelations } from '../../types';
+import { formatWeek } from './session-dates';
 import type { StackedSession } from './session-types';
+import { sortSessionGroups } from './session-utils';
 
 interface MonthViewProps {
   periodStats?: PeriodStats;
   isLoadingStats?: boolean;
   groupedStackedSessions: { [key: string]: StackedSession[] };
-  startOfPeriod: dayjs.Dayjs;
   onResume: (session: SessionWithRelations | undefined) => void;
   onEdit: (session: SessionWithRelations | undefined) => void;
   onMove: (session: SessionWithRelations | undefined) => void;
@@ -36,12 +36,12 @@ export function MonthView({
   periodStats,
   isLoadingStats,
   groupedStackedSessions,
-  startOfPeriod,
   onResume,
   onEdit,
   onMove,
 }: MonthViewProps) {
   const t = useTranslations('time-tracker.session_history');
+  const locale = useLocale();
 
   if (!periodStats && !isLoadingStats) return null;
 
@@ -243,42 +243,8 @@ export function MonthView({
           <History className="h-5 w-5" />
           {t('weekly_breakdown')}
         </h3>
-        {Object.entries(groupedStackedSessions)
-          .sort(([keyA], [keyB]) => {
-            const extractDate = (key: string) => {
-              const match = key.match(/Week (\w+ \d+)/);
-              if (match) {
-                const dateStr = match[1];
-                let year = startOfPeriod.year();
-                const parsedDate = dayjs(dateStr, 'MMM D');
-                if (!parsedDate.isValid()) {
-                  return new Date(0);
-                }
-
-                const extractedMonthNum = parsedDate.month();
-                const periodMonthNum = startOfPeriod.month();
-
-                if (
-                  extractedMonthNum > periodMonthNum &&
-                  periodMonthNum === 0
-                ) {
-                  year -= 1;
-                } else if (
-                  extractedMonthNum < periodMonthNum &&
-                  periodMonthNum === 11
-                ) {
-                  year += 1;
-                }
-
-                return dayjs(
-                  `${year}-${(extractedMonthNum + 1).toString().padStart(2, '0')}-${parsedDate.date().toString().padStart(2, '0')}`
-                ).toDate();
-              }
-              return new Date(0);
-            };
-            return extractDate(keyB).getTime() - extractDate(keyA).getTime();
-          })
-          .map(([groupTitle, groupSessions]) => {
+        {sortSessionGroups(Object.entries(groupedStackedSessions)).map(
+          ([groupKey, groupSessions]) => {
             const groupTotalDuration = groupSessions.reduce(
               (sum, session) => sum + session.periodDuration,
               0
@@ -286,12 +252,12 @@ export function MonthView({
 
             return (
               <div
-                key={groupTitle}
+                key={groupKey}
                 className="rounded-lg border bg-muted/30 p-4"
               >
                 <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                   <h4 className="truncate font-medium text-foreground">
-                    {groupTitle}
+                    {formatWeek(groupKey, locale)}
                   </h4>
                   <div className="flex flex-wrap items-center gap-2 text-muted-foreground text-sm sm:gap-3">
                     <span>
@@ -393,7 +359,8 @@ export function MonthView({
                 </div>
               </div>
             );
-          })}
+          }
+        )}
       </div>
     </div>
   );

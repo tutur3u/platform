@@ -4,65 +4,44 @@ import { sortSessionGroups } from './session-utils';
 
 describe('sortSessionGroups', () => {
   const mockSessions: StackedSession[] = [];
+  const sortKeys = (keys: string[]) =>
+    sortSessionGroups(
+      keys.map((key): [string, StackedSession[]] => [key, mockSessions])
+    ).map(([key]) => key);
 
-  it('sorts valid dates in descending order (newest first)', () => {
-    const entries: [string, StackedSession[]][] = [
-      ['Monday, January 1, 2024', mockSessions],
-      ['Wednesday, January 3, 2024', mockSessions],
-      ['Tuesday, January 2, 2024', mockSessions],
-    ];
-
-    const sorted = sortSessionGroups(entries);
-
-    expect(sorted[0]![0]).toBe('Wednesday, January 3, 2024');
-    expect(sorted[1]![0]).toBe('Tuesday, January 2, 2024');
-    expect(sorted[2]![0]).toBe('Monday, January 1, 2024');
+  it('sorts days from newest to oldest', () => {
+    expect(sortKeys(['2024-01-01', '2024-01-03', '2024-01-02'])).toEqual([
+      '2024-01-03',
+      '2024-01-02',
+      '2024-01-01',
+    ]);
   });
 
-  it('sorts date keys before non-date keys', () => {
-    const entries: [string, StackedSession[]][] = [
-      ['Invalid Date', mockSessions],
-      ['Monday, January 1, 2024', mockSessions],
-      ['Another Invalid Date', mockSessions],
-    ];
-
-    const sorted = sortSessionGroups(entries);
-
-    expect(sorted[0]![0]).toBe('Monday, January 1, 2024');
-    // The rest should be sorted alphabetically
-    expect(sorted[1]![0]).toBe('Another Invalid Date');
-    expect(sorted[2]![0]).toBe('Invalid Date');
+  it('keeps the order across a new year', () => {
+    expect(
+      sortKeys(['2026-12-28', '2027-01-04', '2026-12-21', '2027-01-11'])
+    ).toEqual(['2027-01-11', '2027-01-04', '2026-12-28', '2026-12-21']);
   });
 
-  it('sorts non-date keys alphabetically', () => {
+  it('does not change the entries it is given', () => {
     const entries: [string, StackedSession[]][] = [
-      ['Z', mockSessions],
-      ['A', mockSessions],
-      ['M', mockSessions],
+      ['2024-01-01', mockSessions],
+      ['2024-01-02', mockSessions],
     ];
 
-    const sorted = sortSessionGroups(entries);
+    sortSessionGroups(entries);
 
-    expect(sorted[0]![0]).toBe('A');
-    expect(sorted[1]![0]).toBe('M');
-    expect(sorted[2]![0]).toBe('Z');
+    expect(entries.map(([key]) => key)).toEqual(['2024-01-01', '2024-01-02']);
   });
 
   it('handles empty entries', () => {
-    const entries: [string, StackedSession[]][] = [];
-    const sorted = sortSessionGroups(entries);
-    expect(sorted).toEqual([]);
+    expect(sortSessionGroups([])).toEqual([]);
   });
 
-  it('is deterministic for identical dates', () => {
-    const entries: [string, StackedSession[]][] = [
-      ['Monday, January 1, 2024', mockSessions],
-      ['Monday, January 1, 2024', mockSessions],
-    ];
-
-    const sorted = sortSessionGroups(entries);
-    expect(sorted.length).toBe(2);
-    expect(sorted[0]![0]).toBe('Monday, January 1, 2024');
-    expect(sorted[1]![0]).toBe('Monday, January 1, 2024');
+  it('keeps both entries for identical days', () => {
+    expect(sortKeys(['2024-01-01', '2024-01-01'])).toEqual([
+      '2024-01-01',
+      '2024-01-01',
+    ]);
   });
 });

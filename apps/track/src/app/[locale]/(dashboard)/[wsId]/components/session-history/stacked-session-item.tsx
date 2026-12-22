@@ -32,7 +32,7 @@ import { getDescriptionText } from '@tuturuuu/utils/text-helper';
 import dayjs from 'dayjs';
 import timezone from 'dayjs/plugin/timezone';
 import utc from 'dayjs/plugin/utc';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { useMemo, useState } from 'react';
 import type { SessionWithRelations } from '../../types';
 import {
@@ -40,6 +40,11 @@ import {
   BreakSummary,
   useSessionBreaksSummary,
 } from './break-display';
+import {
+  formatShortDate,
+  formatShortDateTime,
+  formatTime,
+} from './session-dates';
 import type {
   ActionStates,
   StackedSession,
@@ -69,6 +74,7 @@ export function StackedSessionItem({
   tasks,
 }: StackedSessionItemProps) {
   const t = useTranslations('time-tracker.session_history');
+  const locale = useLocale();
   const [isExpanded, setIsExpanded] = useState(false);
   const [showAllSessions, setShowAllSessions] = useState(false);
   const userTimezone = dayjs.tz.guess();
@@ -221,13 +227,20 @@ export function StackedSessionItem({
                 <span>
                   {stackedSession?.sessions.length > 1 ? (
                     <>
-                      {firstStartTime.format('MMM D')}
+                      {formatShortDate(firstStartTime, locale, userTimezone)}
                       {lastEndTime &&
                         !firstStartTime.isSame(lastEndTime, 'day') && (
-                          <span> - {lastEndTime.format('MMM D')}</span>
+                          <span>
+                            {' - '}
+                            {formatShortDate(lastEndTime, locale, userTimezone)}
+                          </span>
                         )}
                       <span className="ml-1">
-                        ({stackedSession?.sessions.length} sessions)
+                        (
+                        {t('sessions_count_label', {
+                          count: stackedSession?.sessions.length,
+                        })}
+                        )
                       </span>
                       {stackedSession?.sessions.some((s) => s.is_running) && (
                         <span className="font-medium text-green-600">
@@ -238,14 +251,22 @@ export function StackedSessionItem({
                     </>
                   ) : (
                     <>
-                      {firstStartTime.format('MMM D')} at{' '}
-                      {firstStartTime.format('h:mm A')}
+                      {formatShortDateTime(
+                        firstStartTime,
+                        locale,
+                        userTimezone
+                      )}
                       {lastEndTime ? (
-                        firstStartTime.isSame(lastEndTime, 'day') ? (
-                          <span> - {lastEndTime.format('h:mm A')}</span>
-                        ) : (
-                          <span> - {lastEndTime.format('MMM D h:mm A')}</span>
-                        )
+                        <span>
+                          {' - '}
+                          {firstStartTime.isSame(lastEndTime, 'day')
+                            ? formatTime(lastEndTime, locale, userTimezone)
+                            : formatShortDateTime(
+                                lastEndTime,
+                                locale,
+                                userTimezone
+                              )}
+                        </span>
                       ) : stackedSession?.sessions.some((s) => s.is_running) ? (
                         <span className="font-medium text-green-600">
                           {' '}
@@ -550,6 +571,7 @@ function IndividualSessionRow({
   onMove,
 }: IndividualSessionRowProps) {
   const t = useTranslations('time-tracker.session_history');
+  const locale = useLocale();
   const sessionStart = dayjs.utc(session.start_time).tz(userTimezone);
   const sessionEnd = session.end_time
     ? dayjs.utc(session.end_time).tz(userTimezone)
@@ -603,14 +625,15 @@ function IndividualSessionRow({
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
               <span className="font-medium">
-                {sessionStart.format('h:mm A')}
-                {sessionEnd && ` - ${sessionEnd.format('h:mm A')}`}
+                {formatTime(sessionStart, locale, userTimezone)}
+                {sessionEnd &&
+                  ` - ${formatTime(sessionEnd, locale, userTimezone)}`}
                 {session.is_running && (
                   <span className="text-green-600"> - {t('ongoing')}</span>
                 )}
               </span>
               <Badge variant="outline" className="text-xs">
-                {sessionStart.format('MMM D')}
+                {formatShortDate(sessionStart, locale, userTimezone)}
               </Badge>
             </div>
             {session.description &&

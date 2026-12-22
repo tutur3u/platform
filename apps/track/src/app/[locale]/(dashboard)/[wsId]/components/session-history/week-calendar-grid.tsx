@@ -14,9 +14,10 @@ import {
 import { cn } from '@tuturuuu/utils/format';
 import { computeAccessibleLabelStyles } from '@tuturuuu/utils/label-colors';
 import dayjs from 'dayjs';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { useEffect, useMemo, useRef } from 'react';
 import type { SessionWithRelations } from '../../types';
+import { formatShortWeekday, toDayKey } from './session-dates';
 import { WeekCalendarLegend } from './week-calendar-legend';
 import {
   buildTimeBlocks,
@@ -42,6 +43,7 @@ export function WeekCalendarGrid({
   userTimezone,
   onSessionClick,
 }: WeekCalendarGridProps) {
+  const locale = useLocale();
   const isMobile = useIsMobile();
 
   const weekStart = useMemo(
@@ -70,11 +72,11 @@ export function WeekCalendarGrid({
       Array.from({ length: 7 }, (_, i) => {
         const day = weekStart.add(i, 'day');
         return {
-          short: day.format('ddd'),
+          short: formatShortWeekday(toDayKey(day), locale),
           date: day.format('D'),
         };
       }),
-    [weekStart]
+    [locale, weekStart]
   );
 
   const totalHours = endHour - startHour;
@@ -293,6 +295,7 @@ export function CompactWeekSummary({
   userTimezone,
   onSessionClick,
 }: CompactWeekSummaryProps) {
+  const locale = useLocale();
   const weekStart = useMemo(
     () => startOfPeriod.tz(userTimezone).startOf('isoWeek'),
     [startOfPeriod, userTimezone]
@@ -315,11 +318,11 @@ export function CompactWeekSummary({
       Array.from({ length: 7 }, (_, i) => {
         const day = weekStart.add(i, 'day');
         return {
-          short: day.format('ddd'),
+          short: formatShortWeekday(toDayKey(day), locale),
           date: day.format('D'),
         };
       }),
-    [weekStart]
+    [locale, weekStart]
   );
 
   return (

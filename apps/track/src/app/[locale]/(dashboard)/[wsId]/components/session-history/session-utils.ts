@@ -291,22 +291,13 @@ export const isDatetimeMoreThanThresholdAgo = (
 };
 
 /**
- * Sort session groups by date descending.
+ * Sort session groups, which are keyed by ISO date, from newest to oldest.
  */
 export const sortSessionGroups = (
   entries: [string, StackedSession[]][]
 ): [string, StackedSession[]][] => {
   return [...entries].sort(([keyA], [keyB]) => {
-    const dateA = dayjs(keyA, 'dddd, MMMM D, YYYY', true);
-    const dateB = dayjs(keyB, 'dddd, MMMM D, YYYY', true);
-
-    if (!dateA.isValid() || !dateB.isValid()) {
-      if (dateA.isValid() !== dateB.isValid()) {
-        return dateA.isValid() ? -1 : 1;
-      }
-      return keyA.localeCompare(keyB);
-    }
-
-    return dateB.diff(dateA);
+    if (keyA === keyB) return 0;
+    return keyA < keyB ? 1 : -1;
   });
 };
