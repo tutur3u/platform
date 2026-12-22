@@ -8,6 +8,7 @@ import {
   hasCmsCommerceStorefrontPublishPermission,
   hasCmsCommerceStorefrontReadPermission,
 } from '@/lib/external-projects/access';
+import { canPublishInCurrency } from '@/lib/storefront-currency';
 import type { StorefrontPublishErrorCode } from '@/lib/storefront-publish-error';
 
 export interface CmsStorefrontListing {
@@ -61,9 +62,9 @@ function refusePublish(
  * product (from inventory) as a storefront listing — i.e. the CMS authors what
  * the storefront renders. The listing goes live at once, so POST refuses any
  * product without one clear price above zero in the storefront currency. Prices
- * are never exchanged. Reads/writes go through the admin client, authorized by
- * the CMS workspace-access layer (satellite session), mirroring the other
- * commerce endpoints.
+ * are never exchanged, and a few currencies are not supported yet. Reads/writes
+ * go through the admin client, authorized by the CMS workspace-access layer
+ * (satellite session), mirroring the other commerce endpoints.
  */
 export async function GET(request: Request) {
   const wsId = new URL(request.url).searchParams.get('wsId');
@@ -159,6 +160,14 @@ export async function POST(request: Request) {
       return refusePublish(
         'no_storefront',
         'This workspace has no active storefront. Nothing was published.',
+        409
+      );
+    }
+
+    if (!canPublishInCurrency(storefront.currency)) {
+      return refusePublish(
+        'currency_unsupported',
+        'CMS cannot publish prices in this currency yet. Nothing was published.',
         409
       );
     }

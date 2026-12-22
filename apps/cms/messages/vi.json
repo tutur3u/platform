@@ -5643,6 +5643,7 @@
       "storefront_open_action": "Mở cửa hàng",
       "storefront_publish_action": "Đăng bán",
       "storefront_publish_currency_mismatch": "Sản phẩm chưa được đăng bán vì cửa hàng và không gian làm việc dùng hai loại tiền khác nhau. Hãy tạo mục bán trong kho hàng và nhập giá theo loại tiền của cửa hàng.",
+      "storefront_publish_currency_unsupported": "Sản phẩm chưa được đăng bán vì CMS chưa hỗ trợ đăng giá theo loại tiền của cửa hàng này. Thử lại cũng không có tác dụng.",
       "storefront_publish_description": "Thêm sản phẩm từ kho hàng vào cửa hàng công khai.",
       "storefront_publish_failed": "Sản phẩm chưa được đăng bán. Vui lòng thử lại.",
       "storefront_publish_no_storefront": "Sản phẩm chưa được đăng bán vì không gian làm việc này không có cửa hàng nào đang hoạt động. Hãy tạo cửa hàng trong kho hàng rồi đăng bán lại.",

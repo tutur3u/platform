@@ -256,6 +256,29 @@ describe('publishing a product to the storefront', () => {
   });
 
   it.each([
+    'ALL',
+    'COP',
+    'HUF',
+    'IDR',
+    'LAK',
+    'MGA',
+    'PKR',
+    'SOS',
+    'YER',
+    ' idr ',
+  ])('does not publish in %s yet', async (currency) => {
+    const inserted = setupStore({ currency, stockRows: [stock()] });
+
+    const response = await publish();
+
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({
+      code: 'currency_unsupported',
+    });
+    expect(inserted).toEqual([]);
+  });
+
+  it.each([
     ['has no currency setting', null],
     ['writes the currency in lower case', ' usd '],
   ])('publishes to a USD shop when the workspace %s', async (_label, value) => {
