@@ -1,14 +1,29 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import {
+  decryptCalendarEvents,
+  encryptWorkspaceKey,
+  generateWorkspaceKey,
+} from '@tuturuuu/utils/encryption';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { refresh, fetchEvents, graph, syncGraph, reconcile, convert } =
-  vi.hoisted(() => ({
-    refresh: vi.fn(),
-    fetchEvents: vi.fn(),
-    graph: vi.fn(),
-    syncGraph: vi.fn(),
-    reconcile: vi.fn(),
-    convert: vi.fn(),
-  }));
+const {
+  admin,
+  keyRow,
+  refresh,
+  fetchEvents,
+  graph,
+  syncGraph,
+  reconcile,
+  convert,
+} = vi.hoisted(() => ({
+  admin: vi.fn(),
+  keyRow: vi.fn(),
+  refresh: vi.fn(),
+  fetchEvents: vi.fn(),
+  graph: vi.fn(),
+  syncGraph: vi.fn(),
+  reconcile: vi.fn(),
+  convert: vi.fn(),
+}));
 vi.mock('@tuturuuu/microsoft', () => ({ createGraphClient: graph }));
 vi.mock('@tuturuuu/microsoft/calendar', () => ({
   fetchMicrosoftEvents: fetchEvents,
@@ -22,7 +37,7 @@ vi.mock('./recurrence/provider/inbound/graph-connection', () => ({
   reconcileGraphConnectionSeries: reconcile,
 }));
 vi.mock('@tuturuuu/supabase/next/server', () => ({
-  createAdminClient: vi.fn(),
+  createAdminClient: admin,
 }));
 
 import { syncMicrosoftInbound } from './microsoft-inbound-sync';
@@ -45,7 +60,7 @@ function database(
   }
 ) {
   const deletedCalendars: unknown[] = [];
-  const upsert = vi.fn(() => ({
+  const upsert = vi.fn((_rows: Record<string, any>[]) => ({
     select: async (): Promise<{ data: never[]; error: Error | null }> => ({
       data: [],
       error: null,
@@ -93,6 +108,13 @@ function run(db: ReturnType<typeof database>) {
   });
 }
 beforeEach(() => {
+  const keyQuery = {
+    select: () => keyQuery,
+    eq: () => keyQuery,
+    maybeSingle: keyRow,
+  };
+  admin.mockResolvedValue({ from: () => keyQuery });
+  keyRow.mockResolvedValue({ data: null, error: null });
   refresh.mockResolvedValue({ accessToken: 'test-token' });
   fetchEvents.mockResolvedValue([]);
   reconcile.mockImplementation(async (args) => args.legacyEvents);
@@ -100,6 +122,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.resetAllMocks();
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
 });
 
 it('records a rejected Microsoft account and continues to a healthy account', async () => {
@@ -345,5 +368,145 @@ it('retains a real calendar failure observed before a later budget abort', async
     wsId: 'workspace',
     authTokenId: 'account',
     code: 'not_found',
+  });
+});
+
+describe('storage of Outlook event text', () => {
+  const text = {
+    title: 'Planning',
+    description: 'Agenda',
+    location: 'Room 1',
+  };
+  const connections = {
+    account: [{ id: 'a', calendar_id: 'a' }],
+    next: [{ id: 'b', calendar_id: 'b' }],
+  };
+
+  beforeEach(() => {
+    vi.stubEnv('ENCRYPTION_MASTER_KEY', 'test-master-key');
+    fetchEvents.mockResolvedValue([{ id: 'event', subject: 'Planning' }]);
+    convert.mockImplementation((event: { subject: string }) => ({
+      ...text,
+      title: event.subject,
+      start_at: '2026-10-01T09:00:00Z',
+      end_at: '2026-10-01T10:00:00Z',
+    }));
+  });
+
+  async function enableEncryption() {
+    const key = generateWorkspaceKey();
+    const encrypted_key = await encryptWorkspaceKey(key, 'test-master-key');
+    keyRow.mockResolvedValue({ data: { encrypted_key }, error: null });
+    return key;
+  }
+
+  /** The single event row of every upsert, in order. */
+  function storedRows(db: ReturnType<typeof database>) {
+    return db.upsert.mock.calls.map(([rows]) => rows[0] ?? {});
+  }
+
+  it('encrypts the text of a workspace with encryption', async () => {
+    const key = await enableEncryption();
+    const db = database([{ id: 'account' }], connections);
+    expect(await run(db)).toMatchObject({ failedAccounts: 0, inserted: 1 });
+    const [row = {}] = storedRows(db);
+    expect(row).toMatchObject({
+      is_encrypted: true,
+      external_event_id: 'event',
+      start_at: '2026-10-01T09:00:00Z',
+      end_at: '2026-10-01T10:00:00Z',
+    });
+    for (const value of Object.values(text))
+      expect(JSON.stringify(row)).not.toContain(value);
+    expect(decryptCalendarEvents([row], key)[0]).toMatchObject(text);
+  });
+
+  it('stores readable text for a workspace without encryption', async () => {
+    const db = database([{ id: 'account' }], connections);
+    expect(await run(db)).toMatchObject({ failedAccounts: 0, inserted: 1 });
+    expect(storedRows(db)).toEqual([
+      expect.objectContaining({ ...text, is_encrypted: false }),
+    ]);
+  });
+
+  it.each([
+    ['the master key is missing', 'master'],
+    ['the key cannot be unwrapped', 'unwrap'],
+    ['the key lookup fails', 'lookup'],
+  ])('writes nothing and reports a failure when %s', async (_name, cause) => {
+    await enableEncryption();
+    if (cause === 'master') vi.stubEnv('ENCRYPTION_MASTER_KEY', '');
+    if (cause === 'unwrap') vi.stubEnv('ENCRYPTION_MASTER_KEY', 'another-key');
+    if (cause === 'lookup')
+      keyRow.mockResolvedValue({ data: null, error: new Error('no answer') });
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const db = database([{ id: 'account' }, { id: 'next' }], connections);
+    expect(await run(db)).toMatchObject({
+      failedAccounts: 2,
+      failureType: 'configuration',
+      inserted: 0,
+      processedAccounts: 0,
+      updated: 0,
+    });
+    expect(fetchEvents).not.toHaveBeenCalled();
+    expect(db.upsert).not.toHaveBeenCalled();
+    expect(db.deletedCalendars).toEqual([]);
+  });
+
+  it('writes nothing when the key becomes unusable during a run', async () => {
+    await enableEncryption();
+    fetchEvents.mockImplementation(async () => {
+      keyRow.mockResolvedValue({ data: null, error: new Error('no answer') });
+      return [{ id: 'event', subject: 'Planning' }];
+    });
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const db = database([{ id: 'account' }], connections);
+    expect(await run(db)).toMatchObject({
+      failedAccounts: 1,
+      failedCalendars: [{ connectionId: 'a', code: 'configuration' }],
+    });
+    expect(db.upsert).not.toHaveBeenCalled();
+    expect(db.deletedCalendars).toEqual([]);
+  });
+
+  it('encrypts the new text of a changed event', async () => {
+    const key = await enableEncryption();
+    const db = database([{ id: 'account' }], connections);
+    await run(db);
+    fetchEvents.mockResolvedValue([{ id: 'event', subject: 'Moved' }]);
+    await run(db);
+    const rows = storedRows(db);
+    expect(rows.map((row) => row.external_event_id)).toEqual([
+      'event',
+      'event',
+    ]);
+    expect(rows[1]?.is_encrypted).toBe(true);
+    expect(JSON.stringify(rows)).not.toContain('Moved');
+    expect(decryptCalendarEvents(rows, key).map((row) => row.title)).toEqual([
+      'Planning',
+      'Moved',
+    ]);
+  });
+
+  it('encrypts from the first run after encryption is switched on', async () => {
+    const db = database([{ id: 'account' }], connections);
+    await run(db);
+    await enableEncryption();
+    await run(db);
+    expect(storedRows(db).map((row) => row.is_encrypted)).toEqual([
+      false,
+      true,
+    ]);
+    expect(JSON.stringify(storedRows(db)[1])).not.toContain('Planning');
+  });
+
+  it('encrypts when encryption is switched on during a run', async () => {
+    fetchEvents.mockImplementation(async () => {
+      await enableEncryption();
+      return [{ id: 'event', subject: 'Planning' }];
+    });
+    const db = database([{ id: 'account' }], connections);
+    await run(db);
+    expect(storedRows(db)[0]?.is_encrypted).toBe(true);
   });
 });

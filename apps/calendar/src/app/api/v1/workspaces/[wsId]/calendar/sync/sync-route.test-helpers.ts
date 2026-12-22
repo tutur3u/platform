@@ -156,6 +156,10 @@ export function createSyncAdminSupabaseMock(
         };
       }
 
+      if (table === 'workspace_encryption_keys') {
+        return createAwaitableQuery({ data: null, error: null });
+      }
+
       if (table === 'calendar_connections') {
         return createFilteredQuery(connectionRows);
       }

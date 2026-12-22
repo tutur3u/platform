@@ -21,6 +21,8 @@ import {
   getMasterKey,
   isEncryptionEnabled,
   isEncryptionRequired,
+  resolveWorkspaceKeyState,
+  workspaceKeyForWrite,
 } from '@tuturuuu/utils/encryption';
 import {
   sanitizeLogError,
@@ -145,6 +147,30 @@ export async function getWorkspaceKey(wsId: string): Promise<Buffer | null> {
     console.warn('Failed to get workspace key:', sanitizeLogError(error));
     return null;
   }
+}
+
+async function lookupWorkspaceKeyRow(wsId: string) {
+  const supabase = await createSyncAdminClient();
+  const { data, error } = await supabase
+    .from('workspace_encryption_keys')
+    .select('encrypted_key')
+    .eq('ws_id', wsId)
+    .maybeSingle();
+  if (error) throw error;
+  return data ? { encrypted_key: extractEncryptedKey(data) } : null;
+}
+
+/**
+ * The key to encrypt a calendar sync write with. Null means the workspace has
+ * no key row. Throws `EncryptionUnavailableError` when the key row cannot be
+ * looked up or used, so the caller must not write.
+ */
+export async function getWorkspaceKeyForWrite(
+  wsId: string
+): Promise<Buffer | null> {
+  return workspaceKeyForWrite(
+    await resolveWorkspaceKeyState(wsId, lookupWorkspaceKeyRow)
+  );
 }
 
 /**

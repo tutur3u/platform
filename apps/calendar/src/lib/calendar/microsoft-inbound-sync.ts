@@ -6,6 +6,10 @@ import {
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import { providerReadonlyProjection } from '@tuturuuu/utils/calendar-provider-readonly';
 import {
+  encryptEventForStorage,
+  getWorkspaceKeyForWrite,
+} from '@/lib/workspace-encryption';
+import {
   credentialSyncErrorType,
   ensureHealthyCalendarCredential,
 } from './credential-health';
@@ -114,6 +118,9 @@ export async function syncMicrosoftInbound(args: {
       if (!enabledConnections.length) continue;
       remainingConnections -= enabledConnections.length;
       pendingConnections = enabledConnections.length;
+      // Stop here when the workspace key cannot be used: nothing is fetched,
+      // written or deleted for this account.
+      await getWorkspaceKeyForWrite(args.wsId);
       const { result: refreshed, outcome } =
         await ensureHealthyCalendarCredential(args.sbAdmin, token);
       tokenOutcomes.push(outcome);
@@ -156,7 +163,7 @@ export async function syncMicrosoftInbound(args: {
               .filter((event) => !event.isCancelled)
               .map((event) => event.id)
           );
-          const payload = events
+          const rows = events
             .filter((event) => !event.isCancelled)
             .map((event) => {
               const converted = convertMicrosoftEventToWorkspaceFormat(
@@ -191,6 +198,16 @@ export async function syncMicrosoftInbound(args: {
                   : {}),
               });
             });
+          // Read the key again, so events follow a key that was added while
+          // the calendar was being fetched.
+          const workspaceKey = await getWorkspaceKeyForWrite(args.wsId);
+          const payload = workspaceKey
+            ? await Promise.all(
+                rows.map((row) =>
+                  encryptEventForStorage(args.wsId, row, workspaceKey)
+                )
+              )
+            : rows.map((row) => ({ ...row, is_encrypted: false }));
 
           if (payload.length > 0) {
             const { data: upserted, error: upsertError } = await args.sbAdmin

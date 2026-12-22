@@ -28,6 +28,8 @@ export function classifyCalendarSyncError(
     message?: string;
     response?: { status?: number; data?: { error?: unknown } };
   } | null;
+  // Reconnecting an account does not repair the workspace key.
+  if (value?.code === 'ENCRYPTION_UNAVAILABLE') return 'configuration';
   const status = value?.response?.status ?? value?.statusCode ?? value?.code;
   // Inspect only provider error fields, never headers or OAuth credentials.
   const message =
