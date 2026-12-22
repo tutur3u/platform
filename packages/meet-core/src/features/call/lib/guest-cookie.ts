@@ -7,11 +7,14 @@ import { MEET_GUEST_COOKIE } from './guest-session';
 export const MEET_GUEST_COOKIE_MEETINGS = 8;
 
 const MEETING_COOKIE =
-  /^__Host-meet-guest-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/iu;
+  /^__Host-meet-guest-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 
-/** Each meeting has its own cookie, so joining one never ends another. */
+/**
+ * Each meeting has its own cookie, so joining one never ends another. Cookie
+ * names are case-sensitive and a meeting id in a URL is not.
+ */
 export function meetGuestCookieName(meetingId: string) {
-  return `${MEET_GUEST_COOKIE}-${meetingId}`;
+  return `${MEET_GUEST_COOKIE}-${meetingId.toLowerCase()}`;
 }
 
 export function isMeetGuestCookieName(name: string) {

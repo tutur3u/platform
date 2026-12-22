@@ -33,6 +33,33 @@ describe('Meet guest cookies', () => {
     expect(isMeetGuestCookieName('__Host-ttr_session')).toBe(false);
   });
 
+  it('matches names in their exact letter case', () => {
+    const name = meetGuestCookieName('abcdef00-0000-4000-8000-00000000000a');
+    const otherCases = [
+      name.toUpperCase(),
+      name.toLowerCase(),
+      name.replace('guest', 'Guest'),
+      name.replace('abcdef00', 'ABCDEF00'),
+    ];
+    expect(isMeetGuestCookieName(name)).toBe(true);
+    for (const other of otherCases)
+      expect(isMeetGuestCookieName(other)).toBe(false);
+    // Nor do they push out a meeting the browser is a guest in.
+    expect(
+      excessMeetGuestCookies(
+        `${otherCases.map((other) => `${other}=1`).join('; ')}; ${header(7)}`,
+        id(99)
+      )
+    ).toEqual([]);
+  });
+
+  it('finds the cookie when the URL spells the meeting id in capitals', () => {
+    const meetingId = 'abcdef00-0000-4000-8000-00000000000a';
+    const name = meetGuestCookieName(meetingId.toUpperCase());
+    expect(name).toBe(meetGuestCookieName(meetingId));
+    expect(isMeetGuestCookieName(name)).toBe(true);
+  });
+
   it('drops the oldest meetings past eight and nothing else', () => {
     expect(excessMeetGuestCookies(null, id(99))).toEqual([]);
     expect(excessMeetGuestCookies(header(7), id(99))).toEqual([]);
