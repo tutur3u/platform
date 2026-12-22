@@ -481,13 +481,13 @@ describe('payment deletes', () => {
   });
 
   it.each([
-    ['from', [{ from_transaction_id: 'pay', to_transaction_id: 'other' }]],
-    ['to', [{ from_transaction_id: 'other', to_transaction_id: 'pay' }]],
+    ['from', [{ from_transaction_id: 'pay', to_transaction_id: 'linked-row' }]],
+    ['to', [{ from_transaction_id: 'linked-row', to_transaction_id: 'pay' }]],
     [
       'further along from',
       [
         { from_transaction_id: 'pay', to_transaction_id: 'middle' },
-        { from_transaction_id: 'other', to_transaction_id: 'middle' },
+        { from_transaction_id: 'linked-row', to_transaction_id: 'middle' },
       ],
     ],
   ])(
@@ -497,12 +497,12 @@ describe('payment deletes', () => {
         finance_invoices: [{ id: 'secret-row', transaction_id: transactionId }],
         workspace_wallet_transfers: transfers,
       });
-      const result = await check(invoice('other'));
+      const result = await check(invoice('linked-row'));
       expect(result).toMatchObject({
         code: 'PAYMENT_HAS_INVOICE',
         status: 409,
       });
-      expect(JSON.stringify(result)).not.toMatch(/secret-row|other/);
+      expect(JSON.stringify(result)).not.toMatch(/secret-row|linked-row/);
       await expect(check(invoice('unrelated'))).resolves.toBeNull();
     }
   );
