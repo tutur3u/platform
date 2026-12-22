@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   capacity: vi.fn(),
   cost: vi.fn(),
   dailySnapshot: vi.fn(),
+  prices: vi.fn(),
   resolvePlanModel: vi.fn(),
   settle: vi.fn(),
   step: vi.fn(),
@@ -39,10 +40,7 @@ vi.mock('@tuturuuu/ai/credits/cap-output-tokens', async (importOriginal) => ({
   ...(await importOriginal<
     typeof import('@tuturuuu/ai/credits/cap-output-tokens')
   >()),
-  readModelTokenPrices: async () => ({
-    inputPricePerToken: 0.0000003,
-    outputPricePerToken: 0.0000025,
-  }),
+  readModelTokenPrices: mocks.prices,
   readPlanBudgetPolicy: async () => ({
     markupMultiplier: 1,
     dailyLimit: 100,
@@ -60,6 +58,10 @@ vi.mock('@tuturuuu/ai/studio/metering', () => ({
   settleAiStudioRun: mocks.settle,
 }));
 
+const prices = {
+  inputPricePerToken: 0.0000003,
+  outputPricePerToken: 0.0000025,
+};
 const scope = { workspaceId: 'workspace', worldId: 'world', actorId: 'actor' };
 const request = {
   workspaceId: 'workspace',
@@ -79,6 +81,7 @@ beforeEach(() => {
     heldCredits: 0,
     requestCount: 0,
   });
+  mocks.prices.mockResolvedValue(prices);
   mocks.resolvePlanModel.mockResolvedValue({
     modelId: 'google/gemini-3.5-flash-lite',
   });
@@ -95,6 +98,43 @@ test('refuses legacy inference before credit admission when the broker is requir
   expect(mocks.resolvePlanModel).not.toHaveBeenCalled();
   expect(mocks.begin).not.toHaveBeenCalled();
   expect(mocks.stream).not.toHaveBeenCalled();
+});
+
+test.each([
+  { outputPricePerToken: null },
+  { outputPricePerToken: 0 },
+  { outputPricePerToken: -0.0000025 },
+  { outputPricePerToken: Number.NaN },
+  { outputPricePerToken: Number.POSITIVE_INFINITY },
+  { inputPricePerToken: null },
+  { inputPricePerToken: -0.0000003 },
+  { inputPricePerToken: Number.NaN },
+  { inputPricePerToken: Number.POSITIVE_INFINITY },
+])('refuses an unusable price before holding credits: %o', async (unusable) => {
+  mocks.prices.mockResolvedValue({ ...prices, ...unusable });
+
+  await expect(
+    generateWorldDraft(scope, request, new AbortController().signal)
+  ).resolves.toEqual({ status: 'unavailable' });
+
+  expect(mocks.begin).not.toHaveBeenCalled();
+  expect(mocks.stream).not.toHaveBeenCalled();
+});
+
+test('accepts a model whose input is free', async () => {
+  mocks.prices.mockResolvedValue({ ...prices, inputPricePerToken: 0 });
+  mocks.stream.mockReturnValue({
+    fullStream: [
+      { type: 'finish-step', usage: { inputTokens: 12, outputTokens: 10 } },
+    ],
+  });
+
+  await expect(
+    generateWorldDraft(scope, request, new AbortController().signal)
+  ).resolves.toEqual({ status: 'invalid-output' });
+
+  expect(mocks.begin).toHaveBeenCalledOnce();
+  expect(mocks.stream).toHaveBeenCalledOnce();
 });
 
 test.each(['overflow', 'error', 'abort'] as const)(

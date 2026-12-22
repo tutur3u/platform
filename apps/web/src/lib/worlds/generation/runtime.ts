@@ -216,7 +216,17 @@ export async function generateWorldDraft(
     } as const;
   const policy = await readPlanBudgetPolicy(sbAdmin, allowance.tier);
   const { inputPricePerToken, outputPricePerToken } = prices;
-  if (!policy || inputPricePerToken === null || outputPricePerToken === null)
+  // The same rule as chat: input may be free, but the output limit is worked
+  // out from the output price, so that one must be above zero.
+  if (
+    !policy ||
+    inputPricePerToken === null ||
+    !Number.isFinite(inputPricePerToken) ||
+    inputPricePerToken < 0 ||
+    outputPricePerToken === null ||
+    !Number.isFinite(outputPricePerToken) ||
+    outputPricePerToken <= 0
+  )
     return { status: 'unavailable' } as const;
 
   let availableCredits = allowance.remainingCredits;
