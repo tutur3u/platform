@@ -6,6 +6,8 @@ import {
 } from './inventory-operator-content';
 
 const panels = vi.hoisted(() => ({
+  audits: vi.fn((_props: Record<string, unknown>) => null),
+  footer: vi.fn((_props: Record<string, unknown>) => null),
   commerce: vi.fn((_props: Record<string, unknown>) => null),
   stock: vi.fn((_props: Record<string, unknown>) => null),
   catalog: vi.fn((_props: Record<string, unknown>) => null),
@@ -17,7 +19,8 @@ vi.mock('./stock-workspace-panel', () => ({
 vi.mock('./catalog-workspace-panel', () => ({
   CatalogWorkspacePanel: panels.catalog,
 }));
-vi.mock('./audit-rows', () => ({ AuditRows: () => null }));
+vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key }));
+vi.mock('./audit-rows', () => ({ AuditRows: panels.audits }));
 vi.mock('./bundle-components-panel', () => ({
   BundleComponentsPanel: () => null,
 }));
@@ -36,7 +39,7 @@ vi.mock('./storefront-analytics-panel', () => ({
 vi.mock('./storefront-listings-panel', () => ({
   StorefrontListingsPanel: () => null,
 }));
-vi.mock('./operator-shell', () => ({ InfiniteListFooter: () => null }));
+vi.mock('./operator-shell', () => ({ InfiniteListFooter: panels.footer }));
 
 function props(): InventoryOperatorContentProps {
   const options = { categories: [] };
@@ -130,6 +133,34 @@ describe('inventory content dispatch', () => {
       <InventoryOperatorContent {...initial} view="catalog" isLoading />
     );
     expect(panels.catalog).not.toHaveBeenCalled();
+  });
+  it('passes every loaded event and the full count to the activity list', () => {
+    const initial = props();
+    const fetchNextPage = vi.fn();
+    const rows = [{ auditRecordId: 'event-1' }, { auditRecordId: 'event-2' }];
+    initial.data.audits = {
+      fetchNextPage,
+      hasNextPage: true,
+      isFetchingNextPage: false,
+      isLoadError: false,
+      rows,
+      totalCount: 120,
+    } as unknown as InventoryOperatorContentProps['data']['audits'];
+    render(<InventoryOperatorContent {...initial} view="audits" />);
+
+    expect(panels.audits.mock.calls[0]?.[0]).toEqual({
+      rows,
+      wsId: 'workspace-1',
+    });
+    const footer = panels.footer.mock.calls[0]?.[0];
+    expect(footer).toMatchObject({
+      hasNextPage: true,
+      isFetchingNextPage: false,
+      loadedCount: 2,
+      totalCount: 120,
+    });
+    (footer?.onLoadMore as () => void)();
+    expect(fetchNextPage).toHaveBeenCalledOnce();
   });
   it('retains product pagination and catalog tab callbacks', () => {
     const initial = props();

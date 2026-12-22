@@ -27,6 +27,7 @@ import {
 } from '@tuturuuu/internal-api/inventory';
 import { useDebounce } from '@tuturuuu/ui/hooks/use-debounce';
 import { parseAsString, useQueryStates } from 'nuqs';
+import { useMemo } from 'react';
 import type {
   InventoryCatalogTab,
   InventoryCommerceTab,
@@ -287,12 +288,28 @@ export function useInventoryData(
     queryKey: [...searchKeys.revenueShares, serverQuery],
     staleTime: SEARCH_DATA_STALE_TIME,
   });
-  const audits = useQuery({
+  const audits = useInfiniteQuery({
     enabled: view === 'audits',
-    queryFn: () => listInventoryAuditLogs(wsId, { limit: 50 }),
+    initialPageParam: 0,
+    queryFn: ({ pageParam }) =>
+      listInventoryAuditLogs(wsId, { limit: 50, offset: pageParam }),
+    getNextPageParam: (lastPage, pages) => {
+      const loaded = pages.reduce((count, page) => count + page.data.length, 0);
+      return lastPage.data.length > 0 && loaded < lastPage.count
+        ? loaded
+        : undefined;
+    },
     queryKey: ['inventory', wsId, 'audits'],
     staleTime: ACTIVE_DATA_STALE_TIME,
   });
+  // An event recorded between two loads moves the offset, so the next page can
+  // start with events that are already listed.
+  const auditRows = useMemo(() => {
+    const events = audits.data?.pages.flatMap((page) => page.data) ?? [];
+    return [
+      ...new Map(events.map((event) => [event.auditRecordId, event])).values(),
+    ];
+  }, [audits.data]);
   const formOptions = useQuery({
     enabled:
       [
@@ -330,7 +347,20 @@ export function useInventoryData(
   });
 
   return {
-    audits,
+    audits: {
+      data: audits.data,
+      fetchNextPage: audits.fetchNextPage,
+      hasNextPage: audits.hasNextPage,
+      // A failed load keeps the events on screen instead of replacing them.
+      isError: audits.isError && !audits.data,
+      isFetching: audits.isFetching,
+      isFetchingNextPage: audits.isFetchingNextPage,
+      isLoadError: audits.isError && Boolean(audits.data),
+      isPending: audits.isPending,
+      refetch: audits.refetch,
+      rows: auditRows,
+      totalCount: audits.data?.pages[0]?.count ?? auditRows.length,
+    },
     batches,
     bundles,
     categories,

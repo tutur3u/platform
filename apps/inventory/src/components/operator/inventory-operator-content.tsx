@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import { AuditRows } from './audit-rows';
 import { BundleComponentsPanel } from './bundle-components-panel';
 import { CatalogWorkspacePanel } from './catalog-workspace-panel';
@@ -37,6 +38,36 @@ export type InventoryOperatorContentProps = {
   canMergeSeasons?: boolean;
   onTabChange: (tab: InventoryCatalogTab | InventoryCommerceTab) => void;
 };
+
+function AuditsPanel({
+  audits,
+  wsId,
+}: {
+  audits: InventoryOperatorContentProps['data']['audits'];
+  wsId: string;
+}) {
+  const t = useTranslations('inventory.operator.states');
+
+  return (
+    <>
+      <AuditRows rows={audits.rows} wsId={wsId} />
+      {audits.isLoadError ? (
+        <p className="text-destructive text-sm" role="alert">
+          {t('errorTitle')}
+        </p>
+      ) : null}
+      <InfiniteListFooter
+        hasNextPage={audits.hasNextPage}
+        isFetchingNextPage={audits.isFetchingNextPage}
+        loadedCount={audits.rows.length}
+        onLoadMore={() => {
+          void audits.fetchNextPage();
+        }}
+        totalCount={audits.totalCount}
+      />
+    </>
+  );
+}
 
 function renderPanel({
   data,
@@ -248,7 +279,7 @@ function renderPanel({
         />
       );
     case 'audits':
-      return <AuditRows rows={data.audits.data?.data ?? []} wsId={wsId} />;
+      return <AuditsPanel audits={data.audits} wsId={wsId} />;
   }
 }
 
