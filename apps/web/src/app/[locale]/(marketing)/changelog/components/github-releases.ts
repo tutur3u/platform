@@ -180,6 +180,8 @@ export function toPlatformRelease(
 ): PlatformRelease | null {
   const publishedAt = release.published_at ?? release.created_at;
   if (release.draft || !publishedAt) return null;
+  // Fixed tags such as `lumen-latest` point at a version and are not one.
+  if (!/^(?:.+-)?v\d/u.test(release.tag_name)) return null;
 
   const sections = parseReleaseNotes(release.body);
   const { packageName, version } = parseTag(release.tag_name);

@@ -50,7 +50,8 @@ export function updateFeed(version, published) {
   };
 }
 
-async function digest(file) {
+/** The SHA-256 of one file. */
+export async function digest(file) {
   const hash = createHash('sha256');
   for await (const chunk of createReadStream(file)) hash.update(chunk);
   return hash.digest('hex');

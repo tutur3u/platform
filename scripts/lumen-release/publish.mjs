@@ -3,6 +3,7 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import {
+  digest,
   newer,
   POINTER,
   POINTER_FILES,
@@ -16,54 +17,76 @@ const github = async (...args) =>
   (await run('gh', [...args, '--repo', REPOSITORY], { maxBuffer: 1 << 24 }))
     .stdout;
 
-/** The newest published version, or null before the first release. */
-async function published(gh) {
-  try {
-    return (
-      await gh(
-        'release',
-        'download',
-        POINTER,
-        '--pattern',
-        'VERSION',
-        '--output',
-        '-'
-      )
-    ).trim();
-  } catch (error) {
-    if (/release not found/iu.test(String(error.stderr))) return null;
-    throw error;
-  }
+const json = async (gh, ...args) => JSON.parse(await gh(...args));
+
+/** Refuses a published version that is not exactly these files from this commit. */
+async function matches(gh, tag, commit, directory) {
+  const { assets, targetCommitish } = await json(
+    gh,
+    'release',
+    'view',
+    tag,
+    '--json',
+    'assets,targetCommitish'
+  );
+  const names = ['SHA256SUMS', ...RELEASE_FILES];
+  const found = new Map(
+    assets.map(({ name, state, digest: sum }) => [name, `${state} ${sum}`])
+  );
+  let same = targetCommitish === commit && found.size === names.length;
+  for (const name of names)
+    same &&=
+      found.get(name) ===
+      `uploaded sha256:${await digest(join(directory, name))}`;
+  if (!same) throw new Error(`${tag} is already published with other files`);
 }
 
 /**
  * Publishes one verified version, then points lumen-latest at it. The version
  * stays a draft until every file is uploaded, and neither release ever becomes
- * the latest release of this repository.
+ * the latest release of this repository. Running it again after an interrupted
+ * upload finishes the same version.
  */
 export async function publish(directory, commit, gh = github) {
   if (!/^[0-9a-f]{40}$/u.test(commit)) throw new Error('Pass the full commit');
   const version = await readRelease(directory);
-  const current = await published(gh);
-  if (current && !newer(version, current))
-    throw new Error(`Lumen ${current} is already published`);
   const tag = `lumen-v${version}`;
-  await gh(
+  const releases = await json(
+    gh,
     'release',
-    'create',
-    tag,
-    ...['SHA256SUMS', ...RELEASE_FILES].map((name) => join(directory, name)),
-    '--target',
-    commit,
-    '--title',
-    `Lumen ${version}`,
-    '--notes',
-    'Lumen for Mac, Windows and Linux. Get it from https://tuturuuu.com/download#lumen',
-    '--latest=false',
-    '--draft'
+    'list',
+    '--limit',
+    '1000',
+    '--json',
+    'tagName,isDraft'
   );
-  await gh('release', 'edit', tag, '--draft=false', '--latest=false');
-  if (!current)
+  for (const { tagName, isDraft } of releases) {
+    const other = /^lumen-v(\d+\.\d+\.\d+)$/u.exec(tagName)?.[1];
+    if (other && !isDraft && newer(other, version))
+      throw new Error(`Lumen ${other} is already published`);
+    if (tagName === tag && isDraft)
+      throw new Error(`Check and delete the unfinished draft of ${tag} first`);
+  }
+  if (releases.some(({ tagName }) => tagName === tag))
+    await matches(gh, tag, commit, directory);
+  else {
+    await gh(
+      'release',
+      'create',
+      tag,
+      ...['SHA256SUMS', ...RELEASE_FILES].map((name) => join(directory, name)),
+      '--target',
+      commit,
+      '--title',
+      `Lumen ${version}`,
+      '--notes',
+      'Lumen for Mac, Windows and Linux. Get it from https://tuturuuu.com/download#lumen',
+      '--latest=false',
+      '--draft'
+    );
+    await gh('release', 'edit', tag, '--draft=false', '--latest=false');
+  }
+  if (!releases.some(({ tagName }) => tagName === POINTER))
     await gh(
       'release',
       'create',
@@ -77,15 +100,16 @@ export async function publish(directory, commit, gh = github) {
       '--prerelease',
       '--latest=false'
     );
+  for (const name of POINTER_FILES)
+    await gh('release', 'upload', POINTER, join(directory, name), '--clobber');
   await gh(
     'release',
     'edit',
     POINTER,
+    '--latest=false',
     '--notes',
     `Names the newest Lumen version for installers and installed copies. All files: https://github.com/${REPOSITORY}/releases/tag/${tag}`
   );
-  for (const name of POINTER_FILES)
-    await gh('release', 'upload', POINTER, join(directory, name), '--clobber');
   return tag;
 }
 

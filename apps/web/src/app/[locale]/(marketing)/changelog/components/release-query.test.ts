@@ -166,6 +166,22 @@ describe('release projection', () => {
     expect(projected?.scopes).toEqual(['chat', 'infrastructure']);
   });
 
+  it('drops fixed tags that only point at a version', () => {
+    const release = {
+      id: 9,
+      published_at: '2026-07-21T12:10:55Z',
+      created_at: '2026-07-21T12:00:00Z',
+      html_url: 'https://example.invalid',
+      body: '',
+      draft: false,
+      prerelease: false,
+    };
+    for (const tag_name of ['lumen-latest', 'app-release-status-ios-2000'])
+      expect(toPlatformRelease({ ...release, tag_name })).toBeNull();
+    for (const tag_name of ['v1.4.0', 'lumen-v0.5.0'])
+      expect(toPlatformRelease({ ...release, tag_name })?.tag).toBe(tag_name);
+  });
+
   it('drops drafts', () => {
     expect(
       toPlatformRelease({
