@@ -45,7 +45,7 @@ describe('matching an unlinked answer by title', () => {
 
   it.each([
     ['the question is older than the answer', [], '2026-11-30T00:00:00Z'],
-    ['the question was added after the change', [], '2026-12-23T00:00:00Z'],
+    ['the question was added after the change', [], '2026-12-24T00:00:00Z'],
     ['the question has no readable time', [], ''],
     [
       'an answer as old is still linked',

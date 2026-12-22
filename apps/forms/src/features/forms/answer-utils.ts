@@ -244,7 +244,7 @@ function storedQuestionKey(
  * a question that was deleted. Must not be later than the release that stopped
  * replacing the rows.
  */
-const QUESTION_ROWS_REPLACED_UNTIL = Date.parse('2026-12-22T13:00:00Z');
+const QUESTION_ROWS_REPLACED_UNTIL = Date.parse('2026-12-23T03:00:00Z');
 
 /** Whether a question can own answers that no longer reference a question. */
 export function canOwnUnlinkedAnswers(questionCreatedAt: string | undefined) {
