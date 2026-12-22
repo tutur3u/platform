@@ -120,6 +120,23 @@ describe('actual student form archive intent', () => {
     expect(updateUser.mock.calls[0]?.[2]).toMatchObject({ archived: true });
     expect(updateUser.mock.calls[0]?.[2].archived_until).toBeTruthy();
   });
+  it('sends only the edited field and the archive state', async () => {
+    mount(null);
+    expect(Object.keys(await saveUnrelatedNote()).sort()).toEqual([
+      'archived',
+      'archived_until',
+      'note',
+    ]);
+  });
+  it('sends an empty value when a loaded field is cleared', async () => {
+    mount(null);
+    fireEvent.change(screen.getByLabelText('ws-users.full_name'), {
+      target: { value: '' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'common.save' }));
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1));
+    expect(updateUser.mock.calls[0]?.[2]).toMatchObject({ full_name: '' });
+  });
   it('retains explicitly archived status with an existing date', async () => {
     mount('2099-01-01T00:00:00.000Z', true);
     expect((await saveUnrelatedNote()).archived).toBe(true);

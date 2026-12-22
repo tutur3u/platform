@@ -22,6 +22,7 @@ import 'package:mobile/data/repositories/crm_repository.dart';
 import 'package:mobile/data/repositories/workspace_permissions_repository.dart';
 import 'package:mobile/data/sources/api_client.dart';
 import 'package:mobile/features/auth/cubit/auth_cubit.dart';
+import 'package:mobile/features/crm/utils/contact_changes.dart';
 import 'package:mobile/features/crm/utils/contact_identity.dart';
 import 'package:mobile/features/crm/utils/contact_schedule.dart';
 import 'package:mobile/features/crm/utils/contact_sections.dart';
