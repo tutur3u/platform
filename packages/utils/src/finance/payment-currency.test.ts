@@ -1,6 +1,9 @@
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { checkPaymentCurrency } from './payment-currency';
+import {
+  checkInvoiceLinkCurrency,
+  checkPaymentCurrency,
+} from './payment-currency';
 
 type Row = Record<string, unknown>;
 
@@ -49,7 +52,20 @@ describe('checkPaymentCurrency', () => {
     failing = null;
     read = [];
     rows = {
-      finance_invoices: [{ transaction_id: 'payment' }],
+      finance_invoices: [
+        {
+          id: 'invoice-1',
+          transaction_id: 'payment',
+          wallet_id: 'cash',
+          ws_id: 'workspace-1',
+        },
+        {
+          id: 'invoice-2',
+          transaction_id: null,
+          wallet_id: 'cash',
+          ws_id: 'workspace-1',
+        },
+      ],
       wallet_transactions: [
         { id: 'payment', invoice_id: null },
         { id: 'marked', invoice_id: 'invoice-2' },
@@ -59,6 +75,7 @@ describe('checkPaymentCurrency', () => {
         { currency: 'VND', id: 'cash', ws_id: 'workspace-1' },
         { currency: ' vnd', id: 'bank', ws_id: 'workspace-1' },
         { currency: 'USD', id: 'travel', ws_id: 'workspace-1' },
+        { currency: 'EUR', id: 'euro', ws_id: 'workspace-1' },
         { currency: 'VND', id: 'elsewhere', ws_id: 'workspace-2' },
       ],
     };
@@ -69,6 +86,19 @@ describe('checkPaymentCurrency', () => {
     async (id) => {
       await expect(move(id, 'travel')).resolves.toBe('refused');
       await expect(move(id, 'bank')).resolves.toBe('allowed');
+    }
+  );
+
+  it.each(['payment', 'marked'])(
+    'lets %s return from another currency to the one of its invoice',
+    async (id) => {
+      const back = (walletId: string) =>
+        checkPaymentCurrency(client, {
+          moves: [{ currentWalletId: 'travel', transactionId: id, walletId }],
+          wsId: 'workspace-1',
+        });
+      await expect(back('bank')).resolves.toBe('allowed');
+      await expect(back('euro')).resolves.toBe('refused');
     }
   );
 
@@ -108,4 +138,18 @@ describe('checkPaymentCurrency', () => {
       await expect(move('payment', 'travel')).resolves.toBe('failed');
     }
   );
+
+  it('joins an invoice only with a wallet in its currency', async () => {
+    const join = (walletId: string, invoiceId = 'invoice-1') =>
+      checkInvoiceLinkCurrency(client, {
+        links: [{ invoiceId, walletId }],
+        wsId: 'workspace-1',
+      });
+    await expect(join('bank')).resolves.toBe('allowed');
+    await expect(join('travel')).resolves.toBe('refused');
+    await expect(join('elsewhere')).resolves.toBe('refused');
+    await expect(join('bank', 'unknown')).resolves.toBe('refused');
+    failing = 'finance_invoices';
+    await expect(join('bank')).resolves.toBe('failed');
+  });
 });

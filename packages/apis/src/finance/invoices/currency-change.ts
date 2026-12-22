@@ -1,5 +1,7 @@
 import {
+  checkInvoiceLinkCurrency,
   checkPaymentCurrency,
+  type InvoiceLink,
   type WalletMove,
 } from '@tuturuuu/utils/finance/payment-currency';
 import { NextResponse } from 'next/server';
@@ -50,13 +52,9 @@ export async function refuseInvoiceCurrencyChange({
   );
 }
 
-/** The same rule for an edit of the payment itself, or of a bulk of them. */
-export async function refusePaymentCurrencyChange(
-  sbAdmin: FinanceRouteContext['sbAdmin'],
-  wsId: string,
-  moves: WalletMove[]
-): Promise<NextResponse | null> {
-  const result = await checkPaymentCurrency(sbAdmin, { moves, wsId });
+function paymentResponse(
+  result: 'allowed' | 'refused' | 'failed'
+): NextResponse | null {
   if (result === 'allowed') return null;
   if (result === 'failed')
     return NextResponse.json(
@@ -67,8 +65,28 @@ export async function refusePaymentCurrencyChange(
     {
       code: 'INVOICE_CURRENCY_CHANGE_NOT_ALLOWED',
       message:
-        'This payment belongs to an invoice, so it cannot move to a wallet in another currency',
+        'This payment belongs to an invoice, so it cannot be in a wallet in another currency',
     },
     { status: 409 }
+  );
+}
+
+/** The same rule for an edit of the payment itself, or of a bulk of them. */
+export async function refusePaymentCurrencyChange(
+  sbAdmin: FinanceRouteContext['sbAdmin'],
+  wsId: string,
+  moves: WalletMove[]
+): Promise<NextResponse | null> {
+  return paymentResponse(await checkPaymentCurrency(sbAdmin, { moves, wsId }));
+}
+
+/** The same rule for transactions that become the payment of an invoice. */
+export async function refuseInvoiceLinkCurrency(
+  sbAdmin: FinanceRouteContext['sbAdmin'],
+  wsId: string,
+  links: InvoiceLink[]
+): Promise<NextResponse | null> {
+  return paymentResponse(
+    await checkInvoiceLinkCurrency(sbAdmin, { links, wsId })
   );
 }

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TransactionEditDialog } from './transaction-edit-dialog';
@@ -9,6 +9,12 @@ const mocks = vi.hoisted(() => ({
   listTransactionTagLinks: vi.fn(),
   listTransactionTags: vi.fn(),
   listWallets: vi.fn(),
+  toastError: vi.fn(),
+  updateTransaction: vi.fn(),
+}));
+
+vi.mock('@tuturuuu/ui/sonner', () => ({
+  toast: { error: mocks.toastError, success: vi.fn() },
 }));
 
 vi.mock('@tuturuuu/internal-api/finance', () => ({
@@ -25,7 +31,7 @@ vi.mock('@tuturuuu/internal-api/finance', () => ({
   ) => mocks.listTransactionTags(...args),
   listWallets: (...args: Parameters<typeof mocks.listWallets>) =>
     mocks.listWallets(...args),
-  updateTransaction: vi.fn(),
+  updateTransaction: (...args: unknown[]) => mocks.updateTransaction(...args),
 }));
 
 vi.mock('next/navigation', () => ({
@@ -90,6 +96,25 @@ describe('TransactionEditDialog', () => {
     mocks.listWallets.mockResolvedValue([
       { currency: 'USD', id: 'wallet-1', name: 'Main' },
     ]);
+  });
+
+  it('says in the user language that an invoice payment keeps its currency', async () => {
+    mocks.updateTransaction.mockRejectedValue(
+      Object.assign(new Error('server message'), {
+        code: 'INVOICE_CURRENCY_CHANGE_NOT_ALLOWED',
+      })
+    );
+    renderDialog();
+    const [save] = await screen.findAllByRole('button', {
+      name: /save_changes/,
+    });
+    await waitFor(() => expect(save).toBeEnabled());
+    fireEvent.click(save as HTMLElement);
+    await waitFor(() =>
+      expect(mocks.toastError).toHaveBeenCalledWith(
+        'transaction-data-table.payment_currency_refused'
+      )
+    );
   });
 
   it('masks the summary amount when finance numbers are globally hidden', async () => {

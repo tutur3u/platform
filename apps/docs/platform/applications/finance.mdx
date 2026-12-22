@@ -153,8 +153,10 @@ An invoice keeps its currency. Its total is a plain number, and its wallet says
 which currency it is in, so changing to a wallet in another currency answers
 `409` with `INVOICE_CURRENCY_CHANGE_NOT_ALLOWED`, rounded or not. The same rule
 applies to an inventory sale and to the invoice's payment, whether a transaction
-edit, a transfer edit, a bulk save or the assistant moves it. A rounded invoice
-can always be saved again.
+edit, a transfer edit, a bulk save or the assistant moves it. A bulk save cannot
+attach an invoice to a transaction in another currency either. A payment that is
+already in another currency may move back to the currency of its invoice's own
+wallet. A rounded invoice can always be saved again.
 
 Exceptions: `price_mode: "custom"` sales use the operator's line prices, and
 sales in an Inventory period use the period's own prices. Neither reads

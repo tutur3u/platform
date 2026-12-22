@@ -347,14 +347,11 @@ mixin _TransactionFormDialogStateHelpers on State<_TransactionFormDialog> {
       Navigator.of(context).pop(updated);
     } on ApiException catch (e) {
       if (!mounted) return;
-      final message = e.message.trim();
       if (rootCtx.mounted) {
         shad.showToast(
           context: rootCtx,
           builder: (ctx, overlay) => shad.Alert.destructive(
-            content: Text(
-              message.isEmpty ? ctx.l10n.commonSomethingWentWrong : message,
-            ),
+            content: Text(financeSaveErrorMessage(ctx.l10n, e)),
           ),
         );
       }
