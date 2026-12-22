@@ -2,6 +2,10 @@ import {
   GUARD_WORKSPACE_SELF_REMOVAL,
   lastManagerResponse,
 } from '@tuturuuu/apis/members/guarded-removal';
+import {
+  endWorkspaceShares,
+  withEndedShares,
+} from '@tuturuuu/apis/members/workspace-shares';
 import type { TablesInsert } from '@tuturuuu/types';
 import { NextResponse } from 'next/server';
 import { roleHasCreatorGrantPermission } from '@/lib/workspace-creator-grant-permissions';
@@ -104,6 +108,30 @@ export async function removeExternalAppWorkspaceMember({
   }
 
   const { email, userId } = validation.data;
+
+  // Shares end before the membership, so a failure here removes nobody and the
+  // request can be repeated. Nobody removes themselves through this route.
+  let endedShares = 0;
+  if (userId !== access.user.id) {
+    try {
+      endedShares = await endWorkspaceShares({
+        sbAdmin: access.admin,
+        userEmail: email ?? null,
+        userId: userId ?? null,
+        wsId: access.normalizedWorkspaceId,
+      });
+    } catch (error) {
+      console.error('Error ending external app workspace member shares', {
+        error,
+        wsId: access.normalizedWorkspaceId,
+      });
+      return NextResponse.json(
+        { message: 'Error removing workspace access' },
+        { status: 500 }
+      );
+    }
+  }
+
   if (userId) {
     try {
       const { data, error } = await access.admin.rpc(
@@ -131,7 +159,10 @@ export async function removeExternalAppWorkspaceMember({
               (entry) => entry.id !== userId && entry.role === 'admin'
             )
           ) {
-            return externalMemberRemovalRefusal('last_admin');
+            return withEndedShares(
+              externalMemberRemovalRefusal('last_admin'),
+              endedShares
+            );
           }
           break;
         }
@@ -140,7 +171,10 @@ export async function removeExternalAppWorkspaceMember({
         case 'last_admin':
         case 'last_manager':
         case 'forbidden':
-          return externalMemberRemovalRefusal(data);
+          return withEndedShares(
+            externalMemberRemovalRefusal(data),
+            endedShares
+          );
         default:
           throw new Error(
             'Unexpected guarded external member removal response'
@@ -151,9 +185,12 @@ export async function removeExternalAppWorkspaceMember({
         error,
         wsId: access.normalizedWorkspaceId,
       });
-      return NextResponse.json(
-        { message: 'Error removing workspace access' },
-        { status: 500 }
+      return withEndedShares(
+        NextResponse.json(
+          { message: 'Error removing workspace access' },
+          { status: 500 }
+        ),
+        endedShares
       );
     }
   }

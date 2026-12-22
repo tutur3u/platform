@@ -19,7 +19,6 @@ const mocks = vi.hoisted(() => {
   const getPermissions = vi.fn();
   const listSeats = vi.fn();
   const revokeSeat = vi.fn();
-  const workspaceBoardsEq = vi.fn();
   const withSessionAuth = vi.fn(
     (
       handler: (
@@ -99,12 +98,31 @@ const mocks = vi.hoisted(() => {
         };
       }
 
-      if (table === 'workspace_boards') {
+      if (table === 'workspaces') {
         return {
           select: vi.fn(() => ({
-            eq: workspaceBoardsEq,
+            eq: vi.fn(() => ({
+              maybeSingle: vi.fn(async () => ({
+                data: { creator_id: 'creator-user' },
+                error: null,
+              })),
+            })),
           })),
         };
+      }
+
+      if (
+        table === 'task_board_shares' ||
+        table === 'task_shares' ||
+        table === 'task_plan_shares'
+      ) {
+        const shareQuery: Record<string, unknown> = {
+          eq: vi.fn(() => shareQuery),
+          limit: vi.fn(async () => ({ data: [], error: null })),
+          order: vi.fn(() => shareQuery),
+          select: vi.fn(() => shareQuery),
+        };
+        return shareQuery;
       }
 
       throw new Error(`Unexpected admin table: ${table}`);
@@ -156,7 +174,6 @@ const mocks = vi.hoisted(() => {
     sessionSupabase,
     subscriptionProductMaybeSingle,
     workspaceSubscriptionSingle,
-    workspaceBoardsEq,
     withSessionAuth,
   };
 });
@@ -222,7 +239,6 @@ describe('workspace members delete route', () => {
     });
     mocks.inviteDeleteByUserId.mockResolvedValue({ error: null });
     mocks.guardedRemoval.mockResolvedValue({ data: 'removed', error: null });
-    mocks.workspaceBoardsEq.mockResolvedValue({ data: [], error: null });
   });
 
   it.each([

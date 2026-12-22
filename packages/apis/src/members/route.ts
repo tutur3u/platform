@@ -5,7 +5,6 @@ import {
   createAdminClient,
   createClient,
 } from '@tuturuuu/supabase/next/server';
-import { getConfirmedAuthEmail } from '@tuturuuu/supabase/next/user';
 import { ROOT_WORKSPACE_ID } from '@tuturuuu/utils/constants';
 import {
   getPermissions,
@@ -19,6 +18,7 @@ import {
   lastManagerResponse,
   WORKSPACE_CREATOR_PROTECTED,
 } from './guarded-removal';
+import { endWorkspaceShares, withEndedShares } from './workspace-shares';
 
 interface Params {
   params: Promise<{
@@ -226,13 +226,26 @@ export async function DELETE(
   // mutations so satellite app sessions do not depend on browser RLS cookies.
   const sbAdmin = await createAdminClient({ noCookie: true });
 
-  let authEmail: string | null = null;
+  // Shares end first. When that fails, the person is still a member and the
+  // request can be repeated, also by someone who is leaving.
+  let endedShares = 0;
+  try {
+    // A non-member cannot leave, so their shares stay with them.
+    if (!isSelfLeave || (await isMember(sbAdmin, resolvedWsId, user.id))) {
+      endedShares = await endWorkspaceShares({
+        sbAdmin,
+        userEmail: normalizedUserEmail,
+        userId,
+        wsId: resolvedWsId,
+      });
+    }
+  } catch (error) {
+    console.error('Error ending workspace member shares:', error);
+    return memberRemovalFailure();
+  }
+
   if (userId) {
     try {
-      // Read before the removal, so a failed lookup leaves the membership in
-      // place and the request can be repeated.
-      authEmail = await loadConfirmedAuthEmail(sbAdmin, userId);
-
       const { data, error } = await sbAdmin.rpc(
         'remove_workspace_member_guarded_in_mode',
         {
@@ -250,23 +263,29 @@ export async function DELETE(
         case 'not_found':
           break;
         case 'creator_protected':
-          return NextResponse.json(
-            {
-              code: WORKSPACE_CREATOR_PROTECTED,
-              message: 'Workspace creator cannot be removed',
-            },
-            { status: 409 }
+          return withEndedShares(
+            NextResponse.json(
+              {
+                code: WORKSPACE_CREATOR_PROTECTED,
+                message: 'Workspace creator cannot be removed',
+              },
+              { status: 409 }
+            ),
+            endedShares
           );
         case 'forbidden':
-          return NextResponse.json({ message: 'Forbidden' }, { status: 403 });
+          return withEndedShares(
+            NextResponse.json({ message: 'Forbidden' }, { status: 403 }),
+            endedShares
+          );
         case 'last_manager':
-          return lastManagerResponse();
+          return withEndedShares(lastManagerResponse(), endedShares);
         default:
           throw new Error('Unexpected guarded member removal response');
       }
     } catch (error) {
       console.error('Error deleting workspace member:', error);
-      return memberRemovalFailure();
+      return withEndedShares(memberRemovalFailure(), endedShares);
     }
 
     try {
@@ -281,26 +300,15 @@ export async function DELETE(
     }
   }
 
-  const access = {
-    sbAdmin,
-    userEmail: normalizedUserEmail,
-    userId,
-    wsId: resolvedWsId,
-  };
-  const [invitations, boardShares] = await Promise.allSettled([
-    revokeWorkspaceMemberAccessRecords(access),
-    revokeDirectBoardGuestAccess({ ...access, authEmail }),
-  ]);
-  if (invitations.status === 'rejected') {
-    console.error('Error deleting workspace invitations:', invitations.reason);
-  }
-  if (boardShares.status === 'rejected') {
-    console.error(
-      'Error revoking direct board guest access:',
-      boardShares.reason
-    );
-  }
-  if (invitations.status === 'rejected' || boardShares.status === 'rejected') {
+  try {
+    await revokeWorkspaceMemberAccessRecords({
+      sbAdmin,
+      userEmail: normalizedUserEmail,
+      userId,
+      wsId: resolvedWsId,
+    });
+  } catch (error) {
+    console.error('Error deleting workspace invitations:', error);
     return memberRemovalFailure();
   }
 
@@ -378,76 +386,19 @@ export async function revokeWorkspaceMemberAccessRecords({
   if (mutationError) throw mutationError;
 }
 
-/** The email that selects a person's email shares, or null without one. */
-async function loadConfirmedAuthEmail(
+async function isMember(
   sbAdmin: TypedSupabaseClient,
+  wsId: string,
   userId: string
-): Promise<string | null> {
-  const { data, error } = await sbAdmin.auth.admin.getUserById(userId);
-  // An id without an account holds no email shares.
-  if (error?.code === 'user_not_found') return null;
+): Promise<boolean> {
+  const { data, error } = await sbAdmin
+    .from('workspace_members')
+    .select('user_id')
+    .eq('ws_id', wsId)
+    .eq('user_id', userId)
+    .maybeSingle();
   if (error) throw error;
-  return data.user ? getConfirmedAuthEmail(data.user) : null;
-}
-
-/**
- * Ends the board shares a person holds in a workspace: those for `userId`, for
- * the `userEmail` named in the request, and for `authEmail`, the confirmed Auth
- * email that board access matches. Shares for anyone else stay, and a share
- * created afterwards works as usual.
- */
-export async function revokeDirectBoardGuestAccess({
-  authEmail = null,
-  sbAdmin,
-  userEmail,
-  userId,
-  wsId,
-}: {
-  authEmail?: string | null;
-  sbAdmin: TypedSupabaseClient;
-  userEmail: string | null;
-  userId: string | null;
-  wsId: string;
-}) {
-  const emails = new Set(
-    [userEmail, authEmail].filter((email): email is string => Boolean(email))
-  );
-  if (!userId && emails.size === 0) return;
-
-  const { data: boards, error: boardsError } = await sbAdmin
-    .from('workspace_boards')
-    .select('id')
-    .eq('ws_id', wsId);
-
-  if (boardsError) throw boardsError;
-  const boardIds = (boards ?? []).map((board: { id: string }) => board.id);
-  if (boardIds.length === 0) return;
-
-  const deletes = [];
-  if (userId) {
-    deletes.push(
-      sbAdmin
-        .from('task_board_shares')
-        .delete()
-        .in('board_id', boardIds)
-        .eq('shared_with_user_id', userId)
-    );
-  }
-  for (const email of emails) {
-    deletes.push(
-      sbAdmin
-        .from('task_board_shares')
-        .delete()
-        .in('board_id', boardIds)
-        .eq('shared_with_email', email)
-    );
-  }
-
-  const results = await Promise.all(deletes);
-  const deleteError = results.find(
-    (result: { error: unknown | null }) => result.error
-  )?.error;
-  if (deleteError) throw deleteError;
+  return Boolean(data);
 }
 
 /**

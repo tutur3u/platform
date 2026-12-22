@@ -48,6 +48,8 @@ function adminClient(options: { workspaceMissingOnCleanup: boolean }) {
       eq: () => query,
       in: () => query,
       ilike: () => query,
+      limit: () => query,
+      order: () => query,
       neq: () => query,
       single: async () => ({ data: rows[0] ?? null, error: null }),
       maybeSingle: async () => ({ data: rows[0] ?? null, error: null }),
@@ -72,7 +74,15 @@ function adminClient(options: { workspaceMissingOnCleanup: boolean }) {
       return { data: 'deleted', error: null };
     },
   }));
-  return { from, rpc, schema, writes };
+  const auth = {
+    admin: {
+      getUserById: async (id: string) => ({
+        data: { user: { id } },
+        error: null,
+      }),
+    },
+  };
+  return { auth, from, rpc, schema, writes };
 }
 
 function removeMember() {

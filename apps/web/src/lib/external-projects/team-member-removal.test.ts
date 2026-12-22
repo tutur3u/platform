@@ -21,7 +21,8 @@ function createAccess(
   rpcResult: { data: unknown; error: unknown } = {
     data: 'removed',
     error: null,
-  }
+  },
+  boardShares: { id: string }[] = []
 ) {
   const statements: { filters: Filter[]; op: string; table: string }[] = [];
   const rpcCalls: { args: Record<string, unknown>; fn: string }[] = [];
@@ -36,6 +37,8 @@ function createAccess(
           : { data: workspace, error: null };
       if (table === 'workspace_members_and_invites')
         return { data: [{ id: 'invited-user' }], error: null };
+      if (table === 'task_board_shares')
+        return { data: boardShares, error: null };
       return { error: null };
     };
     const query: Record<string, unknown> = {};
@@ -44,13 +47,19 @@ function createAccess(
         statement.filters.push([filter, column, value]);
         return query;
       };
+    for (const name of ['ilike', 'limit', 'order']) query[name] = () => query;
     query.maybeSingle = async () => result();
     query.then = (resolve: (value: unknown) => unknown) =>
       Promise.resolve(result()).then(resolve);
     return query;
   };
 
+  const getUserById = vi.fn(async (id: string) => ({
+    data: { user: { id } as { id: string } | null },
+    error: null as { code: string } | null,
+  }));
   const admin = {
+    auth: { admin: { getUserById } },
     from: (table: string) => ({
       delete: () => chain(table, 'delete'),
       select: () => chain(table, 'select'),
@@ -67,6 +76,7 @@ function createAccess(
       statements
         .filter((statement) => statement.op === 'delete')
         .map(({ filters, table }) => ({ filters, table })),
+    getUserById,
     rpcCalls,
   };
 }
@@ -217,6 +227,58 @@ describe('removing a CMS team member', () => {
     }
 
     expect(error).toHaveBeenCalledTimes(3);
+    error.mockRestore();
+  });
+
+  it('ends the shares of the member before the membership', async () => {
+    const { access, deletes, rpcCalls } = createAccess(undefined, undefined, [
+      { id: 'share-1' },
+    ]);
+    const response = await remove(access, `id=${MEMBER}`);
+
+    expect(response.status).toBe(200);
+    expect(rpcCalls).toEqual([guardedCall(MEMBER)]);
+    expect(deletes()).toEqual([
+      { filters: [['in', 'id', ['share-1']]], table: 'task_board_shares' },
+      {
+        filters: [
+          ['eq', 'ws_id', WS],
+          ['eq', 'user_id', MEMBER],
+        ],
+        table: 'workspace_invites',
+      },
+    ]);
+  });
+
+  it('says that the shares have ended when the removal is then refused', async () => {
+    const { access } = createAccess(
+      undefined,
+      { data: 'last_manager', error: null },
+      [{ id: 'share-1' }]
+    );
+    const response = await remove(access, `id=${MEMBER}`);
+
+    expect(response.status).toBe(409);
+    await expect(response.json()).resolves.toEqual({
+      code: WORKSPACE_LAST_MANAGER,
+      message:
+        'At least one member must be able to manage members. Their shares in this workspace have already ended.',
+      shares_ended: true,
+    });
+  });
+
+  it('removes nobody when the shares cannot be ended', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { access, deletes, getUserById, rpcCalls } = createAccess();
+    getUserById.mockResolvedValue({
+      data: { user: null },
+      error: { code: 'unexpected_failure' },
+    });
+    const response = await remove(access, `id=${MEMBER}`);
+
+    expect(response.status).toBe(500);
+    expect(deletes()).toEqual([]);
+    expect(rpcCalls).toEqual([]);
     error.mockRestore();
   });
 

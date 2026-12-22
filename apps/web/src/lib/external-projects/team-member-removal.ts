@@ -1,3 +1,7 @@
+import {
+  endWorkspaceShares,
+  withEndedShares,
+} from '@tuturuuu/apis/members/workspace-shares';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import {
@@ -34,7 +38,8 @@ const errorResponse = () =>
  * check is the first layer. The membership itself is removed only by
  * `remove_workspace_member_guarded`, which takes the workspace removal lock,
  * authorizes the actor again, refuses the creator, and refuses a removal that
- * would leave no full member who can manage members. Invitations are
+ * would leave no full member who can manage members. The person's shares in the
+ * workspace end first, so a failure there removes nobody. Invitations are
  * cancelled only after that function removed the member or found nothing to
  * remove, so a refused removal cancels nothing.
  */
@@ -86,7 +91,25 @@ export async function removeExternalProjectTeamMember({
     if (sameId(workspace.creator_id, userId)) {
       return creatorProtectedResponse();
     }
+  }
 
+  let endedShares = 0;
+  try {
+    endedShares = await endWorkspaceShares({
+      sbAdmin: access.admin,
+      userEmail,
+      userId,
+      wsId: access.normalizedWorkspaceId,
+    });
+  } catch (error) {
+    console.error('Error ending CMS team member shares', {
+      error,
+      wsId: access.normalizedWorkspaceId,
+    });
+    return errorResponse();
+  }
+
+  if (userId) {
     const { data: result, error: removalError } = await access.admin.rpc(
       'remove_workspace_member_guarded',
       {
@@ -102,7 +125,7 @@ export async function removeExternalProjectTeamMember({
       result,
       wsId: access.normalizedWorkspaceId,
     });
-    if (refusal) return refusal;
+    if (refusal) return withEndedShares(refusal, endedShares);
   }
 
   let inviteUserIds: string[] = [];

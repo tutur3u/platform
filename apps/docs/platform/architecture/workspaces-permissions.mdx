@@ -314,21 +314,28 @@ the workspace product owner can override it.
 Regression coverage: the `self-leave without manage_workspace_members` cases in
 [the standard members API tests](https://github.com/tutur3u/platform/blob/main/packages/apis/src/members/route.remove-authorization.test.ts).
 
-## Leaving or being removed ends board shares
+## Leaving or being removed ends shares
 
-When someone leaves a workspace, or a manager removes them through the standard
-members API, their shares on that workspace's task boards end too: shares that
-name their user ID, and shares that name their confirmed Auth email. Removing
-by email ends the shares that name that email. Shares for other people stay,
-and so do shares on boards of other workspaces.
+When someone leaves a workspace, or is removed from it, every share they hold
+there ends: shares of its boards, of single tasks on those boards, and of task
+plans that include the workspace. A share counts when it names their user ID or
+their confirmed Auth email. Removing by email ends the shares that name that
+email. The standard members API, the external-app members API and the CMS team
+API share this step, `endWorkspaceShares` in `@tuturuuu/apis`.
 
-A board shared with the person again later works as usual. A failed account
-lookup removes nothing. If the shares can't be ended, the API answers HTTP 500
-instead of success, and a manager can repeat the removal. Shares of a single
-task are not part of this rule.
+Shares they gave to other people stay, and so do workspace-wide shares, public
+links and shares in other workspaces. Something shared with them again later
+works as usual. Leaving only a team, a role or a project ends nothing while the
+person is still a member of the workspace.
+
+The shares end before the membership does. If they can't be ended, the API
+answers HTTP 500 and the person is still a member, so they or a manager can
+repeat the request. If the removal is then refused or fails, the response has
+`shares_ended: true` and its message says that the shares have already ended.
+The workspace creator can't be removed, so their shares stay.
 
 Regression coverage:
-[board share tests](https://github.com/tutur3u/platform/blob/main/packages/apis/src/members/route.board-shares.test.ts).
+[share tests](https://github.com/tutur3u/platform/blob/main/packages/apis/src/members/route.shares.test.ts).
 
 ## Permission edits keep a member manager
 

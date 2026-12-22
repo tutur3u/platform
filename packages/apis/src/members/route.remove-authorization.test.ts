@@ -53,6 +53,8 @@ function query(table: string) {
     neq: () => q,
     in: () => q,
     ilike: () => q,
+    limit: () => q,
+    order: () => q,
     single: async () => ({ data: rows[0] ?? null, error: null }),
     maybeSingle: async () => ({ data: rows[0] ?? null, error: null }),
     then: (
@@ -90,6 +92,19 @@ const admin = {
   rpc: vi.fn(),
   schema: vi.fn(() => ({ rpc: privateRpc })),
 };
+
+/** A refused removal keeps every invitation. */
+function expectInvitationsUntouched() {
+  expect(admin.from).not.toHaveBeenCalledWith('workspace_invites');
+  expect(admin.from).not.toHaveBeenCalledWith('workspace_email_invites');
+}
+/** When the route first turned to the invitations. */
+function invitationOrder() {
+  const call = admin.from.mock.calls.findIndex(
+    ([table]) => table === 'workspace_invites'
+  );
+  return admin.from.mock.invocationCallOrder[call]!;
+}
 
 function call(userId: string | null, email?: string, actorId = 'actor') {
   const params = new URLSearchParams();
@@ -130,7 +145,7 @@ describe('member removal target identity', () => {
         code: 'WORKSPACE_CREATOR_PROTECTED',
         message: 'Workspace creator cannot be removed',
       });
-      expect(admin.from).not.toHaveBeenCalled();
+      expectInvitationsUntouched();
       expect(writes).toEqual([]);
     }
   );
@@ -161,7 +176,7 @@ describe('member removal target identity', () => {
       expect(GUARD_WORKSPACE_SELF_REMOVAL).toBe(true);
       expect(filters).toContainEqual(['workspace_invites', 'user_id', member]);
       expect(admin.rpc.mock.invocationCallOrder[0]).toBeLessThan(
-        admin.from.mock.invocationCallOrder[0]!
+        invitationOrder()
       );
       expect(writes).toEqual(['workspace_invites']);
     }
@@ -190,7 +205,7 @@ describe('member removal target identity', () => {
     const response = await call(member);
     expect(response.status).toBe(status);
     expect(await response.json()).toEqual(body);
-    expect(admin.from).not.toHaveBeenCalled();
+    expectInvitationsUntouched();
     expect(writes).toEqual([]);
   });
 
@@ -241,7 +256,7 @@ describe('member removal target identity', () => {
     expect(workspaceMembers).toEqual([member, otherFullMember]);
     expect(mocks.polar).not.toHaveBeenCalled();
     expect(mocks.admin).toHaveBeenCalledTimes(1);
-    expect(admin.from).not.toHaveBeenCalled();
+    expectInvitationsUntouched();
     expect(writes).toEqual([]);
 
     managers.add(otherFullMember);
@@ -330,7 +345,7 @@ describe('member removal target identity', () => {
 
         expect(response.status).toBe(status);
         expect(await response.json()).toMatchObject({ code });
-        expect(admin.from).not.toHaveBeenCalled();
+        expectInvitationsUntouched();
         expect(writes).toEqual([]);
       }
     );
@@ -342,7 +357,7 @@ describe('member removal target identity', () => {
 
       expect(response.status).toBe(403);
       expect(await response.json()).toEqual({ message: 'Forbidden' });
-      expect(admin.from).not.toHaveBeenCalled();
+      expectInvitationsUntouched();
       expect(writes).toEqual([]);
     });
 
@@ -382,7 +397,7 @@ describe('member removal target identity', () => {
     expect(await response.json()).toEqual({
       message: 'Error deleting workspace member',
     });
-    expect(admin.from).not.toHaveBeenCalled();
+    expectInvitationsUntouched();
   });
 
   it('cleans up a direct invitation when there is no matching member', async () => {
@@ -396,7 +411,7 @@ describe('member removal target identity', () => {
     expect(writes).toEqual(['workspace_invites']);
   });
 
-  it('attempts board-share cleanup after a later invitation cleanup failure', async () => {
+  it('reports an invitation cleanup failure after the shares have ended', async () => {
     tableErrors.set('workspace_invites', new Error('invitation write failed'));
     const response = await call(member);
     expect(response.status).toBe(500);
@@ -404,8 +419,9 @@ describe('member removal target identity', () => {
       message: 'Error deleting workspace member',
     });
     expect(admin.rpc).toHaveBeenCalledTimes(1);
-    expect(admin.from).toHaveBeenCalledWith('workspace_boards');
-    expect(admin.from).not.toHaveBeenCalledWith('workspaces');
+    expect(admin.from).toHaveBeenCalledWith('task_board_shares');
+    expect(admin.from).toHaveBeenCalledWith('task_shares');
+    expect(admin.from).toHaveBeenCalledWith('task_plan_shares');
     expect(writes).toEqual(['workspace_invites']);
   });
 

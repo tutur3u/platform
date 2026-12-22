@@ -30,13 +30,14 @@ const actor = 'aabbccdd-aabb-4ccd-8aab-aabbccddeeff';
 type Row = Record<string, unknown>;
 const filters: Array<[string, string, unknown]> = [];
 const writes: string[] = [];
+const shares = new Map<string, Row[]>();
 const uuidValue = (value: unknown) =>
   typeof value === 'string' ? value.replace(/[{}-]/g, '').toLowerCase() : value;
 function query(table: string) {
   let rows: Row[] =
     table === 'workspaces'
       ? [{ id: 'ws-a', creator_id: creator, personal: true }]
-      : [];
+      : (shares.get(table) ?? []);
   const q = {
     select: () => q,
     delete: () => {
@@ -50,6 +51,8 @@ function query(table: string) {
     },
     in: () => q,
     ilike: () => q,
+    limit: () => q,
+    order: () => q,
     single: async () => ({ data: rows[0] ?? null, error: null }),
     maybeSingle: async () => ({ data: rows[0] ?? null, error: null }),
     then: (
@@ -59,7 +62,12 @@ function query(table: string) {
   };
   return q;
 }
-const admin = { from: vi.fn(query), rpc: vi.fn() };
+const getUserById = vi.fn();
+const admin = {
+  auth: { admin: { getUserById } },
+  from: vi.fn(query),
+  rpc: vi.fn(),
+};
 
 function fixture(id: string, isCreator = false, isAdmin = false) {
   return {
@@ -75,6 +83,19 @@ function fixture(id: string, isCreator = false, isAdmin = false) {
       : [],
   };
 }
+/** A refused removal keeps every invitation. */
+function expectInvitationsUntouched() {
+  expect(admin.from).not.toHaveBeenCalledWith('workspace_invites');
+  expect(admin.from).not.toHaveBeenCalledWith('workspace_email_invites');
+}
+/** When the route first turned to the invitations. */
+function invitationOrder() {
+  const call = admin.from.mock.calls.findIndex(
+    ([table]) => table === 'workspace_invites'
+  );
+  return admin.from.mock.invocationCallOrder[call]!;
+}
+
 function call(userId: string | null, email?: string) {
   return removeExternalAppWorkspaceMember({
     access: {
@@ -96,6 +117,17 @@ describe('external app member removal target identity', () => {
     vi.clearAllMocks();
     filters.length = 0;
     writes.length = 0;
+    shares.clear();
+    getUserById.mockResolvedValue({
+      data: {
+        user: {
+          id: member,
+          email: 'member@example.invalid',
+          email_confirmed_at: '2026-01-01T00:00:00.000Z',
+        },
+      },
+      error: null,
+    });
     admin.rpc.mockReset();
     admin.rpc.mockImplementation(
       async (_name, args: { p_user_id: string }) => ({
@@ -122,7 +154,7 @@ describe('external app member removal target identity', () => {
       expect(await response.json()).toEqual({
         message: 'Workspace creator access cannot be changed here',
       });
-      expect(admin.from).not.toHaveBeenCalled();
+      expectInvitationsUntouched();
       expect(writes).toEqual([]);
     }
   );
@@ -144,7 +176,7 @@ describe('external app member removal target identity', () => {
           p_ws_id: 'ws-a',
         }
       );
-      expect(admin.from).not.toHaveBeenCalled();
+      expectInvitationsUntouched();
       expect(writes).toEqual([]);
     }
   );
@@ -157,7 +189,7 @@ describe('external app member removal target identity', () => {
       expect(await response.json()).toEqual({
         message: 'At least one workspace admin is required',
       });
-      expect(admin.from).not.toHaveBeenCalled();
+      expectInvitationsUntouched();
       expect(writes).toEqual([]);
     }
   );
@@ -188,7 +220,7 @@ describe('external app member removal target identity', () => {
         }
       );
       expect(admin.rpc.mock.invocationCallOrder[0]).toBeLessThan(
-        admin.from.mock.invocationCallOrder[0]!
+        invitationOrder()
       );
       expect(filters).toContainEqual(['workspace_invites', 'user_id', member]);
       expect(writes).toEqual(['workspace_invites']);
@@ -212,7 +244,7 @@ describe('external app member removal target identity', () => {
       const response = await call(member, 'invite@example.invalid');
       expect(response.status).toBe(status);
       expect(await response.json()).toEqual(body);
-      expect(admin.from).not.toHaveBeenCalled();
+      expectInvitationsUntouched();
     }
   );
 
@@ -226,7 +258,7 @@ describe('external app member removal target identity', () => {
     expect(await response.json()).toEqual({
       message: 'Error removing workspace access',
     });
-    expect(admin.from).not.toHaveBeenCalled();
+    expectInvitationsUntouched();
   });
 
   it('cancels a direct invitation when membership is already absent', async () => {
@@ -250,7 +282,7 @@ describe('external app member removal target identity', () => {
     expect(await response.json()).toEqual({
       message: 'At least one workspace admin is required',
     });
-    expect(admin.from).not.toHaveBeenCalled();
+    expectInvitationsUntouched();
   });
 
   it('cancels both invitations only after a matching membership is removed', async () => {
@@ -258,11 +290,69 @@ describe('external app member removal target identity', () => {
     expect(response.status).toBe(200);
     expect(writes).toEqual(['workspace_invites', 'workspace_email_invites']);
     expect(admin.rpc.mock.invocationCallOrder[0]).toBeLessThan(
-      admin.from.mock.invocationCallOrder[0]!
+      invitationOrder()
     );
     expect(admin.from).not.toHaveBeenCalledWith(
       'workspace_members_and_invites'
     );
+  });
+
+  describe('shares of the removed member', () => {
+    beforeEach(() => {
+      shares.set('task_board_shares', [
+        {
+          id: 'share-1',
+          shared_with_user_id: member,
+          'workspace_boards.ws_id': 'ws-a',
+        },
+      ]);
+    });
+
+    it('end before the membership', async () => {
+      const response = await call(member);
+
+      expect(response.status).toBe(200);
+      expect(writes).toEqual(['task_board_shares', 'workspace_invites']);
+      expect(getUserById).toHaveBeenCalledExactlyOnceWith(member);
+      expect(getUserById.mock.invocationCallOrder[0]).toBeLessThan(
+        admin.rpc.mock.invocationCallOrder[0]!
+      );
+    });
+
+    it('keep the membership when they cannot be ended', async () => {
+      getUserById.mockResolvedValue({
+        data: { user: null },
+        error: { code: 'unexpected_failure' },
+      });
+
+      const response = await call(member);
+
+      expect(response.status).toBe(500);
+      expect(await response.json()).toEqual({
+        message: 'Error removing workspace access',
+      });
+      expect(admin.rpc).not.toHaveBeenCalled();
+      expect(writes).toEqual([]);
+    });
+
+    it('are named in a refusal that follows', async () => {
+      admin.rpc.mockResolvedValue({ data: 'last_admin', error: null });
+
+      const response = await call(member);
+
+      expect(response.status).toBe(403);
+      expect(await response.json()).toEqual({
+        message:
+          'At least one workspace admin is required. Their shares in this workspace have already ended.',
+        shares_ended: true,
+      });
+    });
+
+    it('stay when someone names themselves', async () => {
+      expect((await call(actor)).status).toBe(403);
+      expect(getUserById).not.toHaveBeenCalled();
+      expect(writes).toEqual([]);
+    });
   });
 
   it('retains email-only invitation removal', async () => {
