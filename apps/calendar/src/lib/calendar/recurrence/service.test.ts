@@ -282,6 +282,7 @@ describe('native recurrence persistence orchestration', () => {
   it.each([
     ['42501', 403],
     ['40001', 409],
+    ['PT409', 409],
     ['P0002', 404],
     ['PGRST202', 503],
   ])('maps database %s to HTTP %s', async (code, status) => {
@@ -293,6 +294,20 @@ describe('native recurrence persistence orchestration', () => {
       status,
     });
   });
+  it.each(['40001', 'PT409'])(
+    'answers a changed series (%s) with the same message and code',
+    async (code) => {
+      mocks.rpc.mockResolvedValue({
+        data: null,
+        error: { code, message: 'Series changed' },
+      });
+      await expect(callSeries(client, wsId, 'read', {})).rejects.toMatchObject({
+        message: 'Series changed',
+        status: 409,
+        code: '40001',
+      });
+    }
+  );
 });
 describe('virtual occurrence reads', () => {
   it('uses immutable stable UUIDs even when an occurrence moves', async () => {

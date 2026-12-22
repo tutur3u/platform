@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Json } from '@tuturuuu/types/db';
 import type { GoogleProviderColorChoice } from '@tuturuuu/types/primitives/google-calendar-color';
+import { isRecordChangedCode } from '@tuturuuu/utils/record-changed-code';
 import { z } from 'zod';
 import { decryptEventFromStorage } from '../../workspace-encryption';
 import {
@@ -99,7 +100,7 @@ export async function createRequestGoogleMutationService(
       throw new ColorOperationError(
         error?.code === '42501'
           ? 'unauthorized'
-          : error?.code === '40001'
+          : isRecordChangedCode(error?.code)
             ? 'conflict'
             : 'storage',
         'Google mutation unavailable'

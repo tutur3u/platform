@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import { inspectPostgresColorOperation } from './postgres-repository';
+import {
+  createPostgresColorOperationRepository,
+  inspectPostgresColorOperation,
+} from './postgres-repository';
 
 vi.mock('../../workspace-encryption', () => ({ getWorkspaceKey: vi.fn() }));
 const identity = {
@@ -63,5 +66,23 @@ describe('color admission after generic operations', () => {
     await expect(
       inspectPostgresColorOperation(f.client, 'actor', identity)
     ).rejects.toMatchObject({ reason: 'identity' });
+  });
+  it.each([
+    ['40001', 'conflict'],
+    ['PT409', 'conflict'],
+    ['42501', 'unauthorized'],
+    ['XX000', 'storage'],
+  ])('reports database code %s as %s', async (code, reason) => {
+    const f = fixture();
+    f.rpc.mockResolvedValue({ data: null, error: { code } });
+    await expect(
+      inspectPostgresColorOperation(f.client, 'actor', identity)
+    ).rejects.toMatchObject({ reason });
+    await expect(
+      createPostgresColorOperationRepository(f.client, 'actor').read(
+        identity,
+        id
+      )
+    ).rejects.toMatchObject({ reason });
   });
 });

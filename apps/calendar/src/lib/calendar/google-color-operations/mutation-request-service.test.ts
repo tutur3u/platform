@@ -159,26 +159,50 @@ describe('request mutation admission contract', () => {
       })
     );
   });
-  it('propagates a competing admission as conflict rather than refreshing the prepared version or retrying', async () => {
-    const f = fixture();
-    f.rpc
-      .mockResolvedValueOnce({
-        data: { generation: '9007199254740993', operation: null },
-        error: null,
-      })
-      .mockResolvedValueOnce({ data: null, error: { code: '40001' } } as never);
-    const service = await createRequestGoogleMutationService(
-      new Request('https://example.test'),
-      identity.wsId,
-      identity.eventId
-    );
-    await expect(
-      service.reserve({
-        action: 'delete',
-        providerPatch: {},
-        sendUpdates: 'all',
-      })
-    ).rejects.toMatchObject({ reason: 'conflict' });
-    expect(f.rpc).toHaveBeenCalledTimes(2);
-  });
+  it.each(['40001', 'PT409'])(
+    'propagates a competing admission (%s) as conflict rather than refreshing the prepared version or retrying',
+    async (code) => {
+      const f = fixture();
+      f.rpc
+        .mockResolvedValueOnce({
+          data: { generation: '9007199254740993', operation: null },
+          error: null,
+        })
+        .mockResolvedValueOnce({ data: null, error: { code } } as never);
+      const service = await createRequestGoogleMutationService(
+        new Request('https://example.test'),
+        identity.wsId,
+        identity.eventId
+      );
+      await expect(
+        service.reserve({
+          action: 'delete',
+          providerPatch: {},
+          sendUpdates: 'all',
+        })
+      ).rejects.toMatchObject({ reason: 'conflict' });
+      expect(f.rpc).toHaveBeenCalledTimes(2);
+    }
+  );
+  it.each(['40001', 'PT409'])(
+    'reports a change found by the first check (%s) as conflict',
+    async (code) => {
+      const f = fixture();
+      f.rpc.mockResolvedValueOnce({ data: null, error: { code } } as never);
+      const service = await createRequestGoogleMutationService(
+        new Request('https://example.test'),
+        identity.wsId,
+        identity.eventId
+      );
+      await expect(
+        service.reserve({
+          action: 'delete',
+          providerPatch: {},
+          sendUpdates: 'all',
+        })
+      ).rejects.toMatchObject({ reason: 'conflict' });
+      expect(fixtures.prepare).not.toHaveBeenCalled();
+      expect(f.rpc).toHaveBeenCalledTimes(1);
+    }
+  );
 });

@@ -1,5 +1,6 @@
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import type { Json } from '@tuturuuu/types/db';
+import { isRecordChangedCode } from '@tuturuuu/utils/record-changed-code';
 import { z } from 'zod';
 import { GoogleProviderColorChoiceSchema } from '../google-color-choices';
 import { GoogleMutationOperationSchema } from './mutation-repository';
@@ -94,7 +95,7 @@ export function createPostgresColorOperationRepository(
     if (error) {
       // Never expose provider tokens, raw query messages or SQL details.
       throw new ColorOperationError(
-        error.code === '40001'
+        isRecordChangedCode(error.code)
           ? 'conflict'
           : error.code === '42501'
             ? 'unauthorized'
@@ -188,7 +189,7 @@ export async function inspectPostgresColorOperation(
     throw new ColorOperationError(
       error?.code === '42501'
         ? 'unauthorized'
-        : error?.code === '40001'
+        : isRecordChangedCode(error?.code)
           ? 'conflict'
           : 'storage',
       'Google operation state is unavailable or changed'

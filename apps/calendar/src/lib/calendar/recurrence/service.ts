@@ -9,6 +9,7 @@ import {
   inspectCalendarRecurrenceSlot,
   validateCalendarRecurrence,
 } from '@tuturuuu/utils/calendar-recurrence';
+import { isRecordChangedCode } from '@tuturuuu/utils/record-changed-code';
 import { v5 as uuidv5 } from 'uuid';
 import { z } from 'zod';
 import {
@@ -32,6 +33,10 @@ export class CalendarSeriesError extends Error {
     super(message);
   }
 }
+/** Callers keep getting one code for a record that changed. */
+export function publicSeriesErrorCode(code: string) {
+  return isRecordChangedCode(code) ? '40001' : code;
+}
 export async function callSeries(
   supabase: TypedSupabaseClient,
   wsId: string,
@@ -51,7 +56,7 @@ export async function callSeries(
         ? 404
         : error.code === '42501'
           ? 403
-          : error.code === '40001'
+          : isRecordChangedCode(error.code)
             ? 409
             : error.code === '22023'
               ? 400
@@ -63,7 +68,7 @@ export async function callSeries(
     throw new CalendarSeriesError(
       status === 500 ? 'Failed to access calendar series' : error.message,
       status,
-      error.code
+      publicSeriesErrorCode(error.code)
     );
   }
   return data;

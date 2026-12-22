@@ -92,21 +92,28 @@ it('preserves storage outages as unavailable rather than authorization denial', 
   ).rejects.toMatchObject({ reason: 'storage' });
   expect(mocks.rpc).not.toHaveBeenCalled();
 });
-it('uses generation zero as the CAS fence for a previously ledgerless event', async () => {
-  const service = createRequestNativeGenerationService(request, wsId, eventId);
-  mocks.rpc.mockResolvedValueOnce({
-    data: { generation: '0', pending: false },
-    error: null,
-  });
-  const expectedGeneration = await service.inspect();
-  mocks.rpc.mockResolvedValueOnce({ data: null, error: { code: '40001' } });
-  await expect(
-    service.patch(expectedGeneration, { locked: true })
-  ).rejects.toMatchObject({ reason: 'conflict' });
-  expect(mocks.rpc).toHaveBeenLastCalledWith(
-    'calendar_native_generation_mutation',
-    expect.objectContaining({
-      p_input: { expectedGeneration: '0', patch: { locked: true } },
-    })
-  );
-});
+it.each(['40001', 'PT409'])(
+  'uses generation zero as the CAS fence for a previously ledgerless event (%s)',
+  async (code) => {
+    const service = createRequestNativeGenerationService(
+      request,
+      wsId,
+      eventId
+    );
+    mocks.rpc.mockResolvedValueOnce({
+      data: { generation: '0', pending: false },
+      error: null,
+    });
+    const expectedGeneration = await service.inspect();
+    mocks.rpc.mockResolvedValueOnce({ data: null, error: { code } });
+    await expect(
+      service.patch(expectedGeneration, { locked: true })
+    ).rejects.toMatchObject({ reason: 'conflict' });
+    expect(mocks.rpc).toHaveBeenLastCalledWith(
+      'calendar_native_generation_mutation',
+      expect.objectContaining({
+        p_input: { expectedGeneration: '0', patch: { locked: true } },
+      })
+    );
+  }
+);

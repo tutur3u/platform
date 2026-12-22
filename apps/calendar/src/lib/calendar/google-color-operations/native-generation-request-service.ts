@@ -1,4 +1,5 @@
 import type { Json } from '@tuturuuu/types/db';
+import { isRecordChangedCode } from '@tuturuuu/utils/record-changed-code';
 import { z } from 'zod';
 import { authorizeCalendarEventManagement } from '../../calendar-event-permission';
 import { ColorOperationError } from './protocol';
@@ -50,7 +51,7 @@ export function createRequestNativeGenerationService(
     );
     if (error)
       throw new ColorOperationError(
-        error.code === '40001'
+        isRecordChangedCode(error.code)
           ? 'conflict'
           : error.code === '42501'
             ? 'unauthorized'

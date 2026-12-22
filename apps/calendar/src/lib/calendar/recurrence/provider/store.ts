@@ -1,7 +1,8 @@
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import type { Json } from '@tuturuuu/types/supabase';
+import { isRecordChangedCode } from '@tuturuuu/utils/record-changed-code';
 import { z } from 'zod';
-import { CalendarSeriesError } from '../service';
+import { CalendarSeriesError, publicSeriesErrorCode } from '../service';
 import type { ProviderSeriesOperationStore } from './executor';
 import type { ProviderSeriesPlan } from './plan';
 
@@ -57,14 +58,14 @@ export async function providerSeriesRpc(
         ? 403
         : error.code === 'P0002'
           ? 404
-          : error.code === '40001' || error.code === '23505'
+          : isRecordChangedCode(error.code) || error.code === '23505'
             ? 409
             : error.code === '22023'
               ? 400
               : ['42883', 'PGRST202'].includes(error.code)
                 ? 503
                 : 500,
-      error.code
+      publicSeriesErrorCode(error.code)
     );
   return data;
 }

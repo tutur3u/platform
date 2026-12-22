@@ -150,26 +150,29 @@ describe('request saga preparation and generation admission', () => {
     expect(f.provider.observe).not.toHaveBeenCalled();
     expect(mocks.getKey).not.toHaveBeenCalled();
   });
-  it('does not refresh original provider version when a competing admission wins', async () => {
-    const f = fixture();
-    f.rpc
-      .mockResolvedValueOnce({ data: null, error: null } as never)
-      .mockResolvedValueOnce({
-        data: { generation: '0', operation: null },
-        error: null,
-      })
-      .mockResolvedValueOnce({ data: null, error: { code: '40001' } } as never);
-    const service = await createRequestProviderSagaService(
-      new Request('https://example.test'),
-      scope.wsId,
-      scope.eventId,
-      { provider: () => f.provider, project: vi.fn() }
-    );
-    await expect(service.reserve(f.input)).rejects.toMatchObject({
-      reason: 'conflict',
-    });
-    expect(f.provider.observe).toHaveBeenCalledTimes(1);
-  });
+  it.each(['40001', 'PT409'])(
+    'does not refresh original provider version when a competing admission wins (%s)',
+    async (code) => {
+      const f = fixture();
+      f.rpc
+        .mockResolvedValueOnce({ data: null, error: null } as never)
+        .mockResolvedValueOnce({
+          data: { generation: '0', operation: null },
+          error: null,
+        })
+        .mockResolvedValueOnce({ data: null, error: { code } } as never);
+      const service = await createRequestProviderSagaService(
+        new Request('https://example.test'),
+        scope.wsId,
+        scope.eventId,
+        { provider: () => f.provider, project: vi.fn() }
+      );
+      await expect(service.reserve(f.input)).rejects.toMatchObject({
+        reason: 'conflict',
+      });
+      expect(f.provider.observe).toHaveBeenCalledTimes(1);
+    }
+  );
 });
 
 it('reuses exact immutable preparation on lost HTTP response and rejects request ID payload changes', async () => {

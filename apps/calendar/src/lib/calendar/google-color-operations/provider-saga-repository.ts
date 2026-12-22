@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import type { Json } from '@tuturuuu/types/db';
+import { isRecordChangedCode } from '@tuturuuu/utils/record-changed-code';
 import { z } from 'zod';
 import { ColorOperationError } from './protocol';
 import type {
@@ -55,7 +56,7 @@ export function createProviderSagaRepository(args: {
     );
     if (error)
       throw new ColorOperationError(
-        error.code === '40001'
+        isRecordChangedCode(error.code)
           ? 'conflict'
           : error.code === '42501'
             ? 'unauthorized'
