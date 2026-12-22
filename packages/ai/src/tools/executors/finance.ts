@@ -3,6 +3,7 @@ import {
   deleteTransactions,
   TRANSACTIONS_CHANGED_MESSAGE,
 } from '@tuturuuu/utils/finance/delete-transactions';
+import { checkPaymentCurrency } from '@tuturuuu/utils/finance/payment-currency';
 import {
   checkPaymentInvoices,
   deleteUnlinkedWallet,
@@ -435,6 +436,25 @@ export async function executeUpdateTransaction(
 
   const change = await checkTransactionChange(ctx, transactionId, 'update');
   if ('error' in change) return change;
+  if (updates.wallet_id) {
+    const currency = await checkPaymentCurrency(change.sbAdmin, {
+      moves: [
+        {
+          currentWalletId: change.walletId,
+          transactionId,
+          walletId: updates.wallet_id,
+        },
+      ],
+      wsId: getWorkspaceContextWorkspaceId(ctx),
+    });
+    if (currency !== 'allowed')
+      return {
+        error:
+          currency === 'refused'
+            ? 'This transaction pays an invoice, so it cannot move to a wallet in another currency'
+            : 'Could not check whether this transaction pays an invoice',
+      };
+  }
 
   const { data: wallets } = await ctx.supabase
     .schema('private')

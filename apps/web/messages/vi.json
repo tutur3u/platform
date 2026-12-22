@@ -22490,6 +22490,7 @@
     "monthly_total_from_12_recent_months": "Tổng số tiền hàng tháng từ 12 tháng gần nhất",
     "no_tags_hint": "Chưa có thẻ. Nhập để tạo mới.",
     "opening_balance": "Mở đầu",
+    "payment_currency_refused": "Giao dịch này thanh toán cho một hóa đơn. Hãy chọn ví cùng loại tiền tệ.",
     "prefill_hint": "Điền sẵn từ {source}",
     "prefill_source_current_context": "ngữ cảnh trang hiện tại",
     "prefill_source_last_used": "giao dịch gần nhất của bạn",

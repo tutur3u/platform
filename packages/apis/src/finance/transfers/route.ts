@@ -11,6 +11,7 @@ import {
   verifyWorkspaceMembershipType,
 } from '@tuturuuu/utils/workspace-helper';
 import { NextResponse } from 'next/server';
+import { refusePaymentCurrencyChange } from '../invoices/currency-change';
 import {
   type FinanceRouteAuthContext,
   getFinanceRouteContext,
@@ -197,6 +198,23 @@ export async function PATCH(
     ]
   );
   if (wallets.response) return wallets.response;
+  const deniedCurrency = await refusePaymentCurrencyChange(
+    sbAdmin,
+    normalizedWsId,
+    [
+      {
+        currentWalletId: existingOriginTransaction.wallet_id,
+        transactionId: data.origin_transaction_id,
+        walletId: data.origin_wallet_id,
+      },
+      {
+        currentWalletId: existingDestinationTransaction.wallet_id,
+        transactionId: data.destination_transaction_id,
+        walletId: data.destination_wallet_id,
+      },
+    ]
+  );
+  if (deniedCurrency) return deniedCurrency;
   const { originWallet, destWallet } = wallets;
 
   const isCrossCurrency =
@@ -459,6 +477,23 @@ export async function PUT(
     ]
   );
   if (wallets.response) return wallets.response;
+  const deniedCurrency = await refusePaymentCurrencyChange(
+    sbAdmin,
+    normalizedWsId,
+    [
+      {
+        currentWalletId: existingOriginTransaction.wallet_id,
+        transactionId: data.origin_transaction_id,
+        walletId: data.origin_wallet_id,
+      },
+      {
+        currentWalletId: existingDestinationTransaction.wallet_id,
+        transactionId: data.destination_transaction_id,
+        walletId: data.destination_wallet_id,
+      },
+    ]
+  );
+  if (deniedCurrency) return deniedCurrency;
   const { originWallet, destWallet } = wallets;
 
   const isCrossCurrency =

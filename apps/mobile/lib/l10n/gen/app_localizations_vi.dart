@@ -18487,6 +18487,9 @@ class AppLocalizationsVi extends AppLocalizations {
   String get financeInvoiceSubscriptionNew => 'Thu phí đăng ký';
 
   @override
+  String get financeInvoiceCurrencyRefused => 'Hóa đơn giữ nguyên loại tiền tệ. Hãy chọn ví cùng loại tiền tệ.';
+
+  @override
   String get financeInvoiceEmpty => 'Không tìm thấy hóa đơn';
 
   @override

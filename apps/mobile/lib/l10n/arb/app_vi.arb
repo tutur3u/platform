@@ -8159,6 +8159,7 @@
   "financeInvoiceSubscriptions": "Đăng ký",
   "financeInvoiceNew": "Hóa đơn mới",
   "financeInvoiceSubscriptionNew": "Thu phí đăng ký",
+  "financeInvoiceCurrencyRefused": "Hóa đơn giữ nguyên loại tiền tệ. Hãy chọn ví cùng loại tiền tệ.",
   "financeInvoiceEmpty": "Không tìm thấy hóa đơn",
   "financeInvoiceNoPending": "Không tìm thấy khoản đăng ký chưa thanh toán",
   "financeInvoiceContent": "Nội dung hóa đơn",

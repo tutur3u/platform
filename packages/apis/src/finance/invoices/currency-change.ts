@@ -1,3 +1,7 @@
+import {
+  checkPaymentCurrency,
+  type WalletMove,
+} from '@tuturuuu/utils/finance/payment-currency';
 import { NextResponse } from 'next/server';
 import type { FinanceRouteContext } from '../request-access';
 
@@ -41,6 +45,29 @@ export async function refuseInvoiceCurrencyChange({
     {
       code: 'INVOICE_CURRENCY_CHANGE_NOT_ALLOWED',
       message: 'This invoice cannot move to a wallet in another currency',
+    },
+    { status: 409 }
+  );
+}
+
+/** The same rule for an edit of the payment itself, or of a bulk of them. */
+export async function refusePaymentCurrencyChange(
+  sbAdmin: FinanceRouteContext['sbAdmin'],
+  wsId: string,
+  moves: WalletMove[]
+): Promise<NextResponse | null> {
+  const result = await checkPaymentCurrency(sbAdmin, { moves, wsId });
+  if (result === 'allowed') return null;
+  if (result === 'failed')
+    return NextResponse.json(
+      { message: 'Failed to validate invoice payment' },
+      { status: 500 }
+    );
+  return NextResponse.json(
+    {
+      code: 'INVOICE_CURRENCY_CHANGE_NOT_ALLOWED',
+      message:
+        'This payment belongs to an invoice, so it cannot move to a wallet in another currency',
     },
     { status: 409 }
   );

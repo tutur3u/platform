@@ -10337,6 +10337,7 @@
     "monthly_total_from_12_recent_months": "Monthly total from 12 most recent months",
     "no_tags_hint": "No tags yet. Type to create one.",
     "opening_balance": "Opening",
+    "payment_currency_refused": "This transaction pays an invoice. Choose a wallet in the same currency.",
     "report_opt_in": "Show in reports",
     "report_opt_in_description": "If unchecked, this transaction will not be included in any financial reports.",
     "same_wallet_error": "Source and destination wallets must be different",

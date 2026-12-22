@@ -1,3 +1,4 @@
+import { refusePaymentCurrencyChange } from '@tuturuuu/apis/finance/invoices/currency-change';
 import { validateLinkedTransactionAccess } from '@tuturuuu/apis/finance/transfers/linked-transaction-access';
 import { resolveSatelliteRequestActor } from '@tuturuuu/satellite/workspace-access';
 import { getPermissions } from '@tuturuuu/utils/workspace-helper';
@@ -120,6 +121,19 @@ export async function PUT(request: Request, { params }: Params) {
     'update'
   );
   if (deniedTransfer) return deniedTransfer;
+  const walletById = new Map(
+    transactions.map((transaction) => [transaction.id, transaction.wallet_id])
+  );
+  const deniedCurrency = await refusePaymentCurrencyChange(
+    actor.admin,
+    permissions.wsId,
+    (existing ?? []).map((transaction) => ({
+      currentWalletId: transaction.wallet_id,
+      transactionId: transaction.id,
+      walletId: walletById.get(transaction.id) ?? transaction.wallet_id,
+    }))
+  );
+  if (deniedCurrency) return deniedCurrency;
 
   const categoryIds = [
     ...new Set(

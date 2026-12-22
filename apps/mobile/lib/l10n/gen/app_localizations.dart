@@ -34393,6 +34393,12 @@ abstract class AppLocalizations {
   /// **'Collect subscription payment'**
   String get financeInvoiceSubscriptionNew;
 
+  /// No description provided for @financeInvoiceCurrencyRefused.
+  ///
+  /// In en, this message translates to:
+  /// **'An invoice keeps its currency. Choose a wallet in the same currency.'**
+  String get financeInvoiceCurrencyRefused;
+
   /// No description provided for @financeInvoiceEmpty.
   ///
   /// In en, this message translates to:

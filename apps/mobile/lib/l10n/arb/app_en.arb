@@ -9103,6 +9103,7 @@
   "financeInvoiceSubscriptions": "Subscriptions",
   "financeInvoiceNew": "New invoice",
   "financeInvoiceSubscriptionNew": "Collect subscription payment",
+  "financeInvoiceCurrencyRefused": "An invoice keeps its currency. Choose a wallet in the same currency.",
   "financeInvoiceEmpty": "No invoices found",
   "financeInvoiceNoPending": "No outstanding subscriptions found",
   "financeInvoiceContent": "Invoice description",

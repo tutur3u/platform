@@ -28,6 +28,7 @@ function query(table: string) {
       );
       return q;
     },
+    maybeSingle: async () => ({ data: found[0] ?? null, error: null }),
     delete: () => {
       writes.push(`delete ${table}`);
       return q;
@@ -149,6 +150,27 @@ describe('assistant transaction edits', () => {
     await expect(edit('third')).resolves.toMatchObject({ success: true });
     await expect(edit()).resolves.toMatchObject({ success: true });
     expect(writes).toHaveLength(2);
+  });
+
+  it('keeps an invoice payment in its currency', async () => {
+    rows.workspace_wallets = [
+      { currency: 'VND', id: 'cash', ws_id: WS },
+      { currency: 'USD', id: 'bank', ws_id: WS },
+    ];
+    const move = () =>
+      executeUpdateTransaction(
+        { transactionId: 'third', walletId: 'bank' },
+        ctx
+      );
+    await expect(move()).resolves.toMatchObject({ success: true });
+
+    writes = [];
+    rows.finance_invoices = [{ transaction_id: 'third' }];
+    await expect(move()).resolves.toEqual({
+      error:
+        'This transaction pays an invoice, so it cannot move to a wallet in another currency',
+    });
+    expect(writes).toEqual([]);
   });
 
   it.each(['out', 'in', 'third'])(

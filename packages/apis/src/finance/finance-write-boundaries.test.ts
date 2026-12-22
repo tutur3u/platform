@@ -548,6 +548,17 @@ describe('finance write boundaries', () => {
       expect(state.writes).toEqual([]);
     }
   );
+  it.each([ID, T2])('keeps invoice payment %s in its currency', async (id) => {
+    const wallet = { id: W3, ws_id: WS, currency: 'VND' };
+    state.rows.workspace_wallets?.push(wallet);
+    state.rows.finance_invoices = [{ transaction_id: id }];
+    const edit = { origin_wallet_id: W3 };
+    const refused = await (id === ID
+      ? editTransaction(edit)
+      : moveTransfer('PUT'));
+    expect(refused.status).toBe(409);
+    expect(state.writes).toEqual([]);
+  });
   it('denies an edit when only the other side is confidential', async () => {
     state.denied.add('update_confidential_transactions');
     state.rows.wallet_transactions = [

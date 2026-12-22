@@ -5,6 +5,7 @@ import {
   type FinanceRouteAuthContext,
   getFinanceRouteContext,
 } from '../../request-access';
+import { refusePaymentCurrencyChange } from '../../invoices/currency-change';
 import { validateLinkedTransactionAccess } from '../../transfers/linked-transaction-access';
 import {
   validateFinanceReferences,
@@ -385,6 +386,20 @@ export async function PUT(
     'update'
   );
   if (deniedTransfer) return deniedTransfer;
+  const deniedCurrency = await refusePaymentCurrencyChange(
+    sbAdmin,
+    normalizedWsId,
+    newData.wallet_id
+      ? [
+          {
+            currentWalletId: existingTransaction.wallet_id,
+            transactionId,
+            walletId: newData.wallet_id,
+          },
+        ]
+      : []
+  );
+  if (deniedCurrency) return deniedCurrency;
   const invalidCategory = await validateFinanceReferences(
     sbAdmin,
     normalizedWsId,

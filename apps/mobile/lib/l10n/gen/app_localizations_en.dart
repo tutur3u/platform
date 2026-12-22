@@ -18719,6 +18719,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get financeInvoiceSubscriptionNew => 'Collect subscription payment';
 
   @override
+  String get financeInvoiceCurrencyRefused => 'An invoice keeps its currency. Choose a wallet in the same currency.';
+
+  @override
   String get financeInvoiceEmpty => 'No invoices found';
 
   @override

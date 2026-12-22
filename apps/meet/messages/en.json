@@ -10299,6 +10299,7 @@
     "id": "ID",
     "income": "Income",
     "monthly_total_from_12_recent_months": "Monthly total from 12 most recent months",
+    "payment_currency_refused": "This transaction pays an invoice. Choose a wallet in the same currency.",
     "report_opt_in": "Show in reports",
     "report_opt_in_description": "If unchecked, this transaction will not be included in any financial reports.",
     "select_category": "Select category",

@@ -4,6 +4,7 @@ const mocks = vi.hoisted(() => ({
   denied: new Set<string>(),
   existing: [] as Record<string, unknown>[],
   linkedAccess: vi.fn(),
+  paymentCurrency: vi.fn(),
   upsert: vi.fn(),
 }));
 
@@ -44,6 +45,9 @@ vi.mock('@tuturuuu/utils/workspace-helper', () => ({
 vi.mock('@tuturuuu/apis/finance/transfers/linked-transaction-access', () => ({
   validateLinkedTransactionAccess: mocks.linkedAccess,
 }));
+vi.mock('@tuturuuu/apis/finance/invoices/currency-change', () => ({
+  refusePaymentCurrencyChange: mocks.paymentCurrency,
+}));
 
 import { PUT } from './route';
 
@@ -64,6 +68,7 @@ describe('transaction bulk save', () => {
     mocks.denied.clear();
     mocks.existing = [{ id: TRANSACTION, wallet_id: WALLET }];
     mocks.linkedAccess.mockResolvedValue(null);
+    mocks.paymentCurrency.mockResolvedValue(null);
     mocks.upsert.mockResolvedValue({ error: null });
   });
 
@@ -79,6 +84,25 @@ describe('transaction bulk save', () => {
       expect.objectContaining({ normalizedWsId: 'ws-1' }),
       [TRANSACTION],
       'update'
+    );
+    expect(mocks.upsert).not.toHaveBeenCalled();
+  });
+
+  it('saves nothing when an invoice payment would change currency', async () => {
+    mocks.paymentCurrency.mockResolvedValue(
+      new Response(null, { status: 409 })
+    );
+    expect((await save()).status).toBe(409);
+    expect(mocks.paymentCurrency).toHaveBeenCalledWith(
+      expect.anything(),
+      'ws-1',
+      [
+        {
+          currentWalletId: WALLET,
+          transactionId: TRANSACTION,
+          walletId: WALLET,
+        },
+      ]
     );
     expect(mocks.upsert).not.toHaveBeenCalled();
   });

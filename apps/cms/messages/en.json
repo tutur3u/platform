@@ -13436,6 +13436,7 @@
     "monthly_total_from_12_recent_months": "Monthly total from 12 most recent months",
     "no_tags_hint": "No tags yet. Type to create one.",
     "opening_balance": "Opening",
+    "payment_currency_refused": "This transaction pays an invoice. Choose a wallet in the same currency.",
     "prefill_hint": "Prefilled from {source}",
     "prefill_source_current_context": "the current page context",
     "prefill_source_last_used": "your last transaction",

@@ -57,6 +57,7 @@ import type {
   NewContentType,
   TransactionFormProps,
 } from './form-types';
+import { transactionSaveError } from './transaction-save-error';
 import { usePickerWallets } from '../wallets/use-picker-wallets';
 import { invalidateTransactionMutationQueries } from './query-invalidation';
 import {
@@ -922,11 +923,7 @@ export function TransactionForm({
 
       onFinish?.(formData);
     } catch (error) {
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : t('transaction-data-table.error_creating_transaction')
-      );
+      toast.error(transactionSaveError(error, t));
     } finally {
       setLoading(false);
     }

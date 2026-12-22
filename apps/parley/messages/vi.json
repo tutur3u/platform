@@ -9279,6 +9279,7 @@
     "id": "Mã số",
     "income": "Thu nhập",
     "monthly_total_from_12_recent_months": "Tổng số tiền hàng tháng từ 12 tháng gần nhất",
+    "payment_currency_refused": "Giao dịch này thanh toán cho một hóa đơn. Hãy chọn ví cùng loại tiền tệ.",
     "report_opt_in": "Hiển thị trong báo cáo",
     "report_opt_in_description": "Nếu không được chọn, giao dịch này sẽ không được bao gồm trong bất kỳ báo cáo tài chính nào.",
     "select_category": "Chọn danh mục",

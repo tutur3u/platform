@@ -10760,6 +10760,7 @@
     "monthly_total_from_12_recent_months": "Tổng số tiền hàng tháng từ 12 tháng gần nhất",
     "no_tags_hint": "Chưa có thẻ. Nhập để tạo mới.",
     "opening_balance": "Mở đầu",
+    "payment_currency_refused": "Giao dịch này thanh toán cho một hóa đơn. Hãy chọn ví cùng loại tiền tệ.",
     "remove_attachment": "Gỡ tệp đính kèm",
     "report_opt_in": "Hiển thị trong báo cáo",
     "report_opt_in_description": "Nếu không được chọn, giao dịch này sẽ không được bao gồm trong bất kỳ báo cáo tài chính nào.",

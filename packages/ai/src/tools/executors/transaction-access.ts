@@ -15,6 +15,8 @@ export type TransactionChange =
       sbAdmin: TypedSupabaseClient;
       /** The transaction, and the other side when it is a transfer. */
       transactionIds: string[];
+      /** The wallet that holds the named transaction. */
+      walletId: string;
       walletIds: string[];
     };
 
@@ -87,6 +89,7 @@ export async function checkTransactionChange(
     allowConfidential: isConfidential,
     sbAdmin,
     transactionIds,
+    walletId: rows.find((row) => row.id === transactionId)?.wallet_id ?? '',
     walletIds,
   };
 }
