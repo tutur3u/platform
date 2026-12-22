@@ -21,6 +21,9 @@
 -- 20260209100000 with private.workspace_wallets instead of
 -- public.workspace_wallets and "set search_path = private, public, pg_temp",
 -- as 20260601002502 left it. For 2 and 3 it is the one in 20240501095759.
+-- Replacing a function keeps its rights, so the revokes below stay in force.
+-- Postgres checks them when a trigger is created, not when it fires.
+-- tuturuuu: no-grant (trigger)
 
 create or replace function public.sync_transfer_transactions()
 returns trigger
@@ -77,6 +80,8 @@ begin
   return new;
 end;
 $$;
+revoke all on function public.sync_transfer_transactions()
+  from public, anon, authenticated;
 
 create or replace function public.update_transaction_amount()
 returns trigger
@@ -112,6 +117,8 @@ begin
   return new;
 end;
 $$;
+revoke all on function public.update_transaction_amount()
+  from public, anon, authenticated;
 
 create or replace function public.update_wallet_transactions()
 returns trigger
@@ -136,3 +143,5 @@ begin
   return new;
 end;
 $$;
+revoke all on function public.update_wallet_transactions()
+  from public, anon, authenticated;

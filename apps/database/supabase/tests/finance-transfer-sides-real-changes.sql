@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(22);
+select plan(27);
 
 create function pg_temp.fsr(n integer) returns uuid language sql immutable
 as $$ select ('00124000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid $$;
@@ -27,6 +27,7 @@ insert into private.workspace_wallets(id, ws_id, name, currency) values
 
 -- 30-31: one currency. 32-33: two currencies. 34-35-36: two transfers that
 -- share 35. 37: no transfer. 38-39: one currency, less the fee of the bank.
+-- 44-45: two currencies. 46: sends to the payment of invoice 51.
 insert into public.wallet_transactions(id, wallet_id, amount, category_id, creator_id, taken_at)
 values
   (pg_temp.fsr(30), pg_temp.fsr(20), -50, null, pg_temp.fsr(11), now()),
@@ -38,14 +39,24 @@ values
   (pg_temp.fsr(36), pg_temp.fsr(20), 20, pg_temp.fsr(15), pg_temp.fsr(11), now()),
   (pg_temp.fsr(37), pg_temp.fsr(20), 10, pg_temp.fsr(15), pg_temp.fsr(11), now()),
   (pg_temp.fsr(38), pg_temp.fsr(20), -100, null, pg_temp.fsr(11), now()),
-  (pg_temp.fsr(39), pg_temp.fsr(21), 98, pg_temp.fsr(15), pg_temp.fsr(11), now());
+  (pg_temp.fsr(39), pg_temp.fsr(21), 98, pg_temp.fsr(15), pg_temp.fsr(11), now()),
+  (pg_temp.fsr(44), pg_temp.fsr(20), -26000, null, pg_temp.fsr(11), now()),
+  (pg_temp.fsr(45), pg_temp.fsr(22), 1, pg_temp.fsr(15), pg_temp.fsr(11), now()),
+  (pg_temp.fsr(46), pg_temp.fsr(20), -300, null, pg_temp.fsr(11), now());
+insert into public.finance_invoices(id, ws_id, wallet_id, category_id, price) values
+  (pg_temp.fsr(50), pg_temp.fsr(10), pg_temp.fsr(21), pg_temp.fsr(15), 200),
+  (pg_temp.fsr(51), pg_temp.fsr(10), pg_temp.fsr(21), pg_temp.fsr(15), 300);
 alter table public.workspace_wallet_transfers disable trigger user;
 insert into public.workspace_wallet_transfers(from_transaction_id, to_transaction_id) values
   (pg_temp.fsr(30), pg_temp.fsr(31)),
   (pg_temp.fsr(32), pg_temp.fsr(33)),
   (pg_temp.fsr(34), pg_temp.fsr(35)),
   (pg_temp.fsr(35), pg_temp.fsr(36)),
-  (pg_temp.fsr(38), pg_temp.fsr(39));
+  (pg_temp.fsr(38), pg_temp.fsr(39)),
+  (pg_temp.fsr(44), pg_temp.fsr(45)),
+  (pg_temp.fsr(46), (
+    select transaction_id from public.finance_invoices where id = pg_temp.fsr(51)
+  ));
 alter table public.workspace_wallet_transfers enable trigger user;
 
 select set_config('request.jwt.claims', '{"role":"service_role"}', true);
@@ -113,6 +124,36 @@ select is(pg_temp.amounts(34, 36), array[-75, 70, 20]::numeric[],
 update public.wallet_transactions set amount = 72 where id = pg_temp.fsr(35);
 select is(pg_temp.amounts(34, 36), array[-75, 72, 20]::numeric[],
   'or from one');
+
+-- Both sides in one statement, as the transfer form stores them.
+update public.wallet_transactions own set amount = sent.amount
+from (values
+  (pg_temp.fsr(30), -120), (pg_temp.fsr(31), 120),
+  (pg_temp.fsr(44), -52000), (pg_temp.fsr(45), 2)
+) sent(id, amount)
+where own.id = sent.id;
+select is(pg_temp.amounts(30, 31), array[-120, 120]::numeric[],
+  'both sides keep the amount they are given together');
+select is(pg_temp.amounts(44, 45), array[-52000, 2]::numeric[],
+  'and so do both amounts of two currencies');
+
+update public.wallet_transactions
+set wallet_id = pg_temp.fsr(21), amount = 53000
+where id = pg_temp.fsr(45);
+select is(pg_temp.amounts(44, 45), array[-53000, 53000]::numeric[],
+  'a new wallet and amount pass the amount on when the currencies now match');
+
+-- The price of an invoice sets the amount of its payment.
+update public.finance_invoices set price = price + 50
+where id in (pg_temp.fsr(50), pg_temp.fsr(51));
+select is(
+  (select amount::numeric from public.wallet_transactions
+   where invoice_id = pg_temp.fsr(50)),
+  250::numeric, 'a new invoice price reaches its payment');
+select is(
+  (select array_agg(amount::numeric order by amount) from public.wallet_transactions
+   where id = pg_temp.fsr(46) or invoice_id = pg_temp.fsr(51)),
+  array[-350, 350]::numeric[], 'and the other side when the payment is in a transfer');
 
 -- The report setting.
 update public.wallet_transactions set report_opt_in = false where id = pg_temp.fsr(30);
