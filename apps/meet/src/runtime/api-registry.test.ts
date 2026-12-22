@@ -19,6 +19,13 @@ vi.mock('../app/api/meet-call/[meetingId]/document/route', () => {
   loads.document += 1;
   return { GET: () => Response.json({ tabs: [] }), POST: documentPost };
 });
+vi.mock('../app/api/meet-call/[meetingId]/guest/route', () => ({
+  POST: vi.fn(),
+  DELETE: async (
+    _request: Request,
+    { params }: { params: Promise<{ meetingId: string }> }
+  ) => Response.json(await params),
+}));
 vi.mock('../app/api/build-info/route', () => {
   loads.buildInfo += 1;
   return { GET: () => Response.json({ ok: true }) };
@@ -225,6 +232,17 @@ it('handles OPTIONS and 405 for /api/meet-call/[meetingId]/guest lazily', async 
     })
   );
   expect(notAllowed?.status).toBe(405);
+});
+
+it('tells the guest route which meeting a guest leaves', async () => {
+  const id = '7f2a528e-3bff-40ee-bfda-5b944ad03ed8';
+  const response = await dispatchMeetEndpoint(
+    new NextRequest(`https://meet.test/api/meet-call/${id}/guest`, {
+      method: 'DELETE',
+    })
+  );
+  expect(response?.status).toBe(200);
+  expect(await response?.json()).toEqual({ meetingId: id });
 });
 
 it('dispatches /api/meet-call/[meetingId]/mira-room for GET, POST and PATCH', async () => {

@@ -9,6 +9,7 @@ import {
 import { meetActivityMiraEndpoints } from './meet-activity-mira-registry';
 import { meetTranscriptEndpoints } from './meet-ai-self-registry';
 import { meetCallSettingsEndpoints } from './meet-call-settings-registry';
+import { meetGuestEndpoints } from './meet-guest-registry';
 import { meetRecordEndpoints } from './meet-record-registry';
 import { parleyEndpoints } from './parley-registry';
 import {
@@ -49,13 +50,6 @@ const api11 = () => import('../app/api/meet-call/[meetingId]/document/route');
 const api12 = () => import('../app/api/meet-call/[meetingId]/files/route');
 const apiWhiteboard = () =>
   import('../app/api/meet-call/[meetingId]/whiteboard/route');
-const apiGuest = () => import('../app/api/meet-call/[meetingId]/guest/route');
-const apiGuestHumanCheck = () =>
-  import('../app/api/meet-call/[meetingId]/guest/human-check/route');
-const apiGuestHumanCheckVerify = () =>
-  import('../app/api/meet-call/[meetingId]/guest/human-check/verify/route');
-const apiGuestQaSession = () =>
-  import('../app/api/meet-call/[meetingId]/guest/qa-session/route');
 const apiPolls = () => import('../app/api/meet-call/[meetingId]/polls/route');
 const apiMiraRoom = () =>
   import('../app/api/meet-call/[meetingId]/mira-room/route');
@@ -295,57 +289,7 @@ export const meetEndpoints: Endpoint[] = [
         }),
     },
   },
-  {
-    pattern: '/api/meet-call/[meetingId]/guest/human-check',
-    methods: {
-      POST: async (request, params) =>
-        (await apiGuestHumanCheck()).POST(request, {
-          params: Promise.resolve({
-            meetingId: routeParam(params, 'meetingId'),
-          }),
-        }),
-    },
-  },
-  {
-    pattern: '/api/meet-call/[meetingId]/guest/human-check/verify',
-    methods: {
-      POST: async (request, params) =>
-        (await apiGuestHumanCheckVerify()).POST(request, {
-          params: Promise.resolve({
-            meetingId: routeParam(params, 'meetingId'),
-          }),
-        }),
-    },
-  },
-  {
-    pattern: '/api/meet-call/[meetingId]/guest/qa-session',
-    methods: {
-      POST: async (request, params) =>
-        (await apiGuestQaSession()).POST(request, {
-          params: Promise.resolve({
-            meetingId: routeParam(params, 'meetingId'),
-          }),
-        }),
-      DELETE: async (request, params) =>
-        (await apiGuestQaSession()).DELETE(request, {
-          params: Promise.resolve({
-            meetingId: routeParam(params, 'meetingId'),
-          }),
-        }),
-    },
-  },
-  {
-    pattern: '/api/meet-call/[meetingId]/guest',
-    methods: {
-      POST: async (request, params) =>
-        (await apiGuest()).POST(request, {
-          params: Promise.resolve({
-            meetingId: routeParam(params, 'meetingId'),
-          }),
-        }),
-      DELETE: async (request) => (await apiGuest()).DELETE(request),
-    },
-  },
+  ...meetGuestEndpoints,
   {
     pattern: '/api/meet-call/[meetingId]/classroom-tools',
     methods: {
