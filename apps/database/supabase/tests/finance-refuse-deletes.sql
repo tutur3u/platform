@@ -252,18 +252,8 @@ select ok(
   greatest(pg_temp.fires_at('public.transaction_categories'), pg_temp.fires_at('public.workspace_users')) collate "C"
   < least(pg_temp.fires_at('private.workspace_wallets'), pg_temp.fires_at('public.finance_invoices')) collate "C",
   'categories and contacts now go before wallets and invoices');
--- In this order a deleted transaction still updates its wallet and budgets.
--- Postgres then looks for their workspace again, because this transaction also
--- created them, and refuses with their own foreign keys. That has nothing to do
--- with the four checks, so these two updates are off for this one delete.
-alter table public.wallet_transactions disable trigger update_wallet_balance_tr;
-alter table public.wallet_transactions disable trigger update_budget_spent_trigger;
 select lives_ok('delete from public.workspaces where id = pg_temp.frd(14)',
   'a workspace can go in that order too');
-set constraints all immediate;
-set constraints all deferred;
-alter table public.wallet_transactions enable trigger update_wallet_balance_tr;
-alter table public.wallet_transactions enable trigger update_budget_spent_trigger;
 select is(
   (select count(*) from public.wallet_transactions t
    where t.id in (select pg_temp.frd(n) from generate_series(200, 599) n))
