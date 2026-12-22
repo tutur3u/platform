@@ -44,18 +44,20 @@ export type AbuseGuardSelection =
   | { kind: 'off' };
 
 export const ABUSE_GUARD_DEFAULT_TIMEOUT_MS = 750;
-/** Fail-closed replay calls allow cold-object admission, bounded to two seconds. */
+/** Fail-closed family calls allow cold-object admission, bounded to two seconds. */
 export const ABUSE_GUARD_REPLAY_TIMEOUT_MS = 2000;
 
 /**
  * Families with callers that refuse requests when the store cannot answer.
  * The shared rate limiter serves external app admission and other fail-closed
- * paths. Give these families one bounded call to allow cold-object admission.
+ * paths, and live voice refuses a session it cannot admit. Give these families
+ * one bounded call to allow cold-object admission.
  */
 const COLD_ADMISSION_FAMILIES: ReadonlySet<AbuseGuardFamily> = new Set([
   'replay',
   'meet',
   'ratelimit',
+  'live',
 ]);
 
 const warnedFamilyNames = new Set<string>();

@@ -18,6 +18,7 @@ const COLD_ADMISSION = new Set<AbuseGuardFamily>([
   'replay',
   'meet',
   'ratelimit',
+  'live',
 ]);
 
 function read(client: AbuseGuardClient, family: AbuseGuardFamily) {
