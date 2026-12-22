@@ -3,7 +3,10 @@ import 'package:mobile/data/repositories/finance_analytics_repository.dart';
 
 /// November 2026 analytics for scenes, with the requests it served.
 class FinanceSceneAnalyticsRepository extends FinanceAnalyticsRepository {
-  FinanceSceneAnalyticsRepository({this.failure});
+  FinanceSceneAnalyticsRepository({this.failure, this.currency});
+
+  /// The currency the server names for its totals.
+  final String? currency;
 
   /// Thrown by every read when set.
   final Exception? failure;
@@ -15,6 +18,7 @@ class FinanceSceneAnalyticsRepository extends FinanceAnalyticsRepository {
     required DateTime start,
     required DateTime last,
     required bool monthly,
+    required String timezone,
     bool forceRefresh = false,
   }) async {
     if (failure case final error?) throw error;
@@ -33,6 +37,8 @@ class FinanceSceneAnalyticsRepository extends FinanceAnalyticsRepository {
       netTotal: 23580000,
       openingBalance: 41200000,
       closingBalance: 64780000,
+      currency: currency,
+      approximate: currency != null,
     );
   }
 

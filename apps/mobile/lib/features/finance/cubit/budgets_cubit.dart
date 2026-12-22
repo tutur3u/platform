@@ -31,22 +31,32 @@ class BudgetsState extends Equatable {
   final String workspaceCurrency;
   final String? error;
 
+  String? get _reportCurrency =>
+      budgets.map((budget) => budget.currency).nonNulls.firstOrNull;
+
+  /// The currency every budget amount is in.
+  String get currency => (_reportCurrency ?? workspaceCurrency).toUpperCase();
+
   Iterable<FinanceBudget> activeMonthlyBudgets(DateTime now) {
     final today = DateTime(now.year, now.month, now.day);
-    final currency = workspaceCurrency.toUpperCase();
+    final currency = this.currency;
     if (currency.isEmpty) return const [];
+    // A server that names the currency has converted all spending into it.
+    final converted = _reportCurrency != null;
     final sameCurrencyWallets = {
       for (final wallet in wallets)
         if (wallet.currency?.toUpperCase() == currency) wallet.id,
     };
-    // Workspace-wide budget spend sums wallet amounts on the server.
+    // Any other server sums wallet amounts as they are.
     final workspaceSpendMatchesCurrency =
         wallets.isNotEmpty && sameCurrencyWallets.length == wallets.length;
     return budgets.where((budget) {
       final walletId = budget.walletId;
-      final matchesCurrency = walletId == null
-          ? workspaceSpendMatchesCurrency
-          : sameCurrencyWallets.contains(walletId);
+      final matchesCurrency =
+          converted ||
+          (walletId == null
+              ? workspaceSpendMatchesCurrency
+              : sameCurrencyWallets.contains(walletId));
       return matchesCurrency &&
           budget.period == FinanceBudgetPeriod.monthly &&
           !budget.startDate.isAfter(today) &&

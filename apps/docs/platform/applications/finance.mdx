@@ -1455,7 +1455,9 @@ the server's category and trend totals convert without the mark.
 The statistics, period, summary and budget APIs name the currency of their
 amounts in `currency`. Screens format an amount with that currency, not with the
 workspace currency, which only stands in while the field is absent. The Budgets
-and Analytics pages name it under the title.
+and Analytics pages name it under the title. The mobile app reads the month and
+filter totals of a workspace in one request and keeps the server's currency;
+only with a server that names none does it read each wallet and convert.
 
 The balance trend and the totals beside categories and tags still add raw
 amounts, so they are only right when all wallets share one currency.

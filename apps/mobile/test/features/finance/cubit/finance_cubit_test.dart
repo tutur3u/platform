@@ -90,7 +90,6 @@ void main() {
         when(
           () => repository.getTransactionStats(
             wsId: 'ws_1',
-            walletId: 'wallet_1',
             filters: FinanceTransactionQuery.month(now),
           ),
         ).thenAnswer(
@@ -99,6 +98,7 @@ void main() {
             totalIncome: 240,
             totalExpense: -60,
             netTotal: 180,
+            currency: 'USD',
           ),
         );
         return FinanceCubit(financeRepository: repository, now: () => now);
@@ -211,7 +211,6 @@ void main() {
         when(
           () => repository.getTransactionStats(
             wsId: wsId,
-            walletId: 'wallet_cache',
             filters: FinanceTransactionQuery.month(now),
           ),
         ).thenAnswer((_) => month.future);
@@ -236,6 +235,7 @@ void main() {
             totalIncome: 100,
             totalExpense: 0,
             netTotal: 100,
+            currency: 'USD',
           ),
         );
         expect((await loaded).monthFlow?.income, 100);

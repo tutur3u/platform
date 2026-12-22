@@ -30,16 +30,32 @@ class FinanceBalanceHero extends StatelessWidget {
     return AppSummaryHero(
       key: const ValueKey('analytics-balance'),
       eyebrow: l10n.financeAnalyticsClosing,
-      headline: financeMoney(context, summary.closingBalance, currency),
+      headline: financeMoney(
+        context,
+        summary.closingBalance,
+        currency,
+        approximate: summary.approximate,
+      ),
       icon: LucideIcons.chartLine,
       facts: [
         AppHeroFact(
           label: l10n.financeAnalyticsOpening,
-          value: financeMoney(context, summary.openingBalance, currency),
+          value: financeMoney(
+            context,
+            summary.openingBalance,
+            currency,
+            approximate: summary.approximate,
+          ),
         ),
         AppHeroFact(
           label: l10n.financeAnalyticsNetChange,
-          value: financeMoney(context, change, currency, signed: true),
+          value: financeMoney(
+            context,
+            change,
+            currency,
+            signed: true,
+            approximate: summary.approximate,
+          ),
         ),
       ],
     );
@@ -75,6 +91,7 @@ class FinanceAnalyticsFlow extends StatelessWidget {
       income: summary.totalIncome,
       expense: -summary.totalExpense,
       currency: currency,
+      approximate: summary.approximate,
       chart: FinancePeriodBars(
         income: income,
         expense: expense,

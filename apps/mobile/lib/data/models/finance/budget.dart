@@ -17,8 +17,8 @@ enum FinanceBudgetPeriod {
 /// alert threshold.
 enum FinanceBudgetHealth { onTrack, nearLimit, over }
 
-/// A workspace spending budget (`finance_budgets`). Amounts are in the
-/// workspace currency; `spent` is maintained by the server.
+/// A workspace spending budget (`finance_budgets`). `spent` is maintained by
+/// the server.
 class FinanceBudget extends Equatable {
   const FinanceBudget({
     required this.id,
@@ -26,6 +26,7 @@ class FinanceBudget extends Equatable {
     required this.amount,
     required this.startDate,
     this.spent = 0,
+    this.currency,
     this.period = FinanceBudgetPeriod.monthly,
     this.description,
     this.endDate,
@@ -40,6 +41,7 @@ class FinanceBudget extends Equatable {
     description: json['description'] as String?,
     amount: (json['amount'] as num?)?.toDouble() ?? 0,
     spent: (json['spent'] as num?)?.toDouble() ?? 0,
+    currency: json['currency'] as String?,
     period: FinanceBudgetPeriod.parse(json['period'] as String?),
     startDate: _parseDate(json['start_date']) ?? DateTime(1970),
     endDate: _parseDate(json['end_date']),
@@ -53,6 +55,10 @@ class FinanceBudget extends Equatable {
   final String? description;
   final double amount;
   final double spent;
+
+  /// The currency [amount] and [spent] are in, the same for every budget of a
+  /// workspace. Null for a queued budget and while the server cannot name it.
+  final String? currency;
   final FinanceBudgetPeriod period;
   final DateTime startDate;
   final DateTime? endDate;
@@ -101,6 +107,7 @@ class FinanceBudget extends Equatable {
     description,
     amount,
     spent,
+    currency,
     period,
     startDate,
     endDate,

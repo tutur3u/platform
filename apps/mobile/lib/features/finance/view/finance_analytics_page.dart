@@ -147,12 +147,14 @@ class _AnalyticsViewState extends State<_AnalyticsView> {
     final period = _period;
     final last = _last;
     try {
+      final timezone = await _timezone();
       final (summary, trend, currency) = await (
         widget.repository.incomeExpense(
           ws,
           start: period.start,
           last: last,
           monthly: period.kind == FinancePeriodKind.year,
+          timezone: timezone,
           forceRefresh: force,
         ),
         widget.repository.balanceTrend(
@@ -167,7 +169,7 @@ class _AnalyticsViewState extends State<_AnalyticsView> {
       setState(() {
         _summary = summary;
         _trend = trend;
-        _currency = currency;
+        _currency = summary.currency ?? currency;
         _problem = null;
         _failure = null;
       });

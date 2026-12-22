@@ -35,7 +35,7 @@ class FinanceFlowPoint extends Equatable {
 }
 
 /// Workspace income and expense over a range, with the balance before and
-/// after it, in the workspace currency.
+/// after it.
 class FinanceIncomeExpenseSummary extends Equatable {
   const FinanceIncomeExpenseSummary({
     this.points = const [],
@@ -46,6 +46,8 @@ class FinanceIncomeExpenseSummary extends Equatable {
     this.closingBalance = 0,
     this.averageIncome = 0,
     this.averageExpense = 0,
+    this.currency,
+    this.approximate = false,
   });
 
   factory FinanceIncomeExpenseSummary.fromJson(Map<String, dynamic> json) =>
@@ -68,6 +70,8 @@ class FinanceIncomeExpenseSummary extends Equatable {
         closingBalance: _number(json['closing_balance']),
         averageIncome: _number(json['average_income']),
         averageExpense: _number(json['average_expense']).abs(),
+        currency: json['currency'] as String?,
+        approximate: json['is_estimated'] == true,
       );
 
   final List<FinanceFlowPoint> points;
@@ -79,6 +83,12 @@ class FinanceIncomeExpenseSummary extends Equatable {
   final double averageIncome;
   final double averageExpense;
 
+  /// The currency of the totals. Null while the server cannot name it.
+  final String? currency;
+
+  /// True when some amounts were converted into [currency].
+  final bool approximate;
+
   @override
   List<Object?> get props => [
     points,
@@ -89,6 +99,8 @@ class FinanceIncomeExpenseSummary extends Equatable {
     closingBalance,
     averageIncome,
     averageExpense,
+    currency,
+    approximate,
   ];
 }
 

@@ -72,7 +72,7 @@ class BudgetsView extends StatelessWidget {
     final edit = await showBudgetDetailSheet(
       context,
       budget: budget,
-      currency: state.workspaceCurrency,
+      currency: state.currency,
       now: now ?? DateTime.now(),
       canEdit: canManageFinance(context, 'manage_finance'),
       category: state.categoryFor(budget.categoryId),
@@ -215,7 +215,7 @@ class _BudgetsList extends StatelessWidget {
         ],
       );
     }
-    final currency = state.workspaceCurrency;
+    final currency = state.currency;
     final monthly = state.activeMonthlyBudgets(now);
     return AppPageListView(
       physics: const AlwaysScrollableScrollPhysics(),

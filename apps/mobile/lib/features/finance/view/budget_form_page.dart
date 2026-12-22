@@ -304,7 +304,7 @@ class _BudgetFormPageState extends State<BudgetFormPage> {
             key: const ValueKey('finance-budget-amount'),
             controller: _amount,
             obscureText: !_editingAmount && !financeAmountsVisible(context),
-            label: l10n.financeBudgetLimit(state.workspaceCurrency),
+            label: l10n.financeBudgetLimit(state.currency),
             placeholder: '0',
             errorText: _amountError(context),
             keyboardType: const TextInputType.numberWithOptions(decimal: true),

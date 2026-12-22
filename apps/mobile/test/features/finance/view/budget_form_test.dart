@@ -76,6 +76,34 @@ void main() {
     );
   });
 
+  test('budgets are in the currency the server names', () {
+    final now = DateTime(2026, 11, 18);
+    final budgets = [
+      for (final walletId in ['vnd', 'usd', null])
+        FinanceBudget.fromJson({
+          'id': walletId ?? 'workspace',
+          'amount': 100,
+          'spent': 25,
+          'currency': 'USD',
+          'period': 'monthly',
+          'start_date': '2026-11-01',
+          'wallet_id': walletId,
+        }),
+    ];
+    final state = BudgetsState(
+      workspaceCurrency: 'VND',
+      wallets: const [
+        Wallet(id: 'vnd', name: 'Local', currency: 'VND'),
+        Wallet(id: 'usd', name: 'Foreign', currency: 'USD'),
+      ],
+      budgets: budgets,
+    );
+    expect(state.currency, 'USD');
+    expect(state.activeMonthlyBudgets(now), budgets);
+    expect(budgets.first.toPayload(), isNot(contains('currency')));
+    expect(state.copyWith(budgets: const []).currency, 'VND');
+  });
+
   testWidgets('validates the limit and saves to the form workspace', (
     tester,
   ) async {
