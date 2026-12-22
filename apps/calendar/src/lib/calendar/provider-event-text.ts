@@ -2,6 +2,11 @@ import type { calendar_v3 } from '@tuturuuu/google';
 import { clampWorkspaceCalendarPlaintextForEncryptedStorage } from '@tuturuuu/utils/encryption/event-text-limits';
 import { EventTextTooLongError, type ProviderEventField } from './event-text';
 
+/** Text of the original that has to be stored, because the stored one is older. */
+export type NewerProviderText = Partial<
+  Record<'title' | 'description' | 'location', string>
+>;
+
 type EventText = {
   title?: string | null;
   description?: string | null;
@@ -56,6 +61,22 @@ export function withProviderText<T extends EventText>(
   for (const field of outdatedFields(original, event, changedFields))
     text[field] = original[field];
   return { ...event, ...text };
+}
+
+/**
+ * The text of the original that replaces older stored text. An original without
+ * a title changes nothing here, because a stored event always has one.
+ */
+export function newerProviderText(
+  event: EventText,
+  original: EventText,
+  changedFields: ProviderEventField[] = []
+): NewerProviderText {
+  const text: NewerProviderText = {};
+  for (const field of outdatedFields(original, event, changedFields))
+    text[field] = original[field] ?? '';
+  if (!text.title) delete text.title;
+  return text;
 }
 
 /**

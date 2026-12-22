@@ -312,6 +312,69 @@ describe('event text sent to an external calendar', () => {
     expect(update).not.toHaveBeenCalled();
   });
 
+  describe('a move to Tuturuuu with newer text in the original', () => {
+    const newer = { title: 'Planning, moved', location: 'Room 2' };
+    beforeEach(() => {
+      mocks.targetSource.mockResolvedValue(native);
+      mocks.moveProvider.mockImplementation(async ({ keepText }) => {
+        await keepText(newer);
+        return null;
+      });
+    });
+    const body = { source: { provider: 'tuturuuu' } };
+
+    it('stores it encrypted', async () => {
+      const { response, update } = put(body);
+      expect((await response).status).toBe(200);
+      expect(mocks.encryptEvent).toHaveBeenCalledWith(WS_ID, newer, KEY);
+      expect(update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          ...newer,
+          is_encrypted: true,
+          provider: 'tuturuuu',
+          external_event_id: null,
+        })
+      );
+    });
+
+    it('stores it next to a text that the edit changes', async () => {
+      const { response, update } = put({ ...body, description: 'Agenda' });
+      expect((await response).status).toBe(200);
+      expect(update).toHaveBeenCalledWith(
+        expect.objectContaining({ ...newer, description: 'Agenda' })
+      );
+    });
+
+    it('stores it readable in a workspace without a key', async () => {
+      const row = { ...stored, title: 'Planning', is_encrypted: false };
+      mocks.getWorkspaceKey.mockResolvedValue(null);
+      const { response, update } = put(body, row);
+      expect((await response).status).toBe(200);
+      expect(mocks.encryptEvent).not.toHaveBeenCalled();
+      expect(update).toHaveBeenCalledWith(expect.objectContaining(newer));
+    });
+
+    it.each([
+      ['there is no key', () => mocks.getWorkspaceKey.mockResolvedValue(null)],
+      [
+        'the key is unusable',
+        () =>
+          mocks.getWorkspaceKey.mockRejectedValue(
+            new EncryptionUnavailableError()
+          ),
+      ],
+    ])('refuses an encrypted event if %s', async (_name, prepare) => {
+      prepare();
+      const { response, update } = put(body);
+      const result = await response;
+      expect(result.status).toBe(400);
+      expect(await result.json()).toMatchObject({
+        code: 'E2EE_KEY_UNAVAILABLE',
+      });
+      expect(update).not.toHaveBeenCalled();
+    });
+  });
+
   it('still edits readable text that is marked as encrypted', async () => {
     const row = { ...stored, title: 'Planning' };
     mocks.decryptEvent.mockResolvedValue({ ...row, is_encrypted: false });

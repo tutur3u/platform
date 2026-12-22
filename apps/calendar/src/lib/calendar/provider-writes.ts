@@ -20,6 +20,8 @@ import {
   assertProviderTextFits,
   googleEventText,
   microsoftEventText,
+  type NewerProviderText,
+  newerProviderText,
   withProviderText,
 } from './provider-event-text';
 import type { ResolvedCalendarSource } from './source-resolver';
@@ -550,6 +552,11 @@ export async function moveProviderEvent(args: {
   event: ProviderEventInput;
   /** Used when the event keeps its provider copy. A new copy gets it all. */
   changedFields?: ProviderEventField[];
+  /**
+   * Prepares newer text of the original for storage. It runs before the
+   * original is deleted, and an error keeps the original.
+   */
+  keepText?: (text: NewerProviderText) => Promise<void>;
 }): Promise<ProviderEventWriteResult | null> {
   const { fromSource, toSource, existingEvent, event, changedFields } = args;
   const existing = normalizeExistingProviderEvent(existingEvent);
@@ -560,7 +567,11 @@ export async function moveProviderEvent(args: {
 
   if (toSource.provider === 'tuturuuu') {
     const original = await readProviderText(fromSource, existing);
-    if (original) assertProviderTextFits(event, original, changedFields);
+    if (original) {
+      assertProviderTextFits(event, original, changedFields);
+      const newer = newerProviderText(event, original, changedFields);
+      if (Object.keys(newer).length > 0) await args.keepText?.(newer);
+    }
     await deleteProviderEvent({ source: fromSource, existingEvent });
     return null;
   }

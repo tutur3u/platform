@@ -53,7 +53,8 @@ function move(
   from: 'google' | 'microsoft',
   to: 'google' | 'microsoft' | 'tuturuuu',
   text: Partial<typeof full> = {},
-  changedFields: ('title' | 'description' | 'location')[] = []
+  changedFields: ('title' | 'description' | 'location')[] = [],
+  keepText?: Parameters<typeof moveProviderEvent>[0]['keepText']
 ) {
   return moveProviderEvent({
     fromSource: source(from, 'old'),
@@ -70,6 +71,7 @@ function move(
       end_at: '2026-10-07T10:00:00Z',
     },
     changedFields,
+    keepText,
   });
 }
 
@@ -216,6 +218,55 @@ describe('the text of an event that moves to another calendar', () => {
     await move('google', 'tuturuuu', text);
     expect(google.delete).toHaveBeenCalledOnce();
   });
+
+  it.each(['google', 'microsoft'] as const)(
+    'hands newer text of a %s event over before the original is deleted',
+    async (from) => {
+      const old = { title: 'Họp', description: 'Ghi chú', location: 'P1' };
+      provide({ title: 'Họp mới', description: '', location: 'P1' });
+      const keepText = vi.fn(async () => {
+        expect(google.delete).not.toHaveBeenCalled();
+        expect(outlook.delete).not.toHaveBeenCalled();
+      });
+      await move(from, 'tuturuuu', old, [], keepText);
+      expect(keepText).toHaveBeenCalledOnce();
+      expect(keepText).toHaveBeenCalledWith({
+        title: 'Họp mới',
+        description: '',
+      });
+      expect(
+        from === 'google' ? google.delete : outlook.delete
+      ).toHaveBeenCalledOnce();
+    }
+  );
+
+  it('hands over no equal text, edited field or missing title', async () => {
+    const old = { title: 'Họp', description: 'Ghi chú', location: 'P1' };
+    const keepText = vi.fn(async () => undefined);
+    provide(old);
+    await move('google', 'tuturuuu', old, [], keepText);
+    provide({ ...old, title: 'Họp cũ' });
+    await move('google', 'tuturuuu', old, ['title'], keepText);
+    provide({ ...old, title: '' });
+    await move('google', 'tuturuuu', old, [], keepText);
+    expect(keepText).not.toHaveBeenCalled();
+    expect(google.delete).toHaveBeenCalledTimes(3);
+  });
+
+  it.each(['google', 'microsoft'] as const)(
+    'keeps the %s original when its newer text cannot be prepared',
+    async (from) => {
+      const old = { title: 'Họp', description: 'Ghi chú', location: 'P1' };
+      provide({ ...old, title: 'Họp mới' });
+      await expect(
+        move(from, 'tuturuuu', old, [], async () => {
+          throw new Error('no key');
+        })
+      ).rejects.toThrow('no key');
+      expect(google.delete).not.toHaveBeenCalled();
+      expect(outlook.delete).not.toHaveBeenCalled();
+    }
+  );
 
   it('moves to Tuturuuu when the original no longer exists', async () => {
     outlook.get.mockRejectedValue({ statusCode: 404 });

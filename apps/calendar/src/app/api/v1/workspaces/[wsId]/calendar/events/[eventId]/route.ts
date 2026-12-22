@@ -12,7 +12,10 @@ import {
   isEventTextUnavailable,
   mayContainEncryptedText,
 } from '@/lib/calendar/event-text';
-import { storedEventTextUpdate } from '@/lib/calendar/event-text-storage';
+import {
+  movedEventTextUpdate,
+  storedEventTextUpdate,
+} from '@/lib/calendar/event-text-storage';
 import { updateEventSchema } from '@/lib/calendar/event-update-schema';
 import { GoogleColorChoiceError } from '@/lib/calendar/google-color-choices';
 import { handleRetainedNativeMutation } from '@/lib/calendar/google-color-operations/native-generation-routes';
@@ -355,6 +358,15 @@ export async function PUT(request: Request, { params }: Params) {
         targetSource.provider !== 'tuturuuu')
     )
       return eventKeyUnavailableResponse();
+    const textEdit = {
+      wsId,
+      updates,
+      event: nextPlainEvent,
+      alreadyEncrypted: existingEvent.is_encrypted === true,
+      workspaceKey,
+    };
+    let textUpdate: TablesUpdate<'workspace_calendar_events'> =
+      hasSensitiveUpdates ? await storedEventTextUpdate(textEdit) : {};
     if (touchesProviderFields) {
       if (sourceChanged) {
         providerResult = await moveProviderEvent({
@@ -363,6 +375,9 @@ export async function PUT(request: Request, { params }: Params) {
           existingEvent,
           event: nextPlainEvent,
           changedFields,
+          keepText: async (text) => {
+            textUpdate = await movedEventTextUpdate(textEdit, text);
+          },
         });
       } else if (targetSource.provider !== 'tuturuuu') {
         providerResult = await updateProviderEvent({
@@ -456,17 +471,7 @@ export async function PUT(request: Request, { params }: Params) {
         providerResult.googleColor.color_id
       );
     }
-    if (hasSensitiveUpdates)
-      Object.assign(
-        updatePayload,
-        await storedEventTextUpdate({
-          wsId,
-          updates,
-          event: nextPlainEvent,
-          alreadyEncrypted: existingEvent.is_encrypted === true,
-          workspaceKey,
-        })
-      );
+    Object.assign(updatePayload, textUpdate);
 
     if (updates.start_at !== undefined) {
       updatePayload.start_at = updates.start_at;
