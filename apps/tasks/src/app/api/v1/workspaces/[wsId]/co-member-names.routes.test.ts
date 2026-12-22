@@ -255,7 +255,11 @@ describe('my tasks assignees', () => {
     task_priority: 'normal',
     task_created_at: '2026-11-01T00:00:00Z',
     override_self_managed: null,
-    list_data: { id: 'list-1', status: 'active', board: { ws_id: WS_ID } },
+    list_data: {
+      id: 'list-1',
+      status: 'active',
+      board: { id: 'board-1', ws_id: WS_ID },
+    },
     assignees_data: [
       { user: { id: NAMELESS, display_name: null, avatar_url: null } },
       { user: { id: NAMED, display_name: 'Named Lead', avatar_url: null } },
