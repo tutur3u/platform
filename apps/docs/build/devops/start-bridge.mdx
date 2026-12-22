@@ -421,9 +421,10 @@ then `enforce`, with the mode injected by each adapter.
 #### On an app's own host
 
 `createBridgeHandler` applies the same check to browser writes under `/api` on
-an app's own host, before `proxy.ts`. One variable per app picks the mode:
-`TTR_ORIGIN_CHECK_<APP>`, where `<APP>` is the mount name in capitals (`TASKS`,
-`DOCS_APP`; Admin's is `INFRASTRUCTURE`).
+an app's own host, before `proxy.ts`. Calendar and Meet call it from their own
+handlers. One variable per app picks the mode: `TTR_ORIGIN_CHECK_<APP>`, where
+`<APP>` is the mount name in capitals (`TASKS`, `DOCS_APP`; Admin's is
+`INFRASTRUCTURE`).
 
 | Mode | Effect |
 | --- | --- |

@@ -2,11 +2,16 @@ import { forwardToCentralApi } from '@tuturuuu/start-bridge/api-forward';
 import { createNonce } from '@tuturuuu/start-bridge/csp';
 import { classifyFunctionPath } from '@tuturuuu/start-bridge/function-path';
 import {
+  compareRoutePatterns,
+  matchRoute,
+} from '@tuturuuu/start-bridge/route-match';
+import {
   admitMountedMutation,
   isMountedLogoutPath,
   prefixHtmlAssets,
   refuseCrossOriginMountedLogout,
   refuseMountedSessionMinting,
+  refuseOtherOriginWrite,
   stripMountedSessionWrites,
 } from '@tuturuuu/start-bridge/start/handler';
 import { createBridgeStartHandler } from '@tuturuuu/start-bridge/start/server-entry';
@@ -20,7 +25,7 @@ import { proxy } from '../proxy';
 import { meetRequestBase } from './app-base';
 import { withMeetDocumentCsp } from './document-csp';
 import { mountedMeetCookieHeader } from './mounted-cookies';
-import { dispatchMeetEndpoint } from './api-registry';
+import { dispatchMeetEndpoint, meetEndpoints } from './api-registry';
 import { createLoginRedirectProbe } from './login-redirect-diagnostics';
 import { MEET_FUNCTION_BASE } from './native-function-config';
 import { nativeFunctionProxy } from './native-function-proxy';
@@ -31,6 +36,13 @@ import { withMeetServerTiming } from './ssr-timing';
 import type { MeetExecutionContext, MeetRuntimeBindings } from './worker-port';
 
 const start = createBridgeStartHandler();
+
+/** The most specific Meet route for a path. */
+const meetRoutePattern = (path: string) =>
+  meetEndpoints
+    .map(({ pattern }) => pattern)
+    .filter((pattern) => matchRoute(pattern, path) !== null)
+    .toSorted(compareRoutePatterns)[0];
 
 export function handleMeetRequest(
   request: Request,
@@ -86,6 +98,15 @@ async function dispatchMeetRequest(
       headers.set('cookie', mountedMeetCookieHeader(cookies));
     }
     request = new Request(request, { headers });
+  } else {
+    const refused = refuseOtherOriginWrite({
+      app: 'meet',
+      appPath: path,
+      env,
+      request,
+      routePattern: meetRoutePattern,
+    });
+    if (refused) return refused;
   }
   const response = await dispatchThroughMeetProxy({
     basePath: base.basePath,

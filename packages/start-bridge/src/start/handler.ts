@@ -76,6 +76,7 @@ export {
   refuseMountedSessionMinting,
   stripMountedSessionWrites,
 } from './mounted-session-guard';
+export { refuseOtherOriginWrite } from './own-host-origin-check';
 
 export interface BridgeHandlerOptions<Env, Ctx> {
   /** Where this artifact is served; the base is resolved per request. */
