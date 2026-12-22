@@ -2,3 +2,5 @@
 .sentryclirc
 certificates
 /.typecheck/
+.void/
+.void-wrangler.jsonc
