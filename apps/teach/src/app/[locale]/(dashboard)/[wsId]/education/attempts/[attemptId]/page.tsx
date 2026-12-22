@@ -14,7 +14,8 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
-import { getTranslations } from 'next-intl/server';
+import { getLocale, getTranslations } from 'next-intl/server';
+import { formatAttemptTime, getAttemptTimeZone } from '@/lib/attempt-dates';
 import { resolveRouteWorkspace } from '@/lib/resolve-route-workspace';
 
 export const metadata: Metadata = {
@@ -49,6 +50,8 @@ export default async function AttemptDetailsPage({ params }: Props) {
     notFound();
   }
   const sbAdmin = await createAdminClient();
+  const timeZone = await getAttemptTimeZone(sbAdmin, resolvedWsId);
+  const locale = await getLocale();
 
   const { data: attempt, error: attemptError } = await sbAdmin
     .from('workspace_quiz_attempts')
@@ -164,7 +167,7 @@ export default async function AttemptDetailsPage({ params }: Props) {
           {
             label: t('common.submitted_at'),
             tone: 'blue',
-            value: new Date(attempt.submitted_at).toLocaleString(),
+            value: formatAttemptTime(attempt.submitted_at, locale, timeZone),
           },
         ]}
       />

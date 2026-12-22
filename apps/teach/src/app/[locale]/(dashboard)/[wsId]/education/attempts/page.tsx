@@ -22,7 +22,12 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
-import { getTranslations } from 'next-intl/server';
+import { getLocale, getTranslations } from 'next-intl/server';
+import {
+  formatAttemptTime,
+  getAttemptDateRange,
+  getAttemptTimeZone,
+} from '@/lib/attempt-dates';
 import { resolveRouteWorkspace } from '@/lib/resolve-route-workspace';
 
 export const metadata: Metadata = {
@@ -79,6 +84,9 @@ export default async function QuizAttemptsPage({
   );
 
   const sbAdmin = await createAdminClient();
+  const timeZone = await getAttemptTimeZone(sbAdmin, resolvedWsId);
+  const locale = await getLocale();
+  const submitted = getAttemptDateRange(search, timeZone);
   const queryBuilder = sbAdmin
     .from('workspace_quiz_attempts')
     .select(
@@ -93,8 +101,8 @@ export default async function QuizAttemptsPage({
   if (search.status === 'completed')
     queryBuilder.not('completed_at', 'is', null);
   if (search.status === 'incomplete') queryBuilder.is('completed_at', null);
-  if (search.dateFrom) queryBuilder.gte('submitted_at', search.dateFrom);
-  if (search.dateTo) queryBuilder.lte('submitted_at', search.dateTo);
+  if (submitted.from) queryBuilder.gte('submitted_at', submitted.from);
+  if (submitted.before) queryBuilder.lt('submitted_at', submitted.before);
 
   if (search.sortBy === 'score') {
     queryBuilder.order('total_score', {
@@ -309,7 +317,11 @@ export default async function QuizAttemptsPage({
                           : '-'}
                       </TableCell>
                       <TableCell>
-                        {new Date(attempt.submitted_at).toLocaleString()}
+                        {formatAttemptTime(
+                          attempt.submitted_at,
+                          locale,
+                          timeZone
+                        )}
                       </TableCell>
                       <TableCell>
                         {attempt.completed_at
