@@ -7,6 +7,33 @@ export function isWalletTransfer(transaction: Transaction) {
   return Boolean(transaction.transfer?.linked_transaction_id);
 }
 
+function isForeign(transaction: Transaction, currency: string | undefined) {
+  const walletCurrency = transaction.wallet_currency;
+  return (
+    !!walletCurrency &&
+    !!currency &&
+    walletCurrency.toUpperCase() !== currency.toUpperCase()
+  );
+}
+
+/**
+ * The currency of totals the server added up. A server that does not name it
+ * adds raw amounts, so such totals only have a currency when every row shares
+ * the one on screen. Undefined means they cannot be shown.
+ */
+export function serverTotalsCurrency(
+  totals: { currency?: string } | null | undefined,
+  transactions: Transaction[],
+  currency: string | undefined
+): string | undefined {
+  if (!totals) return undefined;
+  if (totals.currency) return totals.currency.toUpperCase();
+  if (transactions.some((transaction) => isForeign(transaction, currency))) {
+    return undefined;
+  }
+  return (currency ?? 'USD').toUpperCase();
+}
+
 /**
  * Income and spending of these transactions in one currency. An amount that is
  * hidden or has no exchange rate is left out, and makes the totals an estimate,
@@ -24,20 +51,22 @@ export function sumTransactionFlows(
   for (const transaction of transactions) {
     if (isWalletTransfer(transaction)) continue;
 
-    const { amount, wallet_currency: walletCurrency } = transaction;
+    const { amount } = transaction;
     if (amount === null || amount === undefined) {
       if (transaction.is_amount_confidential) isEstimated = true;
       continue;
     }
 
-    const isForeign =
-      !!walletCurrency &&
-      !!currency &&
-      walletCurrency.toUpperCase() !== currency.toUpperCase();
-    const value = isForeign
-      ? convertCurrency(amount, walletCurrency, currency, exchangeRates)
+    const needsConversion = isForeign(transaction, currency);
+    const value = needsConversion
+      ? convertCurrency(
+          amount,
+          transaction.wallet_currency!,
+          currency!,
+          exchangeRates
+        )
       : amount;
-    if (isForeign) isEstimated = true;
+    if (needsConversion) isEstimated = true;
     if (value === null) continue;
 
     if (value > 0) totalIncome += value;

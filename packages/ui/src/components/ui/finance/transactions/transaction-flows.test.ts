@@ -1,6 +1,6 @@
 import type { Transaction } from '@tuturuuu/types/primitives/Transaction';
 import { describe, expect, it } from 'vitest';
-import { sumTransactionFlows } from './transaction-flows';
+import { serverTotalsCurrency, sumTransactionFlows } from './transaction-flows';
 
 const rates = [
   {
@@ -70,5 +70,24 @@ describe('sumTransactionFlows', () => {
         rates
       )
     ).toMatchObject({ hasRedactedAmounts: true, netTotal: -5 });
+  });
+});
+
+describe('serverTotalsCurrency', () => {
+  const dollars = row(2, { wallet_currency: 'USD' });
+
+  it('keeps the currency the server added up in', () => {
+    expect(serverTotalsCurrency({ currency: 'usd' }, [dollars], 'VND')).toBe(
+      'USD'
+    );
+  });
+
+  it('trusts unnamed totals only while every row has the shown currency', () => {
+    expect(serverTotalsCurrency({}, [row(5)], 'VND')).toBe('VND');
+    expect(serverTotalsCurrency({}, [row(5), dollars], 'VND')).toBeUndefined();
+  });
+
+  it('has no currency without server totals', () => {
+    expect(serverTotalsCurrency(undefined, [row(5)], 'VND')).toBeUndefined();
   });
 });

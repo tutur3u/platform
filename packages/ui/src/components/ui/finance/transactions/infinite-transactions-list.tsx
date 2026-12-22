@@ -76,7 +76,7 @@ import {
 import { PeriodBreakdownPanel } from './period-charts';
 import { invalidateTransactionMutationQueries } from './query-invalidation';
 import { TransactionCard } from './transaction-card';
-import { sumTransactionFlows } from './transaction-flows';
+import { serverTotalsCurrency, sumTransactionFlows } from './transaction-flows';
 import { TransactionStatistics } from './transaction-statistics';
 import { mergeLinkedTransferTransactions } from './transfer-merge';
 import { useTransactionDeleteErrorToast } from './use-transaction-delete-error-toast';
@@ -117,6 +117,7 @@ interface GroupedTransactions {
     totalExpense: number;
     netTotal: number;
     transactionCount: number;
+    currency?: string;
     hasRedactedAmounts?: boolean;
   };
 }
@@ -499,6 +500,7 @@ export function InfiniteTransactionsList({
             totalIncome: period.totalIncome,
             totalExpense: period.totalExpense,
             netTotal: period.netTotal,
+            currency: period.currency,
             transactionCount: transactions.length,
             hasRedactedAmounts: period.hasRedactedAmounts,
           },
@@ -645,16 +647,13 @@ export function InfiniteTransactionsList({
         // Use pre-computed period stats if available (for period-based views)
         const hasPeriodStats = !!group.periodStats;
 
-        // Detect if any transaction requires currency conversion
-        const hasConvertedAmounts = group.transactions.some(
-          (tx: Transaction) =>
-            tx.wallet_currency &&
-            currency &&
-            tx.wallet_currency.toUpperCase() !== currency.toUpperCase()
+        const periodCurrency = serverTotalsCurrency(
+          group.periodStats,
+          group.transactions,
+          currency
         );
-
-        // Server totals can be in another currency than the one shown here.
-        const useClientSideStats = hasConvertedAmounts;
+        const useClientSideStats = !periodCurrency;
+        const groupCurrency = periodCurrency ?? currency ?? 'USD';
         const {
           totalIncome: income,
           totalExpense: expense,
@@ -730,10 +729,10 @@ export function InfiniteTransactionsList({
                             {areNumbersHidden
                               ? FINANCE_HIDDEN_COMPACT_AMOUNT
                               : Intl.NumberFormat(
-                                  getCurrencyLocale(currency || 'USD'),
+                                  getCurrencyLocale(groupCurrency),
                                   {
                                     style: 'currency',
-                                    currency: currency || 'USD',
+                                    currency: groupCurrency,
                                     notation: 'compact',
                                     maximumFractionDigits: 1,
                                   }
@@ -748,10 +747,10 @@ export function InfiniteTransactionsList({
                             {areNumbersHidden
                               ? FINANCE_HIDDEN_COMPACT_AMOUNT
                               : Intl.NumberFormat(
-                                  getCurrencyLocale(currency || 'USD'),
+                                  getCurrencyLocale(groupCurrency),
                                   {
                                     style: 'currency',
-                                    currency: currency || 'USD',
+                                    currency: groupCurrency,
                                     notation: 'compact',
                                     maximumFractionDigits: 1,
                                   }
@@ -798,10 +797,10 @@ export function InfiniteTransactionsList({
                           {areNumbersHidden
                             ? FINANCE_HIDDEN_AMOUNT
                             : `${hasRedactedAmounts ? '≈ ' : ''}${Intl.NumberFormat(
-                                getCurrencyLocale(currency || 'USD'),
+                                getCurrencyLocale(groupCurrency),
                                 {
                                   style: 'currency',
-                                  currency: currency || 'USD',
+                                  currency: groupCurrency,
                                   minimumFractionDigits: 0,
                                   maximumFractionDigits: 0,
                                   signDisplay: 'always',
@@ -921,7 +920,7 @@ export function InfiniteTransactionsList({
                     transactions={group.transactions}
                     viewMode={viewMode}
                     periodStart={group.date}
-                    currency={currency}
+                    currency={groupCurrency}
                     timezone={resolvedTimezone}
                     periodStats={group.periodStats}
                     workspaceId={wsId}

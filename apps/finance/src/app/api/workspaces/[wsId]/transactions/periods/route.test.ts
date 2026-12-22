@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => {
   const getFinanceRouteContext = vi.fn();
   const resolveFinanceRouteAuthContext = vi.fn();
+  const privateRpc = vi.fn();
   const rpc = vi.fn();
   const serverLoggerError = vi.fn();
   const serverLoggerWarn = vi.fn();
@@ -10,6 +11,7 @@ const mocks = vi.hoisted(() => {
 
   return {
     getFinanceRouteContext,
+    privateRpc,
     resolveFinanceRouteAuthContext,
     rpc,
     serverLoggerError,
@@ -39,6 +41,10 @@ vi.mock('@/lib/infrastructure/log-drain', () => ({
     warn: (...args: Parameters<typeof mocks.serverLoggerWarn>) =>
       mocks.serverLoggerWarn(...args),
   },
+}));
+
+vi.mock('../inventory-source-enrichment', () => ({
+  loadInventoryTransactionSources: async () => new Map(),
 }));
 
 const periodTransaction = {
@@ -77,6 +83,7 @@ describe('workspace transaction periods route', () => {
         permissions: {
           withoutPermission: mocks.withoutPermission,
         },
+        sbAdmin: { schema: () => ({ rpc: mocks.privateRpc }) },
         supabase: {
           rpc: mocks.rpc,
         },
@@ -85,6 +92,79 @@ describe('workspace transaction periods route', () => {
         },
       },
     });
+    mocks.privateRpc.mockResolvedValue({ data: 'USD', error: null });
+  });
+
+  const twoDollars = () =>
+    mocks.rpc.mockImplementation(async (functionName: string) => ({
+      data:
+        functionName === 'get_transactions_by_period'
+          ? [
+              {
+                has_more: false,
+                has_redacted_amounts: false,
+                net_total: 2,
+                period_end: '2026-06-30T23:59:59.999Z',
+                period_start: '2026-06-01T00:00:00.000Z',
+                total_expense: 0,
+                total_income: 2,
+                transaction_count: 1,
+                transactions: [{ ...periodTransaction, amount: 2 }],
+              },
+            ]
+          : [
+              {
+                tags: [],
+                transaction_id: 'tx-1',
+                transfer: null,
+                wallet_currency: 'USD',
+              },
+            ],
+      error: null,
+    }));
+  const getMonths = async (query = '') => {
+    const { GET } = await import('./route');
+    return GET(
+      new Request(
+        `http://localhost/api/workspaces/ws-1/transactions/periods?viewMode=monthly${query}`
+      ),
+      { params: Promise.resolve({ wsId: 'ws-1' }) }
+    );
+  };
+
+  it('names the currency of the totals and of every row', async () => {
+    twoDollars();
+
+    const response = await getMonths('&walletIds=wallet-1');
+
+    await expect(response.json()).resolves.toMatchObject({
+      data: [
+        {
+          currency: 'USD',
+          netTotal: 2,
+          transactions: [{ amount: 2, wallet_currency: 'USD' }],
+        },
+      ],
+    });
+    expect(mocks.privateRpc).toHaveBeenCalledWith('finance_report_currency', {
+      _wallet_ids: ['wallet-1'],
+      _ws_id: 'ws-1',
+    });
+  });
+
+  it('returns the periods before the database can name their currency', async () => {
+    twoDollars();
+    mocks.privateRpc.mockResolvedValue({
+      data: null,
+      error: { code: 'PGRST202' },
+    });
+
+    const response = await getMonths();
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.data[0]).toMatchObject({ netTotal: 2 });
+    expect(body.data[0]).not.toHaveProperty('currency');
   });
 
   it('falls back to period transactions without tags when enrichment is unavailable', async () => {

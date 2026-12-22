@@ -40,7 +40,10 @@ import {
 import { ActivityDistributionChart } from './activity-distribution-chart';
 import { CategoryDonutChart } from './category-donut-chart';
 import { getPeriodDates } from './period-dates';
-import { sumTransactionFlows } from '../transaction-flows';
+import {
+  serverTotalsCurrency,
+  sumTransactionFlows,
+} from '../transaction-flows';
 
 type PeriodBreakdownFilters = Pick<
   InfiniteTransactionsQuery,
@@ -67,6 +70,7 @@ interface PeriodBreakdownPanelProps {
     totalExpense: number;
     netTotal: number;
     transactionCount: number;
+    currency?: string;
     hasRedactedAmounts?: boolean;
   };
   previousPeriodStats?: {
@@ -176,6 +180,7 @@ export function PeriodBreakdownPanel({
           totalExpense: 0,
           netTotal: 0,
           transactionCount: 0,
+          currency,
           hasRedactedAmounts: false,
         };
       }
@@ -185,6 +190,7 @@ export function PeriodBreakdownPanel({
         totalExpense: Number(row.totalExpense) || 0,
         netTotal: Number(row.netTotal) || 0,
         transactionCount: Number(row.totalTransactions) || 0,
+        currency: row.currency,
         hasRedactedAmounts: row.hasRedactedAmounts || false,
       };
     },
@@ -202,32 +208,15 @@ export function PeriodBreakdownPanel({
     [transactions, currency, exchangeRates]
   );
 
-  // Detect if any transaction requires currency conversion
-  const hasMixedCurrencies = useMemo(() => {
-    if (!currency) return false;
-    return transactions.some(
-      (tx) =>
-        tx.wallet_currency &&
-        tx.wallet_currency.toUpperCase() !== currency.toUpperCase()
-    );
-  }, [transactions, currency]);
-
-  // Use pre-computed periodStats, RPC stats, or client-calculated stats
-  const stats = useMemo(() => {
-    // When mixed currencies need conversion, always prefer client-side calculation
-    // because server totals can be in another currency than this one
-    if (hasMixedCurrencies) return clientStats;
-    // Priority: periodStats (from parent) > rpcStats (from RPC) > clientStats (calculated)
-    if (periodStats) return periodStats;
-    if (shouldFetchStats && rpcStats) return rpcStats;
-    return clientStats;
-  }, [
-    hasMixedCurrencies,
-    periodStats,
-    shouldFetchStats,
-    rpcStats,
-    clientStats,
-  ]);
+  // The server's totals cover every row, so they win when they are in the
+  // currency shown here.
+  const serverStats = periodStats ?? (shouldFetchStats ? rpcStats : undefined);
+  const stats =
+    serverStats &&
+    serverTotalsCurrency(serverStats, transactions, currency) ===
+      currency.toUpperCase()
+      ? serverStats
+      : clientStats;
 
   // Show loading state when fetching RPC stats
   const isStatsFetching = shouldFetchStats && isStatsLoading;
