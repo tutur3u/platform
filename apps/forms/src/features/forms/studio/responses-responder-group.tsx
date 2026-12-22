@@ -12,6 +12,7 @@ import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 
+import type { FormResponseColumn } from '../response-columns';
 import type { FormResponseRecord } from '../types';
 
 export interface GroupedResponder {
@@ -29,7 +30,7 @@ export function ResponderGroup({
 }: {
   group: GroupedResponder;
   groupIndex: number;
-  answerColumns: string[];
+  answerColumns: FormResponseColumn[];
   forceExpanded: boolean;
   defaultExpanded: boolean;
 }) {
@@ -105,16 +106,16 @@ export function ResponderGroup({
                   </p>
                 ) : (
                   <div className="grid gap-2">
-                    {answerColumns.map((column) => {
-                      const answer = response.answers[column];
+                    {answerColumns.map(({ key, label }) => {
+                      const answer = response.answers[key];
                       if (!answer?.value) return null;
                       return (
                         <div
-                          key={column}
+                          key={key}
                           className="flex flex-col gap-1.5 rounded-2xl border border-border/50 bg-background/60 px-4 py-3 sm:flex-row sm:items-start sm:gap-6"
                         >
                           <span className="w-full shrink-0 font-medium text-muted-foreground text-xs uppercase tracking-wide sm:max-w-[200px] lg:max-w-[240px]">
-                            {column}
+                            {label}
                           </span>
                           <div className="min-w-0 flex-1 space-y-1">
                             <p className="whitespace-pre-wrap font-medium text-sm">

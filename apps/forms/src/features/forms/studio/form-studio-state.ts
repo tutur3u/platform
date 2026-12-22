@@ -367,7 +367,14 @@ export function useFormStudioState({
   };
 
   const handleImport = (data: FormStudioInput) => {
-    form.reset(data);
+    // Task automation belongs to this form's workspace, not to the file.
+    form.reset({
+      ...data,
+      settings: {
+        ...data.settings,
+        autoCreateTask: form.getValues('settings.autoCreateTask'),
+      },
+    });
     setActiveSectionId('');
     setActiveQuestionIdsBySection({});
     const firstSectionId = data.sections[0]?.id ?? '';

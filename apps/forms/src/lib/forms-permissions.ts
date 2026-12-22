@@ -6,6 +6,7 @@ export interface FormsPageContext {
   user: NonNullable<Awaited<ReturnType<typeof getSatelliteAppSessionUser>>>;
   adminClient: TypedSupabaseClient;
   canManageForms: boolean;
+  canManageProjects: boolean;
   canViewAnalytics: boolean;
 }
 
@@ -31,23 +32,32 @@ export async function getFormsPageContext(
 
   const adminClient = await createAdminClient();
 
-  const [{ data: canManageForms }, { data: canViewAnalytics }] =
-    await Promise.all([
-      adminClient.rpc('has_workspace_permission', {
-        p_permission: 'manage_forms',
-        p_user_id: user.id,
-        p_ws_id: wsId,
-      }),
-      adminClient.rpc('has_workspace_permission', {
-        p_permission: 'view_form_analytics',
-        p_user_id: user.id,
-        p_ws_id: wsId,
-      }),
-    ]);
+  const [
+    { data: canManageForms },
+    { data: canViewAnalytics },
+    { data: canManageProjects },
+  ] = await Promise.all([
+    adminClient.rpc('has_workspace_permission', {
+      p_permission: 'manage_forms',
+      p_user_id: user.id,
+      p_ws_id: wsId,
+    }),
+    adminClient.rpc('has_workspace_permission', {
+      p_permission: 'view_form_analytics',
+      p_user_id: user.id,
+      p_ws_id: wsId,
+    }),
+    adminClient.rpc('has_workspace_permission', {
+      p_permission: 'manage_projects',
+      p_user_id: user.id,
+      p_ws_id: wsId,
+    }),
+  ]);
 
   return {
     adminClient,
     canManageForms: !!canManageForms,
+    canManageProjects: canManageProjects === true,
     canViewAnalytics: !!canViewAnalytics,
     user,
   };

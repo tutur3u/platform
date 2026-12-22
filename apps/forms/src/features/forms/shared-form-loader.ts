@@ -201,7 +201,7 @@ export function buildSharedFormSnapshotResult(
   return {
     status: 200,
     data: {
-      form: resolved.form,
+      form: stripInternalFormSettings(resolved.form),
     },
   };
 }

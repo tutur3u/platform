@@ -1,7 +1,6 @@
 import type { SupabaseClient } from '@tuturuuu/supabase';
 import type { Database } from '@tuturuuu/types';
 import {
-  createStoredAnswerQuestionResolver,
   formatAnswerForQuestion,
   restoreAnswerForQuestion,
 } from '../answer-utils';
@@ -10,6 +9,11 @@ import {
   buildQuestionAnalytics,
   buildResponseSummary,
 } from '../response-analytics';
+import {
+  buildResponseColumns,
+  type FormResponseColumn,
+  keyResponseAnswers,
+} from '../response-columns';
 import type {
   FormDefinition,
   FormListItem,
@@ -27,8 +31,10 @@ import {
   fetchResponseAnswersByIds,
   fetchResponseMetadataByIds,
   formatAnswerForDisplay,
+  loadStoredAnswerQuestionResolver,
 } from './answers';
-import { getPrivateFormsClient, runUntypedRpc } from './client';
+import { getPrivateFormsClient } from './client';
+import { fetchMatchedResponseIds } from './pagination';
 
 export async function listForms(
   supabase: SupabaseClient<Database>,
@@ -107,46 +113,31 @@ export async function listFormResponses(
 ): Promise<{
   total: number;
   records: FormResponseRecord[];
+  columns: FormResponseColumn[];
   summary: FormResponseSummary;
   questionAnalytics: FormResponsesQuestionAnalytics[];
 }> {
-  const pageSize = options.pageSize ?? 10;
-  const page = options.page ?? 1;
-  const [responsePage, matchedResponseIdsResult] = await Promise.all([
-    runUntypedRpc<
-      Array<{
-        id: string;
-        session_id: string | null;
-        created_at: string;
-        submitted_at: string;
-        respondent_email: string | null;
-        respondent_user_id: string | null;
-        total_count: number;
-      }>
-    >(supabase, 'get_form_response_page', {
-      p_form_id: form.id,
-      p_query: options.query ?? null,
-      p_page_size: pageSize,
-      p_page: page,
-    }),
-    runUntypedRpc<Array<{ response_id: string }>>(
-      supabase,
-      'get_form_matched_response_ids',
-      {
-        p_form_id: form.id,
-        p_query: options.query ?? null,
-      }
-    ),
-  ]);
-
-  const pagedResponses = responsePage ?? [];
-  const matchedResponseIds = (matchedResponseIdsResult ?? []).flatMap((item) =>
-    typeof item.response_id === 'string' ? [item.response_id] : []
+  const pageSize = Math.max(1, Math.trunc(options.pageSize ?? 10) || 10);
+  const page = Math.max(1, Math.trunc(options.page ?? 1) || 1);
+  const matchedResponseIds = await fetchMatchedResponseIds(
+    supabase,
+    form.id,
+    options.query ?? null
   );
   const [matchedResponses, answerRows] = await Promise.all([
     fetchResponseMetadataByIds(supabase, matchedResponseIds),
     fetchResponseAnswersByIds(supabase, matchedResponseIds),
   ]);
+  // Newest first. The ID settles equal timestamps, so pages never overlap.
+  matchedResponses.sort(
+    (left, right) =>
+      Date.parse(right.submitted_at) - Date.parse(left.submitted_at) ||
+      (left.id < right.id ? -1 : 1)
+  );
+  const pagedResponses = matchedResponses.slice(
+    (page - 1) * pageSize,
+    page * pageSize
+  );
 
   const answerMap = new Map<string, FormResponseAnswerRow[]>();
   for (const answer of answerRows) {
@@ -155,7 +146,12 @@ export async function listFormResponses(
     answerMap.set(answer.response_id, current);
   }
 
-  const resolveStoredQuestion = createStoredAnswerQuestionResolver(form);
+  const resolveStoredQuestion = await loadStoredAnswerQuestionResolver(
+    supabase,
+    form,
+    answerRows,
+    !options.query?.trim()
+  );
   const records = pagedResponses.map((response) => ({
     id: response.id,
     sessionId: response.session_id,
@@ -163,27 +159,35 @@ export async function listFormResponses(
     submittedAt: response.submitted_at,
     respondentEmail: response.respondent_email,
     respondentUserId: response.respondent_user_id,
-    answers: Object.fromEntries(
-      (answerMap.get(response.id) ?? []).map((answer) => {
-        const question = resolveStoredQuestion(answer);
-        const rawValue = extractStoredAnswerValue(answer);
-        const formatted = formatAnswerForQuestion(question, rawValue);
-
-        return [
-          normalizeMarkdownToText(question?.title || answer.question_title) ||
-            'Untitled question',
-          formatted,
-        ];
-      })
-    ),
+    answers: keyResponseAnswers(answerMap.get(response.id) ?? [], (answer) => {
+      const question = resolveStoredQuestion(answer);
+      const rawValue = extractStoredAnswerValue(answer);
+      return {
+        question,
+        answer: formatAnswerForQuestion(question, rawValue),
+      };
+    }),
   }));
   const total = matchedResponseIds.length;
+  const columns = buildResponseColumns(form, records);
+  const labels = new Map(columns.map(({ key, label }) => [key, label]));
+
+  for (const record of records) {
+    for (const [key, answer] of Object.entries(record.answers)) {
+      answer.label = labels.get(key) ?? answer.label;
+    }
+  }
 
   return {
     total,
     records,
+    columns,
     summary: buildResponseSummary(matchedResponses),
-    questionAnalytics: buildQuestionAnalytics(form, answerRows),
+    questionAnalytics: buildQuestionAnalytics(
+      form,
+      answerRows,
+      resolveStoredQuestion
+    ),
   };
 }
 
@@ -215,14 +219,15 @@ export async function getReadOnlyAnswersForResponder(
     };
   }
 
-  const { data: answerRows } = await formsClient
-    .from('form_response_answers')
-    .select('*')
-    .eq('response_id', response.id);
-
-  const resolveStoredQuestion = createStoredAnswerQuestionResolver(form);
-
-  const responseAnswerRows = (answerRows ?? []) as FormResponseAnswerRow[];
+  const responseAnswerRows = await fetchResponseAnswersByIds(supabase, [
+    response.id,
+  ]);
+  const resolveStoredQuestion = await loadStoredAnswerQuestionResolver(
+    supabase,
+    form,
+    responseAnswerRows,
+    false
+  );
 
   return responseAnswerRows.reduce<FormReadOnlyAnswers>(
     (accumulator, answer) => {

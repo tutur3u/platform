@@ -9,7 +9,7 @@ import {
   getPrivateFormsClient,
   saveFormDefinition,
 } from '@/features/forms/server';
-import { FormNotFoundError } from '@/features/forms/server/errors';
+import { FormSaveError } from '@/features/forms/server/errors';
 
 export async function GET(
   request: NextRequest,
@@ -86,14 +86,18 @@ export async function PUT(
       supabase: context.adminClient,
       wsId: context.wsId,
       creatorId: context.user.id,
+      canManageProjects: context.canManageProjects,
       formId,
       input: parsed.data,
     });
 
     return NextResponse.json({ id });
   } catch (error) {
-    if (error instanceof FormNotFoundError) {
-      return NextResponse.json({ error: error.message }, { status: 404 });
+    if (error instanceof FormSaveError) {
+      return NextResponse.json(
+        { error: error.message },
+        { status: error.status }
+      );
     }
     return NextResponse.json(
       {

@@ -73,10 +73,17 @@ export function stripInternalFormSettings(
   };
 }
 
+/**
+ * Board and list names are Tasks data, so actors without `manage_projects` get
+ * none of them.
+ */
 export async function listWorkspaceTaskLists(
   adminClient: TypedSupabaseClient,
-  wsId: string
+  wsId: string,
+  { canManageProjects }: { canManageProjects: boolean }
 ): Promise<WorkspaceTaskListOption[]> {
+  if (!canManageProjects) return [];
+
   const { data, error } = await adminClient
     .from('task_lists')
     .select(

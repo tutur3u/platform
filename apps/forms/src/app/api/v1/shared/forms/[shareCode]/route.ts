@@ -344,8 +344,9 @@ export async function POST(
         answer_json: answer.answer_json,
       })),
       submittedAt: submittedAtIso,
-      respondentEmail:
-        responder.respondentEmail ?? responder.authenticatedEmail,
+      // Null unless the form collects emails. A signed-in respondent's account
+      // email must never reach the team on a form that does not disclose it.
+      respondentEmail: responder.respondentEmail,
     });
 
     let responseCopySentTo: string | null = null;

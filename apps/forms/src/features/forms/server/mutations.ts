@@ -4,13 +4,14 @@ import type { FormStudioInput } from '../schema';
 import type { FormRow } from '../types';
 import { getPrivateFormsClient } from './client';
 import { FormNotFoundError } from './errors';
+import { fetchStoredFormRowIds, syncFormRows } from './form-rows';
 import {
   type DEFAULT_FORM_MEDIA,
   hasFormMedia,
   sanitizeFormMediaForStorage,
 } from './media';
-import { createClientUuid } from './parsers';
-import { assertWorkspaceTaskListOwned } from './submission-actions';
+import { createClientUuid, parseFormSettings } from './parsers';
+import { assertTaskAutomationSave } from './task-automation';
 
 function buildFormTimestamps(existing: FormRow | null, input: FormStudioInput) {
   const now = new Date().toISOString();
@@ -87,12 +88,15 @@ export async function saveFormDefinition({
   supabase,
   wsId,
   creatorId,
+  canManageProjects,
   formId,
   input,
 }: {
   supabase: SupabaseClient<Database>;
   wsId: string;
   creatorId: string;
+  /** Whether the actor may change where submissions create task cards. */
+  canManageProjects: boolean;
   formId?: string;
   input: FormStudioInput;
 }): Promise<string> {
@@ -109,17 +113,13 @@ export async function saveFormDefinition({
   if (formId && (!existing.data || existing.data.ws_id !== wsId)) {
     throw new FormNotFoundError();
   }
-  const targetListId = input.settings.autoCreateTask?.listId ?? null;
-  if (targetListId) {
-    const owned = await assertWorkspaceTaskListOwned(
-      supabase,
-      wsId,
-      targetListId
-    );
-    if (!owned) {
-      throw new Error('Selected task list does not belong to this workspace');
-    }
-  }
+  await assertTaskAutomationSave({
+    supabase,
+    wsId,
+    canManageProjects,
+    current: parseFormSettings(existing.data?.settings ?? null).autoCreateTask,
+    next: input.settings.autoCreateTask,
+  });
   const resolvedFormId = formId ?? createClientUuid();
   const timestamps = buildFormTimestamps(existing.data, input);
 
@@ -164,16 +164,13 @@ export async function saveFormDefinition({
     closed_at: timestamps.closedAt,
   };
 
+  // Read before the first write, so a failed read changes nothing.
+  const storedRowIds = await fetchStoredFormRowIds(supabase, resolvedFormId);
   const { error: formError } = await upsertFormRow(formsClient, upsertPayload);
 
   if (formError) {
     throw new Error(formError.message);
   }
-
-  await formsClient
-    .from('form_logic_rules')
-    .delete()
-    .eq('form_id', resolvedFormId);
 
   const sectionIdMap = new Map<string, string>();
   const questionIdMap = new Map<string, string>();
@@ -221,31 +218,6 @@ export async function saveFormDefinition({
     })
   );
 
-  await formsClient
-    .from('form_questions')
-    .delete()
-    .eq('form_id', resolvedFormId);
-  await formsClient
-    .from('form_sections')
-    .delete()
-    .eq('form_id', resolvedFormId);
-
-  const { error: sectionError } = await formsClient
-    .from('form_sections')
-    .insert(sections);
-  if (sectionError) {
-    throw new Error(sectionError.message);
-  }
-
-  if (questions.length > 0) {
-    const { error: questionError } = await formsClient
-      .from('form_questions')
-      .insert(questions);
-    if (questionError) {
-      throw new Error(questionError.message);
-    }
-  }
-
   const options = input.sections.flatMap((section, sectionIndex) =>
     section.questions.flatMap((question, questionIndex) => {
       const questionId =
@@ -265,15 +237,6 @@ export async function saveFormDefinition({
         : [];
     })
   );
-
-  if (options.length > 0) {
-    const { error: optionError } = await formsClient
-      .from('form_question_options')
-      .insert(options);
-    if (optionError) {
-      throw new Error(optionError.message);
-    }
-  }
 
   const logicRules = input.logicRules.map((rule, index) => {
     const triggerType = rule.triggerType ?? 'question';
@@ -314,14 +277,12 @@ export async function saveFormDefinition({
     };
   });
 
-  if (logicRules.length > 0) {
-    const { error: logicError } = await formsClient
-      .from('form_logic_rules')
-      .insert(logicRules);
-    if (logicError) {
-      throw new Error(logicError.message);
-    }
-  }
+  await syncFormRows(supabase, storedRowIds, {
+    sections,
+    questions,
+    options,
+    logicRules,
+  });
 
   return resolvedFormId;
 }

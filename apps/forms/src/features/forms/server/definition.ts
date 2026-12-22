@@ -15,6 +15,7 @@ import {
   resolveFormDefinitionMedia,
   sanitizeFormMediaForStorage,
 } from './media';
+import { fetchAllRowsByIds } from './pagination';
 import {
   parseFormSeo,
   parseFormSettings,
@@ -147,24 +148,16 @@ async function fetchFormQuestionOptions(
   questionIds: string[]
 ): Promise<FormQuestionOptionRow[]> {
   const formsClient = getPrivateFormsClient(supabase);
-  const options: FormQuestionOptionRow[] = [];
-
-  for (let index = 0; index < questionIds.length; index += 500) {
-    const chunk = questionIds.slice(index, index + 500);
-
-    if (!chunk.length) {
-      continue;
-    }
-
-    const { data } = await formsClient
+  return fetchAllRowsByIds(questionIds, (chunk, from, to) =>
+    formsClient
       .from('form_question_options')
-      .select('id, question_id, label, value, image, position')
-      .in('question_id', chunk);
-
-    options.push(...(data ?? []));
-  }
-
-  return options;
+      .select('id, question_id, label, value, image, position', {
+        count: 'exact',
+      })
+      .in('question_id', chunk)
+      .order('id')
+      .range(from, to)
+  );
 }
 
 export async function fetchFormDefinition(
@@ -182,12 +175,7 @@ export async function fetchFormDefinition(
     return null;
   }
 
-  const [
-    { data: sections },
-    { data: questions },
-    { data: logicRules },
-    { data: shareLink },
-  ] = await Promise.all([
+  const results = await Promise.all([
     formsClient.from('form_sections').select('*').eq('form_id', formId),
     formsClient.from('form_questions').select('*').eq('form_id', formId),
     formsClient.from('form_logic_rules').select('*').eq('form_id', formId),
@@ -197,6 +185,14 @@ export async function fetchFormDefinition(
       .eq('form_id', formId)
       .maybeSingle(),
   ]);
+  // The studio saves back what it loaded, so a form with unread blocks must
+  // fail here instead of opening without them.
+  for (const { error } of results) {
+    if (error) throw new Error(error.message);
+  }
+  const [sections, questions, logicRules, shareLink] = results.map(
+    ({ data }) => data
+  );
 
   const formRow = form as FormRow;
   const sectionRows = (sections ?? []) as FormSectionRow[];

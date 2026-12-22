@@ -80,7 +80,10 @@ export default async function FormDetailPage({
             pageSize: responsesPageSize,
           }),
           getFormAnalytics(adminClient, form),
-          listWorkspaceTaskLists(adminClient, wsId),
+          listWorkspaceTaskLists(adminClient, wsId, {
+            canManageProjects:
+              context.canManageForms && context.canManageProjects,
+          }),
         ]);
 
         return (
@@ -91,6 +94,7 @@ export default async function FormDetailPage({
             workspaceSlug={resolvedParams.wsId}
             mode="edit"
             canManageForms={!!canManageForms}
+            canManageProjects={context.canManageProjects}
             initialForm={form}
             initialResponses={responses.records}
             initialResponsesPage={responsesPage}

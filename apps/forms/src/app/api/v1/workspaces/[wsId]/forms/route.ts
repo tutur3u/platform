@@ -2,6 +2,7 @@ import { connection, type NextRequest, NextResponse } from 'next/server';
 import { getWorkspaceRouteContext } from '@/features/forms/route-utils';
 import { formStudioSchema } from '@/features/forms/schema';
 import { listForms, saveFormDefinition } from '@/features/forms/server';
+import { FormSaveError } from '@/features/forms/server/errors';
 
 export async function GET(
   request: NextRequest,
@@ -77,11 +78,18 @@ export async function POST(
       supabase: context.adminClient,
       wsId: context.wsId,
       creatorId: context.user.id,
+      canManageProjects: context.canManageProjects,
       input: parsed.data,
     });
 
     return NextResponse.json({ id }, { status: 201 });
   } catch (error) {
+    if (error instanceof FormSaveError) {
+      return NextResponse.json(
+        { error: error.message },
+        { status: error.status }
+      );
+    }
     return NextResponse.json(
       {
         error: error instanceof Error ? error.message : 'Internal server error',

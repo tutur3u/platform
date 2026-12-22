@@ -180,7 +180,8 @@ export function buildResponseSummary(
 
 export function buildQuestionAnalytics(
   form: FormDefinition,
-  answerRows: FormResponseAnswerRow[]
+  answerRows: FormResponseAnswerRow[],
+  resolveStoredQuestion = createStoredAnswerQuestionResolver(form)
 ): FormResponsesQuestionAnalytics[] {
   const questions = form.sections.flatMap((section) =>
     section.questions.filter((question) =>
@@ -201,7 +202,6 @@ export function buildQuestionAnalytics(
       },
     ])
   );
-  const resolveStoredQuestion = createStoredAnswerQuestionResolver(form);
 
   for (const answer of answerRows) {
     const question = resolveStoredQuestion(answer);

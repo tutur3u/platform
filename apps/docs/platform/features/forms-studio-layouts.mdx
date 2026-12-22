@@ -86,3 +86,38 @@ remaining blocker is a person looking at it, not missing functionality.
 
 Until that happens, treat three-pane as a preview and keep new studio features
 working in stacked first.
+
+## Team notifications and task cards
+
+A form can email the team and create a task card for each submission.
+
+- **Respondent identity:** the email and the card name the respondent's email
+  only when the form's access mode collects it. A signed-in respondent on an
+  anonymous form, or on one that only requires sign-in, stays unnamed.
+- **Public payload:** notification addresses, the task list and the title prefix
+  are never part of what a share link returns.
+- **Permission:** changing the task card settings needs `manage_projects` as well
+  as `manage_forms`. Editors without it do not see board names and can still save
+  the rest of the form. Copies they make start with task cards off.
+- **Import:** a form file never carries its task card settings into a workspace.
+- **Unavailable lists:** a deleted or archived list blocks saving only while task
+  cards are on.
+
+Covered by `route-privacy.test.ts`, `route-permissions.test.ts` and
+`task-automation.test.ts` in `apps/forms`.
+
+## Saving a form that has responses
+
+- **Answers stay linked:** saving updates question rows in place, so an answer
+  follows its question through edits, reordering and renames. Only deleting a
+  question unlinks its answers.
+- **Exports:** each question has one column, and repeated titles are numbered.
+  Answers without a current question go in columns marked as deleted or
+  unmatched. Several questions with the same title can share these columns, so
+  their order means nothing.
+- **Older answers:** saves made before 22 December 2026, 13:00 UTC unlinked all
+  answers of a form. Those are matched by title and type, unless the stored data
+  shows that another question used the title. A question that was deleted or
+  renamed without leaving such a trace can still be mistaken for the current one.
+
+Covered by `form-rows.test.ts` and the responses export `route.test.ts`.
