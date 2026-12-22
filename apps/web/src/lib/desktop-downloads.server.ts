@@ -192,6 +192,29 @@ async function findExistingRelease(
   return null;
 }
 
+// Adds packages from the newest releases in the public feed, while any platform
+// may still have a newer one.
+async function addFeedReleases(
+  release: DesktopRelease | null,
+  tags: string[],
+  listings: Listings
+): Promise<DesktopRelease | null> {
+  let result = release;
+  const signal = AbortSignal.timeout(2000);
+  for (const tag of tags.slice(0, 3)) {
+    if (signal.aborted) break;
+    if (
+      result?.downloads.length === DESKTOP_PLATFORMS.length &&
+      result.downloads.every(
+        (download) => compareDesktopReleaseTags(download.tag, tag) >= 0
+      )
+    )
+      break;
+    result = merge(result, (await listings.read(tag, signal)).release);
+  }
+  return result;
+}
+
 async function refreshDesktopManifest(
   manifest: DesktopRelease | null,
   listedThrough: string | null,
@@ -199,25 +222,14 @@ async function refreshDesktopManifest(
 ): Promise<{ release: DesktopRelease | null; degraded: boolean }> {
   // A complete status speaks for its own packages. Any other list can predate
   // the deletion of a release it names.
-  let release =
+  const existing =
     manifest && !listedThrough
       ? withDownloads(manifest, await listings.existing(manifest.downloads))
       : manifest;
   const tags = (await readPublicReleaseFeed()).filter((tag) =>
     canAdd(tag, listedThrough)
   );
-  const signal = AbortSignal.timeout(2000);
-  for (const tag of tags.slice(0, 3)) {
-    if (signal.aborted) break;
-    if (
-      release?.downloads.length === DESKTOP_PLATFORMS.length &&
-      release.downloads.every(
-        (download) => compareDesktopReleaseTags(download.tag, tag) >= 0
-      )
-    )
-      break;
-    release = merge(release, (await listings.read(tag, signal)).release);
-  }
+  const release = await addFeedReleases(existing, tags, listings);
   const newest = tags[0];
   const current =
     !newest ||
@@ -333,6 +345,14 @@ async function lookupDesktopRelease(
       : null;
   const published = tag ? (await listings.read(tag)).release : null;
   let release = recent;
+  // Neither the status nor the catalog could be read: the public feed can
+  // still name the newest releases.
+  if (!version && !Array.isArray(catalog))
+    release = await addFeedReleases(
+      null,
+      await readPublicReleaseFeed(),
+      listings
+    );
   if (published) {
     release = recent
       ? {

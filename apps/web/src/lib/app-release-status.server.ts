@@ -4,6 +4,7 @@ import {
   asRecordedStatus,
   type BetaReleaseStatus,
   type BetaReleaseStatuses,
+  knownStatus,
   parseReleaseStatus,
   RELEASE_STATUS_PLATFORMS,
   type ReleaseStatusPlatform,
@@ -15,28 +16,52 @@ import { DESKTOP_REPOSITORY } from './desktop-downloads';
 
 const API = `https://api.github.com/repos/${DESKTOP_REPOSITORY}`;
 
+// GitHub's API rejects requests without a User-Agent, and Workers send none.
+const HEADERS = {
+  Accept: 'application/json',
+  'User-Agent': 'Tuturuuu-Release-Status',
+};
+// The limit for one read, its retry included.
+const READ_MS = 5000;
+const FIRST_TRY_MS = 2500;
+// How long a status stays usable while newer reads fail. This is also how long
+// a cached answer lives.
+const KEEP_MS = 60 * 60 * 1000;
+
 // Thrown for any outcome that is not definitive (network error, timeout,
 // rate limit, server error), so it is never cached as "unavailable".
 class TransientStatusError extends Error {}
 
 type Lookup = { found: true; value: unknown } | { found: false };
 
-async function fetchJson(url: string): Promise<Lookup> {
+async function tryFetchJson(url: string, signal: AbortSignal): Promise<Lookup> {
   let response: Response;
   try {
-    response = await fetch(url, {
-      headers: { Accept: 'application/json' },
-      signal: AbortSignal.timeout(5000),
-    });
+    response = await fetch(url, { headers: HEADERS, signal });
   } catch {
     throw new TransientStatusError(url);
   }
-  if (response.status === 404) return { found: false };
-  if (!response.ok) throw new TransientStatusError(url);
+  if (!response.ok) {
+    await response.body?.cancel().catch(() => undefined);
+    if (response.status === 404) return { found: false };
+    throw new TransientStatusError(url);
+  }
   try {
     return { found: true, value: await response.json() };
   } catch {
     throw new TransientStatusError(url);
+  }
+}
+
+// Reads a file, and once more when the first try fails or takes too long.
+async function fetchJson(url: string): Promise<Lookup> {
+  const limit = AbortSignal.timeout(READ_MS);
+  try {
+    const firstTry = AbortSignal.timeout(FIRST_TRY_MS);
+    return await tryFetchJson(url, AbortSignal.any([limit, firstTry]));
+  } catch (error) {
+    if (!(error instanceof TransientStatusError) || limit.aborted) throw error;
+    return tryFetchJson(url, limit);
   }
 }
 
@@ -74,7 +99,7 @@ export async function resolveBetaReleaseStatuses(): Promise<{
   definitive: boolean;
 }> {
   let definitive = true;
-  const settle = async <T>(work: () => Promise<T>, fallback: T) => {
+  const settle = async <T, F>(work: () => Promise<T>, fallback: F) => {
     try {
       return await work();
     } catch (error) {
@@ -86,13 +111,13 @@ export async function resolveBetaReleaseStatuses(): Promise<{
 
   const pointers = await Promise.all(
     RELEASE_STATUS_PLATFORMS.map((platform) =>
-      settle(() => readPointer(platform), null)
+      settle(() => readPointer(platform), 'unknown' as const)
     )
   );
   // The pointer is briefly absent while the pipeline replaces it; fall back
   // to the immutable records for any platform without a readable pointer.
   const missing = RELEASE_STATUS_PLATFORMS.filter(
-    (_, index) => pointers[index] === null
+    (_, index) => !knownStatus(pointers[index] ?? null)
   );
   const refs =
     missing.length === 0
@@ -107,12 +132,14 @@ export async function resolveBetaReleaseStatuses(): Promise<{
   const statuses = await Promise.all(
     RELEASE_STATUS_PLATFORMS.map(async (platform, index) => {
       const pointer = pointers[index] ?? null;
-      if (pointer || refs === null) return [platform, pointer] as const;
+      if (knownStatus(pointer)) return [platform, pointer] as const;
+      if (refs === null) return [platform, 'unknown'] as const;
       const record = await settle(
         () => readHighestRecord(platform, shardTagsFromRefs(platform, refs)),
-        null
+        'unknown' as const
       );
-      return [platform, record] as const;
+      // Without a record, a pointer that could not be read stays unknown.
+      return [platform, record ?? pointer] as const;
     })
   );
   return {
@@ -121,9 +148,30 @@ export async function resolveBetaReleaseStatuses(): Promise<{
   };
 }
 
+// The newest status this server instance has read for each platform.
+const lastRead = new Map<
+  ReleaseStatusPlatform,
+  { status: BetaReleaseStatus; readAt: number }
+>();
+
+// Keeps the last status of a platform that cannot be read now.
+function keepLastRead(statuses: BetaReleaseStatuses): BetaReleaseStatuses {
+  const kept = { ...statuses };
+  for (const platform of RELEASE_STATUS_PLATFORMS) {
+    const status = statuses[platform];
+    const last = lastRead.get(platform);
+    if (status === 'unknown') {
+      if (last && Date.now() - last.readAt < KEEP_MS)
+        kept[platform] = last.status;
+    } else if (status) lastRead.set(platform, { status, readAt: Date.now() });
+    else lastRead.delete(platform);
+  }
+  return kept;
+}
+
 // A definitive answer is cached for five minutes. A transient failure still
-// renders the page, without the affected channels, and is retried after 30
-// seconds instead of being held as "unavailable".
+// renders the page, with the last status read or `unknown`, and is retried
+// after 30 seconds.
 export async function getBetaReleaseStatuses(): Promise<BetaReleaseStatuses> {
   'use cache';
   const { statuses, definitive } = await resolveBetaReleaseStatuses();
@@ -132,5 +180,5 @@ export async function getBetaReleaseStatuses(): Promise<BetaReleaseStatuses> {
       ? { stale: 300, revalidate: 300, expire: 3600 }
       : { stale: 30, revalidate: 30, expire: 300 }
   );
-  return statuses;
+  return keepLastRead(statuses);
 }

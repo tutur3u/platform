@@ -1,7 +1,8 @@
 import 'server-only';
-import type {
-  BetaReleaseStatus,
-  BetaReleaseStatuses,
+import {
+  type BetaReleaseStatus,
+  type BetaReleaseStatuses,
+  knownStatus,
 } from '@/lib/app-release-status';
 import { DESKTOP_PACKAGES, type DesktopRelease } from '@/lib/desktop-downloads';
 import {
@@ -43,15 +44,17 @@ export function buildDownloadOptions(
 
   const mobileOption = (platform: 'ios' | 'android'): DownloadOption => {
     const { store, betaUrl } = mobile[platform];
-    // A beta is offered only once the store pipeline has verified a build.
-    const status = betaStatus[platform];
+    // A beta is offered once the store pipeline has verified a build, and also
+    // while that cannot be read. Only a known build has details.
+    const offered = betaStatus[platform] !== null;
+    const status = knownStatus(betaStatus[platform]);
     const base = {
       platform,
       name: t(`${platform}.name`),
       requirements: t(`${platform}.requirements`),
     };
     const beta = (label: string): DownloadAction[] =>
-      status && betaUrl ? [{ href: betaUrl, label, external: true }] : [];
+      offered && betaUrl ? [{ href: betaUrl, label, external: true }] : [];
 
     if (store)
       return {
@@ -78,10 +81,11 @@ export function buildDownloadOptions(
     };
   };
 
+  const desktopStatus = knownStatus(betaStatus.desktop);
   // The verified status, with its note, wins when it describes the same build.
   const desktopVersionLabel = (tag: string) => {
     const release = parseDesktopTag(tag);
-    const status = betaStatus.desktop;
+    const status = desktopStatus;
     return status &&
       status.version === release.version &&
       String(status.build) === release.build
@@ -97,7 +101,7 @@ export function buildDownloadOptions(
 
   // Why a desktop platform has no package, or null when none was published.
   const missingReason = (platform: 'macos' | 'windows' | 'linux') => {
-    const status = betaStatus.desktop;
+    const status = desktopStatus;
     if (platform === 'macos' && status?.macos?.state === 'withheld')
       return status.macos.reason === 'withdrawn' ? 'paused' : 'unproven';
     return platform !== 'macos' && status?.desktopComplete ? null : 'unknown';

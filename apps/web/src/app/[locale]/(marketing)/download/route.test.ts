@@ -280,6 +280,24 @@ describe.each(['en', 'vi'] as const)('download document in %s', (locale) => {
       expect(links).toContain(packageUrl(platform, heldTag));
   });
 
+  it('keeps every download when the status cannot be read', async () => {
+    data.status.mockRejectedValue(new Error('offline'));
+    const { hrefs } = await open(locale);
+    expect(data.desktop).toHaveBeenCalledWith(
+      ...Array.from({ length: 5 }, () => undefined)
+    );
+    expect(hrefs('.dl-row a')).toEqual(
+      expect.arrayContaining([
+        testflight,
+        play,
+        packageUrl('macos'),
+        packageUrl('windows'),
+        packageUrl('linux'),
+      ])
+    );
+    expect(hrefs('.dl-row a')).not.toContain('/contact');
+  });
+
   it('still answers when no release data can be read', async () => {
     for (const read of Object.values(data))
       read.mockRejectedValue(new Error('offline'));

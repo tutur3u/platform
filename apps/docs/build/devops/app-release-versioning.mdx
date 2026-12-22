@@ -206,8 +206,10 @@ pointer on `app-release-status` forward:
 
 GitHub has no atomic asset replace, so the pointer is briefly absent during an
 update. Readers then fall back to the highest record in the current shard (the
-shard of the newest known build, or the next one), and treat no data as
-"unavailable". Status reporting runs in its own job, so it can be retried
+shard of the newest known build, or the next one). Only a completed lookup that
+finds nothing means that no beta exists. A failed read is tried once more; then
+the download page keeps the last status it read, for up to an hour, or offers
+the phone beta without version details. Status reporting runs in its own job, so it can be retried
 without touching the release.
 The public store version stays in the `*_EFFECTIVE_VERSION` workspace config,
 which a person sets after the public release is live.

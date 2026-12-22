@@ -401,6 +401,32 @@ describe('GitHub desktop release lookup', () => {
     expect(await getDesktopRelease()).toBeNull();
   });
 
+  it('finds releases in the public feed when status and catalog fail', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    stubFetch({
+      [`${base}.atom`]: releaseFeed(tag, previousTag),
+      [`${base}/expanded_assets/${tag}`]: assetsListing(tag, ['windows']),
+      [`${base}/expanded_assets/${previousTag}`]: assetsListing(previousTag, [
+        'windows',
+        'linux',
+      ]),
+    });
+    expect(
+      (await getDesktopRelease())?.downloads
+        .map(({ platform, tag }) => [platform, tag])
+        .sort()
+    ).toEqual([
+      ['linux', previousTag],
+      ['windows', tag],
+    ]);
+  });
+
+  it('leaves the feed alone when the catalog answers', async () => {
+    const fetch = stubFetch({ [`${api}?per_page=100`]: [] });
+    expect(await getDesktopRelease()).toBeNull();
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+
   it('restores nothing when a readable catalog adds no package', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const cache = stubEdgeCache();

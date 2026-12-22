@@ -1,4 +1,8 @@
 import { connection } from 'next/server';
+import {
+  type BetaReleaseStatuses,
+  knownStatus,
+} from '@/lib/app-release-status';
 import { getBetaReleaseStatuses } from '@/lib/app-release-status.server';
 import { getDesktopRelease } from '@/lib/desktop-downloads.server';
 import {
@@ -28,13 +32,13 @@ async function readReleases() {
       ios: { store: null, betaUrl: null },
       android: { store: null, betaUrl: null },
     }),
-    settle(getBetaReleaseStatuses(), {
-      ios: null,
-      android: null,
-      desktop: null,
+    settle<BetaReleaseStatuses>(getBetaReleaseStatuses(), {
+      ios: 'unknown',
+      android: 'unknown',
+      desktop: 'unknown',
     }),
   ]);
-  const status = betaStatus.desktop;
+  const status = knownStatus(betaStatus.desktop);
   const desktop = await settle(
     getDesktopRelease(
       status?.version,

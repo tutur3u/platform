@@ -148,6 +148,29 @@ describe('desktop beta platform cards', () => {
       });
   });
 
+  it.each(['ios', 'android'] as const)(
+    'offers the %s beta unless none is known to exist',
+    (platform) => {
+      const betaUrl = 'https://example.com/beta';
+      const option = (value: 'unknown' | null, url: string | null = betaUrl) =>
+        buildDownloadOptions(
+          t,
+          null,
+          { ...mobile, [platform]: { store: null, betaUrl: url } },
+          { ...status, [platform]: value }
+        )[platform];
+      expect(option('unknown').action).toEqual({
+        href: betaUrl,
+        label: 'Get the beta',
+        external: true,
+      });
+      expect(option('unknown').details).toBeUndefined();
+      const requestAccess = { href: '/contact', label: 'Request early access' };
+      expect(option(null).action).toMatchObject(requestAccess);
+      expect(option('unknown', null).action).toMatchObject(requestAccess);
+    }
+  );
+
   it('offers the store first and keeps the beta in the details', () => {
     const store = {
       url: 'https://apps.apple.com/app/example',

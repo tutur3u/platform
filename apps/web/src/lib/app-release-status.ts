@@ -39,10 +39,17 @@ export type BetaReleaseStatus = {
   macosListed?: boolean;
 };
 
+// `null` means that no beta build is published. `unknown` means that this could
+// not be read, so a beta may well exist.
+export type BetaReleaseLookup = BetaReleaseStatus | 'unknown' | null;
+
 export type BetaReleaseStatuses = Record<
   ReleaseStatusPlatform,
-  BetaReleaseStatus | null
+  BetaReleaseLookup
 >;
+
+export const knownStatus = (status: BetaReleaseLookup) =>
+  status === 'unknown' ? null : status;
 
 export function releaseStatusUrl(platform: ReleaseStatusPlatform) {
   return `${RELEASES}/download/${STATUS_TAG}/${platform}.json`;

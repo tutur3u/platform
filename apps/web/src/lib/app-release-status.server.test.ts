@@ -1,10 +1,14 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
 vi.mock('next/cache', () => ({ cacheLife: vi.fn() }));
 
 import published from '../../../../scripts/app-version/fixtures/desktop-release-1000041.json';
-import { resolveBetaReleaseStatuses } from './app-release-status.server';
+import { knownStatus } from './app-release-status';
+import {
+  getBetaReleaseStatuses,
+  resolveBetaReleaseStatuses,
+} from './app-release-status.server';
 
 const RELEASES = 'https://github.com/tutur3u/platform/releases/download';
 const API = 'https://api.github.com/repos/tutur3u/platform';
@@ -59,7 +63,7 @@ describe('beta status resolution', () => {
     });
     const { statuses, definitive } = await resolveBetaReleaseStatuses();
     expect(definitive).toBe(true);
-    expect(statuses.ios?.build).toBe(1000002);
+    expect(statuses.ios).toMatchObject({ build: 1000002 });
     expect(calls).toHaveLength(3);
   });
 
@@ -100,7 +104,7 @@ describe('beta status resolution', () => {
     });
     const { statuses, definitive } = await resolveBetaReleaseStatuses();
     expect(definitive).toBe(true);
-    expect(statuses.ios?.build).toBe(1000004);
+    expect(statuses.ios).toMatchObject({ build: 1000004 });
     expect(calls.some((url) => url.includes('/releases?'))).toBe(false);
   });
 
@@ -123,7 +127,8 @@ describe('beta status resolution', () => {
       },
       [`${RELEASES}/${shard}/desktop-1000041.json`]: document,
     });
-    const { desktop } = (await resolveBetaReleaseStatuses()).statuses;
+    const { statuses } = await resolveBetaReleaseStatuses();
+    const desktop = knownStatus(statuses.desktop);
     expect(desktop).toMatchObject({
       build: 1000041,
       desktopComplete: false,
@@ -133,7 +138,7 @@ describe('beta status resolution', () => {
 
     stubFetch({ [`${RELEASES}/app-release-status/desktop.json`]: document });
     const pointer = (await resolveBetaReleaseStatuses()).statuses.desktop;
-    expect(pointer?.macos).toMatchObject({ state: 'offered', tag });
+    expect(pointer).toMatchObject({ macos: { state: 'offered', tag } });
   });
 
   it('reports unavailable only after a completed lookup finds nothing', async () => {
@@ -151,7 +156,7 @@ describe('beta status resolution', () => {
       });
       const { statuses, definitive } = await resolveBetaReleaseStatuses();
       expect(definitive).toBe(false);
-      expect(statuses.ios).toBeNull();
+      expect(statuses.ios).toBe('unknown');
     }
   );
 
@@ -160,7 +165,9 @@ describe('beta status resolution', () => {
       [`${RELEASES}/app-release-status/ios.json`]: 503,
       [`${API}/git/matching-refs/tags/app-release-status-`]: [],
     });
-    expect((await resolveBetaReleaseStatuses()).definitive).toBe(false);
+    const { statuses, definitive } = await resolveBetaReleaseStatuses();
+    expect(definitive).toBe(false);
+    expect(statuses).toEqual({ ios: 'unknown', android: null, desktop: null });
   });
 
   it('does not accept a record whose content disagrees with its file name', async () => {
@@ -179,7 +186,95 @@ describe('beta status resolution', () => {
       ),
     });
     const { statuses, definitive } = await resolveBetaReleaseStatuses();
-    expect(statuses.ios).toBeNull();
+    expect(statuses.ios).toBe('unknown');
     expect(definitive).toBe(false);
+  });
+});
+
+const IOS = `${RELEASES}/app-release-status/ios.json`;
+const TAGS = `${API}/git/matching-refs/tags/app-release-status-`;
+const ios = doc('ios', 'testflight', 1000002);
+
+describe('failed status reads', () => {
+  it.each([
+    ['a refused read', () => new Response('', { status: 503 })],
+    ['a network error', () => Promise.reject(new TypeError('offline'))],
+    ['an unreadable answer', () => new Response('<html>')],
+  ])('tries once more after %s', async (_label, fail) => {
+    const calls = stubFetch({ [IOS]: ios, [TAGS]: [] });
+    vi.mocked(fetch).mockImplementationOnce(async (url) => {
+      expect(url).toBe(IOS);
+      calls.push(IOS);
+      return fail();
+    });
+    const { statuses, definitive } = await resolveBetaReleaseStatuses();
+    expect(definitive).toBe(true);
+    expect(statuses.ios).toMatchObject({ build: 1000002 });
+    expect(calls.filter((url) => url === IOS)).toHaveLength(2);
+  });
+
+  it('tries no file more than twice, and a missing file only once', async () => {
+    const calls = stubFetch({ [IOS]: 503, [TAGS]: 403 });
+    await resolveBetaReleaseStatuses();
+    const count = (url: string) => calls.filter((call) => call === url).length;
+    expect(count(IOS)).toBe(2);
+    expect(count(TAGS)).toBe(2);
+    expect(count(`${RELEASES}/app-release-status/android.json`)).toBe(1);
+  });
+
+  it('starts no second try once the time limit has passed', async () => {
+    const timeout = vi
+      .spyOn(AbortSignal, 'timeout')
+      .mockImplementation(() => AbortSignal.abort());
+    const calls = stubFetch({ [IOS]: 503, [TAGS]: 503 });
+    await resolveBetaReleaseStatuses();
+    timeout.mockRestore();
+    expect(calls.filter((url) => url === IOS)).toHaveLength(1);
+  });
+
+  it('names itself, which the GitHub API requires', async () => {
+    stubFetch({ [TAGS]: [] });
+    await resolveBetaReleaseStatuses();
+    for (const [, init] of vi.mocked(fetch).mock.calls)
+      expect(init?.headers).toHaveProperty('User-Agent');
+  });
+});
+
+describe('the last status read', () => {
+  const START = 1_800_000_000_000;
+  const HOUR = 60 * 60 * 1000;
+  const failing = { [IOS]: 503, [TAGS]: 503 };
+
+  beforeEach(async () => {
+    // A completed lookup without a beta forgets what earlier tests read.
+    stubFetch({ [TAGS]: [] });
+    await getBetaReleaseStatuses();
+    vi.spyOn(Date, 'now').mockReturnValue(START);
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it('stays in use for an hour while newer reads fail', async () => {
+    stubFetch(failing);
+    expect((await getBetaReleaseStatuses()).ios).toBe('unknown');
+
+    stubFetch({ [IOS]: ios, [TAGS]: [] });
+    await getBetaReleaseStatuses();
+    stubFetch(failing);
+    vi.mocked(Date.now).mockReturnValue(START + HOUR - 1);
+    expect((await getBetaReleaseStatuses()).ios).toMatchObject({
+      build: 1000002,
+    });
+    // Using it again does not make it last longer.
+    vi.mocked(Date.now).mockReturnValue(START + HOUR);
+    expect((await getBetaReleaseStatuses()).ios).toBe('unknown');
+  });
+
+  it('gives way to a completed lookup that finds no beta', async () => {
+    stubFetch({ [IOS]: ios, [TAGS]: [] });
+    await getBetaReleaseStatuses();
+    stubFetch({ [TAGS]: [] });
+    expect((await getBetaReleaseStatuses()).ios).toBeNull();
+    stubFetch(failing);
+    expect((await getBetaReleaseStatuses()).ios).toBe('unknown');
   });
 });
