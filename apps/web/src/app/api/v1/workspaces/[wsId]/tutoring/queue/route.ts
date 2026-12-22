@@ -19,6 +19,7 @@ import {
 } from '@/legacy-api-routes/head';
 import { TutoringQueueQuerySchema } from '@/legacy-api-routes/v1/workspaces/[wsId]/tutoring/shared';
 import { readWorkspaceLearnerPreferences } from '@/lib/tutoring/learner-preferences';
+import { resolveTutoringEmailAccess } from '@/lib/tutoring/read-scope';
 import { resolveTutoringRouteAccess } from '@/lib/tutoring/route-access';
 
 import { unmatchedAbsenceDates } from './absence-credits';
@@ -68,8 +69,11 @@ type QueueSummary = {
   review_due: number;
 };
 
-function nameOf(value: QueueIdentity) {
-  return resolveUserFullName(value, { fallback: 'Unknown' });
+/** Rows and search both use this name, so a hidden email appears in neither. */
+function nameOf(value: QueueIdentity, showEmail: boolean) {
+  return resolveUserFullName(showEmail ? value : { ...value, email: null }, {
+    fallback: 'Unknown',
+  });
 }
 
 function isPresentId(value: string | null | undefined): value is string {
@@ -100,10 +104,8 @@ function summarizeQueue(queue: QueueItem[]): QueueSummary {
 
 async function getTutoringData(request: Request, { params }: Params) {
   const { wsId } = await params;
-  const { normalizedWsId, permissions } = await resolveTutoringRouteAccess(
-    request,
-    wsId
-  );
+  const access = await resolveTutoringRouteAccess(request, wsId);
+  const { normalizedWsId, permissions } = access;
 
   if (!permissions) {
     return NextResponse.json({ error: 'Not found' }, { status: 404 });
@@ -219,12 +221,14 @@ async function getTutoringData(request: Request, { params }: Params) {
     feedbackResult,
     policyResult,
     learnerPreferences,
+    canSeeEmail,
   ] = await Promise.all([
     readAllRows(attendancePage),
     readAllRows(reservedPage),
     readAllRows(feedbackPage),
     policyQuery,
     readWorkspaceLearnerPreferences(sbAdmin, normalizedWsId),
+    resolveTutoringEmailAccess({ request, access, sbAdmin }),
   ]);
   // Learner settings only refine the queue; a failed read keeps the queue.
   if (learnerPreferences.error)
@@ -286,7 +290,11 @@ async function getTutoringData(request: Request, { params }: Params) {
   for (const row of membershipResult.data) {
     currentKeys.add(`${row.group_id}:${row.user_id}`);
     if (row.group?.name) groupNameMap.set(row.group_id, row.group.name);
-    if (row.user) studentNameMap.set(row.user_id, nameOf(row.user));
+    if (row.user)
+      studentNameMap.set(
+        row.user_id,
+        nameOf(row.user, canSeeEmail(row.user_id))
+      );
   }
   const supportKeys = supportQueueKeys(membershipResult.data, policy);
 
@@ -303,7 +311,10 @@ async function getTutoringData(request: Request, { params }: Params) {
       groupNameMap.set(row.group_id, row.group.name);
     }
     if (row.user_id && row.user) {
-      studentNameMap.set(row.user_id, nameOf(row.user));
+      studentNameMap.set(
+        row.user_id,
+        nameOf(row.user, canSeeEmail(row.user_id))
+      );
     }
   }
 
@@ -412,7 +423,10 @@ async function getTutoringData(request: Request, { params }: Params) {
       groupNameMap.set(row.group_id, row.group.name);
     }
     if (row.user_id && row.user) {
-      studentNameMap.set(row.user_id, nameOf(row.user));
+      studentNameMap.set(
+        row.user_id,
+        nameOf(row.user, canSeeEmail(row.user_id))
+      );
     }
   }
 

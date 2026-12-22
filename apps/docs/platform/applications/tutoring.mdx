@@ -1255,6 +1255,11 @@ Numbers display two decimals; spreadsheet totals retain full precision.
 Regression coverage: export `route.payroll.test.ts`, `route.access.test.ts`,
 the tutoring `read-scope.routes.test.ts` permission matrix, and Contacts `tutoring-filters.test.ts`.
 
+Session lists, the queue and exports show another person's email only with
+`view_users_private_info`; everyone can see their own. Without it, a person who
+has no name appears as a placeholder. Regression coverage: the tutoring
+`contact-details.routes.test.ts`.
+
 Parent-message previews retain the editor permission and also apply the same
 teacher read scope to both the session read and preview save. Editors without
 `view_payroll` can preview only their linked teacher sessions; missing links and

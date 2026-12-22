@@ -26,6 +26,7 @@ import {
 } from '@/lib/tutoring/linked-content';
 import {
   isTeacherReassignmentAllowed,
+  resolveTutoringEmailAccess,
   resolveTutoringReadScope,
   resolveTutoringWriteScope,
 } from '@/lib/tutoring/read-scope';
@@ -156,7 +157,7 @@ async function getTutoringData(request: Request, { params }: Params) {
     ),
   ];
 
-  const [groupsResult, usersResult] = await Promise.all([
+  const [groupsResult, usersResult, canSeeEmail] = await Promise.all([
     groupIds.length > 0
       ? sbAdmin
           .from('workspace_user_groups')
@@ -169,6 +170,7 @@ async function getTutoringData(request: Request, { params }: Params) {
           .select('id,full_name,display_name,email')
           .in('id', userIds)
       : Promise.resolve({ data: [], error: null }),
+    resolveTutoringEmailAccess({ request, access, sbAdmin }),
   ]);
 
   if (groupsResult.error || usersResult.error) {
@@ -199,7 +201,10 @@ async function getTutoringData(request: Request, { params }: Params) {
     (groupsResult.data ?? []).map((group) => [group.id, group])
   );
   const userMap = new Map(
-    (usersResult.data ?? []).map((user) => [user.id, user])
+    (usersResult.data ?? []).map((user) => [
+      user.id,
+      { ...user, email: canSeeEmail(user.id) ? user.email : null },
+    ])
   );
   // The schedule's campus column prefers the learner's own tutoring campus.
   const learnerCampus = await readLearnerCampusMap(
