@@ -15,6 +15,7 @@ const notifications = vi.hoisted(() => ({
   success: vi.fn(),
   error: vi.fn(),
   info: vi.fn(),
+  warning: vi.fn(),
 }));
 vi.mock('@tuturuuu/internal-api', () => ({
   saveWorkspaceUserGroupAttendance: api.save,
@@ -397,6 +398,22 @@ it.each(['status', 'clear'] as const)(
   }
 );
 
+function expectSwitchRefused(draft: string) {
+  expect(notifications.warning).toHaveBeenCalledExactlyOnceWith(
+    'unsaved_changes_message'
+  );
+  expect(screen.getByLabelText('note')).toHaveProperty('value', draft);
+}
+
+async function completeSave(client: QueryClient, finishSave: () => void) {
+  await act(async () => finishSave());
+  await waitFor(() => expect(client.isMutating()).toBe(0));
+  // Let the finished save reach the screen before the next tap.
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+}
+
 it.each(['workspace', 'date'] as const)(
   'keeps the new %s draft when an earlier save completes',
   async (navigation) => {
@@ -427,7 +444,13 @@ it.each(['workspace', 'date'] as const)(
     await waitFor(() => expect(api.save).toHaveBeenCalledOnce());
     if (navigation === 'workspace')
       rendered.rerender(view('other-workspace-fixture'));
-    else fireEvent.click(screen.getByRole('button', { name: 'next-date' }));
+    else {
+      const nextDate = screen.getByRole('button', { name: 'next-date' });
+      fireEvent.click(nextDate);
+      expectSwitchRefused('First scope draft');
+      await completeSave(client, () => finishSave?.());
+      fireEvent.click(nextDate);
+    }
     await waitFor(() =>
       expect(screen.getByLabelText('note')).toHaveProperty(
         'value',
@@ -531,7 +554,11 @@ it('keeps session-specific drafts and invalidation separate during a delayed sav
   });
   fireEvent.click(screen.getByRole('button', { name: 'save' }));
   await waitFor(() => expect(api.save).toHaveBeenCalledOnce());
-  fireEvent.click(screen.getByRole('button', { name: 'second-session' }));
+  const secondSession = screen.getByRole('button', { name: 'second-session' });
+  fireEvent.click(secondSession);
+  expectSwitchRefused('First session draft');
+  await completeSave(client, () => finishSave?.());
+  fireEvent.click(secondSession);
   await waitFor(() =>
     expect(screen.getByLabelText('note')).toHaveProperty(
       'value',
