@@ -47,7 +47,9 @@ const fields = (): SignInput => ({
   },
   notOnOrAfter: new Date(Date.now() + 110_000).toISOString(),
 });
+const correlationId = randomUUID();
 const signed = (input: SignInput) => ({
+  correlationId,
   responseId: '_response',
   assertionId: '_assertion',
   samlResponse: 'c2lnbmVk',
@@ -76,10 +78,11 @@ describe('signer client', () => {
   it('sends one signed request and returns the matching reply', async () => {
     const input = fields();
     const fetch = vi.fn(async (_request: Request) =>
-      Response.json({ ...signed(input), correlationId: randomUUID() })
+      Response.json(signed(input))
     );
     const result = await call(input, fetch);
     expect(result).toMatchObject({
+      correlationId,
       samlResponse: 'c2lnbmVk',
       destination: f.profile.acsUrl,
       relayState: 'opaque-handle',
@@ -99,8 +102,18 @@ describe('signer client', () => {
       call(input, async () => Response.json({ ...signed(input), ...change }))
     ).rejects.toMatchObject({ code: 'reply_mismatch' });
   });
+  it('refuses a reply without a well-formed correlation ID', async () => {
+    const input = fields();
+    await expect(
+      call(input, async () =>
+        Response.json({
+          ...signed(input),
+          correlationId: 'person@example.test',
+        })
+      )
+    ).rejects.toThrow();
+  });
   it('keeps only a well-formed code and correlation ID from a refusal', async () => {
-    const correlationId = randomUUID();
     await expect(
       call(fields(), async () =>
         Response.json({ error: 'stopped', correlationId }, { status: 503 })

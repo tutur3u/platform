@@ -116,7 +116,10 @@ export async function issuePermit(input: {
   return { ...claims, sig: encodeBase64Url(new Uint8Array(signature)) };
 }
 
+const CODE = /^[a-z_]{1,64}$/u;
+const CORRELATION_ID = /^[0-9a-f-]{36}$/u;
 const replySchema = z.object({
+  correlationId: z.string().regex(CORRELATION_ID),
   responseId: samlIdSchema,
   assertionId: samlIdSchema,
   samlResponse: z.base64().min(1),
@@ -135,9 +138,6 @@ export class SignerRefusal extends Error {
     this.name = 'SignerRefusal';
   }
 }
-
-const CODE = /^[a-z_]{1,64}$/u;
-const CORRELATION_ID = /^[0-9a-f-]{36}$/u;
 
 async function refusalFrom(reply: Response): Promise<SignerRefusal> {
   const body: unknown = await reply.json().catch(() => null);

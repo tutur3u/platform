@@ -13,6 +13,7 @@ const resolve = (over: Partial<Parameters<typeof resolveSigningKey>[0]> = {}) =>
     client: CLIENT,
     protocol: 'saml',
     entityId: f.profile.entityId,
+    idpEntityId: f.idp.entityId,
     acsUrl: f.profile.acsUrl,
     secret: (name) => secrets[name],
     ...over,
@@ -39,6 +40,18 @@ describe('kid binding', () => {
     ['another protocol', { protocol: 'oidc' }],
     ['an inherited property name', { kid: 'constructor' }],
     ['another SP entity ID', { entityId: 'urn:example:other:sp' }],
+    [
+      'another IdP entity ID',
+      { idpEntityId: 'https://idp.example.test/other' },
+    ],
+    [
+      'another ACS path on the same origin',
+      { acsUrl: 'https://sp.example.test/acs/other' },
+    ],
+    [
+      'the same ACS path with a query',
+      { acsUrl: `${f.profile.acsUrl}?next=1` },
+    ],
     [
       'an ACS URL on another origin',
       { acsUrl: 'https://attacker.example.test/acs' },
@@ -83,13 +96,13 @@ describe('kid binding', () => {
       JSON.stringify({ [KID]: { ...entry, extra: true } }),
       JSON.stringify({ [KID]: { ...entry, certificate: 'not a cert' } }),
       JSON.stringify({ [KID]: { ...entry, protocol: 'ws-fed' } }),
-      JSON.stringify({ [KID]: { ...entry, acsOrigins: [] } }),
+      JSON.stringify({ [KID]: { ...entry, acsUrls: [] } }),
+      JSON.stringify({ [KID]: { ...entry, acsUrls: undefined } }),
       JSON.stringify({
-        [KID]: { ...entry, acsOrigins: ['https://sp.example.test/'] },
+        [KID]: { ...entry, acsUrls: ['http://sp.example.test/acs'] },
       }),
-      JSON.stringify({
-        [KID]: { ...entry, acsOrigins: ['http://sp.example.test'] },
-      }),
+      JSON.stringify({ [KID]: { ...entry, idpEntityId: 'not a uri' } }),
+      JSON.stringify({ [KID]: { ...entry, idpEntityId: undefined } }),
       JSON.stringify({ [KID]: { ...entry, entityId: 'not a uri' } }),
       JSON.stringify({ [KID]: { ...entry, entityId: undefined } }),
       JSON.stringify(many),

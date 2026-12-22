@@ -257,10 +257,11 @@ describe('coded failures', () => {
     expect(await body(response)).toMatchObject({ error: 'unavailable' });
   });
 
-  it('refuses a valid permit aimed at a service provider the kid is not bound to', async () => {
+  it('refuses a valid permit for an SP, endpoint or IdP the kid is not bound to', async () => {
     for (const binding of [
       { entityId: 'urn:example:other:sp' },
-      { acsOrigins: ['https://other.example.test'] },
+      { acsUrls: ['https://sp.example.test/acs/other'] },
+      { idpEntityId: 'https://idp.example.test/other' },
     ]) {
       const h = await signerHarness({ keyMap: keyMapText(fixture(), binding) });
       const response = await h.handle(await h.validRequest());

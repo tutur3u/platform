@@ -1,31 +1,24 @@
 /**
  * The kid map (`SSO_SIGNER_KEYS`, a text binding): each kid is bound to
  * exactly one client and one protocol, with the certificate published for
- * it, the service provider's entity ID and the origins its ACS URLs may
- * use. The private key is the Worker secret `SSO_SIGNING_KEY_<KID>`. A
- * request whose client, protocol, SP entity ID or ACS origin differs from
- * the kid's binding is refused before any key is read, so even a caller
- * holding a valid permit cannot aim the kid at another service provider.
+ * it, the identity provider's entity ID, the service provider's entity ID
+ * and its exact ACS URLs. The private key is the Worker secret
+ * `SSO_SIGNING_KEY_<KID>`. A request that differs from the kid's binding in
+ * any of these is refused before any key is read, so even a caller holding a
+ * valid permit cannot aim the kid at another service provider or endpoint,
+ * or sign as another identity provider.
  */
-import { certificateSchema, spEntityIdSchema } from '@tuturuuu/sso';
+import {
+  certificateSchema,
+  endpointSchema,
+  entityIdSchema,
+  spEntityIdSchema,
+} from '@tuturuuu/sso';
 import { z } from 'zod';
 import { kidSchema, signingKeySecretName } from './input';
 
 export const MAX_BOUND_KIDS = 8;
-export const MAX_ACS_ORIGINS = 4;
-
-/** An `https:` origin exactly as `URL#origin` prints it. */
-const originSchema = z
-  .string()
-  .max(512)
-  .refine((text) => {
-    try {
-      const url = new URL(text);
-      return url.protocol === 'https:' && url.origin === text;
-    } catch {
-      return false;
-    }
-  });
+export const MAX_ACS_URLS = 4;
 
 const bindingSchema = z
   .object({
@@ -33,7 +26,8 @@ const bindingSchema = z
     protocol: z.enum(['saml', 'oidc']),
     certificate: certificateSchema,
     entityId: spEntityIdSchema,
-    acsOrigins: z.array(originSchema).min(1).max(MAX_ACS_ORIGINS),
+    idpEntityId: entityIdSchema,
+    acsUrls: z.array(endpointSchema).min(1).max(MAX_ACS_URLS),
   })
   .strict();
 const keyMapSchema = z
@@ -58,20 +52,13 @@ export function parseKeyMap(raw: unknown): KeyMap | null {
   return result.success ? result.data : null;
 }
 
-function originOf(url: string): string | null {
-  try {
-    return new URL(url).origin;
-  } catch {
-    return null;
-  }
-}
-
 export function resolveSigningKey(input: {
   keyMap: KeyMap | null;
   kid: string;
   client: string;
   protocol: string;
   entityId: string;
+  idpEntityId: string;
   acsUrl: string;
   secret: (name: string) => unknown;
 }): KeyBindingResult {
@@ -79,14 +66,13 @@ export function resolveSigningKey(input: {
   const binding = Object.hasOwn(input.keyMap, input.kid)
     ? input.keyMap[input.kid]
     : undefined;
-  const acsOrigin = originOf(input.acsUrl);
   if (
     !binding ||
     binding.client !== input.client ||
     binding.protocol !== input.protocol ||
     binding.entityId !== input.entityId ||
-    !acsOrigin ||
-    !binding.acsOrigins.includes(acsOrigin)
+    binding.idpEntityId !== input.idpEntityId ||
+    !binding.acsUrls.includes(input.acsUrl)
   ) {
     return { ok: false, error: 'key_binding' };
   }

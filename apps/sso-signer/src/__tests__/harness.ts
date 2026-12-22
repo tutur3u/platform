@@ -84,7 +84,8 @@ export function keyMapText(f: Fixture, binding: Record<string, unknown> = {}) {
       protocol: 'saml',
       certificate: f.certificate,
       entityId: f.profile.entityId,
-      acsOrigins: [new URL(f.profile.acsUrl).origin],
+      idpEntityId: f.idp.entityId,
+      acsUrls: [f.profile.acsUrl],
       ...binding,
     },
   });

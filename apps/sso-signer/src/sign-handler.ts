@@ -231,6 +231,7 @@ export function createSignHandler(deps: SignHandlerDeps) {
       client: input.client,
       protocol: input.protocol,
       entityId: input.profile.entityId,
+      idpEntityId: input.idp.entityId,
       acsUrl: input.profile.acsUrl,
       secret: config.secret,
     });

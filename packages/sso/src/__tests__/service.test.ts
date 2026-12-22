@@ -175,6 +175,12 @@ describe('one-use issuance orchestration', () => {
     'email changed',
     'email approval withdrawn',
     'NameID format changed',
+    'session changed',
+    'authenticator time changed',
+    'IdP entity ID changed',
+    'ACS changed',
+    'SP entity ID changed',
+    'signing certificate changed',
   ])('rechecks after signing: %s', async (kind) => {
     const { tx, d, current } = setup();
     const final = await current();
@@ -194,6 +200,29 @@ describe('one-use issuance orchestration', () => {
       second.policy.emailApproved = false;
     if (kind === 'NameID format changed')
       second.profile = { ...second.profile, nameIdFormat: SAML.email };
+    if (kind === 'session changed') second.principal.sessionId = 'other';
+    // One second earlier: still fresh, so only the comparison can refuse it.
+    if (kind === 'authenticator time changed') {
+      second.principal.mfaAt -= 1;
+      second.principal.primaryAt -= 1;
+    }
+    if (kind === 'IdP entity ID changed')
+      second.idp = {
+        ...second.idp,
+        entityId: 'https://idp.example.test/other',
+      };
+    if (kind === 'ACS changed')
+      second.profile = {
+        ...second.profile,
+        acsUrl: 'https://sp.example.test/acs/other',
+      };
+    if (kind === 'SP entity ID changed')
+      second.profile = { ...second.profile, entityId: 'urn:example:other:sp' };
+    if (kind === 'signing certificate changed')
+      second.idp = {
+        ...second.idp,
+        signingCertificate: fixture().certificate,
+      };
     if (kind === 'email changed')
       second.principal.email = 'changed@example.test';
     d.current = vi
@@ -201,6 +230,8 @@ describe('one-use issuance orchestration', () => {
       .mockResolvedValueOnce(final)
       .mockResolvedValueOnce(second);
     await expect(decideLogin(tx, true, d)).rejects.toThrow();
+    expect(d.consume).toHaveBeenCalledOnce();
+    expect(d.current).toHaveBeenCalledTimes(2);
     expect(d.finalize).not.toHaveBeenCalled();
     expect(d.failed).toHaveBeenCalledWith(true);
   });
