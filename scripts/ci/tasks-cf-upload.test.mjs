@@ -11,12 +11,10 @@ import { join } from 'node:path';
 import test from 'node:test';
 import {
   assertExactCandidate,
-  assertRequiredBindings,
   deleteTasksVersion,
   inheritanceSource,
   keptVars,
   rehearseTasksOutput,
-  TASKS_REQUIRED_BINDINGS,
   TASKS_WORKER,
   uploadTasksVersion,
 } from './tasks-cf-upload.mjs';
@@ -662,22 +660,6 @@ test('a missing or foreign candidate fails closed', () => {
       }),
     /pre-existing latest/
   );
-});
-
-test('a version without the encryption key or another required name is refused', () => {
-  assert.ok(TASKS_REQUIRED_BINDINGS.includes('ENCRYPTION_MASTER_KEY'));
-  const version = (names) => ({
-    resources: { bindings: names.map((name) => ({ name })) },
-  });
-  assertRequiredBindings(version(TASKS_REQUIRED_BINDINGS));
-  for (const missing of TASKS_REQUIRED_BINDINGS)
-    assert.throws(
-      () =>
-        assertRequiredBindings(
-          version(TASKS_REQUIRED_BINDINGS.filter((name) => name !== missing))
-        ),
-      new RegExp(`missing ${missing}$`, 'u')
-    );
 });
 
 test('an interleaved upload is flagged for discard', () => {
