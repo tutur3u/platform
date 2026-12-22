@@ -28,3 +28,16 @@ it.each([
     }
   }
 );
+
+// Workspace admins and Tuturuuu staff see this line too, not only the owner.
+it('never tells the reader that they are the workspace owner', () => {
+  const lines = [en, vi_, meet_en, meet_vi].map(
+    (bundle) => bundle.meet.mira_adults.responsibility
+  );
+  expect(lines).toEqual([
+    "The workspace owner is responsible for members' access to and use of these features.",
+    'Chủ sở hữu không gian làm việc chịu trách nhiệm về quyền truy cập và việc sử dụng các tính năng này của các thành viên.',
+    lines[0],
+    lines[1],
+  ]);
+});

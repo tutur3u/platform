@@ -7803,7 +7803,7 @@
       "owner_needed_title": "Mira AI is off",
       "owner_only": "Only a workspace owner or admin can change this.",
       "processing": "Meeting audio and the transcript are sent to Tuturuuu AI services to produce these results.",
-      "responsibility": "As the workspace owner, you are responsible for your members' access to and use of these features.",
+      "responsibility": "The workspace owner is responsible for members' access to and use of these features.",
       "retry": "Try again",
       "save_failed": "Couldn't save the Mira setting",
       "save_failed_description": "Check your connection, then try again.",
