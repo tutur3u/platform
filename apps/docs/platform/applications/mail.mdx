@@ -828,7 +828,7 @@ route in a multi-recipient notification logs the inbound job ID and reason
 while processing the other authorized recipients. Coverage is in
 `inbound/ingest-ses.test.ts`. [AWS SES receiving notification fields](https://docs.aws.amazon.com/ses/latest/dg/receiving-email-notifications-contents.html)
 
-Do not change DNS from code or migrations. The current public MX for `tuturuuu.com` is Google-routed, so real `@tuturuuu.com` receiving requires an explicit staged MX cutover or a pilot subdomain first.
+Do not change DNS from code or migrations. The public MX for `tuturuuu.com` is Cloudflare Email Routing, so SES receives no production mail. Moving a domain to SES receiving needs its own MX cutover, tried on a pilot subdomain first.
 
 1. Verify the domain or pilot subdomain in the SES receiving region.
 2. Create an S3 bucket for raw MIME objects.
@@ -1004,100 +1004,40 @@ current quotas in the
 [Cloudflare Email Service limits](https://developers.cloudflare.com/email-service/platform/limits/)
 before changing these constants.
 
-The managed staging baseline uses `tutur3u.com` for Email Routing and Email
-Sending and the private `tuturuuu-mail` R2 bucket. Do not attach a routing rule
-to the inbound Worker until the Mail deployment has the matching ingestion
-secret and Supabase has an enabled `ingest.tutur3u.com` domain row linked to
-the canonical `tuturuuu.com` row. Email Sending and R2 can be verified
-independently before that inbound cutover.
+`tutur3u.com` is the managed staging domain for Email Routing and Email Sending
+and uses the private `tuturuuu-mail` R2 bucket. Its `ingest.tutur3u.com` domain
+row is linked to the canonical `tuturuuu.com` row. Before attaching a routing
+rule to the inbound Worker on any domain, confirm that the Mail deployment has
+the matching ingestion secret and that the domain row is enabled.
 
-## Google Workspace shadow-ingestion migration
+## Production inbound path
 
-Do not onboard `tuturuuu.com` into Cloudflare Email Routing while Google
-Workspace still owns its apex MX records. Email Routing is enabled at the zone
-level before Cloudflare allows routing subdomains, so onboarding the production
-zone would replace and lock the Google MX records too early. Use the already
-onboarded staging zone as the shadow bridge instead:
+The `tuturuuu.com` MX records point to Cloudflare Email Routing. A routing rule
+or the zone's catch-all passes each message to the
+`tuturuuu-mail-email-routing` Worker, which stores the raw MIME and attachments
+in R2 and submits a signed event to `/api/v1/webhooks/mail/cloudflare`.
 
-- Cloudflare Email Routing is enabled for `ingest.tutur3u.com`; its routing DNS
-  records are managed and locked by Cloudflare.
-- A temporary exact-address routing rule may forward a pilot shadow address to
-  a verified test inbox. Replace this action with the deployed ingestion Worker
-  before starting a parity run.
-- Google Workspace has a recipient-address-map setting named
-  `Cloudflare shadow ingestion pilot`. Keep it disabled between tests. It must
-  map each selected `@tuturuuu.com` address to the same local part at
-  `@ingest.tutur3u.com`, retain the original Gmail destination, and add
-  `X-Gm-Original-To`.
-- The public `tuturuuu.com` MX records remain Google-only throughout the shadow
-  phase. Never publish Google and Cloudflare MX records together as a substitute
-  for dual delivery.
+- The Worker and the webhook share one HMAC secret: `MAIL_INGEST_SECRET` on the
+  Worker and `MAIL_CLOUDFLARE_INGEST_SECRET` on the Mail deployment.
+- The webhook checks the ingress domain, canonical domain, observed recipient
+  and local part again. It never infers a production domain from a subdomain.
+- A repeated delivery with the same mailbox and RFC `Message-ID` reuses the
+  existing message instead of raising thread counts.
+- `X-Gm-Original-To` matters only for mail that arrives through
+  `ingest.tutur3u.com`, where it preserves the original recipient.
 
-### Activation gates
+Never publish Google and Cloudflare MX records together as a substitute for
+dual delivery.
 
-Complete all of these before changing the temporary Cloudflare forwarding rule
-to the ingestion Worker or enabling the Google pilot:
+### Completed: Google Workspace shadow ingestion (historical)
 
-1. Canonicalize a trusted shadow recipient such as
-   `user@ingest.tutur3u.com` to `user@tuturuuu.com`. Preserve both addresses in
-   the ingestion event and accept `X-Gm-Original-To` only on the configured
-   shadow domain.
-2. Configure the same HMAC secret as `MAIL_INGEST_SECRET` on the Worker and
-   `MAIL_CLOUDFLARE_INGEST_SECRET` on the Mail deployment.
-3. Deploy the Worker with the private `tuturuuu-mail` R2 binding and confirm a
-   signed domain check and ingestion event reach the Mail webhook.
-4. Ensure Supabase has enabled domain metadata for the shadow and canonical
-   domains, including their explicit relationship. Do not infer an arbitrary
-   production domain from an inbound subdomain.
-5. Prove direct shadow delivery, raw MIME storage, body and attachment storage,
-   quarantine behavior, and duplicate retry before enabling Google delivery.
-
-The additive `add_mail_domain_canonical_relationship` migration installs this
-exact staging relationship. Apply it through the normal database release path;
-do not push it ad hoc from a workstation. The Worker derives the canonical
-recipient only after a signed domain check, and the webhook independently
-validates the ingress domain, canonical domain, observed recipient, and local
-part. Duplicate transport deliveries with the same mailbox and RFC
-`Message-ID` reuse the existing message instead of incrementing thread counts.
-
-### Rollout plan
-
-1. **Single-address pilot:** point one exact Cloudflare shadow rule at the
-   Worker, enable only the matching Google address-map entry, and send external
-   and internal test messages. The original Gmail delivery must remain enabled.
-2. **Shadow parity:** expand the explicit map to the active user, group, and
-   alias inventory. Run for at least three days and preferably seven. Compare
-   Google Email Log Search with Supabase ingestion records by authoritative
-   `Message-ID`, recipient, timestamp, raw MIME hash, attachment count, and
-   quarantine result.
-3. **Cutover readiness:** require no unexplained missing messages, idempotent
-   duplicate handling, correct canonical recipients, attachment parity, and an
-   alertable ingestion-latency baseline. Snapshot the Google MX records and
-   lower or verify their DNS TTL at least 24 hours before the change.
-4. **Apex cutover:** during a low-traffic window, onboard `tuturuuu.com` in
-   Cloudflare and route its intended addresses to the same Worker. Keep Google
-   Workspace and the shadow address map available for at least seven days so
-   senders using cached Google MX records still feed the Cloudflare ingestion
-   path.
-5. **Stabilization:** remove the temporary test forwarding destination only
-   after the Worker route is verified. Retire the Google shadow map after the
-   cached-MX window and parity checks are complete; migrate outbound transport
-   separately.
-
-### Rollback
-
-Restore the saved Google MX records first and wait for DNS confirmation. Keep
-the Google shadow map and Cloudflare staging subdomain available during
-rollback so messages delivered through either cached MX path still reach the
-same idempotent ingestion boundary. Change the Supabase inbound-provider flag
-only after DNS is serving the intended provider. A rollback must not delete R2
-objects, mail metadata, Google accounts, or the disabled pilot configuration.
-
-The initial transport smoke test used distinct subjects for Google outbound and
-Google-to-Cloudflare shadow delivery. Google delivered the original inbound
-message to the Workspace inbox, and Cloudflare recorded the mapped shadow copy
-as forwarded. After the test, the Google pilot setting was returned to its
-disabled state.
+Before the MX cutover, Google Workspace kept the apex MX and copied selected
+addresses to the same local part at `ingest.tutur3u.com`, so Mail could be
+compared with Gmail. The apex has since moved to Cloudflare Email Routing (seen
+in public DNS on 6 and 23 December 2026). The Google address map, its pilot
+rules and the "restore the Google MX first" rollback are not current steps. The
+`add_mail_domain_canonical_relationship` migration that links the two domains
+stays in use.
 
 ## Catch-all delivery
 
@@ -1105,11 +1045,16 @@ Catch-all routing is platform-operated because it affects an entire inbound
 domain. Root workspace admins manage it in Mail Settings → Delivery. The
 picker offers active mailboxes on the canonical domain. The
 root-managed `tutur3u.com` domain also offers active `tuturuuu.com` mailboxes.
-Exact-recipient delivery checks the canonical domain first, including the
-reviewer mailboxes. For managed employee addresses, both SES and Cloudflare
-require the current confirmed identity and active owned mailbox before delivery.
-An ineligible employee address or an active provisioning reservation never
-routes to catch-all. Unmanaged addresses use the domain's ordinary routing.
+The resolver tries, in order: the managed-employee rules, the exact mailbox on
+the canonical domain (including the reviewer mailboxes), a first mailbox for a
+confirmed account with that address, then the catch-all of the domain that
+received the message. An existing mailbox that is not active is never recreated,
+so its mail goes to the catch-all.
+For managed employee addresses, both SES and Cloudflare require the current
+confirmed identity and active owned mailbox before delivery. Offboarded and
+not-yet-started employee addresses go to the catch-all; any other ineligible
+employee address is refused.
+Unmanaged addresses use the domain's ordinary routing.
 Coverage lives in `inbound/ingest.test.ts` and `employee-finalization.sql`.
 The database audits each settings change with the actor and the before and after
 settings.
@@ -1121,32 +1066,24 @@ mailboxes. The Mail inbound resolver suite covers exact-recipient precedence.
 Administrators can save catch-all settings after both Mail and the paired-domain
 migration are live.
 
-Activate the bridge in this order:
+Activate the catch-all in this order:
 
 1. Apply the additive `mail_catch_all_delivery` migration through the normal
    database release process and deploy the matching Mail app and Email Routing
    Worker.
-2. Open Mail settings as a root workspace operator, select
-   `ingest.tutur3u.com`, choose the destination mailbox, and enable the logical
-   catch-all route. The initial pilot destination is
-   `<owner-mailbox>` when that mailbox exists.
-3. In Cloudflare Email Routing, select the already-onboarded
-   `ingest.tutur3u.com` subdomain and set its catch-all action to the
-   `tuturuuu-mail-email-routing` Worker. Keep explicit rules enabled; they take
-   precedence over catch-all.
-4. Send a unique random local part directly to the ingress subdomain. Confirm
-   the original recipient is visible in Mail, raw MIME and attachments are in
-   R2, and a retry does not create another message.
-5. In Google Admin, add a rule named `Tuturuuu Mail catch-all bridge` for
-   inbound **Unrecognized/Catch-all** recipients only. Replace only the
-   recipient domain with `ingest.tutur3u.com`, add `X-Gm-Original-To`, and leave
-   Users and Groups unchecked. This keeps recognized Google Workspace delivery
-   unchanged while preserving the unknown local part for Mail.
+2. Open Mail settings as a root workspace operator, select `tuturuuu.com`,
+   choose the destination mailbox, and enable the logical catch-all route. The
+   resolver reads the catch-all of the domain row that received the message, so
+   the `ingest.tutur3u.com` row affects only mail sent to that subdomain.
+3. In Cloudflare Email Routing for the `tuturuuu.com` zone, set the catch-all
+   action to the `tuturuuu-mail-email-routing` Worker. Keep explicit rules
+   enabled; they take precedence over catch-all.
+4. Send to a unique random local part. Confirm the original recipient is visible
+   in Mail, raw MIME and attachments are in R2, and a retry does not create
+   another message.
 
-Do not enable Cloudflare Email Routing on the `tuturuuu.com` apex while Google
-owns its MX records. To roll back, disable the Google unrecognized-recipient
-rule first, disable the Cloudflare subdomain catch-all second, and disable the
-logical Mail route last. Do not delete ingested metadata or R2 objects.
+To roll back, disable the logical catch-all in Mail first, then the zone's
+catch-all rule in Cloudflare. Do not delete ingested metadata or R2 objects.
 
 ## Provider rollout and rollback
 
@@ -1194,6 +1131,10 @@ mail for their addresses follows the domain catch-all to `<owner-mailbox>`.
 An existing inactive mailbox must not be recreated by automatic provisioning.
 This delivery policy does not grant the suspended user mailbox access.
 
+Inbound delivery matches the full address only. Mail does not resolve aliases,
+nicknames or `+tag` addresses, so any that Google used to accept for an active
+user now reach the catch-all. Inventory them when migrating a domain.
+
 Google Admin's available organization export may include all services rather
 than Gmail alone. Review the actual scope before starting it, obtain approval
 for non-mail data, and use only the mail portion for this migration. A scheduled
@@ -1233,8 +1174,9 @@ already present. Keep the source export until database counts, R2 objects, and
 an authenticated Mail reader sample all agree.
 
 Onboard Cloudflare **Email Sending** separately from **Email Routing**. Sending
-uses its bounce subdomain and DKIM records and can be prepared while the apex
-MX remains on Google. Verify the existing DMARC policy and reporting addresses
+uses its own bounce subdomain and DKIM records, so it does not depend on the
+apex MX. For `tuturuuu.com` the bounce subdomain is `cf-bounce.tuturuuu.com`.
+Verify the existing DMARC policy and reporting addresses
 after onboarding. Check the account's actual daily quota and the outbound
 message-size limit before switching the application provider; domain activation
 alone does not prove application sends or recipient delivery.
@@ -1243,9 +1185,9 @@ For `tuturuuu.com`, the requested catch-all destination is
 `<owner-mailbox>`. Configure the logical Mail destination first, route the
 Cloudflare catch-all to the ingestion Worker, and retain explicit recipient
 routes. Prove delivery to a new random local part, the preserved original
-recipient, attachment storage, and duplicate handling before enabling the Google
-catch-all bridge or changing the apex MX. Never use SMTP forwarding back to the
-same domain as a substitute for internal mailbox ingestion.
+recipient, attachment storage, and duplicate handling after every change. Never
+use SMTP forwarding back to the same domain as a substitute for internal mailbox
+ingestion.
 
 ### Smart labels and AI-assisted drafting
 
