@@ -58,9 +58,8 @@ balances, budget progress, transaction amounts, and checkpoint totals. The
 eye control updates all Finance screens and remembers the choice on the device.
 Read-only amounts, previews, and suggestions follow this setting. An amount field
 shows its value while it has editing focus, and masks it again when focus leaves.
-The budget summary covers active monthly budgets in the workspace currency.
-It omits workspace-wide budgets when their spending can combine different
-wallet currencies.
+The budget summary covers active monthly budgets, with one card for each budget
+currency.
 Offline budget edits stay pending until the server confirms them.
 Transaction totals use the server ledger figures, which follow the server's
 transaction visibility and filter rules.
@@ -1514,8 +1513,13 @@ since the start date and is not for display.
 `finance_budgets.currency` is the currency the limit was entered in. It is set
 once, when the budget is created, and stays when the report currency changes. To
 use another currency, create a new budget. The form names the currency before
-saving, and a request without one gets the report currency. Budgets from before
-the column got the report currency their workspace had when the migration ran.
+saving. A request without one comes from an older app, which shows the workspace
+currency next to the limit, or USD without one, so the budget gets that currency
+and the answer names it.
+
+Limits from before the column were compared with plain wallet amounts. They got
+the currency of their wallet, or the one all wallets of the workspace share, and
+otherwise the report currency at the time of the migration.
 
 Spending is converted into the currency of each budget at the rate of its day.
 When some spending has no rate, the budget is marked with `is_incomplete`, on web

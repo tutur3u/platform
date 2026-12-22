@@ -287,6 +287,25 @@ describe('budget routes', () => {
     });
   });
 
+  it('names the currency the database chose when none was sent', async () => {
+    mocks.budgetInsertSingle.mockResolvedValue({
+      data: { currency: 'VND', id: 'budget-1', spent: 0 },
+      error: null,
+    });
+    mocks.budgetStatusRpc.mockResolvedValue({ data: [], error: null });
+
+    const { POST } =
+      await import('@/app/api/v1/workspaces/[wsId]/finance/budgets/route');
+    const response = await POST(newBudget(), {
+      params: Promise.resolve({ wsId: 'ws-1' }),
+    });
+
+    // The database takes the workspace currency, not the report currency.
+    expect(mocks.budgetInsert.mock.calls[0]?.[0].currency).toBeUndefined();
+    expect(mocks.reportCurrencyRpc).not.toHaveBeenCalled();
+    await expect(response?.json()).resolves.toMatchObject({ currency: 'VND' });
+  });
+
   it('refuses a currency that is not a code', async () => {
     const { POST } =
       await import('@/app/api/v1/workspaces/[wsId]/finance/budgets/route');

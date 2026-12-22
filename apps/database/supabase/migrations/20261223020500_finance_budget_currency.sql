@@ -2,14 +2,18 @@
 -- can change with the next transaction, and a limit without its own currency
 -- would then be read in another one and stop warning.
 --
--- Existing budgets take the report currency their workspace has now. Spending
--- is converted into the currency of each budget at the rate of its own day, by
--- the rules of 20261223011900_finance_report_currency.sql. An amount without a
--- rate cannot be added, so the budget is then marked as incomplete.
+-- Until now a limit was compared with the plain wallet amounts. An existing budget
+-- therefore takes the currency of its wallet, or the one that all wallets of the
+-- workspace share. Only where several currencies were added up, or no wallet names
+-- one, does it take the report currency. Spending is converted into the currency
+-- of each budget at the rate of its own day, by the rules of
+-- 20261223011900_finance_report_currency.sql. An amount without a rate cannot be
+-- added, so the budget is then marked as incomplete.
 -- Requires 20261223012000_finance_budget_current_period.sql.
 --
--- An application that does not send a currency keeps working: a new budget
--- takes the report currency. Safe to apply again: a stored currency stays.
+-- An application that does not send a currency keeps working: a new budget takes
+-- the workspace currency, which those applications show next to the limit. Safe to
+-- apply again: a stored currency stays.
 -- Rollback: apps/database/rollbacks/20261223020500_finance_budget_currency.rollback.sql
 set local lock_timeout = '5s';
 
@@ -18,44 +22,58 @@ alter table public.finance_budgets add column if not exists currency text;
 do $$
 declare
   filled bigint;
+  by_wallet bigint;
   unnamed bigint;
 begin
-  -- Without a workspace currency, a used wallet or one currency for all wallets,
-  -- nothing names one and the report uses USD, as the application does. The
-  -- notice counts those budgets, so that somebody can check them.
-  select count(*), count(*) filter (
-    where not exists (
-      select 1 from public.workspace_configs config
-      where config.ws_id = budget.ws_id
-        and config.id = 'DEFAULT_CURRENCY'
-        and upper(btrim(config.value)) ~ '^[A-Z]{3}$'
-    ) and not exists (
-      select 1 from private.workspace_wallets wallet
-      join public.wallet_transactions txn on txn.wallet_id = wallet.id
-      where wallet.ws_id = budget.ws_id and wallet.currency is not null
-    ) and (
-      select count(distinct upper(wallet.currency))
-      from private.workspace_wallets wallet
-      where wallet.ws_id = budget.ws_id
-    ) <> 1
-  )
-  into filled, unnamed
+  -- A budget whose used wallets, or else all its wallets, share a currency gets
+  -- that one. The others get the report currency, which is USD when nothing names
+  -- one. The notice counts each kind, so that somebody can check them.
+  select count(*),
+    count(*) filter (where covered.used = 1 or covered.named = 1),
+    count(*) filter (
+      where covered.used = 0 and covered.named <> 1 and not exists (
+        select 1 from public.workspace_configs config
+        where config.ws_id = budget.ws_id
+          and config.id = 'DEFAULT_CURRENCY'
+          and upper(btrim(config.value)) ~ '^[A-Z]{3}$'
+      )
+    )
+  into filled, by_wallet, unnamed
   from public.finance_budgets budget
+  cross join lateral (
+    select count(distinct upper(wallet.currency)) as named,
+      count(distinct upper(wallet.currency)) filter (
+        where exists (
+          select 1 from public.wallet_transactions txn
+          where txn.wallet_id = wallet.id
+        )
+      ) as used
+    from private.workspace_wallets wallet
+    where wallet.ws_id = budget.ws_id
+      and (budget.wallet_id is null or wallet.id = budget.wallet_id)
+  ) covered
   where budget.currency is null;
 
+  -- With one wallet given, the report currency is the currency of that wallet.
   update public.finance_budgets budget
   set currency = report.currency
   from (
-    select missing.ws_id, private.finance_report_currency(missing.ws_id) as currency
+    select missing.ws_id, missing.wallet_id,
+      private.finance_report_currency(
+        missing.ws_id,
+        case when missing.wallet_id is not null then array[missing.wallet_id] end
+      ) as currency
     from (
-      select distinct ws_id from public.finance_budgets where currency is null
+      select distinct ws_id, wallet_id
+      from public.finance_budgets where currency is null
     ) missing
   ) report
   where report.ws_id = budget.ws_id
+    and report.wallet_id is not distinct from budget.wallet_id
     and budget.currency is null;
 
-  raise notice 'finance_budgets.currency: % filled, % of them USD because nothing names a currency',
-    filled, unnamed;
+  raise notice 'finance_budgets.currency: % wallet currency, % report currency, % USD because nothing names one',
+    by_wallet, filled - by_wallet - unnamed, unnamed;
 end;
 $$;
 
@@ -63,11 +81,17 @@ alter table public.finance_budgets
   alter column currency set not null,
   drop constraint if exists finance_budgets_currency_check,
   add constraint finance_budgets_currency_check
-    check (currency <> '' and currency = upper(currency));
+    check (currency <> '' and currency = upper(currency)),
+  drop constraint if exists currency_strict_length_check,
+  add constraint currency_strict_length_check check (char_length(currency) <= 10),
+  drop constraint if exists currency_strict_bytes_check,
+  add constraint currency_strict_bytes_check check (octet_length(currency) <= 40);
 
 comment on column public.finance_budgets.currency is
   'Currency of amount, and of the spending that private.get_finance_budget_periods compares with it. Set once, when the budget is created.';
 
+-- The workspace currency, or USD, is what an application without this column shows
+-- next to the limit. The report currency can be another one.
 create or replace function private.set_finance_budget_currency()
 returns trigger
 language plpgsql
@@ -75,7 +99,16 @@ security invoker
 set search_path = pg_catalog, pg_temp
 as $$
 begin
-  new.currency := private.finance_report_currency(new.ws_id);
+  new.currency := coalesce(
+    (
+      select upper(btrim(config.value))
+      from public.workspace_configs config
+      where config.ws_id = new.ws_id
+        and config.id = 'DEFAULT_CURRENCY'
+        and upper(btrim(config.value)) ~ '^[A-Z]{3}$'
+    ),
+    'USD'
+  );
   return new;
 end;
 $$;
