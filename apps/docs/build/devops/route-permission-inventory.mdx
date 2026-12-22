@@ -1,6 +1,6 @@
 ---
 title: Route permission inventory
-description: What the nightly API route authorization scan accepts, and what it cannot see.
+description: What the API route authorization scan accepts, and what it cannot see.
 ---
 
 The daily `route-permissions.yaml` workflow runs
@@ -38,6 +38,18 @@ and none of those routes counts as reviewed until the file is reviewed again.
 Before you update a digest there, check the change against every route in the
 finding. The new review holds for all of them. The baseline never covers a
 shared file.
+
+## Pull requests and pushes
+
+The same workflow checks each pull request and each push to `main`. It fails for
+the routes and shared files the change touches, and for a finding the base does
+not have, such as a guard removed from a module that a route delegates to. It
+does not fail for older findings elsewhere. The daily run reports those.
+
+The check, its lists and its baseline come from the base commit. A change that
+edits them runs the base version first and then its own version, because a
+review can only be renewed by such an edit. The log names every file that only
+the base version reports. The code owner confirms each of them before approval.
 
 ## Fixing a finding
 

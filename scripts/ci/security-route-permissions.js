@@ -258,14 +258,15 @@ function scanInventory(root = process.cwd()) {
     'git',
     [
       'ls-files',
+      '-z',
       '--',
       'apps/*/src/app/api/**/route.*',
       'apps/*/src/legacy-api-routes/**/route.*',
     ],
     { cwd: root, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 }
   )
-    .trim()
-    .split('\n');
+    .split('\0')
+    .filter(Boolean);
   const entries = [];
   let reviewedSignedInCount = 0;
   const now = Date.now();
