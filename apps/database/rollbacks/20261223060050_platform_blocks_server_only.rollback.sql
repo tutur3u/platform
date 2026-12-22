@@ -11,27 +11,27 @@ set local statement_timeout = '60s';
 create policy "Allow root workspace users to manage blocked_ips"
 on public.blocked_ips for all to authenticated
 using (exists (
-  select 1 from public.workspace_user_linked_users as link
-  where link.platform_user_id = (select auth.uid())
-    and link.ws_id = '00000000-0000-0000-0000-000000000000'::uuid
+  select 1 from public.workspace_user_linked_users
+  where workspace_user_linked_users.platform_user_id = (select auth.uid())
+    and workspace_user_linked_users.ws_id = '00000000-0000-0000-0000-000000000000'::uuid
 ))
 with check (exists (
-  select 1 from public.workspace_user_linked_users as link
-  where link.platform_user_id = (select auth.uid())
-    and link.ws_id = '00000000-0000-0000-0000-000000000000'::uuid
+  select 1 from public.workspace_user_linked_users
+  where workspace_user_linked_users.platform_user_id = (select auth.uid())
+    and workspace_user_linked_users.ws_id = '00000000-0000-0000-0000-000000000000'::uuid
 ));
 
 create policy "Allow users from root workspace to manage the blacklist"
 on public.email_blacklist for all to authenticated
 using (exists (
-  select 1 from public.workspace_user_linked_users as link
-  where link.platform_user_id = (select auth.uid())
-    and link.ws_id = '00000000-0000-0000-0000-000000000000'::uuid
+  select 1 from public.workspace_user_linked_users
+  where workspace_user_linked_users.platform_user_id = (select auth.uid())
+    and workspace_user_linked_users.ws_id = '00000000-0000-0000-0000-000000000000'::uuid
 ))
 with check (exists (
-  select 1 from public.workspace_user_linked_users as link
-  where link.platform_user_id = (select auth.uid())
-    and link.ws_id = '00000000-0000-0000-0000-000000000000'::uuid
+  select 1 from public.workspace_user_linked_users
+  where workspace_user_linked_users.platform_user_id = (select auth.uid())
+    and workspace_user_linked_users.ws_id = '00000000-0000-0000-0000-000000000000'::uuid
 ));
 
 grant select, insert, update, delete on table

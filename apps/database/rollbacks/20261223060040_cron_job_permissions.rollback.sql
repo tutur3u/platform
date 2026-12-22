@@ -12,12 +12,12 @@ drop policy workspace_cron_executions_select_permitted on public.workspace_cron_
 create policy "Enable all access for workspace members"
 on public.workspace_cron_executions for all to authenticated
 using (exists (
-  select 1 from public.workspace_cron_jobs as job
-  where job.id = workspace_cron_executions.job_id
+  select 1 from public.workspace_cron_jobs as wcj
+  where wcj.id = workspace_cron_executions.job_id
 ))
 with check (exists (
-  select 1 from public.workspace_cron_jobs as job
-  where job.id = workspace_cron_executions.job_id
+  select 1 from public.workspace_cron_jobs as wcj
+  where wcj.id = workspace_cron_executions.job_id
 ));
 
 drop policy workspace_cron_jobs_select_permitted on public.workspace_cron_jobs;
