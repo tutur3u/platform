@@ -40,6 +40,9 @@ export interface UseAnalyticsFiltersReturn
   suggestedInterval: ChartInterval;
 }
 
+const toCalendarDate = (value: string | null) =>
+  value && dayjs(value).format('YYYY-MM-DD');
+
 const DATE_PRESETS: Record<
   DatePreset,
   { label: string; getRange: () => DateRange }
@@ -193,11 +196,12 @@ export function useAnalyticsFilters(
     return 'Custom range';
   }, [state.dateRange, state.preset]);
 
-  // API-friendly date range (converts ISO strings to proper format)
+  // The calendar dates the viewer picked. An instant would name another day to
+  // a server in UTC: 1 January in Vietnam starts on 31 December there.
   const apiDateRange = useMemo<DateRange>(
     () => ({
-      startDate: state.dateRange.startDate,
-      endDate: state.dateRange.endDate,
+      startDate: toCalendarDate(state.dateRange.startDate),
+      endDate: toCalendarDate(state.dateRange.endDate),
     }),
     [state.dateRange]
   );

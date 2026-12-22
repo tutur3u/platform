@@ -84,6 +84,22 @@ describe('AnalyticsPage', () => {
     await waitFor(() => expectLastRequests(false));
   });
 
+  it('asks for calendar dates and names the viewer time zone', async () => {
+    renderPage();
+    await waitFor(() => expectLastRequests(true));
+
+    const date = expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/);
+    for (const request of [mocks.summary, mocks.balance])
+      expect(request).toHaveBeenLastCalledWith(
+        'ws-1',
+        expect.objectContaining({ endDate: date, startDate: date })
+      );
+    expect(mocks.summary).toHaveBeenLastCalledWith(
+      'ws-1',
+      expect.objectContaining({ timezone: expect.any(String) })
+    );
+  });
+
   it('excludes confidential rows without masking the remaining amounts', async () => {
     setPreference('include-confidential', false);
     renderPage();

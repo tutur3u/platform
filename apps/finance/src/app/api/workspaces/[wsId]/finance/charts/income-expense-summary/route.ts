@@ -1,4 +1,8 @@
 import { MAX_COLOR_LENGTH } from '@tuturuuu/utils/constants';
+import { isValidTimezone } from '@tuturuuu/utils/timezone';
+import dayjs from 'dayjs';
+import timezonePlugin from 'dayjs/plugin/timezone';
+import utc from 'dayjs/plugin/utc';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import {
@@ -7,6 +11,9 @@ import {
   validateFinanceDateRange,
 } from '../../date-range';
 import { requireFinanceStatsAccess } from '../access';
+
+dayjs.extend(utc);
+dayjs.extend(timezonePlugin);
 
 const pointSchema = z.object({
   period: z.string(),
@@ -34,6 +41,12 @@ const querySchema = z.object({
     .default('true')
     .transform((v) => v === 'true'),
   interval: z.enum(['daily', 'monthly']).default('daily'),
+  timezone: z
+    .string()
+    .max(MAX_COLOR_LENGTH)
+    .refine(isValidTimezone)
+    .optional()
+    .catch(undefined),
 });
 
 interface Params {
@@ -42,24 +55,37 @@ interface Params {
   }>;
 }
 
+type SummaryArgs = {
+  _actor_id: string;
+  _end_date?: string;
+  _interval: 'daily' | 'monthly';
+  _start_date?: string;
+  _ws_id: string;
+  include_confidential: boolean;
+};
+
 type IncomeExpenseSummaryPrivateClient = {
   schema(schema: 'private'): {
     rpc(
-      fn: 'get_income_expense_chart_summary',
-      args: {
-        _actor_id: string;
-        _end_date?: string;
-        _interval: 'daily' | 'monthly';
-        _start_date?: string;
-        _ws_id: string;
-        include_confidential: boolean;
-      }
+      fn:
+        | 'get_income_expense_chart_summary'
+        | 'get_income_expense_chart_summary_v2',
+      args: SummaryArgs & { _timezone?: string }
     ): Promise<{
       data: unknown;
-      error: { message?: string } | null;
+      error: { code?: string; message?: string } | null;
     }>;
   };
 };
+
+/** The calendar date a client asked for, as `YYYY-MM-DD`. */
+function toCalendarDate(value: string | null | undefined, timezone: string) {
+  const text = value?.trim();
+  if (!text) return undefined;
+  return z.iso.date().safeParse(text).success
+    ? text
+    : dayjs(text).tz(timezone).format('YYYY-MM-DD');
+}
 
 export async function GET(
   req: Request,
@@ -74,6 +100,7 @@ export async function GET(
       endDate: searchParams.get('endDate'),
       includeConfidential: searchParams.get('includeConfidential') ?? undefined,
       interval: searchParams.get('interval') ?? undefined,
+      timezone: searchParams.get('timezone') ?? undefined,
     });
 
     if (!parsed.success) {
@@ -83,7 +110,8 @@ export async function GET(
       );
     }
 
-    const { startDate, endDate, includeConfidential, interval } = parsed.data;
+    const { startDate, endDate, includeConfidential, interval, timezone } =
+      parsed.data;
     const dateRangeValidation = validateFinanceDateRange({
       endDate,
       maxDays:
@@ -104,18 +132,30 @@ export async function GET(
     if (access.response) return access.response;
     const { normalizedWsId, sbAdmin, user } = access.context;
 
-    const { data, error } = await (
-      sbAdmin as unknown as IncomeExpenseSummaryPrivateClient
+    const db = (sbAdmin as unknown as IncomeExpenseSummaryPrivateClient).schema(
+      'private'
+    );
+    const args: SummaryArgs = {
+      _actor_id: user.id,
+      _ws_id: normalizedWsId,
+      _start_date: toCalendarDate(startDate, timezone ?? 'UTC'),
+      _end_date: toCalendarDate(endDate, timezone ?? 'UTC'),
+      include_confidential: includeConfidential,
+      _interval: interval,
+    };
+    let { data, error } = await db.rpc('get_income_expense_chart_summary_v2', {
+      ...args,
+      _timezone: timezone,
+    });
+    // A database without the local-day version still groups by UTC day.
+    if (
+      error?.code === 'PGRST202' &&
+      error.message?.includes('get_income_expense_chart_summary_v2')
     )
-      .schema('private')
-      .rpc('get_income_expense_chart_summary', {
-        _actor_id: user.id,
-        _ws_id: normalizedWsId,
-        _start_date: startDate || undefined,
-        _end_date: endDate || undefined,
-        include_confidential: includeConfidential,
-        _interval: interval,
-      });
+      ({ data, error } = await db.rpc(
+        'get_income_expense_chart_summary',
+        args
+      ));
 
     if (error) throw error;
 

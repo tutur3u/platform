@@ -6,6 +6,7 @@ import {
   listFinanceIncomeExpenseSummary,
 } from '@tuturuuu/internal-api/finance';
 import { cn } from '@tuturuuu/utils/format';
+import { getBrowserTimezone } from '@tuturuuu/utils/timezone';
 import { useTranslations } from 'next-intl';
 import { useAnalyticsFilters } from '../../../../hooks/use-analytics-filters';
 import { Skeleton } from '../../skeleton';
@@ -56,6 +57,7 @@ export default function AnalyticsPage({
         includeConfidential,
         interval: summaryInterval,
         startDate: filters.apiDateRange.startDate,
+        timezone: getBrowserTimezone(),
       }),
     staleTime: 30_000,
   });
@@ -102,8 +104,9 @@ export default function AnalyticsPage({
         <InventoryProviderSummary
           canManageFinance={canManageFinance}
           currency={currency}
-          endDate={filters.apiDateRange.endDate}
-          startDate={filters.apiDateRange.startDate}
+          // Inventory filters by exact moments, not calendar dates.
+          endDate={filters.dateRange.endDate}
+          startDate={filters.dateRange.startDate}
           wsId={wsId}
         />
         <IncomeExpenseChart

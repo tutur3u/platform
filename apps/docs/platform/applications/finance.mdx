@@ -1350,6 +1350,24 @@ presence of malformed customer timestamps remain unproven.
 locales and preview modes, malformed date boundaries, missing dates, and valid
 formatting. Source checks do not establish a live customer export or deployment.
 
+## Calendar days in Finance reports
+
+### Product decision: reports use the workspace's own days
+
+The analytics income and expense summary, its months and its opening and
+closing balances change at midnight in the workspace's time zone. A workspace
+set to `auto` uses the viewer's time zone, and UTC applies when neither is
+known. Clients send calendar dates, not instants, because 1 January in Vietnam
+is still 31 December in UTC.
+
+Exceptions: the balance trend takes the same dates but still closes each day at
+midnight UTC, and the mobile app sends no time zone, so it uses UTC in a
+workspace set to `auto`.
+
+Regression coverage: `finance-chart-summary-local-days.sql`, the
+`income-expense-summary` route test, `use-analytics-filters.test.ts` and
+`analytics-page.test.tsx`.
+
 ## Finance aggregate access and budget calculations
 
 Budget spending sums expenses only through wallets in the budget workspace.

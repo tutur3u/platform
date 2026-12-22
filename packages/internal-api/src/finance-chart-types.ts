@@ -44,6 +44,8 @@ export type FinanceIncomeExpenseSummaryInterval = 'daily' | 'monthly';
 
 export type FinanceIncomeExpenseSummaryQuery = FinanceChartRangeQuery & {
   interval: FinanceIncomeExpenseSummaryInterval;
+  /** The viewer's IANA time zone, for workspaces without one of their own. */
+  timezone?: string;
 };
 
 export type FinanceBalanceAtDateQuery = {
