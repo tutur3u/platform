@@ -2,7 +2,7 @@
 
 import type { Wallet } from '@tuturuuu/types/primitives/Wallet';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, Link2, RefreshCw, Unlink } from '@tuturuuu/icons';
+import { AlertTriangle, Link2, RefreshCw } from '@tuturuuu/icons';
 import {
   bulkLinkInventoryFinanceEntries,
   bulkUnlinkInventoryFinanceEntries,
@@ -34,6 +34,8 @@ import {
   InventoryReconciliationEntryRow,
   inventoryProviderTranslationKey,
 } from './inventory-reconciliation-entry-row';
+import { InventoryUnlinkButton } from './inventory-unlink-button';
+import { useFinanceDeleteError } from '../use-finance-delete-error';
 import { selectableWallets } from '../wallets/wallet-archive';
 
 const ALL = 'all';
@@ -60,6 +62,7 @@ export function InventoryReconciliationPanel({
 }) {
   const t = useTranslations('inventory-finance-reconciliation');
   const queryClient = useQueryClient();
+  const deleteErrorText = useFinanceDeleteError();
   const [provider, setProvider] = useState<
     InventoryFinanceProvider | typeof ALL
   >(ALL);
@@ -141,7 +144,8 @@ export function InventoryReconciliationPanel({
       toast.success(t('bulk_unlink_success'));
       await invalidate();
     },
-    onError: () => toast.error(t('bulk_action_error')),
+    onError: (error) =>
+      toast.error(deleteErrorText(error, t('bulk_action_error'))),
   });
   const applyDefaultsMutation = useMutation({
     mutationFn: async () => {
@@ -337,15 +341,11 @@ export function InventoryReconciliationPanel({
             {t('selected_count', { count: selectedIds.length })}
           </Badge>
           {status === 'linked' ? (
-            <Button
+            <InventoryUnlinkButton
+              count={selectedIds.length}
               disabled={isMutating}
-              onClick={() => unlinkMutation.mutate()}
-              size="sm"
-              variant="destructive"
-            >
-              <Unlink />
-              {t('unlink')}
-            </Button>
+              onConfirm={() => unlinkMutation.mutate()}
+            />
           ) : (
             <>
               <Select value={walletId} onValueChange={setWalletId}>

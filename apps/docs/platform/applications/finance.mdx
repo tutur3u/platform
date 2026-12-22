@@ -502,8 +502,11 @@ clearing, a subsequent edit before mutation execution, and retargeting before co
   `409 PAYMENT_HAS_INVOICE`. So does a transfer when its other side belongs to
   one, because both sides are deleted together. Deleting the invoice still
   deletes its payment. The answer includes `invoiceId` only for members with
-  `view_invoices`, and the web app then links to the invoice. Bulk unlinking of
-  inventory entries follows the same rule, because it deletes their payments.
+  `view_invoices`, and the web app then links to the invoice.
+- **Unlinking inventory entries:** this deletes their payments, the other side of
+  a transfer and any debt or loan payment, so a dialog says so first. An entry
+  whose payment, or the other side of its transfer, belongs to an invoice answers
+  `409 PAYMENT_HAS_INVOICE` without an `invoiceId`, and nothing is unlinked.
 - **Files:** the files of a transaction are removed after the transaction, so a
   refused delete keeps them. A file that cannot be removed is logged with its
   transaction and workspace id, and the delete still succeeds.
