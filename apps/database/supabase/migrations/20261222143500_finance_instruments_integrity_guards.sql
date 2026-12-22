@@ -11,6 +11,7 @@ set local statement_timeout = '30s';
 -- Stop before changing anything unless the earlier instrument migrations are all
 -- here. Reads the catalogs only and repairs nothing. A clean run is the evidence
 -- that the tables, triggers, row security and grants below are in place.
+-- tuturuuu: reviewed(dynamic-sql-review): read-only catalog check that raises or does nothing; static SQL, no EXECUTE, no GRANT or REVOKE.
 do $base$
 declare
   v_problems text;
@@ -285,6 +286,43 @@ create trigger finance_instrument_tx_zz_currency_tr
   before insert or update on private.finance_instrument_transactions
   for each row execute function private.trg_finance_instrument_tx_currency();
 
+-- A coupon counts at its own amount when the sale is priced, so an existing
+-- posting linked to it must be for exactly that amount.
+create function private.trg_finance_instrument_tx_coupon_amount()
+returns trigger
+language plpgsql
+security invoker
+set search_path = pg_catalog, pg_temp
+as $$
+begin
+  if exists (
+    select 1
+    from private.finance_instrument_coupons c
+    join public.wallet_transactions wt on wt.id = new.transaction_id
+    where c.ws_id = new.ws_id
+      and c.id = new.coupon_id
+      and wt.amount::numeric is distinct from c.amount::numeric
+  ) then
+    raise exception using
+      errcode = '22023',
+      message = 'Linked transaction amount must match the coupon amount';
+  end if;
+  return new;
+end;
+$$;
+
+revoke all on function private.trg_finance_instrument_tx_coupon_amount()
+  from public, anon, authenticated;
+grant execute on function private.trg_finance_instrument_tx_coupon_amount()
+  to service_role;
+
+-- Named to run last, after the ownership and currency checks.
+create trigger finance_instrument_tx_zz_linked_amount_tr
+  before insert or update on private.finance_instrument_transactions
+  for each row
+  when (new.role = 'coupon')
+  execute function private.trg_finance_instrument_tx_coupon_amount();
+
 -- Coupons: the receiving wallet may be stored before anything is posted, so it
 -- is checked here too. A coupon paid on or before a sale belongs to the lot that
 -- was sold: recorded on the lot holding the rest, the sold certificate's
@@ -352,6 +390,75 @@ create trigger finance_instrument_coupon_guard_tr
   before insert or update of lot_id, pay_date, status, receiving_wallet_id
   on private.finance_instrument_coupons
   for each row execute function private.trg_finance_instrument_coupon_guard();
+
+-- Sales: a sale deducts the coupons received up to its date. Dated before a
+-- coupon the holder already received, it would never deduct that coupon. Dated
+-- before the sale that opened this lot, it would sell certificates out of order.
+create function private.trg_finance_instrument_disposal_guard()
+returns trigger
+language plpgsql
+security invoker
+set search_path = pg_catalog, pg_temp
+as $$
+declare
+  v_chain uuid[];
+begin
+  if new.status = 'void' then
+    return new;
+  end if;
+
+  with recursive chain as (
+    select l.id as lot_id, l.parent_lot_id
+    from private.finance_instrument_lots l
+    where l.ws_id = new.ws_id and l.id = new.lot_id
+    union
+    select p.id, p.parent_lot_id
+    from private.finance_instrument_lots p
+    join chain c on c.parent_lot_id = p.id
+    where p.ws_id = new.ws_id
+  )
+  select array_agg(lot_id) into v_chain from chain;
+
+  if exists (
+    select 1
+    from private.finance_instrument_coupons c
+    where c.ws_id = new.ws_id
+      and c.lot_id = any (v_chain)
+      and c.status = 'received'
+      and c.pay_date > new.disposal_date
+  ) then
+    raise exception using
+      errcode = '55000',
+      message = 'Cannot record sale before a coupon already received; void that coupon first';
+  end if;
+
+  if exists (
+    select 1
+    from private.finance_instrument_disposals d
+    where d.ws_id = new.ws_id
+      and d.lot_id = any (v_chain)
+      and d.id <> new.id
+      and d.status = 'settled'
+      and d.disposal_date > new.disposal_date
+  ) then
+    raise exception using
+      errcode = '55000',
+      message = 'Cannot record sale before an earlier sale of this holding; use that sale date or later';
+  end if;
+
+  return new;
+end;
+$$;
+
+revoke all on function private.trg_finance_instrument_disposal_guard()
+  from public, anon, authenticated;
+grant execute on function private.trg_finance_instrument_disposal_guard()
+  to service_role;
+
+create trigger finance_instrument_disposal_guard_tr
+  before insert or update of lot_id, disposal_date, status
+  on private.finance_instrument_disposals
+  for each row execute function private.trg_finance_instrument_disposal_guard();
 
 -- A lot opened by a partial sale holds the certificates that were not sold.
 -- While that sale stands, voiding the lot would erase them. Voiding the sale

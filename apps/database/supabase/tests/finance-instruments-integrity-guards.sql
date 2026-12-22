@@ -1,10 +1,11 @@
 -- Finance instruments integrity guards: wallet currency, voiding a lot opened by
--- a partial sale, late coupons on that lot, and rates finer than 0.01%.
+-- a partial sale, late coupons on that lot, backdated sales, linked coupon
+-- amounts, and rates finer than 0.01%.
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(26);
+select plan(33);
 
 -- What a call would do: 'accepted', or the error it raises. The call is always
 -- rolled back, so one missing guard cannot change the result of a later check.
@@ -36,7 +37,9 @@ insert into private.workspace_wallets (id, ws_id, name, type, currency, balance)
 -- Postings a borrowed link could point at.
 insert into public.wallet_transactions (id, amount, description, taken_at, wallet_id, platform_creator_id) values
   ('16817000-0000-4000-8000-000000009001', -300000000, 'Synthetic USD purchase', '2026-01-10', '16817000-0000-4000-8000-000000000103', '16817000-0000-4000-8000-000000000001'),
-  ('16817000-0000-4000-8000-000000009002', 8000000, 'Synthetic USD coupon', '2026-05-10', '16817000-0000-4000-8000-000000000103', '16817000-0000-4000-8000-000000000001');
+  ('16817000-0000-4000-8000-000000009002', 8000000, 'Synthetic USD coupon', '2026-05-10', '16817000-0000-4000-8000-000000000103', '16817000-0000-4000-8000-000000000001'),
+  ('16817000-0000-4000-8000-000000009003', 8000000, 'Synthetic VND coupon for two', '2026-05-10', '16817000-0000-4000-8000-000000000102', '16817000-0000-4000-8000-000000000001'),
+  ('16817000-0000-4000-8000-000000009004', 12000000, 'Synthetic VND coupon for three', '2026-05-10', '16817000-0000-4000-8000-000000000102', '16817000-0000-4000-8000-000000000001');
 
 -- 1. Wallet currency
 select is(
@@ -168,6 +171,27 @@ select is(
   'a coupon cannot link an existing USD posting'
 );
 
+select is(
+  pg_temp.outcome($$select private.record_finance_instrument_coupon(
+    '16817000-0000-4000-8000-000000000010', '16817000-0000-4000-8000-000000000001',
+    '16817000-0000-4000-8000-000000002000', '16817000-0000-4000-8000-000000001001',
+    date '2026-05-10', 4000000, null, 'manual', 'received', null,
+    '16817000-0000-4000-8000-000000009003'
+  )$$),
+  '22023: Linked transaction amount must match the coupon amount',
+  'a coupon of 12,000,000 cannot link a posting of 8,000,000'
+);
+select is(
+  pg_temp.outcome($$select private.record_finance_instrument_coupon(
+    '16817000-0000-4000-8000-000000000010', '16817000-0000-4000-8000-000000000001',
+    '16817000-0000-4000-8000-000000002000', '16817000-0000-4000-8000-000000001001',
+    date '2026-05-10', 4000000, null, 'manual', 'received', null,
+    '16817000-0000-4000-8000-000000009004'
+  )$$),
+  'accepted',
+  'a coupon can link a posting of its own amount'
+);
+
 -- Sales
 select is(
   pg_temp.outcome($$select private.dispose_finance_instrument_lot(
@@ -190,6 +214,26 @@ select lives_ok(
 create temporary table child as
 select child_lot_id as id from private.finance_instrument_disposals
 where id = '16817000-0000-4000-8000-000000003001';
+
+-- 5. Backdated sales, checked against earlier sales and received coupons
+select is(
+  pg_temp.outcome($$select private.dispose_finance_instrument_lot(
+    '16817000-0000-4000-8000-000000000010', '16817000-0000-4000-8000-000000000001',
+    '16817000-0000-4000-8000-000000003003', (select id from child),
+    date '2026-07-09', 1, 'Synthetic Buyer', '16817000-0000-4000-8000-000000000102'
+  )$$),
+  '55000: Cannot record sale before an earlier sale of this holding; use that sale date or later',
+  'the rest cannot be sold on a day before the first sale'
+);
+select is(
+  pg_temp.outcome($$select private.dispose_finance_instrument_lot(
+    '16817000-0000-4000-8000-000000000010', '16817000-0000-4000-8000-000000000001',
+    '16817000-0000-4000-8000-000000003003', (select id from child),
+    date '2026-07-10', 1, 'Synthetic Buyer', '16817000-0000-4000-8000-000000000102'
+  )$$),
+  'accepted',
+  'the rest can be sold on the day of the first sale'
+);
 
 -- 2. Voiding the lot that holds the unsold certificates
 select is(
@@ -229,6 +273,25 @@ select lives_ok(
   'a coupon paid after the sale is recorded on the remaining lot'
 );
 
+select is(
+  pg_temp.outcome($$select private.dispose_finance_instrument_lot(
+    '16817000-0000-4000-8000-000000000010', '16817000-0000-4000-8000-000000000001',
+    '16817000-0000-4000-8000-000000003003', (select id from child),
+    date '2026-07-10', 1, 'Synthetic Buyer', '16817000-0000-4000-8000-000000000102'
+  )$$),
+  '55000: Cannot record sale before a coupon already received; void that coupon first',
+  'a sale dated before a coupon already received is refused'
+);
+select is(
+  pg_temp.outcome($$select private.dispose_finance_instrument_lot(
+    '16817000-0000-4000-8000-000000000010', '16817000-0000-4000-8000-000000000001',
+    '16817000-0000-4000-8000-000000003003', (select id from child),
+    date '2026-07-11', 1, 'Synthetic Buyer', '16817000-0000-4000-8000-000000000102'
+  )$$),
+  'accepted',
+  'a sale on the day of that coupon is accepted'
+);
+
 -- A second partial sale: the grandchild lot is checked against both sales.
 select lives_ok(
   $$select private.dispose_finance_instrument_lot(
@@ -263,6 +326,15 @@ select lives_ok(
     'coupon', '16817000-0000-4000-8000-000000002002'
   )$$,
   'the coupon on the remaining lot can be voided'
+);
+select is(
+  pg_temp.outcome($$select private.dispose_finance_instrument_lot(
+    '16817000-0000-4000-8000-000000000010', '16817000-0000-4000-8000-000000000001',
+    '16817000-0000-4000-8000-000000003003', (select id from child),
+    date '2026-07-10', 1, 'Synthetic Buyer', '16817000-0000-4000-8000-000000000102'
+  )$$),
+  'accepted',
+  'once that coupon is void, the earlier sale date is accepted'
 );
 select lives_ok(
   $$select private.void_finance_instrument_event(
