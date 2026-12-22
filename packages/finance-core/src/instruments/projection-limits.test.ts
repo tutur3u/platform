@@ -122,6 +122,7 @@ describe('projection limits', () => {
       const series = buildLotReturnSeries(lots, START);
       buildReturnVsCouponsSeries(lots, START, series);
       simulateFourScenarios(lots, {
+        alternativeRateBp: 500,
         horizonYears: years,
         reinvestTable: PUBLIC_TABLE_V3,
         rollDay,

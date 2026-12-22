@@ -36,18 +36,19 @@ export function estimateProjectionWork(
   const horizonDays = opts.horizonYears * 366;
   const pricedDays = horizonDays / 7 + 5;
   for (const lot of lots) {
+    const daysToSale = daysBetween(opts.today, lot.planSaleDate);
+    // Coupons are only added up until the lot is sold.
+    const couponDays = Math.max(0, Math.min(horizonDays, daysToSale)) / 7 + 5;
     work +=
-      SCENARIOS * pricedDays * (1 + lot.coupons.length / COUPONS_PER_UNIT);
+      SCENARIOS *
+      (pricedDays + (couponDays * lot.coupons.length) / COUPONS_PER_UNIT);
     const maxHeld = lastBandDay(lot.reinvestTable ?? opts.reinvestTable);
     // Near the last band a weekend moves the roll up to two days earlier.
     const shortestRoll =
       opts.rollDay + 2 <= maxHeld
         ? opts.rollDay
         : Math.max(1, Math.min(opts.rollDay, maxHeld) - 2);
-    const rollingDays = Math.max(
-      0,
-      horizonDays - daysBetween(opts.today, lot.planSaleDate)
-    );
+    const rollingDays = Math.max(0, horizonDays - daysToSale);
     // The scenario without reinvesting never rolls.
     work += ((SCENARIOS - 1) * ROLL_WORK * rollingDays) / shortestRoll;
   }
