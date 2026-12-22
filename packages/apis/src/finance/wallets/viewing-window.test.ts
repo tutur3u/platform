@@ -544,6 +544,24 @@ describe('checkpoint writes outside the window', () => {
     }
   );
 
+  it('answers a left-out and a missing checkpoint alike on a backdated edit', async () => {
+    state.rows.workspace_wallet_checkpoints = [checkpoint(RECENT, 2)];
+    state.rows.wallet_transactions = [
+      {
+        is_amount_confidential: true,
+        taken_at: daysAgo(1),
+        wallet_id: SHARED,
+      },
+    ];
+
+    const hidden = await patch(RECENT, { checked_at: daysAgo(40) });
+    const missing = await patch(OLDER, { checked_at: daysAgo(40) });
+
+    expect([hidden.status, missing.status]).toEqual([404, 404]);
+    expect(await hidden.text()).toBe(await missing.text());
+    expect(state.writes).toEqual([]);
+  });
+
   it('deletes and edits nothing when the window cannot be read', async () => {
     vi.resetModules();
     vi.doMock('./wallet-access', () => ({

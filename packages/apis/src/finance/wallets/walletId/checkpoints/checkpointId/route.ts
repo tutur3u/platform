@@ -135,23 +135,25 @@ export async function PATCH(
   const existingRow = existing as WalletCheckpointRow;
   const checkedAt = payloadResult.data.checked_at ?? existingRow.checked_at;
 
-  if (
-    payloadResult.data.checked_at !== undefined &&
-    !isInsideCheckpointWindow(checkedAt, windowStart)
-  ) {
-    return checkpointOutsideWindowResponse();
-  }
-
   try {
     const visibility = await listCheckpointVisibility(access.context, [
       walletId,
     ]);
 
+    // Before any check of the new time, so a hidden checkpoint answers like a
+    // missing one whatever the request asks for.
     if (!isCheckpointShown(visibility, walletId, existingRow.id)) {
       return NextResponse.json(
         { message: 'Checkpoint not found' },
         { status: 404 }
       );
+    }
+
+    if (
+      payloadResult.data.checked_at !== undefined &&
+      !isInsideCheckpointWindow(checkedAt, windowStart)
+    ) {
+      return checkpointOutsideWindowResponse();
     }
 
     if (
