@@ -1,4 +1,4 @@
-import { Link, type LinkProps } from '@tanstack/react-router';
+import { Link, type LinkProps, useNavigate } from '@tanstack/react-router';
 import {
   Activity,
   Bell,
@@ -14,9 +14,10 @@ import {
 } from '@tuturuuu/icons';
 import { Badge } from '@tuturuuu/ui/badge';
 import { Structure } from '@tuturuuu/ui/custom/structure';
+import { useSettingsDialogShortcut } from '@tuturuuu/ui/hooks/use-settings-dialog-shortcut';
 import { Tabs, TabsList, TabsTrigger } from '@tuturuuu/ui/tabs';
 import { useTheme } from 'next-themes';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useCallback, useState } from 'react';
 import { useHydrated } from '../fleet/preferences';
 import {
   type Locale,
@@ -241,8 +242,23 @@ export function Shell({
   footer: ReactNode;
   children: ReactNode;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
+  // Settings is a section of the command center, so the shortcut goes where
+  // its sidebar link goes, for the viewers who have that link.
+  const openSettings = useCallback(() => {
+    setMobileOpen(false);
+    void navigate({
+      to: '/{-$locale}',
+      params: { locale: localeParam(locale) },
+      hash: 'settings',
+    });
+  }, [locale, navigate]);
+  useSettingsDialogShortcut({
+    enabled: navFor(scope).some(({ id }) => id === 'settings'),
+    onOpen: openSettings,
+  });
   // The desktop sidebar stays expanded; every Structure toggle (menu button,
   // close button, backdrop) flips only the mobile drawer.
   const label = mobileOpen ? t('sidebar.close') : t('sidebar.open');
