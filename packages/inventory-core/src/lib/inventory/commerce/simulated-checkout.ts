@@ -197,6 +197,14 @@ export function verifySimulatedOrderToken(
   return { claims, ok: true };
 }
 
+/** A line points at something the storefront does not sell at a known price. */
+export class SimulatedCheckoutPriceError extends Error {
+  constructor() {
+    super('An item in this order is not available at a known price');
+    this.name = 'SimulatedCheckoutPriceError';
+  }
+}
+
 function getLinePrice(
   line: CheckoutPayload['lines'][number],
   storefrontPayload: InventoryPublicStorefrontResponse
@@ -219,14 +227,17 @@ function getLinePrice(
   }
 
   const variant = listing?.variants?.find((item) => item.id === line.variantId);
+  const unitPrice = variant?.price ?? listing?.price ?? bundle?.price;
+  if (unitPrice === undefined || !Number.isFinite(unitPrice)) {
+    throw new SimulatedCheckoutPriceError();
+  }
 
   return {
     productId: listing?.productId ?? bundle?.id ?? line.bundleId ?? '',
-    subtotal:
-      (variant?.price ?? listing?.price ?? bundle?.price ?? 0) * line.quantity,
+    subtotal: unitPrice * line.quantity,
     title: variant?.title ?? listing?.title ?? bundle?.name ?? 'Simulated item',
     unitId: listing?.unitId ?? '',
-    unitPrice: variant?.price ?? listing?.price ?? bundle?.price ?? 0,
+    unitPrice,
     warehouseId: listing?.warehouseId ?? '',
   };
 }

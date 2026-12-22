@@ -229,4 +229,38 @@ describe('inventory storefront checkout route', () => {
     expect(mocks.rpc).not.toHaveBeenCalled();
     expect(mocks.createInventoryPolarCheckout).not.toHaveBeenCalled();
   });
+
+  it('refuses a simulated checkout for an item without a known price', async () => {
+    mocks.getPublicStorefront.mockResolvedValue({
+      bundles: [],
+      listings: [],
+      storefront: {
+        analyticsEnabled: true,
+        checkoutMode: 'simulated',
+        currency: 'USD',
+        id: 'storefront-1',
+        visibility: 'public',
+        wsId: 'ws-1',
+      },
+    });
+
+    const response = await POST(
+      new Request('http://test.local/api', {
+        body: JSON.stringify({
+          lines: [
+            {
+              listingId: '00000000-0000-4000-8000-000000000001',
+              quantity: 1,
+            },
+          ],
+        }),
+        method: 'POST',
+      }),
+      { params: Promise.resolve({ slug: 'shop' }) }
+    );
+
+    expect(response.status).toBe(409);
+    expect(await response.json()).not.toHaveProperty('checkout');
+    expect(mocks.schema).not.toHaveBeenCalled();
+  });
 });
