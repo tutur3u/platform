@@ -49,7 +49,11 @@ describe('event text that is stored readable', () => {
 it.each([
   sanitizeWorkspaceCalendarEventFields,
   clampWorkspaceCalendarPlaintextForEncryptedStorage,
-])('leaves a missing or empty location as it is', (limit) => {
-  expect('location' in limit({ title: 'Planning' })).toBe(false);
-  expect(limit({ location: null }).location).toBeNull();
+])('leaves missing and empty fields as they are', (limit) => {
+  expect(Object.keys(limit({ title: 'Planning' }))).toEqual(['title']);
+  expect(Object.keys(limit({ location: 'Room 1' }))).toEqual(['location']);
+  expect(limit({ description: null, location: null })).toStrictEqual({
+    description: null,
+    location: null,
+  });
 });

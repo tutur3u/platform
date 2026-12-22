@@ -130,7 +130,52 @@ export async function POST(
       priority: priority || 'normal',
     };
 
-    // 4. Insert task into Supabase
+    // 4. Schedule the task and prepare its events before anything is saved, so
+    // that a failure here leaves nothing behind.
+    // NOTE: task scheduling settings are per-user now (task_user_scheduling_settings).
+    // Use the provided scheduling settings to schedule calendar events.
+    const durationHours = total_duration;
+    const minDurationHours = is_splittable
+      ? Math.max(0, (min_split_duration_minutes ?? 0) / 60)
+      : durationHours;
+    const maxDurationHours = is_splittable
+      ? Math.max(minDurationHours, (max_split_duration_minutes ?? 0) / 60)
+      : durationHours;
+
+    const taskToSplit: Task = {
+      id: 'new-task',
+      name: taskToInsert.name,
+      duration: durationHours,
+      minDuration: minDurationHours,
+      maxDuration: maxDurationHours,
+      priority: taskToInsert.priority,
+      category: 'work',
+    };
+
+    const taskChunks = prepareTaskChunks([taskToSplit]);
+    const { events: newScheduledEvents } = scheduleTasks(
+      taskChunks,
+      defaultActiveHours
+    );
+
+    const newEvents = await Promise.all(
+      newScheduledEvents.map((event) =>
+        encryptEventForStorage(
+          wsId,
+          {
+            ws_id: wsId,
+            title: event.name,
+            description: '',
+            start_at: event.range.start.toISOString(),
+            end_at: event.range.end.toISOString(),
+            locked: false,
+          },
+          workspaceKey
+        )
+      )
+    );
+
+    // 5. Insert task into Supabase
     const { data: dbTask, error: taskInsertError } = await supabase
       .from('tasks')
       .insert(taskToInsert)
@@ -144,6 +189,9 @@ export async function POST(
         { status: 500 }
       );
     }
+
+    // The task exists from here on. A failure must not be answered as a failed
+    // creation, because trying again would create the task twice.
 
     // Scheduling settings are per-user (task_user_scheduling_settings), not stored on tasks.
     // Best-effort: task creation shouldn't fail due to missing RLS/rollout.
@@ -174,73 +222,38 @@ export async function POST(
       );
     }
 
-    const { error: assignError } = await supabase
-      .from('task_assignees')
-      .insert({
-        task_id: dbTask.id,
-        user_id: user.id,
-      });
-
-    if (assignError) {
+    try {
+      const { error: assignError } = await supabase
+        .from('task_assignees')
+        .insert({
+          task_id: dbTask.id,
+          user_id: user.id,
+        });
+      if (assignError) throw assignError;
+    } catch (assignError) {
       console.error('Error assigning task to creator:', assignError);
     }
 
-    // 5. Convert task to chunkable format
-    // NOTE: task scheduling settings are per-user now (task_user_scheduling_settings).
-    // Use the provided scheduling settings to schedule calendar events.
-    const durationHours = total_duration;
-    const minDurationHours = is_splittable
-      ? Math.max(0, (min_split_duration_minutes ?? 0) / 60)
-      : durationHours;
-    const maxDurationHours = is_splittable
-      ? Math.max(minDurationHours, (max_split_duration_minutes ?? 0) / 60)
-      : durationHours;
-
-    const taskToSplit: Task = {
-      id: dbTask.id,
-      name: dbTask.name,
-      duration: durationHours,
-      minDuration: minDurationHours,
-      maxDuration: maxDurationHours,
-      priority: dbTask.priority || 'normal',
-      category: 'work',
-    };
-
-    const taskChunks = prepareTaskChunks([taskToSplit]);
-    const { events: newScheduledEvents } = scheduleTasks(
-      taskChunks,
-      defaultActiveHours
-    );
-
-    if (newScheduledEvents.length > 0) {
-      const insertData = await Promise.all(
-        newScheduledEvents.map((event) =>
-          encryptEventForStorage(
-            wsId,
-            {
-              ws_id: wsId,
-              task_id: event.taskId,
-              title: event.name,
-              start_at: event.range.start.toISOString(),
-              end_at: event.range.end.toISOString(),
-              locked: false,
-            },
-            workspaceKey
-          )
-        )
-      );
-
-      const { error: insertError } = await supabase
-        .from('workspace_calendar_events')
-        .upsert(insertData);
-
-      if (insertError) {
-        console.error('Error inserting event:', insertError);
-        return NextResponse.json(
-          { error: 'Failed to insert event into calendar.' },
-          { status: 500 }
-        );
+    try {
+      if (newEvents.length > 0) {
+        const { error: insertError } = await supabase
+          .from('workspace_calendar_events')
+          .upsert(newEvents.map((event) => ({ ...event, task_id: dbTask.id })));
+        if (insertError) throw insertError;
       }
+    } catch (insertError) {
+      console.error('Error inserting events of a new task:', insertError);
+      return NextResponse.json(
+        {
+          ...dbTask,
+          warning: {
+            code: 'CALENDAR_EVENTS_NOT_SAVED',
+            message:
+              'The task was created, but could not be added to the calendar.',
+          },
+        },
+        { status: 201 }
+      );
     }
 
     return NextResponse.json(dbTask, { status: 201 });

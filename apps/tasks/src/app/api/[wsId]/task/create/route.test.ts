@@ -16,13 +16,25 @@ type Row = Record<string, unknown>;
 const state = vi.hoisted(() => ({
   keyRow: { data: null, error: null } as { data: unknown; error: unknown },
   writes: [] as { table: string; rows: unknown }[],
+  /** Tables whose writes fail: with an error answer or by throwing. */
+  failing: {} as Record<string, 'answer' | 'throw'>,
 }));
 
 function client() {
   return {
     from(table: string) {
+      let result: Row = { data: null, error: null };
+      // Like the database: the columns of a list are named for every row, and
+      // a named column without a value becomes null.
+      const missingValue = (rows: unknown) =>
+        Array.isArray(rows) &&
+        rows.some((row) => Object.values(row).includes(undefined));
       const write = (rows: unknown) => {
-        state.writes.push({ table, rows });
+        const failure = state.failing[table];
+        if (failure === 'throw') throw new Error('connection lost');
+        if (failure || missingValue(rows))
+          result = { data: null, error: new Error('not saved') };
+        else state.writes.push({ table, rows });
         return query;
       };
       const query: Row = {
@@ -35,8 +47,7 @@ function client() {
           data: { id: TASK_ID, name: NAME, priority: 'normal' },
           error: null,
         }),
-        then: (resolve: (value: unknown) => unknown) =>
-          resolve({ data: null, error: null }),
+        then: (resolve: (value: unknown) => unknown) => resolve(result),
       };
       return query;
     },
@@ -87,6 +98,7 @@ describe('events of a new task', () => {
   beforeEach(() => {
     state.keyRow = { data: null, error: null };
     state.writes = [];
+    state.failing = {};
     vi.stubEnv('ENCRYPTION_MASTER_KEY', MASTER_KEY);
     log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -104,7 +116,12 @@ describe('events of a new task', () => {
       expect(event.is_encrypted).toBe(true);
       expect(event.title).not.toContain(NAME);
       expect(decryptField(event.title as string, key)).toContain(NAME);
-      expect(event).toMatchObject({ ws_id: WS_ID, task_id: TASK_ID });
+      expect(event).toMatchObject({
+        ws_id: WS_ID,
+        task_id: TASK_ID,
+        description: '',
+      });
+      expect(Object.values(event)).not.toContain(undefined);
     }
   });
 
@@ -137,6 +154,38 @@ describe('events of a new task', () => {
     expect(await response.json()).toMatchObject({
       code: 'E2EE_KEY_UNAVAILABLE',
     });
+    expect(state.writes).toEqual([]);
+  });
+
+  it.each([
+    ['workspace_calendar_events', 'answer', 'CALENDAR_EVENTS_NOT_SAVED'],
+    ['workspace_calendar_events', 'throw', 'CALENDAR_EVENTS_NOT_SAVED'],
+    ['task_assignees', 'answer', undefined],
+    ['task_assignees', 'throw', undefined],
+    ['task_user_scheduling_settings', 'answer', undefined],
+    ['task_user_scheduling_settings', 'throw', undefined],
+  ] as const)(
+    'answers with the saved task when %s fails (%s)',
+    async (table, failure, warning) => {
+      await storeWorkspaceKey();
+      state.failing = { [table]: failure };
+      const response = await create();
+      expect(response.status).toBe(201);
+      const body = await response.json();
+      expect(body.id).toBe(TASK_ID);
+      expect(body.warning?.code).toBe(warning);
+      const tasks = state.writes.filter((write) => write.table === 'tasks');
+      expect(tasks).toHaveLength(1);
+    }
+  );
+
+  it('saves nothing when the events cannot be prepared', async () => {
+    await storeWorkspaceKey();
+    vi.spyOn(Date.prototype, 'toISOString').mockImplementation(() => {
+      throw new RangeError('Invalid time value');
+    });
+    const response = await create();
+    expect(response.status).toBe(500);
     expect(state.writes).toEqual([]);
   });
 

@@ -114,22 +114,31 @@ export function clampWorkspaceCalendarPlaintextForEncryptedStorage<
 >(event: T): T {
   return {
     ...event,
-    title: clampTextByEncodedByteBudget(
-      event.title,
-      WORKSPACE_CALENDAR_EVENT_LIMITS.title,
-      (plaintextByteLength) =>
-        getBase64EncodedLength(
-          plaintextByteLength + ENCRYPTED_FIELD_OVERHEAD_BYTES
-        )
-    ),
-    description: clampTextByEncodedByteBudget(
-      event.description,
-      WORKSPACE_CALENDAR_EVENT_LIMITS.description,
-      (plaintextByteLength) =>
-        getBase64EncodedLength(
-          plaintextByteLength + ENCRYPTED_FIELD_OVERHEAD_BYTES
-        )
-    ),
+    // Only when present: a bulk upsert would store a missing value as null.
+    ...('title' in event
+      ? {
+          title: clampTextByEncodedByteBudget(
+            event.title,
+            WORKSPACE_CALENDAR_EVENT_LIMITS.title,
+            (plaintextByteLength) =>
+              getBase64EncodedLength(
+                plaintextByteLength + ENCRYPTED_FIELD_OVERHEAD_BYTES
+              )
+          ),
+        }
+      : {}),
+    ...('description' in event
+      ? {
+          description: clampTextByEncodedByteBudget(
+            event.description,
+            WORKSPACE_CALENDAR_EVENT_LIMITS.description,
+            (plaintextByteLength) =>
+              getBase64EncodedLength(
+                plaintextByteLength + ENCRYPTED_FIELD_OVERHEAD_BYTES
+              )
+          ),
+        }
+      : {}),
   };
 }
 

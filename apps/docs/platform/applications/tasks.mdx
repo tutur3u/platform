@@ -1307,9 +1307,11 @@ workspace membership or share before using the admin client. Task-list RLS
 requires a `workspace_members` row in the board's workspace. Task RLS adds a
 defence-in-depth fence: list-bound tasks require list visibility, and list-less
 tasks require the actor to match `creator_id`. The calendar scheduling route
-`POST /api/{wsId}/task/create` creates list-less tasks. Board shares, task shares
-and public share links do not grant direct list or task access. Regression
-coverage: `apps/database/supabase/tests/security-definer-function-grants.sql`.
+`POST /api/{wsId}/task/create` creates list-less tasks. When the task is saved but
+its calendar events are not, the route still answers 201 and adds a `warning`
+with the code `CALENDAR_EVENTS_NOT_SAVED`; do not send the request again. Board
+shares, task shares and public share links do not grant direct list or task
+access. Regression coverage: `apps/database/supabase/tests/security-definer-function-grants.sql`.
 
 ```sql
 CREATE TABLE task_lists (

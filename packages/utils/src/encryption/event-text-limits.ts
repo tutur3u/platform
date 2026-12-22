@@ -106,17 +106,25 @@ export function sanitizeWorkspaceCalendarEventFields<
 >(event: T): T {
   return {
     ...event,
-    title: clampTextField(
-      event.title,
-      WORKSPACE_CALENDAR_EVENT_LIMITS.title,
-      WORKSPACE_CALENDAR_EVENT_BYTE_LIMITS.title
-    ),
-    description: clampTextField(
-      event.description,
-      WORKSPACE_CALENDAR_EVENT_LIMITS.description,
-      WORKSPACE_CALENDAR_EVENT_BYTE_LIMITS.description
-    ),
     // Only when present: a bulk upsert would store a missing value as null.
+    ...('title' in event
+      ? {
+          title: clampTextField(
+            event.title,
+            WORKSPACE_CALENDAR_EVENT_LIMITS.title,
+            WORKSPACE_CALENDAR_EVENT_BYTE_LIMITS.title
+          ),
+        }
+      : {}),
+    ...('description' in event
+      ? {
+          description: clampTextField(
+            event.description,
+            WORKSPACE_CALENDAR_EVENT_LIMITS.description,
+            WORKSPACE_CALENDAR_EVENT_BYTE_LIMITS.description
+          ),
+        }
+      : {}),
     ...('location' in event
       ? {
           location: clampTextField(
@@ -134,14 +142,22 @@ export function clampWorkspaceCalendarPlaintextForEncryptedStorage<
 >(event: T): T {
   return {
     ...event,
-    title: clampTextForEncryptedStorage(
-      event.title,
-      WORKSPACE_CALENDAR_EVENT_LIMITS.title
-    ),
-    description: clampTextForEncryptedStorage(
-      event.description,
-      WORKSPACE_CALENDAR_EVENT_LIMITS.description
-    ),
+    ...('title' in event
+      ? {
+          title: clampTextForEncryptedStorage(
+            event.title,
+            WORKSPACE_CALENDAR_EVENT_LIMITS.title
+          ),
+        }
+      : {}),
+    ...('description' in event
+      ? {
+          description: clampTextForEncryptedStorage(
+            event.description,
+            WORKSPACE_CALENDAR_EVENT_LIMITS.description
+          ),
+        }
+      : {}),
     ...('location' in event
       ? {
           location: clampTextForEncryptedStorage(
