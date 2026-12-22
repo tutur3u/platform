@@ -9,6 +9,7 @@ export type StoredWorkspace = {
 export type StoredMember = {
   ws_id: string;
   user_id: string;
+  type?: 'MEMBER' | 'GUEST';
 };
 
 export type StoredBoardShare = {
@@ -19,6 +20,8 @@ export type StoredBoardShare = {
   /** The board's own column, which the read reaches through its join. */
   board_deleted_at?: string;
 };
+
+export type StoredBoard = { id: string; name: string; ws_id: string };
 
 export type StoredAuthUser = {
   id: string;
@@ -59,18 +62,25 @@ const sameValue = (stored: unknown, wanted: unknown) =>
  * `workspace_members` and `task_board_shares`, and of Auth accounts. It
  * applies every filter, projects the selected columns, and answers
  * `maybeSingle` the way PostgREST does: null for no row, an error for more
- * than one.
+ * than one. `boards` are the boards the shares belong to.
  */
-export function createWorkspaceAccessClient(store: WorkspaceAccessStore) {
+export function createWorkspaceAccessClient(
+  store: WorkspaceAccessStore,
+  boards: ReadonlyMap<string, StoredBoard> = new Map()
+) {
   const tables: Record<string, ReadonlyArray<Row>> = {
     workspaces: store.workspaces,
     workspace_members: store.members,
     task_board_shares: (store.shares ?? []).map(
-      ({ board_deleted_at = null, ...share }) => ({
+      ({ board_deleted_at = null, ...share }, index) => ({
+        id: `share-${index}`,
         ...share,
+        workspace_boards: boards.get(share.board_id),
         'workspace_boards.deleted_at': board_deleted_at,
+        'workspace_boards.ws_id': boards.get(share.board_id)?.ws_id,
       })
     ),
+    workspace_boards: [...boards.values()],
   };
   const lookupFailed = { code: 'XX000', message: 'lookup failed' };
 
@@ -155,20 +165,23 @@ export type StoredTaskList = {
   id: string;
   name: string;
   status: string;
-  board: { id: string; name: string; ws_id: string };
+  archived?: boolean;
+  board: StoredBoard;
 };
 
 /**
  * The same client, which also answers `task_lists` reads: by id with the list
  * and its board, as rows for `in` and one row or null for `eq`, and by
- * `board_id` with the lists of that board.
+ * `board_id` with the lists of that board. Reads of `workspace_boards`, and of
+ * the board a share belongs to, answer from the same lists.
  */
 export function createTaskListAccessClient(
   store: WorkspaceAccessStore,
   lists: ReadonlyArray<StoredTaskList>,
   listsError: { message: string } | null = null
 ) {
-  const access = createWorkspaceAccessClient(store) as unknown as {
+  const boards = new Map(lists.map(({ board }) => [board.id, board]));
+  const access = createWorkspaceAccessClient(store, boards) as unknown as {
     from(table: string): unknown;
   };
 

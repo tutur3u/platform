@@ -7,6 +7,8 @@ import {
   createAdminClient,
   createClient,
 } from '@tuturuuu/supabase/next/server';
+import { requireTaskEditAccess } from '@tuturuuu/tasks-api/server/tasks/task-edit-policy';
+import { isArchivedTaskList } from '@tuturuuu/tasks-api/server/tasks/task-policy-rules';
 import { runTaskUpdateRpc } from '@tuturuuu/tasks-api/server/tasks/require-active-rpc';
 import type { TaskActorRpcArgs } from '@tuturuuu/types/db';
 import { loadTaskBoardReadAccess } from '@tuturuuu/utils/workspace-task-read-access';
@@ -145,18 +147,30 @@ export async function POST(request: Request) {
       );
     }
 
+    // Completing is an edit, so it follows the edit policy of the task update.
+    const editAccess = await requireTaskEditAccess({
+      boardId: board.id,
+      sbAdmin,
+      supabase,
+      user,
+      wsId: board.ws_id,
+    });
+    if ('error' in editAccess) return editAccess.error;
+
     // Find a "done" or "closed" list to move the task to. Access is settled
     // above, so the reads and the write below use the admin client.
     const { data: boardLists, error: boardListsError } = await sbAdmin
       .from('task_lists')
-      .select('id, status, position')
+      .select('id, status, position, archived, deleted')
       .eq('board_id', board.id)
       .eq('deleted', false)
       .order('position');
     if (boardListsError) throw boardListsError;
 
-    const doneList = boardLists?.find((l) => l.status === 'done');
-    const closedList = boardLists?.find((l) => l.status === 'closed');
+    // An archived list accepts no tasks.
+    const openLists = (boardLists ?? []).filter((l) => !isArchivedTaskList(l));
+    const doneList = openLists.find((l) => l.status === 'done');
+    const closedList = openLists.find((l) => l.status === 'closed');
     const doneListId = doneList?.id || closedList?.id || null;
 
     // Calculate XP based on priority and whether it was overdue

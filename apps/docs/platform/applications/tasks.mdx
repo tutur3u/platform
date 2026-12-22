@@ -365,7 +365,9 @@ one of two ways:
 
 An assignment on its own lists nothing, and neither does a share of a single
 task. A board share leaves workspace labels and projects out of the row.
-Completing a task from Mira on a shared board needs an `edit` share.
+Completing a task from Mira follows the edit policy of the task update: a
+workspace member needs `manage_projects`, and anyone else needs an `edit` share
+on the board.
 
 `filterReadableTasks`, in the same module, applies the rule to rows from several
 workspaces, and `loadTaskBoardReadAccess` answers how a user reads each board.
@@ -376,7 +378,7 @@ The two RPCs apply the same rule in the database. Regression coverage:
 | Surface | Refusal |
 | --- | --- |
 | Tasks `/api/v1/users/me/tasks`, `/api/v1/mira/tasks` | generic 403 before the RPC; an RPC `42501` is also a 403 |
-| Tasks `/api/v1/mira/tasks/complete` | the same 404 as for an unknown task; 403 with a `view` share |
+| Tasks `/api/v1/mira/tasks/complete` | the same 404 as for an unknown task; 403 without the right to edit the task |
 | Tasks `/api/v1/workspaces/[wsId]/task-progress/*` | 403 `Workspace access denied`, 500 on a lookup error |
 | Calendar `schedulable-tasks`, `schedule`, `schedule/preview` | the route's existing 403 and 500 messages |
 | Smart-scheduling loader in `@tuturuuu/tasks-ui` | no tasks |
