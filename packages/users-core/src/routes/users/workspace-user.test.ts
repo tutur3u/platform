@@ -297,6 +297,30 @@ describe('workspace user recipient read handler', () => {
       id: 'user-1',
       full_name: 'Full name',
       display_name: 'Display',
+      email: null,
+      has_email: true,
+    });
+  });
+
+  it('never returns an address in place of a name', async () => {
+    mocks.userGetMaybeSingle.mockResolvedValue({
+      data: { ...user, display_name: user.email },
+      error: null,
+    });
+    const body = await (await read()).json();
+    expect(JSON.stringify(body)).not.toContain('@');
+    expect(body.display_name).toBeNull();
+  });
+
+  it('returns the address to people who may see contact details', async () => {
+    mocks.getPermissions.mockResolvedValue({
+      containsPermission: (p: string) =>
+        ['update_users', 'view_users_private_info'].includes(p),
+    });
+    expect(await (await read()).json()).toEqual({
+      id: 'user-1',
+      full_name: 'Full name',
+      display_name: 'Display',
       email: 'recipient@example.com',
     });
   });
@@ -373,6 +397,7 @@ describe('workspace user recipient read handler', () => {
       full_name: null,
       display_name: null,
       email: null,
+      has_email: false,
     });
   });
 });

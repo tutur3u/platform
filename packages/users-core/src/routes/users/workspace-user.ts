@@ -17,6 +17,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { syncWorkspaceUserGuestMembership } from '../../lib/user-groups/guest-membership';
 import { keepHiddenFields } from '../../lib/workspace-user-read-access';
+import { hidePersonAddress } from './reports/report-private-fields';
 
 export interface WorkspaceUserMutationParams {
   params: Promise<{
@@ -128,13 +129,23 @@ export async function handleGetWorkspaceUserRequest(
     if (error)
       return respond({ message: 'Error fetching workspace user' }, 500);
     if (!data) return respond({ error: 'Not found' }, 404);
+    const canViewPrivateInfo = permissions.containsPermission(
+      'view_users_private_info'
+    );
     return respond(
-      {
-        id: data.id,
-        full_name: data.full_name,
-        display_name: data.display_name,
-        email: data.email,
-      },
+      canViewPrivateInfo
+        ? {
+            id: data.id,
+            full_name: data.full_name,
+            display_name: data.display_name,
+            email: data.email,
+          }
+        : {
+            id: data.id,
+            ...hidePersonAddress(data),
+            email: null,
+            has_email: Boolean(data.email?.trim()),
+          },
       200
     );
   } catch {
