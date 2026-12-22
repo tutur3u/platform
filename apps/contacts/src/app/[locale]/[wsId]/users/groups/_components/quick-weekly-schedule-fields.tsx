@@ -15,6 +15,7 @@ import {
 import { useTranslations } from 'next-intl';
 import { QuickWeeklyPatternFields } from './quick-weekly-pattern-fields';
 import {
+  isScheduleStartAfterEnd,
   pickerDateFromParts,
   pickerPartsFromDate,
   type QuickWeeklyScheduleDraft,
@@ -107,6 +108,11 @@ export function QuickWeeklyScheduleFields({
           }}
           showTimeSelect={false}
         />
+        {isScheduleStartAfterEnd(draft) ? (
+          <p className="text-dynamic-red text-sm" role="alert">
+            {t('start_after_end')}
+          </p>
+        ) : null}
       </div>
 
       <div className="space-y-2">

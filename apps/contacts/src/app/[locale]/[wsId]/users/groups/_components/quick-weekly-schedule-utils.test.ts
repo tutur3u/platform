@@ -139,4 +139,35 @@ describe('quick weekly schedule setup helpers', () => {
       { daysOfWeek: [0], intervalWeeks: 1, untilDate: null },
     ]);
   });
+
+  it.each([
+    ['past', '2026-12-01', ['2026-12-01', '2026-12-15', '2026-12-29']],
+    ['future', '2027-01-07', ['2027-01-12', '2027-01-26', '2027-02-09']],
+  ])('counts biweekly dates from a %s start date', (_, startDate, expected) => {
+    const draft = createQuickWeeklyScheduleDraft(
+      dayjs.tz('2026-12-22 09:00', DEFAULT_SCHEDULE_TIMEZONE)
+    );
+    draft.startDate = startDate;
+    draft.intervalWeeks = 2;
+    draft.patterns[0]!.daysOfWeek = [2];
+
+    expect(
+      buildQuickWeeklySchedulePreview(draft, 'en', 3).firstDates.map((date) =>
+        date.startsAt.slice(0, 10)
+      )
+    ).toEqual(expected);
+  });
+
+  it('accepts a start date on the end date but not after it', () => {
+    const draft = createQuickWeeklyScheduleDraft();
+    draft.patterns[0]!.daysOfWeek = [2];
+    draft.untilDate = '2026-12-29';
+
+    draft.startDate = '2026-12-29';
+    expect(isQuickWeeklyScheduleDraftValid(draft)).toBe(true);
+    draft.startDate = '2026-12-30';
+    expect(isQuickWeeklyScheduleDraftValid(draft)).toBe(false);
+    draft.endMode = 'never';
+    expect(isQuickWeeklyScheduleDraftValid(draft)).toBe(true);
+  });
 });
