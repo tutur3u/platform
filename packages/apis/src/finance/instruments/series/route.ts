@@ -14,8 +14,8 @@ import {
   isFinanceInstrumentsEnabled,
   IsoDateSchema,
   mapInstrumentRpcError,
-  NonNegativeMoneySchema,
   OptionalBoundedTextSchema,
+  PositiveMoneySchema,
 } from '../shared';
 
 interface Params {
@@ -24,7 +24,7 @@ interface Params {
 
 const SeriesCouponDateSchema = z.object({
   pay_date: IsoDateSchema,
-  amount_per_certificate: NonNegativeMoneySchema.nullish(),
+  amount_per_certificate: PositiveMoneySchema.nullish(),
   source: z.enum(['manual', 'receipt']).default('manual'),
   note: OptionalBoundedTextSchema,
 });

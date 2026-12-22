@@ -144,7 +144,9 @@ function RecordCouponForm({
             required
             value={amountPerCert}
             onChange={(e) => setAmountPerCert(e.target.value)}
-            placeholder={t('dialogs.coupon_per_cert_placeholder')}
+            placeholder={t('dialogs.coupon_per_cert_placeholder', {
+              currency: currency ?? '',
+            })}
           />
         </div>
       </div>

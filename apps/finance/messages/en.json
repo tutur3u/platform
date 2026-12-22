@@ -4440,7 +4440,7 @@
       "coupon_pay_date_label": "Pay date",
       "coupon_pay_date_placeholder": "Select coupon pay date (YYYY-MM-DD)",
       "coupon_per_cert_label": "Amount per certificate",
-      "coupon_per_cert_placeholder": "Enter amount per certificate in VND",
+      "coupon_per_cert_placeholder": "Enter amount per certificate in {currency}",
       "disposal_date_label": "Sale date",
       "disposal_date_placeholder": "Select sale date (YYYY-MM-DD)",
       "expected_proceeds": "Expected proceeds",

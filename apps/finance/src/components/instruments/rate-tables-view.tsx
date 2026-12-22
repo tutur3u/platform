@@ -465,6 +465,7 @@ export function RateTablesView({
                       />
                       <Input
                         type="number"
+                        min={1}
                         value={sd.amount_per_certificate ?? ''}
                         onChange={(e) =>
                           setSeriesDates((prev) =>

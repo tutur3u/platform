@@ -16,6 +16,7 @@ import { RecordCouponDialog } from './instrument-dialogs';
 import { InstrumentsWorkspace } from './instruments-workspace';
 import { OptimiserView } from './optimiser-view';
 import { ProjectionView } from './projection-view';
+import { RateTablesView } from './rate-tables-view';
 import type {
   InstrumentLotRow,
   InstrumentProduct,
@@ -337,6 +338,58 @@ describe('lots in different currencies', () => {
 });
 
 describe('coupon form', () => {
+  it('names the currency of the certificate', () => {
+    show(
+      <RecordCouponDialog
+        lot={lot('lot-2', { product_id: 'p-usd' })}
+        onOpenChange={() => {}}
+        onRecorded={async () => {}}
+        products={PORTFOLIO.products}
+        wallets={[]}
+        wsId="ws-1"
+      />
+    );
+    const amount = document.getElementById('cp-amt') as HTMLInputElement;
+    expect(amount.placeholder).toBe(
+      'dialogs.coupon_per_cert_placeholder:{"currency":"USD"}'
+    );
+    for (const messages of [en, vietnamese]) {
+      const hint =
+        messages['finance-instruments'].dialogs.coupon_per_cert_placeholder;
+      expect(hint).toContain('{currency}');
+      expect(hint).not.toContain('VND');
+    }
+  });
+
+  it('refuses a scheduled amount of zero and sends an empty one', async () => {
+    const changed = vi.fn(async () => {});
+    show(
+      <RateTablesView
+        canManage
+        onChanged={changed}
+        products={[PRODUCT]}
+        rateTables={[]}
+        series={[]}
+        wsId="ws-1"
+      />
+    );
+    fireEvent.change(document.getElementById('series-code')!, {
+      target: { value: 'SYN-1' },
+    });
+    const amount = screen.getByPlaceholderText(
+      'rate_tables.coupon_amount_placeholder'
+    );
+    const send = () => fireEvent.click(screen.getByText('actions.save_series'));
+    fireEvent.change(amount, { target: { value: '0' } });
+    send();
+    expect(requests).toEqual([]);
+
+    fireEvent.change(amount, { target: { value: '' } });
+    send();
+    await waitFor(() => expect(changed).toHaveBeenCalledTimes(1));
+    expect(requests).toEqual(['series']);
+  });
+
   it('sends nothing until the amount is above zero', async () => {
     const recorded = vi.fn(async () => {});
     show(

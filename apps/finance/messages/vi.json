@@ -4440,7 +4440,7 @@
       "coupon_pay_date_label": "Ngày nhận lãi",
       "coupon_pay_date_placeholder": "Chọn ngày nhận lãi (YYYY-MM-DD)",
       "coupon_per_cert_label": "Tiền lãi mỗi chứng chỉ",
-      "coupon_per_cert_placeholder": "Nhập số tiền lãi mỗi chứng chỉ bằng VND",
+      "coupon_per_cert_placeholder": "Nhập số tiền lãi mỗi chứng chỉ bằng {currency}",
       "disposal_date_label": "Ngày chuyển nhượng",
       "disposal_date_placeholder": "Chọn ngày chuyển nhượng (YYYY-MM-DD)",
       "expected_proceeds": "Số tiền dự kiến nhận",

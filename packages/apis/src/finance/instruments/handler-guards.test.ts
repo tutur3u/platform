@@ -310,6 +310,23 @@ describe('finance instruments handler guards', () => {
     logged.mockRestore();
   });
 
+  it('refuses a scheduled coupon of nothing but accepts an unknown one', async () => {
+    const { POST } = await MODULES.series();
+    const schedule = (amount_per_certificate?: number | null) =>
+      call(POST as Handler, 'POST', {
+        coupon_dates: [{ amount_per_certificate, pay_date: '2026-09-10' }],
+        product_id: PRODUCT,
+        series_code: 'SYN-1',
+      });
+    for (const amount of [0, -1]) {
+      expect((await schedule(amount)).status, String(amount)).toBe(400);
+    }
+    expect(mocks.rpc).not.toHaveBeenCalled();
+    for (const amount of [1, null, undefined]) {
+      expect((await schedule(amount)).status, String(amount)).toBeLessThan(300);
+    }
+  });
+
   it.each(['received', 'needs_review', 'projected', undefined])(
     'refuses a coupon of nothing with status %s',
     async (status) => {
