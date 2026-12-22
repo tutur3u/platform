@@ -204,7 +204,7 @@ export async function POST(request: Request, { params }: Params) {
     // Widen by a day for time zone offsets; the zoned local date decides.
     const classSessionsResult = await tutoringSessionsClient
       .from('workspace_user_group_sessions')
-      .select('status,starts_at,start_timezone,ends_at,end_timezone')
+      .select('status,source,starts_at,start_timezone,ends_at,end_timezone')
       .eq('ws_id', normalizedWsId)
       .eq('group_id', data.group_id)
       .eq('status', 'scheduled')
@@ -223,6 +223,7 @@ export async function POST(request: Request, { params }: Params) {
       ).map((row) => ({
         endTimezone: row.end_timezone,
         endsAt: row.ends_at,
+        source: row.source,
         startTimezone: row.start_timezone,
         startsAt: row.starts_at,
         status: row.status,

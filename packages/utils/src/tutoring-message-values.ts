@@ -5,6 +5,7 @@ export const TUTORING_VALUE_UNKNOWN = 'Chưa xác định';
 export interface TutoringClassTimeSession {
   endTimezone?: string | null;
   endsAt: string;
+  source?: string | null;
   startTimezone: string;
   startsAt: string;
   status: string;
@@ -97,10 +98,22 @@ function zonedParts(timestamp: string, timeZone: string) {
 }
 
 /**
+ * Class sessions imported from date-only legacy schedules. The import had no
+ * class time and stored 07:00-08:00 to fill the required columns.
+ */
+const LEGACY_DATE_ONLY_SOURCES = new Set([
+  'legacy_classes.sessions',
+  'legacy_workspace_user_groups.sessions',
+]);
+const LEGACY_PLACEHOLDER_RANGE = '07:00-08:00';
+
+/**
  * The student's official class time for a tutoring date, as `HH:MM-HH:MM` in
  * the class session's own time zone. With no class that day it is the next
  * scheduled class after the tutoring time with its date appended; with none at
- * all, "Chưa xác định".
+ * all, "Chưa xác định". A legacy session still on its placeholder time marks a
+ * class day whose time is unknown, so its time is never shown. Editing a legacy
+ * session keeps its source, so the time has to match as well.
  */
 export function selectTutoringClassTime(
   sessions: TutoringClassTimeSession[],
@@ -118,21 +131,34 @@ export function selectTutoringClassTime(
         session.endTimezone || session.startTimezone
       );
       if (!(start && end)) return null;
+      const range = `${start.time}-${end.time}`;
       return {
         date: start.date,
-        range: `${start.time}-${end.time}`,
+        isPlaceholder:
+          LEGACY_DATE_ONLY_SOURCES.has(session.source ?? '') &&
+          range === LEGACY_PLACEHOLDER_RANGE,
+        range,
         sortKey: `${start.date}T${start.time}`,
       };
     })
     .filter((item) => item !== null)
     .sort((a, b) => a.sortKey.localeCompare(b.sortKey));
 
-  const sameDay = classes.find((item) => item.date === sessionDate);
+  const timed = classes.filter((item) => !item.isPlaceholder);
+  const untimedDates = classes
+    .filter((item) => item.isPlaceholder)
+    .map((item) => item.date);
+
+  const sameDay = timed.find((item) => item.date === sessionDate);
   if (sameDay) return sameDay.range;
-  if (sameDayOnly) return TUTORING_VALUE_UNKNOWN;
+  if (sameDayOnly || untimedDates.includes(sessionDate))
+    return TUTORING_VALUE_UNKNOWN;
 
   const tutoringKey = `${sessionDate}T${tutoringClock}`;
-  const next = classes.find((item) => item.sortKey > tutoringKey);
-  if (next) return `${next.range} ngày ${formatTutoringDate(next.date)}`;
-  return TUTORING_VALUE_UNKNOWN;
+  const next = timed.find((item) => item.sortKey > tutoringKey);
+  if (!next) return TUTORING_VALUE_UNKNOWN;
+  // An untimed class comes first, so `next` is not the next class.
+  if (untimedDates.some((date) => date > sessionDate && date < next.date))
+    return TUTORING_VALUE_UNKNOWN;
+  return `${next.range} ngày ${formatTutoringDate(next.date)}`;
 }

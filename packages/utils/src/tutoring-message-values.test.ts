@@ -127,4 +127,73 @@ describe('official class time', () => {
       'Chưa xác định'
     );
   });
+
+  describe('with legacy sessions on their placeholder time', () => {
+    // 00:00-01:00 UTC is 07:00-08:00 in Ho Chi Minh.
+    const placeholder = (
+      date: string,
+      source = 'legacy_workspace_user_groups.sessions'
+    ) => classAt(`${date}T00:00:00Z`, `${date}T01:00:00Z`, { source });
+
+    it.each([
+      'legacy_workspace_user_groups.sessions',
+      'legacy_classes.sessions',
+    ])('does not show 07:00-08:00 for %s', (source) => {
+      const sessions = [placeholder('2026-10-31', source)];
+      expect(selectTutoringClassTime(sessions, '2026-10-31', '15:15')).toBe(
+        TUTORING_VALUE_UNKNOWN
+      );
+      expect(
+        selectTutoringClassTime(sessions, '2026-10-31', '15:15', true)
+      ).toBe(TUTORING_VALUE_UNKNOWN);
+      expect(selectTutoringClassTime(sessions, '2026-10-30', '15:15')).toBe(
+        TUTORING_VALUE_UNKNOWN
+      );
+    });
+
+    it('prefers the real class over a placeholder on the same day', () => {
+      expect(
+        selectTutoringClassTime(
+          [placeholder('2026-10-31'), saturday],
+          '2026-10-31',
+          '15:15'
+        )
+      ).toBe('16:00-17:30');
+      expect(
+        selectTutoringClassTime(
+          [placeholder('2026-11-03'), nextTuesday],
+          '2026-11-01',
+          '15:15'
+        )
+      ).toBe('18:00-19:30 ngày 03/11/2026');
+    });
+
+    it('does not name a later class when an untimed class comes first', () => {
+      for (const date of ['2026-11-01', '2026-11-02'])
+        expect(
+          selectTutoringClassTime(
+            [placeholder(date), nextTuesday],
+            '2026-11-01',
+            '15:15'
+          )
+        ).toBe(TUTORING_VALUE_UNKNOWN);
+    });
+
+    it('keeps a corrected legacy session and a real 07:00 class', () => {
+      const corrected = {
+        ...saturday,
+        source: 'legacy_workspace_user_groups.sessions',
+      };
+      expect(selectTutoringClassTime([corrected], '2026-10-31', '15:15')).toBe(
+        '16:00-17:30'
+      );
+      expect(
+        selectTutoringClassTime(
+          [placeholder('2026-10-31', 'admin')],
+          '2026-10-31',
+          '15:15'
+        )
+      ).toBe('07:00-08:00');
+    });
+  });
 });

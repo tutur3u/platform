@@ -545,7 +545,7 @@ The parent message is a per-workspace template. Besides `student`, `reason`,
 | --- | --- |
 | `{{time_range}}` | Tutoring start and end from the start time and duration, e.g. `15:15-16:00`. A range that runs past midnight renders without a day marker, e.g. `23:30-00:15`. |
 | `{{weekday}}` | Vietnamese weekday of the tutoring date: `thứ 2` to `thứ 7`, `Chủ nhật`; `Chưa xác định` for a malformed date. Templates are not locale-aware, so there is no English variant. |
-| `{{class_time}}` | The learner's official class time for that group on the tutoring date, `HH:MM-HH:MM` in the class session's own time zone, from scheduled `workspace_user_group_sessions`. With no class that day it is the next scheduled class after the tutoring time with its date, e.g. `16:00-17:30 ngày 02/11/2026`. With none, or when the class sessions cannot be read, `Chưa xác định`; the preview route only queries them when the template uses the field. |
+| `{{class_time}}` | The learner's official class time for that group on the tutoring date, `HH:MM-HH:MM` in the class session's own time zone, from scheduled `workspace_user_group_sessions`. With no class that day it is the next scheduled class after the tutoring time with its date, e.g. `16:00-17:30 ngày 02/11/2026`. With none, or when the class sessions cannot be read, `Chưa xác định`. Sessions imported from date-only legacy schedules carry a 07:00-08:00 placeholder; that time is never shown, and a class day known only from one gives `Chưa xác định`; the preview route only queries them when the template uses the field. |
 
 Parents often assume a learner attends only the tutoring slot and goes home, so
 the learning-centre default template also states the official class time:

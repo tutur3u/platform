@@ -189,7 +189,7 @@ describe('POST tutoring message preview', () => {
       (call) => call.table === 'workspace_user_group_sessions'
     );
     expect(classQuery.map((call) => [call.method, ...call.args])).toEqual([
-      ['select', 'status,starts_at,start_timezone,ends_at,end_timezone'],
+      ['select', 'status,source,starts_at,start_timezone,ends_at,end_timezone'],
       ['eq', 'ws_id', wsId],
       ['eq', 'group_id', groupId],
       ['eq', 'status', 'scheduled'],
@@ -475,6 +475,30 @@ describe('workspace parent message v2', () => {
       expect(await (await preview()).json()).toEqual({ preview: legacy });
     }
   );
+  it('does not send the legacy placeholder time to parents', async () => {
+    await useRealRenderer();
+    const placeholder = {
+      starts_at: '2026-10-31T00:00:00Z',
+      ends_at: '2026-10-31T01:00:00Z',
+      start_timezone: 'Asia/Ho_Chi_Minh',
+      end_timezone: 'Asia/Ho_Chi_Minh',
+      source: 'legacy_workspace_user_groups.sessions',
+      status: 'scheduled',
+    };
+    const real = classSessions.data;
+    classSessions.data = [placeholder, ...(real as object[])];
+    expect(await (await preview()).json()).toEqual({ preview: legacy });
+
+    classSessions.data = [placeholder];
+    expect(await (await preview()).json()).toEqual({
+      preview: legacy.replace('16:00-17:30', 'Chưa xác định'),
+    });
+
+    flagValue = 'true';
+    expect(await (await preview()).json()).toEqual({
+      preview: v2.replace('Lịch học chính thức: 16:00-17:30\n', ''),
+    });
+  });
   it('keeps the legacy missing-class fallback with flag off', async () => {
     await useRealRenderer();
     classSessions.data = [];
