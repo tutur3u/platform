@@ -209,7 +209,10 @@ export async function recordMiraChoice(input: MiraChoiceEvidence) {
   if (error) throw new MiraChoiceRecordError(error.code);
 }
 
-/** The workspace default for the join tick box; ticked unless changed. */
+/**
+ * The workspace default for the join tick box. Consent starts unticked; only a
+ * default the workspace stored itself can tick it.
+ */
 export async function readMiraBoxTickedByDefault(wsId: string) {
   const db = await privateDb();
   const { data, error } = await db
@@ -221,7 +224,7 @@ export async function readMiraBoxTickedByDefault(wsId: string) {
     .limit(1)
     .maybeSingle();
   if (error) throw new Error('Mira consent default lookup failed');
-  return data?.box_ticked ?? true;
+  return data?.box_ticked ?? false;
 }
 
 /**

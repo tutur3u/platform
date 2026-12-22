@@ -7,7 +7,7 @@ import { resolveWorkspaceRouteAccess } from '@/lib/workspace-route-access';
  * Workspace default for the Meet room Mira consent tick box. Only workspace
  * settings managers may read or change it. Every change appends an audit row
  * with the authenticated caller and the server clock; the latest row wins and
- * no row means ticked. It applies to joins after the change.
+ * no row means unticked. It applies to joins after the change.
  */
 interface Params {
   params: Promise<{ wsId: string }>;
@@ -34,7 +34,7 @@ async function current(wsId: string) {
     .maybeSingle();
   if (error) throw error;
   return {
-    boxTickedByDefault: data?.box_ticked ?? true,
+    boxTickedByDefault: data?.box_ticked ?? false,
     changedAt: data?.created_at ?? null,
   };
 }

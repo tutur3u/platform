@@ -503,13 +503,14 @@ export function useRoomMira(meetingId: string, accountId?: string) {
     data,
     /**
      * Preset for a confirm box: unticked while the participant's own last
-     * state is off, else the workspace default.
+     * state is off, else the workspace default. An unknown default is
+     * unticked.
      */
     presetTicked: () =>
       data?.choice !== 'off' &&
       data?.lastChoice !== 'off' &&
       !prefersMiraOff(meetingId) &&
-      (data?.boxTickedByDefault ?? true),
+      (data?.boxTickedByDefault ?? false),
     choose,
     acceptance,
   };

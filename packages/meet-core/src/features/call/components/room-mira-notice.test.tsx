@@ -195,6 +195,14 @@ it('keeps an indicator naming the acceptor and opens the box until the person co
   expect(f.transcript).not.toHaveBeenCalled();
 });
 
+it('starts the confirm box unticked when the workspace default is unknown', async () => {
+  f.read.mockResolvedValue({ ...accepted, boxTickedByDefault: undefined });
+  show();
+  const box = await screen.findByRole('checkbox', { name: m.box_label });
+  expect(box.getAttribute('aria-checked')).toBe('false');
+  expect(f.choose).not.toHaveBeenCalled();
+});
+
 it('allows the transcript after a ticked confirm', async () => {
   f.read.mockResolvedValue(accepted);
   f.choose.mockResolvedValue({ ...accepted, choice: 'on', ready: true });

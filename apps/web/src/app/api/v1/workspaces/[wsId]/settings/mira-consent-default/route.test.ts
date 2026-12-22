@@ -81,10 +81,27 @@ describe('Mira consent default route', () => {
     expect(mocks.insert).not.toHaveBeenCalled();
   });
 
-  it('defaults to ticked when the workspace never changed it', async () => {
+  it.each([true, false])(
+    'keeps a stored workspace default of %s',
+    async (box_ticked) => {
+      const created_at = '2026-11-24T00:00:00Z';
+      mocks.maybeSingle.mockResolvedValue({
+        data: { box_ticked, created_at },
+        error: null,
+      });
+      const response = await GET(new Request('http://localhost/api'), params);
+      expect(await response.json()).toEqual({
+        boxTickedByDefault: box_ticked,
+        changedAt: created_at,
+      });
+      expect(mocks.insert).not.toHaveBeenCalled();
+    }
+  );
+
+  it('defaults to unticked when the workspace never changed it', async () => {
     const response = await GET(new Request('http://localhost/api'), params);
     expect(await response.json()).toEqual({
-      boxTickedByDefault: true,
+      boxTickedByDefault: false,
       changedAt: null,
     });
     expect(mocks.eq).toHaveBeenCalledWith('ws_id', WS);
