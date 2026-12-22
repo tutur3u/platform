@@ -6,9 +6,9 @@ import type {
 
 /**
  * Two ledger balances of a wallet tell the sum of the transactions between
- * them. When exactly one of those has a hidden amount, the member can subtract
- * the others and read it. A checkpoint gives such a balance, so it is left out
- * for a member without `view_confidential_amount` when it would do that.
+ * them. With a hidden amount among those, the member could work it out. A
+ * checkpoint gives such a balance, so a member without
+ * `view_confidential_amount` gets only those with no hidden amount after them.
  */
 type ConfidentialBalanceContext = {
   permissions:
@@ -29,8 +29,8 @@ type CheckpointVisibility = { id: string; isShown: boolean };
  */
 export type CheckpointVisibilityByWallet = Map<string, CheckpointVisibility[]>;
 
-// PostgREST returns at most 1000 rows. Staying below it shows when more exist.
-const MAX_ROWS = 500;
+// Below the 1000 rows PostgREST returns at most. Older ones are not shown.
+const MAX_CHECKPOINTS = 500;
 
 const walletKey = (walletId: string) => walletId.toLowerCase();
 
@@ -41,45 +41,22 @@ function toMicroseconds(timestamp: string) {
 }
 
 /**
- * Walks back from the current balance and leaves out each checkpoint that has
- * exactly one hidden amount between it and the last one shown. Then no two
- * shown balances, the current one included, are a single hidden amount apart.
+ * Shows a checkpoint only when no hidden amount comes after it. Then none lies
+ * between two shown balances, the current one included.
  */
 export function resolveCheckpointVisibility({
   checkpoints,
-  hiddenAmountTimes,
-  isComplete,
+  latestHiddenAmountTime,
 }: {
   checkpoints: CheckpointTime[];
-  hiddenAmountTimes: string[];
-  /** False when older hidden amounts exist that were not read. */
-  isComplete: boolean;
+  latestHiddenAmountTime: string;
 }): CheckpointVisibility[] {
-  const hiddenTimes = hiddenAmountTimes
-    .map(toMicroseconds)
-    .sort((a, b) => b - a);
-  let hiddenSince = 0;
-  let hiddenSinceLastShown = 0;
+  const hiddenTime = toMicroseconds(latestHiddenAmountTime);
 
   return checkpoints
     .map(({ checked_at, id }) => ({ id, time: toMicroseconds(checked_at) }))
     .sort((a, b) => b.time - a.time)
-    .map(({ id, time }) => {
-      while ((hiddenTimes[hiddenSince] ?? Number.NEGATIVE_INFINITY) > time) {
-        hiddenSince += 1;
-      }
-
-      const hiddenBetween = hiddenSince - hiddenSinceLastShown;
-      const isExact = isComplete || hiddenSince < hiddenTimes.length;
-      // Past the rows that were read, the count is only a minimum.
-      const isShown = isExact ? hiddenBetween !== 1 : hiddenBetween > 1;
-
-      if (isShown) {
-        hiddenSinceLastShown = hiddenSince;
-      }
-
-      return { id, isShown };
-    });
+    .map(({ id, time }) => ({ id, isShown: time >= hiddenTime }));
 }
 
 /** Without known permissions, hidden amounts stay hidden. */
@@ -87,10 +64,9 @@ function seesHiddenAmounts({ permissions }: ConfidentialBalanceContext) {
   return permissions?.withoutPermission('view_confidential_amount') === false;
 }
 
-async function listHiddenAmountTimes(
+async function getLatestHiddenAmountTime(
   { sbAdmin }: ConfidentialBalanceContext,
-  walletId: string,
-  limit: number
+  walletId: string
 ) {
   const { data, error } = await sbAdmin
     .from('wallet_transactions')
@@ -98,15 +74,13 @@ async function listHiddenAmountTimes(
     .eq('wallet_id', walletId)
     .eq('is_amount_confidential', true)
     .order('taken_at', { ascending: false })
-    .limit(limit);
+    .limit(1);
 
   if (error) {
     throw error;
   }
 
-  return ((data ?? []) as Array<{ taken_at: string }>).map(
-    (row) => row.taken_at
-  );
+  return ((data ?? []) as Array<{ taken_at: string }>)[0]?.taken_at;
 }
 
 /** Decides from all checkpoints of a wallet, so every route agrees. */
@@ -120,13 +94,12 @@ export async function listCheckpointVisibility(
 
   const entries = await Promise.all(
     [...new Set(walletIds)].map(async (walletId) => {
-      const hiddenAmountTimes = await listHiddenAmountTimes(
+      const latestHiddenAmountTime = await getLatestHiddenAmountTime(
         context,
-        walletId,
-        MAX_ROWS
+        walletId
       );
 
-      if (hiddenAmountTimes.length === 0) {
+      if (!latestHiddenAmountTime) {
         return null;
       }
 
@@ -136,7 +109,7 @@ export async function listCheckpointVisibility(
         .select('id, checked_at')
         .eq('wallet_id', walletId)
         .order('checked_at', { ascending: false })
-        .limit(MAX_ROWS);
+        .limit(MAX_CHECKPOINTS);
 
       if (error) {
         throw error;
@@ -146,8 +119,7 @@ export async function listCheckpointVisibility(
         walletKey(walletId),
         resolveCheckpointVisibility({
           checkpoints: (data ?? []) as CheckpointTime[],
-          hiddenAmountTimes,
-          isComplete: hiddenAmountTimes.length < MAX_ROWS,
+          latestHiddenAmountTime,
         }),
       ] as const;
     })
@@ -169,7 +141,7 @@ export async function isBeforeHiddenAmount(
     return false;
   }
 
-  const [latest] = await listHiddenAmountTimes(context, walletId, 1);
+  const latest = await getLatestHiddenAmountTime(context, walletId);
   return !!latest && toMicroseconds(latest) > toMicroseconds(checkedAt);
 }
 

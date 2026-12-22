@@ -251,29 +251,24 @@ beforeEach(() => {
 });
 
 describe('resolveCheckpointVisibility', () => {
-  const shownDays = (
-    checkpoints: number[],
-    hidden: number[],
-    isComplete = true
-  ) =>
+  const shownDays = (checkpoints: number[], latestHidden: number) =>
     resolveCheckpointVisibility({
       checkpoints: checkpoints.map((n) => ({
         checked_at: day(n),
         id: String(n),
       })),
-      hiddenAmountTimes: hidden.map(day),
-      isComplete,
+      latestHiddenAmountTime: day(latestHidden),
     })
       .filter(({ isShown }) => isShown)
       .map(({ id }) => Number(id));
 
-  it('leaves out a checkpoint one hidden amount before the current balance', () => {
-    expect(shownDays([5, 15], [10])).toEqual([15]);
-    expect(shownDays([5, 15], [8, 10])).toEqual([15, 5]);
+  it('shows only checkpoints with no hidden amount after them', () => {
+    expect(shownDays([5, 12, 15], 10)).toEqual([15, 12]);
+    expect(shownDays([5, 8], 10)).toEqual([]);
   });
 
   it('counts an amount at the time of the checkpoint as before it', () => {
-    expect(shownDays([10], [10])).toEqual([10]);
+    expect(shownDays([10], 10)).toEqual([10]);
   });
 
   it('tells times within a millisecond apart', () => {
@@ -281,30 +276,9 @@ describe('resolveCheckpointVisibility', () => {
       checkpoints: [
         { checked_at: '2026-12-10T00:00:00.123455+00:00', id: 'a' },
       ],
-      hiddenAmountTimes: ['2026-12-10T00:00:00.123456+00:00'],
-      isComplete: true,
+      latestHiddenAmountTime: '2026-12-10T00:00:00.123456+00:00',
     });
     expect(checkpoint?.isShown).toBe(false);
-  });
-
-  it('never leaves two shown balances one hidden amount apart', () => {
-    const days = [2, 4, 6, 8, 10];
-    for (let mask = 0; mask < 3 ** 5; mask += 1) {
-      // Zero, one or two hidden amounts before each checkpoint.
-      const hidden = days.flatMap((n, index) =>
-        Array<number>(Math.floor(mask / 3 ** index) % 3).fill(n + 1)
-      );
-      const after = (n: number) => hidden.filter((time) => time > n).length;
-      const counts = [0, ...shownDays(days, hidden).map(after)];
-
-      for (const a of counts) {
-        for (const b of counts) expect(Math.abs(a - b)).not.toBe(1);
-      }
-    }
-  });
-
-  it('leaves out checkpoints older than the hidden amounts it could read', () => {
-    expect(shownDays([1, 5, 9, 15], [12, 11, 7], false)).toEqual([15, 9]);
   });
 });
 
@@ -372,13 +346,21 @@ describe('checkpoint balances around one hidden amount', () => {
     expect(detail).toMatchObject({ audit_checkpoint_id: checkpointId(15) });
   });
 
-  it('keeps the checkpoint when two hidden amounts follow it', async () => {
-    state.transactions.push({ amount: -5, hidden: true, taken_at: day(12) });
-    addCheckpoint(5);
+  it('leaves out every checkpoint with a hidden amount after it', async () => {
+    state.transactions.push(
+      { amount: -5, hidden: true, taken_at: day(12) },
+      { amount: -6, hidden: true, taken_at: day(13) }
+    );
+    // Three, two, one and no hidden amounts follow these.
+    for (const n of [5, 11, 12, 15]) addCheckpoint(n);
 
-    const { summary, wallet } = await readEverything();
+    const { history, summary, wallet } = await readEverything();
 
-    expect(wallet.data).toMatchObject([{ id: checkpointId(5) }]);
+    expect(wallet.data).toMatchObject([{ id: checkpointId(15) }]);
+    expect(wallet.data).toHaveLength(1);
+    expect(wallet.intervals).toEqual([]);
+    expect(history.checkpoints).toHaveLength(1);
+    expect(history.intervals).toEqual([]);
     expect(summary.totals_by_currency).toMatchObject([{ checkpoint_count: 1 }]);
   });
 
