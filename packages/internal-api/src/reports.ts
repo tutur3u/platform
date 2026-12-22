@@ -175,6 +175,8 @@ export interface PeriodicReport {
   generation_status: 'draft' | 'generating' | 'ready' | 'failed';
   group_id: string;
   group_name: string | null;
+  /** Set when `user_email` is hidden: whether an address is on file. */
+  has_user_email?: boolean;
   id: string;
   last_delivery_error: string | null;
   manager_instruction: string | null;

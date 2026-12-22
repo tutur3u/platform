@@ -74,6 +74,32 @@ describe('current batch eligibility', () => {
     ).toBe(false);
   });
 });
+describe('when the address is hidden', () => {
+  const hidden = { ...report, has_user_email: true, user_email: null };
+  it('uses the answer of the server about an address on file', () => {
+    expect(canSelectPeriodicDelivery(hidden)).toBe(true);
+    expect(
+      canSelectPeriodicDelivery({ ...hidden, has_user_email: false })
+    ).toBe(false);
+    expect(periodicDeliveryCategory(hidden)).toBe('held');
+    expect(periodicDeliveryCategory({ ...hidden, has_user_email: false })).toBe(
+      'missing_email'
+    );
+  });
+  it('still notices a removed address, another person and a new status', () => {
+    expect(samePeriodicRecipient(hidden, { ...hidden })).toBe(true);
+    for (const change of [
+      { has_user_email: false },
+      { user_id: 'other' },
+      { delivery_status: 'queued' as const },
+    ])
+      expect(samePeriodicRecipient(hidden, { ...hidden, ...change })).toBe(
+        false
+      );
+  });
+  it('notices when the viewer can no longer see the reviewed address', () =>
+    expect(samePeriodicRecipient(report, hidden)).toBe(false));
+});
 describe('recorded blocker categories', () => {
   it.each([
     ['Recipient is unsubscribed or blocked.', 'suppression'],

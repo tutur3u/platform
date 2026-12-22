@@ -194,3 +194,43 @@ it('offers permitted inline remediation without sending or approving', () => {
   expect(delivery).not.toHaveBeenCalled();
   expect(screen.getByRole('checkbox')).toBeDisabled();
 });
+
+it.each([true, false])(
+  'offers Send for a hidden address only when one is on file (%s)',
+  (has_user_email) => {
+    render(
+      <PeriodicReportRow
+        report={
+          {
+            id: 'hidden',
+            title: 'Monthly report',
+            feedback: 'Teacher comment',
+            user_id: 'user',
+            user_name: 'Recipient',
+            user_email: null,
+            has_user_email,
+            report_approval_status: 'APPROVED',
+            delivery_status: 'draft',
+            generation_status: 'ready',
+            last_delivery_error: null,
+          } as PeriodicReport
+        }
+        wsId="workspace"
+        permissions={{ canApproveReports: false, canSendReports: true }}
+        approvalPending={false}
+        generationPending={false}
+        onApprove={vi.fn()}
+        onGenerate={vi.fn()}
+        onPreview={vi.fn()}
+        onEmailPreview={vi.fn()}
+        onDeliveryIntent={vi.fn()}
+      />
+    );
+    expect(
+      screen.getByText(has_user_email ? 'email_on_file' : 'missing_email')
+    ).toBeInTheDocument();
+    expect(screen.queryAllByRole('button', { name: 'send' })).toHaveLength(
+      has_user_email ? 1 : 0
+    );
+  }
+);

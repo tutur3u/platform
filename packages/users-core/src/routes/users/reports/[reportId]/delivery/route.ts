@@ -15,6 +15,7 @@ import {
   deliveryMigrationPendingResponse,
   isDeliveryMigrationPending,
 } from '../../delivery-readiness';
+import { hideAddresses } from '../../report-private-fields';
 
 const DeliveryActionSchema = z.object({
   action: z.enum(['preview', 'test', 'send', 'retry', 'cancel']),
@@ -22,6 +23,12 @@ const DeliveryActionSchema = z.object({
 
 interface Params {
   params: Promise<{ reportId: string; wsId: string }>;
+}
+
+type EmailPreview = Awaited<ReturnType<typeof loadReportEmailPreview>>;
+
+function visiblePreview(preview: EmailPreview, canViewPrivateInfo: boolean) {
+  return canViewPrivateInfo ? preview : { ...preview, recipient: null };
 }
 
 export async function GET(request: Request, { params }: Params) {
@@ -32,6 +39,9 @@ export async function GET(request: Request, { params }: Params) {
     if (!permissions?.containsPermission('view_user_groups_reports')) {
       return NextResponse.json({ message: 'Unauthorized' }, { status: 403 });
     }
+    const canViewPrivateInfo = permissions.containsPermission(
+      'view_users_private_info'
+    );
     const accessibleGroupIds = await getReportReadGroupIds({
       request: request,
       wsId: permissions.wsId,
@@ -59,7 +69,15 @@ export async function GET(request: Request, { params }: Params) {
       );
     if (new URL(request.url).searchParams.get('preview') === 'true') {
       return NextResponse.json(
-        await loadReportEmailPreview(admin, wsId, reportId, accessibleGroupIds),
+        visiblePreview(
+          await loadReportEmailPreview(
+            admin,
+            wsId,
+            reportId,
+            accessibleGroupIds
+          ),
+          canViewPrivateInfo
+        ),
         { headers: { 'Cache-Control': 'private, no-store' } }
       );
     }
@@ -84,7 +102,27 @@ export async function GET(request: Request, { params }: Params) {
       : { data: [], error: null };
     if (attempts.error) throw attempts.error;
     return NextResponse.json(
-      { report: report.data, queue: queue.data, attempts: attempts.data },
+      canViewPrivateInfo
+        ? { report: report.data, queue: queue.data, attempts: attempts.data }
+        : {
+            report: {
+              ...report.data,
+              has_user_email: Boolean(report.data.user_email?.trim()),
+              last_delivery_error: hideAddresses(
+                report.data.last_delivery_error
+              ),
+              user_email: null,
+            },
+            queue: queue.data && {
+              ...queue.data,
+              last_error: hideAddresses(queue.data.last_error),
+              recipient_email: null,
+            },
+            attempts: (attempts.data ?? []).map((attempt) => ({
+              ...attempt,
+              error_message: hideAddresses(attempt.error_message),
+            })),
+          },
       { headers: { 'Cache-Control': 'private, no-store' } }
     );
   } catch (error) {
@@ -144,11 +182,14 @@ export async function POST(request: Request, { params }: Params) {
     if (parsed.data.action === 'preview') {
       return NextResponse.json({
         message: 'Preview ready. No email was queued.',
-        preview: await loadReportEmailPreview(
-          sbAdmin,
-          wsId,
-          reportId,
-          accessibleGroupIds
+        preview: visiblePreview(
+          await loadReportEmailPreview(
+            sbAdmin,
+            wsId,
+            reportId,
+            accessibleGroupIds
+          ),
+          permissions.containsPermission('view_users_private_info')
         ),
         queued: false,
         status: report.delivery_status,

@@ -15,7 +15,11 @@ const markers = [
   'Delivery worker timed out. Delivery outcome is unknown; check provider logs before retrying.',
   'Email delivery outcome is unknown. Check provider logs before retrying.',
 ];
-function show(error: string, locale = 'en') {
+function show(
+  error: string,
+  locale = 'en',
+  recipient: Partial<PeriodicReport> = { user_email: 'synthetic@example.com' }
+) {
   const confirm = vi.fn();
   const cancel = vi.fn();
   const client = new QueryClient();
@@ -24,7 +28,7 @@ function show(error: string, locale = 'en') {
     actor: null as ReturnType<typeof useWorkspaceActor>,
     action: 'retry' as const,
     report: {
-      user_email: 'synthetic@example.com',
+      ...recipient,
       last_delivery_error: error,
     } as PeriodicReport,
   };
@@ -103,6 +107,13 @@ it('keeps ordinary rejection confirmation unchanged', () => {
   expect(screen.getByRole('alertdialog')).toHaveTextContent(
     'The retry will be recorded.'
   );
+});
+it.each([
+  [true, en['reports-hub'].email_on_file],
+  [false, en['reports-hub'].missing_email],
+])('describes a hidden recipient (on file: %s)', (has_user_email, text) => {
+  show(markers[1]!, 'en', { has_user_email, user_email: null });
+  expect(screen.getByRole('alertdialog')).toHaveTextContent(text);
 });
 it('cancels without delivery', () => {
   const { confirm, cancel } = show(markers[1]!);

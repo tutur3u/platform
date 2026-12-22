@@ -4226,6 +4226,7 @@
     "email_contact_admin": "Ask a workspace administrator to check the email gates and configured sender. Approval does not confirm delivery.",
     "email_global_gate_off": "Workspace email sending is disabled.",
     "email_manual_ready": "Delivery settings allow manual queueing",
+    "email_on_file": "address on file",
     "email_periodic_gate_off": "Periodic report email sending is disabled.",
     "email_preview_description": "Email preview · uses the saved report and workspace branding",
     "email_sender_missing": "Configure an email sender to send reports.",

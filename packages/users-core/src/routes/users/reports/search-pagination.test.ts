@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+const access = vi.hoisted(() => ({ denied: [] as string[] }));
+
 vi.mock('@tuturuuu/supabase/next/server', async (importOriginal) => {
   const actual =
     await importOriginal<typeof import('@tuturuuu/supabase/next/server')>();
@@ -10,7 +12,8 @@ vi.mock('@tuturuuu/supabase/next/server', async (importOriginal) => {
 });
 vi.mock('../../../lib/user-groups/route-auth', () => ({
   getUserGroupRoutePermissions: async () => ({
-    containsPermission: () => true,
+    containsPermission: (permission: string) =>
+      !access.denied.includes(permission),
   }),
 }));
 vi.mock('../../../lib/user-groups/route-helpers', () => ({
@@ -22,6 +25,7 @@ import { GET } from './route';
 
 describe('smart-search pagination through the real Supabase query builder', () => {
   beforeEach(() => {
+    access.denied = [];
     vi.stubEnv('SUPABASE_SERVER_URL', 'https://reports-counts.test');
     vi.stubEnv('SUPABASE_SECRET_KEY', 'test-only-key');
   });
@@ -262,4 +266,86 @@ describe('smart-search pagination through the real Supabase query builder', () =
       ).toHaveLength(1);
     }
   );
+
+  describe('contact details in the rows', () => {
+    const row = {
+      id: 'report-1',
+      title: 'Synthetic report',
+      report_approval_status: 'APPROVED',
+      report_stage: 'approved',
+      delivery_status: 'draft',
+      generation_status: 'ready',
+      creator_display_name: null,
+      creator_full_name: null,
+      creator_email: 'teacher@example.invalid',
+      modifier_email: 'editor@example.invalid',
+      user_display_name: null,
+      user_full_name: 'student@example.invalid',
+      user_email: 'student@example.invalid',
+      user_note: 'Private note',
+      last_delivery_error: null,
+    };
+    async function list(overrides: Partial<Record<keyof typeof row, unknown>>) {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (input: string | URL) => {
+          const url = new URL(String(input));
+          const headers = { 'Content-Type': 'application/json' };
+          if (url.pathname.endsWith('/workspaces'))
+            return new Response(
+              JSON.stringify({ id: 'workspace', timezone: 'UTC' }),
+              { headers }
+            );
+          if (url.pathname.endsWith('/user_report_email_queue'))
+            return new Response('[]', { headers });
+          return new Response(JSON.stringify([{ ...row, ...overrides }]), {
+            headers: { ...headers, 'Content-Range': '0-0/1' },
+          });
+        })
+      );
+      const response = await GET(new Request('https://example.test/reports'), {
+        params: Promise.resolve({ wsId: 'workspace' }),
+      });
+      expect(response.status).toBe(200);
+      return response.json();
+    }
+
+    it('returns no email, note or address used as a name', async () => {
+      access.denied = ['view_users_private_info'];
+      const body = await list({
+        delivery_status: 'failed',
+        last_delivery_error: 'Rejected: student@example.invalid',
+      });
+      expect(JSON.stringify(body)).not.toMatch(/@|private/i);
+      expect(body.data[0]).toMatchObject({
+        creator_name: null,
+        has_user_email: true,
+        title: 'Synthetic report',
+        user_name: null,
+      });
+    });
+
+    it.each([
+      ['student@example.invalid', true, 'held'],
+      [null, false, 'missing_email'],
+    ])(
+      'classifies the report by the stored address %s',
+      async (user_email, onFile, category) => {
+        access.denied = ['view_users_private_info'];
+        const body = await list({ user_email });
+        expect(body.data[0].has_user_email).toBe(onFile);
+        expect(body.categoryCounts[category]).toBe(1);
+      }
+    );
+
+    it('keeps them for viewers with contact details', async () => {
+      const body = await list({});
+      expect(body.data[0]).toMatchObject({
+        ...row,
+        creator_name: 'teacher@example.invalid',
+        user_name: 'student@example.invalid',
+      });
+      expect(body.data[0]).not.toHaveProperty('has_user_email');
+    });
+  });
 });

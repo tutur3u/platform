@@ -37,6 +37,7 @@ import {
   buildReportStageMonthFilter,
   resolveReportPeriodTimezone,
 } from './report-period-filter';
+import { hideReportPrivateFields } from './report-private-fields';
 import {
   buildPeriodicReportFallbackFilter,
   isMissingReportSearchRpc,
@@ -439,18 +440,24 @@ export async function GET(request: Request, { params }: Params) {
     const timezone = await timezonePromise;
     const data = (listResult.data ?? []).map((row) => {
       const reportMonth = resolveReportMonth(row, timezone);
+      const visible = canSearchContactDetails
+        ? row
+        : hideReportPrivateFields(row);
       return {
-        ...row,
+        ...visible,
         report_month: reportMonth?.month ?? null,
         report_month_estimated: reportMonth?.estimated ?? false,
         test_delivery: row.id ? (testsByReport.get(row.id) ?? null) : null,
         creator_name:
-          row.creator_display_name ??
-          row.creator_full_name ??
-          row.creator_email ??
+          visible.creator_display_name ??
+          visible.creator_full_name ??
+          visible.creator_email ??
           null,
         user_name:
-          row.user_display_name ?? row.user_full_name ?? row.user_email ?? null,
+          visible.user_display_name ??
+          visible.user_full_name ??
+          visible.user_email ??
+          null,
       };
     });
 

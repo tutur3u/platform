@@ -11,6 +11,14 @@ export const DELIVERY_CATEGORIES = [
 ] as const;
 export type DeliveryCategory = (typeof DELIVERY_CATEGORIES)[number];
 
+// The server hides the address from viewers without contact details and says
+// instead whether one is on file. Sending always uses the server's own record.
+export function hasRecipientAddress(
+  report: Pick<PeriodicReport, 'has_user_email' | 'user_email'>
+) {
+  return report.has_user_email ?? Boolean(report.user_email?.trim());
+}
+
 // Approved, but no delivery was ever requested. Approval queues a send only
 // while auto-send is on at that moment, so these wait for an explicit admin
 // choice. Mirrors the server classification in users-core.
@@ -43,7 +51,10 @@ export function periodicDeliveryCategory(
     error.includes('recipient is blocked')
   )
     return 'suppression';
-  if (!report.user_email?.trim() || error.includes('profile email is missing'))
+  if (
+    !hasRecipientAddress(report) ||
+    error.includes('profile email is missing')
+  )
     return 'missing_email';
   if (
     error.includes('delivery gate blocked') ||

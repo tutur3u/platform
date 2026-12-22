@@ -105,6 +105,17 @@ describe('monthly delivery status', () => {
     ).toBeInTheDocument();
     expect(screen.queryByText('delivery_history')).not.toBeInTheDocument();
   });
+  it('says that a hidden address is on file', async () => {
+    load.mockResolvedValue({
+      ...data,
+      report: { ...data.report, has_user_email: true, user_email: null },
+      queue: { ...data.queue, recipient_email: null },
+    });
+    renderStatus();
+    expect(
+      await screen.findByText('delivery_recipient email_on_file')
+    ).toBeInTheDocument();
+  });
   it('shows retry time and failure details', async () => {
     load.mockResolvedValue({
       ...data,

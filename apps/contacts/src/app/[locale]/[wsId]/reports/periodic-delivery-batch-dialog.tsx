@@ -18,6 +18,7 @@ import {
 import { useWorkspaceActor } from '@tuturuuu/ui/hooks/use-workspace-visibility';
 import { useTranslations } from 'next-intl';
 import { useEffect, useRef, useState } from 'react';
+import { hasRecipientAddress } from './periodic-delivery-category';
 import {
   MAX_SELECTED_DELIVERIES,
   samePeriodicRecipient,
@@ -208,7 +209,12 @@ export function PeriodicDeliveryBatchDialog({
                   {report.user_name || t('unknown_member')}
                 </p>
                 <p className="break-all text-muted-foreground text-xs">
-                  {report.user_email}
+                  {report.user_email ||
+                    t(
+                      hasRecipientAddress(report)
+                        ? 'email_on_file'
+                        : 'missing_email'
+                    )}
                 </p>
                 <p className="truncate text-muted-foreground text-xs">
                   {report.title}

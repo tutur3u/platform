@@ -5,6 +5,7 @@ import { getPeriodicReportDeliveryDiagnostics } from '@tuturuuu/internal-api/rep
 import { Button } from '@tuturuuu/ui/button';
 import { LoadingRegion, SkeletonLine } from '@tuturuuu/ui/skeleton';
 import { useFormatter, useTranslations } from 'next-intl';
+import { hasRecipientAddress } from './periodic-delivery-category';
 import { PeriodicStatusBadge } from './periodic-status-badge';
 
 export function PeriodicDeliveryStatus({
@@ -49,7 +50,13 @@ export function PeriodicDeliveryStatus({
       <p className="break-words text-xs">
         {t('delivery_recipient', {
           email:
-            queue?.recipient_email ?? report.user_email ?? t('missing_email'),
+            queue?.recipient_email ??
+            report.user_email ??
+            t(
+              queue || hasRecipientAddress(report)
+                ? 'email_on_file'
+                : 'missing_email'
+            ),
         })}
       </p>
       {queue?.delivery_kind === 'test' &&
