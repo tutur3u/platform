@@ -79,18 +79,43 @@ describe.skipIf(!url || !serviceKey)('deleteUnlinkedWallet on Postgres', () => {
 
   it('keeps the wallets of an invoice and of its payment', async () => {
     const [invoiced, paid] = [await addWallet(), await addWallet()];
-    const payment = await addTransaction(paid, 5);
     const category = { id: randomUUID(), name: randomUUID(), ws_id: wsId };
     await must(db.from('transaction_categories').insert(category));
+    const invoice = {
+      category_id: category.id,
+      id: randomUUID(),
+      price: 5,
+      wallet_id: invoiced,
+      ws_id: wsId,
+    };
+    await must(db.from('finance_invoices').insert(invoice));
+
+    // A trigger creates the payment in the wallet of the invoice. Move it, as
+    // people do, so that the two wallets differ.
+    const { data, error } = await db
+      .from('finance_invoices')
+      .select('transaction_id')
+      .eq('id', invoice.id)
+      .single();
+    if (error) throw error;
+    const payment = data.transaction_id ?? '';
     await must(
-      db.from('finance_invoices').insert({
-        category_id: category.id,
-        price: 5,
-        transaction_id: payment,
-        wallet_id: invoiced,
-        ws_id: wsId,
-      })
+      db
+        .from('wallet_transactions')
+        .update({ wallet_id: paid })
+        .eq('id', payment)
     );
+    const { data: moved } = await db
+      .from('wallet_transactions')
+      .select(
+        'wallet_id, invoice:finance_invoices!wallet_transactions_invoice_id_fkey(wallet_id)'
+      )
+      .eq('id', payment)
+      .single();
+    expect(moved).toEqual({
+      invoice: { wallet_id: invoiced },
+      wallet_id: paid,
+    });
 
     for (const wallet of [invoiced, paid])
       await expect(remove(wallet)).resolves.toMatchObject({

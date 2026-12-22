@@ -74,11 +74,11 @@ import {
   FINANCE_HIDDEN_AMOUNT,
   useFinanceConfidentialVisibility,
 } from '../shared/use-finance-confidential-visibility';
-import { useFinanceDeleteError } from '../use-finance-delete-error';
 import { selectableWallets } from '../wallets/wallet-archive';
 import { getWalletImagePath } from '../wallets/wallet-images';
 import { ConfidentialToggle } from './confidential-field';
 import { invalidateTransactionMutationQueries } from './query-invalidation';
+import { useTransactionDeleteErrorToast } from './use-transaction-delete-error-toast';
 
 // Helper to get category icon - extracted to avoid lint warnings about JSX in iterables
 function getCategoryIcon(
@@ -170,7 +170,7 @@ export function TransactionEditDialog({
   timezone,
 }: TransactionEditDialogProps) {
   const t = useTranslations();
-  const deleteErrorText = useFinanceDeleteError();
+  const showDeleteError = useTransactionDeleteErrorToast(wsId);
   const sourceT = useTranslations('inventory-finance-reconciliation');
   const locale = useLocale();
   const router = useRouter();
@@ -440,9 +440,7 @@ export function TransactionEditDialog({
       }
       onClose();
     } catch (error) {
-      toast.error(
-        deleteErrorText(error, t('ws-transactions.error_deleting_transaction'))
-      );
+      showDeleteError(error, t('ws-transactions.error_deleting_transaction'));
     } finally {
       setIsLoading(false);
       setShowDeleteConfirm(false);

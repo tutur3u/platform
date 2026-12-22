@@ -321,6 +321,35 @@ export async function checkPaymentInvoices(
   }
 }
 
+/**
+ * The invoice a payment belongs to, so that a refusal can link to it. Call this
+ * only for a caller who may view invoices. Returns null when it is not known.
+ */
+export async function findPaymentInvoiceId(
+  sbAdmin: TypedSupabaseClient,
+  wsId: string,
+  transactionId: string
+): Promise<string | null> {
+  const invoices = () =>
+    sbAdmin.from('finance_invoices').select('id').eq('ws_id', wsId);
+
+  const { data: named } = await invoices()
+    .eq('transaction_id', transactionId)
+    .limit(1);
+  if (named?.[0]) return named[0].id;
+
+  const { data: payment } = await sbAdmin
+    .from('wallet_transactions')
+    .select('invoice_id')
+    .eq('id', transactionId)
+    .limit(1);
+  const invoiceId = payment?.[0]?.invoice_id;
+  if (!invoiceId) return null;
+
+  const { data: owner } = await invoices().eq('id', invoiceId).limit(1);
+  return owner?.[0]?.id ?? null;
+}
+
 /** The answer for a payment delete that the database did not carry out. */
 export function paymentDeleteFailure(error: DeleteError): FinanceDeleteFailure {
   return isRefusal(error, 'PAYMENT_HAS_INVOICE')

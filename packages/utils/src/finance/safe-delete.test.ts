@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   checkPaymentInvoices,
+  findPaymentInvoiceId,
   deleteContactWithoutInvoices,
   deleteUnusedTransactionCategory,
   deleteUnlinkedWallet,
@@ -371,5 +372,31 @@ describe('payment deletes', () => {
     ['XX000', 'PAYMENT_HAS_INVOICE', 500],
   ])('maps the database error %s %s to %i', (code, message, status) => {
     expect(paymentDeleteFailure({ code, message }).status).toBe(status);
+  });
+
+  it.each([
+    [
+      'i',
+      { finance_invoices: [{ id: 'i', transaction_id: 'pay', ws_id: 'ws' }] },
+    ],
+    [
+      'i',
+      {
+        finance_invoices: [{ id: 'i', transaction_id: 'other', ws_id: 'ws' }],
+        wallet_transactions: [{ id: 'pay', invoice_id: 'i' }],
+      },
+    ],
+    [
+      null,
+      {
+        finance_invoices: [{ id: 'i', transaction_id: 'pay', ws_id: 'else' }],
+        wallet_transactions: [{ id: 'pay', invoice_id: 'i' }],
+      },
+    ],
+    [null, {}],
+  ])('finds invoice %s of this workspace (case %#)', async (id, tables) => {
+    await expect(
+      findPaymentInvoiceId(createDeleteClient(tables).client, 'ws', 'pay')
+    ).resolves.toBe(id);
   });
 });

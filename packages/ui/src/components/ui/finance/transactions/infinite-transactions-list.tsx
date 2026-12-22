@@ -66,7 +66,6 @@ import {
   FINANCE_HIDDEN_COMPACT_AMOUNT,
   useFinanceConfidentialVisibility,
 } from '../shared/use-finance-confidential-visibility';
-import { useFinanceDeleteError } from '../use-finance-delete-error';
 import { TransactionForm } from './form';
 import {
   getTransactionStatsWithInternalApi,
@@ -78,6 +77,7 @@ import { invalidateTransactionMutationQueries } from './query-invalidation';
 import { TransactionCard } from './transaction-card';
 import { TransactionStatistics } from './transaction-statistics';
 import { mergeLinkedTransferTransactions } from './transfer-merge';
+import { useTransactionDeleteErrorToast } from './use-transaction-delete-error-toast';
 
 interface InfiniteTransactionsListProps {
   wsId: string;
@@ -146,7 +146,7 @@ export function InfiniteTransactionsList({
   permissionRequestUser,
 }: InfiniteTransactionsListProps) {
   const t = useTranslations();
-  const deleteErrorText = useFinanceDeleteError();
+  const showDeleteError = useTransactionDeleteErrorToast(wsId);
   const locale = useLocale();
   const queryClient = useQueryClient();
   const router = useRouter();
@@ -203,7 +203,7 @@ export function InfiniteTransactionsList({
     },
     onError: (error) => {
       const fallback = t('ws-transactions.failed_to_delete_transaction');
-      toast.error(deleteErrorText(error, fallback));
+      showDeleteError(error, fallback);
     },
   });
 

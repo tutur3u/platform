@@ -2,6 +2,7 @@ import { visibleReportWallet } from '../../report-access';
 import { canReassignFinanceWallet } from '@tuturuuu/utils/finance';
 import {
   checkPaymentInvoices,
+  findPaymentInvoiceId,
   paymentDeleteFailure,
 } from '@tuturuuu/utils/finance/safe-delete';
 import { NextResponse } from 'next/server';
@@ -574,7 +575,13 @@ export async function deleteTransaction(
   const invoiceFailure = await checkPaymentInvoices(sbAdmin, [transactionId]);
   if (invoiceFailure) {
     const { status, ...body } = invoiceFailure;
-    return NextResponse.json(body, { status });
+    const invoiceId =
+      body.code === 'PAYMENT_HAS_INVOICE' && !withoutPermission('view_invoices')
+        ? await findPaymentInvoiceId(sbAdmin, normalizedWsId, transactionId)
+        : null;
+    return NextResponse.json(invoiceId ? { ...body, invoiceId } : body, {
+      status,
+    });
   }
 
   if (options.onBeforeDeleteFiles) {

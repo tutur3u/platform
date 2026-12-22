@@ -146,15 +146,31 @@ describe('DELETE transaction', () => {
 
   it('keeps the payment of an invoice and its files', async () => {
     const { deleted, onBeforeDeleteFiles, response } = await remove([
-      { id: 'invoice', transaction_id: transactionId },
+      { id: 'invoice', transaction_id: transactionId, ws_id: 'ws' },
     ]);
     expect(response.status).toBe(409);
     await expect(response.json()).resolves.toEqual({
       code: 'PAYMENT_HAS_INVOICE',
+      invoiceId: 'invoice',
       message: expect.stringContaining('Open the invoice'),
     });
     expect(onBeforeDeleteFiles).not.toHaveBeenCalled();
     expect(deleted).toEqual([]);
+  });
+
+  it('does not name the invoice to people who may not view invoices', async () => {
+    mocks.getPermissions.mockResolvedValue({
+      withoutPermission: (id: string) => id === 'view_invoices',
+      wsId: 'ws',
+    });
+    const { response } = await remove([
+      { id: 'invoice', transaction_id: transactionId, ws_id: 'ws' },
+    ]);
+    expect(response.status).toBe(409);
+    await expect(response.json()).resolves.toEqual({
+      code: 'PAYMENT_HAS_INVOICE',
+      message: expect.any(String),
+    });
   });
 
   it('keeps the payment and its files when the check fails', async () => {

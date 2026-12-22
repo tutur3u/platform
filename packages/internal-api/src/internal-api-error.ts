@@ -11,6 +11,8 @@ export class InternalApiError extends Error {
    * request was refused in front of the route handler, which never ran.
    */
   guardReason?: string;
+  /** The invoice of a payment that can't be deleted, if the caller may view it. */
+  invoiceId?: string;
 
   constructor(
     message: string,
@@ -76,6 +78,7 @@ export async function parseInternalApiError(response: Response) {
   let billingStatus: 'unknown' | 'settled' | undefined;
   let message: string;
   let refusal: MeetAiRefusal | undefined;
+  let invoiceId: string | undefined;
   try {
     const data = (await response.json()) as {
       code?: string;
@@ -84,6 +87,7 @@ export async function parseInternalApiError(response: Response) {
       retryAfter?: number;
       retryAfterSeconds?: number;
       existingId?: unknown;
+      invoiceId?: unknown;
       billingStatus?: unknown;
       refusal?: unknown;
     };
@@ -105,6 +109,12 @@ export async function parseInternalApiError(response: Response) {
       )
     )
       existingId = data.existingId;
+    if (
+      code === 'PAYMENT_HAS_INVOICE' &&
+      typeof data.invoiceId === 'string' &&
+      /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(data.invoiceId)
+    )
+      invoiceId = data.invoiceId;
     const header = Number(response.headers?.get?.('retry-after'));
     // Room action envelopes name the hint `retryAfterSeconds`.
     const body = Number(data.retryAfter ?? data.retryAfterSeconds);
@@ -138,6 +148,7 @@ export async function parseInternalApiError(response: Response) {
     (refusal.code === code || (code && !isPublicMeetAiRefusalCode(code)))
   )
     error.meetAiRefusal = refusal;
+  if (invoiceId) error.invoiceId = invoiceId;
   const guardReason = response.headers?.get?.('x-tuturuuu-guard-reason');
   if (guardReason) error.guardReason = guardReason;
   const workspaceRequest = workspaceRequests.get(response);

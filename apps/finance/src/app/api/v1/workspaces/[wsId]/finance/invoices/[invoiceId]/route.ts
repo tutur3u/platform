@@ -5,6 +5,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { feeLockLinkedInvoiceResponse } from '../subscription/fee-lock-delete-block';
 import { loadInvoiceDetail } from './detail';
+import { paymentLinkResponse } from './payment-link-block';
 
 interface Params {
   params: Promise<{
@@ -210,11 +211,17 @@ export async function DELETE(req: Request, { params }: Params) {
   });
 
   if (error) {
-    const feeLockBlock =
+    const knownBlock =
       error.code === '23503'
-        ? await feeLockLinkedInvoiceResponse(sbAdmin, wsId, invoiceId)
+        ? ((await feeLockLinkedInvoiceResponse(sbAdmin, wsId, invoiceId)) ??
+          (await paymentLinkResponse({
+            invoiceId,
+            permissions,
+            sbAdmin,
+            wsId,
+          })))
         : null;
-    if (feeLockBlock) return feeLockBlock;
+    if (knownBlock) return knownBlock;
     const status =
       error.code === '23503' ? 409 : error.code === 'PGRST202' ? 503 : 500;
     return NextResponse.json(
