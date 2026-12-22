@@ -440,5 +440,9 @@ Reading an arbitrary workspace config via
 workspace member (finance currency/defaults, invoice flags, contact status
 labels, attendance manager visibility, default database group filters and
 time-tracking grace-period/future-session toggles) are explicitly allowlisted
-for active members; guests are denied. Regression coverage lives in
+for active members. Guests are denied, with one exception: a guest with
+`create_invoices` may read `INVOICE_USE_ATTENDANCE_BASED_CALCULATION`, because
+the class invoice form needs it to count sessions. The exception covers no other
+config and no writes. A failed read of this config returns 503, not the 404 that
+means "not set". Regression coverage lives in
 `apps/web/src/legacy-api-routes/v1/workspaces/[wsId]/settings/[configId]/route.test.ts`.

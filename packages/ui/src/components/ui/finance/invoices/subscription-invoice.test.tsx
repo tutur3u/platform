@@ -420,13 +420,19 @@ describe('SubscriptionInvoice checkout defaults', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('offers a retry when the billing setting cannot be read', async () => {
+  it.each([
+    ['times out', {}],
+    ['is refused', { status: 403 }],
+  ])('offers a retry when reading the billing setting %s', (_, details) => {
     testState.attendanceBased = undefined;
-    testState.billingModeError = new Error('Timed out');
+    testState.billingModeError = Object.assign(new Error('Failed'), details);
     const { rerender } = renderSubscriptionInvoice();
     expect(screen.getByRole('alert')).toHaveTextContent(
       'ws-invoices.load_failed'
     );
+    expect(
+      screen.queryByText('ws-invoices.subscription_context_not_ready')
+    ).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'common.retry' }));
     expect(testState.refetchBillingMode).toHaveBeenCalledOnce();
 

@@ -330,7 +330,13 @@ export async function GET(req: Request, { params }: Params) {
 
   const { normalizedWsId: wsId, permissions, sbAdmin } = access.context;
 
-  if (permissions.membershipType !== 'MEMBER') {
+  // A guest who may create invoices needs this one setting to bill correctly.
+  const isInvoicingGuest =
+    id === INVOICE_BILLING_MODE_CONFIG_ID &&
+    permissions.membershipType === 'GUEST' &&
+    !permissions.withoutPermission('create_invoices');
+
+  if (permissions.membershipType !== 'MEMBER' && !isInvoicingGuest) {
     return NextResponse.json(
       { message: 'Guests cannot read workspace settings' },
       { status: 403 }

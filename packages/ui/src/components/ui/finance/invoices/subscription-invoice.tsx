@@ -825,12 +825,12 @@ export function SubscriptionInvoice({
   const dataErrors = [
     usersError,
     selectedUserId ? userGroupsError : null,
+    hasSelectedGroups ? billingModeError : null,
     hasSelectedGroups && canReadGroupLinkedProducts ? groupProductsError : null,
     selectedUserId && hasSelectedGroups
       ? subscriptionInvoiceContextError
       : null,
     canReadInvoiceProducts && hasSelectedGroups ? productsError : null,
-    hasSelectedGroups ? billingModeError : null,
   ];
   const retryAll = () => {
     void refetchUsers();
@@ -846,7 +846,7 @@ export function SubscriptionInvoice({
     isLoadingData ||
     dataErrors
       .map(liveError)
-      .some((e, i) => e && (i < 2 || !isPermissionRequestError(e)))
+      .some((e, i) => e && (i < 3 || !isPermissionRequestError(e)))
   ) {
     return (
       <InvoiceDataState

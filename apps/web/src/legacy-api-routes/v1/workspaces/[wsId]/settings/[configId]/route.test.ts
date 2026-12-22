@@ -612,4 +612,79 @@ describe('workspace settings route guest self-join access', () => {
       expect(from).toHaveBeenCalledWith('workspace_configs');
     }
   );
+
+  it.each([
+    ['INVOICE_USE_ATTENDANCE_BASED_CALCULATION', ['create_invoices'], 200],
+    ['INVOICE_USE_ATTENDANCE_BASED_CALCULATION', [], 403],
+    ['INVOICE_USE_ATTENDANCE_BASED_CALCULATION', ['view_invoices'], 403],
+    ['INVOICE_BLOCKED_GROUP_IDS_FOR_CREATION', ['create_invoices'], 403],
+    ['DEFAULT_CURRENCY', ['create_invoices'], 403],
+    ['INTERNAL_ADMIN_CONFIG', ['create_invoices'], 403],
+  ])(
+    'lets a guest read only the invoice billing setting, with the right to create invoices: %s %j',
+    async (configId, granted, status) => {
+      const from = vi.fn(() =>
+        chain({ data: { value: 'false' }, error: null })
+      );
+      mocks.getFinanceRouteContext.mockResolvedValue({
+        context: {
+          normalizedWsId: 'normalized-ws',
+          permissions: {
+            membershipType: 'GUEST',
+            withoutPermission: (permission: string) =>
+              !(granted as string[]).includes(permission),
+          },
+          sbAdmin: { from },
+        },
+        response: null,
+      });
+      const { GET } =
+        await import('@/legacy-api-routes/v1/workspaces/[wsId]/settings/[configId]/route');
+
+      const response = await GET(
+        new Request(
+          `http://localhost/api/v1/workspaces/ws-1/settings/${configId}`
+        ),
+        { params: Promise.resolve({ configId, wsId: 'ws-1' }) }
+      );
+
+      expect(response.status).toBe(status);
+      if (status === 200) {
+        await expect(response.json()).resolves.toEqual({ value: 'false' });
+      } else {
+        expect(from).not.toHaveBeenCalled();
+        expect(mocks.getWorkspaceConfig).not.toHaveBeenCalled();
+      }
+    }
+  );
+
+  it('does not let a guest who may create invoices change the billing setting', async () => {
+    const admin = createAdmin();
+    mocks.getFinanceRouteContext.mockResolvedValue({
+      context: {
+        normalizedWsId: 'normalized-ws',
+        permissions: {
+          membershipType: 'GUEST',
+          withoutPermission: (permission: string) =>
+            permission !== 'create_invoices',
+        },
+        sbAdmin: admin.admin,
+      },
+      response: null,
+    });
+    const { PUT } =
+      await import('@/legacy-api-routes/v1/workspaces/[wsId]/settings/[configId]/route');
+    const configId = 'INVOICE_USE_ATTENDANCE_BASED_CALCULATION';
+
+    const response = await PUT(
+      new Request(
+        `http://localhost/api/v1/workspaces/ws-1/settings/${configId}`,
+        { method: 'PUT', body: JSON.stringify({ value: 'true' }) }
+      ),
+      { params: Promise.resolve({ configId, wsId: 'ws-1' }) }
+    );
+
+    expect(response.status).toBe(403);
+    expect(admin.upsert).not.toHaveBeenCalled();
+  });
 });
