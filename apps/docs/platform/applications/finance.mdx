@@ -374,7 +374,9 @@ category ids as UUIDs, then check workspace ownership with the service-role
 client after the `manage_finance` check. Wallet creation accepts a matching
 replay without writing and rejects other uses of an existing id; editing an
 existing wallet uses its update route. Money Lover import requires
-`manage_finance`. The retired wallet migration endpoint remains disabled: it
+`manage_finance` and keeps each row's currency: a new wallet takes the currency
+of its rows, and a row in another currency than its wallet is reported and not
+imported. The retired wallet migration endpoint remains disabled: it
 returns 403 outside development and 410 in development without writing wallets.
 
 Regression coverage: `finance-boundaries.test.ts`,

@@ -112,13 +112,25 @@ describe('parseMoneyLoverRow', () => {
         date: '30/11/2026',
         wallet: 'Cash',
       })
-    ).toEqual({ amount: -50_000, date: '2026-11-30' });
+    ).toEqual({ amount: -50_000, currency: '', date: '2026-11-30' });
+  });
+
+  it('keeps the currency of the row', () => {
+    expect(
+      parseMoneyLoverRow({
+        amount: '-50',
+        currency: ' usd ',
+        date: '30/11/2026',
+        wallet: 'Cash',
+      })
+    ).toMatchObject({ amount: -50, currency: 'USD' });
   });
 
   it.each([
     { amount: '-50,000', date: '30/11/2026', wallet: 'Cash' },
     { amount: '-50000', date: '31/02/2026', wallet: 'Cash' },
     { amount: '-50000', date: '30/11/2026', wallet: '  ' },
+    { amount: '-50', currency: 'XXX', date: '30/11/2026', wallet: 'Cash' },
   ])('rejects %j like the import route', (row) => {
     expect(parseMoneyLoverRow(row)).toBeNull();
   });

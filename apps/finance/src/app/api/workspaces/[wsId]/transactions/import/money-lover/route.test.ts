@@ -73,7 +73,7 @@ const admin = {
   schema: () => ({
     from: () =>
       chain(
-        { data: [{ id: WALLET, name: 'Cash' }], error: null },
+        { data: [{ id: WALLET, name: 'Cash', currency: 'VND' }], error: null },
         state.createdWallets
       ),
   }),
@@ -82,14 +82,14 @@ const admin = {
 function row(
   amount: string,
   date = '30/11/2026',
-  { category = 'Food', wallet = 'Cash' } = {}
+  { category = 'Food', currency = 'VND', wallet = 'Cash' } = {}
 ) {
   return {
     id: crypto.randomUUID(),
     date,
     category,
     amount,
-    currency: 'VND',
+    currency,
     note: 'Lunch',
     wallet,
   };
@@ -187,11 +187,43 @@ describe('Money Lover import', () => {
     ]);
 
     expect(state.createdWallets).toEqual([
-      [{ ws_id: WS, name: 'Bank', balance: 0 }],
+      [{ ws_id: WS, name: 'Bank', balance: 0, currency: 'VND' }],
     ]);
     expect(state.createdCategories).toEqual([
       [{ ws_id: WS, name: 'travel', is_expense: true }],
     ]);
     expect(result).toMatchObject({ type: 'complete', imported: 1 });
+  });
+
+  it('creates a wallet in the currency of its rows', async () => {
+    const result = await importRows([
+      row('-50', '30/11/2026', { currency: 'usd', wallet: 'Travel card' }),
+      row('-20', '30/11/2026', { currency: '', wallet: 'Travel card' }),
+      row('-90', '30/11/2026', { currency: 'EUR', wallet: 'Travel card' }),
+    ]);
+
+    expect(state.createdWallets).toEqual([
+      [{ ws_id: WS, name: 'Travel card', balance: 0, currency: 'USD' }],
+    ]);
+    expect(state.inserted.flat().map((entry) => entry.amount)).toEqual([
+      -50, -20,
+    ]);
+    expect(result.errors).toEqual([
+      'Wallet "Travel card" uses USD, so the EUR transaction on 30/11/2026 was not imported',
+    ]);
+  });
+
+  it('never records a foreign amount in an existing wallet', async () => {
+    const result = await importRows([
+      row('-50', '30/11/2026', { category: 'Travel', currency: 'USD' }),
+      row('-70', '30/11/2026', { currency: 'XXX' }),
+    ]);
+
+    expect(state.inserted).toEqual([]);
+    expect(state.createdCategories).toEqual([]);
+    expect(result.errors).toEqual([
+      'Wallet "Cash" uses VND, so the USD transaction on 30/11/2026 was not imported',
+      'Unknown currency "XXX" for transaction on 30/11/2026',
+    ]);
   });
 });
