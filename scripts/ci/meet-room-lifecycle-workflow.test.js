@@ -19,8 +19,11 @@ const {
   readMeetDurableRoomTests,
 } = require('../check-changed/meet-durable-room.js');
 const { planChecks } = require('../check-changed/plan.js');
-const { runCommand } = require('../check-changed/run-command.js');
+const { driveSync } = require('../check-changed/drive-commands.js');
+const { commandRequests } = require('../check-changed/run-command.js');
 const { readWorkflow } = require('./workflow-yaml-test-helper');
+const runCommand = (step, context) =>
+  driveSync(commandRequests(step, context), context.spawn);
 const repoRoot = path.resolve(__dirname, '../..');
 const workflow = readWorkflow(path.basename(WORKFLOW));
 const lifecycle = workflow.jobs.validate.steps.find(
