@@ -26,7 +26,7 @@ import {
 } from './schemas';
 import { checkTransferReplay } from './transfer-replay';
 import { loadTransferWallets } from './wallet-validation';
-import { guardLinkedInstrumentTransactions as guardInst } from '../instruments/linked-transaction-guard';
+import { guardInstrumentLinkedWrites as guardInst } from '../instruments/linked-transaction-guard';
 
 interface Params {
   params: Promise<{
@@ -156,7 +156,7 @@ export async function PATCH(
       { status: 404 }
     );
   }
-  const conflict = await guardInst(sbAdmin, normalizedWsId, pairTransactionIds);
+  const conflict = await guardInst(access.context, pairTransactionIds);
   if (conflict) return conflict;
 
   if (
@@ -433,7 +433,7 @@ export async function PUT(
       { status: 404 }
     );
   }
-  const conflict = await guardInst(sbAdmin, normalizedWsId, pairTransactionIds);
+  const conflict = await guardInst(access.context, pairTransactionIds);
   if (conflict) return conflict;
 
   if (

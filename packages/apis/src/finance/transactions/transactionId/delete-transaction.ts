@@ -13,7 +13,7 @@ import {
   loadTransferLinks,
 } from '@tuturuuu/utils/finance/transfer-links';
 import { NextResponse } from 'next/server';
-import { guardLinkedInstrumentTransactions } from '../../instruments/linked-transaction-guard';
+import { guardInstrumentLinkedWrites } from '../../instruments/linked-transaction-guard';
 import { getFinanceRouteContext } from '../../request-access';
 import { TRANSFER_CHAIN_MESSAGES } from '../../transfers/linked-transaction-access';
 import { validateFinanceWalletWriteAccess } from '../../workspace-references';
@@ -127,9 +127,8 @@ export async function deleteTransaction(
     });
   }
 
-  const conflict = await guardLinkedInstrumentTransactions(
-    sbAdmin,
-    normalizedWsId,
+  const conflict = await guardInstrumentLinkedWrites(
+    access.context,
     transactionIds
   );
   if (conflict) return conflict;

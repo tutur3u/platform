@@ -17,7 +17,7 @@ import {
 } from '../tag-enrichment';
 import { deleteTransaction } from './delete-transaction';
 import { loadInventoryTransactionSource } from './inventory-source';
-import { guardLinkedInstrumentTransactions as guardInst } from '../../instruments/linked-transaction-guard';
+import { guardInstrumentLinkedWrites as guardInst } from '../../instruments/linked-transaction-guard';
 import {
   type Params,
   TransactionRouteParamsSchema,
@@ -197,7 +197,7 @@ export async function PUT(
     );
   }
 
-  const conflict = await guardInst(sbAdmin, normalizedWsId, [transactionId]);
+  const conflict = await guardInst(access.context, [transactionId]);
   if (conflict) return conflict;
   const source = await loadInventoryTransactionSource(
     sbAdmin,

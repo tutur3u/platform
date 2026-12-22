@@ -1,7 +1,8 @@
-import { addDays, daysBetween, fromDayNumber, toDayNumber } from './dates';
+import { addDays, fromDayNumber, toDayNumber } from './dates';
 import {
   bestSale,
   growAtRate,
+  growForDays,
   type LotContext,
   type PlanOptions,
 } from './optimiser';
@@ -22,13 +23,9 @@ import {
   tierForAmount,
 } from './projection-helpers';
 import { lastBandDay, MAX_RATE, rateFor, tierAtPurchase } from './rate-table';
+import { createSaleScan } from './sale-scan';
 import type { IsoDate, RateTable } from './types';
-import {
-  certificateReturn,
-  couponsReceived,
-  lastSaleDate,
-  saleBreakdown,
-} from './valuation';
+import { certificateReturn, couponsReceived, lastSaleDate } from './valuation';
 
 export {
   addYears,
@@ -493,10 +490,13 @@ export interface BestSaleWithReinvestResult {
   valueDelta: number;
 }
 
-function rollProceedsToHorizon(
-  initialCash: number,
-  startDate: IsoDate,
-  horizon: IsoDate,
+/**
+ * Rolls sale proceeds from table to table until the horizon, then grows the
+ * rest at the alternative rate. The days each roll is held depend only on the
+ * weekday it starts on, so dates and certificate returns are worked out once.
+ */
+function createRoller(
+  horizonDay: number,
   reinvestTable: RateTable,
   opts: {
     rollDay: number;
@@ -505,53 +505,67 @@ function rollProceedsToHorizon(
     faceValue: number;
     wholeCertificates: boolean;
   }
-): { value: number; rolled: boolean } {
-  let buyDate = startDate;
-  let cash = initialCash;
-  const horizonDay = toDayNumber(horizon);
-  let rolled = false;
+): (
+  initialCash: number,
+  startDay: number
+) => { value: number; rolled: boolean } {
+  const heldByWeekday = Array.from(
+    { length: 7 },
+    (_, day) =>
+      resolveRollDate(fromDayNumber(day), opts.rollDay, reinvestTable)?.held
+  );
+  const rateAt = (tier: number, held: number) =>
+    Math.min(
+      MAX_RATE,
+      Math.max(0, rateFor(reinvestTable, tier, held) + opts.rateOffsetBp)
+    );
+  const returns: (number | undefined)[][] = heldByWeekday.map(() => []);
 
-  while (true) {
-    const nextRollObj = resolveRollDate(buyDate, opts.rollDay, reinvestTable);
-    if (!nextRollObj) break;
-    const nextRoll = nextRollObj.sellDate;
-    const nextRollDay = toDayNumber(nextRoll);
-    if (nextRollDay > horizonDay) break;
-    rolled = true;
-    const held = nextRollObj.held;
+  // Consecutive rolls usually buy the same number of certificates.
+  let tieredCerts = 0;
+  let tier = 0;
 
-    if (opts.wholeCertificates) {
-      const certs = Math.floor(cash / opts.faceValue);
-      const remainder = cash - certs * opts.faceValue;
-      const tier =
-        certs > 0 ? tierAtPurchase(reinvestTable, opts.faceValue, certs) : 0;
-      const rate = Math.min(
-        MAX_RATE,
-        Math.max(0, rateFor(reinvestTable, tier, held) + opts.rateOffsetBp)
-      );
-      const certRet =
-        certs > 0 ? certs * certificateReturn(opts.faceValue, rate, held) : 0;
-      const remGrown = growAtRate(
-        remainder,
-        opts.alternativeRateBp,
-        buyDate,
-        nextRoll
-      );
-      cash = certs * opts.faceValue + certRet + remGrown;
-    } else {
-      const tier = tierForAmount(reinvestTable, cash);
-      const rate = Math.min(
-        MAX_RATE,
-        Math.max(0, rateFor(reinvestTable, tier, held) + opts.rateOffsetBp)
-      );
-      cash = growAtRate(cash, rate, buyDate, nextRoll);
+  return (initialCash, startDay) => {
+    let buyDay = startDay;
+    let cash = initialCash;
+    let rolled = false;
+    while (true) {
+      const weekday = ((buyDay % 7) + 7) % 7;
+      const held = heldByWeekday[weekday];
+      if (held === undefined || buyDay + held > horizonDay) break;
+      rolled = true;
+      if (opts.wholeCertificates) {
+        const certs = Math.floor(cash / opts.faceValue);
+        const remainder = cash - certs * opts.faceValue;
+        let certRet = 0;
+        if (certs > 0) {
+          if (certs !== tieredCerts) {
+            tier = tierAtPurchase(reinvestTable, opts.faceValue, certs);
+            tieredCerts = certs;
+          }
+          const cached = returns[weekday] as (number | undefined)[];
+          certRet =
+            certs *
+            (cached[tier] ??= certificateReturn(
+              opts.faceValue,
+              rateAt(tier, held),
+              held
+            ));
+        }
+        cash =
+          certs * opts.faceValue +
+          certRet +
+          growForDays(remainder, opts.alternativeRateBp, held);
+      } else {
+        const rate = rateAt(tierForAmount(reinvestTable, cash), held);
+        cash = growForDays(cash, rate, held);
+      }
+      buyDay += held;
     }
-    buyDate = nextRoll;
-  }
-
-  return {
-    value: growAtRate(cash, opts.alternativeRateBp, buyDate, horizon),
-    rolled,
+    return {
+      value: growForDays(cash, opts.alternativeRateBp, horizonDay - buyDay),
+      rolled,
+    };
   };
 }
 
@@ -584,47 +598,39 @@ export function bestSaleWithReinvest(
   }
 
   const fromDay = toDayNumber(planOpts.from);
-  const buyDay = toDayNumber(ctx.lot.purchaseDate);
-  const maxDay = Math.min(
-    daysBetween(ctx.lot.purchaseDate, planOpts.horizon),
-    lastBandDay(ctx.table)
-  );
-  const minDay = Math.max(0, fromDay - buyDay);
+  const horizonDay = toDayNumber(planOpts.horizon);
+  const scan = createSaleScan(ctx, planOpts);
+  const roll = createRoller(horizonDay, reinvestTable, {
+    rollDay,
+    rateOffsetBp,
+    alternativeRateBp: planOpts.alternativeRate,
+    faceValue: ctx.lot.faceValue,
+    wholeCertificates,
+  });
+  const coupons = scan.coupons
+    .filter((c) => c.payDay > fromDay && c.payDay <= horizonDay)
+    .map((c) => ({
+      payDay: c.payDay,
+      grown: growForDays(
+        ctx.lot.quantity * c.amountPerCertificate,
+        planOpts.alternativeRate,
+        horizonDay - c.payDay
+      ),
+    }));
 
   let anyRolled = false;
-  let best: { saleDate: IsoDate; daysHeld: number; value: number } | null =
-    null;
+  let best: { daysHeld: number; value: number } | null = null;
 
-  for (let d = minDay; d <= maxDay; d++) {
-    const saleDate = addDays(ctx.lot.purchaseDate, d);
-    const sale = saleBreakdown(ctx.lot, ctx.table, ctx.coupons, saleDate);
-    const rollRes = rollProceedsToHorizon(
-      sale.proceeds,
-      saleDate,
-      planOpts.horizon,
-      reinvestTable,
-      {
-        rollDay,
-        rateOffsetBp,
-        alternativeRateBp: planOpts.alternativeRate,
-        faceValue: ctx.lot.faceValue,
-        wholeCertificates,
-      }
-    );
+  for (let d = scan.firstDay; d <= scan.lastDay; d++) {
+    const saleDay = scan.buyDay + d;
+    const rollRes = roll(scan.proceedsAt(d), saleDay);
     if (rollRes.rolled) anyRolled = true;
     let value = rollRes.value;
-    for (const c of couponsReceived(ctx.lot, ctx.coupons, saleDate)) {
-      if (toDayNumber(c.payDate) > fromDay) {
-        value += growAtRate(
-          ctx.lot.quantity * c.amountPerCertificate,
-          planOpts.alternativeRate,
-          c.payDate,
-          planOpts.horizon
-        );
-      }
+    for (const c of coupons) {
+      if (c.payDay <= saleDay) value += c.grown;
     }
     if (best === null || value > best.value) {
-      best = { saleDate, daysHeld: d, value };
+      best = { daysHeld: d, value };
     }
   }
 
@@ -634,7 +640,9 @@ export function bestSaleWithReinvest(
     );
   }
 
-  const finalBest = anyRolled ? best : baseline;
+  const finalBest = anyRolled
+    ? { saleDate: addDays(ctx.lot.purchaseDate, best.daysHeld), ...best }
+    : baseline;
 
   return {
     baseline,

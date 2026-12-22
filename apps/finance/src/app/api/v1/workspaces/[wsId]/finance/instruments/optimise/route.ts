@@ -17,8 +17,12 @@ import {
   bestSaleWithReinvest,
   compareRollover,
   DEFAULT_ROLL_DAY,
+  estimateOptimiserWork,
   type LotContext,
+  MAX_OPTIMISER_WORK,
+  optimiserBoundsIssue,
   planCashNeed,
+  type RateTable,
   terminalValue,
   tierAtPurchase,
 } from '@tuturuuu/finance-core/instruments';
@@ -51,6 +55,32 @@ const OptimiseBodySchema = z.object({
 
 function todayIso(): string {
   return new Date().toISOString().slice(0, 10);
+}
+
+/** The lot as held, and the same certificates bought today on the active table. */
+function rolloverContexts(
+  current: LotContext | undefined,
+  activeTable: RateTable | null,
+  from: string
+): { current: LotContext; fresh: LotContext } | null {
+  if (!current || !activeTable) return null;
+  return {
+    current,
+    fresh: {
+      lot: {
+        ...current.lot,
+        purchaseDate: from,
+        rateTableId: activeTable.id,
+        tierIndex: tierAtPurchase(
+          activeTable,
+          current.lot.faceValue,
+          current.lot.quantity
+        ),
+      },
+      table: activeTable,
+      coupons: [],
+    },
+  };
 }
 
 export async function POST(
@@ -102,6 +132,13 @@ export async function POST(
   const altRateBp = Math.round(parsed.data.alternative_rate * 100);
   const reinvestEnabled = parsed.data.reinvest ?? false;
   const rollDay = parsed.data.roll_day ?? DEFAULT_ROLL_DAY;
+  const boundsIssue = optimiserBoundsIssue(
+    { from, horizon },
+    reinvestEnabled ? rollDay : null
+  );
+  if (boundsIssue) {
+    return NextResponse.json({ message: boundsIssue }, { status: 400 });
+  }
   const rateOffsetBp = Math.round((parsed.data.rate_offset ?? 0) * 100);
   const planOpts = { from, horizon, alternativeRate: altRateBp };
 
@@ -125,6 +162,51 @@ export async function POST(
   );
   const seriesById = new Map((data.series ?? []).map((s) => [s.id, s]));
 
+  const lotRows = data.lots ?? [];
+  const activeTableFor = (productId: string) => {
+    const row = (data.rate_tables ?? []).find(
+      (t) => t.product_id === productId && t.status === 'active'
+    );
+    return (row ? tablesById.get(row.id) : null) ?? null;
+  };
+  const contextsById = new Map<string, LotContext>();
+  let work = 0;
+  for (const lot of lotRows) {
+    const ctx = toLotContext(lot, tablesById, seriesById, from, true);
+    if (!ctx) continue;
+    contextsById.set(lot.id, ctx);
+    const scanWork = estimateOptimiserWork(ctx, planOpts);
+    work += reinvestEnabled
+      ? estimateOptimiserWork(ctx, planOpts, {
+          table: activeTableFor(lot.product_id) ?? ctx.table,
+          rollDay,
+        })
+      : scanWork;
+    if (parsed.data.cash_need) work += scanWork;
+  }
+  const rolloverRow = lotRows.find((l) => l.id === parsed.data.rollover_lot_id);
+  const rollover = rolloverRow
+    ? rolloverContexts(
+        contextsById.get(rolloverRow.id),
+        activeTableFor(rolloverRow.product_id),
+        from
+      )
+    : null;
+  if (rollover) {
+    work +=
+      estimateOptimiserWork(rollover.current, planOpts) +
+      estimateOptimiserWork(rollover.fresh, planOpts);
+  }
+  if (work > MAX_OPTIMISER_WORK) {
+    return NextResponse.json(
+      {
+        message:
+          'This plan is too large to calculate; choose a closer horizon or a longer roll day',
+      },
+      { status: 400 }
+    );
+  }
+
   const visibleContexts: LotContext[] = [];
   const lotPlans: Array<Record<string, unknown>> = [];
   let totalBestTerminal = 0;
@@ -132,7 +214,7 @@ export async function POST(
   let totalBestWithReinvest = 0;
   let hasUnpriceableLots = false;
 
-  for (const lot of data.lots ?? []) {
+  for (const lot of lotRows) {
     if (lot.is_redacted) {
       lotPlans.push({
         lotId: lot.id,
@@ -144,7 +226,7 @@ export async function POST(
       continue;
     }
 
-    const ctx = toLotContext(lot, tablesById, seriesById, from, true);
+    const ctx = contextsById.get(lot.id);
     if (!ctx) {
       hasUnpriceableLots = true;
       lotPlans.push({
@@ -157,25 +239,23 @@ export async function POST(
       continue;
     }
     visibleContexts.push(ctx);
-    const activeRow = (data.rate_tables ?? []).find(
-      (t) => t.product_id === lot.product_id && t.status === 'active'
-    );
-    const reinvestTable =
-      (activeRow ? tablesById.get(activeRow.id) : null) ?? ctx.table;
+    const reinvestTable = activeTableFor(lot.product_id) ?? ctx.table;
 
     try {
-      const best = bestSale(ctx, planOpts);
+      const rw = reinvestEnabled
+        ? bestSaleWithReinvest(ctx, reinvestTable, planOpts, {
+            rollDay,
+            rateOffsetBp,
+            wholeCertificates: true,
+          })
+        : null;
+      const best = rw?.baseline ?? bestSale(ctx, planOpts);
       const sellToday = terminalValue(ctx, from, planOpts);
       totalBestTerminal += Math.round(best.value);
       totalSellTodayTerminal += Math.round(sellToday);
 
       let bestWithReinvestPayload: Record<string, unknown> | null = null;
-      if (reinvestEnabled) {
-        const rw = bestSaleWithReinvest(ctx, reinvestTable, planOpts, {
-          rollDay,
-          rateOffsetBp,
-          wholeCertificates: true,
-        });
+      if (rw) {
         totalBestWithReinvest += Math.round(rw.withReinvest.value);
         bestWithReinvestPayload = {
           saleDate: rw.withReinvest.saleDate,
@@ -239,49 +319,18 @@ export async function POST(
     }
   }
 
-  let rollover = null;
+  let rolloverPlan = null;
   if (parsed.data.rollover_lot_id) {
-    const targetRow = (data.lots ?? []).find(
-      (l) => l.id === parsed.data.rollover_lot_id
-    );
-    if (!targetRow || targetRow.is_redacted) {
+    if (!rolloverRow || rolloverRow.is_redacted) {
       return NextResponse.json(
         { message: 'Rollover lot not found' },
         { status: 404 }
       );
     }
-    const targetCtx = toLotContext(
-      targetRow,
-      tablesById,
-      seriesById,
-      from,
-      true
-    );
-    const activeTableRow = (data.rate_tables ?? []).find(
-      (t) => t.product_id === targetRow.product_id && t.status === 'active'
-    );
-    const activeTable = activeTableRow
-      ? tablesById.get(activeTableRow.id)
-      : null;
-    if (targetCtx && activeTable) {
-      const newTier = tierAtPurchase(
-        activeTable,
-        targetCtx.lot.faceValue,
-        targetCtx.lot.quantity
-      );
-      const freshCtx: LotContext = {
-        lot: {
-          ...targetCtx.lot,
-          purchaseDate: from,
-          rateTableId: activeTable.id,
-          tierIndex: newTier,
-        },
-        table: activeTable,
-        coupons: [],
-      };
-      const cmp = compareRollover(targetCtx, freshCtx, planOpts);
-      rollover = {
-        lotId: targetRow.id,
+    if (rollover) {
+      const cmp = compareRollover(rollover.current, rollover.fresh, planOpts);
+      rolloverPlan = {
+        lotId: rolloverRow.id,
         keep: {
           saleDate: cmp.keep.saleDate,
           daysHeld: cmp.keep.daysHeld,
@@ -322,6 +371,6 @@ export async function POST(
           },
     lots: lotPlans,
     cashNeed,
-    rollover,
+    rollover: rolloverPlan,
   });
 }

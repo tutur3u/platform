@@ -10,6 +10,7 @@ const USER_ID = '16810000-0000-4000-8000-000000000001';
 const state = vi.hoisted(() => ({
   rpcResult: { data: null, error: null } as { data: unknown; error: unknown },
   malformedClient: false,
+  denied: [] as string[],
   writes: [] as string[],
 }));
 
@@ -163,7 +164,9 @@ vi.mock('../request-access', () => ({
   getFinanceRouteContext: vi.fn(async () => ({
     context: {
       normalizedWsId: WS_ID,
-      permissions: { withoutPermission: vi.fn(() => false) },
+      permissions: {
+        withoutPermission: vi.fn((id: string) => state.denied.includes(id)),
+      },
       sbAdmin: makeAdminClient(),
       supabase: makeSessionClient(),
       user: { id: USER_ID },
@@ -203,10 +206,70 @@ vi.mock('../transfers/integrity', () => ({
   notifyTransferIntegrityIncident: vi.fn(async () => {}),
 }));
 
+/** Transaction PUT and DELETE, then transfer PUT and PATCH. */
+async function callAllHandlers(onBeforeDeleteFiles: () => Promise<void>) {
+  const txMod = await import('../transactions/transactionId/route.js');
+  const trMod = await import('../transfers/route.js');
+
+  const putTxRes = await txMod.PUT(
+    new Request('http://test/tx', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        amount: -200,
+        description: 'edited',
+        taken_at: '2026-01-01T00:00:00Z',
+        wallet_id: W_1,
+      }),
+    }),
+    { params: Promise.resolve({ wsId: WS_ID, transactionId: TX_1 }) }
+  );
+
+  const delTxRes = await txMod.deleteTransaction(
+    new Request('http://test/tx', { method: 'DELETE' }),
+    { params: Promise.resolve({ wsId: WS_ID, transactionId: TX_1 }) },
+    { onBeforeDeleteFiles }
+  );
+
+  const putTrRes = await trMod.PUT(
+    new Request('http://test/transfers', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        origin_transaction_id: TX_1,
+        destination_transaction_id: TX_2,
+        origin_wallet_id: W_1,
+        destination_wallet_id: W_2,
+        amount: 100,
+        taken_at: '2026-01-01T00:00:00Z',
+      }),
+    }),
+    { params: Promise.resolve({ wsId: WS_ID }) }
+  );
+
+  const migrateTrRes = await trMod.PATCH(
+    new Request('http://test/transfers', {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        origin_transaction_id: TX_1,
+        destination_transaction_id: TX_2,
+        origin_wallet_id: W_1,
+        destination_wallet_id: W_2,
+        amount: 100,
+        taken_at: '2026-01-01T00:00:00Z',
+      }),
+    }),
+    { params: Promise.resolve({ wsId: WS_ID }) }
+  );
+  return [putTxRes, delTxRes, putTrRes, migrateTrRes];
+}
+
 describe('Finding 18: all 4 finance mutation handlers fail closed with zero writes or file hooks', () => {
   beforeEach(() => {
     state.writes.length = 0;
     state.malformedClient = false;
+    state.denied = [];
     state.rpcResult = { data: null, error: null };
   });
 
@@ -243,67 +306,33 @@ describe('Finding 18: all 4 finance mutation handlers fail closed with zero writ
       state.rpcResult = rpcResult;
       state.malformedClient = malformed;
 
-      const txMod = await import('../transactions/transactionId/route.js');
-      const trMod = await import('../transfers/route.js');
       const onBeforeDeleteFiles = vi.fn(async () => {});
-
-      const putTxRes = await txMod.PUT(
-        new Request('http://test/tx', {
-          method: 'PUT',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({
-            amount: -200,
-            description: 'edited',
-            taken_at: '2026-01-01T00:00:00Z',
-            wallet_id: W_1,
-          }),
-        }),
-        { params: Promise.resolve({ wsId: WS_ID, transactionId: TX_1 }) }
-      );
-      expect(putTxRes.status).toBe(500);
-
-      const delTxRes = await txMod.deleteTransaction(
-        new Request('http://test/tx', { method: 'DELETE' }),
-        { params: Promise.resolve({ wsId: WS_ID, transactionId: TX_1 }) },
-        { onBeforeDeleteFiles }
-      );
-      expect(delTxRes.status).toBe(500);
+      const responses = await callAllHandlers(onBeforeDeleteFiles);
+      expect(responses.map((res) => res.status)).toEqual([500, 500, 500, 500]);
       expect(onBeforeDeleteFiles).not.toHaveBeenCalled();
-
-      const putTrRes = await trMod.PUT(
-        new Request('http://test/transfers', {
-          method: 'PUT',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({
-            origin_transaction_id: TX_1,
-            destination_transaction_id: TX_2,
-            origin_wallet_id: W_1,
-            destination_wallet_id: W_2,
-            amount: 100,
-            taken_at: '2026-01-01T00:00:00Z',
-          }),
-        }),
-        { params: Promise.resolve({ wsId: WS_ID }) }
-      );
-      expect(putTrRes.status).toBe(500);
-
-      const migrateTrRes = await trMod.PATCH(
-        new Request('http://test/transfers', {
-          method: 'PATCH',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({
-            origin_transaction_id: TX_1,
-            destination_transaction_id: TX_2,
-            origin_wallet_id: W_1,
-            destination_wallet_id: W_2,
-            amount: 100,
-            taken_at: '2026-01-01T00:00:00Z',
-          }),
-        }),
-        { params: Promise.resolve({ wsId: WS_ID }) }
-      );
-      expect(migrateTrRes.status).toBe(500);
       expect(state.writes).toEqual([]);
     }
   );
+
+  it('refuses linked edits with 409 and hides the lot without manage_finance', async () => {
+    const lotId = '16810000-0000-4000-8000-000000000301';
+    state.rpcResult = {
+      data: { link_id: 'link-1', lot_id: lotId, role: 'purchase_out' },
+      error: null,
+    };
+    state.denied = ['manage_finance'];
+    const onBeforeDeleteFiles = vi.fn(async () => {});
+
+    for (const res of await callAllHandlers(onBeforeDeleteFiles)) {
+      expect(res.status).toBe(409);
+      expect(Object.keys(await res.json())).toEqual(['message']);
+    }
+    expect(onBeforeDeleteFiles).not.toHaveBeenCalled();
+    expect(state.writes).toEqual([]);
+
+    state.denied = [];
+    for (const res of await callAllHandlers(onBeforeDeleteFiles)) {
+      expect(await res.json()).toMatchObject({ lotId });
+    }
+  });
 });

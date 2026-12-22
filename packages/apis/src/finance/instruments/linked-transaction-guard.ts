@@ -1,4 +1,5 @@
 import type { TypedSupabaseClient } from '@tuturuuu/supabase';
+import type { PermissionsResult } from '@tuturuuu/utils/workspace-helper';
 import { NextResponse } from 'next/server';
 import { callPrivateInstrumentRpc } from './shared';
 
@@ -79,20 +80,16 @@ export function linkedInstrumentTransactionConflictResponse(
   );
 }
 
-/**
- * Returns a 409 response if any transaction in `transactionIds` is linked to an
- * instrument lot, or a 500 fail-closed response if verification fails, errors,
- * or returns anything other than explicit `null` or a valid link object.
- */
-export async function guardLinkedInstrumentTransactions(
+async function guardLinks(
   sbAdmin: TypedSupabaseClient,
   wsId: string,
-  transactionIds: string[]
+  transactionIds: string[],
+  conflictResponse: (link: LinkedInstrumentTransaction) => NextResponse
 ): Promise<NextResponse | null> {
   try {
     for (const txId of transactionIds) {
       const link = await findLinkedInstrumentTransaction(sbAdmin, wsId, txId);
-      if (link) return linkedInstrumentTransactionConflictResponse(link);
+      if (link) return conflictResponse(link);
     }
     return null;
   } catch (err) {
@@ -106,4 +103,56 @@ export async function guardLinkedInstrumentTransactions(
       { status: 500 }
     );
   }
+}
+
+/**
+ * Returns a 409 response if any transaction in `transactionIds` is linked to an
+ * instrument lot, or a 500 fail-closed response if verification fails, errors,
+ * or returns anything other than explicit `null` or a valid link object.
+ *
+ * The 409 names the lot. Routes use `guardInstrumentLinkedWrites`, which names
+ * it only for callers who may see every lot.
+ */
+export async function guardLinkedInstrumentTransactions(
+  sbAdmin: TypedSupabaseClient,
+  wsId: string,
+  transactionIds: string[]
+): Promise<NextResponse | null> {
+  return guardLinks(
+    sbAdmin,
+    wsId,
+    transactionIds,
+    linkedInstrumentTransactionConflictResponse
+  );
+}
+
+/**
+ * Route guard for editing or deleting transactions. Same outcomes as
+ * `guardLinkedInstrumentTransactions`, but the 409 omits the lot and role
+ * unless the caller has `manage_finance`: other callers may lack access to the
+ * wallet or the lot, and the guard runs before those checks.
+ */
+export async function guardInstrumentLinkedWrites(
+  context: {
+    normalizedWsId: string;
+    permissions: Pick<PermissionsResult, 'withoutPermission'>;
+    sbAdmin: TypedSupabaseClient;
+  },
+  transactionIds: string[]
+): Promise<NextResponse | null> {
+  return guardLinks(
+    context.sbAdmin,
+    context.normalizedWsId,
+    transactionIds,
+    (link) =>
+      context.permissions.withoutPermission('manage_finance')
+        ? NextResponse.json(
+            {
+              message:
+                'Transaction is linked to an instrument event and cannot be modified or deleted directly.',
+            },
+            { status: 409 }
+          )
+        : linkedInstrumentTransactionConflictResponse(link)
+  );
 }

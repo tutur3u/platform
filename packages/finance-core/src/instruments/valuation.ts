@@ -37,7 +37,7 @@ function assertPinnedTable(lot: InstrumentLot, table: RateTable): void {
  * Each coupon is a whole, non-negative amount per certificate. Checked one by
  * one: a total can look valid while its parts are not (0.5 + 0.5).
  */
-function assertCoupon(c: CouponPayment): void {
+export function assertCoupon(c: CouponPayment): void {
   if (
     !Number.isSafeInteger(c.amountPerCertificate) ||
     c.amountPerCertificate < 0
@@ -66,6 +66,19 @@ export function certificateReturn(
   days: number
 ): number {
   if (days <= 0 || rate === 0) return 0;
+  if (Number.isSafeInteger(faceValue) && Number.isSafeInteger(rate)) {
+    // Exact in plain numbers while the doubled numerator is a safe integer.
+    const scale = Number(RATE_SCALE) * DAY_COUNT_BASIS;
+    const doubled = 2 * faceValue * rate * days + scale;
+    if (
+      faceValue >= 0 &&
+      rate > 0 &&
+      Number.isInteger(days) &&
+      Number.isSafeInteger(doubled)
+    ) {
+      return Math.floor(doubled / (2 * scale));
+    }
+  }
   return roundHalfUp(
     BigInt(faceValue) * BigInt(rate) * BigInt(days),
     RATE_SCALE * BigInt(DAY_COUNT_BASIS)

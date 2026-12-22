@@ -2,6 +2,7 @@ import type { TypedSupabaseClient } from '@tuturuuu/supabase';
 import { describe, expect, it, vi } from 'vitest';
 import {
   findLinkedInstrumentTransaction,
+  guardInstrumentLinkedWrites,
   guardLinkedInstrumentTransactions,
 } from './linked-transaction-guard';
 
@@ -49,6 +50,38 @@ describe('linked-transaction-guard (Finding 18 fail-closed)', () => {
     expect(res?.status).toBe(409);
     const body = await res?.json();
     expect(body).toMatchObject({ lotId: link.lot_id, role: 'purchase_out' });
+  });
+
+  it('names the lot in the route 409 only for manage_finance', async () => {
+    const link = {
+      link_id: '16810000-0000-4000-8000-000000000701',
+      lot_id: '16810000-0000-4000-8000-000000000301',
+      coupon_id: null,
+      disposal_id: null,
+      role: 'purchase_out',
+    };
+    const { sbAdmin } = mockAdminWithRpcResult({ data: link, error: null });
+    const respond = async (granted: string[]) => {
+      const res = await guardInstrumentLinkedWrites(
+        {
+          normalizedWsId: WS_ID,
+          permissions: { withoutPermission: (id) => !granted.includes(id) },
+          sbAdmin,
+        },
+        [TX_ID]
+      );
+      expect(res?.status).toBe(409);
+      return res?.json();
+    };
+
+    const hidden = await respond(['update_transactions', 'view_transactions']);
+    expect(Object.keys(hidden)).toEqual(['message']);
+    expect(hidden.message).not.toContain(link.lot_id);
+    expect(hidden.message).not.toContain(link.role);
+    expect(await respond(['manage_finance'])).toMatchObject({
+      lotId: link.lot_id,
+      role: link.role,
+    });
   });
 
   it('fails closed (throws / 500) on an unexpected array payload with no write', async () => {

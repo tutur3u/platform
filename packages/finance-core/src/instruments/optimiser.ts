@@ -1,5 +1,6 @@
 import { addDays, daysBetween, toDayNumber } from './dates';
 import { lastBandDay, MAX_RATE } from './rate-table';
+import { createSaleScan, saleDayRange } from './sale-scan';
 import { couponsReceived, lastSaleDate, saleBreakdown } from './valuation';
 import type { CouponPayment, InstrumentLot, IsoDate, RateTable } from './types';
 
@@ -54,8 +55,11 @@ function grownScaled(
   if (!Number.isSafeInteger(amount)) {
     throw new RangeError('Amounts must be safe integers.');
   }
-  const days = Math.max(0, daysBetween(from, to));
-  return BigInt(amount) * BigInt(GROWTH_SCALE + rate * days);
+  return growthScaled(amount, rate, daysBetween(from, to));
+}
+
+function growthScaled(amount: number, rate: number, days: number): bigint {
+  return BigInt(amount) * BigInt(GROWTH_SCALE + rate * Math.max(0, days));
 }
 
 /**
@@ -78,15 +82,27 @@ export function growAtRate(
   from: IsoDate,
   to: IsoDate
 ): number {
+  return growForDays(amount, rate, daysBetween(from, to));
+}
+
+/** `growAtRate` over a number of days (none when negative). */
+export function growForDays(
+  amount: number,
+  rate: number,
+  days: number
+): number {
   if (!Number.isFinite(amount)) {
     throw new RangeError('The amount must be a finite number.');
   }
   assertRate(rate);
-  if (Number.isSafeInteger(amount)) {
-    return fromScaled(grownScaled(amount, rate, from, to));
+  if (rate === 0 || days <= 0) return amount;
+  const scaled = amount * (GROWTH_SCALE + rate * days);
+  if (!Number.isSafeInteger(amount)) return scaled / GROWTH_SCALE;
+  if (!Number.isSafeInteger(scaled)) {
+    return fromScaled(growthScaled(amount, rate, days));
   }
-  const days = Math.max(0, daysBetween(from, to));
-  return (amount * (GROWTH_SCALE + rate * days)) / GROWTH_SCALE;
+  const fraction = scaled % GROWTH_SCALE;
+  return (scaled - fraction) / GROWTH_SCALE + fraction / GROWTH_SCALE;
 }
 
 /**
@@ -146,11 +162,7 @@ function terminalValueScaled(
  * is exhaustive (at most one band table's length per lot).
  */
 export function candidateDays(ctx: LotContext, opts: PlanOptions): number[] {
-  const lo = Math.max(0, daysBetween(ctx.lot.purchaseDate, opts.from));
-  const hi = Math.min(
-    daysBetween(ctx.lot.purchaseDate, opts.horizon),
-    lastBandDay(ctx.table)
-  );
+  const { firstDay: lo, lastDay: hi } = saleDayRange(ctx, opts);
   if (hi < lo) return [];
   return Array.from({ length: hi - lo + 1 }, (_, i) => lo + i);
 }
@@ -177,17 +189,41 @@ export function bestSale(ctx: LotContext, opts: PlanOptions): BestSale {
       `Lot ${ctx.lot.id} is past its last band (sell-by ${lastSaleDate(ctx.lot, ctx.table)}).`
     );
   }
-  let best: { saleDate: IsoDate; daysHeld: number; scaled: bigint } | undefined;
-  for (const day of candidateDays(ctx, opts)) {
-    const saleDate = addDays(ctx.lot.purchaseDate, day);
-    const scaled = terminalValueScaled(ctx, saleDate, opts);
+  const scan = createSaleScan(ctx, opts);
+  const fromDay = toDayNumber(opts.from);
+  const horizonHeld = toDayNumber(opts.horizon) - scan.buyDay;
+  const coupons = scan.coupons
+    .filter((c) => c.payDay > fromDay)
+    .sort((a, b) => a.payDay - b.payDay);
+  let nextCoupon = 0;
+  let couponsScaled = 0n;
+  let best: { daysHeld: number; scaled: bigint } | undefined;
+  for (let day = scan.firstDay; day <= scan.lastDay; day++) {
+    const proceeds = scan.proceedsAt(day);
+    for (
+      let c = coupons[nextCoupon];
+      c && c.payDay <= scan.buyDay + day;
+      c = coupons[++nextCoupon]
+    ) {
+      const amount = ctx.lot.quantity * c.amountPerCertificate;
+      if (!Number.isSafeInteger(amount)) {
+        throw new RangeError('Amounts must be safe integers.');
+      }
+      couponsScaled += growthScaled(
+        amount,
+        opts.alternativeRate,
+        horizonHeld + scan.buyDay - c.payDay
+      );
+    }
+    const scaled =
+      growthScaled(proceeds, opts.alternativeRate, horizonHeld - day) +
+      couponsScaled;
     // Strictly greater: an exact tie keeps the earlier day.
-    if (!best || scaled > best.scaled)
-      best = { saleDate, daysHeld: day, scaled };
+    if (!best || scaled > best.scaled) best = { daysHeld: day, scaled };
   }
   if (!best) throw new RangeError('The horizon is before the first sale date.');
   return {
-    saleDate: best.saleDate,
+    saleDate: addDays(ctx.lot.purchaseDate, best.daysHeld),
     daysHeld: best.daysHeld,
     value: fromScaled(best.scaled),
   };
@@ -273,23 +309,19 @@ export function planCashNeed(
       // best.saleDate > needDate, so needDate is within the last band.
       if (daysBetween(ctx.lot.purchaseDate, needDate) < 0) continue;
       const perCertificate = best.value / ctx.lot.quantity;
-      for (let q = 1; q <= ctx.lot.quantity; q++) {
-        const sale = saleBreakdown(
-          ctx.lot,
-          ctx.table,
-          ctx.coupons,
-          needDate,
-          q
-        );
-        if (sale.proceeds < shortfall) continue;
-        options.push({
-          lotId: ctx.lot.id,
-          quantity: q,
-          proceeds: sale.proceeds,
-          cost: q * perCertificate - terminalValue(ctx, needDate, opts, q),
-        });
-        break;
-      }
+      // Rounding is per certificate, so proceeds scale with the quantity.
+      const one = saleBreakdown(ctx.lot, ctx.table, ctx.coupons, needDate, 1);
+      if (one.proceeds <= 0) continue;
+      const q = Number(
+        (BigInt(shortfall) + BigInt(one.proceeds) - 1n) / BigInt(one.proceeds)
+      );
+      if (q > ctx.lot.quantity) continue;
+      options.push({
+        lotId: ctx.lot.id,
+        quantity: q,
+        proceeds: q * one.proceeds,
+        cost: q * perCertificate - terminalValue(ctx, needDate, opts, q),
+      });
     }
   }
   options.sort((a, b) => a.cost - b.cost);
