@@ -46,12 +46,14 @@ let classSessions: {
   data: Record<string, string>[] | null;
   error: unknown;
 };
+let workspacePerson: Record<string, string | null>;
 let calls: { args: unknown[]; method: string; table: string }[] = [];
 
 /** A chainable query that records every call and resolves to `result`. */
 function query(table: string, result: () => unknown) {
   const teacherFilters: unknown[] = [];
   let configId: unknown;
+  let columns: string[] = [];
   const methods: Record<string, (...args: unknown[]) => unknown> = {};
   for (const method of [
     'eq',
@@ -65,6 +67,7 @@ function query(table: string, result: () => unknown) {
     methods[method] = (...args: unknown[]) => {
       calls.push({ args, method, table });
       if (method === 'eq' && args[0] === 'id') configId = args[1];
+      if (method === 'select') columns = String(args[0]).split(',');
       if (method === 'update' && reassignOnUpdate) teacherId = 'other-teacher';
       if (method === 'eq' && args[0] === 'teacher_user_id')
         teacherFilters.push(args[1]);
@@ -89,10 +92,18 @@ function query(table: string, result: () => unknown) {
               ? { message: 'fixture error' }
               : null,
           }
-        : table === 'workspace_tutoring_sessions' &&
-            teacherFilters.some((value) => value !== teacherId)
-          ? { data: null, error: null }
-          : result(),
+        : table === 'workspace_users'
+          ? {
+              // Like the database, return only the selected columns.
+              data: Object.fromEntries(
+                columns.map((column) => [column, workspacePerson[column]])
+              ),
+              error: null,
+            }
+          : table === 'workspace_tutoring_sessions' &&
+              teacherFilters.some((value) => value !== teacherId)
+            ? { data: null, error: null }
+            : result(),
   });
   return chain;
 }
@@ -150,6 +161,7 @@ beforeEach(() => {
     ],
     error: null,
   };
+  workspacePerson = person('Học sinh');
   mocks.render.mockReturnValue('rendered');
   mocks.resolveAccess.mockResolvedValue({
     normalizedWsId: wsId,
@@ -171,7 +183,6 @@ beforeEach(() => {
     }),
     workspace_user_group_sessions: () => classSessions,
     workspace_user_groups: () => ({ data: { name: 'Lớp 6A' }, error: null }),
-    workspace_users: () => ({ data: person('Học sinh'), error: null }),
   };
   const from = (table: string) => query(table, () => tables[table]?.());
   mocks.createAdminClient.mockResolvedValue({
@@ -223,6 +234,29 @@ describe('POST tutoring message preview', () => {
           call.method === 'update'
       )[0]?.args
     ).toEqual([{ parent_message_preview: 'rendered' }]);
+  });
+
+  it('uses a placeholder for people without a name, whoever previews', async () => {
+    workspacePerson = {
+      display_name: ' ',
+      email: 'person@example.com',
+      full_name: null,
+    };
+    mocks.render.mockImplementation((_template, values) =>
+      JSON.stringify(values)
+    );
+
+    const response = await preview();
+
+    expect(response.status).toBe(200);
+    expect(mocks.render.mock.calls[0]?.[1]).toMatchObject({
+      student: 'N/A',
+      teacher: 'N/A',
+    });
+    expect(await response.text()).not.toContain('@example.com');
+    expect(
+      JSON.stringify(calls.filter((call) => call.method === 'update'))
+    ).not.toContain('@example.com');
   });
 
   it('falls back to the unknown value when the class sessions cannot be read', async () => {

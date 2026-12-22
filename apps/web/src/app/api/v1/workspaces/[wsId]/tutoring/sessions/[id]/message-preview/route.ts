@@ -26,11 +26,11 @@ interface Params {
   params: Promise<{ wsId: string; id: string }>;
 }
 
+/** The preview is saved and shared, so names in it never use the email. */
 function displayName(
   value: {
     full_name: string | null;
     display_name: string | null;
-    email: string | null;
   } | null
 ) {
   return resolveUserFullName(value, { fallback: 'N/A' });
@@ -122,13 +122,13 @@ export async function POST(request: Request, { params }: Params) {
       .maybeSingle(),
     sbAdmin
       .from('workspace_users')
-      .select('full_name,display_name,email')
+      .select('full_name,display_name')
       .eq('id', data.student_user_id)
       .maybeSingle(),
     data.teacher_user_id
       ? sbAdmin
           .from('workspace_users')
-          .select('full_name,display_name,email')
+          .select('full_name,display_name')
           .eq('id', data.teacher_user_id)
           .maybeSingle()
       : Promise.resolve({ data: null, error: null }),
