@@ -4,9 +4,18 @@
 -- converting. Who sees which row stays as in
 -- 20261223001700_finance_transaction_reads_use_visibility_rule.sql, whose two
 -- functions are restored here unchanged. Then private.visible_finance_flows goes.
--- Run after the rollback of 20261223020100 and before those of 20261223001700,
--- 20261223001600 and 20261223001500. It stops while another function still reads
--- private.visible_finance_flows. No table, row or policy changes.
+--
+-- Order: the rollback of 20261223020100, then this file. To go further back, drop
+-- private.get_wallet_transactions_after (20261223020200) next, because it reads
+-- the visibility rule, and then run those of 20261223001700, 20261223001600 and
+-- 20261223001500. It stops while another function still reads
+-- private.visible_finance_flows. Safe to run again until the rollback of
+-- 20261223001700 has run; after that it would bring the newer functions back.
+--
+-- With several currencies the totals are then wrong and look right: the raw
+-- amounts are added, but private.finance_report_currency still names one
+-- currency for the sum. Roll the application back as well.
+-- No table, row or policy changes.
 begin;
 set local lock_timeout = '5s';
 

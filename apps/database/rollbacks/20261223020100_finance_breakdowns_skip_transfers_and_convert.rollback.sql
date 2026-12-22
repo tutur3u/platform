@@ -4,8 +4,11 @@
 -- without converting. Who sees which row stays as in
 -- 20261223001600_finance_breakdowns_use_visibility_rule.sql, whose three
 -- functions are restored here unchanged.
--- Run first, before the rollback of 20261223012200. Safe to run again until the
--- rollback of 20261223001600 has run. No table, row or policy changes.
+-- Order: this file, then the rollback of 20261223012200. To go further back, drop
+-- private.get_wallet_transactions_after (20261223020200) next, because it reads
+-- the visibility rule, and then run those of 20261223001700, 20261223001600 and
+-- 20261223001500. Safe to run again until the rollback of 20261223001600 has
+-- run. No table, row or policy changes.
 begin;
 set local lock_timeout = '5s';
 
