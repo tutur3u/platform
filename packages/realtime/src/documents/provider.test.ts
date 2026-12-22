@@ -255,6 +255,29 @@ describe('shared Cloudflare document provider', () => {
     expect(first.full).toHaveBeenLastCalledWith(false);
     expect(room.document.getText('shared').toString()).toBe('xxx');
   });
+  it('forgets a refused size once the document fits again', async () => {
+    const first = editor();
+    const text = first.doc.getText('shared');
+    text.insert(0, 'x'.repeat(500));
+    first.peer.disconnect(1009);
+    first.peer.reconnect();
+    await vi.advanceTimersByTimeAsync(50);
+    expect(first.full).toHaveBeenLastCalledWith(true);
+    text.delete(3, 497);
+    await vi.advanceTimersByTimeAsync(50);
+    // Others may have made room since, so only the room can refuse it now.
+    text.insert(3, 'y'.repeat(600));
+    await vi.advanceTimersByTimeAsync(50);
+    expect(first.full).toHaveBeenLastCalledWith(false);
+    expect(room.document.getText('shared').length).toBe(603);
+    // A second refusal is remembered like the first.
+    first.peer.disconnect(1009);
+    first.peer.sent = [];
+    first.peer.reconnect();
+    await vi.advanceTimersByTimeAsync(50);
+    expect(updates(first.peer)).toEqual([]);
+    expect(first.full).toHaveBeenLastCalledWith(true);
+  });
   it('does not count text the undo history keeps after it was deleted', async () => {
     const first = editor();
     const text = first.doc.getText('shared');

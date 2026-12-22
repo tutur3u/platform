@@ -146,10 +146,12 @@ export class CloudflareDocumentProvider {
       if (this.stateBytes <= DOCUMENT_STATE_BYTES) return true;
     }
     this.stateBytes = compactState(this.doc).length;
-    return (
+    const fits =
       this.stateBytes <= DOCUMENT_STATE_BYTES &&
-      this.stateBytes < this.refusedBytes
-    );
+      this.stateBytes < this.refusedBytes;
+    // Another refusal closes the connection and records its own size.
+    if (fits) this.refusedBytes = Infinity;
+    return fits;
   }
   private setFull(full: boolean) {
     if (this.full === full) return;
