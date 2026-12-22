@@ -449,16 +449,21 @@ describe.each(['cookie', 'app-session'] as const)(
 );
 
 describe('schedule apply without a user (cron secret)', () => {
-  it('links only sources of the scheduled workspace', async () => {
+  it('links only habits of the scheduled workspace and no tasks', async () => {
     process.env.CRON_SECRET = 'cron-test-secret';
     const response = await applySchedule(
-      [previewEvent('task', T_OWN, 9), previewEvent('task', T_ALLOWED, 10)],
+      [
+        previewEvent('task', T_OWN, 9),
+        previewEvent('task', T_ALLOWED, 10),
+        previewEvent('habit', H_OWN, 11),
+        previewEvent('habit', H_FOREIGN, 12),
+      ],
       WS,
       'Bearer cron-test-secret'
     );
 
     expect(response.status).toBe(200);
-    expect(linkedSources()).toEqual({ tasks: [T_OWN], habits: [], events: 1 });
+    expect(linkedSources()).toEqual({ tasks: [], habits: [H_OWN], events: 1 });
   });
 });
 
@@ -585,6 +590,10 @@ describe('schedule apply writes stay inside the workspace', () => {
   const MOVED = '00000000-0000-4000-8000-0000000000e1';
   const ORPHAN = '00000000-0000-4000-8000-0000000000e2';
   const STRAY = '00000000-0000-4000-8000-0000000000e3';
+  const PLANNED = {
+    habitIds: new Set<string>(),
+    taskIds: new Set([T_OWN, T_ALLOWED]),
+  };
 
   it('fences the event update and the orphan cleanup by ws_id', async () => {
     const db = fakeSupabase({
@@ -593,15 +602,16 @@ describe('schedule apply writes stay inside the workspace', () => {
         existingTaskEvent(ORPHAN, T_ALLOWED, 13),
       ],
       workspace_calendar_events: [
-        { id: MOVED, ws_id: WS },
-        { id: ORPHAN, ws_id: WS },
+        { id: MOVED, ws_id: WS, locked: false },
+        { id: ORPHAN, ws_id: WS, locked: false },
       ],
     });
     await createEventsFromPreview(
       db.client,
       WS,
       [previewEvent('task', T_OWN, 9)] as never,
-      30
+      30,
+      PLANNED
     );
 
     const [update] = writesTo(
@@ -618,38 +628,41 @@ describe('schedule apply writes stay inside the workspace', () => {
     );
     expect(eventDelete?.filters).toContainEqual(['eq', 'ws_id', WS]);
     expect(eventDelete?.filters).toContainEqual(['in', 'id', [ORPHAN]]);
+    expect(db.tables.workspace_calendar_events?.map((row) => row.id)).toEqual([
+      MOVED,
+    ]);
+    // The link rows go with the event (ON DELETE CASCADE).
     for (const table of ['habit_calendar_events', 'task_calendar_events']) {
-      expect(writesTo(db.queries, table, 'delete')[0]?.filters).toEqual([
-        ['in', 'event_id', [ORPHAN]],
-      ]);
+      expect(writesTo(db.queries, table, 'delete')).toEqual([]);
     }
   });
 
-  it('leaves links alone for an event that is not in the workspace', async () => {
+  it('leaves an event that is not in the workspace and its links alone', async () => {
     const db = fakeSupabase({
       task_calendar_events: [
         existingTaskEvent(MOVED, T_OWN, 8),
         existingTaskEvent(STRAY, T_ALLOWED, 13),
       ],
       workspace_calendar_events: [
-        { id: MOVED, ws_id: WS },
-        { id: STRAY, ws_id: FOREIGN },
+        { id: MOVED, ws_id: WS, locked: false },
+        { id: STRAY, ws_id: FOREIGN, locked: false },
       ],
     });
-    await createEventsFromPreview(
+    const response = await createEventsFromPreview(
       db.client,
       WS,
       [previewEvent('task', T_OWN, 9)] as never,
-      30
+      30,
+      PLANNED
     );
 
-    for (const table of [
-      'habit_calendar_events',
-      'task_calendar_events',
-      'workspace_calendar_events',
-    ]) {
+    for (const table of ['habit_calendar_events', 'task_calendar_events']) {
       expect(writesTo(db.queries, table, 'delete')).toEqual([]);
     }
+    expect(
+      db.tables.workspace_calendar_events?.map((row) => row.id)
+    ).toContain(STRAY);
+    expect((await response.json()).deletedEventIds).toEqual([]);
     expect(
       db.tables.task_calendar_events?.map((row) => row.event_id)
     ).toContain(STRAY);

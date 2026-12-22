@@ -7,7 +7,8 @@
  * of the task's board, or null for a task that sits on no board. A select
  * that embeds `task_lists!inner(...)` drops board-less tasks, as PostgREST
  * does. Filters on embedded columns (`a.b`) are ignored; seed rows that
- * already carry the embedded record.
+ * already carry the embedded record. An update or delete followed by a select
+ * returns the rows it changed.
  */
 export type Filter = [op: string, column: string, value: unknown];
 export type RecordedQuery = {
@@ -22,6 +23,16 @@ type Row = Record<string, unknown>;
 
 function matches(row: Row, filters: Filter[]) {
   return filters.every(([op, column, value]) => {
+    if (op === 'or') {
+      return String(value)
+        .split(',')
+        .some((clause) => {
+          const [name = '', test, expected] = clause.split('.');
+          return test === 'is'
+            ? (row[name] ?? null) === null
+            : row[name] === expected;
+        });
+    }
     if (column.includes('.')) return true;
     if (op === 'eq') return row[column] === value;
     if (op === 'in') return (value as unknown[]).includes(row[column]);
@@ -73,11 +84,11 @@ export function fakeSupabase(
       const hit = rows.filter((row) => matches(row, query.filters));
       if (query.action === 'delete') {
         tables[table] = rows.filter((row) => !hit.includes(row));
-        return { data: null, error: null };
+        return { data: query.columns ? hit : null, error: null };
       }
       if (query.action === 'update') {
         for (const row of hit) Object.assign(row, query.values as Row);
-        return { data: null, error: null };
+        return { data: query.columns ? hit : null, error: null };
       }
       const data = hit
         .map((row) => shape(table, row, query.columns ?? '*'))
@@ -131,6 +142,10 @@ export function fakeSupabase(
         return builder;
       };
     }
+    builder.or = (expression: string) => {
+      query.filters.push(['or', '', expression]);
+      return builder;
+    };
     for (const op of ['order', 'limit']) builder[op] = () => builder;
     return builder;
   };

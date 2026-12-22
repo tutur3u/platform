@@ -66,7 +66,7 @@ export async function POST(
     const isCronAuth = cronSecret && authHeader === `Bearer ${cronSecret}`;
 
     // Workspace mode detection (personal vs workspace)
-    const { data: workspaceInfo } = await sbAdmin
+    const { data: workspaceInfo, error: workspaceError } = await sbAdmin
       .from('workspaces')
       .select('personal')
       .eq('id', wsId)
@@ -122,6 +122,16 @@ export async function POST(
           { status: 403 }
         );
       }
+    } else if (workspaceError || !workspaceInfo) {
+      // Without the workspace row its mode is unknown, so the job stops here.
+      console.error(
+        '[Schedule] Failed to read the workspace:',
+        sanitizeLogValue(workspaceError ?? 'not found')
+      );
+      return NextResponse.json(
+        { error: 'Failed to read the workspace' },
+        { status: 500 }
+      );
     } else if (isPersonalWorkspace) {
       // Personal scheduling is user-scoped and must not run via cron.
       return NextResponse.json(
@@ -183,6 +193,31 @@ export async function POST(
       // No body or invalid JSON, use defaults
     }
 
+    // What this run plans: the workspace's habits, and the tasks the caller
+    // schedules for themselves. A run without a user plans no tasks. Only the
+    // events of these habits and tasks may be moved or deleted.
+    const [habitsResult, tasks] = await Promise.all([
+      // Active habits with auto_schedule enabled AND visible in calendar
+      sbAdmin
+        .from('workspace_habits')
+        .select('*')
+        .eq('ws_id', wsId)
+        .eq('is_active', true)
+        .eq('auto_schedule', true)
+        .eq('is_visible_in_calendar', true)
+        .is('deleted_at', null),
+      currentUserId
+        ? fetchSchedulableTasksForWorkspace({
+            sbAdmin,
+            wsId,
+            userId: currentUserId,
+            isPersonalWorkspace,
+          })
+        : [],
+    ]);
+    if (habitsResult.error) throw habitsResult.error;
+    const habits = (habitsResult.data as Habit[]) || [];
+
     // If preview events were not provided, generate them using preview-engine
     // This ensures the same algorithm is used for both preview and apply
     if (!previewEvents || previewEvents.length === 0) {
@@ -195,22 +230,11 @@ export async function POST(
 
       const [
         hourSettingsResult,
-        habitsResult,
         eventsResult,
         timezoneResult,
         habitEventsResult,
       ] = await Promise.all([
         fetchHourSettings(supabase as any, wsId),
-
-        // Active habits with auto_schedule enabled AND visible in calendar
-        sbAdmin
-          .from('workspace_habits')
-          .select('*')
-          .eq('ws_id', wsId)
-          .eq('is_active', true)
-          .eq('auto_schedule', true)
-          .eq('is_visible_in_calendar', true)
-          .is('deleted_at', null),
 
         // All existing calendar events in the window (including locked ones)
         sbAdmin
@@ -237,7 +261,6 @@ export async function POST(
           .lte('workspace_calendar_events.start_at', endDate.toISOString()),
       ]);
 
-      const habits = (habitsResult.data as Habit[]) || [];
       const habitSkips = await listActiveHabitSkipDates(
         sbAdmin as any,
         wsId,
@@ -245,14 +268,6 @@ export async function POST(
         now.toISOString().split('T')[0] ?? '',
         endDate.toISOString().split('T')[0] ?? ''
       );
-      const tasks = currentUserId
-        ? await fetchSchedulableTasksForWorkspace({
-            sbAdmin,
-            wsId,
-            userId: currentUserId,
-            isPersonalWorkspace,
-          })
-        : [];
       const existingEvents = (eventsResult.data || []).map((e) => ({
         id: e.id,
         title: e.title,
@@ -398,7 +413,9 @@ export async function POST(
         `[Schedule] Dropped ${linkable.dropped} of ${previewEvents.length} preview events with an unlinkable source`
       );
     }
-    previewEvents = linkable.kept;
+    previewEvents = currentUserId
+      ? linkable.kept
+      : linkable.kept.filter((event) => event.type !== 'task');
 
     // Log for debugging
     console.log(
@@ -410,7 +427,11 @@ export async function POST(
       sbAdmin as any,
       wsId,
       previewEvents,
-      windowDays
+      windowDays,
+      {
+        habitIds: new Set(habits.map((habit) => habit.id)),
+        taskIds: new Set(tasks.map((task) => task.id)),
+      }
     );
 
     const payload = await response.json();

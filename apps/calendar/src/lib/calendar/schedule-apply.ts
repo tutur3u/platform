@@ -53,15 +53,45 @@ export function getPrivateSchedulingClient(client: {
   return client.schema('private') as PrivateSchedulingClient;
 }
 
+/** The habits and tasks a run plans. Events of anything else stay as they are. */
+export interface PlannedSources {
+  habitIds: ReadonlySet<string>;
+  taskIds: ReadonlySet<string>;
+}
+
+type ProviderIdentity = {
+  external_event_id?: string | null;
+  google_event_id?: string | null;
+  provider?: string | null;
+};
+
+/** An event that also lives in a Google or Outlook calendar. */
+function belongsToProvider(event: ProviderIdentity) {
+  if (event.provider && event.provider !== 'tuturuuu') return true;
+  return Boolean(event.external_event_id || event.google_event_id);
+}
+
+/** Limits a write to events that are still unlocked and in no provider calendar. */
+function whereMovable(query: any) {
+  return query
+    .eq('locked', false)
+    .is('external_event_id', null)
+    .is('google_event_id', null)
+    .or('provider.is.null,provider.eq.tuturuuu');
+}
+
 /**
  * Apply preview events using min-max strategy
  *
  * Strategy: Prioritize UPDATING existing events over delete/insert
- * 1. Fetch all existing habit/task events in the window
+ * 1. Fetch the existing events of the planned habits and tasks in the window
  * 2. Match preview events with existing events by source_id + occurrence
  * 3. UPDATE matched events (reposition them)
  * 4. INSERT only when no existing event can be reused
  * 5. DELETE orphaned events that aren't in the preview
+ *
+ * Only events whose every habit and task is in `planned` are updated or
+ * deleted, and only while they are unlocked and in no provider calendar.
  *
  * This minimizes database writes and preserves event IDs where possible.
  */
@@ -69,7 +99,8 @@ export async function createEventsFromPreview(
   supabase: any,
   wsId: string,
   previewEvents: PreviewEvent[],
-  windowDays: number
+  windowDays: number,
+  planned: PlannedSources
 ) {
   const warnings: string[] = [];
   const stats = {
@@ -106,28 +137,34 @@ export async function createEventsFromPreview(
     junction_type?: 'habit' | 'task';
   }
 
-  const existingEvents: ExistingEvent[] = [];
+  const linkedEvents: ExistingEvent[] = [];
+  const keptEventIds = new Set<string>();
   const usedEventIds = new Set<string>();
 
   // Fetch habit events linked via junction table
-  const { data: junctionHabitEvents } = await supabase
+  const { data: junctionHabitEvents, error: habitLinksError } = await supabase
     .from('habit_calendar_events')
     .select(`
       habit_id,
       occurrence_date,
       event_id,
-      workspace_calendar_events!inner(id, title, start_at, end_at, locked, color, is_encrypted, ws_id)
+      workspace_calendar_events!inner(id, title, start_at, end_at, locked, color, is_encrypted, ws_id, provider, external_event_id, google_event_id)
     `)
     .eq('workspace_calendar_events.ws_id', wsId)
     .eq('workspace_calendar_events.locked', false)
     .gte('workspace_calendar_events.start_at', windowStart.toISOString())
     .lte('workspace_calendar_events.start_at', windowEnd.toISOString());
 
+  if (habitLinksError) throw habitLinksError;
+
   if (junctionHabitEvents) {
     for (const link of junctionHabitEvents as any[]) {
       const event = link.workspace_calendar_events;
-      if (!existingEvents.find((e) => e.id === event.id)) {
-        existingEvents.push({
+      if (!planned.habitIds.has(link.habit_id) || belongsToProvider(event)) {
+        keptEventIds.add(event.id);
+      }
+      if (!linkedEvents.find((e) => e.id === event.id)) {
+        linkedEvents.push({
           id: event.id,
           title: event.title,
           start_at: event.start_at,
@@ -145,23 +182,28 @@ export async function createEventsFromPreview(
   }
 
   // Fetch task events linked via junction table
-  const { data: junctionTaskEvents } = await supabase
+  const { data: junctionTaskEvents, error: taskLinksError } = await supabase
     .from('task_calendar_events')
     .select(`
       task_id,
       event_id,
-      workspace_calendar_events!inner(id, title, start_at, end_at, locked, color, is_encrypted, ws_id)
+      workspace_calendar_events!inner(id, title, start_at, end_at, locked, color, is_encrypted, ws_id, provider, external_event_id, google_event_id)
     `)
     .eq('workspace_calendar_events.ws_id', wsId)
     .eq('workspace_calendar_events.locked', false)
     .gte('workspace_calendar_events.start_at', windowStart.toISOString())
     .lte('workspace_calendar_events.start_at', windowEnd.toISOString());
 
+  if (taskLinksError) throw taskLinksError;
+
   if (junctionTaskEvents) {
     for (const link of junctionTaskEvents as any[]) {
       const event = link.workspace_calendar_events;
-      if (!existingEvents.find((e) => e.id === event.id)) {
-        existingEvents.push({
+      if (!planned.taskIds.has(link.task_id) || belongsToProvider(event)) {
+        keptEventIds.add(event.id);
+      }
+      if (!linkedEvents.find((e) => e.id === event.id)) {
+        linkedEvents.push({
           id: event.id,
           title: event.title,
           start_at: event.start_at,
@@ -176,6 +218,8 @@ export async function createEventsFromPreview(
       }
     }
   }
+
+  const existingEvents = linkedEvents.filter((e) => !keptEventIds.has(e.id));
 
   // Build lookup maps for efficient matching
   // For habits: group by habit_id, then by occurrence_date
@@ -315,21 +359,27 @@ export async function createEventsFromPreview(
           workspaceKey
         );
 
-        const { error: updateError } = await supabase
-          .from('workspace_calendar_events')
-          .update({
-            title: eventData.title,
-            start_at: eventData.start_at,
-            end_at: eventData.end_at,
-            color: eventData.color || 'BLUE',
-            is_encrypted: eventData.is_encrypted,
-          })
-          .eq('id', existingEvent.id)
-          .eq('ws_id', wsId);
+        const { data: updatedRows, error: updateError } = await whereMovable(
+          supabase
+            .from('workspace_calendar_events')
+            .update({
+              title: eventData.title,
+              start_at: eventData.start_at,
+              end_at: eventData.end_at,
+              color: eventData.color || 'BLUE',
+              is_encrypted: eventData.is_encrypted,
+            })
+            .eq('id', existingEvent.id)
+            .eq('ws_id', wsId)
+        ).select('id');
 
         if (updateError) {
           console.error('Event update failed:', sanitizeLogValue(updateError));
           warnings.push(`Failed to update event: ${previewEvent.title}`);
+          continue;
+        }
+        if (!updatedRows?.length) {
+          warnings.push('An event changed during scheduling and was kept');
           continue;
         }
         stats.updated++;
@@ -485,6 +535,7 @@ export async function createEventsFromPreview(
     `[Schedule] Processed: ${resultEvents.length} events (${stats.created} created, ${stats.updated} updated, ${stats.reused} reused)`
   );
 
+  let deletedEventIds: string[] = [];
   const orphanedEventIds = existingEvents
     .filter((e) => !usedEventIds.has(e.id))
     .map((e) => e.id);
@@ -492,48 +543,27 @@ export async function createEventsFromPreview(
   // Safety check: only delete orphans if we actually processed some events
   // If resultEvents is empty but we expected events, something went wrong
   if (orphanedEventIds.length > 0 && resultEvents.length > 0) {
-    // The link tables carry no workspace, so their rows are deleted only for
-    // events confirmed to belong to this workspace.
-    const { data: ownedOrphans, error: ownedError } = await supabase
-      .from('workspace_calendar_events')
-      .select('id')
-      .eq('ws_id', wsId)
-      .in('id', orphanedEventIds);
-    const ownedOrphanIds: string[] = ownedError
-      ? []
-      : ((ownedOrphans ?? []) as Array<{ id: string }>).map((row) => row.id);
-
-    // Delete junction records first (FK constraint)
-    if (ownedOrphanIds.length > 0) {
-      await supabase
-        .from('habit_calendar_events')
+    // The habit and task links go with their event (ON DELETE CASCADE), so an
+    // event that is kept also keeps its links.
+    const { data: deletedRows, error: deleteError } = await whereMovable(
+      supabase
+        .from('workspace_calendar_events')
         .delete()
-        .in('event_id', ownedOrphanIds);
-
-      await supabase
-        .from('task_calendar_events')
-        .delete()
-        .in('event_id', ownedOrphanIds);
-    }
-
-    // Delete the events
-    const { error: deleteError } =
-      ownedError || ownedOrphanIds.length === 0
-        ? { error: ownedError }
-        : await supabase
-            .from('workspace_calendar_events')
-            .delete()
-            .eq('ws_id', wsId)
-            .in('id', ownedOrphanIds);
+        .eq('ws_id', wsId)
+        .in('id', orphanedEventIds)
+    ).select('id');
 
     if (deleteError) {
       console.error('Orphan delete failed:', sanitizeLogValue(deleteError));
       warnings.push('Failed to clean up orphaned events');
     } else {
-      stats.deleted = ownedOrphanIds.length;
+      deletedEventIds = ((deletedRows ?? []) as Array<{ id: string }>).map(
+        (row) => row.id
+      );
+      stats.deleted = deletedEventIds.length;
       stats.clearedHabitEvents = existingEvents.filter(
         (event) =>
-          ownedOrphanIds.includes(event.id) && event.junction_type === 'habit'
+          deletedEventIds.includes(event.id) && event.junction_type === 'habit'
       ).length;
     }
   } else if (orphanedEventIds.length > 0 && resultEvents.length === 0) {
@@ -588,7 +618,7 @@ export async function createEventsFromPreview(
       windowDays,
     },
     events: resultEvents,
-    deletedEventIds: orphanedEventIds,
+    deletedEventIds,
     warnings,
   });
 }
