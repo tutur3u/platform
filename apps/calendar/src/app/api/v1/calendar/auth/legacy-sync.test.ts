@@ -7,32 +7,14 @@ const mocks = vi.hoisted(() => ({
   put: vi.fn(),
   remove: vi.fn(),
   google: vi.fn(),
-  authorize: vi.fn(),
-  members: vi.fn(),
-  normalize: vi.fn(),
   from: vi.fn(),
-  single: vi.fn(),
-  events: [] as Record<string, unknown>[],
 }));
-vi.mock(
-  '@/lib/calendar/google-color-operations/retained-generation-request-access',
-  () => ({ getCalendarRetainedGeneration: vi.fn(async () => null) })
-);
 vi.mock('@tuturuuu/google', () => ({
   google: { calendar: mocks.google },
   OAuth2Client: vi.fn(),
 }));
 vi.mock('@/lib/api-auth', () => ({ resolveSessionAuthContext: mocks.auth }));
 vi.mock('./legacy-sync-access', () => ({ authorizeLegacySync: mocks.access }));
-vi.mock('@/lib/calendar-event-permission', () => ({
-  authorizeCalendarEventManagement: mocks.authorize,
-}));
-vi.mock('@tuturuuu/utils/workspace-helper', () => ({
-  verifyWorkspaceMembershipType: mocks.members,
-}));
-vi.mock('@/lib/workspace-helper', () => ({
-  normalizeWorkspaceId: mocks.normalize,
-}));
 vi.mock('@/lib/calendar/google-color-operations/route-handlers', () => ({
   googleColorOperationModeEnabled: mocks.enabled,
   handleRecoverableGooglePut: mocks.put,
@@ -56,21 +38,6 @@ function request(body: unknown) {
 }
 beforeEach(() => {
   vi.clearAllMocks();
-  const chain = {
-    select: vi.fn().mockReturnThis(),
-    eq: vi.fn().mockReturnThis(),
-    maybeSingle: mocks.single,
-    lt: vi.fn().mockReturnThis(),
-    gt: vi.fn().mockReturnThis(),
-    order: vi.fn(() => Promise.resolve({ data: mocks.events, error: null })),
-    then: (resolve: (value: unknown) => void) =>
-      resolve({ data: [{ calendar_id: 'linked-calendar' }], error: null }),
-  };
-  mocks.from.mockReturnValue(chain);
-  mocks.single.mockResolvedValue({
-    data: { id: 'token', access_token: 'synthetic' },
-    error: null,
-  });
   mocks.auth.mockResolvedValue({
     ok: true,
     user: { id: 'actor' },
@@ -80,15 +47,9 @@ beforeEach(() => {
     wsId: 'trusted-workspace',
     event: { id: eventId },
   });
-  mocks.authorize.mockResolvedValue({ wsId: 'trusted-workspace' });
-  mocks.members.mockResolvedValue({ ok: true });
-  mocks.normalize.mockResolvedValue('trusted-workspace');
   mocks.enabled.mockReturnValue(true);
   mocks.put.mockResolvedValue(Response.json({ id: eventId }));
   mocks.remove.mockResolvedValue(Response.json({ deleted: true }));
-  mocks.events = [
-    { id: eventId, google_event_id: 'remote', locked: false, title: 'Title' },
-  ];
 });
 it('rejects candidate creation before constructing a provider client', async () => {
   expect((await POST(request({ event: { id: eventId } }))).status).toBe(409);
@@ -135,37 +96,12 @@ it('returns authorization denial before mutation admission', async () => {
   ).toBe(403);
   expect(mocks.put).not.toHaveBeenCalled();
 });
-it('preflights unsupported creation across the entire bulk before the first dispatch', async () => {
-  mocks.events.push({ id: 'another', locked: false, google_event_id: null });
-  expect(
-    (
-      await bulk(
-        request({
-          wsId: 'personal',
-          startDate: '2026-10-01',
-          endDate: '2026-10-02',
-        })
-      )
-    ).status
-  ).toBe(409);
+it('answers that the bulk export is gone without doing any work', async () => {
+  const response = bulk();
+  expect(response.status).toBe(410);
+  expect(await response.json()).toMatchObject({ code: 'GONE' });
+  expect(mocks.auth).not.toHaveBeenCalled();
+  expect(mocks.from).not.toHaveBeenCalled();
   expect(mocks.put).not.toHaveBeenCalled();
-  expect(mocks.google).not.toHaveBeenCalled();
-});
-it('stops bulk on a recoverable conflict without fallback insert', async () => {
-  mocks.put.mockResolvedValue(
-    Response.json({ operationId: 'pending' }, { status: 409 })
-  );
-  expect(
-    (
-      await bulk(
-        request({
-          wsId: 'personal',
-          startDate: '2026-10-01',
-          endDate: '2026-10-02',
-        })
-      )
-    ).status
-  ).toBe(409);
-  expect(mocks.put).toHaveBeenCalledTimes(1);
   expect(mocks.google).not.toHaveBeenCalled();
 });

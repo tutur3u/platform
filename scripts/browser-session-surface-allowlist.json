@@ -145,10 +145,6 @@
       "reason": "Calendar provider (Google/Microsoft) OAuth tokens, stored and used server-side; not a Tuturuuu session"
     },
     {
-      "file": "apps/calendar/src/app/api/v1/calendar/auth/sync-to-google/route.ts",
-      "reason": "Calendar provider (Google/Microsoft) OAuth tokens, stored and used server-side; not a Tuturuuu session"
-    },
-    {
       "file": "apps/calendar/src/app/api/v1/calendar/auth/sync/route.ts",
       "reason": "Calendar provider (Google/Microsoft) OAuth tokens, stored and used server-side; not a Tuturuuu session"
     },
