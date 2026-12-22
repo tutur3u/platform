@@ -584,21 +584,6 @@ export async function deleteTransaction(
     });
   }
 
-  if (options.onBeforeDeleteFiles) {
-    try {
-      await options.onBeforeDeleteFiles({
-        request: req,
-        transactionId,
-        wsId: normalizedWsId,
-      });
-    } catch {
-      return NextResponse.json(
-        { message: 'Failed to delete transaction files' },
-        { status: 500 }
-      );
-    }
-  }
-
   const { error } = await sbAdmin
     .from('wallet_transactions')
     .delete()
@@ -613,6 +598,22 @@ export async function deleteTransaction(
     });
     const { status, ...body } = paymentDeleteFailure(error);
     return NextResponse.json(body, { status });
+  }
+
+  // The files go last: the database can still refuse the delete, and a file
+  // that stays behind does not bring the transaction back.
+  try {
+    await options.onDeleteFiles?.({
+      request: req,
+      transactionId,
+      wsId: normalizedWsId,
+    });
+  } catch (fileError) {
+    console.error('Files of a deleted transaction were not removed:', {
+      transactionId,
+      wsId: normalizedWsId,
+      error: fileError instanceof Error ? fileError.message : String(fileError),
+    });
   }
 
   return NextResponse.json({ message: 'success' });

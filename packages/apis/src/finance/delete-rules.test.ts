@@ -137,17 +137,17 @@ describe('DELETE transaction', () => {
       },
       errors
     );
-    const onBeforeDeleteFiles = vi.fn();
+    const onDeleteFiles = vi.fn();
     const response = await deleteTransaction(
       request(),
       { params: Promise.resolve({ transactionId, wsId: 'ws' }) },
-      { authContext: auth, onBeforeDeleteFiles }
+      { authContext: auth, onDeleteFiles }
     );
-    return { deleted, onBeforeDeleteFiles, response };
+    return { deleted, onDeleteFiles, response };
   }
 
   it('keeps the payment of an invoice and its files', async () => {
-    const { deleted, onBeforeDeleteFiles, response } = await remove([
+    const { deleted, onDeleteFiles, response } = await remove([
       { id: 'invoice', transaction_id: transactionId, ws_id: 'ws' },
     ]);
     expect(response.status).toBe(409);
@@ -156,12 +156,12 @@ describe('DELETE transaction', () => {
       invoiceId: 'invoice',
       message: expect.stringContaining('Open the invoice'),
     });
-    expect(onBeforeDeleteFiles).not.toHaveBeenCalled();
+    expect(onDeleteFiles).not.toHaveBeenCalled();
     expect(deleted).toEqual([]);
   });
 
   it('keeps a transfer and its files when the other side pays an invoice', async () => {
-    const { deleted, onBeforeDeleteFiles, response } = await remove(
+    const { deleted, onDeleteFiles, response } = await remove(
       [{ id: 'invoice', transaction_id: 'other-side', ws_id: 'ws' }],
       undefined,
       [{ from_transaction_id: transactionId, to_transaction_id: 'other-side' }]
@@ -172,7 +172,7 @@ describe('DELETE transaction', () => {
       code: 'PAYMENT_HAS_INVOICE',
       message: expect.any(String),
     });
-    expect(onBeforeDeleteFiles).not.toHaveBeenCalled();
+    expect(onDeleteFiles).not.toHaveBeenCalled();
     expect(deleted).toEqual([]);
   });
 
@@ -192,27 +192,29 @@ describe('DELETE transaction', () => {
   });
 
   it('keeps the payment and its files when the check fails', async () => {
-    const { deleted, onBeforeDeleteFiles, response } = await remove([], {
+    const { deleted, onDeleteFiles, response } = await remove([], {
       'select finance_invoices': { message: 'connection lost' },
     });
     expect(response.status).toBe(503);
-    expect(onBeforeDeleteFiles).not.toHaveBeenCalled();
+    expect(onDeleteFiles).not.toHaveBeenCalled();
     expect(deleted).toEqual([]);
   });
 
-  it('answers 409 when the database refuses the delete', async () => {
-    const { response } = await remove([], {
+  it('keeps the files when the database refuses the delete', async () => {
+    const { onDeleteFiles, response } = await remove([], {
       'delete wallet_transactions': {
         code: '23503',
         message: 'PAYMENT_HAS_INVOICE',
       },
     });
     expect(response.status).toBe(409);
+    expect(onDeleteFiles).not.toHaveBeenCalled();
   });
 
   it('deletes a payment without an invoice', async () => {
-    const { deleted, response } = await remove([]);
+    const { deleted, onDeleteFiles, response } = await remove([]);
     expect(response.status).toBe(200);
     expect(deleted).toEqual([`wallet_transactions:${transactionId}`]);
+    expect(onDeleteFiles).toHaveBeenCalledOnce();
   });
 });

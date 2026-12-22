@@ -1545,7 +1545,7 @@
   },
   {
     "file": "apps/finance/src/app/api/workspaces/[wsId]/transactions/[transactionId]/route.ts",
-    "digest": "fb8322b04d14be5d13bfae7dcd42ba2286100c921f3a9d1df0567f7069f0af30"
+    "digest": "082ec74f07eecfa77f43ef5a2b3c4a6549bebe69de374d1352884313089ee609"
   },
   {
     "file": "apps/finance/src/app/api/workspaces/[wsId]/transactions/[transactionId]/tags/route.ts",

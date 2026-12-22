@@ -377,8 +377,11 @@ clearing, a subsequent edit before mutation execution, and retargeting before co
   allowed to see them.
 - **Payment:** a transaction that belongs to an invoice answers
   `409 PAYMENT_HAS_INVOICE`. So does a transfer when its other side belongs to
-  one, because both sides are deleted together. Files stay until this check has
-  passed. Deleting the invoice still deletes its payment.
+  one, because both sides are deleted together. Deleting the invoice still
+  deletes its payment.
+- **Files:** the files of a transaction are removed after the transaction, so a
+  refused delete keeps them. A file that cannot be removed is logged with its
+  transaction and workspace id, and the delete still succeeds.
 - **Debt or loan payment:** a single transaction that pays a debt or loan can be
   deleted. The payment then no longer counts toward the debt or loan, and the
   dialog says so.

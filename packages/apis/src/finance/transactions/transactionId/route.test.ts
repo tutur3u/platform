@@ -187,10 +187,10 @@ describe('transaction detail route', () => {
     );
   });
 
-  it('runs transaction file cleanup before deleting the transaction row', async () => {
+  it('removes the files after the transaction row', async () => {
     const { deleteTransaction } = await import('./route.js');
     const events: string[] = [];
-    const onBeforeDeleteFiles = vi.fn(async () => {
+    const onDeleteFiles = vi.fn(async () => {
       events.push('files');
     });
     mocks.deleteEq.mockImplementationOnce(() => {
@@ -206,19 +206,20 @@ describe('transaction detail route', () => {
           wsId: '00000000-0000-0000-0000-000000000000',
         }),
       },
-      { onBeforeDeleteFiles }
+      { onDeleteFiles }
     );
 
     expect(response.status).toBe(200);
-    expect(onBeforeDeleteFiles).toHaveBeenCalledWith({
+    expect(onDeleteFiles).toHaveBeenCalledWith({
       request: expect.any(Request),
       transactionId: '8206f54b-4cae-4373-9a89-d09f80dd017d',
       wsId: '00000000-0000-0000-0000-000000000000',
     });
-    expect(events).toEqual(['files', 'transaction']);
+    expect(events).toEqual(['transaction', 'files']);
   });
 
-  it('does not delete the transaction row when file cleanup fails', async () => {
+  it('reports success and logs a file that could not be removed', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const { deleteTransaction } = await import('./route.js');
 
     const response = await deleteTransaction(
@@ -230,17 +231,23 @@ describe('transaction detail route', () => {
         }),
       },
       {
-        onBeforeDeleteFiles: () => {
+        onDeleteFiles: () => {
           throw new Error('cleanup failed');
         },
       }
     );
 
-    expect(response.status).toBe(500);
-    await expect(response.json()).resolves.toEqual({
-      message: 'Failed to delete transaction files',
-    });
-    expect(mocks.deleteEq).not.toHaveBeenCalled();
+    expect(response.status).toBe(200);
+    expect(mocks.deleteEq).toHaveBeenCalledOnce();
+    expect(log).toHaveBeenCalledWith(
+      'Files of a deleted transaction were not removed:',
+      {
+        error: 'cleanup failed',
+        transactionId: '8206f54b-4cae-4373-9a89-d09f80dd017d',
+        wsId: '00000000-0000-0000-0000-000000000000',
+      }
+    );
+    log.mockRestore();
   });
 
   describe('everyday reporting override', () => {
