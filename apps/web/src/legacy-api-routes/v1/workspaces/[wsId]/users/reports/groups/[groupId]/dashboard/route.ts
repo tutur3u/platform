@@ -6,6 +6,7 @@ import {
   getUserGroupMemberships,
 } from '@tuturuuu/users-core/lib/user-groups/groups-utils';
 import { sortWorkspaceUsersByArchive } from '@tuturuuu/users-core/reports/user-archive';
+import { hideReportPrivateFields } from '@tuturuuu/users-core/routes/users/reports/report-private-fields';
 import { MAX_SHORT_TEXT_LENGTH } from '@tuturuuu/utils/constants';
 import {
   getPermissions,
@@ -265,6 +266,7 @@ export async function GET(request: Request, { params }: Params) {
       }
     }
 
+    const canViewPrivateInfo = containsPermission('view_users_private_info');
     const sbAdmin = await createAdminClient();
     const privateDb = sbAdmin.schema('private');
 
@@ -385,17 +387,21 @@ export async function GET(request: Request, { params }: Params) {
     const users = sortWorkspaceUsersByArchive(
       ((usersResult.data ?? []) as WorkspaceUser[]).map((user) => ({
         ...user,
-        note: user.note ?? undefined,
+        note: canViewPrivateInfo ? (user.note ?? undefined) : undefined,
       }))
     );
 
     const userStatusSummary = (userStatusSummaryResult.data ??
       []) as ReportStatusSummaryRow[];
     const reports = (reportsResult.data || []).map((r) =>
-      mapReportWithNames(r as any)
+      mapReportWithNames(canViewPrivateInfo ? r : hideReportPrivateFields(r))
     );
     const reportDetail = reportDetailResult.data
-      ? mapReportWithNames(reportDetailResult.data as any)
+      ? mapReportWithNames(
+          canViewPrivateInfo
+            ? reportDetailResult.data
+            : hideReportPrivateFields(reportDetailResult.data)
+        )
       : null;
 
     if (reportId && reportId !== 'new' && !reportDetail) {
@@ -425,7 +431,9 @@ export async function GET(request: Request, { params }: Params) {
     return NextResponse.json({
       group: groupResult.data,
       userGroupMetrics,
-      managers: managersByGroup[groupId] ?? [],
+      managers: (managersByGroup[groupId] ?? []).map((manager) =>
+        canViewPrivateInfo ? manager : { ...manager, email: null }
+      ),
       reportDetail,
       reports,
       userStatusSummary,

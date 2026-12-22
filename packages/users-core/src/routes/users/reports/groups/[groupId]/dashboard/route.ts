@@ -17,6 +17,7 @@ import {
   resolveRequestActorAuthUid,
   resolveUserGroupRouteWorkspaceId,
 } from '../../../../../../lib/user-groups/route-helpers';
+import { hideReportPrivateFields } from '../../../report-private-fields';
 import { isMissingReportSearchRpc } from '../../../report-search';
 
 const SearchParamsSchema = z.object({
@@ -94,6 +95,9 @@ export async function GET(request: Request, { params }: Params) {
     }
 
     const { userId, reportId, userQuery } = parsed.data;
+    const canViewPrivateInfo = permissions.containsPermission(
+      'view_users_private_info'
+    );
     const sbAdmin = await createAdminClient();
     const privateDb = sbAdmin.schema('private');
     const [
@@ -201,7 +205,7 @@ export async function GET(request: Request, { params }: Params) {
           : []),
       ].map((user) => ({
         ...user,
-        note: user.note ?? undefined,
+        note: canViewPrivateInfo ? (user.note ?? undefined) : undefined,
       }))
     );
     const visibleUserIds = users.map((user) => user.id).filter(Boolean);
@@ -275,16 +279,22 @@ export async function GET(request: Request, { params }: Params) {
 
     return NextResponse.json({
       group: groupResult.data,
-      managers: managersByGroup[groupId] ?? [],
+      managers: (managersByGroup[groupId] ?? []).map((manager) =>
+        canViewPrivateInfo ? manager : { ...manager, email: null }
+      ),
       users,
       userSearchHasMore,
       userSearchTotal: visibleUsers.length,
       userStatusSummary,
       reports: (reportsResult.data ?? []).map((report) =>
-        mapReport(report as Record<string, unknown>)
+        mapReport(canViewPrivateInfo ? report : hideReportPrivateFields(report))
       ),
       reportDetail: detailResult.data
-        ? mapReport(detailResult.data as Record<string, unknown>)
+        ? mapReport(
+            canViewPrivateInfo
+              ? detailResult.data
+              : hideReportPrivateFields(detailResult.data)
+          )
         : null,
       userGroupMetrics,
     });
