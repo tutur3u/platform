@@ -52,6 +52,9 @@ Registered internal apps are the apps listed in
    verifier also returns the Web-issued `tuturuuu_web_app_session` and
    `tuturuuu_web_app_session_refresh` cookies. The cookies are `HttpOnly`,
    `SameSite=Lax`, `Path=/`, and `Secure` in production.
+   Both minting routes answer `403` `CSRF_REJECTED` when a browser reports that
+   another site sent the token. Calls without browser headers, such as the
+   proxy's own, are accepted.
 5. The verifier trusts the `Set-Cookie` response and redirects to `nextUrl`.
    It must not call `supabase.auth.setSession()` and must not receive Supabase
    access or refresh tokens.
