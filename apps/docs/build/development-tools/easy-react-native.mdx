@@ -45,6 +45,9 @@ directly in the generated folders are lost.
 - Refresh an expired session before judging it against the required-MFA policy,
   and check the refreshed session before using its token.
 - An unreachable server keeps the session and shows offline.
+- Sign-out removes the session from the device before it calls the server, so
+  closing the app during a slow request stays signed out. `SessionStorage` keeps
+  a copy in memory because the auth client cannot revoke without one.
 - A new sign-in waits for a sign-out in progress, because signing out removes
   whatever session is stored. Auth events during sign-out are ignored.
 

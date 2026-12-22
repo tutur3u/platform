@@ -2,12 +2,12 @@ import {
   type AuthClient as AuthClientClass,
   isAuthRetryableFetchError,
   type Session,
-  type SupportedStorage,
 } from '@supabase/auth-js';
 import { isRecord } from '../data/models';
 import { OfflineError } from '../data/request';
 import { decodeClaims } from './jwt';
 import { requiresAccountMfa } from './required-mfa-policy';
+import type { SessionStorage } from './session-storage';
 
 /** auth-js exports the class as a value only. */
 type AuthClient = InstanceType<typeof AuthClientClass>;
@@ -49,7 +49,7 @@ export interface SessionBackend {
   challengeAndVerify(factorId: string, code: string): Promise<void>;
   /** Refreshes the session so the required-MFA policy is current. */
   refresh(): Promise<void>;
-  /** Revokes this device's session and clears it locally, even offline. */
+  /** Clears this device's session at once, then revokes it if reachable. */
   signOut(): Promise<void>;
 }
 
@@ -65,7 +65,7 @@ export class SupabaseSessionBackend implements SessionBackend {
 
   constructor(
     private readonly auth: AuthClient,
-    private readonly storage: SupportedStorage,
+    private readonly storage: SessionStorage,
     private readonly storageKey: string,
     private readonly refreshLimitMs = REFRESH_LIMIT_MS
   ) {}
@@ -171,11 +171,12 @@ export class SupabaseSessionBackend implements SessionBackend {
   private async end(): Promise<void> {
     if (this.session) this.set(null);
     try {
+      // Before the request, so closing the app during it stays signed out.
+      await this.storage.forget(this.storageKey);
       // The client's default scope would end the parent's other devices too.
       await this.auth.signOut({ scope: 'local' });
     } finally {
-      // Revocation can fail offline; this device forgets the session anyway.
-      await this.storage.removeItem(this.storageKey);
+      await this.storage.finishForgetting(this.storageKey);
     }
   }
 

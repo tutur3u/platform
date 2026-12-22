@@ -9,6 +9,7 @@ import {
   TurnstileChallenge,
 } from './auth/security-check';
 import { SupabaseSessionBackend } from './auth/session-backend';
+import { SessionStorage } from './auth/session-storage';
 import {
   isTurnstileConfigured,
   missingForRelease,
@@ -31,10 +32,11 @@ export function createServices(): AppServices {
   const missingConfig = isRelease ? missingForRelease(env) : [];
   const language = resolveLanguage(getLocales());
 
+  const storage = new SessionStorage(secureSessionStorage);
   const client = new AuthClient({
     url: `${env.supabaseUrl || 'https://invalid.localhost'}/auth/v1`,
     headers: { apikey: env.supabasePublishableKey },
-    storage: secureSessionStorage,
+    storage,
     storageKey: STORAGE_KEY,
     persistSession: true,
     autoRefreshToken: true,
@@ -48,11 +50,7 @@ export function createServices(): AppServices {
   });
 
   const auth = new TuturuuuAuthService({
-    session: new SupabaseSessionBackend(
-      client,
-      secureSessionStorage,
-      STORAGE_KEY
-    ),
+    session: new SupabaseSessionBackend(client, storage, STORAGE_KEY),
     apiBase: env.apiBaseUrl,
     locale: language,
     platform: Platform.OS === 'ios' ? 'ios' : 'android',

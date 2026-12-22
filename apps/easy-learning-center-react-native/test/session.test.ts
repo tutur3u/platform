@@ -3,6 +3,7 @@ import { AuthClient } from '@supabase/auth-js';
 import { TuturuuuAuthService } from '../src/auth/auth-service';
 import { requiresAccountMfa } from '../src/auth/required-mfa-policy';
 import { SupabaseSessionBackend } from '../src/auth/session-backend';
+import { SessionStorage } from '../src/auth/session-storage';
 import { ParentApi } from '../src/data/parent-api';
 import { boundedFetch, OfflineError } from '../src/data/request';
 import { AppSession } from '../src/state/app-session';
@@ -43,11 +44,11 @@ function build(
 ) {
   const items = new Map<string, string>();
   if (session) items.set(KEY, JSON.stringify(session));
-  const storage = {
+  const storage = new SessionStorage({
     getItem: async (key: string) => items.get(key) ?? null,
     setItem: async (key: string, value: string) => void items.set(key, value),
     removeItem: async (key: string) => void items.delete(key),
-  };
+  });
   const requests: string[] = [];
   const client = new AuthClient({
     url: 'https://db.example.test/auth/v1',
@@ -283,6 +284,36 @@ describe('sign-out', () => {
     return { respond, release: () => release() };
   };
   const next = { ...stored(now() + 3600), refresh_token: 'refresh-b' };
+
+  test.each([
+    ['a valid token', 3600, ['/logout?scope=local']],
+    [
+      'an expired token',
+      -10,
+      ['/token?grant_type=refresh_token', '/logout?scope=local'],
+    ],
+  ])(
+    '%s leaves the device before the server answers',
+    async (_name, expiresIn, paths) => {
+      const { respond, release } = slowLogout(answer(next));
+      const t = build(stored(now() + expiresIn), respond);
+      await t.backend.start();
+      const leaving = t.backend.signOut();
+      // The request is out and unanswered.
+      while (!t.requests.some((url) => url.includes('/logout'))) {
+        await new Promise((resolve) => setTimeout(resolve, 1));
+      }
+      expect(t.items.size).toBe(0);
+
+      release();
+      await leaving;
+      // The server still revoked the session.
+      expect(t.requests).toEqual(
+        paths.map((path) => `https://db.example.test/auth/v1${path}`)
+      );
+      expect(t.items.size).toBe(0);
+    }
+  );
 
   test('a slow one never removes the next account', async () => {
     const { respond, release } = slowLogout(answer(next));
