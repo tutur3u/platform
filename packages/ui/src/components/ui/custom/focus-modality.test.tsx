@@ -154,5 +154,6 @@ describe('pointer-safe focus classes', () => {
       .filter((file) => pointerRing.test(readFileSync(file, 'utf8')))
       .map((file) => relative(repoRoot, file));
     expect(offenders).toEqual([]);
-  });
+    // Reads about 30,000 files, which takes over 30 s on a cold disk.
+  }, 120_000);
 });
