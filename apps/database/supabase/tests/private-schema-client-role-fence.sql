@@ -14,6 +14,8 @@ from (values ('anon'), ('authenticated'), ('authenticator')) as roles(role_name)
 -- SR-924: only the policy, CHECK and pre-request dependents keep client-role EXECUTE.
 with expected(signature, role_name, privilege_name) as (
 values
+  -- Contact link, roster and attendance policies call it as the member.
+  ('private.contact_in_member_workspace(uuid,uuid)', 'authenticated', 'EXECUTE'),
   ('private.can_join_form_realtime_topic(text,uuid)', 'authenticated', 'EXECUTE'),
   ('private.can_join_task_realtime_topic(text,uuid)', 'authenticated', 'EXECUTE'),
   ('private.personal_workspace_actor_may_read(uuid)', 'anon', 'EXECUTE'),
@@ -209,6 +211,7 @@ select is(
     select count(*)::int
     from pg_proc p
     where p.oid = any (array[
+      'private.contact_in_member_workspace(uuid,uuid)'::regprocedure,
       'private.can_join_form_realtime_topic(text,uuid)'::regprocedure,
       'private.can_join_task_realtime_topic(text,uuid)'::regprocedure,
       'private.valid_subscription_months(date[])'::regprocedure,
