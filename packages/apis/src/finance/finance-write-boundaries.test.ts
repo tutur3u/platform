@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createFinanceQuery } from './finance-write-boundaries.fixture';
 
 const state = vi.hoisted(() => ({
   access: vi.fn(),
@@ -31,82 +32,6 @@ const W3 = '66666666-6666-4666-8666-666666666666';
 const T2 = '55555555-5555-4555-8555-555555555555';
 const T3 = '77777777-7777-4777-8777-777777777777';
 
-function query(table: string) {
-  let rows = state.rows[table] ?? [];
-  let columns = '*';
-  let deleting = false;
-  const result = () => ({
-    data: rows.map((row) =>
-      columns === '*'
-        ? row
-        : Object.fromEntries(
-            Object.entries(row).filter(([key]) =>
-              columns.split(/,\s*/).includes(key)
-            )
-          )
-    ),
-    error: null,
-  });
-  const q = {
-    select: vi.fn((value = '*') => {
-      columns = value;
-      return q;
-    }),
-    eq: vi.fn((key: string, value: unknown) => {
-      rows = rows.filter((row) => row[key] === value);
-      return q;
-    }),
-    in: vi.fn((key: string, values: unknown[]) => {
-      rows = rows.filter((row) => values.includes(row[key]));
-      return q;
-    }),
-    not: vi.fn((key: string) => {
-      rows = rows.filter((row) => (row[key] ?? null) !== null);
-      return q;
-    }),
-    or: vi.fn((filters: string) => {
-      const pairs = filters.split(',').map((filter) => filter.split('.eq.'));
-      rows = rows.filter((row) =>
-        pairs.some(([key, value]) => key && row[key] === value)
-      );
-      return q;
-    }),
-    order: vi.fn(() => q),
-    limit: vi.fn(() => q),
-    delete: vi.fn(() => {
-      deleting = true;
-      state.writes.push(table);
-      return q;
-    }),
-    insert: vi.fn(() => {
-      state.writes.push(table);
-      return q;
-    }),
-    upsert: vi.fn(() => {
-      state.writes.push(table);
-      return q;
-    }),
-    update: vi.fn(() => {
-      state.writes.push(table);
-      return q;
-    }),
-    single: vi.fn(async () => ({
-      data: result().data[0] ?? { id: ID },
-      error: null,
-    })),
-    maybeSingle: vi.fn(async () => ({
-      data: result().data[0] ?? null,
-      error: null,
-    })),
-  };
-  Object.defineProperty(q, 'then', {
-    value: (resolve: (value: ReturnType<typeof result>) => unknown) => {
-      if (deleting) state.deleted.push(rows.map((row) => row.id));
-      return Promise.resolve(result()).then(resolve);
-    },
-  });
-  return q;
-}
 const client = {
   from: state.from,
   schema: () => client,
@@ -195,7 +120,7 @@ beforeEach(() => {
       },
     ],
   };
-  state.from.mockImplementation(query);
+  state.from.mockImplementation(createFinanceQuery(state, ID));
   const permissions = {
     wsId: WS,
     withoutPermission: (permission: string) => state.denied.has(permission),
