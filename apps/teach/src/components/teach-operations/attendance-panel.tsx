@@ -22,7 +22,7 @@ import { Textarea } from '@tuturuuu/ui/textarea';
 import { cn } from '@tuturuuu/utils/format';
 import { resolveUserFullName } from '@tuturuuu/utils/name-helper';
 import { useFormatter, useTranslations } from 'next-intl';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { AttendanceCalendar } from './attendance-calendar';
 import { AttendanceSchedulePanel } from './attendance-schedule-panel';
 import {
@@ -56,8 +56,8 @@ export function AttendancePanel({
   const format = useFormatter();
   const queryClient = useQueryClient();
   const fallbackDate = course.starting_date ?? todayIsoDate();
-  const [date, setDate] = useState(fallbackDate);
-  const [monthDate, setMonthDate] = useState(() => parseIsoDate(fallbackDate));
+  const [pickedDate, setPickedDate] = useState<string | null>(null);
+  const [pickedMonth, setPickedMonth] = useState<Date | null>(null);
   const [draft, setDraft] = useState<Record<string, TeachAttendanceEntry>>({});
   const sessionRange = useMemo(() => {
     const fromDate = course.starting_date ?? todayIsoDate();
@@ -90,6 +90,20 @@ export function AttendancePanel({
       sessionRange.to,
     ],
   });
+  const sessionDates = useMemo(
+    () =>
+      (sessionsQuery.data?.data ?? []).map((session) =>
+        formatDateInTimezone(session.startsAt, session.startTimezone)
+      ),
+    [sessionsQuery.data?.data]
+  );
+  // Until the teacher picks or marks a day, follow the most relevant lesson.
+  const date =
+    pickedDate ??
+    (sessionDates.length
+      ? pickInitialAttendanceDate(sessionDates)
+      : fallbackDate);
+  const monthDate = pickedMonth ?? parseIsoDate(date);
   const attendanceQuery = useQuery({
     enabled: Boolean(course.id && date),
     queryFn: () => listWorkspaceCourseAttendance(wsId, course.id, date),
@@ -104,13 +118,6 @@ export function AttendancePanel({
   });
 
   const members = membersQuery.data?.data ?? [];
-  const sessionDates = useMemo(
-    () =>
-      (sessionsQuery.data?.data ?? []).map((session) =>
-        formatDateInTimezone(session.startsAt, session.startTimezone)
-      ),
-    [sessionsQuery.data?.data]
-  );
   const upcomingDates = [...new Set(sessionDates)]
     .filter((day) => day >= todayIsoDate())
     .sort()
@@ -126,25 +133,21 @@ export function AttendancePanel({
     draft
   );
 
-  useEffect(() => {
-    if (!sessionDates.length || sessionsForDate(sessionDates, date).length) {
-      return;
-    }
-
-    const nextDate = pickInitialAttendanceDate(sessionDates);
-    setDate(nextDate);
-    setMonthDate(parseIsoDate(nextDate));
-    setDraft({});
-  }, [date, sessionDates]);
+  const pendingCount = Object.keys(draft).length;
 
   const saveAttendance = useMutation({
-    mutationFn: () =>
-      updateWorkspaceCourseAttendance(wsId, course.id, Object.values(draft)),
+    mutationFn: (saved: Record<string, TeachAttendanceEntry>) =>
+      updateWorkspaceCourseAttendance(wsId, course.id, Object.values(saved)),
     onError: () => {
       toast.error(t('attendanceSaveError'));
     },
-    onSuccess: () => {
-      setDraft({});
+    onSuccess: (_, saved) => {
+      // Marks changed while the save was running are still unsaved.
+      setDraft((value) =>
+        Object.fromEntries(
+          Object.entries(value).filter(([id, entry]) => entry !== saved[id])
+        )
+      );
       toast.success(t('attendanceSaved'));
       queryClient.invalidateQueries({
         queryKey: ['teach-attendance', wsId, course.id, date],
@@ -155,9 +158,15 @@ export function AttendancePanel({
     },
   });
 
-  const setActiveDate = (nextDate: string) => {
-    setDate(nextDate);
-    setDraft({});
+  // Marks stay in the draft until a save succeeds, so this also covers a
+  // running save.
+  const openDate = (nextDate: string) => {
+    if (nextDate !== date && pendingCount) {
+      toast.warning(t('pendingChanges', { count: pendingCount }));
+      return;
+    }
+    setPickedDate(nextDate);
+    setPickedMonth(parseIsoDate(nextDate));
   };
 
   const setDraftEntry = (
@@ -171,6 +180,7 @@ export function AttendancePanel({
       status: base?.status ?? 'NONE',
       user_id: userId,
     };
+    setPickedDate(date);
     setDraft((value) => ({
       ...value,
       [userId]: {
@@ -226,10 +236,7 @@ export function AttendancePanel({
                       className="w-full justify-start"
                       variant={day === date ? 'secondary' : 'ghost'}
                       aria-pressed={day === date}
-                      onClick={() => {
-                        setMonthDate(parseIsoDate(day));
-                        if (day !== date) setActiveDate(day);
-                      }}
+                      onClick={() => openDate(day)}
                     >
                       {format.dateTime(parseIsoDate(day), {
                         dateStyle: 'full',
@@ -250,8 +257,8 @@ export function AttendancePanel({
           endingDate={course.ending_date}
           memberCount={members.length}
           monthDate={monthDate}
-          onDateChange={setActiveDate}
-          onMonthChange={setMonthDate}
+          onDateChange={openDate}
+          onMonthChange={setPickedMonth}
           sessions={sessionDates}
           startingDate={course.starting_date}
           summaries={monthQuery.data?.days ?? []}
@@ -403,11 +410,11 @@ export function AttendancePanel({
 
         <div className="sticky bottom-4 flex flex-col gap-3 rounded-lg border border-border bg-background p-3 sm:flex-row sm:items-center sm:justify-between">
           <p className="font-bold text-sm">
-            {t('pendingChanges', { count: Object.keys(draft).length })}
+            {t('pendingChanges', { count: pendingCount })}
           </p>
           <div className="flex gap-2">
             <Button
-              disabled={!Object.keys(draft).length || saveAttendance.isPending}
+              disabled={!pendingCount || saveAttendance.isPending}
               onClick={resetDraft}
               type="button"
               variant="outline"
@@ -416,8 +423,8 @@ export function AttendancePanel({
               {t('reset')}
             </Button>
             <Button
-              disabled={!Object.keys(draft).length || saveAttendance.isPending}
-              onClick={() => saveAttendance.mutate()}
+              disabled={!pendingCount || saveAttendance.isPending}
+              onClick={() => saveAttendance.mutate(draft)}
               type="button"
             >
               <Check className="h-4 w-4" />
