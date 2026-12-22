@@ -5,6 +5,7 @@ const untranspiled = [
   '(@)?expo',
   '@supabase',
   'test-renderer',
+  'plist',
 ].join('|');
 
 module.exports = {
