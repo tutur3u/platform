@@ -1436,15 +1436,21 @@ statistics, period totals, category breakdowns and spending trends leave both
 sides of a transfer out, for one wallet as well as for the workspace. Transfers
 stay in the transaction list, its count and the wallet balances.
 
-These totals, budgets and the income and expense summary never add raw amounts
-of different currencies. Totals over wallets that share one currency stay in
-that currency, whatever the workspace currency. Totals over several currencies
-are in one report currency and are marked as estimates (`≈`). An amount without
-a rate is left out and also marks the total. The database converts each amount
-at the rate of its own day. Totals of loaded rows, such as a day in the
-transaction list, use the latest stored rate. The statistics and period APIs
-name the currency of their totals in `currency`, and the weekly, monthly and
-yearly lists show each period in that currency.
+None of these totals, nor budgets or the income and expense summary, add raw
+amounts of different currencies. Totals over several currencies are in the
+report currency: the one shared by the wallets that have transactions, otherwise
+the workspace currency, otherwise the one with the most transactions. Totals
+over wallets that share one currency stay in that currency, whatever the
+workspace currency. A budget is always in the report currency of the workspace,
+also when it covers a single wallet in another one.
+
+The database converts each amount at the rate of its own day. Totals of loaded
+rows, such as a day in the transaction list, use the latest stored rate. An
+amount without a rate is left out. Statistics, period totals and totals of
+loaded rows mark a converted total as an estimate (`≈`); budgets, the summary
+and the server's category and trend totals convert without the mark. The
+statistics and period APIs name the currency of their totals in `currency`, and
+the weekly, monthly and yearly lists show each period in that currency.
 
 The balance trend and the totals beside categories and tags still add raw
 amounts, so they are only right when all wallets share one currency.
