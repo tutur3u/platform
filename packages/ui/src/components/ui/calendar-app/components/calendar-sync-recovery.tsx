@@ -19,6 +19,7 @@ import type { CalendarConnectionsManagerState } from './use-calendar-connections
 type RecoveryState = Pick<
   CalendarConnectionsManagerState,
   | 'pauseFailedCalendarMutation'
+  | 'canPauseCalendar'
   | 'accounts'
   | 'providerAccountStatuses'
   | 'statusCheckFailure'
@@ -146,18 +147,20 @@ export function CalendarSyncRecovery({
                       : 'sync_recovery.calendar_failed'
                   )}
                 </p>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={state.pauseFailedCalendarMutation.isPending}
-                  onClick={() =>
-                    state.pauseFailedCalendarMutation.mutate(
-                      failure.connectionId
-                    )
-                  }
-                >
-                  {t('sync_recovery.pause_calendar')}
-                </Button>
+                {state.canPauseCalendar(failure.connectionId) && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={state.pauseFailedCalendarMutation.isPending}
+                    onClick={() =>
+                      state.pauseFailedCalendarMutation.mutate(
+                        failure.connectionId
+                      )
+                    }
+                  >
+                    {t('sync_recovery.pause_calendar')}
+                  </Button>
+                )}
               </li>
             ))}
           </ul>

@@ -30,6 +30,7 @@ import { toast } from '../../sonner';
 import {
   type AccountsResponse,
   getCalendarColor,
+  pauseCalendarChange,
   sourceInputFromOption,
 } from './calendar-connections-manager-helpers';
 import { isCalendarAccountStatusRetryable } from './calendar-account-status';
@@ -110,33 +111,6 @@ export function useCalendarConnectionsManager(wsId: string) {
     },
   });
 
-  const pauseFailedCalendarMutation = useMutation({
-    mutationFn: (connectionId: string) =>
-      updateCalendarConnectionRequest({
-        id: connectionId,
-        wsId,
-        syncInboundEnabled: false,
-      }),
-    onSuccess: async (_, connectionId) => {
-      setCalendarConnections((current) =>
-        current.map((connection) =>
-          connection.id === connectionId
-            ? { ...connection, sync_inbound_enabled: false }
-            : connection
-        )
-      );
-      await Promise.all(
-        [
-          ['calendar-sync-status', wsId],
-          ['calendar-connections', wsId],
-          ['provider-calendar-list', wsId],
-        ].map((queryKey) => queryClient.invalidateQueries({ queryKey }))
-      );
-      toast.success(t('sync_recovery.calendar_paused'));
-    },
-    onError: () => toast.error(t('sync_recovery.pause_failed')),
-  });
-
   const accountsQuery = useQuery({
     queryKey: ['calendar-accounts', wsId],
     queryFn: () => listCalendarAccounts(wsId) as Promise<AccountsResponse>,
@@ -147,6 +121,44 @@ export function useCalendarConnectionsManager(wsId: string) {
   const needsReconnectAccounts = accountsQuery.data?.needsReconnect ?? [];
   const isLoadingAccounts = accountsQuery.isLoading;
   const hasConnectedAccounts = accounts.length > 0;
+  const ownAccounts = [...accounts, ...needsReconnectAccounts];
+
+  const pauseFailedCalendarMutation = useMutation({
+    mutationFn: async (connectionId: string) => {
+      const change = pauseCalendarChange(
+        connectionId,
+        calendarConnections,
+        ownAccounts
+      );
+      await updateCalendarConnectionRequest({
+        id: connectionId,
+        wsId,
+        ...change.request,
+      });
+      return change;
+    },
+    onSuccess: async (change, connectionId) => {
+      setCalendarConnections((current) =>
+        current.map((connection) =>
+          connection.id === connectionId
+            ? { ...connection, ...change.connection }
+            : connection
+        )
+      );
+      await Promise.all(
+        [
+          ['calendar-sync-status', wsId],
+          ['calendar-connections', wsId],
+          ['provider-calendar-list', wsId],
+        ].map((queryKey) => queryClient.invalidateQueries({ queryKey }))
+      );
+      toast.success(
+        t(change.own ? 'sync_recovery.calendar_paused' : 'calendar_disabled')
+      );
+    },
+    onError: () => toast.error(t('sync_recovery.pause_failed')),
+  });
+
   const syncStatusQuery = useQuery(
     calendarSyncStatusQueryOptions(
       queryClient,
@@ -253,6 +265,9 @@ export function useCalendarConnectionsManager(wsId: string) {
   const customCalendars = workspaceCalendarsData?.grouped?.custom || [];
   // Only an explicit refusal turns the controls off; the server decides.
   const calendarsReadOnly = workspaceCalendarsData?.canManage === false;
+  const canPauseCalendar = (connectionId: string) =>
+    !calendarsReadOnly ||
+    pauseCalendarChange(connectionId, calendarConnections, ownAccounts).own;
   // Calendars fed only by the person's own accounts stay theirs to hide.
   const ownCalendarIds: ReadonlySet<string> = new Set(
     workspaceCalendarsData?.ownCalendarIds
@@ -587,6 +602,7 @@ export function useCalendarConnectionsManager(wsId: string) {
     accounts,
     failedCalendars: syncStatusData?.failedCalendars ?? [],
     pauseFailedCalendarMutation,
+    canPauseCalendar,
     calendarConnections,
     calendarsByAccount,
     calendarsReadOnly,

@@ -57,6 +57,32 @@ export function sourceInputFromOption(option: CalendarSourceOption) {
   };
 }
 
+/**
+ * How to pause a failing calendar. Your own calendar stops syncing and keeps
+ * its saved events in view. A calendar of someone else can only be switched
+ * off as a whole, which takes `manage_calendar`.
+ */
+export function pauseCalendarChange(
+  connectionId: string,
+  connections: readonly { id: string; auth_token_id?: string | null }[],
+  accounts: readonly { id: string }[]
+) {
+  const accountId = connections.find(
+    ({ id }) => id === connectionId
+  )?.auth_token_id;
+  return accounts.some(({ id }) => id === accountId)
+    ? {
+        own: true as const,
+        request: { syncInboundEnabled: false },
+        connection: { sync_inbound_enabled: false },
+      }
+    : {
+        own: false as const,
+        request: { isEnabled: false },
+        connection: { is_enabled: false },
+      };
+}
+
 export function getCalendarColor(color: string) {
   const colors: Record<string, string> = {
     BLUE: '#3b82f6',

@@ -29,6 +29,7 @@ function state(overrides: Partial<CalendarConnectionsManagerState> = {}) {
     disconnectingId: null,
     failedCalendars: [],
     pauseFailedCalendarMutation: { mutate: vi.fn(), isPending: false },
+    canPauseCalendar: () => true,
     providerAccountStatuses: {},
     syncStatusError: false,
     syncHealth: {
@@ -248,6 +249,24 @@ it('can pause an identified calendar during the retry cooldown without deleting 
     'broken'
   );
   expect(value.syncMutation.mutate).not.toHaveBeenCalled();
+});
+
+it('offers no pause for a calendar the person cannot pause', () => {
+  const failedCalendars = ['own', 'other'].map((connectionId) => ({
+    connectionId,
+    calendarName: connectionId,
+    code: 'not_found' as const,
+  }));
+  const value = state({
+    failedCalendars,
+    canPauseCalendar: (id) => id === 'own',
+  });
+  render(<CalendarSyncRecovery state={value} />);
+  expect(screen.getByText('other')).toBeVisible();
+  fireEvent.click(
+    screen.getByRole('button', { name: 'sync_recovery.pause_calendar' })
+  );
+  expect(value.pauseFailedCalendarMutation.mutate).toHaveBeenCalledWith('own');
 });
 
 it('shows neutral progress for an automatic sync instead of an attention warning', () => {
