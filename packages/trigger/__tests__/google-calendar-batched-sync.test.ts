@@ -2,7 +2,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({ rpc: vi.fn(), updated: vi.fn() }));
 vi.mock('@tuturuuu/supabase/next/server', () => ({
-  createAdminClient: async () => ({ rpc: mocks.rpc }),
+  createAdminClient: async () => ({
+    rpc: mocks.rpc,
+    from: () => workspaceKeyTable(),
+  }),
 }));
 vi.mock('../src/calendar-sync-coordination', () => ({
   updateLastUpsert: mocks.updated,
@@ -19,6 +22,7 @@ import {
   syncGoogleCalendarEventsForWorkspaceBatched,
   syncWorkspaceBatched,
 } from '../src/google-calendar-sync';
+import { workspaceKeyTable } from './workspace-key-table';
 
 const wsId = '33333333-3333-4333-8333-333333333333';
 const capture = {

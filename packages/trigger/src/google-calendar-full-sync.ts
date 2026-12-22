@@ -8,6 +8,10 @@ import {
 import dayjs from 'dayjs';
 import { getGoogleCalendarColorContext } from './google-calendar-color-context';
 import {
+  getImportWorkspaceKey,
+  prepareImportedEvents,
+} from './google-calendar-event-text';
+import {
   formatEventForDb,
   getGoogleAuthClient,
   storeSyncToken,
@@ -44,6 +48,8 @@ export async function performFullSyncForWorkspace(
 
   try {
     const client = await createAdminClient({ noCookie: true });
+    // Stop before Google is contacted when the workspace key cannot be used.
+    await getImportWorkspaceKey(client, ws_id);
     const scope = {
       wsId: ws_id,
       calendarId,
@@ -59,14 +65,17 @@ export async function performFullSyncForWorkspace(
       calendar,
       scope,
       format: async (events) =>
-        events.map((event) =>
-          formatEventForDb(
-            event,
-            ws_id,
-            calendarId,
-            colorContext,
-            scope.authTokenId
-          )
+        prepareImportedEvents(
+          events.map((event) =>
+            formatEventForDb(
+              event,
+              ws_id,
+              calendarId,
+              colorContext,
+              scope.authTokenId
+            )
+          ),
+          await getImportWorkspaceKey(client, ws_id)
         ),
     });
     const res = await calendar.events.list({
@@ -88,20 +97,6 @@ export async function performFullSyncForWorkspace(
       hasNextPageToken: !!res.data.nextPageToken,
       timeZone: res.data.timeZone,
     });
-
-    // Log sample events for debugging
-    if (events.length > 0) {
-      console.log('Sample events:', {
-        wsId: ws_id,
-        events: events.slice(0, 3).map((event) => ({
-          id: event.id,
-          summary: event.summary,
-          start: event.start,
-          end: event.end,
-          status: event.status,
-        })),
-      });
-    }
 
     if (events.length > 0) {
       console.log(`Processing ${events.length} events...`, { wsId: ws_id });

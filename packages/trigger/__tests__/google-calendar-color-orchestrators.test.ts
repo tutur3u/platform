@@ -28,7 +28,10 @@ vi.mock('@tuturuuu/google', () => ({
 vi.mock('@tuturuuu/supabase/next/server', () => ({
   createAdminClient: async () => ({
     rpc: mocks.rpc,
-    from: () => ({ select: () => ({ eq: mocks.scope }) }),
+    from: (table: string) =>
+      table === 'workspace_encryption_keys'
+        ? workspaceKeyTable()
+        : { select: () => ({ eq: mocks.scope }) },
   }),
 }));
 vi.mock('../src/calendar-sync-coordination', () => ({
@@ -37,6 +40,7 @@ vi.mock('../src/calendar-sync-coordination', () => ({
 
 import { performFullSyncForWorkspace } from '../src/google-calendar-full-sync';
 import { performIncrementalSyncForWorkspace } from '../src/google-calendar-incremental-sync';
+import { workspaceKeyTable } from './workspace-key-table';
 
 const workspace = '33333333-3333-4333-8333-333333333333';
 const token = '22222222-2222-4222-8222-222222222222';

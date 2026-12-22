@@ -7,6 +7,10 @@ import {
 } from '@tuturuuu/utils/google-calendar-import-fence';
 import { getGoogleCalendarColorContext } from './google-calendar-color-context';
 import {
+  getImportWorkspaceKey,
+  prepareImportedEvents,
+} from './google-calendar-event-text';
+import {
   formatEventForDb,
   getGoogleAuthClient,
   getSyncToken,
@@ -29,6 +33,8 @@ export async function performIncrementalSyncForWorkspace(
 
   try {
     const client = await createAdminClient({ noCookie: true });
+    // Stop before Google is contacted when the workspace key cannot be used.
+    await getImportWorkspaceKey(client, ws_id);
     const scope = {
       wsId: ws_id,
       calendarId,
@@ -44,14 +50,17 @@ export async function performIncrementalSyncForWorkspace(
       calendar,
       scope,
       format: async (events) =>
-        events.map((event) =>
-          formatEventForDb(
-            event,
-            ws_id,
-            calendarId,
-            colorContext,
-            scope.authTokenId
-          )
+        prepareImportedEvents(
+          events.map((event) =>
+            formatEventForDb(
+              event,
+              ws_id,
+              calendarId,
+              colorContext,
+              scope.authTokenId
+            )
+          ),
+          await getImportWorkspaceKey(client, ws_id)
         ),
     });
     const syncToken = await getSyncToken(ws_id, calendarId);

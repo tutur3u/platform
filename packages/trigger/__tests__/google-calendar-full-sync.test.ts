@@ -11,6 +11,7 @@ import {
   it,
   vi,
 } from 'vitest';
+import { workspaceKeyTable } from './workspace-key-table';
 
 // Set required env vars for Supabase at the VERY TOP
 process.env.NEXT_PUBLIC_SUPABASE_URL = 'http://localhost:54321';
@@ -26,7 +27,8 @@ const importIds = vi.hoisted(() => ({
 }));
 vi.mock('@tuturuuu/supabase/next/server', () => ({
   createAdminClient: async () => ({
-    from: () => {
+    from: (table: string) => {
+      if (table === 'workspace_encryption_keys') return workspaceKeyTable();
       // Keyset read of the workspace's active Google rows; the token is
       // matched in process against the access token the test passes.
       const query = {

@@ -27,7 +27,8 @@ vi.mock('../src/calendar-sync-coordination', () => ({
 vi.mock('@tuturuuu/supabase/next/server', () => ({
   createAdminClient: async () => ({
     rpc: m.rpc,
-    from: () => {
+    from: (table: string) => {
+      if (table === 'workspace_encryption_keys') return workspaceKeyTable();
       // Keyset read of the workspace's active Google rows; the token is
       // matched in process against the access token the test passes.
       const query = {
@@ -52,6 +53,7 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
 
 import { performFullSyncForWorkspace } from '../src/google-calendar-full-sync';
 import { performIncrementalSyncForWorkspace } from '../src/google-calendar-incremental-sync';
+import { workspaceKeyTable } from './workspace-key-table';
 
 const wsId = 'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa';
 const capture = {

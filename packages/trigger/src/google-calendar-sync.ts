@@ -13,6 +13,10 @@ import {
   type GoogleImportCapture,
 } from '@tuturuuu/utils/google-calendar-import-fence';
 import { updateLastUpsert } from './calendar-sync-coordination';
+import {
+  getImportWorkspaceKey,
+  prepareImportedEvents,
+} from './google-calendar-event-text';
 
 // Batch processing configuration
 const BATCH_SIZE = 100; // Process 100 events at a time for upserts
@@ -126,7 +130,7 @@ const syncGoogleCalendarEventsForWorkspaceBatched = async (
     if (capture.wsId !== ws_id || capture.calendarId !== calendarId)
       throw new Error('Google import scope mismatch');
     const sbAdmin = await createAdminClient({ noCookie: true });
-    const upserts = events_to_sync
+    const formatted = events_to_sync
       .filter((event) => event.status !== 'cancelled')
       .map((event) =>
         formatEventForDb(
@@ -137,6 +141,14 @@ const syncGoogleCalendarEventsForWorkspaceBatched = async (
           capture.authTokenId
         )
       );
+    // Read the key here, so events follow a key that was added while the
+    // calendar was being fetched.
+    const upserts = formatted.length
+      ? prepareImportedEvents(
+          formatted,
+          await getImportWorkspaceKey(sbAdmin, ws_id)
+        )
+      : [];
     const tombstones = events_to_sync.flatMap((event) =>
       event.status === 'cancelled' && event.id ? [event.id] : []
     );
