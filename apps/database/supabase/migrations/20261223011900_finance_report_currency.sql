@@ -235,9 +235,10 @@ grant execute on function private.finance_day_rates(uuid, uuid[])
 comment on function private.finance_day_rates(uuid, uuid[]) is
   'Rates into the report currency, one row per day. Join on the day of the transaction in the workspace time zone, kept between first_rate_day and last_rate_day of private.finance_report_wallets.';
 
--- For the rows of a list or an export: the rate of every listed transaction
--- whose wallet uses another currency than the report. It says nothing about
--- the amount, so the caller decides which amounts the member may see.
+-- For the rows of a list: the rate of every listed transaction in these
+-- wallets. It is 1 for a wallet in the report currency and NULL when no rate is
+-- stored. It says nothing about the amount, so the caller decides which amounts
+-- the member may see.
 create or replace function private.finance_transaction_rates(
   _ws_id uuid,
   _transaction_ids uuid[],
@@ -249,7 +250,8 @@ stable
 security invoker
 set search_path = pg_catalog, pg_temp
 as $$
-  select txn.id, wallet.report_currency, rates.rate
+  select txn.id, wallet.report_currency,
+    case when wallet.foreign_currency is null then 1 else rates.rate end
   from private.finance_report_wallets(_ws_id, _wallet_ids) wallet
   join public.wallet_transactions txn
     on txn.wallet_id = wallet.wallet_id
@@ -260,7 +262,6 @@ as $$
       greatest((txn.taken_at at time zone wallet.zone_name)::date, wallet.first_rate_day),
       wallet.last_rate_day
     )
-  where wallet.foreign_currency is not null
 $$;
 
 revoke all on function private.finance_transaction_rates(uuid, uuid[], uuid[])

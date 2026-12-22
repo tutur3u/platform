@@ -1,5 +1,6 @@
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import type { InventoryTransactionSource } from '@tuturuuu/types/primitives';
+import { loadInBatches } from '@/lib/load-in-batches';
 import { loadInventoryTransactionSources } from './inventory-source-enrichment';
 
 export type TransactionListEnrichment = {
@@ -158,11 +159,13 @@ export async function loadTransactionListEnrichment({
   }
 
   const [{ data, error }, sourceByTransactionId] = await Promise.all([
-    supabase.rpc('get_transaction_list_enrichment', {
-      p_ws_id: normalizedWsId,
-      p_transaction_ids: uniqueTransactionIds,
-      p_user_id: userId,
-    }),
+    loadInBatches(uniqueTransactionIds, (batch) =>
+      supabase.rpc('get_transaction_list_enrichment', {
+        p_ws_id: normalizedWsId,
+        p_transaction_ids: batch,
+        p_user_id: userId,
+      })
+    ),
     sbAdmin
       ? loadInventoryTransactionSources({
           normalizedWsId,

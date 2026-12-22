@@ -155,6 +155,58 @@ describe('workspace transaction periods route', () => {
     });
   });
 
+  it('converts every row of a list above the row limit of the database', async () => {
+    const ids = Array.from({ length: 2300 }, (_, index) => `tx-${index}`);
+    const answer = (rows: unknown[]) => ({
+      data: rows.slice(0, 1000),
+      error: null,
+    });
+    mocks.rpc.mockImplementation(
+      async (name: string, args: { p_transaction_ids: string[] }) =>
+        name === 'get_transactions_by_period'
+          ? answer([
+              {
+                transactions: ids.map((id) => ({
+                  ...periodTransaction,
+                  amount: 20,
+                  id,
+                })),
+              },
+            ])
+          : answer(
+              args.p_transaction_ids.map((id) => ({
+                tags: [],
+                transaction_id: id,
+                transfer: null,
+                wallet_currency: 'USD',
+              }))
+            )
+    );
+    mocks.privateRpc.mockImplementation(
+      async (name: string, args: { _transaction_ids: string[] }) =>
+        name === 'finance_report_currency'
+          ? { data: 'VND', error: null }
+          : answer(
+              args._transaction_ids.map((id) => ({
+                rate: 25_000,
+                transaction_id: id,
+              }))
+            )
+    );
+
+    const { data } = await (await getMonths()).json();
+    const rows: { report_amount: number; wallet_currency: string }[] =
+      data[0].transactions;
+
+    expect(rows).toHaveLength(ids.length);
+    expect(new Set(rows.map((row) => row.report_amount))).toEqual(
+      new Set([500_000])
+    );
+    expect(new Set(rows.map((row) => row.wallet_currency))).toEqual(
+      new Set(['USD'])
+    );
+  });
+
   it('returns the periods before the database can name their currency', async () => {
     twoDollars();
     mocks.privateRpc.mockResolvedValue({

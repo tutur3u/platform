@@ -192,6 +192,7 @@ describe('workspace transactions infinite route', () => {
       { ...transaction, amount: -2, id: 'foreign' },
       { ...transaction, amount: null, id: 'hidden' },
       { ...transaction, amount: 9, id: 'without-rate' },
+      { ...transaction, amount: 9, id: 'without-row' },
     ];
     mocks.rpc.mockImplementation(async (functionName: string) => ({
       data:
@@ -205,6 +206,7 @@ describe('workspace transactions infinite route', () => {
         functionName === 'finance_report_currency'
           ? 'VND'
           : [
+              { rate: 1, transaction_id: 'same-currency' },
               { rate: 25_000, transaction_id: 'foreign' },
               { rate: 25_000, transaction_id: 'hidden' },
               { rate: null, transaction_id: 'without-rate' },
@@ -229,6 +231,7 @@ describe('workspace transactions infinite route', () => {
     ).toEqual([
       [50_000, 'VND'],
       [-50_000, 'VND'],
+      [null, 'VND'],
       [null, 'VND'],
       [null, 'VND'],
     ]);

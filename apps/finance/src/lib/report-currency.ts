@@ -1,9 +1,11 @@
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
+import { loadInBatches } from './load-in-batches';
 
-type RpcResult<T> = PromiseLike<{
+type RpcAnswer<T> = {
   data: T | null;
   error: { code?: string; message?: string } | null;
-}>;
+};
+type RpcResult<T> = PromiseLike<RpcAnswer<T>>;
 
 type ReportCurrencyClient = {
   schema(schema: 'private'): {
@@ -30,7 +32,7 @@ type ToReportAmount = (row: { amount: number | null; id: string }) => {
 };
 
 /** Null while the database does not have the function yet. */
-function optional<T>({ data, error }: Awaited<RpcResult<T>>) {
+function optional<T>({ data, error }: RpcAnswer<T>) {
   if (error && error.code !== 'PGRST202') throw error;
   return data;
 }
@@ -67,21 +69,22 @@ export async function loadReportAmounts(
 
   const [currency, rows] = await Promise.all([
     loadReportCurrency(sbAdmin, wsId, walletIds),
-    (sbAdmin as unknown as ReportCurrencyClient)
-      .schema('private')
-      .rpc('finance_transaction_rates', {
-        _transaction_ids: transactionIds,
-        _wallet_ids: walletIds,
-        _ws_id: wsId,
-      })
-      .then(optional),
+    loadInBatches(transactionIds, (batch) =>
+      (sbAdmin as unknown as ReportCurrencyClient)
+        .schema('private')
+        .rpc('finance_transaction_rates', {
+          _transaction_ids: batch,
+          _wallet_ids: walletIds,
+          _ws_id: wsId,
+        })
+    ).then(optional),
   ]);
-  // Only transactions in another currency have a row.
   const rates = new Map(rows?.map((row) => [row.transaction_id, row.rate]));
 
   return ({ amount, id }) => {
     if (!currency || !rows) return {};
-    const rate = rates.has(id) ? rates.get(id) : 1;
+    // The rate of an amount in the report currency is 1. No rate means unknown.
+    const rate = rates.get(id);
     return {
       report_amount: amount == null || rate == null ? null : amount * rate,
       report_currency: currency,

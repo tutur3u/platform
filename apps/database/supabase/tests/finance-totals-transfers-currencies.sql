@@ -107,9 +107,11 @@ select is(pg_temp.converted((current_date - 7)::timestamp at time zone 'UTC' - i
   'the day is the one of the workspace');
 select results_eq(
   $$select * from private.finance_transaction_rates('00223021-0000-4000-8000-000000000010',
-      array['00223021-0000-4000-8000-000000000030', '00223021-0000-4000-8000-000000000034']::uuid[])$$,
-  $$values ('00223021-0000-4000-8000-000000000034'::uuid, 'VND'::text, 22000::numeric)$$,
-  'rows of another currency get the rate of their day');
+      array['00223021-0000-4000-8000-000000000030', '00223021-0000-4000-8000-000000000034']::uuid[])
+    order by transaction_id$$,
+  $$values ('00223021-0000-4000-8000-000000000030'::uuid, 'VND'::text, 1::numeric),
+    ('00223021-0000-4000-8000-000000000034'::uuid, 'VND'::text, 22000::numeric)$$,
+  'every row has a rate: 1 in the report currency, else the one of its day');
 
 insert into public.currencies(code, name) values ('XTS', 'Test currency') on conflict (code) do nothing;
 delete from public.workspace_configs where ws_id = pg_temp.tot(10) and id = 'DEFAULT_CURRENCY';
