@@ -110,19 +110,23 @@ function query(table: string) {
 const client = {
   from: state.from,
   schema: () => client,
-  rpc: vi.fn().mockResolvedValue({
-    data: [
-      {
-        checked_at: '2026-01-01',
-        checkpoint_id: ID,
-        created: true,
-        offset_amount: 1,
-        transaction_id: ID,
-        wallet_id: ID,
-      },
-    ],
-    error: null,
-  }),
+  rpc: vi.fn(async (name: string) =>
+    name === 'delete_wallet_transactions_checked'
+      ? { data: null, error: { code: 'PGRST202' } }
+      : {
+          data: [
+            {
+              checked_at: '2026-01-01',
+              checkpoint_id: ID,
+              created: true,
+              offset_amount: 1,
+              transaction_id: ID,
+              wallet_id: ID,
+            },
+          ],
+          error: null,
+        }
+  ),
 };
 const params = {
   params: Promise.resolve({

@@ -33,7 +33,7 @@ function setup(
     userId: 'user',
     wsId: 'ws',
   } as MiraToolContext;
-  return { ctx, deleted: caller.deleted };
+  return { ctx, deleted: caller.deleted, deletedByService: service.deleted };
 }
 
 describe('delete_transaction_category', () => {
@@ -96,7 +96,7 @@ describe('delete_transaction', () => {
   const invoice = { finance_invoices: [{ id: 'i', transaction_id: 'pay' }] };
 
   it('refuses the payment of an invoice the caller cannot see', async () => {
-    const { ctx, deleted } = setup(invoice);
+    const { ctx, deletedByService: deleted } = setup(invoice);
     await expect(run(ctx)).resolves.toEqual({
       error: expect.stringContaining('belongs to an invoice'),
     });
@@ -105,7 +105,7 @@ describe('delete_transaction', () => {
 
   it('refuses when the check fails', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    const { ctx, deleted } = setup(
+    const { ctx, deletedByService: deleted } = setup(
       {},
       { 'select finance_invoices': { message: 'connection lost' } }
     );
@@ -116,10 +116,14 @@ describe('delete_transaction', () => {
   });
 
   it('refuses a transfer whose other side pays an invoice', async () => {
-    const { ctx, deleted } = setup({
+    const { ctx, deletedByService: deleted } = setup({
       finance_invoices: [{ id: 'i', transaction_id: 'other-side' }],
       workspace_wallet_transfers: [
         { from_transaction_id: 'other-side', to_transaction_id: 'pay' },
+      ],
+      wallet_transactions: [
+        ...owned().wallet_transactions,
+        { id: 'other-side', invoice_id: null, wallet_id: 'cash' },
       ],
     });
     await expect(run(ctx)).resolves.toEqual({
@@ -133,12 +137,12 @@ describe('delete_transaction', () => {
       finance_invoices: [{ id: 'i', transaction_id: 'hidden' }],
     });
     await expect(run(ctx, 'hidden')).resolves.toEqual({
-      error: 'Transaction not found',
+      error: 'Transaction not found in current workspace',
     });
   });
 
   it('deletes a transaction without an invoice', async () => {
-    const { ctx, deleted } = setup();
+    const { ctx, deletedByService: deleted } = setup();
     await expect(run(ctx)).resolves.toMatchObject({ success: true });
     expect(deleted).toEqual(['wallet_transactions:pay']);
   });

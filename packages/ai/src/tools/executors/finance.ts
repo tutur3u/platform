@@ -1,5 +1,9 @@
 import type { TablesInsert, TablesUpdate } from '@tuturuuu/types';
 import {
+  deleteTransactions,
+  TRANSACTIONS_CHANGED_MESSAGE,
+} from '@tuturuuu/utils/finance/delete-transactions';
+import {
   checkPaymentInvoices,
   deleteUnlinkedWallet,
   deleteUnusedTransactionCategory,
@@ -9,7 +13,7 @@ import { z } from 'zod';
 import type { MiraToolContext } from '../mira-tools';
 import { getWorkspaceContextWorkspaceId } from '../workspace-context';
 import { hasTransactionCategoryAccess, hasWalletAccess } from './scope-helpers';
-import { getTransactionChangeError } from './transaction-access';
+import { checkTransactionChange } from './transaction-access';
 
 const createWalletArgsSchema = z.object({
   name: z.string().trim().min(1),
@@ -429,8 +433,8 @@ export async function executeUpdateTransaction(
     return { success: true, message: 'No fields to update' };
   }
 
-  const denied = await getTransactionChangeError(ctx, transactionId, 'update');
-  if (denied) return { error: denied };
+  const change = await checkTransactionChange(ctx, transactionId, 'update');
+  if ('error' in change) return change;
 
   const { data: wallets } = await ctx.supabase
     .schema('private')
@@ -456,44 +460,26 @@ export async function executeDeleteTransaction(
   ctx: MiraToolContext
 ) {
   const transactionId = args.transactionId as string;
-  const denied = await getTransactionChangeError(ctx, transactionId, 'delete');
-  if (denied) return { error: denied };
+  const change = await checkTransactionChange(ctx, transactionId, 'delete');
+  if ('error' in change) return change;
 
-  const { data: wallets } = await ctx.supabase
-    .schema('private')
-    .from('workspace_wallets')
-    .select('id')
-    .eq('ws_id', getWorkspaceContextWorkspaceId(ctx));
-  const walletIds = wallets?.map((w) => w.id) ?? [];
-
-  if (!walletIds.length) return { error: 'No wallets in workspace' };
-
-  const { data: transaction, error: lookupError } = await ctx.supabase
-    .from('wallet_transactions')
-    .select('id')
-    .eq('id', transactionId)
-    .in('wallet_id', walletIds)
-    .maybeSingle();
-  if (lookupError) return { error: lookupError.message };
-  if (!transaction) return { error: 'Transaction not found' };
-
-  const { resolveToolAdminClient } =
-    await import('./helpers/tool-admin-client');
   const failure = await checkPaymentInvoices(
-    await resolveToolAdminClient(ctx),
-    [transactionId]
+    change.sbAdmin,
+    change.transactionIds
   );
   if (failure) return { error: failure.message };
 
-  const { error } = await ctx.supabase
-    .from('wallet_transactions')
-    .delete()
-    .eq('id', transactionId)
-    .in('wallet_id', walletIds);
-
-  if (error) {
-    console.error('Failed to delete transaction', error);
-    return { error: paymentDeleteFailure(error).message };
+  const result = await deleteTransactions(change.sbAdmin, {
+    allowConfidential: change.allowConfidential,
+    transactionIds: change.transactionIds,
+    walletIds: change.walletIds,
+    wsId: getWorkspaceContextWorkspaceId(ctx),
+  });
+  if (result.status === 'changed')
+    return { error: TRANSACTIONS_CHANGED_MESSAGE };
+  if (result.status === 'failed') {
+    console.error('Failed to delete transaction', result.error);
+    return { error: paymentDeleteFailure(result.error).message };
   }
   return { success: true, message: `Transaction ${transactionId} deleted` };
 }

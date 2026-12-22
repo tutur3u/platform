@@ -128,7 +128,16 @@ export function createDeleteClient(
       .eq('ws_id', args.p_ws_id);
   };
 
-  const client = { from, rpc, schema: () => ({ from }) };
+  /** Without the database function, callers delete the rows directly. */
+  const privateRpc = async (name: string) => ({
+    data: null,
+    error: errors[`rpc ${name}`] ?? {
+      code: 'PGRST202',
+      message: `${name} not found`,
+    },
+  });
+
+  const client = { from, rpc, schema: () => ({ from, rpc: privateRpc }) };
   return {
     client: client as unknown as TypedSupabaseClient,
     deleted,

@@ -50,7 +50,7 @@ export interface Params {
 
 export interface DeleteTransactionOptions {
   authContext?: FinanceRouteAuthContext;
-  /** Removes the files of a deleted transaction. */
+  /** Removes the files of a deleted transaction. Runs once per row. */
   onDeleteFiles?: (input: {
     request: Request;
     transactionId: string;

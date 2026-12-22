@@ -1,4 +1,8 @@
 import {
+  deleteTransactions,
+  TRANSACTIONS_CHANGED_MESSAGE,
+} from '@tuturuuu/utils/finance/delete-transactions';
+import {
   checkPaymentInvoices,
   findPaymentInvoiceId,
   paymentDeleteFailure,
@@ -66,6 +70,7 @@ export async function deleteTransaction(
     return message(TRANSFER_CHAIN_MESSAGES.delete, 409);
   const linkedIds = linkedTransactionIds(links, [transactionId]);
 
+  const walletIds = [transaction.wallet_id];
   for (const linkedId of linkedIds) {
     const linked = await verifyTransactionWorkspace(
       linkedId,
@@ -84,6 +89,7 @@ export async function deleteTransaction(
         'You need access to both wallets to delete this transfer',
         403
       );
+    walletIds.push(linked.wallet_id);
   }
 
   const transactionIds = [transactionId, ...linkedIds];
@@ -120,24 +126,28 @@ export async function deleteTransaction(
     });
   }
 
-  // One statement, so either every side goes or none does.
-  const { error } = await sbAdmin
-    .from('wallet_transactions')
-    .delete()
-    .in('id', transactionIds);
-  if (error) {
+  const result = await deleteTransactions(sbAdmin, {
+    allowConfidential: !withoutPermission('delete_confidential_transactions'),
+    transactionIds,
+    walletIds,
+    wsId: normalizedWsId,
+  });
+  if (result.status === 'changed')
+    return message(TRANSACTIONS_CHANGED_MESSAGE, 409);
+  if (result.status === 'failed') {
     // A refusal's details hold the invoice id, so they stay in the log.
     console.error('Error deleting transaction:', {
       transactionId,
-      details: error.details,
-      error: error.message,
+      details: result.error.details,
+      error: result.error.message,
     });
-    const { status, ...body } = paymentDeleteFailure(error);
+    const { status, ...body } = paymentDeleteFailure(result.error);
     return NextResponse.json(body, { status });
   }
 
-  // The files go last: the database can still refuse the delete, and a file
-  // that stays behind does not bring the transaction back.
+  // The files go last: removing them can take seconds, the database can still
+  // refuse the delete, and a file that stays behind does not bring the
+  // transaction back.
   for (const id of options.onDeleteFiles ? transactionIds : []) {
     try {
       await options.onDeleteFiles?.({
@@ -145,12 +155,11 @@ export async function deleteTransaction(
         transactionId: id,
         wsId: normalizedWsId,
       });
-    } catch (fileError) {
+    } catch (error) {
       console.error('Files of a deleted transaction were not removed:', {
         transactionId: id,
         wsId: normalizedWsId,
-        error:
-          fileError instanceof Error ? fileError.message : String(fileError),
+        error: error instanceof Error ? error.message : String(error),
       });
     }
   }

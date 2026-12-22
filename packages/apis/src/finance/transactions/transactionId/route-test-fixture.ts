@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => {
       maybeSingle: linkedTransactionMaybeSingle,
     })),
   }));
+  const deleteChecked = vi.fn();
   const deleteIn = vi.fn();
   const deleteRowsIn = vi.fn();
   const transferLinks = vi.fn();
@@ -39,6 +40,7 @@ const mocks = vi.hoisted(() => {
   };
 
   const privateSupabase = {
+    rpc: deleteChecked,
     from: vi.fn((table: string) => {
       if (table === 'workspace_wallets') {
         return {
@@ -146,6 +148,7 @@ const mocks = vi.hoisted(() => {
   return {
     adminSupabase,
     confidentialSingle,
+    deleteChecked,
     deleteIn,
     deleteRowsIn,
     getPermissions,

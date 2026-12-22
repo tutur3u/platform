@@ -91,6 +91,8 @@ describe('transaction detail route', () => {
         error: null,
       })
     );
+    // Without the database function, the rows are deleted directly.
+    mocks.deleteChecked.mockResolvedValue({ error: { code: 'PGRST202' } });
     mocks.deleteIn.mockResolvedValue({
       error: null,
     });
@@ -299,10 +301,42 @@ describe('transaction detail route', () => {
       {
         error: 'cleanup failed',
         transactionId: '8206f54b-4cae-4373-9a89-d09f80dd017d',
-        wsId: '00000000-0000-0000-0000-000000000000',
+        wsId: normalizedWsId,
       }
     );
     log.mockRestore();
+  });
+
+  it('keeps the files when the transaction changed after the checks', async () => {
+    const { deleteTransaction } = await import('./route.js');
+    const onDeleteFiles = vi.fn();
+    mocks.deleteChecked.mockResolvedValueOnce({
+      error: { code: 'P0001', message: 'TRANSACTIONS_CHANGED' },
+    });
+
+    const response = await deleteTransaction(
+      new Request('http://localhost/api/workspaces/ws-1/transactions/tx-1'),
+      {
+        params: Promise.resolve({
+          transactionId: '8206f54b-4cae-4373-9a89-d09f80dd017d',
+          wsId: normalizedWsId,
+        }),
+      },
+      { onDeleteFiles }
+    );
+
+    expect(response.status).toBe(409);
+    expect(mocks.deleteChecked).toHaveBeenCalledWith(
+      'delete_wallet_transactions_checked',
+      {
+        p_allow_confidential: true,
+        p_transaction_ids: ['8206f54b-4cae-4373-9a89-d09f80dd017d'],
+        p_wallet_ids: ['wallet-1'],
+        p_ws_id: normalizedWsId,
+      }
+    );
+    expect(mocks.deleteIn).not.toHaveBeenCalled();
+    expect(onDeleteFiles).not.toHaveBeenCalled();
   });
 
   describe('everyday reporting override', () => {

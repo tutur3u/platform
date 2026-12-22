@@ -44,8 +44,10 @@ function query(table: string) {
   return q;
 }
 
-const client = { from: query, schema: () => client };
+const rpc = vi.fn();
+const client = { from: query, rpc, schema: () => client };
 const ctx = {
+  adminSupabase: client,
   authorizeWorkspaceTools,
   supabase: client,
   userId: 'user-1',
@@ -60,6 +62,8 @@ const edit = (transactionId = 'out') =>
 
 beforeEach(() => {
   writes = [];
+  // Without the database function, the rows are deleted directly.
+  rpc.mockReset().mockResolvedValue({ error: { code: 'PGRST202' } });
   authorizeWorkspaceTools.mockReset().mockResolvedValue(false);
   rows = {
     wallet_transactions: [
@@ -117,6 +121,26 @@ describe('assistant transaction deletes', () => {
 
     authorizeWorkspaceTools.mockResolvedValue(true);
     await expect(remove()).resolves.toMatchObject({ success: true });
+  });
+});
+
+describe('assistant deletes in the database', () => {
+  it('names both sides of a transfer and the wallets that were checked', async () => {
+    rpc.mockResolvedValue({ error: null });
+    await expect(remove()).resolves.toMatchObject({ success: true });
+    expect(rpc).toHaveBeenCalledWith('delete_wallet_transactions_checked', {
+      p_allow_confidential: false,
+      p_transaction_ids: ['out', 'in'],
+      p_wallet_ids: ['cash', 'bank'],
+      p_ws_id: WS,
+    });
+    expect(writes).toEqual([]);
+  });
+
+  it('deletes nothing when the transaction changed after the checks', async () => {
+    rpc.mockResolvedValue({ error: { message: 'TRANSACTIONS_CHANGED' } });
+    await expect(remove()).resolves.toHaveProperty('error');
+    expect(writes).toEqual([]);
   });
 });
 
