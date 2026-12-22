@@ -1,4 +1,12 @@
-import type { FileHandle } from 'node:fs/promises';
+/** The part of an open file this reader uses; a Node `FileHandle` fits it. */
+export interface ReadableFile {
+  read(
+    buffer: Uint8Array,
+    offset: number,
+    length: number,
+    position: number
+  ): Promise<{ bytesRead: number }>;
+}
 
 /** The most bytes one read buffer holds, whatever size the file reports. */
 export const maxReadBufferBytes = 1024 * 1024;
@@ -11,7 +19,7 @@ const minReadBufferBytes = 64 * 1024;
  * nearly empty buffers.
  */
 export async function readBounded(
-  handle: FileHandle,
+  handle: ReadableFile,
   size: number,
   maxBytes: number
 ): Promise<Uint8Array> {
