@@ -37,6 +37,9 @@ responses, so concurrent submissions cannot pass `max_responses` or the
 one-response settings. A retry of the same answers on a submitted session
 returns 409, like any other submitted session.
 
+Inline creation ignores task card settings in the request, because Meet does
+not check `manage_projects`. Turn them on later in Forms.
+
 Inline creation calls `private.meet_form_creation` in three phases keyed
 by meeting and request id. Reserve returns server-generated form and
 launch ids. Materialize stores the prepared definition as a draft. Finalize
