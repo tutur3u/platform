@@ -14,21 +14,49 @@ import {
 const REPOSITORY = 'tutur3u/platform';
 const run = promisify(execFile);
 const github = async (...args) =>
-  (await run('gh', [...args, '--repo', REPOSITORY], { maxBuffer: 1 << 24 }))
-    .stdout;
+  (
+    await run(
+      'gh',
+      args[0] === 'api' ? args : [...args, '--repo', REPOSITORY],
+      { maxBuffer: 1 << 24 }
+    )
+  ).stdout;
 
-const json = async (gh, ...args) => JSON.parse(await gh(...args));
+/** One release, draft or published, or null when there is none. */
+async function find(gh, tag) {
+  try {
+    return JSON.parse(
+      await gh(
+        'release',
+        'view',
+        tag,
+        '--json',
+        'isDraft,targetCommitish,assets'
+      )
+    );
+  } catch (error) {
+    if (/release not found/iu.test(String(error.stderr))) return null;
+    throw error;
+  }
+}
+
+/** Every published version. A list of releases would mix in and cut off at other products. */
+async function versions(gh) {
+  const refs = await gh(
+    'api',
+    '--paginate',
+    `repos/${REPOSITORY}/git/matching-refs/tags/lumen-v`,
+    '--jq',
+    '.[].ref'
+  );
+  return refs
+    .split('\n')
+    .map((ref) => /^refs\/tags\/lumen-v(\d+\.\d+\.\d+)$/u.exec(ref)?.[1])
+    .filter(Boolean);
+}
 
 /** Refuses a published version that is not exactly these files from this commit. */
-async function matches(gh, tag, commit, directory) {
-  const { assets, targetCommitish } = await json(
-    gh,
-    'release',
-    'view',
-    tag,
-    '--json',
-    'assets,targetCommitish'
-  );
+async function matches({ assets, targetCommitish }, tag, commit, directory) {
   const names = ['SHA256SUMS', ...RELEASE_FILES];
   const found = new Map(
     assets.map(({ name, state, digest: sum }) => [name, `${state} ${sum}`])
@@ -51,24 +79,14 @@ export async function publish(directory, commit, gh = github) {
   if (!/^[0-9a-f]{40}$/u.test(commit)) throw new Error('Pass the full commit');
   const version = await readRelease(directory);
   const tag = `lumen-v${version}`;
-  const releases = await json(
-    gh,
-    'release',
-    'list',
-    '--limit',
-    '1000',
-    '--json',
-    'tagName,isDraft'
-  );
-  for (const { tagName, isDraft } of releases) {
-    const other = /^lumen-v(\d+\.\d+\.\d+)$/u.exec(tagName)?.[1];
-    if (other && !isDraft && newer(other, version))
+  for (const other of await versions(gh))
+    if (newer(other, version))
       throw new Error(`Lumen ${other} is already published`);
-    if (tagName === tag && isDraft)
-      throw new Error(`Check and delete the unfinished draft of ${tag} first`);
-  }
-  if (releases.some(({ tagName }) => tagName === tag))
-    await matches(gh, tag, commit, directory);
+  const existing = await find(gh, tag);
+  if (existing?.isDraft)
+    throw new Error(`Check and delete the unfinished draft of ${tag} first`);
+  const pointer = await find(gh, POINTER);
+  if (existing) await matches(existing, tag, commit, directory);
   else {
     await gh(
       'release',
@@ -86,7 +104,7 @@ export async function publish(directory, commit, gh = github) {
     );
     await gh('release', 'edit', tag, '--draft=false', '--latest=false');
   }
-  if (!releases.some(({ tagName }) => tagName === POINTER))
+  if (!pointer)
     await gh(
       'release',
       'create',

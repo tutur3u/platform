@@ -203,18 +203,22 @@ function repository(tags = [], lose = '') {
     if (name === state.lose) throw new Error(`lost ${name}`);
     release.assets.set(name, await digest(path));
   };
-  state.gh = async (_release, action, tag, ...args) => {
+  state.gh = async (command, action, tag, ...args) => {
+    if (command === 'api') {
+      state.calls.push(['list']);
+      assert.match(tag, /\/git\/matching-refs\/tags\/lumen-v$/u);
+      return [...releases]
+        .filter(([name, { draft }]) => name.startsWith('lumen-v') && !draft)
+        .map(([name]) => `refs/tags/${name}\n`)
+        .join('');
+    }
     state.calls.push([action, tag, ...args]);
     const release = releases.get(tag);
-    if (action === 'list')
-      return JSON.stringify(
-        [...releases].map(([tagName, { draft }]) => ({
-          tagName,
-          isDraft: draft,
-        }))
-      );
-    if (action === 'view')
+    if (action === 'view') {
+      if (!release)
+        throw Object.assign(new Error('gh'), { stderr: 'release not found' });
       return JSON.stringify({
+        isDraft: release.draft,
         targetCommitish: release.commit,
         assets: [...release.assets].map(([name, sum]) => ({
           name,
@@ -222,6 +226,7 @@ function repository(tags = [], lose = '') {
           digest: `sha256:${sum}`,
         })),
       });
+    }
     if (action === 'create') {
       assert.ok(!release, `${tag} exists`);
       const made = {
@@ -290,6 +295,20 @@ test('an interrupted release is finished by running it again', async () => {
     assert.equal(releases.get('lumen-v0.6.0').draft, true);
     await assert.rejects(publish(directory, commit, gh), /unfinished draft/u);
   });
+});
+
+test('a failed lookup never counts as an unpublished version', async () => {
+  for (const failing of ['api', 'view'])
+    await releaseFixture(async (directory) => {
+      const { calls, gh } = repository();
+      const broken = async (...args) => {
+        if (args.includes(failing))
+          throw Object.assign(new Error('gh'), { stderr: 'HTTP 502' });
+        return gh(...args);
+      };
+      await assert.rejects(publish(directory, commit, broken), /gh/u);
+      assert.ok(calls.every(([action]) => action === 'list'));
+    });
 });
 
 test('an older version, changed files and another feed are refused', async () => {
