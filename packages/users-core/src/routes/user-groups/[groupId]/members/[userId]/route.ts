@@ -1,3 +1,4 @@
+import { canReachGroupForMemberChange } from '@tuturuuu/users-core/lib/user-groups/contacts-route-read-scope';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { revalidateUserGroupCache } from '@tuturuuu/users-core/lib/user-groups/revalidate';
 import { getUserGroupRoutePermissions } from '@tuturuuu/users-core/lib/user-groups/route-auth';
@@ -29,10 +30,24 @@ export async function DELETE(request: Request, { params }: Params) {
     );
   }
 
-  const sbAdmin = await createAdminClient();
   const actorAuthUid = await resolveRequestActorAuthUid(request);
   if (!actorAuthUid)
     return NextResponse.json({ message: 'Unauthorized' }, { status: 401 });
+  if (
+    !(await canReachGroupForMemberChange(
+      request,
+      permissions,
+      groupId,
+      actorAuthUid
+    ))
+  ) {
+    return NextResponse.json(
+      { message: 'Workspace user group not found' },
+      { status: 404 }
+    );
+  }
+
+  const sbAdmin = await createAdminClient();
   const { data: deletedMember, error } = await sbAdmin
     .schema('private')
     .rpc('admin_delete_workspace_user_group_member_with_audit_actor', {

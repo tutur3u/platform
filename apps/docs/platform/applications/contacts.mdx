@@ -81,6 +81,11 @@ Adding or removing `STUDENT` members in an ordinary Contacts group requires
 where `is_course_published` is `false` and the group has no rows in
 `workspace_course_modules` or `course_tests`.
 
+With `update_user_groups`, the actor must also be able to open the group: they
+hold `view_user_groups`, or they are a `TEACHER` / group manager of that group in
+a Contacts session. The member APIs answer `404` for any other group.
+`manage_courses` covers every group in the workspace.
+
 Assigning, demoting, or removing a `TEACHER` / group manager — or changing any
 membership in a published course or a group with `workspace_course_modules` or
 `course_tests` — requires the creator-granted `manage_courses` permission.
