@@ -31,6 +31,13 @@ insert into public.wallet_transactions(id, wallet_id, category_id, amount, taken
 insert into public.workspace_wallet_transfers(from_transaction_id, to_transaction_id)
 values (pg_temp.tot(32), pg_temp.tot(33));
 
+-- Every version of the breakdowns has defaults, so a short call fits several.
+-- A unique name selects the older ones.
+alter function public.get_category_breakdown(uuid, timestamptz, timestamptz, boolean, text, text, boolean)
+  rename to tot_category_breakdown_7;
+alter function public.get_monthly_category_breakdown(uuid, timestamptz, timestamptz, boolean)
+  rename to tot_monthly_category_breakdown_4;
+
 select set_config('request.jwt.claims', json_build_object('role', 'authenticated', 'sub', pg_temp.tot(1))::text, true);
 set local role authenticated;
 
@@ -85,14 +92,14 @@ select results_eq(
   'periods: the same rule for a type');
 
 select results_eq(
-  $$select category_name, sum(total) from public.get_category_breakdown(
+  $$select category_name, sum(total) from public.tot_category_breakdown_7(
       '00223021-0000-4000-8000-000000000010', _transaction_type => 'all', _anchor_to_latest => true)
     group by 1 order by 1$$,
   $$values ('Food'::text, 150000::numeric), ('Uncategorized'::text, 1000000::numeric)$$,
-  'breakdown: no uncategorized transfer, converted amounts');
+  'older breakdown: no uncategorized transfer, converted amounts');
 select is(
-  (select sum(total) from public.get_monthly_category_breakdown('00223021-0000-4000-8000-000000000010')),
-  150000::numeric, 'monthly breakdown: the same spending');
+  (select sum(total) from public.tot_monthly_category_breakdown_4('00223021-0000-4000-8000-000000000010')),
+  150000::numeric, 'older monthly breakdown: the same spending');
 select is(
   (select sum(amount) from public.get_spending_trends('00223021-0000-4000-8000-000000000010')),
   150000::double precision, 'trends: the same spending');
@@ -131,7 +138,7 @@ select results_eq(
     ('00223021-0000-4000-8000-000000000034'::uuid, 'VND'::text, 22000::numeric)$$,
   'every row has a rate: 1 in the report currency, else the one of its day');
 
-insert into public.currencies(code, name) values ('XTS', 'Test currency') on conflict (code) do nothing;
+insert into private.currencies(code, name) values ('XTS', 'Test currency') on conflict (code) do nothing;
 delete from public.workspace_configs where ws_id = pg_temp.tot(10) and id = 'DEFAULT_CURRENCY';
 select is(private.finance_report_currency(pg_temp.tot(10)), 'VND',
   'without a workspace currency, the one with the most transactions');
