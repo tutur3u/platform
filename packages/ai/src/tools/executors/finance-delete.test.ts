@@ -115,6 +115,19 @@ describe('delete_transaction', () => {
     expect(deleted).toEqual([]);
   });
 
+  it('refuses a transfer whose other side pays an invoice', async () => {
+    const { ctx, deleted } = setup({
+      finance_invoices: [{ id: 'i', transaction_id: 'other-side' }],
+      workspace_wallet_transfers: [
+        { from_transaction_id: 'other-side', to_transaction_id: 'pay' },
+      ],
+    });
+    await expect(run(ctx)).resolves.toEqual({
+      error: expect.stringContaining('belongs to an invoice'),
+    });
+    expect(deleted).toEqual([]);
+  });
+
   it('says nothing about a transaction the caller cannot see', async () => {
     const { ctx } = setup({
       finance_invoices: [{ id: 'i', transaction_id: 'hidden' }],

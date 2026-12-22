@@ -292,25 +292,61 @@ export async function deleteContactWithoutInvoices({
 }
 
 /**
- * Returns a refusal when any of these payments belongs to an invoice, in either
- * direction of the link. Check that the caller may delete them first, and call
- * this before removing anything that goes with them, such as files.
+ * These transactions and every one that a transfer connects to them. The
+ * database deletes them together.
+ */
+async function withTransferSides(
+  sbAdmin: TypedSupabaseClient,
+  transactionIds: string[]
+): Promise<string[]> {
+  const found = new Set(transactionIds);
+  let added = [...found];
+  while (added.length > 0) {
+    const links = () =>
+      sbAdmin
+        .from('workspace_wallet_transfers')
+        .select('from_transaction_id, to_transaction_id');
+    const results = await Promise.all([
+      links().in('from_transaction_id', added),
+      links().in('to_transaction_id', added),
+    ]);
+    added = [];
+    for (const { data, error } of results) {
+      if (error || !data) throw error ?? new Error('Lookup returned no result');
+      for (const link of data) {
+        for (const id of [link.from_transaction_id, link.to_transaction_id]) {
+          if (found.has(id)) continue;
+          found.add(id);
+          added.push(id);
+        }
+      }
+    }
+  }
+  return [...found];
+}
+
+/**
+ * Returns a refusal when any of these payments, or the other side of its
+ * transfer, belongs to an invoice, in either direction of the link. Check that
+ * the caller may delete them first, and call this before removing anything that
+ * goes with them, such as files.
  */
 export async function checkPaymentInvoices(
   sbAdmin: TypedSupabaseClient,
   transactionIds: string[]
 ): Promise<FinanceDeleteFailure | null> {
   try {
+    const deletedIds = await withTransferSides(sbAdmin, transactionIds);
     const hasInvoice = await anyRow([
       sbAdmin
         .from('finance_invoices')
         .select('id')
-        .in('transaction_id', transactionIds)
+        .in('transaction_id', deletedIds)
         .limit(1),
       sbAdmin
         .from('wallet_transactions')
         .select('id')
-        .in('id', transactionIds)
+        .in('id', deletedIds)
         .not('invoice_id', 'is', null)
         .limit(1),
     ]);

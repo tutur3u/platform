@@ -120,7 +120,8 @@ describe('DELETE transaction', () => {
 
   async function remove(
     invoices: Record<string, unknown>[],
-    errors?: Parameters<typeof createDeleteClient>[1]
+    errors?: Parameters<typeof createDeleteClient>[1],
+    transfers: Record<string, unknown>[] = []
   ) {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const { deleteTransaction } =
@@ -131,6 +132,7 @@ describe('DELETE transaction', () => {
         wallet_transactions: [
           { id: transactionId, invoice_id: null, wallet_id: 'cash' },
         ],
+        workspace_wallet_transfers: transfers,
         workspace_wallets: [{ id: 'cash', ws_id: 'ws' }],
       },
       errors
@@ -153,6 +155,22 @@ describe('DELETE transaction', () => {
       code: 'PAYMENT_HAS_INVOICE',
       invoiceId: 'invoice',
       message: expect.stringContaining('Open the invoice'),
+    });
+    expect(onBeforeDeleteFiles).not.toHaveBeenCalled();
+    expect(deleted).toEqual([]);
+  });
+
+  it('keeps a transfer and its files when the other side pays an invoice', async () => {
+    const { deleted, onBeforeDeleteFiles, response } = await remove(
+      [{ id: 'invoice', transaction_id: 'other-side', ws_id: 'ws' }],
+      undefined,
+      [{ from_transaction_id: transactionId, to_transaction_id: 'other-side' }]
+    );
+    expect(response.status).toBe(409);
+    // The other wallet may be hidden from this member, so nothing names it.
+    await expect(response.json()).resolves.toEqual({
+      code: 'PAYMENT_HAS_INVOICE',
+      message: expect.any(String),
     });
     expect(onBeforeDeleteFiles).not.toHaveBeenCalled();
     expect(deleted).toEqual([]);

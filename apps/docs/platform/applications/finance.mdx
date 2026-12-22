@@ -373,7 +373,9 @@ clearing, a subsequent edit before mutation execution, and retargeting before co
   instead. The answer does not mention invoices, because the member may not be
   allowed to see them.
 - **Payment:** a transaction that belongs to an invoice answers
-  `409 PAYMENT_HAS_INVOICE`. Deleting the invoice still deletes its payment.
+  `409 PAYMENT_HAS_INVOICE`. So does a transfer when its other side belongs to
+  one, because both sides are deleted together. Files stay until this check has
+  passed. Deleting the invoice still deletes its payment.
   The answer includes `invoiceId` only for members with `view_invoices`, and the
   web app then links to the invoice.
 - **Database refusals:** a delete refused with SQLSTATE `23503` and one of the
