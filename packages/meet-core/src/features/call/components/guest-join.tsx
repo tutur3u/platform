@@ -26,8 +26,8 @@ import {
   useRememberMiraJoin,
 } from '../../live-assistant/mira-join-box';
 import {
-  carriesMiraJoinTouch,
-  prefersMiraOff,
+  MIRA_GUEST_PAGE,
+  peekMiraJoinChoice,
 } from '../../live-assistant/mira-join-choice';
 import { MeetSettingsProvider } from '../../meet-settings/open-settings';
 import { WaitingSettings } from '../../meet-settings/waiting-settings';
@@ -156,14 +156,12 @@ function GuestJoin({
     ticked: miraBoxTickedByDefault,
     touched: false,
   });
-  // An untick kept from an earlier visit in this tab stays unticked. It is
-  // read after hydration, so the server markup and the first render agree.
+  // This page cannot know who used the tab before, so any earlier choice only
+  // leaves the box empty. It is read after hydration, so the server markup and
+  // the first render agree.
   useEffect(() => {
-    if (prefersMiraOff(meetingId))
-      setMiraBox({
-        ticked: false,
-        touched: carriesMiraJoinTouch(meetingId, false),
-      });
+    if (peekMiraJoinChoice(meetingId))
+      setMiraBox({ ticked: false, touched: false });
   }, [meetingId]);
   const rememberMira = useRememberMiraJoin();
   // With account confirmation on, the room takes no Mira choice from a guest,
@@ -220,9 +218,12 @@ function GuestJoin({
       // It runs beside the join request and never rejects, so it cannot hold
       // the join back; the page refreshes only once it has been kept.
       const remembered = asksMira
-        ? rememberMira(meetingId, miraBox, miraAcceptanceRevision).catch(
-            () => undefined
-          )
+        ? rememberMira(
+            meetingId,
+            miraBox,
+            MIRA_GUEST_PAGE,
+            miraAcceptanceRevision
+          ).catch(() => undefined)
         : undefined;
       const displayName = name.trim();
       const response = await joinMeetCallAsGuest(meetingId, {

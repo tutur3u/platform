@@ -3,7 +3,13 @@
 import { Sparkles } from '@tuturuuu/icons';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
-import { type MutableRefObject, useEffect, useRef, useState } from 'react';
+import {
+  type MutableRefObject,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import {
   MiraJoinBox,
   type MiraJoinBoxState,
@@ -11,6 +17,7 @@ import {
 } from '../../live-assistant/mira-join-box';
 import {
   carriesMiraJoinTouch,
+  ownsMiraJoinChoice,
   peekMiraJoinChoice,
 } from '../../live-assistant/mira-join-choice';
 import type { MeetRoomController } from '../lib/room-controller';
@@ -19,6 +26,7 @@ import { GuestLobbyUpgrade } from './guest-lobby-upgrade';
 import { Lobby, type LobbyParticipant } from './lobby';
 import { ConnectedPrejoin } from '../prejoin/connected-prejoin';
 import { usePrejoin } from '../prejoin/prejoin-context';
+import { CallPanelOwnerContext } from './resizable-call-panel';
 import { useRoomMiraJoinSeed } from './use-room-mira';
 
 type MediaDevice = 'microphone' | 'camera';
@@ -78,8 +86,11 @@ function LegacyConnectedLobby({
   onLeave,
   onRetry,
   miraMeetingId,
+  guestRequest = false,
 }: ConnectedLobbyProps) {
   const t = useTranslations('meet.call');
+  // The account or guest at this lobby; a join answer belongs to them alone.
+  const personId = useContext(CallPanelOwnerContext);
   const selected = room.getSelectedDevices();
   // Last name sent with presence.join, so a blur followed by join (or a
   // blur without edits) does not resend the same name.
@@ -130,9 +141,12 @@ function LegacyConnectedLobby({
         onOutputDeviceChange(nextOutputDeviceId);
         // Recorded after admission; until then the participant is off.
         if (miraMeetingId && miraBox)
-          void rememberMira(miraMeetingId, miraBox, miraRevision.current).catch(
-            () => undefined
-          );
+          void rememberMira(
+            miraMeetingId,
+            miraBox,
+            personId,
+            miraRevision.current
+          ).catch(() => undefined);
         if (!canReadWorkspace || displayName !== defaultDisplayName) {
           sendDisplayName(displayName);
         }
@@ -172,7 +186,11 @@ function LegacyConnectedLobby({
       joinExtra={
         miraMeetingId ? (
           <LobbyMiraBox
+            // A new person at the same lobby starts from their own box.
+            key={personId}
             meetingId={miraMeetingId}
+            personId={personId}
+            guest={guestRequest}
             box={miraBox}
             onBoxChange={setMiraBox}
             revisionRef={miraRevision}
@@ -186,15 +204,21 @@ function LegacyConnectedLobby({
 /**
  * Reads the join box default for one meeting and seeds the box once: a later
  * default (a refetch, or the host changing the setting) never overwrites a
- * box the participant already toggled. An earlier join screen's choice wins.
+ * box the participant already toggled. Their own choice on an earlier join
+ * screen wins; someone else's in this tab, or an unknown person, leaves it
+ * empty.
  */
 export function LobbyMiraBox({
   meetingId,
+  personId,
+  guest,
   box,
   onBoxChange,
   revisionRef,
 }: {
   meetingId: string;
+  personId?: string;
+  guest: boolean;
   box: MiraJoinBoxState | null;
   onBoxChange: (box: MiraJoinBoxState) => void;
   revisionRef: MutableRefObject<number>;
@@ -211,13 +235,18 @@ export function LobbyMiraBox({
     if (seeded.current || seedTicked === undefined) return;
     seeded.current = true;
     // An earlier off of this account in this meeting keeps the box unticked
-    // on any device; otherwise an earlier join screen's choice wins.
+    // on any device; otherwise their own earlier choice in this tab wins.
+    const person = { id: personId, guest };
+    const kept = peekMiraJoinChoice(meetingId);
     const ticked =
-      seedLastChoice === 'off'
-        ? false
-        : (peekMiraJoinChoice(meetingId)?.ticked ?? seedTicked);
-    onBoxChange({ ticked, touched: carriesMiraJoinTouch(meetingId, ticked) });
-  }, [meetingId, seedTicked, seedLastChoice, onBoxChange]);
+      !!personId &&
+      seedLastChoice !== 'off' &&
+      (kept ? kept.ticked && ownsMiraJoinChoice(kept, person) : seedTicked);
+    onBoxChange({
+      ticked,
+      touched: carriesMiraJoinTouch(meetingId, ticked, person),
+    });
+  }, [meetingId, personId, guest, seedTicked, seedLastChoice, onBoxChange]);
   if (!box) return null;
   return (
     <div className="space-y-2">

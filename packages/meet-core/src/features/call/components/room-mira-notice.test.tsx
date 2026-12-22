@@ -40,6 +40,7 @@ import {
   peekMiraJoinChoice,
   rememberMiraJoinChoice,
 } from '../../live-assistant/mira-join-choice';
+import { CallPanelOwnerContext } from './resizable-call-panel';
 import { RoomMiraNotice } from './room-mira-notice';
 
 const m = messages.meet.mira_consent;
@@ -76,8 +77,10 @@ function show(
   render(
     <QueryClientProvider client={client}>
       <NextIntlClientProvider locale="en" messages={messages}>
-        <RoomMiraNotice meetingId="room" privateUsers={privateUsers} />
-        {extra}
+        <CallPanelOwnerContext.Provider value="lan">
+          <RoomMiraNotice meetingId="room" privateUsers={privateUsers} />
+          {extra}
+        </CallPanelOwnerContext.Provider>
       </NextIntlClientProvider>
     </QueryClientProvider>
   );
@@ -88,6 +91,7 @@ const untickAtJoin = (seenRevision = 3) =>
   rememberMiraJoinChoice('room', {
     ticked: false,
     touched: true,
+    owner: 'lan',
     textHash: 'b'.repeat(64),
     locale: 'vi',
     seenRevision,
@@ -551,6 +555,7 @@ it('records nothing for a ticked box until an acceptance exists', async () => {
   rememberMiraJoinChoice('room', {
     ticked: true,
     touched: true,
+    owner: 'lan',
     textHash: 'b'.repeat(64),
     locale: 'en',
     seenRevision: 0,
@@ -567,6 +572,7 @@ it('hashes the notice again when the Join hash is missing', async () => {
   rememberMiraJoinChoice('room', {
     ticked: false,
     touched: true,
+    owner: 'lan',
     textHash: '',
     locale: 'vi',
     seenRevision: 0,

@@ -32,12 +32,14 @@ vi.mock('./guest-lobby-upgrade', () => ({ GuestLobbyUpgrade: () => null }));
 
 import {
   forgetMiraJoinChoice,
+  MIRA_GUEST_PAGE,
   peekMiraJoinChoice,
   rememberMiraJoinChoice,
 } from '../../live-assistant/mira-join-choice';
 import { INITIAL_CALL_STATE } from '../lib/call-state';
 import type { MeetRoomController } from '../lib/room-controller';
 import { ConnectedLobby } from './call-lobby';
+import { CallPanelOwnerContext } from './resizable-call-panel';
 import { RoomMiraNotice } from './room-mira-notice';
 
 const m = en.meet.mira_consent;
@@ -71,11 +73,15 @@ const room = {
 } as unknown as MeetRoomController;
 
 let client: QueryClient;
+/** Who uses the tab now; a guest has an id too, but no account. */
+let person: { id?: string; guest?: boolean };
 function wrap(child: ReactNode) {
   return (
     <QueryClientProvider client={client}>
       <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
-        {child}
+        <CallPanelOwnerContext.Provider value={person.id}>
+          {child}
+        </CallPanelOwnerContext.Provider>
       </NextIntlClientProvider>
     </QueryClientProvider>
   );
@@ -85,6 +91,7 @@ function showLobby(onJoined = vi.fn(), controller: MeetRoomController = room) {
     wrap(
       <ConnectedLobby
         canReadWorkspace={false}
+        guestRequest={person.guest}
         defaultDisplayName="Guest"
         joined={false}
         meetingName="Room"
@@ -109,6 +116,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   sessionStorage.clear();
   forgetMiraJoinChoice('room');
+  person = { id: 'lan' };
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   Element.prototype.scrollIntoView = vi.fn();
   HTMLElement.prototype.hasPointerCapture = vi.fn(() => false);
@@ -124,9 +132,11 @@ afterEach(() => {
 
 it('keeps a guest-page untick unticked in the lobby and records off after admission', async () => {
   // The guest page unticked the box.
+  person = { id: 'guest-1', guest: true };
   rememberMiraJoinChoice('room', {
     ticked: false,
     touched: true,
+    owner: MIRA_GUEST_PAGE,
     textHash: 'c'.repeat(64),
     locale: 'en',
     seenRevision: 2,
@@ -244,9 +254,11 @@ it("turns Mira on from the person's own lobby tick, without asking again", async
 });
 
 it('counts a guest-page tick in the lobby without a second tick', async () => {
+  person = { id: 'guest-1', guest: true };
   rememberMiraJoinChoice('room', {
     ticked: true,
     touched: true,
+    owner: MIRA_GUEST_PAGE,
     textHash: 'c'.repeat(64),
     locale: 'en',
     seenRevision: 0,
@@ -264,6 +276,76 @@ it('counts a guest-page tick in the lobby without a second tick', async () => {
       seenRevision: 2,
     })
   );
+});
+
+it.each([
+  ['another person', { id: 'minh' }],
+  ['an unknown person', {}],
+])(
+  "never gives one person's tick to %s who joins in the same tab",
+  async (_, second) => {
+    f.read.mockResolvedValue({ ...accepted, boxTickedByDefault: false });
+    showLobby();
+    fireEvent.click(await screen.findByRole('checkbox', { name: m.box_label }));
+    fireEvent.click(
+      screen.getByRole('button', { name: en.meet.call.join_now })
+    );
+    await waitFor(() =>
+      expect(peekMiraJoinChoice('room')).toMatchObject({
+        ticked: true,
+        owner: 'lan',
+      })
+    );
+    cleanup();
+
+    // Lan never got in. Someone else opens the same meeting in this tab, and
+    // even a workspace that ticks by default shows them an empty box.
+    person = second;
+    client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    f.read.mockResolvedValue({ ...accepted, boxTickedByDefault: true });
+    const onJoined = showLobby();
+    const box = await screen.findByRole('checkbox', { name: m.box_label });
+    expect(box.getAttribute('aria-checked')).toBe('false');
+    fireEvent.click(
+      screen.getByRole('button', { name: en.meet.call.join_now })
+    );
+    await waitFor(() => expect(onJoined).toHaveBeenCalledOnce());
+    cleanup();
+
+    showCall();
+    expect(await screen.findByRole('button', { name: m.confirm })).toBeTruthy();
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(f.choose).not.toHaveBeenCalled();
+    expect(f.transcript).not.toHaveBeenCalled();
+  }
+);
+
+it('starts empty for an unknown person and keeps not even their own tick', async () => {
+  person = {};
+  const onJoined = showLobby();
+  const box = await screen.findByRole('checkbox', { name: m.box_label });
+  expect(box.getAttribute('aria-checked')).toBe('false');
+  fireEvent.click(box);
+  fireEvent.click(screen.getByRole('button', { name: en.meet.call.join_now }));
+  await waitFor(() => expect(onJoined).toHaveBeenCalledOnce());
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  expect(peekMiraJoinChoice('room')).toBeNull();
+});
+
+it("records nothing in a call for a tick another person's join left behind", async () => {
+  rememberMiraJoinChoice('room', {
+    ticked: true,
+    touched: true,
+    owner: 'lan',
+    textHash: 'c'.repeat(64),
+    locale: 'en',
+    seenRevision: 2,
+  });
+  person = { id: 'minh' };
+  showCall();
+  expect(await screen.findByRole('button', { name: m.confirm })).toBeTruthy();
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  expect(f.choose).not.toHaveBeenCalled();
 });
 
 it('seeds the lobby box once, so a changed default never overwrites the participant', async () => {

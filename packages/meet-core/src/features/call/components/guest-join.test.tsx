@@ -15,7 +15,9 @@ import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import {
   forgetMiraJoinChoice,
+  MIRA_GUEST_PAGE,
   peekMiraJoinChoice,
+  rememberMiraJoinChoice,
 } from '../../live-assistant/mira-join-choice';
 import { GUEST_TURNSTILE_WATCHDOG_MS } from '../lib/guest-turnstile-recovery';
 import { guestJoinFailure, MeetGuestJoin } from './guest-join';
@@ -267,12 +269,46 @@ it.each([false, true])(
       expect(peekMiraJoinChoice(meetingId)).toMatchObject({
         ticked: true,
         touched: true,
+        owner: MIRA_GUEST_PAGE,
         seenRevision: 4,
       });
     else expect(peekMiraJoinChoice(meetingId)).toBeNull();
     forgetMiraJoinChoice(meetingId);
   }
 );
+
+it('starts empty on the guest page after someone else ticked in this tab', async () => {
+  const meetingId = '7f2a528e-3bff-40ee-bfda-5b944ad03ed8';
+  rememberMiraJoinChoice(meetingId, {
+    ticked: true,
+    touched: true,
+    owner: 'lan',
+    textHash: 'c'.repeat(64),
+    locale: 'en',
+    seenRevision: 4,
+  });
+  render(
+    <GuestJoin
+      meetingId={meetingId}
+      returnTo="/r/abc"
+      siteKey="site-key"
+      miraBoxTickedByDefault
+      miraAcceptanceRevision={4}
+    />
+  );
+  fireEvent.change(screen.getByRole('textbox'), {
+    target: { value: 'Safari guest' },
+  });
+  await waitFor(() =>
+    expect(screen.getByRole('checkbox').getAttribute('aria-checked')).toBe(
+      'false'
+    )
+  );
+  act(() => widget().onSuccess('one-use'));
+  fireEvent.click(screen.getByRole('button', { name: 'ask_to_join' }));
+  await waitFor(() => expect(mocks.refresh).toHaveBeenCalled());
+  expect(peekMiraJoinChoice(meetingId)).toBeNull();
+});
 
 it.each([
   { app: 'meet', asked: false },

@@ -16,6 +16,11 @@ export type MiraJoinChoice = {
    * it is never recorded, and the call asks instead.
    */
   touched?: boolean;
+  /**
+   * Who gave the answer: their account or guest id, or `MIRA_GUEST_PAGE` before
+   * a guest has one. Another person in the same tab never inherits it.
+   */
+  owner?: string;
   textHash: string;
   locale: string;
   joinedAt: number;
@@ -34,6 +39,12 @@ export type MiraJoinChoice = {
    */
   noticeMode?: 'room' | 'self';
 };
+
+/** The owner of an answer given on the guest page, before admission. */
+export const MIRA_GUEST_PAGE = 'guest-page';
+
+/** The person at a join screen; without an id nothing is theirs. */
+export type MiraJoinPerson = { id?: string; guest?: boolean };
 
 const key = (meetingId: string) => `meet-mira-join:${meetingId}`;
 /** A Join that is not admitted within this window is not applied. */
@@ -97,7 +108,11 @@ export function markMiraJoinChoiceApplied(meetingId: string, revision: number) {
  * in the call replaces the Join state outright, so the Join notice hash and
  * revision never apply to it afterwards.
  */
-export function rememberMiraPreference(meetingId: string, ticked: boolean) {
+export function rememberMiraPreference(
+  meetingId: string,
+  ticked: boolean,
+  owner?: string
+) {
   store(meetingId, {
     textHash: '',
     locale: peekMiraJoinChoice(meetingId)?.locale ?? '',
@@ -105,19 +120,60 @@ export function rememberMiraPreference(meetingId: string, ticked: boolean) {
     seenRevision: -1,
     ticked,
     touched: true,
+    owner,
   });
 }
 
+/** True when the kept choice is this person's own. */
+export function ownsMiraJoinChoice(
+  choice: MiraJoinChoice | null,
+  person: MiraJoinPerson
+) {
+  if (!choice?.owner) return false;
+  return (
+    choice.owner === person.id ||
+    (choice.owner === MIRA_GUEST_PAGE && person.guest === true)
+  );
+}
+
+/** The answer this person gave themselves, the only one a call records. */
+export function ownMiraJoinAnswer(meetingId: string, accountId?: string) {
+  const choice = peekMiraJoinChoice(meetingId);
+  return choice?.touched && ownsMiraJoinChoice(choice, { id: accountId })
+    ? choice
+    : null;
+}
+
 /**
- * True when an earlier join screen in this tab holds the person's own answer,
+ * Someone joined without answering. A tick kept from before never stands in for
+ * the unticked box they left alone, and no earlier join answer counts for them.
+ * An earlier off still keeps later boxes unticked.
+ */
+export function leaveMiraJoinBox(meetingId: string, ticked: boolean) {
+  const choice = peekMiraJoinChoice(meetingId);
+  if (!choice) return;
+  if (choice.ticked && !ticked) forgetMiraJoinChoice(meetingId);
+  else if (choice.seenRevision >= 0)
+    store(meetingId, { ...choice, touched: false });
+}
+
+/**
+ * True when an earlier join screen in this tab holds this person's own answer,
  * not yet recorded, and the box now shows that same answer. The guest page and
  * the lobby are two screens of one join, so the answer carries between them; a
  * choice made in a call never does.
  */
-export function carriesMiraJoinTouch(meetingId: string, ticked: boolean) {
+export function carriesMiraJoinTouch(
+  meetingId: string,
+  ticked: boolean,
+  person: MiraJoinPerson
+) {
   const choice = peekMiraJoinChoice(meetingId);
   return (
-    !!choice?.touched && choice.seenRevision >= 0 && choice.ticked === ticked
+    !!choice?.touched &&
+    choice.seenRevision >= 0 &&
+    choice.ticked === ticked &&
+    ownsMiraJoinChoice(choice, person)
   );
 }
 

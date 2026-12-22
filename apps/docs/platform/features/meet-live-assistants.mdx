@@ -360,7 +360,11 @@ asks the participant to confirm in the call. Only an answer the person gave
 counts: a box left as it started, ticked or not, is never kept or recorded, and
 the call asks them. A tick they made themselves turns Mira on after admission
 without a second confirmation, whatever the workspace default, unless their
-last choice in the meeting was off. If the notice hash cannot be made the join
+last choice in the meeting was off. The answer belongs to the person who gave it
+(their account or guest id; an answer from the guest page reaches only that
+guest's lobby). For anyone else in the same tab, or when the person is not
+known, the box starts empty and the earlier answer is never recorded for them;
+an unknown person's own answer is not kept. If the notice hash cannot be made the join
 still succeeds and an untick is still kept. Every later confirm box starts
 unticked while the participant's own last state is off: from Join, from
 turning Mira off in the call, or from another tab or device (the room view

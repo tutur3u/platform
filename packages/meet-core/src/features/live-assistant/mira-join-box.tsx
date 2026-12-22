@@ -7,11 +7,7 @@ import {
   MiraConsentBox,
   useMiraConsentText,
 } from './mira-consent-box';
-import {
-  forgetMiraJoinChoice,
-  peekMiraJoinChoice,
-  rememberMiraJoinChoice,
-} from './mira-join-choice';
+import { leaveMiraJoinBox, rememberMiraJoinChoice } from './mira-join-choice';
 
 /** The box on a join screen, and whether the person set it themselves. */
 export type MiraJoinBoxState = { ticked: boolean; touched: boolean };
@@ -49,7 +45,8 @@ export function MiraJoinBox({
  * and every later box starts unticked.
  *
  * A box the person never touched is not an answer, ticked or not: nothing is
- * kept, so nothing is recorded and the call asks them.
+ * kept, so nothing is recorded and the call asks them. The same holds for a
+ * person who is not known.
  */
 export function useRememberMiraJoin() {
   const text = useMiraConsentText();
@@ -58,13 +55,11 @@ export function useRememberMiraJoin() {
     async (
       meetingId: string,
       { ticked, touched }: MiraJoinBoxState,
+      owner: string | undefined,
       seenRevision = 0
     ) => {
-      if (!touched) {
-        // A tick from an earlier visit never stands in for the unticked box
-        // this person just left alone.
-        if (!ticked && peekMiraJoinChoice(meetingId)?.ticked)
-          forgetMiraJoinChoice(meetingId);
+      if (!touched || !owner) {
+        leaveMiraJoinBox(meetingId, ticked);
         return;
       }
       let textHash = '';
@@ -77,6 +72,7 @@ export function useRememberMiraJoin() {
         rememberMiraJoinChoice(meetingId, {
           ticked,
           touched,
+          owner,
           textHash,
           locale,
           seenRevision,

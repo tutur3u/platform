@@ -32,6 +32,7 @@ import {
   rememberMiraJoinChoice,
 } from '../../live-assistant/mira-join-choice';
 import { TranscriptConsentNotice } from '../../meeting-ai/transcript-consent-notice';
+import { CallPanelOwnerContext } from './resizable-call-panel';
 import { RoomMiraNotice, roomMiraConsentKey } from './room-mira-notice';
 
 const m = messages.meet.mira_consent;
@@ -73,8 +74,10 @@ function show(
   render(
     <QueryClientProvider client={client}>
       <NextIntlClientProvider locale="en" messages={messages}>
-        <RoomMiraNotice meetingId="room" privateUsers={privateUsers} />
-        {extra}
+        <CallPanelOwnerContext.Provider value="lan">
+          <RoomMiraNotice meetingId="room" privateUsers={privateUsers} />
+          {extra}
+        </CallPanelOwnerContext.Provider>
       </NextIntlClientProvider>
     </QueryClientProvider>
   );
@@ -85,6 +88,7 @@ const untickAtJoin = (seenRevision = 3) =>
   rememberMiraJoinChoice('room', {
     ticked: false,
     touched: true,
+    owner: 'lan',
     textHash: 'b'.repeat(64),
     locale: 'vi',
     seenRevision,
@@ -149,6 +153,7 @@ it('never turns a ticked Join box on for someone whose last choice here was off'
   rememberMiraJoinChoice('room', {
     ticked: true,
     touched: true,
+    owner: 'lan',
     textHash: 'b'.repeat(64),
     locale: 'en',
     seenRevision: 4,

@@ -66,7 +66,8 @@ import {
 import { isSelfCaptureHeld, resetSelfCaptureFlags } from './self-hold';
 import { TranscriptControls } from './transcript-controls';
 
-const mira = () => renderHook(() => useRoomMira('m'), { wrapper: Providers });
+const mira = () =>
+  renderHook(() => useRoomMira('m', 'lan'), { wrapper: Providers });
 const opens = () =>
   f.json.mock.calls.filter(([path]) => String(path).endsWith('/self/open'))
     .length;
@@ -158,6 +159,7 @@ describe('Mira and the per-speaker transcript', () => {
     rememberMiraJoinChoice('m', {
       ticked: true,
       touched: true,
+      owner: 'lan',
       textHash: 'a'.repeat(64),
       locale: 'en',
       seenRevision: 1,
@@ -175,6 +177,7 @@ describe('Mira and the per-speaker transcript', () => {
     rememberMiraJoinChoice('m', {
       ticked: true,
       touched: true,
+      owner: 'lan',
       textHash: 'a'.repeat(64),
       locale: 'en',
       seenRevision: 1,
@@ -196,6 +199,7 @@ describe('Mira and the per-speaker transcript', () => {
     rememberMiraJoinChoice('m', {
       ticked: true,
       touched: true,
+      owner: 'lan',
       textHash: 'a'.repeat(64),
       locale: 'en',
       seenRevision: 1,
@@ -334,6 +338,7 @@ describe('Mira and the per-speaker transcript', () => {
     rememberMiraJoinChoice('m', {
       ticked: false,
       touched: true,
+      owner: 'lan',
       textHash: 'a'.repeat(64),
       locale: 'en',
       seenRevision: 1,

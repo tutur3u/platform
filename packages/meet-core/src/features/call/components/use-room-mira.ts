@@ -23,7 +23,7 @@ import {
 } from '@tuturuuu/realtime/meet';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useLocale, useTranslations } from 'next-intl';
-import { useEffect, useMemo } from 'react';
+import { useContext, useEffect, useMemo } from 'react';
 import {
   hashMiraConsentText,
   MIRA_BOX_RECORDS_TRANSCRIPT,
@@ -31,7 +31,7 @@ import {
 } from '../../live-assistant/mira-consent-box';
 import {
   markMiraJoinChoiceApplied,
-  peekMiraJoinChoice,
+  ownMiraJoinAnswer,
   prefersMiraOff,
   rememberMiraPreference,
 } from '../../live-assistant/mira-join-choice';
@@ -39,6 +39,7 @@ import { holdSelfCapture } from '../../meeting-ai/self-hold';
 import { readSelfRoom } from '../../meeting-ai/self-room';
 import { transcriptConsentKey } from '../../meeting-ai/use-transcript-consent';
 import { useMeetUxV2 } from '../prejoin/prejoin-context';
+import { CallPanelOwnerContext } from './resizable-call-panel';
 import { roomMiraChoiceKey, roomMiraConsentKey } from './room-mira-key';
 import { useMiraNoticeMode } from './use-mira-notice-mode';
 import { miraRoomChoiceText } from '../../live-assistant/mira-notice-text';
@@ -165,6 +166,9 @@ class SupersededMiraChoice extends Error {}
 export function useRoomMira(meetingId: string, accountId?: string) {
   const t = useTranslations('meet.mira_consent');
   const queryClient = useQueryClient();
+  // Join answers and preferences in this tab belong to this person only.
+  const callOwner = useContext(CallPanelOwnerContext);
+  const personId = accountId ?? callOwner;
   const query = useRoomMiraConsent(meetingId);
   const data = query.data?.available ? query.data : undefined;
   // The box and its hash use the same notice: the per-speaker one in a
@@ -258,7 +262,7 @@ export function useRoomMira(meetingId: string, accountId?: string) {
     },
     onSuccess: async (next, input) => {
       save(next);
-      rememberMiraPreference(meetingId, input.choice === 'on');
+      rememberMiraPreference(meetingId, input.choice === 'on', personId);
       // Off declines the transcript in the room itself; on also allows it
       // while the box covers the live transcript. A per-speaker meeting
       // never takes that Allow from the box: each person allows their own
@@ -354,7 +358,7 @@ export function useRoomMira(meetingId: string, accountId?: string) {
   const dataUpdatedAt = query.dataUpdatedAt;
   const pendingJoin =
     !!data?.acceptance && data.choice === null
-      ? peekMiraJoinChoice(meetingId)
+      ? ownMiraJoinAnswer(meetingId, personId)
       : null;
   const noticeMode = notice.mode;
   const noticeKnown = notice.known;
@@ -363,8 +367,8 @@ export function useRoomMira(meetingId: string, accountId?: string) {
       accountFlow ||
       !data?.acceptance ||
       data.choice !== null ||
-      // Only the person's own answer counts; an untouched box asks instead.
-      !pendingJoin?.touched
+      // Only the person's own answer counts; anything else asks instead.
+      !pendingJoin
     )
       return;
     // The join screen showed the room-capture notice. A ticked box applies
@@ -438,11 +442,11 @@ export function useRoomMira(meetingId: string, accountId?: string) {
     !data.acceptance &&
     data.choice === null &&
     data.lastChoice !== 'off'
-      ? peekMiraJoinChoice(meetingId)
+      ? ownMiraJoinAnswer(meetingId, personId)
       : null;
   useEffect(() => {
     if (accountFlow || !data || data.acceptance || data.choice !== null) return;
-    if (data.lastChoice === 'off' || !untick?.touched || untick.ticked) return;
+    if (data.lastChoice === 'off' || !untick || untick.ticked) return;
     const flight = `${meetingId}:none`;
     if (
       untick.appliedRevision === 0 ||
