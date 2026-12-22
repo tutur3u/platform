@@ -36,9 +36,12 @@ exception:
 - **Confirmed address.** An unconfirmed address is refused.
 - **Named person.** The person needs an active assignment and current MEMBER
   status. Everyone else is refused, whatever their address.
-- **Approved address.** Assigning a person approves the confirmed address they
-  hold at that moment, which the roster shows. If the address changes, sign-in
-  is refused until a manager approves the exact new address.
+- **Approved address.** Only a manager's action approves an address. Assigning a
+  person sends the confirmed address the roster shows and approves exactly that
+  one; if it has changed, or none is confirmed, the assignment is refused. If
+  the address changes later, sign-in is refused until a manager approves the
+  exact new address. A migration, a rollback or an assignment written without
+  an address approves nothing.
 - **No reuse.** An address belongs to one person per client. A replaced address
   is never accepted again, for anyone, including after the account is deleted.
 - **Names.** Given and family name are both required. A person who lacks one is
@@ -105,7 +108,8 @@ credentials, fragments or custom ports. Configuration stores approved email
 domains; authoritative email/domain enforcement belongs to phase 3.
 
 Browser roles and `service_role` have no direct table privileges. Management is
-through service-only `sso_manage_client` and `sso_set_assignment` RPCs. Both require
+through service-only `sso_manage_client`, `sso_assign_person` and
+`sso_set_assignment` RPCs. All require
 a current MEMBER in an active nonpersonal workspace with effective
 `manage_sso_clients` permission (including the existing creator/admin semantics).
 The server must resolve the authenticated actor before calling them; an actor ID
@@ -169,8 +173,10 @@ ttr resources run -- node apps/database/scripts/verify-sso-persistence.mjs
 The runner stages the complete migration history into an owned disposable
 Supabase project, applies it with `supabase start` and `supabase db reset`, runs
 `sso-persistence.sql` with strict pgTAP parsing, and drives a real two-connection
-consume race and races between two managers. It also rehearses the pilot
-migration's rollback and reapply over clients in use. It generates `packages/types/src/supabase.ts` from that same applied
+consume race, races between two managers, and races of an address approval
+against consume and of a key revocation against finalization, in both orders. It
+also rehearses the pilot migration's rollback, reapply and first apply over
+clients in use, and requires that none of them approves an address. It generates `packages/types/src/supabase.ts` from that same applied
 `public,private,storage` schema, then stops only the owned database without backup.
 Synthetic race rows are committed only inside the disposable database and vanish
 with its teardown; immutable audit rows are never bypassed for fixture cleanup.
@@ -377,14 +383,32 @@ transaction is consumed and before the finalization RPC. The adapter then return
 to the exact stored ACS, with a localized submit fallback. Its CSP permits only
 that form destination and a nonce-bound script. It uses no external assets and
 sets `no-store`, `no-referrer` and framing denial. Consent pages also deny caching
-and framing. The finalized permit has a bounded emission window; it cannot
+and framing. They send `Referrer-Policy: same-origin`: the decision and name
+endpoints need the exact canonical `Origin`, and a browser posts `Origin: null`
+under `no-referrer`, which is always refused. Other origins get no referrer, so
+the transaction handle in the page URL does not leave Tuturuuu; on its own, without
+the encrypted cookie, the session and the CSRF token, it admits nothing.
+`consent-browser.test.ts` posts both forms from a real browser with the
+configured headers. The finalized permit has a bounded emission window; it cannot
 revoke an assertion or Claude session already delivered.
 
-The existing Redis limiter is used with fail-closed behavior: 20 starts/minute
-per IP/client, 10 decisions/minute per account/client, and 100 starts or
-decisions/minute per client. Metadata is limited to 20 reads per IP/client/minute.
-Deployment must sanitize the forwarded IP header. The per-client ceiling applies
-independently of IP attribution.
+The existing Redis limiter is used with fail-closed behavior. Every limit is per
+minute:
+
+| Limit | Scope |
+| --- | --- |
+| 20 starts, 20 metadata reads | One network: an IPv4 address or an IPv6 /64 |
+| 10 starts | One named person who is signed in, per client |
+| 16 groups of 50 starts | Everyone else, per client; the network picks the group through a keyed hash |
+| 20 form posts | One sign-in transaction |
+| 10 decisions, 5 name submissions | One account |
+
+A start writes rows before anyone is known. The groups cap those rows at 800 a
+minute per client, and one outsider uses up only the groups their networks fall
+in. A named person who is signed in to Tuturuuu never shares a limit with
+outsiders, except on the same network. Someone who is refused while signed out
+can sign in to Tuturuuu first and start again. Deployment must sanitize the
+forwarded IP header.
 
 ### Server configuration
 
@@ -421,10 +445,11 @@ contains public certificates only.
    never manually push schema changes. Apply
    `20261222122500_sso_pilot_readiness` at a quiet time: its foreign keys to
    `auth.users` make sign-ins wait until it commits, and it gives up after five
-   seconds without a lock. Run its rollback at a quiet time as well. The
-   rollback turns off clients on email NameID and keeps the approved addresses,
-   so after a reapply a manager must approve anyone whose address changed or who
-   was named in between.
+   seconds without a lock. It approves no address: a manager must approve the
+   address of everyone who was named before it. Run its rollback at a quiet time
+   as well. The rollback turns off clients on email NameID and keeps the approved
+   addresses, so after a reapply a manager must approve anyone whose address
+   changed or who was named in between.
 2. Obtain separate authorization for one nonpersonal workspace, named MEMBERs,
    company domains and Claude parent connection. Confirm the actual WorkOS
    entity ID, ACS, request-signature mode, NameID policy and attribute mapping.
@@ -442,7 +467,14 @@ contains public certificates only.
    metadata from the canonical host and verify issuer, endpoint and certificate
    fingerprint against the listed one. If Claude's setup portal accepts a pasted
    certificate, paste it, and leave automatic metadata refresh off for the pilot.
-   Run Test SSO and
+   Before the first tester signs in, find out where Claude's ACS sends the
+   browser after it accepts a response. The posted form's CSP allows only the
+   exact ACS URL, and Chrome also applies `form-action` to redirects of the post,
+   so a redirect to another origin is blocked. If Claude redirects elsewhere,
+   stop: add that exact origin in a reviewed change with evidence, never a wider
+   source. The post also arrives with `Origin: null`, because that page sends no
+   referrer; confirm that the ACS accepts it.
+   Then run Test SSO and
    normal sign-in, then denial, stale/removed MFA, unassigned/guest/removed-member,
    expired/replayed request and disable cases. Retain private redacted correlation
    evidence; do not publish raw assertions.
@@ -463,8 +495,10 @@ portable policy/orchestration, including a response consumed by the phase-1
 Node-SAML SP. `apps/web/src/app/api/v1/sso/routes.test.ts` calls real route exports,
 parser, policy, encrypted cookies and the real signer request handler, with mocked
 Supabase Auth/RPC, limiter transport and Durable Objects. `pilot.test.ts` beside it
-covers who can sign in, both NameID formats, missing names, public metadata and
-signer refusals. `rate-limit-sso.test.ts` covers unavailable limiter storage.
+covers who can sign in, both NameID formats, missing names, public metadata,
+limits and signer refusals. `consent-browser.test.ts` needs an installed Chrome or
+Playwright Chromium and skips without one; set `SSO_BROWSER_TEST_REQUIRED=true` on a
+validation host so that a missing browser fails. `rate-limit-sso.test.ts` covers unavailable limiter storage.
 The applied-schema pgTAP fixture covers the service-only snapshot, finalization
 and rejection contracts and retains the real consume/revocation races. These
 fixtures do not establish hosted Auth/cookies/PostgREST or Claude behavior.
@@ -507,8 +541,8 @@ permission and MEMBER checks apply to every management API and service RPC.
    do not appear. The assignment RPC rechecks current membership atomically;
    stale roster entries cannot assign a demoted member. Revocation prevents future
    issuance but does not end existing Claude sessions, invite a user to Claude,
-   purchase seats or change Claude roles. Each roster entry shows the address that
-   an assignment approves. A person whose address later changes appears under
+   purchase seats or change Claude roles. Each roster entry shows the confirmed
+   address that an assignment approves; a person without one cannot be assigned. A person whose address later changes appears under
    **Email addresses to review**; approve the address only after checking with
    that person.
 5. Copy the IdP entity ID, SSO URL and active **public** certificate into the
@@ -544,7 +578,7 @@ All new handlers live in `apps/web/src/app/api/v1/workspaces/[wsId]/sso/`:
 | `GET /clients/{clientId}` | MEMBER assignment roster, public keys, 50 sanitized audit events and canonical setup URLs |
 | `PATCH /clients/{clientId}` | Revision-checked SP trust update; explicit confirmation required if enabled |
 | `PUT /clients/{clientId}/activation` | Revision-checked enable or disable; enable requires explicit confirmation |
-| `PUT /clients/{clientId}/assignments` | Revision-checked MEMBER assignment or revocation |
+| `PUT /clients/{clientId}/assignments` | Revision-checked MEMBER assignment, which approves the exact confirmed address sent with it, or revocation |
 | `POST /clients/{clientId}/keys` | Registers a listed public signing certificate as pending |
 | `PUT /clients/{clientId}/keys` | Revision-checked promotion of a listed certificate, or revocation of any key |
 | `PUT /clients/{clientId}/emails` | Revision-checked approval of a named person's exact current address |
