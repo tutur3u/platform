@@ -2,7 +2,8 @@
 
 import { saveMeetWorkspaceItemContent } from '@tuturuuu/internal-api/meet-call';
 import type { RichTextEditorProps } from '@tuturuuu/ui/text-editor/editor';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createOwnSaves } from './own-save';
 
 /**
  * With the editor's own 500ms change debounce, a save starts about 1.2s
@@ -28,8 +29,9 @@ const EMPTY_DOC: JSONContent = { type: 'doc', content: [] };
  * Debounced, version-checked saving for an embedded Doc outside a live
  * room. Each save names the version this editor last loaded or saved; a
  * conflict (someone saved first, or a live room now owns the body) stops
- * saving so the newer copy is never overwritten. A failed save keeps the
- * draft for `retry`.
+ * saving so the newer copy is never overwritten. This editor's own save,
+ * stored although its answer was lost, is not a conflict. A failed save keeps
+ * the draft for `retry`.
  */
 export function useMeetDocAutosave({
   meetingId,
@@ -53,15 +55,30 @@ export function useMeetDocAutosave({
   const [failing, setFailing] = useState(false);
   const [savedAt, setSavedAt] = useState(baseUpdatedAt);
 
-  const write = useCallback(
-    (content: JSONContent | null) =>
-      saveMeetWorkspaceItemContent(meetingId, {
-        app: 'docs',
-        instanceId,
-        content: JSON.stringify(content ?? EMPTY_DOC),
-        ...(base.current ? { baseUpdatedAt: base.current } : {}),
-      }),
+  const ownSaves = useMemo(
+    () => createOwnSaves(meetingId, instanceId),
     [meetingId, instanceId]
+  );
+  const write = useCallback(
+    (content: JSONContent | null) => {
+      const body = content ?? EMPTY_DOC;
+      return ownSaves.send(
+        body,
+        () =>
+          saveMeetWorkspaceItemContent(meetingId, {
+            app: 'docs',
+            instanceId,
+            content: JSON.stringify(body),
+            ...(base.current ? { baseUpdatedAt: base.current } : {}),
+          }),
+        (stored) => {
+          // Never without a base: that save would overwrite any copy.
+          if ('updatedAt' in stored)
+            base.current = stored.updatedAt ?? base.current;
+        }
+      );
+    },
+    [meetingId, instanceId, ownSaves]
   );
 
   const flush = useCallback(async () => {
