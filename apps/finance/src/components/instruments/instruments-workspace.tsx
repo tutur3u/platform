@@ -17,8 +17,8 @@ import {
   type VoidTarget,
 } from './instrument-dialogs';
 import { LotDetailView } from './lot-detail-view';
-import { payoffCurveKey } from './payoff-curve';
 import { OptimiserView } from './optimiser-view';
+import { payoffCurveKey } from './payoff-curve';
 import { ProjectionView } from './projection-view';
 import { RateTablesView } from './rate-tables-view';
 import type {

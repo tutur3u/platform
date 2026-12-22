@@ -1,11 +1,23 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+interface ConfigQuery {
+  eq: (column: string, value: string) => ConfigQuery;
+  maybeSingle: () => unknown;
+  select: () => ConfigQuery;
+}
+
 const mocks = vi.hoisted(() => {
   const privateRpc = vi.fn();
   const getFinanceRouteContext = vi.fn();
   const withoutPermission = vi.fn();
 
+  const workspaceCurrency: ConfigQuery = {
+    eq: () => workspaceCurrency,
+    maybeSingle: async () => ({ data: { value: 'VND' }, error: null }),
+    select: () => workspaceCurrency,
+  };
   const sbAdmin = {
+    from: () => workspaceCurrency,
     schema: vi.fn(() => ({
       rpc: privateRpc,
     })),
@@ -32,10 +44,6 @@ vi.mock('../request-access', () => ({
       status: 403,
       headers: { 'content-type': 'application/json' },
     }),
-}));
-
-vi.mock('@tuturuuu/utils/workspace-helper', () => ({
-  getWorkspaceConfig: async () => 'VND',
 }));
 
 const WS_ID = '16810000-0000-4000-8000-000000000010';

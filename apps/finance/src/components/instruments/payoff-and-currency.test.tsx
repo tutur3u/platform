@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import en from '../../../messages/en.json';
 import vietnamese from '../../../messages/vi.json';
 import { HoldingsView } from './holdings-view';
+import { RecordCouponDialog } from './instrument-dialogs';
 import { InstrumentsWorkspace } from './instruments-workspace';
 import { OptimiserView } from './optimiser-view';
 import { ProjectionView } from './projection-view';
@@ -332,6 +333,34 @@ describe('lots in different currencies', () => {
     show(<OptimiserView currency="VND" lots={[]} wsId="ws-1" />);
     fireEvent.click(screen.getByText('actions.recalculate'));
     expect(await screen.findByText('stats.mixed_currencies_hint')).toBeTruthy();
+  });
+});
+
+describe('coupon form', () => {
+  it('sends nothing until the amount is above zero', async () => {
+    const recorded = vi.fn(async () => {});
+    show(
+      <RecordCouponDialog
+        lot={lot('lot-1')}
+        onOpenChange={() => {}}
+        onRecorded={recorded}
+        products={[PRODUCT]}
+        wallets={[]}
+        wsId="ws-1"
+      />
+    );
+    const amount = document.getElementById('cp-amt') as HTMLInputElement;
+    const send = () => fireEvent.click(screen.getByText('actions.submit'));
+    for (const value of ['', '0', '-5']) {
+      fireEvent.change(amount, { target: { value } });
+      send();
+    }
+    expect(requests).toEqual([]);
+
+    fireEvent.change(amount, { target: { value: '4000000' } });
+    send();
+    await waitFor(() => expect(recorded).toHaveBeenCalledTimes(1));
+    expect(requests).toEqual(['lots/lot-1/coupons']);
   });
 });
 

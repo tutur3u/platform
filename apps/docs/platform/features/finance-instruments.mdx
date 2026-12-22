@@ -19,14 +19,24 @@ coupon or a sale must all use the product's currency. The forms list only those
 wallets, and the database refuses any other. A wallet whose currency changes
 later is refused the next time it is used.
 
-A new product uses the workspace's default currency, and any other is refused.
+A new product uses the workspace's default currency, and any other is refused. A
+workspace without a default currency counts as US dollars, so set the default
+before you add products. If the setting cannot be read, no product is created and
+the reply says so. A product in Vietnamese dong has a face value of 100,000,000
+unless you give another. In any other currency the face value is required.
+
 If a workspace changes its default currency later, its existing products keep
 theirs, and each amount is shown in its product's currency. Lots in different
 currencies are never added together: the totals, the charts across lots and the
 cash plan are left out, and the page says why.
 
 A coupon can be linked to a transaction that already exists only when that
-transaction is for exactly the coupon's total amount.
+transaction is for exactly the coupon's total amount. When one bank payment
+covers two coupons, or the bank took a fee from a coupon, record each coupon at
+its full amount without a receiving wallet and without a linked transaction. The
+bank payment stays in the wallet as its own transaction and is not counted twice.
+
+A coupon's amount per certificate must be a whole number above zero.
 
 Interest rates have at most 2 decimals.
 
@@ -82,7 +92,7 @@ server records one id once, so the retry cannot create a second entry. Without
 
 - Database rules: `apps/database/supabase/tests/finance-instruments-integrity-guards.sql`
 - Forms and voids: `apps/finance/src/components/instruments/lot-dialogs.test.tsx`
-- Payoff chart and currencies: `currency-and-curve.test.ts` beside the instrument
+- Payoff chart, currencies and the coupon amount: `currency-and-curve.test.ts` beside the instrument
   routes, and `apps/finance/src/components/instruments/payoff-and-currency.test.tsx`
 - Dates, tables and limits: `calendar-and-tables.test.ts` beside the instrument
   routes, and `packages/finance-core/src/instruments/projection-limits.test.ts`

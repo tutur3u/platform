@@ -1,5 +1,4 @@
 import { resolveSupportedCurrency } from '@tuturuuu/utils/currencies';
-import { getWorkspaceConfig } from '@tuturuuu/utils/workspace-helper';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import {
@@ -21,6 +20,8 @@ interface Params {
   params: Promise<{ wsId: string }>;
 }
 
+const VND_FACE_VALUE = 100_000_000;
+
 const CreateProductSchema = z.object({
   issuer_name: BoundedTextSchema,
   product_name: BoundedTextSchema,
@@ -30,7 +31,7 @@ const CreateProductSchema = z.object({
     .trim()
     .regex(/^[A-Z]{3}$/u)
     .optional(),
-  face_value: PositiveMoneySchema.max(100_000_000_000_000).default(100_000_000),
+  face_value: PositiveMoneySchema.max(100_000_000_000_000).optional(),
   underlying_term_months: z.number().int().min(1).max(600).default(36),
   coupon_interval_months: z.number().int().min(1).max(120).nullish(),
   coupon_record_rule: z
@@ -106,14 +107,36 @@ export async function POST(
   const d = parsed.data;
   // Totals add every lot together, so each product uses the one currency the
   // workspace is kept in.
-  const currency = resolveSupportedCurrency(
-    await getWorkspaceConfig(normalizedWsId, 'DEFAULT_CURRENCY')
-  );
+  const { data: config, error: configError } = await sbAdmin
+    .from('workspace_configs')
+    .select('value')
+    .eq('ws_id', normalizedWsId)
+    .eq('id', 'DEFAULT_CURRENCY')
+    .maybeSingle();
+  if (configError) {
+    console.error('Error reading the workspace currency:', configError);
+    return NextResponse.json(
+      {
+        message:
+          'The workspace currency could not be read, so no product was created. Try again.',
+      },
+      { status: 503 }
+    );
+  }
+  const currency = resolveSupportedCurrency(config?.value);
   if (d.currency && d.currency !== currency) {
     return NextResponse.json(
       {
         message: `Product currency must be the workspace currency, ${currency}`,
       },
+      { status: 400 }
+    );
+  }
+  const faceValue =
+    d.face_value ?? (currency === 'VND' ? VND_FACE_VALUE : undefined);
+  if (faceValue === undefined) {
+    return NextResponse.json(
+      { message: `Face value is required for a product in ${currency}` },
       { status: 400 }
     );
   }
@@ -127,7 +150,7 @@ export async function POST(
     p_product_name: d.product_name,
     p_holding_wallet_id: d.holding_wallet_id,
     p_currency: currency,
-    p_face_value: d.face_value,
+    p_face_value: faceValue,
     p_underlying_term_months: d.underlying_term_months,
     p_coupon_interval_months: d.coupon_interval_months ?? null,
     p_coupon_record_rule: d.coupon_record_rule,

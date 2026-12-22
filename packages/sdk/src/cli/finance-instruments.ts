@@ -139,7 +139,7 @@ export async function handleInstruments(
           product_name: productName,
           holding_wallet_id: holdingWalletId,
           currency: strFlag(flags, 'currency'),
-          face_value: numFlag(flags, 'face-value') ?? 100_000_000,
+          face_value: numFlag(flags, 'face-value'),
         }),
         { financeResource: 'instruments-products', group: 'finance', json }
       );

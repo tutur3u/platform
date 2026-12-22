@@ -123,6 +123,38 @@ describe('ttr finance instruments CLI', () => {
     );
   });
 
+  it('leaves the currency and face value of a product to the server', async () => {
+    const create = (flags: Record<string, string>) =>
+      runFinanceCommand({
+        client,
+        flags: {
+          'holding-wallet': 'w-1',
+          issuer: 'Synthetic Bank',
+          name: 'Synthetic CD',
+          ...flags,
+        },
+        json: true,
+        positionals: ['finance', 'instruments', 'products', 'create'],
+        workspaceId: 'ws-1',
+      });
+    const base = {
+      holding_wallet_id: 'w-1',
+      issuer_name: 'Synthetic Bank',
+      product_name: 'Synthetic CD',
+    };
+    await create({});
+    expect(mockInstruments.createProduct).toHaveBeenLastCalledWith(
+      'ws-1',
+      base
+    );
+    await create({ currency: 'USD', 'face-value': '1000' });
+    expect(mockInstruments.createProduct).toHaveBeenLastCalledWith('ws-1', {
+      ...base,
+      currency: 'USD',
+      face_value: 1000,
+    });
+  });
+
   it('parses --need amount@date for optimise', async () => {
     await runFinanceCommand({
       client,

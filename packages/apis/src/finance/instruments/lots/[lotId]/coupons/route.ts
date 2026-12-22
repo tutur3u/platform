@@ -12,8 +12,8 @@ import {
   isFinanceInstrumentsEnabled,
   IsoDateSchema,
   mapInstrumentRpcError,
-  NonNegativeMoneySchema,
   OptionalBoundedTextSchema,
+  PositiveMoneySchema,
   sanitizeCouponMutationResponse,
 } from '../../../shared';
 
@@ -29,7 +29,7 @@ const ParamsSchema = z.object({
 const RecordCouponSchema = z.object({
   id: z.guid(),
   pay_date: IsoDateSchema,
-  amount_per_certificate: NonNegativeMoneySchema,
+  amount_per_certificate: PositiveMoneySchema,
   receiving_wallet_id: z.guid().nullish(),
   source: z.enum(['manual', 'schedule', 'receipt']).default('manual'),
   status: z.enum(['projected', 'received', 'needs_review']).default('received'),

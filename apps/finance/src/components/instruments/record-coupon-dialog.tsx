@@ -140,7 +140,8 @@ function RecordCouponForm({
           <Input
             id="cp-amt"
             type="number"
-            min={0}
+            min={1}
+            required
             value={amountPerCert}
             onChange={(e) => setAmountPerCert(e.target.value)}
             placeholder={t('dialogs.coupon_per_cert_placeholder')}

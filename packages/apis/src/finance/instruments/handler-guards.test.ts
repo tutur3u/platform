@@ -2,12 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   getFinanceRouteContext: vi.fn(),
-  getWorkspaceConfig: vi.fn(),
+  readConfig: vi.fn(),
   rpc: vi.fn(),
-}));
-
-vi.mock('@tuturuuu/utils/workspace-helper', () => ({
-  getWorkspaceConfig: mocks.getWorkspaceConfig,
 }));
 
 vi.mock('../request-access', () => ({
@@ -98,6 +94,31 @@ function call(handler: Handler, method: string, body: unknown = {}) {
   );
 }
 
+interface ConfigQuery {
+  eq: (column: string, value: string) => ConfigQuery;
+  maybeSingle: () => unknown;
+  select: () => ConfigQuery;
+}
+
+/** Answers a settings lookup with the filters it was given. */
+function configTable(table: string) {
+  const filters: Record<string, string> = {};
+  const query: ConfigQuery = {
+    eq: (column: string, value: string) => {
+      filters[column] = value;
+      return query;
+    },
+    maybeSingle: () => mocks.readConfig(table, filters),
+    select: () => query,
+  };
+  return query;
+}
+const workspaceCurrency = (value: string | null) =>
+  mocks.readConfig.mockResolvedValue({
+    data: value === null ? null : { value },
+    error: null,
+  });
+
 function grant(...permissions: string[]) {
   mocks.getFinanceRouteContext.mockResolvedValue({
     context: {
@@ -105,7 +126,7 @@ function grant(...permissions: string[]) {
       permissions: {
         withoutPermission: (p: string) => !permissions.includes(p),
       },
-      sbAdmin: { schema: () => ({ rpc: mocks.rpc }) },
+      sbAdmin: { from: configTable, schema: () => ({ rpc: mocks.rpc }) },
       user: { id: id(1) },
     },
   });
@@ -116,7 +137,7 @@ describe('finance instruments handler guards', () => {
     vi.clearAllMocks();
     vi.stubEnv('ENABLE_FINANCE_INSTRUMENTS', 'true');
     mocks.rpc.mockResolvedValue({ data: { id: LOT }, error: null });
-    mocks.getWorkspaceConfig.mockResolvedValue('VND');
+    workspaceCurrency('VND');
     grant('manage_finance', 'view_transactions');
   });
   afterEach(() => vi.unstubAllEnvs());
@@ -209,10 +230,14 @@ describe('finance instruments handler guards', () => {
   it('creates a product only in the workspace currency', async () => {
     const { POST } = await MODULES.products();
     const create = (currency?: string) =>
-      call(POST as Handler, 'POST', { ...PRODUCT_BODY, currency });
+      call(POST as Handler, 'POST', {
+        ...PRODUCT_BODY,
+        currency,
+        face_value: 1000,
+      });
 
     for (const workspace of ['VND', 'USD']) {
-      mocks.getWorkspaceConfig.mockResolvedValue(workspace);
+      workspaceCurrency(workspace);
       for (const asked of [undefined, workspace]) {
         mocks.rpc.mockClear();
         expect((await create(asked)).status).toBe(201);
@@ -228,11 +253,80 @@ describe('finance instruments handler guards', () => {
       );
       expect(mocks.rpc).not.toHaveBeenCalled();
     }
-    expect(mocks.getWorkspaceConfig).toHaveBeenCalledWith(
-      WS_ID,
-      'DEFAULT_CURRENCY'
-    );
+    expect(mocks.readConfig).toHaveBeenCalledWith('workspace_configs', {
+      id: 'DEFAULT_CURRENCY',
+      ws_id: WS_ID,
+    });
   });
+
+  it('fills in a face value only for a product in dong', async () => {
+    const { POST } = await MODULES.products();
+    const create = (face_value?: number) =>
+      call(POST as Handler, 'POST', { ...PRODUCT_BODY, face_value });
+
+    expect((await create()).status).toBe(201);
+    expect(mocks.rpc.mock.lastCall?.[1]).toMatchObject({
+      p_currency: 'VND',
+      p_face_value: 100_000_000,
+    });
+
+    // A workspace without a setting uses dollars.
+    for (const workspace of ['USD', null]) {
+      workspaceCurrency(workspace);
+      mocks.rpc.mockClear();
+      const refused = await create();
+      expect(refused.status).toBe(400);
+      expect((await refused.json()).message).toBe(
+        'Face value is required for a product in USD'
+      );
+      expect(mocks.rpc).not.toHaveBeenCalled();
+      expect((await create(1000)).status).toBe(201);
+      expect(mocks.rpc.mock.lastCall?.[1]).toMatchObject({
+        p_currency: 'USD',
+        p_face_value: 1000,
+      });
+    }
+  });
+
+  it('creates no product when the workspace currency cannot be read', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    mocks.readConfig.mockResolvedValue({
+      data: null,
+      error: { code: '57014', message: 'internal detail' },
+    });
+    const { POST } = await MODULES.products();
+    for (const extra of [{}, { currency: 'USD', face_value: 1000 }]) {
+      const res = await call(POST as Handler, 'POST', {
+        ...PRODUCT_BODY,
+        ...extra,
+      });
+      expect(res.status).toBe(503);
+      const { message } = await res.json();
+      expect(message).toContain('workspace currency could not be read');
+      expect(message).not.toContain('internal detail');
+    }
+    expect(mocks.rpc).not.toHaveBeenCalled();
+    expect(logged).toHaveBeenCalledTimes(2);
+    logged.mockRestore();
+  });
+
+  it.each(['received', 'needs_review', 'projected', undefined])(
+    'refuses a coupon of nothing with status %s',
+    async (status) => {
+      const { POST } = await MODULES.coupons();
+      const record = (amount_per_certificate?: number) =>
+        call(POST as Handler, 'POST', {
+          ...COUPON_BODY,
+          amount_per_certificate,
+          status,
+        });
+      for (const amount of [0, -1, undefined]) {
+        expect((await record(amount)).status, String(amount)).toBe(400);
+      }
+      expect(mocks.rpc).not.toHaveBeenCalled();
+      expect((await record(1)).status).toBeLessThan(300);
+    }
+  );
 
   it.each([
     ['22023', 'Wallet currency must match the product currency'],
