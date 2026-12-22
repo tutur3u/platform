@@ -17,7 +17,7 @@ import {
   FINANCE_HIDDEN_AMOUNT,
   useFinanceConfidentialVisibility,
 } from '../shared/use-finance-confidential-visibility';
-import { sumTransactionFlows } from './transaction-flows';
+import { rowsReportCurrency, sumTransactionFlows } from './transaction-flows';
 
 interface TransactionStatisticsProps {
   transactions: Transaction[];
@@ -43,7 +43,8 @@ export function TransactionStatistics({
   exchangeRates = [],
 }: TransactionStatisticsProps) {
   const t = useTranslations();
-  const currency = stats?.currency ?? displayCurrency;
+  const currency =
+    stats?.currency ?? rowsReportCurrency(transactions) ?? displayCurrency;
   const { isConfidential: areNumbersHidden } =
     useFinanceConfidentialVisibility();
 

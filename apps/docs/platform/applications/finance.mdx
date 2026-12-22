@@ -1446,9 +1446,11 @@ over wallets that share one currency stay in that currency, whatever the
 workspace currency. A budget is always in the report currency of the workspace,
 also when it covers a single wallet in another one.
 
-The database converts each amount at the rate of its own day. Totals of loaded
-rows, such as a day in the transaction list, use the latest stored rate. An
-amount without a rate is left out. Statistics, period totals, the summary and
+Each amount is converted at the rate of its own day, so a closed month does not
+move with the rates. Listed transactions carry the result in `report_amount` and
+`report_currency`, and totals of loaded rows, such as a day in the transaction
+list, add those. Only wallet balances, and rows from a server without these
+fields, use the latest stored rate. An amount without a rate is left out. Statistics, period totals, the summary and
 totals of loaded rows mark a converted total as an estimate (`≈`); budgets and
 the server's category and trend totals convert without the mark.
 

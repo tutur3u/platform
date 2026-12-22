@@ -3,7 +3,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { getCategoryBreakdown } from '@tuturuuu/internal-api/finance';
 import type { Transaction } from '@tuturuuu/types/primitives/Transaction';
-import { convertCurrency } from '@tuturuuu/utils/exchange-rates';
 import { cn } from '@tuturuuu/utils/format';
 import dayjs from 'dayjs';
 import timezonePlugin from 'dayjs/plugin/timezone';
@@ -26,7 +25,7 @@ import {
   FINANCE_HIDDEN_COMPACT_AMOUNT,
   useFinanceConfidentialVisibility,
 } from '../../shared/use-finance-confidential-visibility';
-import { isWalletTransfer } from '../transaction-flows';
+import { isWalletTransfer, transactionAmountIn } from '../transaction-flows';
 import { CategoryBreakdownDialog } from './category-breakdown-dialog';
 
 // Initialize dayjs plugins for timezone-aware date operations
@@ -286,26 +285,14 @@ export function CategoryDonutChart({
           ? t('no-category')
           : tx.category || t('no-category');
 
-      let amount = Math.abs(tx.amount);
-
-      // Convert to target currency if different
-      if (
-        tx.wallet_currency &&
-        currency &&
-        tx.wallet_currency.toUpperCase() !== currency.toUpperCase() &&
-        exchangeRates.length > 0
-      ) {
-        const converted = convertCurrency(
-          amount,
-          tx.wallet_currency,
-          currency,
-          exchangeRates
-        );
-        if (converted !== null) {
-          amount = converted;
-          hasConvertedAmounts = true;
-        }
-      }
+      const { amount: signed, isConverted } = transactionAmountIn(
+        tx,
+        currency,
+        exchangeRates
+      );
+      if (isConverted) hasConvertedAmounts = true;
+      if (signed === null) return;
+      const amount = Math.abs(signed);
 
       const existing = categoryMap.get(categoryName);
 

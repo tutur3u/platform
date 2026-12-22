@@ -1,6 +1,10 @@
 import type { Transaction } from '@tuturuuu/types/primitives/Transaction';
 import { describe, expect, it } from 'vitest';
-import { serverTotalsCurrency, sumTransactionFlows } from './transaction-flows';
+import {
+  rowsReportCurrency,
+  serverTotalsCurrency,
+  sumTransactionFlows,
+} from './transaction-flows';
 
 const rates = [
   {
@@ -52,6 +56,23 @@ describe('sumTransactionFlows', () => {
     ).toMatchObject({ hasRedactedAmounts: true, totalIncome: 3_500_000 });
   });
 
+  it('uses the day rate of the server over the latest one', () => {
+    const dollars = (report_amount: number | null) =>
+      row(100, {
+        report_amount,
+        report_currency: 'VND',
+        wallet_currency: 'USD',
+      });
+
+    expect(
+      sumTransactionFlows([dollars(2_400_000), dollars(null)], 'VND', rates)
+    ).toMatchObject({ hasRedactedAmounts: true, totalIncome: 2_400_000 });
+    expect(sumTransactionFlows([dollars(1)], 'USD', rates)).toMatchObject({
+      hasRedactedAmounts: false,
+      totalIncome: 100,
+    });
+  });
+
   it('never adds an amount without a rate as if it were the same currency', () => {
     expect(
       sumTransactionFlows(
@@ -70,6 +91,16 @@ describe('sumTransactionFlows', () => {
         rates
       )
     ).toMatchObject({ hasRedactedAmounts: true, netTotal: -5 });
+  });
+});
+
+describe('rowsReportCurrency', () => {
+  it('names the currency of the server, or none', () => {
+    expect(rowsReportCurrency([row(1, { report_currency: 'usd' })])).toBe(
+      'USD'
+    );
+    expect(rowsReportCurrency([row(1)])).toBeUndefined();
+    expect(rowsReportCurrency([])).toBeUndefined();
   });
 });
 

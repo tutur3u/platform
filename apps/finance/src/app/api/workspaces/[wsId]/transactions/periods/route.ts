@@ -7,7 +7,7 @@ import type {
 } from '@tuturuuu/types/primitives';
 import { NextResponse } from 'next/server';
 import { firstNameWithoutEmail } from '@/lib/contact-names';
-import { loadReportCurrency } from '@/lib/report-currency';
+import { loadReportAmounts, loadReportCurrency } from '@/lib/report-currency';
 import { loadTransactionListEnrichment } from '../list-enrichment';
 
 interface Params {
@@ -131,14 +131,22 @@ export async function GET(req: Request, { params }: Params) {
       }
     });
 
-    const enrichmentByTransaction = await loadTransactionListEnrichment({
-      normalizedWsId,
-      route: 'transactions/periods',
-      sbAdmin,
-      supabase,
-      transactionIds: allTransactionIds,
-      userId: user.id,
-    });
+    const [enrichmentByTransaction, toReportAmount] = await Promise.all([
+      loadTransactionListEnrichment({
+        normalizedWsId,
+        route: 'transactions/periods',
+        sbAdmin,
+        supabase,
+        transactionIds: allTransactionIds,
+        userId: user.id,
+      }),
+      loadReportAmounts(
+        sbAdmin,
+        normalizedWsId,
+        allTransactionIds,
+        finalWalletIds
+      ),
+    ]);
 
     // Collect all creator IDs for user info fetching
     const creatorIds = new Set<string>();
@@ -224,6 +232,7 @@ export async function GET(req: Request, { params }: Params) {
           return {
             id: tx.id,
             amount: tx.amount,
+            ...toReportAmount(tx),
             description: tx.description || undefined,
             category_id: tx.category_id || undefined,
             category: tx.category || undefined,

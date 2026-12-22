@@ -1,6 +1,7 @@
 import { getFinanceRouteContext } from '@tuturuuu/apis/finance/request-access';
 import { resolveFinanceRouteAuthContext } from '@tuturuuu/finance-core/route-auth';
 import { NextResponse } from 'next/server';
+import { loadReportAmounts } from '@/lib/report-currency';
 import { loadTransactionListEnrichment } from '../list-enrichment';
 import {
   formatTransactionCursor,
@@ -95,17 +96,26 @@ export async function GET(req: Request, { params }: Params) {
     const hasMore = (data || []).length > limit;
     const rawTransactions = (data || []).slice(0, limit);
     const transactionIds = rawTransactions.map((t) => t.id);
-    const enrichmentByTransactionId = await loadTransactionListEnrichment({
-      normalizedWsId,
-      route: 'transactions/infinite',
-      sbAdmin,
-      supabase,
-      transactionIds,
-      userId: user.id,
-    });
+    const [enrichmentByTransactionId, toReportAmount] = await Promise.all([
+      loadTransactionListEnrichment({
+        normalizedWsId,
+        route: 'transactions/infinite',
+        sbAdmin,
+        supabase,
+        transactionIds,
+        userId: user.id,
+      }),
+      loadReportAmounts(
+        sbAdmin,
+        normalizedWsId,
+        transactionIds,
+        finalWalletIds
+      ),
+    ]);
 
     const transactions = rawTransactions.map((t) => ({
       ...t,
+      ...toReportAmount(t),
       wallet: t.wallet_name,
       wallet_currency:
         enrichmentByTransactionId.get(t.id)?.wallet_currency || undefined,

@@ -92,7 +92,10 @@ describe('workspace transaction periods route', () => {
         },
       },
     });
-    mocks.privateRpc.mockResolvedValue({ data: 'USD', error: null });
+    mocks.privateRpc.mockImplementation(async (functionName: string) => ({
+      data: functionName === 'finance_report_currency' ? 'USD' : [],
+      error: null,
+    }));
   });
 
   const twoDollars = () =>

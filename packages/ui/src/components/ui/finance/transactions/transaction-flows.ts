@@ -16,6 +16,42 @@ function isForeign(transaction: Transaction, currency: string | undefined) {
   );
 }
 
+/** The currency the server converts these rows into, when it names one. */
+export function rowsReportCurrency(transactions: Transaction[]) {
+  return transactions
+    .find((transaction) => transaction.report_currency)
+    ?.report_currency?.toUpperCase();
+}
+
+/**
+ * The amount in this currency. The server converts at the rate of the day of
+ * the transaction; any other currency uses the latest rate. Null when the
+ * amount is hidden or has no rate: adding it as it is would be wrong.
+ */
+export function transactionAmountIn(
+  transaction: Transaction,
+  currency: string | undefined,
+  exchangeRates: ExchangeRate[]
+): { amount: number | null; isConverted: boolean } {
+  const amount = transaction.amount ?? null;
+  if (amount === null || !isForeign(transaction, currency)) {
+    return { amount, isConverted: false };
+  }
+
+  return {
+    amount:
+      transaction.report_currency?.toUpperCase() === currency!.toUpperCase()
+        ? (transaction.report_amount ?? null)
+        : convertCurrency(
+            amount,
+            transaction.wallet_currency!,
+            currency!,
+            exchangeRates
+          ),
+    isConverted: true,
+  };
+}
+
 /**
  * The currency of totals the server added up. A server that does not name it
  * adds raw amounts, so such totals only have a currency when every row shares
@@ -51,26 +87,19 @@ export function sumTransactionFlows(
   for (const transaction of transactions) {
     if (isWalletTransfer(transaction)) continue;
 
-    const { amount } = transaction;
-    if (amount === null || amount === undefined) {
+    const { amount, isConverted } = transactionAmountIn(
+      transaction,
+      currency,
+      exchangeRates
+    );
+    if (isConverted) isEstimated = true;
+    if (amount === null) {
       if (transaction.is_amount_confidential) isEstimated = true;
       continue;
     }
 
-    const needsConversion = isForeign(transaction, currency);
-    const value = needsConversion
-      ? convertCurrency(
-          amount,
-          transaction.wallet_currency!,
-          currency!,
-          exchangeRates
-        )
-      : amount;
-    if (needsConversion) isEstimated = true;
-    if (value === null) continue;
-
-    if (value > 0) totalIncome += value;
-    else totalExpense += value;
+    if (amount > 0) totalIncome += amount;
+    else totalExpense += amount;
   }
 
   return {

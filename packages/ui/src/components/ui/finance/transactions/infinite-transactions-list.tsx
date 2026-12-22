@@ -76,7 +76,11 @@ import {
 import { PeriodBreakdownPanel } from './period-charts';
 import { invalidateTransactionMutationQueries } from './query-invalidation';
 import { TransactionCard } from './transaction-card';
-import { serverTotalsCurrency, sumTransactionFlows } from './transaction-flows';
+import {
+  rowsReportCurrency,
+  serverTotalsCurrency,
+  sumTransactionFlows,
+} from './transaction-flows';
 import { TransactionStatistics } from './transaction-statistics';
 import { mergeLinkedTransferTransactions } from './transfer-merge';
 import { useTransactionDeleteErrorToast } from './use-transaction-delete-error-toast';
@@ -653,7 +657,11 @@ export function InfiniteTransactionsList({
           currency
         );
         const useClientSideStats = !periodCurrency;
-        const groupCurrency = periodCurrency ?? currency ?? 'USD';
+        const groupCurrency =
+          periodCurrency ??
+          rowsReportCurrency(group.transactions) ??
+          currency ??
+          'USD';
         const {
           totalIncome: income,
           totalExpense: expense,
@@ -661,7 +669,11 @@ export function InfiniteTransactionsList({
           hasRedactedAmounts,
         } = hasPeriodStats && !useClientSideStats
           ? group.periodStats!
-          : sumTransactionFlows(group.transactions, currency, exchangeRates);
+          : sumTransactionFlows(
+              group.transactions,
+              groupCurrency,
+              exchangeRates
+            );
 
         const isPositive = dailyTotal >= 0;
 
@@ -877,7 +889,7 @@ export function InfiniteTransactionsList({
                             undefined,
                         }}
                         wsId={wsId}
-                        currency={currency}
+                        currency={groupCurrency}
                         onEdit={() => handleTransactionClick(transaction)}
                         onDelete={() => setTransactionToDelete(transaction)}
                         canEdit={canUpdateTransactions}

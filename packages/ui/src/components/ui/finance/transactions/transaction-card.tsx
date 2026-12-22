@@ -34,7 +34,6 @@ import {
 import { ConfidentialAmount } from '@tuturuuu/ui/finance/transactions/confidential-field';
 import { WalletIconDisplay } from '@tuturuuu/ui/finance/wallets/wallet-icon-display';
 import { useExchangeRates } from '@tuturuuu/ui/hooks/use-exchange-rates';
-import { convertCurrency } from '@tuturuuu/utils/exchange-rates';
 import { cn, formatCurrency } from '@tuturuuu/utils/format';
 import { computeAccessibleLabelStyles } from '@tuturuuu/utils/label-colors';
 import moment from 'moment';
@@ -46,6 +45,7 @@ import {
   FINANCE_HIDDEN_AMOUNT,
   useFinanceConfidentialVisibility,
 } from '../shared/use-finance-confidential-visibility';
+import { transactionAmountIn } from './transaction-flows';
 
 interface TransactionCardProps {
   transaction: Transaction & {
@@ -182,22 +182,10 @@ export function TransactionCard({
   const isForeignCurrency =
     effectiveCurrency.toUpperCase() !== currency.toUpperCase();
   const { data: exchangeRateData } = useExchangeRates();
-  const convertedAmount = useMemo(() => {
-    if (!isForeignCurrency || displayAmount == null || !exchangeRateData?.data)
-      return null;
-    return convertCurrency(
-      displayAmount,
-      effectiveCurrency,
-      currency,
-      exchangeRateData.data
-    );
-  }, [
-    isForeignCurrency,
-    displayAmount,
-    effectiveCurrency,
-    currency,
-    exchangeRateData?.data,
-  ]);
+  const convertedAmount = transaction.transfer
+    ? null
+    : transactionAmountIn(transaction, currency, exchangeRateData?.data ?? [])
+        .amount;
 
   // Determine if we should use custom styling
   const hasCustomStyling = Boolean(customColorStyles);

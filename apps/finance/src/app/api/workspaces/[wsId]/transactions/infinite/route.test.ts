@@ -75,6 +75,10 @@ describe('workspace transactions infinite route', () => {
     vi.clearAllMocks();
 
     mocks.withoutPermission.mockReturnValue(false);
+    mocks.privateRpc.mockResolvedValue({
+      data: null,
+      error: { code: 'PGRST202' },
+    });
     mocks.resolveFinanceRouteAuthContext.mockResolvedValue({
       type: 'session',
     });
@@ -180,6 +184,59 @@ describe('workspace transactions infinite route', () => {
     });
     expect(response.status).toBe(200);
     expect(consoleWarnSpy).not.toHaveBeenCalled();
+  });
+
+  it('converts amounts at the rate the database gives for their day', async () => {
+    const listed = [
+      { ...transaction, amount: 50_000, id: 'same-currency' },
+      { ...transaction, amount: -2, id: 'foreign' },
+      { ...transaction, amount: null, id: 'hidden' },
+      { ...transaction, amount: 9, id: 'without-rate' },
+    ];
+    mocks.rpc.mockImplementation(async (functionName: string) => ({
+      data:
+        functionName === 'get_wallet_transactions_with_permissions'
+          ? listed
+          : [],
+      error: null,
+    }));
+    mocks.privateRpc.mockImplementation(async (functionName: string) => ({
+      data:
+        functionName === 'finance_report_currency'
+          ? 'VND'
+          : [
+              { rate: 25_000, transaction_id: 'foreign' },
+              { rate: 25_000, transaction_id: 'hidden' },
+              { rate: null, transaction_id: 'without-rate' },
+            ],
+      error: null,
+    }));
+
+    const { GET } = await import('./route');
+    const response = await GET(
+      new Request(
+        'http://localhost/api/workspaces/ws-1/transactions/infinite?walletId=wallet-1'
+      ),
+      { params: Promise.resolve({ wsId: 'ws-1' }) }
+    );
+    const { data } = await response.json();
+
+    expect(
+      data.map((row: { report_amount: number; report_currency: string }) => [
+        row.report_amount,
+        row.report_currency,
+      ])
+    ).toEqual([
+      [50_000, 'VND'],
+      [-50_000, 'VND'],
+      [null, 'VND'],
+      [null, 'VND'],
+    ]);
+    expect(mocks.privateRpc).toHaveBeenCalledWith('finance_transaction_rates', {
+      _transaction_ids: listed.map(({ id }) => id),
+      _wallet_ids: ['wallet-1'],
+      _ws_id: 'ws-1',
+    });
   });
 
   it('falls back to base transactions when enrichment is permission-denied during rollout', async () => {
@@ -295,7 +352,10 @@ describe('workspace transactions infinite route', () => {
       const first = await (await getPage('')).json();
       expect(first.nextCursor).toBe(`${time}_${time}_${id(2)}`);
 
-      mocks.privateRpc.mockResolvedValue({ data: rows.slice(2), error: null });
+      mocks.privateRpc.mockImplementation(async (name: string) => ({
+        data: name === 'get_wallet_transactions_after' ? rows.slice(2) : null,
+        error: null,
+      }));
       const second = await getPage(
         `&transactionType=income&cursor=${encodeURIComponent(first.nextCursor)}`
       );
@@ -348,7 +408,10 @@ describe('workspace transactions infinite route', () => {
       );
 
       expect(response.status).toBe(200);
-      expect(mocks.privateRpc).not.toHaveBeenCalled();
+      expect(mocks.privateRpc).not.toHaveBeenCalledWith(
+        'get_wallet_transactions_after',
+        expect.anything()
+      );
     });
 
     it.each(['soon', `${time}_never`, `${time}_${time}_row-2`])(
