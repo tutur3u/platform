@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(46);
+select plan(51);
 
 create function pg_temp.frd(n integer) returns uuid language sql immutable
 as $$ select ('00223050-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid $$;
@@ -24,7 +24,9 @@ insert into public.workspaces(id, name, creator_id, personal) values
   (pg_temp.frd(11), 'Deleted directly', pg_temp.frd(1), false),
   (pg_temp.frd(12), 'Deleted by its owner', pg_temp.frd(1), false),
   (pg_temp.frd(13), 'Owner account deleted', pg_temp.frd(3), false),
-  (pg_temp.frd(14), 'Deleted in the opposite order', pg_temp.frd(1), false);
+  (pg_temp.frd(14), 'Deleted in the opposite order', pg_temp.frd(1), false),
+  (pg_temp.frd(15), 'Payments go with their category', pg_temp.frd(1), false),
+  (pg_temp.frd(16), 'Payments go with their wallet', pg_temp.frd(1), false);
 insert into public.workspace_members(ws_id, user_id, type)
 values (pg_temp.frd(10), pg_temp.frd(2), 'MEMBER') on conflict do nothing;
 delete from public.workspace_default_permissions where ws_id = pg_temp.frd(10);
@@ -73,6 +75,8 @@ select pg_temp.fill(11, 200);
 select pg_temp.fill(12, 300);
 select pg_temp.fill(13, 400);
 select pg_temp.fill(14, 500);
+select pg_temp.fill(15, 600);
+select pg_temp.fill(16, 700);
 create function pg_temp.payment(invoice integer) returns uuid language sql stable
 as $$ select transaction_id from public.finance_invoices where id = pg_temp.frd(invoice) $$;
 select isnt(pg_temp.payment(141), null, 'the invoice has a payment');
@@ -228,24 +232,27 @@ select lives_ok('delete from public.workspaces where id = pg_temp.frd(13)',
 -- A table with deferred checks still waiting cannot be altered.
 set constraints all immediate;
 set constraints all deferred;
-do $$
+-- Makes these tables follow a deleted parent row in this order.
+create function pg_temp.fire_in_order(parent regclass, children regclass[]) returns void language plpgsql as $$
 declare
   target record;
 begin
   for target in
     select conrelid::regclass as tbl, conname, pg_get_constraintdef(oid) as definition
     from pg_constraint
-    where contype = 'f' and confrelid = 'public.workspaces'::regclass
-      and conrelid in ('private.workspace_wallets'::regclass, 'public.finance_invoices'::regclass)
+    where contype = 'f' and confrelid = parent and conrelid = any(children)
+    order by array_position(children, conrelid::regclass), conname
   loop
     execute format('alter table %s drop constraint %I', target.tbl, target.conname);
     execute format('alter table %s add constraint %I %s', target.tbl, target.conname, target.definition);
   end loop;
 end;
 $$;
-create function pg_temp.fires_at(tbl regclass) returns text language sql stable as $$
+select pg_temp.fire_in_order('public.workspaces',
+  array['private.workspace_wallets', 'public.finance_invoices']::regclass[]);
+create function pg_temp.fires_at(tbl regclass, parent regclass default 'public.workspaces') returns text language sql stable as $$
   select min(t.tgname::text collate "C") from pg_trigger t join pg_constraint c on c.oid = t.tgconstraint
-  where t.tgrelid = 'public.workspaces'::regclass and c.conrelid = tbl
+  where t.tgrelid = parent and c.conrelid = tbl
     and t.tgfoid = 'pg_catalog."RI_FKey_cascade_del"'::regproc
 $$;
 select ok(
@@ -254,11 +261,42 @@ select ok(
   'categories and contacts now go before wallets and invoices');
 select lives_ok('delete from public.workspaces where id = pg_temp.frd(14)',
   'a workspace can go in that order too');
+
+-- A payment can also go before its invoice: with its category, while the wallet
+-- is still there, or with its wallet. Only a deleted workspace does this.
+select throws_ok('delete from public.wallet_transactions where id = pg_temp.payment(643)',
+  '23503', 'PAYMENT_HAS_INVOICE', 'on its own, such a payment stays');
+set constraints all immediate;
+set constraints all deferred;
+select pg_temp.fire_in_order('public.transaction_categories',
+  array['public.wallet_transactions', 'public.finance_invoices']::regclass[]);
+select pg_temp.fire_in_order('private.workspace_wallets',
+  array['public.wallet_transactions', 'public.finance_invoices']::regclass[]);
+select ok(
+  pg_temp.fires_at('public.wallet_transactions', 'public.transaction_categories') collate "C"
+    < pg_temp.fires_at('public.finance_invoices', 'public.transaction_categories') collate "C"
+  and pg_temp.fires_at('public.wallet_transactions', 'private.workspace_wallets') collate "C"
+    < pg_temp.fires_at('public.finance_invoices', 'private.workspace_wallets') collate "C",
+  'payments now go before invoices');
+select lives_ok('delete from public.workspaces where id = pg_temp.frd(15)',
+  'a workspace can go when payments go with their category');
+set constraints all immediate;
+set constraints all deferred;
+select pg_temp.fire_in_order('public.workspaces',
+  array['public.transaction_categories', 'public.workspace_users', 'public.finance_invoices']::regclass[]);
+select ok(
+  pg_temp.fires_at('private.workspace_wallets') collate "C"
+  < least(pg_temp.fires_at('public.transaction_categories'), pg_temp.fires_at('public.workspace_users'),
+    pg_temp.fires_at('public.finance_invoices')) collate "C",
+  'wallets now go before categories, contacts and invoices');
+select lives_ok('delete from public.workspaces where id = pg_temp.frd(16)',
+  'a workspace can go when payments go with their wallet');
 select is(
   (select count(*) from public.wallet_transactions t
-   where t.id in (select pg_temp.frd(n) from generate_series(200, 599) n))
+   where t.id in (select pg_temp.frd(n) from generate_series(200, 799) n))
   + (select count(*) from public.finance_invoices
-     where ws_id in (pg_temp.frd(11), pg_temp.frd(12), pg_temp.frd(13), pg_temp.frd(14))),
+     where ws_id in (pg_temp.frd(11), pg_temp.frd(12), pg_temp.frd(13), pg_temp.frd(14),
+       pg_temp.frd(15), pg_temp.frd(16))),
   0::bigint, 'nothing of these workspaces is left');
 
 select is(
