@@ -1,4 +1,4 @@
-import type { TypedSupabaseClient } from '@tuturuuu/supabase/next/client';
+import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import type { FormStudioInput } from '../schema';
 import {
   FormTaskAutomationForbiddenError,
