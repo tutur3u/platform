@@ -99,7 +99,14 @@ export async function enforceReleaseTagClaim(
   ) {
     return null;
   }
-  if (!env.mainFollowEnabled || !env.mainFollowCall) {
+  if (!env.mainFollowEnabled) {
+    return error(
+      403,
+      'UNCLAIMED_RELEASE_TAG',
+      'Main-follow is off, so release tags are refused'
+    );
+  }
+  if (!env.mainFollowCall) {
     return error(
       403,
       'UNCLAIMED_RELEASE_TAG',

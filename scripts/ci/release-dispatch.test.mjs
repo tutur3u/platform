@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { planReleaseDispatch } from './release-dispatch.mjs';
 import { RELEASE_GATE_WORKFLOWS } from './release-tip.mjs';
@@ -37,14 +38,38 @@ const priorDispatch = (overrides = {}) => ({
   ...overrides,
 });
 
-/** GitHub reads: gate runs per workflow, an optional tag commit, run 42. */
+const switchLine = (value) =>
+  `      DEPLOY_COORDINATOR_MAIN_FOLLOW_ENABLED: bindings.text('${value}'),`;
+const encoded = (text) => ({
+  encoding: 'base64',
+  content: Buffer.from(text).toString('base64'),
+});
+const configFile = (...lines) =>
+  encoded(['    env: {', ...lines, '    },'].join('\n'));
+const MAIN_FOLLOW_ON = configFile(switchLine('true'));
+const MAIN_FOLLOW_OFF = configFile(switchLine('false'));
+
+/**
+ * GitHub reads: main's coordinator config, gate runs per workflow, an optional
+ * tag commit, run 42.
+ */
 function github({
   app = 'chat',
   red = [],
   tagAt = null,
   run = priorDispatch(),
+  config = MAIN_FOLLOW_ON,
+  reads = [],
 } = {}) {
   return ([, path]) => {
+    reads.push(path);
+    if (
+      path ===
+      'repos/tutur3u/platform/contents/apps/deploy-coordinator/cloudflare.config.ts?ref=main'
+    ) {
+      if (!config) throw new Error('HTTP 502');
+      return config;
+    }
     const gate = /\/workflows\/([^/]+)\/runs\?head_sha=/u.exec(path);
     if (gate) {
       return {
@@ -167,6 +192,74 @@ test('a tag dispatch names the fully qualified tag ref', () => {
     const ref = result.args[result.args.indexOf('--ref') + 1];
     assert.equal(ref, `refs/tags/${tagFor(app)}`, app);
   }
+});
+
+test('main-follow off refuses the tag route before any other read', () => {
+  const reads = [];
+  const result = plan({ tagAt: SHA, config: MAIN_FOLLOW_OFF, reads });
+  assert.equal(result.kind, 'refuse');
+  assert.match(result.reason, /main-follow is off/u);
+  assert.equal(result.args, undefined);
+  assert.equal(reads.length, 1);
+  assert.equal(plan({ tagAt: SHA, config: MAIN_FOLLOW_ON }).kind, 'tag');
+});
+
+test('main-follow off never suggests the tag route', () => {
+  // Without a tag, or with a run that does not record its app, the usual
+  // refusals point at the tag, which the coordinator would refuse.
+  for (const options of [{}, { rerun: 42 }]) {
+    const result = plan({ ...options, config: MAIN_FOLLOW_OFF });
+    assert.equal(result.kind, 'refuse');
+    assert.match(result.reason, /main-follow is off/u);
+  }
+});
+
+test('main-follow off keeps the rerun route and its checks', () => {
+  const off = { app: 'tasks', rerun: 42, config: MAIN_FOLLOW_OFF };
+  assert.equal(plan(off).kind, 'rerun');
+  assert.equal(
+    plan({ ...off, red: [RELEASE_GATE_WORKFLOWS[0]] }).kind,
+    'refuse'
+  );
+  assert.equal(
+    plan({ ...off, run: priorDispatch({ head_sha: OTHER }) }).kind,
+    'refuse'
+  );
+  // A tag at the SHA takes precedence over a rerun, so it is refused too.
+  const tagged = plan({ ...off, tagAt: SHA });
+  assert.equal(tagged.kind, 'refuse');
+  assert.match(tagged.reason, /main-follow is off/u);
+});
+
+test('an unreadable main-follow switch refuses the tag route', () => {
+  for (const [label, config] of [
+    ['failed read', null],
+    ['other encoding', { encoding: 'none', content: '' }],
+    ['missing', configFile()],
+    ['commented out', configFile(`// ${switchLine('true').trim()}`)],
+    ['repeated', configFile(switchLine('true'), switchLine('false'))],
+  ]) {
+    const result = plan({ tagAt: SHA, config });
+    assert.equal(result.kind, 'refuse', label);
+    assert.match(
+      result.reason,
+      /cannot confirm that main-follow is on/u,
+      label
+    );
+  }
+});
+
+test('the switch is read from the checked-in coordinator config', () => {
+  const source = readFileSync(
+    new URL(
+      '../../apps/deploy-coordinator/cloudflare.config.ts',
+      import.meta.url
+    ),
+    'utf8'
+  );
+  const { kind, reason } = plan({ tagAt: SHA, config: encoded(source) });
+  // Either value may be checked in; the line itself must stay readable.
+  if (kind !== 'tag') assert.match(reason, /main-follow is off/u);
 });
 
 test('without a tag or a rerun the helper refuses rather than dispatch on main', () => {
