@@ -39,6 +39,3 @@ export const WORLDS_PILLARS = {
     tile: 'bg-dynamic-orange/10 text-dynamic-orange ring-1 ring-dynamic-orange/20',
   },
 } as const satisfies Record<WorldsPillarId, WorldsPillar>;
-
-/** Off-apex host pattern for published worlds. */
-export const WORLDS_PUBLISHED_HOST = '*.worlds.tuturuuu.com';

@@ -2,6 +2,7 @@ import { edufestHall } from '@tuturuuu/worlds/edufest-hall';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import enMessages from '../../../../../messages/en.json';
+import viMessages from '../../../../../messages/vi.json';
 import WorldsPage from './page';
 import { WorldsHallSchematic } from './worlds-hall-schematic';
 
@@ -59,10 +60,15 @@ describe('Worlds marketing page', () => {
     expect(html).toContain(lookup('worlds_marketing.title'));
   });
 
-  it('states the off-apex publishing boundary', async () => {
-    const html = await renderPage();
-    expect(html).toContain('*.worlds.tuturuuu.com');
-    expect(html).toContain(lookup('worlds_marketing.studio.boundary'));
+  // Nothing publishes a world, and no host answers on worlds.tuturuuu.com.
+  it('promises no publishing and no world address', async () => {
+    const copy = [enMessages, viMessages].map((messages) =>
+      JSON.stringify(messages.worlds_marketing)
+    );
+    for (const text of [await renderPage(), ...copy])
+      expect(text).not.toMatch(
+        /worlds\.tuturuuu\.com|publish|domain|xuất bản|tên miền/iu
+      );
   });
 
   it('offers no link while Worlds is not mounted', async () => {

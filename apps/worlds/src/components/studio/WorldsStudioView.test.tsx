@@ -56,7 +56,6 @@ function studio(
       onGenerate={() => {}}
       onApplyPreview={async () => ({ status: 'ok', draft })}
       onDiscardPreview={() => {}}
-      publishLabel="edufest"
       {...extra}
     />
   );
@@ -225,28 +224,12 @@ describe('attachments', () => {
 });
 
 describe('StudioHostingNotice', () => {
-  it.each(locales)('explains %s off-apex publishing', (locale) => {
+  it.each(locales)('promises no %s address for a world', (locale) => {
     const html = renderToStaticMarkup(
-      <StudioHostingNotice
-        copy={resolveStudioCopy(locale)}
-        label="edufest"
-        customDomains={['hall.example.com']}
-      />
+      <StudioHostingNotice copy={resolveStudioCopy(locale)} />
     );
-    expect(html).toContain('data-host="edufest.worlds.tuturuuu.com"');
-    expect(html).toContain('tuturuuu.com');
     expect(html).toContain(studioCopy[locale].hostingTitle);
-    expect(html).toContain('hall.example.com');
-    expect(html).not.toMatch(/data-host="(www\.)?tuturuuu\.com"/);
-  });
-
-  it('never previews an apex or nested host for an invalid label', () => {
-    const html = renderToStaticMarkup(
-      <StudioHostingNotice
-        copy={resolveStudioCopy('en')}
-        label="evil.tuturuuu.com"
-      />
-    );
-    expect(html).toContain(`data-host="${studioCopy.en.hostingDefault}"`);
+    expect(html).toContain(studioCopy[locale].hostingBody.slice(0, 20));
+    expect(html).not.toMatch(/tuturuuu\.com|domain|tên miền/iu);
   });
 });

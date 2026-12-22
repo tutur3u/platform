@@ -1,4 +1,4 @@
-import { ArrowUpRight, ShieldCheck } from '@tuturuuu/icons/lucide';
+import { ArrowUpRight } from '@tuturuuu/icons/lucide';
 import { cn } from '@tuturuuu/utils/format';
 import type { ReactNode } from 'react';
 import { WORLDS_PILLARS, type WorldsPillarId } from './worlds-pillars';
@@ -7,7 +7,6 @@ export type WorldsPillarCopy = {
   name: string;
   summary: string;
   points: readonly string[];
-  note?: string;
   link?: { href: string; label: string } | null;
 };
 
@@ -68,15 +67,6 @@ export function WorldsPillarCard({
             </li>
           ))}
         </ul>
-        {copy.note ? (
-          <p className="flex items-start gap-2 text-muted-foreground text-xs">
-            <ShieldCheck
-              aria-hidden="true"
-              className="mt-0.5 size-3.5 shrink-0"
-            />
-            {copy.note}
-          </p>
-        ) : null}
         {copy.link ? (
           <a href={copy.link.href} className={cn(linkClass, 'mt-auto')}>
             {copy.link.label}

@@ -42,8 +42,6 @@ export type WorldsStudioViewProps = {
   /** Writes the previewed draft at the loaded revision. */
   onApplyPreview: (revision: number) => Promise<StudioSaveResult>;
   onDiscardPreview: () => void;
-  publishLabel?: string | null;
-  customDomains?: readonly string[];
   initialSaveState?: StudioSaveState;
 };
 
@@ -59,8 +57,6 @@ export function WorldsStudioView({
   onGenerate,
   onApplyPreview,
   onDiscardPreview,
-  publishLabel,
-  customDomains,
   initialSaveState = canEdit ? { kind: 'idle' } : { kind: 'forbidden' },
 }: WorldsStudioViewProps) {
   const copy = resolveStudioCopy(locale, overrides);
@@ -165,11 +161,7 @@ export function WorldsStudioView({
               onDiscardPreview={onDiscardPreview}
             />
           </div>
-          <StudioHostingNotice
-            copy={copy}
-            label={publishLabel}
-            customDomains={customDomains}
-          />
+          <StudioHostingNotice copy={copy} />
         </div>
       </div>
     </section>

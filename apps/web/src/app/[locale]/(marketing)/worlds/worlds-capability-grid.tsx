@@ -2,7 +2,6 @@ import { useTranslations } from 'next-intl';
 import { WorldsHallSchematic } from './worlds-hall-schematic';
 import type { WorldsPillarLinks } from './worlds-links';
 import { WorldsPillarCard } from './worlds-pillar-card';
-import { WORLDS_PUBLISHED_HOST } from './worlds-pillars';
 
 function sectionLink(href: string | null, label: string) {
   return href ? { href, label } : null;
@@ -59,12 +58,7 @@ export function WorldsCapabilityGrid({ links }: { links: WorldsPillarLinks }) {
         copy={{
           name: t('studio.name'),
           summary: t('studio.summary'),
-          points: [
-            t('studio.points.editor'),
-            t('studio.points.generate'),
-            t('studio.points.publish', { host: WORLDS_PUBLISHED_HOST }),
-          ],
-          note: t('studio.boundary'),
+          points: [t('studio.points.editor'), t('studio.points.generate')],
           link: sectionLink(links.studio, t('studio.open')),
         }}
       />

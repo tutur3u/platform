@@ -107,10 +107,9 @@ describe('World Studio layout', () => {
     );
   });
 
-  it('states that published worlds stay off the platform apex', () => {
+  it('promises no address for a published world', () => {
     renderEditor();
-    expect(
-      screen.getByRole('complementary', { name: 'label' })
-    ).toHaveTextContent('notice <host_label>.worlds.tuturuuu.com');
+    const notice = screen.getByRole('complementary', { name: 'label' });
+    expect(notice).toHaveTextContent(/^notice$/u);
   });
 });

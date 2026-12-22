@@ -24834,14 +24834,13 @@
       "title": "Tạo bố cục"
     },
     "hosting": {
-      "host_label": "nhãn",
       "label": "Lưu trữ",
-      "notice": "Thế giới đã xuất bản mở trên {host} hoặc tên miền tùy chỉnh đã xác minh, không bao giờ trên tuturuuu.com, để việc đăng nhập và cookie luôn được tách biệt."
+      "notice": "Bản nháp được lưu trong không gian làm việc này. Hiện không thể xuất bản thế giới."
     },
     "preview": "Xem trước hội trường EduFest"
   },
   "worlds_marketing": {
-    "description": "Cùng dạo hội trường sự kiện, sắp xếp ý tưởng trên bảng, chạy mô phỏng tác tử và xuất bản thế giới của riêng bạn.",
+    "description": "Cùng dạo hội trường sự kiện, sắp xếp ý tưởng trên bảng và chạy mô phỏng tác tử.",
     "explore": {
       "name": "Khám phá",
       "open": "Mở Khám phá",
@@ -24879,15 +24878,13 @@
       "summary": "Bảng trực quan cho mục tiêu, hệ thống và cột mốc của không gian làm việc."
     },
     "studio": {
-      "boundary": "Thế giới đã xuất bản không bao giờ chạy trên tuturuuu.com, nên đăng nhập và cookie luôn tách biệt.",
       "name": "Studio",
       "open": "Mở Studio",
       "points": {
         "editor": "Trình chỉnh sửa bản nháp có căn lưới và kiểm tra trực tiếp",
-        "generate": "Tạo thế giới từ câu lệnh hoặc hình ảnh",
-        "publish": "Xuất bản tại {host} hoặc tên miền riêng"
+        "generate": "Tạo thế giới từ câu lệnh hoặc hình ảnh"
       },
-      "summary": "Chỉnh sửa hình học của thế giới và xuất bản."
+      "summary": "Chỉnh sửa hình học của thế giới."
     },
     "title": "Tuturuuu Worlds"
   },

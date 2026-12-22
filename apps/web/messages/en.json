@@ -24827,14 +24827,13 @@
       "title": "Generate a layout"
     },
     "hosting": {
-      "host_label": "label",
       "label": "Hosting",
-      "notice": "Published worlds open on {host} or a verified custom domain, never on tuturuuu.com, so sign-in and cookies stay isolated."
+      "notice": "Drafts are saved in this workspace. Publishing a world is not available."
     },
     "preview": "Preview EduFest hall"
   },
   "worlds_marketing": {
-    "description": "Walk an event hall with others, map ideas on boards, run agent simulations, and publish worlds of your own.",
+    "description": "Walk an event hall with others, map ideas on boards and run agent simulations.",
     "explore": {
       "name": "Explore",
       "open": "Open Explore",
@@ -24872,15 +24871,13 @@
       "summary": "Visual boards for a workspace's goals, systems and milestones."
     },
     "studio": {
-      "boundary": "Published worlds never run on tuturuuu.com, so their sign-in and cookies stay separate.",
       "name": "Studio",
       "open": "Open Studio",
       "points": {
         "editor": "Draft editor with snapping and live validation",
-        "generate": "Generate a world from a prompt or an image",
-        "publish": "Publish at {host} or your own domain"
+        "generate": "Generate a world from a prompt or an image"
       },
-      "summary": "Edit world geometry and publish it."
+      "summary": "Edit world geometry."
     },
     "title": "Tuturuuu Worlds"
   },
