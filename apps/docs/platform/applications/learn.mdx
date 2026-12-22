@@ -143,9 +143,9 @@ also withdraw an individual item without removing the child.
 Learn-owned gamification behavior is backed by the existing Tulearn tables, separate from teacher-owned course data:
 
 - `tulearn_gamification_events` stores XP events with an idempotency key per workspace and learner.
-- `tulearn_learner_state` stores hearts, max hearts, total XP, streaks, freezes, selected workspace, and UI preferences. Direct authenticated writes are limited by RLS to the learner's own row in workspaces where that learner is a member; non-null `selected_workspace_id` values must also point to a workspace the learner can access.
+- `tulearn_learner_state` stores hearts, max hearts, total XP, streaks, freezes, selected workspace, and UI preferences. Learners read their own row. Only the server writes it, with the service role, after checking that the learner is a member of the workspace and can access any `selected_workspace_id`.
 
-XP awards and heart loss must go through the database RPCs `award_tulearn_xp` and `lose_tulearn_heart`. Those functions lock the learner state row and keep event insertion, streak updates, XP totals, heart decrements, and refill timer resets atomic under concurrent practice or assignment submissions. Streak dates currently use UTC day boundaries until Learn stores learner or workspace time zones.
+XP awards and heart loss must go through the database RPCs `award_tulearn_xp` and `lose_tulearn_heart`, which only the service role may call. Those functions lock the learner state row and keep event insertion, streak updates, XP totals, heart decrements, and refill timer resets atomic under concurrent practice or assignment submissions. Streak dates currently use UTC day boundaries until Learn stores learner or workspace time zones.
 
 Courses, modules, quiz sets, flashcards, assignments, monthly reports, and marks continue to reuse existing education and user-group tables.
 
