@@ -44,9 +44,11 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
           filters.set(key, value);
           return query;
         },
+        gt: () => query,
         in: () => query,
         order: () => query,
         limit: () => query,
+        range: () => query,
         select: () => query,
         single: async () => result(),
         maybeSingle: async () => {

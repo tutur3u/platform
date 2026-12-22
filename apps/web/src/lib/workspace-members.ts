@@ -1,6 +1,11 @@
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import type { User } from '@tuturuuu/types/primitives/User';
 import { resolveUserDisplayName } from '@tuturuuu/utils/name-helper';
+import {
+  readAllMatching,
+  readAllPages,
+  readWorkspaceMemberRows,
+} from './workspace-member-rows';
 
 export interface WorkspaceMemberRole {
   id: string;
@@ -61,6 +66,21 @@ interface WorkspaceProfileRow {
   email: string | null;
 }
 
+interface BoardShareRow {
+  created_at?: string | null;
+  id: string;
+  permission?: 'view' | 'edit' | null;
+  shared_with_email?: string | null;
+  shared_with_user_id?: string | null;
+  users?: {
+    avatar_url?: string | null;
+    display_name?: string | null;
+    handle?: string | null;
+    id?: string | null;
+  } | null;
+  workspace_boards?: { id?: string | null; name?: string | null } | null;
+}
+
 const normalizeEmail = (email: string | null | undefined) =>
   email?.trim().toLowerCase() || null;
 
@@ -95,22 +115,7 @@ export async function getWorkspaceMembers({
 
   if (secretError) throw secretError;
 
-  const queryBuilder = supabase
-    .from('workspace_members_and_invites')
-    .select(
-      'id, handle, email, display_name, avatar_url, pending, created_at, type'
-    )
-    .eq('ws_id', wsId)
-    .order('pending')
-    .order('created_at', { ascending: false })
-    .order('id', { ascending: true });
-
-  if (status && status !== 'all') {
-    queryBuilder.eq('pending', status === 'invited');
-  }
-
-  const { data, error } = await queryBuilder;
-  if (error) throw error;
+  const data = await readWorkspaceMemberRows({ status, supabase, wsId });
 
   const { data: workspaceData, error: workspaceError } = await supabase
     .from('workspaces')
@@ -134,29 +139,21 @@ export async function getWorkspaceMembers({
     ),
   ];
 
-  const roleMembershipsData: WorkspaceRoleMembershipRow[] = [];
-  if (userIds.length > 0) {
-    const userIdBatchSize = 500;
-
-    for (let index = 0; index < userIds.length; index += userIdBatchSize) {
-      const userIdBatch = userIds.slice(index, index + userIdBatchSize);
-      const { data: rawRoleMembershipsData, error: roleMembershipsError } =
-        await supabase
-          .from('workspace_role_members')
-          .select(
-            'user_id, workspace_roles!inner(id, name, ws_id, workspace_role_permissions(permission, enabled))'
-          )
-          .eq('workspace_roles.ws_id', wsId)
-          .eq('workspace_roles.workspace_role_permissions.ws_id', wsId)
-          .in('user_id', userIdBatch);
-
-      if (roleMembershipsError) throw roleMembershipsError;
-      roleMembershipsData.push(
-        ...((rawRoleMembershipsData as WorkspaceRoleMembershipRow[] | null) ??
-          [])
-      );
-    }
-  }
+  const roleMembershipsData = (await readAllMatching(
+    userIds,
+    (chunk, from, to) =>
+      supabase
+        .from('workspace_role_members')
+        .select(
+          'user_id, workspace_roles!inner(id, name, ws_id, workspace_role_permissions(permission, enabled))'
+        )
+        .eq('workspace_roles.ws_id', wsId)
+        .eq('workspace_roles.workspace_role_permissions.ws_id', wsId)
+        .in('user_id', chunk)
+        .order('user_id')
+        .order('role_id')
+        .range(from, to)
+  )) as WorkspaceRoleMembershipRow[];
 
   const { data: defaultPermissionsData, error: defaultPermissionsError } =
     await supabase
@@ -168,36 +165,36 @@ export async function getWorkspaceMembers({
 
   if (defaultPermissionsError) throw defaultPermissionsError;
 
+  const privateEmailRows = await readAllMatching(
+    memberUserIds,
+    (chunk, from, to) =>
+      sbAdmin
+        .from('user_private_details')
+        .select('user_id, email')
+        .in('user_id', chunk)
+        .order('user_id')
+        .range(from, to)
+  );
   const privateEmailByUserId = new Map<string, string | null>();
-  if (memberUserIds.length > 0) {
-    const { data: privateEmailData, error: privateEmailError } = await sbAdmin
-      .from('user_private_details')
-      .select('user_id, email')
-      .in('user_id', memberUserIds);
-
-    if (privateEmailError) throw privateEmailError;
-
-    for (const row of privateEmailData ?? []) {
-      privateEmailByUserId.set(row.user_id, normalizeEmail(row.email));
-    }
+  for (const row of privateEmailRows) {
+    privateEmailByUserId.set(row.user_id, normalizeEmail(row.email));
   }
 
-  const profileByUserId = new Map<string, WorkspaceProfileRow>();
-  if (memberUserIds.length > 0) {
-    const { data: linkData, error: linkError } = await sbAdmin
+  const linkRows = (await readAllMatching(memberUserIds, (chunk, from, to) =>
+    sbAdmin
       .from('workspace_user_linked_users')
       .select(
         'platform_user_id, virtual_user_id, workspace_users!virtual_user_id(id, display_name, full_name, email)'
       )
       .eq('ws_id', wsId)
-      .in('platform_user_id', memberUserIds);
-
-    if (linkError) throw linkError;
-
-    for (const row of (linkData ?? []) as WorkspaceUserLinkRow[]) {
-      if (row.workspace_users) {
-        profileByUserId.set(row.platform_user_id, row.workspace_users);
-      }
+      .in('platform_user_id', chunk)
+      .order('platform_user_id')
+      .range(from, to)
+  )) as WorkspaceUserLinkRow[];
+  const profileByUserId = new Map<string, WorkspaceProfileRow>();
+  for (const row of linkRows) {
+    if (row.workspace_users) {
+      profileByUserId.set(row.platform_user_id, row.workspace_users);
     }
   }
 
@@ -213,37 +210,32 @@ export async function getWorkspaceMembers({
         .filter((email): email is string => !!email)
     ),
   ];
+  // `profileLookupEmails` are already in lower case.
+  const profileRows: WorkspaceProfileRow[] = await readAllMatching(
+    profileLookupEmails,
+    (chunk, from, to) =>
+      sbAdmin
+        .from('workspace_users')
+        .select('id, display_name, full_name, email')
+        .eq('ws_id', wsId)
+        .in('email', chunk)
+        .order('id')
+        .range(from, to)
+  );
+  const profilesByNormalizedEmail = new Map<string, WorkspaceProfileRow[]>();
+  for (const profile of profileRows) {
+    const normalizedEmail = normalizeEmail(profile.email);
+    if (!normalizedEmail) continue;
+
+    const profiles = profilesByNormalizedEmail.get(normalizedEmail) ?? [];
+    profiles.push(profile);
+    profilesByNormalizedEmail.set(normalizedEmail, profiles);
+  }
+
   const profileByEmail = new Map<string, WorkspaceProfileRow>();
-
-  if (profileLookupEmails.length > 0) {
-    const profileLookupEmailVariants = [
-      ...new Set(
-        profileLookupEmails.flatMap((email) => [email, email.toLowerCase()])
-      ),
-    ];
-    const { data: profileData, error: profileError } = await sbAdmin
-      .from('workspace_users')
-      .select('id, display_name, full_name, email')
-      .eq('ws_id', wsId)
-      .in('email', profileLookupEmailVariants);
-
-    if (profileError) throw profileError;
-
-    const profilesByNormalizedEmail = new Map<string, WorkspaceProfileRow[]>();
-
-    for (const profile of (profileData ?? []) as WorkspaceProfileRow[]) {
-      const normalizedEmail = normalizeEmail(profile.email);
-      if (!normalizedEmail) continue;
-
-      const profiles = profilesByNormalizedEmail.get(normalizedEmail) ?? [];
-      profiles.push(profile);
-      profilesByNormalizedEmail.set(normalizedEmail, profiles);
-    }
-
-    for (const [email, profiles] of profilesByNormalizedEmail.entries()) {
-      if (profiles.length === 1 && profiles[0]) {
-        profileByEmail.set(email, profiles[0]);
-      }
+  for (const [email, profiles] of profilesByNormalizedEmail.entries()) {
+    if (profiles.length === 1 && profiles[0]) {
+      profileByEmail.set(email, profiles[0]);
     }
   }
 
@@ -298,17 +290,17 @@ export async function getWorkspaceMembers({
     return members;
   }
 
-  const { data: boardShareRows, error: boardShareError } = await (
-    sbAdmin as any
-  )
-    .from('task_board_shares')
-    .select(
-      'id, shared_with_user_id, shared_with_email, permission, created_at, workspace_boards!inner(id, name, ws_id), users:shared_with_user_id(id, display_name, handle, avatar_url)'
-    )
-    .eq('workspace_boards.ws_id', wsId)
-    .order('created_at', { ascending: false });
-
-  if (boardShareError) throw boardShareError;
+  const boardShareRows = await readAllPages<BoardShareRow>((from, to) =>
+    (sbAdmin as any)
+      .from('task_board_shares')
+      .select(
+        'id, shared_with_user_id, shared_with_email, permission, created_at, workspace_boards!inner(id, name, ws_id), users:shared_with_user_id(id, display_name, handle, avatar_url)'
+      )
+      .eq('workspace_boards.ws_id', wsId)
+      .order('created_at', { ascending: false })
+      .order('id')
+      .range(from, to)
+  );
 
   const memberEmails = new Set(
     members
@@ -325,20 +317,7 @@ export async function getWorkspaceMembers({
     }
   >();
 
-  for (const row of (boardShareRows ?? []) as Array<{
-    created_at?: string | null;
-    id: string;
-    permission?: 'view' | 'edit' | null;
-    shared_with_email?: string | null;
-    shared_with_user_id?: string | null;
-    users?: {
-      avatar_url?: string | null;
-      display_name?: string | null;
-      handle?: string | null;
-      id?: string | null;
-    } | null;
-    workspace_boards?: { id?: string | null; name?: string | null } | null;
-  }>) {
+  for (const row of boardShareRows) {
     const email = normalizeEmail(row.shared_with_email);
     const userId = row.shared_with_user_id ?? row.users?.id ?? null;
 
