@@ -1,6 +1,7 @@
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import { NextResponse } from 'next/server';
+import { findActiveStorefront } from '@/lib/active-storefront';
 import {
   getCmsWorkspaceAccess,
   hasCmsCommerceInsightsPermission,
@@ -47,14 +48,7 @@ export async function GET(request: Request) {
       .eq('archived', false);
     const productIds = (products ?? []).map((product) => product.id);
 
-    const { data: storefront } = await admin
-      .schema('private')
-      .from('inventory_storefronts')
-      .select('id, status')
-      .eq('ws_id', workspaceId)
-      .order('created_at', { ascending: true })
-      .limit(1)
-      .maybeSingle();
+    const storefront = await findActiveStorefront(admin, workspaceId);
 
     const [stockRows, listingRows] = await Promise.all([
       productIds.length

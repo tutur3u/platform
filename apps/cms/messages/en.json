@@ -5645,6 +5645,7 @@
       "storefront_publish_currency_mismatch": "This product was not published because the shop and the workspace use different currencies. Create the listing in Inventory and enter its price in the shop's currency.",
       "storefront_publish_description": "Add an inventory product to your public storefront.",
       "storefront_publish_failed": "This product was not published. Please try again.",
+      "storefront_publish_no_storefront": "This product was not published because this workspace has no active shop. Create one in Inventory, then publish the product again.",
       "storefront_publish_price_conflict": "This product was not published because its prices differ in Inventory. Create the listing in Inventory to choose the price.",
       "storefront_publish_price_missing": "This product was not published because it has no price above zero. Set its price in Inventory, then publish it again.",
       "storefront_publish_price_unavailable": "This product was not published because its price could not be read. Please try again.",

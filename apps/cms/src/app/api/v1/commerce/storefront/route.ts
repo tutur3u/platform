@@ -2,6 +2,7 @@ import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import { resolveListingPrice } from '@tuturuuu/utils/listing-price';
 import { NextResponse } from 'next/server';
+import { findActiveStorefront } from '@/lib/active-storefront';
 import {
   getCmsWorkspaceAccess,
   hasCmsCommerceStorefrontPublishPermission,
@@ -27,18 +28,6 @@ export interface CmsStorefrontOverview {
     status: string;
     visibility: string;
   } | null;
-}
-
-async function resolveStorefront(admin: TypedSupabaseClient, wsId: string) {
-  const { data } = await admin
-    .schema('private')
-    .from('inventory_storefronts')
-    .select('id, slug, name, status, currency, visibility')
-    .eq('ws_id', wsId)
-    .order('created_at', { ascending: true })
-    .limit(1)
-    .maybeSingle();
-  return data;
 }
 
 /**
@@ -92,7 +81,7 @@ export async function GET(request: Request) {
 
   try {
     const admin = (await createAdminClient()) as TypedSupabaseClient;
-    const storefront = await resolveStorefront(
+    const storefront = await findActiveStorefront(
       admin,
       access.normalizedWorkspaceId
     );
@@ -165,11 +154,12 @@ export async function POST(request: Request) {
     const admin = (await createAdminClient()) as TypedSupabaseClient;
     const workspaceId = access.normalizedWorkspaceId;
 
-    const storefront = await resolveStorefront(admin, workspaceId);
+    const storefront = await findActiveStorefront(admin, workspaceId);
     if (!storefront) {
-      return NextResponse.json(
-        { error: 'No storefront configured' },
-        { status: 409 }
+      return refusePublish(
+        'no_storefront',
+        'This workspace has no active storefront. Nothing was published.',
+        409
       );
     }
 

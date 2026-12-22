@@ -11,11 +11,13 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
 
 vi.mock('@/lib/external-projects/access', () => ({
   getCmsWorkspaceAccess: mocks.getCmsWorkspaceAccess,
+  hasCmsCommerceInsightsPermission: () => true,
   hasCmsCommerceStorefrontPublishPermission: () => true,
   hasCmsCommerceStorefrontReadPermission: () => true,
 }));
 
-import { POST } from './route';
+import { GET as getInsights } from '../insights/route';
+import { GET, POST } from './route';
 
 type Row = Record<string, unknown>;
 
@@ -29,12 +31,31 @@ const stock = (overrides: Row = {}): Row => ({
   ...overrides,
 });
 
+const shop = (overrides: Row = {}): Row => ({
+  created_at: '2026-01-01T00:00:00+00:00',
+  currency: 'USD',
+  deleted_at: null,
+  id: 'storefront-1',
+  status: 'published',
+  ws_id: 'ws-1',
+  ...overrides,
+});
+
+const closedShops: [string, Row][] = [
+  ['deleted', { deleted_at: '2026-02-01T00:00:00+00:00' }],
+  ['archived', { status: 'archived' }],
+];
+
 /** A query over in-memory rows that applies filters, order and limit. */
 function createQuery(source: Row[], error: { message: string } | null) {
   let rows = [...source];
   const query = {
     eq: (column: string, value: unknown) => {
       rows = rows.filter((row) => row[column] === value);
+      return query;
+    },
+    is: (column: string, value: unknown) => {
+      rows = rows.filter((row) => (row[column] ?? null) === value);
       return query;
     },
     limit: (count: number) => {
@@ -45,8 +66,14 @@ function createQuery(source: Row[], error: { message: string } | null) {
       data: error ? null : (rows[0] ?? null),
       error,
     }),
+    neq: (column: string, value: unknown) => {
+      rows = rows.filter((row) => row[column] !== value);
+      return query;
+    },
     order: (column: string) => {
-      rows.sort((left, right) => Number(left[column]) - Number(right[column]));
+      rows.sort((left, right) =>
+        String(left[column]).localeCompare(String(right[column]))
+      );
       return query;
     },
     select: () => query,
@@ -60,17 +87,19 @@ function setupStore({
   currency = 'USD',
   errors = {},
   stockRows,
+  storefronts = [shop({ currency })],
   workspaceCurrency = currency,
 }: {
   currency?: string;
   errors?: Record<string, { message: string }>;
   stockRows: Row[];
+  storefronts?: Row[];
   workspaceCurrency?: string | null;
 }) {
   const inserted: Row[] = [];
   const tables: Record<string, Row[]> = {
     inventory_products: stockRows,
-    inventory_storefronts: [{ currency, id: 'storefront-1', ws_id: 'ws-1' }],
+    inventory_storefronts: storefronts,
     workspace_configs: workspaceCurrency
       ? [{ id: 'DEFAULT_CURRENCY', value: workspaceCurrency, ws_id: 'ws-1' }]
       : [{ id: 'DEFAULT_CURRENCY', value: 'EUR', ws_id: 'ws-2' }],
@@ -149,6 +178,62 @@ describe('publishing a product to the storefront', () => {
 
     expect(response.status).toBe(503);
     expect(await response.json()).toMatchObject({ code: 'price_unavailable' });
+    expect(inserted).toEqual([]);
+  });
+
+  it.each(closedShops)('skips an older %s shop', async (_label, closed) => {
+    const inserted = setupStore({
+      stockRows: [stock()],
+      storefronts: [
+        shop({
+          created_at: '2026-03-01T00:00:00+00:00',
+          id: 'storefront-2',
+        }),
+        shop(closed),
+      ],
+    });
+
+    expect((await publish()).status).toBe(201);
+    expect(inserted).toEqual([
+      expect.objectContaining({ storefront_id: 'storefront-2' }),
+    ]);
+
+    const url = 'http://localhost/api/v1/commerce?wsId=ws-1';
+    const overview = await GET(new Request(url));
+    expect(await overview.json()).toMatchObject({
+      storefront: { id: 'storefront-2' },
+    });
+  });
+
+  it.each(closedShops)('finds no shop if it is %s', async (_label, closed) => {
+    const inserted = setupStore({
+      stockRows: [stock()],
+      storefronts: [shop(closed), shop({ id: 'other', ws_id: 'ws-2' })],
+    });
+
+    const response = await publish();
+
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ code: 'no_storefront' });
+    expect(inserted).toEqual([]);
+
+    const url = 'http://localhost/api/v1/commerce?wsId=ws-1';
+    const overview = await GET(new Request(url));
+    expect(await overview.json()).toEqual({ listings: [], storefront: null });
+    const insights = await getInsights(new Request(url));
+    expect(await insights.json()).toMatchObject({ hasStorefront: false });
+  });
+
+  it('does not report a failed shop read as no shop', async () => {
+    const inserted = setupStore({
+      errors: { inventory_storefronts: { message: 'read failed' } },
+      stockRows: [stock()],
+    });
+
+    const response = await publish();
+
+    expect(response.status).toBe(500);
+    expect(await response.json()).not.toHaveProperty('code');
     expect(inserted).toEqual([]);
   });
 
