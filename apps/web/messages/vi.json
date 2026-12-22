@@ -18203,7 +18203,7 @@
     "error_loading_workspace": "Đã xảy ra lỗi khi tải không gian làm việc",
     "failed_to_load_workspace": "Không thể tải không gian làm việc",
     "finance": {
-      "balance_mode_description": "Chọn hiển thị số dư ví và Tổng quan theo Sổ cái hoặc theo mốc Đã kiểm tra.",
+      "balance_mode_description": "Chọn hiển thị số dư ví theo Sổ cái hoặc theo mốc Đã kiểm tra. Không ảnh hưởng đến tổng thu, tổng chi và dòng tiền ở Tổng quan.",
       "debt_loan_categories": "Danh mục nợ & cho vay",
       "debt_loan_categories_description": "Cấu hình danh mục nào đại diện cho giao dịch nợ và cho vay",
       "default_category": "Danh mục mặc định",
@@ -23686,6 +23686,8 @@
     "transaction_count": "Giao dịch",
     "unresolved": "Chưa khớp",
     "variance": "Chênh lệch",
+    "wallet_balances_audited": "Số dư ví: Đã kiểm tra",
+    "wallet_balances_ledger": "Số dư ví: Sổ cái",
     "wallets_load_error": "Không thể tải ví cho lần kiểm tra này",
     "windows": "Khoảng"
   },

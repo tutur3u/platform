@@ -40,7 +40,6 @@ interface IncomeExpenseChartProps {
   currency?: string;
   title: string;
   interval: ChartInterval;
-  includeConfidential?: boolean;
   className?: string;
 }
 
@@ -51,16 +50,14 @@ export function IncomeExpenseChart({
   currency = 'USD',
   title,
   interval,
-  includeConfidential = true,
   className,
 }: IncomeExpenseChartProps) {
   const locale = useLocale();
   const t = useTranslations('transaction-data-table');
   const analyticsT = useTranslations('finance-analytics');
   const [viewMode, setViewMode] = useState<IncomeExpenseViewMode>('all');
-  const { isConfidential: areNumbersHidden } =
+  const { isConfidential: shouldHideAmounts } =
     useFinanceConfidentialVisibility();
-  const shouldHideAmounts = areNumbersHidden || !includeConfidential;
 
   const incomeColor = 'var(--chart-2)';
   const expenseColor = 'var(--chart-5)';

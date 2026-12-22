@@ -21,11 +21,9 @@ interface CategoryBreakdownChartControlsProps {
   displayRange: CategoryBreakdownDisplayRange;
   interval: ChartInterval;
   intervalLabels: Record<ChartInterval, string>;
-  isConfidential?: boolean;
   onIntervalChange: (interval: ChartInterval) => void;
   onNextPeriod: () => void;
   onPreviousPeriod: () => void;
-  onToggleConfidential?: () => void;
   onTransactionTypeChange: (transactionType: TransactionType) => void;
   showRangeControls?: boolean;
   transactionType: TransactionType;

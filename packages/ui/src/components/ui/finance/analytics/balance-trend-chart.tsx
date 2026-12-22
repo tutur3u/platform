@@ -48,9 +48,8 @@ export function BalanceTrendChart({
   const locale = useLocale();
   const walletT = useTranslations('wallet-data-table');
   const analyticsT = useTranslations('finance-analytics');
-  const { isConfidential: areNumbersHidden } =
+  const { isConfidential: shouldHideAmounts } =
     useFinanceConfidentialVisibility();
-  const shouldHideAmounts = areNumbersHidden || !includeConfidential;
 
   const balanceColor = 'var(--chart-1)';
   const positiveGradient = 'var(--chart-2)';

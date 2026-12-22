@@ -7562,7 +7562,7 @@
     "error_loading_workspace": "An error occurred while loading the workspace",
     "failed_to_load_workspace": "Failed to load workspace",
     "finance": {
-      "balance_mode_description": "Choose whether wallet balances and Overview show Ledger totals or Audited checkpoint totals.",
+      "balance_mode_description": "Choose whether wallet balances show Ledger totals or Audited checkpoint totals. Overview income, expense and cash-flow totals are not affected.",
       "debt_loan_categories": "Debt & Loan Categories",
       "debt_loan_categories_description": "Configure which categories represent debt and loan transactions",
       "default_category": "Default Category",
@@ -11193,6 +11193,8 @@
     "transaction_count": "Transactions",
     "unresolved": "Unresolved",
     "variance": "Variance",
+    "wallet_balances_audited": "Wallet balances: Audited",
+    "wallet_balances_ledger": "Wallet balances: Ledger",
     "wallets_load_error": "Failed to load wallets for this check",
     "windows": "Windows"
   },

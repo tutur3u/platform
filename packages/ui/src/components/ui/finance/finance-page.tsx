@@ -31,15 +31,6 @@ export default function FinancePage({
         : 'UTC',
   }).format(new Date());
   const { key, range } = resolvePeriod(searchParams, today);
-  const canConfidential = permissions.containsPermission(
-    'view_confidential_amount'
-  );
-  const confidentialParam =
-    searchParams.includeConfidential === 'true'
-      ? true
-      : searchParams.includeConfidential === 'false'
-        ? false
-        : undefined;
   return (
     <FinanceOverviewMetrics
       key={`${actorId}:${wsId}`}
@@ -53,9 +44,9 @@ export default function FinancePage({
         'view_confidential_description'
       )}
       canManage={permissions.containsPermission('manage_finance')}
-      canConfidential={canConfidential}
-      confidential={canConfidential && confidentialParam !== false}
-      confidentialOverride={confidentialParam}
+      canConfidential={permissions.containsPermission(
+        'view_confidential_amount'
+      )}
       preset={key}
       range={range}
     />

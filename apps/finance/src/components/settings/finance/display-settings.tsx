@@ -1,20 +1,28 @@
 'use client';
 
+import type { WorkspaceUser } from '@tuturuuu/types/primitives/WorkspaceUser';
 import { SettingItemTab } from '@tuturuuu/ui/custom/settings-item-tab';
 import { FinanceBalanceModeToggle } from '@tuturuuu/ui/finance/shared/balance-mode-toggle';
 import {
   useFinanceConfidentialVisibility,
   useFinanceIncludeConfidential,
-} from '@tuturuuu/ui/finance/shared/use-finance-confidential-visibility';
+} from '@tuturuuu/ui/finance/shared/charts/use-finance-confidential-visibility';
+import { useWorkspacePermission } from '@tuturuuu/ui/hooks/use-workspace-permission';
 import { Switch } from '@tuturuuu/ui/switch';
 import { useTranslations } from 'next-intl';
 
-export function FinanceDisplaySettings() {
+interface FinanceDisplaySettingsProps {
+  workspaceId: string;
+  user: WorkspaceUser | null;
+}
+
+export function FinanceDisplaySettings({
+  workspaceId,
+  user,
+}: FinanceDisplaySettingsProps) {
   const t = useTranslations();
   const { isConfidential, setConfidential } =
     useFinanceConfidentialVisibility();
-  const { includeConfidential, setIncludeConfidential } =
-    useFinanceIncludeConfidential();
 
   return (
     <div className="space-y-6">
@@ -29,16 +37,9 @@ export function FinanceDisplaySettings() {
         />
       </SettingItemTab>
 
-      <SettingItemTab
-        title={t('finance-overview.include-confidential')}
-        description={t('finance-overview.confidential-mode-tooltip')}
-      >
-        <Switch
-          aria-label={t('finance-overview.include-confidential')}
-          checked={includeConfidential}
-          onCheckedChange={setIncludeConfidential}
-        />
-      </SettingItemTab>
+      {user && (
+        <IncludeConfidentialSetting workspaceId={workspaceId} user={user} />
+      )}
 
       <SettingItemTab
         title={t('wallet-checkpoints.balance_mode')}
@@ -47,5 +48,38 @@ export function FinanceDisplaySettings() {
         <FinanceBalanceModeToggle />
       </SettingItemTab>
     </div>
+  );
+}
+
+/** Shown only once the viewer is known to hold `view_confidential_amount`. */
+function IncludeConfidentialSetting({
+  workspaceId,
+  user,
+}: {
+  workspaceId: string;
+  user: WorkspaceUser;
+}) {
+  const t = useTranslations();
+  const { includeConfidential, setIncludeConfidential } =
+    useFinanceIncludeConfidential();
+  const { hasPermission: canViewConfidentialAmount } = useWorkspacePermission({
+    wsId: workspaceId,
+    permission: 'view_confidential_amount',
+    user,
+  });
+
+  if (!canViewConfidentialAmount) return null;
+
+  return (
+    <SettingItemTab
+      title={t('finance-overview.include-confidential')}
+      description={t('finance-overview.confidential-mode-tooltip')}
+    >
+      <Switch
+        aria-label={t('finance-overview.include-confidential')}
+        checked={includeConfidential}
+        onCheckedChange={setIncludeConfidential}
+      />
+    </SettingItemTab>
   );
 }

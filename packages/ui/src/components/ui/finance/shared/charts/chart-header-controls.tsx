@@ -1,6 +1,6 @@
 'use client';
 
-import { ChevronLeft, ChevronRight, Eye, EyeOff } from '@tuturuuu/icons';
+import { ChevronLeft, ChevronRight } from '@tuturuuu/icons';
 import { useTranslations } from 'next-intl';
 import { Button } from '../../../button';
 import { FinanceSegmentedTabs } from '../segmented-tabs';
@@ -55,48 +55,12 @@ export function ChartPeriodNavigator({
   );
 }
 
-interface ChartNumbersVisibilityButtonProps {
-  isConfidential: boolean;
-  onToggle: () => void;
-}
-
-/** The chart-level Show/Hide numbers toggle, as a labelled icon button. */
-export function ChartNumbersVisibilityButton({
-  isConfidential,
-  onToggle,
-}: ChartNumbersVisibilityButtonProps) {
-  const t = useTranslations('transaction-data-table');
-  const label = isConfidential
-    ? t('show_confidential')
-    : t('hide_confidential');
-
-  return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon"
-      onClick={onToggle}
-      className="size-8 shrink-0"
-      title={label}
-      aria-label={label}
-    >
-      {isConfidential ? (
-        <EyeOff className="size-4" />
-      ) : (
-        <Eye className="size-4" />
-      )}
-    </Button>
-  );
-}
-
 interface IncomeExpenseChartControlsProps {
   canGoNext: boolean;
   /** Accessible name for the view tabs, usually the chart title. */
   chartLabel: string;
-  isConfidential?: boolean;
   onNextPeriod: () => void;
   onPreviousPeriod: () => void;
-  onToggleConfidential?: () => void;
   onViewModeChange: (viewMode: IncomeExpenseViewMode) => void;
   rangeLabel: string;
   viewMode: IncomeExpenseViewMode;

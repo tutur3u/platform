@@ -1,13 +1,12 @@
 'use client';
 
-import { Calendar, Eye, EyeOff } from '@tuturuuu/icons';
+import { Calendar } from '@tuturuuu/icons';
 import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
 import type {
   ChartInterval,
   DatePreset,
 } from '../../../../hooks/use-analytics-filters';
-import { Button } from '../../button';
 import {
   Select,
   SelectContent,
@@ -16,15 +15,12 @@ import {
   SelectValue,
 } from '../../select';
 import { ToggleGroup, ToggleGroupItem } from '../../toggle-group';
-import { Tooltip, TooltipContent, TooltipTrigger } from '../../tooltip';
 
 interface AnalyticsDateControlsProps {
   preset: DatePreset;
   interval: ChartInterval;
-  includeConfidential: boolean;
   onPresetChange: (preset: DatePreset) => void;
   onIntervalChange: (interval: ChartInterval) => void;
-  onConfidentialToggle: () => void;
   displayRange: string;
   className?: string;
 }
@@ -32,10 +28,8 @@ interface AnalyticsDateControlsProps {
 export function AnalyticsDateControls({
   preset,
   interval,
-  includeConfidential,
   onPresetChange,
   onIntervalChange,
-  onConfidentialToggle,
   displayRange,
   className,
 }: AnalyticsDateControlsProps) {
@@ -144,29 +138,6 @@ export function AnalyticsDateControls({
         <span className="hidden text-muted-foreground text-sm lg:inline">
           {displayRange}
         </span>
-
-        {/* Confidential toggle */}
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={onConfidentialToggle}
-              className="h-8 w-8"
-            >
-              {includeConfidential ? (
-                <Eye className="h-4 w-4" />
-              ) : (
-                <EyeOff className="h-4 w-4" />
-              )}
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>
-            {includeConfidential
-              ? t('hide-confidential')
-              : t('show-confidential')}
-          </TooltipContent>
-        </Tooltip>
       </div>
     </div>
   );

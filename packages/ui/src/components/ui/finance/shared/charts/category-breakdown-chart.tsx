@@ -44,8 +44,8 @@ export function CategoryBreakdownChart({
 }: CategoryBreakdownChartProps) {
   const locale = useLocale();
   const t = useTranslations();
-  const { isConfidential } = useFinanceConfidentialVisibility();
-  const shouldHideAmounts = isConfidential || !includeConfidential;
+  const { isConfidential: shouldHideAmounts } =
+    useFinanceConfidentialVisibility();
   const [showAll, setShowAll] = useState(false);
   const [dateOffset, setDateOffset] = useState(0);
   const [hiddenCategories, setHiddenCategories] = useState<Set<string>>(

@@ -41,6 +41,8 @@ export function ReportControls({
   const [draft, setDraft] = useState(range);
   function update(changes: Record<string, string | null>) {
     const next = new URLSearchParams(params.toString());
+    // Settings -> Finance owns this preference; drop it from old links.
+    next.delete('includeConfidential');
     for (const [k, v] of Object.entries(changes)) {
       if (v) next.set(k, v);
       else next.delete(k);
@@ -51,21 +53,16 @@ export function ReportControls({
   }
   const setDate = (key: keyof Period) => (date?: Date) =>
     setDraft((d) => ({ ...d, [key]: date ? format(date, 'yyyy-MM-dd') : '' }));
-  const modeLabel = mode === 'audited' ? tMode('audited') : tMode('ledger');
-  const modeAriaLabel =
-    mode === 'audited' ? tMode('audited_mode') : tMode('ledger_mode');
   return (
     <FinancePageHeader
       title={t('overview')}
       description={
         <span className="inline-flex flex-wrap items-center gap-2">
           <span>{label}</span>
-          <Badge
-            variant="secondary"
-            aria-label={modeAriaLabel}
-            title={modeAriaLabel}
-          >
-            {modeLabel}
+          <Badge variant="secondary">
+            {mode === 'audited'
+              ? tMode('wallet_balances_audited')
+              : tMode('wallet_balances_ledger')}
           </Badge>
         </span>
       }

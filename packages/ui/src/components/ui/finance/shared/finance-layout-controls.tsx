@@ -5,7 +5,6 @@ import { FinanceNumbersVisibilityToggle } from './numbers-visibility-toggle';
 
 interface FinanceLayoutControlsProps {
   className?: string;
-  financePrefix?: string;
 }
 
 export function FinanceLayoutControls({

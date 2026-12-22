@@ -88,7 +88,15 @@ export function SettingsDialog({
           label: t('settings.finance.general'),
           icon: DollarSign,
           description: t('settings.finance.general_description'),
-          keywords: ['Finance', 'General', 'Currency'],
+          keywords: [
+            'Finance',
+            'General',
+            'Currency',
+            'Hide numbers',
+            'Confidential',
+            'Ledger',
+            'Audited',
+          ],
         },
         ...(wsId
           ? [
@@ -245,7 +253,7 @@ export function SettingsDialog({
               {workspace.name || t('common.unnamed')}
             </span>
           </SettingItemTab>
-          <FinanceDisplaySettings />
+          <FinanceDisplaySettings workspaceId={workspace.id} user={user} />
         </SettingsSection>
       )}
 

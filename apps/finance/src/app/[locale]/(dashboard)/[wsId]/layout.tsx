@@ -140,7 +140,7 @@ export default async function Layout({ children, params }: LayoutProps) {
         >
           <FinanceDashboardProvider>
             <RealtimeLogProvider wsId={wsId}>
-              <FinanceLayoutControls financePrefix="" />
+              <FinanceLayoutControls />
               {children}
               <FinanceCommandProvider
                 wsId={wsId}

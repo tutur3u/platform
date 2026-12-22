@@ -6,6 +6,10 @@ import { Card, CardContent, CardHeader, CardTitle } from '@tuturuuu/ui/card';
 import { Skeleton } from '@tuturuuu/ui/skeleton';
 import { getCurrencyLocale } from '@tuturuuu/utils/currencies';
 import { useTranslations } from 'next-intl';
+import {
+  FINANCE_HIDDEN_AMOUNT,
+  useFinanceConfidentialVisibility,
+} from '../shared/use-finance-confidential-visibility';
 
 function formatCurrency(value: number, currency: string) {
   return new Intl.NumberFormat(getCurrencyLocale(currency), {
@@ -29,6 +33,8 @@ export function InventoryProviderSummary({
   wsId: string;
 }) {
   const t = useTranslations('inventory-finance-reconciliation');
+  const { isConfidential: areNumbersHidden } =
+    useFinanceConfidentialVisibility();
   const { data, isLoading } = useQuery({
     enabled: canManageFinance,
     queryKey: [
@@ -56,6 +62,8 @@ export function InventoryProviderSummary({
   const amount = (
     values: Array<{ amount: number; currency: string }> | undefined
   ) => values?.find((item) => item.currency === currency)?.amount ?? 0;
+  const money = (value: number) =>
+    areNumbersHidden ? FINANCE_HIDDEN_AMOUNT : formatCurrency(value, currency);
   const rows = [
     { label: t('gross_provider_sales'), value: amount(summary?.grossSales) },
     { label: t('refunds'), value: amount(summary?.refunds) },
@@ -83,9 +91,7 @@ export function InventoryProviderSummary({
           {rows.map((row) => (
             <div className="rounded-xl border bg-muted/20 p-4" key={row.label}>
               <p className="text-muted-foreground text-xs">{row.label}</p>
-              <p className="mt-1 font-semibold text-lg">
-                {formatCurrency(row.value, currency)}
-              </p>
+              <p className="mt-1 font-semibold text-lg">{money(row.value)}</p>
             </div>
           ))}
         </div>
@@ -98,7 +104,7 @@ export function InventoryProviderSummary({
               <p className="mt-2 text-muted-foreground text-sm">
                 {t('net_provider_sales')}{' '}
                 <span className="font-medium text-foreground">
-                  {formatCurrency(amount(provider.netSales), currency)}
+                  {money(amount(provider.netSales))}
                 </span>
               </p>
             </div>

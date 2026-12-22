@@ -83,7 +83,7 @@ export default async function FinanceLayout({
   return (
     <>
       <Navigation navLinks={navLinks} />
-      <FinanceLayoutControls financePrefix={financePrefix} />
+      <FinanceLayoutControls />
       {children}
       <QuickActions wsId={wsId} />
     </>

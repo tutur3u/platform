@@ -15,6 +15,10 @@ import { Skeleton } from '@tuturuuu/ui/skeleton';
 import { getCurrencyLocale } from '@tuturuuu/utils/currencies';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
+import {
+  FINANCE_HIDDEN_AMOUNT,
+  useFinanceConfidentialVisibility,
+} from '../../shared/use-finance-confidential-visibility';
 
 export function InventoryWalletContribution({
   currency,
@@ -26,6 +30,8 @@ export function InventoryWalletContribution({
   wsId: string;
 }) {
   const t = useTranslations('inventory-finance-reconciliation');
+  const { isConfidential: areNumbersHidden } =
+    useFinanceConfidentialVisibility();
   const [provider, setProvider] = useState('all');
   const { data, isLoading } = useQuery({
     queryKey: ['inventory-wallet-contribution', wsId, walletId, provider],
@@ -60,10 +66,12 @@ export function InventoryWalletContribution({
           {t('wallet_contribution_description')}
         </p>
         <p className="mt-2 font-bold text-2xl">
-          {new Intl.NumberFormat(getCurrencyLocale(currency), {
-            currency,
-            style: 'currency',
-          }).format(net)}
+          {areNumbersHidden
+            ? FINANCE_HIDDEN_AMOUNT
+            : new Intl.NumberFormat(getCurrencyLocale(currency), {
+                currency,
+                style: 'currency',
+              }).format(net)}
         </p>
       </div>
       <Select value={provider} onValueChange={setProvider}>

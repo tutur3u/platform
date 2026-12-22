@@ -13,6 +13,7 @@ import { CategoryBreakdownChart } from '../shared/charts/category-breakdown-char
 import {
   FINANCE_HIDDEN_AMOUNT,
   useFinanceConfidentialVisibility,
+  useFinanceIncludeConfidential,
 } from '../shared/use-finance-confidential-visibility';
 import { FinancePageHeader, FinancePanel } from '../shared/finance-page';
 import { AnalyticsDateControls } from './analytics-date-controls';
@@ -33,6 +34,7 @@ export default function AnalyticsPage({
 }: AnalyticsPageProps) {
   const t = useTranslations('finance-analytics');
   const filters = useAnalyticsFilters({ preset: '30d' });
+  const { includeConfidential } = useFinanceIncludeConfidential();
   const summaryInterval = filters.interval === 'monthly' ? 'monthly' : 'daily';
 
   const {
@@ -46,12 +48,12 @@ export default function AnalyticsPage({
       summaryInterval,
       filters.apiDateRange.startDate,
       filters.apiDateRange.endDate,
-      filters.includeConfidential,
+      includeConfidential,
     ],
     queryFn: () =>
       listFinanceIncomeExpenseSummary(wsId, {
         endDate: filters.apiDateRange.endDate,
-        includeConfidential: filters.includeConfidential,
+        includeConfidential,
         interval: summaryInterval,
         startDate: filters.apiDateRange.startDate,
       }),
@@ -89,10 +91,8 @@ export default function AnalyticsPage({
         <AnalyticsDateControls
           preset={filters.preset}
           interval={filters.interval}
-          includeConfidential={filters.includeConfidential}
           onPresetChange={filters.setPreset}
           onIntervalChange={filters.setInterval}
-          onConfidentialToggle={filters.toggleConfidential}
           displayRange={displayRange}
         />
       </FinancePanel>
@@ -113,14 +113,13 @@ export default function AnalyticsPage({
           currency={currency}
           title={t('income-vs-expense')}
           interval={filters.interval}
-          includeConfidential={filters.includeConfidential}
         />
 
         {/* Category Breakdown Chart */}
         <CategoryBreakdownChart
           wsId={wsId}
           currency={currency}
-          includeConfidential={filters.includeConfidential}
+          includeConfidential={includeConfidential}
         />
 
         {/* Balance Trend Chart */}
@@ -129,7 +128,7 @@ export default function AnalyticsPage({
           currency={currency}
           startDate={filters.apiDateRange.startDate}
           endDate={filters.apiDateRange.endDate}
-          includeConfidential={filters.includeConfidential}
+          includeConfidential={includeConfidential}
           title={t('balance-trend')}
         />
 
@@ -139,7 +138,6 @@ export default function AnalyticsPage({
           isLoading={isSummaryLoading}
           error={summaryError}
           currency={currency}
-          includeConfidential={filters.includeConfidential}
         />
       </div>
     </div>
@@ -151,7 +149,6 @@ interface SpendingTrendsSummaryProps {
   isLoading: boolean;
   error?: Error | null;
   currency: string;
-  includeConfidential: boolean;
 }
 
 function SpendingTrendsSummary({
@@ -159,13 +156,11 @@ function SpendingTrendsSummary({
   isLoading,
   error,
   currency,
-  includeConfidential,
 }: SpendingTrendsSummaryProps) {
   const t = useTranslations('finance-analytics');
-  const { isConfidential: areNumbersHidden } =
+  const { isConfidential: shouldHideAmounts } =
     useFinanceConfidentialVisibility();
   const locale = currency === 'VND' ? 'vi-VN' : 'en-US';
-  const shouldHideAmounts = areNumbersHidden || !includeConfidential;
 
   const formatValue = (value: number) => {
     return new Intl.NumberFormat(locale, {

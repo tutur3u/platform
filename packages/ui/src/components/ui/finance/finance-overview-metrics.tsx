@@ -43,8 +43,6 @@ interface Props {
   canViewInvoices: boolean;
   canViewDescription: boolean;
   canConfidential: boolean;
-  confidential: boolean;
-  confidentialOverride?: boolean;
   preset: Preset;
   range: Period;
 }
@@ -96,8 +94,6 @@ export function FinanceOverviewMetrics(props: Props) {
     canViewInvoices,
     canViewDescription,
     canConfidential,
-    confidential: initialConfidential,
-    confidentialOverride,
     actorId,
   } = props;
   const [currency, setCurrency] = useState(defaultCurrency);
@@ -107,13 +103,8 @@ export function FinanceOverviewMetrics(props: Props) {
   const t = useReportTranslation();
   const locale = useLocale();
   const { isConfidential: hidden } = useFinanceConfidentialVisibility();
-  const { includeConfidential: includeConfidentialPref } =
-    useFinanceIncludeConfidential();
-  const confidential =
-    canConfidential &&
-    (confidentialOverride !== undefined
-      ? confidentialOverride
-      : initialConfidential && includeConfidentialPref);
+  const { includeConfidential } = useFinanceIncludeConfidential();
+  const confidential = canConfidential && includeConfidential;
   const formatter = new Intl.NumberFormat(locale, {
     style: 'currency',
     currency,

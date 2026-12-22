@@ -23,15 +23,12 @@ export interface AnalyticsFiltersState {
   dateRange: DateRange;
   preset: DatePreset;
   interval: ChartInterval;
-  includeConfidential: boolean;
 }
 
 export interface AnalyticsFiltersActions {
   setDateRange: (range: DateRange) => void;
   setPreset: (preset: DatePreset) => void;
   setInterval: (interval: ChartInterval) => void;
-  setIncludeConfidential: (include: boolean) => void;
-  toggleConfidential: () => void;
   reset: () => void;
 }
 
@@ -134,7 +131,6 @@ const DEFAULT_STATE: AnalyticsFiltersState = {
   dateRange: getPresetRange('30d'),
   preset: '30d',
   interval: 'daily',
-  includeConfidential: true,
 };
 
 export function useAnalyticsFilters(
@@ -172,17 +168,6 @@ export function useAnalyticsFilters(
 
   const setInterval = useCallback((interval: ChartInterval) => {
     setState((prev) => ({ ...prev, interval }));
-  }, []);
-
-  const setIncludeConfidential = useCallback((includeConfidential: boolean) => {
-    setState((prev) => ({ ...prev, includeConfidential }));
-  }, []);
-
-  const toggleConfidential = useCallback(() => {
-    setState((prev) => ({
-      ...prev,
-      includeConfidential: !prev.includeConfidential,
-    }));
   }, []);
 
   const reset = useCallback(() => {
@@ -228,13 +213,10 @@ export function useAnalyticsFilters(
     dateRange: state.dateRange,
     preset: state.preset,
     interval: state.interval,
-    includeConfidential: state.includeConfidential,
     // Actions
     setDateRange,
     setPreset,
     setInterval,
-    setIncludeConfidential,
-    toggleConfidential,
     reset,
     // Computed
     displayRange,
