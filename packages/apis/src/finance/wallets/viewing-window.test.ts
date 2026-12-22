@@ -36,6 +36,9 @@ const RECENT = '33333333-3333-4333-8333-333333333333';
 const OLD = '44444444-4444-4444-8444-444444444444';
 const OLDER = '55555555-5555-4555-8555-555555555555';
 
+// PostgREST returns at most this many rows (max_rows in supabase/config.toml).
+const MAX_ROWS = 1000;
+
 const daysAgo = (days: number) =>
   new Date(Date.now() - days * 86_400_000).toISOString();
 
@@ -57,7 +60,10 @@ function query(table: string) {
         (row) => !rows.includes(row)
       );
     }
-    return { data: rows.map((row) => ({ ...row, ...patch })), error: null };
+    return {
+      data: rows.slice(0, MAX_ROWS).map((row) => ({ ...row, ...patch })),
+      error: null,
+    };
   };
   const single = async () => {
     const { data, error } = result();
@@ -380,6 +386,73 @@ it('leaves checkpoint data out of the detail when the window lookup fails', asyn
     vi.doUnmock('./wallet-access');
     vi.resetModules();
   }
+});
+
+describe('a quiet wallet beside a busy one', () => {
+  const QUIET = PRIVATE;
+
+  // Fills the busy wallet with checkpoints newer than the quiet wallet's.
+  function fill(count: number) {
+    state.rows.workspace_wallet_checkpoints = [
+      ...Array.from({ length: count }, (_, index) =>
+        checkpoint(`busy-${index}`, 1 + index / 1000)
+      ),
+      checkpoint('quiet-latest', 5, QUIET),
+      checkpoint('quiet-older', 6, QUIET),
+    ];
+  }
+
+  async function readSummary() {
+    const { GET } = await import('./checkpoints/route.js');
+    return (await GET(new Request(url), params())).json();
+  }
+
+  const bothWallets = {
+    latest_checkpoints: [{ id: 'busy-0' }, { id: 'quiet-latest' }],
+    totals_by_currency: [
+      {
+        actual_total: 1300,
+        checkpoint_count: 2,
+        currency: 'USD',
+        ledger_total: 1600,
+        variance_total: -300,
+      },
+    ],
+  };
+
+  it('counts both in the summary when one fills the row limit', async () => {
+    state.granted.push('manage_finance');
+    fill(MAX_ROWS);
+
+    expect(await readSummary()).toMatchObject(bothWallets);
+  });
+
+  it('counts and lists both in the history when one fills the page', async () => {
+    state.granted.push('manage_finance');
+    // The page holds 25 rows for each of the two wallets.
+    fill(50);
+
+    const history = await readHistory();
+    expect(history).toMatchObject(bothWallets);
+    expect(history.checkpoints).toHaveLength(51);
+    expect(history.checkpoints.at(-1)).toMatchObject({ id: 'quiet-latest' });
+  });
+
+  it('keeps each wallet inside its own viewing window', async () => {
+    state.rows.workspace_role_wallet_whitelist?.push({
+      custom_days: null,
+      role_id: 'role-1',
+      viewing_window: '3_days',
+      wallet_id: QUIET,
+    });
+    fill(50);
+
+    for (const body of [await readSummary(), await readHistory()]) {
+      expect(body.latest_checkpoints).toMatchObject([{ id: 'busy-0' }]);
+      expect(body.totals_by_currency).toMatchObject([{ checkpoint_count: 1 }]);
+      expect(JSON.stringify(body)).not.toContain('quiet-');
+    }
+  });
 });
 
 describe('checkpoint writes outside the window', () => {

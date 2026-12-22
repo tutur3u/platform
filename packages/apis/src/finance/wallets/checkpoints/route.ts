@@ -3,9 +3,8 @@ import type { FinanceRouteAuthContext } from '../../request-access';
 import { getAccessibleWallets, getWalletRouteContext } from '../wallet-access';
 import {
   canAccessCheckpointAt,
-  filterCheckpointRowsByWindow,
-  getOldestCheckpointWindowStart,
   listAccessibleCheckpointWallets,
+  listLatestCheckpointRows,
 } from './access';
 import {
   checkpointDatabaseErrorResponse,
@@ -16,7 +15,6 @@ import {
   parseJsonBody,
   summarizeCheckpointTotals,
   validationErrorResponse,
-  WALLET_CHECKPOINT_SELECT,
 } from './helpers';
 import { walletCheckpointBatchCreateSchema } from './schema';
 import type { WalletCheckpointRow } from './types';
@@ -57,25 +55,17 @@ export async function GET(
       });
     }
 
-    let checkpointQuery = access.context.sbAdmin
-      .schema('private')
-      .from('workspace_wallet_checkpoints')
-      .select(WALLET_CHECKPOINT_SELECT)
-      .in('wallet_id', walletIds);
-
-    const oldestWindowStart = getOldestCheckpointWindowStart(
-      windowStartsByWalletId
-    );
-    if (oldestWindowStart) {
-      checkpointQuery = checkpointQuery.gte('checked_at', oldestWindowStart);
-    }
-
-    const { data, error } = await checkpointQuery
-      .order('checked_at', { ascending: false })
-      .order('created_at', { ascending: false });
-
-    if (error) {
-      if (isCheckpointStorageMissing(error)) {
+    let latestRows: WalletCheckpointRow[];
+    try {
+      latestRows = await listLatestCheckpointRows({
+        sbAdmin: access.context.sbAdmin,
+        walletIds,
+        windowStartsByWalletId,
+      });
+    } catch (error) {
+      if (
+        isCheckpointStorageMissing(error as { code?: string; message?: string })
+      ) {
         return NextResponse.json({
           latest_checkpoints: [],
           totals_by_currency: [],
@@ -89,19 +79,8 @@ export async function GET(
       );
     }
 
-    const checkpointRows = filterCheckpointRowsByWindow(
-      (data ?? []) as WalletCheckpointRow[],
-      windowStartsByWalletId
-    );
-    const latestRows = new Map<string, WalletCheckpointRow>();
-    for (const row of checkpointRows) {
-      if (!latestRows.has(row.wallet_id)) {
-        latestRows.set(row.wallet_id, row);
-      }
-    }
-
     const latestCheckpoints = await Promise.all(
-      [...latestRows.values()].map(async (row) =>
+      latestRows.map(async (row) =>
         normalizeCheckpoint(
           row,
           await getLedgerBalanceForCheckpointRead({

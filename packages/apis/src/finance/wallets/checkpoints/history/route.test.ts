@@ -106,6 +106,11 @@ function createPrivateClient({
 
     if (table === 'workspace_wallet_checkpoints') {
       const checkpointOrder = vi.fn().mockReturnValue({
+        // The latest checkpoint of one wallet.
+        limit: vi.fn().mockResolvedValue({
+          data: checkpointError ? null : checkpointRows.slice(0, 1),
+          error: checkpointError ?? null,
+        }),
         order: vi.fn().mockReturnValue({
           limit: vi.fn().mockResolvedValue({
             data: checkpointError ? null : checkpointRows,
@@ -119,6 +124,10 @@ function createPrivateClient({
 
       return {
         select: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            gte: checkpointGte,
+            order: checkpointOrder,
+          }),
           in: vi.fn().mockReturnValue({
             gte: checkpointGte,
             order: checkpointOrder,

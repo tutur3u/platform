@@ -1,4 +1,4 @@
-import { normalizeSummaryWallet } from './helpers';
+import { normalizeSummaryWallet, WALLET_CHECKPOINT_SELECT } from './helpers';
 import type {
   WalletCheckpointAuditStatus,
   WalletCheckpointInterval,
@@ -371,6 +371,51 @@ export function limitToCheckpointWindow<
   T extends { gte: (column: string, value: string) => T },
 >(query: T, windowStart: string | undefined): T {
   return windowStart ? query.gte('checked_at', windowStart) : query;
+}
+
+/**
+ * Each wallet's latest checkpoint inside its viewing window, newest first.
+ * Every wallet has its own query. One query for all of them shares a single
+ * row limit, and a busy wallet can fill it and hide a quiet one.
+ */
+export async function listLatestCheckpointRows({
+  sbAdmin,
+  walletIds,
+  windowStartsByWalletId,
+}: {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  sbAdmin: any;
+  walletIds: string[];
+  windowStartsByWalletId: Map<string, string>;
+}): Promise<WalletCheckpointRow[]> {
+  const rows = await Promise.all(
+    walletIds.map(async (walletId) => {
+      const { data, error } = await limitToCheckpointWindow(
+        sbAdmin
+          .schema('private')
+          .from('workspace_wallet_checkpoints')
+          .select(WALLET_CHECKPOINT_SELECT)
+          .eq('wallet_id', walletId),
+        windowStartsByWalletId.get(walletId)
+      )
+        .order('checked_at', { ascending: false })
+        .limit(1);
+
+      if (error) {
+        throw error;
+      }
+
+      return (data ?? []) as WalletCheckpointRow[];
+    })
+  );
+
+  return sortNewestFirst(rows.flat());
+}
+
+export function sortNewestFirst<T extends { checked_at: string }>(rows: T[]) {
+  return rows.sort(
+    (a, b) => Date.parse(b.checked_at) - Date.parse(a.checked_at)
+  );
 }
 
 /** Whether the member may see checkpoint data for this wallet at this time. */
