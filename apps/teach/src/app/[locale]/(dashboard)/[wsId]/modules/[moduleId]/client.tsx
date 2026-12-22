@@ -26,7 +26,7 @@ import {
 import { listWorkspaceCourseTests } from '@tuturuuu/internal-api';
 import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { CourseMembersPanel } from '@/components/teach-operations/course-members-panel';
 import { CourseStudentPerformancePanel } from '@/components/teach-operations/course-student-performance-panel';
 import { AiGenerateDialog } from './ai-generate-dialog';
@@ -104,13 +104,28 @@ export function ModuleDetailClient({
     node?.focus();
   }, []);
 
+  // Set at once, so a double Enter adds one section.
+  const isAddingSection = useRef(false);
+
+  function closeAddSection() {
+    setAddingSectionName('');
+    setShowAddSection(false);
+  }
+
+  function cancelAddSection() {
+    if (!isAddingSection.current) closeAddSection();
+  }
+
   function commitAddSection() {
     const trimmed = addingSectionName.trim();
-    if (trimmed) {
-      createGroup.mutate(trimmed);
-      setAddingSectionName('');
-      setShowAddSection(false);
-    }
+    if (!trimmed || isAddingSection.current) return;
+    isAddingSection.current = true;
+    createGroup.mutate(trimmed, {
+      onSuccess: closeAddSection,
+      onSettled: () => {
+        isAddingSection.current = false;
+      },
+    });
   }
 
   // ─── Drag handlers ────────────────────────────────────────────────────────────
@@ -332,14 +347,12 @@ export function ModuleDetailClient({
                       ref={sectionInputRef}
                       className="rounded-lg border border-border bg-background px-3 py-1.5 text-sm outline-none focus:border-primary"
                       placeholder="Section name…"
+                      readOnly={createGroup.isPending}
                       value={addingSectionName}
                       onChange={(e) => setAddingSectionName(e.target.value)}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter') commitAddSection();
-                        if (e.key === 'Escape') {
-                          setAddingSectionName('');
-                          setShowAddSection(false);
-                        }
+                        if (e.key === 'Escape') cancelAddSection();
                       }}
                     />
                     <button
@@ -354,10 +367,7 @@ export function ModuleDetailClient({
                     </button>
                     <button
                       className="whitespace-nowrap rounded-lg border border-border bg-card px-3 py-1.5 font-bold text-sm"
-                      onClick={() => {
-                        setAddingSectionName('');
-                        setShowAddSection(false);
-                      }}
+                      onClick={cancelAddSection}
                       type="button"
                     >
                       Cancel
@@ -426,7 +436,7 @@ export function ModuleDetailClient({
                           wsId={wsId}
                           courseId={courseId}
                           onAddModule={(moduleGroupId, name) =>
-                            createModule.mutate({ moduleGroupId, name })
+                            createModule.mutateAsync({ moduleGroupId, name })
                           }
                           onDeleteGroup={(id) => deleteGroup.mutate(id)}
                           onRenameGroup={(id, title) =>
