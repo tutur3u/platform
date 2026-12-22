@@ -184,29 +184,40 @@ select is(
   60::numeric, 'spending trends: only visible amounts');
 select results_eq(
   $$select category_name, sum(total) from public.get_category_breakdown(
+      '82230000-0000-4000-8000-000000000010', null::timestamptz, null::timestamptz, true, 'expense', 'monthly', false, 'UTC', null::uuid[])
+    group by 1 order by 1$$,
+  $$values ('Food'::text, 40::numeric), ('Uncategorized'::text, 20::numeric)$$,
+  'current breakdown: only visible amounts and categories');
+reset role;
+
+-- Every overload has defaults, so a call with fewer arguments fits more than one.
+-- A unique name selects the older versions.
+alter function public.get_category_breakdown(uuid,timestamptz,timestamptz,boolean,text,text) rename to vis_category_breakdown_6;
+alter function public.get_category_breakdown(uuid,timestamptz,timestamptz,boolean,text,text,boolean) rename to vis_category_breakdown_7;
+alter function public.get_monthly_category_breakdown(uuid,timestamptz,timestamptz,boolean) rename to vis_monthly_category_breakdown_4;
+set local role authenticated;
+select results_eq(
+  $$select category_name, sum(total) from public.vis_category_breakdown_6(
       '82230000-0000-4000-8000-000000000010', null::timestamptz, null::timestamptz, true, 'expense', 'monthly')
     group by 1 order by 1$$,
   $$values ('Food'::text, 40::numeric), ('Uncategorized'::text, 20::numeric)$$,
   'older breakdown (6 arguments): only visible amounts and categories');
 select results_eq(
-  $$select category_name, sum(total) from public.get_category_breakdown(
+  $$select category_name, sum(total) from public.vis_category_breakdown_7(
       '82230000-0000-4000-8000-000000000010', null::timestamptz, null::timestamptz, true, 'expense', 'monthly', true)
     group by 1 order by 1$$,
   $$values ('Food'::text, 40::numeric), ('Uncategorized'::text, 20::numeric)$$,
   'older breakdown (7 arguments): only visible amounts and categories');
 select results_eq(
-  $$select category_name, sum(total) from public.get_category_breakdown(
-      '82230000-0000-4000-8000-000000000010', null::timestamptz, null::timestamptz, true, 'expense', 'monthly', false, 'UTC', null::uuid[])
-    group by 1 order by 1$$,
-  $$values ('Food'::text, 40::numeric), ('Uncategorized'::text, 20::numeric)$$,
-  'current breakdown: only visible amounts and categories');
-select results_eq(
-  $$select category_name, sum(total) from public.get_monthly_category_breakdown(
+  $$select category_name, sum(total) from public.vis_monthly_category_breakdown_4(
       '82230000-0000-4000-8000-000000000010', null::timestamptz, null::timestamptz, true)
     group by 1 order by 1$$,
   $$values ('Food'::text, 40::numeric), ('Uncategorized'::text, 20::numeric)$$,
   'older monthly breakdown: only visible amounts and categories');
 reset role;
+alter function public.vis_category_breakdown_6(uuid,timestamptz,timestamptz,boolean,text,text) rename to get_category_breakdown;
+alter function public.vis_category_breakdown_7(uuid,timestamptz,timestamptz,boolean,text,text,boolean) rename to get_category_breakdown;
+alter function public.vis_monthly_category_breakdown_4(uuid,timestamptz,timestamptz,boolean) rename to get_monthly_category_breakdown;
 
 -- An expense-only member sees no income, and no closed wallet.
 select pg_temp.vis_as('authenticated', 6);
