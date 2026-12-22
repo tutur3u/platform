@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(23);
+select plan(26);
 
 create function pg_temp.tot(n integer) returns uuid language sql immutable
 as $$ select ('00223021-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid $$;
@@ -65,6 +65,24 @@ select is(
   (select row->>'amount' from public.get_transactions_by_period('00223021-0000-4000-8000-000000000010', 'monthly'),
     jsonb_array_elements(transactions) row where row->>'id' = '00223021-0000-4000-8000-000000000034')::numeric,
   -2::numeric, 'periods: rows keep the amount of their own wallet');
+
+select results_eq(
+  $$select total_transactions, total_income, total_expense, has_redacted_amounts
+    from public.get_transaction_stats('00223021-0000-4000-8000-000000000010', p_transaction_type => 'income')$$,
+  $$values (2::bigint, 1000000::numeric, 0::numeric, false)$$,
+  'stats: a converted expense does not mark a total of income');
+select results_eq(
+  $$select total_transactions, total_income, total_expense, has_redacted_amounts
+    from public.get_transaction_stats('00223021-0000-4000-8000-000000000010', p_transaction_type => 'expense')$$,
+  $$values (3::bigint, 0::numeric, -150000::numeric, true)$$,
+  'stats: a converted expense marks a total of expenses');
+select results_eq(
+  $$select income.transaction_count, income.total_expense, income.has_redacted_amounts, jsonb_array_length(income.transactions),
+      expense.transaction_count, expense.total_income, expense.has_redacted_amounts, jsonb_array_length(expense.transactions)
+    from public.get_transactions_by_period('00223021-0000-4000-8000-000000000010', 'monthly', p_transaction_type => 'income') income,
+      public.get_transactions_by_period('00223021-0000-4000-8000-000000000010', 'monthly', p_transaction_type => 'expense') expense$$,
+  $$values (2::bigint, 0::numeric, false, 2, 3::bigint, 0::numeric, true, 3)$$,
+  'periods: the same rule for a type');
 
 select results_eq(
   $$select category_name, sum(total) from public.get_category_breakdown(

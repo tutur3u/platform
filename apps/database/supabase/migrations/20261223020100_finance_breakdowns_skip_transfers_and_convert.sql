@@ -2,8 +2,8 @@
 -- so they leave transfers out and convert mixed currencies, like the statistics.
 --
 -- Signatures and grants are unchanged. Safe to apply again. No table, row or
--- policy changes. Rollback: apply the bodies of
--- 20261223001600_finance_breakdowns_use_visibility_rule.sql.
+-- policy changes. Rollback: the file with this name in apps/database/rollbacks,
+-- before the one of 20261223012200.
 
 set local lock_timeout = '5s';
 

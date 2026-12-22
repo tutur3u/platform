@@ -10,8 +10,8 @@
 --
 -- Requires 20261223001500_finance_transaction_visibility_rule.sql. Signatures
 -- and grants of the public functions are unchanged. Safe to apply again. No
--- row or policy changes. Rollback: apply the bodies of
--- 20261223001700_finance_transaction_reads_use_visibility_rule.sql.
+-- row or policy changes. Rollback: the file with this name in
+-- apps/database/rollbacks, after the one of 20261223020100.
 
 set local lock_timeout = '5s';
 
@@ -147,18 +147,22 @@ begin
 
   return query
   select
-    count(*),
-    coalesce(sum(txn.flow_amount) filter (where txn.flow_amount > 0), 0),
-    coalesce(sum(txn.flow_amount) filter (where txn.flow_amount < 0), 0),
-    coalesce(sum(txn.flow_amount), 0),
-    coalesce(bool_or(txn.flow_estimated), false)
+    count(*) filter (where typed.matches),
+    coalesce(sum(txn.flow_amount) filter (where typed.matches and txn.flow_amount > 0), 0),
+    coalesce(sum(txn.flow_amount) filter (where typed.matches and txn.flow_amount < 0), 0),
+    coalesce(sum(txn.flow_amount) filter (where typed.matches), 0),
+    -- The type of a hidden amount is not known to the member, so it always
+    -- counts here. A converted amount counts only when it is in the total.
+    coalesce(bool_or(txn.flow_estimated and (txn.amount_hidden or typed.matches)), false)
   from private.visible_finance_flows(
     p_ws_id, p_user_id, false, p_wallet_ids
   ) txn
-  where (p_transaction_type is null
+  cross join lateral (
+    select p_transaction_type is null
       or (p_transaction_type = 'income' and txn.amount > 0)
-      or (p_transaction_type = 'expense' and txn.amount < 0))
-    and (p_wallet_ids is null or txn.wallet_id = any(p_wallet_ids))
+      or (p_transaction_type = 'expense' and txn.amount < 0) as matches
+  ) typed
+  where (p_wallet_ids is null or txn.wallet_id = any(p_wallet_ids))
     and (p_category_ids is null or txn.category_id = any(p_category_ids))
     and (p_creator_ids is null
       or txn.creator_id = any(p_creator_ids)
@@ -249,14 +253,14 @@ begin
   with filtered as (
     select
       txn.*,
-      date_trunc(v_unit, txn.taken_at at time zone v_timezone) as period_bucket
+      date_trunc(v_unit, txn.taken_at at time zone v_timezone) as period_bucket,
+      p_transaction_type is null
+        or (p_transaction_type = 'income' and txn.amount > 0)
+        or (p_transaction_type = 'expense' and txn.amount < 0) as matches_type
     from private.visible_finance_flows(
       p_ws_id, p_user_id, false, p_wallet_ids
     ) txn
-    where (p_transaction_type is null
-        or (p_transaction_type = 'income' and txn.amount > 0)
-        or (p_transaction_type = 'expense' and txn.amount < 0))
-      and (p_wallet_ids is null or txn.wallet_id = any(p_wallet_ids))
+    where (p_wallet_ids is null or txn.wallet_id = any(p_wallet_ids))
       and (p_category_ids is null or txn.category_id = any(p_category_ids))
       and (p_creator_ids is null
         or txn.creator_id = any(p_creator_ids)
@@ -273,11 +277,11 @@ begin
   periods as (
     select
       txn.period_bucket,
-      count(*) as tx_count,
-      coalesce(sum(txn.flow_amount) filter (where txn.flow_amount > 0), 0) as income,
-      coalesce(sum(txn.flow_amount) filter (where txn.flow_amount < 0), 0) as expense,
-      coalesce(sum(txn.flow_amount), 0) as net,
-      bool_or(txn.flow_estimated) as has_redacted,
+      count(*) filter (where txn.matches_type) as tx_count,
+      coalesce(sum(txn.flow_amount) filter (where txn.matches_type and txn.flow_amount > 0), 0) as income,
+      coalesce(sum(txn.flow_amount) filter (where txn.matches_type and txn.flow_amount < 0), 0) as expense,
+      coalesce(sum(txn.flow_amount) filter (where txn.matches_type), 0) as net,
+      bool_or(txn.flow_estimated and (txn.amount_hidden or txn.matches_type)) as has_redacted,
       jsonb_agg(
         jsonb_build_object(
           'id', txn.id,
@@ -299,9 +303,11 @@ begin
           'is_description_confidential', txn.is_description_confidential,
           'is_category_confidential', txn.is_category_confidential
         ) order by txn.taken_at desc, txn.created_at desc
-      ) as tx_array
+      ) filter (where txn.matches_type) as tx_array
     from filtered txn
     group by txn.period_bucket
+    -- A period with only hidden amounts has no row of the chosen type to show.
+    having bool_or(txn.matches_type)
   ),
   page as (
     select
