@@ -266,7 +266,7 @@ describe('workspace item picker', () => {
     });
   });
 
-  it("a manager does not list other people's restricted items, but keeps its own, grants and workspace items", async () => {
+  it("a manager does not list other people's restricted items, but keeps items it holds a role on and workspace items", async () => {
     q.hasWorkspacePermission.mockResolvedValue(true);
     list.listOfficeItems.mockResolvedValue([
       { id: 's1', title: 'Team', visibility: 'workspace', created_by: 'u1' },
@@ -279,6 +279,12 @@ describe('workspace item picker', () => {
       {
         id: 's3',
         title: 'Mine',
+        visibility: 'restricted',
+        created_by: 'host-1',
+      },
+      {
+        id: 's7',
+        title: 'Mine, role removed',
         visibility: 'restricted',
         created_by: 'host-1',
       },
@@ -296,7 +302,12 @@ describe('workspace item picker', () => {
       },
       { id: 's6', title: 'Linked', visibility: 'public', created_by: 'u1' },
     ]);
-    list.listOfficeRoles.mockResolvedValue(new Map([['s4', 'viewer']]));
+    list.listOfficeRoles.mockResolvedValue(
+      new Map([
+        ['s3', 'admin'],
+        ['s4', 'viewer'],
+      ])
+    );
     expect((await run({ app: 'sheets' })).rows.map((r) => r.itemId)).toEqual([
       's1',
       's3',

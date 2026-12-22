@@ -125,7 +125,6 @@ async function readPage(
   );
   const rows = items.flatMap((item) =>
     resolveMeetOfficeAccess(item, {
-      userId: input.actorId,
       member,
       canManageDocuments,
       role: roles.get(item.id) ?? null,

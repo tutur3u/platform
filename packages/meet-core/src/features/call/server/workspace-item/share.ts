@@ -114,7 +114,6 @@ export async function readWorkspaceItemSharing(input: {
   if (!item) throw workspaceItemRefusal();
   const roles = await q.readOfficeRoles(input.actorId, [item.id]);
   const access = resolveMeetOfficeAccess(item, {
-    userId: input.actorId,
     member,
     canManageDocuments,
     role: roles.get(item.id) ?? null,
@@ -183,7 +182,6 @@ export async function updateWorkspaceItemSharing(input: {
   if (!item) throw workspaceItemRefusal();
   const roles = await q.readOfficeRoles(input.actorId, [item.id]);
   const access = resolveMeetOfficeAccess(item, {
-    userId: input.actorId,
     member,
     canManageDocuments,
     role: roles.get(item.id) ?? null,

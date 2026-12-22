@@ -84,7 +84,6 @@ interface OfficeItemRead {
   id: string;
   title: string | null;
   visibility: WikiSpaceVisibility;
-  created_by: string | null;
 }
 
 /** The PostgREST calls used on office tables (absent from generated types). */
@@ -114,7 +113,7 @@ export async function readOfficeItems(
   const db = await officeDb();
   const { data, error } = await db
     .from('office_items')
-    .select('id, title, visibility, created_by')
+    .select('id, title, visibility')
     .eq('ws_id', wsId)
     .eq('kind', kind)
     .is('archived_at', null)

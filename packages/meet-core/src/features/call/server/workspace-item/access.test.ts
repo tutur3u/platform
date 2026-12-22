@@ -153,7 +153,7 @@ describe('resolveWorkspaceItems', () => {
     ).toEqual([null]);
   });
 
-  it('a restricted item still opens for its creator and for an explicit grantee', async () => {
+  it('a restricted item opens for its creator and a grantee through their item role only', async () => {
     q.hasWorkspacePermission.mockResolvedValue(false);
     q.readOfficeItems.mockResolvedValue([
       {
@@ -163,14 +163,10 @@ describe('resolveWorkspaceItems', () => {
         created_by: userId,
       },
     ]);
+    q.readOfficeRoles.mockResolvedValue(new Map([[itemId, 'admin']]));
     expect(
       await resolveWorkspaceItems(userId, [ref('sheets', 'sheet')])
     ).toEqual([{ title: 'Mine', personal: false }]);
-    q.isWorkspaceMember.mockResolvedValue(false);
-    expect(
-      await resolveWorkspaceItems(userId, [ref('sheets', 'sheet')])
-    ).toEqual([null]);
-    q.isWorkspaceMember.mockResolvedValue(true);
     q.readOfficeItems.mockResolvedValue([
       {
         id: itemId,
@@ -184,6 +180,32 @@ describe('resolveWorkspaceItems', () => {
       await resolveWorkspaceItems(userId, [ref('sheets', 'sheet')])
     ).toEqual([{ title: 'Granted', personal: false }]);
   });
+
+  it.each([
+    ['a member', true, false],
+    ['a member with manage_documents', true, true],
+    ['a former workspace member', false, false],
+  ])(
+    'a creator whose item role was removed cannot open a restricted item: %s',
+    async (_label, member, manageDocuments) => {
+      q.isWorkspaceMember.mockResolvedValue(member);
+      q.hasWorkspacePermission.mockResolvedValue(manageDocuments);
+      q.readOfficeItems.mockResolvedValue([
+        {
+          id: itemId,
+          title: 'Mine',
+          visibility: 'restricted',
+          created_by: userId,
+        },
+      ]);
+      expect(
+        await resolveWorkspaceItems(userId, [
+          ref('sheets', 'sheet'),
+          ref('slides', 'deck'),
+        ])
+      ).toEqual([null, null]);
+    }
+  );
 
   it('a document manager still reads workspace, authenticated and public items', async () => {
     q.hasWorkspacePermission.mockResolvedValue(true);
