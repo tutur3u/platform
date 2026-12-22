@@ -74,6 +74,8 @@ async function boot() {
 }
 if (!app.requestSingleInstanceLock()) app.quit()
 else {
+  // Without this, closing the window quits at once, before the engine has stopped or an update has asked to open Lumen again.
+  app.on('window-all-closed',()=>{})
   app.on('second-instance',()=>{if(win && !closing){win.restore();win.focus()}})
   app.on('before-quit',e=>{if(!closing){e.preventDefault();finish(0)}})
   for(const sig of ['SIGINT','SIGTERM']) process.on(sig,()=>finish(0))
