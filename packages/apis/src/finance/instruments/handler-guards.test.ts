@@ -25,7 +25,7 @@ const LOT = id(300);
 
 type Handler = (
   req: Request,
-  ctx: { params: Promise<Record<string, string>> }
+  ctx: { params: Promise<{ lotId: string; tableId: string; wsId: string }> }
 ) => Promise<Response>;
 
 const MODULES = {

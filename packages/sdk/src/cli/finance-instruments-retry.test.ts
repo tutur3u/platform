@@ -50,7 +50,7 @@ const WRITES = [
 
 /** The request body is the last argument of every recording call. */
 const sentId = (send: ReturnType<typeof vi.fn>, call = 0) =>
-  (send.mock.calls[call]?.at(-1) as { id: string }).id;
+  (send.mock.calls[call]!.at(-1) as { id: string }).id;
 
 describe('instruments CLI retries and voids', () => {
   beforeEach(() => {

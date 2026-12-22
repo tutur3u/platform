@@ -87,12 +87,62 @@ function lot(id: string, extra: Partial<InstrumentLotRow> = {}) {
   } satisfies InstrumentLotRow;
 }
 
+const PORTFOLIO: PortfolioResponse = {
+  can_view_confidential: true,
+  has_hidden_confidential_lots: false,
+  lots: [
+    lot('lot-1', {
+      coupons: [
+        {
+          amount: 12_000_000,
+          amount_per_certificate: 4_000_000,
+          id: 'c-1',
+          lot_id: 'lot-1',
+          pay_date: '2026-09-10',
+          receipt_description: null,
+          receipt_sequence: 1,
+          receiving_wallet_id: null,
+          review_reason: null,
+          source: 'manual',
+          status: 'received',
+        },
+      ],
+      disposals: [
+        {
+          applied_rate: 8,
+          band_index: 0,
+          bank_adjustment: 0,
+          counterparty_name: 'Synthetic Buyer',
+          coupons_netted: 0,
+          days_held: 183,
+          disposal_date: '2026-12-01',
+          id: 'd-1',
+          lot_id: 'lot-1',
+          principal_returned: 100_000_000,
+          proceeds: 104_000_000,
+          quantity: 1,
+          receiving_wallet_id: 'w-vnd',
+          status: 'settled',
+          table_return: 4_000_000,
+        },
+      ],
+      status: 'sold',
+    }),
+    lot('lot-2', { parent_lot_id: 'lot-1', quantity: 2 }),
+    lot('lot-3'),
+  ],
+  products: [PRODUCT],
+  rate_tables: [],
+  series: [],
+};
+
 type Sent = { body: Record<string, unknown>; method: string; path: string };
 let sent: Sent[] = [];
 let failPreview = false;
 
 /** Prices a lot at its number: lot-7 sells for 7,000,000 a certificate. */
 function reply(url: URL): Response {
+  if (url.pathname.endsWith('/portfolio')) return Response.json(PORTFOLIO);
   if (!url.pathname.endsWith('/value')) return Response.json({ id: 'x' });
   if (failPreview) return Response.json({ lots: [] }, { status: 400 });
   const lotId = url.searchParams.get('lotId') ?? 'lot-1';
@@ -300,62 +350,13 @@ describe('coupon and lot forms', () => {
 });
 
 describe('voiding', () => {
-  const portfolio: PortfolioResponse = {
-    can_view_confidential: true,
-    has_hidden_confidential_lots: false,
-    lots: [
-      lot('lot-1', {
-        coupons: [
-          {
-            amount: 12_000_000,
-            amount_per_certificate: 4_000_000,
-            id: 'c-1',
-            lot_id: 'lot-1',
-            pay_date: '2026-09-10',
-            receipt_description: null,
-            receipt_sequence: 1,
-            receiving_wallet_id: null,
-            review_reason: null,
-            source: 'manual',
-            status: 'received',
-          },
-        ],
-        disposals: [
-          {
-            applied_rate: 8,
-            band_index: 0,
-            bank_adjustment: 0,
-            counterparty_name: 'Synthetic Buyer',
-            coupons_netted: 0,
-            days_held: 183,
-            disposal_date: '2026-12-01',
-            id: 'd-1',
-            lot_id: 'lot-1',
-            principal_returned: 100_000_000,
-            proceeds: 104_000_000,
-            quantity: 1,
-            receiving_wallet_id: 'w-vnd',
-            status: 'settled',
-            table_return: 4_000_000,
-          },
-        ],
-        status: 'sold',
-      }),
-      lot('lot-2', { parent_lot_id: 'lot-1', quantity: 2 }),
-      lot('lot-3'),
-    ],
-    products: [PRODUCT],
-    rate_tables: [],
-    series: [],
-  };
-
   function open(canManage: boolean, lotId: string) {
     show(
       <InstrumentsWorkspace
         canCreateConfidential={false}
         canManage={canManage}
         currency="VND"
-        initialPortfolio={portfolio}
+        initialPortfolio={PORTFOLIO}
         wallets={WALLETS}
         wsId="ws-1"
       />

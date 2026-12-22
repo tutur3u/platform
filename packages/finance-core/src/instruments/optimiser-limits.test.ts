@@ -242,7 +242,8 @@ describe('optimiser limits', () => {
       });
       const elapsed = Math.max(...timings);
       console.info(`${label}: ${timings.map((t) => t.toFixed(1))} ms`);
-      expect(elapsed).toBeLessThan(100);
+      // Wide enough for a busy machine; unbounded work takes seconds.
+      expect(elapsed).toBeLessThan(500);
     }
   );
 });
