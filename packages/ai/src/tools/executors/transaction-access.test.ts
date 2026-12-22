@@ -29,6 +29,11 @@ function query(table: string) {
       return q;
     },
     maybeSingle: async () => ({ data: found[0] ?? null, error: null }),
+    limit: () => q,
+    not: (key: string) => {
+      found = found.filter((row) => (row[key] ?? null) !== null);
+      return q;
+    },
     delete: () => {
       writes.push(`delete ${table}`);
       return q;

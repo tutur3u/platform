@@ -407,6 +407,8 @@ Each fails with SQLSTATE `23503` and a fixed message:
 | --- | --- | --- |
 | Wallet | a transfer links it to another wallet | `WALLET_HAS_TRANSFERS` |
 | Wallet | it has an invoice or the payment of an invoice | `WALLET_HAS_INVOICES` |
+| Wallet | one of its transactions pays a debt or loan | `WALLET_HAS_DEBT_PAYMENTS` |
+| Wallet | it has a SePay event | `WALLET_HAS_SEPAY_EVENTS` |
 | Transaction category | a transaction, an invoice or a budget uses it | `TRANSACTION_CATEGORY_IN_USE` |
 | Contact | it has an invoice | `CONTACT_HAS_INVOICES` |
 | Payment | it belongs to an invoice; the error detail is the invoice id | `PAYMENT_HAS_INVOICE` |
@@ -497,15 +499,15 @@ clearing, a subsequent edit before mutation execution, and retargeting before co
 - **Payment:** a transaction that belongs to an invoice answers
   `409 PAYMENT_HAS_INVOICE`. So does a transfer when its other side belongs to
   one, because both sides are deleted together. Deleting the invoice still
-  deletes its payment.
+  deletes its payment. The answer includes `invoiceId` only for members with
+  `view_invoices`, and the web app then links to the invoice. Bulk unlinking of
+  inventory entries follows the same rule, because it deletes their payments.
 - **Files:** the files of a transaction are removed after the transaction, so a
   refused delete keeps them. A file that cannot be removed is logged with its
   transaction and workspace id, and the delete still succeeds.
 - **Debt or loan payment:** a single transaction that pays a debt or loan can be
   deleted. The payment then no longer counts toward the debt or loan, and the
   dialog says so.
-  The answer includes `invoiceId` only for members with `view_invoices`, and the
-  web app then links to the invoice.
 - **Database refusals:** a delete refused with SQLSTATE `23503` and one of the
   messages `WALLET_HAS_TRANSFERS`, `WALLET_HAS_INVOICES`,
   `WALLET_HAS_DEBT_PAYMENTS`, `WALLET_HAS_SEPAY_EVENTS`,

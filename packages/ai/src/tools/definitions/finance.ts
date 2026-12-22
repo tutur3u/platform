@@ -56,7 +56,7 @@ export const financeToolDefinitions = {
 
   delete_wallet: tool({
     description:
-      'Delete a wallet with its own transactions, budgets, recurring transactions, interest settings, checkpoints and role access. Refused when the wallet has transfers with another wallet, invoices, invoice payments, debt or loan payments, or SePay events.',
+      'Delete a wallet with its own transactions, budgets, recurring transactions, interest settings, credit card settings, checkpoints, SePay link and role access. Refused when the wallet has transfers with another wallet, invoices, invoice payments, debt or loan payments, or SePay events.',
     inputSchema: z.object({
       walletId: z.guid().describe('Wallet UUID'),
     }),

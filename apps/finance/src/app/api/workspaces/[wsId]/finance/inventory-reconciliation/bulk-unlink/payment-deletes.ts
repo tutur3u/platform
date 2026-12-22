@@ -5,16 +5,20 @@ import {
   TRANSACTIONS_CHANGED_MESSAGE,
 } from '@tuturuuu/utils/finance/delete-transactions';
 import {
+  checkPaymentInvoices,
+  type FinanceDeleteFailure,
+  paymentDeleteFailure,
+} from '@tuturuuu/utils/finance/safe-delete';
+import {
   linkedTransactionIds,
   loadTransferLinks,
 } from '@tuturuuu/utils/finance/transfer-links';
 import { NextResponse } from 'next/server';
 
-const PAYMENT_HAS_INVOICE_MESSAGE =
-  'This payment belongs to an invoice, so it cannot be unlinked';
-
 const message = (text: string, status: number) =>
   NextResponse.json({ message: text }, { status });
+const refusal = ({ status, ...body }: FinanceDeleteFailure) =>
+  NextResponse.json(body, { status });
 
 /**
  * Unlinking an entry deletes its payment. Checks every payment before the first
@@ -42,23 +46,13 @@ export async function deleteEntryPayments(
     ...paymentIds,
     ...linkedTransactionIds(links, paymentIds),
   ];
-  const [payments, invoices] = await Promise.all([
-    sbAdmin
-      .from('wallet_transactions')
-      .select(
-        'wallet_id, is_amount_confidential, is_description_confidential, is_category_confidential'
-      )
-      .in('id', transactionIds),
-    sbAdmin
-      .from('finance_invoices')
-      .select('id')
-      .in('transaction_id', transactionIds)
-      .limit(1),
-  ]);
+  const payments = await sbAdmin
+    .from('wallet_transactions')
+    .select(
+      'wallet_id, is_amount_confidential, is_description_confidential, is_category_confidential'
+    )
+    .in('id', transactionIds);
   if (payments.error) throw payments.error;
-  if (invoices.error) throw invoices.error;
-  if (invoices.data.length > 0)
-    return message(PAYMENT_HAS_INVOICE_MESSAGE, 409);
 
   const isConfidential = payments.data.some(
     (payment) =>
@@ -75,6 +69,9 @@ export async function deleteEntryPayments(
       403
     );
 
+  const invoiceFailure = await checkPaymentInvoices(sbAdmin, transactionIds);
+  if (invoiceFailure) return refusal(invoiceFailure);
+
   // Without the database function, unlinking the entries deletes the payments.
   const result = await deleteCheckedTransactions(sbAdmin, {
     allowConfidential: isConfidential,
@@ -85,8 +82,8 @@ export async function deleteEntryPayments(
   if (result?.status === 'changed')
     return message(TRANSACTIONS_CHANGED_MESSAGE, 409);
   if (result?.status === 'failed') {
-    if (result.error.message === 'PAYMENT_HAS_INVOICE')
-      return message(PAYMENT_HAS_INVOICE_MESSAGE, 409);
+    const failure = paymentDeleteFailure(result.error);
+    if (failure.code === 'PAYMENT_HAS_INVOICE') return refusal(failure);
     throw result.error;
   }
   return null;

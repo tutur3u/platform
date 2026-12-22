@@ -28,6 +28,10 @@ const rpc = vi.fn();
 function query(table: string) {
   const q: Record<string, unknown> = { data: rows[table] ?? [], error: null };
   for (const step of ['eq', 'in', 'limit', 'or', 'select']) q[step] = () => q;
+  q.not = (key: string) => {
+    q.data = (q.data as Row[]).filter((row) => row[key]);
+    return q;
+  };
   return q;
 }
 const client = { from: query, rpc, schema: (): unknown => client };
@@ -129,16 +133,32 @@ describe('Inventory Finance bulk unlink route', () => {
     expect(rpc).not.toHaveBeenCalled();
   });
 
-  it('removes nothing when a payment belongs to an invoice', async () => {
-    rows.finance_invoices = [{ id: 'invoice' }];
-    expect((await unlink()).status).toBe(409);
+  it.each([
+    [
+      'the invoice names the payment',
+      { finance_invoices: [{ id: 'invoice' }] },
+    ],
+    [
+      'the payment names the invoice',
+      { wallet_transactions: [{ invoice_id: 'invoice', wallet_id: 'cash' }] },
+    ],
+  ])('removes nothing when %s', async (_link, linked) => {
+    Object.assign(rows, linked);
+    const response = await unlink();
+    expect(response.status).toBe(409);
+    await expect(response.json()).resolves.toMatchObject({
+      code: 'PAYMENT_HAS_INVOICE',
+    });
     expect(rpc).not.toHaveBeenCalled();
   });
 
   it.each(['TRANSACTIONS_CHANGED', 'PAYMENT_HAS_INVOICE'])(
     'keeps the links when the database answers %s',
     async (refusal) => {
-      rpc.mockResolvedValue({ data: null, error: { message: refusal } });
+      rpc.mockResolvedValue({
+        data: null,
+        error: { code: '23503', message: refusal },
+      });
       expect((await unlink()).status).toBe(409);
       expect(called()).toEqual(['delete_wallet_transactions_checked']);
     }
