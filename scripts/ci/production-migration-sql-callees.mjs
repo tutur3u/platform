@@ -47,6 +47,11 @@ const ROUTINE =
   /\b(?:functions?|procedures?|routines?|pg_proc|pg_get_functiondef|pg_get_function_sqlbody|prosqlbody|prosrc|routine_definition)\b/iu;
 const RUNS_TEXT = /\bexecute\b(?!\s+(?:on|function|procedure)\b)/iu;
 const COMMENT_LINE = /^[ \t]*--.*$/gmu;
+// 'EXECUTE' as the privilege that a condition compares or a check asks for,
+// which runs no text. It counts anywhere else, also joined to another string
+// or assigned.
+const PRIVILEGE =
+  /(\bprivilege_type\s*=\s*)'execute'(?=\s*(?:\)|(?:and|or)\b))|(\bhas_function_privilege\s*\((?:[^()']|'[^']*')*,\s*)'execute'(?=\s*\))/giu;
 const OWN_NAME = new RegExp(
   String.raw`^(?:${SPACE})*create${SPACE}+(?:or${SPACE}+replace${SPACE}+)?(?:function|procedure)\b`,
   'isu'
@@ -111,7 +116,9 @@ function routines(file) {
   // Set when a statement may redefine routines in text it builds.
   let builds = false;
   const rebuilds = (text) => {
-    const code = text.replaceAll(COMMENT_LINE, '');
+    const code = text
+      .replaceAll(COMMENT_LINE, '')
+      .replaceAll(PRIVILEGE, "$1$2''");
     return [RUNS_TEXT, CHANGES, ROUTINE].every((part) => part.test(code));
   };
   for (const { text } of splitLikeSupabase(file.source)) {
