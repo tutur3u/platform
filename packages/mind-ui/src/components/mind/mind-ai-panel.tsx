@@ -6,6 +6,7 @@ import {
   getMindBoardGraphSnapshot,
 } from '@tuturuuu/internal-api/mind';
 import type { MindAiPatchRecord, MindNode } from '@tuturuuu/types/db';
+import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MindAiInput } from './mind-ai-input';
@@ -175,6 +176,7 @@ export function MindAiPanel({
       }
       if (!collapsed) onToggleCollapsed();
     },
+    onError: () => toast.error(t('ai.errorTitle')),
   });
   const layoutRetryMutation = useMutation({
     mutationFn: async (targetBoardId: string) =>
@@ -191,6 +193,7 @@ export function MindAiPanel({
       });
       setLayoutRefreshBoardId(null);
     },
+    onError: () => toast.error(t('ai.layoutRefreshErrorTitle')),
   });
   const handleModelChange = (nextModel: typeof model) => {
     if (isBusy) stop();
