@@ -214,36 +214,6 @@
     "bff4a4102fa94a5b417bacc6f16bec3814b39e828b9b90c53e05129f944d311a": 1,
     "d52f2f06ca3fce296879542e9539d1555acb38c21096cae6d9058eda6dddbe87": 1
   },
-  "packages/tasks-ui/src/tu-do/boards/analytics/GanttTimeline.tsx": {
-    "d295e3932c73c2357f1c30b420aad28ad42b0c5190695c0b1ed7fb49fbaf3a20": 1,
-    "66ca09d47d4e30547b6efe00eaf5123e25d2f6e01f4ee59af1b8efce9ec05b8c": 1,
-    "51ac97110974a19b7dd224a94bbed9e32974574c852a29070d036257f204de6c": 1
-  },
-  "packages/tasks-ui/src/tu-do/boards/analytics/TaskCreationAnalytics.tsx": {
-    "4b917dbaf6893d2262d870dcbbc79e9b54e35ab7ae51b87a76a2ac1c80bbd0a3": 1,
-    "28ed9da67d96c5010d10a40cab0c3dab0d1a57621ebdc8764cd3bd5c20c512a7": 1,
-    "5295c057443d5a221debf1a70e1d060bb43bbd9d19fc085bc65c3ea22b997630": 1,
-    "d6fbd0daeb3114f77358884b94ed8b5c5703703ada593bdf28ba4b287fe27baa": 1,
-    "0eabed7673a60948d853432a122d14ae6e9d52f9a09ff48cb45e45d090444f2f": 1
-  },
-  "packages/tasks-ui/src/tu-do/boards/analytics/TaskDetailCard.tsx": {
-    "4b917dbaf6893d2262d870dcbbc79e9b54e35ab7ae51b87a76a2ac1c80bbd0a3": 1,
-    "28ed9da67d96c5010d10a40cab0c3dab0d1a57621ebdc8764cd3bd5c20c512a7": 1,
-    "5295c057443d5a221debf1a70e1d060bb43bbd9d19fc085bc65c3ea22b997630": 1,
-    "d6fbd0daeb3114f77358884b94ed8b5c5703703ada593bdf28ba4b287fe27baa": 1
-  },
-  "packages/tasks-ui/src/tu-do/boards/analytics/TaskGroup.tsx": {
-    "237690b5eaea0c586f0b9337c884d2e6092d2400ba878e63663da3c142d3d64f": 1,
-    "91a84e45298358410f0b2057856b5ed5aa8c90dcf1b8da560a0dcd19bda57e53": 1,
-    "5817055683ef4a3bc89764e6d2b2bee5b06960284cc14f8576a3aba760766cc4": 1,
-    "cc3db46a0197f056b08c826e1ee70922398c2b8ee1f99c12a8796fa02e20143c": 1
-  },
-  "packages/tasks-ui/src/tu-do/boards/analytics/TaskWorkflowAnalytics.tsx": {
-    "bb823f5c9b615c53f3949c15ad14ffe98fd7ab25deadca8dd21c5bb614d631c7": 1,
-    "147d4354b33e49694ac88a91027c9ec671778cf3936e97698815711ed159fc2d": 1,
-    "5ba165442a5fd764664c58cff81ab3c12e98585886cb79edf9e7349ed4e3569b": 1,
-    "db25320ae40d90d50decaba40d9551c3cc2784981b84dadbc5e853cc9dc00c6b": 1
-  },
   "packages/tasks-ui/src/tu-do/boards/boardId/enhanced-task-list.tsx": {
     "8bec5de10ecaf9875ef67d4645a120a2546cbafea2b0abb25e8a9eacc12f6630": 1,
     "4707e8f02c5b30c2e666d9e03942c516c469c97279a4766c0d010328dc5ce3ae": 2,
