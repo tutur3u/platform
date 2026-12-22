@@ -112,7 +112,8 @@ describe('BudgetsPage', () => {
     mocks.listBudgets.mockResolvedValue([budget]);
     renderPage();
 
-    expect(await screen.findByText('VND')).toBeInTheDocument();
-    expect(screen.getAllByText(/₫/).length).toBeGreaterThan(0);
+    // The badge shows before the budgets arrive, the amounts only after.
+    expect((await screen.findAllByText(/₫/)).length).toBeGreaterThan(0);
+    expect(screen.getByText('VND')).toBeInTheDocument();
   });
 });

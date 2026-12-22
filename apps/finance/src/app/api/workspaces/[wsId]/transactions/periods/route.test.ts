@@ -345,7 +345,10 @@ describe('workspace transaction periods route', () => {
           normalizedWsId: 'ws-1',
           permissions: { withoutPermission: mocks.withoutPermission },
           sbAdmin: {
-            schema: () => ({ from: () => table([]) }),
+            schema: () => ({
+              from: () => table([]),
+              rpc: mocks.privateRpc,
+            }),
             from: (name: string) => {
               expect(name).toBe('workspace_users');
               return table(

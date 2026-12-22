@@ -44,6 +44,10 @@ vi.mock('@/lib/infrastructure/log-drain', () => ({
   },
 }));
 
+vi.mock('../inventory-source-enrichment', () => ({
+  loadInventoryTransactionSources: async () => new Map(),
+}));
+
 const transaction = {
   amount: 125000,
   category_color: '#22c55e',
