@@ -155,6 +155,10 @@ test('the pin is validated and checked out exactly', () => {
   assert.match(workflow, /git merge-base --is-ancestor "\$SHA" origin\/main/u);
   assert.match(
     workflow,
+    /git ls-remote --exit-code --heads origin production/u
+  );
+  assert.match(
+    workflow,
     /git merge-base --is-ancestor "\$SHA" origin\/production/u
   );
   assert.match(workflow, /test "\$\(git rev-parse HEAD\)" = "\$SHA"/u);

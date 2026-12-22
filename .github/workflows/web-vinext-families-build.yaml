@@ -91,11 +91,14 @@ jobs:
         run: |
           test "$(git rev-parse HEAD)" = "$SHA"
           git fetch --no-tags --filter=blob:none origin \
-            +refs/heads/main:refs/remotes/origin/main \
-            +refs/heads/production:refs/remotes/origin/production
+            +refs/heads/main:refs/remotes/origin/main
+          if git ls-remote --exit-code --heads origin production >/dev/null 2>&1; then
+            git fetch --no-tags --filter=blob:none origin \
+              +refs/heads/production:refs/remotes/origin/production
+          fi
           if git merge-base --is-ancestor "$SHA" origin/main; then
             echo "$SHA is on main"
-          elif git merge-base --is-ancestor "$SHA" origin/production; then
+          elif git rev-parse --verify --quiet origin/production >/dev/null && git merge-base --is-ancestor "$SHA" origin/production; then
             echo "$SHA is on production"
           else
             echo "::error::$SHA is not an ancestor of origin/main or origin/production" >&2
