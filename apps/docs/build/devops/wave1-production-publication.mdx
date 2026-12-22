@@ -330,6 +330,15 @@ reconciles them: `rollback-refused` and `uncertain` through a reviewed
 owner reconciliation outside the history, because another writer's split is
 not something the receipt recorded.
 
+A receipt that stops at `healthy` belongs to an attempt whose version serves
+100% of traffic but whose read-only verify step failed, for example on a script
+settings mismatch. Its minimized receipt names no version or digest, so no
+reviewed resolution can match it. Correct the settings first, then replace the
+app's [owner baseline](/build/devops/github-actions-runbook#establish-a-calendar-drive-or-finance-publication-baseline)
+with that run as the cutoff. If the serving version is a later copy of
+that upload, fingerprint the upload: preflight walks back to it only when it
+admits every step, and keeps the serving version as the restore target.
+
 ### Refused restores
 
 `rollback-refused` means the floor guard would not let the recorded rollback
