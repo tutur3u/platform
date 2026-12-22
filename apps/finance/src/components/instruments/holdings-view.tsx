@@ -101,10 +101,7 @@ export function HoldingsView({
     redacted = false,
     code = valuation?.currency ?? currency
   ) => formatInstrumentMoney(amount, locale, code, globalHidden || redacted);
-  const lotMoney = (
-    lot: InstrumentLotRow,
-    amount: number | null | undefined
-  ) =>
+  const lotMoney = (lot: InstrumentLotRow, amount: number | null | undefined) =>
     money(
       amount,
       lot.is_redacted,
@@ -157,9 +154,7 @@ export function HoldingsView({
           </CardHeader>
           <CardContent>
             <p className="text-muted-foreground text-xs">
-              {totalsHidden
-                ? totalsHint
-                : (valuation?.asOf ?? '')}
+              {totalsHidden ? totalsHint : (valuation?.asOf ?? '')}
             </p>
           </CardContent>
         </Card>

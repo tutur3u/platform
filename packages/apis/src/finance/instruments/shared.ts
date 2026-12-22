@@ -28,8 +28,7 @@ export const IsoDateSchema = z
   .refine((value) => {
     const time = Date.parse(`${value}T00:00:00Z`);
     return (
-      !Number.isNaN(time) &&
-      new Date(time).toISOString().slice(0, 10) === value
+      !Number.isNaN(time) && new Date(time).toISOString().slice(0, 10) === value
     );
   }, 'Date must exist in the calendar');
 

@@ -160,10 +160,9 @@ describe('finance instruments value and optimise routes', () => {
       error: null,
     });
 
-    const res = await GET(
-      new Request('http://test/value?on=2026-07-04'),
-      { params: Promise.resolve({ wsId: WS_ID }) }
-    );
+    const res = await GET(new Request('http://test/value?on=2026-07-04'), {
+      params: Promise.resolve({ wsId: WS_ID }),
+    });
     expect(res.status).toBe(200);
     const body = await res.json();
     // Totals MUST be null because a confidential lot is hidden (§11.5)

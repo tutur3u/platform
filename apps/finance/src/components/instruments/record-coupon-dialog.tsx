@@ -21,7 +21,11 @@ import {
 } from '@tuturuuu/ui/select';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
-import type { InstrumentLotRow, InstrumentProduct, WalletOption } from './types';
+import type {
+  InstrumentLotRow,
+  InstrumentProduct,
+  WalletOption,
+} from './types';
 import { walletsInCurrency } from './wallet-options';
 
 interface RecordCouponDialogProps {
@@ -114,83 +118,76 @@ function RecordCouponForm({
   }
 
   return (
-        <form onSubmit={handleSubmit} className="space-y-3">
-          {error && (
-            <Alert variant="destructive">
-              <AlertDescription>{error}</AlertDescription>
-            </Alert>
-          )}
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1">
-              <Label htmlFor="cp-date">
-                {t('dialogs.coupon_pay_date_label')}
-              </Label>
-              <Input
-                id="cp-date"
-                type="date"
-                value={payDate}
-                onChange={(e) => setPayDate(e.target.value)}
-                placeholder={t('dialogs.coupon_pay_date_placeholder')}
-              />
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="cp-amt">
-                {t('dialogs.coupon_per_cert_label')}
-              </Label>
-              <Input
-                id="cp-amt"
-                type="number"
-                min={0}
-                value={amountPerCert}
-                onChange={(e) => setAmountPerCert(e.target.value)}
-                placeholder={t('dialogs.coupon_per_cert_placeholder')}
-              />
-            </div>
-          </div>
-          <div className="space-y-1">
-            <Label>{t('dialogs.receiving_wallet_label')}</Label>
-            <Select
-              value={receivingWalletId}
-              onValueChange={setReceivingWalletId}
-            >
-              <SelectTrigger>
-                <SelectValue
-                  placeholder={t('dialogs.receiving_wallet_placeholder')}
-                />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="none">
-                  {t('dialogs.receiving_wallet_placeholder')}
-                </SelectItem>
-                {payableWallets.map((w) => (
-                  <SelectItem key={w.id} value={w.id}>
-                    {w.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-1">
-            <Label htmlFor="cp-desc">{t('dialogs.coupon_desc_label')}</Label>
-            <Input
-              id="cp-desc"
-              value={receiptDesc}
-              onChange={(e) => setReceiptDesc(e.target.value)}
-              placeholder={t('dialogs.coupon_desc_placeholder')}
+    <form onSubmit={handleSubmit} className="space-y-3">
+      {error && (
+        <Alert variant="destructive">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
+      <div className="grid grid-cols-2 gap-3">
+        <div className="space-y-1">
+          <Label htmlFor="cp-date">{t('dialogs.coupon_pay_date_label')}</Label>
+          <Input
+            id="cp-date"
+            type="date"
+            value={payDate}
+            onChange={(e) => setPayDate(e.target.value)}
+            placeholder={t('dialogs.coupon_pay_date_placeholder')}
+          />
+        </div>
+        <div className="space-y-1">
+          <Label htmlFor="cp-amt">{t('dialogs.coupon_per_cert_label')}</Label>
+          <Input
+            id="cp-amt"
+            type="number"
+            min={0}
+            value={amountPerCert}
+            onChange={(e) => setAmountPerCert(e.target.value)}
+            placeholder={t('dialogs.coupon_per_cert_placeholder')}
+          />
+        </div>
+      </div>
+      <div className="space-y-1">
+        <Label>{t('dialogs.receiving_wallet_label')}</Label>
+        <Select value={receivingWalletId} onValueChange={setReceivingWalletId}>
+          <SelectTrigger>
+            <SelectValue
+              placeholder={t('dialogs.receiving_wallet_placeholder')}
             />
-          </div>
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => onOpenChange(false)}
-            >
-              {t('actions.cancel')}
-            </Button>
-            <Button type="submit" disabled={submitting}>
-              {t('actions.submit')}
-            </Button>
-          </DialogFooter>
-        </form>
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="none">
+              {t('dialogs.receiving_wallet_placeholder')}
+            </SelectItem>
+            {payableWallets.map((w) => (
+              <SelectItem key={w.id} value={w.id}>
+                {w.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      <div className="space-y-1">
+        <Label htmlFor="cp-desc">{t('dialogs.coupon_desc_label')}</Label>
+        <Input
+          id="cp-desc"
+          value={receiptDesc}
+          onChange={(e) => setReceiptDesc(e.target.value)}
+          placeholder={t('dialogs.coupon_desc_placeholder')}
+        />
+      </div>
+      <DialogFooter>
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => onOpenChange(false)}
+        >
+          {t('actions.cancel')}
+        </Button>
+        <Button type="submit" disabled={submitting}>
+          {t('actions.submit')}
+        </Button>
+      </DialogFooter>
+    </form>
   );
 }

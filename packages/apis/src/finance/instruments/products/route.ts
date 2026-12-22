@@ -111,7 +111,9 @@ export async function POST(
   );
   if (d.currency && d.currency !== currency) {
     return NextResponse.json(
-      { message: `Product currency must be the workspace currency, ${currency}` },
+      {
+        message: `Product currency must be the workspace currency, ${currency}`,
+      },
       { status: 400 }
     );
   }

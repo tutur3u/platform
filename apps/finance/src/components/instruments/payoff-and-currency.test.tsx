@@ -184,9 +184,7 @@ describe('payoff chart', () => {
     expect(curveRequests()).toEqual([]);
     openDetail();
     await chart();
-    expect(curveRequests()).toEqual([
-      'value?changes=0&curve=1&lotId=lot-1',
-    ]);
+    expect(curveRequests()).toEqual(['value?changes=0&curve=1&lotId=lot-1']);
 
     pick('lot-3');
     expect(screen.getByText('lot_detail.not_held')).toBeTruthy();
@@ -329,15 +327,11 @@ describe('lots in different currencies', () => {
       })
     );
     show(<ProjectionView currency="VND" wsId="ws-1" />);
-    expect(
-      await screen.findByText('stats.mixed_currencies_hint')
-    ).toBeTruthy();
+    expect(await screen.findByText('stats.mixed_currencies_hint')).toBeTruthy();
     cleanup();
     show(<OptimiserView currency="VND" lots={[]} wsId="ws-1" />);
     fireEvent.click(screen.getByText('actions.recalculate'));
-    expect(
-      await screen.findByText('stats.mixed_currencies_hint')
-    ).toBeTruthy();
+    expect(await screen.findByText('stats.mixed_currencies_hint')).toBeTruthy();
   });
 });
 
@@ -353,10 +347,9 @@ describe('messages', () => {
     expect(used.size).toBeGreaterThan(30);
     for (const key of used) {
       for (const messages of [en, vietnamese]) {
-        expect(
-          typeof lookup(messages['finance-instruments'], key),
-          key
-        ).toBe('string');
+        expect(typeof lookup(messages['finance-instruments'], key), key).toBe(
+          'string'
+        );
       }
     }
   });

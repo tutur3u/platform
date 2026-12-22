@@ -22,7 +22,11 @@ import {
 } from '@tuturuuu/ui/select';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
-import type { InstrumentProduct, InstrumentSeries, WalletOption } from './types';
+import type {
+  InstrumentProduct,
+  InstrumentSeries,
+  WalletOption,
+} from './types';
 import { walletsInCurrency } from './wallet-options';
 
 interface AddLotDialogProps {
@@ -123,145 +127,143 @@ function AddLotForm({
   }
 
   return (
-        <form onSubmit={handleSubmit} className="space-y-3">
-          {error && (
-            <Alert variant="destructive">
-              <AlertDescription>{error}</AlertDescription>
-            </Alert>
+    <form onSubmit={handleSubmit} className="space-y-3">
+      {error && (
+        <Alert variant="destructive">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
+      <div className="space-y-1">
+        <Label>{t('dialogs.product_label')}</Label>
+        <Select value={product?.id ?? ''} onValueChange={setProductId}>
+          <SelectTrigger>
+            <SelectValue placeholder={t('dialogs.product_placeholder')} />
+          </SelectTrigger>
+          <SelectContent>
+            {products.map((p) => (
+              <SelectItem key={p.id} value={p.id}>
+                {p.issuer_name} · {p.product_name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <div className="space-y-1">
+          <Label htmlFor="lot-qty">{t('dialogs.quantity_label')}</Label>
+          <Input
+            id="lot-qty"
+            type="number"
+            min={1}
+            max={100000}
+            value={quantity}
+            onChange={(e) => setQuantity(e.target.value)}
+            placeholder={t('dialogs.quantity_placeholder')}
+          />
+        </div>
+        <div className="space-y-1">
+          <Label htmlFor="lot-buy-date">
+            {t('dialogs.purchase_date_label')}
+          </Label>
+          <Input
+            id="lot-buy-date"
+            type="date"
+            value={purchaseDate}
+            onChange={(e) => setPurchaseDate(e.target.value)}
+            placeholder={t('dialogs.purchase_date_placeholder')}
+          />
+        </div>
+      </div>
+      <div className="space-y-1">
+        <Label>{t('dialogs.series_label')}</Label>
+        <Select value={seriesId} onValueChange={setSeriesId}>
+          <SelectTrigger>
+            <SelectValue placeholder={t('dialogs.series_placeholder')} />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="none">
+              {t('dialogs.series_placeholder')}
+            </SelectItem>
+            {series.map((s) => (
+              <SelectItem key={s.id} value={s.id}>
+                {s.series_code}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      <div className="space-y-1">
+        <Label>{t('dialogs.funding_wallet_label')}</Label>
+        <Select
+          value={fundingWallet?.id ?? ''}
+          onValueChange={setFundingWalletId}
+        >
+          <SelectTrigger>
+            <SelectValue
+              placeholder={t('dialogs.funding_wallet_placeholder')}
+            />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="none">
+              {t('dialogs.funding_wallet_placeholder')}
+            </SelectItem>
+            {payingWallets.map((w) => (
+              <SelectItem key={w.id} value={w.id}>
+                {w.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <div className="space-y-1">
+          <Label htmlFor="lot-seller">{t('dialogs.seller_label')}</Label>
+          <Input
+            id="lot-seller"
+            value={sellerName}
+            onChange={(e) => setSellerName(e.target.value)}
+            placeholder={t('dialogs.seller_placeholder')}
+          />
+        </div>
+        <div className="space-y-1">
+          <Label htmlFor="lot-ref">{t('dialogs.reference_label')}</Label>
+          <Input
+            id="lot-ref"
+            value={bankReference}
+            onChange={(e) => setBankReference(e.target.value)}
+            placeholder={t('dialogs.reference_placeholder')}
+          />
+        </div>
+      </div>
+      {canCreateConfidential && (
+        <div className="space-y-2 rounded-lg border p-3">
+          <div className="flex items-center gap-2">
+            <Checkbox
+              id="lot-conf"
+              checked={isConfidential}
+              onCheckedChange={(v) => setIsConfidential(Boolean(v))}
+            />
+            <Label htmlFor="lot-conf">{t('dialogs.confidential_label')}</Label>
+          </div>
+          {isConfidential && (
+            <p className="text-muted-foreground text-xs">
+              {t('holdings.wallet_balance_notice')}
+            </p>
           )}
-          <div className="space-y-1">
-            <Label>{t('dialogs.product_label')}</Label>
-            <Select
-              value={product?.id ?? ''}
-              onValueChange={setProductId}
-            >
-              <SelectTrigger>
-                <SelectValue placeholder={t('dialogs.product_placeholder')} />
-              </SelectTrigger>
-              <SelectContent>
-                {products.map((p) => (
-                  <SelectItem key={p.id} value={p.id}>
-                    {p.issuer_name} · {p.product_name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1">
-              <Label htmlFor="lot-qty">{t('dialogs.quantity_label')}</Label>
-              <Input
-                id="lot-qty"
-                type="number"
-                min={1}
-                max={100000}
-                value={quantity}
-                onChange={(e) => setQuantity(e.target.value)}
-                placeholder={t('dialogs.quantity_placeholder')}
-              />
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="lot-buy-date">
-                {t('dialogs.purchase_date_label')}
-              </Label>
-              <Input
-                id="lot-buy-date"
-                type="date"
-                value={purchaseDate}
-                onChange={(e) => setPurchaseDate(e.target.value)}
-                placeholder={t('dialogs.purchase_date_placeholder')}
-              />
-            </div>
-          </div>
-          <div className="space-y-1">
-            <Label>{t('dialogs.series_label')}</Label>
-            <Select value={seriesId} onValueChange={setSeriesId}>
-              <SelectTrigger>
-                <SelectValue placeholder={t('dialogs.series_placeholder')} />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="none">
-                  {t('dialogs.series_placeholder')}
-                </SelectItem>
-                {series.map((s) => (
-                  <SelectItem key={s.id} value={s.id}>
-                    {s.series_code}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-1">
-            <Label>{t('dialogs.funding_wallet_label')}</Label>
-            <Select value={fundingWallet?.id ?? ''} onValueChange={setFundingWalletId}>
-              <SelectTrigger>
-                <SelectValue
-                  placeholder={t('dialogs.funding_wallet_placeholder')}
-                />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="none">
-                  {t('dialogs.funding_wallet_placeholder')}
-                </SelectItem>
-                {payingWallets.map((w) => (
-                  <SelectItem key={w.id} value={w.id}>
-                    {w.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1">
-              <Label htmlFor="lot-seller">{t('dialogs.seller_label')}</Label>
-              <Input
-                id="lot-seller"
-                value={sellerName}
-                onChange={(e) => setSellerName(e.target.value)}
-                placeholder={t('dialogs.seller_placeholder')}
-              />
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="lot-ref">{t('dialogs.reference_label')}</Label>
-              <Input
-                id="lot-ref"
-                value={bankReference}
-                onChange={(e) => setBankReference(e.target.value)}
-                placeholder={t('dialogs.reference_placeholder')}
-              />
-            </div>
-          </div>
-          {canCreateConfidential && (
-            <div className="space-y-2 rounded-lg border p-3">
-              <div className="flex items-center gap-2">
-                <Checkbox
-                  id="lot-conf"
-                  checked={isConfidential}
-                  onCheckedChange={(v) => setIsConfidential(Boolean(v))}
-                />
-                <Label htmlFor="lot-conf">
-                  {t('dialogs.confidential_label')}
-                </Label>
-              </div>
-              {isConfidential && (
-                <p className="text-muted-foreground text-xs">
-                  {t('holdings.wallet_balance_notice')}
-                </p>
-              )}
-            </div>
-          )}
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => onOpenChange(false)}
-            >
-              {t('actions.cancel')}
-            </Button>
-            <Button type="submit" disabled={submitting}>
-              {t('actions.submit')}
-            </Button>
-          </DialogFooter>
-        </form>
+        </div>
+      )}
+      <DialogFooter>
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => onOpenChange(false)}
+        >
+          {t('actions.cancel')}
+        </Button>
+        <Button type="submit" disabled={submitting}>
+          {t('actions.submit')}
+        </Button>
+      </DialogFooter>
+    </form>
   );
 }

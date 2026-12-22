@@ -118,8 +118,13 @@ function psqlScript(container, sql) {
   const connection = ['-U', 'supabase_admin', '--dbname', 'postgres'];
   return execFileSync(
     'docker',
-    ['exec', '-i', container, 'psql', '-X', '-q', '-A', '-t']
-      .concat(['-v', 'ON_ERROR_STOP=1', ...connection, '-f', '-']),
+    ['exec', '-i', container, 'psql', '-X', '-q', '-A', '-t'].concat([
+      '-v',
+      'ON_ERROR_STOP=1',
+      ...connection,
+      '-f',
+      '-',
+    ]),
     { encoding: 'utf8', input: sql }
   );
 }

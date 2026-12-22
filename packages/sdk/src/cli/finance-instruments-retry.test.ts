@@ -41,7 +41,11 @@ const SALE = {
 const WRITES = [
   ['lots add', { date: '2026-06-01', product: 'p-1', qty: '3' }, api.createLot],
   ['lots sell lot-1', SALE, api.disposeLot],
-  ['coupons add lot-1', { amount: '4000', date: '2026-09-10' }, api.recordCoupon],
+  [
+    'coupons add lot-1',
+    { amount: '4000', date: '2026-09-10' },
+    api.recordCoupon,
+  ],
 ] as const;
 
 /** The request body is the last argument of every recording call. */
@@ -77,7 +81,9 @@ describe('instruments CLI retries and voids', () => {
         throw lost;
       });
       await expect(run(command, flags)).rejects.toBe(lost);
-      expect(stderr).toContain(`run the same command with --id ${sentId(send)}`);
+      expect(stderr).toContain(
+        `run the same command with --id ${sentId(send)}`
+      );
 
       send.mockResolvedValue({ id: sentId(send) });
       await run(command, { ...flags, id: sentId(send) });

@@ -135,7 +135,8 @@ async function optimise() {
   return res.json();
 }
 
-const answer = (data: unknown) => mocks.rpc.mockResolvedValue({ data, error: null });
+const answer = (data: unknown) =>
+  mocks.rpc.mockResolvedValue({ data, error: null });
 
 beforeEach(() => {
   mocks.rpc.mockReset();
@@ -164,9 +165,10 @@ describe('currencies are never added together', () => {
       expect(body.hasMixedCurrencies).toBe(true);
       expect(body.hasUnpriceableLots).toBe(false);
       expect(body.currency).toBeNull();
-      expect(
-        body.lots.map((l: { currency: string }) => l.currency)
-      ).toEqual(['VND', 'USD']);
+      expect(body.lots.map((l: { currency: string }) => l.currency)).toEqual([
+        'VND',
+        'USD',
+      ]);
     }
     expect(priced.body.lots[1].breakdown.principal).toBe(300_000_000);
     expect(projected.lots[1].returnToDate).toBeGreaterThan(0);

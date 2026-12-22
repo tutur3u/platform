@@ -55,7 +55,8 @@ export async function GET(
   }
 
   const url = new URL(request.url);
-  const rawOn = url.searchParams.get('on') ??
+  const rawOn =
+    url.searchParams.get('on') ??
     (await workspaceToday(sbAdmin, normalizedWsId));
   const onParsed = IsoDateSchema.safeParse(rawOn);
   if (!onParsed.success) {

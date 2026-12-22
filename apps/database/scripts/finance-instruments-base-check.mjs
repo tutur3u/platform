@@ -77,7 +77,8 @@ const EXPECTED = {
 };
 
 export function extractBaseCheck(migration) {
-  const [block, ...rest] = migration.match(/^do \$base\$\n[\s\S]*?\n\$base\$;$/gm) ?? [];
+  const [block, ...rest] =
+    migration.match(/^do \$base\$\n[\s\S]*?\n\$base\$;$/gm) ?? [];
   if (!block || rest.length > 0) throw new Error('Expected one base check');
   return block;
 }
@@ -140,5 +141,7 @@ $probe$;`);
   const summary = Object.entries(counts)
     .map(([kind, list]) => `${kind} ${list.length}`)
     .join(', ');
-  console.log(`ok - base check noticed all ${pieces.length} removals (${summary})`);
+  console.log(
+    `ok - base check noticed all ${pieces.length} removals (${summary})`
+  );
 }

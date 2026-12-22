@@ -11,7 +11,11 @@ import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import en from '../../../messages/en.json';
 import vietnamese from '../../../messages/vi.json';
-import { AddLotDialog, RecordCouponDialog, SellLotDialog } from './instrument-dialogs';
+import {
+  AddLotDialog,
+  RecordCouponDialog,
+  SellLotDialog,
+} from './instrument-dialogs';
 import { InstrumentsWorkspace } from './instruments-workspace';
 import { OptimiserView } from './optimiser-view';
 import { ProjectionView } from './projection-view';
@@ -449,7 +453,9 @@ describe('results that could not be calculated', () => {
     );
     show(<OptimiserView currency="VND" lots={[]} wsId="ws-1" />);
     fireEvent.click(screen.getByText('actions.recalculate'));
-    expect(await screen.findByText('optimiser.rollover_unavailable')).toBeTruthy();
+    expect(
+      await screen.findByText('optimiser.rollover_unavailable')
+    ).toBeTruthy();
   });
 });
 
@@ -465,10 +471,9 @@ describe('messages', () => {
     expect(used.size).toBeGreaterThan(50);
     for (const key of [...used, 'projection.charts_uncomputable']) {
       for (const messages of [en, vietnamese]) {
-        expect(
-          typeof lookup(messages['finance-instruments'], key),
-          key
-        ).toBe('string');
+        expect(typeof lookup(messages['finance-instruments'], key), key).toBe(
+          'string'
+        );
       }
     }
   });

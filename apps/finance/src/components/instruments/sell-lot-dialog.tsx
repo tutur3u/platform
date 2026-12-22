@@ -26,7 +26,11 @@ import { useLocale, useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { formatInstrumentMoney } from './format';
 import { fetchSalePreview, SalePreview } from './sale-preview';
-import type { InstrumentLotRow, InstrumentProduct, WalletOption } from './types';
+import type {
+  InstrumentLotRow,
+  InstrumentProduct,
+  WalletOption,
+} from './types';
 import { walletsInCurrency } from './wallet-options';
 
 interface SellLotDialogProps {
@@ -140,123 +144,124 @@ function SellLotForm({
   }
 
   return (
-        <form onSubmit={handleSubmit} className="space-y-3">
-          {error && (
-            <Alert variant="destructive">
-              <AlertDescription>{error}</AlertDescription>
-            </Alert>
-          )}
-          <div className="space-y-1">
-            <Label>{t('dialogs.sell_mode_label')}</Label>
-            <Select
-              value={mode}
-              onValueChange={(v) => setMode(v === 'one' ? 'one' : 'all')}
-            >
-              <SelectTrigger>
-                <SelectValue placeholder={t('dialogs.sell_mode_placeholder')} />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="one">{t('dialogs.sell_one')}</SelectItem>
-                <SelectItem value="all">
-                  {t('dialogs.sell_all', { count: lot.quantity ?? 1 })}
-                </SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1">
-              <Label htmlFor="sell-date">
-                {t('dialogs.disposal_date_label')}
-              </Label>
-              <Input
-                id="sell-date"
-                type="date"
-                value={disposalDate}
-                onChange={(e) => setDisposalDate(e.target.value)}
-                placeholder={t('dialogs.disposal_date_placeholder')}
-              />
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="sell-counterparty">
-                {t('dialogs.counterparty_label')}
-              </Label>
-              <Input
-                id="sell-counterparty"
-                value={counterparty}
-                onChange={(e) => setCounterparty(e.target.value)}
-                placeholder={t('dialogs.counterparty_placeholder')}
-              />
-            </div>
-          </div>
-          <div className="space-y-1">
-            <Label>{t('dialogs.receiving_wallet_label')}</Label>
-            <Select
-              value={receivingWallet?.id ?? ''}
-              onValueChange={setReceivingWalletId}
-            >
-              <SelectTrigger>
-                <SelectValue
-                  placeholder={t('dialogs.receiving_wallet_placeholder')}
-                />
-              </SelectTrigger>
-              <SelectContent>
-                {payableWallets.map((w) => (
-                  <SelectItem key={w.id} value={w.id}>
-                    {w.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            {!receivingWallet && (
-              <p className="text-destructive text-xs">
-                {t('dialogs.no_wallet_in_currency', {
-                  currency: currency ?? '',
-                })}
-              </p>
-            )}
-          </div>
-          <SalePreview
-            failed={!sale && !preview.isFetching}
-            money={money}
-            sale={sale}
+    <form onSubmit={handleSubmit} className="space-y-3">
+      {error && (
+        <Alert variant="destructive">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
+      <div className="space-y-1">
+        <Label>{t('dialogs.sell_mode_label')}</Label>
+        <Select
+          value={mode}
+          onValueChange={(v) => setMode(v === 'one' ? 'one' : 'all')}
+        >
+          <SelectTrigger>
+            <SelectValue placeholder={t('dialogs.sell_mode_placeholder')} />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="one">{t('dialogs.sell_one')}</SelectItem>
+            <SelectItem value="all">
+              {t('dialogs.sell_all', { count: lot.quantity ?? 1 })}
+            </SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <div className="space-y-1">
+          <Label htmlFor="sell-date">{t('dialogs.disposal_date_label')}</Label>
+          <Input
+            id="sell-date"
+            type="date"
+            value={disposalDate}
+            onChange={(e) => setDisposalDate(e.target.value)}
+            placeholder={t('dialogs.disposal_date_placeholder')}
           />
-          <div className="space-y-1">
-            <Label htmlFor="sell-received">
-              {t('dialogs.received_amount_label')}
-            </Label>
-            <Input
-              id="sell-received"
-              type="number"
-              min={0}
-              value={receivedAmount}
-              onChange={(e) => setReceivedAmount(e.target.value)}
-              placeholder={t('dialogs.received_amount_placeholder')}
+        </div>
+        <div className="space-y-1">
+          <Label htmlFor="sell-counterparty">
+            {t('dialogs.counterparty_label')}
+          </Label>
+          <Input
+            id="sell-counterparty"
+            value={counterparty}
+            onChange={(e) => setCounterparty(e.target.value)}
+            placeholder={t('dialogs.counterparty_placeholder')}
+          />
+        </div>
+      </div>
+      <div className="space-y-1">
+        <Label>{t('dialogs.receiving_wallet_label')}</Label>
+        <Select
+          value={receivingWallet?.id ?? ''}
+          onValueChange={setReceivingWalletId}
+        >
+          <SelectTrigger>
+            <SelectValue
+              placeholder={t('dialogs.receiving_wallet_placeholder')}
             />
-          </div>
-          <div className="flex items-center gap-2">
-            <Checkbox
-              id="sell-accept-bank"
-              checked={acceptBankFigure}
-              onCheckedChange={(v) => setAcceptBankFigure(Boolean(v))}
-            />
-            <Label htmlFor="sell-accept-bank">
-              <span className="text-xs">
-                {t('dialogs.accept_bank_figure_label')}
-              </span>
-            </Label>
-          </div>
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => onOpenChange(false)}
-            >
-              {t('actions.cancel')}
-            </Button>
-            <Button type="submit" disabled={submitting || !sale || !receivingWallet}>
-              {t('actions.confirm_sale')}
-            </Button>
-          </DialogFooter>
-        </form>
+          </SelectTrigger>
+          <SelectContent>
+            {payableWallets.map((w) => (
+              <SelectItem key={w.id} value={w.id}>
+                {w.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        {!receivingWallet && (
+          <p className="text-destructive text-xs">
+            {t('dialogs.no_wallet_in_currency', {
+              currency: currency ?? '',
+            })}
+          </p>
+        )}
+      </div>
+      <SalePreview
+        failed={!sale && !preview.isFetching}
+        money={money}
+        sale={sale}
+      />
+      <div className="space-y-1">
+        <Label htmlFor="sell-received">
+          {t('dialogs.received_amount_label')}
+        </Label>
+        <Input
+          id="sell-received"
+          type="number"
+          min={0}
+          value={receivedAmount}
+          onChange={(e) => setReceivedAmount(e.target.value)}
+          placeholder={t('dialogs.received_amount_placeholder')}
+        />
+      </div>
+      <div className="flex items-center gap-2">
+        <Checkbox
+          id="sell-accept-bank"
+          checked={acceptBankFigure}
+          onCheckedChange={(v) => setAcceptBankFigure(Boolean(v))}
+        />
+        <Label htmlFor="sell-accept-bank">
+          <span className="text-xs">
+            {t('dialogs.accept_bank_figure_label')}
+          </span>
+        </Label>
+      </div>
+      <DialogFooter>
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => onOpenChange(false)}
+        >
+          {t('actions.cancel')}
+        </Button>
+        <Button
+          type="submit"
+          disabled={submitting || !sale || !receivingWallet}
+        >
+          {t('actions.confirm_sale')}
+        </Button>
+      </DialogFooter>
+    </form>
   );
 }

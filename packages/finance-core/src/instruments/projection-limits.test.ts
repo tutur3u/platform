@@ -110,23 +110,29 @@ describe('projection limits', () => {
     ['daily rolls over 50 years', 50, 1],
     ['the default roll day over 50 years', 50, 184],
     ['the default roll day over 1 year', 1, 184],
-  ])('finishes the largest accepted request: %s', (label, years, rollDay) => {
-    const count = Math.floor(MAX_PROJECTION_WORK / estimate(1, years, rollDay));
-    expect(count).toBeGreaterThan(0);
-    const lots = Array.from({ length: count }, (_, i) => held(`L${i}`));
-    const started = performance.now();
-    const series = buildLotReturnSeries(lots, START);
-    buildReturnVsCouponsSeries(lots, START, series);
-    simulateFourScenarios(lots, {
-      horizonYears: years,
-      reinvestTable: PUBLIC_TABLE_V3,
-      rollDay,
-      today: START,
-    });
-    const elapsed = performance.now() - started;
-    console.info(`${label}: ${count} lots, ${elapsed.toFixed(0)} ms`);
-    expect(elapsed).toBeLessThan(4_000);
-  }, 20_000);
+  ])(
+    'finishes the largest accepted request: %s',
+    (label, years, rollDay) => {
+      const count = Math.floor(
+        MAX_PROJECTION_WORK / estimate(1, years, rollDay)
+      );
+      expect(count).toBeGreaterThan(0);
+      const lots = Array.from({ length: count }, (_, i) => held(`L${i}`));
+      const started = performance.now();
+      const series = buildLotReturnSeries(lots, START);
+      buildReturnVsCouponsSeries(lots, START, series);
+      simulateFourScenarios(lots, {
+        horizonYears: years,
+        reinvestTable: PUBLIC_TABLE_V3,
+        rollDay,
+        today: START,
+      });
+      const elapsed = performance.now() - started;
+      console.info(`${label}: ${count} lots, ${elapsed.toFixed(0)} ms`);
+      expect(elapsed).toBeLessThan(4_000);
+    },
+    20_000
+  );
 });
 
 describe('todayIn', () => {
