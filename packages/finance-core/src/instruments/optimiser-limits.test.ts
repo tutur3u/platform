@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   addDays,
   addYears,
@@ -24,6 +24,31 @@ import {
 } from './index';
 import { resolveRollDate } from './projection-helpers';
 import { ctx, LOTS, makeLot, PUBLIC_TABLE_V3, TODAY } from './test-fixtures';
+
+const steps = vi.hoisted(() => ({ taken: 0 }));
+
+// Each priced day looks up one rate, and each reinvestment grows the leftover
+// cash once, so these two calls count the work that is really done.
+vi.mock('./rate-table', async (importOriginal) => {
+  const original = await importOriginal<typeof import('./rate-table')>();
+  return {
+    ...original,
+    rateFor: (...args: Parameters<typeof original.rateFor>) => {
+      steps.taken++;
+      return original.rateFor(...args);
+    },
+  };
+});
+vi.mock('./optimiser', async (importOriginal) => {
+  const original = await importOriginal<typeof import('./optimiser')>();
+  return {
+    ...original,
+    growForDays: (...args: Parameters<typeof original.growForDays>) => {
+      steps.taken++;
+      return original.growForDays(...args);
+    },
+  };
+});
 
 const plan = (horizon: string, alternativeRate = 500): PlanOptions => ({
   from: TODAY,
@@ -80,16 +105,6 @@ function firstMaximum(days: number[], valueOf: (day: number) => number) {
     if (value > best.value) best = { daysHeld, value };
   }
   return best;
-}
-
-function fastestOf(runs: number, work: () => void): number {
-  let fastest = Number.POSITIVE_INFINITY;
-  for (let i = 0; i < runs; i++) {
-    const start = performance.now();
-    work();
-    fastest = Math.min(fastest, performance.now() - start);
-  }
-  return fastest;
 }
 
 describe('optimiser scan accuracy', () => {
@@ -219,31 +234,29 @@ describe('optimiser limits', () => {
     ['default rolls over 49 years', 184, 18_000, 500],
     ['no reinvesting', null, 18_000, 500],
   ] as const)(
-    'keeps a full work budget fast: %s',
-    (label, rollDay, horizonDays, rate) => {
+    'takes no more steps than the budget: %s',
+    (_, rollDay, horizonDays, rate) => {
       const opts = plan(addDays(TODAY, horizonDays), rate);
       const reinvest = rollDay
         ? { table: PUBLIC_TABLE_V3, rollDay }
         : undefined;
       expect(optimiserBoundsIssue(opts, rollDay)).toBeNull();
-      const timings = [1, 5_000].map((quantity) => {
+      for (const quantity of [1, 5_000]) {
         const c = ctx(makeLot('W', quantity, TODAY, 'v3'), '2076-12-31');
         const lots = Math.floor(
           MAX_OPTIMISER_WORK / estimateOptimiserWork(c, opts, reinvest)
         );
         expect(lots).toBeGreaterThan(0);
-        return fastestOf(3, () => {
-          for (let i = 0; i < lots; i++) {
-            if (rollDay) {
-              bestSaleWithReinvest(c, PUBLIC_TABLE_V3, opts, { rollDay });
-            } else bestSale(c, opts);
-          }
-        });
-      });
-      const elapsed = Math.max(...timings);
-      console.info(`${label}: ${timings.map((t) => t.toFixed(1))} ms`);
-      // Wide enough for a busy machine; unbounded work takes seconds.
-      expect(elapsed).toBeLessThan(500);
+        steps.taken = 0;
+        for (let i = 0; i < lots; i++) {
+          if (rollDay) {
+            bestSaleWithReinvest(c, PUBLIC_TABLE_V3, opts, { rollDay });
+          } else bestSale(c, opts);
+        }
+        expect(steps.taken).toBeLessThanOrEqual(MAX_OPTIMISER_WORK);
+        // Far fewer would mean the calls above no longer count the work.
+        expect(steps.taken).toBeGreaterThan(MAX_OPTIMISER_WORK / 20);
+      }
     }
   );
 });
