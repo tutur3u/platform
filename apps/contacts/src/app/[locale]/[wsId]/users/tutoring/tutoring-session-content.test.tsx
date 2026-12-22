@@ -45,6 +45,7 @@ const session: TutoringSessionRecord = {
   teacher: null,
 };
 const actions = {
+  onChangeTeacher: vi.fn(),
   onEditContent: vi.fn(),
   onDelete: vi.fn(),
   onMark: vi.fn(),
@@ -65,6 +66,7 @@ function ScheduleRow({
     columns: buildTutoringSessionColumns({
       ...actions,
       canManage,
+      canReassignTeacher: canManage,
       isMarking: false,
       locale: 'en',
       policy: STANDARD_TUTORING_POLICY,

@@ -77,6 +77,9 @@ export default async function TutoringPage({ params }: PageProps) {
             canConfigure={Boolean(
               permissions?.containsPermission('manage_workspace_settings')
             )}
+            canReassignTeacher={Boolean(
+              permissions?.containsPermission('view_payroll')
+            )}
           />
         );
       }}

@@ -235,7 +235,12 @@ function mount(wsId = 'workspace-A') {
   });
   const view = (ws: string) => (
     <QueryClientProvider client={client}>
-      <TutoringClient wsId={ws} canManage={true} canConfigure={false} />
+      <TutoringClient
+        wsId={ws}
+        canManage={true}
+        canConfigure={false}
+        canReassignTeacher={false}
+      />
     </QueryClientProvider>
   );
   const result = render(view(wsId));

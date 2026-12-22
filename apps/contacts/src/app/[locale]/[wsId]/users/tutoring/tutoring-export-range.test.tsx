@@ -81,6 +81,7 @@ function mount(
         <TutoringSessionsCard
           actions={actions}
           canManage={false}
+          canReassignTeacher={false}
           create={{ form: DEFAULT_FORM, isSubmitting: false, open: false }}
           exportQuery={query}
           error={null}

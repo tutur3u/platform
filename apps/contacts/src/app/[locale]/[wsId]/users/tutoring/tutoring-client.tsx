@@ -60,9 +60,15 @@ interface Props {
   wsId: string;
   canManage: boolean;
   canConfigure: boolean;
+  canReassignTeacher: boolean;
 }
 
-export function TutoringClient({ wsId, canManage, canConfigure }: Props) {
+export function TutoringClient({
+  wsId,
+  canManage,
+  canConfigure,
+  canReassignTeacher,
+}: Props) {
   const t = useTranslations('ws-tutoring');
   const locale = useLocale();
   const queryClient = useQueryClient();
@@ -548,6 +554,7 @@ export function TutoringClient({ wsId, canManage, canConfigure }: Props) {
               },
             }}
             canManage={canManage}
+            canReassignTeacher={canReassignTeacher}
             create={{
               form,
               isSubmitting: createMutation.isPending,

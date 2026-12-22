@@ -41,6 +41,7 @@ import { toast } from '@tuturuuu/ui/sonner';
 import { Textarea } from '@tuturuuu/ui/textarea';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { TutoringChangeTeacherDialog } from './tutoring-change-teacher-dialog';
 import { TutoringCreateCard } from './tutoring-create-card';
 import { isTutoringContentRestricted } from './tutoring-errors';
 import {
@@ -92,6 +93,7 @@ interface TutoringSessionsActions {
 interface Props {
   actions: TutoringSessionsActions;
   canManage: boolean;
+  canReassignTeacher: boolean;
   create: TutoringSessionsCreateState;
   exportQuery: ListTutoringSessionsParams;
   error: string | null;
@@ -156,6 +158,7 @@ function SessionsEmptyState({
 export function TutoringSessionsCard({
   actions,
   canManage,
+  canReassignTeacher,
   create,
   exportQuery,
   error,
@@ -177,6 +180,8 @@ export function TutoringSessionsCard({
   const tCommon = useTranslations();
   const queryClient = useQueryClient();
   const [parentMessageSession, setParentMessageSession] =
+    useState<TutoringSessionRecord | null>(null);
+  const [reassigningSession, setReassigningSession] =
     useState<TutoringSessionRecord | null>(null);
   const [editingSession, setEditingSession] =
     useState<TutoringSessionRecord | null>(null);
@@ -246,9 +251,11 @@ export function TutoringSessionsCard({
   const columns = ({ t: tableT }: { t: ReturnType<typeof useTranslations> }) =>
     buildTutoringSessionColumns({
       canManage,
+      canReassignTeacher,
       isMarking,
       locale,
       policy,
+      onChangeTeacher: setReassigningSession,
       onEditContent: (session) => {
         setEditingSession(session);
         setDraftContent(session.content);
@@ -435,6 +442,14 @@ export function TutoringSessionsCard({
         session={parentMessageSession}
         wsId={wsId}
       />
+      {reassigningSession ? (
+        <TutoringChangeTeacherDialog
+          key={reassigningSession.id}
+          onClose={() => setReassigningSession(null)}
+          session={reassigningSession}
+          wsId={wsId}
+        />
+      ) : null}
       <Dialog
         onOpenChange={(open) => {
           if (!open && !updateContent.isPending) setEditingSession(null);

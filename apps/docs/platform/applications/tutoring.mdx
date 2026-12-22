@@ -108,6 +108,13 @@ content sheet can be kept with the attendance record. Managers can permanently
 delete a pending or cancelled session after an in-app confirmation. Completed
 and no-show sessions stay intact for attendance and payroll history.
 
+**Change teacher** in the row menu reassigns one pending session to another
+eligible center teacher. It needs `update_user_groups_scores` and
+`view_payroll`; other editors do not see it, and the API refuses a handover from
+them. The API also refuses a teacher outside the center catalog or one with an
+overlapping session. Regression coverage: `tutoring-change-teacher.test.tsx`
+and the session `route.write-scope.test.ts`.
+
 The live queue remains on the retained Next.js route. The Rust migration target
 has shared golden fixtures for tag exclusions, the kindergarten name defaults,
 and current learner membership filtering. Run

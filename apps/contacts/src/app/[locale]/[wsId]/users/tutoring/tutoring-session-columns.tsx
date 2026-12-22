@@ -7,6 +7,7 @@ import {
   MoreHorizontal,
   RotateCcw,
   Trash2,
+  UserPen,
   UserX,
 } from '@tuturuuu/icons';
 import type {
@@ -36,9 +37,12 @@ import { getDisplayName } from './tutoring-types';
 
 export interface TutoringSessionColumnActions {
   canManage: boolean;
+  /** Mirrors the server: only payroll viewers may hand a session to someone else. */
+  canReassignTeacher: boolean;
   isMarking: boolean;
   locale: string;
   policy: TutoringPolicy;
+  onChangeTeacher: (session: TutoringSessionRecord) => void;
   onEditContent: (session: TutoringSessionRecord) => void;
   onDelete: (session: TutoringSessionRecord) => void;
   onMark: (id: string, status: TutoringAttendanceStatus) => void;
@@ -72,7 +76,9 @@ function SessionActionsCell({
 }) {
   const {
     canManage,
+    canReassignTeacher,
     isMarking,
+    onChangeTeacher,
     onDelete,
     onEditContent,
     onMark,
@@ -122,6 +128,15 @@ function SessionActionsCell({
             <MessageSquareText className="h-4 w-4" />
             {t('parent_message')}
           </DropdownMenuItem>
+          {canManage && canReassignTeacher && isPending ? (
+            <DropdownMenuItem
+              disabled={isMarking}
+              onClick={() => onChangeTeacher(session)}
+            >
+              <UserPen className="h-4 w-4" />
+              {t('change_teacher')}
+            </DropdownMenuItem>
+          ) : null}
           <DropdownMenuSeparator />
           <DropdownMenuItem
             disabled={
