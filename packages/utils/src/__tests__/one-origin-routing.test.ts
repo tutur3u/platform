@@ -475,6 +475,20 @@ describe('shared strict document navigation and machine-path helpers', () => {
     }
   );
 
+  it.each([
+    ['text/html, */*;q=0.8', true],
+    ['bogus, text/html', false],
+    ['text/html, *;q=0.2', false],
+    ['text/html, */html', false],
+  ])('refuses a malformed media range in Accept: %s', (accept, expected) => {
+    const request = new Request('https://meet.tuturuuu.com/en/x/', {
+      headers: { accept, 'sec-fetch-mode': 'navigate' },
+    });
+    expect(isStrictDocumentNavigation(request)).toBe(expected);
+    expect(isOneOriginDocumentNavigation(request)).toBe(expected);
+    expect(isOneOriginDocumentNavigation(request, true)).toBe(expected);
+  });
+
   it('keeps an exact 1-to-1 set of inspected headers in STRICT_NAVIGATION_VARY', () => {
     expect([...STRICT_NAVIGATION_VARY]).toEqual([
       'Accept',

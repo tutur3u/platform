@@ -49,6 +49,20 @@ export const tasksAcceptCases = [
     redirect: true,
   },
   { name: 'absent Accept', accept: null, redirect: false },
+  // A malformed media range spoils the whole header, like a malformed weight.
+  { name: 'a bare word', accept: 'bogus, text/html', redirect: false },
+  { name: 'a bare wildcard', accept: 'text/html, *', redirect: false },
+  { name: 'no subtype', accept: 'text/html, text/', redirect: false },
+  { name: 'no type', accept: 'text/html, /html', redirect: false },
+  { name: 'two slashes', accept: 'text/html, a/b/c', redirect: false },
+  { name: 'a wildcard type', accept: 'text/html, */html', redirect: false },
+  { name: 'a space', accept: 'text/html, text/x y', redirect: false },
+  { name: 'a weight alone', accept: 'text/html, ;q=0.5', redirect: false },
+  {
+    name: 'empty list items and token punctuation',
+    accept: ', text/html,, application/vnd.a-b+json;q=0.5 ,',
+    redirect: true,
+  },
 ] as const;
 
 export function tasksDocumentHeaders(accept: string | null) {
