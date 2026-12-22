@@ -72,6 +72,14 @@ const PATH = 'sections.0.questions.0';
 type Options = Record<string, string>;
 type Operator = 'equals' | 'not_equals' | 'contains';
 
+const SCORE_TYPES = ['linear_scale', 'rating', 'nps'] as const;
+const LIST_TYPES = [
+  'single_choice',
+  'multiple_choice',
+  'dropdown',
+  'ranking',
+] as const;
+
 let form: StudioForm;
 
 /** A form whose rule on the question `q` leads to the section `target`. */
@@ -321,6 +329,23 @@ describe('changing the question type', () => {
     if (to !== 'ranking') {
       expect(Object.keys(given).map(branchFor)).toEqual(['next', 'target']);
     }
+  });
+
+  describe.each(SCORE_TYPES)('from %s', (from) => {
+    it.each(LIST_TYPES)('replaces the scores with new options in %s', (to) => {
+      const scores = { 1: '1', 2: '2', 3: '3', 4: '4', 5: '5' };
+      render(<Editor values={studioInput(scores, '1', from)} />);
+
+      changeType(to);
+      const values = options().map((option) => option.value);
+
+      expect(form.getValues(`${PATH}.type`)).toBe(to);
+      expect(values).toHaveLength(to === 'ranking' ? 3 : 2);
+      expect(values.every(isGeneratedOptionValue)).toBe(true);
+      if (to !== 'ranking') {
+        expect(values.map(branchFor)).toEqual(['next', 'next']);
+      }
+    });
   });
 
   it('gives a question that had no options new values, also when typed again', () => {

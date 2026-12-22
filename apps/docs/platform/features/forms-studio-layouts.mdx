@@ -122,7 +122,8 @@ Covered by `route-privacy.test.ts`, `route-permissions.test.ts` and
 - **Options:** a new option gets a random value that never changes. Answers and
   logic rules store that value, so renaming an option also renames it in earlier
   answers. Options made before keep the value they have. Changing between single
-  choice, multiple choice, dropdown and ranking keeps the options.
+  choice, multiple choice, dropdown and ranking keeps the options. Any other
+  type change replaces them, so the scores of a rating never become options.
 - **Removed options:** an answer that chose an option which no longer exists
   shows "Removed option" with a short code, or with the stored value if the
   option had an older, readable one. It is never shown as another option.

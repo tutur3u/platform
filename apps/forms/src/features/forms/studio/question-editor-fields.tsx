@@ -140,6 +140,13 @@ export function renderQuestionEditorFields({
             const currentQuestion = form.getValues(
               `sections.${sectionIndex}.questions.${questionIndex}`
             );
+            // getValues returns the live question, so this has to run before the
+            // type changes below.
+            const nextOptions = getOptionsForType(
+              currentQuestion,
+              nextType,
+              nextTemplate.options
+            );
 
             form.setValue(typePath, nextType, {
               shouldDirty: true,
@@ -151,11 +158,7 @@ export function renderQuestionEditorFields({
             );
             form.setValue(
               `sections.${sectionIndex}.questions.${questionIndex}.options`,
-              getOptionsForType(
-                currentQuestion,
-                nextType,
-                nextTemplate.options
-              ),
+              nextOptions,
               { shouldDirty: true }
             );
             form.setValue(

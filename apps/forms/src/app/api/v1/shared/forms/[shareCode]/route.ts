@@ -8,6 +8,7 @@ import { normalizeMarkdownToText } from '@/features/forms/content';
 import {
   getAuthenticatedUserContext,
   maybeSendResponseCopyEmail,
+  resolveResponseCopyLocale,
 } from '@/features/forms/response-copy-email';
 import {
   FORM_ACCESS_MODE_VALUES,
@@ -363,7 +364,11 @@ export async function POST(
           sessionId: session.id,
           responseId: response.id,
           responder,
-          answerRows: describedAnswers,
+          answerRows: describeAnswerRows(
+            definition,
+            answerRows,
+            resolveResponseCopyLocale(request)
+          ),
           submittedAt: submittedAtIso,
         });
         responseCopyStatus = responseCopySentTo ? 'sent' : 'failed';

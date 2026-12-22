@@ -24,7 +24,10 @@ vi.mock('@tuturuuu/cloudflare/turnstile/server', () => ({
   isTurnstileError: () => false,
   verifyTurnstileToken: mocks.turnstile,
 }));
-vi.mock('@/features/forms/response-copy-email', () => ({
+vi.mock('@/features/forms/response-copy-email', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('@/features/forms/response-copy-email')
+  >()),
   getAuthenticatedUserContext: mocks.user,
   maybeSendResponseCopyEmail: mocks.copy,
 }));
@@ -125,10 +128,16 @@ const formsClient = {
 
 const adminClient = { schema: () => formsClient, rpc: mocks.rpc };
 
-function submit(sessionId: string, answer = 'Ada', sendResponseCopy = false) {
+function submit(
+  sessionId: string,
+  answer = 'Ada',
+  sendResponseCopy = false,
+  headers: Record<string, string> = {}
+) {
   return POST(
     new NextRequest('https://forms.test/api/v1/shared/forms/share', {
       method: 'POST',
+      headers,
       body: JSON.stringify({
         sessionId,
         answers: { [QUESTION_ID]: answer },
@@ -211,15 +220,18 @@ describe('shared form submission', () => {
     });
   });
 
-  it('stores option values and emails option labels', async () => {
-    const VALUE = 'opt_0123456789ab';
+  it.each([
+    ['opt_0123456789ab', 'en-US,en', 'Bố'],
+    ['opt_fedcba987654', 'en-US,en', 'Removed option (FEDCBA)'],
+    ['opt_fedcba987654', 'vi-VN,vi', 'Lựa chọn đã xoá (FEDCBA)'],
+  ])('emails %s to a %s reader as %s', async (answer, language, label) => {
     const choice = definition();
     const question = choice.sections[0]!.questions[0]!;
     question.type = 'single_choice';
     question.options = [
       {
         id: 'option',
-        value: VALUE,
+        value: 'opt_0123456789ab',
         label: '<p>Bố</p>',
         image: { storagePath: '', url: '', alt: '' },
       },
@@ -239,12 +251,14 @@ describe('shared form submission', () => {
       error: null,
     });
 
-    const response = await submit(session(1), VALUE, true);
+    const response = await submit(session(1), answer, true, {
+      'accept-language': language,
+    });
 
     expect(response.status).toBe(201);
-    expect(JSON.stringify(mocks.rpc.mock.calls)).toContain(VALUE);
+    expect(JSON.stringify(mocks.rpc.mock.calls)).toContain(answer);
     expect(mocks.copy.mock.calls[0]![0].answerRows).toEqual([
-      { question_title: 'Name', answer_text: 'Bố', answer_json: null },
+      { question_title: 'Name', answer_text: label, answer_json: null },
     ]);
   });
 
