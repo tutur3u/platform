@@ -14,6 +14,7 @@ import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
+  coneIncludes,
   scriptEntries,
   sparseClosureGaps,
   sparseIncludes,
@@ -114,6 +115,269 @@ test('non-cone sparse patterns follow anchoring, globs and negation', () => {
   assert.ok(sparseIncludes(patterns, 'packages/a/turbo.json'));
   assert.ok(!sparseIncludes(patterns, 'scripts/ci/x.mjs'));
   assert.ok(!sparseIncludes(patterns, 'scripts/active-app-mounts.mjs'));
+});
+
+test('cone patterns add the root and the files in parent folders', () => {
+  const patterns = ['scripts/ci/lib', '/packages/a/'];
+  assert.ok(coneIncludes(patterns, 'package.json'));
+  assert.ok(coneIncludes(patterns, 'scripts/x.mjs'));
+  assert.ok(coneIncludes(patterns, 'scripts/ci/x.mjs'));
+  assert.ok(coneIncludes(patterns, 'scripts/ci/lib/deep/x.mjs'));
+  assert.ok(coneIncludes(patterns, 'packages/a/src/x.ts'));
+  assert.ok(!coneIncludes(patterns, 'scripts/ci/library/x.mjs'));
+  assert.ok(!coneIncludes(patterns, 'packages/b/x.ts'));
+});
+
+/** A repository where scripts/ci/run.mjs imports scripts/lib/dep.mjs. */
+function smallRepo(t) {
+  const root = mkdtempSync(join(tmpdir(), 'sparse-closure-repo-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  for (const [file, source] of [
+    ['scripts/ci/run.mjs', "import '../lib/dep.mjs';\n"],
+    ['scripts/lib/dep.mjs', ''],
+    ['scripts/top.mjs', ''],
+  ]) {
+    mkdirSync(dirname(join(root, file)), { recursive: true });
+    writeFileSync(join(root, file), source);
+  }
+  return root;
+}
+
+const job = (...steps) =>
+  ['jobs:', '  check:', '    steps:', ...steps.flat(), ''].join('\n');
+const checkout = (...options) => [
+  '      - uses: actions/checkout@v5',
+  '        with:',
+  '          persist-credentials: false',
+  ...options.map((line) => `          ${line}`),
+];
+const NON_CONE = 'sparse-checkout-cone-mode: false';
+const RUN = '      - run: node scripts/ci/run.mjs';
+const DEP_GAP = [
+  { job: 'check', entry: 'scripts/ci/run.mjs', file: 'scripts/lib/dep.mjs' },
+];
+
+test('a one-line sparse checkout is checked in both modes', (t) => {
+  const root = smallRepo(t);
+  for (const value of ['scripts/ci', "'scripts/ci'", 'scripts/ci # gate']) {
+    const line = `sparse-checkout: ${value}`;
+    assert.deepEqual(
+      sparseClosureGaps(root, job(checkout(line, NON_CONE), RUN)),
+      DEP_GAP
+    );
+    assert.deepEqual(
+      sparseClosureGaps(root, job(checkout(line), RUN)),
+      DEP_GAP
+    );
+  }
+  assert.deepEqual(
+    sparseClosureGaps(root, job(checkout('sparse-checkout: scripts'), RUN)),
+    []
+  );
+  // Only the folder rules bring scripts/top.mjs along with scripts/ci.
+  const top = '      - run: node scripts/top.mjs';
+  const line = 'sparse-checkout: scripts/ci';
+  assert.deepEqual(sparseClosureGaps(root, job(checkout(line), top)), []);
+  assert.equal(
+    sparseClosureGaps(root, job(checkout(line, NON_CONE), top)).length,
+    1
+  );
+});
+
+test('a value on the next line or in braces is checked', (t) => {
+  const root = smallRepo(t);
+  const braces = (...lines) => [
+    '      - uses: actions/checkout@v5',
+    ...lines.map((line) => `        ${line}`),
+  ];
+  for (const [folder, expected] of [
+    ['scripts/ci', DEP_GAP],
+    ['scripts', []],
+  ]) {
+    for (const step of [
+      checkout('sparse-checkout:', `  ${folder}`, NON_CONE),
+      checkout('sparse-checkout: # gate', '  # why', `  '${folder}'`),
+      braces(`with: { sparse-checkout: ${folder}, ${NON_CONE} }`),
+      braces(`with: {"sparse-checkout": '${folder}'}`, 'env:', '  A: b'),
+      braces(
+        'with:',
+        '  {',
+        '    ref: "${{ github.sha }}", # the tested commit',
+        `    sparse-checkout: ${folder}`,
+        '  }'
+      ),
+    ]) {
+      assert.deepEqual(
+        sparseClosureGaps(root, job(step, RUN)),
+        expected,
+        step.join('\n')
+      );
+    }
+  }
+  assert.deepEqual(
+    sparseClosureGaps(root, job(braces('with: { fetch-depth: 0 }'), RUN)),
+    []
+  );
+});
+
+const ALL = checkout('sparse-checkout: |', '  scripts', NON_CONE);
+const PART = checkout('sparse-checkout: |', '  scripts/ci', NON_CONE);
+const FULL = checkout();
+const inOther = (step) => [...step, '          path: other'];
+
+test('a full checkout does not cancel a sparse one in its folder', (t) => {
+  const root = smallRepo(t);
+  const gapsOf = (...steps) => sparseClosureGaps(root, job(...steps));
+  assert.deepEqual(gapsOf(FULL, PART, RUN), DEP_GAP);
+  assert.deepEqual(gapsOf(PART, FULL, RUN), DEP_GAP);
+  assert.deepEqual(gapsOf(FULL, RUN, PART), []);
+  // A later sparse checkout replaces the earlier one.
+  assert.deepEqual(gapsOf(ALL, RUN, PART), []);
+  assert.deepEqual(gapsOf(ALL, PART, RUN), DEP_GAP);
+  assert.deepEqual(gapsOf(PART, ALL, RUN), []);
+  // Nothing is there before the first checkout.
+  assert.equal(gapsOf(RUN, ALL).length, 2);
+});
+
+test('a script is judged by the checkout in the folder it runs from', (t) => {
+  const root = smallRepo(t);
+  const gapsOf = (...steps) => sparseClosureGaps(root, job(...steps));
+  // A checkout in another folder does not fill a gap in the root.
+  assert.deepEqual(gapsOf(PART, inOther(FULL), RUN), DEP_GAP);
+  assert.deepEqual(gapsOf(inOther(FULL), PART, RUN), DEP_GAP);
+  assert.deepEqual(gapsOf(PART, inOther(ALL), RUN), DEP_GAP);
+  const foreign = checkout('repository: example/tools', 'path: other');
+  assert.deepEqual(gapsOf(PART, foreign, RUN), DEP_GAP);
+  // Nor does it open one there.
+  assert.deepEqual(gapsOf(ALL, inOther(PART), RUN), []);
+  assert.deepEqual(gapsOf(FULL, inOther(PART), RUN), []);
+
+  for (const folder of [
+    'other',
+    "'./other/'",
+    '${{ github.workspace }}/other',
+  ]) {
+    const there = [RUN, `        working-directory: ${folder}`];
+    assert.deepEqual(gapsOf(PART, inOther(ALL), there), []);
+    assert.deepEqual(gapsOf(ALL, inOther(PART), there), DEP_GAP);
+  }
+  const defaults = 'defaults:\n  run:\n    working-directory: other\n';
+  const text = job(ALL, inOther(PART), RUN);
+  assert.deepEqual(sparseClosureGaps(root, `${defaults}${text}`), DEP_GAP);
+  const inJob = defaults.replace(/^(?=.)/gmu, '    ');
+  assert.deepEqual(
+    sparseClosureGaps(root, text.replace(/^(?= {4}steps:)/mu, inJob)),
+    DEP_GAP
+  );
+});
+
+test('a sparse checkout with a condition does not replace an earlier one', (t) => {
+  const root = smallRepo(t);
+  const gapsOf = (...steps) => sparseClosureGaps(root, job(...steps));
+  const onPush = (step) => [...step, "        if: github.event_name == 'push'"];
+  assert.deepEqual(gapsOf(PART, onPush(ALL), RUN), DEP_GAP);
+  assert.deepEqual(gapsOf(ALL, onPush(PART), RUN), DEP_GAP);
+  assert.deepEqual(gapsOf(FULL, onPush(PART), RUN), DEP_GAP);
+  assert.deepEqual(gapsOf(onPush(PART), onPush(ALL), RUN), DEP_GAP);
+  assert.deepEqual(gapsOf(ALL, onPush(ALL), RUN), []);
+  // One without a condition replaces them all.
+  assert.deepEqual(gapsOf(PART, onPush(PART), ALL, RUN), []);
+});
+
+test('a script named outside the steps is judged after the last checkout', (t) => {
+  const root = smallRepo(t);
+  const env = '    env:\n      GATE: node scripts/ci/run.mjs\n';
+  const before = (text) => text.replace(/^(?= {4}steps:)/mu, env);
+  for (const place of [before, (text) => `${text}${env}`]) {
+    assert.deepEqual(sparseClosureGaps(root, place(job(PART))), DEP_GAP);
+    assert.deepEqual(sparseClosureGaps(root, place(job(ALL))), []);
+    assert.deepEqual(sparseClosureGaps(root, place(job(ALL, PART))), DEP_GAP);
+    assert.deepEqual(sparseClosureGaps(root, place(job(PART, ALL))), []);
+  }
+});
+
+test('a job whose sparse checkout is not recognised is a gap', (t) => {
+  const root = smallRepo(t);
+  const steps = (line) => job(ALL, RUN).replace(/^ {4}steps:$/mu, line);
+  const unreadable = [
+    { job: 'check', entry: 'steps', file: 'unreadable sparse checkout' },
+  ];
+  const matrix = '    strategy:\n      matrix:\n        steps:\n          - a';
+  for (const text of [
+    steps('    steps: &gate'),
+    steps(`${matrix}\n    steps:`),
+    job(
+      '      - { uses: actions/checkout@v5, with: { sparse-checkout: scripts } }',
+      RUN
+    ),
+  ]) {
+    assert.deepEqual(sparseClosureGaps(root, text), unreadable, text);
+  }
+  // Neither a comment nor a full checkout is a sparse one.
+  assert.deepEqual(
+    sparseClosureGaps(root, job(FULL, '      # sparse-checkout: a', RUN)),
+    []
+  );
+});
+
+test('steps are found after a comment and with a dash on its own line', (t) => {
+  const root = smallRepo(t);
+  const text = job(PART, RUN);
+  assert.deepEqual(
+    sparseClosureGaps(root, text.replace('steps:', 'steps: # gate')),
+    DEP_GAP
+  );
+  assert.deepEqual(
+    sparseClosureGaps(root, text.replaceAll('      - ', '      -\n        ')),
+    DEP_GAP
+  );
+  // The text of a checkout inside a script does not make the step one.
+  const script = [
+    '      - run: |',
+    '          uses: actions/checkout@v5',
+    '          node scripts/ci/run.mjs',
+  ];
+  assert.deepEqual(sparseClosureGaps(root, job(PART, script)), DEP_GAP);
+});
+
+test('checkout options are read in linear time', () => {
+  const module = new URL('./sparse-checkout-closure.mjs', import.meta.url).href;
+  const run = spawnSync(
+    process.execPath,
+    [
+      '--input-type=module',
+      '-e',
+      `const { sparseClosureGaps } = await import(${JSON.stringify(module)});
+      for (const part of ['a:\${{,', "a:',", 'a:",', 'a: ', ', ', '#', ' #\\r', '\${{ ']) {
+        const step = '      - uses: actions/checkout@v5\\n        with: {';
+        const text = 'jobs:\\n  check:\\n    steps:\\n' + step;
+        sparseClosureGaps('.', text + part.repeat(60000));
+      }`,
+    ],
+    { encoding: 'utf8', timeout: 5000 }
+  );
+  assert.equal(run.error, undefined, 'hostile options took over 5 s');
+  assert.equal(run.status, 0, run.stderr);
+});
+
+test('a script that is not in the repository is a gap', (t) => {
+  const root = smallRepo(t);
+  const gone = '      - run: node scripts/ci/gone.mjs';
+  assert.deepEqual(
+    sparseClosureGaps(
+      root,
+      job(checkout('sparse-checkout: |', '  scripts', NON_CONE), gone, gone)
+    ),
+    [
+      {
+        job: 'check',
+        entry: 'scripts/ci/gone.mjs',
+        file: 'missing scripts/ci/gone.mjs',
+      },
+    ]
+  );
+  // A full checkout may build it first.
+  assert.deepEqual(sparseClosureGaps(root, job(checkout(), gone)), []);
 });
 
 test('every sparse job checks out the import closure of the scripts it runs', () => {

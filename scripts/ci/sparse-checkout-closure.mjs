@@ -23,21 +23,27 @@ const FLAG = /^--?[\w-]+(?:=\S+)?$/u;
 const SCRIPT_PATH =
   /^(?:\.\/)?((?:scripts|\.github|apps|packages)\/[\w./-]+\.(?:mjs|cjs|js|ts))\b/u;
 
-/** Parses one job's non-cone sparse-checkout patterns, or null without one. */
-export function sparsePatterns(jobText) {
-  const lines = jobText.split('\n');
-  const start = lines.findIndex((line) =>
-    /^\s+sparse-checkout: \|\s*$/u.test(line)
-  );
+const uncomment = (value) => value.replace(/(?:^|\s)#[\s\S]*$/u, '').trim();
+const unquote = (value) => value.replace(/^(['"])(.*)\1$/u, '$2');
+
+/** The first sparse-checkout patterns in a job or step, or null without one. */
+export function sparsePatterns(text) {
+  const lines = text.split('\n');
+  const start = lines.findIndex((line) => /^ +sparse-checkout:/u.test(line));
   if (start === -1) return null;
-  const indent = /^\s*/u.exec(lines[start])[0].length;
-  const patterns = [];
+  const key = 'sparse-checkout:';
+  const indent = lines[start].indexOf(key);
+  const inline = uncomment(lines[start].slice(indent + key.length));
+  const more = [];
   for (const line of lines.slice(start + 1)) {
     if (line.trim() === '') continue;
     if (/^\s*/u.exec(line)[0].length <= indent) break;
-    patterns.push(line.trim());
+    more.push(line.trim());
   }
-  return patterns;
+  if (/^\|[-+]?$/u.test(inline)) return more;
+  // Any other value may start or go on below its key; YAML joins the lines.
+  const value = unquote([inline, ...more.map(uncomment)].join(' ').trim());
+  return value ? [value] : null;
 }
 
 function patternRegex(pattern) {
@@ -63,6 +69,19 @@ export function sparseIncludes(patterns, path) {
   return included;
 }
 
+/**
+ * Cone matching, the default: whole listed folders, plus the files directly
+ * in the root and in every parent folder of a listed one.
+ */
+export function coneIncludes(patterns, path) {
+  const parent = dirname(path);
+  if (parent === '.') return true;
+  return patterns.some((pattern) => {
+    const folder = pattern.replace(/^\//u, '').replace(/\/$/u, '');
+    return path.startsWith(`${folder}/`) || folder.startsWith(`${parent}/`);
+  });
+}
+
 /** Splits a workflow into its jobs, keyed by job id. */
 export function workflowJobs(text) {
   const jobs = text.split(/^jobs:\s*$/mu)[1] ?? '';
@@ -72,6 +91,88 @@ export function workflowJobs(text) {
     if (id) out.set(id, block);
   }
   return out;
+}
+
+const STEPS = /^ +steps:\s*(?:#.*)?$/u;
+
+/** Splits a job into the texts of its steps, in order, and all other text. */
+function jobParts(jobText) {
+  const lines = jobText.split('\n');
+  const start = lines.findIndex((line) => STEPS.test(line));
+  if (start === -1) return { steps: [], rest: jobText };
+  const steps = [];
+  let dash;
+  let end = start + 1;
+  for (; end < lines.length; end += 1) {
+    const line = lines[end];
+    const item = /^ *-(?=\s|$)/u.exec(line)?.[0];
+    dash ??= item;
+    if (item && item === dash) steps.push([]);
+    // Another key of the job, no deeper than the dashes, ends the list.
+    else if (dash && /^ *(?=[^\s#])/u.exec(line)?.[0].length < dash.length)
+      break;
+    steps.at(-1)?.push(line);
+  }
+  return {
+    steps: steps.map((step) => step.join('\n')),
+    rest: [...lines.slice(0, start), ...lines.slice(end)].join('\n'),
+  };
+}
+
+/** The one-line value of a key, or '' without one. */
+function option(text, key) {
+  const line = new RegExp(`^ *(?:- +)?${key}:(.*)$`, 'mu').exec(text);
+  return line ? unquote(uncomment(line[1])) : '';
+}
+
+/** A folder relative to the workspace, which is ''. */
+function workspaceFolder(value) {
+  const folder = normalize(
+    value.replace(/^\$\{\{ *github\.workspace *\}\}\/?/u, '')
+  ).replace(/\/$/u, '');
+  return folder === '.' ? '' : folder;
+}
+
+// One `key: value` of a `{ ... }` mapping, after any commas and comments. No
+// two alternatives start alike, so the cost stays linear in the text.
+const FLOW_PAIR =
+  /(?:[\s,]|#.*\n)*(['"]?)([\w-]+)\1\s*:((?:'[^']*'?|"[^"]*"?|\$(?:\{\{[^}]*\}{0,2})?|[^,{}'"$])*)/uy;
+
+/** Rewrites `with: { key: value }` as one line per key. */
+function blockWith(step) {
+  const open = /^( *(?:- +)?)with:\s*\{/mu.exec(step);
+  if (!open) return step;
+  const indent = ' '.repeat(open[1].length + 2);
+  const lines = [];
+  let end = open.index + open[0].length;
+  FLOW_PAIR.lastIndex = end;
+  for (let pair = FLOW_PAIR.exec(step); pair; pair = FLOW_PAIR.exec(step)) {
+    end = FLOW_PAIR.lastIndex;
+    const value = pair[3].split('\n').map(uncomment).join(' ').trim();
+    lines.push(`${indent}${pair[2]}: ${value}`);
+  }
+  const rest = step.slice(end).trimStart();
+  return `${step.slice(0, open.index)}${lines.join('\n')}\n${rest}`;
+}
+
+// A step that runs a script can hold the text of a checkout.
+const isCheckout = (step) =>
+  /^ *(?:- +)?uses: *['"]?actions\/checkout@/mu.test(step) &&
+  !/^ *(?:- +)?run:/mu.test(step);
+const SPARSE_KEY = /^[^#\n]*\bsparse-checkout['"]?\s*:/mu;
+
+/** Where a checkout step puts its files and which files those are. */
+function checkoutTree(step) {
+  const text = blockWith(step);
+  const patterns = sparsePatterns(text);
+  const cone = option(text, 'sparse-checkout-cone-mode') || 'true';
+  const matches = cone.toLowerCase() === 'true' ? coneIncludes : sparseIncludes;
+  return {
+    conditional: /^ *(?:- +)?if:/mu.test(text),
+    folder: workspaceFolder(option(text, 'path')),
+    full: patterns === null,
+    includes: (file) => patterns === null || matches(patterns, file),
+  };
 }
 
 /**
@@ -140,22 +241,81 @@ export function importClosure(root, entry) {
   return { files: [...seen].sort(), missing };
 }
 
-/** Closure files a sparse job reaches but does not check out. */
+/** Files a script needs that its checkout leaves out. */
+function scriptGaps(root, script, tree) {
+  if (!existsSync(join(root, script))) return [`missing ${script}`];
+  const { files, missing } = importClosure(root, script);
+  return [
+    ...files.filter((file) => !tree?.includes(file)),
+    ...missing.map((edge) => `unresolved ${edge}`),
+  ];
+}
+
+/** The innermost folder with checkouts around a workspace path. */
+function checkoutsAround(trees, path) {
+  const around = [...trees.keys()]
+    .filter((folder) => folder === '' || path.startsWith(`${folder}/`))
+    .sort((a, b) => b.length - a.length);
+  const folder = around[0] ?? '';
+  return { folder, checkouts: trees.get(folder) ?? [] };
+}
+
+/**
+ * Files the scripts of a sparse job need but do not get: left out of a
+ * checkout in the folder the script runs from, or absent from the repository.
+ * A job whose sparse checkout cannot be read is a gap too.
+ */
 export function sparseClosureGaps(root, workflowText) {
-  const gaps = [];
+  const gaps = new Map();
+  const [head] = workflowText.split(/^jobs:/mu);
   for (const [job, text] of workflowJobs(workflowText)) {
-    const patterns = sparsePatterns(text);
-    if (!patterns) continue;
-    for (const entry of scriptEntries(text)) {
-      if (!existsSync(join(root, entry))) continue;
-      const { files, missing } = importClosure(root, entry);
-      for (const file of files) {
-        if (!sparseIncludes(patterns, file)) gaps.push({ job, entry, file });
+    const { steps, rest } = jobParts(text);
+    const read = steps.map((step) => ({
+      step,
+      tree: isCheckout(step) ? checkoutTree(step) : null,
+    }));
+    if (!read.some(({ tree }) => tree && !tree.full)) {
+      if (SPARSE_KEY.test(text)) {
+        const file = 'unreadable sparse checkout';
+        gaps.set(`${job} ${file}`, { job, entry: 'steps', file });
       }
-      for (const edge of missing) {
-        gaps.push({ job, entry, file: `unresolved ${edge}` });
-      }
+      continue;
     }
+    const key = 'working-directory';
+    const defaultFolder = option(rest, key) || option(head, key);
+    // By folder, the checkouts that may have filled it last.
+    const trees = new Map();
+    const judge = (source, from) => {
+      for (const entry of scriptEntries(source)) {
+        const path = join(from, entry);
+        const { folder, checkouts } = checkoutsAround(trees, path);
+        const script = folder ? path.slice(folder.length + 1) : path;
+        // A full checkout holds every file, even one built there.
+        const judged =
+          checkouts.length > 0
+            ? checkouts.filter((tree) => !tree.full)
+            : [undefined];
+        for (const tree of judged) {
+          for (const file of scriptGaps(root, script, tree)) {
+            gaps.set(`${job} ${entry} ${file}`, { job, entry, file });
+          }
+        }
+      }
+    };
+    for (const { step, tree } of read) {
+      if (!tree) {
+        judge(step, workspaceFolder(option(step, key) || defaultFolder));
+        continue;
+      }
+      // A later sparse checkout replaces those in its folder, unless an `if:`
+      // can skip it. A full one does not: git can keep the sparse patterns of
+      // a non-cone checkout.
+      const earlier = trees.get(tree.folder) ?? [];
+      if (tree.full && earlier.length > 0) continue;
+      trees.set(tree.folder, tree.conditional ? [...earlier, tree] : [tree]);
+    }
+    // Job keys such as `env:` can name a script that any step runs.
+    judge(rest, workspaceFolder(defaultFolder));
   }
-  return gaps;
+  return [...gaps.values()];
 }
