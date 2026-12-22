@@ -28,6 +28,7 @@ export type CalendarListPanelState = Pick<
   CalendarConnectionsManagerState,
   | 'accounts'
   | 'calendarsByAccount'
+  | 'calendarsReadOnly'
   | 'disconnectMutation'
   | 'disconnectingId'
   | 'getCalendarColor'
@@ -156,6 +157,7 @@ export function CalendarListPanel({
                 hint={calendar.is_system ? t('built_in') : undefined}
                 key={calendar.id}
                 label={calendar.name}
+                locked={state.calendarsReadOnly}
                 onToggle={() =>
                   state.toggleWorkspaceCalendarMutation.mutate({
                     id: calendar.id,
@@ -164,6 +166,11 @@ export function CalendarListPanel({
                 }
               />
             ))}
+            {state.calendarsReadOnly ? (
+              <p className="px-2 py-1 text-muted-foreground text-xs">
+                {t('manage_required')}
+              </p>
+            ) : null}
 
             {state.accounts.map((account) => (
               <div key={account.id}>

@@ -104,6 +104,31 @@ describe('CalendarListPanel', () => {
     );
   });
 
+  it('toggles a workspace calendar with the calendar permission', () => {
+    const state = panelState();
+    render(<CalendarListPanel state={state} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Personal' }));
+    expect(state.toggleWorkspaceCalendarMutation.mutate).toHaveBeenCalledWith({
+      id: 'primary',
+      is_enabled: false,
+    });
+    expect(screen.queryByText('manage_required')).toBeNull();
+  });
+
+  it('locks workspace calendars and says why without the permission', () => {
+    const state = panelState({ calendarsReadOnly: true });
+    render(<CalendarListPanel state={state} />);
+    const row = screen.getByRole('button', { name: 'Personal' });
+    expect(row).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(row);
+    expect(state.toggleWorkspaceCalendarMutation.mutate).not.toHaveBeenCalled();
+    expect(screen.getByText('manage_required')).toBeVisible();
+
+    // The caller's own provider calendars are not affected.
+    fireEvent.click(screen.getByRole('button', { name: 'Holidays' }));
+    expect(state.handleToggle).toHaveBeenCalled();
+  });
+
   it('asks for confirmation before disconnecting an account', () => {
     const state = panelState();
     render(<CalendarListPanel state={state} />);

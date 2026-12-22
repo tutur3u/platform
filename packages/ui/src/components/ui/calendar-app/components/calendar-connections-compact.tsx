@@ -47,6 +47,7 @@ export function CalendarConnectionsCompact({
     accounts,
     calendarConnections,
     calendarsByAccount,
+    calendarsReadOnly,
     enabledCount,
     expandedPopoverAccounts,
     getCalendarColor,
@@ -243,7 +244,10 @@ export function CalendarConnectionsCompact({
                                   is_enabled: !cal.is_enabled,
                                 })
                               }
-                              disabled={togglingTuturuuuIds.has(cal.id)}
+                              disabled={
+                                calendarsReadOnly ||
+                                togglingTuturuuuIds.has(cal.id)
+                              }
                             >
                               {togglingTuturuuuIds.has(cal.id) ? (
                                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -255,6 +259,11 @@ export function CalendarConnectionsCompact({
                             </Button>
                           </div>
                         ))}
+                        {calendarsReadOnly && (
+                          <p className="px-2 text-muted-foreground text-xs">
+                            {t('calendar_manage_required')}
+                          </p>
+                        )}
                       </CollapsibleContent>
                     </Collapsible>
                   )}

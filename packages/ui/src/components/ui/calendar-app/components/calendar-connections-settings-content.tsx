@@ -7,7 +7,6 @@ import {
   RotateCcw,
   Sparkles,
   Target,
-  Trash2,
 } from '@tuturuuu/icons';
 import type { CalendarSourceOption } from '@tuturuuu/internal-api/calendar';
 import Image from 'next/image';
@@ -50,6 +49,7 @@ import { Switch } from '../../switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../tabs';
 import { CalendarAccountRecovery } from './calendar-account-recovery';
 import type { WorkspaceCalendar } from './calendar-connections-manager-helpers';
+import { CalendarDeleteButton } from './calendar-delete-button';
 import { CalendarSyncRecovery } from './calendar-sync-recovery';
 import { CalendarSyncSettingsPanel } from './calendar-sync-settings-panel';
 import type { CalendarConnectionsManagerState } from './use-calendar-connections-manager';
@@ -71,6 +71,7 @@ export function CalendarConnectionsSettingsContent({
   const {
     accounts,
     calendarsByAccount,
+    calendarsReadOnly,
     createCalendarMutation,
     customCalendars,
     defaultSourceData,
@@ -194,7 +195,7 @@ export function CalendarConnectionsSettingsContent({
                 size="sm"
                 className="h-7 gap-1 text-xs"
                 onClick={() => setShowCreateCalendarDialog(true)}
-                disabled={createCalendarMutation.isPending}
+                disabled={calendarsReadOnly || createCalendarMutation.isPending}
               >
                 {createCalendarMutation.isPending ? (
                   <Loader2 className="h-3 w-3 animate-spin" />
@@ -260,6 +261,11 @@ export function CalendarConnectionsSettingsContent({
                 </DialogContent>
               </Dialog>
             </div>
+            {calendarsReadOnly && (
+              <p className="px-2 text-muted-foreground text-xs">
+                {t('calendar_manage_required')}
+              </p>
+            )}
 
             {/* System Calendars */}
             <div className="space-y-1">
@@ -307,7 +313,9 @@ export function CalendarConnectionsSettingsContent({
                           is_enabled: !cal.is_enabled,
                         })
                       }
-                      disabled={togglingTuturuuuIds.has(cal.id)}
+                      disabled={
+                        calendarsReadOnly || togglingTuturuuuIds.has(cal.id)
+                      }
                     />
                   </div>
                 );
@@ -342,15 +350,14 @@ export function CalendarConnectionsSettingsContent({
                       </span>
                     </div>
                     <div className="flex items-center gap-1">
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-6 w-6 text-destructive hover:bg-destructive/10"
-                        onClick={() => deleteCalendarMutation.mutate(cal.id)}
-                        disabled={deleteCalendarMutation.isPending}
-                      >
-                        <Trash2 className="h-3 w-3" />
-                      </Button>
+                      <CalendarDeleteButton
+                        name={cal.name}
+                        onDelete={() => deleteCalendarMutation.mutate(cal.id)}
+                        disabled={
+                          calendarsReadOnly || deleteCalendarMutation.isPending
+                        }
+                        t={t}
+                      />
                       <Switch
                         checked={cal.is_enabled}
                         onCheckedChange={() =>
@@ -359,7 +366,9 @@ export function CalendarConnectionsSettingsContent({
                             is_enabled: !cal.is_enabled,
                           })
                         }
-                        disabled={togglingTuturuuuIds.has(cal.id)}
+                        disabled={
+                          calendarsReadOnly || togglingTuturuuuIds.has(cal.id)
+                        }
                       />
                     </div>
                   </div>

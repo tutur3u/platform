@@ -100,3 +100,38 @@ describe('CalendarConnectionsCompact connect card', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 });
+
+describe('CalendarConnectionsCompact workspace calendars', () => {
+  const calendars = {
+    expandedPopoverAccounts: new Set(['tuturuuu']),
+    isLoadingCalendars: false,
+    workspaceCalendars: [
+      { id: 'primary', name: 'Team', color: 'BLUE', is_enabled: true },
+    ],
+  };
+  const toggleOf = (name: string) =>
+    screen
+      .getByText(name)
+      .closest('.justify-between')
+      ?.querySelector('button') as HTMLButtonElement;
+
+  it.each([
+    [false, 1],
+    [true, 0],
+  ])('with calendarsReadOnly %s sends %s toggles', (readOnly, toggles) => {
+    const value = {
+      ...state({}),
+      ...calendars,
+      calendarsReadOnly: readOnly,
+    } as unknown as CalendarConnectionsManagerState;
+    openPopover(value);
+    fireEvent.click(toggleOf('Team'));
+
+    expect(value.toggleWorkspaceCalendarMutation.mutate).toHaveBeenCalledTimes(
+      toggles
+    );
+    expect(screen.queryAllByText('calendar_manage_required')).toHaveLength(
+      readOnly ? 1 : 0
+    );
+  });
+});

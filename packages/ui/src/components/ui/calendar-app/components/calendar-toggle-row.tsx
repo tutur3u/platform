@@ -8,7 +8,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '../../tooltip';
 /**
  * One calendar's visibility toggle: a coloured checkbox swatch and the name.
  * `hint` (for example "Read-only calendar") shows as a tooltip and is the
- * row's accessible description; it never blocks toggling.
+ * row's accessible description; it never blocks toggling. `locked` does, and
+ * keeps the row focusable so its state and hint can still be read.
  */
 export function CalendarToggleRow({
   checked,
@@ -17,6 +18,7 @@ export function CalendarToggleRow({
   disabled,
   hint,
   label,
+  locked,
   onToggle,
 }: {
   checked: boolean;
@@ -25,19 +27,21 @@ export function CalendarToggleRow({
   disabled?: boolean;
   hint?: string;
   label: string;
+  locked?: boolean;
   onToggle: () => void;
 }) {
   const hintId = useId();
   const row = (
     <button
       aria-describedby={hint ? hintId : undefined}
+      aria-disabled={locked || undefined}
       aria-pressed={checked}
       className={cn(
-        'group flex h-8 w-full items-center gap-2 rounded-md px-2 text-left transition-colors hover:bg-foreground/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-wait disabled:opacity-60',
+        'group flex h-8 w-full items-center gap-2 rounded-md px-2 text-left transition-colors hover:bg-foreground/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-wait disabled:opacity-60 aria-disabled:cursor-not-allowed aria-disabled:opacity-60',
         className
       )}
       disabled={disabled}
-      onClick={onToggle}
+      onClick={locked ? undefined : onToggle}
       type="button"
     >
       <span

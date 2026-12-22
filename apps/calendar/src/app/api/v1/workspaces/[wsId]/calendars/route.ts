@@ -32,6 +32,10 @@ type AuthorizedWorkspaceContext = {
   userId: string;
 };
 
+type WorkspaceAuthorization =
+  | { context: AuthorizedWorkspaceContext; response: null }
+  | { context: null; response: NextResponse };
+
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -59,10 +63,7 @@ const CALENDAR_APP_SESSION_AUTH = {
 async function authorizeWorkspaceRequest(
   request: Request,
   rawWsId: string
-): Promise<
-  | { context: AuthorizedWorkspaceContext; response: null }
-  | { context: null; response: NextResponse }
-> {
+): Promise<WorkspaceAuthorization> {
   const cliRead = getCliCalendarRead(request);
   const auth = await resolveSessionAuthContext(request, {
     allowAppSessionAuth: cliRead
@@ -139,6 +140,52 @@ async function authorizeWorkspaceRequest(
   };
 }
 
+/** The caller's `manage_calendar` permission, the same one events need. */
+function readManagePermission({
+  normalizedWsId,
+  supabase,
+  userId,
+}: AuthorizedWorkspaceContext): Promise<{ data: unknown; error: unknown }> {
+  return supabase.rpc('has_workspace_permission', {
+    p_ws_id: normalizedWsId,
+    p_user_id: userId,
+    p_permission: 'manage_calendar',
+  });
+}
+
+/** Writes need `manage_calendar`; every member may read the list. */
+async function authorizeCalendarWrite(
+  request: Request,
+  rawWsId: string
+): Promise<WorkspaceAuthorization> {
+  const authorized = await authorizeWorkspaceRequest(request, rawWsId);
+  if (authorized.response) return authorized;
+
+  const { data, error } = await readManagePermission(authorized.context);
+  if (error) {
+    console.error('Failed to verify calendar permission', { error });
+    return {
+      context: null,
+      response: NextResponse.json(
+        { error: 'Failed to verify calendar permission' },
+        { status: 500 }
+      ),
+    };
+  }
+
+  if (data !== true) {
+    return {
+      context: null,
+      response: NextResponse.json(
+        { error: 'You do not have permission to manage calendar' },
+        { status: 403 }
+      ),
+    };
+  }
+
+  return authorized;
+}
+
 export async function GET(request: Request, { params }: Params) {
   const { wsId } = await params;
   const authorized = await authorizeWorkspaceRequest(request, wsId);
@@ -151,12 +198,15 @@ export async function GET(request: Request, { params }: Params) {
   const calendarsClient = sbAdmin.schema('private');
 
   try {
-    const { data: calendars, error } = await calendarsClient
-      .from('workspace_calendars')
-      .select('*')
-      .eq('ws_id', normalizedWsId)
-      .order('position', { ascending: true })
-      .order('created_at', { ascending: true });
+    const [{ data: calendars, error }, permission] = await Promise.all([
+      calendarsClient
+        .from('workspace_calendars')
+        .select('*')
+        .eq('ws_id', normalizedWsId)
+        .order('position', { ascending: true })
+        .order('created_at', { ascending: true }),
+      readManagePermission(authorized.context),
+    ]);
 
     if (error) {
       throw error;
@@ -172,6 +222,9 @@ export async function GET(request: Request, { params }: Params) {
       calendars: typedCalendars,
       grouped,
       total: typedCalendars.length,
+      // Tells a client whether to offer the write controls. Left out when the
+      // lookup fails, so the list still loads; a write checks it again.
+      ...(permission.error ? {} : { canManage: permission.data === true }),
     });
   } catch (error) {
     console.error('Calendars GET error:', error);
@@ -184,7 +237,7 @@ export async function GET(request: Request, { params }: Params) {
 
 export async function POST(request: Request, { params }: Params) {
   const { wsId } = await params;
-  const authorized = await authorizeWorkspaceRequest(request, wsId);
+  const authorized = await authorizeCalendarWrite(request, wsId);
 
   if (authorized.response) {
     return authorized.response;
@@ -264,7 +317,7 @@ export async function POST(request: Request, { params }: Params) {
 
 export async function PATCH(request: Request, { params }: Params) {
   const { wsId } = await params;
-  const authorized = await authorizeWorkspaceRequest(request, wsId);
+  const authorized = await authorizeCalendarWrite(request, wsId);
 
   if (authorized.response) {
     return authorized.response;
@@ -363,7 +416,7 @@ export async function PATCH(request: Request, { params }: Params) {
 
 export async function DELETE(request: Request, { params }: Params) {
   const { wsId } = await params;
-  const authorized = await authorizeWorkspaceRequest(request, wsId);
+  const authorized = await authorizeCalendarWrite(request, wsId);
 
   if (authorized.response) {
     return authorized.response;

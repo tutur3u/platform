@@ -251,6 +251,8 @@ export function useCalendarConnectionsManager(wsId: string) {
   const workspaceCalendars = workspaceCalendarsData?.calendars || [];
   const systemCalendars = workspaceCalendarsData?.grouped?.system || [];
   const customCalendars = workspaceCalendarsData?.grouped?.custom || [];
+  // Only an explicit refusal turns the controls off; the server decides.
+  const calendarsReadOnly = workspaceCalendarsData?.canManage === false;
 
   // Calculate total enabled calendars count
   const tuturuuuEnabledCount = workspaceCalendars.filter(
@@ -583,6 +585,7 @@ export function useCalendarConnectionsManager(wsId: string) {
     pauseFailedCalendarMutation,
     calendarConnections,
     calendarsByAccount,
+    calendarsReadOnly,
     providerAccountStatuses,
     createCalendarMutation,
     customCalendars,

@@ -117,6 +117,8 @@ export interface WorkspaceCalendarsResponse {
     system: WorkspaceCalendar[];
   };
   total: number;
+  /** Whether the caller may create, change or delete calendars. */
+  canManage?: boolean;
 }
 
 export interface CalendarResetResponse {

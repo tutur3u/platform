@@ -292,7 +292,15 @@ describe.each(READS)('CLI %s', (_, path, handler) => {
   });
 });
 
-it.each(READS.slice(1))(
+it('lists calendars for a member and reports the calendar permission', async () => {
+  mocks.rpc.mockResolvedValue({ data: false, error: null });
+  const token = appToken({ targetApp: 'calendar' });
+  const response = await call(calendars.GET as Handler, 'calendars', token);
+  expect(response.status).toBe(200);
+  await expect(response.json()).resolves.toMatchObject({ canManage: false });
+});
+
+it.each(READS.slice(2))(
   'does not add a permission check to a Calendar session on %s',
   async (_, path, handler) => {
     mocks.rpc.mockResolvedValue({ data: false, error: null });
