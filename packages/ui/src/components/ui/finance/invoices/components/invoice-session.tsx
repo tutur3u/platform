@@ -99,8 +99,8 @@ export function invoiceRefusalReason(
   if (!(error instanceof Error)) return '';
   if ('code' in error && error.code === 'INVOICE_TOTAL_MISMATCH')
     return t('ws-invoices.total_mismatch');
-  if ('code' in error && error.code === 'INVOICE_ROUNDING_NOT_ALLOWED')
-    return t('ws-invoices.rounded_wallet_refused');
+  if ('code' in error && error.code === 'INVOICE_CURRENCY_CHANGE_NOT_ALLOWED')
+    return t('ws-invoices.wallet_currency_refused');
   if (error.message.toLowerCase().includes('promotion usage limit reached'))
     return t('ws-invoices.promotion_limit_reached');
   return error.message;

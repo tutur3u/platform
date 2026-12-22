@@ -13051,7 +13051,6 @@
     "restore_invoice": "Restore invoice",
     "round_down": "Round Down",
     "round_up": "Round Up",
-    "rounded_wallet_refused": "This invoice has a rounded total. Choose a wallet in the same currency.",
     "rounding": "Rounding",
     "rounding_options": "Rounding Options",
     "search_customers": "Search customers...",
@@ -13111,7 +13110,8 @@
     "user_history": "Customer History",
     "user_in_blocked_group_description": "Invoice creation is blocked because the user belongs to a restricted group.",
     "valid_until": "Valid until",
-    "view_bill": "View Bill"
+    "view_bill": "View Bill",
+    "wallet_currency_refused": "An invoice keeps its currency. Choose a wallet in the same currency."
   },
   "ws-members": {
     "active_members": "Active",

@@ -134,30 +134,26 @@ describe('atomic invoice mutations', () => {
     expect(mocks.rpc.mock.calls[0]?.[1].p_payload.note).toBeNull();
   });
   it.each([
-    ['its own wallet', dong, 900, 100, dong, 200],
-    ['a wallet in the same currency', dong, 900, 100, otherDong, 200],
-    ['a wallet in another currency', dong, 10_400, 600, dollar, 409],
-    ['a dollar wallet it already has', dollar, 19.99, 980.01, dollar, 200],
-    ['another currency, never rounded', dong, 10_400, 0, dollar, 200],
-  ])(
-    'saves a rounded invoice with %s',
-    async (_, from, price, diff, to, status) => {
-      mocks.maybeSingle.mockResolvedValue({
-        data: { id: invoiceId, wallet_id: from, price, total_diff: diff },
-        error: null,
-      });
-      const response = await PUT(
-        request('PUT', { note: 'Same', wallet_id: to }),
-        params
+    ['its own wallet', dong, dong, 200],
+    ['a wallet in the same currency', dong, otherDong, 200],
+    ['a wallet in another currency', dong, dollar, 409],
+    ['a wallet in another currency, the other way', dollar, dong, 409],
+  ])('saves an invoice with %s', async (_, from, to, status) => {
+    mocks.maybeSingle.mockResolvedValue({
+      data: { id: invoiceId, wallet_id: from },
+      error: null,
+    });
+    const response = await PUT(
+      request('PUT', { note: 'Same', wallet_id: to }),
+      params
+    );
+    expect(response.status).toBe(status);
+    expect(mocks.rpc).toHaveBeenCalledTimes(status === 200 ? 1 : 0);
+    if (status === 409)
+      expect((await response.json()).code).toBe(
+        'INVOICE_CURRENCY_CHANGE_NOT_ALLOWED'
       );
-      expect(response.status).toBe(status);
-      expect(mocks.rpc).toHaveBeenCalledTimes(status === 200 ? 1 : 0);
-      if (status === 409)
-        expect((await response.json()).code).toBe(
-          'INVOICE_ROUNDING_NOT_ALLOWED'
-        );
-    }
-  );
+  });
   it('rejects invalid JSON', async () => {
     expect(
       (

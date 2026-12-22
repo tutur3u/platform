@@ -67,11 +67,11 @@ describe('invoice refusal reason', () => {
     expect(
       invoiceRefusalReason(
         Object.assign(withStatus(409), {
-          code: 'INVOICE_ROUNDING_NOT_ALLOWED',
+          code: 'INVOICE_CURRENCY_CHANGE_NOT_ALLOWED',
         }),
         t
       )
-    ).toBe('ws-invoices.rounded_wallet_refused');
+    ).toBe('ws-invoices.wallet_currency_refused');
     expect(
       invoiceRefusalReason(new Error('Promotion usage limit reached'), t)
     ).toBe('ws-invoices.promotion_limit_reached');

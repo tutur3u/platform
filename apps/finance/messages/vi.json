@@ -13051,7 +13051,6 @@
     "restore_invoice": "Khôi phục hóa đơn",
     "round_down": "Làm Tròn Xuống",
     "round_up": "Làm Tròn Lên",
-    "rounded_wallet_refused": "Hóa đơn này có tổng tiền đã làm tròn. Hãy chọn ví cùng loại tiền tệ.",
     "rounding": "Làm tròn",
     "rounding_options": "Tùy Chọn Làm Tròn",
     "search_customers": "Tìm kiếm khách hàng...",
@@ -13111,7 +13110,8 @@
     "user_history": "Lịch sử khách hàng",
     "user_in_blocked_group_description": "Việc tạo hóa đơn bị chặn vì người dùng thuộc nhóm bị hạn chế.",
     "valid_until": "Có hiệu lực đến",
-    "view_bill": "Xem Hóa Đơn"
+    "view_bill": "Xem Hóa Đơn",
+    "wallet_currency_refused": "Hóa đơn giữ nguyên loại tiền tệ. Hãy chọn ví cùng loại tiền tệ."
   },
   "ws-members": {
     "active_members": "Đang hoạt động",

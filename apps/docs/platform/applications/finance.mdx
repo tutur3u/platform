@@ -149,9 +149,10 @@ else. The currency is read from the stored wallet, never from the request, and
 the checkout shows its amounts in that currency. A wallet without a known
 currency is never rounded.
 
-A rounded invoice can always be saved again. Moving it to a wallet in another
-currency that does not allow the rounding answers `409` with
-`INVOICE_ROUNDING_NOT_ALLOWED`.
+An invoice keeps its currency. Its total is a plain number, and its wallet says
+which currency it is in, so changing to a wallet in another currency answers
+`409` with `INVOICE_CURRENCY_CHANGE_NOT_ALLOWED`, rounded or not. A rounded
+invoice can always be saved again.
 
 Exceptions: `price_mode: "custom"` sales use the operator's line prices, and
 sales in an Inventory period use the period's own prices. Neither reads

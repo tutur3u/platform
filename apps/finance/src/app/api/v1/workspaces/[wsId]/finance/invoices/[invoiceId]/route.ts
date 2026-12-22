@@ -7,8 +7,8 @@ import { z } from 'zod';
 import { feeLockLinkedInvoiceResponse } from '../subscription/fee-lock-delete-block';
 import { validateInvoiceWallet } from '../invoice-wallet';
 import { loadInvoiceDetail } from './detail';
+import { refuseInvoiceCurrencyChange } from './invoice-currency-change';
 import { paymentLinkResponse } from './payment-link-block';
-import { validateRoundedInvoiceMove } from './rounded-invoice-move';
 
 interface Params {
   params: Promise<{
@@ -100,7 +100,7 @@ export async function PUT(req: Request, { params }: Params) {
 
   const { data: existingInvoice, error: existingInvoiceError } = await sbAdmin
     .from('finance_invoices')
-    .select('id, wallet_id, transaction_id, price, total_diff')
+    .select('id, wallet_id, transaction_id')
     .eq('id', invoiceId)
     .eq('ws_id', wsId)
     .maybeSingle();
@@ -143,14 +143,14 @@ export async function PUT(req: Request, { params }: Params) {
         { status: wallet.status }
       );
 
-    const deniedRounding = await validateRoundedInvoiceMove({
+    const deniedCurrency = await refuseInvoiceCurrencyChange({
       currency: wallet.currency,
-      invoice: existingInvoice,
+      currentWalletId: existingInvoice.wallet_id,
       sbAdmin,
       walletId: payload.wallet_id,
       wsId,
     });
-    if (deniedRounding) return deniedRounding;
+    if (deniedCurrency) return deniedCurrency;
   }
 
   // Saving the invoice also writes its payment. When that payment is one side of
