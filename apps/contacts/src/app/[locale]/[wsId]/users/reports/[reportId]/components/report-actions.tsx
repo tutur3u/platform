@@ -28,6 +28,8 @@ import { Switch } from '@tuturuuu/ui/switch';
 import type { ApprovalStatus } from '@tuturuuu/users-core/lib/approvals-utils';
 import { useTranslations } from 'next-intl';
 import type { ExportType } from '../../../reports/[reportId]/hooks/use-report-export';
+import type { ReportEmailDelivery } from '../../components/report-email-status';
+import { ReportEmailStatusBadge } from '../../components/report-email-status-badge';
 
 type ReportTheme = 'auto' | 'light' | 'dark';
 
@@ -43,7 +45,10 @@ interface ReportActionsProps {
   setReportTheme: (theme: ReportTheme) => void;
   canApproveReports?: boolean;
   isNew?: boolean;
-  approvalStatus?: ApprovalStatus | null;
+  /** Approval and recorded email delivery of the report. */
+  report?: ReportEmailDelivery & {
+    report_approval_status?: ApprovalStatus | null;
+  };
   approvalBlockedReason?: string;
   onApprove?: () => void;
   onReject?: () => void;
@@ -67,7 +72,7 @@ export function ReportActions({
   setReportTheme,
   canApproveReports = false,
   isNew = false,
-  approvalStatus,
+  report,
   approvalBlockedReason,
   onApprove,
   onReject,
@@ -79,6 +84,7 @@ export function ReportActions({
   setPrintAfterExport,
 }: ReportActionsProps) {
   const t = useTranslations();
+  const approvalStatus = report?.report_approval_status;
 
   const showApprovalActions = canApproveReports && !isNew && approvalStatus;
 
@@ -120,6 +126,7 @@ export function ReportActions({
               {t('ws-reports.pending')}
             </Badge>
           )}
+          {!isNew && report && <ReportEmailStatusBadge delivery={report} />}
           {showApprovalActions && approvalStatus !== 'APPROVED' && (
             <Button
               size="sm"

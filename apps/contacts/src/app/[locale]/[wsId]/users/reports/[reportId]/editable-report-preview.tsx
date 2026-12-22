@@ -625,7 +625,7 @@ export default function EditableReportPreview({
             setReportTheme={setReportTheme}
             canApproveReports={canApproveReports}
             isNew={isNew}
-            approvalStatus={report.report_approval_status}
+            report={report}
             approvalBlockedReason={approvalBlockedReason()}
             onApprove={() => {
               if (!approvalBlockedReason()) approveMutation.mutate();

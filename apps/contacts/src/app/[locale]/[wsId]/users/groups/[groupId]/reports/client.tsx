@@ -33,6 +33,7 @@ import { useTheme } from 'next-themes';
 import { parseAsString, useQueryStates } from 'nuqs';
 import { useEffect, useMemo, useState } from 'react';
 import EditableReportPreview from '../../../reports/[reportId]/editable-report-preview';
+import { getReportEmailStatus } from '../../../reports/components/report-email-status';
 import {
   type ReportStatusCounts,
   ReportStatusIndicator,
@@ -220,6 +221,7 @@ export default function GroupReportsClient({
         value: r.id,
         label: r.title || 'No title',
         status: r.report_approval_status,
+        emailSent: getReportEmailStatus(r) === 'sent',
       })) ?? [],
     [dashboardQuery.data?.reports]
   );

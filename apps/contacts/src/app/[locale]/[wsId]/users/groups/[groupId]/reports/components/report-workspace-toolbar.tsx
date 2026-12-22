@@ -6,6 +6,7 @@ import {
   Download,
   FileText,
   Loader2,
+  MailCheck,
   Plus,
   User,
 } from '@tuturuuu/icons';
@@ -27,6 +28,7 @@ import {
 import { useTranslations } from 'next-intl';
 
 type ReportOption = {
+  emailSent?: boolean;
   label: string;
   status?: string | null;
   value: string;
@@ -267,6 +269,12 @@ export function ReportWorkspaceToolbar({
                   <span className="flex items-center gap-2">
                     <ReportStatusDot status={option.status} />
                     {option.label}
+                    {option.emailSent ? (
+                      <span className="flex shrink-0 items-center gap-1 text-dynamic-green text-xs">
+                        <MailCheck className="h-3 w-3" />
+                        {t('ws-reports.email_status_sent')}
+                      </span>
+                    ) : null}
                   </span>
                 </SelectItem>
               ))}
