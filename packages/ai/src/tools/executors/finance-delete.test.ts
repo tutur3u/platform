@@ -3,6 +3,7 @@ import {
   transferBetween,
 } from '@tuturuuu/utils/finance/safe-delete.fixture';
 import { describe, expect, it, vi } from 'vitest';
+import { financeToolDefinitions } from '../definitions/finance';
 import type { MiraToolContext } from '../mira-tools';
 import {
   executeDeleteTransaction,
@@ -143,7 +144,33 @@ describe('delete_transaction', () => {
 
   it('deletes a transaction without an invoice', async () => {
     const { ctx, deletedByService: deleted } = setup();
-    await expect(run(ctx)).resolves.toMatchObject({ success: true });
+    await expect(run(ctx)).resolves.toEqual({
+      message: 'Transaction pay deleted',
+      success: true,
+    });
     expect(deleted).toEqual(['wallet_transactions:pay']);
+  });
+
+  it('names both sides of a deleted transfer', async () => {
+    const { ctx } = setup({
+      workspace_wallet_transfers: [
+        { from_transaction_id: 'other-side', to_transaction_id: 'pay' },
+      ],
+      wallet_transactions: [
+        ...owned().wallet_transactions,
+        { id: 'other-side', invoice_id: null, wallet_id: 'cash' },
+      ],
+    });
+    await expect(run(ctx)).resolves.toEqual({
+      message: expect.stringMatching(/both wallets.*pay.*other-side/),
+      success: true,
+    });
+  });
+
+  it('tells the assistant what a delete removes', () => {
+    const { description } = financeToolDefinitions.delete_transaction;
+    expect(description).toContain('other wallet');
+    expect(description).toContain('debt or loan');
+    expect(description).toContain('before you call it');
   });
 });

@@ -104,7 +104,7 @@ export const financeToolDefinitions = {
 
   delete_transaction: tool({
     description:
-      'Delete a transaction. If it pays a debt or loan, that payment is removed too. Refused when it, or the other side of its transfer, belongs to an invoice.',
+      'Delete a transaction. If it is one side of a transfer, the other side is deleted from the other wallet too. If either side pays a debt or loan, that payment is removed from the debt or loan. Tell the person this and get their agreement before you call it. Refused when either side belongs to an invoice.',
     inputSchema: z.object({
       transactionId: z.guid().describe('Transaction UUID'),
     }),

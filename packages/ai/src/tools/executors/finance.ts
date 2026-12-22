@@ -501,7 +501,13 @@ export async function executeDeleteTransaction(
     console.error('Failed to delete transaction', result.error);
     return { error: paymentDeleteFailure(result.error).message };
   }
-  return { success: true, message: `Transaction ${transactionId} deleted` };
+  const otherSides = change.transactionIds.filter((id) => id !== transactionId);
+  return {
+    success: true,
+    message: otherSides.length
+      ? `Transfer deleted from both wallets: transaction ${transactionId} and its other side ${otherSides.join(', ')}`
+      : `Transaction ${transactionId} deleted`,
+  };
 }
 
 export async function executeListTransactionCategories(
