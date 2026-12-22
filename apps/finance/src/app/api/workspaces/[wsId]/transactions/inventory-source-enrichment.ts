@@ -2,6 +2,9 @@ import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import type { InventoryTransactionSource } from '@tuturuuu/types/primitives';
 import { loadInBatches } from '@/lib/load-in-batches';
 
+/** The ids are sent in the address, which has a limited length. */
+const IDS_PER_CALL = 100;
+
 type SourceRow = {
   checkout_session_id: string | null;
   entry_kind: InventoryTransactionSource['kind'];
@@ -38,14 +41,17 @@ export async function loadInventoryTransactionSources({
   if (transactionIds.length === 0) {
     return new Map<string, InventoryTransactionSource>();
   }
-  const { data, error } = await loadInBatches(transactionIds, (batch) =>
-    sourceQuery(sbAdmin)
-      .from('inventory_finance_entries')
-      .select(
-        'id, checkout_session_id, provider, entry_kind, provider_reference_id, wallet_transaction_id'
-      )
-      .eq('ws_id', normalizedWsId)
-      .in('wallet_transaction_id', batch)
+  const { data, error } = await loadInBatches(
+    transactionIds,
+    (batch) =>
+      sourceQuery(sbAdmin)
+        .from('inventory_finance_entries')
+        .select(
+          'id, checkout_session_id, provider, entry_kind, provider_reference_id, wallet_transaction_id'
+        )
+        .eq('ws_id', normalizedWsId)
+        .in('wallet_transaction_id', batch),
+    IDS_PER_CALL
   );
   if (error) throw error;
   const inventoryOrigin =
