@@ -511,6 +511,111 @@ test('the example of the known limits is admitted, and the docs state it', () =>
   }
 });
 
+// Each DELETE or UPDATE that reads a variable of its DO block is a notice of
+// its own, with the line of the change and of the block.
+const VARIABLE_CHANGES = [
+  [
+    'the example of the known limits',
+    example.join('\n'),
+    ['4: DELETE in the DO block on line 2 reads variable v'],
+  ],
+  [
+    'several changes in several blocks',
+    [
+      'SELECT 1;',
+      'DO $$ DECLARE v int := 5; w int := 6; BEGIN',
+      '  UPDATE public.users SET x = w WHERE id = v;',
+      '  DELETE FROM public.users WHERE id = v;',
+      '  DELETE FROM public.users WHERE id = 7;',
+      'END $$;',
+      '-- another block',
+      'DO $$ DECLARE r record; BEGIN',
+      '  SELECT id INTO r FROM public.users LIMIT 1;',
+      '  DELETE FROM public.users WHERE id = r.id;',
+      'END $$;',
+    ].join('\n'),
+    [
+      '3: UPDATE in the DO block on line 2 reads variables w, v',
+      '4: DELETE in the DO block on line 2 reads variable v',
+      '10: DELETE in the DO block on line 8 reads variable r.id',
+    ],
+  ],
+  [
+    'a variable named with the label of its block',
+    'DO $$ <<b>> DECLARE v int := 5; BEGIN DELETE FROM public.users WHERE id = b.v; END $$;',
+    ['1: DELETE in the DO block on line 1 reads variable b.v'],
+  ],
+  [
+    'values passed to a constant EXECUTE',
+    [
+      'DO $$ DECLARE v int := 5; w int := 6; BEGIN',
+      "  EXECUTE 'DELETE FROM public.users WHERE id = $2' USING w, v;",
+      '  PERFORM w;',
+      'END $$;',
+    ].join('\n'),
+    ['2: DELETE in the DO block on line 1 reads variable v'],
+  ],
+  [
+    'a nested block',
+    [
+      'DO $a$ BEGIN',
+      '  DO $b$ DECLARE v int := 5; BEGIN',
+      '    DELETE FROM public.users WHERE id = v;',
+      '  END $b$;',
+      'END $a$;',
+    ].join('\n'),
+    ['3: DELETE in the DO block on line 2 reads variable v'],
+  ],
+  [
+    'changes that read no variable',
+    [
+      'DO $$ DECLARE v int := 5; BEGIN',
+      '  PERFORM v;',
+      '  UPDATE public.users SET v = 1 WHERE id = 5;',
+      "  EXECUTE 'DELETE FROM public.users WHERE v = 5';",
+      'END $$;',
+      'DELETE FROM public.users WHERE v = 5;',
+    ].join('\n'),
+    [],
+  ],
+  [
+    'a routine that is only stored',
+    'CREATE FUNCTION public.f(v int) RETURNS void LANGUAGE plpgsql AS $$ BEGIN DELETE FROM public.users WHERE id = v; END $$;',
+    [],
+  ],
+];
+for (const [name, sql, expected] of VARIABLE_CHANGES)
+  test(`changes that read a variable in a DO block are notices: ${name}`, () => {
+    const file = `${dir}/20261216000000_x.sql`;
+    const { refusals, notices } = classifyPending(
+      [added('20261216000000_x.sql')],
+      () => sql
+    );
+    assert.deepEqual(
+      notices,
+      expected.map((text) => `${file}:${text}`)
+    );
+    // They never add to, or take from, what refuses.
+    assert.deepEqual(
+      refusals,
+      findDestructive(sql).map(({ kind, line }) => `${file}:${line}: ${kind}`)
+    );
+  });
+
+test('a refused loop is still refused, and its variable is named', () => {
+  const sql =
+    'DO $$ DECLARE r record; BEGIN FOR r IN SELECT id FROM public.users LOOP DELETE FROM public.users WHERE id = r.id; END LOOP; END $$;';
+  const { refusals, notices } = classifyPending(
+    [added('20261216000000_x.sql')],
+    () => sql
+  );
+  assert.match(refusals.join(), /:1: loop-delete/u);
+  assert.match(
+    notices.join(),
+    /:1: DELETE in the DO block on line 1 reads variable r\.id$/u
+  );
+});
+
 const result = {
   pending: ['a.sql'],
   refusals: [],
