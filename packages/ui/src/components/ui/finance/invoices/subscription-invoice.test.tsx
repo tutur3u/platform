@@ -146,7 +146,8 @@ vi.mock('./components/invoice-payment-settings', () => ({
 
 vi.mock('./components/invoice-products-permission-warning', () => ({
   InvoiceProductsPermissionWarning: () => null,
-  isPermissionRequestError: () => false,
+  isPermissionRequestError: (error: { status?: number } | null) =>
+    error?.status === 401 || error?.status === 403,
 }));
 
 vi.mock('./components/subscription-attendance-summary', () => ({
