@@ -1166,7 +1166,9 @@ and prepaid range. A returned empty group schedule means no scheduled charges
 in that range; removed or cancelled dates from the older group-session list do
 not become extra charges. Dates outside the fetched range remain unchanged.
 Missing, loading, failed, or malformed context is not an authoritative empty
-schedule and blocks creation until billing data is available. Completed invoice
+schedule and blocks creation until billing data is available. The same holds
+while the attendance setting is loading or could not be read: the form offers a
+retry and never assumes the default. Completed invoice
 coverage, attendance rules, recurrence cancellation and stored history retain
 their existing behavior.
 

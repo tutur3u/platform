@@ -37,6 +37,11 @@ const UUID_PATTERN =
 // finance/platform audiences. Other finance-gated configs stay finance-only.
 const INVENTORY_FINANCE_CONFIG_IDS = new Set(['DEFAULT_CURRENCY']);
 
+// The invoice form bills by this setting, so a failed read must not look like
+// "not set", which means billing by attendance.
+const INVOICE_BILLING_MODE_CONFIG_ID =
+  'INVOICE_USE_ATTENDANCE_BASED_CALCULATION';
+
 // Non-sensitive workspace UI configuration ids that any active workspace member
 // may read through GET /settings/[configId]. All other config ids require
 // `manage_workspace_settings`.
@@ -49,7 +54,7 @@ const MEMBER_READABLE_WORKSPACE_CONFIG_IDS = new Set<string>([
   'INVOICE_ALLOW_PROMOTIONS_FOR_STANDARD',
   'INVOICE_BLOCKED_GROUP_IDS_FOR_CREATION',
   'INVOICE_GROUP_PENDING_INVOICES_BY_USER',
-  'INVOICE_USE_ATTENDANCE_BASED_CALCULATION',
+  INVOICE_BILLING_MODE_CONFIG_ID,
   'user_status_labels',
   ATTENDANCE_SHOW_MANAGERS_CONFIG_ID,
   DATABASE_DEFAULT_INCLUDED_GROUPS_CONFIG_ID,
@@ -365,6 +370,25 @@ export async function GET(req: Request, { params }: Params) {
         { status: 503 }
       );
     return NextResponse.json({ value: String(enabled) });
+  }
+
+  if (id === INVOICE_BILLING_MODE_CONFIG_ID) {
+    const { data, error } = await sbAdmin
+      .from('workspace_configs')
+      .select('value')
+      .eq('ws_id', wsId)
+      .eq('id', id)
+      .maybeSingle();
+    if (error) {
+      console.error('Error reading the invoice billing setting:', error);
+      return NextResponse.json(
+        { message: 'Invoice billing setting unavailable' },
+        { status: 503 }
+      );
+    }
+    return data?.value
+      ? NextResponse.json({ value: data.value })
+      : NextResponse.json({}, { status: 404 });
   }
 
   const value = await getWorkspaceConfig(wsId, id);

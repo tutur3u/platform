@@ -33,7 +33,8 @@ interface UseSubscriptionAutoSelectionProps {
   groupProducts: UserGroupProducts[];
   products: Product[];
   userGroups: UserGroup[];
-  useAttendanceBased: boolean;
+  /** Undefined until the workspace's setting is known. */
+  useAttendanceBased: boolean | undefined;
   userAttendance: { status: string; date: string; group_id?: string }[];
   latestSubscriptionInvoices: SubscriptionCoverageInvoice[];
   onSelectedProductsChange: Dispatch<SetStateAction<SelectedProductItem[]>>;
@@ -214,14 +215,14 @@ const computeFallbackAttendanceDays = ({
 
 export function useSubscriptionAutoSelection({
   enabled = true,
-  dataReady,
+  dataReady: formDataReady,
   selectedGroupIds,
   selectedMonth,
   prefillAmount,
   groupProducts,
   products,
   userGroups,
-  useAttendanceBased,
+  useAttendanceBased: billingMode,
   userAttendance,
   latestSubscriptionInvoices,
   onSelectedProductsChange,
@@ -229,6 +230,8 @@ export function useSubscriptionAutoSelection({
   workspaceTimezone,
 }: UseSubscriptionAutoSelectionProps): UseSubscriptionAutoSelectionResult {
   const t = useTranslations();
+  const useAttendanceBased = billingMode ?? true;
+  const dataReady = formDataReady && billingMode !== undefined;
   const blocked = hasInvalidSubscriptionLinks(groupProducts, products);
   const previousGroupIdRef = useRef<string>('');
   const fallbackToastShownRef = useRef<boolean>(false);

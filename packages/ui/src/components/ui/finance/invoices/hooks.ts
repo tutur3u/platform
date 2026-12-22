@@ -13,6 +13,7 @@ import {
 } from '@tuturuuu/internal-api/finance';
 import {
   getOptionalWorkspaceConfig,
+  getWorkspaceConfig,
   parseWorkspaceConfigIdList,
 } from '@tuturuuu/internal-api/workspace-configs';
 import type { Invoice } from '@tuturuuu/types/primitives/Invoice';
@@ -343,7 +344,8 @@ export const useUserInvoices = (wsId: string, userId: string) => {
 };
 
 // Get workspace config for attendance-based invoice calculation
-// Returns true if attendance-based calculation should be used (default), false if all sessions should be included
+// Returns true if attendance-based calculation should be used (default), false if all sessions should be included.
+// A failed read is an error, never the default: the invoice form bills by this setting.
 export const useInvoiceAttendanceConfig = (
   wsId: string,
   options?: InvoiceQueryOptions
@@ -351,29 +353,25 @@ export const useInvoiceAttendanceConfig = (
   return useQuery({
     queryKey: ['invoice-attendance-config', wsId],
     queryFn: async () => {
-      if (!wsId) return true; // Default to true for backward compatibility
+      const config = await getWorkspaceConfig(
+        wsId,
+        INVOICE_USE_ATTENDANCE_BASED_CALCULATION_CONFIG_ID
+      ).catch((error: { status?: number }) => {
+        if (error.status === 404) return null; // Not set
+        throw error;
+      });
 
-      try {
-        const config = await getOptionalWorkspaceConfig(
-          wsId,
-          INVOICE_USE_ATTENDANCE_BASED_CALCULATION_CONFIG_ID
-        );
+      if (!config) return true;
 
-        if (!config) return true;
-
-        // workspace_configs stores values as text, so we need to parse "true"/"false" strings
-        const value = config.value?.trim().toLowerCase();
-        return value === 'true';
-      } catch {
-        // Return default (true) on error to maintain backward compatibility
-        return true;
-      }
+      // workspace_configs stores values as text, so we need to parse "true"/"false" strings
+      const value = config.value?.trim().toLowerCase();
+      return value === 'true';
     },
     enabled: !!wsId && isInvoiceQueryEnabled(options),
     staleTime: 5 * 60 * 1000, // 5 minutes - config doesn't change often
     gcTime: 10 * 60 * 1000, // 10 minutes
     refetchOnWindowFocus: false,
-    retry: 2, // Fewer retries since we have a default fallback
+    retry: 2,
   });
 };
 

@@ -572,4 +572,44 @@ describe('workspace settings route guest self-join access', () => {
       expect(mocks.getWorkspaceConfig).not.toHaveBeenCalled();
     }
   );
+
+  it.each([
+    [{ data: { value: 'false' }, error: null }, 200, { value: 'false' }],
+    [{ data: null, error: null }, 404, {}],
+    [
+      { data: null, error: { message: 'connection lost' } },
+      503,
+      { message: 'Invoice billing setting unavailable' },
+    ],
+  ])(
+    'tells a failed read of the invoice billing setting from an unset one: %j',
+    async (result, status, body) => {
+      const configId = 'INVOICE_USE_ATTENDANCE_BASED_CALCULATION';
+      const from = vi.fn(() => chain(result));
+      mocks.getFinanceRouteContext.mockResolvedValue({
+        context: {
+          normalizedWsId: 'normalized-ws',
+          permissions: {
+            membershipType: 'MEMBER',
+            withoutPermission: () => true,
+          },
+          sbAdmin: { from },
+        },
+        response: null,
+      });
+      const { GET } =
+        await import('@/legacy-api-routes/v1/workspaces/[wsId]/settings/[configId]/route');
+
+      const response = await GET(
+        new Request(
+          `http://localhost/api/v1/workspaces/ws-1/settings/${configId}`
+        ),
+        { params: Promise.resolve({ configId, wsId: 'ws-1' }) }
+      );
+
+      expect(response.status).toBe(status);
+      await expect(response.json()).resolves.toEqual(body);
+      expect(from).toHaveBeenCalledWith('workspace_configs');
+    }
+  );
 });

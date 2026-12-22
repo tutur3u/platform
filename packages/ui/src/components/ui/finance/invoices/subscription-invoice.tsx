@@ -57,6 +57,7 @@ import { useBestPromotionSelection } from './hooks/use-best-promotion-selection'
 import { useInvoiceRounding } from './hooks/use-invoice-rounding';
 import { useInvoiceSubtotal } from './hooks/use-invoice-subtotal';
 import { usePrepaidMonthCount } from './hooks/use-prepaid-month-count';
+import { useReferralDiscountMap } from './hooks/use-referral-discount-map';
 import { useSubscriptionAutoSelection } from './hooks/use-subscription-auto-selection';
 import { useSubscriptionCreate } from './hooks/use-subscription-create';
 import { useSubscriptionGroupSelection } from './hooks/use-subscription-group-selection';
@@ -281,9 +282,12 @@ export function SubscriptionInvoice({
     enabled: canReadGroupLinkedProducts,
   });
 
-  const { data: useAttendanceBased = true } = useInvoiceAttendanceConfig(wsId, {
-    enabled: hasSelectedGroups,
-  });
+  const {
+    data: useAttendanceBased,
+    error: billingModeError,
+    refetch: refetchBillingMode,
+  } = useInvoiceAttendanceConfig(wsId, { enabled: hasSelectedGroups });
+  const billingModeKnown = useAttendanceBased !== undefined;
 
   const availableMonthOptions = useMemo(
     () =>
@@ -528,15 +532,7 @@ export function SubscriptionInvoice({
     subscriptionInvoiceContextError,
   ]);
 
-  const referralDiscountMap = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const row of referralDiscountRows || []) {
-      if (row?.promo_id) {
-        map.set(row.promo_id, row.calculated_discount_value ?? 0);
-      }
-    }
-    return map;
-  }, [referralDiscountRows]);
+  const referralDiscountMap = useReferralDiscountMap(referralDiscountRows);
 
   const autoSelection = useSubscriptionAutoSelection({
     dataReady: !isLoadingSubscriptionData && !!subscriptionInvoiceContext,
@@ -755,13 +751,14 @@ export function SubscriptionInvoice({
 
   const blockedReason = getSubscriptionBlockReason(
     autoSelection?.blocked ?? false,
-    !!scheduleWindow,
+    !!scheduleWindow && billingModeKnown,
     isLoadingSubscriptionData || productsLoading,
     [
       subscriptionInvoiceContextError,
       groupProductsError,
       productsError,
       userGroupsError,
+      billingModeError,
     ],
     selectedGroupIds,
     subscriptionInvoiceContext?.scheduledSessionsByGroupId
@@ -833,11 +830,13 @@ export function SubscriptionInvoice({
       ? subscriptionInvoiceContextError
       : null,
     canReadInvoiceProducts && hasSelectedGroups ? productsError : null,
+    hasSelectedGroups ? billingModeError : null,
   ];
   const retryAll = () => {
     void refetchUsers();
     if (selectedUserId) void refetchUserGroups();
     if (selectedUserId && hasSelectedGroups) void refetchSubscriptionContext();
+    if (hasSelectedGroups) void refetchBillingMode();
     if (hasSelectedGroups && canReadGroupLinkedProducts)
       void refetchGroupProducts();
     if (canReadInvoiceProducts && hasSelectedGroups) void refetchProducts();

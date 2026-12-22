@@ -54,6 +54,7 @@ import {
 import { useBestPromotionSelection } from './hooks/use-best-promotion-selection';
 import { useInvoiceRounding } from './hooks/use-invoice-rounding';
 import { useInvoiceSubtotal } from './hooks/use-invoice-subtotal';
+import { useReferralDiscountMap } from './hooks/use-referral-discount-map';
 import { createInvoiceWithInternalApi } from './internal-api';
 import { formatInvoiceRecalculationDescription } from './invoice-visibility-format';
 import { ProductSelection } from './product-selection';
@@ -245,15 +246,7 @@ export function StandardInvoice({
     return [...missingPermissions];
   }, [canReadInvoiceProductStock, canReadInvoiceProducts, productsError]);
 
-  const referralDiscountMap = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const row of referralDiscountRows || []) {
-      if (row?.promo_id) {
-        map.set(row.promo_id, row.calculated_discount_value ?? 0);
-      }
-    }
-    return map;
-  }, [referralDiscountRows]);
+  const referralDiscountMap = useReferralDiscountMap(referralDiscountRows);
 
   // Calculate totals
   const subtotal = useInvoiceSubtotal(selectedProducts);

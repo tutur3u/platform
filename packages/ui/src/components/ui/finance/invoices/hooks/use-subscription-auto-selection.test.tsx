@@ -275,6 +275,7 @@ describe('prefilled subscription quantities', () => {
     ['class products', { groupProducts: [] }],
     ['products', { products: [] }],
     ['marks and lessons', { dataReady: false, userGroups: [] }],
+    ['workspace setting', { useAttendanceBased: undefined }],
   ])('gives the same number when the %s load last', (_, missing) => {
     const { result, rerender } = renderHook(useSelection, {
       initialProps: { ...loaded, ...missing } as Props,
