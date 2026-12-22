@@ -3,7 +3,7 @@ const fs=require('node:fs')
 const {randomUUID}=require('node:crypto')
 const {join}=require('node:path')
 
-const FEED='https://github.com/tutur3u/lumen-releases/releases/latest/download/releases.json'
+const FEED='https://github.com/tutur3u/platform/releases/download/lumen-latest/releases.json'
 const EVERY=6*60*60*1000
 
 /** The public app: standard menus, and updates that macOS verifies against this app's signature. */

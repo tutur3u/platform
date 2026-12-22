@@ -16,6 +16,7 @@ import {
   validIdentities,
   withMacosSigning,
 } from '../desktop-deployment/developer-id-fixture.mjs';
+import { publish } from './publish.mjs';
 import { RELEASE_FILES, updateFeed, writeChecksums } from './release-files.mjs';
 
 const identifier = 'com.tuturuuu.lumen';
@@ -144,7 +145,7 @@ test('the update feed names exactly the published version', () => {
   assert.equal(feed.currentRelease, '0.5.0');
   assert.equal(
     feed.releases[0].updateTo.url,
-    'https://github.com/tutur3u/lumen-releases/releases/download/v0.5.0/Lumen-macos-arm64.zip'
+    'https://github.com/tutur3u/platform/releases/download/lumen-v0.5.0/Lumen-macos-arm64.zip'
   );
   for (const version of ['v0.5.0', '0.5', '0.05.0', '0.5.0/..'])
     assert.throws(() => updateFeed(version, ''));
@@ -165,6 +166,85 @@ test('checksums cover the complete set of files and refuse anything else', async
   } finally {
     await rm(directory, { recursive: true });
   }
+});
+
+async function releaseFixture(use, version = '0.6.0') {
+  const directory = await mkdtemp(join(tmpdir(), 'lumen-publish-'));
+  try {
+    for (const name of RELEASE_FILES)
+      await writeFile(join(directory, name), name);
+    await writeFile(join(directory, 'VERSION'), `${version}\n`);
+    await writeFile(
+      join(directory, 'releases.json'),
+      JSON.stringify(updateFeed(version, '2026-12-22T00:00:00.000Z'))
+    );
+    await writeChecksums(directory);
+    await use(directory);
+  } finally {
+    await rm(directory, { recursive: true });
+  }
+}
+const publisher = (current) => {
+  const calls = [];
+  const gh = async (...args) => {
+    calls.push(args);
+    if (args[1] !== 'download') return '';
+    if (current) return `${current}\n`;
+    throw Object.assign(new Error('gh'), { stderr: 'release not found' });
+  };
+  return { calls, gh };
+};
+const commit = 'a'.repeat(40);
+
+test('a version is complete before anyone sees it, and never becomes the repository latest', async () => {
+  await releaseFixture(async (directory) => {
+    const { calls, gh } = publisher(null);
+    assert.equal(await publish(directory, commit, gh), 'lumen-v0.6.0');
+    const releases = calls.filter((args) => args[1] === 'create');
+    assert.deepEqual(
+      releases.map((args) => args[2]),
+      ['lumen-v0.6.0', 'lumen-latest']
+    );
+    for (const args of releases) assert.ok(args.includes('--latest=false'));
+    assert.ok(releases[0].includes('--draft'));
+    assert.ok(releases[1].includes('--prerelease'));
+    const shown = calls.findIndex((args) => args.includes('--draft=false'));
+    const pointed = calls.findIndex((args) => args[1] === 'upload');
+    assert.ok(shown > 0 && shown < pointed);
+    assert.ok(calls.at(-1)[3].endsWith('/VERSION'));
+  });
+});
+
+test('an older or repeated version, changed files and another feed are refused', async () => {
+  for (const current of ['0.6.0', '0.10.0', '1.0.0'])
+    await releaseFixture(async (directory) => {
+      const { calls, gh } = publisher(current);
+      await assert.rejects(
+        publish(directory, commit, gh),
+        /already published/u
+      );
+      assert.equal(calls.length, 1);
+    });
+  await releaseFixture(async (directory) => {
+    const { calls, gh } = publisher('0.5.0');
+    await assert.rejects(publish(directory, 'main', gh), /full commit/u);
+    await writeFile(join(directory, 'install.sh'), 'changed');
+    await assert.rejects(publish(directory, commit, gh), /differ/u);
+    await rm(join(directory, 'SHA256SUMS'));
+    await writeFile(
+      join(directory, 'releases.json'),
+      JSON.stringify(updateFeed('0.5.0', ''))
+    );
+    await writeChecksums(directory);
+    await assert.rejects(publish(directory, commit, gh), /does not name/u);
+    assert.equal(calls.length, 0);
+  });
+  await releaseFixture(async (directory) => {
+    const gh = async () => {
+      throw Object.assign(new Error('gh'), { stderr: 'HTTP 502' });
+    };
+    await assert.rejects(publish(directory, commit, gh), /gh/u);
+  });
 });
 
 const workflow = await readFile(

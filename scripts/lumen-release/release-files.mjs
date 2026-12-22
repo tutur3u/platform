@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { readdir, writeFile } from 'node:fs/promises';
+import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-const RELEASES = 'https://github.com/tutur3u/lumen-releases/releases';
+const RELEASES = 'https://github.com/tutur3u/platform/releases';
 export const DISK_IMAGE = 'Lumen-macos-arm64.dmg';
 export const UPDATE = 'Lumen-macos-arm64.zip';
 export const RELEASE_FILES = [
@@ -19,7 +19,16 @@ export const RELEASE_FILES = [
   'releases.json',
 ];
 
-/** The feed that the installed Mac app reads from the latest release. */
+/** The fixed release that names the newest version, and its files in upload order. */
+export const POINTER = 'lumen-latest';
+export const POINTER_FILES = [
+  'install.sh',
+  'install.ps1',
+  'releases.json',
+  'VERSION',
+];
+
+/** The feed that the installed Mac app reads from the lumen-latest release. */
 export function updateFeed(version, published) {
   if (!/^(?:0|[1-9]\d{0,8})(?:\.(?:0|[1-9]\d{0,8})){2}$/u.test(version))
     throw new Error('Release versions must be numeric X.Y.Z');
@@ -33,11 +42,17 @@ export function updateFeed(version, published) {
           pub_date: published,
           name: version,
           notes: '',
-          url: `${RELEASES}/download/v${version}/${UPDATE}`,
+          url: `${RELEASES}/download/lumen-v${version}/${UPDATE}`,
         },
       },
     ],
   };
+}
+
+async function digest(file) {
+  const hash = createHash('sha256');
+  for await (const chunk of createReadStream(file)) hash.update(chunk);
+  return hash.digest('hex');
 }
 
 /** Writes SHA256SUMS once every release file, and nothing else, is present. */
@@ -46,11 +61,39 @@ export async function writeChecksums(directory) {
   if (found.join() !== [...RELEASE_FILES].sort().join())
     throw new Error('Unexpected set of release files');
   const rows = [];
-  for (const name of found) {
-    const hash = createHash('sha256');
-    for await (const chunk of createReadStream(join(directory, name)))
-      hash.update(chunk);
-    rows.push(`${hash.digest('hex')}  ${name}\n`);
-  }
+  for (const name of found)
+    rows.push(`${await digest(join(directory, name))}  ${name}\n`);
   await writeFile(join(directory, 'SHA256SUMS'), rows.join(''), { flag: 'wx' });
+}
+
+/** Checks a downloaded set of release files and returns its version. */
+export async function readRelease(directory) {
+  const sums = await readFile(join(directory, 'SHA256SUMS'), 'utf8');
+  const found = (await readdir(directory)).sort();
+  if (found.join() !== ['SHA256SUMS', ...RELEASE_FILES].sort().join())
+    throw new Error('Unexpected set of release files');
+  const rows = [];
+  for (const name of [...RELEASE_FILES].sort())
+    rows.push(`${await digest(join(directory, name))}  ${name}\n`);
+  if (rows.join('') !== sums)
+    throw new Error('Release files differ from SHA256SUMS');
+  const version = (await readFile(join(directory, 'VERSION'), 'utf8')).trim();
+  const feed = JSON.parse(
+    await readFile(join(directory, 'releases.json'), 'utf8')
+  );
+  const expected = updateFeed(version, '').releases[0].updateTo.url;
+  if (
+    feed.currentRelease !== version ||
+    feed.releases?.length !== 1 ||
+    feed.releases[0].updateTo?.url !== expected
+  )
+    throw new Error('The update feed does not name this version');
+  return version;
+}
+
+/** Whether version a is newer than version b. */
+export function newer(a, b) {
+  const [x, y] = [a, b].map((value) => value.split('.').map(Number));
+  const at = x.findIndex((part, index) => part !== y[index]);
+  return at >= 0 && x[at] > y[at];
 }

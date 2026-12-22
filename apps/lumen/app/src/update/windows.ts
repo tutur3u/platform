@@ -6,7 +6,7 @@ import { withUpgradeLock } from '../cli-instance';
 import { LumenError } from '../errors';
 import { type Fetch, secureInit } from '../net/pinned-fetch';
 
-const RELEASES = 'https://github.com/tutur3u/lumen-releases/releases/';
+const RELEASES = 'https://github.com/tutur3u/platform/releases/';
 const CDN = new Set(['release-assets.githubusercontent.com', 'objects.githubusercontent.com']);
 const ASSET_NAME = 'lumen-windows-x64.exe';
 const MAX_METADATA = 64 * 1024;
@@ -106,7 +106,7 @@ async function metadata(request: Fetch, path: string) {
 }
 
 async function checksum(request: Fetch, version: string, name: string) {
-  const sums = await metadata(request, `download/v${version}/SHA256SUMS`);
+  const sums = await metadata(request, `download/lumen-v${version}/SHA256SUMS`);
   const matches = sums.split(/\r?\n/).filter((line) => line.split(/\s+/)[1] === name);
   const first = matches[0];
   const digest = first?.split('  ')[0];
@@ -163,7 +163,7 @@ async function stage(
   const file = await open(candidate, 'wx', 0o600);
   let bytes: number;
   try {
-    bytes = await download(request, `download/v${version}/${name}`, MAX_BINARY, async (chunk) => {
+    bytes = await download(request, `download/lumen-v${version}/${name}`, MAX_BINARY, async (chunk) => {
       let written = 0;
       while (written < chunk.length) {
         const { bytesWritten } = await file.write(chunk, written, chunk.length - written);
@@ -241,7 +241,7 @@ export async function updateWindowsFromRelease(
   const remove = runtime.remove ?? ((path: string) => rmSync(path, { force: true }));
   const sleep = runtime.sleep ?? Bun.sleep;
 
-  const next = await metadata(request, 'latest/download/VERSION');
+  const next = await metadata(request, 'download/lumen-latest/VERSION');
   if (!VERSION.test(current) || !VERSION.test(next)) throw invalidRelease();
   if (next === current) return `Lumen ${current} is up to date.`;
 

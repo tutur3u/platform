@@ -17,7 +17,7 @@ as JSON or CSV. The interface is in English and Vietnamese. No account is needed
 On a Mac with Apple silicon, download the app from
 [Tuturuuu Downloads](https://tuturuuu.com/download#lumen), open the disk image and
 drag Lumen to Applications. It opens in its own window and updates itself.
-[All release files and checksums](https://github.com/tutur3u/lumen-releases/releases/latest)
+[All release files and checksums](https://github.com/tutur3u/platform/releases/tag/lumen-latest)
 are public.
 
 The standalone command below runs the same app in your browser instead.
@@ -26,14 +26,14 @@ On macOS (Apple silicon only, including translated terminals) or Linux
 (glibc, x64 or ARM64), use a terminal. Intel Macs are unsupported.
 
 ```sh
-curl -fsSL https://github.com/tutur3u/lumen-releases/releases/latest/download/install.sh | sh
+curl -fsSL https://github.com/tutur3u/platform/releases/download/lumen-latest/install.sh | sh
 ~/.local/bin/lumen start
 ```
 
 On Windows x64, use PowerShell.
 
 ```powershell
-irm https://github.com/tutur3u/lumen-releases/releases/latest/download/install.ps1 | iex
+irm https://github.com/tutur3u/platform/releases/download/lumen-latest/install.ps1 | iex
 lumen start
 ```
 

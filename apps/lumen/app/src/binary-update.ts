@@ -6,7 +6,7 @@ import { LumenError } from './errors';
 import { verifyArtifact } from './local-ai/download';
 import { type Fetch, secureInit } from './net/pinned-fetch';
 
-const RELEASES = 'https://github.com/tutur3u/lumen-releases/releases/';
+const RELEASES = 'https://github.com/tutur3u/platform/releases/';
 const CDN = new Set(['release-assets.githubusercontent.com', 'objects.githubusercontent.com']);
 const MAX_BINARY = 512 * 1024 * 1024;
 const VERSION = /^(?:0|[1-9]\d{0,8})\.(?:0|[1-9]\d{0,8})\.(?:0|[1-9]\d{0,8})$/;
@@ -85,7 +85,7 @@ async function metadata(request: Fetch, path: string) {
 }
 
 async function checksum(request: Fetch, version: string, name: string) {
-  const sums = await metadata(request, `download/v${version}/SHA256SUMS`);
+  const sums = await metadata(request, `download/lumen-v${version}/SHA256SUMS`);
   const matches = sums.split(/\r?\n/).filter(line => line.split(/\s+/)[1] === name);
   const digest = matches[0]?.split('  ')[0];
   if (matches.length !== 1 || !digest || !/^[0-9a-f]{64}$/.test(digest) ||
@@ -99,7 +99,7 @@ async function stage(request: Fetch, version: string, name: string, directory: s
   const file = await open(candidate, 'wx', 0o600);
   let bytes: number;
   try {
-    bytes = await download(request, `download/v${version}/${name}`, MAX_BINARY, async chunk => {
+    bytes = await download(request, `download/lumen-v${version}/${name}`, MAX_BINARY, async chunk => {
       let written = 0;
       while (written < chunk.length) {
         const { bytesWritten } = await file.write(chunk, written, chunk.length - written);
@@ -132,7 +132,7 @@ export async function updateFromRelease(current: string, args: string[], runtime
   }
   const { request, executable } = runtime;
   const { installedName, target } = binaryNames(runtime);
-  const next = await metadata(request, 'latest/download/VERSION');
+  const next = await metadata(request, 'download/lumen-latest/VERSION');
   if (!VERSION.test(current) || !VERSION.test(next)) throw invalidRelease();
   if (next === current) return `Lumen ${current} is up to date.`;
   const previous = current.split('.').map(Number);

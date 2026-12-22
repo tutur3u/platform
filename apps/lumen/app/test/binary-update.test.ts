@@ -20,7 +20,7 @@ afterEach(() => {
 });
 
 const unix = test.skipIf(process.platform === 'win32');
-const base = 'https://github.com/tutur3u/lumen-releases/releases/';
+const base = 'https://github.com/tutur3u/platform/releases/';
 const binary = (version: string) => `#!/bin/sh\n[ "$1" = --version ] || exit 1\necho ${version}\n`;
 const old = binary('0.4.9');
 const fresh = binary('0.4.10');
@@ -31,12 +31,12 @@ function fixture() {
   const executable = join(home, 'lumen');
   writeFileSync(executable, old, { mode: 0o700 });
   const name = 'lumen-linux-x64';
-  const latest = 'latest/download/VERSION';
-  const asset = `download/v0.4.10/${name}`;
-  const manifest = 'download/v0.4.10/SHA256SUMS';
+  const latest = 'download/lumen-latest/VERSION';
+  const asset = `download/lumen-v0.4.10/${name}`;
+  const manifest = 'download/lumen-v0.4.10/SHA256SUMS';
   const files = new Map([
     [latest, '0.4.10\n'],
-    ['download/v0.4.9/SHA256SUMS', sum(old, name)],
+    ['download/lumen-v0.4.9/SHA256SUMS', sum(old, name)],
     [manifest, sum(old, 'lumen-darwin-arm64') + sum(fresh, name)],
     [asset, fresh],
   ]);
@@ -76,7 +76,7 @@ unix('resolves latest once, pins both checksums and swaps only a verified execut
   const f = fixture();
   const before = held(f.executable);
   expect(await f.run()).toContain('0.4.10');
-  expect(f.calls).toEqual([f.latest, 'download/v0.4.9/SHA256SUMS', f.manifest, f.asset]);
+  expect(f.calls).toEqual([f.latest, 'download/lumen-v0.4.9/SHA256SUMS', f.manifest, f.asset]);
   const after = held(f.executable);
   expect(after).toMatchObject({ mode: 0o700, text: fresh });
   expect(after.ino).not.toBe(before.ino);
@@ -184,9 +184,9 @@ function installFixture(platform: 'Darwin' | 'Linux', arch = platform === 'Darwi
     curl() {
       while [ "$1" != --output ]; do shift; done
       case "$3" in
-        ${base}latest/download/VERSION) file=VERSION ;;
-        ${base}download/v0.4.10/SHA256SUMS) file=SHA256SUMS ;;
-        ${base}download/v0.4.10/${asset}) file=asset ;;
+        ${base}download/lumen-latest/VERSION) file=VERSION ;;
+        ${base}download/lumen-v0.4.10/SHA256SUMS) file=SHA256SUMS ;;
+        ${base}download/lumen-v0.4.10/${asset}) file=asset ;;
         *) return 1 ;;
       esac
       while IFS= read -r line; do printf '%s\\n' "$line"; done < "$HOME/$file" > "$2"
@@ -284,12 +284,12 @@ for (const translated of [false, true]) {
   unix(`verifies the installed architecture then updates to native Apple silicon (translated=${translated})`, async () => {
     const f = fixture();
     const name = 'lumen-darwin-arm64';
-    f.files.set('download/v0.4.9/SHA256SUMS', sum(old, translated ? 'lumen-darwin-x64' : name));
+    f.files.set('download/lumen-v0.4.9/SHA256SUMS', sum(old, translated ? 'lumen-darwin-x64' : name));
     f.files.set(f.manifest, sum(fresh, name));
-    f.files.set('download/v0.4.10/' + name, fresh);
+    f.files.set('download/lumen-v0.4.10/' + name, fresh);
     const runtime = { ...f.runtime, platform: 'darwin', arch: translated ? 'x64' : 'arm64', translated };
     expect(await updateFromRelease('0.4.9', [], runtime)).toContain('0.4.10');
-    expect(f.calls.at(-1)).toBe('download/v0.4.10/' + name);
+    expect(f.calls.at(-1)).toBe('download/lumen-v0.4.10/' + name);
   });
 }
 

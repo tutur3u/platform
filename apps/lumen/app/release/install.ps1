@@ -6,7 +6,7 @@
     $ErrorActionPreference = 'Stop'
     $ProgressPreference = 'SilentlyContinue'
 
-    $releasesBase = 'https://github.com/tutur3u/lumen-releases/releases/'
+    $releasesBase = 'https://github.com/tutur3u/platform/releases/'
     $cdnHosts = @('release-assets.githubusercontent.com', 'objects.githubusercontent.com')
     $assetName = 'lumen-windows-x64.exe'
     $maxVersionBytes = 64
@@ -321,7 +321,7 @@
         try {
             $versionFile = Join-Path $tempDir 'VERSION'
             [void](Invoke-LumenDownload `
-                -Url "${releasesBase}latest/download/VERSION" `
+                -Url "${releasesBase}download/lumen-latest/VERSION" `
                 -Destination $versionFile `
                 -MaxBytes $maxVersionBytes `
                 -MaxSeconds 30 `
@@ -340,7 +340,7 @@
                 Fail-Lumen 'Invalid release version.'
             }
 
-            $releaseUrl = "${releasesBase}download/v${version}/"
+            $releaseUrl = "${releasesBase}download/lumen-v${version}/"
             $sumsFile = Join-Path $tempDir 'SHA256SUMS'
             [void](Invoke-LumenDownload `
                 -Url "${releaseUrl}SHA256SUMS" `

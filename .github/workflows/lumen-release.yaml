@@ -2,7 +2,7 @@ name: Release Lumen
 run-name: Release Lumen from ${{ inputs.expected_sha }}
 
 # Builds and signs one version of Lumen. The verified files are kept as an
-# artifact; publishing them in tutur3u/lumen-releases is a separate step.
+# artifact. scripts/lumen-release/publish.mjs publishes them as a separate step.
 on:
   workflow_dispatch:
     inputs:

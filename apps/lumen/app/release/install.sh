@@ -52,8 +52,8 @@ install_lumen() {
   temp=$(mktemp -d "$bin/.lumen-install.XXXXXXXX")
   trap 'rm -rf "$temp"' EXIT
   trap 'exit 1' HUP INT TERM
-  releases=https://github.com/tutur3u/lumen-releases/releases
-  fetch_asset "$releases/latest/download/VERSION" "$temp/VERSION" 64 VERSION
+  releases=https://github.com/tutur3u/platform/releases
+  fetch_asset "$releases/download/lumen-latest/VERSION" "$temp/VERSION" 64 VERSION
   version=$(awk '
     NR == 1 && /^[0-9]+\.[0-9]+\.[0-9]+$/ {
       split($0, parts, /\./)
@@ -62,7 +62,7 @@ install_lumen() {
     }
     END { if (NR != 1 || !ok) exit 1 }
   ' "$temp/VERSION") || fail 'Invalid release version.'
-  release="$releases/download/v$version"
+  release="$releases/download/lumen-v$version"
   fetch_asset "$release/SHA256SUMS" "$temp/SHA256SUMS" 65536 SHA256SUMS
   expected=$(awk -v name="$asset" '
     $2 == name {

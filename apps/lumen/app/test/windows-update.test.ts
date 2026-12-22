@@ -25,7 +25,7 @@ afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 
-const base = 'https://github.com/tutur3u/lumen-releases/releases/';
+const base = 'https://github.com/tutur3u/platform/releases/';
 const assetName = 'lumen-windows-x64.exe';
 const makePayload = (version: string) => `MZ-LUMEN-WIN-PAYLOAD:${version}\n`;
 const oldPayload = makePayload('0.4.9');
@@ -50,12 +50,12 @@ function fixture() {
   writeFileSync(exePath, oldPayload);
   writeFileSync(userDb, 'sentinel-user-data-v1');
 
-  const latest = 'latest/download/VERSION';
-  const asset = `download/v0.4.10/${assetName}`;
-  const manifest = 'download/v0.4.10/SHA256SUMS';
+  const latest = 'download/lumen-latest/VERSION';
+  const asset = `download/lumen-v0.4.10/${assetName}`;
+  const manifest = 'download/lumen-v0.4.10/SHA256SUMS';
   const files = new Map<string, string>([
     [latest, '0.4.10\n'],
-    ['download/v0.4.9/SHA256SUMS', sum(oldPayload)],
+    ['download/lumen-v0.4.9/SHA256SUMS', sum(oldPayload)],
     [manifest, sum(oldPayload, 'lumen-darwin-arm64') + sum(freshPayload, assetName)],
     [asset, freshPayload],
   ]);
@@ -118,7 +118,7 @@ test('resolves latest once, pins checksums, swaps via rename-aside and preserves
   const f = fixture();
   const message = await f.run();
   expect(message).toContain('Updated Lumen from 0.4.9 to 0.4.10');
-  expect(f.calls).toEqual([f.latest, 'download/v0.4.9/SHA256SUMS', f.manifest, f.asset]);
+  expect(f.calls).toEqual([f.latest, 'download/lumen-v0.4.9/SHA256SUMS', f.manifest, f.asset]);
   expect(readFileSync(f.executable, 'utf8')).toBe(freshPayload);
   expect(readFileSync(f.userDb, 'utf8')).toBe('sentinel-user-data-v1');
   expect(readdirSync(f.home)).toEqual(['lumen.exe']);
@@ -146,8 +146,8 @@ test('succeeds when old exe cannot be unlinked while locked and cleans it on the
   // Next update (0.4.10 -> 0.4.11) after the old process exits cleans up the stale .exe.old file.
   const nextPayload = makePayload('0.4.11');
   f.files.set(f.latest, '0.4.11\n');
-  f.files.set('download/v0.4.11/SHA256SUMS', sum(nextPayload));
-  f.files.set(`download/v0.4.11/${assetName}`, nextPayload);
+  f.files.set('download/lumen-v0.4.11/SHA256SUMS', sum(nextPayload));
+  f.files.set(`download/lumen-v0.4.11/${assetName}`, nextPayload);
   f.runtime.remove = (path) => rmSync(path, { force: true });
 
   expect(await f.run([], '0.4.10')).toContain('Updated Lumen from 0.4.10 to 0.4.11');
@@ -318,7 +318,7 @@ test('release/install.ps1 enforces pinned URLs, checksum verification before pro
   const scriptPath = join(import.meta.dir, '../release/install.ps1');
   const script = readFileSync(scriptPath, 'utf8');
 
-  expect(script).toContain('https://github.com/tutur3u/lumen-releases/releases/');
+  expect(script).toContain('https://github.com/tutur3u/platform/releases/');
   expect(script).toContain('lumen-windows-x64.exe');
   expect(script).toContain('AllowAutoRedirect = $false');
   expect(script).toContain('SecurityProtocolType]::Tls12');
