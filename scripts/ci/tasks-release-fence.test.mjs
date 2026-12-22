@@ -330,6 +330,10 @@ test('the Tasks publisher wires the guarded upload and keeps recovery off the ma
   );
   assert.match(
     publication,
+    /assertRequiredBindings\(version\);\s+const preview = await setTraffic\(/u
+  );
+  assert.match(
+    publication,
     /if \(phase === 'rollback'\) fence\?\.recovery\(\);\s+const active = await activeDeployment\(\);/u
   );
   assert.match(

@@ -13,6 +13,16 @@ import { cfCommand, publish } from './void-cf-publisher.mjs';
 export const TASKS_WORKER = 'tuturuuu-tasks';
 export const TASKS_CONFIG = 'apps/tasks/dist/server/wrangler.json';
 
+/** Names that an uploaded Tasks version must have before it gets traffic. */
+export const TASKS_REQUIRED_BINDINGS = [
+  'ASSETS',
+  'NEXT_PUBLIC_SUPABASE_URL',
+  'NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY',
+  'SUPABASE_SECRET_KEY',
+  'TUTURUUU_APP_COORDINATION_SECRET',
+  'ENCRYPTION_MASTER_KEY',
+];
+
 const LOCAL_AUTH_SETTINGS = new Set([
   'AUTH_INTERNAL_ORIGIN',
   'TUTURUUU_E2E_LOCAL',
@@ -168,6 +178,12 @@ export function assertExactCandidate(
       new Error('Another Tasks version was created during this release'),
       { code: 'TASKS_INTERLEAVED_UPLOAD' }
     );
+}
+
+export function assertRequiredBindings(version) {
+  const names = new Set(version.resources.bindings.map(({ name }) => name));
+  for (const name of TASKS_REQUIRED_BINDINGS)
+    assert.ok(names.has(name), `Uploaded Tasks version is missing ${name}`);
 }
 
 const SOURCE_SHA = /^[0-9a-f]{40}$/u;

@@ -12,6 +12,7 @@ import {
 } from '../native-cutover/smoke-checks.mjs';
 import {
   assertExactCandidate,
+  assertRequiredBindings,
   deleteTasksVersion,
   inheritanceSource,
   uploadTasksVersion,
@@ -409,16 +410,7 @@ async function publish() {
       discardCandidate(receipt, candidate);
     throw error;
   }
-  const bindings = new Set(version.resources.bindings.map(({ name }) => name));
-  for (const name of [
-    'ASSETS',
-    'NEXT_PUBLIC_SUPABASE_URL',
-    'NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY',
-    'SUPABASE_SECRET_KEY',
-    'TUTURUUU_APP_COORDINATION_SECRET',
-  ]) {
-    assert.ok(bindings.has(name), `Uploaded Tasks version is missing ${name}`);
-  }
+  assertRequiredBindings(version);
 
   const preview = await setTraffic(
     receipt,
