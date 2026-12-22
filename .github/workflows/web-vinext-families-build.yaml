@@ -243,6 +243,9 @@ jobs:
         env:
           FAMILIES: ${{ needs.plan.outputs.families_csv }}
         run: |
+          # One matched artifact downloads flat, several download by name.
+          node scripts/ci/web-vinext-seal.mjs layout \
+            --root "$RUNNER_TEMP/sealed" --families "$FAMILIES"
           node scripts/ci/web-vinext-seal.mjs receipt --sha "$SHA" \
             --root "$RUNNER_TEMP/sealed" --families "$FAMILIES" \
             --out "$RUNNER_TEMP/receipt/receipt.json"
