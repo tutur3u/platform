@@ -31,9 +31,7 @@ void main() {
     expect(inVnd(dollars), 48000);
     expect(inVnd(Transaction.fromJson(dollars.toJson())), 48000);
     expect(
-      inVnd(
-        const Transaction(id: 'no-rate', amount: 2, reportCurrency: 'VND'),
-      ),
+      inVnd(const Transaction(id: 'no-rate', amount: 2, reportCurrency: 'VND')),
       isNull,
     );
   });

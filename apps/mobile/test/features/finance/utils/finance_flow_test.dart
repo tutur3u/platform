@@ -24,7 +24,7 @@ TransactionStats _stats(
 );
 
 void main() {
-  const query = FinanceTransactionQuery();
+  const query = FinanceTransactionQuery(categoryId: 'food');
   const wallets = [
     Wallet(id: 'usd', name: 'Main', currency: 'USD'),
     Wallet(id: 'vnd', name: 'Cash', currency: 'VND'),

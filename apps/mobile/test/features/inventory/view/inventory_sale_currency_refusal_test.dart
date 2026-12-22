@@ -161,7 +161,10 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
-    expect(find.textContaining('An invoice keeps its currency'), findsOneWidget);
+    expect(
+      find.textContaining('An invoice keeps its currency'),
+      findsOneWidget,
+    );
     expect(find.text('server message'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.drainShadToastTimers();

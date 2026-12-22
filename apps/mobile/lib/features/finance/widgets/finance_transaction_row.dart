@@ -50,8 +50,7 @@ class FinanceTransactionRow extends StatelessWidget {
     final currency = transaction.walletCurrency ?? fallbackCurrency;
     final target = transaction.reportCurrency ?? fallbackCurrency;
     final visible = financeAmountsVisible(context);
-    final converted =
-        visible && currency.toUpperCase() != target.toUpperCase()
+    final converted = visible && currency.toUpperCase() != target.toUpperCase()
         ? transactionAmountIn(
             transaction,
             source: currency,
