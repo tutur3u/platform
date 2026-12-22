@@ -66,6 +66,8 @@ function fixture(runner?: DesktopRunner) {
   };
 }
 
+const present = (path: string) => existsSync(path);
+
 test('desktop endpoints require the local session, a POST and no caller options', async () => {
   const { request, calls, target } = fixture();
   for (const path of ['desktop/status', 'desktop/install']) {
@@ -94,7 +96,7 @@ test('upgrade offer survives restart once and setup from another project install
   const features = async () => (await (await request('meta', { method: 'GET', project })).json() as { features: string[] }).features;
   expect(await features()).toContain('desktop-setup');
   expect(await read()).toEqual({ state: 'missing', offer: true });
-  expect(existsSync(target)).toBe(false);
+  expect(present(target)).toBe(false);
   restart();
   expect(await features()).not.toContain('desktop-setup');
   expect(await (await request('desktop/status')).json()).toEqual({ state: 'missing', offer: false });

@@ -19,7 +19,7 @@ function expectTokenNowhere(prepared: Prepared, result: { output: string; token:
   const files = filesUnder(prepared.out);
   expect(files.length).toBeGreaterThan(0);
   for (const file of files) {
-    if (statSync(file.path).isFile()) expect(readFileSync(file.path, 'utf8')).not.toContain(token);
+    if (file.plain) expect(readFileSync(file.path, 'utf8')).not.toContain(token);
     // Nothing the run created is open to other accounts.
     expect(file.mode & 0o077).toBe(0);
   }

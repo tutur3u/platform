@@ -56,7 +56,8 @@ try {
   const pending = new Map();
   socket.onmessage = ({ data }) => {
     const m = JSON.parse(data);
-    if (m.id) pending.get(m.id)?.(m);
+    const answer = pending.get(m.id);
+    if (typeof answer === 'function') answer(m);
     if (m.method === 'Runtime.exceptionThrown') problems.push(`exception: ${m.params.exceptionDetails.text}`);
     if (m.method === 'Log.entryAdded' && m.params.entry.level !== 'verbose')
       problems.push(`${m.params.entry.level}: ${m.params.entry.text} ${m.params.entry.url ?? ''}`);

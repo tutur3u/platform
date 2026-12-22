@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
 import {
-  existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync,
+  closeSync, existsSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -61,18 +61,29 @@ function fixture() {
   return { home, executable, name, files, calls, latest, asset, manifest, runtime, run };
 }
 
+/** The text, identity and mode of one file, read through a single descriptor. */
+function held(path: string) {
+  const file = openSync(path, 'r');
+  try {
+    const { ino, mode } = fstatSync(file);
+    return { ino, mode: mode & 0o777, text: readFileSync(file, 'utf8') };
+  } finally {
+    closeSync(file);
+  }
+}
+
 unix('resolves latest once, pins both checksums and swaps only a verified executable', async () => {
   const f = fixture();
-  const inode = lstatSync(f.executable).ino;
+  const before = held(f.executable);
   expect(await f.run()).toContain('0.4.10');
   expect(f.calls).toEqual([f.latest, 'download/v0.4.9/SHA256SUMS', f.manifest, f.asset]);
-  expect(readFileSync(f.executable, 'utf8')).toBe(fresh);
-  expect(lstatSync(f.executable).ino).not.toBe(inode);
-  expect(lstatSync(f.executable).mode & 0o777).toBe(0o700);
+  const after = held(f.executable);
+  expect(after).toMatchObject({ mode: 0o700, text: fresh });
+  expect(after.ino).not.toBe(before.ino);
   expect(readdirSync(f.home)).toEqual(['lumen']);
   // A process started before another updater finished still has the old VERSION.
   await expect(f.run()).rejects.toThrow('update_changed');
-  expect(readFileSync(f.executable, 'utf8')).toBe(fresh);
+  expect(held(f.executable).text).toBe(fresh);
 });
 
 unix('check-only, equal versions, invalid arguments and downgrades never take a write lock', async () => {

@@ -88,7 +88,7 @@ test('owner SIGKILL closes private pipe and reaps group',async t=>{
   const owner=spawn(process.execPath,['-e',`
     const svc=require('./service.cjs').launch(process.argv[1],process.argv[2])
     svc.ready.then(r=>console.log(r.pid)).catch(()=>process.exit(1))
-  `,fresh(),binary],{stdio:['ignore','pipe','ignore']})
+  `,fresh(),binary],{cwd:__dirname,stdio:['ignore','pipe','ignore']})
   t.after(()=>{if(owner.exitCode===null && !owner.killed) owner.kill()})
   const pid=await Promise.race([once(owner.stdout,'data').then(([b])=>Number(b)),once(owner,'exit').then(()=>0)])
   assert(pid>1)

@@ -14,13 +14,18 @@ function project(value) {
     updatedAt:value.updated_at_utc,compatibility:'unknown'}
 }
 function readStatus(root,channel) {
+  if(!process.getuid) return null
   try {
     const dir=join(root,'state')
     if (!fs.lstatSync(dir).isDirectory()) return null
     const file=join(dir,channel==='stable'?'stable.json':'status.json')
-    const st=fs.lstatSync(file)
-    if(!st.isFile() || st.nlink!==1 || st.size>4096 || st.uid!==process.getuid()) return null
-    return project(JSON.parse(fs.readFileSync(file,'utf8')))
+    const {O_RDONLY,O_NOFOLLOW,O_NONBLOCK}=fs.constants
+    const fd=fs.openSync(file,O_RDONLY|O_NOFOLLOW|O_NONBLOCK)
+    try {
+      const st=fs.fstatSync(fd)
+      if(!st.isFile() || st.nlink!==1 || st.size>4096 || st.uid!==process.getuid()) return null
+      return project(JSON.parse(fs.readFileSync(fd,'utf8')))
+    } finally {fs.closeSync(fd)}
   } catch { return null }
 }
 module.exports={project,readStatus}

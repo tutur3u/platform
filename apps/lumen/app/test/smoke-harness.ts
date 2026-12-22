@@ -60,11 +60,12 @@ export function prepare(cleanups: (() => void)[], state: Record<string, unknown>
 }
 
 /** Every file under a folder, with its mode. */
-export function filesUnder(folder: string): { path: string; mode: number }[] {
+export function filesUnder(folder: string): { path: string; mode: number; plain: boolean }[] {
   if (!existsSync(folder)) return [];
   return readdirSync(folder, { recursive: true, encoding: 'utf8' }).map((name) => {
     const path = join(folder, name);
-    return { path, mode: statSync(path).mode };
+    const stat = statSync(path);
+    return { path, mode: stat.mode, plain: stat.isFile() };
   });
 }
 

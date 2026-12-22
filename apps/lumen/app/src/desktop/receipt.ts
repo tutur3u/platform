@@ -1,10 +1,11 @@
 import { createHash } from 'node:crypto';
 import { dlopen, ptr } from 'bun:ffi';
 import {
-  linkSync, lstatSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync,
+  closeSync, fstatSync, linkSync, lstatSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync,
 } from 'node:fs';
 import { dirname, isAbsolute, join } from 'node:path';
 import { LumenError } from '../errors';
+import { errorCode, openPlain } from '../secrets/plain-file';
 import type { Launch } from './entries';
 
 export type Receipt = {
@@ -29,17 +30,35 @@ export function validSpec(spec: Launch) {
       path => typeof path === 'string' && isAbsolute(path) && !/[\r\n\0]/.test(path));
 }
 
+/** A descriptor for a file or folder, or undefined where folders cannot be opened. Links and sockets are refused. */
+function opened(path: string) {
+  try {
+    return openPlain(path);
+  } catch (error) {
+    const code = errorCode(error) ?? '';
+    if (['ELOOP', 'EOPNOTSUPP', 'ENOTSUP', 'ENXIO'].includes(code)) throw conflict();
+    if (['EISDIR', 'EPERM', 'EACCES'].includes(code) && lstatSync(path).isDirectory()) return undefined;
+    throw error;
+  }
+}
+
 // Include the whole bundle, refusing links and extra files. Bound the work
 // even when a different app or an unrelated directory occupies this path.
 export function digest(path: string, budget = { entries: 512, bytes: 64 * 1024 * 1024 }): string {
-  const stat = lstatSync(path);
-  if (--budget.entries < 0 || (budget.bytes -= stat.size) < 0) throw conflict();
   const hash = createHash('sha256');
-  if (stat.isFile()) hash.update('file:').update(readFileSync(path));
-  else if (stat.isDirectory()) {
-    hash.update('dir:');
-    for (const name of readdirSync(path).sort()) hash.update(JSON.stringify([name, digest(join(path, name), budget)]));
-  } else throw conflict();
+  const file = opened(path);
+  try {
+    // Windows opens no folders, so there the path itself is looked at.
+    const stat = file === undefined ? lstatSync(path) : fstatSync(file);
+    if (--budget.entries < 0 || (budget.bytes -= stat.size) < 0) throw conflict();
+    if (stat.isFile() && file !== undefined) return hash.update('file:').update(readFileSync(file)).digest('hex');
+    if (!stat.isDirectory()) throw conflict();
+  } finally {
+    // Closed before the folder's entries are read, so a deep tree never holds many open.
+    if (file !== undefined) closeSync(file);
+  }
+  hash.update('dir:');
+  for (const name of readdirSync(path).sort()) hash.update(JSON.stringify([name, digest(join(path, name), budget)]));
   return hash.digest('hex');
 }
 
@@ -61,10 +80,22 @@ function canonicalReceipt({ target, hash, iconHash, spec, registered, previousRe
 }
 
 export function readReceipt(record: string, target: string, spec: Launch, windows: boolean) {
-  if (!exists(record)) return;
-  const stat = lstatSync(record);
-  if (!stat.isFile() || stat.size > 64 * 1024) throw conflict();
-  const raw = readFileSync(record, 'utf8');
+  let file: number | undefined;
+  try {
+    file = opened(record);
+  } catch (error) {
+    if (errorCode(error) === 'ENOENT') return;
+    throw error;
+  }
+  if (file === undefined) throw conflict();
+  let raw: string;
+  try {
+    const stat = fstatSync(file);
+    if (!stat.isFile() || stat.size > 64 * 1024) throw conflict();
+    raw = readFileSync(file, 'utf8');
+  } finally {
+    closeSync(file);
+  }
   let receipt: Receipt & { checksum?: string };
   try { receipt = JSON.parse(raw); } catch { throw conflict(); }
   const hash = (value: string | undefined) => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);

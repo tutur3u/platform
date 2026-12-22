@@ -1,7 +1,8 @@
-import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { closeSync, fstatSync, lstatSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { LumenError } from '../errors';
 import { type LockOptions, withFileLock } from './file-lock';
+import { errorCode, openPlain } from './plain-file';
 import { writePrivateFile } from '../server/token';
 
 function insecure(why: string): never {
@@ -49,8 +50,13 @@ export class FileSecretStore {
 
   read(): Record<string, string> {
     this.checkDirectory();
-    if (lstatSync(this.path).isSymbolicLink()) insecure(`${this.path} is a link`);
-    const file = openSync(this.path, constants.O_RDONLY | constants.O_NOFOLLOW);
+    let file: number;
+    try {
+      file = openPlain(this.path);
+    } catch (error) {
+      if (errorCode(error) === 'ELOOP') insecure(`${this.path} is a link`);
+      throw error;
+    }
     try {
       const info = fstatSync(file);
       if (!info.isFile()) insecure(`${this.path} is not a file`);
