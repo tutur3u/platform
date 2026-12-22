@@ -27,9 +27,24 @@ function formatDate(date: Date) {
   return date.toISOString().slice(0, 10);
 }
 
-function countCurrentStreak(byDate: Map<string, number>) {
+// The caller's calendar day at midnight UTC, or the UTC day when `requested`
+// is not a real date within one day of it.
+function resolveToday(requested: string | null) {
+  const utcToday = new Date(`${formatDate(new Date())}T00:00:00.000Z`);
+  if (!requested || !/^\d{4}-\d{2}-\d{2}$/u.test(requested)) return utcToday;
+
+  const date = new Date(`${requested}T00:00:00.000Z`);
+  if (Number.isNaN(date.getTime()) || formatDate(date) !== requested) {
+    return utcToday;
+  }
+  return date >= addDays(utcToday, -1) && date <= addDays(utcToday, 1)
+    ? date
+    : utcToday;
+}
+
+function countCurrentStreak(byDate: Map<string, number>, today: Date) {
   let streak = 0;
-  let cursor = new Date();
+  let cursor = today;
 
   for (;;) {
     const key = formatDate(cursor);
@@ -88,8 +103,10 @@ export async function GET(
     const selectedMetric = (metrics ?? []).find(
       (metric: { id: string }) => metric.id === selectedMetricId
     );
+    const isAutonomous =
+      selectedMetric != null && isAutonomousTaskMetric(selectedMetric);
     let entries: Record<string, any>[] = [];
-    if (selectedMetric && isAutonomousTaskMetric(selectedMetric)) {
+    if (isAutonomous) {
       entries = await loadAutonomousTaskProgressEntries(auth, selectedMetric);
     } else {
       const { data, error } = await buildEntryQuery(auth, url).limit(5000);
@@ -120,10 +137,15 @@ export async function GET(
     const tags = [...byTag.entries()]
       .sort(([, a], [, b]) => b - a)
       .map(([tag, value]) => ({ tag, value }));
-    const today = formatDate(new Date());
-    const sevenDaysAgo = formatDate(addDays(new Date(), -6));
-    const fourteenDaysAgo = formatDate(addDays(new Date(), -13));
-    const previousWeekEnd = formatDate(addDays(new Date(), -7));
+    // Finished tasks and focus time are dated in UTC, logged entries by the
+    // person who logs them.
+    const todayDate = resolveToday(
+      isAutonomous ? null : url.searchParams.get('today')
+    );
+    const today = formatDate(todayDate);
+    const sevenDaysAgo = formatDate(addDays(todayDate, -6));
+    const fourteenDaysAgo = formatDate(addDays(todayDate, -13));
+    const previousWeekEnd = formatDate(addDays(todayDate, -7));
     const sumRange = (from: string, to: string) =>
       daily
         .filter((day) => day.date >= from && day.date <= to)
@@ -137,7 +159,7 @@ export async function GET(
           ? 100
           : 0;
     const activeDays = daily.filter((day) => day.value > 0).length;
-    const intelligence = buildTaskProgressInsights(daily);
+    const intelligence = buildTaskProgressInsights(daily, todayDate);
 
     return NextResponse.json({
       ok: true,
@@ -148,7 +170,7 @@ export async function GET(
         total,
         entriesCount: entries.length,
         activeDays,
-        currentStreak: countCurrentStreak(byDate),
+        currentStreak: countCurrentStreak(byDate, todayDate),
         longestStreak: countLongestStreak(byDate),
         today: byDate.get(today) ?? 0,
         last7Days,

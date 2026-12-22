@@ -20,10 +20,8 @@ import { Label } from '@tuturuuu/ui/label';
 import { toast } from '@tuturuuu/ui/sonner';
 import { Textarea } from '@tuturuuu/ui/textarea';
 import { cn } from '@tuturuuu/utils/format';
-import { useState } from 'react';
-import type { Translate } from './task-progress-shared';
-
-const today = () => new Date().toISOString().slice(0, 10);
+import { useEffect, useState } from 'react';
+import { type Translate, today } from './task-progress-shared';
 
 interface QuickLogProgressDialogProps {
   metrics: TaskProgressMetric[];
@@ -48,10 +46,15 @@ export function QuickLogProgressDialog({
     defaultMetricId ?? metrics[0]?.id ?? ''
   );
   const [mode, setMode] = useState<'delta' | 'total'>('delta');
-  const [date, setDate] = useState(today());
+  const [date, setDate] = useState(today);
   const [amount, setAmount] = useState('');
   const [note, setNote] = useState('');
   const [tags, setTags] = useState('');
+
+  // The page can stay open past midnight, so each opening starts on today.
+  useEffect(() => {
+    if (open) setDate(today());
+  }, [open]);
 
   const selectedMetric = metrics.find((m) => m.id === metricId) ?? null;
 

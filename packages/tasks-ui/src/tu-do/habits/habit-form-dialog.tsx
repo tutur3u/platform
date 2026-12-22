@@ -35,6 +35,7 @@ import { Switch } from '@tuturuuu/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@tuturuuu/ui/tabs';
 import { Textarea } from '@tuturuuu/ui/textarea';
 import { useEffect, useState } from 'react';
+import { today } from '../../progress/task-progress-shared';
 
 interface HabitFormDialogProps {
   open: boolean;
@@ -151,9 +152,7 @@ export default function HabitFormDialog({
   );
 
   // Date bounds
-  const [startDate, setStartDate] = useState(
-    habit?.start_date || (new Date().toISOString().split('T')[0] ?? '')
-  );
+  const [startDate, setStartDate] = useState(habit?.start_date || today());
   const [endDate, setEndDate] = useState(habit?.end_date || '');
 
   // Settings
@@ -182,9 +181,7 @@ export default function HabitFormDialog({
       setDayOfMonth(habit?.day_of_month || 1);
       setWeekOfMonth(habit?.week_of_month || 1);
       setDayOfWeekMonthly(habit?.day_of_week_monthly || 0);
-      setStartDate(
-        habit?.start_date || (new Date().toISOString().split('T')[0] ?? '')
-      );
+      setStartDate(habit?.start_date || today());
       setEndDate(habit?.end_date || '');
       setIsActive(habit?.is_active !== false);
       setAutoSchedule(habit?.auto_schedule !== false);

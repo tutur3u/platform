@@ -24,6 +24,7 @@ import { MiniSparkline } from '@tuturuuu/ui/tasks/progress/mini-sparkline';
 import { cn } from '@tuturuuu/utils/format';
 import type { useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { today } from './task-progress-shared';
 
 function LeaveButton({
   joinCode,
@@ -61,7 +62,6 @@ function LeaveButton({
 }
 
 type Translate = ReturnType<typeof useTranslations>;
-const today = () => new Date().toISOString().slice(0, 10);
 
 const PODIUM_STYLES = [
   'text-dynamic-yellow bg-dynamic-yellow/10 border-dynamic-yellow/30',
