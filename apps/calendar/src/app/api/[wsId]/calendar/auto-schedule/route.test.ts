@@ -214,36 +214,40 @@ describe('the automatic schedule of a workspace', () => {
     logs: [],
   });
 
-  it('saves the later groups when the database guards one event', async () => {
-    const rows = Array.from({ length: 45 }, (_, index) =>
-      row(`event-${index}`, STORED_TITLE, true)
-    );
-    const plan = nextDay(rows);
-    mocks.schedule.mockReturnValueOnce(plan);
-
-    const { response } = schedule(rows, (id) =>
-      id === 'event-5'
-        ? {
-            code: '40001',
-            message: 'Google event requires operation generation guard',
-          }
-        : null
-    );
-
-    expect((await response).status).toBe(200);
-    for (const [index, { range }] of plan.events.entries())
-      expect(rows[index]?.start_at).toBe(
-        index === 5 ? start.toISOString() : range.start.toISOString()
+  it.each(['40001', 'PT409'])(
+    'saves the later groups when the database guards one event (%s)',
+    async (code) => {
+      const rows = Array.from({ length: 45 }, (_, index) =>
+        row(`event-${index}`, STORED_TITLE, true)
       );
-  });
+      const plan = nextDay(rows);
+      mocks.schedule.mockReturnValueOnce(plan);
 
-  it('still fails on any other refused write', async () => {
+      const { response } = schedule(rows, (id) =>
+        id === 'event-5'
+          ? {
+              code,
+              message: 'Google event requires operation generation guard',
+            }
+          : null
+      );
+
+      expect((await response).status).toBe(200);
+      for (const [index, { range }] of plan.events.entries())
+        expect(rows[index]?.start_at).toBe(
+          index === 5 ? start.toISOString() : range.start.toISOString()
+        );
+    }
+  );
+
+  it.each([
+    ['40001', 'could not serialize access'],
+    ['PT409', 'Another record changed'],
+    ['42501', 'Google event requires operation generation guard'],
+  ])('still fails on other refused writes (%s, %s)', async (code, message) => {
     const rows = [row('event-1', 'Planning', false)];
     mocks.schedule.mockReturnValueOnce(nextDay(rows));
-    const { response } = schedule(rows, () => ({
-      code: '40001',
-      message: 'could not serialize access',
-    }));
+    const { response } = schedule(rows, () => ({ code, message }));
     expect((await response).status).toBe(500);
   });
 

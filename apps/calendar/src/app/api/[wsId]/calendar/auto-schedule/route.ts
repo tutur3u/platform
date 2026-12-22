@@ -5,6 +5,7 @@ import {
 import { defaultActiveHours } from '@tuturuuu/ai/scheduling/default';
 import type { Event } from '@tuturuuu/ai/scheduling/types';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
+import { isRecordChangedCode } from '@tuturuuu/utils/record-changed-code';
 import { getPermissions } from '@tuturuuu/utils/workspace-helper';
 import type dayjs from 'dayjs';
 import { type NextRequest, NextResponse } from 'next/server';
@@ -16,7 +17,7 @@ const UPDATE_BATCH = 20;
 /** The database refuses this write for an event with a recorded change. */
 function isGuardedEventError(error: { code?: string; message?: string }) {
   return (
-    error.code === '40001' &&
+    isRecordChangedCode(error.code) &&
     error.message === 'Google event requires operation generation guard'
   );
 }
