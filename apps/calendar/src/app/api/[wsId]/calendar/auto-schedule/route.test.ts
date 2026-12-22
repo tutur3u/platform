@@ -38,7 +38,10 @@ const row = (id: string, title: string, is_encrypted: boolean) => ({
   task_id: null,
 });
 
-function schedule(rows: ReturnType<typeof row>[], updateError?: Error) {
+function schedule(
+  rows: ReturnType<typeof row>[],
+  fails: (id: string) => boolean = () => false
+) {
   const update = vi.fn();
   // There is no insert or upsert here, so a call to one fails the request.
   mocks.createAdminClient.mockResolvedValue({
@@ -50,7 +53,9 @@ function schedule(rows: ReturnType<typeof row>[], updateError?: Error) {
         eq: (_id: string, id: string) => ({
           eq: async (_ws: string, wsId: string) => {
             update(id, wsId, values);
-            return { error: updateError ?? null };
+            if (fails(id)) return { error: new Error('no connection') };
+            Object.assign(rows.find((item) => item.id === id) ?? {}, values);
+            return { error: null };
           },
         }),
       }),
@@ -135,11 +140,40 @@ describe('the automatic schedule of a workspace', () => {
     expect(update).not.toHaveBeenCalled();
   });
 
-  it('reports a failed update', async () => {
-    const { response } = schedule(
-      [row('event-1', 'Planning', false)],
-      new Error('no connection')
+  it('finishes a schedule that failed midway when it runs again', async () => {
+    const rows = Array.from({ length: 45 }, (_, index) =>
+      row(`event-${index}`, STORED_TITLE, true)
     );
-    expect((await response).status).toBe(500);
+    const before = rows.map((item) => ({ ...item }));
+    const planned = before.map((item, index) => ({
+      ...item,
+      start_at: start.add(index + 1, 'day').toISOString(),
+      end_at: start.add(index + 1, 'day').add(1, 'hour').toISOString(),
+    }));
+    const plan = {
+      events: planned.map(({ id, start_at, end_at }) => ({
+        id,
+        name: id,
+        range: { start: dayjs(start_at), end: dayjs(end_at) },
+        taskId: id,
+      })),
+      logs: [],
+    };
+    mocks.schedule.mockReturnValueOnce(plan).mockReturnValueOnce(plan);
+
+    // The second group of 20 has one failure, so the third is not started.
+    const first = schedule(rows, (id) => id === 'event-25');
+    expect((await first.response).status).toBe(500);
+    expect(rows).toEqual([
+      ...planned.slice(0, 25),
+      ...before.slice(25, 26),
+      ...planned.slice(26, 40),
+      ...before.slice(40),
+    ]);
+
+    const second = schedule(rows);
+    expect((await second.response).status).toBe(200);
+    expect(second.update).toHaveBeenCalledTimes(45);
+    expect(rows).toEqual(planned);
   });
 });
