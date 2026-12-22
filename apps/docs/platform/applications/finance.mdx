@@ -97,11 +97,21 @@ While the module is off:
   the workspace API-key path of `/count` checks the flag itself. The fee-lock
   handlers check it in `fee-locks/access.ts` after their own `ENABLE_FEE_LOCK`
   check, and `filter-users?type=invoice_creators` checks it after
-  `view_invoices`. A failed flag lookup counts as off. On the
+  `view_invoices`. On the
   `/finance/invoices/**` handlers a member without the route's own permission
   also gets the `404` while the module is off; the fee-lock and
   invoice-creator checks answer `403` for a missing permission first.
 - Existing invoices are kept and reappear when the module is turned on.
+
+When the setting can't be read, Invoices stay closed but are not shown as off:
+
+- The invoice pages offer **Try again** and no **Enable invoices** button, so
+  nobody overrides a module that was turned off on purpose.
+- The gated handlers answer `503` with
+  `{ "code": "FINANCE_INVOICES_UNAVAILABLE" }` instead of the `404`.
+- The sidebar keeps its Invoices entry, which leads to the retry page. The
+  overview, quick actions and command palette leave invoices out until the
+  setting can be read.
 
 Intentional exceptions:
 
@@ -125,7 +135,7 @@ the not-enabled state (no data reaches the client), and the undeployed Rust
 backend in `apps/backend` has no copy of this gate.
 
 Regression coverage: `apps/finance/src/lib/invoice-route-access.test.ts` (gate
-states, fail-closed lookup, the sale-create exemption limited to
+states, failed lookup, the sale-create exemption limited to
 `POST /finance/invoices`, no session-type exemption),
 `apps/finance/src/lib/invoice-routes-gated.test.ts` (every invoice route, the
 fee-lock helper and the invoice-creator filter use the gate), Finance's

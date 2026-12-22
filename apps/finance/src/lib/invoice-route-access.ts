@@ -5,46 +5,42 @@ import {
 } from '@tuturuuu/apis/finance/request-access';
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import { NextResponse } from 'next/server';
-import {
-  FINANCE_INVOICES_CONFIG_ID,
-  isFinanceInvoicesConfigEnabled,
-} from './invoices-module';
+import { readFinanceInvoicesState } from './invoices-state';
 
 export type { FinanceRouteContext } from '@tuturuuu/apis/finance/request-access';
 
 export const FINANCE_INVOICES_DISABLED_CODE = 'FINANCE_INVOICES_DISABLED';
 
-export async function readFinanceInvoicesEnabled(
+/** The setting could not be read; the module may be on or off. */
+export const FINANCE_INVOICES_UNAVAILABLE_CODE = 'FINANCE_INVOICES_UNAVAILABLE';
+
+/**
+ * The refusal for a workspace whose Invoices module is not known to be on, or
+ * null when it is on: 404 when the module is off, 503 when the setting could
+ * not be read, so a failed lookup never reads as a switched-off module.
+ */
+export async function financeInvoicesDenial(
   sbAdmin: TypedSupabaseClient,
   wsId: string
 ) {
-  const { data, error } = await sbAdmin
-    .from('workspace_configs')
-    .select('value')
-    .eq('ws_id', wsId)
-    .eq('id', FINANCE_INVOICES_CONFIG_ID)
-    .maybeSingle();
+  const state = await readFinanceInvoicesState(sbAdmin, wsId);
+  if (state === 'on') return null;
 
-  if (error) {
-    // Log only the message: the error object may carry a Supabase error body.
-    console.error(
-      '[finance-invoices] module flag lookup failed; treating as off:',
-      error.message
-    );
-    return false;
-  }
-
-  return isFinanceInvoicesConfigEnabled(data?.value);
-}
-
-export function financeInvoicesDisabledResponse() {
-  return NextResponse.json(
-    {
-      code: FINANCE_INVOICES_DISABLED_CODE,
-      message: 'Invoices are not enabled for this workspace',
-    },
-    { status: 404, headers: { 'Cache-Control': 'no-store' } }
-  );
+  return state === 'off'
+    ? NextResponse.json(
+        {
+          code: FINANCE_INVOICES_DISABLED_CODE,
+          message: 'Invoices are not enabled for this workspace',
+        },
+        { status: 404, headers: { 'Cache-Control': 'no-store' } }
+      )
+    : NextResponse.json(
+        {
+          code: FINANCE_INVOICES_UNAVAILABLE_CODE,
+          message: 'Could not check the Invoices setting. Try again.',
+        },
+        { status: 503, headers: { 'Cache-Control': 'no-store' } }
+      );
 }
 
 /**
@@ -62,8 +58,9 @@ function isSharedSaleCreate(request: Request) {
 /**
  * Same contract as the shared `getFinanceRouteContext`, plus the Invoices
  * module gate: after authentication and workspace resolution, a workspace
- * without `ENABLE_FINANCE_INVOICES=true` gets a 404. Invoice route handlers
- * import this in place of the shared helper.
+ * without `ENABLE_FINANCE_INVOICES=true` gets a 404, and a failed lookup of
+ * that setting a 503. Invoice route handlers import this in place of the
+ * shared helper.
  */
 export async function getFinanceRouteContext(
   request: Request,
@@ -78,10 +75,10 @@ export async function getFinanceRouteContext(
 
   if (access.response || isSharedSaleCreate(request)) return access;
 
-  const enabled = await readFinanceInvoicesEnabled(
+  const denial = await financeInvoicesDenial(
     access.context.sbAdmin,
     access.context.normalizedWsId
   );
 
-  return enabled ? access : { response: financeInvoicesDisabledResponse() };
+  return denial ? { response: denial } : access;
 }

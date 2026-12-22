@@ -34,7 +34,7 @@ describe('Finance invoice API routes', () => {
       // A handler that opens its own admin client (API-key access) must check
       // the module flag itself.
       if (/createAdminClient\(/u.test(source)) {
-        expect(source).toContain('readFinanceInvoicesEnabled(');
+        expect(source).toContain('financeInvoicesDenial(sbAdmin, wsId)');
       }
     }
   );
@@ -49,7 +49,7 @@ describe('Finance APIs outside /finance/invoices that touch invoice data', () =>
       join(FINANCE_API_DIR, 'fee-locks/access.ts'),
       'utf8'
     );
-    expect(access).toContain('isFinanceInvoicesEnabled(');
+    expect(access).toContain('financeInvoicesDenial(');
     for (const file of routeFiles(join(FINANCE_API_DIR, 'fee-locks'))) {
       expect(readFileSync(file, 'utf8')).toContain('getFeeLockRouteContext(');
     }
@@ -60,6 +60,6 @@ describe('Finance APIs outside /finance/invoices that touch invoice data', () =>
       join(FINANCE_API_DIR, 'filter-users/route.ts'),
       'utf8'
     );
-    expect(source).toContain('readFinanceInvoicesEnabled(sbAdmin, wsId)');
+    expect(source).toContain('financeInvoicesDenial(sbAdmin, wsId)');
   });
 });

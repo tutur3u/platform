@@ -4696,6 +4696,9 @@
     "enable": "Enable invoices",
     "enable_failed": "Could not enable invoices",
     "enabled": "Invoices enabled",
+    "retry": "Try again",
+    "unavailable_description": "We could not tell whether Invoices are on for this workspace. Nothing was changed. Try again in a moment.",
+    "unavailable_title": "Could not check the Invoices setting",
     "update_error": "Could not save the Invoices setting",
     "update_success": "Invoices setting saved"
   },

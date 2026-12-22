@@ -3,10 +3,7 @@ import { resolveFinanceRouteAuthContext } from '@tuturuuu/finance-core/route-aut
 import { normalizeCreator } from '@tuturuuu/utils/finance/transform-invoice-results';
 import { NextResponse } from 'next/server';
 import { firstNameWithoutEmail } from '@/lib/contact-names';
-import {
-  financeInvoicesDisabledResponse,
-  readFinanceInvoicesEnabled,
-} from '@/lib/invoice-route-access';
+import { financeInvoicesDenial } from '@/lib/invoice-route-access';
 
 interface Params {
   params: Promise<{ wsId: string }>;
@@ -61,9 +58,8 @@ export async function GET(request: Request, { params }: Params) {
     if (permissions.withoutPermission('view_invoices')) {
       return NextResponse.json({ message: 'Unauthorized' }, { status: 403 });
     }
-    if (!(await readFinanceInvoicesEnabled(sbAdmin, wsId))) {
-      return financeInvoicesDisabledResponse();
-    }
+    const denial = await financeInvoicesDenial(sbAdmin, wsId);
+    if (denial) return denial;
 
     // Read the same creator relations as the invoice table. Keep legacy IDs for
     // existing userIds URLs; platform-only invoices use their platform ID.

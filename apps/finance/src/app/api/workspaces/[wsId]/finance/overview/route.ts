@@ -6,7 +6,7 @@ import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import { MAX_COLOR_LENGTH } from '@tuturuuu/utils/constants';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { readFinanceInvoicesEnabled } from '@/lib/invoice-route-access';
+import { readFinanceInvoicesState } from '@/lib/invoices-state';
 import {
   MAX_FINANCE_DAILY_DATE_RANGE_DAYS,
   MAX_FINANCE_EXTENDED_DATE_RANGE_DAYS,
@@ -216,7 +216,7 @@ export async function GET(request: Request, { params }: Params) {
         categoryCount: toNumber(metrics.category_count),
         invoiceCount:
           !permissions.withoutPermission('view_invoices') &&
-          (await readFinanceInvoicesEnabled(sbAdmin, normalizedWsId))
+          (await readFinanceInvoicesState(sbAdmin, normalizedWsId)) === 'on'
             ? toNumber(metrics.invoice_count)
             : 0,
         inventoryPending: inventoryReconciliation.pending,

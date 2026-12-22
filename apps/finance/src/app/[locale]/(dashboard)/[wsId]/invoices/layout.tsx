@@ -2,7 +2,8 @@ import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
 import type { ReactNode } from 'react';
 import { InvoicesDisabledState } from '@/components/invoices/invoices-disabled-state';
-import { isFinanceInvoicesEnabled } from '@/lib/invoices-module';
+import { InvoicesUnavailableState } from '@/components/invoices/invoices-unavailable-state';
+import { getFinanceInvoicesState } from '@/lib/invoices-state';
 import {
   getFinanceWorkspace,
   getFinanceWorkspacePermissions,
@@ -20,7 +21,9 @@ export default async function InvoicesLayout({
   const workspace = await getFinanceWorkspace(wsId);
   if (!workspace) notFound();
 
-  if (await isFinanceInvoicesEnabled(workspace.id)) return children;
+  const state = await getFinanceInvoicesState(workspace.id);
+  if (state === 'on') return children;
+  if (state === 'unknown') return <InvoicesUnavailableState />;
 
   const permissions = await getFinanceWorkspacePermissions(workspace.id);
 

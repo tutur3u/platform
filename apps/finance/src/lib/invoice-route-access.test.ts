@@ -100,7 +100,7 @@ describe('invoice route access (Invoices module gate)', () => {
     expect(result).toBe(access);
   });
 
-  it('fails closed when the flag lookup errors', async () => {
+  it('stays closed with a 503, not the off answer, when the flag lookup errors', async () => {
     grant({ data: null, error: { message: 'boom' } });
     const consoleError = vi
       .spyOn(console, 'error')
@@ -108,7 +108,11 @@ describe('invoice route access (Invoices module gate)', () => {
 
     const result = await getFinanceRouteContext(request(), 'personal');
 
-    expect(result.response?.status).toBe(404);
+    expect(result.context).toBeUndefined();
+    expect(result.response?.status).toBe(503);
+    expect(await result.response?.json()).toMatchObject({
+      code: 'FINANCE_INVOICES_UNAVAILABLE',
+    });
     consoleError.mockRestore();
   });
 

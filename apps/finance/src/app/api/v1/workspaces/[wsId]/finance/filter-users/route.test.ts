@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({
   eq: vi.fn(),
   order: vi.fn(),
   range: vi.fn(),
-  invoicesEnabled: vi.fn(),
+  invoicesDenial: vi.fn(),
 }));
 vi.mock('@tuturuuu/apis/finance/request-access', () => ({
   getFinanceRouteContext: mocks.access,
@@ -17,9 +17,7 @@ vi.mock('@tuturuuu/finance-core/route-auth', () => ({
   resolveFinanceRouteAuthContext: mocks.auth,
 }));
 vi.mock('@/lib/invoice-route-access', () => ({
-  readFinanceInvoicesEnabled: mocks.invoicesEnabled,
-  financeInvoicesDisabledResponse: () =>
-    Response.json({ code: 'FINANCE_INVOICES_DISABLED' }, { status: 404 }),
+  financeInvoicesDenial: mocks.invoicesDenial,
 }));
 
 import { GET } from './route';
@@ -64,18 +62,15 @@ beforeEach(() => {
   mocks.eq.mockReturnValue({ order: mocks.order });
   mocks.order.mockReturnValue({ range: mocks.range });
   mocks.range.mockResolvedValue({ data: [], error: null });
-  mocks.invoicesEnabled.mockResolvedValue(true);
+  mocks.invoicesDenial.mockResolvedValue(null);
 });
 
 describe('invoice creator options', () => {
-  it('answers 404 without reading invoices when the Invoices module is off', async () => {
-    mocks.invoicesEnabled.mockResolvedValue(false);
-    const response = await request();
-    expect(response.status).toBe(404);
-    expect(await response.json()).toEqual({
-      code: 'FINANCE_INVOICES_DISABLED',
-    });
-    expect(mocks.invoicesEnabled).toHaveBeenCalledWith(
+  it('returns the module refusal without reading invoices', async () => {
+    const denial = Response.json({}, { status: 503 });
+    mocks.invoicesDenial.mockResolvedValue(denial);
+    expect(await request()).toBe(denial);
+    expect(mocks.invoicesDenial).toHaveBeenCalledWith(
       { from: mocks.from },
       'workspace'
     );

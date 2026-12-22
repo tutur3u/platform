@@ -4696,6 +4696,9 @@
     "enable": "Bật hóa đơn",
     "enable_failed": "Không thể bật hóa đơn",
     "enabled": "Đã bật hóa đơn",
+    "retry": "Thử lại",
+    "unavailable_description": "Chưa xác định được Hóa đơn đang bật hay tắt cho không gian làm việc này. Không có gì bị thay đổi. Hãy thử lại sau ít phút.",
+    "unavailable_title": "Chưa kiểm tra được cài đặt Hóa đơn",
     "update_error": "Không thể lưu cài đặt Hóa đơn",
     "update_success": "Đã lưu cài đặt Hóa đơn"
   },
