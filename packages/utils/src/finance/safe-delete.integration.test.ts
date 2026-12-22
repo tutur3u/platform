@@ -129,4 +129,58 @@ describe.skipIf(!url || !serviceKey)('deleteUnlinkedWallet on Postgres', () => {
       });
     await expect(count([payment])).resolves.toBe(1);
   });
+
+  it('keeps a wallet that pays a debt, and deletes one that does not', async () => {
+    const [paying, other] = [await addWallet(), await addWallet()];
+    const payment = await addTransaction(paying, -5);
+    const debt = {
+      creator_id: randomUUID(),
+      id: randomUUID(),
+      name: 'Synthetic debt',
+      principal_amount: 100,
+      type: 'debt' as const,
+      ws_id: wsId,
+    };
+    await must(db.schema('private').from('workspace_debt_loans').insert(debt));
+    await must(
+      db.schema('private').from('workspace_debt_loan_transactions').insert({
+        amount: 5,
+        debt_loan_id: debt.id,
+        transaction_id: payment,
+      })
+    );
+
+    await expect(remove(paying)).resolves.toMatchObject({
+      code: 'WALLET_HAS_DEBT_PAYMENTS',
+    });
+    await expect(count([payment])).resolves.toBe(1);
+    await expect(remove(other)).resolves.toBeNull();
+  });
+
+  it('keeps a wallet with a SePay event', async () => {
+    const wallet = await addWallet();
+    const endpoint = {
+      id: randomUUID(),
+      token_hash: randomUUID(),
+      token_prefix: 'test',
+      wallet_id: wallet,
+      ws_id: wsId,
+    };
+    await must(db.from('sepay_webhook_endpoints').insert(endpoint));
+    await must(
+      db.from('sepay_webhook_events').insert({
+        endpoint_id: endpoint.id,
+        payload: {},
+        transaction_date: new Date().toISOString(),
+        transfer_amount: 5,
+        transfer_type: 'in',
+        wallet_id: wallet,
+        ws_id: wsId,
+      })
+    );
+
+    await expect(remove(wallet)).resolves.toMatchObject({
+      code: 'WALLET_HAS_SEPAY_EVENTS',
+    });
+  });
 });
