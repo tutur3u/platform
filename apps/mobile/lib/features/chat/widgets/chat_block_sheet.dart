@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:mobile/core/ui/ui.dart';
 import 'package:mobile/features/chat/cubit/chat_cubit.dart';
 import 'package:mobile/features/chat/models/chat_models.dart';
+import 'package:mobile/features/chat/widgets/chat_format.dart';
 import 'package:mobile/features/chat/widgets/chat_report_sheet.dart';
 import 'package:mobile/l10n/l10n.dart';
 
@@ -14,7 +15,9 @@ Future<void> showChatBlockSheet(
   required ChatCubit cubit,
   required ChatUserProfile user,
 }) async {
-  final blockedLabel = context.l10n.chatSafetyBlocked(user.displayName);
+  final blockedLabel = context.l10n.chatSafetyBlocked(
+    chatPersonName(context, user),
+  );
   final result = await showAppSheet<({bool alsoReport})>(
     context: context,
     useRootNavigator: true,
@@ -73,7 +76,7 @@ class _ChatBlockSheetState extends State<ChatBlockSheet> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final name = widget.user.displayName;
+    final name = chatPersonName(context, widget.user);
     final error = _error;
     return AppSheetScaffold(
       title: l10n.chatSafetyBlockTitle(name),

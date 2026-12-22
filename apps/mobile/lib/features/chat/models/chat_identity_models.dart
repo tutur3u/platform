@@ -13,13 +13,15 @@ class ChatUserProfile extends Equatable {
       id: json['id']?.toString() ?? '',
       displayName: json['displayName']?.toString().trim().isNotEmpty == true
           ? json['displayName'].toString()
-          : json['display_name']?.toString() ?? 'Unknown',
+          : json['display_name']?.toString() ?? '',
       avatarUrl: json['avatarUrl'] as String? ?? json['avatar_url'] as String?,
       handle: json['handle'] as String?,
     );
   }
 
   final String id;
+
+  /// Empty when the account has no name; show it with `chatPersonName`.
   final String displayName;
   final String? avatarUrl;
   final String? handle;

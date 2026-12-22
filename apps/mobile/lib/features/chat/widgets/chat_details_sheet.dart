@@ -273,7 +273,7 @@ class _MembersSection extends StatelessWidget {
               children: [
                 for (final member in members)
                   AppRichRow(
-                    title: member.user.displayName,
+                    title: chatPersonName(context, member.user),
                     subtitle: member.role,
                     leading: NetworkAvatar(
                       avatarUrl: member.user.avatarUrl,
@@ -393,7 +393,7 @@ class _SearchResults extends StatelessWidget {
         for (final message in matches)
           AppRichRow(
             title: message.content,
-            subtitle: message.sender?.displayName,
+            subtitle: chatSenderName(context, message),
             leading: const AppIconTile(icon: LucideIcons.messageSquare),
           ),
       ],

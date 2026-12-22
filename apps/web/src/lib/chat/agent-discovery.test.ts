@@ -250,3 +250,52 @@ it.each(['list', 'read', 'rename', 'delete'] as const)(
     expect(adminFrom.mock.calls).toEqual([['ai_chats']]);
   }
 );
+
+it.each([
+  [undefined, 'You'],
+  [{ full_name: ' Ava Tran ' }, 'Ava Tran'],
+])('never shows the email as a chat name or handle', async (metadata, name) => {
+  const row = {
+    chat_id: 'chat-1',
+    content: 'Hello',
+    created_at: '2026-12-01T00:00:00.000Z',
+    creator_id: 'user-1',
+    id: 'message-1',
+    metadata: null,
+    model: null,
+    role: 'USER',
+    type: 'message',
+  };
+  const query = (data: unknown) => {
+    const builder: Record<string, unknown> = {
+      maybeSingle: async () => ({ data, error: null }),
+      then: (resolve: (value: unknown) => unknown) =>
+        Promise.resolve(resolve({ data, error: null })),
+    };
+    for (const method of ['contains', 'eq', 'limit', 'order', 'select'])
+      builder[method] = () => builder;
+    return builder;
+  };
+  mocks.listAiChatAttachmentsByMessage.mockResolvedValue(new Map());
+  mocks.createAdminClient.mockResolvedValue({
+    from: (table: string) =>
+      query(table === 'ai_chats' ? { id: 'chat-1' } : [row]),
+  });
+
+  const messages = await listAiChatMessages({
+    conversationId: 'ai-chat-chat-1',
+    supabase: {} as never,
+    user: {
+      email: 'user@example.com',
+      id: 'user-1',
+      user_metadata: metadata,
+    } as never,
+    wsId: 'workspace-1',
+  });
+
+  expect(messages?.[0]?.sender).toMatchObject({
+    displayName: name,
+    handle: null,
+  });
+  expect(JSON.stringify(messages)).not.toContain('user@example.com');
+});

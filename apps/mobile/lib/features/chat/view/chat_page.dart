@@ -12,6 +12,7 @@ import 'package:mobile/features/auth/cubit/auth_state.dart';
 import 'package:mobile/features/chat/cubit/chat_cubit.dart';
 import 'package:mobile/features/chat/models/chat_models.dart';
 import 'package:mobile/features/chat/widgets/chat_conversation_list.dart';
+import 'package:mobile/features/chat/widgets/chat_format.dart';
 import 'package:mobile/features/chat/widgets/chat_safety_actions.dart';
 import 'package:mobile/features/chat/widgets/chat_sheets.dart';
 import 'package:mobile/features/chat/widgets/chat_thread_view.dart';
