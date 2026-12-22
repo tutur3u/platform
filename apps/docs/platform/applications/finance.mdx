@@ -382,7 +382,10 @@ a transaction that changed in between returns 409. Attached files are removed
 after the transaction, and one that cannot be removed is logged with its
 transaction and workspace id.
 Editing one side of a transfer also changes the other: the amount when both
-wallets share a currency, and the report setting always. The writer therefore
+wallets share a currency, and the report setting always. An edit of any other
+field, a contact merge or deletion, and a category that switches between income
+and expense leave the amounts of both sides alone, also when they differ, as in a
+transfer with a fee. The writer therefore
 needs update access to both wallets, and the confidential update permission when
 either row is confidential. Moving a side to another wallet follows the same
 rule, and so do sale and invoice edits, sale deletion, bulk saves, inventory
@@ -390,7 +393,9 @@ reconciliation and the assistant.
 A transaction belongs to one transfer. Linking a pair returns 409 when either
 row is already in a transfer, and the database refuses such a link as well.
 Older data can still hold a row in two transfers; editing or deleting any row
-reached that way returns 409, because the change would pass to every wallet in it.
+reached that way returns 409, and the database never passes an amount on to or
+from such a row. Regression coverage:
+`supabase/tests/finance-transfer-sides-real-changes.sql`.
 
 The database refuses four deletes that would silently remove records elsewhere.
 Each fails with SQLSTATE `23503` and a fixed message:
