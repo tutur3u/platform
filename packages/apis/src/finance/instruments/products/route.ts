@@ -1,4 +1,7 @@
-import { resolveSupportedCurrency } from '@tuturuuu/utils/currencies';
+import {
+  isSupportedCurrency,
+  resolveSupportedCurrency,
+} from '@tuturuuu/utils/currencies';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import {
@@ -21,6 +24,7 @@ interface Params {
 }
 
 const VND_FACE_VALUE = 100_000_000;
+const CURRENCY_SETTING = 'Settings > Finance > Default Currency';
 
 const CreateProductSchema = z.object({
   issuer_name: BoundedTextSchema,
@@ -124,10 +128,20 @@ export async function POST(
     );
   }
   const currency = resolveSupportedCurrency(config?.value);
+  // Without a setting the workspace counts as dollars, which nobody chose. A
+  // certificate in another currency would be recorded in dollars unnoticed.
+  if (!isSupportedCurrency(config?.value ?? '') && d.currency !== currency) {
+    return NextResponse.json(
+      {
+        message: `This workspace has no default currency, so no product was created. Choose one in ${CURRENCY_SETTING}, then try again.`,
+      },
+      { status: 400 }
+    );
+  }
   if (d.currency && d.currency !== currency) {
     return NextResponse.json(
       {
-        message: `Product currency must be the workspace currency, ${currency}`,
+        message: `This workspace uses ${currency}, so no product in ${d.currency} was created. Change the currency in ${CURRENCY_SETTING}, then try again.`,
       },
       { status: 400 }
     );

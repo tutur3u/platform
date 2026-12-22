@@ -4446,6 +4446,7 @@
       "expected_proceeds": "Số tiền dự kiến nhận",
       "funding_wallet_label": "Ví nguồn (tùy chọn)",
       "funding_wallet_placeholder": "Chọn ví tiền mặt để chuyển khoản mua",
+      "no_product": "Không gian làm việc này chưa có sản phẩm chứng chỉ nên chưa thể thêm lô. Sản phẩm mới dùng tiền tệ của không gian làm việc, hiện là {currency}. Nếu chứng chỉ của bạn dùng tiền tệ khác, trước tiên hãy đổi trong Cài đặt > Tài chính > Tiền tệ mặc định. Sau đó thêm sản phẩm bằng lệnh: ttr finance instruments products create",
       "no_wallet_in_currency": "Chưa có ví {currency} để nhận tiền.",
       "preview_failed": "Không thể tính giá chuyển nhượng cho ngày này.",
       "preview_loading": "Đang tính giá chuyển nhượng…",

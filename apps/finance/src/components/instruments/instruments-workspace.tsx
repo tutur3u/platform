@@ -65,6 +65,7 @@ export function InstrumentsWorkspace({
       has_hidden_confidential_lots: false,
     }
   );
+  const [loaded, setLoaded] = useState(Boolean(initialPortfolio));
   const [valuation, setValuation] = useState<ValuationResponse | null>(
     initialValuation
   );
@@ -91,6 +92,7 @@ export function InstrumentsWorkspace({
       }
       const pData = (await pRes.json()) as PortfolioResponse;
       setPortfolio(pData);
+      setLoaded(true);
       if (vRes.ok) {
         const vData = (await vRes.json()) as ValuationResponse;
         setValuation(vData);
@@ -232,6 +234,9 @@ export function InstrumentsWorkspace({
         onOpenChange={setAddLotOpen}
         wsId={wsId}
         products={portfolio.products}
+        noProductCurrency={
+          loaded && portfolio.products.length === 0 ? currency : undefined
+        }
         series={portfolio.series}
         wallets={wallets}
         canCreateConfidential={canCreateConfidential}

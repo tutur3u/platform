@@ -248,9 +248,9 @@ describe('finance instruments handler guards', () => {
       mocks.rpc.mockClear();
       const refused = await create('EUR');
       expect(refused.status).toBe(400);
-      expect((await refused.json()).message).toBe(
-        `Product currency must be the workspace currency, ${workspace}`
-      );
+      const { message } = await refused.json();
+      expect(message).toContain(`This workspace uses ${workspace}`);
+      expect(message).toContain('Settings > Finance > Default Currency');
       expect(mocks.rpc).not.toHaveBeenCalled();
     }
     expect(mocks.readConfig).toHaveBeenCalledWith('workspace_configs', {
@@ -270,23 +270,46 @@ describe('finance instruments handler guards', () => {
       p_face_value: 100_000_000,
     });
 
-    // A workspace without a setting uses dollars.
-    for (const workspace of ['USD', null]) {
-      workspaceCurrency(workspace);
-      mocks.rpc.mockClear();
-      const refused = await create();
-      expect(refused.status).toBe(400);
-      expect((await refused.json()).message).toBe(
-        'Face value is required for a product in USD'
-      );
-      expect(mocks.rpc).not.toHaveBeenCalled();
-      expect((await create(1000)).status).toBe(201);
-      expect(mocks.rpc.mock.lastCall?.[1]).toMatchObject({
-        p_currency: 'USD',
-        p_face_value: 1000,
-      });
-    }
+    workspaceCurrency('USD');
+    mocks.rpc.mockClear();
+    const refused = await create();
+    expect(refused.status).toBe(400);
+    expect((await refused.json()).message).toBe(
+      'Face value is required for a product in USD'
+    );
+    expect(mocks.rpc).not.toHaveBeenCalled();
+    expect((await create(1000)).status).toBe(201);
+    expect(mocks.rpc.mock.lastCall?.[1]).toMatchObject({
+      p_currency: 'USD',
+      p_face_value: 1000,
+    });
   });
+
+  it.each([null, '', 'XYZ'])(
+    'creates no product by default when the workspace currency is %j',
+    async (setting) => {
+      workspaceCurrency(setting);
+      const { POST } = await MODULES.products();
+      const create = (currency?: string) =>
+        call(POST as Handler, 'POST', {
+          ...PRODUCT_BODY,
+          currency,
+          face_value: 1000,
+        });
+      for (const asked of [undefined, 'VND']) {
+        const refused = await create(asked);
+        expect(refused.status, asked).toBe(400);
+        const { message } = await refused.json();
+        expect(message).toContain('has no default currency');
+        expect(message).toContain('Settings > Finance > Default Currency');
+      }
+      expect(mocks.rpc).not.toHaveBeenCalled();
+
+      // Dollars are what such a workspace shows, so asking for them is enough.
+      expect((await create('USD')).status).toBe(201);
+      expect(mocks.rpc.mock.lastCall?.[1]).toMatchObject({ p_currency: 'USD' });
+    }
+  );
 
   it('creates no product when the workspace currency cannot be read', async () => {
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {});

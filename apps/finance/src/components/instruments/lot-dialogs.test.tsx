@@ -327,6 +327,53 @@ describe('coupon and lot forms', () => {
     expect(input('lot-conf')?.getAttribute('aria-checked')).toBe('false');
   });
 
+  it('says how to add the first product and sends no lot without one', async () => {
+    const page = (products: InstrumentProduct[]) => (
+      <InstrumentsWorkspace
+        canCreateConfidential
+        canManage
+        currency="USD"
+        initialPortfolio={{ ...PORTFOLIO, lots: [], products }}
+        wallets={WALLETS}
+        wsId="ws-1"
+      />
+    );
+    show(page([]));
+    fireEvent.click(screen.getByText('actions.add_lot'));
+    expect(screen.getByText(/dialogs.no_product.*USD/)).toBeTruthy();
+    expect(
+      (screen.getByText('actions.submit') as HTMLButtonElement).disabled
+    ).toBe(true);
+    submit();
+    expect(writes()).toEqual([]);
+
+    cleanup();
+    show(page([PRODUCT]));
+    fireEvent.click(screen.getByText('actions.add_lot'));
+    expect(screen.queryByText(/dialogs.no_product/)).toBeNull();
+    submit();
+    await waitFor(() => expect(writes()).toHaveLength(1));
+  });
+
+  it('does not say that there is no product when loading failed', async () => {
+    vi.stubGlobal('fetch', async () => new Response(null, { status: 500 }));
+    show(
+      <InstrumentsWorkspace
+        canCreateConfidential
+        canManage
+        currency="USD"
+        wallets={WALLETS}
+        wsId="ws-1"
+      />
+    );
+    await screen.findByText('errors.load_failed');
+    fireEvent.click(screen.getByText('actions.add_lot'));
+    expect(screen.queryByText(/dialogs.no_product/)).toBeNull();
+    expect(
+      (screen.getByText('actions.submit') as HTMLButtonElement).disabled
+    ).toBe(true);
+  });
+
   it('dates new entries by the local calendar', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     const localMorning = new Date(2026, 11, 22, 0, 30);

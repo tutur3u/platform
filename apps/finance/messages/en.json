@@ -4446,6 +4446,7 @@
       "expected_proceeds": "Expected proceeds",
       "funding_wallet_label": "Funding wallet (optional)",
       "funding_wallet_placeholder": "Select cash wallet for buy transfer",
+      "no_product": "This workspace has no certificate product yet, so a lot cannot be added. A new product uses the workspace currency, now {currency}. If your certificate is in another currency, first change it in Settings > Finance > Default Currency. Then add the product with: ttr finance instruments products create",
       "no_wallet_in_currency": "No {currency} wallet to receive this sale.",
       "preview_failed": "This sale cannot be priced for that date.",
       "preview_loading": "Pricing this sale…",

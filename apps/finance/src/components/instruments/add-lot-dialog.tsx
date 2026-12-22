@@ -34,6 +34,8 @@ interface AddLotDialogProps {
   onOpenChange: (open: boolean) => void;
   wsId: string;
   products: InstrumentProduct[];
+  /** Set once it is known that there is no product: the currency a new one takes. */
+  noProductCurrency?: string;
   series: InstrumentSeries[];
   wallets: WalletOption[];
   canCreateConfidential: boolean;
@@ -59,6 +61,7 @@ function AddLotForm({
   onOpenChange,
   wsId,
   products,
+  noProductCurrency,
   series,
   wallets,
   canCreateConfidential,
@@ -85,12 +88,13 @@ function AddLotForm({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (!product) return;
     setSubmitting(true);
     setError(null);
     try {
       const matchedSeries = series.find((s) => s.id === seriesId);
       const payload = {
-        product_id: product?.id,
+        product_id: product.id,
         quantity: Number(quantity),
         purchase_date: purchaseDate,
         series_id: seriesId && seriesId !== 'none' ? seriesId : null,
@@ -131,6 +135,13 @@ function AddLotForm({
       {error && (
         <Alert variant="destructive">
           <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
+      {noProductCurrency && (
+        <Alert>
+          <AlertDescription>
+            {t('dialogs.no_product', { currency: noProductCurrency })}
+          </AlertDescription>
         </Alert>
       )}
       <div className="space-y-1">
@@ -260,7 +271,7 @@ function AddLotForm({
         >
           {t('actions.cancel')}
         </Button>
-        <Button type="submit" disabled={submitting}>
+        <Button type="submit" disabled={submitting || !product}>
           {t('actions.submit')}
         </Button>
       </DialogFooter>

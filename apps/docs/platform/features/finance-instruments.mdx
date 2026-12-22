@@ -19,10 +19,11 @@ coupon or a sale must all use the product's currency. The forms list only those
 wallets, and the database refuses any other. A wallet whose currency changes
 later is refused the next time it is used.
 
-A new product uses the workspace's default currency, and any other is refused. A
-workspace without a default currency counts as US dollars, so set the default
-before you add products. If the setting cannot be read, no product is created and
-the reply says so. A product in Vietnamese dong has a face value of 100,000,000
+A new product uses the workspace's default currency, and any other is refused. For
+certificates in Vietnamese dong, first choose Vietnamese Dong in **Settings >
+Finance > Default Currency**. While a workspace has no default currency, a product
+is created only if you ask for US dollars by name. If the setting cannot be read,
+no product is created. Each refusal says what to change. A product in Vietnamese dong has a face value of 100,000,000
 unless you give another. In any other currency the face value is required.
 
 If a workspace changes its default currency later, its existing products keep
