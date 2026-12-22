@@ -25,7 +25,8 @@ export function FinanceDisplaySettings({
     useFinanceConfidentialVisibility();
 
   return (
-    <div className="space-y-6">
+    // Bare rows: the SettingsSection around them draws the dividers.
+    <>
       <SettingItemTab
         title={t('transaction-data-table.hide_confidential')}
         description={t('settings.finance.hide_numbers_default_description')}
@@ -47,7 +48,7 @@ export function FinanceDisplaySettings({
       >
         <FinanceBalanceModeToggle />
       </SettingItemTab>
-    </div>
+    </>
   );
 }
 

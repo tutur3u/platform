@@ -8,6 +8,8 @@ export default defineConfig({
   envDir: false,
   define: { 'process.env': {} },
   resolve: {
+    // The settings page renders a component from apps/finance.
+    dedupe: ['react', 'react-dom', 'next-intl', '@tanstack/react-query'],
     alias: [
       {
         find: /^next\/navigation(\.js)?$/u,
@@ -32,6 +34,7 @@ export default defineConfig({
   },
   plugins: [react()],
   css: { postcss: { plugins: [tailwind()] } },
+  preview: { host: '127.0.0.1', port: 5214, strictPort: true },
   server: {
     host: '127.0.0.1',
     port: 5214,

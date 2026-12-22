@@ -43,6 +43,7 @@
   "apps/drive/src/app/[locale]/(dashboard)/[wsId]/drive/": ["packages/ui"],
   "apps/drive/start-bridge.config": ["apps/learn"],
   "apps/finance/messages/": ["packages/ui"],
+  "apps/finance/src/components/settings/finance/": ["packages/ui"],
   "apps/finance/src/lib/mounted-auth": ["apps/web"],
   "apps/finance/start-bridge.config": ["apps/learn"],
   "apps/forms/src/features/forms/": ["packages/meet-core"],
