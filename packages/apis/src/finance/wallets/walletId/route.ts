@@ -47,7 +47,8 @@ export async function GET(
     result.context.sbAdmin,
     [wallet],
     // Keyed by the stored ID, whatever spelling the URL used.
-    new Map(windowStart ? [[String(result.wallet.id), windowStart]] : [])
+    new Map(windowStart ? [[String(result.wallet.id), windowStart]] : []),
+    result.context.permissions
   );
 
   if (auditResult.error) {

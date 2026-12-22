@@ -11,6 +11,13 @@ import {
   sortNewestFirst,
 } from '../access';
 import {
+  filterShownCheckpoints,
+  filterShownIntervals,
+  hideRevealingAuditStatuses,
+  hideStoredLedgerBalance,
+  listCheckpointVisibility,
+} from '../confidential-balances';
+import {
   getCheckpointLimit,
   getLedgerBalanceForCheckpointRead,
   isCheckpointStorageMissing,
@@ -112,20 +119,30 @@ export async function GET(
       walletIds,
       windowStartsByWalletId,
     });
+    const visibility = await listCheckpointVisibility(
+      access.context,
+      latestRows.map((row) => row.wallet_id)
+    );
     const listedIds = new Set(checkpointRows.map((row) => row.id));
     const checkpoints = await Promise.all(
-      sortNewestFirst([
-        ...checkpointRows,
-        ...latestRows.filter((row) => !listedIds.has(row.id)),
-      ]).map(async (row) =>
-        normalizeCheckpoint(
-          row,
-          await getLedgerBalanceForCheckpointRead({
-            checkedAt: row.checked_at,
-            fallbackLedgerBalance: row.ledger_balance,
-            sbAdmin: access.context.sbAdmin,
-            walletId: row.wallet_id,
-          })
+      filterShownCheckpoints(
+        sortNewestFirst([
+          ...checkpointRows,
+          ...latestRows.filter((row) => !listedIds.has(row.id)),
+        ]),
+        visibility
+      ).map(async (row) =>
+        hideStoredLedgerBalance(
+          normalizeCheckpoint(
+            row,
+            await getLedgerBalanceForCheckpointRead({
+              checkedAt: row.checked_at,
+              fallbackLedgerBalance: row.ledger_balance,
+              sbAdmin: access.context.sbAdmin,
+              walletId: row.wallet_id,
+            })
+          ),
+          visibility
         )
       )
     );
@@ -139,14 +156,18 @@ export async function GET(
     const intervalGroups = await Promise.all(
       walletIds.map(async (walletId) => {
         const wallet = walletById.get(walletId);
-        const intervals = filterCheckpointIntervalsByWindow(
-          await listCheckpointIntervals({
-            limit,
-            sbAdmin: access.context.sbAdmin,
+        const intervals = filterShownIntervals(
+          filterCheckpointIntervalsByWindow(
+            await listCheckpointIntervals({
+              limit,
+              sbAdmin: access.context.sbAdmin,
+              walletId,
+            }),
             walletId,
-          }),
+            windowStartsByWalletId
+          ),
           walletId,
-          windowStartsByWalletId
+          visibility
         );
 
         return intervals.map(
@@ -161,12 +182,15 @@ export async function GET(
       })
     );
 
-    const auditStatuses = sanitizeAuditStatusesByWindow(
-      await listWalletAuditStatuses({
-        sbAdmin: access.context.sbAdmin,
-        walletIds,
-      }),
-      windowStartsByWalletId
+    const auditStatuses = await hideRevealingAuditStatuses(
+      access.context,
+      sanitizeAuditStatusesByWindow(
+        await listWalletAuditStatuses({
+          sbAdmin: access.context.sbAdmin,
+          walletIds,
+        }),
+        windowStartsByWalletId
+      )
     );
 
     return NextResponse.json({

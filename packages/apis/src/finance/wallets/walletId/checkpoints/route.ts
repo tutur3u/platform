@@ -7,6 +7,14 @@ import {
   getAccessibleCheckpointWindowStart,
 } from '../../checkpoints/access';
 import {
+  filterShownCheckpoints,
+  filterShownIntervals,
+  hideStoredLedgerBalance,
+  isBeforeHiddenAmount,
+  listCheckpointVisibility,
+} from '../../checkpoints/confidential-balances';
+import {
+  checkpointBeforeHiddenAmountResponse,
   checkpointDatabaseErrorResponse,
   checkpointOutsideWindowResponse,
   getCheckpointLimit,
@@ -111,33 +119,46 @@ export async function GET(
       (data ?? []) as WalletCheckpointRow[],
       windowStartsByWalletId
     );
+    const visibility = await listCheckpointVisibility(access.context, [
+      walletId,
+    ]);
     const checkpoints = await Promise.all(
-      checkpointRows.map(async (row) =>
-        normalizeCheckpoint(
-          row,
-          await getLedgerBalanceForCheckpointRead({
-            checkedAt: row.checked_at,
-            fallbackLedgerBalance: row.ledger_balance,
-            sbAdmin: access.context.sbAdmin,
-            walletId,
-          })
+      filterShownCheckpoints(checkpointRows, visibility).map(async (row) =>
+        hideStoredLedgerBalance(
+          normalizeCheckpoint(
+            row,
+            await getLedgerBalanceForCheckpointRead({
+              checkedAt: row.checked_at,
+              fallbackLedgerBalance: row.ledger_balance,
+              sbAdmin: access.context.sbAdmin,
+              walletId,
+            })
+          ),
+          visibility
         )
       )
     );
-    const intervals = filterCheckpointIntervalsByWindow(
-      await listCheckpointIntervals({
-        limit,
-        sbAdmin: access.context.sbAdmin,
+    const intervals = filterShownIntervals(
+      filterCheckpointIntervalsByWindow(
+        await listCheckpointIntervals({
+          limit,
+          sbAdmin: access.context.sbAdmin,
+          walletId,
+        }),
         walletId,
-      }),
+        windowStartsByWalletId
+      ),
       walletId,
-      windowStartsByWalletId
+      visibility
     );
+    // Without the wallet's latest checkpoint, an older one is not the latest.
+    const [latestRow] = checkpointRows;
+    const [newest] = checkpoints;
 
     return NextResponse.json({
       data: checkpoints,
       intervals,
-      latest: checkpoints[0] ?? null,
+      latest: newest && newest.id === latestRow?.id ? newest : null,
     });
   } catch (error) {
     if (
@@ -198,6 +219,10 @@ export async function POST(
       !(await canAccessCheckpointAt(access.context, walletId, checkedAt))
     ) {
       return checkpointOutsideWindowResponse();
+    }
+
+    if (await isBeforeHiddenAmount(access.context, walletId, checkedAt)) {
+      return checkpointBeforeHiddenAmountResponse();
     }
 
     const ledgerBalance = await getLedgerBalanceAt({

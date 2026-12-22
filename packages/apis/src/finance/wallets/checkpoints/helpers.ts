@@ -184,6 +184,14 @@ export function checkpointOutsideWindowResponse() {
   );
 }
 
+/** Refuses a time whose ledger balance could reveal a hidden amount. */
+export function checkpointBeforeHiddenAmountResponse() {
+  return NextResponse.json(
+    { message: 'checked_at is before a transaction with a hidden amount' },
+    { status: 403 }
+  );
+}
+
 export function checkpointDatabaseErrorResponse(error: {
   code?: string;
   details?: string;

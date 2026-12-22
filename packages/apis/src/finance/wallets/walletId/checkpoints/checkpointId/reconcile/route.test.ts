@@ -106,6 +106,7 @@ describe('wallet checkpoint reconciliation route', () => {
     });
     mocks.getAccessibleWallet.mockResolvedValue({
       context: {
+        permissions: { withoutPermission: () => false },
         normalizedWsId: 'workspace-1',
         sbAdmin: {
           from: vi.fn(() => ({
@@ -180,6 +181,7 @@ describe('wallet checkpoint reconciliation route', () => {
     });
     mocks.getAccessibleWallet.mockResolvedValue({
       context: {
+        permissions: { withoutPermission: () => false },
         sbAdmin: {
           schema: vi.fn(() => ({ rpc })),
         },

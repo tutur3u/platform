@@ -7,6 +7,13 @@ import {
   listLatestCheckpointRows,
 } from './access';
 import {
+  filterShownCheckpoints,
+  hideStoredLedgerBalance,
+  isBeforeHiddenAmount,
+  listCheckpointVisibility,
+} from './confidential-balances';
+import {
+  checkpointBeforeHiddenAmountResponse,
   checkpointDatabaseErrorResponse,
   checkpointOutsideWindowResponse,
   getLedgerBalanceForCheckpointRead,
@@ -79,16 +86,23 @@ export async function GET(
       );
     }
 
+    const visibility = await listCheckpointVisibility(
+      access.context,
+      latestRows.map((row) => row.wallet_id)
+    );
     const latestCheckpoints = await Promise.all(
-      latestRows.map(async (row) =>
-        normalizeCheckpoint(
-          row,
-          await getLedgerBalanceForCheckpointRead({
-            checkedAt: row.checked_at,
-            fallbackLedgerBalance: row.ledger_balance,
-            sbAdmin: access.context.sbAdmin,
-            walletId: row.wallet_id,
-          })
+      filterShownCheckpoints(latestRows, visibility).map(async (row) =>
+        hideStoredLedgerBalance(
+          normalizeCheckpoint(
+            row,
+            await getLedgerBalanceForCheckpointRead({
+              checkedAt: row.checked_at,
+              fallbackLedgerBalance: row.ledger_balance,
+              sbAdmin: access.context.sbAdmin,
+              walletId: row.wallet_id,
+            })
+          ),
+          visibility
         )
       )
     );
@@ -153,8 +167,8 @@ export async function POST(
 
   const checkedAt = payload.checked_at ?? new Date().toISOString();
 
-  if (payload.checked_at !== undefined) {
-    try {
+  try {
+    if (payload.checked_at !== undefined) {
       const allowed = await Promise.all(
         walletIds.map((walletId) =>
           canAccessCheckpointAt(access.context, walletId, checkedAt)
@@ -164,12 +178,22 @@ export async function POST(
       if (allowed.includes(false)) {
         return checkpointOutsideWindowResponse();
       }
-    } catch {
-      return NextResponse.json(
-        { message: 'Error saving wallet checkpoint' },
-        { status: 500 }
-      );
     }
+
+    const revealing = await Promise.all(
+      walletIds.map((walletId) =>
+        isBeforeHiddenAmount(access.context, walletId, checkedAt)
+      )
+    );
+
+    if (revealing.includes(true)) {
+      return checkpointBeforeHiddenAmountResponse();
+    }
+  } catch {
+    return NextResponse.json(
+      { message: 'Error saving wallet checkpoint' },
+      { status: 500 }
+    );
   }
 
   const { data, error } = await access.context.sbAdmin

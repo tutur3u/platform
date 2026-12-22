@@ -321,6 +321,7 @@ describe('workspace wallet checkpoint route', () => {
     const rpc = vi.fn();
     mocks.getAccessibleWallets.mockResolvedValue({
       context: {
+        permissions: { withoutPermission: () => false },
         sbAdmin: {
           schema: vi.fn(() => ({ rpc })),
         },
@@ -381,6 +382,7 @@ describe('workspace wallet checkpoint route', () => {
     });
     mocks.getAccessibleWallets.mockResolvedValue({
       context: {
+        permissions: { withoutPermission: () => false },
         normalizedWsId: 'workspace-1',
         sbAdmin: {
           schema: vi.fn(() => ({ rpc })),
@@ -454,6 +456,7 @@ describe('workspace wallet checkpoint route', () => {
   it('maps duplicate batch timestamps to conflict responses', async () => {
     mocks.getAccessibleWallets.mockResolvedValue({
       context: {
+        permissions: { withoutPermission: () => false },
         normalizedWsId: 'workspace-1',
         sbAdmin: {
           schema: vi.fn(() => ({

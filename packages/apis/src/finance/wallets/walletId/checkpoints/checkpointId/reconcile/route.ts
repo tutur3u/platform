@@ -4,6 +4,10 @@ import type { FinanceRouteAuthContext } from '../../../../../request-access';
 import { validateFinanceReferences } from '../../../../../workspace-references';
 import { canAccessCheckpointReconciliation } from '../../../../checkpoints/access';
 import {
+  isReconciliationShown,
+  listCheckpointVisibility,
+} from '../../../../checkpoints/confidential-balances';
+import {
   checkpointDatabaseErrorResponse,
   isCheckpointStorageMissing,
   parseJsonBody,
@@ -88,12 +92,14 @@ export async function POST(
   const basis = payloadResult.data.basis ?? 'checkpoint';
 
   try {
+    const target = { basis, checkpointId, walletId };
+
     if (
-      !(await canAccessCheckpointReconciliation(access.context, {
-        basis,
-        checkpointId,
-        walletId,
-      }))
+      !(await canAccessCheckpointReconciliation(access.context, target)) ||
+      !isReconciliationShown(
+        await listCheckpointVisibility(access.context, [walletId]),
+        target
+      )
     ) {
       return NextResponse.json(
         { message: 'Checkpoint not found' },

@@ -6,6 +6,13 @@ import {
   limitToCheckpointWindow,
 } from '../../../checkpoints/access';
 import {
+  hasHiddenAmounts,
+  isBeforeHiddenAmount,
+  isCheckpointShown,
+  listCheckpointVisibility,
+} from '../../../checkpoints/confidential-balances';
+import {
+  checkpointBeforeHiddenAmountResponse,
   checkpointDatabaseErrorResponse,
   checkpointOutsideWindowResponse,
   getLedgerBalanceAt,
@@ -136,6 +143,24 @@ export async function PATCH(
   }
 
   try {
+    const visibility = await listCheckpointVisibility(access.context, [
+      walletId,
+    ]);
+
+    if (!isCheckpointShown(visibility, walletId, existingRow.id)) {
+      return NextResponse.json(
+        { message: 'Checkpoint not found' },
+        { status: 404 }
+      );
+    }
+
+    if (
+      payloadResult.data.checked_at !== undefined &&
+      (await isBeforeHiddenAmount(access.context, walletId, checkedAt))
+    ) {
+      return checkpointBeforeHiddenAmountResponse();
+    }
+
     const ledgerBalance =
       payloadResult.data.checked_at !== undefined
         ? await getLedgerBalanceAt({
@@ -182,9 +207,21 @@ export async function PATCH(
       );
     }
 
-    return NextResponse.json(
-      normalizeCheckpoint(data as WalletCheckpointRow, ledgerBalance)
-    );
+    const row = data as WalletCheckpointRow;
+
+    if (hasHiddenAmounts(visibility, walletId)) {
+      // The stored balance can differ from the current one by a hidden amount.
+      const current = await getLedgerBalanceAt({
+        checkedAt,
+        sbAdmin: access.context.sbAdmin,
+        walletId,
+      });
+      return NextResponse.json(
+        normalizeCheckpoint({ ...row, ledger_balance: current }, current)
+      );
+    }
+
+    return NextResponse.json(normalizeCheckpoint(row, ledgerBalance));
   } catch (error) {
     if (
       isCheckpointStorageMissing(error as { code?: string; message?: string })
@@ -237,6 +274,27 @@ export async function DELETE(
       { message: 'Error deleting wallet checkpoint' },
       { status: 500 }
     );
+  }
+
+  try {
+    const visibility = await listCheckpointVisibility(access.context, [
+      walletId,
+    ]);
+
+    if (!isCheckpointShown(visibility, walletId, checkpointId)) {
+      return NextResponse.json(
+        { message: 'Checkpoint not found' },
+        { status: 404 }
+      );
+    }
+  } catch (error) {
+    const failure = error as { code?: string; message?: string };
+    return isCheckpointStorageMissing(failure)
+      ? checkpointDatabaseErrorResponse(failure)
+      : NextResponse.json(
+          { message: 'Error deleting wallet checkpoint' },
+          { status: 500 }
+        );
   }
 
   const { data, error } = await limitToCheckpointWindow(

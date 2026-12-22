@@ -1,4 +1,8 @@
-import { sanitizeAuditStatusesByWindow } from './checkpoints/access';
+import {
+  type CheckpointWalletContext,
+  sanitizeAuditStatusesByWindow,
+} from './checkpoints/access';
+import { hideRevealingAuditStatuses } from './checkpoints/confidential-balances';
 import { listWalletAuditStatuses } from './checkpoints/helpers';
 
 /**
@@ -6,12 +10,14 @@ import { listWalletAuditStatuses } from './checkpoints/helpers';
  * `manage_finance` must pass a window start for every wallet: a checkpoint
  * older than it is reported as `no_checkpoint` with the ledger balance, the
  * same as in the checkpoint history. Pass an empty map only for full access.
+ * The same applies to a checkpoint that would reveal a hidden amount.
  */
 export async function attachWalletAuditData<T extends Record<string, unknown>>(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   sbAdmin: any,
   wallets: T[],
-  windowStartsByWalletId: Map<string, string>
+  windowStartsByWalletId: Map<string, string>,
+  permissions: CheckpointWalletContext['permissions']
 ): Promise<{ data: T[]; error: unknown | null }> {
   const walletIds = [
     ...new Set(
@@ -26,9 +32,12 @@ export async function attachWalletAuditData<T extends Record<string, unknown>>(
   }
 
   try {
-    const statuses = sanitizeAuditStatusesByWindow(
-      await listWalletAuditStatuses({ sbAdmin, walletIds }),
-      windowStartsByWalletId
+    const statuses = await hideRevealingAuditStatuses(
+      { permissions, sbAdmin },
+      sanitizeAuditStatusesByWindow(
+        await listWalletAuditStatuses({ sbAdmin, walletIds }),
+        windowStartsByWalletId
+      )
     );
     const statusByWalletId = new Map(
       statuses.map((status) => [status.wallet_id, status])

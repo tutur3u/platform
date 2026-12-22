@@ -1,3 +1,4 @@
+import { withoutLatestCheckpoint } from './confidential-balances';
 import { normalizeSummaryWallet, WALLET_CHECKPOINT_SELECT } from './helpers';
 import type {
   WalletCheckpointAuditStatus,
@@ -9,7 +10,9 @@ import type {
 export type CheckpointWalletContext = {
   normalizedWsId: string;
   permissions?: {
-    withoutPermission: (permission: 'manage_finance') => boolean;
+    withoutPermission: (
+      permission: 'manage_finance' | 'view_confidential_amount'
+    ) => boolean;
   };
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   sbAdmin: any;
@@ -204,18 +207,7 @@ export function sanitizeAuditStatusesByWindow(
       return status;
     }
 
-    return {
-      ...status,
-      audited_balance: status.ledger_balance,
-      checkpoint_ledger_balance: null,
-      latest_actual_balance: null,
-      latest_checked_at: null,
-      latest_checkpoint_id: null,
-      post_checkpoint_delta: 0,
-      post_checkpoint_transaction_count: 0,
-      status: 'no_checkpoint' as const,
-      variance: 0,
-    };
+    return withoutLatestCheckpoint(status);
   });
 }
 

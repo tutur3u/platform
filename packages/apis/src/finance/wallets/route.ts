@@ -7,6 +7,7 @@ import { getWorkspaceConfig } from '@tuturuuu/utils/workspace-helper';
 import { NextResponse } from 'next/server';
 import {
   type FinanceRouteAuthContext,
+  type FinanceRouteContext,
   getFinanceRouteContext,
 } from '../request-access';
 import { attachWalletAuditData } from './audit-balance';
@@ -47,12 +48,14 @@ interface Params {
 async function loadWorkspaceWallets({
   invoiceSafeOnly,
   normalizedWsId,
+  permissions,
   sbAdmin,
   walletIds,
   windowStartsByWalletId,
 }: {
   invoiceSafeOnly: boolean;
   normalizedWsId: string;
+  permissions: FinanceRouteContext['permissions'];
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   sbAdmin: any;
   walletIds?: string[];
@@ -94,7 +97,8 @@ async function loadWorkspaceWallets({
     return attachWalletAuditData(
       sbAdmin,
       (data ?? []) as Array<Record<string, unknown>>,
-      windowStartsByWalletId
+      windowStartsByWalletId,
+      permissions
     );
   }
 
@@ -110,7 +114,8 @@ async function loadWorkspaceWallets({
   return attachWalletAuditData(
     sbAdmin,
     flattenWalletCreditList(creditResult.data),
-    windowStartsByWalletId
+    windowStartsByWalletId,
+    permissions
   );
 }
 
@@ -156,6 +161,7 @@ export async function GET(
     const { data, error } = await loadWorkspaceWallets({
       invoiceSafeOnly: false,
       normalizedWsId,
+      permissions,
       sbAdmin,
       windowStartsByWalletId: new Map(),
     });
@@ -177,6 +183,7 @@ export async function GET(
     const { data, error } = await loadWorkspaceWallets({
       invoiceSafeOnly: true,
       normalizedWsId,
+      permissions,
       sbAdmin,
       windowStartsByWalletId: new Map(),
     });
@@ -250,6 +257,7 @@ export async function GET(
       ? await loadWorkspaceWallets({
           invoiceSafeOnly: !canReadWalletFinancialFields,
           normalizedWsId,
+          permissions,
           sbAdmin,
           walletIds,
           windowStartsByWalletId: buildCheckpointWindowStarts(whitelistData),
@@ -269,6 +277,7 @@ export async function GET(
       ? await loadWorkspaceWallets({
           invoiceSafeOnly: true,
           normalizedWsId,
+          permissions,
           sbAdmin,
           walletIds: [unlistedDefaultWalletId],
           windowStartsByWalletId: new Map(),

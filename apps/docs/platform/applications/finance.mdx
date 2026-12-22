@@ -360,6 +360,28 @@ Regression coverage: `finance-boundaries.test.ts`,
 `workspace-settings-configs-route.test.ts`, and the subscription invoice and
 role wallet route tests.
 
+## Checkpoints and confidential amounts
+
+A checkpoint gives the ledger balance at one time. With exactly one
+confidential amount between two balances, a member could subtract the visible
+transactions and read it. For a member without `view_confidential_amount`:
+
+- A checkpoint is left out when exactly one confidential amount lies between it
+  and the next balance that member can read. Lists, intervals, totals and
+  reconciliation all leave it out, it cannot be edited or deleted, and a wallet
+  whose latest checkpoint is left out reports `no_checkpoint` with its ledger
+  balance.
+- A checkpoint cannot be saved at, or moved to, a time before a confidential
+  amount.
+- In a wallet with confidential amounts, the ledger balance stored with a
+  checkpoint is replaced by the current one for the same time.
+
+Members with `view_confidential_amount` see every checkpoint. The wallet balance
+itself is not hidden, so a member who notes it before and after one confidential
+transaction can still work out the amount.
+
+Regression: `confidential-balances.test.ts`.
+
 ## Wallet checkpoint reconciliation submission
 
 The shared Finance checkpoint adjustment dialog submits the category and

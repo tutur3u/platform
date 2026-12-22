@@ -124,6 +124,7 @@ describe('wallet detail route', () => {
   it('returns flattened wallet data from the shared wallet access helper', async () => {
     mocks.getAccessibleWallet.mockResolvedValue({
       context: {
+        permissions: { withoutPermission: () => false },
         normalizedWsId: 'ws-1',
         requiredPermission: 'view_transactions',
         sbAdmin: {},
@@ -183,6 +184,7 @@ describe('wallet detail route', () => {
     });
     mocks.getAccessibleWallet.mockResolvedValue({
       context: {
+        permissions: { withoutPermission: () => false },
         normalizedWsId: 'ws-1',
         requiredPermission: 'view_transactions',
         sbAdmin: {
