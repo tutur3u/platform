@@ -1434,13 +1434,18 @@ statistics, period totals, category breakdowns and spending trends leave both
 sides of a transfer out, for one wallet as well as for the workspace. Transfers
 stay in the transaction list, its count and the wallet balances.
 
-Totals never add raw amounts of different currencies. Totals over wallets that
-share one currency stay in that currency, whatever the workspace currency.
-Totals over several currencies are in the workspace currency at the latest
-stored rate and are marked as estimates (`≈`). An amount without a rate is left
-out and also marks the total. The statistics and period APIs name the currency
-of their totals in `currency`, and the weekly, monthly and yearly lists show
-each period in that currency.
+These totals, budgets and the income and expense summary never add raw amounts
+of different currencies. Totals over wallets that share one currency stay in
+that currency, whatever the workspace currency. Totals over several currencies
+are in one report currency and are marked as estimates (`≈`). An amount without
+a rate is left out and also marks the total. The database converts each amount
+at the rate of its own day. Totals of loaded rows, such as a day in the
+transaction list, use the latest stored rate. The statistics and period APIs
+name the currency of their totals in `currency`, and the weekly, monthly and
+yearly lists show each period in that currency.
+
+The balance trend and the totals beside categories and tags still add raw
+amounts, so they are only right when all wallets share one currency.
 
 An export marks both sides of a transfer with the type `transfer` and names the
 currency of every amount. The Excel file lists transfers on a sheet of their own
@@ -1481,8 +1486,8 @@ date, and a budget whose end date has passed keeps showing its last period. A
 custom budget counts its whole range and never restarts. Transfers between
 wallets are not spending. The budgets API and `get_budget_status` answer with
 this figure on web, mobile, SDK and CLI; the stored `spent` column still adds up
-since the start date and is not for display. Budgets that span wallets in
-several currencies still add the raw amounts.
+since the start date and is not for display. Spending in several currencies is
+converted into the report currency at the rate of each day.
 
 Regression coverage: `finance-budget-current-period.sql`,
 `apps/finance/src/__tests__/budgets-routes.test.ts`,
