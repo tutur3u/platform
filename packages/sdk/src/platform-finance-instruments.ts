@@ -179,6 +179,7 @@ export class FinanceInstrumentsClient {
       lotId?: string;
       quantity?: string;
       changes?: string;
+      /** '1' adds the payoff curve. Needs `lotId`. */
       curve?: string;
     } = {}
   ) {

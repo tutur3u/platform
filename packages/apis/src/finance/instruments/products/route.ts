@@ -1,3 +1,5 @@
+import { resolveSupportedCurrency } from '@tuturuuu/utils/currencies';
+import { getWorkspaceConfig } from '@tuturuuu/utils/workspace-helper';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import {
@@ -27,7 +29,7 @@ const CreateProductSchema = z.object({
     .string()
     .trim()
     .regex(/^[A-Z]{3}$/u)
-    .default('VND'),
+    .optional(),
   face_value: PositiveMoneySchema.max(100_000_000_000_000).default(100_000_000),
   underlying_term_months: z.number().int().min(1).max(600).default(36),
   coupon_interval_months: z.number().int().min(1).max(120).nullish(),
@@ -102,6 +104,18 @@ export async function POST(
   }
 
   const d = parsed.data;
+  // Totals add every lot together, so each product uses the one currency the
+  // workspace is kept in.
+  const currency = resolveSupportedCurrency(
+    await getWorkspaceConfig(normalizedWsId, 'DEFAULT_CURRENCY')
+  );
+  if (d.currency && d.currency !== currency) {
+    return NextResponse.json(
+      { message: `Product currency must be the workspace currency, ${currency}` },
+      { status: 400 }
+    );
+  }
+
   const { data, error } = await callPrivateInstrumentRpc<
     Record<string, unknown>
   >(sbAdmin, 'create_finance_instrument_product', {
@@ -110,7 +124,7 @@ export async function POST(
     p_issuer_name: d.issuer_name,
     p_product_name: d.product_name,
     p_holding_wallet_id: d.holding_wallet_id,
-    p_currency: d.currency,
+    p_currency: currency,
     p_face_value: d.face_value,
     p_underlying_term_months: d.underlying_term_months,
     p_coupon_interval_months: d.coupon_interval_months ?? null,

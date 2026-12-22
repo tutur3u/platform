@@ -34,6 +34,10 @@ vi.mock('../request-access', () => ({
     }),
 }));
 
+vi.mock('@tuturuuu/utils/workspace-helper', () => ({
+  getWorkspaceConfig: async () => 'VND',
+}));
+
 const WS_ID = '16810000-0000-4000-8000-000000000010';
 const PROD_ID = '16810000-0000-4000-8000-000000000100';
 const WALLET_ID = '16810000-0000-4000-8000-000000000101';

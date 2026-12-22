@@ -2,7 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   getFinanceRouteContext: vi.fn(),
+  getWorkspaceConfig: vi.fn(),
   rpc: vi.fn(),
+}));
+
+vi.mock('@tuturuuu/utils/workspace-helper', () => ({
+  getWorkspaceConfig: mocks.getWorkspaceConfig,
 }));
 
 vi.mock('../request-access', () => ({
@@ -59,6 +64,11 @@ const SALE_BODY = {
   quantity: 1,
   receiving_wallet_id: WALLET,
 };
+const PRODUCT_BODY = {
+  holding_wallet_id: WALLET,
+  issuer_name: 'Synthetic Bank',
+  product_name: 'Synthetic CD',
+};
 const COUPON_BODY = {
   amount_per_certificate: 4_000_000,
   id: id(400),
@@ -106,6 +116,7 @@ describe('finance instruments handler guards', () => {
     vi.clearAllMocks();
     vi.stubEnv('ENABLE_FINANCE_INSTRUMENTS', 'true');
     mocks.rpc.mockResolvedValue({ data: { id: LOT }, error: null });
+    mocks.getWorkspaceConfig.mockResolvedValue('VND');
     grant('manage_finance', 'view_transactions');
   });
   afterEach(() => vi.unstubAllEnvs());
@@ -195,6 +206,34 @@ describe('finance instruments handler guards', () => {
     expect(mocks.rpc).not.toHaveBeenCalled();
   });
 
+  it('creates a product only in the workspace currency', async () => {
+    const { POST } = await MODULES.products();
+    const create = (currency?: string) =>
+      call(POST as Handler, 'POST', { ...PRODUCT_BODY, currency });
+
+    for (const workspace of ['VND', 'USD']) {
+      mocks.getWorkspaceConfig.mockResolvedValue(workspace);
+      for (const asked of [undefined, workspace]) {
+        mocks.rpc.mockClear();
+        expect((await create(asked)).status).toBe(201);
+        expect(mocks.rpc.mock.lastCall?.[1]).toMatchObject({
+          p_currency: workspace,
+        });
+      }
+      mocks.rpc.mockClear();
+      const refused = await create('EUR');
+      expect(refused.status).toBe(400);
+      expect((await refused.json()).message).toBe(
+        `Product currency must be the workspace currency, ${workspace}`
+      );
+      expect(mocks.rpc).not.toHaveBeenCalled();
+    }
+    expect(mocks.getWorkspaceConfig).toHaveBeenCalledWith(
+      WS_ID,
+      'DEFAULT_CURRENCY'
+    );
+  });
+
   it.each([
     ['22023', 'Wallet currency must match the product currency'],
     [
@@ -202,6 +241,15 @@ describe('finance instruments handler guards', () => {
       'Cannot record coupon paid on or before an earlier sale of this holding; void that sale first',
     ],
     ['55000', 'Void the sale that opened this lot instead of the lot itself'],
+    ['22023', 'Linked transaction amount must match the coupon amount'],
+    [
+      '55000',
+      'Cannot record sale before a coupon already received; void that coupon first',
+    ],
+    [
+      '55000',
+      'Cannot record sale before an earlier sale of this holding; use that sale date or later',
+    ],
   ])('shows the database refusal %s: %s', async (code, message) => {
     mocks.rpc.mockResolvedValue({ data: null, error: { code, message } });
     const { POST } = await MODULES.coupons();

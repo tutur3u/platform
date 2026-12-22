@@ -124,6 +124,7 @@ const SAFE_CLIENT_ERROR_PREFIXES = [
   'Wallet currency must match the product currency',
   'Coupon is not awaiting review',
   'Cannot record coupon',
+  'Cannot record sale',
   'Cannot confirm coupon review',
   'Cannot void coupon netted',
   'Cannot mark lot confidential',
