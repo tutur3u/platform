@@ -3,4 +3,4 @@
 certificates
 /.typecheck/
 .void/
-.void-wrangler.jsonc
+.void-*.jsonc
