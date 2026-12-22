@@ -7,6 +7,7 @@ import {
   createAdminClient,
   createClient,
 } from '@tuturuuu/supabase/next/server';
+import { safeErrorFields } from '@tuturuuu/utils/log-safety';
 import {
   normalizeWorkspaceId,
   verifyWorkspaceMembershipType,
@@ -87,9 +88,12 @@ export async function POST(request: Request, { params }: Params) {
       .limit(200);
 
     if (fetchError) {
-      console.error('Error fetching tasks:', fetchError);
+      console.error(
+        'Error fetching tasks:',
+        safeErrorFields(fetchError, { message: true })
+      );
       return NextResponse.json(
-        { message: 'Failed to fetch tasks', error: fetchError.message },
+        { message: 'Failed to fetch tasks' },
         { status: 500 }
       );
     }
@@ -177,21 +181,27 @@ export async function POST(request: Request, { params }: Params) {
           .eq('id', task.id);
 
         if (updateError) {
+          console.error('Error saving task embedding:', {
+            taskId: task.id,
+            ...safeErrorFields(updateError, { message: true }),
+          });
           results.failed++;
           results.errors.push({
             taskId: task.id,
-            error: updateError.message,
+            error: 'Failed to save embedding',
           });
         } else {
           results.success++;
         }
       } catch (error) {
+        console.error('Error generating task embedding:', {
+          taskId: task.id,
+          ...safeErrorFields(error),
+        });
         results.failed++;
-        const errorMessage =
-          error instanceof Error ? error.message : 'Unknown error';
         results.errors.push({
           taskId: task.id,
-          error: errorMessage,
+          error: 'Failed to generate embedding',
         });
       }
     }
@@ -205,12 +215,12 @@ export async function POST(request: Request, { params }: Params) {
       errors: results.errors.slice(0, 20), // Limit error messages
     });
   } catch (error) {
-    console.error('Error in batch embedding generation:', error);
+    console.error(
+      'Error in batch embedding generation:',
+      safeErrorFields(error, { message: true })
+    );
     return NextResponse.json(
-      {
-        message: 'Internal server error',
-        error: error instanceof Error ? error.message : 'Unknown error',
-      },
+      { message: 'Internal server error' },
       { status: 500 }
     );
   }

@@ -7,6 +7,7 @@ import {
   createAdminClient,
   createClient,
 } from '@tuturuuu/supabase/next/server';
+import { safeErrorFields } from '@tuturuuu/utils/log-safety';
 import {
   normalizeWorkspaceId,
   verifyWorkspaceMembershipType,
@@ -95,7 +96,10 @@ export async function POST(request: Request, { params }: Params) {
       .maybeSingle();
 
     if (fetchError) {
-      console.error('Error loading task for embedding generation:', fetchError);
+      console.error(
+        'Error loading task for embedding generation:',
+        safeErrorFields(fetchError)
+      );
       return NextResponse.json(
         { message: 'Failed to load task' },
         { status: 500 }
@@ -160,7 +164,10 @@ export async function POST(request: Request, { params }: Params) {
       .maybeSingle();
 
     if (updateError) {
-      console.error('Error updating task embedding:', updateError);
+      console.error(
+        'Error updating task embedding:',
+        safeErrorFields(updateError)
+      );
       return NextResponse.json(
         { message: 'Error updating embedding' },
         { status: 500 }
@@ -176,7 +183,7 @@ export async function POST(request: Request, { params }: Params) {
       taskId: parsedTaskId.data,
     });
   } catch (error) {
-    console.error('Error generating embedding:', error);
+    console.error('Error generating embedding:', safeErrorFields(error));
     return NextResponse.json(
       { message: 'Internal server error' },
       { status: 500 }

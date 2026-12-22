@@ -67,13 +67,17 @@ describe('task embedding answers', () => {
   it('answers a failed update with a general message', async () => {
     mocks.update.mockResolvedValue({
       data: null,
-      error: { message: 'fixture database detail' },
+      error: { code: '42501', message: 'fixture database detail' },
     });
     const response = await send();
     expect(response.status).toBe(500);
     expect(await response.json()).toEqual({
       message: 'Error updating embedding',
     });
+    expect(console.error).toHaveBeenCalledWith(
+      'Error updating task embedding:',
+      { code: '42501' }
+    );
   });
 
   it('answers an unexpected failure with a general message', async () => {
@@ -81,5 +85,8 @@ describe('task embedding answers', () => {
     const response = await send();
     expect(response.status).toBe(500);
     expect(await response.json()).toEqual({ message: 'Internal server error' });
+    expect(console.error).toHaveBeenCalledWith('Error generating embedding:', {
+      name: 'Error',
+    });
   });
 });
