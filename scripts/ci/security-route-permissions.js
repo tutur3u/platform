@@ -5,9 +5,10 @@ const { execFileSync } = require('node:child_process');
 const { REVIEWED_PUBLIC_ROUTES } = require('./security-route-public-allowlist');
 const {
   digest,
-  matchesReviewedSignedIn,
   REVIEWED_SIGNED_IN_ROUTES,
+  routeReviewIsCurrent,
 } = require('./security-route-reviewed-signed-in');
+const { createSharedReviews } = require('./security-route-shared-reviews');
 const { everyMethodIsGuarded } = require('./security-route-verified-guards');
 const {
   codeOnly,
@@ -15,6 +16,8 @@ const {
   reexportTargets,
   resolveModule,
 } = require('./security-route-source');
+
+const BASELINE_PATH = path.join(__dirname, 'security-route-baseline.json');
 
 // Helpers that wrap or guard the handler themselves; a call site is enough.
 const CALL_HELPERS = [
@@ -215,18 +218,24 @@ function missingPermissionHelper(source) {
   return !callsHelper(code) && !enforcesResultHelper(code);
 }
 
+function publicRouteIsReviewed(file, source) {
+  const entry = PUBLIC_ROUTE_ALLOWLIST[file];
+  return Boolean(entry?.reason?.trim()) && entry.digest === digest(source);
+}
+
+function publicSharedFiles(file) {
+  return PUBLIC_ROUTE_ALLOWLIST[file]?.also ?? [];
+}
+
 // Follows pure re-export routes (up to a small depth) to the module that
 // actually runs, so the helper check applies to the delegated handler. An
 // unresolvable target stays a finding.
 function routeIsGuarded(root, file, source, depth = 0) {
   if (depth === 0 && Object.hasOwn(PUBLIC_ROUTE_ALLOWLIST, file)) {
-    const entry = PUBLIC_ROUTE_ALLOWLIST[file];
+    const shared = createSharedReviews(root, Date.now());
     return (
-      Boolean(entry?.reason?.trim()) &&
-      entry.digest === digest(source) &&
-      Object.entries(entry.also ?? {}).every(([target, pinned]) =>
-        matchesPin(root, target, pinned)
-      )
+      publicRouteIsReviewed(file, source) &&
+      shared.check(file, publicSharedFiles(file), { dated: false })
     );
   }
   if (isGeneratedLegacyWrapper(root, file, source)) return true;
@@ -244,13 +253,6 @@ function routeIsGuarded(root, file, source, depth = 0) {
   });
 }
 
-function matchesPin(root, file, pinned) {
-  const absolute = path.join(root, file);
-  return (
-    fs.existsSync(absolute) &&
-    digest(fs.readFileSync(absolute, 'utf8')) === pinned
-  );
-}
 function scanInventory(root = process.cwd()) {
   const files = execFileSync(
     'git',
@@ -267,6 +269,7 @@ function scanInventory(root = process.cwd()) {
   const entries = [];
   let reviewedSignedInCount = 0;
   const now = Date.now();
+  const shared = createSharedReviews(root, now);
   for (const file of files) {
     if (
       !/^apps\/(?!backend\/|tanstack-web\/)[^/]+\/src\/(?:app\/api\/|legacy-api-routes\/).*\/route\.[cm]?[jt]sx?$/.test(
@@ -278,24 +281,23 @@ function scanInventory(root = process.cwd()) {
     const contents = fs.readFileSync(path.join(root, file));
     const source = contents.toString('utf8');
     if (Object.hasOwn(REVIEWED_SIGNED_IN_ROUTES, file)) {
-      if (
-        matchesReviewedSignedIn(
-          root,
-          file,
-          contents,
-          REVIEWED_SIGNED_IN_ROUTES[file],
-          now
-        )
-      ) {
-        reviewedSignedInCount++;
+      const entry = REVIEWED_SIGNED_IN_ROUTES[file];
+      const imports = Array.isArray(entry.imports) ? entry.imports : [];
+      const sharedReviewed = shared.check(file, imports, { dated: true });
+      if (routeReviewIsCurrent(file, contents, entry, now)) {
+        // A stale shared file is its own finding and names this route.
+        if (sharedReviewed) reviewedSignedInCount++;
         continue;
       }
+    } else if (Object.hasOwn(PUBLIC_ROUTE_ALLOWLIST, file)) {
+      shared.check(file, publicSharedFiles(file), { dated: false });
+      if (publicRouteIsReviewed(file, source)) continue;
     } else if (routeIsGuarded(root, file, source)) {
       continue;
     }
     entries.push({ file, digest: digest(source) });
   }
-  return { entries, reviewedSignedInCount };
+  return { entries, reviewedSignedInCount, sharedFindings: shared.findings() };
 }
 function inventory(root) {
   return scanInventory(root).entries;
@@ -309,6 +311,26 @@ function newFindings(entries, baseline) {
       )
   );
 }
+function readBaseline() {
+  return JSON.parse(fs.readFileSync(BASELINE_PATH, 'utf8'));
+}
+
+// Every finding of one checkout: routes first, then the shared files. The
+// baseline never covers a shared file.
+function allFindings({ entries, sharedFindings }, baseline = readBaseline()) {
+  return [
+    ...newFindings(entries, baseline).map((entry) => ({
+      kind: 'route',
+      ...entry,
+    })),
+    ...sharedFindings,
+  ];
+}
+function describeFinding(finding) {
+  if (finding.kind === 'route')
+    return `${finding.file}: permission helper not found; inspect delegation or add authorization.`;
+  return `${finding.file}: shared file is ${finding.problem}; ${finding.routes.length} reviewed route(s) rely on it.`;
+}
 if (require.main === module) {
   try {
     const [output, ...extra] = process.argv.slice(2);
@@ -320,8 +342,8 @@ if (require.main === module) {
         'Usage: security-route-permissions.js [report-path | --write-baseline]'
       );
     }
-    const baselinePath = path.join(__dirname, 'security-route-baseline.json');
-    const { entries, reviewedSignedInCount } = scanInventory();
+    const inventoried = scanInventory();
+    const { entries, reviewedSignedInCount } = inventoried;
     console.log(
       `Route permission inventory: ${reviewedSignedInCount} reviewed-signed-in.`
     );
@@ -330,7 +352,7 @@ if (require.main === module) {
         ({ file }) => !Object.hasOwn(REVIEWED_SIGNED_IN_ROUTES, file)
       );
       fs.writeFileSync(
-        baselinePath,
+        BASELINE_PATH,
         `${JSON.stringify(baselineEntries, null, 2)}\n`
       );
       console.log(
@@ -338,16 +360,17 @@ if (require.main === module) {
       );
       return;
     }
-    const baseline = JSON.parse(fs.readFileSync(baselinePath, 'utf8'));
-    const findings = newFindings(entries, baseline);
+    const findings = allFindings(inventoried);
     if (output) {
       fs.writeFileSync(output, `${JSON.stringify({ findings }, null, 2)}\n`);
     }
-    for (const finding of findings)
-      console.error(
-        finding.file +
-          ': permission helper not found; inspect delegation or add authorization.'
-      );
+    for (const finding of findings) console.error(describeFinding(finding));
+    const waiting = new Set(
+      findings.flatMap((finding) => finding.routes ?? [])
+    );
+    console.log(
+      `Route permission inventory: ${waiting.size} reviewed route(s) wait for a shared file review.`
+    );
     console.log(
       `Route permission inventory: ${findings.length} new finding(s).`
     );
@@ -361,9 +384,12 @@ module.exports = {
   CALL_HELPERS,
   ENFORCED_RESULT_HELPERS,
   PUBLIC_ROUTE_ALLOWLIST,
+  allFindings,
   codeOnly,
+  describeFinding,
   missingPermissionHelper,
   routeIsGuarded,
   inventory,
   newFindings,
+  scanInventory,
 };

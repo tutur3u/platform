@@ -6,8 +6,12 @@ const path = require('node:path');
 const test = require('node:test');
 const {
   digest,
-  matchesReviewedSignedIn,
+  routeReviewIsCurrent,
 } = require('./security-route-reviewed-signed-in');
+const {
+  createSharedReviews,
+  parseSharedReviews,
+} = require('./security-route-shared-reviews');
 
 const route = 'apps/web/src/app/api/reviewed/route.ts';
 const yearPlan = 'apps/web/src/legacy-api-routes/ai/objects/year-plan/route.ts';
@@ -17,11 +21,30 @@ const guardContents = 'export const wrapped = () => checkSession(handler);';
 const now = Date.parse('2026-12-10T17:30:00Z');
 const entry = {
   digest: digest(contents),
-  imports: { [guard]: digest(guardContents) },
+  imports: [guard],
   scope: 'GET requires a session',
   reviewer: 'reviewer',
   review_by: '2027-01-09',
 };
+const sharedReviews = [
+  {
+    reviewer: 'reviewer',
+    review_by: '2027-01-09',
+    files: [`${digest(guardContents)}  ${guard}`],
+  },
+];
+
+// The scanner accepts a signed-in route when both halves hold.
+function isReviewed(root, routeFile, source, review, at) {
+  const shared = createSharedReviews(
+    root,
+    at,
+    parseSharedReviews(sharedReviews)
+  );
+  const imports = Array.isArray(review.imports) ? review.imports : [];
+  const sharedReviewed = shared.check(routeFile, imports, { dated: true });
+  return sharedReviewed && routeReviewIsCurrent(routeFile, source, review, at);
+}
 
 function fixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'reviewed-route-'));
@@ -38,12 +61,9 @@ function write(root, relativePath, source) {
 
 test('signed-in reviews accept today and up to 30 UTC calendar days out', (t) => {
   const root = fixture(t);
+  assert.equal(isReviewed(root, route, contents, entry, now), true);
   assert.equal(
-    matchesReviewedSignedIn(root, route, contents, entry, now),
-    true
-  );
-  assert.equal(
-    matchesReviewedSignedIn(
+    isReviewed(
       root,
       route,
       contents,
@@ -63,7 +83,7 @@ test('signed-in reviews reject expired, overly distant and invalid dates', (t) =
     '2026-12-10T00:00:00Z',
   ]) {
     assert.equal(
-      matchesReviewedSignedIn(
+      isReviewed(
         root,
         route,
         contents,
@@ -82,7 +102,7 @@ test('signed-in reviews reject each missing field and malformed metadata', (t) =
     const incomplete = { ...entry };
     delete incomplete[field];
     assert.equal(
-      matchesReviewedSignedIn(root, route, contents, incomplete, now),
+      isReviewed(root, route, contents, incomplete, now),
       false,
       field
     );
@@ -92,11 +112,14 @@ test('signed-in reviews reject each missing field and malformed metadata', (t) =
     { reviewer: 1 },
     { imports: [] },
     { imports: {} },
-    { imports: { '../outside.ts': digest(guardContents) } },
-    { imports: { [route]: digest(contents) } },
+    { imports: { [guard]: digest(guardContents) } },
+    { imports: [1] },
+    { imports: [guard, 'apps/web/src/lib/not-listed.ts'] },
+    { imports: [guard, '../outside.ts'] },
+    { imports: [route] },
   ]) {
     assert.equal(
-      matchesReviewedSignedIn(
+      isReviewed(
         root,
         route,
         contents,
@@ -110,49 +133,28 @@ test('signed-in reviews reject each missing field and malformed metadata', (t) =
 
 test('signed-in reviews reject a changed route, changed import and missing import', (t) => {
   const root = fixture(t);
-  assert.equal(
-    matchesReviewedSignedIn(root, route, contents + '\n', entry, now),
-    false
-  );
+  assert.equal(isReviewed(root, route, contents + '\n', entry, now), false);
   write(root, guard, guardContents + '\n');
-  assert.equal(
-    matchesReviewedSignedIn(root, route, contents, entry, now),
-    false
-  );
+  assert.equal(isReviewed(root, route, contents, entry, now), false);
   fs.unlinkSync(path.join(root, guard));
-  assert.equal(
-    matchesReviewedSignedIn(root, route, contents, entry, now),
-    false
-  );
+  assert.equal(isReviewed(root, route, contents, entry, now), false);
 });
 
 test('signed-in reviews hash only a regular import file, opened without following symlinks', (t) => {
   const root = fixture(t);
   const absolute = path.join(root, guard);
-  assert.equal(
-    matchesReviewedSignedIn(root, route, contents, entry, now),
-    true
-  );
+  assert.equal(isReviewed(root, route, contents, entry, now), true);
 
   const target = path.join(root, 'apps/web/src/lib/guard-target.ts');
   fs.renameSync(absolute, target);
   fs.symlinkSync(target, absolute);
-  assert.equal(
-    matchesReviewedSignedIn(root, route, contents, entry, now),
-    false
-  );
+  assert.equal(isReviewed(root, route, contents, entry, now), false);
 
   fs.unlinkSync(absolute);
-  assert.equal(
-    matchesReviewedSignedIn(root, route, contents, entry, now),
-    false
-  );
+  assert.equal(isReviewed(root, route, contents, entry, now), false);
 
   fs.mkdirSync(absolute);
-  assert.equal(
-    matchesReviewedSignedIn(root, route, contents, entry, now),
-    false
-  );
+  assert.equal(isReviewed(root, route, contents, entry, now), false);
 });
 
 test('signed-in reviews reject a FIFO import without waiting for a writer', (t) => {
@@ -165,14 +167,15 @@ test('signed-in reviews reject a FIFO import without waiting for a writer', (t) 
     process.execPath,
     [
       '-e',
-      `const { matchesReviewedSignedIn } = require(${JSON.stringify(
-        require.resolve('./security-route-reviewed-signed-in')
+      `const { createSharedReviews, parseSharedReviews } = require(${JSON.stringify(
+        require.resolve('./security-route-shared-reviews')
       )});
-      process.stdout.write(String(matchesReviewedSignedIn(${JSON.stringify(
-        root
-      )}, ${JSON.stringify(route)}, ${JSON.stringify(contents)}, ${JSON.stringify(
-        entry
-      )}, ${now})));`,
+      const shared = createSharedReviews(${JSON.stringify(root)}, ${now}, parseSharedReviews(${JSON.stringify(
+        sharedReviews
+      )}));
+      process.stdout.write(String(shared.check(${JSON.stringify(route)}, ${JSON.stringify(
+        entry.imports
+      )}, { dated: true })));`,
     ],
     { encoding: 'utf8', timeout: 10_000 }
   );
@@ -201,10 +204,7 @@ test('signed-in reviews fail closed on a read error and close the opened handle'
     throw Object.assign(new Error('read failed'), { code: 'EIO' });
   });
 
-  assert.equal(
-    matchesReviewedSignedIn(root, route, contents, entry, now),
-    false
-  );
+  assert.equal(isReviewed(root, route, contents, entry, now), false);
   assert.equal(opened.length, 1);
   assert.deepEqual(closed, opened);
   // Reading by path again would reopen the race the single handle closes.
@@ -215,10 +215,7 @@ test('signed-in reviews fail closed on a read error and close the opened handle'
 
 test('signed-in reviews reject a matching import whose handle is not a regular file', (t) => {
   const root = fixture(t);
-  assert.equal(
-    matchesReviewedSignedIn(root, route, contents, entry, now),
-    true
-  );
+  assert.equal(isReviewed(root, route, contents, entry, now), true);
 
   const opened = [];
   const closed = [];
@@ -235,10 +232,7 @@ test('signed-in reviews reject a matching import whose handle is not a regular f
   t.mock.method(fs, 'fstatSync', () => ({ isFile: () => false }));
   const read = t.mock.method(fs, 'readFileSync');
 
-  assert.equal(
-    matchesReviewedSignedIn(root, route, contents, entry, now),
-    false
-  );
+  assert.equal(isReviewed(root, route, contents, entry, now), false);
   assert.equal(read.mock.callCount(), 0);
   assert.equal(opened.length, 1);
   assert.deepEqual(closed, opened);
@@ -257,23 +251,32 @@ test('the scanner counts signed-in reviews separately and continues reporting ye
       fs.copyFileSync(path.join(__dirname, file), path.join(scripts, file));
     }
   }
+  const second = 'apps/web/src/app/api/reviewed/second/route.ts';
+  const reviewBy = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
   const registry = 'scripts/ci/security-route-reviewed-signed-in.js';
   fs.appendFileSync(
     path.join(root, registry),
     `\nmodule.exports.REVIEWED_SIGNED_IN_ROUTES = ${JSON.stringify({
-      [route]: {
-        ...entry,
-        review_by: new Date(Date.now() + 86_400_000).toISOString().slice(0, 10),
-      },
+      [route]: { ...entry, review_by: reviewBy },
+      [second]: { ...entry, review_by: reviewBy },
     })};\n`
+  );
+  write(
+    root,
+    'scripts/ci/security-route-shared-reviews.json',
+    JSON.stringify([{ ...sharedReviews[0], review_by: reviewBy }])
   );
   const baseline = 'scripts/ci/security-route-baseline.json';
   write(
     root,
     baseline,
-    JSON.stringify([{ file: route, digest: entry.digest }])
+    JSON.stringify([
+      { file: route, digest: entry.digest },
+      { file: guard, digest: digest(`${guardContents}\n`) },
+    ])
   );
   write(root, route, contents);
+  write(root, second, contents);
   write(
     root,
     yearPlan,
@@ -294,17 +297,35 @@ test('the scanner counts signed-in reviews separately and continues reporting ye
 
   const reviewed = scan();
   assert.equal(reviewed.status, 1);
-  assert.match(reviewed.stdout, /1 reviewed-signed-in\./);
+  assert.match(reviewed.stdout, /2 reviewed-signed-in\./);
   assert.match(reviewed.stdout, /1 new finding\(s\)\./);
   assert.ok(reviewed.stderr.includes(yearPlan));
   assert.ok(!reviewed.stderr.includes(route));
 
   write(root, guard, guardContents + '\n');
-  const stale = scan();
+  const report = path.join(root, 'report.json');
+  const stale = scan(report);
   assert.equal(stale.status, 1);
   assert.match(stale.stdout, /0 reviewed-signed-in\./);
   assert.match(stale.stdout, /2 new finding\(s\)\./);
-  assert.ok(stale.stderr.includes(route));
+  assert.match(stale.stdout, /2 reviewed route\(s\) wait/);
+  // One changed shared file is one finding that names every waiting route.
+  assert.deepEqual(
+    JSON.parse(fs.readFileSync(report, 'utf8')).findings.map(
+      ({ kind, file, routes }) => ({ kind, file, routes })
+    ),
+    [
+      { kind: 'route', file: yearPlan, routes: undefined },
+      { kind: 'shared-file', file: guard, routes: [second, route].sort() },
+    ]
+  );
+
+  // A changed route stays its own finding while the shared file is stale.
+  write(root, second, `${contents}\n`);
+  const both = scan();
+  assert.equal(both.status, 1);
+  assert.match(both.stdout, /3 new finding\(s\)\./);
+  assert.ok(both.stderr.includes(`${second}: permission helper not found`));
 
   const rewrite = scan('--write-baseline');
   assert.equal(rewrite.status, 0);

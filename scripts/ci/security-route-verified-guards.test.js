@@ -611,7 +611,7 @@ test('editing the logic behind a thin public route flags it again', () => {
   for (const [file, entry] of pinned) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'route-pins-'));
     try {
-      const files = [file, ...Object.keys(entry.also)];
+      const files = [file, ...entry.also];
       for (const target of files) {
         fs.mkdirSync(path.dirname(path.join(root, target)), {
           recursive: true,

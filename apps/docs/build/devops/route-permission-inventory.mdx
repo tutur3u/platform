@@ -20,11 +20,24 @@ scan, so each reports its own result.
   another review.
 - A signed-in route whose reviewer has verified every exported HTTP method.
   Its entry records the enforced permissions or scope, reviewer, review-by
-  date and SHA-256 digests of the route and its imported authorization
-  modules. Reviewers verify that the entry pins every module that enforces
-  the scope. The scanner requires at least one import pin. The UTC review-by
-  date must be today through 30 days ahead. The scan reports `reviewed-signed-in` separately from the baseline
-  and flags incomplete, expired or changed entries for review.
+  date, the SHA-256 digest of the route and the names of the shared files its
+  authorization relies on. Reviewers verify that the entry names every module
+  that enforces the scope. The scanner requires at least one. The UTC review-by
+  date must be today through 30 days ahead.
+
+The scan reports `reviewed-signed-in` separately from the baseline and flags
+incomplete, expired or changed entries for review.
+
+## Shared files
+
+`scripts/ci/security-route-shared-reviews.json` pins each file that reviewed
+routes rely on, once, with its reviewer and review-by date. A change to such a
+file is one finding. The report lists every reviewed route that waits for it,
+and none of those routes counts as reviewed until the file is reviewed again.
+
+Before you update a digest there, check the change against every route in the
+finding. The new review holds for all of them. The baseline never covers a
+shared file.
 
 ## Fixing a finding
 
