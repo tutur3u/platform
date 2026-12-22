@@ -94,6 +94,7 @@ function query(table: string, denied = false) {
 }
 type MockClient = {
   from: (table: string) => ReturnType<typeof query>;
+  rpc: () => Promise<{ data: []; error: null }>;
   schema: (name: string) => MockClient;
 };
 
@@ -108,6 +109,7 @@ function createClient(role: 'admin' | 'session'): MockClient {
         ? query(table, true)
         : state.from(table);
     },
+    rpc: async () => ({ data: [], error: null }),
     schema: (name) => scoped(name),
   });
   return scoped('public');

@@ -70,3 +70,32 @@ export function toBudgetMutationPayload(wsId: string, payload: BudgetPayload) {
     wallet_id: payload.wallet_id ?? null,
   };
 }
+
+/**
+ * Replaces the stored `spent`, which adds up since the start date, with the
+ * spending of each budget's current period. Null when that cannot be read.
+ */
+export async function withCurrentSpending<
+  T extends { id: string; spent: number },
+>(
+  sbAdmin: FinanceRouteContext['sbAdmin'],
+  wsId: string,
+  budgets: T[]
+): Promise<T[] | null> {
+  if (budgets.length === 0) return budgets;
+  const { data, error } = await sbAdmin.rpc('get_budget_status', {
+    _ws_id: wsId,
+  });
+  if (error) {
+    console.error('Error loading budget spending:', error);
+    return null;
+  }
+
+  const spent = new Map(
+    (data ?? []).map((status) => [status.budget_id, status.spent])
+  );
+  return budgets.map((budget) => ({
+    ...budget,
+    spent: spent.get(budget.id) ?? budget.spent,
+  }));
+}

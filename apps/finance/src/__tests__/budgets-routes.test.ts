@@ -104,7 +104,11 @@ describe('budget routes', () => {
 
   it('lists budgets through the admin client', async () => {
     mocks.budgetList.mockResolvedValue({
-      data: [{ id: 'budget-1', name: 'Operations' }],
+      data: [{ id: 'budget-1', name: 'Operations', spent: 8_000_000 }],
+      error: null,
+    });
+    mocks.budgetStatusRpc.mockResolvedValue({
+      data: [{ budget_id: 'budget-1', spent: 4_000_000 }],
       error: null,
     });
 
@@ -125,6 +129,32 @@ describe('budget routes', () => {
     }
     expect(response.status).toBe(200);
     expect(mocks.adminSupabase.from).toHaveBeenCalledWith('finance_budgets');
+    // The stored total runs since the start date; the list shows this period.
+    await expect(response.json()).resolves.toEqual([
+      { id: 'budget-1', name: 'Operations', spent: 4_000_000 },
+    ]);
+  });
+
+  it('fails the list rather than showing spending of the wrong period', async () => {
+    mocks.budgetList.mockResolvedValue({
+      data: [{ id: 'budget-1', name: 'Operations', spent: 8_000_000 }],
+      error: null,
+    });
+    mocks.budgetStatusRpc.mockResolvedValue({
+      data: null,
+      error: { message: 'timeout' },
+    });
+
+    const { GET } =
+      await import('@/app/api/v1/workspaces/[wsId]/finance/budgets/route');
+    const response = await GET(
+      new NextRequest(
+        'http://localhost/api/v1/workspaces/ws-1/finance/budgets'
+      ),
+      { params: Promise.resolve({ wsId: 'ws-1' }) }
+    );
+
+    expect(response?.status).toBe(500);
   });
 
   it('creates budgets through the admin client', async () => {
@@ -132,6 +162,7 @@ describe('budget routes', () => {
       data: { id: 'budget-1', name: 'Operations' },
       error: null,
     });
+    mocks.budgetStatusRpc.mockResolvedValue({ data: [], error: null });
 
     const { POST } =
       await import('@/app/api/v1/workspaces/[wsId]/finance/budgets/route');

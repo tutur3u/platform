@@ -1360,7 +1360,21 @@ Cached totals are corrected during migration without deleting budget rows or
 changing their configured references. Historical invalid references require
 explicit repair before those budgets can be edited.
 
-Regression coverage: `finance-workspace-boundaries.sql`. Invoice analytics sibling RPCs
+### Product decision: monthly and yearly budgets restart
+
+A monthly budget counts the current calendar month and a yearly budget the
+current calendar year, both in the workspace's time zone (UTC when it is not
+set). A period never reaches before the budget's start date or past its end
+date, and a budget whose end date has passed keeps showing its last period. A
+custom budget counts its whole range and never restarts. Transfers between
+wallets are not spending. The budgets API and `get_budget_status` answer with
+this figure on web, mobile, SDK and CLI; the stored `spent` column still adds up
+since the start date and is not for display. Budgets that span wallets in
+several currencies still add the raw amounts.
+
+Regression coverage: `finance-budget-current-period.sql`,
+`apps/finance/src/__tests__/budgets-routes.test.ts`,
+`finance-workspace-boundaries.sql`. Invoice analytics sibling RPCs
 are service-only behind the existing authorized routes. Transaction statistics
 bind authenticated calls to the current user; service calls must provide an
 actor with finance read permission.

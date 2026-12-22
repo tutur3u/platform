@@ -5,6 +5,7 @@ import {
   budgetPayloadSchema,
   requireBudgetAccess,
   toBudgetMutationPayload,
+  withCurrentSpending,
 } from '../shared';
 
 interface Params {
@@ -94,7 +95,8 @@ export async function PATCH(request: Request, { params }: Params) {
     return NextResponse.json({ message: 'Budget not found' }, { status: 404 });
   }
 
-  return NextResponse.json(data);
+  const saved = await withCurrentSpending(sbAdmin, wsId, [data]);
+  return NextResponse.json(saved?.[0] ?? data);
 }
 
 export async function DELETE(request: Request, { params }: Params) {

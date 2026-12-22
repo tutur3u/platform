@@ -4,6 +4,7 @@ import {
   budgetPayloadSchema,
   requireBudgetAccess,
   toBudgetMutationPayload,
+  withCurrentSpending,
 } from './shared';
 
 interface Params {
@@ -26,15 +27,19 @@ export async function GET(request: Request, { params }: Params) {
     .eq('is_active', true)
     .order('created_at', { ascending: false });
 
-  if (error) {
-    console.error('Error fetching budgets:', error);
+  const budgets = error
+    ? null
+    : await withCurrentSpending(sbAdmin, wsId, data ?? []);
+
+  if (!budgets) {
+    if (error) console.error('Error fetching budgets:', error);
     return NextResponse.json(
       { message: 'Error fetching budgets' },
       { status: 500 }
     );
   }
 
-  return NextResponse.json(data ?? []);
+  return NextResponse.json(budgets);
 }
 
 export async function POST(request: Request, { params }: Params) {
@@ -73,5 +78,6 @@ export async function POST(request: Request, { params }: Params) {
     );
   }
 
-  return NextResponse.json(data);
+  const saved = await withCurrentSpending(sbAdmin, wsId, [data]);
+  return NextResponse.json(saved?.[0] ?? data);
 }
