@@ -261,7 +261,8 @@ describe('workspace calendar sync route', () => {
     expect(performIncrementalActiveSyncMock).toHaveBeenCalledTimes(1);
     expect(response.status).toBe(500);
     expect(completion).toHaveBeenCalledTimes(1);
-    expect(createAdminClientMock).toHaveBeenCalledTimes(2);
+    // One client each for the run, the workspace key and the completion.
+    expect(createAdminClientMock).toHaveBeenCalledTimes(3);
     expect(dashboardUpdateMock).toHaveBeenCalledWith(
       expect.objectContaining({
         status: 'failed',
