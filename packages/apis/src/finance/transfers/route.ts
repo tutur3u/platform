@@ -327,7 +327,7 @@ export async function PUT(
 
   if (access.response) return access.response;
 
-  const { normalizedWsId, permissions, sbAdmin, supabase } = access.context;
+  const { normalizedWsId, permissions, sbAdmin } = access.context;
 
   const { withoutPermission } = permissions;
 
@@ -370,7 +370,7 @@ export async function PUT(
     data.destination_transaction_id,
   ];
 
-  const { data: linkedTransfers, error: linkedTransfersError } = await supabase
+  const { data: linkedTransfers, error: linkedTransfersError } = await sbAdmin
     .from('workspace_wallet_transfers')
     .select('from_transaction_id, to_transaction_id')
     .in('from_transaction_id', pairTransactionIds)

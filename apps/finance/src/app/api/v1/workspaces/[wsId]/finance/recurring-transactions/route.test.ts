@@ -57,6 +57,27 @@ const client = {
   schema: () => client,
 };
 
+// A phone's bearer token runs as `authenticated`, which holds no grant on
+// `recurring_transactions`.
+const requestClient = {
+  from: () => {
+    const denied = {
+      data: null,
+      error: { code: '42501', message: 'permission denied' },
+    };
+    const q = {
+      delete: () => q,
+      eq: () => q,
+      insert: () => q,
+      maybeSingle: async () => denied,
+      select: () => q,
+      single: async () => denied,
+      update: () => q,
+    };
+    return q;
+  },
+};
+
 const body = {
   name: 'Rent',
   amount: -8_000_000,
@@ -95,7 +116,7 @@ beforeEach(() => {
       normalizedWsId: WS,
       permissions,
       sbAdmin: client,
-      supabase: client,
+      supabase: requestClient,
       user: { id: 'user-1' },
     },
   });
@@ -139,6 +160,30 @@ describe('recurring transaction routes', () => {
     expect(updated.status).toBe(404);
     expect(deleted.status).toBe(404);
     expect(state.calls).toEqual([
+      'update:recurring_transactions',
+      'delete:recurring_transactions',
+    ]);
+  });
+
+  it('creates, edits and deletes a schedule for a phone session', async () => {
+    state.rows = [
+      { id: WALLET, ws_id: WS },
+      { id: RECURRING, ws_id: WS },
+    ];
+    const { POST } = await import('./route');
+    const { PUT, DELETE } = await import('./[recurringTransactionId]/route');
+
+    const responses = [
+      await POST(request('POST', body), listParams),
+      await PUT(request('PUT', body), itemParams),
+      await DELETE(request('DELETE'), itemParams),
+    ];
+
+    expect(responses.map((response) => response.status)).toEqual([
+      200, 200, 200,
+    ]);
+    expect(state.calls).toEqual([
+      'insert:recurring_transactions',
       'update:recurring_transactions',
       'delete:recurring_transactions',
     ]);
