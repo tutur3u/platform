@@ -126,9 +126,11 @@ async function getTutoringData(request: Request, { params }: Params) {
     query = query.eq('attendance_status', parsed.data.attendanceStatus);
 
   const ascending = parsed.data.sortOrder === 'asc';
+  // Learners share a date and start time, so `id` keeps pages stable.
   const { data, error, count } = await query
     .order('session_date', { ascending })
     .order('start_time', { ascending })
+    .order('id', { ascending })
     .range(from, to);
 
   if (error) {
