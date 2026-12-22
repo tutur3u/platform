@@ -8,6 +8,9 @@ import { TaskNewLabelDialog } from './TaskNewLabelDialog';
 import { TaskNewProjectDialog } from './TaskNewProjectDialog';
 
 vi.mock('@tuturuuu/ui/color-picker', () => ({ ColorPicker: () => null }));
+vi.mock('@tuturuuu/ui/hooks/use-dom-resolved-theme', () => ({
+  useDomResolvedTheme: () => 'light',
+}));
 
 const composing = [
   { key: 'Enter', isComposing: true },
