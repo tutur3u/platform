@@ -14,9 +14,7 @@ const { toastMock } = vi.hoisted(() => ({
 }));
 
 vi.mock('@tuturuuu/internal-api/realtime', async (importOriginal) => ({
-  ...(await importOriginal<
-    typeof import('@tuturuuu/internal-api/realtime')
-  >()),
+  ...(await importOriginal<typeof import('@tuturuuu/internal-api/realtime')>()),
   createRealtimeClient: vi.fn(),
 }));
 
