@@ -13,7 +13,10 @@ const { toastMock } = vi.hoisted(() => ({
   toastMock: vi.fn(),
 }));
 
-vi.mock('@tuturuuu/internal-api/realtime', () => ({
+vi.mock('@tuturuuu/internal-api/realtime', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('@tuturuuu/internal-api/realtime')
+  >()),
   createRealtimeClient: vi.fn(),
 }));
 
@@ -88,6 +91,24 @@ describe('useBoardRealtime degraded state', () => {
       subscribeCallback?.('TIMED_OUT');
     });
     expect(result.current.isDegraded).toBe(true);
+  });
+
+  it('keeps asking for a reload after an unresolved challenge times out', () => {
+    const { result } = renderHook(() => useBoardRealtime('board-1'), {
+      wrapper,
+    });
+
+    act(() => {
+      subscribeCallback?.(
+        'CHANNEL_ERROR',
+        Object.assign(new Error('Realtime verification not confirmed'), {
+          code: 'REALTIME_CHALLENGE_UNRESOLVED',
+        })
+      );
+      subscribeCallback?.('TIMED_OUT');
+    });
+    expect(result.current.verification).toBe('unresolved');
+    expect(toastMock).not.toHaveBeenCalled();
   });
 
   it('clears degraded state when the hook is disabled or boardId becomes empty', () => {
