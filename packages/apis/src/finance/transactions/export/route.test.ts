@@ -154,6 +154,8 @@ describe('transaction export route', () => {
                   name: 'Meals',
                 },
               ],
+              transfer: null,
+              wallet_currency: 'usd',
             },
           ],
           error: null,
@@ -232,6 +234,7 @@ describe('transaction export route', () => {
           created_at: '2026-05-01T09:00:00.000Z',
           creator_email: 'creator@example.com',
           creator_name: 'Creator Name',
+          currency: 'USD',
           description: 'Lunch',
           invoice_for_email: 'customer@example.com',
           invoice_for_name: 'Customer',
@@ -313,6 +316,42 @@ describe('transaction export route', () => {
           invoice_for_email: null,
           invoice_for_name: null,
         }),
+      ],
+    });
+  });
+
+  it('marks both sides of a transfer', async () => {
+    const { GET } = await import('./route.js');
+    const sides = [
+      { id: 'sent', amount: -50, wallet_name: 'Cash', total_count: 2 },
+      { id: 'received', amount: 50, wallet_name: 'Bank', total_count: 2 },
+    ];
+    mocks.transactionRpc.mockImplementation((functionName: string) =>
+      Promise.resolve({
+        data:
+          functionName === 'get_wallet_transactions_with_permissions'
+            ? sides
+            : sides.map(({ id }) => ({
+                tags: [],
+                transaction_id: id,
+                transfer: { linked_transaction_id: 'other' },
+                wallet_currency: 'VND',
+              })),
+        error: null,
+      })
+    );
+
+    const response = await GET(
+      new Request(
+        'http://localhost/api/workspaces/workspace-1/transactions/export'
+      ),
+      { params: Promise.resolve({ wsId: 'workspace-1' }) }
+    );
+
+    await expect(response.json()).resolves.toMatchObject({
+      data: [
+        { amount: -50, currency: 'VND', transaction_type: 'transfer' },
+        { amount: 50, currency: 'VND', transaction_type: 'transfer' },
       ],
     });
   });

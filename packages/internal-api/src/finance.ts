@@ -878,7 +878,8 @@ export type TransactionExportRow = {
   amount: number | null;
   description: string | null;
   category: string | null;
-  transaction_type: 'expense' | 'income' | null;
+  /** `transfer` moves money between wallets and counts in no total. */
+  transaction_type: 'expense' | 'income' | 'transfer' | null;
   wallet: string | null;
   tags: string | null;
   taken_at: string | null;
@@ -888,6 +889,8 @@ export type TransactionExportRow = {
   creator_email: string | null;
   invoice_for_name: string | null;
   invoice_for_email: string | null;
+  /** Currency of the amount */
+  currency: string | null;
 };
 
 export type TransactionExportQuery = {

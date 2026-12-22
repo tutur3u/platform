@@ -1433,11 +1433,17 @@ out and also marks the total. The statistics and period APIs name the currency
 of their totals in `currency`, and the weekly, monthly and yearly lists show
 each period in that currency.
 
+An export marks both sides of a transfer with the type `transfer` and names the
+currency of every amount. The Excel file lists transfers on a sheet of their own
+and gives one set of totals per currency, so the amounts on the first sheet add
+up to them. CSV files list transfers last. The API, the CLI and the mobile
+export carry the same type and currency.
+
 `private.visible_finance_flows` is the database rule and
 `sumTransactionFlows` in `packages/ui` is the same rule for loaded rows.
 Regression coverage: `supabase/tests/finance-totals-transfers-currencies.sql`,
-`transaction-flows.test.ts`, `period-breakdown-currency.test.tsx` and the
-statistics and periods route tests.
+`transaction-flows.test.ts`, `period-breakdown-currency.test.tsx`,
+`export-utils.test.ts` and the statistics, periods and export route tests.
 
 ## Transaction list paging
 

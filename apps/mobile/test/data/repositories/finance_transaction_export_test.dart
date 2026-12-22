@@ -21,7 +21,12 @@ void main() {
           'data': [
             if (firstPage)
               for (var index = 0; index < 500; index++)
-                {'amount': -34.5, 'description': ' =1+1'}
+                {
+                  'amount': -34.5,
+                  'description': ' =1+1',
+                  'transaction_type': 'transfer',
+                  'currency': 'USD',
+                }
             else
               {'amount': 42, 'description': 'Rent, "November"'},
           ],
@@ -55,6 +60,9 @@ void main() {
         expect(uri.queryParameters, containsPair('q', 'november'));
       }
       expect(csv, contains('"-34.5"'));
+      expect(csv!.split('\n').first, endsWith(',currency'));
+      expect(csv, contains('"transfer"'));
+      expect(csv, contains('"USD"'));
       expect(csv, contains('''"' =1+1"'''));
       expect(csv, contains('"Rent, ""November"""'));
     },

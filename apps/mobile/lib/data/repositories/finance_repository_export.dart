@@ -18,6 +18,7 @@ mixin FinanceRepositoryExport {
     'creator_email',
     'invoice_for_name',
     'invoice_for_email',
+    'currency',
   ];
 
   Future<String?> exportFinanceTransactions({
