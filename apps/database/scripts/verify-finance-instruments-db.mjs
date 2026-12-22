@@ -125,7 +125,8 @@ function psqlScript(container, sql) {
       '-f',
       '-',
     ]),
-    { encoding: 'utf8', input: sql }
+    // The list of removable pieces can pass the default limit of 1 MiB.
+    { encoding: 'utf8', input: sql, maxBuffer: 64 * 1024 * 1024 }
   );
 }
 
