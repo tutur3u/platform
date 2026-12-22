@@ -1,12 +1,10 @@
-import { createClient } from '@tuturuuu/supabase/next/server';
-import { NextResponse } from 'next/server';
-import { listEnabledManagedCronDomains } from '@/lib/managed-cron/domain-repository';
+import { createAdminClient } from '@tuturuuu/supabase/next/server';
+import { getPermissions } from '@tuturuuu/utils/workspace-helper';
+import { type NextRequest, NextResponse } from 'next/server';
 import {
-  assertValidManagedCronSchedule,
-  getNextManagedCronRunAt,
-  managedCronJobPayloadSchema,
-  validateManagedCronEndpointUrl,
-} from '@/lib/managed-cron/validation';
+  hideCronHeaderValues,
+  parseWorkspaceCronJobRequest,
+} from '@/lib/managed-cron/workspace-jobs';
 
 interface Params {
   params: Promise<{
@@ -15,98 +13,42 @@ interface Params {
   }>;
 }
 
-async function parseCronJobPayload(req: Request) {
-  let json: unknown;
-
-  try {
-    json = await req.json();
-  } catch {
+/** The same permission as the Cron pages. */
+async function authorize(request: Request, rawWsId: string) {
+  const permissions = await getPermissions({
+    wsId: rawWsId,
+    request: request as NextRequest,
+  });
+  if (!permissions) {
     return {
       ok: false as const,
-      response: NextResponse.json(
-        { message: 'Malformed JSON payload' },
-        { status: 400 }
-      ),
+      response: NextResponse.json({ message: 'Not found' }, { status: 404 }),
     };
   }
-
-  const parsed = managedCronJobPayloadSchema.safeParse(json);
-  if (!parsed.success) {
+  if (permissions.withoutPermission('ai_lab')) {
     return {
       ok: false as const,
-      response: NextResponse.json(
-        {
-          message: 'Invalid cron job payload',
-          details: parsed.error.flatten(),
-        },
-        { status: 400 }
-      ),
+      response: NextResponse.json({ message: 'Forbidden' }, { status: 403 }),
     };
   }
-
-  try {
-    assertValidManagedCronSchedule(parsed.data.schedule);
-  } catch {
-    return {
-      ok: false as const,
-      response: NextResponse.json(
-        { message: 'Invalid cron schedule' },
-        { status: 400 }
-      ),
-    };
-  }
-
-  const endpointUrl = parsed.data.endpoint_url;
-  let normalizedEndpointUrl: string | null = null;
-
-  if (endpointUrl) {
-    const allowedDomains = await listEnabledManagedCronDomains();
-    const validation = validateManagedCronEndpointUrl(
-      endpointUrl,
-      allowedDomains
-    );
-
-    if (!validation.ok || !validation.url) {
-      return {
-        ok: false as const,
-        response: NextResponse.json(
-          { message: validation.message ?? 'Invalid endpoint URL' },
-          { status: 400 }
-        ),
-      };
-    }
-
-    normalizedEndpointUrl = validation.url;
-  }
-
   return {
     ok: true as const,
-    payload: {
-      active: parsed.data.active,
-      dataset_id: parsed.data.dataset_id,
-      endpoint_url: normalizedEndpointUrl,
-      headers_config: parsed.data.headers_config,
-      http_method: parsed.data.http_method,
-      name: parsed.data.name,
-      next_run_at: parsed.data.active
-        ? getNextManagedCronRunAt(parsed.data.schedule).toISOString()
-        : null,
-      retry_count: parsed.data.retry_count,
-      schedule: parsed.data.schedule,
-      timeout_ms: parsed.data.timeout_ms,
-    },
+    canUseSecrets: permissions.containsPermission('manage_workspace_secrets'),
+    sbAdmin: await createAdminClient(),
+    wsId: permissions.wsId,
   };
 }
 
-export async function GET(_: Request, { params }: Params) {
-  const supabase = await createClient();
+export async function GET(req: Request, { params }: Params) {
   const { jobId, wsId } = await params;
+  const access = await authorize(req, wsId);
+  if (!access.ok) return access.response;
 
-  const { data, error } = await supabase
+  const { data, error } = await access.sbAdmin
     .from('workspace_cron_jobs')
     .select('*')
     .eq('id', jobId)
-    .eq('ws_id', wsId)
+    .eq('ws_id', access.wsId)
     .single();
 
   if (error) {
@@ -117,20 +59,45 @@ export async function GET(_: Request, { params }: Params) {
     );
   }
 
-  return NextResponse.json(data);
+  return NextResponse.json(hideCronHeaderValues(data));
 }
 
 export async function PUT(req: Request, { params }: Params) {
-  const supabase = await createClient();
   const { jobId, wsId } = await params;
-  const parsed = await parseCronJobPayload(req);
+  const access = await authorize(req, wsId);
+  if (!access.ok) return access.response;
 
+  const { data: stored, error: storedError } = await access.sbAdmin
+    .from('workspace_cron_jobs')
+    .select('endpoint_url, headers_config')
+    .eq('id', jobId)
+    .eq('ws_id', access.wsId)
+    .maybeSingle();
+
+  if (storedError) {
+    console.error('Error fetching workspace cron job', storedError);
+    return NextResponse.json(
+      { message: 'Error updating workspace cron job' },
+      { status: 500 }
+    );
+  }
+  if (!stored) {
+    return NextResponse.json(
+      { message: 'Cron job not found' },
+      { status: 404 }
+    );
+  }
+
+  const parsed = await parseWorkspaceCronJobRequest(req, {
+    canUseSecrets: access.canUseSecrets,
+    stored,
+  });
   if (!parsed.ok) return parsed.response;
 
-  const { error } = await (supabase.from('workspace_cron_jobs') as any)
+  const { error } = await (access.sbAdmin.from('workspace_cron_jobs') as any)
     .update(parsed.payload)
     .eq('id', jobId)
-    .eq('ws_id', wsId);
+    .eq('ws_id', access.wsId);
 
   if (error) {
     console.error('Error updating workspace cron job', error);
@@ -143,15 +110,16 @@ export async function PUT(req: Request, { params }: Params) {
   return NextResponse.json({ message: 'success' });
 }
 
-export async function DELETE(_: Request, { params }: Params) {
-  const supabase = await createClient();
+export async function DELETE(req: Request, { params }: Params) {
   const { jobId, wsId } = await params;
+  const access = await authorize(req, wsId);
+  if (!access.ok) return access.response;
 
-  const { error } = await supabase
+  const { error } = await access.sbAdmin
     .from('workspace_cron_jobs')
     .delete()
     .eq('id', jobId)
-    .eq('ws_id', wsId);
+    .eq('ws_id', access.wsId);
 
   if (error) {
     console.error('Error deleting workspace cron job', error);

@@ -18,7 +18,7 @@ export default async function JobsStatistics({
   const { count } = enabled
     ? await supabase
         .from('workspace_cron_jobs')
-        .select('*', {
+        .select('id', {
           count: 'exact',
           head: true,
         })

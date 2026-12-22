@@ -32,6 +32,17 @@ export const metadata: Metadata = {
     'Manage Job Details in the Jobs area of your Tuturuuu workspace.',
 };
 
+type CronJobDetails = Pick<
+  ManagedWorkspaceCronJob,
+  | 'active'
+  | 'endpoint_url'
+  | 'id'
+  | 'last_run_at'
+  | 'name'
+  | 'next_run_at'
+  | 'schedule'
+>;
+
 interface SearchParams {
   q?: string;
   page?: string;
@@ -211,16 +222,18 @@ export default async function DatasetCronJobDetailsPage({
 async function getJob(
   wsId: string,
   jobId: string
-): Promise<ManagedWorkspaceCronJob | null> {
+): Promise<CronJobDetails | null> {
   const supabase = await createClient();
   const { data } = await supabase
     .from('workspace_cron_jobs')
-    .select('*')
+    .select(
+      'id, name, schedule, active, endpoint_url, last_run_at, next_run_at'
+    )
     .eq('id', jobId)
     .eq('ws_id', wsId)
     .single();
 
-  return data as ManagedWorkspaceCronJob | null;
+  return data;
 }
 
 async function getData(

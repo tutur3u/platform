@@ -5,7 +5,8 @@ export type ManagedCronHttpMethod = 'DELETE' | 'GET' | 'PATCH' | 'POST' | 'PUT';
 export interface ManagedCronHeaderConfig {
   name?: string;
   secretName?: string | null;
-  value?: string | null;
+  /** A value is stored. The server never sends the value itself. */
+  hasValue?: boolean;
 }
 
 export type ManagedWorkspaceCronJob = Omit<WorkspaceCronJob, 'dataset_id'> & {

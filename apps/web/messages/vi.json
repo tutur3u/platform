@@ -6543,6 +6543,7 @@
     "secret_name": "Tên secret",
     "select_dataset": "Chọn bộ dữ liệu",
     "static_value": "Giá trị tĩnh",
+    "static_value_saved": "Đã lưu. Nhập để thay thế.",
     "timeout_description": "Từ 1.000 đến 60.000 mili giây.",
     "timeout_ms": "Timeout (ms)",
     "update_failed": "Không thể cập nhật công việc định kỳ"

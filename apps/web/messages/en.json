@@ -6543,6 +6543,7 @@
     "secret_name": "Secret name",
     "select_dataset": "Select a dataset",
     "static_value": "Static value",
+    "static_value_saved": "Saved. Type to replace it.",
     "timeout_description": "Between 1,000 and 60,000 milliseconds.",
     "timeout_ms": "Timeout (ms)",
     "update_failed": "Failed to update cron job"

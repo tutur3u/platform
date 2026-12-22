@@ -527,7 +527,7 @@ export async function AICronJobsStats({ wsId }: { wsId: string }) {
 
   const { count } = await supabase
     .from('workspace_cron_jobs')
-    .select('*', { count: 'exact', head: true })
+    .select('id', { count: 'exact', head: true })
     .eq('ws_id', wsId);
 
   return <StatisticCard title="Cron Jobs" value={count || 0} />;

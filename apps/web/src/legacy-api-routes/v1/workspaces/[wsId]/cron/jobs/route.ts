@@ -1,12 +1,10 @@
-import { createClient } from '@tuturuuu/supabase/next/server';
-import { NextResponse } from 'next/server';
-import { listEnabledManagedCronDomains } from '@/lib/managed-cron/domain-repository';
+import { createAdminClient } from '@tuturuuu/supabase/next/server';
+import { getPermissions } from '@tuturuuu/utils/workspace-helper';
+import { type NextRequest, NextResponse } from 'next/server';
 import {
-  assertValidManagedCronSchedule,
-  getNextManagedCronRunAt,
-  managedCronJobPayloadSchema,
-  validateManagedCronEndpointUrl,
-} from '@/lib/managed-cron/validation';
+  hideCronHeaderValues,
+  parseWorkspaceCronJobRequest,
+} from '@/lib/managed-cron/workspace-jobs';
 
 interface Params {
   params: Promise<{
@@ -14,97 +12,40 @@ interface Params {
   }>;
 }
 
-async function parseCronJobPayload(req: Request) {
-  let json: unknown;
-
-  try {
-    json = await req.json();
-  } catch {
+/** The same permission as the Cron pages. */
+async function authorize(request: Request, rawWsId: string) {
+  const permissions = await getPermissions({
+    wsId: rawWsId,
+    request: request as NextRequest,
+  });
+  if (!permissions) {
     return {
       ok: false as const,
-      response: NextResponse.json(
-        { message: 'Malformed JSON payload' },
-        { status: 400 }
-      ),
+      response: NextResponse.json({ message: 'Not found' }, { status: 404 }),
     };
   }
-
-  const parsed = managedCronJobPayloadSchema.safeParse(json);
-  if (!parsed.success) {
+  if (permissions.withoutPermission('ai_lab')) {
     return {
       ok: false as const,
-      response: NextResponse.json(
-        {
-          message: 'Invalid cron job payload',
-          details: parsed.error.flatten(),
-        },
-        { status: 400 }
-      ),
+      response: NextResponse.json({ message: 'Forbidden' }, { status: 403 }),
     };
   }
-
-  try {
-    assertValidManagedCronSchedule(parsed.data.schedule);
-  } catch {
-    return {
-      ok: false as const,
-      response: NextResponse.json(
-        { message: 'Invalid cron schedule' },
-        { status: 400 }
-      ),
-    };
-  }
-
-  const endpointUrl = parsed.data.endpoint_url;
-  let normalizedEndpointUrl: string | null = null;
-
-  if (endpointUrl) {
-    const allowedDomains = await listEnabledManagedCronDomains();
-    const validation = validateManagedCronEndpointUrl(
-      endpointUrl,
-      allowedDomains
-    );
-
-    if (!validation.ok || !validation.url) {
-      return {
-        ok: false as const,
-        response: NextResponse.json(
-          { message: validation.message ?? 'Invalid endpoint URL' },
-          { status: 400 }
-        ),
-      };
-    }
-
-    normalizedEndpointUrl = validation.url;
-  }
-
   return {
     ok: true as const,
-    payload: {
-      active: parsed.data.active,
-      dataset_id: parsed.data.dataset_id,
-      endpoint_url: normalizedEndpointUrl,
-      headers_config: parsed.data.headers_config,
-      http_method: parsed.data.http_method,
-      name: parsed.data.name,
-      next_run_at: parsed.data.active
-        ? getNextManagedCronRunAt(parsed.data.schedule).toISOString()
-        : null,
-      retry_count: parsed.data.retry_count,
-      schedule: parsed.data.schedule,
-      timeout_ms: parsed.data.timeout_ms,
-    },
+    canUseSecrets: permissions.containsPermission('manage_workspace_secrets'),
+    sbAdmin: await createAdminClient(),
+    wsId: permissions.wsId,
   };
 }
 
-export async function GET(_: Request, { params }: Params) {
-  const supabase = await createClient();
-  const { wsId } = await params;
+export async function GET(req: Request, { params }: Params) {
+  const access = await authorize(req, (await params).wsId);
+  if (!access.ok) return access.response;
 
-  const { data, error } = await supabase
+  const { data, error } = await access.sbAdmin
     .from('workspace_cron_jobs')
     .select('*')
-    .eq('ws_id', wsId)
+    .eq('ws_id', access.wsId)
     .order('created_at', { ascending: false });
 
   if (error) {
@@ -115,19 +56,21 @@ export async function GET(_: Request, { params }: Params) {
     );
   }
 
-  return NextResponse.json(data);
+  return NextResponse.json(data.map(hideCronHeaderValues));
 }
 
 export async function POST(req: Request, { params }: Params) {
-  const supabase = await createClient();
-  const { wsId } = await params;
-  const parsed = await parseCronJobPayload(req);
+  const access = await authorize(req, (await params).wsId);
+  if (!access.ok) return access.response;
 
+  const parsed = await parseWorkspaceCronJobRequest(req, access);
   if (!parsed.ok) return parsed.response;
 
-  const { error } = await (supabase.from('workspace_cron_jobs') as any).insert({
+  const { error } = await (
+    access.sbAdmin.from('workspace_cron_jobs') as any
+  ).insert({
     ...parsed.payload,
-    ws_id: wsId,
+    ws_id: access.wsId,
   });
 
   if (error) {

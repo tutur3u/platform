@@ -4521,10 +4521,6 @@
     "digest": "07fbf2561b6b3ea0f4426d684ae046939ff47a2b298fb2bc9ca1f42ba57834e2"
   },
   {
-    "file": "apps/web/src/legacy-api-routes/v1/workspaces/[wsId]/Mention/route.ts",
-    "digest": "5190eb3738c84fce9b972d906203e6a48f35199255907bc045472c48e51b8ed7"
-  },
-  {
     "file": "apps/web/src/legacy-api-routes/v1/workspaces/[wsId]/ai/prompts/[promptId]/route.ts",
     "digest": "c1a58239a63324bb71e76b7f0a2bb3bcdc45af64dc4bed5061452ef0496248d2"
   },
@@ -4535,14 +4531,6 @@
   {
     "file": "apps/web/src/legacy-api-routes/v1/workspaces/[wsId]/crawlers/status/route.ts",
     "digest": "c1f8e054178ab1e5e06247c8dab88f6146a766b625f6988924d9476800c9f0be"
-  },
-  {
-    "file": "apps/web/src/legacy-api-routes/v1/workspaces/[wsId]/cron/jobs/[jobId]/route.ts",
-    "digest": "68740f12a35c52ebd870e9928cb8697948e0d51c5f8b7d0d69c47ceca95f4829"
-  },
-  {
-    "file": "apps/web/src/legacy-api-routes/v1/workspaces/[wsId]/cron/jobs/route.ts",
-    "digest": "709c8b2d760e3635136645300e27b8835238d035cc877499529d6ecf427bc899"
   },
   {
     "file": "apps/web/src/legacy-api-routes/v1/workspaces/[wsId]/encryption/fix/route.ts",

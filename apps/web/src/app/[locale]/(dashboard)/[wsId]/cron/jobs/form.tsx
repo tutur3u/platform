@@ -62,6 +62,8 @@ const FormSchema = z.object({
         name: z.string().optional(),
         secretName: z.string().optional(),
         value: z.string().optional(),
+        /** Set when the server holds a value for the header of this name. */
+        savedName: z.string().optional(),
       })
     )
     .default([]),
@@ -99,7 +101,8 @@ export function CronJobForm({ wsId, data, onFinish }: Props) {
         data?.headers_config?.map((header) => ({
           name: header.name ?? '',
           secretName: header.secretName ?? '',
-          value: header.value ?? '',
+          value: '',
+          savedName: header.hasValue ? header.name : undefined,
         })) ?? [],
       http_method: data?.http_method || 'GET',
       retry_count: data?.retry_count ?? 0,
@@ -127,13 +130,21 @@ export function CronJobForm({ wsId, data, onFinish }: Props) {
             : null,
         endpoint_url: formData.endpoint_url || null,
         headers_config: formData.headers_config
-          .map((header) => ({
-            name: header.name?.trim() ?? '',
-            secretName: header.secretName?.trim() || null,
-            value: header.value?.trim() || null,
-          }))
+          .map((header) => {
+            const secretName = header.secretName?.trim() || null;
+            const value = header.value?.trim() || null;
+            return {
+              name: header.name?.trim() ?? '',
+              secretName,
+              value,
+              // The server looks the value up by name and refuses a new name.
+              keepValue: Boolean(header.savedName) && !secretName && !value,
+            };
+          })
           .filter(
-            (header) => header.name && (header.secretName || header.value)
+            (header) =>
+              header.name &&
+              (header.secretName || header.value || header.keepValue)
           ),
         http_method: formData.http_method,
         name: formData.name,
@@ -429,7 +440,11 @@ export function CronJobForm({ wsId, data, onFinish }: Props) {
                               <FormControl>
                                 <Input
                                   aria-label={t('cron-job-form.static_value')}
-                                  placeholder="Bearer ..."
+                                  placeholder={
+                                    fields[index]?.savedName
+                                      ? t('cron-job-form.static_value_saved')
+                                      : 'Bearer ...'
+                                  }
                                   {...field}
                                 />
                               </FormControl>

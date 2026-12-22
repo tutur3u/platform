@@ -1,9 +1,12 @@
-import { createClient } from '@tuturuuu/supabase/next/server';
+import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import FeatureSummary from '@tuturuuu/ui/custom/feature-summary';
 import { Separator } from '@tuturuuu/ui/separator';
+import { getPermissions } from '@tuturuuu/utils/workspace-helper';
 import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { CustomDataTable } from '@/components/custom-data-table';
+import { hideCronHeaderValues } from '@/lib/managed-cron/workspace-jobs';
 import type { ManagedWorkspaceCronJob } from '../types';
 import { getColumns } from './columns';
 import { CronJobForm } from './form';
@@ -33,7 +36,10 @@ export default async function WorkspaceCronJobsPage({
 }: Props) {
   const t = await getTranslations();
   const { locale, wsId } = await params;
-  const { data, count } = await getData(wsId, await searchParams);
+  // The same permission as the layout.
+  const permissions = await getPermissions({ wsId });
+  if (!permissions || permissions.withoutPermission('ai_lab')) notFound();
+  const { data, count } = await getData(permissions.wsId, await searchParams);
 
   const jobs = data.map((m) => ({
     ...m,
@@ -75,9 +81,9 @@ async function getData(
     retry = true,
   }: SearchParams & { retry?: boolean } = {}
 ) {
-  const supabase = await createClient();
+  const sbAdmin = await createAdminClient();
 
-  const queryBuilder = supabase
+  const queryBuilder = sbAdmin
     .from('workspace_cron_jobs')
     .select('*', { count: 'exact' })
     .eq('ws_id', wsId)
@@ -98,7 +104,7 @@ async function getData(
     return getData(wsId, { q, pageSize, retry: false });
   }
 
-  return { data, count } as unknown as {
+  return { data: data.map(hideCronHeaderValues), count } as unknown as {
     data: ManagedWorkspaceCronJob[];
     count: number;
   };
