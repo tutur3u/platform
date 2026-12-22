@@ -49206,6 +49206,7 @@ export type Database = {
           created_at: string | null;
           event_id: string;
           id: string;
+          scheduled_by: string | null;
           scheduled_minutes: number;
           scheduling_reason: string | null;
           task_id: string;
@@ -49217,6 +49218,7 @@ export type Database = {
           created_at?: string | null;
           event_id: string;
           id?: string;
+          scheduled_by?: string | null;
           scheduled_minutes?: number;
           scheduling_reason?: string | null;
           task_id: string;
@@ -49227,6 +49229,7 @@ export type Database = {
           created_at?: string | null;
           event_id?: string;
           id?: string;
+          scheduled_by?: string | null;
           scheduled_minutes?: number;
           scheduling_reason?: string | null;
           task_id?: string;
@@ -49238,6 +49241,20 @@ export type Database = {
             columns: ['event_id'];
             isOneToOne: false;
             referencedRelation: 'workspace_calendar_events';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'task_calendar_events_scheduled_by_fkey';
+            columns: ['scheduled_by'];
+            isOneToOne: false;
+            referencedRelation: 'shortened_links_creator_stats';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'task_calendar_events_scheduled_by_fkey';
+            columns: ['scheduled_by'];
+            isOneToOne: false;
+            referencedRelation: 'users';
             referencedColumns: ['id'];
           },
           {
