@@ -376,5 +376,117 @@ select is(
   'service role reads a member''s workspace tasks');
 select pg_temp.reset_actor();
 
+-- A personal scope lists the tasks of workspaces the user may read -----------
+-- The rows below pair an assignment with each kind of relation to its
+-- workspace. Triggers are off so the fixture holds exactly these rows.
+alter table public.task_assignees disable trigger user;
+insert into public.task_assignees (task_id, user_id) values
+  (pg_temp.fid(91041), pg_temp.fid(91002)),
+  (pg_temp.fid(91047), pg_temp.fid(91001));
+alter table public.task_assignees enable trigger user;
+
+select pg_temp.act_as('authenticated', pg_temp.fid(91004));
+select is(
+  (select array_agg(task_id order by task_id)
+   from public.get_user_accessible_tasks(pg_temp.fid(91004))),
+  array[pg_temp.fid(91042)],
+  'guest reads assigned team tasks through their personal scope');
+select is(
+  (select array_agg(task_id order by task_id)
+   from public.get_user_tasks_with_relations(pg_temp.fid(91004))),
+  array[pg_temp.fid(91042)],
+  'guest reads assigned team task relations through their personal scope');
+select pg_temp.reset_actor();
+
+select pg_temp.act_as('authenticated', pg_temp.fid(91001));
+select is(
+  (select array_agg(task_id order by task_id)
+   from public.get_user_accessible_tasks(pg_temp.fid(91001))),
+  array[pg_temp.fid(91041), pg_temp.fid(91042)],
+  'accessible tasks leave out a team workspace without a member row');
+select is(
+  (select array_agg(task_id order by task_id)
+   from public.get_user_tasks_with_relations(pg_temp.fid(91001))),
+  array[pg_temp.fid(91041), pg_temp.fid(91042)],
+  'task relations leave out a team workspace without a member row');
+select pg_temp.reset_actor();
+
+select pg_temp.act_as('authenticated', pg_temp.fid(91002));
+select is(
+  (select array_agg(task_id order by task_id)
+   from public.get_user_accessible_tasks(pg_temp.fid(91002))),
+  array[pg_temp.fid(91043), pg_temp.fid(91044)],
+  'accessible tasks leave out another user''s personal workspace');
+select is(
+  (select array_agg(task_id order by task_id)
+   from public.get_user_tasks_with_relations(pg_temp.fid(91002))),
+  array[pg_temp.fid(91043), pg_temp.fid(91044)],
+  'task relations leave out another user''s personal workspace');
+select pg_temp.reset_actor();
+
+-- The lists follow the membership: the same assignment before and after.
+select pg_temp.act_as('authenticated', pg_temp.fid(91003));
+select is(
+  (select array_agg(task_id order by task_id)
+   from public.get_user_accessible_tasks(pg_temp.fid(91003))),
+  array[pg_temp.fid(91042)],
+  'member reads assigned team tasks through their personal scope');
+select is(
+  (select array_agg(task_id order by task_id)
+   from public.get_user_tasks_with_relations(pg_temp.fid(91003))),
+  array[pg_temp.fid(91042)],
+  'member reads assigned team task relations through their personal scope');
+select pg_temp.reset_actor();
+
+alter table public.workspace_members disable trigger user;
+delete from public.workspace_members
+  where ws_id = pg_temp.fid(91011) and user_id = pg_temp.fid(91003);
+alter table public.workspace_members enable trigger user;
+select ok(exists (select 1 from public.task_assignees
+  where task_id = pg_temp.fid(91042) and user_id = pg_temp.fid(91003))
+  and not exists (select 1 from public.workspace_members
+  where ws_id = pg_temp.fid(91011) and user_id = pg_temp.fid(91003)),
+  'the assignment remains and the member row is gone');
+
+select pg_temp.act_as('authenticated', pg_temp.fid(91003));
+select is(
+  (select count(*) from public.get_user_accessible_tasks(pg_temp.fid(91003))),
+  0::bigint, 'accessible tasks follow the ended membership');
+select is(
+  (select count(*) from public.get_user_tasks_with_relations(pg_temp.fid(91003))),
+  0::bigint, 'task relations follow the ended membership');
+select is(
+  (select count(*) from public.get_user_accessible_tasks(
+    pg_temp.fid(91003), pg_temp.personal(pg_temp.fid(91003)))),
+  0::bigint, 'an explicit personal workspace gives the same accessible tasks');
+select is(
+  (select count(*) from public.get_user_tasks_with_relations(
+    pg_temp.fid(91003), pg_temp.personal(pg_temp.fid(91003)))),
+  0::bigint, 'an explicit personal workspace gives the same task relations');
+select pg_temp.reset_actor();
+
+-- The rule is about the task user, so a service caller gets the same rows.
+select pg_temp.act_as('service_role', null);
+select is(
+  (select count(*) from (
+    select task_id from public.get_user_accessible_tasks(pg_temp.fid(91003))
+    union all
+    select task_id from public.get_user_accessible_tasks(
+      pg_temp.fid(91003), pg_temp.fid(91011))) listed),
+  0::bigint, 'service role reads accessible tasks by the task user''s membership');
+select is(
+  (select count(*) from (
+    select task_id from public.get_user_tasks_with_relations(pg_temp.fid(91003))
+    union all
+    select task_id from public.get_user_tasks_with_relations(
+      pg_temp.fid(91003), pg_temp.fid(91011))) listed),
+  0::bigint, 'service role reads task relations by the task user''s membership');
+select is(
+  (select array_agg(task_id order by task_id)
+   from public.get_user_tasks_with_relations(pg_temp.fid(91004))),
+  array[pg_temp.fid(91042)],
+  'service role still reads a guest''s assigned tasks');
+select pg_temp.reset_actor();
+
 select * from finish();
 rollback;
