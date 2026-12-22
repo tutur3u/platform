@@ -1513,9 +1513,9 @@ since the start date and is not for display.
 `finance_budgets.currency` is the currency the limit was entered in. It is set
 once, when the budget is created, and stays when the report currency changes. To
 use another currency, create a new budget. The form names the currency before
-saving. A request without one comes from an older app, which shows the workspace
-currency next to the limit, or USD without one, so the budget gets that currency
-and the answer names it.
+saving. A request without one comes from an older app. The budget then gets the
+workspace currency, which those apps show next to the limit, or the report
+currency when the workspace sets none. The answer names it.
 
 Limits from before the column were compared with plain wallet amounts. They got
 the currency of their wallet, or the one all wallets of the workspace share, and

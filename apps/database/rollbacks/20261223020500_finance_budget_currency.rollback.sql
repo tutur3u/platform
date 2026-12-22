@@ -4,6 +4,9 @@
 -- stored currencies are removed with the column. Any that differ from the report
 -- currency are lost, so save budget ids and currencies first:
 --   select id, currency from public.finance_budgets;
+-- If the migration is applied again later, put these currencies back with an
+-- update by id. It works them out anew, and a budget from an application that sent
+-- no currency can then get another one.
 -- Order: this file first, then the rollback of 20261223012000, as described in its
 -- header. The application works before and after. Safe to run again until
 -- the rollback of 20261223012000 has run.

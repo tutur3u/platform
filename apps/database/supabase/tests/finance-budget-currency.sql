@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(22);
+select plan(23);
 
 create function pg_temp.fbc(n integer) returns uuid language sql immutable
 as $$ select ('00223050-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid $$;
@@ -23,7 +23,8 @@ insert into public.users(id) values (pg_temp.fbc(1));
 insert into public.workspaces(id, name, creator_id, timezone) values
   (pg_temp.fbc(10), 'Changes currency', pg_temp.fbc(1), 'Asia/Ho_Chi_Minh'),
   (pg_temp.fbc(11), 'No wallets', pg_temp.fbc(1), 'Asia/Ho_Chi_Minh'),
-  (pg_temp.fbc(12), 'No rates', pg_temp.fbc(1), 'Asia/Ho_Chi_Minh');
+  (pg_temp.fbc(12), 'No rates', pg_temp.fbc(1), 'Asia/Ho_Chi_Minh'),
+  (pg_temp.fbc(13), 'Only dong', pg_temp.fbc(1), 'Asia/Ho_Chi_Minh');
 insert into public.workspace_configs(ws_id, id, value) values
   (pg_temp.fbc(10), 'DEFAULT_CURRENCY', 'USD'),
   (pg_temp.fbc(11), 'DEFAULT_CURRENCY', 'JPY')
@@ -32,15 +33,17 @@ insert into private.workspace_wallets(id, ws_id, name, currency) values
   (pg_temp.fbc(20), pg_temp.fbc(10), 'Local', 'VND'),
   (pg_temp.fbc(21), pg_temp.fbc(10), 'Dollars', 'USD'),
   (pg_temp.fbc(22), pg_temp.fbc(12), 'Local', 'VND'),
-  (pg_temp.fbc(23), pg_temp.fbc(12), 'Euros', 'EUR');
-delete from public.workspace_configs where ws_id = pg_temp.fbc(12) and id = 'DEFAULT_CURRENCY';
+  (pg_temp.fbc(23), pg_temp.fbc(12), 'Euros', 'EUR'),
+  (pg_temp.fbc(24), pg_temp.fbc(13), 'Local', 'VND');
+delete from public.workspace_configs where ws_id in (pg_temp.fbc(12), pg_temp.fbc(13)) and id = 'DEFAULT_CURRENCY';
 insert into public.wallet_transactions(wallet_id, amount, taken_at) values
   (pg_temp.fbc(20), -5000000, '2026-12-05 05:00:00+00');
 
 insert into public.finance_budgets(id, ws_id, name, amount, period, start_date, wallet_id) values
   (pg_temp.fbc(33), pg_temp.fbc(11), 'No wallets', 100, 'monthly', '2026-12-01', null),
   (pg_temp.fbc(38), pg_temp.fbc(10), 'Dong wallet', 100, 'monthly', '2026-12-01', pg_temp.fbc(20)),
-  (pg_temp.fbc(39), pg_temp.fbc(12), 'No workspace currency', 100, 'monthly', '2026-12-01', null);
+  (pg_temp.fbc(39), pg_temp.fbc(12), 'No workspace currency', 100, 'monthly', '2026-12-01', null),
+  (pg_temp.fbc(40), pg_temp.fbc(13), 'Only the wallet names one', 5000000, 'monthly', '2026-12-01', null);
 insert into public.finance_budgets(id, ws_id, name, amount, period, start_date, currency) values
   (pg_temp.fbc(30), pg_temp.fbc(10), 'Entered in dong', 5000000, 'monthly', '2026-12-01', 'VND'),
   (pg_temp.fbc(31), pg_temp.fbc(10), 'Entered in dollars', 300, 'monthly', '2026-12-01', 'USD'),
@@ -49,7 +52,8 @@ insert into public.finance_budgets(id, ws_id, name, amount, period, start_date, 
 -- What an application that sends no currency shows next to the limit.
 select is(pg_temp.budget_currency(33), 'JPY', 'a budget without a currency takes the one of the workspace');
 select is(pg_temp.budget_currency(38), 'USD', 'also when its wallet uses another one');
-select is(pg_temp.budget_currency(39), 'USD', 'and dollars when the workspace sets none');
+select is(pg_temp.budget_currency(40), 'VND', 'without one it takes the currency of the Finance totals');
+select is(pg_temp.budget_currency(39), 'USD', 'and dollars when nothing names a currency');
 select is(pg_temp.budget_currency(31), 'USD', 'a currency that is sent stays');
 
 -- The first expense in dollars makes the report currency USD.
@@ -90,9 +94,9 @@ select results_eq(
   $$ select currency, is_over_budget, is_incomplete from public.get_budget_status(pg_temp.fbc(10)) where budget_id = pg_temp.fbc(30) $$,
   $$ values ('VND', true, false) $$, 'the limit still warns after the report currency changed');
 insert into public.finance_budgets(id, ws_id, name, amount, period, start_date)
-values (pg_temp.fbc(37), pg_temp.fbc(10), 'From an older application', 10, 'monthly', '2026-12-01');
+values (pg_temp.fbc(37), pg_temp.fbc(13), 'From an older application', 10, 'monthly', '2026-12-01');
 reset role;
-select is(pg_temp.budget_currency(37), 'USD', 'the Finance API can save a budget without a currency');
+select is(pg_temp.budget_currency(37), 'VND', 'the Finance API can save a budget without a currency');
 
 select throws_ok(
   $$ update public.finance_budgets set currency = null where id = pg_temp.fbc(30) $$,

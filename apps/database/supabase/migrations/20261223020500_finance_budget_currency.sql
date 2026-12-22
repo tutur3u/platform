@@ -12,13 +12,15 @@
 -- Requires 20261223012000_finance_budget_current_period.sql.
 --
 -- An application that does not send a currency keeps working: a new budget takes
--- the workspace currency, which those applications show next to the limit. Safe to
--- apply again: a stored currency stays.
+-- the workspace currency, which those applications show next to the limit, or the
+-- report currency when the workspace sets none. Safe to apply again: a stored
+-- currency stays.
 -- Rollback: apps/database/rollbacks/20261223020500_finance_budget_currency.rollback.sql
 set local lock_timeout = '5s';
 
 alter table public.finance_budgets add column if not exists currency text;
 
+-- tuturuuu: reviewed(dynamic-sql-review): fills finance_budgets.currency, no dynamic statement
 do $$
 declare
   filled bigint;
@@ -27,19 +29,25 @@ declare
 begin
   -- A budget whose used wallets, or else all its wallets, share a currency gets
   -- that one. The others get the report currency, which is USD when nothing names
-  -- one. The notice counts each kind, so that somebody can check them.
-  select count(*),
-    count(*) filter (where covered.used = 1 or covered.named = 1),
-    count(*) filter (
+  -- one. The notice counts each kind, so that somebody can check them. Budgets with
+  -- the same wallet are looked up once.
+  select coalesce(sum(budget.budgets), 0),
+    coalesce(sum(budget.budgets) filter (where covered.used = 1 or covered.named = 1), 0),
+    coalesce(sum(budget.budgets) filter (
       where covered.used = 0 and covered.named <> 1 and not exists (
         select 1 from public.workspace_configs config
         where config.ws_id = budget.ws_id
           and config.id = 'DEFAULT_CURRENCY'
           and upper(btrim(config.value)) ~ '^[A-Z]{3}$'
       )
-    )
+    ), 0)
   into filled, by_wallet, unnamed
-  from public.finance_budgets budget
+  from (
+    select ws_id, wallet_id, count(*) as budgets
+    from public.finance_budgets
+    where currency is null
+    group by ws_id, wallet_id
+  ) budget
   cross join lateral (
     select count(distinct upper(wallet.currency)) as named,
       count(distinct upper(wallet.currency)) filter (
@@ -51,13 +59,11 @@ begin
     from private.workspace_wallets wallet
     where wallet.ws_id = budget.ws_id
       and (budget.wallet_id is null or wallet.id = budget.wallet_id)
-  ) covered
-  where budget.currency is null;
+  ) covered;
 
   -- With one wallet given, the report currency is the currency of that wallet.
-  update public.finance_budgets budget
-  set currency = report.currency
-  from (
+  -- Materialized, so that it is worked out once per wallet and not per budget.
+  with report as materialized (
     select missing.ws_id, missing.wallet_id,
       private.finance_report_currency(
         missing.ws_id,
@@ -67,7 +73,10 @@ begin
       select distinct ws_id, wallet_id
       from public.finance_budgets where currency is null
     ) missing
-  ) report
+  )
+  update public.finance_budgets budget
+  set currency = report.currency
+  from report
   where report.ws_id = budget.ws_id
     and report.wallet_id is not distinct from budget.wallet_id
     and budget.currency is null;
@@ -90,8 +99,8 @@ alter table public.finance_budgets
 comment on column public.finance_budgets.currency is
   'Currency of amount, and of the spending that private.get_finance_budget_periods compares with it. Set once, when the budget is created.';
 
--- The workspace currency, or USD, is what an application without this column shows
--- next to the limit. The report currency can be another one.
+-- The workspace currency is what an application without this column shows next to
+-- the limit. Without one, the limit is in the currency of the Finance totals.
 create or replace function private.set_finance_budget_currency()
 returns trigger
 language plpgsql
@@ -107,7 +116,7 @@ begin
         and config.id = 'DEFAULT_CURRENCY'
         and upper(btrim(config.value)) ~ '^[A-Z]{3}$'
     ),
-    'USD'
+    private.finance_report_currency(new.ws_id)
   );
   return new;
 end;
