@@ -9,6 +9,15 @@ export interface Version { version: string; en: string; vi: string; notes: Note[
 /** What each version brought, the newest first. */
 export const VERSIONS: readonly Version[] = [
   {
+    version: '0.6.2',
+    en: 'More of your records in the first answer',
+    vi: 'Câu trả lời đầu tiên dùng nhiều bản ghi hơn',
+    notes: [
+      { to: '/chat', en: 'With a model from OpenAI, Anthropic or Google, the first question of a chat reads more of your matching records.',
+        vi: 'Với mô hình của OpenAI, Anthropic hoặc Google, câu hỏi đầu tiên của cuộc trò chuyện đọc nhiều bản ghi phù hợp hơn.' },
+    ],
+  },
+  {
     version: '0.6.1',
     en: 'A chat that looks things up, takes files and can change records',
     vi: 'Trò chuyện biết tra cứu, nhận tệp và sửa bản ghi',

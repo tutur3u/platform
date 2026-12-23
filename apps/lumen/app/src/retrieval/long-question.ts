@@ -70,9 +70,10 @@ function strengthOf(corpus: Rarity, query: QueryProfile, { doc, start, end, path
  * a few everyday words with it fill every place, and a small model loses the right one among them.
  * Records of one name that the question uses stay or go together, as nothing says which of them is meant.
  * `beside` are others already found, which set the measure too. A short question keeps its order.
+ * A query that also takes `weaker` ones gets all of them, for a model with room to spare.
  */
 export function strongest<Item extends Place>(corpus: Rarity, query: QueryProfile, ranked: Item[], beside: readonly Place[] = []): Item[] {
-  if (!isLong(query)) return ranked;
+  if (!isLong(query) || query.weaker) return ranked;
   const read = ranked.slice(0, READ).map((item, index) => ({ item, index, strength: strengthOf(corpus, query, item) }));
   const best = Math.max(0, ...read.map(({ strength }) => strength), ...beside.map((item) => strengthOf(corpus, query, item)));
   const strong = ({ strength }: { strength: number }) => strength >= best * CUT;

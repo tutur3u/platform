@@ -57,3 +57,16 @@ test('two records of one name are found together, however many other words one o
     for (const method of searches) expect([ask, method, search(ask, method, 20).map(({ id }) => id).sort()]).toEqual([ask, method, ['a', 'b']]);
   }
 });
+
+test('weaker matches come only when they are asked for', () => {
+  const opening = { id: 'opening', title: 'Minutes', text: 'Budget was fine.\n\nCopper Lantern now opens on 19 June.' };
+  const letters = Array.from({ length: 5 }, (_, n) => ({ id: `letter${n}`, title: `Diary ${n}`,
+    text: `A letter came on day ${n}.\nThe accountant was out.\nIt rained all afternoon.\nOne glove is missing.` }));
+  const search = prepare([...letters, opening, ...lunches]);
+  const ask = 'I am writing a letter to my accountant this afternoon and one thing is missing. When does Copper Lantern open now? Thanks a lot for looking it up.';
+  for (const method of searches) {
+    expect(search(ask, method, 20).map(({ id }) => id)).toEqual(['opening']);
+    // Records that share no word with the question still stay out.
+    expect(search(ask, method, 20, [], true).map(({ id }) => id).sort()).toEqual([...letters.map(({ id }) => id), 'opening'].sort());
+  }
+});

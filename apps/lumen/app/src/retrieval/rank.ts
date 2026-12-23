@@ -217,17 +217,17 @@ function runHybrid(
 
 export function prepare(
   documents: Document[],
-): (question: string, method: Method, limit: number, vectorIds?: string[]) => Hit[] {
+): (question: string, method: Method, limit: number, vectorIds?: string[], weaker?: boolean) => Hit[] {
   const corpus = buildPreparedCorpus(documents);
 
-  return (question: string, method: Method, limit: number, vectorIds?: string[]): Hit[] => {
+  return (question: string, method: Method, limit: number, vectorIds?: string[], weaker = false): Hit[] => {
     if (!Number.isFinite(limit) || limit <= 0 || corpus.indexedDocs.length === 0) return [];
     const effectiveLimit = Math.floor(limit);
     if (effectiveLimit <= 0) return [];
 
     if (method === 'classic') return runClassic(corpus, effectiveLimit, vectorIds);
 
-    const query = withSentences(question, buildQueryProfile(question));
+    const query = { ...withSentences(question, buildQueryProfile(question)), weaker };
     const hits = method === 'lexical' ? runLexicalSearch(corpus, query, effectiveLimit)
       : method === 'outline' ? runOutlineSearch(corpus, query, effectiveLimit)
         : runHybrid(corpus, query, question, effectiveLimit, vectorIds);

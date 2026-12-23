@@ -1,7 +1,7 @@
 import type { Collection, StoredRecord, Store } from '../db/store';
 import { plainWords } from '../find/match';
 import { documentOf } from './document';
-import { type EvidenceSize, evidenceSize, mix, passageOf } from './pick';
+import { type EvidenceSize, evidenceSize, mix, passageOf, WIDE_TOKENS } from './pick';
 import { prepare } from './rank';
 import type { Hit, Method } from './types';
 
@@ -13,6 +13,8 @@ const FEW = 8;
 const LINKED_ONLY = 2;
 /** Records that fit the question best and stay ahead of those that only changed in the time it asks about. */
 const BEST = 3;
+/** What a record takes besides its text, such as its number, its dataset and its title. */
+const BESIDE = 150;
 
 export interface EvidenceOptions {
   /** The context length of the model, when it is known. */
@@ -46,6 +48,14 @@ export interface Evidence {
   links: Map<string, string[]>;
 }
 
+export interface FoundEvidence extends Evidence {
+  /**
+   * The same records with more around them, for a model with room to spare: longer passages of the matches, then weaker
+   * matches, up to about `chars` in all. It only estimates what a request takes, so the caller checks that nothing got lost.
+   */
+  widen: (chars: number) => Evidence;
+}
+
 /** The records whose title stands in the question, one for each title: of several with the same one, the first given. */
 export function namedBy<T>(question: string, records: readonly T[], titleOf: (record: T) => string): T[] {
   let text = plainWords(question);
@@ -66,7 +76,7 @@ const unique = (records: readonly StoredRecord[]) => [...new Map(records.map(rec
 const lengthOf = (record: StoredRecord) => JSON.stringify(record.data).length;
 
 /** Chooses what a model reads for a question: passages by words and by meaning, from different kinds of records, then what they link to. */
-export function evidenceFor(store: Store, records: StoredRecord[], question: string, method: Exclude<Method, 'classic'>, vectors: string[], options: EvidenceOptions = {}): Evidence {
+export function evidenceFor(store: Store, records: StoredRecord[], question: string, method: Exclude<Method, 'classic'>, vectors: string[], options: EvidenceOptions = {}): FoundEvidence {
   const { whole = false, closed = false, first = [], others = [], order = (matches: StoredRecord[]) => matches } = options;
   const size = evidenceSize(options.tokens);
   const available = new Map(records.map(record => [record.id, record]));
@@ -102,7 +112,41 @@ export function evidenceFor(store: Store, records: StoredRecord[], question: str
     if ((whole || !hit) && lengthOf(record) <= each) continue;
     hits.set(record.id, passageOf(document(record), hit ?? { start: 0, end: 0, path: [], score: 0 }, each, closed ? each : undefined));
   }
-  return { selected, lead: lead.length, matched: new Set([...matches, ...named, ...(closed ? records : [])].map(({ id }) => id)), hits, links: options.links ? linked(store, selected, document, question, vectors, size, hits) : new Map() };
+  const links = options.links ? linked(store, selected, document, question, vectors, size, hits) : new Map<string, string[]>();
+  const evidence = { selected, lead: lead.length, matched: new Set([...matches, ...named, ...(closed ? records : [])].map(({ id }) => id)), hits, links };
+  const wide = evidenceSize(WIDE_TOKENS);
+  let ranking: Hit[] | undefined;
+  /** What matches the question less. Read once, however often it is widened. */
+  const weaker = () => ranking ??= search(question, method, wide.records * 3, vectors, true).filter(hit => available.has(hit.id));
+  const widen = (chars: number): Evidence => {
+    const [more, passages] = [[...selected], new Map(hits)];
+    const sent = new Set([...selected.map(({ id }) => id), ...[...links.values()].flat()]);
+    let free = chars;
+    for (const id of sent) free -= (hits.get(id)?.excerpt.length ?? lengthOf(available.get(id) ?? store.getRecord(id))) + BESIDE;
+    for (const hit of found) {
+      const now = passages.get(hit.id);
+      if (!now) continue;
+      const longer = passageOf(document(available.get(hit.id)!), hit, wide.each);
+      const grown = longer.excerpt.length - now.excerpt.length;
+      if (grown <= 0 || grown > free) continue;
+      passages.set(hit.id, longer);
+      free -= grown;
+    }
+    // They come after everything else. A small model would lose the right record among them, so it never gets them.
+    const left = wide.records - selected.length;
+    const rest = left > 0 && free > size.each ? weaker().filter(({ id }) => !sent.has(id)) : [];
+    for (const hit of mix(rest, left, item => available.get(item.id)!.collectionId)) {
+      const record = available.get(hit.id)!;
+      const passage = passageOf(document(record), hit, size.each);
+      if (passage.excerpt.length + BESIDE > free) continue;
+      passages.set(record.id, passage);
+      more.push(record);
+      free -= passage.excerpt.length + BESIDE;
+    }
+    return { ...evidence, selected: more, hits: passages };
+  };
+  // Records the person chose share all of the room already.
+  return { ...evidence, widen: closed ? () => evidence : widen };
 }
 
 function fits(records: readonly StoredRecord[], most: number) {

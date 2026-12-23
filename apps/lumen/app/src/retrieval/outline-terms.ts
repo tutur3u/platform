@@ -39,6 +39,8 @@ export type QueryProfile = {
   sig: Sig;
   /** The words of each sentence, for a long question. */
   sentences?: number[][];
+  /** Also finds what matches a long question far less than the best. */
+  weaker?: boolean;
 };
 
 const EN_STOPWORDS = new Set([

@@ -356,7 +356,8 @@ export function openConversation(store: Store, turns: readonly EarlierTurn[], op
       const { connections } = build(given, periods);
       let used = 0;
       const room = connections.findIndex((line) => (used += size(line) + 1) > most);
-      return room < 0 ? given : { ...given, connections: room };
+      const cut = room < 0 ? connections.length : room;
+      return room < 0 && cut < EDGES ? given : { ...given, connections: cut };
     },
     /** All messages with the new question last. Every record is looked at again now, as time can pass while a question is prepared. */
     write: (next: Given, periods: readonly Period[] = []) => (built = build(next, periods)),

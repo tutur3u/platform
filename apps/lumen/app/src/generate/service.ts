@@ -17,9 +17,10 @@ import type { UsageCharge, UsageOperation } from '../usage/types';
 import { generationErrorCode, logAiCall } from './ai-logging';
 import { keptWith, recall } from '../mind/recall';
 import { NOTHING_RULE, ORGANIZATION_RULE, organizationLens } from '../profile/lens';
-import { evidenceFor, type EvidenceOptions } from '../retrieval/context';
+import { type Evidence, evidenceFor, type EvidenceOptions } from '../retrieval/context';
 import { pageContext } from '../chat-page/context';
 import type { PageRef } from '../chat-page/types';
+import { SPARE_CHARS } from '../retrieval/pick';
 import { searchPool } from '../retrieval/pool';
 import { methods } from '../retrieval/types';
 import { CHANGED, changedRecords } from '../facts/changes';
@@ -38,6 +39,7 @@ import { emptyFields } from './empty-fields';
 import { followUp, newEvidence, withConversation } from './follow-up';
 import { recordAccess, type Through } from './record-access';
 import { growsWith } from './request-kind';
+import { widest } from './widest';
 import { sentBefore } from './sent-before';
 import { type AskChoice, type ModelSetting, modelSetting, noneErased, stillChosen, turnedOff } from './chosen-model';
 import { askMessages } from './ask-message';
@@ -147,9 +149,8 @@ export class GenerationService {
   }
 
   /**
-   * The generators and whether each is ready. No saved key is read for this. A
-   * readiness that takes longer than the bound (a local server that hangs) is
-   * reported as not ready and still being checked.
+   * The generators and whether each is ready. No saved key is read for this. A readiness that takes longer than
+   * the bound (a local server that hangs) is reported as not ready and still being checked.
    */
   async providers() {
     return Promise.all(
@@ -548,25 +549,33 @@ export class GenerationService {
         others: ids ? records : follow ? byDate(relevant).slice(0, 20) : method === 'classic' ? mergeRecords(byDate(relevant), lens.order(records)) : lens.order(records).slice(0, 20) });
       // A follow-up is also searched for with what the last answer was about. What was sent before is not sent again.
       const matched = follow && !ids ? withConversation(own, search(follow.search, searchPool(follow.search, [], allowed(newest), ASK.searched), [], {}), lens.placed) : own;
-      const found = page?.first(matched, { budget, tokens: contextTokens }) ?? matched;
-      const asked = new Set(matched.selected.map(({ id }) => id));
-      // In a small dataset every question gets all records. One that so far only came along has to be matched to bring more.
-      const cameAlong = (id: string) => !matched.matched.has(id) && talk.came(id);
-      /** Whether the question alone would not send this record now. Then it names nothing from outside the datasets of the chat. */
-      const closed = (id: string) => page?.brings(id) || !asked.has(id) || cameAlong(id);
-      const holds = (record: StoredRecord) => talk.holds(record, found.hits.get(record.id), periods, changedThen.has(record.id), closed(record.id));
       const renewed = talk.changed();
       const readable = access();
-      const reached = new Map([...found.links].map(([from, ids]) => [from, cameAlong(from) ? ids.filter((id) => readable.inScope(id)) : ids] as const).filter(([, ids]) => ids.length));
-      const near = duplicateLook(this.store, { question, found: [...found.selected, ...[...talk.ids].flatMap((id) => readable.read(id) ?? [])], about: talk.about }, access);
-      const { selected, lead, hits, links, before } = newEvidence(this.store, { ...found, links: reached }, [...renewed, ...near.bring.filter((record) => !holds(record))], holds, contextTokens, talk.used());
-      const context = selected.length || before.size ? askContext(this.store, selected, singleCollection?.id, expand && links, hits, budget, { periods, changed: changedThen, lead, language: words }, lens,
-        talk.ids.size ? { holds, links: before } : undefined, page?.mayName) : { numbered: [], sent: [], left: budget?.most ?? ASK.chars };
-      const given = talk.given(context.numbered.map(({ id }, at) => {
-        const hit = hits.get(id);
-        return { id, version: talk.version(id), ...context.sent[at], ...(hit ? { part: talk.part(this.store.getRecord(id), hit) } : {}), ...(periods.length ? { dated: true as const } : {}),
-          ...(!context.sent[at]?.from && closed(id) && (page?.brings(id) || talk.paged(id)) ? { page: true as const } : {}) };
-      }), agenda.ids.filter((id) => !context.numbered.some((item) => item.id === id)), now, periods, budget ? { ...budget, most: context.left } : { ...inCharacters, most: context.left }, words);
+      /** Which records may be the same thing. It is about what the plain request found, so more matches never take its place. */
+      let near: ReturnType<typeof duplicateLook> | undefined;
+      /** What goes out with this evidence, as far as the room goes. */
+      const gather = (matched: Evidence) => {
+        const found = page?.first(matched, { budget, tokens: contextTokens }) ?? matched;
+        const asked = new Set(matched.selected.map(({ id }) => id));
+        // In a small dataset every question gets all records. One that so far only came along has to be matched to bring more.
+        const cameAlong = (id: string) => !matched.matched.has(id) && talk.came(id);
+        /** Whether the question alone would not send this record now. Then it names nothing from outside the datasets of the chat. */
+        const closed = (id: string) => page?.brings(id) || !asked.has(id) || cameAlong(id);
+        const holds = (record: StoredRecord) => talk.holds(record, found.hits.get(record.id), periods, changedThen.has(record.id), closed(record.id));
+        const reached = new Map([...found.links].map(([from, ids]) => [from, cameAlong(from) ? ids.filter((id) => readable.inScope(id)) : ids] as const).filter(([, ids]) => ids.length));
+        const twins = near ??= duplicateLook(this.store, { question, found: [...found.selected, ...[...talk.ids].flatMap((id) => readable.read(id) ?? [])], about: talk.about }, access);
+        const { selected, lead, hits, links, before } = newEvidence(this.store, { ...found, links: reached }, [...renewed, ...twins.bring.filter((record) => !holds(record))], holds, contextTokens, talk.used());
+        const context = selected.length || before.size ? askContext(this.store, selected, singleCollection?.id, expand && links, hits, budget, { periods, changed: changedThen, lead, language: words }, lens,
+          talk.ids.size ? { holds, links: before } : undefined, page?.mayName) : { numbered: [], sent: [], left: budget?.most ?? ASK.chars };
+        const given = talk.given(context.numbered.map(({ id }, at) => {
+          const hit = hits.get(id);
+          return { id, version: talk.version(id), ...context.sent[at], ...(hit ? { part: talk.part(this.store.getRecord(id), hit) } : {}), ...(periods.length ? { dated: true as const } : {}),
+            ...(!context.sent[at]?.from && closed(id) && (page?.brings(id) || talk.paged(id)) ? { page: true as const } : {}) };
+        }), agenda.ids.filter((id) => !context.numbered.some((item) => item.id === id)), now, periods, budget ? { ...budget, most: context.left } : { ...inCharacters, most: context.left }, words);
+        return { found, near: twins, hits, before, context, given };
+      };
+      // A provider's model has room for more. With a page or an earlier answer in the request, that room is shared with them.
+      const { found, near: twins, hits, before, context, given } = widest(generator.local || page || follow ? [] : SPARE_CHARS, gather(matched), (chars) => gather(own.widen(chars)));
       if (trace) trace.activity.given = given;
       const had = new Set([...before.keys(), ...context.numbered.map(({ id }) => id), ...talk.ids]);
       const left = new Set([...found.selected.slice(0, found.lead).map(({ id }) => id), ...written].filter((id) => !had.has(id))).size;
@@ -576,7 +585,7 @@ export class GenerationService {
       const compose = (background = '', outline?: string) => askMessages(this.store, talk.write(given, periods), {
         question, locale, now, today, agenda, lens, collections, chosen: ids && records.length, renewed: renewed.map(({ id }) => id),
         rules: { collection: singleCollection, outline, periods, elsewhen, changed: changed.length > 0, left },
-        page: page && ((numberOf) => { shown = page.shows(pictures, numberOf); return page.lines(numberOf); }), duplicates: near.lines, empty: (numberOf) => emptyFields(this.store, question, [...talk.ids], access(), numberOf, words),
+        page: page && ((numberOf) => { shown = page.shows(pictures, numberOf); return page.lines(numberOf); }), duplicates: twins.lines, empty: (numberOf) => emptyFields(this.store, question, [...talk.ids], access(), numberOf, words),
         ...(plain ? { plain: { excerpts: method !== 'classic' || hits.size > 0 } } : {}),
       }, background);
       let sent = compose();

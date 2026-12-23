@@ -14,6 +14,13 @@ export interface EvidenceSize {
 
 /** Sizes for the windows local models were tested with, up to twice as much for a model with far more room. */
 const TESTED_TOKENS = 32_768;
+/** For a provider's model, which names no window because it is far larger than one question needs. */
+export const WIDE_TOKENS = 2 * TESTED_TOKENS;
+/**
+ * What the records may take there in all, the most first. The request holds 40,000 characters. Facts, names and marks around
+ * the records take some of it, so the next one is tried when with that much a record or a fact would be left out.
+ */
+export const SPARE_CHARS = [37_500, 30_000, 23_000, 16_000] as const;
 
 export function evidenceSize(tokens = TESTED_TOKENS): EvidenceSize {
   const more = Math.min(2, Math.max(1, tokens / TESTED_TOKENS));
