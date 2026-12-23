@@ -31,6 +31,18 @@ export const chatQueryKeys = {
     [...chatQueryKeys.all(wsId), 'directory', query] as const,
   friendRequests: (wsId: string) =>
     [...chatQueryKeys.all(wsId), 'friend-requests'] as const,
+  /** Outside 'conversations': looking one up reads the whole list. */
+  linkedConversation: (
+    wsId: string,
+    conversationId: string,
+    scope: 'all' | 'external'
+  ) =>
+    [
+      ...chatQueryKeys.all(wsId),
+      'linked-conversation',
+      conversationId,
+      scope,
+    ] as const,
   linkPreviews: (wsId: string, conversationId: string, urls: string[]) =>
     [
       ...chatQueryKeys.all(wsId),

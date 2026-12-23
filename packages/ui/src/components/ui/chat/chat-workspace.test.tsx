@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ChatWorkspace } from './chat-workspace';
@@ -24,6 +25,7 @@ vi.mock('./hooks', () => {
       onlineConversationIds: new Set(),
       typingConversationIds: new Set(),
     }),
+    useCreateChatConversation: idle,
     useDeleteChatConversation: idle,
     useDeleteChatMessage: idle,
     useGenerateChatConversationTitle: idle,
@@ -58,6 +60,7 @@ vi.mock('./chat-sidebar', () => ({
 vi.mock('./chat-workspace-header', () => ({
   ChatHeader: () => null,
   EmptyConversationState: () => null,
+  LinkedConversationState: () => null,
 }));
 vi.mock('./create-conversation-dialog', () => ({
   CreateConversationDialog: () => null,
@@ -89,6 +92,14 @@ beforeEach(() => {
 
 afterEach(() => vi.restoreAllMocks());
 
+function open(userId: string) {
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <ChatWorkspace currentUserId={userId} wsId="ws" />
+    </QueryClientProvider>
+  );
+}
+
 function show() {
   visibility = 'visible';
   act(() => {
@@ -97,7 +108,7 @@ function show() {
 }
 
 it('marks the open conversation as read only once someone can see it', () => {
-  render(<ChatWorkspace currentUserId="me" wsId="ws" />);
+  open('me');
   expect(state.mark).not.toHaveBeenCalled();
   show();
   expect(state.mark).toHaveBeenCalledTimes(1);
@@ -105,7 +116,7 @@ it('marks the open conversation as read only once someone can see it', () => {
 });
 
 it('never marks a conversation the person is not a member of', () => {
-  render(<ChatWorkspace currentUserId="someone-else" wsId="ws" />);
+  open('someone-else');
   show();
   expect(state.mark).not.toHaveBeenCalled();
 });
