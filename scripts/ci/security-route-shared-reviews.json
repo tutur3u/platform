@@ -73,7 +73,6 @@
       "7e157d081089655e5884f44ae10ac240df9bb7aa6cc907d1ccdadd0430d52a05  packages/ai/src/memory/workspace.ts",
       "3c3f7e23b3f2d4daa404fc70d5b109846a04f35ca3b1049e1881e31dcbf766c5  packages/ai/src/routing/legacy-provider-policy.ts",
       "599cdcd17ab8e27fae3809f18ca404564f2ca2bbf79495e0fe55b1e23d083cad  packages/auth/src/app-coordination.ts",
-      "a49d2d1f8e7895c6f65d31ab40b8511b8aa69e9a07381678b43e5c6cf15142e0  packages/auth/src/app-redeem-proof.ts",
       "87f3339229c899ca5be1fd585d09dd1242df1a2c4fbcc513b611622b896f230b  packages/auth/src/app-session-policy.ts",
       "14755299e45a5620cbce3fd1eaef6c011ddfa0bbcd8ef5500e8e9cb293351992  packages/auth/src/app-session-user.ts",
       "11211ca637eca42648e490c02cdaa69f59a1b4bd43449bf76cd0674efe31c7d6  packages/auth/src/cli-session.ts",
@@ -237,6 +236,15 @@
       "bd5b5aa1d33919c5a2ded2c18bba73e47a3ab4adbc2e066e73dad84576c11763  packages/realtime/src/meet/event-room-policy-ticket.ts",
       "b043b3ec2e28b35160f3aec6eba23e5c5c53178b538fc9ceb331799a010c382a  packages/utils/src/build-info-route.ts",
       "4993a0331dc2e44964def0fdf69a4c6a1042c16117e54cf71bfc6142d06214a7  packages/utils/src/platform-release.ts"
+    ]
+  },
+  {
+    "scope": "Shared files that signed-in routes rely on. A review here holds for every route that names the file.",
+    "reviewer": "independent reviewers (desktop code target)",
+    "reviewed": "2026-12-23",
+    "review_by": "2027-01-21",
+    "files": [
+      "ecbb3c53cba70bddafa41cb01b18a7c414a7c5882326ec41dc8e1992864b8791  packages/auth/src/app-redeem-proof.ts"
     ]
   }
 ]
