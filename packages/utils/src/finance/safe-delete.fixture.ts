@@ -128,13 +128,17 @@ export function createDeleteClient(
       .eq('ws_id', args.p_ws_id);
   };
 
-  /** Without the database function, callers delete the rows directly. */
+  /**
+   * Without the database function, callers delete the rows directly. No row
+   * here belongs to a certificate.
+   */
   const privateRpc = async (name: string) => ({
     data: null,
-    error: errors[`rpc ${name}`] ?? {
-      code: 'PGRST202',
-      message: `${name} not found`,
-    },
+    error:
+      errors[`rpc ${name}`] ??
+      (name === 'lookup_finance_instrument_transaction_link'
+        ? null
+        : { code: 'PGRST202', message: `${name} not found` }),
   });
 
   const client = { from, rpc, schema: () => ({ from, rpc: privateRpc }) };

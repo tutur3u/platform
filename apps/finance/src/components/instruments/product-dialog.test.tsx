@@ -57,6 +57,12 @@ vi.mock('@tuturuuu/ui/select', () => ({
   SelectValue: () => null,
 }));
 
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+} as unknown as typeof ResizeObserver;
+
 const PRODUCT: InstrumentProduct = {
   currency: 'VND',
   day_count_basis: 365,
