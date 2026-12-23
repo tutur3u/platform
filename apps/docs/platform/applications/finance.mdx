@@ -674,7 +674,8 @@ the current month bill present or late attendance, while future prepaid months
 use planned sessions. When the
 setting is off, every planned session in the coverage months is billable,
 regardless of the student's attendance. Completed paid months remain visible in
-the preview but cannot be billed again.
+the preview but cannot be billed again. Neither count goes past a class's
+[last day](#marks-without-a-lesson-and-a-classs-first-and-last-day).
 
 The planned session count includes scheduled records and the group's recurring
 occurrences in the selected coverage period, even when those future occurrences
@@ -886,6 +887,49 @@ midnight, standard invoices, workspace isolation, the permission guard and
 Pending row months) and `apps/database/supabase/tests/subscription-coverage.sql`.
 Rollback restores the previous definition with
 `apps/database/rollbacks/20261026172000_pending_tuition_legacy_floor_before_first_explicit_month.rollback.sql`.
+
+#### Marks without a lesson, and a class's first and last day
+
+Decision: one attended lesson is billed once, and nothing outside the class's
+own days is billed. The rules ship in
+`20261223050000_pending_tuition_ignore_marks_without_lesson.sql` and
+`20261223050100_pending_tuition_class_days_in_workspace_time.sql`.
+
+- **Marks without a lesson:** a student can have a mark on a lesson and another
+  mark for the same class and day that names no lesson. The mark without a
+  lesson counts when the student has no lesson mark in that class that day, or
+  when the class still has a scheduled lesson that day without a mark for them.
+  It counts at most once a day. A lesson marked twice is billed once, a lesson
+  marked absent is not billed, and a second lesson attended the same day is
+  billed even when its mark names no lesson. Canceled lessons and repeating
+  lessons that are not saved yet do not count as an open lesson.
+- **Class days:** a class's start and end date are calendar days in the
+  workspace's time zone, or Vietnam time when the workspace has not chosen one.
+  A date saved at exactly 00:00 UTC, as Teach and the phone app do, stays that
+  day in every time zone.
+- **Last day:** lessons and marks count up to and including the end date. A
+  class that ends on 1 August owes at most its lessons of 1 August for that
+  month, and a class that ended mid-month owes nothing for the days after it.
+  This applies to attendance billing and to planned-session billing. A class
+  without an end date has no limit.
+- **Scope:** every surface that reads `get_pending_invoices_base`, and the
+  subscription context that fills the invoice form. The form can therefore show
+  a lower count for a month that is already paid; the invoice itself does not
+  change.
+- **Paid months:** the rules are applied when owed months are worked out. They
+  change no saved mark, invoice or payment, and a month covered by a completed
+  invoice is left out first.
+- **Exception:** joining dates and the current month still use Vietnam time.
+- **Release order:** the Finance, web and Contacts code goes live before or
+  together with the second migration, so the invoice form and the Pending tab
+  agree. The second migration builds on the first; undo it first.
+
+Regression coverage: `apps/database/supabase/tests/pending-tuition-lesson-marks.sql`,
+`apps/database/supabase/tests/pending-tuition-class-days.sql`,
+`packages/users-core/src/lib/user-groups/counted-marks.test.ts`,
+`packages/utils/src/class-day.test.ts` and the Finance subscription context
+route test. The Rust port of the subscription context does not have these rules
+yet and must gain them before it serves production.
 
 ### Exchange-rate session boundary
 
