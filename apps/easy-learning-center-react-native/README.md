@@ -48,10 +48,16 @@ client values. Release builds refuse sign-in until all are set, with HTTPS URLs:
 
 The app calls only EASY parent API v1 (`/api/v1/partners/easy/parent/...`) with
 the parent's Bearer token. Responses stay in memory and are cleared on child
-switch, sign-out, account change, authorization loss and any failed refresh. The
-session lives in the iOS keychain or Android keystore. If the server is
+switch, sign-out, account change, authorization loss and any failed refresh. They
+load again whenever the parent returns to the app. The session lives in the iOS
+keychain or Android keystore, and the first launch after an iOS reinstall removes
+the earlier one. If the server is
 unreachable when an expired session needs a refresh, the app keeps the session
 and loads no data until the refresh succeeds.
+
+The app switcher does not show child data: iOS covers the screen, and Android 13
+and later do not store it. Android 12 and earlier still show the last screen.
+Screenshots stay allowed.
 
 ## Release signing
 

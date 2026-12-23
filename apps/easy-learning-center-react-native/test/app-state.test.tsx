@@ -1,7 +1,17 @@
 // Synthetic fixtures only. No real people, IDs or accounts.
 import { act, fireEvent, screen } from '@testing-library/react-native';
 import { AppState, type AppStateStatus, Platform } from 'react-native';
-import { FakeAuth, parent, renderApp } from './fakes';
+import { CHILDREN_PATH } from '../src/data/parent-api';
+import {
+  childA,
+  childPath,
+  detailJson,
+  FakeAuth,
+  json,
+  parent,
+  renderApp,
+  status,
+} from './fakes';
 
 const listeners = new Set<(state: AppStateStatus) => void>();
 let listen: jest.SpyInstance;
@@ -75,5 +85,48 @@ describe('app switcher', () => {
     } finally {
       os.restore();
     }
+  });
+});
+
+describe('returning to the app', () => {
+  const reads = (app: Awaited<ReturnType<typeof openHome>>) =>
+    app.backend.requests.filter(({ path }) => path === CHILDREN_PATH).length;
+
+  test('drops what the center withdrew meanwhile', async () => {
+    const app = await openHome();
+    app.backend.routes[childPath(childA)] = () =>
+      json(detailJson(childA, { empty: true }));
+    await go('background');
+    expect(reads(app)).toBe(1);
+    await go('active');
+    expect(await screen.findByText('No results yet')).toBeOnTheScreen();
+    expect(screen.queryByText('Reading')).toBeNull();
+    expect(reads(app)).toBe(2);
+  });
+
+  test('shows no old data when the refresh fails', async () => {
+    const app = await openHome();
+    app.backend.routes[CHILDREN_PATH] = () => status(503);
+    await go('background');
+    await go('active');
+    expect(await screen.findByText(/unavailable right now/)).toBeOnTheScreen();
+    expect(screen.queryByText('Reading')).toBeNull();
+  });
+
+  test('signs out when the session ended meanwhile', async () => {
+    const app = await openHome();
+    app.backend.routes[CHILDREN_PATH] = () => status(401);
+    await go('background');
+    await go('active');
+    expect(await screen.findByText('Parent sign in')).toBeOnTheScreen();
+    expect(app.auth.signOuts).toBe(1);
+  });
+
+  test('a brief interruption loads nothing', async () => {
+    const app = await openHome();
+    await go('inactive');
+    await go('active');
+    expect(reads(app)).toBe(1);
+    expect(screen.getByText('Reading')).toBeOnTheScreen();
   });
 });

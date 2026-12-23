@@ -15,3 +15,20 @@ export function useInAppSwitcher(): boolean {
     Platform.OS === 'ios' && (state === 'inactive' || state === 'background')
   );
 }
+
+/**
+ * Runs when the app returns from the background, not after a brief
+ * interruption such as the iOS Control Center.
+ */
+export function useReturnToApp(onReturn: () => void): void {
+  useEffect(() => {
+    let away = false;
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'background') away = true;
+      if (state !== 'active' || !away) return;
+      away = false;
+      onReturn();
+    });
+    return () => subscription.remove();
+  }, [onReturn]);
+}

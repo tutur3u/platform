@@ -6,6 +6,7 @@ import { useStrings } from '../l10n/context';
 import type { Language } from '../l10n/strings';
 import type { ParentController, ParentState } from '../state/parent-controller';
 import { AccountMenu, SignOutDialog } from './account-menu';
+import { useReturnToApp } from './app-state';
 import { ChildPicker, ChildSwitcher } from './child-switcher';
 import { type Section, SectionList, sections } from './sections';
 import {
@@ -31,6 +32,8 @@ export function HomeScreen(props: {
     controller.subscribe,
     controller.getSnapshot
   );
+  // The center may have withdrawn something while the app was away.
+  useReturnToApp(controller.refresh);
   const [section, setSection] = useState<Section>('results');
   const [picking, setPicking] = useState(false);
   const [confirming, setConfirming] = useState(false);
