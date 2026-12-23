@@ -545,7 +545,7 @@ export function SubscriptionInvoice({
   }, [referralDiscountRows]);
 
   const autoSelection = useSubscriptionAutoSelection({
-    enabled: true,
+    dataReady: !isLoadingSubscriptionData && !!subscriptionInvoiceContext,
     selectedGroupIds,
     selectedMonth: effectiveSelectedMonth,
     prefillAmount: prefillQuantity,

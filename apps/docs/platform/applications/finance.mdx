@@ -930,9 +930,12 @@ own days is billed. The rules ship in
 - **Exceptions:** a mark keeps the day it was saved for, which is its lesson's
   day in the lesson's own time zone. The paid-until date of a legacy invoice is
   read in Vietnam time by the Pending tab and the invoice form, so no paid month
-  can reopen. When that date falls inside a month, the form leaves out the days
-  before it, while Pending counts the whole month. The fee lock uses Vietnam
-  time in every workspace.
+  can reopen. When that date falls inside a month, both leave out the days
+  before it. The fee lock uses Vietnam time in every workspace.
+- **Quantity from the Pending tab:** its link carries the number of lessons, which
+  the invoice form shows only until its own data is loaded. After that the form
+  uses its own calculation. A quantity someone typed stays, unless the student,
+  class, month or billing data changes.
 - **Attendance without a lesson:** the class attendance API puts a mark that
   names no lesson on the day's only lesson, and reads and clears it the same
   way. When the class has several lessons that day it asks for one with

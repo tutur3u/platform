@@ -1,4 +1,4 @@
-import { renderHook } from '@testing-library/react';
+import { act, renderHook } from '@testing-library/react';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { listMultiGroupProductsWithInternalApi } from '../internal-api';
@@ -64,6 +64,7 @@ const userGroups: UserGroup[] = [
 ];
 const baseProps = {
   enabled: true,
+  dataReady: true,
   selectedGroupIds: ['class-a'],
   selectedMonth: '2026-01',
   groupProducts,
@@ -78,14 +79,15 @@ type Props = Omit<
   Parameters<typeof useSubscriptionAutoSelection>[0],
   'onSelectedProductsChange'
 >;
-function useSelection(props: Props) {
+function useEditableSelection(props: Props) {
   const [selected, setSelected] = useState<SelectedProductItem[]>([]);
   useSubscriptionAutoSelection({
     ...props,
     onSelectedProductsChange: setSelected,
   });
-  return selected;
+  return [selected, setSelected] as const;
 }
+const useSelection = (props: Props) => useEditableSelection(props)[0];
 
 describe('subscription selection reflects current billable sessions', () => {
   it('clears prior charges when switching to a month with no sessions', () => {
@@ -246,18 +248,78 @@ describe('subscription class and inventory updates', () => {
 });
 
 describe('prefilled subscription quantities', () => {
-  it('retains an explicit initial quantity until billing inputs change', () => {
-    const props: Props = { ...baseProps, prefillAmount: 5 };
+  const loading: Props = {
+    ...baseProps,
+    dataReady: false,
+    prefillAmount: 5,
+    userGroups: [],
+  };
+  const loaded: Props = { ...baseProps, prefillAmount: 5 };
+  const quantities = (rows: SelectedProductItem[]) =>
+    rows.map((row) => row.quantity);
+
+  it('shows the number from the link only until the billing data is loaded', () => {
     const { result, rerender } = renderHook(useSelection, {
-      initialProps: props,
+      initialProps: loading,
     });
-    expect(result.current.map((row) => row.quantity)).toEqual([5]);
-    rerender(props);
-    expect(result.current.map((row) => row.quantity)).toEqual([5]);
-    rerender({ ...props, selectedMonth: '2026-02' });
+    expect(quantities(result.current)).toEqual([5]);
+    rerender({ ...loading, products: [...products] });
+    expect(quantities(result.current)).toEqual([5]);
+    rerender(loaded);
+    expect(quantities(result.current)).toEqual([2]);
+    rerender(loading);
+    expect(quantities(result.current)).not.toEqual([5]);
+  });
+
+  it.each([
+    ['class products', { groupProducts: [] }],
+    ['products', { products: [] }],
+    ['marks and lessons', { dataReady: false, userGroups: [] }],
+  ])('gives the same number when the %s load last', (_, missing) => {
+    const { result, rerender } = renderHook(useSelection, {
+      initialProps: { ...loaded, ...missing } as Props,
+    });
+    rerender(loaded);
+    expect(quantities(result.current)).toEqual([2]);
+  });
+
+  it('leaves out days an older invoice paid, whatever the link says', () => {
+    const { result } = renderHook(useSelection, {
+      initialProps: {
+        ...loaded,
+        latestSubscriptionInvoices: [
+          { group_id: 'class-a', valid_until: '2026-01-10' },
+        ],
+      } as Props,
+    });
+    expect(quantities(result.current)).toEqual([1]);
+  });
+
+  it.each([
+    ['before', loading, 5],
+    ['after', loaded, 2],
+  ])('keeps a quantity typed %s the data is loaded', (_, initial, shown) => {
+    const { result, rerender } = renderHook(useEditableSelection, {
+      initialProps: initial as Props,
+    });
+    expect(quantities(result.current[0])).toEqual([shown]);
+    act(() =>
+      result.current[1]((rows) => rows.map((row) => ({ ...row, quantity: 3 })))
+    );
+    rerender(loaded);
+    expect(quantities(result.current[0])).toEqual([3]);
+  });
+
+  it('does not carry the number to another month or student', () => {
+    const { result, rerender } = renderHook(useSelection, {
+      initialProps: loading,
+    });
+    rerender({ ...loading, selectedMonth: '2026-02' });
     expect(result.current).toEqual([]);
-    rerender(props);
-    expect(result.current.map((row) => row.quantity)).toEqual([2]);
+    const other = renderHook(useSelection, { initialProps: loading });
+    other.rerender({ ...loading, selectedGroupIds: [] });
+    other.rerender(loading);
+    expect(other.result.current).toEqual([]);
   });
 });
 
