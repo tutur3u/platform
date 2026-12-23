@@ -92,7 +92,6 @@ const useCases = [
     title: 'Data Management',
     items: [
       'File versioning',
-      'Audit trails',
       'Data retention',
       'Recovery options',
     ],

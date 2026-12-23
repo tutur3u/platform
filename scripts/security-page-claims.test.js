@@ -142,3 +142,15 @@ test('the security pages give the reply time of the published policy', () => {
   ])
     assert.match(read(file), /within 3 business days/iu, file);
 });
+
+test('Drive and the product brief name only what is there', () => {
+  // Drive keeps an internal access log that customers cannot see.
+  assert.doesNotMatch(
+    read('apps/tanstack-web/src/routes/$locale/products/drive.tsx'),
+    /audit/iu
+  );
+  assert.doesNotMatch(
+    read('conductor/product.md'),
+    /end-to-end encryption|enterprise-grade security/iu
+  );
+});

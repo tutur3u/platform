@@ -42,7 +42,7 @@ Tuturuuu is a vertically integrated, all-in-one platform built on an open-source
 ## 5. Core Value Propositions
 *   **Startup Alignment (OS for Growth):** A comprehensive operating system designed to keep teams synchronized with strategy. We solve the fragmentation that causes startups to fail, providing everything needed to grow from idea to IPO.
 *   **Unified Workspace:** Drastically reduces context switching by integrating tasks, calendar, finance, and documentation into a single, cohesive interface.
-*   **Enterprise-Grade Security & Trust:** Built on a foundation of security with Multi-Factor Authentication (MFA) and End-to-End Encryption (E2EE) for sensitive data.
+*   **Security & Trust:** Multi-Factor Authentication (MFA) for accounts, and roles and permissions in every workspace.
 *   **Open Source Foundation:** A commitment to transparency, community-driven innovation, and no vendor lock-in.
 *   **AI-Native & First-Class:** AI is not an addon; it is the foundation. Every product is "smart" and interconnected.
 *   **Real-Time Collaboration:** Multiplayer-by-default with live cursors, real-time Kanban, and collaborative editing.
