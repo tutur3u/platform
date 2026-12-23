@@ -34,8 +34,8 @@ export function AppProviders({
   children: ReactNode;
 }) {
   return (
-    <ThemeProvider {...tuturuuuThemeProviderProps}>
-      <InstantThemeSwap />
+    <ThemeProvider {...tuturuuuThemeProviderProps} nonce={requestNonce()}>
+      <InstantThemeSwap nonce={requestNonce()} />
       <SorbetPrePaintScript nonce={requestNonce()} />
       <NextIntlClientProvider
         locale={locale}
