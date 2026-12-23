@@ -136,6 +136,12 @@ the chart. In the API, `curve=1` needs a `lotId`.
 so on, as the rate table shows them. `ttr finance instruments --help` lists every
 command and option.
 
+When the payment is already recorded, `lots add` can link it instead of recording it
+again: `--link-from-transaction <id>` for the payment out of the wallet that paid, and
+`--link-transaction <id>` for the deposit into the holding wallet. Each must be for
+exactly the price paid. With only one of them, the other side is not recorded.
+Neither can be combined with `--from-wallet`, which records a new payment.
+
 ## Retrying from the command line
 
 `lots add`, `lots sell` and `coupons add` print a request id before they send.

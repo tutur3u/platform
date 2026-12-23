@@ -248,6 +248,14 @@ export async function handleInstruments(
       }
       const pricePaid = pricePaidFlag(flags);
       const tierIndex = tierFlag(flags);
+      const fromWallet = strFlag(flags, 'from-wallet');
+      const linkFrom = strFlag(flags, 'link-from-transaction');
+      const linkTo = strFlag(flags, 'link-transaction');
+      if (fromWallet && (linkFrom || linkTo)) {
+        throw new Error(
+          'Use --from-wallet to record a new payment, or link existing transactions, not both.'
+        );
+      }
       render(
         await sendWithRequestId(
           flags,
@@ -264,8 +272,9 @@ export async function handleInstruments(
             seller_name: strFlag(flags, 'seller') ?? null,
             bank_reference: strFlag(flags, 'ref') ?? null,
             is_confidential: boolFlag(flags, 'confidential'),
-            funding_wallet_id: strFlag(flags, 'from-wallet') ?? null,
-            link_to_transaction_id: strFlag(flags, 'link-transaction') ?? null,
+            funding_wallet_id: fromWallet ?? null,
+            link_from_transaction_id: linkFrom ?? null,
+            link_to_transaction_id: linkTo ?? null,
           },
           (body) => api.createLot(workspaceId, body)
         ),
