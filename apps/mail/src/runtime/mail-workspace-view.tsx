@@ -45,7 +45,7 @@ export function MailWorkspaceView({
   const profile = useDeferredUser(model.profile, actorId);
   const userPopover = (
     <UserNavClient
-      user={profile.user}
+      user={profile.account}
       loading={profile.pending}
       locale={locale}
       hideMetadata
@@ -82,7 +82,7 @@ export function MailWorkspaceView({
               <div className="flex w-full items-center gap-1">
                 <div className="min-w-0 flex-1">
                   <UserNavClient
-                    user={profile.user}
+                    user={profile.account}
                     loading={profile.pending}
                     locale={locale}
                   />

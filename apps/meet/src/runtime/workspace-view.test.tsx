@@ -109,7 +109,11 @@ describe('WorkspaceView', () => {
           <div>body</div>
         </WorkspaceView>
       );
-      expect(captured.hostProps?.user).toBeNull();
+      // Settings open before the name; their account page reads it itself.
+      expect(captured.hostProps?.user).toEqual({ id: 'user-1' });
+      expect(captured.hostProps?.settingsDialog).toMatchObject({
+        props: { surface: { account: { id: 'user-1', user: null } } },
+      });
       await act(async () => {});
       expect(captured.hostProps?.user).toBe(profile);
 

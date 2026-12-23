@@ -51,6 +51,8 @@ export function AccountMenu({
       online={Boolean(identity)}
       label={c.accountMenu}
       loading={loading}
+      // Logout ends the session that this request finds, so it has to wait.
+      disabled={loading}
     >
       {!signedIn && (
         <>

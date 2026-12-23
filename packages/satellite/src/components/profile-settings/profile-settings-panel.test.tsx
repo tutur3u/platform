@@ -111,6 +111,34 @@ describe('SatelliteProfileSettingsPanel', () => {
     );
   });
 
+  it('shows no empty name form while only the account id is known', async () => {
+    const profile = Promise.withResolvers<unknown>();
+    getCurrentUserProfile.mockReturnValue(profile.promise);
+    renderWithClient(
+      <SatelliteProfileSettingsPanel
+        centralUrl="https://tuturuuu.com"
+        user={{ id: 'user-1' } as WorkspaceUser}
+      />
+    );
+    await waitFor(() => expect(getCurrentUserProfile).toHaveBeenCalledOnce());
+    expect(screen.queryByLabelText('display_name')).toBeNull();
+
+    profile.resolve({
+      id: 'user-1',
+      avatar_url: null,
+      created_at: '2026-07-23T00:00:00.000Z',
+      default_workspace_id: null,
+      display_name: 'Sokora',
+      email: 'sokora@example.com',
+      full_name: null,
+      new_email: null,
+    });
+    const name = (await screen.findByLabelText(
+      'display_name'
+    )) as HTMLInputElement;
+    expect(name.value).toBe('Sokora');
+  });
+
   it('renders status badges from shared variants and a plain read-only user id', async () => {
     getCurrentUserProfile.mockResolvedValue({
       id: 'user-1',

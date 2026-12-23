@@ -62,7 +62,7 @@ interface SettingsDialogProps {
 interface UserNavClientProps extends SettingsDialogProps {
   locale: string | undefined;
   hideMetadata?: boolean;
-  /** The name and picture are still on their way; show a placeholder. */
+  /** The name and picture are still on their way: the menu works without. */
   loading?: boolean;
   /** The app name used in the logout redirect URL (e.g., "Rewise", "Tasks") */
   appName?: string;
@@ -286,7 +286,7 @@ export default function UserNavClient({
         }
         email={user?.email}
         avatarUrl={user?.avatar_url}
-        label={loading ? t('common.loading') : undefined}
+        label={loading ? t('account_switcher.current_account') : undefined}
         loading={loading}
         secondaryLabel={secondaryLabel}
         hideMetadata={hideMetadata}

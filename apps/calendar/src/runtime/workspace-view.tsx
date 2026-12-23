@@ -32,7 +32,7 @@ export function WorkspaceView({
   });
   const userPopover = (
     <UserNavClient
-      user={profile.user}
+      user={profile.account}
       loading={profile.pending}
       locale={locale}
       hideMetadata
@@ -73,7 +73,7 @@ export function WorkspaceView({
                 <div className="flex w-full items-center gap-1">
                   <div className="min-w-0 flex-1">
                     <UserNavClient
-                      user={profile.user}
+                      user={profile.account}
                       loading={profile.pending}
                       locale={locale}
                     />
@@ -90,7 +90,10 @@ export function WorkspaceView({
                   tier={workspace.tier ?? null}
                   enabled={!workspace.personal}
                 >
-                  <SettingsDialogHost user={profile.user} wsId={workspace.id} />
+                  <SettingsDialogHost
+                    user={profile.account}
+                    wsId={workspace.id}
+                  />
                   {children}
                 </WorkspacePresenceProvider>
               </RealtimeLogProvider>

@@ -42,7 +42,7 @@ export function WorkspaceView({
   const userPopover = (
     <UserNavClient
       externalSettingsHost
-      user={profile.user}
+      user={profile.account}
       loading={profile.pending}
       locale={locale}
       hideMetadata
@@ -79,7 +79,7 @@ export function WorkspaceView({
                 }}
               />
             }
-            user={profile.user}
+            user={profile.account}
           />
         </MeetingAiSettingsAvailability>
         <Structure
@@ -88,7 +88,7 @@ export function WorkspaceView({
               <div className="min-w-0 flex-1">
                 <UserNavClient
                   externalSettingsHost
-                  user={profile.user}
+                  user={profile.account}
                   loading={profile.pending}
                   locale={locale}
                 />
