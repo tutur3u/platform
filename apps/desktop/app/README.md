@@ -64,8 +64,9 @@ Run these in this directory, on a host where builds are allowed.
   Every request is checked by its address, and a name also by where it leads.
   Calls use the public interface, and a guard in the page drops local call
   servers and local addresses of the other side; Meet's servers at Cloudflare
-  stay. The guard stops ordinary pages, not hostile code: a frame has a WebRTC
-  of its own.
+  stay. Chromium's own search for devices nearby (Bonjour) is off, because it
+  starts with a page's first call and makes macOS ask. The guard stops ordinary
+  pages, not hostile code: a frame has a WebRTC of its own.
 - **App bar** (`app-bar.ts`, `bar-view.ts`, `bar.cts`): the column of apps on
   the left belongs to the app, so no page load moves it. Its page has no script,
   no network and its own session in memory. It can name one app from a fixed

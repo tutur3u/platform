@@ -11,7 +11,7 @@ import {
   UPDATE_INTERVAL_MS,
 } from './config.ts';
 import { protocolUrlFromArgv, resolveOpenLink } from './deep-link.ts';
-import { keepOffLocalNetwork } from './local-network.ts';
+import { keepOffLocalNetwork, neverListenForDevices } from './local-network.ts';
 import { menuTemplate } from './menu.ts';
 import { PendingLogin } from './oauth.ts';
 import { hardenSession } from './session.ts';
@@ -97,6 +97,7 @@ if (!app.commandLine.hasSwitch('user-data-dir'))
   app.setPath('userData', join(app.getPath('appData'), DATA_NAME));
 app.userAgentFallback = browserName(app.userAgentFallback);
 app.enableSandbox();
+neverListenForDevices(app.commandLine);
 
 if (app.requestSingleInstanceLock()) {
   // A packaged bundle declares the scheme; a source checkout must not take it.

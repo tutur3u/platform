@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { createRequire, registerHooks } from 'node:module';
 import test from 'node:test';
-import { isLocalAddress, isLocalTarget } from '../src/main/local-network.ts';
+import {
+  isLocalAddress,
+  isLocalTarget,
+  neverListenForDevices,
+} from '../src/main/local-network.ts';
 
 const fake = new URL('./fake-electron.ts', import.meta.url).href;
 registerHooks({
@@ -207,4 +212,19 @@ test('calls reach public addresses and the servers of Meet only', async () => {
   } finally {
     delete page.RTCPeerConnection;
   }
+});
+
+test('a call never listens for devices nearby', async () => {
+  const added: string[][] = [];
+  neverListenForDevices({
+    appendSwitch: (...given: string[]) => added.push(given),
+  } as unknown as Electron.CommandLine);
+  assert.deepEqual(added, [['disable-features', 'WebRtcHideLocalIpsWithMdns']]);
+  // Chromium reads its features once, before the app is ready.
+  const main = await readFile(
+    new URL('../src/main/main.ts', import.meta.url),
+    'utf8'
+  );
+  const at = main.indexOf('\nneverListenForDevices(app.commandLine);');
+  assert.ok(at > 0 && at < main.indexOf('app.whenReady()'));
 });

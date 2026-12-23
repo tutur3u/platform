@@ -2,7 +2,7 @@
 // Starts the app, checks that it shows the sign-in page and quits, and checks
 // that its stored session survives a restart and an update. REPLACEMENT is
 // moved over APP, as macOS does when it installs an update.
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdir, readdir, rename, rm, writeFile } from 'node:fs/promises';
@@ -127,6 +127,35 @@ async function assertQuarantined(send) {
   );
 }
 
+/** A call that listens for devices nearby makes macOS ask the person. */
+async function assertListensToNobody(send) {
+  const { result } = await send('Runtime.evaluate', {
+    expression: `(async () => {
+      const call = new RTCPeerConnection();
+      call.createDataChannel('smoke');
+      await call.setLocalDescription(await call.createOffer());
+      await new Promise((done) => setTimeout(done, 2000));
+      return call.localDescription.type;
+    })()`,
+    awaitPromise: true,
+  });
+  if (result?.value !== 'offer') throw new Error('No call could be made');
+  const own = execFileSync('ps', ['-axo', 'pid=,args='], { encoding: 'utf8' })
+    .split('\n')
+    .filter((row) => row.includes(`/${PRODUCT}.app/Contents/`))
+    .map((row) => row.trim().split(' ')[0]);
+  if (own.length < 3) throw new Error('The processes of the app are missing');
+  // It ends with 1 when it finds nothing, so only its list counts.
+  const { stdout, error } = spawnSync(
+    'lsof',
+    ['-nP', '-a', '-iUDP:5353', '-p', own.join()],
+    { encoding: 'utf8' }
+  );
+  if (error || stdout.trim())
+    throw new Error(`The app listens for devices: ${error ?? stdout}`);
+  console.log('PASS a call does not listen for devices nearby');
+}
+
 async function assertStored(send) {
   if ((await storedValue(send)) !== value)
     throw new Error('The stored session is gone');
@@ -164,6 +193,7 @@ await session('shows the sign-in page and quits', async (send) => {
     if (data) await writeFile(join(output, 'sign-in.png'), data, 'base64');
   }
   await assertQuarantined(send);
+  await assertListensToNobody(send);
   if (await storedValue(send)) throw new Error('This Mac has an old session');
   await send('Network.setCookie', {
     name: COOKIE,

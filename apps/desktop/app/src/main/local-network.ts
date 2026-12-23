@@ -1,6 +1,6 @@
 import { BlockList, isIP } from 'node:net';
 import { fileURLToPath } from 'node:url';
-import type { Session } from 'electron';
+import type { CommandLine, Session } from 'electron';
 import { FIRST_PARTY_HOSTS } from './config.ts';
 
 /** Addresses of this computer, its local networks and special uses. */
@@ -73,6 +73,16 @@ export async function isLocalTarget(
   // Without an answer there is no address to reach.
   const addresses = await resolve(host).catch(() => []);
   return addresses.some(isLocalAddress);
+}
+
+/**
+ * Chromium listens for devices nearby (Bonjour) from a page's first call on,
+ * only to hide this Mac's own address behind an invented name. The first
+ * device heard would make macOS ask the person. Pages here never offer that
+ * address, see `setWebRTCIPHandlingPolicy`. Works only before the app is ready.
+ */
+export function neverListenForDevices(commandLine: CommandLine): void {
+  commandLine.appendSwitch('disable-features', 'WebRtcHideLocalIpsWithMdns');
 }
 
 /**
