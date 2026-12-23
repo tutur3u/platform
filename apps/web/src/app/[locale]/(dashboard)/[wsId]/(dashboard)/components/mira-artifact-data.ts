@@ -5,6 +5,7 @@ import { getUserTaskDashboard } from '@tuturuuu/internal-api/tasks';
 import { getWorkspace } from '@tuturuuu/internal-api/workspaces';
 import type { TaskLabelSummary } from '@tuturuuu/types/db';
 import { resolveUserDisplayName } from '@tuturuuu/utils/name-helper';
+import { eventJoinUrl } from './home-glance/event-join-url';
 import type { ArtifactKind } from './mira-workspace-state';
 
 export interface ArtifactRow {
@@ -17,6 +18,7 @@ export interface ArtifactRow {
   icon?: string;
   imageSrc?: string;
   endDate?: string;
+  joinUrl?: string;
   allDay?: boolean;
   color?: string;
   group?: string;
@@ -99,6 +101,7 @@ export async function loadArtifactRows(
       date: event.start_at,
       endDate: event.end_at,
       detail: event.location,
+      joinUrl: eventJoinUrl(event),
       color: event.color,
     }));
   }

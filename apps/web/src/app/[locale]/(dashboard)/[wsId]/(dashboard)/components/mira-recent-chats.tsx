@@ -34,8 +34,11 @@ export function selectRecentChats(
  * error and when there is no history so the home never shows a dead block.
  */
 export function MiraRecentChats({
+  asColumn,
   onOpenChat,
 }: {
+  /** A column of the desktop app's Home, with a heading like the others. */
+  asColumn?: boolean;
   onOpenChat: (chatId: string) => void;
 }) {
   const t = useTranslations('dashboard.mira_chat');
@@ -51,10 +54,17 @@ export function MiraRecentChats({
 
   const now = new Date();
   return (
-    <section aria-labelledby="mira-recent-chats" className="mt-4 sm:mt-6">
+    <section
+      aria-labelledby="mira-recent-chats"
+      className={asColumn ? 'min-w-0' : 'mt-4 sm:mt-6'}
+    >
       <h3
         id="mira-recent-chats"
-        className="px-1 pb-1 font-medium text-muted-foreground text-xs"
+        className={
+          asColumn
+            ? 'mb-2 flex min-h-8 items-center font-bold text-base'
+            : 'px-1 pb-1 font-medium text-muted-foreground text-xs'
+        }
       >
         {t('recent_chats')}
       </h3>

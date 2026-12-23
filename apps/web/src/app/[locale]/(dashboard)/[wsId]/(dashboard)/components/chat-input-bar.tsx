@@ -224,7 +224,10 @@ export default function ChatInputBar({
       }}
       className={cn(
         'flex min-w-0 flex-col justify-center rounded-xl border border-border/50 bg-background/80 backdrop-blur-sm',
-        'transition-colors focus-within:border-dynamic-purple/30'
+        'transition-colors',
+        leadingAtEveryWidth
+          ? 'focus-within:border-dynamic-purple'
+          : 'focus-within:border-dynamic-purple/30'
       )}
     >
       {/* File preview chips — shown above the textarea when files are attached */}

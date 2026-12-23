@@ -124,6 +124,7 @@ export default function MiraDashboardClientImpl({
               undefined
             }
             userAvatarUrl={currentUser.avatar_url}
+            homeGlance={inDesktopShell}
             isFullscreen={isFullscreen}
             onToggleFullscreen={() => setIsFullscreen((prev) => !prev)}
             onResetPanelState={() =>
