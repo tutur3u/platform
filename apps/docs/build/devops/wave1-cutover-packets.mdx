@@ -124,6 +124,11 @@ unauthenticated workspace route. Meet and Roadmap use their own workflows and ar
 | Publication | Admitted in `tuturuuu.ci.ts`; its `productionServingTopology` record admits exactly `calendar.tuturuuu.com`. Its first staged release runs by a `main` release dispatch of `wave1-native-production.yaml` with `app=calendar` (environment `wave1-calendar-production`); its `productionPublicationExemptions` record holds automatic publication until that release is smoked and serving. See [Wave-1 production publication](/build/devops/wave1-production-publication) |
 | Rollback | Previous `tuturuuu-calendar` version verified on the canonical host |
 
+Calendar staging stays unpublished until its Worker has its own
+`ENCRYPTION_MASTER_KEY`. Create that value for staging only and never copy the
+production value. It must match the key of every other staging app that reads the
+same database.
+
 The production artifact uses `TTR_ONE_ORIGIN_CALENDAR=shadow` to serve both
 `calendar.tuturuuu.com` and `tuturuuu.com/calendar` before traffic activation.
 After verifying the mounted artifact and login handoff, set the mode to `on`

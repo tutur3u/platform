@@ -160,10 +160,15 @@ test('apps that store event text require the encryption key', () => {
   for (const [app, environment] of [
     ['calendar', 'staging'],
     ['calendar', 'production'],
-    ['rewise', 'production'],
   ])
     assert.ok(
       profileFor(app, environment).secrets.includes('ENCRYPTION_MASTER_KEY'),
       `${app} ${environment}`
     );
+  // Optional for Rewise: see calendar-without-key.test.ts in packages/ai.
+  assert.ok(
+    !profileFor('rewise', 'production').secrets.includes(
+      'ENCRYPTION_MASTER_KEY'
+    )
+  );
 });

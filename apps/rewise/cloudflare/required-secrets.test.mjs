@@ -25,11 +25,14 @@ test('accepts legacy Upstash and service binding configurations', () => {
   );
 });
 
-test('requires the key that event text is stored with', () => {
-  const { ENCRYPTION_MASTER_KEY: _key, ...withoutKey } = secrets;
-  assert.throws(
-    () => assertRequiredSecrets(withoutKey),
-    /Missing required secrets: ENCRYPTION_MASTER_KEY$/u
+test('serves with and without the optional encryption key', () => {
+  assert.ok(!Object.hasOwn(secrets, 'ENCRYPTION_MASTER_KEY'));
+  assert.doesNotThrow(() => assertRequiredSecrets(secrets));
+  assert.doesNotThrow(() =>
+    assertRequiredSecrets({
+      ...secrets,
+      ENCRYPTION_MASTER_KEY: 'synthetic-only',
+    })
   );
 });
 
