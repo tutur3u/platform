@@ -25,19 +25,30 @@
   flex: 1;
 }
 
+/* It holds the hidden words for a screen reader as well. Without a place of its own they made the page as tall as the whole chat. */
 .chat-viewport {
+  position: relative;
   min-width: 0;
   flex: 1;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
 
+/* What glides in starts below its place. Cut off here, it adds nothing to the height that can be scrolled. */
+.chat-glide {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  overflow: clip;
+}
+
 .chat-log {
   display: flex;
+  flex: 1 0 auto;
   flex-direction: column;
   gap: 1.75rem;
   box-sizing: border-box;
-  min-height: 100%;
+  width: 100%;
   max-width: 50rem;
   margin-inline: auto;
   padding: 1.25rem 1rem 1.5rem;
@@ -118,16 +129,12 @@
   padding-block: 0.25rem;
 }
 
-.chat-bubble :is([data-streamdown='table-wrapper'] > div, [data-streamdown='code-block-body'], .katex-display):focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: -2px;
-}
-
 .chat-bubble-mine {
   margin-inline-start: auto;
   border-end-end-radius: 0.375rem;
   background: var(--chat-mine);
   color: var(--chat-mine-ink);
+  --focus-line: currentColor;
 }
 
 /* Markdown colours are picked for the page's ground, not for a filled bubble. */
@@ -177,6 +184,7 @@
 }
 
 .chat-edit {
+  display: flex;
   flex: none;
   color: var(--muted-foreground);
 }
@@ -203,8 +211,8 @@
     'avatar name' auto
     'activity activity' auto
     'bubble bubble' auto
-    'foot foot' auto
-    'extra extra' auto / 1.5rem minmax(0, 1fr);
+    'extra extra' auto
+    'foot foot' auto / 1.5rem minmax(0, 1fr);
   gap: 0.375rem 0.5rem;
   align-items: center;
   min-width: 0;
@@ -259,12 +267,6 @@
   align-items: center;
 }
 
-.chat-viewed {
-  padding-inline: 0.5rem;
-  font-size: 0.75rem;
-  font-variant-numeric: tabular-nums;
-}
-
 .chat-extra {
   grid-area: extra;
   min-width: 0;
@@ -274,25 +276,7 @@
   display: none;
 }
 
-/* Cited records: always in sight, a line or two at most until someone asks for all. */
-.chat-sources,
-.chat-sources > ol {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.25rem;
-  min-width: 0;
-}
-
-.chat-sources {
-  width: 100%;
-}
-
-.chat-sources li {
-  min-width: 0;
-  max-width: 100%;
-}
-
+/* A record an answer cites, in the list its row opens. */
 .chat-source {
   display: inline-flex;
   align-items: center;
@@ -313,11 +297,6 @@
   border-color: var(--ring);
   background: var(--accent);
   color: var(--accent-foreground);
-}
-
-.chat-source:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 1px;
 }
 
 .chat-source svg {
@@ -341,18 +320,68 @@
   text-align: center;
 }
 
-/* A pointer reveals the tools of older messages; touch and the keyboard always have them. */
+/* What the question kept out: a quiet line, whose names open their records. */
+.chat-left-out {
+  display: flex;
+  gap: 0.375rem;
+  width: 100%;
+  padding-inline: 0.25rem;
+  font-size: 0.75rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.chat-left-out svg {
+  flex: none;
+  width: 0.875rem;
+  height: 1.125rem;
+}
+
+.chat-left-out :is(button, a) {
+  color: var(--foreground);
+  text-align: start;
+  text-decoration: underline;
+  text-decoration-color: var(--border);
+  text-underline-offset: 0.2em;
+}
+
+.chat-left-out :is(button, a):hover {
+  text-decoration-color: currentColor;
+}
+
+.chat-left-out :is(button, a):focus-visible {
+  border-radius: 0.25rem;
+}
+
+/* A message shows its tools to whoever is at it: with the pointer, the keyboard or a touch, or while its menu is open or it
+   is read aloud. Their room is kept, so nothing moves, and a screen reader always finds them. */
+.chat-edit,
+.chat-actions {
+  opacity: 0;
+  /* A touch where a button would be shows it first, and does not press it unseen. */
+  pointer-events: none;
+}
+
+.chat-turn:not([data-last]) > .chat-time {
+  opacity: 0;
+}
+
+:is(.chat-mine, .chat-theirs):is([data-touched], :has(:focus-visible, [data-menu-open], [data-reading], .answer-row [data-state='open'])) :is(.chat-edit, .chat-actions) {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.chat-turn:has(:focus-visible, [data-touched]) > .chat-time {
+  opacity: 1;
+}
+
 @media (hover: hover) {
-  .chat-edit,
-  .chat-turn:not([data-last]) .chat-actions {
-    opacity: 0;
+  :is(.chat-mine, .chat-theirs):hover :is(.chat-edit, .chat-actions) {
+    opacity: 1;
+    pointer-events: auto;
   }
 
-  .chat-turn:hover .chat-edit,
-  .chat-turn:hover .chat-actions,
-  .chat-turn .chat-edit:focus-visible,
-  .chat-turn .chat-actions:focus-within,
-  .chat-turn .chat-actions:has([data-state='open']) {
+  .chat-turn:hover > .chat-time {
     opacity: 1;
   }
 }
@@ -373,17 +402,6 @@
   border-radius: 1.125rem;
   background: var(--card);
   box-shadow: 0 1px 2px color-mix(in oklab, var(--foreground) 6%, transparent);
-}
-
-.chat-composer:focus-within {
-  border-color: var(--ring);
-  box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 18%, transparent);
-}
-
-/* The frame shows the focus. */
-.chat-composer textarea:focus-visible {
-  outline: none;
-  box-shadow: none;
 }
 
 .chat-composer-bar,
@@ -454,14 +472,24 @@
 }
 @media (pointer: coarse) {
   .chat-actions [data-slot='button'],
-  .chat-actions [data-slot='popover-trigger'],
-  .chat-mine .chat-edit,
+  .chat-actions [data-slot='dropdown-menu-trigger'],
+  .chat-edit [data-slot='button'],
   .chat-composer-actions button {
     min-width: 2.5rem;
     height: 2.5rem;
   }
-  .chat-source { height: 2.25rem; }
+  .chat-left-out { line-height: 2.25; }
+  .chat-left-out svg { height: 1.6875rem; }
   .chat-model button { min-height: 2.5rem; }
+}
+
+/* Beside a narrow bubble the tools would take its room. */
+@media (max-width: 639px) {
+  .chat-mine {
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0;
+  }
 }
 
 @media (min-width: 768px) {
@@ -479,8 +507,8 @@
       '. name' auto
       '. activity' auto
       'avatar bubble' auto
-      '. foot' auto
-      '. extra' auto / 1.75rem minmax(0, 1fr);
+      '. extra' auto
+      '. foot' auto / 1.75rem minmax(0, 1fr);
     gap: 0.25rem 0.625rem;
   }
 
@@ -536,12 +564,21 @@
   color: var(--accent-foreground);
 }
 
-.chat-choices [data-model-choice]:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 1px;
-}
-
 .chat-dock > .chat-choices {
   padding: 0.5rem 0.5rem 0.75rem;
   border: 0;
+}
+
+/* Takes what is typed while a chat loads. Nothing on the page moves for it. */
+.chat-early {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  resize: none;
+  opacity: 0;
+  pointer-events: none;
 }

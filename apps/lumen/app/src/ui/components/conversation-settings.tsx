@@ -5,10 +5,14 @@ import { useI18n } from '../i18n';
 import {
   FOLD_HEIGHT, setConversationPreferences, TEXT_SIZES, useConversationPreferences, type LongReplies,
 } from './conversation-preferences';
+import { ChatChangesSetting } from './chat-changes-setting';
 import { MemoryLink } from './learning-settings';
+import { PageSetting } from './page-chip';
 import { IconChoices, More, Setting } from './setting-parts';
 import { SettingsSection, showPart } from './settings-section';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './single-line-select';
+import { DictationSettings } from './dictation-settings';
+import { ReadAloudSettings } from './read-aloud-settings';
 import { VoiceSettings } from './voice-settings';
 
 const SIZE_ICONS = { default: Type, large: AArrowUp };
@@ -17,7 +21,7 @@ const SIZE_ICONS = { default: Type, large: AArrowUp };
 export function ConversationSettings({ part }: { part?: string }) {
   const { t } = useI18n();
   const preferences = useConversationPreferences();
-  useEffect(() => { if (part === 'voice') showPart(part); }, [part]);
+  useEffect(() => { if (part === 'voice' || part === 'dictation') showPart(part); }, [part]);
   return <>
     <SettingsSection id="conversation" title={t('conversation.settings')} description={t('conversation.settingsHelp')}>
       <Setting icon={DoorOpen} label={t('conversation.opening')}>
@@ -38,7 +42,9 @@ export function ConversationSettings({ part }: { part?: string }) {
           </SelectContent>
         </Select>
       </Setting>
+      <PageSetting />
       <MemoryLink />
+      <ChatChangesSetting />
       <More>
         <Setting icon={Sparkles} label={t('conversation.animations')} hint={t('conversation.animationsHint')}>
           <Switch aria-label={t('conversation.animations')} checked={preferences.animations}
@@ -50,6 +56,8 @@ export function ConversationSettings({ part }: { part?: string }) {
         </Setting>
       </More>
     </SettingsSection>
+    <DictationSettings />
+    <ReadAloudSettings />
     <VoiceSettings />
   </>;
 }

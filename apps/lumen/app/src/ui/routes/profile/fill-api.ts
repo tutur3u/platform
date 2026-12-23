@@ -1,6 +1,7 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useState } from 'react';
+import { PROFILE_IDS } from '../../../mind/types';
 import type { ConnectedList, Draft, FillField, FillKind, FillState, ModelField, Plan } from '../../../profile/types';
 import { isModelField } from '../../../profile/types';
 import type { FinderModel } from '../../../review/types';
@@ -102,6 +103,8 @@ export function useProfileFill({ organization, saved, current, replace }: { orga
 
   const running = Boolean(query.data?.running);
   return {
+    /** The record of the person or the organization. */
+    record: organization ?? PROFILE_IDS.me,
     kind, query, state: query.data, models, model, pick: setPicked, asking,
     /** Installed here, for the person to pick by name. Empty once a model on this computer is in use. */
     offers: model?.place === 'device' ? [] : here,

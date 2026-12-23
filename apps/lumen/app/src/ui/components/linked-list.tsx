@@ -13,20 +13,20 @@ import { collectionsQuery, titlesQuery } from '../queries';
 import type { LinkedRecord } from '../types';
 import { CollectionIcon } from './collection-icon';
 import { Loading } from './loading';
-import { Chips, NameChip, useNamed } from './name-chip';
+import { Chips, NameChip, type NamedIn, useNamed } from './name-chip';
 import { WikilinkInput, WikilinkTextarea } from './wikilink-textarea';
 
-interface Shared { id: string; value: string; label: string; placeholder: string; disabled?: boolean; onChange: (value: string) => void }
+interface Shared { id: string; value: string; label: string; placeholder: string; disabled?: boolean; onChange: (value: string) => void; /** Where the text is saved. */ place?: NamedIn }
 
 /** A text whose links show as names, with a chip below it for each of them. */
-export function LinkedText({ id, value, label, placeholder, disabled, onChange, short, describedBy, named: called, onKeyDown, className = 'field-sizing-content min-h-9 resize-none text-base md:text-sm' }: Shared & {
+export function LinkedText({ id, value, label, placeholder, disabled, onChange, place, short, describedBy, named: called, onKeyDown, className = 'field-sizing-content min-h-9 resize-none text-base md:text-sm' }: Shared & {
   short?: boolean; describedBy?: string; className?: string;
   /** What the box is called when no label on the page belongs to it. */
   named?: string; onKeyDown?: (event: KeyboardEvent<HTMLTextAreaElement>) => void;
 }) {
   const { t } = useI18n();
   const { marks } = readNames(value);
-  const named = useNamed(marks.map(({ title }) => title));
+  const named = useNamed(marks.map(({ title }) => title), place);
   const shared = { id, value, placeholder, readOnly: disabled, names: true, onValueChange: onChange, 'aria-describedby': describedBy, 'aria-label': called };
   return (
     <div className="min-w-0 space-y-1.5">
@@ -47,7 +47,7 @@ interface Shown extends Piece { id: number; hidden: boolean }
  * Key people or projects: a chip for each name and a box for every other line. The text itself changes only where the
  * person changes something.
  */
-export function LinkedList({ id, value, label, placeholder, disabled, onChange, what }: Shared & { what: 'people' | 'projects' }) {
+export function LinkedList({ id, value, label, placeholder, disabled, onChange, place, what }: Shared & { what: 'people' | 'projects' }) {
   const { t } = useI18n();
   const count = useRef(0);
   const cut = (text: string): Shown[] => cutNames(text).map((piece) => ({ ...piece, id: ++count.current, hidden: piece.kind === 'text' && !piece.raw.trim() }));
@@ -60,7 +60,7 @@ export function LinkedList({ id, value, label, placeholder, disabled, onChange, 
   const began = useRef<Shown>(undefined);
   const root = useRef<HTMLDivElement>(null);
   const names = pieces.map(({ kind, raw }) => kind === 'name' ? nameOf(raw) : null);
-  const named = useNamed(names.flatMap((name) => name ? [name.title] : []));
+  const named = useNamed(names.flatMap((name) => name ? [name.title] : []), place);
   const put = (next: Shown[]) => { setPieces(next); onChange(joinPieces(next)); };
   const change = (piece: Shown, next: Piece) => put(pieces.map((item) => item.id === piece.id ? { ...item, ...next } : item));
   const add = (raw: string) => put(addPiece(pieces, { kind: 'name', raw, end: '', id: ++count.current, hidden: false }));
@@ -72,7 +72,7 @@ export function LinkedList({ id, value, label, placeholder, disabled, onChange, 
     requestAnimationFrame(() => root.current?.querySelector<HTMLElement>('[data-undo]')?.focus());
   };
   return (
-    <div ref={root} role="group" aria-labelledby={`${id}-label`} className="min-w-0 space-y-2">
+    <div ref={root} role="group" aria-label={label} className="min-w-0 space-y-2">
       {names.some(Boolean) && <Chips label={label}>
         {pieces.map((piece, index) => {
           const name = names[index];
@@ -87,7 +87,7 @@ export function LinkedList({ id, value, label, placeholder, disabled, onChange, 
         })}
       </Chips>}
       {pieces.map((piece, index) => !names[index] && !piece.hidden && (
-        <LinkedText key={piece.id} id={`${id}-${piece.id}`} value={piece.raw} label={t('names.text', { field: label })} named={t('names.text', { field: label })} placeholder={placeholder} disabled={disabled} onChange={(raw) => change(piece, { ...piece, raw })} />
+        <LinkedText key={piece.id} id={`${id}-${piece.id}`} value={piece.raw} label={t('names.text', { field: label })} named={t('names.text', { field: label })} placeholder={placeholder} disabled={disabled} place={place} onChange={(raw) => change(piece, { ...piece, raw })} />
       ))}
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <AddName id={id} what={what} disabled={disabled} known={names.flatMap((name) => name ? [name.title] : [])} onAdd={add} />

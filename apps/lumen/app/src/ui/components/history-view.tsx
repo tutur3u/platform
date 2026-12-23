@@ -12,6 +12,10 @@ import { workspacesQuery } from './project-settings';
 export function HistoryView({ part, change }: { part?: string; change: (part?: string) => void }) {
   const { t } = useI18n();
   const audit = part === 'audit';
+  const { data } = useQuery(workspacesQuery);
+  const { workspaces = [], root, current } = data ?? {};
+  /** Changes to projects and preferences are kept once, with the first project. */
+  const first = workspaces.flatMap((item) => item.projects).find((item) => item.id === root);
   return (
     <div className="space-y-4">
       <div className="space-y-2">
@@ -19,30 +23,27 @@ export function HistoryView({ part, change }: { part?: string; change: (part?: s
           <TabsList><TabsTrigger value="logs">{t('logs.title')}</TabsTrigger><TabsTrigger value="audit">{t('insights.tab.audit')}</TabsTrigger></TabsList>
         </Tabs>
         <p className="text-muted-foreground text-sm">{t(audit ? 'history.auditHint' : 'history.logsHint')}</p>
-        {audit && <Elsewhere />}
+        {audit && first && first.id !== current && <p className="text-muted-foreground text-sm">{t('history.auditElsewhere', { name: first.name })}</p>}
       </div>
-      {audit ? <Audit /> : <LogsView />}
+      {audit ? <Audit alone={Boolean(data) && !first} /> : <LogsView />}
     </div>
   );
 }
 
-/** Changes to projects and preferences are kept once, with the first project. */
-function Elsewhere() {
-  const { t } = useI18n();
-  const { workspaces = [], root, current } = useQuery(workspacesQuery).data ?? {};
-  const first = workspaces.flatMap((item) => item.projects).find((item) => item.id === root);
-  if (!first || root === current) return null;
-  return <p className="text-muted-foreground text-sm">{t('history.auditElsewhere', { name: first.name })}</p>;
-}
-
-function Audit() {
+/** `alone` says that the first project is deleted, so its lines about all projects can only be read here. */
+function Audit({ alone }: { alone: boolean }) {
   const { t } = useI18n();
   const range = useDateRange();
   const [file, setFile] = useState<JsonExport>();
+  const [all, setAll] = useState(false);
+  const source = alone && all ? '/api/workspaces/history' : '/api/audit';
   return (
     <div className="space-y-4">
+      {alone && <Tabs value={all ? 'all' : 'this'} onValueChange={(value) => setAll(value === 'all')}>
+        <TabsList><TabsTrigger value="this">{t('history.thisProject')}</TabsTrigger><TabsTrigger value="all">{t('history.allProjects')}</TabsTrigger></TabsList>
+      </Tabs>}
       <DateRange range={range} />
-      {range.valid ? <AuditView start={range.first} end={range.last} onData={(value) => setFile({
+      {range.valid ? <AuditView key={source} source={source} start={range.first} end={range.last} onData={(value) => setFile({
         fileName: `lumen-audit-${range.start}.json`, content: JSON.stringify(value, null, 2),
       })} /> : <p role="alert" className="text-destructive">{t('insights.invalidRange')}</p>}
       <ExportPreview file={file} close={() => setFile(undefined)} />

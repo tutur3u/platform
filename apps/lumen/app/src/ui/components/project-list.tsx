@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { ArrowDown, ArrowUp, CircleHelp, Ellipsis, Folder, FolderInput, FolderPlus, GripVertical, Pencil, Trash2 } from '@tuturuuu/icons/lucide';
+import { ArrowDown, ArrowUp, CircleHelp, Ellipsis, Folder, FolderInput, FolderPlus, GripVertical, Palette, Pencil, Trash2 } from '@tuturuuu/icons/lucide';
 import { Badge } from '@tuturuuu/ui/badge';
 import { Button } from '@tuturuuu/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@tuturuuu/ui/dialog';
@@ -12,13 +12,14 @@ import { beside, type Move, moved, placeOf, step } from '../lib/project-order';
 import { DateText } from './date-text';
 import type { Target } from './project-delete';
 import { SettingsSection } from './settings-section';
+import { WorkspaceIcon, WorkspaceLookDialog } from './workspace-look';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from './single-line-menu';
 
 const LIST = ['workspaces'];
 const MOVING = ['workspaces', 'move'];
-const SPOT = { above: 'shadow-[inset_0_2px_0_var(--primary)]', below: 'shadow-[inset_0_-2px_0_var(--primary)]', inside: 'rounded-xl ring-2 ring-primary' };
+const SPOT = { above: 'shadow-[inset_0_2px_0_var(--primary)]', below: 'shadow-[inset_0_-2px_0_var(--primary)]', inside: 'rounded-xl bg-primary/15' };
 interface Spot { id: string; at: keyof typeof SPOT }
 
 /** Shows the new order at once and saves it. When it cannot be saved, the saved order comes back. */
@@ -59,6 +60,8 @@ export function ProjectList({ list, shown, href, onRename, onAdd, onDelete }: {
   const [menu, setMenu] = useState<string>();
   /** The project that is about to go to another workspace. */
   const [moving, setMoving] = useState<LocalProject>();
+  /** The workspace whose icon and color are being chosen. */
+  const [looking, setLooking] = useState<string>();
   const [dragged, setDragged] = useState<string>();
   const [spot, setSpot] = useState<Spot>();
   const focus = useRef<string>(undefined);
@@ -102,7 +105,7 @@ export function ProjectList({ list, shown, href, onRename, onAdd, onDelete }: {
 
   const grip = (id: string, name: string) => whole && (
     <div role="button" tabIndex={0} draggable id={`grip-${id}`} data-row={isSpace(id) ? undefined : ''} aria-label={t('spaces.moveItem', { name })} title={t('spaces.moveHint')} aria-keyshortcuts="ArrowUp ArrowDown"
-      className="grid size-8 shrink-0 cursor-grab place-content-center rounded-md text-muted-foreground hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing"
+      className="grid size-8 shrink-0 cursor-grab place-content-center rounded-md text-muted-foreground hover:bg-accent active:cursor-grabbing"
       onClick={() => setMenu(id)}
       onKeyDown={(event) => {
         if (event.key === 'ArrowUp' || event.key === 'ArrowDown') nudge(id, name, event.key === 'ArrowUp' ? -1 : 1);
@@ -176,9 +179,9 @@ export function ProjectList({ list, shown, href, onRename, onAdd, onDelete }: {
         const going = goes(all.filter((item) => item.workspaceId === ws.id));
         return (
           <div key={ws.id} data-moves="" className={look(ws.id)} {...target(ws.id, (event) => isSpace(dragged) ? half(event) : 'inside')}>
-            <SettingsSection id={`workspace-${ws.id}`} title={ws.name} lead={grip(ws.id, ws.name)} action={<span className="flex items-center gap-1">
+            <SettingsSection id={`workspace-${ws.id}`} title={ws.name} lead={(whole || ws.icon || ws.color) && <span className="flex items-center gap-1">{grip(ws.id, ws.name)}<WorkspaceIcon workspace={ws} className="mr-1 size-4" /></span>} action={<span className="flex items-center gap-1">
               <Button size="sm" variant="outline" onClick={() => onAdd(ws.id)}><FolderPlus aria-hidden="true" />{t('spaces.project')}</Button>
-              {actions(ws.id, ws.name, going)}
+              {actions(ws.id, ws.name, going, <DropdownMenuItem onSelect={() => setLooking(ws.id)}><Palette aria-hidden="true" />{t('spaces.look')}</DropdownMenuItem>)}
             </span>}>
               {going.kept && <p id={`why-${ws.id}`} role="status" className="px-4 py-3 text-muted-foreground text-sm empty:border-0 empty:p-0 md:px-5">{asked === ws.id && t('spaces.lastSpaceWhy')}</p>}
               {ws.projects.map(row)}
@@ -187,6 +190,7 @@ export function ProjectList({ list, shown, href, onRename, onAdd, onDelete }: {
           </div>
         );
       })}
+      <WorkspaceLookDialog workspace={workspaces.find((ws) => ws.id === looking)} onClose={() => setLooking(undefined)} />
       <Dialog open={Boolean(moving)} onOpenChange={(open) => { if (!open) setMoving(undefined); }}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>

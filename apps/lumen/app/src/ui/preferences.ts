@@ -1,10 +1,8 @@
+import { SHARED } from '../preference-key';
+
 // Fixed at document load. A background tab never follows another tab's project switch.
 export const projectId = typeof location === 'undefined' ? undefined
   : /^\/project\/([0-9a-f-]{36})$/.exec(location.pathname)?.[1];
-
-/** The same in every project. Everything else is chosen per project. */
-const SHARED = new Set(['lumen.token', 'lumen.language', 'lumen.theme', 'lumen.sorbetPreset', 'lumen.design', 'lumen.classicPalette', 'lumen.themeProfiles', 'lumen.look',
-  'lumen.sidebar', 'lumen.textSize', 'lumen.reduceMotion', 'lumen.experiments', 'lumen.hiddenTabs', 'lumen.relativeTimes', 'lumen.embeddingOffer', 'lumen.betterModel', 'lumen.recordSize']);
 
 export function preferenceKey(key: string) {
   return !projectId || SHARED.has(key) ? key : `project.${projectId}.${key}`;

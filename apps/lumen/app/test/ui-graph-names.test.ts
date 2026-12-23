@@ -93,6 +93,14 @@ describe('graph names', () => {
     expect(place(near).filter((name) => near.focus!.has(name.id!)).length).toBeGreaterThan(30);
   });
 
+  test('the parts of a chosen record are named with it, wherever they are', () => {
+    const graph = long(8, 42);
+    const parts = new Set(['r3-1', 'r5-2', 'r7-3']);
+    const named = (more: object) => new Set(place(scene(graph, () => ({ selected: 'p3', ...more }))).filter((name) => !name.faint).map((name) => name.id));
+    expect([...parts].filter((id) => !named({ parts }).has(id))).toEqual([]);
+    expect([...parts].filter((id) => named({}).has(id))).toEqual([]);
+  });
+
   test('a highlighted group keeps its whole title when the details cover the places beside it', () => {
     const graph = long(8, 42);
     const names = place(scene(graph, (layout) => {

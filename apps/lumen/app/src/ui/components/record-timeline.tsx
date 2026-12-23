@@ -1,4 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
+import { useNavigate } from '@tanstack/react-router';
 import { ArrowRight, BookOpen, FilePlus2, History, Link2, Pencil, RotateCcw, Trash2, Unlink } from '@tuturuuu/icons/lucide';
 import { Button } from '@tuturuuu/ui/button';
 import { toast } from '@tuturuuu/ui/sonner';
@@ -87,11 +88,14 @@ function EntryIcon({ entry }: { entry: TimelineEntry }) {
 function Byline({ entry }: { entry: TimelineEntry }) {
   const { t } = useI18n();
   const author = useAuthor();
+  const navigate = useNavigate();
+  const chat = entry.type === 'version' ? entry.chat : undefined;
   // Older links did not keep who made them, so nothing is said about it.
   const who = [entry.type === 'link' && !entry.author ? '' : author(entry.author), entry.type === 'link' && entry.via ? t(`who.${entry.via}`) : ''].filter(Boolean).join(' ');
   return (
     <p className="text-muted-foreground text-xs">
-      {who && <><span className="inline-block first-letter:uppercase">{who}</span> · </>}<DateText value={entry.ts} clock="minutes" />
+      {who && <><span className="inline-block first-letter:uppercase">{who}</span> {chat === null ? `${t('who.chat')} ` : chat && <><button type="button" className="underline underline-offset-2"
+        onClick={() => void navigate({ to: '/chat', search: { thread: chat.threadId } })}>{t('who.chat')}</button> </>}· </>}<DateText value={entry.ts} clock="minutes" />
     </p>
   );
 }

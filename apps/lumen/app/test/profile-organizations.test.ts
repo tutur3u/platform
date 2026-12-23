@@ -112,14 +112,14 @@ describe('several organizations', () => {
     const records = [...rows, app.store.getRecord(ana!.id), app.store.getRecord(studio.id), app.store.getRecord(trust.id)];
     const titles = (list: { data: Record<string, unknown> }[]) => list.map((item) => item.data.title ?? item.data.name);
     const open = organizationLens(app.store, 'What should I focus on this week?');
-    expect(records.map(open.label)).toEqual([' (about "Fernlight Studio")', '', ' (about "Quỹ Cánh Diều")', ' (about "Fernlight Studio" and "Quỹ Cánh Diều")', ' (about "Fernlight Studio")', ' (about "Fernlight Studio")', ' (about "Quỹ Cánh Diều")']);
+    expect(records.map((record) => open.label(record))).toEqual([' (about "Fernlight Studio")', '', ' (about "Quỹ Cánh Diều")', ' (about "Fernlight Studio" and "Quỹ Cánh Diều")', ' (about "Fernlight Studio")', ' (about "Fernlight Studio") (the user belongs to it)', ' (about "Quỹ Cánh Diều") (the user belongs to it)']);
     expect(titles(open.order(records))).toEqual(['Lamp fair', 'Joint stand', 'Ana Reyes', 'Fernlight Studio', 'Dentist', 'Kite day', 'Quỹ Cánh Diều']);
     expect(records.some(open.out)).toBe(false);
     app.mind.profiles.organizations.choose({ project: trust.id });
     expect(titles(organizationLens(app.store, 'Mục tiêu tuần này?').order(records)).slice(0, 2)).toEqual(['Kite day', 'Joint stand']);
-    // Naming one leaves the others out. What belongs to none, or to both, stays.
+    // Naming one leaves the others out and puts its own record first. What belongs to none, or to both, stays.
     const asked = organizationLens(app.store, 'What does the kite trust plan?');
-    expect(titles(asked.order(records))).toEqual(['Kite day', 'Joint stand', 'Quỹ Cánh Diều', 'Dentist']);
+    expect(titles(asked.order(records))).toEqual(['Quỹ Cánh Diều', 'Kite day', 'Joint stand', 'Dentist']);
     expect(records.filter(asked.out).map(({ id }) => id).sort()).toEqual([rows[0]!.id, studio.id, ana!.id].sort());
     expect(titles(organizationLens(app.store, 'Do the Kite Trust and Fernlight Studio share people?').order(records))).toHaveLength(7);
     expect(records.some(organizationLens(app.store, 'What does the kite trustee plan?').out)).toBe(false);
@@ -258,6 +258,64 @@ describe('filling in an organization', () => {
     expect(draft(await fill(studio.id, ['people']), 'people').text.split('\n').sort()).toEqual(['[[Ana Reyes]], Printer', `[[${cy.data.name}]]`]);
   });
 
+  test('the person is not one of its key people, with one contact, with two, or with none chosen', async () => {
+    add('default-contacts', { name: 'Võ Hà Robin', organisation: 'Fernlight Studio', note: 'Role: Founder' }, { name: 'Robin Vo', organisation: 'Fernlight Studio', email: 'robin@fernlight.example' },
+      { name: 'Ana Reyes', organisation: 'Fernlight Studio' }, { name: 'Robin Marsh', organisation: 'Fernlight Studio', note: 'Prints lamps. Robin Vale trusts him.' });
+    const studio = await make('Fernlight Studio');
+    const people = async () => draft(await fill(studio.id, ['people']), 'people').text.split('\n').sort();
+    app.mind.profiles.save('me', { name: 'Vo Ha Robin' });
+    // Somebody who shares a word of the name stays, and nobody has a role that no record states.
+    expect(await people()).toEqual(['[[Ana Reyes]]', '[[Robin Marsh]]', '[[Robin Vo]]']);
+    const [me] = add('default-contacts', { name: 'Robin Ha', organisation: 'Fernlight Studio', email: 'robin@fernlight.example' });
+    await call('PUT', '/api/mind/identity', { record: me!.id, names: ['Robin'] });
+    expect(await people()).toEqual(['[[Ana Reyes]]', '[[Robin Marsh]]']);
+  });
+
+  describe('projects', () => {
+    const text = (key: string, label: string) => ({ key, label, type: 'text' as const });
+    const status = { key: 'status', label: 'Status', type: 'choice' as const, options: ['active', 'done'] };
+    const dataset = (name: string, ...fields: object[]) => app.store.createCollection({ name, fields: [text('title', 'Title'), status, ...fields] as never }).id;
+    const projects = async (id: string) => { const done = await fill(id, ['projects']); return draft(done, 'projects')?.text.split('\n').sort() ?? [reason(done, 'projects')]; };
+
+    test('are found by a choice, a list of names, a link in a field, the title, a company record and the people on them', async () => {
+      const studio = await make('Fernlight Studio');
+      const trust = await make('Quỹ Cánh Diều', { other_names: 'Kite Trust' });
+      const companies = dataset('Companies');
+      const [company, other] = add(companies, { title: 'Fernlight Studio' }, { title: 'Kite Trust' });
+      const [ana, bao] = add('default-contacts', { name: 'Ana Reyes', organisation: 'Fernlight Studio' }, { name: 'Trần Bảo', organisation: 'Kite Trust' });
+      const id = dataset('Dự án', { key: 'group', label: 'Group', type: 'choice', options: ['Fernlight Studio', 'Home'] }, text('partners', 'Partners'),
+        { key: 'company', label: 'Company', type: 'relation', target: companies }, { key: 'lead', label: 'Lead', type: 'relation', target: 'default-contacts' });
+      add(id, { title: 'By choice', group: 'Fernlight Studio' }, { title: 'By list', partners: 'Harbor Trams; Fernlight Studio' }, { title: 'By link', partners: '[[Fernlight Studio]]' }, { title: 'Fernlight Studio website' },
+        { title: 'By company', company: company!.id }, { title: 'By lead', lead: ana!.id }, { title: 'Of both', company: other!.id, lead: ana!.id }, { title: 'Kites', lead: bao!.id },
+        { title: 'Over', group: 'Fernlight Studio', status: 'done' }, { title: 'Balcony garden', group: 'Home' });
+      expect(await projects(studio.id)).toEqual(['By choice', 'By company', 'By lead', 'By link', 'By list', 'Fernlight Studio website'].map((title) => `[[${title}]]`));
+      // A project that leads to both is given to neither.
+      expect(await projects(trust.id)).toEqual(['[[Kites]]']);
+    });
+
+    test('that never say whose they are belong to the only organization, or to the one chosen for this workspace', async () => {
+      const studio = await make('Fernlight Studio');
+      const [me] = add('default-contacts', { name: 'Robin Vale', organisation: 'Fernlight Studio' });
+      await call('PUT', '/api/mind/identity', { record: me!.id });
+      const id = dataset('Projects', text('owner', 'Owner'));
+      add(dataset('Recipes'), { title: 'Lamp soup' });
+      add('default-tasks', { title: 'Buy brass' });
+      add(id, { title: 'Desk lamp', owner: 'Robin Vale' }, { title: 'Shop window' }, { title: 'Old lamp', status: 'done' });
+      expect(await projects(studio.id)).toEqual(['[[Desk lamp]]', '[[Shop window]]']);
+      // With another organization nothing says which of the two it is, until the person chose one here.
+      const trust = await make('Quỹ Cánh Diều');
+      expect([await projects(studio.id), await projects(trust.id)]).toEqual([['little'], ['little']]);
+      await call('PUT', `${PATH}/chosen`, { project: trust.id });
+      expect([await projects(studio.id), await projects(trust.id)]).toEqual([['little'], ['[[Desk lamp]]', '[[Shop window]]']]);
+      // Once one says whose it is, also one that is over, the silent ones are not guessed.
+      const [said] = add(id, { title: 'Tram posters', owner: 'Harbor Trams', status: 'done' });
+      expect(await projects(trust.id)).toEqual(['little']);
+      app.store.deleteRecord(said!.id);
+      add(id, { title: 'Kite day', owner: 'Quỹ Cánh Diều' });
+      expect(await projects(trust.id)).toEqual(['[[Kite day]]']);
+    });
+  });
+
   test('a model reads only what is linked to it or names it, so two organizations never mix', async () => {
     await robin();
     const studio = await make('Fernlight Studio', { other_names: 'FLS' });
@@ -380,16 +438,16 @@ describe('finding organizations', () => {
     expect((await list()).organizations).toEqual([]);
   });
 
-  test('only a yes adds one, a client or partner is remembered as that, and nothing is asked twice', async () => {
+  test('only a yes adds one, a client or partner is added as that, and nothing is asked twice', async () => {
     await robin();
     const added = await say('Fernlight Studio', 'yes');
     expect(added.organization).toMatchObject({ name: 'Fernlight Studio', data: { status: 'active' } });
-    await say('Harbor Trams', 'partner');
+    await call('POST', `${PATH}/answer`, { name: 'Harbor Trams', answer: 'yes', relationship: 'client' });
     await say('Quỹ Cánh Diều', 'no');
     const after = await find();
     expect(after.candidates.filter(({ name }) => ['Fernlight Studio', 'Harbor Trams', 'Quỹ Cánh Diều'].includes(name))).toEqual([]);
-    expect(after.answered).toEqual([{ name: 'Harbor Trams', answer: 'partner' }, { name: 'Quỹ Cánh Diều', answer: 'no' }]);
-    expect((await list()).organizations).toHaveLength(1);
+    expect(after.answered).toEqual([{ name: 'Quỹ Cánh Diều', answer: 'no' }]);
+    expect((await list()).organizations.map(({ name, relationship }) => [name, relationship])).toEqual([['Fernlight Studio', 'member'], ['Harbor Trams', 'client']]);
     expect(app.mind.profiles.context()).not.toContain('Harbor');
     expect(await fails(say('fernlight  studio', 'yes'))).toBe('organization_known');
     await say('quỹ cánh diều', 'ask');

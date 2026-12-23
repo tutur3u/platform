@@ -61,9 +61,10 @@ export class InsightsService {
     const dollars = totals.nanos / 1_000_000_000;
     const fraction = Math.max(DAY / (end - month), (now.getTime() - month) / (end - month));
     const projection = dollars / fraction;
-    const projected = budgetAmount(projection, { currency, quote });
+    const uncounted = this.usage.uncounted(month, end);
+    const projected = budgetAmount((dollars + uncounted) / fraction, { currency, quote });
     return {
-      monthly, currency, spent: dollars, projection, quote, unpriced: totals.unpriced,
+      monthly, currency, spent: dollars, projection, quote, unpriced: totals.unpriced, uncounted, atLeast: this.usage.low(month, end),
       alert: monthly !== null && projected !== null && projected >= monthly,
     };
   }

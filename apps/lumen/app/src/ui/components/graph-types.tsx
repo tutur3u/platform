@@ -9,6 +9,7 @@ import { LINK_LOOKS } from '../lib/graph-marks';
 import { fitTypes } from '../lib/graph-types-fit';
 import type { Collection } from '../types';
 import { CollectionBadge, CollectionMark, LinkMark } from './collection-mark';
+import { FoundNames, FoundWindow } from './organization-find';
 import { CAPSULE, ROW_BUTTON, tip } from './graph-row';
 
 /** Room kept for the button that clears the filters, so the bar stays under the pointer when it comes and goes. */
@@ -32,6 +33,7 @@ export function GraphTypes({ choices, filter, onChange, names, order, collection
   const bar = useRef<HTMLDivElement>(null);
   const [room, setRoom] = useState(0);
   const [open, setOpen] = useState(false);
+  const [finding, setFinding] = useState(false);
   // The bar takes what the other one in the same row leaves.
   useLayoutEffect(() => {
     if (compact) {
@@ -72,24 +74,24 @@ export function GraphTypes({ choices, filter, onChange, names, order, collection
   const mark = ({ id, collection }: (typeof types)[number]) => collection ? <CollectionBadge order={order} collection={collection} /> : <CollectionMark order={order} id={id} />;
   const bare = !types.length && !lines && !countFilters(filter);
   if (bare && !compact) return null;
-  const row = 'flex h-8 min-w-0 flex-1 items-center gap-2 rounded-(--radius-inner) px-2 text-left text-sm outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset';
+  const row = 'flex h-8 min-w-0 flex-1 items-center gap-2 rounded-(--radius-inner) px-2 text-left text-sm outline-none hover:bg-accent';
   return (
-    <div ref={bar} className={cn('flex items-center gap-2', compact && 'min-w-0 flex-1')}>
-    {!compact && countFilters(filter) > 0 && <Button type="button" size="sm" variant="secondary" className="h-9 shrink-0 rounded-full! shadow-elevation-2 @max-[640px]:order-last @max-[640px]:w-9 @max-[640px]:px-0" title={t('graph.clearFilters')} onClick={() => onChange(NO_FILTER)}>
+    <div ref={bar} data-tip-end={compact ? undefined : ''} className={cn('flex items-center gap-2', compact && 'min-w-0 flex-1')}>
+    {!compact && countFilters(filter) > 0 && <Button type="button" size="sm" variant="secondary" className="h-9 shrink-0 rounded-full! shadow-elevation-2 @max-[640px]:order-last @max-[640px]:w-9 @max-[640px]:px-0" {...tip(t('graph.clearFilters'))} onClick={() => onChange(NO_FILTER)}>
       <X aria-hidden="true" /><span className="@max-[640px]:sr-only">{t('graph.clearFilters')}</span></Button>}
     {!bare && <div role="group" aria-label={t('graph.legend')} data-slot="floating-bar" data-graph-types="" data-graph-over={compact ? '' : undefined}
       onContextMenu={(event) => { event.preventDefault(); setOpen(true); }}
       className={cn(CAPSULE, 'w-fit select-none text-xs', !compact && 'shrink')}>
       {inBar.map((type) => (
         <button key={type.id} type="button" aria-pressed={type.on} aria-label={`${type.name}, ${type.count}`}
-          {...tip(compact, `${type.name}\n${t(type.on ? 'graph.typeHide' : 'graph.typeShow')}\n${t('graph.typeOnlyHint')}`)} onClick={(event) => press(type.id, event)}
-          className={cn('flex h-8 shrink-0 items-center gap-1.5 rounded-(--radius-bar-inner) px-2 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring', !type.on && 'text-muted-foreground line-through')}>
+          {...tip(`${type.name}\n${t(type.on ? 'graph.typeHide' : 'graph.typeShow')}\n${t('graph.typeOnlyHint')}`)} onClick={(event) => press(type.id, event)}
+          className={cn('flex h-8 shrink-0 items-center gap-1.5 rounded-(--radius-bar-inner) px-2 outline-none hover:bg-accent', !type.on && 'text-muted-foreground line-through')}>
           <span className={cn('flex', !type.on && 'opacity-35 grayscale')}>{mark(type)}</span>{named && <span className="max-w-40 truncate">{type.name}</span>}<span className="tabular-nums">{type.count}</span>
         </button>
       ))}
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
-          <Button type="button" size="sm" variant="ghost" className={cn('h-8 min-w-8 shrink-0 gap-1 px-2 text-xs', only && cn(ROW_BUTTON, 'min-w-0'))} aria-label={t('graph.marks')} {...tip(compact, t('graph.marks'))}>
+          <Button type="button" size="sm" variant="ghost" className={cn('h-8 min-w-8 shrink-0 gap-1 px-2 text-xs', only && cn(ROW_BUTTON, 'min-w-0'))} aria-label={t('graph.marks')} {...tip(t('graph.marks'))}>
             {only ? <Layers aria-hidden="true" /> : <>{inBar.length < types.length && <span className="tabular-nums">+{types.length - inBar.length}</span>}<ChevronDown aria-hidden="true" /></>}</Button>
         </PopoverTrigger>
         <PopoverContent align="end" collisionPadding={8} aria-label={t('graph.marks')}
@@ -109,6 +111,7 @@ export function GraphTypes({ choices, filter, onChange, names, order, collection
               ))}
             </ul>
           </section>}
+          <FoundNames className="w-full justify-start" onOpen={() => { setOpen(false); setFinding(true); }} />
           {lines && <section>
             <h2 className="mb-1 px-2 font-medium text-sm">{t('graph.legendLinks')}</h2>
             <ul>
@@ -125,6 +128,7 @@ export function GraphTypes({ choices, filter, onChange, names, order, collection
           </section>}
         </PopoverContent>
       </Popover>
+      <FoundWindow open={finding} onOpenChange={setFinding} />
     </div>}
     </div>
   );

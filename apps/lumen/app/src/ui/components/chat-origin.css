@@ -1,0 +1,44 @@
+/* A quiet line between what came along and what is new. */
+.chat-origin {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-block: 1rem 0.25rem;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+
+.chat-origin::before,
+.chat-origin::after {
+  flex: 1 1 1rem;
+  height: 1px;
+  background: var(--border);
+  content: "";
+}
+
+.chat-origin > svg {
+  flex: none;
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+.chat-origin > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.chat-origin a {
+  color: var(--foreground);
+  text-decoration: underline;
+  text-decoration-color: var(--border);
+  text-underline-offset: 0.2em;
+}
+
+.chat-origin a:hover {
+  text-decoration-color: currentColor;
+}
+
+.chat-origin a:focus-visible {
+  border-radius: 0.25rem;
+}

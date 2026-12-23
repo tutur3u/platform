@@ -157,12 +157,6 @@
   color: inherit;
 }
 
-.settings-shell-item:focus-visible,
-.settings-shell-crumb-link:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 1px;
-}
-
 .settings-shell-empty {
   padding: 0.5rem 0.625rem;
   color: var(--muted-foreground);
@@ -245,6 +239,7 @@
   min-height: 0;
   flex: 1;
   overflow-y: auto;
+  scrollbar-gutter: stable;
 }
 
 .settings-shell-page {

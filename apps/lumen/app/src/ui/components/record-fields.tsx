@@ -5,12 +5,12 @@ import type { RecordVersion } from '../../data/history-types';
 import { useI18n } from '../i18n';
 import { conflicts, type RecordDraft, recordDrafts } from '../lib/record-drafts';
 import { isEmpty } from '../lib/record-values';
+import { statusSaysDone } from '../lib/task-done';
 import { dayOfRecord } from '../../domain/repeat';
 import type { Collection, Field, StoredRecord } from '../types';
 import { FieldInput } from './field-input';
 import { FieldValue } from './field-value';
 import { TextChange } from './text-change';
-import { RelevanceTrend } from './record-history';
 
 type Part = 'details' | 'body';
 type Shown = { collection: Collection; record: StoredRecord; draft: RecordDraft; editing: ReadonlySet<string> };
@@ -23,7 +23,8 @@ export function shownFields(part: Part, { collection, record, draft, editing }: 
   // The name is above the details, so it is only a field here while it is edited.
   const [title, ...rest] = collection.fields;
   return (title && isOpenField(title, { draft, editing }) ? [title, ...rest] : rest)
-    .filter((field) => inPart(part, field) && (isOpenField(field, { draft, editing }) || field.type === 'boolean' || !isEmpty(record.data[field.key])));
+    .filter((field) => inPart(part, field) && (isOpenField(field, { draft, editing })
+      || (field.type === 'boolean' ? field.key !== 'done' || !statusSaysDone(collection.id, record.data) : !isEmpty(record.data[field.key]))));
 }
 
 /** One part of the record's fields as they read, each with its own edit button. What is typed is kept until saved or discarded. */
@@ -38,7 +39,10 @@ export function RecordFields({ id, part, collection, record, draft, editing, onE
   const label = (field: Field) => versions[0]?.lens?.labels?.[field.key] ?? fieldLabel(collection, field);
   const edit = (key: string) => {
     onEditing(key, true);
-    requestAnimationFrame(() => document.getElementById(`${id}-${key}`)?.focus());
+    requestAnimationFrame(() => {
+      const box = document.getElementById(`${id}-${key}`);
+      (box?.getAttribute('role') === 'group' ? box.querySelector<HTMLElement>('textarea,input') : box)?.focus();
+    });
   };
   const [title, ...rest] = collection.fields;
   const shown = shownFields(part, { collection, record, draft, editing });
@@ -62,7 +66,6 @@ export function RecordFields({ id, part, collection, record, draft, editing, onE
               <div key={field.key} className={`group/field -mx-2 rounded-lg px-2 text-sm [overflow-wrap:anywhere] ${wide ? 'space-y-1.5' : 'grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)_2rem] items-start gap-x-3'}`}>
                 <dt className={`flex min-w-0 items-center gap-2 text-muted-foreground ${wide ? 'min-h-8' : 'py-1.5'}`}>
                   <span id={`${id}-${field.key}-name`} className={`min-w-0 ${wide ? 'mr-auto' : ''}`}>{name}</span>
-                  <RelevanceTrend versions={versions} field={field.key} />
                   {wide && (open
                     ? <IconButton label={t('record.stopEdit', { field: name })} onClick={() => { recordDrafts.drop(record.id, [field.key]); onEditing(field.key, false); }}><Undo2 aria-hidden="true" /></IconButton>
                     : <IconButton label={t('record.edit', { field: name })} onClick={() => edit(field.key)}><Pencil aria-hidden="true" /></IconButton>)}

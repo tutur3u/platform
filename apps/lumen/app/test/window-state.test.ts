@@ -26,6 +26,8 @@ class FakeWindow extends EventEmitter {
   form = { minimized: false, maximized: false, fullscreen: false };
   frame = { ...bounds };
   isDestroyed = () => false;
+  shown = true;
+  isVisible = () => this.shown;
   isMinimized = () => this.form.minimized;
   isMaximized = () => this.form.maximized;
   isFullScreen = () => this.form.fullscreen;
@@ -229,6 +231,18 @@ test('a minimized or hidden Lumen is minimized again after an update, but not af
     const ordinary = opened(file);
     ordinary.state.show();
     expect(ordinary.win.calls).toEqual(['show']);
+  }
+});
+
+test('a click on the Dock icon brings back a minimized or hidden window, and leaves one that is open alone', () => {
+  for (const [away, calls] of [['minimize', ['minimize', 'restore', 'show', 'focus']], ['hide', ['show', 'focus']], ['', []]] as const) {
+    const { win, state } = opened(kept({ ...usual, bounds }));
+    state.show();
+    win.calls = [];
+    if (away === 'minimize') win.minimize();
+    if (away === 'hide') win.shown = false;
+    state.activate();
+    expect(win.calls).toEqual([...calls]);
   }
 });
 

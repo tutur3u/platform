@@ -1,20 +1,27 @@
+import { useQuery } from '@tanstack/react-query';
+import { Table2, Workflow } from '@tuturuuu/icons/lucide';
 import { Checkbox } from '@tuturuuu/ui/checkbox';
 import { code } from '@streamdown/code';
 import { math } from '@streamdown/math';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@tuturuuu/ui/tooltip';
-import { type ComponentProps, createContext, useContext, useMemo } from 'react';
+import { type ComponentProps, createContext, type MouseEvent, type ReactNode, useContext, useMemo } from 'react';
 import { defaultComponents, defaultRemarkPlugins, Streamdown, useIsCodeFenceIncomplete, type Components } from 'streamdown';
+import { ApiError } from '../api';
 import { useI18n } from '../i18n';
 import { useOneAtATime } from '../lib/one-at-a-time';
+import { ArtifactContext, ArtifactFrame } from './artifact-frame';
 import { CITATION_HREF, markdownCitations } from './markdown-citations';
 import { markdownBreaks } from './markdown-breaks';
 import { markdownChanges } from './markdown-changes';
 import { DAY_HREF, markdownDates } from './markdown-dates';
 import { markdownLinks, RECORD_HREF } from './markdown-links';
+import { Link } from '@tanstack/react-router';
+import { markdownNames, namedSource } from './markdown-names';
 import { DateText } from './date-text';
+import { recordQuery } from './conversation-record';
 import { LinkedTitle } from './entry/linked-title';
 import { CollectionIcon } from './collection-icon';
-import { MermaidImage } from './mermaid-image';
+import { diagramTitle, MermaidImage } from './mermaid-image';
 import type { MarkdownProps } from './markdown';
 
 const BASE_PLUGINS = { code, math };
@@ -24,9 +31,13 @@ const RECORD_PLUGINS = [...Object.values(defaultRemarkPlugins), markdownDates, m
 const COMPARED_PLUGINS = RECORD_PLUGINS.filter((plugin) => plugin !== markdownBreaks);
 const defaultPre = defaultComponents.pre!;
 const defaultCell = defaultComponents.td!;
+const defaultTable = defaultComponents.table!;
 
-type Node = { type: string; value?: string; children?: Node[] };
+type Node = { type: string; value?: string; tagName?: string; children?: Node[] };
 const words = (node: Node): string => node.value ?? (node.children ?? []).map(words).join('');
+const inside = (node: Node, name: string): Node[] => (node.children ?? []).flatMap((child) => child.tagName === name ? [child] : inside(child, name));
+/** Where it starts in the text, which is the same on every visit. */
+const startOf = (node?: { position?: { start: { offset?: number } } }) => node?.position?.start.offset ?? 0;
 /** A date or an amount reads as one word. Longer text in a table still wraps. */
 const isFigure = (text: string) => text.trim().length <= 24 && /\d/.test(text);
 
@@ -67,9 +78,37 @@ function CitationPill({ index }: { index: number }) {
   );
 }
 
+/** The name of a cited record. A plain click does what its number does; the address is there for everything else.
+ * Only words while the record is not known to be there, and again once it was deleted. */
+function RecordName({ index, children }: { index: number; children: ReactNode }) {
+  const { citation, onCitation } = useContext(Citations);
+  const preview = useOneAtATime();
+  const item = citation?.(index);
+  const id = item?.record?.id ?? '';
+  const found = useQuery({ ...recordQuery(id), enabled: Boolean(id && onCitation), staleTime: 30_000, retry: false, refetchOnWindowFocus: true });
+  const gone = found.error instanceof ApiError && found.error.code === 'not_found';
+  if (!item?.collection || !onCitation || !found.data || gone) return children;
+  const { collectionId } = found.data;
+  const link = <Link to="/c/$collectionId" params={{ collectionId }} search={{ record: id }} className="lumen-name" data-record-name={index}
+    onClick={(event: MouseEvent) => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      onCitation(index);
+    }}>{children}</Link>;
+  if (!item.preview) return link;
+  return (
+    <Tooltip delayDuration={180} {...preview}>
+      <TooltipTrigger asChild onFocus={(event) => { if (!event.currentTarget.matches(':focus-visible')) event.preventDefault(); }}>{link}</TooltipTrigger>
+      <TooltipContent className="chat-preview-surface" collisionPadding={12} sideOffset={6}>{item.preview}</TooltipContent>
+    </Tooltip>
+  );
+}
+
 const markdownComponents: Components = {
   a: ({ href, children }) => {
     if (href?.startsWith(CITATION_HREF)) return <CitationPill index={Number(href.slice(CITATION_HREF.length))} />;
+    const named = namedSource(href);
+    if (named !== undefined) return <RecordName index={named}>{children}</RecordName>;
     if (href?.startsWith(DAY_HREF)) return <DateText value={href.slice(DAY_HREF.length)} />;
     if (href?.startsWith(RECORD_HREF)) return <LinkedTitle title={decodeURIComponent(href.slice(RECORD_HREF.length))}>{children}</LinkedTitle>;
     // The Mac app has no status bar, so this is where the address can be seen before a click.
@@ -86,13 +125,25 @@ const markdownComponents: Components = {
     const DefaultCell = defaultCell;
     return <DefaultCell node={node} {...props} className={node && isFigure(words(node as Node)) ? 'whitespace-nowrap' : undefined} />;
   },
+  table: function MarkdownTable({ node, ...props }) {
+    const { t } = useI18n();
+    const DefaultTable = defaultTable;
+    const table = <DefaultTable node={node} {...props} />;
+    if (!useContext(ArtifactContext) || !node) return table;
+    const columns = inside(node as Node, 'th').map((cell) => words(cell).trim()).filter(Boolean);
+    const rows = inside(node as Node, 'tr').length - 1;
+    return <ArtifactFrame id={`table-${startOf(node)}`} icon={Table2} title={columns.join(', ') || t('artifact.table')} note={t(rows === 1 ? 'artifact.row' : 'artifact.rows', { n: rows })}>{table}</ArtifactFrame>;
+  },
   pre: function MarkdownPre({ node, ...props }) {
+    const { t } = useI18n();
+    const framed = useContext(ArtifactContext) !== null;
     const incomplete = useIsCodeFenceIncomplete();
     const code = node?.children.find((child) =>
       child.type === 'element' && child.tagName === 'code' && String(child.properties.className).includes('language-mermaid'));
     if (code?.type === 'element' && !incomplete) {
       const source = code.children.map((child) => child.type === 'text' ? child.value : '').join('');
-      return <MermaidImage source={source} />;
+      if (!framed) return <MermaidImage source={source} />;
+      return <ArtifactFrame id={`diagram-${startOf(node)}`} icon={Workflow} title={diagramTitle(source) ?? t('markdown.diagram')}>{(full) => <MermaidImage source={source} framed={full ? 'full' : 'inline'} />}</ArtifactFrame>;
     }
     const DefaultPre = defaultPre;
     return <DefaultPre node={node} {...props} />;
@@ -109,14 +160,15 @@ const changeComponents: Components = {
 const LINK_SAFETY = { enabled: false };
 const webUrl = (url: string) => /^https?:\/\//i.test(url) ? url : undefined;
 const webOrDayUrl = (url: string) => /^#lumen-(?:day-\d{4}-\d{2}-\d{2}|record-[\w%.!~*'()-]+)$/.test(url) ? url : webUrl(url);
-const webOrCitationUrl = (url: string) => /^#lumen-source-\d{1,3}$/.test(url) ? url : webUrl(url);
+const webOrCitationUrl = (url: string) => /^#lumen-source-\d{1,3}$/.test(url) || namedSource(url) !== undefined ? url : webUrl(url);
 
-export default function MarkdownRenderer({ text, streaming, onCitation, citation, record, changes }: MarkdownProps) {
+export default function MarkdownRenderer({ text, streaming, onCitation, citation, names, record, changes }: MarkdownProps) {
   const { t } = useI18n();
   const cites = Boolean(onCitation || citation);
   const citations = useMemo(() => ({ onCitation, citation, streaming }), [onCitation, citation, streaming]);
   const { other, side, whole } = changes ?? {};
   const comparing = useMemo(() => other === undefined ? undefined : [...COMPARED_PLUGINS, [markdownChanges, { other, side, whole }], markdownBreaks] as typeof RECORD_PLUGINS, [other, side, whole]);
+  const naming = useMemo(() => names?.length ? [...CITATION_PLUGINS, [markdownNames, { names }]] as typeof CITATION_PLUGINS : CITATION_PLUGINS, [names]);
   const translations = useMemo(() => ({ close: t('app.close'), copied: t('markdown.copied') }), [t]);
 
   return (
@@ -126,7 +178,7 @@ export default function MarkdownRenderer({ text, streaming, onCitation, citation
         mode={streaming ? 'streaming' : 'static'}
         isAnimating={streaming}
         components={comparing ? changeComponents : markdownComponents}
-        remarkPlugins={comparing ?? (cites ? CITATION_PLUGINS : record ? RECORD_PLUGINS : undefined)}
+        remarkPlugins={comparing ?? (cites ? naming : record ? RECORD_PLUGINS : undefined)}
         plugins={BASE_PLUGINS}
         controls={false}
         skipHtml

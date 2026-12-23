@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test';
 import { adoptToken, api } from '../src/ui/api';
+import { justStarted } from '../src/ui/lib/start-page';
 
 const names = ['location', 'history', 'localStorage', 'fetch'] as const;
 const original = names.map((name) => Object.getOwnPropertyDescriptor(globalThis, name));
@@ -98,4 +99,9 @@ test('the link of the session already open asks nothing', async () => {
   store.set('lumen.token', 'good');
   await open('#token=good');
   expect(sent).toEqual([]);
+});
+
+test('only the link that Lumen opens itself with counts as a start, not a visit to the first project', () => {
+  const at = (pathname: string, hash: string) => justStarted({ pathname, hash });
+  expect([at('/', '#token=abc'), at('/', '#/home'), at('/', ''), at('/', '#/c/token=abc'), at('/project/1', '#token=abc')]).toEqual([true, false, false, false, false]);
 });

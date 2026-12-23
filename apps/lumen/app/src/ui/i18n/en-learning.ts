@@ -52,6 +52,8 @@ export const enLearning = {
   'learning.extract': 'Find more with the model',
   'learning.extractHint': 'Sends this message once to {model} with your key.',
   'learning.extractNone': 'The model found nothing more.',
+  'learning.scanNone': 'Nothing to remember was found in this message.',
+  'learning.looking': 'Looking for things to remember',
   'learning.settings.description': 'Lumen\'s answers are never saved as facts about you.',
   'learning.settings.mode': 'Learn from chats',
   'learning.settings.mode.off': 'Off',

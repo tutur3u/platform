@@ -4,13 +4,20 @@ import type { Store } from '../db/store';
 import { forgetChatFacts } from '../facts/sources';
 import { LumenError } from '../errors';
 import { learningMode, type LearningMode } from '../learning/mode';
+import { readShares } from '../mind/read-share';
 import { redactStoredText } from '../secrets/redact';
 import { chosenBuiltin, saveBuiltin } from '../studio/chosen';
 import { ownVersions, selectedVersions } from '../studio/context';
 import type { UsageStore } from '../usage/service';
+import { pageUsed } from '../chat-page/note';
+import { copyChat, originOf } from './copy';
 import { drafts } from './drafts';
+import { recalledNames } from './given';
+import { leftOutNames } from './left-out';
 import { checkChat } from './observation';
+import { type Kin, kinOf, passOn, passOnChats, withKin } from './kin';
 import { forgetRepeatAnswers } from './repeat-answers';
+import { readActivity, shownSchema, withShown } from './shown';
 import type { ChatDetail, ChatObservation, ChatScope, ChatThread, ChatTurn } from './types';
 
 const MAX_THREADS = 1_000;
@@ -40,11 +47,19 @@ type TurnRow = Omit<ChatTurn, 'sources' | 'usage' | 'activity' | 'learnOnSend' |
   learnOnSend: number; hasLearningReceipt: number; sources: string; activity: string | null; usage: string | null;
 };
 const threadValue = (row: ThreadRow): ChatThread => ({ ...row, pinned: Boolean(row.pinned), scope: JSON.parse(row.scope) as ChatScope });
-const turnValue = (row: TurnRow): ChatTurn => ({
+const turnValue = ({ activity, ...row }: TurnRow): ChatTurn => ({
   ...row, learnOnSend: Boolean(row.learnOnSend), hasLearningReceipt: Boolean(row.hasLearningReceipt),
-  activity: row.activity ? JSON.parse(row.activity) : undefined, sources: JSON.parse(row.sources),
+  ...readActivity(activity), sources: JSON.parse(row.sources),
   usage: row.usage ? JSON.parse(row.usage) : undefined,
 });
+
+/** What was sent with each question is for the next request only. */
+function forPage(turn: ChatTurn): ChatTurn {
+  if (!turn.activity?.given && !turn.activity?.held && !turn.activity?.recalled) return turn;
+  const { given: _, held: __, recalled, ...activity } = turn.activity;
+  const { records: _records, about: _about, saved: _saved, ...shown } = recalled ?? {};
+  return { ...turn, activity: recalled ? { ...activity, recalled: shown } : activity };
+}
 
 export class ChatStore {
   private readonly db;
@@ -77,7 +92,13 @@ export class ChatStore {
 
   turns(id: string): ChatTurn[] {
     const rows = this.db.query(`SELECT ${TURN} FROM chat_turns WHERE thread_id = ? AND receipt_for IS NULL ORDER BY seq`).all(id) as TurnRow[];
-    const turns = rows.map(turnValue);
+    const turns = rows.map(turnValue).map((turn): ChatTurn => ({ ...turn, leftOut: leftOutNames(this.store, turn.activity?.leftOut), page: pageUsed(this.store, turn.activity?.page),
+      olderChats: recalledNames(this.store, turn.activity?.recalled) }));
+    const shares = readShares(this.store, turns.flatMap(({ sources }) => sources.map(({ id }) => id)));
+    if (shares.size) for (const turn of turns) {
+      const cut = turn.sources.flatMap(({ id, title, collectionId }) => shares.has(id) ? [{ id, title, collectionId, share: shares.get(id)! }] : []);
+      if (cut.length) turn.cut = cut;
+    }
     const receipts = this.db.query(`SELECT id, created_at AS createdAt, receipt_for FROM chat_turns
       WHERE thread_id = ? AND receipt_for IS NOT NULL ORDER BY created_at`).all(id) as
       { id: string; createdAt: number; receipt_for: string }[];
@@ -90,9 +111,14 @@ export class ChatStore {
   }
 
   detail(id: string): ChatDetail {
-    return this.db.transaction(() => ({
-      thread: this.get(id), turns: this.turns(id), usage: this.usage.thread(id), studio: selectedVersions(this.store, id),
-    }))();
+    return this.db.transaction(() => {
+      const turns = this.turns(id);
+      const origin = originOf(this.store, turns);
+      return {
+        thread: this.get(id), turns: turns.map(forPage).map((turn) => turn.id === origin?.turn ? { ...turn, origin: { chat: origin.chat } } : turn),
+        usage: this.usage.thread(id), studio: selectedVersions(this.store, id),
+      };
+    })();
   }
 
   scopeTitles(id: string) {
@@ -158,6 +184,14 @@ export class ChatStore {
     return thread;
   }
 
+  /** A new chat with everything up to this message, which has to be the one that was seen. */
+  copy(id: string, last: Pick<ChatTurn, 'id' | 'createdAt'>) {
+    return this.db.transaction(() => {
+      this.checkCapacity();
+      return this.get(copyChat(this.store, this.get(id), last));
+    }).immediate();
+  }
+
   private checkCapacity() {
     const count = this.db.query(`SELECT count(*) AS n FROM chat_threads t
       WHERE EXISTS (SELECT 1 FROM chat_turns WHERE thread_id = t.id AND receipt_for IS NULL)`).get() as { n: number };
@@ -198,6 +232,18 @@ export class ChatStore {
     return this.get(id);
   }
 
+  /** Remembers what somebody opened or closed in an answer. It is no change to the chat, so its time stays. */
+  show(id: string, turn: string, input: unknown) {
+    const choice = shownSchema.safeParse(input);
+    if (!choice.success) throw new LumenError('invalid_request');
+    this.db.transaction(() => {
+      const row = this.db.query('SELECT activity FROM chat_turns WHERE id = ? AND thread_id = ? AND receipt_for IS NULL').get(turn, id) as { activity: string | null } | null;
+      if (!row) throw new LumenError('not_found', 404);
+      this.db.query('UPDATE chat_turns SET activity = ? WHERE id = ?').run(withShown(row.activity, choice.data), turn);
+    }).immediate();
+    return { ok: true };
+  }
+
   discardDraft(id: string) {
     drafts(this.store).delete(id);
     return { ok: true };
@@ -208,7 +254,9 @@ export class ChatStore {
     this.get(id);
     this.db.transaction(() => {
       forgetChatFacts(this.db, id);
+      const settle = passOnChats(this.db, [id]);
       this.db.query('DELETE FROM chat_threads WHERE id = ?').run(id);
+      settle();
       forgetRepeatAnswers(this.store);
     }).immediate();
     return { ok: true };
@@ -235,16 +283,20 @@ export class ChatStore {
       let turnId: string = randomUUID();
       let seq: number;
       let now = Date.now();
+      let kin: Kin | undefined;
+      let settle = () => {};
       if (replace) {
-        const row = this.db.query('SELECT seq, question, created_at AS createdAt FROM chat_turns WHERE thread_id = ? AND id = ? AND receipt_for IS NULL')
-          .get(id, replace) as { seq: number; question: string; createdAt: number } | null;
+        const row = this.db.query('SELECT seq, question, activity, created_at AS createdAt FROM chat_turns WHERE thread_id = ? AND id = ? AND receipt_for IS NULL')
+          .get(id, replace) as { seq: number; question: string; activity: string | null; createdAt: number } | null;
         if (!row) throw new LumenError('not_found', 404);
         seq = row.seq;
+        settle = passOn(this.db, (this.db.query('SELECT id FROM chat_turns WHERE thread_id = ? AND seq >= ?').all(id, seq) as { id: string }[]).map((turn) => turn.id));
         const regenerate = row.question === question;
         if (regenerate) {
           // Regeneration retains the ID for receipts. Advance its revision even on a clock collision.
           now = Math.max(now, row.createdAt + 1);
           turnId = replace;
+          kin = kinOf(row.activity);
           mode = 'off';
           // A preview depends on the old answer. Only completed outcomes survive regeneration.
           this.db.query(`DELETE FROM chat_plans WHERE turn_id = ? AND json_extract(state, '$.status') NOT IN ('applied', 'undone')`).run(replace);
@@ -264,8 +316,9 @@ export class ChatStore {
         turnId, id, seq, question, redactStoredText(input.answer),
         JSON.stringify(input.sources.map((source) => ({ ...source, title: redactStoredText(source.title) }))),
         input.provider, redactStoredText(input.model), input.usage ? JSON.stringify(input.usage) : null,
-        input.activity ? JSON.stringify(input.activity) : null, mode, now,
+        withKin(input.activity, kin), mode, now,
       );
+      settle();
       this.db.query('UPDATE chat_threads SET title = ?, provider = ?, model = ?, updated_at = ? WHERE id = ?')
         .run(thread.title || redactStoredText(input.question.slice(0, 72)), input.provider, redactStoredText(input.model), now, id);
       return this.detail(id);
@@ -283,7 +336,7 @@ export class ChatStore {
     this.db.query(`DELETE FROM chat_plans WHERE turn_id IN (${removed}) AND json_extract(state, '$.status') != 'applied'`)
       .run(thread, from);
     this.db.query(`DELETE FROM learning_items WHERE turn_id IN (${removed})
-      AND (status NOT IN ('accepted', 'auto') OR kind = 'marker')`).run(thread, from);
+      AND (status NOT IN ('accepted', 'auto') OR (kind = 'marker' AND key NOT LIKE 'change:%'))`).run(thread, from);
     // Active sequences are 1..MAX_TURNS. Reserve a disjoint negative range below all older receipts.
     const { floor } = this.db.query('SELECT min(0, min(seq)) AS floor FROM chat_turns WHERE thread_id = ?')
       .get(thread) as { floor: number };

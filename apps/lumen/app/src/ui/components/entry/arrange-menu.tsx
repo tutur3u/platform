@@ -109,7 +109,7 @@ export function PartHandle({ editor, box }: { editor: Editor; box: RefObject<HTM
         <DropdownMenuTrigger asChild><span aria-hidden="true" tabIndex={-1} className="pointer-events-none absolute inset-0" /></DropdownMenuTrigger>
           {/* Not a button: browsers do not drag buttons alike. The menu opens on a click, so that the same press can start a drag. */}
           <div role="button" tabIndex={0} draggable aria-haspopup="menu" aria-expanded={open} aria-label={t('entry.handle')} title={t('entry.handle')}
-            className="grid h-7 w-6 cursor-grab place-items-center rounded-md text-muted-foreground hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
+            className="grid h-7 w-6 cursor-grab place-items-center rounded-md text-muted-foreground hover:bg-accent"
             onClick={() => setOpen(true)} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ' || event.key === 'ArrowDown') { event.preventDefault(); setOpen(true); } }}
             onDragStart={(event) => {
               const { view } = editor;

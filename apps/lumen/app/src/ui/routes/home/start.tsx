@@ -8,6 +8,7 @@ import { Textarea } from '@tuturuuu/ui/textarea';
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { type Scenario, SCENARIOS } from '../../../guide/scenario-catalog';
 import { api } from '../../api';
+import { OtherData } from '../../components/other-data';
 import { Page } from '../../components/page';
 import { useAddFiles, usePickSource } from '../../components/source-intake';
 import { setupQuery } from '../../guide-api';
@@ -42,6 +43,7 @@ export function StartView({ again, examples: opened }: { again: boolean; example
         <h1 className="font-semibold text-2xl tracking-tight md:text-3xl">{t('start.title')}</h1>
         <p className="max-w-2xl text-muted-foreground md:text-lg">{t('start.body')}</p>
       </header>
+      <OtherData />
       <section aria-labelledby="start-choose" className="max-w-6xl space-y-3">
         <h2 id="start-choose" className="font-semibold text-lg">{t('start.choose')}</h2>
         <div className="grid gap-4 lg:grid-cols-3">
@@ -140,7 +142,7 @@ function Examples({ onAdded }: { onAdded: () => void }) {
       <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {SCENARIOS.map((item) => <li key={item.id}>
           <button type="button" disabled={create.isPending} onClick={() => create.mutate(item)}
-            className="flex h-full w-full flex-col gap-1 rounded-lg border p-4 text-left transition-colors hover:border-ring hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring">
+            className="flex h-full w-full flex-col gap-1 rounded-lg border p-4 text-left transition-colors hover:border-ring hover:bg-accent">
             <span className="font-medium">{item.title[language]}</span>
             <span className="text-muted-foreground text-sm">{item.description[language]}</span>
             <span className="mt-auto pt-2 text-muted-foreground text-xs">{t('start.count', { n: size(item, language) })}</span>

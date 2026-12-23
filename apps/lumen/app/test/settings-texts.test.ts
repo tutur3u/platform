@@ -11,15 +11,15 @@ const keys = Object.keys(en) as MessageKey[];
 
 describe('settings texts', () => {
   test('a dataset has one name in each language', () => {
-    // Search still finds the page under the older names.
-    const shown = keys.filter((key) => !key.startsWith('settings.keywords.'));
+    // Search still finds the page under the older names. The packs that come with Lumen are collections of files, not datasets.
+    const shown = keys.filter((key) => !key.startsWith('settings.keywords.') && !/^(samples|error\.sample|audit\.sample)/.test(key));
     expect(shown.filter((key) => /collection/i.test(en[key].replace(/\{\w+\}/g, '')))).toEqual([]);
     expect(shown.filter((key) => /bộ sưu tập|(?<!\p{L})tập dữ liệu/iu.test(vi[key]))).toEqual([]);
   });
 
   test('both languages fill in the same values', () => {
     const values = (text: string) => [...new Set(text.match(/\{\w+\}/g))].sort();
-    const settings = keys.filter((key) => /^(settings|insights|audit|retention|datasets|auto|learning|memory|conversation|logs|data|profiles)\./.test(key));
+    const settings = keys.filter((key) => /^(settings|insights|audit|retention|datasets|auto|learning|memory|conversation|logs|data|profiles|chatChange)\./.test(key));
     expect(settings.length).toBeGreaterThan(200);
     for (const key of settings) expect([key, values(vi[key])]).toEqual([key, values(en[key])]);
   });
@@ -27,6 +27,12 @@ describe('settings texts', () => {
   test('warnings about cost, privacy and lost data stay', () => {
     expect(en['auto.set.aiHint']).toMatch(/Sends .*default model.*cost money/);
     expect(vi['auto.set.aiHint']).toMatch(/Gửi .*mô hình mặc định.*tốn phí/);
+    // Records that did not change go along with a summary written from scratch.
+    expect(en['auto.set.aiHint']).toMatch(/did not change.* 24 /);
+    expect(vi['auto.set.aiHint']).toMatch(/không thay đổi.* 24 /);
+    // The offer on Home stands beside a switch that starts both.
+    expect(en['home.briefOff']).toMatch(/^Sends records .*connections.*limit/);
+    expect(vi['home.briefOff']).toMatch(/^Gửi bản ghi .*liên kết.*giới hạn/);
     expect(en['memory.useHint']).toMatch(/Sends .*to the model/);
     expect(vi['memory.useHint']).toMatch(/Gửi .*tới mô hình/);
     expect(en['settings.verboseHint']).toMatch(/prompts and replies/);
@@ -50,7 +56,8 @@ test('the audit has words only for changes that Lumen makes', () => {
   const data = temporaryHome();
   const app = openApp(data.home, { keychain: memoryKeychain(), logsPath: ':memory:' });
   try {
-    const real = new Set(app.routes.map((route) => `${route.method} ${route.path}`)).add('chat.answer').add('projects.erased');
+    const real = new Set(app.routes.map((route) => `${route.method} ${route.path}`)).add('chat.answer').add('chat.change').add('projects.erased');
+    for (const done of ['card.opened', 'card.away', 'card.shown', 'card.updated', 'change.saved', 'change.undone', 'link.ended', 'link.restored']) real.add(`chat.${done}`);
     expect(Object.keys(AUDIT_WORDS).filter((action) => !real.has(action))).toEqual([]);
     const used = new Set<string>(Object.values(AUDIT_WORDS));
     expect(keys.filter((key) => key.startsWith('audit.') && key !== 'audit.attempt' && !used.has(key))).toEqual([]);

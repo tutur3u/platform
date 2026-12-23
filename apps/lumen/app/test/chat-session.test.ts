@@ -4,7 +4,7 @@ import type { ChatDetail, ChatStreamEvent } from '../src/chat/types';
 import { ApiError, type apiStream } from '../src/ui/api';
 import { changeDraft, chatQuery, emptyDraft, replaceDraft } from '../src/ui/chat-api';
 import { followsAfter } from '../src/ui/components/conversation-scroll';
-import { ChatSession, clearUnsent, keepUnsent, pace, type Submission, unsentWords } from '../src/ui/components/conversation-session';
+import { ChatSession, clearUnsent, keepUnsent, pace, SENT_SHOWN, type Submission, unsentWords } from '../src/ui/components/conversation-session';
 import { chatLink, keepsChat, keptChat, releaseChat } from '../src/ui/lib/chat-kept';
 import { openChatEntry, openDraft, ownsDraft, rememberConversation } from '../src/ui/lib/chat-entry';
 
@@ -253,6 +253,10 @@ test('a fast reply reaches the page in a few pieces, and the rest of the page in
   session.watchReply(() => { reply++; });
   void session.send(client, ask('Everything'), io);
   await calls[0]!.accept();
+  // The change from Sent to Read and the step that begins with it are each drawn once, by themselves.
+  calls[0]!.emit({ type: 'read' });
+  expect(timers.length).toBe(2);
+  while (timers.length) timers.shift()!();
   page = reply = 0;
   // 80 pieces a second for ten seconds, with the page drawing after every eighth.
   for (let piece = 1; piece <= 800; piece++) {
@@ -262,6 +266,50 @@ test('a fast reply reaches the page in a few pieces, and the rest of the page in
   expect(page).toBe(0);
   expect(reply).toBe(100);
   expect(session.message()?.text).toBe('word '.repeat(800));
+});
+
+test('a question is read once the model begins, never before Sent was seen, and never after a stop or a failure', async () => {
+  const { calls, io } = server();
+  const timers: { run: () => void; ms: number }[] = [];
+  const session = make(undefined, undefined, (run, ms) => timers.push({ run, ms }));
+  const phase = () => session.message()?.phase;
+  const ran = () => { for (const { run } of timers.splice(0)) run(); };
+  void session.send(client, ask('One'), io);
+  expect(phase()).toBe('sending');
+  await calls[0]!.accept();
+  // What Lumen does before the model has the question is not the model reading it.
+  calls[0]!.emit({ type: 'step', step: { kind: 'search', elapsedMs: 1 } });
+  ran();
+  expect(phase()).toBe('sent');
+  calls[0]!.emit({ type: 'read' });
+  calls[0]!.emit({ type: 'delta', text: 'Words' });
+  expect(phase()).toBe('sent');
+  expect(timers[0]!.ms).toBeGreaterThan(SENT_SHOWN / 2);
+  expect(timers[0]!.ms).toBeLessThanOrEqual(SENT_SHOWN);
+  ran();
+  expect(phase()).toBe('read');
+
+  // Stopped, then asked again under the same name: what was noticed for the first try says nothing about the second.
+  session.stop();
+  await settled();
+  const [failed] = session.read().composer.failures;
+  void session.send(client, ask('One', { id: failed!.id, from: { kind: 'failed', id: failed!.id } }), io);
+  await calls[1]!.accept();
+  calls[1]!.emit({ type: 'read' });
+  session.stop();
+  ran();
+  expect(phase()).not.toBe('read');
+  await settled();
+  void session.send(client, ask('One', { id: failed!.id, from: { kind: 'failed', id: failed!.id } }), io);
+  await calls[2]!.accept();
+  ran();
+  expect(phase()).toBe('sent');
+  calls[2]!.emit({ type: 'read' });
+  calls[2]!.fail(new ApiError('generation_failed'));
+  await settled();
+  ran();
+  expect(session.message()).toBeUndefined();
+  expect(session.read().composer.failures.at(-1)?.phase).toBe('sent');
 });
 
 test('longer replies are drawn less often, never less than six times a second', () => {
@@ -309,4 +357,12 @@ test('any move up leaves the end, and only reaching it follows again', () => {
   expect(followsAfter(true, { top: 500, before: 400, distance: 500 })).toBe(true);
   // The browser moves up by itself when a reply folds.
   expect(followsAfter(true, { top: 300, before: 900, distance: 0 })).toBe(true);
+});
+
+test('sending a reply does not count as scrolling away, although the smaller box moves the thread up', () => {
+  // The quote above the box went, so the thread got taller while the question was added below.
+  expect(followsAfter(true, { top: 193, before: 215, distance: 183, taller: true })).toBe(true);
+  expect(followsAfter(true, { top: 193, before: 215, distance: 183 })).toBe(false);
+  // Somebody who had already scrolled away stays there.
+  expect(followsAfter(false, { top: 193, before: 215, distance: 183, taller: true })).toBe(false);
 });

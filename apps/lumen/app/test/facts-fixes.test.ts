@@ -7,7 +7,9 @@ import { REPEAT } from '../src/domain/repeat';
 import { LumenError } from '../src/errors';
 import { askFacts, factsForAsk } from '../src/facts/ask';
 import type { RecordFacts } from '../src/facts/types';
+import { type Period, periodsIn } from '../src/facts/when';
 import { askContext } from '../src/generate/ask-context';
+import { MISSING_CHARS, missingLine, questionLanguage, undecidedLine } from '../src/generate/ask-totals';
 import { dispatch } from '../src/server/router';
 import { en } from '../src/ui/i18n/en';
 import { vi } from '../src/ui/i18n/vi';
@@ -86,7 +88,7 @@ describe('a field that changes under its facts', () => {
     expect((await add(id, { field: 'd2' })).facts.map((fact) => fact.disagrees)).toEqual([[], []]);
     expect(await code(act(id, 'one', { action: 'keep', over: await idOf(id, 'two') }))).toBe('fact_changed');
     expect(store.getRecord(id).data).toMatchObject({ d1: 'one', d2: 'two' });
-    expect(factsForAsk(store.db, id).some((fact) => fact.note)).toBe(false);
+    expect(factsForAsk(store.db, id).some((fact) => fact.state === 'not settled')).toBe(false);
   });
 });
 
@@ -154,11 +156,71 @@ describe('what Ask is told', () => {
     expect(context().numbered.length).toBe(2);
     const small = context(chars(2_000), [ids[0]!]);
     expect(small.numbered.length).toBe(1);
-    expect(small.lines[0]).toMatch(/"First".*\(\d+ more facts not shown\)$/);
+    expect(small.missing).toEqual({ all: [1], some: [] });
     expect(small.lines[0]!.length).toBeLessThanOrEqual(2_000);
     // Room for the record and its date alone.
     const plain = small.lines[0]!.indexOf('}') + 1;
     expect(context(chars(plain), [ids[0]!]).lines[0]).not.toContain('facts');
+  });
+
+  test('every record gets a fact before one gets more, two values nobody decided stay together, and what is missing is named', async () => {
+    const { store, set, record, add } = start();
+    const ids = Array.from({ length: 25 }, (_, n) => record({ title: `Clinic ${n}` }));
+    for (const [n, id] of ids.entries()) {
+      for (const label of ['Manager', 'Opened', 'Extension']) await add(id, { label, value: `${label} of ${n}` });
+      if (n > 22) await add(id, { label: 'Extension', value: `second of ${n}` });
+    }
+    const read = (most: number, periods: Period[] = []) => {
+      const made = askContext(store, ids.map((id) => store.getRecord(id)), set.id, true, undefined, chars(most), { periods, changed: new Set() });
+      expect(made.lines.join('\n').length + made.undecided.length + missingLine(made.missing).length).toBeLessThanOrEqual(most);
+      // Every record with undecided values is named, also when its facts did not fit.
+      expect(made.undecided).toContain('Several values, not settled: "Extension" of [24-25].');
+      return { ...made, counts: made.lines.map((line) => line.split('"fact":').length - 1 - (line.includes('"second of') ? 1 : 0)) };
+    };
+    const { numbered, counts, lines, missing } = read(9_000);
+    expect(numbered).toHaveLength(25);
+    expect(counts.every((count) => count > 0)).toBe(true);
+    for (const n of [23, 24]) expect(lines[n]).toMatch(new RegExp(`"value":"second of ${n}","state":"not settled".*"value":"Extension of ${n}","state":"not settled"`));
+    expect([missing.all, missing.some.length > 0, counts[0]]).toEqual([[], true, 3]);
+    expect(missing.some).toEqual(counts.flatMap((count, n) => count < 3 ? [n + 1] : []));
+
+    // With almost no room for facts some records have none, and each of them is named.
+    const tight = read(4_400);
+    expect(tight.numbered).toHaveLength(25);
+    expect(tight.missing.all).toEqual(tight.counts.flatMap((count, n) => count ? [] : [n + 1]));
+    expect(tight.missing.all.length).toBeGreaterThan(5);
+    // A question about a time keeps the order of the records, and names what is missing too.
+    const dated = read(9_000, periodsIn('in 2024', Date.now()));
+    expect(dated.counts[0]).toBe(3);
+    expect(dated.missing.all.at(-1)).toBe(25);
+    expect(read(60_000).missing).toEqual({ all: [], some: [] });
+  });
+
+  test('the few words an answer may repeat are in the language of the question', async () => {
+    const said = ['Số máy lẻ của phòng khám Juniper Steps là bao nhiêu?', 'What is the extension of Juniper Steps?', 'Who lives in Đà Lạt with Odette Marlund?', 'Juniper Steps'];
+    expect(said.map((question) => questionLanguage(question, 'en'))).toEqual(['vi', 'en', 'en', 'en']);
+    // With a Vietnamese interface: typed without marks, only a name, and questions in English, also about a Vietnamese name.
+    const there = ['so may le cua Juniper Steps', 'so may le cua phong kham Hac Trang la bao nhieu', 'ai la chu nha hien nay', 'Juniper Steps', 'What is the phone extension of the Wren Hollow clinic?',
+      'Which clinics have more than one phone extension?', 'Who is the manager of Phòng khám Hạc Trắng now?', 'Where did Odette live in 2019?', 'Is the main office open today?'];
+    expect(there.map((question) => questionLanguage(question, 'vi'))).toEqual(['vi', 'vi', 'vi', 'vi', 'en', 'en', 'en', 'en', 'en']);
+    expect(['Ai in nhãn mật ong?', 'Who called Hạc Trắng today?'].map((question) => questionLanguage(question, 'vi'))).toEqual(['vi', 'en']);
+    expect(questionLanguage('Can he go to Đà Lạt?', 'en')).toBe('en');
+    const { store, record, add } = start();
+    const id = record();
+    for (const value of ['111', '222']) await add(id, { label: 'Phone', value });
+    await add(id, { label: 'Host', value: 'Lena' });
+    expect(askFacts(store.db, id, [], undefined, 'vi').facts).toMatchObject([{ fact: 'Phone', state: 'chưa rõ giá trị nào đúng' }, { fact: 'Phone', state: 'chưa rõ giá trị nào đúng' }, { fact: 'Host', state: 'hiện đang đúng', trueFrom: 'không rõ' }]);
+    expect(undecidedLine([{ fact: 'Phone', at: 3 }], 'vi')).toContain('chưa rõ giá trị nào đúng: "Phone" of [3].');
+    expect(undecidedLine([])).toBe('');
+    const many = Array.from({ length: 9 }, (_, n) => ({ fact: `Name ${n}`, at: n + 1 }));
+    expect(undecidedLine(many)).toMatch(/"Name 3" of \[4\]; and others\./);
+  });
+
+  test('the line about missing facts names the records as citations and stays short', () => {
+    expect(missingLine({ all: [], some: [] })).toBe('');
+    expect(missingLine({ all: [23, 24, 25], some: [4, 22] })).toContain('Left out: every fact of [23-25], and some facts of [4], [22].');
+    const odd = Array.from({ length: 100 }, (_, n) => n * 2 + 1);
+    expect(missingLine({ all: odd, some: odd.map((n) => n + 1) }).length).toBeLessThan(MISSING_CHARS + 60);
   });
 
   test('facts take at most half of the room, so other records still come along', async () => {
@@ -175,9 +237,12 @@ describe('what Ask is told', () => {
     await add(id, { label: 'Phone', value: '111' });
     for (let n = 0; n < 14; n += 1) await add(id, { label: `L${n}`, value: 'v' });
     await add(id, { label: 'Phone', value: '222' });
-    const { facts, total } = askFacts(store.db, id);
-    expect([facts.length, total]).toEqual([12, 16]);
-    expect(facts.filter((fact) => fact.fact === 'Phone').map((fact) => [fact.value, fact.note])).toEqual([['222', 'another value is also recorded'], ['111', 'another value is also recorded']]);
+    const { groups, facts, total } = askFacts(store.db, id);
+    expect([groups.length, facts.length, total]).toEqual([12, 13, 15]);
+    expect(groups[0]).toMatchObject(['222', '111'].map((value) => ({ fact: 'Phone', state: 'not settled', value })));
+    // A list of values that is cut counts as something that is missing.
+    for (let n = 0; n < 6; n += 1) await add(id, { label: 'Phone', value: `33${n}` });
+    expect([askFacts(store.db, id).groups[0]!.length, askFacts(store.db, id).total]).toEqual([6, 16]);
   });
 
   test('"Both are true" ends the note, and a value not kept is not called "no longer true"', async () => {
@@ -186,7 +251,7 @@ describe('what Ask is told', () => {
     await add(id, { label: 'Phone', value: '111' });
     await add(id, { label: 'Phone', value: '222' });
     await act(id, '111', { action: 'beside', other: await idOf(id, '222') });
-    expect(factsForAsk(store.db, id).map((fact) => fact.note)).toEqual([undefined, undefined]);
+    expect(factsForAsk(store.db, id).map((fact) => fact.state)).toEqual(['true now', 'true now']);
     await add(id, { label: 'Phone', value: 'WRONG' });
     const kept = await act(id, '222', { action: 'keep', over: await idOf(id, 'WRONG') });
     expect(kept.facts.find((fact) => fact.value === 'WRONG')!.state).toBe('refused');
@@ -404,7 +469,7 @@ test('a damaged list of facts that are both true stops neither the record, nor a
     await add(id, { label: 'Host', value: 'Bo' });
     store.db.query('UPDATE facts SET beside = ? WHERE record_id = ?').run(damage, id);
     expect((await read(id)).facts.map((fact) => fact.disagrees.length)).toEqual([1, 1]);
-    expect(factsForAsk(store.db, id)).toHaveLength(2);
+    expect(askFacts(store.db, id).groups).toMatchObject([[{}, {}]]);
     const other = start();
     importData(other.store, exportData(store).content, 'add');
     expect(other.store.db.query('SELECT value, beside FROM facts ORDER BY value').all()).toEqual([{ value: 'Ada', beside: '[]' }, { value: 'Bo', beside: '[]' }]);
@@ -520,20 +585,30 @@ describe('copies', () => {
   });
 
   test('the preview of thousands of facts that differ on one record does not take long', () => {
-    const [made, other] = [start(), start()];
-    const id = made.record({ title: 'Opening' });
-    importData(other.store, exportData(made.store).content, 'add');
-    const [here] = other.store.db.query("SELECT id FROM records WHERE deleted = 0 AND data LIKE '%Opening%'").all() as { id: string }[];
-    const fill = (store: typeof made.store, record: string, value: string) => store.db.transaction(() => {
-      const row = store.db.query("INSERT INTO facts (id, record_id, label, value, learned_at, state, actor, updated_at) VALUES (?, ?, 'x', ?, 1, 'current', 'import', 1)");
-      for (let n = 0; n < 6_000; n += 1) row.run(`f${n}`, record, `${value} ${n}`);
-    })();
-    fill(made.store, id, 'there');
-    fill(other.store, here!.id, 'here');
-    const { content } = exportData(made.store);
-    const began = performance.now();
-    expect(previewImport(other.store, content).collections.flatMap((line) => line.facts ?? [])).toEqual([{ record: 'Opening', count: 6_000 }]);
-    expect(performance.now() - began).toBeLessThan(4_000);
+    const preview = (count: number) => {
+      const [made, other] = [start(), start()];
+      const id = made.record({ title: 'Opening' });
+      importData(other.store, exportData(made.store).content, 'add');
+      const [here] = other.store.db.query("SELECT id FROM records WHERE deleted = 0 AND data LIKE '%Opening%'").all() as { id: string }[];
+      const fill = (store: typeof made.store, record: string, value: string) => store.db.transaction(() => {
+        const row = store.db.query("INSERT INTO facts (id, record_id, label, value, learned_at, state, actor, updated_at) VALUES (?, ?, 'x', ?, 1, 'current', 'import', 1)");
+        for (let n = 0; n < count; n += 1) row.run(`f${n}`, record, `${value} ${n}`);
+      })();
+      fill(made.store, id, 'there');
+      fill(other.store, here!.id, 'here');
+      const { content } = exportData(made.store);
+      return () => {
+        const began = performance.now();
+        expect(previewImport(other.store, content).collections.flatMap((line) => line.facts ?? [])).toEqual([{ record: 'Opening', count }]);
+        return performance.now() - began;
+      };
+    };
+    // Four times the facts take about four times as long. When each was compared with every other one it was sixteen times.
+    // How fast the computer is does not matter, and the best of three leaves out a pause of its own.
+    const [few, many] = [preview(1_500), preview(6_000)];
+    const took = [0, 1, 2].map(() => [few(), many()] as const);
+    const best = (at: 0 | 1) => Math.min(...took.map((pair) => pair[at]));
+    expect(best(1) / best(0)).toBeLessThan(9);
   });
 
   test('a fact here without a date or a source that the file has counts as left out in part', async () => {

@@ -1,3 +1,4 @@
+import { comingBack } from '../db/organization-fields';
 import type { Store } from '../db/store';
 import { LIMITS } from '../domain/fields';
 import { LumenError } from '../errors';
@@ -55,9 +56,12 @@ export class HistoryStore {
     const version = this.find(recordId, id);
     if (version.deleted) throw new LumenError('history_deleted_version', 409);
     if (expect !== undefined && this.latest(recordId)?.id !== expect) throw new LumenError('record_changed', 409);
-    return withVersionContext(this.db, {
-      ...version, baseVersion: version.id, actor: 'user', kind: 'restore',
-    }, () => this.store.restoreRecord(recordId, version.data, reconnect));
+    return this.db.transaction(() => {
+      const data = comingBack(this.store, recordId, version);
+      return withVersionContext(this.db, {
+        ...version, baseVersion: version.id, actor: 'user', kind: 'restore',
+      }, () => this.store.restoreRecord(recordId, data, reconnect));
+    })();
   }
 
   /** A restore with what taking it back needs: the version from before, and the one it made. */

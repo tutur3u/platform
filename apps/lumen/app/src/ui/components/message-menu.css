@@ -1,0 +1,15 @@
+/* Where the menu of a message opens: the pointer, or the message itself. */
+.message-menu-at {
+  position: absolute;
+  width: 0;
+  height: 0;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* The menu offers the same. */
+.chat-stage:has(.message-menu-at[data-state='open']) .chat-quote-selected {
+  visibility: hidden;
+}

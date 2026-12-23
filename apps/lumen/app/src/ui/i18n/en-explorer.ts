@@ -84,9 +84,10 @@ export const enExplorer = {
   'ex.seeAll': 'See all',
   'ex.lastRun': 'Last run',
   'ex.lastChange': 'Last change',
+  'ex.openSource': 'Details and files',
   'ex.addAgain': 'Add it again',
   'ex.resumeRetry': 'Resume and try again',
   'ex.problem.failed': 'Files that could not be read: {n}',
-  'ex.problem.skipped': 'Files of a kind Lumen does not read: {n}',
+  'ex.problem.skipped': 'Files left out: {n}',
   'ex.problem.missing': 'Files that are no longer there: {n}. Their records were kept.',
 };

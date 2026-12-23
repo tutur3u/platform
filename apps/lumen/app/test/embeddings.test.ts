@@ -271,8 +271,8 @@ test('Ask ranks matching embeddings, follows one hop, and returns sources in cit
       { id: source!.id, collectionId: NOTE, title: 'galaxy', linked: false },
     ],
   });
-  expect(message).toMatch(/\[1\] \(added \d{4}-\d\d-\d\d\) \{"title":"galaxy"/);
-  expect(message).toMatch(/\[3\] \(linked from \[1\], collection "Team"\) \(added \d{4}-\d\d-\d\d\) \{"name":"Elena"\}/);
+  expect(message).toMatch(/\[1\] \(added \w+, \d+ \w+ \d{4}\) \{"title":"galaxy"/);
+  expect(message).toMatch(/\[3\] \(linked from \[1\], collection "Team"\) \(added \w+, \d+ \w+ \d{4}\) \{"name":"Elena"\}/);
   // Chosen records are the only ones sent, each once.
   answer = 'Galaxy [1], Elena [2]';
   expect(await ask([source!.id, source!.id])).toMatchObject({ citations: [source!.id] });

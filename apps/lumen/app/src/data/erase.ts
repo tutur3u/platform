@@ -1,11 +1,17 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, rmSync } from 'node:fs';
 import { basename, join, sep } from 'node:path';
+import { forgetCards } from '../chat-changes/receipts';
+import { forgetGiven } from '../chat/given';
+import { forgetMade, kinWith, passOnChats, savedFrom } from '../chat/kin';
+import { forgetPage, pageWords } from '../chat-page/note';
+import { forgetLeftOut } from '../chat/left-out';
 import { forgetRepeatAnswers } from '../chat/repeat-answers';
 import type { Store } from '../db/store';
 import { backUpDatabase, BACKUPS_KEPT, clearLeftovers, listBackups, pruneUpgradeBackups } from '../db/upgrade-backup';
 import type { Field, RecordData } from '../domain/fields';
 import { rules } from '../domain/repeat-dates';
+import { listLines } from '../domain/value-lists';
 import { LumenError } from '../errors';
 import { forgetChatFacts, forgetFactSources } from '../facts/sources';
 import { GuidanceMemory } from '../guidance/memory';
@@ -67,7 +73,7 @@ export class Eraser {
         suggestions: count(`SELECT count(*) AS n FROM mind_ideas WHERE source_id IN ${IDS} OR target_id IN ${IDS}`, all) + this.quoted(all, named).length,
         advice: this.advised(ids, named),
         search: count(`SELECT count(*) AS n FROM embeddings WHERE record_id IN ${IDS}`, all) > 0,
-        summary: Boolean(brief && brief.ts >= made),
+        summary: Boolean(brief && (brief.ts >= made || brief.points?.some(({ record }) => record && ids.includes(record)))),
         thoughts: count(`SELECT count(*) AS n FROM chat_turns WHERE ${THOUGHTS}`, made),
         originals: originals.map(({ id, title, bytes, shared }) => ({ id, title, bytes, shared })),
         chats: this.chats(ids, titles),
@@ -106,16 +112,23 @@ export class Eraser {
       const organization = this.organization(ids);
       const brief = this.brief();
       const files = this.removeOriginals(ids);
+      const settle = passOnChats(this.db, input.chats, ids);
       for (const chat of input.chats) {
         forgetChatFacts(this.db, chat);
         run('DELETE FROM chat_threads WHERE id = ?', chat);
       }
+      settle();
       forgetRepeatAnswers(this.store, named);
+      forgetLeftOut(this.store, ids);
+      forgetGiven(this.store, ids, named);
+      forgetPage(this.store, ids);
+      forgetMade(this.db, ids);
       run(`DELETE FROM facts WHERE record_id IN ${IDS}`, all);
       // Facts of other records keep their value, but not the words taken from these.
       forgetFactSources(this.db, ids);
       this.db.query(`UPDATE chat_turns SET activity = json_remove(activity, '$.summary', '$.outline', '$.thinking') WHERE ${THOUGHTS}`).run(made);
       this.removeLearned(ids);
+      forgetCards(this.db, named);
       run(`DELETE FROM mind_ideas WHERE source_id IN ${IDS} OR target_id IN ${IDS}`, all);
       for (const idea of this.quoted(all, named)) run('UPDATE mind_ideas SET reason = ?, label = ? WHERE id = ?', '', named(idea.label) ? '' : idea.label, idea.id);
       for (const event of this.db.query("SELECT id, detail FROM mind_events WHERE kind = 'linked' AND detail != ''").all() as { id: number; detail: string }[]) {
@@ -149,8 +162,7 @@ export class Eraser {
       this.store.markErasure();
     }).immediate();
     // What this process kept in memory would hold the words until something reads it again.
-    const { records, chats } = this.store.erased;
-    this.store.erased = { stamp: randomUUID(), records: [...records, ...ids], chats: [...chats, ...input.chats] };
+    this.store.tellErased({ records: ids, chats: input.chats });
     kept.delete(this.db);
     judged.clear();
     neighbours.delete(this.db);
@@ -255,7 +267,7 @@ export class Eraser {
     return [...others].filter((id) => !ids.includes(id)).length;
   }
 
-  private brief() { return JSON.parse(this.store.getSetting('mind.brief') ?? 'null') as { ts: number } | null; }
+  private brief() { return JSON.parse(this.store.getSetting('mind.brief') ?? 'null') as { ts: number; points?: { record?: string }[] } | null; }
 
   /** Every record it was ever linked with. */
   private linked(id: string) {
@@ -291,13 +303,13 @@ export class Eraser {
     return this.db.query(`SELECT 1 FROM records WHERE id IN ${IDS} AND (id = ?2 OR collection_id = ?3)`).get(JSON.stringify(ids), ORGANIZATION, ORGANIZATIONS) !== null;
   }
 
-  /** Every title the records had, the newest of the first one first. With them the other names of an organization, as texts use those too. */
+  /** Every title the records had, the newest of the first one first. With them the other names of an organization, as they are read and as they were typed, as texts use those too. */
   private titles(ids: string[]) {
     const organization = this.organization(ids);
     return [...new Set(ids.flatMap((id) => {
       const { fields } = this.db.query('SELECT c.fields FROM records r JOIN collections c ON c.id = r.collection_id WHERE r.id = ?').get(id) as { fields: string };
       const rows = this.db.query('SELECT data FROM record_versions WHERE record_id = ? AND deleted = 0 ORDER BY id DESC').all(id) as { data: string }[];
-      const others = organization ? rows.flatMap((row) => namesOf(JSON.parse(row.data) as RecordData)) : [];
+      const others = organization ? rows.map((row) => JSON.parse(row.data) as RecordData).flatMap((data) => [...namesOf(data), ...listLines('names', String(data.other_names ?? '')).map((name) => name.trim())]) : [];
       return [...rows.map((row) => titleOf(fields, row.data)).filter(Boolean), ...others];
     }))];
   }
@@ -367,11 +379,16 @@ export class Eraser {
     const named = namedIn(titles, false);
     const learned = new Set(this.learned(ids).map(({ row }) => row.turn_id));
     const plans = new Set((this.db.query('SELECT turn_id FROM chat_plans WHERE EXISTS (SELECT 1 FROM json_each(?1) WHERE instr(state, value))').all(JSON.stringify(ids)) as { turn_id: string }[]).map((row) => row.turn_id));
+    const saved = savedFrom(this.db).filter(({ record }) => ids.includes(record)).map(({ turn }) => turn);
+    // Through a card, a learned item or a source saved from it, a record belongs to every copy of that message, in whichever chat the item is.
+    const kin = kinWith(this.db, ids, new Set([...learned, ...plans, ...saved]));
     const found = new Map<string, number>();
-    const turns = this.db.query('SELECT id, thread_id, question, answer, sources, coalesce(activity, \'\') AS activity FROM chat_turns').iterate() as
-      Iterable<{ id: string; thread_id: string; question: string; answer: string; sources: string; activity: string }>;
+    // The ids of what an answer left out, or was sent, of the page it was asked on and of what was opened in it are no words of the chat. What that page was filtered by is.
+    const turns = this.db.query(`SELECT id, thread_id, question, answer, sources, coalesce(CASE WHEN json_valid(activity) THEN json_remove(activity, '$.leftOut', '$.given', '$.recalled', '$.page', '$.shown', '$.copied', '$.kin') ELSE activity END, '') AS activity,
+      CASE WHEN json_valid(activity) AND json_extract(activity, '$.page.asked.kind') = 'dataset' THEN activity ELSE '' END AS page FROM chat_turns`).iterate() as
+      Iterable<{ id: string; thread_id: string; question: string; answer: string; sources: string; activity: string; page: string }>;
     for (const turn of turns) {
-      if (ids.some((id) => turn.sources.includes(id)) || learned.has(turn.id) || plans.has(turn.id) || named(`${turn.question}\n${turn.answer}\n${turn.activity}`)) {
+      if (ids.some((id) => turn.sources.includes(id)) || kin(turn.id) || named(`${turn.question}\n${turn.answer}\n${turn.activity}\n${turn.page && pageWords(turn.page)}`)) {
         found.set(turn.thread_id, (found.get(turn.thread_id) ?? 0) + 1);
       }
     }

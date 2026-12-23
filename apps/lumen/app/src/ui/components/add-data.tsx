@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } f
 import { Input } from '@tuturuuu/ui/input';
 import { Label } from '@tuturuuu/ui/label';
 import { Progress } from '@tuturuuu/ui/progress';
+import { toast } from '@tuturuuu/ui/sonner';
 import { Tabs, TabsList, TabsTrigger } from '@tuturuuu/ui/tabs';
 import { Textarea } from '@tuturuuu/ui/textarea';
 import { useEffect, useId, useRef, useState } from 'react';
@@ -14,7 +15,7 @@ import { ApiError, apiUpload } from '../api';
 import { collectionLensQuery, lensesQuery } from '../data-api';
 import { useI18n } from '../i18n';
 import { addEntries } from '../lib/add-entries';
-import { droppedFiles, fileBase64, limitedFiles } from '../lib/import-files';
+import { droppedFiles, fileBase64, limitedFiles, MAX_FILES } from '../lib/import-files';
 import { usd } from '../model-catalog-api';
 import { useCatalogModels } from '../model-choice-api';
 import { collectionsQuery, metaQuery, useInvalidate } from '../queries';
@@ -74,7 +75,11 @@ function AddForm({ draft, collection, close, onReview }: {
   const syntheticPrompt = t('data.syntheticPrompt', { name: collections.data?.find((item) => item.id === collectionId)?.name ?? '', lens: lens.data ? lensName(lens.data) : '' });
 
   useEffect(() => () => upload.current?.abort(), []);
-  function addFiles(next: File[]) { setFiles((prior) => limitedFiles([...prior, ...next])); }
+  const tooMany = () => toast.warning(t('read.fifty', { n: MAX_FILES }), { duration: 20_000 });
+  function addFiles(next: File[]) {
+    if (files.length + next.length > MAX_FILES) tooMany();
+    setFiles((prior) => limitedFiles([...prior, ...next]));
+  }
 
   async function send() {
     if (upload.current || !collectionId) return;
@@ -134,7 +139,7 @@ function AddForm({ draft, collection, close, onReview }: {
         {fileMode ? (
           <div className="grid justify-items-center gap-2 rounded-xl border border-dashed bg-muted/30 p-5"
             onDragOver={(event) => event.preventDefault()} onDrop={(event) => {
-              event.preventDefault(); event.stopPropagation(); void droppedFiles(event.dataTransfer).then(addFiles);
+              event.preventDefault(); event.stopPropagation(); void droppedFiles(event.dataTransfer, tooMany).then(addFiles);
             }}>
             <FileUp className="size-6" aria-hidden="true" />
             <p className="font-semibold text-sm">{t('data.drop')}</p>
@@ -142,9 +147,9 @@ function AddForm({ draft, collection, close, onReview }: {
               <Button variant="outline" size="sm" onClick={() => fileInput.current?.click()}>{t('data.chooseFiles')}</Button>
               <Button variant="outline" size="sm" onClick={() => folderInput.current?.click()}>{t('data.chooseFolder')}</Button>
             </div>
-            <Input ref={fileInput} type="file" multiple className="hidden" onChange={(event) => event.target.files && addFiles(limitedFiles(event.target.files))} />
+            <Input ref={fileInput} type="file" multiple className="hidden" onChange={(event) => addFiles([...event.target.files ?? []])} />
             <input type="file" multiple className="hidden" ref={(node) => { folderInput.current = node; node?.setAttribute('webkitdirectory', ''); }}
-              onChange={(event) => event.target.files && addFiles(limitedFiles(event.target.files))} />
+              onChange={(event) => addFiles([...event.target.files ?? []])} />
           </div>
         ) : (
           <Textarea value={text} rows={6} onChange={(event) => setText(event.target.value)} disabled={Boolean(progress)}

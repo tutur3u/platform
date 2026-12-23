@@ -64,10 +64,9 @@ export function LogsView() {
     }
   };
   const copy = (list: LogEntry[]) =>
-    void copyText(list.map(line).join('\n')).then(
-      () => toast.success(t('logs.copied', { n: list.length })),
-      () => toast.error(t('error.clipboard'))
-    );
+    void copyText(list.map(line).join('\n')).then((copied) => copied
+      ? toast.success(t('logs.copied', { n: list.length }))
+      : toast.error(t('error.clipboard')));
 
   return (
     <Page className="flex min-h-full flex-col gap-3">

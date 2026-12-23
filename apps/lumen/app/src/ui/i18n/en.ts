@@ -2,11 +2,16 @@ import { enCloudIndex } from './en-cloud-index';
 import { enRecord } from './en-record';
 import { enErase } from './en-erase';
 import { enGuidance } from './en-guidance';
+import { enNoticed } from './en-noticed';
 import { enFacts } from './en-facts';
 import { enRepeat } from './en-repeat';
 import { enEntry } from './en-entry';
 import { enValues } from './en-values';
 import { enExplorer } from './en-explorer';
+import { enImport } from './en-import';
+import { enMany } from './en-many';
+import { enResult } from './en-result';
+import { enWork } from './en-work';
 import { enShell } from './en-shell';
 import { enLooks } from './en-looks';
 import { enReview } from './en-review';
@@ -16,13 +21,20 @@ import { enAreas } from './en-areas';
 import { enDaily } from './en-daily';
 import { enDate } from './en-date';
 import { enFind } from './en-find';
+import { enImprove } from './en-improve';
 import { enHere } from './en-here';
 import { enChat } from './en-chat';
 import { enStudio } from './en-studio';
 import { enBuiltInSkills } from './en-built-in-skills';
 import { enActivity } from './en-activity';
 import { enLearning } from './en-learning';
+import { enChanges } from './en-changes';
 import { enConversation } from './en-conversation';
+import { enReading } from './en-reading';
+import { enFiles } from './en-files';
+import { enPreview } from './en-preview';
+import { enLiveTalk } from './en-live-talk';
+import { enDictation } from './en-dictation';
 import { enVoice } from './en-voice';
 import { enPopulate } from './en-populate';
 import { enResearch } from './en-research';
@@ -37,6 +49,7 @@ import { enAudit } from './en-audit';
 import { enInsights } from './en-insights';
 import { enSettings } from './en-settings';
 import { enData } from './en-data';
+import { enPage } from './en-page';
 import { enWorkspace } from './en-workspace';
 import { enKeys } from './en-keys';
 import { enIcons } from './en-icons';
@@ -54,6 +67,7 @@ export const en = {
   ...enInsights,
   ...enSettings,
   ...enData,
+  ...enPage,
   ...enWorkspace,
   ...enKeys,
   ...enIcons,
@@ -65,19 +79,30 @@ export const en = {
   ...enDaily,
   ...enDate,
   ...enFind,
+  ...enImprove,
   ...enHere,
   ...enMind,
   ...enSpaces,
   ...enExplorer,
+  ...enImport,
+  ...enMany,
+  ...enResult,
+  ...enWork,
   ...enShell,
   ...enLooks,
   ...enStudio,
   ...enBuiltInSkills,
   ...enActivity,
   ...enLearning,
+  ...enChanges,
   ...enCloudIndex,
   ...enConversation,
+  ...enReading,
+  ...enFiles,
+  ...enPreview,
+  ...enDictation,
   ...enVoice,
+  ...enLiveTalk,
   ...enPopulate,
   ...enResearch,
   ...enPlans,
@@ -88,6 +113,7 @@ export const en = {
   ...enRecord,
   ...enErase,
   ...enGuidance,
+  ...enNoticed,
   ...enFacts,
   ...enRepeat,
   ...enEntry,
@@ -158,10 +184,11 @@ export const en = {
   'field.title': 'Title',
   'field.body': 'Body',
   'field.tags': 'Tags',
-  'field.details': 'Details',
+  'field.details': 'Notes',
   'field.priority': 'Priority',
   'field.due_date': 'Due date',
   'field.done': 'Done',
+  'field.status': 'Status',
   'field.name': 'Name',
   'field.email': 'Email',
   'field.phone': 'Phone',
@@ -342,7 +369,14 @@ export const en = {
   'ask.button': 'Ask',
   'ask.title': 'Ask about your data',
   'ask.aboutSelection': 'Ask a question',
-  'ask.scopeAll': 'Answers use the records in {name} and the records they link to.',
+  'ask.scopeAll': 'Answers use the records in {name} and the records linked to them.',
+  'ask.scopeAllProfile': 'Answers use the records in {name}, the records linked to them and My profile.',
+  'ask.scopeBefore': 'If you choose a dataset, answers also use linked records in other datasets.',
+  'ask.scopeSent': 'What is used goes to {provider}, linked records too.',
+  'ask.linkedUsed': 'Linked records are used too',
+  'ask.linkedSent': 'Linked records are sent too',
+  'ask.linkedUsedProfile': 'Linked records and My profile are used too',
+  'ask.linkedSentProfile': 'Linked records and My profile are sent too',
   'ask.scopeSelection': 'Answers use the {n} selected records.',
   'ask.scopeSelectionProfile': 'Answers use the {n} selected records and My profile.',
   'ask.empty': 'Ask anything about these records: a summary, what is missing, or what to do next.',
@@ -418,7 +452,7 @@ export const en = {
   'template.owner': 'Owner',
   'template.source': 'Source',
   'template.summary': 'Summary',
-  'error.clipboard': 'The browser did not allow copying. Select the text and copy it yourself.',
+  'error.clipboard': 'Could not copy. Try again, or select the text and copy it with the keyboard.',
   'error.cancelled': 'Cancelled.',
   'error.invalid_base_url': 'Enter an address such as http://localhost:11434/v1.',
   'error.base_url_not_local': 'Local models must be on this computer or your local network.',
@@ -558,6 +592,7 @@ export const en = {
   'nav.desktopTasks': 'Tasks',
   'nav.desktopNotes': 'Notes',
   'nav.desktopCalendar': 'Calendar',
+  'nav.desktopFinance': 'Finance',
   'nav.desktopUpdates': 'Nightly updates',
   'nav.graph': 'Graph',
   'graph.openData': 'Open in Explorer',

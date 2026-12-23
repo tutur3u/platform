@@ -38,7 +38,7 @@ export function FilterMenu<Row>({ columns, rows, filters = {}, onChange }: {
         {column ? (
           <div className="space-y-2">
             <button type="button" autoFocus onClick={() => setKey(undefined)}
-              className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left font-medium text-sm hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left font-medium text-sm hover:bg-accent">
               <ArrowLeft aria-hidden="true" className="size-4 shrink-0" /><span className="sr-only">{t('ex.allFilters')}: </span><span className="truncate">{column.label}</span>
             </button>
             <Editor key={column.key} column={column} rows={rows} filter={filters[column.key] ?? {}} onChange={(filter) => set(column.key, filter)} />
@@ -48,7 +48,7 @@ export function FilterMenu<Row>({ columns, rows, filters = {}, onChange }: {
             {columns.map((item) => (
               <li key={item.key}>
                 <button type="button" onClick={() => setKey(item.key)}
-                  className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset">
+                  className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent">
                   <span className="shrink-0 truncate">{item.label}</span>
                   <span className="min-w-0 flex-1 truncate text-right text-muted-foreground text-xs">{filters[item.key] && words.filter(item, filters[item.key]!)}</span>
                   <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
@@ -73,15 +73,15 @@ function Editor<Row>({ column, rows, filter, onChange }: { column: Column<Row>; 
       {(['from', 'to'] as const).map((side) => (
         <label key={side} htmlFor={`${id}-${side}`} className="min-w-0 space-y-1 text-muted-foreground text-xs">
           <span>{t(column.kind === 'number' ? side === 'from' ? 'ex.least' : 'ex.most' : side === 'from' ? 'ex.from' : 'ex.to')}</span>
-          {column.kind === 'date' ? <DateInput id={`${id}-${side}`} aria-label={t(side === 'from' ? 'ex.from' : 'ex.to')} className="h-9 text-foreground" value={filter[side] ?? ''} onChange={(day) => onChange({ ...filter, [side]: day || undefined })} />
-            : <Input id={`${id}-${side}`} type="number" step="any" className="h-9 px-2 text-foreground" value={filter[side] ?? ''} placeholder="0" onChange={(event) => onChange({ ...filter, [side]: event.target.value || undefined })} />}
+          {column.kind === 'date' ? <DateInput data-saves-itself id={`${id}-${side}`} aria-label={t(side === 'from' ? 'ex.from' : 'ex.to')} className="h-9 text-foreground" value={filter[side] ?? ''} onChange={(day) => onChange({ ...filter, [side]: day || undefined })} />
+            : <Input data-saves-itself id={`${id}-${side}`} type="number" step="any" className="h-9 px-2 text-foreground" value={filter[side] ?? ''} placeholder="0" onChange={(event) => onChange({ ...filter, [side]: event.target.value || undefined })} />}
         </label>
       ))}
     </div>
   );
   if (!picksValues(column, counts, rows.length)) return (
     <div className="px-2 pb-1">
-      <Input value={filter.text ?? ''} aria-label={t('ex.contains')} placeholder={t('ex.contains')} onChange={(event) => onChange({ text: event.target.value || undefined })} />
+      <Input type="search" value={filter.text ?? ''} aria-label={t('ex.contains')} placeholder={t('ex.contains')} onChange={(event) => onChange({ text: event.target.value || undefined })} />
     </div>
   );
   const chosen = new Set(filter.in?.map((value) => value.toLowerCase()));
@@ -94,7 +94,7 @@ function Editor<Row>({ column, rows, filter, onChange }: { column: Column<Row>; 
       <ul className="max-h-64 overflow-y-auto">
         {found.slice(0, SHOWN).map(({ value, count }) => (
           <li key={value}>
-            <label className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-accent has-focus-visible:ring-2 has-focus-visible:ring-ring has-focus-visible:ring-inset">
+            <label className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-accent">
               <Checkbox checked={chosen.has(value.toLowerCase())}
                 onCheckedChange={(on) => onChange({ in: on === true ? [...filter.in ?? [], value] : filter.in?.filter((item) => item.toLowerCase() !== value.toLowerCase()) })} />
               <span className={value ? 'min-w-0 flex-1 truncate' : 'min-w-0 flex-1 truncate text-muted-foreground'}>{words.value(column, value)}</span>

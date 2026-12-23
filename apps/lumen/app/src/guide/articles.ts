@@ -5,7 +5,7 @@ import type { Words } from './text';
 /** Where a button under an article leads. `label` is the name the app itself gives that place. */
 export type ArticleLink = { label: MessageKey } & (
   | { to: '/explorer'; add?: true }
-  | { to: '/home' | '/explorer/sources' | '/explorer/activity' | '/graph' | '/chat' }
+  | { to: '/home' | '/explorer/sources' | '/explorer/activity' | '/explorer/improve' | '/graph' | '/chat' }
   | { settings: SettingsTab; part?: string }
   | { action: 'setup' | 'tour' }
 ) | { article: string };
@@ -64,7 +64,7 @@ export const ARTICLES: Article[] = [
     points: [
       { en: '{nav.home}: what needs you today.', vi: '{nav.home}: những việc cần bạn hôm nay.' },
       { en: '{nav.explorer}: all records, the sources they came from, and what changed.', vi: '{nav.explorer}: mọi bản ghi, nguồn của chúng và những gì đã thay đổi.' },
-      { en: 'In {nav.explorer}, the arrow beside {ex.allRecords} lists your datasets and saved views.', vi: 'Trong {nav.explorer}, mũi tên cạnh {ex.allRecords} mở danh sách bộ dữ liệu và chế độ xem đã lưu.' },
+      { en: 'In {nav.explorer}, the arrow beside {ex.records} lists your datasets and saved views.', vi: 'Trong {nav.explorer}, mũi tên cạnh {ex.records} mở danh sách bộ dữ liệu và chế độ xem đã lưu.' },
       { en: '{nav.graph}: how records are linked.', vi: '{nav.graph}: các bản ghi liên kết với nhau ra sao.' },
       { en: '{chat.title}: questions about your records.', vi: '{chat.title}: hỏi về các bản ghi của bạn.' },
       { en: '{nav.desktopTasks}, {nav.desktopNotes} and {nav.desktopCalendar} are off at first. Turn them on in {page:general}, under {pages.title}.', vi: '{nav.desktopTasks}, {nav.desktopNotes} và {nav.desktopCalendar} lúc đầu đang tắt. Bật trong {page:general}, mục {pages.title}.' },
@@ -159,8 +159,8 @@ export const ARTICLES: Article[] = [
       { en: 'Check what Lumen filled in, then choose {data.accept} or {data.discard}. The original is kept either way.', vi: 'Xem lại những gì Lumen đã điền, rồi chọn {data.accept} hoặc {data.discard}. Bản gốc luôn được giữ.' },
     ],
     points: [
-      { en: 'Lumen reads PDF, Word, Excel, CSV, JSON, web pages, Markdown and text, up to 20 MB each.', vi: 'Lumen đọc được PDF, Word, Excel, CSV, JSON, trang web, Markdown và văn bản, mỗi tệp tối đa 20 MB.' },
-      { en: 'For a whole folder, open {auto.sources} in {nav.explorer} and choose {auto.addFolder}. New and changed files are read while Lumen is open.', vi: 'Với cả thư mục, mở {auto.sources} trong {nav.explorer} rồi chọn {auto.addFolder}. Tệp mới và tệp đã sửa được đọc khi Lumen đang mở.' },
+      { en: 'Lumen reads PDF, Word, Excel, PowerPoint, CSV, JSON, web pages, Markdown and text, up to 20 MB each.', vi: 'Lumen đọc được PDF, Word, Excel, PowerPoint, CSV, JSON, trang web, Markdown và văn bản, mỗi tệp tối đa 20 MB.' },
+      { en: 'For a whole folder, open {auto.sources} in {nav.explorer} and choose {auto.addFolder}. Its page shows what was read, what was left out and why. New and changed files are read while Lumen is open.', vi: 'Với cả thư mục, mở {auto.sources} trong {nav.explorer} rồi chọn {auto.addFolder}. Trang của thư mục cho biết tệp nào đã đọc, tệp nào bị bỏ qua và vì sao. Tệp mới và tệp đã sửa được đọc khi Lumen đang mở.' },
       { en: 'From a folder, Lumen keeps the first 20,000 characters of each file and marks the ones it cut. It skips pictures and sound.', vi: 'Với thư mục, Lumen giữ 20.000 ký tự đầu của mỗi tệp và đánh dấu tệp bị cắt. Hình ảnh và âm thanh được bỏ qua.' },
       { en: 'Your own files are never changed.', vi: 'Tệp của bạn không bao giờ bị thay đổi.' },
     ],
@@ -183,9 +183,9 @@ export const ARTICLES: Article[] = [
     ],
     points: [
       { en: 'No numbers? The model named no source, so check the answer yourself.', vi: 'Không có số nào? Mô hình không nêu nguồn, vì vậy hãy tự kiểm tra câu trả lời.' },
-      { en: 'The line above an answer says how many records were searched and read. Choose it to see every step. {stats.title}, under the answer, shows speed, time and cost.', vi: 'Dòng phía trên câu trả lời cho biết đã tìm và đọc bao nhiêu bản ghi. Chọn dòng đó để xem từng bước. {stats.title}, bên dưới câu trả lời, cho biết tốc độ, thời gian và chi phí.' },
+      { en: 'The line above an answer says how many records were searched and read. Choose it to see every step. {stats.title}, in the menu under the answer, shows speed, time and cost.', vi: 'Dòng phía trên câu trả lời cho biết đã tìm và đọc bao nhiêu bản ghi. Chọn dòng đó để xem từng bước. {stats.title}, trong menu bên dưới câu trả lời, cho biết tốc độ, thời gian và chi phí.' },
       { en: 'Models make mistakes, even with sources. Read the record when it matters.', vi: 'Mô hình có thể sai, kể cả khi có nguồn. Hãy đọc bản ghi khi điều đó quan trọng.' },
-      { en: 'The pencil changes and resends a question. {chat.regenerate} tries again.', vi: 'Nút bút chì để sửa và gửi lại câu hỏi. {chat.regenerate} để thử lại.' },
+      { en: 'The pencil changes and resends a question. {conversation.retry}, in the menu under an answer, asks the same question again.', vi: 'Nút bút chì để sửa và gửi lại câu hỏi. {conversation.retry}, trong menu bên dưới câu trả lời, sẽ hỏi lại câu đó.' },
     ],
     links: [{ label: 'chat.title', to: '/chat' }, { label: 'settings.tab.retrieval', settings: 'retrieval' }],
   },
@@ -252,9 +252,11 @@ export const ARTICLES: Article[] = [
       { en: '{auto.pause} and {auto.run} are at the top of {nav.explorer}.', vi: '{auto.pause} và {auto.run} nằm ở đầu trang {nav.explorer}.' },
       { en: 'It starts with {auto.level.ask}: no suggested link is made without your yes.', vi: 'Lúc đầu là {auto.level.ask}: không liên kết gợi ý nào được tạo khi bạn chưa đồng ý.' },
       { en: '{auto.set.ai} is off until you turn it on. With a cloud model, it sends parts of your records and may cost money.', vi: '{auto.set.ai} đang tắt cho đến khi bạn bật. Với mô hình đám mây, một phần bản ghi được gửi đi và có thể tốn tiền.' },
+      { en: '{improve.tab} in {nav.explorer} shows what waits for your answer and which links Lumen made by itself, with the reason. You can undo one link or a whole run.', vi: '{improve.tab} trong {nav.explorer} cho biết mục nào đang chờ bạn trả lời và liên kết nào Lumen đã tự tạo, kèm lý do. Bạn có thể hoàn tác một liên kết hoặc cả lần chạy.' },
+      { en: '{auto.set.dailyUsd} stops cloud models in the background until tomorrow once they have cost that much in this project. A model on this computer goes on, and so does what you ask yourself.', vi: '{auto.set.dailyUsd} dừng các mô hình đám mây chạy nền đến ngày mai khi chi phí trong dự án này đạt mức đó. Mô hình trên máy này và những gì bạn tự hỏi vẫn tiếp tục.' },
       { en: 'Records you edited or deleted are not overwritten.', vi: 'Bản ghi bạn đã sửa hoặc xóa không bị ghi đè.' },
     ],
-    links: [{ label: 'settings.tab.autopilot', settings: 'autopilot' }, { label: 'auto.sources', to: '/explorer/sources' }, { label: 'ex.activity', to: '/explorer/activity' }],
+    links: [{ label: 'settings.tab.autopilot', settings: 'autopilot' }, { label: 'improve.tab', to: '/explorer/improve' }, { label: 'auto.sources', to: '/explorer/sources' }, { label: 'ex.activity', to: '/explorer/activity' }],
   },
   {
     id: 'privacy', icon: 'privacy',
@@ -268,8 +270,8 @@ export const ARTICLES: Article[] = [
         { en: 'Everything a model on this computer reads', vi: 'Mọi thứ mô hình trên máy này đọc' },
       ],
       sent: [
-        { en: 'Your question and the last messages', vi: 'Câu hỏi và các tin nhắn gần nhất' },
-        { en: 'Records that match it, and records linked to them', vi: 'Bản ghi phù hợp và bản ghi liên kết với chúng' },
+        { en: 'Your question and the conversation so far', vi: 'Câu hỏi và cuộc trò chuyện cho đến lúc đó' },
+        { en: 'Records that match it, records linked to them, and the records of earlier questions in the chat', vi: 'Bản ghi phù hợp, bản ghi liên kết với chúng và bản ghi của các câu hỏi trước trong cuộc trò chuyện' },
         { en: 'Memories or a skill you picked for the chat', vi: 'Ghi nhớ hoặc kỹ năng bạn chọn cho cuộc trò chuyện' },
       ],
     },
@@ -279,7 +281,7 @@ export const ARTICLES: Article[] = [
       { en: 'Your profile and earlier chats are added only after you turn on {memory.use}.', vi: 'Hồ sơ và các cuộc trò chuyện trước chỉ được gửi kèm sau khi bạn bật {memory.use}.' },
       { en: 'Other actions that use a cloud model, such as {generate.button} or {find.run}, send it the records they work on. So does Autopilot once you turn on {auto.set.ai}.', vi: 'Các thao tác khác dùng mô hình đám mây, như {generate.button} hay {find.run}, cũng gửi đi những bản ghi liên quan. Tự động cũng vậy khi bạn bật {auto.set.ai}.' },
       { en: 'With Google chosen for {models.findRelated}, every record and each question goes to Google. Lumen asks you before the first one.', vi: 'Nếu bạn chọn Google cho {models.findRelated}, mọi bản ghi và mỗi câu hỏi được gửi tới Google. Lumen hỏi bạn trước lần gửi đầu tiên.' },
-      { en: 'When you use your voice, the sound goes to Google.', vi: 'Khi bạn dùng giọng nói, âm thanh được gửi tới Google.' },
+      { en: 'When you use your voice, the sound goes to Google. If you turn on {talk.look}, so do the records Gemini looks up while you talk, with what a chat question would send along. It starts off.', vi: 'Khi bạn dùng giọng nói, âm thanh được gửi tới Google. Nếu bạn bật {talk.look}, những bản ghi Gemini tra cứu trong lúc nói chuyện cũng được gửi, kèm những gì một câu hỏi trong trò chuyện gửi đi. Mục này ban đầu tắt.' },
       { en: 'Lumen also goes online for updates, the list of models and prices, models you download and web pages you add. None of these send your records.', vi: 'Lumen còn dùng mạng để tìm bản cập nhật, lấy danh sách mô hình và giá, tải mô hình và đọc trang web bạn thêm. Những việc này không gửi bản ghi của bạn.' },
       { en: 'A local model at another computer’s address reads your data there, not here.', vi: 'Nếu mô hình cục bộ dùng địa chỉ của máy khác, dữ liệu được đọc trên máy đó.' },
     ],

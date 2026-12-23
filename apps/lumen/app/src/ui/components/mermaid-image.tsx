@@ -1,12 +1,16 @@
 import { useEffect, useId, useState } from 'react';
+import { cn } from '@tuturuuu/utils/format';
 import { useI18n } from '../i18n';
 import { type DiagramImage, diagramKeeper, drawnDiagram } from '../lib/diagrams';
 import { resolvedTheme } from '../theme';
 
 let renders: Promise<unknown> = Promise.resolve();
 
+/** What a diagram calls itself, if it does. */
+export const diagramTitle = (source: string) => /^\s*accTitle\s*:\s*(.+)$/m.exec(source)?.[1]?.slice(0, 200);
+
 /** Draw a diagram as an image so its markup is isolated from the Lumen document. */
-export function MermaidImage({ source }: { source: string }) {
+export function MermaidImage({ source, framed }: { source: string; /** Inside a frame, which has the border already. */ framed?: 'inline' | 'full' }) {
   const { t } = useI18n();
   const id = useId().replace(/\W/g, '');
   const theme = resolvedTheme();
@@ -37,7 +41,7 @@ export function MermaidImage({ source }: { source: string }) {
       const { svg } = await plugin.getMermaid().render(`lumenDiagram${id}`, source);
       // Remove any local sandbox artifacts if a renderer reports an error.
       document.getElementById(`dlumenDiagram${id}`)?.remove();
-      const alt = /^\s*accTitle\s*:\s*(.+)$/m.exec(source)?.[1]?.slice(0, 200);
+      const alt = diagramTitle(source);
       const image = { source, theme, uri: `data:image/svg+xml,${encodeURIComponent(svg)}`, alt };
       keep(image);
       if (active) setResult(image);
@@ -51,7 +55,7 @@ export function MermaidImage({ source }: { source: string }) {
 
   const current = result?.source === source && result.theme === theme ? result : undefined;
   return (
-    <figure className="min-w-0 overflow-auto rounded-lg border bg-card p-3">
+    <figure className={cn('min-w-0 overflow-auto p-3', !framed && 'rounded-lg border bg-card', framed === 'full' && 'flex min-h-full flex-col justify-center')}>
       {current?.uri
         ? <img src={current.uri} alt={current.alt || t('markdown.diagram')} className="mx-auto block max-w-full" />
         : <p className="text-muted-foreground" role="status">{t(current ? 'markdown.diagramFailed' : 'markdown.diagramLoading')}</p>}

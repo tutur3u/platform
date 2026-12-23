@@ -1,9 +1,9 @@
 import { type AsyncRouteComponent, createHashHistory, createRootRoute, createRoute, createRouter, lazyRouteComponent, redirect } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import { NotFoundPage } from './components/not-found';
-import { ErrorState } from './components/error-state';
+import { PageFailed } from './components/error-state';
 import { HomeView } from './routes/home';
-import { parseActivity, parseCollection, parseRecords, parseSources, type SourcesSearch } from './routes/explorer/search';
+import { parseActivity, parseCollection, parseImport, parseImprove, parseRecords, parseSources, type SourcesSearch } from './routes/explorer/search';
 import { parseGraphSearch } from './lib/graph-search';
 import { loadPages as pages } from './lib/load-pages';
 import { openChatEntry } from './lib/chat-entry';
@@ -18,7 +18,9 @@ const NotesView = lazyRouteComponent(pages, 'NotesView');
 const CalendarView = lazyRouteComponent(pages, 'CalendarView');
 const AllRecords = lazyRouteComponent(pages, 'AllRecords');
 const SourcesView = lazyRouteComponent(pages, 'SourcesView');
+const ImportPage = lazyRouteComponent(pages, 'ImportPage');
 const ActivityView = lazyRouteComponent(pages, 'ActivityView');
+const ImproveView = lazyRouteComponent(pages, 'ImproveView');
 const CollectionPage = lazyRouteComponent(pages, 'CollectionPage');
 const GraphView = lazyRouteComponent(pages, 'GraphView');
 const ChatView = lazyRouteComponent(pages, 'ChatView');
@@ -64,7 +66,18 @@ const sourcesRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/explorer/sources',
   validateSearch: parseSources,
+  // Every link to a source from before it had a page of its own.
+  beforeLoad: ({ search: { source, input, state, collection, ...shared } }) => {
+    if (source && source !== BY_HAND && !input) throw redirect({ to: '/explorer/sources/$sourceId', params: { sourceId: source }, search: shared, replace: true });
+  },
   component: waiting(function SourcesRoute() { return <SourcesView search={sourcesRoute.useSearch()} />; }, SourcesView),
+});
+
+const importRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/explorer/sources/$sourceId',
+  validateSearch: parseImport,
+  component: waiting(function ImportRoute() { return <ImportPage id={importRoute.useParams().sourceId} search={importRoute.useSearch()} />; }, ImportPage),
 });
 
 const activityRoute = createRoute({
@@ -72,6 +85,13 @@ const activityRoute = createRoute({
   path: '/explorer/activity',
   validateSearch: parseActivity,
   component: waiting(function ActivityRoute() { return <ActivityView search={activityRoute.useSearch()} />; }, ActivityView),
+});
+
+const improveRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/explorer/improve',
+  validateSearch: parseImprove,
+  component: waiting(function ImproveRoute() { return <ImproveView search={improveRoute.useSearch()} />; }, ImproveView),
 });
 
 export const collectionRoute = createRoute({
@@ -159,7 +179,7 @@ const graphRoute = createRoute({
   component: waiting(function GraphRoute() {
     const search = graphRoute.useSearch();
     const navigate = graphRoute.useNavigate();
-    return <GraphView search={search} onSearch={({ view, review }) => void navigate({ search: { view, review }, replace: true })} />;
+    return <GraphView search={search} onSearch={({ view, review, source }) => void navigate({ search: { view, review, source }, replace: true })} />;
   }, GraphView),
 });
 
@@ -197,12 +217,12 @@ const financeRoute = createRoute({
 });
 
 export const router = createRouter({
-  routeTree: rootRoute.addChildren([indexRoute, homeRoute, profileRoute, explorerRoute, sourcesRoute, activityRoute, collectionRoute, dataRoute, autopilotRoute, tasksRoute, notesRoute, calendarRoute, benchmarkRoute, financeRoute, updatesRoute, settingsRoute, logsRoute, graphRoute, chatRoute, insightsRoute, guideRoute, changelogRoute, studioRoute]),
+  routeTree: rootRoute.addChildren([indexRoute, homeRoute, profileRoute, explorerRoute, sourcesRoute, importRoute, activityRoute, improveRoute, collectionRoute, dataRoute, autopilotRoute, tasksRoute, notesRoute, calendarRoute, financeRoute, updatesRoute, settingsRoute, logsRoute, graphRoute, chatRoute, insightsRoute, guideRoute, changelogRoute, studioRoute, benchmarkRoute]),
   history: createHashHistory(),
   defaultPreload: false,
   defaultNotFoundComponent: NotFoundPage,
   // A page that fails keeps the navigation around it.
-  defaultErrorComponent: ({ error, reset }) => <ErrorState error={error} onRetry={reset} />,
+  defaultErrorComponent: PageFailed,
 });
 
 declare module '@tanstack/react-router' {

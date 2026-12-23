@@ -1,15 +1,19 @@
 import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from '@tuturuuu/ui/sonner';
-import type { Answer, Found, Organization, OrganizationList, ProjectChoice } from '../../../profile/types';
+import type { Found, Organization, OrganizationList, ProjectChoice, Relationship, Unlinked } from '../../../profile/types';
 import { api } from '../../api';
 import { useI18n } from '../../i18n';
+import { counted } from '../../lib/counted';
 import { useMindChanged } from '../../mind-api';
 
 const PATH = '/api/profile/organizations';
 export const organizationsQuery = queryOptions({ queryKey: ['mind', 'organizations'], queryFn: () => api<OrganizationList>(PATH) });
 export const foundQuery = queryOptions({ queryKey: ['mind', 'organizations', 'find'], queryFn: () => api<Found>(`${PATH}/find`) });
 
-export type Said = { name: string; answer: Answer | 'yes' | 'ask' } | { name: string; answer: 'same' | 'apart'; id: string };
+/** Not under `mind`: reading it looks through every project, so it is read again only when an organization is opened or linked. */
+export const unlinkedQuery = (id: string) => queryOptions({ queryKey: ['organization-links', id], queryFn: () => api<Unlinked>(`${PATH}/${id}/links`) });
+
+export type Said = { name: string; answer: 'yes'; relationship?: Relationship } | { name: string; answer: 'no' | 'ask' } | { name: string; answer: 'same' | 'apart'; id: string };
 
 /** Adding and choosing organizations, and answering which ones the person belongs to. `opened` gets the one that was made or changed. */
 export function useOrganizations(opened: (id: string) => void) {
@@ -18,7 +22,7 @@ export function useOrganizations(opened: (id: string) => void) {
   const client = useQueryClient();
   const onError = (error: unknown) => { toast.error(errorMessage(error)); };
   const add = useMutation({
-    mutationFn: (name: string) => api<Organization>(PATH, { method: 'POST', body: { name } }),
+    mutationFn: (body: { name: string; relationship?: Relationship }) => api<Organization>(PATH, { method: 'POST', body }),
     onSuccess: async ({ id }) => { await changed(); opened(id); }, onError,
   });
   const choose = useMutation({
@@ -32,10 +36,14 @@ export function useOrganizations(opened: (id: string) => void) {
       if (organization) opened(organization.id);
       if (!organization) return;
       if (said === 'apart') toast.success(t('mind.undone'));
-      else toast.success(t(said === 'same' ? 'find.joined' : 'find.added', { name, to: organization.name }), said === 'same'
-        ? { duration: 10_000, action: { label: t('app.undo'), onClick: () => answer.mutate({ name, answer: 'apart', id: organization.id }) } } : undefined);
+      // The list itself says which names were joined, with an Undo. A message at the bottom cannot be pressed while a window is open.
+      else if (said !== 'same') toast.success(t('find.added', { name }));
     }, onError,
   });
-  return { add, choose, answer, busy: add.isPending || choose.isPending || answer.isPending };
+  const answerAll = useMutation({
+    mutationFn: (body: { names: string[]; answer: 'yes' | 'no'; relationship?: Relationship }) => api<OrganizationList>(`${PATH}/answers`, { method: 'POST', body }),
+    onSuccess: async (list, { names, answer: said }) => { client.setQueryData(organizationsQuery.queryKey, list); await changed(); if (said === 'yes') toast.success(t(counted('find.addedAll', names.length), { n: names.length })); }, onError,
+  });
+  return { add, choose, answer, answerAll, busy: add.isPending || choose.isPending || answer.isPending || answerAll.isPending };
 }
 export type OrganizationActions = ReturnType<typeof useOrganizations>;

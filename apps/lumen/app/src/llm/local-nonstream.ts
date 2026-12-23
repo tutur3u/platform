@@ -6,7 +6,7 @@ const MAX_COMPLETION_BYTES = 4 * 1024 * 1024;
 
 interface Completion {
   choices?: { message?: { content?: unknown }; finish_reason?: unknown }[];
-  usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number };
+  usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number; prompt_tokens_details?: { cached_tokens?: number } | null };
 }
 
 /** Read a gateway's ordinary Chat Completion if it ignored the stream flag. */
@@ -40,7 +40,7 @@ const contentOf = (reply: Completion | null) => {
 
 export function completionText(reply: Completion | null, report?: ReportUsage) {
   const usage = reply?.usage;
-  if (usage) report?.({ inputTokens: usage.prompt_tokens, outputTokens: usage.completion_tokens, totalTokens: usage.total_tokens });
+  if (usage) report?.({ inputTokens: usage.prompt_tokens, cacheReadTokens: usage.prompt_tokens_details?.cached_tokens, outputTokens: usage.completion_tokens, totalTokens: usage.total_tokens });
   // The server says itself that the reply is not whole. A stream that ends like this fails the same way.
   if (failed(reply)) throw new LumenError('local_stopped', 502);
   return contentOf(reply);

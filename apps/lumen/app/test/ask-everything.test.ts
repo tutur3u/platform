@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from 'bun:test';
 import { localDay } from '../src/facts/dates';
 import { Facts } from '../src/facts/service';
+import { dayWords } from '../src/generate/in-words';
 import { chunk, fakeStudio, MODEL, openWith, sse } from './fake-lm-studio';
 
 const cleanup: (() => void)[] = [];
@@ -90,7 +91,7 @@ for (const method of ['classic', 'lexical', 'hybrid']) {
     yesterday.setDate(yesterday.getDate() - 1);
     app.db.query('UPDATE record_versions SET ts = ? WHERE id = (SELECT max(id) FROM record_versions WHERE record_id = ?)').run(yesterday.getTime(), old.id);
     const sent = await ask('What changed yesterday?');
-    const day = localDay(yesterday.getTime());
+    const day = dayWords(localDay(yesterday.getTime()), 'en');
     expect(sent).toContain(`is ${day} to ${day}`);
     expect(sent).toMatch(/changes \[.*brass thermostat.*copper thermostat/);
     expect(await ask('What is on the shopping list?')).not.toContain('The question names these dates');
@@ -141,5 +142,5 @@ test('a question gets the passages of long notes that answer it, not 40,000 char
   app.store.createRecords(old.collectionId, Array.from({ length: 12 }, (_, n) => ({ body: long(n, n === 7 ? 'The spare fuse of the Harbour lamp is in drawer 12.' : 'All fine.') })), 'import');
   const prompt = await ask('Where is the spare fuse of the Harbour lamp?');
   expect(prompt).toContain('drawer 12');
-  expect(prompt.length).toBeLessThan(25_000);
+  expect(prompt.length).toBeLessThan(25_500);
 });

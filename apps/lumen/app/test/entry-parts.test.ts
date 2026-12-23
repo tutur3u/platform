@@ -162,3 +162,11 @@ describe('the choice for an entry', () => {
     for (const stored of ['{', 'null', '[["one",{"a":{"as":"script"}}]]', '[["one",null]]', '{"one":1}']) { kept.set('lumen.entryViews', stored); expect(readViews('one')).toEqual({}); }
   });
 });
+
+test('a list item with a line separator of another kind ends like any other', () => {
+  for (const sign of ['\u2028', '\u2029']) {
+    const text = `Shopping\n\n- milk${sign}eggs\n- 3 January 2027 bread${sign}butter\n- 4 January 2027 tea\n`;
+    expect(joined(readParts(text))).toBe(text);
+    expect(readParts(`- a${sign}b`)).toHaveLength(1);
+  }
+});

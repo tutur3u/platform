@@ -11,7 +11,7 @@ export const enShell = {
   'settings.keywords.general': "language date time relative open start window size maximized minimized entries entry record dialog side pane panel full screen fullscreen pages sidebar navigation tabs hide show hidden collapse expand width experiments beta explorer graph tasks notes calendar chat",
   'settings.keywords.appearance': "look theme profile palette colour color design density spacing dark light text size motion accessibility font reduce reduced motion animation",
   'settings.keywords.profile': "profile about me organization goals role people preferences",
-  'settings.keywords.projects': "workspace projects project create rename delete restore switch deleted trash bin recently deleted move order sort reorder drag",
+  'settings.keywords.projects': "workspace projects project create rename delete restore switch deleted trash bin recently deleted move order sort reorder drag icon color colour open start launch",
   'settings.keywords.insights': "insights usage cost tokens speed spend credits storage health monthly budget limit currency exchange rates spending USD VND",
   'settings.keywords.logs': "logs errors history export troubleshooting audit verify integrity activity changes",
   'settings.keywords.guide': "guide help tour documentation getting started how to articles set up examples first steps shortcuts keyboard keys hotkeys",

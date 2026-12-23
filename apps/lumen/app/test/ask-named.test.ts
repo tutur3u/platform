@@ -23,7 +23,9 @@ function workspace(loaded: number, method: string, many: number, size = 30) {
   const ask = async (question: string) => {
     const trace = trackActivity('standard', () => {});
     await app.generation.ask({ provider: 'lmstudio', model: MODEL, question, trace });
-    return { sent: JSON.stringify(fake.state.chats.at(-1)!.messages), left: trace.activity.steps.find((step) => step.kind === 'left')?.count ?? 0 };
+    return { sent: JSON.stringify(fake.state.chats.at(-1)!.messages), left: trace.activity.steps.find((step) => step.kind === 'left')?.count ?? 0,
+      records: trace.activity.steps.find((step) => step.kind === 'context')?.count ?? 0,
+      facts: trace.activity.steps.find((step) => step.kind === 'facts')?.count ?? 0 };
   };
   return { app, ask, pier: pier!, hall: hall! };
 }
@@ -61,6 +63,24 @@ describe('a record the question names is never lost to what changed lately', () 
     expect(sent).toMatch(/Errand 0.* changes \[/);
     expect(left).toBe(0);
     expect(sent).not.toContain('are not shown:');
+  });
+
+  test('facts that do not fit are told to the person and to the model, also when hardly anything fits', async () => {
+    for (const loaded of [4_096, 8_192, 32_768]) {
+      const { app, ask, pier } = workspace(loaded, 'hybrid', 12, 1);
+      const facts = new Facts(app.store);
+      for (const { id } of app.store.listRecords(pier.collectionId, { limit: 50 }).records) {
+        for (let n = 0; n < (loaded === 32_768 ? 1 : 8); n += 1) facts.add(id, { label: `Detail ${n}`, value: 'A remark about the planks. '.repeat(20) });
+      }
+      const { sent, records, facts: missing } = await ask('Which errand was about rice, tea and soap?');
+      if (loaded === 32_768) expect([missing, sent.includes('Not all facts fit here')]).toEqual([0, false]);
+      else {
+        // `context` counts the records that were read. Every one of them has eight facts.
+        expect([loaded, records, missing > 0, sent.split('\\"fact\\":').length - 1 < records * 8]).toEqual([loaded, records, true, true]);
+        // Right before the question, where a small model still follows it.
+        expect(sent).toMatch(/Not all facts fit here\. Left out: [^\n]*?\[\d+(-\d+)?\][^\n]*\\n\\nQuestion: /);
+      }
+    }
   });
 
   test('changed records beyond the 20 that go along are counted too', async () => {

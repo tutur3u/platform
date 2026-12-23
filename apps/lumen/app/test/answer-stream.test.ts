@@ -44,8 +44,11 @@ describe.each(PROVIDERS)('%s', (provider) => {
     const reply = await send();
     pretend.start();
     for (const char of 'The willow ') { pretend.say(char); await Bun.sleep(1); }
-    await reply.until(has('willow '));
+    const begun = (await reply.until(has('willow '))).map(({ type }) => type).filter((type) => type !== 'step' && type !== 'now');
     expect(reply.said()).toBe('The willow ');
+    // The model has the question before its first word, and that is said once.
+    expect(begun.indexOf('read')).toBe(0);
+    expect(begun.lastIndexOf('read')).toBe(0);
     expect((await detail()).turns).toHaveLength(0);
     for (const char of '[1] is a tree') pretend.say(char);
     pretend.end();

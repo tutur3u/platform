@@ -1,23 +1,42 @@
+import { DeletedPage } from './components/deleted-page';
 import { Relaunch } from './components/relaunch';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider } from '@tanstack/react-router';
 import { TooltipProvider } from '@tuturuuu/ui/tooltip';
 import { createRoot } from 'react-dom/client';
 import { adoptToken, ApiError } from './api';
+import { followChatPage } from './chat-early';
+import { keepUnsent, unsentFiles, unsentWords } from './components/conversation-session';
 import { I18nProvider } from './i18n';
 import { loadPages } from './lib/load-pages';
+import { elsewhere, justStarted } from './lib/start-page';
 import { router } from './router';
 import { loadPreferences } from './saved-preferences';
 import { applyLook, currentLook, watchSystemTheme } from './theme';
 import { ThemedToaster } from './components/themed-toaster';
+import { startTabFocus } from './lib/tab-focus';
+import { addWritten } from './lib/typed-text';
+import { startTitleHints } from './lib/title-hints';
 import './styles.css';
 
+// The session leaves the address when it is adopted.
+const started = justStarted(location);
 await adoptToken();
+const next = await elsewhere(started);
+if (next) {
+  location.replace(next);
+  // Nothing of this project shows while the other one opens.
+  await new Promise(() => undefined);
+}
 applyLook(currentLook());
 // The first frame already shows the saved language, look and layout.
 await loadPreferences();
 applyLook(currentLook());
 watchSystemTheme();
+startTitleHints();
+startTabFocus();
+// Words typed for a chat that never came wait in the next new one.
+followChatPage(router, (words) => keepUnsent(addWritten(unsentWords(), words), unsentFiles()));
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -38,6 +57,7 @@ if (root) {
         <TooltipProvider delayDuration={300}>
           <RouterProvider router={router} />
           <ThemedToaster />
+          <DeletedPage />
           <Relaunch />
         </TooltipProvider>
       </QueryClientProvider>

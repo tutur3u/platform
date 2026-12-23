@@ -18,6 +18,8 @@ interface Reply {
   done?: boolean;
   done_reason?: string;
   prompt_eval_count?: number;
+  /** The part of it that Ollama still had from an earlier question. */
+  prompt_eval_cached_count?: number;
   eval_count?: number;
   error?: unknown;
 }
@@ -28,6 +30,12 @@ const THINK: Record<string, boolean | string> = { none: false, low: 'low', mediu
 const text = (content: unknown) => typeof content === 'string' ? content
   : Array.isArray(content) ? content.map((part: { text?: unknown }) => typeof part?.text === 'string' ? part.text : '').join('\n') : '';
 
+/** Ollama takes pictures beside the words, and without the start that says what they are. */
+const pictures = (content: unknown) => Array.isArray(content) ? content.flatMap((part: { image_url?: { url?: unknown } }) => {
+  const url = part?.image_url?.url;
+  return typeof url === 'string' && url.startsWith('data:') ? [url.slice(url.indexOf(',') + 1)] : [];
+}) : [];
+
 function native(asked: Asked, context: number, keep: string | undefined, think: boolean) {
   const { temperature, top_p, seed, max_tokens, reasoning_effort: effort } = asked;
   const options = Object.fromEntries(Object.entries({ num_ctx: context, temperature, top_p, seed, num_predict: max_tokens }).filter(([, value]) => value !== undefined));
@@ -35,13 +43,13 @@ function native(asked: Asked, context: number, keep: string | undefined, think: 
   const format = asked.response_format?.json_schema?.schema;
   return {
     model: asked.model, stream: asked.stream === true, options,
-    messages: asked.messages.map(({ role, content }) => ({ role: role === 'developer' ? 'system' : role, content: text(content) })),
+    messages: asked.messages.map(({ role, content }) => ({ role: role === 'developer' ? 'system' : role, content: text(content), ...(pictures(content).length ? { images: pictures(content) } : {}) })),
     ...(level === undefined ? {} : { think: level }), ...(format ? { format } : {}), ...(keep ? { keep_alive: keep } : {}),
   };
 }
 
-const usageOf = ({ prompt_eval_count: read = 0, eval_count: written = 0 }: Reply) =>
-  ({ prompt_tokens: read, completion_tokens: written, total_tokens: read + written });
+const usageOf = ({ prompt_eval_count: read = 0, prompt_eval_cached_count: cached, eval_count: written = 0 }: Reply) =>
+  ({ prompt_tokens: read, completion_tokens: written, total_tokens: read + written, ...(cached ? { prompt_tokens_details: { cached_tokens: cached } } : {}) });
 const reason = (reply: Reply) => reply.done_reason === 'length' ? 'length' : 'stop';
 
 /** Ollama's lines of JSON as the event stream the client library reads. */

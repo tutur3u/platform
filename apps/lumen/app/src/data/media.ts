@@ -108,6 +108,8 @@ export class MediaExtraction {
       body: JSON.stringify({
         contents: [{ parts: [{ text: `${prompt} Use ${locale === 'vi' ? 'Vietnamese' : 'English'} for any caption.` }, { inlineData: { mimeType: mime, data } }] }],
         generationConfig: { maxOutputTokens: 8000 },
+        // Otherwise a newer project at Google saves the file and the reply for up to 55 days.
+        store: false,
       }),
     });
     if (!response.ok) throw new LumenError('data_media_extract_failed', 502);

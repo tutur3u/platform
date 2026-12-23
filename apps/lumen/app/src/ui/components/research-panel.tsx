@@ -93,7 +93,7 @@ export function ResearchPanel({
                   const label = fieldLabel(collection, item);
                   return (
                     <button key={item.key} type="button" aria-pressed={field === item} onClick={() => setFieldKey(item.key)}
-                      className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 rounded-xl px-2 py-1.5 text-left hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring aria-pressed:bg-accent aria-pressed:font-semibold aria-pressed:text-accent-foreground">
+                      className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 rounded-xl px-2 py-1.5 text-left hover:bg-muted aria-pressed:bg-accent aria-pressed:font-semibold aria-pressed:text-accent-foreground">
                       <span className="truncate" title={label}>{label}</span>
                       <span className="text-xs tabular-nums">{percent(present, rows.length)}</span>
                       <span className="col-span-2"><ShareBar count={present} total={rows.length} /></span>

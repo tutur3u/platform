@@ -169,9 +169,10 @@ describe('a paid question', () => {
     for (const change of [{ tools: [{ type: 'web_search' }] }, { model: 'gpt-6-astra' }, { max_output_tokens: 201 }, { max_output_tokens: undefined }, { service_tier: 'priority' },
       { service_tier: undefined }, { reasoning: { effort: 'high' } }, { store: true }, { n: 2 }, { previous_response_id: 'r' }]) expect(plainRequest(model, { ...body, ...change }, 200)).toBe(false);
     const google = PAID_MODELS.find(({ provider }) => provider === 'google')!;
-    const plain = { contents: [], serviceTier: 'standard', generationConfig: { maxOutputTokens: 200, thinkingConfig: { thinkingLevel: 'low' } } };
+    const plain = { contents: [], serviceTier: 'standard', store: false, generationConfig: { maxOutputTokens: 200, thinkingConfig: { thinkingLevel: 'low' } } };
     expect(plainRequest(google, plain, 200)).toBe(true);
-    for (const change of [{ tools: [] }, { cachedContent: 'x' }, { serviceTier: 'priority' }, { generationConfig: { ...plain.generationConfig, candidateCount: 2 } }]) expect(plainRequest(google, { ...plain, ...change }, 200)).toBe(false);
+    for (const change of [{ tools: [] }, { cachedContent: 'x' }, { serviceTier: 'priority' }, { store: true }, { store: undefined }, { store: 'false' }, { cacheControl: { mode: 'OFF' } },
+      { generationConfig: { ...plain.generationConfig, candidateCount: 2 } }]) expect(plainRequest(google, { ...plain, ...change }, 200)).toBe(false);
     const anthropic = PAID_MODELS.find(({ provider }) => provider === 'anthropic')!;
     const message = { model: anthropic.id, max_tokens: 200, service_tier: 'standard_only', inference_geo: 'global', thinking: { type: 'disabled' }, messages: [] };
     expect(plainRequest(anthropic, message, 200)).toBe(true);

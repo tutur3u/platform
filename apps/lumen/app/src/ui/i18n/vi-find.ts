@@ -45,6 +45,7 @@ export const viFind: Record<keyof typeof enFind, string> = {
   'find.label': 'Tên liên kết',
   'event.suggested': 'Đã tìm liên kết trong {n} bản ghi',
   'error.suggest_running': 'Lumen đang tìm liên kết. Hãy chờ đến khi xong.',
+  'error.quote_erased': 'Có mục vừa bị xóa vĩnh viễn nên nội dung này chưa được lưu. Phần trích dẫn trong đó đã được bỏ đi. Hãy thử lại.',
   'error.record_erased': 'Một bản ghi vừa bị xóa vĩnh viễn nên chưa có gì được gửi đi. Hãy thử lại.',
   'error.reply_stopped': 'Câu trả lời bị dừng giữa chừng, vì khóa hoặc mô hình đã thay đổi, hoặc một bản ghi đã bị xóa.',
   'error.answer_turned_off': 'Đã dừng câu trả lời, vì mô hình cho câu hỏi đã đổi thành “Không dùng” hoặc khóa đã bị gỡ.',

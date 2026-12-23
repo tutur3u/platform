@@ -19,7 +19,9 @@ import { sameValue } from '../../../domain/fields';
 import { repeatOf } from '../../../domain/repeat';
 import { ViewSwitch } from '../../components/view-switch';
 import { useI18n } from '../../i18n';
+import { kept, useKept } from '../../lib/same-place';
 import { useDeleteOne } from '../../lib/use-delete-one';
+import { listPage, usePageContext } from '../../page-context';
 import { linksQuery, RECORD_PAGE, recordsQuery, useCreateRecords, useUpdateRecord } from '../../queries';
 import type { RecordData, StoredRecord } from '../../types';
 import { compare, due, localDay, move, priorities, priority, stage, stages, type Stage } from './model';
@@ -91,12 +93,15 @@ export function TasksView() {
   const { errorMessage, t } = useI18n();
   const repeats = useRepeats();
   const dates = useDates();
-  const [limit, setLimit] = useState(RECORD_PAGE);
+  const [limit, setLimit] = useState(() => kept('most', 0) ?? RECORD_PAGE);
+  useKept('most', limit);
   const query = useQuery(recordsQuery(collection, '', limit));
   const create = useCreateRecords(collection);
   const update = useUpdateRecord();
-  const [board, setBoard] = useState(true);
+  const [board, setBoard] = useState(() => kept('board', true) ?? true);
+  useKept('board', board);
   const [editing, setEditing] = useState<string>();
+  usePageContext(listPage({ record: editing, dataset: collection }));
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [target, setTarget] = useState<Stage>();
@@ -165,7 +170,7 @@ export function TasksView() {
       </div> : <>
         <div className="min-w-0 grow-[999] basis-44 space-y-1">
           <button type="button" id={'task-' + id} aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight"
-            className="w-full cursor-grab break-words rounded-sm text-left font-semibold hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+            className="w-full cursor-grab break-words rounded-sm text-left font-semibold hover:underline"
             disabled={!canMove}
             onClick={() => setEditing(id)}
             onKeyDown={event => {
@@ -219,7 +224,7 @@ export function TasksView() {
       {stages.map(s => {
         const rows = records.filter(r => stage(r.data) === s).sort((a, b) => compare(a.data, b.data));
         return <section key={s} aria-label={t(`choice.${s}`)} className={target === s
-          ? 'min-w-0 rounded-xl bg-accent p-3 ring-2 ring-ring' : 'min-w-0 rounded-xl bg-muted/50 p-3'}
+          ? 'min-w-0 rounded-xl bg-primary/15 p-3' : 'min-w-0 rounded-xl bg-muted/50 p-3'}
           onDragOver={event => {
             if (!dragged.current || !event.dataTransfer.types.includes(dragType)) return;
             event.preventDefault();

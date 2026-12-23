@@ -32,7 +32,7 @@ function JsonNode({ node, root = false }: { node: TreeNode; root?: boolean }) {
   const closing = node.type === 'array' ? ']' : '}';
   return (
     <details open={expanded} onToggle={(event) => setExpanded(event.currentTarget.open)}>
-      <summary className="group flex cursor-pointer list-none items-baseline gap-1 rounded px-0.5 py-1 hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring">
+      <summary className="group flex cursor-pointer list-none items-baseline gap-1 rounded px-0.5 py-1 hover:bg-accent">
         <ChevronRight aria-hidden="true" className="size-3 shrink-0 self-center group-open:rotate-90" />
         <span className="min-w-0 break-words">
           {key}{opening}{!expanded || !node.children.length ? closing : ''}

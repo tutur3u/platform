@@ -18,8 +18,8 @@ export interface ChatModelProps {
   onChoose: (provider: string, model: string) => void;
 }
 
-/** Who answers next and where that model runs, and another one for this chat or for every question. */
-export function ChatModel({ id, provider, model, disabled, onChoose }: ChatModelProps) {
+/** Where the model runs that answers next, as soon as that is known. */
+export function useModelPlace(provider: ProviderInfo | undefined, model: string) {
   // A local server can also be another computer on the network. The list says so, and until it is here the server's address does.
   const list = useQuery({ ...modelChoicesQuery, enabled: Boolean(provider?.local) }).data;
   const address = useQuery({ ...localStatusQuery(provider?.id ?? ''), enabled: false }).data?.baseURL;
@@ -28,6 +28,12 @@ export function ChatModel({ id, provider, model, disabled, onChoose }: ChatModel
   const known = at && provider?.local ? listed.find((item) => same(item, at)) ?? listed.find((item) => item.provider === at.provider && sameModel(model, item.model)) : undefined;
   const here = address === undefined ? undefined : !isSafeLocalModelId(model) ? 'cloud' : isLoopbackBaseURL(address) ? 'device' : 'network';
   const place: Place | undefined = provider?.local ? known?.place ?? here : 'cloud';
+  return { at, known, place };
+}
+
+/** Who answers next and where that model runs, and another one for this chat or for every question. */
+export function ChatModel({ id, provider, model, disabled, onChoose }: ChatModelProps) {
+  const { at, known, place } = useModelPlace(provider, model);
   return <div className="chat-model"><ModelHere job="ask" id={id} value={at && place ? { ...at, model: known?.model ?? model, place } : null} waiting={at?.model} disabled={disabled} onChange={(next) => onChoose(next.provider, next.model)} /></div>;
 }
 

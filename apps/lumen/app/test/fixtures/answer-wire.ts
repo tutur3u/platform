@@ -1,5 +1,8 @@
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { openApp } from '../../src/app';
 import type { ChatDetail, ChatStreamEvent } from '../../src/chat/types';
+import type { CatalogModel } from '../../src/model-catalog/types';
 import type { Fetch } from '../../src/net/pinned-fetch';
 import { dispatch } from '../../src/server/router';
 import { canaryKey, memoryKeychain, temporaryHome, withoutOllamaChat } from '../helpers';
@@ -60,6 +63,12 @@ export const WIRE: Record<string, { model: string; start: unknown[]; text: (part
 export const PROVIDERS = Object.keys(WIRE);
 /** A model on this computer answers in the same format as the last of them. */
 WIRE.ollama = { ...WIRE['tuturuuu-ai']!, model: 'small:latest', host: 'localhost:11434' };
+/** Invented prices for these models, so that no test needs the list that may come with Lumen. */
+export const PRICED: CatalogModel[] = [['openai', 'gpt-6-luna'], ['anthropic', 'claude-haiku-5-5'], ['google', 'gemini-3.8-flash'], ['google', 'gemini-3.5-flash-lite'], ['google', 'gemini-4-neon']]
+  .map(([provider, model], index) => ({
+    id: `${provider}/${model}`, provider: provider as CatalogModel['provider'], model: model!, name: model!, context: 1_000_000, capabilities: [],
+    input: `0.00000${index + 2}`, output: `0.0000${index + 2}`, cacheRead: `0.0000002`, ...(provider === 'google' ? {} : { cacheWrite: `0.0000${index + 3}` }),
+  }));
 const encoder = new TextEncoder();
 const sse = (event: unknown) => encoder.encode(`data: ${JSON.stringify(event)}\n\n`);
 
@@ -89,6 +98,7 @@ export async function open(provider: string, reply: (init: RequestInit, call: nu
     calls.push({ body: JSON.parse(String(init.body)), url: String(url), signal: init.signal! });
     return reply(init, calls.length);
   };
+  writeFileSync(join(temporary.home, 'model-catalog.json'), JSON.stringify({ updatedAt: Date.now(), models: PRICED }));
   const app = openApp(temporary.home, { keychain: memoryKeychain(), fetch: fetcher, localFetch: provider === 'ollama' ? server(fetcher) : async () => { throw new TypeError('refused'); }, logsPath: ':memory:' });
   cleanup.push(temporary.cleanup, app.close);
   const key = `${canaryKey()}~~~???+/=`;
@@ -96,6 +106,8 @@ export async function open(provider: string, reply: (init: RequestInit, call: nu
   app.store.createRecords('default-notes', [{ title: 'Willow', body: 'A tree' }]);
   const request = (path: string, body?: unknown) => dispatch(app.routes, new Request(`http://lumen.test${path}`, body === undefined ? {}
     : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }));
+  // These answers never wait for anything outside, so without this the prices would still be on their way from the disk.
+  await request('/api/models/catalog');
   const thread = await request('/api/chat', { scope: { kind: 'all' } }) as { id: string };
   const detail = async () => await request(`/api/chat/${thread.id}`) as ChatDetail;
   const { scope } = (await detail()).thread;

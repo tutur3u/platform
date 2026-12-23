@@ -64,7 +64,7 @@ function keeper(home: string, google: ReturnType<typeof fakeGoogle>, local = oll
   const db = openDatabase(databasePath(home));
   const store = new Store(db);
   const service = new EmbeddingService(store, local.fetch, undefined, undefined, usage, PACE, {
-    key: async () => 'test-key', current: () => true, has: async () => true, budget: async () => ({ monthly: null, currency: 'USD', quote: null, spent: 0 }), fetch: google.fetch, ...access,
+    key: async () => 'test-key', current: () => true, has: async () => true, budget: async () => ({ monthly: null, currency: 'USD', quote: null, spent: 0, uncounted: 0 }), fetch: google.fetch, ...access,
   });
   let closed = false;
   const close = () => { if (!closed) { closed = true; service.close(); db.close(); } };
@@ -651,7 +651,8 @@ describe('budget, limits and no connection', () => {
   test('over budget a question goes by words too, and is not sent', async () => {
     const google = fakeGoogle();
     let monthly: number | null = null;
-    const { service, add, ask } = fresh(google, undefined, { budget: async () => ({ monthly, currency: 'USD', quote: null, spent: 5 }) });
+    // Half of it is known, and the limit counts the other half too.
+    const { service, add, ask } = fresh(google, undefined, { budget: async () => ({ monthly, currency: 'USD', quote: null, spent: 2.5, uncounted: 2.5 }) });
     add(2);
     await service.chooseCloud(AGREE);
     service.start();

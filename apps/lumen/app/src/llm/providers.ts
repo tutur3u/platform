@@ -1,7 +1,7 @@
 import { createAnthropic } from '@ai-sdk/anthropic';
 import { createGoogleGenerativeAI } from '@ai-sdk/google';
 import { createOpenAI } from '@ai-sdk/openai';
-import type { LanguageModel } from 'ai';
+import type { JSONValue, LanguageModel } from 'ai';
 import type { Fetch } from '../net/pinned-fetch';
 
 /**
@@ -24,6 +24,8 @@ export interface LlmProvider {
   /** Fixed in code. Environment variables cannot redirect a key. */
   baseURL: string;
   defaultModel: string;
+  /** Goes into every request. The library has no word for Google's, and would leave OpenAI's to its default. */
+  always?: Record<string, JSONValue>;
   model(connection: Connection, modelId: string): DirectModel;
 }
 
@@ -34,6 +36,8 @@ export const LLM_PROVIDERS: LlmProvider[] = [
     secret: 'openai',
     baseURL: 'https://api.openai.com/v1',
     defaultModel: 'gpt-6-luna',
+    // Otherwise every reply is saved there for at least 30 days. Lumen sends a chat again itself and never asks for a saved one.
+    always: { store: false },
     model: (connection, id) => createOpenAI(connection)(id),
   },
   {
@@ -50,6 +54,8 @@ export const LLM_PROVIDERS: LlmProvider[] = [
     secret: 'google',
     baseURL: 'https://generativelanguage.googleapis.com/v1beta',
     defaultModel: 'gemini-3.8-flash',
+    // Otherwise a project from 26 October 2026 or later saves every request and reply for up to 55 days.
+    always: { store: false },
     model: (connection, id) => createGoogleGenerativeAI(connection)(id),
   },
   {
@@ -63,6 +69,11 @@ export const LLM_PROVIDERS: LlmProvider[] = [
   },
 ];
 
-export function providerConnection(provider: LlmProvider, apiKey: string, fetcher: Fetch): Connection {
-  return { apiKey, baseURL: provider.baseURL, fetch: fetcher as typeof fetch };
+/** `more` is what only this one request says beside the settings the library knows. */
+export function providerConnection(provider: LlmProvider, apiKey: string, fetcher: Fetch, more?: Record<string, JSONValue>): Connection {
+  const fields = { ...more, ...provider.always };
+  const send: Fetch = Object.keys(fields).length
+    ? async (input, init) => fetcher(input, { ...init, body: JSON.stringify({ ...JSON.parse(String(init?.body)), ...fields }) })
+    : fetcher;
+  return { apiKey, baseURL: provider.baseURL, fetch: send as typeof fetch };
 }

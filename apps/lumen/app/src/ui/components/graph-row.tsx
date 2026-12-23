@@ -10,14 +10,14 @@ export const ROW_BUTTON = 'h-8 w-(--row-button) shrink-0 rounded-(--radius-bar-i
 export const GIVES_WAY = 'in-data-searching:@max-[40rem]:hidden';
 
 /**
- * The name of a control that shows only an icon. In the row it is drawn below the icon at once, also for the
+ * The name of a control that shows only an icon. It is drawn at once in the colours of the theme, also for the
  * keyboard, and unlike a library tooltip it leaves Escape alone.
  */
-export const tip = (compact: boolean | undefined, label: string) => compact ? { 'data-tip': label } : { title: label };
+export const tip = (label: string) => ({ 'data-tip': label });
 
 /** An icon that opens something: outlined on the page, bare in the row. */
 export function GraphButton({ compact, label, className, ...props }: { compact?: boolean; label: string } & Omit<ComponentProps<typeof Button>, 'aria-label' | 'title'>) {
-  return <Button type="button" variant={compact ? 'ghost' : 'outline'} size="icon" aria-label={label} {...tip(compact, label)} {...props} className={cn('shrink-0', compact && ROW_BUTTON, className)} />;
+  return <Button type="button" variant={compact ? 'ghost' : 'outline'} size="icon" aria-label={label} {...tip(label)} {...props} className={cn('shrink-0', compact && ROW_BUTTON, className)} />;
 }
 
 /** A number on the corner of an icon. */

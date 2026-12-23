@@ -11,6 +11,7 @@ const KNOWN = {
   cancelled: 'neutral', canceled: 'neutral', failed: 'error',
   low: 'neutral', medium: 'info', high: 'warning', urgent: 'error', critical: 'error',
   income: 'success', expense: 'warning', transfer: 'neutral',
+  member: 'success', client: 'info', partner: 'neutral', supplier: 'neutral', other: 'neutral',
 } as const satisfies Record<string, ChoiceTone>;
 export type KnownChoice = keyof typeof KNOWN;
 

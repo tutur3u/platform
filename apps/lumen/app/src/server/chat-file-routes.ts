@@ -1,0 +1,33 @@
+import { z } from 'zod';
+import type { ChatFiles } from '../chat-files/service';
+import type { FileGoes } from '../chat-files/goes';
+import { FILE_LIMITS } from '../chat-files/types';
+import { LumenError } from '../errors';
+import type { Route } from './router';
+
+const file = z.strictObject({ name: z.string().min(1).max(1_000), data: z.string().regex(/^[A-Za-z0-9+/]*={0,2}$/), locale: z.string().max(10).optional() });
+
+/** Files in a chat: saving one, who gets what of it, and the original behind a record. */
+export function chatFileRoutes(files: ChatFiles, goes: FileGoes, saved: () => void): Route[] {
+  return [
+    {
+      method: 'POST', path: '/api/chat-files', bodyLimit: Math.ceil(FILE_LIMITS.bytes * 4 / 3) + 8_192,
+      handle: async ({ body, signal }) => {
+        const input = file.safeParse(body);
+        if (!input.success) throw new LumenError('data_invalid');
+        const added = await files.add(input.data.name, Buffer.from(input.data.data, 'base64'), input.data.locale ?? 'en', signal);
+        saved();
+        return added;
+      },
+    },
+    {
+      method: 'GET', path: '/api/chat-files/goes',
+      handle: ({ query }) => {
+        const [provider, names] = [query.get('provider'), query.getAll('file')];
+        if (names.length > FILE_LIMITS.files || names.some((name) => name.length > 200)) throw new LumenError('invalid_request');
+        return goes.of(provider ? { provider, model: query.get('model') ?? '' } : null, names);
+      },
+    },
+    { method: 'GET', path: '/api/chat-files/record/:id', handle: ({ params }) => ({ original: files.original(params.id!) }) },
+  ];
+}

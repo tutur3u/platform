@@ -11,7 +11,7 @@ import {
 } from '../../insights/budget';
 import { api } from '../api';
 import { useI18n } from '../i18n';
-import { usd } from '../model-catalog-api';
+import { spentText, usd } from '../model-catalog-api';
 import { projectId } from '../preferences';
 import { Fact } from './icon-fact';
 import { SettingsSection } from './settings-section';
@@ -37,12 +37,15 @@ function BudgetSummary({ budget }: { budget: Budget }) {
   const { monthly, currency, quote } = budget;
   const limit = monthly === null ? null : budgetMoney(monthly, currency, language);
   const used = budgetAmount(budget.spent, budget);
-  const spend = (cost: number) => {
-    if (budget.unpriced && !budget.spent) return t('usage.unknownCost');
+  const money = (cost: number) => {
     const amount = budgetAmount(cost, budget);
     return amount === null ? dollars(cost, language) : budgetMoney(amount, currency, language);
   };
-  const says = limit === null ? t('insights.spent', { actual: spend(budget.spent) }) : t('insights.spentOf', { actual: spend(budget.spent), limit });
+  const spend = (cost: number) => budget.unpriced && !budget.spent ? t('usage.unknownCost') : money(cost);
+  const noPrice = t('insights.unpriced', { n: budget.unpriced })
+    + (monthly !== null && budget.uncounted > 0 ? ` ${t('insights.limitCounts', { amount: money(budget.uncounted) })}` : '');
+  const actual = spentText(t, spend(budget.spent), budget);
+  const says = limit === null ? t('insights.spent', { actual }) : t('insights.spentOf', { actual, limit });
   return (
     <div className="min-w-0 space-y-2 wrap-anywhere">
       {monthly !== null && used !== null && <Progress className="h-1.5" value={100 * Math.min(1, used / monthly)} aria-label={t('insights.budget')} aria-valuetext={says} />}
@@ -50,7 +53,8 @@ function BudgetSummary({ budget }: { budget: Budget }) {
         <span className="text-sm tabular-nums">{says}</span>
         <Fact icon={TrendingUp} text={t('insights.heading', { projected: spend(budget.projection) })} tip={t('insights.headingTip')} />
         {budget.alert && <span role="alert" className="flex items-center gap-1.5 text-sm text-warning"><TriangleAlert aria-hidden="true" className="size-4 shrink-0" />{t('insights.budgetAlert')}</span>}
-        {budget.unpriced > 0 && <Fact icon={CircleHelp} text={t('insights.noPrice', { n: budget.unpriced })} tip={t('insights.unpriced', { n: budget.unpriced })} />}
+        {budget.unpriced > 0 && <Fact icon={CircleHelp} text={t('insights.noPrice', { n: budget.unpriced })} tip={noPrice} />}
+        {budget.atLeast > 0 && <Fact icon={CircleHelp} text={t('insights.moreCost', { n: budget.atLeast })} tip={t('insights.moreCostTip', { n: budget.atLeast })} />}
       </div>
       {currency !== 'USD' && (quote ? (
         <p className="flex flex-wrap gap-x-2 text-muted-foreground text-xs">

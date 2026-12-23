@@ -135,7 +135,10 @@ async function start(home: string, input: string[]) {
 /** For commands that work on the first project. None of them turns to another one by itself. */
 function openFirst(home: string) {
   const app = openApp(home);
-  if (!app.firstDeleted()) return app;
+  if (!app.firstDeleted()) {
+    app.keepFirst();
+    return app;
+  }
   app.close();
   throw new LumenError('workspace_deleted', 410, 'This command uses the first project, which is in Recently deleted. Restore it in Settings, under Workspaces.');
 }
@@ -193,6 +196,8 @@ async function main() {
       return runUpgrade(home, args);
     case 'logs':
       return logsCommand(home, args);
+    case 'speech-worker':
+      return (await import('./voice/speech-worker')).speechWorker(args);
     case 'start':
       return start(home, args);
     case 'collections':

@@ -40,13 +40,14 @@ const onResize = (listener: () => void) => {
   return () => window.removeEventListener('resize', listener);
 };
 
-export function useWindowSize() {
+/** With `loose` the window floats even when it was docked, because the page takes the whole screen. */
+export function useWindowSize(loose = false) {
   const width = useSyncExternalStore(onResize, () => window.innerWidth, () => DOCK);
   const height = useSyncExternalStore(onResize, () => window.innerHeight, () => 768);
   const [kept, setKept] = useState(() => parseWindowSize(readPreference(KEY)));
   const viewport = { width, height };
   return {
-    size: fitWindow(kept, viewport), viewport,
+    size: loose ? { ...fitWindow({ ...kept, docked: false }, viewport), canDock: false } : fitWindow(kept, viewport), viewport,
     /** Follows a drag; `done` also remembers it. */
     resize(change: Partial<WindowSize>, done = true) {
       const next = { ...kept, ...change };

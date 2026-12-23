@@ -5,6 +5,8 @@ export interface UsageCharge {
   outputTokens: number | null;
   totalTokens: number | null;
   costUsd: number | null;
+  /** How many of these requests may have cost more than Lumen can count, because the provider doesn't say what it kept. Left out for none. */
+  atLeast?: number | null;
 }
 
 export interface UsageGroup extends UsageCharge {

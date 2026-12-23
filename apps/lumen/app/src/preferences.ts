@@ -50,15 +50,18 @@ export class Preferences {
     }
   }
 
-  /** `goneOf` says which projects are erased for good. Their settings are left out, and the page hears of it. */
-  change(input: Record<string, unknown>, goneOf: (ids: string[]) => Set<string> = () => new Set()) {
+  /**
+   * `goneOf` says which projects are erased for good. Their settings are left out, and the page hears of it. `skip` names
+   * others to leave as they are: every window knows the first project's settings, so one cannot be refused for them.
+   */
+  change(input: Record<string, unknown>, goneOf: (ids: string[]) => Set<string> = () => new Set(), skip: (key: string) => boolean = () => false) {
     const changes = Object.entries(input);
     if (changes.length > MAX_CHANGES) throw new LumenError('limit_reached');
     for (const [key, value] of changes) {
       if (!isPreference(key, value)) throw new LumenError('invalid_request');
     }
     const gone = goneOf(projectsIn(input));
-    const taken = changes.filter(([key]) => !gone.has(projectOf(key) ?? ''));
+    const taken = changes.filter(([key]) => !gone.has(projectOf(key) ?? '') && !skip(key));
     if (taken.length) this.write({ ...this.fresh(), ...(Object.fromEntries(taken) as Record<string, string>) });
     return { ok: true, ...(gone.size && { gone: [...gone] }) };
   }

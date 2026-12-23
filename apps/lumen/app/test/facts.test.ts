@@ -169,8 +169,8 @@ describe('facts', () => {
     await add(id, { label: ' phone ', value: '222' });
     const { facts } = await read(id);
     expect(facts.map((fact) => fact.disagrees.length)).toEqual([1, 1]);
-    expect(factsForAsk(app.db, id).map((fact) => fact.note)).toEqual(['another value is also recorded', 'another value is also recorded']);
-    expect(JSON.stringify(factsForAsk(app.db, id))).not.toContain('true now');
+    expect(factsForAsk(app.db, id)).toMatchObject([{ fact: 'phone', state: 'not settled', value: '222' }, { fact: 'phone', state: 'not settled', value: '111' }]);
+    expect(JSON.stringify(factsForAsk(app.db, id))).not.toMatch(/true now|unknown/);
     const of = (value: string) => facts.find((fact) => fact.value === value)!.id;
     const both = await act(id, '111', { action: 'beside', other: of('222') });
     expect(both.facts.map((fact) => [fact.state, fact.disagrees.length])).toEqual([['current', 0], ['current', 0]]);

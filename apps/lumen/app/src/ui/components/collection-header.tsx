@@ -39,6 +39,7 @@ import { useState } from 'react';
 import { api } from '../api';
 import { useI18n } from '../i18n';
 import type { Collection } from '../types';
+import { TITLE_LINE } from '../routes/explorer/section-head';
 import { CollectionIconPicker } from './collection-icon-picker';
 import { PopulateDialog } from './populate/populate-dialog';
 import { usePopulateText } from './populate/use-populate-text';
@@ -93,7 +94,7 @@ export function CollectionHeader({
           <CollectionIconPicker collection={collection} />
         </div>
         <div className="min-w-0">
-          <div className="flex min-w-0 items-center gap-1">
+          <div className={TITLE_LINE}>
             <h2 className="truncate font-semibold text-lg" title={collectionName(collection)}>{collectionName(collection)}</h2>
             {dataset && <Button variant="ghost" size="icon" className="size-8 shrink-0 text-muted-foreground"
               title={t('dataset.editTitle')} aria-label={t('dataset.editTitle')} onClick={onEditFields}>

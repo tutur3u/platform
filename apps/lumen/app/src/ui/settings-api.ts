@@ -13,6 +13,7 @@ export interface SettingValues {
   'default.suggest.model'?: string | null;
   'default.connect.provider'?: string | null;
   'default.connect.model'?: string | null;
+  'chat.page'?: boolean;
   'ui.density'?: 'comfortable' | 'compact';
   'updates.channel'?: 'main';
   'updates.autoCheck'?: boolean;

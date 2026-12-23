@@ -12,6 +12,8 @@ import { type CollectionKind, DEFAULT_COLLECTIONS, isDefaultCollection } from '.
 import { LumenError } from '../errors';
 import { redactStoredText } from '../secrets/redact';
 import { LinkIndex } from './links';
+import { checkChoices } from './organization-fields';
+import { settleParent } from './parents';
 import { asTyped, recordsWith } from './word-filter';
 
 export interface Collection {
@@ -116,8 +118,8 @@ const ERASURES = 'erase.last';
 export class Store {
   readonly deviceId: string;
   readonly links: LinkIndex;
-  /** What was deleted for good since Lumen started, for windows that still hold words about it. Only ids, never text. */
-  erased: Erased = { stamp: '', records: [], chats: [] };
+  /** The records and chats deleted for good since Lumen started. Only ids, never text. */
+  private readonly gone: Omit<Erased, 'stamp'> = { records: [], chats: [] };
 
   constructor(
     readonly db: Database,
@@ -219,6 +221,23 @@ export class Store {
   /** Call it in the transaction that deletes. */
   markErasure() { this.setSetting(ERASURES, randomUUID()); }
 
+  /** For windows that still hold words about it. */
+  get erased(): Erased { return { stamp: this.erasures, ...this.gone }; }
+
+  /** Call it once the transaction is through. */
+  tellErased({ records, chats }: Omit<Erased, 'stamp'>) {
+    this.gone.records = [...this.gone.records, ...records];
+    this.gone.chats = [...this.gone.chats, ...chats];
+  }
+
+  /**
+   * For words that may repeat a record and are to be stored: the window says which deletion it heard of last, and only
+   * then did it take out what they repeated. Call it right before storing, with nothing awaited in between.
+   */
+  heardOf(erasure: string) {
+    if (erasure !== this.erasures) throw new LumenError('quote_erased', 409);
+  }
+
   /** A small setting kept in the database, such as a local provider's address. */
   getSetting(key: string) {
     return readSetting(this.db, key);
@@ -302,6 +321,7 @@ export class Store {
     if (!fields.success) {
       throw new LumenError('invalid_fields', 400, fields.error.issues[0]?.message);
     }
+    checkChoices(this, id, current.fields, fields.data);
     this.db.transaction(() => {
       this.db
         .query('UPDATE collections SET fields = ?, updated_at = ?, updated_by = ? WHERE id = ?')
@@ -386,6 +406,7 @@ export class Store {
       throw new LumenError('invalid_record', 400, 'Record is larger than 64 KiB');
     }
     // `before` holds links that a record had already. One that is gone since does not stop the record, as when it is edited.
+    for (const [index, data] of parsed.entries()) parsed[index] = settleParent(this.db, { collectionId, data }, collection.fields, !options.before);
     for (const [index, data] of parsed.entries()) this.links.checkRelations(collection.fields, data, options.before?.[index]);
     const synthetic = options.synthetic ? parsed.map(() => true) : undefined;
     const ids = this.insertRecords(collectionId, parsed, actor, { model, synthetic });
@@ -428,7 +449,7 @@ export class Store {
   updateRecord(id: string, input: unknown, model?: string, actor: VersionContext['actor'] = model ? 'model' : 'user'): StoredRecord {
     const current = this.getRecord(id);
     const { fields } = this.getCollection(current.collectionId);
-    const data = desktopRecord(current.collectionId, fields, input, current.data);
+    const data = settleParent(this.db, { id, collectionId: current.collectionId, data: desktopRecord(current.collectionId, fields, input, current.data) }, fields, true, current.data);
     this.links.checkRelations(fields, data, current.data);
     withRecordScore(this, { id, collectionId: current.collectionId, fields, data, before: current.data, actor, model }, this.db.transaction(() => {
       this.db
@@ -463,11 +484,12 @@ export class Store {
   }
 
   /** Restores historical data on the current collection schema, retaining obsolete field values. */
-  restoreRecord(id: string, data: RecordData, reconnect = true): StoredRecord {
+  restoreRecord(id: string, before: RecordData, reconnect = true): StoredRecord {
     const current = this.db.query('SELECT * FROM records WHERE id = ?').get(id) as RecordRow | null;
     if (!current) throw new LumenError('not_found', 404);
     const collection = this.getCollection(current.collection_id);
     this.db.transaction(() => {
+      const data = settleParent(this.db, { id, collectionId: collection.id, data: before }, collection.fields, false);
       this.db.query('UPDATE records SET data = ?, deleted = 0, updated_at = ?, updated_by = ? WHERE id = ?')
         .run(JSON.stringify(data), this.after(current.updated_at), this.deviceId, id);
       this.links.index({ id, collectionId: collection.id, data }, collection.fields);

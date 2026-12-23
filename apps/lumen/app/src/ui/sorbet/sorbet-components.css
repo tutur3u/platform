@@ -306,27 +306,6 @@
   font-weight: 700;
 }
 
-/*
-  Focus: the same solid ring on every control in this file, keyboard only.
-  Stays unlayered: the primitives' own focus-visible outline utilities would
-  otherwise replace the ring.
-*/
-:root[data-ui="sorbet"]:not([data-focus-modality="pointer"])
-  :where(
-    [data-slot="accordion-trigger"],
-    [data-slot="breadcrumb-link"],
-    [data-slot="pagination-link"],
-    [data-slot="toggle"],
-    [data-slot="toggle-group-item"],
-    [data-slot="slider-thumb"],
-    [data-slot="checkbox"],
-    [data-slot="radio-group-item"],
-    [data-slot="navigation-menu-trigger"]
-  ):focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
-
 @media (prefers-reduced-motion: reduce) {
   /* Stays unlayered: a caller's animate-pulse would otherwise keep pulsing. */
   :root[data-ui="sorbet"] :where([data-slot="skeleton"]) {

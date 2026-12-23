@@ -1,3 +1,4 @@
+import { basename } from 'node:path';
 import { z } from 'zod';
 import { fetchPublicDocument } from '../data/url-source';
 import { extractDocument } from '../data/text-extract';
@@ -10,8 +11,9 @@ import type { Autopilot } from '../mind/autopilot';
 import { classify, contact, dueDate, titled } from '../mind/capture';
 import { PROFILE_FIELDS } from '../mind/profile';
 import { dismissStep } from '../mind/overview';
-import type { Picker } from '../mind/picker';
+import { type Picker, TOGETHER } from '../mind/picker';
 import { AUTONOMY, type Captured, IDENTITY_NAMES, PROFILE_IDS, type ProfileKind } from '../mind/types';
+import { DAILY_USD_MAX } from '../mind/spending';
 import { Studio } from '../studio/service';
 import { STUDIO_LIMITS } from '../studio/types';
 import type { Route } from './router';
@@ -19,15 +21,21 @@ import type { Route } from './router';
 const base64 = z.string().min(1).regex(/^[A-Za-z0-9+/]*={0,2}$/);
 const settings = z.strictObject({
   running: z.boolean(), autonomy: z.enum(AUTONOMY), recall: z.boolean(), ai: z.boolean(), aiChats: z.boolean(),
-  aiDaily: z.number().int().min(1).max(100), locale: z.enum(['en', 'vi']),
+  aiDaily: z.number().int().min(1).max(100), aiDailyUsd: z.number().min(0.01).max(DAILY_USD_MAX).nullable(), locale: z.enum(['en', 'vi']),
 }).partial();
-const capture = z.strictObject({ text: z.string().trim().min(1).max(20_000), as: z.enum(['note', 'task', 'memory', 'link', 'contact']).optional() });
+const capture = z.strictObject({ text: z.string().trim().min(1).max(20_000), as: z.enum(['note', 'task', 'memory', 'link', 'contact']).optional(),
+  /** For words that quote something or were a record: the deletion for good the window heard of last. */
+  heard: z.string().max(64).optional() });
+/** The place of a file in a folder that was dropped, as "Harbour/Minutes/one.md". */
+const inside = z.string().min(1).max(4_000).refine((path) => path.split('/').every((part) => part && part !== '.' && part !== '..'));
 const upload = z.strictObject({ id: z.uuid().optional(), name: z.string().min(1).max(200), offset: z.number().int().min(0), data: base64, last: z.boolean() });
 const profile = z.strictObject(Object.fromEntries(PROFILE_FIELDS.map(({ key }) => [key, z.string().max(20_000).nullable().optional()])));
 const identity = z.union([
   z.strictObject({ record: z.string().regex(RECORD_ID).nullable().optional(), names: z.array(z.string().max(200)).max(IDENTITY_NAMES).optional() }),
   z.strictObject({ name: z.string().trim().min(1).max(200) }),
 ]);
+/** Try again: every file, those with one reason, or one file. */
+const again = z.strictObject({ reason: z.string().regex(/^[a-z_]{1,64}$/).optional(), path: z.string().min(1).max(4_096).optional() });
 const paths = z.strictObject({ paths: z.array(z.string().min(1).max(4_000)).min(1).max(50) });
 
 function valid<T>(schema: z.ZodType<T>, value: unknown): T {
@@ -42,10 +50,32 @@ const kind = (value: string | undefined): ProfileKind => {
 
 export function mindRoutes(store: Store, mind: Autopilot, relationships: RelationshipStore, pick: Picker): Route[] {
   const studio = new Studio(store);
+  /** What the person saw counted before they agreed that the records go too. Without it none goes. */
+  const seen = (query: URLSearchParams) => {
+    if (query.get('records') !== 'true') return undefined;
+    const token = query.get('seen');
+    if (!token) throw new LumenError('import_changed', 409);
+    return token;
+  };
   const changed = <T>(value: T): T => { mind.soon(); return value; };
   let picking = false;
+  /** `added` names the sources that were not there before, so the page can open the new one. One of several that cannot be read does not hold up the others. */
+  const connect = async (chosen: string[]) => {
+    const before = new Set(mind.sources.list().map(({ id }) => id));
+    const refused: { name: string; reason: string }[] = [];
+    for (const path of new Set(chosen)) {
+      try { await mind.sources.connect([path]); } catch (error) {
+        if (chosen.length === 1 || !(error instanceof LumenError)) throw error;
+        refused.push({ name: basename(path) || path, reason: error.code });
+      }
+    }
+    const sources = mind.sources.list();
+    const added = sources.filter(({ id }) => !before.has(id)).map(({ id }) => id);
+    return { sources, added, refused, already: new Set(chosen).size - added.length - refused.length };
+  };
 
   async function save(input: z.infer<typeof capture>, signal?: AbortSignal): Promise<Captured> {
+    const unerased = () => { if (input.heard !== undefined) store.heardOf(input.heard); };
     const guess = classify(input.text);
     const plan = input.as && input.as !== guess.kind ? { kind: input.as, text: input.text } : guess;
     const add = (collection: string, data: Record<string, string>) => {
@@ -54,6 +84,7 @@ export function mindRoutes(store: Store, mind: Autopilot, relationships: Relatio
       return { kind: plan.kind, record: store.links.describe(record!.id)! };
     };
     if (plan.kind === 'ask') return { kind: 'ask' };
+    unerased();
     if (plan.kind === 'task') {
       const { title, body } = titled(plan.text);
       const due = dueDate(plan.text);
@@ -70,6 +101,7 @@ export function mindRoutes(store: Store, mind: Autopilot, relationships: Relatio
     if (plan.kind === 'link' && /^https?:\/\/\S+$/i.test(plan.text.trim())) {
       const page = await fetchPublicDocument(plan.text.trim(), signal);
       const read = await extractDocument(page.bytes, page.mime, signal);
+      unerased();
       const { record, cut } = mind.sources.text(read.title ?? page.title ?? page.url, read.text, page.url);
       mind.timeline.add({ kind: 'captured', recordId: record.id, detail: 'link' });
       return { kind: 'link', record, cut };
@@ -116,27 +148,27 @@ export function mindRoutes(store: Store, mind: Autopilot, relationships: Relatio
       mind.identify();
       return mind.me();
     } },
-    { method: 'GET', path: '/api/mind/sources', handle: () => ({ sources: mind.sources.list() }) },
-    { method: 'POST', path: '/api/mind/sources', bodyLimit: 262_144, handle: async ({ body }) => changed({ sources: await mind.sources.connect(valid(paths, body).paths) }) },
+    { method: 'GET', path: '/api/mind/sources', handle: () => ({ sources: mind.sources.list(), together: TOGETHER }) },
+    { method: 'POST', path: '/api/mind/sources', bodyLimit: 262_144, handle: async ({ body }) => changed(await connect(valid(paths, body).paths)) },
     { method: 'POST', path: '/api/mind/sources/pick', bodyLimit: 1_024, handle: async ({ body }) => {
-      const input = valid(z.strictObject({ kind: z.enum(['folder', 'zip']), prompt: z.string().min(1).max(200) }), body);
+      const input = valid(z.strictObject({ kind: z.enum(['any', 'folder', 'zip']), prompt: z.string().min(1).max(200), button: z.string().max(40).optional() }), body);
       if (picking) throw new LumenError('mind_picking', 409);
       picking = true;
       try {
-        const chosen = await pick(input.kind, input.prompt);
-        return changed({ sources: chosen?.length ? await mind.sources.connect(chosen) : mind.sources.list(), cancelled: !chosen?.length });
+        const chosen = await pick(input.kind, input.prompt, input.button);
+        return changed({ ...await connect(chosen ?? []), cancelled: !chosen?.length });
       } finally { picking = false; }
     } },
     { method: 'POST', path: '/api/mind/sources/upload', bodyLimit: 12 * 1024 * 1024, handle: ({ body }) => changed(mind.sources.upload(valid(upload, body))) },
     { method: 'GET', path: '/api/mind/sources/:id/files', handle: ({ params, query }) => ({ files: mind.sources.files(params.id!, query.get('state')) }) },
-    { method: 'POST', path: '/api/mind/sources/:id/retry', optionalBody: true, handle: ({ params }) => changed(mind.sources.retry(params.id!)) },
+    { method: 'POST', path: '/api/mind/sources/:id/retry', optionalBody: true, bodyLimit: 8_192, handle: ({ params, body }) => changed(mind.sources.retry(params.id!, valid(again, body ?? {}))) },
     { method: 'PATCH', path: '/api/mind/sources/:id', bodyLimit: 256, handle: ({ params, body }) =>
       changed({ sources: mind.sources.pause(params.id!, valid(z.strictObject({ paused: z.boolean() }), body).paused) }) },
-    { method: 'DELETE', path: '/api/mind/sources/:id', handle: ({ params, query }) => ({ sources: mind.sources.remove(params.id!, query.get('records') === 'true') }) },
+    { method: 'DELETE', path: '/api/mind/sources/:id', handle: ({ params, query }) => ({ sources: mind.sources.remove(params.id!, seen(query)) }) },
     { method: 'POST', path: '/api/mind/capture', bodyLimit: 131_072, handle: async ({ body, signal }) => changed(await save(valid(capture, body), signal)) },
     { method: 'POST', path: '/api/mind/files', bodyLimit: Math.ceil(RAW_MAX_BYTES * 4 / 3) + 2_048, handle: async ({ body }) => {
-      const input = valid(z.strictObject({ name: z.string().min(1).max(300), data: base64 }), body);
-      return changed(await mind.sources.file(input.name, Buffer.from(input.data, 'base64')));
+      const input = valid(z.strictObject({ name: z.string().min(1).max(300), data: z.union([base64, z.literal('')]).optional(), folder: inside.optional(), size: z.number().int().min(0).optional() }), body);
+      return changed(await mind.sources.file(input.name, input.data === undefined ? null : Buffer.from(input.data, 'base64'), input.folder, input.size));
     } },
   ];
 }

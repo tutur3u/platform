@@ -1,0 +1,212 @@
+/* What a message could change or did change in the records: quiet cards that wrap to any width. */
+.change-area {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+  margin-block-start: 0.5rem;
+  font-size: 0.875rem;
+}
+
+.change-area:focus-visible,
+.change-area [data-change-item]:focus-visible {
+  border-radius: 0.75rem;
+}
+
+.change-list {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.change-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.375rem 0.75rem;
+  min-width: 0;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--card);
+  color: var(--card-foreground);
+  overflow-wrap: anywhere;
+}
+
+.change-card[data-state='past'] {
+  border-style: dashed;
+  background: transparent;
+}
+
+.change-row,
+.change-note {
+  display: flex;
+  flex: 1 1 14rem;
+  align-items: flex-start;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.change-row > svg,
+.change-note > svg {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  margin-block-start: 0.125rem;
+  color: var(--muted-foreground);
+}
+
+.change-text,
+.change-lines {
+  display: grid;
+  flex: 1;
+  gap: 0.125rem;
+  min-width: 0;
+}
+
+.change-lines > p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.375rem;
+  min-width: 0;
+}
+
+.change-lines > p > svg {
+  align-self: center;
+  width: 0.875rem;
+  height: 0.875rem;
+  color: var(--muted-foreground);
+}
+
+.change-ask {
+  font-weight: 500;
+}
+
+.change-label,
+.change-old,
+.change-small,
+.change-note {
+  color: var(--muted-foreground);
+}
+
+.change-old {
+  text-decoration: line-through;
+}
+
+.change-small,
+.change-note {
+  font-size: 0.8125rem;
+}
+
+.change-small:empty {
+  display: none;
+}
+
+.change-note {
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.change-note > span {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.change-note > svg {
+  margin-block-start: 0;
+}
+
+.change-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.change-head {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.375rem 0.75rem;
+  min-width: 0;
+}
+
+.change-each {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
+.change-each > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
+  min-width: 0;
+  padding-block: 0.375rem;
+  border-block-start: 1px solid var(--border);
+}
+
+.change-each > li:last-child {
+  padding-block-end: 0;
+}
+
+.change-each .change-text {
+  flex: 1 1 14rem;
+}
+
+.change-options {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  min-width: 0;
+}
+
+.change-replaces,
+.change-about {
+  flex-basis: 100%;
+}
+
+.change-option {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 0 0.375rem;
+  padding-block: 0.25rem;
+  height: auto;
+  min-height: 2rem;
+  max-width: 100%;
+  white-space: normal;
+  text-align: start;
+}
+
+/* Scrolled to the edge of the chat, the frame around a card in focus stays in sight. */
+.change-area [data-change-item] {
+  scroll-margin-block: 0.5rem;
+}
+
+.change-still {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
+  padding-block-start: 0.375rem;
+  border-block-start: 1px solid var(--border);
+}
+
+.change-still > p {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+
+.change-problem {
+  flex: 1 1 100%;
+  color: var(--destructive);
+}

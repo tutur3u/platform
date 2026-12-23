@@ -3,12 +3,18 @@ import type { Logger } from '../logs/logger';
 import { stoppedBeforeSending } from './chosen-model';
 
 export interface TokenUsage {
+  /** Everything the model was given, cached or not. */
   inputTokens?: number;
+  /** The part of `inputTokens` the provider had kept from an earlier request, at a lower price. */
+  cacheReadTokens?: number;
+  /** The part of `inputTokens` it kept for the next request, which some charge more for. */
+  cacheWriteTokens?: number;
   outputTokens?: number;
   totalTokens?: number;
 }
 
-export type ReportUsage = (usage: TokenUsage) => void;
+/** What one reply says it used. The AI SDK puts the cached part of the input in its own place, already part of the input for every provider. */
+export type ReportUsage = (usage: TokenUsage & { inputTokenDetails?: { cacheReadTokens?: number; cacheWriteTokens?: number } }) => void;
 
 export const generationErrorCode = (error: unknown) =>
   error instanceof LumenError ? error.code : 'generation_failed';
@@ -24,9 +30,12 @@ export async function logAiCall<T>(
 ): Promise<T> {
   const started = performance.now();
   const usage: TokenUsage = {};
-  const onUsage: ReportUsage = (reported) => {
-    for (const key of ['inputTokens', 'outputTokens', 'totalTokens'] as const) {
+  const onUsage: ReportUsage = ({ inputTokenDetails: cached, ...counts }) => {
+    const reported: TokenUsage = { ...counts, cacheReadTokens: counts.cacheReadTokens ?? cached?.cacheReadTokens, cacheWriteTokens: counts.cacheWriteTokens ?? cached?.cacheWriteTokens };
+    for (const key of ['inputTokens', 'cacheReadTokens', 'cacheWriteTokens', 'outputTokens', 'totalTokens'] as const) {
       const count = reported[key];
+      // Nothing cached is the ordinary case and says nothing.
+      if (!count && key.startsWith('cache')) continue;
       if (typeof count === 'number' && Number.isSafeInteger(count) && count >= 0) {
         usage[key] = (usage[key] ?? 0) + count;
       }

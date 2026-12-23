@@ -11,7 +11,7 @@ import { useSidebarLayout } from '../lib/sidebar-layout';
 export const rowGrid = 'grid h-8 w-full items-center gap-2 rounded-md px-2 text-left text-sm';
 export const rowColumns = (compact: boolean) => (compact ? 'grid-cols-[2rem]' : 'grid-cols-[2rem_minmax(0,1fr)]');
 export const rowInteractive =
-  'text-foreground/80 outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring';
+  'text-foreground/80 outline-none hover:bg-accent hover:text-accent-foreground';
 export const rowActive = 'bg-accent font-medium text-accent-foreground';
 export const slotIcon = 'size-4 justify-self-center text-muted-foreground';
 

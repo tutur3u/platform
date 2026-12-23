@@ -21,7 +21,9 @@ const STATUSES = INPUT_STATES;
 const EVERY = 'every';
 
 /** The original of everything added by hand, before and after it became a record. */
-export function RawDataView({ collection, state, onCollection, onState, onOpen }: {
+export function RawDataView({ others, collection, state, onCollection, onState, onOpen }: {
+  /** Whether something was added by hand that has no original here, so an empty list does not mean that nothing was added. */
+  others: boolean;
   collection?: string; state?: InputStatus;
   onCollection: (id: string | undefined) => void; onState: (state: InputStatus | undefined) => void; onOpen: (id: string) => void;
 }) {
@@ -32,6 +34,8 @@ export function RawDataView({ collection, state, onCollection, onState, onOpen }
   const setStatus = (value: InputStatus | '') => onState(value || undefined);
   const [q] = useDebouncedValue(text, { wait: 200 });
   const raw = useQuery(rawListQuery(collection, q, status));
+  // While other choices are read, the list still shows the ones before.
+  const narrowed = Boolean(collection || q || status) || raw.isPlaceholderData;
   const count = raw.data?.counts.review ?? 0;
   return (
     <div className="space-y-3">
@@ -59,8 +63,8 @@ export function RawDataView({ collection, state, onCollection, onState, onOpen }
       </div>
       {raw.error && <p role="alert" className="text-destructive">{errorMessage(raw.error)}</p>}
       {raw.isPending && <Loading />}
-      {raw.data?.items.length === 0 && <div className="grid justify-items-center gap-2 rounded-lg border p-10 text-center text-muted-foreground">
-        <FileText className="size-6" aria-hidden="true" /><p className="text-sm">{t('data.rawEmpty')}</p>
+      {raw.data?.items.length === 0 && (narrowed || !others) && <div className="grid justify-items-center gap-2 rounded-lg border p-10 text-center text-muted-foreground">
+        <FileText className="size-6" aria-hidden="true" /><p className="text-sm">{t(narrowed ? 'data.rawEmpty' : 'data.rawNone')}</p>
       </div>}
       {Boolean(raw.data?.items.length) && (
         <ul className="divide-y overflow-hidden rounded-lg border bg-card">

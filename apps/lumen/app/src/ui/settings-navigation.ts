@@ -25,7 +25,7 @@ const MERGED: Record<string, Place> = {
   usage: { tab: 'insights' }, 'insights/audit': { tab: 'logs', part: 'audit' }, local: { tab: 'models' },
   updates: { tab: 'about', part: 'updates' }, changelog: { tab: 'about', part: 'changes' }, shortcuts: { tab: 'guide', part: 'shortcuts' },
   'guide/about': { tab: 'about' }, 'guide/updates': { tab: 'about', part: 'updates' },
-  budget: { tab: 'insights', part: 'budget' }, voice: { tab: 'conversation', part: 'voice' },
+  budget: { tab: 'insights', part: 'budget' }, voice: { tab: 'conversation', part: 'voice' }, dictation: { tab: 'conversation', part: 'dictation' },
   sidebar: { tab: 'general', part: 'sidebar' }, experiments: { tab: 'general', part: 'pages' },
   // Without a part, Studio opened its memories.
   studio: { tab: 'memory' }, 'studio/dreaming': { tab: 'memory', part: 'tidy' },

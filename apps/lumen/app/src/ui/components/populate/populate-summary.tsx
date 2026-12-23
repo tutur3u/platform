@@ -4,6 +4,7 @@ import { Progress } from '@tuturuuu/ui/progress';
 import { toast } from '@tuturuuu/ui/sonner';
 import { ApiError } from '../../api';
 import { useI18n } from '../../i18n';
+import { copyText } from '../../lib/clipboard';
 import type { ResearchSummary } from '../../lib/populate/analysis';
 import type { StopReason } from '../../lib/populate/runner';
 import { usd } from '../../model-catalog-api';
@@ -29,7 +30,7 @@ export function PopulateSummary({
   collections: Map<string, Collection>;
 }) {
   const { p, industry, language } = usePopulateText();
-  const { collectionName, errorMessage } = useI18n();
+  const { t, collectionName, errorMessage } = useI18n();
   const c = summary.counts;
   const name = (id: string) => { const item = collections.get(id); return item ? collectionName(item) : id; };
   const cost = summary.costUsd === null ? p('populate.summary.costUnknown')
@@ -63,12 +64,8 @@ export function PopulateSummary({
   ].join('\n');
 
   const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(markdown());
-      toast.success(p('populate.summary.copied'));
-    } catch {
-      toast.error(errorMessage(null));
-    }
+    if (await copyText(markdown())) toast.success(p('populate.summary.copied'));
+    else toast.error(t('error.clipboard'));
   };
 
   return (

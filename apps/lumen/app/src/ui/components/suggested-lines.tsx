@@ -43,7 +43,7 @@ export function SuggestedLines({ draft, label, current, fill, onChange }: { draf
         <Button type="button" size="sm" className="h-8" disabled={fill.saving} aria-label={`${all}: ${label}`} onClick={() => fill.accept([item])}><Check aria-hidden="true" />{all}</Button>
         <Button type="button" size="sm" variant="ghost" className="h-8" disabled={fill.saving} aria-label={`${t('fill.skipAll')}: ${label}`} onClick={() => fill.skip([draft.field])}><X aria-hidden="true" />{t('fill.skipAll')}</Button>
       </div>
-      {draft.sources.length > 0 && <details className="group/based"><summary className="flex w-fit cursor-pointer list-none items-center gap-1 rounded-sm text-muted-foreground text-xs focus-visible:outline-2 focus-visible:outline-ring">{t('fill.based')} ({draft.sources.length})<ChevronRight aria-hidden="true" className="size-3.5 group-open/based:rotate-90" /></summary>
+      {draft.sources.length > 0 && <details className="group/based"><summary className="flex w-fit cursor-pointer list-none items-center gap-1 rounded-sm text-muted-foreground text-xs">{t('fill.based')} ({draft.sources.length})<ChevronRight aria-hidden="true" className="size-3.5 group-open/based:rotate-90" /></summary>
         <ProfileSources sources={draft.sources} disabled={fill.saving} onLeave={(key) => fill.leave(key, true)} /></details>}
     </section>
   );

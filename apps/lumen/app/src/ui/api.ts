@@ -36,6 +36,12 @@ export class ApiError extends Error {
   }
 }
 
+/** The error of a refused request. Every one of them can be the first to hear that this window's project was deleted. */
+function refusal(payload: { error?: string; detail?: string } | null, otherwise = 'internal_error') {
+  if (payload?.error === 'workspace_deleted') projectDeleted.set(true);
+  return new ApiError(payload?.error ?? otherwise, payload?.detail);
+}
+
 export async function api<T>(
   path: string,
   options: { method?: string; body?: unknown; signal?: AbortSignal; keepalive?: boolean } = {}
@@ -72,7 +78,7 @@ export async function api<T>(
   if (response.ok) connection.set(false);
   else if (response.status === 401) connection.set('unauthorized');
   if (!response.ok) {
-    throw new ApiError(payload?.error ?? 'internal_error', payload?.detail);
+    throw refusal(payload);
   }
   return payload as T;
 }
@@ -85,13 +91,9 @@ export async function apiStream<E extends { type: string }>(
   path: string,
   options: { body: unknown; signal?: AbortSignal; onEvent: (event: E) => void; fetch?: typeof fetch }
 ): Promise<void> {
-  streams.open++;
   const done = requests.start();
-  try { await readStream(path, options); } finally { streams.open--; done(); }
+  try { await readStream(path, options); } finally { done(); }
 }
-
-/** Answers and generated records still being written. */
-export const streams = { open: 0 };
 
 async function readStream<E extends { type: string }>(
   path: string, options: { body: unknown; signal?: AbortSignal; onEvent: (event: E) => void; fetch?: typeof fetch }
@@ -113,7 +115,7 @@ async function readStream<E extends { type: string }>(
   else if (response.status === 401) connection.set('unauthorized');
   if (!response.ok || !response.body) {
     const payload = await response.json().catch(() => null);
-    throw new ApiError(payload?.error ?? 'internal_error', payload?.detail);
+    throw refusal(payload);
   }
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
   let buffer = '';
@@ -125,7 +127,10 @@ async function readStream<E extends { type: string }>(
     } catch {
       throw new ApiError('internal_error');
     }
-    if (event.type === 'error') throw new ApiError(String((event as { code?: unknown }).code ?? 'internal_error'));
+    if (event.type === 'error') {
+      const { code, detail } = event as { code?: unknown; detail?: unknown };
+      throw new ApiError(String(code ?? 'internal_error'), typeof detail === 'string' ? detail : undefined);
+    }
     options.onEvent(event);
   };
   try {
@@ -164,7 +169,7 @@ export function apiUpload<T>(path: string, body: unknown, progress: (ratio: numb
     request.onload = () => {
       finish();
       if (request.status >= 200 && request.status < 300) resolve(request.response as T);
-      else reject(new ApiError(request.response?.error ?? 'internal_error'));
+      else reject(refusal(request.response));
     };
     request.onerror = () => { finish(); reject(new ApiError('offline')); };
     request.onabort = () => { finish(); reject(new ApiError('cancelled')); };
@@ -183,7 +188,7 @@ export async function apiDownload(path: string) {
   else if (response.status === 401) connection.set('unauthorized');
   if (!response.ok) {
     const payload = await response.json().catch(() => null);
-    throw new ApiError(payload?.error ?? 'offline', payload?.detail);
+    throw refusal(payload, 'offline');
   }
   return response;
 }
@@ -192,17 +197,24 @@ export async function apiBlob(path: string) {
   return (await apiDownload(path)).blob();
 }
 
-let offline: boolean | 'unauthorized' = false;
-const listeners = new Set<() => void>();
-export const connection = {
-  read: () => offline,
-  subscribe(listener: () => void) {
-    listeners.add(listener);
-    return () => { listeners.delete(listener); };
-  },
-  set(value: boolean | 'unauthorized') {
-    if (offline === value) return;
-    offline = value;
-    for (const listener of listeners) listener();
-  },
-};
+/** One value that the page can follow. */
+function signal<Value>(value: Value) {
+  const listeners = new Set<() => void>();
+  return {
+    read: () => value,
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
+    set(next: Value) {
+      if (value === next) return;
+      value = next;
+      for (const listener of listeners) listener();
+    },
+  };
+}
+
+/** Whether Lumen cannot be reached, or does not accept this session. */
+export const connection = signal<boolean | 'unauthorized'>(false);
+/** Whether the project of this window was deleted, here or in another window. */
+export const projectDeleted = signal(false);

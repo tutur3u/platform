@@ -30,7 +30,7 @@ export interface BenchmarkEntry {
 }
 
 export interface BenchmarkGroup {
-  /** Every score here reaches into the range of the best one, so the order says nothing. */
+  /** Every score here reaches into the range of the best one, so the order says little. */
   tied: boolean;
   entries: BenchmarkEntry[];
 }
@@ -45,7 +45,7 @@ export const newestTestSet = (file: BenchmarkFile): BenchmarkTestSet | undefined
 
 /**
  * The newest run of each setup, best first, in groups. Only runs of one test set and one language can be
- * compared. A group holds everything whose range meets the range of the group's best score, by name.
+ * compared. A group holds everything whose range meets the range of the group's best score, highest score first.
  */
 export function compareResults(file: BenchmarkFile, { testSet, language, skill }: { testSet: string; language: BenchmarkResult['language']; skill?: boolean }): BenchmarkGroup[] {
   const setups = new Map<string, BenchmarkResult[]>();
@@ -57,13 +57,13 @@ export function compareResults(file: BenchmarkFile, { testSet, language, skill }
   const left = [...setups.values()].flatMap((runs): BenchmarkEntry[] => {
     const result = runs.find((item) => !withdrawn(file, item.id));
     return result ? [{ result, range: scoreRange(result), corrections: correctionsOf(file, result.id), earlier: runs.filter((item) => item !== result) }] : [];
-  }).sort((a, b) => b.range.share - a.range.share);
+  }).sort((a, b) => b.range.share - a.range.share || a.result.model.name.localeCompare(b.result.model.name) || a.result.id.localeCompare(b.result.id));
   const groups: BenchmarkGroup[] = [];
   while (left.length) {
     const best = left[0]!;
     const entries = left.filter((item) => item.range.high >= best.range.low);
     for (const item of entries) left.splice(left.indexOf(item), 1);
-    groups.push({ tied: entries.length > 1, entries: entries.sort((a, b) => a.result.model.name.localeCompare(b.result.model.name) || a.result.id.localeCompare(b.result.id)) });
+    groups.push({ tied: entries.length > 1, entries });
   }
   return groups;
 }

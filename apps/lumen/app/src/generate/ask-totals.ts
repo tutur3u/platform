@@ -1,3 +1,6 @@
+import { FACT_WORDS } from '../facts/ask';
+import { NAME, NAMES_ARE_DATA } from '../profile/lens';
+import { line } from '../review/records';
 import type { Locale } from './types';
 
 const NAMES = { en: 'English', vi: 'Vietnamese' } as const;
@@ -24,6 +27,59 @@ export const totalsRules = [
 export const lastLines = (locale: Locale) => `Answer in the language of the question above${locale === 'vi' ? '. If it has none, answer in Vietnamese' : ''}.
 Only if the question asks how many people or records there are: give a number if a record states it, if the line "Counted by Lumen" gives it, or if one record holds the full list, which you may count. Otherwise name them without any number.
 For every other question, add no counts, sums, remarks about totals or import dates that it does not ask for.`;
+
+/** Records by their number in the request: the facts of these are not in it, either none of them or not every one. */
+export interface MissingFacts { all: number[]; some: number[] }
+/** About how long the line about missing facts is. Its room is kept free. */
+export const MISSING_CHARS = 400;
+const RANGES = 10;
+
+/** [2], [5-9], in the form of a citation, so an answer that repeats one leads to the right records. */
+export function ranges(numbers: readonly number[]) {
+  const found: [number, number][] = [];
+  for (const number of numbers) {
+    const last = found.at(-1);
+    if (last && last[1] === number - 1) last[1] = number;
+    else found.push([number, number]);
+  }
+  return found.slice(0, RANGES).map(([from, until]) => from === until ? `[${from}]` : `[${from}-${until}]`).join(', ') + (found.length > RANGES ? ' and others' : '');
+}
+
+/** How every Vietnamese word is built when it is typed without marks. Most English words are not. */
+const SYLLABLE = /^(?:ngh?|[cgknpt]h|tr|gi|qu|[bcdghklmnprstvx])?[aeiouy]{1,3}(?:ch|n[gh]?|[cmpt])?$/;
+
+/**
+ * The language of a question, for the few words an answer may repeat. Most Vietnamese words carry a mark, and a name in
+ * an English question is only a small part of it. Without marks, words that are built like Vietnamese ones, or too few
+ * words to tell, leave it to the interface.
+ */
+export function questionLanguage(question: string, locale: Locale): Locale {
+  const words = question.normalize('NFC').toLowerCase().match(/\p{L}+/gu) ?? [];
+  const plain = words.filter((word) => !/[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]/.test(word));
+  const marked = words.length - plain.length;
+  // "Ai in nhãn mật ong?" has few marks, but no word that Vietnamese does not have.
+  if (marked) return marked > words.length * 0.4 || locale === 'vi' && marked > 1 && plain.every((word) => SYLLABLE.test(word)) ? 'vi' : 'en';
+  return words.length < 4 || words.filter((word) => SYLLABLE.test(word)).length >= words.length * 0.6 ? locale : 'en';
+}
+
+/** Names of facts in one line, at most. */
+const UNDECIDED = 4;
+
+/** Which records have a fact with several values nobody decided between, by the name of the fact. */
+export function undecidedLine(open: readonly { fact: string; at: number }[], language: Locale = 'en') {
+  if (!open.length) return '';
+  const names = new Map<string, number[]>();
+  for (const { fact, at } of open) { const name = line(fact, NAME); names.set(name, [...names.get(name) ?? [], at]); }
+  const parts = [...names].slice(0, UNDECIDED).map(([fact, numbers]) => `${JSON.stringify(fact)} of ${ranges([...new Set(numbers)])}`);
+  return `\nSeveral values, ${FACT_WORDS[language].open}: ${parts.join('; ')}${names.size > UNDECIDED ? '; and others' : ''}. Lumen looked these up.${NAMES_ARE_DATA} Leave this line out if the question is not about them.`;
+}
+
+/** One line right before the question. A mark on each record was overlooked, and had no room when it was needed most. */
+export function missingLine({ all, some }: MissingFacts) {
+  if (!all.length && !some.length) return '';
+  const parts = [all.length && `every fact of ${ranges(all)}`, some.length && `some facts of ${ranges(some)}`].filter(Boolean).join(', and ');
+  return `\nNot all facts fit here. Left out: ${parts}. If the question asks which records, how many or all of them, say that not every fact could be read, and never say that the other records have none.`;
+}
 
 /** Collections named with their own count. More would crowd out records. */
 const NAMED = 12;

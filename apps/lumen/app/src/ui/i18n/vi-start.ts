@@ -5,7 +5,7 @@ export const viStart = {
   'start.body': 'Lumen lưu ghi chú, tệp, liên hệ và công việc của bạn cùng một chỗ trên máy này, để bạn dễ tìm và thấy chúng liên quan với nhau ra sao.',
   'start.choose': 'Bạn muốn bắt đầu thế nào?',
   'start.add': 'Thêm nội dung của tôi',
-  'start.addHint': 'Chọn một thư mục hoặc vài tệp. Lumen sao chép phần văn bản và không bao giờ thay đổi tệp của bạn.',
+  'start.addHint': 'Chọn một hoặc nhiều thư mục, hoặc vài tệp. Lumen sao chép phần văn bản và không bao giờ thay đổi tệp của bạn.',
   'start.folder': 'Chọn thư mục',
   'start.files': 'Chọn tệp',
   'start.note': 'Viết ghi chú',
@@ -26,4 +26,8 @@ export const viStart = {
   'start.skip': 'Để sau',
   'start.close': 'Về Trang chủ',
   'start.again': 'Bạn có thể mở lại trang này trong Cài đặt → Hướng dẫn.',
+  'other.title': 'Trên máy này đã có dữ liệu Lumen',
+  'other.body': 'Bản Lumen này mới và đang trống. Một bản Lumen khác trên máy lưu dữ liệu ở đây:',
+  'other.used': 'Thay đổi lần cuối',
+  'other.safe': 'Dữ liệu ở đó vẫn giữ nguyên. Để dùng tiếp, hãy mở bản Lumen bạn đã dùng trước đây.',
 } satisfies Record<keyof typeof enStart, string>;

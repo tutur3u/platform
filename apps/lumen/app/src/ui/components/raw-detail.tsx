@@ -8,7 +8,9 @@ import { Tabs, TabsList, TabsTrigger } from '@tuturuuu/ui/tabs';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useState } from 'react';
 import type { RawDetail as Detail, Review } from '../../data/raw-types';
+import { listField } from '../../domain/value-lists';
 import { api, apiBlob } from '../api';
+import { unlessGone } from '../chat-files';
 import { rawQuery } from '../data-api';
 import { useI18n } from '../i18n';
 import { collectionsQuery, useInvalidate } from '../queries';
@@ -16,20 +18,25 @@ import type { RecordData, StoredRecord } from '../types';
 import { useLensName } from './data-lens';
 import { FieldInput } from './field-input';
 import { LineageCompare } from './lineage-compare';
+import { SavedPicture } from './files/file-preview';
 import { filesize } from './local-job-progress';
 import { ProcessingControls, type ProcessingChoice } from './processing-controls';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './single-line-select';
 import { UsageCharge } from './usage-charge';
 
+/** What a browser draws without running anything in it. */
+const PICTURES = /^image\/(png|jpeg|gif|webp)$/;
+
 export function RawDetailDialog({ id, close, recordId }: { id?: string; close: () => void; recordId?: string }) {
   const { t, errorMessage } = useI18n();
   const raw = useQuery({ ...rawQuery(id ?? ''), enabled: Boolean(id) });
+  const detail = unlessGone(raw);
   return (
     <Dialog open={Boolean(id)} onOpenChange={(open) => !open && close()}>
       <DialogContent className="flex max-h-[90dvh] flex-col sm:max-w-5xl">
-        <DialogTitle className="truncate pr-6">{raw.data?.input.title || t('data.rawInput')}</DialogTitle>
-        <DialogDescription>{raw.data?.input.origin || raw.data?.input.mime}</DialogDescription>
-        {raw.data && <RawDetails key={raw.data.input.id} raw={raw.data} recordId={recordId} />}
+        <DialogTitle className="shrink-0 truncate pr-6">{detail?.input.title || t('data.rawInput')}</DialogTitle>
+        <DialogDescription>{detail?.input.origin || detail?.input.mime}</DialogDescription>
+        {detail && <RawDetails key={detail.input.id} raw={detail} recordId={recordId} />}
         {raw.error && <p role="alert" className="text-destructive">{errorMessage(raw.error)}</p>}
       </DialogContent>
     </Dialog>
@@ -37,7 +44,7 @@ export function RawDetailDialog({ id, close, recordId }: { id?: string; close: (
 }
 
 function RawDetails({ raw, recordId }: { raw: Detail; recordId?: string }) {
-  const { t, language, errorMessage } = useI18n();
+  const { t, language, errorMessage, fieldLabel } = useI18n();
   const client = useQueryClient();
   const invalidate = useInvalidate();
   const lensName = useLensName();
@@ -109,12 +116,17 @@ function RawDetails({ raw, recordId }: { raw: Detail; recordId?: string }) {
         </div>}
       </div>
       <div className="min-h-0 flex-1 space-y-3 overflow-auto pr-1">
+        {layout !== 'processed' && PICTURES.test(input.mime) && <div className="files-original"><SavedPicture id={input.id} title={input.title} /></div>}
         <LineageCompare raw={raw} review={review} collection={collection} previous={existing.data?.data} layout={layout} />
         {editing && collection && <div className="grid gap-2 rounded-lg border p-3 sm:grid-cols-2">
-          {collection.fields.map((field, i) => <label key={field.key} className="space-y-1 text-sm">
-            {field.label}
-            <FieldInput id={`review-${field.key}`} collection={collection} field={field} required={i === 0} value={editing[field.key] ?? null} onChange={(value) => setEditing({ ...editing, [field.key]: value })} />
-          </label>)}
+          {collection.fields.map((field, i) => {
+            // A label around several controls would press the first of them wherever it is clicked.
+            const Around = listField(collection.id, field.key) ? 'div' : 'label';
+            return <Around key={field.key} className="min-w-0 space-y-1 text-sm">
+              {fieldLabel(collection, field)}
+              <FieldInput id={`review-${field.key}`} collection={collection} field={field} required={i === 0} value={editing[field.key] ?? null} onChange={(value) => setEditing({ ...editing, [field.key]: value })} />
+            </Around>;
+          })}
         </div>}
         {raw.text && <ProcessingControls choice={choice} change={setChoice} textLength={raw.text.length} disabled={process.isPending} />}
         {error && <p role="alert" className="text-destructive text-sm">{errorMessage(error)}</p>}

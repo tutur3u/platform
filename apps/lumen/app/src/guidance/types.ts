@@ -1,4 +1,5 @@
 import type { LinkedRecord } from '../db/links';
+import type { FactSourceKind } from '../facts/types';
 import type { RepeatFound, RepeatQuestion } from '../domain/repeat-words';
 import type { FinderModel, Place } from '../review/types';
 
@@ -76,7 +77,59 @@ export interface AdviceState {
   result: { model: string; provider?: string; place?: Place; at: number; old: boolean; items: Advice[]; questions: string[] } | null;
 }
 
+/** What stored data shows, the most pressing first. changed: by something other than the person. order: linked tasks are due after it. moved: put off again and again. wrapped: all linked tasks are done and it is still open. */
+export const INSIGHTS = ['clash', 'changed', 'order', 'waiting', 'moved', 'wrapped', 'quiet'] as const;
+/** How many show at once. The answer holds a few more, so that one being read is not pushed away by a stronger one. */
+export const INSIGHTS_SHOWN = 3;
+export type InsightKind = (typeof INSIGHTS)[number];
+
+/** One thing an insight rests on, with the record that shows it. Null is the open record itself. */
+export interface Evidence {
+  record: LinkedRecord | null;
+  /** When it was written down. */
+  at?: number;
+  /** The due date of the record. */
+  date?: string;
+  /** What a value was before and after a change. For a fact, `from` is since when it is true. */
+  from?: string;
+  to?: string;
+  /** For a fact: what it says, where it came from and the name of that place. */
+  value?: string;
+  source?: FactSourceKind;
+  title?: string;
+  /** What made the change. */
+  by?: 'app' | 'model' | 'import' | 'lumen';
+}
+
+/** Something that follows from stored dates, statuses, links and facts. Every number is counted by Lumen. */
+export interface Insight {
+  /** Names it for good. Nothing in it comes from the text of a record. */
+  key: string;
+  /** Names it as it is now, so one that was acted on comes back only when there is more to say. */
+  state: string;
+  kind: InsightKind;
+  /** The linked record it is about. Null is the open record itself. */
+  record: LinkedRecord | null;
+  evidence: Evidence[];
+  /** How many: values, tasks, moves, or days for waiting, silence and the time since a change. */
+  n: number;
+  /** For moves: how many days later it is now. For silence: the usual number of days between changes. */
+  days?: number;
+  date?: string;
+  field?: string;
+  /** The name of a fact, and the value of the status. */
+  label?: string;
+  value?: string;
+  /** Lumen does not know what was before, so it may be longer. */
+  least?: boolean;
+  /** The status that would finish it. */
+  finish?: string;
+}
+
 export interface Guidance {
+  insights: Insight[];
+  /** Insights that were dismissed for good and would show without that. */
+  away: string[];
   /** What a model said when asked. Null for a finished record. */
   ai: AdviceState | null;
   /** Done, closed or archived: nothing is suggested for it. */

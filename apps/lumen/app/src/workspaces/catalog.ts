@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { readSetting } from '../db/store';
 import { LumenError } from '../errors';
 import { redactStoredText } from '../secrets/redact';
+import type { WorkspaceLook } from './looks';
 
 export const WORKSPACE_MIGRATION = `
   CREATE TABLE local_workspaces (
@@ -27,10 +28,18 @@ const ORDER = 'projects.order';
 /** Says that the first project was deleted. Its folder is Lumen's own, so nothing in it moves or goes: it is only not shown. */
 const FIRST = 'projects.first';
 export interface FirstDeleted { id: string; name: string; workspaceId: string; workspace: string; deletedAt: number }
+/** `name` and `workspace` are the names at the delete, `lent` the ones their rows got when someone else wanted those. */
+interface Mark extends FirstDeleted { workspaceToo: boolean; lent: { project?: string; workspace?: string } }
 
 export interface LocalProject { id: string; name: string; workspaceId: string; records?: number; used?: number }
-export interface Workspace { id: string; name: string; projects: LocalProject[] }
-export interface Directory { root: string; workspaces: Workspace[]; current: string }
+export interface Workspace extends WorkspaceLook { id: string; name: string; projects: LocalProject[] }
+export interface Directory {
+  root: string; workspaces: Workspace[]; current: string;
+  /** What opens with Lumen: 'last' or a project, or nothing for the first one. */
+  start?: string;
+  /** The project that this leads to now. */
+  opens?: string;
+}
 
 function nameOf(value: unknown) {
   if (typeof value !== 'string') throw new LumenError('invalid_request');
@@ -70,10 +79,10 @@ export class Catalog {
   list(current = this.root): Directory {
     const rows = this.db.query('SELECT id, name FROM local_workspaces ORDER BY rowid').all() as { id: string; name: string }[];
     const projects = this.db.query('SELECT id, name, workspace_id AS workspaceId FROM local_projects ORDER BY rowid').all() as LocalProject[];
-    const first = this.firstDeleted();
+    const first = this.hidden();
     const shown = projects.filter((item) => item.id !== first?.id);
-    // A workspace that holds nothing but the deleted first project went with it.
-    const listed = rows.filter((row) => row.id !== first?.workspaceId || shown.some((item) => item.workspaceId === row.id));
+    // Deleting the last project of a workspace takes the workspace with it. One that was only left empty stays.
+    const listed = rows.filter((row) => !first?.workspaceToo || row.id !== first.workspaceId || shown.some((item) => item.workspaceId === row.id));
     const order = new Map(this.order().map((id, at) => [id, at]));
     const place = ({ id }: { id: string }) => order.get(id) ?? order.size;
     // Sorting keeps rows with the same place in the order they were made.
@@ -86,16 +95,45 @@ export class Catalog {
    * project can be opened: then there would be nothing else to show.
    */
   firstDeleted(): FirstDeleted | undefined {
+    const mark = this.hidden();
+    if (!mark) return;
+    const { id, workspaceId, deletedAt, lent } = mark;
+    const now = this.names(id);
+    // An older Lumen shows this project and can rename it. Then the new name is the right one.
+    return { id, workspaceId, deletedAt, name: now.project === lent.project ? mark.name : now.project, workspace: now.workspace === lent.workspace ? mark.workspace : now.workspace };
+  }
+
+  private names(id: string) {
+    return this.db.query('SELECT p.name AS project, w.name AS workspace, w.id AS workspaceId FROM local_projects p JOIN local_workspaces w ON w.id = p.workspace_id WHERE p.id = ?')
+      .get(id) as { project: string; workspace: string; workspaceId: string };
+  }
+
+  private hidden(): Mark | undefined {
     const text = readSetting(this.db, FIRST);
     if (text === null) return;
-    let mark: Partial<Record<keyof FirstDeleted, unknown>> | null;
+    let mark: Partial<Record<keyof Mark, unknown>> | null;
     try { mark = JSON.parse(text) as typeof mark; } catch { return; }
     const { root } = this;
-    const { workspaceId } = this.db.query('SELECT workspace_id AS workspaceId FROM local_projects WHERE id = ?').get(root) as { workspaceId: string };
     if (mark?.id !== root || typeof mark.deletedAt !== 'number' || !(mark.deletedAt > 0) || typeof mark.name !== 'string' || typeof mark.workspace !== 'string') return;
-    const others = this.db.query('SELECT id FROM local_projects WHERE id != ?').all(root) as { id: string }[];
+    const others = this.db.query('SELECT id, workspace_id AS workspaceId FROM local_projects WHERE id != ?').all(root) as { id: string; workspaceId: string }[];
     if (!others.some(({ id }) => this.opens(id))) return;
-    return { id: root, name: mark.name, workspaceId, workspace: mark.workspace, deletedAt: mark.deletedAt };
+    const { workspaceId, ...now } = this.names(root);
+    // The first marks said nothing about the workspace or lent names. Then an empty workspace went too, and every other name is lent.
+    const first = typeof mark.workspaceToo !== 'boolean';
+    return { id: root, name: mark.name, workspaceId, workspace: mark.workspace, deletedAt: mark.deletedAt,
+      workspaceToo: first || mark.workspaceToo === true, lent: first ? now : { ...mark.lent as Mark['lent'] | undefined } };
+  }
+
+  private mark(mark: Mark) {
+    this.db.query('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)').run(`setting.${FIRST}`, JSON.stringify(mark));
+  }
+
+  /**
+   * Once a person sees the first project again and works with it or the list, it stays, even when another project can be
+   * opened later. So a mark that does not count goes. While it counts, nothing happens here.
+   */
+  keepFirst() {
+    if (readSetting(this.db, FIRST) !== null && !this.hidden()) this.db.query('DELETE FROM meta WHERE key = ?').run(`setting.${FIRST}`);
   }
 
   /** Whether the folder of a project is where it should be. */
@@ -109,24 +147,30 @@ export class Catalog {
     const workspace = workspaces.find((item) => item.projects.some((project) => project.id === root));
     const project = workspace?.projects.find((item) => item.id === root);
     if (!workspace || !project) throw new LumenError('workspace_missing', 404);
-    const mark: FirstDeleted = { id: root, name: project.name, workspaceId: workspace.id, workspace: workspace.name, deletedAt };
-    this.db.query('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)').run(`setting.${FIRST}`, JSON.stringify(mark));
+    this.mark({ id: root, name: project.name, workspaceId: workspace.id, workspace: workspace.name, deletedAt, workspaceToo: false, lent: {} });
     if (!this.firstDeleted()) throw new LumenError('workspace_last', 409);
   }
 
-  /** Shows the first project again, under its old name when that is still free. */
+  /** After a delete in the workspace of the first project: with nothing left in it, it leaves the list like any other. */
+  dropWorkspace(id: string) {
+    const first = this.hidden();
+    if (first?.workspaceId === id && !this.list().workspaces.find((item) => item.id === id)?.projects.length) this.mark({ ...first, workspaceToo: true });
+  }
+
+  /** Shows the first project again, under its old name when that was lent out and is free again. */
   showFirst(): LocalProject {
     return this.db.transaction(() => {
-      const first = this.firstDeleted();
+      const first = this.hidden();
       if (!first) throw new LumenError('workspace_missing', 404);
-      const rename = (table: 'local_projects' | 'local_workspaces', id: string, name: string, taken: { name: string }[]) => {
+      const now = this.names(first.id);
+      const back = (table: 'local_projects' | 'local_workspaces', id: string, name: string, taken: { name: string }[]) => {
         if (!taken.some((row) => row.name.toLowerCase() === name.toLowerCase())) this.db.query(`UPDATE ${table} SET name = ? WHERE id = ?`).run(name, id);
       };
       const { workspaces } = this.list();
       const listed = workspaces.find((item) => item.id === first.workspaceId);
       // A workspace that stayed in the list keeps the name it has there now.
-      if (!listed) rename('local_workspaces', first.workspaceId, first.workspace, workspaces);
-      rename('local_projects', first.id, first.name, listed?.projects ?? []);
+      if (!listed && now.workspace === first.lent.workspace) back('local_workspaces', first.workspaceId, first.workspace, workspaces);
+      if (now.project === first.lent.project) back('local_projects', first.id, first.name, listed?.projects ?? []);
       this.db.query('DELETE FROM meta WHERE key = ?').run(`setting.${FIRST}`);
       return this.list().workspaces.flatMap((item) => item.projects).find((item) => item.id === first.id)!;
     }).immediate();
@@ -134,14 +178,20 @@ export class Catalog {
 
   /** The deleted first project keeps its rows, whose names nobody sees. When someone wants such a name, the row gives it up. */
   private vacate(name: string, workspaceId?: string) {
-    const first = this.firstDeleted();
+    const first = this.hidden();
     if (!first || (workspaceId !== undefined && workspaceId !== first.workspaceId)) return;
     if (workspaceId === undefined && this.list().workspaces.some((item) => item.id === first.workspaceId)) return;
     const [table, id, others] = workspaceId === undefined
       ? ['local_workspaces', first.workspaceId, this.db.query('SELECT name FROM local_workspaces WHERE id != ?').all(first.workspaceId)] as const
       : ['local_projects', first.id, this.db.query('SELECT name FROM local_projects WHERE workspace_id = ? AND id != ?').all(workspaceId, first.id)] as const;
     const { name: now } = this.db.query(`SELECT name FROM ${table} WHERE id = ?`).get(id) as { name: string };
-    if (now.toLowerCase() === name.toLowerCase()) this.db.query(`UPDATE ${table} SET name = ? WHERE id = ?`).run(freeName([...others as { name: string }[], { name }], now), id);
+    if (now.toLowerCase() !== name.toLowerCase()) return;
+    const lent = freeName([...others as { name: string }[], { name }], now);
+    this.db.query(`UPDATE ${table} SET name = ? WHERE id = ?`).run(lent, id);
+    // A name that a person gave it since, through an older Lumen, is the one to bring back.
+    const project = workspaceId !== undefined;
+    const given = now === first.lent[project ? 'project' : 'workspace'] ? {} : project ? { name: now } : { workspace: now };
+    this.mark({ ...first, ...given, lent: { ...first.lent, [project ? 'project' : 'workspace']: lent } });
   }
 
   private order(): string[] {
@@ -158,6 +208,7 @@ export class Catalog {
     const { before = null, workspaceId } = input;
     if ((before !== null && typeof before !== 'string') || (workspaceId !== undefined && typeof workspaceId !== 'string') || before === id) throw new LumenError('invalid_request');
     this.db.transaction(() => {
+      this.keepFirst();
       const { workspaces } = this.list();
       const put = <Row extends { id: string }>(rows: Row[], row: Row) => {
         const others = rows.filter((item) => item.id !== id);
@@ -213,6 +264,7 @@ export class Catalog {
     if (typeof workspaceId !== 'string') throw new LumenError('invalid_request');
     const project = newWorkspace ? nameOf(input.project) : name;
     return this.db.transaction(() => {
+      this.keepFirst();
       const { workspaces } = this.list();
       if (workspaces.reduce((n, ws) => n + ws.projects.length, 0) >= 128) throw new LumenError('limit_reached');
       if (newWorkspace) {
@@ -236,6 +288,7 @@ export class Catalog {
   /** Puts a deleted project back under its own ID, in its workspace or a new one with the same name. */
   readd(item: { id: string; name: string; workspaceId: string; workspace: string }): LocalProject {
     return this.db.transaction(() => {
+      this.keepFirst();
       const { workspaces } = this.list();
       if (workspaces.reduce((n, ws) => n + ws.projects.length, 0) >= 128) throw new LumenError('limit_reached');
       const workspace = workspaces.find((ws) => ws.id === item.workspaceId);
@@ -249,6 +302,9 @@ export class Catalog {
       this.vacate(name, item.workspaceId);
       this.db.query('INSERT INTO local_projects (id,name,workspace_id,created_at) VALUES (?,?,?,?)').run(item.id, name, item.workspaceId, Date.now());
       this.folder(item.id);
+      const first = this.hidden();
+      // Back in the list, the workspace has the name that stands there, and stays when it is left empty.
+      if (first?.workspaceToo && first.workspaceId === item.workspaceId) this.mark({ ...first, workspaceToo: false, lent: { project: first.lent.project } });
       return { id: item.id, name, workspaceId: item.workspaceId };
     }).immediate();
   }
@@ -256,6 +312,7 @@ export class Catalog {
   rename(id: string, input: Record<string, unknown>) {
     const name = nameOf(input.name);
     return this.db.transaction(() => {
+      this.keepFirst();
       const { workspaces } = this.list();
       const workspace = workspaces.find((item) => item.id === id);
       const parent = workspaces.find((item) => item.projects.some((entry) => entry.id === id));

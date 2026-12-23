@@ -7,10 +7,13 @@ import type { FileState, Phase } from '../../../mind/types';
 import { ApiError } from '../../api';
 import { AllowKeyButton } from '../../components/key-access';
 import { Loading } from '../../components/loading';
+import { WorkIcon } from '../../components/work-icon';
 import { useI18n } from '../../i18n';
+import { percentDone } from '../../lib/work-view';
 import { useDates } from '../../components/date-text';
 import { mindStatusQuery, overviewQuery, sourcesQuery } from '../../mind-api';
 import { useSettingsNavigation } from '../../settings-navigation';
+import { useWork, useWorkWords } from '../../work-api';
 
 export const Dot = ({ color, className }: { color: string; className?: string }) =>
   <svg aria-hidden="true" viewBox="0 0 8 8" className={cn('size-2 shrink-0', className)}><circle cx={4} cy={4} r={4} fill={color} /></svg>;
@@ -21,18 +24,19 @@ export function PhaseDot({ phase }: { phase: Phase }) {
   return <Dot color={phase === 'paused' ? 'var(--muted-foreground)' : 'var(--success)'} className={busy ? 'motion-safe:animate-pulse' : undefined} />;
 }
 
-/** Autopilot's state in one line on Home, linking to its details in Explorer. */
+/** What Lumen is doing, in one line on Home, in the same words as the sign in the sidebar. */
 export function StatusPill() {
-  const { t } = useI18n();
-  const { data } = useQuery(mindStatusQuery);
-  if (!data) return null;
-  const busy = data.phase !== 'idle' && data.phase !== 'paused';
+  const { first, files, sign, known } = useWork();
+  const { t, title, detail, quiet } = useWorkWords();
+  if (!known && !first) return null;
+  const more = first && detail(first);
   return (
-    <Link to="/explorer" search={{ autopilot: true }} role="status"
-      className="inline-flex max-w-full items-center gap-2 rounded-full border bg-card px-3 py-1.5 text-sm hover:border-ring focus-visible:ring-2 focus-visible:ring-ring">
-      <PhaseDot phase={data.phase} />
-      <span>{t(`auto.phase.${data.phase}`)}</span>
-      {busy && data.total > 0 && <span className="text-muted-foreground tabular-nums">{t('auto.progress', { done: data.done, total: data.total })}</span>}
+    <Link to="/explorer" search={{ autopilot: true }}
+      className="inline-flex max-w-full items-center gap-2 rounded-2xl border bg-card px-3 py-1.5 text-sm hover:border-ring">
+      <WorkIcon sign={sign} percent={first && percentDone(first)} />
+      {/* Only what is done is read out by itself. The numbers would interrupt every second. */}
+      <span role="status" className={cn('min-w-0', more && 'truncate')}>{first ? title(first) : sign === 'done' ? t('work.done') : quiet(files)}</span>
+      {more && <span className="min-w-0 text-muted-foreground tabular-nums">{more}</span>}
     </Link>
   );
 }

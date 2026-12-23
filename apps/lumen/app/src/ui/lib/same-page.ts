@@ -9,7 +9,9 @@ import { settingsTab } from '../settings-navigation';
  */
 export function samePage(pathname: string, search: Record<string, unknown>) {
   const collection = /^\/c\/([^/]+)/.exec(pathname)?.[1];
-  const page = pathname === '/' ? '/home' : collection && !isDefaultCollection(decodeURIComponent(collection)) ? '/explorer' : pathname;
+  const page = pathname === '/' ? '/home' : collection && !isDefaultCollection(decodeURIComponent(collection)) ? '/explorer'
+    // A source belongs to one project, so another one shows its own.
+    : pathname.startsWith('/explorer/sources/') ? '/explorer/sources' : pathname;
   const tab = settingsTab(search.settingsTab);
   return tab ? `${page}?settingsTab=${tab}` : page;
 }

@@ -136,7 +136,7 @@ export function CellEditor({
     return (
       <button
         type="button"
-        className="row-title max-w-full truncate rounded-sm text-left font-medium hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="row-title max-w-full truncate rounded-sm text-left font-medium hover:underline"
         onClick={onOpen}
         onDoubleClick={(event) => {
           event.preventDefault();
@@ -155,7 +155,7 @@ export function CellEditor({
       role="button"
       tabIndex={0}
       aria-label={t('records.editCell', { field: label })}
-      className={`${list ? 'overflow-hidden' : 'line-clamp-1'} min-h-6 cursor-text leading-6 rounded-sm text-foreground/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${field.type === 'longtext' ? '' : '[&_time]:whitespace-nowrap'}`}
+      className={`${list ? 'overflow-hidden' : 'line-clamp-1'} min-h-6 cursor-text leading-6 rounded-sm text-foreground/90 ${field.type === 'longtext' ? '' : '[&_time]:whitespace-nowrap'}`}
       title={text}
       onDoubleClick={startEditing}
       onKeyDown={(event) => {

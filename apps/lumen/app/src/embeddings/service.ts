@@ -235,6 +235,11 @@ export class EmbeddingService {
     return next && cloudConfig(next.provider, next.model);
   }
 
+  /** The models that get the text of records: the index in use, and the one being built beside it. */
+  readers(): { provider: string; model: string }[] {
+    return [this.config(), this.nextConfig()].flatMap((config) => config ? [{ provider: config.provider, model: config.model }] : []);
+  }
+
   /** Puts the next index in use once every record has joined it. */
   private finish() {
     const config = this.nextConfig();
@@ -427,7 +432,7 @@ export class EmbeddingService {
    * words can be used. `missed` is told when the model gave no answer, and `searched` every time which search it was.
    * `still` throws once the question is not to be answered any more. It is not sent for the search then either.
    */
-  async rankQuestion(question: string, collectionId: string | null, limit: number, signal?: AbortSignal, threadId?: string, missed?: () => void, searched?: (search: QuestionSearch) => void, still?: () => void) {
+  async rankQuestion(question: string, collectionId: string | null, limit: number, signal?: AbortSignal, threadId?: string, missed?: () => void, searched?: (search: QuestionSearch) => void, still?: () => void, reads?: () => void) {
     const settings = this.settings();
     const config = this.config(settings);
     const { indexed: ready, total } = this.indexData.counts(config, collectionId);
@@ -440,6 +445,7 @@ export class EmbeddingService {
       // The model reads one request at a time, and the records can wait.
       if (!isCloud(config)) await this.keeper.giveWay();
       signal?.throwIfAborted();
+      reads?.();
       const [vector] = await this.call(config, [question], 'query', signal, threadId, collectionId ?? undefined, QUESTION_MS, true, still);
       this.missed = undefined;
       const ids = this.indexData.similar(config, vector!, limit, new Set(), collectionId).map(({ id }) => id);

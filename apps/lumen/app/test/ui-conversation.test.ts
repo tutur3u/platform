@@ -10,7 +10,7 @@ test('transcript insertion accounts for the draft, separator and quote before ac
   const draft = 'My first thought  ';
   const remaining = remainingForTranscript(draft, quote);
   const transcript = 'x'.repeat(remaining);
-  const message = composeQuestion(appendText(draft, transcript, questionRoom(quote)), quote);
+  const message = composeQuestion(appendText(draft, transcript), quote);
   expect(message).toHaveLength(QUESTION_LIMIT);
   expect(message.endsWith(transcript)).toBe(true);
   expect(remainingForTranscript('x'.repeat(QUESTION_LIMIT), quote)).toBe(0);
@@ -44,16 +44,25 @@ describe('quoting a reply', () => {
     }
   });
 
-  test('a quote leads to the latest earlier turn that holds it', () => {
+  test('a quote leads to the latest earlier message that holds it', () => {
     const turns = [
-      { id: 'a', answer: 'Send the **outline** [1].' },
-      { id: 'b', answer: 'Send the outline.' },
-      { id: 'c', answer: 'Send the outline.' },
+      { id: 'a', question: 'What first?', answer: 'Send the **outline** [1].' },
+      { id: 'b', question: '> What first?\n\nAnd then?', answer: 'Send the outline.' },
+      { id: 'c', question: 'More?', answer: 'Send the outline.' },
     ];
-    expect(quotedTurn(turns, 2, 'Send the…')).toBe('b');
-    expect(quotedTurn(turns, 1, 'the outline')).toBe('a');
+    expect(quotedTurn(turns, 2, 'Send the…')).toEqual({ id: 'b', mine: false });
+    expect(quotedTurn(turns, 1, 'the outline')).toEqual({ id: 'a', mine: false });
     expect(quotedTurn(turns, 2, 'Nothing like it')).toBeUndefined();
     expect(quotedTurn(turns, 2, '…')).toBeUndefined();
+    // One's own question, and not the later one that only quotes it.
+    expect(quotedTurn(turns, 2, 'What first?')).toEqual({ id: 'a', mine: true });
+  });
+
+  test('all of a question leads to the question, also when its answer repeats it', () => {
+    const turns = [{ id: 'a', question: 'Who is **An Pham**?', answer: 'Who is An Pham? A designer.' }];
+    expect(quotedTurn(turns, 1, 'Who is An Pham?')).toEqual({ id: 'a', mine: true });
+    expect(quotedTurn(turns, 1, 'An Pham')).toEqual({ id: 'a', mine: false });
+    expect(quotedTurn(turns, 1, 'A designer.')).toEqual({ id: 'a', mine: false });
   });
 });
 
@@ -61,7 +70,6 @@ test('dictated text follows the draft without passing the limit', () => {
   expect(appendText('', ' hello ')).toBe('hello');
   expect(appendText('Ask ', 'this')).toBe('Ask this');
   expect(appendText('Ask ', '  ')).toBe('Ask ');
-  expect(appendText('abc', 'def', 5)).toBe('abc d');
 });
 
 test('a time heading marks the first turn, a pause and a new day', () => {
@@ -91,4 +99,11 @@ test('chat opens fresh by default, and resuming the last chat is an explicit cho
   expect(parseConversationPreferences(null).opening).toBe('new');
   expect(parseConversationPreferences('{"opening":"last"}').opening).toBe('last');
   expect(parseConversationPreferences('{"opening":"yes"}').opening).toBe('new');
+});
+
+test('words selected around a source number or over list items lead back to their message', () => {
+  const turns = [{ id: 'one', question: 'What is left?', answer: 'Two things [1].\n\n- **Caterer:** waits for a head count [2].\n- **Invitations:** not printed yet [3].' }];
+  expect(quotedTurn(turns, 1, 'Caterer: waits for a head count .')).toEqual({ id: 'one', mine: false });
+  expect(quotedTurn(turns, 1, 'head count. Invitations: not printed')).toEqual({ id: 'one', mine: false });
+  expect(quotedTurn(turns, 1, 'head count for the library')).toBeUndefined();
 });

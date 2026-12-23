@@ -2,6 +2,8 @@ import { LumenError } from '../errors';
 import { standalone } from '../standalone';
 import { countdown } from './awake';
 import { parseDocument } from './document-parse';
+import { readTable } from '../previews/read-table';
+import { smallPicture } from './small-picture';
 
 /** Ends this process at its limits, or when Lumen (`parent`) is gone. A document keeps the main thread busy, so another one watches it. */
 function watch(ms: number, bytes: number, parent: number) {
@@ -13,12 +15,15 @@ function watch(ms: number, bytes: number, parent: number) {
   return new Promise((resolve, reject) => { watcher.onmessage = resolve; watcher.onerror = reject; });
 }
 
-/** Reads one document from the input and writes its text to the output. See `extractDocument`. */
-export async function readDocument([mime = '', ms, bytes, parent]: string[]) {
+/** Reads one file from the input and writes its text, its table or a small copy of a picture to the output. See `readApart`. */
+export async function readDocument([what = '', ms, bytes, parent]: string[]) {
   // The output is the answer, and what a parser has to say about a file is private.
   console.log = console.info = console.warn = console.error = () => {};
   await watch(Number(ms), Number(bytes), Number(parent));
-  const answer = await parseDocument(Buffer.from(await Bun.stdin.arrayBuffer()), mime)
+  const file = Buffer.from(await Bun.stdin.arrayBuffer());
+  const side = /^picture:(\d{2,4})$/.exec(what)?.[1];
+  const table = /^table:(csv|xlsx)$/.exec(what)?.[1] as 'csv' | 'xlsx' | undefined;
+  const answer = await (side ? smallPicture(file, Number(side)) : table ? readTable(file, table) : parseDocument(file, what))
     .catch((error) => ({ error: error instanceof LumenError ? error.code : 'data_file_invalid' }));
   await Bun.write(Bun.stdout, JSON.stringify(answer));
   process.exit(0);

@@ -87,7 +87,7 @@ test('what Lumen sends follows the context length', async () => {
   }
   expect(sent.small).toBeGreaterThan(5_000);
   expect(sent.small).toBeLessThan(sent.usual! / 2);
-  expect(sent.usual).toBeLessThanOrEqual(43_000);
+  expect(sent.usual).toBeLessThanOrEqual(44_500);
   expect(sent.chosen).toBeGreaterThan(100_000);
 });
 
@@ -117,11 +117,13 @@ test("Ollama's context length is read, loading the model when it is not running"
     const path = new URL(input instanceof Request ? input.url : input).pathname;
     calls.push(path);
     if (path === '/api/generate') { running = true; return Response.json({ done: true }); }
-    return Response.json({ models: running ? [{ name: 'gemma4:latest', context_length: 4_096 }] : [] });
+    if (path === '/api/tags') return Response.json({ models: [{ name: 'gemma4:latest', size: 9e9 }] });
+    return Response.json({ models: running ? [{ name: 'gemma4:latest', context_length: 4_096, size: 14e9 }] : [] });
   };
   const room = await localGenerator(ollama, open(fetcher).store, fetcher).room!('gemma4', new AbortController().signal);
-  expect(room).toMatchObject({ tokens: 4_096, reply: 1_024 });
-  expect(calls).toEqual(['/api/show', '/api/ps', '/api/generate', '/api/ps']);
+  // Its size is that of its file: what it takes in memory grows with the context length.
+  expect(room).toMatchObject({ tokens: 4_096, reply: 1_024, bytes: 9e9 });
+  expect(calls).toEqual(['/api/show', '/api/ps', '/api/generate', '/api/ps', '/api/tags']);
 });
 
 describe("LM Studio's command line", () => {

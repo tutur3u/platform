@@ -19,7 +19,8 @@ type Bridge = {
   getStatus(): Promise<Status>;
   check(): Promise<Status>;
   automatic(value: boolean): Promise<Status>;
-  install(): Promise<boolean>;
+  install(back?: 'back'): Promise<boolean>;
+  seen(): Promise<Status>;
 };
 
 /** Present only in the public desktop app. */

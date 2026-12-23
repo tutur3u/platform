@@ -244,21 +244,6 @@
 }
 
 /*
-  Focus: the same solid ring on navigation, tabs and switches, keyboard only.
-  Stays unlayered: the primitives' own outline-hidden and focus-visible
-  outline utilities would otherwise replace the ring.
-*/
-:root[data-ui="sorbet"]:not([data-focus-modality="pointer"])
-  :where(
-    [data-slot="sidebar-menu-button"],
-    [data-slot="tabs-trigger"],
-    [data-slot="switch"]
-  ):focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
-
-/*
   Tabs thumb and control motion, as primitive variables (classic defaults:
   globals.css). In @layer components, so a caller's own bg, shadow,
   transition or duration utility on the element still wins. Buttons, tabs

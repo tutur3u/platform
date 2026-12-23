@@ -76,7 +76,7 @@ export const viSettings: Record<keyof typeof enSettings, string> = {
   'settings.tab.conversation': 'Trò chuyện',
   'settings.tab.voice': 'Giọng nói',
   'settings.tab.memory': 'Ghi nhớ',
-  'settings.keywords.conversation': 'mở lại cuộc trò chuyện mới gần nhất đã đọc chuyển động tin nhắn cỡ chữ chat phông chữ font hiệu ứng giọng nói micrô chép lời ghi âm trực tiếp âm thanh gemini',
+  'settings.keywords.conversation': 'mở lại cuộc trò chuyện mới gần nhất đã đọc chuyển động tin nhắn cỡ chữ chat phông chữ font hiệu ứng giọng nói micrô đọc để nhập mô hình giọng nói chép lời ghi âm trực tiếp âm thanh gemini máy mac ngoại tuyến đọc thành tiếng',
   'settings.keywords.memory': 'bộ nhớ ghi nhớ trí nhớ học thông tin tự động liên kết gợi ý xem lại memory memories studio mơ dreaming recall trò chuyện chat dọn trùng lặp',
   'settings.keywords.datasets': 'bộ sưu tập tập dữ liệu bộ dữ liệu thiết lập tạo biểu tượng trường đổi tên sửa xóa mục đích datasets',
   'settings.keywords.data': "bản sao lưu backups sao lưu bản chụp nhập xuất lưu giữ bản ghi đã xóa thùng rác xóa vĩnh viễn nhật ký quyền riêng tư backup export thư mục vị trí khôi phục giữ lịch sử thời hạn giải phóng dung lượng thu gọn đo lường từ xa telemetry",

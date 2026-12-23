@@ -7,12 +7,12 @@ import { EVENTS, type EventKind } from '../../../mind/types';
 import { ErrorState } from '../../components/error-state';
 import { Loading } from '../../components/loading';
 import { MindTimeline } from '../../components/mind-timeline';
-import { Panel } from '../../components/panel';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/single-line-select';
 import { useI18n } from '../../i18n';
 import { useSearchPart } from '../../lib/list-state';
 import { timelinePage } from '../../mind-api';
 import { ExplorerFrame } from './frame';
+import { SectionHead } from './section-head';
 import type { ActivitySearch } from './search';
 
 const ALL = 'all';
@@ -43,15 +43,15 @@ export function ActivityView({ search }: { search: ActivitySearch }) {
   return (
     <ExplorerFrame tab="activity" search={search} intake={false}>
       {pages.error ? <ErrorState error={pages.error} onRetry={() => void pages.refetch()} /> : <>
-      <Panel title={t('auto.activity')} action={
-        <Select value={kind ?? ALL} onValueChange={(value) => update({ kind: value === ALL ? undefined : value as EventKind })}>
+      <section aria-labelledby="explorer-activity" className="space-y-3">
+        <SectionHead id="explorer-activity" title={t('auto.activity')}><Select value={kind ?? ALL} onValueChange={(value) => update({ kind: value === ALL ? undefined : value as EventKind })}>
           <SelectTrigger className="w-48" aria-label={t('auto.timeline')}><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value={ALL}>{t('auto.allEvents')}</SelectItem>
             {EVENTS.map((item) => <SelectItem key={item} value={item}>{t(`event.${item}`, { n: '' }).replace(/\s+/g, ' ')}</SelectItem>)}
           </SelectContent>
-        </Select>}>
-        <ResponsiveContainer width="100%" height={150} minWidth={0}>
+        </Select></SectionHead>
+        <div className="rounded-xl border bg-card p-4 sm:p-5"><ResponsiveContainer width="100%" height={150} minWidth={0}>
           <BarChart data={days} accessibilityLayer margin={{ left: 0, right: 0, top: 8, bottom: 0 }}>
             <CartesianGrid vertical={false} stroke="var(--border)" />
             <XAxis dataKey="day" tickFormatter={label} minTickGap={40} tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }} tickLine={false} axisLine={false} />
@@ -60,8 +60,8 @@ export function ActivityView({ search }: { search: ActivitySearch }) {
               contentStyle={{ background: 'var(--popover)', borderColor: 'var(--border)', borderRadius: 'var(--radius)', color: 'var(--popover-foreground)' }} itemStyle={{ color: 'var(--popover-foreground)' }} />
             <Bar name={kind ? t(`event.${kind}`, { n: '' }) : t('auto.allEvents')} dataKey="count" fill="var(--chart-1)" maxBarSize={20} radius={[4, 4, 0, 0]} isAnimationActive={false} />
           </BarChart>
-        </ResponsiveContainer>
-      </Panel>
+        </ResponsiveContainer></div>
+      </section>
       {pages.isPending ? <Loading /> : events.length === 0 ? <p className="py-10 text-center text-muted-foreground text-sm">{t('auto.timelineEmpty')}</p> : <MindTimeline events={events} />}
       {pages.hasNextPage && <Button variant="outline" className="w-full" disabled={pages.isFetchingNextPage} onClick={() => void pages.fetchNextPage()}>{t('auto.more')}</Button>}
       </>}

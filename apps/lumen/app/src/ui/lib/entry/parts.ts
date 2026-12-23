@@ -95,7 +95,7 @@ export function readParts(text: string): Part[] {
     } else if (/^ {0,3}[-*+][ \t]+\S/.test(line) && !RULE.test(line)) {
       const { to, items, dated } = readList(lines, at);
       if (!notes && dated >= 2 && dated * 2 >= items.length) add(at, to, (part, key) => ({ type: 'dates', raw: part, key, items }), 'dates');
-      at = to;
+      at = Math.max(to, at + 1);
     } else {
       const number = /^( {0,3}\d{1,9}[.)])([ \t]+)\S/.exec(line);
       at = number ? skipItem(lines, at, number[1]!.length + (number[2]!.length > 4 ? 1 : number[2]!.length)) : at + 1;

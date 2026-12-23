@@ -1,9 +1,10 @@
 import { plainText } from '../../domain/plain-text';
 import { DateText } from './date-text';
 import { Loading } from './loading';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { DropdownMenuItem } from './single-line-menu';
+import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import { Brain, Check, Link2, MessageSquare, Sparkles, Undo2 } from '@tuturuuu/icons/lucide';
+import { Brain, Check, Link2, LoaderCircle, MessageSquare, Sparkles, Undo2 } from '@tuturuuu/icons/lucide';
 import { Badge } from '@tuturuuu/ui/badge';
 import { Button } from '@tuturuuu/ui/button';
 import { Input } from '@tuturuuu/ui/input';
@@ -106,7 +107,7 @@ function PriorReceipt({ threadId, turnId }: { threadId: string; turnId: string }
 }
 
 function TurnCards({ turn, threadId, onReply, fresh }: CardsProps) {
-  const { t, language, errorMessage } = useI18n();
+  const { t, errorMessage } = useI18n();
   const client = useQueryClient();
   const invalidate = useInvalidateLinks();
   const settings = useQuery(learningSettingsQuery);
@@ -122,16 +123,7 @@ function TurnCards({ turn, threadId, onReply, fresh }: CardsProps) {
     },
   });
   const put = (next: TurnLearning) => client.setQueryData(key, next);
-  const scan = useMutation({ mutationFn: () => learningApi.scan(threadId, turn.id, false), onSuccess: put, onError: (error) => toast.error(errorMessage(error)) });
-  const extract = useMutation({
-    mutationFn: () => learningApi.extract(threadId, turn.id, { provider: turn.provider, model: turn.model, locale: language }),
-    onSuccess: (next) => {
-      const before = new Set(learning.data?.items.map((item) => item.id));
-      if (!next.items.some((item) => !before.has(item.id))) toast.info(t('learning.extractNone'));
-      put(next);
-    },
-    onError: (error) => toast.error(errorMessage(error)),
-  });
+  const looking = useIsMutating({ mutationKey: lookKey(turn.id) }) > 0;
   const act = useMutation({
     mutationFn: ({ id, action, body }: { id: string; action: 'accept' | 'skip' | 'undo'; body?: Record<string, string> }) => learningApi.act(id, action, body),
     onSuccess: async (item) => {
@@ -148,8 +140,7 @@ function TurnCards({ turn, threadId, onReply, fresh }: CardsProps) {
     ? learning.data.items.filter((item) => item.status === 'accepted' || item.status === 'auto')
     : learning.data.items;
   if (mode === 'off' && !items.length) return null;
-  const canExtract = mode !== 'off' && learning.data.model && !learning.data.modelUsed;
-  if (!items.length && !canExtract && fresh) return null;
+  if (!items.length && !looking) return null;
 
   return (
     <section aria-label={t('learning.cards')} className="mt-2 space-y-2" data-learning-cards="">
@@ -159,7 +150,7 @@ function TurnCards({ turn, threadId, onReply, fresh }: CardsProps) {
           {t('learning.cards')}
         </h4>
       )}
-      <ul className="grid gap-2">
+      {items.length > 0 && <ul className="grid gap-2">
         {items.map((item) => (
           <li key={item.id}>
             <LearningCard
@@ -170,29 +161,45 @@ function TurnCards({ turn, threadId, onReply, fresh }: CardsProps) {
             />
           </li>
         ))}
-      </ul>
-      <div className="flex flex-wrap gap-2">
-        {!items.length && !fresh && (
-          <Button type="button" size="sm" variant="ghost" disabled={scan.isPending} onClick={() => scan.mutate()}>
-            <Brain aria-hidden="true" />
-            {t('learning.scan')}
-          </Button>
-        )}
-        {canExtract && (
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            disabled={extract.isPending}
-            title={t('learning.extractHint', { model: turn.model })}
-            onClick={() => extract.mutate()}
-          >
-            <Sparkles aria-hidden="true" />
-            {t('learning.extract')}
-          </Button>
-        )}
-      </div>
+      </ul>}
+      {looking && <p role="status" className="flex items-center gap-2 text-muted-foreground text-sm"><LoaderCircle className="size-4 motion-safe:animate-spin" aria-hidden="true" />{t('learning.looking')}</p>}
     </section>
+  );
+}
+
+const lookKey = (turnId: string) => ['learning', 'look', turnId];
+
+/** Looking for things to remember, from the menu under an answer. What is found becomes cards above the row. */
+export function LearningItems({ turn, threadId, fresh }: { turn: ChatTurn; threadId: string; fresh: boolean }) {
+  const { t, language, errorMessage } = useI18n();
+  const client = useQueryClient();
+  const mode = useQuery(learningSettingsQuery).data?.mode ?? 'off';
+  const { queryKey } = turnLearningQuery(turn.id);
+  const found = useQuery({ ...turnLearningQuery(turn.id), enabled: false }).data;
+  const looking = useIsMutating({ mutationKey: lookKey(turn.id) }) > 0;
+  // The menu is closed by the time an answer comes, so nothing here may depend on it being open.
+  const look = useMutation({
+    mutationKey: lookKey(turn.id),
+    mutationFn: (model: boolean) => model
+      ? learningApi.extract(threadId, turn.id, { provider: turn.provider, model: turn.model, locale: language })
+      : learningApi.scan(threadId, turn.id, false),
+    onSuccess: (next, model) => {
+      const before = new Set(client.getQueryData<TurnLearning>(queryKey)?.items.map((item) => item.id));
+      if (!next.items.some((item) => !before.has(item.id))) toast.info(t(model ? 'learning.extractNone' : 'learning.scanNone'));
+      client.setQueryData(queryKey, next);
+    },
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+  if (mode === 'off' || !found) return null;
+  return (
+    <>
+      {!found.items.length && !(fresh && turn.learnOnSend === true) && (
+        <DropdownMenuItem disabled={looking} onSelect={() => look.mutate(false)}><Brain aria-hidden="true" />{t('learning.scan')}</DropdownMenuItem>
+      )}
+      {found.model && !found.modelUsed && (
+        <DropdownMenuItem disabled={looking} title={t('learning.extractHint', { model: turn.model })} onSelect={() => look.mutate(true)}><Sparkles aria-hidden="true" />{t('learning.extract')}</DropdownMenuItem>
+      )}
+    </>
   );
 }
 

@@ -39,7 +39,7 @@ function asker(provider: string, model: string) {
     console.log(`${provider}:${model} not asked: it needs --send and a key. It would cost about $${cloudCost(known, rough).toFixed(4)}.`);
     return undefined;
   }
-  const access = { key: async () => key, current: () => true, has: async () => true, budget: async () => ({ monthly: null, currency: 'USD' as const, quote: null, spent: 0 }) };
+  const access = { key: async () => key, current: () => true, has: async () => true, budget: async () => ({ monthly: null, currency: 'USD' as const, quote: null, spent: 0, uncounted: 0 }) };
   return (input: string[], purpose: EmbeddingPurpose) => {
     let used = 0;
     return embedCloud(config, input, purpose, access, () => true, undefined, (count) => { used = count; }, LIMIT_MS, 'person').finally(() => { tokens += used; });

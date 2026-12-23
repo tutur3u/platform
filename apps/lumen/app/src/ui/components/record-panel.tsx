@@ -1,10 +1,10 @@
 import { useHotkey } from '@tanstack/react-hotkeys';
-import { ArrowLeft, ArrowRightLeft, ChevronDown, ChevronUp, Copy, CopyPlus, MoreHorizontal, Sparkles, Trash2, Wand2 } from '@tuturuuu/icons/lucide';
+import { ArrowLeft, ArrowRightLeft, ChevronDown, ChevronUp, Copy, CopyPlus, MoreHorizontal, Sparkles, Trash2, Wand2, Waypoints } from '@tuturuuu/icons/lucide';
 import { Button } from '@tuturuuu/ui/button';
 import { Label } from '@tuturuuu/ui/label';
 import { toast } from '@tuturuuu/ui/sonner';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@tuturuuu/ui/tooltip';
-import { useNavigate } from '@tanstack/react-router';
+import { Link, useNavigate } from '@tanstack/react-router';
 import { type FormEvent, type ReactNode, useEffect, useId, useState } from 'react';
 import { api } from '../api';
 import { useI18n } from '../i18n';
@@ -14,9 +14,11 @@ import type { useRecordActions } from '../lib/use-record-actions';
 import { useInvalidate } from '../queries';
 import type { Collection, LinkedRecord, StoredRecord } from '../types';
 import { dayOfRecord } from '../../domain/repeat';
+import { listField } from '../../domain/value-lists';
 import { EraseRecord } from './erase-record';
 import { FieldInput } from './field-input';
-import { FrameButtons, FrameDescription, FrameTitle, OVER_TITLE, RecordFrame } from './record-frame';
+import { FrameButtons, FrameDescription, FrameTitle, OVER_TITLE, RecordFrame, useNarrowFrame } from './record-frame';
+import type { GraphSearch } from './graph-view';
 import { RecordView } from './record-view';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger,
@@ -47,6 +49,7 @@ export function RecordPanel({
   onTag,
   actions,
   recordActions,
+  graph,
   extra,
 }: {
   collection: Collection;
@@ -63,6 +66,8 @@ export function RecordPanel({
   onTag: (tag: string) => void;
   actions: RecordPanelActions;
   recordActions: ReturnType<typeof useRecordActions>;
+  /** The address part that shows this record in Graph. */
+  graph?: GraphSearch;
   /** Shown above the record's summary. */
   extra?: ReactNode;
 }) {
@@ -74,15 +79,15 @@ export function RecordPanel({
   return (
     <RecordFrame open={open} onClose={close}>
       {open && (record
-        ? <OpenRecord key={record.id} {...{ collection, record, previous, next, onNavigate, onLinked, onTag, actions, recordActions, extra }} onClose={close} />
+        ? <OpenRecord key={record.id} {...{ collection, record, previous, next, onNavigate, onLinked, onTag, actions, recordActions, graph, extra }} onClose={close} />
         : <NewRecord collection={collection} onCreated={onCreated} onClose={close} />)}
     </RecordFrame>
   );
 }
 
-function OpenRecord({ collection, record, previous, next, onNavigate, onLinked, onTag, actions, recordActions, extra, onClose }: {
+function OpenRecord({ collection, record, previous, next, onNavigate, onLinked, onTag, actions, recordActions, graph, extra, onClose }: {
   record: StoredRecord; onClose: () => void;
-} & Pick<Parameters<typeof RecordPanel>[0], 'collection' | 'previous' | 'next' | 'onNavigate' | 'onLinked' | 'onTag' | 'actions' | 'recordActions' | 'extra'>) {
+} & Pick<Parameters<typeof RecordPanel>[0], 'collection' | 'previous' | 'next' | 'onNavigate' | 'onLinked' | 'onTag' | 'actions' | 'recordActions' | 'graph' | 'extra'>) {
   const { t } = useI18n();
   const navigate = useNavigate();
   const [showJson, setShowJson] = useState(false);
@@ -96,10 +101,11 @@ function OpenRecord({ collection, record, previous, next, onNavigate, onLinked, 
   };
   const [erasing, setErasing] = useState(false);
   const [menu, setMenu] = useState(false);
+  const narrow = useNarrowFrame();
   useHotkey('J', () => next && step(next), { enabled: Boolean(next) && !erasing, ignoreInputs: true });
   useHotkey('K', () => previous && step(previous), { enabled: Boolean(previous) && !erasing, ignoreInputs: true });
   return <>
-    <RecordView record={record} collection={collection} onTag={onTag} notes={<>{extra}{showJson && <VisualJson value={record.data} />}</>}
+    <RecordView record={record} collection={collection} onTag={onTag} origin={extra} notes={showJson && <VisualJson value={record.data} />}
       onOpen={follow}
       back={back && <Button variant="ghost" size="icon" className="size-7 shrink-0" aria-label={t('record.back', { name: back.title || t('records.untitled') })}
         title={t('record.back', { name: back.title || t('records.untitled') })} onClick={() => follow(back)}><ArrowLeft aria-hidden="true" /></Button>}
@@ -110,6 +116,14 @@ function OpenRecord({ collection, record, previous, next, onNavigate, onLinked, 
         <NavButton label={t('records.next')} shortcut="J" disabled={!next} onClick={() => next && step(next)}>
           <ChevronDown />
         </NavButton>
+        {graph && !narrow && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button asChild variant="ghost" size="icon" className="size-8"><Link to="/graph" search={graph} aria-label={t('ex.showInGraph')}><Waypoints aria-hidden="true" /></Link></Button>
+            </TooltipTrigger>
+            <TooltipContent>{t('ex.showInGraph')}</TooltipContent>
+          </Tooltip>
+        )}
         <DropdownMenu open={menu} onOpenChange={setMenu}>
           <DropdownMenuTrigger asChild>
             <Button variant="ghost" size="icon" className="size-8" aria-label={t('records.actions')}>
@@ -117,6 +131,10 @@ function OpenRecord({ collection, record, previous, next, onNavigate, onLinked, 
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-56">
+            {graph && narrow && <>
+              <DropdownMenuItem onSelect={() => void navigate({ to: '/graph', search: graph })}><Waypoints />{t('ex.showInGraph')}</DropdownMenuItem>
+              <DropdownMenuSeparator />
+            </>}
             <DropdownMenuSub>
               <DropdownMenuSubTrigger>
                 <Copy />
@@ -203,7 +221,7 @@ function NewRecord({ collection, onCreated, onClose }: { collection: Collection;
       <form id={formId} data-record-scroll="" className="min-h-0 flex-1 overflow-y-auto px-5 py-4" noValidate onSubmit={(event) => void save(event)}><div className="mx-auto max-w-[48rem] space-y-5">
         {collection.fields.map((field, index) => (
           <div key={field.key} className={field.type === 'boolean' ? 'flex items-center gap-3' : 'space-y-2'}>
-            <Label htmlFor={`${formId}-${field.key}`} className={field.type === 'boolean' ? 'order-2' : ''}>{fieldLabel(collection, field)}</Label>
+            <Label htmlFor={listField(collection.id, field.key) ? undefined : `${formId}-${field.key}`} className={field.type === 'boolean' ? 'order-2' : ''}>{fieldLabel(collection, field)}</Label>
             <FieldInput id={`${formId}-${field.key}`} collection={collection} field={field} day={dayOfRecord(collection.id, values)} required={index === 0 && field.type !== 'boolean'}
               value={values[field.key] ?? null} onChange={(value) => recordDrafts.type(key, field.key, value, null)} />
           </div>

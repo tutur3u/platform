@@ -44,15 +44,6 @@
   height: 0.875rem;
 }
 
-.chat-surface :is(.chat-fold-toggle, .chat-quote, .chat-starters button):focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
-
-.chat-bubble-mine .chat-fold-toggle:focus-visible {
-  outline-color: currentColor;
-}
-
 /* Replying to */
 .chat-quote {
   display: flex;
@@ -384,15 +375,31 @@ button.chat-quote:hover {
   }
 }
 
+/* It is only higher than its room until the window has grown. */
+[data-growing] .chat-viewport {
+  scrollbar-width: none;
+}
+
+/* One's own message on its way from the box to its place in the thread. */
+.chat-flight {
+  position: fixed;
+  z-index: 3;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  margin: 0;
+  max-width: none;
+  pointer-events: none;
+  will-change: transform;
+}
+
 /* A quote that was followed stays marked without motion, and fades with it. */
-.chat-bubble-theirs[data-found] {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
+.chat-bubble[data-found] {
+  box-shadow: inset 0 0 0 100vmax color-mix(in oklab, currentColor 16%, transparent);
   animation: chat-found-hold 1.6s step-end;
 }
 
 @keyframes chat-found-hold {
-  from, to { outline-color: var(--ring); }
+  from, to { box-shadow: inset 0 0 0 100vmax color-mix(in oklab, currentColor 16%, transparent); }
 }
 
 /* Motion runs only when both the system and the conversation setting allow it. */
@@ -404,9 +411,10 @@ button.chat-quote:hover {
       transition: height var(--sorbet-duration-slow) var(--sorbet-ease-emphasized);
     }
 
+    & .chat-time,
     & .chat-edit,
     & .chat-actions {
-      transition: opacity var(--sorbet-duration-fast) var(--sorbet-ease-standard);
+      transition: opacity var(--sorbet-duration-fast, 120ms) var(--sorbet-ease-standard, ease);
     }
 
     & .chat-composer {
@@ -417,16 +425,22 @@ button.chat-quote:hover {
       transition: rotate var(--sorbet-duration-base) var(--sorbet-ease-standard), transform var(--sorbet-duration-base) var(--sorbet-ease-standard);
     }
 
-    & .chat-turn-pending .chat-mine {
-      transform-origin: bottom right;
-      animation: chat-send var(--sorbet-duration-slow) var(--sorbet-ease-emphasized) both;
-    }
-
     & .chat-turn-pending .chat-theirs {
       transform-origin: bottom left;
       animation: chat-arrive var(--sorbet-duration-slow) var(--sorbet-ease-emphasized) 160ms both;
     }
 
+    & .chat-turn-pending .chat-status,
+    & .chat-turn[data-last][data-fresh] :is(.chat-time, .chat-edit, .chat-foot) {
+      animation: chat-show var(--sorbet-duration-slow) ease-out both;
+    }
+
+    /* The dots make room first. */
+    & .chat-turn-pending .chat-doing > * {
+      animation: chat-show var(--sorbet-duration-base) ease-out 140ms both;
+    }
+
+    & .chat-turn[data-last] .chat-saved,
     & .chat-context,
     & .chat-latest,
     & .chat-failure {
@@ -448,14 +462,14 @@ button.chat-quote:hover {
     & .chat-starters li:nth-child(3) { animation-delay: 80ms; }
     & .chat-starters li:nth-child(4) { animation-delay: 120ms; }
 
-    & .chat-bubble-theirs[data-found] {
+    & .chat-bubble[data-found] {
       animation: chat-found 1.6s ease-out;
     }
   }
 }
 
-@keyframes chat-send {
-  from { opacity: 0; transform: translateY(1.5rem) scale(0.94); }
+@keyframes chat-show {
+  from { opacity: 0; }
 }
 
 @keyframes chat-arrive {
@@ -468,6 +482,6 @@ button.chat-quote:hover {
 }
 
 @keyframes chat-found {
-  0%, 60% { outline-color: var(--ring); }
-  100% { outline-color: transparent; }
+  0%, 60% { box-shadow: inset 0 0 0 100vmax color-mix(in oklab, currentColor 16%, transparent); }
+  100% { box-shadow: inset 0 0 0 100vmax transparent; }
 }

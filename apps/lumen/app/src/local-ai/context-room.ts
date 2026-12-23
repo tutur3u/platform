@@ -16,6 +16,8 @@ export interface ContextRoom {
   chars: number;
   /** Tokens kept for the reply and its reasoning. */
   reply: number;
+  /** How large the file of the model is, when its server says so. */
+  bytes?: number;
 }
 
 /** What a chosen context length may send, against the 40,000 characters sent otherwise. */

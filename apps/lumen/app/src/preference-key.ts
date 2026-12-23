@@ -15,3 +15,7 @@ export const settingName = (key: string) => withoutFolder(key).replace(/^project
 
 /** The project a setting belongs to, or nothing when it is the same in every project. */
 export const projectOf = (key: string) => /^project\.([0-9a-f-]{36})\./.exec(key)?.[1];
+
+/** The same in every project. Everything else is chosen per project. */
+export const SHARED = new Set(['lumen.token', 'lumen.language', 'lumen.theme', 'lumen.sorbetPreset', 'lumen.design', 'lumen.classicPalette', 'lumen.themeProfiles', 'lumen.look',
+  'lumen.sidebar', 'lumen.textSize', 'lumen.reduceMotion', 'lumen.experiments', 'lumen.hiddenTabs', 'lumen.relativeTimes', 'lumen.embeddingOffer', 'lumen.betterModel', 'lumen.recordSize', 'lumen.voice.dictation', 'lumen.voice.readEnglish', 'lumen.voice.readVietnamese', 'lumen.voice.readSpeed', 'lumen.voice.micNoted', 'lumen.voice.microphone', 'lumen.builds.looked', 'lumen.builds.told', 'lumen.builds.waited']);

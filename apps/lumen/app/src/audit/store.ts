@@ -61,7 +61,7 @@ export class AuditStore {
     return this.db.query(`SELECT ${CHECKPOINT} FROM audit_checkpoints ORDER BY id DESC LIMIT 1`).get() as AuditCheckpoint | null;
   }
 
-  list(filters: { q?: string; actor?: string; after?: number; before?: number }, limit = 500) {
+  list(filters: { q?: string; actor?: string; after?: number; before?: number; actions?: string[] }, limit = 500) {
     const query = filters.q?.slice(0, 160).trim() ?? '';
     const words = auditMatches(query);
     return this.db.query(`
@@ -71,9 +71,10 @@ export class AuditStore {
           OR (outcome <> 'accepted' AND action IN (SELECT value FROM json_each(?)))
           OR actor IN (SELECT value FROM json_each(?)))
         AND (? IS NULL OR actor = ?) AND ts >= ? AND ts <= ?
+        AND (? IS NULL OR action IN (SELECT value FROM json_each(?)))
       ORDER BY id DESC LIMIT ?
     `).all(query, query, Number(words.accepted), JSON.stringify(words.done), JSON.stringify(words.attempted), JSON.stringify(words.actors), filters.actor ?? null, filters.actor ?? null, filters.after ?? 0,
-      filters.before ?? Number.MAX_SAFE_INTEGER, limit) as AuditEvent[];
+      filters.before ?? Number.MAX_SAFE_INTEGER, ...Array<string | null>(2).fill(filters.actions ? JSON.stringify(filters.actions) : null), limit) as AuditEvent[];
   }
 
   verify() {

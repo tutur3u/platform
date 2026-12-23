@@ -1,5 +1,5 @@
 import { Loading } from './loading';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { Check, LoaderCircle, Sparkles, Undo2 } from '@tuturuuu/icons/lucide';
 import { Button } from '@tuturuuu/ui/button';
@@ -23,7 +23,17 @@ interface Selection {
 
 export type PlanTarget = Omit<Selection, 'source'>;
 
-export function PlanActions({ threadId, turn, onReply, target }: {
+/** The draft made of one turn, if there is one. Read from the drafts of the whole chat. */
+export const turnPlanQuery = (threadId: string, turnId: string) => queryOptions({
+  queryKey: ['plans', threadId], staleTime: 15_000,
+  queryFn: ({ signal }) => api<Plan[]>(`/api/plans/${threadId}`, { signal }),
+  select: (plans) => plans.find((item) => item.turnId === turnId) ?? null,
+});
+
+/** Draft records, opened from the row under an answer. Nothing shows until then. */
+export function PlanActions({ threadId, turn, onReply, target, open, setOpen }: {
+  open: boolean;
+  setOpen: (open: boolean) => void;
   target?: PlanTarget;
   threadId: string;
   turn: ChatTurn;
@@ -32,16 +42,12 @@ export function PlanActions({ threadId, turn, onReply, target }: {
   const { t, language, errorMessage } = useI18n();
   const client = useQueryClient();
   const invalidate = useInvalidate();
-  const [open, setOpen] = useState(false);
   const controller = useRef<AbortController | null>(null);
   useEffect(() => () => controller.current?.abort(), []);
-  const path = `/api/plans/${threadId}`;
-  const endpoint = `${path}/turns/${turn.id}`;
+  const endpoint = `/api/plans/${threadId}/turns/${turn.id}`;
   const queryKey = ['plans', threadId];
   const query = useQuery({
-    queryKey, staleTime: 15_000,
-    queryFn: ({ signal }) => api<Plan[]>(path, { signal }),
-    select: (plans) => plans.find((item) => item.turnId === turn.id),
+    ...turnPlanQuery(threadId, turn.id),
     refetchInterval: (current) => current.state.data?.some((item) => item.turnId === turn.id && item.status === 'planning')
       ? 3_000 : false,
   });
@@ -84,6 +90,9 @@ export function PlanActions({ threadId, turn, onReply, target }: {
     },
   });
 
+  // An earlier failure is not about what is opened now.
+  useEffect(() => { if (open) { generate.reset(); action.reset(); } }, [open]);
+
   if (!turn.answer.trim() || query.isPending) return null;
   const pending = generate.isPending || plan?.status === 'planning';
   const busy = action.isPending;
@@ -91,11 +100,11 @@ export function PlanActions({ threadId, turn, onReply, target }: {
   const error = action.error ?? generate.error ?? query.error;
   const start = (
     <Button type="button" size="sm" className="min-h-8 max-w-full whitespace-normal" variant="ghost" aria-expanded={open}
-      onClick={() => { generate.reset(); action.reset(); setOpen(true); }}>
+      onClick={() => setOpen(true)}>
       <Sparkles aria-hidden="true" />{t('plan.start')}
     </Button>
   );
-  if (!open && !plan && !pending && !error) return start;
+  if (!open && !plan && !pending && !error) return null;
   return (
     <section aria-label={t('plan.start')} data-plan-status={pending ? 'planning' : plan?.status}
       className="mt-2 grid w-full min-w-0 max-w-xl gap-2 rounded-2xl border bg-muted/40 p-3 text-sm [overflow-wrap:anywhere]">

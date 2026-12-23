@@ -5,9 +5,9 @@ import type { UsageCharge as Charge } from '../../usage/types';
 import { useI18n } from '../i18n';
 import { UsageCharge } from './usage-charge';
 
-export function ChatUsage({ value, thread = false }: { value: Charge; thread?: boolean }) {
+export function ChatUsage({ value }: { value: Charge }) {
   const { t } = useI18n();
-  const label = t(thread ? 'chat.threadUsage' : 'chat.answerUsage');
+  const label = t('chat.threadUsage');
   return (
     <Popover>
       <PopoverTrigger asChild>

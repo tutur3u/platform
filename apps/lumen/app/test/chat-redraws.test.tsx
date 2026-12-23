@@ -75,5 +75,7 @@ test('while a reply is written in a chat of 300 messages, none of them is read o
     app.unmount();
     await rest();
     client.clear();
+    // What it holds would otherwise wait for a later test in the same process.
+    chatSession('long').drop();
   }
 }, 60_000);

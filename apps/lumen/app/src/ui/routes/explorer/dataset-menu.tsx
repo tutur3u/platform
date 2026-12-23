@@ -16,37 +16,34 @@ import { collectionsQuery } from '../../queries';
 
 export type ListView = SavedView['search'];
 
-export const tabClass = '-mb-px inline-flex min-w-0 items-center border-b-2 border-transparent text-sm';
-export const tabOn = 'border-primary font-medium';
+/** Open or not, a tab is equally wide, so the ones after it stay where they are. */
+export const tabClass = '-mb-px inline-flex min-w-0 items-center border-b-2 border-transparent font-medium text-sm';
+export const tabOn = 'border-primary';
 export const tabOff = 'text-muted-foreground hover:text-foreground';
 
 /** The router marks a link as current by itself; only the very same address counts, not a part of Explorer below it. */
 const exact = { exact: true };
-const ring = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
-const row = `flex min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-accent ${ring} focus-visible:ring-inset`;
+const ring = '';
+const row = `flex min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-accent ${ring}`;
 const on = 'bg-accent font-medium';
 const mark = 'size-4 shrink-0 text-muted-foreground';
 
-/** The Records tab: its name says which records are open and leads to them, its arrow opens the list of all others. */
+/** The Records tab. It is always called the same, and the heading below says which records are open. Its arrow opens the list of all datasets. */
 export function DatasetMenu({ here, collection, view }: { here: boolean; collection?: string;
   /** How the open records are shown, or none while no records are. */
   view?: ListView }) {
-  const { t, language, collectionName } = useI18n();
+  const { t, collectionName } = useI18n();
   const [open, setOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const content = useRef<HTMLDivElement>(null);
   const collections = useQuery(collectionsQuery).data;
   const showing = here && view !== undefined;
   const current = showing ? collections?.find((item) => item.id === collection) : undefined;
-  const count = !showing || !collections ? undefined : current ? current.count : collections.reduce((sum, item) => sum + item.count, 0);
-  const name = !showing ? t('ex.records') : current ? collectionName(current) : t('ex.allRecords');
-  const link = cn('inline-flex min-w-0 items-center gap-1.5 rounded-sm pb-2', ring);
-  const text = <><span className="max-w-[38vw] truncate sm:max-w-64">{name}</span>
-    {count !== undefined && <span className="font-normal text-muted-foreground text-xs tabular-nums">{count.toLocaleString(language)}</span>}</>;
+  const link = cn('inline-flex min-w-0 items-center rounded-sm pb-2', ring);
   return (
     <div className={cn(tabClass, here ? tabOn : tabOff)}>
-      {current ? <Link activeOptions={exact} to="/c/$collectionId" params={{ collectionId: current.id }} search={{}} aria-current="page" title={name} className={link}>{text}</Link>
-        : <Link activeOptions={exact} to="/explorer" search={{}} aria-current={here ? 'page' : undefined} className={link}>{text}</Link>}
+      {current ? <Link activeOptions={exact} to="/c/$collectionId" params={{ collectionId: current.id }} search={{}} aria-current="page" title={collectionName(current)} className={link}>{t('ex.records')}</Link>
+        : <Link activeOptions={exact} to="/explorer" search={{}} aria-current={here ? 'page' : undefined} className={link}>{t('ex.records')}</Link>}
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <button type="button" aria-label={t('ex.choose')} title={t('ex.choose')} onKeyDown={(event) => { if (event.key === 'ArrowDown') { event.preventDefault(); setOpen(true); } }}
@@ -105,7 +102,7 @@ function DatasetList({ collection, view, onPick, onNew }: { collection?: string;
       <div className="shrink-0 border-b p-2">
         <Input type="search" className="h-8" placeholder={t('app.find')} aria-label={t('ex.find')} value={filter} onChange={(event) => setFilter(event.target.value)} />
       </div>
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-2">
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-2 [scrollbar-gutter:stable]">
         {!all && !shown.length && !views.length && <p role="status" className="p-2 text-muted-foreground text-sm">{t('records.noMatch')}</p>}
         {(all || shown.length > 0) && <nav aria-label={t('chat.collections')}>
           <ul className="space-y-0.5">

@@ -75,7 +75,7 @@ export const enSettings = {
   'settings.tab.conversation': 'Chat',
   'settings.tab.voice': 'Voice',
   'settings.tab.memory': 'Memory',
-  'settings.keywords.conversation': 'new chat resume last chat read motion messages text size font animation animations microphone transcribe transcription dictate talk recording live voice audio gemini',
+  'settings.keywords.conversation': 'new chat resume last chat read motion messages text size font animation animations microphone transcribe transcription dictate dictation speech model talk recording live voice audio gemini speech local mac offline read aloud',
   'settings.keywords.memory': 'memory memories remember learn learning facts automatic links connections suggestions review studio dreaming dream recall chat tidy duplicates',
   'settings.keywords.datasets': 'collections datasets dataset setup create icon fields rename edit delete purpose',
   'settings.keywords.data': "backups backup snapshot import export retention deleted records trash erase logs privacy telemetry folder location restore keep history free up space compact compaction archive prompts",

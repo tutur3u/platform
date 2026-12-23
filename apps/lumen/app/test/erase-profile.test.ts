@@ -163,13 +163,13 @@ test('every name an organization ever went by is forgotten, and its id leaves wh
   const path = '/api/profile/organizations';
   const make = async (name: string) => (await call<{ id: string }>('POST', path, { name })).id;
   const [gone, stays, third] = [await make('Fernlight Studio'), await make('Kite Trust'), await make('Harbor Trams')];
-  // One name was taken out again since.
-  await call('PUT', `${path}/${gone}`, { other_names: `FLS\n${WORD} works; Lampyard` });
-  await call('PUT', `${path}/${gone}`, { other_names: 'FLS' });
+  // One is written as a list item and one as a link. All but one were taken out again since.
+  await call('PUT', `${path}/${gone}`, { other_names: `- FLS\n${WORD} works; [[Lampyard]]; **Lamp** <b>Hall</b>` });
+  await call('PUT', `${path}/${gone}`, { other_names: '- FLS' });
   await call('PUT', `${path}/chosen`, { primary: gone, project: gone });
   for (const key of [gone, stays]) await call('POST', '/api/profile/fill/leave', { key, out: true });
   const goals = { before: 'Learn to sail', filled: 'Sail' };
-  app.store.setSetting('profile.fill.previous', JSON.stringify({ about: { before: `Runs the ${WORD} works`, filled: 'Runs a shop' }, focus: { before: 'Lamps for FLS', filled: 'Lamps' }, goals }));
+  app.store.setSetting('profile.fill.previous', JSON.stringify({ about: { before: `Runs the ${WORD} works`, filled: 'Runs a shop' }, focus: { before: 'Lamps for FLS', filled: 'Lamps' }, role: { before: 'Runs **Lamp** <b>Hall</b> now', filled: 'x' }, people: { before: 'Ana at Lamp Hall', filled: 'Ana' }, goals }));
   app.store.setSetting('profile.organizations.answered', JSON.stringify([{ name: 'Lampyard', answer: 'no' }, { name: 'Lighthouse', answer: 'partner' }]));
   // The title on the page is still its own name.
   expect((await lumen.plan(gone)).title).toBe('Fernlight Studio');

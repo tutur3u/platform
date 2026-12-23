@@ -1,0 +1,26 @@
+import type { enMany } from './en-many';
+
+export const viMany: Record<keyof typeof enMany, string> = {
+  'many.choose': 'Thêm thư mục hoặc tệp zip',
+  'many.pick': 'Chọn thư mục và tệp zip để Lumen đọc. Giữ phím Command để chọn nhiều mục.',
+  'many.pickDo': 'Thêm',
+  'many.hint': 'Bạn có thể chọn nhiều thư mục và tệp zip cùng lúc.',
+  'many.refused': 'Chưa thêm được: {n}',
+  'many.already': 'Đã kết nối từ trước: {n}',
+  'many.waiting': 'Bắt đầu sau các mục phía trước',
+  'many.files': 'Tệp',
+  'many.stop': 'Dừng thêm',
+  'many.once': 'Trong trình duyệt, thư mục được thả vào chỉ được thêm một lần. Để Lumen luôn cập nhật theo thư mục, hãy chọn thư mục ở đây.',
+  'many.first': 'Chỉ nhận 5.000 tệp đầu tiên của {name}. Bỏ lại: {n}.',
+  'many.unread': 'Tệp không đọc được: {n}',
+  'many.unreadShow': 'Xem tệp và lý do',
+  'many.unreadHint': 'Xếp theo thư mục, mỗi tệp kèm lý do. Tệp gốc không thay đổi.',
+  'many.none': 'Mọi tệp đều đã được đọc.',
+  'many.over': 'Tệp vượt giới hạn 5.000: {n}. Hãy kết nối từng thư mục con để đọc chúng.',
+  'many.more': 'Hiện thêm {n}',
+  'many.copy': 'Sao chép danh sách',
+  'many.copied': 'Đã sao chép danh sách',
+  'many.column.source': 'Thư mục',
+  'many.column.file': 'Tệp',
+  'many.column.why': 'Lý do',
+};

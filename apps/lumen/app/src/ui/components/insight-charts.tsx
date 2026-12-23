@@ -38,7 +38,7 @@ export default function InsightChart({ rows, title, kind, select, format }: {
         </Chart>
       </ResponsiveContainer>}
       {select && rows.length > 0 && <details className="text-xs">
-        <summary className="w-fit cursor-pointer rounded text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring">{t('insights.pick')}</summary>
+        <summary className="w-fit cursor-pointer rounded text-muted-foreground">{t('insights.pick')}</summary>
         <div className="mt-2 flex flex-wrap gap-1" role="group" aria-label={title}>
           {(all ? rows : rows.slice(-LISTED)).map(({ name }) => <button key={name} type="button" className="max-w-full rounded-full bg-muted px-2 py-1 text-left text-info wrap-anywhere hover:underline"
             onClick={() => select(name)}>{name}</button>)}

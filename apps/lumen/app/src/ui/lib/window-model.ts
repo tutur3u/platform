@@ -140,16 +140,20 @@ export function followSettings(client: QueryClient) {
   });
 }
 
-/** Who may answer at this moment, in the small window or in a chat without an answer, and what Ask is set to then. */
-export async function modelNow(client: QueryClient, chat?: string): Promise<{ found: WindowModel; chosen: AskChoice }> {
+/**
+ * Who may answer at this moment, in the small window or in a chat without an answer, and what Ask is set to then.
+ * `kept` is the model an earlier chat goes on with.
+ */
+export async function modelNow(client: QueryClient, chat?: string, kept?: WindowChoice): Promise<{ found: WindowModel; chosen: AskChoice }> {
   const [meta, settings] = await Promise.all([client.ensureQueryData(metaQuery), client.fetchQuery({ ...settingsQuery, staleTime: 0 })]);
   follow(settings.values);
+  const pick = () => kept ?? pickOf(chat);
   const chosen = { ...askChoice((key) => settings.values[key]), follows: true };
-  let found = windowModel(meta.providers, settings.values, pickOf(chat));
-  if (found.state === 'unavailable') found = windowModel((await client.fetchQuery({ ...metaQuery, staleTime: 0 })).providers, settings.values, pickOf(chat));
+  let found = windowModel(meta.providers, settings.values, pick());
+  if (found.state === 'unavailable') found = windowModel((await client.fetchQuery({ ...metaQuery, staleTime: 0 })).providers, settings.values, pick());
   if (found.state !== 'ready' || !found.provider.local) return { found, chosen };
   const local = await client.fetchQuery({ ...localStatusQuery(found.provider.id), staleTime: 0 });
-  return { found: windowModel([found.provider], settings.values, pickOf(chat), local), chosen };
+  return { found: windowModel([found.provider], settings.values, pick(), local), chosen };
 }
 
 /**
@@ -162,11 +166,13 @@ export async function stillTheModel(client: QueryClient, sent: { provider: strin
   throw new ApiError(now.state === 'ready' ? 'chat_model_changed' : now.state === 'unavailable' ? 'chat_model_gone' : 'chat_model_none');
 }
 
-export function useWindowModel() {
+/** `kept` is the model of the earlier chat the window shows, which goes on with its own. */
+export function useWindowModel(kept?: WindowChoice) {
   const client = useQueryClient();
   const all = useQuery(metaQuery).data?.providers;
   const values = useQuery(settingsQuery).data?.values;
-  const picked = useSyncExternalStore(watchChoice, currentChoice);
+  const chosen = useSyncExternalStore(watchChoice, currentChoice);
+  const picked = kept ?? chosen;
   useEffect(() => { followSettings(client); }, [client]);
   useEffect(() => { if (values) follow(values); }, [values]);
   const before = windowModel(all, values, picked);

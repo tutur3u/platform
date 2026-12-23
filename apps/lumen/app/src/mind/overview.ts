@@ -8,23 +8,32 @@ import { GuidanceMemory } from '../guidance/memory';
 import { hasData, START_SKIPPED } from '../guide/start';
 import { comingUp } from '../guidance/repeats';
 import type { Report } from '../review/types';
+import { briefView, olderSteps, subjects } from './brief';
 import { connectedIds, flows, linkTotals } from './connections';
 import { openWork, workDays } from './open-work';
 import { Profiles } from './profile';
+import { IS_CUT } from './read-share';
 import { overlap, phrases, plainWords, termSet } from './terms';
 import { ORGANIZATIONS } from '../profile/types';
 import { type Brief, type HomeNumbers, type NextStep, type Overview, type ProfileKind, PROFILES, type Source, type StepKind, type Theme } from './types';
 import { whileUnchanged } from './unchanged';
 
 const DAY = 86_400_000;
-/** Late or close work named among the steps. The rest is one number away. */
+/** Late and close work named among the steps. Close work fills up what late work leaves. The rest is one number away. */
 const DATED = 4;
+const LATE = 5;
+/** Steps on Home. */
+const STEPS = 10;
+/** How far a step moves up when it is about the person's goals. */
+const GOALS = 15;
+/** A longer goal is not named beside a step. */
+const GOAL = 90;
 const TITLE = `json_extract(r.data, '$.' || json_extract(c.fields, '$[0].key'))`;
 
 const dismissedKey = 'mind.dismissed';
-/** The key of a goal or a suggested step holds its words, so only a hash of those is kept. */
+/** The key of a goal, a suggested step or a question holds its words, so only a hash of those is kept. */
 function sealed(key: string) {
-  const [, kind, text] = /^(suggested|goal:(?:me|organization)):([\s\S]*)$/.exec(key) ?? [];
+  const [, kind, text] = /^(suggested|question|goal:(?:me|organization)):([\s\S]*)$/.exec(key) ?? [];
   if (!kind || /^#[0-9a-f]{32}$/.test(text!)) return key;
   return `${kind}:#${createHash('sha256').update(text!).digest('hex').slice(0, 32)}`;
 }
@@ -33,6 +42,12 @@ const saveDismissed = (store: Store, keys: Iterable<string>) => {
   const kept = [...keys].slice(-1_000);
   store.setSetting(dismissedKey, kept.length ? JSON.stringify(kept) : null);
 };
+
+/** Whether a question of the summary was put away. */
+export function questionDismissed(store: Store) {
+  const dismissed = dismissedSteps(store);
+  return (question: string) => dismissed.has(sealed(`question:${question}`));
+}
 
 export function dismissStep(store: Store, key: string, back: boolean) {
   const keys = dismissedSteps(store);
@@ -58,7 +73,7 @@ export function sealDismissed(store: Store) {
 /** Drops what was dismissed from a summary that goes, or from a profile that goes. */
 export function forgetDismissed(store: Store, gone: { suggested: boolean; profile?: ProfileKind }) {
   if (!store.getSetting(dismissedKey)) return;
-  saveDismissed(store, [...dismissedSteps(store)].filter((key) => !(gone.suggested && key.startsWith('suggested:'))
+  saveDismissed(store, [...dismissedSteps(store)].filter((key) => !(gone.suggested && /^(?:suggested|question):/.test(key))
     && !(gone.profile && key.startsWith(`goal:${gone.profile}:`))));
 }
 
@@ -73,7 +88,7 @@ export function totals(store: Store) {
 
 /** How much of the workspace Lumen has read and connected. Each part is a plain share, so it can be explained. */
 export function understanding(store: Store, profile: number, count = totals(store)) {
-  const files = store.db.query(`SELECT count(*) AS n, coalesce(sum(state = 'done' AND coalesce(reason, '') != 'mind_long'), 0) AS done
+  const files = store.db.query(`SELECT count(*) AS n, coalesce(sum(state = 'done' AND NOT ${IS_CUT}), 0) AS done
     FROM mind_files WHERE state != 'missing'`).get() as { n: number; done: number };
   const text = store.db.query(`SELECT count(*) AS n FROM records r WHERE deleted = 0 AND synthetic = 0 AND length(data) > 60`).get() as { n: number };
   const parts = [
@@ -149,7 +164,7 @@ function birthdays(store: Store, today: string) {
 
 function recent(store: Store) {
   return (store.db.query(`SELECT r.id, r.updated_at AS updatedAt FROM records r JOIN collections c ON c.id = r.collection_id
-    WHERE r.deleted = 0 AND c.deleted = 0 ORDER BY r.updated_at DESC, r.id LIMIT 7`).all() as { id: string; updatedAt: number }[])
+    WHERE r.deleted = 0 AND c.deleted = 0 ORDER BY r.updated_at DESC, r.id LIMIT 6`).all() as { id: string; updatedAt: number }[])
     .flatMap(({ id, updatedAt }) => { const record = store.links.describe(id); return record ? [{ ...record, updatedAt }] : []; });
 }
 
@@ -157,10 +172,14 @@ export function nextSteps(store: Store, input: { profiles: Profiles; review: Rep
   const { profiles, review, sources, brief } = input;
   const steps: NextStep[] = [];
   const interests = termSet(profiles.words());
+  const goals = profiles.goals().map(({ goal }) => ({ goal, terms: termSet(goal) }));
+  /** The goal a title is clearly about. One word in common can be chance, so it takes two. */
+  const goalOf = (title: string) => goals.map(({ goal, terms }) => ({ goal, n: overlap(terms, title) })).filter(({ goal, n }) => n > 1 && goal.length <= GOAL).sort((a, b) => b.n - a.n)[0]?.goal;
   const dismissed = dismissedSteps(store);
-  const add = (kind: StepKind, id: string, title: string, score: number, extra: Pick<Partial<NextStep>, 'count' | 'date' | 'fact' | 'source'> & { recordId?: string } = {}) => {
-    const forYou = interests.size > 0 && Boolean(title) && overlap(interests, title) > 0;
-    steps.push({ key: `${kind}:${id}`, kind, title, count: extra.count ?? 1, record: extra.recordId ? store.links.describe(extra.recordId) : null, forYou, score: score + (forYou ? 15 : 0), ...(extra.date && { date: extra.date }), ...(extra.fact && { fact: extra.fact }), ...(extra.source && { source: extra.source }) });
+  const add = (kind: StepKind, id: string, title: string, score: number, extra: Pick<Partial<NextStep>, 'count' | 'date' | 'fact' | 'source' | 'about'> & { recordId?: string } = {}) => {
+    const raised = interests.size > 0 && Boolean(title) && overlap(interests, title) > 0;
+    const goal = kind === 'goal' ? undefined : goalOf(title);
+    steps.push({ key: `${kind}:${id}`, kind, title, count: extra.count ?? 1, record: extra.recordId ? store.links.describe(extra.recordId) : null, score: score + (raised ? GOALS : 0), ...(goal && { goal }), ...(extra.about && { about: extra.about }), ...(extra.date && { date: extra.date }), ...(extra.fact && { fact: extra.fact }), ...(extra.source && { source: extra.source }) });
   };
   const complete = profiles.complete();
   if (complete < 60) add('profile', complete ? 'more' : 'start', '', complete ? 62 : 95);
@@ -171,14 +190,14 @@ export function nextSteps(store: Store, input: { profiles: Profiles; review: Rep
   const dated = openWork(store).filter(({ date }) => date <= until).map((work) => {
     const kind = work.date < today ? 'overdue' as const : 'soon' as const;
     const score = (kind === 'overdue' ? 80 : 66) + (work.high ? 8 : 0);
-    return { ...work, kind, score, rank: score + (interests.size && overlap(interests, work.title) > 0 ? 15 : 0) };
+    return { ...work, kind, score, rank: score + (interests.size && overlap(interests, work.title) > 0 ? GOALS : 0) };
   }).sort((a, b) => b.rank - a.rank);
-  let shown = 0;
+  const shown = { overdue: 0, soon: 0 };
   for (const { id, title, date, field, task, kind, score } of dated) {
-    if (shown === DATED) break;
+    if (kind === 'overdue' ? shown.overdue === LATE : shown.overdue + shown.soon >= DATED) continue;
     if (answered(id, `${kind}:${id}:${date}`) || dismissed.has(`${kind}:${id}`)) continue;
     add(kind, `${id}:${date}`, title, score, { recordId: id, fact: { key: `${kind}:${id}:${date}`, date, field, task } });
-    shown += 1;
+    shown[kind] += 1;
   }
   for (const { id, title, value, date } of birthdays(store, today)) {
     const key = `birthday:${date}`;
@@ -189,9 +208,9 @@ export function nextSteps(store: Store, input: { profiles: Profiles; review: Rep
     add('repeat', `${item.id}:${item.day}`, item.title, 52, { recordId: item.id, date: item.day });
   }
   for (const { kind, goal } of profiles.goals()) {
-    // A goal is covered when some other record talks about it.
+    // A goal is covered when some other record talks about it, also when a step above names it.
     const words = plainWords(goal);
-    if (words.length < 2) continue;
+    if (words.length < 2 || steps.some((step) => step.goal === goal)) continue;
     const covered = store.db.query(`SELECT count(*) AS n FROM records WHERE deleted = 0 AND synthetic = 0 AND collection_id NOT IN (?, ?)
       AND ${words.slice(0, 2).map(() => 'instr(lower(data), ?)').join(' AND ')}`).get(PROFILES, ORGANIZATIONS, ...words.slice(0, 2)) as { n: number };
     if (!covered.n) add('goal', `${kind}:${goal.slice(0, 80)}`, goal, 60);
@@ -211,8 +230,11 @@ export function nextSteps(store: Store, input: { profiles: Profiles; review: Rep
   for (const { id, n } of waiting) add('facts', `${id}:${n}`, store.links.describe(id)?.title ?? '', 70, { count: n, recordId: id });
   const { records, alone } = input.numbers;
   if (records > 8 && alone > records / 2) add('unlinked', String(alone), '', 36, { count: alone });
-  for (const step of brief?.steps ?? []) add('suggested', step.slice(0, 120), step, 64);
-  return steps.filter((step) => !dismissed.has(sealed(step.key))).sort((a, b) => b.score - a.score || a.key.localeCompare(b.key)).slice(0, 12);
+  const subject = brief && subjects(store, brief);
+  for (const step of brief?.steps ?? olderSteps(store)) add('suggested', step.slice(0, 120), step, 64, { about: subject?.(step) });
+  // Steps of one kind and weight stand by their day, so the longest overdue comes first.
+  const day = (step: NextStep) => step.fact?.date ?? step.date ?? '';
+  return steps.filter((step) => !dismissed.has(sealed(step.key))).sort((a, b) => b.score - a.score || a.kind.localeCompare(b.kind) || day(a).localeCompare(day(b)) || a.key.localeCompare(b.key)).slice(0, STEPS);
 }
 
 export function overview(store: Store, input: { review: Report; sources: Source[]; brief: Brief | null; now: number }): Overview {
@@ -223,6 +245,6 @@ export function overview(store: Store, input: { review: Report; sources: Source[
     start: !store.getSetting(START_SKIPPED) && !input.sources.length && !hasData(store, true),
     profile: { name: String(profiles.get('me').name ?? '').replace(/^Me$/, ''), complete },
     totals: totals(store), themes: themes(store), flows: flows(store),
-    steps: nextSteps(store, { ...input, profiles, numbers }), brief: input.brief, numbers, recent: recent(store),
+    steps: nextSteps(store, { ...input, profiles, numbers }), brief: input.brief && briefView(store, input.brief, questionDismissed(store)), numbers, recent: recent(store),
   };
 }

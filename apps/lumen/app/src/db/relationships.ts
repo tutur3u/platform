@@ -129,6 +129,7 @@ export class RelationshipStore {
   /**
    * Repeats the active links of replaced records on the records that take their place, also those to a
    * deleted record. The old rows stay as they are, unseen while their record is deleted, so bringing it back brings them back.
+   * One that was changed since it was made still counts as changed.
    */
   carry(moved: ReadonlyMap<string, string>) {
     const rows = this.db.query(`
@@ -141,7 +142,7 @@ export class RelationshipStore {
     for (const row of rows) {
       const [source, target] = [moved.get(row.source_id) ?? row.source_id, moved.get(row.target_id) ?? row.target_id];
       if (!this.kept(source) || !this.kept(target) || this.same(source, target, row.label)) continue;
-      insert.run(randomUUID(), source, target, row.label, row.origin, row.origin_ref, time, time);
+      insert.run(randomUUID(), source, target, row.label, row.origin, row.origin_ref, time, time + Number(row.updated_at > row.created_at));
     }
   }
 

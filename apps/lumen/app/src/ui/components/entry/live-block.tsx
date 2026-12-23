@@ -55,7 +55,8 @@ const Say = ({ children }: { children: ReactNode }) => <p className="m-0 text-mu
 export function LiveView({ block: { kind, source } }: { block: LiveBlock }) {
   const { t, language, errorMessage, collectionName } = useI18n();
   const box = useRef<HTMLDivElement>(null);
-  const live = useLiveRecords(source.id, useSeen(box));
+  const seen = useSeen(box);
+  const live = useLiveRecords(source.id, seen);
   const { collection, columns, rows, ready } = live;
   const missing = collection && namedColumns(source).find((key) => !columns.some((column) => column.key === key));
   const shown = useMemo(() => missing === undefined ? filterRows(rows, columns, source.filters) : NONE, [rows, columns, source.filters, missing]);
@@ -66,13 +67,13 @@ export function LiveView({ block: { kind, source } }: { block: LiveBlock }) {
   const [left, setLeft] = useState(0);
   const props = collection && { onLeft: setLeft, collection, columns, source, rows: shown, all: rows.length, name };
   return (
-    <div ref={box} className="min-w-0 space-y-2" aria-busy={!say && !ready}>
+    <div ref={box} className="min-w-0 space-y-2" aria-busy={seen && !say && !ready}>
       {say ? <Say>{say}</Say> : !ready || !props ? <div className="h-16" />
         : kind === 'records' ? <RecordsTable {...props} /> : kind === 'number' ? <NumberView {...props} /> : <UpcomingList {...props} />}
       {collection && ready && !say && (
         <p className="m-0 flex flex-wrap gap-x-2 text-muted-foreground text-xs">
           {left > 0 && <span>{t('live.more', { n: left.toLocaleString(language) })}</span>}
-          <Link to="/c/$collectionId" params={{ collectionId: collection.id }} search={explorerSearch(kind, source)} className="min-w-0 truncate rounded-sm hover:underline focus-visible:ring-2 focus-visible:ring-ring">{name}</Link>
+          <Link to="/c/$collectionId" params={{ collectionId: collection.id }} search={explorerSearch(kind, source)} className="min-w-0 truncate rounded-sm hover:underline">{name}</Link>
           <span>{t('live.read', { time: new Intl.DateTimeFormat(dateLocale(language), { hour: '2-digit', minute: '2-digit' }).format(live.readAt) })}</span>
         </p>
       )}

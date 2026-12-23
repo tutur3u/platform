@@ -13,7 +13,7 @@ export function timeAnswer(now: () => number = () => performance.now()) {
       wordMs = since();
       startMs ??= wordMs;
     },
-    done(tokens: { inputTokens?: number; outputTokens?: number; contextTokens?: number }): AnswerSpeed {
+    done(tokens: Omit<AnswerSpeed, 'startMs' | 'wordMs' | 'totalMs'>): AnswerSpeed {
       return { startMs, wordMs, totalMs: since(), ...tokens };
     },
   };

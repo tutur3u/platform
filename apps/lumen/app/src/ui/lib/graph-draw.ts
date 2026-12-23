@@ -37,6 +37,8 @@ export interface Scene {
   fade: number;
   /** The record someone chose, ringed until they let go of it. */
   selected?: string;
+  /** What is part of the chosen one, ringed with it. */
+  parts?: ReadonlySet<string> | null;
   /** Links a model suggested and nobody has confirmed yet. */
   suggested: { source: PlacedNode; target: PlacedNode }[];
   /** The icon of each collection. */
@@ -75,7 +77,7 @@ function measure(context: CanvasRenderingContext2D, text: string) {
 }
 
 export function drawGraph(context: CanvasRenderingContext2D, ink: Ink, scene: Scene) {
-  const { layout, near, camera, size, collapsed, order, active, matches, focus, fade, selected, glyphs, hideLoose } = scene;
+  const { layout, near, camera, size, collapsed, order, active, matches, focus, fade, selected, parts, glyphs, hideLoose } = scene;
   const { arriving = 1 } = layout;
   const at = (point: { x: number; y: number }) => project(camera, size, point);
   const visible = ({ x, y }: { x: number; y: number }, room: number) => x > -room && y > -room && x < size.width + room && y < size.height + room;
@@ -174,6 +176,7 @@ export function drawGraph(context: CanvasRenderingContext2D, ink: Ink, scene: Sc
     const ringed = node ? [node] : matches && matches.size <= 40 ? layout.nodes.filter((item) => matches.has(item.id)) : [];
     const chosen = selected && layout.nodes.find((item) => item.id === selected);
     if (chosen && !ringed.includes(chosen)) ringed.push(chosen);
+    if (parts?.size && !node) ringed.push(...layout.nodes.filter((item) => parts.has(item.id) && !ringed.includes(item)));
     for (const item of ringed) {
       const { x, y } = at(item);
       context.beginPath();
@@ -204,14 +207,14 @@ export const isBright = ({ source, target }: Line, focus: Scene['focus'], node?:
   node ? source === node || target === node : Boolean(focus?.has(source.id) && focus.has(target.id));
 
 function drawLinks(context: CanvasRenderingContext2D, ink: Ink, scene: Scene, node?: PlacedNode) {
-  const { layout, focus, fade, matches, selected } = scene;
+  const { layout, focus, fade, matches, selected, parts } = scene;
   const looks = LINK_LOOKS.map(() => ({ inner: new Path2D(), outer: new Path2D(), hub: new Path2D(), bright: new Path2D() }));
   const { hubs } = layout;
   const changed = { added: new Path2D(), removed: new Path2D() };
   for (const edge of layout.edges) {
     const look = looks[edge.style ?? 0]!;
     const hub = [edge.source.id, edge.target.id].find((id) => hubs.has(id));
-    traceLink(isBright(edge, focus, node) || (hub && hub === selected) ? look.bright : edge.state ? changed[edge.state] : isTogether(layout, edge) ? look.inner
+    traceLink(isBright(edge, focus, node) || (hub && hub === selected) || (parts?.has(edge.source.id) && (edge.target.id === selected || parts.has(edge.target.id))) ? look.bright : edge.state ? changed[edge.state] : isTogether(layout, edge) ? look.inner
       : hub ? look.hub : look.outer, scene, edge);
   }
   // Many lines crossing get fainter, so the points stay in front.

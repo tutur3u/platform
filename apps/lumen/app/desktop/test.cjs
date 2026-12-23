@@ -3,11 +3,11 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const {join} = require('node:path')
 const {tmpdir} = require('node:os')
-const {spawn} = require('node:child_process')
+const {spawn,execFileSync} = require('node:child_process')
 const {once} = require('node:events')
 const {setTimeout:delay} = require('node:timers/promises')
-const {launch,stablePort} = require('./service.cjs')
-const {allowed,exported,external} = require('./policy.cjs')
+const {PLAIN,launch,stablePort} = require('./service.cjs')
+const {allowed,exported,external,switched} = require('./policy.cjs')
 const binary = join(__dirname,'lumen-darwin-arm64')
 const fresh = ()=>fs.mkdtempSync(join(tmpdir(),'nightly-'))
 function gone(pid) {
@@ -24,6 +24,11 @@ test('only the page\'s own exports and plain https links leave the window',()=>{
   for(const u of ['blob:https://example.com/id',base+'/file','blob:'+base+'0/id',undefined]) assert(!exported(u,base))
   assert(external('https://tuturuuu.com/download'))
   for(const u of ['http://example.com','file:///etc/passwd','lumen://open','https://user@example.com','javascript:alert(1)','']) assert(!external(u))
+})
+test('an installed app accepts no switches',()=>{
+  assert(!switched(['/Applications/Lumen.app/Contents/MacOS/Lumen']))
+  assert(!switched(['Lumen','/tmp/a-file']))
+  for(const arg of ['--remote-debugging-port=9222','--remote-debugging-pipe','-remote-debugging-port=9222','--inspect','--renderer-cmd-prefix=/tmp/x','-e']) assert(switched(['Lumen','a',arg]))
 })
 test('a public start is empty and keeps its address across restarts',async t=>{
   const root=fresh()
@@ -88,6 +93,48 @@ test('independent service, edited task, failed candidate and restart',async t=>{
   assert((await other.api('/meta')).version)
   assert.equal(await control.stop(),0)
   gone(other.pid)
+})
+test('the guardian runs without Electron and its mode does not reach the service',async t=>{
+  const run=launch(fresh(),binary)
+  t.after(()=>run.stop().then(()=>{}))
+  const {pid}=await run.ready
+  const ps=(...args)=>execFileSync('/bin/ps',args,{encoding:'utf8'})
+  const guard=ps('-o','ppid=','-p',String(pid)).trim()
+  assert(ps('-o','command=','-p',guard).startsWith([binary,...PLAIN,''].join(' ')+join(__dirname,'guardian.cjs')))
+  assert.match(ps('-Eww','-o','command=','-p',guard),/ BUN_BE_BUN=1/)
+  assert.doesNotMatch(ps('-Eww','-o','command=','-p',String(pid)),/BUN_BE_BUN/)
+  assert.equal(await run.stop(),0)
+  gone(pid)
+})
+test('the guardian takes no settings from the folder it starts in or from the home folder',async t=>{
+  // A disposable service has its own folder as home.
+  const root=fresh(),cwd=join(root,'cwd'),ran=join(root,'ran'),probe=join(root,'probe.cjs')
+  fs.mkdirSync(cwd,{mode:0o700})
+  const plant=(file,name)=>{
+    const code=join(root,name+'.cjs')
+    fs.writeFileSync(code,`require('fs').appendFileSync(${JSON.stringify(ran)},'${name} ')`)
+    fs.writeFileSync(file,`preload = [${JSON.stringify(code)}]\n`)
+  }
+  const traces=()=>{try {return fs.readFileSync(ran,'utf8')} catch {return ''} finally {fs.rmSync(ran,{force:true})}}
+  fs.writeFileSync(join(cwd,'.env'),'PLANTED=yes\n')
+  fs.writeFileSync(probe,"console.log(process.env.PLANTED ?? 'clean')")
+  const start=(...how)=>execFileSync(binary,[...how,probe],{cwd,encoding:'utf8',env:{HOME:root,PATH:'/usr/bin:/bin',BUN_BE_BUN:'1'}}).trim()
+  for(const [file,name] of [[join(cwd,'bunfig.toml'),'folder'],[join(root,'.bunfig.toml'),'home']]) {
+    plant(file,name)
+    t.diagnostic(`${name}, without the switches: ${start()} ${traces()}`)
+    assert.equal(start(...PLAIN),'clean')
+    assert.equal(traces(),'')
+    if(name==='folder') {
+      assert.equal(start(),'yes')
+      assert.equal(traces(),'folder ')
+    }
+  }
+  const run=launch(root,binary)
+  t.after(()=>run.stop().then(()=>{}))
+  const {pid}=await run.ready
+  assert.equal(await run.stop(),0)
+  gone(pid)
+  assert.equal(traces(),'')
 })
 test('owner SIGKILL closes private pipe and reaps group',async t=>{
   const owner=spawn(process.execPath,['-e',`

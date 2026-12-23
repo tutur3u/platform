@@ -1,19 +1,25 @@
 import { liveText } from '../llm/live-text';
 import { redactStoredText } from '../secrets/redact';
-import type { ActivityStep, ChatActivity, ThinkingKind, ThinkingMode } from './types';
+import type { ActivityNow, ActivityStep, ChatActivity, ThinkingKind, ThinkingMode } from './types';
 
 /** The most thinking kept with an answer. A model on this computer can write far more than anyone reads. */
 export const THINKING_LIMIT = 8_000;
 
 /** Keep the execution record structured. Provider messages, prompts and tool arguments never enter it. */
 export function trackActivity(mode: ThinkingMode, publish: (step: ActivityStep) => void,
-  think?: (text: string, kind: ThinkingKind) => void, now = Date.now) {
+  think?: (text: string, kind: ThinkingKind) => void, now = Date.now, tell: (now: ActivityNow) => void = () => {}) {
   const activity: ChatActivity = { mode, steps: [] };
   const started = now();
   function mark(kind: ActivityStep['kind'], count?: number, of?: number) {
     const step = { kind, elapsedMs: Math.max(0, now() - started), count, of };
     activity.steps.push(step);
     publish(step);
+  }
+  /** Where the records of an answer are. Said to the page only, as the record keeps the number of all. */
+  function places(records: readonly { collectionId: string }[]) {
+    const counts = new Map<string, number>();
+    for (const { collectionId: id } of records) counts.set(id, (counts.get(id) ?? 0) + 1);
+    if (counts.size) tell({ places: [...counts].map(([id, count]) => ({ id, count })).sort((a, b) => b.count - a.count) });
   }
   function summary(value: string, reasoningTokens?: number) {
     const text = redactStoredText(value).trim().slice(0, 1800);
@@ -51,5 +57,5 @@ export function trackActivity(mode: ThinkingMode, publish: (step: ActivityStep) 
     if (thought.left) thought.live.end();
     if (activity.thinking) activity.thinking.ms = Math.max(0, (word ?? now()) - thought.began);
   }
-  return { activity, mark, summary, thinking, answering, answered };
+  return { activity, mark, tell, places, summary, thinking, answering, answered };
 }

@@ -54,6 +54,11 @@ beforeAll(() => {
   // Without this change the copy would use the real ledger of whoever runs the tests.
   if (after === before) throw new Error('The folder of the runner could not be replaced');
   writeFileSync(files, after);
+  // An invented computer, because a virtual Mac does not say what kind it is.
+  const machine = join(copy, 'tools/benchmark/computer.ts'), own = readFileSync(machine, 'utf8');
+  const invented = own.replace("computerIn(run('/usr/sbin/system_profiler', ['SPHardwareDataType']))", "computerIn('  Model Name: Mac mini\\n  Chip: Apple M9\\n  Memory: 64 GB\\n')");
+  if (invented === own) throw new Error('The description of the computer could not be replaced');
+  writeFileSync(machine, invented);
   writeFileSync(results, JSON.stringify({ format: 1, testSets: [], results: [], corrections: [] }));
   for (const [name, text] of [['key', key], ['wrong-key', wrongKey], ['cases.json', JSON.stringify({ version: TEST_SET.version, cases: hidden })]] as const) writeFileSync(join(home, name), text, { mode: 0o600 });
   // Published results are compared with the last commit, so the copy needs one.
@@ -96,7 +101,7 @@ const idIn = (text: string) => /^Test (\S+)$/m.exec(text)?.[1] ?? '';
 const published = () => JSON.parse(readFileSync(results, 'utf8')) as BenchmarkFile;
 const privately = ['--private-cases', join(home, 'cases.json')];
 
-// Open models are only tested on a Mac, whose kind goes into the result.
+// Open models are only tested on a Mac. The other commands that ask macOS something run for real.
 test.skipIf(process.platform !== 'darwin')('a paid and an open model, from the first budget to the page', async () => {
   const paid = ['--key-file', join(home, 'key'), ...privately], begin = ['run', 'paid', '--model', 'gpt-6-luna', '--language', 'en', ...paid];
   check(await run(...begin), 1, 'no spending ledger');

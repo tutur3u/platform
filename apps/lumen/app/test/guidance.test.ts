@@ -82,7 +82,7 @@ test('a finished record gets no work, only what is still open around it', async 
 
 test('an empty record has nothing to say', async () => {
   const [note] = add('default-notes', { title: 'Blank' });
-  expect(await read(note!)).toEqual({ finished: false, facts: [], questions: [], ids: [note!.id], ai: null });
+  expect(await read(note!)).toEqual({ insights: [], away: [], finished: false, facts: [], questions: [], ids: [note!.id], ai: null });
 });
 
 test('"not now" survives a restart and ends when the fact changes', async () => {

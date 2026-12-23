@@ -9,6 +9,7 @@ import { useI18n } from '../i18n';
 import { connectedQuery } from '../routes/profile/fill-api';
 import { DateText } from './date-text';
 import { Loading } from './loading';
+import { OrganizationLinks } from './organization-links';
 import { Panel } from './panel';
 import { RecordLink } from './record-link';
 
@@ -40,6 +41,7 @@ export function ProfileConnected({ organization }: { organization?: Organization
               {root && <Button asChild size="sm" variant="outline"><Link to="/graph" search={{ focus: root.id }}><Waypoints aria-hidden="true" />{t('connected.graph')}</Link></Button>}
             </div>
           </>}
+      {organization && <OrganizationLinks key={organization.id} organization={organization} />}
     </Panel>
   );
 }

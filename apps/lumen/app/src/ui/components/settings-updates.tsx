@@ -20,6 +20,8 @@ import { toast } from '@tuturuuu/ui/sonner';
 import { Switch } from '@tuturuuu/ui/switch';
 import { api } from '../api';
 import { useI18n } from '../i18n';
+import { unsentMessage } from '../lib/unsent';
+import { watchWork } from '../lib/unsaved-work';
 import { settingsQuery, updateQuery, type UpdateStatus, useSaveSettings } from '../settings-api';
 import { desktopBridge, DesktopUpdates } from './desktop-updates';
 import { DesktopNotice, DesktopSetupRow } from './desktop-setup';
@@ -121,7 +123,15 @@ function UpgradeDialog({ available, open, onOpenChange }: {
 
 /** Manual checks also publish to this cache. No check runs until the preference is known. */
 export function UpdateNotice() {
+  if (desktopBridge()) return <UnsavedWork />;
   return standalone ? null : <CheckoutNotice />;
+}
+
+/** The app asks this before it quits, so text that is not saved or sent yet is not lost without a word. */
+function UnsavedWork() {
+  const client = useQueryClient();
+  useEffect(() => watchWork(client, unsentMessage), [client]);
+  return null;
 }
 
 function CheckoutNotice() {

@@ -94,7 +94,7 @@ function Bucket({ name, entries, format, onOpen }: { name: string; entries: Entr
   const sums = totals(entries);
   return (
     <details className="rounded-xl border bg-card" onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary className="cursor-pointer rounded-xl p-4 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring">
+      <summary className="cursor-pointer rounded-xl p-4 hover:bg-muted">
         <strong className="break-words">{name}</strong> · {t('fin.rows', { n: entries.length })}
         <span className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-sm tabular-nums">
           {SUMS.map((key) => <span key={key}><span className="text-muted-foreground">{t(`fin.${key}`)}</span> {format(sums[key])}</span>)}
@@ -108,7 +108,7 @@ function Bucket({ name, entries, format, onOpen }: { name: string; entries: Entr
               <li key={record.id} className="flex flex-wrap justify-between gap-2 border-t p-4 text-sm">
                 <div className="min-w-0 break-words">
                   <button type="button" onClick={() => onOpen(record)}
-                    className="rounded-sm text-left font-medium hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{title || t('fin.untitled')}</button>
+                    className="rounded-sm text-left font-medium hover:underline">{title || t('fin.untitled')}</button>
                   <p className="text-muted-foreground"><DateText value={date} /> · {category || t('fin.other')}</p>
                   {(account || to_account) && <p>{account}{kind === 'transfer' && to_account ? <> → {to_account}</> : null}</p>}
                 </div>

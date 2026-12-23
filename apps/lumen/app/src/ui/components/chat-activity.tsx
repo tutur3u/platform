@@ -3,8 +3,10 @@ import { Button } from '@tuturuuu/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@tuturuuu/ui/popover';
 import { memo, useState } from 'react';
 import { plainText } from '../../domain/plain-text';
-import type { ActivityStep, ChatActivity, ChatTurn, ThinkingMode } from '../../chat/types';
+import type { ChatActivity, ChatTurn, ThinkingMode } from '../../chat/types';
 import { useI18n } from '../i18n';
+import { finishedRows } from '../lib/step-rows';
+import { StepRows, type Who } from './step-rows';
 import './chat-activity.css';
 
 const modes = { standard: Zap, summary: Brain, research: ListChecks };
@@ -42,22 +44,7 @@ export function ThinkingPicker({ value, onChange, disabled }: {
   );
 }
 
-export function StepList({ steps }: { steps: ActivityStep[] }) {
-  const { t, language } = useI18n();
-  const format = new Intl.NumberFormat(language, { maximumFractionDigits: 2 });
-  return (
-    <ol className="chat-step-list">
-      {steps.map((step) => (
-        <li key={step.kind}>
-          <span>{t(`activity.${step.kind}`, { n: step.count ?? 0 })}</span>
-          <time dateTime={`PT${step.elapsedMs / 1000}S`}>{t('activity.s', { n: format.format(step.elapsedMs / 1000) })}</time>
-        </li>
-      ))}
-    </ol>
-  );
-}
-
-export function TurnActivity({ activity, title }: { activity: ChatActivity; title?: string }) {
+export function TurnActivity({ activity, who, title }: { activity: ChatActivity; who: Who; title?: string }) {
   const { t, language } = useI18n();
   const elapsed = (activity.steps.at(-1)?.elapsedMs ?? 0) / 1000;
   return (
@@ -65,10 +52,10 @@ export function TurnActivity({ activity, title }: { activity: ChatActivity; titl
       <summary>
         <ChevronRight aria-hidden="true" className="chat-activity-arrow" />
         <span className="truncate">{title || t(`activity.${activity.mode}`)}</span>
-        <span>{t('activity.steps', { n: activity.steps.length })}</span>
+        <span>{t(activity.steps.length === 1 ? 'activity.step' : 'activity.steps', { n: activity.steps.length })}</span>
         <span>{t('activity.s', { n: elapsed.toLocaleString(language, { maximumFractionDigits: 2 }) })}</span>
       </summary>
-      <StepList steps={activity.steps} />
+      <StepRows rows={finishedRows(activity)} who={who} />
       {activity.reasoningTokens !== undefined && <p>{t('activity.tokens', { n: activity.reasoningTokens })}</p>}
       {activity.outline && <p><strong>{t('activity.checklist')}</strong>{activity.outline}</p>}
       {activity.summary && <p><strong>{t('activity.explanation')}</strong>{plainText(activity.summary)}</p>}
@@ -93,7 +80,7 @@ export const ThreadActivity = memo(function ThreadActivity({ turns }: { turns: C
       <PopoverContent align="end" className="max-h-[65dvh] w-96 max-w-[calc(100vw-2rem)] overflow-auto p-3">
         <h3 className="font-semibold text-sm">{t('activity.title')}</h3>
         <p className="my-2 text-muted-foreground text-xs">{t('activity.total', { n: tracked.length, sources: sources.size })}</p>
-        {tracked.reverse().map((turn) => <TurnActivity key={turn.id} activity={turn.activity!} title={turn.question} />)}
+        {tracked.reverse().map((turn) => <TurnActivity key={turn.id} activity={turn.activity!} who={turn} title={turn.question} />)}
       </PopoverContent>
     </Popover>
   );

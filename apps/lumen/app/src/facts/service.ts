@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
+import { forgetFact, rememberFact } from '../chat/given';
 import type { Store } from '../db/store';
 import type { RecordValue } from '../domain/fields';
 import { LumenError } from '../errors';
@@ -106,6 +107,7 @@ export class Facts {
       if (!label || !value) throw new LumenError('invalid_request');
       const id = this.insert(recordId, { field: input.field ?? null, label, value, from, replaces: null });
       this.source(id, input.quote || null);
+      rememberFact(this.db, recordId, value);
     }).immediate();
     return this.read(recordId);
   }
@@ -178,6 +180,7 @@ export class Facts {
         }
         case 'remove':
           this.db.query('DELETE FROM facts WHERE id = ?').run(id);
+          forgetFact(this.db, row.record_id, row.value, this.words(row.record_id), `${row.label}\n${this.store.links.describe(row.record_id)?.title ?? ''}`);
           break;
       }
       this.touch(id);
@@ -319,6 +322,13 @@ export class Facts {
     const saved = this.store.updateRecord(record.id, { ...record.data, ...done, [field.key]: value });
     // Some fields always hold a value. The fact may not say otherwise.
     if (value === null ? factValue(saved.data[field.key]) : factValue(saved.data[field.key]) === factValue(record.data[field.key])) throw new LumenError('fact_needs_value', 409);
+  }
+
+  /** What a record says now, with the facts that are left. */
+  private words(recordId: string) {
+    const { data } = this.db.query('SELECT data FROM records WHERE id = ?').get(recordId) as { data: string };
+    const facts = this.db.query("SELECT value FROM facts WHERE record_id = ? AND state IN ('current', 'past')").all(recordId) as { value: string }[];
+    return [...Object.values(JSON.parse(data) as object).map(String), ...facts.map(({ value }) => value)].join('\n');
   }
 
   private touch(id: string) {

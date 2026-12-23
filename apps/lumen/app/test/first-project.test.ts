@@ -104,7 +104,7 @@ test('a mark that is damaged or names another project hides nothing', async () =
   const garden = await s.add('Garden');
   await s.remove(s.root);
   const good = (s.db().query('SELECT value FROM meta WHERE key = ?').get(MARK) as { value: string }).value;
-  const set = (value: string) => { s.db().query('UPDATE meta SET value = ? WHERE key = ?').run(value, MARK); };
+  const set = (value: string) => { s.db().query('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)').run(MARK, value); };
   for (const wrong of ['', '{broken', 'null', '[]', '7', '"x"', good.replaceAll(s.root, garden.id), good.replace('"deletedAt":', '"was":'), good.replace(/"deletedAt":\d+/, '"deletedAt":"soon"'), good.replace('"name":"General"', '"name":1')]) {
     set(wrong);
     expect([wrong, await s.names()]).toEqual([wrong, ['Personal: General', 'Garden space: Garden']]);
@@ -172,7 +172,8 @@ test('an old tab is refused everywhere and never reaches another project', async
   await s.request(garden.id, NOTES, { data: { title: 'Roses' } });
   await s.remove(s.root);
   const [first, other] = [content(s.home), content(s.folder(garden.id))];
-  const shared = /^\/api\/(preferences|workspaces|deleted-projects|desktop)\b/;
+  // Not part of any project: a pack always opens as a new project of its own.
+  const shared = /^\/api\/(preferences|held|workspaces|deleted-projects|desktop|samples)\b/;
   let asked = 0;
   for (const route of s.app().routes.filter((item) => !shared.test(item.path))) {
     for (const project of [undefined, s.root]) {
@@ -280,3 +281,101 @@ test('the commands that use the first project are refused, and work again once i
   s.reopen();
   // Each command is its own program, which takes longer on a busy computer.
 }, 30_000);
+
+test('once the first project is shown again and used, it does not vanish when another one opens again', async () => {
+  const s = await scope();
+  const garden = await s.add('Garden');
+  const mark = () => s.db().query('SELECT value FROM meta WHERE key = ?').get(MARK);
+  const lose = () => renameSync(s.folder(garden.id), `${s.folder(garden.id)}-lost`);
+  const find = () => renameSync(`${s.folder(garden.id)}-lost`, s.folder(garden.id));
+  await s.remove(s.root);
+  // Nobody used it, and an update only looked whether Lumen works: it is still deleted.
+  lose();
+  expect(await s.names()).toEqual(['Personal: General', 'Garden space: Garden']);
+  for (const path of ['meta', 'collections']) await s.request(undefined, path);
+  find();
+  expect(await s.names()).toEqual(['Garden space: Garden']);
+  // Someone works in it.
+  lose();
+  await s.request(undefined, NOTES, { data: { title: 'Written meanwhile' } });
+  expect(mark()).toBeNull();
+  find();
+  expect(await s.names()).toEqual(['Personal: General', 'Garden space: Garden']);
+  expect(await s.request(undefined, NOTES)).toMatchObject({ total: 2 });
+  // Someone only changes the list in which it stands, in any way.
+  for (const change of [() => s.add('Pond'), () => s.request(undefined, `workspaces/${s.personal}`, { name: 'Home' }, 'PATCH'), () => s.request(undefined, `workspaces/${s.root}/move`, { before: null })]) {
+    await s.remove(s.root);
+    const others = (await s.request<Directory>(undefined, 'workspaces')).workspaces.flatMap((ws) => ws.projects);
+    for (const { id } of others) renameSync(s.folder(id), `${s.folder(id)}-lost`);
+    await change();
+    for (const { id } of others) renameSync(`${s.folder(id)}-lost`, s.folder(id));
+    expect([mark(), (await s.names()).join().includes('General')]).toEqual([null, true]);
+  }
+});
+
+test('an old tab does not change the settings of the deleted project, and other windows keep theirs', async () => {
+  const s = await scope();
+  const garden = await s.add('Garden');
+  const change = (values: object, project?: string) => s.request(project, 'preferences', values, 'PATCH');
+  const saved = () => s.request<Record<string, string>>(undefined, 'preferences');
+  await change({ 'lumen.graph.layout': 'old', 'lumen.theme': 'light' });
+  await s.remove(s.root);
+  const own = `project.${garden.id}.lumen.graph.layout`;
+  // Another window knows the first project's settings too, so its own ones must not fail because of them.
+  expect(await change({ 'lumen.graph.layout': 'new', [`project.${s.root}.lumen.provider`]: 'openai', 'lumen.theme': 'dark', [own]: 'mine' }, garden.id)).toEqual({ ok: true });
+  expect(await saved()).toEqual({ 'lumen.graph.layout': 'old', 'lumen.theme': 'dark', [own]: 'mine' });
+  const { events } = await s.request<{ events: AuditEvent[] }>(undefined, 'workspaces/history');
+  expect(events.filter((event) => event.action === 'PATCH /api/preferences').map((event) => event.entity).sort()).toEqual(['lumen.graph.layout', 'lumen.theme', 'lumen.theme', own].sort());
+  await s.restore(s.root);
+  await change({ 'lumen.graph.layout': 'new' });
+  expect(await saved()).toMatchObject({ 'lumen.graph.layout': 'new' });
+});
+
+test('its workspace keeps a new name and its place when the last other project is moved out', async () => {
+  const s = await scope();
+  const garden = await s.add('Garden');
+  const pond = await s.add('Pond', s.personal);
+  await s.remove(s.root);
+  await s.request(undefined, `workspaces/${s.personal}`, { name: 'Home' }, 'PATCH');
+  await s.request(undefined, `workspaces/${pond.id}/move`, { before: null, workspaceId: garden.workspaceId });
+  expect(await s.names()).toEqual(['Home: ', 'Garden space: Garden Pond']);
+  expect(await s.deleted()).toMatchObject([{ name: 'General', workspace: 'Home' }]);
+  // Left empty, it can be deleted like any other, and comes back with the project.
+  expect(await s.remove(s.personal, 'Home')).toEqual({ ids: [] });
+  expect(await s.names()).toEqual(['Garden space: Garden Pond']);
+  s.reopen();
+  await s.restore(s.root);
+  expect(await s.names()).toEqual(['Home: General', 'Garden space: Garden Pond']);
+});
+
+test('a name given in an older Lumen meanwhile stays, and a mark of the first kind still works', async () => {
+  const s = await scope();
+  const garden = await s.add('Garden');
+  await s.remove(s.root);
+  s.db().query('UPDATE local_projects SET name = ? WHERE id = ?').run('Renamed', s.root);
+  expect(await s.deleted()).toMatchObject([{ name: 'Renamed', workspace: 'Personal' }]);
+  // That name is lent out as well, and comes back.
+  await s.request(undefined, `workspaces/${garden.workspaceId}`, { name: 'Personal' }, 'PATCH');
+  await s.request(undefined, `workspaces/${garden.id}`, { name: 'Renamed' }, 'PATCH');
+  await s.request(undefined, `workspaces/${garden.workspaceId}`, { name: 'Garden space' }, 'PATCH');
+  await s.restore(s.root);
+  expect((await s.names()).sort()).toEqual(['Garden space: Renamed', 'Personal: Renamed']);
+  // Build 53 wrote neither what happens to the workspace nor which names were lent.
+  await s.remove(s.root, 'Renamed');
+  s.db().query("UPDATE meta SET value = json_remove(value, '$.workspaceToo', '$.lent') WHERE key = ?").run(MARK);
+  s.db().query('UPDATE local_projects SET name = ? WHERE id = ?').run('Renamed 2', s.root);
+  expect([await s.names(), (await s.deleted())[0]!.name]).toEqual([['Garden space: Renamed'], 'Renamed']);
+  expect(await s.restore(s.root)).toMatchObject({ name: 'Renamed' });
+});
+
+test('the history of all projects can be read while the first one is deleted, without its other lines', async () => {
+  const s = await scope();
+  const garden = await s.add('Garden');
+  await s.remove(s.root);
+  const { events } = await s.request<{ events: AuditEvent[] }>(garden.id, 'workspaces/history');
+  expect(events.map(({ action, entity }) => [action, entity])).toEqual([['POST /api/workspaces/:id/delete', s.root], ['POST /api/workspaces', null]]);
+  // A record was made there too. That line belongs to the project, not to the list.
+  expect(s.db().query("SELECT count(*) AS n FROM audit_events WHERE action LIKE '%records%'").get()).toEqual({ n: 1 });
+  expect(await s.request(garden.id, 'workspaces/history?q=nothing-like-this')).toMatchObject({ events: [] });
+  expect(await s.request(garden.id, 'workspaces/history/verify')).toMatchObject({ valid: true });
+});

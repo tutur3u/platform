@@ -86,6 +86,19 @@ export class RawStore {
     return { input: this.get(id), duplicate: false };
   }
 
+  /** Takes back an original that was just put, unless something uses it by now. */
+  discard(id: string) {
+    this.db.transaction(() => {
+      const row = this.db.query(`SELECT hash FROM raw_inputs WHERE id = ?1 AND NOT EXISTS (SELECT 1 FROM record_versions WHERE raw_id = ?1)
+        AND NOT EXISTS (SELECT 1 FROM raw_reviews WHERE raw_id = ?1)`).get(id) as { hash: string } | null;
+      if (!row) return;
+      this.db.query('DELETE FROM raw_inputs WHERE id = ?').run(id);
+      const last = this.db.query('DELETE FROM raw_blobs WHERE hash = ?1 AND NOT EXISTS (SELECT 1 FROM raw_inputs WHERE hash = ?1)').run(row.hash).changes;
+      // Inside, so nobody can put the same bytes again in between.
+      if (last) rmSync(this.path(row.hash), { force: true });
+    }).immediate();
+  }
+
   /** Removes what an import that was killed left half written. A new one may be another process at work. */
   clearParts() {
     if (!existsSync(this.directory)) return;

@@ -139,7 +139,7 @@ const fitted = holdsWords(new Map<string, ReturnType<typeof fitTitle> | null>())
  * their whole title; the names of groups come next; the rest uses what is free.
  */
 export function placeNames(measure: Measure, scene: Scene): Name[] {
-  const { layout, near, camera, size, collapsed, loose, matches, focus, selected, active, reserved, untitled, hideLoose, groupName } = scene;
+  const { layout, near, camera, size, collapsed, loose, matches, focus, selected, parts, active, reserved, untitled, hideLoose, groupName } = scene;
   const node = active?.kind === 'node' && !collapsed ? active.node : undefined;
   const around = node && near.get(node.id);
   const names: Name[] = [];
@@ -214,7 +214,7 @@ export function placeNames(measure: Measure, scene: Scene): Name[] {
   const spread = camera.scale * SPACING;
   const close = !collapsed && spread >= 34;
   const listed = matches && matches.size <= 60 && !node && !focus ? matches : undefined;
-  const bright = (item: PlacedNode) => node ? item === node || Boolean(around?.has(item.id)) : Boolean(focus?.has(item.id) || listed?.has(item.id) || item.id === selected);
+  const bright = (item: PlacedNode) => node ? item === node || Boolean(around?.has(item.id)) : Boolean(focus?.has(item.id) || listed?.has(item.id) || item.id === selected || parts?.has(item.id));
   const highlighted = collapsed ? [] : layout.nodes.filter(bright);
   // Names keep off the points that matter: the highlighted ones, or all of them once they are far apart.
   // The middle of a group always counts, since it may be all there is of the group.

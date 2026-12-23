@@ -12,10 +12,10 @@ export function SettingsPage({ children }: { children: ReactNode }) {
   return <InSettings value={true}>{children}</InSettings>;
 }
 
-/** A page's outer box: the full width with one margin. Long text limits its own line length inside. */
-export function Page({ className, ...props }: ComponentProps<'div'>) {
+/** A page's outer box: the full width with one margin. Long text limits its own line length inside. `steady` is for a page with tabs: it is equally wide with a scrollbar and without. */
+export function Page({ className, steady = false, ...props }: ComponentProps<'div'> & { steady?: boolean }) {
   const inside = useContext(InSettings);
-  return <div data-page={inside ? undefined : ''} className={cn('w-full min-w-0', PAGE_X, PAGE_Y, className, inside && 'p-0 md:p-0')} {...props} />;
+  return <div data-page={inside ? undefined : steady ? 'steady' : ''} className={cn('w-full min-w-0', PAGE_X, PAGE_Y, className, inside && 'p-0 md:p-0')} {...props} />;
 }
 
 /** A page's heading. Settings already shows it above the page. */

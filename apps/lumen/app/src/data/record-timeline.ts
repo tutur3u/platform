@@ -1,11 +1,14 @@
 import type { Database } from 'bun:sqlite';
 import type { LinkedRecord } from '../db/links';
+import type { ChangeResult } from '../chat-changes/types';
 import type { Store } from '../db/store';
 import { type Field, type RecordData, type RecordValue, relationIds } from '../domain/fields';
 import { parseWikilinks } from '../domain/wikilinks';
 import { LumenError } from '../errors';
+import { readShare } from '../mind/read-share';
 import { VERSION_COLUMNS, versionValue } from './history';
 import type { RecordVersion } from './history-types';
+import { movedFields } from './moved-fields';
 import type { Author, FieldChange, LinkEntry, RecordSource, RecordTimeline, TimelineEntry, VersionEntry } from './record-timeline-types';
 
 const PAGE = 30;
@@ -60,6 +63,7 @@ export class RecordTimelines {
       WHERE ts < ? OR (ts = ? AND id < ?) ORDER BY ts DESC, id DESC LIMIT ?
     `).all(recordId, recordId, cursor.ts, cursor.ts, cursor.link, PAGE + 1) as LinkRow[];
 
+    const now = movedFields(this.db, recordId);
     const entries: TimelineEntry[] = [];
     let [v, l] = [0, 0];
     while (v + l < PAGE && (v < versions.length || l < links.length)) {
@@ -71,13 +75,14 @@ export class RecordTimelines {
         if (entry) entries.push(entry);
       } else {
         v += 1;
-        entries.push(this.version(version!, versions[v], record));
+        entries.push(this.version(version!, versions[v], record, now));
       }
     }
     const more = v < versions.length || l < links.length;
     const latest = this.db.query('SELECT max(id) AS id FROM record_versions WHERE record_id = ?').get(recordId) as { id: number | null };
+    const share = readShare(this.store, recordId);
     return {
-      entries, latest: latest.id, ...this.names(entries, fields, record.collectionId), sources: this.sources(recordId),
+      entries, latest: latest.id, ...this.names(entries, fields, record.collectionId), sources: this.sources(recordId), ...(share ? { share } : {}),
       next: more ? [v ? versions[v - 1]!.id : cursor.version, l ? links[l - 1]!.ts : cursor.ts, l ? links[l - 1]!.id : cursor.link].join('.') : null,
     };
   }
@@ -88,15 +93,16 @@ export class RecordTimelines {
     const { fields } = this.store.getCollection(record.collectionId);
     // The version before is the one written before it, whatever its time says: a clock can be set back.
     const before = this.db.query(`SELECT ${VERSION_COLUMNS} FROM record_versions WHERE record_id = ? AND id < ? ORDER BY id DESC LIMIT 1`);
+    const now = movedFields(this.db, recordId);
     const entries = (this.db.query(`SELECT ${VERSION_COLUMNS} FROM record_versions WHERE record_id = ? AND ts BETWEEN ? AND ? ORDER BY id DESC`)
       .all(recordId, from, until) as VersionRow[]).map((row) => {
       const previous = before.get(recordId, row.id) as VersionRow | null;
-      return this.version(versionValue(row), previous ? versionValue(previous) : undefined, record);
+      return this.version(versionValue(row), previous ? versionValue(previous) : undefined, record, now);
     });
     return { entries, oldFields: this.names(entries, fields, record.collectionId).oldFields };
   }
 
-  private version(version: RecordVersion, previous: RecordVersion | undefined, record: { createdAt: number; data: RecordData }): VersionEntry {
+  private version(version: RecordVersion, previous: RecordVersion | undefined, record: { createdAt: number; data: RecordData }, now: ReturnType<typeof movedFields>): VersionEntry {
     const changes = version.deleted || !previous ? [] : changedFields(previous.data, version.data);
     const first = !previous && version.baseVersion == null && !version.deleted && Math.abs(version.ts - record.createdAt) < 5 * TOGETHER;
     const kind = version.kind === 'baseline' ? 'baseline'
@@ -107,7 +113,7 @@ export class RecordTimelines {
     const from = kind === 'restored' && version.baseVersion != null
       ? this.db.query('SELECT ts FROM record_versions WHERE id = ? AND record_id = ?').get(version.baseVersion, version.recordId) as { ts: number } | null
       : null;
-    const restores = version.deleted ? [] : changedFields(record.data, version.data).map((change) => change.key);
+    const restores = version.deleted ? [] : changedFields(record.data, now(version)).map((change) => change.key);
     return {
       type: 'version', id: version.id, ts: version.ts, kind, author: this.author(version, changes),
       // A restore of a deleted record compares with nothing, so it lists no fields.
@@ -116,6 +122,7 @@ export class RecordTimelines {
       source: version.kind === 'process' && version.rawId ? this.original(version.rawId) : null,
       lens: kind === 'lens' && version.lens ? { id: version.lens.id, name: version.lens.name } : null,
       restores: restores.length ? restores : null,
+      ...(version.kind === 'chat' && { chat: this.message(version) }),
     };
   }
 
@@ -127,6 +134,8 @@ export class RecordTimelines {
     if (version.kind === 'baseline') return null;
     if (version.actor === 'import') return { who: 'import' };
     if (version.actor === 'system') return { who: 'lumen' };
+    // Written because the person said so in a chat, or pressed a button there.
+    if (version.kind === 'chat') return { who: 'user' };
     // Edits by a person also carry the last model's name, so only a model's own version names one.
     if (version.actor === 'model') return version.model === 'mcp' ? { who: 'app' } : { who: 'model', model: version.model ?? null };
     if (version.fields == null && version.baseVersion == null) return null;
@@ -135,6 +144,14 @@ export class RecordTimelines {
       && !this.audited('PUT /api/records/:id', version.recordId, `version:${version.id}`)) return null;
     if (version.baseVersion == null && this.keptByItself(version.recordId)) return { who: 'lumen' };
     return { who: 'user' };
+  }
+
+  /** The message a version came from, while its chat is still there. */
+  private message(version: RecordVersion): VersionEntry['chat'] {
+    const rows = this.db.query(`SELECT i.thread_id AS threadId, coalesce(c.receipt_for, c.id) AS turnId, i.result FROM learning_items i JOIN chat_turns c ON c.id = i.turn_id
+      WHERE i.kind = 'marker' AND i.key LIKE 'change:%' AND instr(i.result, ?)`).all(JSON.stringify(version.recordId)) as { threadId: string; turnId: string; result: string }[];
+    const row = rows.find(({ result }) => (JSON.parse(result) as ChangeResult).made.some((op) => op.op !== 'link' && op.version === version.id));
+    return row ? { threadId: row.threadId, turnId: row.turnId } : null;
   }
 
   private fromFile(recordId: string) {
@@ -202,8 +219,10 @@ export class RecordTimelines {
 
   /** Whether the person accepted what a chat taught, or Lumen kept it by itself. An item undone before that was stored does not say. */
   private learnedBy(id: string | null): Author | null {
-    const item = id && this.db.query("SELECT status, json_extract(result, '$.auto') AS auto FROM learning_items WHERE id = ?").get(id) as { status: string; auto: number | null } | null;
+    const item = id && this.db.query("SELECT status, kind, json_extract(result, '$.auto') AS auto FROM learning_items WHERE id = ?").get(id) as { status: string; kind: string; auto: number | null } | null;
     if (!item) return null;
+    // A change from a chat is made only by a press on its card, also when it was undone later.
+    if (item.kind === 'marker') return { who: 'user' };
     if (item.status === 'auto' || item.auto === 1) return { who: 'lumen' };
     return item.status === 'accepted' || item.auto === 0 ? { who: 'user' } : null;
   }

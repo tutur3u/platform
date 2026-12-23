@@ -35,6 +35,8 @@ export class Advisor {
 
   constructor(private readonly services: Services, private readonly memory: GuidanceMemory) {}
 
+  get busy() { return this.working !== null; }
+
   /** What is known without asking. Null when the record is finished, or has a title and nothing else to go by. */
   state(record: StoredRecord, context: Context): AdviceState | null {
     if (context.finished || SAID.includes(record.collectionId)) return null;
@@ -58,10 +60,12 @@ export class Advisor {
       return [{ ...item, kind: item.kind as Advice['kind'], basis: basis.flatMap((found) => found ?? []), target: target ?? undefined }];
     };
     const working = this.working?.id === record.id ? this.working : null;
+    // The cost limit stops cloud models only, so one on this computer goes on within the number of requests.
+    const free = ai.state === 'waiting' && ai.costReached && ai.usedToday < ai.limit && model?.place === 'device';
     return {
       model, error, working: Boolean(working), asked: working?.model ?? (error ? problem!.model : null),
       // `needs_key` is about the model for questions. Suggestions can have another one, so its own key counts.
-      auto: Boolean(model && this.alone(model) && !generation.waitsForKey(model.provider)) && settings.running && (ai.state === 'ready' || ai.state === 'needs_key') && !current && !error && !this.working,
+      auto: Boolean(model && this.alone(model) && !generation.waitsForKey(model.provider)) && settings.running && (ai.state === 'ready' || ai.state === 'needs_key' || free) && !current && !error && !this.working,
       over: ai.usedToday >= ai.limit,
       result: advice ? { model: advice.model, provider: advice.provider, place: advice.place, at: advice.at, old: !current, items: advice.items.flatMap(show), questions: advice.questions } : null,
     };
@@ -93,6 +97,7 @@ export class Advisor {
       watched();
       // The model for questions can become another one while this waits for its key.
       if (shown.auto && !this.alone(model)) throw new LumenError('suggest_model_changed', 409);
+      if (shown.auto && mind.overCost(model)) throw new LumenError('generation_busy', 409);
     };
     const version = versionOf(record.data);
     const { answers, advice } = this.memory.read(record.id);
@@ -109,7 +114,7 @@ export class Advisor {
         const { text } = await this.send(() => {
           still();
           return generation.workspaceText({
-            provider: model.provider, model: model.model, operation: 'process', background: true, asks: !shown.auto, system: request.system, prompt: request.prompt, format: FORMAT, effort: 'low', still, kept: unerased, charged: () => { charged = true; },
+            provider: model.provider, model: model.model, operation: 'process', background: true, asks: !shown.auto, system: request.system, prompt: request.prompt, format: FORMAT, effort: 'low', still, kept: unerased, charged: (cost, about) => { charged = true; if (shown.auto) mind.spent(cost, about); },
           }, signal);
         }, Boolean(shown.auto));
         signal.throwIfAborted();
@@ -129,6 +134,8 @@ export class Advisor {
           return;
         }
         const code = error instanceof LumenError ? error.code : 'generation_failed';
+        // The cost limit was reached while it waited. The page says that by itself, and it may ask again tomorrow.
+        if (shown.auto && code === 'generation_busy' && mind.overCost(model)) return;
         this.problems.set(record.id, { version, code, model });
         // Nothing was sent when the model was busy or changed, its saved key could not be used, or a record is gone.
         if (!UNSENT.has(code) && !stoppedByKey(code)) mind.failed();

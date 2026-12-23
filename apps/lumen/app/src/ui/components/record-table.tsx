@@ -21,6 +21,8 @@ export interface RecordTableProps {
   fill: boolean;
   /** In the order to show them. */
   records: StoredRecord[];
+  /** How deep a record stands below the one it is part of. */
+  depths?: ReadonlyMap<string, number>;
   groups?: ListGroup<StoredRecord>[];
   onToggleGroup?: (key: string) => void;
   /** A field's key, with a leading minus for the last or highest first. */
@@ -35,6 +37,9 @@ export interface RecordTableProps {
   onSave: (record: StoredRecord, changes: Changes) => Promise<boolean>;
   onTag: (tag: string) => void;
 }
+
+/** Room before the name of a part. Deeper ones stand like the last. */
+const INDENT = [undefined, 'pl-9', 'pl-15', 'pl-21'];
 
 export function RecordTable(props: RecordTableProps) {
   const { collection, records, sort, selection, highlighted, activeId } = props;
@@ -134,7 +139,7 @@ export function RecordTable(props: RecordTableProps) {
             <th key={header.id} scope="col" aria-sort={sorted} className={cn('h-10 whitespace-nowrap border-b px-3 text-left align-middle font-medium text-muted-foreground', header.id === primary && 'list-pinned list-pinned-title')}>
               <button
                 type="button"
-                className="group/sort inline-flex items-center gap-1 rounded-sm hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="group/sort inline-flex items-center gap-1 rounded-sm hover:text-foreground"
                 onClick={() => props.onSort(sorted === 'ascending' ? `-${header.id}` : sorted ? undefined : header.id)}
               >
                 <table.FlexRender header={header} />
@@ -157,7 +162,7 @@ export function RecordTable(props: RecordTableProps) {
           >
             {row.getAllCells().map((cell) => (
               <td key={cell.id} className={cn('max-w-[16rem] 2xl:max-w-[28rem] border-b px-3 py-1 align-middle',
-                (cell.column.id === 'select' || cell.column.id === primary) && 'list-pinned', cell.column.id === primary && 'list-pinned-title max-sm:max-w-[10rem]')}>
+                (cell.column.id === 'select' || cell.column.id === primary) && 'list-pinned', cell.column.id === primary && 'list-pinned-title max-sm:max-w-[10rem]', cell.column.id === primary && INDENT[Math.min(props.depths?.get(row.id) ?? 0, INDENT.length - 1)])}>
                 {row.original.synthetic && cell.column.id === primary ? (
                   <div className="flex min-w-0 items-center gap-2">
                     <table.FlexRender cell={cell} />

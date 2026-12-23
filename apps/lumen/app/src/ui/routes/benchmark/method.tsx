@@ -1,33 +1,52 @@
-import { CircleHelp, EyeOff, History, ListChecks, MessageCircleQuestion, Scale, Split } from '@tuturuuu/icons/lucide';
+import { Button } from '@tuturuuu/ui/button';
 import { EXAMPLES } from '../../../benchmark/examples';
-import type { BenchmarkLanguage } from '../../../benchmark/format';
+import type { BenchmarkLanguage, BenchmarkTestSet } from '../../../benchmark/format';
+import type { BenchmarkResult } from '../../../benchmark/format';
 import { useI18n } from '../../i18n';
 
-const POINTS = [
-  ['cases', MessageCircleQuestion], ['hidden', EyeOff], ['score', ListChecks], ['wrong', Split], ['tie', Scale], ['keep', History], ['unknown', CircleHelp],
-] as const;
+const POINTS = ['cases', 'hidden', 'score', 'wrong', 'tie', 'keep', 'unknown'] as const;
+
+/** What someone has to know to compare two scores. */
+export function Reading({ results, testSet, language, onLocal }: { results: readonly BenchmarkResult[]; testSet: BenchmarkTestSet; language: BenchmarkLanguage; onLocal: () => void }) {
+  const { t, language: shown } = useI18n();
+  const cases = testSet.cases[language], hidden = testSet.privateCases[language];
+  const reasoned = [...new Set(results.filter(({ settings }) => settings.reasoning && settings.reasoning !== 'off').map(({ model }) => model.name))];
+  return (
+    <section aria-labelledby="bench-read" className="space-y-2">
+      <h3 id="bench-read" className="font-semibold">{t('bench.read')}</h3>
+      <ul className="list-disc space-y-1 pl-5 text-muted-foreground">
+        <li>{t(results.every(({ runs }) => runs === 1) ? 'bench.read.once' : 'bench.read.cases', { cases })}</li>
+        <li>{t('bench.read.short')}</li>
+        <li>{t('bench.read.small')}</li>
+        {new Set(results.map(({ settings }) => settings.reasoning)).size > 1 && <li>{t('bench.read.reasoning')}</li>}
+        {reasoned.length > 0 && <li>{t('bench.reasonFirst', { names: new Intl.ListFormat(shown).format(reasoned) })}</li>}
+        <li>{t(results.some(({ model }) => model.open) ? 'bench.speedNote' : 'bench.speedNoteClosed')}</li>
+        {hidden > 0 && <li>{t('bench.read.hidden', { hidden, cases })}</li>}
+        {!results.some(({ model }) => model.open) && <li>{t('bench.read.local', { picks: t('models.picks') })}{' '}
+          <Button type="button" variant="link" size="sm" className="h-auto p-0" onClick={onLocal}>{t('bench.read.localLink')}</Button></li>}
+      </ul>
+    </section>
+  );
+}
 
 /** How the tests work, and a few of their questions. */
 export function Method({ language }: { language: BenchmarkLanguage }) {
   const { t } = useI18n();
   return <>
-    <section aria-labelledby="bench-how" className="space-y-3">
-      <h2 id="bench-how" className="font-semibold text-lg">{t('bench.how')}</h2>
-      <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-        {POINTS.map(([name, Icon]) => <li key={name} className="flex gap-3 rounded-xl border bg-card p-3">
-          <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-          <div className="min-w-0 space-y-0.5">
-            <h3 className="font-medium text-sm">{t(`bench.how.${name}`)}</h3>
-            <p className="text-muted-foreground text-xs">{t(`bench.how.${name}Hint`)}</p>
-          </div>
-        </li>)}
-      </ul>
+    <section aria-labelledby="bench-how" className="space-y-2">
+      <h3 id="bench-how" className="font-semibold">{t('bench.how')}</h3>
+      <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
+        {POINTS.map((name) => <div key={name}>
+          <dt className="font-medium">{t(`bench.how.${name}`)}</dt>
+          <dd className="text-muted-foreground">{t(`bench.how.${name}Hint`)}</dd>
+        </div>)}
+      </dl>
     </section>
-    <section aria-labelledby="bench-examples" className="space-y-3">
-      <h2 id="bench-examples" className="font-semibold text-lg">{t('bench.examples')}</h2>
-      <ul className="grid gap-2 lg:grid-cols-3">
-        {EXAMPLES.filter((item) => item.language === language).map((item) => <li key={item.id} className="space-y-2 rounded-xl border bg-card p-3 text-sm">
-          <h3 className="font-medium">{t(`bench.ex.${item.kind}`)}</h3>
+    <section aria-labelledby="bench-examples" className="space-y-2">
+      <h3 id="bench-examples" className="font-semibold">{t('bench.examples')}</h3>
+      <ul className="grid gap-2 sm:grid-cols-3">
+        {EXAMPLES.filter((item) => item.language === language).map((item) => <li key={item.id} className="space-y-2 rounded-lg bg-muted/50 p-3">
+          <h4 className="font-medium">{t(`bench.ex.${item.kind}`)}</h4>
           <dl lang={language} className="space-y-2 text-xs">
             {([['notes', item.notes], ['question', item.question], ['right', item.needs.map((texts) => texts[0]).join(', ')]] as const).map(([name, value]) => <div key={name}>
               <dt className="text-muted-foreground">{t(`bench.ex.${name}`)}</dt>

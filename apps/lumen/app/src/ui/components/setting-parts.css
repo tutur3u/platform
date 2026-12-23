@@ -40,7 +40,6 @@
 }
 
 .setting-more > summary::-webkit-details-marker { display: none; }
-.setting-more > summary:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .setting-more > summary > svg { width: 1rem; height: 1rem; flex-shrink: 0; color: var(--muted-foreground); }
 .setting-more[open] > summary > svg { transform: rotate(90deg); }
 

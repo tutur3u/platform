@@ -40,7 +40,7 @@ export function readList(lines: string[], from: number): { to: number; items: Mo
     const width = indent(line);
     if (items.length && width >= content) items.at(-1)!.push(dedent(line, content));
     else {
-      const bullet = RULE.test(line) ? null : /^( {0,3})([-*+])([ \t]+)(.*)$/.exec(line);
+      const bullet = RULE.test(line) ? null : /^( {0,3})([-*+])([ \t]+)([^\n]*)$/.exec(line);
       if (bullet && bullet[2] === sign) {
         const space = indent(bullet[3]!.replace(/\t/g, '    '));
         content = bullet[1]!.length + 1 + (space > 4 ? 1 : space);

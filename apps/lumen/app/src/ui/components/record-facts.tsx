@@ -19,7 +19,6 @@ import type { Collection, RecordData, RecordValue, StoredRecord } from '../types
 import { useDates } from './date-text';
 import { FieldInput } from './field-input';
 import { FieldValue, useValueText } from './field-value';
-import { Loading } from './loading';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from './single-line-menu';
 
 const OWN = '-';
@@ -96,8 +95,8 @@ export function RecordFacts({ record, collection }: { record: StoredRecord; coll
     onSettled: () => client.invalidateQueries({ queryKey: ['facts'] }),
     onError: (failure) => toast.error(errorMessage(failure)),
   });
-  if (error) return <p role="alert" className="text-destructive text-sm">{errorMessage(error)}</p>;
-  if (!data) return <Loading />;
+  if (error) return <FactSection><p role="alert" className="text-destructive text-sm">{errorMessage(error)}</p></FactSection>;
+  if (!data) return null;
 
   const { facts } = data;
   const [current, past] = [facts.filter((fact) => fact.state === 'current'), facts.filter((fact) => fact.state !== 'current')];
@@ -216,9 +215,12 @@ export function RecordFacts({ record, collection }: { record: StoredRecord; coll
       </li>
     );
   };
+  // Without any fact, one small button is enough.
+  if (!facts.length && mode !== 'add') return (
+    <Button size="sm" variant="outline" className="h-7 border-dashed text-muted-foreground" title={t('facts.none')} onClick={() => open('add')}><Plus aria-hidden="true" />{t('facts.add')}</Button>
+  );
   return (
-    <div className="space-y-3">
-      {!facts.length && mode !== 'add' && <p className="text-muted-foreground text-sm">{t('facts.none')}</p>}
+    <FactSection>
       {current.length > 0 && <ul className="divide-y">{current.map(row)}</ul>}
       {mode === 'add' ? form() : <Button size="sm" variant="outline" onClick={() => open('add')}><Plus aria-hidden="true" />{t('facts.add')}</Button>}
       {past.length > 0 && <details className="text-sm" open={past.some((fact) => fact.id === values.fact) || undefined}>
@@ -235,8 +237,14 @@ export function RecordFacts({ record, collection }: { record: StoredRecord; coll
           <span>{t('facts.checkScope', { name: collectionName(collection) })}</span>
         </div>
       )}
-    </div>
+    </FactSection>
   );
+}
+
+function FactSection({ children }: { children: ReactNode }) {
+  const { t } = useI18n();
+  const id = useId();
+  return <section aria-labelledby={id} data-record-part="facts" tabIndex={-1} className="space-y-3 outline-none"><h3 id={id} className="font-semibold text-sm">{t('facts.title')}</h3>{children}</section>;
 }
 
 /** Since when, learned when, from where and when it was last checked. */

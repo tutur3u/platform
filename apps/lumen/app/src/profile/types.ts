@@ -21,6 +21,9 @@ export const isModelField = (field: FillField, kind: FillKind): field is ModelFi
 
 export { ORGANIZATIONS };
 export const STATUSES = ['active', 'planned', 'inactive'] as const;
+/** What an organization is to the person. An empty one is `member`: they belong to it. */
+export const RELATIONSHIPS = ['member', 'client', 'partner', 'supplier', 'other'] as const;
+export type Relationship = (typeof RELATIONSHIPS)[number];
 
 /** Datasets that are never read for this. Money is nobody's profile, and the profile itself is given apart. A dataset about money
  * that the person made is read like any other, and the page says so. */
@@ -90,14 +93,25 @@ export interface ConnectedList {
   items: Connected[];
 }
 
-export interface Organization { id: string; name: string; data: RecordData }
+/** Records that name an organization and are not linked to it. `total` can be more than the ones that are named here. */
+export interface Unlinked { total: number; items: LinkedRecord[] }
+/** A link that was just made, as it was then, so taking it back never takes one that somebody changed since. */
+export interface MadeLink { id: string; revision: number }
+
+export interface Organization {
+  id: string; name: string; data: RecordData; relationship: Relationship;
+  /** The other organization that this one is part of. What the person is to one says nothing about the other. */
+  parent: string | null;
+}
+/** Whether the person belongs to it. A client, a partner or a supplier is never taken for an organization of theirs. */
+export const isOwn = ({ relationship }: Pick<Organization, 'relationship'>) => relationship === 'member';
 /** Which organization this project is about: the primary one, none, or a chosen one by its id. */
 export type ProjectChoice = 'primary' | 'none' | (string & {});
 export interface OrganizationList {
   organizations: Organization[];
   primary: string | null;
   project: ProjectChoice;
-  /** The one chosen for this project was deleted, so none is used until the person chooses again. */
+  /** The one chosen for this project was deleted or is not theirs any more, so none is used until the person chooses again. */
   gone?: boolean;
   /** The one whose facts go into prompts here. */
   current: string | null;
@@ -113,9 +127,11 @@ export interface Candidate {
   /** The same name as it was written elsewhere. */
   spellings: string[];
   reasons: Reason[];
-  /** Organizations of the person that may be this one under another name. */
+  /** Organizations in the dataset that may be this one under another name. */
   like: string[];
+  /** The person said "client or partner" before there was a place for those, so they can say which now. */
+  partner?: true;
 }
-export const ANSWERS = ['no', 'partner'] as const;
-export type Answer = (typeof ANSWERS)[number];
-export interface Found { candidates: Candidate[]; answered: { name: string; answer: Answer }[] }
+/** What is kept so Lumen does not ask again. `partner` is from earlier versions, which had no place for a client. */
+export type Answer = 'no' | 'partner';
+export interface Found { candidates: Candidate[]; answered: { name: string; answer: 'no' }[] }

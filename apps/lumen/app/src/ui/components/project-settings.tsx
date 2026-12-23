@@ -9,6 +9,7 @@ import { api } from '../api';
 import { useI18n } from '../i18n';
 import { DeleteProject, RecentlyDeleted, type Target } from './project-delete';
 import { ProjectList } from './project-list';
+import { ProjectStart } from './project-start';
 import { useSamePage } from '../lib/same-page';
 
 export const workspacesQuery = queryOptions({
@@ -55,6 +56,7 @@ export function ProjectSettings() {
       {directory.data && !visible.length && <p className="text-muted-foreground text-sm">{t('spaces.empty')}</p>}
       {directory.data && <ProjectList list={directory.data} shown={visible} href={(id) => projectHref(id, root, page)} onDelete={setTarget}
         onRename={({ id, name }) => setForm({ kind: 'rename', id, name })} onAdd={(workspaceId) => setForm({ kind: 'project', workspaceId })} />}
+      {directory.data && <ProjectStart list={directory.data} />}
       <RecentlyDeleted />
       <Dialog open={Boolean(form)} onOpenChange={(open) => { if (!open) setForm(undefined); }}>
         <DialogContent className="sm:max-w-md" aria-describedby={undefined}>

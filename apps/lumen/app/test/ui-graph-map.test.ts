@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { bubbleRadius, fitBox, frameFocus, isCollapsed, moveCamera, pick, project, step, zoomRange } from '../src/ui/lib/graph-camera';
+import { bubbleRadius, fitBox, fitUnder, fitWhole, frameFocus, isCollapsed, moveCamera, pick, project, step, zoomRange } from '../src/ui/lib/graph-camera';
 import { groupRecords, isProjectName } from '../src/ui/lib/graph-groups';
 import { graphContent, layoutAspect, layoutGraph, nodeRadius } from '../src/ui/lib/graph-layout';
 import { firstRows, groupRows, type LinkRow } from '../src/ui/lib/graph-links';
@@ -189,5 +189,45 @@ describe('what is in focus', () => {
     expect(frames.every((frame) => !frame.loose)).toBe(true);
     expect(frames.some((frame) => frame.hideLoose)).toBe(true);
     expect(frameFocus(layout, new Set(['gone']), size, fit, 52)).toBeUndefined();
+  });
+});
+
+describe('the whole map', () => {
+  const sizes = [[2000, 1100], [1440, 900], [1160, 800], [1000, 900], [800, 700], [390, 844]] as const;
+  const graphs = [[1, 4, 0], [3, 6, 4], [7, 11, 6], [12, 14, 20], [48, 14, 6], [60, 30, 140]] as const;
+  test('nothing of it lies under the bars at the top or the zoom buttons, and it stays large', () => {
+    let gaveWay = 0;
+    for (const [width, height] of sizes) for (const [count, each, loose] of graphs) for (const shape of [width / height, 1.6, 0.6]) for (const fill of [false, true]) {
+      const size = { width, height };
+      const layout = layoutGraph(sample(count, each, loose), { linkedOnly: false, projects, aspect: shape });
+      const view = fitWhole(layout, size, 52, fill);
+      const named = `${width}x${height} ${count}x${each} ${shape} ${fill}`;
+      const parts = [...layout.groups.map((group) => ({ ...project(view, size, group), r: group.r * view.scale })), ...(layout.loose ? [layout.loose].map((box) => ({ ...project(view, size, box), w: box.width * view.scale, h: box.height * view.scale })) : [])];
+      for (const part of parts) {
+        const box = 'r' in part ? [part.x - part.r, part.y - part.r, part.x + part.r, part.y + part.r] : [part.x, part.y, part.x + part.w, part.y + part.h];
+        expect([named, box[0]! >= 0 && box[1]! >= 52 && box[2]! <= width && box[3]! <= height]).toEqual([named, true]);
+        // The buttons reach 88 pixels from the left and 52 from below.
+        const clear = 'r' in part ? Math.hypot(Math.max(0, part.x - 88), Math.max(0, height - 52 - part.y)) >= part.r : part.x >= 88 || part.y + part.h <= height - 52;
+        expect([named, clear]).toEqual([named, true]);
+      }
+      const { scale } = fitUnder(layout.bounds, size, 52);
+      if (view.scale !== scale) gaveWay++;
+      expect([named, view.scale >= scale * 0.88]).toEqual([named, true]);
+    }
+    expect(gaveWay).toBeGreaterThan(0);
+  });
+
+  test('a few records take the space of a maximized map, and a full one is never smaller for it', () => {
+    for (const [width, height] of sizes) for (const [count, each, loose] of graphs) {
+      const size = { width, height };
+      const layout = layoutGraph(sample(count, each, loose), { linkedOnly: false, projects, aspect: width / height });
+      const [plain, full] = [fitWhole(layout, size, 0), fitWhole(layout, size, 0, true)];
+      expect(full.scale).toBeGreaterThanOrEqual(plain.scale);
+      if (count > 1) continue;
+      // As far as somebody can zoom in by hand, or to the edges.
+      const across = layout.groups[0]!.r * 2 * full.scale;
+      expect(full.scale >= 6 || across > Math.min(width, height) * 0.7).toBe(true);
+      expect(full.scale).toBeGreaterThan(plain.scale);
+    }
   });
 });

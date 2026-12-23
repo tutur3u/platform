@@ -1,0 +1,32 @@
+import type { enResult } from './en-result';
+
+/** Kết quả của một lần nhập: thẻ ở Trang chủ và ở trang nguồn dữ liệu. */
+export const viResult: Record<keyof typeof enResult, string> = {
+  'result.title': 'Đã nhập xong',
+  'result.close': 'Đóng',
+  'result.and': '{names} và {n} nguồn khác',
+  'result.byHand': '{n} tệp đã thêm',
+  'result.all': 'Đã đọc cả {n} tệp',
+  'result.allOne': 'Đã đọc tệp',
+  'result.some': 'Đã đọc {read} trên {all} tệp',
+  'result.records': 'Đã thêm {n} bản ghi',
+  'result.recordsOne': 'Đã thêm {n} bản ghi',
+  'result.see': 'Xem bản ghi',
+  'result.linked': 'Đã tạo {n} liên kết',
+  'result.linkedOne': 'Đã tạo {n} liên kết',
+  'result.suggested': '{n} liên kết có thể có đang chờ bạn xem',
+  'result.suggestedOne': '{n} liên kết có thể có đang chờ bạn xem',
+  'result.noLinks': 'Chưa tìm thấy liên kết nào',
+  'result.look': 'Xem thử',
+  'result.cut': 'Chỉ đọc được phần đầu',
+  'result.cutMore': 'và {n} tệp khác',
+  'result.notRead': 'Chưa đọc được',
+  'result.files': 'Xem tệp',
+  'result.image': 'Hình ảnh. Lumen chưa đọc hình ảnh trong thư mục.',
+  'result.media': 'Âm thanh và video. Lumen chưa đọc loại này trong thư mục.',
+  'result.scan': 'Bản quét không có chữ. Cần nhận dạng chữ trước.',
+  'result.over': 'Nhiều tệp hơn số Lumen đọc từ một thư mục.',
+  'result.questions': 'Câu hỏi để bắt đầu',
+  'result.from': 'từ {n} tệp',
+  'result.fromOne': 'từ {n} tệp',
+};

@@ -1,14 +1,14 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import type { AuditInput } from '../src/audit/store';
 import { LumenError } from '../src/errors';
 import type { Fetch } from '../src/net/pinned-fetch';
-import { startServer, TOKEN_HEADER } from '../src/server/server';
-import { newSessionToken } from '../src/server/token';
-import { voiceRoutes, type VoiceServices } from '../src/server/voice-routes';
-import { liveConfig, liveFailure } from '../src/voice/gemini-live';
+import { TOKEN_HEADER } from '../src/server/server';
+import type { VoiceServices } from '../src/server/voice-routes';
+import { plainInstruction } from '../src/live-talk/prompt';
+import { agreeNearby } from '../src/live-talk/switch';
 import { LIVE_CHUNK_BYTES } from '../src/voice/types';
-import { eventReader, fakeLive, pcm } from './fixtures/voice-live';
+import { eventReader, fakeLive, pcm, serveVoice } from './fixtures/voice-live';
 import { canaryKey } from './helpers';
+import { talk as chatWith } from './talk';
 
 const KEY = canaryKey();
 const LIVE = { consent: true, voice: 'Kore', language: 'vi' };
@@ -16,27 +16,13 @@ const CLIP = { consent: true, audio: pcm(64), mime: 'audio/wav', style: 'smart',
 const cleanups: (() => void)[] = [];
 afterEach(() => { for (const cleanup of cleanups.splice(0)) cleanup(); });
 
-function serve(options: Partial<VoiceServices> & { key?: string | null } = {}) {
-  const audit: AuditInput[] = [];
-  const usage: unknown[][] = [];
-  const { key = KEY, ...services } = options;
-  let reads = 0;
-  const voice = voiceRoutes({
-    secrets: { get: async () => { reads += 1; return key; } },
-    usage: { record: (...given) => { usage.push(given); return { inputTokens: null, outputTokens: null, totalTokens: null, costUsd: null }; } },
-    audit: (event) => { audit.push(event); },
-    connect: async () => { throw new Error('No connection expected'); },
-    fetch: async () => { throw new Error('No request expected'); },
-    ...services,
-  });
-  const token = newSessionToken();
-  const server = startServer({ port: 0, token, routes: voice.routes, assets: {} });
-  cleanups.push(() => { voice.close(); server.stop(true); });
-  const post = (path: string, body: unknown = {}, headers: Record<string, string> = {}, signal?: AbortSignal) =>
-    fetch(`http://127.0.0.1:${server.port}/api/voice/${path}`, {
-      method: 'POST', signal, body: JSON.stringify(body), headers: { [TOKEN_HEADER]: token, 'content-type': 'application/json', ...headers },
-    });
-  return { post, audit, usage, voice, reads: () => reads };
+const serve = ({ key = KEY, ...services }: Partial<VoiceServices> & { key?: string | null } = {}) => serveVoice(cleanups, key, services);
+
+/** A project in which the person confirmed that a natural talk can hear people nearby. */
+function confirmed() {
+  const { app, chats } = chatWith(cleanups);
+  agreeNearby(app.store);
+  return { store: app.store, chat: chats };
 }
 
 async function talk(options: Partial<VoiceServices> = {}) {
@@ -53,6 +39,17 @@ async function talk(options: Partial<VoiceServices> = {}) {
 const interaction = (text: string, extra: object = {}) => Response.json({
   status: 'completed', steps: [{ type: 'model_output', content: [{ type: 'text', text }] }],
   usage: { total_input_tokens: 50, total_output_tokens: 7, total_tokens: 57 }, ...extra,
+});
+
+test('the button opens one fixed page of System Settings, and says when it cannot', async () => {
+  let opened = 0;
+  const app = serve({ openSettings: async () => { opened += 1; return opened === 1 ? 0 : 1; } });
+  expect((await app.post('microphone-settings', {}, { [TOKEN_HEADER]: 'wrong' })).status).toBe(401);
+  expect(opened).toBe(0);
+  expect((await app.post('microphone-settings', { url: 'https://example.com' })).status).toBe(200);
+  const failed = await app.post('microphone-settings');
+  expect([failed.status, (await failed.json()).error]).toEqual([502, 'voice_settings_closed']);
+  expect(app.reads()).toBe(0);
 });
 
 describe('consent and access', () => {
@@ -101,33 +98,31 @@ describe('consent and access', () => {
 describe('live talk', () => {
   test('relays both directions and never shows the key', async () => {
     const { post, google, events, id, audit, usage } = await talk();
-    expect(google.calls).toEqual([{ apiKey: KEY, voice: 'Kore', language: 'vi' }]);
+    expect(google.calls).toEqual([{ apiKey: KEY, voice: 'Kore', language: 'vi', style: 'turns', instruction: plainInstruction('vi'), tools: [] }]);
     expect((await post(`live/${id}/audio`, { seq: 0, data: pcm(3200) })).status).toBe(200);
     expect((await post(`live/${id}/audio`, { seq: 1, data: pcm(320) })).status).toBe(200);
     expect(google.sent).toEqual([pcm(3200), pcm(320)]);
 
-    // One server message can carry several parts.
-    google.say({
-      serverContent: {
-        inputTranscription: { text: 'xin chào' },
-        modelTurn: { parts: [{ text: 'a thought' }, { inlineData: { mimeType: 'audio/pcm;rate=24000', data: 'AAAA' } }, { inlineData: { mimeType: 'audio/pcm;rate=24000', data: 'BBBB' } }] },
-        outputTranscription: { text: `Key ${KEY}` },
-      },
-      usageMetadata: { promptTokenCount: 1, responseTokenCount: 1, totalTokenCount: 2 },
-    });
-    google.say({ serverContent: { interrupted: true } });
-    google.say({ serverContent: { turnComplete: true }, usageMetadata: { promptTokenCount: 10, responseTokenCount: 20, thoughtsTokenCount: 5, totalTokenCount: 35 } });
-    expect([await events.next(), await events.next(), await events.next(), await events.next(), await events.next(), await events.next()]).toEqual([
-      { type: 'heard', text: 'xin chào' }, { type: 'audio', data: 'AAAA' }, { type: 'audio', data: 'BBBB' },
-      { type: 'said', text: 'Key [redacted]' }, { type: 'interrupted' }, { type: 'turn' },
+    google.speak('user', 'xin chào');
+    google.say({ type: 'audio', data: 'AAAA' });
+    google.speak('model', `Key ${KEY}`);
+    google.say({ type: 'interrupted' });
+    google.say({ type: 'usage', usage: { textIn: 100, audioIn: 1_000, cachedText: 0, cachedAudio: 400, textOut: 10, audioOut: 2_000 } });
+    google.say({ type: 'usage', usage: { textIn: 0, audioIn: 0, cachedText: 0, cachedAudio: 0, textOut: 0, audioOut: 1_000 } });
+    google.say({ type: 'idle' });
+    expect([await events.next(), await events.next(), await events.next(), await events.next()]).toEqual([
+      { type: 'heard', exchange: 0, text: 'xin chào' }, { type: 'audio', data: 'AAAA' }, { type: 'said', exchange: 0, text: 'Key [redacted]' }, { type: 'interrupted' },
     ]);
+    // 100 x 0.75 + 600 x 3 + 400 x 0.15 + 10 x 4.5 + 2,000 x 12, then 1,000 x 12, for a million tokens each.
+    for (const usd of [0.02598, 0.03798]) expect(await events.next()).toEqual({ type: 'cost', usd: expect.closeTo(usd, 8) });
+    expect(await events.next()).toEqual({ type: 'turn' });
 
     expect((await post(`live/${id}/stop`)).status).toBe(200);
     expect(await events.next()).toEqual({ type: 'end', reason: 'stopped' });
     expect(await events.next()).toBeUndefined();
     expect(google.state.closed).toBe(1);
     expect(usage).toHaveLength(1);
-    expect(usage[0]!.slice(0, 4)).toEqual(['ask', 'google', 'gemini-4-live', { inputTokens: 10, outputTokens: 25, totalTokens: 35 }]);
+    expect(usage[0]!.slice(0, 4)).toEqual(['ask', 'google', 'gemini-live-1', { inputTokens: 1_100, outputTokens: 3_010, totalTokens: 4_110, cacheReadTokens: 400 }]);
     // One event for the talk, none for its audio.
     expect(audit).toEqual([{ actor: 'user', action: 'voice.live', outcome: 'stopped' }]);
     expect((await post(`live/${id}/audio`, { seq: 2, data: pcm(320) })).status).toBe(409);
@@ -176,9 +171,43 @@ describe('live talk', () => {
     const idle = await talk({ limits: { idleMs: 30 } });
     expect(await idle.events.next()).toEqual({ type: 'end', reason: 'idle' });
     const leaving = await talk();
-    leaving.google.say({ goAway: { timeLeft: '50s' } });
+    leaving.google.say({ type: 'leaving' });
     expect(await leaving.events.next()).toEqual({ type: 'end', reason: 'limit' });
-    for (const { google } of [limit, idle, leaving]) expect(google.state.closed).toBe(1);
+    const silent = await talk({ limits: { silentMs: 30 } });
+    expect(await silent.events.next()).toEqual({ type: 'end', reason: 'silent' });
+    for (const { google } of [limit, idle, leaving, silent]) expect(google.state.closed).toBe(1);
+  });
+
+  test('the page is told while the connection is taken up again, and the talk goes on', async () => {
+    const { google, events } = await talk();
+    google.say({ type: 'link', up: false });
+    google.say({ type: 'link', up: true });
+    expect([await events.next(), await events.next()]).toEqual([{ type: 'link', up: false }, { type: 'link', up: true }]);
+    expect(google.state.closed).toBe(0);
+  });
+
+  test('a natural talk is in English, paid by the minute, and ends when nobody speaks although sound keeps coming', async () => {
+    const google = fakeLive();
+    const app = serve({ natural: true, connect: google.connect, limits: { costMs: 40, silentMs: 400 }, records: confirmed() });
+    const events = eventReader(await app.post('live', { ...LIVE, style: 'natural' }));
+    expect(await events.next()).toMatchObject({ type: 'ready' });
+    expect(google.calls[0]).toMatchObject({ style: 'natural', language: 'en', instruction: plainInstruction('en', 'natural') });
+    expect(google.calls[0]!.instruction).toEndWith('count down together).');
+    const usage = { textIn: 1_000_000, audioIn: 0, cachedText: 0, cachedAudio: 0, textOut: 0, audioOut: 0 };
+    // The second report holds the first one.
+    for (let time = 0; time < 2; time += 1) google.say({ type: 'usage', usage, whole: true });
+    const sound = setInterval(() => google.say({ type: 'audio', data: pcm(64) }), 20);
+    const costs: number[] = [];
+    let last;
+    for (let event = await events.next(); event; event = await events.next()) { last = event; if (event.type === 'cost') costs.push(event.usd); }
+    clearInterval(sound);
+    expect(last).toEqual({ type: 'end', reason: 'silent' });
+    expect(costs.length).toBeGreaterThan(4);
+    expect(costs[0]).toBeCloseTo(1.5, 2);
+    expect(costs.at(-1)!).toBeGreaterThan(costs[0]!);
+    expect(costs.at(-1)!).toBeLessThan(1.51);
+    expect(app.usage[0]).toContain('gemini-live-duplex-1');
+    expect((await app.post('live', { ...LIVE, style: 'other' })).status).toBe(400);
   });
 
   test('mute tells Google the audio stopped and waits longer before ending', async () => {
@@ -206,17 +235,6 @@ describe('live talk', () => {
     expect(await (await app.post('live', LIVE)).text()).toBe('{"type":"error","code":"provider_error"}\n');
     const coded = fakeLive({ reject: new LumenError('provider_auth', 502) });
     expect(await (await serve({ connect: coded.connect }).post('live', LIVE)).text()).toBe('{"type":"error","code":"provider_auth"}\n');
-  });
-
-  test('maps Google\'s reasons and asks for audio with transcripts', () => {
-    expect(liveFailure('API key not valid. Please pass a valid API key.')).toBe('provider_auth');
-    expect(liveFailure('You exceeded your current quota')).toBe('provider_rate_limited');
-    expect(liveFailure('models/x is not found for API version v1beta')).toBe('provider_model_not_found');
-    expect(liveFailure(`failed: wss://host/?key=${KEY}`)).toBe('provider_error');
-    expect(liveConfig({ voice: 'Puck', language: 'en' })).toMatchObject({
-      speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Puck' } }, languageCode: 'en-US' },
-      inputAudioTranscription: {}, outputAudioTranscription: {},
-    });
   });
 });
 

@@ -43,6 +43,7 @@ export const enFind = {
   'find.label': 'Name of the link',
   'event.suggested': 'Looked for connections in {n} records',
   'error.suggest_running': 'Lumen is already looking for connections. Wait until it is done.',
+  'error.quote_erased': 'Something was deleted for good meanwhile, so this was not saved. A quote in it was taken out. Try again.',
   'error.record_erased': 'A record was deleted for good meanwhile, so nothing was sent. Try again.',
   'error.reply_stopped': 'The reply was stopped halfway, because its key or model was changed, or a record was deleted.',
   'error.answer_turned_off': 'The answer was stopped, because the model for questions was set to None or its key was removed.',

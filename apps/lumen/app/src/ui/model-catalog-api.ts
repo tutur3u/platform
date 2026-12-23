@@ -25,6 +25,10 @@ export function useRefreshCatalog() {
   });
 }
 
+/** What was spent, or the least it can have been. */
+export const spentText = (t: ReturnType<typeof useI18n>['t'], amount: string, { atLeast }: { atLeast?: number | null }) =>
+  atLeast ? t('usage.atLeast', { amount }) : amount;
+
 export function usd(cost: number, language: string) {
   return new Intl.NumberFormat(language, {
     style: 'currency', currency: 'USD', currencyDisplay: 'narrowSymbol', minimumFractionDigits: 2,

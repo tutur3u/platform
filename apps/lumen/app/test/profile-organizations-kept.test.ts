@@ -273,7 +273,8 @@ describe('what the person built around the one organization', () => {
       expect(said).toEqual(Array(5).fill('open'));
     }
     app = openApp(data.home, options);
-  });
+    // It waits four seconds for the starts to begin together, and a busy computer needs longer for the rest.
+  }, 20_000);
 
   test('one that is brought back from its history moves with the next thing typed, and nothing typed is lost', async () => {
     old({ goals: 'Open a second shop' });
@@ -395,9 +396,8 @@ test('an organization that is going on is not work that is going on', async () =
   add('default-notes', { title: 'Lamp', body: 'Blue' });
   const scope = { collections: app.store.listCollections() };
   const agenda = () => {
-    const lines: string[] = [];
-    agendaFor(app.store, scope, Date.now(), { most: 2_000, size: (text) => text.length }).addTo({ lines, numbered: [] });
-    return lines.join('\n');
+    const found = agendaFor(app.store, scope, Date.now(), { most: 2_000, size: (text) => text.length }, 'en');
+    return found.lines((id) => found.ids.indexOf(id) + 1, () => false).join('\n');
   };
   expect(agenda()).not.toContain('Kite Trust');
   const trip = app.store.createCollection({ name: 'Trips', fields: [{ key: 'title', label: 'Title', type: 'text' }, { key: 'from', label: 'From', type: 'date' }, { key: 'to', label: 'To', type: 'date' }] });

@@ -3,6 +3,7 @@ import { mkdirSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:
 import { join } from 'node:path';
 import { type AppOptions, openApp } from '../src/app';
 import { classify, dueDate } from '../src/mind/capture';
+import { recordAccess } from '../src/generate/record-access';
 import { recall } from '../src/mind/recall';
 import type { Captured, MindEvent, NextStep, Source } from '../src/mind/types';
 import { dispatch } from '../src/server/router';
@@ -155,7 +156,8 @@ test('zips are read by path or uploaded in parts, and removing one can remove it
   await app.mind.run(true);
   expect(library()).toHaveLength(2);
   const { sources } = await call<{ sources: Source[] }>('GET', '/api/mind/sources');
-  await call('DELETE', `/api/mind/sources/${sources[0]!.id}?records=true`);
+  const { token } = await call<{ token: string }>('GET', `/api/mind/sources/${sources[0]!.id}/removal`);
+  await call('DELETE', `/api/mind/sources/${sources[0]!.id}?records=true&seen=${token}`);
   expect(library()).toHaveLength(1);
   expect(call('POST', '/api/mind/sources/upload', { name: 'c.zip', offset: 0, data: Buffer.from('not a zip at all, really').toString('base64'), last: true })).rejects.toThrow('data_file_invalid');
   // A part that does not follow the one before is refused, and nothing of the upload stays.
@@ -190,31 +192,32 @@ test('the profile is a record, shapes next steps and joins chats only while reca
   await call('PUT', '/api/mind/profile/me', { name: 'Sam', goals: '- Launch the pottery studio', focus: 'pottery' });
   app.store.createRecords('default-tasks', [{ title: 'Order pottery wheel', due_date: '2020-01-01', status: 'todo' }, { title: 'Pay water bill', due_date: '2020-01-01', status: 'todo' }]);
   const steps = await call<NextStep[]>('GET', '/api/mind/steps');
-  expect(steps[0]).toMatchObject({ kind: 'overdue', title: 'Order pottery wheel', forYou: true });
+  expect(steps[0]).toMatchObject({ kind: 'overdue', title: 'Order pottery wheel' });
   expect(steps.find((step) => step.kind === 'goal')?.title).toBe('Launch the pottery studio');
   await call('POST', '/api/mind/steps', { key: steps[0]!.key });
   expect((await call<NextStep[]>('GET', '/api/mind/steps'))[0]!.title).toBe('Pay water bill');
-  expect(recall(app.store, 'anything', undefined, false).count).toBe(0);
+  expect(recall(app.store, { question: 'anything', everything: false })).toEqual({ text: '' });
   await call('PUT', '/api/mind/settings', { recall: true });
-  expect(recall(app.store, 'anything', undefined, false).text).toContain('Sam');
+  expect(recall(app.store, { question: 'anything', everything: false }).text).toContain('Sam');
   await call('PUT', '/api/mind/settings', { recall: false });
-  expect(recall(app.store, 'anything', undefined, false)).toEqual({ text: '', count: 0 });
+  expect(recall(app.store, { question: 'anything', everything: false })).toEqual({ text: '' });
 });
 
 test('memories are found by an unrestricted chat only, once recall is on', async () => {
+  const asked = (question: string, everything = true) => ({ question, everything, threadId: 'thread', access: recordAccess(app.store, { scope: { kind: 'all' }, links: true }) });
   await call('POST', '/api/mind/capture', { text: 'remember that the pottery kiln needs repair' });
-  expect(recall(app.store, 'pottery kiln status', 'thread', true).text).toBe('');
+  expect(recall(app.store, asked('pottery kiln status')).text).toBe('');
   await call('PUT', '/api/mind/settings', { recall: true });
-  expect(recall(app.store, 'pottery kiln status', 'thread', true).text).toContain('needs repair');
-  expect(recall(app.store, 'pottery kiln status', 'thread', false).text).toBe('');
-  expect(recall(app.store, 'weather', 'thread', true).text).toBe('');
+  expect(recall(app.store, asked('pottery kiln status')).text).toContain('needs repair');
+  expect(recall(app.store, asked('pottery kiln status', false)).text).toBe('');
+  expect(recall(app.store, asked('weather')).text).toBe('');
   const chat = (id: string, scope: object, answer: string) => {
     app.db.query('INSERT INTO chat_threads (id, title, scope, created_at, updated_at) VALUES (?, ?, ?, 1, 1)').run(id, 'Kiln', JSON.stringify(scope));
     app.db.query("INSERT INTO chat_turns (id, thread_id, seq, question, answer, sources, provider, model, created_at) VALUES (?, ?, 1, 'pottery kiln status', ?, '[]', 'p', 'm', 1)").run(id, id, answer);
   };
   chat('open', { kind: 'all' }, 'It was fixed in May');
   chat('narrow', { kind: 'records', ids: ['x'] }, 'A private detail');
-  const { text } = recall(app.store, 'pottery kiln status', 'thread', true);
+  const { text } = recall(app.store, asked('pottery kiln status'));
   expect(text).toContain('fixed in May');
   expect(text).not.toContain('private detail');
 });

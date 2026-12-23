@@ -3,6 +3,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { toast } from '@tuturuuu/ui/sonner';
 import { useI18n } from '../i18n';
 import type { ViewResult } from '../keys-api';
+import { copyText } from '../lib/clipboard';
 
 type Guide = Extract<ViewResult, { result: 'keychain' | 'terminal' }>;
 
@@ -12,8 +13,8 @@ export function KeyViewDialog({ guide, onClose }: { guide: Guide | null; onClose
   // Only names are copied: the account of a keychain entry, or the command that asks before it prints.
   const copied = guide?.result === 'keychain' ? guide.account : guide?.command ?? '';
   const copy = async () => {
-    await navigator.clipboard.writeText(copied);
-    toast.success(t('keys.copied'));
+    if (await copyText(copied)) toast.success(t('keys.copied'));
+    else toast.error(t('error.clipboard'));
   };
   return (
     <Dialog open={Boolean(guide)} onOpenChange={(open) => !open && onClose()}>

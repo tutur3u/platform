@@ -1,6 +1,7 @@
 import type { Store } from '../db/store';
 import type { Field, RecordData } from '../domain/fields';
 import { ORGANIZATION_FIELDS, Organizations } from '../profile/organizations';
+import { isOwn } from '../profile/types';
 import { redactStoredText } from '../secrets/redact';
 import { ME, PROFILES, type ProfileKind } from './types';
 
@@ -12,6 +13,8 @@ export const PROFILE_FIELDS: Field[] = [
   long('focus', 'Current focus'), long('people', 'Important people'), long('preferences', 'Preferences'),
 ];
 const FILLED = PROFILE_FIELDS.slice(1).map((field) => field.key);
+/** Everything here is an organization of the person, and a link is only an id. */
+const ABOUT = ORGANIZATION_FIELDS.filter(({ key, type }) => key !== 'relationship' && type !== 'relation');
 /** Other organizations a prompt names, so a model can tell them apart. */
 const OTHERS = 8;
 
@@ -20,7 +23,8 @@ const known = (fields: Field[], data: RecordData, max = 700) =>
 
 /**
  * What the person says about themselves, and the organization this project is about. The profile is an ordinary record, so
- * links, history, search and the graph treat it like any other. So is each organization.
+ * links, history, search and the graph treat it like any other. So is each organization. Clients and partners are records
+ * a question finds like any other. They are never given here, where everything is the person's own.
  */
 export class Profiles {
   readonly organizations: Organizations;
@@ -43,7 +47,7 @@ export class Profiles {
       const { organizations, current, primary } = this.organizations.state();
       const data = input as RecordData;
       // A project that uses none still has them, so this never makes another one beside them.
-      const id = current ?? primary ?? organizations[0]?.id;
+      const id = current ?? primary ?? organizations.find(isOwn)?.id;
       return id ? this.organizations.save(id, data) : this.organizations.create({ ...data, name: String(data.name || 'My organization') });
     }
     const row = store.db.query('SELECT deleted, data FROM records WHERE id = ?').get(ME) as { deleted: number; data: string } | null;
@@ -81,16 +85,25 @@ export class Profiles {
   /**
    * A bounded description for a model. The organization this project is about is described. The others are given by name,
    * the person's role and what they are working on, each apart, so a question about everything can cover them and nothing
-   * said about one is taken for another. Contact details and keys are redacted like any stored text.
+   * said about one is taken for another. Contact details and keys are redacted like any stored text. With `only`, the
+   * organizations a question names, the rest are left out.
    */
-  context() {
+  context(only?: ReadonlySet<string>) { return this.background(only).text; }
+
+  /** The same with the records it was written from. */
+  background(only?: ReadonlySet<string>): { text: string; records: string[] } {
     const me = this.record('me');
-    const { current, others } = this.organizations.here();
+    const here = this.organizations.here();
+    const wanted = ({ id }: { id: string }) => !only?.size || only.has(id);
+    const current = here.current && wanted(here.current) ? here.current : null;
+    const others = here.others.filter(wanted);
     const said = (fields: Field[], data: RecordData) => fields.slice(1).some(({ key }) => key !== 'status' && data[key]);
-    return [
+    const parts = [
       ...(me && said(PROFILE_FIELDS, me) ? [{ user: known(PROFILE_FIELDS, me) }] : []),
-      ...(current && said(ORGANIZATION_FIELDS, current.data) ? [{ organization: known(ORGANIZATION_FIELDS, current.data) }] : []),
+      ...(current && said(ABOUT, current.data) ? [{ organization: known(ABOUT, current.data) }] : []),
       ...(others.length ? [{ other_organizations_of_the_user: others.slice(0, OTHERS).map(({ data }) => known(ORGANIZATION_FIELDS.filter(({ key }) => key === 'name' || key === 'my_role' || key === 'focus'), data, 200)) }] : []),
-    ].map((line) => JSON.stringify(line)).join('\n');
+    ];
+    return { text: parts.map((line) => JSON.stringify(line)).join('\n'),
+      records: [...(me ? [ME] : []), ...(current ? [current.id] : []), ...others.slice(0, OTHERS).map(({ id }) => id)] };
   }
 }

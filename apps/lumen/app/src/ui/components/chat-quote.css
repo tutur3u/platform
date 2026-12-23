@@ -1,0 +1,26 @@
+/* At the words that are selected in a message. */
+.chat-quote-selected {
+  position: absolute;
+  z-index: 1;
+  height: 2rem;
+  translate: -50% 0;
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow: var(--sorbet-shadow-md);
+}
+
+@media (pointer: coarse) {
+  .chat-quote-selected {
+    min-height: 2.5rem;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .chat-surface[data-chat-motion='on'] .chat-quote-selected {
+    animation: chat-quote-in var(--sorbet-duration-fast) var(--sorbet-ease-emphasized) both;
+  }
+}
+
+@keyframes chat-quote-in {
+  from { opacity: 0; scale: 0.94; }
+}

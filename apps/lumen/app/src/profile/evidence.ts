@@ -1,3 +1,4 @@
+import { isCopy } from '../chat/copy';
 import type { Store, StoredRecord } from '../db/store';
 import type { Field, RecordData } from '../domain/fields';
 import { REPEAT } from '../domain/repeat';
@@ -7,8 +8,8 @@ import { CONTACTS } from '../mind/types';
 import { excerpt, line } from '../review/records';
 import { connected, linkedByHand, recordDate } from './connected';
 import { reaches, withoutContactDetails } from './contact-details';
-import { type Known, namedIn } from './organizations';
-import { type FillOptions, type ModelField, MODEL_FIELDS, NEVER_READ, ORGANIZATIONS, type Source } from './types';
+import { type Known, namedIn, Organizations } from './organizations';
+import { type FillOptions, isOwn, type ModelField, MODEL_FIELDS, NEVER_READ, ORGANIZATIONS, type Source } from './types';
 import { plain } from '../mind/names';
 
 const DAY = 86_400_000;
@@ -139,6 +140,7 @@ function turns<T>(lists: T[][]) {
 function records({ store, field, options, me, now, organization }: Input, ids: readonly string[]): Evidence[] {
   const allowed = readable(options);
   const collections = new Map(store.listCollections().map((item) => [item.id, item]));
+  const foreign = new Set(organization ? [] : new Organizations(store).list().filter((item) => !isOwn(item)).map((item) => item.id));
   const out: Evidence[] = [];
   for (const id of ids) {
     if (out.length >= READ.sources) break;
@@ -147,7 +149,8 @@ function records({ store, field, options, me, now, organization }: Input, ids: r
     // Someone else's contact says who they are, not who the person is.
     // The contact of an organization itself says what it is.
     if (found.collectionId === CONTACTS && (organization ? !organization.names.some((name) => plain(name) === plain(found.title)) : id !== me)) continue;
-    if (organization && found.collectionId === ORGANIZATIONS) continue;
+    // What a client wants or does is not what the person does.
+    if (found.collectionId === ORGANIZATIONS && (organization || foreign.has(id))) continue;
     const record = store.getRecord(id);
     const collection = collections.get(record.collectionId);
     if (!collection || record.synthetic) continue;
@@ -189,12 +192,12 @@ function memories({ store, field, options, now, organization }: Input): Evidence
     { source: { key: `memory:${id}`, kind: 'memory', title, date: at }, dataset: 'saved memory', text: readText(body, READ.text, organization?.names) }));
 }
 
-/** What the person asked, one entry per chat, and only with their permission. Answers and chats about chosen records stay out. */
+/** What the person asked, one entry per chat, and only with their permission. Answers, chats about chosen records and what was copied from another chat stay out. */
 function chats({ store, field, options, now, organization }: Input): Evidence[] {
   if (!options.chats) return [];
   const left = new Set(options.sources);
   const rows = store.db.query(`SELECT t.id, t.title, max(c.created_at) AS at, json_group_array(c.question) AS questions FROM chat_turns c JOIN chat_threads t ON t.id = c.thread_id
-    WHERE c.receipt_for IS NULL AND c.question != '' AND json_extract(t.scope, '$.kind') = 'all' AND c.created_at >= ?
+    WHERE c.receipt_for IS NULL AND c.question != '' AND NOT ${isCopy('c')} AND json_extract(t.scope, '$.kind') = 'all' AND c.created_at >= ?
     GROUP BY t.id ORDER BY at DESC LIMIT 60`).all(field === 'focus' ? now - READ.recent * DAY : 0) as { id: string; title: string; at: number; questions: string }[];
   return rows.filter(({ id }) => !left.has(`chat:${id}`)).flatMap(({ id, title, at, questions }) => {
     // Of a chat about several things, only what names the organization is about it.

@@ -8,6 +8,7 @@ import { useIdentity } from '../identity';
 import { useI18n } from '../i18n';
 import { relationshipsQuery } from '../learning-api';
 import { ContactPicker } from './contact-picker';
+import { tip } from './graph-row';
 import { useLinkRecords } from './relationship-editor';
 
 const OWNER: readonly string[] = Object.values(OWNER_LABELS);
@@ -35,7 +36,7 @@ export function MineButton({ record, compact }: { record: { id: string; collecti
     <Popover open={asking} onOpenChange={setAsking}>
       <PopoverAnchor asChild>
         {/* It stays in place once pressed, so the focus is not lost. */}
-        <Button ref={button} type="button" size="sm" variant={compact ? 'ghost' : 'outline'} data-mine={yours ? 'yes' : 'no'} aria-disabled={yours || busy || linking || undefined} title={text}
+        <Button ref={button} type="button" size="sm" variant={compact ? 'ghost' : 'outline'} data-mine={yours ? 'yes' : 'no'} aria-disabled={yours || busy || linking || undefined} {...(compact ? tip(text) : { title: text })}
           aria-haspopup={me ? undefined : 'dialog'} aria-expanded={me ? undefined : asking}
           className={compact ? 'h-8 shrink-0 @max-[860px]:w-8 @max-[860px]:px-0 aria-disabled:opacity-60' : 'h-7 aria-disabled:opacity-60'}
           onClick={() => { if (yours || busy || linking) return; if (me) void claim(me); else setAsking(!asking); }}>

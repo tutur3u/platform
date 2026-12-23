@@ -1,0 +1,66 @@
+/*
+  Where the focus is, for everything in Lumen. No ring, no glow and no change of size:
+  - with the mouse and while typing, only the thin border of a field gets a little stronger;
+  - moving with the keyboard, the element itself gets a thin edge and a light tint. The edge lies inside, so nothing cuts it off.
+  Unlayered: the package's own ring and outline utilities would otherwise come back. A part of Lumen adds no focus style of its own
+  (test/no-focus-rings.test.ts). `data-tabbed` comes from lib/tab-focus.ts, because a browser cannot tell a field that was reached with Tab.
+*/
+:root {
+  --focus-width: 1px;
+  --focus-line: var(--foreground);
+}
+
+/* Its borders are black or white already, so the edge is wider there. */
+:root[data-ui='sorbet'][data-sorbet-preset='high-contrast'] { --focus-width: 2px; }
+
+:where(:focus) { outline: none; }
+
+:where([class*='focus:ring-'], [class*='focus-visible:ring-'], [class*='focus-within:ring-']):where(:focus, :focus-within),
+:where([class*='peer-focus-visible:ring-'], [class*='hover:ring-']) {
+  --tw-ring-shadow: 0 0 #0000;
+  --tw-ring-offset-shadow: 0 0 #0000;
+}
+
+/* Everything that is pressed or opened. Left out: fields, parts that only take the focus from a script, and edges to drag, which show a line of their own.
+   Inside `:where` stands no list in `:not` or `:is`: the build writes those for older browsers too, and a part that a browser does not know is skipped there. */
+:root :focus-visible:not(:where(
+  input:not([type='checkbox']):not([type='radio']):not([type='range']), textarea, [contenteditable='true'], [role='separator'], [data-focus-frame] .row-title,
+  [tabindex='-1']:not(button):not(a):not([role^='menuitem']):not([role='option']):not([role='tab']):not([role='radio']):not([role='treeitem']):not(.change-area):not([data-change-item]):not(.chat-bubble):not(.build-name):not([data-graph-path]):not([aria-current='date'])
+)),
+:root [data-focus-frame='']:has(input:focus-visible, .row-title:focus-visible),
+:root[data-tabbed] :is(input:not([type='checkbox']):not([type='radio']):not([type='range']), textarea, [contenteditable='true']):focus-visible:not(:where(
+  [cmdk-input], .lumen-note, .chat-composer *, .chat-large > .chat-window-write *, .icon-picker-search *, .line-rows > li *, [data-focus-frame=''] *
+)),
+:root[data-tabbed] :is(.chat-composer, .chat-large > .chat-window-write, .icon-picker-search, .line-rows > li):has(:is(input, textarea):focus-visible),
+:root[data-tabbed] [data-focus-frame='text']:has(.lumen-note:focus-visible),
+:root .tour-target {
+  outline: var(--focus-width) solid var(--focus-line);
+  outline-offset: calc(-1 * var(--focus-width));
+  background-image: linear-gradient(color-mix(in oklab, var(--foreground) 10%, transparent), color-mix(in oklab, var(--foreground) 10%, transparent));
+}
+
+/* Filled with a strong colour: the edge takes the colour of the words and lies a little further in. */
+:root :is([class~='bg-primary'], [class~='bg-destructive'], .icon-picker-row [aria-pressed='true']):focus-visible {
+  --focus-line: currentColor;
+  outline-offset: -4px;
+  background-image: none;
+}
+
+/* A filled control that has no text, such as a switch that is on. */
+:root :is([role='checkbox'], [role='switch']):is([data-state='checked'], [data-state='indeterminate']):focus-visible,
+:root [role='slider']:focus-visible {
+  background-color: color-mix(in oklab, var(--primary) 45%, var(--background));
+  background-image: none;
+}
+
+/* A field with a mistake keeps the colour of its border. */
+:root :is(input, textarea, [contenteditable='true']):focus:not([aria-invalid='true']),
+:root :is(.chat-composer, .chat-window-write, .icon-picker-search):has(:is(input, textarea):focus),
+:root [data-focus-frame='text']:has(.lumen-note:focus) {
+  border-color: color-mix(in oklab, var(--foreground) 25%, var(--input));
+}
+
+/* The system's own colours come with the system's own outline. */
+@media (forced-colors: active) {
+  :root :focus-visible { outline: revert !important; outline-offset: revert !important; }
+}

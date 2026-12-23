@@ -61,7 +61,7 @@ export function GuideView({ part }: { part?: string }) {
           <Button size="sm" variant="outline" onClick={() => guide.setup()}>{t('guide.setup')}</Button>
           {setup?.scenario && setup.collection && <Button size="sm" variant="outline"
             onClick={() => guide.scenarioTour(setup.scenario!, setup.collection!)}>{t('guide.scenarioTour')}</Button>}
-          <Button asChild size="sm" variant="outline"><Link to="/benchmark">{t('bench.link')}</Link></Button>
+          <Button asChild size="sm" variant="outline"><Link to="/benchmark">{t('bench.title')}</Link></Button>
         </div>
         <GettingStartedChecklist />
       </header>

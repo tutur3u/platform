@@ -108,6 +108,8 @@ export function ShellSidebar({
   };
   const moveResize = (event: PointerEvent<HTMLDivElement>) => {
     if (!drag.current) return;
+    // Full screen started meanwhile: the sidebar stays as wide as it was then.
+    if (event.currentTarget.closest('[inert]')) return endResize();
     setSidebarLayout(sidebarForDrag(drag.current.layout, event.clientX - drag.current.x), false);
   };
   const endResize = () => {
@@ -127,7 +129,8 @@ export function ShellSidebar({
   return (
     <aside
       ref={frame}
-      className={`relative hidden shrink-0 border-sidebar-border border-r bg-sidebar md:block ${dragging ? '' : 'motion-safe:transition-[width] motion-safe:duration-200'}`}
+      // Its own layer, so that no part of it, the edge included, lies over full screen (45) or a dialog (50).
+      className={`relative z-40 hidden shrink-0 border-sidebar-border border-r bg-sidebar md:block ${dragging ? '' : 'motion-safe:transition-[width] motion-safe:duration-200'}`}
       style={{ width: rail ? SIDEBAR_RAIL : width }}
       data-sidebar-mode={mode}
       onPointerEnter={hover ? (event) => {

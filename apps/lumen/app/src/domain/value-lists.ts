@@ -4,13 +4,16 @@ import { type PlainOptions, plainText, plainWords, shorten } from './plain-text'
 /** What the values of a field are. `links` are records that a text names and nothing else. */
 export type ListKind = 'names' | 'people' | 'projects' | 'links';
 /** Built-in fields that hold one value on each line. */
-const LISTS: Readonly<Record<string, ListKind>> = { other_names: 'names', people: 'people', projects: 'projects' };
+const LISTS: Readonly<Record<string, Exclude<ListKind, 'links'>>> = { other_names: 'names', people: 'people', projects: 'projects' };
 const ONLY_LINK = /^\s*\[\[[^[\]\n|]*[^[\]\n|\s][^[\]\n|]*(?:\|[^[\]\n]*)?\]\]\s*$/;
 const BREAK = /\r\n|\r|\n/;
 
+/** What a built-in field lists, also while it is empty. */
+export const listField = (collection: string | undefined, field: string) => (collection === ORGANIZATIONS || collection === PROFILES ? LISTS[field] : undefined);
+
 /** A field whose text is a list of values, one on each line. Decided by the field, or by lines that are only links, never by words. */
 export function listKind(collection: string | undefined, field: string, text: string): ListKind | null {
-  const own = collection === ORGANIZATIONS || collection === PROFILES ? LISTS[field] : undefined;
+  const own = listField(collection, field);
   if (own) return text.trim() ? own : null;
   if (!text.includes('[[')) return null;
   const lines = text.split(BREAK).filter((line) => line.trim());

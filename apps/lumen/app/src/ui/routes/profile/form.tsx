@@ -90,10 +90,10 @@ export function MyProfileForm({ data }: { data: RecordData }) {
 }
 
 /** One organization. Fields that say nothing yet wait under "Add details". */
-export function OrganizationForm({ organization: { id, data } }: { organization: Organization }) {
+export function OrganizationForm({ organization: { id, data }, wholes }: { organization: Organization; /** What it can be part of. */ wholes: readonly Organization[] }) {
   const typing = useTyping({ address: `/api/profile/organizations/${id}`, keep: (client, change) => client.setQueryData(organizationsQuery.queryKey, (was) => was && { ...was, organizations: was.organizations.map((item) => item.id === id ? { ...item, data: change(item.data) } : item) }) }, data);
   const fill = useProfileFill({ organization: id, saved: typing.saveNow, current: typing.current, replace: typing.replace });
-  return <Fields kind="organization" typing={typing} fill={fill} />;
+  return <Fields kind="organization" typing={typing} fill={fill} wholes={wholes} />;
 }
 
 function useLabels(kind: FillKind) {
@@ -105,13 +105,13 @@ function useLabels(kind: FillKind) {
   };
 }
 
-const FACTS: readonly Fact[] = ['name', 'status', 'dates', 'other_names'];
+const FACTS: readonly Fact[] = ['name', 'relationship', 'parent', 'status', 'dates', 'other_names'];
 const isFact = (key: FillField | Fact, kind: FillKind): key is Fact => kind === 'organization' && FACTS.some((fact) => fact === key);
-const ORGANIZATION: readonly (FillField | Fact)[] = ['name', 'my_role', 'status', 'dates', 'other_names', ...ORGANIZATION_FILL.filter((key) => key !== 'my_role')];
+const ORGANIZATION: readonly (FillField | Fact)[] = ['name', 'my_role', 'relationship', 'parent', 'status', 'dates', 'other_names', ...ORGANIZATION_FILL.filter((key) => key !== 'my_role')];
 /** What an organization always shows, also when it is empty. */
 const FIRST: readonly (FillField | Fact)[] = ['name', 'my_role', 'status'];
 
-function Fields({ kind, typing, fill }: { kind: FillKind; typing: Typing; fill: ProfileFillActions }) {
+function Fields({ kind, typing, fill, wholes = [] }: { kind: FillKind; typing: Typing; fill: ProfileFillActions; wholes?: readonly Organization[] }) {
   const { t } = useI18n();
   const id = useId();
   const { label, hint } = useLabels(kind);
@@ -123,7 +123,7 @@ function Fields({ kind, typing, fill }: { kind: FillKind; typing: Typing; fill: 
     if (!goTo.current) return;
     const field = root.current?.querySelector(`[data-field="${goTo.current}"]`);
     goTo.current = undefined;
-    field?.querySelector<HTMLElement>('textarea,input,[data-add]')?.focus();
+    field?.querySelector<HTMLElement>('textarea,input,[role="combobox"],[data-add]')?.focus();
   });
   const open = (key: string) => setOpened((before) => before.has(key) ? before : new Set([...before, key]));
   const change = (field: FillField | Fact) => (key: string, next: string) => { if (!next.trim()) open(field); typing.change(key, next); };
@@ -135,14 +135,14 @@ function Fields({ kind, typing, fill }: { kind: FillKind; typing: Typing; fill: 
   const says = (key: FillField | Fact) => key === 'dates' ? Boolean(typing.show('started') || typing.show('ended')) : Boolean(typing.show(key).trim());
   const visible = (key: FillField | Fact) => kind === 'me' || FIRST.includes(key) || says(key) || opened.has(key) || Boolean(draftOf(key)) || Boolean(outcomeOf(key) && !quiet(key));
   const name = (key: FillField | Fact) => isFact(key, kind) ? t(key === 'name' ? 'profile2.name' : `org.${key}`) : label(key as FillField);
-  const all = kind === 'me' ? fillFields('me') : ORGANIZATION;
+  const all = kind === 'me' ? fillFields('me') : ORGANIZATION.filter((key) => key !== 'parent' || wholes.length > 0);
   const waiting = all.filter((key) => !visible(key));
   const silent = waiting.filter(little);
   return (
     <div ref={root} className={kind === 'me' ? '@container space-y-5 rounded-xl border bg-card p-4 sm:p-6' : '@container space-y-5'}>
       <ProfileFillBar fill={fill} label={label} />
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-x-6 gap-y-5 @3xl:grid-cols-2">
-        {all.filter(visible).map((key) => isFact(key, kind) ? <div key={key} data-field={key} className="min-w-0"><OrganizationFact fact={key} typing={typing} onChange={change(key)} /></div>
+        {all.filter(visible).map((key) => isFact(key, kind) ? <div key={key} data-field={key} className="min-w-0"><OrganizationFact fact={key} typing={typing} wholes={wholes} onChange={change(key)} /></div>
           : <TextField key={key} id={`${id}-${key}`} field={key as FillField} kind={kind} label={label(key as FillField)} hint={hint(key as FillField)} draft={draftOf(key)} typing={typing} fill={fill} onChange={(next) => change(key)(key, next)} />)}
       </div>
       {waiting.length > 0 && <section aria-labelledby={`${id}-more`} className="space-y-2 border-t pt-4">
@@ -160,7 +160,7 @@ function TextField({ id, field, kind, label, hint, draft, typing, fill, onChange
 }) {
   const { t } = useI18n();
   const value = typing.show(field);
-  const shared = { id, value, label, placeholder: hint, disabled: fill.saving, onChange };
+  const shared = { id, value, label, placeholder: hint, disabled: fill.saving, onChange, place: { record: fill.record, field } };
   const names = field === 'people' || field === 'projects';
   const rows = field === 'goals' || field === 'focus' || (field === 'role' && kind === 'organization');
   const list = names || rows;

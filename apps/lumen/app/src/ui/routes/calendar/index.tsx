@@ -24,7 +24,9 @@ import { sameData } from './snapshot';
 import { EmptyState } from '../../components/empty-state';
 import { Page, PageTitle } from '../../components/page';
 import { ViewSwitch } from '../../components/view-switch';
+import { kept, useKept } from '../../lib/same-place';
 import { useNarrow } from '../../lib/use-narrow';
+import { usePageContext } from '../../page-context';
 
 const eventsId = 'default-events';
 const modeKey = 'lumen.calendar.mode';
@@ -50,7 +52,8 @@ export function CalendarView() {
   const [mode, setMode] = useState<Mode>(() => calendarMode(readPreference(modeKey), narrow));
   const todayHeading = useRef<HTMLHeadingElement>(null);
   const agenda = mode === 'agenda';
-  const [anchor, setAnchor] = useState(() => today());
+  const [anchor, setAnchor] = useState(() => kept('day', '') ?? today());
+  useKept('day', anchor === today() ? undefined : anchor);
   const [draft, setDraft] = useState<Draft>();
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -66,6 +69,9 @@ export function CalendarView() {
   /** Seven days side by side on a phone have room for a name each. */
   const tight = narrow && !agenda;
   const grid = days(anchor, week);
+  // A month's grid also shows days of the months around it; the page is about the month itself.
+  const [from, to] = week ? [grid[0]!, grid[6]!] : [monthStart(anchor), shift(monthStart(anchor, 1), -1)];
+  usePageContext(draft?.id ? { kind: 'record', id: draft.id } : { kind: 'calendar', from, to });
   const repeats = useQuery(repeatsQuery(grid[0]!, grid[grid.length - 1]!));
   const fmt = (options: Intl.DateTimeFormatOptions) =>
     new Intl.DateTimeFormat(dateLocale(language), { ...options, timeZone: 'UTC' });
@@ -247,7 +253,7 @@ export function CalendarView() {
               ref={day === current ? todayHeading : undefined}
               tabIndex={-1}
               aria-current={day === current ? 'date' : undefined}
-              className="rounded-md text-sm font-semibold focus-visible:ring-2 focus-visible:ring-ring"
+              className="rounded-md text-sm font-semibold"
             >
               {relative && <span className="block text-primary">{relative}</span>}
               <time dateTime={day}>{full.format(civil(day))}</time>

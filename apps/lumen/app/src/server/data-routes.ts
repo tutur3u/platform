@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { z } from 'zod';
 import type { Store } from '../db/store';
 import { LIMITS } from '../domain/fields';
@@ -15,8 +16,10 @@ import { RelationshipHistory } from '../data/relationship-history';
 import { exportResearch } from '../data/research-export';
 import { RawStore } from '../data/raw-store';
 import { RAW_MAX_BYTES, RAW_MAX_TEXT } from '../data/raw-types';
-import { classifyFile, extractDocument } from '../data/text-extract';
+import { classifyFile, extractDocument, readApart } from '../data/text-extract';
 import { fetchPublicDocument } from '../data/url-source';
+import { tableKind } from '../previews/kinds';
+import type { TablePreview } from '../previews/table-types';
 import type { Route } from './router';
 
 const modelChoice = z.object({
@@ -67,6 +70,15 @@ export function dataRoutes(home: string, store: Store, generation: GenerationSer
         const file = Bun.file(raw.path(input.hash));
         const name = encodeURIComponent(input.title).replace(/['()]/g, (char) => `%${char.charCodeAt(0).toString(16)}`);
         return new Response(file, { headers: { 'content-type': 'application/octet-stream', 'content-disposition': `attachment; filename*=UTF-8''${name}` } });
+      },
+    },
+    {
+      method: 'GET', path: '/api/data/raw/:id/table',
+      handle: async ({ params, signal }) => {
+        const input = raw.get(params.id!);
+        const kind = tableKind(input.title, input.mime);
+        if (!kind) throw new LumenError('data_file_format', 415);
+        return readApart<TablePreview>(await readFile(raw.path(input.hash)), `table:${kind}`, signal);
       },
     },
     {

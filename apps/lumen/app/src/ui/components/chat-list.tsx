@@ -1,7 +1,6 @@
 import { showDate } from '../lib/dates';
 import { ProjectSwitcher, RailProject } from './project-switcher';
-import { JobSign } from './model-job';
-import { ArrowLeft, MessageSquare, Plus, Search, Settings, TextSearch, X } from '@tuturuuu/icons/lucide';
+import { ArrowLeft, MessageSquare, Plus, Search, TextSearch, X } from '@tuturuuu/icons/lucide';
 import { Input } from '@tuturuuu/ui/input';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useDebouncedValue } from '@tanstack/react-pacer';
@@ -15,6 +14,7 @@ import { chatLink } from '../lib/chat-kept';
 import { chatReturnTarget } from '../lib/sidebar-layout';
 import { TypingDots } from './conversation-pending';
 import { useAnswering } from './conversation-session';
+import { SidebarFoot } from './sidebar-foot';
 import { IconAction, isMac, RailTip, rowColumns, rowGrid, rowInteractive, SidebarAction, SidebarHeader, slotIcon } from './sidebar-parts';
 
 function groupDate(timestamp: number, language: string, today: Date, yesterday: Date) {
@@ -107,11 +107,8 @@ export function ChatSidebar({
             </button>
           </RailTip>
         )}
-        <JobSign compact={compact} onOpen={onNavigate} />
         <RailProject compact={compact} onNavigate={onNavigate} />
-        <SidebarAction compact={compact} label={t('nav.settings')} aria-haspopup="dialog" onClick={onSettings}>
-          <Settings className={slotIcon} aria-hidden="true" />
-        </SidebarAction>
+        <SidebarFoot compact={compact} onSettings={onSettings} onNavigate={onNavigate} />
       </div>
     </nav>
   );
@@ -140,7 +137,7 @@ function ThreadSearchList({ thread, onClose, onNavigate }: { thread?: string; on
         />
         <button
           type="button"
-          className="-translate-y-1/2 absolute top-1/2 right-3 rounded p-0.5 text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          className="-translate-y-1/2 absolute top-1/2 right-3 rounded p-0.5 text-muted-foreground hover:text-foreground"
           aria-label={t('chat.closeSearch')}
           onClick={onClose}
         >
@@ -152,7 +149,8 @@ function ThreadSearchList({ thread, onClose, onNavigate }: { thread?: string; on
   );
 }
 
-function ThreadList({ thread, query, onNavigate }: { thread?: string; query: string; onNavigate: () => void }) {
+/** With `onPick` a chat opens where the list stands, instead of on the Chat page. */
+export function ThreadList({ thread, query, onNavigate, onPick }: { thread?: string; query: string; onNavigate: () => void; onPick?: (id: string) => void }) {
   const { t, language, errorMessage } = useI18n();
   const chats = useQuery(chatListQuery(query));
   const answering = useAnswering();
@@ -173,7 +171,7 @@ function ThreadList({ thread, query, onNavigate }: { thread?: string; query: str
       {chats.data?.length === 0 && !drafts.length && <p className="px-2 text-muted-foreground text-sm">{t(query ? 'chat.noThreads' : 'chat.noThreadsYet')}</p>}
       {drafts.length > 0 && (
         <ul className="space-y-0.5">
-          {drafts.map(({ id, question }) => <ThreadRow key={id} link={chatLink(id, true)} label={question} current={thread === chatLink(id, true)} answering onNavigate={onNavigate} />)}
+          {drafts.map(({ id, question }) => <ThreadRow key={id} link={chatLink(id, true)} label={question} current={thread === (onPick ? id : chatLink(id, true))} answering onNavigate={onNavigate} onPick={onPick && (() => onPick(id))} />)}
         </ul>
       )}
       {[...groups].map(([name, items]) => (
@@ -185,7 +183,7 @@ function ThreadList({ thread, query, onNavigate }: { thread?: string; query: str
           <ul className="space-y-0.5">
             {items.map((item) => (
               <ThreadRow key={item.id} link={item.id} label={item.title || t('chat.untitled')} current={item.id === thread}
-                answering={answering.some((entry) => entry.id === item.id)} onNavigate={onNavigate} />
+                answering={answering.some((entry) => entry.id === item.id)} onNavigate={onNavigate} onPick={onPick && (() => onPick(item.id))} />
             ))}
           </ul>
         </section>
@@ -194,22 +192,21 @@ function ThreadList({ thread, query, onNavigate }: { thread?: string; query: str
   );
 }
 
-function ThreadRow({ link, label, current, answering, onNavigate }: { link: string; label: string; current: boolean; answering: boolean; onNavigate: () => void }) {
+function ThreadRow({ link, label, current, answering, onNavigate, onPick }: { link: string; label: string; current: boolean; answering: boolean; onNavigate: () => void; onPick?: () => void }) {
   const { t } = useI18n();
+  const row = {
+    className: `${rowGrid} ${rowColumns(false)} ${rowInteractive} ${current ? 'bg-accent font-semibold text-accent-foreground' : ''}`,
+    title: label,
+  };
+  const words = <>
+    {answering ? <span className="chat-row-typing"><TypingDots /></span>
+      : <MessageSquare className="size-3.5 justify-self-center text-muted-foreground" aria-hidden="true" />}
+    <span className="truncate">{label}{answering && <span className="sr-only"> · {t('conversation.writing')}</span>}</span>
+  </>;
   return (
     <li>
-      <Link
-        to="/chat"
-        search={{ thread: link }}
-        className={`${rowGrid} ${rowColumns(false)} ${rowInteractive} ${current ? 'bg-accent font-semibold text-accent-foreground' : ''}`}
-        aria-current={current ? 'page' : undefined}
-        title={label}
-        onClick={onNavigate}
-      >
-        {answering ? <span className="chat-row-typing"><TypingDots /></span>
-          : <MessageSquare className="size-3.5 justify-self-center text-muted-foreground" aria-hidden="true" />}
-        <span className="truncate">{label}{answering && <span className="sr-only"> · {t('conversation.writing')}</span>}</span>
-      </Link>
+      {onPick ? <button type="button" {...row} aria-current={current || undefined} onClick={() => { onPick(); onNavigate(); }}>{words}</button>
+        : <Link to="/chat" search={{ thread: link }} {...row} aria-current={current ? 'page' : undefined} onClick={onNavigate}>{words}</Link>}
     </li>
   );
 }

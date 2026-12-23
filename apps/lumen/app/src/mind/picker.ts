@@ -1,6 +1,9 @@
 import { LumenError } from '../errors';
 
-export type Picker = (kind: 'folder' | 'zip', prompt: string) => Promise<string[] | null>;
+/** `any` is folders and zips in one window. Only a Mac has such a window. */
+export type PickKind = 'any' | 'folder' | 'zip';
+export const TOGETHER = process.platform === 'darwin';
+export type Picker = (kind: PickKind, prompt: string, button?: string) => Promise<string[] | null>;
 
 const quoted = (text: string) => `"${text.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"`;
 
@@ -16,10 +19,42 @@ async function run(command: string[], input?: string) {
   ]);
   return { output, errors, exit };
 }
-const lines = (text: string) => text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+/** One path on each line. A space at the end of a line belongs to the name. */
+export const lines = (text: string) => text.split(/\r?\n/).filter((line) => line.trim());
+
+/** Runs on a Mac with its own scripting. AppleScript can ask for files or for folders, but not for both at once. */
+export const TOGETHER_SCRIPT = `ObjC.import('AppKit');
+function run([message, button]) {
+  const app = $.NSApplication.sharedApplication;
+  app.setActivationPolicy($.NSApplicationActivationPolicyAccessory);
+  const panel = $.NSOpenPanel.openPanel;
+  panel.canChooseDirectories = true;
+  panel.canChooseFiles = true;
+  panel.allowsMultipleSelection = true;
+  panel.allowedFileTypes = $(['zip']);
+  panel.message = $(message);
+  if (button) panel.prompt = $(button);
+  app.activateIgnoringOtherApps(true);
+  const chosen = [];
+  if (panel.runModal == 1) for (let at = 0; at < panel.URLs.count; at += 1) chosen.push(ObjC.unwrap(panel.URLs.objectAtIndex(at).path));
+  return JSON.stringify(chosen);
+}
+`;
+
+async function pickTogether(prompt: string, button = '') {
+  const { output, exit } = await run(['/usr/bin/osascript', '-l', 'JavaScript', '-', prompt, button], TOGETHER_SCRIPT);
+  if (exit !== 0) return undefined;
+  const chosen = JSON.parse(output) as string[];
+  return chosen.length ? chosen : null;
+}
 
 /** The system's own chooser, so a path never has to be typed. Null when the user cancels. */
-export const systemPicker: Picker = async (kind, prompt) => {
+export const systemPicker: Picker = async (wanted, prompt, button) => {
+  if (wanted === 'any' && TOGETHER) {
+    const chosen = await pickTogether(prompt, button);
+    if (chosen !== undefined) return chosen;
+  }
+  const kind = wanted === 'any' ? 'folder' : wanted;
   if (process.platform === 'darwin') {
     const choose = kind === 'folder' ? 'choose folder' : 'choose file of type {"public.zip-archive", "zip"}';
     const { output, errors, exit } = await run(['/usr/bin/osascript', '-'], [

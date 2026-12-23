@@ -26,6 +26,8 @@ export const requests = {
     };
   },
   busy: () => busy,
+  /** Whether one is open right now. */
+  running: () => open > 0,
   subscribe(notify: () => void) {
     listeners.add(notify);
     return () => { listeners.delete(notify); };

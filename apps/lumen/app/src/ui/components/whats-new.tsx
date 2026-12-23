@@ -31,7 +31,7 @@ function Notes({ of: { notes } }: { of: Version }) {
       {notes.map((note) => (
         <li key={note.en}>
           {note.to ? (
-            <Link to={note.to} className="-mx-2 flex items-center justify-between gap-4 rounded-md px-2 py-2 hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring">
+            <Link to={note.to} className="-mx-2 flex items-center justify-between gap-4 rounded-md px-2 py-2 hover:bg-muted">
               <span className="max-w-3xl flex-1">{note[language]}</span>
               <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
             </Link>

@@ -1,16 +1,13 @@
-import { useQuery } from '@tanstack/react-query';
 import { Badge } from '@tuturuuu/ui/badge';
 import { fitting, type ValueList } from '../lib/value-list';
-import { linksQuery } from '../queries';
 import { Markdown } from './markdown';
-import { Chips, NameChip } from './name-chip';
+import { Chips, NameChip, useSavedLinks } from './name-chip';
 
 /** The values of a field, each on its own. A name opens its record, and one that leads nowhere is only a name. */
 export function ValueChips({ list, label, field, record }: { list: ValueList; label: string; field: string;
   /** The record that holds the field, which knows where its links lead. */
   record?: string }) {
-  const links = useQuery({ ...linksQuery(record ?? ''), enabled: Boolean(record) && list.values.some(({ title }) => title) }).data?.outgoing ?? [];
-  const leads = (title: string) => links.find((link) => link.kind === 'wikilink' && link.field === field && link.label.toLowerCase() === title.toLowerCase())?.record ?? undefined;
+  const leads = useSavedLinks(list.values.flatMap(({ title }) => title ? [title] : []), record ? { record, field } : undefined);
   return (
     <Chips label={label}>
       {list.values.map(({ name, title, note, text }, index) => (

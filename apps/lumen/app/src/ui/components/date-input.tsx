@@ -90,7 +90,7 @@ export function DateInput({ value, onChange, min, max, className, onBlur, onKeyD
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <button type="button" disabled={input.disabled} aria-label={t('date.open')} title={t('date.open')} onMouseDown={(event) => event.preventDefault()}
-            className="absolute inset-y-0 right-0 grid w-9 place-items-center rounded-r-md text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50">
+            className="absolute inset-y-0 right-0 grid w-9 place-items-center rounded-r-md text-muted-foreground outline-none hover:text-foreground disabled:pointer-events-none disabled:opacity-50">
             <CalendarDays aria-hidden="true" className="size-4" />
           </button>
         </PopoverTrigger>

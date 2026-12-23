@@ -9,7 +9,10 @@ import { Skeleton } from '@tuturuuu/ui/skeleton';
 import { toast } from '@tuturuuu/ui/sonner';
 import { Tabs, TabsList, TabsTrigger } from '@tuturuuu/ui/tabs';
 import { useId, useMemo, useRef, useState } from 'react';
+import { relationIds } from '../../domain/fields';
 import { startInLine } from '../../domain/value-lists';
+import { ORGANIZATIONS, PARENT } from '../../mind/types';
+import { inTree } from '../../profile/tree';
 import { api } from '../api';
 import { useOpenChat } from '../chat-api';
 import { useI18n } from '../i18n';
@@ -23,6 +26,7 @@ import { addTag } from '../lib/save-changes';
 import { useFieldColumns } from '../lib/use-field-columns';
 import { useNarrow } from '../lib/use-narrow';
 import { useRoomy } from '../lib/use-roomy';
+import { listPage, usePageContext } from '../page-context';
 import { RECORD_PAGE, collectionsQuery, recordsQuery, useInvalidate } from '../queries';
 import { collectionRoute } from '../router';
 import { NoMatch } from '../routes/explorer/all-records';
@@ -47,6 +51,7 @@ import { useValueText } from './field-value';
 import { ImportDialog } from './import-dialog';
 import { Loading } from './loading';
 import { MissingRecord } from './not-found';
+import { FoundNames, FoundWindow } from './organization-find';
 import { RecordTable } from './record-table';
 import { MissingCollection } from '../routes/explorer/missing-collection';
 import { RelationChips } from './relation-input';
@@ -78,7 +83,7 @@ function CollectionView({ collection, collections, search }: { collection: Colle
   const [analysisScope, setAnalysisScope] = useState<'visible' | 'selected'>();
   const [limit, setLimit] = useState(RECORD_PAGE);
   const [selection, setSelection] = useState<RowSelectionState>({});
-  const [dialog, setDialog] = useState<'import' | 'fields' | 'snapshot' | 'relevance'>();
+  const [dialog, setDialog] = useState<'found' | 'import' | 'fields' | 'snapshot' | 'relevance'>();
   const [exportPreview, setExportPreview] = useState<JsonExport>();
   const name = collectionName(collection);
 
@@ -98,7 +103,11 @@ function CollectionView({ collection, collections, search }: { collection: Colle
   const today = todayIso();
   const inState = useMemo(() => all.filter((record) => (!search.tag || hasTag(record, tags, search.tag)) &&
     (!search.status || !tasks || taskStatus(record.data, tasks, today) === search.status)), [all, search.tag, search.status, tags, tasks, today]);
-  const shown = useMemo(() => sortRows(filterRows(inState, columns, search.f), columns, search.sort, language), [inState, columns, search.f, search.sort, language]);
+  const sorted = useMemo(() => sortRows(filterRows(inState, columns, search.f), columns, search.sort, language), [inState, columns, search.f, search.sort, language]);
+  // Parts of an organization stand below it, and next to each other in the order that was asked for.
+  const tree = useMemo(() => collection.id === ORGANIZATIONS && !search.group ? inTree(sorted, ({ id }) => id, ({ data }) => relationIds(data[PARENT])[0]) : undefined, [collection.id, search.group, sorted]);
+  const shown = useMemo(() => tree?.map(({ item }) => item) ?? sorted, [tree, sorted]);
+  const depths = useMemo(() => new Map(tree?.map(({ item, depth }) => [item.id, depth])), [tree]);
   const { groups, toggle, ordered } = useGroups(shown, columns, search.group);
   const order = useMemo(() => ordered.map((record) => record.id), [ordered]);
   const selected = useMemo(() => shown.filter((record) => selection[record.id] === true), [shown, selection]);
@@ -109,6 +118,7 @@ function CollectionView({ collection, collections, search }: { collection: Colle
     queryFn: () => api<StoredRecord>(`/api/records/${search.record}`),
   });
   const open = found ?? (deepLink.data?.collectionId === collection.id ? deepLink.data : undefined);
+  usePageContext(listPage({ record: open?.id, selected: selected.map(({ id }) => id), dataset: collection.id, q: search.q, f: search.f, tag: search.tag, status: search.status }));
   const openId = (id: string | undefined) => update({ record: id }, true);
   const work = useRecordWork({
     collection, collections, recent: all, record: open, order, onOpen: openId,
@@ -171,7 +181,8 @@ function CollectionView({ collection, collections, search }: { collection: Colle
             onRelevance={() => setDialog('relevance')}
           />
 
-          {(all.length > 0 || filtered) && (
+          {collection.id === ORGANIZATIONS && <FoundNames className="self-start" onOpen={() => setDialog('found')} />}
+          {(all.length > 0 || filtered || records.isPending) && (
             <ListToolbar columns={columns} rows={inState} search={search} onChange={(part) => update(part)} cards={cards} totals={collection.id === transactions ? totals : undefined} order={t('ex.lastAdded')} chips={chips}
               view={{ collection: collection.id, search: view }} input={searchInput}>
               {tasks && (
@@ -212,10 +223,10 @@ function CollectionView({ collection, collections, search }: { collection: Colle
             ) : shown.length === 0 ? filtered ? <NoMatch /> : (
               <EmptyRecords collection={collection} filtered={false} onGenerate={() => work.generate()} onAdd={work.add} onImport={() => setDialog('import')} />
             ) : cards ? (
-              <RecordCards fill={fill} rows={shown} groups={groups} onToggle={toggle} label={name} card={card} onOpen={(record) => openId(record.id)} activeId={open?.id} highlighted={work.highlighted}
+              <RecordCards fill={fill} rows={shown} groups={groups} onToggle={toggle} label={name} card={(record) => ({ ...card(record), depth: depths.get(record.id) })} onOpen={(record) => openId(record.id)} activeId={open?.id} highlighted={work.highlighted}
                 selection={{ has: (id) => selection[id] === true, set: (id, on) => setSelection(({ [id]: _, ...rest }) => on ? { ...rest, [id]: true } : rest) }} />
             ) : (
-              <RecordTable fill={fill} collection={collection} label={name} records={shown} groups={groups} onToggleGroup={toggle} sort={sort} onSort={(next) => update({ sort: next })}
+              <RecordTable fill={fill} collection={collection} label={name} records={shown} depths={depths} groups={groups} onToggleGroup={toggle} sort={sort} onSort={(next) => update({ sort: next })}
                 selection={selection} onSelectionChange={setSelection} highlighted={work.highlighted} activeId={open?.id}
                 onOpen={(record) => openId(record.id)} onSave={work.save} onTag={(next) => update({ tag: next })} />
             )}
@@ -225,6 +236,7 @@ function CollectionView({ collection, collections, search }: { collection: Colle
       </div>
 
       <MissingRecord id={open ? undefined : search.record} collectionId={collection.id} onClose={() => openId(undefined)} />
+      {collection.id === ORGANIZATIONS && <FoundWindow open={dialog === 'found'} onOpenChange={(on) => setDialog(on ? 'found' : undefined)} />}
       <SelectionBar
         count={selected.length}
         canTag={Boolean(tags)}

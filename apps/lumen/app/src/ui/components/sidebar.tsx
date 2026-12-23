@@ -1,11 +1,11 @@
 import { Link, useRouterState } from '@tanstack/react-router';
-import { Calendar, Database, House, ListChecks, MessageSquare, NotebookText, Search, Settings, Waypoints } from '@tuturuuu/icons/lucide';
+import { Calendar, Database, House, ListChecks, MessageSquare, NotebookText, Search, Waypoints } from '@tuturuuu/icons/lucide';
 import { type Experiment, type OptionalTab, useExperiments, useHiddenTabs } from '../experiments';
 import { useI18n } from '../i18n';
 import { ProjectSwitcher, RailProject } from './project-switcher';
+import { SidebarFoot } from './sidebar-foot';
 import { SidebarAction, isMac, RailTip, rowActive, rowColumns, rowGrid, rowInteractive, SidebarHeader, slotIcon } from './sidebar-parts';
 import { LumenLogo } from './lumen-logo';
-import { JobSign } from './model-job';
 
 export const SIDEBAR_LINKS = [
   { to: '/home', icon: House, label: 'nav.home' },
@@ -74,14 +74,8 @@ export function Sidebar({
         })}
       </div>
       <div className="mt-auto space-y-0.5">
-        <JobSign compact={compact} onOpen={onNavigate} />
         <RailProject compact={compact} onNavigate={onNavigate} />
-        <RailTip compact={compact} label={t('nav.settings')}>
-          <button type="button" className={row} onClick={onSettings} aria-haspopup="dialog" aria-label={t('nav.settings')}>
-            <Settings className={slotIcon} aria-hidden="true" />
-            {!compact && <span className="truncate">{t('nav.settings')}</span>}
-          </button>
-        </RailTip>
+        <SidebarFoot compact={compact} onSettings={onSettings} onNavigate={onNavigate} />
       </div>
     </nav>
   );

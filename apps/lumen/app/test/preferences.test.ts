@@ -84,6 +84,7 @@ describe('the page after a switch to another project', () => {
   });
   test('opens the datasets when the other project does not have this one, and keeps Settings open', () => {
     expect(samePage('/c/3f1c', {})).toBe('/explorer');
+    expect(samePage('/explorer/sources/a-source', { state: 'failed' })).toBe('/explorer/sources');
     expect(samePage('/graph', { settingsTab: 'projects', settingsPart: 'x' })).toBe('/graph?settingsTab=projects');
   });
 });

@@ -98,7 +98,7 @@ export function ListToolbar<Row>({ columns, rows, search, onChange, cards, total
           <div role="group" aria-label={t('ex.layout')} data-segments="outline" className="flex">
             {([[!cards && !totals, 'table', Rows3, 'ex.table'], [cards && !totals, 'cards', LayoutGrid, 'ex.cards'], ...(totals === undefined ? [] : [[totals, 'totals', ChartColumn, 'fin.totals'] as const])] as const).map(([on, as, Icon, label]) => (
               <button key={as} type="button" aria-pressed={on} aria-label={t(label)} title={t(label)} onClick={() => onChange({ as })}
-                className="grid size-7.5 place-content-center text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-secondary aria-pressed:text-foreground">
+                className="grid size-7.5 place-content-center text-muted-foreground hover:text-foreground aria-pressed:bg-secondary aria-pressed:text-foreground">
                 <Icon aria-hidden="true" className="size-4" />
               </button>
             ))}
@@ -111,7 +111,7 @@ export function ListToolbar<Row>({ columns, rows, search, onChange, cards, total
             <li key={key} className="flex min-w-0 max-w-full items-center rounded-md bg-secondary pl-2 text-secondary-foreground text-xs">
               <span className="min-w-0 truncate" title={label}>{label}</span>
               <button type="button" onClick={clear} aria-label={t('ex.clearFilter', { name: label })} title={t('ex.clearFilter', { name: label })}
-                className="grid size-7 shrink-0 place-content-center rounded-md hover:bg-background/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><X aria-hidden="true" className="size-3.5" /></button>
+                className="grid size-7 shrink-0 place-content-center rounded-md hover:bg-background/60"><X aria-hidden="true" className="size-3.5" /></button>
             </li>
           ))}
           {active.length > 1 && <li><Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => { for (const chip of chips) chip.clear(); onChange({ f: undefined }); }}>{t('ex.clearAll')}</Button></li>}

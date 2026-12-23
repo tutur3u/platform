@@ -24,7 +24,7 @@ export interface CloudAccess {
   /** Whether `value` is still the key in use, asked right before it is sent. */
   current(name: string, value: string): boolean;
   has(name: string): Promise<boolean>;
-  budget(): Promise<Pick<Budget, 'monthly' | 'currency' | 'quote' | 'spent'>>;
+  budget(): Promise<Pick<Budget, 'monthly' | 'currency' | 'quote' | 'spent' | 'uncounted'>>;
   fetch?: Fetch;
 }
 
@@ -79,7 +79,7 @@ export const outgoingTokens = (text: string, model: CloudEmbeddingModel) => roug
 async function afford(access: CloudAccess, cost: number) {
   const budget = await access.budget();
   if (budget.monthly === null) return;
-  const amount = budgetAmount(budget.spent + cost, budget);
+  const amount = budgetAmount(budget.spent + budget.uncounted + cost, budget);
   // Without an exchange rate nobody can tell how much is left.
   if (amount === null) throw new LumenError('embeddings_budget_unknown', 409);
   if (amount > budget.monthly) throw new LumenError('embeddings_budget', 409);

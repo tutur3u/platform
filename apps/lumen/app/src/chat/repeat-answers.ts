@@ -17,6 +17,16 @@ export function answerRepeats(store: Store, keys: string[], restore = false) {
   save(store, restore ? rest : [...rest, ...keys]);
 }
 
+/**
+ * An offer that was used or put away does not come again in a chat started from this one. The words of an offer are out of
+ * its message, so only those of the messages that came along are kept with the new chat.
+ */
+export function copyRepeatAnswers(store: Store, from: string, to: string) {
+  const said = (store.db.query('SELECT question FROM chat_turns WHERE thread_id = ?').all(to) as { question: string }[]).map(({ question }) => question.toLocaleLowerCase());
+  const keys = repeatAnswers(store).filter((key) => key.startsWith(`${from}:`) && said.some((text) => text.includes(key.slice(from.length + 1))));
+  if (keys.length) answerRepeats(store, keys.map((key) => to + key.slice(from.length)));
+}
+
 /** Drops the words of chats that no longer exist, and those that name an erased record. */
 export function forgetRepeatAnswers(store: Store, named: (text: string) => boolean = () => false) {
   const all = repeatAnswers(store);

@@ -11,7 +11,7 @@ export const viShell = {
   'settings.keywords.general': "ngôn ngữ ngày tháng thời gian tương đối mở cửa sổ kích thước phóng to thu nhỏ mục bản ghi hộp thoại khung bên cạnh toàn màn hình trang thanh bên điều hướng thẻ ẩn hiện thu gọn mở rộng độ rộng thử nghiệm beta khám phá đồ thị công việc ghi chú lịch trò chuyện chat",
   'settings.keywords.appearance': "giao diện chủ đề bảng màu thiết kế khoảng cách tối sáng cỡ chữ chuyển động trợ năng phông chữ font giảm chuyển động hiệu ứng mật độ",
   'settings.keywords.profile': "hồ sơ về tôi tổ chức mục tiêu vai trò mọi người sở thích",
-  'settings.keywords.projects': "không gian projects các dự án tạo đổi tên xóa khôi phục chuyển đã xóa thùng rác đã xóa gần đây sắp xếp thứ tự di chuyển kéo",
+  'settings.keywords.projects': "không gian projects các dự án tạo đổi tên xóa khôi phục chuyển đã xóa thùng rác đã xóa gần đây sắp xếp thứ tự di chuyển kéo biểu tượng màu mở khởi động",
   'settings.keywords.insights': "thống kê mức dùng sử dụng chi phí token tốc độ dung lượng sức khỏe ngân sách hàng tháng giới hạn hạn mức tiền tệ tỷ giá USD VND phân tích",
   'settings.keywords.logs': "nhật ký lỗi lịch sử xuất sự cố kiểm tra xác minh toàn vẹn hoạt động thay đổi audit nhật ký logs",
   'settings.keywords.guide': "hướng dẫn trợ giúp tham quan bài viết tài liệu bắt đầu cách dùng thiết lập ví dụ phím tắt bàn phím phím nóng guide help",

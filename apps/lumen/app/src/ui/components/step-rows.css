@@ -1,0 +1,75 @@
+.step-rows {
+  max-width: 38rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+}
+.step-line {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  min-width: 0;
+  min-height: 1.625rem;
+}
+.step-mark {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.25rem;
+  height: 1.25rem;
+}
+.step-mark svg { width: 0.875rem; height: 0.875rem; }
+.step-mark[data-state='waiting'] { opacity: 0.5; }
+.step-mark[data-state='running'] { color: var(--primary); }
+.step-mark[data-state='running'] svg { width: 0.75rem; height: 0.75rem; }
+.step-mark[data-state='running']::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 1.5px solid color-mix(in oklab, var(--primary) 25%, transparent);
+  border-block-start-color: var(--primary);
+  border-radius: 999px;
+}
+.step-mark[data-state='failed'] { color: var(--destructive); }
+.step-rows li[data-state='running'] .step-text { color: var(--foreground); font-weight: 500; }
+.step-text { min-width: 0; overflow-wrap: anywhere; line-height: 1.4; }
+.step-rows[data-live] .step-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.step-rows li[data-note] { padding-inline-start: 1.75rem; }
+.step-more, .step-tail {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Its newest words stay in view, and the older ones leave on the left. */
+.step-tail {
+  display: flex;
+  justify-content: flex-end;
+  mask-image: linear-gradient(to right, transparent, black 1.5rem);
+}
+.step-tail > span { flex: none; min-width: 100%; padding-inline-start: 1rem; }
+.step-time { flex: none; margin-inline-start: auto; font-variant-numeric: tabular-nums; }
+.step-fold summary { cursor: pointer; list-style: none; }
+.step-fold summary::-webkit-details-marker { display: none; }
+.step-fold summary:hover { color: var(--foreground); }
+.step-fold .chat-activity-arrow { flex: none; width: 0.875rem; height: 0.875rem; }
+.step-fold[open] > summary .chat-activity-arrow { transform: rotate(90deg); }
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-chat-motion='on'] :is([data-live], .step-now) .step-mark { animation: step-in 220ms ease-out; }
+  [data-chat-motion='on'] .step-mark[data-state='running']::before { animation: step-turn 0.9s linear infinite; }
+  [data-chat-motion='on'] .step-mark[data-state='running'][data-icon='wait'] svg { animation: step-flip 2.4s ease-in-out infinite; }
+  [data-chat-motion='on'] .step-mark[data-state='running']:is([data-icon='search'], [data-icon='question']) svg { animation: step-look 1.6s ease-in-out infinite; }
+  [data-chat-motion='on'] .step-mark[data-state='running'][data-icon='think'] svg { animation: step-pulse 1.6s ease-in-out infinite; }
+  [data-chat-motion='on'] .step-mark[data-state='running']:is([data-icon='write'], [data-icon='plan'], [data-icon='read']) svg { animation: step-write 1.2s ease-in-out infinite; }
+}
+@keyframes step-in { from { opacity: 0; transform: scale(0.6); } }
+@keyframes step-turn { to { transform: rotate(1turn); } }
+@keyframes step-flip { 0%, 40% { transform: none; } 60%, 100% { transform: rotate(0.5turn); } }
+@keyframes step-look { 50% { transform: translate(1px, -1px); } }
+@keyframes step-pulse { 50% { opacity: 0.45; } }
+@keyframes step-write { 50% { transform: rotate(-10deg); } }

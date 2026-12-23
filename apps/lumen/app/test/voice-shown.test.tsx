@@ -28,7 +28,7 @@ async function render(part: () => ReactNode, publicApp: boolean) {
   try { return renderToStaticMarkup(page); } finally { noWindow(); }
 }
 
-const chat = () => <><p>chat</p><VoiceControls room={100} disabled={false} onText={() => {}} /></>;
+const chat = () => <><p>chat</p><VoiceControls threadId="a-chat" review={false} room={100} disabled={false} onText={() => {}} /></>;
 
 test('Dictate and Talk are offered in a browser, and nowhere in the public Mac app', async () => {
   for (const [name, part, shown, stays] of [

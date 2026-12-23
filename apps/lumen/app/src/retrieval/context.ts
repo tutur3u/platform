@@ -23,6 +23,8 @@ export interface EvidenceOptions {
   whole?: boolean;
   /** The person chose exactly these records, so every one takes part. */
   closed?: boolean;
+  /** Records the question is about, by id. They count as found when they are among those given. */
+  about?: ReadonlySet<string>;
   /** Records that go in before most of the ones found, such as those changed in the time asked about. */
   first?: readonly StoredRecord[];
   /** The order of the records found, from the best match on. Without it the match alone decides. */
@@ -36,6 +38,8 @@ export interface Evidence {
   selected: StoredRecord[];
   /** How many of them stand ahead of `first`: those the question names, then its best matches. */
   lead: number;
+  /** Those the question itself matches or names. The others only fill the room. */
+  matched: Set<string>;
   /** Which part of a record is sent, for those that are not sent as they are. Its place is the place a citation opens. */
   hits: Map<string, Hit>;
   /** The records to take from the links of each selected one. */
@@ -81,12 +85,13 @@ export function evidenceFor(store: Store, records: StoredRecord[], question: str
 
   const every = closed || (whole && records.length > 0 && fits(records, ALL_CHARS));
   const added = every ? records : found.length === 0 ? whole || !first.length ? others : [] : whole ? others.slice(0, FEW) : [];
-  const matches = found.map(hit => available.get(hit.id)!);
+  const about = [...options.about ?? []].flatMap(id => available.get(id) ?? []);
+  const matches = unique([...found.map(hit => available.get(hit.id)!), ...about]);
   // With little room only the first few are read, so what changed lately never goes ahead of what the question is about.
-  const named = first.length ? namedBy(question, [...first, ...matches, ...records], record => String(record.data[collectionOf(record).fields[0]?.key ?? ''] ?? '')) : [];
+  const named = first.length ? unique([...about, ...namedBy(question, [...first, ...matches, ...records], record => String(record.data[collectionOf(record).fields[0]?.key ?? ''] ?? ''))]) : [];
   const lead = unique(first.length ? [...named, ...matches.slice(0, BEST)] : []);
   const selected = unique([...lead, ...first, ...order(matches), ...added])
-    .slice(0, every || !found.length ? undefined : named.length + first.length + Math.max(found.length, FEW));
+    .slice(0, every || !found.length ? undefined : named.length + first.length + Math.max(matches.length, FEW));
 
   // A few chosen records share all of the room, so a long one is not cut while there is space.
   const each = closed ? Math.max(size.each, Math.floor(size.chars / Math.max(1, selected.length))) : size.each;
@@ -97,7 +102,7 @@ export function evidenceFor(store: Store, records: StoredRecord[], question: str
     if ((whole || !hit) && lengthOf(record) <= each) continue;
     hits.set(record.id, passageOf(document(record), hit ?? { start: 0, end: 0, path: [], score: 0 }, each, closed ? each : undefined));
   }
-  return { selected, lead: lead.length, hits, links: options.links ? linked(store, selected, document, question, vectors, size, hits) : new Map() };
+  return { selected, lead: lead.length, matched: new Set([...matches, ...named, ...(closed ? records : [])].map(({ id }) => id)), hits, links: options.links ? linked(store, selected, document, question, vectors, size, hits) : new Map() };
 }
 
 function fits(records: readonly StoredRecord[], most: number) {

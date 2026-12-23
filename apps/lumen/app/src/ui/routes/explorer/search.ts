@@ -1,5 +1,6 @@
 import type { InputStatus } from '../../../data/raw-types';
 import { EVENTS, type EventKind } from '../../../mind/types';
+import { FILE_KINDS, type FileKind, IMPORT_STATES, type ImportState } from '../../../mind/import-states';
 import { type ListSearch, parseList } from '../../lib/explorer-query';
 
 type Raw = Record<string, unknown>;
@@ -33,7 +34,7 @@ export const parseCollection = (search: Raw): CollectionSearch => ({
 
 export const INPUT_STATES = ['review', 'raw', 'processed', 'needs-extract', 'discarded'] as const satisfies readonly InputStatus[];
 export interface SourcesSearch extends FrameSearch {
-  /** The source to bring into view, or BY_HAND. */
+  /** BY_HAND, to start at what was added by hand. Any other source has a page of its own. */
   source?: string;
   /** The original input open in its dialog. */
   input?: string;
@@ -46,5 +47,15 @@ export const parseSources = (search: Raw): SourcesSearch => ({
   state: INPUT_STATES.find((state) => state === search.state),
 });
 
+/** The page of one folder or zip, and which of its files are listed. */
+export interface ImportSearch extends FrameSearch { state?: ImportState; reason?: string; folder?: string; kind?: FileKind; q?: string }
+export const parseImport = (search: Raw): ImportSearch => ({
+  ...parseFrame(search), state: IMPORT_STATES.find((state) => state === search.state), reason: text(search.reason, 64), folder: text(search.folder, 1_000),
+  kind: FILE_KINDS.find((kind) => kind === search.kind), q: text(search.q),
+});
+
 export interface ActivitySearch extends FrameSearch { kind?: EventKind }
 export const parseActivity = (search: Raw): ActivitySearch => ({ ...parseFrame(search), kind: EVENTS.find((kind) => kind === search.kind) });
+
+export type ImproveSearch = FrameSearch;
+export const parseImprove = (search: Raw): ImproveSearch => parseFrame(search);

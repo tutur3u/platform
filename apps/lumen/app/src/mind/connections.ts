@@ -35,6 +35,26 @@ export const linkTotals = (store: Store) => whileUnchanged(store, 'totals', () =
   return { records, links, linked: linked.size };
 });
 
+/** How many links these records have to any other, counted as above, and how many of them have one. */
+export function linksOf(store: Store, ids: ReadonlySet<string>) {
+  const live = liveRecords(store);
+  const linked = new Set<string>();
+  let links = 0;
+  /** Links between two of them, and each record outside with its links to them. */
+  let among = 0;
+  const others = new Map<string, number>();
+  for (const { a, b } of edges(store)) {
+    if (a === b || !(ids.has(a) || ids.has(b)) || !live.has(a) || !live.has(b)) continue;
+    links += 1;
+    if (ids.has(a) && ids.has(b)) among += 1;
+    for (const id of [a, b]) {
+      if (ids.has(id)) linked.add(id);
+      else others.set(id, (others.get(id) ?? 0) + 1);
+    }
+  }
+  return { links, records: linked.size, among, others };
+}
+
 /** How many links join each pair of collections, the most first. */
 export const flows = (store: Store) => whileUnchanged(store, 'flows', () => {
   const live = liveRecords(store);

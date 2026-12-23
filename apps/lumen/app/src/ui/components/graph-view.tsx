@@ -4,36 +4,43 @@ import { Button } from '@tuturuuu/ui/button';
 import { Skeleton } from '@tuturuuu/ui/skeleton';
 import { toast } from '@tuturuuu/ui/sonner';
 import { cn } from '@tuturuuu/utils/format';
-import { type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type KeyboardEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { FULLSCREEN, isWriting, useFullscreen } from '../graph-fullscreen';
+import { closeMap, type GraphAsk, openMap, useGraphAsk } from '../graph-ask';
 import { useGraphReview } from '../graph-review';
 import { identityQuery } from '../identity';
 import { useI18n } from '../i18n';
 import { relationshipEdgesQuery } from '../learning-api';
 import { ARRANGEMENTS, type Arrangement, type GroupTitle } from '../lib/graph-arrange';
 import { countFilters, type FilterList, filterChoices, filterRecords, findRecords, type GraphFilter, NO_FILTER, recordsWithin } from '../lib/graph-filter';
-import { findHubs, isProjectName } from '../lib/graph-groups';
+import { findHubs } from '../lib/graph-groups';
 import { dateLocale, showDate } from '../lib/dates';
 import { downloadBlob } from '../lib/download';
 import { graphImage, imageName } from '../lib/graph-image';
 import { type GraphContent, graphContent, type GraphNode } from '../lib/graph-layout';
 import type { LinkRow } from '../lib/graph-links';
-import { linkLooks, toneOrder } from '../lib/graph-marks';
 import { findPath, mostLinked, unlinked } from '../lib/graph-path';
-import { directLabel, mergeDirectEdges } from '../lib/graph-relationships';
+import { mergeDirectEdges } from '../lib/graph-relationships';
+import { parseSource } from '../lib/graph-search';
 import type { SavedView } from '../lib/graph-saved';
+import { useGraphWords, wordLinks } from '../lib/graph-words';
+import { kept } from '../lib/same-place';
 import { overviewQuery } from '../mind-api';
+import { graphPage, usePageContext } from '../page-context';
 import { readPreference, writePreference } from '../preferences';
 import { useRelationshipFrame } from '../relationship-frame';
 import { collectionsQuery, graphQuery } from '../queries';
 import { Flows } from '../routes/home/charts';
 import { ErrorState } from './error-state';
-import { GraphCanvas } from './graph-canvas';
+import { GraphCanvas, type MapView } from './graph-canvas';
 import { GraphContext } from './graph-context';
+import { ORGANIZATIONS, PARENT } from '../../mind/types';
+import { partsOf } from '../../profile/tree';
 import { GraphDisplay } from './graph-display';
 import { GraphFilters } from './graph-filters';
 import { GraphFocusBar } from './graph-focus-bar';
+import { GraphLitBar } from './graph-lit-bar';
 import { GraphPathBar } from './graph-path-bar';
 import { GraphEmpty, type GraphEmptyReason, UnlinkedNotice } from './graph-empty';
 import { GraphReview, REVIEW_KINDS, type ReviewKind } from './graph-review';
@@ -52,21 +59,32 @@ const CELL = 'col-start-1 row-start-1 min-h-0 min-w-0';
 const VIEWS = ['map', 'links', 'matrix'] as const;
 const MOST_FOCUSED = 200;
 const FEW_IDEAS = 5;
+/** Records from the address are shown the way an answer shows its own. */
+const GIVEN = { hold: false, alone: false };
 export interface GraphSearch {
   view?: (typeof VIEWS)[number]; review?: ReviewKind;
   /** Records to open with, joined by commas: one is chosen, several are highlighted. */
   focus?: string;
+  /** The id of a folder or zip. Review then lists only what is about its records. */
+  source?: string;
 }
 /** The address can say anything, so only what looks like an id gets through. */
 const parseFocus = (value: unknown) => typeof value !== 'string' ? undefined
   : [...new Set(value.slice(0, MOST_FOCUSED * 80).split(',').filter((id) => /^[\w-]{1,64}$/.test(id)))].slice(0, MOST_FOCUSED).join() || undefined;
 export const parseGraphSearch = (search: Record<string, unknown>): GraphSearch => ({
   view: VIEWS.find((item) => item === search.view), review: REVIEW_KINDS.find((item) => item === search.review),
-  focus: parseFocus(search.focus),
+  focus: parseFocus(search.focus), source: parseSource(search.source),
 });
 
+/** What an answer lit up, and everything the person had before that. */
+interface Lit { ask: GraphAsk; before: Before; /** Every filter was taken away to show the rest. */ widened: boolean }
+interface Before {
+  camera: MapView['camera']; chosen?: string; steps: number; ends?: { from: string; to?: string };
+  filter: GraphFilter; collection: string; find: string; at?: number; first?: string;
+}
+
 export function GraphView({ search, onSearch }: { search: GraphSearch; onSearch: (search: GraphSearch) => void }) {
-  const { t, language, collectionName, fieldLabel, optionLabel } = useI18n();
+  const { t, language, collectionName, optionLabel } = useI18n();
   const page = useRef<HTMLDivElement>(null);
   const searchField = useRef<HTMLInputElement>(null);
   const [full, setFull] = useFullscreen(page);
@@ -80,6 +98,11 @@ export function GraphView({ search, onSearch }: { search: GraphSearch; onSearch:
   // The two ends of a path; the second one is missing while someone chooses it.
   const [ends, setEnds] = useState<{ from: string; to?: string }>();
   const [jump, setJump] = useState<{ id: string }>();
+  const [lit, setLit] = useState<Lit>();
+  const [back, setBack] = useState<{ camera: MapView['camera'] }>();
+  const position = useRef<() => MapView>(null);
+  // Records to draw even when there are too many to draw all.
+  const [first, setFirst] = useState<string>();
   const [find, setFind] = useState('');
   const [searching, setSearching] = useState(false);
   // Counts the saved views someone opened, since each is shown whole, wherever the map was moved to.
@@ -88,7 +111,7 @@ export function GraphView({ search, onSearch }: { search: GraphSearch; onSearch:
   const [showSuggested, setShowSuggested] = useState(() => readPreference('lumen.graph.suggested') !== 'false');
   const arrange = (next: Arrangement) => { setArrangement(next); writePreference('lumen.graph.layout', next); };
   const collections = useQuery(collectionsQuery);
-  const graph = useQuery(graphQuery(collection || undefined));
+  const graph = useQuery(graphQuery(collection || undefined, first));
   const direct = useQuery(relationshipEdgesQuery(collection || undefined));
   const history = useRelationshipFrame({ collection: collection || undefined });
   // The present stays until the first moment of the past has arrived.
@@ -105,26 +128,14 @@ export function GraphView({ search, onSearch }: { search: GraphSearch; onSearch:
   const findings = live ? review.report.data?.items : undefined;
   const suggestions = useMemo(() => findings?.flatMap((item) => item.kind === 'connect'
     ? [{ source: item.left.id, target: item.right.id, words: [item.reason], label: item.label }] : []), [findings]);
-  const order = useMemo(() => toneOrder(collections.data ?? []), [collections.data]);
-  const names = useMemo(() => new Map((collections.data ?? []).map((item) => [item.id, collectionName(item)])), [collections.data, collectionName]);
-  const projects = useMemo(() => new Set([...names].filter(([, name]) => isProjectName(name)).map(([id]) => id)), [names]);
-  const fieldName = useCallback((collectionId: string, key: string) => {
-    const owner = collections.data?.find((item) => item.id === collectionId);
-    const field = owner?.fields.find((item) => item.key === key);
-    return owner && field && field.type !== 'longtext' ? fieldLabel(owner, field) : t('net.mentions');
-  }, [collections.data, fieldLabel, t]);
-  const labelOf = useCallback(({ source, field }: { source: GraphNode; field: string }) =>
-    directLabel(field) ?? fieldName(source.collectionId, field), [fieldName]);
-  // Every link carries its words and how they are drawn, so neither is looked up again for each frame.
+  const { order, names, projects, fieldName, labelOf } = useGraphWords(collections.data);
   const you = useQuery(identityQuery).data?.record?.id;
   const { displayed, looks } = useMemo(() => {
     if (!merged) return { displayed: undefined, looks: new Map<string, number>() };
-    const byId = new Map(merged.nodes.map((node) => [node.id, node]));
-    const labels = merged.edges.map((edge) => { const source = byId.get(edge.source); return source ? labelOf({ source, field: edge.field }) : ''; });
-    const looks = linkLooks(labels);
+    const { byId, looks, edges } = wordLinks(merged, labelOf);
     // The person's own record says so wherever its name is written.
     const nodes = you && byId.has(you) ? merged.nodes.map((node) => node.id === you ? { ...node, title: node.title.trim() ? t('identity.youNamed', { name: node.title.trim() }) : t('identity.you') } : node) : merged.nodes;
-    return { looks, displayed: { ...merged, nodes, edges: merged.edges.map((edge, index) => ({ ...edge, words: labels[index]!, style: looks.get(labels[index]!)! })) } };
+    return { looks, displayed: { ...merged, nodes, edges } };
   }, [merged, labelOf, you, t]);
   const content = useMemo(() => displayed && graphContent(displayed, filter.linkedOnly, suggestions), [displayed, filter.linkedOnly, suggestions]);
   const saved = useMemo((): LinkRow[] => {
@@ -178,9 +189,56 @@ export function GraphView({ search, onSearch }: { search: GraphSearch; onSearch:
       { title: t('graph.noLinks'), nodes: loose.slice(0, FEW_IDEAS), note: (node: GraphNode) => names.get(node.collectionId) },
     ] };
   }, [shown, names, you, t]);
+  const parts = useMemo(() => chosenNode?.collectionId === ORGANIZATIONS && shown
+    ? partsOf(chosenNode.id, shown.edges.filter(({ source, field }) => field === PARENT && source.collectionId === ORGANIZATIONS).map(({ source, target }) => ({ id: source.id, parent: target.id }))) : null, [chosenNode, shown]);
+  // An organization in focus has all of its parts with it, however many steps away they are.
   const focus = useMemo(() => path ? new Set(path.map(({ node }) => node.id)) : group ? new Set(known.map((node) => node.id))
-    : shown && chosenNode && steps ? recordsWithin(chosenNode.id, steps, shown.edges) : null, [path, group, known, shown, chosenNode, steps]);
-  const settle = () => { if (search.focus) onSearch({ ...search, focus: undefined }); };
+    : shown && chosenNode && steps ? new Set([...recordsWithin(chosenNode.id, steps, shown.edges), ...parts ?? []]) : null, [path, group, known, shown, chosenNode, steps, parts]);
+  usePageContext(graphPage({ chosen: chosenNode?.id, focus, collection }));
+  // What an answer lit up stands in front of what the person had in focus, and gives it back.
+  const lights = useMemo(() => {
+    const wanted = new Set(lit?.ask.sources.map((source) => source.id));
+    return new Set(shown?.nodes.filter((node) => wanted.has(node.id)).map((node) => node.id));
+  }, [lit, shown]);
+  const inLight = lights.size ? lights : focus;
+  const ask = useGraphAsk();
+  const answered = useRef(ask);
+  const onMap = view === 'map' && Boolean(content);
+  useLayoutEffect(() => { if (onMap) { openMap(full); return closeMap; } }, [onMap]); // eslint-disable-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => { if (onMap) openMap(full); }, [onMap, full]);
+  useLayoutEffect(() => {
+    if (!ask || answered.current === ask) return;
+    answered.current = ask;
+    const now = position.current?.();
+    setLit((last) => ({
+      ask, widened: last?.widened ?? false,
+      // After a second answer the way back still leads to the person's own view, also when they moved in between.
+      before: !last ? { camera: now?.camera, chosen, steps, ends, filter, collection, find, at: history.at, first }
+        : now?.own && !last.widened ? { ...last.before, camera: now.camera } : last.before,
+    }));
+    if (ask.sources.some((source) => shown?.nodes.some((node) => node.id === source.id))) { setChosen(undefined); setSteps(0); setEnds(undefined); }
+  }, [ask]); // eslint-disable-line react-hooks/exhaustive-deps
+  const widen = () => {
+    if (!lit) return;
+    setLit({ ...lit, widened: true, ask: { ...lit.ask, hold: false, alone: false } });
+    setFilter(NO_FILTER); setCollection(''); setFind(''); history.setAt(undefined);
+    setChosen(undefined); setSteps(0); setEnds(undefined);
+  };
+  const dark = lit ? lit.ask.sources.length - lights.size : 0;
+  const reading = graph.isFetching || !live;
+  useEffect(() => {
+    // With no filter left, only the limit can still hide them.
+    if (lit?.widened && dark && !reading && displayed?.truncated && !first) setFirst(lit.ask.sources.map((source) => source.id).join());
+  }, [lit, dark, reading, displayed, first]);
+  const goBack = () => {
+    if (!lit) return;
+    const { before } = lit;
+    setLit(undefined);
+    setFilter(before.filter); setCollection(before.collection); setFind(before.find); setFirst(before.first); history.setAt(before.at);
+    setChosen(before.chosen); setSteps(before.steps); setEnds(before.ends);
+    setBack({ camera: before.camera });
+  };
+  const settle = () => { setLit(undefined); if (search.focus) onSearch({ ...search, focus: undefined }); };
   const ready = Boolean(known && !direct.isPending && view === 'map');
   const taken = useRef<string>(undefined);
   useEffect(() => {
@@ -218,6 +276,7 @@ export function GraphView({ search, onSearch }: { search: GraphSearch; onSearch:
     return optionLabel(owner, value);
   };
   const open = (node: GraphNode) => {
+    if (lit) { opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; setChosen(node.id); setSelection(node); return; }
     // While the other end of a path is wanted, a record on the graph answers that.
     if (from && !ends?.to) { if (node.id !== from.id) setEnds({ from: from.id, to: node.id }); return; }
     opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -225,6 +284,14 @@ export function GraphView({ search, onSearch }: { search: GraphSearch; onSearch:
     setChosen(node.id);
     setSelection(node);
   };
+  // The record that was open before an update.
+  const [again, setAgain] = useState(() => kept('graph', ''));
+  useEffect(() => {
+    if (!again || !content) return;
+    setAgain(undefined);
+    const node = content.nodes.find(({ id }) => id === again);
+    if (node) { setChosen(node.id); setSelection(node); }
+  }, [again, content]);
   const focusOn = (node: GraphNode | undefined, within: number) => {
     settle();
     if (node) setChosen(node.id);
@@ -256,6 +323,7 @@ export function GraphView({ search, onSearch }: { search: GraphSearch; onSearch:
       || !(event.target instanceof Node) || !event.currentTarget.contains(event.target) || isWriting(event.target)) return;
     if (event.key.toLowerCase() === 'f' && !event.shiftKey) setFull(!full);
     else if (event.key === '/') { flushSync(() => setSearching(true)); searchField.current?.focus(); }
+    else if (event.key === 'Escape' && !full && lit) goBack();
     else if (event.key === 'Escape' && !full && (focus || from)) focusOn(undefined, 0);
     else return;
     event.preventDefault();
@@ -266,6 +334,9 @@ export function GraphView({ search, onSearch }: { search: GraphSearch; onSearch:
   };
 
   const types = choices && <GraphTypes compact={full} choices={choices} filter={filter} onChange={setFilter} names={names} order={order} collections={collections.data ?? []} looks={looks} suggested={Boolean(drawn?.length)} hubs={hubs} />;
+  const only = lit?.ask.one ? shown?.nodes.find((node) => lights.has(node.id)) : undefined;
+  const litBar = lit && <GraphLitBar ask={lit.ask} lit={lights} order={order} widened={lit.widened} waiting={lit.widened && (reading || Boolean(displayed?.truncated && !first))}
+    onGo={lit.ask.hold ? () => setLit({ ...lit, ask: { ...lit.ask, hold: false } }) : undefined} onShow={widen} onOpen={only && (() => open(only))} onBack={goBack} onClose={settle} />;
   // The map lies under the row; a list or a message starts below it.
   const edgeless = view === 'map' && !graph.isError && !(!live && history.query.isError);
   const capsule = { 'data-slot': 'floating-bar', 'data-graph-over': '' };
@@ -291,7 +362,7 @@ export function GraphView({ search, onSearch }: { search: GraphSearch; onSearch:
               const Icon = VIEW_ICONS[item];
               const waiting = item === 'links' ? suggestions?.length ?? 0 : 0;
               return <Button key={item} type="button" size="sm" className={full ? ROW_BUTTON : 'h-8'} variant={view === item ? 'secondary' : 'ghost'} aria-pressed={view === item} disabled={!live}
-                {...(full && { 'aria-label': waiting ? `${t(`net.${item}`)}, ${waiting}` : t(`net.${item}`), ...tip(true, t(`net.${item}`)) })}
+                {...(full && { 'aria-label': waiting ? `${t(`net.${item}`)}, ${waiting}` : t(`net.${item}`), ...tip(t(`net.${item}`)) })}
                 onClick={() => onSearch({ ...search, view: item === 'map' ? undefined : item })}>{full ? <Icon aria-hidden="true" /> : t(`net.${item}`)}
                 {waiting > 0 && (full ? <RowCount n={waiting} /> : <span className="rounded bg-primary px-1.5 text-primary-foreground text-xs tabular-nums">{waiting}</span>)}</Button>;
             })}
@@ -313,7 +384,7 @@ export function GraphView({ search, onSearch }: { search: GraphSearch; onSearch:
             {view === 'map' && choices && <GraphFilters compact={full} filter={filter} onChange={setFilter} choices={choices} nameOf={nameOf} order={order} />}
             </div>
             {full && view === 'map' && choices && <div className={cn('flex min-w-0 flex-1', GIVES_WAY)}>{types}</div>}
-            <div {...(full && capsule)} data-graph-tail={full ? '' : undefined} className={full ? cn(CAPSULE, 'ml-auto', GIVES_WAY) : 'contents'}>
+            <div {...(full && capsule)} data-tip-end="" className={full ? cn(CAPSULE, 'ml-auto', GIVES_WAY) : 'contents'}>
             {view === 'map' && <GraphDisplay compact={full} arrangement={shape} onArrangement={arrange} hasProjects={hasProjects} suggested={showSuggested} suggestions={suggestions?.length ?? 0}
               onSuggested={(on) => { setShowSuggested(on); writePreference('lumen.graph.suggested', String(on)); }} />}
             {view === 'map' && <GraphViews compact={full} now={{ filter, layout: arrangement, chosen: chosenNode?.id, steps: chosenNode ? steps : 0, ends: from && to ? { from: from.id, to: to.id } : undefined }} onShow={showView} onImage={saveImage} />}
@@ -337,24 +408,25 @@ export function GraphView({ search, onSearch }: { search: GraphSearch; onSearch:
       ) : graph.isError ? (
         <ErrorState error={graph.error} onRetry={() => void graph.refetch()} />
       ) : view === 'links' ? (
-        <GraphReview key={collection} review={review} kind={search.review ?? 'connect'} onKind={(kind) => onSearch({ ...search, review: kind })} saved={saved} find={find}
+        <GraphReview key={`${collection} ${search.source ?? ''}`} source={search.source} onSource={() => onSearch({ ...search, source: undefined })} review={review} kind={search.review ?? 'connect'} onKind={(kind) => onSearch({ ...search, review: kind })} saved={saved} find={find}
           collection={collection} names={names} order={order} onOpen={(id) => { const node = content?.nodes.find((item) => item.id === id); if (node) open(node); }} />
       ) : view === 'matrix' ? (
         <div className={cn('rounded-lg border bg-card p-4', full && 'flex-1')}><Flows flows={flows ?? []} names={names} onOpen={(id) => { setFilter({ ...NO_FILTER, types: [id] }); onSearch({}); }} /></div>
       ) : empty || !shown || !displayed ? (
-        <GraphEmpty reason={empty ?? { kind: 'noRecords' }} />
+        <>{lit && <div className={cn('flex', full && 'px-2 pt-15')}>{litBar}</div>}<GraphEmpty reason={empty ?? { kind: 'noRecords' }} /></>
       ) : (
         <>
           {live && !full && !content?.edges.length && <UnlinkedNotice onReview={() => onSearch({ view: 'links' })} />}
           <GraphCanvas graph={displayed} linkedOnly={filter.linkedOnly} projects={projects} order={order} collections={collections.data ?? []} matches={matches}
-            part={part} view={`${JSON.stringify(filter)} ${turn}`} focus={focus} selected={chosenNode?.id} jump={jump} fullscreen={full} row={full ? `${view} ${searching} ${countFilters(filter)}` : undefined} arrangement={shape} suggestions={drawn} titleOf={groupTitle} live={live} onOpen={open} onFocus={focusOn}
+            part={part} view={`${JSON.stringify(filter)} ${turn}`} focus={inLight} lit={lights.size ? lit?.ask : group ? GIVEN : undefined} back={back} position={position} selected={chosenNode?.id ?? only?.id} parts={parts} jump={jump} fullscreen={full} row={full ? `${view} ${searching} ${countFilters(filter)}` : undefined} arrangement={shape} suggestions={drawn} titleOf={groupTitle} live={live} onOpen={open} onFocus={focusOn}
             types={!full && types}
             className="min-h-[60dvh] flex-1 md:min-h-80">
-            {from && (!ends?.to || to) && <GraphPathBar key={from.id} from={from} to={to} path={path} nodes={shown.nodes} filtered={shown.nodes.length < total} order={order} names={names} labelOf={labelOf}
+            {litBar}
+            {!lit && from && (!ends?.to || to) && <GraphPathBar key={from.id} from={from} to={to} path={path} nodes={shown.nodes} filtered={shown.nodes.length < total} order={order} names={names} labelOf={labelOf}
               onPick={(node) => setEnds({ from: from.id, to: node.id })} onShow={(node) => { setChosen(node.id); setJump({ id: node.id }); }} onClear={clear} onClose={leavePath} />}
-            {chosenNode && !from && <GraphFocusBar node={chosenNode} steps={focus ? steps : 0} count={focus?.size ?? 0} order={order} live={live}
+            {!lit && chosenNode && !from && <GraphFocusBar node={chosenNode} steps={focus ? steps : 0} count={focus?.size ?? 0} order={order} live={live}
               onSteps={setSteps} onPath={() => { settle(); setSteps(0); setEnds({ from: chosenNode.id }); }} onOpen={() => open(chosenNode)} onClose={() => { settle(); setChosen(undefined); }} />}
-            {group && <div data-slot="floating-bar" className="flex items-center gap-2 rounded-(--radius-bar) bg-background p-(--bar-padding) ps-3 text-sm shadow-elevation-2 ring-1 ring-border">
+            {!lit && group && <div data-slot="floating-bar" className="flex items-center gap-2 rounded-(--radius-bar) bg-background p-(--bar-padding) ps-3 text-sm shadow-elevation-2 ring-1 ring-border">
               <span role="status">{t('graph.highlighted', { n: known.length })}</span>
               <Button type="button" size="sm" variant="outline" className="h-8" onClick={() => focusOn(undefined, 0)}>{t('graph.showAllAgain')}</Button></div>}
           </GraphCanvas>

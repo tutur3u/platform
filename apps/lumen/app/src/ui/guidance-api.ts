@@ -6,7 +6,7 @@ import { api } from './api';
 import { useOpenChat } from './chat-api';
 import { useDates } from './components/date-text';
 import { useI18n } from './i18n';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useMindChanged } from './mind-api';
 
 const path = (id: string) => `/api/records/${id}/guidance`;
@@ -30,6 +30,9 @@ export function useGuidance(id: string) {
   const changed = useMindChanged();
   const chat = useOpenChat();
   const query = useQuery(guidanceQuery(id));
+  // Goes up with every answer of the person, so what follows from it may show at once.
+  const [answers, setAnswers] = useState(0);
+  const onMutate = () => setAnswers((n) => n + 1);
   const generate = useMutation({
     mutationFn: ({ to, model: { provider, model, place }, auto, own }: { to: string; model: FinderModel; auto?: boolean; own?: boolean }) =>
       api(`${path(to)}/generate`, { method: 'POST', body: { provider, model, place, locale: language, auto, own } }),
@@ -51,19 +54,19 @@ export function useGuidance(id: string) {
   const undo = useMutation({
     mutationFn: (body: Undo) => api(`${path(id)}/undo`, { method: 'POST', body }),
     onSuccess: () => toast.success(t('mind.undone')),
-    onError: failed, onSettled: changed,
+    onMutate, onError: failed, onSettled: changed,
   });
   const apply = useMutation({
     mutationFn: ({ body }: { body: Apply; done: string }) => api<{ undo: Undo | null; next?: string | null }>(`${path(id)}/apply`, { method: 'POST', body }),
     onSuccess: ({ undo: back, next }, { done }) => toast.success(next ? t('repeat.doneNext', { when: dates.full(next) }) : done, back ? { duration: UNDO_MS, action: { label: t('app.undo'), onClick: () => undo.mutate(back) } } : undefined),
-    onError: failed, onSettled: changed,
+    onMutate, onError: failed, onSettled: changed,
   });
   const dismiss = useMutation({
-    mutationFn: (body: { keys: string[]; restore?: boolean }) => api(`${path(id)}/dismiss`, { method: 'POST', body }),
-    onSuccess: (_, { keys, restore }) => {
-      if (!restore) toast(t('guidance.dismissed'), { duration: UNDO_MS, action: { label: t('app.undo'), onClick: () => dismiss.mutate({ keys, restore: true }) } });
+    mutationFn: ({ keys, restore }: { keys: string[]; restore?: boolean; good?: boolean }) => api(`${path(id)}/dismiss`, { method: 'POST', body: { keys, restore } }),
+    onSuccess: (_, { keys, restore, good }) => {
+      if (!restore) toast(t(good ? 'insight.dismissed' : 'guidance.dismissed'), { duration: UNDO_MS, action: { label: t('app.undo'), onClick: () => dismiss.mutate({ keys, restore: true }) } });
     },
-    onError: failed, onSettled: changed,
+    onMutate, onError: failed, onSettled: changed,
   });
   return {
     /** `own` is a model picked for this time only. */
@@ -75,6 +78,10 @@ export function useGuidance(id: string) {
     query, busy: apply.isPending || dismiss.isPending || undo.isPending,
     apply: (body: Apply, done: string) => apply.mutate({ body, done }),
     dismiss: (key: string) => dismiss.mutate({ keys: [key] }),
+    /** Not shown again, whatever changes. */
+    dismissForGood: (key: string) => dismiss.mutate({ keys: [key], good: true }),
+    restore: (keys: string[]) => dismiss.mutate({ keys, restore: true }),
+    answers,
     /** Opens Ask about this record and what it links to. The person still sends the question. */
     ask: (question: string) => void chat({ kind: 'records', ids: query.data?.ids ?? [id] }, undefined, question).catch(failed),
   };

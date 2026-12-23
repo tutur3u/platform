@@ -24,6 +24,57 @@ export function fitUnder(box: Box, size: Size, head: number, most?: number): Cam
   return { ...view, y: view.y - head / 2 / view.scale };
 }
 
+/** The zoom buttons in the lower left corner, with the space around them. */
+const BUTTONS = { width: 96, height: 60 };
+
+function underButtons({ groups, loose }: GraphLayout, camera: Camera, size: Size) {
+  const low = size.height - BUTTONS.height;
+  const covers = (box: Box) => {
+    const { x, y } = project(camera, size, box);
+    return x < BUTTONS.width && y + box.height * camera.scale > low;
+  };
+  return Boolean(loose && covers(loose)) || groups.some((group) => {
+    if (group.box) return covers(group.box);
+    const { x, y } = project(camera, size, group);
+    return Math.hypot(Math.max(0, x - BUTTONS.width), Math.max(0, low - y)) < group.r * camera.scale;
+  });
+}
+
+/** The room names need around the groups, in pixels. The bounds of a layout grow with the zoom, and names do not. */
+const NAMES = { side: 24, head: 28 };
+
+/** The groups themselves, as large as they fit with room for names, so a few records take all of the space. */
+function fitGroups({ groups, loose, bounds }: GraphLayout, size: Size, head: number): Camera {
+  const box = unite([...groups.map((group) => group.box ?? { x: group.x - group.r, y: group.y - group.r, width: group.r * 2, height: group.r * 2 }), ...(loose ? [loose] : [])]);
+  return fitUnder(box ?? bounds, { width: size.width - NAMES.side * 2, height: size.height }, head + NAMES.head, LARGEST);
+}
+
+/**
+ * The view of the whole graph, with nothing of it under the bars at the top or the zoom buttons. It gives way to
+ * the buttons only as far as needed, to the side or upwards, whichever leaves the graph larger. With `fill` a few
+ * records take all of the space instead of staying together in the middle.
+ */
+export function fitWhole(layout: GraphLayout, size: Size, head: number, fill = false): Camera {
+  const fit = (space: Size) => {
+    const whole = fitUnder(layout.bounds, space, head);
+    const near = fill ? fitGroups(layout, space, head) : whole;
+    return near.scale > whole.scale ? near : whole;
+  };
+  const view = fit(size);
+  if (!underButtons(layout, view, size)) return view;
+  const away = (left: number, foot: number) => {
+    for (const part of [0.25, 0.5, 0.75, 1]) {
+      const [x, y] = [left * part, foot * part];
+      const inner = fit({ width: size.width - x, height: size.height - y });
+      const moved = { ...inner, x: inner.x - x / 2 / inner.scale, y: inner.y + y / 2 / inner.scale };
+      if (!underButtons(layout, moved, size)) return moved;
+    }
+    return undefined;
+  };
+  const ways = [away(BUTTONS.width, 0), away(0, BUTTONS.height)].filter((way) => way !== undefined);
+  return ways.length ? ways.reduce((best, way) => way.scale > best.scale ? way : best) : view;
+}
+
 export const zoomRange = (fit: Camera) => ({ least: fit.scale * 0.4, most: Math.max(LARGEST, fit.scale * 4) });
 
 /** Bubbles stand in for groups only when zoomed well out, or when the points themselves would be too close to tell apart. */

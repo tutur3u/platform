@@ -4,7 +4,7 @@ import { LumenError } from '../errors';
 import type { Route, RouteRequest } from '../server/router';
 import { ORGANIZATION_FIELDS } from './organizations';
 import type { ProfileFill, Who } from './service';
-import { ANSWERS, FILL_FIELDS, ORGANIZATION_FILL } from './types';
+import { FILL_FIELDS, ORGANIZATION_FILL, RELATIONSHIPS } from './types';
 
 const field = z.enum([...new Set([...FILL_FIELDS, ...ORGANIZATION_FILL])]);
 const fields = z.array(field).min(1).max(FILL_FIELDS.length + ORGANIZATION_FILL.length).transform((items) => [...new Set(items)]);
@@ -25,8 +25,13 @@ const name = z.string().trim().min(1).max(200);
 /** What each value may be is checked with the dataset's own fields. */
 const organization = z.strictObject(Object.fromEntries(ORGANIZATION_FIELDS.map(({ key: part }) => [part, part === 'name' ? name.optional() : text.nullable().optional()])));
 const choice = z.strictObject({ primary: id.nullable(), project: z.union([z.literal('primary'), z.literal('none'), id]) }).partial();
+const relationship = z.enum(RELATIONSHIPS);
+const several = z.strictObject({ names: z.array(name).min(1).max(50), answer: z.enum(['yes', 'no']), relationship: relationship.optional() }).refine((input) => input.answer === 'yes' || !input.relationship);
+const links = z.strictObject({ records: z.array(id).min(1).max(200) });
+const made = z.strictObject({ made: z.array(z.strictObject({ id, revision: z.number().int() })).min(1).max(200) });
 const answer = z.union([
-  z.strictObject({ name, answer: z.enum([...ANSWERS, 'yes', 'ask']) }),
+  z.strictObject({ name, answer: z.literal('yes'), relationship: relationship.optional() }),
+  z.strictObject({ name, answer: z.enum(['no', 'ask']) }),
   z.strictObject({ name, answer: z.enum(['same', 'apart']), id }),
 ]);
 
@@ -48,9 +53,13 @@ export function profileRoutes(fill: ProfileFill): Route[] {
     ...filling(fill, `${organizations}/:id/fill`, ({ params }) => valid(id, params.id)),
     { method: 'GET', path: organizations, handle: () => fill.listOrganizations() },
     { method: 'GET', path: `${organizations}/find`, handle: () => fill.find() },
-    { method: 'POST', path: organizations, bodyLimit: 1_024, handle: ({ body }) => fill.saveOrganization(null, valid(z.strictObject({ name }), body)) },
+    { method: 'POST', path: organizations, bodyLimit: 1_024, handle: ({ body }) => fill.saveOrganization(null, valid(z.strictObject({ name, relationship: relationship.optional() }), body)) },
     { method: 'PUT', path: `${organizations}/chosen`, bodyLimit: 1_024, handle: ({ body }) => fill.choose(valid(choice, body)) },
-    { method: 'POST', path: `${organizations}/answer`, bodyLimit: 2_048, handle: ({ body }) => { const input = valid(answer, body); return fill.answer(input.name, input.answer, 'id' in input ? input.id : undefined); } },
+    { method: 'POST', path: `${organizations}/answer`, bodyLimit: 2_048, handle: ({ body }) => { const input = valid(answer, body); return fill.answer(input.name, input.answer, { ...('id' in input && { id: input.id }), ...('relationship' in input && { relationship: input.relationship }) }); } },
+    { method: 'POST', path: `${organizations}/answers`, bodyLimit: 50_000, handle: ({ body }) => { const input = valid(several, body); return fill.answerAll(input.names, input.answer, input.relationship); } },
+    { method: 'GET', path: `${organizations}/:id/links`, handle: ({ params }) => fill.unlinkedTo(valid(id, params.id)) },
+    { method: 'POST', path: `${organizations}/:id/links`, bodyLimit: 32_768, handle: ({ params, body }) => fill.linkTo(valid(id, params.id), valid(links, body).records) },
+    { method: 'POST', path: `${organizations}/:id/links/undo`, bodyLimit: 32_768, handle: ({ params, body }) => fill.unlinkFrom(valid(id, params.id), valid(made, body).made) },
     { method: 'PUT', path: `${organizations}/:id`, bodyLimit: 400_000, handle: ({ params, body }) => fill.saveOrganization(valid(id, params.id), valid(organization, body) as RecordData) },
     { method: 'GET', path: `${organizations}/:id/connected`, handle: ({ params }) => fill.connectedTo(valid(id, params.id)) },
   ];

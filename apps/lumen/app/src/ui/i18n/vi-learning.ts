@@ -54,6 +54,8 @@ export const viLearning: Record<keyof typeof enLearning, string> = {
   'learning.extract': 'Tìm thêm bằng mô hình',
   'learning.extractHint': 'Gửi tin nhắn này một lần tới {model} bằng khóa của bạn.',
   'learning.extractNone': 'Mô hình không tìm thấy gì thêm.',
+  'learning.scanNone': 'Không tìm thấy điều gì cần nhớ trong tin nhắn này.',
+  'learning.looking': 'Đang tìm những điều cần nhớ',
   'learning.settings.description': 'Câu trả lời của Lumen không bao giờ được lưu thành thông tin về bạn.',
   'learning.settings.mode': 'Học từ trò chuyện',
   'learning.settings.mode.off': 'Tắt',

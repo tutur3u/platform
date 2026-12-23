@@ -78,6 +78,24 @@ export function followFields(db: Database, recordId: string, data: RecordData, a
   }
 }
 
+/**
+ * Gives the facts that follow a field of one record its new key and name. A fact of its own that disagrees with one that
+ * is renamed gets the name too: with another name the two would no longer disagree, although nobody settled it.
+ */
+export function renameFacts(db: Database, recordId: string, from: string, to: { key: string; label: string }) {
+  const current = db.query("SELECT id, field, label, value, beside FROM facts WHERE record_id = ? AND state = 'current'").all(recordId) as Compared[];
+  const renamed = current.filter(({ field }) => field === from);
+  let others = current.filter(({ field }) => field === null);
+  // The list grows while it is read, so two of its own that disagree stay together as well.
+  for (const fact of renamed) {
+    const along = others.filter((own) => disagree(fact, own));
+    others = others.filter((own) => !along.includes(own));
+    renamed.push(...along);
+    for (const { id } of along) db.query('UPDATE facts SET label = ? WHERE id = ?').run(to.label, id);
+  }
+  db.query('UPDATE facts SET field = ?, label = ? WHERE record_id = ? AND field = ?').run(to.key, to.label, recordId, from);
+}
+
 /** After a dataset's fields changed: a fact takes the new name of its field, and goes on by itself when the field is gone. */
 export function followSchema(db: Database, collectionId: string, fields: Field[], now: number) {
   // When an earlier fact last changed says when it ended at the latest, so that time stays.

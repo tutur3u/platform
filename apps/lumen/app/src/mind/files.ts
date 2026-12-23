@@ -5,6 +5,7 @@ import { isAbsolute, join, parse, relative, resolve, sep } from 'node:path';
 import { inflateRawSync } from 'node:zlib';
 import { RAW_MAX_BYTES } from '../data/raw-types';
 import { LumenError } from '../errors';
+import { hiddenFile, skippedFolder } from './passed-over';
 
 export const SOURCE_LIMITS = { files: 5_000, depth: 24, entries: 200_000, directoryBytes: 64 * 1024 * 1024 } as const;
 
@@ -12,18 +13,56 @@ export interface FoundFile {
   path: string;
   size: number;
   mtime: number;
+  /** Rejects with SourceAway when it is the whole source that cannot be reached. */
   read: () => Promise<Buffer>;
+  /** Whether the system lets Lumen open it now. */
+  opens?: () => Promise<boolean>;
 }
 
-const SKIPPED_FOLDERS = new Set(['node_modules', '__pycache__', '__macosx', 'venv', 'target', 'dist', 'build', 'vendor', 'library', 'appdata']);
+/** The folder or zip itself is not there or not allowed. That says nothing about the files it held. */
+export class SourceAway extends LumenError {}
+const errno = (error: unknown) => (error as NodeJS.ErrnoException | null)?.code;
+/** The system's answer when it does not let Lumen in, also for a folder the person has not allowed on a Mac. */
+const denied = (error: unknown) => errno(error) === 'EACCES' || errno(error) === 'EPERM';
+const away = (error?: unknown) => denied(error) ? new SourceAway('mind_no_access', 403) : new SourceAway('mind_missing', 404);
+
+/** What looking through a source came to, also what was passed over. It names folders, never a file that may hold a key. */
+export interface Look {
+  /** Folders looked through, the chosen one too. */
+  folders: number;
+  /** Files Lumen would read, also those over the limit. */
+  files: number;
+  /** Files of those that are over the limit, so they are not read. */
+  over: number;
+  /** Folders of programs, and hidden ones. */
+  own: string[];
+  /** Folders that could not be opened. */
+  locked: string[];
+  /** Folders too far down. */
+  deep: string[];
+  /** Files a zip holds more than once under one name. Only the last of each is read. */
+  twice: string[];
+  hidden: number;
+  secret: number;
+  links: number;
+}
+export const newLook = (): Look => ({ folders: 0, files: 0, over: 0, own: [], locked: [], deep: [], twice: [], hidden: 0, secret: 0, links: 0 });
+
 const PRIVATE_FILE = /(^|[._-])(id_(rsa|dsa|ecdsa|ed25519)|credentials?|secrets?|passwords?|service-account)([._-]|$)|\.(pem|key|p12|pfx|kdbx|keychain|env)$/i;
 
 /** Hidden folders, caches and files that usually hold keys are never opened. */
 export function skipped(path: string) {
   const parts = path.split(/[\\/]/);
   const name = parts.pop() ?? '';
-  return parts.some((part) => part.startsWith('.') || SKIPPED_FOLDERS.has(part.toLowerCase()))
-    || name.startsWith('.') || name.startsWith('~$') || PRIVATE_FILE.test(name);
+  return parts.some(skippedFolder) || hiddenFile(name) || PRIVATE_FILE.test(name);
+}
+
+/** Notes a file that is passed over, and says whether it is. */
+function passed(name: string, look: Look) {
+  if (hiddenFile(name)) look.hidden += 1;
+  else if (PRIVATE_FILE.test(name)) look.secret += 1;
+  else return false;
+  return true;
 }
 
 const inside = (parent: string, child: string) => {
@@ -36,41 +75,71 @@ export async function checkFolder(input: string, dataDir: string) {
   const path = resolve(input);
   if (!isAbsolute(input) || path === parse(path).root || inside(path, homedir())) throw new LumenError('mind_folder_wide');
   if (inside(path, resolve(dataDir)) || inside(resolve(dataDir), path)) throw new LumenError('mind_folder_own');
-  const stats = await lstat(path).catch(() => null);
-  if (!stats?.isDirectory()) throw new LumenError('mind_missing', 404);
+  const stats = await lstat(path).catch((error) => { throw away(error); });
+  if (!stats.isDirectory()) throw away();
   return path;
 }
 
-export async function walkFolder(root: string, signal: AbortSignal) {
+/** `look` is filled on the way, so it can be shown before the end. */
+export async function walkFolder(root: string, signal: AbortSignal, look = newLook()) {
   const files: FoundFile[] = [];
   let truncated = false;
   let seen = 0;
+  let empty = false;
+  const before = await lstat(root).catch((error) => { throw away(error); });
+  /** A drive can go away at any moment, and may leave another, empty folder in its place. */
+  const still = async () => {
+    const now = await lstat(root).catch((error) => { throw away(error); });
+    if (now.dev !== before.dev || now.ino !== before.ino) throw away();
+  };
   const queue: { path: string; depth: number }[] = [{ path: root, depth: 0 }];
   for (let folder = queue.shift(); folder; folder = queue.shift()) {
     signal.throwIfAborted();
     // The root must be readable. A folder inside it that is not is passed over.
-    const entries = await readdir(folder.path, { withFileTypes: true }).catch((error) => {
-      if (folder!.path === root) throw new LumenError((error as NodeJS.ErrnoException).code === 'ENOENT' ? 'mind_missing' : 'mind_no_access');
-      return [];
-    });
+    const closed = (error: unknown) => {
+      if (errno(error) === 'ENOENT' && folder!.path !== root) return null;
+      if (folder!.path === root) throw away(error);
+      const path = relative(root, folder!.path).split(sep).join('/');
+      if (!look.locked.some((outer) => `${path}/`.startsWith(`${outer}/`))) look.locked.push(path);
+      return null;
+    };
+    const entries = await readdir(folder.path, { withFileTypes: true }).catch(closed);
+    if (!entries) continue;
+    // A hidden file such as .DS_Store can be left where a drive was, and nobody sees it there.
+    if (folder.path === root) empty = entries.every((entry) => !entry.isDirectory() && hiddenFile(entry.name));
+    look.folders += 1;
     entries.sort((a, b) => a.name.localeCompare(b.name));
     for (const entry of entries) {
-      if (++seen > SOURCE_LIMITS.entries) return { files, truncated: true };
+      if (++seen > SOURCE_LIMITS.entries) return { files, truncated: true, empty };
       const full = join(folder.path, entry.name);
       const path = relative(root, full).split(sep).join('/');
       if (entry.isDirectory()) {
-        if (folder.depth < SOURCE_LIMITS.depth && !skipped(`${path}/x`)) queue.push({ path: full, depth: folder.depth + 1 });
+        if (skippedFolder(entry.name)) look.own.push(path);
+        else if (folder.depth >= SOURCE_LIMITS.depth) look.deep.push(path);
+        else queue.push({ path: full, depth: folder.depth + 1 });
         continue;
       }
       // Links are never followed, so a source cannot reach outside its folder.
-      if (!entry.isFile() || skipped(path)) continue;
-      if (files.length >= SOURCE_LIMITS.files) { truncated = true; continue; }
-      const stats = await lstat(full).catch(() => null);
+      if (entry.isSymbolicLink()) look.links += 1;
+      if (!entry.isFile() || passed(entry.name, look)) continue;
+      if (files.length >= SOURCE_LIMITS.files) { truncated = true; look.files += 1; look.over += 1; continue; }
+      // A folder can be listed and still not let Lumen near what it holds.
+      const stats = await lstat(full).catch((error) => errno(error) === 'ENOENT' ? null : closed(error));
       if (!stats?.isFile()) continue;
-      files.push({ path, size: stats.size, mtime: Math.trunc(stats.mtimeMs), read: () => readFile(full) });
+      look.files += 1;
+      files.push({
+        path, size: stats.size, mtime: Math.trunc(stats.mtimeMs),
+        read: () => readFile(full).catch(async (error) => {
+          if (error instanceof LumenError) throw error;
+          await still();
+          throw denied(error) ? new LumenError('mind_no_access', 403) : errno(error) === 'ENOENT' ? new LumenError('mind_missing', 404) : error;
+        }),
+        opens: () => open(full, 'r').then((file) => file.close()).then(() => true, () => false),
+      });
     }
   }
-  return { files, truncated };
+  await still();
+  return { files, truncated, empty };
 }
 
 async function readFile(path: string) {
@@ -88,7 +157,7 @@ const dosTime = (date: number, time: number) =>
   new Date(1980 + (date >> 9), ((date >> 5) & 15) - 1, date & 31, time >> 11, (time >> 5) & 63, (time & 31) * 2).getTime() || 0;
 
 /** Lists a zip from its directory. Each entry is unpacked only when read, never past its stated size. */
-export function listZip(path: string) {
+export function listZip(path: string, look = newLook()) {
   const at = (fd: number, position: number, length: number) => {
     const buffer = Buffer.alloc(length);
     let read = 0;
@@ -101,7 +170,7 @@ export function listZip(path: string) {
   };
   const using = <T>(work: (fd: number, size: number) => T): T => {
     let fd: number;
-    try { fd = openSync(path, 'r'); } catch { throw new LumenError('mind_missing', 404); }
+    try { fd = openSync(path, 'r'); } catch (error) { throw away(error); }
     try { return work(fd, fstatSync(fd).size); } finally { closeSync(fd); }
   };
   return using((fd, size) => {
@@ -117,6 +186,10 @@ export function listZip(path: string) {
     if (start + length > size) throw new LumenError('data_file_invalid');
     const directory = at(fd, start, length);
     const files: FoundFile[] = [];
+    const places = new Map<string, number>();
+    const twice = new Set<string>();
+    const folders = new Set(['']);
+    const own = new Set<string>();
     let truncated = false;
     let offset = 0;
     for (let index = 0; index < count; index += 1) {
@@ -130,10 +203,21 @@ export function listZip(path: string) {
       const local = directory.readUInt32LE(offset + 42);
       const name = directory.subarray(offset + 46, offset + 46 + nameLength).toString('utf8').replaceAll('\\', '/');
       offset += 46 + nameLength + directory.readUInt16LE(offset + 30) + directory.readUInt16LE(offset + 32);
-      if (name.endsWith('/') || skipped(name)) continue;
-      if (files.length >= SOURCE_LIMITS.files) { truncated = true; continue; }
-      files.push({
-        path: name.slice(0, 1_000), size: unpacked, mtime,
+      const parts = name.split('/');
+      const file = parts.pop()!;
+      const stop = parts.findIndex(skippedFolder);
+      if (stop >= 0) { own.add(parts.slice(0, stop + 1).join('/')); continue; }
+      parts.forEach((_, at) => folders.add(parts.slice(0, at + 1).join('/')));
+      if (!file || passed(file, look)) continue;
+      // A zip can hold one name twice. As when it is unpacked, the last one counts.
+      const path = name.slice(0, 1_000);
+      const place = places.get(path) ?? files.length;
+      if (place === files.length) look.files += 1;
+      if (place >= SOURCE_LIMITS.files) { truncated = true; look.over += 1; continue; }
+      if (places.has(path)) twice.add(path);
+      places.set(path, place);
+      files[place] = {
+        path, size: unpacked, mtime,
         read: async () => {
           if (unpacked > RAW_MAX_BYTES || packed > RAW_MAX_BYTES) throw new LumenError('data_size', 413);
           if (flags & 1) throw new LumenError('mind_zip_locked');
@@ -149,8 +233,11 @@ export function listZip(path: string) {
             } catch { throw new LumenError('data_file_invalid'); }
           });
         },
-      });
+      };
     }
-    return { files, truncated };
+    look.folders = folders.size;
+    look.own = [...own];
+    look.twice = [...twice];
+    return { files, truncated, empty: false };
   });
 }

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { HistoryStore } from '../data/history';
 import { RELATIONSHIP_LABEL_MAX, type RelationshipStore } from '../db/relationships';
-import type { Store } from '../db/store';
+import type { Store, StoredRecord } from '../db/store';
 import type { GenerationService } from '../generate/service';
 import type { EmbeddingService } from '../embeddings/service';
 import { changeOne } from '../domain/repeat-records';
@@ -12,7 +12,8 @@ import { Ideas } from '../review/ideas';
 import { versionOf } from './advice';
 import { Advisor } from './advisor';
 import { canLink, localDay, readFacts, TASKS } from './facts';
-import { GuidanceMemory } from './memory';
+import { fewInsights, insightHome, readInsights } from './insights';
+import { type Answer, GuidanceMemory } from './memory';
 import type { Apply, Guidance, Undo } from './types';
 
 const EVENTS = 'default-events';
@@ -69,8 +70,38 @@ export class GuidanceService {
   read(recordId: string): Guidance {
     const { record, context, questions } = this.look(recordId);
     const { facts, finished, around } = context;
-    const answered = new Set(this.memory.read(recordId).answers.map((answer) => answer.key));
-    return { finished, facts: facts.filter((fact) => !answered.has(fact.key)), questions, ids: [recordId, ...around.slice(0, 30)], ai: this.advisor.state(record, context) };
+    const { answers } = this.memory.read(recordId);
+    const answered = new Set(answers.map((answer) => answer.key));
+    return { ...this.insights(record, finished ? null : around, answers), finished, facts: facts.filter((fact) => !answered.has(fact.key)), questions, ids: [recordId, ...around.slice(0, 30)], ai: this.advisor.state(record, context) };
+  }
+
+  /** An answer to an insight is kept with the record it is about, so it counts on every record that would show it. */
+  private insights(record: StoredRecord, around: string[] | null, own: Answer[]): Pick<Guidance, 'insights' | 'away'> {
+    if (!around) return { insights: [], away: [] };
+    const answers = new Map([[record.id, own]]);
+    const answer = (key: string) => {
+      const id = insightHome(key)!;
+      if (!answers.has(id)) answers.set(id, this.memory.read(id).answers);
+      return answers.get(id)!.find((given) => given.key === key);
+    };
+    const all = readInsights(this.store, record, around, this.now());
+    return {
+      insights: fewInsights(all.filter(({ key, state }) => !answer(key) && !answer(state))),
+      // One that became a task is hidden too, but nobody dismissed it.
+      away: all.map(({ key }) => key).filter((key) => { const given = answer(key); return given && !given.yes; }),
+    };
+  }
+
+  /** Splits answers by the record that keeps them. One that is not there any more refuses all of them. */
+  private kept(recordId: string, items: Answer[], keep: (id: string, items: Answer[]) => void) {
+    for (const [id, group] of Map.groupBy(items, ({ key }) => insightHome(key) ?? recordId)) {
+      if (id !== recordId) this.store.getRecord(id);
+      keep(id, group);
+    }
+  }
+  private answer(recordId: string, items: Answer[]) { this.kept(recordId, items, (id, group) => this.memory.answer(id, group)); }
+  private restore(recordId: string, given: string[]) {
+    this.kept(recordId, given.map((item) => ({ key: item })), (id, group) => this.memory.restore(id, group.map((item) => item.key)));
   }
 
   private look(recordId: string) {
@@ -100,8 +131,8 @@ export class GuidanceService {
       const ideas = given.filter((item) => known.get(item));
       const rest = given.filter((item) => !ideas.includes(item));
       if (ideas.length) this.services.mind.review.change({ action: restore ? 'restore' : 'dismiss', keys: ideas });
-      if (restore) this.memory.restore(recordId, rest);
-      else this.memory.answer(recordId, rest.map((item) => ({ key: item })));
+      if (restore) this.restore(recordId, rest);
+      else this.answer(recordId, rest.map((item) => ({ key: item })));
     }).immediate();
   }
 
@@ -111,7 +142,7 @@ export class GuidanceService {
     return this.store.db.transaction(() => {
       const undo = this.carryOut(recordId, input);
       if (input.do === 'set' && input.keys?.some((item) => item.startsWith('ai:'))) this.follow(recordId, before);
-      if (input.do !== 'review') this.memory.answer(recordId, (input.keys ?? []).map((item) => ({ key: item, yes: true })));
+      if (input.do !== 'review') this.answer(recordId, (input.keys ?? []).map((item) => ({ key: item, yes: true })));
       return undo;
     }).immediate();
   }
@@ -172,7 +203,7 @@ export class GuidanceService {
         history.deleteWithUndo([input.task]);
       }
       if (input.do === 'set' && input.keys?.some((item) => item.startsWith('ai:'))) this.follow(recordId, before);
-      this.memory.restore(recordId, input.keys ?? []);
+      this.restore(recordId, input.keys ?? []);
     }).immediate();
   }
 }

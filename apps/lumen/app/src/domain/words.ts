@@ -17,9 +17,11 @@ const ORDINAL = /^\d+(st|nd|rd|th)$/;
 
 /** Lower-cases, strips accents (Vietnamese included) and splits into letter and digit runs. */
 export function fold(text: string): string[] {
-  const plain = normalized(text.toLowerCase(), 'NFKD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd');
-  return plain.match(/[\p{L}\p{N}]+/gu) ?? [];
+  return wordsOf(unmarked(text));
 }
+/** The two steps of `fold`, for a long text that is cut into pieces in between. */
+export const unmarked = (text: string) => normalized(text.toLowerCase(), 'NFKD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd');
+export const wordsOf = (plain: string): string[] => plain.match(/[\p{L}\p{N}]+/gu) ?? [];
 
 /** Whether a folded word says what a text is about. */
 export function content(token: string): boolean {

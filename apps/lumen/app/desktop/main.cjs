@@ -2,11 +2,14 @@ const {app,BrowserWindow,session,Menu,shell,autoUpdater,dialog,ipcMain,screen} =
 const fs = require('node:fs')
 const {join} = require('node:path')
 const {launch,privateDir,stablePort} = require('./service.cjs')
-const {allowed,exported,external} = require('./policy.cjs')
+const {allowed,exported,external,switched} = require('./policy.cjs')
+const {memoryOf} = require('./memory.cjs')
 const {guard} = require('./microphone.cjs')
 const {mayLeave,askOnLeave} = require('./leave.cjs')
 const {windowState} = require('./window.cjs')
 
+// Before any window, page or helper process exists.
+if (app.isPackaged && switched(process.argv)) process.exit(1)
 process.umask(0o077)
 app.setName('Lumen')
 // A signed app cannot write inside its own bundle.
@@ -15,28 +18,41 @@ const root = privateDir(release ? join(app.getPath('appData'),'Lumen') : join(__
 app.setPath('userData',privateDir(join(root,'electron')))
 app.setPath('sessionData',privateDir(join(root,'cache')))
 app.commandLine.appendSwitch('disable-background-networking')
-let service,win,place,closing=false,failed=false,shown=false,asking=false
+let service,win,place,updates,closing=false,failed=false,shown=false,asking=false,loaded=false
+// A copy that updates use is not for working in. It only opens the installed app.
+const astray=release && require('./release.cjs').astray?.()
+// Someone asked for Lumen while it could not open yet.
+let wanted=release && Boolean(require('./release.cjs').asked?.())
+// The person quit and a build is only tried. It has no window and no icon in the Dock until they ask for it.
+let unseen=release && !astray && Boolean(require('./release.cjs').unseen?.())
+if(unseen) app.setActivationPolicy('accessory')
 const vietnamese=()=>app.getLocale().startsWith('vi')
-/** Quits or restarts, unless the person wants to save something first. `sure` means they were asked about unsaved text already. */
+/**
+ * Quits or restarts, unless the person wants to save something first. `update` is true when the system installs the update,
+ * and 'reopen' when a process of our own opens Lumen again. `sure` means they were asked about unsaved text already.
+ */
 async function finish(status,update=false,sure=false) {
   if (sure) return stop(status,update)
   if (closing || asking) return
   asking=true
   try {if (shown && !await mayLeave(win,dialog,vietnamese())) return}
   finally {asking=false}
-  await stop(status,update)
+  await stop(status,update,!update)
 }
-async function stop(status,update=false) {
+/** `left` means the person quit. The window goes first, so nothing after it feels slow. */
+async function stop(status,update=false,left=false) {
   if (closing) return
   closing=true
   if (win && !win.isDestroyed()) {
-    place.save(update)
+    place.save(Boolean(update))
     win.destroy()
   }
+  if (left && shown && !status) try {updates?.quit?.()} catch {}
   if (service && await service.stop()!==0) status=1
-  if (update) {
+  if (update===true) {
     // The window is already gone, so a restart that fails must not leave Lumen running without one.
-    autoUpdater.once('error',()=>app.exit(1))
+    // The next start is then an ordinary one.
+    autoUpdater.once('error',()=>{place?.save();app.exit(1)})
     autoUpdater.quitAndInstall()
   }
   else app.exit(status)
@@ -57,21 +73,44 @@ async function fail(cause) {
       const message=shown
         ? (vi?'Lumen đã dừng đột ngột':'Lumen stopped unexpectedly')
         : (vi?'Không mở được Lumen':'Lumen could not start')
-      const detail=(vi?'Dữ liệu của bạn vẫn ở nguyên chỗ cũ. Hãy mở lại Lumen. Nếu vẫn lỗi, chi tiết nằm ở:\n':'Your data is still in place. Open Lumen again. If this keeps happening, the details are in:\n')+log
+      // The window kept these to itself.
+      const lost=!shown ? '' : vi?'Chữ đang gõ và tệp chưa gửi có thể đã mất. ':'Text and files that you had not sent yet may be lost. '
+      const detail=lost+(vi?'Dữ liệu của bạn vẫn ở nguyên chỗ cũ. Hãy mở lại Lumen. Nếu vẫn lỗi, chi tiết nằm ở:\n':'Your data is still in place. Open Lumen again. If this keeps happening, the details are in:\n')+log
       await dialog.showMessageBox({type:'error',message,detail,buttons:[vi?'Đóng':'Close']})
     }
   } catch {} finally {await stop(1)}
+}
+function show() {
+  // A window that is on screen is the person's. The updater does not close it any more.
+  if(release) require('./release.cjs').reveal?.()
+  place.show()
+  shown=true
+}
+/** The person asks for Lumen while a build is tried out of sight. */
+function reveal() {
+  if(!unseen) return
+  unseen=false
+  wanted=true
+  // The updater is closing this one already, so it opens again right after.
+  if(!require('./release.cjs').reveal()) app.relaunch()
+  app.setActivationPolicy('regular')
+  if(loaded && !closing) {
+    place.forward()
+    show()
+  }
 }
 async function boot() {
   Menu.setApplicationMenu(null)
   const icon=join(__dirname,'lumen-icon.png')
   // An installed app keeps the icon macOS draws, which follows the look of the Dock.
   if (!release) app.dock?.setIcon(icon)
+  // A build that was being installed when the power went may have to be undone first.
+  if(release && require('./release.cjs').interrupted?.(root)) return app.exit(0)
   const port=await stablePort(root)
   if (closing) return
   service=launch(root,join(__dirname,'lumen-darwin-arm64'),{sample:!release,port,userHome:release?app.getPath('home'):undefined})
   service.closed.then(()=>fail())
-  const {origin,url}=await service.ready
+  const {origin,url:address}=await service.ready
   if (closing) return
   // Without `persist:` the window forgets every look and layout as soon as Lumen quits.
   const ses=session.fromPartition('persist:nightly',{cache:false})
@@ -95,7 +134,8 @@ async function boot() {
     if(event.sender!==wc || event.senderFrame!==wc.mainFrame || !allowed(event.senderFrame.url,origin)) throw Error('Untrusted caller')
     return value===undefined ? place.choice() : place.choose(value)
   })
-  require(release?'./release.cjs':'./native.cjs').install(win,root,origin,finish)
+  ipcMain.handle('lumen:memory',event=>memoryOf({app,wc,event,trusted:url=>allowed(url,origin)}))
+  updates=require(release?'./release.cjs':'./native.cjs').install(win,root,origin,finish)
   askOnLeave(win,dialog,vietnamese)
   wc.setWindowOpenHandler(({url:target})=>{
     if(external(target)) void shell.openExternal(target).catch(()=>{})
@@ -107,20 +147,36 @@ async function boot() {
   }
   wc.on('render-process-gone',()=>fail())
   win.on('page-title-updated',e=>e.preventDefault())
-  win.on('closed',()=>stop(0))
+  // The red button and Command-W ask about unsaved text like quitting does. The page alone does not know all of it.
+  win.on('close',e=>{
+    if(closing) return
+    e.preventDefault()
+    finish(0)
+  })
+  win.on('closed',()=>stop(0,false,true))
   // Lumen adopts and clears its ordinary fragment before its hash router starts.
+  const url=await updates?.start?.(address) ?? address
+  if (closing) return
   await win.loadURL(url)
   if (closing) return
   if(!release) await wc.executeJavaScript("location.hash='/graph'")
-  place.show()
-  shown=true
+  loaded=true
+  if(wanted) place.forward()
+  if(!unseen) show()
 }
-if (!app.requestSingleInstanceLock()) app.quit()
+if (astray) app.whenReady().then(astray).catch(()=>{}).finally(()=>app.exit(0))
+else if (!app.requestSingleInstanceLock()) app.quit()
 else {
   // Without this, closing the window quits at once, before the engine has stopped or an update has asked to open Lumen again.
   app.on('window-all-closed',()=>{})
-  app.on('second-instance',()=>{if(win && !closing) place.forward()})
-  app.on('activate',()=>{if(win && !closing) place.activate()})
+  app.on('second-instance',()=>{
+    reveal()
+    if(win && !closing) place.forward()
+  })
+  app.on('activate',()=>{
+    reveal()
+    if(win && !closing) place.activate()
+  })
   app.on('before-quit',e=>{if(!closing){e.preventDefault();finish(0)}})
   for(const sig of ['SIGINT','SIGTERM']) process.on(sig,()=>stop(0))
   app.whenReady().then(boot).catch(error=>{console.error('Lumen could not start');void fail(error)})

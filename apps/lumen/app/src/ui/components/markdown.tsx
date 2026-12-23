@@ -16,9 +16,13 @@ export interface MarkdownProps {
   changes?: Changes;
   onCitation?: (index: number) => void;
   citation?: (index: number) => Citation | undefined;
+  /** The titles of the cited records, in the order of their numbers. Where the text names one, the name is a link too. */
+  names?: readonly string[];
 }
 
 export interface Citation {
+  /** Where the record is, for a link that names it. */
+  record?: { id: string; collectionId: string };
   /** The accessible name: the number, the record and the collection it belongs to. */
   label: string;
   /** The record's collection, whose icon the pill shows; absent when it was removed. */

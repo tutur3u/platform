@@ -42,10 +42,6 @@
   color: var(--muted-foreground);
 }
 
-.icon-picker-search:focus-within {
-  border-color: var(--ring);
-}
-
 .icon-picker-search svg {
   width: 1rem;
   height: 1rem;
@@ -111,11 +107,6 @@
 
 .icon-picker-row button:hover {
   background: var(--accent);
-}
-
-.icon-picker-row button:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: -2px;
 }
 
 .icon-picker-row button[aria-pressed='true'] {

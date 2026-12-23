@@ -19,11 +19,11 @@ test.each([true, false])('the desktop app says why it could not start (log can b
     'node:path': { join },
     'node:fs': { appendFileSync: (_path: string, text: string) => { if (!writable) throw new Error('No space left'); written.push(text); } },
     './service.cjs': { privateDir: (path: string) => path, stablePort: async () => { throw new Error('No space left at /invented/Lumen/port'); }, launch() {} },
-    './policy.cjs': {}, './microphone.cjs': {}, './release.cjs': {}, './leave.cjs': {}, './window.cjs': {},
+    './policy.cjs': { switched: () => false }, './memory.cjs': {}, './microphone.cjs': {}, './release.cjs': {}, './leave.cjs': {}, './window.cjs': {},
   };
   const source = readFileSync(join(checkout, 'desktop/main.cjs'), 'utf8');
   // Node gives a module these names and no others, so a missing require shows up here as it does in the app.
-  vm.runInNewContext(`(function (require, __dirname) {${source}\n})`, { console: { error() {} }, process: { umask() {}, on() {} }, Error, setTimeout })((name: string) => {
+  vm.runInNewContext(`(function (require, __dirname) {${source}\n})`, { console: { error() {} }, process: { argv: ['Lumen'], umask() {}, on() {} }, Error, setTimeout })((name: string) => {
     if (!(name in modules)) throw new Error(`Not expected: ${name}`);
     return modules[name];
   }, '/invented');

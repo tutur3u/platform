@@ -1,0 +1,16 @@
+export const enPreview = {
+  'preview.text': 'Text Lumen uses',
+  'preview.filter': 'Filter rows',
+  'preview.row': '{n} row',
+  'preview.rows': '{n} rows',
+  'preview.rowsOf': '{n} of {all} rows',
+  'preview.rowsMost': 'Shown here: the first {n} of {all} rows. The file itself is whole.',
+  'preview.rowsKept': 'Lumen kept the first {n} rows. The rest is only in the file itself.',
+  'preview.columnsMost': 'Columns not shown: {n}.',
+  'preview.noRows': 'There are no rows here.',
+  'preview.rowNumber': 'Row in the file',
+  'preview.showRow': 'Row {n}',
+  'preview.column': 'Column {n}',
+  'preview.sheets': 'Sheets',
+  'preview.moreSheets': 'Sheets not shown: {n}',
+};

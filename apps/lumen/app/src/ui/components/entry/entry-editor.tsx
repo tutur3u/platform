@@ -26,7 +26,7 @@ export function EntryEditor({ id, label, entry, collection, text, required, onCh
   return (
     <EntryContext value={place}>
       {/* Whatever moves the focus to the field by its id moves it into the page, also while the page is still being opened. */}
-      <div id={id} ref={box} tabIndex={-1} className="rounded-lg border bg-background px-2 outline-none focus-within:border-ring"
+      <div id={id} ref={box} tabIndex={-1} data-focus-frame="text" className="rounded-lg border bg-background px-2 outline-none"
         onFocus={(event) => { if (event.target === event.currentTarget) box.current?.querySelector<HTMLElement>('.lumen-note')?.focus(); }}>
         <Suspense fallback={<div className="min-h-40 py-3"><Markdown text={text} record /></div>}>
           <PageEditor value={text} label={label} wanted={box} onChange={onChange}

@@ -33,10 +33,19 @@ export interface GenerateInput {
 /** A named JSON schema. The instructions still describe it, for models that never see the schema. */
 export interface ReplyFormat { name: string; schema: Record<string, unknown> }
 
+/** A small copy of a picture, without anything a camera wrote into it. */
+export interface ModelPicture { mime: 'image/jpeg' | 'image/png'; data: Uint8Array }
+
 /** A conversation for a plain text answer. */
 export interface TextInput {
   system: string;
   messages: { role: 'user' | 'assistant'; content: string }[];
+  /** What the last message shows. Only for a model that sees, and only after the person read who gets them. */
+  pictures?: readonly ModelPicture[];
+  /** How many leading messages are byte for byte the same as in the previous request of this chat, so a provider can read them again at a lower price. */
+  stable?: number;
+  /** One number per message, in the same order: how many characters at its start come back unchanged in the next request, 0 for none. */
+  heads?: number[];
   signal: AbortSignal;
   /** Called right before sending, after any wait. It stops the request by throwing. */
   still?: () => void;
@@ -87,6 +96,10 @@ export interface Generator {
   prepareText?(model: string, use?: KeyUse): Promise<(input: TextInput) => Promise<string>>;
   /** What fits in the model's context window, loading it first if needed. Undefined when it is not known. */
   room?(model: string, signal: AbortSignal): Promise<ContextRoom | undefined>;
+  /** Whether a model on this computer or the network can look at pictures. It asks the server and loads nothing. */
+  sees?(model: string): Promise<boolean>;
+  /** How large the file of a model on this computer is, without loading it. Undefined when its server does not say. */
+  bytes?(model: string): Promise<number | undefined>;
 }
 
 export interface StreamRecords {
@@ -97,3 +110,17 @@ export interface StreamRecords {
 }
 
 export type GenerateStream = (input: GenerateInput, output: StreamRecords) => Promise<void>;
+
+export interface GenerateRequest {
+  collectionId: string;
+  provider: string;
+  model?: string;
+  instruction: string;
+  count: number;
+  locale?: string;
+  /** Return the records for review instead of saving them. */
+  preview?: boolean;
+  includeUsage?: boolean;
+  /** Records the user chose to send along, such as for "more like this" or a rewrite. */
+  examples?: unknown;
+}

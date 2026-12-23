@@ -42,7 +42,7 @@ export function AdviceRow({ item, record, collection, title, guidance, onOpen }:
     <GuidanceRow wide icon={ICONS[kind]} name={plainText(item.text)} heading={<span className="font-medium">{plainText(item.text)}</span>} busy={busy}
       why={<>
         {plainText(item.why)}{item.due && kind === 'task' && <> <Dated text="guidance.due" date={item.due} />.</>} <span>{t('advice.basis')}: {basis.map((other, index) => <span key={other.id}>{index > 0 && ', '}
-          {other.id === record.id ? title : <button type="button" onClick={() => onOpen(other)} className="text-left underline focus-visible:ring-2 focus-visible:ring-ring">{other.title || t('records.untitled')}</button>}</span>)}</span>
+          {other.id === record.id ? title : <button type="button" onClick={() => onOpen(other)} className="text-left underline">{other.title || t('records.untitled')}</button>}</span>)}</span>
       </>}
       onAsk={() => guidance.ask(question)} onDismiss={() => guidance.dismiss(item.key)}>
       {kind === 'task' ? act(t('guidance.addTask'), task)

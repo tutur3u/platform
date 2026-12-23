@@ -4,22 +4,23 @@ import { Badge } from '@tuturuuu/ui/badge';
 import { Button } from '@tuturuuu/ui/button';
 import { toast } from '@tuturuuu/ui/sonner';
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
-import { startInLine } from '../../domain/value-lists';
 import type { RecordSource } from '../../data/record-timeline-types';
 import { api, ApiError } from '../api';
 import { historyQuery, timelineQuery } from '../data-api';
 import { useI18n } from '../i18n';
-import { isChoice } from '../lib/choices';
 import { dayOf } from '../lib/dates';
+import { useShareWords } from '../lib/share-words';
 import { conflicts, recordDrafts, useRecordDraft } from '../lib/record-drafts';
-import { isAsOf, isEmpty } from '../lib/record-values';
+import { isAsOf } from '../lib/record-values';
 import { splitTags, tagField } from '../lib/records';
+import { withDone } from '../lib/task-done';
+import { fileNameOf } from '../lib/record-file';
 import { useInvalidate } from '../queries';
 import type { Collection, LinkedRecord, StoredRecord } from '../types';
-import { ChoiceBadge } from './choice-badge';
 import { CollectionIcon } from './collection-icon';
 import { useLensName } from './data-lens';
 import { DateText, useDates } from './date-text';
+import { RecordFile } from './files/record-file';
 import { Loading } from './loading';
 import { MineButton } from './mine-button';
 import { RawDetailDialog } from './raw-detail';
@@ -27,7 +28,7 @@ import { RecordFacts } from './record-facts';
 import { IconButton, RecordFields, shownFields, useEditing } from './record-fields';
 import { FrameButtons, FrameDescription, FrameTitle } from './record-frame';
 import { RecordGuidance } from './record-guidance';
-import { RelevanceTrend } from './record-history';
+import { RelevanceChange } from './record-history';
 import { RecordLinks } from './record-links';
 import { RecordTimeline, useAuthor } from './record-timeline';
 import { RelatedRecords } from './related-records';
@@ -39,7 +40,7 @@ function useSaveDraft() {
   return async (record: StoredRecord) => {
     const { values } = recordDrafts.get(record.id);
     const put = (current: StoredRecord) => api<StoredRecord>(`/api/records/${record.id}`, {
-      method: 'PUT', body: { data: { ...current.data, ...values }, updatedAt: current.updatedAt },
+      method: 'PUT', body: { data: { ...current.data, ...withDone(record.collectionId, values) }, updatedAt: current.updatedAt },
     });
     try {
       await put(record).catch(async (error) => {
@@ -65,9 +66,11 @@ function useSaveDraft() {
 const WIDTH = 'max-w-[48rem] @4xl:max-w-[70.5rem] @6xl:max-w-[74.5rem]';
 /** Puts the collection's name above the title, while the buttons stay in the corner. */
 const INDENT = '@6xl:pl-[max(0px,calc((100cqw-77rem)/2))]';
+/** A table or a page of a file takes the room there is. */
+const FILE_WIDTH = 'max-w-none';
 
 /** One record in full, the same on Graph and in Data: a short summary, details, the text, connections, sources and timeline. */
-export function RecordView({ record, collection, onOpen, onTag, back, actions, notes, suggestions, footer }: {
+export function RecordView({ record, collection, onOpen, onTag, back, actions, notes, origin, suggestions, footer }: {
   record: StoredRecord; collection: Collection;
   onOpen: (target: LinkedRecord) => void;
   onTag?: (tag: string) => void;
@@ -77,6 +80,8 @@ export function RecordView({ record, collection, onOpen, onTag, back, actions, n
   actions?: ReactNode;
   /** Above the summary. */
   notes?: ReactNode;
+  /** Where it came from. Above the summary, too, but never before a file. */
+  origin?: ReactNode;
   /** Among the connections. */
   suggestions?: ReactNode;
   footer?: ReactNode;
@@ -133,42 +138,52 @@ export function RecordView({ record, collection, onOpen, onTag, back, actions, n
   const pages = timeline.data?.pages;
   const lens = versions[0]?.lens;
   const fields = { collection, record, draft, editing, onEditing: change, versions, onSubmit: () => void submit() };
-  const hasBody = shownFields('body', fields).length > 0;
+  const file = fileNameOf(collection, record);
+  const text = shownFields('body', fields);
+  const width = file ? FILE_WIDTH : WIDTH;
+  const words = text.length > 0 && <RecordFields id={id} part="body" {...fields} />;
+  const body = file ? <RecordFile record={record.id} name={file} text={String(record.data.text ?? '')} writing={text.some((field) => editing.has(field.key) || field.key in draft.values)}>{words}</RecordFile> : words;
+  const main = body && <div data-record-body="" className="min-w-0 @4xl:col-start-1 @4xl:row-span-2 @4xl:row-start-1">{body}</div>;
+  const summary = (
+    <Summary record={record} collection={collection} pages={pages}>
+      {/* The lens every collection starts with says nothing about a file. */}
+      {lens && !(file && lens.id === 'personal') && <Badge variant="outline">{t('lens.version', { name: lensName(lens), n: lens.version })}</Badge>}
+      {tags && splitTags(record.data[tags.key]).map((tag) => onTag
+        ? <Badge key={tag} variant="secondary" asChild><button type="button" className="cursor-pointer" onClick={() => onTag(tag)}>{tag}</button></Badge>
+        : <Badge key={tag} variant="secondary">{tag}</Badge>)}
+    </Summary>
+  );
   return (
     <>
       <header className="shrink-0 space-y-2 border-b px-5 py-4">
         <div className="flex min-h-8 items-center gap-1">
-          <div className={`mr-auto min-w-0 ${INDENT}`}><FrameDescription>
+          <div className={`mr-auto min-w-0 ${file ? '' : INDENT}`}><FrameDescription>
             {back}<CollectionIcon collection={collection} className="size-4 shrink-0" />
             <span className="truncate">{collectionName(collection)}</span>
             {record.synthetic && <Badge variant="secondary">{t('data.synthetic')}</Badge>}
           </FrameDescription></div>
           {actions}<FrameButtons />
         </div>
-        <div className={`mx-auto flex items-start gap-1 ${WIDTH}`}>
+        <div className={`mx-auto flex items-start gap-1 ${width}`}>
           <div className="min-w-0 flex-1"><FrameTitle>{title}</FrameTitle></div>
           {titleField && !editing.has(titleField.key) && !(titleField.key in draft.values) && (
             <IconButton label={t('record.edit', { field: fieldLabel(collection, titleField) })} onClick={() => write(titleField.key)}><Pencil aria-hidden="true" /></IconButton>
           )}
         </div>
       </header>
-      <div data-record-scroll="" className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4"><div className={`mx-auto space-y-6 ${WIDTH}`}>
-        {notes}
-        <Summary record={record} collection={collection} pages={pages}>
-          {lens && <Badge variant="outline">{t('lens.version', { name: lensName(lens), n: lens.version })}</Badge>}
-          <RelevanceTrend versions={versions} />
-          {tags && splitTags(record.data[tags.key]).map((tag) => onTag
-            ? <Badge key={tag} variant="secondary" asChild><button type="button" className="cursor-pointer" onClick={() => onTag(tag)}>{tag}</button></Badge>
-            : <Badge key={tag} variant="secondary">{tag}</Badge>)}
-        </Summary>
+      <div data-record-scroll="" className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4"><div className={`mx-auto space-y-6 ${width}`}>
+        {!file && origin}{notes}{!file && summary}
         {/* With room, the text is one readable column and everything about it stands beside it. Without any text, both share the space. */}
-        <div className="grid gap-x-10 gap-y-6 @4xl:grid-cols-[minmax(0,48rem)_20rem] @4xl:grid-rows-[auto_1fr] @6xl:grid-cols-[minmax(0,48rem)_24rem]">
-          <div className={`min-w-0 space-y-6 ${hasBody ? '@4xl:col-start-2' : ''}`}>
+        <div className={`grid gap-x-10 gap-y-6 @4xl:grid-rows-[auto_1fr] ${file ? '@4xl:grid-cols-[minmax(0,1fr)_20rem]' : '@4xl:grid-cols-[minmax(0,48rem)_20rem] @6xl:grid-cols-[minmax(0,48rem)_24rem]'}`}>
+          {/* A file comes first wherever there is one column, and for a screen reader. */}
+          {file && main}
+          <div className={`min-w-0 space-y-6 ${main ? '@4xl:col-start-2' : ''}`}>
+            {file && <div className="space-y-2">{origin}{summary}</div>}
             <RecordGuidance record={record} collection={collection} title={title} onOpen={onOpen} onEdit={write} />
             <Section title={t('record.details')}><RecordFields id={id} part="details" {...fields} /></Section>
-              <Section title={t('facts.title')}><RecordFacts record={record} collection={collection} /></Section>
+            <RecordFacts record={record} collection={collection} />
           </div>
-          {hasBody && <div data-record-body="" className="min-w-0 @4xl:col-start-1 @4xl:row-span-2 @4xl:row-start-1"><RecordFields id={id} part="body" {...fields} /></div>}
+          {!file && main}
           <div className="min-w-0 space-y-6 @4xl:col-start-2">
             <Section title={t('record.connections')}>
               <MineButton record={record} />
@@ -177,7 +192,8 @@ export function RecordView({ record, collection, onOpen, onTag, back, actions, n
               <RelatedRecords record={record} onOpen={onOpen} />
             </Section>
             {pages?.[0] && <Section title={t('record.sources')}><Sources sources={pages[0].sources} onOpen={setRaw} /></Section>}
-            <Section title={t('record.timeline')}>
+            <Section title={t('record.timeline')} part="timeline">
+              <RelevanceChange versions={versions} />
               {timeline.error ? <p role="alert" className="text-destructive text-sm">{errorMessage(timeline.error)}</p>
                 : !pages ? <Loading />
                   : <RecordTimeline record={record} collection={collection} pages={pages} onOpen={onOpen} onSource={setRaw}
@@ -198,30 +214,27 @@ export function RecordView({ record, collection, onOpen, onTag, back, actions, n
   );
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+function Section({ title, part, children }: { title: string; part?: string; children: ReactNode }) {
   const id = useId();
-  return <section aria-labelledby={id} className="space-y-3"><h3 id={id} className="font-semibold text-sm">{title}</h3>{children}</section>;
+  return <section aria-labelledby={id} data-record-part={part} tabIndex={part ? -1 : undefined} className="space-y-3 outline-none"><h3 id={id} className="font-semibold text-sm">{title}</h3>{children}</section>;
 }
 
-/** The status, how old it is and the first words, before any detail. */
+/** How old it is and what belongs to all of it. Its fields and its text say the rest themselves. */
 function Summary({ record, collection, pages, children }: { record: StoredRecord; collection: Collection; pages?: Parameters<typeof RecordTimeline>[0]['pages']; children: ReactNode }) {
   const { t } = useI18n();
   const dates = useDates();
   const author = useAuthor();
-  const status = collection.fields.find((field) => isChoice(field) && !isEmpty(record.data[field.key]));
+  const words = useShareWords();
+  const share = pages?.[0]?.share;
   const asOf = collection.fields.find((field) => isAsOf(field) && dayOf(record.data[field.key]) !== null);
-  const text = collection.fields.find((field) => field.type === 'longtext' && !isEmpty(record.data[field.key]));
-  const long = text && String(record.data[text.key]);
-  const start = long && long.length > 400 ? startInLine(collection.id, text.key, long, 200, { noHeadings: true, day: (day) => dates.exact(day) }) : '';
   const last = pages?.[0]?.entries.find((entry) => entry.type === 'version');
   return (
     <section aria-label={t('record.summary')} className="space-y-2 text-sm">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-        {status && <ChoiceBadge collection={collection} value={String(record.data[status.key])} />}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 empty:hidden">
         {asOf && <span>{t('record.asOf', { when: dates.full(String(record.data[asOf.key])) })}</span>}
         {children}
       </div>
-      {start && <p className="@4xl:hidden [overflow-wrap:anywhere]">{start}</p>}
+      {share && <p>{t('record.cutFile', { share: words(share) })}</p>}
       {last && <p className="text-muted-foreground text-xs">{t('record.lastChanged', { when: dates.full(last.ts, 'minutes') })} · {author(last.author)}</p>}
     </section>
   );

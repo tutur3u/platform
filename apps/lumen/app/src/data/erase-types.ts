@@ -41,7 +41,10 @@ export interface ErasePlan {
   };
 }
 
-/** What was deleted for good since Lumen started, by id only. `stamp` is new after each time, and empty before the first. */
+/**
+ * What was deleted for good since Lumen started, by id only. `stamp` is new after each time and outlives a restart; it is
+ * empty while nothing ever was.
+ */
 export interface Erased { stamp: string; records: string[]; chats: string[] }
 
 export interface EraseResult {

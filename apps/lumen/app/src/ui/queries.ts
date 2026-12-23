@@ -44,10 +44,11 @@ export const linksQuery = (recordId: string) =>
     queryFn: () => api<RecordLinks>(`/api/records/${recordId}/links`),
   });
 
-export const graphQuery = (collectionId?: string) =>
+/** `first`: ids joined by commas that are drawn even when there are too many records to draw all. */
+export const graphQuery = (collectionId?: string, first?: string) =>
   queryOptions({
-    queryKey: ['graph', { collectionId }],
-    queryFn: () => api<Graph>(`/api/graph${collectionId ? `?${new URLSearchParams({ collection: collectionId })}` : ''}`),
+    queryKey: ['graph', { collectionId, first }],
+    queryFn: () => api<Graph>(`/api/graph?${new URLSearchParams({ ...(collectionId && { collection: collectionId }), ...(first && { first }) })}`),
     placeholderData: (previous) => previous,
   });
 

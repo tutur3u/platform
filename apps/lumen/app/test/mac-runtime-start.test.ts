@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { mkdirSync, readdirSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { runtimeArtifact } from '../src/local-ai/runtime-artifacts';
 import { RuntimeSetup } from '../src/local-ai/runtime-install';
 import { temporaryHome } from './helpers';
 
@@ -132,4 +133,33 @@ describe.skipIf(process.platform !== 'darwin' || process.arch !== 'arm64')('macO
       expect(f.servers()).toEqual([]);
     });
   }
+});
+
+describe.skipIf(process.platform !== 'darwin' || process.arch !== 'arm64')('Ollama on macOS', () => {
+  function planted(withApp: boolean) {
+    const f = fixture();
+    const target = join(f.home, 'runtimes', `ollama-${runtimeArtifact('ollama')!.version}`);
+    const mark = join(f.home, 'ran');
+    executable(join(target, 'bin/ollama'));
+    writeFileSync(join(target, 'bin/ollama'), `#!/bin/sh\ntouch '${mark}'\nsleep 2\n`);
+    if (withApp) mkdirSync(join(target, 'Ollama.app'));
+    return { ...f, target, mark };
+  }
+
+  test.skipIf(Bun.which('ollama') !== null)('a program in the data folder is neither started nor counted as installed', async () => {
+    const f = planted(false);
+    expect(f.setup.describe('ollama').installed).toBe(false);
+    expect(f.setup.canOpen('ollama')).toBe(false);
+    await expect(f.setup.start('ollama', f.signal)).rejects.toMatchObject({ code: 'local_runtime_missing' });
+    expect(existsSync(f.mark)).toBe(false);
+    expect(f.calls).toEqual([]);
+  });
+
+  test.skipIf(Bun.which('ollama') !== null)('the downloaded app is opened by the system, whatever lies next to it', async () => {
+    const f = planted(true);
+    expect(f.setup.canOpen('ollama')).toBe(true);
+    await f.setup.start('ollama', f.signal);
+    expect(existsSync(f.mark)).toBe(false);
+    expect(f.calls).toEqual([['/usr/bin/open', '-g', join(f.target, 'Ollama.app')]]);
+  });
 });

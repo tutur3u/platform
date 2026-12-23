@@ -148,7 +148,8 @@ export function ImportDialog({
           <div className="space-y-4">
             <label
               htmlFor={fileId}
-              className="flex cursor-pointer flex-col items-center gap-2 rounded-lg border border-dashed p-8 text-center hover:bg-accent focus-within:ring-2 focus-within:ring-ring"
+              data-focus-frame=""
+              className="flex cursor-pointer flex-col items-center gap-2 rounded-lg border border-dashed p-8 text-center hover:bg-accent"
             >
               <FileUp className="size-6 text-muted-foreground" aria-hidden="true" />
               <span className="font-medium text-sm">{t('import.choose')}</span>

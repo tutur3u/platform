@@ -4,6 +4,7 @@ import { ArrowDown, ArrowUp, ChartNoAxesCombined, MoreHorizontal, SearchX, WandS
 import { Badge } from '@tuturuuu/ui/badge';
 import { Button } from '@tuturuuu/ui/button';
 import { Checkbox } from '@tuturuuu/ui/checkbox';
+import { Skeleton } from '@tuturuuu/ui/skeleton';
 import { cn } from '@tuturuuu/utils/format';
 import { type ReactNode, useMemo, useRef, useState } from 'react';
 import { startInLine } from '../../../domain/value-lists';
@@ -16,7 +17,6 @@ import { DataRelevance } from '../../components/data-relevance';
 import { DateText } from '../../components/date-text';
 import { ErrorState } from '../../components/error-state';
 import { MissingRecord } from '../../components/not-found';
-import { Loading } from '../../components/loading';
 import { PopulateButton } from '../../components/populate/populate-button';
 import { PopulateDialog } from '../../components/populate/populate-dialog';
 import { usePopulateText } from '../../components/populate/use-populate-text';
@@ -29,10 +29,12 @@ import { useSearchPart } from '../../lib/list-state';
 import { useNarrow } from '../../lib/use-narrow';
 import { useRoomy } from '../../lib/use-roomy';
 import { sourcesQuery } from '../../mind-api';
+import { listPage, usePageContext } from '../../page-context';
 import { collectionsQuery } from '../../queries';
 import type { Collection, StoredRecord } from '../../types';
 import { useUiActions } from '../../ui-events';
 import { ExplorerFrame } from './frame';
+import { SectionHead } from './section-head';
 import { RecordCards } from './record-cards';
 import { useRecordWork } from './record-work';
 import type { RecordsSearch } from './search';
@@ -86,6 +88,7 @@ export function AllRecords({ search }: { search: RecordsSearch }) {
 
   // Only what the filters show can be acted on.
   const selected = useMemo(() => rows.filter((row) => selection.has(row.id)), [rows, selection]);
+  usePageContext(listPage({ record: search.record, selected: selected.map(({ id }) => id), q: search.q, f: search.f }));
   const select = (id: string, on: boolean) => setSelection((before) => {
     const next = new Set(before);
     if (on) next.add(id); else next.delete(id);
@@ -109,7 +112,7 @@ export function AllRecords({ search }: { search: RecordsSearch }) {
     return (
       <th scope="col" aria-sort={sorted === key ? down ? 'descending' : 'ascending' : undefined} className={cn('h-10 whitespace-nowrap border-b px-3 text-left font-medium text-muted-foreground', className)}>
         <button type="button" onClick={() => update({ sort: sorted !== key ? key : down ? undefined : `-${key}` })}
-          className="inline-flex items-center gap-1 rounded-sm hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          className="inline-flex items-center gap-1 rounded-sm hover:text-foreground">
           {label}{sorted === key && <Icon aria-hidden="true" className="size-3.5" />}
         </button>
       </th>
@@ -123,12 +126,9 @@ export function AllRecords({ search }: { search: RecordsSearch }) {
   return (
     <ExplorerFrame tab="records" search={search} view={view} intake={!search.record} fill={fill}>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
-          <header className="flex shrink-0 flex-wrap items-center gap-2">
-            <div className="mr-auto min-w-0">
-              <h2 className="truncate font-semibold text-lg">{t('ex.allRecords')}</h2>
-              <p aria-live="polite" className="text-muted-foreground text-sm">{rows.length === records.length ? t('records.count', { n: records.length.toLocaleString(language) })
-                : t('ex.countOf', { n: rows.length.toLocaleString(language), total: records.length.toLocaleString(language) })}</p>
-            </div>
+          <SectionHead title={t('ex.allRecords')} detail={
+              <p aria-live="polite" className="text-muted-foreground text-sm">{query.isPending ? '\u00a0' : rows.length === records.length ? t('records.count', { n: records.length.toLocaleString(language) })
+                : t('ex.countOf', { n: rows.length.toLocaleString(language), total: records.length.toLocaleString(language) })}</p>}>
             <DropdownMenu>
               <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" aria-label={t('records.more.actions')} title={t('records.more.actions')}><MoreHorizontal /></Button></DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-60">
@@ -136,8 +136,13 @@ export function AllRecords({ search }: { search: RecordsSearch }) {
                 <DropdownMenuItem onSelect={() => setRelevance(true)}><ChartNoAxesCombined />{t('data.relevanceHistory')}</DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
-          </header>
-          {query.isError ? <ErrorState error={query.error} onRetry={() => void query.refetch()} /> : query.isPending ? <Loading /> : records.length === 0 ? (
+          </SectionHead>
+          {query.isError ? <ErrorState error={query.error} onRetry={() => void query.refetch()} /> : query.isPending ? (
+            <div className="space-y-3" role="status" aria-label={t('app.loading')}>
+              <Skeleton className="h-9 w-full" />
+              <div className="space-y-2">{Array.from({ length: 6 }, (_, index) => <Skeleton key={index} className="h-11 w-full" />)}</div>
+            </div>
+          ) : records.length === 0 ? (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-dashed p-6">
               <p className="text-muted-foreground text-sm">{t('data.processedEmpty')}</p><PopulateButton size="sm" />
             </div>
@@ -166,7 +171,7 @@ export function AllRecords({ search }: { search: RecordsSearch }) {
                         <span className="flex min-w-0 items-center gap-2">
                           <CollectionIcon collection={collection} className="size-4 shrink-0 text-muted-foreground" />
                           <button type="button" onClick={() => open(row.id)} title={row.title}
-                            className="row-title min-w-0 truncate rounded-sm text-left font-medium hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{row.title || t('records.untitled')}</button>
+                            className="row-title min-w-0 truncate rounded-sm text-left font-medium hover:underline">{row.title || t('records.untitled')}</button>
                           {row.synthetic && <Badge variant="outline" className="shrink-0 text-muted-foreground">{t('populate.synthetic')}</Badge>}
                         </span>
                       </td>

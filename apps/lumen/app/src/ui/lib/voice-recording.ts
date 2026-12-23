@@ -1,10 +1,13 @@
 import { type AudioType, audioType, DICTATION_MAX_MS, LIVE_INPUT_RATE, TRANSCRIBE_MAX_BYTES } from '../../voice/types';
 import { ApiError } from '../api';
+import type { Instead } from './microphones';
 import { openMicrophone, whenHidden } from './voice-audio';
-import { encodeWav } from './voice-pcm';
+import { encodeWav, Resampler } from './voice-pcm';
 
 /** Audio held in this page until the user sends or drops it. */
 export interface Clip {
+  /** Its request to Google went out, whatever became of it. */
+  sent?: boolean;
   audio: Blob;
   mime: AudioType;
   name?: string;
@@ -16,6 +19,23 @@ export function clipFromFile(file: File): Clip {
   if (!mime) throw new ApiError('voice_audio_type');
   if (!file.size || file.size > TRANSCRIBE_MAX_BYTES) throw new ApiError('voice_audio_size');
   return { audio: file, mime, name: file.name };
+}
+
+/** A chosen file as the 16 kHz WAV a model on this computer takes. The page decodes it, so no other program sees it. */
+export async function localClip(clip: Clip): Promise<Clip> {
+  // Recordings made here are in that form already. A chosen WAV can be any kind.
+  if (!clip.name) return clip;
+  let samples: Float32Array;
+  try {
+    const decoded = await new OfflineAudioContext(1, 1, LIVE_INPUT_RATE).decodeAudioData(await clip.audio.arrayBuffer());
+    const channels = Array.from({ length: decoded.numberOfChannels }, (_, index) => decoded.getChannelData(index));
+    samples = channels[0]!.map((_, at) => channels.reduce((sum, channel) => sum + channel[at]!, 0) / channels.length);
+  } catch {
+    throw new ApiError('voice_audio_type');
+  }
+  if (samples.length * 2 + 44 > TRANSCRIBE_MAX_BYTES) throw new ApiError('voice_local_long');
+  const audio = new Blob([encodeWav([new Resampler(LIVE_INPUT_RATE).push(samples)])]);
+  return { ...clip, audio, mime: 'audio/wav', seconds: samples.length / LIVE_INPUT_RATE };
 }
 
 /** The base64 the local API takes. */
@@ -36,6 +56,8 @@ export interface Recording {
  * sent: `onClip` hands the recording back, and the user decides.
  */
 export function startRecording(options: {
+  /** Another microphone than the chosen one is used. Comes before `onStart`. */
+  onInstead: (instead: Instead) => void;
   onStart: () => void;
   onLevel: (level: number) => void;
   onClip: (clip: Clip) => void;
@@ -69,6 +91,7 @@ export function startRecording(options: {
       if (samples >= (DICTATION_MAX_MS / 1000) * LIVE_INPUT_RATE) stop();
     },
     onLost: stop,
+    onInstead: (instead) => { if (!done) options.onInstead(instead); },
   }).then(() => { if (!done) options.onStart(); }, (error) => { if (close()) options.onError(error); });
   return { stop, discard: () => { close(); } };
 }

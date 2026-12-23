@@ -4,11 +4,14 @@ import type { HomeNumbers } from '../../../mind/types';
 import { useI18n } from '../../i18n';
 import { CHANGED, DUE, type Filters, LINKED } from '../../lib/explorer-query';
 
+/** The list of everything that is late, the earliest first. */
+export const overdueList = (numbers: HomeNumbers): { search: { f: Filters; sort: string } } => ({ search: { f: { [DUE]: { to: numbers.yesterday } }, sort: DUE } });
+
 /** What there is and what waits. Each number opens the list of exactly the records it counts. */
 export function Numbers({ numbers }: { numbers: HomeNumbers }) {
   const { t, language } = useI18n();
   const items: { key: 'overdue' | 'soon' | 'changed' | 'alone' | 'records'; n: number; f?: Filters; sort?: string }[] = [
-    { key: 'overdue', n: numbers.overdue, f: { [DUE]: { to: numbers.yesterday } }, sort: DUE },
+    { key: 'overdue', n: numbers.overdue, ...overdueList(numbers).search },
     { key: 'soon', n: numbers.soon, f: { [DUE]: { from: numbers.today, to: numbers.until } }, sort: DUE },
     // In a young workspace everything is new, so this would only repeat the total.
     ...(numbers.changed === numbers.records ? [] : [{ key: 'changed' as const, n: numbers.changed, f: { [CHANGED]: { from: numbers.since } } }]),
@@ -20,8 +23,8 @@ export function Numbers({ numbers }: { numbers: HomeNumbers }) {
       {items.map(({ key, n, f, sort }) => (
         <li key={key} className="bg-card last:odd:max-sm:col-span-2">
           <Link to="/explorer" search={{ f, sort }}
-            className="group flex h-full flex-col-reverse justify-end gap-0.5 px-4 py-3 outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset">
-            <span className="text-muted-foreground text-sm group-hover:underline">{t(`home.number.${key}`)}</span>
+            className="group flex h-full flex-col-reverse justify-end gap-0.5 px-4 py-3 outline-none transition-colors hover:bg-accent">
+            <span className="text-muted-foreground text-sm group-hover:underline">{t(key === 'records' && n === 1 ? 'home.number.recordsOne' : `home.number.${key}`)}</span>
             <span className={cn('font-semibold text-2xl tabular-nums', key === 'overdue' && n > 0 && 'text-destructive')}>{n.toLocaleString(language)}</span>
           </Link>
         </li>

@@ -61,7 +61,7 @@ export function GraphViews({ now, onShow, onImage, compact }: {
             return (
               <li key={view.name} className="flex items-center gap-1 rounded-(--radius-inner) hover:bg-accent">
                 <button type="button" aria-current={on || undefined} title={view.name} onClick={() => { setOpen(false); onShow(view); }}
-                  className={cn('flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded-(--radius-inner) px-2 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset', on && 'font-medium')}>
+                  className={cn('flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded-(--radius-inner) px-2 text-left text-sm outline-none', on && 'font-medium')}>
                   <span className="min-w-0 flex-1 truncate">{view.name}</span>{on && <Check aria-hidden="true" className="size-4 shrink-0" />}
                 </button>
                 <Button type="button" size="icon" variant="ghost" className="size-8 shrink-0" aria-label={t('graph.removeView', { name: view.name })} title={t('graph.removeView', { name: view.name })} onClick={() => remove(view)}><X aria-hidden="true" /></Button>

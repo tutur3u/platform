@@ -122,8 +122,8 @@ function windowState(file,areas,{updating=false,hidden=()=>false,now=Date.now}={
       if(fullscreen) win.setFullScreen(true)
     },
     forward,
-    /** A click on the Dock icon. macOS brings a window that is already open forward itself. */
-    activate() {if(shown && !win.isDestroyed() && win.isMinimized()) forward()},
+    /** A click on the Dock icon. macOS brings a window that is already open forward itself, but not one that is minimized or hidden. */
+    activate() {if(shown && !win.isDestroyed() && (win.isMinimized() || !win.isVisible())) forward()},
     save,
     choice:()=>state.open,
     choose(value) {

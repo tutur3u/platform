@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { browserPage, eventually, rest } from './browser-page';
+import { browserPage, clearWindow, eventually, rest } from './browser-page';
 
 const id = '7f0c6f0e-0000-4000-8000-000000000001';
 const thread = { id, title: '', pinned: false, scope: { kind: 'all' }, provider: null, model: null, createdAt: 1, updatedAt: 1 };
@@ -54,6 +54,7 @@ async function ask({ elsewhere, then }: { elsewhere?: () => void; then?: (elemen
   } finally {
     app.unmount();
     await rest();
+    await clearWindow(id);
     client.clear();
   }
 }

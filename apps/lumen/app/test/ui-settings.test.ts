@@ -52,10 +52,11 @@ describe('settings navigation', () => {
   test('Budget opens in Usage and Voice opens in Chat', () => {
     expect(settingsPlace('budget', undefined)).toEqual({ tab: 'insights', part: 'budget' });
     expect(settingsPlace('voice', undefined)).toEqual({ tab: 'conversation', part: 'voice' });
+    expect(settingsPlace('dictation', undefined)).toEqual({ tab: 'conversation', part: 'dictation' });
     const found = (words: typeof en | typeof vi, query: string) => SETTINGS_TABS.filter((tab) => matchesSearch(query, words[`settings.tab.${tab}`], words[`settings.keywords.${tab}`]));
     for (const query of ['budget', 'currency', 'limit']) expect(found(en, query)).toContain('insights');
     for (const query of ['ngân sách', 'tiền tệ', 'giới hạn']) expect(found(vi, query)).toContain('insights');
-    for (const [words, query] of [[en, 'voice'], [en, 'microphone'], [vi, 'giọng nói']] as const) expect(found(words, query)).toEqual(['conversation']);
+    for (const [words, query] of [[en, 'voice'], [en, 'microphone'], [vi, 'giọng nói'], [en, 'dictation'], [vi, 'đọc để nhập']] as const) expect(found(words, query)).toEqual(['conversation']);
     expect(found(en, 'embeddings')).toContain('models');
   });
 

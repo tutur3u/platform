@@ -42,11 +42,11 @@ test('in the row, types keep to icons and counts, and the last ones go into the 
 });
 
 test('an icon in the row has its full name for everyone, and one tooltip', () => {
-  for (const [compact, attribute, other] of [[true, 'data-tip', 'title'], [false, 'title', 'data-tip']] as const) {
+  for (const compact of [true, false]) {
     const html = draw(<GraphButton compact={compact} label="Leave full screen" />);
     expect(html).toContain('aria-label="Leave full screen"');
-    expect(html).toContain(`${attribute}="Leave full screen"`);
-    expect(html).not.toContain(`${other}=`);
+    expect(html).toContain('data-tip="Leave full screen"');
+    expect(html).not.toContain('title=');
   }
   for (const control of [<GraphDisplay key="display" compact arrangement="groups" onArrangement={nothing} hasProjects suggested onSuggested={nothing} suggestions={2} />,
     <GraphViews key="views" compact now={{ filter: NO_FILTER, layout: 'groups', steps: 0 }} onShow={nothing} onImage={async () => {}} />]) expect(draw(control)).toMatch(/aria-label="([^"]+)"[^>]*data-tip="\1"/);

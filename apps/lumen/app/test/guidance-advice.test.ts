@@ -227,6 +227,62 @@ test('an opened record asks by itself only with background AI on, within the dai
   expect((await read(task.id)).ai!.auto).toBe(false);
 });
 
+test('after the cost limit an opened record still asks a model on this computer, and no cloud model', async () => {
+  const { task, linked } = await scene();
+  choose('google', 'gemini-test');
+  app.mind.configure({ ai: true, aiDaily: 2 });
+  expect((await read(task.id)).ai).toMatchObject({ model: { place: 'cloud' }, auto: true });
+  app.mind.spent(1, 1);
+  expect(app.mind.status().ai).toMatchObject({ costReached: true, state: 'waiting' });
+  expect((await read(task.id)).ai!.auto).toBe(false);
+  await suggest(task.id, { provider: 'google', model: 'gemini-test', auto: true });
+  expect(sent).toHaveLength(0);
+  app.store.setSetting('default.suggest.provider', 'lmstudio');
+  app.store.setSetting('default.suggest.model', 'sample-model-8b');
+  expect((await read(task.id)).ai).toMatchObject({ model: { place: 'device' }, auto: true });
+  await suggest(task.id, { auto: true });
+  await suggest(linked.id, { auto: true });
+  expect(sent.map(({ provider }) => provider)).toEqual(['lmstudio', 'lmstudio']);
+  // The number of requests, pausing and turning it off still hold for it.
+  change(task.id, { details: 'New' });
+  expect((await read(task.id)).ai!.auto).toBe(false);
+  app.mind.configure({ aiDaily: 50 });
+  expect((await read(task.id)).ai!.auto).toBe(true);
+  for (const off of [{ running: false }, { running: true, ai: false }]) {
+    app.mind.configure(off);
+    expect((await read(task.id)).ai!.auto).toBe(false);
+  }
+});
+
+test('only suggestions that started by themselves count for the cost limit, and one that waited past it is not sent', async () => {
+  const { task, linked } = await scene();
+  choose('google', 'gemini-test');
+  const cloud = { provider: 'google', model: 'gemini-test' };
+  app.mind.configure({ ai: true, aiDaily: 50 });
+  let late = false;
+  Object.assign(app.generation, { workspaceText: async (request: Sent & { still(): void; charged(cost: number, about: number): void }) => {
+    if (late) app.mind.spent(1, 1);
+    request.still();
+    sent.push(request);
+    request.charged(0.3, 0.3);
+    return { text: await answer(request), model: request.model };
+  } });
+  await suggest(task.id, cloud);
+  expect(app.mind.status().ai).toMatchObject({ spent: 0, usedToday: 1 });
+  await suggest(linked.id, { ...cloud, auto: true });
+  expect(app.mind.status().ai).toMatchObject({ spent: 0.3, usedToday: 2 });
+  change(task.id, { details: 'New' });
+  late = true;
+  const ai = await suggest(task.id, { ...cloud, auto: true });
+  expect(sent).toHaveLength(2);
+  expect(ai).toMatchObject({ error: null, auto: false });
+  expect(app.mind.status().ai).toMatchObject({ costReached: true, usedToday: 2 });
+  // What the person asks for goes on.
+  late = false;
+  await suggest(task.id, cloud);
+  expect(sent).toHaveLength(3);
+});
+
 test('a record with only a title and no links is not worth a request, and one line of text changes that', async () => {
   const blank = add('default-notes', { title: 'Blank page' });
   expect((await read(blank.id)).ai).toBeNull();

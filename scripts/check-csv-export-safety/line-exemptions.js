@@ -16,6 +16,40 @@ const LINE_EXEMPTIONS = new Map([
     },
   ],
   [
+    'apps/lumen/app/src/data/sheet-cell.ts',
+    {
+      reason:
+        'Spreadsheet importer: reads the cells of an opened workbook and corrects how exceljs reads them; it writes no sheet.',
+      lines: [
+        "import type { Cell } from 'exceljs';",
+        "const { default: reader } = await import('exceljs/lib/xlsx/xform/sheet/cell-xform.js') as { default: { prototype: Reader; kept?: true } };",
+        "const { default: book } = await import('exceljs/lib/xlsx/xform/book/workbook-properties-xform.js') as { default: { prototype: { model?: { date1904?: boolean }; parseOpen(node: { name: string; attributes: Record<string, string> }): boolean } } };",
+        "const { default: formats } = await import('exceljs/lib/xlsx/xform/style/numfmt-xform.js') as { default: { prototype: { model?: { formatCode?: string }; parseOpen(node: { attributes: Record<string, string> }): boolean } } };",
+        "const { default: known } = await import('exceljs/lib/xlsx/defaultnumformats.js') as { default: Record<number, { f?: string }> };",
+      ],
+    },
+  ],
+  [
+    'apps/lumen/app/src/previews/kinds.ts',
+    {
+      reason:
+        'Table preview: this line recognizes the type of a file that is opened; it writes no CSV.',
+      lines: [
+        "if (/\\.(?:csv|tsv)$/i.test(name) || mime === 'text/csv') return 'csv';",
+      ],
+    },
+  ],
+  [
+    'apps/lumen/app/src/previews/read-table.ts',
+    {
+      reason:
+        'Table preview: a type of the workbook that is read into a table on screen; it writes no sheet.',
+      lines: [
+        "import type { Worksheet } from 'exceljs';",
+      ],
+    },
+  ],
+  [
     'packages/research-ingest/src/sniff.ts',
     {
       reason:

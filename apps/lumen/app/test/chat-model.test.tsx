@@ -2,6 +2,7 @@ import { afterEach, expect, test } from 'bun:test';
 import { openApp } from '../src/app';
 import type { ChatDetail, ChatThread } from '../src/chat/types';
 import { type Keychain, SecretStore } from '../src/secrets/store';
+import type { ChatFile } from '../src/ui/chat-files';
 import { dispatch } from '../src/server/router';
 import { browserPage, eventually, rest } from './browser-page';
 import { wire } from './fixtures/answer-wire';
@@ -12,7 +13,9 @@ const meta = { providers: [source('openai'), source('ollama', true)] };
 const ask = (provider: string | null = null, model: string | null = null) => ({ 'default.ask.provider': provider, 'default.ask.model': model });
 let values = ask();
 let local = { state: 'offline', models: [] as { id: string }[] };
-let sent: { provider: string; model: string; question: string; chosen?: object }[] = [];
+let sent: { provider: string; model: string; question: string; chosen?: object; pictures?: object }[] = [];
+/** What the row above Send says of who looks at pictures. */
+let looks: object | undefined;
 /** What Lumen says to a question. */
 let reply: (() => Response | Promise<Response>) | undefined;
 /** Which models are ready, when that is not simply what the server has. */
@@ -23,6 +26,7 @@ const page = browserPage(async (url, init) => {
   if (path === '/api/meta') return Response.json(meta);
   if (path === '/api/settings') return Response.json({ values });
   if (path === '/api/models/choices') return choices ? choices() : Response.json({ models: local.models.map(({ id }) => ({ provider: 'ollama', label: 'Ollama', model: id, place: 'device' })), more: [], usual: {} });
+  if (path.startsWith('/api/chat-files/goes?')) return Response.json({ receivers: [], files: [{ picture: true, part: 'name' }], reads: false, ...(looks && { pictures: looks }) });
   if (path === '/api/collections') return Response.json([]);
   if (path === '/api/local-providers/ollama') return Response.json({ id: 'ollama', label: 'Ollama', baseURL: 'http://127.0.0.1:11434', ...local });
   if (path.endsWith('/send')) {
@@ -35,7 +39,7 @@ const chat = (id: string, provider: string | null = null, model: string | null =
 const posted = () => sent.map(({ provider, model }) => ({ provider, model }));
 
 let close: (() => Promise<void>) | undefined;
-afterEach(async () => { await close?.(); close = undefined; reply = choices = undefined; });
+afterEach(async () => { await close?.(); close = undefined; reply = choices = looks = undefined; });
 
 async function open(thread: ChatThread, answered = Boolean(thread.provider)) {
   const [{ createRoot }, query, router, { ChatThreadView }, { chatSession }, { I18nProvider }, { TooltipProvider }] = await Promise.all([
@@ -50,7 +54,8 @@ async function open(thread: ChatThread, answered = Boolean(thread.provider)) {
   const element = page.document.getElementById('root')!;
   const app = createRoot(element as unknown as Element);
   app.render(<I18nProvider><query.QueryClientProvider client={client}><TooltipProvider><router.RouterProvider router={routes as never} /></TooltipProvider></query.QueryClientProvider></I18nProvider>);
-  close = async () => { app.unmount(); await rest(); client.clear(); };
+  // What a chat holds would otherwise wait for a later test in the same process.
+  close = async () => { app.unmount(); await rest(); client.clear(); chatSession(thread.id).drop(); };
   await eventually(() => Boolean(element.querySelector('form')));
   const press = (item: unknown) => (item as EventTarget).dispatchEvent(new page.Event('click', { bubbles: true, cancelable: true }) as unknown as Event);
   const session = () => chatSession(thread.id);
@@ -74,9 +79,9 @@ async function open(thread: ChatThread, answered = Boolean(thread.provider)) {
     model: () => element.querySelector('.chat-model > button[title*=" · "]')?.getAttribute('title')?.split(' · ')[1] ?? '',
     choice: (model: string) => element.querySelector(`[data-model-choice="${model}"]`),
     ready: () => !element.querySelector('.chat-submit')!.hasAttribute('disabled'),
-    async submit() {
-      chatSession(thread.id).compose((state) => ({ ...state, draft: { text: 'What is due?' } }));
-      await rest();
+    async submit(files?: ChatFile[]) {
+      chatSession(thread.id).compose((state) => ({ ...state, draft: { text: 'What is due?', files } }));
+      await rest(files ? 200 : undefined);
       element.querySelector('form')!.dispatchEvent(new page.Event('submit', { bubbles: true, cancelable: true }));
       await rest(200);
     },
@@ -354,3 +359,16 @@ test('a chat without answers opened again does not bring back a model from befor
   await view.submit();
   expect(sent).toEqual([]);
 }, 60_000);
+
+test('what the row said about who looks at the pictures goes with the question', async () => {
+  values = ask();
+  for (const said of [{ provider: 'openai', model: 'sees', place: 'cloud' }, undefined]) {
+    looks = said;
+    const view = await open(chat(`pictures-${said ? 'seen' : 'not'}`, 'openai', 'sees'));
+    await eventually(() => view.model() === 'sees');
+    await view.submit([{ id: 'a', name: 'elm.png', kind: 'picture', record: 'rec-elm' }]);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.pictures).toEqual(said as never);
+    await close?.();
+  }
+});

@@ -23,6 +23,10 @@ export interface Budget {
   spent: number;
   projection: number;
   unpriced: number;
+  /** Dollars for requests of unknown cost, at the ordinary prices. Never part of `spent`, but the limit counts it. */
+  uncounted: number;
+  /** How many requests may have cost more than `spent` says. */
+  atLeast: number;
   quote: { perUsd: number; asOf: number; stale: boolean } | null;
   alert: boolean;
 }

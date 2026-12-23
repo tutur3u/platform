@@ -37,6 +37,15 @@ export function showDate(value: DateValue, language: string, clock?: Clock) {
   return `${date}, ${new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', ...(clock === 'seconds' && { second: '2-digit' }) }).format(time)}`;
 }
 
+/** Two days as one text, such as "21–27 Dec 2026", or "December 2026" for a whole month. */
+export function showPeriod(from: string, to: string, language: string) {
+  const [first, last] = [dayOf(from), dayOf(to)];
+  if (first === null || last === null) return `${from} – ${to}`;
+  const format = (options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(dateLocale(language), { ...options, timeZone: 'UTC' });
+  if (from.endsWith('-01') && to.slice(0, 7) === from.slice(0, 7) && new Date(last + DAY).getUTCDate() === 1) return format({ month: 'long', year: 'numeric' }).format(first);
+  return format({ day: 'numeric', month: 'short', year: 'numeric' }).formatRange(first, last);
+}
+
 /** How far a day is from today, such as "yesterday", "3 weeks ago" or "in 2 days". */
 function dayAge(day: number, language: string, now: Date) {
   const days = Math.round((day - Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())) / DAY);

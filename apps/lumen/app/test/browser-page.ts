@@ -13,9 +13,12 @@ export function browserPage(answer: (url: string, init?: RequestInit) => Promise
     requestAnimationFrame: (run: () => void) => setTimeout(run, 1), cancelAnimationFrame: (id: number) => clearTimeout(id),
     fetch: answer,
   };
-  for (const name of ['HTMLElement', 'HTMLInputElement', 'HTMLTextAreaElement', 'HTMLButtonElement', 'HTMLFormElement', 'HTMLIFrameElement', 'Element', 'Node', 'SVGElement', 'DocumentFragment', 'MutationObserver']) {
+  for (const name of ['HTMLElement', 'HTMLInputElement', 'HTMLTextAreaElement', 'HTMLButtonElement', 'HTMLFormElement', 'HTMLIFrameElement', 'Element', 'Node', 'SVGElement', 'MutationObserver']) {
     browser[name] = (page as unknown as Record<string, unknown>)[name] ?? class {};
   }
+  // Lists to choose from make one with `new`, which this page does not offer.
+  const { DocumentFragment } = page as unknown as { DocumentFragment: { prototype: object } };
+  browser.DocumentFragment = Object.assign(function () { return page.document.createDocumentFragment(); }, { prototype: DocumentFragment.prototype });
   const before = new Map<string, PropertyDescriptor | undefined>();
   const language = Object.getOwnPropertyDescriptor(navigator, 'language');
   beforeAll(() => {
@@ -41,4 +44,15 @@ export const rest = (ms = 30) => new Promise((resolve) => setTimeout(resolve, ms
 export async function eventually(ready: () => boolean) {
   for (let tries = 0; tries < 400 && !ready(); tries++) await rest(25);
   expect(ready()).toBe(true);
+}
+
+/** Closes the small window and clears what one chat left in it. Every test file of a run shares that window. */
+export async function clearWindow(chat: string) {
+  const [{ closeBubble, setBubbleDraft }, { forgetErasedItems }, { forgetErasedWords }] = await Promise.all([
+    import('../src/ui/bubble'), import('../src/ui/window-chat'), import('../src/ui/components/conversation-session'),
+  ]);
+  forgetErasedWords([chat]);
+  forgetErasedItems({ stamp: '', records: [], chats: [chat] });
+  setBubbleDraft('');
+  closeBubble();
 }

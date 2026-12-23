@@ -1,3 +1,4 @@
+import type { RelationshipStore } from '../db/relationships';
 import type { Store } from '../db/store';
 import type { EmbeddingService } from '../embeddings/service';
 import type { RecordData } from '../domain/fields';
@@ -9,27 +10,30 @@ import type { Autopilot } from '../mind/autopilot';
 import { plain } from '../mind/names';
 import { ME } from '../mind/types';
 import type { FinderModel } from '../review/types';
+import type { HeldHere } from '../workspaces/held';
 import { connected } from './connected';
-import { readDirect, readOrganization } from './direct';
+import { readDirect, readOrganization, unlinked } from './direct';
 import { type About, evidenceFor, MEANING } from './evidence';
 import { find, keyOf } from './find';
 import { addressOf, chosenModels, pickedModel } from './models';
-import { namesOf } from './organizations';
+import { nameIn, namesOf } from './organizations';
 import { ANSWERED, OPTIONS, PREVIOUS, PREVIOUS_ORGANIZATIONS } from './previous';
 import { buildRequest, formatOf, readReply, type Request } from './prompt';
 import {
-  type Answer, type ConnectedList, type Draft, type FillField, fillFields, type FillKind, type FillOptions, type FillState, type Found, isModelField, type ModelField, NEVER_READ, type Organization, type Outcome, type Plan, type ProjectChoice, type Source,
+  type Answer, type ConnectedList, type Draft, type FillField, fillFields, type FillKind, type FillOptions, type FillState, type Found, isModelField, isOwn, type MadeLink, type ModelField, NEVER_READ, type Organization, type Outcome, type Plan, type ProjectChoice, type Relationship, type Source, type Unlinked,
 } from './types';
 
 const ANSWERS_KEPT = 500;
 const SHOWN = 40;
+/** Links made with one yes at most. The rest is offered after that. */
+const AT_ONCE = 200;
 const NEAR_MS = 10 * 60_000;
 const BUSY_MS = 2_000;
 const BUSY_TRIES = 90;
 
 type Locale = 'en' | 'vi';
 type Previous = Partial<Record<FillField, { before: string; filled: string }>>;
-interface Services { store: Store; generation: GenerationService; mind: Autopilot; embeddings?: Pick<EmbeddingService, 'rankQuestion'>; now?: () => number; busyMs?: number;
+interface Services { store: Store; relationships: RelationshipStore; generation: GenerationService; mind: Autopilot; embeddings?: Pick<EmbeddingService, 'rankQuestion'>; now?: () => number; busyMs?: number;
   /** Copies the database before the organization of earlier versions moves. */
   backUp?: () => string | null; logger?: Pick<Logger, 'log'> }
 /** Whose fields: the person's own, or those of one of their organizations by its record id. */
@@ -54,8 +58,6 @@ export class ProfileFill {
   private readonly begun: string;
   /** The requests of the last question the person was shown, and where each would go. One yes uses it up. */
   private asked = new Map<string, string>();
-  /** What role lines read from the data are written in. */
-  private locale: Locale = 'en';
   /** Records close in meaning, kept a while so what is sent is what was shown. */
   private readonly near = new Map<string, { at: number; ids: string[] }>();
 
@@ -64,7 +66,7 @@ export class ProfileFill {
     this.begun = services.store.erasures;
     this.organizations.backUp = services.backUp;
     if (this.organizations.adopt() === 'failed') services.logger?.log('error', 'app', 'organizations', 'Could not move the organization of an earlier version', { code: this.organizations.problem });
-    try { this.tidy(); } catch { /* A project that is only read is tidied once it can be written. */ }
+    try { this.organizations.widen(); this.tidy(); } catch { /* A project that is only read is tidied once it can be written. */ }
   }
 
   /** Lets go of texts kept for undo that belong to an organization which is gone. */
@@ -100,7 +102,9 @@ export class ProfileFill {
   private person() {
     const { mind, store } = this.services;
     const { record, names } = mind.identity.get();
-    return { me: record?.id ?? null, names, roots: [...(record ? [record.id] : []), ...(store.links.describe(ME) ? [ME] : [])] };
+    // A name of one word can be a nickname, which others have too.
+    const called = [record?.title ?? '', this.written('me', 'name'), ...names.filter((name) => name.trim().includes(' '))];
+    return { me: record?.id ?? null, names, called, roots: [...(record ? [record.id] : []), ...(store.links.describe(ME) ? [ME] : [])] };
   }
 
   connected(): ConnectedList {
@@ -183,7 +187,7 @@ export class ProfileFill {
       if (!this.stands(draft)) { drafts.delete(field); continue; }
       if (isModelField(field, kindOf(who)) || draft.before.trim() === this.current(who, field).trim()) continue;
       drafts.delete(field);
-      this.read(who, field, this.locale, draft.at);
+      this.read(who, field, draft.at);
     }
   }
 
@@ -204,6 +208,19 @@ export class ProfileFill {
       outcomes: fields.flatMap((field) => outcomes.get(field) ?? []),
       undo: fields.flatMap((field) => previous[field] ? [{ field, before: previous[field].before }] : []),
     };
+  }
+
+  /** Fill in while it runs, and drafts without an answer. Both live in memory only, and a model may have been paid for them. */
+  held(): HeldHere[] {
+    const waiting = [...this.made.keys()].filter((who) => {
+      if (this.gone(who)) return false;
+      this.refresh(who);
+      return this.of(who).drafts.size > 0;
+    });
+    return [
+      ...(this.run ? [{ why: 'filling' as const, organization: this.run.who !== 'me' }] : []),
+      ...waiting.map((who) => ({ why: 'drafts' as const, organization: who !== 'me' })),
+    ];
   }
 
   private model({ provider, model }: Pick<Start, 'provider' | 'model'>): FinderModel | null {
@@ -238,8 +255,9 @@ export class ProfileFill {
       return buildRequest({ ...request, evidence: evidenceFor(shared), names, name: this.written('me', 'name') || mind.identity.get().record?.title || '' });
     }
     const organization = this.about(who);
+    const client = !isOwn(this.organizations.find(who));
     const [name = '', ...others] = organization.names;
-    return buildRequest({ ...request, evidence: evidenceFor({ ...shared, organization }), name, names: others });
+    return buildRequest({ ...request, evidence: evidenceFor({ ...shared, organization }), name, names: others, client });
   }
 
   /** Those of these fields a model drafts. Refuses a field that is not one of theirs. */
@@ -283,10 +301,9 @@ export class ProfileFill {
       if (shown.some((key) => this.asked.get(key) !== goal)) throw new LumenError('profile_confirm', 409);
       for (const key of shown) this.asked.delete(key);
     }
-    this.locale = input.locale;
     const { drafts, outcomes } = this.of(who);
     for (const field of input.fields) { drafts.delete(field); outcomes.delete(field); }
-    for (const field of input.fields) if (!isModelField(field, kindOf(who))) this.read(who, field, input.locale);
+    for (const field of input.fields) if (!isModelField(field, kindOf(who))) this.read(who, field);
     if (!written.length) return;
     if (!model) { for (const field of written) outcomes.set(field, { field, reason: 'model' }); return; }
     const stop = new AbortController();
@@ -302,9 +319,9 @@ export class ProfileFill {
     this.run = { who, stop, progress, done };
   }
 
-  private read(who: Who, field: FillField, locale: Locale, at?: number) {
-    const { me, roots } = this.person();
-    const shared = { store: this.services.store, options: this.options(), current: this.written(who, field), locale };
+  private read(who: Who, field: FillField, at?: number) {
+    const { me, roots, called } = this.person();
+    const shared = { store: this.services.store, options: this.options(), current: this.written(who, field), called };
     if (who === 'me' ? !me : field === 'my_role' && !me) { this.of(who).outcomes.set(field, { field, reason: 'contact' }); return; }
     this.keep(who, field, who === 'me'
       ? field === 'name' || field === 'role' || field === 'people' ? readDirect(field, { ...shared, me: me!, roots }) : null
@@ -454,24 +471,62 @@ export class ProfileFill {
     const { me, names } = this.person();
     const answered = this.answered();
     return {
-      answered,
-      candidates: find({ store: this.services.store, options: this.options(), me, names, organizations: this.organizations.list(), answered: answered.map(({ name }) => name) }),
+      answered: answered.flatMap(({ name, answer }) => answer === 'no' ? [{ name, answer }] : []),
+      candidates: find({ store: this.services.store, options: this.options(), me, names, organizations: this.organizations.list(), 
+        answered: answered.filter(({ answer }) => answer === 'no').map(({ name }) => name), partners: answered.filter(({ answer }) => answer === 'partner').map(({ name }) => name) }),
     };
   }
 
+  /** What could be linked to an organization. A link without words that the person once took away is not offered again. */
+  unlinkedTo(id: string): Unlinked {
+    const { store, relationships } = this.services;
+    const { me, called } = this.person();
+    const found = unlinked({ store, options: this.options(), me, called, current: '', organization: this.about(id) }).filter((record) => !relationships.wasRemoved(record, id, ''));
+    return { total: found.length, items: found.slice(0, AT_ONCE).flatMap((record) => store.links.describe(record) ?? []) };
+  }
+
+  /** Links these records to the organization, as far as they are still offered, and says which links that made. */
+  linkTo(id: string, records: readonly string[]): { made: MadeLink[] } {
+    const { store, relationships, mind } = this.services;
+    const made = store.db.transaction(() => {
+      const offered = new Set(this.unlinkedTo(id).items.map((item) => item.id));
+      return [...new Set(records)].filter((record) => offered.has(record)).map((sourceId): MadeLink => {
+        const { relationship } = relationships.create({ sourceId, targetId: id, origin: 'suggestion', originRef: 'app' });
+        return { id: relationship.id, revision: relationship.updatedAt };
+      });
+    }).immediate();
+    if (!made.length) throw new LumenError('organization_links', 409);
+    mind.soon();
+    return { made };
+  }
+
+  /** Takes back links that `linkTo` made: all of them, or none when somebody changed one since. */
+  unlinkFrom(id: string, made: readonly MadeLink[]) {
+    const { store, relationships, mind } = this.services;
+    store.db.transaction(() => {
+      for (const link of made) {
+        const now = relationships.find(link.id);
+        if (now?.targetId !== id || now.status !== 'active' || now.updatedAt !== link.revision) throw new LumenError('organization_links', 409);
+        relationships.remove(link.id, link.revision);
+      }
+    }).immediate();
+    mind.soon();
+    return { removed: made.length };
+  }
+
   /**
-   * The person's answer about a name. Only `yes` makes an organization, and only `same` joins two names. `no` and
-   * `partner` are kept so Lumen does not ask again, `ask` forgets an answer, and `apart` takes a joined name off again.
+   * The person's answer about a name. Only `yes` makes an organization, with what it is to them, and only `same` joins two
+   * names. `no` is kept so Lumen does not ask again, `ask` forgets an answer, and `apart` takes a joined name off again.
    * Joining adds a name to one organization and touches no other record.
    */
-  answer(name: string, answer: Answer | 'yes' | 'same' | 'apart' | 'ask', id?: string) {
+  answer(name: string, answer: 'no' | 'yes' | 'same' | 'apart' | 'ask', { id, relationship }: { id?: string; relationship?: Relationship } = {}) {
     const { store } = this.services;
     const rest = this.answered().filter((item) => keyOf(item.name) !== keyOf(name));
     return store.db.transaction(() => {
       let to: Organization | null = null;
       if (answer === 'yes') {
         if (this.organizations.list().some(({ data }) => namesOf(data).some((item) => keyOf(item) === keyOf(name)))) throw new LumenError('organization_known', 409);
-        to = this.saveOrganization(null, { name });
+        to = this.saveOrganization(null, { name, ...(relationship && { relationship }) });
       } else if (answer === 'same') {
         const { data } = this.organizations.find(id ?? '');
         const written = String(data.other_names ?? '').trim();
@@ -480,13 +535,21 @@ export class ProfileFill {
         to = this.saveOrganization(id!, { other_names: [written, name].filter(Boolean).join('\n') });
       } else if (answer === 'apart') {
         const { data } = this.organizations.find(id ?? '');
-        const names = String(data.other_names ?? '').split('\n').filter((item) => item.trim() !== name);
+        const names = String(data.other_names ?? '').split('\n').filter((item) => item.trim() !== name && nameIn(item) !== name);
         to = this.saveOrganization(id!, { other_names: names.join('\n') || null });
       }
-      const next = answer === 'no' || answer === 'partner' ? [...rest, { name, answer }].slice(-ANSWERS_KEPT) : rest;
+      const next = answer === 'no' ? [...rest, { name, answer }].slice(-ANSWERS_KEPT) : rest;
       store.setSetting(ANSWERED, next.length ? JSON.stringify(next) : null);
       return { organization: to, ...this.organizations.state() };
     })();
+  }
+
+  /** One answer about several names: all of them are saved, or none. */
+  answerAll(names: readonly string[], answer: 'yes' | 'no', relationship?: Relationship) {
+    return this.services.store.db.transaction(() => {
+      for (const name of names.filter((item, at) => names.findIndex((other) => keyOf(other) === keyOf(item)) === at)) this.answer(name, answer, { ...(relationship && { relationship }) });
+      return this.organizations.state();
+    }).immediate();
   }
 
   cancel(who?: Who) { if (!who || this.run?.who === who) this.run?.stop.abort(); }

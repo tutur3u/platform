@@ -9,7 +9,9 @@ const row = z.object({
   modalities: z.object({ output: z.array(z.string()), input: z.array(z.string()) }).optional(),
   pricing: z.object({
     input: price.optional(), output: price.optional(),
+    input_cache_read: price.optional(), input_cache_write: price.optional(),
     input_tiers: z.array(tier).max(20).optional(), output_tiers: z.array(tier).max(20).optional(),
+    input_cache_read_tiers: z.array(tier).max(20).optional(), input_cache_write_tiers: z.array(tier).max(20).optional(),
   }).optional(),
 });
 
@@ -28,6 +30,8 @@ export function parseGateway(payload: unknown): CatalogModel[] {
       context: data.context_window, capabilities: data.tags ?? [],
       input: data.pricing?.input, output: data.pricing?.output,
       inputTiers: data.pricing?.input_tiers, outputTiers: data.pricing?.output_tiers,
+      cacheRead: data.pricing?.input_cache_read, cacheWrite: data.pricing?.input_cache_write,
+      cacheReadTiers: data.pricing?.input_cache_read_tiers, cacheWriteTiers: data.pricing?.input_cache_write_tiers,
     });
   }
   return [...models.values()];

@@ -1,9 +1,12 @@
 import { inflateRawSync } from 'node:zlib';
 import { LumenError } from '../errors';
+import { DOCX, PPTX, XLSX } from './office-types';
 import { RAW_MAX_TEXT } from './raw-types';
+import { cellWords, keepResults } from './sheet-cell';
+import { type Parts, parseSlides } from './slides-parse';
+import { wordText } from './word-text';
 
-export const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
-export const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+export { DOCX, PPTX, XLSX };
 
 export interface TextResult { text: string; title?: string; date?: string; site?: string }
 
@@ -35,8 +38,9 @@ async function extractHtml(bytes: Uint8Array): Promise<TextResult> {
   };
 }
 
-/** Bound expanded Office archives before passing them to a document parser. */
-export function checkOfficeZip(bytes: Buffer) {
+/** Bound expanded Office archives before passing them to a document parser. Gives the parts it has checked. */
+export function checkOfficeZip(bytes: Buffer): Parts {
+  const parts: Parts = new Map();
   let end = bytes.length - 22;
   const minimum = Math.max(0, bytes.length - 65_557);
   while (end >= minimum && bytes.readUInt32LE(end) !== 0x06054b50) end -= 1;
@@ -63,18 +67,53 @@ export function checkOfficeZip(bytes: Buffer) {
     }
     const start = local + 30 + bytes.readUInt16LE(local + 26) + bytes.readUInt16LE(local + 28);
     if (start + compressed > directory) throw new LumenError('data_file_invalid');
+    const body = bytes.subarray(start, start + compressed);
+    const unpack = () => method === 0 ? body : inflateRawSync(body, { maxOutputLength: Math.max(1, expected) });
     let length: number;
     try {
-      length = method === 0 ? compressed : inflateRawSync(bytes.subarray(start, start + compressed), { maxOutputLength: Math.max(1, expected) }).length;
+      length = unpack().length;
     } catch {
       throw new LumenError('data_file_invalid');
     }
     if (length !== expected) throw new LumenError('data_file_invalid');
     remaining -= length;
+    parts.set(bytes.toString('utf8', offset + 46, offset + 46 + bytes.readUInt16LE(offset + 28)), unpack);
     offset += 46 + bytes.readUInt16LE(offset + 28) + bytes.readUInt16LE(offset + 30) + bytes.readUInt16LE(offset + 32);
   }
   // One part more than the list claims has not been checked either.
   if (offset !== end) throw new LumenError('data_file_invalid');
+  return parts;
+}
+
+interface Links { worksheetRels: Record<string, { Type?: string }[] | undefined> }
+type Part = (stream: unknown, model: Links, name: string) => Promise<void>;
+
+/**
+ * Charts, pictures, comments and tables are parts of their own beside the cells, and nothing here uses them. exceljs looks
+ * for them only under the names that Excel gives, and gives up on the whole file when another program wrote it.
+ */
+function leaveOutParts(reader: object) {
+  const parts = reader as Record<string, Part>;
+  for (const part of ['Drawing', 'DrawingRels', 'VmlDrawing', 'Media', 'Comment', 'Table']) parts[`_process${part}Entry`] = async () => {};
+  const read = parts._processWorksheetRelsEntry!.bind(reader);
+  parts._processWorksheetRelsEntry = async (stream, model, sheet) => {
+    await read(stream, model, sheet);
+    model.worksheetRels[sheet] = model.worksheetRels[sheet]?.filter(({ Type }) => Type?.endsWith('/hyperlink'));
+  };
+}
+
+/** The sheets of an Excel file with the values of their cells, and nothing that could fill the memory. */
+export async function openWorkbook(bytes: Buffer) {
+  checkOfficeZip(bytes);
+  const { Workbook } = await import('exceljs');
+  const workbook = new Workbook();
+  // exceljs makes one object for every cell these cover, and a rule over a whole sheet covers 17 billion.
+  // None of them holds text, so they are left out before anything is expanded.
+  Object.defineProperty(workbook.definedNames, 'model', { get: () => [], set() {} });
+  leaveOutParts(workbook.xlsx);
+  await keepResults();
+  await workbook.xlsx.load(new Uint8Array(bytes).buffer, { ignoreNodes: ['cols', 'dataValidations', 'mergeCells', 'drawing', 'picture', 'tableParts'] });
+  return workbook;
 }
 
 /** Reads a document in this process. A file from outside goes through `extractDocument`, which limits it. */
@@ -104,18 +143,10 @@ export async function parseDocument(bytes: Buffer, mime: string): Promise<TextRe
   }
   if (mime === DOCX) {
     checkOfficeZip(bytes);
-    const { extractRawText } = await import('mammoth');
-    const result = await extractRawText({ buffer: bytes });
-    return { text: result.value.slice(0, RAW_MAX_TEXT) };
+    return { text: await wordText(bytes, RAW_MAX_TEXT) };
   }
   if (mime === XLSX) {
-    checkOfficeZip(bytes);
-    const { Workbook } = await import('exceljs');
-    const workbook = new Workbook();
-    // exceljs makes one object for every cell these cover, and a rule over a whole sheet covers 17 billion.
-    // None of them holds text, so they are left out before anything is expanded.
-    Object.defineProperty(workbook.definedNames, 'model', { get: () => [], set() {} });
-    await workbook.xlsx.load(new Uint8Array(bytes).buffer, { ignoreNodes: ['cols', 'dataValidations', 'mergeCells'] });
+    const workbook = await openWorkbook(bytes);
     const lines: string[] = [];
     let length = 0;
     for (const sheet of workbook.worksheets.slice(0, 20)) {
@@ -124,7 +155,7 @@ export async function parseDocument(bytes: Buffer, mime: string): Promise<TextRe
         if (length >= RAW_MAX_TEXT) return;
         const cells: string[] = [];
         row.eachCell({ includeEmpty: true }, (cell, column) => {
-          if (column <= 100) cells.push(cell.text.slice(0, 4_000));
+          if (column <= 100) cells.push(cellWords(cell).slice(0, 4_000));
         });
         const text = cells.join('\t').slice(0, RAW_MAX_TEXT - length);
         lines.push(text);
@@ -133,5 +164,6 @@ export async function parseDocument(bytes: Buffer, mime: string): Promise<TextRe
     }
     return { text: lines.join('\n').slice(0, RAW_MAX_TEXT) };
   }
+  if (mime === PPTX) return { text: await parseSlides(checkOfficeZip(bytes)) };
   return { text: bytes.toString('utf8').slice(0, RAW_MAX_TEXT) };
 }

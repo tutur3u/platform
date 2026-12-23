@@ -6,22 +6,32 @@ import { type ReactNode, useState } from 'react';
 import { sameText } from '../../domain/same-text';
 import { useI18n } from '../i18n';
 import { initialsOf } from '../lib/linked-names';
-import { collectionsQuery, titlesQuery } from '../queries';
+import { collectionsQuery, linksQuery, titlesQuery } from '../queries';
 import type { LinkedRecord } from '../types';
 import { CollectionIcon } from './collection-icon';
 
-/** The record each title leads to. One that leads to none or to several has no entry, so nothing is guessed. */
-export function useNamed(titles: readonly string[], except?: string): (title: string) => LinkedRecord | undefined {
+/** The saved text that names are in. Its links know their records, also after one of those got a new name. */
+export interface NamedIn { record: string; field: string }
+
+/** The record each title leads to, by the links of the saved text. */
+export function useSavedLinks(titles: readonly string[], place?: NamedIn): (title: string) => LinkedRecord | undefined {
+  const links = useQuery({ ...linksQuery(place?.record ?? ''), enabled: Boolean(place) && titles.length > 0 }).data?.outgoing ?? [];
+  return (title) => links.find((link) => link.kind === 'wikilink' && link.field === place?.field && link.label.toLowerCase() === title.toLowerCase())?.record ?? undefined;
+}
+
+/** The same for names that may not be saved yet: those go by the title. One that leads to none or to several has no entry, so nothing is guessed. */
+export function useNamed(titles: readonly string[], place?: NamedIn): (title: string) => LinkedRecord | undefined {
+  const saved = useSavedLinks(titles, place);
   const all = [...new Set(titles)];
   const found = useQueries({ queries: all.map((title) => ({ ...titlesQuery(title, undefined, 8), placeholderData: undefined })) });
   const named = new Map(all.flatMap((title, index) => {
-    const same = (found[index]?.data ?? []).filter((item) => item.id !== except && sameText(item.title.trim(), title));
+    const same = (found[index]?.data ?? []).filter((item) => sameText(item.title.trim(), title));
     return same.length === 1 ? [[title, same[0]!]] : [];
   }));
-  return (title) => named.get(title);
+  return (title) => saved(title) ?? named.get(title);
 }
 
-const small = 'inline-flex size-6 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-foreground/10 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50';
+const small = 'inline-flex size-6 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-foreground/10 hover:text-foreground disabled:opacity-50';
 
 /** A name from a text: its picture, what is said about it, and ways to open, change and remove it. */
 export function NameChip({ name, record, note, picture, removeLabel, disabled, onNote, onNoteEnd, onRemove }: {
@@ -49,7 +59,7 @@ export function NameChip({ name, record, note, picture, removeLabel, disabled, o
       <span aria-hidden="true" className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-muted font-medium text-[0.625rem] text-muted-foreground">
         {picture === 'letters' ? initialsOf(name) : <CollectionIcon collection={collections?.find(({ id }) => id === record?.collectionId)} className="size-3.5" />}
       </span>
-      {record ? <Link to="/c/$collectionId" params={{ collectionId: record.collectionId }} search={{ record: record.id }} title={name} className="inline-flex min-w-0 rounded-sm underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring">{label}</Link>
+      {record ? <Link to="/c/$collectionId" params={{ collectionId: record.collectionId }} search={{ record: record.id }} title={name} className="inline-flex min-w-0 rounded-sm underline-offset-4 hover:underline">{label}</Link>
         : <span title={name} className="inline-flex min-w-0">{label}</span>}
       {typing !== undefined && onNote ? (
         <Input autoFocus data-own-escape="" aria-label={noteName} placeholder={t('names.noteHint')} className="h-7 w-40 min-w-0" value={typing}

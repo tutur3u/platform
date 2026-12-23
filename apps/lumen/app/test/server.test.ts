@@ -15,7 +15,8 @@ let base = '';
 beforeAll(async () => {
   server = startServer({ port: 0, token, routes: app.routes, assets: await buildAssets() });
   base = `http://127.0.0.1:${server.port}`;
-});
+  // Building the interface takes a few seconds on a busy computer.
+}, 30_000);
 afterAll(() => {
   server.stop(true);
   app.db.close();

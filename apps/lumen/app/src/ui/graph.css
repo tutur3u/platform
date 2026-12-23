@@ -32,23 +32,3 @@
 @container (width < 21.5rem) {
   [data-graph-row] > * { --row-button: 1.5rem; }
 }
-
-/* The name of an icon in it, below the icon. */
-@layer components { [data-tip] { position: relative; } }
-@media (hover: hover) {
-  [data-tip]:hover::before { visibility: visible; opacity: 1; transition-delay: 150ms; }
-}
-[data-tip]:focus-visible::before { visibility: visible; opacity: 1; }
-[data-tip]::before {
-  content: attr(data-tip);
-  position: absolute; top: calc(100% + 0.75rem); left: 0; z-index: 20;
-  visibility: hidden; opacity: 0; transition: opacity 100ms;
-  width: max-content; max-width: 16rem; padding: 0.375rem 0.625rem;
-  border-radius: 0.5rem; background: var(--foreground); color: var(--background);
-  font-size: 0.75rem; font-weight: 500; line-height: 1.35; text-align: start; white-space: pre-line;
-  pointer-events: none;
-}
-[data-graph-tail] [data-tip]::before { left: auto; right: 0; }
-/* One name at a time: the pointer's before the keyboard's, and none over an open menu. */
-[data-graph-row]:has([data-tip]:hover) [data-tip]:not(:hover)::before,
-[data-graph-row] [data-tip][data-state='open']::before { visibility: hidden; opacity: 0; transition: none; }

@@ -119,7 +119,7 @@ function ChartForm({ block, onChange }: FormProps<'chart'>) {
   const { t } = useI18n();
   const columns = block.head.length;
   const setCell = (row: number, column: number, value: string) => onChange({ ...block, rows: replace(block.rows, row, replace(block.rows[row]!, column, value)) });
-  const small = 'h-8 min-w-24 rounded-none border-0 px-2 text-sm shadow-none focus-visible:ring-2 focus-visible:ring-inset';
+  const small = 'h-8 min-w-24 rounded-none border-0 px-2 text-sm shadow-none';
   return (
     <div className="space-y-3">
       <Choice label={t('entry.type')} value={chartKind(block)} items={CHARTS.map((id) => ({ id, label: t(`entry.view.${id}`), icon: CHART_ICONS[id] }))} onChange={(type) => onChange({ ...block, options: { ...block.options, type } })} />

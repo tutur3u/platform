@@ -8,7 +8,7 @@ links, which open in your browser, and files that Lumen exports.
 | --- | --- |
 | `main.cjs` | window, network policy and shutdown |
 | `window.cjs` | the size, place and form of the window, kept in `window.json` |
-| `guardian.cjs`, `service.cjs` | start Lumen, stop it with the window, keep one address |
+| `guardian.cjs`, `service.cjs` | start Lumen, stop it with the window, keep one address. The Lumen executable runs the guardian with `BUN_BE_BUN=1` |
 | `release.cjs` | menus and signed updates in the installed app |
 | `native.cjs`, `updates.cjs` | menus and local build reports in a development copy |
 | `workshop.cjs` | the sample graph in a development copy |
@@ -31,7 +31,8 @@ npm start
 `node release/package-mac.mjs ELECTRON_APP LUMEN_BINARY OUTPUT_APP` assembles an
 unsigned `Lumen.app` from a verified Electron runtime. Leave `LICENSE` and
 `LICENSES.chromium.html` from the Electron download beside `ELECTRON_APP`: both go
-into the app.
+into the app. It turns off three Electron switches (`release/fuses.mjs`), and the
+installed app closes at once when it is started with a command line switch.
 
 ## Icon
 

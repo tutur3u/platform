@@ -5,6 +5,7 @@ import { useI18n } from '../i18n';
 import { addRow, cutRows, dropRow, type Edited, joinRows, joinUp, moveRow, type Row, writeRow } from '../lib/line-rows';
 import { readNames } from '../lib/linked-names';
 import { LinkedText } from './linked-list';
+import type { NamedIn } from './name-chip';
 import './line-rows.css';
 
 const DRAG = 'application/x-lumen-row';
@@ -13,11 +14,12 @@ const DRAG = 'application/x-lumen-row';
  * A list with a row for each line: Enter adds one, Backspace at the start joins two, and the handle moves one, by dragging
  * or with the arrow keys. The text itself changes only where the person changes something.
  */
-export function LineRows({ id, value, label, placeholder, disabled, onChange }: { id: string; value: string; label: string; placeholder: string; disabled?: boolean; onChange: (value: string) => void }) {
+export function LineRows({ id, value, label, placeholder, disabled, place: savedIn, names, describedBy, onChange }: { id: string; value: string; label: string; placeholder: string; disabled?: boolean; onChange: (value: string) => void; /** Where the text is saved. */ place?: NamedIn;
+  /** Other names, which can also be apart by a semicolon. */ names?: boolean; describedBy?: string }) {
   const { t } = useI18n();
-  const [rows, setRows] = useState(() => cutRows(value));
+  const [rows, setRows] = useState(() => cutRows(value, names));
   // Another window, Fill or Undo changed it. What is typed here comes back as it was given and is left alone.
-  if (joinRows(rows) !== value) setRows(cutRows(value));
+  if (joinRows(rows) !== value) setRows(cutRows(value, names));
   const [gone, setGone] = useState<{ before: string; after: string }>();
   const [moved, setMoved] = useState('');
   const [target, setTarget] = useState<{ id: number; after: boolean }>();
@@ -72,7 +74,7 @@ export function LineRows({ id, value, label, placeholder, disabled, onChange }: 
     requestAnimationFrame(() => root.current?.querySelector<HTMLElement>('[data-undo]')?.focus());
   };
   return (
-    <div ref={root} role="group" aria-labelledby={`${id}-label`} className="min-w-0 space-y-1.5">
+    <div ref={root} id={id} role="group" aria-label={label} aria-describedby={describedBy} className="min-w-0 space-y-1.5">
       <ul className="line-rows">
         {shown.map((row, index) => {
           const said = readNames(row.raw).text.trim();
@@ -97,7 +99,7 @@ export function LineRows({ id, value, label, placeholder, disabled, onChange }: 
               }}>
               {/* Not a button: browsers do not drag buttons alike. */}
               {shown.length > 1 && <div role="button" tabIndex={disabled ? -1 : 0} data-handle="" draggable={!disabled} aria-disabled={disabled} aria-label={t('rows.move', { name: said || place })} title={t('rows.moveHint')}
-                className="line-rows-handle cursor-grab focus-visible:outline-2 focus-visible:outline-ring"
+                className="line-rows-handle cursor-grab"
                 onKeyDown={(event) => { const step = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0; if (step) { event.preventDefault(); move(row, index + step); } }}
                 onDragStart={(event) => {
                   dragged.current = row.id;
@@ -107,10 +109,10 @@ export function LineRows({ id, value, label, placeholder, disabled, onChange }: 
                   if (line) event.dataTransfer.setDragImage(line, 12, 12);
                 }}
                 onDragEnd={() => { dragged.current = undefined; setTarget(undefined); }}><GripVertical aria-hidden="true" className="size-4" /></div>}
-              <LinkedText id={`${id}-${row.id}`} value={row.raw} label={place} named={place} placeholder={placeholder} disabled={disabled} className="line-rows-text field-sizing-content resize-none"
+              <LinkedText id={`${id}-${row.id}`} value={row.raw} label={place} named={place} placeholder={placeholder} disabled={disabled} place={savedIn} className="line-rows-text field-sizing-content resize-none"
                 onKeyDown={onKey(row, index)} onChange={(raw) => go(writeRow(rows, row.id, raw))} />
               {(shown.length > 1 || said) && <button type="button" disabled={disabled} aria-label={t('names.remove', { name: said || place })} title={t('entry.remove')} onClick={() => remove(row)}
-                className="line-rows-remove focus-visible:outline-2 focus-visible:outline-ring"><X aria-hidden="true" className="size-3.5" /></button>}
+                className="line-rows-remove"><X aria-hidden="true" className="size-3.5" /></button>}
             </li>
           );
         })}

@@ -1,4 +1,4 @@
-import { Keyboard, Rows3, Waypoints } from '@tuturuuu/icons/lucide';
+import { Keyboard, MessageCircle, Rows3, Waypoints } from '@tuturuuu/icons/lucide';
 import { Fragment } from 'react';
 import { useI18n } from '../i18n';
 import type { MessageKey } from '../i18n/en';
@@ -11,6 +11,9 @@ const GROUPS: { title: MessageKey; icon: SettingIcon; keys: [string, MessageKey]
   { title: 'shortcuts.everywhere', icon: Keyboard, keys: [
     ['Mod K', 'shortcuts.palette'], ['Mod B', 'shortcuts.sidebar'], ['Mod ⇧ L', 'shortcuts.chat'],
     ['Mod ↵', 'record.saveKey'], ['[[', 'shortcuts.link'], ['Esc', 'shortcuts.close'],
+  ] },
+  { title: 'chat.title', icon: MessageCircle, keys: [
+    ['↑ / ↓', 'message.move'], ['Enter', 'message.open'], ['Mod C', 'message.copyKey'],
   ] },
   { title: 'shortcuts.records', icon: Rows3, keys: [
     ['/', 'shortcuts.search'], ['N', 'shortcuts.add'], ['G', 'shortcuts.generate'], ['J / K', 'shortcuts.move'],

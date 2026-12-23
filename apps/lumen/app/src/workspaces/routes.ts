@@ -3,16 +3,19 @@ import { recordOrLog, recordOrThrow } from '../audit/record';
 import type { AuditStore } from '../audit/store';
 import type { Logger } from '../logs/logger';
 import { LumenError } from '../errors';
-import { withAudit } from '../server/insights-routes';
+import { auditPage, withAudit } from '../server/insights-routes';
 import type { Route } from '../server/router';
+import { projectOf, SHARED } from '../preference-key';
 import type { Preferences } from '../preferences';
 import { changePreferences } from './audit';
 import type { Catalog } from './catalog';
+import { ProjectChoices } from './choices';
+import type { Held, HeldHere } from './held';
 import { ProjectNotes } from './notes';
 import { forgetSettings } from './project-settings';
 import { KEEP_DAYS, type ProjectTrash } from './trash';
 
-type Project = { routes: Route[]; close: () => void };
+type Project = { routes: Route[]; held: () => HeldHere[]; close: () => void };
 
 /**
  * Resolve every operation from its tab's project, including streams, downloads, audio and audit writes.
@@ -36,14 +39,32 @@ export function projectRoutes(catalog: Catalog, trash: ProjectTrash, preferences
     opened.delete(id);
     app?.close();
   };
+  const keepFirst = () => {
+    // On a full disk the project still opens. The next request tries again.
+    try { catalog.keepFirst(); } catch (error) { root.logger.log('warn', 'app', 'first_project_mark', 'Could not remove an old mark', { code: (error as { code?: string }).code ?? 'internal_error' }); }
+  };
   const notes = new ProjectNotes(root.db, catalog);
+  const chosen = new ProjectChoices(root.db, catalog, notes);
   const record = recordOrLog(root.audit, root.logger);
+  /** Which settings belong to the first project while it is deleted. They have no project in their name. */
+  const ownOfHidden = () => {
+    const hidden = Boolean(catalog.firstDeleted());
+    return (key: string) => hidden && (projectOf(key) ?? (SHARED.has(key) ? undefined : rootId)) === rootId;
+  };
   const choices: Route[] = [
+    // Work goes on in a project after another one was opened, so all of them are asked.
+    { method: 'GET', path: '/api/held', handle: (): Held[] => [
+      // A first project that was deleted holds nothing. Restored, it is opened like any other, and its address stays the same.
+      ...(working ? root.held().map((item) => ({ ...item, project: null })) : []),
+      ...[...opened].flatMap(([project, app]) => app.held().map((item) => ({ ...item, project: project === rootId ? null : project }))),
+    ] },
     { method: 'GET', path: '/api/preferences', handle: () => preferences.read() },
-    { method: 'PATCH', path: '/api/preferences', handle: ({ body }) => changePreferences(preferences, { append: recordOrThrow(root.audit, root.logger) }, body, (ids) => trash.gone(ids)) },
+    { method: 'PATCH', path: '/api/preferences', handle: ({ body }) => changePreferences(preferences, { append: recordOrThrow(root.audit, root.logger) }, body, (ids) => trash.gone(ids), ownOfHidden()) },
   ];
   const directory = withAudit([
-    { method: 'GET', path: '/api/workspaces', handle: ({ project, query }) => notes.directory(project ?? rootId, query.has('window')) },
+    { method: 'GET', path: '/api/workspaces', handle: ({ project, query }) => chosen.add(notes.directory(project ?? rootId, query.has('window'))) },
+    { method: 'POST', path: '/api/workspaces/start', bodyLimit: 128, handle: ({ body }) => { chosen.setStart(body.project); return { ok: true }; } },
+    { method: 'POST', path: '/api/workspaces/:id/look', bodyLimit: 256, handle: ({ params, body }) => { chosen.look(params.id!, body); return { ok: true }; } },
     { method: 'POST', path: '/api/workspaces', bodyLimit: 2048, handle: ({ body }) => catalog.create(body) },
     { method: 'PATCH', path: '/api/workspaces/:id', bodyLimit: 1024, handle: ({ params, body }) => catalog.rename(params.id!, body) },
     { method: 'POST', path: '/api/workspaces/:id/move', bodyLimit: 1024, handle: ({ params, body }) => { catalog.move(params.id!, body); return { ok: true }; } },
@@ -72,6 +93,12 @@ export function projectRoutes(catalog: Catalog, trash: ProjectTrash, preferences
       return { ok: true };
     } },
   ], root.audit, root.logger, () => undefined, true);
+  /** What the first project's history says about projects and preferences, for when that project cannot be opened. */
+  const changes = ['projects.erased', ...[...choices, ...directory].filter((route) => route.method !== 'GET').map((route) => `${route.method} ${route.path}`)];
+  const history: Route[] = [
+    { method: 'GET', path: '/api/workspaces/history', handle: ({ query }) => auditPage(root.audit, query, changes) },
+    { method: 'GET', path: '/api/workspaces/history/verify', handle: () => root.audit.verify() },
+  ];
   const routes = root.routes.map((route): Route => ({
     ...route,
     handle(request) {
@@ -86,6 +113,8 @@ export function projectRoutes(catalog: Catalog, trash: ProjectTrash, preferences
         // A tab that still shows the deleted project must never reach another one.
         throw new LumenError('workspace_deleted', 410);
       }
+      // Whoever opens the first project works with it. The two requests of an update do not count.
+      if (id === rootId && (request.project !== undefined || !['/api/meta', '/api/collections'].includes(route.path))) keepFirst();
       if (!running.has(id)) running.set(id, new AbortController());
       const { signal } = running.get(id)!;
       const asked = { ...request, signal: request.signal ? AbortSignal.any([request.signal, signal]) : signal };
@@ -104,12 +133,10 @@ export function projectRoutes(catalog: Catalog, trash: ProjectTrash, preferences
   return {
     rootProjectId: rootId,
     /** Where the main address leads while the first project is deleted. */
-    startPath: () => {
-      const id = catalog.firstDeleted() && notes.last();
-      return id ? `/project/${id}` : undefined;
-    },
+    startPath: () => catalog.firstDeleted() ? `/project/${chosen.opens()}` : undefined,
     firstDeleted: () => Boolean(catalog.firstDeleted()),
-    routes: [...choices, ...directory, ...routes],
+    keepFirst,
+    routes: [...choices, ...directory, ...history, ...routes],
     close() {
       try { for (const app of opened.values()) app.close(); }
       finally { opened.clear(); root.close(); }

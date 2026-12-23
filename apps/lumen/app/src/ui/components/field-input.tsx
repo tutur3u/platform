@@ -4,10 +4,12 @@ import { Input } from '@tuturuuu/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './single-line-select';
 import { isBirthday } from '../../domain/birthday';
 import { isRepeat } from '../../domain/repeat';
+import { listField } from '../../domain/value-lists';
 import { useI18n } from '../i18n';
 import type { Collection, Field, RecordValue } from '../types';
 import { BirthdayInput } from './birthday';
 import { EntryEditor } from './entry/entry-editor';
+import { ListInput } from './list-input';
 import { RelationInput } from './relation-input';
 import { RepeatInput } from './repeat';
 import { WikilinkInput } from './wikilink-textarea';
@@ -48,6 +50,7 @@ export function FieldInput({
         />
       );
     case 'longtext':
+      if (listField(collection.id, field.key)) return <ListInput id={id} collection={collection} field={field} text={text} entry={entry} onChange={onChange} />;
       return <EntryEditor id={id} label={fieldLabel(collection, field)} entry={entry} collection={collection.id} text={text} required={required} onChange={onChange} />;
     case 'relation':
       return <RelationInput id={id} field={field} value={value} onChange={onChange} />;

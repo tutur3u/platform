@@ -9,7 +9,7 @@ import type { UsageDimension, UsageEvent } from '../../usage/types';
 import { api } from '../api';
 import { useI18n } from '../i18n';
 import { downloadRows } from '../lib/csv-download';
-import { usd } from '../model-catalog-api';
+import { spentText, usd } from '../model-catalog-api';
 import { ExportMenu } from './setting-parts';
 import { VisualJson } from './visual-json';
 
@@ -54,7 +54,7 @@ export function UsageEvents({ filter, close, exportJson }: {
                       <span className="font-medium">{event.model}</span>
                       <span className="text-muted-foreground text-xs">{event.provider} · {t(`insights.operation.${event.operation}`)}</span>
                       <span className="text-muted-foreground text-xs">{t('usage.tokens', { n: event.totalTokens == null ? '—' : number.format(event.totalTokens) })}</span>
-                      <span className="text-xs tabular-nums">{event.costUsd == null ? t('usage.unknownCost') : usd(event.costUsd, language)}</span>
+                      <span className="text-xs tabular-nums">{event.costUsd == null ? t('usage.unknownCost') : spentText(t, usd(event.costUsd, language), event)}</span>
                       {event.errorCode && <span className="flex items-center gap-1 text-destructive text-xs"><TriangleAlert aria-hidden="true" className="size-3.5" />{event.errorCode}</span>}
                     </span>
                   </summary>
@@ -78,7 +78,7 @@ export function UsageEvents({ filter, close, exportJson }: {
           <Button variant="outline" onClick={close}>{t('app.close')}</Button>
           <ExportMenu items={[
             { label: 'JSON', disabled: !events.length, run: () => { close(); exportJson(events); } },
-            { label: 'CSV', disabled: !events.length, run: () => downloadRows('lumen-usage-events.csv', events) },
+            { label: 'CSV', disabled: !events.length, run: () => downloadRows('lumen-usage-events.csv', events.map((event) => ({ ...event, atLeast: event.atLeast ?? null }))) },
           ]} />
         </DialogFooter>
       </DialogContent>

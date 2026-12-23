@@ -174,7 +174,7 @@ test('choices of deleted chats leave, and damaged or newer settings are ignored'
   }
 });
 
-test('the model gets the chosen skill before the records, and a change on the way stops the question', async () => {
+test('the model gets the chosen skill after the records, which stay as they are for the next question, and a change on the way stops the question', async () => {
   store.createRecords('default-notes', [{ title: 'Ferry', body: 'Leaves at nine' }], 'user');
   const calls: TextInput[] = [];
   const generation = new GenerationService(store, [{
@@ -190,5 +190,5 @@ test('the model gets the chosen skill before the records, and a change on the wa
   await ask();
   const content = calls[0]!.messages.at(-1)!.content;
   expect(content).toContain(BUILTIN_TEXT.en.skills.plain.full);
-  expect(content.indexOf(BUILTIN_TEXT.en.skills.plain.full)).toBeLessThan(content.indexOf('Records:'));
+  expect(content.indexOf(BUILTIN_TEXT.en.skills.plain.full)).toBeGreaterThan(content.indexOf('Records:'));
 });

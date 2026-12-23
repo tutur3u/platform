@@ -31,6 +31,8 @@ export const RULES = {
 
 const FINISHED = new Set(['done', 'complete', 'completed', 'closed', 'inactive', 'archived', 'cancelled', 'canceled', 'rejected']);
 const FINISHED_VI = new Set(['xong', 'đã xong', 'hoàn thành', 'đã hoàn thành', 'đã đóng', 'đã hủy', 'đã huỷ', 'lưu trữ', 'đã lưu trữ', 'ngừng', 'đã ngừng']);
+/** The known choices that say something is still to do. "Approved", "active" or a status in the person's own words does not say it. */
+const OPEN = new Set(['todo', 'to_do', 'open', 'new', 'planned', 'not_started', 'draft', 'in_progress', 'in_review', 'pending', 'waiting', 'on_hold', 'paused', 'blocked', 'overdue', 'unconfirmed']);
 const STATUS_KEY = /^(status|state|stage)$/;
 const STATUS_LABEL = /^(status|state|stage|trạng thái|tình trạng|giai đoạn)$/i;
 
@@ -46,6 +48,14 @@ export function finished(fields: Field[], data: RecordData) {
     if (typeof value !== 'string' || !isStatus(field)) return false;
     const known = knownChoice(value);
     return known ? FINISHED.has(known) : FINISHED_VI.has(value.trim().normalize('NFC').toLocaleLowerCase('vi'));
+  });
+}
+
+/** Whether the record's own status says it is still to do. Without such a status nothing is known, so this is not the opposite of `finished`. */
+export function unfinished(fields: Field[], data: RecordData) {
+  return fields.some((field) => {
+    const value = data[field.key];
+    return (field.type === 'choice' || field.type === 'text') && typeof value === 'string' && isStatus(field) && OPEN.has(knownChoice(value) ?? '');
   });
 }
 

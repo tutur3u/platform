@@ -48,7 +48,7 @@ export function Segmented<T extends string>({
               onClick={() => onChange(option.value)}
               onKeyDown={(event) => move(event, index)}
               className={cn(
-                'px-3 py-1 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                'px-3 py-1 text-sm transition-colors',
                 checked ? 'bg-background font-medium text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
               )}
             >
@@ -71,7 +71,7 @@ export function Chip({ pressed, onToggle, children, title }: { pressed: boolean;
       onClick={onToggle}
       className={cn(
         'inline-flex max-w-full items-center gap-1 rounded-full border px-3 py-1 text-sm transition-colors',
-        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+        '',
         pressed ? 'border-primary bg-primary/10 text-foreground' : 'border-border text-muted-foreground hover:bg-accent hover:text-foreground'
       )}
     >
@@ -115,7 +115,7 @@ export function IndustryPicker({
             <span className="truncate">{value}</span>
             <button
               type="button"
-              className="rounded-full p-0.5 hover:bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="rounded-full p-0.5 hover:bg-background"
               aria-label={p('populate.customRemove', { name: value })}
               title={p('populate.customRemove', { name: value })}
               onClick={() => onChange({ industries, custom: custom.filter((item) => item !== value) })}

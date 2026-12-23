@@ -15,7 +15,7 @@ import { SettingsSection } from './settings-section';
 const DAY = 86_400_000;
 export interface Target { id: string; name: string; /** A workspace without projects. */ empty?: boolean; /** The first project goes too, alone or with others. */ first?: { name: string; alone: boolean } }
 interface Deleted { days: number; projects: DeletedProject[] }
-const deletedQuery = { queryKey: ['workspaces', 'deleted'], queryFn: () => api<Deleted>('/api/deleted-projects') };
+export const deletedQuery = { queryKey: ['workspaces', 'deleted'], queryFn: () => api<Deleted>('/api/deleted-projects') };
 
 /** Says what goes, and asks for the name when there is something to lose. */
 export function DeleteProject({ target, onCancel, onDeleted }: { target: Target; onCancel: () => void; onDeleted: (ids: string[]) => void }) {
@@ -30,8 +30,9 @@ export function DeleteProject({ target, onCancel, onDeleted }: { target: Target;
     mutationFn: () => api<{ ids: string[] }>(`/api/workspaces/${target.id}/delete`, { method: 'POST', body: { name: typed } }),
     onSuccess: async ({ ids }) => {
       toast.success(t(target.empty ? 'spaces.emptyDeleted' : 'spaces.deleted', { name: target.name }));
-      await client.invalidateQueries({ queryKey: ['workspaces'] });
+      // First, so that a window whose own project went is on its way before it hears that from another request.
       onDeleted(ids);
+      await client.invalidateQueries({ queryKey: ['workspaces'] });
     },
   });
   return (

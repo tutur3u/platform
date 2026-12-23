@@ -11,6 +11,7 @@ const NATIVE = [
 const ALLOWED: Record<string, [count: number, why: string]> = {
   'components/add-data.tsx': [2, 'Hidden file and folder choosers behind our buttons: only the browser can open files.'],
   'components/capture-bubble.tsx': [1, 'A hidden file chooser behind our button.'],
+  'components/chat-composer.tsx': [1, 'A hidden file chooser behind our button.'],
   'components/entry/block-form.tsx': [1, 'A hidden file chooser behind our button.'],
   'components/import-dialog.tsx': [1, 'A hidden file chooser behind our button.'],
   'components/settings-data.tsx': [1, 'A hidden file chooser behind our button.'],

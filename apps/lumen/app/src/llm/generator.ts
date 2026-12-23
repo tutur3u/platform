@@ -10,7 +10,9 @@ import { keyChanged } from '../secrets/store-errors';
 import type { SecretStore } from '../secrets/store';
 import { liveText } from './live-text';
 import { failedText } from './local-errors';
-import { lowEffort, replyTokens } from './reply-room';
+import { withPictures } from './pictures';
+import { type CachedRequest, cachedRequest, keptOnce } from './prompt-cache';
+import { lowEffort, quickAnswer, replyTokens } from './reply-room';
 import { replyRecords, streamingUnsupported } from './stream-reply';
 import { LLM_PROVIDERS, type LlmProvider, providerConnection } from './providers';
 import { instructions, outputSchema, recordsPrompt } from './prompts';
@@ -94,7 +96,7 @@ export function summaryOptions(provider: string, model: string): Record<string, 
   if (provider === 'openai' && /^(?:gpt-[56]|o[34])(?:[.-]|$)/.test(model)) {
     return { openai: { reasoningSummary: 'auto' } };
   }
-  if (provider === 'google' && /^gemini-(?:2\.5|[34])(?:[.-]|$)/.test(model)) {
+  if (provider === 'google' && /^gemini-(?:2\.5|[3-9]|\d\d|helium)(?:[.-]|$)/.test(model)) {
     return { google: { thinkingConfig: { includeThoughts: true } } };
   }
   return undefined;
@@ -174,21 +176,31 @@ export function llmGenerator(provider: LlmProvider, secrets: SecretStore, baseFe
     const apiKey = await key(model, use);
     return (input: TextInput) => input.onDelta ? streamAnswer(apiKey, model, input, input.onDelta) : wholeAnswer(apiKey, model, input);
   };
-  /** `plainly` leaves out the longer reply and the lower effort, for a model that refuses them. */
+  /**
+   * `plainly` leaves out the longer reply, the lower effort and what helps a chat to be read again, for a model that
+   * refuses them. A single request still says that nothing is to be kept, unless only that can have been refused.
+   */
   function answerRequest(apiKey: string, model: string, input: TextInput, plainly: boolean) {
     const options = input.onSummary ? summaryOptions(provider.id, model) : undefined;
-    const effort = input.effort === 'low' && !options ? lowEffort(provider.id, model) : undefined;
+    const effort = input.effort === 'low' && !options ? (input.answer ? quickAnswer : lowEffort)(provider.id, model) : undefined;
     const room = replyTokens(model, input.maxOutputTokens, input.moreRoom);
     const plain = replyTokens('', input.maxOutputTokens);
+    const more = room !== plain || effort !== undefined;
+    const { system, messages, options: caching, fields }: CachedRequest = plainly
+      ? { system: input.system, messages: input.messages, ...(more && input.stable === undefined ? keptOnce(provider.id, model) : {}) }
+      : cachedRequest(provider.id, model, input);
+    /** Options of one provider side by side, as a chat can need some for its summary and some for its start. */
+    const joined = (chosen: typeof caching) => caching
+      ? { ...chosen, ...Object.fromEntries(Object.entries(caching).map(([name, value]) => [name, { ...chosen?.[name], ...value }])) } : chosen;
     return {
       /** A model that refused wrote nothing, so asking it plainly costs nothing extra. Once is enough. */
-      canAskPlainly: !plainly && (room !== plain || effort !== undefined),
+      canAskPlainly: !plainly && (more || caching !== undefined || fields !== undefined),
       request: (fetcher: Fetch) => ({
-        model: provider.model(providerConnection(provider, apiKey, fetcher), model),
-        system: input.system,
-        messages: input.messages,
+        model: provider.model(providerConnection(provider, apiKey, fetcher, fields), model),
+        system,
+        messages: withPictures(messages, input.pictures),
         maxOutputTokens: plainly ? plain : room,
-        providerOptions: plainly ? options : effort ?? options,
+        providerOptions: joined(plainly ? options : effort ?? options),
         // A failed call is not repeated: every attempt can cost money.
         maxRetries: 0,
       }),
@@ -240,6 +252,8 @@ export function llmGenerator(provider: LlmProvider, secrets: SecretStore, baseFe
     let ending: string | undefined;
     let reason: string | undefined;
     let started = false;
+    let noticed = false;
+    const notice = () => { if (!noticed) input.onStart?.(); noticed = true; };
     let summary = '';
     let block: string | undefined;
     let thinking = input.onThinking && summaryOptions(provider.id, model)
@@ -278,8 +292,10 @@ export function llmGenerator(provider: LlmProvider, secrets: SecretStore, baseFe
           reason = part.rawFinishReason;
           usage = part.totalUsage;
         }
+        // OpenAI and Anthropic say that thinking began also when they show none of it. Nothing is written by then.
+        if (part.type === 'reasoning-start') notice();
         if ((part.type !== 'text-delta' && part.type !== 'reasoning-delta') || !part.text) continue;
-        if (!started) input.onStart?.();
+        notice();
         started = true;
         if (part.type === 'text-delta') {
           live.push(part.text);
@@ -339,11 +355,16 @@ export function llmGenerator(provider: LlmProvider, secrets: SecretStore, baseFe
   /** Tuturuuu AI Studio passes on many models, each with its own limit, so it gets no extra room here. */
   const recordTokens = ({ model, count }: GenerateInput) =>
     replyTokens(provider.id === 'tuturuuu-ai' ? '' : model, Math.min(1_500 + count * 600, 16_000));
+  /** Nobody continues a request for records. */
+  const once = (apiKey: string, model: string, fetcher: Fetch) => {
+    const { options, fields } = keptOnce(provider.id, model);
+    return { model: provider.model(providerConnection(provider, apiKey, fetcher, fields), model), providerOptions: options };
+  };
   async function send(apiKey: string, input: GenerateInput, fetchOverride = baseFetch, sent: Sent = { left: false }) {
     const guarded = ordinary(apiKey, input, fetchOverride, sent);
     try {
       const result = await generateText({
-        model: provider.model(providerConnection(provider, apiKey, guarded.fetcher), input.model),
+        ...once(apiKey, input.model, guarded.fetcher),
         system: instructions(input.locale),
         prompt: recordsPrompt(input),
         output: Output.object({ schema: outputSchema(input.fields) }),
@@ -371,7 +392,7 @@ export function llmGenerator(provider: LlmProvider, secrets: SecretStore, baseFe
     let cut = false;
     try {
       const result = streamText({
-        model: provider.model(providerConnection(provider, apiKey, guarded.fetcher), input.model),
+        ...once(apiKey, input.model, guarded.fetcher),
         system: instructions(input.locale),
         prompt: recordsPrompt(input),
         output: Output.object({ schema: outputSchema(input.fields) }),

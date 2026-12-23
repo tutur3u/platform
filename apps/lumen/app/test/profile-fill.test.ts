@@ -110,6 +110,16 @@ describe('straight from the data', () => {
     expect(profile().name).toBeNull();
   });
 
+  test('where someone works is no role, and a second contact of theirs is nobody they know', async () => {
+    const [me, again, same, ana] = add('default-contacts', { name: 'Lê Hà My', organisation: 'Nhà sách Sao Đêm' }, { name: 'Le Ha My' }, { name: 'Lê Hà My', organisation: 'Quán Bờ Hồ' }, { name: 'Ana Reyes' });
+    await call('PUT', '/api/mind/identity', { record: me!.id });
+    for (const other of [again, same, ana]) await call('POST', '/api/relationships', { sourceId: me!.id, targetId: other!.id, label: '' });
+    const done = await fill(['role', 'people']);
+    expect(reason(done, 'role')).toBe('little');
+    // Someone with the same name who works elsewhere is another person.
+    expect(draft(done, 'people').text.split('\n').sort()).toEqual(['[[Ana Reyes]]', '[[Lê Hà My]], Quán Bờ Hồ']);
+  });
+
   test('a row for each place someone works gives each role, in Vietnamese too', async () => {
     const [me] = add('default-contacts', { name: 'Lê Hà My' });
     await call('PUT', '/api/mind/identity', { record: me!.id });

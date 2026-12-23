@@ -75,7 +75,7 @@ export function GraphFilters({ filter, onChange, choices, nameOf, order, compact
               {(['from', 'to'] as const).map((side) => (
                 <label key={side} className="space-y-1 text-muted-foreground text-xs">
                   <span>{t(`graph.${side}`)}</span>
-                  <DateInput aria-label={t(`graph.${side}`)} className="h-8 text-foreground" value={filter[side]}
+                  <DateInput data-saves-itself aria-label={t(`graph.${side}`)} className="h-8 text-foreground" value={filter[side]}
                     min={side === 'to' ? filter.from || undefined : undefined} max={side === 'from' ? filter.to || undefined : undefined}
                     onChange={(day) => onChange({ ...filter, [side]: day })} />
                 </label>
@@ -124,7 +124,7 @@ function Options({ title, find, items, chosen, nameOf, mark, onToggle }: {
 function Chip({ on, title, onClick, children }: { on: boolean; title?: string; onClick: () => void; children: ReactNode }) {
   return (
     <button type="button" aria-pressed={on} title={title} onClick={onClick}
-      className={cn('flex h-7 max-w-full items-center gap-1.5 rounded-md border px-2 text-xs outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring',
+      className={cn('flex h-7 max-w-full items-center gap-1.5 rounded-md border px-2 text-xs outline-none hover:bg-accent',
         on && 'border-foreground bg-secondary font-medium text-secondary-foreground')}>
       {children}
     </button>

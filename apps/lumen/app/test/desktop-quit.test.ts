@@ -1,0 +1,124 @@
+import { expect, test } from 'bun:test';
+import { EventEmitter } from 'node:events';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import vm from 'node:vm';
+import { checkout } from '../src/cli-instance';
+import { until } from './start-helpers';
+
+/** The installed app's main.cjs with nothing real around it. `did` is what happened, in order. */
+async function start(updates: Record<string, unknown> = {}, mayLeave = async () => true, argv = ['Lumen']) {
+  const did: string[] = [];
+  const say = (what: string) => () => { did.push(what); };
+  const told: { message: string; detail: string }[] = [];
+  const signals = new EventEmitter();
+  let locks = 0;
+  const app = Object.assign(new EventEmitter(), {
+    isPackaged: true, name: 'Lumen', commandLine: { appendSwitch() {} }, setName() {}, setPath() {}, getPath: () => '/invented', getLocale: () => 'en', isHidden: () => false,
+    requestSingleInstanceLock: () => { locks += 1; return true; }, whenReady: async () => {}, exit: say('exit'), quit() {}, relaunch: say('relaunch'), setActivationPolicy: (policy: string) => { did.push(policy); },
+  });
+  const contents = Object.assign(new EventEmitter(), { setWindowOpenHandler() {} });
+  let win!: BrowserWindow;
+  const opened = (window: BrowserWindow) => { win = window; };
+  class BrowserWindow extends EventEmitter {
+    constructor() { super(); opened(this); }
+    webContents = contents;
+    gone = false;
+    loadURL = async () => {};
+    isDestroyed = () => this.gone;
+    destroy() { this.gone = true; did.push('window gone'); this.emit('closed'); }
+  }
+  const session = Object.assign(new EventEmitter(), { setPermissionRequestHandler() {}, setPermissionCheckHandler() {}, webRequest: { onBeforeRequest() {} } });
+  const place = { bounds: () => ({}), watch() {}, show: say('show'), save() {}, forward: say('forward'), activate: say('activate') };
+  const modules: Record<string, unknown> = {
+    electron: { app, BrowserWindow, Menu: { setApplicationMenu() {} }, dialog: { showMessageBox: async (words: (typeof told)[number]) => { told.push(words); } }, shell: {}, session: { fromPartition: () => session }, ipcMain: { handle() {} }, screen: { getPrimaryDisplay: () => ({ id: 1, workArea: {} }), getAllDisplays: () => [] } },
+    'node:path': { join }, 'node:fs': {},
+    './service.cjs': { privateDir: (path: string) => path, stablePort: async () => 1, launch: () => ({ closed: new Promise(() => {}), ready: Promise.resolve({ origin: 'http://127.0.0.1:1', url: 'http://127.0.0.1:1/' }), stop: async () => { did.push('engine stopped'); return 0; } }) },
+    './policy.cjs': { switched: (args: string[]) => args.slice(1).some((arg) => arg.startsWith('-')) }, './memory.cjs': {}, './microphone.cjs': { guard: () => ({}) }, './leave.cjs': { mayLeave, askOnLeave() {} }, './window.cjs': { windowState: () => place },
+    './release.cjs': { install: () => ({ quit: say('install') }), ...updates },
+  };
+  vm.runInNewContext(`(function (require, __dirname) {${readFileSync(join(checkout, 'desktop/main.cjs'), 'utf8')}\n})`, { console, process: { argv, umask() {}, exit: (code: number) => { did.push(`exit ${code}`); throw new Error('ended'); }, on: (name: string, run: () => void) => signals.on(name, run) }, Error, setTimeout })(
+    (name: string) => { if (!(name in modules)) throw new Error(`Not expected: ${name}`); return modules[name]; }, '/invented');
+  await Bun.sleep(20);
+  return { app, did, signals, told, contents, locks: () => locks, leave: () => app.emit('before-quit', { preventDefault() {} }), ended: () => until(() => did.includes('exit'), 2_000),
+    /** The red button or Command-W. A window that is not kept open goes away. */
+    close: async () => { let stays = false; win.emit('close', { preventDefault: () => { stays = true; } }); if (!stays) win.destroy(); await Bun.sleep(5); } };
+}
+
+test('quitting closes the window first, then hands over to the updater', async () => {
+  const lumen = await start();
+  lumen.leave();
+  await lumen.ended();
+  expect(lumen.did).toEqual(['show', 'window gone', 'install', 'engine stopped', 'exit']);
+});
+
+test('the updater that ends Lumen starts no other install', async () => {
+  const lumen = await start();
+  lumen.signals.emit('SIGTERM');
+  await lumen.ended();
+  expect(lumen.did).toEqual(['show', 'window gone', 'engine stopped', 'exit']);
+});
+
+test('a build that is only tried shows nothing, until the person asks for Lumen', async () => {
+  const lumen = await start({ unseen: () => true, reveal: () => true });
+  expect(lumen.did).toEqual(['accessory']);
+  lumen.app.emit('activate');
+  expect(lumen.did).toEqual(['accessory', 'regular', 'forward', 'show', 'activate']);
+  lumen.app.emit('second-instance');
+  expect(lumen.did.slice(5)).toEqual(['forward']);
+
+  const other = await start({ unseen: () => true });
+  other.signals.emit('SIGTERM');
+  await other.ended();
+  expect(other.did).toEqual(['accessory', 'window gone', 'engine stopped', 'exit']);
+});
+
+test('someone who asks for Lumen just as it is closed again gets it back', async () => {
+  const lumen = await start({ unseen: () => true, reveal: () => false });
+  lumen.app.emit('second-instance');
+  expect(lumen.did).toContain('relaunch');
+});
+
+test('closing the window asks about unsent text once, like quitting, and only then installs', async () => {
+  const answers = [false, true];
+  let asked = 0;
+  const lumen = await start({}, async () => { asked += 1; return answers.shift()!; });
+  await lumen.close();
+  expect(asked).toBe(1);
+  expect(lumen.did).toEqual(['show']);
+  await lumen.close();
+  await lumen.ended();
+  expect(asked).toBe(2);
+  expect(lumen.did).toEqual(['show', 'window gone', 'install', 'engine stopped', 'exit']);
+});
+
+test('a start that someone asked for comes to the front, and its window is theirs', async () => {
+  const taken: string[] = [];
+  const lumen = await start({ asked: () => true, reveal: () => { taken.push('marker'); return true; } });
+  expect(lumen.did).toEqual(['forward', 'show']);
+  expect(taken).toEqual(['marker']);
+});
+
+test('a copy that updates use opens the installed app and does nothing else', async () => {
+  const opened: string[] = [];
+  const copy = await start({ astray: () => async () => { opened.push('installed app'); }, unseen: () => { opened.push('unseen'); return true; } });
+  await copy.ended();
+  expect([opened, copy.did, copy.locks()]).toEqual([['installed app'], ['exit'], 0]);
+  const failed = await start({ astray: () => async () => { throw new Error('no answer'); } });
+  await failed.ended();
+  expect([failed.did, failed.locks()]).toEqual([['exit'], 0]);
+  expect((await start({ astray: () => null })).locks()).toBe(1);
+});
+
+test('a switch ends the installed app before anything opens', async () => {
+  await expect(start({}, undefined, ['Lumen', '--remote-debugging-port=1'])).rejects.toThrow('ended');
+});
+
+test('a window that ends by itself says what was lost, and Lumen ends', async () => {
+  const lumen = await start();
+  lumen.contents.emit('render-process-gone');
+  await lumen.ended();
+  expect(lumen.told).toHaveLength(1);
+  expect(lumen.told[0]).toMatchObject({ message: 'Lumen stopped unexpectedly', detail: expect.stringMatching(/^Text and files that you had not sent yet may be lost\. Your data is still in place\./) });
+  expect(lumen.did.slice(-1)).toEqual(['exit']);
+});

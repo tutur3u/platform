@@ -38,7 +38,7 @@ export function GraphDisplay({ arrangement, onArrangement, hasProjects, suggeste
               const on = item === arrangement;
               return (
                 <button key={item} type="button" aria-pressed={on} disabled={item === 'projects' && !hasProjects} onClick={() => onArrangement(item)}
-                  className={cn('flex flex-col items-center gap-1.5 rounded-md border px-1 py-2.5 text-xs outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50',
+                  className={cn('flex flex-col items-center gap-1.5 rounded-md border px-1 py-2.5 text-xs outline-none hover:bg-accent disabled:pointer-events-none disabled:opacity-50',
                     on && 'border-foreground bg-secondary font-medium text-secondary-foreground')}>
                   <Icon aria-hidden="true" className="size-5" />{t(`graph.layout.${item}`)}
                 </button>

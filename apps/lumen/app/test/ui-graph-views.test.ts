@@ -30,6 +30,10 @@ describe('graph address', () => {
     for (const bad of [undefined, 7, ['a'], {}, '', ',,', '<script>']) expect(focus(bad)).toBeUndefined();
     expect(focus(Array.from({ length: 500 }, (_, i) => `id${i}`).join())!.split(',')).toHaveLength(200);
   });
+  test('source takes one id, and anything else is left out', () => {
+    expect(parseGraphSearch({ view: 'links', review: 'connect', source: 'a1-b_2' })).toMatchObject({ view: 'links', review: 'connect', source: 'a1-b_2' });
+    for (const bad of [undefined, 7, ['a'], '', 'a,b', '../a', 'x'.repeat(65)]) expect(parseGraphSearch({ source: bad }).source).toBeUndefined();
+  });
 });
 
 describe('graph arrangements', () => {

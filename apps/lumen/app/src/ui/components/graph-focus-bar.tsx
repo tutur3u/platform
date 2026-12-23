@@ -3,6 +3,7 @@ import { Button } from '@tuturuuu/ui/button';
 import { useI18n } from '../i18n';
 import type { GraphNode } from '../lib/graph-layout';
 import { CollectionMark } from './collection-mark';
+import { tip } from './graph-row';
 import { MineButton } from './mine-button';
 
 export const STEPS = [1, 2, 3] as const;
@@ -34,19 +35,19 @@ export function GraphFocusBar({ node, steps, count, order, live, onSteps, onPath
         <span className="px-1 text-muted-foreground text-xs @max-[600px]:hidden">{t('graph.focus')}</span>
         {STEPS.map((step) => {
           const label = step === 1 ? t('graph.focusStep') : t('graph.focusSteps', { n: step });
-          return <Button key={step} type="button" size="icon" className="size-8 tabular-nums" variant={steps === step ? 'default' : 'ghost'} aria-pressed={steps === step} aria-label={label} title={label}
+          return <Button key={step} type="button" size="icon" className="size-8 tabular-nums" variant={steps === step ? 'default' : 'ghost'} aria-pressed={steps === step} aria-label={label} {...tip(label)}
             onClick={() => onSteps(steps === step ? 0 : step)}>{step}</Button>;
         })}
       </div>
       {steps > 0 && <>
         <span className="shrink-0 px-1 text-muted-foreground text-xs tabular-nums @max-[600px]:hidden">{t('graph.inFocus', { n: count })}</span>
-        <Button type="button" size="sm" variant="outline" className="h-8 shrink-0 @max-[600px]:w-8 @max-[600px]:px-0" title={t('graph.showAllAgain')} onClick={() => onSteps(0)}>
+        <Button type="button" size="sm" variant="outline" className="h-8 shrink-0 @max-[600px]:w-8 @max-[600px]:px-0" {...tip(t('graph.showAllAgain'))} onClick={() => onSteps(0)}>
           <X aria-hidden="true" className="@min-[600px]:hidden" /><span className="@max-[600px]:sr-only">{t('graph.showAllAgain')}</span></Button>
       </>}
       {live && <MineButton key={node.id} record={node} compact />}
-      <Button type="button" size="icon" variant="ghost" className="size-8 shrink-0" aria-label={t('graph.pathFrom')} title={t('graph.pathFrom')} onClick={onPath}><Route aria-hidden="true" /></Button>
-      <Button type="button" size="icon" variant="ghost" className="size-8 shrink-0" aria-label={t('graph.openDetails')} title={t('graph.openDetails')} onClick={onOpen}><PanelRightOpen aria-hidden="true" /></Button>
-      {!steps && <Button type="button" size="icon" variant="ghost" className="size-8 shrink-0" aria-label={t('graph.letGo')} title={t('graph.letGo')} onClick={onClose}><X aria-hidden="true" /></Button>}
+      <Button type="button" size="icon" variant="ghost" className="size-8 shrink-0" aria-label={t('graph.pathFrom')} {...tip(t('graph.pathFrom'))} onClick={onPath}><Route aria-hidden="true" /></Button>
+      <Button type="button" size="icon" variant="ghost" className="size-8 shrink-0" aria-label={t('graph.openDetails')} {...tip(t('graph.openDetails'))} onClick={onOpen}><PanelRightOpen aria-hidden="true" /></Button>
+      {!steps && <Button type="button" size="icon" variant="ghost" className="size-8 shrink-0" aria-label={t('graph.letGo')} {...tip(t('graph.letGo'))} onClick={onClose}><X aria-hidden="true" /></Button>}
       <span role="status" className="sr-only">{steps > 0 && t('graph.focused', { name, n: count })}</span>
     </div>
   );

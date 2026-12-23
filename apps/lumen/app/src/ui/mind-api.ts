@@ -1,11 +1,11 @@
-import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { type QueryClient, queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useEffect, useRef } from 'react';
 import type { RecordData } from '../domain/fields';
-import type { Captured, EventKind, FileState, MindEvent, MindSettings, MindStatus, NextStep, Overview, ProfileKind, Source } from '../mind/types';
-import { api } from './api';
+import type { Captured, EventKind, MindEvent, MindSettings, MindStatus, Overview, ProfileKind, Source } from '../mind/types';
+import { api, ApiError } from './api';
 import { useI18n } from './i18n';
-import { forgetErased } from './lib/forget-erased';
+import { forgetErased, heardErasure } from './lib/forget-erased';
 import { fileBase64 } from './lib/import-files';
 import { useInvalidate } from './queries';
 
@@ -25,7 +25,7 @@ export const overviewQuery = queryOptions({
 });
 export const sourcesQuery = queryOptions({
   queryKey: ['mind', 'sources'],
-  queryFn: () => api<{ sources: Source[] }>('/api/mind/sources'),
+  queryFn: () => api<{ sources: Source[]; /** Whether folders and zips can be chosen in one window. */ together?: boolean }>('/api/mind/sources'),
 });
 export const profileQuery = queryOptions({
   queryKey: ['mind', 'profile'],
@@ -36,11 +36,6 @@ export const timelinePage = (options: { kind?: string; before?: number; limit?: 
   for (const [key, value] of Object.entries(options)) if (value) query.set(key, String(value));
   return api<{ events: MindEvent[]; activity: { day: string; kind: EventKind; count: number }[] }>(`/api/mind/timeline?${query}`);
 };
-export interface SourceFile { path: string; size: number; state: FileState; reason: string | null; recordId: string | null; updatedAt: number }
-export const sourceFilesQuery = (id: string, state?: FileState | 'cut') => queryOptions({
-  queryKey: ['mind', 'files', id, state],
-  queryFn: () => api<{ files: SourceFile[] }>(`/api/mind/sources/${id}/files${state ? `?state=${state}` : ''}`),
-});
 
 /** Reads everything again that a change to sources, links or captured records can touch. */
 export function useMindChanged() {
@@ -101,18 +96,35 @@ export function useMindAction() {
   });
 }
 
-export const capture = (text: string, as?: Exclude<Captured['kind'], 'ask'>) =>
-  api<Captured>('/api/mind/capture', { method: 'POST', body: { text, as } });
-export const stepAction = (step: NextStep, restore = false) => ({ path: 'steps', body: { key: step.key, restore } });
+export const capture = (text: string, as?: Exclude<Captured['kind'], 'ask'>, heard?: string) =>
+  api<Captured>('/api/mind/capture', { method: 'POST', body: { text, as, heard } });
+
+/** Saves words that quote something or were a record. Lumen refuses them when it was deleted for good and this window has not heard of it. */
+export async function captureHeard(client: QueryClient, text: string, as?: Exclude<Captured['kind'], 'ask'>) {
+  try {
+    return await capture(text, as, heardErasure());
+  } catch (error) {
+    if (error instanceof ApiError && error.code === 'quote_erased') {
+      const status = await client.fetchQuery({ ...mindStatusQuery, staleTime: 0 }).catch(() => undefined);
+      // What the window holds is gone at once. Reading everything again need not be waited for.
+      if (status) void forgetErased(client, status.erased);
+    }
+    throw error;
+  }
+}
 
 const CHUNK = 6 * 1024 * 1024;
 export const isZip = (file: File) => /\.zip$/i.test(file.name);
 
 export interface AddedFile { record?: { id: string; collectionId: string; title: string }; cut?: boolean }
 
-/** Sends one file. A zip becomes a source that is read in the background; anything else becomes a record now. */
-export async function addFile(file: File): Promise<AddedFile> {
-  if (!isZip(file)) return api<AddedFile>('/api/mind/files', { method: 'POST', body: { name: file.name, data: await fileBase64(file) } });
+/** Says that a file was dropped which Lumen cannot read, so it stands in the list of those with its reason. */
+export const noteFile = (path: string, size: number) =>
+  api<AddedFile>('/api/mind/files', { method: 'POST', body: { name: path.split('/').at(-1)!.slice(0, 300), size, ...(path.includes('/') && { folder: path }) } });
+
+/** Sends one file. A zip becomes a source that is read in the background; anything else becomes a record now. `folder` is its place in a dropped folder. */
+export async function addFile(file: File, folder?: string): Promise<AddedFile> {
+  if (folder || !isZip(file)) return api<AddedFile>('/api/mind/files', { method: 'POST', body: { name: file.name, data: await fileBase64(file), folder } });
   let id: string | undefined;
   for (let offset = 0; offset < Math.max(1, file.size); offset += CHUNK) {
     const part = new File([file.slice(offset, offset + CHUNK)], file.name);

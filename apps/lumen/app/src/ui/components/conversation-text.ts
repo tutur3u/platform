@@ -18,6 +18,9 @@ export function excerpt(markdown: string, limit = QUOTE_LIMIT) {
 /** Letters left for the question after the quote it replies to. */
 export const questionRoom = (quote?: string) => QUESTION_LIMIT - (quote ? quote.length + 4 : 0);
 
+/** Letters above what fits. Spaces around a message are not sent, so they do not count. */
+export const tooMany = (text: string, room: number) => Math.max(0, text.trim().length - room);
+
 /**
  * A reply is stored as a Markdown quote above the question, so the model reads what it refers to
  * and the thread keeps it after a reload or an export.
@@ -32,15 +35,30 @@ export function splitQuestion(question: string): { quote?: string; text: string 
   return match ? { quote: match[1], text: match[2]! } : { text: question };
 }
 
-/** The latest earlier turn whose answer holds the quoted words, so the quote can lead back to it. */
-export function quotedTurn(turns: readonly { id: string; answer: string }[], before: number, quote: string) {
-  const words = quote.replace(/…$/, '');
+/** Selected words have gaps and lines where the stored text has a source number or a list, so only the letters count. */
+const letters = (text: string) => text.replace(/\s+/g, '');
+
+/** The latest earlier message that holds the quoted words, an answer or a question of one's own, so the quote can lead back to it. */
+export function quotedTurn(turns: readonly { id: string; question: string; answer: string }[], before: number, quote: string): { id: string; mine: boolean } | undefined {
+  const words = letters(quote.replace(/…$/, ''));
   if (!words) return undefined;
   for (let index = before - 1; index >= 0; index--) {
     const turn = turns[index];
-    if (turn && plainText(turn.answer).includes(words)) return turn.id;
+    if (!turn) continue;
+    const asked = splitQuestion(turn.question).text;
+    // An answer often repeats its question. All of the question was quoted from the question.
+    const whole = excerpt(asked) === quote && excerpt(turn.answer) !== quote;
+    if (!whole && letters(plainText(turn.answer)).includes(words)) return { id: turn.id, mine: false };
+    if (whole || letters(plainText(asked)).includes(words)) return { id: turn.id, mine: true };
   }
   return undefined;
+}
+
+/** The way from a question that has no answer yet back to what it quotes, when that is among the messages shown. */
+export function wayBack(turns: readonly { id: string; question: string; answer: string }[], question: string, jump: (turnId: string, mine?: boolean) => void) {
+  const { quote } = splitQuestion(question);
+  const found = quote && quotedTurn(turns, turns.length, quote);
+  return found ? () => jump(found.id, found.mine) : undefined;
 }
 
 /** Leave room for the reply quote and the space between the draft and transcript. */
@@ -49,11 +67,12 @@ export function remainingForTranscript(draft: string, quote?: string) {
   return Math.max(0, questionRoom(quote) - used - (used ? 1 : 0));
 }
 
-export function appendText(draft: string, addition: string, room = QUESTION_LIMIT) {
+/** Never shortens anything: the box says when it holds too much. */
+export function appendText(draft: string, addition: string) {
   const added = addition.trim();
   if (!added) return draft;
   const before = draft.trimEnd();
-  return (before ? `${before} ${added}` : added).slice(0, room);
+  return before ? `${before} ${added}` : added;
 }
 
 /** A time heading belongs above a turn on a new day or after an hour's pause. */

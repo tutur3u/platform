@@ -4,7 +4,7 @@ import { isPreference } from '../src/preference-key';
 import { keptChoice, windowModel } from '../src/ui/lib/window-model';
 import { onPreferenceChange, writePreference } from '../src/ui/preferences';
 import type { LocalProviderStatus, ProviderInfo } from '../src/ui/types';
-import { browserPage, eventually, rest } from './browser-page';
+import { browserPage, clearWindow, eventually, rest } from './browser-page';
 
 const id = '7f0c6f0e-0000-4000-8000-000000000001';
 const thread = { id, title: '', pinned: false, scope: { kind: 'all' }, provider: null, model: null, createdAt: 1, updatedAt: 1 };
@@ -51,7 +51,7 @@ async function open() {
   const element = page.document.getElementById('root')!;
   const app = createRoot(element as unknown as Element);
   app.render(<I18nProvider><query.QueryClientProvider client={client}><TooltipProvider><router.RouterProvider router={routes as never} /></TooltipProvider></query.QueryClientProvider></I18nProvider>);
-  close = async () => { app.unmount(); await rest(); client.clear(); };
+  close = async () => { app.unmount(); await rest(); await clearWindow(id); client.clear(); };
   const press = (button: Element | null | undefined) => (button as unknown as EventTarget).dispatchEvent(new page.Event('click', { bubbles: true, cancelable: true }));
   const find = (selector: string) => element.querySelector(selector) as unknown as Element | null;
   bubble.openBubble('What is due this week?');

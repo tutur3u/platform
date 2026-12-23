@@ -18,7 +18,10 @@ export interface CardContent {
   /** Badges and short values under the text. */
   details?: ReactNode;
   footer?: ReactNode;
+  /** How deep it stands below what it is part of, for a list of one column. */
+  depth?: number;
 }
+const INDENT = [undefined, 'max-sm:ml-5', 'max-sm:ml-10', 'max-sm:ml-14'];
 
 /** The same records as the table, as cards that fit a phone. */
 export function RecordCards<Row>({ rows, groups, onToggle, card, onOpen, activeId, highlighted, selection, fill, label }: {
@@ -43,10 +46,10 @@ export function RecordCards<Row>({ rows, groups, onToggle, card, onOpen, activeI
   const list = (part: Row[]) => (
     <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,17rem),1fr))] gap-3">
       {part.map((row) => {
-        const { id, title, icon, text, synthetic, details, footer } = card(row);
+        const { id, title, icon, text, synthetic, details, footer, depth = 0 } = card(row);
         return (
-          <li key={id} className={cn('relative flex min-w-0 flex-col gap-2 rounded-lg border bg-card p-3 hover:border-ring has-[.row-title:focus-visible]:ring-2 has-[.row-title:focus-visible]:ring-ring',
-            highlighted?.has(id) && 'bg-primary/5', activeId === id && 'border-ring', selection?.has(id) && 'border-primary bg-accent')}>
+          <li key={id} data-focus-frame="" className={cn('relative flex min-w-0 flex-col gap-2 rounded-lg border bg-card p-3 hover:border-ring',
+            highlighted?.has(id) && 'bg-primary/5', activeId === id && 'border-ring', selection?.has(id) && 'border-primary bg-accent', INDENT[Math.min(depth, INDENT.length - 1)])}>
             <div className="flex min-w-0 items-start gap-2">
               {icon && <span className="mt-0.5 shrink-0">{icon}</span>}
               {/* The title's button covers the card, so all of it opens the record. */}
@@ -67,7 +70,7 @@ export function RecordCards<Row>({ rows, groups, onToggle, card, onOpen, activeI
   const total = groups ? groups.reduce((sum, group) => sum + (group.open ? group.rows.length : 0), 0) : rows.length;
   return (
     // The negative margin leaves room for focus rings inside the scrolling box.
-    <div role="group" aria-label={label} onKeyDown={moveBetweenRows} className={cn('space-y-4', fill && '-m-1 min-h-0 overflow-y-auto p-1 pb-16')}>
+    <div role="group" data-keeps-scroll={fill ? '' : undefined} aria-label={label} onKeyDown={moveBetweenRows} className={cn('space-y-4', fill && '-m-1 min-h-0 overflow-y-auto p-1 pb-16')}>
       {groups ? groups.map((group) => {
         const part = group.open ? take(group.rows) : [];
         return <section key={group.key} aria-label={group.label} className="space-y-2">

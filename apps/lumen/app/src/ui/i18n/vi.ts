@@ -2,11 +2,16 @@ import { viCloudIndex } from './vi-cloud-index';
 import { viRecord } from './vi-record';
 import { viErase } from './vi-erase';
 import { viGuidance } from './vi-guidance';
+import { viNoticed } from './vi-noticed';
 import { viFacts } from './vi-facts';
 import { viRepeat } from './vi-repeat';
 import { viEntry } from './vi-entry';
 import { viValues } from './vi-values';
 import { viExplorer } from './vi-explorer';
+import { viImport } from './vi-import';
+import { viMany } from './vi-many';
+import { viResult } from './vi-result';
+import { viWork } from './vi-work';
 import { viShell } from './vi-shell';
 import { viLooks } from './vi-looks';
 import { viReview } from './vi-review';
@@ -16,13 +21,20 @@ import { viAreas } from './vi-areas';
 import { viDaily } from './vi-daily';
 import { viDate } from './vi-date';
 import { viFind } from './vi-find';
+import { viImprove } from './vi-improve';
 import { viHere } from './vi-here';
 import { viChat } from './vi-chat';
 import { viStudio } from './vi-studio';
 import { viBuiltInSkills } from './vi-built-in-skills';
 import { viActivity } from './vi-activity';
 import { viLearning } from './vi-learning';
+import { viChanges } from './vi-changes';
 import { viConversation } from './vi-conversation';
+import { viReading } from './vi-reading';
+import { viFiles } from './vi-files';
+import { viPreview } from './vi-preview';
+import { viLiveTalk } from './vi-live-talk';
+import { viDictation } from './vi-dictation';
 import { viVoice } from './vi-voice';
 import { viPopulate } from './vi-populate';
 import { viResearch } from './vi-research';
@@ -37,6 +49,7 @@ import { viAudit } from './vi-audit';
 import { viInsights } from './vi-insights';
 import { viSettings } from './vi-settings';
 import { viData } from './vi-data';
+import { viPage } from './vi-page';
 import { viWorkspace } from './vi-workspace';
 import { viKeys } from './vi-keys';
 import { viIcons } from './vi-icons';
@@ -56,6 +69,7 @@ export const vi: Record<MessageKey, string> = {
   ...viInsights,
   ...viSettings,
   ...viData,
+  ...viPage,
   ...viWorkspace,
   ...viKeys,
   ...viIcons,
@@ -67,19 +81,30 @@ export const vi: Record<MessageKey, string> = {
   ...viDaily,
   ...viDate,
   ...viFind,
+  ...viImprove,
   ...viHere,
   ...viMind,
   ...viSpaces,
   ...viExplorer,
+  ...viImport,
+  ...viMany,
+  ...viResult,
+  ...viWork,
   ...viShell,
   ...viLooks,
   ...viStudio,
   ...viBuiltInSkills,
   ...viActivity,
   ...viLearning,
+  ...viChanges,
   ...viCloudIndex,
   ...viConversation,
+  ...viReading,
+  ...viFiles,
+  ...viPreview,
+  ...viDictation,
   ...viVoice,
+  ...viLiveTalk,
   ...viPopulate,
   ...viResearch,
   ...viPlans,
@@ -90,6 +115,7 @@ export const vi: Record<MessageKey, string> = {
   ...viRecord,
   ...viErase,
   ...viGuidance,
+  ...viNoticed,
   ...viFacts,
   ...viRepeat,
   ...viEntry,
@@ -160,10 +186,11 @@ export const vi: Record<MessageKey, string> = {
   'field.title': 'Tiêu đề',
   'field.body': 'Nội dung',
   'field.tags': 'Thẻ',
-  'field.details': 'Chi tiết',
+  'field.details': 'Ghi chú',
   'field.priority': 'Mức ưu tiên',
   'field.due_date': 'Hạn',
   'field.done': 'Đã xong',
+  'field.status': 'Trạng thái',
   'field.name': 'Họ tên',
   'field.email': 'Email',
   'field.phone': 'Điện thoại',
@@ -345,6 +372,13 @@ export const vi: Record<MessageKey, string> = {
   'ask.title': 'Hỏi về dữ liệu của bạn',
   'ask.aboutSelection': 'Đặt câu hỏi',
   'ask.scopeAll': 'Câu trả lời dựa trên các bản ghi trong {name} và các bản ghi được liên kết.',
+  'ask.scopeAllProfile': 'Câu trả lời dựa trên các bản ghi trong {name}, các bản ghi được liên kết và Hồ sơ của tôi.',
+  'ask.scopeBefore': 'Nếu bạn chọn một bộ dữ liệu, câu trả lời cũng dùng các bản ghi được liên kết ở những bộ dữ liệu khác.',
+  'ask.scopeSent': 'Những gì được dùng sẽ được gửi đến {provider}, kể cả các bản ghi được liên kết.',
+  'ask.linkedUsed': 'Dùng cả bản ghi được liên kết',
+  'ask.linkedSent': 'Gửi cả bản ghi được liên kết',
+  'ask.linkedUsedProfile': 'Dùng cả bản ghi được liên kết và Hồ sơ của tôi',
+  'ask.linkedSentProfile': 'Gửi cả bản ghi được liên kết và Hồ sơ của tôi',
   'ask.scopeSelection': 'Câu trả lời dựa trên {n} bản ghi đã chọn.',
   'ask.scopeSelectionProfile': 'Câu trả lời dựa trên {n} bản ghi đã chọn và Hồ sơ của tôi.',
   'ask.empty': 'Hỏi bất cứ điều gì về các bản ghi này: tóm tắt, còn thiếu gì, hoặc nên làm gì tiếp.',
@@ -420,7 +454,7 @@ export const vi: Record<MessageKey, string> = {
   'template.owner': 'Người phụ trách',
   'template.source': 'Nguồn',
   'template.summary': 'Tóm tắt',
-  'error.clipboard': 'Trình duyệt không cho phép sao chép. Hãy chọn văn bản và tự sao chép.',
+  'error.clipboard': 'Chưa sao chép được. Hãy thử lại, hoặc chọn văn bản rồi sao chép bằng bàn phím.',
   'error.cancelled': 'Đã hủy.',
   'error.invalid_base_url': 'Nhập địa chỉ như http://localhost:11434/v1.',
   'error.base_url_not_local': 'Mô hình cục bộ phải ở trên máy này hoặc trong mạng nội bộ của bạn.',
@@ -560,6 +594,7 @@ export const vi: Record<MessageKey, string> = {
   'nav.desktopTasks': 'Công việc',
   'nav.desktopNotes': 'Ghi chú',
   'nav.desktopCalendar': 'Lịch',
+  'nav.desktopFinance': 'Tài chính',
   'nav.desktopUpdates': 'Bản cập nhật Nightly',
   'nav.graph': 'Đồ thị',
   'graph.openData': 'Mở trong Khám phá',

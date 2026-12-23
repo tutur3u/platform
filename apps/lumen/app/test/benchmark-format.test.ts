@@ -111,9 +111,9 @@ describe('comparing', () => {
     expect(scoreRange({ right: 340, cases: 400, runs: 1 }).low).toBeGreaterThan(range.low);
   });
 
-  test('scores inside the range are a tie, by name; a clear difference is not', () => {
+  test('scores inside the range are a tie, highest first; a clear difference is not', () => {
     const file = sampleFile([scored('b', 34), scored('a', 33), scored('c', 12)]);
-    expect(names(file)).toEqual([['a', 'b'], ['c']]);
+    expect(names(file)).toEqual([['b', 'a'], ['c']]);
     expect(compareResults(file, options).map((group) => group.tied)).toEqual([true, false]);
   });
 

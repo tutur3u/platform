@@ -42,10 +42,7 @@ export function insightsRoutes(insights: InsightsService, audit: AuditStore, ret
     },
     {
       method: 'GET', path: '/api/audit',
-      handle: ({ query }) => ({
-        events: audit.list({ q: query.get('q') ?? '', actor: query.get('actor') ?? undefined, after: Number(query.get('start')) || undefined, before: Number(query.get('end')) || undefined }),
-        checkpoint: audit.checkpoint(),
-      }),
+      handle: ({ query }) => auditPage(audit, query),
     },
     { method: 'GET', path: '/api/audit/verify', handle: () => audit.verify() },
     { method: 'GET', path: '/api/retention', handle: () => retention.list() },
@@ -75,14 +72,25 @@ export function insightsRoutes(insights: InsightsService, audit: AuditStore, ret
   ];
 }
 
-/** They only look something up, so nothing changed. POST keeps other pages from starting them. */
+/** They only look something up, or remember what is open on the screen, so no data changed. POST and PUT keep other pages from starting them. */
 const CHECKS = new Set(['/api/retention/preview', '/api/data/import/preview', '/api/desktop/status', '/api/local-ai/guard/check', '/api/local-ai/engines/lmstudio/check',
-  '/api/profile/fill/plan', '/api/profile/organizations/:id/fill/plan']);
+  '/api/profile/fill/plan', '/api/profile/organizations/:id/fill/plan', '/api/chat/:id/turns/:turn/shown']);
+
+/** They add their own lines for what was done, because a press can write a record or only put a card away. A failure is added here. */
+const TOLD = new Set(['items/:id/:action', 'turns/:turnId/act', 'turns/:turnId/all'].map((path) => `/api/chat-changes/threads/:threadId/${path}`));
 
 const safeReference = (value: unknown) => typeof value === 'number' ? String(value)
   : typeof value === 'string' && /^[a-zA-Z0-9:._/-]{1,180}$/.test(value) && redactStoredText(value) === value ? value : null;
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+
+/** The latest lines that fit the filters, of `actions` alone when they are given. */
+export function auditPage(audit: AuditStore, query: URLSearchParams, actions?: string[]) {
+  return {
+    events: audit.list({ q: query.get('q') ?? '', actor: query.get('actor') ?? undefined, after: Number(query.get('start')) || undefined, before: Number(query.get('end')) || undefined, actions }),
+    checkpoint: audit.checkpoint(),
+  };
+}
 
 /** With `projects`, only the user makes the changes, and an address that is not the ID of a project or workspace is not kept. */
 export function withAudit(routes: Route[], audit: AuditStore, logger: Pick<Logger, 'log'>, latest: (recordId: string) => number | undefined, projects = false): Route[] {
@@ -109,6 +117,7 @@ export function withAudit(routes: Route[], audit: AuditStore, logger: Pick<Logge
           add({ ...event, outcome: error instanceof LumenError ? safeReference(error.code) ?? 'error' : 'error' });
           throw error;
         }
+        if (TOLD.has(route.path)) return result;
         // Outside the catch above: a line that cannot be written must not turn a change that was made into a failed one.
         const after = record ? latest(entity) : undefined;
         const made = result && typeof result === 'object' && 'relationship' in result ? result.relationship : result;

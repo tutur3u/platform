@@ -53,6 +53,10 @@ async function run(thinking: ThinkingMode, selected: boolean, failOutline = fals
     const turn = detail.turns[0]!;
     expect(turn.activity?.steps).toEqual(events.flatMap((e) => e.type === 'step' ? [e.step] : []));
     expect(turn.activity?.steps.at(-1)?.kind).toBe('complete');
+    // Where the records are is said to the page that waits, and only the number of all is kept.
+    const places = events.flatMap((e) => e.type === 'now' && e.places ? e.places : []);
+    expect(places).toEqual([{ id: 'default-notes', count: turn.activity!.steps.find((step) => step.kind === 'context')!.count! }]);
+    expect(JSON.stringify(turn.activity!.steps)).not.toContain('default-notes');
     // A chosen record is all that was searched. Otherwise both were.
     expect(turn.activity?.steps.find((step) => step.kind === 'context')?.of).toBe(selected ? 1 : 2);
     expect(turn.sources.map((s) => s.id)).toEqual([selected ? one!.id : two!.id]);

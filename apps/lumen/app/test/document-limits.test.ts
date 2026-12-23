@@ -21,6 +21,24 @@ test('a workbook with a small rule is read', async () => {
   expect((await extractDocument(workbook('A1:A9'), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')).text).toContain('7');
 }, 30_000);
 
+// Made with openpyxl 3.1.5, which writes these parts under other names than Excel: a sheet each with a chart, a picture, a comment, a table and a link.
+test('a workbook of another program is read with a chart, a picture, a comment or a table in it', async () => {
+  const { text } = await extractDocument(readFileSync(join(import.meta.dir, 'fixtures', 'openpyxl.xlsx')), XLSX);
+  expect(text).toBe(['Chart', 'Picture', 'Comment', 'Table', 'Link'].map((name) => [name, 'Item\tPrice', ...[1, 2, 3].map((n) => `${name} ${n}\t${n}`)].join('\n')).join('\n'));
+}, 30_000);
+
+test('a formula without a stored result is given as the formula, and a result as it is, also when it is zero or empty', async () => {
+  // Made with openpyxl 3.1.5, which stores no results. One number and one formula are links.
+  const { text } = await extractDocument(readFileSync(join(import.meta.dir, 'fixtures', 'openpyxl-formulas.xlsx')), XLSX);
+  expect(text.split('\n')).toEqual(['Sums', 'Item\tPrice\tTwice', 'Tray\t35\t=B2*2 [not calculated]', 'Rack\t120\t=B3*2 [not calculated]']);
+  const cells = [
+    ['', '<f>1-1</f><v>0</v>'], ['t="str"', '<f>IF(1,"","x")</f><v></v>'], ['t="b"', '<f>1&gt;2</f><v>0</v>'], ['t="e"', '<f>1/0</f><v>#DIV/0!</v>'],
+    ['', '<f t="shared" ref="E1:F1" si="0">A1+1</f>'], ['', '<f t="shared" si="0"/>'], ['', '<f t="shared" si="9"/><v></v>'], ['t="str"', '<f>"a"</f><v>a</v>'],
+  ].map(([kind, inside], at) => `<c r="${'ABCDEFGH'[at]}1" ${kind}>${inside}</c>`);
+  const made = await extractDocument(workbook('A1:A9', 1, '', `<row r="1">${cells.join('')}</row>`), XLSX);
+  expect(made.text.split('\n')[1]!.split('\t')).toEqual(['0', '', 'false', '#DIV/0!', '=A1+1 [not calculated]', '=B1+1 [not calculated]', '[not calculated]', 'a']);
+}, 30_000);
+
 unix('a spreadsheet in a connected folder does not stop Lumen from answering, at this start or the next', async () => {
   /** Connects a folder holding one workbook, then starts Lumen `starts` times. */
   const answers = async (range: string, starts: number) => {

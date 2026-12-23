@@ -1,0 +1,56 @@
+/* Dictating, in the bar above the question box. */
+.reading-bar-row .dictation-stop {
+  color: var(--destructive);
+}
+
+.dictation-stop svg {
+  fill: currentColor;
+}
+
+.dictation-level {
+  flex: 0 1 7rem;
+  min-width: 2.5rem;
+  margin-inline-end: 0.375rem;
+}
+
+.dictation-key {
+  color: var(--muted-foreground);
+  font-family: inherit;
+  font-size: 0.75rem;
+}
+
+.dictation-said {
+  margin-block-start: 0.5rem;
+  max-height: 9rem;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  color: var(--muted-foreground);
+  white-space: pre-wrap;
+}
+
+@media (hover: none) {
+  .dictation-key {
+    display: none;
+  }
+}
+
+/* For a moment after the speech model has come onto this Mac. */
+.dictation-start[data-ready] {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.dictation-ready {
+  position: absolute;
+  inset-block-end: calc(100% + 0.5rem);
+  inset-inline-end: 0;
+  z-index: 10;
+  padding: 0.25rem 0.625rem;
+  border-radius: 0.5rem;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  white-space: nowrap;
+  pointer-events: none;
+}

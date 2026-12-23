@@ -39,7 +39,8 @@ export class RuntimeSetup {
 
   private executable(id: RuntimeId) {
     const target = this.target(id);
-    if (id === 'ollama') return Bun.which('ollama') ?? (target && join(target, 'bin', 'ollama'));
+    // On macOS the download is an app, which the system opens as itself. No program from the data folder is started there.
+    if (id === 'ollama') return Bun.which('ollama') ?? (process.platform !== 'darwin' && target ? join(target, 'bin', 'ollama') : undefined);
     return Bun.which('lms') ?? join(homedir(), '.lmstudio', 'bin', process.platform === 'win32' ? 'lms.exe' : 'lms');
   }
 
@@ -47,7 +48,7 @@ export class RuntimeSetup {
     const target = this.target(id);
     const executable = this.executable(id);
     if (process.platform === 'darwin') {
-      const places = [target, join(homedir(), 'Applications'), '/Applications'];
+      const places = [target, join(this.mac?.home ?? homedir(), 'Applications'), this.mac?.applications ?? '/Applications'];
       const app = places.flatMap((root) => root ? [join(root, APP_NAMES[id])] : []).find(existsSync);
       if (app) return app;
     }
@@ -146,7 +147,7 @@ export class RuntimeSetup {
       return;
     }
     if (launch.endsWith('.app')) {
-      await checked(['/usr/bin/open', '-g', launch], signal);
+      await checked(['/usr/bin/open', '-g', launch], signal, 'local_start_failed', this.mac?.run);
     } else if (executable !== launch) {
       const command = launch.endsWith('.AppImage') && !existsSync('/dev/fuse') ? [launch, '--appimage-extract-and-run'] : [launch];
       const child = Bun.spawn(command, { stdin: 'ignore', stdout: 'ignore', stderr: 'ignore' });
@@ -221,8 +222,8 @@ async function run(args: string[], signal: AbortSignal) {
   }
 }
 
-async function checked(args: string[], signal: AbortSignal, error = 'local_install_failed') {
-  if ((await run(args, signal)) !== 0) throw new LumenError(error, 502);
+async function checked(args: string[], signal: AbortSignal, error = 'local_install_failed', execute: Run = run) {
+  if ((await execute(args, signal)) !== 0) throw new LumenError(error, 502);
 }
 
 async function installMac(installer: string, scratch: string, staged: string, id: RuntimeId, signal: AbortSignal, execute: Run = run) {

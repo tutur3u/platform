@@ -144,6 +144,15 @@ steps are in [Going back to an earlier version](#going-back-to-an-earlier-versio
   offers to create that record. The side panel lists incoming and outgoing links.
   Related records show direct links first, then suggestions based on local
   embeddings or shared words and tags.
+- **Folders and zip files** can be added several at once. Every one has a page
+  that shows what was found, read and left out, and why. **Undo import** deletes
+  the records an import made, and you can put them back.
+- **CSV and Excel files** open as tables you can filter and sort. PowerPoint
+  files are read slide by slide.
+- **Chat** takes pictures and files you paste or drop, and says who gets them
+  before you send. When you say that something changed, it can offer a card with
+  the exact change. Nothing is saved until you press **Save**, and you can undo it.
+- On a Mac, the speaker button reads a message aloud with a voice of your Mac.
 - **Graph** (in the sidebar, or <kbd>⌘K</kbd>) draws records as points and their
   links as lines, coloured by dataset. Drag to move, scroll to zoom, filter by
   dataset, find a record by title, and click or press Enter on a point to open
@@ -506,8 +515,13 @@ Open the model name to choose a provider or view pricing and capabilities.
 Your choice stays with the open composer even if another tab switches models.
 Open the scope menu above the conversation to inspect record titles, datasets
 and short IDs before confirming a change.
-In a browser, the microphone menu offers dictation and live voice; the Mac app
-does not have it. If another tab changes
+On a Mac, the speaker button on a message reads it aloud with the voices of
+macOS, in English or Vietnamese. The bar above the question box pauses, stops
+and changes speed and voice. The text stays on the Mac.
+In the command-line version of Lumen, which opens in your browser, the
+microphone menu offers dictation and live voice. Control+Shift+Space starts
+and stops dictation, or records while you hold it; Escape discards. The words
+go into your unsent message. The Mac app does not have it yet. If another tab changes
 your sources or its memories and skill, review it before sending. Removing
 a selection takes effect immediately. Deleting a chat leaves the list open
 until you choose or start another conversation.
@@ -648,7 +662,7 @@ are enabled with `LUMEN_DOCUMENTATION_ENABLED=1` once the Wiki route is reachabl
 - **Link record** in the record panel creates a labeled connection without a schema change. Graph and related records also offer links. In chat, use the AI record action to preview new records and links, resolve ambiguous matches and confirm the changes together. An undo can be refused if the records have since changed.
 - **Settings → Memory** controls automatic learning. It starts off. Review mode proposes facts and connections from your messages. Automatic mode can save clear matches from new turns. Inspect the cards, edit or skip proposals and undo accepted changes. Model extraction is a separate opt-in. So is **Compare my chat messages too** in the settings for background work, which sends new messages to your default model to find changes to your facts. Saved records are independent of the conversation. Remove them separately before deleting the chat if you want to forget them.
 - **Thinking** requests a provider summary where supported. **Research** makes two model calls, first to prepare an evidence checklist and then to answer. Expand the steps above an answer or open chat activity to see timing, context counts and citations. Viewed means that the end of the answer was visible in this browser.
-- In a browser, **Settings → Chat** configures Gemini 4 Live and Gemini Transcribe 1. The Mac app does not have them. Both use the active Google key. A live conversation sends microphone audio and has no access to your Lumen records. Dictation sends a recording after confirmation. Review the transcript before inserting it in a message. Provider charges may apply.
+- In the command-line version of Lumen, which opens in your browser, **Settings → Chat** configures Gemini Live 1 and Gemini Transcribe 1. The Mac app does not have them yet. Both use the active Google key. A live conversation sends microphone audio. It has no access to your Lumen records unless you turn on **Let Gemini look things up**, which starts off in each project and needs a key on a paid plan. Gemini can then search and open the records the chat may use, and records linked to them. It cannot change anything. Each record it gets stands on the screen, the talk is saved in the chat as text without its sound, and the talk ends when a record it has read is deleted. The cost on the screen is an estimate from Google's list prices. **Natural conversation (English)** uses Gemini Live Duplex 1: Gemini listens while it speaks, and Google charges for every minute the talk is open. Lumen first asks you to confirm that people near you know Gemini can hear them. Dictation sends a recording to Google after confirmation. Review the transcript before inserting it in a message. Provider charges may apply.
 - **Settings → Models** lists saved keys together with their providers. Each provider still uses its own selected key.
 
 Updating adds SQLite columns and tables. Keep the automatic pre-migration backup. An earlier version needs the database from that backup and cannot open the upgraded database directly.
@@ -679,7 +693,7 @@ Each other project has its own database at `projects/<id>/lumen.db` in the same 
 
 ## Workspaces and Studio in 0.3.0
 
-Open the workspace switcher in the sidebar to create, rename, search or switch projects. Existing data stays in Personal / General. In **Settings → Workspaces** you can drag workspaces and projects into the order you want, or move them with the arrow keys, and move a project to another workspace; its files stay where they are. The project in a tab stays fixed until you switch in that tab. Bookmarks include the project identifier. Each additional project has a separate local database, files, history, provider configuration and chat under the projects directory. Keep the entire Lumen home when backing up across projects. A project export includes only that project's supported data. Workspaces group projects for one local user. They provide no access control between local users and no automatic sync to Tuturuuu.
+Open the workspace switcher in the sidebar to create, rename, search or switch projects. Existing data stays in Personal / General. In **Settings → Workspaces** you can drag workspaces and projects into the order you want, or move them with the arrow keys, and move a project to another workspace; its files stay where they are. A workspace can have its own icon and color, and **When Lumen starts** opens the project used last or one you choose. The project in a tab stays fixed until you switch in that tab. Bookmarks include the project identifier. Each additional project has a separate local database, files, history, provider configuration and chat under the projects directory. Keep the entire Lumen home when backing up across projects. A project export includes only that project's supported data. Workspaces group projects for one local user. They provide no access control between local users and no automatic sync to Tuturuuu.
 
 **Settings → Memory** keeps reusable memories in each project, and **Settings → Skills and plugins** keeps skills. Both were called Studio before. Select up to six summaries and one skill per conversation. Their text is shared with the selected provider when you ask a question. Removing a selection stops future use and cannot retract earlier answers. Local plugins start disabled. **Tidy up**, on the Memory page, shows links a model suggests between your records. Review each one before it changes your data.
 

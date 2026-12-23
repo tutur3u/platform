@@ -1,5 +1,6 @@
 import { convertRecords, undoConvert } from '../data/convert';
 import { HistoryStore } from '../data/history';
+import { linkRows } from '../data/import-links';
 import type { Store } from '../db/store';
 import { EXPORT_FORMATS, exportCollection, exportFileName } from '../domain/export';
 import { LIMITS } from '../domain/fields';
@@ -125,13 +126,14 @@ export function coreRoutes({ store, generation, version, dataDir, features, logg
           const items = resolved?.records ?? body.items as unknown[];
           const create = () => store.createRecords(collectionId, items, actor, generatedBy(body), { synthetic: actor === 'model' && body.synthetic === true });
           const origins = body.origins === undefined || source !== 'import' ? undefined : originsFrom(body.origins, items.length);
-          const records = origins ? store.db.transaction(() => {
+          const { records, unresolved } = source === 'import' ? store.db.transaction(() => {
             const made = create();
-            originFacts(store, made, origins);
-            return made;
-          }).immediate() : create();
+            const linked = resolved ? linkRows(store, collectionId, body.items as unknown[], made, resolved.unresolved) : { records: made, unresolved: undefined };
+            if (origins) originFacts(store, linked.records, origins);
+            return linked;
+          }).immediate() : { records: create(), unresolved: resolved?.unresolved };
           logger?.log('info', source, 'records_bulk', 'Added records', { collectionId, count: records.length });
-          return resolved ? { records, unresolved: resolved.unresolved } : records;
+          return unresolved ? { records, unresolved } : records;
         } catch (error) {
           logger?.log('error', source, 'records_bulk', 'Could not add records', {
             collectionId, count: body.items.length,
@@ -188,7 +190,7 @@ export function coreRoutes({ store, generation, version, dataDir, features, logg
     {
       method: 'GET',
       path: '/api/graph',
-      handle: ({ query }) => store.links.graph(query.get('collection') || undefined),
+      handle: ({ query }) => store.links.graph(query.get('collection') || undefined, undefined, query.get('first')?.split(',').slice(0, 200)),
     },
     { method: 'GET', path: '/api/records/:id', handle: ({ params }) => store.getRecord(params.id!) },
     {

@@ -89,7 +89,7 @@ export function ResearchDistribution({ collection, profile, other, select }: Sum
               const share = percent(rows.length, profile.present);
               return (
                 <button key={index} type="button" disabled={!rows.length} onClick={() => select(rows)}
-                  className="grid min-h-9 w-full grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-center gap-2 rounded-lg px-1 text-left enabled:hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
+                  className="grid min-h-9 w-full grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-center gap-2 rounded-lg px-1 text-left enabled:hover:bg-muted">
                   {rows.length > 0 && <span className="sr-only">{t('research.selectGroup')}</span>}
                   <span className="truncate font-semibold" title={name}>{name}</span>
                   <span className="block space-y-1">

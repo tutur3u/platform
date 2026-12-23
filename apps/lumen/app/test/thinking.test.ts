@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { THINKING_LIMIT, trackActivity } from '../src/chat/activity';
 import type { ThinkingKind } from '../src/chat/types';
+import { summaryOptions } from '../src/llm/generator';
+import { quickAnswer } from '../src/llm/reply-room';
 import { saveModelSettings } from '../src/local-ai/model-settings';
 import { registerSecret } from '../src/secrets/redact';
 import { dispatch } from '../src/server/router';
@@ -175,6 +177,11 @@ test('with reasoning off, thoughts of a local model are neither sent nor kept', 
   }
 });
 
+test('a summary is asked for from every Gemini that has one, also from those named without a number', () => {
+  for (const model of ['gemini-2.5-pro', 'gemini-3.8-flash', 'gemini-4-neon', 'gemini-helium', 'gemini-helium-latest', 'gemini-10-tree']) expect(summaryOptions('google', model)).toEqual({ google: { thinkingConfig: { includeThoughts: true } } });
+  for (const model of ['gemini-2.0-flash', 'gemini-1.5-pro', 'gemma-3']) expect(summaryOptions('google', model)).toBeUndefined();
+});
+
 test('a cloud model shows only the summary its provider returns, and only when thinking is on', async () => {
   for (const mode of ['summary', 'standard']) {
     const pretend = wire('openai');
@@ -194,6 +201,46 @@ test('a cloud model shows only the summary its provider returns, and only when t
     const { activity } = (await detail()).turns[0]!;
     if (mode === 'summary') expect(activity?.thinking).toMatchObject({ text: 'Read the notes\n\nCompared them', kind: 'summary' });
     else expect(activity).not.toHaveProperty('thinking');
+  }
+});
+
+describe('how much a model is asked to think', () => {
+  const wish = ({ generationConfig, reasoning, output_config }: any) => generationConfig?.thinkingConfig ?? reasoning ?? output_config;
+  test.each([['google', { thinkingLevel: 'low' }], ['openai', { effort: 'low' }], ['anthropic', { effort: 'low' }], ['tuturuuu-ai', undefined]])('is little in Standard and its own measure in Thinking and Research (%s)', async (provider, little) => {
+    const { calls, send } = await open(provider, () => Response.json(WIRE[provider]!.whole('Yes')));
+    await (await send('standard')).until();
+    await (await send('summary')).until();
+    await (await send('research')).until();
+    // Research asks twice, for its plan and for the answer.
+    const [standard, ...others] = calls.map(({ body }) => wish(body));
+    expect(others).toHaveLength(3);
+    expect(standard).toEqual(little);
+    expect(JSON.stringify(others)).not.toMatch(/low|effort|Level/);
+  });
+
+  test('is left alone where asking would mean more thought, or a refusal', () => {
+    for (const [provider, model] of [['google', 'gemini-3.5-flash-lite'], ['google', 'gemini-2.5-flash-lite'], ['google', 'gemini-2.0-flash'], ['openai', 'gpt-5.1'], ['openai', 'gpt-5.2'], ['openai', 'gpt-5.4-mini'], ['openai', 'gpt-5.5-pro'],
+      ['openai', 'gpt-4.1'], ['anthropic', 'claude-haiku-4-5'], ['anthropic', 'claude-sonnet-4-5-20250929'], ['anthropic', 'claude-opus-4-20250514'], ['anthropic', 'claude-3-7-sonnet-latest'], ['tuturuuu-ai', 'google/gemini-helium']] as const) expect([model, quickAnswer(provider, model)]).toEqual([model, undefined]);
+    for (const model of ['gemini-helium', 'gemini-4-neon', 'gemini-3.8-flash']) expect(quickAnswer('google', model)).toEqual({ google: { thinkingConfig: { thinkingLevel: 'low' } } });
+    for (const model of ['gpt-5', 'gpt-5.1-codex', 'gpt-5.5', 'gpt-5.6-sol', 'gpt-6-luna']) expect(quickAnswer('openai', model)).toEqual({ openai: { reasoningEffort: 'low', reasoningSummary: null } });
+    for (const model of ['claude-opus-4-5-20251101', 'claude-sonnet-4-6', 'claude-haiku-5-5', 'claude-fable-5']) expect(quickAnswer('anthropic', model)).toEqual({ anthropic: { effort: 'low' } });
+  });
+});
+
+test('a model that begins to think is noticed at once, also when it shows none of it', async () => {
+  const begins = {
+    openai: [{ type: 'response.created', response: { id: 'r', created_at: 1, model: 'gpt-6-luna' } }, { type: 'response.output_item.added', output_index: 0, item: { type: 'reasoning', id: 't' } }],
+    anthropic: [WIRE.anthropic!.start[0], { type: 'content_block_start', index: 0, content_block: { type: 'thinking', thinking: '', signature: '' } }],
+  };
+  for (const [provider, events] of Object.entries(begins)) {
+    const pretend = wire(provider);
+    const { send } = await open(provider, () => pretend.response());
+    const reply = await send();
+    for (const event of events) pretend.raw(event);
+    // It waits here for ever if only a word counts.
+    const seen = await reply.until((all) => all.some(({ type }) => type === 'read'));
+    expect(seen.filter(({ type }) => type === 'read' || type === 'delta' || type === 'thinking').map(({ type }) => type)).toEqual(['read']);
+    await reply.stop();
   }
 });
 

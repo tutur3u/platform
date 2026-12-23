@@ -71,7 +71,7 @@ export function VirtualTable<Row>({ rows, groups, onToggle, columns, fill, label
   const bottom = virtual.getTotalSize() - (drawn.at(-1) ? drawn.at(-1)!.end - margin : 0);
   const height = density === 'compact' ? 'h-8.5' : 'h-11';
   return (
-    <div ref={scroller} onKeyDown={moveBetweenRows} onScroll={(event) => event.currentTarget.toggleAttribute('data-shifted', event.currentTarget.scrollLeft > 0)}
+    <div ref={scroller} data-keeps-scroll={fill ? '' : undefined} onKeyDown={moveBetweenRows} onScroll={(event) => event.currentTarget.toggleAttribute('data-shifted', event.currentTarget.scrollLeft > 0)}
       className={cn('rounded-lg border bg-card', fill ? 'min-h-0 overflow-auto' : wide ? 'overflow-x-auto overflow-y-hidden' : 'overflow-clip', fill && low && 'pb-16')}>
       <table className="w-full caption-bottom border-separate border-spacing-0 text-sm" aria-label={label} aria-rowcount={items.length + 1}>
         <thead className="sticky top-0 z-10 bg-card">{head}</thead>
@@ -101,7 +101,7 @@ export function GroupToggle<Row>({ group, onToggle }: { group: ListGroup<Row>; o
   const Icon = group.open ? ChevronDown : ChevronRight;
   return (
     <button type="button" aria-expanded={group.open} onClick={onToggle}
-      className="sticky left-3 inline-flex max-w-[min(100%,80vw)] items-center gap-1.5 rounded-sm py-1 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+      className="sticky left-3 inline-flex max-w-[min(100%,80vw)] items-center gap-1.5 rounded-sm py-1 text-sm">
       <Icon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" /><span className="truncate" title={group.label}>{group.label}</span>
       <span className="font-normal text-muted-foreground text-xs tabular-nums">{group.rows.length}</span>
     </button>

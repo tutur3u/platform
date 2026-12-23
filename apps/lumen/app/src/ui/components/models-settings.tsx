@@ -1,6 +1,4 @@
 import { useQuery } from '@tanstack/react-query';
-import { Link } from '@tanstack/react-router';
-import { ChevronRight } from '@tuturuuu/icons/lucide';
 import { useI18n } from '../i18n';
 import { modelSource, modelTool } from '../lib/model-sources';
 import { localProvidersQuery } from '../local-ai-api';
@@ -37,9 +35,6 @@ function Overview({ keys, choose }: { keys: boolean; choose?: string }) {
       <ModelSources providers={providers} keys={keys} />
       <ModelTools />
       {status.data && <ModelPicks providers={providers} values={values} />}
-      <Link to="/benchmark" className="flex w-fit items-center gap-1 rounded-md text-muted-foreground text-sm underline-offset-4 hover:text-foreground hover:underline">
-        {t('bench.link')}<ChevronRight aria-hidden="true" className="size-4 shrink-0" />
-      </Link>
     </>
   );
 }

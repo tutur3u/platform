@@ -38,4 +38,9 @@ export const enValues = {
   'choice.income': 'Income',
   'choice.expense': 'Expense',
   'choice.transfer': 'Transfer',
+  'choice.member': 'Member',
+  'choice.client': 'Client',
+  'choice.partner': 'Partner',
+  'choice.supplier': 'Supplier',
+  'choice.other': 'Other',
 };

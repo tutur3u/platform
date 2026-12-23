@@ -12,6 +12,7 @@ import { Input } from '@tuturuuu/ui/input';
 import type { GraphContent, GraphNode } from '../lib/graph-layout';
 import { directLabel } from '../lib/graph-relationships';
 import { incomingLabel } from '../lib/link-words';
+import { useKept } from '../lib/same-place';
 import type { Collection, LinkedRecord, RecordData } from '../types';
 import { DateText } from './date-text';
 import { FieldValue } from './field-value';
@@ -42,6 +43,7 @@ export function GraphContext({ initial, layout, collections, frame, close, retur
   const navigate = useNavigate();
   const [path, setPath] = useState<LinkedRecord[]>([initial]);
   const node = path.at(-1)!;
+  useKept('graph', frame ? undefined : node.id);
   const collection = collections.find((entry) => entry.id === node.collectionId);
   const current = useQuery({ ...recordQuery(node.id), enabled: !frame, retry: false });
   const at = frame?.baseline?.ids.includes(node.id) ? frame.baseline.at : frame?.at;
@@ -81,7 +83,7 @@ export function GraphContext({ initial, layout, collections, frame, close, retur
     return (
       <div key={index} className="-mx-2 flex flex-wrap items-center gap-2">
         <button type="button" onClick={() => choose(other)}
-          className="flex min-w-48 flex-1 items-center gap-3 rounded-xl px-2 py-2.5 text-left hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring">
+          className="flex min-w-48 flex-1 items-center gap-3 rounded-xl px-2 py-2.5 text-left hover:bg-muted">
           <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
           <span className="min-w-0 flex-1">
             <span className="block truncate font-medium text-sm">{other.title || t('records.untitled')}</span>

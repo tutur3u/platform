@@ -17,8 +17,13 @@ export interface CatalogModel {
   capabilities: string[];
   input?: string;
   output?: string;
+  /** Input the provider had kept from an earlier request, and input it keeps for the next one, for its shortest time. */
+  cacheRead?: string;
+  cacheWrite?: string;
   inputTiers?: PriceTier[];
   outputTiers?: PriceTier[];
+  cacheReadTiers?: PriceTier[];
+  cacheWriteTiers?: PriceTier[];
 }
 
 export interface CatalogSnapshot {

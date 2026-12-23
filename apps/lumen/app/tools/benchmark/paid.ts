@@ -15,7 +15,7 @@ type Json = Record<string, unknown>;
 const FIELDS: Record<PaidProvider, readonly string[]> = {
   openai: ['model', 'input', 'max_output_tokens', 'stream', 'service_tier', 'reasoning', 'store', 'include'],
   anthropic: ['model', 'system', 'messages', 'max_tokens', 'stream', 'thinking', 'service_tier', 'inference_geo'],
-  google: ['contents', 'systemInstruction', 'generationConfig', 'serviceTier'],
+  google: ['contents', 'systemInstruction', 'generationConfig', 'serviceTier', 'store'],
 };
 
 /** The plainest and least costly way each model can be asked, always said, never left to the service. */
@@ -48,7 +48,8 @@ export function plainRequest({ provider, id }: Pick<PaidModel, 'provider' | 'id'
       && same(body.thinking, { type: 'disabled' });
   }
   const { maxOutputTokens: most, thinkingConfig, ...others } = (body.generationConfig ?? {}) as Json;
-  return most === maxOutputTokens && same(thinkingConfig, { thinkingLevel: 'low' }) && !Object.keys(others).length && body.serviceTier === 'standard';
+  return most === maxOutputTokens && same(thinkingConfig, { thinkingLevel: 'low' }) && !Object.keys(others).length && body.serviceTier === 'standard'
+    && body.store === false;
 }
 
 /**

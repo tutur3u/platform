@@ -41,7 +41,7 @@ async function lumen(records: number, options: { answer?: 'allow' | 'deny' | 'le
   const budget = options.budget ?? { monthly: null };
   const access: CloudAccess = {
     key: (name, use) => secrets.get(name, use), current: (name, value) => secrets.isCurrent(name, value), has: (name) => secrets.has(name),
-    budget: async () => { options.meanwhile?.(store); return { ...budget, currency: 'USD', quote: null, spent: 1 }; }, fetch: google.fetch,
+    budget: async () => { options.meanwhile?.(store); return { ...budget, currency: 'USD', quote: null, spent: 1, uncounted: 0 }; }, fetch: google.fetch,
   };
   const service = new EmbeddingService(store, undefined, undefined, undefined, undefined, PACE, access);
   cleanup.push(remove, () => { service.close(); db.close(); });

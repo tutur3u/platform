@@ -6,7 +6,9 @@ import { Plus, RotateCcw } from '@tuturuuu/icons/lucide';
 import { Button } from '@tuturuuu/ui/button';
 import { ApiError } from '../api';
 import { chatRoute } from '../router';
+import { carrySpoken, forgetSpoken, spokenWords } from '../spoken';
 import { chatQuery, removalChannel } from '../chat-api';
+import { chatLoads, noChat } from '../chat-early';
 import { mindStatusQuery } from '../mind-api';
 import { useI18n } from '../i18n';
 import { useCreateChat } from './chat-list';
@@ -14,7 +16,7 @@ import { ChatThreadView } from './chat-thread';
 import { ConversationHero } from './conversation-empty';
 import { TypingDots } from './conversation-pending';
 import { useConversationPreferences } from './conversation-preferences';
-import { heldSession, keepUnsent } from './conversation-session';
+import { heldSession, keepUnsent, keepUnsentFiles } from './conversation-session';
 import { preloadMarkdown } from './markdown';
 
 /** The open thread; the thread list lives in the shell's sidebar while Chat is open. */
@@ -44,8 +46,9 @@ function Conversation({ thread, draftLink }: { thread?: string; draftLink: boole
         const session = heldSession(thread);
         // Lumen is still writing here; the chat stays until its reply is seen.
         if (session?.busy) return;
-        keepUnsent(session?.words() ?? '');
+        keepUnsent(session?.words() ?? '', session?.files());
         session?.drop();
+        carrySpoken(thread);
         leaveDraft(thread);
       });
     };
@@ -60,10 +63,13 @@ function Conversation({ thread, draftLink }: { thread?: string; draftLink: boole
   const erased = useQuery(mindStatusQuery).data?.erased.chats.includes(thread ?? '');
   const client = useQueryClient();
   const missing = detail.error instanceof ApiError && detail.error.code === 'not_found';
-  const forget = useCallback((id: string) => {
+  const forget = useCallback((id: string, own?: boolean) => {
     const session = heldSession(id);
-    if (id === thread) setRecovery({ text: session?.words() ?? '' });
+    // Another window deleted the chat. Its words are shown below, and files that wait here go to the next new chat.
+    if (id === thread && !own) keepUnsentFiles(session?.files().filter(({ record }) => !record) ?? []);
+    if (id === thread) setRecovery({ text: [session?.words(), spokenWords(id)].filter(Boolean).join('\n\n') });
     session?.drop();
+    forgetSpoken(id, (words) => { if (id === thread) setRecovery((now) => now && { text: [now.text, words].filter(Boolean).join('\n\n') }); });
     // A removal is final even if this tab cannot reach the server to refetch.
     client.removeQueries({ queryKey: chatQuery(id).queryKey });
     client.removeQueries({ queryKey: ['plans', id] });
@@ -88,6 +94,10 @@ function Conversation({ thread, draftLink }: { thread?: string; draftLink: boole
     return () => channel.close();
   }, [forget]);
   const hasTurns = Boolean(current?.turns.length);
+  const shows = Boolean(current);
+  const loads = !shows && !recovery && !detail.error && thread;
+  // What is typed until the box is there waits for it.
+  useEffect(() => { if (loads) chatLoads(loads); else if (!shows) noChat(); }, [loads, shows]);
   useEffect(() => {
     if (thread && hasTurns) {
       rememberConversation(thread);
@@ -106,8 +116,8 @@ function Conversation({ thread, draftLink }: { thread?: string; draftLink: boole
     </div>;
   const start = <Button disabled={create.isPending} onClick={() => create.mutate()}><Plus aria-hidden="true" />{t('chat.new')}</Button>;
   return (
-    <div id="guide-chat" className="flex h-full min-h-0 flex-col">
-      {current ? <ChatThreadView detail={current} onRemoved={() => forget(current.thread.id)} />
+    <div id="guide-chat" className="relative flex h-full min-h-0 flex-col overflow-clip">
+      {current ? <ChatThreadView detail={current} onRemoved={() => forget(current.thread.id, true)} />
         : <div className="chat-surface grid min-h-0 flex-1 content-center overflow-y-auto p-5" data-chat-motion={animations ? 'on' : 'off'}>
           {detail.error
             ? <div role="alert" className="chat-hero"><h2>{errorMessage(detail.error)}</h2>

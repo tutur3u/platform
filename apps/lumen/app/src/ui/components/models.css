@@ -30,10 +30,6 @@
   font-size: 0.75rem;
 }
 
-.fact:focus-visible {
-  outline: 2px solid var(--ring);
-}
-
 .fact[data-tone='good'] > svg { color: var(--dynamic-green, var(--success, currentcolor)); }
 .fact[data-tone='warning'] > svg { color: var(--dynamic-orange, var(--warning, currentcolor)); }
 .fact[data-tone='bad'] > svg { color: var(--destructive); }
@@ -89,7 +85,6 @@
 }
 
 .model-source:hover { background: color-mix(in oklab, var(--accent) 50%, transparent); }
-.model-source:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .model-rows > li:first-child > .model-source { border-start-start-radius: inherit; border-start-end-radius: inherit; }
 
 .model-source-name > svg { width: 1rem; height: 1rem; flex-shrink: 0; }

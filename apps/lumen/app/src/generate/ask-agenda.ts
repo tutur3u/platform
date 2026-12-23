@@ -1,29 +1,34 @@
 import type { LinkedRecord } from '../db/links';
 import type { Collection, Store } from '../db/store';
 import type { Field, RecordData } from '../domain/fields';
+import { addDays } from '../domain/repeat-dates';
 import { repeatIn } from '../domain/repeat-records';
 import { finished, isStatus, RULES } from '../guidance/facts';
 import { comingUp } from '../guidance/repeats';
 import { openWork, workDays } from '../mind/open-work';
 import { LIBRARY, SAID } from '../mind/types';
+import type { OrganizationLens } from '../profile/lens';
 import { knownChoice } from '../ui/lib/choices';
 import { dayOf } from '../ui/lib/dates';
 import { dueField } from '../ui/lib/due-field';
 import { isAsOf } from '../ui/lib/record-values';
-import type { AskBudget, AskSource } from './ask-context';
+import type { AskBudget } from './ask-context';
+import { monday } from './ask-now';
 import { daysApart } from './ask-order';
+import { choiceWords, dayWords } from './in-words';
+import type { Locale } from './types';
 
 /** The most lines of each part, the most text in all, and the most records read from one dataset. */
-const MOST = { overdue: 4, next: 5, later: 4, running: 4, latest: 5, open: 3, chars: 2_000, title: 80, read: 200 } as const;
+const MOST = { overdue: 4, week: 5, next: 5, later: 4, running: 4, latest: 5, open: 3, chars: 2_600, title: 80, read: 200 } as const;
 const HEADINGS = {
-  overdue: 'Overdue', next: `Today and the next ${RULES.soon} days`, later: 'After that', running: 'Going on now', latest: 'Latest dated record of each dataset', open: 'Open, without a date',
+  // A small model that had to compare days put the 30th into the week that ends on the 27th. So the list says it.
+  overdue: 'Overdue', week: 'Today and the rest of this week', next: `After this week, in the next ${RULES.soon} days`, later: 'After that', running: 'Going on now', latest: 'Latest dated record of each dataset', open: 'Open, without a date',
 } as const;
 type Part = keyof typeof HEADINGS;
 interface Item { id: string; title: string; collectionId: string; about: string; rank: number }
 
 const INTRO = 'Found by date, not by the words of the question. If the question is about now, plans or priorities, start with what is overdue and what comes next here. For any other question, leave this list out:';
-const relative = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
-const weekday = new Intl.DateTimeFormat('en', { weekday: 'short', timeZone: 'UTC' });
+const relative = { en: new Intl.RelativeTimeFormat('en', { numeric: 'auto' }), vi: new Intl.RelativeTimeFormat('vi', { numeric: 'auto' }) } satisfies Record<Locale, Intl.RelativeTimeFormat>;
 /** The day a file was changed. It says how old the text is, never that something happens on that day. */
 const fileDay = (collectionId: string, field: Pick<Field, 'key'>) => collectionId === LIBRARY && field.key === 'modified';
 const STARTED = new Set(['active', 'in_progress', 'in_review']);
@@ -35,31 +40,38 @@ export interface AskScope { collections: readonly Pick<Collection, 'id'>[]; ids?
  * What is late, close, going on and new, by the dates and states of the records alone. It goes along with every
  * question, so that no list of words has to decide which questions are about time. The model decides that.
  */
-function readAgenda(store: Store, scope: AskScope, now: number) {
+function readAgenda(store: Store, scope: AskScope, now: number, language: Locale, lens?: OrganizationLens) {
   const { today, until } = workDays(now);
   const allowed = new Set(scope.collections.map(({ id }) => id));
+  // An organization has a state and dates, but it is not work.
   for (const id of SAID) allowed.delete(id);
   const chosen = scope.ids && new Set(scope.ids);
-  const readable = (item: { id: string; collectionId: string }) => allowed.has(item.collectionId) && (!chosen || chosen.has(item.id));
+  // Left out while reading, so that the next record that may be read takes its place.
+  const out = (id: string) => Boolean(lens?.active && lens.out(store.getRecord(id)));
+  const readable = (item: { id: string; collectionId: string }) => allowed.has(item.collectionId) && (!chosen || chosen.has(item.id)) && !out(item.id);
   const collections = store.listCollections().filter(({ id }) => allowed.has(id));
-  const away = (day: string) => relative.format(daysApart(today, day), 'day');
-  const on = (day: string) => `${weekday.format(dayOf(day)!)} ${day}, ${away(day)}`;
-  const parts: Record<Part, Item[]> = { overdue: [], next: [], later: [], running: [], latest: [], open: [] };
+  const say = (day: string) => dayWords(day, language);
+  const away = (day: string) => relative[language].format(daysApart(today, day), 'day');
+  const on = (day: string) => `${say(day)}, ${away(day)}`;
+  const parts: Record<Part, Item[]> = { overdue: [], week: [], next: [], later: [], running: [], latest: [], open: [] };
+
+  const sunday = addDays(monday(today), 6);
+  const ahead = (day: string) => day <= sunday ? 'week' : day <= until ? 'next' : 'later';
 
   for (const { id, collectionId, title, date, high } of openWork(store).filter(readable)) {
     const item = { id, title, collectionId, about: `due ${on(date)}${high ? ', high priority' : ''}` };
     if (date < today) parts.overdue.push({ ...item, rank: -daysApart(date, today) - (high ? 0 : 100_000) });
-    else parts[date <= until ? 'next' : 'later'].push({ ...item, rank: -daysApart(today, date) });
+    else parts[ahead(date)].push({ ...item, rank: -daysApart(today, date) });
   }
   // Of what is late, the important comes first and then the most recent. Old leftovers are rarely what matters.
   for (const { id, collectionId, title, day } of comingUp(store, today, RULES.soon).filter(readable)) {
-    parts.next.push({ id, title, collectionId, about: on(day), rank: -daysApart(today, day) });
+    parts[ahead(day)].push({ id, title, collectionId, about: on(day), rank: -daysApart(today, day) });
   }
 
   const ids = chosen ? JSON.stringify([...chosen]) : null;
   const read = (collection: Collection, where: string, days: string[]) => (store.db.query(`SELECT id, data FROM records
     WHERE collection_id = ?1 AND deleted = 0 AND synthetic = 0 AND (?2 IS NULL OR id IN (SELECT value FROM json_each(?2))) AND ${where} LIMIT ${MOST.read}`)
-    .all(collection.id, ids, ...days) as { id: string; data: string }[]).map((row) => ({ id: row.id, data: JSON.parse(row.data) as RecordData }));
+    .all(collection.id, ids, ...days) as { id: string; data: string }[]).filter((row) => !out(row.id)).map((row) => ({ id: row.id, data: JSON.parse(row.data) as RecordData }));
   for (const collection of collections) {
     const { id: collectionId, fields } = collection;
     const due = dueField(fields);
@@ -76,20 +88,20 @@ function readAgenda(store: Store, scope: AskScope, now: number) {
         const days = dates.flatMap((field) => dayOf(row.data[field.key]) === null ? [] : [{ day: String(row.data[field.key]), label: field.label }]).sort((a, b) => a.day < b.day ? -1 : 1);
         const [first, last] = [days[0], days.at(-1)];
         if (!first || !last) continue;
-        if (first.day < today && last.day > first.day) parts.running.push({ ...item(row), about: `${first.day} to ${last.day}`, rank: -daysApart(today, last.day) });
-        else parts[first.day <= until ? 'next' : 'later'].push({ ...item(row), about: `${last.day === first.day ? '' : `until ${last.day}, `}${on(first.day)}`, rank: -daysApart(today, first.day) });
+        if (first.day < today && last.day > first.day) parts.running.push({ ...item(row), about: `${say(first.day)} to ${say(last.day)}`, rank: -daysApart(today, last.day) });
+        else parts[ahead(first.day)].push({ ...item(row), about: `${on(first.day)}${last.day === first.day ? '' : `, until ${say(last.day)}`}`, rank: -daysApart(today, first.day) });
       }
       // Work with a due date and things with a beginning and an end have their own parts.
       if (due || dates.length > 1) continue;
       const [newest] = read(collection, `${sql(dates[0]!)} < ?3 ORDER BY ${sql(dates[0]!)} DESC`, [today]);
       const day = newest && String(newest.data[dates[0]!.key]);
-      if (day && dayOf(day) !== null) parts.latest.push({ ...item(newest), about: `${day}, ${away(day)}`, rank: -daysApart(day, today) });
+      if (day && dayOf(day) !== null) parts.latest.push({ ...item(newest), about: `${say(day)}, ${away(day)}`, rank: -daysApart(day, today) });
       continue;
     }
     if (changed) {
       const [newest] = read(collection, `${sql(changed)} <= ?3 ORDER BY ${sql(changed)} DESC`, [today]);
       const day = newest && String(newest.data[changed.key]);
-      if (day && dayOf(day) !== null) parts.latest.push({ ...item(newest), about: `file changed ${day}, ${away(day)}`, rank: -daysApart(day, today) });
+      if (day && dayOf(day) !== null) parts.latest.push({ ...item(newest), about: `file changed ${say(day)}, ${away(day)}`, rank: -daysApart(day, today) });
       continue;
     }
     const state = fields.find((field) => field.type === 'choice' && isStatus(field));
@@ -97,24 +109,24 @@ function readAgenda(store: Store, scope: AskScope, now: number) {
     for (const row of read(collection, `${due ? `coalesce(${sql(due)}, '') = ''` : '1'} AND ${sql(state)} IS NOT NULL ORDER BY updated_at DESC`, [])) {
       if (finished(fields, row.data)) continue;
       const value = String(row.data[state.key]);
-      parts.open.push({ ...item(row), about: value.slice(0, 40), rank: Number(STARTED.has(knownChoice(value) ?? '')) + Number(row.data.priority === 'high') });
+      parts.open.push({ ...item(row), about: choiceWords(value, language).slice(0, 40), rank: Number(STARTED.has(knownChoice(value) ?? '')) + Number(row.data.priority === 'high') });
     }
   }
   return parts;
 }
 
 /**
- * The agenda for one question, inside `most` of whatever `size` counts. `size` is what it takes, and `addTo` puts it
- * after the records. A record that was already sent keeps its number and every other one gets the next, so all can be cited.
+ * The agenda for one question, inside `most` of whatever `size` counts. `size` is what it takes, and `lines` goes
+ * after the records, with the numbers they have in the conversation, so all can be cited.
  */
-export function agendaFor(store: Store, scope: AskScope, now: number, { most, size }: AskBudget) {
-  const parts = readAgenda(store, scope, now);
+export function agendaFor(store: Store, scope: AskScope, now: number, { most, size }: AskBudget, language: Locale, lens?: OrganizationLens) {
+  const parts = readAgenda(store, scope, now, language, lens);
   const names = Object.keys(HEADINGS) as Part[];
   for (const name of names) parts[name].sort((a, b) => b.rank - a.rank);
   const collections = new Map(store.listCollections().map(({ id, name }) => [id, name]));
   // Only what is late is read in full, so only that has a total. The words are those the instructions trust for totals.
   const heading = (name: Part) => `${HEADINGS[name]}${name === 'overdue' && parts.overdue.length > MOST.overdue ? ` (Counted by Lumen: ${parts.overdue.length})` : ''}:`;
-  const kept = new Map<Part, { source: LinkedRecord; text: string }[]>(names.map((name) => [name, []]));
+  const kept = new Map<Part, { source: LinkedRecord; text: (above: boolean) => string }[]>(names.map((name) => [name, []]));
   const shown = new Set<string>();
   let used = size(INTRO) + 1;
   let chars = INTRO.length + 1;
@@ -124,8 +136,11 @@ export function agendaFor(store: Store, scope: AskScope, now: number, { most, si
       const item = turn < MOST[name] ? parts[name][turn] : undefined;
       const source = item && !shown.has(item.id) ? store.links.describe(item.id) : null;
       if (!item || !source) continue;
-      const text = `${JSON.stringify(item.title.slice(0, MOST.title))} (${JSON.stringify(collections.get(item.collectionId))}): ${item.about}`;
-      const line = `${kept.get(name)!.length ? '' : `${heading(name)}\n`}[200] ${text}\n`;
+      const title = item.title.slice(0, MOST.title);
+      const written = (mark: string) => `${JSON.stringify(title)} (${JSON.stringify(collections.get(item.collectionId))})${mark}: ${item.about}`;
+      // A record that stands above says there whose it is.
+      const text = (above: boolean) => written(!above && lens?.active ? lens.label(store.getRecord(item.id), title) : '');
+      const line = `${kept.get(name)!.length ? '' : `${heading(name)}\n`}[200] ${written(lens?.active ? lens.about(store.getRecord(item.id), title) : '')}\n`;
       if (used + size(line) > most || chars + line.length > MOST.chars) continue;
       used += size(line);
       chars += line.length;
@@ -136,16 +151,16 @@ export function agendaFor(store: Store, scope: AskScope, now: number, { most, si
   return {
     size: shown.size ? used : 0,
     /** Whether something is about to happen or going on, so the records are not all old. */
-    current: Boolean((['next', 'later', 'running'] as const).some((name) => kept.get(name)!.length)),
-    addTo({ lines, numbered }: { lines: string[]; numbered: AskSource[] }) {
-      if (!shown.size) return;
-      const places = new Map(numbered.map(({ id }, index) => [id, index + 1] as const).reverse());
-      lines.push(INTRO);
-      for (const name of names) {
-        const items = kept.get(name)!;
-        if (items.length) lines.push(heading(name));
-        for (const { source, text } of items) lines.push(`[${places.get(source.id) ?? numbered.push({ ...source, linked: false })}] ${text}`);
-      }
+    current: Boolean((['week', 'next', 'later', 'running'] as const).some((name) => kept.get(name)!.length)),
+    /** Its records, each of which needs a number. */
+    ids: [...shown],
+    /** The lines, for the records that may be read. `above` tells whether a record stands above with its text. */
+    lines(numberOf: (id: string) => number | undefined, above: (id: string) => boolean) {
+      if (!shown.size) return [];
+      return [INTRO, ...names.flatMap((name) => {
+        const items = kept.get(name)!.flatMap(({ source, text }) => { const number = numberOf(source.id); return number ? [`[${number}] ${text(above(source.id))}`] : []; });
+        return items.length ? [heading(name), ...items] : [];
+      })];
     },
   };
 }

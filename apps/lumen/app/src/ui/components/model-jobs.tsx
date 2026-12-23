@@ -7,6 +7,7 @@ import { cloudModel, cloudProvider } from '../../embeddings/cloud-models';
 import { GEMMA } from '../../embeddings/gemma-config';
 import { isLoopbackBaseURL, type ModelPurpose, NO_MODEL } from '../../local-ai/catalog';
 import { standalone } from '../../standalone';
+import { type SpeechModel, speechModel } from '../../voice/local-catalog';
 import { LIVE_MODEL, TRANSCRIBE_MODEL } from '../../voice/types';
 import { api } from '../api';
 import { useI18n } from '../i18n';
@@ -18,6 +19,8 @@ import { metaQuery } from '../queries';
 import { embeddingsQuery, settingsQuery, type SettingValues } from '../settings-api';
 import { useSettingsNavigation } from '../settings-navigation';
 import type { ProviderInfo } from '../types';
+import { useLocalSpeech } from '../voice-local-api';
+import { voicePreferences } from '../voice-preferences';
 import { BuiltinModelSetup } from './builtin-model-setup';
 import { CloudConfirm, NextIndex } from './embedding-cloud';
 import { EmbeddingOffer } from './embedding-offer';
@@ -43,6 +46,7 @@ const ICONS = { generate: WandSparkles, ask: MessagesSquare, embeddings: Waypoin
 export function ModelJobs({ choose }: { choose?: string }) {
   const { t } = useI18n();
   const values = useQuery(settingsQuery).data?.values;
+  const dictation = speechModel(voicePreferences().dictation);
   if (!values) return null;
   return (
     <SettingsSection id="defaults" title={t('models.inUse')}>
@@ -51,17 +55,18 @@ export function ModelJobs({ choose }: { choose?: string }) {
         <li><WritingJob key={choose} job="ask" values={values} choosing={choose === 'ask'} /></li>
         <KeptModels values={values} />
         <li id="guide-embeddings"><RelatedJob values={values} /></li>
+        {voiceShown() && dictation && <li><DictationJob model={dictation} /></li>}
         {voiceShown() && <li><VoiceJob /></li>}
       </ul>
     </SettingsSection>
   );
 }
 
-function JobRow({ job, icon: Icon, name, hint, children, actions }: { job: 'generate' | 'ask' | 'related' | 'voice'; icon: typeof Mic; name: string; hint: string; children: ReactNode; actions: ReactNode }) {
+function JobRow({ job, icon: Icon, name, hint, children, actions }: { job: 'generate' | 'ask' | 'related' | 'dictation' | 'voice'; icon: typeof Mic; name: string; hint: string; children: ReactNode; actions: ReactNode }) {
   return (
     <div className="model-row model-job" role="group" aria-label={name} data-job={job}>
       <div className="model-job-name"><Fact icon={Icon} tip={hint} /><span className="min-w-0">{name}</span></div>
-      <div className="model-job-model model-row-name">{children}{job !== 'voice' && <NextModel job={job === 'related' ? 'embeddings' : job} />}</div>
+      <div className="model-job-model model-row-name">{children}{job !== 'voice' && job !== 'dictation' && <NextModel job={job === 'related' ? 'embeddings' : job} />}</div>
       <div className="model-row-actions">{actions}</div>
     </div>
   );
@@ -262,7 +267,23 @@ function RelatedJob({ values }: { values: SettingValues }) {
   );
 }
 
-/** Voice runs in the cloud only. Its own page has the rest. */
+/** Dictation by a model on this computer. Shown once one is chosen; its download is on the Voice page. */
+function DictationJob({ model }: { model: SpeechModel }) {
+  const { t } = useI18n();
+  const settings = useSettingsNavigation();
+  const status = useLocalSpeech().status.data;
+  const ready = status?.models.some((item) => item.id === model.id && item.downloaded);
+  return (
+    <JobRow job="dictation" icon={Mic} name={t('voice.dictate')} hint={t('voice.dictationLocalHint')}
+      actions={<Button type="button" size="sm" variant="outline" className="h-8" aria-label={`${t('models.voiceSettings')} · ${t('voice.dictate')}`} onClick={() => settings.open('conversation', 'dictation')}>{t('models.voiceSettings')}</Button>}>
+      <span className="min-w-0 [overflow-wrap:anywhere]">{model.name}</span>
+      <Fact icon={Laptop} text={t('voice.onThisMac')} tip={t('models.hereState')} />
+      {status && <State ok={Boolean(ready)} text={t(ready ? 'models.ready' : 'models.missing')} />}
+    </JobRow>
+  );
+}
+
+/** Talk, and dictation unless a model on this computer does it, run in the cloud. The Voice page has the rest. */
 function VoiceJob() {
   const { t } = useI18n();
   const settings = useSettingsNavigation();

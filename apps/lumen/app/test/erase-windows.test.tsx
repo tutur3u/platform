@@ -1,4 +1,4 @@
-import { expect, onTestFinished, test } from 'bun:test';
+import { beforeAll, expect, onTestFinished, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { ChatStreamEvent } from '../src/chat/types';
@@ -22,6 +22,8 @@ const client = new QueryClient();
 let number = 0;
 /** What a window does when it hears of a deletion, whichever window made it. */
 const hear = (change: { records?: string[]; chats?: string[] } = {}) => forgetErased(client, { stamp: `stamp-${++number}`, records: [], chats: [], ...change });
+// The first thing a window hears is what was before it opened.
+beforeAll(() => forgetErased(client, { stamp: '', records: [], chats: [] }));
 const failure = (text: string) => ({ id: crypto.randomUUID(), question: `> ${WORD} costs 40\n\nWhy?`, provider: 'fixture', model: 'small', phase: 'sent' as const, text });
 const ask = (question: string, change: Partial<Submission> = {}): Submission => ({
   question, provider: 'fixture', model: 'small', thinking: 'standard', locale: 'en', from: { kind: 'draft' },
@@ -112,6 +114,11 @@ test('the small window forgets words saved as the record, and the questions of a
   expect(left(['r1'], [])).toEqual(['small', '2346']);
   expect(left(['r1'], ['small'])).toEqual([undefined, '24']);
   expect(left(['r9'], ['other'])).toEqual(['small', '12346']);
+  // A quote goes from every question, also from one that is being kept as a note. What the person quotes in a note of their own stays.
+  const quote = `> The ${WORD} costs 40\n\nWhy?`;
+  const quoting: WindowItem[] = [{ id: '1', text: quote, state: 'working', asked: true }, { id: '2', text: quote, state: 'done', asked: true, turnId: 't' },
+    { id: '3', text: quote, state: 'failed', asked: false, quotes: true }, { id: '4', text: quote, state: 'failed', asked: false }];
+  expect(withoutErased({ items: quoting }, { stamp: 'x', records: ['r1'], chats: [] }).items.map((item) => item.text)).toEqual(['Why?', 'Why?', 'Why?', quote]);
 });
 
 test('titles that Graph measured go, so the next drawing measures all of them again', async () => {
@@ -146,9 +153,27 @@ test('a window forgets once for each deletion, and hears of it in the background
   const session = chatSession('later');
   session.compose(() => ({ draft: { text: 'New', quote: 'A new quote' }, failures: [] }));
   await forgetErased(client, erased);
-  // Lumen started again and knows of no deletion yet.
-  await forgetErased(client, { stamp: '', records: [], chats: [] });
+  // Lumen started again: it only knows that nothing was deleted since, or that something was which this window never heard of.
+  await forgetErased(client, { ...erased, records: [] });
   expect(session.read().composer.draft.quote).toBe('A new quote');
+  await forgetErased(client, { stamp: 'missed', records: [], chats: [] });
+  expect(session.read().composer.draft.quote).toBeUndefined();
   session.drop();
   expect(mindStatusQuery.refetchIntervalInBackground).toBe(true);
+});
+
+test('what was deleted before a window opened takes nothing from it, unless it was saving something before it heard', async () => {
+  const quote = 'A new quote';
+  for (const saving of [false, true]) {
+    // A module of its own, as in a window that was just opened.
+    const path = `../src/ui/lib/forget-erased.ts?${crypto.randomUUID()}`;
+    const { forgetErased, heardErasure }: typeof import('../src/ui/lib/forget-erased') = await import(path);
+    const session = chatSession(`opened-${saving}`);
+    session.compose(() => ({ draft: { text: 'New', quote }, failures: [] }));
+    if (saving) expect(heardErasure()).toBe('');
+    await forgetErased(client, { stamp: 'before', records: [], chats: [] });
+    expect(session.read().composer.draft.quote).toBe(saving ? undefined : quote);
+    expect(heardErasure()).toBe('before');
+    session.drop();
+  }
 });

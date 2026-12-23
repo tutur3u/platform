@@ -17,6 +17,7 @@ export interface LinkedRecord {
 
 type TitleRow = { id: string; collection_id: string; title: unknown };
 
+const linkKey = (field: string, label: string) => JSON.stringify([field, label]);
 const toLinkedRecord = (row: TitleRow): LinkedRecord => ({
   id: row.id, collectionId: row.collection_id, title: String(row.title ?? ''),
 });
@@ -48,6 +49,9 @@ export function parseTags(text: string): string[] {
   return [...seen.values()].slice(0, 20);
 }
 
+/** Entries in the history of links that one transaction wrote. */
+export interface LinkSpan { from: number; to: number }
+
 interface LinkRow {
   field: string;
   label: string;
@@ -67,6 +71,8 @@ export class LinkIndex {
   ) {}
 
   private lookup?: TitleLookup;
+  /** Where the [[links]] of the record that is being brought back led, by field and label. */
+  private led?: ReadonlyMap<string, string>;
 
   /** Keeps titles in memory while `work` adds many records. Only inside a transaction, so nothing else can change them. */
   adding<T>(work: () => T): T {
@@ -76,6 +82,19 @@ export class LinkIndex {
       return work();
     } finally {
       this.lookup = undefined;
+    }
+  }
+
+  /**
+   * While `work` brings one record back, its [[links]] lead where they did. One that led to a record that is still
+   * away waits for it, and is not given to another record of the same title.
+   */
+  returning<T>(led: ReadonlyMap<string, string>, work: () => T): T {
+    this.led = led;
+    try {
+      return work();
+    } finally {
+      this.led = undefined;
     }
   }
 
@@ -109,7 +128,7 @@ export class LinkIndex {
       .query('SELECT field, label, target_id FROM links WHERE source_id = ?')
       .all(record.id) as LinkRow[];
     const keptRows = new Set<string>();
-    const keep = (field: string, label: string) => keptRows.add(JSON.stringify([field, label]));
+    const keep = (field: string, label: string) => keptRows.add(linkKey(field, label));
     const insert = this.db.query(
       `INSERT INTO links (source_id, field, label, target_id, created_at) VALUES (?, ?, ?, ?, ?)
        ON CONFLICT(source_id, field, label) DO UPDATE SET target_id = excluded.target_id
@@ -129,7 +148,9 @@ export class LinkIndex {
           const kept = previous.find(
             (row) => row.field === field.key && sameText(row.label, label) && row.target_id
           );
-          const target = (kept?.target_id && this.alive(kept.target_id) ? kept.target_id : null) ?? this.resolve(label, record.collectionId, record.id);
+          const led = this.led?.get(linkKey(field.key, label));
+          const target = (kept?.target_id && this.alive(kept.target_id) ? kept.target_id : null)
+            ?? (led ? this.alive(led) ? led : null : this.resolve(label, record.collectionId, record.id));
           keep(field.key, label);
           insert.run(record.id, field.key, label, target, time);
         }
@@ -137,7 +158,7 @@ export class LinkIndex {
     }
     const remove = this.db.query('DELETE FROM links WHERE source_id = ? AND field = ? AND label = ?');
     for (const row of previous) {
-      if (!keptRows.has(JSON.stringify([row.field, row.label]))) remove.run(record.id, row.field, row.label);
+      if (!keptRows.has(linkKey(row.field, row.label))) remove.run(record.id, row.field, row.label);
     }
     // Links that were waiting for a record with this title now point to it.
     const title = this.titleOf(record.id);
@@ -149,10 +170,10 @@ export class LinkIndex {
     }
   }
 
-  /** Reconnect links after a batch restore, including sources that were not deleted. */
-  reconnect(ids: string[]) {
+  /** Reconnect links after a batch restore, including sources that were not deleted. With `waiting`, only links that lead nowhere now. */
+  reconnect(ids: string[], waiting = false) {
     if (!ids.length) return;
-    this.recall(ids);
+    this.recall(ids, waiting);
     const rows = this.db.query(`
       SELECT r.id, r.data, c.fields FROM records r JOIN collections c ON c.id = r.collection_id
       WHERE r.deleted = 0 AND c.deleted = 0 AND EXISTS (
@@ -178,18 +199,62 @@ export class LinkIndex {
    * Points [[links]] from and to restored records at what they named before the deletion. The title
    * alone would miss a target that was renamed, so this follows the link history by id.
    */
-  private recall(ids: string[]) {
+  private recall(ids: string[], waiting: boolean) {
     const rows = this.db.query(`
       SELECT l.source_id, l.field, l.label, l.target_id, (SELECT v.target_id FROM link_versions v
         WHERE v.source_id = l.source_id AND v.field = l.field AND v.label = l.label AND v.active = 0 ORDER BY v.id DESC LIMIT 1) AS before
-      FROM links l WHERE l.target_id IS NULL OR (l.label != l.target_id AND l.source_id IN (SELECT value FROM json_each(?)))
-    `).all(JSON.stringify(ids)) as (LinkRow & { source_id: string; before: string | null })[];
+      FROM links l WHERE l.target_id IS NULL OR (NOT ?2 AND l.label != l.target_id AND l.source_id IN (SELECT value FROM json_each(?1)))
+    `).all(JSON.stringify(ids), waiting) as (LinkRow & { source_id: string; before: string | null })[];
     const restored = new Set(ids);
     const point = this.db.query('UPDATE links SET target_id = ? WHERE source_id = ? AND field = ? AND label = ?');
     for (const row of rows) {
       if (!row.before || row.before === row.target_id || !(restored.has(row.source_id) || restored.has(row.before)) || !this.alive(row.before)) continue;
       point.run(row.before, row.source_id, row.field, row.label);
     }
+  }
+
+  /** The newest entry in the history of links. What one transaction takes away lies between two of these. */
+  lastVersion() {
+    return (this.db.query('SELECT coalesce(max(id), 0) AS id FROM link_versions').get() as { id: number }).id;
+  }
+
+  /** Where the [[links]] of a record led before entries `from` to `to` took them away. */
+  ledFrom(id: string, { from, to }: LinkSpan): ReadonlyMap<string, string> {
+    const rows = this.db.query('SELECT field, label, target_id FROM link_versions WHERE source_id = ? AND active = 0 AND label != target_id AND id BETWEEN ? AND ?')
+      .all(id, from, to) as { field: string; label: string; target_id: string }[];
+    return new Map(rows.map((row) => [linkKey(row.field, row.label), row.target_id]));
+  }
+
+  /** Links from and to these records that entries `from` to `to` took away lead there again, where the text or field still says so. */
+  leadBack(ids: readonly string[], { from, to }: LinkSpan) {
+    const rows = this.db.query(`
+      SELECT source_id, field, label, target_id FROM link_versions WHERE target_id IN (SELECT value FROM json_each(?1)) AND active = 0 AND id BETWEEN ?2 AND ?3
+      UNION SELECT source_id, field, label, target_id FROM link_versions WHERE source_id IN (SELECT value FROM json_each(?1)) AND active = 0 AND id BETWEEN ?2 AND ?3`)
+      .all(JSON.stringify(ids), from, to) as { source_id: string; field: string; label: string; target_id: string }[];
+    const point = this.db.query('UPDATE links SET target_id = ?1 WHERE source_id = ?2 AND field = ?3 AND label = ?4 AND target_id IS NOT ?1');
+    const data = this.db.query('SELECT json_extract(data, ?) AS value FROM records WHERE id = ?');
+    const insert = this.db.query('INSERT OR IGNORE INTO links (source_id, field, label, target_id, created_at) VALUES (?, ?, ?, ?, ?)');
+    for (const row of rows) {
+      if (!this.alive(row.source_id) || !this.alive(row.target_id)) continue;
+      if (row.label !== row.target_id) point.run(row.target_id, row.source_id, row.field, row.label);
+      else if (relationIds((data.get(`$.${row.field}`, row.source_id) as { value: RecordData[string] }).value).includes(row.target_id)) insert.run(row.source_id, row.field, row.label, row.target_id, this.now());
+    }
+  }
+
+  /** [[Links]] of these records that waited for a record which does not come back are looked up by title, as in any other text. */
+  stopWaiting(ids: readonly string[], { from, to }: LinkSpan) {
+    const rows = this.db.query(`
+      SELECT DISTINCT l.source_id, l.field, l.label, r.collection_id FROM links l JOIN records r ON r.id = l.source_id AND r.deleted = 0
+      JOIN link_versions v ON v.source_id = l.source_id AND v.field = l.field AND v.label = l.label AND v.active = 0 AND v.id BETWEEN ?2 AND ?3
+      WHERE l.target_id IS NULL AND l.source_id IN (SELECT value FROM json_each(?1))`)
+      .all(JSON.stringify(ids), from, to) as { source_id: string; field: string; label: string; collection_id: string }[];
+    const point = this.db.query('UPDATE links SET target_id = ? WHERE source_id = ? AND field = ? AND label = ?');
+    this.adding(() => {
+      for (const row of rows) {
+        const target = this.resolve(row.label, row.collection_id, row.source_id);
+        if (target) point.run(target, row.source_id, row.field, row.label);
+      }
+    });
   }
 
   /** Gives a converted record the targets its [[links]] had, also where the title alone names another record. */
@@ -316,8 +381,8 @@ export class LinkIndex {
     return [...matches.filter((record) => sameText(record.title, text)), ...matches.filter((record) => !sameText(record.title, text))].slice(0, most);
   }
 
-  /** Records and their links; when there are more than `max`, the most linked first. */
-  graph(collectionId?: string, max = 3_000): Graph {
+  /** Records and their links; when there are more than `max`, those in `first` and then the most linked. */
+  graph(collectionId?: string, max = 3_000, first: string[] = []): Graph {
     const rows = this.db
       .query(
         `SELECT r.id, r.collection_id, ${TITLE} AS title, r.updated_at,
@@ -331,9 +396,9 @@ export class LinkIndex {
            (SELECT COUNT(*) FROM links l WHERE l.source_id = r.id OR l.target_id = r.id) AS degree
          FROM records r JOIN collections c ON c.id = r.collection_id
          WHERE r.deleted = 0 AND c.deleted = 0 AND (? = '' OR r.collection_id = ?)
-         ORDER BY degree DESC, r.updated_at DESC LIMIT ?`
+         ORDER BY r.id IN (SELECT value FROM json_each(?)) DESC, degree DESC, r.updated_at DESC LIMIT ?`
       )
-      .all(collectionId ?? '', collectionId ?? '', max + 1) as {
+      .all(collectionId ?? '', collectionId ?? '', JSON.stringify(first), max + 1) as {
         id: string; collection_id: string; title: unknown; degree: number; updated_at: number; status: unknown; date: unknown; tags: unknown;
       }[];
     const truncated = rows.length > max;

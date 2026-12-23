@@ -1,5 +1,6 @@
 import { standalone } from './standalone';
 import { DEFAULT_METHOD, methods } from './retrieval/types';
+import { PAGE_SETTING } from './chat-page/types';
 import type { Store } from './db/store';
 import { endCloudChoice } from './embeddings/cloud-choice';
 import { cloudProvider } from './embeddings/cloud-models';
@@ -28,6 +29,7 @@ const definitions = {
   'default.connect.model': { initial: null, valid: optionalName },
   'embeddings.provider': { initial: standalone ? 'off' : 'builtin', valid: (value: unknown) => (!standalone || value !== 'builtin') && EMBEDDING_PROVIDERS.some((item) => item === value) },
   'embeddings.model': { initial: '', valid: (value: unknown) => typeof value === 'string' && optionalName(value) },
+  [PAGE_SETTING]: { initial: true, valid: boolean },
   'ui.density': { initial: 'comfortable', valid: (value: unknown) => value === 'comfortable' || value === 'compact' },
   'updates.channel': { initial: 'main', valid: (value: unknown) => value === 'main' },
   'updates.autoCheck': { initial: false, valid: boolean },

@@ -1,8 +1,9 @@
-import { queryOptions } from '@tanstack/react-query';
+import { type QueryClient, queryOptions } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { useEffect } from 'react';
 import type { ChatDetail, ChatScope, ChatThread } from '../chat/types';
 import { api, ApiError } from './api';
+import { expectChat } from './chat-early';
 import { leaveDraft, openDraft } from './lib/chat-entry';
 import { preferenceKey } from './preferences';
 import type { Draft } from './components/chat-composer';
@@ -20,6 +21,13 @@ export const chatQuery = (id: string) => queryOptions({
   retry: (count, error) => !(error instanceof ApiError && ['not_found', 'unauthorized', 'offline'].includes(error.code)) && count < 1,
   queryFn: ({ signal }) => api<ChatDetail>(`/api/chat/${id}`, { signal }),
 });
+
+/** Remembers what somebody opened or closed in an answer. If it can't be stored, it stays as it is until the chat is opened again. */
+export function keepShown(client: QueryClient, thread: string, turn: string, item: string, open: boolean) {
+  client.setQueryData(chatQuery(thread).queryKey, (detail) => detail && { ...detail,
+    turns: detail.turns.map((entry) => entry.id === turn ? { ...entry, shown: { ...entry.shown, [item]: open } } : entry) });
+  void api(`/api/chat/${encodeURIComponent(thread)}/turns/${encodeURIComponent(turn)}/shown`, { method: 'PUT', body: { item, open } }).catch(() => {});
+}
 
 export const removalChannel = preferenceKey('lumen.chat.removed');
 
@@ -60,8 +68,8 @@ export interface ComposerState {
 
 /** Puts an earlier message in the composer without losing the words already there. */
 export function replaceDraft(state: ComposerState, draft: Draft): ComposerState {
-  const { text, quote, editing } = state.draft;
-  return { ...state, draft, aside: !editing && (text.trim() || quote) ? state.draft : state.aside };
+  const { text, quote, editing, files } = state.draft;
+  return { ...state, draft, aside: !editing && (text.trim() || quote || files?.length) ? state.draft : state.aside };
 }
 
 /** After sending: empty, or the words that were set aside. */
@@ -69,14 +77,14 @@ export const emptyDraft = (state: ComposerState): ComposerState => ({ ...state, 
 
 /** Typing keeps going; leaving an edit brings back what it set aside. */
 export function changeDraft(state: ComposerState, draft: Draft): ComposerState {
-  const left = state.draft.editing && !draft.editing && !draft.text && !draft.quote;
+  const left = state.draft.editing && !draft.editing && !draft.text && !draft.quote && !draft.files?.length;
   return left ? emptyDraft(state) : { ...state, draft };
 }
 
 // A follow-up can already be in the composer by the time a streamed conflict arrives.
 export function recoverStaleSend(state: ComposerState, submitted: Draft | undefined, failed: FailedMessage): ComposerState {
   const { draft } = state;
-  if (submitted && !draft.text && !draft.quote && !draft.editing) return { ...state, draft: submitted };
+  if (submitted && !draft.text && !draft.quote && !draft.editing && !draft.files?.length) return { ...state, draft: submitted };
   return { ...state, failures: [...state.failures, failed] };
 }
 
@@ -93,7 +101,8 @@ export function useChatPrefill(threadId: string) {
 export function useOpenChat() {
   const navigate = useNavigate();
   return async (scope: ChatScope = { kind: 'all' }, title?: string, prefill?: string, prepare?: (id: string) => Promise<void>) => {
-    const thread = await api<ChatThread>('/api/chat', { method: 'POST', body: { scope, title } });
+    const arrived = expectChat();
+    const thread = await api<ChatThread>('/api/chat', { method: 'POST', body: { scope, title } }).catch((error) => { arrived(); throw error; });
     if (prefill) {
       prefills.set(thread.id, prefill);
       setTimeout(() => prefills.delete(thread.id), 60_000);
@@ -105,6 +114,6 @@ export function useOpenChat() {
       leaveDraft(thread.id);
       prefills.delete(thread.id);
       throw error;
-    }
+    } finally { arrived(); }
   };
 }

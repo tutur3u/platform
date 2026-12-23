@@ -7,6 +7,7 @@ import { factRoutes } from './server/fact-routes';
 import { studioRoutes } from './server/studio-routes';
 import { Catalog } from './workspaces/catalog';
 import { forgetSettings, tidySettings } from './workspaces/project-settings';
+import type { HeldHere } from './workspaces/held';
 import { projectRoutes } from './workspaces/routes';
 import { ProjectTrash } from './workspaces/trash';
 import { recordOrLog } from './audit/record';
@@ -18,7 +19,12 @@ import { macViewer, type NativeKeyViewer, noViewer } from './secrets/key-viewer'
 import { Autopilot } from './mind/autopilot';
 import { sealDismissed } from './mind/overview';
 import { type Picker, systemPicker } from './mind/picker';
+import { importRoutes } from './server/import-routes';
+import { workRoutes } from './server/work-routes';
+import { WorkBoard } from './work/board';
+import { downloadWork, indexWork, mindWork, readingWork } from './work/sources';
 import { mindRoutes } from './server/mind-routes';
+import { improveRoutes } from './server/improve-routes';
 import { GuidanceService } from './guidance/service';
 import { guidanceRoutes } from './server/guidance-routes';
 import { profileRoutes } from './profile/routes';
@@ -29,15 +35,25 @@ import { backUpDatabase } from './db/upgrade-backup';
 import { openDatabase } from './db/database';
 import { RelationshipStore } from './db/relationships';
 import { LearningService } from './learning/service';
+import { ChatChanges } from './chat-changes/service';
+import { chatChangesRoutes } from './server/chat-changes-routes';
 import { learningRoutes, relationshipRoutes } from './server/learning-routes';
 import { planRoutes } from './server/plan-routes';
+import { readAloudRoutes } from './server/read-aloud-routes';
 import { voiceRoutes } from './server/voice-routes';
+import { LocalSpeech } from './voice/local-speech';
+import { Speaker } from './voice/speaker';
 import { ChatStore } from './chat/store';
 import { chatRoutes } from './server/chat-routes';
+import { FileGoes } from './chat-files/goes';
+import { QuestionPictures } from './chat-files/pictures';
+import { ChatFiles } from './chat-files/service';
+import { chatFileRoutes } from './server/chat-file-routes';
 import { MediaExtraction } from './data/media';
 import { dataRoutes } from './server/data-routes';
 import { explorerRoutes } from './server/explorer-routes';
 import { guideRoutes } from './server/guide-routes';
+import { otherDataRoutes } from './server/other-data-routes';
 import { Store } from './db/store';
 import { BuiltinEmbeddings } from './embeddings/builtin';
 import { LocalJobs } from './local-ai/jobs';
@@ -103,8 +119,12 @@ export interface AppOptions {
   keyViewer?: NativeKeyViewer;
   /** Replaced in tests: opens the system's folder and file chooser. */
   picker?: Picker;
+  /** Replaced in tests: the voices of this Mac. */
+  speaker?: Speaker;
   /** Set by the running server only. Commands open the same data without background work. */
   autopilot?: boolean;
+  /** Speech on this computer. Projects share the one of the root, and with it one copy of each model. */
+  speech?: LocalSpeech;
 }
 
 /** Opens the local data and wires up everything the CLI and server share. */
@@ -124,6 +144,7 @@ export function openApp(home: string, options: AppOptions = {}) {
     void trash.sweep();
     const projects = projectRoutes(catalog, trash, preferences, root, (folder) => openProject(folder, {
       ...options,
+      speech: root.speech,
       logsPath: options.logsPath === ':memory:' ? ':memory:' : undefined,
       updateRunner: options.updateRunner ?? updateRuntime(home),
     }, root.store));
@@ -186,24 +207,35 @@ export function openProject(home: string, options: AppOptions = {}, rootStore?: 
     left
   );
   const speed = speedCheck(generation);
-  const data = dataRoutes(home, store, generation, new MediaExtraction(secrets, usage, options.fetch, left));
+  const media = new MediaExtraction(secrets, usage, options.fetch, left);
+  const data = dataRoutes(home, store, generation, media);
+  const pictures = new QuestionPictures({ store, raw: data.raw, generation, catalog });
   const insights = new InsightsService(store, usage, logger, options.fetch);
   const retention = new RetentionService(store, logger, audit, data.raw);
   const relationships = new RelationshipStore(db, store.links);
   const learning = new LearningService(store, relationships, generation);
-  const voice = voiceRoutes({ secrets, usage, logger, fetch: options.fetch, left, audit: (event) => audit.append(event) });
+  const changes = new ChatChanges(store, relationships, generation, logger);
+  const speech = options.speech ?? new LocalSpeech(home, {
+    onFinish: (outcome) => audit.append({ actor: 'system', action: 'voice.local_download', outcome }),
+  });
+  const voice = voiceRoutes({ natural: process.env.LUMEN_NATURAL_TALK === '1', records: { store, chat: new ChatStore(store, usage), embeddings }, secrets, usage, logger, speech, fetch: options.fetch, left, audit: (event) => audit.append(event) });
+  const speaker = options.speaker ?? new Speaker();
   sealDismissed(store);
   const mind = new Autopilot(home, store, relationships, new ReviewService(store, relationships), generation, logger, embeddings);
   const choices = new ModelChoices({ store, generation, catalog, localFetch: options.localFetch });
   const guidance = new GuidanceService({ store, relationships, mind, generation, embeddings, choices });
-  const profileFill = new ProfileFill({ store, generation, mind, embeddings, logger, backUp: () => backUpDatabase(home) });
+  const profileFill = new ProfileFill({ store, relationships, generation, mind, embeddings, logger, backUp: () => backUpDatabase(home) });
+  const work = new WorkBoard(logger).add(readingWork(mind), mindWork(mind), indexWork(embeddings), downloadWork('model', jobs), downloadWork('speech', speech.jobs));
   const features = ['keys'];
   if (process.env.LUMEN_DOCUMENTATION_ENABLED === '1') features.push('wiki');
   if (options.desktop && desktopNoticePending(rootStore ?? store)) features.push('desktop-setup');
   const routes: Route[] = [
     ...studioRoutes(store),
     ...mindRoutes(store, mind, relationships, options.picker ?? systemPicker),
+    ...workRoutes(store, mind, work),
+    ...importRoutes(store, mind.sources, mind.review, () => mind.soon(), () => mind.questions),
     ...relationshipRoutes(relationships),
+    ...improveRoutes(mind),
     ...reviewRoutes(mind, choices),
     ...explorerRoutes(store, mind.review),
     ...guidanceRoutes(guidance, store),
@@ -222,10 +254,13 @@ export function openProject(home: string, options: AppOptions = {}, rootStore?: 
     ...managementRoutes(home, store, logger, options.localFetch),
     ...usageRoutes(catalog, usage),
     ...choiceRoutes(choices),
-    ...chatRoutes(new ChatStore(store, usage), generation, (event) => audit.append(event)),
+    ...chatRoutes(new ChatStore(store, usage), generation, (event) => audit.append(event), changes, pictures),
+    ...chatChangesRoutes(changes, recordOrLog(audit, logger)),
     ...data.routes,
+    ...chatFileRoutes(new ChatFiles({ store, raw: data.raw, lenses: data.lenses, media, sources: mind.sources }), new FileGoes({ store, raw: data.raw, generation, embeddings, mind, pictures }), () => mind.soon()),
     ...factRoutes(new Facts(store)),
     ...guideRoutes(store, data.lenses, builtin),
+    ...(rootStore ? [] : otherDataRoutes(home, store)),
     ...insightsRoutes(insights, audit, retention),
     ...(standalone ? [] : updateRoutes(options.updateRunner ?? updateRuntime(home), {
       autoCheck: () => store.getSetting('updates.autoCheck') === 'true',
@@ -238,20 +273,33 @@ export function openProject(home: string, options: AppOptions = {}, rootStore?: 
     if (stopped) return;
     stopped = true;
     catalog.close();
+    changes.close();
     generation.close();
     mind.close();
     embeddings.close();
     guidance.advisor.close();
     profileFill.close();
     voice.close();
+    speaker.close();
+    // Projects share the one of the first project.
+    if (!options.speech) speech.close();
     jobs.close();
   };
   if (options.autopilot) start();
   return {
-    db, store, secrets, mind, generation, audit, logger, profileFill,
+    db, store, secrets, mind, generation, audit, logger, profileFill, speech,
     // Audio chunks share normal loopback authentication. The relay records one audit event per session.
-    routes: [...withAudit(routes, audit, logger, (id) => data.history.latest(id)?.id), ...voice.routes],
+    routes: [...withAudit(routes, audit, logger, (id) => data.history.latest(id)?.id), ...voice.routes, ...readAloudRoutes(speaker)],
     start, stop,
+    /** What a restart would cut short here, the work of the person first. */
+    held: (): HeldHere[] => [
+      ...profileFill.held(),
+      ...(guidance.advisor.busy ? [{ why: 'advice' as const }] : []),
+      ...(mind.busy ? [{ why: 'reading' as const }] : []),
+      ...(mind.finder.busy ? [{ why: 'connecting' as const }] : []),
+      // Every project names a download of the shared speech model: the first one may be deleted.
+      ...([jobs, speech.jobs].some((list) => Object.values(list.all()).some(({ state }) => state === 'working')) ? [{ why: 'download' as const }] : []),
+    ],
     close() {
       stop();
       // A model server that Lumen started serves every project, so it only ends here.

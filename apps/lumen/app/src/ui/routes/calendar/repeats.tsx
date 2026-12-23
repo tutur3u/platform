@@ -40,7 +40,7 @@ export function QuietEntry({ entry, tight = false }: { entry: Entry; tight?: boo
   const title = birthday ? t('step.birthday', { title: String(entry.data.title) }) : String(entry.data.title);
   return (
     <button type="button" title={title} onClick={() => void navigate({ to: '/c/$collectionId', params: { collectionId: entry.collectionId }, search: { record: entry.id } })}
-      className={cn('flex w-full min-w-0 items-center gap-1.5 rounded-md px-2 py-1 text-left text-muted-foreground text-xs hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring', tight && 'min-h-6 gap-0.5 rounded-sm px-0.5 py-0.5 text-[0.6875rem]')}>
+      className={cn('flex w-full min-w-0 items-center gap-1.5 rounded-md px-2 py-1 text-left text-muted-foreground text-xs hover:bg-accent', tight && 'min-h-6 gap-0.5 rounded-sm px-0.5 py-0.5 text-[0.6875rem]')}>
       <Icon aria-hidden="true" className="size-3.5 shrink-0" /><span className="truncate">{title}</span>
     </button>
   );

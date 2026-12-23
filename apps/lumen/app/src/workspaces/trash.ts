@@ -118,6 +118,7 @@ export class ProjectTrash {
    */
   remove(id: string, typed: unknown) {
     return this.db.transaction(() => {
+      this.catalog.keepFirst();
       const { workspace, projects, left } = this.members(id);
       if (left < 1) throw new LumenError('workspace_last', 409);
       const name = workspace.id === id ? workspace.name : projects[0]!.name;
@@ -130,6 +131,7 @@ export class ProjectTrash {
       if (others.length) this.save([...others.map((project) => ({ id: project.id, name: project.name, workspaceId: workspace.id, workspace: workspace.name, deletedAt: at })), ...this.list()]);
       for (const project of others) this.db.query('DELETE FROM local_projects WHERE id = ?').run(project.id);
       this.db.query('DELETE FROM local_workspaces WHERE id = ? AND NOT EXISTS (SELECT 1 FROM local_projects WHERE workspace_id = ?)').run(workspace.id, workspace.id);
+      this.catalog.dropWorkspace(workspace.id);
       // Only now is it known what is left. A list of projects whose folders are gone is not enough to hide the first one.
       if (others.length < projects.length && !this.catalog.firstDeleted()) throw new LumenError('workspace_last', 409);
       return projects.map((project) => project.id);

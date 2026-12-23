@@ -49,7 +49,9 @@ export function resolveRelations(
         matchers.set(target, match);
       }
       const ids: string[] = [];
-      for (const part of values) {
+      // A title can have a comma in it, so the whole text is looked up before its parts.
+      const only = typeof raw === 'string' && values.length > 1 ? match(raw.trim()) : undefined;
+      for (const part of only ? [only] : values) {
         const value = typeof part === 'string' ? part.trim() : '';
         if (!value) continue;
         const id = match(value);

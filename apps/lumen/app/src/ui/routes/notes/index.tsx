@@ -14,7 +14,9 @@ import { Page, PAGE_X } from '../../components/page';
 import { RecordLinks } from '../../components/record-links';
 import { WikilinkTextarea } from '../../components/wikilink-textarea';
 import { useI18n } from '../../i18n';
+import { kept, useKept } from '../../lib/same-place';
 import { useDeleteOne } from '../../lib/use-delete-one';
+import { listPage, usePageContext } from '../../page-context';
 import { collectionsQuery, RECORD_PAGE, recordsQuery, titlesQuery, useCreateRecords, useUpdateRecord } from '../../queries';
 import { useQueryClient } from '@tanstack/react-query';
 import type { StoredRecord } from '../../types';
@@ -32,7 +34,8 @@ export function NotesView() {
   const { t, errorMessage } = useI18n();
   const dates = useDates();
   const [query, search] = useState('');
-  const [limit, setLimit] = useState(RECORD_PAGE);
+  const [limit, setLimit] = useState(() => kept('most', 0) ?? RECORD_PAGE);
+  useKept('most', limit);
   const results = useQuery(recordsQuery(notesId, query, limit));
   const collection = useQuery(collectionsQuery).data?.find((item) => item.id === notesId);
   const create = useCreateRecords(notesId);
@@ -43,7 +46,9 @@ export function NotesView() {
   const [page, setPage] = useState<Sheet>(() => sheet(undefined, 0));
   // On a phone the list and the page take turns.
   const [reading, setReading] = useState(false);
+  useKept('note', reading ? page.record?.id : undefined);
   const [saving, setSaving] = useState(false);
+  usePageContext(listPage({ record: page.record?.id, dataset: notesId, q: query }));
   const now = useRef(page);
   const writing = useRef<Promise<void> | null>(null);
   const title = useRef<HTMLInputElement>(null);
@@ -107,6 +112,11 @@ export function NotesView() {
     setReading(true);
     if (!record) requestAnimationFrame(() => title.current?.focus());
   }
+  useEffect(() => {
+    const id = kept('note', '');
+    // Anything opened or written meanwhile goes first.
+    if (id) void api<StoredRecord>(`/api/records/${id}`).then((record) => { if (now.current.key === 0 && !changed(now.current.saved, now.current.draft)) return open(record); }, () => undefined);
+  }, []);
   async function follow(name: string) {
     const found = (await client.fetchQuery(titlesQuery(name, undefined, 8))).find((item) => sameText(item.title, name));
     if (!found) return;
@@ -142,7 +152,7 @@ export function NotesView() {
         </header>
         <div className={`relative pb-2 ${PAGE_X}`}><Search aria-hidden="true" className="pointer-events-none absolute top-2.5 left-7 size-4 md:left-9 text-muted-foreground" />
           <Input type="search" className="pl-9" aria-label={t('notes.search')} placeholder={t('app.find')} value={query} onChange={(event) => { search(event.target.value); setLimit(RECORD_PAGE); }} /></div>
-        <div className="min-h-0 flex-1 overflow-y-auto px-1 pb-24 md:px-3">
+        <div data-keeps-scroll="" className="min-h-0 flex-1 overflow-y-auto px-1 pb-24 md:px-3">
           {results.isError ? <p role="alert" className="p-3">{errorMessage(results.error)}</p> : !list ? <Loading /> : <>
             {!sorted.length && <p className="p-3 text-muted-foreground text-sm">{query ? t('notes.noMatch') : t('notes.none')}</p>}
             {sorted.map((item, index) => {
@@ -152,7 +162,7 @@ export function NotesView() {
               return <div key={item.id}>
                 {(index === 0 || heading !== group(sorted[index - 1]!.updatedAt)) && <h2 className="px-3 pt-4 pb-1 font-medium text-muted-foreground text-xs">{heading}</h2>}
                 <button type="button" aria-current={current || undefined} onClick={() => void open(item)}
-                  className={`w-full rounded-lg px-3 py-2 text-left focus-visible:ring-2 focus-visible:ring-ring ${current ? 'bg-accent text-accent-foreground' : 'hover:bg-muted'}`}>
+                  className={`w-full rounded-lg px-3 py-2 text-left ${current ? 'bg-accent text-accent-foreground' : 'hover:bg-muted'}`}>
                   <span className="block truncate font-medium text-sm">{note.title}</span>
                   <span className="flex gap-2 text-muted-foreground text-xs"><span className="shrink-0 tabular-nums">{dates.exact(item.updatedAt)}</span><span className="truncate">{snippet(note) || t('notes.empty')}</span></span>
                 </button>
@@ -162,7 +172,7 @@ export function NotesView() {
           </>}
         </div>
       </aside>
-      <section aria-label={named || t('notes.new')} className={`${reading ? 'flex' : 'hidden md:flex'} min-w-0 flex-1 flex-col overflow-y-auto`}>
+      <section data-keeps-scroll="" aria-label={named || t('notes.new')} className={`${reading ? 'flex' : 'hidden md:flex'} min-w-0 flex-1 flex-col overflow-y-auto`}>
         <Page className="flex flex-1 flex-col pb-24 md:pb-24">
           <div className="flex min-h-9 items-center gap-1">
             <Button size="sm" variant="ghost" className="-ml-2 md:hidden" onClick={() => void flush().then((done) => { if (done) setReading(false); })}><ChevronLeft aria-hidden="true" />{t('notes.back')}</Button>
@@ -172,7 +182,7 @@ export function NotesView() {
           </div>
           <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col">
             {page.failure && <p role="alert" className="mb-2 rounded-lg border border-destructive/50 p-3 text-sm">{page.failure} {t('notes.stay')}</p>}
-            <input ref={title} aria-label={t('notes.title')} placeholder={t('notes.title')} value={page.draft.title} onChange={(event) => edit({ title: event.target.value })}
+            <input ref={title} data-saves-itself aria-label={t('notes.title')} placeholder={t('notes.title')} value={page.draft.title} onChange={(event) => edit({ title: event.target.value })}
               onKeyDown={(event) => {
                 if ((event.key !== 'Enter' && event.key !== 'ArrowDown') || event.nativeEvent.isComposing) return;
                 event.preventDefault();
@@ -180,7 +190,7 @@ export function NotesView() {
               }}
               className="w-full bg-transparent py-1 font-semibold text-2xl outline-none placeholder:text-muted-foreground" />
             <Body key={page.key} page={page} onBody={(body) => edit({ body })} onRich={(rich) => put({ rich })} onOpen={(name) => void follow(name)} />
-            <input aria-label={t('notes.tags')} placeholder={t('notes.tags')} value={page.draft.tags} onChange={(event) => edit({ tags: event.target.value })}
+            <input data-saves-itself aria-label={t('notes.tags')} placeholder={t('notes.tags')} value={page.draft.tags} onChange={(event) => edit({ tags: event.target.value })}
               className="mt-6 w-full border-t bg-transparent py-3 text-muted-foreground text-sm outline-none focus-visible:text-foreground placeholder:text-muted-foreground" />
             {page.record && collection && <RecordLinks key={page.record.id} record={page.record} collection={collection} />}
           </div>
@@ -203,7 +213,7 @@ function Body({ page, onBody, onRich, onOpen }: { page: Sheet; onBody: (body: st
   return (
     <div className="space-y-2 py-2">
       <Button type="button" size="sm" variant="ghost" className="-ml-2" onClick={() => onRich(true)}><NotebookText aria-hidden="true" />{t('notes.rich')}</Button>
-      <WikilinkTextarea aria-label={t('notes.body')} className="min-h-64 font-mono text-sm" value={body} placeholder={t('notes.start')} onValueChange={onBody} />
+      <WikilinkTextarea data-saves-itself aria-label={t('notes.body')} className="min-h-64 font-mono text-sm" value={body} placeholder={t('notes.start')} onValueChange={onBody} />
     </div>
   );
 }

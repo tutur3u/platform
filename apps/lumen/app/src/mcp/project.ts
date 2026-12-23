@@ -62,6 +62,7 @@ export function bindProject(home: string, access: Access, withData: WithData, op
       selected ??= catalog.root;
       // A program that was not told which project to use must not end up in another one.
       if (selected === catalog.root && catalog.firstDeleted()) throw new LumenError('workspace_deleted', 410, 'This project is in Recently deleted. Name another one with --project ID.');
+      if (selected === catalog.root) catalog.keepFirst();
       const folder = catalog.folder(selected);
       const workspace = catalog.list().workspaces.find((ws) => ws.projects.some((p) => p.id === selected));
       const project = workspace?.projects.find((p) => p.id === selected);

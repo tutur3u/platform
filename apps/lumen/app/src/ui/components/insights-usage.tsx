@@ -8,6 +8,7 @@ import { budgetAmount } from '../../insights/budget';
 import type { Insights } from '../../insights/types';
 import type { UsageDimension, UsageGroup } from '../../usage/types';
 import { useI18n } from '../i18n';
+import { spentText } from '../model-catalog-api';
 import { budgetMoney, dollars } from './budget-settings';
 import { Fact, Facts } from './icon-fact';
 import { IconChoices, Tile } from './setting-parts';
@@ -72,7 +73,7 @@ export function InsightsUsage({ data, start, end, drill }: {
   return (
     <section className="space-y-3">
       <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
-        <Tile icon={Coins} label={t('insights.cost')} value={total === null ? t('usage.unknownCost') : dollars(total, language)}>
+        <Tile icon={Coins} label={t('insights.cost')} value={total === null ? t('usage.unknownCost') : spentText(t, dollars(total, language), data.usage.total)}>
           {converted !== null && <p className="text-muted-foreground text-sm tabular-nums">≈ {budgetMoney(converted, data.budget.currency, language)}</p>}
         </Tile>
         <Tile icon={MessageSquare} label={t('insights.requests')} value={count.format(data.usage.total.requests)} />
@@ -133,11 +134,12 @@ export function InsightsUsage({ data, start, end, drill }: {
               <td className="p-2">{row.inputTokens == null ? '—' : count.format(row.inputTokens)}</td>
               <td className="p-2">{row.outputTokens == null ? '—' : count.format(row.outputTokens)}</td>
               <td className="p-2">{row.speed == null ? '—' : row.speed.toLocaleString(language, { maximumFractionDigits: 1 })}</td>
-              <td className="p-2">{row.costUsd == null ? '—' : dollars(row.costUsd, language)}</td></tr>
+              <td className="p-2">{row.costUsd == null ? '—' : spentText(t, dollars(row.costUsd, language), row)}</td></tr>
           ))}</tbody>
         </table>
       </div>
       {data.usage.total.unpriced > 0 && <Fact icon={CircleHelp} text={t('insights.noPrice', { n: data.usage.total.unpriced })} tip={t('insights.unpriced', { n: data.usage.total.unpriced })} />}
+      {data.usage.total.atLeast && <Fact icon={CircleHelp} text={t('insights.moreCost', { n: data.usage.total.atLeast })} tip={t('insights.moreCostTip', { n: data.usage.total.atLeast })} />}
     </section>
   );
 }

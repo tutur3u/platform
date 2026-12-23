@@ -71,7 +71,7 @@ export function EmptyRecords({
                 <button
                   key={item.id}
                   type="button"
-                  className="flex flex-col items-start gap-2 rounded-lg border bg-card p-4 text-left transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="flex flex-col items-start gap-2 rounded-lg border bg-card p-4 text-left transition-colors hover:bg-accent"
                   onClick={() => setTemplate(item.build(t))}
                 >
                   <Icon className="size-5 text-muted-foreground" aria-hidden="true" />

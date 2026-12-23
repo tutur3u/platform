@@ -6,7 +6,9 @@ import {
   createContext, type KeyboardEvent, type PointerEvent, type ReactNode, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { closeBubble } from '../bubble';
 import { isWriting } from '../graph-fullscreen';
+import { escapeLarge } from '../large-chat';
 import { useI18n } from '../i18n';
 import { holdPlace } from '../lib/hold-place';
 import { clampWidth, nextMode, OPEN_MODES, type OpenMode } from '../lib/record-size';
@@ -15,6 +17,8 @@ import { setRecordFull, setRecordSize, useRecordFull, useRecordSize } from '../r
 
 const PHONE = 640;
 const DOCK = 1024;
+/** From this width on, a side pane has room for all buttons beside the name of the dataset. */
+const ROOMY = 480;
 const FRAME = '[data-record-frame]';
 export const MODE_ICONS = { near: Fullscreen, dialog: AppWindow, pane: PanelRight } satisfies Record<OpenMode, unknown>;
 
@@ -24,26 +28,28 @@ const onResize = (listener: () => void) => {
 };
 const useViewport = () => useSyncExternalStore(onResize, () => window.innerWidth, () => DOCK);
 
-interface Frame { phone: boolean; mode: OpenMode; full: boolean; change: (mode: OpenMode, full?: boolean) => void; close: () => void }
+interface Frame { phone: boolean; /** A side pane without room for every button. */ narrow: boolean; mode: OpenMode; full: boolean; change: (mode: OpenMode, full?: boolean) => void; close: () => void }
 const FrameContext = createContext<Frame | null>(null);
 const useFrame = () => useContext(FrameContext)!;
+/** Whether the buttons that can wait belong in the menu. */
+export const useNarrowFrame = () => useFrame().narrow;
 
 const PLACES: Record<OpenMode | 'full', string> = {
-  full: 'inset-0 h-auto w-auto border-0',
-  near: 'inset-4 mx-auto h-auto w-auto max-w-[100rem] rounded-xl border lg:inset-6',
-  dialog: 'inset-0 m-auto h-[min(85dvh,56rem)] w-[min(48rem,calc(100vw-2rem))] rounded-xl border',
-  pane: 'inset-y-0 right-0 h-full border-l',
+  full: 'inset-0 right-(--chat-dock,0px) h-auto w-auto border-0',
+  near: 'inset-4 right-[calc(1rem+var(--chat-dock,0px))] mx-auto h-auto w-auto max-w-[100rem] rounded-xl border lg:inset-6 lg:right-[calc(1.5rem+var(--chat-dock,0px))]',
+  dialog: 'inset-0 right-(--chat-dock,0px) m-auto h-[min(85dvh,56rem)] w-[min(48rem,calc(100vw-2rem))] rounded-xl border',
+  pane: 'inset-y-0 right-(--chat-dock,0px) h-full border-l',
 };
 
 /** Where to return to when the record closes. Opening one record from another keeps the first place. */
 let opener: HTMLElement | undefined;
 
-/** Makes the page behind unreachable, except messages, which can hold an Undo. */
+/** Makes the page behind unreachable, except messages, which can hold an Undo, and the small chat window, which can ask about the record. */
 function useCover(on: boolean) {
   useEffect(() => {
     const root = document.getElementById('root');
     if (!on || !root) return;
-    const messages = '[data-sonner-toaster], section[aria-relevant]';
+    const messages = '[data-sonner-toaster], section[aria-relevant], [data-chat-window]';
     const covered: Element[] = [];
     const cover = (parent: Element) => {
       for (const child of parent.children) {
@@ -54,7 +60,8 @@ function useCover(on: boolean) {
       }
     };
     cover(root);
-    return () => { for (const child of covered) child.removeAttribute('inert'); };
+    document.documentElement.setAttribute('data-record-cover', '');
+    return () => { document.documentElement.removeAttribute('data-record-cover'); for (const child of covered) child.removeAttribute('inert'); };
   }, [on]);
 }
 
@@ -111,11 +118,11 @@ export function RecordFrame({ open = true, dock = false, onClose, onClosed, chil
   };
   return (
     <>
-      {open && !docked && createPortal(<div data-slot="sheet-overlay" className="fixed inset-0 z-[49] bg-black/50" onClick={close} />, document.body)}
+      {open && !docked && createPortal(<div data-slot="sheet-overlay" className="fixed inset-0 z-[47] bg-black/50" onClick={close} />, document.body)}
       {/* Never modal for the library, which would start everything over when that changes; useCover does its part. */}
       <Sheet modal={false} open={open} onOpenChange={(next) => !next && close()}>
         <SheetContent side="right" data-record-frame={place} aria-modal={docked ? undefined : true} onKeyDown={keyboard}
-          className={cn('gap-0 p-0 outline-none sm:max-w-none [&>[data-slot=sheet-close]]:hidden [&>button:last-child]:hidden', PLACES[place], place === 'near' && 'sm:max-w-[100rem]', docked && 'z-[46]')}
+          className={cn('gap-0 p-0 outline-none sm:max-w-none [&>[data-slot=sheet-close]]:hidden [&>button:last-child]:hidden', PLACES[place], place === 'near' && 'sm:max-w-[100rem]', docked ? 'z-[46]' : 'z-[48]')}
           style={place === 'pane' ? { width } : undefined}
           onKeyDownCapture={(event) => {
             // Beside the page, Tab goes on to it instead of starting over.
@@ -128,9 +135,17 @@ export function RecordFrame({ open = true, dock = false, onClose, onClosed, chil
           }}
           onInteractOutside={(event) => event.preventDefault()}
           onEscapeKeyDown={(event) => {
+            const target = event.target as Element | null;
             // A block or a list of suggestions that is open in the text closes first.
-            if (event.isComposing || (event.target as Element | null)?.closest?.('[data-own-escape]')) event.preventDefault();
-            else if (full && !phone) { event.preventDefault(); change(mode); }
+            // So does the search inside a file.
+            if (event.isComposing || target?.closest?.('[data-own-escape]') || (target instanceof HTMLInputElement && target.type === 'search' && target.value)) event.preventDefault();
+            // The chat over the record closes before the record. A large one covers it, wherever the keyboard is.
+            else if (escapeLarge()) event.preventDefault();
+            else if (target?.closest?.('.chat-window')) {
+              event.preventDefault();
+              closeBubble();
+              document.querySelector<HTMLElement>(FRAME)?.focus({ preventScroll: true });
+            } else if (full && !phone) { event.preventDefault(); change(mode); }
           }}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
@@ -150,7 +165,7 @@ export function RecordFrame({ open = true, dock = false, onClose, onClosed, chil
           {place === 'pane' && <ResizeHandle label={t('record.resize')} width={width} viewport={viewport} docked={beside}
             onDrag={setDragged} onDone={(next) => { setDragged(undefined); setRecordSize({ width: next }); }} />}
           <div ref={box} className="@container flex min-h-0 flex-1 flex-col">
-            <FrameContext value={{ phone, mode, full, change, close }}>{children}</FrameContext>
+            <FrameContext value={{ phone, narrow: place === 'pane' && width < ROOMY, mode, full, change, close }}>{children}</FrameContext>
           </div>
         </SheetContent>
       </Sheet>

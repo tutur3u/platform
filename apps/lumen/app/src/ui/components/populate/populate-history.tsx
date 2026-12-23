@@ -27,7 +27,7 @@ export function PopulateHistory({ collections, store }: { collections: Map<strin
       <ul className="divide-y rounded-lg border">
         {runs.map((run) => (
           <li key={run.id}>
-            <button type="button" className="flex w-full min-w-0 items-center gap-3 px-3 py-2 text-left hover:bg-accent focus-visible:bg-accent focus-visible:outline-none" onClick={() => setOpen(run)}>
+            <button type="button" className="flex w-full min-w-0 items-center gap-3 px-3 py-2 text-left hover:bg-accent focus-visible:bg-accent" onClick={() => setOpen(run)}>
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-medium text-sm">{p('populate.recentItem', { kept: run.summary.counts.kept, model: run.model })}</span>
                 <span className="block truncate text-muted-foreground text-xs"><DateText value={run.finishedAt} clock="minutes" /> · {p(`populate.reason.${run.reason}`)}</span>

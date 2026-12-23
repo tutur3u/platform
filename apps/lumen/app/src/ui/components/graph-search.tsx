@@ -93,7 +93,7 @@ export function GraphSearch({ input, value, onChange, found, filtered, order, na
           event.preventDefault();
           event.stopPropagation();
         }} />
-      {compact && <Button type="button" variant="ghost" size="icon" className="absolute top-0.5 right-0.5 size-7" aria-label={t('graph.closeSearch')} {...tip(true, t('graph.closeSearch'))} onClick={collapse}
+      {compact && <Button type="button" variant="ghost" size="icon" className="absolute top-0.5 right-0.5 size-7" aria-label={t('graph.closeSearch')} {...tip(t('graph.closeSearch'))} onClick={collapse}
         onKeyDown={(event) => { if (event.key === 'Escape') { collapse(); event.preventDefault(); event.stopPropagation(); } }}><X aria-hidden="true" /></Button>}
       {shown && (
         <div className={cn('absolute top-full z-20 mt-1 w-max min-w-[max(100%,16rem)] max-w-[min(26rem,calc(100vw-2rem))] rounded-(--radius-popover) border bg-popover p-(--popover-padding) text-popover-foreground shadow-md', end ? 'right-0 max-sm:max-w-[calc(100vw-5.5rem)]' : 'left-0')}

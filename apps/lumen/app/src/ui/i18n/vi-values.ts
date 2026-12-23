@@ -40,4 +40,9 @@ export const viValues: Record<keyof typeof enValues, string> = {
   'choice.income': 'Thu nhập',
   'choice.expense': 'Chi tiêu',
   'choice.transfer': 'Chuyển khoản',
+  'choice.member': 'Thành viên',
+  'choice.client': 'Khách hàng',
+  'choice.partner': 'Đối tác',
+  'choice.supplier': 'Nhà cung cấp',
+  'choice.other': 'Khác',
 };

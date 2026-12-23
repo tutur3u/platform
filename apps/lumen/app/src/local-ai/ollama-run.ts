@@ -95,7 +95,8 @@ export class OllamaRun {
     throw new LumenError('local_load_failed', 502);
   }
 
-  private async size(baseURL: string, model: string, signal: AbortSignal) {
+  /** How large the file of a model is, when Ollama says so. */
+  async size(baseURL: string, model: string, signal: AbortSignal) {
     try {
       const response = await localFetch(baseURL, this.fetcher)(`${new URL(baseURL).origin}/api/tags`, { signal: AbortSignal.any([signal, AbortSignal.timeout(LIST_MS)]) });
       const found = stored.safeParse(await response.json());

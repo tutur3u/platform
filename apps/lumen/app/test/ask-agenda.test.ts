@@ -35,8 +35,8 @@ for (const method of ['classic', 'hybrid']) for (const loaded of [8_192, 32_768]
     const answers = await evaluateNow({ model: MODEL, method, localFetch: fakeStudio({ loaded }).fetcher });
     expect(answers.filter(({ error, sent }) => error || !sent).map(({ id, error, prompt }) => ({ id, error, prompt }))).toEqual([]);
     for (const { id, kind, lang, prompt } of answers) {
-      expect(prompt).toContain(`Today is Wednesday${lang === 'vi' ? ' (Thứ Tư)' : ''}, ${TODAY}`);
-      expect([id, /The newest dated record above is from 2026-01-(?:12, 345|09, 348) days ago\./.test(prompt)]).toEqual([id, kind === 'old']);
+      expect(prompt).toContain(`Today is Wednesday, 23 December 2026${lang === 'vi' ? ' (Thứ Tư, ngày 23 tháng 12, 2026)' : ''}, time zone`);
+      expect([id, /The newest dated record above is from (?:Monday, 12 January 2026, 345|Friday, 9 January 2026, 348|Thứ Hai, ngày 12 tháng 1, 2026, 345|Thứ Sáu, ngày 9 tháng 1, 2026, 348) days ago\./.test(prompt)]).toEqual([id, kind === 'old']);
       expect(estimateTokens(prompt)).toBeLessThan(loaded - loaded / 4);
     }
   });
@@ -45,11 +45,11 @@ for (const method of ['classic', 'hybrid']) for (const loaded of [8_192, 32_768]
 test('the agenda names late, close, running and latest work, and leaves out what is finished', async () => {
   const { prompt } = await workspace().ask('What should I focus on this week?');
   const agenda = agendaOf(prompt);
-  expect(agenda).toMatch(/Overdue:\n\[\d+\] "Renew the water permit" \("Tasks"\): due Fri 2026-12-18, 5 days ago, high priority\n\[\d+\] "Pay the hedge trimmer"/);
-  expect(agenda).toMatch(/Today and the next 14 days:\n(?=[\s\S]*"Visit from the soil inspector" \("Events"\): Thu 2026-12-24, tomorrow)/);
-  expect(agenda).toMatch(/After that:\n\[\d+\] "Pruning course in Millbeck" \("Events"\): until 2027-01-19, Mon 2027-01-18, in 26 days\n\[\d+\] "Count the apple crates"/);
-  expect(agenda).toMatch(/Going on now:\n\[\d+\] "Rain tank" \("Projects"\): 2026-11-02 to 2027-02-26/);
-  expect(agenda).toMatch(/Latest dated record of each dataset:\n\[\d+\] "Buy the steel tank, not the plastic one" \("Decisions"\): 2026-12-17, 6 days ago/);
+  expect(agenda).toMatch(/Overdue:\n\[\d+\] "Renew the water permit" \("Tasks"\): due Friday, 18 December 2026, 5 days ago, high priority\n\[\d+\] "Pay the hedge trimmer"/);
+  expect(agenda).toMatch(/Today and the rest of this week:\n(?=[\s\S]*"Visit from the soil inspector" \("Events"\): Thursday, 24 December 2026, tomorrow)/);
+  expect(agenda).toMatch(/After that:\n\[\d+\] "Pruning course in Millbeck" \("Events"\): Monday, 18 January 2027, in 26 days, until Tuesday, 19 January 2027\n\[\d+\] "Count the apple crates"/);
+  expect(agenda).toMatch(/Going on now:\n\[\d+\] "Rain tank" \("Projects"\): Monday, 2 November 2026 to Friday, 26 February 2027/);
+  expect(agenda).toMatch(/Latest dated record of each dataset:\n\[\d+\] "Buy the steel tank, not the plastic one" \("Decisions"\): Thursday, 17 December 2026, 6 days ago/);
   for (const title of ['Repaint the greenhouse door', 'Farm shop', 'Harvest supper']) expect(agenda).not.toContain(title);
   expect(agendaOf((await workspace('vi').ask('Mật ong')).prompt)).toMatch(/Going on now:\n\[\d+\] "Bể nước mưa"/);
 });
@@ -70,10 +70,10 @@ test('the day a file was changed is not a plan, but still says what is new and h
     const lines = (text: string) => text.split('\n').map((line) => line.replace(/^\[\d+\] /, ''));
     const added = lines(agenda).filter((line) => !lines(before).includes(line));
     expect(added).toHaveLength(1);
-    expect(added[0]).toMatch(/^"(?:Ferry minutes|\w+ notes)" \("Library"\): file changed 2026-12-23, today$/);
+    expect(added[0]).toMatch(/^"(?:Ferry minutes|\w+ notes)" \("Library"\): file changed Wednesday, 23 December 2026, today$/);
     expect(lines(before).filter((line) => !lines(agenda).includes(line))).toEqual([]);
     expect(agenda.indexOf('"Library"')).toBeGreaterThan(agenda.indexOf('Latest dated record of each dataset:'));
-    expect(before).toContain('"Visit from the soil inspector" ("Events"): Thu 2026-12-24, tomorrow');
+    expect(before).toContain('"Visit from the soil inspector" ("Events"): Thursday, 24 December 2026, tomorrow');
     // The age of a note and the order of notes still come from that day.
     const notes = app.store.listRecords('mind-library').records.filter(({ data }) => ['Kiln notes', 'Tide notes', 'Moss notes'].includes(String(data.title)));
     expect(offerOrder(app.store, notes, at(TODAY)).map(({ data }) => data.title)).toEqual(['Kiln notes', 'Tide notes', 'Moss notes']);
@@ -88,7 +88,12 @@ test('a date the person added to the library is still a plan', async () => {
   app.store.updateFields('mind-library', [...library.fields, { key: 'talk', label: 'Talk', type: 'date' }]);
   const [note] = app.store.listRecords('mind-library').records;
   app.store.updateRecord(note!.id, { ...note!.data, modified: TODAY, talk: '2026-12-28' });
-  expect(agendaOf((await ask('What are my plans?')).prompt)).toContain('"Ferry minutes" ("Library"): Mon 2026-12-28, in 5 days');
+  const agenda = agendaOf((await ask('What are my plans?')).prompt);
+  expect(agenda).toContain('"Ferry minutes" ("Library"): Monday, 28 December 2026, in 5 days');
+  // This week ends on Sunday the 27th, and the list says so itself.
+  const next = agenda.indexOf('After this week, in the next 14 days:');
+  expect(next).toBeGreaterThan(agenda.indexOf('Thursday, 24 December 2026, tomorrow'));
+  expect(agenda.indexOf('"Ferry minutes"')).toBeGreaterThan(next);
 });
 
 test('a line of the agenda can be cited, with the number the record already has', async () => {

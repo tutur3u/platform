@@ -1,0 +1,23 @@
+/** Settings, Chat, Dictation. */
+export const enDictation = {
+  'dictation.settings': 'Dictation',
+  'dictation.settingsHelp': 'Turns what you say into text in Chat. It runs on this Mac unless you choose Google. Lumen never switches to Google by itself.',
+  'dictation.settingsHelpCloud': 'Turns what you say into text in Chat.',
+  'dictation.staysHere': 'The sound stays on this Mac.',
+  'dictation.goesToGoogle': 'The sound goes to Google, each time only after you choose Send to Google.',
+  'dictation.cloudHint': 'Needs the internet and your own Google key.',
+  'dictation.pace': 'About {n} s for a minute of speech on this Mac',
+  'dictation.paceFast': 'Less than a second for a minute of speech on this Mac',
+  'dictation.paceUnknown': 'Speed on this Mac: test it to find out',
+  'dictation.testHelp': 'Say a sentence of up to 15 seconds, or let a voice of this Mac read an example to the model, without sound. It stays on this Mac and is not kept.',
+  'dictation.testSpeak': 'Speak',
+  'dictation.testSample': 'Use an example',
+  'dictation.testRead': 'Read to it: “{text}”',
+  'dictation.testHeard': 'It wrote: “{text}”',
+  'dictation.testClose': 'Close',
+  'dictation.microphone': 'Microphone',
+  'dictation.microphoneSystem': 'The one macOS uses',
+  'dictation.microphoneHint': 'For Dictate and Talk.',
+  'dictation.microphoneNames': 'For Dictate and Talk. Your other microphones may appear here after you press Test below once.',
+  'dictation.microphoneGone': '{name} is not connected. Until it is, Lumen uses the one macOS uses.',
+};

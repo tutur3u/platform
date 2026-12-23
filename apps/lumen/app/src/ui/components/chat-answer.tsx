@@ -1,48 +1,58 @@
-import { DateText, useDates } from './date-text';
-import { useQuery } from '@tanstack/react-query';
-import { Archive, Copy, NotebookText, Pencil, Reply, RotateCcw } from '@tuturuuu/icons/lucide';
+import { DateText } from './date-text';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Pencil, Reply } from '@tuturuuu/icons/lucide';
 import { Button } from '@tuturuuu/ui/button';
-import { toast } from '@tuturuuu/ui/sonner';
-import { memo, useCallback, useRef } from 'react';
+import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import type { ChatTurn } from '../../chat/types';
 import type { AskSource } from '../../generate/ask-context';
+import { keepShown } from '../chat-api';
+import { filesOf } from '../chat-files';
 import { useI18n } from '../i18n';
-import { copyText } from '../lib/clipboard';
 import { collectionsQuery } from '../queries';
-import { AnswerStats } from './answer-stats';
+import { AnswerFoot } from './answer-foot';
+import { AnswerGraph } from './answer-graph';
+import { type Artifacts, ArtifactContext } from './artifact-frame';
 import { PlanActions, type PlanTarget } from './plan-actions';
+import { ChatChanges } from './chat-change-card';
 import { ChatIdentity } from './chat-identity';
+import { useTakingOver } from './chat-motion';
+import { selectedIn } from './chat-quote';
 import { ChatRepeat } from './chat-repeat';
-import { ChatUsage } from './chat-usage';
-import { ChatSources } from './chat-sources';
 import { LongMessage } from './conversation-long-message';
+import { ChatOrigin } from './chat-origin';
 import { DeliveryStatus } from './conversation-pending';
 import { MessageQuote } from './conversation-quote';
 import { RecordPreview } from './conversation-record';
 import { excerpt, splitQuestion } from './conversation-text';
 import { useViewed } from './conversation-viewed';
+import { SentFiles } from './files/chat-file';
 import { LearningCards } from './learning-cards';
 import { Markdown } from './markdown';
-import { ReplySteps, ReplyThinking } from './reply-progress';
+import { ReadAloudButton } from './read-aloud-button';
+import { ReplySteps } from './reply-progress';
 
 /** Stable across renders, so typing in the composer leaves the thread alone. */
 export interface TurnActions {
   /** Something in the thread grew or folded; stop following the end. */
   hold: () => void;
-  reply: (quote: string) => void;
+  /** Quotes a message above the next question. Absent where the box below cannot hold a quote. */
+  reply?: (quote: string) => void;
   edit: (turn: ChatTurn) => void;
   retry: (turn: ChatTurn) => void;
   save: (turn: ChatTurn) => void;
   open: (source: AskSource) => void;
-  jump: (turnId: string) => void;
+  /** To the answer of a turn, or with `mine` to its question. */
+  jump: (turnId: string, mine?: boolean) => void;
+  /** A new chat with everything up to this message. */
+  startFrom?: (turn: ChatTurn) => void;
   draft: (text: string) => void;
   /** Keeps the question as a note instead of asking it. Only where both are possible. */
   saveQuestion?: (turn: ChatTurn) => void;
 }
 
-export const ChatAnswer = memo(function ChatAnswer({ turn, compact = false, planTarget, threadId, last, fresh, showTime, quoted, foldAt, trackViewed, disabled, canRetry, actions }: {
+export const ChatAnswer = memo(function ChatAnswer({ turn, compact = false, planTarget, threadId, last, fresh, showTime, quoted, quotedMine, foldAt, trackViewed, disabled, canRetry, actions }: {
   turn: ChatTurn;
-  /** In the small window: reading, sources and the few actions that fit. */
+  /** In the small and large chat. An earlier question is not rewritten there, and nothing is looked for in it unasked. */
   compact?: boolean;
   planTarget?: PlanTarget;
   threadId: string;
@@ -50,8 +60,9 @@ export const ChatAnswer = memo(function ChatAnswer({ turn, compact = false, plan
   /** The reply finished in this visit, rather than loading with the thread. */
   fresh: boolean;
   showTime: boolean;
-  /** The turn this question quotes. */
+  /** The turn this question quotes, and whether it quotes the question there. */
   quoted?: string;
+  quotedMine?: boolean;
   foldAt?: number;
   trackViewed: boolean;
   disabled: boolean;
@@ -59,14 +70,16 @@ export const ChatAnswer = memo(function ChatAnswer({ turn, compact = false, plan
   actions: TurnActions;
 }) {
   const { t, collectionName } = useI18n();
-  const dates = useDates();
   const collections = useQuery(collectionsQuery).data;
   const answer = useRef<HTMLDivElement>(null);
+  const own = useRef<HTMLDivElement>(null);
+  const whole = useTakingOver(fresh);
   const end = useRef<HTMLSpanElement>(null);
+  const [planning, setPlanning] = useState(false);
+  const looks = fresh && !compact;
   const viewedAt = useViewed(turn.id, end, trackViewed);
   const question = splitQuestion(turn.question);
-  // The window has room for the words of its few tools; the page has more tools than room.
-  const tool = compact ? { size: 'sm', className: 'h-8 px-2 font-normal text-xs' } as const : { size: 'icon', className: 'size-8' } as const;
+  const files = useMemo(() => filesOf(turn), [turn]);
 
   const openCitation = useCallback((index: number) => {
     const source = turn.sources[index - 1];
@@ -79,6 +92,7 @@ export const ChatAnswer = memo(function ChatAnswer({ turn, compact = false, plan
     const name = source.title || t('records.untitled');
     return {
       collection,
+      record: source,
       preview: <RecordPreview source={source} />,
       label: collection
         ? t('chat.citationIn', { n: index, name, collection: collectionName(collection) })
@@ -86,75 +100,62 @@ export const ChatAnswer = memo(function ChatAnswer({ turn, compact = false, plan
     };
   }, [collectionName, collections, t, turn.sources]);
 
-  const reply = () => {
-    const selection = window.getSelection();
-    const within = selection && !selection.isCollapsed
-      && answer.current?.contains(selection.anchorNode) && answer.current.contains(selection.focusNode);
-    const quote = excerpt(within ? selection.toString() : '') || excerpt(turn.answer);
-    if (quote) actions.reply(quote);
+  const client = useQueryClient();
+  const artifacts = useMemo<Artifacts>(() => ({ shown: turn.shown, hold: actions.hold, keep: (item, open) => keepShown(client, threadId, turn.id, item, open) }),
+    [actions, client, threadId, turn.id, turn.shown]);
+  const names = useMemo(() => turn.sources.map((source) => source.title), [turn.sources]);
+
+  /** The words selected in that message, or its start. */
+  const reply = (box: Element | null, message: string) => {
+    const quote = excerpt(selectedIn(box)) || excerpt(message);
+    if (quote) actions.reply?.(quote);
   };
 
   return (
-    <article className="chat-turn" data-chat-turn={turn.id} data-last={last || undefined}>
+    <article ref={whole} className="chat-turn" data-chat-turn={turn.id} data-last={last || undefined} data-fresh={fresh || undefined}>
       {showTime && <p className="chat-time"><DateText value={turn.createdAt} clock="minutes" /></p>}
       <div className="chat-mine">
         <div className="chat-mine-stack">
-          {question.quote && <MessageQuote text={question.quote} onJump={quoted ? () => actions.jump(quoted) : undefined} />}
-          <div className="chat-bubble chat-bubble-mine">
+          {question.quote && <MessageQuote text={question.quote} onJump={quoted ? () => actions.jump(quoted, quotedMine) : undefined} />}
+          {files.length > 0 && <SentFiles files={files} />}
+          <div className="chat-bubble chat-bubble-mine" ref={own}>
             <LongMessage limit={foldAt} onToggle={actions.hold}><Markdown text={question.text} /></LongMessage>
           </div>
           {!compact && <ChatRepeat threadId={threadId} text={question.text} />}
         </div>
-        {!compact && <Button variant="ghost" size="icon" className="chat-edit size-8" aria-label={t('chat.edit')} title={t('chat.edit')} onClick={() => actions.edit(turn)} disabled={disabled}>
-          <Pencil aria-hidden="true" />
-        </Button>}
+        {(actions.reply || !compact) && <div className="chat-edit">
+          {actions.reply && <Button variant="ghost" size="icon" className="size-8" aria-label={t('conversation.replyOwn')} title={t('conversation.replyHint')}
+            onMouseDown={(event) => event.preventDefault()} onClick={() => reply(own.current, question.text)}>
+            <Reply aria-hidden="true" />
+          </Button>}
+          {!compact && <Button variant="ghost" size="icon" className="size-8" aria-label={t('chat.edit')} title={t('chat.edit')} onClick={() => actions.edit(turn)} disabled={disabled}>
+            <Pencil aria-hidden="true" />
+          </Button>}
+        </div>}
+        <ReadAloudButton id={`${turn.id}:question`} text={question.text} compact={compact} mine />
       </div>
-      {last && !compact && <DeliveryStatus phase="sent" />}
+      {last && <DeliveryStatus phase="read" />}
       <div className="chat-theirs">
         <ChatIdentity provider={turn.provider} model={turn.model} />
-        {turn.activity && <div className="chat-doing"><ReplySteps activity={turn.activity} /><ReplyThinking activity={turn.activity} /></div>}
+        {turn.activity && <div className="chat-doing"><ReplySteps activity={turn.activity} who={turn} fresh={fresh} /></div>}
         <div className="chat-bubble chat-bubble-theirs" ref={answer}>
           <LongMessage limit={foldAt} initiallyOpen={fresh} end={end} onToggle={actions.hold}>
-            <Markdown text={turn.answer} onCitation={openCitation} citation={citation} />
+            <ArtifactContext value={artifacts}><Markdown text={turn.answer} onCitation={openCitation} citation={citation} names={names} /></ArtifactContext>
           </LongMessage>
         </div>
-        <div className="chat-foot">
-          {turn.sources.length > 0 && <ChatSources sources={turn.sources} citation={citation} onOpen={actions.open} onGrow={actions.hold} />}
-          <div className="chat-actions">
-            {!compact && <Button variant="ghost" size="icon" className="size-8" aria-label={t('conversation.reply')} title={t('conversation.replyHint')}
-              // Pressing the button would otherwise clear the selected text it quotes.
-              onMouseDown={(event) => event.preventDefault()} onClick={reply}>
-              <Reply aria-hidden="true" />
-            </Button>}
-            <Button variant="ghost" {...tool} aria-label={compact ? undefined : t('chat.copy')} title={t('chat.copy')} onClick={() => {
-              void copyText(turn.answer).then((copied) => copied
-                ? toast.success(t('markdown.copied'), { position: 'top-center' })
-                : toast.error(t('error.clipboard'), { position: 'top-center' }));
-            }}>
-              <Copy aria-hidden="true" />{compact && t('conversation.copy')}
-            </Button>
-            {(!compact || canRetry) && <Button variant="ghost" {...tool} aria-label={compact ? undefined : t('chat.regenerate')} title={t('chat.regenerate')} onClick={() => actions.retry(turn)} disabled={disabled || !canRetry}>
-              <RotateCcw aria-hidden="true" />{compact && t('conversation.retry')}
-            </Button>}
-            {!compact && <Button variant="ghost" size="icon" className="size-8" aria-label={t('chat.saveToData')} title={t('chat.saveToData')} onClick={() => actions.save(turn)}>
-              <Archive aria-hidden="true" />
-            </Button>}
-            {actions.saveQuestion && <Button type="button" variant="ghost" {...tool} disabled={disabled} onClick={() => actions.saveQuestion!(turn)}>
-              <NotebookText aria-hidden="true" />{t('bubble.saveInstead')}
-            </Button>}
-            {turn.activity?.speed ? <AnswerStats activity={turn.activity} usage={turn.usage} provider={turn.provider} model={turn.model} /> : turn.usage && <ChatUsage value={turn.usage} />}
-            {viewedAt !== undefined && (
-              <span className="chat-viewed" title={t('conversation.viewedHint', { time: dates.exact(viewedAt, 'seconds') })}>
-                {t('conversation.viewed', { time: dates.full(viewedAt, 'minutes') })}
-              </span>
-            )}
-          </div>
-        </div>
+        {/* What an answer changed or offers stands above its row, so the row is always the end. */}
         <div className="chat-extra">
-          {!compact && <PlanActions key={turn.createdAt} target={planTarget} threadId={threadId} turn={turn} onReply={actions.draft} />}
-          {!compact && <LearningCards turn={turn} threadId={threadId} onReply={actions.draft} fresh={fresh} />}
+          <ChatChanges turn={turn} threadId={threadId} fresh={fresh} />
+          <PlanActions key={turn.createdAt} target={planTarget} threadId={threadId} turn={turn} onReply={actions.draft} open={planning} setOpen={setPlanning} />
+          <LearningCards turn={turn} threadId={threadId} onReply={actions.draft} fresh={looks} />
+        </div>
+        <div className="chat-foot">
+          <ArtifactContext value={artifacts}><AnswerGraph turn={turn} threadId={threadId} onOpen={actions.open} /></ArtifactContext>
+          <AnswerFoot turn={turn} threadId={threadId} compact={compact} fresh={looks} disabled={disabled} canRetry={canRetry} viewedAt={viewedAt} citation={citation}
+            actions={actions} onReply={() => reply(answer.current, turn.answer)} onPlan={() => { actions.hold(); setPlanning(true); }} />
         </div>
       </div>
+      {turn.origin && <ChatOrigin value={turn.origin} />}
     </article>
   );
 });

@@ -8,6 +8,9 @@ export const keepsChat = (id: string) => kept.has(id);
 /** The link of a chat: one without a stored message is still a draft of this window. */
 export const chatLink = (id: string, draft: boolean) => draft ? `draft-${id}` : id;
 
+/** The link of a chat this window holds something of. */
+export const linkOf = (id: string) => chatLink(id, kept.get(id)?.draft ?? false);
+
 /** Where Chat opens while a reply is unseen: the chat that was asked last. */
 export function keptChat() {
   const last = [...kept].at(-1);

@@ -4,7 +4,7 @@ import { CONTACTS } from '../mind/types';
 import { plain } from '../mind/names';
 import { line } from '../review/records';
 import { around } from './connected';
-import { workRows } from './direct';
+import { OWNED, workRows } from './direct';
 import { readable, sourceOf } from './evidence';
 import { namesOf } from './organizations';
 import { type Candidate, type FillOptions, NEVER_READ, type Organization, ORGANIZATIONS, type Reason } from './types';
@@ -16,24 +16,23 @@ const NAME = 80;
 /** Mail anyone can have, so the part after the @ names no organization. */
 const PUBLIC_MAIL = new Set(['gmail.com', 'googlemail.com', 'outlook.com', 'hotmail.com', 'live.com', 'msn.com', 'yahoo.com', 'yahoo.com.vn', 'ymail.com', 'icloud.com', 'me.com', 'mac.com',
   'aol.com', 'proton.me', 'protonmail.com', 'pm.me', 'gmx.com', 'gmx.net', 'gmx.de', 'web.de', 'mail.com', 'zoho.com', 'yandex.com', 'yandex.ru', 'mail.ru', 'qq.com', '163.com', '126.com', 'naver.com', 'fastmail.com', 'hey.com', 'tutanota.com']);
-/** What a field that names an organization is called. */
-const FIELD = new Set(['organisation', 'organization', 'company', 'employer', 'client', 'customer', 'owner', 'agency', 'studio', 'school', 'department',
-  'tổ chức', 'công ty', 'cơ quan', 'đơn vị', 'khách hàng', 'chủ đầu tư', 'chủ sở hữu', 'trường', 'phòng ban']);
 
 /** One spelling for all: "Harbor-Lab", "harbor lab" and "Harbor Lab." are the same name. */
 export const keyOf = (name: string) => plain(name).replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim();
 
-interface Input { store: Store; options: FillOptions; me: string | null; names: readonly string[]; organizations: readonly Organization[]; answered: readonly string[] }
+interface Input { store: Store; options: FillOptions; me: string | null; names: readonly string[]; organizations: readonly Organization[]; answered: readonly string[];
+  /** Names the person called a client or partner before there was a place for those. */
+  partners: readonly string[] }
 type Row = { id: string; data: RecordData };
 type Found = { spellings: Map<string, number>; reasons: Map<Reason['kind'], { ids: string[]; text?: string }>; domains: Set<string> };
 
 const WEIGHT: Record<Reason['kind'], number> = { contact: 100, role: 80, domain: 60, people: 10, field: 5 };
 
 /**
- * Organizations the person may belong to, by name, each with why it is asked about. Everything is read from saved records.
+ * Organizations the person may belong to or work with, by name, each with why it is asked about. Everything is read from saved records.
  * Whether they belong to it is always for them to say: a client or a partner looks the same from here.
  */
-export function find({ store, options, me, names, organizations, answered }: Input): Candidate[] {
+export function find({ store, options, me, names, organizations, answered, partners }: Input): Candidate[] {
   const allowed = readable(options);
   const live = (collection: string) => (store.db.query('SELECT id, data FROM records WHERE collection_id = ? AND deleted = 0 AND synthetic = 0 ORDER BY updated_at DESC LIMIT 20000')
     .all(collection) as { id: string; data: string }[]).filter(({ id }) => allowed({ id, collectionId: collection })).map(({ id, data }): Row => ({ id, data: JSON.parse(data) as RecordData }));
@@ -81,7 +80,7 @@ export function find({ store, options, me, names, organizations, answered }: Inp
 
   for (const collection of store.listCollections()) {
     if (collection.id === CONTACTS || collection.id === ORGANIZATIONS || NEVER_READ.includes(collection.id)) continue;
-    const keys = collection.fields.slice(1).filter(({ type, label, key }) => type === 'text' && (FIELD.has(keyOf(label)) || FIELD.has(keyOf(key)))).map(({ key }) => key);
+    const keys = collection.fields.slice(1).filter(({ type, label, key }) => type === 'text' && (OWNED.has(keyOf(label)) || OWNED.has(keyOf(key)))).map(({ key }) => key);
     if (keys.length) for (const row of live(collection.id)) for (const key of keys) if (row.data[key]) {
       for (const name of String(row.data[key]).replace(/\[\[([^\]|]*)(?:\|[^\]]*)?\]\]/g, '$1').split(/[;\n]/)) add(name, 'field', row.id, collection.name);
     }
@@ -93,13 +92,14 @@ export function find({ store, options, me, names, organizations, answered }: Inp
   const maybe = new Set(titles.filter(({ at }) => !at).map(({ key }) => key));
   const known = new Set(organizations.flatMap(({ data }) => namesOf(data).map(keyOf)));
   const gone = new Set(answered.map(keyOf));
+  const partner = new Set(partners.map(keyOf));
   const own = organizations.map((item) => ({ id: item.id, names: namesOf(item.data), domains: new Set(namesOf(item.data).flatMap((name) => [...found.get(keyOf(name))?.domains ?? []])) }));
-  return [...found].filter(([key, { reasons }]) => !people.has(key) && !(maybe.has(key) && [...reasons.keys()].every((kind) => kind === 'field')) && !known.has(key) && !gone.has(key)).map(([, { spellings, reasons, domains: at }]) => {
+  return [...found].filter(([key, { reasons }]) => !people.has(key) && !(maybe.has(key) && [...reasons.keys()].every((kind) => kind === 'field')) && !known.has(key) && !gone.has(key)).map(([key, { spellings, reasons, domains: at }]) => {
     const [name = '', ...rest] = [...spellings].sort((a, b) => b[1] - a[1]).map(([spelling]) => spelling);
     const score = [...reasons].reduce((sum, [kind, { ids }]) => sum + WEIGHT[kind] * (kind === 'people' || kind === 'field' ? Math.min(ids.length, 5) : 1), 0);
-    return { score, name, rest, reasons, at };
-  }).sort((a, b) => b.score - a.score || (a.name < b.name ? -1 : 1)).slice(0, SHOWN).map(({ name, rest, reasons, at }) => ({
-    name, spellings: rest,
+    return { score, name, rest, reasons, at, said: partner.has(key) };
+  }).sort((a, b) => Number(b.said) - Number(a.said) || b.score - a.score || (a.name < b.name ? -1 : 1)).slice(0, SHOWN).map(({ name, rest, reasons, at, said }) => ({
+    name, spellings: rest, ...(said && { partner: true as const }),
     reasons: [...reasons].sort((a, b) => WEIGHT[b[0]] - WEIGHT[a[0]]).map(([kind, { ids, text }]) => (
       { kind, n: ids.length, ...(text && { text }), sources: ids.slice(0, SOURCES).flatMap((id) => sourceOf(store, store.getRecord(id)) ?? []) })),
     like: own.filter((item) => item.names.some((other) => alike(name, other)) || [...at].some((domain) => item.domains.has(domain))).map(({ id }) => id),

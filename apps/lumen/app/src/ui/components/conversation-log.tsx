@@ -38,7 +38,7 @@ export const ConversationLog = memo(function ConversationLog({ turns, until, ope
     return (
       <ChatAnswer key={turn.id} turn={turn} planTarget={disabled ? undefined : planTarget} threadId={threadId} actions={actions}
         last={open && index === turns.length - 1} fresh={freshTurnId === turn.id}
-        showTime={startsSession(turn.createdAt, turns[index - 1]?.createdAt)} quoted={quotes[index]}
+        showTime={startsSession(turn.createdAt, turns[index - 1]?.createdAt)} quoted={quotes[index]?.id} quotedMine={quotes[index]?.mine}
         foldAt={foldAt} trackViewed={trackViewed} canRetry={canRetry} disabled={disabled} />
     );
   });

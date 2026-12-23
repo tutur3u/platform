@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { ChatScope } from '../chat/types';
+import { changeConnects } from '../chat-changes/receipts';
 import type { LinkedRecord } from '../db/links';
 import type { RelationshipStore } from '../db/relationships';
 import type { Store } from '../db/store';
@@ -124,7 +125,7 @@ export class LearningService {
     const scope = turn ? this.scopeIds(turn.scope) : new Set<string>();
     return {
       mode: settings.mode, model: settings.model,
-      modelUsed: rows.some((row) => row.kind === 'marker'),
+      modelUsed: rows.some((row) => row.kind === 'marker' && row.key === 'model'),
       items: rows.filter((row) => row.kind !== 'marker').map((row) => this.view(row, scope)),
     };
   }
@@ -146,7 +147,9 @@ export class LearningService {
     }
     const candidates = this.candidates(turn.scope);
     const proposals = extractLearning(turn.question, candidates, (a, b) => this.relationships.linked(a, b));
-    this.insert(threadId, turnId, proposals, 'local');
+    // What the message changed is shown there, with its own Undo.
+    this.insert(threadId, turnId, proposals.filter(({ kind, payload }) => kind !== 'link' || !('sourceId' in payload)
+      || !changeConnects(this.db, turnId, payload.sourceId, payload.targetId)), 'local');
     if (auto && turn.latest && this.now() - turn.createdAt < AUTO_WINDOW_MS) {
       const rows = this.db.query(`SELECT * FROM learning_items WHERE turn_id = ? AND status = 'proposed' AND origin = 'local'
         AND auto_at IS NULL ORDER BY rowid`).all(turnId) as Row[];
@@ -174,7 +177,7 @@ export class LearningService {
     const kept = noneErased(this.store);
     const turn = this.turn(threadId, turnId);
     if (turn.archived) throw new LumenError('learning_stale', 409);
-    if (this.db.query("SELECT 1 FROM learning_items WHERE turn_id = ? AND kind = 'marker'").get(turnId)) return this.list(turnId);
+    if (this.db.query("SELECT 1 FROM learning_items WHERE turn_id = ? AND kind = 'marker' AND key = 'model'").get(turnId)) return this.list(turnId);
     const { provider, model, locale } = parsed.data;
     const prompt = modelPrompt(turn.question, locale ?? 'en');
     const reply = await this.generation.workspaceText({ provider, model, setting: modelSetting(this.store, 'ask'), kept, ...prompt, threadId, operation: 'process', effort: 'low' }, signal);

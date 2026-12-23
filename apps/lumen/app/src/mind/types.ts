@@ -1,10 +1,13 @@
 import type { LinkedRecord } from '../db/links';
 import type { Erased } from '../data/erase-types';
+import type { FinderModel } from '../review/types';
 
 export const LIBRARY = 'mind-library';
 export const PROFILES = 'mind-profile';
-/** The dataset of the organizations the person belongs to. They are ordinary records. */
+/** The dataset of the organizations the person belongs to or works with. They are ordinary records. */
 export const ORGANIZATIONS = 'mind-organizations';
+/** The field that says which other organization one is part of. */
+export const PARENT = 'parent';
 /** What the person says about themselves and their organizations. A model gets it apart from the records. */
 export const SAID: readonly string[] = [PROFILES, ORGANIZATIONS];
 export const ME = 'mind-profile-me';
@@ -43,6 +46,8 @@ export interface MindSettings {
   /** Whether it may read the person's chat messages as well, for suggested updates of facts. Off until turned on. */
   aiChats: boolean;
   aiDaily: number;
+  /** What background requests to cloud models may cost in a day, in US dollars. Null for no limit. */
+  aiDailyUsd: number | null;
 }
 
 export type SourceKind = 'folder' | 'zip' | 'upload';
@@ -54,6 +59,8 @@ export interface Source {
   path: string;
   name: string;
   paused: boolean;
+  /** Its records were deleted together. It stays paused until they are put back. */
+  undone: boolean;
   createdAt: number;
   scannedAt: number | null;
   error: string | null;
@@ -91,7 +98,16 @@ export interface MindStatus {
   total: number;
   lastPass: { at: number; ms: number; read: number; cut: number; linked: number } | null;
   nextPassAt: number | null;
-  ai: { usedToday: number; limit: number; state: 'off' | 'ready' | 'needs_model' | 'needs_key' | 'waiting'; lastError: string | null;
+  /** `summaryAt` is when the next summary may come, or null when nothing asks for one. */
+  ai: { summaryAt: number | null; usedToday: number; limit: number; state: 'off' | 'ready' | 'needs_model' | 'needs_key' | 'waiting'; lastError: string | null;
+    /** Ollama passed the model for summaries on to another computer when it was last asked, so nothing is sent and no summary comes. */
+    elsewhere: boolean;
+    /** Today's cost in US dollars, and how many of today's requests have no known cost. */
+    spent: number; unpriced: number;
+    /** Today's cost reached the limit, so no cloud model is asked again before tomorrow. */
+    costReached: boolean;
+    /** The models that read in the background: one for connections, one for everything else. Mostly the same one. */
+    models: { links: FinderModel | null; other: FinderModel | null };
     /** The provider the background would ask, whose saved key was not read yet in this run while `state` is `needs_key`. */
     provider: string | null };
   settings: MindSettings;
@@ -101,13 +117,81 @@ export interface MindStatus {
   erased: Erased;
 }
 
+/** made: as Lumen made it. changed: the person renamed it or brought it back since. gone: one of its records is deleted. */
+export type LinkState = 'made' | 'changed' | 'undone' | 'gone';
+
+/** One link Lumen made by itself. `id` is its event, `link` and `revision` the link as it is now. */
+export interface ImprovedLink {
+  id: number;
+  state: LinkState;
+  record: LinkedRecord | null;
+  other: LinkedRecord | null;
+  label: string;
+  reason: string | null;
+  link: string | null;
+  revision: number;
+}
+
+/** One pass that did something, or a day from before passes were kept apart (`day-…`). */
+export interface ImprovementRun {
+  id: string;
+  began: number;
+  ended: number;
+  last: number;
+  /** What a model read, by model, and what went wrong, by code. */
+  steps: { kind: 'suggested' | 'compared' | 'understood' | 'error'; count: number; detail: string | null }[];
+  /** The first of them. `total` counts all. */
+  links: ImprovedLink[];
+  total: number;
+  /** Links an undo of the whole run takes back. */
+  undoable: number;
+}
+
+/** What waits for the person's answer. */
+export interface ImproveSummary {
+  waiting: Record<'connect' | 'duplicate' | 'verify' | 'facts', number>;
+  /** The first records with something new about a fact, of `factRecords`. */
+  facts: { record: LinkedRecord; count: number }[];
+  factRecords: number;
+}
+
+/** What the undo of a run came to. `kept` were changed by the person since and stay. `gone` went with a deleted record before. */
+export interface Improved { undone: number; kept: number; gone: number }
+
+/** One thing that matters now, and the record it is about. */
+/** `since` is when a model last wrote it. A point can stay for a while without being written again. */
+export interface BriefPoint { topic: string; text: string; record?: string; since?: number }
+
 export interface Brief {
+  /** The whole summary as text. Versions before there were points show this. */
   text: string;
   questions: string[];
   steps: string[];
   model: string;
   ts: number;
   records: number;
+  /** Which version of a summary this is. Older versions of Lumen wrote none and look past it. */
+  form?: number;
+  /** Only in a summary of an older version: writing it again was tried, so it does not happen by itself a second time. */
+  tried?: boolean;
+  /** One sentence on what matters now, with its points. */
+  lead?: string;
+  points?: BriefPoint[];
+  locale?: 'en' | 'vi';
+  /** Which records were deleted when the model began, as a hash. */
+  gone?: string;
+  /** Questions the person put away, so that they are not asked again. */
+  away?: string[];
+}
+
+/** A summary as Home shows it. */
+export interface BriefView {
+  lead: string;
+  /** `day` comes from the record itself: when it is due, or when an event starts. A model never writes one. */
+  points: { topic: string; text: string; record: LinkedRecord | null; day?: { date: string; due: boolean } }[];
+  questions: string[];
+  model: string;
+  ts: number;
 }
 
 export type StepKind = 'profile' | 'source' | 'overdue' | 'soon' | 'repeat' | 'birthday' | 'goal' | 'links' | 'duplicates' | 'failed' | 'unlinked' | 'suggested' | 'facts';
@@ -120,8 +204,10 @@ export interface NextStep {
   /** The day it falls on. */
   date?: string;
   record: LinkedRecord | null;
-  /** The profile makes this one matter more. */
-  forYou: boolean;
+  /** The goal of the person it is about. */
+  goal?: string;
+  /** The record a suggested step is about. */
+  about?: LinkedRecord;
   score: number;
   /** The first source with a file or folder that could not be read. */
   source?: string;
@@ -151,7 +237,7 @@ export interface Overview {
   themes: Theme[];
   flows: { source: string; target: string; count: number }[];
   steps: NextStep[];
-  brief: Brief | null;
+  brief: BriefView | null;
   numbers: HomeNumbers;
   recent: (LinkedRecord & { updatedAt: number })[];
 }

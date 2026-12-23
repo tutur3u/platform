@@ -4,6 +4,10 @@ import { clampWidth, DEFAULT_SIZE, nextMode, parseSize } from '../src/ui/lib/rec
 import { plainStart } from '../src/domain/plain-text';
 import { RecordTrail } from '../src/ui/lib/record-trail';
 import { isAsOf } from '../src/ui/lib/record-values';
+import { statusSaysDone, withDone } from '../src/ui/lib/task-done';
+import { shownFields } from '../src/ui/components/record-fields';
+import { DEFAULT_COLLECTIONS } from '../src/domain/templates';
+import type { Collection, RecordData, StoredRecord } from '../src/ui/types';
 import { preferenceKey } from '../src/ui/preferences';
 
 describe('unsaved text', () => {
@@ -81,4 +85,32 @@ test('"Correct as of" is recognised by its key or its label', () => {
   expect(isAsOf({ key: 'as_of', label: 'Anything' })).toBe(true);
   expect(isAsOf({ key: 'x', label: 'Correct as of' })).toBe(true);
   expect(isAsOf({ key: 'date', label: 'Date' })).toBe(false);
+});
+
+describe('a finished task says so once', () => {
+  test('Done steps back only while the status says the same', () => {
+    expect(statusSaysDone('default-tasks', { status: 'done', done: true })).toBe(true);
+    expect(statusSaysDone('default-tasks', { status: 'todo', done: false })).toBe(true);
+    // Older records may lack one of them or disagree. Then both stay in sight.
+    const unlike: RecordData[] = [{ done: true }, { status: null, done: false }, { status: 'todo', done: true }, { status: 'done', done: false }];
+    for (const data of unlike) expect(statusSaysDone('default-tasks', data)).toBe(false);
+    expect(statusSaysDone('another', { status: 'done', done: true })).toBe(false);
+  });
+
+  test('the fields of a task leave Done out, unless it is open or says something else', () => {
+    const collection = { ...DEFAULT_COLLECTIONS.find((item) => item.id === 'default-tasks')!, createdAt: 0 } as unknown as Collection;
+    const keys = (data: RecordData, editing: string[] = []) => shownFields('details', { collection, record: { id: 'a', collectionId: collection.id, data } as StoredRecord, draft: { base: {}, values: {} }, editing: new Set(editing) }).map(({ key }) => key);
+    expect(keys({ title: 'a', status: 'done', done: true })).toEqual(['status']);
+    expect(keys({ title: 'a', status: 'done', done: true }, ['done'])).toEqual(['done', 'status']);
+    expect(keys({ title: 'a', status: 'todo', done: true })).toEqual(['done', 'status']);
+    expect(keys({ title: 'a', done: true })).toEqual(['done']);
+  });
+
+  test('a new status takes Done with it', () => {
+    expect(withDone('default-tasks', { status: 'todo' })).toEqual({ status: 'todo', done: false });
+    expect(withDone('default-tasks', { status: 'done' })).toEqual({ status: 'done', done: true });
+    expect(withDone('default-tasks', { status: 'todo', done: true })).toEqual({ status: 'todo', done: true });
+    expect(withDone('default-tasks', { title: 'a' })).toEqual({ title: 'a' });
+    expect(withDone('another', { status: 'todo' })).toEqual({ status: 'todo' });
+  });
 });

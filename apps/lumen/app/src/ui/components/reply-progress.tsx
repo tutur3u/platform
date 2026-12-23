@@ -1,111 +1,100 @@
-import { Brain, ChevronRight, ListChecks } from '@tuturuuu/icons/lucide';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
-import type { ActivityStep, ChatActivity, ChatThinking } from '../../chat/types';
+import { Brain } from '@tuturuuu/icons/lucide';
+import { useEffect, useRef, useState } from 'react';
+import type { ChatActivity, ChatThinking } from '../../chat/types';
 import { plainLines } from '../../domain/plain-text';
 import { useI18n } from '../i18n';
-import { StepList } from './chat-activity';
+import { finishedRows, headline, type LiveMessage, liveRows } from '../lib/step-rows';
+import { Fold, StepMark, StepRows, Ticking, useStepTime, useStepWords, type Who } from './step-rows';
 import './chat-activity.css';
 
-/** What happened, from the steps that ran. A number nobody measured is left out, not guessed. */
-export function useStepLine(steps: readonly ActivityStep[]) {
-  const { t, language } = useI18n();
-  const count = new Intl.NumberFormat(language);
-  const step = (kind: ActivityStep['kind']) => steps.find((item) => item.kind === kind);
-  const context = step('context');
-  const recall = step('recall');
-  const read = context?.count ?? 0;
-  const line = [
-    context?.of !== undefined && t(context.of === 1 ? 'activity.searchedOne' : 'activity.searchedMany', { n: count.format(context.of) }),
-    context && (!read ? t('activity.readNone') : context.of !== undefined ? t('activity.readOf', { n: count.format(read) })
-      : t(read === 1 ? 'activity.readOne' : 'activity.readMany', { n: count.format(read) })),
-    recall?.count && t('activity.usedMemory'),
-    step('outline') && t('activity.planned'),
-  ].filter(Boolean).join(' · ');
-  return line.charAt(0).toLocaleUpperCase(language) + line.slice(1);
-}
+/** Whether the steps were open while the answer was written. The stored answer then shows them open as well. */
+let leftOpen = false;
 
-/** One line of what Lumen did for an answer. It opens to every step with its time. */
-export function ReplySteps({ activity }: { activity: ChatActivity }) {
-  const { t } = useI18n();
-  const line = useStepLine(activity.steps);
-  if (!activity.steps.length) return null;
-  return (
-    <Fold icon={<ListChecks aria-hidden="true" />} label={line || t('activity.steps', { n: activity.steps.length })}>
-      <StepList steps={activity.steps} />
-      {activity.outline && <p><strong>{t('activity.checklist')}</strong>{activity.outline}</p>}
-      {activity.mode === 'summary' && !activity.summary && !activity.thinking && <p>{t('activity.unavailable')}</p>}
-    </Fold>
-  );
-}
+/** The least time between two things that a screen reader says about the steps. */
+const SAY_MS = 2_500;
 
-/** What is happening now, while nothing has been written yet or the answer grows. */
-export function LiveSteps({ steps, writing, thinking }: { steps: readonly ActivityStep[]; writing: boolean; thinking: boolean }) {
+/** One line of what Lumen did for an answer, with the time it took. It opens to every step with its own. */
+export function ReplySteps({ activity, who, fresh = false }: { activity: ChatActivity; who: Who; fresh?: boolean }) {
   const { t } = useI18n();
-  const done = useStepLine(steps);
-  const last = steps.at(-1)?.kind;
-  const now = writing || thinking ? '' : t(last === 'outline' ? 'activity.now.plan' : last === 'answer' || last === 'recall' ? 'activity.now.answer'
-    : last === 'context' || last === 'links' || last === 'left' ? 'activity.now.read' : 'activity.now.search');
-  const line = [done, now].filter(Boolean).join(' · ');
-  return line ? <p className="chat-now"><ListChecks aria-hidden="true" /><span>{line}</span></p> : null;
-}
-
-/** The model's thinking as it returned it, folded away. Nothing shows when none came back. */
-export function ReplyThinking({ activity }: { activity: ChatActivity }) {
-  const { t } = useI18n();
-  const seconds = useSeconds();
+  const words = useStepWords(who);
+  const time = useStepTime();
+  const [open] = useState(() => { const was = fresh && leftOpen; if (fresh) leftOpen = false; return was; });
+  const { parts, ms } = headline(activity);
   // Earlier answers stored only a summary, without its time.
-  const thinking: Omit<ChatThinking, 'ms'> & { ms?: number } | undefined = activity.thinking ?? (activity.summary ? { text: activity.summary, kind: 'summary' } : undefined);
-  if (!thinking?.text.trim()) return null;
+  const thinking = activity.thinking ?? (activity.summary ? { text: activity.summary, kind: 'summary' as const } : undefined);
+  const thoughts = thinking?.text.trim() ? <ThinkingText thinking={thinking} /> : undefined;
+  const count = activity.steps.length;
+  if (!count) return thoughts ? <Fold head={<><Brain aria-hidden="true" /><span className="truncate">{t('activity.thinking')}</span></>}>{thoughts}</Fold> : null;
+  const line = parts.length ? parts.map(words).join(' · ') : t(count === 1 ? 'activity.step' : 'activity.steps', { n: count });
   return (
-    <Fold icon={<Brain aria-hidden="true" />} label={thinking.ms === undefined ? t('activity.thinking') : t('activity.thoughtFor', { time: seconds(thinking.ms) })}>
-      <ThinkingText thinking={thinking} />
+    <Fold initiallyOpen={open} head={<><StepMark icon="read" state="done" /><span className="truncate">{ms === undefined ? line : `${line} · ${time(ms)}`}</span></>}>
+      <StepRows rows={finishedRows(activity)} who={who} thoughts={thoughts} />
+      {activity.outline && <p><strong>{t('activity.checklist')}</strong>{activity.outline}</p>}
+      {activity.mode === 'summary' && !thoughts && <p>{t('activity.unavailable')}</p>}
     </Fold>
   );
 }
 
-/** Follows the thinking while it arrives. Its time runs until the first word of the answer. */
-export function LiveThinking({ thinking, since, until }: { thinking: Pick<ChatThinking, 'text' | 'kind'>; since: number; until?: number }) {
+/** What is happening now, one row for each step. They fold into one line once words arrive, where the finished answer has its line too. */
+export function LiveSteps({ message, writing }: { message: LiveMessage & Who; writing: boolean }) {
+  const { thinking, progress } = message;
+  useEffect(() => { leftOpen = false; }, []);
+  const words = useStepWords(message);
+  const rows = liveRows(message);
+  const thoughts = thinking && <ThinkingText thinking={thinking} follow />;
+  const now = rows.find(({ state }) => state === 'running');
+  if (!now) return null;
+  if (!writing) return <StepRows rows={rows} who={message} live latest={thinking?.text} thoughts={thoughts} />;
+  return (
+    <Fold key="writing" className="chat-activity step-now" onOpen={(open) => { leftOpen = open; }}
+      head={<><StepMark icon={now.icon} state="running" /><span className="truncate">{words(now)}{progress && now.since !== undefined && <> · <Ticking since={now.since} /></>}</span></>}>
+      <StepRows rows={rows} who={message} thoughts={thoughts} />
+    </Fold>
+  );
+}
+
+/** How far an answer came that was stopped or failed. */
+export function EndedSteps({ message, failed }: { message: LiveMessage & Who; failed: boolean }) {
   const { t } = useI18n();
-  const seconds = useSeconds();
-  const [now, setNow] = useState(() => performance.now());
+  const words = useStepWords(message);
+  const time = useStepTime();
+  const rows = liveRows(message, failed);
+  const last = rows.findLast(({ state }) => state === 'failed' || state === 'stopped');
+  if (!last) return null;
+  return (
+    <Fold head={<><StepMark icon={last.icon} state={last.state} /><span className="truncate">
+      {[words(last), t(failed ? 'step.failed' : 'step.stopped'), ...(last.ms === undefined ? [] : [time(last.ms)])].join(' · ')}</span></>}>
+      <StepRows rows={rows} who={message} />
+    </Fold>
+  );
+}
+
+/** Says the step that began, and not each change of it: at most one every few seconds, and only the newest. */
+export function SpokenStep({ message }: { message: LiveMessage & Who }) {
+  const words = useStepWords(message);
+  const now = liveRows(message).find(({ state }) => state === 'running');
+  // The chat has said already that the question is on its way and records are read.
+  const text = now && ['wait', 'think', 'plan', 'write'].includes(now.icon) ? words(now) : '';
+  const [said, setSaid] = useState('');
+  const last = useRef(-Infinity);
   useEffect(() => {
-    if (until !== undefined) return;
-    const timer = setInterval(() => setNow(performance.now()), 1000);
-    return () => clearInterval(timer);
-  }, [until]);
-  const end = useRef<HTMLDivElement>(null);
-  useEffect(() => { const box = end.current; if (box) box.scrollTop = box.scrollHeight; }, [thinking.text]);
-  const time = seconds(Math.max(0, (until ?? now) - since));
-  return (
-    <Fold icon={<Brain aria-hidden="true" className={until === undefined ? 'chat-thinking-now' : undefined} />}
-      label={t(until === undefined ? 'activity.thinkingFor' : 'activity.thoughtFor', { time })}>
-      <ThinkingText ref={end} thinking={thinking} />
-    </Fold>
-  );
+    if (!text) return;
+    const timer = setTimeout(() => { last.current = performance.now(); setSaid(text); }, Math.max(0, last.current + SAY_MS - performance.now()));
+    return () => clearTimeout(timer);
+  }, [text]);
+  return <p role="status" className="sr-only">{said}</p>;
 }
 
-function ThinkingText({ ref, thinking }: { ref?: React.Ref<HTMLDivElement>; thinking: Pick<ChatThinking, 'text' | 'kind'> }) {
+/** The model's thinking as it returned it. `follow` keeps its end in view while it grows. */
+function ThinkingText({ thinking, follow = false }: { thinking: Pick<ChatThinking, 'text' | 'kind'>; follow?: boolean }) {
   const { t } = useI18n();
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (follow && box.current) box.current.scrollTop = box.current.scrollHeight; }, [follow, thinking.text]);
   return (
-    <div>
+    <div className="chat-activity">
       <p className="chat-thinking-kind">{t(thinking.kind === 'summary' ? 'activity.isSummary' : 'activity.isFull')}</p>
       {/* Plain words only: thinking never becomes links, images or HTML. */}
-      <div ref={ref} className="chat-thinking-text" tabIndex={0} role="group" aria-label={t('activity.thinking')}>{plainLines(thinking.text).join('\n')}</div>
+      <div ref={box} className="chat-thinking-text" tabIndex={0} role="group" aria-label={t('activity.thinking')}>{plainLines(thinking.text).join('\n')}</div>
     </div>
-  );
-}
-
-function useSeconds() {
-  const { t, language } = useI18n();
-  return (ms: number) => t('activity.s', { n: (ms / 1000).toLocaleString(language, { maximumFractionDigits: ms < 10_000 ? 1 : 0 }) });
-}
-
-function Fold({ icon, label, children }: { icon: ReactNode; label: string; children: ReactNode }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <details className="chat-activity" open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary>{icon}<span className="truncate">{label}</span><ChevronRight aria-hidden="true" className="chat-activity-arrow" /></summary>
-      {open && children}
-    </details>
   );
 }

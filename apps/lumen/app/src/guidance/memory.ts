@@ -14,6 +14,9 @@ export interface Saved { answers: Answer[]; advice?: SavedReplyOf }
 
 const PREFIX = 'guidance.';
 const KEPT = 200;
+/** What was dismissed for good stays, however much is answered after it. */
+const INSIGHT = 'insight:';
+const LASTING = 1_000;
 
 /** One setting per record, so opening a record reads only its own. */
 export class GuidanceMemory {
@@ -27,7 +30,8 @@ export class GuidanceMemory {
   write(id: string, saved: Saved) {
     const { store } = this;
     store.db.transaction(() => {
-      const answers = saved.answers.slice(-KEPT);
+      const lasting = saved.answers.filter(({ key }) => key.startsWith(INSIGHT));
+      const answers = [...lasting.slice(-LASTING), ...saved.answers.filter(({ key }) => !key.startsWith(INSIGHT)).slice(-KEPT)];
       store.setSetting(PREFIX + id, answers.length || saved.advice ? JSON.stringify({ ...saved, answers }) : null);
       // Nothing said about a record outlives it.
       store.db.query(`DELETE FROM meta WHERE key GLOB 'setting.${PREFIX}*' AND NOT EXISTS (

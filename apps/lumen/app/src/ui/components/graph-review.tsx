@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, ArrowRight, MessageSquare, Undo2, X } from '@tuturuuu/icons/lucide';
 import { Badge } from '@tuturuuu/ui/badge';
 import { Button } from '@tuturuuu/ui/button';
@@ -6,8 +7,10 @@ import { toast } from '@tuturuuu/ui/sonner';
 import { type ReactNode, useMemo, useState } from 'react';
 import { plainText } from '../../domain/plain-text';
 import { type Kind, KINDS, type Suggestion } from '../../review/types';
+import { ApiError } from '../api';
 import { useOpenChat } from '../chat-api';
 import type { Review } from '../graph-review';
+import { sourceRecordsQuery } from '../import-api';
 import { useI18n } from '../i18n';
 import { relationshipApi, useInvalidateLinks } from '../learning-api';
 import { type End, firstRows, groupRows, type LinkRow } from '../lib/graph-links';
@@ -27,10 +30,14 @@ const MOST = 50;
 const LABEL_MAX = 60;
 
 /** Every link and every suggestion as a list: read why it is there, name it, keep it or turn it down. */
-export function GraphReview({ review, kind, onKind, saved, find, collection, names, order, onOpen }: {
+export function GraphReview({ review, kind, onKind, source, onSource, saved: links, find, collection, names, order, onOpen }: {
   review: Review;
   kind: ReviewKind;
   onKind: (kind: ReviewKind) => void;
+  /** The id of a folder or zip: only what is about its records is listed. */
+  source?: string;
+  /** Takes that away again. */
+  onSource: () => void;
   saved: LinkRow[];
   find: string;
   collection: string;
@@ -48,9 +55,20 @@ export function GraphReview({ review, kind, onKind, saved, find, collection, nam
   const [pair, setPair] = useState<string>();
   const [asking, setAsking] = useState(false);
   const chat = useOpenChat();
-  const all = report.data?.items ?? [];
-  const rows = useMemo(() => kind === 'saved' ? saved : (report.data?.items ?? []).filter((item) => item.kind === kind)
-    .map((item): LinkRow => ({ key: item.key, left: item.left, right: item.right, type: item.label, suggestion: item })), [kind, report.data, saved]);
+  const from = useQuery({ ...sourceRecordsQuery(source ?? ''), enabled: Boolean(source) });
+  // After a failed read the old answer is still there, but the page lists nothing then, and nothing may act on it.
+  const failed = source ? from.isError : false;
+  const gone = from.error instanceof ApiError && from.error.code === 'not_found';
+  // Until the records of the source are known nothing is listed, so nothing else can be taken for its own.
+  const mine = useMemo(() => {
+    if (!source) return undefined;
+    const ids = new Set(failed ? [] : from.data?.ids);
+    return ({ left, right }: { left: End; right: End }) => ids.has(left.id) || ids.has(right.id);
+  }, [source, failed, from.data]);
+  const saved = useMemo(() => mine ? links.filter(mine) : links, [links, mine]);
+  const all = useMemo(() => { const items = report.isError ? [] : report.data?.items ?? []; return mine ? items.filter(mine) : items; }, [report.isError, report.data, mine]);
+  const rows = useMemo(() => kind === 'saved' ? saved : all.filter((item) => item.kind === kind)
+    .map((item): LinkRow => ({ key: item.key, left: item.left, right: item.right, type: item.label, suggestion: item })), [kind, all, saved]);
   const needle = find.trim().toLowerCase();
   const finder = useFindConnections(collection ? [collection] : []);
   const reader = finder.status.data;
@@ -58,23 +76,25 @@ export function GraphReview({ review, kind, onKind, saved, find, collection, nam
   // Before a model has read anything, a zero is not a result.
   const unread = !read;
   // With nothing to list, what a run would do, does or did takes the whole page.
-  const alone = kind !== 'saved' && !rows.length && !report.isPending && !report.isError;
+  const alone = kind !== 'saved' && !source && !rows.length && !report.isPending && !report.isError;
   const shown = useMemo(() => needle ? rows.filter(({ left, right, type, suggestion }) =>
     `${left.title}\n${right.title}\n${suggestion?.reason ?? ''}\n${type}`.toLowerCase().includes(needle)) : rows, [rows, needle]);
   const groups = useMemo(() => groupRows(shown, by), [shown, by]);
   const page = firstRows(groups, size);
-  const listed = new Map(shown.flatMap((row) => row.suggestion ? [[row.key, row.suggestion] as const] : []));
+  // Only what is in the list can be chosen, saved or dismissed, not what is still behind "Show more".
+  const listed = new Map(page.flatMap((group) => group.rows).flatMap((row) => row.suggestion ? [[row.key, row.suggestion] as const] : []));
   const chosen = selected.filter((key) => listed.has(key));
   const sure = [...listed.values()].filter(isSure).slice(0, MOST).map((item) => item.key);
   const known = useMemo(() => {
     const counts = new Map<string, number>();
-    for (const { direct } of saved) if (direct?.label) counts.set(direct.label, (counts.get(direct.label) ?? 0) + 1);
+    for (const { direct } of links) if (direct?.label) counts.set(direct.label, (counts.get(direct.label) ?? 0) + 1);
     const common = [...counts].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([label]) => label);
     return [...new Set([...common, t('net.mentions'), t('review.label.part'), t('review.label.about'), t('review.label.works'), t('review.label.supports')])];
-  }, [saved, t]);
+  }, [links, t]);
 
   const labelOf = (key: string) => labels[key] ?? listed.get(key)?.label ?? '';
   const clear = () => { setSelected([]); setShared(''); };
+  if (selected.length && (failed || report.isError)) clear();
   const run = (action: 'apply' | 'dismiss', keys: string[]) =>
     act({ action, keys, ...(action === 'apply' && { labels: keys.map((key) => labelOf(key).trim().slice(0, LABEL_MAX)) }) }, clear);
   const toggle = (keys: string[], on: boolean) =>
@@ -111,11 +131,16 @@ export function GraphReview({ review, kind, onKind, saved, find, collection, nam
           </div>
         </div>
       </div>
-      {kind !== 'saved' && <FindConnections finder={finder} alone={alone} />}
+      {source && <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b px-3 py-1.5 text-sm" data-review-source="">
+        {failed ? <p role="alert" className="min-w-0">{gone ? t('review.sourceGone') : `${errorMessage(from.error)} ${t('review.sourceFailed')}`}</p>
+          : <p role="status" className="min-w-0 truncate" title={from.data?.name}>{from.data && t('review.sourceOnly', { name: from.data.name })}</p>}
+        <Button size="sm" variant="ghost" className="ml-auto h-7" onClick={() => { clear(); setSize(PAGE); onSource(); }}><X aria-hidden="true" />{t('review.sourceAll')}</Button>
+      </div>}
+      {kind !== 'saved' && !source && <FindConnections finder={finder} alone={alone} />}
       {!alone && <div className="min-h-0 flex-1 overflow-y-auto">
         {kind !== 'saved' && report.isError ? <div role="alert" className="flex items-center gap-3 p-4">{errorMessage(report.error)}<Button size="sm" variant="outline" onClick={() => void report.refetch()}>{t('app.retry')}</Button></div>
-          : kind !== 'saved' && report.isPending ? <Loading srLabel={t('review.pending')} className="p-4" />
-            : !page.length ? <p className="py-14 text-center text-muted-foreground text-sm">{t(kind === 'saved' ? 'review.noLinks' : 'review.none')}</p>
+          : (kind !== 'saved' && report.isPending) || (source && from.isPending) ? <Loading srLabel={t('review.pending')} className="p-4" />
+            : failed ? null : !page.length ? <p className="py-14 text-center text-muted-foreground text-sm">{t(kind === 'saved' ? 'review.noLinks' : 'review.none')}</p>
               : page.map((group) => {
                 const keys = group.rows.flatMap((row) => row.suggestion ? [row.key] : []);
                 const picked = keys.filter((key) => chosen.includes(key)).length;
@@ -148,12 +173,12 @@ export function GraphReview({ review, kind, onKind, saved, find, collection, nam
               })}
         {size < shown.length && <Button className="m-3" variant="outline" onClick={() => setSize(size + PAGE)}>{t('review.more')} ({shown.length - size})</Button>}
       </div>}
-      {(undo || (kind !== 'saved' && (!alone || !unread))) && (
+      {(undo || (kind !== 'saved' && (source ? shown.length > 0 || report.data?.truncated : !alone || !unread))) && (
         <footer className="flex flex-wrap items-center gap-2 border-t p-3 pr-20">
           {kind !== 'saved' && shown.length > 0 && <Button size="sm" variant="ghost" disabled={busy}
             onClick={() => chosen.length ? clear() : toggle(page.flatMap((group) => group.rows.map((row) => row.key)), true)}>{t(chosen.length ? 'review.clear' : 'review.choose')}</Button>}
           {undo && <Button size="sm" variant="ghost" disabled={busy} onClick={undo.run}><Undo2 aria-hidden="true" />{t('review.undoLast', { n: undo.n })}</Button>}
-          {kind !== 'saved' && <span className="text-muted-foreground text-xs">{reader && t('review.scanned', { n: read ?? 0, all: reader.all })} {report.data?.truncated && t('review.partial')}</span>}
+          {kind !== 'saved' && <span className="text-muted-foreground text-xs">{!source && reader && t('review.scanned', { n: read ?? 0, all: reader.all })} {report.data?.truncated && t('review.partial')}</span>}
           <div className="ml-auto flex flex-wrap items-center gap-2">
             {chosen.length > 0 && kind === 'connect' && <SuggestInput options={known} value={shared} maxLength={LABEL_MAX} className="h-8 w-56" placeholder={t('review.labelAll', { n: chosen.length })}
               aria-label={t('review.labelAll', { n: chosen.length })}
@@ -176,7 +201,7 @@ const isSure = (item: Suggestion) => item.confidence === 'clear';
 function RecordName({ end, names, order, onOpen }: { end: End; names: Map<string, string>; order: string[]; onOpen: (id: string) => void }) {
   const { t } = useI18n();
   return (
-    <button type="button" title={end.title} onClick={() => onOpen(end.id)} className="flex min-w-0 max-w-full items-center gap-1.5 rounded text-left hover:underline focus-visible:ring-2 focus-visible:ring-ring">
+    <button type="button" title={end.title} onClick={() => onOpen(end.id)} className="flex min-w-0 max-w-full items-center gap-1.5 rounded text-left hover:underline">
       <CollectionMark order={order} id={end.collectionId} className="size-3.5" />
       <span className="min-w-0 truncate font-medium">{end.title || t('records.untitled')}</span>
       <span className="hidden shrink-0 font-normal text-muted-foreground text-xs sm:inline">{names.get(end.collectionId)}</span>

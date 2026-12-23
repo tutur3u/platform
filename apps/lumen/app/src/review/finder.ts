@@ -28,7 +28,7 @@ type Services = {
   meaning?: (id: string, limit: number) => string[];
   locale: () => 'en' | 'vi';
   /** After each saved request, for links that may be made without asking. */
-  saved?: () => void;
+  saved?: (startedAt: number) => void;
   now?: () => number;
 };
 type Snapshot = ReturnType<typeof readRecords>;
@@ -44,8 +44,12 @@ export class ConnectionFinder {
   private readonly ideas: Ideas;
   private readonly old: OldDismissals;
   private readonly now: () => number;
-  private run?: { stop: AbortController; progress: FinderProgress; done: Promise<void> };
-  private last: FinderResult | null = null;
+  private run?: { stop: AbortController; model: FinderModel; progress: FinderProgress; done: Promise<void> };
+  /** How the last run a person started ended. */
+  last: FinderResult | null = null;
+  get busy() { return Boolean(this.run); }
+  /** The run going on now, without a look at the records. */
+  get going() { return this.run && { progress: this.run.progress, model: this.run.model }; }
   /** One request at a time, whoever asks. */
   private turn: Promise<unknown> = Promise.resolve();
   /** Background tries per text, so a record no model can read does not hold up the others. */
@@ -113,7 +117,7 @@ export class ConnectionFinder {
       (error) => finish(error && !progress.done ? 'failed' : 'done', error),
       (error) => finish(stop.signal.aborted ? 'cancelled' : 'failed', stop.signal.aborted ? null : error instanceof LumenError ? error.code : 'generation_failed')
     ).finally(() => { this.run = undefined; });
-    this.run = { stop, progress, done };
+    this.run = { stop, model, progress, done };
   }
 
   cancel() { this.run?.stop.abort(); }
@@ -157,7 +161,7 @@ export class ConnectionFinder {
         progress.found += saved.found;
         // An edit made during the request leaves its record unread. The next run takes it.
         for (const { id } of batch.fresh) if (wanted.delete(id) && !saved.changed.has(id)) progress.done += 1;
-        this.services.saved?.();
+        this.services.saved?.(progress.startedAt);
       } catch (error) {
         signal.throwIfAborted();
         problem = error instanceof LumenError ? error.code : 'generation_failed';
@@ -181,7 +185,7 @@ export class ConnectionFinder {
   }
 
   /** One background request. The caller has checked consent and the daily limit, and says whether the person asked for it now. Null when nothing waits. */
-  async once(signal: AbortSignal, asks = false) {
+  async once(signal: AbortSignal, asks = false, charged?: (costUsd: number | null, about: number | null) => void, within?: () => void) {
     const model = this.background();
     const backlog = this.backlog();
     if (!model || !backlog.length) return null;
@@ -190,12 +194,13 @@ export class ConnectionFinder {
       watched();
       const now = this.background();
       if (!now || !same(now, model)) throw new LumenError(now ? 'suggest_model_changed' : 'suggest_no_model', 409);
+      within?.();
     };
     const snapshot = readRecords(this.services.store);
     const count = (record: Source) => this.tries.get(record.id + record.hash) ?? 0;
     const batch = await this.batch(backlog.sort((a, b) => count(a) - count(b)).map((record) => record.id), snapshot, this.room(model, this.share));
     try {
-      const saved = await this.queued(() => this.ask(model, still, batch, signal, undefined, false, asks));
+      const saved = await this.queued(() => this.ask(model, still, batch, signal, undefined, false, asks, false, charged));
       this.share = Math.min(1, this.share * 2);
       return { records: batch.fresh.length, found: saved.found, model: model.model };
     } catch (error) {
@@ -283,7 +288,7 @@ export class ConnectionFinder {
     return [...checks.values()];
   }
 
-  private async ask(model: FinderModel, still: () => void, batch: Reading, signal: AbortSignal, only: readonly string[] | undefined, wait: boolean, asks: boolean, moreRoom = false, charged?: (costUsd: number | null) => void) {
+  private async ask(model: FinderModel, still: () => void, batch: Reading, signal: AbortSignal, only: readonly string[] | undefined, wait: boolean, asks: boolean, moreRoom = false, charged?: (costUsd: number | null, about: number | null) => void) {
     const { store, relationships, generation } = this.services;
     signal.throwIfAborted();
     // A reason may quote any record in the request, so nothing is asked or kept once one of them may be gone for good.

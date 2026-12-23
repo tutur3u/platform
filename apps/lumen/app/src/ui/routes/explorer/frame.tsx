@@ -7,8 +7,10 @@ import { cn } from '@tuturuuu/utils/format';
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AddData, type IntakeDraft } from '../../components/add-data';
 import { Page } from '../../components/page';
+import { useTakeDropped } from '../../components/source-intake';
 import { useI18n } from '../../i18n';
-import { droppedFiles } from '../../lib/import-files';
+import { droppedItems, hasSources } from '../../lib/dropped-items';
+import { droppedFiles, MAX_FILES } from '../../lib/import-files';
 import { sourcesQuery } from '../../mind-api';
 import type { FrameSearch } from './search';
 import { DatasetMenu, tabClass, tabOff, tabOn, type ListView } from './dataset-menu';
@@ -17,6 +19,7 @@ import { StatusStrip } from './status-strip';
 const TABS = [
   { id: 'sources', to: '/explorer/sources', label: 'auto.sources' },
   { id: 'activity', to: '/explorer/activity', label: 'ex.activity' },
+  { id: 'improve', to: '/explorer/improve', label: 'improve.tab' },
 ] as const;
 export type ExplorerTab = 'records' | (typeof TABS)[number]['id'];
 
@@ -33,6 +36,7 @@ export function ExplorerFrame({ tab, collection, view, search, intake, fill = fa
   const { t, errorMessage } = useI18n();
   const navigate = useNavigate();
   const [draft, setDraft] = useState<IntakeDraft>();
+  const take = useTakeDropped();
   const problems = useQuery(sourcesQuery).data?.sources.filter((source) => source.files.failed || (source.error && source.error !== 'mind_truncated')).length ?? 0;
   const update = (part: FrameSearch) => void navigate({ to: '.', search: (before) => ({ ...before, ...part }), replace: true });
   const ready = intake && !draft && !search.add && !search.autopilot;
@@ -62,19 +66,26 @@ export function ExplorerFrame({ tab, collection, view, search, intake, fill = fa
       onDrop={(event) => {
         if (!ready || event.defaultPrevented || !event.dataTransfer.types.includes('Files')) return;
         event.preventDefault();
-        void droppedFiles(event.dataTransfer).then((files) => setDraft({ files }), (error) => toast.error(errorMessage(error)));
+        // Whole folders and zips are sources. Their page shows how far each is.
+        if (hasSources(event.dataTransfer)) {
+          void take(droppedItems(event.dataTransfer));
+          void navigate({ to: '/explorer/sources' });
+          return;
+        }
+        void droppedFiles(event.dataTransfer, () => toast.warning(t('read.fifty', { n: MAX_FILES }), { duration: 20_000 })).then((files) => setDraft({ files }), (error) => toast.error(errorMessage(error)));
       }}>
-      <Page className={cn('flex flex-col gap-4', fill ? 'h-full' : 'pb-24 md:pb-24')}>
+      <Page steady className={cn('flex flex-col gap-4', fill ? 'h-full' : 'pb-24 md:pb-24')}>
         <header className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2">
           <h1 className="mr-auto font-semibold text-2xl tracking-tight">{t('nav.explorer')}</h1>
-          <Button size="sm" className="h-9 sm:order-2" variant={collection ? 'outline' : 'default'} onClick={() => setDraft({})}><Plus aria-hidden="true" />{t('data.add')}</Button>
+          {/* Filled or outlined, it has a border, so it is equally wide. */}
+          <Button size="sm" className={cn('h-9 sm:order-2', !collection && 'border border-transparent')} variant={collection ? 'outline' : 'default'} onClick={() => setDraft({})}><Plus aria-hidden="true" />{t('data.add')}</Button>
           <StatusStrip open={search.autopilot === true} onOpenChange={(open) => update({ autopilot: open || undefined })} />
         </header>
         <nav aria-label={t('nav.explorer')} className="flex shrink-0 gap-5 border-b">
           <DatasetMenu here={tab === 'records'} collection={collection} view={view} />
           {TABS.map(({ id, to, label }) => (
             <Link key={id} to={to} aria-current={tab === id ? 'page' : undefined}
-              className={cn(tabClass, 'gap-1.5 rounded-t-sm pb-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', tab === id ? tabOn : tabOff)}>
+              className={cn(tabClass, 'gap-1.5 rounded-t-sm pb-2', tab === id ? tabOn : tabOff)}>
               {t(label)}
               {id === 'sources' && problems > 0 && <span className="rounded-md bg-destructive/10 px-1.5 text-destructive text-xs tabular-nums" title={t('ex.problems', { n: problems })}>
                 <span aria-hidden="true">{problems}</span><span className="sr-only">{t('ex.problems', { n: problems })}</span></span>}

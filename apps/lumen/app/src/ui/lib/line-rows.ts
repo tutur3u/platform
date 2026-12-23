@@ -11,9 +11,9 @@ export interface Row { id: number; raw: string; end: string; hidden?: boolean; f
 let last = 0;
 const row = (raw: string, end: string): Row => ({ id: ++last, raw, end });
 
-/** A text in rows, always with one to write in. */
-export function cutRows(text: string): Row[] {
-  const parts = text.split(/(\r\n|\r|\n)/);
+/** A text in rows, always with one to write in. `names` can also be apart by a semicolon, which stays as it is written. */
+export function cutRows(text: string, names = false): Row[] {
+  const parts = text.split(names ? /([ \t]*;[ \t]*|\r\n|\r|\n)/ : /(\r\n|\r|\n)/);
   const rows: Row[] = [];
   for (let at = 0; at < parts.length; at += 2) {
     const raw = parts[at]!;

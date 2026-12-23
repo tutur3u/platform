@@ -4,7 +4,7 @@ import type { Apply, Undo } from '../../guidance/types';
 import type { NextStep } from '../../mind/types';
 import { api } from '../api';
 import { useI18n } from '../i18n';
-import { stepAction, useMindAction, useMindChanged } from '../mind-api';
+import { useMindAction, useMindChanged } from '../mind-api';
 
 /** Acts on one step from Home. Dated work goes through the guidance of its record, so both agree on what was answered. */
 export function useStepActions() {
@@ -17,6 +17,7 @@ export function useStepActions() {
     onError: (error) => { toast.error(errorMessage(error)); },
     onSettled: changed,
   });
+  const put = (key: string, restore: boolean, onSuccess?: () => void) => action.mutate({ path: 'steps', body: { key, restore } }, { onSuccess });
   return {
     busy: send.isPending || action.isPending,
     apply: (id: string, body: Apply, done: string) => send.mutate({ id, path: 'apply', body }, {
@@ -26,8 +27,11 @@ export function useStepActions() {
       const { fact, record } = step;
       const hide = (restore: boolean, onSuccess?: () => void) => fact && record
         ? send.mutate({ id: record.id, path: 'dismiss', body: { keys: [fact.key], restore } }, { onSuccess })
-        : action.mutate(stepAction(step, restore), { onSuccess });
+        : put(step.key, restore, onSuccess);
       hide(false, () => toast(t('mind.later'), { action: { label: t('mind.undo'), onClick: () => hide(true) } }));
     },
+    /** A question of the summary. It does not come back. */
+    dismissQuestion: (question: string) => put(`question:${question}`, false, () =>
+      toast(t('home.questionGone'), { action: { label: t('mind.undo'), onClick: () => put(`question:${question}`, true) } })),
   };
 }

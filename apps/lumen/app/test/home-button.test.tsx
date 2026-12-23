@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import type { ChatDetail, ChatStreamEvent, ChatTurn } from '../src/chat/types';
-import { browserPage, eventually, rest } from './browser-page';
+import { browserPage, clearWindow, eventually, rest } from './browser-page';
 
 const thread = { id: '7f0c6f0e-0000-4000-8000-000000000011', title: '', pinned: false, scope: { kind: 'all' as const }, provider: null, model: null, createdAt: 1, updatedAt: 1 };
 const detail: ChatDetail = { studio: [], usage: { requests: 0 } as ChatDetail['usage'], thread, turns: [] };
@@ -42,7 +42,7 @@ test('the round button stands back while the question box of Home is in view, an
   } });
   const [{ createRoot }, { useSyncExternalStore }, query, router, { CaptureBubble }, { QuestionBox }, { I18nProvider }, { TooltipProvider }, bubble] = await Promise.all([
     import('react-dom/client'), import('react'), import('@tanstack/react-query'), import('@tanstack/react-router'), import('../src/ui/components/capture-bubble'),
-    import('../src/ui/routes/home'), import('../src/ui/i18n'), import('@tuturuuu/ui/tooltip'), import('../src/ui/bubble'),
+    import('../src/ui/routes/home/question-box'), import('../src/ui/i18n'), import('@tuturuuu/ui/tooltip'), import('../src/ui/bubble'),
   ]);
   let home = true;
   let changed = () => {};
@@ -66,7 +66,7 @@ test('the round button stands back while the question box of Home is in view, an
   const minimize = async () => { send(element.querySelector('button[aria-label="Minimize"]'), 'click'); await rest(); };
   try {
     // Every test file in one run shares the window. Another one may have left it open, with something said in it.
-    bubble.openBubble('');
+    bubble.openSmall('');
     await eventually(() => Boolean(element.querySelector('.chat-window')));
     element.querySelector('button[aria-label="New chat"]')?.dispatchEvent(new page.Event('click', { bubbles: true, cancelable: true }));
     bubble.closeBubble();
@@ -83,8 +83,8 @@ test('the round button stands back while the question box of Home is in view, an
     await scroll!(true);
     expect(shown()).toBe(false);
 
-    // The shortcut and the menu open the window this way. Closing it leads to the box, which stands for the button.
-    bubble.openBubble();
+    // Closing the small window leads to the box, which stands for the button.
+    bubble.openSmall();
     await eventually(() => Boolean(element.querySelector('.chat-window')));
     focused.length = 0;
     await minimize();
@@ -100,9 +100,11 @@ test('the round button stands back while the question box of Home is in view, an
     await rest();
     expect(shown()).toBe(false);
 
+    // Words that wait are in the box itself.
     bubble.setBubbleDraft('Buy tea');
     await rest();
-    expect(shown()).toBe(true);
+    expect(shown()).toBe(false);
+    expect(element.querySelector('[aria-haspopup="dialog"]')!.textContent).toContain('Buy tea');
     bubble.setBubbleDraft(' ');
     await rest();
     expect(shown()).toBe(false);
@@ -114,7 +116,7 @@ test('the round button stands back while the question box of Home is in view, an
     await go(true);
     expect(shown()).toBe(false);
 
-    bubble.openBubble('What is due this week?');
+    bubble.openSmall('What is due this week?');
     await eventually(() => Boolean(element.querySelector('form')));
     send(element.querySelector('form'), 'submit');
     await eventually(() => Boolean(emit));
@@ -128,17 +130,18 @@ test('the round button stands back while the question box of Home is in view, an
     emit!({ type: 'done', detail });
     await eventually(() => Boolean(round()?.querySelector('.bg-info')));
     expect(shown()).toBe(true);
-    // Read, but still there to go back to.
-    bubble.openBubble();
+    // Read. The box leads back to the same chat.
+    bubble.openSmall();
     await eventually(() => Boolean(element.querySelector('.chat-window')));
     await minimize();
     send(round(), 'focusout');
     await rest();
     expect(round()!.querySelector('.bg-info')).toBeNull();
-    expect(shown()).toBe(true);
+    expect(shown()).toBe(false);
   } finally {
     app.unmount();
     await rest();
+    await clearWindow(thread.id);
     client.clear();
     proto.focus = before.focus;
     proto.getBoundingClientRect = before.rect;

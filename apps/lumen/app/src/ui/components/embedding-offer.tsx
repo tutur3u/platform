@@ -35,7 +35,7 @@ export function EmbeddingOffer({ provider, model }: { provider: ProviderInfo & {
     <div className="space-y-2 px-4 py-2 text-sm">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <Tooltip>
-          <TooltipTrigger asChild><span tabIndex={0} className="min-w-0 flex-1 rounded-sm text-muted-foreground focus-visible:outline-2">{t('offer.line', { name })}</span></TooltipTrigger>
+          <TooltipTrigger asChild><span tabIndex={0} className="min-w-0 flex-1 rounded-sm text-muted-foreground">{t('offer.line', { name })}</span></TooltipTrigger>
           <TooltipContent>{t('offer.why')}</TooltipContent>
         </Tooltip>
         <Button size="sm" variant="outline" className="h-7" disabled={working} onClick={() => setAsking(true)}>{t('offer.switch')}</Button>

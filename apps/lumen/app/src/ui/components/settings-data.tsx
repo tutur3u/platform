@@ -102,7 +102,7 @@ export function DataSection() {
         <Setting icon={Folder} label={t('settings.dataDir')} hint={t('data.dirHint')}>
           <code className="min-w-0 max-w-64 truncate rounded bg-muted px-2 py-1 font-mono text-xs" title={dataDir}>{dataDir}</code>
           <IconButton label={t('data.copyPath')} icon={Copy}
-            onClick={() => void copyText(dataDir).then(() => toast.success(t('data.copiedPath')), () => toast.error(t('error.clipboard')))} />
+            onClick={() => void copyText(dataDir).then((copied) => copied ? toast.success(t('data.copiedPath')) : toast.error(t('error.clipboard')))} />
         </Setting>
         <Setting icon={Archive} label={t('data.researchExport')} hint={t('data.researchExportHint')}>
           <Button variant="outline" size="sm" disabled={archive.isPending} onClick={() => archive.mutate()}>

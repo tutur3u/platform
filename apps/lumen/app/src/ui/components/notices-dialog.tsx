@@ -27,7 +27,7 @@ export function NoticesDialog() {
         </DialogHeader>
         {notices.data ? (
           // Focusable, so the keyboard can scroll it.
-          <pre tabIndex={0} role="region" aria-label={t('about.notices')} className="min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words rounded-lg border bg-muted/40 p-3 font-mono text-xs focus-visible:outline-2 focus-visible:outline-ring">{notices.data}</pre>
+          <pre tabIndex={0} role="region" aria-label={t('about.notices')} className="min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words rounded-lg border bg-muted/40 p-3 font-mono text-xs">{notices.data}</pre>
         ) : notices.isError ? (
           <div role="alert" className="flex flex-wrap items-center gap-3 text-sm">
             <p>{t('about.noticesFailed')}</p>

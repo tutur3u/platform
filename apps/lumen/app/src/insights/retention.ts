@@ -4,6 +4,7 @@ import { archiveResponse } from '../data/archive';
 import { unnamedFiles } from '../data/named-files';
 import { archiveJson } from '../data/research-export';
 import type { AuditStore } from '../audit/store';
+import { passOnChats } from '../chat/kin';
 import { forgetRepeatAnswers } from '../chat/repeat-answers';
 import type { RawStore } from '../data/raw-store';
 import type { Store } from '../db/store';
@@ -211,7 +212,9 @@ export class RetentionService {
       return this.db.transaction(() => {
         const old = this.db.query('SELECT id FROM chat_threads WHERE updated_at < ?').all(cutoff) as { id: string }[];
         for (const { id } of old) forgetChatFacts(this.db, id);
+        const settle = passOnChats(this.db, old.map(({ id }) => id));
         const { changes } = this.db.query('DELETE FROM chat_threads WHERE updated_at < ?').run(cutoff);
+        settle();
         if (old.length) forgetRepeatAnswers(this.store);
         return changes;
       }).immediate();

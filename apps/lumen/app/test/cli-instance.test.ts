@@ -16,7 +16,7 @@ test('start publishes a private PID record and upgrade restarts the real process
   const run = upgradeRuntime(home, env);
   let replacement: Instance | null = null;
   try {
-    const deadline = performance.now() + 10_000;
+    const deadline = performance.now() + 60_000; // Starting from source builds the pages first, which takes long on a busy computer.
     let record = readInstance(home);
     while (!record && initial.exitCode === null && performance.now() < deadline) {
       await Bun.sleep(30);
@@ -48,4 +48,4 @@ test('start publishes a private PID record and upgrade restarts the real process
     await initial.exited;
     cleanup();
   }
-}, 20_000);
+}, 120_000);

@@ -6,6 +6,7 @@ import { findRecords } from '../lib/graph-filter';
 import type { GraphContent, GraphNode } from '../lib/graph-layout';
 import type { PathStep } from '../lib/graph-path';
 import { CollectionMark } from './collection-mark';
+import { tip } from './graph-row';
 import { GraphSearch } from './graph-search';
 
 /** The way from one record to another over the graph: choose the other end, then read the links between them. */
@@ -44,7 +45,7 @@ export function GraphPathBar({ from, to, path, nodes, filtered, order, names, la
   return (
     <div ref={bar} role="group" tabIndex={-1} aria-label={t('graph.path')} data-slot="floating-bar" data-graph-path={to ? path ? steps : 'none' : 'pick'}
       onKeyDown={(event) => { if (event.key === 'Escape' && !event.defaultPrevented) { onClose(); event.preventDefault(); event.stopPropagation(); } }}
-      className="flex min-w-0 items-center gap-(--bar-gap) rounded-(--radius-bar) bg-background p-(--bar-padding) text-sm shadow-elevation-2 outline-none ring-1 ring-border focus-visible:ring-2 focus-visible:ring-ring">
+      className="flex min-w-0 items-center gap-(--bar-gap) rounded-(--radius-bar) bg-background p-(--bar-padding) text-sm shadow-elevation-2 outline-none ring-1 ring-border">
       <Route aria-hidden="true" className="ms-1.5 size-4 shrink-0 text-muted-foreground max-sm:hidden" />
       {!to ? <>
         <span className="flex min-w-0 max-w-44 items-center gap-1.5 px-1.5 font-medium" title={name(from)}>{mark(from)}</span>
@@ -60,7 +61,7 @@ export function GraphPathBar({ from, to, path, nodes, filtered, order, names, la
                 {edge.target.id === node.id ? <ArrowRight aria-hidden="true" className="size-3.5" /> : null}
               </span>}
               <button type="button" title={name(node)} onClick={() => onShow(node)}
-                className="flex h-8 max-w-44 items-center gap-1.5 rounded-(--radius-inner) px-1.5 font-medium outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset">{mark(node)}</button>
+                className="flex h-8 max-w-44 items-center gap-1.5 rounded-(--radius-inner) px-1.5 font-medium outline-none hover:bg-accent">{mark(node)}</button>
             </li>
           ))}
         </ol>
@@ -69,7 +70,7 @@ export function GraphPathBar({ from, to, path, nodes, filtered, order, names, la
         <span className="min-w-0 px-1.5">{summary}</span>
         {filtered && <Button type="button" size="sm" variant="outline" className="h-8 shrink-0" onClick={onClear}>{t('graph.clearFilters')}</Button>}
       </>}
-      <Button type="button" size="icon" variant="ghost" className="size-8 shrink-0" aria-label={t('graph.leavePath')} title={t('graph.leavePath')} onClick={onClose}><X aria-hidden="true" /></Button>
+      <Button type="button" size="icon" variant="ghost" className="size-8 shrink-0" aria-label={t('graph.leavePath')} {...tip(t('graph.leavePath'))} onClick={onClose}><X aria-hidden="true" /></Button>
       <span role="status" className="sr-only">{summary}</span>
     </div>
   );

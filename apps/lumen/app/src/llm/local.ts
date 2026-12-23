@@ -9,7 +9,7 @@ import { RecordExtractor } from '../generate/record-extractor';
 import { type GenerateInput, type Generator, type StreamRecords, type TextInput } from '../generate/types';
 import type { Logger } from '../logs/logger';
 import type { Fetch } from '../net/pinned-fetch';
-import { isSafeLocalModelId } from '../local-ai/catalog';
+import { findInstalledModel, isSafeLocalModelId } from '../local-ai/catalog';
 import { kindFromName, type ModelFacts, ollamaFacts } from '../local-ai/model-facts';
 import { LmStudio } from '../local-ai/lm-studio';
 import { defaultReasoning } from '../local-ai/model-options';
@@ -24,6 +24,7 @@ import { toLocalError } from './local-errors';
 import { localFetch, type LocalReply } from './local-fetch';
 import { ollamaChat } from './ollama-chat';
 import { parseLocalBaseURL } from './local-url';
+import { localMessages } from './pictures';
 import { exampleFormat, instructions, outputSchema, recordsPrompt } from './prompts';
 import { noticeStart, replyRecords, streamingUnsupported } from './stream-reply';
 
@@ -259,6 +260,7 @@ function usageReporter(report: ReportUsage | undefined): ChatMiddleware[] {
     name: 'lumen-token-usage',
     onUsage: (_ctx, usage) => report({
       inputTokens: usage.promptTokens,
+      cacheReadTokens: usage.promptTokensDetails?.cachedTokens,
       outputTokens: usage.completionTokens,
       totalTokens: usage.totalTokens,
     }),
@@ -297,7 +299,7 @@ export function localGenerator(provider: LocalProvider, store: Store, baseFetch?
   const usual = new Map<string, string | undefined>();
   const optionsOf = (model: string, answer: boolean) => requestOptions({ reasoning: usual.get(model), ...settingsOf(model) }, provider.id, answer);
   /** Loads the model when needed and gives the name and the way to ask for it. */
-  async function loaded(baseURL: string, model: string, signal: AbortSignal): Promise<{ name: string; context?: number; send?: Fetch }> {
+  async function loaded(baseURL: string, model: string, signal: AbortSignal): Promise<{ name: string; context?: number; bytes?: number; send?: Fetch }> {
     if (provider.id !== 'lmstudio') {
       if (provider.id === 'ollama') await checkRunsHere(baseURL, model, signal, baseFetch);
       const context = await ollama.ready(baseURL, model, loadPart(settingsOf(model)), signal);
@@ -308,7 +310,7 @@ export function localGenerator(provider: LocalProvider, store: Store, baseFetch?
     usual.set(model, found && (testedRun(found.key)?.reasoning ?? defaultReasoning(found.key, found.reasoning)));
     if (!found) return { name: model, send: baseFetch };
     const instance = found.loaded.find((item) => item.id === model) ?? found.loaded[0];
-    return { name: instance?.id ?? found.key, context: instance?.context, send: baseFetch };
+    return { name: instance?.id ?? found.key, context: instance?.context, bytes: found.sizeBytes, send: baseFetch };
   }
   const failure = (error: unknown, signal: AbortSignal, reply?: LocalReply) =>
     signal.aborted ? new LumenError('provider_timeout', 504) : toLocalError(error, reply?.cause, reply?.answered);
@@ -328,7 +330,7 @@ export function localGenerator(provider: LocalProvider, store: Store, baseFetch?
       const result = await chat({
         adapter: adapterFor(baseURL, name, fetchOverride, reply),
         systemPrompts: systemFor(input, model),
-        messages: input.messages,
+        messages: localMessages(input),
         modelOptions: { ...optionsOf(model, Boolean(input.answer)), ...(input.format ? { response_format: { type: 'json_schema', json_schema: { ...input.format, strict: true } } } : {}) },
         stream: false,
         abortController,
@@ -373,7 +375,7 @@ export function localGenerator(provider: LocalProvider, store: Store, baseFetch?
     };
     try {
       const events = chat({
-        adapter: adapterFor(baseURL, name, fetcher, reply), systemPrompts: systemFor(input, model), messages: input.messages,
+        adapter: adapterFor(baseURL, name, fetcher, reply), systemPrompts: systemFor(input, model), messages: localMessages(input),
         modelOptions: optionsOf(model, Boolean(input.answer)),
         stream: true, abortController, threadId: randomUUID(), debug: false, middleware: usageReporter(input.onUsage),
       });
@@ -554,12 +556,19 @@ export function localGenerator(provider: LocalProvider, store: Store, baseFetch?
         }
       };
     },
+    sees: async (model) => {
+      const baseURL = localBaseURL(store, provider);
+      const found = findInstalledModel(provider.id, (await probeLocal(provider, baseURL, baseFetch)).models as LocalModel[], model);
+      if (!found || provider.id !== 'ollama') return found?.vision === true;
+      return (await ollamaFacts(baseURL, [found], baseFetch)).get(found.id)?.vision === true;
+    },
+    bytes: async (model) => findInstalledModel(provider.id, (await probeLocal(provider, localBaseURL(store, provider), baseFetch)).models, model)?.sizeBytes,
     room: async (model, signal) => {
       checkModel(model);
       const baseURL = localBaseURL(store, provider);
       try {
-        const { context } = await loaded(baseURL, model, signal);
-        return context ? runRoom(model, settingsOf(model), context) : undefined;
+        const { context, bytes = provider.id === 'ollama' ? await ollama.size(baseURL, model, signal) : undefined } = await loaded(baseURL, model, signal);
+        return context ? { ...runRoom(model, settingsOf(model), context), ...(bytes ? { bytes } : {}) } : undefined;
       } catch (error) {
         throw failure(error, signal);
       }

@@ -380,21 +380,6 @@
 }
 
 /*
-  Focus: keyboard navigation only (see focus-modality.ts). Buttons take a solid
-  ring that meets 3:1 on every surface. Fields keep their primitive treatment, a
-  --ring edge with a soft halo from the same token, so no outline floats around
-  a text box. Stays unlayered: the primitive's focus-visible:outline-1 utility
-  would otherwise thin the ring below 3:1.
-*/
-:root[data-ui="sorbet"]:not([data-focus-modality="pointer"])
-  :where(
-    [data-slot="button"]:not([role="combobox"], [data-sorbet-shape="field"])
-  ):focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
-
-/*
   Overlays: one scrim and one floating elevation for every sheet and dialog.
   The overlays, sheets and drawers read --overlay-scrim, --sheet-shadow,
   --sheet-bg and --sheet-radius; the border and text colours have no

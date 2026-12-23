@@ -1,7 +1,7 @@
 import { useNavigate } from '@tanstack/react-router';
 import { AlarmClock, BookOpen, Cake, CalendarClock, CircleAlert, CopyCheck, FolderInput, Lightbulb, Link2, Repeat, Target, Unlink, UserRound, X } from '@tuturuuu/icons/lucide';
-import { Badge } from '@tuturuuu/ui/badge';
 import { Button } from '@tuturuuu/ui/button';
+import { cn } from '@tuturuuu/utils/format';
 import type { NextStep } from '../../mind/types';
 import { openBubble } from '../bubble';
 import { useI18n } from '../i18n';
@@ -10,6 +10,7 @@ import { useStepActions } from '../lib/use-step-actions';
 import { useSettingsNavigation } from '../settings-navigation';
 import { BirthdayText } from './birthday';
 import { DateText, useDates } from './date-text';
+import { RecordLink } from './record-link';
 import { SetDate, Small } from './record-guidance-row';
 
 const ICONS = {
@@ -19,6 +20,8 @@ const ICONS = {
 
 /** The steps without a date. Dated work and birthdays have the actions of their record. */
 type Doing = Exclude<NextStep['kind'], 'overdue' | 'soon' | 'birthday'>;
+/** Steps with a number in their text. Each has words of its own for one. */
+const COUNTED = ['links', 'duplicates', 'failed', 'facts'] as const;
 
 export function NextSteps({ steps }: { steps: NextStep[] }) {
   const { t } = useI18n();
@@ -39,22 +42,25 @@ export function NextSteps({ steps }: { steps: NextStep[] }) {
   const act = (step: NextStep) => step.kind === 'unlinked' ? void navigate({ to: '/graph', search: { view: 'links' } }) : open(step);
   if (!steps.length) return <p className="grid min-h-24 place-content-center text-muted-foreground text-sm">{t('home.stepsDone')}</p>;
   return (
-    <ul className="divide-y">
+    <ul className="-my-2.5 grid grid-cols-[repeat(auto-fit,minmax(min(100%,max(27rem,30%)),1fr))] gap-x-8 overflow-hidden">
       {steps.map((step) => {
         const { kind, fact, record } = step;
         const Icon = ICONS[kind];
         const values = { title: step.title || t('records.untitled'), n: step.count, when: step.date ? dates.full(step.date) : '' };
-        const name = t(`step.${kind}`, values);
+        const counted = step.count === 1 ? COUNTED.find((item) => item === kind) : undefined;
+        const name = t(counted ? `step.${counted}One` : `step.${kind}`, values);
+        const why = counted === 'links' || counted === 'failed' ? t(`step.${counted}WhyOne`) : kind === 'suggested' ? '' : t(`step.${kind}Why`, values);
         const [before, after] = fact ? t('guidance.due', { when: '\n' }).split('\n') : [];
         return (
-          <li key={step.key} className="flex items-start gap-3 py-2.5 text-sm first:pt-0 last:pb-0">
-            <Icon aria-hidden="true" className={`mt-0.5 size-4 shrink-0 ${kind === 'overdue' || kind === 'failed' ? 'text-destructive' : 'text-muted-foreground'}`} />
+          <li key={step.key} className="-mt-px flex min-w-0 items-start gap-3 border-t py-2.5 text-sm">
+            <Icon aria-hidden={kind !== 'suggested' || undefined} role={kind === 'suggested' ? 'img' : undefined} aria-label={kind === 'suggested' ? t('step.suggestedWhy') : undefined} className={`mt-0.5 size-4 shrink-0 ${kind === 'overdue' || kind === 'failed' ? 'text-destructive' : 'text-muted-foreground'}`} />
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1.5">
               <div className="min-w-48 flex-1 [overflow-wrap:anywhere]">
-                <button type="button" onClick={() => open(step)} title={name} className="line-clamp-2 rounded-sm text-left font-medium hover:underline focus-visible:ring-2 focus-visible:ring-ring">{name}</button>
+                <button type="button" onClick={() => open(step)} title={name} className={cn('rounded-sm text-left font-medium hover:underline', kind !== 'suggested' && 'line-clamp-2')}>{name}</button>
                 <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground text-xs">
-                  <span>{kind === 'birthday' ? <BirthdayText value={fact!.value!} /> : fact ? <>{before}<DateText value={fact.date} />{after}</> : t(`step.${kind}Why`, values)}</span>
-                  {step.forYou && <Badge variant="secondary">{t('home.forYou')}</Badge>}
+                  {(fact || why) && <span>{kind === 'birthday' ? <BirthdayText value={fact!.value!} /> : fact ? <>{before}<DateText value={fact.date} />{after}</> : why}</span>}
+                  {step.about && <RecordLink record={step.about} className="font-normal" />}
+                  {step.goal && <span className="inline-flex items-start gap-1.5"><Target aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" /><span><span className="sr-only">{t('home.goal')}: </span>{step.goal}</span></span>}
                 </p>
               </div>
               <div className="flex items-center gap-1">

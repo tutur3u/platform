@@ -54,6 +54,7 @@ function createTranslator(language: Language) {
         'insecure_key_file',
         'provider_rejected',
         'provider_error',
+        'voice_refused',
       ].includes(error.code);
       return detailed && error.detail ? `${base}: ${error.detail}` : base;
     },
@@ -82,6 +83,9 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   }, [language]);
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
+
+/** For what is not drawn by React. */
+export const textNow = (key: MessageKey) => MESSAGES[document.documentElement.lang === 'vi' ? 'vi' : 'en'][key];
 
 export function useI18n() {
   const value = useContext(Context);

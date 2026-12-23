@@ -32,7 +32,9 @@ export class ModelCatalog {
       const cache = Bun.file(this.path);
       if (!(await cache.exists()) || cache.size > MAX_BODY) return;
       const stored = await cache.json() as CatalogSnapshot;
-      if (Number.isSafeInteger(stored.updatedAt) && Array.isArray(stored.models) && stored.models.length) {
+      if (Number.isSafeInteger(stored.updatedAt) && Array.isArray(stored.models) && stored.models.length
+        // A list saved by an earlier Lumen has no prices for cached input. The bundled one does.
+        && stored.models.some((model) => model.cacheRead)) {
         this.current = stored;
       }
     } catch {

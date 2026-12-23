@@ -69,5 +69,6 @@ export function setConversationPreferences(change: Partial<ConversationPreferenc
 
 export const useConversationPreferences = () => useSyncExternalStore(subscribe, conversationPreferences);
 
+/** Smooth unless the setting for conversations, Lumen's own reduced motion or the system's asks for none. */
 export const scrollBehavior = (): ScrollBehavior =>
-  conversationPreferences().animations && !window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'auto';
+  conversationPreferences().animations && !document.documentElement.classList.contains('reduce-motion') && !window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'auto';

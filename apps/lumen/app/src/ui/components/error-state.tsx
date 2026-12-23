@@ -22,6 +22,11 @@ export function ErrorState({ error, onRetry }: { error: unknown; onRetry: () => 
   );
 }
 
+/** In place of a page that could not be drawn at all. A new build that does this counts as one that does not work. */
+export function PageFailed({ error, reset }: { error: unknown; reset: () => void }) {
+  return <div data-failed="" className="h-full"><ErrorState error={error} onRetry={reset} /></div>;
+}
+
 /** Settings, or a message in its place when one of its files could not be read. The page behind it stays as it is. */
 export function SettingsBoundary({ children }: { children: ReactNode }) {
   const { tab } = useSettingsNavigation();

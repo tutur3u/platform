@@ -50,7 +50,7 @@ export default function RetrievalSettings() {
       {(settings.isError || save.isError) && <p className="p-4 text-destructive text-sm md:px-5" role="alert">{t('retrieval.saveError')}</p>}
     </SettingsSection>
     <details className="group/bench settings-section" open={open} onToggle={event => setOpen(event.currentTarget.open)}>
-      <summary className="flex w-fit cursor-pointer list-none flex-wrap items-center gap-2 rounded-sm focus-visible:outline-2 [&::-webkit-details-marker]:hidden">
+      <summary className="flex w-fit cursor-pointer list-none flex-wrap items-center gap-2 rounded-sm [&::-webkit-details-marker]:hidden">
         <ChevronRight aria-hidden="true" className="size-4 transition-transform group-open/bench:rotate-90 motion-reduce:transition-none" />
         <h3 className="font-semibold text-base tracking-tight">{t('retrieval.advanced')}</h3>
         <span className="text-muted-foreground text-sm">{t('retrieval.advancedHint')}</span>

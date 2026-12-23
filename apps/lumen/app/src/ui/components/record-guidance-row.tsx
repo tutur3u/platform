@@ -71,7 +71,7 @@ export function FactRow({ fact, record, collection, title, guidance, onOpen, onE
             : <>{finish}{change || setDate}</>;
   return (
     <GuidanceRow icon={ICONS[kind]} late={kind === 'overdue'} name={heading} heading={other && kind !== 'rhythm' && kind !== 'stale' && kind !== 'birth'
-      ? <button type="button" onClick={() => onOpen(other)} className="text-left font-medium hover:underline focus-visible:ring-2 focus-visible:ring-ring">{heading}</button> : <span className="font-medium">{heading}</span>}
+      ? <button type="button" onClick={() => onOpen(other)} className="text-left font-medium hover:underline">{heading}</button> : <span className="font-medium">{heading}</span>}
       why={<Why fact={fact} record={record} onOpen={onOpen} />} busy={busy} onDismiss={() => guidance.dismiss(fact.key)}
       onAsk={() => guidance.ask(kind === 'repeat' ? t('repeat.ask', { title }) : kind === 'rhythm' ? t('repeat.ask.rhythm', { title: fact.label ?? title }) : field && kind !== 'overdue' && kind !== 'soon' ? t('guidance.ask.field', { field, title }) : other ? t('guidance.ask.other', { name, title }) : t('guidance.question.open', { title }))}>
       {actions}
@@ -89,7 +89,7 @@ function Why({ fact, record: own, onOpen }: { fact: Fact; record: StoredRecord; 
   if (kind === 'birth') {
     const { record } = fact;
     if (!record) return t('guidance.birthNote', { text: plainText(fact.reason ?? '') });
-    return <>{t('guidance.birthEvent')} <button type="button" onClick={() => onOpen(record)} className="text-left underline focus-visible:ring-2 focus-visible:ring-ring">{record.title}</button></>;
+    return <>{t('guidance.birthEvent')} <button type="button" onClick={() => onOpen(record)} className="text-left underline">{record.title}</button></>;
   }
   if (kind === 'stale') return <><Dated text="guidance.staleWhy" date={date!} />{n > 0 && ` ${t('guidance.staleSince', { n })}`}</>;
   if (kind === 'empty') return t('guidance.emptyWhy', { n, of });
@@ -109,7 +109,7 @@ function RhythmWhy({ fact, onOpen }: { fact: Fact; onOpen: (target: LinkedRecord
   const [before, after] = t('repeat.seen', { days: '\n' }).split('\n');
   return <>
     {fact.missed && <>{t('repeat.usually', { what: repeats.what(fact.value), when: dates.full(fact.date!) })}<br /></>}
-    {before}{days.map((item, index) => <span key={item.record.id}>{index > 0 && ', '}<button type="button" title={item.record.title} onClick={() => onOpen(item.record)} className="underline focus-visible:ring-2 focus-visible:ring-ring">{showDate(item.date, language)}</button></span>)}{after}<br />
+    {before}{days.map((item, index) => <span key={item.record.id}>{index > 0 && ', '}<button type="button" title={item.record.title} onClick={() => onOpen(item.record)} className="underline">{showDate(item.date, language)}</button></span>)}{after}<br />
     {t(record?.collectionId === 'default-events' ? 'repeat.asEvent' : 'repeat.asTask', { title: label })}
   </>;
 }

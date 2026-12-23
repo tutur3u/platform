@@ -18,7 +18,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 
 const ACTORS = { user: UserRound, model: Sparkles, import: Import, system: Cog };
 
-export function AuditView({ start, end, onData }: { start: number; end: number; onData: (data: unknown) => void }) {
+/** `source` is where the lines come from: this project, or the changes to all projects. */
+export function AuditView({ start, end, onData, source = '/api/audit' }: { start: number; end: number; onData: (data: unknown) => void; source?: string }) {
   const { t, errorMessage } = useI18n();
   const [text, setText] = useState('');
   const [q] = useDebouncedValue(text, { wait: 250 });
@@ -26,8 +27,8 @@ export function AuditView({ start, end, onData }: { start: number; end: number; 
   const [selected, setSelected] = useState<AuditEvent>();
   const [verified, setVerified] = useState<{ valid: boolean; id: number }>();
   const query = useQuery({
-    queryKey: ['audit', start, end, q, actor],
-    queryFn: () => api<{ events: AuditEvent[]; checkpoint: AuditCheckpoint | null }>(`/api/audit?${new URLSearchParams({
+    queryKey: ['audit', source, start, end, q, actor],
+    queryFn: () => api<{ events: AuditEvent[]; checkpoint: AuditCheckpoint | null }>(`${source}?${new URLSearchParams({
       start: String(start), end: String(end), q, ...(actor === 'all' ? {} : { actor }),
     })}`), placeholderData: (before) => before,
   });
@@ -41,7 +42,7 @@ export function AuditView({ start, end, onData }: { start: number; end: number; 
             {(Object.keys(ACTORS) as (keyof typeof ACTORS)[]).map((item) => <SelectItem key={item} value={item}>{t(`history.actor.${item}`)}</SelectItem>)}
           </SelectContent>
         </Select>
-        <Button size="sm" variant="outline" onClick={() => void api<{ valid: boolean; id: number }>('/api/audit/verify').then(setVerified)}>
+        <Button size="sm" variant="outline" onClick={() => void api<{ valid: boolean; id: number }>(`${source}/verify`).then(setVerified)}>
           <ShieldCheck aria-hidden="true" />{t('insights.verify')}
         </Button>
         {verified && <Badge role="status" className="h-auto max-w-full whitespace-normal text-start" variant={verified.valid ? 'success' : 'error'}>{verified.valid ? <CircleCheck aria-hidden="true" /> : <TriangleAlert aria-hidden="true" />}{t(verified.valid ? 'insights.validChain' : 'insights.brokenChain', { id: verified.id })}</Badge>}

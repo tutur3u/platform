@@ -81,11 +81,11 @@ const SYSTEM: Record<FillKind, string[]> = {
 };
 
 /** A request that holds as many of the given records as fit. Null when there is nothing to read. */
-export function buildRequest(input: { kind: FillKind; field: ModelField; evidence: Evidence[]; current: string; name: string; names: readonly string[]; today: string; locale: 'en' | 'vi' }): Request | null {
+export function buildRequest(input: { kind: FillKind; field: ModelField; evidence: Evidence[]; current: string; name: string; names: readonly string[]; today: string; locale: 'en' | 'vi'; /** A client or partner, not an organization of the person. */ client?: boolean }): Request | null {
   const { field, evidence, today } = input;
   const own = (text: string, max: number) => line(withoutContactDetails(text), max);
   if (!evidence.length) return null;
-  const system = [...SYSTEM[input.kind], RULES[input.kind][field], `Write in ${input.locale === 'vi' ? 'Vietnamese' : 'English'}.`].join('\n');
+  const system = [...SYSTEM[input.kind].map((line) => input.client ? line.replace('who belongs to it', 'who works with it but does not belong to it') : line), RULES[input.kind][field], `Write in ${input.locale === 'vi' ? 'Vietnamese' : 'English'}.`].join('\n');
   const head = [
     `Today: ${today}`,
     `The ${input.kind === 'me' ? 'person' : 'organization'}: ${JSON.stringify({ name: own(input.name, SIZE.name) || 'unknown', other_names: input.names.map((name) => own(name, SIZE.name)).filter(Boolean).slice(0, 5) })}`,

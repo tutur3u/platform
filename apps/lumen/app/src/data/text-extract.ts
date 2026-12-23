@@ -2,7 +2,8 @@ import { dirname, join } from 'node:path';
 import { LumenError } from '../errors';
 import { standalone } from '../standalone';
 import { awakeTimeout } from './awake';
-import { DOCX, type TextResult, XLSX } from './document-parse';
+import { DOCX, PPTX, type TextResult, XLSX } from './document-parse';
+import { OLD_OFFICE } from './office-types';
 import { RAW_MAX_TEXT } from './raw-types';
 
 export { checkOfficeZip } from './document-parse';
@@ -18,12 +19,13 @@ const FILE_MIME: Record<string, string> = {
   html: 'text/html', htm: 'text/html', pdf: 'application/pdf',
   docx: DOCX,
   xlsx: XLSX,
+  pptx: PPTX,
 };
 
 export function classifyFile(name: string) {
   const extension = name.toLowerCase().split('.').at(-1) ?? '';
   const mime = FILE_MIME[extension];
-  if (!mime) throw new LumenError('data_file_format', 415);
+  if (!mime) throw new LumenError(OLD_OFFICE.has(extension) ? 'data_file_old' : 'data_file_format', 415);
   return { mime, extension, media: Boolean(MEDIA_MIME[extension]) };
 }
 
@@ -56,12 +58,17 @@ function next() {
  * ends that process and not Lumen. It gets the file, and nothing from Lumen's environment or data.
  */
 export async function extractDocument(bytes: Buffer, mime: string, signal?: AbortSignal, limits = READ_LIMITS): Promise<TextResult> {
-  if (mime !== 'text/html' && mime !== FILE_MIME.pdf && mime !== DOCX && mime !== XLSX) return { text: bytes.toString('utf8').slice(0, RAW_MAX_TEXT) };
+  if (mime !== 'text/html' && mime !== FILE_MIME.pdf && mime !== DOCX && mime !== XLSX && mime !== PPTX) return { text: bytes.toString('utf8').slice(0, RAW_MAX_TEXT) };
+  return readApart<TextResult>(bytes, mime, signal, limits);
+}
+
+/** What that process says about one file: `what` is a type of document, `picture:<side>` for a small copy, or `table:csv` and `table:xlsx`. */
+export async function readApart<T extends object>(bytes: Buffer, what: string, signal?: AbortSignal, limits = READ_LIMITS): Promise<T> {
   await turn(signal);
   try {
     signal?.throwIfAborted();
     // With Lumen's process number it can end when Lumen does, however that happens.
-    const args = [mime, String(limits.ms), String(limits.bytes), String(process.pid)];
+    const args = [what, String(limits.ms), String(limits.bytes), String(process.pid)];
     const env = Object.fromEntries(['TMPDIR', 'TEMP', 'TMP', 'SystemRoot'].flatMap((key) => process.env[key] ? [[key, process.env[key]]] : []));
     const child = Bun.spawn(standalone ? [process.execPath, READ_COMMAND, ...args] : [process.execPath, join(import.meta.dir, 'document-child.ts'), ...args], {
       cwd: standalone ? dirname(process.execPath) : import.meta.dir, env, windowsHide: true, stdin: bytes, stdout: 'pipe', stderr: 'ignore',
@@ -75,8 +82,8 @@ export async function extractDocument(bytes: Buffer, mime: string, signal?: Abor
       await child.exited;
       signal?.throwIfAborted();
       if (child.exitCode !== 0) throw new LumenError('data_file_heavy', 413);
-      const result = JSON.parse(answer) as TextResult | { error: string };
-      if ('error' in result) throw new LumenError(result.error);
+      const result = JSON.parse(answer) as T | { error: string };
+      if ('error' in result) throw new LumenError(String(result.error));
       return result;
     } finally {
       stop();

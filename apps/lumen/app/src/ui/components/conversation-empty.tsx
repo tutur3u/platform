@@ -5,11 +5,13 @@ import type { ReactNode } from 'react';
 import type { ChatScope } from '../../chat/types';
 import { useI18n } from '../i18n';
 import { scenarioPromptQuery } from '../guide-api';
+import { type Answers, useLinkedText } from '../lib/scope-text';
 import { collectionsQuery, titlesQuery } from '../queries';
 import { CollectionIcon } from './collection-icon';
 import { excerpt } from './conversation-text';
 
 const SHOWN = 5;
+const EMPTY_MS = 2_000;
 
 /** A question, and the reply forming beside it: the conversation in miniature. */
 export function ConversationEmblem() {
@@ -33,15 +35,18 @@ export function ConversationHero({ title, body, children }: { title: string; bod
 }
 
 /** A new thread: what it can read, and questions worth starting with. */
-export function EmptyConversation({ scope, hasModel, onChoose, onAdd, onSetup }: {
+export function EmptyConversation({ scope, answers, hasModel, onChoose, onAdd, onSetup }: {
   scope: ChatScope;
+  answers: Answers;
   hasModel: boolean;
   onChoose: (text: string) => void;
   onAdd: () => void;
   onSetup: () => void;
 }) {
   const { t, language, collectionName } = useI18n();
-  const collections = useQuery(collectionsQuery).data;
+  // Files may still be read in while this is open: look again until there is something to ask about.
+  const collections = useQuery({ ...collectionsQuery, refetchInterval: ({ state }) => state.data?.some(({ count }) => count > 0) ? false : EMPTY_MS }).data;
+  const linked = useLinkedText(scope, answers);
   const scenario = useQuery(scenarioPromptQuery(scope.kind === 'collections' && scope.ids.length === 1 ? scope.ids[0] : undefined)).data;
   // What changed last is what people come to ask about. Chosen records keep to general questions.
   const recent = useQuery({ ...titlesQuery('', scope.kind === 'collections' ? scope.ids[0] : undefined, 8), enabled: scope.kind !== 'records' }).data ?? [];
@@ -82,6 +87,7 @@ export function EmptyConversation({ scope, hasModel, onChoose, onAdd, onSetup }:
           {readable.length > SHOWN && <li>{t('conversation.moreCollections', { n: readable.length - SHOWN })}</li>}
         </ul>
       )}
+      {linked.short && <p className="text-sm">{linked.whole(readable.map((item) => collectionName(item)).join(', '))}</p>}
       {!hasModel && <Button type="button" onClick={onSetup}>{t('chat.setUpModel')}</Button>}
       <ul className="chat-starters">
         {suggestions.map(({ icon, label, text }) => (

@@ -47,7 +47,7 @@
 }
 .look-pick:hover { border-color: var(--muted-foreground); }
 .look-pick[aria-pressed='true'] { border-color: var(--foreground); box-shadow: 0 0 0 1px var(--foreground); }
-.look-pick:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
+.look-pick:focus-visible .look-name { background: var(--foreground); color: var(--background); }
 
 .look-name {
   display: block;
@@ -124,7 +124,7 @@
 .look-dot-pick { display: grid; width: 2rem; height: 2rem; place-items: center; border: 2px solid transparent; border-radius: 99px; cursor: pointer; }
 .look-dot-pick:hover { border-color: var(--border); }
 .look-dot-pick[aria-pressed='true'] { border-color: var(--foreground); }
-.look-dot-pick:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.look-dot-pick:focus-visible { background: color-mix(in oklab, var(--primary) 45%, var(--background)); }
 
 /* The colour people see first, and the ground it stands on. */
 .look-dot { display: block; flex-shrink: 0; width: 1.375rem; height: 1.375rem; border: 1px solid var(--input); border-radius: 99px; background: linear-gradient(135deg, var(--classic-mark) 50%, var(--accent) 50%); }

@@ -1,0 +1,48 @@
+/*
+  Every hint has the surface, border and text of the menus, so it follows light and dark, both designs and the
+  theme profiles. The first is the design system's own, whose surface is that of the page.
+*/
+[data-slot='tooltip-content'],
+[data-title-hint],
+[data-tip]::before {
+  border: 1px solid var(--border);
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow: var(--sorbet-shadow-md);
+}
+
+/* What a `title` says, in one box above everything (lib/title-hints.ts sets its place). Very long words end after some lines. */
+[data-title-hint] {
+  position: fixed; top: 0; left: 0; z-index: 110;
+  width: max-content; max-width: min(20rem, calc(100vw - 1rem)); padding: 0.375rem 0.625rem; border-radius: 0.5rem;
+  font-size: 0.75rem; font-weight: 500; line-height: 1.35; white-space: pre-line; overflow-wrap: anywhere;
+  pointer-events: none;
+}
+[data-title-hint] > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 10; overflow: hidden; }
+
+/* The name of an icon on or over the graph, below the icon. Unlike the browser's own hint, it follows the theme. */
+@layer components { [data-tip] { position: relative; } }
+@media (hover: hover) {
+  [data-tip]:hover::before { visibility: visible; opacity: 1; transition-delay: 150ms; }
+}
+[data-tip]:focus-visible::before { visibility: visible; opacity: 1; }
+[data-tip]::before {
+  content: attr(data-tip);
+  position: absolute; top: calc(100% + 0.75rem); left: 0; z-index: 20;
+  visibility: hidden; opacity: 0; transition: opacity 100ms;
+  width: max-content; max-width: 16rem; padding: 0.375rem 0.625rem; border-radius: 0.5rem;
+  font-size: 0.75rem; font-weight: 500; line-height: 1.35; text-align: start; text-decoration: none; white-space: pre-line;
+  pointer-events: none;
+}
+/* Near the right edge it opens to the left, and at the lower edge upwards. */
+[data-tip-end] [data-tip]::before { left: auto; right: 0; }
+@container (width < 640px) {
+  /* With little room beside an icon, its hint starts where the whole bar does. */
+  [data-graph-head] [data-tip-end] { position: relative; }
+  [data-graph-head] [data-tip-end] [data-tip] { position: static; }
+  [data-graph-head] [data-tip-end] [data-tip]::before { left: 0; right: auto; }
+}
+[data-tip-up] [data-tip]::before { top: auto; bottom: calc(100% + 0.75rem); }
+/* One name at a time: the pointer's before the keyboard's, and none over an open menu. */
+:is(#guide-graph, [data-graph-canvas]):has([data-tip]:hover) [data-tip]:not(:hover)::before,
+[data-tip][data-state='open']::before { visibility: hidden; opacity: 0; transition: none; }

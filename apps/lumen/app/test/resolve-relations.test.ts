@@ -28,6 +28,12 @@ test('leaves input intact, resolves cells in their targets, and caps unresolved 
   expect(output.unresolved).toHaveLength(200);
 });
 
+test('a title with a comma in it is one record, and only then its parts are looked for', () => {
+  const people = [{ id: 'a', title: 'Tan' }, { id: 'b', title: 'Partners' }, { id: 'c', title: 'Tan, Partners' }];
+  const cells = (cell: string) => (resolveRelations([title, relation('team')], [{ people: cell }], () => people).records[0] as { people: string[] }).people;
+  expect([cells('Tan, Partners'), cells('Partners, Tan')]).toEqual([['c'], ['b', 'a']]);
+});
+
 test('bulk route resolves live target titles only when requested and retains its legacy response', async () => {
   const { home, cleanup } = temporaryHome();
   const app = openApp(home, { keychain: memoryKeychain(), logsPath: ':memory:' });

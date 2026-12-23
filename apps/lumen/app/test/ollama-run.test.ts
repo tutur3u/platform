@@ -203,6 +203,25 @@ describe('a saved model that Ollama passes on to another computer', () => {
     await app.mind.run(true);
     expect(app.mind.status().ai).toMatchObject({ usedToday: 0, state: 'ready', lastError: 'local_model_elsewhere' });
     expect(state.chats).toEqual([]);
+    // Home says that no summary comes, but only while this model is the chosen one.
+    expect(app.mind.status().ai.elsewhere).toBe(true);
+    app.store.setSetting('default.ask.model', 'another:4b');
+    expect(app.mind.status().ai.elsewhere).toBe(false);
+  });
+
+  test('is asked again by itself, and Home stops saying so once it runs here', async () => {
+    let where: object = remote;
+    const { app } = fakeOllama({ show: () => Response.json(where) });
+    app.store.setSetting('default.ask.provider', 'ollama');
+    app.store.setSetting('default.ask.model', E4B);
+    app.mind.configure({ ai: true });
+    app.store.createRecords(NOTE, [{ title: 'Harbour library', body: 'Kofi pays for the opening.' }]);
+    await app.mind.run(true);
+    expect(app.mind.status().ai.elsewhere).toBe(true);
+    where = { capabilities: ['completion'] };
+    (app.generation as unknown as { workspaceText: unknown }).workspaceText = async () => ({ text: '{"summary":"The library opens.","points":[],"questions":[],"steps":[],"suggestions":[]}', model: E4B });
+    await app.mind.run(true);
+    expect(app.mind.status().ai).toMatchObject({ elsewhere: false, lastError: null });
   });
 
   test('is noticed when the name is given to another model between two questions', async () => {

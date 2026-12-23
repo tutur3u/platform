@@ -15,4 +15,9 @@ function external(url) {
   const u = parse(url)
   return !!u && u.protocol==='https:' && !u.username && !u.password
 }
-module.exports = {allowed,exported,external}
+/**
+ * macOS opens an installed Lumen without switches. Electron and Chromium know many, such as
+ * --remote-debugging-port, that would let another program act as Lumen, so none are accepted.
+ */
+const switched = args => args.slice(1).some(arg=>arg.startsWith('-'))
+module.exports = {allowed,exported,external,switched}

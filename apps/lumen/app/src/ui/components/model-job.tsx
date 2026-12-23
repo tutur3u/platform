@@ -18,7 +18,6 @@ import { useSettingsNavigation } from '../settings-navigation';
 import { filesize } from './local-job-progress';
 import { LoadFailure } from './model-advice';
 import { ModelRow } from './model-row';
-import { rowColumns, rowGrid, rowInteractive, RailTip } from './sidebar-parts';
 
 type JobKey = 'builtin' | RuntimeId;
 type Working = { id: JobKey; name: string; percent?: number; progress: JobProgress };
@@ -182,27 +181,7 @@ export function NextModel({ job }: { job: ModelPurpose }) {
 /** Where a job is shown in full. */
 const placeOf = ({ id, progress }: Working) => id === 'builtin' || progress.purposes ? undefined : id;
 
-/** Stays in view on every page while a model is on its way, and leads back to it. */
-export function JobSign({ compact, className, onOpen }: { compact: boolean; className?: string; onOpen?: () => void }) {
-  const { t } = useI18n();
-  const settings = useSettingsNavigation();
-  const working = useWorking();
-  const first = working[0];
-  if (!first) return null;
-  const label = t(first.percent === undefined ? 'jobs.sign' : 'jobs.signPercent', { name: first.name, percent: first.percent ?? 0 });
-  return (
-    <RailTip compact={compact} label={label}>
-      <button type="button" data-job-sign="" className={className ?? `${rowGrid} ${rowColumns(compact)} ${rowInteractive}`} aria-label={label}
-        onClick={() => { onOpen?.(); settings.open('models', placeOf(first)); }}>
-        <span className="flex size-8 items-center justify-center justify-self-center"><JobRing percent={first.percent} /></span>
-        {!compact && <span className="flex min-w-0 items-baseline gap-2"><span className="truncate">{first.name}</span>
-          <span className="ml-auto shrink-0 text-muted-foreground text-xs tabular-nums">{first.percent === undefined ? '' : `${first.percent}%`}{working.length > 1 ? ` +${working.length - 1}` : ''}</span></span>}
-      </button>
-    </RailTip>
-  );
-}
-
-/** The same sign beside Models in the settings list. */
+/** Beside Models in the settings list, while one is on its way. */
 export function JobMark() {
   const { t } = useI18n();
   const first = useWorking()[0];

@@ -75,11 +75,13 @@ unix('only a lock that protects nothing any more is cleared', async () => {
   const gone = Bun.spawnSync(['true']).pid;
   const now = Date.now();
   const lastBoot = now - uptime() * 1_000 - 3_600_000;
+  // Some time ago, and still after the computer was started: a computer that builds releases is often on for minutes only.
+  const earlier = now - Math.min(3_600_000, uptime() * 500);
   const plant = (holder: object | string) => writeFileSync(lock, typeof holder === 'string' ? holder : JSON.stringify({ nonce: 'planted', ...holder }));
   try {
     for (const holder of [
       { pid: other.pid, at: now, alone: true },
-      { pid: other.pid, at: now - 3_600_000, alone: true },
+      { pid: other.pid, at: earlier, alone: true },
       { pid: process.pid, at: now, alone: true },
       // An older Lumen, or an upgrade: a copy it started may still be opening the data.
       { pid: gone, at: now },

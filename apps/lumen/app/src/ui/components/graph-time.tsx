@@ -52,7 +52,7 @@ export function GraphTime({ history, paused, latest, compact }: {
     <div role="group" aria-label={t('graph.time')} className="flex shrink-0 items-center">
       <Popover>
         <PopoverTrigger asChild>
-          <Button type="button" variant={past ? 'secondary' : compact ? 'ghost' : 'outline'} size={past ? 'default' : 'icon'} aria-label={past ? t('graph.asOf', { date: day }) : t('graph.time')} {...tip(compact, t('graph.time'))}
+          <Button type="button" variant={past ? 'secondary' : compact ? 'ghost' : 'outline'} size={past ? 'default' : 'icon'} aria-label={past ? t('graph.asOf', { date: day }) : t('graph.time')} {...tip(t('graph.time'))}
             className={cn(compact && ROW_BUTTON, past && (compact ? '@min-[56rem]:w-auto @min-[56rem]:rounded-e-none! @min-[56rem]:ps-3 @min-[56rem]:pe-2' : 'rounded-e-none! pe-2'))}>
             <History aria-hidden="true" />{past && <span className={cn('tabular-nums', compact && '@max-[56rem]:sr-only')}>{t('graph.asOf', { date: day })}</span>}</Button>
         </PopoverTrigger>
@@ -83,7 +83,7 @@ export function GraphTime({ history, paused, latest, compact }: {
           {query.error && <p role="alert" className="text-destructive text-xs">{errorMessage(query.error)}</p>}
         </PopoverContent>
       </Popover>
-      {past && <Button type="button" variant="secondary" size="icon" className={cn('w-8 rounded-s-none! border-s', compact && 'h-8 @max-[56rem]:hidden')} aria-label={t('graph.backToNow')} {...tip(compact, t('graph.backToNow'))} onClick={back}><X aria-hidden="true" /></Button>}
+      {past && <Button type="button" variant="secondary" size="icon" className={cn('w-8 rounded-s-none! border-s', compact && 'h-8 @max-[56rem]:hidden')} aria-label={t('graph.backToNow')} {...tip(t('graph.backToNow'))} onClick={back}><X aria-hidden="true" /></Button>}
     </div>
   );
 }

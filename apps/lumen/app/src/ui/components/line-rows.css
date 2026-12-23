@@ -9,7 +9,6 @@
 .line-rows > li:first-child { border-start-start-radius: inherit; border-start-end-radius: inherit; }
 .line-rows > li:last-child { border-end-start-radius: inherit; border-end-end-radius: inherit; }
 .line-rows > li:focus-within { background: color-mix(in oklab, var(--accent) 45%, transparent); }
-.line-rows > li:has(textarea:focus-visible) { box-shadow: inset 0 0 0 2px var(--ring); }
 .line-rows > li > div:not(.line-rows-handle) { flex: 1; }
 .line-rows > li[data-drop]::after { content: ''; position: absolute; inset-inline: 0; height: 2px; background: var(--ring); }
 .line-rows > li[data-drop='before']::after { top: -1px; }
@@ -28,5 +27,4 @@
 .suggested > li > span { min-width: 0; overflow-wrap: anywhere; }
 .suggested button { display: inline-grid; width: 1.5rem; height: 1.5rem; flex-shrink: 0; place-items: center; border-radius: 999px; color: var(--muted-foreground); }
 .suggested button:hover:not(:disabled) { background: var(--accent); color: var(--foreground); }
-.suggested button:focus-visible { outline: 2px solid var(--ring); }
 .suggested button:disabled { opacity: 0.5; }

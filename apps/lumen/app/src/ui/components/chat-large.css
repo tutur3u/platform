@@ -1,0 +1,198 @@
+/* The same chat over nearly the whole window: under menus and dialogs, over the page, its records and a map in full screen. */
+.chat-large-behind {
+  position: fixed;
+  z-index: 49;
+  inset: 0;
+  background: color-mix(in oklab, black 45%, transparent);
+}
+
+.chat-large {
+  --large-side: 17rem;
+
+  position: fixed;
+  z-index: 49;
+  inset: clamp(1rem, 3.5vmin, 2.5rem);
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 1.25rem;
+  outline: none;
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 0.875rem;
+  box-shadow: 0 1.5rem 4rem color-mix(in oklab, black 25%, transparent);
+}
+
+.chat-large[data-side] {
+  padding-inline-start: var(--large-side);
+}
+
+.chat-large .chat-window-head {
+  gap: 0.25rem;
+  padding: 0.5rem 0.75rem;
+}
+
+.chat-large-title {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  padding-inline-start: 0.5rem;
+  font-weight: 600;
+  font-size: 1rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-large[data-side] .chat-window-head > .chat-model {
+  flex: 0 1 auto;
+}
+
+/* Earlier chats: beside the conversation, or over it where there is no room. */
+.chat-large-side {
+  position: absolute;
+  z-index: 2;
+  inset: 3.0625rem 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  min-height: 0;
+  padding: 0.75rem;
+  background: var(--background);
+}
+
+.chat-large[data-side] .chat-large-side {
+  inset: 0 auto 0 0;
+  box-sizing: border-box;
+  width: var(--large-side);
+  border-inline-end: 1px solid var(--border);
+  background: var(--sidebar, var(--muted));
+}
+
+.chat-large-side :is(button, a) {
+  flex-shrink: 0;
+}
+
+.chat-large .chat-hero {
+  margin-block: auto;
+}
+
+/* What is written, and what goes along with it, share the width of the conversation. */
+.chat-large > :is(.chat-window-write, .page-chip-row, .chat-limits) {
+  box-sizing: border-box;
+  width: min(100% - 1.5rem, 48rem);
+  margin-inline: auto;
+}
+
+.chat-large > .chat-window-write {
+  margin-block: 0.25rem 1rem;
+  padding: 0.375rem;
+  border: 1px solid var(--border);
+  border-radius: 1.25rem;
+  background: var(--card);
+}
+
+/* The frame around it shows the focus. */
+.chat-large > .chat-window-write textarea {
+  outline: none;
+  box-shadow: none;
+  font-size: 1rem;
+  line-height: 1.5rem;
+}
+
+.chat-large > .page-chip-row {
+  border: 0;
+}
+
+.chat-large > .chat-choices {
+  border-block-end: 1px solid var(--border);
+}
+
+/* What an earlier chat may read, above the question field. */
+.chat-limits {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.875rem;
+  min-width: 0;
+  padding: 0.375rem 0.75rem;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+}
+
+.chat-limits > p {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-width: 0;
+}
+
+.chat-limits svg {
+  flex: none;
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+@media (max-width: 639px) {
+  .chat-large {
+    inset: 0;
+    height: 100dvh;
+    border: 0;
+    border-radius: 0;
+    padding-block-end: env(safe-area-inset-bottom);
+  }
+
+  .chat-large .chat-window-head {
+    padding: 0.375rem;
+  }
+
+  .chat-large > .chat-window-write {
+    width: calc(100% - 1rem);
+    margin-block-end: 0.5rem;
+  }
+
+}
+
+/* Room for a finger. */
+@media (max-width: 639px), (pointer: coarse) {
+  .chat-large .chat-window-head > button,
+  .chat-large > .chat-window-write > button {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+
+  .chat-large .chat-window-head .chat-model button,
+  .chat-large > .chat-window-write textarea,
+  .chat-large-side :is(button, input) {
+    min-height: 2.75rem;
+  }
+
+  .chat-large > .chat-window-write textarea {
+    padding-block: 0.625rem;
+  }
+
+  .chat-large .page-chip,
+  .chat-large .page-chip-back {
+    height: 2.75rem;
+  }
+
+  .chat-large .page-chip button {
+    width: 2.75rem;
+    height: 2.625rem;
+  }
+
+  .chat-large:not([data-side]) .chat-large-side {
+    inset-block-start: 3.8125rem;
+  }
+}
+
+@media (max-width: 639px) {
+  .chat-large:not([data-side]) .chat-large-side {
+    inset-block-start: 3.5625rem;
+  }
+
+  .chat-large .chat-window-head {
+    gap: 0;
+  }
+}

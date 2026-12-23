@@ -19,10 +19,12 @@ import { UpdateNotice } from './settings-updates';
 import { useSettingsNavigation } from '../settings-navigation';
 import { ErrorState, SettingsBoundary } from './error-state';
 import { LumenLogo } from './lumen-logo';
-import { JobSign, JobWatcher } from './model-job';
+import { JobWatcher } from './model-job';
 import { Sidebar } from './sidebar';
 import { ChatSidebar } from './chat-list';
 import { ShellSidebar } from './shell-sidebar';
+import { rowInteractive } from './sidebar-parts';
+import { WorkCircle } from './work-circle';
 import { loadPages } from '../lib/load-pages';
 import { rememberReturn, toggleSidebar } from '../lib/sidebar-layout';
 
@@ -58,7 +60,10 @@ export function AppShell() {
   useMindSync();
   useHotkey('Mod+Shift+L', () => experiments.has('chat') ? void navigate({ to: '/chat' }) : openBubble());
   useHotkey('Mod+K', () => setPaletteOpen((open) => !open));
-  useHotkey('Mod+B', toggleSidebar);
+  useHotkey('Mod+B', () => {
+    // Under full screen nobody would see it change.
+    if (!document.querySelector('[data-sidebar-mode][inert], [inert] [data-sidebar-mode]')) toggleSidebar();
+  });
 
   const error = meta.error ?? collections.error;
   if (error) {
@@ -147,13 +152,14 @@ export function AppShell() {
             <Menu />
           </Button>
           <LumenLogo /><span className="font-semibold">Lumen</span>
-          <JobSign compact className="ml-auto flex size-9 items-center justify-center rounded-md focus-visible:ring-2 focus-visible:ring-ring" />
+          <WorkCircle side="bottom" className={`ml-auto flex size-9 items-center justify-center rounded-md ${rowInteractive}`} />
         </header>
         <main className="min-h-0 flex-1 overflow-auto">
           <Outlet />
         </main>
       </div>
-      {!inChat && <CaptureBubble />}
+      {/* In reach over an open record too, and beside a page in full screen: that is what a question is often about. */}
+      {!inChat && <div className="contents" data-chat-window="" data-stays=""><CaptureBubble /></div>}
       <CommandPalette
         open={paletteOpen}
         onOpenChange={setPaletteOpen}

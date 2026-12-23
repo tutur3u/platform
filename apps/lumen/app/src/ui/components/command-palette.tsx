@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import {
-  ChartColumn, Download, FileJson, Folder, FolderInput, History, ListFilter, MessageSquare, MessageSquareText, Moon, Plus, Sparkles, Sun, Upload,
+  ChartColumn, Download, FileJson, Folder, FolderInput, Gauge, History, ListFilter, MessageSquare, MessageSquareText, Moon, Plus, Sparkles, Sun, Upload,
 } from '@tuturuuu/icons/lucide';
 import { toast } from '@tuturuuu/ui/sonner';
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandShortcut } from '@tuturuuu/ui/command';
@@ -157,6 +157,7 @@ function useGroups({ onOpenChange, collections, onSettings }: Props, found: Find
         id: `page-${to}`, label: t(label), icon: <Icon />, words: to.slice(1), keys: to === '/chat' ? '⇧L' : undefined,
         run: run(() => to === '/chat' && !experiments.has('chat') ? openBubble() : void navigate({ to })),
       })),
+      { id: 'page-/benchmark', label: t('bench.title'), icon: <Gauge />, words: t('bench.keywords'), run: run(() => void navigate({ to: '/benchmark' })) },
       { id: 'page-totals', label: t('fin.page'), icon: <ChartColumn />, words: t('fin.keywords'), run: run(() => void navigate({ to: '/c/$collectionId', params: { collectionId: transactions }, search: { as: 'totals' } })) },
       { id: 'page-sources', label: t('auto.sources'), icon: <FolderInput />, words: 'sources', run: run(() => void navigate({ to: '/explorer/sources' })) },
       { id: 'page-activity', label: t('ex.activity'), icon: <History />, words: 'activity', run: run(() => void navigate({ to: '/explorer/activity' })) },

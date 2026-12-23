@@ -9,6 +9,7 @@ import { useI18n } from '../i18n';
 import { useSamePage } from '../lib/same-page';
 import { useSettingsNavigation } from '../settings-navigation';
 import { projectHref, workspacesQuery } from './project-settings';
+import { WorkspaceIcon } from './workspace-look';
 import { rowInteractive } from './sidebar-parts';
 
 /** Picks the open project from a round button that names it when pointed at. Creating, renaming and deleting live in Settings. */
@@ -61,7 +62,7 @@ export function ProjectSwitcher({ compact = false, onNavigate }: { compact?: boo
           {directory.data && !visible.length && <p className="p-2 text-muted-foreground text-sm">{t('spaces.empty')}</p>}
           {visible.map((ws) => (
             <section key={ws.id} aria-label={ws.name}>
-              <h3 className="truncate px-2 pb-1 font-medium text-muted-foreground text-xs">{ws.name}</h3>
+              <h3 className="flex min-w-0 items-center gap-1.5 px-2 pb-1 font-medium text-muted-foreground text-xs"><WorkspaceIcon workspace={ws} className="size-3.5" /><span className="truncate">{ws.name}</span></h3>
               {ws.projects.map((item) => (
                 <a key={item.id} href={projectHref(item.id, root, page)} aria-current={item.id === current ? 'page' : undefined}
                   onClick={(event) => { if (item.id === current) { event.preventDefault(); setOpen(false); } }}

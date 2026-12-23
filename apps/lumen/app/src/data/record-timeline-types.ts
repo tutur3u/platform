@@ -1,5 +1,6 @@
 import type { LinkedRecord } from '../db/links';
 import type { Field, RecordValue } from '../domain/fields';
+import type { ReadShare } from '../mind/read-share';
 import type { RawKind } from './raw-types';
 
 /** Who or what made a change. Only set when the stored data proves it. */
@@ -33,6 +34,8 @@ export interface VersionEntry {
   /** The original this version was made from. */
   source: { id: string; title: string } | null;
   lens: { id: string; name: string } | null;
+  /** For a change made in a chat: its message, or null once that chat is gone. */
+  chat?: { threadId: string; turnId: string } | null;
   /** Fields that restoring this version would change. Null when it cannot be restored. */
   restores: string[] | null;
 }
@@ -74,4 +77,6 @@ export interface RecordTimeline {
   /** Fields that were removed since but still have a value in history. */
   oldFields: Field[];
   sources: RecordSource[];
+  /** Set when the record holds only the beginning of its file. */
+  share?: ReadShare;
 }

@@ -12,7 +12,21 @@ test('a text comes back letter for letter from its rows', () => {
     const text = Array.from({ length: next(12) }, () => parts[next(parts.length)]).join('');
     expect(joinRows(cutRows(text))).toBe(text);
     expect(shown(cutRows(text)).length).toBeGreaterThan(0);
+    const names = text.replaceAll('\t', ' ; ');
+    expect(joinRows(cutRows(names, true))).toBe(names);
   }
+});
+
+test('names with a semicolon between them are rows, and one that changes leaves the others as they are written', () => {
+  const text = 'Fernlight; Lamps, Ltd ;Old name\nThe Studio';
+  const rows = cutRows(text, true);
+  expect(shown(rows).map(({ raw }) => raw)).toEqual(['Fernlight', 'Lamps, Ltd', 'Old name', 'The Studio']);
+  expect(shown(cutRows(text)).length).toBe(2);
+  expect(joinRows(writeRow(rows, id(rows, 1), 'Lamps, Inc').rows)).toBe('Fernlight; Lamps, Inc ;Old name\nThe Studio');
+  expect(joinRows(dropRow(rows, id(rows, 2)))).toBe('Fernlight; Lamps, Ltd\nThe Studio');
+  expect(joinRows(writeRow(rows, id(rows, 3), 'The Studio; Annex').rows)).toBe(`${text}; Annex`);
+  const more = addRow(cutRows('A; B', true));
+  expect(joinRows(writeRow(more.rows, more.at!.id, 'C').rows)).toBe('A; B\nC');
 });
 
 describe('writing in rows', () => {

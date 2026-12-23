@@ -76,7 +76,7 @@
 .entry-page .lumen-note { min-height: 10rem; padding-inline-start: 1.75rem; }
 .entry-page .entry-inner .lumen-note { min-height: 3rem; padding: 0; }
 .lumen-note [data-node-view-wrapper] { white-space: normal; }
-.lumen-note .ProseMirror-selectednode > .entry-node, .lumen-note .ProseMirror-selectednode.entry-node { border-radius: var(--radius); outline: 2px solid var(--ring); outline-offset: 2px; }
+.lumen-note .ProseMirror-selectednode > .entry-node, .lumen-note .ProseMirror-selectednode.entry-node { border-radius: var(--radius); outline: 1px solid var(--focus-line); outline-offset: -1px; background-image: linear-gradient(color-mix(in oklab, var(--foreground) 10%, transparent), color-mix(in oklab, var(--foreground) 10%, transparent)); }
 .lumen-note .prosemirror-dropcursor-block { background: var(--ring); }
 .entry-rail { position: absolute; left: 0; z-index: 10; }
 .entry-field { field-sizing: content; }
