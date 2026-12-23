@@ -217,11 +217,14 @@ it.each([
   mocks.createAdminClient.mockResolvedValue({
     from: (table: string) =>
       query(table === 'ai_chats' ? { id: 'chat-1' } : [row]),
+    storage: {
+      from: () => ({ list: async () => ({ data: [], error: null }) }),
+    },
   });
 
   const messages = await listAiChatMessages({
     conversationId: 'ai-chat-chat-1',
-    supabase: {} as never,
+    supabase: { from: () => query([]) } as never,
     user: {
       email: 'user@example.com',
       id: 'user-1',

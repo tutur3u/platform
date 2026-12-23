@@ -49,7 +49,7 @@ void main() {
       ChatMessage message(String kind) => ChatMessage.fromJson({
         'id': 'm1',
         'kind': kind,
-        'sender': {'id': 'ada'},
+        'sender': const {'id': 'ada'},
       });
       expect(chatSenderName(context, message('user')), unknown);
       expect(chatSenderName(context, message('assistant')), 'Mira');
