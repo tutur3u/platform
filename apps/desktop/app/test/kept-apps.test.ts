@@ -214,7 +214,7 @@ test('a last look never outlives the sign-in or the workspace', async () => {
   }
 });
 
-test('the most used apps load ahead, two at a time, while memory lasts', async () => {
+test('the most used apps load ahead while memory lasts', async () => {
   const ahead = ['chat', 'meet', 'tasks', 'mail', 'drive', 'docs'].map((app) =>
     launch(`/${app}/personal`)
   );
@@ -248,6 +248,20 @@ test('the most used apps load ahead, two at a time, while memory lasts', async (
   assert.equal(pages[1]?.loads.length, 1);
   assert.equal(apps.back(), true);
   assert.equal(front(), home);
+});
+
+test('four apps load ahead at a time, the next once one is ready', async () => {
+  const ahead = ['tasks', 'mail', 'drive', 'docs', 'finance', 'forms'].map(
+    (app) => launch(`/${app}/personal`)
+  );
+  const { front, pages, settle } = setUp(at('/personal'), ahead, 20);
+  await front().draw();
+  await settle();
+  assert.equal(pages.length, 1 + 4);
+  await pages[3]?.finishLoading();
+  await settle();
+  assert.equal(pages.length, 1 + 5);
+  assert.equal(pages[5]?.url(), launch('/finance/personal'));
 });
 
 test('what loaded ahead goes with the sign-in and the workspace', async () => {

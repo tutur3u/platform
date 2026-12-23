@@ -53,7 +53,7 @@ Run these in this directory, on a host where builds are allowed.
   sight never takes the keyboard.
 - **Loading ahead** (`kept-apps.ts`, `app-place.ts`, `app-use.ts`): once the
   first page has drawn, the apps of the bar load behind it, the most used first,
-  two at a time, while memory lasts and nobody is in a call. Such a page stays
+  four at a time, while memory lasts and nobody is in a call. Such a page stays
   hidden, also for the web app itself, until it is chosen. `mayLoadAhead` lists
   which apps may do this: loading must change nothing that anyone would notice,
   so Chat, Meet and Tasks in a team never do. Home, Calendar, Contacts, Mail and

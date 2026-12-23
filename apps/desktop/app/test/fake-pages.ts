@@ -67,7 +67,11 @@ export class FakePage implements AppPage {
   }
 }
 
-export function setUp(startUrl = at('/personal'), ahead: string[] = []) {
+export function setUp(
+  startUrl = at('/personal'),
+  ahead: string[] = [],
+  roomFor = MAX_OPEN_APPS
+) {
   const pages: FakePage[] = [];
   const waiting: boolean[] = [];
   const pictures: (object | null)[] = [];
@@ -75,7 +79,7 @@ export function setUp(startUrl = at('/personal'), ahead: string[] = []) {
   let nextTimer = 0;
   const apps = new KeptApps({
     spareMemory: () =>
-      300 * (MAX_OPEN_APPS - pages.filter(({ closed }) => !closed).length),
+      300 * (roomFor - pages.filter(({ closed }) => !closed).length),
     ahead: () => ahead,
     mayLoadAhead: (place) => mayLoadAhead(place, true),
     onPicture: (picture) => pictures.push(picture),

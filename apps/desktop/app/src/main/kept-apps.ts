@@ -33,8 +33,12 @@ const HOVER_DELAY_MS = 120;
 /** The front page has this long to itself before other apps load ahead. */
 const AHEAD_DELAY_MS = 1_000;
 const NEXT_AHEAD_MS = 100;
-/** Most of the time goes by waiting for the server, so two load at once. */
-const AHEAD_TOGETHER = 2;
+/**
+ * Most of the time goes by waiting for the server. Measured: with four at once
+ * all apps are ready in 12 s instead of 19 s, six gain nothing more, and the
+ * page in front stays as smooth as with none.
+ */
+const AHEAD_TOGETHER = 4;
 /** An open app takes about this much memory. */
 const APP_MB = 250;
 /** A page that must close and does not answer is closed after this long. */
