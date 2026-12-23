@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Check a signed EASY iPhone app before anyone uploads it.
 # Usage: verify-ipa.sh <ipa> <staging|production> <build number>
-# Env: EASY_APPLE_TEAM_ID, EASY_APPLE_CERTIFICATE (base64, public), the build's
-#      public values (see README.md), and EASY_TESTFLIGHT_INTERNAL_ONLY=false for a build outside testers may get.
+# Env: EASY_APPLE_TEAM_ID, EASY_APPLE_CERTIFICATE (base64, public), and
+#      EASY_TESTFLIGHT_INTERNAL_ONLY=false for a build outside testers may get.
 set -euo pipefail
 
 ipa="${1:?ipa}"; flavor="${2:?flavor}"; number="${3:?build number}"

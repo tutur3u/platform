@@ -12,6 +12,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import identity from '../distribution/identity.json';
 import { version } from '../package.json';
 
 const { embeddedConfigProblems } =
@@ -21,11 +22,11 @@ const { embeddedConfigProblems } =
       expected: {
         flavor: string;
         buildNumber: string;
-        env: Record<string, string>;
       }
     ) => string[];
   };
 
+// What a build would take from variables. None of it is a reviewed value.
 const env = {
   NEXT_PUBLIC_SUPABASE_URL: 'https://db.example.test',
   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'synthetic',
@@ -33,7 +34,8 @@ const env = {
   TURNSTILE_SITE_KEY: 'synthetic-site-key',
   TURNSTILE_BASE_URL: 'https://check.example.test',
 };
-const expected = { flavor: 'production', buildNumber: '7', env };
+const reviewed = identity.flavors.production.publicConfig;
+const expected = { flavor: 'production', buildNumber: '7' };
 const built = {
   name: 'EASY Learning Center',
   version,
@@ -45,13 +47,7 @@ const built = {
     package: 'com.tuturuuu.partner.easylearningcenter',
     versionCode: 7,
   },
-  extra: {
-    supabaseUrl: env.NEXT_PUBLIC_SUPABASE_URL,
-    supabasePublishableKey: env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
-    apiBaseUrl: env.API_BASE_URL,
-    turnstileSiteKey: env.TURNSTILE_SITE_KEY,
-    turnstileBaseUrl: env.TURNSTILE_BASE_URL,
-  },
+  extra: { ...reviewed },
 };
 
 describe('configuration inside a built app', () => {
@@ -71,11 +67,6 @@ describe('configuration inside a built app', () => {
       'iOS ID',
     ],
     [
-      'another server',
-      { extra: { ...built.extra, apiBaseUrl: 'https://other.example.test' } },
-      'API_BASE_URL',
-    ],
-    [
       'another build number',
       { android: { ...built.android, versionCode: 6 } },
       'Android build number',
@@ -86,20 +77,29 @@ describe('configuration inside a built app', () => {
     ]);
   });
 
-  test('refuses plain HTTP and a missing expected value', () => {
-    const apiBaseUrl = 'http://platform.example.test';
+  test.each(Object.keys(reviewed))('reports another or no %s', (name) => {
+    for (const value of ['https://other.example.test', undefined]) {
+      const extra = { ...reviewed, [name]: value };
+      expect(embeddedConfigProblems({ ...built, extra }, expected)).toEqual([
+        expect.stringContaining(`${name} is ${value}, expected`),
+      ]);
+    }
+  });
+
+  test('the reviewed servers use HTTPS', () => {
+    for (const name of [
+      'supabaseUrl',
+      'apiBaseUrl',
+      'turnstileBaseUrl',
+    ] as const) {
+      expect(reviewed[name]).toMatch(/^https:\/\//);
+    }
+  });
+
+  test('refuses a build whose servers nobody reviewed', () => {
     expect(
-      embeddedConfigProblems(
-        { ...built, extra: { ...built.extra, apiBaseUrl } },
-        { ...expected, env: { ...env, API_BASE_URL: apiBaseUrl } }
-      )
-    ).toEqual(['API_BASE_URL in the app is not HTTPS']);
-    expect(
-      embeddedConfigProblems(built, {
-        ...expected,
-        env: { ...env, API_BASE_URL: '' },
-      })
-    ).toEqual(['API_BASE_URL is not set for this check']);
+      embeddedConfigProblems(built, { ...expected, flavor: 'staging' })
+    ).toEqual(['no reviewed servers for staging']);
   });
 });
 

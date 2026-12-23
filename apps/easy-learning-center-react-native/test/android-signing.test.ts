@@ -11,6 +11,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import identity from '../distribution/identity.json';
 import { version } from '../package.json';
 
 const has = (tool: string, flag: string) =>
@@ -19,6 +20,8 @@ const ready =
   has('jarsigner', '-help') && has('openssl', 'version') && has('zip', '-v');
 
 const id = 'com.tuturuuu.partner.easylearningcenter';
+const reviewed = identity.flavors.production.publicConfig;
+// What the build would take from variables. None of it is a reviewed value.
 const env = {
   NEXT_PUBLIC_SUPABASE_URL: 'https://db.example.test',
   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'synthetic',
@@ -82,7 +85,7 @@ const env = {
   });
   afterAll(() => rmSync(folder, { recursive: true, force: true }));
 
-  beforeEach(() => {
+  const compiled = (extra: Record<string, string>) => {
     build = join(folder, 'android-production-7');
     rmSync(build, { recursive: true, force: true });
     mkdirSync(join(build, 'base/assets'), { recursive: true });
@@ -93,17 +96,12 @@ const env = {
         version,
         ios: { bundleIdentifier: id, buildNumber: '7' },
         android: { package: id, versionCode: 7 },
-        extra: {
-          supabaseUrl: env.NEXT_PUBLIC_SUPABASE_URL,
-          supabasePublishableKey: env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
-          apiBaseUrl: env.API_BASE_URL,
-          turnstileSiteKey: env.TURNSTILE_SITE_KEY,
-          turnstileBaseUrl: env.TURNSTILE_BASE_URL,
-        },
+        extra,
       })
     );
     tool('zip', ['-qr', 'unsigned.aab', 'base'], build);
-  });
+  };
+  beforeEach(() => compiled(reviewed));
 
   test('signs with the given key and prints no part of it', () => {
     const result = sign();
@@ -125,9 +123,11 @@ const env = {
     expect(result.stderr).toContain('does not belong to the certificate');
   });
 
-  test('refuses a bundle meant for another server', () => {
-    const result = sign({ API_BASE_URL: 'https://other.example.test' });
+  test('refuses another server even when the variable names it too', () => {
+    compiled({ ...reviewed, supabaseUrl: env.NEXT_PUBLIC_SUPABASE_URL });
+    const result = sign();
     expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain('supabaseUrl is https://db.example.test');
     expect(existsSync(join(build, 'signed.aab'))).toBe(false);
   });
 

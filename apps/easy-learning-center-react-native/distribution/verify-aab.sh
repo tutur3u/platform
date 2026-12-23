@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Check a signed EASY Android App Bundle before anyone uploads it.
 # Usage: verify-aab.sh <aab> <staging|production> <build number>
-# Env: EASY_ANDROID_UPLOAD_CERTIFICATE (PEM, public),
-#      EASY_BUNDLETOOL_JAR (pinned bundletool), and the build's public values.
+# Env: EASY_ANDROID_UPLOAD_CERTIFICATE (PEM, public) and
+#      EASY_BUNDLETOOL_JAR (pinned bundletool).
 set -euo pipefail
 
 aab="${1:?aab}"; flavor="${2:?flavor}"; number="${3:?build number}"

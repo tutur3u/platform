@@ -11,7 +11,14 @@
     },
     "production": {
       "suffix": "",
-      "displayName": "EASY Learning Center"
+      "displayName": "EASY Learning Center",
+      "publicConfig": {
+        "supabaseUrl": "https://nzamlzqfdwaaxdefwraj.supabase.co",
+        "supabasePublishableKey": "sb_publishable_Wr8hvpN-MQjydoHRZFwdnQ_nb67pK9U",
+        "apiBaseUrl": "https://tuturuuu.com",
+        "turnstileSiteKey": "0x4AAAAAACFREAh7hBTozwxB",
+        "turnstileBaseUrl": "https://tuturuuu.com"
+      }
     }
   }
 }

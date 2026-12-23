@@ -70,8 +70,15 @@ GitHub-hosted runner and holds one key: EASY's own, never one of another app.
 template's debug key.
 
 Before any upload, `distribution/verify-ipa.sh` or `distribution/verify-aab.sh`
-must pass. They compare the ID, name, build number, signer and servers inside
-the finished file with what was meant to be built. No script uploads anything.
+must pass. They compare the ID, name, build number, signer, servers and public
+keys inside the finished file with what was meant to be built. No script uploads
+anything.
+
+The expected servers and public keys are in `distribution/identity.json`, not in
+the variables the build uses. A changed variable therefore cannot point a store
+build at another server. Moving to another server or key needs a reviewed change
+of that file. Only `production` has reviewed values, so a staging store build
+does not pass yet.
 
 The iPhone app reaches only the team's own TestFlight testers unless
 `EASY_TESTFLIGHT_INTERNAL_ONLY=false`. `EASY_BUILD_NUMBER` sets the build number
