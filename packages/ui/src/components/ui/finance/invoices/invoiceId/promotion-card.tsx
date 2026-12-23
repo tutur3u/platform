@@ -3,6 +3,7 @@ import { Badge } from '@tuturuuu/ui/badge';
 import { Card, CardContent } from '@tuturuuu/ui/card';
 import { FinanceDisplayAmount } from '@tuturuuu/ui/finance/shared/finance-display-amount';
 import { formatCurrency } from '@tuturuuu/utils/format';
+import { useTranslations } from 'next-intl';
 
 interface PromotionCardProps {
   promotion: {
@@ -18,6 +19,7 @@ export function PromotionCard({
   promotion,
   currency = 'USD',
 }: PromotionCardProps) {
+  const t = useTranslations();
   const isPercentage = promotion.use_ratio;
   const displayName = promotion.name || promotion.code;
   const isHighValue = isPercentage
@@ -40,16 +42,18 @@ export function PromotionCard({
               <h4 className="truncate font-semibold text-card-foreground text-sm">
                 {displayName}
               </h4>
-              <div className="mt-1 flex items-center gap-2">
+              <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
                 <Badge
                   variant={isPercentage ? 'default' : 'secondary'}
                   className="px-2 py-0.5 text-xs"
                 >
-                  {isPercentage ? 'Percentage' : 'Fixed Amount'}
+                  {isPercentage
+                    ? t('ws-inventory-promotions.form.unit.percentage')
+                    : t('invoices.fixed_amount')}
                 </Badge>
                 {isHighValue && (
                   <Badge variant="destructive" className="px-2 py-0.5 text-xs">
-                    High Value
+                    {t('invoices.high_value')}
                   </Badge>
                 )}
               </div>
@@ -66,7 +70,7 @@ export function PromotionCard({
               />
             </div>
             <div className="text-muted-foreground text-xs">
-              {isPercentage ? 'Discount' : 'Off'}
+              {isPercentage ? t('ws-invoices.discount') : t('invoices.off')}
             </div>
           </div>
         </div>
