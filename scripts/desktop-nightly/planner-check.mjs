@@ -1,0 +1,497 @@
+// Usage: planner-check.mjs first|second APP FOLDER, on a hosted Mac only.
+// Uses the planner of the signed app as a person does. Every entry is made up.
+// "first" fills FOLDER/moved with the planner and its keychain; "second" runs
+// on another Mac and opens them there. The log is public: it gets the short
+// name of each check and PASS or FAIL. FOLDER/locked holds the details, which
+// only we can open.
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import {
+  chmodSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
+import { homedir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { DATA_NAME, IDENTIFIER, PRODUCT } from './app-info.mjs';
+
+// Only the two variables together stand for a hosted machine.
+if (
+  process.env.GITHUB_ACTIONS !== 'true' ||
+  process.env.RUNNER_ENVIRONMENT !== 'github-hosted' ||
+  process.platform !== 'darwin'
+)
+  throw new Error('This check changes the login keychain: hosted Macs only');
+const [part] = process.argv.slice(2);
+const [app, folder] = process.argv.slice(3).map((path) => resolve(path));
+if (!folder) throw new Error('A part, an app and a folder are needed');
+process.umask(0o077);
+
+const support = join(homedir(), 'Library/Application Support', DATA_NAME);
+const data = join(support, 'This Mac');
+const keychains = join(homedir(), 'Library/Keychains');
+const moved = join(folder, 'moved');
+const pictures = join(folder, 'pictures');
+const hands = join(folder, 'hands');
+/** Of the made-up keychains. They hold nothing but this test's own key. */
+const PASSWORD = 'made-up';
+const SERVICE = `${DATA_NAME} Safe Storage`;
+const TASK = 'Buy rice';
+const NEW_TASK = 'Water the plants';
+/** Whoever has the key to this can open the details. We throw it away. */
+const READER =
+  'age1pq18a42alg6p8dvjzslfq7r554gxtaxzvnyqhxysf9j49alldfj4gys29vjc28w83skjud7ky3caq927mgm9c6748rplgapxv67pgc3f9ap29afqz5awft79s7tcv42aq4v8q0j5k9vqzz3j3vzhg9rzgv5v7v4c0czgsvlp6aq5c5u8nhpfref5q2nqx8a2qv8krz95qktyk5w2uje6lpjfu49sd3jrkte5rdvwj8mgskjfxgtv74ufr6hf2nq0wd5xe4nrrq85m7r4symkaupvwjxppsrx74yan34v7c6rwc3vgs952tp82ah23uq82qtg4x7cw6cshzkt3m34zsqn8p5sw2p32wme8xrccadpny832cfpn47zvyx3yhq2txg79f3rhzggrpnvjl3yax95a68j2afc8nkkhlwfr5j42tl3wg3kacgj2qvgzufg05glrymxp5twrzva7lfdl3txw0agnqfzse0gdx27hcu4l25f0gf5w9zxetaagr4qpv8v5pncunm5y2cmryt33pn0vh5xk5qxd39gfzqedwd97kx6ug6vyy82f6x59jj44gn0qfkhfdf3hq5jznjawvnw5uaz4wxrfp4pc0yq7cr8zv79w488mutc4ttnkg3r3harjlxhwx90ajeezpc2yjps77hefn3c5yttqv9hzet4ajvz655pykc92vatx9vyj0c38qd4yvhs9je6urnhukpfefzpq4skrn303jeqx6sgmm43taktd3zca7evadf4kez6y53h5cqhngxgkcppzxnncs0x42fwl2nhmmtvt0qz5p65zakkmd346vskn5q3jvc64czpwrpla5eygh2kye3sdexfxpcp3nkav7qpju5p5ats26rxf4jh3st7048xz448m8cvve88246rd3qx2uxwqvrx4gp3gvyvygrwauual462lz2vk4zegs2534ux2vedg4vgv2hje755pkw5g6h27pf4czsp4teq34pkqad7u03ecpxv024z38xja22vnff5uylacg3mfpe8gvheur2ws22eww7k6t8at7qwvxx8x4hwsuxhqn7z7ml56tplpmsejvn4t4kmdtk0z3d8f6e64g83atxvzmvsvkhl2ff79zg8865d94k2z5qtqgnja9ngnfgalqct7cgwvxpjjku5cfr4x43n9yhdekfx66zxsufz25w58j3kac34t6g2k7nudw7y3w04a6spe0kdhyhcwh8dwhvj7yf9lsnt0cfrvjxdvgduztzjdt3g9amlxks5yude0umevdf7u4uz7f6s8dtjqxzymmqwqsd2dky3gz388y3gadpjh60zf4f7sun4kzn8r8cf9d6kl845zf4tqcf3pfjt9egnd900nf5kly6x5adq5frwzhetf0evkmh29jpuvvtydtuvcvu4qkzkwfkd2sqqdpkvfz2et2482u6q4qplvc87cptnnt60yzxgg8ejph73ypjt8y4e9trczaq3209xcy5vs8f83gecl3zkhxskk8g2frr3f6tekacq5z9mqzj3m4lnn3m6gvejyae3ngyr42z9f2wyyexj5equ5nk4s4pxa5rvym4z74vqeh8yvxrqy33lrvy4uc7qsp55xn7a5chdaye2tgqc2l5y6u9cs2tn6m3v23nupq65l4y83x4u3f4442rxdg69qcrtnxrxmtx82208g3jz0q8pqwjqv59jml33v7pnxfg2cpsau2rnm9gvg6yw6uptze7a2t5uwc8cque5lx3xcz0uznq42umhlsun6jxw262tgwcqnxvm4teng9te9qn25nstpmzdqmw08qu2fjvc92mercqce47crfgrqkn54f74u0h64vyexxlznpxj3nklyrrt0ucm4g6cdnp9evk2deu7jlx4h9kk4zjksg2u9ks8phl8tpaq8yx5xe97wfp0k4ly5d0zpfd';
+const AGE =
+  'https://github.com/FiloSottile/age/releases/download/v1.4.0/age-v1.4.0-darwin-arm64.tar.gz';
+const AGE_SHA256 =
+  '4df1e454ac5385da12332df159e74c1c834cd59aac80dc084d0dcac3a9ce4876';
+/** Everything that the details may hold, besides the notes. */
+const PICTURES = [
+  ...['fresh', 'task', 'date-1', 'date-2', 'refused', 'move-2', 'move-5'],
+  ...['fail-1', 'fail-2', 'fail-3'],
+];
+const RETURN = '36';
+const ESCAPE = '53';
+
+// The job stops after 20 minutes. This leaves time to lock the details before.
+const MINUTES = 12;
+const LIMITS = { encoding: 'utf8', killSignal: 'SIGKILL', timeout: 120_000 };
+
+/** What a command says stays out of the log, also when it fails. */
+const run = (command, ...args) =>
+  execFileSync(command, args, { ...LIMITS, stdio: 'pipe' });
+const works = (command, ...args) =>
+  spawnSync(command, args, { ...LIMITS, stdio: 'ignore' }).status === 0;
+/** For commands that also end with an error when they find nothing. */
+function said(command, ...args) {
+  const { error, stdout } = spawnSync(command, args, LIMITS);
+  if (error) throw error;
+  return stdout;
+}
+/** If it can't start, the next step fails, and the log gets no error. */
+const begin = (command, args, options) =>
+  spawn(command, args, options).on('error', ({ message }) =>
+    note('start', message)
+  );
+
+let failed = 0;
+let last = 'the start';
+function check(name, passed) {
+  console.log(`${passed ? 'PASS' : 'FAIL'} ${name}`);
+  last = name;
+  if (passed) return;
+  failed += 1;
+  picture(`fail-${failed}`);
+}
+/** Four things are noted: look-ups, an answer, a way back and an error. */
+const notes = [];
+const note = (name, text) => notes.push(`${name}: ${text}`);
+const picture = (name) =>
+  works('screencapture', '-x', join(pictures, `${name}.png`));
+
+async function until(seconds, probe) {
+  const end = Date.now() + seconds * 1000;
+  do {
+    const value = await probe();
+    if (value) return value;
+    await sleep(200);
+  } while (Date.now() < end);
+  return null;
+}
+
+/** The app itself, not its helpers. macOS lists the path and the arguments. */
+function processOf(bundle) {
+  const path = join(bundle, 'Contents/MacOS', PRODUCT);
+  const line = run('/bin/ps', '-axww', '-o', 'pid=,args=')
+    .split('\n')
+    .map((text) => text.trim())
+    .find((text) => text.replace(/^\d+ /u, '').startsWith(path));
+  return line ? Number.parseInt(line, 10) : null;
+}
+
+/** One start of the app, from the first window to the last. */
+class Started {
+  constructor(bundle, pid) {
+    this.bundle = bundle;
+    this.pid = pid;
+  }
+  static async find(bundle) {
+    const pid = await until(10, () => processOf(bundle));
+    if (!pid) throw new Error('The app did not start');
+    return new Started(bundle, pid);
+  }
+  /** Without the variables of this test, as from the Finder. */
+  static open(...args) {
+    const { HOME, PATH, TMPDIR, USER } = process.env;
+    execFileSync('open', ['-a', app, ...args], {
+      ...LIMITS,
+      env: { HOME, PATH, TMPDIR, USER },
+      stdio: 'pipe',
+    });
+    return Started.find(app);
+  }
+  #use = (...args) => works(hands, String(this.pid), ...args);
+  shows = (pattern, seconds = 10) =>
+    this.#use('wait', String(seconds), pattern);
+  press = (pattern) => this.#use('press', pattern);
+  click = (pattern) => this.#use('click', pattern, 'left');
+  menu = (...names) => this.#use('menu', ...names);
+  /** Whether the app holds the planner's database open. */
+  get isOpen() {
+    const files = said('lsof', '-a', '-p', String(this.pid), '-Fn');
+    return /\/mac\.db$/mu.test(files);
+  }
+  get isRunning() {
+    return processOf(this.bundle) === this.pid;
+  }
+  async quit() {
+    process.kill(this.pid, 'SIGTERM');
+    if (await until(10, () => !this.isRunning)) return;
+    process.kill(this.pid, 'SIGKILL');
+    throw new Error('The app did not quit');
+  }
+}
+
+/** Opens the app and looks for a task, then quits. */
+async function has(task, ...args) {
+  const started = await Started.open(...args);
+  started.menu('Go', 'Tasks');
+  const found = started.shows(`^${task}$`);
+  await started.quit();
+  return found;
+}
+
+async function add(started, task) {
+  started.menu('Go', 'Tasks');
+  started.click('^Add a task$');
+  run(hands, 'type', task);
+  run(hands, 'key', RETURN);
+  return (await until(8, () => started.isOpen)) && started.shows(`^${task}$`);
+}
+
+const pathsIn = (root) =>
+  readdirSync(root, { recursive: true }).map((name) => join(root, name));
+const filesIn = (root) =>
+  readdirSync(root, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => join(entry.parentPath, entry.name));
+/** The files below a folder that hold a text, in the ways apps store text. */
+const filesWith = (text, root) =>
+  filesIn(root).filter((path) => {
+    const bytes = readFileSync(path);
+    return bytes.includes(text) || bytes.includes(Buffer.from(text, 'utf16le'));
+  });
+/** One checksum over the names, rights and bytes of the whole planner. */
+function checksum() {
+  const hash = createHash('sha256');
+  for (const path of [data, ...pathsIn(data)].sort())
+    hash.update(`${path}\0${statSync(path).mode}\0`);
+  for (const file of filesIn(data).sort())
+    hash.update(`${file}\0`).update(readFileSync(file));
+  return hash.digest('hex');
+}
+
+/** The first of these is the login keychain, where the app looks first. */
+function useKeychains(...names) {
+  const paths = names.map((name) => join(keychains, `${name}.keychain-db`));
+  for (const path of paths) {
+    run('security', 'unlock-keychain', '-p', PASSWORD, path);
+    run('security', 'set-keychain-settings', path);
+  }
+  run('security', 'list-keychains', '-d', 'user', '-s', ...paths);
+  run('security', 'default-keychain', '-d', 'user', '-s', paths[0]);
+}
+function newKeychain(name) {
+  const path = join(keychains, `${name}.keychain-db`);
+  run('security', 'create-keychain', '-p', PASSWORD, path);
+  useKeychains(name);
+  return path;
+}
+
+/**
+ * The names that macOS looked up for the app meanwhile. A look-up inside an
+ * encrypted connection would not be seen, so a page of ours has to be seen too.
+ */
+async function lookups(work) {
+  // A name that is still remembered would not be looked up again.
+  run('sudo', 'dscacheutil', '-flushcache');
+  run('sudo', 'killall', '-HUP', 'mDNSResponder');
+  const capture = begin(
+    'sudo',
+    ['tcpdump', '-i', 'pktap,all', '-k', 'NP', '-n', '-l', 'udp port 53'],
+    { stdio: ['ignore', 'pipe', 'ignore'] }
+  );
+  const closed = new Promise((resolve) => {
+    capture.on('close', resolve);
+  });
+  let text = '';
+  capture.stdout.on('data', (chunk) => {
+    text += chunk;
+  });
+  await sleep(1500);
+  await work();
+  works('sudo', 'pkill', '-x', 'tcpdump');
+  await closed;
+  const names = text
+    .split('\n')
+    .filter((line) => line.includes(PRODUCT.slice(0, 8)))
+    .flatMap((line) => line.match(/(?<=\b(?:A|AAAA|HTTPS)\? )\S+/gu) ?? []);
+  return [...new Set(names)];
+}
+
+async function first() {
+  const keychain = newKeychain('old');
+
+  const names = await lookups(async () => {
+    const started = await Started.open();
+    check('start 1', started.shows('^Nothing planned today'));
+    picture('fresh');
+    check('start 2', !existsSync(join(data, 'places')));
+    await sleep(8000);
+    await started.quit();
+  });
+  note('network', names.join(' '));
+  // The look for an update; without it, this shows nothing about the others.
+  check('network 1', names.length > 0);
+  const isOurs = (name) => /(^|\.)tuturuuu\.com\.$/u.test(name);
+  check('network 2', !names.some(isOurs));
+  const asked = await lookups(async () => {
+    const started = await Started.open();
+    check('network 3', started.press('^Sign in$'));
+    await sleep(4000);
+    await started.quit();
+  });
+  check('network 4', asked.some(isOurs));
+
+  let started = await Started.open();
+  check('task 1', await add(started, TASK));
+  picture('task');
+  check(
+    'files 1',
+    works('security', 'find-generic-password', '-s', SERVICE, keychain)
+  );
+  check(
+    'files 2',
+    [data, ...pathsIn(data)].every((path) => !(statSync(path).mode & 0o077))
+  );
+  check('files 3', filesWith(TASK, data).length === 0);
+  check('keychain 1', isRefused());
+
+  await started.quit();
+  check('files 4', filesWith(TASK, support).length === 0);
+  // Everything asks for the planner at once while macOS checks the signature.
+  for (const start of [2, 3]) check(`task ${start}`, await has(TASK));
+
+  // The order of day and month follows the language of the Mac.
+  started = await Started.open();
+  started.menu('Go', 'Tasks');
+  started.press(`^${TASK}$`);
+  started.click('^Due: date$');
+  run(hands, 'type', '12282026');
+  check('date 1', started.shows('^Mon 28 Dec$'));
+  picture('date-1');
+  await started.quit();
+  const defaults = (...args) => run('defaults', ...args);
+  defaults('write', IDENTIFIER, 'AppleLanguages', '-array', 'vi-VN');
+  defaults('write', IDENTIFIER, 'AppleLocale', 'vi_VN');
+  started = await Started.open(`${IDENTIFIER}://start`);
+  started.menu('Đi tới', 'Công việc');
+  check('link 1', started.press(`^${TASK}$`));
+  started.click('^Hạn: ngày$');
+  run(hands, 'type', '29122026');
+  check('date 2', started.shows('^T3 29/12$'));
+  picture('date-2');
+  await started.quit();
+  defaults('delete', IDENTIFIER, 'AppleLanguages');
+  defaults('delete', IDENTIFIER, 'AppleLocale');
+
+  started = await Started.open();
+  started.menu('File', 'Export a copy…');
+  await sleep(1500);
+  run(hands, 'key', RETURN);
+  const exported = () =>
+    ['', 'Desktop', 'Documents', 'Downloads']
+      .map((name) => join(homedir(), name))
+      .filter(existsSync)
+      .flatMap((path) => readdirSync(path).map((name) => join(path, name)))
+      .find((path) => /\/Tuturuuu [\d-]+\.jsonl$/u.test(path));
+  const file = await until(8, exported);
+  check('export 1', Boolean(file) && readFileSync(file, 'utf8').includes(TASK));
+  await started.quit();
+
+  await withArgument();
+
+  const before = checksum();
+  cpSync(keychain, join(folder, 'good'));
+  await refuse(keychain);
+  check('keychain 3', checksum() === before);
+  cpSync(join(folder, 'good'), join(keychains, 'again.keychain-db'));
+  rmSync(join(folder, 'good'));
+  useKeychains('again');
+  check('keychain 4', await has(TASK));
+
+  mkdirSync(moved);
+  run('ditto', '-c', '-k', '--keepParent', data, join(moved, 'planner.zip'));
+  cpSync(join(keychains, 'again.keychain-db'), join(moved, 'keychain'));
+  writeFileSync(join(moved, 'mac'), thisMac());
+  chmodSync(join(moved, 'keychain'), 0o600);
+}
+
+/** Another program asks for the key. */
+function isRefused() {
+  const other = join(folder, 'other');
+  cpSync(hands, other);
+  run('codesign', '--force', '--sign', '-', '--identifier', IDENTIFIER, other);
+  const answer = run(other, 'asks', SERVICE).trim();
+  note('keychain 1', answer);
+  // The two numbers for "it is there, and not for you".
+  return ['-25308', '-25293'].includes(answer);
+}
+
+/** Started by a command with an argument, the planner stays closed. */
+async function withArgument() {
+  const started = await Started.open('--args', '--lang=en');
+  check('argument 1', started.shows('started in an unusual way'));
+  check('argument 2', !started.isOpen);
+  started.press('^Restart Tuturuuu$');
+  await until(10, () => !started.isRunning);
+  const again = await Started.find(app);
+  again.menu('Go', 'Tasks');
+  check('argument 3', again.shows(`^${TASK}$`));
+  await again.quit();
+}
+
+/** Takes the app off the keychain entry and answers macOS with "Deny". */
+async function refuse(keychain) {
+  const list = ['set-generic-password-partition-list', '-S', 'apple:'];
+  run('security', ...list, '-s', SERVICE, '-k', PASSWORD, keychain);
+  const started = await Started.open();
+  const isLocked = (seconds) =>
+    started.shows('^Your data on this Mac is locked$', seconds);
+  // macOS may take a while to ask.
+  await until(15, () => {
+    if (isLocked(1)) return true;
+    const [asking] = said('pgrep', '-x', 'SecurityAgent').split('\n');
+    if (asking && !works(hands, asking, 'press', '^Deny$'))
+      run(hands, 'key', ESCAPE);
+    return false;
+  });
+  check('keychain 2', isLocked(8));
+  picture('refused');
+  await started.quit();
+}
+
+/** Tells two Macs apart without naming one. */
+function thisMac() {
+  const facts = run('ioreg', '-rd1', '-c', 'IOPlatformExpertDevice');
+  // The other lines hold times and counters, which change on the same Mac.
+  const [, id] = facts.match(/"IOPlatformUUID" = "([^"]+)"/u) ?? [];
+  if (!id) throw new Error('This Mac has no number');
+  return createHash('sha256').update(id).digest('hex');
+}
+
+async function second() {
+  check('move 1', readFileSync(join(moved, 'mac'), 'utf8') !== thisMac());
+  const restore = () => {
+    rmSync(data, { recursive: true, force: true });
+    run('ditto', '-x', '-k', join(moved, 'planner.zip'), support);
+  };
+
+  const doesNotOpen = async (number) => {
+    restore();
+    const before = checksum();
+    const started = await Started.open();
+    const isSaid = started.shows('^The key on this Mac does not fit$');
+    check(`move ${number}`, isSaid);
+    picture(`move-${number}`);
+    await started.quit();
+    check(`move ${number + 1}`, checksum() === before);
+  };
+
+  newKeychain('empty');
+  await doesNotOpen(2);
+  rmSync(data, { recursive: true });
+
+  // A planner is in use here already when the old one comes back.
+  newKeychain('new');
+  const started = await Started.open();
+  check('move 4', await add(started, NEW_TASK));
+  await started.quit();
+  const own = join(folder, 'own');
+  cpSync(data, own, { recursive: true });
+
+  await doesNotOpen(5);
+
+  cpSync(join(moved, 'keychain'), join(keychains, 'old.keychain-db'));
+  // Only to know: help pages describe one of these two ways.
+  useKeychains('new', 'old');
+  note('move 7, the other way round', await has(TASK));
+  useKeychains('old', 'new');
+  check('move 7', await has(TASK));
+  restore();
+  useKeychains('old');
+  check('move 8', await has(TASK));
+
+  rmSync(data, { recursive: true });
+  cpSync(own, data, { recursive: true });
+  useKeychains('new');
+  check('move 9', await has(NEW_TASK));
+}
+
+async function main() {
+  mkdirSync(pictures, { recursive: true });
+  const source = join(import.meta.dirname, 'hands.swift');
+  if (!existsSync(hands)) run('swiftc', '-O', source, '-o', hands);
+  if (!works(hands, 'trusted')) throw new Error('This Mac lets nobody press');
+  if (existsSync(data)) throw new Error('There is a planner on this Mac');
+  await { first, second }[part]();
+}
+/** The notes and the pictures of the list, locked. Nothing else leaves. */
+function lock() {
+  const details = join(folder, 'details');
+  const locked = join(folder, 'locked');
+  const archive = join(folder, 'age.tar.gz');
+  const https = ['--proto', '=https', '--proto-redir', '=https'];
+  run('curl', '-qfsSL', ...https, '--max-time', '60', '-o', archive, AGE);
+  const sum = createHash('sha256').update(readFileSync(archive)).digest('hex');
+  if (sum !== AGE_SHA256) throw new Error('This is not the tool we know');
+  run('tar', '-xzf', archive, '-C', folder, 'age/age');
+  mkdirSync(details);
+  writeFileSync(join(details, 'notes.txt'), `${notes.join('\n')}\n`);
+  for (const name of PICTURES.map((picture) => `${picture}.png`))
+    if (existsSync(join(pictures, name)))
+      cpSync(join(pictures, name), join(details, name));
+  const plain = join(folder, 'details.tar');
+  run('tar', '-cf', plain, '-C', folder, 'details');
+  run(join(folder, 'age/age'), '-r', READER, '-o', `${plain}.age`, plain);
+  // Only a finished file gets the place from which it is uploaded.
+  mkdirSync(locked);
+  renameSync(`${plain}.age`, join(locked, 'details.tar.age'));
+}
+// An error names commands, files and what they said, so the log gets none of it.
+const stopped = new Promise((_, reject) => {
+  process.on('uncaughtException', reject);
+  setTimeout(reject, MINUTES * 60_000, new Error('This took too long'));
+});
+await Promise.race([main(), stopped]).then(
+  () => check('end', true),
+  (error) => {
+    note('error', `after ${last}: ${error?.message}`.slice(0, 4000));
+    check('end', false);
+  }
+);
+try {
+  lock();
+  console.log('There is a file with details');
+} catch {
+  console.log('There is no file with details');
+}
+process.exit(failed ? 1 : 0);

@@ -474,6 +474,57 @@ test('only a chosen commit on main is released, by hand and read-only', () => {
     assert.match(reference, /^actions\/[\w-]+@[0-9a-f]{40}$/u);
 });
 
+test('the planner is checked by hand, read-only and without credentials', async () => {
+  const check = await read('.github/workflows/desktop-nightly-planner.yaml');
+  const on = check.split('\non:\n')[1].split('\npermissions:')[0];
+  assert.deepEqual(on.match(/^ {2}\w+/gmu), ['  workflow_dispatch']);
+  assert.equal(check.match(/permissions:/gu).length, 1);
+  assert.match(
+    check,
+    /^permissions:\n {2}actions: read\n {2}contents: read\n\n/mu
+  );
+  assert.doesNotMatch(check, /secrets\.|vars\.|environment:/u);
+  const machines = check.match(/^ {4}runs-on: .+$/gmu);
+  assert.deepEqual(machines, Array(2).fill('    runs-on: macos-latest'));
+  const conditions = [...check.matchAll(/^ {4}if: (.+)$/gmu)];
+  assert.equal(conditions.length, machines.length);
+  for (const [, condition] of conditions) {
+    assert.match(condition, /github\.repository == 'tutur3u\/platform'/u);
+    assert.match(condition, /github\.ref == 'refs\/heads\/main'/u);
+  }
+  // What a person types never becomes a part of a command.
+  for (const [, command] of check.matchAll(/^ +run: (.+)$/gmu))
+    assert.doesNotMatch(command, /\$\{\{/u);
+  assert.equal(
+    check.split('persist-credentials: false').length,
+    check.split('actions/checkout@').length
+  );
+  for (const [, reference] of check.matchAll(/uses: (\S+)/gu))
+    assert.match(reference, /^actions\/[\w-]+@[0-9a-f]{40}$/u);
+  assert.equal(check.match(/package-manager-cache: false$/gmu).length, 2);
+  assert.doesNotMatch(check, /actions\/cache|cache: (?!false)/u);
+  // Two locked files with details and the made-up planner, for one day.
+  const kept = check.split('actions/upload-artifact@').slice(1);
+  assert.deepEqual(
+    kept.map((step) => step.match(/desktop-nightly-planner\/(\S+)/u)[1]),
+    ['locked/details.tar.age', 'moved/', 'locked/details.tar.age']
+  );
+  for (const step of kept) assert.match(step, /^ +retention-days: 1$/mu);
+  // The log is public: names of checks and whether there are details.
+  const script = await read('scripts/desktop-nightly/planner-check.mjs');
+  assert.deepEqual(script.match(/console\.[^;]+;/gu), [
+    "console.log(`${passed ? 'PASS' : 'FAIL'} ${name}`);",
+    "console.log('There is a file with details');",
+    "console.log('There is no file with details');",
+  ]);
+  assert.doesNotMatch(script, /inherit|process\.std(?:out|err)/u);
+  // Without this, Node prints what a failed command said.
+  for (const [call] of script.matchAll(/execFileSync\([^;]+;/gu))
+    assert.match(call, /\.\.\.LIMITS,[^;]*stdio: 'pipe'/u);
+  assert.equal(script.match(/\bspawn\(/gu).length, 1);
+  assert.match(script, /\bspawn\(command, args, options\)\.on\('error', /u);
+});
+
 test('credentials reach one step of a job that runs no dependency code', () => {
   for (const job of [build, smoke])
     assert.doesNotMatch(job, /secrets\.|vars\.|environment:/u);
