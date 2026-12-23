@@ -98,13 +98,11 @@ async function readPage(
         page.offset === 0 ? [{ itemId: input.wsId, title: '' }] : []
       );
     const now = (input.now ?? new Date()).getTime();
-    return paged(
-      await list.listCalendarEvents({
-        ...page,
-        from: new Date(now - DAY_MS).toISOString(),
-        to: new Date(now + 30 * DAY_MS).toISOString(),
-      })
-    );
+    return list.listCalendarEvents({
+      ...page,
+      from: new Date(now - DAY_MS).toISOString(),
+      to: new Date(now + 30 * DAY_MS).toISOString(),
+    });
   }
   const fetched = await list.listOfficeItems({
     ...page,

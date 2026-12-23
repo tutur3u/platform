@@ -106,7 +106,9 @@ beforeEach(() => {
   list.listTasks
     .mockReset()
     .mockResolvedValue([{ itemId: 't1', title: 'Ship' }]);
-  list.listCalendarEvents.mockReset().mockResolvedValue([]);
+  list.listCalendarEvents
+    .mockReset()
+    .mockResolvedValue({ rows: [], more: false });
 });
 
 describe('workspace item picker', () => {
@@ -213,6 +215,18 @@ describe('workspace item picker', () => {
     expect(await run({ app: 'calendar', kind: 'agenda' })).toEqual({
       wsId,
       rows: [{ itemId: wsId, title: '' }],
+    });
+  });
+
+  it('offers the next page of events when copies left this one short', async () => {
+    list.listCalendarEvents.mockResolvedValue({
+      rows: [{ itemId: 'e1', title: 'Launch' }],
+      more: true,
+    });
+    expect(await run({ app: 'calendar', kind: 'event' })).toEqual({
+      wsId,
+      rows: [{ itemId: 'e1', title: 'Launch' }],
+      nextCursor: String(WORKSPACE_ITEM_PAGE_SIZE),
     });
   });
 

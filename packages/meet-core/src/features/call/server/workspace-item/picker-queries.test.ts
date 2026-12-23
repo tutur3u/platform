@@ -96,9 +96,56 @@ describe('calendar events in the workspace item picker', () => {
       event('encrypted', { is_encrypted: true }),
       event('elsewhere', { ws_id: 'other' }),
     ];
-    expect(await list()).toEqual([
+    expect((await list()).rows).toEqual([
       { itemId: 'running', title: 'running', date: '2026-12-01T09:00:00.000Z' },
       { itemId: 'inside', title: 'inside', date: '2026-12-08T09:00:00.000Z' },
     ]);
+  });
+
+  it('lists an event once when it is stored once per source', async () => {
+    db.rows = [
+      event('a-native', { title: 'Launch', provider: 'tuturuuu' }),
+      event('b-google', {
+        title: 'Launch',
+        provider: 'google',
+        external_event_id: 'g1',
+      }),
+      event('c-other', { title: 'Lunch', provider: 'google' }),
+    ];
+    expect(await list()).toEqual({
+      rows: [
+        {
+          itemId: 'a-native',
+          title: 'Launch',
+          date: '2026-12-08T09:00:00.000Z',
+        },
+        { itemId: 'c-other', title: 'Lunch', date: '2026-12-08T09:00:00.000Z' },
+      ],
+      more: false,
+    });
+  });
+
+  it('keeps two own events that look the same', async () => {
+    db.rows = [
+      event('a', { title: 'Focus', provider: 'tuturuuu' }),
+      event('b', { title: 'Focus', provider: 'tuturuuu' }),
+    ];
+    const { rows } = await list();
+    expect(rows.map((row) => row.itemId)).toEqual(['a', 'b']);
+  });
+
+  it('recognises a copy across pages and still reaches every event', async () => {
+    db.rows = [
+      event('a-native', { title: 'Launch', provider: 'tuturuuu' }),
+      event('b-google', { title: 'Launch', provider: 'google' }),
+      event('c-last', { title: 'Lunch', provider: 'google' }),
+    ];
+    const pages = [await list(0, 1), await list(1, 1), await list(2, 1)];
+    expect(pages.map((page) => page.rows.map((row) => row.itemId))).toEqual([
+      ['a-native'],
+      [],
+      ['c-last'],
+    ]);
+    expect(pages.map((page) => page.more)).toEqual([true, true, false]);
   });
 });

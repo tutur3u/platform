@@ -1,5 +1,6 @@
 import 'server-only';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
+import { deduplicateCalendarEvents } from '@tuturuuu/utils/calendar-event-deduplication';
 import type {
   WikiSpaceRole,
   WikiSpaceVisibility,
@@ -27,6 +28,9 @@ export interface PageInput {
 }
 
 const admin = () => createAdminClient({ noCookie: true });
+
+/** Rows read before a page, so a copy of an event listed there is recognised. */
+const EVENT_LOOK_BACK = 50;
 
 function fail(error: unknown): never {
   throw error instanceof Error
@@ -137,27 +141,43 @@ export async function listTasks(input: PageInput): Promise<PickerRow[]> {
 
 /**
  * Unencrypted events that overlap (from, to), also those already running;
- * encrypted titles never list.
+ * encrypted titles never list. An event stored once per source is listed once,
+ * as in Calendar, so a page can hold fewer than `limit` rows; `more` counts
+ * the stored ones.
  */
 export async function listCalendarEvents(
   input: PageInput & { from: string; to: string }
-): Promise<PickerRow[]> {
+): Promise<{ rows: PickerRow[]; more: boolean }> {
   const db = await admin();
   let query = db
     .from('workspace_calendar_events')
-    .select('id, title, start_at')
+    .select(
+      'id, title, start_at, end_at, description, location, provider, external_calendar_id, external_event_id, google_calendar_id, google_event_id'
+    )
     .eq('ws_id', input.wsId)
     .eq('is_encrypted', false)
     .lt('start_at', input.to)
     .gt('end_at', input.from);
   if (input.pattern) query = query.ilike('title', input.pattern);
+  const first = Math.max(0, input.offset - EVENT_LOOK_BACK);
   const { data, error } = await query
     .order('start_at', { ascending: true })
-    .range(input.offset, input.offset + input.limit);
+    .order('id', { ascending: true })
+    .range(first, input.offset + input.limit);
   if (error) fail(error);
-  return (data ?? []).map((row) => ({
-    itemId: row.id,
-    title: row.title,
-    date: row.start_at,
-  }));
+  const stored = data ?? [];
+  const end = input.offset - first + input.limit;
+  const page = new Set(
+    stored.slice(input.offset - first, end).map((row) => row.id)
+  );
+  return {
+    rows: deduplicateCalendarEvents(stored.slice(0, end))
+      .filter((row) => page.has(row.id))
+      .map((row) => ({
+        itemId: row.id,
+        title: row.title,
+        date: row.start_at,
+      })),
+    more: stored.length > end,
+  };
 }
