@@ -154,7 +154,7 @@ export function TierField({
         </div>
       )}
       {value !== null && value !== suggested && (
-        <p className="text-dynamic-yellow text-xs" role="status">
+        <p className="text-muted-foreground text-xs" role="status">
           {t('dialogs.tier_differs')}
         </p>
       )}

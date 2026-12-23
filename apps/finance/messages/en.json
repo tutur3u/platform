@@ -4490,13 +4490,13 @@
       "series_label": "Underlying series (optional)",
       "series_placeholder": "Select or type series code",
       "tier_band_rate": "{from}–{to}: {rate}",
-      "tier_differs": "This is not the tier the amount paid suggests. It is saved as you chose it.",
+      "tier_differs": "This lot's amount alone gives another tier. That is fine: the bank's screen decides, and your choice is saved.",
       "tier_from": "from {from}",
       "tier_label": "Rate tier",
       "tier_placeholder": "Choose the tier the bank applies",
       "tier_range": "{from} to {to}",
       "tier_rates": "Rates of {tier} by days held",
-      "tier_suggestion": "The amount paid suggests {tier}. Compare its rates with the bank, then choose."
+      "tier_suggestion": "Calculated from this lot's amount: {tier}. The bank may apply another tier. Check the bank's screen, then choose."
     },
     "errors": {
       "action_failed": "Could not complete request.",
@@ -4564,7 +4564,7 @@
       "status_sold": "Sold",
       "status_void": "Void",
       "tier": "Tier {tier}",
-      "tier_is_manual": "Tier chosen by hand, differs from the calculated one"
+      "tier_is_manual": "Tier set by choice, not by the lot's amount"
     },
     "nav_label": "Certificates",
     "optimiser": {

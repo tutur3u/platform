@@ -4490,13 +4490,13 @@
       "series_label": "Mã chứng chỉ (tùy chọn)",
       "series_placeholder": "Chọn hoặc nhập mã chứng chỉ",
       "tier_band_rate": "{from}–{to}: {rate}",
-      "tier_differs": "Hạng này khác với hạng gợi ý theo số tiền mua. Hệ thống sẽ lưu đúng hạng bạn chọn.",
+      "tier_differs": "Nếu chỉ tính theo số tiền của lô này thì ra hạng khác. Điều này không sao: màn hình của ngân hàng là căn cứ, và hạng bạn chọn sẽ được lưu.",
       "tier_from": "từ {from}",
       "tier_label": "Hạng lãi suất",
       "tier_placeholder": "Chọn hạng mà ngân hàng áp dụng",
       "tier_range": "{from} đến {to}",
       "tier_rates": "Lãi suất của {tier} theo số ngày nắm giữ",
-      "tier_suggestion": "Theo số tiền mua, hạng gợi ý là {tier}. Hãy so lãi suất với ngân hàng rồi chọn."
+      "tier_suggestion": "Tính theo số tiền của lô này: {tier}. Ngân hàng có thể áp dụng hạng khác. Hãy xem màn hình của ngân hàng rồi chọn."
     },
     "errors": {
       "action_failed": "Không thể hoàn tất yêu cầu.",
@@ -4564,7 +4564,7 @@
       "status_sold": "Đã bán",
       "status_void": "Đã hủy",
       "tier": "Hạng {tier}",
-      "tier_is_manual": "Hạng do người nhập chọn, khác hạng tính tự động"
+      "tier_is_manual": "Hạng theo lựa chọn, không theo số tiền của lô"
     },
     "nav_label": "Chứng chỉ tiền gửi",
     "optimiser": {
