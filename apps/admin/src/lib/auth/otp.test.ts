@@ -297,6 +297,9 @@ describe('otp auth service', () => {
     expect(mocks.requestSignUp).not.toHaveBeenCalled();
     expect(mocks.checkOTPSendAllowed).not.toHaveBeenCalled();
     expect(mocks.recordOTPSendSuccess).not.toHaveBeenCalled();
+    expect(mocks.prepareNormalAuthRecoveryOverrideUse).not.toHaveBeenCalled();
+    expect(mocks.checkEmailInfrastructureBlocked).not.toHaveBeenCalled();
+    expect(mocks.logAbuseEvent).not.toHaveBeenCalled();
   });
 
   it('uses an active auth recovery override to bypass email-scoped OTP send blockers only', async () => {

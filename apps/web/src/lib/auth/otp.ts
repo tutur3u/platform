@@ -302,6 +302,20 @@ export async function sendOtp(
       status: 400,
     };
   }
+
+  // The security check comes before anything that depends on the email.
+  const turnstile = resolveTurnstileToken({
+    devMode: shouldBypassSupabaseAuthCaptchaForDev(),
+    token: input.captchaToken,
+    requireConfiguration: true,
+  });
+  if (!turnstile.shouldBypassForDev) {
+    await verifyTurnstileToken(
+      createTurnstileRequest(context),
+      turnstile.captchaToken
+    );
+  }
+
   const ipAddress = suspiciousAgentCheck.ipAddress;
   const userAgent = suspiciousAgentCheck.userAgent;
   const recoveryOverride = await prepareNormalAuthRecoveryOverrideUse({
@@ -334,18 +348,6 @@ export async function sendOtp(
       });
       return createGenericSendErrorResult();
     }
-  }
-
-  const turnstile = resolveTurnstileToken({
-    devMode: shouldBypassSupabaseAuthCaptchaForDev(),
-    token: input.captchaToken,
-    requireConfiguration: true,
-  });
-  if (!turnstile.shouldBypassForDev) {
-    await verifyTurnstileToken(
-      createTurnstileRequest(context),
-      turnstile.captchaToken
-    );
   }
 
   const abuseCheck = await checkOTPSendAllowed(

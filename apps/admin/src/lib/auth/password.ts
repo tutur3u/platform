@@ -169,6 +169,13 @@ export async function passwordLogin(
     };
   }
 
+  // The security check comes before anything that depends on the email.
+  const turnstile = resolveTurnstileToken({
+    devMode: shouldBypassSupabaseAuthCaptchaForDev(),
+    token: input.captchaToken,
+    requireConfiguration: true,
+  });
+
   const recoveryOverride = await prepareNormalAuthRecoveryOverrideUse({
     email: validatedEmail,
     metadata: {
@@ -199,11 +206,6 @@ export async function passwordLogin(
     };
   }
 
-  const turnstile = resolveTurnstileToken({
-    devMode: shouldBypassSupabaseAuthCaptchaForDev(),
-    token: input.captchaToken,
-    requireConfiguration: true,
-  });
   const sbAdmin = await createAdminClient();
   const supabase = await createClient(context.request);
 

@@ -232,6 +232,37 @@ describe('passwordLogin', () => {
     });
   });
 
+  it('stops at a missing security check before the email-scoped steps', async () => {
+    const { passwordLogin } = await import('./password');
+
+    const turnstileError = new Error('Turnstile verification is required');
+    mocks.shouldBypassSupabaseAuthCaptchaForDev.mockReturnValue(false);
+    mocks.resolveTurnstileToken.mockImplementationOnce(() => {
+      throw turnstileError;
+    });
+
+    await expect(
+      passwordLogin(
+        {
+          client: 'web',
+          email: 'person@example.com',
+          locale: 'en',
+          password: 'password123',
+        },
+        {
+          client: 'web',
+          endpoint: '/api/v1/auth/password-login',
+          headers: new Headers(),
+        }
+      )
+    ).rejects.toBe(turnstileError);
+
+    expect(mocks.prepareNormalAuthRecoveryOverrideUse).not.toHaveBeenCalled();
+    expect(mocks.checkPasswordLoginLimit).toHaveBeenCalledOnce();
+    expect(mocks.recordPasswordLoginFailure).not.toHaveBeenCalled();
+    expect(mocks.browserSignInWithPassword).not.toHaveBeenCalled();
+  });
+
   it('surfaces Supabase captcha failures without recording a password failure', async () => {
     const { passwordLogin } = await import('./password');
 
