@@ -21,6 +21,7 @@ import {
 } from '@tuturuuu/ui/select';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { AmountInput } from './amount-input';
 import { instrumentsUrl } from './api';
 import type {
   InstrumentLotRow,
@@ -71,7 +72,7 @@ function RecordCouponForm({
   const t = useTranslations('finance-instruments');
   const centsRefusal = useCentsRefusal();
   const [payDate, setPayDate] = useState(() => todayIn());
-  const [amountPerCert, setAmountPerCert] = useState('');
+  const [amountPerCert, setAmountPerCert] = useState<number>();
   const [receivingWalletId, setReceivingWalletId] = useState('');
   const [receiptDesc, setReceiptDesc] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -87,7 +88,7 @@ function RecordCouponForm({
     e.preventDefault();
     if (hasCents(currency)) return;
     const amount = parseWholeAmount(amountPerCert);
-    if (amount === null) {
+    if (!amount) {
       setError(t('errors.whole_amount'));
       return;
     }
@@ -136,7 +137,7 @@ function RecordCouponForm({
         </Alert>
       )}
       <CentsNotice currency={currency} />
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-1">
           <Label htmlFor="cp-date">{t('dialogs.coupon_pay_date_label')}</Label>
           <Input
@@ -149,14 +150,13 @@ function RecordCouponForm({
         </div>
         <div className="space-y-1">
           <Label htmlFor="cp-amt">{t('dialogs.coupon_per_cert_label')}</Label>
-          <Input
+          <AmountInput
             id="cp-amt"
-            type="number"
-            min={1}
-            step="any"
+            currency={currency ?? 'VND'}
+            maximumFractionDigits={2}
             required
             value={amountPerCert}
-            onChange={(e) => setAmountPerCert(e.target.value)}
+            onChange={setAmountPerCert}
             placeholder={t('dialogs.coupon_per_cert_placeholder', {
               currency: currency ?? '',
             })}

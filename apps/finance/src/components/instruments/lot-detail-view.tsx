@@ -1,440 +1,431 @@
 'use client';
 
+import { ArrowLeft, Ellipsis, LoaderCircle, X } from '@tuturuuu/icons';
 import { Badge } from '@tuturuuu/ui/badge';
 import { Button } from '@tuturuuu/ui/button';
+import { Card } from '@tuturuuu/ui/card';
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@tuturuuu/ui/card';
-import { useFinanceConfidentialVisibility } from '@tuturuuu/ui/finance/shared/charts/use-finance-confidential-visibility';
-import { Input } from '@tuturuuu/ui/input';
-import { Label } from '@tuturuuu/ui/label';
-import { LoadingRegion, Skeleton } from '@tuturuuu/ui/skeleton';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@tuturuuu/ui/table';
-import { useLocale, useTranslations } from 'next-intl';
-import { useMemo, useState } from 'react';
-import { formatInstrumentMoney, formatRateBp } from './format';
-import { tierName } from './lot-terms';
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@tuturuuu/ui/dropdown-menu';
+import { cn } from '@tuturuuu/utils/format';
+import { type ReactNode, useEffect, useRef } from 'react';
+import { FactRow } from './fact-row';
+import { InterestNote } from './interest-note';
+import type { FiguresState } from './overview-totals';
 import { usePayoffCurve } from './payoff-curve';
-import type { InstrumentLotRow, LotValuationItem } from './types';
+import { interestMayBeMissing } from './purchases';
+import { RateTimeline } from './rate-timeline';
+import { SaleDateChart, withToday } from './sale-date-chart';
+import type {
+  InstrumentLotRow,
+  LotValuationItem,
+  PortfolioResponse,
+} from './types';
+import { useInstrumentFormat } from './use-instrument-format';
 import type { VoidTarget } from './void-record-dialog';
 
 interface LotDetailViewProps {
-  wsId: string;
-  lots: InstrumentLotRow[];
-  selectedLotId: string | null;
-  onSelectLot: (lotId: string) => void;
-  valuation: LotValuationItem | null;
-  currency: string;
+  asOf: string | null;
   canManage: boolean;
+  currency: string;
+  figures: FiguresState;
+  lot: InstrumentLotRow;
+  onClose: () => void;
+  onOpenCoupon: (lot: InstrumentLotRow) => void;
+  onOpenSell: (lot: InstrumentLotRow) => void;
   onVoid: (target: VoidTarget) => void;
+  portfolio: PortfolioResponse;
+  valuation: LotValuationItem | null;
+  wsId: string;
+}
+
+function Section({ children, title }: { children: ReactNode; title: string }) {
+  return (
+    <section className="space-y-3 p-4 sm:p-5">
+      <h3 className="font-bold text-sm">{title}</h3>
+      {children}
+    </section>
+  );
+}
+
+function Amount({
+  label,
+  tone,
+  value,
+}: {
+  label: string;
+  tone?: string;
+  value: string;
+}) {
+  return (
+    <div className="min-w-0">
+      <p className="font-semibold text-muted-foreground text-xs">{label}</p>
+      <p
+        className={cn(
+          'wrap-break-word font-extrabold text-xl tabular-nums tracking-tight',
+          tone
+        )}
+      >
+        {value}
+      </p>
+    </div>
+  );
 }
 
 export function LotDetailView({
-  wsId,
-  lots,
-  selectedLotId,
-  onSelectLot,
-  valuation,
-  currency,
+  asOf,
   canManage,
+  currency,
+  figures,
+  lot,
+  onClose,
+  onOpenCoupon,
+  onOpenSell,
   onVoid,
+  portfolio,
+  valuation,
+  wsId,
 }: LotDetailViewProps) {
-  const t = useTranslations('finance-instruments');
-  const locale = useLocale();
-  const { isConfidential: globalHidden } = useFinanceConfidentialVisibility();
-
-  const lot = lots.find((l) => l.id === selectedLotId) ?? lots[0] ?? null;
-  const redacted = globalHidden || Boolean(lot?.is_redacted);
+  const {
+    amountsHidden,
+    bankName,
+    certificates,
+    day,
+    money,
+    signedMoney,
+    t,
+    tierName,
+  } = useInstrumentFormat();
+  const heading = useRef<HTMLHeadingElement>(null);
+  const redacted = amountsHidden || lot.is_redacted;
   const payoff = usePayoffCurve(wsId, lot, redacted);
-  const curve = payoff.points;
-  const maxDay = curve.length > 0 ? curve[curve.length - 1]!.day : 389;
-  const [selectedDay, setSelectedDay] = useState<number>(
-    valuation?.breakdown?.daysHeld ?? 184
-  );
+  const isHeld = lot.status === 'holding';
+  const canChange = canManage && !lot.is_redacted;
+  // A lot opened by a partial sale goes with that sale.
+  const canVoidLot = canChange && isHeld && !lot.parent_lot_id;
+  const product = portfolio.products.find((p) => p.id === lot.product_id);
+  const table = portfolio.rate_tables.find((rt) => rt.id === lot.rate_table_id);
+  const tier = table?.tiers.find((tr) => tr.tier_index === lot.tier_index);
+  const breakdown = valuation?.breakdown ?? null;
+  const options = { currency, hidden: lot.is_redacted };
+  const price = lot.price_per_certificate ?? lot.face_value;
 
-  const clampedDay = Math.max(1, Math.min(selectedDay, maxDay));
-  const activePoint = useMemo(() => {
-    if (curve.length === 0) return null;
-    return curve.reduce((best, pt) =>
-      Math.abs(pt.day - clampedDay) < Math.abs(best.day - clampedDay)
-        ? pt
-        : best
-    );
-  }, [curve, clampedDay]);
+  useEffect(() => {
+    heading.current?.focus({ preventScroll: true });
+    if (window.matchMedia?.('(max-width: 1023px)').matches) {
+      heading.current?.scrollIntoView?.({ block: 'center' });
+    }
+  }, [lot.id]);
 
-  const canVoid = canManage && !lot?.is_redacted;
-  const money = (amount: number | null | undefined) =>
-    formatInstrumentMoney(amount, locale, currency, redacted);
-
-  const svgPaths = useMemo(() => {
-    if (curve.length < 2 || redacted) return null;
-    const width = 720;
-    const height = 240;
-    const padX = 24;
-    const padY = 20;
-    const principal = valuation?.breakdown?.principal ?? 0;
-    const ys = curve.flatMap((p) => [p.tableReturn, p.proceeds - principal]);
-    const minY = Math.min(0, ...ys);
-    const maxY = Math.max(1, ...ys);
-    const xOf = (day: number) =>
-      padX + ((day - 1) / Math.max(1, maxDay - 1)) * (width - 2 * padX);
-    const yOf = (val: number) =>
-      height -
-      padY -
-      ((val - minY) / Math.max(1, maxY - minY)) * (height - 2 * padY);
-
-    const returnLine = curve
-      .map(
-        (p, idx) =>
-          `${idx === 0 ? 'M' : 'L'} ${xOf(p.day).toFixed(1)} ${yOf(p.tableReturn).toFixed(1)}`
-      )
-      .join(' ');
-    const cashLine = curve
-      .map(
-        (p, idx) =>
-          `${idx === 0 ? 'M' : 'L'} ${xOf(p.day).toFixed(1)} ${yOf(p.proceeds - principal).toFixed(1)}`
-      )
-      .join(' ');
-    const todayX = valuation?.breakdown
-      ? xOf(valuation.breakdown.daysHeld)
-      : null;
-
-    return { width, height, returnLine, cashLine, todayX, xOf };
-  }, [curve, maxDay, redacted, valuation?.breakdown]);
-
-  function missingCurveText() {
-    if (lot?.is_redacted) return t('stats.hidden_totals_hint');
-    if (globalHidden) return t('stats.hidden_amounts_hint');
-    if (lot?.status !== 'holding') return t('lot_detail.not_held');
+  function noChartReason() {
+    if (lot.is_redacted) return t('stats.hidden_totals_hint');
+    if (amountsHidden) return t('stats.hidden_amounts_hint');
+    if (!isHeld) return t('lot_detail.not_held');
     if (payoff.tooLarge) return t('lot_detail.curve_too_large');
     return t('lot_detail.curve_unavailable');
   }
 
-  if (!lot) {
-    return (
-      <Card>
-        <CardContent className="py-8 text-center">
-          <p className="text-muted-foreground text-sm">{t('holdings.empty')}</p>
-        </CardContent>
-      </Card>
-    );
-  }
-
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap gap-2">
-        {lots.map((item) => (
-          <Button
-            key={item.id}
-            size="sm"
-            variant={item.id === lot.id ? 'default' : 'outline'}
-            onClick={() => onSelectLot(item.id)}
+    <Card className="min-w-0">
+      <div className="p-4 pb-0 lg:hidden">
+        <Button variant="ghost" size="sm" className="-ml-2" onClick={onClose}>
+          <ArrowLeft />
+          {t('certificate.back')}
+        </Button>
+      </div>
+      <div className="flex items-start justify-between gap-3 p-4 sm:p-5">
+        <div className="min-w-0">
+          <h2
+            ref={heading}
+            tabIndex={-1}
+            className="font-extrabold text-xl tracking-tight outline-none"
           >
-            {item.underlying_series ?? item.id.slice(0, 8)} ·{' '}
-            {item.purchase_date}
+            {lot.quantity === null
+              ? t('holdings.confidential_badge')
+              : certificates(lot.quantity)}
+          </h2>
+          <p className="text-muted-foreground text-sm">
+            {bankName(product)},{' '}
+            {t('units.bought_on', { date: day(lot.purchase_date) })}
+          </p>
+        </div>
+        <div className="flex shrink-0 items-center gap-1">
+          {!isHeld && (
+            <Badge variant="secondary">
+              {t(
+                lot.status === 'void'
+                  ? 'lot_detail.status_void'
+                  : 'lot_detail.status_sold'
+              )}
+            </Badge>
+          )}
+          {!canManage && (
+            <Badge variant="secondary" className="lg:hidden">
+              {t('states.view_only')}
+            </Badge>
+          )}
+          {canVoidLot && (
+            <DropdownMenu modal={false}>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={t('certificate.more_actions')}
+                >
+                  <Ellipsis />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem
+                  variant="destructive"
+                  onSelect={() =>
+                    onVoid({
+                      date: lot.purchase_date,
+                      kind: 'lot',
+                      lotId: lot.id,
+                      recordId: lot.id,
+                    })
+                  }
+                >
+                  {t('void.lot_action')}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+          <Button
+            variant="ghost"
+            size="icon"
+            className="max-lg:hidden"
+            aria-label={t('certificate.close')}
+            onClick={onClose}
+          >
+            <X />
           </Button>
-        ))}
+        </div>
       </div>
 
-      <Card>
-        <CardHeader>
-          <div className="flex flex-wrap items-center gap-2">
-            <CardTitle>{t('lot_detail.return_by_sell_date')}</CardTitle>
-            <Badge variant="secondary">
-              {t('lot_detail.band_applies_all_days')}
-            </Badge>
-            {/* A lot opened by a partial sale goes with that sale. */}
-            {canVoid && lot.status === 'holding' && !lot.parent_lot_id && (
-              <Button
-                size="sm"
-                variant="outline"
-                className="ml-auto"
-                onClick={() =>
-                  onVoid({
-                    date: lot.purchase_date,
-                    kind: 'lot',
-                    lotId: lot.id,
-                    recordId: lot.id,
-                  })
-                }
-              >
-                {t('void.lot_action')}
-              </Button>
-            )}
-          </div>
-          <CardDescription>
-            {lot.underlying_series ?? lot.id.slice(0, 8)} · {lot.purchase_date}
-          </CardDescription>
-          <LotTerms lot={lot} money={money} redacted={redacted} />
-        </CardHeader>
-        <CardContent className="space-y-4">
-          {svgPaths ? (
-            <svg
-              viewBox={`0 0 ${svgPaths.width} ${svgPaths.height}`}
-              className="h-60 w-full"
-              role="img"
-              aria-label={t('lot_detail.return_by_sell_date')}
+      {isHeld && (
+        <div className="space-y-3 px-4 pb-5 sm:px-5">
+          {figures === 'loading' ? (
+            <p
+              role="status"
+              className="flex items-center gap-2 text-muted-foreground text-sm"
             >
-              {svgPaths.todayX !== null && (
-                <line
-                  x1={svgPaths.todayX}
-                  x2={svgPaths.todayX}
-                  y1={16}
-                  y2={svgPaths.height - 16}
-                  stroke="currentColor"
-                  strokeDasharray="4 4"
-                  className="text-dynamic-blue"
-                />
-              )}
-              <path
-                d={svgPaths.returnLine}
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.5"
-                className="text-dynamic-orange"
-              />
-              <path
-                d={svgPaths.cashLine}
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeDasharray="6 3"
-                className="text-dynamic-purple"
-              />
-            </svg>
-          ) : !redacted && lot.status === 'holding' && payoff.isLoading ? (
-            <LoadingRegion srLabel={t('lot_detail.curve_loading')}>
-              <Skeleton className="h-60 w-full" />
-            </LoadingRegion>
-          ) : (
-            <p className="py-8 text-center text-muted-foreground text-sm">
-              {missingCurveText()}
+              <LoaderCircle className="size-4 animate-spin" />
+              {t('states.figures_loading')}
             </p>
-          )}
-
-          <div className="flex flex-wrap items-center gap-4 text-muted-foreground text-xs">
-            <span className="text-dynamic-orange">
-              {t('lot_detail.legend_table_return')}
-            </span>
-            <span className="text-dynamic-purple">
-              {t('lot_detail.legend_cash_proceeds')}
-            </span>
-            <span className="text-dynamic-blue">
-              {t('lot_detail.legend_today')}
-            </span>
-          </div>
-
-          {!redacted && activePoint && (
-            <div className="space-y-3">
-              <div className="flex flex-wrap items-center gap-3">
-                <Label htmlFor="cctg-sell-day">
-                  {t('lot_detail.sell_on_day')}
-                </Label>
-                <Input
-                  id="cctg-sell-day"
-                  type="range"
-                  min={1}
-                  max={maxDay}
-                  value={clampedDay}
-                  onChange={(e) => setSelectedDay(Number(e.target.value))}
-                  placeholder={t('lot_detail.sell_on_day')}
-                  className="max-w-md"
+          ) : figures === 'failed' ? (
+            <p className="text-sm">{t('states.figures_failed_title')}</p>
+          ) : !breakdown && !lot.is_redacted ? (
+            <p className="text-sm">{t('certificate.no_price_today')}</p>
+          ) : (
+            <>
+              <div className="grid grid-cols-2 gap-4">
+                <Amount
+                  label={t('overview.if_sold_today')}
+                  value={money(breakdown?.proceeds, options)}
                 />
-                <span className="font-mono text-sm tabular-nums">
-                  {activePoint.day} ({activePoint.date}) ·{' '}
-                  {formatRateBp(activePoint.rate)} ·{' '}
-                  {money(activePoint.proceeds)}
-                </span>
+                <Amount
+                  label={t('overview.earned_so_far')}
+                  tone="text-success"
+                  value={signedMoney(breakdown?.tableReturn, options)}
+                />
               </div>
+              {!redacted &&
+                asOf &&
+                interestMayBeMissing(lot, portfolio.series, asOf) && (
+                  <InterestNote recorded={breakdown?.couponsNetted} />
+                )}
+            </>
+          )}
+          {canChange && (
+            <div className="flex flex-wrap gap-2 pt-1">
+              <Button variant="outline" onClick={() => onOpenSell(lot)}>
+                {t('actions.preview_sale')}
+              </Button>
+              <Button variant="ghost" onClick={() => onOpenCoupon(lot)}>
+                {t('actions.record_coupon')}
+              </Button>
             </div>
           )}
-        </CardContent>
-      </Card>
+        </div>
+      )}
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle>{t('lot_detail.rate_changes_ahead')}</CardTitle>
-          </CardHeader>
-          <CardContent>
-            {!valuation?.rateChanges || valuation.rateChanges.length === 0 ? (
-              <p className="text-muted-foreground text-sm">
-                {t('lot_detail.no_changes')}
-              </p>
-            ) : (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>{t('lot_detail.col_day')}</TableHead>
-                    <TableHead>{t('lot_detail.col_date')}</TableHead>
-                    <TableHead>{t('lot_detail.col_rate')}</TableHead>
-                    <TableHead className="text-right">
-                      {t('lot_detail.col_change')}
-                    </TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {valuation.rateChanges.map((ch) => (
-                    <TableRow key={ch.day}>
-                      <TableCell>
-                        <span className="font-mono">{ch.day}</span>
-                      </TableCell>
-                      <TableCell>
-                        <span className="font-mono">{ch.date}</span>
-                      </TableCell>
-                      <TableCell>
-                        <span className="font-mono">
-                          {formatRateBp(ch.rateBefore)} →{' '}
-                          {formatRateBp(ch.rateAfter)}
-                        </span>
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <Badge
-                          variant={
-                            ch.kind === 'drop' ? 'destructive' : 'secondary'
-                          }
-                        >
-                          <span className="font-mono">
-                            {money(ch.tableReturnAfter - ch.tableReturnBefore)}
-                          </span>
-                        </Badge>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+      <div className="divide-y border-t">
+        {isHeld && table && asOf && !lot.is_redacted && (
+          <Section title={t('certificate.rate_heading')}>
+            <RateTimeline asOf={asOf} lot={lot} table={table} />
+            <p className="text-muted-foreground text-xs">
+              {t('lot_detail.band_applies_all_days')}{' '}
+              {t('lot_detail.price_base')}
+            </p>
+          </Section>
+        )}
+        <Section title={t('lot_detail.return_by_sell_date')}>
+          <SaleDateChart
+            key={lot.id}
+            currency={currency}
+            emptyReason={noChartReason()}
+            heldDays={breakdown?.daysHeld ?? 1}
+            isLoading={!redacted && isHeld && payoff.isLoading}
+            points={redacted ? [] : withToday(payoff.points, asOf, breakdown)}
+          />
+        </Section>
+        <Section title={t('certificate.details_heading')}>
+          <dl className="space-y-1.5">
+            {product?.product_name && (
+              <FactRow label={t('certificate.product')}>
+                {product.product_name}
+              </FactRow>
             )}
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>{t('lot_detail.cash_flows')}</CardTitle>
-            <CardDescription>{t('lot_detail.cash_flows_sub')}</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-2">
-            {(lot.coupons ?? []).map((c) => (
-              <div
-                key={c.id}
-                className="flex items-center justify-between rounded-lg border p-2.5 text-sm"
-              >
-                <div>
-                  <span className="font-medium">{c.pay_date}</span> ·{' '}
-                  <Badge variant="outline">
-                    {t(`lot_detail.status_${c.status}`)}
-                  </Badge>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="font-mono tabular-nums">
-                    {money(c.amount)}
-                  </span>
-                  {canVoid && c.status === 'received' && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() =>
-                        onVoid({
-                          date: c.pay_date,
-                          kind: 'coupon',
-                          lotId: c.lot_id,
-                          recordId: c.id,
-                        })
-                      }
-                    >
-                      {t('void.coupon_action')}
-                    </Button>
-                  )}
-                </div>
-              </div>
-            ))}
-            {(lot.disposals ?? []).map((d) => (
-              <div
-                key={d.id}
-                className="flex items-center justify-between rounded-lg border p-2.5 text-sm"
-              >
-                <div>
-                  <span className="font-medium">{d.disposal_date}</span> ·{' '}
-                  <Badge variant="outline">
-                    {t(
-                      d.status === 'void'
-                        ? 'lot_detail.status_void'
-                        : 'lot_detail.status_sold'
-                    )}
-                  </Badge>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="font-mono tabular-nums">
-                    {money(d.proceeds)}
-                  </span>
-                  {canVoid && d.status === 'settled' && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() =>
-                        onVoid({
-                          date: d.disposal_date,
-                          kind: 'disposal',
-                          lotId: d.lot_id,
-                          recordId: d.id,
-                        })
-                      }
-                    >
-                      {t('void.disposal_action')}
-                    </Button>
-                  )}
-                </div>
-              </div>
-            ))}
-          </CardContent>
-        </Card>
+            {lot.bank_reference && (
+              <FactRow label={t('certificate.reference')}>
+                <span className="break-all">{lot.bank_reference}</span>
+              </FactRow>
+            )}
+            {lot.underlying_series && (
+              <FactRow label={t('certificate.series')}>
+                <span className="break-all">{lot.underlying_series}</span>
+              </FactRow>
+            )}
+            {lot.seller_name && (
+              <FactRow label={t('certificate.seller')}>
+                {lot.seller_name}
+              </FactRow>
+            )}
+            {breakdown && (
+              <FactRow label={t('overview.invested')}>
+                {money(breakdown.principal, options)}
+              </FactRow>
+            )}
+            {price !== lot.face_value && (
+              <FactRow label={t('lot_detail.price_each')}>
+                {money(price, options)}
+              </FactRow>
+            )}
+            <FactRow label={t('certificate.face_value')}>
+              {money(lot.face_value, options)}
+            </FactRow>
+            {tier && !lot.is_redacted && (
+              <FactRow label={t('certificate.tier')}>{tierName(tier)}</FactRow>
+            )}
+            {table && table.tiers.length > 1 && !lot.is_redacted && (
+              <p className="text-muted-foreground text-xs">
+                {lot.tier_is_manual && `${t('lot_detail.tier_is_manual')} `}
+                {t('lot_detail.tier_check')}
+              </p>
+            )}
+            {table && !lot.is_redacted && (
+              <FactRow label={t('certificate.rates_from')}>
+                {day(table.effective_from)}
+              </FactRow>
+            )}
+            {valuation?.lastSaleDate && (
+              <FactRow label={t('certificate.rates_until')}>
+                {day(valuation.lastSaleDate)}
+              </FactRow>
+            )}
+          </dl>
+        </Section>
+        <Section title={t('lot_detail.cash_flows')}>
+          <LotHistory
+            canChange={canChange}
+            currency={currency}
+            lot={lot}
+            onVoid={onVoid}
+          />
+        </Section>
       </div>
-    </div>
+    </Card>
   );
 }
 
-/** What the lot cost, its face value, and the tier with how it was set. */
-function LotTerms({
+/** Interest and sales, each with the way to undo it. */
+function LotHistory({
+  canChange,
+  currency,
   lot,
-  money,
-  redacted,
+  onVoid,
 }: {
+  canChange: boolean;
+  currency: string;
   lot: InstrumentLotRow;
-  money: (amount: number | null | undefined) => string;
-  redacted: boolean;
+  onVoid: (target: VoidTarget) => void;
 }) {
-  const t = useTranslations('finance-instruments');
-  if (lot.quantity === null || lot.face_value === null) return null;
-  const each = lot.price_per_certificate ?? lot.face_value;
+  const { day, money, t } = useInstrumentFormat();
+  const entries = [
+    ...lot.coupons.map((coupon) => ({
+      amount: coupon.amount,
+      canVoid: coupon.status === 'received',
+      date: coupon.pay_date,
+      id: coupon.id,
+      kind: 'coupon' as const,
+      label: t('certificate.interest_entry'),
+      lotId: coupon.lot_id,
+      status:
+        coupon.status === 'received'
+          ? null
+          : t(`lot_detail.status_${coupon.status}`),
+    })),
+    ...lot.disposals.map((sale) => ({
+      amount: sale.proceeds,
+      canVoid: sale.status === 'settled',
+      date: sale.disposal_date,
+      id: sale.id,
+      kind: 'disposal' as const,
+      label: t('certificate.sale_entry'),
+      lotId: sale.lot_id,
+      status: sale.status === 'void' ? t('lot_detail.status_void') : null,
+    })),
+  ].sort((a, b) => b.date.localeCompare(a.date));
+
+  if (entries.length === 0) {
+    return (
+      <p className="text-muted-foreground text-sm">
+        {t('certificate.no_history')}
+      </p>
+    );
+  }
   return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-      <span>
-        {t('lot_detail.price_paid', { amount: money(each * lot.quantity) })}
-      </span>
-      <span className="text-muted-foreground">
-        {t('lot_detail.price_each', {
-          each: money(each),
-          faceValue: money(lot.face_value),
-        })}
-      </span>
-      {!redacted && lot.tier_index !== null && (
-        <span className="text-muted-foreground">
-          {t('lot_detail.tier', { tier: tierName(lot.tier_index) })}
-        </span>
-      )}
-      {!redacted && lot.tier_is_manual && (
-        <Badge variant="outline">{t('lot_detail.tier_is_manual')}</Badge>
-      )}
-    </div>
+    <ul className="divide-y">
+      {entries.map((entry) => (
+        <li
+          key={entry.id}
+          className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2.5 text-sm first:pt-0 last:pb-0"
+        >
+          <div>
+            <p className="font-medium">{entry.label}</p>
+            <p className="text-muted-foreground">
+              {day(entry.date)}
+              {entry.status && `, ${entry.status}`}
+            </p>
+          </div>
+          <div className="flex items-center gap-3">
+            <span className="font-medium tabular-nums">
+              {money(entry.amount, { currency, hidden: lot.is_redacted })}
+            </span>
+            {canChange && entry.canVoid && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() =>
+                  onVoid({
+                    date: entry.date,
+                    kind: entry.kind,
+                    lotId: entry.lotId,
+                    recordId: entry.id,
+                  })
+                }
+              >
+                {t(`void.${entry.kind}_action`)}
+              </Button>
+            )}
+          </div>
+        </li>
+      ))}
+    </ul>
   );
 }

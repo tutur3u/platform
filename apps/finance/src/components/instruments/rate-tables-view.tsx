@@ -21,15 +21,16 @@ import {
   TableHeader,
   TableRow,
 } from '@tuturuuu/ui/table';
-import { useTranslations } from 'next-intl';
 import { useMemo, useState } from 'react';
 import { instrumentsUrl } from './api';
+import { rateTableState } from './rate-table-state';
 import type {
   InstrumentProduct,
   InstrumentRateTable,
   InstrumentSeries,
   SeriesCouponDate,
 } from './types';
+import { useInstrumentFormat } from './use-instrument-format';
 
 interface RateTablesViewProps {
   wsId: string;
@@ -38,7 +39,15 @@ interface RateTablesViewProps {
   series: InstrumentSeries[];
   canManage: boolean;
   onChanged: () => Promise<void>;
+  today: string;
 }
+
+const STATUS_LABEL = {
+  draft: 'rate_tables.draft_badge',
+  ended: 'rate_tables.superseded_badge',
+  inForce: 'rate_tables.active_badge',
+  later: 'rate_tables.later_badge',
+} as const;
 
 // A rate is stored in whole hundredths of a percent; a blank is not 0%.
 const RATE_INPUT = /^\d{1,2}(\.\d{1,2})?$/u;
@@ -50,8 +59,9 @@ export function RateTablesView({
   series,
   canManage,
   onChanged,
+  today,
 }: RateTablesViewProps) {
-  const t = useTranslations('finance-instruments');
+  const { day, t, tierName } = useInstrumentFormat();
   const [selectedTableId, setSelectedTableId] = useState<string>(
     rateTables[0]?.id ?? ''
   );
@@ -232,7 +242,6 @@ export function RateTablesView({
                 </Badge>
               )}
             </div>
-            <CardDescription>{t('rate_tables.versions_sub')}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="grid gap-3 md:grid-cols-3">
@@ -285,10 +294,13 @@ export function RateTablesView({
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Days</TableHead>
+                      <TableHead>{t('rates.held_for')}</TableHead>
                       {activeTable.tiers.map((tr) => (
-                        <TableHead key={tr.tier_index} className="text-center">
-                          T{tr.tier_index + 1}
+                        <TableHead
+                          key={tr.tier_index}
+                          className="h-auto whitespace-normal text-center"
+                        >
+                          <span className="my-2 block">{tierName(tr)}</span>
                         </TableHead>
                       ))}
                     </TableRow>
@@ -297,9 +309,10 @@ export function RateTablesView({
                     {activeTable.bands.map((band) => (
                       <TableRow key={band.band_index}>
                         <TableCell className="whitespace-nowrap">
-                          <span className="font-mono text-xs">
-                            {band.min_days}–{band.max_days}
-                          </span>
+                          {t('rates.days', {
+                            from: band.min_days,
+                            to: band.max_days,
+                          })}
                         </TableCell>
                         {activeTable.tiers.map((tr) => {
                           const key = `${band.band_index}:${tr.tier_index}`;
@@ -361,7 +374,7 @@ export function RateTablesView({
         <div className="space-y-4">
           <Card>
             <CardHeader>
-              <CardTitle>{t('rate_tables.editor_heading')}</CardTitle>
+              <CardTitle>{t('rates.versions_heading')}</CardTitle>
             </CardHeader>
             <CardContent className="space-y-2">
               {rateTables.map((rt) => (
@@ -378,14 +391,23 @@ export function RateTablesView({
                   className="flex w-full items-center justify-between rounded-lg border p-2.5 text-left text-sm hover:bg-muted/50"
                 >
                   <div>
-                    <div className="font-medium">v{rt.version}</div>
+                    <div className="font-medium">
+                      {t('rates.version', { version: rt.version })}
+                    </div>
                     <div className="text-muted-foreground text-xs">
-                      {rt.effective_from} → {rt.effective_to ?? '…'}
+                      {rt.effective_to
+                        ? t('rates.from_to', {
+                            from: day(rt.effective_from),
+                            to: day(rt.effective_to),
+                          })
+                        : t('rates.from', { date: day(rt.effective_from) })}
                     </div>
                   </div>
                   <div className="flex items-center gap-1">
                     {rt.in_use && <Lock className="h-3.5 w-3.5" />}
-                    <Badge variant="outline">{rt.status}</Badge>
+                    <Badge variant="outline">
+                      {t(STATUS_LABEL[rateTableState(rt, today)])}
+                    </Badge>
                   </div>
                 </button>
               ))}
@@ -405,7 +427,8 @@ export function RateTablesView({
                 >
                   <div className="font-mono font-medium">{s.series_code}</div>
                   <div className="text-muted-foreground">
-                    {s.coupon_dates.map((d) => d.pay_date).join(', ') || '—'}
+                    {s.coupon_dates.map((d) => day(d.pay_date)).join(', ') ||
+                      '—'}
                   </div>
                 </div>
               ))}
@@ -440,7 +463,7 @@ export function RateTablesView({
                     />
                   </div>
                   {seriesDates.map((sd, idx) => (
-                    <div key={idx} className="grid grid-cols-2 gap-2">
+                    <div key={idx} className="grid gap-2 sm:max-lg:grid-cols-2">
                       <Input
                         type="date"
                         value={sd.pay_date}
@@ -477,7 +500,7 @@ export function RateTablesView({
                       />
                     </div>
                   ))}
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap gap-2">
                     <Button
                       type="button"
                       size="sm"

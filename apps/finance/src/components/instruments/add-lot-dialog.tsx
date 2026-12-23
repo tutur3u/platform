@@ -24,7 +24,7 @@ import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { instrumentsUrl } from './api';
 import { PricePaidField, TierField } from './lot-price-fields';
-import { pricePerCertificate, rateTableOn, suggestedTier } from './lot-terms';
+import { pricePerCertificate, rateTableOn } from './lot-terms';
 import type {
   InstrumentProduct,
   InstrumentRateTable,
@@ -83,7 +83,7 @@ function AddLotForm({
   const centsRefusal = useCentsRefusal();
   const [productId, setProductId] = useState(products[0]?.id ?? '');
   const [quantity, setQuantity] = useState('1');
-  const [pricePaid, setPricePaid] = useState('');
+  const [pricePaid, setPricePaid] = useState<number>();
   const [tierChoice, setTierChoice] = useState<{
     tableId: string;
     tierIndex: number;
@@ -107,11 +107,6 @@ function AddLotForm({
   const quantityNumber = Number(quantity);
   const paidTotal = parseWholeAmount(pricePaid);
   const table = rateTableOn(rateTables, product?.id, purchaseDate);
-  const suggested =
-    suggestedTier(
-      table?.tiers ?? [],
-      paidTotal ?? (product?.face_value ?? 0) * quantityNumber
-    )?.tier_index ?? null;
   const asksTier =
     table !== null && !table.is_redacted && table.tiers.length > 1;
   // A choice belongs to the table it was made on.
@@ -119,8 +114,8 @@ function AddLotForm({
     asksTier && tierChoice?.tableId === table.id ? tierChoice.tierIndex : null;
 
   function missingInput(): string | null {
-    if (pricePaid.trim() !== '') {
-      if (paidTotal === null) return t('errors.whole_amount');
+    if (pricePaid !== undefined) {
+      if (!paidTotal) return t('errors.whole_amount');
       if (pricePerCertificate(paidTotal, quantityNumber) === null) {
         return t('errors.price_paid_uneven');
       }
@@ -184,7 +179,7 @@ function AddLotForm({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-3">
+    <form onSubmit={handleSubmit} className="min-w-0 space-y-3">
       {error && (
         <Alert variant="destructive">
           <AlertDescription>{error}</AlertDescription>
@@ -205,8 +200,14 @@ function AddLotForm({
       <div className="space-y-1">
         <Label>{t('dialogs.product_label')}</Label>
         <Select value={product?.id ?? ''} onValueChange={setProductId}>
-          <SelectTrigger>
-            <SelectValue placeholder={t('dialogs.product_placeholder')} />
+          <SelectTrigger className="[&>span]:min-w-0">
+            <SelectValue placeholder={t('dialogs.product_placeholder')}>
+              {product && (
+                <span className="block truncate">
+                  {product.issuer_name} · {product.product_name}
+                </span>
+              )}
+            </SelectValue>
           </SelectTrigger>
           <SelectContent>
             {products.map((p) => (
@@ -218,7 +219,7 @@ function AddLotForm({
         </Select>
       </div>
       <CentsNotice currency={product?.currency} />
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-1">
           <Label htmlFor="lot-qty">{t('dialogs.quantity_label')}</Label>
           <Input
@@ -250,10 +251,8 @@ function AddLotForm({
         value={pricePaid}
         onChange={setPricePaid}
       />
-      {asksTier && product && (
+      {asksTier && (
         <TierField
-          currency={product.currency}
-          suggested={suggested}
           table={table}
           value={tierIndex}
           onChange={(next) =>
@@ -302,7 +301,7 @@ function AddLotForm({
           </SelectContent>
         </Select>
       </div>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-1">
           <Label htmlFor="lot-seller">{t('dialogs.seller_label')}</Label>
           <Input

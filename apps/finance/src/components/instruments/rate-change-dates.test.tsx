@@ -24,7 +24,7 @@ const messages = { en, vi: viMessages };
 function renderChange(
   locale: 'en' | 'vi',
   kind: RateChangeItem['kind'],
-  date: string
+  ...dates: string[]
 ) {
   const [rateBefore, rateAfter] = kind === 'drop' ? [860, 740] : [770, 830];
   const portfolio: PortfolioResponse = {
@@ -69,17 +69,15 @@ function renderChange(
         quantity: 2,
         tierIndex: 0,
         breakdown: null,
-        rateChanges: [
-          {
-            day: 365,
-            date,
-            kind,
-            rateBefore,
-            rateAfter,
-            tableReturnBefore: 2,
-            tableReturnAfter: 1,
-          },
-        ],
+        rateChanges: dates.map((date) => ({
+          day: 365,
+          date,
+          kind,
+          rateBefore,
+          rateAfter,
+          tableReturnBefore: 2,
+          tableReturnAfter: 1,
+        })),
         lastSaleDate: null,
         payoffCurve: null,
       },
@@ -98,8 +96,6 @@ function renderChange(
         currency="VND"
         canManage={false}
         onSelectLot={vi.fn()}
-        onOpenSell={vi.fn()}
-        onOpenCoupon={vi.fn()}
         onResolveCouponReview={vi.fn(async () => {})}
       />
     </NextIntlClientProvider>
@@ -111,44 +107,76 @@ describe('HoldingsView rate change dates', () => {
 
   // The first day of the lower rate, then the last day at the higher one.
   it.each([
-    ['inside a month', '2027-01-12', '2027-01-11'],
-    ['across a month end', '2027-03-01', '2027-02-28'],
-    ['across a leap day', '2028-03-01', '2028-02-29'],
-    ['across a year end', '2027-01-01', '2026-12-31'],
-  ])('shows the last day at the higher rate %s', (_name, drop, lastDay) => {
-    renderChange('en', 'drop', drop);
-    expect(screen.getByText(`Last day at 8.6%: ${lastDay}`)).toBeTruthy();
-    expect(
-      screen.getByText('Last day at 8.6%').parentElement?.textContent
-    ).toBe(`Last day at 8.6%${lastDay}`);
-    cleanup();
+    ['inside a month', '2027-01-12', 'Mon 11 Jan', 'thứ Hai, 11/01'],
+    ['across a month end', '2027-03-01', 'Sun 28 Feb', 'chủ Nhật, 28/02'],
+    [
+      'across a leap day',
+      '2028-03-01',
+      'Tue 29 Feb 2028',
+      'thứ Ba, 29/02/2028',
+    ],
+    ['across a year end', '2027-01-01', 'Thu 31 Dec', 'thứ Năm, 31/12'],
+  ])(
+    'shows the last day at the higher rate %s',
+    (_name, drop, lastDay, ngayCuoi) => {
+      renderChange('en', 'drop', drop);
+      expect(
+        screen.getByRole('heading', { name: `Last day at 8.6%: ${lastDay}` })
+      ).toBeTruthy();
+      cleanup();
 
-    renderChange('vi', 'drop', drop);
-    expect(screen.getByText(`Ngày cuối còn 8.6%: ${lastDay}`)).toBeTruthy();
-    expect(
-      screen.getByText('Ngày cuối còn 8.6%').parentElement?.textContent
-    ).toBe(`Ngày cuối còn 8.6%${lastDay}`);
+      renderChange('vi', 'drop', drop);
+      expect(
+        screen.getByRole('heading', { name: `Ngày cuối còn 8,6%: ${ngayCuoi}` })
+      ).toBeTruthy();
+    }
+  );
+
+  it('puts each amount beside the day it applies to', () => {
+    renderChange('en', 'drop', '2027-01-12');
+    const amountOn = (date: string) =>
+      screen.getByText(`Earned if sold on ${date}`).parentElement?.textContent;
+    expect(amountOn('11 Jan')).toContain('₫2');
+    expect(amountOn('12 Jan')).toContain('₫1');
   });
 
   it('shows a rise on the day the higher rate starts', () => {
     renderChange('en', 'rise', '2026-12-24');
-    expect(screen.getByText('Rate rises to 8.3% on 2026-12-24')).toBeTruthy();
-    expect(screen.getByText('No drop ahead')).toBeTruthy();
+    expect(
+      screen.getByRole('heading', { name: 'Rate rises to 8.3% on Thu 24 Dec' })
+    ).toBeTruthy();
+    expect(screen.queryByText(/Last day at/)).toBeNull();
     cleanup();
 
     renderChange('vi', 'rise', '2026-12-24');
     expect(
-      screen.getByText('Lãi suất tăng lên 8.3% vào 2026-12-24')
+      screen.getByRole('heading', {
+        name: 'Lãi suất tăng lên 8,3% vào thứ Năm, 24/12',
+      })
     ).toBeTruthy();
   });
 
   // This list keeps the first day of the new rate, so its text must say so.
   it.each([
-    ['en', 'Dates when the rate changes'],
-    ['vi', 'Các ngày lãi suất thay đổi'],
-  ] as const)('labels the coming up list in %s', (locale, label) => {
-    renderChange(locale, 'drop', '2027-01-12');
-    expect(screen.getByText(label)).toBeTruthy();
-    expect(screen.getByText('2027-01-12')).toBeTruthy();
-  });
+    [
+      'en',
+      'Dates when the rate changes',
+      '1 Mar 2027: down to 7.4%',
+      'Last day at 8.6%: 28 Feb 2027',
+    ],
+    [
+      'vi',
+      'Các ngày lãi suất thay đổi',
+      '01/03/2027: giảm còn 7,4%',
+      'Ngày cuối còn 8,6%: 28/02/2027',
+    ],
+  ] as const)(
+    'labels the coming up list in %s',
+    (locale, label, first, last) => {
+      renderChange(locale, 'drop', '2027-01-12', '2027-03-01');
+      expect(screen.getByText(label)).toBeTruthy();
+      expect(screen.getByText(first)).toBeTruthy();
+      expect(screen.getByText(last)).toBeTruthy();
+    }
+  );
 });

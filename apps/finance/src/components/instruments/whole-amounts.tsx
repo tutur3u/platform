@@ -22,10 +22,11 @@ export function CentsNotice({ currency }: { currency: string | undefined }) {
   );
 }
 
-/** The typed amount, or null when saving it would need rounding. */
-export function parseWholeAmount(text: string): number | null {
-  const amount = /^\d+$/u.test(text.trim()) ? Number(text) : Number.NaN;
-  return Number.isSafeInteger(amount) ? amount : null;
+/** The entered amount, or null when saving it would need rounding. */
+export function parseWholeAmount(amount: number | undefined): number | null {
+  return amount !== undefined && Number.isSafeInteger(amount) && amount >= 0
+    ? amount
+    : null;
 }
 
 /** Puts the server's refusal of a currency with cents in the page's language. */

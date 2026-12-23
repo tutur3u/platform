@@ -11,6 +11,28 @@ and `ttr finance instruments`. The feature is off unless
 `ENABLE_FINANCE_INSTRUMENTS` is exactly `true`. While it is off, its pages and
 endpoints answer as if they do not exist.
 
+## Finding your way
+
+The page has three places. Each has its own address, so a link or the browser's
+Back button returns to the same one.
+
+- **Overview** shows what the held certificates would sell for today, what they
+  have earned, the next rate change and the other changes ahead. Certificates are
+  grouped by bank and purchase date. Choose one to open it: beside the list on a
+  computer, or as its own page on a phone.
+- **Plan** compares sale dates against the choices you set. **Full forecast**
+  opens the longer estimate.
+- **Rates** shows the saved rates of each product. **Edit rates** opens its
+  versions and interest dates.
+
+A rate change is dated on the first day of the new rate. The next change is a
+fall within 30 days when there is one, otherwise the nearest change. A fall is
+announced by the last day at the old rate.
+
+The page says that earnings may be too high while interest that should have been
+paid is not recorded. When today's figures cannot be loaded, the certificates
+stay visible and the page says which figures are missing.
+
 ## Money and wallets
 
 Money moves between a wallet and a lot without an exchange rate. The holding
@@ -34,8 +56,9 @@ currency a new product, a new lot, a sale and a coupon are refused, both in the
 forms and by the API. A product that already uses such a currency can still be
 renamed, and its lots, sales and coupons can still be voided.
 
-People with permission to manage finance add a product from **Products**, next to
-**Add lot**. The form names the currency it uses. An existing product can be
+People with permission to manage finance add a product with **Banks and
+products** on **Rates**, or on the empty **Overview**. The form names the currency
+it uses. An existing product can be
 renamed there. Its face value, currency, holding wallet and term cannot be
 changed, because lots are calculated with them.
 
@@ -78,15 +101,14 @@ assumed to be bought at face value, because a later price is not known.
 
 ## Rate tiers
 
-When a rate table has several tiers, the form shows the one calculated from the
-lot's amount, with its rates, and selects none. Banks differ in what sets the
-tier, so a person checks the bank's screen and chooses. Without a choice the lot
-is not saved.
-A table with one tier needs no choice. An amount equal to a tier's upper bound
-belongs to that tier.
+When a rate table has several tiers, the form lists each with its rates and asks
+which one the bank's screen shows. It suggests none, because banks differ in what
+sets the tier. Without a choice the lot is not saved. A table with one tier needs
+no choice.
 
-A lot keeps its tier, also after a partial sale. **Lot detail** says when the tier
-was set by choice and not by the lot's amount. That is not an error.
+A lot keeps its tier, also after a partial sale. The opened certificate names the
+tier and says when it was set by choice and not by the amount of the purchase.
+That is not an error.
 
 In the API, `price_paid` is the total for the lot and `tier_index` counts from 0.
 Both are optional, except that `tier_index` is required for a table with several
@@ -103,8 +125,8 @@ the certificates return to the original lot. A coupon paid on or before the day
 of an earlier sale was part of that sale's price. To record it late, void the
 sale first, record the coupon, then enter the sale again.
 
-People with permission to manage finance can void a coupon, a sale, or a lot
-from **Lot detail**. A coupon already counted in a sale stays until that sale is
+People with permission to manage finance can sell a lot, record a coupon, or void
+a coupon, a sale or a lot after opening the certificate on **Overview**. A coupon already counted in a sale stays until that sale is
 voided, and a lot stays until its coupons and sales are.
 
 A sale cannot be dated before a coupon already received for the same
@@ -133,7 +155,8 @@ the chart. In the API, `curve=1` needs a `lotId`.
 ## Price and tier from the command line
 
 `lots add` takes `--price-paid <total>` for the whole lot and `--tier T1`, `T2` and
-so on, as the rate table shows them. `ttr finance instruments --help` lists every
+so on, where T1 is the tier with the smallest amounts. The page names tiers by
+their amounts. `ttr finance instruments --help` lists every
 command and option.
 
 When the payment is already recorded, `lots add` can link it instead of recording it
@@ -163,6 +186,8 @@ does not check the other entries in a dry run, so it can still refuse them later
   `packages/finance-core/src/instruments/price-paid.test.ts`,
   `packages/apis/src/finance/instruments/price-and-tier.test.ts`, `price-paid.test.ts` beside
   the instrument routes, and `apps/finance/src/components/instruments/lot-terms.test.tsx`
+- Overview, wording and rate changes: `overview.test.tsx`, `purchases.test.ts` and
+  `rate-change-dates.test.tsx` in `apps/finance/src/components/instruments`
 - Forms and voids: `apps/finance/src/components/instruments/lot-dialogs.test.tsx`
 - Currencies with cents: `packages/apis/src/finance/instruments/cents-currency.test.ts` and
   `apps/finance/src/components/instruments/whole-amounts.test.tsx`

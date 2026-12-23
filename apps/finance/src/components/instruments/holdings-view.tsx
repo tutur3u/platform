@@ -1,48 +1,60 @@
 'use client';
 
-import { addDays } from '@tuturuuu/finance-core/instruments';
-import { AlertTriangle, Check, ShieldAlert, X } from '@tuturuuu/icons';
+import {
+  Check,
+  ChevronDown,
+  CircleAlert,
+  ShieldAlert,
+  X,
+} from '@tuturuuu/icons';
 import { Alert, AlertDescription, AlertTitle } from '@tuturuuu/ui/alert';
 import { Badge } from '@tuturuuu/ui/badge';
 import { Button } from '@tuturuuu/ui/button';
+import { Card } from '@tuturuuu/ui/card';
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@tuturuuu/ui/card';
-import { useFinanceConfidentialVisibility } from '@tuturuuu/ui/finance/shared/charts/use-finance-confidential-visibility';
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from '@tuturuuu/ui/collapsible';
+import { FinancePanel } from '@tuturuuu/ui/finance/shared/finance-page';
+import { cn } from '@tuturuuu/utils/format';
+import type { ReactNode } from 'react';
+import { ComingUp } from './coming-up';
+import { lotCurrency } from './format';
+import { NextChangeCard } from './next-change-card';
+import { type FiguresState, OverviewTotals } from './overview-totals';
+import { PurchaseList } from './purchase-list';
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@tuturuuu/ui/table';
-import { useLocale, useTranslations } from 'next-intl';
-import { formatInstrumentMoney, formatRateBp, lotCurrency } from './format';
+  bestLaterChange,
+  groupPurchases,
+  interestMayBeMissing,
+  mainChange,
+  upcomingChanges,
+} from './purchases';
 import type {
   InstrumentCoupon,
   InstrumentLotRow,
   PortfolioResponse,
   ValuationResponse,
 } from './types';
+import { useInstrumentFormat } from './use-instrument-format';
 
 interface HoldingsViewProps {
   portfolio: PortfolioResponse;
   valuation: ValuationResponse | null;
   currency: string;
   canManage: boolean;
+  /** The opened certificate, beside the list or, on a phone, instead of it. */
+  detail?: ReactNode;
+  figures?: FiguresState;
+  onRetry?: () => void;
   onSelectLot: (lotId: string) => void;
-  onOpenSell: (lot: InstrumentLotRow) => void;
-  onOpenCoupon: (lot: InstrumentLotRow) => void;
   onResolveCouponReview: (
     lotId: string,
     couponId: string,
     decision: 'confirm_received' | 'dismiss'
   ) => Promise<void>;
+  selectedLotId?: string | null;
 }
 
 export function HoldingsView({
@@ -50,396 +62,272 @@ export function HoldingsView({
   valuation,
   currency,
   canManage,
+  detail,
+  figures = valuation ? 'ready' : 'failed',
+  onRetry,
   onSelectLot,
-  onOpenSell,
-  onOpenCoupon,
   onResolveCouponReview,
+  selectedLotId = null,
 }: HoldingsViewProps) {
-  const t = useTranslations('finance-instruments');
-  const locale = useLocale();
-  const { isConfidential: globalHidden } = useFinanceConfidentialVisibility();
-
-  const valByLotId = new Map(
-    (valuation?.lots ?? []).map((item) => [item.lotId, item])
+  const { t } = useInstrumentFormat();
+  const held = portfolio.lots.filter((l) => l.status === 'holding');
+  const closed = portfolio.lots.filter((l) => l.status !== 'holding');
+  const purchases = groupPurchases(
+    held,
+    portfolio.products,
+    figures === 'ready' ? valuation : null
   );
-  const holdingLots = portfolio.lots.filter((l) => l.status === 'holding');
-
-  const pendingReviews: Array<{
-    lot: InstrumentLotRow;
-    coupon: InstrumentCoupon;
-  }> = [];
-  for (const lot of holdingLots) {
-    for (const c of lot.coupons ?? []) {
-      if (c.status === 'needs_review') {
-        pendingReviews.push({ lot, coupon: c });
-      }
-    }
-  }
-
-  // A change is dated on the first day of the new rate, so the last day at the
-  // old rate is the day before.
-  const lastDayBefore = (date: string) => addDays(date, -1);
-
-  // Find the nearest rate drop across visible non-redacted lots
-  const upcomingChanges = (valuation?.lots ?? [])
-    .filter((v) => !v.isRedacted && v.rateChanges && v.rateChanges.length > 0)
-    .map((v) => ({
-      lotId: v.lotId,
-      change: v.rateChanges![0]!,
-    }))
-    .sort((a, b) => a.change.date.localeCompare(b.change.date));
-
-  const nextDrop =
-    upcomingChanges.find((u) => u.change.kind === 'drop') ?? null;
-  const totalsHidden =
-    globalHidden ||
-    Boolean(valuation?.hasHiddenConfidentialLots) ||
-    valuation?.totals === null;
-
-  const hasConfidentialLot = holdingLots.some((l) => l.is_confidential);
-
-  const totalsHint = valuation?.hasMixedCurrencies
-    ? t('stats.mixed_currencies_hint')
-    : globalHidden && !valuation?.hasHiddenConfidentialLots
-      ? t('stats.hidden_amounts_hint')
-      : t('stats.hidden_totals_hint');
-  const money = (
-    amount: number | null | undefined,
-    redacted = false,
-    code = valuation?.currency ?? currency
-  ) => formatInstrumentMoney(amount, locale, code, globalHidden || redacted);
-  const lotMoney = (lot: InstrumentLotRow, amount: number | null | undefined) =>
-    money(
-      amount,
-      lot.is_redacted,
-      lotCurrency(lot, portfolio.products, currency)
-    );
+  const changes = upcomingChanges(purchases);
+  const asOf = valuation?.asOf ?? null;
+  const main = asOf ? mainChange(changes, asOf) : null;
+  const isReady = figures === 'ready' && valuation !== null;
+  const counts = held.map((lot) => lot.quantity);
 
   return (
-    <div className="space-y-4">
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>
-              {nextDrop
-                ? t('stats.last_day_at', {
-                    rate: formatRateBp(nextDrop.change.rateBefore),
-                  })
-                : t('stats.next_drop')}
-            </CardDescription>
-            <CardTitle className="font-mono text-2xl tabular-nums">
-              {nextDrop
-                ? lastDayBefore(nextDrop.change.date)
-                : t('stats.no_urgent_drop')}
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-muted-foreground text-xs">
-              {nextDrop
-                ? `${formatRateBp(nextDrop.change.rateBefore)} → ${formatRateBp(nextDrop.change.rateAfter)}`
-                : t('holdings.coming_up_sub')}
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>{t('stats.if_sold_today')}</CardDescription>
-            <CardTitle className="font-mono text-2xl tabular-nums">
-              {money(valuation?.totals?.proceeds, totalsHidden)}
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-muted-foreground text-xs">
-              {totalsHidden
-                ? totalsHint
-                : t('stats.coupons_already_paid', {
-                    amount: money(valuation?.totals?.couponsPaid, false),
-                  })}
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>{t('stats.return_earned')}</CardDescription>
-            <CardTitle className="font-mono text-2xl tabular-nums">
-              {money(valuation?.totals?.tableReturn, totalsHidden)}
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-muted-foreground text-xs">
-              {totalsHidden ? totalsHint : (valuation?.asOf ?? '')}
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>{t('stats.principal')}</CardDescription>
-            <CardTitle className="font-mono text-2xl tabular-nums">
-              {money(valuation?.totals?.principal, totalsHidden)}
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-muted-foreground text-xs">
-              {t('stats.active_lots_count', { count: holdingLots.length })}
-            </p>
-          </CardContent>
-        </Card>
+    <div className="space-y-5">
+      <div className={cn('space-y-5', detail && 'max-lg:hidden')}>
+        <div className="grid gap-5 lg:grid-cols-5">
+          <OverviewTotals
+            certificateCount={
+              counts.includes(null)
+                ? null
+                : counts.reduce<number>((sum, n) => sum + (n ?? 0), 0)
+            }
+            className={main ? 'lg:col-span-3' : 'lg:col-span-5'}
+            currency={currency}
+            figures={figures}
+            interestMissing={
+              asOf !== null &&
+              held.some((lot) =>
+                interestMayBeMissing(lot, portfolio.series, asOf)
+              )
+            }
+            onRetry={onRetry}
+            valuation={valuation}
+          />
+          {main && asOf && (
+            <NextChangeCard
+              asOf={asOf}
+              best={bestLaterChange(changes, main)}
+              change={main}
+              className="lg:col-span-2"
+              currency={currency}
+              onOpenLot={onSelectLot}
+            />
+          )}
+        </div>
+        {held.some((l) => l.is_confidential) && (
+          <Alert>
+            <ShieldAlert className="size-4" />
+            <AlertTitle>{t('holdings.confidential_badge')}</AlertTitle>
+            <AlertDescription>
+              {t('holdings.wallet_balance_notice')}
+            </AlertDescription>
+          </Alert>
+        )}
+        <CouponReviews
+          canManage={canManage}
+          currency={currency}
+          lots={held}
+          onResolve={onResolveCouponReview}
+          portfolio={portfolio}
+        />
       </div>
-
-      {hasConfidentialLot && (
-        <Alert>
-          <ShieldAlert className="h-4 w-4" />
-          <AlertTitle>{t('holdings.confidential_badge')}</AlertTitle>
-          <AlertDescription>
-            {t('holdings.wallet_balance_notice')}
-          </AlertDescription>
-        </Alert>
-      )}
-
-      {pendingReviews.length > 0 && (
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-base">
-              <span className="inline-flex items-center gap-2">
-                <AlertTriangle className="h-4 w-4 text-dynamic-yellow" />
-                {t('holdings.review_queue_title')}
-              </span>
-            </CardTitle>
-            <CardDescription>{t('holdings.review_queue_sub')}</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-2">
-            {pendingReviews.map(({ lot, coupon }) => (
-              <div
-                key={coupon.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3"
-              >
-                <div className="space-y-0.5 text-sm">
-                  <div className="font-medium">
-                    {lot.underlying_series ?? lot.id.slice(0, 8)} ·{' '}
-                    {coupon.pay_date}
-                  </div>
-                  <div className="font-mono text-muted-foreground text-xs">
-                    {lotMoney(lot, coupon.amount)}
-                  </div>
-                </div>
-                {canManage && (
-                  <div className="flex items-center gap-2">
-                    <Button
-                      size="sm"
-                      variant="default"
-                      onClick={() =>
-                        void onResolveCouponReview(
-                          lot.id,
-                          coupon.id,
-                          'confirm_received'
-                        )
-                      }
-                    >
-                      <Check className="mr-1 h-3.5 w-3.5" />
-                      {t('actions.confirm_received')}
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() =>
-                        void onResolveCouponReview(lot.id, coupon.id, 'dismiss')
-                      }
-                    >
-                      <X className="mr-1 h-3.5 w-3.5" />
-                      {t('actions.dismiss')}
-                    </Button>
-                  </div>
-                )}
-              </div>
-            ))}
-          </CardContent>
-        </Card>
-      )}
-
-      <div className="grid gap-4 lg:grid-cols-3">
-        <Card className="lg:col-span-2">
-          <CardHeader>
-            <CardTitle>{t('holdings.heading')}</CardTitle>
-            <CardDescription>{t('holdings.formula_note')}</CardDescription>
-          </CardHeader>
-          <CardContent>
-            {holdingLots.length === 0 ? (
-              <p className="py-8 text-center text-muted-foreground text-sm">
-                {t('holdings.empty')}
-              </p>
-            ) : (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>{t('holdings.col_lot')}</TableHead>
-                    <TableHead>{t('holdings.col_held')}</TableHead>
-                    <TableHead>{t('holdings.col_rate')}</TableHead>
-                    <TableHead className="text-right">
-                      {t('holdings.col_value_today')}
-                    </TableHead>
-                    <TableHead>{t('holdings.col_next_change')}</TableHead>
-                    <TableHead className="text-right">
-                      {t('holdings.col_actions')}
-                    </TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {holdingLots.map((lot) => {
-                    const val = valByLotId.get(lot.id);
-                    const nextChange = val?.rateChanges?.[0] ?? null;
-                    return (
-                      <TableRow
-                        key={lot.id}
-                        className="cursor-pointer"
-                        onClick={() => onSelectLot(lot.id)}
-                      >
-                        <TableCell>
-                          <div className="flex items-center gap-2 font-medium">
-                            <span>
-                              {lot.underlying_series ?? lot.id.slice(0, 8)}
-                            </span>
-                            {lot.is_confidential && (
-                              <Badge variant="secondary">
-                                {t('holdings.confidential_badge')}
-                              </Badge>
-                            )}
-                          </div>
-                          <div className="text-muted-foreground text-xs">
-                            {lot.purchase_date}
-                            {!lot.is_redacted && lot.quantity !== null
-                              ? ` · ${lot.quantity} ×`
-                              : ''}
-                          </div>
-                        </TableCell>
-                        <TableCell>
-                          <span className="font-mono text-sm tabular-nums">
-                            {val?.breakdown
-                              ? t('holdings.days_held', {
-                                  days: val.breakdown.daysHeld,
-                                })
-                              : '—'}
-                          </span>
-                        </TableCell>
-                        <TableCell>
-                          <span className="font-mono text-sm tabular-nums">
-                            {val?.breakdown
-                              ? formatRateBp(val.breakdown.rate)
-                              : '—'}
-                          </span>
-                        </TableCell>
-                        <TableCell className="text-right">
-                          <div className="font-mono text-sm tabular-nums">
-                            {lotMoney(lot, val?.breakdown?.proceeds)}
-                          </div>
-                          {!lot.is_redacted &&
-                            val?.breakdown &&
-                            val.breakdown.couponsNetted > 0 && (
-                              <div className="text-muted-foreground text-xs">
-                                {t('stats.coupons_already_paid', {
-                                  amount: lotMoney(
-                                    lot,
-                                    val.breakdown.couponsNetted
-                                  ),
-                                })}
-                              </div>
-                            )}
-                        </TableCell>
-                        <TableCell>
-                          {nextChange ? (
-                            <Badge
-                              variant={
-                                nextChange.kind === 'drop'
-                                  ? 'destructive'
-                                  : 'secondary'
-                              }
-                            >
-                              {nextChange.kind === 'drop'
-                                ? t('holdings.last_day_chip', {
-                                    date: lastDayBefore(nextChange.date),
-                                    rate: formatRateBp(nextChange.rateBefore),
-                                  })
-                                : t('holdings.rate_rises_chip', {
-                                    date: nextChange.date,
-                                    rate: formatRateBp(nextChange.rateAfter),
-                                  })}
-                            </Badge>
-                          ) : (
-                            <span className="text-muted-foreground text-xs">
-                              —
-                            </span>
-                          )}
-                        </TableCell>
-                        <TableCell
-                          className="text-right"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          {canManage && !lot.is_redacted && (
-                            <div className="flex justify-end gap-1">
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={() => onOpenCoupon(lot)}
-                              >
-                                {t('actions.record_coupon')}
-                              </Button>
-                              <Button size="sm" onClick={() => onOpenSell(lot)}>
-                                {t('actions.sell')}
-                              </Button>
-                            </div>
-                          )}
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })}
-                </TableBody>
-              </Table>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>{t('holdings.coming_up')}</CardTitle>
-            <CardDescription>{t('holdings.coming_up_sub')}</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {upcomingChanges.length === 0 ? (
-              <p className="text-muted-foreground text-sm">
-                {t('lot_detail.no_changes')}
-              </p>
-            ) : (
-              upcomingChanges.slice(0, 6).map(({ lotId, change }) => (
-                <div
-                  key={`${lotId}-${change.day}`}
-                  className="flex items-start justify-between gap-2 rounded-lg bg-muted/50 p-3 text-sm"
-                >
-                  <div>
-                    <div className="font-medium">{change.date}</div>
-                    <div className="text-muted-foreground text-xs">
-                      {formatRateBp(change.rateBefore)} →{' '}
-                      {formatRateBp(change.rateAfter)}
-                    </div>
-                  </div>
-                  <Badge
-                    variant={
-                      change.kind === 'drop' ? 'destructive' : 'secondary'
-                    }
-                  >
-                    {money(
-                      change.tableReturnAfter - change.tableReturnBefore,
-                      globalHidden,
-                      valByLotId.get(lotId)?.currency ?? currency
-                    )}
-                  </Badge>
-                </div>
-              ))
-            )}
-          </CardContent>
-        </Card>
+      <div className="grid items-start gap-5 lg:grid-cols-5">
+        <div
+          className={cn(
+            'min-w-0 space-y-5',
+            detail || isReady ? 'lg:col-span-3' : 'lg:col-span-5',
+            detail && 'max-lg:hidden'
+          )}
+        >
+          {purchases.length > 0 && (
+            <Card className="min-w-0">
+              <h2 className="px-4 pt-5 font-bold text-base tracking-tight sm:px-5">
+                {t('holdings.heading')}
+              </h2>
+              <PurchaseList
+                asOf={asOf ?? ''}
+                currency={currency}
+                figures={figures}
+                onOpenLot={onSelectLot}
+                purchases={purchases}
+                rateTables={isReady ? portfolio.rate_tables : []}
+                selectedLotId={selectedLotId}
+              />
+            </Card>
+          )}
+          <ClosedLots
+            lots={closed}
+            onOpenLot={onSelectLot}
+            portfolio={portfolio}
+            selectedLotId={selectedLotId}
+          />
+        </div>
+        {detail ? (
+          <div className="min-w-0 lg:col-span-2">{detail}</div>
+        ) : (
+          isReady && (
+            <div className="min-w-0 lg:col-span-2">
+              <ComingUp
+                changes={changes.filter((change) => change !== main)}
+                currency={currency}
+              />
+            </div>
+          )
+        )}
       </div>
     </div>
+  );
+}
+
+function CouponReviews({
+  canManage,
+  currency,
+  lots,
+  onResolve,
+  portfolio,
+}: {
+  canManage: boolean;
+  currency: string;
+  lots: InstrumentLotRow[];
+  onResolve: HoldingsViewProps['onResolveCouponReview'];
+  portfolio: PortfolioResponse;
+}) {
+  const { bankName, certificates, day, money, t } = useInstrumentFormat();
+  const waiting = lots.flatMap((lot) =>
+    lot.coupons
+      .filter((coupon) => coupon.status === 'needs_review')
+      .map((coupon: InstrumentCoupon) => ({ coupon, lot }))
+  );
+  if (waiting.length === 0) return null;
+  return (
+    <FinancePanel
+      icon={<CircleAlert className="text-warning" />}
+      title={t('holdings.review_queue_title')}
+    >
+      <p className="text-muted-foreground text-sm">
+        {t('holdings.review_queue_sub')}
+      </p>
+      <ul className="divide-y">
+        {waiting.map(({ coupon, lot }) => (
+          <li
+            key={coupon.id}
+            className="flex flex-wrap items-center justify-between gap-3 py-3 last:pb-0"
+          >
+            <div className="text-sm">
+              <p className="font-semibold tabular-nums">
+                {money(coupon.amount, {
+                  currency: lotCurrency(lot, portfolio.products, currency),
+                  hidden: lot.is_redacted,
+                })}
+                {', '}
+                {day(coupon.pay_date)}
+              </p>
+              <p className="text-muted-foreground">
+                {bankName(
+                  portfolio.products.find((p) => p.id === lot.product_id)
+                )}
+                , {t('units.bought_on', { date: day(lot.purchase_date) })}
+                {lot.quantity !== null && `, ${certificates(lot.quantity)}`}
+              </p>
+            </div>
+            {canManage && (
+              <div className="flex gap-2">
+                <Button
+                  size="sm"
+                  onClick={() =>
+                    void onResolve(lot.id, coupon.id, 'confirm_received')
+                  }
+                >
+                  <Check />
+                  {t('actions.confirm_received')}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => void onResolve(lot.id, coupon.id, 'dismiss')}
+                >
+                  <X />
+                  {t('actions.dismiss')}
+                </Button>
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+    </FinancePanel>
+  );
+}
+
+/** Sold and voided certificates stay reachable, out of the way of held ones. */
+function ClosedLots({
+  lots,
+  onOpenLot,
+  portfolio,
+  selectedLotId,
+}: {
+  lots: InstrumentLotRow[];
+  onOpenLot: (lotId: string) => void;
+  portfolio: PortfolioResponse;
+  selectedLotId: string | null;
+}) {
+  const { bankName, certificates, day, t } = useInstrumentFormat();
+  if (lots.length === 0) return null;
+  return (
+    <Card className="min-w-0">
+      <Collapsible defaultOpen={lots.some((lot) => lot.id === selectedLotId)}>
+        <CollapsibleTrigger asChild>
+          <button
+            type="button"
+            className="group flex w-full items-center justify-between rounded-xl px-4 py-4 font-medium text-sm transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:px-5"
+          >
+            {t('overview.closed_heading', { count: lots.length })}
+            <ChevronDown
+              aria-hidden
+              className="size-4 transition-transform group-data-[state=open]:rotate-180"
+            />
+          </button>
+        </CollapsibleTrigger>
+        <CollapsibleContent>
+          <ul className="space-y-0.5 px-1 pb-2 sm:px-2">
+            {lots.map((lot) => (
+              <li key={lot.id}>
+                <button
+                  type="button"
+                  aria-current={selectedLotId === lot.id || undefined}
+                  data-lot-id={lot.id}
+                  onClick={() => onOpenLot(lot.id)}
+                  className={cn(
+                    'flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-left text-sm transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                    selectedLotId === lot.id && 'bg-accent'
+                  )}
+                >
+                  <span className="min-w-0">
+                    <span className="block font-semibold">
+                      {bankName(
+                        portfolio.products.find((p) => p.id === lot.product_id)
+                      )}
+                    </span>
+                    <span className="block text-muted-foreground">
+                      {t('units.bought_on', { date: day(lot.purchase_date) })}
+                      {lot.quantity !== null &&
+                        `, ${certificates(lot.quantity)}`}
+                    </span>
+                  </span>
+                  <Badge variant="secondary">
+                    {t(
+                      lot.status === 'void'
+                        ? 'lot_detail.status_void'
+                        : 'lot_detail.status_sold'
+                    )}
+                  </Badge>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </CollapsibleContent>
+      </Collapsible>
+    </Card>
   );
 }

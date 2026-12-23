@@ -7,10 +7,10 @@ import {
   CardHeader,
   CardTitle,
 } from '@tuturuuu/ui/card';
-import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { formatInstrumentMoney } from './format';
 import type { ProjectionResponse } from './types';
+import { useInstrumentFormat } from './use-instrument-format';
 
 const LOT_COLORS = [
   'var(--chart-1)',
@@ -47,6 +47,7 @@ function compactAxis(value: number): string {
 interface StackedReturnChartProps {
   asOf: string;
   lotIds: string[];
+  lotName: (lotId: string) => string;
   series: NonNullable<ProjectionResponse['lotReturnSeries']>;
   locale: string;
   currency: string;
@@ -56,12 +57,13 @@ interface StackedReturnChartProps {
 export function StackedReturnChart({
   asOf,
   lotIds,
+  lotName,
   series,
   locale,
   currency,
   hidden,
 }: StackedReturnChartProps) {
-  const t = useTranslations('finance-instruments');
+  const { day, t } = useInstrumentFormat();
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
 
   if (series.length < 2 || lotIds.length === 0) return null;
@@ -122,7 +124,7 @@ export function StackedReturnChart({
                 <span
                   className={`inline-block h-2.5 w-2.5 rounded-sm ${swatch}`}
                 />
-                {id.slice(0, 8)}
+                {lotName(id)}
               </span>
             );
           })}
@@ -231,7 +233,7 @@ export function StackedReturnChart({
           {activePoint && (
             <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-md border bg-popover px-3 py-2 text-popover-foreground text-xs">
               <span className="font-medium">
-                {activePoint.date}
+                {day(activePoint.date)}
                 {activePoint.isProjected
                   ? ` · ${t('projection.projected_tag')}`
                   : ''}
@@ -260,7 +262,7 @@ export function ReturnVsCouponsChart({
   currency,
   hidden,
 }: ReturnVsCouponsChartProps) {
-  const t = useTranslations('finance-instruments');
+  const { day, t } = useInstrumentFormat();
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
   const { series, crossoverDate } = data;
 
@@ -306,7 +308,7 @@ export function ReturnVsCouponsChart({
         <CardTitle>{t('projection.rvc_title')}</CardTitle>
         <CardDescription>
           {crossoverDate
-            ? t('projection.rvc_crossover', { date: crossoverDate })
+            ? t('projection.rvc_crossover', { date: day(crossoverDate) })
             : t('projection.rvc_no_crossover')}
         </CardDescription>
       </CardHeader>
@@ -395,7 +397,7 @@ export function ReturnVsCouponsChart({
                 fontWeight={600}
                 fill="var(--foreground)"
               >
-                {crossoverDate}
+                {day(crossoverDate)}
               </text>
             </g>
           )}
@@ -413,7 +415,7 @@ export function ReturnVsCouponsChart({
 
         {activePoint && (
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border bg-popover px-3 py-2 text-popover-foreground text-xs">
-            <span className="font-medium">{activePoint.date}</span>
+            <span className="font-medium">{day(activePoint.date)}</span>
             <div className="flex gap-4 font-mono tabular-nums">
               <span>
                 {t('projection.rvc_return_line')}:{' '}
@@ -448,7 +450,7 @@ export function ScenariosChart({
   currency,
   hidden,
 }: ScenariosChartProps) {
-  const t = useTranslations('finance-instruments');
+  const { day, t } = useInstrumentFormat();
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
 
   const lines = reinvestEnabled
@@ -593,7 +595,7 @@ export function ScenariosChart({
 
       {hoverIdx !== null && (
         <div className="rounded-md border bg-popover p-3 text-popover-foreground text-xs">
-          <div className="mb-1 font-medium">{primary[hoverIdx]?.date}</div>
+          <div className="mb-1 font-medium">{day(primary[hoverIdx]?.date)}</div>
           <div className="grid gap-1 sm:grid-cols-2">
             {lines.map(([k, label]) => {
               const pt = scenarios[k].weeklySeries[hoverIdx];

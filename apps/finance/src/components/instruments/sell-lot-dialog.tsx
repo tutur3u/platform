@@ -24,6 +24,7 @@ import {
 } from '@tuturuuu/ui/select';
 import { useLocale, useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { AmountInput } from './amount-input';
 import { instrumentsUrl } from './api';
 import { formatInstrumentMoney } from './format';
 import { fetchSalePreview, SalePreview } from './sale-preview';
@@ -81,7 +82,7 @@ function SellLotForm({
   const [disposalDate, setDisposalDate] = useState(() => todayIn());
   const [counterparty, setCounterparty] = useState('');
   const [receivingWalletId, setReceivingWalletId] = useState('');
-  const [receivedAmount, setReceivedAmount] = useState('');
+  const [receivedAmount, setReceivedAmount] = useState<number>();
   const [acceptBankFigure, setAcceptBankFigure] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -113,7 +114,7 @@ function SellLotForm({
     e.preventDefault();
     if (!sale || !receivingWallet || hasCents(currency)) return;
     const received = parseWholeAmount(receivedAmount);
-    if (receivedAmount.trim() && received === null) {
+    if (receivedAmount !== undefined && !received) {
       setError(t('errors.whole_amount'));
       return;
     }
@@ -176,7 +177,7 @@ function SellLotForm({
           </SelectContent>
         </Select>
       </div>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-1">
           <Label htmlFor="sell-date">{t('dialogs.disposal_date_label')}</Label>
           <Input
@@ -235,13 +236,12 @@ function SellLotForm({
         <Label htmlFor="sell-received">
           {t('dialogs.received_amount_label')}
         </Label>
-        <Input
+        <AmountInput
           id="sell-received"
-          type="number"
-          min={0}
-          step="any"
+          currency={currency ?? 'VND'}
+          maximumFractionDigits={2}
           value={receivedAmount}
-          onChange={(e) => setReceivedAmount(e.target.value)}
+          onChange={setReceivedAmount}
           placeholder={t('dialogs.received_amount_placeholder')}
         />
       </div>

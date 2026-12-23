@@ -1,12 +1,19 @@
 'use client';
 
 import { useQueryClient } from '@tanstack/react-query';
-import { Plus } from '@tuturuuu/icons';
+import { todayIn } from '@tuturuuu/finance-core/instruments';
+import { CircleAlert, Landmark, Plus, RefreshCw } from '@tuturuuu/icons';
 import { Alert, AlertDescription } from '@tuturuuu/ui/alert';
+import { Badge } from '@tuturuuu/ui/badge';
 import { Button } from '@tuturuuu/ui/button';
+import { Card } from '@tuturuuu/ui/card';
+import { Empty } from '@tuturuuu/ui/empty';
+import { FinancePageHeader } from '@tuturuuu/ui/finance/shared/finance-page';
+import { LoadingRegion, Skeleton } from '@tuturuuu/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@tuturuuu/ui/tabs';
 import { useTranslations } from 'next-intl';
-import { useCallback, useEffect, useState } from 'react';
+import { parseAsString, parseAsStringLiteral, useQueryState } from 'nuqs';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { instrumentsUrl } from './api';
 import { lotCurrency } from './format';
 import { HoldingsView } from './holdings-view';
@@ -19,10 +26,10 @@ import {
   type VoidTarget,
 } from './instrument-dialogs';
 import { LotDetailView } from './lot-detail-view';
-import { OptimiserView } from './optimiser-view';
+import type { FiguresState } from './overview-totals';
 import { payoffCurveKey } from './payoff-curve';
-import { ProjectionView } from './projection-view';
-import { RateTablesView } from './rate-tables-view';
+import { PlanView } from './plan-view';
+import { RatesView } from './rates-view';
 import type {
   InstrumentLotRow,
   PortfolioResponse,
@@ -32,7 +39,7 @@ import type {
 } from './types';
 import { useCentsRefusal } from './whole-amounts';
 
-type InstrumentTab = 'holdings' | 'lot' | 'projection' | 'optimiser' | 'rates';
+const PLACES = ['overview', 'plan', 'rates'] as const;
 
 interface InstrumentsWorkspaceProps {
   wsId: string;
@@ -43,6 +50,12 @@ interface InstrumentsWorkspaceProps {
   initialValuation?: ValuationResponse | null;
   initialProjection?: ProjectionResponse | null;
   wallets?: WalletOption[];
+}
+
+async function readJson<T>(reply: Promise<Response>): Promise<T> {
+  const res = await reply;
+  if (!res.ok) throw new Error('Certificates could not be read');
+  return (await res.json()) as T;
 }
 
 export function InstrumentsWorkspace({
@@ -58,7 +71,18 @@ export function InstrumentsWorkspace({
   const t = useTranslations('finance-instruments');
   const centsRefusal = useCentsRefusal();
   const queryClient = useQueryClient();
-  const [tab, setTab] = useState<InstrumentTab>('holdings');
+  // Both live in the address, so Back on a phone leaves the opened certificate
+  // and not the page.
+  const [place, setPlace] = useQueryState(
+    'view',
+    parseAsStringLiteral(PLACES)
+      .withDefault('overview')
+      .withOptions({ history: 'push' })
+  );
+  const [openLotId, setOpenLotId] = useQueryState(
+    'certificate',
+    parseAsString.withOptions({ history: 'push' })
+  );
   const [portfolio, setPortfolio] = useState<PortfolioResponse>(
     initialPortfolio ?? {
       products: [],
@@ -73,8 +97,8 @@ export function InstrumentsWorkspace({
   const [valuation, setValuation] = useState<ValuationResponse | null>(
     initialValuation
   );
-  const [selectedLotId, setSelectedLotId] = useState<string | null>(
-    initialPortfolio?.lots[0]?.id ?? null
+  const [figures, setFigures] = useState<FiguresState>(
+    initialValuation ? 'ready' : initialPortfolio ? 'failed' : 'loading'
   );
   const [addLotOpen, setAddLotOpen] = useState(false);
   const [productOpen, setProductOpen] = useState(false);
@@ -86,27 +110,29 @@ export function InstrumentsWorkspace({
   const refresh = useCallback(async () => {
     setError(null);
     void queryClient.invalidateQueries({ queryKey: payoffCurveKey(wsId) });
-    try {
-      const [pRes, vRes] = await Promise.all([
-        fetch(instrumentsUrl(wsId, 'portfolio')),
-        fetch(instrumentsUrl(wsId, 'value?changes=1')),
-      ]);
-      if (!pRes.ok) {
-        setError(t('errors.load_failed'));
-        return;
-      }
-      const pData = (await pRes.json()) as PortfolioResponse;
-      setPortfolio(pData);
-      setLoaded(true);
-      if (vRes.ok) {
-        const vData = (await vRes.json()) as ValuationResponse;
-        setValuation(vData);
-      }
-      setSelectedLotId((prev) => prev ?? pData.lots[0]?.id ?? null);
-    } catch {
+    const [portfolioReply, valuationReply] = await Promise.allSettled([
+      readJson<PortfolioResponse>(fetch(instrumentsUrl(wsId, 'portfolio'))),
+      readJson<ValuationResponse>(
+        fetch(instrumentsUrl(wsId, 'value?changes=1'))
+      ),
+    ]);
+    if (portfolioReply.status === 'rejected') {
       setError(t('errors.load_failed'));
+      setFigures((state) => (state === 'loading' ? 'failed' : state));
+      return;
     }
+    setPortfolio(portfolioReply.value);
+    setLoaded(true);
+    // Older figures must not stand beside a list that has changed since.
+    const priced = valuationReply.status === 'fulfilled';
+    setValuation(priced ? valuationReply.value : null);
+    setFigures(priced ? 'ready' : 'failed');
   }, [wsId, t, queryClient]);
+
+  const retry = () => {
+    setFigures('loading');
+    void refresh();
+  };
 
   useEffect(() => {
     if (!initialPortfolio) {
@@ -132,107 +158,198 @@ export function InstrumentsWorkspace({
     await refresh();
   }
 
+  const openLot = portfolio.lots.find((l) => l.id === openLotId) ?? null;
+  const shownLotId = openLot?.id ?? null;
+
+  // Closing a certificate puts the reader back on the row it was opened from.
+  const lastOpenLotId = useRef<string | null>(null);
+  useEffect(() => {
+    const closed = shownLotId === null ? lastOpenLotId.current : null;
+    lastOpenLotId.current = shownLotId;
+    if (closed) {
+      [...document.querySelectorAll<HTMLElement>('[data-lot-id]')]
+        .find((row) => row.dataset.lotId === closed)
+        ?.focus();
+    }
+  }, [shownLotId]);
+
+  const isEmpty = loaded && portfolio.lots.length === 0;
+  const hasRates = portfolio.products.length > 0;
+  const addButton = (
+    <Button onClick={() => setAddLotOpen(true)}>
+      <Plus />
+      {t('actions.add_lot')}
+    </Button>
+  );
+
   // Only held lots are priced, so a sold or void lot has no valuation. Another
   // lot's figures must never stand in for it.
-  const selectedLot =
-    portfolio.lots.find((l) => l.id === selectedLotId) ?? portfolio.lots[0];
-  const selectedValuation =
-    valuation?.lots.find((v) => v.lotId === selectedLot?.id) ?? null;
+  const detail = openLot && (
+    <LotDetailView
+      asOf={valuation?.asOf ?? null}
+      canManage={canManage}
+      currency={lotCurrency(openLot, portfolio.products, currency)}
+      figures={figures}
+      lot={openLot}
+      onClose={() => void setOpenLotId(null)}
+      onOpenCoupon={setCouponLot}
+      onOpenSell={setSellLot}
+      onVoid={setVoidTarget}
+      portfolio={portfolio}
+      valuation={
+        valuation?.lots.find((item) => item.lotId === openLot.id) ?? null
+      }
+      wsId={wsId}
+    />
+  );
+
+  function overview() {
+    if (!loaded) {
+      return error ? (
+        <Card>
+          <Empty
+            announce
+            icon={CircleAlert}
+            headingLevel={2}
+            title={error}
+            description={t('states.load_failed_description')}
+            action={
+              <Button variant="outline" onClick={retry}>
+                <RefreshCw />
+                {t('states.retry')}
+              </Button>
+            }
+          />
+        </Card>
+      ) : (
+        <LoadingRegion srLabel={t('states.loading')}>
+          <div className="space-y-5">
+            <Skeleton className="h-52 w-full" />
+            <Skeleton className="h-80 w-full" />
+          </div>
+        </LoadingRegion>
+      );
+    }
+    if (isEmpty) {
+      return (
+        <Card>
+          <Empty
+            icon={Landmark}
+            headingLevel={2}
+            title={t('states.empty_title')}
+            description={t(
+              canManage
+                ? 'states.empty_description'
+                : 'states.empty_view_only_description'
+            )}
+            action={
+              canManage && (
+                <div className="flex flex-wrap justify-center gap-2">
+                  <Button
+                    variant="outline"
+                    onClick={() => setProductOpen(true)}
+                  >
+                    {t('actions.manage_products')}
+                  </Button>
+                  {addButton}
+                </div>
+              )
+            }
+          />
+        </Card>
+      );
+    }
+    return (
+      <HoldingsView
+        canManage={canManage}
+        currency={currency}
+        detail={detail}
+        figures={figures}
+        onResolveCouponReview={handleResolveCouponReview}
+        onRetry={retry}
+        onSelectLot={(lotId) => void setOpenLotId(lotId)}
+        portfolio={portfolio}
+        selectedLotId={shownLotId}
+        valuation={valuation}
+      />
+    );
+  }
 
   return (
-    <div className="space-y-6 p-4 md:p-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="font-bold text-2xl tracking-tight">{t('title')}</h1>
-          <p className="text-muted-foreground text-sm">{t('subtitle')}</p>
-        </div>
-        {canManage && (
-          <div className="flex flex-wrap gap-2">
-            <Button variant="outline" onClick={() => setProductOpen(true)}>
-              {t('actions.manage_products')}
-            </Button>
-            <Button onClick={() => setAddLotOpen(true)}>
-              <Plus className="mr-1.5 h-4 w-4" />
-              {t('actions.add_lot')}
-            </Button>
-          </div>
-        )}
-      </div>
-
-      {error && (
-        <Alert variant="destructive">
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
-
-      <Tabs value={tab} onValueChange={(val) => setTab(val as InstrumentTab)}>
-        <TabsList>
-          <TabsTrigger value="holdings">{t('tabs.holdings')}</TabsTrigger>
-          <TabsTrigger value="lot">{t('tabs.lot_detail')}</TabsTrigger>
-          <TabsTrigger value="projection">{t('tabs.projection')}</TabsTrigger>
-          <TabsTrigger value="optimiser">{t('tabs.optimiser')}</TabsTrigger>
-          <TabsTrigger value="rates">{t('tabs.rate_tables')}</TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="holdings" className="mt-4">
-          <HoldingsView
-            portfolio={portfolio}
-            valuation={valuation}
-            currency={currency}
-            canManage={canManage}
-            onSelectLot={(id) => {
-              setSelectedLotId(id);
-              setTab('lot');
-            }}
-            onOpenSell={(lot) => setSellLot(lot)}
-            onOpenCoupon={(lot) => setCouponLot(lot)}
-            onResolveCouponReview={handleResolveCouponReview}
-          />
-        </TabsContent>
-
-        <TabsContent value="lot" className="mt-4">
-          <LotDetailView
-            wsId={wsId}
-            lots={portfolio.lots}
-            selectedLotId={selectedLotId}
-            onSelectLot={setSelectedLotId}
-            valuation={selectedValuation}
-            currency={
-              selectedLot
-                ? lotCurrency(selectedLot, portfolio.products, currency)
-                : currency
+    <div className="space-y-5">
+      <Tabs
+        value={place}
+        onValueChange={(next) => {
+          const chosen = PLACES.find((item) => item === next);
+          if (!chosen) return;
+          void setPlace(chosen);
+          void setOpenLotId(null);
+        }}
+      >
+        <div className="flex flex-col gap-5">
+          <FinancePageHeader
+            className={
+              detail && place === 'overview' ? 'max-lg:hidden' : undefined
             }
-            canManage={canManage}
-            onVoid={setVoidTarget}
+            title={t('title')}
+            actions={
+              canManage
+                ? !isEmpty && addButton
+                : loaded && (
+                    <Badge variant="secondary" className="max-sm:flex-none!">
+                      {t('states.view_only')}
+                    </Badge>
+                  )
+            }
+            toolbar={
+              (!isEmpty || hasRates) && (
+                <TabsList className="grid w-full grid-cols-3 sm:w-96">
+                  <TabsTrigger value="overview">
+                    {t('tabs.overview')}
+                  </TabsTrigger>
+                  <TabsTrigger value="plan">{t('tabs.plan')}</TabsTrigger>
+                  <TabsTrigger value="rates">{t('tabs.rates')}</TabsTrigger>
+                </TabsList>
+              )
+            }
           />
-        </TabsContent>
 
-        <TabsContent value="projection" className="mt-4">
-          <ProjectionView
-            wsId={wsId}
-            currency={currency}
-            initialProjection={initialProjection}
-          />
-        </TabsContent>
+          {error && loaded && (
+            <Alert variant="destructive">
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
+          )}
 
-        <TabsContent value="optimiser" className="mt-4">
-          <OptimiserView
-            wsId={wsId}
-            lots={portfolio.lots}
-            currency={currency}
-          />
-        </TabsContent>
-
-        <TabsContent value="rates" className="mt-4">
-          <RateTablesView
-            wsId={wsId}
-            products={portfolio.products}
-            rateTables={portfolio.rate_tables}
-            series={portfolio.series}
-            canManage={canManage}
-            onChanged={refresh}
-          />
-        </TabsContent>
+          <TabsContent value="overview">{overview()}</TabsContent>
+          <TabsContent value="plan">
+            {loaded && !isEmpty ? (
+              <PlanView
+                currency={currency}
+                initialProjection={initialProjection}
+                lots={portfolio.lots}
+                products={portfolio.products}
+                wsId={wsId}
+              />
+            ) : (
+              overview()
+            )}
+          </TabsContent>
+          <TabsContent value="rates">
+            {loaded ? (
+              <RatesView
+                canManage={canManage}
+                onAddProduct={() => setProductOpen(true)}
+                onChanged={refresh}
+                portfolio={portfolio}
+                today={valuation?.asOf ?? todayIn()}
+                valuation={valuation}
+                wsId={wsId}
+              />
+            ) : (
+              overview()
+            )}
+          </TabsContent>
+        </div>
       </Tabs>
 
       <ProductDialog

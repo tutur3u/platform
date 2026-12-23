@@ -52,7 +52,7 @@ export interface InstrumentRateTable {
   version: string;
   effective_from: string;
   effective_to: string | null;
-  status: 'draft' | 'active' | 'retired' | 'superseded';
+  status: 'draft' | 'active' | 'superseded';
   source_note: string | null;
   note?: string | null;
   in_use?: boolean;

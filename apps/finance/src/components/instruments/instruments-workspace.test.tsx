@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   cleanup,
   fireEvent,
@@ -132,8 +133,6 @@ describe('HoldingsView confidential masking and O1 review queue', () => {
         currency="VND"
         canManage={true}
         onSelectLot={vi.fn()}
-        onOpenSell={vi.fn()}
-        onOpenCoupon={vi.fn()}
         onResolveCouponReview={vi.fn(async () => {})}
       />
     );
@@ -182,8 +181,6 @@ describe('HoldingsView confidential masking and O1 review queue', () => {
         currency="VND"
         canManage={false}
         onSelectLot={vi.fn()}
-        onOpenSell={vi.fn()}
-        onOpenCoupon={vi.fn()}
         onResolveCouponReview={vi.fn(async () => {})}
       />
     );
@@ -293,12 +290,19 @@ describe('HoldingsView confidential masking and O1 review queue', () => {
     );
     vi.stubGlobal('fetch', fetchMock);
     try {
-      render(<OptimiserView wsId="ws-1" currency="VND" lots={[]} />);
+      render(
+        <QueryClientProvider client={new QueryClient()}>
+          <OptimiserView wsId="ws-1" currency="VND" lots={[]} />
+        </QueryClientProvider>
+      );
+      fireEvent.click(screen.getByText('plan.change'));
       const runBtn = screen.getByRole('button', {
         name: /actions\.recalculate/i,
       });
       fireEvent.click(runBtn);
-      await waitFor(() => expect(screen.getByText(/lot-visi/)).toBeTruthy());
+      await waitFor(() =>
+        expect(screen.getByText(/^plan\.sell_count/)).toBeTruthy()
+      );
       expect(screen.getByText(/optimiser\.shortfall.*••••••/)).toBeTruthy();
       expect(screen.queryByText(/250,000,000/)).toBeNull();
       expect(screen.getByText(/105,000,000/)).toBeTruthy();

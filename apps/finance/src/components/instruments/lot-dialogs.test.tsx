@@ -7,6 +7,7 @@ import {
   screen,
   waitFor,
 } from '@testing-library/react';
+import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import en from '../../../messages/en.json';
@@ -166,7 +167,9 @@ function reply(url: URL): Response {
 function show(ui: ReactNode) {
   const client = new QueryClient();
   const wrap = (node: ReactNode) => (
-    <QueryClientProvider client={client}>{node}</QueryClientProvider>
+    <NuqsTestingAdapter hasMemory>
+      <QueryClientProvider client={client}>{node}</QueryClientProvider>
+    </NuqsTestingAdapter>
   );
   const view = render(wrap(ui));
   return { rerender: (node: ReactNode) => view.rerender(wrap(node)) };
@@ -397,6 +400,26 @@ describe('coupon and lot forms', () => {
   });
 });
 
+/** The row of a certificate; sold ones sit in a section that opens first. */
+function pick(lotId: string) {
+  const row = () =>
+    document.querySelector<HTMLElement>(`[data-lot-id="${lotId}"]`);
+  if (!row()) fireEvent.click(screen.getByText(/^overview\.closed_heading/));
+  fireEvent.click(row()!);
+}
+
+function openMenu() {
+  fireEvent.keyDown(screen.getByLabelText('certificate.more_actions'), {
+    key: 'Enter',
+  });
+}
+
+/** Interest and sales have their own button; the whole lot is in the menu. */
+async function startVoid(kind: string) {
+  if (kind === 'lot') openMenu();
+  fireEvent.click(await screen.findByText(`void.${kind}_action`));
+}
+
 describe('voiding', () => {
   function open(canManage: boolean, lotId: string) {
     show(
@@ -409,10 +432,7 @@ describe('voiding', () => {
         wsId="ws-1"
       />
     );
-    fireEvent.mouseDown(screen.getByText('tabs.lot_detail'), { button: 0 });
-    fireEvent.click(
-      screen.getByRole('button', { name: new RegExp(`^${lotId} ·`) })
-    );
+    pick(lotId);
   }
 
   it.each([
@@ -421,7 +441,7 @@ describe('voiding', () => {
     ['lot-3', 'lot', 'lots/lot-3', {}],
   ])('asks before voiding: %s %s', async (lotId, kind, path, body) => {
     open(true, lotId);
-    fireEvent.click(screen.getByText(`void.${kind}_action`));
+    await startVoid(kind);
     await screen.findByText(`void.${kind}_description`);
     expect(writes()).toEqual([]);
 
@@ -431,7 +451,7 @@ describe('voiding', () => {
     );
     expect(writes()).toEqual([]);
 
-    fireEvent.click(screen.getByText(`void.${kind}_action`));
+    await startVoid(kind);
     const dialog = await screen.findByRole('dialog');
     fireEvent.click(
       [...dialog.querySelectorAll('button')].find(
@@ -445,11 +465,14 @@ describe('voiding', () => {
 
   it('sends a partial sale back to its sale, and hides voids from viewers', () => {
     open(true, 'lot-2');
-    expect(screen.queryByText('void.lot_action')).toBeNull();
+    expect(screen.queryByLabelText('certificate.more_actions')).toBeNull();
     cleanup();
     for (const lotId of ['lot-1', 'lot-3']) {
       open(false, lotId);
       expect(screen.queryByText(/^void\./)).toBeNull();
+      expect(screen.queryByLabelText('certificate.more_actions')).toBeNull();
+      expect(screen.queryByText('actions.preview_sale')).toBeNull();
+      expect(screen.queryByText('actions.record_coupon')).toBeNull();
       cleanup();
     }
   });
@@ -501,6 +524,7 @@ describe('results that could not be calculated', () => {
       })
     );
     show(<OptimiserView currency="VND" lots={[]} wsId="ws-1" />);
+    fireEvent.click(screen.getByText('plan.change'));
     fireEvent.click(screen.getByText('actions.recalculate'));
     expect(
       await screen.findByText('optimiser.rollover_unavailable')

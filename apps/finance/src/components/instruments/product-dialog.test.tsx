@@ -7,6 +7,7 @@ import {
   screen,
   waitFor,
 } from '@testing-library/react';
+import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import en from '../../../messages/en.json';
@@ -95,14 +96,16 @@ const portfolio = (): PortfolioResponse => ({
 function show({ canManage = true, currency = 'VND' } = {}) {
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <InstrumentsWorkspace
-        canCreateConfidential
-        canManage={canManage}
-        currency={currency}
-        initialPortfolio={portfolio()}
-        wallets={WALLETS}
-        wsId="ws-1"
-      />
+      <NuqsTestingAdapter hasMemory>
+        <InstrumentsWorkspace
+          canCreateConfidential
+          canManage={canManage}
+          currency={currency}
+          initialPortfolio={portfolio()}
+          wallets={WALLETS}
+          wsId="ws-1"
+        />
+      </NuqsTestingAdapter>
     </QueryClientProvider>
   );
 }

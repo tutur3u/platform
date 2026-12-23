@@ -205,7 +205,7 @@ describe('ProjectionView', () => {
     ).toBe(true);
     expect(
       document.body.contains(
-        screen.getByText('projection.rvc_crossover:{"date":"2026-11-10"}')
+        screen.getByText('projection.rvc_crossover:{"date":"10 Nov 2026"}')
       )
     ).toBe(true);
     expect(

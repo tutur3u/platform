@@ -7,6 +7,7 @@ import {
   screen,
   waitFor,
 } from '@testing-library/react';
+import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import en from '../../../messages/en.json';
@@ -127,7 +128,9 @@ function reply(path: string): Response {
 
 const show = (ui: ReactNode) =>
   render(
-    <QueryClientProvider client={new QueryClient()}>{ui}</QueryClientProvider>
+    <NuqsTestingAdapter hasMemory>
+      <QueryClientProvider client={new QueryClient()}>{ui}</QueryClientProvider>
+    </NuqsTestingAdapter>
   );
 const noop = async () => {};
 const type = (id: string, value: string) =>
@@ -309,17 +312,16 @@ describe('an amount with decimals', () => {
   });
 
   it.each([
-    ['0', 0],
-    [' 15 ', 15],
-    ['9007199254740991', 9007199254740991],
-    ['', null],
-    ['-5', null],
-    ['12.5', null],
-    ['12.0000000000000000001', null],
-    ['1e3', null],
-    ['9007199254740993', null],
-  ])('is told apart from a whole one: %j', (text, amount) => {
-    expect(parseWholeAmount(text)).toBe(amount);
+    [0, 0],
+    [15, 15],
+    [9007199254740991, 9007199254740991],
+    [undefined, null],
+    [Number.NaN, null],
+    [-5, null],
+    [12.5, null],
+    [2 ** 53, null],
+  ])('is told apart from a whole one: %j', (typed, amount) => {
+    expect(parseWholeAmount(typed)).toBe(amount);
   });
 });
 
@@ -335,8 +337,6 @@ describe('the reason under hidden amounts', () => {
       <HoldingsView
         canManage={false}
         currency="VND"
-        onOpenCoupon={() => {}}
-        onOpenSell={() => {}}
         onResolveCouponReview={noop}
         onSelectLot={() => {}}
         portfolio={portfolio([lot(DONG)])}
@@ -348,7 +348,7 @@ describe('the reason under hidden amounts', () => {
   it('is Show numbers when nothing else hides the totals', () => {
     visibility.isConfidential = true;
     holdings(false);
-    expect(screen.getAllByText('stats.hidden_amounts_hint')).toHaveLength(2);
+    expect(screen.getAllByText('stats.hidden_amounts_hint')).toHaveLength(1);
     expect(screen.queryByText('stats.hidden_totals_hint')).toBeNull();
   });
 
@@ -357,7 +357,7 @@ describe('the reason under hidden amounts', () => {
     (hidden) => {
       visibility.isConfidential = hidden;
       holdings(true);
-      expect(screen.getAllByText('stats.hidden_totals_hint')).toHaveLength(2);
+      expect(screen.getAllByText('stats.hidden_totals_hint')).toHaveLength(1);
       expect(screen.queryByText('stats.hidden_amounts_hint')).toBeNull();
     }
   );
@@ -366,7 +366,7 @@ describe('the reason under hidden amounts', () => {
     visibility.isConfidential = true;
     const openLot = (extra: Partial<InstrumentLotRow>) => {
       show(page('VND', [lot(DONG, extra)]));
-      fireEvent.mouseDown(screen.getByText('tabs.lot_detail'), { button: 0 });
+      fireEvent.click(document.querySelector('[data-lot-id="lot-1"]')!);
     };
     openLot({});
     expect(screen.getByText('stats.hidden_amounts_hint')).toBeTruthy();

@@ -7,6 +7,7 @@ import {
   screen,
   waitFor,
 } from '@testing-library/react';
+import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import en from '../../../messages/en.json';
@@ -124,7 +125,9 @@ function reply(url: URL): Response {
 function show(ui: ReactNode) {
   const client = new QueryClient();
   const wrap = (node: ReactNode) => (
-    <QueryClientProvider client={client}>{node}</QueryClientProvider>
+    <NuqsTestingAdapter hasMemory>
+      <QueryClientProvider client={client}>{node}</QueryClientProvider>
+    </NuqsTestingAdapter>
   );
   const view = render(wrap(ui));
   return { rerender: (node: ReactNode) => view.rerender(wrap(node)) };
@@ -149,6 +152,20 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** The row of a certificate; sold ones sit in a section that opens first. */
+function pick(lotId: string) {
+  const row = () =>
+    document.querySelector<HTMLElement>(`[data-lot-id="${lotId}"]`);
+  if (!row()) fireEvent.click(screen.getByText(/^overview\.closed_heading/));
+  fireEvent.click(row()!);
+}
+
+function openMenu() {
+  fireEvent.keyDown(screen.getByLabelText('certificate.more_actions'), {
+    key: 'Enter',
+  });
+}
+
 describe('payoff chart', () => {
   const portfolio: PortfolioResponse = {
     ...PORTFOLIO,
@@ -160,10 +177,6 @@ describe('payoff chart', () => {
     ],
   };
   const curveRequests = () => requests.filter((r) => r.includes('curve=1'));
-  const pick = (lotId: string) =>
-    fireEvent.click(
-      screen.getByRole('button', { name: new RegExp(`^${lotId} ·`) })
-    );
   const chart = () =>
     screen.findByRole('img', { name: 'lot_detail.return_by_sell_date' });
 
@@ -178,8 +191,7 @@ describe('payoff chart', () => {
       />
     );
   }
-  const openDetail = () =>
-    fireEvent.mouseDown(screen.getByText('tabs.lot_detail'), { button: 0 });
+  const openDetail = () => pick('lot-1');
 
   it('is asked for one held, visible lot at a time', async () => {
     openLots(portfolio);
@@ -198,7 +210,7 @@ describe('payoff chart', () => {
     await chart();
     expect(curveRequests()[1]).toBe('value?changes=0&curve=1&lotId=lot-2');
     // Its amounts are in dollars although the workspace uses dong.
-    expect(screen.getAllByText(/\$300,000,/).length).toBeGreaterThan(1);
+    expect(screen.getByText(/\$300,000,/)).toBeTruthy();
   });
 
   it('says when a lot has too much for a chart', async () => {
@@ -223,11 +235,14 @@ describe('payoff chart', () => {
     await waitFor(() => expect(requests).toHaveLength(2));
     expect([...requests].sort()).toEqual(['portfolio', 'value?changes=1']);
 
-    await waitFor(() => expect(screen.getByText('lot-1')).toBeTruthy());
+    await waitFor(() =>
+      expect(document.querySelector('[data-lot-id="lot-1"]')).toBeTruthy()
+    );
     openDetail();
     await chart();
     expect(curveRequests()).toHaveLength(1);
-    fireEvent.click(screen.getByText('void.lot_action'));
+    openMenu();
+    fireEvent.click(await screen.findByText('void.lot_action'));
     const dialog = await screen.findByRole('dialog');
     fireEvent.click(
       [...dialog.querySelectorAll('button')].find(
@@ -275,8 +290,6 @@ describe('lots in different currencies', () => {
       <HoldingsView
         canManage={false}
         currency="VND"
-        onOpenCoupon={() => {}}
-        onOpenSell={() => {}}
         onResolveCouponReview={async () => {}}
         onSelectLot={() => {}}
         portfolio={PORTFOLIO}
@@ -294,7 +307,7 @@ describe('lots in different currencies', () => {
         totals: null,
       })
     );
-    expect(screen.getAllByText('stats.mixed_currencies_hint')).toHaveLength(2);
+    expect(screen.getAllByText('stats.mixed_currencies_hint')).toHaveLength(1);
     expect(screen.queryByText('stats.hidden_totals_hint')).toBeNull();
     expect(screen.getByText(/₫305,000,000/)).toBeTruthy();
     expect(screen.getByText(/\$305,000,000/)).toBeTruthy();
@@ -332,15 +345,19 @@ describe('lots in different currencies', () => {
     expect(await screen.findByText('stats.mixed_currencies_hint')).toBeTruthy();
     cleanup();
     show(<OptimiserView currency="VND" lots={[]} wsId="ws-1" />);
+    fireEvent.click(screen.getByText('plan.change'));
     fireEvent.click(screen.getByText('actions.recalculate'));
     expect(await screen.findByText('stats.mixed_currencies_hint')).toBeTruthy();
   });
 
   it('asks for cash in the workspace currency and takes any whole amount', async () => {
-    vi.stubGlobal('fetch', async () =>
-      Response.json({ message: 'Synthetic refusal' }, { status: 400 })
-    );
+    const bodies: unknown[] = [];
+    vi.stubGlobal('fetch', async (_path: string, init?: RequestInit) => {
+      bodies.push(JSON.parse(String(init?.body)));
+      return Response.json({ message: 'Synthetic refusal' }, { status: 400 });
+    });
     show(<OptimiserView currency="USD" lots={[]} wsId="ws-1" />);
+    fireEvent.click(screen.getByText('plan.change'));
     const amount = document.getElementById('opt-cash-need') as HTMLInputElement;
     expect(amount.placeholder).toBe(
       'optimiser.cash_need_placeholder:{"currency":"USD"}'
@@ -352,9 +369,18 @@ describe('lots in different currencies', () => {
       expect(hint).not.toContain('VND');
     }
     fireEvent.change(amount, { target: { value: '5001' } });
+    expect(amount.value).toBe('5,001');
+    fireEvent.change(document.getElementById('opt-need-date')!, {
+      target: { value: '2027-03-01' },
+    });
     fireEvent.click(screen.getByText('actions.recalculate'));
     // The browser let the amount through: the answer is on the page.
     expect(await screen.findByText('Synthetic refusal')).toBeTruthy();
+    expect(bodies).toEqual([
+      expect.objectContaining({
+        cash_need: { amount: 5001, date: '2027-03-01' },
+      }),
+    ]);
   });
 });
 
@@ -386,6 +412,7 @@ describe('coupon form', () => {
     const changed = vi.fn(async () => {});
     show(
       <RateTablesView
+        today="2026-12-20"
         canManage
         onChanged={changed}
         products={[PRODUCT]}

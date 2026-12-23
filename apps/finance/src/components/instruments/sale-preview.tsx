@@ -1,8 +1,9 @@
 'use client';
 
 import { LoadingRegion, SkeletonText } from '@tuturuuu/ui/skeleton';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { instrumentsUrl } from './api';
+import { formatRate } from './format';
 import type { LotValuationItem, ValuationResponse } from './types';
 
 type SaleFigures = NonNullable<LotValuationItem['breakdown']>;
@@ -37,6 +38,7 @@ export function SalePreview({
   sale: SaleFigures | null;
 }) {
   const t = useTranslations('finance-instruments');
+  const locale = useLocale();
   if (!sale) {
     return failed ? (
       <p className="text-muted-foreground text-sm" role="status">
@@ -51,21 +53,24 @@ export function SalePreview({
     );
   }
   const rows = [
-    [t('stats.principal'), money(sale.principal)],
-    [t('table.table_return'), money(sale.tableReturn)],
-    [t('kpi.coupons_paid'), money(0 - sale.couponsNetted)],
+    [t('overview.invested'), money(sale.principal)],
+    [
+      t('certificate.earned_at', { rate: formatRate(sale.rate, locale) }),
+      money(sale.tableReturn),
+    ],
+    [t('overview.interest_received'), money(0 - sale.couponsNetted)],
   ];
   return (
     <dl className="space-y-1 rounded-lg border p-3 text-sm" role="status">
       {rows.map(([label, amount]) => (
         <div key={label} className="flex justify-between gap-3">
           <dt className="text-muted-foreground">{label}</dt>
-          <dd className="font-mono tabular-nums">{amount}</dd>
+          <dd className="tabular-nums">{amount}</dd>
         </div>
       ))}
       <div className="flex justify-between gap-3 border-t pt-1 font-medium">
         <dt>{t('dialogs.expected_proceeds')}</dt>
-        <dd className="font-mono tabular-nums">{money(sale.proceeds)}</dd>
+        <dd className="tabular-nums">{money(sale.proceeds)}</dd>
       </div>
     </dl>
   );

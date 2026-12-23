@@ -10,7 +10,6 @@ import {
   CardHeader,
   CardTitle,
 } from '@tuturuuu/ui/card';
-import { useFinanceConfidentialVisibility } from '@tuturuuu/ui/finance/shared/charts/use-finance-confidential-visibility';
 import { Input } from '@tuturuuu/ui/input';
 import { Label } from '@tuturuuu/ui/label';
 import { Switch } from '@tuturuuu/ui/switch';
@@ -22,31 +21,45 @@ import {
   TableHeader,
   TableRow,
 } from '@tuturuuu/ui/table';
-import { useLocale, useTranslations } from 'next-intl';
 import { useCallback, useEffect, useState } from 'react';
 import { instrumentsUrl } from './api';
-import { formatInstrumentMoney, formatRateBp } from './format';
 import {
   ReturnVsCouponsChart,
   ScenariosChart,
   StackedReturnChart,
 } from './projection-charts';
-import type { ProjectionResponse } from './types';
+import type {
+  InstrumentLotRow,
+  InstrumentProduct,
+  ProjectionResponse,
+} from './types';
+import { useInstrumentFormat } from './use-instrument-format';
 
 interface ProjectionViewProps {
   wsId: string;
   currency: string;
   initialProjection?: ProjectionResponse | null;
+  lots?: InstrumentLotRow[];
+  products?: InstrumentProduct[];
 }
 
 export function ProjectionView({
   wsId,
   currency,
   initialProjection = null,
+  lots = [],
+  products = [],
 }: ProjectionViewProps) {
-  const t = useTranslations('finance-instruments');
-  const locale = useLocale();
-  const { isConfidential: globalHidden } = useFinanceConfidentialVisibility();
+  const {
+    amountsHidden: globalHidden,
+    bankName,
+    certificates,
+    day,
+    locale,
+    money: formatMoney,
+    rate,
+    t,
+  } = useInstrumentFormat();
 
   const [reinvest, setReinvest] = useState(
     initialProjection?.settings.reinvest ?? true
@@ -109,7 +122,20 @@ export function ProjectionView({
     amount: number | null | undefined,
     forceHide = false,
     code = totalsCurrency
-  ) => formatInstrumentMoney(amount, locale, code, globalHidden || forceHide);
+  ) => formatMoney(amount, { currency: code, hidden: forceHide });
+  const lotName = (lotId: string) => {
+    const lot = lots.find((item) => item.id === lotId);
+    if (!lot) return t('units.unknown_bank');
+    const bank = bankName(products.find((p) => p.id === lot.product_id));
+    return `${bank}, ${day(lot.purchase_date)}, ${certificates(lot.quantity ?? 0)}`;
+  };
+
+  const purchaseName = (lotId: string, purchaseDate: string) => {
+    const lot = lots.find((item) => item.id === lotId);
+    if (!lot) return day(purchaseDate);
+    const bank = bankName(products.find((p) => p.id === lot.product_id));
+    return `${bank}, ${day(purchaseDate)}`;
+  };
 
   const visibleLotIds = (data?.lots ?? [])
     .filter((l) => !l.isRedacted)
@@ -239,8 +265,8 @@ export function ProjectionView({
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
             <Card>
               <CardHeader className="pb-2">
-                <CardDescription>{t('kpi.principal')}</CardDescription>
-                <CardTitle className="font-mono text-lg tabular-nums">
+                <CardDescription>{t('overview.invested')}</CardDescription>
+                <CardTitle className="text-lg tabular-nums">
                   {money(data.tiles?.principal, hideTotals)}
                 </CardTitle>
               </CardHeader>
@@ -248,8 +274,8 @@ export function ProjectionView({
 
             <Card>
               <CardHeader className="pb-2">
-                <CardDescription>{t('kpi.return_to_date')}</CardDescription>
-                <CardTitle className="font-mono text-lg tabular-nums">
+                <CardDescription>{t('overview.earned_so_far')}</CardDescription>
+                <CardTitle className="text-lg tabular-nums">
                   {money(data.tiles?.returnToDate, hideTotals)}
                 </CardTitle>
               </CardHeader>
@@ -257,8 +283,10 @@ export function ProjectionView({
 
             <Card>
               <CardHeader className="pb-2">
-                <CardDescription>{t('kpi.coupons_paid')}</CardDescription>
-                <CardTitle className="font-mono text-lg tabular-nums">
+                <CardDescription>
+                  {t('overview.interest_received')}
+                </CardDescription>
+                <CardTitle className="text-lg tabular-nums">
                   {money(data.tiles?.couponsPaid, hideTotals)}
                 </CardTitle>
               </CardHeader>
@@ -266,8 +294,8 @@ export function ProjectionView({
 
             <Card>
               <CardHeader className="pb-2">
-                <CardDescription>{t('kpi.sale_value_today')}</CardDescription>
-                <CardTitle className="font-mono text-lg tabular-nums">
+                <CardDescription>{t('overview.if_sold_today')}</CardDescription>
+                <CardTitle className="text-lg tabular-nums">
                   {money(data.tiles?.saleValueToday, hideTotals)}
                 </CardTitle>
               </CardHeader>
@@ -281,7 +309,7 @@ export function ProjectionView({
                 <CardTitle className="text-base">
                   {hideTotals || !data.tiles?.nextRateChange
                     ? '—'
-                    : `${formatRateBp(data.tiles.nextRateChange.rateAfter)} · ${data.tiles.nextRateChange.date}`}
+                    : `${rate(data.tiles.nextRateChange.rateAfter)}, ${day(data.tiles.nextRateChange.date)}`}
                 </CardTitle>
               </CardHeader>
             </Card>
@@ -291,6 +319,7 @@ export function ProjectionView({
             <StackedReturnChart
               asOf={data.asOf}
               lotIds={visibleLotIds}
+              lotName={lotName}
               series={data.lotReturnSeries}
               locale={locale}
               currency={totalsCurrency}
@@ -310,6 +339,9 @@ export function ProjectionView({
           <Card>
             <CardHeader>
               <CardTitle>{t('projection.per_lot_title')}</CardTitle>
+              <CardDescription>
+                {t('projection.per_lot_description')}
+              </CardDescription>
             </CardHeader>
             <CardContent className="overflow-x-auto">
               <Table>
@@ -320,16 +352,13 @@ export function ProjectionView({
                       {t('table.qty')}
                     </TableHead>
                     <TableHead className="text-right">
-                      {t('projection.tier_col')}
-                    </TableHead>
-                    <TableHead className="text-right">
                       {t('table.days')}
                     </TableHead>
                     <TableHead className="text-right">
                       {t('table.rate')}
                     </TableHead>
                     <TableHead className="text-right">
-                      {t('table.table_return')}
+                      {t('overview.earned_so_far')}
                     </TableHead>
                     <TableHead>{t('projection.plan_sale_col')}</TableHead>
                     <TableHead className="text-right">
@@ -343,39 +372,30 @@ export function ProjectionView({
                 <TableBody>
                   {data.lots.map((row) => (
                     <TableRow key={row.lotId}>
-                      <TableCell>{row.purchaseDate}</TableCell>
+                      <TableCell>
+                        {purchaseName(row.lotId, row.purchaseDate)}
+                      </TableCell>
                       <TableCell className="text-right">
                         {row.isRedacted ? (
                           <Badge variant="secondary">
                             {t('holdings.confidential_badge')}
                           </Badge>
                         ) : (
-                          <span className="font-mono tabular-nums">
-                            {row.quantity}
-                          </span>
+                          <span className="tabular-nums">{row.quantity}</span>
                         )}
                       </TableCell>
                       <TableCell className="text-right">
-                        <span className="font-mono tabular-nums">
-                          {row.isRedacted || row.tierIndex === null
-                            ? '—'
-                            : `T${row.tierIndex + 1}`}
-                        </span>
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <span className="font-mono tabular-nums">
+                        <span className="tabular-nums">
                           {row.daysHeld ?? '—'}
                         </span>
                       </TableCell>
                       <TableCell className="text-right">
-                        <span className="font-mono tabular-nums">
-                          {row.rateNow !== null
-                            ? formatRateBp(row.rateNow)
-                            : '—'}
+                        <span className="tabular-nums">
+                          {rate(row.rateNow)}
                         </span>
                       </TableCell>
                       <TableCell className="text-right">
-                        <span className="font-mono tabular-nums">
+                        <span className="tabular-nums">
                           {money(
                             row.returnToDate,
                             row.isRedacted,
@@ -383,16 +403,14 @@ export function ProjectionView({
                           )}
                         </span>
                       </TableCell>
-                      <TableCell>{row.planSaleDate ?? '—'}</TableCell>
+                      <TableCell>{day(row.planSaleDate)}</TableCell>
                       <TableCell className="text-right">
-                        <span className="font-mono tabular-nums">
-                          {row.planRate !== null
-                            ? formatRateBp(row.planRate)
-                            : '—'}
+                        <span className="tabular-nums">
+                          {rate(row.planRate)}
                         </span>
                       </TableCell>
                       <TableCell className="text-right">
-                        <span className="font-mono tabular-nums">
+                        <span className="tabular-nums">
                           {money(
                             row.planReturn,
                             row.isRedacted,
@@ -450,33 +468,27 @@ export function ProjectionView({
                     ? data.scenarios.today.milestones
                     : data.scenarios.noReinvest.milestones
                   ).map((m) => (
-                    <Card key={m.years}>
-                      <CardHeader className="pb-2">
-                        <CardDescription>
-                          {t('projection.in_years', { years: m.years })} ·{' '}
-                          {m.date}
-                        </CardDescription>
-                        <CardTitle className="font-mono text-lg tabular-nums">
-                          {money(showReal ? m.real : m.nominal)}
-                        </CardTitle>
-                      </CardHeader>
-                      <CardContent>
-                        <div className="space-y-1 text-muted-foreground text-xs">
-                          <div>
-                            {t('projection.effective_rate', {
-                              rate: (m.effectiveAnnualRate * 100).toFixed(2),
-                            })}
-                          </div>
-                          <div>
-                            {m.doublingYears !== null
-                              ? t('projection.doubling_years', {
-                                  years: m.doublingYears.toFixed(1),
-                                })
-                              : t('projection.doubling_none')}
-                          </div>
-                        </div>
-                      </CardContent>
-                    </Card>
+                    <div key={m.years} className="space-y-1 border-t pt-3">
+                      <p className="text-muted-foreground text-sm">
+                        {t('projection.in_years', { years: m.years })},{' '}
+                        {day(m.date)}
+                      </p>
+                      <p className="font-bold text-lg tabular-nums">
+                        {money(showReal ? m.real : m.nominal)}
+                      </p>
+                      <p className="text-muted-foreground text-xs">
+                        {t('projection.effective_rate', {
+                          rate: (m.effectiveAnnualRate * 100).toFixed(2),
+                        })}
+                      </p>
+                      <p className="text-muted-foreground text-xs">
+                        {m.doublingYears !== null
+                          ? t('projection.doubling_years', {
+                              years: m.doublingYears.toFixed(1),
+                            })
+                          : t('projection.doubling_none')}
+                      </p>
+                    </div>
                   ))}
                 </div>
               </CardContent>

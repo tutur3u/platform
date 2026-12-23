@@ -1,428 +1,452 @@
 'use client';
 
+import { useQueries } from '@tanstack/react-query';
+import { todayIn } from '@tuturuuu/finance-core/instruments';
+import { SlidersHorizontal } from '@tuturuuu/icons';
 import { Alert, AlertDescription } from '@tuturuuu/ui/alert';
 import { Badge } from '@tuturuuu/ui/badge';
 import { Button } from '@tuturuuu/ui/button';
+import { FinancePanel } from '@tuturuuu/ui/finance/shared/finance-page';
+import { LoadingRegion, Skeleton } from '@tuturuuu/ui/skeleton';
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@tuturuuu/ui/card';
-import { useFinanceConfidentialVisibility } from '@tuturuuu/ui/finance/shared/charts/use-finance-confidential-visibility';
-import { Input } from '@tuturuuu/ui/input';
-import { Label } from '@tuturuuu/ui/label';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@tuturuuu/ui/select';
-import { Switch } from '@tuturuuu/ui/switch';
-import { useLocale, useTranslations } from 'next-intl';
-import { useState } from 'react';
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import { instrumentsUrl } from './api';
-import { formatInstrumentMoney } from './format';
-import type { InstrumentLotRow, OptimiserResponse } from './types';
+import { FactRow } from './fact-row';
+import { type PlanChoices, PlanChoicesForm } from './plan-choices-form';
+import type {
+  InstrumentLotRow,
+  InstrumentProduct,
+  LotValuationItem,
+  OptimiserResponse,
+  ValuationResponse,
+} from './types';
+import { useInstrumentFormat } from './use-instrument-format';
 
 interface OptimiserViewProps {
-  wsId: string;
-  lots: InstrumentLotRow[];
+  /** What stands below the choices, beside the plan. */
+  aside?: ReactNode;
   currency: string;
+  lots: InstrumentLotRow[];
+  products?: InstrumentProduct[];
+  wsId: string;
 }
 
-export function OptimiserView({ wsId, lots, currency }: OptimiserViewProps) {
-  const t = useTranslations('finance-instruments');
-  const locale = useLocale();
-  const { isConfidential: globalHidden } = useFinanceConfidentialVisibility();
+const firstChoices = (): PlanChoices => ({
+  alternativeRate: '5.0',
+  cashAmount: undefined,
+  cashDate: '',
+  horizon: `${Number(todayIn().slice(0, 4)) + 1}-12-31`,
+  rateOffset: '0',
+  reinvest: false,
+  rollDay: '184',
+  rolloverLotId: '',
+});
 
-  const [altRate, setAltRate] = useState('5.0');
-  const [horizon, setHorizon] = useState('2027-12-31');
-  const [cashNeedAmount, setCashNeedAmount] = useState('');
-  const [cashNeedDate, setCashNeedDate] = useState('');
-  const [rolloverLotId, setRolloverLotId] = useState('');
-  const [reinvest, setReinvest] = useState(false);
-  const [rollDay, setRollDay] = useState('184');
-  const [rateOffset, setRateOffset] = useState('0');
+function planRequest(choices: PlanChoices) {
+  return {
+    alternative_rate: Number(choices.alternativeRate),
+    horizon: choices.horizon,
+    reinvest: choices.reinvest,
+    ...(choices.reinvest && {
+      rate_offset: Number(choices.rateOffset) || 0,
+      roll_day: Math.round(Number(choices.rollDay) || 184),
+    }),
+    ...(choices.cashAmount &&
+      choices.cashDate && {
+        cash_need: { amount: choices.cashAmount, date: choices.cashDate },
+      }),
+    ...(choices.rolloverLotId && { rollover_lot_id: choices.rolloverLotId }),
+  };
+}
+
+/** The best day to sell each certificate, and the choices behind it. */
+export function OptimiserView({
+  aside,
+  currency,
+  lots,
+  products = [],
+  wsId,
+}: OptimiserViewProps) {
+  const { day, money, rate, t } = useInstrumentFormat();
+  const [choices, setChoices] = useState(firstChoices);
+  const [isEditing, setIsEditing] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<OptimiserResponse | null>(null);
+  const held = lots.filter((l) => l.status === 'holding' && !l.is_redacted);
 
-  const visibleLots = lots.filter(
-    (l) => l.status === 'holding' && !l.is_redacted
+  const calculate = useCallback(
+    async (next: PlanChoices) => {
+      setLoading(true);
+      setError(null);
+      try {
+        const res = await fetch(instrumentsUrl(wsId, 'optimise'), {
+          body: JSON.stringify(planRequest(next)),
+          headers: { 'content-type': 'application/json' },
+          method: 'POST',
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          setError(data?.message ?? t('errors.action_failed'));
+          return;
+        }
+        setResult(data as OptimiserResponse);
+        setIsEditing(false);
+      } catch {
+        setError(t('errors.action_failed'));
+      } finally {
+        setLoading(false);
+      }
+    },
+    [wsId, t]
   );
 
-  const money = (
-    amount: number | null | undefined,
-    masked = false,
-    code = result?.currency
-  ) =>
-    formatInstrumentMoney(
-      amount,
-      locale,
-      code ?? currency,
-      globalHidden || masked
-    );
+  // The plan is worked out once on opening, then only when asked.
+  const started = useRef(false);
+  const hasHeld = held.length > 0;
+  useEffect(() => {
+    if (started.current || !hasHeld) return;
+    started.current = true;
+    void calculate(firstChoices());
+  }, [calculate, hasHeld]);
 
-  const rolloverMoney = (amount: number) =>
-    money(
-      amount,
-      false,
-      result?.lots.find((l) => l.lotId === result.rollover?.lotId)?.currency
-    );
-
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    setLoading(true);
-    setError(null);
-    try {
-      const payload: Record<string, unknown> = {
-        horizon,
-        alternative_rate: Number(altRate),
-        reinvest,
-      };
-      if (reinvest) {
-        payload.roll_day = Math.round(Number(rollDay) || 184);
-        payload.rate_offset = Number(rateOffset) || 0;
-      }
-      if (cashNeedAmount.trim() && cashNeedDate.trim()) {
-        payload.cash_need = {
-          amount: Math.round(Number(cashNeedAmount)),
-          date: cashNeedDate.trim(),
-        };
-      }
-      if (rolloverLotId && rolloverLotId !== 'none') {
-        payload.rollover_lot_id = rolloverLotId;
-      }
-      const res = await fetch(instrumentsUrl(wsId, 'optimise'), {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setError(data?.message ?? t('errors.action_failed'));
-      } else {
-        setResult(data as OptimiserResponse);
-      }
-    } catch {
-      setError(t('errors.action_failed'));
-    } finally {
-      setLoading(false);
-    }
-  }
+  const planCurrency = result?.currency ?? currency;
+  const percent = (value: number) => rate(Math.round(value * 100));
 
   return (
-    <div className="space-y-4">
-      <Card>
-        <CardContent className="pt-6">
-          <form
-            onSubmit={handleSubmit}
-            className="grid gap-4 md:grid-cols-2 lg:grid-cols-5"
-          >
-            <div className="space-y-1.5">
-              <Label htmlFor="opt-alt-rate">
-                {t('optimiser.alt_yield_label')}
-              </Label>
-              <Input
-                id="opt-alt-rate"
-                type="number"
-                step="0.1"
-                min={0}
-                max={50}
-                value={altRate}
-                onChange={(e) => setAltRate(e.target.value)}
-                placeholder={t('optimiser.alt_yield_placeholder')}
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="opt-horizon">
-                {t('optimiser.horizon_label')}
-              </Label>
-              <Input
-                id="opt-horizon"
-                type="date"
-                value={horizon}
-                onChange={(e) => setHorizon(e.target.value)}
-                placeholder={t('optimiser.horizon_placeholder')}
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="opt-cash-need">
-                {t('optimiser.cash_need_label')}
-              </Label>
-              <Input
-                id="opt-cash-need"
-                type="number"
-                min={0}
-                step={1}
-                value={cashNeedAmount}
-                onChange={(e) => setCashNeedAmount(e.target.value)}
-                placeholder={t('optimiser.cash_need_placeholder', {
-                  currency: result?.currency ?? currency,
-                })}
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="opt-need-date">
-                {t('optimiser.cash_need_date_label')}
-              </Label>
-              <Input
-                id="opt-need-date"
-                type="date"
-                value={cashNeedDate}
-                onChange={(e) => setCashNeedDate(e.target.value)}
-                placeholder={t('optimiser.cash_need_date_placeholder')}
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label>{t('optimiser.rollover_lot_label')}</Label>
-              <Select value={rolloverLotId} onValueChange={setRolloverLotId}>
-                <SelectTrigger>
-                  <SelectValue
-                    placeholder={t('optimiser.rollover_lot_placeholder')}
-                  />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="none">
-                    {t('optimiser.rollover_none')}
-                  </SelectItem>
-                  {visibleLots.map((lot) => (
-                    <SelectItem key={lot.id} value={lot.id}>
-                      {lot.purchase_date} · {lot.quantity}×
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="flex items-center justify-between gap-2 rounded-md border px-3 py-2">
-              <Label htmlFor="opt-reinvest">
-                {t('optimiser.reinvest_toggle')}
-              </Label>
-              <Switch
-                id="opt-reinvest"
-                checked={reinvest}
-                onCheckedChange={setReinvest}
-              />
-            </div>
-
-            {reinvest && (
-              <>
-                <div className="space-y-1.5">
-                  <Label htmlFor="opt-roll-day">
-                    {t('projection.roll_day_label')}
-                  </Label>
-                  <Input
-                    id="opt-roll-day"
-                    type="number"
-                    min={1}
-                    max={1830}
-                    value={rollDay}
-                    onChange={(e) => setRollDay(e.target.value)}
-                    placeholder={t('projection.roll_day_placeholder')}
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="opt-rate-offset">
-                    {t('projection.rate_offset_label')}
-                  </Label>
-                  <Input
-                    id="opt-rate-offset"
-                    type="number"
-                    step="0.5"
-                    min={-20}
-                    max={20}
-                    value={rateOffset}
-                    onChange={(e) => setRateOffset(e.target.value)}
-                    placeholder={t('projection.rate_offset_placeholder')}
-                  />
-                </div>
-              </>
-            )}
-
-            <div className="md:col-span-2 lg:col-span-5 flex justify-end">
-              <Button type="submit" disabled={loading}>
-                {t('actions.recalculate')}
+    <div className="grid items-start gap-5 lg:grid-cols-5">
+      <div className="min-w-0 space-y-5 lg:col-span-3">
+        {error && (
+          <Alert variant="destructive">
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
+        )}
+        {!result && loading && (
+          <FinancePanel>
+            <LoadingRegion srLabel={t('plan.loading')}>
+              <Skeleton className="h-64 w-full" />
+            </LoadingRegion>
+          </FinancePanel>
+        )}
+        {result && (
+          <PlanResult
+            currency={currency}
+            lots={lots}
+            products={products}
+            result={result}
+            wsId={wsId}
+          />
+        )}
+      </div>
+      <div className="min-w-0 space-y-5 lg:col-span-2">
+        <FinancePanel
+          title={t('plan.choices_heading')}
+          actions={
+            !isEditing && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setIsEditing(true)}
+              >
+                <SlidersHorizontal />
+                {t('plan.change')}
               </Button>
-            </div>
-          </form>
-        </CardContent>
-      </Card>
+            )
+          }
+        >
+          {isEditing ? (
+            <PlanChoicesForm
+              choices={choices}
+              currency={planCurrency}
+              isBusy={loading}
+              lots={held}
+              onChange={setChoices}
+              onSubmit={() => void calculate(choices)}
+              products={products}
+            />
+          ) : (
+            <dl className="space-y-2">
+              <FactRow label={t('plan.compare_on')}>
+                {day(result?.horizon ?? choices.horizon)}
+              </FactRow>
+              <FactRow label={t('plan.elsewhere')}>
+                {t('plan.per_year', {
+                  rate: percent(
+                    result?.alternativeRate ?? Number(choices.alternativeRate)
+                  ),
+                })}
+              </FactRow>
+              <FactRow label={t('plan.buy_again')}>
+                {t(choices.reinvest ? 'plan.yes' : 'plan.no')}
+              </FactRow>
+              <FactRow label={t('plan.cash_needed')}>
+                {choices.cashAmount && choices.cashDate
+                  ? t('plan.cash_on', {
+                      amount: money(choices.cashAmount, {
+                        currency: planCurrency,
+                      }),
+                      date: day(choices.cashDate),
+                    })
+                  : t('plan.not_set')}
+              </FactRow>
+            </dl>
+          )}
+        </FinancePanel>
+        {aside}
+      </div>
+    </div>
+  );
+}
 
-      {error && (
-        <Alert variant="destructive">
-          <AlertDescription>{error}</AlertDescription>
+/** The figures of a sale on each planned day, priced like any other sale. */
+function usePlannedSales(wsId: string, result: OptimiserResponse) {
+  const dates = [
+    ...new Set(
+      result.lots.flatMap((lot) =>
+        lot.bestSale ? [lot.bestSale.saleDate] : []
+      )
+    ),
+  ];
+  const answers = useQueries({
+    queries: dates.map((on) => ({
+      gcTime: 0,
+      queryFn: async () => {
+        const params = new URLSearchParams({ changes: '0', on });
+        const res = await fetch(
+          instrumentsUrl(wsId, `value?${params.toString()}`)
+        );
+        if (!res.ok) throw new Error('Planned sale failed');
+        return (await res.json()) as ValuationResponse;
+      },
+      queryKey: ['instrument-planned-sale', wsId, on],
+      refetchOnWindowFocus: false,
+      retry: false,
+    })),
+  });
+  return (
+    lotId: string,
+    saleDate: string
+  ): LotValuationItem['breakdown'] | null =>
+    answers[dates.indexOf(saleDate)]?.data?.lots.find(
+      (item) => item.lotId === lotId
+    )?.breakdown ?? null;
+}
+
+function PlanResult({
+  currency,
+  lots,
+  products,
+  result,
+  wsId,
+}: Required<Omit<OptimiserViewProps, 'aside'>> & {
+  result: OptimiserResponse;
+}) {
+  const { bankName, certificates, day, money, rate, signedMoney, t } =
+    useInstrumentFormat();
+  const plannedSale = usePlannedSales(wsId, result);
+  const totalOptions = { currency: result.currency ?? currency };
+  const { cashNeed, rollover, totals } = result;
+  const rows = [...result.lots].sort((a, b) =>
+    (a.bestSale?.saleDate ?? '9').localeCompare(b.bestSale?.saleDate ?? '9')
+  );
+  const describe = (lotId: string) => {
+    const lot = lots.find((item) => item.id === lotId);
+    return {
+      bank: lot
+        ? `${bankName(products.find((p) => p.id === lot.product_id))}, ${t(
+            'units.bought_on',
+            { date: day(lot.purchase_date) }
+          )}`
+        : null,
+      count: lot?.quantity ?? null,
+    };
+  };
+  const rolloverOptions = {
+    currency:
+      result.lots.find((l) => l.lotId === rollover?.lotId)?.currency ??
+      totalOptions.currency,
+  };
+
+  return (
+    <>
+      {result.hasHiddenConfidentialLots && (
+        <Alert>
+          <AlertDescription>
+            {t('optimiser.incomplete_confidential')}
+          </AlertDescription>
+        </Alert>
+      )}
+      {result.hasMixedCurrencies && (
+        <Alert>
+          <AlertDescription>
+            {t('stats.mixed_currencies_hint')}
+          </AlertDescription>
         </Alert>
       )}
 
-      {result && (
-        <div className="space-y-4">
-          {result.hasHiddenConfidentialLots && (
-            <Alert>
-              <AlertDescription>
-                {t('optimiser.incomplete_confidential')}
-              </AlertDescription>
-            </Alert>
-          )}
-
-          {result.hasMixedCurrencies && (
-            <Alert>
-              <AlertDescription>
-                {t('stats.mixed_currencies_hint')}
-              </AlertDescription>
-            </Alert>
-          )}
-
-          <div className="grid gap-4 lg:grid-cols-2">
-            <Card>
-              <CardHeader>
-                <CardTitle>{t('optimiser.recommended_plan')}</CardTitle>
-                <CardDescription>
-                  {result.from} → {result.horizon} · {result.alternativeRate}%
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-2">
-                {result.lots.map((plan) => (
-                  <div
-                    key={plan.lotId}
-                    className="space-y-1 rounded-lg bg-muted/50 p-3 text-sm"
-                  >
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <div className="font-medium">
-                          {plan.lotId.slice(0, 8)}
-                        </div>
-                        <div className="text-muted-foreground text-xs">
-                          {plan.isRedacted
-                            ? t('holdings.confidential_badge')
-                            : plan.bestSale
-                              ? t('optimiser.best_date', {
-                                  date: plan.bestSale.saleDate,
-                                  days: plan.bestSale.daysHeld,
-                                })
-                              : (plan.error ?? '—')}
-                        </div>
-                      </div>
-                      <div className="font-mono text-sm tabular-nums">
-                        {plan.isRedacted
-                          ? formatInstrumentMoney(null, locale, currency, true)
-                          : money(
-                              plan.bestSale?.terminalValue,
-                              false,
-                              plan.currency
-                            )}
-                      </div>
-                    </div>
-
-                    {!plan.isRedacted && plan.bestWithReinvest && (
-                      <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-1.5 text-xs">
-                        <span className="text-muted-foreground">
-                          {t('optimiser.best_with_reinvest', {
-                            date: plan.bestWithReinvest.saleDate,
-                            deltaDays: plan.bestWithReinvest.dateDeltaDays,
-                          })}
-                        </span>
-                        <Badge
-                          variant={
-                            plan.bestWithReinvest.valueDelta >= 0
-                              ? 'default'
-                              : 'secondary'
-                          }
-                        >
-                          {plan.bestWithReinvest.valueDelta >= 0 ? '+' : ''}
-                          {money(
-                            plan.bestWithReinvest.valueDelta,
-                            false,
-                            plan.currency
-                          )}
-                        </Badge>
-                      </div>
-                    )}
+      <FinancePanel title={t('plan.dates_heading')}>
+        <p className="text-muted-foreground text-sm">
+          {t('plan.dates_sub', { date: day(result.horizon) })}
+        </p>
+        {totals && (
+          <dl className="grid gap-4 sm:grid-cols-2">
+            {[
+              [
+                t('plan.on_these_dates'),
+                money(totals.bestTerminalValue, totalOptions),
+              ],
+              [
+                t('plan.all_today'),
+                money(totals.sellTodayTerminalValue, totalOptions),
+              ],
+            ].map(([label, value]) => (
+              <div key={label} className="min-w-0">
+                <dt className="font-semibold text-muted-foreground text-xs">
+                  {label}
+                </dt>
+                <dd className="wrap-break-word font-extrabold text-xl tabular-nums tracking-tight">
+                  {value}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        )}
+        <ol className="divide-y border-t">
+          {rows.map((row) => {
+            const { bank, count } = describe(row.lotId);
+            const options = {
+              currency: row.currency ?? totalOptions.currency,
+              hidden: row.isRedacted,
+            };
+            const sale = row.bestSale
+              ? plannedSale(row.lotId, row.bestSale.saleDate)
+              : null;
+            const again = row.isRedacted ? null : row.bestWithReinvest;
+            return (
+              <li key={row.lotId} className="space-y-1 py-3 text-sm last:pb-0">
+                <div className="flex items-start justify-between gap-4">
+                  <div className="min-w-0">
+                    <p className="font-bold">
+                      {row.isRedacted
+                        ? t('holdings.confidential_badge')
+                        : row.bestSale
+                          ? day(row.bestSale.saleDate, 'weekdayYear')
+                          : t('plan.no_date')}
+                    </p>
+                    {count !== null && <p>{certificates(count)}</p>}
                   </div>
-                ))}
-              </CardContent>
-            </Card>
-
-            <div className="space-y-4">
-              {result.cashNeed && (
-                <Card>
-                  <CardHeader>
-                    <CardTitle>{t('optimiser.cash_need_heading')}</CardTitle>
-                    <CardDescription>
-                      {t('optimiser.shortfall', {
-                        amount: money(
-                          result.cashNeed.shortfall,
-                          result.cashNeed.incompleteDueToConfidentialLots ||
-                            result.cashNeed.shortfall === null
-                        ),
-                      })}
-                    </CardDescription>
-                  </CardHeader>
-                  <CardContent className="space-y-2">
-                    {result.cashNeed.options.map((opt) => (
-                      <div
-                        key={opt.lotId}
-                        className="flex items-center justify-between rounded-lg border p-2.5 text-sm"
-                      >
-                        <div>
-                          {opt.lotId.slice(0, 8)} · {opt.quantity}×
-                        </div>
-                        <div className="font-mono tabular-nums">
-                          {money(opt.proceeds)}
-                        </div>
-                      </div>
-                    ))}
-                  </CardContent>
-                </Card>
-              )}
-
-              {result.rolloverError && (
-                <Alert>
-                  <AlertDescription>
-                    {t('optimiser.rollover_unavailable')}
-                  </AlertDescription>
-                </Alert>
-              )}
-
-              {result.rollover && (
-                <Card>
-                  <CardHeader>
-                    <CardTitle>{t('optimiser.rollover_heading')}</CardTitle>
-                    <CardDescription>
-                      {t('optimiser.rollover_topup', {
-                        amount: rolloverMoney(result.rollover.topUp),
-                      })}
-                      {' · '}
-                      {t('optimiser.rollover_face_value')}
-                    </CardDescription>
-                  </CardHeader>
-                  <CardContent className="space-y-2">
-                    <div className="flex items-center justify-between text-sm">
-                      <span>
-                        {t('optimiser.rollover_gain', { amount: '' })}
-                      </span>
-                      <Badge
-                        variant={
-                          result.rollover.gain >= 0 ? 'default' : 'secondary'
-                        }
-                      >
-                        {rolloverMoney(result.rollover.gain)}
-                      </Badge>
+                  {sale && (
+                    <div className="shrink-0 text-right tabular-nums">
+                      <p className="font-bold">
+                        {money(sale.proceeds, options)}
+                      </p>
+                      <p className="text-muted-foreground">
+                        {t('plan.at_rate', { rate: rate(sale.rate) })}
+                      </p>
                     </div>
-                  </CardContent>
-                </Card>
-              )}
-            </div>
-          </div>
-        </div>
+                  )}
+                </div>
+                {bank && <p className="text-muted-foreground">{bank}</p>}
+                {again && (
+                  <p className="flex flex-wrap items-center justify-between gap-2">
+                    <span>
+                      {t('plan.if_bought_again', {
+                        date: day(again.saleDate),
+                      })}
+                    </span>
+                    <Badge variant="secondary">
+                      {signedMoney(again.valueDelta, options)}
+                    </Badge>
+                  </p>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+        <p className="text-muted-foreground text-xs">
+          {t('plan.interest_note')} {t('overview.bank_decides')}
+        </p>
+      </FinancePanel>
+
+      {cashNeed && (
+        <FinancePanel title={t('optimiser.cash_need_heading')}>
+          <p className="text-sm">
+            {t('optimiser.shortfall', {
+              amount: money(cashNeed.shortfall, {
+                ...totalOptions,
+                hidden: cashNeed.incompleteDueToConfidentialLots,
+              }),
+            })}
+          </p>
+          {cashNeed.options.length > 0 && (
+            <ul className="divide-y border-t">
+              {cashNeed.options.map((option) => {
+                const { bank } = describe(option.lotId);
+                return (
+                  <li
+                    key={option.lotId}
+                    className="flex items-start justify-between gap-4 py-3 text-sm last:pb-0"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-semibold">
+                        {t('plan.sell_count', {
+                          certificates: certificates(option.quantity),
+                        })}
+                      </p>
+                      {bank && <p className="text-muted-foreground">{bank}</p>}
+                    </div>
+                    <p className="shrink-0 font-bold tabular-nums">
+                      {money(option.proceeds, totalOptions)}
+                    </p>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </FinancePanel>
       )}
-    </div>
+
+      {result.rolloverError && (
+        <Alert>
+          <AlertDescription>
+            {t('optimiser.rollover_unavailable')}
+          </AlertDescription>
+        </Alert>
+      )}
+      {rollover && (
+        <FinancePanel title={t('optimiser.rollover_heading')}>
+          <dl className="space-y-2">
+            <FactRow
+              label={t('plan.keep_until', {
+                date: day(rollover.keep.saleDate),
+              })}
+            >
+              {money(rollover.keep.value, rolloverOptions)}
+            </FactRow>
+            <FactRow
+              label={t('plan.replace_until', {
+                date: day(rollover.roll.saleDate),
+              })}
+            >
+              {money(rollover.roll.value, rolloverOptions)}
+            </FactRow>
+            <FactRow label={t('plan.replace_gain')} strong>
+              {signedMoney(rollover.gain, rolloverOptions)}
+            </FactRow>
+          </dl>
+          <p className="text-muted-foreground text-sm">
+            {t('optimiser.rollover_topup', {
+              amount: money(rollover.topUp, rolloverOptions),
+            })}{' '}
+            {t('optimiser.rollover_face_value')}
+          </p>
+        </FinancePanel>
+      )}
+    </>
   );
 }
