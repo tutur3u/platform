@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { verifyBaseCheck } from './finance-instruments-base-check.mjs';
+import { runLinkRaces } from './finance-instruments-link-races.mjs';
 import { ensureSupabaseBinary, runCommand } from './run-supabase.js';
 import {
   chooseAvailablePortBlock,
@@ -469,6 +470,11 @@ async function runConcurrencyRaces(container) {
   }
   console.log(
     `ok - Race 6 (Finding 7): disposal vs coupon serialized consistently (netted=${netted7}, couponOk=${rCoup7.ok})`
+  );
+
+  await runLinkRaces(
+    async (sql) => (await psqlExec(container, sql)).stdout,
+    { productId: prodId, rateTableId: tbl1Id }
   );
 
   await psqlExec(
