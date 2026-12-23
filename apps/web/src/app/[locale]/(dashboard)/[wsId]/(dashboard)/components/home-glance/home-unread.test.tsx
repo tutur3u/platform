@@ -49,7 +49,10 @@ async function turn(next: DocumentVisibilityState) {
   });
 }
 
-async function show(userId: string | undefined = 'me', locale = 'en') {
+async function show(
+  userId: string | undefined = 'me',
+  locale: 'en' | 'vi' = 'en'
+) {
   const client = new QueryClient();
   const page = (person?: string) => (
     <NextIntlClientProvider
