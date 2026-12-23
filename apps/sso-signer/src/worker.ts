@@ -171,13 +171,23 @@ export class ControlEntry extends WorkerEntrypoint<Env> {
     }
   }
 
-  async setFence(key: unknown, mode: unknown, reason: unknown) {
+  async setFence(
+    key: unknown,
+    mode: unknown,
+    reason: unknown,
+    plannedVersion?: unknown
+  ) {
     if (!isControlKey(this.env.SSO_SIGNER_CONTROL_KEY, key)) {
       return UNAUTHORIZED;
     }
     if (!parseSignerEnvironment(this.env.SSO_SIGNER_ENV)) return MISCONFIGURED;
     try {
-      return await controlStub(this.env).setFence(key, mode, reason);
+      return await controlStub(this.env).setFence(
+        key,
+        mode,
+        reason,
+        plannedVersion
+      );
     } catch {
       console.error('[sso-signer] control call failed');
       return UNAVAILABLE;

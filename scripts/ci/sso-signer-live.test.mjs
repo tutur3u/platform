@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  assertCurrent,
   assertNotOlder,
   assertPublished,
   describeSigner,
@@ -15,7 +16,7 @@ const NEXT = 'b'.repeat(40);
 const pem = certificate();
 const env = { ...signingVariables(pem), SOURCE_SHA: LIVE };
 
-const release = (id, number, message = LIVE) => ({
+const release = (id, number, message = LIVE, etag = 'code') => ({
   id,
   number,
   annotations: {
@@ -23,6 +24,7 @@ const release = (id, number, message = LIVE) => ({
     'workers/triggered_by': 'upload',
   },
   resources: {
+    script: { etag },
     bindings: [
       ...SIGNER_TEXT.map((name) => ({
         name,
@@ -84,8 +86,21 @@ test('a version made by a secret write takes the commit of its release', async (
   ]);
   assert.equal(live.versionId, 'v4');
   assert.equal(live.source, LIVE);
-  await assert.rejects(read([secretWrite('v1', 1)]), /names no commit/u);
   await assert.rejects(read([release('v1', 1, 'by hand')]), /names no commit/u);
+  for (const versions of [
+    [secretWrite('v1', 1)],
+    // A version between them is missing, or the code before it is other code.
+    [secretWrite('v3', 3), release('v1', 1)],
+    [secretWrite('v2', 2), release('v1', 1, NEXT, 'other code')],
+  ])
+    await assert.rejects(read(versions), /does not follow its release/u);
+  await assert.rejects(
+    read([
+      ...Array.from({ length: 9 }, (_, i) => secretWrite(`v${10 - i}`, 10 - i)),
+      release('v1', 1),
+    ]),
+    /names no commit/u
+  );
 });
 
 test('only a missing Worker counts as a first publish', async () => {
@@ -143,6 +158,13 @@ test('a commit older than the live signer is refused', () => {
       ),
     /older than the live signer/u
   );
+});
+
+test('a start needs the live commit itself', () => {
+  assertCurrent({ source: LIVE }, LIVE);
+  for (const live of [{ source: NEXT }, null])
+    assert.throws(() => assertCurrent(live, LIVE), /not this commit/u);
+  assert.throws(() => assertCurrent(null, undefined), /not a full commit/u);
 });
 
 test('another commit or value than the published one is refused', async () => {

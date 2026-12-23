@@ -52,6 +52,21 @@ test('a stop has its own queue, and a repeated run cannot start signing', () => 
   );
 });
 
+test('a start is compared with the live signer after the approval', () => {
+  const [, fence] = fenceWorkflow.split(/^ {2}fence:$/mu);
+  const [before, rest] = fence.split(
+    "- name: Refuse a start for another commit than the live signer's"
+  );
+  const [check, after] = rest.split('- name: Operate the fence');
+  assert.match(before, /^ {4}environment: sso-signer-production$/mu);
+  assert.doesNotMatch(before, /secrets\./u);
+  assert.match(check, /^ {8}if: inputs\.action == 'running'$/mu);
+  assert.match(check, /^ {10}SOURCE_SHA: \$\{\{ inputs\.source_sha \}\}$/mu);
+  assert.match(check, /sso-signer-live\.mjs current$/mu);
+  assert.doesNotMatch(fence, /continue-on-error|always\(\)/u);
+  assert.match(after, /sso-signer-fence\.mjs$/mu);
+});
+
 test('only an explicit manual run publishes the signer', () => {
   assert.match(build, /publish:\n(?: {8}.*\n)*? {8}default: false/u);
   for (const rule of [

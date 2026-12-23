@@ -9,11 +9,12 @@ import { fileURLToPath } from 'node:url';
 // service binding; cf 1.0.0 has no equivalent command.
 //
 // Usage: SSO_SIGNER_FENCE_ACTION=read|running|stopped SSO_SIGNER_FENCE_REASON=...
-//        node scripts/ci/sso-signer-fence.mjs
+//        SSO_SIGNER_FENCE_VERSION=... node scripts/ci/sso-signer-fence.mjs
 const ACCOUNT = 'e8912e2867beecc673d171907bf09649';
 const ACTIONS = ['read', 'running', 'stopped'];
 const KEY = /^[A-Za-z0-9_-]{43}$/u;
 const TIMEOUT_MS = 60_000;
+const REFUSALS = ['unauthorized', 'misconfigured', 'unavailable', 'moved'];
 
 /** The current control key; a rotation publishes `{"current","previous"}`. */
 function controlKey(raw) {
@@ -30,9 +31,7 @@ function controlKey(raw) {
 
 function fenceOf(result) {
   // The signer answers with a code only; anything else is not repeated.
-  const code = ['unauthorized', 'misconfigured', 'unavailable'].includes(
-    result?.error
-  )
+  const code = REFUSALS.includes(result?.error)
     ? result.error
     : 'unexpected reply';
   assert.equal(result?.ok, true, `The signer refused: ${code}`);
@@ -47,7 +46,8 @@ function fenceOf(result) {
 /**
  * Performs one action through `control` and returns the fence read back
  * afterwards. A set is sent once; a failed one is not retried, because its
- * outcome is only known from the next read.
+ * outcome is only known from the next read. `running` names the version it was
+ * planned on; the signer refuses it with `moved` after any later write.
  */
 export async function operateFence(control, env) {
   const action = env.SSO_SIGNER_FENCE_ACTION;
@@ -56,9 +56,23 @@ export async function operateFence(control, env) {
   const key = controlKey(env.SSO_SIGNER_CONTROL_KEY);
   if (action === 'read') return fenceOf(await control.readFence(key));
   assert.match(reason, /^(?=.*\S)[\x20-\x7e]{1,200}$/u, 'Give a plain reason');
-  const set = fenceOf(await control.setFence(key, action, reason));
+  const planned = [];
+  if (action === 'running') {
+    const version = env.SSO_SIGNER_FENCE_VERSION ?? '';
+    assert.match(
+      version,
+      /^(?:0|[1-9]\d{0,14})$/u,
+      'Give the fence version that the last read or stop printed'
+    );
+    planned.push(Number(version));
+  }
+  const set = fenceOf(await control.setFence(key, action, reason, ...planned));
   const read = fenceOf(await control.readFence(key));
-  assert.deepEqual(read, { mode: action, version: set.version }, 'The fence moved again');
+  assert.deepEqual(
+    read,
+    { mode: action, version: set.version },
+    'The fence moved again'
+  );
   return read;
 }
 

@@ -250,16 +250,16 @@ describe('stop fence', () => {
       ok: false,
       error: 'invalid_request',
     });
-    expect(handlers.setFence(control.text, 'running', 'line\nbreak')).toEqual({
+    expect(
+      handlers.setFence(control.text, 'running', 'line\nbreak', 0)
+    ).toEqual({
       ok: false,
       error: 'invalid_request',
     });
-    expect(handlers.setFence(control.text, 'running', 'staging start')).toEqual(
-      {
-        ok: true,
-        fence: { mode: 'running', version: 1, updatedAtMs: NOW },
-      }
-    );
+    expect(handlers.setFence(control.text, 'running', 'start', 0)).toEqual({
+      ok: true,
+      fence: { mode: 'running', version: 1, updatedAtMs: NOW },
+    });
     expect(handlers.fenceMode()).toBe('running');
     expect(handlers.setFence(control.text, 'stopped', 'incident').ok).toBe(
       true
@@ -268,6 +268,32 @@ describe('stop fence', () => {
       ok: true,
       fence: { mode: 'stopped', version: 2, updatedAtMs: NOW },
     });
+  });
+
+  it('lets a stop win over every start planned before it', () => {
+    const control = randomKey();
+    const { sql } = memorySql();
+    const { setFence, fenceMode } = createControlHandlers({
+      sql,
+      secret: () => control.text,
+      now: () => NOW,
+    });
+    const start = (version?: unknown) =>
+      setFence(control.text, 'running', 'start', version);
+    const stop = () => setFence(control.text, 'stopped', 'incident');
+    // Repeating a stop on a stopped fence counts too.
+    expect(stop()).toMatchObject({ ok: true, fence: { version: 1 } });
+    expect(start(0)).toEqual({ ok: false, error: 'moved' });
+    expect(start(2)).toEqual({ ok: false, error: 'moved' });
+    for (const version of [undefined, null, '1', 1.5, Number.NaN]) {
+      expect(start(version)).toEqual({ ok: false, error: 'invalid_request' });
+    }
+    expect(fenceMode()).toBe('stopped');
+    expect(start(1)).toMatchObject({ ok: true, fence: { version: 2 } });
+    // The same start again, after a stop, does not start signing again.
+    expect(stop()).toMatchObject({ ok: true, fence: { version: 3 } });
+    expect(start(1)).toEqual({ ok: false, error: 'moved' });
+    expect(fenceMode()).toBe('stopped');
   });
 
   it('refuses every call without a control secret', () => {

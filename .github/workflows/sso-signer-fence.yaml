@@ -3,7 +3,9 @@ run-name: SSO Signer fence ${{ inputs.action }}
 # Reads or sets the signer's stop fence. The signer signs nothing until this
 # sets it to running, and stops at the next request once it is set to stopped.
 # Only a manual run from main is admitted. `running` also needs a named commit on
-# main with its required checks green; `stopped` waits for no check.
+# main with its required checks green, which must be the live signer's commit, and
+# the fence version it was planned on. The signer refuses it after any later write,
+# so a stop wins over every earlier start. `stopped` waits for no check.
 # See apps/docs/platform/features/sso-claude-pilot-runbook.mdx.
 on:
   workflow_dispatch:
@@ -19,6 +21,10 @@ on:
         default: ''
       source_sha:
         description: Full reviewed commit on main, required for running
+        type: string
+        default: ''
+      fence_version:
+        description: Fence version that the last read or stop printed, required for running
         type: string
         default: ''
 permissions:
@@ -72,10 +78,17 @@ jobs:
           package-cache-enabled: 'false'
       - name: Install the locked root tools
         run: bash scripts/ci/run-with-backoff.sh bun install --frozen-lockfile --ignore-scripts --filter tutur3u
+      - name: Refuse a start for another commit than the live signer's
+        if: inputs.action == 'running'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.SSO_SIGNER_CLOUDFLARE_API_TOKEN }}
+          SOURCE_SHA: ${{ inputs.source_sha }}
+        run: node scripts/ci/sso-signer-live.mjs current
       - name: Operate the fence
         env:
           SSO_SIGNER_FENCE_ACTION: ${{ inputs.action }}
           SSO_SIGNER_FENCE_REASON: ${{ inputs.reason }}
+          SSO_SIGNER_FENCE_VERSION: ${{ inputs.fence_version }}
           SSO_SIGNER_CONTROL_KEY: ${{ secrets.SSO_SIGNER_CONTROL_KEY }}
           CLOUDFLARE_ACCOUNT_ID: e8912e2867beecc673d171907bf09649
           CLOUDFLARE_API_TOKEN: ${{ secrets.SSO_SIGNER_CLOUDFLARE_API_TOKEN }}

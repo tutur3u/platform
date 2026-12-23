@@ -188,7 +188,7 @@ describe('signer Worker in workerd (runtime test build)', () => {
   it('builds and signs in workerd; Node-SAML accepts it; replays, budget and the fence refuse', async () => {
     const { control, dispatch } = runtime(testScript, '5');
     expect(
-      await control('setFence', controlKey.text, 'running', 'runtime test')
+      await control('setFence', controlKey.text, 'running', 'runtime test', 0)
     ).toMatchObject({ ok: true, fence: { mode: 'running', version: 1 } });
 
     const first = await sign();
@@ -226,6 +226,9 @@ describe('signer Worker in workerd (runtime test build)', () => {
     expect(
       await control('setFence', controlKey.text, 'stopped', 'runtime test stop')
     ).toMatchObject({ ok: true, fence: { mode: 'stopped', version: 2 } });
+    expect(
+      await control('setFence', controlKey.text, 'running', 'earlier start', 1)
+    ).toEqual({ ok: false, error: 'moved' });
     const stopped = await dispatch((await sign()).request);
     expect(stopped.status).toBe(503);
     expect(await stopped.json()).toMatchObject({ error: 'stopped' });
@@ -252,7 +255,7 @@ describe('signer Worker production build', () => {
   it('refuses to sign in workerd even with the unchecked bindings set', async () => {
     const { control, dispatch } = runtime(productionScript, '5');
     expect(
-      await control('setFence', controlKey.text, 'running', 'production build')
+      await control('setFence', controlKey.text, 'running', 'production', 0)
     ).toMatchObject({ ok: true });
     const response = await dispatch((await sign()).request);
     expect(response.status).toBe(503);
@@ -265,7 +268,7 @@ describe('signer Worker production build', () => {
 describe('signer Worker environment binding', () => {
   it('refuses a request and permit minted for another environment', async () => {
     const { control, dispatch } = runtime(testScript, '5');
-    await control('setFence', controlKey.text, 'running', 'environment');
+    await control('setFence', controlKey.text, 'running', 'environment', 0);
     const response = await dispatch(
       (await sign(signInput(f), 'production')).request
     );
@@ -282,7 +285,7 @@ describe('signer Worker environment binding', () => {
       error: 'misconfigured',
     });
     expect(
-      await control('setFence', controlKey.text, 'running', 'no environment')
+      await control('setFence', controlKey.text, 'running', 'no environment', 0)
     ).toEqual({ ok: false, error: 'misconfigured' });
     const response = await dispatch((await sign()).request);
     expect(response.status).toBe(503);
@@ -297,7 +300,7 @@ describe('signer Worker production build with the database check', () => {
     const { control, dispatch } = runtime(productionScript, '5', {
       bindings: { SSO_SIGNER_TRANSACTION_CHECK: 'database' },
     });
-    await control('setFence', controlKey.text, 'running', 'database check');
+    await control('setFence', controlKey.text, 'running', 'database check', 0);
     const response = await dispatch((await sign()).request);
     expect(response.status).toBe(503);
     expect(await response.json()).toMatchObject({
@@ -312,7 +315,7 @@ describe('signer Worker production build with the database check', () => {
         SSO_SIGNER_DB: `postgres://sso_signer:unused@127.0.0.1:${silentDbPort}/postgres`,
       },
     });
-    await control('setFence', controlKey.text, 'running', 'database check');
+    await control('setFence', controlKey.text, 'running', 'database check', 0);
     const started = Date.now();
     const response = await dispatch((await sign()).request);
     expect(Date.now() - started).toBeLessThan(10_000);

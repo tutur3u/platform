@@ -35,8 +35,13 @@ export class SignerControl extends DurableObject<Env> {
     return this.handlers.readFence(key);
   }
 
-  async setFence(key: unknown, mode: unknown, reason: unknown) {
-    return this.handlers.setFence(key, mode, reason);
+  async setFence(
+    key: unknown,
+    mode: unknown,
+    reason: unknown,
+    plannedVersion?: unknown
+  ) {
+    return this.handlers.setFence(key, mode, reason, plannedVersion);
   }
 }
 

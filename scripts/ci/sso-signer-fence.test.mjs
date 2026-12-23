@@ -22,9 +22,11 @@ function signer({ mode = 'stopped', reply } = {}) {
       calls.push(['read']);
       return answer(key);
     },
-    setFence: async (key, next, reason) => {
-      calls.push(['set', next, reason]);
+    setFence: async (key, next, reason, ...planned) => {
+      calls.push(['set', next, reason, ...planned]);
       if (key === KEY && !reply) {
+        if (next === 'running' && planned[0] !== fence.version)
+          return { ok: false, error: 'moved' };
         fence.mode = next;
         fence.version += 1;
       }
@@ -34,6 +36,7 @@ function signer({ mode = 'stopped', reply } = {}) {
 }
 const variables = (action, reason, key = KEY) => ({
   SSO_SIGNER_FENCE_ACTION: action,
+  SSO_SIGNER_FENCE_VERSION: action === 'running' ? '3' : '',
   SSO_SIGNER_FENCE_REASON: reason,
   SSO_SIGNER_CONTROL_KEY: key,
 });
@@ -48,14 +51,29 @@ test('a read changes nothing', async () => {
 });
 
 test('a set is sent once and confirmed by a read', async () => {
-  for (const action of ['running', 'stopped']) {
+  for (const [action, ...planned] of [['running', 3], ['stopped']]) {
     const control = signer();
     assert.deepEqual(
       await operateFence(control, variables(action, 'Pilot check')),
       { mode: action, version: 4 }
     );
-    assert.deepEqual(control.calls, [['set', action, 'Pilot check'], ['read']]);
+    assert.deepEqual(control.calls, [
+      ['set', action, 'Pilot check', ...planned],
+      ['read'],
+    ]);
   }
+});
+
+test('a start planned before a stop is refused, a stop never is', async () => {
+  const control = signer();
+  await operateFence(control, variables('stopped', 'Incident'));
+  await assert.rejects(
+    operateFence(control, variables('running', 'Approved late')),
+    /refused: moved/u
+  );
+  assert.equal(control.fence.mode, 'stopped');
+  await operateFence(control, variables('stopped', 'Incident'));
+  assert.equal(control.fence.version, 5);
 });
 
 test('during a rotation the current key is used', async () => {
@@ -78,6 +96,10 @@ test('a bad action, reason or key never reaches the signer', async () => {
     variables('running', 'x', 'short'),
     { ...variables('running', 'x'), SSO_SIGNER_CONTROL_KEY: undefined },
     variables('running', 'x', '{}'),
+    ...[undefined, '', '-1', '1.5', '03', 'x'].map((version) => ({
+      ...variables('running', 'x'),
+      SSO_SIGNER_FENCE_VERSION: version,
+    })),
   ]) {
     const control = signer();
     await assert.rejects(operateFence(control, env));
@@ -125,7 +147,11 @@ test('the workflow holds the control key in one protected step', () => {
   assert.match(workflow, /github\.ref == 'refs\/heads\/main'/u);
   assert.doesNotMatch(workflow, /pull_request|\bpush:|schedule:/u);
   const [before, step] = workflow.split('      - name: Operate the fence');
-  assert.doesNotMatch(before, /secrets\./u);
+  assert.doesNotMatch(before, /CONTROL_KEY/u);
+  assert.match(
+    step,
+    /^ {10}SSO_SIGNER_FENCE_VERSION: \$\{\{ inputs\.fence_version \}\}$/mu
+  );
   // Inputs reach the script as variables, never as shell text.
   assert.doesNotMatch(step.split('run:')[1].split('\n')[0], /\$\{\{/u);
 });

@@ -10,10 +10,12 @@ import { certificateFingerprint } from './sso-trusted-certificates.mjs';
 // Reads the signer version that serves now, from Cloudflare. It changes nothing
 // and prints public values only.
 //
-// Usage: node scripts/ci/sso-signer-live.mjs before|after|show
-//   before  refuses SOURCE_SHA when it is older than the live signer's commit
-//   after   proves that SOURCE_SHA serves with this job's values, and shows them
-//   show    shows the live values
+// Usage: node scripts/ci/sso-signer-live.mjs before|after|current|show
+//   before   refuses SOURCE_SHA when it is older than the live signer's commit
+//   after    proves that SOURCE_SHA serves with this job's public text values,
+//            and shows them
+//   current  refuses SOURCE_SHA unless it is the live signer's commit
+//   show     shows the live values
 const ACCOUNT = 'e8912e2867beecc673d171907bf09649';
 const ROOT = `https://api.cloudflare.com/client/v4/accounts/${ACCOUNT}/workers/scripts/${SIGNER_WORKER}`;
 const SHA = /^[0-9a-f]{40}$/u;
@@ -24,11 +26,13 @@ const MAX_SECRET_WRITES = 8;
 const messageOf = (version) => version.annotations?.['workers/message'] ?? '';
 const isSecretWrite = (version) =>
   version.annotations?.['workers/triggered_by'] === 'secret';
+const codeOf = (version) => version?.resources?.script?.etag;
 
 /**
  * The live version's ID, release commit and public values, or null when the
  * Worker does not exist. Writing a secret makes a version that names no commit,
- * so the commit is then the one of the release it was made from.
+ * so the commit is then the one of the release it was made from: the version
+ * right before it, with the same code.
  */
 export async function readLiveSigner(token, fetcher = fetch) {
   assert.ok(token, 'The Cloudflare credential is missing');
@@ -65,12 +69,15 @@ export async function readLiveSigner(token, fetcher = fetch) {
   if (isSecretWrite(live)) {
     const items = (await read('versions?per_page=50'))?.result?.items;
     assert.ok(Array.isArray(items), 'The signer versions cannot be read');
-    const older = items
-      .filter(({ number }) => number < live.number)
-      .sort((a, b) => b.number - a.number)
-      .slice(0, MAX_SECRET_WRITES);
-    for (const { id } of older) {
-      release = await versionOf(id);
+    for (let step = 0; step < MAX_SECRET_WRITES; step += 1) {
+      const { number } = release;
+      const before = items.find((item) => item.number === number - 1);
+      const parent = before && (await versionOf(before.id));
+      assert.ok(
+        codeOf(release) && codeOf(parent) === codeOf(release),
+        'A secret change does not follow its release'
+      );
+      release = parent;
       if (!isSecretWrite(release)) break;
     }
   }
@@ -102,12 +109,14 @@ export function assertNotOlder(live, source, gh) {
   );
 }
 
+/** A start is approved for one commit, and that commit must be the live one. */
+export function assertCurrent(live, source) {
+  assert.match(source ?? '', SHA, 'SOURCE_SHA is not a full commit');
+  assert.equal(live?.source, source, 'The live signer is not this commit');
+}
+
 export function assertPublished(live, env) {
-  assert.equal(
-    live?.source,
-    env.SOURCE_SHA,
-    'The live signer is not this commit'
-  );
+  assertCurrent(live, env.SOURCE_SHA);
   for (const name of SIGNER_TEXT)
     assert.ok(
       live.values[name] === (env[name] ?? ''),
@@ -142,11 +151,19 @@ export function describeSigner(live) {
 }
 
 async function run(mode, env) {
-  assert.ok(['before', 'after', 'show'].includes(mode), 'Unknown mode');
+  assert.ok(
+    ['before', 'after', 'current', 'show'].includes(mode),
+    'Unknown mode'
+  );
   const read = () => readLiveSigner(env.CLOUDFLARE_API_TOKEN);
   if (mode === 'before') {
     assertNotOlder(await read(), env.SOURCE_SHA);
     console.log('The commit is not older than the live signer');
+    return;
+  }
+  if (mode === 'current') {
+    assertCurrent(await read(), env.SOURCE_SHA);
+    console.log('The commit is the live signer');
     return;
   }
   let live;
