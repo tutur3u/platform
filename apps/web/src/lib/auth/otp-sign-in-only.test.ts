@@ -181,6 +181,26 @@ describe('sign-in-only code requests', () => {
     expect(mocks.recordOTPSendSuccess).toHaveBeenCalledOnce();
   });
 
+  it('logs a refused send without the address', async () => {
+    const logged = vi.spyOn(console, 'error').mockReturnValue(undefined);
+    mocks.signInWithOtp.mockResolvedValue({
+      error: {
+        code: 'unexpected_failure',
+        message: 'Error sending email to person@example.com',
+        status: 500,
+      },
+    });
+    await send();
+    await finishBackground();
+    expect(logged.mock.calls).toEqual([
+      [
+        'OTP email was not sent',
+        { code: 'unexpected_failure', stage: 'sign_in_with_otp', status: 500 },
+      ],
+    ]);
+    logged.mockRestore();
+  });
+
   it('limits every email alike, even one with a recovery override', async () => {
     mocks.prepareNormalAuthRecoveryOverrideUse.mockResolvedValue({
       id: 'override-1',

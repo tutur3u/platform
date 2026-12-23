@@ -372,12 +372,11 @@ async function requestCode(
       });
 
   if (error) {
-    await logSendFailure(delivery, {
-      code: error.code,
-      message: error.message,
-      stage: userId ? 'sign_in_with_otp' : 'sign_up',
-      status: error.status,
-    });
+    const { code, message, status } = error;
+    const stage = userId ? 'sign_in_with_otp' : 'sign_up';
+    // Without the message: it can contain the address.
+    console.error('OTP email was not sent', { code, stage, status });
+    await logSendFailure(delivery, { code, message, stage, status });
     return createGenericSendErrorResult();
   }
 
