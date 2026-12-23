@@ -2,6 +2,7 @@
 
 import { History, Terminal } from '@tuturuuu/icons/lucide-static';
 import type { WorkspaceUser } from '@tuturuuu/types/primitives/WorkspaceUser';
+import { runAccountLogout } from '@tuturuuu/ui/custom/account-logout';
 import { SatelliteAccountSwitcherMenu } from '@tuturuuu/ui/custom/satellite-account-switcher-menu';
 import { SatelliteUserMenu } from '@tuturuuu/ui/custom/satellite-user-menu';
 import { SatelliteUserMenuItems } from '@tuturuuu/ui/custom/satellite-user-menu-items';
@@ -54,7 +55,7 @@ export function UserNavMenu({
   const t = useTranslations();
   const accountT = useTranslations('account_switcher');
   const sidebar = useContext(SidebarContext);
-  const { logout } = useAccountSwitcher();
+  const { activeAccountId, logout } = useAccountSwitcher();
   const { modKey } = usePlatform();
   const profilePath = user ? getPublicProfilePath(user.handle) : null;
   const name = userName || t('common.unnamed');
@@ -155,7 +156,17 @@ export function UserNavMenu({
         onReport={() =>
           window.dispatchEvent(new Event(REPORT_PROBLEM_OPEN_INTENT))
         }
-        onLogout={logout}
+        onLogout={() =>
+          void runAccountLogout({
+            accountId: activeAccountId,
+            logout,
+            copy: {
+              running: accountT('logging_out'),
+              failed: accountT('logout_failed'),
+              retry: accountT('logout_retry'),
+            },
+          })
+        }
       />
     </SatelliteUserMenu>
   );

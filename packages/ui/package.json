@@ -601,6 +601,7 @@
     },
     "./custom/satellite-user-menu-items": "./src/components/ui/custom/satellite-user-menu-items.tsx",
     "./custom/satellite-account-switcher-menu": "./src/components/ui/custom/satellite-account-switcher-menu.tsx",
+    "./custom/account-logout": "./src/components/ui/custom/account-logout.ts",
     "./custom/satellite-theme-dropdown-items": "./src/components/ui/custom/satellite-theme-dropdown-items.tsx",
     "./custom/satellite-language-item": "./src/components/ui/custom/satellite-language-item.tsx",
     "./report-problem-dialog-content": "./src/components/ui/report-problem-dialog-content.tsx",
