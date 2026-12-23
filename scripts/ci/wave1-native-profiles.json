@@ -43,8 +43,8 @@
           "MICROSOFT_CLIENT_SECRET",
           "CRON_SECRET",
           "MICROSOFT_TENANT_ID",
-          "GOOGLE_REDIRECT_URI",
-          "ENCRYPTION_MASTER_KEY"
+          "ENCRYPTION_MASTER_KEY",
+          "GOOGLE_REDIRECT_URI"
         ],
         "allowedVars": {
           "NEXT_PUBLIC_APP_URL": "https://calendar.tuturuuu.com",
