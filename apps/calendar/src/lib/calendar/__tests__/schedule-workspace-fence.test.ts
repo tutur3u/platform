@@ -215,10 +215,7 @@ function seed(ownTasks = [...ALL_TASKS, T_UNKNOWN]) {
         { id: T_NO_BOARD, name: 'no board', ws_id: null },
         { id: T_EMPTY_WS, name: 'empty', ws_id: EMPTY },
       ],
-      workspace_habits: [
-        dailyHabit(H_OWN, WS),
-        dailyHabit(H_FOREIGN, FOREIGN),
-      ],
+      workspace_habits: [dailyHabit(H_OWN, WS), dailyHabit(H_FOREIGN, FOREIGN)],
     },
     {
       rpc: (fn, args) => {
