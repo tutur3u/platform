@@ -8,6 +8,7 @@ import {
   TrendingDown,
   TrendingUp,
 } from '@tuturuuu/icons';
+import { getTransactionStats } from '@tuturuuu/internal-api/finance';
 import type { Transaction } from '@tuturuuu/types/primitives/Transaction';
 import type { TransactionViewMode } from '@tuturuuu/types/primitives/TransactionPeriod';
 import { cn, getCurrencyLocale } from '@tuturuuu/utils/format';
@@ -33,10 +34,7 @@ import {
   FINANCE_HIDDEN_COMPACT_AMOUNT,
   useFinanceConfidentialVisibility,
 } from '../../shared/use-finance-confidential-visibility';
-import {
-  getTransactionStatsWithInternalApi,
-  type InfiniteTransactionsQuery,
-} from '../internal-api';
+import type { InfiniteTransactionsQuery } from '../internal-api';
 import { ActivityDistributionChart } from './activity-distribution-chart';
 import { CategoryDonutChart } from './category-donut-chart';
 import { getPeriodDates } from './period-dates';
@@ -158,7 +156,7 @@ export function PeriodBreakdownPanel({
       const periodFrom = dayjs.tz(`${periodStartDate} 00:00:00`, timezone);
       const periodTo = dayjs.tz(`${computedPeriodEnd} 23:59:59.999`, timezone);
 
-      const row = await getTransactionStatsWithInternalApi(workspaceId!, {
+      const row = await getTransactionStats(workspaceId!, {
         categoryIds,
         q,
         tagIds,
