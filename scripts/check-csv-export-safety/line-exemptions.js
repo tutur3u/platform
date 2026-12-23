@@ -44,9 +44,7 @@ const LINE_EXEMPTIONS = new Map([
     {
       reason:
         'Table preview: a type of the workbook that is read into a table on screen; it writes no sheet.',
-      lines: [
-        "import type { Worksheet } from 'exceljs';",
-      ],
+      lines: ["import type { Worksheet } from 'exceljs';"],
     },
   ],
   [
