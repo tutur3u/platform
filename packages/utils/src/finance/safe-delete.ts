@@ -10,6 +10,7 @@ export type FinanceDeleteFailure = {
     | 'WALLET_IN_USE'
     | 'CONTACT_IN_USE'
     | 'PAYMENT_HAS_INVOICE'
+    | 'INVOICE_IN_USE'
     | 'DELETE_CHECK_FAILED'
     | 'DELETE_FAILED';
   message: string;
@@ -86,6 +87,20 @@ const CONTACT_IN_USE: FinanceDeleteFailure = {
   status: 409,
 };
 
+const PAYMENT_SHARED_BY_INVOICES: FinanceDeleteFailure = {
+  code: 'PAYMENT_HAS_INVOICE',
+  message:
+    "The payment of this invoice also belongs to another invoice, directly or through a transfer, so the invoice can't be deleted. Ask support to review both first.",
+  status: 409,
+};
+
+const INVOICE_IN_USE: FinanceDeleteFailure = {
+  code: 'INVOICE_IN_USE',
+  message:
+    "Another record, such as a locked fee, still needs this invoice, so it can't be deleted. Ask support to review it first.",
+  status: 409,
+};
+
 const PAYMENT_HAS_INVOICE: FinanceDeleteFailure = {
   code: 'PAYMENT_HAS_INVOICE',
   message:
@@ -99,7 +114,7 @@ function isRefusal(error: DeleteError, message: string) {
 }
 
 function checkFailed(
-  subject: 'category' | 'wallet' | 'contact' | 'payment'
+  subject: 'category' | 'wallet' | 'contact' | 'payment' | 'invoice'
 ): FinanceDeleteFailure {
   return {
     code: 'DELETE_CHECK_FAILED',
@@ -436,25 +451,72 @@ export async function checkPaymentInvoices(
   sbAdmin: TypedSupabaseClient,
   transactionIds: string[]
 ): Promise<FinanceDeleteFailure | null> {
+  return checkInvoices(sbAdmin, transactionIds);
+}
+
+/**
+ * For deleting an invoice together with its payments. Returns a refusal when one
+ * of them, or the other side of its transfer, belongs to another invoice, which
+ * would lose its payment.
+ */
+export async function checkOtherInvoices(
+  sbAdmin: TypedSupabaseClient,
+  invoiceId: string
+): Promise<FinanceDeleteFailure | null> {
+  const [invoice, payments] = await Promise.all([
+    sbAdmin
+      .from('finance_invoices')
+      .select('transaction_id')
+      .eq('id', invoiceId),
+    sbAdmin
+      .from('wallet_transactions')
+      .select('id')
+      .eq('invoice_id', invoiceId),
+  ]);
+  if (invoice.error || payments.error) {
+    console.error(
+      'Failed to read the payments of an invoice',
+      invoice.error ?? payments.error
+    );
+    return checkFailed('invoice');
+  }
+  const paymentIds = [
+    ...invoice.data.map(({ transaction_id }) => transaction_id),
+    ...payments.data.map(({ id }) => id),
+  ].filter((id) => id !== null);
+  if (paymentIds.length === 0) return null;
+  return checkInvoices(sbAdmin, [...new Set(paymentIds)], invoiceId);
+}
+
+async function checkInvoices(
+  sbAdmin: TypedSupabaseClient,
+  transactionIds: string[],
+  ownInvoiceId?: string
+): Promise<FinanceDeleteFailure | null> {
   try {
     const deletedIds = await withTransferSides(sbAdmin, transactionIds);
-    const hasInvoice = await anyRow([
-      sbAdmin
-        .from('finance_invoices')
-        .select('id')
-        .in('transaction_id', deletedIds)
-        .limit(1),
-      sbAdmin
-        .from('wallet_transactions')
-        .select('id')
-        .in('id', deletedIds)
-        .not('invoice_id', 'is', null)
-        .limit(1),
-    ]);
-    return hasInvoice ? PAYMENT_HAS_INVOICE : null;
+    const invoices = sbAdmin
+      .from('finance_invoices')
+      .select('id')
+      .in('transaction_id', deletedIds);
+    const payments = sbAdmin
+      .from('wallet_transactions')
+      .select('id')
+      .in('id', deletedIds)
+      .not('invoice_id', 'is', null);
+    const hasInvoice = await anyRow(
+      ownInvoiceId
+        ? [
+            invoices.neq('id', ownInvoiceId).limit(1),
+            payments.neq('invoice_id', ownInvoiceId).limit(1),
+          ]
+        : [invoices.limit(1), payments.limit(1)]
+    );
+    if (!hasInvoice) return null;
+    return ownInvoiceId ? PAYMENT_SHARED_BY_INVOICES : PAYMENT_HAS_INVOICE;
   } catch (error) {
     console.error('Failed to check payment invoices', error);
-    return checkFailed('payment');
+    return checkFailed(ownInvoiceId ? 'invoice' : 'payment');
   }
 }
 
@@ -485,6 +547,20 @@ export async function findPaymentInvoiceId(
 
   const { data: owner } = await invoices().eq('id', invoiceId).limit(1);
   return owner?.[0]?.id ?? null;
+}
+
+/**
+ * The answer for an invoice delete that the database did not carry out. A
+ * foreign key (23503) or a guard on the payment (55000) refuses it when another
+ * record still needs the invoice.
+ */
+export function invoiceDeleteFailure(error: DeleteError): FinanceDeleteFailure {
+  if (isRefusal(error, 'PAYMENT_HAS_INVOICE')) {
+    return PAYMENT_SHARED_BY_INVOICES;
+  }
+  return error.code === '23503' || error.code === '55000'
+    ? INVOICE_IN_USE
+    : deleteFailed('Error deleting invoice');
 }
 
 /** The answer for a payment delete that the database did not carry out. */

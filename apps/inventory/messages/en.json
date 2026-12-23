@@ -2032,6 +2032,8 @@
         "deleteConfirmTitle": "Delete this record?",
         "deleteDescription": "Permanently remove the record after confirming it is no longer needed.",
         "deleteError": "Could not delete record.",
+        "deleteInUseError": "Another record, such as a locked fee, still needs this sale, so it can't be deleted. Ask support to review it first.",
+        "deleteSharedPaymentError": "The payment of this sale also belongs to another invoice, directly or through a transfer, so the sale can't be deleted. Ask support to review both first.",
         "deleteSuccess": "Record deleted.",
         "deleting": "Deleting...",
         "description": "Description",

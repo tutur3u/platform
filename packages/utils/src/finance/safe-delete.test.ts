@@ -1,10 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  checkOtherInvoices,
   checkPaymentInvoices,
   findPaymentInvoiceId,
   deleteContactWithoutInvoices,
   deleteUnusedTransactionCategory,
   deleteUnlinkedWallet,
+  invoiceDeleteFailure,
   paymentDeleteFailure,
 } from './safe-delete';
 import { createDeleteClient, transferBetween } from './safe-delete.fixture';
@@ -553,4 +555,95 @@ describe('payment deletes', () => {
       findPaymentInvoiceId(createDeleteClient(tables).client, 'ws', 'pay')
     ).resolves.toBe(id);
   });
+});
+
+describe('invoice deletes', () => {
+  const own = {
+    finance_invoices: [{ id: 'own', transaction_id: 'pay' }],
+    wallet_transactions: [{ id: 'pay', invoice_id: 'own' }],
+  };
+  const transfer = {
+    workspace_wallet_transfers: [
+      { from_transaction_id: 'linked-row', to_transaction_id: 'pay' },
+    ],
+  };
+  const check = (
+    tables: Parameters<typeof createDeleteClient>[0],
+    errors?: Parameters<typeof createDeleteClient>[1]
+  ) => checkOtherInvoices(createDeleteClient(tables, errors).client, 'own');
+
+  it('allows an invoice whose payments are only its own', async () => {
+    await expect(check(own)).resolves.toBeNull();
+    await expect(check({ ...own, ...transfer })).resolves.toBeNull();
+  });
+
+  it.each([
+    [
+      'names it',
+      {
+        finance_invoices: [
+          ...own.finance_invoices,
+          { id: 'secret-row', transaction_id: 'linked-row' },
+        ],
+      },
+    ],
+    [
+      'names a payment of this invoice',
+      {
+        finance_invoices: [
+          { id: 'own', transaction_id: null },
+          { id: 'secret-row', transaction_id: 'pay' },
+        ],
+      },
+    ],
+    [
+      'is named by it',
+      {
+        wallet_transactions: [
+          ...own.wallet_transactions,
+          { id: 'linked-row', invoice_id: 'secret-row' },
+        ],
+      },
+    ],
+  ])(
+    'refuses when another invoice %s: the other side of a payment',
+    async (_name, tables) => {
+      const result = await check({ ...own, ...transfer, ...tables });
+      expect(result).toMatchObject({
+        code: 'PAYMENT_HAS_INVOICE',
+        status: 409,
+      });
+      expect(JSON.stringify(result)).not.toMatch(/secret-row|linked-row/);
+    }
+  );
+
+  it('allows an invoice without a payment', async () => {
+    await expect(
+      check({ finance_invoices: [{ id: 'own', transaction_id: null }] })
+    ).resolves.toBeNull();
+  });
+
+  it.each([
+    'finance_invoices',
+    'wallet_transactions',
+    'workspace_wallet_transfers',
+  ])('refuses when %s cannot be read', async (table) => {
+    await expect(
+      check(own, { [`select ${table}`]: failure })
+    ).resolves.toMatchObject({ code: 'DELETE_CHECK_FAILED', status: 503 });
+  });
+
+  it.each([
+    ['23503', 'PAYMENT_HAS_INVOICE', 'PAYMENT_HAS_INVOICE', 409],
+    ['23503', 'still referenced by secret-row', 'INVOICE_IN_USE', 409],
+    ['55000', 'linked to secret-row', 'INVOICE_IN_USE', 409],
+    ['57014', 'timeout on secret-row', 'DELETE_FAILED', 500],
+  ])(
+    'maps the database error %s "%s" to %s',
+    (code, message, answer, status) => {
+      const result = invoiceDeleteFailure({ code, message });
+      expect(result).toMatchObject({ code: answer, status });
+      expect(JSON.stringify(result)).not.toContain('secret-row');
+    }
+  );
 });

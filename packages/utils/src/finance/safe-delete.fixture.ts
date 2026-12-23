@@ -37,6 +37,7 @@ export function createDeleteClient(
   function from(table: string): Query {
     const filters: Array<(row: Row) => boolean> = [];
     let operation = 'select';
+    let returnsRows = false;
     let orderBy: string | undefined;
 
     const run = (): Result => {
@@ -58,7 +59,7 @@ export function createDeleteClient(
         (row) => !rows.includes(row)
       );
       deleted.push(...rows.map((row) => `${table}:${row.id}`));
-      return { data: null, error: null };
+      return { data: returnsRows ? rows : null, error: null };
     };
 
     // Runs after the synchronous calls below have set the filters.
@@ -99,7 +100,10 @@ export function createDeleteClient(
         orderBy = path;
         return query;
       },
-      select: () => query,
+      select: () => {
+        returnsRows = operation === 'delete';
+        return query;
+      },
       single: () => query.maybeSingle(),
     });
     return query;

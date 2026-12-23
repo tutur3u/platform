@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CalendarDays, Package, Pencil, Save, User } from '@tuturuuu/icons';
+import { InternalApiError } from '@tuturuuu/internal-api/client';
 import type { InventorySaleSummary } from '@tuturuuu/internal-api/inventory';
 import {
   deleteInventorySale,
@@ -58,7 +59,16 @@ export function SaleNoteDialog({
   });
   const deleteMutation = useMutation({
     mutationFn: () => deleteInventorySale(wsId, sale.id),
-    onError: () => toast.error(t('deleteError')),
+    onError: (error) => {
+      const code = error instanceof InternalApiError ? error.code : undefined;
+      if (code === 'PAYMENT_HAS_INVOICE') {
+        toast.error(t('deleteSharedPaymentError'));
+      } else if (code === 'INVOICE_IN_USE') {
+        toast.error(t('deleteInUseError'));
+      } else {
+        toast.error(t('deleteError'));
+      }
+    },
     onSuccess: () => {
       toast.success(t('deleteSuccess'));
       setOpen(false);

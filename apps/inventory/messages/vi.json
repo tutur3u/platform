@@ -2032,6 +2032,8 @@
         "deleteConfirmTitle": "Xóa bản ghi này?",
         "deleteDescription": "Xóa vĩnh viễn bản ghi sau khi xác nhận rằng nó không còn cần thiết.",
         "deleteError": "Không thể xóa bản ghi.",
+        "deleteInUseError": "Một bản ghi khác, chẳng hạn bảng chốt học phí, vẫn cần đơn bán này, nên không thể xóa đơn bán. Hãy nhờ bộ phận hỗ trợ kiểm tra trước.",
+        "deleteSharedPaymentError": "Khoản thanh toán của đơn bán này cũng thuộc về một hóa đơn khác, trực tiếp hoặc qua một giao dịch chuyển tiền, nên không thể xóa đơn bán. Hãy nhờ bộ phận hỗ trợ kiểm tra cả hai trước.",
         "deleteSuccess": "Đã xóa bản ghi.",
         "deleting": "Đang xóa...",
         "description": "Mô tả",
