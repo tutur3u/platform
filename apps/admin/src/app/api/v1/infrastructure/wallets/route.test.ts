@@ -46,9 +46,7 @@ describe.each([
 ])('GET infrastructure/%s', (path, GET) => {
   const read = () =>
     GET(
-      new Request(
-        `http://localhost/api/v1/infrastructure/${path}?ws_id=${WS}`
-      )
+      new Request(`http://localhost/api/v1/infrastructure/${path}?ws_id=${WS}`)
     );
 
   beforeEach(() => {

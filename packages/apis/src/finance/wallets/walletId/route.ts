@@ -43,7 +43,7 @@ export async function GET(
   const withoutCheckpointData = async () => {
     try {
       const [shown] = await hideWalletBalances({ permissions, sbAdmin }, [
-        wallet,
+        { ...wallet, id: result.wallet.id },
       ]);
       return NextResponse.json(shown);
     } catch {

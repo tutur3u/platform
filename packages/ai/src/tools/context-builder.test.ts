@@ -20,6 +20,8 @@ class ContextBuilderSupabaseMock {
   /** The caller's `workspace_members` row in WS_ID. */
   public membership: { user_id: string } | null = { user_id: 'user-1' };
   public failingTable: string | null = null;
+  /** Answers with an error, where `failingTable` throws. */
+  public unreadableTable: string | null = null;
   public readonly started: string[] = [];
 
   constructor(
@@ -43,6 +45,8 @@ class ContextBuilderSupabaseMock {
       this.started.push(table);
       await this.gate;
       if (this.failingTable === table) throw new Error(`${table} failed`);
+      if (this.unreadableTable === table)
+        return { data: null, error: { code: '57014' } };
       switch (table) {
         case 'mira_soul':
           return { data: this.soul, error: null };
@@ -393,7 +397,7 @@ describe('buildMiraContext', () => {
 
     it('has no wallets when that cannot be checked, or for a guest', async () => {
       const supabase = new ContextBuilderSupabaseMock();
-      supabase.failingTable = 'wallet_transactions';
+      supabase.unreadableTable = 'wallet_transactions';
 
       for (const context of [
         await walletContext(['view_confidential_amount'], supabase),
