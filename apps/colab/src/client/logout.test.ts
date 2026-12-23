@@ -28,6 +28,7 @@ it.each([
   expect(await logout(session)).toBe('https://tuturuuu.com/logout?from=Colab');
   expect(calls.central).toHaveBeenCalledExactlyOnceWith({
     baseUrl: 'https://tuturuuu.com',
+    signal: expect.any(AbortSignal),
   });
   expect(calls.colab).toHaveBeenCalledExactlyOnceWith('/logout', {});
 });
@@ -38,6 +39,27 @@ it('still ends the Colab session when the central request fails', async () => {
     'https://tuturuuu.com/logout?from=Colab'
   );
   expect(calls.colab).toHaveBeenCalledOnce();
+});
+
+it('waits for the central request, but only up to its time limit', async () => {
+  const limit = new AbortController();
+  const timeout = vi.spyOn(AbortSignal, 'timeout');
+  timeout.mockReturnValue(limit.signal);
+  calls.central.mockImplementation(
+    ({ signal }: { signal?: AbortSignal }) =>
+      new Promise((_, reject) => {
+        signal?.addEventListener('abort', () => reject(signal.reason));
+      })
+  );
+  const next = logout(undefined);
+  await new Promise((resolve) => setTimeout(resolve));
+  expect(timeout).toHaveBeenCalledExactlyOnceWith(10_000);
+  expect(calls.colab).not.toHaveBeenCalled();
+
+  limit.abort(new DOMException('synthetic', 'TimeoutError'));
+  expect(await next).toBe('https://tuturuuu.com/logout?from=Colab');
+  expect(calls.colab).toHaveBeenCalledExactlyOnceWith('/logout', {});
+  timeout.mockRestore();
 });
 
 it.each([
