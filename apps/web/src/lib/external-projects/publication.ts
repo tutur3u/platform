@@ -11,6 +11,7 @@ import type {
 } from '@tuturuuu/types';
 import { assetPublicationProofs } from './asset-publication-store';
 import { invalidateWorkspaceExternalProjectCache } from './cache';
+import { publicationEventPayload } from './publication-event-payload';
 import {
   type AssetPublicationManifest,
   type CapturedAssetProofs,
@@ -38,25 +39,6 @@ export function includePendingPublication(
       a.created_at.localeCompare(b.created_at) ||
       a.id.localeCompare(b.id)
   );
-}
-
-/**
- * What a publish event stores: the delivery payload with only the event's own
- * entry in it. The database caps a stored payload at 256 KiB, so a copy of the
- * whole site would block every publish once a site's content grows past that.
- */
-export function publicationEventPayload(
-  payload: ExternalProjectDeliveryPayload,
-  entryId: string
-): ExternalProjectDeliveryPayload {
-  return {
-    ...payload,
-    collections: payload.collections.flatMap((collection) => {
-      const entries = collection.entries.filter(({ id }) => id === entryId);
-      return entries.length > 0 ? [{ ...collection, entries }] : [];
-    }),
-    loadingData: null,
-  };
 }
 
 type PublicationInput = {
