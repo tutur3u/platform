@@ -64,10 +64,12 @@ nobody changed them without the security reviewer.
 
 ## 1. Create the environment
 
-Do this before any key exists. It releases a secret to `main` only, after
-`@vhpx` approves the run, and administrators cannot bypass that. `81307469` is
-that account's ID. The same account starts the run, so it must be allowed to
-approve its own.
+Do this before any key exists and before anyone starts the build workflow. When a
+run names a missing environment, GitHub may create it without any protection.
+
+The environment releases a secret to `main` only, after `@vhpx` approves the run,
+and administrators cannot bypass that. `81307469` is that account's ID. The same
+account starts the run, so it must be allowed to approve its own.
 
 ```bash
 gh api -X PUT repos/tutur3u/platform/environments/easy-store-beta --input - <<'JSON'
@@ -102,6 +104,11 @@ and `main` as the only branch. The key script reads the same settings and create
 no key if one differs.
 
 ## 2. Create the keys
+
+**Before the iPhone key**, the iPhone app must have compiled once on `main`, which
+needs no key. Apple allows only a few certificates, so do not spend one on an app
+that does not compile. Run the [build](#3-build) for `ios`, wait until the compile
+job is green, and reject the waiting sign job.
 
 ```bash
 cd apps/easy-learning-center-react-native
@@ -149,6 +156,7 @@ environment.
    ```bash
    git diff --stat <reviewed commit> <commit of the run> -- \
      .github/workflows/easy-parent-app-build.yaml \
+     .github/workflows/ci-check.yml \
      .github/actions/select-xcode-ios-sdk \
      apps/easy-learning-center-react-native/distribution \
      scripts/ci/workflow-release-admission.mjs \
