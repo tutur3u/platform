@@ -1,8 +1,13 @@
 import {
   ENABLE_CMS_GAMES_CONFIG_ID,
   ENABLE_GUEST_SELF_JOIN_FROM_WORKSPACE_USER_EMAIL_CONFIG_ID,
+  VERSION_PAGE_CONFIG_IDS,
 } from '@tuturuuu/internal-api/workspace-configs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  MOBILE_VERSION_POLICY_CONFIG_KEYS,
+  WEB_OTP_ENABLED_CONFIG_KEY,
+} from '@/lib/mobile-version-policy';
 
 const mocks = vi.hoisted(() => ({
   getFinanceRouteContext: vi.fn(),
@@ -292,6 +297,55 @@ describe('workspace settings route default wallet access', () => {
       value: '11111111-1111-4111-8111-111111111111',
       ws_id: 'normalized-ws',
     });
+  });
+});
+
+describe('settings of the Mobile versions page', () => {
+  const pageIds = [
+    ...Object.values(MOBILE_VERSION_POLICY_CONFIG_KEYS.ios),
+    ...Object.values(MOBILE_VERSION_POLICY_CONFIG_KEYS.android),
+    WEB_OTP_ENABLED_CONFIG_KEY,
+  ];
+  const save = async (configId: string) => {
+    const { PUT } =
+      await import('@/legacy-api-routes/v1/workspaces/[wsId]/settings/[configId]/route');
+    return PUT(
+      new Request(`http://localhost/api/v1/workspaces/ws-1/settings/x`, {
+        body: JSON.stringify({ value: 'true' }),
+        method: 'PUT',
+      }),
+      { params: Promise.resolve({ configId, wsId: 'ws-1' }) }
+    );
+  };
+
+  beforeEach(() => {
+    vi.resetModules();
+    vi.clearAllMocks();
+  });
+
+  it('are all listed', () => {
+    expect([...VERSION_PAGE_CONFIG_IDS].sort()).toEqual([...pageIds].sort());
+  });
+
+  it.each(pageIds)('are not saved here: %s', async (id) => {
+    const admin = createSettingsAdmin();
+    mockFinanceAccess(admin.admin);
+
+    const response = await save(id);
+
+    expect(response.status).toBe(403);
+    await expect(response.json()).resolves.toEqual({
+      message: 'Only the Mobile versions page in Admin can change this setting',
+    });
+    expect(admin.upsert).not.toHaveBeenCalled();
+  });
+
+  it('leave other settings alone', async () => {
+    const admin = createSettingsAdmin();
+    mockFinanceAccess(admin.admin);
+
+    expect((await save('ALLOW_FUTURE_SESSIONS')).status).toBe(200);
+    expect(admin.upsert).toHaveBeenCalledOnce();
   });
 });
 

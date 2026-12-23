@@ -1,5 +1,7 @@
 import {
   DATABASE_DEFAULT_INCLUDED_GROUPS_CONFIG_ID,
+  VERSION_PAGE_CONFIG_IDS,
+  VERSION_PAGE_CONFIG_MESSAGE,
   WORKSPACE_USER_PROFILE_LINK_DEFAULT_CONFIG_IDS,
 } from '@tuturuuu/internal-api/workspace-configs';
 import { resolveAuthenticatedSessionUser } from '@tuturuuu/supabase/next/auth-session-user';
@@ -302,6 +304,13 @@ export async function PUT(req: NextRequest, { params }: Params) {
     const updateEntries = new Map<string, string>();
 
     for (const [key, value] of parsedEntries) {
+      if (VERSION_PAGE_CONFIG_IDS.has(key)) {
+        return NextResponse.json(
+          { error: VERSION_PAGE_CONFIG_MESSAGE },
+          { status: 403 }
+        );
+      }
+
       if (typeof value !== 'string') {
         return NextResponse.json(
           { error: 'Invalid request body' },

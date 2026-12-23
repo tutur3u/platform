@@ -10,6 +10,8 @@ import {
   ENABLE_GUEST_SELF_JOIN_FROM_WORKSPACE_USER_EMAIL_CONFIG_ID,
   FINANCE_DEFAULT_RECONCILIATION_CATEGORY_CONFIG_ID,
   MIRA_GOOGLE_SEARCH_CONFIG_ID,
+  VERSION_PAGE_CONFIG_IDS,
+  VERSION_PAGE_CONFIG_MESSAGE,
 } from '@tuturuuu/internal-api/workspace-configs';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { NextResponse } from 'next/server';
@@ -176,6 +178,13 @@ export async function PUT(req: Request, { params }: Params) {
   if (withoutPermission('manage_workspace_settings')) {
     return NextResponse.json(
       { message: 'Insufficient permissions to modify workspace settings' },
+      { status: 403 }
+    );
+  }
+
+  if (VERSION_PAGE_CONFIG_IDS.has(id)) {
+    return NextResponse.json(
+      { message: VERSION_PAGE_CONFIG_MESSAGE },
       { status: 403 }
     );
   }

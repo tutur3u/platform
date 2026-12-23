@@ -1,4 +1,8 @@
-import { DATABASE_DEFAULT_INCLUDED_GROUPS_CONFIG_ID } from '@tuturuuu/internal-api/workspace-configs';
+import {
+  DATABASE_DEFAULT_INCLUDED_GROUPS_CONFIG_ID,
+  VERSION_PAGE_CONFIG_IDS,
+  VERSION_PAGE_CONFIG_MESSAGE,
+} from '@tuturuuu/internal-api/workspace-configs';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import {
   areContactsConfigIdsAllowed,
@@ -92,6 +96,12 @@ export async function PUT(request: Request, { params }: Params) {
     ) {
       return NextResponse.json(
         { error: 'Insufficient permissions to update workspace setting' },
+        { status: 403 }
+      );
+    }
+    if (VERSION_PAGE_CONFIG_IDS.has(configId)) {
+      return NextResponse.json(
+        { error: VERSION_PAGE_CONFIG_MESSAGE },
         { status: 403 }
       );
     }

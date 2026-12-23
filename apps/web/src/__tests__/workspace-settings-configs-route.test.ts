@@ -1,3 +1,4 @@
+import { VERSION_PAGE_CONFIG_IDS } from '@tuturuuu/internal-api/workspace-configs';
 import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -582,5 +583,22 @@ describe('workspace settings configs route', () => {
         expect.objectContaining({ p_updates: { default_wallet_id: '' } })
       );
     });
+
+    it.each([...VERSION_PAGE_CONFIG_IDS])(
+      'saves nothing if %s is among the settings',
+      async (id) => {
+        const response = await putConfigs({
+          ENABLE_REPORT_EXPORT_ONLY_APPROVED: 'true',
+          [id]: 'true',
+        });
+
+        expect(response.status).toBe(403);
+        await expect(response.json()).resolves.toEqual({
+          error:
+            'Only the Mobile versions page in Admin can change this setting',
+        });
+        expect(mocks.sessionSupabase.rpc).not.toHaveBeenCalled();
+      }
+    );
   });
 });
