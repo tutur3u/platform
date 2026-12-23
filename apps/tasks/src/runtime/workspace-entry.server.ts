@@ -3,6 +3,7 @@ import { withForwardedInternalApiAuth } from '@tuturuuu/internal-api';
 import { headers } from '@tuturuuu/start-bridge/next/headers';
 import { redirect } from '@tuturuuu/start-bridge/next/navigation';
 import { maybeBridgeRequest } from '@tuturuuu/start-bridge/request-context/reader';
+import { isLoadedAhead } from '../lib/tasks/loaded-ahead';
 import { resolveTaskBoardEntrypoint } from '../lib/tasks/task-board-entrypoint';
 import type { TasksWorkspaceModel } from './workspace-model.server';
 
@@ -27,7 +28,11 @@ export async function entrypointRedirect(
     { locale, requestHeaders, ...(requestSignal && { requestSignal }) }
   );
   if (!boardId)
-    return { kind: 'board-empty' as const, wsId: scope.workspace.id };
+    return {
+      kind: 'board-empty' as const,
+      wsId: scope.workspace.id,
+      ...(isLoadedAhead(requestHeaders) && { loadedAhead: true }),
+    };
   const localePrefix = localePrefixed ? `/${locale}` : '';
   redirect(`${localePrefix}/${scope.slug}/boards/${boardId}${search}`);
 }

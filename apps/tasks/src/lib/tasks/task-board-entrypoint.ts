@@ -18,6 +18,7 @@ import {
   readWithinBoardBudget,
   withBoardReadBudget,
 } from './board-read-budget';
+import { isLoadedAhead } from './loaded-ahead';
 import {
   provisionAuthorizedEntryBoard,
   renameAuthorizedBoardDefaultLists,
@@ -193,6 +194,9 @@ async function recoverArchivedNameConflict(
 async function resolveTaskBoardEntrypointOnce(scope: BoardEntryScope) {
   const existingBoardId = await resolveExistingBoardId(scope);
   if (existingBoardId) return existingBoardId;
+  // Colleagues would see a board that nobody asked for. The empty page asks
+  // again once the person sees it.
+  if (isLoadedAhead(scope.requestHeaders)) return null;
 
   let name: string | undefined;
   let boardId: string | null = null;

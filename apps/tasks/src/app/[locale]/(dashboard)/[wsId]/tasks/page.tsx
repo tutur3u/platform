@@ -6,6 +6,7 @@ import { headers } from 'next/headers';
 import { notFound, redirect } from 'next/navigation';
 import { connection } from 'next/server';
 import { TasksBoardEmpty } from '@/components/tasks-board-empty';
+import { isLoadedAhead } from '@/lib/tasks/loaded-ahead';
 import { resolveTaskBoardEntrypoint } from '@/lib/tasks/task-board-entrypoint';
 
 interface Props {
@@ -35,7 +36,13 @@ export default async function Page({ params }: Props) {
     { locale, requestHeaders }
   );
 
-  if (!boardId) return <TasksBoardEmpty wsId={workspace.id} />;
+  if (!boardId)
+    return (
+      <TasksBoardEmpty
+        loadedAhead={isLoadedAhead(requestHeaders)}
+        wsId={workspace.id}
+      />
+    );
 
   const workspaceSlug = toWorkspaceSlug(workspace.id, {
     personal: workspace.personal,

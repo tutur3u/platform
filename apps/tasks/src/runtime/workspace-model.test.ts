@@ -245,6 +245,26 @@ describe('workspaceModel', () => {
     expect(mocks.redirect).not.toHaveBeenCalled();
   });
 
+  it('says when a board is missing only because nobody has seen the page', async () => {
+    const scope = await workspaceModel('personal');
+    if (scope.kind !== 'workspace')
+      throw new Error('Expected workspace access');
+    mocks.headers.mockResolvedValue(new Headers({ 'tuturuuu-load': 'ahead' }));
+    mocks.resolveTaskBoardEntrypoint.mockResolvedValueOnce(null);
+
+    await expect(
+      entrypointRedirect(scope, {
+        locale: 'en',
+        localePrefixed: false,
+        search: '',
+      })
+    ).resolves.toEqual({
+      kind: 'board-empty',
+      wsId: 'ws-1',
+      loadedAhead: true,
+    });
+  });
+
   it('falls back to the resolved workspace id for permissions', async () => {
     mocks.getPermissions
       .mockResolvedValueOnce({

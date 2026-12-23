@@ -135,6 +135,7 @@ import {
   createRecordingAdmin,
 } from './entry-board-security-contract.fixtures';
 import { entryTaskBoardId } from './entry-task-board';
+import { PAGE_LOAD_HEADER } from './loaded-ahead';
 import {
   provisionAuthorizedEntryBoard,
   renameAuthorizedBoardDefaultLists,
@@ -389,6 +390,45 @@ describe('entry board security contracts', () => {
       expect(db.getBoardUpsertCalls(), testCase.label).toBe(0);
       expect(db.getListUpdateCalls(), testCase.label).toBe(0);
     }
+  });
+
+  it('makes no board for a page nobody has seen, also when every board is archived or deleted', async () => {
+    const open = (extra?: Record<string, string>) => {
+      const headers = new Headers({ cookie: SESSION_COOKIE, ...extra });
+      const active = db.boards.filter((b) => !b.archived_at && !b.deleted_at);
+      const request = new Request(
+        `https://tuturuuu.com/tasks/${TEAM_WS_ID}/boards`,
+        { headers }
+      );
+      return withBridgeRequest({ request, appBase: '/tasks' }, () =>
+        resolveTaskBoardEntrypoint(
+          TEAM_WS_ID,
+          withForwardedInternalApiAuth(headers, {
+            fetch: createZeroBoardFetch(active),
+          }),
+          { locale: 'en', requestHeaders: headers }
+        )
+      );
+    };
+    const ahead = { [PAGE_LOAD_HEADER]: 'ahead' };
+
+    const first = await open();
+    db.boards[0]!.archived_at = '2026-12-01T00:00:00Z';
+    const second = await open();
+    expect(second).not.toBe(first);
+
+    // An active board opens either way.
+    await expect(open(ahead)).resolves.toBe(second);
+
+    db.boards[1]!.deleted_at = '2026-12-02T00:00:00Z';
+    const writes = [db.getBoardUpsertCalls(), db.getListUpdateCalls()];
+    await expect(open(ahead)).resolves.toBeNull();
+    expect(db.boards).toHaveLength(2);
+    expect([db.getBoardUpsertCalls(), db.getListUpdateCalls()]).toEqual(writes);
+
+    // Once the person sees it, the page loads again without the header.
+    await expect(open()).resolves.toBeTruthy();
+    expect(db.boards).toHaveLength(3);
   });
 
   it('(c) yields exactly one board across concurrent server-side provisioning requests', async () => {

@@ -92,7 +92,9 @@ function WorkspacePageContent({
         />
       );
     case 'board-empty':
-      return <TasksBoardEmpty wsId={page.wsId} />;
+      return (
+        <TasksBoardEmpty loadedAhead={page.loadedAhead} wsId={page.wsId} />
+      );
     case 'board':
       return (
         <BoardClient
