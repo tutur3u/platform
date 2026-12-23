@@ -12,6 +12,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readBrowserResultSummary } from './mail-profile-result-summary.mjs';
 import { assertProfilePrewarmedResult } from './mail-profile-prewarm.mjs';
+import { appLaunch } from './mail-profile-runtime-launch.mjs';
 import {
   assertHostedOwner,
   profilePreflight,
@@ -169,31 +170,6 @@ export function lettinProfileFixtureOrigins() {
     LETTIN_BASE_URL: 'http://localhost:7833',
     LETTIN_APP_URL: 'http://localhost:7833',
     NEXT_PUBLIC_LETTIN_APP_URL: 'http://localhost:7833',
-  };
-}
-
-export function webpackAppEnvironment(env) {
-  return { ...env, NEXT_WEBPACK_BUILD: '1' };
-}
-
-/** Web runs in Next dev; Lettin, a Vite Worker, runs its own E2E server. */
-export function appLaunch(app, port, env) {
-  if (app === 'lettin')
-    return { tool: 'node', args: ['cloudflare/e2e-serve.mjs', 'serve'], env };
-  return {
-    tool: 'bun',
-    args: [
-      'x',
-      '--no-install',
-      'next',
-      'dev',
-      '--webpack',
-      '--hostname',
-      '127.0.0.1',
-      '-p',
-      String(port),
-    ],
-    env: webpackAppEnvironment(env),
   };
 }
 

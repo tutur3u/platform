@@ -1,3 +1,4 @@
+const { execFileSync } = require('node:child_process');
 const crypto = require('node:crypto');
 
 const word = (t, v) => t?.kind === 'word' && !t.quoted && t.value === v;
@@ -107,4 +108,33 @@ function inheritedFindings(
   state.exposed = exposed;
   return findings;
 }
-module.exports = { inheritedFindings };
+
+// These settings change how git reads path patterns. The listing below must not
+// depend on the caller's environment.
+const PATHSPEC_SETTINGS = [
+  'GIT_LITERAL_PATHSPECS',
+  'GIT_GLOB_PATHSPECS',
+  'GIT_NOGLOB_PATHSPECS',
+  'GIT_ICASE_PATHSPECS',
+];
+function listingEnvironment() {
+  return Object.fromEntries(
+    Object.entries(process.env).filter(
+      ([name]) => !PATHSPEC_SETTINGS.includes(name)
+    )
+  );
+}
+
+/** Lists tracked files the same way whatever the caller's git settings are. */
+function listTrackedFiles(root, pattern) {
+  return execFileSync('git', ['ls-files', '--', pattern], {
+    cwd: root,
+    encoding: 'utf8',
+    env: listingEnvironment(),
+  })
+    .trim()
+    .split('\n')
+    .filter(Boolean);
+}
+
+module.exports = { inheritedFindings, listTrackedFiles };

@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
 import {
-  appLaunch,
   assertBrowserResults,
   assertHostedOwner,
   lettinProfileFixtureOrigins,
@@ -14,8 +13,11 @@ import {
   stopOwnedChildren,
   storageProxyFailure,
   TRANSPORT_TITLE,
-  webpackAppEnvironment,
 } from './mail-profile-runtime.mjs';
+import {
+  appLaunch,
+  webpackAppEnvironment,
+} from './mail-profile-runtime-launch.mjs';
 
 const preparation = {
   version: 1,

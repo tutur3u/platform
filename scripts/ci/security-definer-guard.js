@@ -2,7 +2,6 @@
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
-const { execFileSync } = require('node:child_process');
 const {
   statements,
   tokens,
@@ -32,7 +31,10 @@ const verifyRemediation = (sql, proof) =>
   });
 const MIGRATIONS = 'apps/database/supabase/migrations/';
 const BASELINE = 'scripts/ci/security-definer-baseline.json';
-const { inheritedFindings } = require('./security-definer-roles');
+const {
+  inheritedFindings,
+  listTrackedFiles,
+} = require('./security-definer-roles');
 const {
   FROZEN_DEFINERS,
   FROZEN_DEFINERS_CUTOFF,
@@ -492,22 +494,6 @@ function lintMigration(sql, catalog = []) {
   ];
 }
 
-// These settings change how git reads path patterns. The listing below must not
-// depend on the caller's environment.
-const PATHSPEC_SETTINGS = [
-  'GIT_LITERAL_PATHSPECS',
-  'GIT_GLOB_PATHSPECS',
-  'GIT_NOGLOB_PATHSPECS',
-  'GIT_ICASE_PATHSPECS',
-];
-function listingEnvironment() {
-  return Object.fromEntries(
-    Object.entries(process.env).filter(
-      ([name]) => !PATHSPEC_SETTINGS.includes(name)
-    )
-  );
-}
-
 function checkRepository({
   root = process.cwd(),
   baseline,
@@ -535,16 +521,7 @@ function checkRepository({
         'utf8'
       )
     );
-  const paths =
-    files ??
-    execFileSync('git', ['ls-files', '--', `${MIGRATIONS}*.sql`], {
-      cwd: root,
-      encoding: 'utf8',
-      env: listingEnvironment(),
-    })
-      .trim()
-      .split('\n')
-      .filter(Boolean);
+  const paths = files ?? listTrackedFiles(root, `${MIGRATIONS}*.sql`);
   if (!paths.length) throw new Error('Definer guard lists no migrations.');
   // Keep one review record per finding across both SQL guards.
   const inherited = new Set();
