@@ -51,7 +51,7 @@ vi.mock('@/lib/workspace-encryption', () => ({
     ...event,
     is_encrypted: false,
   }),
-  getWorkspaceKey: async () => null,
+  getWorkspaceKeyForWrite: async () => null,
 }));
 
 import { POST } from './route';

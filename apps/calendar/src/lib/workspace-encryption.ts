@@ -201,7 +201,9 @@ type LooseEncryptedCalendarEventFields = {
 
 /**
  * Encrypt calendar event fields before storing
- * If workspaceKey is provided, skips the key lookup
+ * If workspaceKey is provided, skips the key lookup: null must then come from
+ * getWorkspaceKeyForWrite, which returns it only for a workspace without a key
+ * row and throws when the key cannot be looked up or used.
  * Returns all input fields plus is_encrypted flag
  */
 export async function encryptEventForStorage<
@@ -214,13 +216,15 @@ export async function encryptEventForStorage<
   const key =
     workspaceKey !== undefined
       ? workspaceKey
-      : await getOrCreateWorkspaceKey(wsId);
+      : ((await getWorkspaceKeyForWrite(wsId)) ??
+        (await getOrCreateWorkspaceKey(wsId)) ??
+        // No key was added. Another request may have added one meanwhile.
+        (await getWorkspaceKeyForWrite(wsId)));
 
   if (!key) {
     // A workspace without a key row is not end-to-end encrypted, so its
-    // events are stored as plaintext. Where encryption is required, a
-    // workspace that has a key row (or whose key row cannot be checked) but
-    // no usable key refuses the write instead of storing plaintext.
+    // events are stored as plaintext. Where encryption is required, this
+    // checks once more that there is no key row.
     if (isEncryptionRequired() && (await workspaceKeyRowMayExist(wsId)))
       throw new EncryptionUnavailableError();
     return { ...event, is_encrypted: false };

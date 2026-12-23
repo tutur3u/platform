@@ -17,6 +17,7 @@ import { readInvitedEventsForPersonalCalendar } from '@/lib/calendar/invitations
 import { deduplicateCalendarEvents } from '@/lib/calendar/event-deduplication';
 import { parseCalendarEventRead } from '@/lib/calendar/event-read-pagination';
 import { hydrateEventSourceColors } from '@/lib/calendar/event-source-colors';
+import { eventTextErrorResponse } from '@/lib/calendar/event-text';
 import {
   GoogleColorChoiceError,
   GoogleProviderColorChoiceSchema,
@@ -47,7 +48,7 @@ import { authorizeCalendarEventManagement } from '@/lib/calendar-event-permissio
 import {
   decryptEventsFromStorage,
   encryptEventForStorage,
-  getWorkspaceKey,
+  getWorkspaceKeyForWrite,
 } from '@/lib/workspace-encryption';
 
 const CalendarSourceSchema = z.discriminatedUnion('provider', [
@@ -284,6 +285,18 @@ export async function POST(request: Request, { params }: Params) {
         headers: { 'Cache-Control': 'private, no-store' },
       });
     }
+    // Encrypt before anything is sent to a provider: a workspace whose key
+    // cannot be used refuses the event. The lookup never creates a key, so
+    // text is encrypted only where encryption was turned on.
+    const encryptedFields = await encryptEventForStorage(
+      wsId,
+      {
+        title: event.title || '',
+        description: event.description || '',
+        location: event.location,
+      },
+      await getWorkspaceKeyForWrite(wsId)
+    );
     const syncPreferences = await getCalendarSyncPreferences({
       sbAdmin,
       wsId,
@@ -340,21 +353,6 @@ export async function POST(request: Request, { params }: Params) {
         source: providerSource,
         background: providerResult.googleSourceColor,
       });
-    // Get workspace encryption key (read-only, does not auto-create)
-    // This ensures encryption only happens if E2EE was explicitly enabled
-    const workspaceKey = await getWorkspaceKey(wsId);
-
-    // Encrypt sensitive fields only if encryption is already enabled
-    const encryptedFields = await encryptEventForStorage(
-      wsId,
-      {
-        title: event.title || '',
-        description: event.description || '',
-        location: event.location,
-      },
-      workspaceKey
-    );
-
     const provider =
       providerResult?.provider ??
       (source.provider === 'tuturuuu' ? 'tuturuuu' : source.provider);
@@ -413,6 +411,8 @@ export async function POST(request: Request, { params }: Params) {
       { status: 201 }
     );
   } catch (error) {
+    const textFailure = eventTextErrorResponse(error);
+    if (textFailure) return textFailure;
     if (error instanceof ColorOperationError) return operationFailure(error);
     if (error instanceof SyntaxError)
       return NextResponse.json(

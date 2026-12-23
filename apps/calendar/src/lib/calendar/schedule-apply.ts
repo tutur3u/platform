@@ -6,7 +6,7 @@ import type { PreviewEvent } from '@/lib/calendar/unified-scheduler/preview-engi
 import {
   decryptField,
   encryptEventForStorage,
-  getWorkspaceKey,
+  getWorkspaceKeyForWrite,
 } from '@/lib/workspace-encryption';
 
 type SchedulingMetadataRow = {
@@ -104,7 +104,7 @@ export async function createEventsFromPreview(
   };
 
   // Get workspace encryption key (if encryption is enabled)
-  const workspaceKey = await getWorkspaceKey(wsId);
+  const workspaceKey = await getWorkspaceKeyForWrite(wsId);
 
   // Calculate the scheduling window
   const windowStart = new Date();

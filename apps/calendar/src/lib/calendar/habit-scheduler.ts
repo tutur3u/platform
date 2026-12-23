@@ -26,7 +26,7 @@ import type {
 import { getTimeRangeForPreference } from '@tuturuuu/types/primitives/Habit';
 import {
   encryptEventForStorage,
-  getWorkspaceKey,
+  getWorkspaceKeyForWrite,
 } from '../workspace-encryption';
 import {
   deleteWorkspaceEvents,
@@ -379,7 +379,7 @@ export async function scheduleHabit(
   let eventsCreated = 0;
 
   // Get workspace encryption key
-  const workspaceKey = await getWorkspaceKey(wsId);
+  const workspaceKey = await getWorkspaceKeyForWrite(wsId);
 
   // Schedule each occurrence
   for (const occurrence of occurrences) {

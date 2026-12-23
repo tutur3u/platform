@@ -49,7 +49,7 @@ vi.mock('@/lib/workspace-encryption', () => ({
     ...event,
     is_encrypted: false,
   }),
-  getWorkspaceKey: async () => null,
+  getWorkspaceKeyForWrite: async () => null,
 }));
 
 /** The tasks each person schedules for themselves. */

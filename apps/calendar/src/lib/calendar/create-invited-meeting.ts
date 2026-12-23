@@ -5,7 +5,7 @@ import type { MeetingInvitationInput } from '@tuturuuu/utils/meeting-invitations
 import {
   decryptEventFromStorage,
   encryptEventForStorage,
-  getWorkspaceKey,
+  getWorkspaceKeyForWrite,
 } from '@/lib/workspace-encryption';
 import { DefaultCalendarEventColorSchema } from './event-color';
 import { refreshOwnedGoogleSourceColor } from './google-source-color-refresh';
@@ -139,7 +139,7 @@ export async function createInvitedMeeting({
             description: input.description ?? '',
             location: input.location,
           },
-          await getWorkspaceKey(wsId)
+          await getWorkspaceKeyForWrite(wsId)
         );
         const inserted = await sbAdmin
           .from('workspace_calendar_events')

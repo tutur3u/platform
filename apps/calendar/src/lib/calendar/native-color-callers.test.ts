@@ -56,7 +56,7 @@ vi.mock('@tuturuuu/utils/coordination', () => ({
       : { outcome: action === 'complete' ? 'completed' : 'released' },
 }));
 vi.mock('@/lib/workspace-encryption', () => ({
-  getWorkspaceKey: async () => null,
+  getWorkspaceKeyForWrite: async () => null,
   encryptEventForStorage: async (
     _ws: string,
     fields: Record<string, unknown>
