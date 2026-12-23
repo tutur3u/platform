@@ -344,17 +344,17 @@ export async function publish(
       });
     let pinned = '';
     if (requireMatchingOrigin && !servingMessageMatches && !unreadable) {
-      const baseline = config.handUploadedBaseline;
+      const { worker, handUploadedBaseline: baseline } = config;
       pinned = handUploadedSupersede(baseline, live, serving, mode);
-      if (!handUploadedBaselineAccepted(baseline, live, serving)) {
+      const replaced = await cf.pinnedUpload(worker, serving, baseline);
+      if (!handUploadedBaselineAccepted(baseline, live, replaced))
         throw new Error(
           'The verification origin does not prove the active Worker version'
         );
-      }
       record('hand-uploaded-baseline-accepted', {
         live,
         servingVersion: serving,
-        reason: baseline.reason,
+        ...baseline,
       });
     }
     // A pinned unreadable Worker is judged by its recorded source commit.

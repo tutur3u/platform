@@ -34,6 +34,15 @@ export const PINNED_LINEAGES = Object.freeze({
     uploadId: '2bb8baf4-f496-42f6-826e-adb0fd58a1d8',
     until: UNTIL,
   }),
+  // The original is the hand upload its publisher pins.
+  'tuturuuu-workspace': Object.freeze({
+    deploymentId: '420fbd83-936b-477d-87ec-62803e9cf0ae',
+    versionId: '7cbab14b-4426-4164-beaf-8dbb36f27c7b',
+    copyId: '0d4cd5a6-4399-482e-9179-53a8247009cc',
+    originalId: '2f109303-6d07-4e90-b26f-52e1b62523bd',
+    uploadId: '2f109303-6d07-4e90-b26f-52e1b62523bd',
+    until: UNTIL,
+  }),
 });
 
 const FAIL = {
@@ -152,4 +161,34 @@ export async function lineageProblem({ lineage, items, readVersion }) {
   } catch (error) {
     return CHECKS.get(error?.message) ?? 'pinned-lineage-refused';
   }
+}
+
+/**
+ * The version to compare with an app's `handUploadedBaseline`: the serving
+ * `version`, or the pinned upload when the pin carries a `lineage` that names
+ * exactly `version`, ends at that upload, has not ended and is proven. In every
+ * other case the answer is `version`, which the pin does not name, so the
+ * refusal stands.
+ */
+export async function pinnedUpload({
+  version,
+  baseline,
+  readVersion,
+  readListing,
+  now = Date.now,
+  log = console.error,
+}) {
+  const lineage = baseline?.lineage;
+  if (
+    !lineage ||
+    version !== lineage.versionId ||
+    baseline.versionId !== lineage.uploadId ||
+    !(now() < lineage.until)
+  )
+    return version;
+  const listing = await readListing().catch(() => null);
+  const items = Array.isArray(listing?.items) ? listing.items : [];
+  const problem = await lineageProblem({ lineage, items, readVersion });
+  log(`Pinned upload ${problem ? `not proven: ${problem}` : 'proven'}`);
+  return problem ? version : lineage.uploadId;
 }

@@ -20,6 +20,7 @@ import {
   expectedCfUserAgent,
   gatedSatelliteUpload,
 } from './satellite-upload-gate.mjs';
+import { satelliteConfig } from './satellite-workers-production.mjs';
 import { SERVING_WORKERS } from './serving-workers-apps.mjs';
 
 const account = 'a'.repeat(32);
@@ -110,7 +111,7 @@ async function refused(fixture, reason, options) {
 }
 
 test('each pinned secret write is acknowledged, deleting only the flag', async () => {
-  assert.deepEqual(workers, ['tuturuuu-infrastructure']);
+  assert.deepEqual(workers, ['tuturuuu-infrastructure', 'tuturuuu-workspace']);
   for (const worker of workers) {
     const fixture = state(worker);
     const { outcome, lines } = await inspect(fixture);
@@ -125,8 +126,11 @@ test('each pinned secret write is acknowledged, deleting only the flag', async (
   }
 });
 
-test('the first record names the Worker as the Admin publisher does', () => {
-  assert.equal(SERVING_WORKERS.admin.worker, workers[0]);
+test('the records name the Workers as their publishers do', () => {
+  assert.deepEqual(workers, [
+    SERVING_WORKERS.admin.worker,
+    satelliteConfig('workspace').worker,
+  ]);
 });
 
 test('another Worker is never read or changed, even in a pinned state', async () => {
@@ -136,7 +140,9 @@ test('another Worker is never read or changed, even in a pinned state', async ()
     assert.equal(outcome.payload, payload, name);
     assert.deepEqual([reads, lines], [[], []], name);
   }
-  // Drive's pin proves nothing for another Worker.
+  // One Worker's pin proves nothing for the other, nor does Drive's.
+  const swapped = { ...state(workers[0]), worker: workers[1] };
+  await refused(swapped, 'active deployment');
   const drive = state(workers[0]);
   drive.deployments[0] = {
     id: ACK_DEPLOYMENT_ID,

@@ -309,21 +309,24 @@ export function verifyVersion({
   // Versions inherit secrets from the latest version, which can be newer
   // than the serving one; callers name those secrets, and each must arrive.
   const latestSecrets = new Set(inheritedSecrets);
-  // Workspace inherits this secret from the latest version, which can differ
-  // from serving. Require exactly one production secret and no emitted override.
+  // Workspace may inherit this secret from the latest version, which can differ
+  // from serving. Its production build pins the origin itself, so none is fine;
+  // one must be a production secret that no emitted variable overrides.
   if (strict && receipt.worker === 'tuturuuu-workspace') {
     const name = 'INTERNAL_WEB_API_ORIGIN';
     const matches = uploaded.bindings.filter((b) => b.name === name);
-    const [binding] = matches;
     if (
       Object.hasOwn(workerConfig.env, name) ||
       receipt.varOverrides.includes(name) ||
-      matches.length !== 1 ||
-      binding.type !== 'secret_text' ||
-      (binding.environment != null && binding.environment !== 'production')
+      matches.length > 1 ||
+      matches.some(
+        ({ type, environment }) =>
+          type !== 'secret_text' ||
+          (environment != null && environment !== 'production')
+      )
     )
-      problems.push(`${name}: expected one inherited Workspace secret`);
-    else latestSecrets.add(name);
+      problems.push(`${name}: expected at most one inherited Workspace secret`);
+    else if (matches.length === 1) latestSecrets.add(name);
   }
   for (const name of latestSecrets)
     if (

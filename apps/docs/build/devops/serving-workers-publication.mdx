@@ -131,6 +131,22 @@ build-info says. The source decision still runs against the live build-info
 commit, and the publish records `hand-uploaded-baseline-accepted` in its
 receipt. Once the publish moves traffic, the pin no longer matches.
 
+With a version-only pin the live commit belongs to the other app. The release
+must be a newer commit than the one that app serves: at the same commit the
+publisher ends as `current` and publishes nothing, although the Worker still
+runs the hand upload. If the release fails after it moved traffic, the previous
+version isn't restored automatically, because its source commit is unknown.
+
+A secret written after the hand upload makes a new version, which the pin does
+not name. Workspace's pin therefore carries one recorded history from
+`scripts/ci/pinned-secret-lineage.mjs`: the exact serving version, the copy the
+secrets were written on, and the upload it copies. The publisher accepts it only
+until 31 December 2026 and only if Cloudflare's answers prove it: every version
+back to the copy is a pure secret write, and the copy has the same code,
+bindings and runtime as the upload. Any later version refuses. Cloudflare doesn't
+show a changed secret value, so the check can't see it. Remove the record and
+its pin after the first good release.
+
 A hand upload built from a commit that never reached main, such as Inventory's
 `a31e86cbc06e`, has a live commit no main commit descends from, so the source
 decision refuses every candidate. Its pin sets `offBranch: true` with both the
@@ -185,9 +201,10 @@ On every push to `production`:
    an explicitly required inherited secret. An entry pins its value literally,
    or by the SHA-256 of the exact text (`textSha256`) for a public value kept in
    a repository variable, such as Storefront's
-   `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. Workspace requires exactly one
-   inherited `INTERNAL_WEB_API_ORIGIN` secret even if only the latest version
-   has it. The production Worker pins its Web destination independently.
+   `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. Workspace accepts at most one
+   inherited `INTERNAL_WEB_API_ORIGIN` secret, even if only the latest version
+   has it, and none at all: the production Worker pins its Web destination
+   itself.
 6. The candidate is staged at 0% beside the serving version and smoked through
    the `Cloudflare-Workers-Version-Overrides` header, including through the
    apex gateway mount, once the override reaches the candidate steadily: three

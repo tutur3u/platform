@@ -606,7 +606,7 @@ test('Workspace has no plain origin binding allowance', () => {
   assert.deepEqual(
     strictCheck([text('INTERNAL_WEB_API_ORIGIN', WEB)], { worker: WORKSPACE }),
     [
-      'INTERNAL_WEB_API_ORIGIN: expected one inherited Workspace secret',
+      'INTERNAL_WEB_API_ORIGIN: expected at most one inherited Workspace secret',
       'INTERNAL_WEB_API_ORIGIN: absent from the serving version',
     ]
   );
@@ -627,7 +627,7 @@ test('Workspace has no plain origin binding allowance', () => {
     );
 });
 
-test('strict Workspace uploads require only the exact inherited secret', () => {
+test('strict Workspace uploads accept only the exact inherited secret, or none', () => {
   const worker = 'tuturuuu-workspace';
   const name = 'INTERNAL_WEB_API_ORIGIN';
   const secret = { name, type: 'secret_text' };
@@ -641,12 +641,16 @@ test('strict Workspace uploads require only the exact inherited secret', () => {
       ...options,
     });
   assert.deepEqual(check([], { strict: false }), []);
+  assert.deepEqual(check([]), []);
+  // One the serving version has must still arrive.
+  assert.deepEqual(check([], { live: { bindings: [secret] } }), [
+    `${name}: differs from the serving version`,
+  ]);
   assert.deepEqual(check([{ ...secret, environment: 'production' }]), []);
   for (const live of [{ bindings: [] }, { bindings: [secret] }]) {
     assert.deepEqual(check([secret], { live }), []);
     assert.deepEqual(check([{ ...secret, environment: null }], { live }), []);
     for (const bindings of [
-      [],
       [secret, secret],
       [{ name, type: 'plain_text', text: WEB }],
       [{ ...secret, environment: 'staging' }],
@@ -654,7 +658,7 @@ test('strict Workspace uploads require only the exact inherited secret', () => {
     ])
       assert.ok(
         check(bindings, { live }).includes(
-          `${name}: expected one inherited Workspace secret`
+          `${name}: expected at most one inherited Workspace secret`
         )
       );
   }

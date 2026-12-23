@@ -203,6 +203,22 @@ for (const [name, setup, pattern] of [
     await assert.rejects(servingGuard(setup).guard(), refused(pattern));
   });
 
+test('the serving guard trusts build-info only for a hand upload pinned to its commit', async () => {
+  const receipt = (pin) => ({
+    steps: [
+      { step: 'hand-uploaded-baseline-accepted', live: LIVE, ...pin },
+      { step: 'source', live: LIVE },
+    ],
+    rollbackVersion: VERSION,
+  });
+  await servingGuard({ receipt: receipt({ commit: LIVE }) }).guard();
+  // Without a commit the build-info commit belongs to another app.
+  await assert.rejects(
+    servingGuard({ receipt: receipt({}) }).guard(),
+    refused(/a hand upload and its source is unknown.*rollbackVersion/)
+  );
+});
+
 // wave-1: the preflight's serving SHA, the recorded rollback deployment and
 // GitHub's compare of the floor with that SHA.
 // One unbounded fetcher for both reads, as the publisher passes it.

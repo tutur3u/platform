@@ -9,8 +9,14 @@ import {
   UPLOAD,
   version,
 } from './pinned-secret-lineage.fixture.mjs';
-import { lineageProblem, PINNED_LINEAGES } from './pinned-secret-lineage.mjs';
+import {
+  lineageProblem,
+  PINNED_LINEAGES,
+  pinnedUpload,
+} from './pinned-secret-lineage.mjs';
 import { ACK_EXPIRY_MS } from './satellite-upload-gate-drive-ack.mjs';
+import { harness, SERVING, SHA } from './serving-workers.fixture.mjs';
+import { publish, SERVING_WORKERS } from './serving-workers.mjs';
 
 const made = { versionId: id(16), copyId: id(14), originalId: id(11) };
 /** The original is a secret write on the upload, or the upload itself. */
@@ -236,4 +242,142 @@ test('five secret writes, a failed read and an odd answer are refused', async ()
       });
       assert.equal(typeof problem, 'string');
     }
+});
+
+const until = 1000;
+const [, onUpload] = records;
+const pin = (lineage = { ...onUpload, until }, overrides = {}) => ({
+  versionId: lineage.uploadId,
+  reason: 'hand upload whose build-info answers from another app',
+  lineage,
+  ...overrides,
+});
+
+async function pinned(baseline, versions = history(onUpload), options = {}) {
+  const logs = [];
+  let reads = 0;
+  const answer = await pinnedUpload({
+    version: onUpload.versionId,
+    baseline,
+    readVersion: async (versionId) => {
+      reads += 1;
+      return find(versions, versionId);
+    },
+    readListing: async () => ({ items: versions }),
+    now: () => until - 1,
+    log: (line) => logs.push(line),
+    ...options,
+  });
+  return { answer, logs, reads };
+}
+
+test('a pin reaches its upload only through its own proven history', async () => {
+  assert.deepEqual(await pinned(pin()), {
+    answer: onUpload.uploadId,
+    logs: ['Pinned upload proven'],
+    reads: 4,
+  });
+  const other = { ...onUpload, until, versionId: id(15) };
+  for (const [name, baseline, options] of [
+    ['no pin', undefined],
+    ['no history', pin(undefined, { lineage: undefined })],
+    ['the history of another serving version', pin(other)],
+    ['a history of another upload', pin(undefined, { versionId: id(12) })],
+    ['no end', pin(onUpload)],
+    ['ended', pin(), { now: () => until }],
+  ])
+    assert.deepEqual(
+      await pinned(baseline, undefined, options),
+      { answer: onUpload.versionId, logs: [], reads: 0 },
+      name
+    );
+});
+
+test('a history that is not proven leaves the serving version', async () => {
+  const changed = history(onUpload);
+  find(changed, onUpload.uploadId).resources.script.etag = 'e2';
+  const down = async () => {
+    throw new Error('down');
+  };
+  for (const [versions, options, problem] of [
+    [changed, {}, 'pinned-copy-script'],
+    [undefined, { readVersion: down }, 'pinned-lineage-refused'],
+    [undefined, { readListing: down }, 'secret-baseline-listing'],
+    [undefined, { readListing: async () => ({}) }, 'secret-baseline-listing'],
+  ])
+    assert.deepEqual(
+      await pinned(pin(), versions, options).then(({ answer, logs }) => ({
+        answer,
+        logs,
+      })),
+      {
+        answer: onUpload.versionId,
+        logs: [`Pinned upload not proven: ${problem}`],
+      }
+    );
+});
+
+/** The publisher, with the fixture Worker serving a recorded history. */
+function served(baseline, lineage) {
+  const { state, out, options } = harness();
+  const versions = history(lineage);
+  const fetchImpl = async (url, init) => {
+    const json = (result) => Response.json({ success: true, result });
+    if (url.endsWith('/versions?per_page=7'))
+      return json({
+        items: versions.map(({ id: versionId, number }) => ({
+          id: versionId,
+          number,
+        })),
+      });
+    const found = versions.find((entry) =>
+      url.endsWith(`/versions/${entry.id}`)
+    );
+    return found ? json(found) : options.fetchImpl(url, init);
+  };
+  const go = () =>
+    publish('learn', SHA, out, {
+      ...options,
+      fetchImpl,
+      requireMatchingOrigin: true,
+      config: {
+        ...SERVING_WORKERS.learn,
+        probes: [''],
+        handUploadedBaseline: baseline,
+      },
+    });
+  return { state, go };
+}
+
+test('the publisher replaces a pinned upload with a recorded history once', async () => {
+  const lineage = { ...onUpload, versionId: SERVING, until: Infinity };
+  const { state, go } = served(pin(lineage), lineage);
+  const receipt = await go();
+  assert.equal(receipt.outcome, 'published');
+  // The version that served stays the restore target.
+  assert.equal(receipt.rollbackVersion, SERVING);
+  const accepted = receipt.steps.find(
+    ({ step }) => step === 'hand-uploaded-baseline-accepted'
+  );
+  assert.equal(accepted.servingVersion, SERVING);
+  assert.equal(accepted.versionId, lineage.uploadId);
+  const writes = state.writes.length;
+  // The record does not name the new version.
+  await assert.rejects(go(), /origin does not prove the active Worker/);
+  assert.equal(state.writes.length, writes);
+});
+
+test('the publisher writes nothing without a valid pin and history', async () => {
+  const lineage = { ...onUpload, versionId: SERVING, until: Infinity };
+  for (const baseline of [
+    pin({ ...lineage, until: 0 }),
+    pin({ ...lineage, copyId: id(13) }),
+    pin(lineage, { lineage: undefined }),
+    pin(lineage, { reason: ' ' }),
+    pin(lineage, { commit: 'c'.repeat(40) }),
+  ]) {
+    const { state, go } = served(baseline, lineage);
+    await assert.rejects(go(), /origin does not prove the active Worker/);
+    assert.deepEqual(state.writes, []);
+  }
 });

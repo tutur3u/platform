@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { PINNED_LINEAGES } from './pinned-secret-lineage.mjs';
 import { resolveSatelliteUpstreamUrl } from './satellite-upload-gate.mjs';
 import { handUploadedBaselineAccepted } from './serving-workers-baseline.mjs';
 import {
@@ -445,6 +446,11 @@ test('marketing and workspace register explicit origins, probes and hand-uploade
     workspace.handUploadedBaseline.versionId,
     '2f109303-6d07-4e90-b26f-52e1b62523bd'
   );
+  assert.equal(
+    workspace.handUploadedBaseline.lineage,
+    PINNED_LINEAGES[workspace.worker]
+  );
+  assert.equal(marketing.handUploadedBaseline.lineage, undefined);
 
   const workflow = readFileSync(
     new URL(

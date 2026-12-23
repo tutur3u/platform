@@ -317,6 +317,35 @@ test('a version-only hand-uploaded pin matches the deployment readback, not buil
   assert.equal(step?.live, LIVE);
 });
 
+test('a failed release goes back to a hand upload only when its commit is known', async () => {
+  const baseline = { versionId: SERVING, reason: 'hand upload' };
+  for (const [commit, error, left] of [
+    [LIVE, /did not serve$/, SERVING],
+    [
+      undefined,
+      /did not serve.*a hand upload and its source is unknown/,
+      CANDIDATE,
+    ],
+  ]) {
+    const { state, out, options } = harness({ assignThrows: true });
+    await assert.rejects(
+      publish('learn', SHA, out, {
+        ...options,
+        requireMatchingOrigin: true,
+        config: {
+          ...SERVING_WORKERS.learn,
+          probes: [''],
+          handUploadedBaseline: { ...baseline, commit },
+        },
+      }),
+      error
+    );
+    assert.deepEqual(state.deployment.versions, [
+      { version_id: left, percentage: 100 },
+    ]);
+  }
+});
+
 test('a version-only pin still needs a build commit for the source decision', () => {
   const baseline = {
     versionId: SERVING,
