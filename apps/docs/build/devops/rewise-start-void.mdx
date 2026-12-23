@@ -55,7 +55,7 @@ and a fresh restore in workerd, and uploads
 | Static assets binding | `ASSETS` (`dist/client`, `run_worker_first`) |
 | Build command | `VITE_REWISE_NATIVE_PROFILE=production bun run --cwd apps/rewise build:cloudflare` |
 | Binding | `ABUSE_GUARD` → service `tuturuuu-abuse-guard` |
-| Secrets (names) | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `TUTURUUU_APP_COORDINATION_SECRET`, `ABUSE_GUARD_KEY_PEPPER`; optional `ENCRYPTION_MASTER_KEY` (the same value as Web), without which Rewise writes no event text in an encrypted workspace and withholds the text of its events; signed-in chats change events through Calendar, which requires the key |
+| Secrets (names) | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `TUTURUUU_APP_COORDINATION_SECRET`, `ABUSE_GUARD_KEY_PEPPER`; optional `ENCRYPTION_MASTER_KEY` (the same value as Web), without which Rewise writes no event text in an encrypted workspace and withholds the text of its events; a chat sends event changes to Calendar, which checks them itself and may refuse |
 | Vars | `ABUSE_GUARD_FAMILIES=proxy`, optional `ABUSE_GUARD_TIMEOUT_MS`, `NEXT_PUBLIC_APP_URL=https://rewise.tuturuuu.com`, `NEXT_PUBLIC_WEB_APP_URL=https://tuturuuu.com` |
 | Abuse guard | The abuse guard is optional: with none of `ABUSE_GUARD_KEY_PEPPER`, `ABUSE_GUARD_FAMILIES`, `ABUSE_GUARD_BACKEND` and the Upstash names set, the Worker skips the guard and logs the names once per isolate. Setting any of them requires a complete configuration, and the Worker refuses to serve otherwise. |
 | Optional AI keys | the provider keys listed in `env.example`, as secrets on the Worker |

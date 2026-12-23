@@ -1,8 +1,8 @@
 // Names only: a Worker missing any of these refuses to serve rather than run
 // on a fallback. Values are never read beyond a presence check, never logged.
 // ENCRYPTION_MASTER_KEY is optional: without it this Worker writes no event
-// text in an encrypted workspace and withholds the text of its events. Signed-in
-// chats change events through Calendar, which requires the key.
+// text in an encrypted workspace and withholds the text of its events. A chat
+// sends event changes to Calendar, which checks them itself and may refuse.
 export const REQUIRED_SECRETS = [
   'NEXT_PUBLIC_SUPABASE_URL',
   'NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY',
