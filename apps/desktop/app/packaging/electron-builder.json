@@ -20,6 +20,7 @@
       "schemes": ["com.tuturuuu.desktop"]
     }
   ],
+  "afterPack": "./packaging/compiled-code.mjs",
   "electronFuses": {
     "runAsNode": false,
     "enableCookieEncryption": true,

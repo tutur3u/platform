@@ -10,6 +10,7 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
+import afterPack from '../../apps/desktop/app/packaging/compiled-code.mjs';
 import {
   assertInfo,
   DATA_NAME,
@@ -80,8 +81,10 @@ const signature = {
 };
 
 const FUSE_MARK = 'dL7pKGdnNz796PbbjQWNKmHXBZaB9tsX';
+/** What `compiled-code.mjs` leaves in the program. */
+const CLOSED = '\0Disabled by NODE_COMPILE_CACHE\0';
 const fuses = (states, version = 1) =>
-  `${FUSE_MARK}${String.fromCharCode(version, states.length)}${states}`;
+  `${FUSE_MARK}${String.fromCharCode(version, states.length)}${states}${CLOSED}`;
 const FUSES = fuses('010011001');
 
 async function verifyHelper(
@@ -166,6 +169,61 @@ test('a weak signature of the database module stops the release', async () => {
       ),
       /our team/u
     );
+});
+
+test('an app that would take compiled code from others stops the release', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'nightly-'));
+  const framework =
+    'Contents/Frameworks/Electron Framework.framework/Versions/A/Electron Framework';
+  const context = {
+    appOutDir: root,
+    electronPlatformName: 'darwin',
+    packager: { appInfo: { productFilename: PRODUCT }, executableName: 'app' },
+  };
+  const pack = async (program, change = {}) => {
+    const { electronPlatformName: platform } = { ...context, ...change };
+    const path =
+      platform === 'darwin'
+        ? join(root, `${PRODUCT}.app`, framework)
+        : join(root, 'app');
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(path, program, 'latin1');
+    await afterPack({ ...context, ...change });
+    return readFile(path, 'latin1');
+  };
+  const check = (program) => verifyHelper({}, '', '(Renderer).app', program);
+  const name = 'NODE_DISABLE_COMPILE_CACHE';
+  const alone = `\0${name}\0`;
+  const message = `Disabled by ${name}\0`;
+  const switches = FUSES.replace(CLOSED, '');
+  const electron = `${switches}\0NODE_COMPILE_CACHE\0${alone}${message}end`;
+  try {
+    // The packager really calls it, and before it signs the program again.
+    assert.equal(builder.afterPack, './packaging/compiled-code.mjs');
+    const packed = await pack(electron);
+    await check(packed);
+    // Nothing else moved: the program has the same length and the same end.
+    assert.equal(packed.length, electron.length);
+    assert.equal(packed.split('NODE_COMPILE_CACHE\0').length, 4);
+    assert.ok(packed.startsWith(switches) && packed.endsWith('\0end'));
+    for (const program of [electron, switches, packed + alone])
+      await assert.rejects(check(program), /compiled code/u);
+    for (const program of [
+      switches,
+      `${switches}${message}`,
+      `${switches}${alone}`,
+      electron + alone,
+      electron + message,
+      `${electron}${name}\0`,
+      packed,
+    ])
+      await assert.rejects(pack(program), /program has changed/u);
+    const linux = { electronPlatformName: 'linux' };
+    assert.ok(!(await pack(`${switches}${message}`, linux)).includes(name));
+    await assert.rejects(pack(electron, linux), /program has changed/u);
+  } finally {
+    await rm(root, { recursive: true });
+  }
 });
 
 test('one changed switch inside Electron stops the release', async () => {

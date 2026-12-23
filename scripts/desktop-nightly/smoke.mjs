@@ -1,8 +1,8 @@
 // Usage: smoke.mjs APP REPLACEMENT NEW_FOLDER [APP_ARGUMENT...]
 // Starts the app and checks that it opens no website by itself, that its
 // planner stays closed because this test passes an argument, that the sign-in
-// page opens when asked for, and that the stored session survives a restart
-// and an update. REPLACEMENT is moved over APP, as macOS does for an update.
+// page opens when asked for, that nobody can hand it compiled code, and that
+// the stored session survives a restart and an update. REPLACEMENT is moved over APP, as macOS does for an update.
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
@@ -21,6 +21,7 @@ const extra = process.argv.slice(5);
 const ORIGIN = 'https://tuturuuu.com';
 const MESSAGE_URL = 'tuturuuu-app://this-mac/message';
 const COOKIE = 'desktop_smoke';
+const compiled = join(output, 'compiled');
 
 async function within(seconds, what, probe) {
   const end = Date.now() + seconds * 1000;
@@ -60,7 +61,10 @@ async function start() {
   const child = spawn(
     join(app, 'Contents/MacOS', PRODUCT),
     ['--remote-debugging-port=0', ...extra],
-    { stdio: ['ignore', 'inherit', 'pipe'] }
+    {
+      env: { ...process.env, NODE_COMPILE_CACHE: compiled },
+      stdio: ['ignore', 'inherit', 'pipe'],
+    }
   );
   const exited = once(child, 'exit');
   exited.catch(() => {});
@@ -185,6 +189,16 @@ async function assertStored(send) {
     throw new Error('The stored session is gone');
 }
 
+/**
+ * Node would write here while the app quits, and read from here at the next
+ * start, before the app's first line.
+ */
+async function assertNoCompiledCode() {
+  const files = await readdir(compiled).catch(() => []);
+  if (files.length) throw new Error('Node uses a folder that a variable names');
+  console.log('PASS a variable cannot name a folder for compiled code');
+}
+
 /** The sign-in depends on both, so a new app name must not change them. */
 async function assertDataPlaces() {
   execFileSync(
@@ -232,6 +246,7 @@ await session(
     await assertStored(send);
   }
 );
+await assertNoCompiledCode();
 await assertDataPlaces();
 console.log('PASS the data keeps its folder and its keychain entry');
 await session('keeps the session after a restart', assertStored);

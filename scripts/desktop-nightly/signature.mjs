@@ -64,7 +64,8 @@ const FUSES = [
 /**
  * The start check of the planner runs inside the app, so whoever changes the
  * app can remove it. These switches keep foreign code out before that. The
- * packager sets them, and this reads what is really in the finished app.
+ * packager sets them, and this reads what is really in the finished app, also
+ * the change that `packaging/compiled-code.mjs` made.
  */
 export async function assertFuses(app) {
   const program = await readFile(join(app, FRAMEWORK));
@@ -84,6 +85,11 @@ export async function assertFuses(app) {
     throw new Error(
       `Unexpected switches in Electron: ${found.join() || 'none'}`
     );
+  if (
+    program.includes('NODE_DISABLE_COMPILE_CACHE') ||
+    !program.includes('Disabled by NODE_COMPILE_CACHE\0')
+  )
+    throw new Error('Electron would take compiled code from other folders');
 }
 
 /**

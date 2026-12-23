@@ -116,5 +116,9 @@ tests one commit of `main`; `scripts/desktop-nightly/` holds its steps. Raise
 and publishes nothing. `contents.mjs` lists what the app may hold: our files in
 the archive, and beside it only the program of the encrypted database.
 
+While packing, `packaging/compiled-code.mjs` changes one name inside Electron, so
+that nobody can hand the app compiled code through `NODE_COMPILE_CACHE`. If an
+update of Electron moves that name, the build stops; look at the new program then.
+
 Release signing uses `packaging/entitlements.mac.plist`; without the camera and
 microphone entitlements, macOS blocks both under the hardened runtime.
