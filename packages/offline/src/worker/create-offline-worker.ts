@@ -66,6 +66,36 @@ function isUnderPrefix(pathname: string, prefixes: readonly string[]) {
 }
 
 /**
+ * API answers and optimized images, at the origin root or under an app mount
+ * (`/api/...`, `/inventory/api/...`, `/lms/learn/api/...`).
+ */
+const UNSTORED_PATH = /^(?:\/[^/]+){0,2}\/(?:api|_next\/image)(?:\/|$)/u;
+
+/** Hashed build output (also under a route family's asset base) and app icons. */
+const PUBLIC_ASSET_PATH =
+  /^\/(?:(?:_f\/[^/]+\/)?_next\/static\/|(?:android-chrome-\d+x\d+|apple-touch-icon|favicon[^/]*)\.(?:png|ico|svg)$)/u;
+
+const LOGOUT_PATH = /\/api\/(?:auth|v1\/auth\/accounts)\/logout\/?$/u;
+/** Switching, removing or signing out saved accounts; `current` only edits one. */
+const ACCOUNT_CHANGE_PATH =
+  /\/api\/v1\/auth\/accounts\/(?!current\/?$)[^/]+\/?$/u;
+
+/**
+ * Runtime caches hold only public answers. A redirected or opaque answer hides
+ * the headers of the file it came from, so it is never stored either.
+ */
+function mayStore(request: Request, response: Response) {
+  return (
+    response.ok &&
+    !response.redirected &&
+    !UNSTORED_PATH.test(new URL(request.url).pathname) &&
+    !/(?:^|[\s,])(?:no-store|private)(?:$|[\s,=])/iu.test(
+      response.headers.get('Cache-Control') ?? ''
+    )
+  );
+}
+
+/**
  * Cache Storage is writable by any script on the origin, so a cached page
  * could carry headers that change how the browser groups or trusts the
  * document (`Cross-Origin-Opener-Policy` matching a mounted app's, for
@@ -111,7 +141,7 @@ async function fetchAndCache(
   const response = await fetch(request);
 
   if (maxEntries === 0) return response;
-  if (response.ok || response.type === 'opaque') {
+  if (mayStore(request, response)) {
     const cacheResponse = response.clone();
     const retain = async () => {
       try {
@@ -308,8 +338,12 @@ export class TuturuuuServiceWorker {
       // navigation preload enabled the browser discards the unused preload
       // response and may request the page twice; that cost is accepted over
       // handing a strict mount any response this worker produced.
-      if (this.refusesScope() || this.isStrictlyBypassedPath(fetchEvent))
-        return;
+      if (this.refusesScope()) return;
+      // Mounted apps this worker controls sign out through these paths too, so
+      // this runs before the bypass checks. The request is handled as usual.
+      if (this.changesAccount(fetchEvent.request))
+        fetchEvent.waitUntil(this.clearRuntimeCache());
+      if (this.isStrictlyBypassedPath(fetchEvent)) return;
       const response = this.handleFetch(fetchEvent);
       if (response) {
         fetchEvent.respondWith(response);
@@ -368,8 +402,8 @@ export class TuturuuuServiceWorker {
 
   private async activate() {
     if (this.refusesScope()) return;
-    if (this.maxRuntimeCacheEntries === 0)
-      await caches.delete(this.runtimeCacheName);
+    // Each worker version starts with an empty runtime cache.
+    await this.clearRuntimeCache();
     // Other apps on the same origin keep their caches; only this namespace is pruned.
     const names = await caches.keys();
     await Promise.all(
@@ -389,6 +423,24 @@ export class TuturuuuServiceWorker {
 
     if (this.clientsClaim) {
       await self.clients.claim();
+    }
+  }
+
+  private changesAccount(request: Request) {
+    const url = new URL(request.url);
+    return (
+      url.origin === self.location.origin &&
+      (LOGOUT_PATH.test(url.pathname) ||
+        (request.method !== 'GET' && ACCOUNT_CHANGE_PATH.test(url.pathname)))
+    );
+  }
+
+  private async clearRuntimeCache() {
+    try {
+      await caches.delete(this.runtimeCacheName);
+      cacheRecency.delete(this.runtimeCacheName);
+    } catch (error) {
+      console.warn('[offline] Could not clear the runtime cache.', error);
     }
   }
 
@@ -456,6 +508,8 @@ export class TuturuuuServiceWorker {
     if (this.precacheUrls.has(url.href)) {
       return runStrategy('cache-first', request, this.precacheName);
     }
+    if (request.mode !== 'navigate' && UNSTORED_PATH.test(url.pathname))
+      return null;
     const rule = this.additionalCaching.find((candidate) =>
       matchesRule(candidate, request, url)
     );
@@ -475,13 +529,8 @@ export class TuturuuuServiceWorker {
       return this.handleNavigation(event);
     }
 
-    const publicAsset =
-      url.pathname.startsWith('/_next/static/') ||
-      /^\/(?:android-chrome-\d+x\d+|apple-touch-icon|favicon[^/]*)\.(?:png|ico|svg)$/.test(
-        url.pathname
-      );
     if (
-      (!this.staticAssetsOnly || publicAsset) &&
+      (!this.staticAssetsOnly || PUBLIC_ASSET_PATH.test(url.pathname)) &&
       url.origin === self.location.origin &&
       ['font', 'image', 'script', 'style', 'worker'].includes(
         request.destination

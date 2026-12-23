@@ -50,5 +50,70 @@ const worker = createOfflineWorker({
   // serving version no longer has. Pages always come from the network; only
   // the precached offline page answers a failed navigation.
   cacheNavigations: false,
+  // Only build assets and app icons are stored.
+  staticAssetsOnly: true,
 });
 worker.addEventListeners();
+
+/** Storage names this app no longer uses, matched exactly. */
+const RETIRED_CACHE_NAMES = new Set([
+  'apis',
+  'cross-origin',
+  'google-fonts-stylesheets',
+  'google-fonts-webfonts',
+  'next-data',
+  'next-image',
+  'next-static-js-assets',
+  'others',
+  'pages',
+  'pages-rsc',
+  'pages-rsc-prefetch',
+  'static-audio-assets',
+  'static-data-assets',
+  'static-font-assets',
+  'static-image-assets',
+  'static-js-assets',
+  'static-style-assets',
+  'static-video-assets',
+]);
+const RETIRED_PRECACHE_PREFIX = 'serwist-precache-';
+const RETIRED_DATABASE = 'serwist-expiration';
+const DATABASE_REMOVAL_LIMIT_MS = 3000;
+
+/** Never rejects: a failed or slow cleanup must not stop activation. */
+async function removeRetiredStorage() {
+  try {
+    const names = (await caches.keys()).filter(
+      (name) =>
+        RETIRED_CACHE_NAMES.has(name) ||
+        name.startsWith(RETIRED_PRECACHE_PREFIX)
+    );
+    const results = await Promise.allSettled(
+      names.map((name) => caches.delete(name))
+    );
+    for (const result of results) {
+      if (result.status === 'rejected')
+        console.warn('[offline] Could not remove a cache.', result.reason);
+    }
+  } catch (error) {
+    console.warn('[offline] Could not list caches.', error);
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await new Promise<void>((resolve) => {
+      // Page requests wait for activation, so this wait is limited.
+      timer = setTimeout(resolve, DATABASE_REMOVAL_LIMIT_MS);
+      const request = indexedDB.deleteDatabase(RETIRED_DATABASE);
+      // A blocked deletion finishes by itself once the last user closes it.
+      request.onsuccess = request.onerror = request.onblocked = () => resolve();
+    });
+  } catch (error) {
+    console.warn('[offline] Could not remove a database.', error);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+self.addEventListener('activate', (event) => {
+  (event as ExtendableEvent).waitUntil(removeRetiredStorage());
+});

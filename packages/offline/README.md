@@ -23,6 +23,18 @@ runtime entries. Web keeps the default `tuturuuu-offline`, its original cache
 names, so existing installs keep their caches. Changing an app's namespace
 leaves its old caches behind on that origin.
 
+## What the worker stores
+
+The precache holds the public files an app lists. The runtime cache holds only
+successful, direct answers that are not marked `no-store` or `private`, and
+never anything under `/api/` or `/_next/image`, at the origin root or under an
+app mount. Custom `additionalCaching` rules follow the same limits. Set
+`staticAssetsOnly: true` to keep only hashed build assets and app icons; Web,
+Tasks and Calendar all do.
+
+The runtime cache is emptied when a new worker version activates and when a
+page signs out or changes account. The precached offline page stays.
+
 Do not add Serwist packages directly to applications. Extend the internal rule
 types and runtime here so cache behavior remains reviewable, testable, and
 versioned with the platform.
