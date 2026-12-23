@@ -37,6 +37,10 @@ export interface WorkspaceUser {
 
 export interface WorkspaceUserAttendance {
   date: string;
+  /** The lesson the mark belongs to; null for a mark on the day itself. */
+  session_id?: string | null;
+  /** The day's lesson marks replace this mark, so calendars leave it out. */
+  superseded?: boolean;
   status: string;
   groups?: {
     id: string;

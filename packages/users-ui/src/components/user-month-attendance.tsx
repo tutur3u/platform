@@ -23,6 +23,7 @@ import { useRouter } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { useUserStatusLabels } from '../hooks/use-user-status-labels';
+import { attendanceClasses } from '../lib/attendance-day';
 import { contactsApiPath } from '../lib/contacts-api';
 import { AttendanceDialog } from './attendance-dialogue';
 
@@ -76,6 +77,7 @@ export default function UserMonthAttendance({
   const {
     isPending,
     isError,
+    isPlaceholderData,
     data: queryData,
     refetch,
   } = useQuery({
@@ -114,27 +116,23 @@ export default function UserMonthAttendance({
     refetchOnWindowFocus: false,
   });
 
-  const baseData = {
-    ...initialUser,
-    attendance: queryData?.attendance || [],
-  };
-
-  const filteredAttendance = useMemo(() => {
-    const attendance = baseData.attendance;
-    if (!defaultIncludedGroups || defaultIncludedGroups.length === 0)
-      return attendance;
-
-    return attendance.filter((entry) => {
-      const groups = entry.groups as
-        | { id: string; name: string }
-        | Array<{ id: string; name: string }>
-        | null
-        | undefined;
-      if (!groups) return false;
-      const arr = Array.isArray(groups) ? groups : [groups];
-      return arr.some((g) => defaultIncludedGroups.includes(g.id));
-    });
-  }, [baseData.attendance, defaultIncludedGroups]);
+  const allMarks = queryData?.attendance;
+  const marks = useMemo(
+    () =>
+      (allMarks ?? []).filter(
+        (mark) =>
+          !defaultIncludedGroups?.length ||
+          attendanceClasses(mark).some(({ id }) =>
+            defaultIncludedGroups.includes(id)
+          )
+      ),
+    [allMarks, defaultIncludedGroups]
+  );
+  // The calendar shows a lesson's own mark, not a second one for the same day.
+  const shownMarks = useMemo(
+    () => marks.filter((mark) => !mark.superseded),
+    [marks]
+  );
 
   const data: WorkspaceUser & {
     attendance: WorkspaceUserAttendance[];
@@ -145,8 +143,8 @@ export default function UserMonthAttendance({
     isGuest?: boolean;
     href?: string;
   } = {
-    ...baseData,
-    attendance: filteredAttendance,
+    ...initialUser,
+    attendance: shownMarks,
   };
 
   const handlePrev = async () =>
@@ -182,60 +180,19 @@ export default function UserMonthAttendance({
     date.getMonth() === currentDate.getMonth() &&
     date.getFullYear() === currentDate.getFullYear();
 
-  const isDateAttended = (user: Partial<WorkspaceUser>, currentDate: Date) =>
-    user.attendance?.some((attendance) => {
-      const attendanceDate = new Date(attendance.date);
-      return (
-        attendanceDate.getDate() === currentDate.getDate() &&
-        attendanceDate.getMonth() === currentDate.getMonth() &&
-        attendanceDate.getFullYear() === currentDate.getFullYear() &&
-        attendance.status === 'PRESENT'
-      );
-    });
-
-  const isDateAbsent = (user: Partial<WorkspaceUser>, currentDate: Date) =>
-    user.attendance?.some((attendance) => {
-      const attendanceDate = new Date(attendance.date);
-      return (
-        attendanceDate.getDate() === currentDate.getDate() &&
-        attendanceDate.getMonth() === currentDate.getMonth() &&
-        attendanceDate.getFullYear() === currentDate.getFullYear() &&
-        attendance.status === 'ABSENT'
-      );
-    });
-
-  function getAttendanceGroupNames(
-    date: Date,
-    attendanceData: WorkspaceUserAttendance[]
-  ): string[] {
-    if (!attendanceData) return [];
-
-    const filteredAttendance = attendanceData.filter((attendance) => {
-      const attendanceDate = new Date(attendance.date);
-      return (
-        attendanceDate.getDate() === date.getDate() &&
-        attendanceDate.getMonth() === date.getMonth() &&
-        attendanceDate.getFullYear() === date.getFullYear()
-      );
-    });
-
-    const uniqueGroups = filteredAttendance.reduce(
-      (acc, curr) => {
-        Array.isArray(curr.groups)
-          ? curr.groups.forEach((group) => {
-              if (!acc.some((g) => g.id === group.id)) {
-                acc.push(group);
-              }
-            })
-          : curr.groups && acc.push(curr.groups);
-
-        return acc;
-      },
-      [] as { id: string; name: string }[]
-    );
-
-    return uniqueGroups.map((group) => group.name);
-  }
+  const marksOn = (date: Date, from: WorkspaceUserAttendance[] = shownMarks) => {
+    const day = format(date, 'yyyy-MM-dd');
+    return from.filter((mark) => mark.date.slice(0, 10) === day);
+  };
+  const hasStatus = (date: Date, status: string) =>
+    marksOn(date).some((mark) => mark.status === status);
+  const getAttendanceGroupNames = (date: Date) => [
+    ...new Map(
+      marksOn(date)
+        .flatMap(attendanceClasses)
+        .map(({ id, name }) => [id, name])
+    ).values(),
+  ];
 
   const differentGroups = data?.attendance
     ?.reduce((acc: { id: string; name: string }[], attendance) => {
@@ -248,33 +205,14 @@ export default function UserMonthAttendance({
 
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [selectedDate, setSelectedDate] = useState<Date | null>(null);
-  const [currentStatus, setCurrentStatus] = useState<
-    'PRESENT' | 'ABSENT' | null
-  >(null);
 
   const today = startOfDay(new Date());
 
   const handleDateClick = (date: Date) => {
+    // Until this month's marks arrive, a marked lesson would look unmarked.
+    if (isPending || isPlaceholderData) return;
     if (!isAfter(date, today)) {
       setSelectedDate(date);
-
-      // Find the attendance record for the selected date
-      const attendanceRecord = data.attendance?.find((attendance) => {
-        const attendanceDate = new Date(attendance.date);
-        return (
-          attendanceDate.getDate() === date.getDate() &&
-          attendanceDate.getMonth() === date.getMonth() &&
-          attendanceDate.getFullYear() === date.getFullYear()
-        );
-      });
-
-      // Set the current status and group ID if an attendance record exists
-      if (attendanceRecord) {
-        setCurrentStatus(attendanceRecord.status as 'PRESENT' | 'ABSENT');
-      } else {
-        setCurrentStatus(null);
-      }
-
       setIsDialogOpen(true);
     }
   };
@@ -282,7 +220,6 @@ export default function UserMonthAttendance({
   const handleDialogClose = () => {
     setIsDialogOpen(false);
     setSelectedDate(null);
-    setCurrentStatus(null);
   };
 
   const handleAttendanceUpdated = () => {
@@ -396,6 +333,14 @@ export default function UserMonthAttendance({
                         ).length
                       }
                     </span>{' '}
+                    +{' '}
+                    <span className="text-dynamic-yellow">
+                      {
+                        data.attendance.filter(
+                          (attendance) => attendance.status === 'LATE'
+                        ).length
+                      }
+                    </span>{' '}
                     ={' '}
                     <span className="text-blue-500 dark:text-blue-300">
                       {data.attendance.length}
@@ -471,7 +416,11 @@ export default function UserMonthAttendance({
                         </div>
                       );
 
-                    if (!isDateAttended(data, day) && !isDateAbsent(data, day))
+                    if (
+                      !['PRESENT', 'ABSENT', 'LATE'].some((status) =>
+                        hasStatus(day, status)
+                      )
+                    )
                       return (
                         <button
                           type="button"
@@ -497,11 +446,11 @@ export default function UserMonthAttendance({
                               type="button"
                               onClick={() => handleDateClick(day)}
                               className={`flex flex-none cursor-pointer justify-center rounded border p-2 font-semibold transition duration-300 md:rounded-lg ${
-                                isDateAttended(data, day)
+                                hasStatus(day, 'PRESENT')
                                   ? 'border-green-500/30 bg-green-500/10 text-green-600 dark:border-green-300/20 dark:bg-green-300/20 dark:text-green-300'
-                                  : isDateAbsent(data, day)
+                                  : hasStatus(day, 'ABSENT')
                                     ? 'border-red-500/30 bg-red-500/10 text-red-600 dark:border-red-300/20 dark:bg-red-300/20 dark:text-red-300'
-                                    : 'bg-foreground/5 text-foreground/40 dark:bg-foreground/10'
+                                    : 'border-dynamic-yellow/30 bg-dynamic-yellow/15 text-dynamic-yellow'
                               }`}
                             >
                               {day.getDate()}
@@ -510,10 +459,7 @@ export default function UserMonthAttendance({
 
                           <TooltipContent>
                             {/* Display group name for current day */}
-                            {getAttendanceGroupNames(
-                              day,
-                              data.attendance || []
-                            ).map((groupName, idx) => (
+                            {getAttendanceGroupNames(day).map((groupName, idx) => (
                               <div
                                 key={groupName + idx}
                                 className="flex items-center gap-1"
@@ -535,8 +481,9 @@ export default function UserMonthAttendance({
                 <AttendanceDialog
                   wsId={wsId}
                   isOpen={isDialogOpen}
-                  currentStatus={currentStatus}
                   date={selectedDate}
+                  groupIds={defaultIncludedGroups}
+                  marks={marksOn(selectedDate, marks)}
                   user={data}
                   onAttendanceUpdated={handleAttendanceUpdated}
                   onClose={handleDialogClose}

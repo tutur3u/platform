@@ -21,24 +21,6 @@ interface Props {
   sessionsByDate: Map<string, WorkspaceUserGroupSession[]>;
 }
 
-function formatSessionTimeRange(
-  session: WorkspaceUserGroupSession,
-  locale: string
-) {
-  const start = new Intl.DateTimeFormat(locale, {
-    hour: '2-digit',
-    minute: '2-digit',
-    timeZone: session.startTimezone || 'Asia/Ho_Chi_Minh',
-  });
-  const end = new Intl.DateTimeFormat(locale, {
-    hour: '2-digit',
-    minute: '2-digit',
-    timeZone:
-      session.endTimezone || session.startTimezone || 'Asia/Ho_Chi_Minh',
-  });
-  return `${start.format(new Date(session.startsAt))} - ${end.format(new Date(session.endsAt))}`;
-}
-
 export function GroupAttendanceCalendar({
   calendarMonth,
   currentDate,

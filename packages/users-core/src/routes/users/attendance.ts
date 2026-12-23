@@ -2,6 +2,7 @@ import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { getPermissions } from '@tuturuuu/utils/workspace-helper';
 import { NextResponse } from 'next/server';
 import { buildPostgrestRateLimitResponse } from '../../lib/postgrest-rate-limit';
+import { listCountedMarks } from '../../lib/user-groups/counted-marks';
 import { getUserGroupRoutePermissions } from '../../lib/user-groups/route-auth';
 
 export interface UserAttendanceParams {
@@ -73,7 +74,7 @@ export async function handleGetUserAttendanceRequest(
   let query = sbAdmin
     .from('user_group_attendance')
     .select(
-      'date, session_id, status, groups:workspace_user_groups!inner(id, name)'
+      'date, group_id, session_id, status, groups:workspace_user_groups!inner(id, name)'
     )
     .eq('user_id', userId)
     .eq('groups.ws_id', wsId)
@@ -90,5 +91,23 @@ export async function handleGetUserAttendanceRequest(
       { status: 500 }
     );
   }
-  return NextResponse.json({ attendance: data ?? [] });
+  const marks = data ?? [];
+  try {
+    const counted = new Set(await listCountedMarks(sbAdmin, wsId, marks));
+    return NextResponse.json({
+      attendance: marks.map((mark) =>
+        counted.has(mark) ? mark : { ...mark, superseded: true }
+      ),
+    });
+  } catch (error) {
+    console.error('Error fetching lessons for user attendance', {
+      error,
+      userId,
+      wsId,
+    });
+    return NextResponse.json(
+      { message: 'Error fetching attendance' },
+      { status: 500 }
+    );
+  }
 }

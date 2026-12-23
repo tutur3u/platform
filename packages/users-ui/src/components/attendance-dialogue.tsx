@@ -1,6 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
-import { listWorkspaceUserGroups } from '@tuturuuu/internal-api/user-groups';
-import type { WorkspaceUser } from '@tuturuuu/types/primitives/WorkspaceUser';
+import type {
+  WorkspaceUser,
+  WorkspaceUserAttendance,
+} from '@tuturuuu/types/primitives/WorkspaceUser';
 import { Button } from '@tuturuuu/ui/button';
 import {
   Dialog,
@@ -10,18 +12,19 @@ import {
   DialogTitle,
 } from '@tuturuuu/ui/dialog';
 import { useToast } from '@tuturuuu/ui/hooks/use-toast';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@tuturuuu/ui/select';
+import { cn } from '@tuturuuu/utils/format';
 import { resolveUserDisplayName } from '@tuturuuu/utils/name-helper';
 import { format } from 'date-fns';
 import { useLocale, useTranslations } from 'next-intl';
-import { useEffect, useState } from 'react';
+import { useMemo, useState } from 'react';
+import {
+  type AttendanceDayRow,
+  buildAttendanceDayRows,
+  loadAttendanceDay,
+  type SelectableAttendanceStatus,
+} from '../lib/attendance-day';
 import { contactsApiPath } from '../lib/contacts-api';
+import { formatSessionTimeRange } from './group-attendance-utils';
 
 interface AttendanceDialogProps {
   wsId: string;
@@ -30,7 +33,10 @@ interface AttendanceDialogProps {
   date: Date;
   user: WorkspaceUser;
   onAttendanceUpdated: () => void;
-  currentStatus: 'PRESENT' | 'ABSENT' | null;
+  /** The person's marks on this day. */
+  marks: WorkspaceUserAttendance[];
+  /** Limits the dialog to the page's own classes. */
+  groupIds?: string[];
 }
 
 export function AttendanceDialog({
@@ -40,75 +46,117 @@ export function AttendanceDialog({
   date,
   user,
   onAttendanceUpdated,
-  currentStatus,
+  marks,
+  groupIds,
 }: AttendanceDialogProps) {
   const t = useTranslations();
+  const tAttendance = useTranslations('ws-user-group-attendance');
   const locale = useLocale();
+  const { toast } = useToast();
+  const dateStr = format(date, 'yyyy-MM-dd');
 
-  const [loading, setLoading] = useState(false);
-  const [selectedGroupId, setSelectedGroupId] = useState<string | undefined>();
-  const [status, setStatus] = useState<'PRESENT' | 'ABSENT' | null>(
-    currentStatus
-  );
+  const [saving, setSaving] = useState(false);
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [choice, setChoice] = useState<{
+    key: string;
+    status: SelectableAttendanceStatus;
+  } | null>(null);
 
-  const groupsQuery = useQuery({
-    queryKey: ['workspaces', wsId, 'users', user.id, 'groups'],
-    queryFn: async (): Promise<{
-      data: Array<{ id: string; name: string | null }>;
-      count: number;
-    }> => listWorkspaceUserGroups(wsId, { userId: user.id }),
+  const dayQuery = useQuery({
+    queryKey: [
+      'workspaces',
+      wsId,
+      'users',
+      user.id,
+      'attendance-day',
+      dateStr,
+      groupIds?.slice().sort() ?? null,
+    ],
+    queryFn: () =>
+      loadAttendanceDay({ date: dateStr, groupIds, userId: user.id, wsId }),
+    refetchOnWindowFocus: false,
   });
 
-  const { toast } = useToast();
+  const rows = useMemo(
+    () =>
+      dayQuery.data
+        ? buildAttendanceDayRows({ ...dayQuery.data, marks })
+        : undefined,
+    [dayQuery.data, marks]
+  );
+  const editableRows = rows?.filter(({ editing }) => editing !== 'none') ?? [];
+  // Several lessons: the person chooses, nothing is assumed.
+  const selected =
+    editableRows.find(({ key }) => key === selectedKey) ??
+    (editableRows.length === 1 ? editableRows[0]! : null);
+  const status =
+    selected && choice?.key === selected.key
+      ? choice.status
+      : (selected?.status ?? null);
+  const canSave =
+    !!selected && !saving && (selected.editing !== 'clear' || status === null);
 
-  useEffect(() => {
-    setSelectedGroupId(groupsQuery?.data?.data?.[0]?.id);
-    setStatus(currentStatus);
-  }, [groupsQuery?.data?.data, currentStatus]);
+  const statusLabels = {
+    ABSENT: t('ws-user-attendance.absent'),
+    LATE: tAttendance('late'),
+    PRESENT: t('ws-user-attendance.present'),
+  };
+  const statusOptions: Array<{
+    label: string;
+    value: SelectableAttendanceStatus;
+  }> = [
+    { label: statusLabels.PRESENT, value: 'PRESENT' },
+    { label: statusLabels.ABSENT, value: 'ABSENT' },
+    { label: statusLabels.LATE, value: 'LATE' },
+    { label: tAttendance('summary_not_marked'), value: null },
+  ];
+
+  const lessonLabel = ({ editing, lesson, sessionId }: AttendanceDayRow) => {
+    if (editing === 'clear') return tAttendance('mark_without_lesson');
+    if (!lesson)
+      return sessionId === null ? tAttendance('no_session_for_day') : null;
+    return [
+      formatSessionTimeRange(lesson, locale),
+      lesson.title,
+      editing === 'none' ? tAttendance('cancelled_session') : null,
+    ]
+      .filter(Boolean)
+      .join(' · ');
+  };
 
   const handleSubmit = async () => {
-    setLoading(true);
+    if (!selected || !canSave) return;
+    setSaving(true);
 
-    if (!selectedGroupId) {
-      setLoading(false);
+    try {
+      const res = await fetch(
+        contactsApiPath(
+          `/api/v1/workspaces/${wsId}/user-groups/${selected.groupId}/attendance`
+        ),
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify([
+            {
+              user_id: user.id,
+              status: status ?? 'NONE',
+              date: dateStr,
+              session_id: selected.sessionId,
+            },
+          ]),
+        }
+      );
+      if (!res.ok) throw new Error(`Attendance save failed: ${res.status}`);
+    } catch (error) {
+      console.error('Error updating attendance:', error);
+      toast({ title: tAttendance('save_error'), variant: 'destructive' });
+      setSaving(false);
       return;
     }
 
-    const dateStr = format(date, 'yyyy-MM-dd');
-
-    const res = await fetch(
-      contactsApiPath(
-        `/api/v1/workspaces/${wsId}/user-groups/${selectedGroupId}/attendance`
-      ),
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify([
-          {
-            user_id: user.id,
-            status: status || 'NONE',
-            date: dateStr,
-          },
-        ]),
-      }
-    );
-
-    if (!res.ok) {
-      const errorData = await res.json();
-      console.error('Error updating attendance:', errorData);
-      toast({
-        title: t('ws-user-attendance.update_error'),
-        description: errorData.message,
-        variant: 'destructive',
-      });
-    } else {
-      toast({
-        title: t('ws-user-attendance.update_success'),
-      });
-    }
-
+    toast({ title: tAttendance('save_success') });
     onAttendanceUpdated();
-    setLoading(false);
+    setSaving(false);
     onClose();
   };
 
@@ -119,85 +167,122 @@ export function AttendanceDialog({
           <DialogTitle>{t('workspace-users-tabs.attendance')}</DialogTitle>
         </DialogHeader>
         <div className="grid gap-4 py-4">
-          <div className="grid grid-cols-4 items-center gap-4">
-            <span className="text-right font-semibold">
-              {t('ws-users.display_name')}:
-            </span>
-            <span className="col-span-3">
+          <div>
+            <p className="font-semibold">
               {resolveUserDisplayName(user, { fallback: '-' })}
-            </span>
-          </div>
-          <div className="grid grid-cols-4 items-center gap-4">
-            <span className="text-right font-semibold">
-              {t('common.date')}:
-            </span>
-            <span className="col-span-3">
+            </p>
+            <p className="text-muted-foreground text-sm">
               {date.toLocaleDateString(locale, {
                 weekday: 'long',
                 year: 'numeric',
                 month: 'long',
                 day: 'numeric',
               })}
-            </span>
+            </p>
           </div>
-          <div className="grid grid-cols-4 items-center gap-4">
-            <span className="text-right font-semibold">
-              {t('post-email-data-table.group_name')}:
-            </span>
-            <Select
-              onValueChange={setSelectedGroupId}
-              value={selectedGroupId || groupsQuery.data?.data?.[0]?.id}
-              disabled={loading || !groupsQuery.data?.data?.length}
-            >
-              <SelectTrigger className="col-span-3">
-                <SelectValue
-                  placeholder={
-                    groupsQuery.data?.data?.length
-                      ? t('ws-user-attendance.select_group')
-                      : t('ws-user-attendance.no_groups')
-                  }
-                />
-              </SelectTrigger>
-              <SelectContent>
-                {groupsQuery.data?.data?.map((group) => (
-                  <SelectItem key={group.id} value={group.id}>
-                    {group.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="grid grid-cols-4 items-center gap-4">
-            <span className="text-right font-semibold">
-              {t('common.status')}:
-            </span>
-            <div className="col-span-3 flex gap-2">
+
+          {dayQuery.isError ? (
+            <div role="alert" className="space-y-3">
+              <p className="text-sm">{tAttendance('load_error')}</p>
               <Button
-                variant={status === 'PRESENT' ? 'default' : 'outline'}
-                onClick={() => setStatus('PRESENT')}
-                disabled={loading || !groupsQuery.data?.data?.length}
+                size="sm"
+                variant="outline"
+                onClick={() => void dayQuery.refetch()}
               >
-                {t('ws-user-attendance.present')}
-              </Button>
-              <Button
-                variant={status === 'ABSENT' ? 'default' : 'outline'}
-                onClick={() => setStatus('ABSENT')}
-                disabled={loading || !groupsQuery.data?.data?.length}
-              >
-                {t('ws-user-attendance.absent')}
-              </Button>
-              <Button
-                variant={status === null ? 'default' : 'outline'}
-                onClick={() => setStatus(null)}
-                disabled={loading || !groupsQuery.data?.data?.length}
-              >
-                {t('ws-user-attendance.not-set')}
+                {tAttendance('retry')}
               </Button>
             </div>
-          </div>
+          ) : !rows ? (
+            <p role="status" className="text-muted-foreground text-sm">
+              {t('common.loading')}
+            </p>
+          ) : !rows.length ? (
+            <p className="text-muted-foreground text-sm">
+              {t('ws-user-groups.no_groups')}
+            </p>
+          ) : (
+            <>
+              <fieldset className="space-y-2">
+                <legend className="mb-2 font-semibold text-sm">
+                  {tAttendance('select_session')}
+                </legend>
+                {rows.map((row) => {
+                  const isSelected = row.key === selected?.key;
+                  const label = lessonLabel(row);
+                  return (
+                    <Button
+                      key={row.key}
+                      aria-pressed={isSelected}
+                      className="h-auto w-full justify-between gap-3 whitespace-normal py-2 text-left"
+                      disabled={saving || row.editing === 'none'}
+                      onClick={() => setSelectedKey(row.key)}
+                      type="button"
+                      variant={isSelected ? 'secondary' : 'outline'}
+                    >
+                      <span className="min-w-0">
+                        <span className="block break-words font-medium">
+                          {row.className}
+                        </span>
+                        {label ? (
+                          <span className="block break-words text-muted-foreground text-xs">
+                            {label}
+                          </span>
+                        ) : null}
+                      </span>
+                      <span
+                        className={cn(
+                          'shrink-0 text-xs',
+                          row.status === 'PRESENT' && 'text-dynamic-green',
+                          row.status === 'ABSENT' && 'text-dynamic-red',
+                          row.status === 'LATE' && 'text-dynamic-yellow',
+                          !row.status && 'text-muted-foreground'
+                        )}
+                      >
+                        {row.status
+                          ? statusLabels[row.status]
+                          : tAttendance('summary_not_marked')}
+                      </span>
+                    </Button>
+                  );
+                })}
+              </fieldset>
+
+              {selected ? (
+                <fieldset className="space-y-2">
+                  <legend className="mb-2 font-semibold text-sm">
+                    {t('common.status')}
+                  </legend>
+                  {selected.editing === 'clear' ? (
+                    <p className="text-muted-foreground text-sm">
+                      {tAttendance('mark_without_lesson_help')}
+                    </p>
+                  ) : null}
+                  <div className="flex flex-wrap gap-2">
+                    {statusOptions.map(({ label, value }) => (
+                      <Button
+                        key={label}
+                        aria-pressed={status === value}
+                        disabled={
+                          saving ||
+                          (selected.editing === 'clear' && value !== null)
+                        }
+                        onClick={() =>
+                          setChoice({ key: selected.key, status: value })
+                        }
+                        type="button"
+                        variant={status === value ? 'default' : 'outline'}
+                      >
+                        {label}
+                      </Button>
+                    ))}
+                  </div>
+                </fieldset>
+              ) : null}
+            </>
+          )}
         </div>
         <DialogFooter>
-          <Button onClick={handleSubmit} disabled={!selectedGroupId}>
+          <Button onClick={handleSubmit} disabled={!canSave}>
             {t('common.save')}
           </Button>
         </DialogFooter>

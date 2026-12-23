@@ -63,6 +63,24 @@ export function sessionAttendanceDate(session: WorkspaceUserGroupSession) {
   );
 }
 
+export function formatSessionTimeRange(
+  session: WorkspaceUserGroupSession,
+  locale: string
+) {
+  const start = new Intl.DateTimeFormat(locale, {
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: session.startTimezone || 'Asia/Ho_Chi_Minh',
+  });
+  const end = new Intl.DateTimeFormat(locale, {
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone:
+      session.endTimezone || session.startTimezone || 'Asia/Ho_Chi_Minh',
+  });
+  return `${start.format(new Date(session.startsAt))} - ${end.format(new Date(session.endsAt))}`;
+}
+
 /**
  * Cancelled sessions remain useful as immutable attendance history once their
  * local date arrives. Future cancellations and occurrences beyond their

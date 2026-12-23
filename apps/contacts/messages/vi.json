@@ -10909,6 +10909,8 @@
     "late": "Trễ",
     "legacy_date_only_mode": "Chưa chọn khung giờ học. Đang hiển thị điểm danh cũ theo ngày cho ngày này.",
     "load_error": "Không thể tải dữ liệu điểm danh. Vui lòng thử lại.",
+    "mark_without_lesson": "Điểm danh không gắn với buổi học",
+    "mark_without_lesson_help": "Lớp có nhiều buổi học trong ngày này. Hãy điểm danh đúng buổi, rồi xóa điểm danh này.",
     "no_changes": "Không có thay đổi điểm danh để lưu",
     "no_session_for_day": "Không có buổi học cho ngày này.",
     "notes_placeholder": "Thêm ghi chú (không bắt buộc)",
