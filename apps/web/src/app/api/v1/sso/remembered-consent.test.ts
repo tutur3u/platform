@@ -220,6 +220,30 @@ describe('an approval in the same session', () => {
       expect.anything()
     );
   });
+  it('asks for a new code after seven days, then goes on', async () => {
+    const week = 7 * 24 * 3600;
+    await allow();
+    const passed = w.mfaTime;
+    w.mfaTime = passed - week + 60;
+    expect(await consentPage(await next())).toContain(goesOn);
+    w.mfaTime = passed - week - 60;
+    const b = await next();
+    const page = await consentPage(b);
+    expect(page).toContain('reauthenticate');
+    expect(page).not.toContain('name="csrf"');
+    for (const choice of ['continue', 'approve']) {
+      const late = await next();
+      const response = await w.decide(late, choice);
+      expect(response.status).toBe(403);
+      expect(await response.json()).toEqual({ error: 'sso_mfa_required' });
+      expect(w.events).toEqual(['failed']);
+    }
+    // A new code in the same session: the earlier approval still counts.
+    w.mfaTime = passed;
+    const again = await next();
+    expect(await consentPage(again)).toContain(goesOn);
+    expect((await w.decide(again, 'continue')).status).toBe(200);
+  });
   it('asks a request that forces authentication', async () => {
     await allow();
     const b = await forced(await next());

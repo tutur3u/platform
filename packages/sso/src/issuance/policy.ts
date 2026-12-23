@@ -1,6 +1,10 @@
 import { Data } from '@tuturuuu/utils/effect';
 import { z } from 'zod';
-import { identitySchema, type ValidatedRequest } from '../contracts';
+import {
+  identitySchema,
+  MFA_MAX_AGE_SECONDS,
+  type ValidatedRequest,
+} from '../contracts';
 
 export class SsoError extends Data.TaggedError('SsoError')<{
   code:
@@ -62,12 +66,13 @@ export function authorizeIdentity(input: {
     throw new SsoError({ code: 'forbidden' });
   }
   const seconds = now.getTime() / 1000;
-  // An authenticator check counts for as long as its own session: the caller
-  // sets factorCurrent only while that session is live at aal2 and bound to a
-  // factor that still exists. Its age is no reason to refuse.
+  // An authenticator check counts within its own session: the caller sets
+  // factorCurrent only while that session is live at aal2 and bound to a factor
+  // that still exists. A long session needs a new check after the maximum age.
   if (
     !p.factorCurrent ||
     p.mfaAt > seconds ||
+    seconds - p.mfaAt > MFA_MAX_AGE_SECONDS ||
     p.primaryAt > p.mfaAt ||
     (request.forceAuthn &&
       Math.min(p.primaryAt, p.mfaAt) * 1000 < Date.parse(request.issueInstant))

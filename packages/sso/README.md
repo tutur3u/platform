@@ -76,7 +76,8 @@ failing a digest. This harness does not substitute for Claude/WorkOS acceptance.
   is a later phase; when `AllowCreate=false`, the caller must find an existing
   mapping or deny. Never generate a new subject per login or derive it from email.
 - Assurance input is a trusted adapter result, never browser input: verified
-  primary-auth and TOTP MFA timestamps of the live session, with no age limit.
+  primary-auth and TOTP MFA timestamps of the live session, the latter at most seven
+  days old.
   ForceAuthn additionally requires both after the request. The adapter must prove
   live account/factor lineage and REFEDS MFA semantics; a posted timestamp,
   `aal2`, refreshed JWT `iat`, or enrolled factor is insufficient.

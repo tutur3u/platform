@@ -176,6 +176,8 @@ export const identitySchema = z
     lastName: xmlText.max(128),
   })
   .strict();
+/** How long one authenticator check counts for sign-ins, inclusive: seven days. */
+export const MFA_MAX_AGE_SECONDS = 7 * 24 * 60 * 60;
 export const assuranceSchema = z
   .object({
     method: z.literal('totp-mfa'),

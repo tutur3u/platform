@@ -286,6 +286,23 @@ describe('sign handler refusals', () => {
     expect(xml).toContain(`AuthnInstant="${at}"`);
   });
 
+  it.each([
+    ['just under', -60_000, 200],
+    ['just over', 60_000, 422],
+  ])('checks the seven days itself: %s', async (_, offset, status) => {
+    const h = await signerHarness();
+    const input = signInput(h.f);
+    const at = new Date(Date.now() - 7 * 24 * 3_600_000 - offset).toISOString();
+    input.assurance = { authenticatedAt: at, mfaVerifiedAt: at };
+    const response = await h.handle(await h.validRequest(input));
+    expect(response.status).toBe(status);
+    if (status === 422)
+      expect(await body(response)).toMatchObject({
+        error: 'protocol',
+        reason: 'MFA_EXPIRED',
+      });
+  });
+
   it('answers only POST on the sign path, under the body cap', async () => {
     const h = await signerHarness();
     const valid = await h.validRequest();

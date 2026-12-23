@@ -46,6 +46,18 @@ describe('issuance contract without application authorization', () => {
     expect(xml).not.toContain(`AuthnInstant="${f.now.toISOString()}"`);
   });
 
+  it('signs with an authenticator check for exactly seven days', async () => {
+    const week = 7 * 24 * 3_600_000;
+    const aged = (age: number) => {
+      const at = new Date(f.now.getTime() - age).toISOString();
+      return f.response({
+        assurance: { ...f.assurance, authenticatedAt: at, mfaVerifiedAt: at },
+      });
+    };
+    expect((await aged(week)).xml).toContain('AuthnInstant=');
+    await expect(aged(week + 1)).rejects.toThrow('SAML_MFA_EXPIRED');
+  });
+
   it('requires a new primary authentication and MFA after ForceAuthn', async () => {
     const prior = new Date(f.now.getTime() - 1000).toISOString();
     const request = { ...f.request, forceAuthn: true };

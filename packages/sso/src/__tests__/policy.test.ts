@@ -75,6 +75,24 @@ describe('identity authorization intersection', () => {
       })
     ).toThrow();
   });
+  it('accepts an authenticator check for exactly seven days', () => {
+    const week = 7 * 24 * 3600;
+    const at = (age: number) => {
+      const mfaAt = now.getTime() / 1000 - age;
+      return () =>
+        authorizeIdentity({
+          policy,
+          principal: { ...actor, primaryAt: mfaAt - 60, mfaAt },
+          request,
+          now,
+        });
+    };
+    expect(at(week - 1)().email).toBe(actor.email);
+    expect(at(week)().email).toBe(actor.email);
+    expect(at(week + 1)).toThrow(
+      expect.objectContaining({ code: 'mfa_required' })
+    );
+  });
   it('ForceAuthn rejects pre-request authentication', () => {
     expect(() =>
       authorizeIdentity({

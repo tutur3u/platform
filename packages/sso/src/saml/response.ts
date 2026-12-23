@@ -3,6 +3,7 @@ import {
   assuranceSchema,
   identitySchema,
   idpConfigSchema,
+  MFA_MAX_AGE_SECONDS,
   type ProtocolDependencies,
   requireCurrentCertificate,
   requireFreshRequest,
@@ -46,9 +47,11 @@ export async function createLoginResponse(
   );
   const primaryAt = Date.parse(assurance.authenticatedAt);
   const mfaAt = Date.parse(assurance.mfaVerifiedAt);
-  // No age limit: the statement carries the real times, so the service provider
-  // sees how old the authentication is.
   requireProtocol(mfaAt <= now.getTime() && primaryAt <= mfaAt, 'MFA_TIMES');
+  requireProtocol(
+    now.getTime() - mfaAt <= MFA_MAX_AGE_SECONDS * 1000,
+    'MFA_EXPIRED'
+  );
   requireProtocol(
     !request.forceAuthn ||
       (primaryAt >= Date.parse(request.issueInstant) &&

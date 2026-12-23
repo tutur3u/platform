@@ -365,11 +365,13 @@ existing login/MFA flow with a local return path. For a signed-in account whose 
 needs an authenticator check it reuses the existing required-MFA enrollment surface and Supabase challenge/verify service;
 an explicit sign-in-again action supplies ForceAuthn/recovery primary login.
 
-**One authenticator check counts for its whole session.** A person who passed it
-after signing in to Tuturuuu is not asked for another code; a session without one
-is asked once. The server decides this from the live Auth session, never from the
-browser or a remembered device. The check has no age limit of its own and stops
-counting when:
+**One authenticator check counts for its session, for at most seven days**
+(decision, 2026-12-24). A person who passed it after signing in to Tuturuuu is not
+asked for another code; a session without one is asked once, and a longer session
+again after seven days. The server decides this from the live Auth session, never from the
+browser or a remembered device. Web and the signer both compare the real time of the
+check, and exactly seven days still counts. This is a rule for outside applications
+only; other Tuturuuu sign-ins keep theirs. The check also stops counting when:
 
 - the session ends, expires or is revoked, which includes a password reset;
 - the factor is removed or replaced;
@@ -447,7 +449,7 @@ append-only audit RPC for `issuance.signed`. Finalization cannot be replayed. No
 response is emitted on audit/finalization failure, disable or elapsed budget.
 The service checks the principal again after signing and before the finalization
 RPC. A session, factor or recovery policy that no longer passes burns issuance and
-requires a restart at the SP. Only ForceAuthn limits the age of the authenticator check.
+requires a restart at the SP. A check older than seven days, or older than a ForceAuthn request, does not pass.
 `packages/sso/src/__tests__/service.test.ts` covers changed principals and a check
 that is hours old.
 Unknown outcomes are never retried; restart at the SP. Invalid requests without a

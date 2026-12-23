@@ -555,9 +555,9 @@ receipt and an exact-SQL ACK.
   Across sessions, users can revoke it in account settings. Every login still
   writes a disclosure receipt.
 - **D2 MFA freshness**: at most 12 hours from the last factor-bound TOTP proof
-  for ordinary apps, and 10 minutes for high-privilege apps. Claude is an
-  exception (decision, 2026-12-24): one check counts for its whole
-  [session](/platform/features/sso).
+  for ordinary apps, and 10 minutes for high-privilege apps. SAML
+  applications, Claude included, are an exception (decision, 2026-12-24): one check
+  counts for its [session](/platform/features/sso), for at most seven days.
 - **D3 Key custody**: an assertion-building Cloudflare signer Worker that holds
   keys as Worker secrets by name. Non-exportable KMS stays a later hardening
   option.
