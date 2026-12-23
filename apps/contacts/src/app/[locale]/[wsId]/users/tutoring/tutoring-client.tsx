@@ -35,6 +35,7 @@ import {
   getMissedLessonNotes,
   sortedMissedDates,
 } from './tutoring-content';
+import { TutoringCreateDialog } from './tutoring-create-dialog';
 import {
   addDaysToIsoDate,
   buildTutoringSessionQuery,
@@ -459,9 +460,9 @@ export function TutoringClient({
       studentLabel: item.student_name,
       studentUserId: item.student_user_id,
     }));
+    // Stay on this tab: a new address can reload the page and drop the draft.
     setCreateDialogOpen(true);
     setSchedulingKey(null);
-    void setTab('sessions');
   };
 
   return (
@@ -514,9 +515,7 @@ export function TutoringClient({
         <TabsContent className="space-y-4" value="sessions">
           <TutoringSessionsCard
             actions={{
-              onCreate: createMutation.submit,
-              onCreateDialogOpenChange: changeDialogOpen,
-              onCreateFormChange: changeForm,
+              onCreate: () => changeDialogOpen(true),
               onFiltersChange: (next) => {
                 if (next.fromDate !== undefined) setCustomFrom(next.fromDate);
                 if (next.toDate !== undefined) setCustomTo(next.toDate);
@@ -555,15 +554,9 @@ export function TutoringClient({
             }}
             canManage={canManage}
             canReassignTeacher={canReassignTeacher}
-            create={{
-              form,
-              isSubmitting: createMutation.isPending,
-              open: createDialogOpen,
-            }}
             exportQuery={sessionQuery}
             filters={filters}
             groups={groupsQuery.data ?? []}
-            groupTags={groupTags}
             isLoading={sessionsQuery.isLoading}
             isRefreshing={sessionsQuery.isFetching && !sessionsQuery.isLoading}
             error={sessionsQuery.isError ? t('sessions_load_failed') : null}
@@ -577,9 +570,6 @@ export function TutoringClient({
             }}
             policy={policy}
             sessions={sessions}
-            students={sessions
-              .map((session) => session.student)
-              .filter((student) => student !== null)}
             wsId={wsId}
           />
         </TabsContent>
@@ -665,6 +655,22 @@ export function TutoringClient({
           )}
         </TabsContent>
       </Tabs>
+
+      <TutoringCreateDialog
+        form={form}
+        groups={groupsQuery.data ?? []}
+        groupTags={groupTags}
+        isSubmitting={createMutation.isPending}
+        onChange={changeForm}
+        onOpenChange={changeDialogOpen}
+        onSubmit={createMutation.submit}
+        open={createDialogOpen}
+        policy={policy}
+        students={sessions
+          .map((session) => session.student)
+          .filter((student) => student !== null)}
+        wsId={wsId}
+      />
     </main>
   );
 }

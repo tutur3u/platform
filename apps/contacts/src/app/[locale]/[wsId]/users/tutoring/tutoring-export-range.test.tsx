@@ -15,7 +15,6 @@ import {
   DEFAULT_SESSION_FILTERS,
   type TutoringDateRange,
 } from './tutoring-filters';
-import { DEFAULT_FORM } from './tutoring-types';
 
 const { exportRun } = vi.hoisted(() => ({ exportRun: vi.fn() }));
 vi.mock('./tutoring-export', () => ({ runTutoringExport: exportRun }));
@@ -29,7 +28,6 @@ vi.mock('@tuturuuu/ui/custom/tables/data-table', () => ({
 vi.mock('./tutoring-session-filters', () => ({
   TutoringSessionFiltersBar: () => null,
 }));
-vi.mock('./tutoring-create-card', () => ({ TutoringCreateCard: () => null }));
 vi.mock('./tutoring-parent-message-dialog', () => ({
   TutoringParentMessageDialog: () => null,
 }));
@@ -41,8 +39,6 @@ import { TutoringSessionsCard } from './tutoring-sessions-card';
 
 const actions = {
   onCreate: vi.fn(),
-  onCreateDialogOpenChange: vi.fn(),
-  onCreateFormChange: vi.fn(),
   onFiltersChange: vi.fn(),
   onMark: vi.fn(),
   onParamsChange: vi.fn(),
@@ -82,7 +78,6 @@ function mount(
           actions={actions}
           canManage={false}
           canReassignTeacher={false}
-          create={{ form: DEFAULT_FORM, isSubmitting: false, open: false }}
           exportQuery={query}
           error={null}
           filters={filters}
@@ -95,7 +90,6 @@ function mount(
           pagination={{ count: 0, page: 1, pageSize: 20 }}
           policy={STANDARD_TUTORING_POLICY}
           sessions={[]}
-          students={[]}
           wsId="synthetic-workspace"
         />
       </NextIntlClientProvider>

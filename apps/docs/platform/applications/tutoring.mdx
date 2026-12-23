@@ -37,7 +37,8 @@ payroll.
   [`tutoring-absence-cutoff.test.ts`](https://github.com/tutur3u/platform/blob/main/packages/internal-api/src/tutoring-absence-cutoff.test.ts),
   [`linked-content.test.ts`](https://github.com/tutur3u/platform/blob/main/apps/web/src/lib/tutoring/linked-content.test.ts)).
   Scheduling from a queue row fills the learner, group, reason, and suggested
-  times for the missing sessions. Staff choose the tutoring teacher separately. A pending recovery
+  times for the missing sessions. The window opens over the queue, and staff stay
+  there after saving. Staff choose the tutoring teacher separately. A pending recovery
   session reserves one absence, so staff do not schedule the same make-up twice.
   Feedback already linked to a pending support session does not create another
   scheduling suggestion. It can still appear as an office-review-only row when
