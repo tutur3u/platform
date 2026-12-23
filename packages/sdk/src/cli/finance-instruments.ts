@@ -101,7 +101,7 @@ export async function handleInstruments(
 ) {
   if (process.env.ENABLE_FINANCE_INSTRUMENTS !== 'true') {
     throw new Error(
-      'Finance instruments CLI is disabled (ENABLE_FINANCE_INSTRUMENTS is not enabled).'
+      'Certificates are disabled in this CLI. To use them, set ENABLE_FINANCE_INSTRUMENTS to true, for example: ENABLE_FINANCE_INSTRUMENTS=true ttr finance instruments lots list'
     );
   }
 
