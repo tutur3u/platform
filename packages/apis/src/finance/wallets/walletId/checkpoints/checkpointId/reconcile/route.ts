@@ -1,12 +1,12 @@
+import {
+  isBalanceHidden,
+  listHiddenBalanceWallets,
+} from '@tuturuuu/utils/finance/hidden-balances';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import type { FinanceRouteAuthContext } from '../../../../../request-access';
 import { validateFinanceReferences } from '../../../../../workspace-references';
 import { canAccessCheckpointReconciliation } from '../../../../checkpoints/access';
-import {
-  isReconciliationShown,
-  listCheckpointVisibility,
-} from '../../../../checkpoints/confidential-balances';
 import {
   checkpointDatabaseErrorResponse,
   isCheckpointStorageMissing,
@@ -96,9 +96,10 @@ export async function POST(
 
     if (
       !(await canAccessCheckpointReconciliation(access.context, target)) ||
-      !isReconciliationShown(
-        await listCheckpointVisibility(access.context, [walletId]),
-        target
+      // The offset is the difference to the balance.
+      isBalanceHidden(
+        await listHiddenBalanceWallets(access.context, [walletId]),
+        walletId
       )
     ) {
       return NextResponse.json(

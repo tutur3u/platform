@@ -13,6 +13,12 @@ import {
 import { z } from 'zod';
 import type { MiraToolContext } from '../mira-tools';
 import { getWorkspaceContextWorkspaceId } from '../workspace-context';
+import {
+  hideConfidentialFields,
+  hideToolWalletBalances,
+  loadConfidentialAccess,
+  TOOL_TRANSACTION_SELECT,
+} from './hidden-amounts';
 import { hasTransactionCategoryAccess, hasWalletAccess } from './scope-helpers';
 import { checkTransactionChange } from './transaction-access';
 
@@ -173,7 +179,12 @@ export async function executeListWallets(
     .order('created_at', { ascending: true });
 
   if (error) return { error: error.message };
-  return { count: data?.length ?? 0, wallets: data ?? [] };
+  try {
+    const wallets = await hideToolWalletBalances(ctx, data ?? []);
+    return { count: wallets.length, wallets };
+  } catch {
+    return { error: 'Could not check which wallet balances are hidden' };
+  }
 }
 
 export async function executeCreateWallet(
@@ -227,6 +238,16 @@ export async function executeUpdateWallet(
   if (validated.balance !== undefined) updates.balance = validated.balance;
   if (validated.type !== undefined) updates.type = validated.type;
 
+  if (validated.balance !== undefined) {
+    try {
+      const [wallet] = await hideToolWalletBalances(ctx, [{ id: walletId }]);
+      if (wallet?.is_balance_hidden)
+        return { error: 'The balance of this wallet is hidden from this user' };
+    } catch {
+      return { error: 'Could not check whether this balance is hidden' };
+    }
+  }
+
   const { error } = await ctx.supabase
     .schema('private')
     .from('workspace_wallets')
@@ -277,17 +298,22 @@ export async function executeListTransactions(
   if (!wallets?.length) return { count: 0, transactions: [] };
 
   const walletIds = wallets.map((w: { id: string }) => w.id);
+  const access = await loadConfidentialAccess(ctx);
 
   let query = ctx.supabase
     .from('wallet_transactions')
-    .select('id, amount, description, taken_at, wallet_id, category_id')
+    .select(TOOL_TRANSACTION_SELECT)
     .in('wallet_id', walletIds)
     .order('taken_at', { ascending: false })
     .limit(limit);
 
   if (args.walletId) query = query.eq('wallet_id', args.walletId as string);
-  if (args.categoryId)
+  if (args.categoryId) {
     query = query.eq('category_id', args.categoryId as string);
+    // Finding a transaction by its category would name the hidden category.
+    if (access.withoutPermission('view_confidential_category'))
+      query = query.eq('is_category_confidential', false);
+  }
   if (args.days) {
     const since = new Date();
     since.setDate(since.getDate() - (args.days as number));
@@ -297,7 +323,12 @@ export async function executeListTransactions(
   const { data, error } = await query;
 
   if (error) return { error: error.message };
-  return { count: data?.length ?? 0, transactions: data ?? [] };
+  return {
+    count: data?.length ?? 0,
+    transactions: (data ?? []).map((row) =>
+      hideConfidentialFields(row, access)
+    ),
+  };
 }
 
 export async function executeGetTransaction(
@@ -317,13 +348,18 @@ export async function executeGetTransaction(
 
   const { data, error } = await ctx.supabase
     .from('wallet_transactions')
-    .select('id, amount, description, taken_at, wallet_id, category_id')
+    .select(TOOL_TRANSACTION_SELECT)
     .eq('id', transactionId)
     .in('wallet_id', walletIds)
     .single();
 
   if (error) return { error: error.message };
-  return { transaction: data };
+  return {
+    transaction: hideConfidentialFields(
+      data,
+      await loadConfidentialAccess(ctx)
+    ),
+  };
 }
 
 export async function executeUpdateTransaction(

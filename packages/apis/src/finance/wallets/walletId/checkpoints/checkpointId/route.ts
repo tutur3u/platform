@@ -1,3 +1,7 @@
+import {
+  isBalanceHidden,
+  listHiddenBalanceWallets,
+} from '@tuturuuu/utils/finance/hidden-balances';
 import { NextResponse } from 'next/server';
 import type { FinanceRouteAuthContext } from '../../../../request-access';
 import {
@@ -6,13 +10,6 @@ import {
   limitToCheckpointWindow,
 } from '../../../checkpoints/access';
 import {
-  hasHiddenAmounts,
-  isBeforeHiddenAmount,
-  isCheckpointShown,
-  listCheckpointVisibility,
-} from '../../../checkpoints/confidential-balances';
-import {
-  checkpointBeforeHiddenAmountResponse,
   checkpointDatabaseErrorResponse,
   checkpointOutsideWindowResponse,
   getLedgerBalanceAt,
@@ -136,13 +133,11 @@ export async function PATCH(
   const checkedAt = payloadResult.data.checked_at ?? existingRow.checked_at;
 
   try {
-    const visibility = await listCheckpointVisibility(access.context, [
-      walletId,
-    ]);
+    const hidden = await listHiddenBalanceWallets(access.context, [walletId]);
 
     // Before any check of the new time, so a hidden checkpoint answers like a
     // missing one whatever the request asks for.
-    if (!isCheckpointShown(visibility, walletId, existingRow.id)) {
+    if (isBalanceHidden(hidden, walletId)) {
       return NextResponse.json(
         { message: 'Checkpoint not found' },
         { status: 404 }
@@ -154,13 +149,6 @@ export async function PATCH(
       !isInsideCheckpointWindow(checkedAt, windowStart)
     ) {
       return checkpointOutsideWindowResponse();
-    }
-
-    if (
-      payloadResult.data.checked_at !== undefined &&
-      (await isBeforeHiddenAmount(access.context, walletId, checkedAt))
-    ) {
-      return checkpointBeforeHiddenAmountResponse();
     }
 
     const ledgerBalance =
@@ -209,21 +197,9 @@ export async function PATCH(
       );
     }
 
-    const row = data as WalletCheckpointRow;
-
-    if (hasHiddenAmounts(visibility, walletId)) {
-      // The stored balance can differ from the current one by a hidden amount.
-      const current = await getLedgerBalanceAt({
-        checkedAt,
-        sbAdmin: access.context.sbAdmin,
-        walletId,
-      });
-      return NextResponse.json(
-        normalizeCheckpoint({ ...row, ledger_balance: current }, current)
-      );
-    }
-
-    return NextResponse.json(normalizeCheckpoint(row, ledgerBalance));
+    return NextResponse.json(
+      normalizeCheckpoint(data as WalletCheckpointRow, ledgerBalance)
+    );
   } catch (error) {
     if (
       isCheckpointStorageMissing(error as { code?: string; message?: string })
@@ -279,11 +255,9 @@ export async function DELETE(
   }
 
   try {
-    const visibility = await listCheckpointVisibility(access.context, [
-      walletId,
-    ]);
+    const hidden = await listHiddenBalanceWallets(access.context, [walletId]);
 
-    if (!isCheckpointShown(visibility, walletId, checkpointId)) {
+    if (isBalanceHidden(hidden, walletId)) {
       return NextResponse.json(
         { message: 'Checkpoint not found' },
         { status: 404 }

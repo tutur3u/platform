@@ -108,11 +108,14 @@ export function normalizeSummaryWallet(
   wallet: Record<string, unknown>
 ): WalletCheckpointSummaryWallet {
   return {
-    balance: toCheckpointNumber(wallet.balance as number | string | null),
+    balance: wallet.is_balance_hidden
+      ? null
+      : toCheckpointNumber(wallet.balance as number | string | null),
     currency: String(wallet.currency ?? 'USD'),
     icon: typeof wallet.icon === 'string' ? wallet.icon : null,
     id: String(wallet.id),
     image_src: typeof wallet.image_src === 'string' ? wallet.image_src : null,
+    ...(wallet.is_balance_hidden ? { is_balance_hidden: true } : {}),
     name: typeof wallet.name === 'string' ? wallet.name : null,
     type: typeof wallet.type === 'string' ? wallet.type : null,
   };

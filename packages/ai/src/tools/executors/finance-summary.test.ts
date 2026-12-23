@@ -19,6 +19,7 @@ const currency = vi.fn();
 const rows = vi.fn();
 const ctx = {
   adminSupabase: { schema: () => ({ rpc: currency }) },
+  authorizeWorkspaceTools: async () => true,
   supabase: {
     rpc: stats,
     schema: () => ({ from: () => ({ select: () => ({ eq: rows }) }) }),

@@ -1,9 +1,9 @@
 import { getFinanceRouteContext } from '@tuturuuu/apis/finance/request-access';
-import {
-  isCheckpointShown,
-  listCheckpointVisibility,
-} from '@tuturuuu/apis/finance/wallets/checkpoints/confidential-balances';
 import { resolveFinanceRouteAuthContext } from '@tuturuuu/finance-core/route-auth';
+import {
+  isBalanceHidden,
+  listHiddenBalanceWallets,
+} from '@tuturuuu/utils/finance/hidden-balances';
 import { z } from 'zod';
 
 type Context = {
@@ -50,11 +50,10 @@ export async function PUT(request: Request, { params }: Context) {
 
   // The database function checks the wallet and the viewing window, not this.
   try {
-    const visibility = await listCheckpointVisibility(
-      { permissions, sbAdmin },
-      [walletId]
-    );
-    if (!isCheckpointShown(visibility, walletId, checkpointId)) {
+    const hidden = await listHiddenBalanceWallets({ permissions, sbAdmin }, [
+      walletId,
+    ]);
+    if (isBalanceHidden(hidden, walletId)) {
       return Response.json(
         { message: 'Checkpoint not found' },
         { status: 404 }

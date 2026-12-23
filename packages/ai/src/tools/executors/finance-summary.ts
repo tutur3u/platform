@@ -1,5 +1,6 @@
 import type { MiraToolContext } from '../mira-tools';
 import { getWorkspaceContextWorkspaceId } from '../workspace-context';
+import { hideToolWalletBalances } from './hidden-amounts';
 
 type ReportCurrencyClient = {
   schema(schema: 'private'): {
@@ -31,14 +32,18 @@ export async function executeGetSpendingSummary(
   // The same totals as the Finance pages: only what this member may see, without
   // transfers, and with every amount converted into one currency.
   const wsId = getWorkspaceContextWorkspaceId(ctx);
-  const [stats, reportCurrency] = await Promise.all([
+  const [stats, reportCurrency, shownWallets] = await Promise.all([
     ctx.supabase.rpc('get_transaction_stats', {
       p_start_date: since.toISOString(),
       p_user_id: ctx.userId,
       p_ws_id: wsId,
     }),
     loadReportCurrency(ctx, wsId),
+    // Nothing about the wallets without knowing which balances are hidden.
+    hideToolWalletBalances(ctx, wallets as Wallet[]).catch(() => null),
   ]);
+  if (!shownWallets)
+    return { error: 'Could not check which wallet balances are hidden' };
   if (stats.error) return { error: stats.error.message };
 
   const totals = stats.data?.[0];
@@ -57,11 +62,12 @@ export async function executeGetSpendingSummary(
     totalExpenses: Math.abs(Number(totals?.total_expense ?? 0)),
     net: Number(totals?.net_total ?? 0),
     isEstimate: totals?.has_redacted_amounts ?? false,
-    wallets: (wallets as Wallet[]).map((w) => ({
+    wallets: shownWallets.map((w) => ({
       id: w.id,
       name: w.name,
       currency: w.currency,
-      balance: w.balance,
+      balance: w.balance ?? null,
+      ...(w.is_balance_hidden ? { is_balance_hidden: true } : {}),
     })),
   };
 }

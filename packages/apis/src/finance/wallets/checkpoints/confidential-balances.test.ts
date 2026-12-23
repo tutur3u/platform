@@ -1,27 +1,33 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  isBeforeHiddenAmount,
-  isCheckpointShown,
-  listCheckpointVisibility,
-  resolveCheckpointVisibility,
-} from './confidential-balances';
+import { isBeforeHiddenAmount } from './confidential-balances';
 
 type Row = Record<string, unknown>;
-type Transaction = { amount: number; hidden: boolean; taken_at: string };
+type Transaction = {
+  amount: number;
+  hidden: boolean;
+  taken_at: string;
+  wallet_id: string;
+};
 
+/** Holds a confidential amount. */
 const WALLET = '11111111-1111-4111-8111-111111111111';
+/** Holds none. */
+const OPEN = '22222222-2222-4222-8222-222222222222';
 const checkpointId = (day: number) =>
   `33333333-3333-4333-8333-${String(day).padStart(12, '0')}`;
 const day = (n: number) => `2026-12-${String(n).padStart(2, '0')}T00:00:00Z`;
 
 const state = vi.hoisted(() => ({
   checkpoints: [] as Array<Record<string, unknown>>,
+  failTransactions: false,
   granted: [] as string[],
   transactions: [] as Array<{
     amount: number;
     hidden: boolean;
     taken_at: string;
+    wallet_id: string;
   }>,
+  updates: [] as Array<Record<string, unknown>>,
 }));
 
 vi.mock('@tuturuuu/utils/workspace-helper', () => ({
@@ -44,32 +50,38 @@ vi.mock('../../request-access', () => ({
 
 const sum = (rows: Transaction[]) =>
   rows.reduce((total, row) => total + row.amount, 0);
-const ledgerAt = (checkedAt: unknown) =>
-  sum(state.transactions.filter((row) => row.taken_at <= String(checkedAt)));
-const newestFirst = () =>
-  [...state.checkpoints].sort((a, b) =>
-    String(b.checked_at).localeCompare(String(a.checked_at))
+const balanceOf = (walletId: unknown) =>
+  sum(state.transactions.filter((row) => row.wallet_id === walletId));
+const ledgerAt = (walletId: unknown, checkedAt: unknown) =>
+  sum(
+    state.transactions.filter(
+      (row) => row.wallet_id === walletId && row.taken_at <= String(checkedAt)
+    )
   );
+const newestFirst = (walletId: unknown) =>
+  state.checkpoints
+    .filter((row) => row.wallet_id === walletId)
+    .sort((a, b) => String(b.checked_at).localeCompare(String(a.checked_at)));
 
 function tableRows(table: string): Row[] {
   if (table === 'workspace_wallets') {
     return [
-      {
-        balance: sum(state.transactions),
-        currency: 'USD',
-        id: WALLET,
-        name: 'Shared',
-        type: 'STANDARD',
-        ws_id: 'ws-1',
-      },
-    ];
+      { id: WALLET, name: 'Shared' },
+      { id: OPEN, name: 'Till' },
+    ].map((wallet) => ({
+      ...wallet,
+      balance: balanceOf(wallet.id),
+      currency: 'USD',
+      type: 'STANDARD',
+      ws_id: 'ws-1',
+    }));
   }
   if (table === 'workspace_wallet_checkpoints') return state.checkpoints;
   if (table === 'wallet_transactions') {
     return state.transactions.map((row) => ({
       is_amount_confidential: row.hidden,
       taken_at: row.taken_at,
-      wallet_id: WALLET,
+      wallet_id: row.wallet_id,
     }));
   }
   return [];
@@ -77,21 +89,38 @@ function tableRows(table: string): Row[] {
 
 function query(table: string) {
   let rows = [...tableRows(table)];
+  let columns = '*';
   let patch: Row = {};
   let deleting = false;
   const filter = (keep: (row: Row) => boolean) => {
     rows = rows.filter(keep);
     return builder;
   };
+  const pick = (row: Row) =>
+    columns === '*'
+      ? row
+      : Object.fromEntries(
+          columns
+            .split(',')
+            .map((column) => column.trim())
+            .filter((column) => column in row)
+            .map((column) => [column, row[column]])
+        );
   const result = () => {
+    if (table === 'wallet_transactions' && state.failTransactions) {
+      return { data: null, error: { code: 'XX000', message: 'failed' } };
+    }
     if (deleting) {
       state.checkpoints = state.checkpoints.filter(
         (row) => !rows.includes(row)
       );
     }
-    return { data: rows.map((row) => ({ ...row, ...patch })), error: null };
+    return { data: rows.map((row) => pick({ ...row, ...patch })), error: null };
   };
-  const single = async () => ({ data: result().data[0] ?? null, error: null });
+  const single = async () => ({
+    data: result().data?.[0] ?? null,
+    error: result().error,
+  });
   const builder: Record<string, unknown> = {
     delete: () => {
       deleting = true;
@@ -119,12 +148,16 @@ function query(table: string) {
       }
       return builder;
     },
-    select: () => builder,
+    select: (selected = '*') => {
+      columns = selected;
+      return builder;
+    },
     single,
     // Awaiting the builder runs the query, as in supabase-js.
     then: (resolve: (value: ReturnType<typeof result>) => unknown) =>
       Promise.resolve(result()).then(resolve),
     update: (row: Row) => {
+      state.updates.push(row);
       patch = row;
       return builder;
     },
@@ -135,13 +168,13 @@ function query(table: string) {
 // These compute from the transactions, as the database functions do.
 const rpcs: Record<string, (args: Row) => unknown> = {
   create_wallet_checkpoint_reconciliation: () => [{ offset_amount: 1 }],
-  get_wallet_checkpoint_audit_status: () => {
-    const [latest] = newestFirst();
-    const ledger = sum(state.transactions);
-    const delta = latest ? ledger - ledgerAt(latest.checked_at) : 0;
-    const audited = latest ? Number(latest.actual_balance) + delta : ledger;
-    return [
-      {
+  get_wallet_checkpoint_audit_status: ({ _wallet_ids }) =>
+    (_wallet_ids as string[]).map((walletId) => {
+      const [latest] = newestFirst(walletId);
+      const ledger = balanceOf(walletId);
+      const delta = latest ? ledger - ledgerAt(walletId, latest.checked_at) : 0;
+      const audited = latest ? Number(latest.actual_balance) + delta : ledger;
+      return {
         audited_balance: audited,
         checkpoint_ledger_balance: latest?.ledger_balance ?? null,
         latest_actual_balance: latest?.actual_balance ?? null,
@@ -152,13 +185,21 @@ const rpcs: Record<string, (args: Row) => unknown> = {
         post_checkpoint_transaction_count: 1,
         status: latest ? 'unresolved' : 'no_checkpoint',
         variance: audited - ledger,
-        wallet_id: WALLET,
-      },
-    ];
-  },
-  get_wallet_ledger_balance_at: (args) => ledgerAt(args._checked_at),
-  list_wallet_checkpoint_intervals: () => {
-    const rows = newestFirst();
+        wallet_id: walletId,
+      };
+    }),
+  create_workspace_wallet_checkpoints_batch: (args) =>
+    (args._entries as Row[]).map((entry) => ({
+      ...entry,
+      checked_at: args._checked_at,
+      currency: 'USD',
+      id: checkpointId(98),
+      ledger_balance: balanceOf(entry.wallet_id),
+    })),
+  get_wallet_ledger_balance_at: (args) =>
+    ledgerAt(args._wallet_id, args._checked_at),
+  list_wallet_checkpoint_intervals: ({ _wallet_id }) => {
+    const rows = newestFirst(_wallet_id);
     return rows.slice(0, -1).map((end, index) => {
       const start = rows[index + 1] as Row;
       return {
@@ -167,7 +208,9 @@ const rpcs: Record<string, (args: Row) => unknown> = {
         end_checked_at: end.checked_at,
         end_checkpoint_id: end.id,
         interval_variance: 0,
-        ledger_delta: ledgerAt(end.checked_at) - ledgerAt(start.checked_at),
+        ledger_delta:
+          ledgerAt(_wallet_id, end.checked_at) -
+          ledgerAt(_wallet_id, start.checked_at),
         start_actual_balance: start.actual_balance,
         start_checked_at: start.checked_at,
         start_checkpoint_id: start.id,
@@ -189,38 +232,49 @@ const client = {
 };
 
 const url = 'http://localhost/api/wallets';
-const params = (checkpoint = 1) => ({
+const params = (walletId = WALLET, checkpoint = 1) => ({
   params: Promise.resolve({
     checkpointId: checkpointId(checkpoint),
-    walletId: WALLET,
+    walletId,
     wsId: 'ws-1',
   }),
 });
 const send = (method: string, body: unknown) =>
   new Request(url, { body: JSON.stringify(body), method });
 
-async function readEverything() {
-  const [history, summary, wallet, list, detail] = await Promise.all([
-    import('./history/route.js'),
-    import('./route.js'),
-    import('../walletId/checkpoints/route.js'),
-    import('../route.js'),
-    import('../walletId/route.js'),
-  ]);
-  const read = async (route: { GET: typeof wallet.GET }) =>
-    (await route.GET(new Request(url), params())).json();
+type Route = {
+  GET: (request: Request, params: unknown) => Promise<Response>;
+};
+
+async function readEverything(walletId = WALLET) {
+  const routes = {
+    checkpoints: await import('../walletId/checkpoints/route.js'),
+    detail: await import('../walletId/route.js'),
+    history: await import('./history/route.js'),
+    list: await import('../route.js'),
+    page: await import('../infinite/route.js'),
+    summary: await import('./route.js'),
+  };
+  const read = async (route: unknown) => {
+    const response = await (route as Route).GET(
+      new Request(url),
+      params(walletId)
+    );
+    return { body: await response.json(), status: response.status };
+  };
 
   return {
-    detail: await read(detail as never),
-    history: await read(history as never),
-    list: await read(list as never),
-    summary: await read(summary as never),
-    wallet: await read(wallet),
+    checkpoints: await read(routes.checkpoints),
+    detail: await read(routes.detail),
+    history: await read(routes.history),
+    list: await read(routes.list),
+    page: await read(routes.page),
+    summary: await read(routes.summary),
   };
 }
 
-function addCheckpoint(n: number, storedLedger?: number) {
-  const ledger = ledgerAt(day(n));
+function addCheckpoint(n: number, walletId = WALLET) {
+  const ledger = ledgerAt(walletId, day(n));
   state.checkpoints.push({
     actual_balance: ledger,
     checked_at: day(n),
@@ -228,164 +282,256 @@ function addCheckpoint(n: number, storedLedger?: number) {
     created_by: 'manager',
     currency: 'USD',
     id: checkpointId(n),
-    ledger_balance: storedLedger ?? ledger,
+    ledger_balance: ledger,
     note: null,
     updated_at: day(n),
-    wallet_id: WALLET,
+    wallet_id: walletId,
   });
 }
 
+const FINANCE_MANAGER = [
+  'manage_finance',
+  'view_transactions',
+  'create_wallets',
+  'update_wallets',
+  'create_transactions',
+];
+
 beforeEach(() => {
-  state.granted = [
-    'manage_finance',
-    'view_transactions',
-    'update_wallets',
-    'create_transactions',
-  ];
+  state.failTransactions = false;
+  state.granted = [...FINANCE_MANAGER];
   state.checkpoints = [];
+  state.updates = [];
   state.transactions = [
-    { amount: 1000, hidden: false, taken_at: day(1) },
-    { amount: -777, hidden: true, taken_at: day(10) },
-    { amount: -20, hidden: false, taken_at: day(11) },
+    { amount: 1000, hidden: false, taken_at: day(1), wallet_id: WALLET },
+    { amount: -777, hidden: true, taken_at: day(10), wallet_id: WALLET },
+    { amount: -20, hidden: false, taken_at: day(11), wallet_id: WALLET },
+    { amount: 55, hidden: false, taken_at: day(11), wallet_id: OPEN },
   ];
+  // Before and after the confidential amount, and in the other wallet.
+  addCheckpoint(5);
+  addCheckpoint(15);
+  addCheckpoint(16, OPEN);
 });
 
-describe('resolveCheckpointVisibility', () => {
-  const shownDays = (checkpoints: number[], latestHidden: number) =>
-    resolveCheckpointVisibility({
-      checkpoints: checkpoints.map((n) => ({
-        checked_at: day(n),
-        id: String(n),
-      })),
-      latestHiddenAmountTime: day(latestHidden),
-    })
-      .filter(({ isShown }) => isShown)
-      .map(({ id }) => Number(id));
+describe('balance of a wallet with a confidential amount', () => {
+  it('is in every response for a member who may see it', async () => {
+    state.granted.push('view_confidential_amount');
 
-  it('shows only checkpoints with no hidden amount after them', () => {
-    expect(shownDays([5, 12, 15], 10)).toEqual([15, 12]);
-    expect(shownDays([5, 8], 10)).toEqual([]);
+    const { checkpoints, detail, history, list, page, summary } =
+      await readEverything();
+
+    const shared = {
+      audit_balance: 203,
+      audit_checkpoint_id: checkpointId(15),
+      balance: 203,
+      id: WALLET,
+    };
+    expect(detail.body).toMatchObject(shared);
+    expect(list.body).toMatchObject([shared, { balance: 55, id: OPEN }]);
+    expect(page.body.data).toEqual(list.body);
+    expect(checkpoints.body.data).toHaveLength(2);
+    expect(checkpoints.body.intervals).toMatchObject([{ ledger_delta: -797 }]);
+    expect(checkpoints.body.latest).toMatchObject({ id: checkpointId(15) });
+    expect(history.body.checkpoints).toHaveLength(3);
+    expect(summary.body.wallets).toMatchObject([
+      { balance: 203 },
+      { balance: 55 },
+    ]);
+    expect(summary.body.totals_by_currency).toMatchObject([
+      { checkpoint_count: 2, ledger_total: 258 },
+    ]);
+    expect(
+      JSON.stringify([checkpoints, detail, history, list, page, summary])
+    ).not.toContain('is_balance_hidden');
   });
 
-  it('counts an amount at the time of the checkpoint as before it', () => {
-    expect(shownDays([10], 10)).toEqual([10]);
-  });
+  it('is in no response for a member who may not see it', async () => {
+    const everything = await readEverything();
+    const { checkpoints, detail, history, list, page, summary } = everything;
 
-  it('tells times within a millisecond apart', () => {
-    const [checkpoint] = resolveCheckpointVisibility({
-      checkpoints: [
-        { checked_at: '2026-12-10T00:00:00.123455+00:00', id: 'a' },
-      ],
-      latestHiddenAmountTime: '2026-12-10T00:00:00.123456+00:00',
+    expect(Object.values(everything).map(({ status }) => status)).toEqual([
+      200, 200, 200, 200, 200, 200,
+    ]);
+    const hidden = { balance: null, id: WALLET, is_balance_hidden: true };
+    expect(detail.body).toMatchObject(hidden);
+    for (const wallets of [
+      list.body,
+      page.body.data,
+      history.body.wallets,
+      summary.body.wallets,
+    ]) {
+      expect(wallets).toMatchObject([hidden, { balance: 55, id: OPEN }]);
+      expect(wallets[1]).not.toHaveProperty('is_balance_hidden');
+    }
+    expect(checkpoints.body).toEqual({
+      data: [],
+      intervals: [],
+      is_balance_hidden: true,
+      latest: null,
     });
-    expect(checkpoint?.isShown).toBe(false);
-  });
-});
 
-describe('checkpoint balances around one hidden amount', () => {
-  it('leaves the checkpoint out of every response', async () => {
-    addCheckpoint(5);
+    // The totals are those of the other wallet.
+    expect(summary.body.totals_by_currency).toMatchObject([
+      { actual_total: 55, checkpoint_count: 1, ledger_total: 55 },
+    ]);
+    expect(history.body.audit_statuses).toMatchObject([{ wallet_id: OPEN }]);
+    expect(history.body.checkpoints).toMatchObject([{ wallet_id: OPEN }]);
+
+    // 203 is the balance, 1000 the one before the confidential amount, 258 the
+    // sum of both wallets, and the rest the changes between two of them.
+    expect(JSON.stringify(everything)).not.toMatch(
+      /\b(203|1000|258|797|777|1055)\b/u
+    );
+  });
+
+  it('stays hidden from a member with a role for that wallet only', async () => {
+    state.granted = ['view_transactions'];
+    vi.doMock('../wallet-access', async (load) => ({
+      ...(await load<typeof import('../wallet-access')>()),
+      getAccessibleWallet: async () => ({
+        context: {
+          normalizedWsId: 'ws-1',
+          permissions: {
+            withoutPermission: (permission: string) =>
+              !state.granted.includes(permission),
+          },
+          sbAdmin: client,
+          userId: 'user-1',
+        },
+        wallet: { balance: 203, id: WALLET, name: 'Shared' },
+      }),
+    }));
+    vi.resetModules();
+
+    try {
+      const { GET } = await import('../walletId/route.js');
+      const response = await GET(new Request(url), params());
+      expect(await response.json()).toEqual({
+        balance: null,
+        id: WALLET,
+        is_balance_hidden: true,
+        name: 'Shared',
+      });
+    } finally {
+      vi.doUnmock('../wallet-access');
+      vi.resetModules();
+    }
+  });
+
+  it('is in no response for a guest', async () => {
+    state.granted = ['create_invoices'];
+
+    const everything = await readEverything();
+    const { checkpoints, detail, list, page } = everything;
+
+    // A guest who creates invoices picks a wallet by its name.
+    expect(list.body).toEqual([
+      { currency: 'USD', id: WALLET, name: 'Shared', type: 'STANDARD' },
+      { currency: 'USD', id: OPEN, name: 'Till', type: 'STANDARD' },
+    ]);
+    expect(page.body.data).toEqual(list.body);
+    expect([checkpoints.status, detail.status]).toEqual([403, 403]);
+    expect(JSON.stringify(everything)).not.toMatch(/balance|\b(203|55)\b/u);
+  });
+
+  it('is not shown when the confidential amounts cannot be read', async () => {
+    state.failTransactions = true;
 
     const everything = await readEverything();
 
-    expect(everything.wallet).toEqual({
-      data: [],
-      intervals: [],
-      latest: null,
-    });
-    expect(everything.summary).toMatchObject({
-      latest_checkpoints: [],
-      totals_by_currency: [],
-    });
-    expect(everything.history).toMatchObject({
-      audit_statuses: [
-        {
-          audited_balance: 203,
-          latest_checkpoint_id: null,
-          post_checkpoint_delta: 0,
-          status: 'no_checkpoint',
-        },
-      ],
-      checkpoints: [],
-      intervals: [],
-      totals_by_currency: [],
-    });
-    for (const wallet of [everything.list[0], everything.detail]) {
-      expect(wallet).toMatchObject({
-        audit_balance: 203,
-        audit_checkpoint_id: null,
-        audit_post_checkpoint_delta: 0,
-        audit_status: 'no_checkpoint',
-      });
+    for (const { body, status } of Object.values(everything)) {
+      expect(status).toBe(500);
+      expect(JSON.stringify(body)).not.toContain('203');
     }
-    // 1000 is the balance before the hidden amount, -797 the change since.
-    expect(JSON.stringify(everything)).not.toMatch(/\b(1000|797|777)\b/u);
   });
 
-  it('leaves out the interval that spans it', async () => {
-    addCheckpoint(5);
-    addCheckpoint(15);
+  it('does not change for a wallet without confidential amounts', async () => {
+    const { checkpoints, detail } = await readEverything(OPEN);
 
-    const { history, wallet } = await readEverything();
-
-    expect(wallet.data).toMatchObject([{ id: checkpointId(15) }]);
-    expect(wallet.latest).toMatchObject({ id: checkpointId(15) });
-    expect(wallet.intervals).toEqual([]);
-    expect(history.intervals).toEqual([]);
-  });
-
-  it('keeps every checkpoint for a member who may see hidden amounts', async () => {
-    state.granted.push('view_confidential_amount');
-    addCheckpoint(5);
-    addCheckpoint(15);
-
-    const { detail, wallet } = await readEverything();
-
-    expect(wallet.data).toHaveLength(2);
-    expect(wallet.intervals).toMatchObject([{ ledger_delta: -797 }]);
-    expect(detail).toMatchObject({ audit_checkpoint_id: checkpointId(15) });
-  });
-
-  it('leaves out every checkpoint with a hidden amount after it', async () => {
-    state.transactions.push(
-      { amount: -5, hidden: true, taken_at: day(12) },
-      { amount: -6, hidden: true, taken_at: day(13) }
-    );
-    // Three, two, one and no hidden amounts follow these.
-    for (const n of [5, 11, 12, 15]) addCheckpoint(n);
-
-    const { history, summary, wallet } = await readEverything();
-
-    expect(wallet.data).toMatchObject([{ id: checkpointId(15) }]);
-    expect(wallet.data).toHaveLength(1);
-    expect(wallet.intervals).toEqual([]);
-    expect(history.checkpoints).toHaveLength(1);
-    expect(history.intervals).toEqual([]);
-    expect(summary.totals_by_currency).toMatchObject([{ checkpoint_count: 1 }]);
-  });
-
-  it('does not show the balance stored before a hidden amount was added', async () => {
-    addCheckpoint(15, 980);
-
-    const { history, list, wallet } = await readEverything();
-
-    expect(wallet.data).toMatchObject([
-      { ledger_balance: 203, original_variance: 0 },
-    ]);
-    expect(history.audit_statuses).toMatchObject([
-      { checkpoint_ledger_balance: 203 },
-    ]);
-    expect(JSON.stringify({ history, list, wallet })).not.toContain('980');
+    expect(detail.body).toMatchObject({ audit_balance: 55, balance: 55 });
+    expect(checkpoints.body.latest).toMatchObject({
+      current_ledger_balance: 55,
+      id: checkpointId(16),
+    });
   });
 });
 
-describe('checkpoint writes around a hidden amount', () => {
+describe('writes to a wallet with a hidden balance', () => {
   const past = { actual_balance: 1, checked_at: day(5) };
-  const refused = {
-    message: 'checked_at is before a transaction with a hidden amount',
-  };
 
-  it('refuses to save a checkpoint from before it', async () => {
+  it('does not confirm a guessed balance', async () => {
+    const { POST } = await import('../route.js');
+    const guess = async (balance: number) => {
+      const response = await POST(
+        send('POST', {
+          balance,
+          currency: 'USD',
+          id: WALLET,
+          name: 'Shared',
+          type: 'STANDARD',
+        }),
+        params()
+      );
+      return [response.status, await response.text()];
+    };
+
+    expect(await guess(203)).toEqual(await guess(204));
+
+    state.granted.push('view_confidential_amount');
+    expect((await guess(203))[0]).toBe(200);
+    expect((await guess(204))[0]).toBe(409);
+  });
+
+  it('refuses a new balance and accepts other changes', async () => {
+    const { PUT } = await import('../walletId/route.js');
+    const update = async (body: unknown) =>
+      (await PUT(send('PUT', body), params())).status;
+
+    expect(await update({ balance: 0, name: 'New' })).toBe(403);
+    expect(state.updates).toEqual([]);
+    expect(await update({ balance: null, name: 'New' })).toBe(200);
+    expect(state.updates).toEqual([{ name: 'New' }]);
+
+    state.granted.push('view_confidential_amount');
+    expect(await update({ balance: 0 })).toBe(200);
+  });
+
+  it('saves a count without saying what the ledger holds', async () => {
+    const wallet = await import('../walletId/checkpoints/route.js');
+    const batchRoute = await import('./route.js');
+    const one = await wallet.POST(
+      send('POST', { actual_balance: 200, checked_at: day(17) }),
+      params()
+    );
+    const batch = await batchRoute.POST(
+      send('POST', {
+        checked_at: day(18),
+        entries: [
+          { actual_balance: 200, wallet_id: WALLET },
+          { actual_balance: 50, wallet_id: OPEN },
+        ],
+      }),
+      params()
+    );
+
+    const saved = {
+      actual_balance: 200,
+      current_ledger_balance: null,
+      current_variance: null,
+      is_balance_hidden: true,
+      ledger_balance: null,
+      original_variance: null,
+    };
+    expect([one.status, batch.status]).toEqual([201, 201]);
+    expect(await one.json()).toMatchObject(saved);
+    expect(await batch.json()).toMatchObject({
+      data: [saved, { current_variance: -5, ledger_balance: 55 }],
+      totals_by_currency: [{ actual_total: 50, checkpoint_count: 1 }],
+    });
+  });
+
+  it('refuses a checkpoint from before the confidential amount', async () => {
     const wallet = await import('../walletId/checkpoints/route.js');
     const one = await wallet.POST(send('POST', past), params());
     const batchRoute = await import('./route.js');
@@ -399,79 +545,58 @@ describe('checkpoint writes around a hidden amount', () => {
 
     for (const response of [one, batch]) {
       expect(response.status).toBe(403);
-      expect(await response.json()).toEqual(refused);
+      expect(await response.json()).toEqual({
+        message: 'checked_at is before a transaction with a hidden amount',
+      });
     }
-    expect(state.checkpoints).toEqual([]);
+    expect(state.checkpoints).toHaveLength(3);
   });
 
-  it('saves a checkpoint from after it', async () => {
-    const { POST } = await import('../walletId/checkpoints/route.js');
-    const response = await POST(
-      send('POST', { actual_balance: 203, checked_at: day(15) }),
-      params()
-    );
-
-    expect(response.status).toBe(201);
-    expect(await response.json()).toMatchObject({ ledger_balance: 203 });
-  });
-
-  it('does not move a checkpoint to before it', async () => {
-    addCheckpoint(15);
-    const { PATCH } =
-      await import('../walletId/checkpoints/checkpointId/route.js');
-
-    const moved = await PATCH(
-      send('PATCH', { checked_at: day(5) }),
-      params(15)
-    );
-    expect(moved.status).toBe(403);
-    expect(await moved.json()).toEqual(refused);
-
-    const edited = await PATCH(send('PATCH', { note: 'ok' }), params(15));
-    expect(edited.status).toBe(200);
-  });
-
-  it('treats a hidden checkpoint as missing', async () => {
-    addCheckpoint(5);
-    addCheckpoint(15);
+  it('answers its checkpoints like missing ones', async () => {
     const [{ DELETE, PATCH }, { POST }] = await Promise.all([
       import('../walletId/checkpoints/checkpointId/route.js'),
       import('../walletId/checkpoints/checkpointId/reconcile/route.js'),
     ]);
-
     const remove = (n: number) =>
-      DELETE(new Request(url, { method: 'DELETE' }), params(n));
-    const hidden = await remove(5);
-    const missing = await remove(6);
+      DELETE(new Request(url, { method: 'DELETE' }), params(WALLET, n));
 
-    expect([hidden.status, missing.status]).toEqual([404, 404]);
-    expect(await hidden.text()).toBe(await missing.text());
-    expect(state.checkpoints).toHaveLength(2);
+    for (const n of [5, 15]) {
+      const hidden = await remove(n);
+      const missing = await remove(6);
+      expect([hidden.status, missing.status]).toEqual([404, 404]);
+      expect(await hidden.text()).toBe(await missing.text());
 
-    const edit = await PATCH(send('PATCH', { note: 'x' }), params(5));
-    const reconcile = await POST(send('POST', {}), params(5));
-    const interval = await POST(
-      send('POST', { basis: 'interval' }),
-      params(15)
-    );
-    const shown = await POST(send('POST', {}), params(15));
+      const edit = await PATCH(send('PATCH', { note: 'x' }), params(WALLET, n));
+      const reconcile = await POST(send('POST', {}), params(WALLET, n));
+      expect([edit.status, reconcile.status]).toEqual([404, 404]);
+    }
+    expect(state.checkpoints).toHaveLength(3);
 
-    expect([edit.status, reconcile.status, interval.status]).toEqual([
-      404, 404, 404,
-    ]);
-    expect(shown.status).toBe(200);
-
-    expect((await remove(15)).status).toBe(200);
-    expect(state.checkpoints).toMatchObject([{ id: checkpointId(5) }]);
+    expect((await POST(send('POST', {}), params(OPEN, 16))).status).toBe(200);
+    state.granted.push('view_confidential_amount');
+    expect((await remove(5)).status).toBe(200);
   });
+});
+
+describe('isBeforeHiddenAmount', () => {
+  const latest = (taken_at: string) => {
+    state.transactions = [
+      { amount: 1, hidden: true, taken_at, wallet_id: WALLET },
+    ];
+  };
+  const context = { permissions: undefined, sbAdmin: client };
 
   it('hides amounts when the permissions are not known', async () => {
-    addCheckpoint(5);
-    const context = { permissions: undefined, sbAdmin: client };
-
-    const visibility = await listCheckpointVisibility(context, [WALLET]);
-
-    expect(isCheckpointShown(visibility, WALLET, checkpointId(5))).toBe(false);
     expect(await isBeforeHiddenAmount(context, WALLET, day(5))).toBe(true);
+    expect(await isBeforeHiddenAmount(context, WALLET, day(10))).toBe(false);
+  });
+
+  it('tells times within a millisecond apart', async () => {
+    latest('2026-12-10T00:00:00.123456+00:00');
+    const at = (micros: string) =>
+      isBeforeHiddenAmount(context, WALLET, `2026-12-10T00:00:00.${micros}Z`);
+
+    expect(await at('123455')).toBe(true);
+    expect(await at('123456')).toBe(false);
   });
 });

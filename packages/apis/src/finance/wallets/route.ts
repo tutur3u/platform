@@ -3,6 +3,10 @@ import {
   resolveSupportedCurrency,
 } from '@tuturuuu/utils/currencies';
 import { canSetAnyFinanceWalletOnCreate } from '@tuturuuu/utils/finance';
+import {
+  isBalanceHidden,
+  listHiddenBalanceWallets,
+} from '@tuturuuu/utils/finance/hidden-balances';
 import { getWorkspaceConfig } from '@tuturuuu/utils/workspace-helper';
 import { NextResponse } from 'next/server';
 import {
@@ -421,6 +425,20 @@ export async function POST(
       );
     }
     if (existing) {
+      let comparesBalance = false;
+      try {
+        comparesBalance =
+          data.balance !== undefined &&
+          !isBalanceHidden(
+            await listHiddenBalanceWallets({ permissions, sbAdmin }, [data.id]),
+            data.id
+          );
+      } catch {
+        return NextResponse.json(
+          { message: 'Error checking wallet ID' },
+          { status: 500 }
+        );
+      }
       const replayFields = [
         'balance',
         'description',
@@ -436,7 +454,11 @@ export async function POST(
         existing.type === data.type &&
         existing.currency === walletCurrency &&
         replayFields.every(
-          (key) => data[key] === undefined || existing[key] === data[key]
+          (key) =>
+            data[key] === undefined ||
+            // The answer must not confirm a guess of a hidden balance.
+            (key === 'balance' && !comparesBalance) ||
+            existing[key] === data[key]
         );
       if (!isReplay)
         return NextResponse.json(

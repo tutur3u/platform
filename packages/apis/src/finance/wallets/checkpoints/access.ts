@@ -1,4 +1,4 @@
-import { withoutLatestCheckpoint } from './confidential-balances';
+import { hideWalletBalances } from '@tuturuuu/utils/finance/hidden-balances';
 import { normalizeSummaryWallet, WALLET_CHECKPOINT_SELECT } from './helpers';
 import type {
   WalletCheckpointAuditStatus,
@@ -187,6 +187,24 @@ export function filterCheckpointIntervalsByWindow<
   );
 }
 
+/** Reports the wallet without its latest checkpoint: only the ledger. */
+function withoutLatestCheckpoint(
+  status: WalletCheckpointAuditStatus
+): WalletCheckpointAuditStatus {
+  return {
+    ...status,
+    audited_balance: status.ledger_balance,
+    checkpoint_ledger_balance: null,
+    latest_actual_balance: null,
+    latest_checked_at: null,
+    latest_checkpoint_id: null,
+    post_checkpoint_delta: 0,
+    post_checkpoint_transaction_count: 0,
+    status: 'no_checkpoint',
+    variance: 0,
+  };
+}
+
 export function sanitizeAuditStatusesByWindow(
   auditStatuses: WalletCheckpointAuditStatus[],
   windowStartsByWalletId: Map<string, string>
@@ -285,10 +303,13 @@ export async function listAccessibleCheckpointWallets(
     throw error;
   }
 
+  const shown = await hideWalletBalances(
+    { permissions: context.permissions, sbAdmin: context.sbAdmin },
+    (data ?? []) as Array<Record<string, unknown>>
+  );
+
   return {
-    wallets: ((data ?? []) as Array<Record<string, unknown>>).map(
-      normalizeSummaryWallet
-    ),
+    wallets: shown.map(normalizeSummaryWallet),
     windowStartsByWalletId,
   };
 }

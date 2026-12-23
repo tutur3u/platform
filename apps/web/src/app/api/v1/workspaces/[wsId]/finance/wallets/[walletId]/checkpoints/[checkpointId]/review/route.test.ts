@@ -32,8 +32,8 @@ function save(body: unknown) {
 function query(data: unknown[] | null, error: unknown = null) {
   const builder: Record<string, unknown> = {
     eq: () => builder,
+    in: () => builder,
     limit: async () => ({ data, error }),
-    order: () => builder,
     select: () => builder,
   };
   return builder;
@@ -90,17 +90,11 @@ describe('wallet checkpoint review', () => {
 
   it('answers a checkpoint the member is not shown like a missing one', async () => {
     const body = { reviewed: true, expected_updated_at: updated };
-    let hiddenAmountTime = '2026-11-02T00:00:00Z';
+    let hiddenAmounts = [{ wallet_id: walletId }];
     deps.withoutPermission.mockImplementation(
       (permission) => permission === 'view_confidential_amount'
     );
-    deps.from.mockImplementation((table) =>
-      query(
-        table === 'wallet_transactions'
-          ? [{ taken_at: hiddenAmountTime }]
-          : [{ checked_at: '2026-11-01T00:00:00Z', id: checkpointId }]
-      )
-    );
+    deps.from.mockImplementation(() => query(hiddenAmounts));
     deps.rpc.mockResolvedValue({ data: { reviewed_at: updated }, error: null });
 
     const hidden = await save(body);
@@ -108,7 +102,7 @@ describe('wallet checkpoint review', () => {
     expect(await hidden.json()).toEqual({ message: 'Checkpoint not found' });
     expect(deps.rpc).not.toHaveBeenCalled();
 
-    hiddenAmountTime = '2026-10-31T00:00:00Z';
+    hiddenAmounts = [];
     expect((await save(body)).status).toBe(200);
   });
 

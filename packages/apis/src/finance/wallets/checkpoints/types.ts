@@ -29,6 +29,21 @@ export type WalletCheckpoint = {
   wallet_id: string;
 };
 
+/** A saved checkpoint of a wallet whose balance the member may not see. */
+export type WalletCheckpointHiddenBalance = Omit<
+  WalletCheckpoint,
+  | 'current_ledger_balance'
+  | 'current_variance'
+  | 'ledger_balance'
+  | 'original_variance'
+> & {
+  current_ledger_balance: null;
+  current_variance: null;
+  is_balance_hidden: true;
+  ledger_balance: null;
+  original_variance: null;
+};
+
 export type WalletCheckpointIntervalRow = {
   actual_delta: number | string;
   end_actual_balance: number | string;
@@ -99,11 +114,14 @@ export type WalletCheckpointListResponse = {
 };
 
 export type WalletCheckpointSummaryWallet = {
-  balance: number;
+  /** Null when `is_balance_hidden`. */
+  balance: number | null;
   currency: string;
   icon: string | null;
   id: string;
   image_src: string | null;
+  /** The wallet has amounts the member may not see. */
+  is_balance_hidden?: true;
   name: string | null;
   type: string | null;
 };

@@ -124,6 +124,15 @@ function createAdminClient() {
         };
       }
 
+      if (table === 'wallet_transactions') {
+        const noHiddenAmounts = {
+          eq: () => noHiddenAmounts,
+          in: () => noHiddenAmounts,
+          limit: async () => ({ data: [], error: null }),
+        };
+        return { select: () => noHiddenAmounts };
+      }
+
       throw new Error(`Unexpected table: ${table}`);
     }),
   };

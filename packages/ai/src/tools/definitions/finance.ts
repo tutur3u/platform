@@ -29,7 +29,8 @@ export const financeToolDefinitions = {
   }),
 
   list_wallets: tool({
-    description: 'List all wallets in the workspace.',
+    description:
+      'List all wallets in the workspace. A wallet with `is_balance_hidden` holds confidential amounts this user may not see: say its balance is hidden, and leave it out of any total.',
     inputSchema: z.object({}),
   }),
 
@@ -63,7 +64,8 @@ export const financeToolDefinitions = {
   }),
 
   list_transactions: tool({
-    description: 'List transactions with optional filters.',
+    description:
+      'List transactions with optional filters. Fields named in `hidden_fields` are confidential for this user: say they are hidden.',
     inputSchema: z.object({
       walletId: z.guid().optional().describe('Filter by wallet UUID'),
       categoryId: z.guid().optional().describe('Filter by category UUID'),

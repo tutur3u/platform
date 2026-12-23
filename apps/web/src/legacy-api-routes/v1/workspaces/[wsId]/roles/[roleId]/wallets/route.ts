@@ -3,6 +3,7 @@ import {
   createClient,
 } from '@tuturuuu/supabase/next/server';
 import { MAX_LONG_TEXT_LENGTH } from '@tuturuuu/utils/constants';
+import { hideWalletBalances } from '@tuturuuu/utils/finance/hidden-balances';
 import { getPermissions } from '@tuturuuu/utils/workspace-helper';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
@@ -93,16 +94,28 @@ export async function GET(req: Request, { params }: Params) {
     );
   }
 
-  const walletsById = new Map(
-    (wallets ?? []).map((wallet) => [wallet.id, wallet])
-  );
+  try {
+    const shownWallets = await hideWalletBalances(
+      { permissions, sbAdmin },
+      wallets ?? []
+    );
+    const walletsById = new Map(
+      shownWallets.map((wallet) => [wallet.id, wallet])
+    );
 
-  return NextResponse.json(
-    (data ?? []).map((row) => ({
-      ...row,
-      workspace_wallets: walletsById.get(row.wallet_id) ?? null,
-    }))
-  );
+    return NextResponse.json(
+      (data ?? []).map((row) => ({
+        ...row,
+        workspace_wallets: walletsById.get(row.wallet_id) ?? null,
+      }))
+    );
+  } catch (hiddenBalanceError) {
+    console.error('Error checking wallet balances:', hiddenBalanceError);
+    return NextResponse.json(
+      { message: 'Error fetching wallet whitelist' },
+      { status: 500 }
+    );
+  }
 }
 
 // POST - Add wallet to role whitelist

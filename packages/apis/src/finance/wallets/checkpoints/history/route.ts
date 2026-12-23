@@ -11,13 +11,6 @@ import {
   sortNewestFirst,
 } from '../access';
 import {
-  filterShownCheckpoints,
-  filterShownIntervals,
-  hideRevealingAuditStatuses,
-  hideStoredLedgerBalance,
-  listCheckpointVisibility,
-} from '../confidential-balances';
-import {
   getCheckpointLimit,
   getLedgerBalanceForCheckpointRead,
   isCheckpointStorageMissing,
@@ -59,7 +52,10 @@ export async function GET(
     const limit = getCheckpointLimit(req);
     const { wallets, windowStartsByWalletId } =
       await listAccessibleCheckpointWallets(access.context);
-    const walletIds = wallets.map((wallet) => wallet.id);
+    // A checkpoint gives the balance of its time, so it is hidden with it.
+    const walletIds = wallets
+      .filter((wallet) => !wallet.is_balance_hidden)
+      .map((wallet) => wallet.id);
 
     if (walletIds.length === 0) {
       return NextResponse.json({
@@ -68,7 +64,7 @@ export async function GET(
         intervals: [],
         latest_checkpoints: [],
         totals_by_currency: [],
-        wallets: [],
+        wallets,
       });
     }
 
@@ -119,30 +115,20 @@ export async function GET(
       walletIds,
       windowStartsByWalletId,
     });
-    const visibility = await listCheckpointVisibility(
-      access.context,
-      latestRows.map((row) => row.wallet_id)
-    );
     const listedIds = new Set(checkpointRows.map((row) => row.id));
     const checkpoints = await Promise.all(
-      filterShownCheckpoints(
-        sortNewestFirst([
-          ...checkpointRows,
-          ...latestRows.filter((row) => !listedIds.has(row.id)),
-        ]),
-        visibility
-      ).map(async (row) =>
-        hideStoredLedgerBalance(
-          normalizeCheckpoint(
-            row,
-            await getLedgerBalanceForCheckpointRead({
-              checkedAt: row.checked_at,
-              fallbackLedgerBalance: row.ledger_balance,
-              sbAdmin: access.context.sbAdmin,
-              walletId: row.wallet_id,
-            })
-          ),
-          visibility
+      sortNewestFirst([
+        ...checkpointRows,
+        ...latestRows.filter((row) => !listedIds.has(row.id)),
+      ]).map(async (row) =>
+        normalizeCheckpoint(
+          row,
+          await getLedgerBalanceForCheckpointRead({
+            checkedAt: row.checked_at,
+            fallbackLedgerBalance: row.ledger_balance,
+            sbAdmin: access.context.sbAdmin,
+            walletId: row.wallet_id,
+          })
         )
       )
     );
@@ -156,18 +142,14 @@ export async function GET(
     const intervalGroups = await Promise.all(
       walletIds.map(async (walletId) => {
         const wallet = walletById.get(walletId);
-        const intervals = filterShownIntervals(
-          filterCheckpointIntervalsByWindow(
-            await listCheckpointIntervals({
-              limit,
-              sbAdmin: access.context.sbAdmin,
-              walletId,
-            }),
+        const intervals = filterCheckpointIntervalsByWindow(
+          await listCheckpointIntervals({
+            limit,
+            sbAdmin: access.context.sbAdmin,
             walletId,
-            windowStartsByWalletId
-          ),
+          }),
           walletId,
-          visibility
+          windowStartsByWalletId
         );
 
         return intervals.map(
@@ -182,15 +164,12 @@ export async function GET(
       })
     );
 
-    const auditStatuses = await hideRevealingAuditStatuses(
-      access.context,
-      sanitizeAuditStatusesByWindow(
-        await listWalletAuditStatuses({
-          sbAdmin: access.context.sbAdmin,
-          walletIds,
-        }),
-        windowStartsByWalletId
-      )
+    const auditStatuses = sanitizeAuditStatusesByWindow(
+      await listWalletAuditStatuses({
+        sbAdmin: access.context.sbAdmin,
+        walletIds,
+      }),
+      windowStartsByWalletId
     );
 
     return NextResponse.json({
