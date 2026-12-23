@@ -660,3 +660,40 @@ test('does not discover an archived orchestrator or one outside the pattern', ()
     'offline'
   );
 });
+
+test('reads runs through the T3 indexes and never scans the runs table', () => {
+  const db = fixtureDatabase();
+  try {
+    // The indexes T3 itself creates (names shortened).
+    db.exec(`
+      CREATE INDEX threads_updated ON orchestration_v2_projection_threads(project_id, updated_at);
+      CREATE UNIQUE INDEX runs_ordinal ON orchestration_v2_projection_runs(thread_id, ordinal);
+      CREATE INDEX runs_status ON orchestration_v2_projection_runs(thread_id, status);
+      CREATE INDEX runs_active ON orchestration_v2_projection_runs(status, thread_id)
+        WHERE status IN ('queued', 'preparing', 'starting', 'running', 'waiting');
+    `);
+    const plans = [];
+    const spy = {
+      prepare(sql) {
+        const values = Array(sql.split('?').length - 1).fill('x');
+        plans.push(
+          ...db
+            .prepare(`EXPLAIN QUERY PLAN ${sql}`)
+            .all(...values)
+            .map((row) => row.detail)
+        );
+        return db.prepare(sql);
+      },
+    };
+    readFleetRows(spy, new Date('2026-11-20T03:00:00.000Z'), 't-iris');
+    assert.ok(plans.some((detail) => detail.includes('runs_active')));
+    assert.deepEqual(
+      plans.filter((detail) =>
+        /^SCAN orchestration_v2_projection_runs/.test(detail)
+      ),
+      []
+    );
+  } finally {
+    db.close();
+  }
+});

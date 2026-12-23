@@ -119,6 +119,31 @@ function idleThreadLane(threadId, thread) {
     : undefined;
 }
 
+/** A run and its thread are written in two steps, so read a little further back. */
+const CHANGED_MARGIN_MS = 60 * 60 * 1000;
+
+/**
+ * Threads updated since `since` (an ISO time), archived ones included. Runs
+ * have no index on their times, so reading them by time scans every run and
+ * keeps T3's write-ahead log from clearing meanwhile. A run always updates its
+ * thread, and threads are indexed by project and update time.
+ */
+export function changedThreadIds(db, since) {
+  const from = new Date(Date.parse(since) - CHANGED_MARGIN_MS).toISOString();
+  const nextProject = db.prepare(
+    `SELECT MIN(project_id) AS id FROM orchestration_v2_projection_threads
+      WHERE project_id > ?`
+  );
+  const changed = db.prepare(
+    `SELECT thread_id FROM orchestration_v2_projection_threads
+      WHERE project_id = ? AND updated_at >= ?`
+  );
+  const ids = [];
+  for (let id = nextProject.get('')?.id; id; id = nextProject.get(id)?.id)
+    for (const row of changed.all(id, from)) ids.push(row.thread_id);
+  return ids;
+}
+
 /**
  * Reads the rows the snapshot needs from an open read-only database. Without a
  * configured orchestrator thread id, the newest live thread matching each title
@@ -133,28 +158,37 @@ export function readFleetRows(
 ) {
   orchestratorThreadId = normalizeOrchestratorThreadId(orchestratorThreadId);
   const since = new Date(now.getTime() - DAY_MS).toISOString();
+  // T3's partial index on active runs is used only when the query repeats its
+  // status list literally and in the same order; bound values scan the table.
   const active = db
     .prepare(
       `SELECT thread_id, status, provider, requested_at
          FROM orchestration_v2_projection_runs
-        WHERE status IN (${ACTIVE_RUN_STATUSES.map(() => '?').join(',')})`
+        WHERE status IN (${ACTIVE_RUN_STATUSES.map((status) => `'${status}'`).join(', ')})`
     )
-    .all(...ACTIVE_RUN_STATUSES);
-  const recent = db
-    .prepare(
-      `SELECT thread_id, status, provider, requested_at, completed_at,
-              had_failure, quota_resumed FROM (
-         SELECT r.*, ROW_NUMBER() OVER (
-           PARTITION BY thread_id ORDER BY ordinal DESC) AS rn,
-           MAX(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) OVER (
-             PARTITION BY thread_id) AS had_failure,
-           json_extract(payload_json, '$.usageLimitContinuationOfRunId')
-             IS NOT NULL AS quota_resumed
-           FROM orchestration_v2_projection_runs r
-          WHERE requested_at >= ? OR completed_at >= ?)
-        WHERE rn = 1`
-    )
-    .all(since, since);
+    .all();
+  const newestRun = db.prepare(
+    `SELECT thread_id, status, provider, requested_at, completed_at,
+            json_extract(payload_json, '$.usageLimitContinuationOfRunId')
+              IS NOT NULL AS quota_resumed
+       FROM orchestration_v2_projection_runs
+      WHERE thread_id = ? AND (requested_at >= ? OR completed_at >= ?)
+      ORDER BY ordinal DESC LIMIT 1`
+  );
+  const failedRun = db.prepare(
+    `SELECT 1 FROM orchestration_v2_projection_runs
+      WHERE thread_id = ? AND status = 'failed'
+        AND (requested_at >= ? OR completed_at >= ?) LIMIT 1`
+  );
+  const recent = [];
+  for (const threadId of changedThreadIds(db, since)) {
+    const run = newestRun.get(threadId, since, since);
+    if (run)
+      recent.push({
+        ...run,
+        had_failure: failedRun.get(threadId, since, since) ? 1 : 0,
+      });
+  }
   const ids = [...new Set([...active, ...recent].map((row) => row.thread_id))];
   if (orchestratorThreadId) ids.push(orchestratorThreadId);
   else {

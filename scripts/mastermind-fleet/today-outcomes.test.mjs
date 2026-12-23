@@ -7,6 +7,9 @@ test('uses the ICT day and only an explicit completed automatic continuation', (
   const db = new DatabaseSync(':memory:');
   try {
     db.exec(`
+      CREATE TABLE orchestration_v2_projection_threads (
+        thread_id TEXT, project_id TEXT, updated_at TEXT
+      );
       CREATE TABLE orchestration_v2_projection_runs (
         run_id TEXT, thread_id TEXT, ordinal INTEGER, status TEXT,
         completed_at TEXT, payload_json TEXT
@@ -19,6 +22,9 @@ test('uses the ICT day and only an explicit completed automatic continuation', (
     const add = db.prepare(
       'INSERT INTO orchestration_v2_projection_runs VALUES (?, ?, ?, ?, ?, ?)'
     );
+    const thread = db.prepare(
+      'INSERT INTO orchestration_v2_projection_threads VALUES (?, ?, ?)'
+    );
     const item = db.prepare(
       "INSERT INTO orchestration_v2_projection_turn_items VALUES (?, ?, ?, 'error', 'failed', ?)"
     );
@@ -27,6 +33,7 @@ test('uses the ICT day and only an explicit completed automatic continuation', (
       failureClass,
       completedAt = '2026-11-21T00:00:00.000Z'
     ) => {
+      thread.run(id, 'p1', '2026-11-21T02:00:00.000Z');
       add.run(id, id, 1, 'failed', completedAt, '{}');
       if (failureClass)
         item.run(

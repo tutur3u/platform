@@ -1,3 +1,5 @@
+import { changedThreadIds } from './fleet-state.mjs';
+
 const ICT_OFFSET_MS = 7 * 60 * 60 * 1000;
 const MAX_FAILED_RUNS = 500;
 const REAL_FAILURES = new Set([
@@ -22,7 +24,8 @@ export function readTodayOutcomes(db, now) {
     WITH failed AS (
       SELECT run_id, thread_id, ordinal
       FROM orchestration_v2_projection_runs
-      WHERE status = 'failed' AND completed_at >= ? AND completed_at <= ?
+      WHERE thread_id IN (SELECT value FROM json_each(?))
+        AND status = 'failed' AND completed_at >= ? AND completed_at <= ?
       ORDER BY completed_at DESC, run_id
       LIMIT ?
     )
@@ -45,7 +48,13 @@ export function readTodayOutcomes(db, now) {
       ) AS auto_recovered
     FROM failed
   `)
-    .all(dayStart, observedAt, MAX_FAILED_RUNS + 1, observedAt);
+    .all(
+      JSON.stringify(changedThreadIds(db, dayStart)),
+      dayStart,
+      observedAt,
+      MAX_FAILED_RUNS + 1,
+      observedAt
+    );
   const totals = {
     real: 0,
     quotaRecovered: 0,
