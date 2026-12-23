@@ -164,6 +164,30 @@ Any change to the file's Wrangler lines needs a fresh decision. Retire the
 entry with the `void-wave1-publication` gap, or earlier if a qualified cf/Void
 runner can serve the sealed Storefront artifact on a fixed loopback port.
 
+### Lettin local E2E server
+
+The Lettin E2E local-serve admission of 24 December 2026 admits exactly
+`apps/lettin/cloudflare/e2e-serve.mjs` under the `void-wave1-publication` gap,
+on the same terms as the Storefront entry above. Lettin has no Next dev server,
+so the Mail profile runtime contract serves a loopback build of the
+Void-emitted Worker through the Wrangler SDK's `unstable_startWorker`. The
+admission covers 1 Wrangler line and 1 use with usage digest
+`4bb26abd87a21db6e2e548eb1233d343f8a228119d46c9111a44a92dff796565`. The three
+conditions of the Storefront entry apply unchanged.
+
+The same decision covers two existing callers, whose local D1 commands now name
+`apps/lettin/cloudflare/d1-migrations.json` and need no built output:
+
+- `apps/lettin/package.json`: 3 lines, 3 uses, digest
+  `62136f4cc4702462030fc2379c654e8316dabda722121c3f972dc31c3b1a76f1`.
+- `apps/web/e2e/lettin-wiki.noauth.spec.ts`: 2 lines, 2 uses, digest
+  `cb12032a4b7e6be5585e2d5ae4ca865e00432c58395cdc19ba66eff2dc9225cb`.
+
+The usage allowlist cites this commit. Any change to these Wrangler lines needs
+a fresh decision. Retire the server entry with the `void-wave1-publication`
+gap, or earlier if a qualified cf/Void runner can serve the emitted Lettin
+Worker on a fixed loopback port.
+
 ### Capability limits before replacing a caller
 
 `cf workers types --no-include-runtime` skips the runtime declaration generator;
