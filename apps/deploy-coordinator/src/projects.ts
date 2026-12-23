@@ -288,7 +288,7 @@ export const PROJECTS: readonly ProjectEntry[] = [
     'mastermind-cloudflare.yaml',
     'mastermind-production'
   ),
-  worker('colab', 'colab-cloudflare.yaml'),
+  mainDispatchWorker('colab', 'colab-cloudflare.yaml', 'colab-production'),
   controlWorker('coordination'),
   controlWorker('cron-control'),
   controlWorker('devbox-control'),
