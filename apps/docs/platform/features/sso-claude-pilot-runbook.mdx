@@ -96,9 +96,17 @@ gh api repos/tutur3u/platform/environments/sso-signer-production/deployment-bran
 ```
 
 The reviewer compares the full commit ID with the reviewed one, and the values in
-the next section with the planned ones, before approving. If one account can both
-start and approve a run, the gate is one person: the release authority accepts that
-in writing or names a second account.
+the next section with the planned ones, before approving.
+
+**Hard stop: one account that both starts and approves a run is accepted for the
+pilot only.** Phúc accepted this for the pilot in writing on 23 December 2026: `vhpx`
+may start and approve releases of the signer. The acceptance covers the one or two
+named pilot people and Claude alone. The release authority cannot extend it.
+
+**Hard stop: nobody else is assigned, and no other application is added, before a
+second person approves.** That person is the required reviewer, and GitHub blocks
+approving one's own run (`prevent_self_review`). A `stopped` run then waits for that
+person too, so disabling the client comes first in an emergency.
 
 ## Values and where they live
 
