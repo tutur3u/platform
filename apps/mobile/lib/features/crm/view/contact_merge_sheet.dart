@@ -119,8 +119,9 @@ class ContactMergeSheetState extends State<ContactMergeSheet> {
       children: [
         Text(
           l10n.crmDuplicateResults(widget.result.clusters.length),
-          style: AppTokens.of(context).typography.large
-              .copyWith(fontWeight: FontWeight.w600),
+          style: AppTokens.of(
+            context,
+          ).typography.large.copyWith(fontWeight: FontWeight.w600),
         ),
         const SizedBox(height: AppSpacing.lg),
         if (_batchSize case final total?)
@@ -178,8 +179,10 @@ class ContactMergeSheetState extends State<ContactMergeSheet> {
                     ],
                   ),
                 const SizedBox(height: AppSpacing.md),
-                if (_blocked case (final contactId, final kinds)
-                    when cluster.users.any((user) => user.id == contactId)) ...[
+                if (_blocked case (
+                  final contactId,
+                  final kinds,
+                ) when cluster.users.any((user) => user.id == contactId)) ...[
                   Text(
                     l10n.crmMergeBlocked(
                       kinds.map(l10n.crmMergeBlockedKind).join(', '),
