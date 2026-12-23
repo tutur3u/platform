@@ -27,8 +27,10 @@ type ShareTable = (typeof SHARE_TABLES)[number];
 type ShareRow = { id: string; shared_with_email: string | null };
 type Recipient = { userId: string } | { email: string };
 
-interface ShareQuery
-  extends PromiseLike<{ data: ShareRow[] | null; error: unknown }> {
+interface ShareQuery extends PromiseLike<{
+  data: ShareRow[] | null;
+  error: unknown;
+}> {
   eq(column: string, value: string): ShareQuery;
   gt(column: string, value: string): ShareQuery;
   ilike(column: string, pattern: string): ShareQuery;
